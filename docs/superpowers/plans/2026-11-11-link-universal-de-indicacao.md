@@ -2550,14 +2550,23 @@ describe('coverageOf', () => {
     expect(r.prontos).toBe(0);
   });
 
-  it('aceita o nascimento à meia-noite de Brasília (com e sem horário de verão) e UTC, e aponta os outros horários', () => {
+  it('aceita o nascimento à meia-noite de um fuso a oeste de Greenwich e UTC, e aponta os outros horários', () => {
     const r = coverageOf([
       aluno('brasilia', { cpfDigits: '52998224725', birthDate: new Date('1990-04-23T03:00:00Z') }),
       aluno('verao', { cpfDigits: '11144477735', birthDate: new Date('1985-11-20T02:00:00Z') }),
+      aluno('manaus', { cpfDigits: '12345678909', birthDate: new Date('1990-04-23T04:00:00Z') }),
       aluno('utc', { cpfDigits: '39053344705', birthDate: new Date('1990-04-23T00:00:00Z') }),
       aluno('estranho', { cpfDigits: '71428793860', birthDate: new Date('1990-04-23T15:30:00Z') }),
+      // meia-noite em UTC+1: o dia em UTC cairia na véspera
+      aluno('leste', { cpfDigits: '98765432100', birthDate: new Date('1990-04-22T23:00:00Z') }),
     ], AGORA);
-    expect(r.nascimentoEstranho).toEqual(['estranho']);
+    expect(r.nascimentoEstranho.sort()).toEqual(['estranho', 'leste']);
+  });
+
+  it('CPF gravado com dígito verificador errado é apontado e não conta como pronto', () => {
+    const r = coverageOf([aluno('x', { cpfDigits: '52998224726', cpf: '529.982.247-26' })], AGORA);
+    expect(r.cpfInvalido).toEqual(['x']);
+    expect(r.prontos).toBe(0);
   });
 
   it('CPF repetido entre clientes ativos sai da conta dos prontos', () => {
@@ -2584,16 +2593,18 @@ Crie `api/_referralCoverage.js`:
 
 ```js
 import { getSafeDateOrNull } from '../src/lib/dates.js';
+import { isValidCpf } from '../src/lib/brazilLookups.js';
 import { birthIsoOf, isEligibleStudent } from './_referralIdentify.js';
 
 // Quantos clientes ativos o link universal consegue reconhecer hoje. Só leitura:
 // quem usa é o scripts/cobertura-link-indicacao.js, antes de ligar o módulo.
 // Devolve ids, nunca nome, CPF ou telefone.
 
-// O nascimento tem de estar gravado à meia-noite de Brasília (03:00 UTC, ou
-// 02:00 UTC no horário de verão antigo) ou à meia-noite UTC. Outro horário é
-// dado a conferir: a comparação do link lê o dia em UTC.
-const ACCEPTED_UTC_HOURS = new Set([0, 2, 3]);
+// O nascimento tem de estar gravado à meia-noite local de um fuso a oeste de
+// Greenwich (02:00 a 05:00 UTC cobre todo o Brasil, o horário de verão antigo
+// incluído) ou à meia-noite UTC. Outro horário é dado a conferir: a comparação
+// do link lê o dia em UTC, e um fuso a leste de Greenwich cairia na véspera.
+const ACCEPTED_UTC_HOURS = new Set([0, 2, 3, 4, 5]);
 
 export function coverageOf(leads, now = new Date()) {
   const out = {
@@ -2601,6 +2612,7 @@ export function coverageOf(leads, now = new Date()) {
     prontos: 0,
     semCpf: [],
     cpfSemDigitos: [],
+    cpfInvalido: [],
     semNascimento: [],
     nascimentoEstranho: [],
     cpfRepetido: [],
@@ -2629,8 +2641,12 @@ export function coverageOf(leads, now = new Date()) {
       }
     }
 
+    // CPF gravado com dígito verificador errado: o aluno digitaria o CPF certo e
+    // não acharia a ficha. O Cadastro da ficha deixa gravar CPF inválido.
+    const cpfValido = temCpf && isValidCpf(cpfDigits);
+    if (temCpf && !cpfValido) out.cpfInvalido.push(lead.id);
     if (temCpf) porCpf.set(cpfDigits, [...(porCpf.get(cpfDigits) || []), lead.id]);
-    if (temCpf && nascimento) completos.push(lead.id);
+    if (cpfValido && nascimento) completos.push(lead.id);
   }
 
   for (const ids of porCpf.values()) if (ids.length > 1) out.cpfRepetido.push(...ids);
@@ -2660,6 +2676,8 @@ Crie `scripts/cobertura-link-indicacao.js`:
 //
 // O que fazer com o resultado:
 //   - cpfSemDigitos: corrigir com scripts/backfill-scale-fields.js (primeiro --dry-run).
+//   - cpfInvalido: CPF gravado com dígito verificador errado; a recepção corrige
+//     no Cadastro da ficha, senão o aluno não acha a própria ficha.
 //   - semCpf e semNascimento: a recepção completa no Cadastro da ficha, ou o
 //     motor da Next Fit (scripts/sync-clientes-next-fit.js) quando houver
 //     exportação nova.
@@ -2721,6 +2739,7 @@ const lista = (titulo, ids) => {
 };
 lista('Sem CPF', r.semCpf);
 lista('CPF no cadastro, sem os dígitos derivados (cpfDigits)', r.cpfSemDigitos);
+lista('CPF gravado com dígito verificador errado', r.cpfInvalido);
 lista('Sem data de nascimento', r.semNascimento);
 lista('Nascimento gravado em horário fora do esperado', r.nascimentoEstranho);
 lista('CPF repetido entre clientes ativos', r.cpfRepetido);
