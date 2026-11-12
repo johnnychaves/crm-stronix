@@ -8,6 +8,8 @@
   --disp: 'Space Grotesk', system-ui, sans-serif; --body: 'Geist', 'Inter', system-ui, sans-serif;
   position: relative; min-height: 100dvh; background: var(--bg); color: var(--fg);
   font-family: var(--body); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  /* O Tailwind põe 1.5 no html; o mockup herda "normal". */
+  line-height: normal;
 }
 .ur-root *, .ur-root *::before, .ur-root *::after { box-sizing: border-box; }
 .ur-page { width: 100%; max-width: 440px; margin: 0 auto; padding: 22px 20px 32px; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -96,18 +98,29 @@
 .ur-btn.ghost { background: transparent; color: var(--fg); border: 1.5px solid var(--line); margin-top: 10px; }
 .ur-btn[disabled] { background: #3A2A22; color: #8A7A72; cursor: not-allowed; filter: none; }
 .ur-btn:focus-visible, .ur-link:focus-visible, .ur-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.ur-link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--fg); font: 600 13px/1.3 var(--body); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.ur-skip { display: block; margin: 14px auto 0; }
+/* Alvo de toque de 44 px sem mexer no desenho: o link ocupa o mesmo espaço de antes
+   (o texto tem 13px × 1.3 = 16.9px de altura, daí a margem de -13.55px em cima e em
+   baixo, e -8px dos lados contra os 8px de preenchimento). */
+.ur-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+  margin: -13.55px -8px; padding: 0 8px; background: none; border: 0; cursor: pointer; color: var(--fg);
+  font: 600 13px/1.3 var(--body); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
+}
+.ur-skip { display: flex; width: fit-content; margin: calc(14px - 13.55px) auto -13.55px; }
 
 .ur-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.ur-chip { height: 42px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: var(--fg); font: 500 14px/1 var(--body); cursor: pointer; }
+.ur-chip { height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: var(--fg); font: 500 14px/1 var(--body); cursor: pointer; }
 .ur-chip[aria-pressed='true'] { background: var(--acc); border-color: var(--acc); color: var(--ink); font-weight: 700; }
 
 .ur-final { padding: 16px 16px 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .ur-final-q { margin: 0; font: 700 21px/1.15 var(--disp); letter-spacing: -.02em; }
+/* O foco chega aqui por código, não por Tab: o título não é interativo. */
+.ur-final-q:focus { outline: none; }
 .ur-final-sub { margin: 8px 0 0; font: 400 14px/1.45 var(--body); color: var(--fg2); }
 .ur-final .ur-btn { margin-top: 16px; }
 .ur-sent-actions { margin-top: 30px; }
+/* O mockup põe 30px inline no botão, no lugar dos 16px de .ur-btn; aqui o wrapper já dá os 30px. */
+.ur-sent-actions > .ur-btn:first-child { margin-top: 0; }
 
 .ur-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ur-hp { position: absolute; left: -9999px; top: 0; width: 0; height: 0; opacity: 0; }

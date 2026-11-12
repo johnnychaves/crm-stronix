@@ -5,10 +5,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createElement as h, act } from 'react';
+import { createElement as h, act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UniversalReferralFlow } from '../../views/public/UniversalReferralFlow.jsx';
-import { NOT_FOUND_MESSAGE, TOO_MANY_MESSAGE, PASS_EXPIRED_MESSAGE } from '../universalReferral.js';
+import {
+  NOT_FOUND_MESSAGE, TOO_MANY_MESSAGE, PASS_EXPIRED_MESSAGE, NETWORK_MESSAGE, FAILED_MESSAGE,
+} from '../universalReferral.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,11 +31,12 @@ function fetchFalso() {
   return fn;
 }
 
-async function montar(info = INFO) {
+async function montar(info = INFO, { estrito = false } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => { root.render(h(UniversalReferralFlow, { slug: 'academia-teste', info })); });
+  const tela = h(UniversalReferralFlow, { slug: 'academia-teste', info });
+  await act(async () => { root.render(estrito ? h(StrictMode, null, tela) : tela); });
 }
 
 const texto = () => document.body.textContent;
@@ -62,6 +65,20 @@ async function identificar() {
   await escrever(campo('Sua data de nascimento'), '23041990');
   await clicar(botao('Confirmar que sou aluno'));
 }
+
+// Identifica a aluna, preenche o amigo e para na conferência ("Tudo certo, Maria?").
+async function ateConferencia() {
+  await identificar();
+  await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+  await clicar(botao('Continuar'));
+  await escrever(campo('WhatsApp do seu amigo'), '51987654321');
+  await clicar(botao('Continuar'));
+  await clicar(botao('Continuar'));
+}
+const passe = () => document.querySelector('.ur-pass');
+const selo = () => document.querySelector('.ur-pass-stub span').textContent;
+const RODAPE = 'Tem dúvida ou não é aluno ativo?';
+const FECHAR = 'Pode fechar esta página.';
 
 beforeEach(() => {
   respostas = [];
@@ -242,6 +259,144 @@ describe('o passo a passo do link universal', () => {
     expect(hp).toBeTruthy();
     expect(hp.tabIndex).toBe(-1);
     expect(hp.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('a página abre sem foco em nenhum campo, também no StrictMode do dev', async () => {
+    await montar();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar(INFO, { estrito: true });
+    expect(document.activeElement).toBe(document.body);
+    expect(campo('Seu CPF')).toBeTruthy();
+  });
+
+  it('o selo do passe diz "Indicação sua" antes de reconhecer a aluna e "Indicação de Maria" depois', async () => {
+    await montar();
+    expect(selo()).toBe('Indicação sua');
+    await identificar();
+    expect(selo()).toBe('Indicação de Maria');
+  });
+
+  it('o passe dá o tranco ao avançar, cai ao emitir e não mexe ao voltar', async () => {
+    await montar();
+    await identificar();
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    expect(passe().classList.contains('tick')).toBe(true);
+    expect(passe().classList.contains('enter')).toBe(false);
+    await clicar(document.querySelector('button[aria-label="Editar nome do amigo"]'));
+    expect(passe().classList.contains('tick')).toBe(false);
+    expect(passe().classList.contains('enter')).toBe(false);
+    await clicar(botao('Continuar'));
+    await escrever(campo('WhatsApp do seu amigo'), '51987654321');
+    await clicar(botao('Continuar'));
+    await clicar(botao('Continuar'));
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    await clicar(botao('Emitir passe'));
+    expect(passe().classList.contains('enter')).toBe(true);
+    expect(passe().classList.contains('big')).toBe(true);
+    expect(passe().classList.contains('tick')).toBe(false);
+    await clicar(botao('Indicar outro amigo'));
+    expect(passe().classList.contains('tick')).toBe(false);
+    expect(passe().classList.contains('enter')).toBe(false);
+    await clicar(botao('Não sou eu'));
+    expect(passe().classList.contains('tick')).toBe(false);
+  });
+
+  it.each([
+    ['sem rede', () => vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); })), NETWORK_MESSAGE],
+    ['falha do servidor', () => respostas.push({ status: 500, corpo: {} }), FAILED_MESSAGE],
+    ['limite com a mensagem do servidor', () => respostas.push({ status: 429, corpo: { message: 'Muitos pedidos, espere um pouco.' } }), 'Muitos pedidos, espere um pouco.'],
+  ])('erro ao emitir (%s): mostra o aviso certo e fica na conferência', async (_nome, prepara, esperado) => {
+    await montar();
+    await ateConferencia();
+    prepara();
+    await clicar(botao('Emitir passe'));
+    expect(alerta()).toBe(esperado);
+    expect(texto()).toContain('Tudo certo, Maria?');
+    expect(botao('Emitir passe').disabled).toBe(false);
+    expect(titulo()).toBe('Traga um amigo.');
+  });
+
+  it('"Editar" de um passo feito reabre o passo com o valor que estava', async () => {
+    await montar();
+    await escrever(campo('Seu CPF'), '52998224725');
+    await clicar(botao('Continuar'));
+    expect(campo('Seu CPF')).toBeNull();
+    await clicar(document.querySelector('button[aria-label="Editar CPF"]'));
+    expect(campo('Seu CPF').value).toBe('529.982.247-25');
+    expect(campo('Sua data de nascimento')).toBeNull();
+
+    await identificar();
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    expect(campo('Nome do seu amigo')).toBeNull();
+    await clicar(document.querySelector('button[aria-label="Editar nome do amigo"]'));
+    expect(campo('Nome do seu amigo').value).toBe('Pedro Lima');
+    expect(campo('WhatsApp do seu amigo')).toBeNull();
+  });
+
+  it('a modalidade desmarca no segundo clique e só uma fica marcada', async () => {
+    await montar();
+    await identificar();
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    await escrever(campo('WhatsApp do seu amigo'), '51987654321');
+    await clicar(botao('Continuar'));
+    const marcada = (nome) => botao(nome).getAttribute('aria-pressed');
+    expect([marcada('Musculação'), marcada('Funcional')]).toEqual(['false', 'false']);
+    await clicar(botao('Musculação'));
+    expect([marcada('Musculação'), marcada('Funcional')]).toEqual(['true', 'false']);
+    await clicar(botao('Funcional'));
+    expect([marcada('Musculação'), marcada('Funcional')]).toEqual(['false', 'true']);
+    await clicar(botao('Funcional'));
+    expect([marcada('Musculação'), marcada('Funcional')]).toEqual(['false', 'false']);
+  });
+
+  it('"Ainda não sabe? Pular" depois de escolher uma modalidade segue sem ela', async () => {
+    await montar();
+    await identificar();
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    await escrever(campo('WhatsApp do seu amigo'), '51987654321');
+    await clicar(botao('Continuar'));
+    await clicar(botao('Musculação'));
+    await clicar(botao('Ainda não sabe? Pular'));
+    expect(texto()).toContain('Sem preferência');
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    await clicar(botao('Emitir passe'));
+    expect(chamadas[1].modalidade).toBe('');
+  });
+
+  it('o rodapé de dúvida aparece nos passos e "Pode fechar esta página." só no passe emitido', async () => {
+    await montar();
+    expect(texto()).toContain(RODAPE);
+    expect(texto()).not.toContain(FECHAR);
+    await ateConferencia();
+    expect(texto()).toContain(RODAPE);
+    expect(texto()).not.toContain(FECHAR);
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    await clicar(botao('Emitir passe'));
+    expect(texto()).toContain(FECHAR);
+    expect(texto()).not.toContain(RODAPE);
+  });
+
+  it('na conferência o foco vai para o título, e não para o botão de emitir', async () => {
+    await montar();
+    await ateConferencia();
+    const tituloConferencia = document.querySelector('.ur-final-q');
+    expect(tituloConferencia.textContent).toBe('Tudo certo, Maria?');
+    expect(document.activeElement).toBe(tituloConferencia);
+    expect(document.activeElement).not.toBe(botao('Emitir passe'));
+    expect(document.querySelector('.ur-sr').textContent).toBe('Tudo certo, Maria?');
+  });
+
+  it('o CSS dá 44 px de alvo de toque às modalidades e aos links', () => {
+    const css = readFileSync(join(AQUI, '../../views/public/universalReferral.css'), 'utf8');
+    expect(css).toMatch(/\.ur-chip\s*\{[^}]*[\s;{]height:\s*44px/);
+    expect(css).toMatch(/\.ur-link\s*\{[^}]*\bmin-height:\s*44px/);
+    expect(css).toMatch(/\.ur-link\s*\{[^}]*\bmin-width:\s*44px/);
   });
 
   it('o CSS desliga o movimento com prefers-reduced-motion', () => {

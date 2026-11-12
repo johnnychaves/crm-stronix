@@ -83,12 +83,16 @@ export function UniversalReferralFlow({ slug, info }) {
   const [sentName, setSentName] = useState('');
   const [pulse, setPulse] = useState({ kind: 'enter', n: 0 });
   const rootRef = useRef(null);
-  const painted = useRef(false);
+  const prevStep = useRef(null);
 
-  // Depois da primeira pintura, o campo do passo que abriu ganha o foco. Na
-  // abertura da página não: o teclado do celular não deve subir sozinho.
+  // Quando o passo muda, o campo do passo que abriu ganha o foco. Na abertura da
+  // página não: o teclado do celular não deve subir sozinho. Comparar com o passo
+  // anterior (e não com "já pintou") também vale no StrictMode do dev, que roda o
+  // efeito duas vezes com o mesmo passo.
   useEffect(() => {
-    if (!painted.current) { painted.current = true; return; }
+    if (prevStep.current === null) { prevStep.current = step; return; }
+    if (prevStep.current === step) return;
+    prevStep.current = step;
     rootRef.current?.querySelector('[data-ur-focus]')?.focus({ preventScroll: true });
   }, [step]);
 
@@ -311,12 +315,13 @@ export function UniversalReferralFlow({ slug, info }) {
 
             {step === 'review' && (
               <section className="ur-final">
-                <p className="ur-final-q">Tudo certo{nome ? `, ${nome}` : ''}?</p>
+                {/* O foco cai no título, não no botão: Enter duas vezes seguidas não emite o passe sem querer. */}
+                <p className="ur-final-q" tabIndex={-1} data-ur-focus>Tudo certo{nome ? `, ${nome}` : ''}?</p>
                 <p className="ur-final-sub">
                   O passe do seu amigo está pronto no alto da tela. Ao emitir, a equipe chama no WhatsApp para combinar a primeira visita.
                 </p>
                 {sendError && <Alert>{sendError}</Alert>}
-                <button className="ur-btn" type="button" data-ur-focus disabled={busy} onClick={emit}>
+                <button className="ur-btn" type="button" disabled={busy} onClick={emit}>
                   {busy ? 'Emitindo…' : 'Emitir passe'}
                 </button>
               </section>
