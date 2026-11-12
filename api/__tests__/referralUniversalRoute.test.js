@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import handler from '../tenant-resolve.js';
-import { verifyReferralPass } from '../_referralPass.js';
+import { signReferralPass, verifyReferralPass } from '../_referralPass.js';
 
 // As ações públicas do link universal (referral-identify, referral-info e o
 // referral-signup com passe), com um banco em memória e o limitador falso.
@@ -222,5 +222,131 @@ describe('referral-identify', () => {
   it('endereço de academia com formato inválido dá 400', async () => {
     const res = await chamar(identificar({ slug: 'Academia_Legada!' }));
     expect(res.statusCode).toBe(400);
+  });
+});
+
+const FUNIL = `${BASE}/stronix_funnels`;
+const ETAPAS = `${BASE}/stronix_statuses`;
+const INTERACOES = `${BASE}/stronix_interactions`;
+const MODALIDADES = `${BASE}/stronix_modalities`;
+
+function semearFunil() {
+  semear(`${FUNIL}/f-ind`, { name: 'Indicações', systemKind: 'referral', isDefault: false, order: 4 });
+  semear(`${ETAPAS}/s-entrada`, { funnelId: 'f-ind', name: 'Aguardando ação', isEntry: true, order: 0 });
+}
+const passeEm = (nowMs) => signReferralPass(SEGREDO, { tenant: ACADEMIA, leadId: 'aluna-1' }, nowMs);
+const indicar = (extra = {}) => ({
+  action: 'referral-signup',
+  slug: ACADEMIA,
+  token: passeEm(Date.now()),
+  name: 'Pedro Lima',
+  whatsapp: '(51) 9 8765-4321',
+  modalidade: 'Musculação',
+  website: '',
+  ...extra,
+});
+const leadGravado = () => banco.gravacoes.find((g) => g.caminho === LEADS && g.dados.name === 'Pedro Lima')?.dados;
+
+describe('referral-info', () => {
+  it('diz se o link universal está ligado e traz as modalidades', async () => {
+    semear(`${MODALIDADES}/m1`, { name: 'Musculação', order: 1 });
+    semear(`${MODALIDADES}/m2`, { name: 'Funcional', order: 2 });
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA });
+    expect(res.body).toMatchObject({
+      found: true, displayName: 'Academia Teste', referrerFirstName: null, universal: true,
+      modalities: ['Musculação', 'Funcional'],
+    });
+  });
+
+  it('com o módulo desligado, universal é false', async () => {
+    semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: [] });
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA });
+    expect(res.body.universal).toBe(false);
+  });
+});
+
+describe('referral-signup com o passe', () => {
+  beforeEach(semearFunil);
+
+  it('grava o amigo no funil Indicações, no nome da aluna e com o consultor dela', async () => {
+    const res = await chamar(indicar());
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ ok: true, firstName: 'Pedro' });
+    expect(leadGravado()).toMatchObject({
+      name: 'Pedro Lima',
+      source: 'Indicação',
+      funnelId: 'f-ind',
+      status: 'Aguardando ação',
+      referredById: 'aluna-1',
+      referredByName: 'Maria Souza',
+      referralVia: 'link',
+      consultantId: 'u1',
+      modalidade: 'Musculação',
+    });
+    const textos = banco.gravacoes.filter((g) => g.caminho === INTERACOES).map((g) => g.dados.text);
+    expect(textos).toEqual(expect.arrayContaining(['🤝 Indicado por Maria Souza', '🤝 Indicou Pedro Lima']));
+  });
+
+  it('conta a indicação na cota diária da aluna', async () => {
+    await chamar(indicar());
+    expect(limites.chaves).toContain('referral-signup:ref:aluna-1');
+  });
+
+  it('o passe vale no lugar do ref, mesmo com um ref de outra pessoa', async () => {
+    await chamar(indicar({ ref: 'outra-pessoa' }));
+    expect(leadGravado().referredById).toBe('aluna-1');
+  });
+
+  it('o caminho antigo, só com ref, segue igual', async () => {
+    const res = await chamar(indicar({ token: undefined, ref: 'aluna-1' }));
+    expect(res.statusCode).toBe(200);
+    expect(leadGravado()).toMatchObject({ referredById: 'aluna-1', referralVia: 'link' });
+  });
+
+  it.each([
+    ['passe vencido', () => ({ token: passeEm(Date.now() - 3600 * 1000) })],
+    ['passe de outra academia', () => ({ token: signReferralPass(SEGREDO, { tenant: 'outra', leadId: 'aluna-1' }) })],
+    ['passe adulterado', () => ({ token: `${passeEm(Date.now()).slice(0, -3)}AAA` })],
+    ['passe que não é texto', () => ({ token: 12345 })],
+  ])('%s: 401 e nada é gravado', async (_, extra) => {
+    const res = await chamar(indicar(extra()));
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ error: 'passe_expirado', message: 'Sua sessão acabou. Confirme seus dados de novo.' });
+    expect(leadGravado()).toBeUndefined();
+  });
+
+  it('contrato cancelado depois da identificação: 401', async () => {
+    semear(`${LEADS}/aluna-1`, { ...ALUNA(), currentContractStatus: 'cancelado' });
+    const res = await chamar(indicar());
+    expect(res.statusCode).toBe(401);
+    expect(leadGravado()).toBeUndefined();
+  });
+
+  it('módulo desligado depois da identificação: 401', async () => {
+    semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: [] });
+    const res = await chamar(indicar());
+    expect(res.statusCode).toBe(401);
+    expect(leadGravado()).toBeUndefined();
+  });
+
+  it('passou da cota de 10 por dia: 429 e nada é gravado', async () => {
+    limites.bloquear = 'referral-signup:ref:aluna-1';
+    const res = await chamar(indicar());
+    expect(res.statusCode).toBe(429);
+    expect(res.body).toEqual({
+      error: 'limite_aluno',
+      message: 'Você já indicou muitos amigos hoje. Fale com a recepção.',
+    });
+    expect(leadGravado()).toBeUndefined();
+  });
+
+  it('amigo que já está no CRM: mesma resposta de sucesso e nenhum lead novo', async () => {
+    semear(`${LEADS}/pedro-antigo`, {
+      name: 'Pedro', whatsapp: '(51) 9 8765-4321', whatsappDigits: '51987654321', zapMatchKey: '5187654321', consultantId: 'u2',
+    });
+    const res = await chamar(indicar());
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ ok: true, firstName: 'Pedro' });
+    expect(leadGravado()).toBeUndefined();
   });
 });

@@ -17,8 +17,8 @@ import {
 import { isPasswordResetAction, handlePasswordReset, rateKeyIp } from './_passwordResetRoute.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
-import { signReferralPass, PASS_TTL_SEC } from './_referralPass.js';
-import { parseIdentifyInput, matchStudent, cpfRateKey } from './_referralIdentify.js';
+import { signReferralPass, verifyReferralPass, PASS_TTL_SEC } from './_referralPass.js';
+import { parseIdentifyInput, matchStudent, isEligibleStudent, cpfRateKey } from './_referralIdentify.js';
 
 // Resolve PÚBLICO de organização por slug (?slug=ironfit).
 // GET (intacto): usado pela tela de login (App.jsx) para mostrar a MARCA da
@@ -64,6 +64,7 @@ const IDENTIFY_NOT_FOUND = Object.freeze({
   }
 });
 const TOO_MANY = { error: 'limite', message: 'Muitas tentativas. Espere alguns minutos e tente de novo.' };
+const PASS_EXPIRED = { error: 'passe_expirado', message: 'Sua sessão acabou. Confirme seus dados de novo.' };
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const referralSecret = () => process.env.FIREBASE_ADMIN_PRIVATE_KEY;
 
@@ -192,6 +193,8 @@ async function referralInfo(req, res) {
       displayName: tenant.displayName || slug,
       logoUrl: tenant.settings?.logoUrl || null,
       referrerFirstName: referrer ? firstNameOf(referrer.name) : null,
+      // Ligado, a página sem ref abre o passo a passo do link universal.
+      universal: hasModule(tenant, MODULES.INDICACAO_UNIVERSAL),
       modalities
     });
   } catch (err) {
@@ -277,7 +280,7 @@ async function referralSignup(req, res) {
   try {
     const loaded = await loadPublicTenant(req.body?.slug);
     if (loaded.error) return res.status(loaded.error[0]).json({ error: loaded.error[1] });
-    const { slug } = loaded;
+    const { slug, tenant } = loaded;
 
     // Honeypot: bot preencheu o campo invisível → sucesso silencioso, zero writes.
     if (String(req.body?.website || '').trim()) {
@@ -299,7 +302,26 @@ async function referralSignup(req, res) {
     const leadsCol = dataCollection(slug, LEADS_PATH);
     const interactionsCol = dataCollection(slug, INTERACTIONS_PATH);
     const now = admin.firestore.FieldValue.serverTimestamp();
-    const referrer = await loadReferrer(slug, req.body?.ref);
+    // Link universal: quem se identificou manda o passe no lugar do ref. O aluno
+    // é conferido de novo, porque o contrato pode ter acabado entre a
+    // identificação e o envio. A cota diária da aluna conta toda tentativa que
+    // passa da validação, a repetida inclusive.
+    const hasToken = req.body?.token != null && req.body.token !== '';
+    let referrer;
+    if (hasToken) {
+      const pass = hasModule(tenant, MODULES.INDICACAO_UNIVERSAL)
+        ? verifyReferralPass(referralSecret(), req.body.token, slug)
+        : null;
+      if (!pass) return res.status(401).json(PASS_EXPIRED);
+      const cap = await checkRateLimit(`referral-signup:ref:${pass.leadId}`, { limit: 10, windowMs: DAY_MS });
+      if (!cap.ok) {
+        return res.status(429).json({ error: 'limite_aluno', message: 'Você já indicou muitos amigos hoje. Fale com a recepção.' });
+      }
+      referrer = await loadReferrer(slug, pass.leadId);
+      if (!referrer || !isEligibleStudent(referrer)) return res.status(401).json(PASS_EXPIRED);
+    } else {
+      referrer = await loadReferrer(slug, req.body?.ref);
+    }
 
     // SEM INDICADOR VÁLIDO NÃO GRAVA NADA. Este endpoint é público: qualquer
     // pessoa na internet alcança ele com o slug da academia, que é descobrível.
