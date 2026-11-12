@@ -78,6 +78,7 @@ Entrada: `{ action, slug, cpf, birthDate, website }`, com `birthDate` em `AAAA-M
 | `200 { ok, token, firstName, expiresInSec }` | Reconheceu exatamente um aluno elegível |
 | `404 { error: 'nao_encontrado', message }` | **Qualquer** outra causa: CPF desconhecido, nascimento diferente, aluno inelegível, CPF duplicado, honeypot preenchido. Mesmo corpo e mesmo status em todas |
 | `400 { error: 'dados_invalidos', field }` | CPF com dígito verificador errado ou data impossível. Não revela nada sobre a base |
+| `415 { error: 'formato' }` | Corpo que não é JSON. Sai antes de qualquer limite, como no "Esqueci a senha": um formulário de outro site não gasta a cota de quem o abriu |
 | `429 { error: 'limite', message }` | Limitador |
 | `403` / `404` | Academia suspensa, arquivada ou inexistente, pelo `loadPublicTenant` de hoje. Slug de academia já é público |
 
@@ -99,8 +100,8 @@ Assinado com HMAC-SHA256, sem estado no banco: `base64url({ v: 1, t: <academia>,
 O corpo ganha `token` como alternativa ao `ref`. Se vier `token`, ele manda; sem `token`, vale o `ref` como hoje.
 
 1. Confere assinatura, validade e se `t` é a academia do `slug`. Falha: `401 { error: 'passe_expirado', message: 'Sua sessão acabou. Confirme seus dados de novo.' }`.
-2. Relê a ficha de `r` e confere de novo que ainda é aluno elegível. Se o contrato foi cancelado entre a identificação e o envio, o mesmo 401.
-3. Cota por aluno: no máximo 10 indicações por dia (`referral-signup:ref:<id>`). Passou: `429` com "Você já indicou muitos amigos hoje. Fale com a recepção."
+2. Cota por aluno: no máximo 10 indicações por dia (`referral-signup:ref:<id>`). Passou: `429` com "Você já indicou muitos amigos hoje. Fale com a recepção." Vem antes da leitura da ficha, porque a chave sai do próprio passe e a cota protege as leituras do banco.
+3. Relê a ficha de `r` e confere de novo que ainda é aluno elegível. Se o contrato foi cancelado entre a identificação e o envio, o mesmo 401. Se a leitura falhar, é erro do servidor (500), e não "sessão acabou".
 4. Daí em diante é o código de hoje, sem tocar nele: honeypot, validação de nome e telefone, dedupe silencioso por telefone e CPF, funil Indicações, etapa de entrada, consultor herdado, eventos `referral` no amigo e no aluno.
 
 O amigo entra com os mesmos campos do link pessoal. Nenhum campo novo no lead, e `referralVia` continua `'link'`, que é o que o sino lê.
@@ -117,12 +118,14 @@ A identificação por CPF e nascimento é uma conferência de conhecimento, não
 |---|---|---|
 | IP no `referral-identify` | 30 a cada 15 min e 200 por dia | Folgado de propósito: o wifi da academia põe vários alunos atrás do mesmo IP. Quem barra o chute de verdade é a chave do CPF |
 | CPF no `referral-identify` | 8 por dia por academia | A chave é o HMAC do CPF, nunca o CPF. Chute de data de nascimento exige uns 20 mil palpites por CPF. Efeito colateral aceito: alguém pode gastar as 8 tentativas de um aluno, que então fala com a recepção |
-| Academia no `referral-identify` | 400 por hora | Teto para ataque distribuído |
+| Academia no `referral-identify` | 400 por hora | Teto para ataque distribuído. Só conta o pedido que vai ler o banco (passou do IP, do módulo e do formato), senão um IP só esgotaria a cota com pedidos de lixo. Quem tem vários IPs ainda consegue esgotá-la e deixar o link fora do ar por até uma hora: o efeito é indisponibilidade, nunca vazamento |
 | IP no `referral-signup` | 8 a cada 10 min | Já existe |
 | Academia no `referral-signup` | 120 por hora | Já existe |
 | Aluno no `referral-signup` | 10 por dia | Novo |
 
-O limitador do projeto falha aberto, como hoje. Honeypot `website`, igual ao do signup.
+Os limites de IP são conferidos primeiro e em sequência (o do dia só conta se o da janela passou); o do CPF vem depois da validação do formato e o da academia, por último. A chave da academia usa o endereço normalizado (sem espaços nas pontas e em minúsculas), senão cada variante de caixa ganharia uma cota nova.
+
+O limitador do projeto falha aberto, como hoje, com uma exceção: o limite do CPF falha **fechado**, porque é a única defesa real contra o chute da data de nascimento. Se a contagem der erro, o pedido é recusado com o 429. Honeypot `website`, igual ao do signup.
 
 CPF e nascimento nunca entram em log, em chave de limitador, em evento do Sentry, em URL nem em título de aba. O `npm run verificar:sentry` ganha um CPF e uma data plantados nos pedidos e nos erros simulados.
 
