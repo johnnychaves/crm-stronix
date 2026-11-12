@@ -25,7 +25,7 @@ Nenhuma função nova na Vercel (hoje são 11 de 12). As ações novas moram no 
 Cliente da academia com:
 
 1. `cpfDigits` igual ao CPF digitado;
-2. `birthDate` no mesmo dia do calendário de Brasília que a data digitada;
+2. `birthDate` no mesmo dia de calendário que a data digitada, lido em UTC (ver "A data de nascimento", abaixo);
 3. `lifecycleBucket` igual a `cliente`;
 4. contrato ativo ou a vencer, pela mesma conta do cartão do Stronizap (`deriveLeadContractStatus`, em `src/lib/contracts.js`). Como só esses dois estados entram, o limite de "a vencer" da academia não muda o resultado.
 
