@@ -11,8 +11,14 @@ const LEADS = `${BASE}/stronix_leads`;
 const SEGREDO = 'segredo-de-teste-da-rota';
 const DIA = 86400000;
 
-const banco = vi.hoisted(() => ({ docs: new Map(), gravacoes: [], proximoId: 0 }));
-const limites = vi.hoisted(() => ({ chaves: [], bloquear: null }));
+const banco = vi.hoisted(() => ({
+  docs: new Map(), gravacoes: [], proximoId: 0,
+  leituras: [], falhaConsulta: null, falhaLeitura: null,
+}));
+// `chaves` e `bloquear` seguem como eram; `chamadas` guarda também as opções
+// (limit, windowMs, failClosed) com que a rota pediu cada limite, e `erro` faz o
+// limitador barrar por falha dele, como o failClosed faz.
+const limites = vi.hoisted(() => ({ chaves: [], chamadas: [], bloquear: null, erro: false }));
 
 vi.mock('../_firebaseAdmin.js', () => {
   const ehDocumento = (caminho) => caminho.length % 2 === 0;
@@ -22,11 +28,13 @@ vi.mock('../_firebaseAdmin.js', () => {
       .filter(([k]) => k.startsWith(prefixo) && !k.slice(prefixo.length).includes('/'))
       .map(([k, v]) => ({ id: k.slice(prefixo.length), data: () => ({ ...v }) }));
   };
-  const consulta = (caminho, filtros = []) => {
+  const consulta = (caminho, filtros = [], limite = null) => {
     const q = {
-      where: (campo, _op, valor) => consulta(caminho, [...filtros, [campo, valor]]),
-      limit: () => q,
+      where: (campo, _op, valor) => consulta(caminho, [...filtros, [campo, valor]], limite),
+      limit: (n) => consulta(caminho, filtros, n),
       get: async () => {
+        banco.leituras.push({ caminho: caminho.join('/'), limite });
+        if (banco.falhaConsulta && filtros.some(([c]) => c === 'cpfDigits')) throw banco.falhaConsulta;
         const docs = filhos(caminho).filter((d) => filtros.every(([c, v]) => d.data()[c] === v));
         return { empty: docs.length === 0, docs };
       },
@@ -43,7 +51,9 @@ vi.mock('../_firebaseAdmin.js', () => {
     doc: (id) => ref([...caminho, id ?? `auto${(banco.proximoId += 1)}`]),
     where: (...args) => consulta(caminho).where(...args),
     get: async () => {
+      banco.leituras.push({ caminho: caminho.join('/'), limite: null });
       if (ehDocumento(caminho)) {
+        if (banco.falhaLeitura === caminho.join('/')) throw new Error('firestore indisponível');
         const dados = banco.docs.get(caminho.join('/'));
         return { id: caminho.at(-1), exists: dados !== undefined, data: () => (dados ? { ...dados } : undefined) };
       }
@@ -76,9 +86,11 @@ vi.mock('../_firebaseAdmin.js', () => {
 });
 
 vi.mock('../_rateLimit.js', () => ({
-  checkRateLimit: async (chave) => {
+  checkRateLimit: async (chave, opcoes = {}) => {
     limites.chaves.push(chave);
-    return { ok: !(limites.bloquear && chave.includes(limites.bloquear)) };
+    limites.chamadas.push({ chave, ...opcoes });
+    const barrado = Boolean(limites.bloquear && chave.includes(limites.bloquear));
+    return barrado ? { ok: false, retryAfterMs: opcoes.windowMs, error: limites.erro || undefined } : { ok: true };
   },
   clientIp: () => '203.0.113.7',
 }));
@@ -118,8 +130,13 @@ beforeEach(() => {
   banco.docs.clear();
   banco.gravacoes.length = 0;
   banco.proximoId = 0;
+  banco.leituras.length = 0;
+  banco.falhaConsulta = null;
+  banco.falhaLeitura = null;
   limites.chaves.length = 0;
+  limites.chamadas.length = 0;
   limites.bloquear = null;
+  limites.erro = false;
   vi.stubEnv('FIREBASE_ADMIN_PRIVATE_KEY', SEGREDO);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: ['indicacao_universal'] });
@@ -348,5 +365,226 @@ describe('referral-signup com o passe', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ ok: true, firstName: 'Pedro' });
     expect(leadGravado()).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Achados da revisão: ordem e valores dos limites, piso de tempo, log e falhas.
+// ---------------------------------------------------------------------------
+
+const MIN = 60 * 1000;
+const IP = '203.0.113.7';
+const CPF_PURO = '52998224725';
+const CPF_MASCARADO = '529.982.247-25';
+const ehChaveDeCpf = (c) => c.startsWith('referral-identify:cpf:');
+const ehChaveDeAcademia = (c) => c.startsWith('referral-identify:slug:');
+
+// Resolve sem o relógio andar? O setImmediate só roda depois de todo o trabalho
+// feito em promessas, então com o piso ligado a resposta ainda não saiu.
+async function chamarSemAvancar(req) {
+  const res = resposta();
+  const andamento = handler(req, res);
+  const terminou = await Promise.race([
+    andamento.then(() => true),
+    new Promise((resolve) => { setImmediate(() => resolve(false)); }),
+  ]);
+  await vi.advanceTimersByTimeAsync(2000); // solta o piso, se ele estiver ligado
+  await andamento;
+  return { res, terminou };
+}
+
+describe('referral-identify: valores e ordem dos limites', () => {
+  it('pede cada limite com o valor da spec, nesta ordem', async () => {
+    await chamar(identificar());
+    const [janela, dia, cpf, academia, ...resto] = limites.chamadas;
+    expect(resto).toEqual([]);
+    expect(janela).toEqual({ chave: `referral-identify:${IP}`, limit: 30, windowMs: 15 * MIN });
+    expect(dia).toEqual({ chave: `referral-identify-day:${IP}`, limit: 200, windowMs: DIA });
+    expect(ehChaveDeCpf(cpf.chave)).toBe(true);
+    expect(cpf).toMatchObject({ limit: 8, windowMs: DIA, failClosed: true });
+    expect(academia).toEqual({ chave: `referral-identify:slug:${ACADEMIA}`, limit: 400, windowMs: 60 * MIN });
+  });
+
+  it('o limite do IP no dia só é consultado se o da janela passou', async () => {
+    limites.bloquear = `referral-identify:${IP}`;
+    await chamar(identificar());
+    expect(limites.chaves).toEqual([`referral-identify:${IP}`]);
+  });
+
+  it.each([
+    ['IP em 15 minutos', `referral-identify:${IP}`],
+    ['IP no dia', 'referral-identify-day:'],
+  ])('pedido barrado pelo limite de %s não gasta a cota da academia nem a do CPF', async (_, chave) => {
+    limites.bloquear = chave;
+    expect(saida(await chamar(identificar()))).toEqual(MUITAS_TENTATIVAS);
+    expect(limites.chaves.some(ehChaveDeAcademia)).toBe(false);
+    expect(limites.chaves.some(ehChaveDeCpf)).toBe(false);
+  });
+
+  it('pedido de formato inválido não gasta a cota da academia', async () => {
+    await chamar(identificar({ cpf: '529.982.247-26' }));
+    await chamar(identificar({ birthDate: '1990-02-31' }));
+    expect(limites.chaves.some(ehChaveDeAcademia)).toBe(false);
+  });
+
+  it('o limite da academia barrado também dá 429, depois do CPF', async () => {
+    limites.bloquear = 'referral-identify:slug:';
+    expect(saida(await chamar(identificar()))).toEqual(MUITAS_TENTATIVAS);
+    expect(limites.chaves.findIndex(ehChaveDeCpf)).toBeLessThan(limites.chaves.findIndex(ehChaveDeAcademia));
+  });
+
+  it.each(['ACADEMIA-TESTE', ' academia-teste ', ACADEMIA])('o endereço %j usa a chave de academia normalizada', async (slug) => {
+    await chamar(identificar({ slug }));
+    expect(limites.chaves.filter(ehChaveDeAcademia)).toEqual([`referral-identify:slug:${ACADEMIA}`]);
+  });
+
+  it('o limitador do CPF que falha (failClosed) dá o mesmo 429 do limite', async () => {
+    limites.bloquear = 'referral-identify:cpf:';
+    limites.erro = true;
+    expect(saida(await chamar(identificar()))).toEqual(MUITAS_TENTATIVAS);
+  });
+
+  it('a consulta por CPF olha até 25 cadastros', async () => {
+    await chamar(identificar());
+    const consulta = banco.leituras.find((l) => l.caminho === LEADS);
+    expect(consulta.limite).toBe(25);
+  });
+});
+
+describe('referral-identify: corpo e piso de tempo', () => {
+  it('corpo que não é JSON dá 415 antes de qualquer limite', async () => {
+    const formulario = { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: identificar() };
+    const { res, terminou } = await chamarSemAvancar(formulario);
+    expect(terminou).toBe(true);
+    expect(saida(res)).toEqual({ status: 415, body: { error: 'formato', message: 'Pedido inválido.' } });
+    expect(limites.chamadas).toEqual([]);
+    expect(banco.leituras).toEqual([]);
+  });
+
+  it('pedido sem content-type também dá 415', async () => {
+    const { res } = await chamarSemAvancar({ method: 'POST', headers: {}, body: identificar() });
+    expect(res.statusCode).toBe(415);
+    expect(limites.chamadas).toEqual([]);
+  });
+
+  it('JSON com charset e em maiúsculas passa', async () => {
+    const res = resposta();
+    const andamento = handler({ method: 'POST', headers: { 'content-type': 'Application/JSON; charset=utf-8' }, body: identificar() }, res);
+    await vi.advanceTimersByTimeAsync(2000);
+    await andamento;
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('o piso vale também na resposta 200', async () => {
+    const res = resposta();
+    const andamento = handler(post(identificar()), res);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(res.statusCode).toBe(0);
+    await vi.advanceTimersByTimeAsync(200);
+    await andamento;
+    expect(res.statusCode).toBe(200);
+  });
+
+  it.each([
+    ['formato inválido (400)', () => ({ corpo: identificar({ cpf: '529.982.247-26' }), status: 400 })],
+    ['limite do IP (429)', () => { limites.bloquear = `referral-identify:${IP}`; return { corpo: identificar(), status: 429 }; }],
+    ['módulo desligado (404)', () => {
+      semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: [] });
+      return { corpo: identificar(), status: 404 };
+    }],
+    ['academia que não existe (404)', () => ({ corpo: identificar({ slug: 'academia-fantasma' }), status: 404 })],
+    ['endereço inválido (400)', () => ({ corpo: identificar({ slug: 'Academia_Legada!' }), status: 400 })],
+  ])('%s responde sem esperar o piso', async (_, preparar) => {
+    const { corpo, status } = preparar();
+    const { res, terminou } = await chamarSemAvancar(post(corpo));
+    expect(terminou).toBe(true);
+    expect(res.statusCode).toBe(status);
+  });
+
+  it('módulo desligado não lê os leads nem gasta a cota do CPF ou da academia', async () => {
+    semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: [] });
+    await chamar(identificar());
+    expect(banco.leituras.filter((l) => l.caminho === LEADS)).toEqual([]);
+    expect(limites.chaves.some(ehChaveDeCpf)).toBe(false);
+    expect(limites.chaves.some(ehChaveDeAcademia)).toBe(false);
+  });
+});
+
+describe('referral-identify: falha do banco', () => {
+  const FALHA = () => Object.assign(new Error(`consulta cpfDigits == ${CPF_PURO} falhou`), { code: 'unavailable' });
+
+  it('devolve 500 com mensagem fixa, só depois do piso, e loga só o código', async () => {
+    banco.falhaConsulta = FALHA();
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = resposta();
+    const andamento = handler(post(identificar()), res);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(res.statusCode).toBe(0);
+    await vi.advanceTimersByTimeAsync(200);
+    await andamento;
+    expect(saida(res)).toEqual({
+      status: 500,
+      body: { error: 'erro', message: 'Não foi possível confirmar agora. Tente de novo.' },
+    });
+    expect(erro.mock.calls).toEqual([['referral-identify:', 'unavailable']]);
+  });
+});
+
+describe('referral-identify: o log não leva dado pessoal', () => {
+  const espiar = () => ['log', 'info', 'warn', 'error'].map((nome) => vi.spyOn(console, nome).mockImplementation(() => {}));
+  const tudoQueFoiLogado = (espioes) =>
+    JSON.stringify(espioes.flatMap((e) => e.mock.calls), (_k, v) => (v instanceof Error ? v.message : v));
+  const PROIBIDOS = [CPF_PURO, CPF_MASCARADO, '1990-04-23', '23/04/1990', '1990'];
+
+  it.each([
+    ['sucesso', () => {}, identificar()],
+    ['recusa', () => {}, identificar({ birthDate: '1990-04-24' })],
+    ['recusa de contrato', () => semear(`${LEADS}/aluna-1`, { ...ALUNA(), currentContractStatus: 'trancado' }), identificar()],
+    ['erro do banco', () => { banco.falhaConsulta = Object.assign(new Error(`cpf ${CPF_MASCARADO} 1990-04-23`), { code: 'unavailable' }); }, identificar()],
+  ])('%s: nada do CPF, do nascimento nem do passe vai para o console', async (_, preparar, corpo) => {
+    preparar();
+    const espioes = espiar();
+    const res = await chamar(corpo);
+    const texto = tudoQueFoiLogado(espioes);
+    expect(texto.length).toBeGreaterThan(2); // a rota loga, e o teste enxerga o log
+    for (const proibido of PROIBIDOS) expect(texto).not.toContain(proibido);
+    if (res.body?.token) expect(texto).not.toContain(res.body.token);
+  });
+});
+
+describe('referral-signup: limites e falhas', () => {
+  beforeEach(semearFunil);
+
+  it('com o passe, a cota diária da aluna é de 10 por dia', async () => {
+    await chamar(indicar());
+    const cota = limites.chamadas.find((c) => c.chave === 'referral-signup:ref:aluna-1');
+    expect(cota).toEqual({ chave: 'referral-signup:ref:aluna-1', limit: 10, windowMs: DIA });
+  });
+
+  it('o caminho antigo, só com ref, não conta na cota da aluna', async () => {
+    await chamar(indicar({ token: undefined, ref: 'aluna-1' }));
+    expect(limites.chaves.some((c) => c.startsWith('referral-signup:ref:'))).toBe(false);
+  });
+
+  it.each(['ACADEMIA-TESTE', ' academia-teste '])('o endereço %j usa a chave de academia normalizada', async (slug) => {
+    await chamar(indicar({ slug }));
+    expect(limites.chaves.filter((c) => c.startsWith('referral-signup:slug:'))).toEqual([`referral-signup:slug:${ACADEMIA}`]);
+  });
+
+  it('passe válido e o Firestore falha ao rereler a aluna: 500, e não "sessão acabou"', async () => {
+    banco.falhaLeitura = `${LEADS}/aluna-1`;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await chamar(indicar());
+    expect(res.statusCode).toBe(500);
+    expect(res.body.error).not.toBe('passe_expirado');
+    expect(leadGravado()).toBeUndefined();
+  });
+
+  it('o caminho antigo com ref e a mesma falha segue respondendo o link inválido (403)', async () => {
+    banco.falhaLeitura = `${LEADS}/aluna-1`;
+    const res = await chamar(indicar({ token: undefined, ref: 'aluna-1' }));
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error).toMatch(/não é mais válido/);
   });
 });

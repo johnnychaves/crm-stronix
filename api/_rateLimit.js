@@ -3,15 +3,17 @@ import { adminDb } from './_firebaseAdmin.js';
 // Limitador de taxa simples por chave (ex.: IP), usando Firestore — sem infra
 // extra (Redis/KV). Janela fixa: até `limit` requisições por `windowMs`.
 //
-// FAIL-OPEN por design: se a própria checagem falhar (erro de transação, etc.),
+// FAIL-OPEN por padrão: se a própria checagem falhar (erro de transação, etc.),
 // NÃO bloqueia a requisição — evita derrubar usuários legítimos por causa do
-// limitador. Os docs ficam em /_ratelimit/{chave} (coleção nunca acessada pelo
-// cliente — negada por padrão nas Firestore Rules; só o Admin SDK escreve).
+// limitador. Quem protege um segredo adivinhável (o CPF do link universal de
+// indicação) passa `failClosed: true`: com o limitador fora do ar, barra. Os docs
+// ficam em /_ratelimit/{chave} (coleção nunca acessada pelo cliente — negada por
+// padrão nas Firestore Rules; só o Admin SDK escreve).
 
 const sanitizeKey = (key) =>
   encodeURIComponent(String(key)).replace(/[~/[\]*.#$]/g, '_').slice(0, 256);
 
-export async function checkRateLimit(key, { limit = 10, windowMs = 10 * 60 * 1000 } = {}) {
+export async function checkRateLimit(key, { limit = 10, windowMs = 10 * 60 * 1000, failClosed = false } = {}) {
   if (!key) return { ok: true };
   const ref = adminDb.collection('_ratelimit').doc(sanitizeKey(key));
   try {
@@ -36,8 +38,8 @@ export async function checkRateLimit(key, { limit = 10, windowMs = 10 * 60 * 100
       return { ok: true };
     });
   } catch (err) {
-    console.error('checkRateLimit (fail-open):', err?.message || err);
-    return { ok: true };
+    console.error(`checkRateLimit (${failClosed ? 'fail-closed' : 'fail-open'}):`, err?.message || err);
+    return failClosed ? { ok: false, retryAfterMs: windowMs, error: true } : { ok: true };
   }
 }
 

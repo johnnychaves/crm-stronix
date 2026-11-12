@@ -14,7 +14,7 @@ import {
   referralLinkAttemptText,
   referralLinkGenericText
 } from './_referral.js';
-import { isPasswordResetAction, handlePasswordReset, rateKeyIp } from './_passwordResetRoute.js';
+import { isPasswordResetAction, handlePasswordReset, rateKeyIp, isJsonBody } from './_passwordResetRoute.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { signReferralPass, verifyReferralPass, PASS_TTL_SEC } from './_referralPass.js';
@@ -51,10 +51,12 @@ const MODALITIES_PATH = 'stronix_modalities';
 // Link universal de indicação (docs/superpowers/specs/2026-11-11-link-universal-
 // de-indicacao-design.md).
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Toda resposta do referral-identify que passa do limitador demora no mínimo
-// isto, para o tempo não dizer se o CPF existe. Mesmo raciocínio do piso da
-// troca de senha (api/_passwordResetRoute.js). O log guarda quanto o trabalho
-// levou: um valor perto do piso pede piso maior.
+// Toda resposta do referral-identify que passa do limite do CPF demora no mínimo
+// isto, para o tempo não dizer se o CPF existe. O 415, o 429, o 400 de formato, o
+// erro de academia e o módulo desligado saem antes do piso, porque não dependem
+// de o CPF existir. Mesmo raciocínio do piso da troca de senha
+// (api/_passwordResetRoute.js). O log guarda quanto o trabalho levou: um valor
+// perto do piso pede piso maior.
 const IDENTIFY_MIN_MS = 1200;
 const IDENTIFY_NOT_FOUND = Object.freeze({
   status: 404,
@@ -147,7 +149,9 @@ async function loadPublicTenant(slugRaw) {
 
 // Indicador válido = doc existe E é CLIENTE (lifecycleBucket denormalizado).
 // Ref inválido não derruba a página: ela degrada pra versão sem personalização.
-async function loadReferrer(slug, refId) {
+// Com `strict`, a falha de leitura sobe em vez de virar "sem indicador": o caminho
+// do passe precisa dela para responder 500, e não "sua sessão acabou".
+async function loadReferrer(slug, refId, { strict = false } = {}) {
   const id = String(refId || '').trim();
   if (!id || id.length > 64) return null;
   try {
@@ -156,7 +160,8 @@ async function loadReferrer(slug, refId) {
     const d = snap.data() || {};
     if (d.lifecycleBucket !== 'cliente') return null;
     return { id: snap.id, ...d };
-  } catch {
+  } catch (err) {
+    if (strict) throw err;
     return null;
   }
 }
@@ -207,16 +212,19 @@ async function referralInfo(req, res) {
 // "não achei" dá a mesma resposta, no mesmo tempo. O CPF e o nascimento nunca
 // vão para o log, para uma chave de limite nem para a URL.
 async function referralIdentify(req, res) {
+  // O 415 sai antes de qualquer limite: um <form> de outro site chega sem
+  // preflight, com o IP de quem abriu a página, e não pode gastar a cota dele.
+  if (!isJsonBody(req)) return res.status(415).json({ error: 'formato', message: 'Pedido inválido.' });
+
+  // Os limites de IP vêm primeiro e em sequência, e o do dia só é consultado se o
+  // da janela passou: pedido barrado não gasta mais nada. São folgados de
+  // propósito, porque o wifi da academia põe vários alunos atrás do mesmo IP.
+  // Quem barra o chute de verdade é a chave do CPF.
   const ip = rateKeyIp(clientIp(req));
-  const slugKey = String(req.body?.slug || '').slice(0, 64);
-  // O limite por IP é folgado de propósito: o wifi da academia põe vários alunos
-  // atrás do mesmo IP. Quem barra o chute de verdade é a chave do CPF.
-  const [rlJanela, rlDia, rlAcademia] = await Promise.all([
-    checkRateLimit(`referral-identify:${ip}`, { limit: 30, windowMs: 15 * 60 * 1000 }),
-    checkRateLimit(`referral-identify-day:${ip}`, { limit: 200, windowMs: DAY_MS }),
-    checkRateLimit(`referral-identify:slug:${slugKey}`, { limit: 400, windowMs: 60 * 60 * 1000 })
-  ]);
-  if (!rlJanela.ok || !rlDia.ok || !rlAcademia.ok) return res.status(429).json(TOO_MANY);
+  const rlJanela = await checkRateLimit(`referral-identify:${ip}`, { limit: 30, windowMs: 15 * 60 * 1000 });
+  if (!rlJanela.ok) return res.status(429).json(TOO_MANY);
+  const rlDia = await checkRateLimit(`referral-identify-day:${ip}`, { limit: 200, windowMs: DAY_MS });
+  if (!rlDia.ok) return res.status(429).json(TOO_MANY);
 
   try {
     const loaded = await loadPublicTenant(req.body?.slug);
@@ -230,8 +238,14 @@ async function referralIdentify(req, res) {
     if (input.error) {
       return res.status(400).json({ error: 'dados_invalidos', field: input.error.field, message: input.error.message });
     }
-    const rlCpf = await checkRateLimit(cpfRateKey(referralSecret(), slug, input.cpfDigits), { limit: 8, windowMs: DAY_MS });
+    // O limite do CPF falha fechado: é a única defesa real contra o chute da data
+    // de nascimento, então com o limitador fora do ar o pedido é recusado.
+    const rlCpf = await checkRateLimit(cpfRateKey(referralSecret(), slug, input.cpfDigits), { limit: 8, windowMs: DAY_MS, failClosed: true });
     if (!rlCpf.ok) return res.status(429).json(TOO_MANY);
+    // O da academia vem por último e com o endereço normalizado, para só o pedido
+    // que vai ler o banco gastar a cota dela.
+    const rlAcademia = await checkRateLimit(`referral-identify:slug:${slug}`, { limit: 400, windowMs: 60 * 60 * 1000 });
+    if (!rlAcademia.ok) return res.status(429).json(TOO_MANY);
 
     const started = Date.now();
     const floor = sleep(IDENTIFY_MIN_MS);
@@ -241,7 +255,9 @@ async function referralIdentify(req, res) {
         console.info('referral-identify', { slug, motivo: 'honeypot' });
         out = IDENTIFY_NOT_FOUND;
       } else {
-        const snap = await dataCollection(slug, LEADS_PATH).where('cpfDigits', '==', input.cpfDigits).limit(5).get();
+        // 25 e não 5: com mais cadastros do mesmo CPF do que o limite, a regra
+        // "zero ou mais de um elegível = recusa" poderia errar.
+        const snap = await dataCollection(slug, LEADS_PATH).where('cpfDigits', '==', input.cpfDigits).limit(25).get();
         const leads = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         const found = matchStudent(leads, { birthIso: input.birthIso, now: new Date() });
         if (found.ok) {
@@ -268,7 +284,7 @@ async function referralIdentify(req, res) {
 
 async function referralSignup(req, res) {
   // Duas chaves: por IP (spam de formulário) e por academia (flood distribuído).
-  const slugKey = String(req.body?.slug || '').slice(0, 64);
+  const slugKey = String(req.body?.slug || '').trim().toLowerCase().slice(0, 64);
   const [rlIp, rlSlug] = await Promise.all([
     checkRateLimit(`referral-signup:${clientIp(req)}`, { limit: 8, windowMs: 10 * 60 * 1000 }),
     checkRateLimit(`referral-signup:slug:${slugKey}`, { limit: 120, windowMs: 60 * 60 * 1000 })
@@ -317,7 +333,7 @@ async function referralSignup(req, res) {
       if (!cap.ok) {
         return res.status(429).json({ error: 'limite_aluno', message: 'Você já indicou muitos amigos hoje. Fale com a recepção.' });
       }
-      referrer = await loadReferrer(slug, pass.leadId);
+      referrer = await loadReferrer(slug, pass.leadId, { strict: true });
       if (!referrer || !isEligibleStudent(referrer)) return res.status(401).json(PASS_EXPIRED);
     } else {
       referrer = await loadReferrer(slug, req.body?.ref);
