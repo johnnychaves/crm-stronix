@@ -15,6 +15,11 @@ const MODULE_ROWS = [
     title: 'Professor e faltosos',
     hint: 'Libera o papel Professor em Equipe & acessos. Vale no próximo login ou F5 de cada pessoa.',
   },
+  {
+    key: MODULES.INDICACAO_UNIVERSAL,
+    title: 'Link universal de indicação',
+    hint: 'O aluno ativo indica amigos em /i/<academia>, confirmando CPF e data de nascimento. Ligue só com a base de CPF e nascimento em dia.',
+  },
 ];
 
 // Desligar o módulo com professor de login deixa essas pessoas só com o aviso

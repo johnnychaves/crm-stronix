@@ -49,7 +49,7 @@ const consultar = async (tenantId) => {
   return res;
 };
 const gravado = () => banco.gravacoes.find((g) => g.caminho === 'tenants/stronix-crm-app')?.dados;
-const RECUSA = 'Módulo inválido. Os módulos que existem são: faltosos.';
+const RECUSA = 'Módulo inválido. Os módulos que existem são: faltosos, indicacao_universal.';
 
 beforeEach(() => {
   banco.tenants = { 'stronix-crm-app': { displayName: 'STRONIX', status: 'active' } };
