@@ -47,6 +47,18 @@ describe('parseIdentifyInput', () => {
     expect(parseIdentifyInput({ cpf: '11111111111', birthDate: '1990-04-23' }, agora).error.field).toBe('cpf');
   });
 
+  it('CPF que não é texto vira erro do campo cpf, mesmo que o texto dentro dele seja um CPF válido', () => {
+    for (const cpf of [['529.982.247-25'], { toString: () => '52998224725' }, 52998224725, null, undefined, true]) {
+      expect(parseIdentifyInput({ cpf, birthDate: '1990-04-23' }, agora).error?.field, JSON.stringify(cpf)).toBe('cpf');
+    }
+  });
+
+  it('CPF em array aninhado gigante não estoura a pilha', () => {
+    let fundo = ['x'];
+    for (let i = 0; i < 100000; i += 1) fundo = [fundo];
+    expect(parseIdentifyInput({ cpf: fundo, birthDate: '1990-04-23' }, agora).error.field).toBe('cpf');
+  });
+
   it.each([
     ['31 de fevereiro', '1990-02-31'],
     ['formato brasileiro', '23/04/1990'],
@@ -74,6 +86,20 @@ describe('isEligibleStudent', () => {
 
   it('cliente com contrato a vencer entra', () => {
     expect(isEligibleStudent(aluna({ currentContractEndsAt: new Date(AGORA.getTime() + 5 * DIA) }), AGORA)).toBe(true);
+  });
+
+  it('quem renovou antes do vencimento (renovação ainda por começar, contrato em uso valendo) continua elegível', () => {
+    const renovou = {
+      inUseContractId: 'contrato-em-uso',
+      inUseContractStatus: 'ativo',
+      inUseContractEndsAt: new Date(AGORA.getTime() + 20 * DIA),
+      currentContractStartsAt: new Date(AGORA.getTime() + 21 * DIA),
+      currentContractEndsAt: new Date(AGORA.getTime() + 400 * DIA),
+      currentContractStatus: 'ativo',
+    };
+    expect(isEligibleStudent(aluna(renovou), AGORA)).toBe(true);
+    // Controle: sem o bloco do contrato em uso, o último contrato é só um agendado.
+    expect(isEligibleStudent(aluna({ ...renovou, inUseContractId: null }), AGORA)).toBe(false);
   });
 
   it.each([
@@ -104,6 +130,19 @@ describe('matchStudent', () => {
     expect(matchStudent([aluna(), aluna({ id: 'aluna-2' })], opcoes)).toEqual({ ok: false, reason: 'duplicado' });
   });
 
+  it('dois elegíveis com o mesmo CPF e nascimentos diferentes: vale o que bate com o digitado', () => {
+    const a = aluna({ id: 'aluna-a', birthDate: new Date('1990-04-23T03:00:00Z') });
+    const b = aluna({ id: 'aluna-b', birthDate: new Date('1985-11-20T02:00:00Z') });
+    expect(matchStudent([a, b], opcoes)).toMatchObject({ ok: true, lead: { id: 'aluna-a' } });
+    expect(matchStudent([a, b], { ...opcoes, birthIso: '1985-11-20' })).toMatchObject({ ok: true, lead: { id: 'aluna-b' } });
+  });
+
+  it('um elegível e um vencido com o mesmo nascimento: vale o elegível', () => {
+    const vencida = aluna({ id: 'aluna-vencida', currentContractEndsAt: new Date(AGORA.getTime() - 30 * DIA) });
+    expect(matchStudent([vencida, aluna()], opcoes)).toMatchObject({ ok: true, lead: { id: 'aluna-1' } });
+    expect(matchStudent([aluna(), vencida], opcoes)).toMatchObject({ ok: true, lead: { id: 'aluna-1' } });
+  });
+
   it('CPF repetido com um cadastro que não é aluno ativo reconhece o ativo', () => {
     const antigo = aluna({ id: 'lead-antigo', lifecycleBucket: 'ativo', currentContractStatus: undefined });
     const r = matchStudent([antigo, aluna()], opcoes);
@@ -120,6 +159,10 @@ describe('cpfRateKey', () => {
     expect(a).not.toContain('52998224725');
     expect(a).not.toBe(cpfRateKey('segredo', 'academia-b', '52998224725'));
     expect(a).not.toBe(cpfRateKey('segredo', 'academia-a', '11144477735'));
+  });
+
+  it('depende do segredo: sem ele, o CPF sairia de uma tabela de hashes', () => {
+    expect(cpfRateKey('s1', 'academia-a', '52998224725')).not.toBe(cpfRateKey('s2', 'academia-a', '52998224725'));
   });
 
   it('sem segredo lança erro', () => {

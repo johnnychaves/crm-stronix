@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { CONTRACT_STATUS, deriveLeadContractStatus } from '../src/lib/contracts.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { isValidCpf } from '../src/lib/brazilLookups.js';
+import { onlyDigits } from './_referral.js';
 
 // Quem o link universal de indicação reconhece (spec 2026-11-11-link-universal-
 // de-indicacao-design.md). As regras são puras e testadas; a rota só lê o banco
@@ -15,9 +16,11 @@ export const LINK_ELIGIBLE_STATUSES = new Set([CONTRACT_STATUS.ATIVO, CONTRACT_S
 
 // O dia de calendário do nascimento gravado, em AAAA-MM-DD, lido em UTC. O app e
 // o motor da Next Fit gravam à meia-noite do fuso de quem gravou (03:00 UTC em
-// Brasília, 02:00 UTC no horário de verão antigo), e nos dois casos o dia em UTC
-// é o certo. O mesmo vale para uma data gravada à meia-noite UTC. Ler o dia em
-// Brasília erraria justamente essa última, que cairia na véspera.
+// Brasília, 02:00 UTC no horário de verão antigo). O dia em UTC é o certo para
+// quem grava a oeste de Greenwich (todo o Brasil, horário de verão antigo
+// incluído) e para a meia-noite UTC; ler o dia em Brasília erraria justamente
+// esta última, que cairia na véspera. Um fuso a leste de Greenwich gravaria a
+// meia-noite local na véspera em UTC, e este dia sairia um a menos.
 export function birthIsoOf(value) {
   const d = getSafeDateOrNull(value);
   return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : null;
@@ -36,9 +39,11 @@ function validIso(value, nowMs) {
 }
 
 // { cpfDigits, birthIso } ou { error: { field, message } }. Erro de formato não
-// diz nada sobre a base: CPF com dígito verificador errado nunca existiria nela.
+// diz nada sobre a base. A recusa de CPF com dígito verificador errado vale só
+// para o que o aluno digita: o Cadastro da ficha deixa gravar CPF inválido, e o
+// que foi gravado errado se acha pelo script de cobertura, não por aqui.
 export function parseIdentifyInput(body, nowMs = Date.now()) {
-  const cpfDigits = String(body?.cpf ?? '').slice(0, 20).replace(/\D/g, '');
+  const cpfDigits = onlyDigits((typeof body?.cpf === 'string' ? body.cpf : '').slice(0, 20));
   if (!isValidCpf(cpfDigits)) return { error: { field: 'cpf', message: 'CPF inválido.' } };
   const birthIso = validIso(body?.birthDate, nowMs);
   if (!birthIso) return { error: { field: 'birthDate', message: 'Data de nascimento inválida.' } };
