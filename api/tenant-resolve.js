@@ -14,8 +14,11 @@ import {
   referralLinkAttemptText,
   referralLinkGenericText
 } from './_referral.js';
-import { isPasswordResetAction, handlePasswordReset } from './_passwordResetRoute.js';
+import { isPasswordResetAction, handlePasswordReset, rateKeyIp } from './_passwordResetRoute.js';
 import { zapMatchKey } from './_zapPhone.js';
+import { hasModule, MODULES } from '../src/lib/modules.js';
+import { signReferralPass, PASS_TTL_SEC } from './_referralPass.js';
+import { parseIdentifyInput, matchStudent, cpfRateKey } from './_referralIdentify.js';
 
 // Resolve PÚBLICO de organização por slug (?slug=ironfit).
 // GET (intacto): usado pela tela de login (App.jsx) para mostrar a MARCA da
@@ -44,6 +47,25 @@ const INTERACTIONS_PATH = 'stronix_interactions';
 const FUNNELS_PATH = 'stronix_funnels';
 const STATUSES_PATH = 'stronix_statuses';
 const MODALITIES_PATH = 'stronix_modalities';
+
+// Link universal de indicação (docs/superpowers/specs/2026-11-11-link-universal-
+// de-indicacao-design.md).
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Toda resposta do referral-identify que passa do limitador demora no mínimo
+// isto, para o tempo não dizer se o CPF existe. Mesmo raciocínio do piso da
+// troca de senha (api/_passwordResetRoute.js). O log guarda quanto o trabalho
+// levou: um valor perto do piso pede piso maior.
+const IDENTIFY_MIN_MS = 1200;
+const IDENTIFY_NOT_FOUND = Object.freeze({
+  status: 404,
+  body: {
+    error: 'nao_encontrado',
+    message: 'Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.'
+  }
+});
+const TOO_MANY = { error: 'limite', message: 'Muitas tentativas. Espere alguns minutos e tente de novo.' };
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const referralSecret = () => process.env.FIREBASE_ADMIN_PRIVATE_KEY;
 
 export default withSentry(async function handler(req, res) {
   if (req.method === 'POST') {
@@ -100,6 +122,7 @@ export default withSentry(async function handler(req, res) {
 async function handleReferral(req, res) {
   const action = req.body?.action;
   if (action === 'referral-info') return referralInfo(req, res);
+  if (action === 'referral-identify') return referralIdentify(req, res);
   if (action === 'referral-signup') return referralSignup(req, res);
   return res.status(405).json({ error: 'Método não permitido' });
 }
@@ -174,6 +197,69 @@ async function referralInfo(req, res) {
   } catch (err) {
     console.error('referral-info:', err?.message || err);
     return res.status(500).json({ error: 'Erro ao carregar a página. Tente de novo.' });
+  }
+}
+
+// Identifica o aluno por CPF e nascimento e devolve o passe. Qualquer causa de
+// "não achei" dá a mesma resposta, no mesmo tempo. O CPF e o nascimento nunca
+// vão para o log, para uma chave de limite nem para a URL.
+async function referralIdentify(req, res) {
+  const ip = rateKeyIp(clientIp(req));
+  const slugKey = String(req.body?.slug || '').slice(0, 64);
+  // O limite por IP é folgado de propósito: o wifi da academia põe vários alunos
+  // atrás do mesmo IP. Quem barra o chute de verdade é a chave do CPF.
+  const [rlJanela, rlDia, rlAcademia] = await Promise.all([
+    checkRateLimit(`referral-identify:${ip}`, { limit: 30, windowMs: 15 * 60 * 1000 }),
+    checkRateLimit(`referral-identify-day:${ip}`, { limit: 200, windowMs: DAY_MS }),
+    checkRateLimit(`referral-identify:slug:${slugKey}`, { limit: 400, windowMs: 60 * 60 * 1000 })
+  ]);
+  if (!rlJanela.ok || !rlDia.ok || !rlAcademia.ok) return res.status(429).json(TOO_MANY);
+
+  try {
+    const loaded = await loadPublicTenant(req.body?.slug);
+    if (loaded.error) return res.status(loaded.error[0]).json({ error: 'indisponivel', message: loaded.error[1] });
+    const { slug, tenant } = loaded;
+    if (!hasModule(tenant, MODULES.INDICACAO_UNIVERSAL)) {
+      return res.status(404).json({ error: 'indisponivel', message: 'Este link ainda não está ativo.' });
+    }
+
+    const input = parseIdentifyInput(req.body, Date.now());
+    if (input.error) {
+      return res.status(400).json({ error: 'dados_invalidos', field: input.error.field, message: input.error.message });
+    }
+    const rlCpf = await checkRateLimit(cpfRateKey(referralSecret(), slug, input.cpfDigits), { limit: 8, windowMs: DAY_MS });
+    if (!rlCpf.ok) return res.status(429).json(TOO_MANY);
+
+    const started = Date.now();
+    const floor = sleep(IDENTIFY_MIN_MS);
+    let out;
+    try {
+      if (String(req.body?.website || '').trim()) {
+        console.info('referral-identify', { slug, motivo: 'honeypot' });
+        out = IDENTIFY_NOT_FOUND;
+      } else {
+        const snap = await dataCollection(slug, LEADS_PATH).where('cpfDigits', '==', input.cpfDigits).limit(5).get();
+        const leads = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const found = matchStudent(leads, { birthIso: input.birthIso, now: new Date() });
+        if (found.ok) {
+          const token = signReferralPass(referralSecret(), { tenant: slug, leadId: found.lead.id });
+          out = { status: 200, body: { ok: true, token, firstName: firstNameOf(found.lead.name), expiresInSec: PASS_TTL_SEC } };
+        } else {
+          console.info('referral-identify', { slug, motivo: found.reason });
+          out = IDENTIFY_NOT_FOUND;
+        }
+      }
+    } catch (err) {
+      // Só o código: a mensagem do Firestore pode repetir o valor da consulta.
+      console.error('referral-identify:', err?.code || 'erro');
+      out = { status: 500, body: { error: 'erro', message: 'Não foi possível confirmar agora. Tente de novo.' } };
+    }
+    console.info('referral-identify: respondido', { slug, status: out.status, ms: Date.now() - started });
+    await floor;
+    return res.status(out.status).json(out.body);
+  } catch (err) {
+    console.error('referral-identify:', err?.code || 'erro');
+    return res.status(500).json({ error: 'erro', message: 'Não foi possível confirmar agora. Tente de novo.' });
   }
 }
 
