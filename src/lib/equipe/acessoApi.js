@@ -33,11 +33,12 @@ export async function darAcesso({ fichaId, nome, email, funcao, professorId = nu
     if (modo === 'senha') {
       const password = generateTemporaryPassword();
       const { res, data } = await enviar('/api/admin-users', {
-        action: 'create', name: nome, email, password, allowExtra, ...(role === ROLES.PROFESSOR ? { role, ...prof } : {}),
+        action: 'create', name: nome, email, password, allowExtra, fichaId, ...(role === ROLES.PROFESSOR ? { role, ...prof } : {}),
       });
       if (res.status === 409 && data?.requiresExtraConfirmation) return { extra: data.extraUserPrice };
       if (!res.ok) return { erro: data.error || 'Não deu para criar o acesso.' };
-      return { ok: true, authUid: data.authUid, senha: password, isExtra: data.isExtra === true };
+      // O servidor já ligou o login à ficha (fichaLigada); o app não grava o userId.
+      return { ok: true, authUid: data.authUid, senha: password, isExtra: data.isExtra === true, fichaLigada: data.fichaLigada === true };
     }
     const { res, data } = await enviar('/api/invite-create', { email, role, allowExtra, fichaId, ...prof });
     if (res.status === 409 && data?.requiresExtraConfirmation) return { extra: data.extraUserPrice };

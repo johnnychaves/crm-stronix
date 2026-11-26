@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import inviteCreate from '../invite-create.js';
 import inviteAccept from '../invite-accept.js';
+import adminUsers from '../admin-users.js';
 
 // O convite do "Cadastrar pessoa" e do "Dar acesso" leva o fichaId: o
 // invite-create guarda o convite pendente na ficha da equipe (stronix_equipe)
@@ -305,6 +306,62 @@ describe('convite com a ficha da equipe', () => {
     const { body } = await convidar({});
     expect(convites().at(-1)).not.toHaveProperty('fichaId');
     expect((await aceitar(body.token)).statusCode).toBe(200);
+    expect([...banco.docs.keys()].some((k) => k.startsWith(`${FICHAS}/`))).toBe(false);
+  });
+});
+
+// O "Dar acesso" com senha temporária: o create do admin-users recebe o fichaId
+// e liga o login à ficha no servidor, como o aceite do convite.
+const criar = (extra) => chamar(adminUsers, { action: 'create', name: 'Luana', email: 'lu@academia.com', password: SENHA, role: 'professor', professorId: 'prof-lu', ...extra });
+
+describe('create do admin-users com a ficha da equipe', () => {
+  it('liga o login à ficha e tira o convite pendente', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', convite: { inviteId: 'velho' } });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, authUid: 'uid-lu', fichaLigada: true });
+    expect(ficha('f-lu')).toMatchObject({ nome: 'Luana', status: 'ativo', userId: 'uid-lu' });
+    expect(ficha('f-lu').convite).toBeUndefined();
+  });
+
+  it('ficha desligada: 422 e nenhuma conta', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'desligado' });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body.error).toBe('Essa pessoa não está mais na equipe. Atualize a tela.');
+    expect(contas.createUser).not.toHaveBeenCalled();
+    expect(cadastro('uid-lu')).toBeUndefined();
+  });
+
+  it('ficha que só existe em outra academia: 422 e nenhuma conta', async () => {
+    banco.docs.set('artifacts/outra-academia/public/data/stronix_equipe/f-lu', { nome: 'Luana', status: 'ativo' });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(contas.createUser).not.toHaveBeenCalled();
+    expect(banco.docs.get('artifacts/outra-academia/public/data/stronix_equipe/f-lu').userId).toBeUndefined();
+  });
+
+  it.each([['a/b'], [42], [{}]])('fichaId fora do formato (%j): 400 e nenhuma conta', async (fichaId) => {
+    const res = await criar({ fichaId });
+    expect(res.statusCode).toBe(400);
+    expect(contas.createUser).not.toHaveBeenCalled();
+  });
+
+  it('a gravação da ficha falha: 200, a conta nasce e fichaLigada é false', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    banco.falharUpdate = (chave) => chave === `${FICHAS}/f-lu`;
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.fichaLigada).toBe(false);
+    expect(cadastro('uid-lu')).toBeTruthy();
+    expect(ficha('f-lu').userId).toBeUndefined();
+  });
+
+  it('sem fichaId continua como antes', async () => {
+    const res = await criar({});
+    expect(res.statusCode).toBe(200);
+    expect(res.body).not.toHaveProperty('fichaLigada');
+    expect(cadastro('uid-lu')).toMatchObject({ role: 'professor', professorId: 'prof-lu' });
     expect([...banco.docs.keys()].some((k) => k.startsWith(`${FICHAS}/`))).toBe(false);
   });
 });

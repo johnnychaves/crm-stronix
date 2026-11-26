@@ -4,7 +4,7 @@
 
 **Goal:** O "Cadastrar pessoa" vira uma gaveta passo a passo (função, quem é, modalidades, vínculo e admissão, acesso), e o "Dar acesso" da ficha usa o mesmo passo de acesso. O convite liga o login à ficha quando é aceito.
 
-**Architecture:** A gaveta grava, nesta ordem, o professor (quando é professor), a ficha e o acesso. Com senha temporária, o app grava o `userId` na ficha com o `authUid` que o `create` devolve. Com convite, o `invite-create` guarda o `fichaId` no convite e o `convite` na ficha, e o `invite-accept` liga o login à ficha. Os diálogos antigos de cadastro, convite e professor saem.
+**Architecture:** A gaveta grava, nesta ordem, o professor (quando é professor), a ficha e o acesso. Com senha temporária, o `create` do `admin-users` recebe o `fichaId` e liga o login à ficha no servidor (o app não grava o `userId`). Com convite, o `invite-create` guarda o `fichaId` no convite e o `convite` na ficha, e o `invite-accept` liga o login à ficha. Os diálogos antigos de cadastro, convite e professor saem.
 
 **Tech Stack:** React 19, shadcn/ui (`Sheet`, `Dialog`, `RadioGroup`), Firestore, funções da Vercel, Vitest.
 
@@ -329,6 +329,8 @@ git commit -m "feat: convite liga o login à ficha da equipe"
 
 **Files:**
 - Modify: `src/lib/equipe/equipeWrites.js` (acrescenta `criarPessoa` e `ligarLogin`)
+
+> Depois da Task 3, o `ligarLogin` saiu: o `create` do `admin-users` passou a receber o `fichaId` e a ligar o login à ficha no servidor, porque a gravação pelo app deixava o login solto quando a resposta se perdia.
 - Create: `src/lib/equipe/acessoApi.js`
 - Test: `src/lib/__tests__/equipeWrites.test.js` (casos novos), `src/lib/__tests__/equipeAcessoApi.test.js`
 
@@ -517,10 +519,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const feito = vi.hoisted(() => ({ criadas: [], acessos: [], ligados: [] }));
+const feito = vi.hoisted(() => ({ criadas: [], acessos: [] }));
 vi.mock('../equipe/equipeWrites.js', () => ({
   criarPessoa: async (_db, form) => { feito.criadas.push(form); return { fichaId: 'f-nova', professorId: form.funcao === 'professor' ? 'p-novo' : null }; },
-  ligarLogin: async (_db, fichaId, userId) => { feito.ligados.push([fichaId, userId]); },
 }));
 vi.mock('../equipe/acessoApi.js', () => ({
   darAcesso: async (args) => { feito.acessos.push(args); return args.modo === 'senha' ? { ok: true, authUid: 'uid-1', senha: 'Senha@2026x' } : { ok: true, link: 'https://app/?invite=t' }; },
@@ -532,7 +533,7 @@ const { CadastrarPessoa } = await import('../../views/settings/equipe/CadastrarP
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 let root;
-afterEach(async () => { await act(async () => root?.unmount()); document.body.innerHTML = ''; feito.criadas = []; feito.acessos = []; feito.ligados = []; });
+afterEach(async () => { await act(async () => root?.unmount()); document.body.innerHTML = ''; feito.criadas = []; feito.acessos = []; });
 
 async function montar(props = {}) {
   const el = document.createElement('div');
@@ -590,7 +591,6 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('Criar com senha temporária'));
     await clicar(botao('Cadastrar'));
     expect(feito.acessos[0]).toMatchObject({ fichaId: 'f-nova', funcao: 'consultor', modo: 'senha', email: 'bruna@x.com' });
-    expect(feito.ligados).toEqual([['f-nova', 'uid-1']]);
     expect(document.body.textContent).toContain('Senha@2026x');
   });
 
@@ -675,7 +675,7 @@ import { cn } from '../../../lib/utils.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { VINCULOS, dataBR, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { faltaNoPasso, formVazio, passosDe } from '../../../lib/equipe/cadastro.js';
-import { criarPessoa, ligarLogin } from '../../../lib/equipe/equipeWrites.js';
+import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
 import { darAcesso } from '../../../lib/equipe/acessoApi.js';
 import { DialogField, FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { FUNCAO_TEXTO } from './equipeVisual.jsx';
@@ -731,7 +731,6 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
       return { erroAcesso: `Este consultor entra como extra: mais R$ ${Number(r.extra).toLocaleString('pt-BR')} por mês. Clique em Tentar de novo para confirmar.` };
     }
     if (r.erro) return { erroAcesso: r.erro };
-    if (r.authUid) await ligarLogin(db, ids.fichaId, r.authUid);
     return { senha: r.senha, link: r.link };
   };
 
@@ -881,7 +880,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { modosDeAcesso } from '../../../lib/equipe/cadastro.js';
 import { darAcesso } from '../../../lib/equipe/acessoApi.js';
-import { gravarBloco, ligarLogin } from '../../../lib/equipe/equipeWrites.js';
+import { gravarBloco } from '../../../lib/equipe/equipeWrites.js';
 import { DialogField, FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { PassoAcesso } from './PassoAcesso.jsx';
 
@@ -907,7 +906,6 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
       });
       if (r.extra != null) { setExtraAceito(true); setFim({ erro: `Entra como extra: mais R$ ${Number(r.extra).toLocaleString('pt-BR')} por mês. Envie de novo para confirmar.` }); return; }
       if (r.erro) { setFim({ erro: r.erro }); return; }
-      if (r.authUid) await ligarLogin(db, pessoa.id, r.authUid);
       setFim(r);
     } catch (e) {
       console.error('Erro ao dar acesso:', e?.code || e);
@@ -1028,7 +1026,7 @@ git commit -m "feat: Cadastrar pessoa no lugar dos diálogos de cadastro, convit
 Acrescente:
 
 ```markdown
-- **Cadastrar pessoa** é uma gaveta passo a passo (`CadastrarPessoa.jsx`, regras em `src/lib/equipe/cadastro.js`): função, quem é, modalidades (só professor), vínculo e admissão, acesso. Um passo só fica feito depois de confirmado (a Função no clique, os outros no Continuar). Grava o professor, a ficha e o acesso, nesta ordem. Gestor só por convite; consultor convite ou senha; professor também "sem acesso", e só "sem acesso" sem o módulo. Com senha temporária, o app grava o `userId` na ficha com o `authUid` do `create`. Com convite, o `invite-create` guarda o `fichaId` no convite e o `convite` na ficha, e o `invite-accept` liga o login (`api/_equipe.js`). Se o acesso falhar, a pessoa já está na lista e a gaveta oferece tentar de novo.
+- **Cadastrar pessoa** é uma gaveta passo a passo (`CadastrarPessoa.jsx`, regras em `src/lib/equipe/cadastro.js`): função, quem é, modalidades (só professor), vínculo e admissão, acesso. Um passo só fica feito depois de confirmado (a Função no clique, os outros no Continuar). Grava o professor, a ficha e o acesso, nesta ordem. Gestor só por convite; consultor convite ou senha; professor também "sem acesso", e só "sem acesso" sem o módulo. Com senha temporária, o `create` do `admin-users` recebe o `fichaId` e liga o login à ficha no servidor (`ligarFichaAoLogin`). Com convite, o `invite-create` guarda o `fichaId` no convite e o `convite` na ficha, e o `invite-accept` liga o login (`api/_equipe.js`). Se o acesso falhar, a pessoa já está na lista e a gaveta oferece tentar de novo.
 - O "Dar acesso" da ficha (`DarAcessoDialog`) usa o mesmo passo (`PassoAcesso`) e cria a ficha antes, quando a pessoa ainda não tinha.
 ```
 

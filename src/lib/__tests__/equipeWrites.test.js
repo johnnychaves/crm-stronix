@@ -33,7 +33,7 @@ vi.mock('../firebase.js', () => ({
 vi.mock('../funnels.js', () => ({ commitOpsInChunks: async (_db, ops) => { chamadas.ordem.push(`lote:${Object.keys(ops[0].data)[0]}`); chamadas.lotes.push(ops); } }));
 vi.mock('../settingsLeads.js', () => ({ leadsWhere: async () => [{ id: 'lead-2' }] }));
 
-const { gravarBloco, renomearPessoa, criarPessoa, ligarLogin } = await import('../equipe/equipeWrites.js');
+const { gravarBloco, renomearPessoa, criarPessoa } = await import('../equipe/equipeWrites.js');
 
 beforeEach(() => { chamadas.set = []; chamadas.update = []; chamadas.lotes = []; chamadas.ordem = []; chamadas.existe = false; chamadas.batch = []; chamadas.commits = 0; });
 
@@ -118,13 +118,5 @@ describe('criarPessoa', () => {
     expect(await criarPessoa({}, form, { id: 'g1' }, AGORA, 0)).toEqual({ fichaId: 'f-nova', professorId: null });
     expect(chamadas.batch.map((b) => b.caminho)).toEqual(['artifacts/acad/public/data/stronix_equipe/f-nova']);
     expect(chamadas.batch[0].dados).toMatchObject({ funcao: 'consultor', professorId: null, emailPessoal: 'b@x.com' });
-  });
-});
-
-describe('ligarLogin', () => {
-  it('grava o userId na ficha que existe, sem criar outra', async () => {
-    await ligarLogin({}, 'f-nova', 'uid-1');
-    expect(chamadas.update).toEqual([{ caminho: 'artifacts/acad/public/data/stronix_equipe/f-nova', dados: { userId: 'uid-1', updatedAt: 'agora' } }]);
-    expect(chamadas.set).toEqual([]);
   });
 });

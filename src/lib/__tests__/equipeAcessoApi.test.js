@@ -17,17 +17,19 @@ beforeEach(() => {
 const { darAcesso } = await import('../equipe/acessoApi.js');
 
 describe('darAcesso', () => {
-  it('senha temporária: cria pelo admin-users, com o papel só para professor', async () => {
-    respostas = [{ status: 200, body: { ok: true, authUid: 'uid-1', isExtra: false } }];
+  it('senha temporária: cria pelo admin-users com a ficha, e o papel só para professor', async () => {
+    respostas = [{ status: 200, body: { ok: true, authUid: 'uid-1', isExtra: false, fichaLigada: true } }];
     const r = await darAcesso({ fichaId: 'f1', nome: 'Paula', email: 'p@x.com', funcao: 'professor', professorId: 'p1', modo: 'senha' });
-    expect(r).toEqual({ ok: true, authUid: 'uid-1', senha: 'Senha@2026x', isExtra: false });
-    expect(pedidos[0]).toEqual(['/api/admin-users', { action: 'create', name: 'Paula', email: 'p@x.com', password: 'Senha@2026x', allowExtra: false, role: 'professor', professorId: 'p1' }, 'Bearer tok']);
+    expect(r).toEqual({ ok: true, authUid: 'uid-1', senha: 'Senha@2026x', isExtra: false, fichaLigada: true });
+    expect(pedidos[0]).toEqual(['/api/admin-users', { action: 'create', name: 'Paula', email: 'p@x.com', password: 'Senha@2026x', allowExtra: false, fichaId: 'f1', role: 'professor', professorId: 'p1' }, 'Bearer tok']);
+    // Só um pedido: o servidor liga o login à ficha, e o app não grava nada.
+    expect(pedidos).toHaveLength(1);
   });
   it('senha temporária de consultor: sem papel, e o extra aceito vai junto', async () => {
-    respostas = [{ status: 200, body: { ok: true, authUid: 'uid-2', isExtra: true } }];
+    respostas = [{ status: 200, body: { ok: true, authUid: 'uid-2', isExtra: true, fichaLigada: false } }];
     const r = await darAcesso({ fichaId: 'f1', nome: 'Bruna', email: 'b@x.com', funcao: 'consultor', modo: 'senha', allowExtra: true });
-    expect(r).toEqual({ ok: true, authUid: 'uid-2', senha: 'Senha@2026x', isExtra: true });
-    expect(pedidos[0][1]).toEqual({ action: 'create', name: 'Bruna', email: 'b@x.com', password: 'Senha@2026x', allowExtra: true });
+    expect(r).toEqual({ ok: true, authUid: 'uid-2', senha: 'Senha@2026x', isExtra: true, fichaLigada: false });
+    expect(pedidos[0][1]).toEqual({ action: 'create', name: 'Bruna', email: 'b@x.com', password: 'Senha@2026x', allowExtra: true, fichaId: 'f1' });
   });
   it('convite: manda a ficha e devolve o link', async () => {
     respostas = [{ status: 200, body: { token: 't0', tenantId: 'acad' } }];

@@ -16,8 +16,8 @@ export async function fichaDaAcademia(tenantId, fichaId) {
   return snap.exists ? { id: fichaId, ...(snap.data() || {}) } : null;
 }
 
-// Liga o login recém-criado à ficha e tira o convite pendente. Não derruba o
-// aceite: a conta já existe, a lista junta o professor pelo professorId, e o
+// Liga o login recém-criado à ficha e tira o convite pendente. Usado no aceite
+// do convite e no create do admin-users. Não derruba nenhum dos dois: a conta já existe, a lista junta o professor pelo professorId, e o
 // gestor vê a pessoa sem acesso na ficha. O update (e não set com merge) não
 // recria a ficha apagada no meio do caminho: ela falha com NOT_FOUND.
 export async function ligarFichaAoLogin(tenantId, fichaId, userId) {

@@ -63,13 +63,6 @@ export async function criarPessoa(db, form, autor, agora, ordem) {
   return { fichaId: f.id, professorId };
 }
 
-// O login que acabou de nascer pela senha temporária (o create devolve o
-// authUid, que é o id do cadastro de login). updateDoc, e não set: se a ficha
-// sumiu, falha em vez de criar uma ficha só com o userId.
-export async function ligarLogin(db, fichaId, userId) {
-  await updateDoc(docDe(db, EQUIPE_PATH, fichaId), { userId, updatedAt: serverTimestamp() });
-}
-
 // As modalidades e a foto do professor, que moram no cadastro do professor.
 export async function gravarProfessor(db, professorId, campos) {
   await setDoc(docDe(db, PROFESSORS_PATH, professorId), { ...campos, updatedAt: serverTimestamp() }, { merge: true });

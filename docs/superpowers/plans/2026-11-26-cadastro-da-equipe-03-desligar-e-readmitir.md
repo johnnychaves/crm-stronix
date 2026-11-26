@@ -510,7 +510,7 @@ describe('Desligar', () => {
 });
 ```
 
-No `src/lib/__tests__/equipeWrites.test.js`, troque o import por `const { gravarBloco, renomearPessoa, criarPessoa, ligarLogin, readmitir } = await import('../equipe/equipeWrites.js');` (só os nomes que existirem na branch) e acrescente:
+No `src/lib/__tests__/equipeWrites.test.js`, troque o import por `const { gravarBloco, renomearPessoa, criarPessoa, readmitir } = await import('../equipe/equipeWrites.js');` (só os nomes que existirem na branch) e acrescente:
 
 ```js
 describe('readmitir', () => {
