@@ -166,4 +166,25 @@ describe('Equipe & acessos', () => {
     const link = document.querySelector('a[aria-label="Abrir a ficha de Marina"]');
     expect(link.getAttribute('href')).toBe('/acad/configuracoes/equipe/p1?funcao=professor');
   });
+  it('Desligar fica na ficha e nas Movimentações, menos para o gestor e para si mesmo', async () => {
+    const desligar = () => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Desligar');
+    await montar('/acad/configuracoes/equipe/u2', { pessoaId: 'u2', pessoaAba: 'dados' });
+    expect(desligar()).toHaveLength(1);
+    await act(async () => { desligar()[0].click(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Desligar Camila');
+    await act(async () => root.unmount()); root = null; document.body.innerHTML = '';
+    await montar('/acad/configuracoes/equipe/u2/movimentacoes', { pessoaId: 'u2', pessoaAba: 'movimentacoes' });
+    expect(desligar()).toHaveLength(2);
+    await act(async () => root.unmount()); root = null; document.body.innerHTML = '';
+    await montar('/acad/configuracoes/equipe/g1', { pessoaId: 'g1', pessoaAba: 'dados' });
+    expect(desligar()).toHaveLength(0);
+  });
+  it('a ficha desligada tem Readmitir no lugar de Desligar', async () => {
+    estado.leitura = { fichas: [{ id: 'f-ze', nome: 'Zé', funcao: 'consultor', status: 'desligado', movimentacoes: [{ tipo: 'admissao', data: '2024-01-02' }, { tipo: 'desligamento', data: '2025-01-02' }] }], pronto: true, erro: null };
+    await montar('/acad/configuracoes/equipe/f-ze', { pessoaId: 'f-ze', pessoaAba: 'dados' });
+    const rotulos = [...document.querySelectorAll('button')].map((b) => b.textContent.trim());
+    expect(rotulos).toContain('Readmitir');
+    expect(rotulos).not.toContain('Desligar');
+    expect(rotulos).not.toContain('Excluir cadastro');
+  });
 });

@@ -9,7 +9,7 @@ import { commitOpsInChunks } from '../funnels.js';
 import { leadsWhere } from '../settingsLeads.js';
 import { isValidLeadId } from '../routes.js';
 import { fichaNova } from './cadastro.js';
-import { nomeLimpo } from './ficha.js';
+import { MOV, nomeLimpo, novaMovimentacao } from './ficha.js';
 
 const docDe = (db, caminho, id) => doc(db, 'artifacts', appId, 'public', 'data', caminho, id);
 
@@ -37,6 +37,18 @@ export async function gravarBloco(db, pessoa, campos, autor) {
       updatedBy: autor?.id ?? null,
     }, { merge: true });
   });
+}
+
+// Readmitir: a ficha volta a ativa, com a readmissão na lista, e o professor
+// volta à agenda. O acesso volta pelo "Dar acesso", com um login novo. Sem
+// ficha (o professor inativo do catálogo), ela nasce ativa.
+export async function readmitir(db, pessoa, { data, vinculo }, autor, agora = new Date()) {
+  const movs = Array.isArray(pessoa.ficha?.movimentacoes) ? pessoa.ficha.movimentacoes : [];
+  await gravarBloco(db, { ...pessoa, desligada: false }, {
+    status: 'ativo', vinculo,
+    movimentacoes: [...movs, novaMovimentacao({ tipo: MOV.READMISSAO, data, vinculo, autor, agora })],
+  }, autor);
+  if (pessoa.professor) await gravarProfessor(db, pessoa.professor.id, { ativo: true });
 }
 
 // A pessoa nova da gaveta: o professor (quando é professor) e a ficha ligada

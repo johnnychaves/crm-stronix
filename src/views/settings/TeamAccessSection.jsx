@@ -24,6 +24,8 @@ import { EquipeLista } from './equipe/EquipeLista.jsx';
 import { EquipeFicha } from './equipe/EquipeFicha.jsx';
 import { DarAcessoDialog } from './equipe/DarAcessoDialog.jsx';
 import { CadastrarPessoa } from './equipe/CadastrarPessoa.jsx';
+import { DesligarDialog } from './equipe/DesligarDialog.jsx';
+import { ReadmitirDialog } from './equipe/ReadmitirDialog.jsx';
 
 // Equipe & acessos: a lista de pessoas e a ficha de cada uma (endereço
 // /configuracoes/equipe[/<id>[/<aba>]]). Com o módulo Professor e faltosos
@@ -105,6 +107,8 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   }
   const [editandoAcesso, setEditandoAcesso] = useState(false);
   const [dandoAcesso, setDandoAcesso] = useState(false);
+  const [desligando, setDesligando] = useState(false);
+  const [readmitindo, setReadmitindo] = useState(false);
 
   const [busca, setBusca] = useState('');
   const topoRef = useRef(null);
@@ -260,6 +264,13 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
         </div>
       );
     } else {
+      // O gestor não é desligado por aqui, e ninguém desliga a si mesmo.
+      const souEu = !!pessoa.user && (pessoa.user.id === appUser?.id || (!!appUser?.authUid && pessoa.user.authUid === appUser.authUid));
+      const podeDesligar = !pessoa.desligada && pessoa.funcao !== 'gestor' && !souEu;
+      const botaoMov = pessoa.desligada
+        ? <SettingsBtn size={36} onClick={() => setReadmitindo(true)}>Readmitir</SettingsBtn>
+        : podeDesligar ? <SettingsBtn size={36} kind="danger" onClick={() => setDesligando(true)}>Desligar</SettingsBtn> : null;
+      const podeExcluir = !pessoa.user && (pessoa.ficha?.movimentacoes || []).length <= 1;
       corpo = (
         <>
           <EquipeFicha
@@ -271,9 +282,21 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
             onTirarAcesso={() => deleteMember(pessoa)}
             onDarAcesso={() => setDandoAcesso(true)}
             onLeadsChanged={onLeadsChanged}
-            acoesDaFicha={!pessoa.user && (pessoa.ficha?.movimentacoes || []).length <= 1
-              ? <SettingsBtn size={36} onClick={() => excluirCadastro(pessoa)}>Excluir cadastro</SettingsBtn> : null}
+            acoesDaFicha={<>
+              {podeExcluir && <SettingsBtn size={36} onClick={() => excluirCadastro(pessoa)}>Excluir cadastro</SettingsBtn>}
+              {botaoMov}
+            </>}
+            acoesDasMovimentacoes={botaoMov}
           />
+          {desligando && !pessoa.desligada && (
+            <DesligarDialog
+              open onOpenChange={setDesligando} db={db} appUser={appUser} tenantId={tenantId} pessoa={pessoa}
+              professores={professores} modalities={modalities} agora={agora} onDesligada={onLeadsChanged}
+            />
+          )}
+          {readmitindo && pessoa.desligada && (
+            <ReadmitirDialog open onOpenChange={setReadmitindo} db={db} appUser={appUser} pessoa={pessoa} agora={agora} />
+          )}
           {/* Fica montado depois do acesso criado: a senha só aparece aqui, e
               a pessoa ganha o login na lista antes de o gestor fechar. */}
           {dandoAcesso && (

@@ -33,7 +33,7 @@ vi.mock('../firebase.js', () => ({
 vi.mock('../funnels.js', () => ({ commitOpsInChunks: async (_db, ops) => { chamadas.ordem.push(`lote:${Object.keys(ops[0].data)[0]}`); chamadas.lotes.push(ops); } }));
 vi.mock('../settingsLeads.js', () => ({ leadsWhere: async () => [{ id: 'lead-2' }] }));
 
-const { gravarBloco, renomearPessoa, criarPessoa } = await import('../equipe/equipeWrites.js');
+const { gravarBloco, renomearPessoa, criarPessoa, readmitir } = await import('../equipe/equipeWrites.js');
 
 beforeEach(() => { chamadas.set = []; chamadas.update = []; chamadas.lotes = []; chamadas.ordem = []; chamadas.existe = false; chamadas.batch = []; chamadas.commits = 0; });
 
@@ -118,5 +118,22 @@ describe('criarPessoa', () => {
     expect(await criarPessoa({}, form, { id: 'g1' }, AGORA, 0)).toEqual({ fichaId: 'f-nova', professorId: null });
     expect(chamadas.batch.map((b) => b.caminho)).toEqual(['artifacts/acad/public/data/stronix_equipe/f-nova']);
     expect(chamadas.batch[0].dados).toMatchObject({ funcao: 'consultor', professorId: null, emailPessoal: 'b@x.com' });
+  });
+});
+
+describe('readmitir', () => {
+  it('grava a readmissão e reativa o professor', async () => {
+    chamadas.existe = true;
+    const pessoa = { id: 'p1', ficha: { id: 'p1', movimentacoes: [{ tipo: 'admissao', data: '2022-02-07' }, { tipo: 'desligamento', data: '2023-12-15' }] }, professor: { id: 'p1' }, funcao: 'professor', nome: 'M', desligada: true };
+    await readmitir({}, pessoa, { data: '2024-03-12', vinculo: 'clt' }, { id: 'g1', nome: 'J' }, new Date(2026, 10, 26));
+    expect(chamadas.set[0].dados).toMatchObject({ status: 'ativo', vinculo: 'clt' });
+    expect(chamadas.set[0].dados.movimentacoes).toHaveLength(3);
+    expect(chamadas.set[0].dados.movimentacoes.at(-1)).toMatchObject({ tipo: 'readmissao', data: '2024-03-12', vinculo: 'clt', registradoPor: { id: 'g1', nome: 'J' } });
+    expect(chamadas.set[1]).toMatchObject({ caminho: 'artifacts/acad/public/data/stronix_professores/p1', dados: { ativo: true } });
+  });
+  it('professor inativo sem ficha: a ficha nasce ativa, e não desligada', async () => {
+    const pessoa = { id: 'p2', ficha: null, professor: { id: 'p2', ativo: false }, user: null, funcao: 'professor', nome: 'V', desligada: true };
+    await readmitir({}, pessoa, { data: '2026-11-26', vinculo: 'pj' }, { id: 'g1' }, new Date(2026, 10, 26));
+    expect(chamadas.set[0].dados.status).toBe('ativo');
   });
 });

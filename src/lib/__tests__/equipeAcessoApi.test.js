@@ -14,7 +14,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal('window', { location: { origin: 'https://app' } });
 });
-const { darAcesso } = await import('../equipe/acessoApi.js');
+const { darAcesso, desligarPessoa } = await import('../equipe/acessoApi.js');
 
 describe('darAcesso', () => {
   it('senha temporária: cria pelo admin-users com a ficha, e o papel só para professor', async () => {
@@ -68,5 +68,26 @@ describe('darAcesso', () => {
     expect((await darAcesso({ fichaId: 'f1', nome: 'X', email: 'x@x.com', funcao: 'outro', modo: 'convite' })).erro).toBeTruthy();
     expect((await darAcesso({ fichaId: 'f1', nome: 'X', email: 'x@x.com', funcao: 'professor', professorId: 'p1', modo: 'sem' })).erro).toBeTruthy();
     expect(pedidos).toEqual([]);
+  });
+});
+
+describe('desligarPessoa', () => {
+  const pedido = { fichaId: 'f1', data: '2026-11-26', tipoDesligamento: 'acordo', motivo: 'mudou', substitutos: { m1: 'p2' } };
+  it('manda a ação desligar e devolve os alunos passados', async () => {
+    respostas = [{ status: 200, body: { ok: true, alunosPassados: 3 } }];
+    expect(await desligarPessoa(pedido)).toEqual({ ok: true, alunosPassados: 3 });
+    expect(pedidos[0].slice(0, 2)).toEqual(['/api/admin-users', { action: 'desligar', ...pedido }]);
+  });
+  it('a recusa volta com o texto do servidor, e a falha no meio com o que já foi feito', async () => {
+    respostas = [
+      { status: 409, body: { error: 'Essa pessoa já está desligada.' } },
+      { status: 500, body: { error: 'Erro interno ao desligar. Desligue de novo para terminar.', feito: { alunosPassados: 2, professorInativo: false, acessoExcluido: false } } },
+    ];
+    expect(await desligarPessoa(pedido)).toEqual({ erro: 'Essa pessoa já está desligada.', feito: null });
+    expect(await desligarPessoa(pedido)).toEqual({ erro: 'Erro interno ao desligar. Desligue de novo para terminar.', feito: { alunosPassados: 2, professorInativo: false, acessoExcluido: false } });
+  });
+  it('sem rede, não lança', async () => {
+    respostas = ['rede'];
+    expect((await desligarPessoa(pedido)).erro).toMatch(/servidor/);
   });
 });
