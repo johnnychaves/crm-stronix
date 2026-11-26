@@ -19,7 +19,7 @@ import { professorLinkRefusal } from './_professorLink.js';
 import { diaDeBrasilia, isoDoDia, instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import { modelDocs } from '../src/lib/rotinas.js';
 import { professorChangePatch } from '../src/lib/professorHistory.js';
-import { MOV, isDia, isTipoDesligamento, novaMovimentacao } from '../src/lib/equipe/ficha.js';
+import { MOV, admissaoDe, dataBR, isDia, isTipoDesligamento, novaMovimentacao } from '../src/lib/equipe/ficha.js';
 import { problemaDosSubstitutos, substitutoDe, modalidadesComAluno } from '../src/lib/equipe/desligamento.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
@@ -821,6 +821,9 @@ async function handleDesligar(req, res) {
     if (ficha.status === 'desligado') return res.status(409).json({ error: 'Essa pessoa já está desligada.' });
     if (ficha.funcao === 'gestor') return res.status(403).json({ error: 'O gestor não é desligado por aqui.' });
     if (ficha.userId === auth.uid) return res.status(400).json({ error: 'Você não pode desligar a si mesmo.' });
+    // A mesma conta do diálogo: o desligamento não vem antes da última admissão ou readmissão.
+    const desde = admissaoDe(ficha);
+    if (desde && data < desde) return res.status(400).json({ error: `A data do desligamento precisa ser depois da admissão, em ${dataBR(desde)}.` });
 
     // O login ligado à ficha. O gestor grava a ficha pelo navegador, então o
     // userId só vira caminho dentro desta academia, e a conta é conferida pelo
@@ -941,11 +944,17 @@ async function handleDesligar(req, res) {
     return res.status(200).json({ ok: true, alunosPassados: feito.alunosPassados });
   } catch (error) {
     console.error('equipe-desligar', { codigo: error?.code ?? null, feito });
-    if (error?.code === NAO_EXISTE || error?.code === PRECONDICAO_FALHOU) {
+    if (error?.code === PRECONDICAO_FALHOU) {
+      // A ficha mudou no meio, quase sempre um convite aceito, que liga um
+      // login novo: o feito não diz que o acesso saiu, porque ele pode estar vivo.
+      return res.status(409).json({ error: 'A ficha mudou durante o desligamento, e o acesso ainda não saiu.', feito: { ...feito, acessoExcluido: false } });
+    }
+    if (error?.code === NAO_EXISTE) {
       return res.status(409).json({ error: 'Algo mudou durante o desligamento. Atualize a tela e desligue de novo.', feito });
     }
     await captureError(erroLimpo('equipe-desligar', error), req);
-    return res.status(500).json({ error: 'Erro interno ao desligar. Desligue de novo para terminar.', feito });
+    // O diálogo junta o feito e o "Desligar de novo termina o que falta".
+    return res.status(500).json({ error: 'Erro interno ao desligar.', feito });
   }
 }
 

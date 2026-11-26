@@ -18,6 +18,12 @@ const contas = vi.hoisted(() => ({
   updateUser: vi.fn(), deleteUser: vi.fn(), revokeRefreshTokens: vi.fn(),
 }));
 const cobranca = vi.hoisted(() => ({ sincronizar: vi.fn() }));
+const sentry = vi.hoisted(() => ({ erros: [] }));
+// O captureError real, com o envio anotado para o teste ler o que sairia.
+vi.mock('../_sentry.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  captureError: async (err) => { sentry.erros.push(err); },
+}));
 
 vi.mock('../_firebaseAdmin.js', () => {
   const APAGAR = Symbol('apagar');
@@ -186,6 +192,7 @@ beforeEach(() => {
   contas.getUser.mockImplementation(async (uid) => ({ uid, customClaims: { tenantId: T } }));
   cobranca.sincronizar.mockReset();
   logErro = vi.spyOn(console, 'error').mockImplementation(() => {});
+  sentry.erros = [];
   logInfo = vi.spyOn(console, 'info').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -297,6 +304,21 @@ describe('convite com a ficha da equipe', () => {
     expect(convites().at(-1).status).toBe('cancelled');
   });
 
+  it('ficha desligada no aceite e a conta não sai: 409 igual, e o Sentry recebe só o código', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    const { body } = await convidar({ fichaId: 'f-lu' });
+    contas.createUser.mockImplementationOnce(async () => {
+      banco.docs.set(`${FICHAS}/f-lu`, { ...ficha('f-lu'), status: 'desligado' });
+      return { uid: 'uid-lu' };
+    });
+    contas.deleteUser.mockRejectedValueOnce(Object.assign(new Error('lu@academia.com falhou'), { code: 'auth/internal-error' }));
+    const res = await aceitar(body.token);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esta pessoa foi desligada da equipe.');
+    expect(convites().at(-1).status).toBe('cancelled');
+    expect(sentry.erros.map((e) => e.message)).toEqual(['equipe: desfazer o login falhou (auth/internal-error)']);
+  });
+
   it('"Gerar outro convite": o link antigo dá 409 e o novo funciona', async () => {
     banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
     const antigo = await convidar({ fichaId: 'f-lu' });
@@ -384,6 +406,18 @@ describe('create do admin-users com a ficha da equipe', () => {
     expect(res.body.error).toBe('Essa pessoa não está mais na equipe. Atualize a tela.');
     expect(contas.createUser).not.toHaveBeenCalled();
     expect(cadastro('uid-lu')).toBeUndefined();
+  });
+
+  it('ficha desligada no create e a conta não sai: 409 igual, e o Sentry recebe só o código', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    contas.createUser.mockImplementationOnce(async () => {
+      banco.docs.set(`${FICHAS}/f-lu`, { ...ficha('f-lu'), status: 'desligado' });
+      return { uid: 'uid-lu' };
+    });
+    contas.deleteUser.mockRejectedValueOnce(Object.assign(new Error('lu@academia.com falhou'), { code: 'auth/internal-error' }));
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(409);
+    expect(sentry.erros.map((e) => e.message)).toEqual(['equipe: desfazer o login falhou (auth/internal-error)']);
   });
 
   it('ficha desligada enquanto a conta nascia: 409, e a conta e o cadastro de login saem', async () => {

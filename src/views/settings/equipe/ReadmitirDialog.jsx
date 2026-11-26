@@ -4,8 +4,8 @@ import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
-import { VINCULOS, dataBR, hojeIso, isVinculo, periodoNaEquipe } from '../../../lib/equipe/ficha.js';
-import { readmitir } from '../../../lib/equipe/equipeWrites.js';
+import { VINCULOS, dataBR, hojeIso, isDia, isVinculo, periodoNaEquipe } from '../../../lib/equipe/ficha.js';
+import { JA_VOLTOU, readmitir } from '../../../lib/equipe/equipeWrites.js';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { focoAoFecharDialogo } from './focoAoFechar.js';
 
@@ -21,21 +21,25 @@ export function ReadmitirDialog({ open, onOpenChange, db, appUser, pessoa, agora
   const [data, setData] = useState(hoje);
   const [vinculo, setVinculo] = useState(pessoa.ficha?.vinculo || '');
   const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
   const abridorRef = useRef(null);
-  const falta = !isVinculo(vinculo) ? 'Escolha o vínculo'
+  const falta = !isDia(data) ? 'Escolha a data.'
+    : !isVinculo(vinculo) ? 'Escolha o vínculo'
     : data > hoje ? 'A data precisa ser hoje ou antes'
       : saiu && data <= saiu ? `A readmissão precisa ser depois do desligamento, em ${dataBR(saiu)}` : null;
 
   const salvar = async () => {
     if (salvando || falta) return;
     setSalvando(true);
+    setErro('');
     try {
       await readmitir(db, pessoa, { data, vinculo }, { id: appUser?.id ?? null, nome: appUser?.name ?? null }, agora);
       toast.success(`${pessoa.nome} voltou para a equipe. Dê acesso na aba Acesso ao app, se precisar.`);
       onOpenChange(false);
     } catch (e) {
       console.error('Erro ao readmitir:', e?.code || e);
-      toast.error('Não deu para readmitir. Tente de novo.');
+      // No diálogo, e não no toast, que fica escondido do leitor de tela com ele aberto.
+      setErro(e?.code === JA_VOLTOU ? e.message : 'Não deu para readmitir. Tente de novo.');
     } finally {
       setSalvando(false);
     }
@@ -60,11 +64,13 @@ export function ReadmitirDialog({ open, onOpenChange, db, appUser, pessoa, agora
               {VINCULOS.map((v) => <RadioGroupOption key={v.id} value={v.id} className={PILULA(vinculo === v.id)}>{v.label}</RadioGroupOption>)}
             </RadioGroup>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="status" className="min-w-0 flex-1 text-[13px] text-muted-foreground">{falta || 'Pronto para readmitir.'}</p>
-            <SettingsBtn size={38} onClick={() => onOpenChange(false)}>Cancelar</SettingsBtn>
-            <SettingsBtn size={38} kind="primary" disabled={!!falta || salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Readmitir'}</SettingsBtn>
-          </div>
+        </div>
+        {erro && <p role="alert" className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">{erro}</p>}
+        {/* Fora do inert e sem disabled na gravação: o foco fica no botão clicado, e não cai no body. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="min-w-0 flex-1 text-[13px] text-muted-foreground">{falta || 'Pronto para readmitir.'}</p>
+          <SettingsBtn size={38} disabled={salvando} onClick={() => onOpenChange(false)}>Cancelar</SettingsBtn>
+          <SettingsBtn size={38} kind="primary" disabled={!!falta} aria-disabled={salvando || undefined} onClick={salvar}>{salvando ? 'Salvando…' : 'Readmitir'}</SettingsBtn>
         </div>
       </DialogContent>
     </Dialog>

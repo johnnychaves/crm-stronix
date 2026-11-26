@@ -2,7 +2,7 @@
 // A ficha nasce com o id da pessoa, decidida numa transação, então duas abas
 // caem no mesmo documento. Spec
 // docs/superpowers/specs/2026-11-26-cadastro-da-equipe-design.md.
-import { collection, doc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayUnion, collection, doc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { appId, EQUIPE_PATH, LEADS_PATH, PROFESSORS_PATH, USERS_PATH, storage } from '../firebase.js';
 import { commitOpsInChunks } from '../funnels.js';
@@ -39,16 +39,33 @@ export async function gravarBloco(db, pessoa, campos, autor) {
   });
 }
 
+export const JA_VOLTOU = 'equipe/ja-voltou';
+
 // Readmitir: a ficha volta a ativa, com a readmissão na lista, e o professor
-// volta à agenda. O acesso volta pelo "Dar acesso", com um login novo. Sem
-// ficha (o professor inativo do catálogo), ela nasce ativa.
+// volta à agenda, numa transação só. Ela relê a ficha e recusa a que já não
+// está desligada (outra aba readmitiu antes), para a readmissão não entrar
+// duas vezes. O acesso volta pelo "Dar acesso", com um login novo. Sem ficha
+// (o professor inativo do catálogo), ela nasce ativa.
 export async function readmitir(db, pessoa, { data, vinculo }, autor, agora = new Date()) {
-  const movs = Array.isArray(pessoa.ficha?.movimentacoes) ? pessoa.ficha.movimentacoes : [];
-  await gravarBloco(db, { ...pessoa, desligada: false }, {
-    status: 'ativo', vinculo,
-    movimentacoes: [...movs, novaMovimentacao({ tipo: MOV.READMISSAO, data, vinculo, autor, agora })],
-  }, autor);
-  if (pessoa.professor) await gravarProfessor(db, pessoa.professor.id, { ativo: true });
+  const ref = docDe(db, EQUIPE_PATH, pessoa.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const existe = snap.exists();
+    if (existe && snap.data()?.status !== 'desligado') {
+      throw Object.assign(new Error('Essa pessoa já voltou para a equipe.'), { code: JA_VOLTOU });
+    }
+    tx.set(ref, {
+      status: 'ativo', vinculo,
+      movimentacoes: arrayUnion(novaMovimentacao({ tipo: MOV.READMISSAO, data, vinculo, autor, agora })),
+      ...(existe ? {} : {
+        userId: pessoa.user?.id ?? null, professorId: pessoa.professor?.id ?? null,
+        funcao: pessoa.funcao, nome: pessoa.nome, createdAt: serverTimestamp(),
+      }),
+      updatedAt: serverTimestamp(),
+      updatedBy: autor?.id ?? null,
+    }, { merge: true });
+    if (pessoa.professor) tx.set(docDe(db, PROFESSORS_PATH, pessoa.professor.id), { ativo: true, updatedAt: serverTimestamp() }, { merge: true });
+  });
 }
 
 // A pessoa nova da gaveta: o professor (quando é professor) e a ficha ligada

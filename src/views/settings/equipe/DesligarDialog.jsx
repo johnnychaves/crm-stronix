@@ -7,7 +7,7 @@ import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { hrefFor } from '../../../lib/routes.js';
 import { leadsWhere } from '../../../lib/settingsLeads.js';
-import { TIPOS_DESLIGAMENTO, admissaoDe, dataBR, hojeIso } from '../../../lib/equipe/ficha.js';
+import { TIPOS_DESLIGAMENTO, admissaoDe, dataBR, hojeIso, isDia } from '../../../lib/equipe/ficha.js';
 import { substitutosPossiveis, modalidadesComAluno } from '../../../lib/equipe/desligamento.js';
 import { desligarPessoa } from '../../../lib/equipe/acessoApi.js';
 import { gravarBloco } from '../../../lib/equipe/equipeWrites.js';
@@ -73,7 +73,8 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
   const semModalidade = precisaSub && !(pessoa.professor?.modalidadeIds || []).length;
   const semColega = precisaSub ? possiveis.find((s) => s.opcoes.length === 0) : null;
   const faltaSub = precisaSub && possiveis.some((s) => !subs[s.modalidadeId]);
-  const falta = !contagem ? 'Conferindo a carteira…'
+  const falta = !isDia(data) ? 'Escolha a data.'
+    : !contagem ? 'Conferindo a carteira…'
     : contagem.erro ? 'Não deu para conferir a carteira. Feche e abra de novo.'
       : bloqueado ? `Passe os leads de ${primeiro} antes`
         : semModalidade ? 'Escolha as modalidades na ficha antes'
@@ -92,7 +93,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
       const r = await desligarPessoa({ fichaId: pessoa.id, data, tipoDesligamento: tipo, motivo, substitutos: precisaSub ? subs : {} });
       if (r.erro) {
         const parcial = feitoTexto(r.feito, primeiro);
-        setErro({ texto: parcial ? `${r.erro}${parcial} Desligar de novo termina o que falta.` : r.erro, parcial: !!r.feito });
+        setErro({ texto: r.feito ? `${r.erro}${parcial} Desligar de novo termina o que falta.` : r.erro, parcial: !!r.feito });
         return;
       }
       toast.success(`${pessoa.nome} saiu da equipe.`);
@@ -167,14 +168,15 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
               ].filter(Boolean).join(' ')}
             </p>
           )}
-          {erro && <p role="alert" className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">{erro.texto}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="status" className="min-w-0 flex-1 text-[13px] text-muted-foreground">{falta || 'Pronto para desligar.'}</p>
-            <SettingsBtn size={38} onClick={() => onOpenChange(false)}>Cancelar</SettingsBtn>
-            <SettingsBtn size={38} kind="danger" disabled={!!falta || salvando} onClick={desligar}>
-              {salvando ? 'Desligando…' : erro?.parcial ? 'Desligar de novo' : `Desligar ${primeiro}`}
-            </SettingsBtn>
-          </div>
+        </div>
+        {erro && <p role="alert" className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">{erro.texto}</p>}
+        {/* Fora do inert e sem disabled na gravação: o foco fica no botão clicado, e não cai no body. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="min-w-0 flex-1 text-[13px] text-muted-foreground">{falta || 'Pronto para desligar.'}</p>
+          <SettingsBtn size={38} disabled={salvando} onClick={() => onOpenChange(false)}>Cancelar</SettingsBtn>
+          <SettingsBtn size={38} kind="danger" disabled={!!falta} aria-disabled={salvando || undefined} onClick={desligar}>
+            {salvando ? 'Desligando…' : erro?.parcial ? 'Desligar de novo' : `Desligar ${primeiro}`}
+          </SettingsBtn>
         </div>
       </DialogContent>
     </Dialog>

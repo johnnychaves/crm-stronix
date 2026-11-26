@@ -6,14 +6,15 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 
 const feito = vi.hoisted(() => ({
-  pedidos: [], blocos: [], readmissoes: [], resposta: null, leads: { consultantId: [], professorId: [] }, falhaLeitura: false, desligadas: 0,
+  pedidos: [], blocos: [], readmissoes: [], resposta: null, readmitirResposta: null, leads: { consultantId: [], professorId: [] }, falhaLeitura: false, desligadas: 0,
 }));
 vi.mock('../equipe/acessoApi.js', () => ({
   desligarPessoa: async (args) => { feito.pedidos.push(args); return feito.resposta ?? { ok: true, alunosPassados: 2 }; },
 }));
 vi.mock('../equipe/equipeWrites.js', () => ({
   gravarBloco: async (_db, pessoa, campos) => { feito.blocos.push({ id: pessoa.id, campos }); },
-  readmitir: async (_db, pessoa, campos) => { feito.readmissoes.push({ id: pessoa.id, ...campos }); },
+  readmitir: async (_db, pessoa, campos) => { feito.readmissoes.push({ id: pessoa.id, ...campos }); return feito.readmitirResposta; },
+  JA_VOLTOU: 'equipe/ja-voltou',
 }));
 vi.mock('../settingsLeads.js', () => ({
   leadsWhere: async (_db, campo) => { if (feito.falhaLeitura) throw new Error('offline'); return feito.leads[campo]; },
@@ -28,7 +29,7 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 let root;
 afterEach(async () => {
   await act(async () => root?.unmount()); document.body.innerHTML = '';
-  Object.assign(feito, { pedidos: [], blocos: [], readmissoes: [], resposta: null, leads: { consultantId: [], professorId: [] }, falhaLeitura: false, desligadas: 0 });
+  Object.assign(feito, { pedidos: [], blocos: [], readmissoes: [], resposta: null, readmitirResposta: null, leads: { consultantId: [], professorId: [] }, falhaLeitura: false, desligadas: 0 });
 });
 
 const AGORA = new Date(2026, 10, 26);
@@ -65,6 +66,23 @@ const desligar = (pessoa, extra = {}) => montar(DesligarDialog, {
 const dialogo = () => document.querySelector('[role="dialog"]');
 const botao = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t));
 const clicar = async (el) => act(async () => { el.click(); await espera(); });
+async function digitarData(valor) {
+  const data = dialogo().querySelector('input[type="date"]');
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  await act(async () => { setter.call(data, valor); data.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+// Clica com o foco no botão e confere, durante a gravação, que ele não sai do
+// alcance do foco (nem disabled nem dentro do inert). Devolve o botão.
+async function clicarGravando(texto, soltar) {
+  const btn = botao(texto);
+  btn.focus();
+  await clicar(btn);
+  expect(btn.disabled).toBe(false);
+  expect(btn.getAttribute('aria-disabled')).toBe('true');
+  expect(btn.closest('[inert]')).toBeNull();
+  await act(async () => { soltar(); await espera(); });
+  return btn;
+}
 async function escolher(select, valor) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
   await act(async () => { setter.call(select, valor); select.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -148,7 +166,7 @@ describe('Desligar', () => {
 
   it('a falha no meio diz o que já foi feito e que desligar de novo conclui', async () => {
     feito.leads.professorId = [{ id: 'a1' }, { id: 'a2' }];
-    feito.resposta = { erro: 'Erro interno ao desligar. Desligue de novo para terminar.', feito: { alunosPassados: 2, professorInativo: true, acessoExcluido: false } };
+    feito.resposta = { erro: 'Erro interno ao desligar.', feito: { alunosPassados: 2, professorInativo: true, acessoExcluido: false } };
     await desligar(marina);
     await escolher(document.querySelector('select[name="sub-m-func"]'), 'p-ti');
     await clicar(botao('Desligar Marina'));
@@ -157,6 +175,32 @@ describe('Desligar', () => {
     expect(alerta).toContain('Já foi feito: 2 alunos passados ao substituto, Marina fora da agenda.');
     expect(alerta).toContain('Desligar de novo termina o que falta.');
     expect(botao('Desligar de novo')).toBeTruthy();
+  });
+
+  it('a recusa do servidor chega com o foco no botão, e não no body', async () => {
+    let soltar;
+    feito.resposta = new Promise((r) => { soltar = () => r({ erro: 'Essa pessoa já está desligada.' }); });
+    await desligar(ana);
+    const btn = await clicarGravando('Desligar Ana', () => soltar());
+    expect(dialogo().querySelector('[role="alert"]').textContent).toBe('Essa pessoa já está desligada.');
+    expect(document.activeElement).toBe(btn);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('a ficha mudou no meio: diz que o acesso não saiu e que desligar de novo termina', async () => {
+    feito.resposta = { erro: 'A ficha mudou durante o desligamento, e o acesso ainda não saiu.', feito: { alunosPassados: 0, professorInativo: false, acessoExcluido: false } };
+    await desligar(ana);
+    await clicar(botao('Desligar Ana'));
+    expect(dialogo().querySelector('[role="alert"]').textContent)
+      .toBe('A ficha mudou durante o desligamento, e o acesso ainda não saiu. Desligar de novo termina o que falta.');
+    expect(botao('Desligar de novo')).toBeTruthy();
+  });
+
+  it('data apagada: pede a data e não deixa desligar', async () => {
+    await desligar(ana);
+    await digitarData('');
+    expect(dialogo().textContent).toContain('Escolha a data.');
+    expect(botao('Desligar Ana').disabled).toBe(true);
   });
 
   it('sem conseguir conferir a carteira, não deixa desligar', async () => {
@@ -208,6 +252,26 @@ describe('Readmitir', () => {
     await act(async () => { setter.call(data, '2023-12-01'); data.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(dialogo().textContent).toContain('A readmissão precisa ser depois do desligamento, em 15/12/2023');
     expect(botao('Readmitir').disabled).toBe(true);
+  });
+
+  it('data apagada: pede a data e não grava', async () => {
+    await readmitir({ ...carla, ficha: { ...carla.ficha, vinculo: 'clt' } });
+    await digitarData('');
+    expect(dialogo().textContent).toContain('Escolha a data.');
+    expect(botao('Readmitir').disabled).toBe(true);
+    await clicar(botao('Readmitir'));
+    expect(feito.readmissoes).toEqual([]);
+  });
+
+  it('já readmitida por outra aba: diz isso no diálogo, com o foco no botão', async () => {
+    let soltar;
+    feito.readmitirResposta = new Promise((_, rej) => {
+      soltar = () => rej(Object.assign(new Error('Essa pessoa já voltou para a equipe.'), { code: 'equipe/ja-voltou' }));
+    });
+    await readmitir({ ...carla, ficha: { ...carla.ficha, vinculo: 'clt' } });
+    const btn = await clicarGravando('Readmitir', () => soltar());
+    expect(dialogo().querySelector('[role="alert"]').textContent).toBe('Essa pessoa já voltou para a equipe.');
+    expect(document.activeElement).toBe(btn);
   });
 
   it('o foco volta ao botão que abriu', async () => {

@@ -81,12 +81,19 @@ export async function ligarFichaAoLogin(tenantId, fichaId, userId) {
 
 // Apaga a conta e o cadastro de login que acabaram de nascer para uma ficha
 // desligada, como o fim do excluirAcesso do admin-users. A conta recém-criada
-// não tem tarefa, rotina nem vaga paga para devolver.
+// não tem tarefa, rotina nem vaga paga para devolver. A falha não derruba o
+// 409 de quem chamou (o aceite e o create): vai ao Sentry só com o código,
+// porque o login que sobrou precisa ser apagado à mão.
 export async function desfazerLogin(tenantId, uid) {
   try {
-    await adminAuth.deleteUser(uid);
-  } catch (err) {
-    if (err?.code !== 'auth/user-not-found') throw err;
+    try {
+      await adminAuth.deleteUser(uid);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') throw err;
+    }
+    await usersCollection(tenantId).doc(uid).delete();
+  } catch (e) {
+    console.error('equipe: desfazer o login', e?.code ?? null);
+    await captureError(erroLimpo('equipe: desfazer o login', e));
   }
-  await usersCollection(tenantId).doc(uid).delete();
 }

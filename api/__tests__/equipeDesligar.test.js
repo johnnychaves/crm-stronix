@@ -376,6 +376,19 @@ describe('desligar', () => {
     expect(contas.deleteUser).not.toHaveBeenCalled();
   });
 
+  it('data antes da última admissão ou readmissão: 400 e nada gravado', async () => {
+    banco.docs.set(`${FICHAS}/f-ana`, { ...ficha('f-ana'), movimentacoes: [
+      { tipo: 'admissao', data: '2024-01-02' }, { tipo: 'desligamento', data: '2024-06-01' }, { tipo: 'readmissao', data: '2026-11-21' },
+    ] });
+    const res = await desligar({ fichaId: 'f-ana' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('A data do desligamento precisa ser depois da admissão, em 21/11/2026.');
+    expect(contas.deleteUser).not.toHaveBeenCalled();
+    expect(ficha('f-ana').status).toBe('ativo');
+    // No próprio dia da readmissão, passa.
+    expect((await desligar({ fichaId: 'f-ana', data: '2026-11-21' })).statusCode).toBe(200);
+  });
+
   it('erro no meio: 500 diz até onde foi', async () => {
     contas.deleteUser.mockRejectedValue(Object.assign(new Error('falhou'), { code: 'auth/internal-error' }));
     const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
@@ -393,7 +406,9 @@ describe('desligar', () => {
     });
     const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
     expect(res.statusCode).toBe(409);
-    expect(res.body.feito).toMatchObject({ alunosPassados: 2, professorInativo: true, acessoExcluido: true });
+    expect(res.body.error).toBe('A ficha mudou durante o desligamento, e o acesso ainda não saiu.');
+    // O login novo está vivo: o feito não diz que o acesso saiu.
+    expect(res.body.feito).toMatchObject({ alunosPassados: 2, professorInativo: true, acessoExcluido: false });
     expect(ficha('f-rafa')).toMatchObject({ status: 'ativo', userId: 'uid-novo' });
     const denovo = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
     expect(denovo.statusCode).toBe(200);
