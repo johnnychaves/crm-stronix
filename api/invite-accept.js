@@ -4,6 +4,7 @@ import { passwordPolicyError, passwordRejection } from './_auth.js';
 import { getSeatUsage, canAddSeat } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import { professorLinkRefusal } from './_professorLink.js';
+import { ligarFichaAoLogin } from './_equipe.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
@@ -139,6 +140,8 @@ export default withSentry(async function handler(req, res) {
       tenantId: slug,
       createdAt: admin.firestore.FieldValue.serverTimestamp()
     });
+    // Convite da ficha da equipe: o login passa a ser o dela.
+    if (typeof invite.fichaId === 'string' && invite.fichaId) await ligarFichaAoLogin(slug, invite.fichaId, userRecord.uid);
 
     // Marca o convite como aceito.
     await inviteDoc.ref.set(

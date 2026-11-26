@@ -4,15 +4,17 @@ import { getSeatUsage, canAddSeat } from './_plans.js';
 import { isTenantAdmin } from './_auth.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { ROLES } from '../src/lib/acesso.js';
-import { professorIdProblem } from '../src/lib/teamRoles.js';
+import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
+import { fichaDaAcademia, fichaRef } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
 // ao tenant. ADMIN do tenant only. Vercel serverless function.
 //
-// POST body: { email, role, professorId?, allowExtra? }
+// POST body: { email, role, professorId?, allowExtra?, fichaId? }
 //   role: 'admin' | 'consultant' | 'professor' (outro valor vira consultor)
 //   professorId: obrigatório no professor, id em stronix_professores
+//   fichaId: a ficha da equipe (stronix_equipe) que o aceite liga ao login
 // Retorna { inviteId, token, tenantId, expiresAt } — o app monta o link
 // /?invite=<token>&t=<tenantId> e o admin envia ao convidado.
 //
@@ -42,13 +44,24 @@ export default withSentry(async function handler(req, res) {
       return res.status(403).json({ error: 'Apenas o master pode convidar usuários.' });
     }
 
-    const { email, role, allowExtra, professorId } = req.body || {};
+    const { email, role, allowExtra, professorId, fichaId } = req.body || {};
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const normalizedRole = INVITE_ROLES.includes(role) ? role : ROLES.CONSULTOR;
     const asProfessor = normalizedRole === ROLES.PROFESSOR;
 
     if (!normalizedEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)) {
       return res.status(400).json({ error: 'E-mail inválido.' });
+    }
+
+    // Convite do "Cadastrar pessoa" ou do "Dar acesso": a ficha precisa ser
+    // desta academia e estar ativa. Sem fichaId, o convite é o de antes.
+    const comFicha = fichaId !== undefined && fichaId !== null && fichaId !== '';
+    if (comFicha && !isDocId(fichaId)) return res.status(400).json({ error: 'Ficha inválida.' });
+    if (comFicha) {
+      const ficha = await fichaDaAcademia(auth.tenantId, fichaId);
+      if (!ficha || ficha.status === 'desligado') {
+        return res.status(422).json({ error: 'Essa pessoa não está mais na equipe. Atualize a tela.' });
+      }
     }
     if (asProfessor) {
       const bad = professorIdProblem(professorId);
@@ -87,6 +100,7 @@ export default withSentry(async function handler(req, res) {
       email: normalizedEmail,
       role: normalizedRole,
       ...(asProfessor ? { professorId } : {}),
+      ...(comFicha ? { fichaId } : {}),
       token,
       status: 'pending',
       expiresAt,
@@ -94,6 +108,13 @@ export default withSentry(async function handler(req, res) {
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       createdBy: auth.uid
     });
+
+    if (comFicha) {
+      await fichaRef(auth.tenantId, fichaId).set({
+        convite: { email: normalizedEmail, papel: normalizedRole, expiraEm: new Date(expiresAt.toMillis()).toISOString() },
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
 
     return res.status(200).json({
       ok: true,
