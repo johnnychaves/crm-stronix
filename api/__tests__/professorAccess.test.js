@@ -43,7 +43,8 @@ vi.mock('../_firebaseAdmin.js', () => {
     return {
       id: caminho.at(-1),
       collection: (nome) => ref([...caminho, nome]),
-      doc: (id) => ref([...caminho, id]),
+      // Sem id, o doc() inventa um, como o SDK de servidor.
+      doc: (id) => ref([...caminho, id ?? `auto-${++banco.ultimoId}`]),
       where: (campo, op, valor) => ref(caminho, [...filtros, { campo, op, valor }]),
       limit: () => ref(caminho, filtros),
       count: () => ({ get: async () => ({ data: () => ({ count: filhos().length }) }) }),
@@ -78,10 +79,11 @@ vi.mock('../_firebaseAdmin.js', () => {
   const batch = () => {
     const gravacoes = [];
     return {
+      set: (alvo, dados, opcoes) => { gravacoes.push([alvo, dados, opcoes, 'set']); },
       update: (alvo, dados) => { gravacoes.push([alvo, dados]); },
       commit: async () => {
         banco.lotes.push(gravacoes.length);
-        for (const [alvo, dados] of gravacoes) await alvo.update(dados);
+        for (const [alvo, dados, opcoes, tipo] of gravacoes) await (tipo === 'set' ? alvo.set(dados, opcoes) : alvo.update(dados));
       },
     };
   };

@@ -9,7 +9,9 @@ import inviteAccept from '../invite-accept.js';
 
 
 const T = 'academia-teste';
-const banco = vi.hoisted(() => ({ docs: new Map(), consultas: [], lotes: [], sessao: null, ultimoId: 0 }));
+// aoLer e falharUpdate são ganchos de cada teste: apagar um documento logo
+// depois de lido e fazer a gravação de um documento lançar erro.
+const banco = vi.hoisted(() => ({ docs: new Map(), consultas: [], lotes: [], sessao: null, ultimoId: 0, aoLer: null, falharUpdate: null }));
 const contas = vi.hoisted(() => ({
   createUser: vi.fn(), setCustomUserClaims: vi.fn(), getUser: vi.fn(), getUserByEmail: vi.fn(),
   updateUser: vi.fn(), deleteUser: vi.fn(), revokeRefreshTokens: vi.fn(),
@@ -39,13 +41,15 @@ vi.mock('../_firebaseAdmin.js', () => {
     return {
       id: caminho.at(-1),
       collection: (nome) => ref([...caminho, nome]),
-      doc: (id) => ref([...caminho, id]),
+      // Sem id, o doc() inventa um, como o SDK de servidor.
+      doc: (id) => ref([...caminho, id ?? `auto-${++banco.ultimoId}`]),
       where: (campo, op, valor) => ref(caminho, [...filtros, { campo, op, valor }]),
       limit: () => ref(caminho, filtros),
       count: () => ({ get: async () => ({ data: () => ({ count: filhos().length }) }) }),
       get: async () => {
         if (caminho.length % 2 === 0) {
           const d = banco.docs.get(chave);
+          banco.aoLer?.(chave);
           return { id: caminho.at(-1), exists: d != null, data: () => (d ? { ...d } : undefined), ref: ref(caminho) };
         }
         // Cada consulta de coleção fica anotada, para o teste saber se a
@@ -58,6 +62,7 @@ vi.mock('../_firebaseAdmin.js', () => {
         banco.docs.set(chave, aplicar(opcoes?.merge ? banco.docs.get(chave) : {}, dados));
       },
       update: async (dados) => {
+        if (banco.falharUpdate?.(chave)) throw Object.assign(new Error('indisponível'), { code: 14 });
         if (!banco.docs.has(chave)) throw Object.assign(new Error('documento não existe'), { code: 5 });
         banco.docs.set(chave, aplicar(banco.docs.get(chave), dados));
       },
@@ -69,15 +74,22 @@ vi.mock('../_firebaseAdmin.js', () => {
       delete: async () => { banco.docs.delete(chave); },
     };
   };
-  // O lote grava tudo no commit, e cada lote fica anotado com o tamanho, para
-  // o teste conferir o teto de 500 gravações do Firestore.
+  // O lote grava tudo no commit, ou nada: se uma gravação falha, o banco volta
+  // ao que era antes, como no Firestore.
   const batch = () => {
     const gravacoes = [];
     return {
-      update: (alvo, dados) => { gravacoes.push([alvo, dados]); },
+      set: (alvo, dados, opcoes) => { gravacoes.push([alvo, dados, 'set', opcoes]); },
+      update: (alvo, dados) => { gravacoes.push([alvo, dados, 'update']); },
       commit: async () => {
         banco.lotes.push(gravacoes.length);
-        for (const [alvo, dados] of gravacoes) await alvo.update(dados);
+        const antes = new Map(banco.docs);
+        try {
+          for (const [alvo, dados, tipo, opcoes] of gravacoes) await (tipo === 'set' ? alvo.set(dados, opcoes) : alvo.update(dados));
+        } catch (e) {
+          banco.docs = antes;
+          throw e;
+        }
       },
     };
   };
@@ -166,6 +178,8 @@ beforeEach(() => {
   semear();
   banco.sessao = { uid: 'gestor-1', tenantId: T, superAdmin: false };
   banco.ultimoId = 0;
+  banco.aoLer = null;
+  banco.falharUpdate = null;
   for (const fn of Object.values(contas)) fn.mockReset();
   contas.createUser.mockImplementation(async ({ email }) => ({ uid: `uid-${email.split('@')[0]}` }));
   contas.getUser.mockImplementation(async (uid) => ({ uid, customClaims: { tenantId: T } }));
@@ -191,6 +205,23 @@ describe('convite com a ficha da equipe', () => {
     expect(convites().at(-1)).toMatchObject({ fichaId: 'f-lu', email: 'lu@academia.com' });
     expect(ficha('f-lu').convite).toMatchObject({ email: 'lu@academia.com', papel: 'professor' });
     expect(Date.parse(ficha('f-lu').convite.expiraEm)).toBe(res.body.expiresAt);
+    expect(ficha('f-lu').convite.inviteId).toBe(res.body.inviteId);
+  });
+
+  it('ficha que só existe em outra academia: 422 e nenhum convite', async () => {
+    banco.docs.set('artifacts/outra-academia/public/data/stronix_equipe/f-lu', { nome: 'Luana', status: 'ativo' });
+    const res = await convidar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(convites()).toHaveLength(0);
+  });
+
+  it('ficha apagada entre a leitura e a gravação: 422 e nenhum convite gravado', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    banco.aoLer = (chave) => { if (chave === `${FICHAS}/f-lu`) banco.docs.delete(chave); };
+    const res = await convidar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(convites()).toHaveLength(0);
+    expect(ficha('f-lu')).toBeUndefined();
   });
 
   it('ficha que não existe na academia: 422 e nenhum convite', async () => {
@@ -231,6 +262,43 @@ describe('convite com a ficha da equipe', () => {
     expect(res.statusCode).toBe(200);
     expect(cadastro('uid-lu')).toBeTruthy();
     expect(ficha('f-lu')).toBeUndefined();
+  });
+
+  it('ficha desligada no aceite: 409, convite cancelado e nenhuma conta', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    const { body } = await convidar({ fichaId: 'f-lu' });
+    banco.docs.set(`${FICHAS}/f-lu`, { ...ficha('f-lu'), status: 'desligado' });
+    const res = await aceitar(body.token);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Este convite já foi utilizado ou cancelado.');
+    expect(contas.createUser).not.toHaveBeenCalled();
+    expect(convites().at(-1).status).toBe('cancelled');
+    expect(ficha('f-lu').userId).toBeUndefined();
+  });
+
+  it('"Gerar outro convite": o link antigo dá 409 e o novo funciona', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    const antigo = await convidar({ fichaId: 'f-lu' });
+    const novo = await convidar({ fichaId: 'f-lu' });
+    const resAntigo = await aceitar(antigo.body.token);
+    expect(resAntigo.statusCode).toBe(409);
+    expect(contas.createUser).not.toHaveBeenCalled();
+    expect(banco.docs.get(`tenants/${T}/invites/${antigo.body.inviteId}`).status).toBe('cancelled');
+    const resNovo = await aceitar(novo.body.token);
+    expect(resNovo.statusCode).toBe(200);
+    expect(ficha('f-lu')).toMatchObject({ userId: 'uid-lu' });
+  });
+
+  it('a gravação da ficha falha no aceite: 200 e a conta é criada', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    const { body } = await convidar({ fichaId: 'f-lu' });
+    banco.falharUpdate = (chave) => chave === `${FICHAS}/f-lu`;
+    const res = await aceitar(body.token);
+    expect(res.statusCode).toBe(200);
+    expect(contas.createUser).toHaveBeenCalledTimes(1);
+    expect(cadastro('uid-lu')).toBeTruthy();
+    expect(ficha('f-lu').userId).toBeUndefined();
+    expect(logErro).toHaveBeenCalledWith('equipe: ligar a ficha ao login', 14);
   });
 
   it('convite sem ficha continua como antes', async () => {

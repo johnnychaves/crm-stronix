@@ -5,7 +5,7 @@ import { isTenantAdmin } from './_auth.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { ROLES } from '../src/lib/acesso.js';
 import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
-import { fichaDaAcademia, fichaRef } from './_equipe.js';
+import { fichaDaAcademia, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
@@ -96,7 +96,13 @@ export default withSentry(async function handler(req, res) {
       Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const ref = await invitesCollection(auth.tenantId).add({
+    // Convite e ficha num lote só. O update falha com NOT_FOUND se a ficha foi
+    // apagada depois da leitura, e aí o lote inteiro cai: nenhum convite fica
+    // sem ficha. O inviteId na ficha diz qual convite vale, e o aceite cancela
+    // o link antigo quando o gestor gera outro.
+    const ref = invitesCollection(auth.tenantId).doc();
+    const lote = adminDb.batch();
+    lote.set(ref, {
       email: normalizedEmail,
       role: normalizedRole,
       ...(asProfessor ? { professorId } : {}),
@@ -108,12 +114,19 @@ export default withSentry(async function handler(req, res) {
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       createdBy: auth.uid
     });
-
     if (comFicha) {
-      await fichaRef(auth.tenantId, fichaId).set({
-        convite: { email: normalizedEmail, papel: normalizedRole, expiraEm: new Date(expiresAt.toMillis()).toISOString() },
+      lote.update(fichaRef(auth.tenantId, fichaId), {
+        convite: { email: normalizedEmail, papel: normalizedRole, expiraEm: new Date(expiresAt.toMillis()).toISOString(), inviteId: ref.id },
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      }, { merge: true });
+      });
+    }
+    try {
+      await lote.commit();
+    } catch (err) {
+      if (comFicha && err?.code === NAO_EXISTE) {
+        return res.status(422).json({ error: 'Essa pessoa não está mais na equipe. Atualize a tela.' });
+      }
+      throw err;
     }
 
     return res.status(200).json({
