@@ -92,12 +92,12 @@ export default withSentry(async function handler(req, res) {
     }
 
     // Convite da ficha da equipe: só vale o último convite gerado para ela, e
-    // só com a pessoa ainda na equipe. Ficha apagada deixa o aceite seguir,
-    // sem ligar nada.
+    // só com a pessoa ainda na equipe. Ficha apagada (o "Excluir cadastro")
+    // também cancela o convite, senão o link criaria a conta por 7 dias.
     const fichaId = typeof invite.fichaId === 'string' && invite.fichaId ? invite.fichaId : null;
     if (fichaId) {
       const ficha = await fichaDaAcademia(slug, fichaId);
-      if (ficha && (ficha.status === 'desligado' || ficha.convite?.inviteId !== inviteDoc.id)) {
+      if (!ficha || ficha.status === 'desligado' || ficha.convite?.inviteId !== inviteDoc.id) {
         await inviteDoc.ref.set({ status: 'cancelled' }, { merge: true });
         return res.status(409).json({ error: 'Este convite já foi utilizado ou cancelado.' });
       }

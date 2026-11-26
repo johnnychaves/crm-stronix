@@ -170,7 +170,7 @@ Nenhuma função nova na Vercel (continuam 11 de 12).
 ### Convite
 
 - `api/invite-create.js` aceita `fichaId` e confere a ficha com a mesma regra do `create` (da academia, não desligada, da função do papel e sem login vivo, com os mesmos 409 e 422). Guarda o `fichaId` no convite e grava `convite: { email, papel, expiraEm, inviteId }` na ficha, no mesmo lote. O `inviteId` diz qual convite vale: o aceite de um link antigo, depois de "Gerar outro convite", é cancelado.
-- `api/invite-accept.js`, quando o convite tem `fichaId` e a ficha existe na academia, grava o `userId` nela e apaga o `convite`.
+- `api/invite-accept.js`, quando o convite tem `fichaId`, confere a ficha antes de criar a conta: ficha apagada (o "Excluir cadastro"), desligada ou com outro convite (`convite.inviteId` diferente) cancela o convite, responde 409 e não cria conta. Com a ficha certa, grava o `userId` nela e apaga o `convite`.
 - O link continua aparecendo só na hora de gerar.
 
 ## Regras

@@ -256,13 +256,16 @@ describe('convite com a ficha da equipe', () => {
     expect(ficha('f-lu').convite).toBeUndefined();
   });
 
-  it('ficha apagada antes do aceite: a conta nasce e nenhuma ficha é criada', async () => {
+  it('ficha apagada antes do aceite: 409, convite cancelado, nenhuma conta e nenhuma ficha', async () => {
     banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
     const { body } = await convidar({ fichaId: 'f-lu' });
     banco.docs.delete(`${FICHAS}/f-lu`);
     const res = await aceitar(body.token);
-    expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-lu')).toBeTruthy();
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Este convite já foi utilizado ou cancelado.');
+    expect(contas.createUser).not.toHaveBeenCalled();
+    expect(convites().at(-1).status).toBe('cancelled');
+    expect(cadastro('uid-lu')).toBeFalsy();
     expect(ficha('f-lu')).toBeUndefined();
   });
 
