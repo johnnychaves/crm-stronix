@@ -241,6 +241,10 @@ describe('ficha da equipe', () => {
     const a = [...document.querySelectorAll('a')].find((x) => x.textContent === 'Ver perfil');
     expect(a.getAttribute('href')).toBe('/acad/professores/perfil/p-marina');
   });
+  it('consultor com ficha e sem login também ganha o Dar acesso', async () => {
+    await montar('acesso', {}, comFicha([{ id: 'f-bruna', nome: 'Bruna', funcao: 'consultor' }]));
+    expect(botao('Dar acesso')).toBeTruthy();
+  });
   it('convite pendente mostra o e-mail e a validade, sem Dar acesso', async () => {
     const p = comFicha([{ id: 'c1', nome: 'Convidada', funcao: 'consultor', convite: { email: 'conv@x.com', expiraEm: '2026-12-01T12:00:00.000Z' } }]);
     expect(p.acesso).toBe('convite');

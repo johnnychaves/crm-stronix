@@ -60,6 +60,12 @@ describe('Equipe & acessos', () => {
     await montar('/acad/configuracoes/equipe/p1', { pessoaId: 'p1', pessoaAba: 'dados' });
     expect(document.querySelector('h1').textContent).toBe('Marina');
   });
+  it('o Dar acesso da ficha abre o diálogo da pessoa', async () => {
+    await montar('/acad/configuracoes/equipe/p1/acesso', { pessoaId: 'p1', pessoaAba: 'acesso' });
+    const dar = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso');
+    await act(async () => { dar.click(); });
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Dar acesso a Marina');
+  });
   it('id que não existe diz isso, sem quebrar', async () => {
     await montar('/acad/configuracoes/equipe/zzz', { pessoaId: 'zzz', pessoaAba: 'dados' });
     expect(document.body.textContent).toContain('Não achamos essa pessoa na equipe.');

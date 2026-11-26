@@ -25,6 +25,7 @@ import { EditarAcessoDialog } from './equipe/EditarAcessoDialog.jsx';
 import { ProfessorPicker } from './equipe/ProfessorPicker.jsx';
 import { EquipeLista } from './equipe/EquipeLista.jsx';
 import { EquipeFicha } from './equipe/EquipeFicha.jsx';
+import { DarAcessoDialog } from './equipe/DarAcessoDialog.jsx';
 
 // Equipe & acessos: a lista de pessoas e a ficha de cada uma (endereço
 // /configuracoes/equipe[/<id>[/<aba>]]). Com o módulo Professor e faltosos
@@ -103,10 +104,11 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   const tenantModules = appUser?.tenantModules;
   const professorEnabled = hasModule(tenantModules, MODULES.FALTOSOS);
 
-  const [memberDialog, setMemberDialog] = useState(null); // null | {mode:'create', papelFixo?}
+  const [memberDialog, setMemberDialog] = useState(null); // null | {mode:'create'}
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [editandoAcesso, setEditandoAcesso] = useState(false);
+  const [dandoAcesso, setDandoAcesso] = useState(false);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -171,12 +173,9 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
     (link || topo.querySelector('input'))?.focus({ preventScroll: true });
   }, [pessoaId]);
 
-  // Abrir o cadastro já preenchido (o "Dar acesso" da ficha).
-  // papelFixo: o "Dar acesso" da ficha não deixa trocar o papel nem o
-  // professor, porque o login novo só se liga à ficha pelo professor dela.
-  const openCreate = (inicio = {}, { papelFixo = false } = {}) => {
-    setForm({ ...emptyForm, ...inicio, password: generateTemporaryPassword() });
-    setMemberDialog({ mode: 'create', papelFixo });
+  const openCreate = () => {
+    setForm({ ...emptyForm, password: generateTemporaryPassword() });
+    setMemberDialog({ mode: 'create' });
   };
 
   // Atalho da Visão geral: 'new' abre o cadastro; o id de um login sem acesso
@@ -396,7 +395,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
         {showRoleField && (
           <div className="grid gap-4 sm:grid-cols-2">
             <DialogField label="Papel" hint="Professor não ocupa vaga de consultor do plano.">
-              <select className={FIELD_INPUT} value={form.role} disabled={Boolean(memberDialog?.papelFixo)} onChange={e => setForm({ ...form, role: e.target.value })}>
+              <select className={FIELD_INPUT} value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
                 <option value={ROLES.CONSULTOR}>Consultor</option>
                 <option value={ROLES.PROFESSOR}>Professor</option>
               </select>
@@ -405,7 +404,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
               <ProfessorPicker
                 value={form.professorId}
                 options={memberProfessorOptions}
-                disabled={!professorEnabled || Boolean(memberDialog?.papelFixo)}
+                disabled={!professorEnabled}
                 onChange={(id) => setForm({ ...form, professorId: id })}
               />
             )}
@@ -544,14 +543,19 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
             professorEnabled={professorEnabled} agora={agora}
             onEditarAcesso={() => setEditandoAcesso(true)}
             onTirarAcesso={() => deleteMember(pessoa)}
-            onDarAcesso={() => openCreate({
-              name: pessoa.nome, email: pessoa.ficha?.emailPessoal || '',
-              role: pessoa.funcao === 'professor' ? ROLES.PROFESSOR : ROLES.CONSULTOR, professorId: pessoa.professor?.id || '',
-            }, { papelFixo: true })}
+            onDarAcesso={() => setDandoAcesso(true)}
             onLeadsChanged={onLeadsChanged}
             acoesDaFicha={!pessoa.user && (pessoa.ficha?.movimentacoes || []).length <= 1
               ? <SettingsBtn size={36} onClick={() => excluirCadastro(pessoa)}>Excluir cadastro</SettingsBtn> : null}
           />
+          {/* Fica montado depois do acesso criado: a senha só aparece aqui, e
+              a pessoa ganha o login na lista antes de o gestor fechar. */}
+          {dandoAcesso && (
+            <DarAcessoDialog
+              open onOpenChange={setDandoAcesso} db={db} appUser={appUser} pessoa={pessoa} professorEnabled={professorEnabled}
+              extra={pessoa.funcao === 'consultor' && seats?.maxConsultants != null && consultantCount >= seats.maxConsultants ? seats.extraUserPrice ?? null : null}
+            />
+          )}
           {pessoa.user && (
             <EditarAcessoDialog db={db} appUser={appUser} user={pessoa.user} usersList={users} open={editandoAcesso} onOpenChange={setEditandoAcesso} />
           )}
