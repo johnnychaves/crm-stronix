@@ -57,6 +57,7 @@ const REVISADOS = {
   // Ficha da equipe (stronix_equipe), não o lead.
   'src/lib/equipe/cadastro.js': 'ficha da equipe',
   'src/lib/equipe/equipeWrites.js': 'ficha da equipe',
+  'src/lib/equipe/acessoApi.js': 'acesso da equipe (papel do login)',
   'api/_professorLink.js': 'vínculo do login com o professor',
   'api/_npsPublico.js': 'resposta e totais da pesquisa de NPS, não grava lead',
   'api/admin-users.js': 'papel da equipe',

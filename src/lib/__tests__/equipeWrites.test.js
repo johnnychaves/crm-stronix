@@ -1,9 +1,18 @@
 // src/lib/__tests__/equipeWrites.test.js
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const chamadas = vi.hoisted(() => ({ set: [], update: [], lotes: [], ordem: [], existe: false }));
+const chamadas = vi.hoisted(() => ({ set: [], update: [], lotes: [], ordem: [], existe: false, batch: [], commits: 0 }));
 vi.mock('firebase/firestore', () => ({
-  doc: (_db, ...partes) => ({ caminho: partes.join('/') }),
+  // doc(colecao) sem id é o id novo: p-novo no professor, f-nova na ficha.
+  doc: (a, ...partes) => {
+    if (partes.length) return { caminho: partes.join('/') };
+    const id = a.caminho.endsWith('stronix_professores') ? 'p-novo' : 'f-nova';
+    return { caminho: `${a.caminho}/${id}`, id };
+  },
+  writeBatch: () => ({
+    set: (ref, dados) => { chamadas.batch.push({ caminho: ref.caminho, dados }); },
+    commit: async () => { chamadas.commits += 1; },
+  }),
   setDoc: async (ref, dados, opcoes) => { chamadas.ordem.push(`set:${ref.caminho}`); chamadas.set.push({ caminho: ref.caminho, dados, opcoes }); },
   updateDoc: async (ref, dados) => { chamadas.ordem.push(`update:${ref.caminho}`); chamadas.update.push({ caminho: ref.caminho, dados }); },
   runTransaction: async (_db, fn) => fn({
@@ -24,9 +33,9 @@ vi.mock('../firebase.js', () => ({
 vi.mock('../funnels.js', () => ({ commitOpsInChunks: async (_db, ops) => { chamadas.ordem.push(`lote:${Object.keys(ops[0].data)[0]}`); chamadas.lotes.push(ops); } }));
 vi.mock('../settingsLeads.js', () => ({ leadsWhere: async () => [{ id: 'lead-2' }] }));
 
-const { gravarBloco, renomearPessoa } = await import('../equipe/equipeWrites.js');
+const { gravarBloco, renomearPessoa, criarPessoa, ligarLogin } = await import('../equipe/equipeWrites.js');
 
-beforeEach(() => { chamadas.set = []; chamadas.update = []; chamadas.lotes = []; chamadas.ordem = []; chamadas.existe = false; });
+beforeEach(() => { chamadas.set = []; chamadas.update = []; chamadas.lotes = []; chamadas.ordem = []; chamadas.existe = false; chamadas.batch = []; chamadas.commits = 0; });
 
 describe('gravarBloco', () => {
   it('a primeira gravação cria a ficha com os vínculos, a função e o nome', async () => {
@@ -83,5 +92,39 @@ describe('renomearPessoa', () => {
   it('nome igual não grava nada', async () => {
     expect(await renomearPessoa({}, { id: 'u1', user: { id: 'u1', name: 'Ana' }, professor: null }, 'Ana')).toBe(false);
     expect(chamadas.update).toEqual([]);
+  });
+});
+
+describe('criarPessoa', () => {
+  const AGORA = new Date(2026, 10, 26, 10, 0);
+  it('professor: o professor e a ficha ligada a ele, num lote só', async () => {
+    const form = { funcao: 'professor', nome: '  Paula   Martins ', celular: '51995106624', email: 'p@x.com', modalidadeIds: ['m'], vinculo: 'estagio', admissao: '2026-11-26', acesso: 'sem' };
+    const r = await criarPessoa({}, form, { id: 'g1', nome: 'Johnny' }, AGORA, 3);
+    expect(r).toEqual({ fichaId: 'f-nova', professorId: 'p-novo' });
+    expect(chamadas.commits).toBe(1);
+    expect(chamadas.batch).toHaveLength(2);
+    expect(chamadas.batch[0]).toEqual({
+      caminho: 'artifacts/acad/public/data/stronix_professores/p-novo',
+      dados: { nome: 'Paula Martins', modalidadeIds: ['m'], ativo: true, order: 3, createdAt: 'agora', updatedAt: 'agora' },
+    });
+    expect(chamadas.batch[1]).toMatchObject({
+      caminho: 'artifacts/acad/public/data/stronix_equipe/f-nova',
+      dados: { nome: 'Paula Martins', professorId: 'p-novo', funcao: 'professor', status: 'ativo', userId: null, createdAt: 'agora', updatedAt: 'agora', updatedBy: 'g1' },
+    });
+    expect(chamadas.batch[1].dados.movimentacoes).toHaveLength(1);
+  });
+  it('consultor: só a ficha', async () => {
+    const form = { funcao: 'consultor', nome: 'Bruna', celular: '', email: 'b@x.com', modalidadeIds: [], vinculo: 'pj', admissao: '2026-11-24', acesso: 'convite' };
+    expect(await criarPessoa({}, form, { id: 'g1' }, AGORA, 0)).toEqual({ fichaId: 'f-nova', professorId: null });
+    expect(chamadas.batch.map((b) => b.caminho)).toEqual(['artifacts/acad/public/data/stronix_equipe/f-nova']);
+    expect(chamadas.batch[0].dados).toMatchObject({ funcao: 'consultor', professorId: null, emailPessoal: 'b@x.com' });
+  });
+});
+
+describe('ligarLogin', () => {
+  it('grava o userId na ficha que existe, sem criar outra', async () => {
+    await ligarLogin({}, 'f-nova', 'uid-1');
+    expect(chamadas.update).toEqual([{ caminho: 'artifacts/acad/public/data/stronix_equipe/f-nova', dados: { userId: 'uid-1', updatedAt: 'agora' } }]);
+    expect(chamadas.set).toEqual([]);
   });
 });
