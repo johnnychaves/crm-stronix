@@ -62,6 +62,14 @@ describe('o que falta', () => {
     expect(faltaNoPasso('quem', professor, { ...ctx, professores })).toBe('Já existe um professor com o nome "Paula Martins".');
     expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor' }, { ...ctx, professores })).toBeNull();
   });
+
+  it('o e-mail que já é login de alguém da equipe não passa, sem caixa e sem espaços', () => {
+    const logins = [' Paula@Gmail.com ', null];
+    expect(faltaNoPasso('quem', { ...professor, email: 'paula@gmail.com ' }, { ...ctx, logins })).toBe('Esse e-mail já é login de alguém da equipe.');
+    expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor', email: 'PAULA@gmail.com' }, { ...ctx, logins })).toBe('Esse e-mail já é login de alguém da equipe.');
+    expect(faltaNoPasso('quem', { ...professor, email: 'outra@gmail.com' }, { ...ctx, logins })).toBeNull();
+    expect(faltaNoPasso('quem', { ...professor, email: '' }, { ...ctx, logins })).toBeNull();
+  });
 });
 
 describe('a ficha nova', () => {

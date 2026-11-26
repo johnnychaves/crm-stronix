@@ -102,6 +102,17 @@ describe('ficha da equipe', () => {
     await montar('acesso');
     expect(botao('Dar acesso')).toBeTruthy();
   });
+  it('com convite pendente, a aba Acesso mostra o e-mail, a validade e Gerar outro convite', async () => {
+    const abriu = [];
+    const pessoa = comFicha([{ id: 'f1', nome: 'Bruna Lopes', funcao: 'consultor', status: 'ativo',
+      convite: { email: 'bruna@x.com', papel: 'consultant', expiraEm: new Date(2026, 11, 2).toISOString(), inviteId: 'i1' } }]);
+    await montar('acesso', { onDarAcesso: () => abriu.push(true) }, pessoa);
+    expect(document.body.textContent).toContain('bruna@x.com');
+    expect(document.body.textContent).toContain('02/12/2026');
+    expect(botao('Dar acesso')).toBeUndefined();
+    await clicar(botao('Gerar outro convite'));
+    expect(abriu).toEqual([true]);
+  });
   it('se o salvar da Identidade falha depois de trocar o nome, avisa que os leads podem ter mudado', async () => {
     const avisos = [];
     await montar('dados', { onLeadsChanged: () => avisos.push(1) });

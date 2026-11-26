@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { FUNCAO_TEXTO, VINCULOS, dataBR, vinculoTexto } from '../../../lib/equipe/ficha.js';
+import { FUNCAO_TEXTO, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { faltaNoPasso, formVazio, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
 import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { PassoAcesso, ResultadoAcesso } from './PassoAcesso.jsx';
-import { pedirAcesso } from './pedirAcesso.js';
+import { SOME, pedirAcesso } from './pedirAcesso.js';
 
 const TITULOS = { funcao: 'Função', quem: 'Quem é', modalidades: 'Modalidades em que dá aula', vinculo: 'Vínculo e admissão', acesso: 'Acesso ao app' };
 const FUNCOES = [
@@ -18,7 +19,7 @@ const FUNCOES = [
   ['gestor', 'Configura a academia e vê a equipe toda. Entra por convite.'],
 ];
 const ACESSO_TEXTO = { convite: 'Convite por link', senha: 'Senha temporária', sem: 'Sem acesso por enquanto' };
-const CARTAO = (on) => cn('flex w-full flex-col rounded-xl border p-3 text-left outline-none focus-visible:anel-foco',
+const CARTAO = (on) => cn('flex w-full flex-col rounded-xl border p-3 text-left',
   on ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/15' : 'border-border bg-card hover:bg-muted/60');
 const PILULA = (on) => cn('h-9 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco',
   on ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'border-border bg-card text-muted-foreground hover:bg-muted/60');
@@ -28,7 +29,21 @@ const PILULA = (on) => cn('h-9 rounded-full border px-3 text-[13px] font-semibol
 // para o "Quem é" não fechar na primeira letra. Grava o professor e a ficha, e
 // depois o acesso; se o acesso falhar, a pessoa já está na lista e a gaveta
 // oferece tentar de novo, sem criar outra ficha.
-export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnabled, modalities, professores, seats, consultantCount, onAbrirFicha, agora = new Date() }) {
+const SETAS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const ANUNCIO_MS = 700;
+
+// O rodapé muda a cada tecla. O leitor de tela ouve só o texto final, depois
+// da pausa, como no anunciador do modal de contrato.
+function Anunciador({ texto }) {
+  const [anunciado, setAnunciado] = useState(texto);
+  useEffect(() => {
+    const t = setTimeout(() => setAnunciado(texto), ANUNCIO_MS);
+    return () => clearTimeout(t);
+  }, [texto]);
+  return <p data-slot="cadastro-anunciador" role="status" className="sr-only">{anunciado}</p>;
+}
+
+export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnabled, modalities, professores, usersList = [], seats, consultantCount, onAbrirFicha, agora = new Date() }) {
   const toast = useToast();
   const [form, setForm] = useState(() => formVazio(agora));
   const [confirmados, setConfirmados] = useState(() => new Set());
@@ -37,12 +52,14 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const [criada, setCriada] = useState(null); // { fichaId, professorId }
   const [fim, setFim] = useState(null); // { senha?, link?, semLigar?, erroAcesso? }
   const [extraAceito, setExtraAceito] = useState(false);
-  const [descartar, setDescartar] = useState(null); // null, { tipo: 'cadastro' } ou { tipo: 'senha', depois }
+  const [descartar, setDescartar] = useState(null); // null, { tipo: 'cadastro' } ou { tipo: 'senha' | 'link', depois }
   const corpoRef = useRef(null);
   const abridorRef = useRef(null);
   const tituloFimRef = useRef(null);
   const cadastrarRef = useRef(null);
   const focoAntes = useRef(null);
+  // A seta só troca a função; o clique, o Espaço e o Enter confirmam o passo.
+  const setaRef = useRef(false);
 
   // Cada abertura começa do zero. Ajuste no render, e não no fechar, para a
   // gaveta não piscar o formulário vazio enquanto sai.
@@ -55,7 +72,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     }
   }
 
-  const ctx = { professorEnabled, agora, professores };
+  const ctx = { professorEnabled, agora, professores, logins: (usersList || []).map((u) => u?.email) };
   const passos = passosDe(form);
   const feito = (p) => confirmados.has(p) && !faltaNoPasso(p, form, ctx);
   const aberto = editando && passos.includes(editando) ? editando : (passos.find((p) => p !== 'acesso' && !feito(p)) ?? 'acesso');
@@ -86,11 +103,11 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   };
   const fechar = () => onOpenChange(false);
   const voltarAoCadastro = () => { setDescartar(null); setTimeout(() => focoAntes.current?.focus?.(), 0); };
-  // Sair com a senha temporária na tela pergunta antes, porque ela não volta.
+  // Sair com a senha temporária ou o link na tela pergunta antes, porque não voltam.
   const sair = (depois) => {
-    if (!fim?.senha) { depois(); return; }
+    if (!fim?.senha && !fim?.link) { depois(); return; }
     focoAntes.current = document.activeElement;
-    setDescartar({ tipo: 'senha', depois });
+    setDescartar({ tipo: fim.senha ? 'senha' : 'link', depois });
   };
   const pedirFechar = () => {
     if (salvando) return;
@@ -111,7 +128,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
 
   const acessar = async (ids) => {
     const r = await pedirAcesso({
-      fichaId: ids.fichaId, nome: form.nome.trim(), email: form.email.trim().toLowerCase(), funcao: form.funcao,
+      fichaId: ids.fichaId, nome: nomeLimpo(form.nome), email: form.email.trim().toLowerCase(), funcao: form.funcao,
       professorId: ids.professorId, modo: form.acesso, allowExtra: extra != null || extraAceito,
     });
     if (r.extra != null) setExtraAceito(true);
@@ -155,15 +172,23 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const corpo = (p) => {
     if (p === 'funcao') {
       return (
-        <div role="radiogroup" aria-label="Função" className="flex flex-col gap-2">
+        <RadioGroup aria-label="Função" value={form.funcao} className="flex flex-col gap-2"
+          onValueChange={(v) => { set('funcao', v); if (!setaRef.current) confirmar('funcao'); }}
+          onKeyDownCapture={(e) => {
+            if (SETAS.includes(e.key)) setaRef.current = true;
+            // O Radix não marca no Enter; aqui ele escolhe e confirma, como antes.
+            if (e.key === 'Enter' && e.target.value) { e.preventDefault(); set('funcao', e.target.value); confirmar('funcao'); }
+          }}
+          onKeyUpCapture={() => { setaRef.current = false; }}>
           {FUNCOES.map(([id, desc]) => (
-            <button key={id} type="button" role="radio" aria-checked={form.funcao === id} className={CARTAO(form.funcao === id)}
-              onClick={() => { set('funcao', id); confirmar('funcao'); }}>
+            <RadioGroupOption key={id} value={id} className={CARTAO(form.funcao === id)}
+              // Clicar na já escolhida não muda o valor, mas confirma o passo.
+              onClick={() => { if (form.funcao === id && !setaRef.current) confirmar('funcao'); }}>
               <span className="text-[14px] font-semibold">{FUNCAO_TEXTO[id]}</span>
               <span className="text-[12.5px] text-muted-foreground">{desc}</span>
-            </button>
+            </RadioGroupOption>
           ))}
-        </div>
+        </RadioGroup>
       );
     }
     if (p === 'quem') {
@@ -196,11 +221,11 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     if (p === 'vinculo') {
       return (
         <>
-          <div role="radiogroup" aria-label="Vínculo" className="flex flex-wrap gap-2">
+          <RadioGroup aria-label="Vínculo" value={form.vinculo} onValueChange={(v) => set('vinculo', v)} className="flex flex-wrap gap-2">
             {VINCULOS.map((v) => (
-              <button key={v.id} type="button" role="radio" aria-checked={form.vinculo === v.id} className={PILULA(form.vinculo === v.id)} onClick={() => set('vinculo', v.id)}>{v.label}</button>
+              <RadioGroupOption key={v.id} value={v.id} className={PILULA(form.vinculo === v.id)}>{v.label}</RadioGroupOption>
             ))}
-          </div>
+          </RadioGroup>
           <div className="max-w-[220px]">
             <Fld label="Admissão"><input name="admissao" type="date" className={FIELD_INPUT} value={form.admissao} onChange={(e) => set('admissao', e.target.value)} /></Fld>
           </div>
@@ -291,7 +316,8 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
           </div>
 
           <footer className="flex flex-wrap items-center gap-3 border-t border-border px-6 py-4">
-            <p role="status" className="min-w-0 flex-1 text-[13px]">{statusTexto}</p>
+            <p data-slot="cadastro-status" aria-hidden="true" className="min-w-0 flex-1 text-[13px]">{statusTexto}</p>
+            <Anunciador texto={statusTexto} />
             {fim ? (
               <>
                 {fim.erroAcesso && <SettingsBtn size={38} onClick={tentarDeNovo}>{salvando ? 'Tentando…' : fim.extra != null ? 'Confirmar o extra' : 'Tentar de novo'}</SettingsBtn>}
@@ -315,13 +341,13 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
           <div role="alertdialog" aria-labelledby="descartar-pessoa-titulo" aria-describedby="descartar-pessoa-texto"
             className="absolute inset-0 z-30 grid place-items-center bg-white/85 px-6 backdrop-blur-[2px] dark:bg-ink-900/85">
             <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800">
-              <h3 id="descartar-pessoa-titulo" className="font-display text-[18px] font-bold">{descartar.tipo === 'senha' ? 'A senha temporária some ao fechar. Copiou?' : 'Descartar este cadastro?'}</h3>
+              <h3 id="descartar-pessoa-titulo" className="font-display text-[18px] font-bold">{SOME[descartar.tipo]?.[0] ?? 'Descartar este cadastro?'}</h3>
               <p id="descartar-pessoa-texto" className="mt-1 text-[13.5px] text-muted-foreground">
-                {descartar.tipo === 'senha' ? 'Ela só aparece aqui. Sem ela, a pessoa precisa de uma senha nova pela ficha.' : 'O que você já preencheu vai ser perdido.'}
+                {SOME[descartar.tipo]?.[1] ?? 'O que você já preencheu vai ser perdido.'}
               </p>
               <div className="mt-5 flex flex-wrap justify-end gap-2">
-                <SettingsBtn size={38} kind="primary" autoFocus onClick={voltarAoCadastro}>{descartar.tipo === 'senha' ? 'Ainda não' : 'Continuar cadastrando'}</SettingsBtn>
-                <SettingsBtn size={38} onClick={confirmarSaida}>{descartar.tipo === 'senha' ? 'Sim, fechar' : 'Descartar'}</SettingsBtn>
+                <SettingsBtn size={38} kind="primary" autoFocus onClick={voltarAoCadastro}>{descartar.tipo !== 'cadastro' ? 'Ainda não' : 'Continuar cadastrando'}</SettingsBtn>
+                <SettingsBtn size={38} onClick={confirmarSaida}>{descartar.tipo !== 'cadastro' ? 'Sim, fechar' : 'Descartar'}</SettingsBtn>
               </div>
             </div>
           </div>

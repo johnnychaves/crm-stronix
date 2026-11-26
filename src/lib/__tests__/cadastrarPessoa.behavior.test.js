@@ -52,7 +52,8 @@ async function escrever(nome, valor) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
   await act(async () => { setter.call(el, valor); el.dispatchEvent(new Event('input', { bubbles: true })); });
 }
-const status = () => document.querySelector('footer [role="status"]').textContent;
+const status = () => document.querySelector('footer [data-slot="cadastro-status"]').textContent;
+const anunciado = () => document.querySelector('[data-slot="cadastro-anunciador"]').textContent;
 const esperar = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const semCaixaAlta = () => [...document.querySelectorAll('label span')].every((el) => !el.className.includes('uppercase'));
 
@@ -298,6 +299,93 @@ describe('Cadastrar pessoa', () => {
     expect(document.activeElement).toBe(botao('Cadastrar'));
   });
 
+  it('o rodapé visível fica fora do leitor de tela, e o anúncio sai depois da pausa', async () => {
+    await montar();
+    const visivel = document.querySelector('footer [data-slot="cadastro-status"]');
+    expect(visivel.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(anunciado()).toBe('Escolha a função.');
+    await clicar(botao('Consultor'));
+    await escrever('nome', 'B');
+    await escrever('nome', 'Br');
+    expect(status()).toBe('Escreva o e-mail, que vira o login.');
+    expect(anunciado()).toBe('Escolha a função.');
+    await act(async () => { await new Promise((r) => setTimeout(r, 750)); });
+    expect(anunciado()).toBe('Escreva o e-mail, que vira o login.');
+  });
+
+  it('a seta troca a função sem fechar o passo', async () => {
+    await montar();
+    const tecla = (tipo, key) => act(async () => {
+      document.activeElement.dispatchEvent(new KeyboardEvent(tipo, { key, bubbles: true }));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(document.activeElement.textContent).toContain('Consultor');
+    await tecla('keydown', 'ArrowDown');
+    await tecla('keyup', 'ArrowDown');
+    expect(document.activeElement.textContent).toContain('Professor');
+    expect(botao('Professor').getAttribute('aria-checked')).toBe('true');
+    expect(document.querySelector('[role="radiogroup"][aria-label="Função"]')).toBeTruthy();
+    expect(document.querySelector('input[name="nome"]')).toBeNull();
+    await tecla('keydown', 'Enter');
+    expect(document.querySelector('input[name="nome"]')).toBeTruthy();
+  });
+
+  it('o e-mail que já é login de alguém da equipe trava o passo', async () => {
+    await montar({ usersList: [{ id: 'u1', email: 'Bruna@X.com' }] });
+    await clicar(botao('Consultor'));
+    await escrever('nome', 'Bruna Lopes');
+    await escrever('email', ' bruna@x.com ');
+    expect(status()).toBe('Esse e-mail já é login de alguém da equipe.');
+    expect(botao('Continuar').disabled).toBe(true);
+  });
+
+  it('função e vínculo são grupos de rádio do Radix, e clicar na função já escolhida confirma', async () => {
+    await montar();
+    const grupo = document.querySelector('[role="radiogroup"][aria-label="Função"]');
+    expect(grupo.getAttribute('data-slot')).toBe('radio-group');
+    const consultor = botao('Consultor');
+    expect(consultor.getAttribute('role')).toBe('radio');
+    await clicar(consultor);
+    await escrever('nome', 'Bruna Lopes');
+    await escrever('email', 'bruna@x.com');
+    await clicar(botao('Continuar'));
+    expect(document.querySelector('[role="radiogroup"][aria-label="Vínculo"]').getAttribute('data-slot')).toBe('radio-group');
+    await clicar(botao('PJ'));
+    expect(botao('PJ').getAttribute('aria-checked')).toBe('true');
+    // Volta à função e clica na já escolhida: confirma de novo.
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Função')));
+    await clicar(botao('Consultor'));
+    expect(document.querySelector('[role="radiogroup"][aria-label="Função"]')).toBeNull();
+  });
+
+  it('o nome do login vai sem espaços repetidos', async () => {
+    await montar();
+    await clicar(botao('Consultor'));
+    await escrever('nome', '  Bruna   Lopes ');
+    await escrever('email', 'bruna@x.com');
+    await clicar(botao('Continuar'));
+    await clicar(botao('PJ'));
+    await clicar(botao('Continuar'));
+    await clicar(botao('Mandar convite'));
+    await clicar(botao('Cadastrar'));
+    expect(feito.acessos[0].nome).toBe('Bruna Lopes');
+  });
+
+  it('fechar com o link do convite na tela pergunta antes', async () => {
+    const fechou = [];
+    await montar({ onOpenChange: (v) => fechou.push(v) });
+    await consultorAteOAcesso();
+    await clicar(botao('Mandar convite'));
+    await clicar(botao('Cadastrar'));
+    expect(document.body.textContent).toContain('https://app/?invite=t');
+    await clicar(document.querySelector('button[aria-label="Fechar"]'));
+    expect(fechou).toEqual([]);
+    expect(document.querySelector('[role="alertdialog"]').textContent).toContain('O link do convite some ao fechar. Copiou?');
+    await clicar(botao('Sim, fechar'));
+    expect(fechou).toEqual([false]);
+  });
+
   it('fechar com algo preenchido pede confirmação', async () => {
     const fechou = [];
     await montar({ onOpenChange: (v) => fechou.push(v) });
@@ -395,6 +483,23 @@ describe('Dar acesso', () => {
     await clicar(botao('Ainda não'));
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fechar'));
+    await clicar(botao('Sim, fechar'));
+    expect(fechou).toEqual([false]);
+  });
+
+  it('Gerar outro convite: já vem no convite, com o e-mail do convite, e fechar com o link pergunta antes', async () => {
+    const fechou = [];
+    const comConvite = { ...bruna, ficha: { ...bruna.ficha, convite: { email: 'bruna.login@x.com', inviteId: 'i1' } } };
+    await abrir(comConvite, { onOpenChange: (v) => fechou.push(v) });
+    expect(document.querySelector('[role="dialog"] h2').textContent).toBe('Gerar outro convite para Bruna');
+    expect(document.querySelector('input[name="email"]').value).toBe('bruna.login@x.com');
+    expect(botao('Mandar convite').getAttribute('aria-checked')).toBe('true');
+    await clicar(botao('Gerar convite'));
+    expect(feito.acessos[0]).toMatchObject({ fichaId: 'f1', modo: 'convite', email: 'bruna.login@x.com' });
+    expect(document.body.textContent).toContain('https://app/?invite=t');
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fechar'));
+    expect(fechou).toEqual([]);
+    expect(document.querySelector('[role="alertdialog"]').textContent).toContain('O link do convite some ao fechar. Copiou?');
     await clicar(botao('Sim, fechar'));
     expect(fechou).toEqual([false]);
   });

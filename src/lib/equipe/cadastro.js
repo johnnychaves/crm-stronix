@@ -22,8 +22,9 @@ export function modosDeAcesso(funcao, professorEnabled) {
 // O que falta no passo, em uma frase, ou null. O nome, o celular e o e-mail
 // seguem as travas do bloco Dados da ficha (patchDoBloco), para a gaveta não
 // criar o que a ficha depois recusa. `professores` é o catálogo, para não
-// nascer um segundo professor com o mesmo nome.
-export function faltaNoPasso(passo, form, { professorEnabled = false, agora = new Date(), professores = [] } = {}) {
+// nascer um segundo professor com o mesmo nome; `logins`, os e-mails dos logins
+// da equipe, para o e-mail não ser o login de outra pessoa.
+export function faltaNoPasso(passo, form, { professorEnabled = false, agora = new Date(), professores = [], logins = [] } = {}) {
   if (passo === 'funcao') return FUNCOES.includes(form.funcao) ? null : 'Escolha a função.';
   if (passo === 'quem') {
     const nome = nomeLimpo(form.nome);
@@ -37,6 +38,7 @@ export function faltaNoPasso(passo, form, { professorEnabled = false, agora = ne
     const email = so(form.email);
     if (!email && form.funcao !== 'professor') return 'Escreva o e-mail, que vira o login.';
     if (email && !EMAIL_RE.test(email)) return 'E-mail inválido.';
+    if (email && (logins || []).some((l) => so(l).toLowerCase() === email.toLowerCase())) return 'Esse e-mail já é login de alguém da equipe.';
     return null;
   }
   if (passo === 'modalidades') return (form.modalidadeIds || []).length ? null : 'Escolha pelo menos uma modalidade.';

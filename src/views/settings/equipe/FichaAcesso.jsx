@@ -23,6 +23,8 @@ export function FichaAcesso({ pessoa, professorEnabled, onEditarAcesso, onTirarA
         {u && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onEditarAcesso}>Editar acesso</SettingsBtn>}
         {u && !isGestor(u) && <SettingsBtn size={34} onClick={onTirarAcesso}>Tirar acesso</SettingsBtn>}
         {podeDar && <SettingsBtn size={34} kind="primary" icon={<KeyRound size={13} />} onClick={onDarAcesso}>Dar acesso</SettingsBtn>}
+        {/* O invite-create aceita a ficha com convite pendente e o anterior deixa de valer. */}
+        {convite && !pessoa.desligada && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onDarAcesso}>Gerar outro convite</SettingsBtn>}
       </header>
       {u && !u.authUid && (
         <p className="mt-3 text-[13px] text-muted-foreground">O login ainda não está vinculado: a pessoa entra uma vez com o e-mail de login para vincular.</p>

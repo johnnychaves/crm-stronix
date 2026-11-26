@@ -232,7 +232,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   const dialogos = (
     <CadastrarPessoa
       open={cadastrando} onOpenChange={setCadastrando} db={db} appUser={appUser} professorEnabled={professorEnabled}
-      modalities={modalities} professores={professores} seats={seats} consultantCount={consultantCount} agora={agora}
+      modalities={modalities} professores={professores} usersList={users} seats={seats} consultantCount={consultantCount} agora={agora}
       onAbrirFicha={(id) => navigate(hrefDe(id))}
     />
   );
