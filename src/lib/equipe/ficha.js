@@ -184,9 +184,9 @@ export function formDoBloco(bloco, pessoa) {
   };
 }
 
-const so = (v) => String(v ?? '').trim();
-const digitos = (v) => String(v ?? '').replace(/\D/g, '');
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const so = (v) => String(v ?? '').trim();
+export const digitos = (v) => String(v ?? '').replace(/\D/g, '');
+export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const recusa = (erro, campo) => ({ erro, campo });
 
 // O que um bloco grava: { ficha, professor? } ou { erro, campo }. Cada bloco

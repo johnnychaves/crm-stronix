@@ -1,0 +1,73 @@
+// Regras da gaveta "Cadastrar pessoa" (spec 2026-11-26-cadastro-da-equipe,
+// "Cadastrar pessoa, na gaveta"). Puro, e só importa ./ficha.js, porque a api/
+// também lê. O equipeImports.test.js trava isso.
+import { EMAIL_RE, FUNCOES, MOV, digitos, hojeIso, isDia, isVinculo, novaMovimentacao, so } from './ficha.js';
+
+export const PASSOS = Object.freeze(['funcao', 'quem', 'modalidades', 'vinculo', 'acesso']);
+export const passosDe = (form) => PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor');
+
+export const formVazio = (agora = new Date()) => ({
+  funcao: '', nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
+});
+
+// Gestor entra só por convite, para a senha ser dele desde o começo. Consultor
+// trabalha no app, então precisa de acesso. Professor pode ficar sem acesso, e
+// sem o módulo Stronix 2.0 ele só existe sem acesso, como antes.
+export function modosDeAcesso(funcao, professorEnabled) {
+  if (funcao === 'gestor') return ['convite'];
+  if (funcao === 'professor') return professorEnabled ? ['convite', 'senha', 'sem'] : ['sem'];
+  return ['convite', 'senha'];
+}
+
+const nomeLimpo = (v) => so(v).replace(/\s+/g, ' ');
+
+// O que falta no passo, em uma frase, ou null. O nome, o celular e o e-mail
+// seguem as travas do bloco Dados da ficha (patchDoBloco), para a gaveta não
+// criar o que a ficha depois recusa. `professores` é o catálogo, para não
+// nascer um segundo professor com o mesmo nome.
+export function faltaNoPasso(passo, form, { professorEnabled = false, agora = new Date(), professores = [] } = {}) {
+  if (passo === 'funcao') return FUNCOES.includes(form.funcao) ? null : 'Escolha a função.';
+  if (passo === 'quem') {
+    const nome = nomeLimpo(form.nome);
+    if (!nome) return 'Escreva o nome completo.';
+    if (nome.length > 120) return 'O nome passa de 120 letras.';
+    if (form.funcao === 'professor' && (professores || []).some((p) => so(p?.nome).toLowerCase() === nome.toLowerCase())) {
+      return `Já existe um professor com o nome "${nome}".`;
+    }
+    const cel = digitos(form.celular);
+    if (cel && (cel.length < 10 || cel.length > 11)) return 'Celular com DDD, 10 ou 11 números.';
+    const email = so(form.email);
+    if (!email && form.funcao !== 'professor') return 'Escreva o e-mail, que vira o login.';
+    if (email && !EMAIL_RE.test(email)) return 'E-mail inválido.';
+    return null;
+  }
+  if (passo === 'modalidades') return (form.modalidadeIds || []).length ? null : 'Escolha pelo menos uma modalidade.';
+  if (passo === 'vinculo') {
+    if (!isVinculo(form.vinculo)) return 'Escolha o vínculo.';
+    if (!isDia(form.admissao) || form.admissao > hojeIso(agora)) return 'A admissão precisa ser hoje ou antes.';
+    return null;
+  }
+  if (passo === 'acesso') {
+    if (!modosDeAcesso(form.funcao, professorEnabled).includes(form.acesso)) return 'Escolha como a pessoa entra.';
+    if (form.acesso !== 'sem' && !so(form.email)) return 'Para o acesso, volte ao passo Quem é e escreva o e-mail.';
+    return null;
+  }
+  return null;
+}
+
+// O documento da ficha nova, sem os carimbos, que ficam com quem grava. O
+// e-mail digitado é o pessoal e também o do login.
+export function fichaNova(form, { autor = null, agora = new Date(), professorId = null } = {}) {
+  return {
+    nome: nomeLimpo(form.nome),
+    celular: digitos(form.celular),
+    emailPessoal: so(form.email).toLowerCase(),
+    funcao: form.funcao,
+    vinculo: form.vinculo,
+    cref: null,
+    status: 'ativo',
+    userId: null,
+    professorId: professorId ?? null,
+    movimentacoes: [novaMovimentacao({ tipo: MOV.ADMISSAO, data: form.admissao, vinculo: form.vinculo, autor, agora })],
+  };
+}
