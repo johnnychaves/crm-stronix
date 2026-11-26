@@ -114,6 +114,30 @@ describe('Desligar', () => {
     expect(botao('Desligar Marina').disabled).toBe(true);
   });
 
+  it('professor de duas modalidades com alunos só numa: pede só o substituto dela', async () => {
+    // Ninguém mais dá pilates, e os dois alunos são de funcional pelo plano.
+    const dupla = { ...professores[0], modalidadeIds: ['m-func', 'm-pil'] };
+    feito.leads.professorId = [{ id: 'a1', currentContractId: 'c1' }, { id: 'a2', currentContractId: 'c1' }];
+    await desligar({ ...marina, professor: dupla }, {
+      professores: [dupla, professores[1]],
+      modalities: [{ id: 'm-func', name: 'Funcional' }, { id: 'm-pil', name: 'Pilates' }],
+      planos: [{ id: 'func', modalityIds: ['m-func'] }],
+      contratos: [{ id: 'c1', planId: 'func' }],
+    });
+    expect(dialogo().textContent).not.toContain('Nenhum outro professor ativo dá Pilates.');
+    expect(document.querySelector('select[name="sub-m-pil"]')).toBeNull();
+    await escolher(document.querySelector('select[name="sub-m-func"]'), 'p-ti');
+    await clicar(botao('Desligar Marina'));
+    expect(feito.pedidos[0].substitutos).toEqual({ 'm-func': 'p-ti' });
+  });
+
+  it('professor sem aluno nenhum: desliga sem escolher ninguém', async () => {
+    await desligar(marina, { professores: [professores[0]] });
+    expect(document.querySelector('select')).toBeNull();
+    await clicar(botao('Desligar Marina'));
+    expect(feito.pedidos[0].substitutos).toEqual({});
+  });
+
   it('a recusa do servidor aparece como veio', async () => {
     feito.resposta = { erro: 'Essa pessoa já está desligada.' };
     await desligar(ana);

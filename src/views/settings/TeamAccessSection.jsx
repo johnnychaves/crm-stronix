@@ -89,7 +89,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const { professores, modalities } = useGeneralConfig();
+  const { professores, modalities, planos, contratos } = useGeneralConfig();
   const seats = useSeatLimits();
   const { tenantId } = appUser || {};
   // Módulos da academia, lidos no login e guardados no appUser
@@ -291,7 +291,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
           {desligando && !pessoa.desligada && (
             <DesligarDialog
               open onOpenChange={setDesligando} db={db} appUser={appUser} tenantId={tenantId} pessoa={pessoa}
-              professores={professores} modalities={modalities} agora={agora} onDesligada={onLeadsChanged}
+              professores={professores} modalities={modalities} planos={planos} contratos={contratos} agora={agora} onDesligada={onLeadsChanged}
             />
           )}
           {readmitindo && pessoa.desligada && (

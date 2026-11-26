@@ -15,12 +15,15 @@ export function substitutosPossiveis(professor, professores) {
   }));
 }
 
-export function problemaDosSubstitutos({ professor, substitutos, professores }) {
+// comAluno (opcional) são as modalidades que têm aluno na carteira: só elas
+// pedem substituto, e o professor sem aluno nenhum desliga sem escolher ninguém.
+export function problemaDosSubstitutos({ professor, substitutos, professores, comAluno = null }) {
   if (!(professor?.modalidadeIds || []).length) {
     return 'Este professor não tem modalidade no cadastro. Escolha as modalidades na ficha antes de desligar.';
   }
   const escolhas = substitutos && typeof substitutos === 'object' ? substitutos : {};
   for (const { modalidadeId, opcoes } of substitutosPossiveis(professor, professores)) {
+    if (comAluno && !comAluno.has(modalidadeId)) continue;
     const escolhido = escolhas[modalidadeId];
     if (!escolhido) return 'Escolha quem fica com os alunos de cada modalidade.';
     if (!opcoes.some((p) => p.id === escolhido)) return 'O professor escolhido não está ativo ou não dá essa modalidade.';
@@ -41,3 +44,8 @@ export function modalidadeDoAluno({ contrato, planos, modalidades, professor }) 
 }
 
 export const substitutoDe = (ctx) => ctx.substitutos?.[modalidadeDoAluno(ctx)] ?? null;
+
+// As modalidades em que o professor tem aluno, pela modalidade de cada um.
+// contratoDe(aluno) devolve o contrato atual do aluno, ou null.
+export const modalidadesComAluno = ({ alunos, contratoDe, ...ctx }) =>
+  new Set((alunos || []).map((aluno) => modalidadeDoAluno({ ...ctx, contrato: contratoDe(aluno) })));

@@ -281,6 +281,22 @@ describe('convite com a ficha da equipe', () => {
     expect(ficha('f-lu').userId).toBeUndefined();
   });
 
+  it('ficha desligada enquanto a conta nascia: 409, a conta e o cadastro de login saem e o convite é cancelado', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    const { body } = await convidar({ fichaId: 'f-lu' });
+    contas.createUser.mockImplementationOnce(async () => {
+      banco.docs.set(`${FICHAS}/f-lu`, { ...ficha('f-lu'), status: 'desligado' });
+      return { uid: 'uid-lu' };
+    });
+    const res = await aceitar(body.token);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esta pessoa foi desligada da equipe.');
+    expect(contas.deleteUser).toHaveBeenCalledWith('uid-lu');
+    expect(cadastro('uid-lu')).toBeUndefined();
+    expect(ficha('f-lu').userId).toBeUndefined();
+    expect(convites().at(-1).status).toBe('cancelled');
+  });
+
   it('"Gerar outro convite": o link antigo dá 409 e o novo funciona', async () => {
     banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
     const antigo = await convidar({ fichaId: 'f-lu' });
@@ -368,6 +384,20 @@ describe('create do admin-users com a ficha da equipe', () => {
     expect(res.body.error).toBe('Essa pessoa não está mais na equipe. Atualize a tela.');
     expect(contas.createUser).not.toHaveBeenCalled();
     expect(cadastro('uid-lu')).toBeUndefined();
+  });
+
+  it('ficha desligada enquanto a conta nascia: 409, e a conta e o cadastro de login saem', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo' });
+    contas.createUser.mockImplementationOnce(async () => {
+      banco.docs.set(`${FICHAS}/f-lu`, { ...ficha('f-lu'), status: 'desligado' });
+      return { uid: 'uid-lu' };
+    });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esta pessoa foi desligada da equipe.');
+    expect(contas.deleteUser).toHaveBeenCalledWith('uid-lu');
+    expect(cadastro('uid-lu')).toBeUndefined();
+    expect(ficha('f-lu').userId).toBeUndefined();
   });
 
   it('ficha que só existe em outra academia: 422 e nenhuma conta', async () => {

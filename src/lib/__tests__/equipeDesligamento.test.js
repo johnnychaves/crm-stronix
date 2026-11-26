@@ -1,6 +1,6 @@
 // src/lib/__tests__/equipeDesligamento.test.js
 import { describe, it, expect } from 'vitest';
-import { substitutosPossiveis, problemaDosSubstitutos, modalidadeDoAluno, substitutoDe } from '../equipe/desligamento.js';
+import { substitutosPossiveis, problemaDosSubstitutos, modalidadeDoAluno, substitutoDe, modalidadesComAluno } from '../equipe/desligamento.js';
 
 const MODS = [{ id: 'm-musc', name: 'Musculação' }, { id: 'm-func', name: 'Funcional' }, { id: 'm-pil', name: 'Pilates' }];
 const PLANOS = [
@@ -46,5 +46,25 @@ describe('modalidade do aluno', () => {
   });
   it('o substituto do aluno', () => {
     expect(substitutoDe({ professor: fernanda, planos: PLANOS, modalidades: MODS, contrato: { planId: 'move' }, substitutos: { 'm-musc': 'p-di', 'm-func': 'p-ti' } })).toBe('p-ti');
+  });
+});
+
+describe('substituto só onde há aluno', () => {
+  const semFuncional = professores.filter((p) => p.id !== 'p-ti');
+  const ctx = { professor: fernanda, planos: PLANOS, modalidades: MODS };
+  const contratos = { c1: { planId: 'start' }, c2: { planId: 'move' } };
+  const contratoDe = (a) => contratos[a.currentContractId] ?? null;
+  it('as modalidades com aluno saem do plano de cada um', () => {
+    expect([...modalidadesComAluno({ ...ctx, alunos: [{ currentContractId: 'c1' }], contratoDe })]).toEqual(['m-musc']);
+    expect([...modalidadesComAluno({ ...ctx, alunos: [{ currentContractId: 'c1' }, { currentContractId: 'c2' }], contratoDe })].sort()).toEqual(['m-func', 'm-musc']);
+    expect(modalidadesComAluno({ ...ctx, alunos: [], contratoDe }).size).toBe(0);
+  });
+  it('alunos só de musculação, sem outro professor de funcional: basta o de musculação', () => {
+    const comAluno = new Set(['m-musc']);
+    expect(problemaDosSubstitutos({ professor: fernanda, substitutos: { 'm-musc': 'p-di' }, professores: semFuncional, comAluno })).toBeNull();
+    expect(problemaDosSubstitutos({ professor: fernanda, substitutos: {}, professores: semFuncional, comAluno })).toBe('Escolha quem fica com os alunos de cada modalidade.');
+  });
+  it('sem o conjunto, todas as modalidades pedem substituto, como antes', () => {
+    expect(problemaDosSubstitutos({ professor: fernanda, substitutos: { 'm-musc': 'p-di' }, professores: semFuncional })).toBe('Escolha quem fica com os alunos de cada modalidade.');
   });
 });

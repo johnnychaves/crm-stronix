@@ -2,13 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import adminUsers from '../admin-users.js';
 import { PROFESSOR_LINK_MESSAGES } from '../../src/lib/teamRoles.js';
 import { diaDeBrasilia, isoDoDia } from '../_horarioDeBrasilia.js';
+import { professorAt } from '../../src/lib/professorHistory.js';
 
 // A ação desligar do admin-users (spec 2026-11-26-cadastro-da-equipe,
 // "Desligar"): recusas, carteira do consultor, alunos do professor para o
 // substituto, professor inativo, conta pelo caminho do delete e a ficha por
 // último. O banco falso é o do professorAccess.test.js.
 const T = 'academia-teste';
-const banco = vi.hoisted(() => ({ docs: new Map(), consultas: [], lotes: [], sessao: null, ultimoId: 0 }));
+// versoes é o updateTime de cada documento, para a precondição do update.
+const banco = vi.hoisted(() => ({ docs: new Map(), versoes: new Map(), consultas: [], lotes: [], getAlls: [], sessao: null, ultimoId: 0 }));
 const contas = vi.hoisted(() => ({
   createUser: vi.fn(), setCustomUserClaims: vi.fn(), getUser: vi.fn(), getUserByEmail: vi.fn(),
   updateUser: vi.fn(), deleteUser: vi.fn(), revokeRefreshTokens: vi.fn(),
@@ -17,13 +19,20 @@ const cobranca = vi.hoisted(() => ({ sincronizar: vi.fn() }));
 
 vi.mock('../_firebaseAdmin.js', () => {
   const APAGAR = Symbol('apagar');
+  const UNIAO = Symbol('uniao');
   const aplicar = (antes, mudanca) => {
     const depois = { ...(antes || {}) };
     for (const [campo, valor] of Object.entries(mudanca)) {
       if (valor === APAGAR) delete depois[campo];
+      else if (valor?.[UNIAO]) depois[campo] = [...(Array.isArray(depois[campo]) ? depois[campo] : []), ...valor[UNIAO]];
       else depois[campo] = valor;
     }
     return depois;
+  };
+  // Toda gravação sobe a versão do documento.
+  const gravar = (chave, dados) => {
+    banco.docs.set(chave, dados);
+    banco.versoes.set(chave, (banco.versoes.get(chave) ?? 0) + 1);
   };
   // Documento quando o caminho tem número par de partes, coleção quando ímpar.
   const ref = (caminho, filtros = []) => {
@@ -46,7 +55,7 @@ vi.mock('../_firebaseAdmin.js', () => {
       get: async () => {
         if (caminho.length % 2 === 0) {
           const d = banco.docs.get(chave);
-          return { id: caminho.at(-1), exists: d != null, data: () => (d ? { ...d } : undefined), ref: ref(caminho) };
+          return { id: caminho.at(-1), exists: d != null, data: () => (d ? { ...d } : undefined), ref: ref(caminho), updateTime: banco.versoes.get(chave) ?? 0 };
         }
         // Cada consulta de coleção fica anotada, para o teste saber se a
         // carteira (stronix_leads) chegou a ser lida.
@@ -55,11 +64,12 @@ vi.mock('../_firebaseAdmin.js', () => {
         return { empty: docs.length === 0, size: docs.length, docs, forEach: (fn) => docs.forEach(fn) };
       },
       set: async (dados, opcoes) => {
-        banco.docs.set(chave, aplicar(opcoes?.merge ? banco.docs.get(chave) : {}, dados));
+        gravar(chave, aplicar(opcoes?.merge ? banco.docs.get(chave) : {}, dados));
       },
-      update: async (dados) => {
+      update: async (dados, pre) => {
         if (!banco.docs.has(chave)) throw Object.assign(new Error('documento não existe'), { code: 5 });
-        banco.docs.set(chave, aplicar(banco.docs.get(chave), dados));
+        if (pre && pre.lastUpdateTime !== (banco.versoes.get(chave) ?? 0)) throw Object.assign(new Error('precondição'), { code: 9 });
+        gravar(chave, aplicar(banco.docs.get(chave), dados));
       },
       add: async (dados) => {
         const id = `auto-${++banco.ultimoId}`;
@@ -101,11 +111,11 @@ vi.mock('../_firebaseAdmin.js', () => {
     return resultado;
   };
   return {
-    adminDb: { ...ref([]), batch, runTransaction },
+    adminDb: { ...ref([]), batch, runTransaction, getAll: async (...alvos) => { banco.getAlls.push(alvos.length); return Promise.all(alvos.map((a) => a.get())); } },
     adminAuth: contas,
     admin: {
       firestore: {
-        FieldValue: { serverTimestamp: () => 'agora', delete: () => APAGAR },
+        FieldValue: { serverTimestamp: () => 'agora', delete: () => APAGAR, arrayUnion: (...v) => ({ [UNIAO]: v }) },
         Timestamp: { fromMillis: (ms) => ({ toMillis: () => ms }) },
       },
     },
@@ -136,6 +146,8 @@ const professorDe = (id, professorId) => ({ name: id, email: `${id}@academia.com
 function semear({ modules = ['faltosos'], plano = null, equipe = {} } = {}) {
   banco.consultas = [];
   banco.lotes = [];
+  banco.getAlls = [];
+  banco.versoes = new Map();
   banco.docs = new Map([
     [`tenants/${T}`, { plan: 'starter', status: 'active', modules, primaryAdminUid: 'gestor-1' }],
     [`${EQUIPE}/gestor-1`, { name: 'Gestor', email: 'gestor@academia.com', authUid: 'gestor-1', role: 'admin' }],
@@ -370,5 +382,105 @@ describe('desligar', () => {
     expect(res.statusCode).toBe(500);
     expect(res.body.feito).toMatchObject({ alunosPassados: 2, professorInativo: true, acessoExcluido: false });
     expect(ficha('f-rafa').status).toBe('ativo');
+  });
+
+  it('convite aceito no meio do desligamento: 409 com o feito, e desligar de novo apaga o login novo', async () => {
+    // O aceite liga um login novo à ficha enquanto o desligamento apaga o antigo.
+    contas.deleteUser.mockImplementationOnce(async () => {
+      banco.docs.set(`${EQUIPE}/uid-novo`, professorDe('uid-novo', 'prof-rafa'));
+      banco.docs.set(`${FICHAS}/f-rafa`, { ...ficha('f-rafa'), userId: 'uid-novo' });
+      banco.versoes.set(`${FICHAS}/f-rafa`, (banco.versoes.get(`${FICHAS}/f-rafa`) ?? 0) + 1);
+    });
+    const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.feito).toMatchObject({ alunosPassados: 2, professorInativo: true, acessoExcluido: true });
+    expect(ficha('f-rafa')).toMatchObject({ status: 'ativo', userId: 'uid-novo' });
+    const denovo = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
+    expect(denovo.statusCode).toBe(200);
+    expect(contas.deleteUser).toHaveBeenLastCalledWith('uid-novo');
+    expect(cadastro('uid-novo')).toBeUndefined();
+    expect(ficha('f-rafa')).toMatchObject({ status: 'desligado', userId: null });
+  });
+
+  it('o convite é cancelado antes de mexer nos alunos', async () => {
+    banco.docs.set(`${CONVITES}/conv-1`, { status: 'pending' });
+    banco.docs.set(`${FICHAS}/f-rafa`, { ...ficha('f-rafa'), convite: { inviteId: 'conv-1' } });
+    contas.deleteUser.mockRejectedValue(Object.assign(new Error('falhou'), { code: 'auth/internal-error' }));
+    const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
+    expect(res.statusCode).toBe(500);
+    expect(banco.docs.get(`${CONVITES}/conv-1`).status).toBe('cancelled');
+  });
+
+  it('a movimentação entra junto da que outra aba gravou no meio', async () => {
+    contas.deleteUser.mockImplementationOnce(async () => {
+      // Grava sem subir a versão: só o arrayUnion decide se a lista fica inteira.
+      banco.docs.set(`${FICHAS}/f-rafa`, { ...ficha('f-rafa'), movimentacoes: [{ tipo: 'admissao', data: '2025-03-01' }] });
+    });
+    expect((await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } })).statusCode).toBe(200);
+    expect(ficha('f-rafa').movimentacoes.map((m) => m.tipo)).toEqual(['admissao', 'desligamento']);
+  });
+
+  it('professor com login solto (ficha sem userId): o login é achado pelo professorId e sai', async () => {
+    banco.docs.set(`${FICHAS}/f-rafa`, { ...ficha('f-rafa'), userId: null });
+    const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } });
+    expect(res.statusCode).toBe(200);
+    expect(contas.deleteUser).toHaveBeenCalledWith('uid-rafa');
+    expect(cadastro('uid-rafa')).toBeUndefined();
+  });
+
+  it('data retroativa: a troca não vem antes da última troca do histórico', async () => {
+    const ultima = new Date('2026-11-22T15:00:00.000Z');
+    banco.docs.set(`${LEADS}/aluno-1`, {
+      name: 'Aluno 1', professorId: 'prof-rafa',
+      professorHistory: [{ professorId: 'prof-velho', since: null }, { professorId: 'prof-rafa', since: ultima }],
+    });
+    expect((await desligar({ fichaId: 'f-rafa', substitutos: { 'm-func': 'prof-lu' } })).statusCode).toBe(200);
+    const aluno = banco.docs.get(`${LEADS}/aluno-1`);
+    expect(aluno.professorHistory.at(-1)).toMatchObject({ professorId: 'prof-lu', since: ultima });
+    expect(professorAt(aluno, new Date('2026-11-23T12:00:00.000Z'))).toBe('prof-lu');
+    // Sem histórico mais novo, vale a data do desligamento.
+    expect(banco.docs.get(`${LEADS}/aluno-2`).professorHistory.at(-1).since.toISOString()).toBe('2026-11-20T03:00:00.000Z');
+  });
+
+  it('professor de duas modalidades com alunos só numa: o substituto só é pedido nela', async () => {
+    banco.docs.set(`${CATALOGO}/prof-rafa`, { nome: 'Rafael Menezes', ativo: true, modalidadeIds: ['m-musc', 'm-pil'] });
+    banco.docs.set(`${CATALOGO}/prof-di`, { nome: 'Diego', ativo: true, modalidadeIds: ['m-musc'] });
+    banco.docs.set(`${MODALIDADES}/m-musc`, { name: 'Musculação' });
+    banco.docs.set(`${MODALIDADES}/m-pil`, { name: 'Pilates' });
+    banco.docs.set(`${PLANOS}/start`, { modalityIds: ['m-musc'] });
+    banco.docs.set(`${CONTRATOS}/c-1`, { planId: 'start' });
+    banco.docs.set(`${LEADS}/aluno-1`, { name: 'Aluno 1', professorId: 'prof-rafa', currentContractId: 'c-1' });
+    banco.docs.set(`${LEADS}/aluno-2`, { name: 'Aluno 2', professorId: 'prof-rafa', currentContractId: 'c-1' });
+    // Ninguém mais dá pilates na academia.
+    const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-musc': 'prof-di' } });
+    expect(res.statusCode).toBe(200);
+    expect(banco.docs.get(`${LEADS}/aluno-1`).professorId).toBe('prof-di');
+    // Os contratos vêm num getAll só, sem repetir.
+    expect(banco.getAlls).toEqual([1]);
+  });
+
+  it('o Flow (musculação com pilates) vai para o substituto de pilates', async () => {
+    banco.docs.set(`${CATALOGO}/prof-rafa`, { nome: 'Rafael Menezes', ativo: true, modalidadeIds: ['m-musc', 'm-pil'] });
+    banco.docs.set(`${CATALOGO}/prof-di`, { nome: 'Diego', ativo: true, modalidadeIds: ['m-musc'] });
+    banco.docs.set(`${CATALOGO}/prof-lu`, { nome: 'Luana Prado', ativo: true, modalidadeIds: ['m-pil'] });
+    banco.docs.set(`${MODALIDADES}/m-musc`, { name: 'Musculação' });
+    banco.docs.set(`${MODALIDADES}/m-pil`, { name: 'Pilates' });
+    banco.docs.set(`${PLANOS}/flow`, { modalityIds: ['m-musc', 'm-pil'] });
+    banco.docs.set(`${CONTRATOS}/c-1`, { planId: 'flow' });
+    banco.docs.set(`${LEADS}/aluno-1`, { name: 'Aluno 1', professorId: 'prof-rafa', currentContractId: 'c-1' });
+    banco.docs.delete(`${LEADS}/aluno-2`);
+    // Só o pilates tem aluno, então só ele pede substituto.
+    const res = await desligar({ fichaId: 'f-rafa', substitutos: { 'm-pil': 'prof-lu' } });
+    expect(res.statusCode).toBe(200);
+    expect(banco.docs.get(`${LEADS}/aluno-1`).professorId).toBe('prof-lu');
+  });
+
+  it('as tarefas delegadas voltam ao dono do lead e a pessoa sai da rotina', async () => {
+    banco.docs.set(`${LEADS}/lead-bia`, { consultantId: 'uid-bia', nextFollowUpOwnerId: 'uid-ana', nextFollowUpOwnerName: 'Ana', appointmentOwnerId: 'uid-ana', appointmentOwnerName: 'Ana' });
+    const MODELOS = `artifacts/${T}/public/data/stronix_rotina_modelos`;
+    banco.docs.set(`${MODELOS}/mod-1`, { name: 'Manhã', tasks: [], followerIds: ['uid-ana', 'uid-bia'] });
+    expect((await desligar({ fichaId: 'f-ana' })).statusCode).toBe(200);
+    expect(banco.docs.get(`${LEADS}/lead-bia`)).toMatchObject({ nextFollowUpOwnerId: null, appointmentOwnerId: null });
+    expect(banco.docs.get(`${MODELOS}/mod-1`).followerIds).toEqual(['uid-bia']);
   });
 });

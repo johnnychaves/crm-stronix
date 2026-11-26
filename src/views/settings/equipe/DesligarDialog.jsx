@@ -8,7 +8,7 @@ import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { hrefFor } from '../../../lib/routes.js';
 import { leadsWhere } from '../../../lib/settingsLeads.js';
 import { TIPOS_DESLIGAMENTO, admissaoDe, dataBR, hojeIso } from '../../../lib/equipe/ficha.js';
-import { substitutosPossiveis } from '../../../lib/equipe/desligamento.js';
+import { substitutosPossiveis, modalidadesComAluno } from '../../../lib/equipe/desligamento.js';
 import { desligarPessoa } from '../../../lib/equipe/acessoApi.js';
 import { gravarBloco } from '../../../lib/equipe/equipeWrites.js';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
@@ -32,7 +32,7 @@ function feitoTexto(feito, primeiro) {
 // O desligamento (spec "Desligar", mockup A). Conta, ao abrir, os leads do
 // consultor e os alunos do professor, lidos na hora. O servidor confere tudo
 // de novo. Montado só aberto, então cada abertura começa limpa.
-export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pessoa, professores, modalities, agora = new Date(), onDesligada }) {
+export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pessoa, professores, modalities, planos = [], contratos = [], agora = new Date(), onDesligada }) {
   const toast = useToast();
   const primeiro = pessoa.nome.split(' ')[0];
   const hoje = hojeIso(agora);
@@ -41,7 +41,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
   const [tipo, setTipo] = useState('pedido_demissao');
   const [motivo, setMotivo] = useState('');
   const [subs, setSubs] = useState({});
-  const [contagem, setContagem] = useState(null); // { leads, alunos } ou { erro: true }
+  const [contagem, setContagem] = useState(null); // { leads, alunos: [lead] } ou { erro: true }
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null); // { texto, parcial }
   const abridorRef = useRef(null);
@@ -53,7 +53,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
     Promise.all([
       userId ? leadsWhere(db, 'consultantId', '==', userId) : [],
       profId ? leadsWhere(db, 'professorId', '==', profId) : [],
-    ]).then(([leads, alunos]) => { if (vivo) setContagem({ leads: leads.length, alunos: alunos.length }); })
+    ]).then(([leads, alunos]) => { if (vivo) setContagem({ leads: leads.length, alunos }); })
       .catch((e) => { console.error('Erro ao contar a carteira:', e?.code || e); if (vivo) setContagem({ erro: true }); });
     return () => { vivo = false; };
   }, [db, userId, profId]);
@@ -61,10 +61,16 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
   const modsNome = new Map((modalities || []).map((m) => [m.id, m.name]));
   const nomeMod = (id) => modsNome.get(id) || 'Modalidade';
   const profNome = new Map((professores || []).map((p) => [p.id, p.nome]));
-  const possiveis = pessoa.professor ? substitutosPossiveis(pessoa.professor, professores) : [];
+  // Só as modalidades com aluno pedem substituto, pela mesma conta do servidor.
+  const alunos = contagem?.alunos || [];
+  const contratoPorId = new Map((contratos || []).map((c) => [c.id, c]));
+  const comAluno = modalidadesComAluno({
+    alunos, contratoDe: (a) => contratoPorId.get(a.currentContractId) ?? null, planos, modalidades: modalities, professor: pessoa.professor,
+  });
+  const possiveis = pessoa.professor ? substitutosPossiveis(pessoa.professor, professores).filter((s) => comAluno.has(s.modalidadeId)) : [];
   const bloqueado = contagem?.leads > 0;
-  const precisaSub = contagem?.alunos > 0;
-  const semModalidade = precisaSub && possiveis.length === 0;
+  const precisaSub = alunos.length > 0;
+  const semModalidade = precisaSub && !(pessoa.professor?.modalidadeIds || []).length;
   const semColega = precisaSub ? possiveis.find((s) => s.opcoes.length === 0) : null;
   const faltaSub = precisaSub && possiveis.some((s) => !subs[s.modalidadeId]);
   const falta = !contagem ? 'Conferindo a carteira…'
@@ -132,7 +138,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
           </Fld>
           {precisaSub && (
             <div className="flex flex-col gap-2 rounded-xl bg-brand-50 p-3 text-[13px] dark:bg-brand-500/15">
-              <p>{primeiro} tem {plural(contagem.alunos, 'aluno na carteira', 'alunos na carteira')}, contando ex-alunos. Quem fica com eles?</p>
+              <p>{primeiro} tem {plural(alunos.length, 'aluno na carteira', 'alunos na carteira')}, contando ex-alunos. Quem fica com eles?</p>
               {semModalidade && <p className="font-semibold">{primeiro} não tem modalidade no cadastro. Escolha as modalidades na ficha, no bloco Trabalho, e volte aqui.</p>}
               {possiveis.map(({ modalidadeId, opcoes }) => (opcoes.length === 0 ? (
                 <p key={modalidadeId} className="font-semibold">Nenhum outro professor ativo dá {nomeMod(modalidadeId)}. Cadastre ou reative um antes de desligar.</p>

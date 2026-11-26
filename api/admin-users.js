@@ -20,7 +20,8 @@ import { diaDeBrasilia, isoDoDia, instanteDeBrasilia } from './_horarioDeBrasili
 import { modelDocs } from '../src/lib/rotinas.js';
 import { professorChangePatch } from '../src/lib/professorHistory.js';
 import { MOV, isDia, isTipoDesligamento, novaMovimentacao } from '../src/lib/equipe/ficha.js';
-import { problemaDosSubstitutos, substitutoDe } from '../src/lib/equipe/desligamento.js';
+import { problemaDosSubstitutos, substitutoDe, modalidadesComAluno } from '../src/lib/equipe/desligamento.js';
+import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import {
   SET_ROLE_ACTION,
@@ -37,8 +38,8 @@ import {
   LOGIN_EMAIL_TAKEN_MESSAGE,
   LOGIN_EMAIL_FAILED_MESSAGE
 } from '../src/lib/loginEmail.js';
-import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin, fichaRef, NAO_EXISTE } from './_equipe.js';
-import { withSentry } from './_sentry.js';
+import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin, fichaRef, NAO_EXISTE, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO, desfazerLogin, erroLimpo } from './_equipe.js';
+import { withSentry, captureError } from './_sentry.js';
 
 // Leads da academia, para a troca de papel conferir se a pessoa ainda tem
 // carteira. O mesmo nome de coleção de src/lib/firebase.js.
@@ -46,6 +47,10 @@ const LEADS_PATH = 'stronix_leads';
 
 // Teto de gravações num lote do Firestore.
 const BATCH_LIMIT = 500;
+// Documentos por getAll, em lotes, como no api/_zapMatchKeyFill.js.
+const GET_ALL_LIMIT = 300;
+// Código gRPC do Firestore para a precondição que falhou (FAILED_PRECONDITION).
+const PRECONDICAO_FALHOU = 9;
 
 // Modelos de rotina dos consultores e as versões do dia, os mesmos nomes de
 // coleção de src/lib/firebase.js.
@@ -269,6 +274,11 @@ async function handleCreate(req, res) {
     // Não derruba a resposta: a conta já existe, e o gestor vê na ficha que ela
     // continua sem acesso.
     const fichaLigada = comFicha ? await ligarFichaAoLogin(auth.tenantId, fichaId, userRecord.uid) : null;
+    // A ficha foi desligada enquanto a conta nascia: a conta sai na hora.
+    if (fichaLigada === FICHA_DESLIGADA) {
+      await desfazerLogin(auth.tenantId, userRecord.uid);
+      return res.status(409).json({ error: FICHA_DESLIGADA_TEXTO });
+    }
 
     // Consultor EXTRA muda o preço → ajusta a assinatura Asaas (best-effort,
     // vale na próxima fatura; auditado em superadmin_audit).
@@ -814,20 +824,29 @@ async function handleDesligar(req, res) {
 
     // O login ligado à ficha. O gestor grava a ficha pelo navegador, então o
     // userId só vira caminho dentro desta academia, e a conta é conferida pelo
-    // claim, como no delete, antes de qualquer gravação.
-    const userRef = isDocId(ficha.userId) ? usersCollection(auth.tenantId).doc(ficha.userId) : null;
-    const userSnap = userRef ? await userRef.get() : null;
+    // claim, como no delete, antes de qualquer gravação. O professor cujo
+    // login nasceu sem ligar à ficha (a ligação falhou) é achado pelo
+    // professorId, para o login não ficar vivo depois do desligamento.
+    let userRef = isDocId(ficha.userId) ? usersCollection(auth.tenantId).doc(ficha.userId) : null;
+    let userSnap = userRef ? await userRef.get() : null;
+    if (!userSnap?.exists && isDocId(ficha.professorId)) {
+      const soltos = await usersCollection(auth.tenantId).where('professorId', '==', ficha.professorId).limit(1).get();
+      if (!soltos.empty) {
+        userSnap = soltos.docs[0];
+        userRef = userSnap.ref;
+      }
+    }
     const user = userSnap?.exists ? userSnap.data() || {} : null;
     if (user) {
       if (roleOf(user) === ROLES.GESTOR) return res.status(403).json({ error: 'O gestor não é desligado por aqui.' });
-      if (user.authUid === auth.uid) return res.status(400).json({ error: 'Você não pode desligar a si mesmo.' });
+      if (userRef.id === auth.uid || user.authUid === auth.uid) return res.status(400).json({ error: 'Você não pode desligar a si mesmo.' });
       const verdict = await resolveTargetVerdict(user.authUid || null, auth.tenantId);
       if (verdict === TARGET_FOREIGN || verdict === TARGET_SUPERADMIN) {
         const denied = targetVerdictError(verdict);
         return res.status(denied.status).json({ error: denied.error });
       }
       // A mesma conta do set-role: qualquer lead da pessoa, cliente e perda inclusive.
-      const owned = await dataCollection(auth.tenantId, LEADS_PATH).where('consultantId', '==', ficha.userId).limit(1).get();
+      const owned = await dataCollection(auth.tenantId, LEADS_PATH).where('consultantId', '==', userRef.id).limit(1).get();
       if (!owned.empty) return res.status(409).json({ error: PROFESSOR_LINK_MESSAGES.ownsLeadsAoDesligar(user.name || ficha.nome) });
     }
 
@@ -842,32 +861,47 @@ async function handleDesligar(req, res) {
       const leadsSnap = await dataCollection(auth.tenantId, LEADS_PATH).where('professorId', '==', profId).get();
       if (!leadsSnap.empty) {
         const professores = (await dataCollection(auth.tenantId, PROFESSORS_PATH).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-        const problema = problemaDosSubstitutos({ professor, substitutos, professores });
-        if (problema) return res.status(422).json({ error: problema });
+        const alunos = leadsSnap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data() }));
         // A modalidade de cada aluno só importa para o professor de mais de uma.
         let planos = [];
         let modalidades = [];
         const contratos = new Map();
         if ((professor.modalidadeIds || []).length > 1) {
-          planos = (await dataCollection(auth.tenantId, PLANS_PATH).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-          modalidades = (await dataCollection(auth.tenantId, MODALITIES_PATH).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-          await Promise.all(leadsSnap.docs.map(async (d) => {
-            const cid = d.data()?.currentContractId;
-            if (!isDocId(cid) || contratos.has(cid)) return;
-            const c = await dataCollection(auth.tenantId, CONTRACTS_PATH).doc(cid).get();
-            if (c.exists) contratos.set(cid, c.data());
-          }));
+          [planos, modalidades] = await Promise.all([PLANS_PATH, MODALITIES_PATH].map(async (path) =>
+            (await dataCollection(auth.tenantId, path).get()).docs.map((d) => ({ id: d.id, ...d.data() }))));
+          const ids = [...new Set(alunos.map((l) => l.currentContractId).filter(isDocId))];
+          for (let i = 0; i < ids.length; i += GET_ALL_LIMIT) {
+            const docs = await adminDb.getAll(...ids.slice(i, i + GET_ALL_LIMIT).map((id) => dataCollection(auth.tenantId, CONTRACTS_PATH).doc(id)));
+            for (const c of docs) if (c.exists) contratos.set(c.id, c.data());
+          }
         }
-        // A troca vale desde o começo do dia do desligamento, em Brasília.
+        const ctx = { planos, modalidades, professor, substitutos };
+        const contratoDe = (lead) => contratos.get(lead.currentContractId) ?? null;
+        const comAluno = modalidadesComAluno({ ...ctx, alunos, contratoDe });
+        const problema = problemaDosSubstitutos({ professor, substitutos, professores, comAluno });
+        if (problema) return res.status(422).json({ error: problema });
+        // A troca vale desde o começo do dia do desligamento, em Brasília, ou
+        // desde a última troca do histórico, quando ela é mais nova (data
+        // retroativa), para o professorAt não voltar ao professor que sai.
         const desde = instanteDeBrasilia(data, '00:00');
-        for (const d of leadsSnap.docs) {
-          const lead = { id: d.id, ...d.data() };
-          const subId = substitutoDe({ contrato: contratos.get(lead.currentContractId) ?? null, planos, modalidades, professor, substitutos });
+        for (const lead of alunos) {
+          const subId = substitutoDe({ ...ctx, contrato: contratoDe(lead) });
           const sub = professores.find((p) => p.id === subId);
-          const patch = professorChangePatch(lead, subId, sub?.nome ?? null, desde);
-          if (patch) ops.push([d.ref, patch]);
+          const patch = professorChangePatch(lead, subId, sub?.nome ?? null, depoisDaUltimaTroca(lead, desde));
+          if (patch) ops.push([lead.ref, patch]);
         }
       }
+    }
+
+    // Com as recusas para trás, o convite pendente deixa de valer antes de
+    // qualquer outra gravação, para o link não criar login durante o
+    // desligamento. Convite já usado não é reescrito, e o que sumiu não é
+    // recriado.
+    const inviteId = ficha.convite?.inviteId;
+    if (isDocId(inviteId)) {
+      const invRef = adminDb.collection('tenants').doc(auth.tenantId).collection('invites').doc(inviteId);
+      const inv = await invRef.get();
+      if (inv.exists && inv.data()?.status === 'pending') await invRef.update({ status: 'cancelled' });
     }
 
     for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
@@ -888,37 +922,37 @@ async function handleDesligar(req, res) {
       feito.acessoExcluido = true;
     }
 
-    // O convite pendente deixa de valer. Convite já usado não é reescrito, e o
-    // que sumiu não é recriado.
-    const inviteId = ficha.convite?.inviteId;
-    if (isDocId(inviteId)) {
-      const invRef = adminDb.collection('tenants').doc(auth.tenantId).collection('invites').doc(inviteId);
-      const inv = await invRef.get();
-      if (inv.exists && inv.data()?.status === 'pending') await invRef.update({ status: 'cancelled' });
-    }
-
     const autor = (await usersCollection(auth.tenantId).doc(auth.uid).get()).data() || {};
     const mov = novaMovimentacao({ tipo: MOV.DESLIGAMENTO, data, tipoDesligamento, motivo, autor: { id: auth.uid, nome: autor.name ?? null } });
     // update, e não set: a ficha apagada no meio do caminho não volta a existir.
-    // shortcut: regrava a lista lida no começo, então uma movimentação gravada
-    // em outra aba durante o desligamento se perde. Trocar por arrayUnion se
-    // isso aparecer.
+    // A precondição é a da leitura do começo: se um convite foi aceito (ou a
+    // ficha mudou) no meio, o update falha com FAILED_PRECONDITION, a resposta
+    // é o 409 abaixo, e desligar de novo acha o login novo e o apaga.
     await fRef.update({
       status: 'desligado',
       userId: null,
       convite: admin.firestore.FieldValue.delete(),
-      movimentacoes: [...(Array.isArray(ficha.movimentacoes) ? ficha.movimentacoes : []), mov],
+      movimentacoes: admin.firestore.FieldValue.arrayUnion(mov),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedBy: auth.uid,
-    });
+    }, { lastUpdateTime: fSnap.updateTime });
 
     console.info('equipe-desligar', { academia: auth.tenantId, ficha: fichaId, por: auth.uid, alunos: feito.alunosPassados });
     return res.status(200).json({ ok: true, alunosPassados: feito.alunosPassados });
   } catch (error) {
     console.error('equipe-desligar', { codigo: error?.code ?? null, feito });
-    if (error?.code === NAO_EXISTE) {
+    if (error?.code === NAO_EXISTE || error?.code === PRECONDICAO_FALHOU) {
       return res.status(409).json({ error: 'Algo mudou durante o desligamento. Atualize a tela e desligue de novo.', feito });
     }
+    await captureError(erroLimpo('equipe-desligar', error), req);
     return res.status(500).json({ error: 'Erro interno ao desligar. Desligue de novo para terminar.', feito });
   }
+}
+
+// O instante da troca de professor: a data do desligamento ou, se o histórico
+// do lead já tem troca mais nova, essa troca.
+function depoisDaUltimaTroca(lead, desde) {
+  const ultima = Math.max(...(Array.isArray(lead.professorHistory) ? lead.professorHistory : [])
+    .map((h) => getSafeDateOrNull(h?.since)?.getTime() ?? -Infinity), -Infinity);
+  return ultima > desde.getTime() ? new Date(ultima) : desde;
 }
