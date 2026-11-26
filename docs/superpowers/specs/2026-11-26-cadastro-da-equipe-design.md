@@ -102,7 +102,7 @@ O nome, a foto e o "ativo" continuam também onde o resto do app lê:
 
 ### Lista, em `/configuracoes/equipe`
 
-- Cabeçalho "Equipe & acessos", com o botão **Cadastrar pessoa**. O "Convidar por e-mail" sai do cabeçalho e vira uma opção do passo de acesso.
+- Cabeçalho "Equipe & acessos", com o botão **Cadastrar pessoa**, o único do cabeçalho, com ou sem o módulo. O "Convidar por e-mail" sai do cabeçalho e vira uma opção do passo de acesso, e o "Cadastrar professor" sai porque o professor nasce pela gaveta. O atalho "Cadastrar consultor" da Visão geral abre a mesma gaveta.
 - A faixa de vagas continua como está.
 - Filtros: Ativos e Desligados, em botões com o número, e as pílulas Função, Vínculo e Acesso, no padrão das outras telas. A busca pelo nome fica à direita. A linha de apoio diz quantas pessoas e quantas com a ficha completa.
 - Tabela: Pessoa (foto ou iniciais, nome e e-mail), Função (com a modalidade do professor ou os leads do consultor embaixo), Vínculo (Estágio aparece como "Estagiário", em âmbar), Acesso ao app (com acesso, convite enviado, sem acesso, desligado em), Na equipe (tempo de casa e o mês da admissão) e o anel da ficha. A linha inteira é um link para a ficha (`AppLink`), então Ctrl+clique abre em outra aba.
@@ -130,7 +130,7 @@ Passo a passo, no desenho do Novo lead: o passo aberto mostra as opções, o fei
 
 A gravação, na ordem:
 
-1. O professor em `stronix_professores`, quando é professor (como o "Cadastrar professor" de hoje).
+1. O professor em `stronix_professores`, quando é professor (como o antigo "Cadastrar professor").
 2. A ficha, com id novo, a função, o nome, o celular, o e-mail pessoal, o vínculo, a admissão e o `professorId`.
 3. O acesso, sempre com o `fichaId`: o `create` do `/api/admin-users`, que liga o login à ficha no próprio servidor, ou o `/api/invite-create`, que guarda o convite na ficha e liga o login no aceite. O app não grava o `userId`.
 

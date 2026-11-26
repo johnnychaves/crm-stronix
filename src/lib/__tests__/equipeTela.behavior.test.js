@@ -15,6 +15,11 @@ vi.mock('firebase/firestore', async (orig) => ({
   deleteDoc: async (ref) => { estado.apagados.push(ref.path); },
   writeBatch: () => { const fila = []; return { delete: (ref) => fila.push(ref.path), commit: async () => { estado.apagados.push(...fila); } }; },
 }));
+// A gaveta grava pelo equipeWrites: aqui a pessoa nova nasce sem Firebase.
+vi.mock('../equipe/equipeWrites.js', async (orig) => ({
+  ...(await orig()),
+  criarPessoa: async () => ({ fichaId: 'f-nova', professorId: 'p-novo' }),
+}));
 vi.mock('../firebase.js', () => ({ auth: {}, appId: 'acad', storage: {}, LEADS_PATH: 'l', PROFESSORS_PATH: 'p', USERS_PATH: 'u', EQUIPE_PATH: 'e' }));
 const avisos = vi.hoisted(() => ({ warning: [], error: [] }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: (m) => avisos.error.push(m), warning: (m) => avisos.warning.push(m), info: () => {} }) }));
@@ -39,7 +44,7 @@ const onde = { caminho: null };
 function Endereco() { onde.caminho = useLocation().pathname; return null; }
 const arvore = (caminho, props) => h(MemoryRouter, { initialEntries: [caminho] },
   h(Endereco),
-  h(GeneralConfigContext.Provider, { value: { modalities: [], professores: PROFESSORES } },
+  h(GeneralConfigContext.Provider, { value: { modalities: [{ id: 'm1', name: 'Funcional' }], professores: PROFESSORES } },
     h(TeamAccessSection, { db: {}, appUser: GESTOR, usersList: EQUIPE, leads: [], listenersActive: true, ...props })));
 
 async function montar(caminho, props = {}) {
@@ -118,6 +123,43 @@ describe('Equipe & acessos', () => {
     expect(document.activeElement.tagName).toBe('H1');
     await act(async () => { root.render(arvore('/acad/configuracoes/equipe', {})); });
     expect(document.activeElement.getAttribute('aria-label')).toBe('Abrir a ficha de Marina');
+  });
+  it('o cabeçalho tem só o Cadastrar pessoa', async () => {
+    await montar('/acad/configuracoes/equipe');
+    const rotulos = [...document.querySelectorAll('button')].map((b) => b.textContent.trim());
+    expect(rotulos).toContain('Cadastrar pessoa');
+    expect(rotulos).not.toContain('Convidar por e-mail');
+    expect(rotulos).not.toContain('Cadastrar professor');
+    expect(rotulos).not.toContain('Cadastrar consultor');
+  });
+  it('o atalho da Visão geral abre a gaveta de cadastrar', async () => {
+    const feito = vi.fn();
+    await montar('/acad/configuracoes/equipe', { focusId: 'new', onFocusHandled: feito });
+    expect(feito).toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Cadastrar pessoa');
+    expect(onde.caminho).toBe('/acad/configuracoes/equipe');
+  });
+  it('depois de cadastrar, o Completar a ficha abre a ficha da pessoa nova', async () => {
+    await montar('/acad/configuracoes/equipe?funcao=professor');
+    // O cartão da função tem a descrição junto; o resto pelo texto exato, senão
+    // o "Cadastrar" acharia o "Cadastrar pessoa" do cabeçalho.
+    const botao = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
+      ?? [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t));
+    const clicar = async (el) => act(async () => { el.click(); await new Promise((r) => setTimeout(r, 0)); });
+    await clicar(botao('Cadastrar pessoa'));
+    await clicar(botao('Professor'));
+    const nome = document.querySelector('input[name="nome"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setter.call(nome, 'Paula Martins'); nome.dispatchEvent(new Event('input', { bubbles: true })); });
+    await clicar(botao('Continuar'));
+    await clicar(botao('Funcional'));
+    await clicar(botao('Continuar'));
+    await clicar(botao('Estágio'));
+    await clicar(botao('Continuar'));
+    await clicar(botao('Sem acesso por enquanto'));
+    await clicar(botao('Cadastrar'));
+    await clicar(botao('Completar a ficha'));
+    expect(onde.caminho).toBe('/acad/configuracoes/equipe/f-nova');
   });
   it('os filtros da lista vão no link da ficha e voltam no link de volta', async () => {
     await montar('/acad/configuracoes/equipe?funcao=professor');

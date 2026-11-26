@@ -52,7 +52,6 @@ const REVISADOS = {
   'src/views/professores/ProfessorPerfilView.jsx': 'perfil do professor, só conta (grava foto e nível no professor, nunca no lead)',
   // Cadastro da equipe (stronix_users), não o lead.
   'src/lib/teamRoles.js': 'papel da equipe',
-  'src/views/settings/TeamAccessSection.jsx': 'papel da equipe',
   'src/views/settings/equipe/EditarAcessoDialog.jsx': 'papel da equipe',
   // Ficha da equipe (stronix_equipe), não o lead.
   'src/lib/equipe/cadastro.js': 'ficha da equipe',
