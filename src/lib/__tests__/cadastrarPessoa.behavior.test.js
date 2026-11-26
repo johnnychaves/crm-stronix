@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // src/lib/__tests__/cadastrarPessoa.behavior.test.js
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createElement as h, act } from 'react';
+import { createElement as h, act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const feito = vi.hoisted(() => ({ criadas: [], acessos: [], blocos: [], respostas: [], falhaCriar: false }));
@@ -53,6 +53,25 @@ async function escrever(nome, valor) {
   await act(async () => { setter.call(el, valor); el.dispatchEvent(new Event('input', { bubbles: true })); });
 }
 const status = () => document.querySelector('footer [role="status"]').textContent;
+const esperar = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const semCaixaAlta = () => [...document.querySelectorAll('label span')].every((el) => !el.className.includes('uppercase'));
+
+// A gaveta montada atrás de um botão, como no cabeçalho de Equipe & acessos.
+function TelaComGaveta(props) {
+  const [open, setOpen] = useState(false);
+  return h('div', null,
+    h('button', { type: 'button', onClick: () => setOpen(true) }, 'Cadastrar pessoa'),
+    h(CadastrarPessoa, {
+      open, onOpenChange: setOpen, db: {}, appUser: { id: 'g1', name: 'Johnny' }, professorEnabled: true,
+      modalities: [], professores: [], seats: null, consultantCount: 0, onAbrirFicha: () => {}, agora: new Date(2026, 10, 26, 10), ...props,
+    }));
+}
+async function abrirPeloBotao() {
+  const b = botao('Cadastrar pessoa');
+  b.focus();
+  await clicar(b);
+  return b;
+}
 
 async function consultorAteOAcesso(email = 'bruna@x.com') {
   await clicar(botao('Consultor'));
@@ -158,17 +177,78 @@ describe('Cadastrar pessoa', () => {
     expect(feito.acessos).toHaveLength(2);
     expect(document.body.textContent).toContain('https://app/?invite=t');
     expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(botao('Tentar de novo')).toBeUndefined();
+    expect(document.activeElement.tagName).toBe('H3');
+    expect(document.activeElement.textContent).toContain('Bruna Lopes entrou na equipe');
   });
 
-  it('o extra pedido pelo servidor: avisa o preço e o Tentar de novo confirma', async () => {
+  it('o extra pedido pelo servidor: avisa o preço sem erro, e o Confirmar o extra confirma', async () => {
     feito.respostas.push({ extra: 99 });
     await montar();
     await consultorAteOAcesso();
     await clicar(botao('Mandar convite'));
     await clicar(botao('Cadastrar'));
-    expect(document.querySelector('[role="alert"]').textContent).toContain('R$ 99');
-    await clicar(botao('Tentar de novo'));
+    expect(document.body.textContent).toContain('R$ 99');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(botao('Tentar de novo')).toBeUndefined();
+    await clicar(botao('Confirmar o extra'));
     expect(feito.acessos[1].allowExtra).toBe(true);
+  });
+
+  it('consultor não tem a opção sem acesso', async () => {
+    await montar();
+    await consultorAteOAcesso();
+    expect(botao('Mandar convite')).toBeTruthy();
+    expect(botao('Sem acesso por enquanto')).toBeUndefined();
+  });
+
+  it('os rótulos dos campos não são em caixa alta', async () => {
+    await montar();
+    await clicar(botao('Consultor'));
+    expect(document.querySelector('input[name="nome"]')).toBeTruthy();
+    expect(semCaixaAlta()).toBe(true);
+  });
+
+  it('fechar sem cadastrar devolve o foco ao Cadastrar pessoa', async () => {
+    await render(h(TelaComGaveta));
+    const b = await abrirPeloBotao();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    await clicar(botao('Cancelar'));
+    await esperar();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(b);
+  });
+
+  it('abrir de novo começa a gaveta do zero', async () => {
+    await render(h(TelaComGaveta));
+    await abrirPeloBotao();
+    await clicar(botao('Consultor'));
+    await escrever('nome', 'Bruna Lopes');
+    await clicar(document.querySelector('button[aria-label="Fechar"]'));
+    await clicar(botao('Descartar'));
+    await esperar();
+    await abrirPeloBotao();
+    expect(status()).toBe('Escolha a função.');
+    expect(document.querySelector('input[name="nome"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Bruna Lopes');
+  });
+
+  it('fechar com a senha temporária na tela pergunta antes', async () => {
+    await render(h(TelaComGaveta));
+    await abrirPeloBotao();
+    await consultorAteOAcesso();
+    await clicar(botao('Criar com senha temporária'));
+    await clicar([...document.querySelectorAll('footer button')].find((b) => b.textContent.trim() === 'Cadastrar'));
+    expect(document.body.textContent).toContain('Senha@2026x');
+    await clicar(document.querySelector('button[aria-label="Fechar"]'));
+    expect(document.querySelector('[role="alertdialog"]').textContent).toContain('A senha temporária some ao fechar. Copiou?');
+    await clicar(botao('Ainda não'));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.body.textContent).toContain('Senha@2026x');
+    await clicar(document.querySelector('button[aria-label="Fechar"]'));
+    await clicar(botao('Sim, fechar'));
+    await esperar();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('com as vagas cheias, o passo mostra o preço e o botão diz que é extra', async () => {
@@ -189,7 +269,9 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('CLT'));
     await clicar(botao('Continuar'));
     expect(botao('Mandar convite')).toBeTruthy();
+    expect(botao('Mandar convite').getAttribute('aria-checked')).toBe('true');
     expect(botao('Criar com senha temporária')).toBeUndefined();
+    expect(status()).toBe('Tudo certo para cadastrar.');
   });
 
   it('sem o módulo, o professor só pode ficar sem acesso', async () => {
@@ -202,7 +284,8 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('CLT'));
     await clicar(botao('Continuar'));
     expect(botao('Mandar convite')).toBeUndefined();
-    expect(botao('Sem acesso por enquanto')).toBeTruthy();
+    expect(botao('Sem acesso por enquanto').getAttribute('aria-checked')).toBe('true');
+    expect(status()).toBe('Tudo certo para cadastrar.');
   });
 
   it('a falha ao gravar não perde o formulário', async () => {
@@ -253,6 +336,67 @@ describe('Dar acesso', () => {
     await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso'));
     expect(feito.blocos).toEqual([]);
     expect(document.querySelector('[role="alert"]').textContent).toContain('já tem acesso');
+  });
+
+  // A ficha com o botão que abre o diálogo, como no TeamAccessSection.
+  function FichaComDialogo({ someAoFechar = false }) {
+    const [aberto, setAberto] = useState(false);
+    const [dado, setDado] = useState(false);
+    return h('section', { 'aria-label': 'Acesso ao app', tabIndex: -1 },
+      !dado && h('button', { type: 'button', onClick: () => setAberto(true) }, 'Abrir o acesso'),
+      aberto && h(DarAcessoDialog, {
+        open: true, onOpenChange: (v) => { setAberto(v); if (!v && someAoFechar) setDado(true); },
+        db: {}, appUser: { id: 'g1' }, pessoa: bruna, professorEnabled: true, extra: null,
+      }));
+  }
+  const abrirAcesso = async () => { const b = botao('Abrir o acesso'); b.focus(); await clicar(b); return b; };
+
+  it('fechar devolve o foco ao botão que abriu', async () => {
+    await render(h(FichaComDialogo));
+    const b = await abrirAcesso();
+    await clicar(botao('Cancelar'));
+    await esperar();
+    expect(document.activeElement).toBe(b);
+  });
+
+  it('sem o botão na tela, o foco vai para o bloco de acesso', async () => {
+    await render(h(FichaComDialogo, { someAoFechar: true }));
+    await abrirAcesso();
+    await clicar(botao('Cancelar'));
+    await esperar();
+    expect(botao('Abrir o acesso')).toBeUndefined();
+    expect(document.activeElement).toBe(document.querySelector('section[aria-label="Acesso ao app"]'));
+  });
+
+  it('rótulo do e-mail sem caixa alta', async () => {
+    await abrir(bruna);
+    expect(semCaixaAlta()).toBe(true);
+  });
+
+  it('o extra pedido pelo servidor não sai como erro, e o botão confirma', async () => {
+    feito.respostas.push({ extra: 99 });
+    await abrir(bruna);
+    await clicar(botao('Mandar convite'));
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso'));
+    expect(document.body.textContent).toContain('R$ 99');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    await clicar(botao('Confirmar o extra'));
+    expect(feito.acessos[1].allowExtra).toBe(true);
+  });
+
+  it('fechar com a senha na tela pergunta antes', async () => {
+    const fechou = [];
+    await abrir(bruna, { onOpenChange: (v) => fechou.push(v) });
+    await clicar(botao('Criar com senha temporária'));
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso'));
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fechar'));
+    expect(fechou).toEqual([]);
+    expect(document.querySelector('[role="alertdialog"]').textContent).toContain('Copiou?');
+    await clicar(botao('Ainda não'));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fechar'));
+    await clicar(botao('Sim, fechar'));
+    expect(fechou).toEqual([false]);
   });
 
   it('a senha que não ligou à ficha vem com aviso', async () => {

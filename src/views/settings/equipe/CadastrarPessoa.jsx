@@ -4,9 +4,10 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { FUNCAO_TEXTO, VINCULOS, dataBR, vinculoTexto } from '../../../lib/equipe/ficha.js';
-import { faltaNoPasso, formVazio, passosDe } from '../../../lib/equipe/cadastro.js';
+import { faltaNoPasso, formVazio, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
-import { DialogField, FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
+import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
+import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { PassoAcesso, ResultadoAcesso } from './PassoAcesso.jsx';
 import { pedirAcesso } from './pedirAcesso.js';
 
@@ -36,8 +37,9 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const [criada, setCriada] = useState(null); // { fichaId, professorId }
   const [fim, setFim] = useState(null); // { senha?, link?, semLigar?, erroAcesso? }
   const [extraAceito, setExtraAceito] = useState(false);
-  const [descartar, setDescartar] = useState(false);
+  const [descartar, setDescartar] = useState(null); // null, { tipo: 'cadastro' } ou { tipo: 'senha', depois }
   const corpoRef = useRef(null);
+  const abridorRef = useRef(null);
   const tituloFimRef = useRef(null);
   const cadastrarRef = useRef(null);
   const focoAntes = useRef(null);
@@ -49,7 +51,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     setAbertaAntes(open);
     if (open) {
       setForm(formVazio(agora)); setConfirmados(new Set()); setEditando(null); setCriada(null);
-      setFim(null); setExtraAceito(false); setDescartar(false);
+      setFim(null); setExtraAceito(false); setDescartar(null);
     }
   }
 
@@ -64,27 +66,46 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
 
   // O passo que abre leva o foco, senão ele cai no body quando o botão clicado
   // some: o escolhido, ou o primeiro campo. No fim, o título do comprovante.
-  const focoKey = open ? (fim ? 'fim' : aberto) : null;
+  // O comprovante foca o título depois do redesenho, com o corpo já sem o
+  // inert: o Tentar de novo some quando dá certo e o foco cairia no body.
+  const focoKey = open && !fim ? aberto : null;
+  useEffect(() => { if (fim) tituloFimRef.current?.focus(); }, [fim]);
   useEffect(() => {
     if (!focoKey) return;
-    if (focoKey === 'fim') { tituloFimRef.current?.focus(); return; }
     const el = corpoRef.current?.querySelector('[data-passo-aberto]');
     (el?.querySelector('[aria-checked="true"]') || el?.querySelector('input, button'))?.focus();
   }, [focoKey]);
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v, ...(k === 'funcao' && v !== f.funcao ? { acesso: '' } : {}) }));
+  // Trocar a função zera o acesso, ou já marca a opção quando ela é a única.
+  const acessoDe = (funcao) => { const m = modosDeAcesso(funcao, professorEnabled); return m.length === 1 ? m[0] : ''; };
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v, ...(k === 'funcao' && v !== f.funcao ? { acesso: acessoDe(v) } : {}) }));
   const confirmar = (p) => { setConfirmados((s) => new Set(s).add(p)); setEditando(null); };
   const recomecar = () => {
     setForm(formVazio(agora)); setConfirmados(new Set()); setEditando(null); setCriada(null); setFim(null); setExtraAceito(false);
   };
   const fechar = () => onOpenChange(false);
-  const voltarAoCadastro = () => { setDescartar(false); setTimeout(() => focoAntes.current?.focus?.(), 0); };
+  const voltarAoCadastro = () => { setDescartar(null); setTimeout(() => focoAntes.current?.focus?.(), 0); };
+  // Sair com a senha temporária na tela pergunta antes, porque ela não volta.
+  const sair = (depois) => {
+    if (!fim?.senha) { depois(); return; }
+    focoAntes.current = document.activeElement;
+    setDescartar({ tipo: 'senha', depois });
+  };
   const pedirFechar = () => {
     if (salvando) return;
     if (descartar) { voltarAoCadastro(); return; }
-    if (fim || !sujo) { fechar(); return; }
+    if (fim) { sair(fechar); return; }
+    if (!sujo) { fechar(); return; }
     focoAntes.current = document.activeElement;
-    setDescartar(true);
+    setDescartar({ tipo: 'cadastro' });
+  };
+  const confirmarSaida = () => { const d = descartar; setDescartar(null); (d?.depois ?? fechar)(); };
+  // Sem gatilho, o Radix devolveria o foco ao body: volta ao "Cadastrar pessoa".
+  // Se ele saiu da tela (o "Completar a ficha" leva à ficha), a ficha cuida do foco.
+  const focoAoFechar = (e) => {
+    e.preventDefault();
+    const el = abridorRef.current;
+    if (el && el !== document.body && el.isConnected) el.focus();
   };
 
   const acessar = async (ids) => {
@@ -120,7 +141,6 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     setSalvando(true);
     setFim(await acessar(criada));
     setSalvando(false);
-    tituloFimRef.current?.focus(); // o Tentar de novo some quando dá certo
   };
 
   const resumo = (p) => ({
@@ -148,12 +168,12 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     if (p === 'quem') {
       return (
         <>
-          <DialogField label="Nome completo"><input name="nome" className={FIELD_INPUT} autoComplete="off" value={form.nome} onChange={(e) => set('nome', e.target.value)} /></DialogField>
+          <Fld label="Nome completo"><input name="nome" className={FIELD_INPUT} autoComplete="off" value={form.nome} onChange={(e) => set('nome', e.target.value)} /></Fld>
           <div className="grid gap-3 sm:grid-cols-2">
-            <DialogField label="Celular"><input name="celular" className={FIELD_INPUT} inputMode="tel" autoComplete="off" value={form.celular} onChange={(e) => set('celular', e.target.value)} /></DialogField>
-            <DialogField label={form.funcao === 'professor' ? 'E-mail' : 'E-mail, que vira o login'}>
+            <Fld label="Celular"><input name="celular" className={FIELD_INPUT} inputMode="tel" autoComplete="off" value={form.celular} onChange={(e) => set('celular', e.target.value)} /></Fld>
+            <Fld label={form.funcao === 'professor' ? 'E-mail' : 'E-mail, que vira o login'}>
               <input name="email" type="email" className={FIELD_INPUT} autoComplete="off" value={form.email} onChange={(e) => set('email', e.target.value)} />
-            </DialogField>
+            </Fld>
           </div>
         </>
       );
@@ -181,7 +201,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
             ))}
           </div>
           <div className="max-w-[220px]">
-            <DialogField label="Admissão"><input name="admissao" type="date" className={FIELD_INPUT} value={form.admissao} onChange={(e) => set('admissao', e.target.value)} /></DialogField>
+            <Fld label="Admissão"><input name="admissao" type="date" className={FIELD_INPUT} value={form.admissao} onChange={(e) => set('admissao', e.target.value)} /></Fld>
           </div>
         </>
       );
@@ -196,18 +216,19 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     if (!falta) confirmar(p);
   };
 
-  const statusTexto = fim ? (fim.erroAcesso ? 'O acesso ainda não foi criado.' : 'Salvo.')
+  const statusTexto = fim ? (fim.extra != null ? 'Falta confirmar o extra.' : fim.erroAcesso ? 'O acesso ainda não foi criado.' : 'Salvo.')
     : falta || (aberto === 'acesso' ? 'Tudo certo para cadastrar.' : '');
 
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) pedirFechar(); }}>
       <SheetContent
         side="right" showCloseButton={false}
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => { abridorRef.current = document.activeElement; e.preventDefault(); }}
+        onCloseAutoFocus={focoAoFechar}
         overlayClassName="z-[130] bg-ink-950/35"
         className="z-[130] flex w-full flex-col gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
       >
-        <div className="flex min-h-0 flex-1 flex-col" inert={descartar || undefined}>
+        <div className="flex min-h-0 flex-1 flex-col" inert={descartar ? true : undefined}>
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
             <div className="min-w-0">
               <SheetTitle className="font-display text-[19px] font-bold">Cadastrar pessoa</SheetTitle>
@@ -224,7 +245,9 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
               <div className="flex flex-col gap-4 py-4">
                 <h3 ref={tituloFimRef} tabIndex={-1} className="font-display text-[20px] font-bold outline-none">{form.nome.trim()} entrou na equipe</h3>
                 <ResultadoAcesso fim={fim} />
-                {fim.erroAcesso && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso.</p>}
+                {fim.extra != null ? (
+                  <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso até confirmar.</p>
+                ) : fim.erroAcesso && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso.</p>}
                 <p className="text-[13px] text-muted-foreground">Falta completar na ficha: foto, CPF, RG, nascimento e endereço.</p>
               </div>
             ) : passos.map((p, i) => {
@@ -270,9 +293,9 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
             <p role="status" className="min-w-0 flex-1 text-[13px]">{statusTexto}</p>
             {fim ? (
               <>
-                {fim.erroAcesso && <SettingsBtn size={38} onClick={tentarDeNovo}>{salvando ? 'Tentando…' : 'Tentar de novo'}</SettingsBtn>}
-                <SettingsBtn size={38} onClick={recomecar}>Cadastrar outra pessoa</SettingsBtn>
-                <SettingsBtn size={38} kind="primary" onClick={() => { onAbrirFicha(criada.fichaId); fechar(); }}>Completar a ficha</SettingsBtn>
+                {fim.erroAcesso && <SettingsBtn size={38} onClick={tentarDeNovo}>{salvando ? 'Tentando…' : fim.extra != null ? 'Confirmar o extra' : 'Tentar de novo'}</SettingsBtn>}
+                <SettingsBtn size={38} onClick={() => sair(recomecar)}>Cadastrar outra pessoa</SettingsBtn>
+                <SettingsBtn size={38} kind="primary" onClick={() => sair(() => { onAbrirFicha(criada.fichaId); fechar(); })}>Completar a ficha</SettingsBtn>
               </>
             ) : (
               <>
@@ -291,11 +314,13 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
           <div role="alertdialog" aria-labelledby="descartar-pessoa-titulo" aria-describedby="descartar-pessoa-texto"
             className="absolute inset-0 z-30 grid place-items-center bg-white/85 px-6 backdrop-blur-[2px] dark:bg-ink-900/85">
             <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800">
-              <h3 id="descartar-pessoa-titulo" className="font-display text-[18px] font-bold">Descartar este cadastro?</h3>
-              <p id="descartar-pessoa-texto" className="mt-1 text-[13.5px] text-muted-foreground">O que você já preencheu vai ser perdido.</p>
+              <h3 id="descartar-pessoa-titulo" className="font-display text-[18px] font-bold">{descartar.tipo === 'senha' ? 'A senha temporária some ao fechar. Copiou?' : 'Descartar este cadastro?'}</h3>
+              <p id="descartar-pessoa-texto" className="mt-1 text-[13.5px] text-muted-foreground">
+                {descartar.tipo === 'senha' ? 'Ela só aparece aqui. Sem ela, a pessoa precisa de uma senha nova pela ficha.' : 'O que você já preencheu vai ser perdido.'}
+              </p>
               <div className="mt-5 flex flex-wrap justify-end gap-2">
-                <SettingsBtn size={38} kind="primary" autoFocus onClick={voltarAoCadastro}>Continuar cadastrando</SettingsBtn>
-                <SettingsBtn size={38} onClick={fechar}>Descartar</SettingsBtn>
+                <SettingsBtn size={38} kind="primary" autoFocus onClick={voltarAoCadastro}>{descartar.tipo === 'senha' ? 'Ainda não' : 'Continuar cadastrando'}</SettingsBtn>
+                <SettingsBtn size={38} onClick={confirmarSaida}>{descartar.tipo === 'senha' ? 'Sim, fechar' : 'Descartar'}</SettingsBtn>
               </div>
             </div>
           </div>
