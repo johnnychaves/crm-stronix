@@ -194,6 +194,7 @@ afterEach(() => {
 });
 
 const FICHAS = `artifacts/${T}/public/data/stronix_equipe`;
+const JA_TEM_ACESSO = 'Essa pessoa já tem acesso. Para uma senha nova, use Trocar senha na ficha.';
 const ficha = (id) => banco.docs.get(`${FICHAS}/${id}`);
 const convidar = (extra) => chamar(inviteCreate, { email: 'lu@academia.com', role: 'professor', professorId: 'prof-lu', ...extra });
 const aceitar = (token) => chamar(inviteAccept, { tenantId: T, token, password: SENHA, name: 'Luana' });
@@ -302,6 +303,39 @@ describe('convite com a ficha da equipe', () => {
     expect(logErro).toHaveBeenCalledWith('equipe: ligar a ficha ao login', 14);
   });
 
+  it('ficha com login vivo: 409 e nenhum convite', async () => {
+    banco.docs.set(`${LOGINS}/uid-lu-velho`, { name: 'Luana', email: 'lu@academia.com', authUid: 'uid-lu-velho', role: 'consultant' });
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', userId: 'uid-lu-velho' });
+    const res = await convidar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe(JA_TEM_ACESSO);
+    expect(convites()).toHaveLength(0);
+    expect(ficha('f-lu').convite).toBeUndefined();
+  });
+
+  it.each([['uid-apagado'], ['a/b']])('ficha com userId sem cadastro vivo (%j): o convite sai', async (userId) => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'professor', professorId: 'prof-lu', userId });
+    const res = await convidar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(ficha('f-lu').convite.inviteId).toBe(res.body.inviteId);
+  });
+
+  it('ficha de outra função: 422 e nenhum convite', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'consultor' });
+    const res = await convidar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body.error).toBe('Essa ficha é de outra função.');
+    expect(convites()).toHaveLength(0);
+  });
+
+  it('ficha de outro professor: 422 e nenhum convite', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'professor', professorId: 'prof-rafa' });
+    const res = await convidar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body.error).toBe('Essa ficha é de outro professor.');
+    expect(convites()).toHaveLength(0);
+  });
+
   it('convite sem ficha continua como antes', async () => {
     const { body } = await convidar({});
     expect(convites().at(-1)).not.toHaveProperty('fichaId');
@@ -355,6 +389,40 @@ describe('create do admin-users com a ficha da equipe', () => {
     expect(res.body.fichaLigada).toBe(false);
     expect(cadastro('uid-lu')).toBeTruthy();
     expect(ficha('f-lu').userId).toBeUndefined();
+  });
+
+  it('ficha com login vivo: 409 e nenhuma conta', async () => {
+    banco.docs.set(`${LOGINS}/uid-lu-velho`, { name: 'Luana', email: 'lu@academia.com', authUid: 'uid-lu-velho', role: 'professor', professorId: 'prof-lu' });
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'professor', professorId: 'prof-lu', userId: 'uid-lu-velho' });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe(JA_TEM_ACESSO);
+    expect(contas.createUser).not.toHaveBeenCalled();
+    expect(ficha('f-lu').userId).toBe('uid-lu-velho');
+  });
+
+  it.each([['uid-apagado'], ['a/b']])('ficha com userId sem cadastro vivo (%j): a conta nasce e a ficha é ligada', async (userId) => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'professor', professorId: 'prof-lu', userId });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.fichaLigada).toBe(true);
+    expect(ficha('f-lu').userId).toBe('uid-lu');
+  });
+
+  it('ficha de outra função: 422 e nenhuma conta', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'gestor' });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body.error).toBe('Essa ficha é de outra função.');
+    expect(contas.createUser).not.toHaveBeenCalled();
+  });
+
+  it('ficha de outro professor: 422 e nenhuma conta', async () => {
+    banco.docs.set(`${FICHAS}/f-lu`, { nome: 'Luana', status: 'ativo', funcao: 'professor', professorId: 'prof-rafa' });
+    const res = await criar({ fichaId: 'f-lu' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body.error).toBe('Essa ficha é de outro professor.');
+    expect(contas.createUser).not.toHaveBeenCalled();
   });
 
   it('sem fichaId continua como antes', async () => {

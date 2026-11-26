@@ -132,7 +132,7 @@ A gravação, na ordem:
 
 1. O professor em `stronix_professores`, quando é professor (como o "Cadastrar professor" de hoje).
 2. A ficha, com id novo, a função, o nome, o celular, o e-mail pessoal, o vínculo, a admissão e o `professorId`.
-3. O acesso: o `create` do `/api/admin-users`, e o app grava o `userId` na ficha com o id da conta que a resposta traz; ou o `/api/invite-create` com o `fichaId`, e o servidor liga o login à ficha no aceite.
+3. O acesso, sempre com o `fichaId`: o `create` do `/api/admin-users`, que liga o login à ficha no próprio servidor, ou o `/api/invite-create`, que guarda o convite na ficha e liga o login no aceite. O app não grava o `userId`.
 
 Se o passo 3 falhar, a pessoa já está na lista, sem acesso, e a gaveta diz isso e oferece tentar de novo. O fim mostra um comprovante ("Paula Martins entrou na equipe"), com o que falta na ficha e os botões "Completar a ficha" e "Cadastrar outra pessoa".
 
@@ -156,7 +156,7 @@ Nenhuma função nova na Vercel (continuam 11 de 12).
 
 ### `api/admin-users.js`
 
-- **`create`** não muda: ele já devolve o id da conta (`authUid`, que é também o id do cadastro de login), e o app grava esse id na ficha.
+- **`create`** aceita `fichaId`. Antes de criar a conta, confere a ficha: precisa ser da academia, não estar desligada, ser da função do papel pedido (e, no professor, do mesmo `professorId`) e não ter login vivo, isto é, um `userId` cujo cadastro de login ainda existe (o "Tirar acesso" apaga o cadastro, então um `userId` velho não barra). Ficha que já tem acesso recebe 409 com "Essa pessoa já tem acesso. Para uma senha nova, use Trocar senha na ficha.", e a de outra função, 422. Depois de criar a conta, liga o login à ficha no servidor (grava o `userId` e tira o convite pendente) e devolve `fichaLigada`. Se essa gravação falhar, a conta fica e `fichaLigada` vem `false`.
 - **`desligar`** (ação nova), com `{ fichaId, data, tipoDesligamento, motivo, substitutos }`. Confere que quem pede é gestor e que a ficha é da academia, e faz, na ordem:
   1. Recusa o desligamento do gestor e o de quem pede.
   2. Recusa, com 409 e o texto do `ownsLeads`, se o login ligado à ficha ainda é dono de algum lead.
@@ -169,7 +169,7 @@ Nenhuma função nova na Vercel (continuam 11 de 12).
 
 ### Convite
 
-- `api/invite-create.js` aceita `fichaId`, confere que a ficha existe na academia, guarda o `fichaId` no convite e grava `convite: { email, papel, expiraEm }` na ficha.
+- `api/invite-create.js` aceita `fichaId` e confere a ficha com a mesma regra do `create` (da academia, não desligada, da função do papel e sem login vivo, com os mesmos 409 e 422). Guarda o `fichaId` no convite e grava `convite: { email, papel, expiraEm, inviteId }` na ficha, no mesmo lote. O `inviteId` diz qual convite vale: o aceite de um link antigo, depois de "Gerar outro convite", é cancelado.
 - `api/invite-accept.js`, quando o convite tem `fichaId` e a ficha existe na academia, grava o `userId` nela e apaga o `convite`.
 - O link continua aparecendo só na hora de gerar.
 

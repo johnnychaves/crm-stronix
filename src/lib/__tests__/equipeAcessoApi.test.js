@@ -51,12 +51,12 @@ describe('darAcesso', () => {
       { status: 409, body: { requiresExtraConfirmation: true, extraUserPrice: 49 } },
       { status: 409, body: { requiresExtraConfirmation: true, extraUserPrice: 49 } },
       { status: 422, body: { error: 'Essa pessoa não está mais na equipe. Atualize a tela.' } },
-      { status: 409, body: { error: 'Já existe uma conta com esse e-mail no Firebase Auth.' } },
+      { status: 409, body: { error: 'Esse e-mail já é login de outra conta.' } },
     ];
     expect(await darAcesso({ fichaId: 'f1', nome: 'B', email: 'b@x.com', funcao: 'consultor', modo: 'senha' })).toEqual({ extra: 49 });
     expect(await darAcesso({ fichaId: 'f1', nome: 'B', email: 'b@x.com', funcao: 'consultor', modo: 'convite' })).toEqual({ extra: 49 });
     expect(await darAcesso({ fichaId: 'f1', nome: 'B', email: 'b@x.com', funcao: 'consultor', modo: 'convite' })).toEqual({ erro: 'Essa pessoa não está mais na equipe. Atualize a tela.' });
-    expect(await darAcesso({ fichaId: 'f1', nome: 'B', email: 'b@x.com', funcao: 'consultor', modo: 'senha' })).toEqual({ erro: 'Já existe uma conta com esse e-mail no Firebase Auth.' });
+    expect(await darAcesso({ fichaId: 'f1', nome: 'B', email: 'b@x.com', funcao: 'consultor', modo: 'senha' })).toEqual({ erro: 'Esse e-mail já é login de outra conta.' });
   });
   it('rede caída vira erro, sem lançar', async () => {
     respostas = ['rede'];

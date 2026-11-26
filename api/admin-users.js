@@ -34,7 +34,7 @@ import {
   LOGIN_EMAIL_TAKEN_MESSAGE,
   LOGIN_EMAIL_FAILED_MESSAGE
 } from '../src/lib/loginEmail.js';
-import { fichaDaAcademia, ligarFichaAoLogin } from './_equipe.js';
+import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Leads da academia, para a troca de papel conferir se a pessoa ainda tem
@@ -190,13 +190,12 @@ async function handleCreate(req, res) {
       return res.status(403).json({ error: 'Apenas o gestor pode cadastrar pessoas na equipe.' });
     }
 
-    // A ficha precisa ser desta academia e estar ativa, conferida antes de a
-    // conta nascer (a mesma regra do invite-create).
+    // A ficha precisa ser desta academia, estar ativa, ser da função do papel e
+    // não ter login, conferida antes de a conta nascer (a mesma regra do
+    // invite-create).
     if (comFicha) {
-      const ficha = await fichaDaAcademia(auth.tenantId, fichaId);
-      if (!ficha || ficha.status === 'desligado') {
-        return res.status(422).json({ error: 'Essa pessoa não está mais na equipe. Atualize a tela.' });
-      }
+      const recusa = await fichaRecusa(auth.tenantId, await fichaDaAcademia(auth.tenantId, fichaId), { role: newRole, professorId });
+      if (recusa) return res.status(recusa.status).json({ error: recusa.error });
     }
 
     // Vagas por papel. Consultor além dos inclusos pode entrar como extra
@@ -234,7 +233,7 @@ async function handleCreate(req, res) {
       if (err?.code === 'auth/email-already-exists') {
         return res
           .status(409)
-          .json({ error: 'Já existe uma conta com esse e-mail no Firebase Auth.' });
+          .json({ error: 'Esse e-mail já é login de outra conta.' });
       }
       const rejected = passwordRejection(err, 'admin-create-user');
       if (rejected) return res.status(rejected.status).json({ error: rejected.error });

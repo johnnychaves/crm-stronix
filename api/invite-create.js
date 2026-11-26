@@ -5,7 +5,7 @@ import { isTenantAdmin } from './_auth.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { ROLES } from '../src/lib/acesso.js';
 import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
-import { fichaDaAcademia, fichaRef, NAO_EXISTE } from './_equipe.js';
+import { FICHA_FORA, fichaDaAcademia, fichaRecusa, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
@@ -54,14 +54,13 @@ export default withSentry(async function handler(req, res) {
     }
 
     // Convite do "Cadastrar pessoa" ou do "Dar acesso": a ficha precisa ser
-    // desta academia e estar ativa. Sem fichaId, o convite é o de antes.
+    // desta academia, estar ativa, ser da função do papel e não ter login. Sem
+    // fichaId, o convite é o de antes.
     const comFicha = fichaId !== undefined && fichaId !== null && fichaId !== '';
     if (comFicha && !isDocId(fichaId)) return res.status(400).json({ error: 'Ficha inválida.' });
     if (comFicha) {
-      const ficha = await fichaDaAcademia(auth.tenantId, fichaId);
-      if (!ficha || ficha.status === 'desligado') {
-        return res.status(422).json({ error: 'Essa pessoa não está mais na equipe. Atualize a tela.' });
-      }
+      const recusa = await fichaRecusa(auth.tenantId, await fichaDaAcademia(auth.tenantId, fichaId), { role: normalizedRole, professorId });
+      if (recusa) return res.status(recusa.status).json({ error: recusa.error });
     }
     if (asProfessor) {
       const bad = professorIdProblem(professorId);
@@ -124,7 +123,7 @@ export default withSentry(async function handler(req, res) {
       await lote.commit();
     } catch (err) {
       if (comFicha && err?.code === NAO_EXISTE) {
-        return res.status(422).json({ error: 'Essa pessoa não está mais na equipe. Atualize a tela.' });
+        return res.status(422).json({ error: FICHA_FORA });
       }
       throw err;
     }

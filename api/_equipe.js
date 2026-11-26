@@ -1,6 +1,9 @@
 import { admin } from './_firebaseAdmin.js';
-import { dataCollection } from './_auth.js';
+import { dataCollection, usersCollection } from './_auth.js';
 import { captureError } from './_sentry.js';
+import { ROLES } from '../src/lib/acesso.js';
+import { isDocId } from '../src/lib/teamRoles.js';
+import { FUNCAO_DO_PAPEL } from '../src/lib/equipe/equipe.js';
 
 // A ficha da equipe (stronix_equipe) pelo Admin SDK. Spec
 // docs/superpowers/specs/2026-11-26-cadastro-da-equipe-design.md. Arquivo com
@@ -14,6 +17,25 @@ export const NAO_EXISTE = 5;
 export async function fichaDaAcademia(tenantId, fichaId) {
   const snap = await fichaRef(tenantId, fichaId).get();
   return snap.exists ? { id: fichaId, ...(snap.data() || {}) } : null;
+}
+
+export const FICHA_FORA = 'Essa pessoa não está mais na equipe. Atualize a tela.';
+
+// Por que a ficha não pode receber acesso com esse papel, { status, error }, ou
+// null. Conferido no create do admin-users e no invite-create logo depois de
+// ler a ficha, antes de criar conta ou convite. O gestor grava a ficha pelo
+// navegador, então o userId é conferido no formato antes de virar caminho.
+export async function fichaRecusa(tenantId, ficha, { role, professorId }) {
+  if (!ficha || ficha.status === 'desligado') return { status: 422, error: FICHA_FORA };
+  if (ficha.funcao && ficha.funcao !== FUNCAO_DO_PAPEL[role]) return { status: 422, error: 'Essa ficha é de outra função.' };
+  if (role === ROLES.PROFESSOR && ficha.professorId && ficha.professorId !== professorId) {
+    return { status: 422, error: 'Essa ficha é de outro professor.' };
+  }
+  // O "Tirar acesso" apaga o cadastro de login: só o que ainda existe barra.
+  if (isDocId(ficha.userId) && (await usersCollection(tenantId).doc(ficha.userId).get()).exists) {
+    return { status: 409, error: 'Essa pessoa já tem acesso. Para uma senha nova, use Trocar senha na ficha.' };
+  }
+  return null;
 }
 
 // Liga o login recém-criado à ficha e tira o convite pendente. Usado no aceite
