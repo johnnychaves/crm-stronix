@@ -70,11 +70,12 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   // inert: o Tentar de novo some quando dá certo e o foco cairia no body.
   const focoKey = open && !fim ? aberto : null;
   useEffect(() => { if (fim) tituloFimRef.current?.focus(); }, [fim]);
-  useEffect(() => {
-    if (!focoKey) return;
+  // O passo aberto recebe o foco: a opção marcada ou o primeiro campo.
+  const focarPassoAberto = () => {
     const el = corpoRef.current?.querySelector('[data-passo-aberto]');
     (el?.querySelector('[aria-checked="true"]') || el?.querySelector('input, button'))?.focus();
-  }, [focoKey]);
+  };
+  useEffect(() => { if (focoKey) focarPassoAberto(); }, [focoKey]);
 
   // Trocar a função zera o acesso, ou já marca a opção quando ela é a única.
   const acessoDe = (funcao) => { const m = modosDeAcesso(funcao, professorEnabled); return m.length === 1 ? m[0] : ''; };
@@ -223,7 +224,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     <Sheet open={open} onOpenChange={(v) => { if (!v) pedirFechar(); }}>
       <SheetContent
         side="right" showCloseButton={false}
-        onOpenAutoFocus={(e) => { abridorRef.current = document.activeElement; e.preventDefault(); }}
+        onOpenAutoFocus={(e) => { abridorRef.current = document.activeElement; e.preventDefault(); focarPassoAberto(); }}
         onCloseAutoFocus={focoAoFechar}
         overlayClassName="z-[130] bg-ink-950/35"
         className="z-[130] flex w-full flex-col gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
