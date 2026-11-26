@@ -62,7 +62,7 @@ const REVISADOS = {
   'api/_equipe.js': 'ficha da equipe (conferência do papel)',
   'api/_professorLink.js': 'vínculo do login com o professor',
   'api/_npsPublico.js': 'resposta e totais da pesquisa de NPS, não grava lead',
-  'api/admin-users.js': 'papel da equipe',
+  'api/admin-users.js': 'papel da equipe e desligamento (alunos pelo professorChangePatch)',
   'api/invite-accept.js': 'convite de professor',
   'api/invite-create.js': 'convite de professor',
 };
@@ -81,8 +81,8 @@ describe('gravação do professor do lead', () => {
     expect(Object.keys(REVISADOS).filter((f) => !comChave.includes(f))).toEqual([]);
   });
 
-  it('os três caminhos que trocam o professor do lead usam o montador', () => {
-    for (const f of ['src/lib/contextPatch.js', 'src/lib/aulasWrites.js', 'src/lib/clientImport.js']) {
+  it('os caminhos que trocam o professor do lead usam o montador', () => {
+    for (const f of ['src/lib/contextPatch.js', 'src/lib/aulasWrites.js', 'src/lib/clientImport.js', 'api/admin-users.js']) {
       expect(readFileSync(join(RAIZ, f), 'utf8'), f).toMatch(/professorChangePatch\(/);
     }
   });

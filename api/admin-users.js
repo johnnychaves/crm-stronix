@@ -16,8 +16,11 @@ import {
 } from './_auth.js';
 import { maskEmail } from './_passwordReset.js';
 import { professorLinkRefusal } from './_professorLink.js';
-import { diaDeBrasilia, isoDoDia } from './_horarioDeBrasilia.js';
+import { diaDeBrasilia, isoDoDia, instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import { modelDocs } from '../src/lib/rotinas.js';
+import { professorChangePatch } from '../src/lib/professorHistory.js';
+import { MOV, isDia, isTipoDesligamento, novaMovimentacao } from '../src/lib/equipe/ficha.js';
+import { problemaDosSubstitutos, substitutoDe } from '../src/lib/equipe/desligamento.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import {
   SET_ROLE_ACTION,
@@ -34,7 +37,7 @@ import {
   LOGIN_EMAIL_TAKEN_MESSAGE,
   LOGIN_EMAIL_FAILED_MESSAGE
 } from '../src/lib/loginEmail.js';
-import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin } from './_equipe.js';
+import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Leads da academia, para a troca de papel conferir se a pessoa ainda tem
@@ -48,6 +51,13 @@ const BATCH_LIMIT = 500;
 // coleção de src/lib/firebase.js.
 const ROUTINE_MODELS_PATH = 'stronix_rotina_modelos';
 const ROUTINE_VERSIONS_PATH = 'stronix_rotina_versoes';
+
+// Para o desligamento: o cadastro de professores, os contratos, os planos e as
+// modalidades, os mesmos nomes de coleção de src/lib/firebase.js.
+const PROFESSORS_PATH = 'stronix_professores';
+const CONTRACTS_PATH = 'stronix_contratos';
+const PLANS_PATH = 'stronix_planos';
+const MODALITIES_PATH = 'stronix_modalities';
 
 // Devolve ao dono do lead as tarefas que ficaram com a pessoa em lead de outro
 // consultor: o contato que outros consultores passaram para ela (o "Para quem é
@@ -140,6 +150,7 @@ export default withSentry(async function handler(req, res) {
     case SET_EMAIL_ACTION: return handleSetEmail(req, res);
     case SET_ROLE_ACTION: return handleSetRole(req, res);
     case 'delete': return handleDelete(req, res);
+    case 'desligar': return handleDesligar(req, res);
     default:
       return res.status(400).json({ error: 'Ação inválida' });
   }
@@ -662,6 +673,64 @@ function errorForLog(err) {
   };
 }
 
+// Apaga a conta e o cadastro de login, depois de devolver as tarefas delegadas
+// e tirar a pessoa das rotinas. É o caminho do delete e o passo do
+// desligamento da equipe. Devolve { erro: { status, error } } quando a conta é
+// de outra academia ou do dono da plataforma, ou { returnedTasks, leftRoutines }.
+async function excluirAcesso({ tenantId, actorUid, docRef, data }) {
+  // authUid SEMPRE do doc validado (não confiar em valor do body).
+  const resolvedAuthUid = data?.authUid || null;
+  const deletedRole = roleOf(data);
+
+  // Tirar o uid do doc em vez do body NÃO fecha o IDOR sozinho: o doc é
+  // editado pelo próprio admin (as rules liberam só o update nos usuários
+  // da academia dele, e criar e apagar ficam com o servidor). Antes de as
+  // rules travarem o authUid (authUidKept), dava para gravar ali o uid de
+  // alguém de outra academia e apagar a conta dessa pessoa. Quem decide
+  // continua sendo o claim do Auth, que não depende do que o cadastro diz.
+  //
+  // Recusa só o que é ataque: conta de OUTRA academia e conta do dono da
+  // plataforma. Cadastro sem conta no Auth, ou com conta sem claim, segue e
+  // apaga só o registro interno, como limpeza de cadastro antigo. Só o
+  // servidor apaga cadastro de equipe: as rules têm `allow create, delete:
+  // if false` em stronix_users.
+  const verdict = await resolveTargetVerdict(resolvedAuthUid, tenantId);
+  if (verdict === TARGET_FOREIGN || verdict === TARGET_SUPERADMIN) return { erro: targetVerdictError(verdict) };
+
+  // Com as recusas para trás, as tarefas que ficaram com a pessoa em lead de
+  // outro consultor (o contato que recebeu e a visita ou a aula que agendou)
+  // voltam para o dono de cada lead, como na troca para professor. Só quem
+  // tem a tarefa a vê na Meta, então sem isso ela sumiria de todas as Metas.
+  // Vem antes da exclusão: se ela falhar depois, a tarefa fica com o dono do
+  // lead, que a vê na Meta dele, e o gestor tenta de novo.
+  const returnedTasks = await returnDelegatedTasks(tenantId, docRef.id);
+  const leftRoutines = await leaveRoutineModels(tenantId, docRef.id, actorUid);
+
+  // Excluir consultor com extras faturáveis em uso muda o preço → sync depois.
+  // Só consultor ocupa vaga paga: excluir gestor ou professor não muda o
+  // preço, então não há o que sincronizar.
+  let hadExtras = false;
+  if (deletedRole === ROLES.CONSULTOR) {
+    try { hadExtras = (await getSeatUsage(tenantId)).extraConsultants > 0; }
+    catch (e) { console.error('seat check (delete)', e?.message || e); }
+  }
+
+  // Só apaga a conta do Auth quando ela é comprovadamente desta academia.
+  if (verdict === TARGET_OK) {
+    try {
+      await adminAuth.deleteUser(resolvedAuthUid);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') throw err;
+    }
+  }
+
+  await docRef.delete();
+
+  if (hadExtras) await syncSubscriptionValue(tenantId, { actorUid });
+
+  return { returnedTasks, leftRoutines };
+}
+
 // ---- admin-delete-user ----
 //
 // Exclui um consultor do tenant do admin. ADMIN do tenant only. Passadas as
@@ -699,63 +768,157 @@ async function handleDelete(req, res) {
       return res.status(404).json({ error: 'Usuário não encontrado neste tenant.' });
     }
 
-    // authUid SEMPRE do doc validado (não confiar em valor do body).
-    const resolvedAuthUid = docSnap.data()?.authUid || null;
-    const deletedRole = roleOf(docSnap.data());
+    const r = await excluirAcesso({ tenantId: auth.tenantId, actorUid: auth.uid, docRef, data: docSnap.data() });
+    if (r.erro) return res.status(r.erro.status).json({ error: r.erro.error });
 
-    // Tirar o uid do doc em vez do body NÃO fecha o IDOR sozinho: o doc é
-    // editado pelo próprio admin (as rules liberam só o update nos usuários
-    // da academia dele, e criar e apagar ficam com o servidor). Antes de as
-    // rules travarem o authUid (authUidKept), dava para gravar ali o uid de
-    // alguém de outra academia e apagar a conta dessa pessoa. Quem decide
-    // continua sendo o claim do Auth, que não depende do que o cadastro diz.
-    //
-    // Recusa só o que é ataque: conta de OUTRA academia e conta do dono da
-    // plataforma. Cadastro sem conta no Auth, ou com conta sem claim, segue e
-    // apaga só o registro interno, como limpeza de cadastro antigo. Só o
-    // servidor apaga cadastro de equipe: as rules têm `allow create, delete:
-    // if false` em stronix_users.
-    const verdict = await resolveTargetVerdict(resolvedAuthUid, auth.tenantId);
-    if (verdict === TARGET_FOREIGN || verdict === TARGET_SUPERADMIN) {
-      const denied = targetVerdictError(verdict);
-      return res.status(denied.status).json({ error: denied.error });
-    }
-
-    // Com as recusas para trás, as tarefas que ficaram com a pessoa em lead de
-    // outro consultor (o contato que recebeu e a visita ou a aula que agendou)
-    // voltam para o dono de cada lead, como na troca para professor. Só quem
-    // tem a tarefa a vê na Meta, então sem isso ela sumiria de todas as Metas.
-    // Vem antes da exclusão: se ela falhar depois, a tarefa fica com o dono do
-    // lead, que a vê na Meta dele, e o gestor tenta de novo.
-    const returnedTasks = await returnDelegatedTasks(auth.tenantId, userDocId);
-    const leftRoutines = await leaveRoutineModels(auth.tenantId, userDocId, auth.uid);
-
-    // Excluir consultor com extras faturáveis em uso muda o preço → sync depois.
-    // Só consultor ocupa vaga paga: excluir gestor ou professor não muda o
-    // preço, então não há o que sincronizar.
-    let hadExtras = false;
-    if (deletedRole === ROLES.CONSULTOR) {
-      try { hadExtras = (await getSeatUsage(auth.tenantId)).extraConsultants > 0; }
-      catch (e) { console.error('seat check (delete)', e?.message || e); }
-    }
-
-    // Só apaga a conta do Auth quando ela é comprovadamente desta academia.
-    if (verdict === TARGET_OK) {
-      try {
-        await adminAuth.deleteUser(resolvedAuthUid);
-      } catch (err) {
-        if (err?.code !== 'auth/user-not-found') throw err;
-      }
-    }
-
-    await docRef.delete();
-
-    if (hadExtras) await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
-
-    console.info('admin-delete-user', { academia: auth.tenantId, cadastro: userDocId, por: auth.uid, tarefasDevolvidas: returnedTasks, rotinasDeixadas: leftRoutines });
+    console.info('admin-delete-user', { academia: auth.tenantId, cadastro: userDocId, por: auth.uid, tarefasDevolvidas: r.returnedTasks, rotinasDeixadas: r.leftRoutines });
     return res.status(200).json({ ok: true });
   } catch (error) {
     console.error('admin-delete-user', error);
     return res.status(500).json({ error: 'Erro interno ao excluir consultor.' });
+  }
+}
+
+// ---- desligar (spec 2026-11-26-cadastro-da-equipe, "Desligar") ----
+//
+// Na ordem: recusas (tudo que pode recusar vem antes da primeira gravação),
+// alunos do professor para o substituto, professor inativo, conta e cadastro
+// de login pelo excluirAcesso, convite pendente cancelado e a ficha por
+// último. Cada passo pode rodar de novo sem estrago: o aluno que já passou não
+// aparece na consulta, o professor inativo continua inativo e a conta que já
+// saiu não é erro. Se algo cair no meio, a resposta diz até onde foi (feito) e
+// o gestor desliga de novo. Nada de motivo nem tipo no log.
+async function handleDesligar(req, res) {
+  const feito = { alunosPassados: 0, professorInativo: false, acessoExcluido: false };
+  try {
+    const auth = await verifyRequest(req);
+    if (!auth || !auth.tenantId) return res.status(401).json({ error: 'Não autenticado.' });
+    const { fichaId, data, tipoDesligamento, motivo = '' } = req.body || {};
+    const substitutos = req.body?.substitutos && typeof req.body.substitutos === 'object' ? req.body.substitutos : {};
+    if (!isDocId(fichaId)) return res.status(400).json({ error: 'Campo obrigatório: fichaId.' });
+    if (!isDia(data) || data > isoDoDia(diaDeBrasilia(new Date()))) {
+      return res.status(400).json({ error: 'A data do desligamento precisa ser hoje ou antes.' });
+    }
+    if (!isTipoDesligamento(tipoDesligamento)) return res.status(400).json({ error: 'Escolha o tipo do desligamento.' });
+    if (!(await isTenantAdmin(auth.tenantId, auth.uid))) {
+      return res.status(403).json({ error: 'Apenas o gestor desliga pessoas da equipe.' });
+    }
+
+    const fRef = fichaRef(auth.tenantId, fichaId);
+    const fSnap = await fRef.get();
+    if (!fSnap.exists) return res.status(404).json({ error: 'Essa pessoa não está na equipe.' });
+    const ficha = fSnap.data() || {};
+    if (ficha.status === 'desligado') return res.status(409).json({ error: 'Essa pessoa já está desligada.' });
+    if (ficha.funcao === 'gestor') return res.status(403).json({ error: 'O gestor não é desligado por aqui.' });
+    if (ficha.userId === auth.uid) return res.status(400).json({ error: 'Você não pode desligar a si mesmo.' });
+
+    // O login ligado à ficha. O gestor grava a ficha pelo navegador, então o
+    // userId só vira caminho dentro desta academia, e a conta é conferida pelo
+    // claim, como no delete, antes de qualquer gravação.
+    const userRef = isDocId(ficha.userId) ? usersCollection(auth.tenantId).doc(ficha.userId) : null;
+    const userSnap = userRef ? await userRef.get() : null;
+    const user = userSnap?.exists ? userSnap.data() || {} : null;
+    if (user) {
+      if (roleOf(user) === ROLES.GESTOR) return res.status(403).json({ error: 'O gestor não é desligado por aqui.' });
+      if (user.authUid === auth.uid) return res.status(400).json({ error: 'Você não pode desligar a si mesmo.' });
+      const verdict = await resolveTargetVerdict(user.authUid || null, auth.tenantId);
+      if (verdict === TARGET_FOREIGN || verdict === TARGET_SUPERADMIN) {
+        const denied = targetVerdictError(verdict);
+        return res.status(denied.status).json({ error: denied.error });
+      }
+      // A mesma conta do set-role: qualquer lead da pessoa, cliente e perda inclusive.
+      const owned = await dataCollection(auth.tenantId, LEADS_PATH).where('consultantId', '==', ficha.userId).limit(1).get();
+      if (!owned.empty) return res.status(409).json({ error: PROFESSOR_LINK_MESSAGES.ownsLeadsAoDesligar(user.name || ficha.nome) });
+    }
+
+    // O professor e os alunos dele (ex-alunos também, decisão do Johnny em
+    // 26/11/2026). As recusas do substituto vêm antes de gravar.
+    const profId = isDocId(ficha.professorId) ? ficha.professorId : (isDocId(user?.professorId) ? user.professorId : null);
+    const profRef = profId ? dataCollection(auth.tenantId, PROFESSORS_PATH).doc(profId) : null;
+    const profSnap = profRef ? await profRef.get() : null;
+    const ops = [];
+    if (profSnap?.exists) {
+      const professor = { id: profId, ...profSnap.data() };
+      const leadsSnap = await dataCollection(auth.tenantId, LEADS_PATH).where('professorId', '==', profId).get();
+      if (!leadsSnap.empty) {
+        const professores = (await dataCollection(auth.tenantId, PROFESSORS_PATH).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+        const problema = problemaDosSubstitutos({ professor, substitutos, professores });
+        if (problema) return res.status(422).json({ error: problema });
+        // A modalidade de cada aluno só importa para o professor de mais de uma.
+        let planos = [];
+        let modalidades = [];
+        const contratos = new Map();
+        if ((professor.modalidadeIds || []).length > 1) {
+          planos = (await dataCollection(auth.tenantId, PLANS_PATH).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+          modalidades = (await dataCollection(auth.tenantId, MODALITIES_PATH).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+          await Promise.all(leadsSnap.docs.map(async (d) => {
+            const cid = d.data()?.currentContractId;
+            if (!isDocId(cid) || contratos.has(cid)) return;
+            const c = await dataCollection(auth.tenantId, CONTRACTS_PATH).doc(cid).get();
+            if (c.exists) contratos.set(cid, c.data());
+          }));
+        }
+        // A troca vale desde o começo do dia do desligamento, em Brasília.
+        const desde = instanteDeBrasilia(data, '00:00');
+        for (const d of leadsSnap.docs) {
+          const lead = { id: d.id, ...d.data() };
+          const subId = substitutoDe({ contrato: contratos.get(lead.currentContractId) ?? null, planos, modalidades, professor, substitutos });
+          const sub = professores.find((p) => p.id === subId);
+          const patch = professorChangePatch(lead, subId, sub?.nome ?? null, desde);
+          if (patch) ops.push([d.ref, patch]);
+        }
+      }
+    }
+
+    for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+      const batch = adminDb.batch();
+      ops.slice(i, i + BATCH_LIMIT).forEach(([ref, patch]) => batch.update(ref, patch));
+      await batch.commit();
+      feito.alunosPassados += Math.min(BATCH_LIMIT, ops.length - i);
+    }
+    if (profSnap?.exists) {
+      await profRef.update({ ativo: false, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+      feito.professorInativo = true;
+    }
+
+    if (user) {
+      const r = await excluirAcesso({ tenantId: auth.tenantId, actorUid: auth.uid, docRef: userRef, data: user });
+      // O veredito já foi conferido acima; só muda se a conta trocar de academia no meio.
+      if (r.erro) return res.status(r.erro.status).json({ error: r.erro.error, feito });
+      feito.acessoExcluido = true;
+    }
+
+    // O convite pendente deixa de valer. Convite já usado não é reescrito, e o
+    // que sumiu não é recriado.
+    const inviteId = ficha.convite?.inviteId;
+    if (isDocId(inviteId)) {
+      const invRef = adminDb.collection('tenants').doc(auth.tenantId).collection('invites').doc(inviteId);
+      const inv = await invRef.get();
+      if (inv.exists && inv.data()?.status === 'pending') await invRef.update({ status: 'cancelled' });
+    }
+
+    const autor = (await usersCollection(auth.tenantId).doc(auth.uid).get()).data() || {};
+    const mov = novaMovimentacao({ tipo: MOV.DESLIGAMENTO, data, tipoDesligamento, motivo, autor: { id: auth.uid, nome: autor.name ?? null } });
+    // update, e não set: a ficha apagada no meio do caminho não volta a existir.
+    // shortcut: regrava a lista lida no começo, então uma movimentação gravada
+    // em outra aba durante o desligamento se perde. Trocar por arrayUnion se
+    // isso aparecer.
+    await fRef.update({
+      status: 'desligado',
+      userId: null,
+      convite: admin.firestore.FieldValue.delete(),
+      movimentacoes: [...(Array.isArray(ficha.movimentacoes) ? ficha.movimentacoes : []), mov],
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedBy: auth.uid,
+    });
+
+    console.info('equipe-desligar', { academia: auth.tenantId, ficha: fichaId, por: auth.uid, alunos: feito.alunosPassados });
+    return res.status(200).json({ ok: true, alunosPassados: feito.alunosPassados });
+  } catch (error) {
+    console.error('equipe-desligar', { codigo: error?.code ?? null, feito });
+    if (error?.code === NAO_EXISTE) {
+      return res.status(409).json({ error: 'Algo mudou durante o desligamento. Atualize a tela e desligue de novo.', feito });
+    }
+    return res.status(500).json({ error: 'Erro interno ao desligar. Desligue de novo para terminar.', feito });
   }
 }
