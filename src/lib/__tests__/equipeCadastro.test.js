@@ -34,10 +34,21 @@ describe('o que falta', () => {
     expect(faltaNoPasso('quem', { ...professor, email: '' }, ctx)).toBeNull();
     expect(faltaNoPasso('modalidades', { ...professor, modalidadeIds: [] }, ctx)).toBe('Escolha pelo menos uma modalidade.');
     expect(faltaNoPasso('vinculo', { ...professor, vinculo: '' }, ctx)).toBe('Escolha o vínculo.');
+    expect(faltaNoPasso('vinculo', { ...professor, admissao: '' }, ctx)).toBe('Escolha a data da admissão.');
     expect(faltaNoPasso('vinculo', { ...professor, admissao: '2026-12-01' }, ctx)).toBe('A admissão precisa ser hoje ou antes.');
     expect(faltaNoPasso('acesso', { ...professor, acesso: '' }, ctx)).toBe('Escolha como a pessoa entra.');
     expect(faltaNoPasso('acesso', { ...professor, acesso: 'convite', email: '' }, ctx)).toBe('Para o acesso, volte ao passo Quem é e escreva o e-mail.');
     expect(faltaNoPasso('acesso', { ...professor, acesso: 'sem' }, { ...ctx, professorEnabled: false })).toBeNull();
+  });
+
+  it('o professor completo passa em todos os passos', () => {
+    for (const passo of passosDe(professor)) expect(faltaNoPasso(passo, professor, ctx)).toBeNull();
+    expect(faltaNoPasso('vinculo', { ...professor, admissao: '2026-11-26' }, ctx)).toBeNull();
+  });
+
+  it('o acesso só aceita o modo que a função permite', () => {
+    expect(faltaNoPasso('acesso', { ...professor, funcao: 'gestor', acesso: 'senha' }, ctx)).toBe('Escolha como a pessoa entra.');
+    expect(faltaNoPasso('acesso', { ...professor, acesso: 'convite' }, { ...ctx, professorEnabled: false })).toBe('Escolha como a pessoa entra.');
   });
 
   // As mesmas travas do bloco Dados da ficha (patchDoBloco), para a gaveta não
@@ -48,6 +59,7 @@ describe('o que falta', () => {
     const professores = [{ id: 'p1', nome: 'Paula  Martins' }];
     expect(faltaNoPasso('quem', { ...professor, nome: 'paula martins' }, { ...ctx, professores: [{ id: 'p1', nome: 'Paula Martins' }] }))
       .toBe('Já existe um professor com o nome "paula martins".');
+    expect(faltaNoPasso('quem', professor, { ...ctx, professores })).toBe('Já existe um professor com o nome "Paula Martins".');
     expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor' }, { ...ctx, professores })).toBeNull();
   });
 });

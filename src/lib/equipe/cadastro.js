@@ -1,7 +1,7 @@
 // Regras da gaveta "Cadastrar pessoa" (spec 2026-11-26-cadastro-da-equipe,
-// "Cadastrar pessoa, na gaveta"). Puro, e só importa ./ficha.js, porque a api/
-// também lê. O equipeImports.test.js trava isso.
-import { EMAIL_RE, FUNCOES, MOV, digitos, hojeIso, isDia, isVinculo, novaMovimentacao, so } from './ficha.js';
+// "Cadastrar pessoa, na gaveta"). Puro de propósito, e só importa ./ficha.js,
+// para poder ser lido pela api/. O equipeImports.test.js trava isso.
+import { EMAIL_RE, FUNCOES, MOV, digitos, hojeIso, isDia, isVinculo, nomeLimpo, novaMovimentacao, so } from './ficha.js';
 
 export const PASSOS = Object.freeze(['funcao', 'quem', 'modalidades', 'vinculo', 'acesso']);
 export const passosDe = (form) => PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor');
@@ -19,8 +19,6 @@ export function modosDeAcesso(funcao, professorEnabled) {
   return ['convite', 'senha'];
 }
 
-const nomeLimpo = (v) => so(v).replace(/\s+/g, ' ');
-
 // O que falta no passo, em uma frase, ou null. O nome, o celular e o e-mail
 // seguem as travas do bloco Dados da ficha (patchDoBloco), para a gaveta não
 // criar o que a ficha depois recusa. `professores` é o catálogo, para não
@@ -31,7 +29,7 @@ export function faltaNoPasso(passo, form, { professorEnabled = false, agora = ne
     const nome = nomeLimpo(form.nome);
     if (!nome) return 'Escreva o nome completo.';
     if (nome.length > 120) return 'O nome passa de 120 letras.';
-    if (form.funcao === 'professor' && (professores || []).some((p) => so(p?.nome).toLowerCase() === nome.toLowerCase())) {
+    if (form.funcao === 'professor' && (professores || []).some((p) => nomeLimpo(p?.nome).toLowerCase() === nome.toLowerCase())) {
       return `Já existe um professor com o nome "${nome}".`;
     }
     const cel = digitos(form.celular);
@@ -44,7 +42,8 @@ export function faltaNoPasso(passo, form, { professorEnabled = false, agora = ne
   if (passo === 'modalidades') return (form.modalidadeIds || []).length ? null : 'Escolha pelo menos uma modalidade.';
   if (passo === 'vinculo') {
     if (!isVinculo(form.vinculo)) return 'Escolha o vínculo.';
-    if (!isDia(form.admissao) || form.admissao > hojeIso(agora)) return 'A admissão precisa ser hoje ou antes.';
+    if (!isDia(form.admissao)) return 'Escolha a data da admissão.';
+    if (form.admissao > hojeIso(agora)) return 'A admissão precisa ser hoje ou antes.';
     return null;
   }
   if (passo === 'acesso') {
