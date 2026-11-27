@@ -26,7 +26,8 @@ export function ReadmitirDialog({ open, onOpenChange, db, appUser, pessoa, agora
   const falta = !isDia(data) ? 'Escolha a data.'
     : !isVinculo(vinculo) ? 'Escolha o vínculo'
     : data > hoje ? 'A data precisa ser hoje ou antes'
-      : saiu && data <= saiu ? `A readmissão precisa ser depois do desligamento, em ${dataBR(saiu)}` : null;
+      // O mesmo dia vale, para desfazer na hora um desligamento feito por engano.
+      : saiu && data < saiu ? `A readmissão não pode ser antes do desligamento, em ${dataBR(saiu)}` : null;
 
   const salvar = async () => {
     if (salvando || falta) return;

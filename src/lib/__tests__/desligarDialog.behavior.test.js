@@ -250,8 +250,15 @@ describe('Readmitir', () => {
     const data = dialogo().querySelector('input[type="date"]');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     await act(async () => { setter.call(data, '2023-12-01'); data.dispatchEvent(new Event('input', { bubbles: true })); });
-    expect(dialogo().textContent).toContain('A readmissão precisa ser depois do desligamento, em 15/12/2023');
+    expect(dialogo().textContent).toContain('A readmissão não pode ser antes do desligamento, em 15/12/2023');
     expect(botao('Readmitir').disabled).toBe(true);
+  });
+
+  it('o mesmo dia do desligamento vale, para desfazer um engano na hora', async () => {
+    await readmitir({ ...carla, ficha: { ...carla.ficha, vinculo: 'clt' } });
+    await digitarData('2023-12-15');
+    expect(dialogo().textContent).not.toContain('não pode ser antes do desligamento');
+    expect(botao('Readmitir').disabled).toBe(false);
   });
 
   it('data apagada: pede a data e não grava', async () => {

@@ -148,7 +148,7 @@ O diálogo do mockup, aberto pelo botão da ficha:
 
 ### Readmitir
 
-Na ficha desligada: data, vínculo e o botão. A data precisa ser hoje ou antes e depois do desligamento. Grava a readmissão, volta o status para ativo e reativa o professor, numa transação só, que relê a ficha e recusa a que já não está desligada ("Essa pessoa já voltou para a equipe."), para duas abas não gravarem a readmissão duas vezes. O acesso volta pelo "Dar acesso", com um login novo.
+Na ficha desligada: data, vínculo e o botão. A data precisa ser hoje ou antes, e no dia do desligamento ou depois: o mesmo dia vale, para desfazer na hora um desligamento feito por engano. Grava a readmissão, volta o status para ativo e reativa o professor, numa transação só, que relê a ficha e recusa a que já não está desligada ("Essa pessoa já voltou para a equipe."), para duas abas não gravarem a readmissão duas vezes. O acesso volta pelo "Dar acesso", com um login novo.
 
 ## O servidor
 
