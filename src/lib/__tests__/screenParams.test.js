@@ -765,17 +765,19 @@ describe('período e trilha do plano de carreira (Carreira e perfil)', () => {
 });
 
 describe('Equipe & acessos', () => {
+  // Os filtros da tela Contratos dividem a tabela (screenParams.contratos.test.js).
+  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null };
   it('ausente é ativos e todos; valor de fora cai no padrão', () => {
-    expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null });
+    expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
     expect(readScreenParams('settings', '?sit=xyz&funcao=dono&vinculo=nada&acesso=talvez'))
-      .toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null });
+      .toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
   });
   it('lê e escreve os quatro, sem escrever o padrão', () => {
     const q = '?sit=desligados&funcao=professor&vinculo=estagio&acesso=sem';
     const v = readScreenParams('settings', q);
-    expect(v).toEqual({ situacao: 'desligados', funcao: 'professor', vinculo: 'estagio', acesso: 'sem' });
+    expect(v).toEqual({ situacao: 'desligados', funcao: 'professor', vinculo: 'estagio', acesso: 'sem', ...CONTRATOS_PADRAO });
     expect(screenParamsQuery('settings', v)).toBe(q);
-    expect(screenParamsQuery('settings', { situacao: 'ativos', funcao: null, vinculo: null, acesso: null })).toBe('');
+    expect(screenParamsQuery('settings', { situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO })).toBe('');
   });
 });
 

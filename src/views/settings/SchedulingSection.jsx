@@ -6,7 +6,6 @@ import { commitOpsInChunks } from '../../lib/funnels.js';
 import { leadsWhere } from '../../lib/settingsLeads.js';
 import { getLeadAppointmentDate } from '../../lib/leads.js';
 import { normalizeTrialClassOptions } from '../../lib/leadStatus.js';
-import { FreepassTypesPanel } from './FreepassTypesPanel.jsx';
 import { cn } from '../../lib/utils.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { ColorDot, SETTINGS_COLOR_OPTIONS, settingsColorTone } from '../../components/ui/ColorPicker.jsx';
@@ -86,11 +85,11 @@ function TrialPackageCard({ pack, onRemove }) {
   );
 }
 
-// `title`, `hint` e `semFreepass` são do trilho do Stronix 2.0: a seção vira
-// Modalidades e unidades, e os Tipos de freepass moram em Contratos.
+// `title` e `hint` são do trilho do Stronix 2.0, em que a seção vira
+// Modalidades e unidades. Os tipos de freepass moram na tela Contratos.
 function SchedulingSection({
-  db, modalities, units, trialClassOptions, freepassTypes, freepassOn = false, leads, onLeadsChanged,
-  title = 'Agendamento', hint = 'O que o consultor escolhe ao marcar uma visita ou aula experimental.', semFreepass = false,
+  db, modalities, units, trialClassOptions, freepassOn = false, leads, onLeadsChanged,
+  title = 'Agendamento', hint = 'O que o consultor escolhe ao marcar uma visita ou aula experimental.',
 }) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -388,7 +387,6 @@ function SchedulingSection({
         </div>
       </SettingsPanel>}
 
-      {freepassOn && !semFreepass && <FreepassTypesPanel db={db} modalities={modalities} freepassTypes={freepassTypes} />}
 
       <FormDialog
         open={Boolean(modalityDialog)}
