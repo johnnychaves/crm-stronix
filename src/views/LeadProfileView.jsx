@@ -190,7 +190,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // O compositor da Linha do tempo: aberto ou fechado, em que modo e o rascunho
   // de cada modo. Tudo mora na ficha porque a aba desmonta o compositor quando a
   // pessoa vai a Contratos e volta: o texto digitado não pode se perder na troca.
-  const [composer, setComposer] = useState({ open: false, mode: 'note' });
+  // Desenho B (27/11/2026): o compositor fica sempre aberto. Fechar volta para a
+  // Anotação, em vez de esconder a caixa.
+  const [composer, setComposer] = useState({ open: true, mode: 'note' });
   const [composerDrafts, setComposerDrafts] = useState(EMPTY_DRAFTS);
   // O Remarcar do "A seguir" abre o Agendar já no tipo do item, e `n` remonta o
   // assistente a cada Remarcar. O cartão do freepass abre também na modalidade
@@ -202,12 +204,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     setScheduleStart((s) => (s.type || s.freepassId ? { ...s, type: null, modalidade: null, freepassId: null } : s));
     setComposer({ open: true, mode });
   };
-  const closeComposer = () => setComposer({ open: false, mode: 'note' });
+  const closeComposer = () => setComposer({ open: true, mode: 'note' });
   // Quem grava fecha o compositor só se ele ainda está no modo que gravou: a
   // gravação lenta não fecha o compositor que a pessoa já levou a outro modo, e
   // o Reativar lead e o Marcar perda do cabeçalho, que passam pela mudança de
   // fase, só fecham o compositor que estava no Mudar fase.
-  const closeComposerIn = (mode) => setComposer((c) => (c.mode === mode ? { open: false, mode: 'note' } : c));
+  const closeComposerIn = (mode) => setComposer((c) => (c.mode === mode ? { open: true, mode: 'note' } : c));
   const composerRef = useRef(null);
   // O cabeçalho que sai por cima da área que rola liga a barra fina.
   const headerRef = useRef(null);
@@ -1549,7 +1551,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         <TabsContent value="timeline" className="pt-2">
          {/* Desenho A2: o CRM mora aqui. Contexto comercial, compositor, e o
              registro com o "A seguir" no topo, numa tela só. */}
-         <div className="flex flex-col gap-4">
+         {/* Desenho B (27/11/2026): o contexto fica numa coluna à direita, presa
+             no topo, e a caixa de registro e o histórico ganham a largura. No
+             código o contexto vem antes, para o celular e o leitor de tela o
+             encontrarem primeiro, como antes. */}
+         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1">
           <ContextCard
             lead={lead}
             sources={sources}
@@ -1559,7 +1566,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             onSave={handleContextSave}
             edit={contextEdit}
             setEdit={setContextEdit}
+            lateral
           />
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
           <div ref={composerRef}>
           <ProfileComposer
             open={composer.open}
@@ -1577,6 +1587,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             loading={loading}
             onSubmitText={submitComposerText}
             stronizapOn={Boolean(appUser?.tenantZap)}
+            alwaysOpen
             renderStatus={() => (
               <>
                 {/* Cliente: só o funil Upgrade. O aviso vem ANTES para a pessoa
@@ -1715,6 +1726,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             </div>
           )}
          </section>
+         </div>
          </div>
         </TabsContent>
 

@@ -32,6 +32,10 @@ const CELLS = [
 ];
 
 const CELL_BOX = 'min-w-0 border-l border-t border-border px-4 py-3.5 lg:px-6';
+// Na coluna lateral da Linha do tempo (desenho B, 27/11/2026), cada campo é uma
+// linha: rótulo à esquerda e valor à direita, com régua só em cima.
+const ROW_BOX = 'min-w-0 border-t border-border px-4 py-2.5';
+const ROW_BODY = 'relative grid grid-cols-[92px_minmax(0,1fr)] items-baseline gap-3 pr-7 text-left hyphens-auto';
 // Rótulo em cima e valor embaixo, presos no topo: o botão centraliza o conteúdo
 // na vertical, e uma célula mais alta desalinhava os rótulos da linha. A palavra
 // longa quebra com hífen (o index.html declara pt-BR).
@@ -58,7 +62,7 @@ const withCurrent = (list, current, label = current) =>
 // fecha o editor que a pediu, nunca um aberto depois, nem o mesmo campo reaberto.
 let openSeq = 0;
 
-export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = [], canEdit = false, onSave, edit: editProp, setEdit: setEditProp }) {
+export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = [], canEdit = false, onSave, edit: editProp, setEdit: setEditProp, lateral = false }) {
   const { dores, modalities, professores } = useGeneralConfig();
   const [ownEdit, setOwnEdit] = useState(null);
   const edit = setEditProp ? editProp : ownEdit;
@@ -175,7 +179,7 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
         key={key}
         ref={areaRef}
         onKeyDown={key === 'tags' ? (e) => { if (e.key === 'Escape') close(); } : undefined}
-        className={cn(CELL_BOX, cell.cls)}
+        className={lateral ? ROW_BOX : cn(CELL_BOX, cell.cls)}
       >
         <span className={LABEL}>{cell.label}</span>
         <div className="mt-1.5">
@@ -229,23 +233,25 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
 
   return (
     <section aria-label="Contexto comercial" className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pb-3 pt-4 lg:px-6">
+      <div className={cn('flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pb-3 pt-4', !lateral && 'lg:px-6')}>
         <h3 className="font-display text-[16px] font-semibold tracking-tight">Contexto comercial</h3>
         {canEdit && <span className="text-[12.5px] text-muted-foreground">Clique em um campo para editar</span>}
       </div>
       {/* As réguas são bordas das células, e não o fundo da grade: no escuro o
           card é translúcido, e o fundo apareceria através dele. O -ml-px esconde
           a borda esquerda da primeira coluna sob o overflow-hidden do card. */}
-      <div className="-ml-px grid grid-cols-2 md:grid-cols-5">
+      <div className={lateral ? 'grid grid-cols-1' : '-ml-px grid grid-cols-2 md:grid-cols-5'}>
         {CELLS.map((cell) => {
           const { key } = cell;
           const value = readValue(key);
           const plain = Boolean(cell.text);
+          const box = lateral ? cn(ROW_BOX, ROW_BODY) : cn(CELL_BOX, CELL_BODY, cell.cls);
+          const valor = (empty, pl) => cn(valueClass(empty, pl), lateral && 'mt-0 text-[13.5px]');
           if (!canEdit) {
             return (
-              <div key={key} className={cn(CELL_BOX, CELL_BODY, cell.cls)}>
+              <div key={key} className={box}>
                 <span className={LABEL}>{cell.label}</span>
-                <span className={valueClass(!value, plain)}>{value || emptyText}</span>
+                <span className={valor(!value, plain)}>{value || emptyText}</span>
               </div>
             );
           }
@@ -257,11 +263,11 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
                 ref={(el) => { cellRefs.current[key] = el; }}
                 type="button"
                 onClick={() => open(key)}
-                className={cn(CELL_BOX, CELL_BODY, EDITABLE, cell.cls)}
+                className={cn(box, EDITABLE)}
               >
                 <span className="sr-only">Editar </span>
                 <span className={LABEL}>{cell.label}</span>{' '}
-                <span className={valueClass(!value, plain)}>{value || emptyText}</span>
+                <span className={valor(!value, plain)}>{value || emptyText}</span>
                 {pencil}
               </button>
             );
@@ -272,13 +278,13 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
               label={cell.label}
               labelClassName={LABEL}
               display={value}
-              valueClassName={valueClass(!value, false)}
+              valueClassName={valor(!value, false)}
               emptyText={emptyText}
               value={current[key]}
               options={options[key]}
               emptyLabel={cell.emptyLabel || null}
               onPick={(picked) => onSave(key, picked)}
-              className={cn(CELL_BOX, CELL_BODY, EDITABLE, cell.cls)}
+              className={cn(box, EDITABLE)}
             >
               {pencil}
             </ContextSelect>
