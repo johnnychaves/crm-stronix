@@ -880,3 +880,16 @@ describe('contato de falta do professor (type absence_contact)', () => {
     expect(timelineTypeLabel({ ...i, _kind: 'conversation' })).toBe('Contato de falta');
   });
 });
+
+// A regra de trancamento do contrato vendido (spec 2026-11-28, seção 5): o
+// motivo do gestor e o quanto a pausa passou do limite vão no fim do texto, e
+// o evento continua o mesmo, com o plano de sempre.
+describe('trancamento acima do limite na linha do tempo', () => {
+  it('o trancamento liberado pelo gestor e a reativação que passou do limite não mudam o evento', () => {
+    const tranca = 'Contrato trancado a partir de 10/12/2026 — Plano Clube+ Start — Viagem. Acima do limite de trancamento: Cirurgia com atestado.';
+    expect(contractEventOf(tranca)).toMatchObject({ kind: 'trancamento', planName: 'Clube+ Start' });
+    expect(classifyInteraction({ type: 'status_change', text: tranca })).toBe(classifyInteraction({ type: 'status_change', text: 'Contrato trancado a partir de 10/12/2026 — Plano Clube+ Start — Viagem.' }));
+    const volta = 'Contrato reativado após 20 dias trancado. Vigência estendida até 30/01/2027. Passou 10 dias do limite de trancamento.';
+    expect(contractEventOf(volta)).toMatchObject({ kind: 'reativacao', planName: null });
+  });
+});

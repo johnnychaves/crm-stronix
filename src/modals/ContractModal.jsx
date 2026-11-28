@@ -5,6 +5,8 @@ import { buildMatriculaWrites, computeEndsAt, liveRenewalOf, renewalStartProblem
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
+import { MODULES, hasModule } from '../lib/modules.js';
+import { parcelasAvisoTexto, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { confirmBlockOf, reasonHintOf, startStatusOf } from '../lib/contractModalView.js';
 import {
   DISCOUNT_MODES,
@@ -329,6 +331,10 @@ function ContractModal({
   }
 
   const plan = activePlans.find(p => p.id === planId) || null;
+  // Com o Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes, seção 4), o
+  // contrato vendido leva a regra de trancamento do plano, e a venda diz se o
+  // plano parcela no cartão. Nada de pagamento é gravado.
+  const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   const planMonths = Number(plan?.durationMonths) || 0;
   const listValue = Number(plan?.value) || 0;
 
@@ -476,7 +482,8 @@ function ContractModal({
         contractExtra: {
           discountMode: hasDiscount ? discountMode : DISCOUNT_MODES.NENHUM,
           discountValue: hasDiscount ? discountValue : 0,
-          discountReason: hasDiscount ? reason : null
+          discountReason: hasDiscount ? reason : null,
+          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan) } : {})
         }
       });
       toast.success(isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!');
@@ -699,7 +706,9 @@ function ContractModal({
               <section className="@container">
                 <SectionHead
                   title="Valor e desconto"
-                  hint={plan ? <>Tabela de {fmtBRL(listValue)}.<span className="@max-lg:hidden"> Dê um desconto se foi combinado.</span></> : undefined}
+                  hint={!plan ? undefined : stronix2
+                    ? <>Tabela de {fmtBRL(listValue)}. {parcelasAvisoTexto(plan)}.</>
+                    : <>Tabela de {fmtBRL(listValue)}.<span className="@max-lg:hidden"> Dê um desconto se foi combinado.</span></>}
                 >
                   {hasDiscount && (
                     <span className="num flex-none self-center rounded-full bg-emerald-50 px-3 py-1 text-[12.5px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">

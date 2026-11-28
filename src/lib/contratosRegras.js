@@ -4,8 +4,10 @@
 // 3): o tipo, a regra de trancamento e o parcelamento no cartão. Os três são
 // opcionais em stronix_planos, e o ausente é o de antes: sem recorrência,
 // tranca sem limite e à vista. Aqui também mora o que a tela Contratos lê e
-// grava (rascunho, validação e linhas da tabela). Puro: só importa format.js e
-// planos.js, que não importam nada.
+// grava (rascunho, validação e linhas da tabela), e a conta do trancamento do
+// contrato vendido (PR 3: regraDoContrato e trancamentoDisponivel). Puro: só
+// importa format.js, planos.js e dates.js, que não importam nada.
+import { daysBetween, getSafeDateOrNull, startOfLocalDay } from './dates.js';
 import { parseValorBRL, valorToInput } from './format.js';
 import { planModalityIds } from './planos.js';
 
@@ -133,3 +135,76 @@ export function linhasDeContratos(planos, freepassTypes, { tipo = null, modalida
     freepass: tipo === 'contratos' ? [] : freepass,
   };
 }
+
+// O aviso da venda (ContractModal): se o plano parcela no cartão. Nada de
+// pagamento é gravado: as parcelas vêm com o Financeiro.
+export function parcelasAvisoTexto(plano) {
+  const n = parcelasNoCartao(plano);
+  return n > 1 ? `Pode parcelar em até ${n}x no cartão` : 'Só à vista';
+}
+
+// --- O trancamento do contrato vendido (spec, seção 5) ---------------------
+// A venda copia a regra do plano para o contrato (trancamentoRegra, com o
+// Stronix 2.0). O contrato sem ela (os vendidos antes, os importados e os das
+// academias sem o módulo) tranca sem limite, como antes.
+export const regraDoContrato = (contrato) => regraDeTrancamento({ trancamento: contrato?.trancamentoRegra });
+
+// O que o contrato já usou e o que resta. Os dias usados seguem a conta que o
+// Reativar grava (buildContractResume, em contracts.js) e a contagem "Trancado
+// há" do card: o pausedDaysTotal mais os dias da pausa aberta até o início do
+// dia de hoje. As vezes são as pausas encerradas (pauseHistory), mais a aberta.
+// Só barra quando não sobra dia ou vez: com dia sobrando, a pausa pode passar
+// do limite, e o card e o Reativar avisam (passouDias).
+export function trancamentoDisponivel(contrato, agora = new Date()) {
+  const regra = regraDoContrato(contrato);
+  const pausadoEm = contrato?.status === 'trancado' ? getSafeDateOrNull(contrato?.pausedAt) : null;
+  const aberta = pausadoEm ? Math.max(0, daysBetween(pausadoEm, startOfLocalDay(agora)) || 0) : 0;
+  const diasUsados = (Number(contrato?.pausedDaysTotal) || 0) + aberta;
+  const vezesUsadas = (Array.isArray(contrato?.pauseHistory) ? contrato.pauseHistory.length : 0) + (pausadoEm ? 1 : 0);
+  const sobraDias = regra.maxDias == null ? null : regra.maxDias - diasUsados;
+  const vezesRestantes = regra.maxVezes == null ? null : Math.max(0, regra.maxVezes - vezesUsadas);
+  let motivo = null;
+  if (!regra.permite) motivo = 'Este contrato não permite trancamento.';
+  else if (sobraDias != null && sobraDias <= 0) motivo = `Este contrato já usou os ${plural(regra.maxDias, 'dia', 'dias')} de trancamento.`;
+  else if (vezesRestantes === 0) motivo = regra.maxVezes === 1 ? 'Este contrato já usou a vez de trancamento.' : `Este contrato já usou as ${regra.maxVezes} vezes de trancamento.`;
+  return {
+    regra,
+    diasUsados,
+    vezesUsadas,
+    diasRestantes: sobraDias == null ? null : Math.max(0, sobraDias),
+    vezesRestantes,
+    passouDias: sobraDias == null ? 0 : Math.max(0, -sobraDias),
+    pode: !motivo,
+    motivo,
+  };
+}
+
+// "Restam 60 dias e 1 vez de trancamento." O verbo concorda com o primeiro
+// número. Sem limite, null.
+export function restaTrancamentoTexto(disponivel) {
+  if (!disponivel?.regra?.permite) return null;
+  const partes = [];
+  if (disponivel.diasRestantes != null) partes.push([disponivel.diasRestantes, plural(disponivel.diasRestantes, 'dia', 'dias')]);
+  if (disponivel.vezesRestantes != null) partes.push([disponivel.vezesRestantes, plural(disponivel.vezesRestantes, 'vez', 'vezes')]);
+  if (!partes.length) return null;
+  return `${partes[0][0] === 1 ? 'Resta' : 'Restam'} ${partes.map((p) => p[1]).join(' e ')} de trancamento.`;
+}
+
+// O aviso do card enquanto o contrato está trancado, só com limite de dias.
+export function avisoDoTrancado(disponivel) {
+  if (disponivel?.diasRestantes == null) return null;
+  if (disponivel.passouDias > 0) return { texto: `Passou do limite de trancamento há ${plural(disponivel.passouDias, 'dia', 'dias')}`, alerta: true };
+  if (disponivel.diasRestantes === 0) return { texto: 'Chega ao limite de trancamento hoje', alerta: false };
+  return { texto: `${disponivel.diasRestantes === 1 ? 'Resta' : 'Restam'} ${plural(disponivel.diasRestantes, 'dia', 'dias')} de trancamento`, alerta: false };
+}
+
+// Na reativação (que nunca bloqueia), quanto o total de dias parados passa do
+// limite, contando os `diasParados` desta pausa (o pausedDays do
+// buildContractResume). 0 quando não passa ou não há limite de dias.
+export function passouDoLimiteNaReativacao(contrato, diasParados) {
+  const { permite, maxDias } = regraDoContrato(contrato);
+  if (!permite || maxDias == null) return 0;
+  return Math.max(0, (Number(contrato?.pausedDaysTotal) || 0) + (Number(diasParados) || 0) - maxDias);
+}
+
+export const passouDoLimiteTexto = (dias) => `Passou ${plural(dias, 'dia', 'dias')} do limite de trancamento.`;

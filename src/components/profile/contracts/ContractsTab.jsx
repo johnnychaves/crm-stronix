@@ -19,6 +19,7 @@ import { ContractTimeline } from './ContractTimeline.jsx';
 import { ContractHeroCard } from './ContractHeroCard.jsx';
 import { NextContractStrip } from './NextContractStrip.jsx';
 import { ContractHistoryTable } from './ContractHistoryTable.jsx';
+import { avisoDoTrancado, regraDoContrato, trancamentoDisponivel } from '../../../lib/contratosRegras.js';
 
 const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 
@@ -164,7 +165,8 @@ export function ContractsTab({
           countdown={heroCountdownOf({ contract: hero, status: heroStatus, hasNext: likeNext, now })}
           facts={heroFacts}
           missed={missed}
-          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext })}
+          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite })}
+          aviso={heroStatus === CONTRACT_STATUS.TRANCADO ? avisoDoTrancado(trancamentoDisponivel(hero, now)) : null}
           isReadOnly={isReadOnly}
           loading={loading}
           onRenew={onRenew}
