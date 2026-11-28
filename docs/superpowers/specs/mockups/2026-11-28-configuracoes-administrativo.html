@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configurações, três propostas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Configurações com o grupo Administrativo e o grupo CRM (28/11/2026).
+   Três jeitos de navegar, com a mesma seção aberta (Contratos). Nada daqui vai para o app. */
+.wrap{max-width:1240px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:80ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+svg{flex:none}
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+.pagehead h1{font:700 26px/1.1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+.pagehead p{font-size:13.5px;color:var(--muted);margin-top:4px}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:700}
+.b-pend{background:rgba(245,158,11,.16);color:#B45309}
+.b-novo{background:var(--blue50);color:var(--blue700)}
+.b-2{background:#0E1A400d;color:var(--ink2);font-weight:600}
+
+/* conteúdo comum: a seção Contratos resumida */
+.sec{padding:22px 26px}
+.sec .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.sec h2{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.sec .top p{font-size:13.5px;color:var(--muted);margin-top:4px;max-width:58ch}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.rows{margin-top:18px;border-top:1px solid var(--rule)}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.2fr) 110px 120px;gap:14px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--rule);font-size:13.5px}
+.row b{font-weight:600}
+.row small{color:var(--muted);font-size:12.5px}
+.ln{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.l-clube{background:rgba(255,106,43,.12);color:#C2410C}.l-rec{background:var(--blue50);color:var(--blue700)}.l-fp{background:rgba(20,184,166,.13);color:#0F766E}
+
+/* A: trilho fixo */
+.A{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.railA{padding:14px 10px;position:sticky;top:16px}
+.search{display:flex;align-items:center;gap:8px;height:36px;margin:0 6px 10px;padding:0 11px;border-radius:10px;background:var(--paper);color:var(--muted);font-size:13px}
+.gA{padding:10px 0 4px}
+.gA+.gA{border-top:1px solid var(--rule)}
+.gA h4{display:flex;align-items:center;gap:8px;padding:2px 12px 6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.it{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:9px;font-size:13.5px;color:var(--ink2);cursor:pointer}
+.it:hover{background:var(--paper)}
+.it.on{background:var(--blue50);color:var(--blue700);font-weight:600}
+.it .sp{flex:1}
+
+/* B: início em cartões */
+.gridB{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.gB{padding:18px 20px 12px}
+.gB .h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.gB .ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px}
+.gB h3{font:700 16px/1.2 'Space Grotesk',sans-serif}
+.gB p{font-size:12.5px;color:var(--muted)}
+.gB a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--rule);font-size:13.5px;font-weight:500;cursor:pointer}
+.gB a:hover b{color:var(--blue700)}
+.gB a b{font-weight:600}
+.gB a small{color:var(--muted);font-size:12px}
+.setup{display:flex;align-items:center;gap:18px;padding:16px 22px;margin-bottom:14px}
+.bar{flex:1;height:8px;border-radius:999px;background:var(--rule);overflow:hidden}
+.bar i{display:block;height:100%;width:86%;background:var(--blue);border-radius:999px}
+.crumb{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.crumb button{border:0;background:none;padding:0;color:var(--blue700);font-weight:600;cursor:pointer}
+.sibs{display:flex;gap:6px;margin-bottom:14px}
+.sib{height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.sib.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* C: grupos no topo */
+.tabsC{display:flex;gap:4px;padding:6px;border-radius:14px;background:#fff;border:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tC{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--ink2);white-space:nowrap;cursor:pointer;border:0;background:none}
+.tC.on{background:var(--ink);color:#fff}
+.tC .badge{height:18px}
+.C{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}
+.subC{padding:10px}
+.subC h4{padding:6px 10px 8px;font:700 15px/1.2 'Space Grotesk',sans-serif}
+.subC p{padding:0 10px 10px;font-size:12.5px;color:var(--muted)}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Configurações</div>
+<script>
+const I = {
+  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  building:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6 6 0 0 1 3.5 5.5"/>',
+  file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  funnel:'<path d="M3 4h18l-7 8.5V20l-4-2v-5.5z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  plug:'<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>',
+};
+const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+
+const GRUPOS = [
+  { id:'academia', label:'Academia', icon:'building', cor:['#eef0f5','#334155'], desc:'Os dados da academia.', items:[{ id:'perfil', label:'Perfil da academia', info:'Completo' }] },
+  { id:'equipe', label:'Equipe', icon:'users', cor:['#EAF0FF','#1C3FC4'], desc:'Quem trabalha e como cresce.', items:[{ id:'team', label:'Equipe & acessos', info:'14 pessoas', pend:1 }, { id:'carreira', label:'Plano de carreira', info:'3 trilhas' }] },
+  { id:'adm', label:'Administrativo', icon:'file', cor:['rgba(255,106,43,.12)','#C2410C'], desc:'O que a academia vende e onde.', items:[{ id:'contratos', label:'Contratos', info:'10 contratos e 3 freepass', novo:true }, { id:'modalidades', label:'Modalidades e unidades', info:'3 modalidades, 1 unidade' }] },
+  { id:'crm', label:'CRM', icon:'funnel', cor:['rgba(139,92,246,.12)','#6D28D9'], desc:'Como os leads andam no funil.', items:[{ id:'funis', label:'Funis & etapas', info:'4 funis' }, { id:'etiquetas', label:'Etiquetas', info:'12' }, { id:'origens', label:'Origens', info:'9' }, { id:'perdas', label:'Motivos de perda', info:'7' }, { id:'dores', label:'Dores', info:'6' }] },
+  { id:'dia', label:'Dia a dia', icon:'sun', cor:['rgba(16,185,129,.12)','#047857'], desc:'O ritmo do time.', items:[{ id:'pace', label:'Metas & ritmo', info:'5 dias de meta' }, { id:'rotinas', label:'Rotinas', info:'2 modelos' }] },
+  { id:'conexoes', label:'Conexões', icon:'plug', cor:['rgba(20,184,166,.13)','#0F766E'], desc:'Os outros sistemas.', items:[{ id:'zap', label:'Stronizap', info:'Conectado' }] },
+  { id:'base', label:'Manutenção da base', icon:'wrench', cor:['#eef0f5','#475569'], desc:'Acertos de carteira e importação.', items:[{ id:'transfer', label:'Migrar leads', info:'' }, { id:'refown', label:'Indicações sem dono', info:'', pend:3 }, { id:'import', label:'Importar clientes', info:'' }] },
+];
+
+const CONTRATOS = [
+  ['Clube+ Start', 'Musculação', '12 meses', 'l-clube', 'Clube+'],
+  ['Clube+ Flow', 'Pilates, Musculação', '12 meses', 'l-clube', 'Clube+'],
+  ['No Limit Musculação', 'Musculação', '12 meses', 'l-rec', 'Recorrência'],
+  ['Freepass Pilates', 'Pilates', '2 aulas', 'l-fp', 'Freepass'],
+];
+const secao = () => `
+  <div class="card sec">
+    <div class="top">
+      <div><h2>Contratos</h2><p>O que a academia vende: os contratos e os freepass. Mudar um valor aqui não muda os contratos já vendidos.</p></div>
+      <button class="btn pri">${ic('plus', 15)} Novo contrato</button>
+    </div>
+    <div class="rows">${CONTRATOS.map(([n, m, d, c, l]) => `<div class="row"><b>${n}</b><small>${m}</small><small>${d}</small><span><span class="ln ${c}">${l}</span></span></div>`).join('')}
+      <div class="row"><small>e mais 9</small></div>
+    </div>
+  </div>`;
+
+const pend = (it) => it.pend ? `<span class="badge b-pend">${it.pend}</span>` : it.novo ? '<span class="badge b-novo">Novo</span>' : '';
+
+function opA() {
+  return `<div class="A">
+    <nav class="card railA" aria-label="Configurações">
+      <div class="search">${ic('search', 15)} Buscar configuração</div>
+      ${GRUPOS.map((g) => `<div class="gA"><h4>${ic(g.icon, 14)} ${g.label}</h4>${g.items.map((it) => `<a class="it ${it.id === 'contratos' ? 'on' : ''}">${it.label}<span class="sp"></span>${pend(it)}</a>`).join('')}</div>`).join('')}
+    </nav>
+    <div>${secao()}</div>
+  </div>`;
+}
+
+let dentroB = false;
+function opB() {
+  if (!dentroB) return `
+    <div class="card setup"><div><b class="d" style="font-size:16px">6 de 7 passos feitos</b><div class="mut" style="font-size:12.5px">Falta resolver 3 indicações sem dono.</div></div><div class="bar"><i></i></div><button class="btn">Ver o que falta</button></div>
+    <div class="gridB">${GRUPOS.map((g) => `<div class="card gB">
+      <div class="h"><span class="ic" style="background:${g.cor[0]};color:${g.cor[1]}">${ic(g.icon, 17)}</span><div><h3>${g.label}</h3><p>${g.desc}</p></div></div>
+      ${g.items.map((it) => `<a data-in="${it.id === 'contratos' ? 1 : ''}"><b>${it.label}</b><span style="display:flex;gap:8px;align-items:center"><small>${it.info}</small>${pend(it)}</span></a>`).join('')}
+    </div>`).join('')}</div>`;
+  const adm = GRUPOS.find((g) => g.id === 'adm');
+  return `<div class="crumb"><button data-out>Configurações</button> ${ic('chev', 13)} Administrativo</div>
+    <div class="sibs">${adm.items.map((it) => `<button class="sib ${it.id === 'contratos' ? 'on' : ''}">${it.label}</button>`).join('')}</div>
+    ${secao()}`;
+}
+
+function opC() {
+  const g = GRUPOS.find((x) => x.id === 'adm');
+  return `<div class="tabsC">
+      <button class="tC">${ic('home', 15)} Visão geral</button>
+      ${GRUPOS.map((x) => `<button class="tC ${x.id === 'adm' ? 'on' : ''}">${x.label}${x.items.some((i) => i.pend) ? ` <span class="badge b-pend">${x.items.reduce((s, i) => s + (i.pend || 0), 0)}</span>` : ''}</button>`).join('')}
+    </div>
+    <div class="C">
+      <nav class="card subC"><h4>${g.label}</h4><p>${g.desc}</p>${g.items.map((it) => `<a class="it ${it.id === 'contratos' ? 'on' : ''}">${it.label}<span class="sp"></span>${pend(it)}</a>`).join('')}</nav>
+      <div>${secao()}</div>
+    </div>`;
+}
+
+const OPCOES = {
+  A: { nome: 'A · Trilho aberto', fn: opA, expl: 'O trilho da esquerda fica sempre aberto, sem sanfona, com a busca no alto. Os grupos são títulos pequenos com ícone, e cada item mostra só o que pede ação (o número âmbar) ou o selo Novo. É o desenho de hoje, mais limpo: nada para abrir e fechar.' },
+  B: { nome: 'B · Início em cartões', fn: opB, expl: 'Configurações abre num painel com o progresso e um cartão por grupo, cada item com o resumo do que tem ("10 contratos e 3 freepass"). Ao entrar num item, o trilho some: o caminho no alto volta ao início, e os itens do mesmo grupo viram pílulas. Clique em Contratos para ver por dentro.' },
+  C: { nome: 'C · Grupos no topo', fn: opC, expl: 'Os grupos viram abas no alto da tela, e a coluna da esquerda mostra só os itens do grupo aberto. Menos coisa na lateral e o conteúdo com mais largura. O número âmbar aparece na aba do grupo que tem pendência.' },
+};
+let op = 'A';
+function render() {
+  const o = OPCOES[op];
+  document.getElementById('app').innerHTML = `
+    <div class="vers"><span>Proposta:</span>${Object.entries(OPCOES).map(([k, x]) => `<button data-op="${k}" aria-pressed="${op === k}">${x.nome}</button>`).join('')}</div>
+    <p class="expl">${o.expl}</p>
+    <div class="pagehead"><div><h1>Configurações</h1><p>STRONIX · Stronix 2.0</p></div></div>
+    ${o.fn()}`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-op]'); if (b) { op = b.dataset.op; dentroB = false; render(); return; }
+  if (e.target.closest('[data-in="1"]')) { dentroB = true; render(); return; }
+  if (e.target.closest('[data-out]')) { dentroB = false; render(); }
+});
+render();
+</script></body></html>
