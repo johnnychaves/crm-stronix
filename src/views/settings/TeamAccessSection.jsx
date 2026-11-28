@@ -485,7 +485,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
         </DialogField>
         <DialogField label="Modalidades em que atua">
           {(modalities || []).length === 0 ? (
-            <p className="text-[12px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em Agendamento.</p>
+            <p className="text-[12px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em {professorEnabled ? 'Modalidades e unidades' : 'Agendamento'}.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {(modalities || []).map(m => {

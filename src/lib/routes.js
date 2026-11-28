@@ -47,6 +47,14 @@ export const SETTINGS_SECTIONS = Object.freeze({
   funnels: 'funis',
   catalogs: 'catalogos',
   zap: 'stronizap',
+  // Só no trilho do Stronix 2.0 (settingsRail.js). Os ids dos catálogos são as
+  // chaves de CATALOGS da CatalogsSection.
+  contratos: 'contratos',
+  modalidades: 'modalidades',
+  tags: 'etiquetas',
+  sources: 'origens',
+  loss: 'perdas',
+  dores: 'dores',
   profile: 'perfil-da-academia',
   billing: 'plano-e-faturas',
 });

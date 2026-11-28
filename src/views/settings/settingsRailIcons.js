@@ -1,6 +1,7 @@
 import {
-  ArrowRightLeft, ArrowUpRight, Building2, CalendarClock, CreditCard, FileSpreadsheet, Gauge,
-  Handshake, Kanban, Library, ListChecks, PlugZap, Target, TrendingUp, Users, Wrench,
+  ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, Dumbbell,
+  FileSpreadsheet, FileText, Frown, Gauge, Handshake, Kanban, Library, ListChecks, Megaphone,
+  PlugZap, Tag, Target, TrendingUp, Users, Wrench, XCircle,
 } from 'lucide-react';
 
 // O ícone de cada destino do trilho das Configurações, pelo id do item, e o de
@@ -19,6 +20,13 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   rotinas: ListChecks,
   funnels: Kanban,
   catalogs: Library,
+  // Itens só do trilho do Stronix 2.0.
+  contratos: FileText,
+  modalidades: Dumbbell,
+  tags: Tag,
+  sources: Megaphone,
+  loss: XCircle,
+  dores: Frown,
   zap: PlugZap,
   transfer: ArrowRightLeft,
   'referral-owners': Handshake,
@@ -31,6 +39,8 @@ export const SETTINGS_GROUP_ICONS = Object.freeze({
   equipe: Users,
   dia: Target,
   funil: Kanban,
+  adm: Briefcase,
+  crm: Kanban,
   conexoes: PlugZap,
   base: Wrench,
 });

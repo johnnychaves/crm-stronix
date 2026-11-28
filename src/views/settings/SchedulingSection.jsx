@@ -86,7 +86,12 @@ function TrialPackageCard({ pack, onRemove }) {
   );
 }
 
-function SchedulingSection({ db, modalities, units, trialClassOptions, freepassTypes, freepassOn = false, leads, onLeadsChanged }) {
+// `title`, `hint` e `semFreepass` são do trilho do Stronix 2.0: a seção vira
+// Modalidades e unidades, e os Tipos de freepass moram em Contratos.
+function SchedulingSection({
+  db, modalities, units, trialClassOptions, freepassTypes, freepassOn = false, leads, onLeadsChanged,
+  title = 'Agendamento', hint = 'O que o consultor escolhe ao marcar uma visita ou aula experimental.', semFreepass = false,
+}) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
 
@@ -298,8 +303,8 @@ function SchedulingSection({ db, modalities, units, trialClassOptions, freepassT
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
-        title="Agendamento"
-        hint="O que o consultor escolhe ao marcar uma visita ou aula experimental."
+        title={title}
+        hint={hint}
       />
 
       <div className="grid gap-3.5 lg:grid-cols-2 items-start">
@@ -383,7 +388,7 @@ function SchedulingSection({ db, modalities, units, trialClassOptions, freepassT
         </div>
       </SettingsPanel>}
 
-      {freepassOn && <FreepassTypesPanel db={db} modalities={modalities} freepassTypes={freepassTypes} />}
+      {freepassOn && !semFreepass && <FreepassTypesPanel db={db} modalities={modalities} freepassTypes={freepassTypes} />}
 
       <FormDialog
         open={Boolean(modalityDialog)}
