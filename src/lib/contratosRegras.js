@@ -1,0 +1,135 @@
+// src/lib/contratosRegras.js
+// Os campos de venda do contrato (spec
+// docs/superpowers/specs/2026-11-28-contratos-e-configuracoes-design.md, seção
+// 3): o tipo, a regra de trancamento e o parcelamento no cartão. Os três são
+// opcionais em stronix_planos, e o ausente é o de antes: sem recorrência,
+// tranca sem limite e à vista. Aqui também mora o que a tela Contratos lê e
+// grava (rascunho, validação e linhas da tabela). Puro: só importa format.js e
+// planos.js, que não importam nada.
+import { parseValorBRL, valorToInput } from './format.js';
+import { planModalityIds } from './planos.js';
+
+export const TIPOS_CONTRATO = Object.freeze({ SEM_RECORRENCIA: 'sem_recorrencia', COM_RECORRENCIA: 'com_recorrencia' });
+export const TIPO_TEXTO = Object.freeze({ sem_recorrencia: 'Sem recorrência', com_recorrencia: 'Com recorrência' });
+export const TRANCA_MAX_DIAS = 365;
+export const TRANCA_MAX_VEZES = 12;
+export const PARCELAS_MIN = 2;
+export const PARCELAS_MAX = 24;
+export const DURACAO_MAX = 120;
+
+const vazio = (v) => v === null || v === undefined || String(v).trim() === '';
+const inteiroEntre = (v, min, max) => {
+  if (vazio(v)) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+};
+const fold = (s) => String(s || '').trim().toLocaleLowerCase('pt-BR');
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+export const tipoDoPlano = (plano) => (plano?.tipo === TIPOS_CONTRATO.COM_RECORRENCIA
+  ? TIPOS_CONTRATO.COM_RECORRENCIA : TIPOS_CONTRATO.SEM_RECORRENCIA);
+
+// A regra de trancamento do plano. Ausente é permite sem limite; número fora da
+// faixa é sem limite naquele número.
+export function regraDeTrancamento(plano) {
+  const t = plano?.trancamento;
+  if (!t || typeof t !== 'object') return { permite: true, maxDias: null, maxVezes: null };
+  if (t.permite === false) return { permite: false, maxDias: null, maxVezes: null };
+  return { permite: true, maxDias: inteiroEntre(t.maxDias, 1, TRANCA_MAX_DIAS), maxVezes: inteiroEntre(t.maxVezes, 1, TRANCA_MAX_VEZES) };
+}
+
+// Em quantas vezes no cartão o contrato pode ser pago. 1 é à vista.
+export const parcelasNoCartao = (plano) => inteiroEntre(plano?.parcelasCartao, PARCELAS_MIN, PARCELAS_MAX) ?? 1;
+
+export function trancamentoTexto(regra) {
+  if (!regra?.permite) return 'Não tranca';
+  const partes = [
+    regra.maxDias ? plural(regra.maxDias, 'dia', 'dias') : null,
+    regra.maxVezes ? plural(regra.maxVezes, 'vez', 'vezes') : null,
+  ].filter(Boolean);
+  return partes.length ? `Até ${partes.join(', ')}` : 'Sem limite';
+}
+
+export const parcelamentoTexto = (n) => (n > 1 ? `Em até ${n}x no cartão` : 'À vista');
+export const duracaoTexto = (meses) => plural(meses, 'mês', 'meses');
+
+// O que o editor mostra. Os números vão como texto, como o campo os guarda.
+export function rascunhoDoPlano(plano) {
+  const regra = regraDeTrancamento(plano);
+  const parcelas = parcelasNoCartao(plano);
+  return {
+    id: plano?.id || null,
+    name: plano?.name || '',
+    value: plano ? valorToInput(plano.value) : '',
+    durationMonths: String(plano?.durationMonths ?? 1),
+    modalityIds: plano ? planModalityIds(plano) : [],
+    active: plano ? plano.active !== false : true,
+    trancaPermite: regra.permite,
+    trancaDias: regra.maxDias ? String(regra.maxDias) : '',
+    trancaVezes: regra.maxVezes ? String(regra.maxVezes) : '',
+    parcelaPermite: parcelas > 1,
+    parcelas: parcelas > 1 ? String(parcelas) : '',
+  };
+}
+
+// O primeiro problema do rascunho, na ordem dos campos, ou null.
+export function problemaDoContrato(d, planos) {
+  const name = String(d?.name || '').trim();
+  if (!name) return { field: 'name', message: 'Dê um nome ao contrato.' };
+  if ((planos || []).some((p) => p.id !== d.id && fold(p.name) === fold(name))) {
+    return { field: 'name', message: 'Já existe um contrato com esse nome.' };
+  }
+  if (!inteiroEntre(d.durationMonths, 1, DURACAO_MAX)) {
+    return { field: 'durationMonths', message: `A duração vai de 1 a ${DURACAO_MAX} meses.` };
+  }
+  const valor = parseValorBRL(d.value);
+  if (valor == null || valor < 0) return { field: 'value', message: 'Informe o valor total do contrato.' };
+  if (d.trancaPermite) {
+    if (!vazio(d.trancaDias) && !inteiroEntre(d.trancaDias, 1, TRANCA_MAX_DIAS)) {
+      return { field: 'trancaDias', message: `Os dias de trancamento vão de 1 a ${TRANCA_MAX_DIAS}. Vazio é sem limite.` };
+    }
+    if (!vazio(d.trancaVezes) && !inteiroEntre(d.trancaVezes, 1, TRANCA_MAX_VEZES)) {
+      return { field: 'trancaVezes', message: `As vezes de trancamento vão de 1 a ${TRANCA_MAX_VEZES}. Vazio é sem limite.` };
+    }
+  }
+  if (d.parcelaPermite && !inteiroEntre(d.parcelas, PARCELAS_MIN, PARCELAS_MAX)) {
+    return { field: 'parcelas', message: `O parcelamento vai de ${PARCELAS_MIN}x a ${PARCELAS_MAX}x.` };
+  }
+  return null;
+}
+
+// O que vai para stronix_planos. Só chamar depois do problemaDoContrato.
+export function planoDoRascunho(d) {
+  return {
+    name: d.name.trim(),
+    value: parseValorBRL(d.value),
+    durationMonths: Number(d.durationMonths),
+    modalityIds: d.modalityIds,
+    active: d.active,
+    tipo: TIPOS_CONTRATO.SEM_RECORRENCIA,
+    trancamento: d.trancaPermite
+      ? { permite: true, maxDias: inteiroEntre(d.trancaDias, 1, TRANCA_MAX_DIAS), maxVezes: inteiroEntre(d.trancaVezes, 1, TRANCA_MAX_VEZES) }
+      : { permite: false, maxDias: null, maxVezes: null },
+    parcelasCartao: d.parcelaPermite ? Number(d.parcelas) : 1,
+  };
+}
+
+// As linhas da tabela: os contratos (na ordem do App, os fora da venda por
+// último) e os freepass (os desligados por último), filtrados pelo tipo
+// ('contratos', 'freepass' ou null) e pela modalidade. A contagem das pílulas
+// segue a modalidade e não o tipo.
+export function linhasDeContratos(planos, freepassTypes, { tipo = null, modalidade = null } = {}) {
+  const daModalidade = (ids) => !modalidade || ids.includes(modalidade);
+  const ligadosPrimeiro = (a, b) => Number(b.ligado) - Number(a.ligado);
+  const contratos = (planos || [])
+    .filter((p) => daModalidade(planModalityIds(p)))
+    .map((p) => ({ x: p, ligado: p.active !== false })).sort(ligadosPrimeiro).map((l) => l.x);
+  const freepass = (freepassTypes || [])
+    .filter((t) => daModalidade([t.modalidadeId]))
+    .map((t) => ({ x: t, ligado: t.ativo !== false })).sort(ligadosPrimeiro).map((l) => l.x);
+  return {
+    contagem: { todos: contratos.length + freepass.length, contratos: contratos.length, freepass: freepass.length },
+    contratos: tipo === 'freepass' ? [] : contratos,
+    freepass: tipo === 'contratos' ? [] : freepass,
+  };
+}

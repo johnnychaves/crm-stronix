@@ -102,7 +102,7 @@ const CATALOG_KEYS = ['tags', 'sources', 'plans', 'loss', 'dores'];
 
 const newLabel = (cfg) => `${cfg.gender === 'f' ? 'Nova' : 'Novo'} ${cfg.singular}`;
 
-function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modalities, leads, focusId, onFocusHandled, onLeadsChanged, only, title, hint }) {
+function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modalities, leads, focusId, onFocusHandled, onLeadsChanged, only }) {
   const toast = useToast();
   const { contratos } = useGeneralConfig();
 
@@ -305,9 +305,9 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   ]), [cfg.col2Label]);
 
   const Icon = cfg.icon;
-  // O catálogo que é a própria seção (`only` sem outro título) já tem o nome e a
-  // frase no cabeçalho: o cartão fica só com o botão, sem repetir os dois.
-  const repete = Boolean(only) && title == null;
+  // O catálogo que é a própria seção (`only`) já tem o nome e a frase no
+  // cabeçalho: o cartão fica só com o botão, sem repetir os dois.
+  const repete = Boolean(only);
   const onCreate = cfg.dialogOnly ? () => openPlan(null) : startCreate;
 
   const col2Of = (item) => {
@@ -353,8 +353,8 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
-        title={title ?? (only ? CATALOGS[only].title : 'Catálogos')}
-        hint={hint ?? (only ? CATALOGS[only].description : 'As cinco listas que alimentam os campos do lead. Clique numa linha para editar.')}
+        title={only ? CATALOGS[only].title : 'Catálogos'}
+        hint={only ? CATALOGS[only].description : 'As cinco listas que alimentam os campos do lead. Clique numa linha para editar.'}
       />
 
       {!only && <div className="inline-flex w-fit p-1 gap-[3px] rounded-xl bg-muted" role="tablist">
@@ -478,7 +478,7 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
         </div>
         <DialogField label="Modalidades (opcional)">
           {(modalities || []).length === 0 ? (
-            <p className="text-[12px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em {only ? 'Modalidades e unidades' : 'Agendamento'}.</p>
+            <p className="text-[12px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em Agendamento.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {(modalities || []).map(m => {

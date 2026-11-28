@@ -14,7 +14,7 @@ const { SchedulingSection } = await import('../../views/settings/SchedulingSecti
 
 const toast = { show() {}, success() {}, error() {}, info() {}, warning() {}, dismiss() {} };
 const render = (freepassOn) => renderToString(h(ToastContext.Provider, { value: toast }, h(SchedulingSection, {
-  db: {}, modalities: [{ id: 'm1', name: 'Pilates' }], units: [], trialClassOptions: [1, 2], freepassTypes: [],
+  db: {}, modalities: [{ id: 'm1', name: 'Pilates' }], units: [], trialClassOptions: [1, 2],
   freepassOn, leads: [], onLeadsChanged: () => {},
 })));
 
@@ -25,10 +25,10 @@ describe('SchedulingSection e o freepass', () => {
     expect(html).toContain('Novo pacote');
     expect(html).not.toContain('Novo freepass');
   });
-  it('com o módulo, o painel de quantidades sai e entra o de freepass', () => {
+  it('com o módulo, o painel de quantidades sai e o freepass fica na tela Contratos', () => {
     const html = render(true);
     expect(html).not.toContain('Aulas experimentais');
     expect(html).not.toContain('Novo pacote');
-    expect(html).toContain('Novo freepass');
+    expect(html).not.toContain('Novo freepass');
   });
 });

@@ -14,7 +14,7 @@ import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
 import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
-import { FreepassTypesPanel } from './FreepassTypesPanel.jsx';
+import { ContratosSection } from './contratos/ContratosSection.jsx';
 import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
@@ -205,27 +205,17 @@ function SettingsView({
         {secao === 'sched' && (
           <SchedulingSection
             db={db} modalities={modalities} units={units}
-            trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} freepassOn={dois} leads={leads} onLeadsChanged={reloadLeads}
+            trialClassOptions={trialClassOptions} freepassOn={dois} leads={leads} onLeadsChanged={reloadLeads}
           />
         )}
         {secao === 'contratos' && (
-          <div className="flex flex-col gap-5">
-            <CatalogsSection
-              only="plans" title="Contratos"
-              hint="O que a academia vende: os contratos e os freepass. Mudar um valor aqui não muda os contratos já vendidos."
-              db={db} tags={tags} sources={sources} planos={planos}
-              lossReasons={lossReasons} dores={dores} modalities={modalities} leads={leads}
-              onLeadsChanged={reloadLeads}
-            />
-            <FreepassTypesPanel db={db} modalities={modalities} freepassTypes={freepassTypes} />
-          </div>
+          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} modalities={modalities} onLeadsChanged={reloadLeads} />
         )}
         {secao === 'modalidades' && (
           <SchedulingSection
             title="Modalidades e unidades" hint="As modalidades que a academia oferece e onde ela funciona."
-            semFreepass
             db={db} modalities={modalities} units={units}
-            trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} freepassOn leads={leads} onLeadsChanged={reloadLeads}
+            trialClassOptions={trialClassOptions} freepassOn leads={leads} onLeadsChanged={reloadLeads}
           />
         )}
         {secao === 'funnels' && (

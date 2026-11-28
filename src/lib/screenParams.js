@@ -409,6 +409,15 @@ const ciclo = param('ciclo',
 // funções, vínculos e acessos. A busca pelo nome nunca vai para o endereço.
 const umDe = (campo, valores) => param(campo, (raw) => (valores.includes(raw) ? raw : null), (v) => (valores.includes(v) ? v : null));
 const situacaoEquipe = param('situacao', (raw) => (raw === 'desligados' ? 'desligados' : 'ativos'), (v) => (v === 'desligados' ? 'desligados' : null));
+// Tela Contratos (spec 2026-11-28-contratos-e-configuracoes): o que a tabela
+// mostra (contratos ou freepass; ausente é tudo) e a modalidade, conferida
+// contra as da academia (ctx.modalidades, os ids).
+const tipoContrato = umDe('tipoContrato', ['contratos', 'freepass']);
+const modalidadeContrato = param(
+  'modalidadeContrato',
+  (raw, ctx) => ((ctx.modalidades || []).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.modalidades || []).includes(v) ? v : null),
+);
 
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
@@ -428,6 +437,8 @@ const TABELA = {
     funcao: umDe('funcao', FUNCOES),
     vinculo: umDe('vinculo', VINCULOS.map((v) => v.id)),
     acesso: umDe('acesso', ACESSOS),
+    tipo: tipoContrato,
+    mod: modalidadeContrato,
   },
   relatorios: {
     mes: soNoModoMes(mes),
