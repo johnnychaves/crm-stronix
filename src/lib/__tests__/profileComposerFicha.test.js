@@ -70,22 +70,27 @@ afterEach(async () => {
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const caixa = () => document.querySelector('#composer-text');
+// Desenho B (27/11/2026): o compositor fica sempre aberto, e gravar ou cancelar
+// volta para a Anotação com a caixa vazia. O cabeçalho da ficha também tem
+// botões de contato: os modos moram na seção do compositor.
+const modo = (texto) => [...document.querySelectorAll('section[aria-label="Registrar"] button')].find((b) => b.textContent.trim() === texto);
+const naAnotacao = () => modo('Anotação')?.getAttribute('aria-pressed') === 'true';
 async function digitar(valor) {
   const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
   await act(async () => { set.call(caixa(), valor); caixa().dispatchEvent(new Event('input', { bubbles: true })); });
 }
 
 describe('o compositor na ficha', () => {
-  it('abre fechado, numa linha, e a linha abre a Anotação', async () => {
+  it('abre já aberto na Anotação, sem a linha fechada e sem roubar o foco', async () => {
     await montar();
-    expect(caixa()).toBeNull();
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
     expect(caixa()).not.toBeNull();
+    expect(naAnotacao()).toBe(true);
+    expect(botao('Registrar o que aconteceu com Lucas')).toBeNull();
+    expect(document.activeElement).not.toBe(caixa());
   });
 
   it('o texto digitado sobrevive à ida a Contratos e à volta', async () => {
     await montar();
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
     await digitar('Pediu para ligar sexta');
     await trocarAba('contratos');
     expect(caixa()).toBeNull();
@@ -93,22 +98,21 @@ describe('o compositor na ficha', () => {
     expect(caixa().value).toBe('Pediu para ligar sexta');
   });
 
-  it('a Ligação grava pelo gravador dela, com o texto, e fecha o compositor vazio', async () => {
+  it('a Ligação grava pelo gravador dela, com o texto, e volta para a Anotação vazia', async () => {
     await montar();
-    await clicar(botao('Ligação'));
+    await clicar(modo('Ligação'));
     await digitar('Não atendeu');
     await clicar(botao('Registrar ligação'));
     expect(logInteraction).toHaveBeenCalledTimes(1);
     expect(logInteraction.mock.calls[0][3]).toMatchObject({ text: '📞 Ligação: Não atendeu', type: 'note' });
-    expect(caixa()).toBeNull();
-    await clicar(botao('Ligação'));
+    expect(naAnotacao()).toBe(true);
+    await clicar(modo('Ligação'));
     expect(caixa().value).toBe('');
   });
 
   it('se a gravação falha, o texto fica na caixa', async () => {
     logInteraction.mockRejectedValueOnce(new Error('sem rede'));
     await montar();
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
     await digitar('Vai pensar');
     await clicar(botao('Registrar anotação'));
     expect(toast.error).toHaveBeenCalled();
@@ -139,7 +143,6 @@ describe('o compositor na ficha', () => {
     let terminar;
     logInteraction.mockImplementationOnce(() => new Promise((r) => { terminar = r; }));
     await montar();
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
     await digitar('Vai pensar');
     const ctrlEnter = async () => {
       await act(async () => { caixa().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })); });
@@ -148,9 +151,9 @@ describe('o compositor na ficha', () => {
     await ctrlEnter();
     expect(logInteraction).toHaveBeenCalledTimes(1);
     expect(caixa().readOnly).toBe(true);
-    expect(botao('Ligação').disabled).toBe(true);
+    expect(modo('Ligação').disabled).toBe(true);
     await act(async () => { terminar(); });
-    expect(caixa()).toBeNull();
+    expect(caixa().value).toBe('');
   });
 
   it('o Reativar lead com o compositor aberto na Ligação não fecha nem troca o modo', async () => {
@@ -160,7 +163,7 @@ describe('o compositor na ficha', () => {
       funnels: [{ id: 'f1', name: 'Comercial', isDefault: true }],
       statuses: [{ id: 's1', funnelId: 'f1', name: 'Novo', order: 0 }, { id: 's2', funnelId: 'f1', name: 'Contato', order: 1 }],
     });
-    await clicar(botao('Ligação'));
+    await clicar(modo('Ligação'));
     await digitar('Resumo pela metade');
     await clicar(botao('Reativar lead'));
     await clicar(botao('Contato'));
@@ -168,39 +171,37 @@ describe('o compositor na ficha', () => {
     await clicar(reativar);
     expect(logInteraction).toHaveBeenCalledTimes(1);
     expect(caixa().value).toBe('Resumo pela metade');
-    expect(botao('Ligação').getAttribute('aria-pressed')).toBe('true');
+    expect(modo('Ligação').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('o foco segue o compositor: Agendar e Mudar fase pela linha fechada, e a volta à linha depois de registrar', async () => {
+  it('o foco segue o compositor: Agendar e Mudar fase, a volta à Anotação e a caixa depois de registrar', async () => {
     await montar('timeline', {
       funnels: [{ id: 'f1', name: 'Comercial', isDefault: true }],
       statuses: [{ id: 's1', funnelId: 'f1', name: 'Novo', order: 0 }, { id: 's2', funnelId: 'f1', name: 'Contato', order: 1 }],
     });
-    await clicar(botao('Agendar'));
+    await clicar(modo('Agendar'));
     expect(document.activeElement.textContent).toBe('O que você quer agendar?');
     await clicar(botao('Cancelar'));
-    expect(document.activeElement).toBe(botao('Registrar o que aconteceu com Lucas'));
+    expect(naAnotacao()).toBe(true);
+    expect(document.activeElement).toBe(caixa());
 
-    await clicar(botao('Mudar fase'));
+    await clicar(modo('Mudar fase'));
     expect(document.activeElement.textContent).toBe('Nova fase');
     await clicar(botao('Cancelar'));
+    expect(document.activeElement).toBe(caixa());
 
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
     await digitar('Vai pensar');
     await act(async () => { caixa().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })); });
-    expect(caixa()).toBeNull();
-    expect(document.activeElement).toBe(botao('Registrar o que aconteceu com Lucas'));
+    expect(caixa().value).toBe('');
+    expect(document.activeElement).toBe(caixa());
   });
 });
 
 // Cada modo do compositor grava pelo gravador da ficha, com o que a pessoa
-// escolheu ou escreveu, e o compositor fecha depois de gravar.
+// escolheu ou escreveu, e o compositor volta para a Anotação depois de gravar.
 describe('o compositor grava pela ficha', () => {
   const comeca = (prefixo) => [...document.querySelectorAll('button')]
     .find((b) => b.textContent.replace(/^\d+/, '').trim().startsWith(prefixo)) || null;
-  const linhaFechada = () => botao('Registrar o que aconteceu com Lucas');
-  // O cabeçalho da ficha também tem um botão WhatsApp: o do compositor mora na seção dele.
-  const modo = (texto) => [...document.querySelectorAll('section[aria-label="Registrar"] button')].find((b) => b.textContent.trim() === texto);
   let abrirJanela;
   beforeEach(() => {
     abrirJanela = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -213,15 +214,14 @@ describe('o compositor grava pela ficha', () => {
     vi.useRealTimers();
   });
 
-  it('Anotação: grava "Obs: texto." e fecha', async () => {
+  it('Anotação: grava "Obs: texto." e a caixa esvazia', async () => {
     await montar();
-    await clicar(linhaFechada());
     await digitar('Vai pensar');
     await clicar(botao('Registrar anotação'));
     expect(logInteraction).toHaveBeenCalledTimes(1);
     expect(logInteraction.mock.calls[0][3]).toEqual({ text: 'Obs: Vai pensar.', type: 'note' });
-    expect(caixa()).toBeNull();
-    expect(linhaFechada()).not.toBeNull();
+    expect(caixa().value).toBe('');
+    expect(naAnotacao()).toBe(true);
   });
 
   it('WhatsApp: abre o WhatsApp do lead com o texto e registra o envio', async () => {
@@ -231,7 +231,7 @@ describe('o compositor grava pela ficha', () => {
     await clicar(botao('Enviar pelo WhatsApp'));
     expect(abrirJanela).toHaveBeenCalledWith('https://wa.me/5511988887777?text=Oi%2C%20Lucas', '_blank', 'noopener,noreferrer');
     expect(logInteraction.mock.calls[0][3]).toEqual({ text: '📲 Mensagem WhatsApp enviada: Oi, Lucas', type: 'note' });
-    expect(caixa()).toBeNull();
+    expect(naAnotacao()).toBe(true);
   });
 
   it('WhatsApp de um menor: a mensagem vai para o responsável', async () => {
@@ -267,7 +267,7 @@ describe('o compositor grava pela ficha', () => {
 
   it('Agendar: do tipo até o Confirmar, grava o agendamento e fecha', async () => {
     await montar();
-    await clicar(botao('Agendar'));
+    await clicar(modo('Agendar'));
     await clicar(comeca('Mensagem'));
     await clicar(comeca('Hoje'));
     await clicar(botao('Confirmar agendamento'));
@@ -281,7 +281,7 @@ describe('o compositor grava pela ficha', () => {
     expect(payload).toMatchObject({ type: 'note', volumeKind: 'mensagem' });
     expect(patch.nextFollowUp.getHours()).toBe(18);
     expect(document.body.textContent).not.toContain('Passos do agendamento');
-    expect(linhaFechada()).not.toBeNull();
+    expect(naAnotacao()).toBe(true);
   });
 
   it('Mudar fase: da fase até o Mover, grava a mudança e fecha', async () => {
@@ -289,12 +289,12 @@ describe('o compositor grava pela ficha', () => {
       funnels: [{ id: 'f1', name: 'Comercial', isDefault: true }],
       statuses: [{ id: 's1', funnelId: 'f1', name: 'Novo', order: 0 }, { id: 's2', funnelId: 'f1', name: 'Contato', order: 1 }],
     });
-    await clicar(botao('Mudar fase'));
+    await clicar(modo('Mudar fase'));
     await clicar(comeca('Contato'));
     await clicar(botao('Mover para Contato'));
     expect(logInteraction).toHaveBeenCalledTimes(1);
     expect(logInteraction.mock.calls[0][3]).toMatchObject({ text: 'Fase alterada para [Contato].', type: 'status_change' });
     expect(logInteraction.mock.calls[0][4]).toMatchObject({ status: 'Contato' });
-    expect(linhaFechada()).not.toBeNull();
+    expect(naAnotacao()).toBe(true);
   });
 });

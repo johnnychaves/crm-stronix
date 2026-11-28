@@ -397,3 +397,22 @@ describe('ContextCard: rascunho e gravação lenta', () => {
     expect(onSave).toHaveBeenCalledWith('tags', ['Quer treinar à noite', 'vip'], ['Quer treinar à noite']);
   });
 });
+
+// Desenho B (27/11/2026): na coluna lateral da Linha do tempo, cada campo é uma
+// linha, com o rótulo à esquerda e o valor à direita, e a edição é a mesma.
+describe('o Contexto comercial na lateral', () => {
+  it('cada campo vira uma linha de rótulo e valor, e continua editável', async () => {
+    await montar({ lateral: true });
+    const dor = campo('Dor');
+    expect(dor).not.toBeNull();
+    expect(dor.className).toContain('grid-cols-[92px_minmax(0,1fr)]');
+    expect(dor.className).not.toContain('border-l');
+    expect(campo('Observação').className).toContain('grid-cols-[92px_minmax(0,1fr)]');
+  });
+
+  it('sem a variante, a grade de antes continua', async () => {
+    await montar();
+    expect(campo('Dor').className).toContain('border-l');
+  });
+});
+

@@ -58,6 +58,10 @@ export function ProfileComposer({
   open, mode, onOpen, onClose,
   drafts = EMPTY_DRAFTS, onDrafts,
   appUser, firstName, whatsappName = null, lastText = null, onGoto = null, stronizapOn = false,
+  // Sempre aberto (desenho B da ficha, 27/11/2026): sem a linha fechada, com
+  // os modos em botões menores, e a caixa só pega o foco quando a pessoa troca
+  // de modo, nunca ao abrir a ficha.
+  alwaysOpen = false,
   canMudarFase = true, loading = false,
   onSubmitText, renderStatus, renderSchedule,
 }) {
@@ -81,6 +85,13 @@ export function ProfileComposer({
     if (wasOpen.current && !open && (!a || a === document.body)) lineRef.current?.focus();
     wasOpen.current = open;
   }, [open]);
+
+  const textRef = useRef(null);
+  const modoAntes = useRef(mode);
+  useEffect(() => {
+    if (alwaysOpen && modoAntes.current !== mode && TEXT_MODES[mode]) textRef.current?.focus();
+    modoAntes.current = mode;
+  }, [alwaysOpen, mode]);
 
   const modes = MODES.filter((m) => m.id !== 'status' || canMudarFase);
   const textMode = TEXT_MODES[mode];
@@ -116,7 +127,7 @@ export function ProfileComposer({
     }
   };
 
-  if (!open) {
+  if (!open && !alwaysOpen) {
     return (
       <section
         aria-label="Registrar"
@@ -152,7 +163,7 @@ export function ProfileComposer({
   const LastIcon = lastText ? (LAST_ICON[lastText.label] || Pencil) : null;
   return (
     <section aria-label="Registrar" className="rounded-2xl border border-border bg-card p-[18px] shadow-card">
-      <div role="group" aria-label="Tipo de registro" className={cn('grid grid-cols-2 gap-2.5 sm:grid-cols-3', modes.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-5')}>
+      <div role="group" aria-label="Tipo de registro" className={alwaysOpen ? 'flex flex-wrap gap-1.5' : cn('grid grid-cols-2 gap-2.5 sm:grid-cols-3', modes.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-5')}>
         {modes.map((m) => {
           const on = mode === m.id;
           const c = COLOR[m.color];
@@ -164,13 +175,15 @@ export function ProfileComposer({
               disabled={loading}
               onClick={() => onOpen(m.id)}
               className={cn(
-                'flex h-[50px] items-center gap-2.5 whitespace-nowrap rounded-[15px] border px-3 text-[14.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
+                alwaysOpen
+                  ? 'flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-2.5 pr-3 text-[13.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60'
+                  : 'flex h-[50px] items-center gap-2.5 whitespace-nowrap rounded-[15px] border px-3 text-[14.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
                 'focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 on ? cn(c.on, 'shadow-card') : cn('border-border bg-card text-slate-700 dark:text-slate-200', c.hover)
               )}
             >
-              <span className={cn('grid size-8 flex-none place-items-center rounded-[11px]', on ? (c.onTile || 'bg-white/20 text-white') : c.tile)}>
-                <m.Icon size={17} aria-hidden="true" />
+              <span className={cn('grid flex-none place-items-center', alwaysOpen ? 'size-6 rounded-[8px]' : 'size-8 rounded-[11px]', on ? (c.onTile || 'bg-white/20 text-white') : c.tile)}>
+                <m.Icon size={alwaysOpen ? 14 : 17} aria-hidden="true" />
               </span>
               {m.label}
             </button>
@@ -234,7 +247,8 @@ export function ProfileComposer({
             <label htmlFor="composer-text" className="sr-only">{textMode.label}</label>
             <textarea
               id="composer-text"
-              autoFocus
+              ref={textRef}
+              autoFocus={!alwaysOpen}
               rows={4}
               readOnly={loading}
               value={draft}
@@ -265,7 +279,8 @@ export function ProfileComposer({
                 <span className="truncate">Registrando como {appUser?.name || 'você'}</span>
               </span>
               <span className="hidden text-[12px] text-muted-foreground sm:inline">{textMode.keys}</span>
-              <Btn kind="soft" onClick={tryClose} disabled={loading}>Cancelar</Btn>
+              {/* Sempre aberto, não há o que fechar: o botão só aparece com texto, para descartar. */}
+              {(!alwaysOpen || dirty) && <Btn kind="soft" onClick={tryClose} disabled={loading}>{alwaysOpen ? 'Descartar' : 'Cancelar'}</Btn>}
               <Btn kind="brand" icon={<Check size={13} />} onClick={submit} disabled={loading}>{mode === 'whatsapp' && via === 'stronizap' ? 'Abrir no Stronizap' : textMode.submit}</Btn>
             </div>
           </>

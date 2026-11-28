@@ -378,4 +378,22 @@ describe('ProfileComposer, travas e textos', () => {
     await clicar(botao('Conversar'));
     expect(botao('Anotação').className).toMatch(/dark:hover:/);
   });
+
+  it('sempre aberto: sem a linha fechada e sem roubar o foco ao abrir, e trocar de modo leva o foco à caixa', async () => {
+    await montar({ alwaysOpen: true, inicial: { open: true, mode: 'note' } });
+    expect(botao('Registrar o que aconteceu com Rafael')).toBeNull();
+    expect(caixa()).not.toBeNull();
+    expect(document.activeElement).not.toBe(caixa());
+    await clicar(botao('Ligação'));
+    expect(document.activeElement).toBe(caixa());
+  });
+
+  it('sempre aberto: o Descartar só aparece com texto, e o Cancelar some', async () => {
+    await montar({ alwaysOpen: true, inicial: { open: true, mode: 'note' } });
+    expect(botao('Cancelar')).toBeNull();
+    expect(botao('Descartar')).toBeNull();
+    await digitar(caixa(), 'Vai pensar');
+    expect(botao('Descartar')).not.toBeNull();
+  });
 });
+
