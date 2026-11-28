@@ -89,6 +89,20 @@ describe('o compositor na ficha', () => {
     expect(document.activeElement).not.toBe(caixa());
   });
 
+  it('o Agendar e o Mudar fase ganham a largura toda: o contexto sai no computador e volta com a Anotação', async () => {
+    await montar();
+    const coluna = () => document.querySelector('[data-slot="context-column"]');
+    expect(coluna().className).not.toContain('lg:hidden');
+    await clicar(modo('Agendar'));
+    expect(coluna().className).toContain('lg:hidden');
+    expect(coluna().parentElement.className).not.toContain('lg:grid-cols-');
+    await clicar(modo('Mudar fase'));
+    expect(coluna().className).toContain('lg:hidden');
+    await clicar(modo('Anotação'));
+    expect(coluna().className).not.toContain('lg:hidden');
+    expect(coluna().parentElement.className).toContain('lg:grid-cols-');
+  });
+
   it('o texto digitado sobrevive à ida a Contratos e à volta', async () => {
     await montar();
     await digitar('Pediu para ligar sexta');

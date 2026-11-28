@@ -194,6 +194,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Anotação, em vez de esconder a caixa.
   const [composer, setComposer] = useState({ open: true, mode: 'note' });
   const [composerDrafts, setComposerDrafts] = useState(EMPTY_DRAFTS);
+  const wizardOpen = composer.mode === 'schedule' || composer.mode === 'status';
   // O Remarcar do "A seguir" abre o Agendar já no tipo do item, e `n` remonta o
   // assistente a cada Remarcar. O cartão do freepass abre também na modalidade
   // e, no "Agendar" da vaga livre, preso ao freepass (`freepassId`, o modo
@@ -1555,8 +1556,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
              no topo, e a caixa de registro e o histórico ganham a largura. No
              código o contexto vem antes, para o celular e o leitor de tela o
              encontrarem primeiro, como antes. */}
-         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1">
+         {/* O Agendar e o Mudar fase são assistentes em passos e precisam da
+             largura toda: com um deles aberto, o contexto sai da tela no
+             computador e volta quando o modo fecha (pedido do Johnny, 28/11/2026). */}
+         <div className={cn('grid items-start gap-4', !wizardOpen && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
+          <div data-slot="context-column" className={cn('min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1', wizardOpen && 'lg:hidden')}>
           <ContextCard
             lead={lead}
             sources={sources}
