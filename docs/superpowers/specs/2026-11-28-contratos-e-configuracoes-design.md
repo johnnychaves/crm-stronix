@@ -43,11 +43,11 @@ Com o módulo, o trilho é o da proposta A: sempre aberto, sem grupo recolhível
   - **Agendamento**: com o módulo, ele fica vazio.
 - **Contratos** leva o selo Novo até 28/12/2026.
 - **Endereços novos** em `SETTINGS_SECTIONS`: `contratos`, `modalidades`, `etiquetas`, `origens`, `perdas` e `dores`. Quem chega a `/configuracoes` sem seção cai em Equipe & acessos, como hoje.
-- **Endereços antigos, com o módulo**, levam ao lugar novo com replace:
-  - `/configuracoes/catalogos` vai para `etiquetas`;
-  - `/configuracoes/agenda` vai para `modalidades`;
-  - `/configuracoes/visao-geral` vai para `equipe`;
-  - `/configuracoes/plano-e-faturas` vai para a tela `/plano-e-faturas`.
+- **Endereços antigos, com o módulo**, abrem a seção nova, sem reescrever o endereço. É a regra do `settingsSection`, e o endereço se acerta no primeiro clique do trilho:
+  - `/configuracoes/catalogos` abre Etiquetas;
+  - `/configuracoes/agenda` abre Modalidades e unidades;
+  - `/configuracoes/visao-geral` abre Equipe & acessos;
+  - `/configuracoes/plano-e-faturas` continua abrindo o Plano & faturas, só que fora do trilho.
 
   Sem o módulo, os endereços novos caem na seção padrão.
 - **Tabela do trilho.** `settingsRail.js` ganha uma segunda tabela, a do Stronix 2.0, e uma função que escolhe a tabela pelo módulo. O `settingsRail.test.js` cobra as duas contra `SETTINGS_SECTIONS`.
