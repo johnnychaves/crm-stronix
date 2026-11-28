@@ -292,10 +292,24 @@ function buildSetupState({
   };
 }
 
-// Os números do trilho: os da pendência de cada seção mais as indicações sem
-// dono, que a view conta à parte (vêm dos leads, não do setup).
-function railCounts(setup, pendingOwners = 0) {
-  return pendingOwners > 0 ? { ...setup.counts, 'referral-owners': pendingOwners } : setup.counts;
+// No trilho do Stronix 2.0 os catálogos e o Agendamento viraram itens próprios:
+// a pendência de catálogo conta no catálogo dela (focusId), a de Planos em
+// Contratos e a de Agendamento em Modalidades e unidades.
+const ITEM_2 = { plans: 'contratos' };
+function sectionDois(p) {
+  if (p.section === 'catalogs') return ITEM_2[p.focusId] || p.focusId;
+  if (p.section === 'sched') return 'modalidades';
+  return p.section;
+}
+
+// Os números do trilho: os da pendência de cada seção (ou de cada item, com
+// `dois`, o trilho do Stronix 2.0) mais as indicações sem dono, que a view
+// conta à parte (vêm dos leads, não do setup).
+function railCounts(setup, pendingOwners = 0, dois = false) {
+  const base = dois
+    ? setup.pendings.reduce((acc, p) => { const k = sectionDois(p); acc[k] = (acc[k] || 0) + p.count; return acc; }, {})
+    : setup.counts;
+  return pendingOwners > 0 ? { ...base, 'referral-owners': pendingOwners } : base;
 }
 
 /**

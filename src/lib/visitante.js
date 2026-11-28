@@ -17,7 +17,7 @@ const qtyOf = (n) => {
 const fold = (s) => String(s || '').trim().toLocaleLowerCase('pt-BR');
 const ddmm = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
-// Os tipos que o gestor cadastra em Configurações → Agendamento, gravados em
+// Os tipos que o gestor cadastra em Configurações → Contratos, gravados em
 // stronix_config/general.freepassTypes. Descarta o que não fecha e deixa um
 // padrão só por modalidade (o primeiro ativo), que é o que a ponte do Stronizap
 // usa na entrega 2.
