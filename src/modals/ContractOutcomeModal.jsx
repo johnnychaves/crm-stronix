@@ -12,6 +12,8 @@ import {
 } from '../lib/contracts.js';
 import { commitContractPatch } from '../lib/contractsWrites.js';
 import { inUseReplacementOf } from '../lib/contractsTab.js';
+import { passouDoLimiteNaReativacao, passouDoLimiteTexto, restaTrancamentoTexto, trancamentoDisponivel } from '../lib/contratosRegras.js';
+import { isGestor } from '../lib/acesso.js';
 import { calendarDaysBetween, daysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -74,6 +76,8 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   const [dateStr, setDateStr] = useState(toDateInputValue(new Date()));
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState('');
+  // Motivo do gestor para trancar acima do limite do contrato.
+  const [limitReason, setLimitReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // A renovação desfeita que foi confirmada. Enquanto grava, a escrita local já
   // chega à ficha, que passa ao modal o contrato de volta: sem isto, o título e
@@ -130,6 +134,17 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
     ? Math.max(0, daysBetween(pausedAt, when) || 0)
     : 0;
 
+  // A regra de trancamento do contrato vendido (spec 2026-11-28, seção 5). No
+  // limite (sem dia ou sem vez sobrando), o consultor fica barrado e o gestor
+  // passa só com o motivo, que vai para a linha do tempo. O contrato que não
+  // tranca é recusado para todos. Sem regra, nada muda. O Reativar nunca
+  // bloqueia: quando a pausa passou do limite, o texto diz quanto.
+  const trancamento = action === 'trancar' ? trancamentoDisponivel(contract, new Date()) : null;
+  const restaTexto = trancamento?.pode ? restaTrancamentoTexto(trancamento) : null;
+  const podeLiberar = Boolean(trancamento && !trancamento.pode && trancamento.regra.permite && isGestor(appUser));
+  const barrado = Boolean(trancamento && !trancamento.pode && !(podeLiberar && limitReason.trim()));
+  const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
+
   const preview = (() => {
     if (undo) {
       // O contrato renovado pode já ter vencido, quando a renovação começaria
@@ -148,9 +163,10 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
       const base = pausedDays > 0
         ? `${pausedDays} ${pausedDays === 1 ? 'dia parado' : 'dias parados'}: o término vai de ${fmtDate(endsAt)} para ${fmtDate(novo.newEndsAt)}.`
         : 'Nenhum dia parado: a vigência segue igual.';
+      const limite = passouNaReativacao > 0 ? ` ${passouDoLimiteTexto(passouNaReativacao)}` : '';
       // O fim novo passa do início da renovação: os dois valem juntos nesse trecho.
       const cruza = nextStart && novo.newEndsAt && novo.newEndsAt.getTime() >= nextStart.getTime();
-      return cruza ? `${base} ${renovacao} começa em ${fmtDate(nextStart)} do mesmo jeito, e os dois contratos valem juntos até ${fmtDate(novo.newEndsAt)}.` : base;
+      return cruza ? `${base} ${renovacao} começa em ${fmtDate(nextStart)} do mesmo jeito, e os dois contratos valem juntos até ${fmtDate(novo.newEndsAt)}.${limite}` : `${base}${limite}`;
     }
     if (action === 'trancar') {
       const base = 'A vigência congela nesta data. Quando reativar, o término anda para frente pelos dias parados, e o cliente não perde o que pagou.';
@@ -181,6 +197,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   const handleConfirm = async () => {
     if (!when) { toast.warning('Informe a data.'); return; }
     if (cfg.reasons && !reason) { toast.warning('Escolha o motivo.'); return; }
+    if (barrado) return;
 
     setSubmitting(true);
     if (undo) setSentUndo(undo);
@@ -196,6 +213,12 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
       // contrato ligado do batch: desfeita a renovação que encurtou o contrato
       // renovado, o fim de antes volta a ele; cancelado o contrato em uso, a
       // renovação marcada perde a marca de emendada (nextPatch).
+      // O motivo do gestor e o quanto a pausa passou do limite vão depois do
+      // texto de sempre: o contractEventOf lê o plano até o " — " e não muda.
+      const passouAoReativar = action === 'reativar' && !undo ? passouDoLimiteNaReativacao(contract, built.pausedDays) : 0;
+      const limiteTexto = action === 'trancar' && trancamento && !trancamento.pode
+        ? ` Acima do limite de trancamento: ${limitReason.trim()}.`
+        : passouAoReativar > 0 ? ` ${passouDoLimiteTexto(passouAoReativar)}` : '';
       await commitContractPatch({
         db,
         lead,
@@ -203,7 +226,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
         contractId: contract ? contract.id : lead?.currentContractId,
         contractPatch: built.contractPatch,
         leadPatch: built.leadPatch,
-        interactionText: built.interactionText,
+        interactionText: `${built.interactionText}${limiteTexto}`,
         linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? next.id : null),
         linkedContractPatch: undo?.previousPatch || built.nextPatch || null
       });
@@ -303,6 +326,31 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
             </div>
           )}
 
+          {trancamento && !trancamento.pode && (
+            <div className="rounded-[10px] bg-amber-50 px-3 py-2.5 text-[12.5px] leading-[1.5] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              <p className="font-semibold">{trancamento.motivo}</p>
+              {podeLiberar && <p className="mt-0.5">Como gestor, você pode passar do limite explicando o motivo.</p>}
+            </div>
+          )}
+          {podeLiberar && (
+            <div>
+              <label htmlFor="contract-limit-reason" className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 block mb-2">
+                Motivo para passar do limite
+              </label>
+              <input
+                id="contract-limit-reason"
+                value={limitReason}
+                onChange={e => setLimitReason(e.target.value)}
+                placeholder="Vai para a linha do tempo da ficha."
+                autoComplete="off"
+                className="h-10 w-full rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition"
+              />
+            </div>
+          )}
+          {restaTexto && (
+            <p className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">{restaTexto}</p>
+          )}
+
           <p className="text-[12px] leading-[1.5] text-slate-600 dark:text-slate-300 text-pretty rounded-[10px] bg-slate-50 dark:bg-white/[0.03] px-3 py-2.5">
             {preview}
           </p>
@@ -318,7 +366,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={submitting}
+            disabled={submitting || barrado}
             className={cn(
               'inline-flex items-center gap-2 h-[38px] px-4 rounded-[10px] text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50',
               tone.btn

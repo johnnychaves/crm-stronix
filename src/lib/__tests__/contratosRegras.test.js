@@ -6,6 +6,8 @@ import { describe, it, expect } from 'vitest';
 import {
   TIPOS_CONTRATO, tipoDoPlano, regraDeTrancamento, parcelasNoCartao, trancamentoTexto, parcelamentoTexto,
   duracaoTexto, rascunhoDoPlano, problemaDoContrato, planoDoRascunho, linhasDeContratos,
+  regraDoContrato, trancamentoDisponivel, restaTrancamentoTexto, avisoDoTrancado, passouDoLimiteNaReativacao,
+  parcelasAvisoTexto,
 } from '../contratosRegras.js';
 
 const planoNovo = (over = {}) => ({ ...rascunhoDoPlano(null), name: 'Clube+ Start', value: '1.308,00', durationMonths: '12', ...over });
@@ -112,5 +114,72 @@ describe('linhas da tabela', () => {
     expect(r.contratos.map((p) => p.id)).toEqual(['c']);
     expect(r.freepass.map((t) => t.id)).toEqual(['f1']);
     expect(r.contagem).toEqual({ todos: 2, contratos: 1, freepass: 1 });
+  });
+});
+
+// PR 3: a regra copiada para o contrato vendido (trancamentoRegra) e o que
+// resta dela. Os dias usados seguem a conta que o Reativar grava
+// (buildContractResume): o pausedDaysTotal mais os dias da pausa aberta até o
+// início do dia de hoje.
+describe('trancamento do contrato vendido', () => {
+  const D = (y, m, d, hh = 0) => new Date(y, m - 1, d, hh);
+  const hoje = D(2026, 12, 10, 15);
+  const regra = { permite: true, maxDias: 90, maxVezes: 2 };
+
+  it('contrato sem regra tranca sem limite, como antes', () => {
+    expect(regraDoContrato({})).toEqual({ permite: true, maxDias: null, maxVezes: null });
+    const d = trancamentoDisponivel({ status: 'ativo', pausedDaysTotal: 400, pauseHistory: [{}, {}, {}] }, hoje);
+    expect(d).toMatchObject({ pode: true, motivo: null, diasRestantes: null, vezesRestantes: null, passouDias: 0 });
+    expect(restaTrancamentoTexto(d)).toBeNull();
+    expect(avisoDoTrancado(d)).toBeNull();
+  });
+
+  it('soma o que já parou e a pausa aberta, e conta as vezes pelo histórico', () => {
+    const ativo = { status: 'ativo', trancamentoRegra: regra, pausedDaysTotal: 30, pauseHistory: [{}] };
+    expect(trancamentoDisponivel(ativo, hoje)).toMatchObject({ diasUsados: 30, vezesUsadas: 1, diasRestantes: 60, vezesRestantes: 1, pode: true });
+    expect(restaTrancamentoTexto(trancamentoDisponivel(ativo, hoje))).toBe('Restam 60 dias e 1 vez de trancamento.');
+    const trancado = { ...ativo, status: 'trancado', pausedAt: D(2026, 11, 30) };
+    expect(trancamentoDisponivel(trancado, hoje)).toMatchObject({ diasUsados: 40, vezesUsadas: 2, diasRestantes: 50, vezesRestantes: 0 });
+    expect(avisoDoTrancado(trancamentoDisponivel(trancado, hoje))).toEqual({ texto: 'Restam 50 dias de trancamento', alerta: false });
+  });
+
+  it('o trancado que passou do limite avisa em alerta, e no dia do limite diz que chegou', () => {
+    const base = { status: 'trancado', trancamentoRegra: regra, pausedDaysTotal: 80, pauseHistory: [] };
+    expect(avisoDoTrancado(trancamentoDisponivel({ ...base, pausedAt: D(2026, 11, 30) }, hoje))).toEqual({ texto: 'Chega ao limite de trancamento hoje', alerta: false });
+    expect(avisoDoTrancado(trancamentoDisponivel({ ...base, pausedAt: D(2026, 11, 27) }, hoje))).toEqual({ texto: 'Passou do limite de trancamento há 3 dias', alerta: true });
+    expect(avisoDoTrancado(trancamentoDisponivel({ ...base, pausedAt: D(2026, 11, 29) }, hoje))).toEqual({ texto: 'Passou do limite de trancamento há 1 dia', alerta: true });
+    expect(avisoDoTrancado(trancamentoDisponivel({ ...base, pausedAt: D(2026, 12, 1) }, hoje))).toEqual({ texto: 'Resta 1 dia de trancamento', alerta: false });
+  });
+
+  it('barra quando não sobra dia ou vez, e quando o contrato não tranca', () => {
+    const semDias = { status: 'ativo', trancamentoRegra: regra, pausedDaysTotal: 90, pauseHistory: [{}] };
+    expect(trancamentoDisponivel(semDias, hoje)).toMatchObject({ pode: false, motivo: 'Este contrato já usou os 90 dias de trancamento.' });
+    const semVezes = { status: 'ativo', trancamentoRegra: regra, pausedDaysTotal: 10, pauseHistory: [{}, {}] };
+    expect(trancamentoDisponivel(semVezes, hoje)).toMatchObject({ pode: false, motivo: 'Este contrato já usou as 2 vezes de trancamento.' });
+    const umaVez = { status: 'ativo', trancamentoRegra: { permite: true, maxDias: null, maxVezes: 1 }, pauseHistory: [{}] };
+    expect(trancamentoDisponivel(umaVez, hoje)).toMatchObject({ pode: false, motivo: 'Este contrato já usou a vez de trancamento.' });
+    const naoTranca = { status: 'ativo', trancamentoRegra: { permite: false } };
+    expect(trancamentoDisponivel(naoTranca, hoje)).toMatchObject({ pode: false, motivo: 'Este contrato não permite trancamento.' });
+  });
+
+  it('o que resta fala no singular e no plural', () => {
+    const so = (r, usados = {}) => restaTrancamentoTexto(trancamentoDisponivel({ status: 'ativo', trancamentoRegra: r, ...usados }, hoje));
+    expect(so({ permite: true, maxDias: 1, maxVezes: null })).toBe('Resta 1 dia de trancamento.');
+    expect(so({ permite: true, maxDias: null, maxVezes: 2 })).toBe('Restam 2 vezes de trancamento.');
+    expect(so({ permite: true, maxDias: 30, maxVezes: 3 }, { pauseHistory: [{}, {}] })).toBe('Restam 30 dias e 1 vez de trancamento.');
+    expect(so({ permite: false })).toBeNull();
+  });
+
+  it('na reativação, quanto o total passou do limite', () => {
+    const c = { trancamentoRegra: regra, pausedDaysTotal: 70 };
+    expect(passouDoLimiteNaReativacao(c, 20)).toBe(0);
+    expect(passouDoLimiteNaReativacao(c, 25)).toBe(5);
+    expect(passouDoLimiteNaReativacao({ pausedDaysTotal: 500 }, 30)).toBe(0);
+    expect(passouDoLimiteNaReativacao({ trancamentoRegra: { permite: true, maxDias: null, maxVezes: 1 }, pausedDaysTotal: 500 }, 30)).toBe(0);
+  });
+
+  it('o aviso do parcelamento na venda', () => {
+    expect(parcelasAvisoTexto({ parcelasCartao: 12 })).toBe('Pode parcelar em até 12x no cartão');
+    expect(parcelasAvisoTexto({})).toBe('Só à vista');
   });
 });
