@@ -1,0 +1,146 @@
+// A medida das Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas,
+// "Os tipos de meta" e "O acompanhamento"). Recebe os contratos já
+// normalizados (normalizeContracts, de operacional/base.js), os títulos pagos
+// do mês e o instante, e devolve, por meta: o feito, o percentual, se bateu, o
+// ritmo, o acumulado por dia (faturamento e receita) e a parte de cada pessoa
+// da divisão. Dinheiro em centavos. Puro, sem leitura.
+//   - Faturamento: o valor de cada venda do mês vezes o percentualMeta da
+//     comissaoRegra (100% sem ela), pela data da venda, como no Gerencial, sem
+//     a importada e sem a que nunca valeu. Por pessoa, quem vendeu
+//     (consultantId do contrato).
+//   - Receita: o recebimento dos títulos pagos no mês, pelo vendedor do
+//     contrato do título.
+//   - Alunos ativos: quem tem contrato vigente no instante (agora, ou o fim do
+//     mês fechado), pela base do Operacional. O trancado não conta. Por pessoa,
+//     o consultantId do contrato vigente mais recente.
+//   - Vendas de um contrato: as vendas do mês daquele plano.
+import { isCurrentMonthKey, monthRange } from '../operacional/month.js';
+import { contractStateAt } from '../operacional/base.js';
+import { neverTookEffect } from '../contracts.js';
+import { saleMoment } from '../gerencial/scope.js';
+import { comissaoDoContrato } from '../contratosRegras.js';
+import { valorTexto } from './metas.js';
+
+const pad = (n) => String(n).padStart(2, '0');
+
+// O mês contra o instante: em andamento, fechado ou futuro, quantos dias tem e
+// em que dia está.
+export function janelaDoMes(mes, agora = new Date()) {
+  const { start, end } = monthRange(mes);
+  const diasDoMes = new Date(end.getTime() - 1).getDate();
+  const corrente = isCurrentMonthKey(mes, agora);
+  const fechado = !corrente && end <= agora;
+  const futuro = !corrente && start > agora;
+  return {
+    mes,
+    start,
+    end,
+    diasDoMes,
+    corrente,
+    fechado,
+    futuro,
+    corte: corrente ? agora : fechado ? end : start,
+    diaDeHoje: corrente ? agora.getDate() : fechado ? diasDoMes : 0,
+    instante: corrente ? agora : fechado ? new Date(end.getTime() - 1) : null,
+    hojeIso: corrente ? `${mes}-${pad(agora.getDate())}` : null,
+  };
+}
+
+const vendasDoMes = (contratos, j) => (contratos || []).filter((c) => {
+  if (c.imported || neverTookEffect(c)) return false;
+  const quando = saleMoment(c);
+  return Boolean(quando) && quando >= j.start && quando < j.corte;
+});
+const centavosDe = (c) => Math.round((Number(c.value) || 0) * 100);
+
+// Os pedaços de cada tipo: { dia, valor, userId }.
+function itensDaMeta(meta, j, { contratos, titulos }) {
+  if (meta.tipo === 'faturamento') {
+    return vendasDoMes(contratos, j).map((c) => ({
+      dia: saleMoment(c).getDate(),
+      valor: Math.round((centavosDe(c) * comissaoDoContrato(c).percentualMeta) / 100),
+      userId: c.consultantId,
+    }));
+  }
+  if (meta.tipo === 'vendas_contrato') {
+    return vendasDoMes(contratos, j).filter((c) => c.planId === meta.planoId)
+      .map((c) => ({ dia: saleMoment(c).getDate(), valor: 1, userId: c.consultantId }));
+  }
+  if (meta.tipo === 'receita') {
+    const porId = new Map((contratos || []).map((c) => [c.id, c]));
+    return (titulos || [])
+      .filter((t) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${j.mes}-`)
+        && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
+      .map((t) => ({ dia: Number(t.recebimento.data.slice(8, 10)), valor: Number(t.recebimento.valorCentavos) || 0, userId: porId.get(t.contratoId)?.consultantId }));
+  }
+  if (meta.tipo === 'alunos') {
+    if (!j.instante) return [];
+    const maisRecente = new Map();
+    (contratos || []).forEach((c) => {
+      if (contractStateAt(c, j.instante) !== 'vigente') return;
+      const atual = maisRecente.get(c.personKey);
+      if (!atual || c.startsAt > atual.startsAt) maisRecente.set(c.personKey, c);
+    });
+    return [...maisRecente.values()].map((c) => ({ dia: null, valor: 1, userId: c.consultantId }));
+  }
+  return [];
+}
+
+const pctDe = (feito, alvo) => (alvo > 0 ? feito / alvo : 0);
+
+function medirMeta(meta, j, dados) {
+  const itens = itensDaMeta(meta, j, dados);
+  const feito = itens.reduce((s, i) => s + i.valor, 0);
+  const porPessoa = new Map();
+  itens.forEach((i) => { if (i.userId) porPessoa.set(i.userId, (porPessoa.get(i.userId) || 0) + i.valor); });
+  let porDia = null;
+  if (meta.tipo === 'faturamento' || meta.tipo === 'receita') {
+    const dias = Array(j.diaDeHoje).fill(0);
+    itens.forEach((i) => { if (i.dia >= 1 && i.dia <= j.diaDeHoje) dias[i.dia - 1] += i.valor; });
+    let soma = 0;
+    porDia = dias.map((v) => (soma += v));
+  }
+  const projecao = j.corrente && meta.tipo !== 'alunos' && j.diaDeHoje > 0 ? Math.round((feito / j.diaDeHoje) * j.diasDoMes) : null;
+  const pessoas = (meta.divisao || [])
+    .map((d) => ({ userId: d.userId, alvo: d.alvo, feito: porPessoa.get(d.userId) || 0 }))
+    .sort((a, b) => pctDe(b.feito, b.alvo) - pctDe(a.feito, a.alvo));
+  return {
+    ...meta,
+    feito,
+    pct: pctDe(feito, meta.alvo),
+    batida: meta.alvo > 0 && feito >= meta.alvo,
+    ritmo: projecao == null ? null : { projecao, chega: projecao >= meta.alvo },
+    porDia,
+    pessoas,
+  };
+}
+
+export function medirMetas({ metas, mes, agora = new Date(), contratos, titulos }) {
+  const j = janelaDoMes(mes, agora);
+  return (metas || []).map((m) => medirMeta(m, j, { contratos, titulos }));
+}
+
+// As metas em que a pessoa está na divisão, com a parte dela (o cartão "Suas
+// metas do mês" da Meta diária).
+export const metasDaPessoa = (medidas, userId) => (medidas || [])
+  .map((m) => ({ ...m, parte: m.pessoas.find((p) => p.userId === userId) || null }))
+  .filter((m) => m.parte);
+
+// "Faltam 24 alunos", "Falta 1 venda" ou "Batida", na lista e no cartão.
+export function faltaTexto(m) {
+  if (m.batida) return 'Batida';
+  const falta = Math.max(0, (Number(m.alvo) || 0) - (Number(m.feito) || 0));
+  return `${falta === 1 ? 'Falta' : 'Faltam'} ${valorTexto(m.tipo, falta)}`;
+}
+
+// A pílula do painel. tom: ok (verde), baixo (âmbar) ou neutro.
+export function pilulaDaMeta(m, j) {
+  if (m.batida) return { tom: 'ok', texto: 'Meta batida' };
+  if (j.futuro) return { tom: 'neutro', texto: 'O mês ainda não começou' };
+  if (j.fechado) return { tom: 'baixo', texto: `Fechou em ${Math.floor(m.pct * 100)}% da meta` };
+  if (m.ritmo) {
+    const fecha = valorTexto(m.tipo, m.ritmo.projecao);
+    return m.ritmo.chega ? { tom: 'ok', texto: `No ritmo de bater: ${fecha}` } : { tom: 'baixo', texto: `No ritmo, fecha em ${fecha}` };
+  }
+  return { tom: m.pct >= 0.95 ? 'ok' : 'baixo', texto: faltaTexto(m) };
+}

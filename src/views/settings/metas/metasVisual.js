@@ -15,3 +15,23 @@ export const TOM_DA_META = Object.freeze({
   alunos: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
   vendas_contrato: 'bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
 });
+
+// A cor do anel e da curva de cada tipo: no cartão claro e no painel escuro,
+// mais a da meta batida.
+export const COR_DA_META = Object.freeze({
+  faturamento: '#2B59FF',
+  receita: '#10B981',
+  alunos: '#8B5CF6',
+  vendas_contrato: '#FF6A2B',
+});
+export const COR_NO_ESCURO = Object.freeze({
+  faturamento: '#8FB0FF',
+  receita: '#34D399',
+  alunos: '#A78BFA',
+  vendas_contrato: '#FB923C',
+});
+export const COR_BATIDA = '#10B981';
+export const COR_BATIDA_NO_ESCURO = '#34D399';
+
+// O percentual da meta, arredondado para baixo: 99,6% não vira "100%" sem bater.
+export const pctTexto = (pct) => `${Math.floor((Number(pct) || 0) * 100)}%`;

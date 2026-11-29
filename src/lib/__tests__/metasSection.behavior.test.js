@@ -13,6 +13,7 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 
 const m = vi.hoisted(() => ({ porMes: {} }));
 vi.mock('../metas/metasWrites.js', () => ({ salvarMeta: vi.fn(async () => {}), copiarMesAnterior: vi.fn(async () => {}) }));
+vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),
 }));
@@ -70,7 +71,9 @@ describe('Metas da academia', () => {
     expect(corpo()).toContain('Outubro de 2026');
     expect(corpo()).toContain('Faturamento');
     expect(corpo()).toContain('R$ 60.000,00');
-    expect(corpo()).toContain('Dividida entre 2 consultores: Ana, Bruno');
+    expect(corpo()).toContain('Por consultor');
+    expect(corpo()).toContain('Ana');
+    expect(corpo()).toContain('Bruno');
     await clicar(document.body.querySelector('[aria-label="Mês seguinte"]'));
     expect(corpo()).toContain('Novembro de 2026');
     expect(corpo()).toContain('Nenhuma meta em novembro de 2026.');

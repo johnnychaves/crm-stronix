@@ -431,6 +431,14 @@ const mesDasMetas = param(
   (v, ctx) => (janelaDasMetas(v, ctx) && v !== ctx.currentKey ? v : null),
 );
 
+// A meta escolhida no acompanhamento: só um id das metas do mês aberto
+// (ctx.metaIds). Sem ela, a tela mostra a primeira.
+const metaEscolhida = param(
+  'metaEscolhida',
+  (raw, ctx) => ((ctx.metaIds || []).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
+);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -452,6 +460,7 @@ const TABELA = {
     tipo: tipoContrato,
     mod: modalidadeContrato,
     mes: mesDasMetas,
+    meta: metaEscolhida,
   },
   relatorios: {
     mes: soNoModoMes(mes),

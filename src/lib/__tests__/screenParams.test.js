@@ -766,7 +766,7 @@ describe('período e trilha do plano de carreira (Carreira e perfil)', () => {
 
 describe('Equipe & acessos', () => {
   // Os filtros da tela Contratos dividem a tabela (screenParams.contratos.test.js).
-  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null };
+  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null, metaEscolhida: null };
   it('ausente é ativos e todos; valor de fora cai no padrão', () => {
     expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
     expect(readScreenParams('settings', '?sit=xyz&funcao=dono&vinculo=nada&acesso=talvez'))
@@ -778,6 +778,15 @@ describe('Equipe & acessos', () => {
     expect(v).toEqual({ situacao: 'desligados', funcao: 'professor', vinculo: 'estagio', acesso: 'sem', ...CONTRATOS_PADRAO });
     expect(screenParamsQuery('settings', v)).toBe(q);
     expect(screenParamsQuery('settings', { situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO })).toBe('');
+  });
+});
+
+describe('settings: a meta escolhida nas Metas da academia', () => {
+  const ctx = { currentKey: '2026-11', metaIds: ['meta-aaaaaa', 'meta-bbbbbb'] };
+  it('só vale um id das metas do mês', () => {
+    expect(readScreenParams('settings', '?meta=meta-bbbbbb', ctx).metaEscolhida).toBe('meta-bbbbbb');
+    expect(readScreenParams('settings', '?meta=meta-zzzzzz', ctx).metaEscolhida).toBe(null);
+    expect(screenParamsQuery('settings', { mesMetas: '2026-12', metaEscolhida: 'meta-aaaaaa' }, ctx)).toBe('?mes=2026-12&meta=meta-aaaaaa');
   });
 });
 
