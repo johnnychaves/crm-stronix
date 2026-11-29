@@ -126,6 +126,8 @@ export const RELATORIOS_SUBS = Object.freeze({
 // tabela de sub-telas com o padrão de quem abre sem sub-tela no endereço.
 export const SCREENS = Object.freeze({
   dashboard: tela([], 'Visão geral'),
+  // O Início (spec 2026-11-29-inicio): a primeira tela de todos com o Stronix 2.0.
+  inicio: tela(['inicio'], 'Início', { modulo: MODULES.FALTOSOS }),
   dashOperacional: tela(['visao-geral', 'operacional'], 'Operacional'),
   dashCrm: tela(['visao-geral', 'crm'], 'CRM'),
   dashGerencial: tela(['visao-geral', 'gerencial'], 'Gerencial'),
@@ -410,7 +412,9 @@ export function hrefFor(tenantId, screen, opts = {}) {
   const t = encode(tenantId);
   if (t === null) return null;
   const base = `/${t}`;
-  if (!own(SCREENS, screen) || screen === HOME_SCREEN || screen === 'dashOperacional') return base;
+  // O Operacional tem dois endereços. O link dele é o explícito, porque com o
+  // Início o endereço curto da academia leva ao Início.
+  if (!own(SCREENS, screen) || screen === HOME_SCREEN) return base;
   // Sub-tela fora da tabela some do endereço e a tela abre no padrão dela, do
   // mesmo jeito que a subaba do super-admin cai em visao-geral.
   const subs = SCREENS[screen].subs;
@@ -483,9 +487,15 @@ export function canAccess(screen, appUser) {
 // Tela inicial da sessão, para onde vai quem abre um endereço que não pode
 // ver. A Visão geral para quem a abre; a Meta diária para o professor, que não
 // a abre (docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md).
+// Com o Stronix 2.0, a inicial de todos é o Início (spec 2026-11-29-inicio).
 export function homeScreenFor(appUser) {
+  if (canAccess('inicio', appUser)) return 'inicio';
   return canAccess(HOME_SCREEN, appUser) ? HOME_SCREEN : 'dailyGoal';
 }
+
+// O aviso de endereço desconhecido diz para onde a pessoa foi.
+const NAO_ENCONTRADA = Object.freeze({ inicio: 'nao-encontrada-inicio', dailyGoal: 'nao-encontrada-meta' });
+const notFoundNotice = (appUser) => NAO_ENCONTRADA[homeScreenFor(appUser)] || 'nao-encontrada';
 
 // Avisos da troca de endereço. O App mostra com toast.warning.
 export const ROUTE_NOTICES = Object.freeze({
@@ -493,6 +503,7 @@ export const ROUTE_NOTICES = Object.freeze({
   'nao-liberada': 'Essa tela não está liberada para o seu acesso.',
   'nao-encontrada': 'Não achamos essa tela. Abrimos o Operacional.',
   'nao-encontrada-meta': 'Não achamos essa tela. Abrimos a Meta diária.',
+  'nao-encontrada-inicio': 'Não achamos essa tela. Abrimos o Início.',
 });
 
 const OK = Object.freeze({ kind: 'ok' });
@@ -518,9 +529,7 @@ function blockedNotice(screen, appUser) {
   if (!canOpenScreen(appUser, screen)) return 'nao-liberada';
   // Sem o módulo, a tela não existe para a academia (spec 2026-11-24): o aviso é
   // o de endereço desconhecido.
-  if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) {
-    return homeScreenFor(appUser) === HOME_SCREEN ? 'nao-encontrada' : 'nao-encontrada-meta';
-  }
+  if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return notFoundNotice(appUser);
   return def.gestor || screen === 'professorPerfil' || screen === 'consultorPerfil' ? 'so-gestor' : null;
 }
 
@@ -528,6 +537,9 @@ function blockedNotice(screen, appUser) {
 // tela vem antes da sub-tela: quem não pode ver a tela vai para a inicial com
 // aviso, e não para a tela-mãe de uma seção que ele não abriria.
 function accessRedirect(route, appUser, home, { tenantId = null, search = '' } = {}) {
+  // Com o Início, o endereço curto da academia (onde o login e o Sair caem)
+  // leva a ele, sem aviso. O Operacional continua em /visao-geral/operacional.
+  if (route.screen === HOME_SCREEN && homeScreenFor(appUser) === 'inicio') return redirectTo(home);
   if (route.screen && !canAccess(route.screen, appUser)) {
     // O endereço curto /<academia> não é tela pedida: é onde o login e o Sair
     // caem. Quem não abre a Visão geral vai para a tela inicial dele sem aviso.
@@ -563,7 +575,7 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
     if (novo) return redirectTo(novo, { search });
   }
   if (route.unknown) {
-    return redirectTo(home, { notice: homeScreenFor(appUser) === HOME_SCREEN ? 'nao-encontrada' : 'nao-encontrada-meta' });
+    return redirectTo(home, { notice: notFoundNotice(appUser) });
   }
   // Regra 8: sub-tela desconhecida abre a tela-mãe, com replace e sem aviso.
   // Erro de digitação na seção não pode punir com perda de contexto, e o aviso

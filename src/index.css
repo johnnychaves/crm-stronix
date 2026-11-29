@@ -413,6 +413,13 @@
    o percentual (o valor final fica no atributo do círculo), o ponto de hoje
    pulsa, o tracejado do ritmo aparece por último e a meta batida ganha um
    reflexo que passa pelo cartão. */
+/* O Início (spec 2026-11-29-inicio): o card e os blocos entram subindo, e as
+   notificações entram deslizando, uma depois da outra. */
+@keyframes inicio-sobe { from { opacity: 0; transform: translateY(14px); } }
+@keyframes inicio-desliza { from { opacity: 0; transform: translateX(12px); } }
+.inicio-sobe { animation: inicio-sobe .6s cubic-bezier(.2, .7, .2, 1) both; }
+.inicio-desliza { animation: inicio-desliza .45s cubic-bezier(.2, .7, .2, 1) both; }
+
 @keyframes metas-desenha { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes metas-enche { from { stroke-dashoffset: 100; } }
 @keyframes metas-pulsa { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(2.4); opacity: 0; } }
@@ -463,6 +470,8 @@
   .metas-pulsa,
   .metas-aparece,
   .metas-brilho::after,
+  .inicio-sobe,
+  .inicio-desliza,
   .fade-in,
   .animate-fade-in,
   .pop,

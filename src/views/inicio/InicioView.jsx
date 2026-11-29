@@ -1,0 +1,195 @@
+// O Início (spec 2026-11-29-inicio): a primeira tela de todos com o Stronix
+// 2.0. No alto, o card escuro com os três números de cada papel; embaixo, as
+// metas do mês (ou a turma do professor) e as notificações do sino.
+//   - Os números saem de src/lib/inicio/numeros.js, das mesmas contas das
+//     outras telas. Os números "de hoje" (tarefas, faltosos e aulas) não têm
+//     série de 6 meses: não existe histórico por mês deles (decisão de
+//     29/11/2026), e o detalhe fica no lugar da linha.
+//   - As metas são as do medirMetas, como nas Metas da academia.
+//   - As notificações são as do buildNotificationFeed, com o "já li" do sino,
+//     que mora no App: ler aqui vale lá, e o contrário também.
+import { useMemo } from 'react';
+import { Handshake, Sparkles, UserRoundPlus, UserX } from 'lucide-react';
+import { isGestor, isProfessor } from '../../lib/acesso.js';
+import { hrefFor } from '../../lib/routes.js';
+import { fmtMoney } from '../../lib/format.js';
+import { getSafeDateOrNull } from '../../lib/dates.js';
+import { addMonthsToKey, monthKeyOf, monthLabel } from '../../lib/operacional/month.js';
+import { normalizeContracts } from '../../lib/operacional/base.js';
+import { nomeDaMeta } from '../../lib/metas/metas.js';
+import { medirMetas, metasDaPessoa } from '../../lib/metas/medir.js';
+import { alunosAtivos, faturamento, novosClientes, turmaDoProfessor } from '../../lib/inicio/numeros.js';
+import { planosDoProfessor } from '../../lib/professor/carteira.js';
+import { ehPendente } from '../../lib/faltosos/metaProfessor.js';
+import { ANNOUNCEMENTS } from '../../lib/announcements.js';
+import { buildNotificationFeed } from '../../lib/notifications.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
+import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
+import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
+import { useClientesDoProfessor } from '../../hooks/useClientesDoProfessor.js';
+import { useFaltososDoProfessor } from '../../hooks/useFaltososDoProfessor.js';
+import { useAulasDeHojeDoProfessor } from '../../hooks/useAulasDeHojeDoProfessor.js';
+import { pctTexto } from '../settings/metas/metasVisual.js';
+import { InicioAvisos, InicioCard, InicioMetas, InicioTurma } from './InicioPartes.jsx';
+
+const saudacaoDe = (d) => (d.getHours() < 12 ? 'Bom dia' : d.getHours() < 18 ? 'Boa tarde' : 'Boa noite');
+const contagem = (v) => Number(v || 0).toLocaleString('pt-BR');
+const plural = (n, um, varios) => `${contagem(n)} ${n === 1 ? um : varios}`;
+const mesDe = (key) => monthLabel(key, { capitalized: false, withYear: false });
+const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+const sinal = (v, fmt) => (v > 0 ? `+${fmt(v)}` : `−${fmt(Math.abs(v))}`);
+const noMes = (v) => (v === 0 ? { tom: 'flat', texto: 'igual ao início do mês' } : { tom: v > 0 ? 'up' : 'down', texto: `${sinal(v, contagem)} no mês` });
+const queOMes = (v, key, fmt = contagem) => (v === 0 ? { tom: 'flat', texto: `igual a ${mesDe(key)}` } : { tom: v > 0 ? 'up' : 'down', texto: `${sinal(v, fmt)} que ${mesDe(key)}` });
+const retornos = (n) => (n > 0 ? `e ${plural(n, 'retorno', 'retornos')}` : null);
+
+const relTime = (date, agora) => {
+  if (!date) return '';
+  const min = Math.round((agora.getTime() - date.getTime()) / 60000);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} ${h === 1 ? 'hora' : 'horas'}`;
+  const d = Math.round(h / 24);
+  if (d < 30) return `há ${d} ${d === 1 ? 'dia' : 'dias'}`;
+  return date.toLocaleDateString('pt-BR');
+};
+
+// As notificações do sino numa lista só, as mais novas primeiro.
+function avisosDoFeed({ news, referrals, handoffs, cancelamentos }, agora) {
+  return [
+    ...news.map((n) => ({ key: `n-${n.id}`, icon: <Sparkles size={15} />, tone: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/12 dark:text-indigo-300', title: n.title, subtitle: n.summary, at: n.at, unread: n.unread, articleId: n.articleId })),
+    ...cancelamentos.map((c) => ({ key: `qc-${c.id}`, icon: <UserX size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Quer cancelar: ${c.name}`, subtitle: c.por ? `Disse ao professor ${c.por}.` : null, at: c.at, unread: c.unread, leadId: c.id })),
+    ...handoffs.map((h) => ({ key: `h-${h.id}`, icon: <UserRoundPlus size={15} />, tone: 'bg-brand-50 text-brand-600 dark:bg-brand-500/12 dark:text-brand-300', title: `Passou para você: ${h.name}`, subtitle: h.byName ? `Passado por ${h.byName}.` : null, at: h.at, unread: h.unread, leadId: h.id })),
+    ...referrals.map((r) => ({ key: `r-${r.id}`, icon: <Handshake size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: `Indicação pelo link: ${r.name}`, subtitle: r.referredByName ? `Indicado por ${r.referredByName}.` : null, at: r.at, unread: r.unread, leadId: r.id })),
+  ]
+    .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))
+    .map((a) => ({ ...a, tempo: relTime(a.at, agora) }));
+}
+
+// `tarefas` é o progresso da Meta que o App já calcula ({ total, pendentes }),
+// `avisos` são as entradas do sino e o "já li". `agora` só para teste.
+export function InicioView({ db, appUser, tenantId, listenersActive = true, tarefas = null, avisos = {}, agora = null }) {
+  const relogio = useFrozenWhileIdle(useMinuteClock(), listenersActive);
+  const instante = agora || relogio;
+  const papel = isProfessor(appUser) ? 'professor' : isGestor(appUser) ? 'gestor' : 'consultor';
+  const prof = papel === 'professor';
+  const mes = monthKeyOf(instante);
+  const { contratos, planos, professores, modalities } = useGeneralConfig();
+  const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
+
+  // As metas do mês (o professor não tem).
+  const { metas } = useMetasDoMes({ db, mes, active: listenersActive && !prof });
+  const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita');
+  const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && precisaTitulos });
+  const medidas = useMemo(
+    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [] }) : []),
+    [metas, mes, instante, normalizados, titulos]
+  );
+
+  // O professor: a turma (leitura nova), os faltosos e as aulas de hoje.
+  const professorId = prof ? appUser?.professorId || null : null;
+  const turmaLeads = useClientesDoProfessor({ db, professorId, active: listenersActive });
+  const { estados } = useFaltososDoProfessor({ db, professorId, listenersActive });
+  const aulasHoje = useAulasDeHojeDoProfessor({ db, professorId, now: instante, listenersActive });
+  const professor = useMemo(() => (professores || []).find((p) => p.id === professorId) || null, [professores, professorId]);
+  const planosProf = useMemo(() => planosDoProfessor(planos, modalities), [planos, modalities]);
+
+  const numeros = useMemo(() => {
+    const mesAnterior = addMonthsToKey(mes, -1);
+    if (papel === 'professor') {
+      const turma = turmaLeads && professor
+        ? turmaDoProfessor({ leads: turmaLeads, contratos: normalizados, planos: planosProf, professor, agora: instante })
+        : null;
+      const pendentes = (estados || []).filter(ehPendente);
+      const urgentes = pendentes.filter((e) => e.urgente).length;
+      const aulas = (aulasHoje || [])
+        .map((a) => getSafeDateOrNull(a.scheduledFor))
+        .filter(Boolean)
+        .sort((a, b) => a - b);
+      const proxima = aulas.find((d) => d >= instante);
+      return [
+        { titulo: 'Alunos na sua turma', valor: turma?.valor ?? null, fmt: contagem, variacao: turma ? noMes(turma.variacao) : null, serie: turma?.serie, detalhe: turma ? null : 'Lendo a sua turma' },
+        { titulo: 'Faltosos para chamar', valor: pendentes.length, fmt: contagem, detalhe: urgentes ? plural(urgentes, 'urgente', 'urgentes') : 'na sua Meta diária' },
+        { titulo: 'Aulas experimentais hoje', valor: aulas.length, fmt: contagem, detalhe: proxima ? `a próxima às ${hora(proxima)}` : aulas.length ? 'todas já passaram' : 'nenhuma marcada' },
+      ];
+    }
+    const userId = papel === 'consultor' ? appUser?.id : null;
+    const ativos = alunosAtivos(normalizados, instante, { userId });
+    const novos = novosClientes(normalizados, instante, { userId });
+    const primeiro = { titulo: userId ? 'Seus clientes ativos' : 'Alunos ativos', valor: ativos.valor, fmt: contagem, variacao: noMes(ativos.variacao), serie: ativos.serie };
+    const segundo = { titulo: userId ? 'Seus novos clientes' : `Novos clientes em ${mesDe(mes)}`, valor: novos.valor, fmt: contagem, variacao: queOMes(novos.variacao, mesAnterior), lado: retornos(novos.retornos), serie: novos.serie };
+    if (userId) {
+      const total = tarefas?.total ?? null;
+      const feitas = total == null ? 0 : Math.max(0, total - (tarefas?.pendentes || 0));
+      const detalhe = total == null ? 'Abrindo a sua Meta' : total === 0 ? 'Nenhuma tarefa hoje' : feitas === total ? 'Todas feitas' : `${plural(feitas, 'já feita', 'já feitas')}`;
+      return [primeiro, segundo, { titulo: 'Tarefas de hoje', valor: total, fmt: contagem, detalhe }];
+    }
+    const fat = faturamento(normalizados, instante);
+    const metaFat = medidas.find((m) => m.tipo === 'faturamento');
+    const variacao = metaFat ? { tom: metaFat.batida ? 'up' : 'flat', texto: `${pctTexto(metaFat.pct)} da meta` } : queOMes(fat.variacao, mesAnterior, fmtMoney);
+    return [primeiro, segundo, { titulo: 'Faturamento do mês', valor: fat.valor, fmt: fmtMoney, variacao, serie: fat.serie }];
+  }, [papel, mes, turmaLeads, professor, normalizados, planosProf, instante, estados, aulasHoje, appUser?.id, tarefas, medidas]);
+
+  const nomeMes = mesDe(mes);
+  const dataTexto = instante.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const sufixo = { gestor: 'a academia hoje', consultor: 'a sua parte', professor: 'a sua turma' }[papel];
+  const primeiroNome = String(appUser?.name || '').trim().split(/\s+/)[0];
+
+  const feed = useMemo(() => buildNotificationFeed({
+    announcements: ANNOUNCEMENTS,
+    appUser,
+    leads: avisos.leads,
+    handoffLeads: avisos.handoffLeads,
+    cancelamentos: avisos.cancelamentos,
+    seenIds: avisos.seenIds,
+    lastSeenReferralsAt: avisos.lastSeenReferralsAt,
+    now: instante,
+  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, instante]);
+  const lista = useMemo(() => avisosDoFeed(feed, instante), [feed, instante]);
+
+  const metasDoCard = papel === 'gestor'
+    ? medidas.map((m) => ({ id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: m.pct, batida: m.batida }))
+    : metasDaPessoa(medidas, appUser?.id).map((m) => {
+      const { feito, alvo } = m.parte;
+      return { id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: alvo > 0 ? feito / alvo : 0, batida: alvo > 0 && feito >= alvo };
+    });
+
+  const pendentes = (estados || []).filter(ehPendente).length;
+  const aulas = (aulasHoje || []).length;
+
+  return (
+    <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
+      <InicioCard
+        saudacao={`${saudacaoDe(instante)}${primeiroNome ? `, ${primeiroNome}` : ''}`}
+        subtitulo={`${dataTexto[0].toUpperCase()}${dataTexto.slice(1)} · ${sufixo}`}
+        numeros={numeros}
+      />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        {prof ? (
+          <InicioTurma
+            texto={`${pendentes ? `${plural(pendentes, 'aluno faltando', 'alunos faltando')} para chamar` : 'Nenhum faltoso para chamar'} e ${aulas ? plural(aulas, 'aula experimental', 'aulas experimentais') : 'nenhuma aula experimental'} hoje. A lista completa fica na Meta diária.`}
+            link={{ href: hrefFor(tenantId, 'dailyGoal'), texto: 'Abrir a Meta diária' }}
+          />
+        ) : (
+          <InicioMetas
+            titulo={papel === 'gestor' ? `Metas de ${nomeMes}` : `Suas metas de ${nomeMes}`}
+            metas={metasDoCard}
+            link={papel === 'gestor'
+              ? { href: hrefFor(tenantId, 'settings', { sub: 'metas' }), texto: 'Ver metas' }
+              : { href: hrefFor(tenantId, 'dailyGoal'), texto: 'Ver metas' }}
+            vazio={papel === 'gestor' ? `Nenhuma meta em ${nomeMes}. Monte as metas do mês em Metas da academia.` : `Nenhuma meta de ${nomeMes} dividida para você.`}
+          />
+        )}
+        <InicioAvisos
+          appUser={appUser}
+          avisos={lista}
+          unreadCount={feed.unreadCount}
+          onMarkAllSeen={avisos.onMarkAllSeen}
+          onOpenArticle={avisos.onOpenArticle}
+        />
+      </div>
+    </div>
+  );
+}

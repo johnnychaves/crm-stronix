@@ -75,6 +75,8 @@ const REVISADOS = {
   // Leituras da Meta do professor (PR 2B): filtram por professorId, não gravam.
   'src/hooks/useFaltososDoProfessor.js': 'leitura dos faltosos do professor, não grava',
   'src/hooks/useAulasDeHojeDoProfessor.js': 'leitura das aulas de hoje do professor, não grava',
+  'src/hooks/useClientesDoProfessor.js': 'leitura da turma do professor no Início, não grava',
+  'src/views/inicio/InicioView.jsx': 'passa o professorId às leituras do Início, não grava',
 };
 
 const comChave = [...arquivosDeCodigo(join(RAIZ, 'src')), ...arquivosDeCodigo(join(RAIZ, 'api'))]
