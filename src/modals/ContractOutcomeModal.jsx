@@ -19,6 +19,8 @@ import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx';
+import { Checkbox } from '../components/ui/checkbox.jsx';
+import { fmtBRL } from '../lib/format.js';
 
 // Desfechos do contrato VIGENTE, ou do contrato em uso quando há renovação
 // marcada: cancelar, trancar e reativar. Os três têm a mesma forma — uma data,
@@ -67,7 +69,10 @@ const TONE_CLASS = {
   emerald: { chip: 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400', btn: 'bg-emerald-600 hover:bg-emerald-500' }
 };
 
-function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar', onClose, onDone }) {
+// `titulos` são os títulos do Financeiro do lead (Stronix 2.0), ou null sem o
+// módulo. No cancelamento, as parcelas em aberto do contrato aparecem com o
+// "Cancelar essas parcelas", já marcado, e vão no mesmo lote do contrato.
+function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar', titulos = null, onClose, onDone }) {
   const toast = useToast();
   const cfg = ACTIONS[action] || ACTIONS.cancelar;
   const tone = TONE_CLASS[cfg.tone];
@@ -83,6 +88,15 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   // chega à ficha, que passa ao modal o contrato de volta: sem isto, o título e
   // a prévia virariam os do cancelamento comum até a janela fechar.
   const [sentUndo, setSentUndo] = useState(null);
+  // As parcelas em aberto do contrato, congeladas ao confirmar: a escrita
+  // local cancela as parcelas na lista antes de a janela fechar.
+  const [cancelarParcelas, setCancelarParcelas] = useState(true);
+  const [parcelasEnviadas, setParcelasEnviadas] = useState(null);
+  const contratoAlvoId = contract ? contract.id : lead?.currentContractId;
+  const parcelasAbertas = parcelasEnviadas || (action === 'cancelar' && titulos
+    ? titulos.filter((t) => t.contratoId === contratoAlvoId && t.status === 'aberto')
+    : []);
+  const totalAberto = parcelasAbertas.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
 
   const when = fromDateInputValue(dateStr);
   const pausedAt = getSafeDateOrNull(contract?.pausedAt);
@@ -201,6 +215,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
 
     setSubmitting(true);
     if (undo) setSentUndo(undo);
+    setParcelasEnviadas(parcelasAbertas);
     try {
       const planName = contract?.planName || lead?.currentPlanName;
       const built = undo || (action === 'cancelar'
@@ -228,7 +243,8 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
         leadPatch: built.leadPatch,
         interactionText: `${built.interactionText}${limiteTexto}`,
         linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? next.id : null),
-        linkedContractPatch: undo?.previousPatch || built.nextPatch || null
+        linkedContractPatch: undo?.previousPatch || built.nextPatch || null,
+        titulosCancelados: action === 'cancelar' && cancelarParcelas ? parcelasAbertas.map((t) => t.id) : []
       });
 
       toast.success(
@@ -242,6 +258,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
       console.error('Erro no desfecho do contrato:', e);
       toast.error('Não foi possível salvar. Tente novamente.');
       setSentUndo(null);
+      setParcelasEnviadas(null);
     } finally {
       setSubmitting(false);
     }
@@ -324,6 +341,23 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
                 className="w-full rounded-[10px] border border-border bg-card text-[13px] px-3 py-2 outline-none focus:border-brand-400 transition resize-none"
               />
             </div>
+          )}
+
+          {parcelasAbertas.length > 0 && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-border px-3 py-2.5">
+              <Checkbox
+                checked={cancelarParcelas}
+                onCheckedChange={(v) => setCancelarParcelas(v === true)}
+                disabled={submitting}
+                className="mt-0.5"
+              />
+              <span className="text-[12.5px] leading-[1.5]">
+                <span className="block font-semibold text-slate-800 dark:text-slate-100">Cancelar essas parcelas</span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  {parcelasAbertas.length} {parcelasAbertas.length === 1 ? 'parcela em aberto' : 'parcelas em aberto'}, {fmtBRL(totalAberto / 100)}. As parcelas pagas não mudam.
+                </span>
+              </span>
+            </label>
           )}
 
           {trancamento && !trancamento.pode && (

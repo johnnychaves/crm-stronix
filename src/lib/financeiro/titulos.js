@@ -5,8 +5,9 @@
 // Os valores são sempre centavos inteiros, e as datas, texto AAAA-MM-DD do
 // calendário. O "vencido" não é gravado: é o título aberto com vencimento
 // antes de hoje, no dia de Brasília. Puro: só importa o
-// api/_horarioDeBrasilia.js, que não importa nada.
+// api/_horarioDeBrasilia.js e o ../format.js, que não importam nada.
 import { diaDeBrasilia, isoDoDia } from '../../../api/_horarioDeBrasilia.js';
+import { fmtBRL } from '../format.js';
 
 export const STATUS_TITULO = Object.freeze({ ABERTO: 'aberto', PAGO: 'pago', CANCELADO: 'cancelado' });
 export const FORMAS = Object.freeze(['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência']);
@@ -115,4 +116,73 @@ export function diasDeAtraso(titulo, hoje) {
   if (situacaoDoTitulo(titulo, hoje) !== 'vencido') return 0;
   const ms = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
   return Math.round((ms(hoje) - ms(titulo.vencimento)) / 86400000);
+}
+
+// ---- Recebimento (PR 2) ----
+
+const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
+const ddmmaaaa = (iso) => (ISO_RE.test(iso || '') ? iso.split('-').reverse().join('/') : '');
+const CREDITO = 'Cartão de crédito';
+const COMO = {
+  Pix: 'no Pix',
+  Dinheiro: 'em dinheiro',
+  'Cartão de débito': 'no cartão de débito',
+  'Cartão de crédito': 'no cartão de crédito',
+  Boleto: 'no boleto',
+  'Transferência': 'por transferência',
+};
+
+// Em quantas vezes o cartão de crédito pode passar: o limite do contrato
+// vendido (parcelasRegra) e, no contrato sem regra, 12.
+export function limiteDoCartao(contrato) {
+  const n = contrato?.parcelasRegra;
+  return Number.isInteger(n) && n >= 1 && n <= 24 ? n : 12;
+}
+
+// O que o Receber vai gravar, ou o primeiro problema. `hoje` é o AAAA-MM-DD de
+// Brasília; a data do recebimento pode ser passada, nunca futura. Recebendo
+// menos que o título, sobra o restante, que vira um título novo.
+export function planoDoRecebimento({ titulo, recebidoCentavos, forma, vezesCartao, data, hoje, vencimentoRestante, limiteCartao }) {
+  const valor = Number(titulo?.valorCentavos) || 0;
+  const credito = forma === CREDITO;
+  // O restante sai do valor recebido, mesmo com outro problema no formulário,
+  // para o aviso aparecer enquanto a pessoa escolhe a forma.
+  const valido = Number.isInteger(recebidoCentavos) && recebidoCentavos > 0 && recebidoCentavos <= valor;
+  const restanteCentavos = valido ? valor - recebidoCentavos : 0;
+  const fim = (problema) => ({ problema, restanteCentavos, vezesCartao: null });
+  if (!Number.isInteger(recebidoCentavos) || recebidoCentavos <= 0) return fim('Informe o valor recebido.');
+  if (recebidoCentavos > valor) return fim('O valor recebido passa do valor da parcela.');
+  if (!FORMAS.includes(forma)) return fim('Escolha a forma de pagamento.');
+  if (credito && !(Number.isInteger(vezesCartao) && vezesCartao >= 1 && vezesCartao <= limiteCartao)) return fim('Escolha em quantas vezes no cartão.');
+  if (!ISO_RE.test(data || '')) return fim('Informe a data do recebimento.');
+  if (data > hoje) return fim('A data do recebimento não pode ser futura.');
+  if (restanteCentavos > 0 && !ISO_RE.test(vencimentoRestante || '')) return fim('Informe o vencimento do restante.');
+  return { problema: null, restanteCentavos, vezesCartao: credito ? vezesCartao : null };
+}
+
+// O título no meio da frase: "Entrada", "Restante", "Parcela única" ou
+// "parcela 2 de 10".
+const nomeDoTitulo = (rotulo) => (['Entrada', 'Restante', 'Parcela única'].includes(rotulo) ? rotulo : `parcela ${rotulo}`);
+// O mesmo nome no começo de frase ou num título de tela: "Parcela 2 de 10".
+export const tituloLegivel = (rotulo) => { const n = nomeDoTitulo(rotulo); return `${n.charAt(0).toUpperCase()}${n.slice(1)}`; };
+
+// A linha do tempo do recebimento: "Parcela 2 de 10 recebida: R$ 273,90 no
+// Pix." No parcial, diz o restante e o vencimento dele.
+export function textoDoRecebimento({ rotulo, valorCentavos, forma, vezesCartao, restanteCentavos = 0, vencimentoRestante = null }) {
+  const sujeito = `${tituloLegivel(rotulo)} ${rotulo === 'Restante' ? 'recebido' : 'recebida'}`;
+  const vezes = forma === CREDITO && vezesCartao > 1 ? ` em ${vezesCartao}x` : '';
+  const resto = restanteCentavos > 0 ? ` Ficou um restante de ${brl(restanteCentavos)}, vencendo em ${ddmmaaaa(vencimentoRestante)}.` : '';
+  return `${sujeito}: ${brl(valorCentavos)} ${COMO[forma] || `em ${forma}`}${vezes}.${resto}`;
+}
+
+// A linha do tempo do recebimento desfeito pelo gestor.
+export function textoDoEstorno({ rotulo, valorCentavos, motivo }) {
+  const m = String(motivo || '').trim().replace(/\.+$/, '');
+  return `Recebimento desfeito: ${nomeDoTitulo(rotulo)}, ${brl(valorCentavos)}. Motivo: ${m}.`;
+}
+
+// O título do restante que o recebimento parcial gerou, na lista do lead.
+export function restanteDe(titulo, titulos) {
+  const id = titulo?.recebimento?.restanteId;
+  return id ? (titulos || []).find((t) => t.id === id) || null : null;
 }

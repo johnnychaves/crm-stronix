@@ -27,7 +27,7 @@ const planos = [
 const lead = { id: 'l1', name: 'Rafael Moreira', status: 'Negociação' };
 
 let root = null;
-async function montar(appUser) {
+async function montar(appUser, onDone = () => {}) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(D(2026, 12, 10, 10, 20));
   const container = document.createElement('div');
@@ -35,7 +35,7 @@ async function montar(appUser) {
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { planos, contratos: [] } },
-      h(ContractModal, { appUser, db: {}, onClose: () => {}, onDone: () => {}, lead, mode: 'matricula' }))));
+      h(ContractModal, { appUser, db: {}, onClose: () => {}, onDone, lead, mode: 'matricula' }))));
   });
 }
 afterEach(async () => {
@@ -123,3 +123,45 @@ describe('sem o módulo', () => {
     expect(commitMatricula.mock.calls[0][0].contractExtra).not.toHaveProperty('parcelasRegra');
   });
 });
+
+describe('Confirmar e receber agora (PR 2)', () => {
+  it('só aparece com título a gravar, e o de sempre fica ao lado', async () => {
+    await montar(comModulo);
+    expect(botao('Confirmar e receber agora')).toBeTruthy();
+    expect(botao('Confirmar matrícula')).toBeTruthy();
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar(semModulo);
+    expect(botao('Confirmar e receber agora')).toBeNull();
+    expect(botao('Confirmar matrícula')).toBeTruthy();
+  });
+
+  it('grava a venda e troca o modal pelo Receber da primeira parcela; o onDone espera o Receber fechar', async () => {
+    const onDone = vi.fn();
+    commitMatricula.mockResolvedValueOnce({
+      contractId: 'k1',
+      titulos: [
+        { id: 't2', leadId: 'l1', contratoId: 'k1', rotulo: '2 de 2', ordem: 1, valorCentavos: 65400, vencimento: '2027-01-10', status: 'aberto' },
+        { id: 't1', leadId: 'l1', contratoId: 'k1', rotulo: '1 de 2', ordem: 0, valorCentavos: 65400, vencimento: '2026-12-10', status: 'aberto' },
+      ],
+    });
+    await montar(comModulo, onDone);
+    await clicar(botao('Confirmar e receber agora'));
+    expect(commitMatricula).toHaveBeenCalledTimes(1);
+    expect(corpo()).toContain('Receber parcela');
+    expect(corpo()).toContain('Clube+ Start · Parcela 1 de 2, vence 10/12/2026');
+    expect(onDone).not.toHaveBeenCalled();
+    await clicar(botao('Cancelar'));
+    expect(onDone).toHaveBeenCalledWith({ stale: false });
+  });
+
+  it('o Confirmar matrícula segue fechando na hora', async () => {
+    const onDone = vi.fn();
+    commitMatricula.mockResolvedValueOnce({ contractId: 'k1', titulos: [{ id: 't1', ordem: 0, rotulo: 'Parcela única', valorCentavos: 130800, vencimento: '2026-12-10', status: 'aberto' }] });
+    await montar(comModulo, onDone);
+    await clicar(botao('Confirmar matrícula'));
+    expect(onDone).toHaveBeenCalledWith({ stale: false });
+    expect(corpo()).not.toContain('Receber parcela');
+  });
+});
+

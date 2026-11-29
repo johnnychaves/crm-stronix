@@ -12,10 +12,14 @@ import { hrefFor, FICHA_TABS } from '../routes.js';
 // mas sem ele no mock o dia em que voltar a usar quebra este teste aqui, longe
 // de onde a mudança aconteceu.
 vi.mock('../firebase.js', () => ({
-  appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', CONTRACTS_PATH: 'contratos',
+  appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', CONTRACTS_PATH: 'contratos', TITULOS_PATH: 'titulos',
   db: {}, auth: {}, storage: {},
 }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
+// Os títulos do Financeiro: null (carregando) por padrão, como a leitura de
+// verdade no renderToString, que não roda effect.
+const tit = vi.hoisted(() => ({ lista: null }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => tit.lista }));
 vi.stubGlobal('window', { location: { origin: 'https://stronilead.com.br' } });
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
@@ -131,6 +135,26 @@ describe('abas da ficha no endereço', () => {
     }));
     expect(abaAtiva(professor)).toBe('timeline');
     expect(abasDaFicha(professor).map((t) => t.aba)).not.toContain('financeiro');
+  });
+
+  it('com uma parcela vencida, o cabeçalho avisa, e sem o módulo não', () => {
+    tit.lista = [
+      { id: 't1', contratoId: 'k1', rotulo: '1 de 10', valorCentavos: 27390, vencimento: '2020-01-10', status: 'aberto' },
+      { id: 't2', contratoId: 'k1', rotulo: '2 de 10', valorCentavos: 27390, vencimento: '2099-01-10', status: 'aberto' },
+    ];
+    try {
+      expect(ficha()).toContain('Parcela vencida');
+      const semModulo = render(createElement(LeadProfileView, {
+        lead: LEAD, onTab: () => {}, onBack: () => {},
+        appUser: { id: 'u1', name: 'Bruno', role: 'admin', tenantId: 'acad', authUid: 'auth-1' },
+        statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
+      }));
+      expect(semModulo).not.toContain('Parcela vencida');
+      tit.lista = [{ id: 't2', contratoId: 'k1', rotulo: '2 de 10', valorCentavos: 27390, vencimento: '2099-01-10', status: 'aberto' }];
+      expect(ficha()).not.toContain('Parcela vencida');
+    } finally {
+      tit.lista = null;
+    }
   });
 
   it('sem aba no endereço, a ficha abre na Linha do tempo', () => {

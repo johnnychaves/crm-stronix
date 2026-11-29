@@ -1,6 +1,7 @@
-// Os títulos do Financeiro da pessoa, ao vivo, para a aba Financeiro da ficha
-// (spec 2026-11-29-financeiro-do-cliente, seção 4). `active` junta o portão de
-// ociosidade do App, o módulo, quem vende e a aba aberta: fora disso, nada é
+// Os títulos do Financeiro da pessoa, ao vivo, para a ficha (spec
+// 2026-11-29-financeiro-do-cliente, seção 4): a aba Financeiro, o aviso
+// "Parcela vencida" do cabeçalho e o cancelamento do contrato. `active` junta
+// o portão de ociosidade do App, o módulo e quem vende: fora disso, nada é
 // lido. A ficha remonta por lead, então o hook não reseta entre leads. Devolve
 // null até o primeiro retorno (e [] se a leitura falhar).
 import { useEffect, useState } from 'react';

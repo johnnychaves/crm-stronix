@@ -59,4 +59,45 @@ describe('aba Financeiro', () => {
     expect(texto(render({ titulos: [] }))).toContain('Nenhuma parcela lançada. As vendas feitas antes do Financeiro não aparecem aqui.');
     expect(texto(render({ titulos: null }))).toContain('Carregando as parcelas');
   });
+
+  describe('as ações de cada parcela (PR 2)', () => {
+    const lead = { id: 'l1', name: 'Mariana Souza' };
+    const consultor = { id: 'c1', name: 'Bia', role: 'consultant' };
+    const gestor = { id: 'g1', name: 'Johnny', role: 'admin' };
+    const linha = (html, rotulo) => html.match(new RegExp(`<tr data-situacao="[a-z]+"[^>]*>(?:(?!</tr>).)*?>${rotulo}</td>(?:(?!</tr>).)*</tr>`))?.[0] || '';
+
+    it('sem a ficha, a aba continua só de leitura', () => {
+      expect(render({ titulos })).not.toContain('Receber');
+    });
+
+    it('Receber cheio na vencida e contornado na aberta, Ver recebimento na paga, nada na cancelada', () => {
+      const html = render({ titulos, db: {}, lead, appUser: consultor });
+      expect(linha(html, '1 de 10')).toMatch(/class="[^"]*bg-brand-600[^"]*">Receber/);
+      expect(linha(html, '2 de 10')).toMatch(/class="[^"]*border border-border[^"]*">Receber/);
+      expect(linha(html, 'Entrada')).toContain('Ver recebimento');
+      expect(linha(html, 'Entrada')).not.toContain('>Receber');
+      expect(linha(html, 'Restante')).not.toContain('Receber');
+      expect(linha(html, 'Restante')).not.toContain('Ver recebimento');
+    });
+
+    it('o menu de cancelar parcela é só do gestor', () => {
+      expect(render({ titulos, db: {}, lead, appUser: consultor })).not.toContain('Mais ações da parcela');
+      const html = render({ titulos, db: {}, lead, appUser: gestor });
+      expect(linha(html, '2 de 10')).toContain('Mais ações da parcela 2 de 10');
+      expect(linha(html, 'Entrada')).not.toContain('Mais ações');
+    });
+
+    it('a paga em parte diz quanto entrou, e o restante vem logo depois da origem', () => {
+      const parcial = [
+        { id: 'a1', contratoId: 'k1', ordem: 0, rotulo: 'Entrada', valorCentavos: 24900, vencimento: '2026-09-05', status: 'pago', recebimento: { valorCentavos: 15000, forma: 'Pix', data: '2026-09-05', restanteId: 'a9' } },
+        { id: 'a2', contratoId: 'k1', ordem: 1, rotulo: '1 de 10', valorCentavos: 27390, vencimento: '2026-12-10', status: 'aberto' },
+        { id: 'a9', contratoId: 'k1', ordem: 0, rotulo: 'Restante', valorCentavos: 9900, vencimento: '2026-12-05', status: 'aberto', restanteDe: 'a1' },
+      ];
+      const t = texto(render({ titulos: parcial, db: {}, lead, appUser: consultor }));
+      expect(t).toContain('Paga em 05/09 · Pix · R$ 150,00 de R$ 249,00');
+      expect(t.indexOf('Restante')).toBeGreaterThan(t.indexOf('Entrada'));
+      expect(t.indexOf('Restante')).toBeLessThan(t.indexOf('1 de 10'));
+      expect(t).toContain('Clube+ Flow · R$ 2.988,00 em 2 parcelas');
+    });
+  });
 });

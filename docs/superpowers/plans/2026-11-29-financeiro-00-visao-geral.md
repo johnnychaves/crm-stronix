@@ -13,7 +13,7 @@
 | # | Plano | O que entra | Depende de |
 |---|---|---|---|
 | 1 | `2026-11-29-financeiro-01-venda-e-aba.md` | `src/lib/financeiro/titulos.js`, a regra de leitura e criação de `stronix_titulos` com o teste, a parte Pagamento da venda (títulos no lote do `commitMatricula`), a cópia de `parcelasRegra` e a aba Financeiro só para leitura | nada |
-| 2 | `2026-11-29-financeiro-02-receber.md` (escrever ao começar) | o Receber (parcial e restante), os botões "Confirmar venda" e "Confirmar e receber agora", o Ver recebimento e o Desfazer, o Cancelar parcela, as parcelas no cancelamento do contrato, o aviso "Parcela vencida" no cabeçalho, a linha do tempo e as regras de update de `stronix_titulos` | PR 1 |
+| 2 | `2026-11-29-financeiro-02-receber.md` | o Receber (parcial e restante), os botões "Confirmar venda" e "Confirmar e receber agora", o Ver recebimento e o Desfazer, o Cancelar parcela, as parcelas no cancelamento do contrato, o aviso "Parcela vencida" no cabeçalho, a linha do tempo e as regras de update de `stronix_titulos` | PR 1 |
 
 ## Decisões tomadas nos planos
 
