@@ -16,10 +16,35 @@ import { nomeDaMeta } from '../metas/metas.js';
 import { vigentesMaisRecentesAt } from '../metas/medir.js';
 import { carteiraAt } from '../professor/carteira.js';
 import { birthIsoOf } from '../aniversario.js';
+import { getSafeDateOrNull } from '../dates.js';
 
 export const idParcela = (tituloId) => `parcela:${tituloId}`;
 export const idMeta = (mes, metaId, parte = false) => `meta:${mes}:${metaId}${parte ? ':parte' : ''}`;
 export const idAniversario = (leadId, ano) => `aniver:${leadId}:${ano}`;
+export const idVendaTrocada = (contratoId) => `venda-trocada:${contratoId}`;
+
+// A venda que o gestor registrou para outra pessoa (spec
+// 2026-11-29-responsavel-pela-venda): o antigo responsável recebe, pelos
+// contratos que o app já carrega, nos últimos `dias` dias.
+export const JANELA_VENDA_TROCADA_DIAS = 30;
+export function vendasTrocadas({ contratos, appUser, agora = new Date(), dias = JANELA_VENDA_TROCADA_DIAS }) {
+  if (!appUser?.id) return [];
+  const desde = agora.getTime() - dias * 86_400_000;
+  return (contratos || [])
+    .filter((c) => c?.id && c.responsavelTrocado?.deId === appUser.id)
+    .map((c) => ({ c, at: getSafeDateOrNull(c.createdAt) }))
+    .filter(({ at }) => at && at.getTime() >= desde)
+    .sort((a, b) => b.at - a.at)
+    .map(({ c, at }) => ({
+      id: idVendaTrocada(c.id),
+      contratoId: c.id,
+      leadId: c.leadId,
+      nome: c.leadName || 'Cliente',
+      para: c.consultantName || 'outra pessoa',
+      motivo: c.responsavelTrocado.motivo || '',
+      at,
+    }));
+}
 
 const diaSeguinte = (iso) => {
   const [y, m, d] = String(iso).split('-').map(Number);

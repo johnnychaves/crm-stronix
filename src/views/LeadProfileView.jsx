@@ -1948,6 +1948,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       )}
       {matriculaOpen && (
         <ContractModal
+          usersList={usersList}
           lead={lead}
           appUser={appUser}
           db={db}

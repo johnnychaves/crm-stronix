@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bell, Handshake, Sparkles, ArrowRight, UserRoundPlus, UserX, Wallet, Trophy, Cake } from 'lucide-react';
+import { Bell, Handshake, Sparkles, ArrowRight, UserRoundPlus, UserX, Wallet, Trophy, Cake, ArrowLeftRight } from 'lucide-react';
 import { fmtBRL } from '../../lib/format.js';
 import { cn } from '../../lib/utils.js';
 import { ANNOUNCEMENTS } from '../../lib/announcements.js';
@@ -86,16 +86,16 @@ export function NotificationRow({ icon, tone, title, subtitle, time, unread, act
 export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, avisosNovos = {}, seenIds, lastSeenReferralsAt, onMarkAllSeen, onOpenArticle }) {
   const [open, setOpen] = useState(false);
 
-  const { news, referrals, handoffs, cancelamentos: querCancelar, parcelas, metas, aniversarios, idsNovos, unreadCount } = useMemo(
+  const { news, referrals, handoffs, cancelamentos: querCancelar, parcelas, metas, aniversarios, vendasTrocadas, idsNovos, unreadCount } = useMemo(
     () => buildNotificationFeed({
       announcements: ANNOUNCEMENTS, appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, now: new Date(),
-      parcelas: avisosNovos.parcelas, metasBatidas: avisosNovos.metasBatidas, aniversarios: avisosNovos.aniversarios,
+      parcelas: avisosNovos.parcelas, metasBatidas: avisosNovos.metasBatidas, aniversarios: avisosNovos.aniversarios, vendasTrocadas: avisosNovos.vendasTrocadas,
     }),
-    [appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, avisosNovos.parcelas, avisosNovos.metasBatidas, avisosNovos.aniversarios]
+    [appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, avisosNovos.parcelas, avisosNovos.metasBatidas, avisosNovos.aniversarios, avisosNovos.vendasTrocadas]
   );
 
   const vazio = news.length === 0 && referrals.length === 0 && handoffs.length === 0 && querCancelar.length === 0
-    && parcelas.length === 0 && metas.length === 0 && aniversarios.length === 0;
+    && parcelas.length === 0 && metas.length === 0 && aniversarios.length === 0 && vendasTrocadas.length === 0;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -143,6 +143,21 @@ export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, 
               {emptyBellText(appUser)}
             </p>
           )}
+
+          {vendasTrocadas.length > 0 && <GroupLabel>Vendas registradas para outra pessoa</GroupLabel>}
+          {vendasTrocadas.map((v) => (
+            <NotificationRow
+              key={v.id}
+              icon={<ArrowLeftRight size={15} />}
+              tone="bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300"
+              title={`A venda de ${v.nome} foi registrada para ${v.para}`}
+              subtitle={v.motivo ? `Motivo: ${v.motivo}` : null}
+              time={relTime(v.at)}
+              unread={v.unread}
+              href={v.href}
+              onNavigate={() => setOpen(false)}
+            />
+          ))}
 
           {parcelas.length > 0 && <GroupLabel>Parcelas vencidas</GroupLabel>}
           {parcelas.map((p) => (

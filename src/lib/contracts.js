@@ -4,6 +4,7 @@
 // renovação da Meta Diária, para que a REGRA viva em um único lugar.
 
 import { addDays, addMonths, calendarDaysBetween, daysBetween, getSafeDateOrNull } from './dates.js';
+import { textoDaTroca } from './vendaResponsavel.js';
 import { fmtBRL } from './format.js';
 import { referralConvertedText } from './referrals.js';
 
@@ -347,8 +348,15 @@ export const buildMatriculaWrites = ({
   mode = 'matricula',
   renewedFromId = null,
   previousContract = null,
+  // O responsável pela venda (spec 2026-11-29-responsavel-pela-venda), do
+  // responsavelDaVenda (src/lib/vendaResponsavel.js). Sem ele, o dono do lead,
+  // como sempre. `troca` só quando o gestor escolheu outra pessoa, e exige o
+  // motivo. O lead não muda de dono.
+  responsavel = null,
+  troca = null,
   now = new Date()
 }) => {
+  if (troca && !String(troca.motivo || '').trim()) throw new Error('A troca do responsável pela venda precisa de um motivo.');
   const isRenewal = mode === 'renovacao';
   const start = getSafeDateOrNull(startsAt) || new Date();
   const durationMonths = Number(plan?.durationMonths) || 0;
@@ -439,9 +447,10 @@ export const buildMatriculaWrites = ({
     // ranking correto quando um admin matricula em nome de outro consultor
     // e satisfaz a regra de create (consultantAuthUid == auth.uid OU admin).
     // Fallback no appUser cobre leads legados sem esses campos.
-    consultantId: lead?.consultantId ?? appUser?.id ?? null,
-    consultantName: lead?.consultantName ?? appUser?.name ?? null,
-    consultantAuthUid: lead?.consultantAuthUid ?? appUser?.authUid ?? null
+    consultantId: responsavel ? responsavel.id ?? null : lead?.consultantId ?? appUser?.id ?? null,
+    consultantName: responsavel ? responsavel.name ?? null : lead?.consultantName ?? appUser?.name ?? null,
+    consultantAuthUid: responsavel ? responsavel.authUid ?? null : lead?.consultantAuthUid ?? appUser?.authUid ?? null,
+    ...(troca ? { responsavelTrocado: { deId: troca.deId ?? null, deNome: troca.deNome ?? null, motivo: String(troca.motivo).trim(), porId: troca.porId ?? null, porNome: troca.porNome ?? null } } : {})
   };
 
   const leadPatch = {
@@ -480,7 +489,7 @@ export const buildMatriculaWrites = ({
       value: finalValue,
       endsAt,
       isRenewal
-    }),
+    }) + textoDaTroca(responsavel, troca),
     stampConvertedAt: !isRenewal,
     setStatusVenda: !isRenewal,
     stampClienteSince: !lead?.clienteSince,

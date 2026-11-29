@@ -28,11 +28,12 @@ export function startStatusOf({ problem = null, warning = null, severe = false, 
 // `pagamento` é o problema das parcelas da parte Pagamento (Financeiro do
 // cliente, só com o Stronix 2.0): a soma que não bate, ou a parcela sem valor
 // ou sem data.
-export function confirmBlockOf({ plan = null, startsAt = null, startProblem = null, hasDiscount = false, reason = null, pagamento = null } = {}) {
+export function confirmBlockOf({ plan = null, startsAt = null, startProblem = null, hasDiscount = false, reason = null, pagamento = null, responsavel = null } = {}) {
   if (startProblem) return 'Veja o aviso da vigência.';
   if (!plan) return 'Escolha um plano.';
   if (!startsAt) return 'Escolha a data de início.';
   if (hasDiscount && !reason) return 'Escolha o motivo do desconto.';
+  if (responsavel) return responsavel;
   if (pagamento) return pagamento;
   return '';
 }

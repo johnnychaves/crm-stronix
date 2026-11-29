@@ -106,6 +106,8 @@ export async function commitMatricula({
   previousContract = null,
   contractExtra = null,
   titulos = null,
+  responsavel = null,
+  troca = null,
   now = new Date()
 }) {
   const {
@@ -119,7 +121,7 @@ export async function commitMatricula({
     referrerInteractionText,
     previousContractId,
     previousPatch
-  } = buildMatriculaWrites({ lead, plan, value, startsAt, appUser, mode, renewedFromId, previousContract, now });
+  } = buildMatriculaWrites({ lead, plan, value, startsAt, appUser, mode, renewedFromId, previousContract, responsavel, troca, now });
 
   // Troca de etapa para Venda (base do CRM). null na renovação, quando o lead
   // já está em Venda, e também quando quem matricula já é cliente — o card

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertTriangle, Calendar, Check, Clock, GraduationCap, Link2, RefreshCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Clock, GraduationCap, Info, Link2, RefreshCw, Search, X } from 'lucide-react';
 import { buildMatriculaWrites, computeEndsAt, liveRenewalOf, renewalStartProblem } from '../lib/contracts.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { MODULES, hasModule } from '../lib/modules.js';
+import { isGestor } from '../lib/acesso.js';
+import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
 import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
@@ -233,6 +235,8 @@ function ContractModal({
   mode = 'matricula',
   currentContract: liveCurrentContract = null,
   renewedFromId: liveRenewedFromId = null,
+  // A equipe, para o gestor escolher o responsável pela venda (Stronix 2.0).
+  usersList = [],
   onClose,
   onDone
 }) {
@@ -339,6 +343,19 @@ function ContractModal({
   // contrato vendido leva a regra de trancamento do plano, e a venda diz se o
   // plano parcela no cartão. Nada de pagamento é gravado.
   const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  // O responsável pela venda (spec 2026-11-29-responsavel-pela-venda), só com
+  // o Stronix 2.0: o aviso a quem vende o lead de outra pessoa e, para o
+  // gestor, o campo que troca o responsável, com motivo. O lead não muda de dono.
+  const [responsavelId, setResponsavelId] = useState(null);
+  const [motivoTroca, setMotivoTroca] = useState('');
+  const gestorEscolhe = stronix2 && isGestor(appUser);
+  const dono = donoDoLead(lead, appUser);
+  const opcoesResponsavel = useMemo(() => {
+    const lista = vendedoresParaResponsavel(usersList);
+    return dono.id && !lista.some((u) => u.id === dono.id) ? [{ id: dono.id, name: dono.name || 'Responsável pelo lead' }, ...lista] : lista;
+  }, [usersList, dono.id, dono.name]);
+  const venda = stronix2 ? responsavelDaVenda({ lead, appUser, escolhidoId: gestorEscolhe ? responsavelId : null, usersList, motivo: motivoTroca }) : null;
+  const avisoResponsavel = !stronix2 ? '' : venda?.troca ? avisoDaTroca(venda.troca.deNome, venda.responsavel.name) : avisoDaVenda({ lead, appUser });
   // A parte Pagamento (spec 2026-11-29-financeiro-do-cliente, seção 2), só com
   // o módulo: o estado mora aqui, e as parcelas e os títulos saem dele a cada
   // render (src/lib/financeiro/pagamentoVenda.js).
@@ -441,7 +458,7 @@ function ContractModal({
     estado: pagamento, totalCentavos: Math.round(finalValue * 100), inicio: startsAt ? toDateInputValue(startsAt) : '', limite: parcelasNoCartao(plan),
   }) : null;
   const comReceber = Boolean(pagamentoVenda?.titulos?.length);
-  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason, pagamento: pagamentoVenda?.problema });
+  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason, pagamento: pagamentoVenda?.problema, responsavel: venda?.problema || null });
   const reasonHint = reasonHintOf({ hasDiscount, reason });
   // O que o leitor de tela ouve: a faixa e, se for outra frase, o rodapé. Sem plano
   // ativo, o corpo do modal já avisa e não há faixa para ler.
@@ -481,6 +498,7 @@ function ContractModal({
     if (startProblem) { toast.warning(startProblem); return; }
     if (hasDiscount && !reason) { toast.warning('Escolha o motivo do desconto.'); return; }
     if (pagamentoVenda?.problema) return;
+    if (venda?.problema) return;
 
     setSaveError(false);
     setSubmitting(true);
@@ -506,7 +524,9 @@ function ContractModal({
           // da meta (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
           ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan), comissaoRegra: regraDeComissao(plan) } : {})
         },
-        titulos: pagamentoVenda ? pagamentoVenda.titulos : null
+        titulos: pagamentoVenda ? pagamentoVenda.titulos : null,
+        responsavel: venda ? venda.responsavel : null,
+        troca: venda?.troca || null
       });
       toast.success(isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!');
       // Com o modal ainda na tela, o Receber da primeira parcela toma o lugar
@@ -856,6 +876,33 @@ function ContractModal({
                   />
                 </section>
               )}
+
+              {/* O responsável pela venda: só o gestor troca, com motivo. */}
+              {gestorEscolhe && (
+                <section className="@container">
+                  <SectionHead title="Responsável pela venda" hint="A venda conta na meta de quem é responsável." />
+                  <select
+                    aria-label="Responsável pela venda"
+                    value={responsavelId ?? dono.id ?? ''}
+                    onChange={(e) => setResponsavelId(e.target.value)}
+                    className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-[13.5px] outline-none focus-visible:anel-foco"
+                  >
+                    {opcoesResponsavel.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
+                  {venda?.troca && (
+                    <label className="mt-2.5 flex flex-col gap-1 text-[12.5px] font-medium text-muted-foreground">
+                      Motivo da troca
+                      <input
+                        value={motivoTroca}
+                        onChange={(e) => setMotivoTroca(e.target.value)}
+                        aria-required="true"
+                        maxLength={200}
+                        className="h-10 rounded-[10px] border border-border bg-card px-3 text-[13.5px] font-normal text-foreground outline-none focus-visible:anel-foco"
+                      />
+                    </label>
+                  )}
+                </section>
+              )}
             </div>
 
             {/* ===== Recibo ===== */}
@@ -982,6 +1029,22 @@ function ContractModal({
                 </div>
               </div>
             </aside>
+          </div>
+        )}
+
+        {/* Para a meta de quem vai a venda, acima do Confirmar (Stronix 2.0). */}
+        {avisoResponsavel && (
+          <div
+            data-slot="contract-responsavel"
+            className={cn(
+              'flex items-start gap-2 border-t px-6 py-2.5 text-[13px]',
+              venda?.troca
+                ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+                : 'border-border bg-brand-50 text-brand-900 dark:bg-brand-500/10 dark:text-brand-200'
+            )}
+          >
+            {venda?.troca ? <AlertTriangle size={15} className="mt-px flex-none" aria-hidden="true" /> : <Info size={15} className="mt-px flex-none" aria-hidden="true" />}
+            <span>{avisoResponsavel}</span>
           </div>
         )}
 

@@ -9,7 +9,7 @@
 //   - As notificações são as do buildNotificationFeed, com o "já li" do sino,
 //     que mora no App: ler aqui vale lá, e o contrário também.
 import { useMemo } from 'react';
-import { Cake, Handshake, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Cake, Handshake, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
 import { isGestor, isProfessor } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { fmtBRL, fmtMoney } from '../../lib/format.js';
@@ -57,8 +57,9 @@ const relTime = (date, agora) => {
 };
 
 // As notificações do sino numa lista só, as mais novas primeiro.
-function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios }, agora) {
+function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, vendasTrocadas }, agora) {
   return [
+    ...vendasTrocadas.map((v) => ({ key: v.id, icon: <ArrowLeftRight size={15} />, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300', title: `A venda de ${v.nome} foi registrada para ${v.para}`, subtitle: v.motivo ? `Motivo: ${v.motivo}` : null, at: v.at, unread: v.unread, href: v.href })),
     ...parcelas.map((p) => ({ key: p.id, icon: <Wallet size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Parcela vencida: ${p.nome}, ${p.rotulo}`, subtitle: `${fmtBRL((p.valorCentavos || 0) / 100)}, venceu em ${p.vencimento.split('-').reverse().join('/')}.`, at: p.at, unread: p.unread, href: p.href })),
     ...metas.map((m) => ({ key: m.id, icon: <Trophy size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: m.parte ? `Sua parte da meta foi batida: ${m.nome}` : `Meta batida: ${m.nome}`, subtitle: null, at: m.at, unread: m.unread, href: m.href })),
     ...aniversarios.map((a) => ({ key: a.id, icon: <Cake size={15} />, tone: 'bg-violet-50 text-violet-600 dark:bg-violet-500/12 dark:text-violet-300', title: `Aniversário hoje: ${a.nome}`, subtitle: a.idade ? `Faz ${a.idade} anos.` : null, at: a.at, unread: a.unread, href: a.href })),
@@ -151,8 +152,9 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
     parcelas: avisos.parcelas,
     metasBatidas: avisos.metasBatidas,
     aniversarios: avisos.aniversarios,
+    vendasTrocadas: avisos.vendasTrocadas,
     now: instante,
-  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, instante]);
+  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, avisos.vendasTrocadas, instante]);
   const lista = useMemo(() => avisosDoFeed(feed, instante), [feed, instante]);
 
   const metasDoCard = papel === 'gestor'
