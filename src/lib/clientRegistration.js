@@ -68,7 +68,7 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
     cpf: nullify(form.cpf),
     rg: nullify(form.rg),
     birthDate: fromDateInputValue(form.birthDate),
-    birthMonthDay: birthMonthDayOf(fromDateInputValue(form.birthDate)),
+    birthMonthDay: birthMonthDayOf(form.birthDate),
     sexo: nullify(form.sexo),
     email: nullify(form.email),
     dor: nullify(form.dor),

@@ -37,7 +37,7 @@ export function buildNewLeadDoc(form = {}, { owner = null, referrer = null } = {
     status,
     tags,
     birthDate: fromDateInputValue(birthDate),
-    birthMonthDay: birthMonthDayOf(fromDateInputValue(birthDate)),
+    birthMonthDay: birthMonthDayOf(birthDate),
     cpf: (cpf || '').trim() || null,
     email: (email || '').trim() || null,
     sexo: sexo || null,

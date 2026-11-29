@@ -22,7 +22,7 @@ Spec: `docs/superpowers/specs/2026-11-29-inicio-design.md`, seções 4 e 5. Vis�
   - O consultor é o `consultantId` do contrato: o do título, na parcela, e o do contrato vigente mais recente, no aniversário.
   - O professor recebe só o aniversário, pela turma (`carteiraAt` sobre os leads com o `professorId` dele).
 - **Meta batida do consultor:** ele recebe as metas da academia batidas e a parte dele batida. A parte tem um id próprio, `meta:<mes>:<metaId>:parte`.
-- **Aniversário (escolha do Johnny, opção b):** um campo novo no lead, `birthMonthDay` ('MM-DD', no calendário de Brasília).
+- **Aniversário (escolha do Johnny, opção b):** um campo novo no lead, `birthMonthDay` ('MM-DD', pelo dia do calendário, sem passar por fuso).
   - Ele é gravado em todo lugar que salva o nascimento: o Novo lead (`buildNewLeadDoc`, que o Stronizap também usa), o Cadastro da ficha (`buildClientRegistrationPatch` e as chaves da Identidade) e a importação de clientes.
   - A consulta é `where('birthMonthDay','==', hoje)`, uma vez por dia.
   - Os leads antigos ganham o campo pelo `scripts/backfill-birth-month-day.js`, que só lista sem `--apply` e é rodado pela sessão do plano de carreira com o ok do Johnny.
@@ -56,7 +56,7 @@ Spec: `docs/superpowers/specs/2026-11-29-inicio-design.md`, seções 4 e 5. Vis�
   - a parcela que vence hoje e não avisa;
   - a meta e a parte batidas;
   - o aniversário só no dia, do cliente ativo, da carteira e da turma;
-  - o `birthMonthDay` no calendário de Brasília;
+  - o `birthMonthDay` pelo dia do calendário, também com o processo em UTC;
   - o plano do acerto.
 - [ ] Implementar `aniversario.js` e `avisosNovos.js`. O teste passa.
 

@@ -35,6 +35,13 @@ import process from 'node:process';
 import admin from 'firebase-admin';
 import { planBirthMonthDay } from '../src/lib/aniversario.js';
 
+// O nascimento é gravado à meia-noite do navegador da academia, em Brasília, e
+// o dia e o mês saem dos getters locais (src/lib/aniversario.js). Com o fuso
+// fixo, a resposta é a mesma em qualquer máquina, como no
+// backfill-contract-seamless.js: em UTC, um nascimento gravado à meia-noite de
+// Brasília ainda cairia no mesmo dia, mas um gravado fora dela poderia não cair.
+process.env.TZ = 'America/Sao_Paulo';
+
 const USO = 'Uso: node scripts/backfill-birth-month-day.js <tenantId> [<tenantId> ...] [--apply]';
 const args = process.argv.slice(2);
 const flags = args.filter((a) => a.startsWith('--'));

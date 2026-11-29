@@ -698,12 +698,12 @@ A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academi
     - A leitura é uma por dia, `where('birthMonthDay','==', 'MM-DD')`, de um campo só.
     - O clique abre a ficha.
   - **O "já li"** é o das novidades: os ids entram na mesma lista do `localStorage`, e o "Marcar tudo como lido" (o `markAllSeen(extraIds)`) guarda os ids das notificações novas da hora, no sino e no Início.
-- **O campo `birthMonthDay`** ('MM-DD', no calendário de Brasília, `src/lib/aniversario.js`) nasce do `birthDate` em todo lugar que grava o nascimento:
+- **O campo `birthMonthDay`** ('MM-DD', pelo dia do calendário, sem passar por fuso: a fatia do texto AAAA-MM-DD ou os getters locais do Date, a conta da idade; `src/lib/aniversario.js`) nasce do `birthDate` em todo lugar que grava o nascimento:
   - o Novo lead (`buildNewLeadDoc`, que o Stronizap também usa);
   - o Cadastro da ficha (`buildClientRegistrationPatch`, e a chave nas da seção Identidade);
   - a importação de clientes (o lead novo e o preenchimento).
 
-  Quem gravar o nascimento por outro caminho precisa gravar o campo junto. Os leads salvos antes do PR 2 ganham o campo pelo `scripts/backfill-birth-month-day.js` (dry-run sem `--apply`, precondição `lastUpdateTime`, rodado só com o ok do Johnny). Até ele rodar, só avisam os leads salvos depois do deploy. O dia 29/02 só avisa em ano bissexto.
+  Quem gravar o nascimento por outro caminho precisa gravar o campo junto. Os leads salvos antes do PR 2 ganham o campo pelo `scripts/backfill-birth-month-day.js` (dry-run sem `--apply`, precondição `lastUpdateTime`, no fuso de Brasília, rodado só com o ok do Johnny). Até ele rodar, só avisam os leads salvos depois do deploy. O dia 29/02 só avisa em ano bissexto.
 - **Testes:** `routes.inicio.test.js`, `inicioNumeros.test.js`, `avisosNovos.test.js` e `inicio.behavior.test.js` (jsdom), mais as listas de `routes.test.js`, `routes.decision.test.js`, `acesso.test.js` e `sidebarNav.test.js`.
 
 ## Metas da academia

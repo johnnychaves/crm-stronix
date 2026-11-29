@@ -2,20 +2,20 @@
 // (spec 2026-11-29-inicio, "Aniversário hoje"; decisão do Johnny em
 // 29/11/2026). Ele nasce do `birthDate` em todo lugar que grava o nascimento,
 // para o Início achar os aniversariantes do dia com um where de um campo. O
-// dia é o do calendário de Brasília, o mesmo no navegador e no script de
-// acerto (scripts/backfill-birth-month-day.js). Puro: a api/ e os scripts leem.
-import { getSafeDateOrNull } from './dates.js';
-import { diaDeBrasilia, isoDoDia } from '../../api/_horarioDeBrasilia.js';
+// dia é o do calendário, sem passar por fuso: o texto AAAA-MM-DD vira a fatia
+// MM-DD, e o Date ou o Timestamp gravado à meia-noite local usa os getters
+// locais, a mesma conta da idade e do campo de data (toDateInputValue). O
+// script de acerto (scripts/backfill-birth-month-day.js) roda no fuso de
+// Brasília, o das academias, como o backfill-contract-seamless.js. Puro: a
+// api/ e os scripts leem.
+import { toDateInputValue } from './dates.js';
 
 const ISO_RE = /^\d{4}-(\d{2})-(\d{2})$/;
 
-// A data de nascimento como 'AAAA-MM-DD' do calendário de Brasília, ou null.
+// A data de nascimento como 'AAAA-MM-DD' do calendário, ou null.
 export function birthIsoOf(birthDate) {
   if (typeof birthDate === 'string' && ISO_RE.test(birthDate)) return birthDate;
-  const d = getSafeDateOrNull(birthDate);
-  if (!d) return null;
-  const dia = diaDeBrasilia(d);
-  return Number.isFinite(dia) ? isoDoDia(dia) : null;
+  return toDateInputValue(birthDate) || null;
 }
 
 // 'MM-DD', ou null sem data válida.

@@ -110,10 +110,11 @@ describe('o aniversário hoje', () => {
   const planos = [{ id: 'p1', name: 'Pilates', modalityIds: ['pil'] }, { id: 'p2', name: 'Funcional', modalityIds: ['fun'] }];
   const conta = (appUser, extra = {}) => aniversarios({ leads, contratos: cs, appUser, hoje: HOJE, planos, ...extra }).map((a) => a.leadId);
 
-  it('o campo birthMonthDay sai da data de nascimento, no calendário de Brasília', () => {
+  it('o campo birthMonthDay sai do dia do calendário, sem passar pelo fuso', () => {
     expect(birthMonthDayOf(new Date(1998, 10, 20))).toBe('11-20');
     expect(birthMonthDayOf('1990-02-03')).toBe('02-03');
-    expect(birthMonthDayOf({ seconds: Date.UTC(1990, 1, 3, 3) / 1000 })).toBe('02-03');
+    // O Timestamp gravado à meia-noite local (aqui, a do processo).
+    expect(birthMonthDayOf({ seconds: new Date(1990, 1, 3).getTime() / 1000 })).toBe('02-03');
     expect(birthMonthDayOf(null)).toBe(null);
     expect(birthMonthDayOf('')).toBe(null);
   });
