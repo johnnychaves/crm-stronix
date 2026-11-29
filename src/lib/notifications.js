@@ -36,12 +36,13 @@ export function buildNotificationFeed({
   parcelas: parcelasIn = [],
   metasBatidas: metasIn = [],
   aniversarios: aniversariosIn = [],
+  vendasTrocadas: vendasTrocadasIn = [],
   lastSeenReferralsAt = 0,
   now = new Date(),
   maxReferrals = 15,
   windowDays = REFERRAL_WINDOW_DAYS
 } = {}) {
-  if (!appUser?.id) return { news: [], referrals: [], handoffs: [], cancelamentos: [], parcelas: [], metas: [], aniversarios: [], idsNovos: [], unreadCount: 0 };
+  if (!appUser?.id) return { news: [], referrals: [], handoffs: [], cancelamentos: [], parcelas: [], metas: [], aniversarios: [], vendasTrocadas: [], idsNovos: [], unreadCount: 0 };
 
   const isAdmin = isGestor(appUser);
   // Os dois grupos de carteira (indicações e passados pra você). Quem não
@@ -127,17 +128,18 @@ export function buildNotificationFeed({
   const parcelas = lidos(parcelasIn);
   const metas = lidos(metasIn);
   const aniversarios = lidos(aniversariosIn);
+  const vendasTrocadas = lidos(vendasTrocadasIn);
   // Os ids que o "Marcar tudo como lido" guarda junto com as novidades.
-  const idsNovos = [...parcelas, ...metas, ...aniversarios].map((x) => x.id);
+  const idsNovos = [...parcelas, ...metas, ...aniversarios, ...vendasTrocadas].map((x) => x.id);
 
   const unreadCount =
-    [...parcelas, ...metas, ...aniversarios].filter((x) => x.unread).length
+    [...parcelas, ...metas, ...aniversarios, ...vendasTrocadas].filter((x) => x.unread).length
     + cancelamentos.filter((c) => c.unread).length
     + news.filter((n) => n.unread).length
     + referrals.filter((r) => r.unread).length
     + handoffs.filter((h) => h.unread).length;
 
-  return { news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, idsNovos, unreadCount };
+  return { news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, vendasTrocadas, idsNovos, unreadCount };
 }
 
 // Texto do sino sem nenhum aviso. Diz só o que a pessoa pode receber: quem

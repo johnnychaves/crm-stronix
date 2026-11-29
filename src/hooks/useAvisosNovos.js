@@ -22,7 +22,7 @@ import { hrefFor } from '../lib/routes.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { normalizeContracts } from '../lib/operacional/base.js';
 import { medirMetas } from '../lib/metas/medir.js';
-import { aniversarios, metasBatidas, parcelasVencidas } from '../lib/inicio/avisosNovos.js';
+import { aniversarios, metasBatidas, parcelasVencidas, vendasTrocadas } from '../lib/inicio/avisosNovos.js';
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
@@ -100,7 +100,13 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
       .map((a) => ({ ...a, href: hrefFor(tenantId, 'ficha', { leadId: a.leadId }) }))
     : NADA), [modulo, doDia, normalizados, appUser, hoje, planosProf, professor, tenantId]);
 
-  return { parcelas, metasBatidas: metasOk, aniversarios: aniversariantes };
+  // A venda registrada para outra pessoa: dos contratos que o app já carrega.
+  const trocadas = useMemo(() => (ligado
+    ? vendasTrocadas({ contratos, appUser, agora: diaDe(hoje) })
+      .map((v) => ({ ...v, href: hrefFor(tenantId, 'ficha', { leadId: v.leadId, sub: 'contratos' }) }))
+    : NADA), [ligado, contratos, appUser, hoje, tenantId]);
+
+  return { parcelas, metasBatidas: metasOk, aniversarios: aniversariantes, vendasTrocadas: trocadas };
 }
 
 // O fim do dia de hoje: a medida das metas conta o mês até agora, e a meta

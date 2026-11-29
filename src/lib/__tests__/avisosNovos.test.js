@@ -2,7 +2,7 @@
 // a parcela vencida e a meta batida. Quem recebe cada uma, o id estável, a
 // parcela que some depois de paga ou cancelada e a meta que só avisa batida.
 import { describe, it, expect } from 'vitest';
-import { aniversarios, idAniversario, idMeta, idParcela, metasBatidas, parcelasVencidas } from '../inicio/avisosNovos.js';
+import { aniversarios, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasVencidas, vendasTrocadas } from '../inicio/avisosNovos.js';
 import { birthMonthDayOf, planBirthMonthDay } from '../aniversario.js';
 import { normalizeContracts } from '../operacional/base.js';
 import { buildNotificationFeed } from '../notifications.js';
@@ -154,5 +154,33 @@ describe('o acerto dos leads antigos', () => {
     ]);
     const depois = leads.map((l) => ({ ...l, birthMonthDay: birthMonthDayOf(l.birthDate) }));
     expect(planBirthMonthDay(depois)).toEqual([]);
+  });
+});
+
+describe('a venda registrada para outra pessoa', () => {
+  const AGORA = new Date(2026, 10, 20, 15);
+  const troca = (deId, motivo = 'Fechou na recepção') => ({ deId, deNome: 'Ana Souza', motivo, porId: 'g1', porNome: 'Johnny' });
+  const cs = [
+    { id: 'k1', leadId: 'l1', leadName: 'Mariana Souza', consultantId: 'bruno', consultantName: 'Bruno Lima', responsavelTrocado: troca('ana'), createdAt: new Date(2026, 10, 18) },
+    // Sem troca: ninguém recebe.
+    { id: 'k2', leadId: 'l2', leadName: 'Rafael Lima', consultantId: 'ana', consultantName: 'Ana Souza', createdAt: new Date(2026, 10, 19) },
+    // Fora da janela de 30 dias.
+    { id: 'k3', leadId: 'l3', leadName: 'Rita Alves', consultantId: 'bruno', consultantName: 'Bruno Lima', responsavelTrocado: troca('ana'), createdAt: new Date(2026, 9, 1) },
+  ];
+
+  it('o antigo responsável recebe, com o motivo, e os outros não', () => {
+    const daAna = vendasTrocadas({ contratos: cs, appUser: ana, agora: AGORA });
+    expect(daAna).toEqual([{ id: 'venda-trocada:k1', contratoId: 'k1', leadId: 'l1', nome: 'Mariana Souza', para: 'Bruno Lima', motivo: 'Fechou na recepção', at: new Date(2026, 10, 18) }]);
+    expect(vendasTrocadas({ contratos: cs, appUser: bruno, agora: AGORA })).toEqual([]);
+    expect(vendasTrocadas({ contratos: cs, appUser: gestor, agora: AGORA })).toEqual([]);
+    expect(idVendaTrocada('k1')).toBe('venda-trocada:k1');
+  });
+
+  it('entra no feed do sino com o "já li" pelo id', () => {
+    const lista = vendasTrocadas({ contratos: cs, appUser: ana, agora: AGORA });
+    const feed = buildNotificationFeed({ appUser: ana, vendasTrocadas: lista, seenIds: [] });
+    expect(feed.vendasTrocadas.map((v) => [v.id, v.unread])).toEqual([['venda-trocada:k1', true]]);
+    expect(feed.idsNovos).toEqual(['venda-trocada:k1']);
+    expect(feed.unreadCount).toBe(1);
   });
 });

@@ -1020,6 +1020,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
 
       {matriculaTarget && (
         <ContractModal
+          usersList={usersList}
           lead={matriculaTarget.lead}
           appUser={appUser}
           db={db}

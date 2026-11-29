@@ -572,6 +572,27 @@ Regras da aba Contratos e do que ela divide com a linha do tempo e com Clientes.
   - **Regras do Firestore:** não mudaram, porque `stronix_contratos` não limita campos.
   - **Testes:** `contratosRegras.test.js`, `contratosVenda.behavior.test.js`, `contratosTrancar.behavior.test.js` (jsdom), `contractsTab.test.js`, `profileContractsTab.test.js` e `timeline.test.js`.
 
+## Responsável pela venda
+
+Só com o Stronix 2.0. Spec em `docs/superpowers/specs/2026-11-29-responsavel-pela-venda-design.md`, plano em `docs/superpowers/plans/2026-11-29-responsavel-pela-venda.md`. A regra é pura e mora em `src/lib/vendaResponsavel.js`.
+
+- **O padrão:** a venda grava no contrato o dono do lead (`consultantId`, `consultantName` e `consultantAuthUid`, o `donoDoLead`), como sempre. Lead legado sem dono fica com quem vende.
+- **O aviso:** no `ContractModal` (matrícula e renovação), quando quem vende não é o dono do lead, uma faixa acima do Confirmar diz "Esta venda vai para a meta de Ana Souza, responsável pelo lead." O texto não diz "dona" nem "dono", porque o sistema não sabe o gênero.
+- **O campo "Responsável pela venda"**, só para o gestor (`isGestor`). É um `<select>` com o dono do lead marcado e a lista de quem vende e está ativo (`vendedoresParaResponsavel`, pelo `isSeller`).
+  - Ao trocar, a faixa fica âmbar ("Você está trocando o responsável pela venda: ela sai da meta de Ana Souza e vai para Bruno Lima."), aparece o "Motivo da troca" e o `confirmBlockOf` trava o Confirmar até haver motivo.
+  - O consultor vê só o aviso.
+  - As três telas que abrem o modal (ficha, Pipeline e Meta diária) passam o `usersList`.
+- **A gravação:** o `buildMatriculaWrites` recebe `responsavel` e `troca` (do `responsavelDaVenda`, pelo `commitMatricula`).
+  - Com a troca, o contrato grava o escolhido nos três campos e o `responsavelTrocado: { deId, deNome, motivo, porId, porNome }`.
+  - A linha da matrícula ou da renovação ganha no fim "Responsável pela venda: Bruno Lima, no lugar de Ana Souza. Motivo: …" (`textoDaTroca`), e o `contractEventOf` continua lendo o plano antes dela.
+  - Sem motivo, o `buildMatriculaWrites` recusa a troca.
+  - **O lead não muda de dono** (decisão do Johnny): o `leadPatch` não toca o `consultantId`.
+- **As regras do Firestore não mudaram.** A criação de contrato não confere o `consultantAuthUid`, e a atualização segue exigindo o mesmo ou o gestor.
+- **O sino:** o antigo responsável recebe "A venda de Mariana Souza foi registrada para Bruno Lima", com o motivo.
+  - Sai dos contratos que o App já carrega (`vendasTrocadas`, em `src/lib/inicio/avisosNovos.js`: `responsavelTrocado.deId` igual ao da pessoa, nos últimos 30 dias).
+  - O id é `venda-trocada:<contratoId>`, com o "já li" do sino e do Início (ver "Início"), e o clique abre a aba Contratos da ficha.
+- **Testes:** `vendaResponsavel.test.js`, `vendaResponsavel.behavior.test.js` (jsdom) e `avisosNovos.test.js`.
+
 ## Financeiro do cliente
 
 A venda gera os **títulos** do cliente (`stronix_titulos`), e a ficha ganha a aba **Financeiro**. Só com o Stronix 2.0 (módulo `faltosos`): sem ele, a venda e a ficha ficam como antes, e nada é lido nem gravado em `stronix_titulos`. Spec em `docs/superpowers/specs/2026-11-29-financeiro-do-cliente-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-28-financeiro.html` (telas 1, 2 e 3, lista A), visão geral em `docs/superpowers/plans/2026-11-29-financeiro-00-visao-geral.md`. O PR 1 trouxe os dados, a venda e a aba só de leitura. O PR 2 (`2026-11-29-financeiro-02-receber.md`) trouxe o Receber, o Desfazer, o Cancelar parcela, as parcelas no cancelamento do contrato, o aviso no cabeçalho e a linha do tempo.
