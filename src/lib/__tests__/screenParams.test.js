@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   readScreenParams, screenParamsQuery, funnelFromSearch, SCREEN_PARAM_NAMES, FASE_VENDA, FASE_PERDA,
-  diaAoLimparPeriodo, DIAS_PARADOS,
+  diaAoLimparPeriodo, DIAS_PARADOS, limitesDasMetas,
 } from '../screenParams.js';
 import { CONTRACT_STATUS } from '../contracts.js';
 import { SOLO_TRAINING } from '../professores.js';
@@ -792,12 +792,19 @@ describe('settings: a meta escolhida nas Metas da academia', () => {
 
 describe('settings: o mês das Metas da academia', () => {
   const ctx = { currentKey: '2026-11' };
-  it('ausente é o mês atual, e vale de 12 meses para trás a 12 para a frente', () => {
+  it('ausente é o mês atual, e vale de 12 meses para trás até dezembro do ano seguinte', () => {
     expect(readScreenParams('settings', '', ctx).mesMetas).toBe('2026-11');
     expect(readScreenParams('settings', '?mes=2027-11', ctx).mesMetas).toBe('2027-11');
+    expect(readScreenParams('settings', '?mes=2027-12', ctx).mesMetas).toBe('2027-12');
+    expect(readScreenParams('settings', '?mes=2028-01', ctx).mesMetas).toBe('2026-11');
     expect(readScreenParams('settings', '?mes=2025-11', ctx).mesMetas).toBe('2025-11');
-    expect(readScreenParams('settings', '?mes=2027-12', ctx).mesMetas).toBe('2026-11');
+    expect(readScreenParams('settings', '?mes=2025-10', ctx).mesMetas).toBe('2026-11');
     expect(readScreenParams('settings', '?mes=2026-13', ctx).mesMetas).toBe('2026-11');
+  });
+  it('em janeiro, a janela também vai até dezembro do ano seguinte', () => {
+    expect(limitesDasMetas('2026-01')).toEqual({ primeiro: '2025-01', ultimo: '2027-12' });
+    expect(readScreenParams('settings', '?mes=2027-12', { currentKey: '2026-01' }).mesMetas).toBe('2027-12');
+    expect(readScreenParams('settings', '?mes=2028-01', { currentKey: '2026-01' }).mesMetas).toBe('2026-01');
   });
   it('o mês atual não se escreve, e sem o mês atual no ctx o mês não vale', () => {
     expect(screenParamsQuery('settings', { mesMetas: '2026-11' }, ctx)).toBe('');
