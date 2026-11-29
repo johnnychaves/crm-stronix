@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Bell, Handshake, Sparkles, ArrowRight, UserRoundPlus, UserX } from 'lucide-react';
+import { Bell, Handshake, Sparkles, ArrowRight, UserRoundPlus, UserX, Wallet, Trophy, Cake } from 'lucide-react';
+import { fmtBRL } from '../../lib/format.js';
 import { cn } from '../../lib/utils.js';
 import { ANNOUNCEMENTS } from '../../lib/announcements.js';
 import { buildNotificationFeed, emptyBellText } from '../../lib/notifications.js';
 import { isGestor } from '../../lib/acesso.js';
-import { LeadLink } from '../nav/AppLink.jsx';
+import { AppLink, LeadLink } from '../nav/AppLink.jsx';
 import { Popover, PopoverTrigger, PopoverContent } from '../ui/popover.jsx';
 
 // Sino do header: novidades do sistema, indicações que chegaram pelo link e
@@ -34,10 +35,11 @@ function GroupLabel({ children }) {
   );
 }
 
-// Uma linha do sino. Com leadId é link de verdade: Ctrl+clique abre a ficha em
-// outra aba e o sino continua aberto, então dá para abrir várias. Sem leadId
+// Uma linha do sino. Com leadId (ou href) é link de verdade: Ctrl+clique abre
+// em outra aba e o sino continua aberto, então dá para abrir várias. O href é
+// o endereço pronto (a aba Financeiro da ficha, as Metas). Sem nenhum dos dois
 // continua botão, que é o caso da novidade abrindo a Central de ajuda.
-export function NotificationRow({ icon, tone, title, subtitle, time, unread, action, onClick, leadId = null, onNavigate }) {
+export function NotificationRow({ icon, tone, title, subtitle, time, unread, action, onClick, leadId = null, href = null, onNavigate }) {
   const classes = 'relative w-full flex items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-white/[0.04]';
   const conteudo = (
     <>
@@ -56,6 +58,14 @@ export function NotificationRow({ icon, tone, title, subtitle, time, unread, act
     </>
   );
 
+  if (href) {
+    return (
+      <AppLink to={href} onNavigate={onNavigate} className={classes}>
+        {conteudo}
+      </AppLink>
+    );
+  }
+
   if (leadId) {
     return (
       <LeadLink leadId={leadId} onNavigate={onNavigate} className={classes}>
@@ -71,17 +81,21 @@ export function NotificationRow({ icon, tone, title, subtitle, time, unread, act
   );
 }
 
-export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, onMarkAllSeen, onOpenArticle }) {
+// `avisosNovos` são as notificações do Início (parcela vencida, meta batida e
+// aniversário), montadas pelo useAvisosNovos no App.
+export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, avisosNovos = {}, seenIds, lastSeenReferralsAt, onMarkAllSeen, onOpenArticle }) {
   const [open, setOpen] = useState(false);
 
-  const { news, referrals, handoffs, cancelamentos: querCancelar, unreadCount } = useMemo(
+  const { news, referrals, handoffs, cancelamentos: querCancelar, parcelas, metas, aniversarios, idsNovos, unreadCount } = useMemo(
     () => buildNotificationFeed({
-      announcements: ANNOUNCEMENTS, appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, now: new Date()
+      announcements: ANNOUNCEMENTS, appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, now: new Date(),
+      parcelas: avisosNovos.parcelas, metasBatidas: avisosNovos.metasBatidas, aniversarios: avisosNovos.aniversarios,
     }),
-    [appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt]
+    [appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, avisosNovos.parcelas, avisosNovos.metasBatidas, avisosNovos.aniversarios]
   );
 
-  const vazio = news.length === 0 && referrals.length === 0 && handoffs.length === 0 && querCancelar.length === 0;
+  const vazio = news.length === 0 && referrals.length === 0 && handoffs.length === 0 && querCancelar.length === 0
+    && parcelas.length === 0 && metas.length === 0 && aniversarios.length === 0;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -115,7 +129,7 @@ export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, 
           {unreadCount > 0 && (
             <button
               type="button"
-              onClick={onMarkAllSeen}
+              onClick={() => onMarkAllSeen?.(idsNovos)}
               className="text-[11px] font-semibold text-brand-600 dark:text-brand-300 hover:underline"
             >
               Marcar tudo como lido
@@ -129,6 +143,49 @@ export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, 
               {emptyBellText(appUser)}
             </p>
           )}
+
+          {parcelas.length > 0 && <GroupLabel>Parcelas vencidas</GroupLabel>}
+          {parcelas.map((p) => (
+            <NotificationRow
+              key={p.id}
+              icon={<Wallet size={15} />}
+              tone="bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300"
+              title={`${p.nome}: ${p.rotulo}`}
+              subtitle={`${fmtBRL((p.valorCentavos || 0) / 100)}, venceu em ${p.vencimento.split('-').reverse().join('/')}`}
+              time={relTime(p.at)}
+              unread={p.unread}
+              href={p.href}
+              onNavigate={() => setOpen(false)}
+            />
+          ))}
+
+          {metas.length > 0 && <GroupLabel>Metas batidas</GroupLabel>}
+          {metas.map((m) => (
+            <NotificationRow
+              key={m.id}
+              icon={<Trophy size={15} />}
+              tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300"
+              title={m.parte ? `Sua parte da meta foi batida: ${m.nome}` : `Meta batida: ${m.nome}`}
+              time={m.at ? relTime(m.at) : null}
+              unread={m.unread}
+              href={m.href}
+              onNavigate={() => setOpen(false)}
+            />
+          ))}
+
+          {aniversarios.length > 0 && <GroupLabel>Aniversários hoje</GroupLabel>}
+          {aniversarios.map((a) => (
+            <NotificationRow
+              key={a.id}
+              icon={<Cake size={15} />}
+              tone="bg-violet-50 text-violet-600 dark:bg-violet-500/12 dark:text-violet-300"
+              title={`${a.nome} faz aniversário hoje`}
+              subtitle={a.idade ? `${a.idade} anos` : null}
+              unread={a.unread}
+              href={a.href}
+              onNavigate={() => setOpen(false)}
+            />
+          ))}
 
           {news.length > 0 && <GroupLabel>Novidades do sistema</GroupLabel>}
           {news.map((n) => (

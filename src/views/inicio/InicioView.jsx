@@ -9,10 +9,10 @@
 //   - As notificações são as do buildNotificationFeed, com o "já li" do sino,
 //     que mora no App: ler aqui vale lá, e o contrário também.
 import { useMemo } from 'react';
-import { Handshake, Sparkles, UserRoundPlus, UserX } from 'lucide-react';
+import { Cake, Handshake, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
 import { isGestor, isProfessor } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
-import { fmtMoney } from '../../lib/format.js';
+import { fmtBRL, fmtMoney } from '../../lib/format.js';
 import { getSafeDateOrNull } from '../../lib/dates.js';
 import { addMonthsToKey, monthKeyOf, monthLabel } from '../../lib/operacional/month.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
@@ -57,8 +57,11 @@ const relTime = (date, agora) => {
 };
 
 // As notificações do sino numa lista só, as mais novas primeiro.
-function avisosDoFeed({ news, referrals, handoffs, cancelamentos }, agora) {
+function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios }, agora) {
   return [
+    ...parcelas.map((p) => ({ key: p.id, icon: <Wallet size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Parcela vencida: ${p.nome}, ${p.rotulo}`, subtitle: `${fmtBRL((p.valorCentavos || 0) / 100)}, venceu em ${p.vencimento.split('-').reverse().join('/')}.`, at: p.at, unread: p.unread, href: p.href })),
+    ...metas.map((m) => ({ key: m.id, icon: <Trophy size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: m.parte ? `Sua parte da meta foi batida: ${m.nome}` : `Meta batida: ${m.nome}`, subtitle: null, at: m.at, unread: m.unread, href: m.href })),
+    ...aniversarios.map((a) => ({ key: a.id, icon: <Cake size={15} />, tone: 'bg-violet-50 text-violet-600 dark:bg-violet-500/12 dark:text-violet-300', title: `Aniversário hoje: ${a.nome}`, subtitle: a.idade ? `Faz ${a.idade} anos.` : null, at: a.at, unread: a.unread, href: a.href })),
     ...news.map((n) => ({ key: `n-${n.id}`, icon: <Sparkles size={15} />, tone: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/12 dark:text-indigo-300', title: n.title, subtitle: n.summary, at: n.at, unread: n.unread, articleId: n.articleId })),
     ...cancelamentos.map((c) => ({ key: `qc-${c.id}`, icon: <UserX size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Quer cancelar: ${c.name}`, subtitle: c.por ? `Disse ao professor ${c.por}.` : null, at: c.at, unread: c.unread, leadId: c.id })),
     ...handoffs.map((h) => ({ key: `h-${h.id}`, icon: <UserRoundPlus size={15} />, tone: 'bg-brand-50 text-brand-600 dark:bg-brand-500/12 dark:text-brand-300', title: `Passou para você: ${h.name}`, subtitle: h.byName ? `Passado por ${h.byName}.` : null, at: h.at, unread: h.unread, leadId: h.id })),
@@ -145,8 +148,11 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
     cancelamentos: avisos.cancelamentos,
     seenIds: avisos.seenIds,
     lastSeenReferralsAt: avisos.lastSeenReferralsAt,
+    parcelas: avisos.parcelas,
+    metasBatidas: avisos.metasBatidas,
+    aniversarios: avisos.aniversarios,
     now: instante,
-  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, instante]);
+  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, instante]);
   const lista = useMemo(() => avisosDoFeed(feed, instante), [feed, instante]);
 
   const metasDoCard = papel === 'gestor'
@@ -186,7 +192,7 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
           appUser={appUser}
           avisos={lista}
           unreadCount={feed.unreadCount}
-          onMarkAllSeen={avisos.onMarkAllSeen}
+          onMarkAllSeen={() => avisos.onMarkAllSeen?.(feed.idsNovos)}
           onOpenArticle={avisos.onOpenArticle}
         />
       </div>

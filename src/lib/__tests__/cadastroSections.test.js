@@ -15,7 +15,7 @@ const LEAD = {
   dor: 'Emagrecer', source: 'Instagram', consultantId: 'u1', consultantName: 'Júlia', tags: ['VIP'], observation: 'Treina de manhã.',
 };
 const IDENTIDADE_PATCH = [
-  'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
+  'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'birthMonthDay', 'sexo', 'email',
   'nameLower', 'nameTokens', 'whatsappDigits', 'whatsappDigitsRev', 'cpfDigits', 'zapMatchKey',
   'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey',
 ];

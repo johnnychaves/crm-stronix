@@ -168,6 +168,7 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOp
                 time={a.tempo}
                 unread={a.unread}
                 leadId={a.leadId || null}
+                href={a.href || null}
                 onClick={() => { if (a.articleId) onOpenArticle?.(a.articleId); }}
               />
             </li>
