@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Metas da academia, versão 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Metas da academia, versão 2 (29/11/2026): menos números por vez, gráficos
+   no lugar das barras e o editor em passos. Valores e nomes inventados. */
+.wrap{max-width:1180px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:82ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top h2{font:700 24px/1.1 'Space Grotesk',sans-serif}
+.mes{display:inline-flex;align-items:center;gap:4px;height:38px;padding:0 6px;border:1px solid var(--line);border-radius:11px;font-weight:600;font-size:14px;background:#fff}
+.mes button{width:28px;height:28px;border:0;background:none;border-radius:8px;cursor:pointer;font-size:16px;color:var(--ink2)}
+
+/* A: herói + anéis */
+.hero{display:grid;grid-template-columns:280px minmax(0,1fr);gap:28px;padding:24px 28px;align-items:center}
+.hero .lbl{font-size:13px;color:var(--muted);font-weight:600}
+.hero .v{font:700 40px/1 'Space Grotesk',sans-serif;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+.hero .of{font-size:14px;color:var(--ink2)}
+.pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:600;margin-top:14px}
+.p-low{background:rgba(245,158,11,.14);color:#92400E}.p-ok{background:rgba(16,185,129,.13);color:#047857}
+.chart text{font:500 11px Geist,sans-serif;fill:#94a3b8}
+.rings{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:14px}
+.ring{padding:18px;display:flex;align-items:center;gap:14px;cursor:pointer}
+.ring:hover{border-color:var(--blue200)}
+.ring .n{font:700 15px/1.2 'Space Grotesk',sans-serif}
+.ring small{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
+.linkp{border:0;background:none;color:var(--blue700);font-weight:600;font-size:13px;cursor:pointer;padding:0;margin-top:12px}
+
+/* B: lista + detalhe */
+.B{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.list{padding:8px}
+.li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;cursor:pointer}
+.li.on{background:var(--blue50)}
+.li b{display:block;font-size:14px;font-weight:600}
+.li small{font-size:12px;color:var(--muted)}
+.det{padding:24px 28px}
+.det h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.gauge{display:flex;align-items:center;gap:24px;margin:16px 0 6px;flex-wrap:wrap}
+.gauge .v{font:700 34px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.people{margin-top:18px;border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.person{display:grid;grid-template-columns:28px 70px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.av{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#e9eefb;color:var(--blue700);font:700 11px 'Space Grotesk',sans-serif}
+.pb{height:8px;border-radius:999px;background:var(--rule);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:999px;background:var(--blue)}
+
+/* editor em passos */
+.scrim{position:fixed;inset:0;background:rgba(14,26,64,.3);z-index:50}
+.dlg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 32px));background:#fff;border-radius:22px;z-index:51;box-shadow:0 30px 80px rgba(14,26,64,.25);display:flex;flex-direction:column}
+.dlg header{padding:22px 26px 6px}
+.steps{display:flex;gap:6px;margin-bottom:12px}
+.steps i{flex:1;height:4px;border-radius:999px;background:var(--rule)}
+.steps i.on{background:var(--blue)}
+.dlg header small{font-size:12.5px;color:var(--muted);font-weight:600}
+.dlg header h3{font:700 22px/1.2 'Space Grotesk',sans-serif;margin-top:4px}
+.dlg .body{padding:14px 26px 22px}
+.dlg footer{display:flex;justify-content:space-between;gap:10px;padding:14px 26px;border-top:1px solid var(--rule)}
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tp{display:flex;gap:12px;align-items:flex-start;padding:16px;border:1.5px solid var(--line);border-radius:16px;cursor:pointer;text-align:left;background:#fff}
+.tp.on{border-color:var(--blue);background:var(--blue50)}
+.tp .ic{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;flex:none;font-size:17px}
+.tp b{display:block;font-size:14.5px;font-weight:600}
+.tp small{font-size:12.5px;color:var(--muted)}
+.bigin{display:flex;align-items:center;gap:10px;height:72px;padding:0 20px;border:1.5px solid var(--blue);border-radius:16px;font:700 34px 'Space Grotesk',sans-serif}
+.bigin span{font-size:22px;color:var(--muted)}
+.ref{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ref button{height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+.split{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.srow{display:grid;grid-template-columns:28px 1fr 140px;gap:12px;align-items:center;font-size:14px}
+.sinp{height:40px;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;padding:0 12px;font-weight:600;font-variant-numeric:tabular-nums}
+.soma{display:flex;justify-content:space-between;margin-top:12px;font-size:13px;padding-top:12px;border-top:1px solid var(--rule)}
+.ok{color:#047857;font-weight:600}
+.lst{display:flex;flex-direction:column;gap:8px}
+.lrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+.lrow b{flex:1;font-weight:600;font-size:14px}
+/* efeitos (v2.1) */
+.hero{position:relative;overflow:hidden;background:radial-gradient(120% 140% at 85% 0%,#2B59FF 0%,#1C3FC4 35%,#0E1A40 75%);border:0;color:#fff}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(40% 60% at 15% 110%,rgba(255,106,43,.35),transparent 70%);pointer-events:none}
+.hero>*{position:relative}
+.hero .lbl{color:rgba(255,255,255,.7)}.hero .of{color:rgba(255,255,255,.75)}
+.hero .p-low{background:rgba(255,183,77,.18);color:#FFD08A}.hero .p-ok{background:rgba(52,211,153,.2);color:#8EF0C8}
+.hero .linkp{color:#BFD0FF}
+.hero .chart text{fill:rgba(255,255,255,.55)}
+.hero .people .pb{background:rgba(255,255,255,.15)}.hero .people .pb i{background:#8FB0FF}
+.hero .av{background:rgba(255,255,255,.15);color:#fff}
+.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s cubic-bezier(.65,0,.35,1) .15s forwards}
+.fadein{opacity:0;animation:fade .8s ease 1s forwards}
+.proj{opacity:0;animation:fade .5s ease 1.5s forwards}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 2s ease-in-out 1.6s infinite}
+.halo{transform-box:fill-box;transform-origin:center;opacity:0;animation:halo 2s ease-out 1.6s infinite}
+.arc{stroke-dasharray:100 100;stroke-dashoffset:var(--off);animation:arc 1.2s cubic-bezier(.65,0,.35,1) .3s backwards}
+.rise{animation:rise .6s cubic-bezier(.2,.7,.2,1) backwards}
+.ring{transition:transform .2s ease,box-shadow .2s ease}
+.ring:hover{transform:translateY(-3px);box-shadow:0 14px 30px -14px rgba(14,26,64,.35)}
+.won{position:relative;overflow:hidden;border-color:rgba(16,185,129,.45)}
+.won::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(16,185,129,.18) 50%,transparent 70%);transform:translateX(-100%);animation:shine 2.6s ease-in-out 1.4s infinite}
+.won .spark{position:absolute;top:10px;right:12px;font-size:16px;animation:pop .5s cubic-bezier(.2,1.6,.4,1) 1.4s backwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fade{to{opacity:1}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+@keyframes halo{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(3.2)}}
+@keyframes arc{from{stroke-dashoffset:100}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes shine{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+@keyframes pop{from{opacity:0;transform:scale(.3) rotate(-30deg)}}
+@media (prefers-reduced-motion:reduce){.draw,.fadein,.proj,.pulse,.halo,.arc,.rise,.won::after,.won .spark{animation:none!important;opacity:1;stroke-dashoffset:var(--off,0)}.draw{stroke-dashoffset:0}.halo{display:none}}
+.det.hero{display:block;padding:24px 28px}
+.det.hero h3,.det.hero .v{color:#fff}.det.hero .muted{color:rgba(255,255,255,.7)!important}
+.det.hero .people{border-top-color:rgba(255,255,255,.15)}
+.det.hero .anelbg{stroke:rgba(255,255,255,.15)}
+.det.hero text.pc{fill:#fff!important}
+.li{transition:background .2s ease,transform .2s ease}.li:hover{transform:translateX(3px)}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Metas v2</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const DIA = 18, DIAS = 30;
+// Faturamento acumulado por dia (inventado), até hoje.
+const diario = [0, 900, 2100, 2600, 4300, 5900, 6400, 8800, 11200, 12300, 15400, 17800, 19100, 22600, 25800, 28100, 31400, 34100];
+const METAS = [
+  { id: 'fat', nome: 'Faturamento', alvo: 60000, feito: 34100, din: true, cor: '#2B59FF', pes: [['Ana', 20000, 13600], ['Bruno', 20000, 9800], ['Carla', 20000, 10700]] },
+  { id: 'rec', nome: 'Receita recebida', alvo: 65000, feito: 39800, din: true, cor: '#10B981', pes: [] },
+  { id: 'alu', nome: 'Alunos ativos', alvo: 600, feito: 576, din: false, cor: '#8B5CF6', foto: true, pes: [['Ana', 200, 196], ['Bruno', 200, 188], ['Carla', 200, 192]] },
+  { id: 'start', nome: 'Vendas Clube+ Start', alvo: 20, feito: 11, din: false, cor: '#FF6A2B', pes: [['Ana', 7, 5], ['Bruno', 7, 3], ['Carla', 6, 3]] },
+  { id: 'flow', nome: 'Vendas Clube+ Flow', alvo: 8, feito: 9, din: false, cor: '#14B8A6', pes: [] },
+];
+const fmt = (m, v) => (m.din ? brl(v) : String(v));
+const proj = (m) => (m.foto ? m.feito : Math.round(m.feito / DIA * DIAS));
+const pill = (m) => { const p = proj(m); if (m.feito >= m.alvo) return '<span class="pill p-ok">Meta batida</span>'; if (m.foto) return `<span class="pill ${m.feito / m.alvo >= .95 ? 'p-ok' : 'p-low'}">Faltam ${fmt(m, m.alvo - m.feito)}</span>`; return p >= m.alvo ? `<span class="pill p-ok">No ritmo de bater: ${fmt(m, p)}</span>` : `<span class="pill p-low">No ritmo, fecha em ${fmt(m, p)}</span>`; };
+
+function anel(m, size = 64, stroke = 8, dark = false) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, p = Math.min(1, m.feito / m.alvo);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle class="${dark ? 'anelbg' : ''}" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#eef2f7" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${m.feito >= m.alvo ? '#10B981' : m.cor}" stroke-width="${stroke}" stroke-linecap="round" pathLength="100" class="arc" style="--off:${100 - p * 100}" transform="rotate(-90 ${size / 2} ${size / 2})"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" class="${dark ? 'pc' : ''}" style="font:700 ${size * .24}px 'Space Grotesk',sans-serif;fill:#0E1A40">${Math.round(p * 100)}%</text></svg>`;
+}
+function curva(m, w = 620, h = 200, dark = false) {
+  const cor = dark ? '#8FB0FF' : m.cor, guia = dark ? '#ffffff' : '#0E1A40';
+  const L = 34, B = 24, W = w - L - 10, H = h - B - 10, X = (d) => L + (d / DIAS) * W, Y = (v) => 10 + H - (v / m.alvo) * H * 0.92;
+  const pts = diario.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+  const p = proj(m);
+  const area = `M${X(0)},${Y(0)} L${diario.map((v, i) => `${X(i)},${Y(v)}`).join(' L')} L${X(DIA - 1)},${Y(0)} Z`;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Faturamento do mês dia a dia contra a meta">
+    <line x1="${L}" x2="${w - 10}" y1="${Y(m.alvo)}" y2="${Y(m.alvo)}" stroke="${guia}" stroke-opacity=".3" stroke-dasharray="4 4"/>
+    <text x="${w - 12}" y="${Y(m.alvo) - 6}" text-anchor="end">Meta ${brl(m.alvo)}</text>
+    <line x1="${X(0)}" y1="${Y(0)}" x2="${X(DIAS)}" y2="${Y(m.alvo)}" stroke="#94a3b8" stroke-opacity=".5"/>
+    <defs><linearGradient id="g${m.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".45"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></linearGradient><filter id="glow${m.id}"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <path class="fadein" d="${area}" fill="url(#g${m.id})"/>
+    <polyline class="draw" pathLength="1" points="${pts}" fill="none" stroke="${cor}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" filter="${dark ? `url(#glow${m.id})` : ''}"/>
+    <line class="proj" x1="${X(DIA - 1)}" y1="${Y(m.feito)}" x2="${X(DIAS)}" y2="${Y(p)}" stroke="#FFB547" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <circle class="halo" cx="${X(DIA - 1)}" cy="${Y(m.feito)}" r="6" fill="${cor}"/><circle class="pulse proj" cx="${X(DIA - 1)}" cy="${Y(m.feito)}" r="5.5" fill="#fff" stroke="${cor}" stroke-width="3"/>
+    <text x="${X(DIAS)}" y="${Y(p) + 16}" text-anchor="end" class="proj" style="fill:${dark ? '#FFD08A' : '#B45309'};font-weight:600">${brl(p)}</text>
+    ${[1, 10, 20, 30].map((d) => `<text x="${X(d - 1 < 0 ? 0 : d)}" y="${h - 6}" text-anchor="middle">${d}</text>`).join('')}
+  </svg>
+  <div style="display:flex;gap:16px;font-size:12px;color:${dark ? 'rgba(255,255,255,.6)' : '#64748b'};margin-top:4px;flex-wrap:wrap"><span><b style="color:${cor}">━</b> feito até hoje</span><span><b style="color:#FFB547">┅</b> para onde o ritmo leva</span><span><b style="color:#94a3b8">━</b> o caminho para bater</span></div>`;
+}
+
+let op = 'A', selB = 'fat', verPes = false, passo = 0, editor = null;
+
+function topo() {
+  return `<div class="top"><h2>Metas da academia</h2><div style="display:flex;gap:8px"><span class="mes"><button>‹</button>Novembro de 2026<button>›</button></span><button class="btn" data-ed="lista">Configurar metas</button></div></div>`;
+}
+function opA() {
+  const m = METAS[0];
+  return `${topo()}
+    <div class="card hero rise"><div><div class="lbl">Faturamento de novembro</div><div class="v" data-count="${m.feito}">${brl(m.feito)}</div><div class="of">de ${brl(m.alvo)} · dia ${DIA} de ${DIAS}</div>${pill(m)}
+      <div><button class="linkp" data-pes>${verPes ? 'Esconder' : 'Ver'} por consultor</button></div>
+      ${verPes ? `<div class="people" style="margin-top:10px">${m.pes.map(([n, a, f]) => `<div class="person"><span class="av">${n[0]}</span><span>${n}</span><div class="pb"><i style="width:${f / a * 100}%"></i></div><span class="num muted">${Math.round(f / a * 100)}%</span></div>`).join('')}</div>` : ''}
+    </div><div>${curva(m, 620, 200, true)}</div></div>
+    <div class="rings">${METAS.slice(1).map((x, i) => `<div class="card ring rise ${x.feito >= x.alvo ? 'won' : ''}" style="animation-delay:${.5 + i * .09}s">${x.feito >= x.alvo ? '<span class="spark" aria-hidden="true">✨</span>' : ''}${anel(x)}<div><div class="n">${x.nome}</div><small>${x.feito >= x.alvo ? 'Meta batida' : `Faltam ${fmt(x, x.alvo - x.feito)}`}</small></div></div>`).join('')}</div>`;
+}
+function opB() {
+  const m = METAS.find((x) => x.id === selB);
+  return `${topo()}<div class="B">
+    <div class="card list">${METAS.map((x) => `<div class="li ${x.id === selB ? 'on' : ''}" data-sel="${x.id}">${anel(x, 44, 6)}<div><b>${x.nome}</b><small>${x.feito >= x.alvo ? 'Batida' : `Faltam ${fmt(x, x.alvo - x.feito)}`}</small></div></div>`).join('')}</div>
+    <div class="card det hero rise" key="${m.id}"><h3>${m.nome}</h3>
+      <div class="gauge">${anel(m, 110, 12, true)}<div><div class="v" ${m.din ? `data-count="${m.feito}"` : ''}>${fmt(m, m.feito)}</div><div class="muted" style="font-size:14px;margin-top:4px">de ${fmt(m, m.alvo)}</div>${pill(m)}</div></div>
+      ${m.id === 'fat' ? curva(m, 620, 180, true) : ''}
+      ${m.pes.length ? `<div class="people"><div class="muted" style="font-size:12.5px;font-weight:600">Por consultor</div>${[...m.pes].sort((a, b) => b[2] / b[1] - a[2] / a[1]).map(([n, a, f]) => `<div class="person"><span class="av">${n[0]}</span><span>${n}</span><div class="pb"><i style="width:${Math.min(100, f / a * 100)}%;background:${f >= a ? '#34D399' : '#8FB0FF'}"></i></div><span class="num">${fmt(m, f)} <span class="muted">de ${fmt(m, a)}</span></span></div>`).join('')}</div>` : ''}
+    </div></div>`;
+}
+
+const TIPOS = [
+  ['fat', '💰', 'Faturamento', 'O valor vendido no mês', '#EAF0FF'],
+  ['rec', '✅', 'Receita', 'O que foi recebido no mês', 'rgba(16,185,129,.12)'],
+  ['alu', '👥', 'Alunos ativos', 'Quantos clientes ativos', 'rgba(139,92,246,.12)'],
+  ['ven', '📄', 'Vendas de um contrato', 'Quantas vendas de um plano', 'rgba(255,106,43,.12)'],
+];
+function editorHtml() {
+  if (editor === 'lista') return `<div class="scrim" data-close></div><div class="dlg" role="dialog" aria-label="Metas de novembro">
+    <header><small>Novembro de 2026</small><h3>Metas do mês</h3></header>
+    <div class="body"><div class="lst">${METAS.map((m) => `<div class="lrow">${anel(m, 36, 5)}<b>${m.nome}</b><span class="num muted">${fmt(m, m.alvo)}</span><button class="btn ghost" style="height:32px">Editar</button></div>`).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn pri" data-ed="novo">+ Nova meta</button><button class="btn">Copiar de outubro</button></div></div>
+    <footer><span></span><button class="btn" data-close>Fechar</button></footer></div>`;
+  const titulos = ['O que você quer medir?', 'Qual a meta de faturamento em novembro?', 'Quer dividir entre os consultores?'];
+  const corpo = [
+    `<div class="tipos">${TIPOS.map(([id, ic, n, d, bg], i) => `<button class="tp ${i === 0 ? 'on' : ''}"><span class="ic" style="background:${bg}">${ic}</span><span><b>${n}</b><small>${d}</small></span></button>`).join('')}</div>`,
+    `<div class="bigin"><span>R$</span>60.000</div><div class="ref"><span class="muted" style="font-size:12.5px;align-self:center">Para comparar:</span><button>Outubro: R$ 52.300</button><button>Média de 3 meses: R$ 49.800</button><button>+10% de outubro</button></div>`,
+    `<div class="split">${[['Ana', '20.000'], ['Bruno', '20.000'], ['Carla', '20.000']].map(([n, v]) => `<div class="srow"><span class="av">${n[0]}</span><span>${n}</span><div class="sinp">R$ ${v}</div></div>`).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="height:32px;font-size:12.5px">Dividir igual</button><button class="btn ghost" style="height:32px;font-size:12.5px">Não dividir</button></div>
+      <div class="soma"><span class="muted">Soma</span><span><b class="num">R$ 60.000</b> · <span class="ok">igual à meta</span></span></div>`,
+  ];
+  return `<div class="scrim" data-close></div><div class="dlg" role="dialog" aria-label="Nova meta">
+    <header><div class="steps">${[0, 1, 2].map((i) => `<i class="${i <= passo ? 'on' : ''}"></i>`).join('')}</div><small>Passo ${passo + 1} de 3</small><h3>${titulos[passo]}</h3></header>
+    <div class="body">${corpo[passo]}</div>
+    <footer><button class="btn ghost" ${passo ? 'data-prev' : 'data-ed="lista"'}>${passo ? 'Voltar' : 'Cancelar'}</button><button class="btn pri" ${passo < 2 ? 'data-next' : 'data-ed="lista"'}>${passo < 2 ? 'Continuar' : 'Salvar meta'}</button></footer></div>`;
+}
+
+const OPCOES = {
+  A: ['A · Destaque e anéis', opA, 'A meta principal (faturamento) em destaque, com a curva do mês dia a dia: a linha do que foi feito, o caminho para bater e, tracejado, para onde o ritmo de hoje leva. As outras metas viram anéis pequenos, só com o percentual e quanto falta. Os consultores aparecem só quando você pede.'],
+  B: ['B · Uma meta por vez', opB, 'À esquerda, as metas com um anel cada. À direita, só a meta escolhida: o anel grande, a curva do mês (no faturamento) e o ranking dos consultores. Clique numa meta da lista para trocar.'],
+};
+function render() {
+  const [, fn, expl] = OPCOES[op];
+  document.getElementById('app').innerHTML = `
+    <div class="vers"><span>Proposta:</span>${Object.entries(OPCOES).map(([k, [n]]) => `<button data-op="${k}" aria-pressed="${op === k}">${n}</button>`).join('')}<span style="margin-left:8px">Configurar:</span><button data-ed="lista">Metas do mês</button><button data-ed="novo">Nova meta em passos</button></div>
+    <p class="expl">${expl}</p>${fn()}${editor ? editorHtml() : ''}`;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !editor) document.querySelectorAll('[data-count]').forEach((el) => {
+    const alvo = Number(el.dataset.count), t0 = performance.now(), dur = 1300;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = brl(Math.round(alvo * e)); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('[data-op]')) { op = t('[data-op]').dataset.op; editor = null; }
+  else if (t('[data-ed]')) { editor = t('[data-ed]').dataset.ed; passo = 0; }
+  else if (t('[data-close]')) editor = null;
+  else if (t('[data-next]')) passo++;
+  else if (t('[data-prev]')) passo--;
+  else if (t('[data-sel]')) selB = t('[data-sel]').dataset.sel;
+  else if (t('[data-pes]')) verPes = !verPes;
+  else return;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editor) { editor = null; render(); } });
+render();
+</script></body></html>
