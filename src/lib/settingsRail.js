@@ -87,6 +87,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
       { id: 'contratos', label: 'Contratos', novoAte: '2026-12-28' },
       { id: 'modalidades', label: 'Modalidades e unidades' },
       { id: 'metas', label: 'Metas da academia' },
+      { id: 'comissoes', label: 'Comissões' },
     ],
   },
   {

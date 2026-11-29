@@ -1,0 +1,273 @@
+// O editor de uma regra de comissão, numa gaveta pela direita, como a do
+// contrato (spec 2026-11-29-comissoes, seção 1; mockup tela 1). O tipo só se
+// escolhe na criação. A regra por venda tem o fixo, o percentual ou os dois e
+// filtra tipo de venda, contratos e pessoas. A regra por meta batida escolhe a
+// meta e paga um valor fixo ou um percentual do que a pessoa fez (só nas metas
+// em dinheiro). A validação e o que se grava moram em
+// src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
+import { useState } from 'react';
+import { Check } from 'lucide-react';
+import { cn } from '../../../lib/utils.js';
+import { ehDinheiro } from '../../../lib/metas/metas.js';
+import { regraDeComissao } from '../../../lib/contratosRegras.js';
+import {
+  METAS_DA_REGRA, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
+} from '../../../lib/comissoes/regras.js';
+import { excluirRegra, salvarRegra } from '../../../lib/comissoes/comissoesWrites.js';
+import { useToast } from '../../../contexts/ToastContext.jsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/ui/sheet.jsx';
+import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
+import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
+import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
+
+const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
+const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
+const OPCAO_ON = 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300';
+const OPCAO_OFF = 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300';
+
+// Uma pílula que liga e desliga, para as listas de escolha múltipla.
+function Alternar({ on, onClick, disabled, children }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(OPCAO, on ? OPCAO_ON : OPCAO_OFF, disabled && 'cursor-not-allowed opacity-50 hover:bg-card')}
+    >
+      {on && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+      {children}
+    </button>
+  );
+}
+
+// Escolha de uma opção só, em pílulas.
+function Escolha({ rotulo, value, onChange, opcoes }) {
+  return (
+    <RadioGroup value={value} onValueChange={onChange} aria-label={rotulo} className="flex flex-wrap gap-1.5">
+      {opcoes.map(([id, texto]) => (
+        <RadioGroupOption key={id} value={id} className={cn(OPCAO, value === id ? OPCAO_ON : OPCAO_OFF)}>{texto}</RadioGroupOption>
+      ))}
+    </RadioGroup>
+  );
+}
+
+// Escolha de uma opção só, em segmentos, como o "Vale por" do freepass.
+function Segmento({ rotulo, value, onChange, opcoes, disabled }) {
+  return (
+    <RadioGroup value={value} onValueChange={onChange} disabled={disabled} aria-label={rotulo} className="inline-flex flex-wrap gap-[3px] rounded-[11px] bg-muted p-[3px]">
+      {opcoes.map(([id, texto, off]) => (
+        <RadioGroupOption
+          key={id}
+          value={id}
+          disabled={disabled || off}
+          className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold disabled:opacity-50', value === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
+        >
+          {texto}
+        </RadioGroupOption>
+      ))}
+    </RadioGroup>
+  );
+}
+
+const alternarNa = (lista, id) => (lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
+
+function CamposVenda({ d, set, planos, vendedores, errado }) {
+  const doCatalogo = (planos || []).filter((p) => p.active !== false || d.contratos.includes(p.id));
+  return (
+    <>
+      <Bloco titulo="Quanto paga">
+        <div className="grid grid-cols-2 gap-3">
+          <Campo id="rg-fixo" rotulo="Valor fixo (R$)">
+            <input id="rg-fixo" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.fixo} onChange={(e) => set('fixo', e.target.value)} placeholder="Opcional" autoComplete="off" aria-invalid={errado('fixo')} />
+          </Campo>
+          <Campo id="rg-pct" rotulo="Do valor vendido (%)">
+            <input id="rg-pct" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.percentual} onChange={(e) => set('percentual', e.target.value)} placeholder="Opcional" autoComplete="off" aria-invalid={errado('percentual')} />
+          </Campo>
+        </div>
+        <p className={HINT}>Pode usar um, o outro ou os dois.</p>
+      </Bloco>
+      <Bloco titulo="Tipo de venda">
+        <div role="group" aria-label="Tipo de venda" className="flex flex-wrap gap-1.5">
+          <Alternar on={d.tiposVenda.length === 0} onClick={() => set('tiposVenda', [])}>Todos</Alternar>
+          {TIPOS_VENDA.map((t) => (
+            <Alternar key={t.id} on={d.tiposVenda.includes(t.id)} onClick={() => set('tiposVenda', alternarNa(d.tiposVenda, t.id))}>{t.label}</Alternar>
+          ))}
+        </div>
+      </Bloco>
+      <Bloco titulo="Contratos">
+        <Escolha rotulo="Contratos" value={d.contratosModo} onChange={(v) => set('contratosModo', v)} opcoes={[['todos', 'Todos'], ['escolher', 'Escolher contratos']]} />
+        {d.contratosModo === 'escolher' && (
+          doCatalogo.length === 0
+            ? <p className={HINT}>Nenhum contrato cadastrado.</p>
+            : (
+              <div role="group" aria-label="Contratos da regra" aria-invalid={errado('contratos')} className="mt-3 flex flex-wrap gap-1.5">
+                {doCatalogo.map((p) => {
+                  const gera = regraDeComissao(p).geraComissao;
+                  return (
+                    <Alternar key={p.id} on={d.contratos.includes(p.id)} disabled={!gera && !d.contratos.includes(p.id)} onClick={() => set('contratos', alternarNa(d.contratos, p.id))}>
+                      {p.name}{gera ? '' : ' · não gera comissão'}
+                    </Alternar>
+                  );
+                })}
+              </div>
+            )
+        )}
+        <p className={HINT}>Contrato com “Gera comissão” desligado nunca entra.</p>
+      </Bloco>
+      <Bloco titulo="Para quem vale">
+        <Escolha rotulo="Para quem vale" value={d.pessoasModo} onChange={(v) => set('pessoasModo', v)} opcoes={[['todos', 'Todos os consultores'], ['escolher', 'Escolher pessoas']]} />
+        {d.pessoasModo === 'escolher' && (
+          vendedores.length === 0
+            ? <p className={HINT}>Ninguém da equipe vende hoje.</p>
+            : (
+              <div role="group" aria-label="Pessoas da regra" aria-invalid={errado('pessoas')} className="mt-3 flex flex-wrap gap-1.5">
+                {vendedores.map((u) => (
+                  <Alternar key={u.id} on={d.pessoas.includes(u.id)} onClick={() => set('pessoas', alternarNa(d.pessoas, u.id))}>{u.name}</Alternar>
+                ))}
+              </div>
+            )
+        )}
+      </Bloco>
+    </>
+  );
+}
+
+function CamposMeta({ d, set, planos, errado }) {
+  const dinheiro = ehDinheiro(d.metaTipo);
+  // A meta que não é em dinheiro só paga valor fixo.
+  const trocarMeta = (v) => { set('metaTipo', v); if (!ehDinheiro(v)) set('metaValor', 'fixo'); };
+  const doCatalogo = (planos || []).filter((p) => p.active !== false || p.id === d.metaPlanoId);
+  return (
+    <>
+      <Bloco titulo="Meta">
+        <Escolha rotulo="Meta" value={d.metaTipo} onChange={trocarMeta} opcoes={METAS_DA_REGRA.map((t) => [t.id, t.label])} />
+        {d.metaTipo === 'vendas_contrato' && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Contrato da meta</p>
+            {doCatalogo.length === 0
+              ? <p className={HINT}>Nenhum contrato cadastrado.</p>
+              : <Escolha rotulo="Contrato da meta" value={d.metaPlanoId} onChange={(v) => set('metaPlanoId', v)} opcoes={doCatalogo.map((p) => [p.id, p.name])} />}
+          </div>
+        )}
+        <p className={HINT}>Paga quem bate a própria parte na divisão da meta do mês. Meta sem divisão não paga ninguém.</p>
+      </Bloco>
+      <Bloco titulo="Quanto paga">
+        <Segmento
+          rotulo="Quanto paga"
+          value={d.metaValor}
+          onChange={(v) => set('metaValor', v)}
+          opcoes={[['fixo', 'Valor fixo'], ['percentual', '% do que a pessoa fez', !dinheiro]]}
+        />
+        <div className="mt-3 max-w-[220px]">
+          {d.metaValor === 'percentual' ? (
+            <Campo id="rg-meta-pct" rotulo="Percentual (%)">
+              <input id="rg-meta-pct" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.percentual} onChange={(e) => set('percentual', e.target.value)} autoComplete="off" aria-invalid={errado('percentual')} />
+            </Campo>
+          ) : (
+            <Campo id="rg-meta-fixo" rotulo="Valor (R$)">
+              <input id="rg-meta-fixo" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.fixo} onChange={(e) => set('fixo', e.target.value)} autoComplete="off" aria-invalid={errado('fixo')} />
+            </Campo>
+          )}
+        </div>
+        <p className={HINT}>{dinheiro || !d.metaTipo ? 'O percentual é do que a pessoa fez na meta.' : 'O percentual só vale nas metas em dinheiro.'}</p>
+      </Bloco>
+    </>
+  );
+}
+
+export function RegraGaveta({ db, regra, planos, vendedores, appUser, onClose }) {
+  const toast = useToast();
+  const novo = !regra;
+  const [d, setD] = useState(() => rascunhoDaRegra(regra));
+  const [problema, setProblema] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const set = (campo, v) => { setProblema(null); setD((x) => ({ ...x, [campo]: v })); };
+  const errado = (campo) => problema?.field === campo || undefined;
+
+  const salvar = async () => {
+    if (salvando) return;
+    const p = problemaDaRegra(d);
+    if (p) { setProblema(p); return; }
+    setSalvando(true);
+    try {
+      await salvarRegra({ db, id: d.id || novoIdDeRegra(), regra: regraParaGravar(d), appUser });
+      toast.success('Regra salva.');
+      onClose();
+    } catch (err) {
+      console.error(err);
+      setProblema({ field: null, message: 'Não foi possível salvar a regra.' });
+      setSalvando(false);
+    }
+  };
+
+  const excluir = async () => {
+    if (salvando || !window.confirm(`Excluir a regra "${regra.nome}"?`)) return;
+    try {
+      await excluirRegra({ db, id: regra.id });
+    } catch (err) {
+      console.error(err);
+      setProblema({ field: null, message: 'Não foi possível excluir a regra.' });
+      return;
+    }
+    toast.success('Regra excluída.');
+    onClose();
+  };
+
+  return (
+    <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        overlayClassName="z-[130] bg-ink-950/35"
+        // Fundo opaco, como a gaveta do contrato: no escuro o bg-card é translúcido.
+        className="z-[130] w-full gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
+      >
+        <header className="border-b border-border px-6 pb-3.5 pt-5">
+          <SheetTitle className="font-display text-[20px] font-bold leading-tight text-foreground">{novo ? 'Nova regra' : regra.nome}</SheetTitle>
+          <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
+            {novo ? 'Escolha primeiro se a regra paga por venda ou por meta batida.' : 'As mudanças valem para a conta do mês aberto.'}
+          </SheetDescription>
+        </header>
+        <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
+          <Bloco titulo="Tipo de regra">
+            <Segmento
+              rotulo="Tipo de regra"
+              value={d.tipo}
+              onChange={(v) => set('tipo', v)}
+              disabled={!novo}
+              opcoes={[[TIPOS_REGRA.VENDA, 'Por venda'], [TIPOS_REGRA.META, 'Por meta batida']]}
+            />
+            {!novo && <p className={HINT}>O tipo não muda depois de criado.</p>}
+          </Bloco>
+          <Bloco>
+            <Campo id="rg-nome" rotulo="Nome">
+              <input id="rg-nome" className={FIELD_INPUT} value={d.nome} onChange={(e) => set('nome', e.target.value)} placeholder="Ex.: Matrícula nova" maxLength={80} autoComplete="off" aria-invalid={errado('nome')} />
+            </Campo>
+          </Bloco>
+          {d.tipo === TIPOS_REGRA.META
+            ? <CamposMeta d={d} set={set} planos={planos} errado={errado} />
+            : <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
+        </div>
+        <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
+          <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>
+          <div className="flex items-center gap-2">
+            {!novo && (
+              <button
+                type="button"
+                onClick={excluir}
+                disabled={salvando}
+                className="h-9 rounded-[10px] px-3 text-[13px] font-semibold text-rose-700 outline-none hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-300 dark:hover:bg-rose-500/10"
+              >
+                Excluir
+              </button>
+            )}
+            <span className="flex-1" />
+            <SettingsBtn onClick={onClose}>Cancelar</SettingsBtn>
+            <SettingsBtn kind="primary" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar regra'}</SettingsBtn>
+          </div>
+        </footer>
+      </SheetContent>
+    </Sheet>
+  );
+}

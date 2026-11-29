@@ -29,7 +29,7 @@ const OPCAO_OFF = 'border-border bg-card text-slate-700 hover:bg-muted dark:text
 const FP_VAZIO = { name: '', modalidadeId: '', kind: FREEPASS_KINDS.DIAS, quantity: '', padrao: false, ativo: true };
 const novoIdFreepass = () => `fp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-function Bloco({ titulo, chave, children }) {
+export function Bloco({ titulo, chave, children }) {
   return (
     <section className="border-b border-border py-4 last:border-b-0">
       {(titulo || chave) && (
@@ -43,7 +43,7 @@ function Bloco({ titulo, chave, children }) {
   );
 }
 
-const Campo = ({ id, rotulo, children }) => (
+export const Campo = ({ id, rotulo, children }) => (
   <div className="flex flex-col gap-1.5">
     <label htmlFor={id} className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">{rotulo}</label>
     {children}
@@ -180,22 +180,18 @@ function CamposContrato({ d, set, modalities, problema }) {
         )}
         <p className={HINT}>Fica no contrato para o consultor saber o que pode oferecer. As parcelas vêm com o Financeiro.</p>
       </Bloco>
-      {/* A comissão e quanto da venda entra para a meta de faturamento (spec
-          2026-11-29-comissao-no-contrato-e-metas, Parte 1). O percentual vale
-          mesmo sem comissão: ele é da meta. A venda copia os três. */}
+      {/* Se a venda gera comissão e quanto dela entra para a meta de
+          faturamento (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
+          O percentual vale mesmo sem comissão: ele é da meta. Quanto cada venda
+          paga mora nas regras de Comissões (spec 2026-11-29-comissoes). */}
       <Bloco titulo="Comissão e meta" chave={<Chave checked={d.geraComissao} onChange={(v) => set('geraComissao', v)} rotulo="Gera comissão" />}>
         <div className="grid grid-cols-2 gap-3">
-          {d.geraComissao && (
-            <Campo id="ct-comissao" rotulo="Comissão por venda (R$)">
-              <input id="ct-comissao" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.comissao} onChange={(e) => set('comissao', e.target.value)} placeholder="Opcional" autoComplete="off" aria-invalid={errado('comissao')} />
-            </Campo>
-          )}
           <Campo id="ct-meta" rotulo="Entra para a meta (%)">
             <input id="ct-meta" type="number" inputMode="numeric" min={0} max={100} step={1} className={cn(FIELD_INPUT, 'num')} value={d.percentualMeta} onChange={(e) => set('percentualMeta', e.target.value)} aria-invalid={errado('percentualMeta')} />
           </Campo>
         </div>
         <p className={HINT}>
-          {d.geraComissao ? '' : 'A venda deste contrato não conta para comissão. '}
+          {d.geraComissao ? 'Quanto cada venda paga fica nas regras, em Comissões. ' : 'A venda deste contrato não conta para comissão. '}
           {exemploMeta(valor, d.percentualMeta)}
         </p>
       </Bloco>

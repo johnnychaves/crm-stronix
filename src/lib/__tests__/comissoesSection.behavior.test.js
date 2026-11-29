@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+// src/lib/__tests__/comissoesSection.behavior.test.js
+// A tela Comissões em uso (jsdom, spec 2026-11-29-comissoes): o "quando a venda
+// conta", a lista com o valor e os filtros, o aviso de regras que pegam a mesma
+// venda, a gaveta por venda e por meta, o aviso da meta sem divisão e a
+// migração que roda uma vez. A gravação e a leitura são dublês; a do Firestore
+// tem teste próprio (comissoesRules.test.js).
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { regraLida } from '../comissoes/regras.js';
+
+const grava = vi.hoisted(() => ({
+  salvarRegra: vi.fn(async () => {}),
+  excluirRegra: vi.fn(async () => {}),
+  gravarConfigComissoes: vi.fn(async () => {}),
+  migrarComissaoDosContratos: vi.fn(async () => 0),
+}));
+const leitura = vi.hoisted(() => ({ config: null, regras: null, metas: [] }));
+vi.mock('../comissoes/comissoesWrites.js', () => grava);
+vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: leitura.config, regras: leitura.regras, erro: false }) }));
+vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
+const { ComissoesSection } = await import('../../views/settings/comissoes/ComissoesSection.jsx');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const planos = [
+  { id: 'p1', name: 'Clube+ Start', geraComissao: true },
+  { id: 'p2', name: 'Flex', geraComissao: true },
+];
+const usersList = [{ id: 'a', name: 'Ana Souza', role: 'consultant' }];
+const appUser = { id: 'g1', name: 'Johnny', role: 'admin' };
+const CONFIG = { quando: 'venda', canceladaDepois: 'descontar', migrado: true };
+const NOVA = regraLida('n', { tipo: 'venda', nome: 'Matrícula nova', percentual: 5, tiposVenda: ['nova'] });
+const START = regraLida('s', { tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, contratos: ['p1'], origemPlanoId: 'p1' });
+const META = regraLida('m', { tipo: 'meta', nome: 'Bateu o faturamento', metaTipo: 'faturamento', fixoCentavos: 35000 });
+
+let root = null;
+let avisos = [];
+async function montar() {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => {
+    root.render(h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList })));
+  });
+}
+const remontar = async () => { await act(async () => { root.render(h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList }))); }); };
+beforeEach(() => {
+  avisos = [];
+  leitura.config = CONFIG;
+  leitura.regras = [];
+  leitura.metas = [];
+  vi.spyOn(console, 'error').mockImplementation((...a) => { avisos.push(a.map(String).join(' ')); });
+  vi.spyOn(console, 'warn').mockImplementation((...a) => { avisos.push(`aviso: ${a.map(String).join(' ')}`); });
+});
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  document.body.innerHTML = '';
+  root = null;
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  expect(avisos).toEqual([]);
+});
+
+const botoes = (dentro = document) => [...dentro.querySelectorAll('button')];
+const botao = (texto, dentro) => botoes(dentro).find((b) => b.textContent.trim() === texto);
+const clicar = async (el) => { await act(async () => { el.click(); }); };
+const gaveta = () => document.querySelector('[data-slot="sheet-content"]');
+const radio = (grupo, texto, dentro = document) => [...dentro.querySelectorAll(`[role="radiogroup"][aria-label="${grupo}"] [role="radio"]`)].find((r) => r.textContent.trim() === texto);
+const campo = (rotulo) => {
+  const label = [...gaveta().querySelectorAll('label')].find((l) => l.textContent.trim() === rotulo && l.htmlFor);
+  return label ? document.getElementById(label.htmlFor) : null;
+};
+const digitar = async (input, texto) => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  await act(async () => { set.call(input, texto); input.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+const status = () => gaveta().querySelector('[role="status"]').textContent;
+
+describe('quando a venda conta', () => {
+  it('grava o campo escolhido, e o "Cancelada depois do fechamento" só existe na venda', async () => {
+    await montar();
+    expect(document.body.textContent).toContain('Cancelada depois do fechamento');
+    await clicar(radio('Quando a venda conta', 'No recebimento'));
+    expect(grava.gravarConfigComissoes).toHaveBeenCalledWith(expect.objectContaining({ campo: 'quando', valor: 'recebimento' }));
+    await clicar(radio('Cancelada depois do fechamento', 'Manter'));
+    expect(grava.gravarConfigComissoes).toHaveBeenLastCalledWith(expect.objectContaining({ campo: 'canceladaDepois', valor: 'manter' }));
+    leitura.config = { ...CONFIG, quando: 'recebimento' };
+    await remontar();
+    expect(document.body.textContent).not.toContain('Cancelada depois do fechamento');
+    expect(document.body.textContent).toContain('proporcional ao que entrou');
+  });
+});
+
+describe('lista de regras', () => {
+  it('mostra o valor, os filtros e o aviso das regras que pegam a mesma venda', async () => {
+    leitura.regras = [NOVA, START];
+    await montar();
+    const itens = [...document.querySelectorAll('li')].map((li) => li.textContent);
+    expect(itens[0]).toContain('Matrícula nova');
+    expect(itens[0]).toContain('5%');
+    expect(itens[1]).toContain('Por venda · veio do contrato');
+    expect(itens[1]).toContain('Clube+ Start');
+    expect(itens[1]).toContain('R$ 30');
+    expect(document.body.textContent).toContain('2 regras');
+    expect(document.body.textContent).toContain('"Matrícula nova" e "Venda de Clube+ Start" pegam a mesma venda: uma matrícula nova de Clube+ Start paga R$ 30 + 5%.');
+  });
+
+  it('a regra por meta cuja meta do mês não está dividida ganha o aviso', async () => {
+    leitura.regras = [META];
+    leitura.metas = [{ id: 'x', tipo: 'faturamento', alvo: 100, divisao: [] }];
+    await montar();
+    expect(document.querySelector('li').textContent).toContain('não está dividida entre os consultores, então ninguém recebe.');
+    expect(document.body.textContent).not.toContain('pegam a mesma venda');
+  });
+});
+
+describe('gaveta da regra', () => {
+  it('a regra por venda trava sem valor e salva com os filtros escolhidos', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await digitar(campo('Nome'), 'Renovação do Start');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(status()).toBe('Informe quanto a regra paga: um valor fixo, um percentual ou os dois.');
+    expect(grava.salvarRegra).not.toHaveBeenCalled();
+    await digitar(campo('Valor fixo (R$)'), '30');
+    await digitar(campo('Do valor vendido (%)'), '2');
+    await clicar(botao('Renovação', gaveta()));
+    await clicar(radio('Contratos', 'Escolher contratos', gaveta()));
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(status()).toBe('Escolha pelo menos um contrato.');
+    await clicar(botao('Clube+ Start', gaveta()));
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra).toHaveBeenCalledTimes(1);
+    const { id, regra } = grava.salvarRegra.mock.calls[0][0];
+    expect(id).toMatch(/^regra-/);
+    expect(regra).toEqual({
+      tipo: 'venda', nome: 'Renovação do Start', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, origemPlanoId: null,
+    });
+    expect(gaveta()).toBeNull();
+  });
+
+  it('a regra por meta só oferece o percentual nas metas em dinheiro', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
+    await clicar(radio('Meta', 'Alunos ativos', gaveta()));
+    expect(radio('Quanto paga', '% do que a pessoa fez', gaveta()).disabled).toBe(true);
+    await clicar(radio('Meta', 'Faturamento', gaveta()));
+    expect(radio('Quanto paga', '% do que a pessoa fez', gaveta()).disabled).toBe(false);
+    await clicar(radio('Quanto paga', '% do que a pessoa fez', gaveta()));
+    await digitar(campo('Nome'), 'Bateu o faturamento');
+    await digitar(campo('Percentual (%)'), '1,5');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ tipo: 'meta', metaTipo: 'faturamento', percentual: 1.5, fixoCentavos: null, tiposVenda: [] });
+  });
+
+  it('a regra que já existe abre com o tipo travado', async () => {
+    leitura.regras = [NOVA];
+    await montar();
+    await clicar(botoes().find((b) => b.getAttribute('aria-label') === 'Editar Matrícula nova'));
+    expect(radio('Tipo de regra', 'Por meta batida', gaveta()).disabled).toBe(true);
+    expect(campo('Do valor vendido (%)').value).toBe('5');
+  });
+});
+
+describe('migração da comissão por venda dos contratos', () => {
+  it('roda uma vez quando a configuração chega sem a marca, e não roda com ela', async () => {
+    leitura.config = { ...CONFIG, migrado: false };
+    grava.migrarComissaoDosContratos.mockResolvedValueOnce(2);
+    await montar();
+    expect(grava.migrarComissaoDosContratos).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith('A comissão por venda de 2 contratos virou regra.');
+    leitura.config = { ...CONFIG, migrado: false, quando: 'recebimento' };
+    await remontar();
+    expect(grava.migrarComissaoDosContratos).toHaveBeenCalledTimes(1);
+  });
+
+  it('não roda com a marca nem antes de a configuração chegar', async () => {
+    leitura.config = null;
+    await montar();
+    leitura.config = CONFIG;
+    await remontar();
+    expect(grava.migrarComissaoDosContratos).not.toHaveBeenCalled();
+  });
+});

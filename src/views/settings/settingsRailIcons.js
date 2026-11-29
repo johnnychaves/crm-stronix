@@ -1,6 +1,6 @@
 import {
   ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, Dumbbell,
-  FileSpreadsheet, FileText, Frown, Gauge, Handshake, Kanban, Library, ListChecks, Megaphone,
+  FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, Library, ListChecks, Megaphone,
   PlugZap, Tag, Target, TrendingUp, Trophy, Users, Wrench, XCircle,
 } from 'lucide-react';
 
@@ -24,6 +24,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   contratos: FileText,
   modalidades: Dumbbell,
   metas: Trophy,
+  comissoes: HandCoins,
   tags: Tag,
   sources: Megaphone,
   loss: XCircle,

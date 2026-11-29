@@ -110,10 +110,12 @@ describe.each(DO_GESTOR)('%s: leitura', (colecao) => {
 });
 
 describe('stronix_config, onde mora stronix_config/faltosos', () => {
+  // O id "comissoes" tem regra própria desde as Comissões (comissoesRules.test.js)
+  // e fica de fora da regra geral; os outros ids, faltosos incluído, seguem iguais.
   it('todo membro lê e só o gestor grava, como antes do módulo', () => {
     const config = blocoDe('stronix_config');
-    expect(regraDe(config, 'read').trim()).toBe('if inTenant(appId) && tenantActive(appId);');
-    expect(termosDoE(regraDe(config, 'write'))).toEqual(['isAdmin(appId)', 'inTenant(appId)', 'tenantActive(appId)']);
+    expect(regraDe(config, 'read').trim()).toBe("if id != 'comissoes' && inTenant(appId) && tenantActive(appId);");
+    expect(termosDoE(regraDe(config, 'write'))).toEqual(["id != 'comissoes'", 'isAdmin(appId)', 'inTenant(appId)', 'tenantActive(appId)']);
   });
 });
 

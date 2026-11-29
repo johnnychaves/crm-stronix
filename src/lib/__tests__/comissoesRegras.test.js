@@ -1,0 +1,185 @@
+// src/lib/__tests__/comissoesRegras.test.js
+// As regras de comissão da academia (spec 2026-11-29-comissoes, seção 1): a
+// configuração com o padrão, a validação e o que se grava, os textos da lista,
+// o aviso de regras que pegam a mesma venda, o aviso da meta sem divisão e a
+// migração da "Comissão por venda" dos contratos.
+import { describe, expect, it } from 'vitest';
+import {
+  avisoDaRegraDeMeta, configDeComissoes, filtrosDaRegraTexto, ordenarRegras, problemaDaRegra,
+  rascunhoDaRegra, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
+  valorDaRegraTexto,
+} from '../comissoes/regras.js';
+
+const CHAVES = ['contratos', 'fixoCentavos', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'pessoas', 'tipo', 'tiposVenda'];
+const planos = [
+  { id: 'p1', name: 'Clube+ Start', geraComissao: true },
+  { id: 'p2', name: 'Flex', geraComissao: true },
+  { id: 'p3', name: 'Cortesia', geraComissao: false },
+];
+const users = [{ id: 'a', name: 'Ana Souza' }, { id: 'b', name: 'Bruno Lima' }];
+const venda = (x = {}) => ({ ...rascunhoDaRegra(null), nome: 'Matrícula nova', ...x });
+const meta = (x = {}) => ({ ...rascunhoDaRegra({ tipo: 'meta' }), nome: 'Bateu a meta', metaTipo: 'faturamento', ...x });
+const lida = (id, x) => regraLida(id, x);
+
+describe('configuração', () => {
+  it('sem documento é na venda, descontar e não migrado; valor estranho volta ao padrão', () => {
+    expect(configDeComissoes(undefined)).toEqual({ quando: 'venda', canceladaDepois: 'descontar', migrado: false });
+    expect(configDeComissoes({ quando: 'x', canceladaDepois: 'y', migrado: 'sim' })).toEqual({ quando: 'venda', canceladaDepois: 'descontar', migrado: false });
+    expect(configDeComissoes({ quando: 'recebimento', canceladaDepois: 'manter', migrado: true })).toEqual({ quando: 'recebimento', canceladaDepois: 'manter', migrado: true });
+  });
+});
+
+describe('regra por venda', () => {
+  it('pede o nome e um valor: fixo, percentual ou os dois', () => {
+    expect(problemaDaRegra(venda({ nome: ' ' }))).toMatchObject({ field: 'nome' });
+    expect(problemaDaRegra(venda())).toMatchObject({ field: 'fixo', message: 'Informe quanto a regra paga: um valor fixo, um percentual ou os dois.' });
+    expect(problemaDaRegra(venda({ fixo: '0' }))).toMatchObject({ field: 'fixo' });
+    expect(problemaDaRegra(venda({ fixo: '30' }))).toBeNull();
+    expect(problemaDaRegra(venda({ percentual: '5' }))).toBeNull();
+    expect(problemaDaRegra(venda({ fixo: '30', percentual: '2,5' }))).toBeNull();
+  });
+
+  it('o percentual vai até 100, com até duas casas', () => {
+    expect(problemaDaRegra(venda({ percentual: '101' }))).toMatchObject({ field: 'percentual' });
+    expect(problemaDaRegra(venda({ percentual: '2,555' }))).toMatchObject({ field: 'percentual' });
+    expect(problemaDaRegra(venda({ percentual: 'abc' }))).toMatchObject({ field: 'percentual' });
+    expect(problemaDaRegra(venda({ percentual: '100' }))).toBeNull();
+    expect(problemaDaRegra(venda({ fixo: 'abc' }))).toMatchObject({ field: 'fixo' });
+  });
+
+  it('escolher contratos ou pessoas pede pelo menos um', () => {
+    expect(problemaDaRegra(venda({ fixo: '30', contratosModo: 'escolher' }))).toMatchObject({ field: 'contratos' });
+    expect(problemaDaRegra(venda({ fixo: '30', pessoasModo: 'escolher' }))).toMatchObject({ field: 'pessoas' });
+    expect(problemaDaRegra(venda({ fixo: '30', contratosModo: 'escolher', contratos: ['p1'], pessoasModo: 'escolher', pessoas: ['a'] }))).toBeNull();
+  });
+
+  it('grava sempre as mesmas chaves, com a meta como null e os quatro tipos como todos', () => {
+    const g = regraParaGravar(venda({ fixo: '30', percentual: '2', tiposVenda: ['renovacao'], contratosModo: 'escolher', contratos: ['p1'] }));
+    expect(Object.keys(g).sort()).toEqual(CHAVES);
+    expect(g).toEqual({
+      tipo: 'venda', nome: 'Matrícula nova', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, origemPlanoId: null,
+    });
+    expect(regraParaGravar(venda({ percentual: '5', tiposVenda: ['upgrade', 'nova', 'retorno', 'renovacao'] })).tiposVenda).toEqual([]);
+    // Os contratos escolhidos e depois "Todos" não ficam gravados.
+    expect(regraParaGravar(venda({ percentual: '5', contratosModo: 'todos', contratos: ['p1'] })).contratos).toEqual([]);
+  });
+
+  it('o rascunho de uma regra gravada volta ao mesmo que se grava', () => {
+    const g = regraParaGravar(venda({ fixo: '30,50', percentual: '2,5', pessoasModo: 'escolher', pessoas: ['a'] }));
+    expect(regraParaGravar(rascunhoDaRegra(lida('r1', g)))).toEqual(g);
+  });
+});
+
+describe('regra por meta batida', () => {
+  it('pede a meta, o contrato da meta de vendas e um valor só', () => {
+    expect(problemaDaRegra(meta({ metaTipo: '' }))).toMatchObject({ field: 'metaTipo' });
+    expect(problemaDaRegra(meta({ metaTipo: 'vendas_contrato' }))).toMatchObject({ field: 'metaPlanoId' });
+    expect(problemaDaRegra(meta())).toMatchObject({ field: 'fixo' });
+    expect(problemaDaRegra(meta({ fixo: '350' }))).toBeNull();
+  });
+
+  it('o percentual só vale nas metas em dinheiro', () => {
+    expect(problemaDaRegra(meta({ metaValor: 'percentual', percentual: '2' }))).toBeNull();
+    expect(problemaDaRegra(meta({ metaTipo: 'receita', metaValor: 'percentual', percentual: '2' }))).toBeNull();
+    expect(problemaDaRegra(meta({ metaTipo: 'alunos', metaValor: 'percentual', percentual: '2' }))).toMatchObject({ field: 'metaValor' });
+  });
+
+  it('grava as listas vazias e só o valor escolhido', () => {
+    const g = regraParaGravar(meta({ metaTipo: 'vendas_contrato', metaPlanoId: 'p1', fixo: '350', percentual: '2', tiposVenda: ['nova'] }));
+    expect(Object.keys(g).sort()).toEqual(CHAVES);
+    expect(g).toMatchObject({ tipo: 'meta', fixoCentavos: 35000, percentual: null, tiposVenda: [], contratos: [], pessoas: [], metaTipo: 'vendas_contrato', metaPlanoId: 'p1' });
+    const pct = regraParaGravar(meta({ metaValor: 'percentual', percentual: '2', fixo: '350' }));
+    expect(pct).toMatchObject({ fixoCentavos: null, percentual: 2, metaPlanoId: null });
+  });
+});
+
+describe('textos da lista', () => {
+  it('o valor, o subtítulo e os filtros', () => {
+    const a = lida('r1', { tipo: 'venda', nome: 'Renovação', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'], contratos: ['p1', 'p2'] });
+    expect(valorDaRegraTexto(a)).toBe('R$ 30 + 2%');
+    expect(valorDaRegraTexto(lida('r', { tipo: 'venda', percentual: 5 }))).toBe('5%');
+    expect(valorDaRegraTexto(lida('r', { tipo: 'venda', fixoCentavos: 3050 }))).toBe('R$ 30,50');
+    expect(valorDaRegraTexto(lida('r', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 35000 }))).toBe('R$ 350');
+    expect(valorDaRegraTexto(lida('r', { tipo: 'meta', metaTipo: 'faturamento', percentual: 2.5 }))).toBe('2,5% do que fez');
+    expect(filtrosDaRegraTexto(a, { planos })).toEqual(['Renovação', 'Clube+ Start, Flex']);
+    expect(filtrosDaRegraTexto(lida('r', { tipo: 'venda', percentual: 5, pessoas: ['b'] }), { planos, usersList: users })).toEqual(['Todos os tipos', 'Todos os contratos', 'Bruno Lima']);
+    expect(filtrosDaRegraTexto(lida('r', { tipo: 'meta', metaTipo: 'vendas_contrato', metaPlanoId: 'p1', fixoCentavos: 1 }), { planos })).toEqual(['Vendas Clube+ Start', 'parte de cada um']);
+    expect(subtituloDaRegra(a)).toBe('Por venda');
+    expect(subtituloDaRegra(lida('r', { tipo: 'venda', origemPlanoId: 'p1' }))).toBe('Por venda · veio do contrato');
+    expect(subtituloDaRegra(lida('r', { tipo: 'meta' }))).toBe('Por meta batida');
+  });
+
+  it('as regras por venda vêm antes das por meta, pelo nome', () => {
+    const r = ordenarRegras([lida('1', { tipo: 'meta', nome: 'A' }), lida('2', { tipo: 'venda', nome: 'Zeta' }), lida('3', { tipo: 'venda', nome: 'Beta' })]);
+    expect(r.map((x) => x.id)).toEqual(['3', '2', '1']);
+  });
+});
+
+describe('regras que pegam a mesma venda', () => {
+  const nova = lida('n', { tipo: 'venda', nome: 'Matrícula nova', percentual: 5, tiposVenda: ['nova'] });
+  const start = lida('s', { tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, contratos: ['p1'] });
+
+  it('avisa com o exemplo da venda que as duas pegam', () => {
+    expect(sobreposicoes([nova, start], planos)).toEqual([{
+      ids: ['n', 's'],
+      texto: '"Matrícula nova" e "Venda de Clube+ Start" pegam a mesma venda: uma matrícula nova de Clube+ Start paga R$ 30 + 5%.',
+    }]);
+    const todas = lida('t', { tipo: 'venda', nome: 'Toda venda', percentual: 1 });
+    expect(sobreposicoes([todas, lida('u', { tipo: 'venda', nome: 'Outra', percentual: 2 })], planos)[0].texto)
+      .toBe('"Toda venda" e "Outra" pegam a mesma venda: uma venda paga 3%.');
+  });
+
+  it('tipos, contratos ou pessoas sem nada em comum não avisam', () => {
+    const renov = lida('r', { tipo: 'venda', nome: 'Renovação', percentual: 2, tiposVenda: ['renovacao'] });
+    expect(sobreposicoes([nova, renov], planos)).toEqual([]);
+    const flex = lida('f', { tipo: 'venda', nome: 'Flex', percentual: 2, contratos: ['p2'] });
+    expect(sobreposicoes([start, flex], planos)).toEqual([]);
+    const ana = lida('a', { tipo: 'venda', nome: 'Ana', percentual: 2, pessoas: ['a'] });
+    const bruno = lida('b', { tipo: 'venda', nome: 'Bruno', percentual: 2, pessoas: ['b'] });
+    expect(sobreposicoes([ana, bruno], planos)).toEqual([]);
+  });
+
+  it('o contrato que não gera comissão e a regra por meta não entram', () => {
+    const c1 = lida('c1', { tipo: 'venda', nome: 'Cortesia 1', percentual: 2, contratos: ['p3'] });
+    const c2 = lida('c2', { tipo: 'venda', nome: 'Cortesia 2', percentual: 2, contratos: ['p3'] });
+    expect(sobreposicoes([c1, c2], planos)).toEqual([]);
+    const m = lida('m', { tipo: 'meta', nome: 'Meta', metaTipo: 'faturamento', fixoCentavos: 100 });
+    expect(sobreposicoes([nova, m], planos)).toEqual([]);
+  });
+});
+
+describe('aviso da regra por meta', () => {
+  const r = lida('m', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 35000 });
+  it('sem a meta no mês, com a meta sem divisão e com a meta dividida', () => {
+    expect(avisoDaRegraDeMeta(r, [], 'novembro', planos)).toBe('Ainda não há meta de faturamento em novembro.');
+    expect(avisoDaRegraDeMeta(r, [{ tipo: 'faturamento', divisao: [] }], 'novembro', planos))
+      .toBe('A meta de faturamento de novembro não está dividida entre os consultores, então ninguém recebe.');
+    expect(avisoDaRegraDeMeta(r, [{ tipo: 'faturamento', divisao: [{ userId: 'a', alvo: 1 }] }], 'novembro', planos)).toBeNull();
+    expect(avisoDaRegraDeMeta(r, null, 'novembro', planos)).toBeNull();
+  });
+  it('a meta de vendas de um contrato confere o contrato', () => {
+    const v = lida('v', { tipo: 'meta', metaTipo: 'vendas_contrato', metaPlanoId: 'p1', fixoCentavos: 1 });
+    expect(avisoDaRegraDeMeta(v, [{ tipo: 'vendas_contrato', planoId: 'p2', divisao: [] }], 'novembro', planos))
+      .toBe('Ainda não há meta de vendas Clube+ Start em novembro.');
+  });
+});
+
+describe('migração da comissão por venda dos contratos', () => {
+  it('o contrato com valor vira a regra "Venda de <contrato>", e o sem valor não vira', () => {
+    const r = regrasDaMigracao([
+      { id: 'p1', name: 'Clube+ Start', comissaoPorVendaCentavos: 3000 },
+      { id: 'p2', name: 'Flex', comissaoPorVendaCentavos: 0 },
+      { id: 'p3', name: 'Cortesia', geraComissao: false, comissaoPorVendaCentavos: 1500 },
+    ]);
+    expect(r.map((x) => x.id)).toEqual(['contrato-p1', 'contrato-p3']);
+    const { id, ...gravado } = r[0];
+    expect(id).toBe('contrato-p1');
+    expect(Object.keys(gravado).sort()).toEqual(CHAVES);
+    expect(gravado).toEqual({
+      tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, percentual: null, tiposVenda: [],
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, origemPlanoId: 'p1',
+    });
+    expect(regrasDaMigracao([{ id: 'p9', name: 'x'.repeat(100), comissaoPorVendaCentavos: 100 }])[0].nome).toHaveLength(80);
+  });
+});
