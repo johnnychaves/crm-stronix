@@ -1,7 +1,7 @@
 import {
   ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, Dumbbell,
   FileSpreadsheet, FileText, Frown, Gauge, Handshake, Kanban, Library, ListChecks, Megaphone,
-  PlugZap, Tag, Target, TrendingUp, Users, Wrench, XCircle,
+  PlugZap, Tag, Target, TrendingUp, Trophy, Users, Wrench, XCircle,
 } from 'lucide-react';
 
 // O ícone de cada destino do trilho das Configurações, pelo id do item, e o de
@@ -23,6 +23,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   // Itens só do trilho do Stronix 2.0.
   contratos: FileText,
   modalidades: Dumbbell,
+  metas: Trophy,
   tags: Tag,
   sources: Megaphone,
   loss: XCircle,

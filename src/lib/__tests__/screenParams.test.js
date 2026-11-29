@@ -766,7 +766,7 @@ describe('período e trilha do plano de carreira (Carreira e perfil)', () => {
 
 describe('Equipe & acessos', () => {
   // Os filtros da tela Contratos dividem a tabela (screenParams.contratos.test.js).
-  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null };
+  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null };
   it('ausente é ativos e todos; valor de fora cai no padrão', () => {
     expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
     expect(readScreenParams('settings', '?sit=xyz&funcao=dono&vinculo=nada&acesso=talvez'))
@@ -778,6 +778,22 @@ describe('Equipe & acessos', () => {
     expect(v).toEqual({ situacao: 'desligados', funcao: 'professor', vinculo: 'estagio', acesso: 'sem', ...CONTRATOS_PADRAO });
     expect(screenParamsQuery('settings', v)).toBe(q);
     expect(screenParamsQuery('settings', { situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO })).toBe('');
+  });
+});
+
+describe('settings: o mês das Metas da academia', () => {
+  const ctx = { currentKey: '2026-11' };
+  it('ausente é o mês atual, e vale de 12 meses para trás a 12 para a frente', () => {
+    expect(readScreenParams('settings', '', ctx).mesMetas).toBe('2026-11');
+    expect(readScreenParams('settings', '?mes=2027-11', ctx).mesMetas).toBe('2027-11');
+    expect(readScreenParams('settings', '?mes=2025-11', ctx).mesMetas).toBe('2025-11');
+    expect(readScreenParams('settings', '?mes=2027-12', ctx).mesMetas).toBe('2026-11');
+    expect(readScreenParams('settings', '?mes=2026-13', ctx).mesMetas).toBe('2026-11');
+  });
+  it('o mês atual não se escreve, e sem o mês atual no ctx o mês não vale', () => {
+    expect(screenParamsQuery('settings', { mesMetas: '2026-11' }, ctx)).toBe('');
+    expect(screenParamsQuery('settings', { mesMetas: '2026-12' }, ctx)).toBe('?mes=2026-12');
+    expect(readScreenParams('settings', '?mes=2026-12').mesMetas).toBe(null);
   });
 });
 

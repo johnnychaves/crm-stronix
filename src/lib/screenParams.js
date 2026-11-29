@@ -419,6 +419,18 @@ const modalidadeContrato = param(
   (v, ctx) => ((ctx.modalidades || []).includes(v) ? v : null),
 );
 
+// Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas): o mês
+// aberto, e ausente é o mês atual (ctx.currentKey). Vai de 12 meses para trás a
+// 12 para a frente, porque a meta do mês seguinte se monta antes de ele começar.
+// Sem o ctx.currentKey (as outras seções), não vale.
+const janelaDasMetas = (v, ctx) => Boolean(ctx.currentKey) && MES_RE.test(v || '')
+  && v >= addMonthsToKey(ctx.currentKey, -12) && v <= addMonthsToKey(ctx.currentKey, 12);
+const mesDasMetas = param(
+  'mesMetas',
+  (raw, ctx) => (janelaDasMetas(raw, ctx) ? raw : (ctx.currentKey || null)),
+  (v, ctx) => (janelaDasMetas(v, ctx) && v !== ctx.currentKey ? v : null),
+);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -439,6 +451,7 @@ const TABELA = {
     acesso: umDe('acesso', ACESSOS),
     tipo: tipoContrato,
     mod: modalidadeContrato,
+    mes: mesDasMetas,
   },
   relatorios: {
     mes: soNoModoMes(mes),

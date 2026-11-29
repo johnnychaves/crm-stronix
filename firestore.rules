@@ -390,6 +390,29 @@ service cloud.firestore {
       allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
     }
 
+    // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com
+    // o Stronix 2.0. Um documento por mês, com o id AAAA-MM. Quem lê é da
+    // academia (o consultor vê a parte dele na Meta diária), menos o professor.
+    // Só o gestor grava, sempre o documento inteiro (src/lib/metas/
+    // metasWrites.js), com exatamente as chaves que o metasRules.test.js
+    // compara. Ninguém apaga.
+    match /artifacts/{appId}/public/data/stronix_metas/{mes} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.mes == mes
+        && mes.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+        && request.resource.data.metas is list
+        && request.resource.data.metas.size() <= 30
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
     // Config geral da academia (doc único "general").
     match /artifacts/{appId}/public/data/stronix_config/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);

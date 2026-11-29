@@ -15,6 +15,7 @@ import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
 import { ContratosSection } from './contratos/ContratosSection.jsx';
+import { MetasSection } from './metas/MetasSection.jsx';
 import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
@@ -210,6 +211,9 @@ function SettingsView({
         )}
         {secao === 'contratos' && (
           <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} modalities={modalities} onLeadsChanged={reloadLeads} />
+        )}
+        {secao === 'metas' && (
+          <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
         )}
         {secao === 'modalidades' && (
           <SchedulingSection
