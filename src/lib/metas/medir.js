@@ -46,6 +46,20 @@ export function janelaDoMes(mes, agora = new Date()) {
   };
 }
 
+// As pessoas com contrato vigente no instante, cada uma pelo contrato vigente
+// mais recente. O trancado não conta. O consultantId desse contrato é o dono do
+// aluno nas metas e no Início (regra do Johnny: a venda conta para o consultor
+// responsável pelo contrato, que por padrão é o dono do lead).
+export function vigentesMaisRecentesAt(contratos, instante) {
+  const maisRecente = new Map();
+  (contratos || []).forEach((c) => {
+    if (contractStateAt(c, instante) !== 'vigente') return;
+    const atual = maisRecente.get(c.personKey);
+    if (!atual || c.startsAt > atual.startsAt) maisRecente.set(c.personKey, c);
+  });
+  return [...maisRecente.values()];
+}
+
 const vendasDoMes = (contratos, j) => (contratos || []).filter((c) => {
   if (c.imported || neverTookEffect(c)) return false;
   const quando = saleMoment(c);
@@ -75,13 +89,7 @@ function itensDaMeta(meta, j, { contratos, titulos }) {
   }
   if (meta.tipo === 'alunos') {
     if (!j.instante) return [];
-    const maisRecente = new Map();
-    (contratos || []).forEach((c) => {
-      if (contractStateAt(c, j.instante) !== 'vigente') return;
-      const atual = maisRecente.get(c.personKey);
-      if (!atual || c.startsAt > atual.startsAt) maisRecente.set(c.personKey, c);
-    });
-    return [...maisRecente.values()].map((c) => ({ dia: null, valor: 1, userId: c.consultantId }));
+    return vigentesMaisRecentesAt(contratos, j.instante).map((c) => ({ dia: null, valor: 1, userId: c.consultantId }));
   }
   return [];
 }

@@ -17,6 +17,8 @@ import { MODULES, hasModule } from './modules.js';
 export function sidebarNav(appUser) {
   const tela = (id) => canAccess(id, appUser);
   return Object.freeze({
+    // O Início é o primeiro item, só com o Stronix 2.0 (trava modulo).
+    inicio: tela('inicio'),
     overview: tela('dashOperacional') && tela('dashCrm') && tela('dashGerencial'),
     kanban: tela('kanban'),
     clientes: tela('clientes'),

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -114,6 +114,7 @@ import { LeadProfileRoute } from './views/LeadProfileRoute.jsx';
 import { AddLeadModal } from './modals/AddLeadModal.jsx';
 import { DailyGoalView } from './views/DailyGoalView.jsx';
 import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
+import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
@@ -1739,6 +1740,7 @@ useEffect(() => {
             <>
               <div className={`px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Workspace</div>
               <div className="space-y-1">
+                {nav.inicio && <SidebarItem icon={<House className="w-[18px] h-[18px]" />} label="Início" href={menuHref('inicio')} onNavigate={closeDrawer} active={activeTab === 'inicio'} />}
                 {nav.overview && (
                   <SidebarGroup
                     icon={<LayoutDashboard className="w-[18px] h-[18px]" />}
@@ -1998,6 +2000,18 @@ useEffect(() => {
                   competência. Base ao vivo = metaLeads (ativos, clientes a vencer e
                   contato de hoje). As interações vão sem filtro: as regras já deixam
                   qualquer membro ler. */}
+              {/* O Início (spec 2026-11-29-inicio): a primeira tela com o Stronix 2.0.
+                  Recebe o progresso da Meta e o "já li" do sino, que moram aqui. */}
+              {activeTab === 'inicio' && (
+                <InicioView
+                  db={db}
+                  appUser={appUser}
+                  tenantId={sessionTenant}
+                  listenersActive={listenersActive}
+                  tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}
+                  avisos={{ leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
+                />
+              )}
               {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} />}
               {/* CRM: o funil de leads por mês, a mesma tela para todos. A mesma
                   base ao vivo do Operacional (metaLeads e as interações do mês),

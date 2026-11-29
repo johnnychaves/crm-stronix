@@ -108,7 +108,8 @@ describe('decisão de rota', () => {
   });
 
   it('o professor sem cadastro ligado vai para a inicial com aviso', () => {
-    expect(decide(`/${T}/professores/perfil/P1`, semLigacao)).toMatchObject({ kind: 'redirect', to: `/${T}/meta-diaria`, notice: 'nao-liberada' });
+    // Com o módulo, a inicial é o Início (spec 2026-11-29-inicio).
+    expect(decide(`/${T}/professores/perfil/P1`, semLigacao)).toMatchObject({ kind: 'redirect', to: `/${T}/inicio`, notice: 'nao-liberada' });
   });
 
   it('o gestor abre qualquer perfil, e sem o módulo não abre nada', () => {

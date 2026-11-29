@@ -166,7 +166,7 @@ Cada tela do menu e cada ficha têm endereço próprio, com o identificador da a
 - **Sem `<Routes>`.** O `BrowserRouter` fica em `src/main.jsx`, com `useTransitions={false}`, e o `AppInner` lê o endereço direto. Com `<Routes>`, corrigir `/` para `/<academia>` remontaria o `AppInner`, que guarda o login e as assinaturas. Versão fixada em `~7.18.4`, porque a 8 exige React 19.2.7.
 - **Uma decisão de rota por render**, nesta ordem: super-admin puro fica em `/` (o Console não tem endereço); sessão assumida vai para a academia assumida; a volta da visualização vai ao endereço guardado no "Acessar como"; academia do endereço diferente da sessão é corrigida sem aviso; tela de gestor mostra "Essa tela é só do gestor." e vai para `/<academia>`; endereço desconhecido mostra "Não achamos essa tela. Abrimos o Operacional.". A tela de destino já é desenhada no mesmo render, e o `RouteRedirect` troca o endereço com replace.
 - **O professor abre só a Meta diária, Clientes e a ficha.** O `canAccess` consulta o `canOpenScreen` (`src/lib/acesso.js`) antes das travas de gestor e de super-admin.
-- **A tela inicial dele é a Meta diária** (`homeScreenFor`, em `src/lib/routes.js`). `/` e `/<academia>`, onde o login e o Sair caem, levam a ela sem aviso.
+- **A tela inicial dele é a Meta diária** (`homeScreenFor`, em `src/lib/routes.js`). `/` e `/<academia>`, onde o login e o Sair caem, levam a ela sem aviso. Com o Stronix 2.0, a inicial de todos os papéis é o Início (ver "Início").
 - **Avisos do professor.** Qualquer outra tela mostra "Essa tela não está liberada para o seu acesso." e vai para a Meta diária. O super-admin continua sumindo em silêncio. Endereço desconhecido mostra "Não achamos essa tela. Abrimos a Meta diária.".
 - **A correção de academia remonta o endereço sobre a raiz da academia** (`base`), nunca sobre a tela inicial. Com a inicial do professor como base, `/pipeline` viraria `/<academia>/meta-diaria/pipeline`.
 - **Todo replace passa pelo `navigate`.** O React Router grava a posição da entrada (`idx`) no `history.state`, e o Voltar da ficha depende dela: com `idx` maior que zero volta uma entrada, e sem isso vai para Clientes (cliente) ou Pipeline (lead), e o professor, que não abre o Pipeline, volta da ficha de lead para a Meta diária (`backTarget` com `appUser`), nunca para fora do app. Um `history.replaceState` cru apaga o `idx`. O `routes.test.js` trava esse contrato na versão instalada. O "Ir para o início" da ficha usa o `homeScreenFor`.
@@ -651,6 +651,40 @@ Quem aceita um freepass vira Visitante, uma etiqueta verde-água por cima do est
 - **A etiqueta da ficha** sai de `freepassTagOf`: "Visitante" para quem não tem contrato valendo e "Upgrade" (com a modalidade) para o aluno com contrato ativo, a vencer, trancado ou agendado que faz freepass de outra modalidade.
 - **Quem lança e encerra** pergunta a `ACTIONS.FREEPASS_LANCAR`; o professor não tem, e o handler recusa o lançamento sem `canFreepass`. O professor agenda dentro do freepass: no lead grava o patch do Agendar e o resumo do freepass (as chaves `freepass*` estão na `professorLeadFields()`, sem trava de valor), e no freepass só reconta `aulas` e `endsAt`. A regra de `stronix_freepass` recusa o professor na criação e, na atualização, só aceita essas duas chaves dele; para todos, `leadId` e `createdByAuthUid` ficam fixos (`freepassRules.test.js` e `professorRules.test.js`). **As regras do Firestore desta entrega precisam ser publicadas no console antes do merge.**
 - **Limites conhecidos:** o Cancelou da Meta grava em duas vezes (o registro da aula pelo `applyOutcomeToAula` e depois o freepass e o lead), e uma falha no meio deixa o freepass sem a vaga devolvida até a próxima gravação. O compromisso de hoje só entra no lead quando alguém de vendas abre o app no dia, e com dois compromissos pendentes no mesmo dia o segundo só aparece se a aba abrir depois do desfecho do primeiro. O avanço lê um lead por registro pendente de hoje, em cada aba de quem vende. Um registro pendente esquecido (de antes da regra, ou cuja gravação falhou) também puxa o lead. O "Tentar de novo" de uma visita pedida pela ponte, com o lead apontando para outro compromisso, não é reconhecido como repetido (só a aula tem o `sameOpenAula`). As regras não travam o valor de `aulas` e `endsAt` nem das chaves `freepass*` do lead. A coluna Passe livre (`src/lib/freePass.js`), o "A seguir" (`src/lib/upNext.js`) e os fatos do Agora (`src/lib/metaFocoTexts.js`) leem o resumo do freepass sem conferir o módulo: a academia que desliga o módulo continua vendo o andamento do freepass que ficou no lead até ele acabar. A janela de datas do freepass por dias e as travas de valor nas regras ficam para depois.
+
+## Início
+
+A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academia>/inicio`, primeiro item do menu (Workspace). Spec em `docs/superpowers/specs/2026-11-29-inicio-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-inicio.html` (proposta A · Painel, card "Faixa escura"), planos em `docs/superpowers/plans/2026-11-29-inicio-00-visao-geral.md` e `2026-11-29-inicio-01-tela.md`. O PR 1 trouxe a tela; o PR 2 traz as notificações novas (parcela vencida, meta batida e aniversário) e a leitura dos títulos vencidos.
+
+- **A rota:**
+  - `inicio` está em `SCREENS` com a trava `modulo`, em `PROFESSOR_SCREENS` e em `RESERVED_TENANT_SLUGS`;
+  - o `homeScreenFor` devolve `inicio` para quem abre a tela, antes das regras de antes;
+  - com o módulo, o endereço curto `/<academia>` (onde o login e o Sair caem) leva ao Início com replace e sem aviso (`accessRedirect`);
+  - o endereço desconhecido diz "Não achamos essa tela. Abrimos o Início." (`nao-encontrada-inicio`, escolhido pelo `notFoundNotice` conforme a tela inicial).
+  - Por isso o `hrefFor('dashOperacional')` passou a ser `/<academia>/visao-geral/operacional`, para todos: senão o menu Operacional cairia no Início. Os dois endereços continuam abrindo o Operacional.
+  - O Voltar da ficha de lead do professor, sem histórico do app, vai para a tela inicial dele (o Início com o módulo).
+  - Sem o módulo, nada muda: a tela não existe, e a inicial é o Operacional para quem vende e a Meta diária para o professor.
+- **Os números** (`src/lib/inicio/numeros.js`, puro, sem regra nova; o `inicioNumeros.test.js` confere com o Operacional e o Gerencial num mês fechado). Cada número tem o valor do mês em andamento, a variação e a série dos 6 meses (`janelasDosMeses`, o mês em andamento até agora).
+  - **Gestor:**
+    - Alunos ativos: o `endCount` do `computeBaseMovement`, o mesmo do Operacional, com a variação contra o início do mês.
+    - Novos clientes no mês: as vendas `nova` do Gerencial, com os retornos ao lado e a variação contra o mês anterior até o mesmo ponto.
+    - Faturamento do mês: o vendido do Gerencial. Com meta de faturamento no mês, "80% da meta", pelo `medirMetas`.
+  - **Consultor:**
+    - Seus clientes ativos: pelo vendedor do contrato vigente mais recente (`vigentesMaisRecentesAt`, do `medir.js`, a mesma regra da parte de cada um na meta Alunos ativos; regra do Johnny: a venda conta para o consultor responsável pelo contrato, que por padrão é o dono do lead).
+    - Seus novos clientes: as vendas `nova` dele.
+    - Tarefas de hoje: o total e as feitas do progresso da Meta que o App já calcula (`dailyGoalTotal` e `dailyGoalPending`).
+  - **Professor:**
+    - Alunos na sua turma: a carteira vigente (`carteiraAt`, com o `planosDoProfessor`) sobre os clientes com `professorId` igual ao dele.
+    - Faltosos para chamar: os pendentes (`ehPendente`) do `useFaltososDoProfessor`, com os urgentes no detalhe.
+    - Aulas experimentais hoje: o `useAulasDeHojeDoProfessor`, com a próxima no detalhe.
+  - **Desvio da spec (decidido em 29/11/2026):** os três números "de hoje" (Tarefas de hoje, Faltosos para chamar e Aulas experimentais hoje) não têm a linha dos 6 meses, porque não existe histórico por mês dessas contas. O detalhe fica no lugar da linha.
+- **A leitura nova:** a turma do professor lê os leads com `professorId` igual ao dele (`useClientesDoProfessor`, um `where` de um campo, no índice automático, ao vivo e preso ao portão de ociosidade). Quem já saiu da turma não vem, então a série dos meses antigos não conta essa pessoa. O resto vem do que o App já tem (os contratos, as metas do mês, o progresso da Meta e o sino). Nenhuma regra nem índice mudou.
+- **A tela** (`src/views/inicio/InicioView.jsx`, com as partes em `InicioPartes.jsx`):
+  - o card escuro com a saudação, a data e os três números (o número conta pelo `useContagem` e a linha se desenha com `metas-desenha`);
+  - embaixo, à esquerda, as metas do mês em anéis (o `Anel` das Metas da academia, com "faltam X%" ou "Batida" e a meta batida verde com o `metas-brilho`): as da academia para o gestor, com o link "Ver metas" para `/configuracoes/metas`, e só a parte dele para o consultor (`metasDaPessoa`), com o link para a Meta diária. O professor tem no lugar o bloco "Sua turma hoje", com o link "Abrir a Meta diária";
+  - à direita, as notificações do sino (`buildNotificationFeed`) numa lista só, as mais novas primeiro, as 6 mais novas com o texto em até duas linhas e o resto no sino, com o "Marcar todas como lidas". O "já li" é o mesmo do sino (o `useNotificationsSeen` mora no App e passa à tela), então ler num vale no outro.
+  - Os efeitos: `inicio-sobe` no card e nos blocos e `inicio-desliza` nas notificações, os dois no bloco do movimento reduzido.
+- **Testes:** `routes.inicio.test.js`, `inicioNumeros.test.js` e `inicio.behavior.test.js` (jsdom), mais as listas de `routes.test.js`, `routes.decision.test.js`, `acesso.test.js` e `sidebarNav.test.js`.
 
 ## Metas da academia
 
