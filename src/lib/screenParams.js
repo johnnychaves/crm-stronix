@@ -420,11 +420,19 @@ const modalidadeContrato = param(
 );
 
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas): o mês
-// aberto, e ausente é o mês atual (ctx.currentKey). Vai de 12 meses para trás a
-// 12 para a frente, porque a meta do mês seguinte se monta antes de ele começar.
-// Sem o ctx.currentKey (as outras seções), não vale.
-const janelaDasMetas = (v, ctx) => Boolean(ctx.currentKey) && MES_RE.test(v || '')
-  && v >= addMonthsToKey(ctx.currentKey, -12) && v <= addMonthsToKey(ctx.currentKey, 12);
+// aberto, e ausente é o mês atual (ctx.currentKey). Vai de 12 meses para trás até
+// dezembro do ano seguinte, para o gestor montar o ano seguinte inteiro (pedido
+// do Johnny, 29/11/2026). As setas e o balão de mês e ano usam os mesmos
+// limites (limitesDasMetas). Sem o ctx.currentKey (as outras seções), não vale.
+export const limitesDasMetas = (currentKey) => ({
+  primeiro: addMonthsToKey(currentKey, -12),
+  ultimo: `${Number(String(currentKey).slice(0, 4)) + 1}-12`,
+});
+const janelaDasMetas = (v, ctx) => {
+  if (!ctx.currentKey || !MES_RE.test(v || '')) return false;
+  const { primeiro, ultimo } = limitesDasMetas(ctx.currentKey);
+  return v >= primeiro && v <= ultimo;
+};
 const mesDasMetas = param(
   'mesMetas',
   (raw, ctx) => (janelaDasMetas(raw, ctx) ? raw : (ctx.currentKey || null)),

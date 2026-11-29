@@ -9,6 +9,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Settings2 } from 'lucide-react';
 import { addMonthsToKey, monthKeyOf, monthText } from '../../../lib/operacional/month.js';
+import { limitesDasMetas } from '../../../lib/screenParams.js';
 import { normalizeContracts } from '../../../lib/operacional/base.js';
 import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
 import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
@@ -22,6 +23,7 @@ import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
 import { ConfigurarMetas } from './ConfigurarMetas.jsx';
 import { MetasLista } from './MetasLista.jsx';
 import { MetaPainel } from './MetaPainel.jsx';
+import { MesAnoBalao } from './MesAnoBalao.jsx';
 
 const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
 
@@ -55,7 +57,11 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   );
   const carregando = medidas == null || (precisaTitulos && titulos == null);
   const escolhida = medidas?.find((m) => m.id === filtros.metaEscolhida) || medidas?.[0] || null;
-  const trocarMes = (passo) => setFiltros({ mesMetas: addMonthsToKey(mes, passo), metaEscolhida: null });
+  // As setas e o balão de mês e ano vão de 12 meses para trás até dezembro do
+  // ano seguinte, os limites do endereço (limitesDasMetas).
+  const limites = limitesDasMetas(atual);
+  const irPara = (key) => setFiltros({ mesMetas: key, metaEscolhida: null });
+  const trocarMes = (passo) => irPara(addMonthsToKey(mes, passo));
 
   return (
     <div className="flex flex-col gap-5">
@@ -64,11 +70,12 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
         hint="O que a academia quer alcançar no mês: faturamento, receita, alunos ativos e vendas de um contrato."
       >
         <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-[3px]">
-          <button type="button" aria-label="Mês anterior" disabled={mes <= addMonthsToKey(atual, -12)} onClick={() => trocarMes(-1)} className={SETA}>
+          <button type="button" aria-label="Mês anterior" disabled={mes <= limites.primeiro} onClick={() => trocarMes(-1)} className={SETA}>
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
-          <span className="min-w-[150px] px-1 text-center text-[13.5px] font-semibold" aria-live="polite">{monthText(mes)}</span>
-          <button type="button" aria-label="Mês seguinte" disabled={mes >= addMonthsToKey(atual, 12)} onClick={() => trocarMes(1)} className={SETA}>
+          <MesAnoBalao db={db} mes={mes} limites={limites} onEscolher={irPara} />
+          <span className="sr-only" aria-live="polite">{monthText(mes)}</span>
+          <button type="button" aria-label="Mês seguinte" disabled={mes >= limites.ultimo} onClick={() => trocarMes(1)} className={SETA}>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
