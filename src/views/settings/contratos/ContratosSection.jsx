@@ -12,8 +12,8 @@ import { fmtBRL } from '../../../lib/format.js';
 import { planModalityIds } from '../../../lib/planos.js';
 import { FREEPASS_KINDS, freepassQuantityText } from '../../../lib/visitante.js';
 import {
-  TIPO_TEXTO, duracaoTexto, linhasDeContratos, parcelamentoTexto, parcelasNoCartao, regraDeTrancamento,
-  tipoDoPlano, trancamentoTexto,
+  TIPO_TEXTO, comissaoTexto, duracaoTexto, linhasDeContratos, parcelamentoTexto, parcelasNoCartao, regraDeComissao,
+  regraDeTrancamento, tipoDoPlano, trancamentoTexto,
 } from '../../../lib/contratosRegras.js';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
@@ -25,7 +25,7 @@ const TODAS = '__todas';
 const SEG = 'h-7 rounded-full px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
 const CHIP = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-[7px] bg-muted px-2 text-[12px] text-slate-700 dark:text-slate-300';
 const SELO = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold';
-const COLUNAS = ['Contrato', 'Tipo', 'Duração', 'Valor', 'Trancamento', 'Parcelamento'];
+const COLUNAS = ['Contrato', 'Tipo', 'Duração', 'Valor', 'Trancamento', 'Parcelamento', 'Comissão'];
 const naoSeAplica = <span className="text-muted-foreground">Não se aplica</span>;
 
 function Valor({ plano }) {
@@ -129,7 +129,7 @@ export function ContratosSection({ db, planos, freepassTypes, modalities, onLead
           </EmptyState>
         ) : (
           <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[880px] border-collapse">
+            <table className="w-full min-w-[1000px] border-collapse">
               <thead>
                 <tr>
                   {COLUNAS.map((c) => (
@@ -153,6 +153,7 @@ export function ContratosSection({ db, planos, freepassTypes, modalities, onLead
                       <Valor key="v" plano={p} />,
                       trancamentoTexto(regraDeTrancamento(p)),
                       parcelamentoTexto(parcelasNoCartao(p)),
+                      comissaoTexto(regraDeComissao(p)),
                     ]}
                   />
                 ))}
@@ -176,6 +177,7 @@ export function ContratosSection({ db, planos, freepassTypes, modalities, onLead
                       <span key="t" className={cn(SELO, 'bg-teal-50 text-teal-800 dark:bg-teal-500/15 dark:text-teal-200')}>Freepass</span>,
                       t.kind === FREEPASS_KINDS.DIAS ? `${freepassQuantityText(t)} de acesso` : freepassQuantityText(t),
                       <span key="v" className="font-semibold text-foreground">Grátis</span>,
+                      naoSeAplica,
                       naoSeAplica,
                       naoSeAplica,
                     ]}

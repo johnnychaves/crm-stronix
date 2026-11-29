@@ -1,9 +1,10 @@
 // src/lib/contratosRegras.js
 // Os campos de venda do contrato (spec
 // docs/superpowers/specs/2026-11-28-contratos-e-configuracoes-design.md, seção
-// 3): o tipo, a regra de trancamento e o parcelamento no cartão. Os três são
-// opcionais em stronix_planos, e o ausente é o de antes: sem recorrência,
-// tranca sem limite e à vista. Aqui também mora o que a tela Contratos lê e
+// 3): o tipo, a regra de trancamento e o parcelamento no cartão, e a comissão
+// (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1). Todos são opcionais
+// em stronix_planos, e o ausente é o de antes: sem recorrência, tranca sem
+// limite, à vista, gera comissão sem valor por venda e 100% na meta. Aqui também mora o que a tela Contratos lê e
 // grava (rascunho, validação e linhas da tabela), e a conta do trancamento do
 // contrato vendido (PR 3: regraDoContrato e trancamentoDisponivel). Puro: só
 // importa format.js, planos.js e dates.js, que não importam nada.
@@ -52,6 +53,33 @@ export function trancamentoTexto(regra) {
   return partes.length ? `Até ${partes.join(', ')}` : 'Sem limite';
 }
 
+// A comissão do plano (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1):
+// se a venda gera comissão, quanto paga por venda (centavos) e quanto do valor
+// entra para a meta de faturamento (0 a 100). Ausente, ou fora da faixa, é o
+// padrão: gera, sem valor por venda e 100% na meta.
+export function regraDeComissao(plano) {
+  const c = Number(plano?.comissaoPorVendaCentavos);
+  return {
+    geraComissao: plano?.geraComissao !== false,
+    comissaoPorVendaCentavos: Number.isInteger(c) && c > 0 ? c : 0,
+    percentualMeta: inteiroEntre(plano?.percentualMeta, 0, 100) ?? 100,
+  };
+}
+// O contrato vendido lê a cópia (comissaoRegra). Sem ela (os de antes, os
+// importados e os das academias sem o módulo), vale o padrão: 100% na meta.
+export const comissaoDoContrato = (contrato) => regraDeComissao(contrato?.comissaoRegra);
+
+const reaisDaComissao = (centavos) => (centavos % 100 === 0
+  ? `R$ ${(centavos / 100).toLocaleString('pt-BR')}`
+  : `R$ ${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+// A coluna Comissão: "R$ 30 + 50% na meta", "100% na meta" ou "Não gera".
+export function comissaoTexto(regra) {
+  const meta = `${regra.percentualMeta}% na meta`;
+  if (!regra.geraComissao) return regra.percentualMeta === 100 ? 'Não gera' : `Não gera, ${meta}`;
+  return regra.comissaoPorVendaCentavos > 0 ? `${reaisDaComissao(regra.comissaoPorVendaCentavos)} + ${meta}` : meta;
+}
+
 export const parcelamentoTexto = (n) => (n > 1 ? `Em até ${n}x no cartão` : 'À vista');
 export const duracaoTexto = (meses) => plural(meses, 'mês', 'meses');
 
@@ -59,6 +87,7 @@ export const duracaoTexto = (meses) => plural(meses, 'mês', 'meses');
 export function rascunhoDoPlano(plano) {
   const regra = regraDeTrancamento(plano);
   const parcelas = parcelasNoCartao(plano);
+  const comissao = regraDeComissao(plano);
   return {
     id: plano?.id || null,
     name: plano?.name || '',
@@ -71,6 +100,9 @@ export function rascunhoDoPlano(plano) {
     trancaVezes: regra.maxVezes ? String(regra.maxVezes) : '',
     parcelaPermite: parcelas > 1,
     parcelas: parcelas > 1 ? String(parcelas) : '',
+    geraComissao: comissao.geraComissao,
+    comissao: comissao.comissaoPorVendaCentavos > 0 ? valorToInput(comissao.comissaoPorVendaCentavos / 100) : '',
+    percentualMeta: String(comissao.percentualMeta),
   };
 }
 
@@ -97,6 +129,11 @@ export function problemaDoContrato(d, planos) {
   if (d.parcelaPermite && !inteiroEntre(d.parcelas, PARCELAS_MIN, PARCELAS_MAX)) {
     return { field: 'parcelas', message: `O parcelamento vai de ${PARCELAS_MIN}x a ${PARCELAS_MAX}x.` };
   }
+  if (d.geraComissao && !vazio(d.comissao)) {
+    const c = parseValorBRL(d.comissao);
+    if (c == null || c < 0) return { field: 'comissao', message: 'Informe a comissão em reais, ou deixe vazio.' };
+  }
+  if (inteiroEntre(d.percentualMeta, 0, 100) == null) return { field: 'percentualMeta', message: 'O percentual da meta vai de 0 a 100.' };
   return null;
 }
 
@@ -113,6 +150,9 @@ export function planoDoRascunho(d) {
       ? { permite: true, maxDias: inteiroEntre(d.trancaDias, 1, TRANCA_MAX_DIAS), maxVezes: inteiroEntre(d.trancaVezes, 1, TRANCA_MAX_VEZES) }
       : { permite: false, maxDias: null, maxVezes: null },
     parcelasCartao: d.parcelaPermite ? Number(d.parcelas) : 1,
+    geraComissao: d.geraComissao !== false,
+    comissaoPorVendaCentavos: d.geraComissao !== false && !vazio(d.comissao) ? Math.round(parseValorBRL(d.comissao) * 100) : 0,
+    percentualMeta: Number(d.percentualMeta),
   };
 }
 

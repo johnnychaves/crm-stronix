@@ -28,7 +28,7 @@ const modalities = [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Pilat
 const planos = [
   { id: 'p0', name: 'Start antigo', value: 1188, durationMonths: 12, modalityIds: ['m1'], active: false },
   { id: 'p1', name: 'Clube+ Start', value: 1308, durationMonths: 12, modalityIds: ['m1'], trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12 },
-  { id: 'p2', name: 'Flex Pilates', value: 319, durationMonths: 1, modalityIds: ['m2'] },
+  { id: 'p2', name: 'Flex Pilates', value: 319, durationMonths: 1, modalityIds: ['m2'], geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 },
 ];
 const freepassTypes = [{ id: 'f1', name: 'Pilates 2 aulas', modalidadeId: 'm2', kind: 'aulas', quantity: 2, padrao: true, ativo: true }];
 
@@ -81,7 +81,9 @@ describe('tabela de Contratos', () => {
     expect(l[0]).toContain('R$ 109,00 por mês');
     expect(l[0]).toContain('Até 90 dias, 2 vezes');
     expect(l[0]).toContain('Em até 12x no cartão');
+    expect(l[0]).toContain('100% na meta');
     expect(l[1]).toContain('Flex Pilates');
+    expect(l[1]).toContain('R$ 30 + 50% na meta');
     expect(l[1]).toContain('Sem limite');
     expect(l[1]).toContain('À vista');
     expect(l[2]).toContain('Start antigo');
@@ -92,6 +94,7 @@ describe('tabela de Contratos', () => {
     expect(l[4]).toContain('Pilates');
     expect(l[4]).toContain('2 aulas');
     expect(l[4]).toContain('Grátis');
+    expect([...document.querySelectorAll('thead th')].map((t) => t.textContent)).toContain('Comissão');
   });
 
   it('as pílulas filtram pelo tipo, com a contagem', async () => {
@@ -144,8 +147,30 @@ describe('gaveta', () => {
     expect(payload).toMatchObject({
       name: 'Clube+ Move', value: 2388, durationMonths: 12, tipo: 'sem_recorrencia',
       trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12, active: true,
+      geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100,
     });
     expect(gaveta()).toBeNull();
+  });
+
+  it('a comissão e o percentual da meta, e sem comissão o campo some e grava 0', async () => {
+    await montar();
+    await clicar(botao('Novo contrato'));
+    await digitar(campo('Nome'), 'Clube+ Flow');
+    await digitar(campo('Duração (meses)'), '12');
+    await digitar(campo('Valor total (R$)'), '2.988,00');
+    await digitar(campo('Comissão por venda (R$)'), '30');
+    await digitar(campo('Entra para a meta (%)'), '50');
+    expect(gaveta().textContent).toContain('Com 50%, uma venda de R$ 2.988,00 soma R$ 1.494,00 para a meta de faturamento.');
+    await digitar(campo('Entra para a meta (%)'), '150');
+    await clicar(botao('Salvar'));
+    expect(status()).toBe('O percentual da meta vai de 0 a 100.');
+    expect(grava.gravarContrato).not.toHaveBeenCalled();
+    await digitar(campo('Entra para a meta (%)'), '50');
+    await clicar(gaveta().querySelector('[role="switch"][aria-label="Gera comissão"]'));
+    expect(campo('Comissão por venda (R$)')).toBeNull();
+    expect(gaveta().textContent).toContain('A venda deste contrato não conta para comissão.');
+    await clicar(botao('Salvar'));
+    expect(grava.gravarContrato.mock.calls[0][1].payload).toMatchObject({ geraComissao: false, comissaoPorVendaCentavos: 0, percentualMeta: 50 });
   });
 
   it('não salva sem nome e diz o que falta', async () => {
