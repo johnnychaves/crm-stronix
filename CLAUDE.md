@@ -575,7 +575,7 @@ Regras da aba Contratos e do que ela divide com a linha do tempo e com Clientes.
 
 ## Comissões
 
-A academia monta as próprias regras de comissão em Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor (a tela de Configurações é de gestor). Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-comissoes.html`, visão geral e decisões em `docs/superpowers/plans/2026-11-29-comissoes-00-visao-geral.md`. É produto, configurável por academia (regra do Johnny): o sistema Comissão STRONIX e o jeito como a STRONIX paga comissão hoje não são o modelo. O PR 1 (`2026-11-29-comissoes-01-regras.md`) trouxe a configuração, as regras e a migração. O PR 2 (`2026-11-29-comissoes-02-conta-e-previa.md`) trouxe a conta, a prévia do consultor no Início e a aba do mês do gestor. O fechamento do mês e os descontos são o PR 3.
+A academia monta as próprias regras de comissão em Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor (a tela de Configurações é de gestor). Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-comissoes.html`, visão geral e decisões em `docs/superpowers/plans/2026-11-29-comissoes-00-visao-geral.md`. É produto, configurável por academia (regra do Johnny): o sistema Comissão STRONIX e o jeito como a STRONIX paga comissão hoje não são o modelo. O PR 1 (`2026-11-29-comissoes-01-regras.md`) trouxe a configuração, as regras e a migração. O PR 2 (`2026-11-29-comissoes-02-conta-e-previa.md`) trouxe a conta, a prévia do consultor no Início e a aba do mês do gestor. O PR 3 (`2026-11-29-comissoes-03-fechamento.md`) trouxe o fechamento do mês, os descontos e o extrato em PDF.
 
 - **A configuração** mora em `stronix_config/comissoes` e é lida pelo `configDeComissoes` (`src/lib/comissoes/regras.js`):
   - `quando`: `venda` (o padrão) ou `recebimento`;
@@ -602,28 +602,37 @@ A academia monta as próprias regras de comissão em Configurações → Adminis
   - `stronix_comissao_regras` e `stronix_config/comissoes`: quem lê é da academia com o módulo, menos o professor, e quem grava é só o gestor, com as chaves do `hasOnly`.
   - A regra só se apaga pelo gestor, e a configuração não se apaga.
   - A regra geral de `stronix_config` deixa de fora o id `comissoes` (`id != 'comissoes'`), porque as regras somam as permissões de todo `match` que pega o caminho. Nenhum código lista a coleção `stronix_config`.
-  - O `comissoesRules.test.js` compara as chaves gravadas com as da regra, e o `faltososRules.test.js` acompanha a regra geral.
+  - O fechamento (`stronix_comissao_fechamentos/{mes}` e `.../pessoas/{userId}`):
+    - só o gestor grava, e ninguém apaga;
+    - o mês só o gestor lê;
+    - a pessoa o gestor lê, e o consultor só a dele, conferida pelo `authUid` gravado (`resource == null` também passa, para a leitura de um mês sem o documento dar "não existe"); o professor não lê.
+  - **O mês fechado não muda:** fechar grava `fechadoEm == request.time` e só vale para o mês novo ou reaberto, e a pessoa só muda na mesma gravação do mês (`getAfter`), com a mesma hora ao fechar ou com o mês reaberto. A lista de reaberturas só cresce, uma por reabertura.
+  - O `comissoesRules.test.js` e o `comissoesFechamentoRules.test.js` comparam as chaves gravadas com as da regra, e o `faltososRules.test.js` acompanha a regra geral.
   - Mudou a gravação: mude a regra e publique no console antes do merge.
-- **A conta** (`calcularComissoes`, em `src/lib/comissoes/calcular.js`, puro). Ela recebe as regras, a configuração, os contratos normalizados, os títulos pagos do mês e as metas medidas (`medirMetas`). Devolve `{ pessoas }`, da maior comissão para a menor, cada pessoa com `{ userId, vendas, metas, porVenda, porMeta, total }` em centavos, e o `comissaoDaPessoa` devolve uma pessoa (ou uma vazia).
+- **A conta** (`calcularComissoes`, em `src/lib/comissoes/calcular.js`, puro). Ela recebe as regras, a configuração, os contratos normalizados, os títulos pagos do mês, as metas medidas (`medirMetas`) e os documentos das pessoas dos meses fechados (`anteriores`). Devolve `{ pessoas }`, da maior comissão para a menor, cada pessoa com `{ userId, vendas, metas, descontos, porVenda, porMeta, descontoTotal, total }` em centavos (o total é por venda mais por meta menos os descontos), e o `comissaoDaPessoa` devolve uma pessoa (ou uma vazia).
   - **Na venda:** contam as vendas do mês pela data da venda (`saleMoment`), como no Gerencial e nas Metas. Ficam de fora a importada, a que nunca valeu e, no mês em andamento, a que vem depois de agora. O contrato com status `cancelado` não entra ("cancelada antes do fechamento, sai sozinha"). A base é o valor do contrato.
   - **No recebimento:** cada título pago no mês (no mês em andamento, até hoje) é uma linha. A regra paga o fixo vezes o recebido sobre o valor do contrato, mais o percentual sobre o recebido. O cancelamento não tira o que foi recebido.
   - **Os filtros da regra por venda:** o tipo de venda pelo `saleTypeOf` do Gerencial, o contrato pelo `planId` e a pessoa pelo `consultantId`.
   - **Quem fica de fora:** o contrato com "Gera comissão" desligado e o sem `consultantId`. A venda é do `consultantId` do contrato, o responsável pela venda.
   - **As linhas:** cada venda é uma linha, com as regras que se aplicam somadas, cada uma arredondada para o centavo. A venda sem regra que se aplique não vira linha.
   - **A regra por meta** paga cada pessoa da divisão que bateu a parte dela (alvo maior que zero e feito pelo menos igual ao alvo): o fixo, ou o percentual do que a pessoa fez, nas metas em dinheiro.
-  - **Ainda não há descontos:** o desconto da venda cancelada depois do fechamento depende do fechamento congelado, que é o PR 3.
+  - **O desconto** (só na venda, com "Descontar no mês seguinte"): o contrato `cancelado` com a data do cancelamento no mês, vendido num mês anterior que está fechado (documento da pessoa com status `fechado`) e com a linha dele congelada, vira desconto no mês do cancelamento. O valor é o da linha congelada, nunca recalculado, e o desconto é de quem recebeu. Com "Manter" e no recebimento não há desconto. Os meses fechados que a conta precisa ler saem do `mesesDosDescontos`. Limite conhecido: o cancelamento lançado com data num mês que já fechou não vira desconto.
 - **A aba do mês do gestor** (`ComissoesMes`, ao lado da aba Regras):
   - A aba mora no endereço (`aba=mes` na tabela `settings`, campo `abaComissoes`; ausente é Regras), e o mês também (o `mes` das Metas, `mesMetas`).
   - As setas vão de 12 meses atrás até o mês atual, e o mês depois do atual cai no atual.
-  - A tabela tem Consultor, Vendas, Por venda, Por meta e Total, com quem vende sem comissão em traço e a linha da equipe no fim.
-  - Ela lê as metas do mês e, quando a comissão conta no recebimento ou há meta de receita, os títulos pagos do mês. Os contratos vêm do App.
-  - Ainda não tem o Fechar: o selo diz "Aberto", e a conta usa as regras de hoje.
+  - A tabela tem Consultor, Vendas, Por venda, Por meta, Descontos e Total, com quem não tem lançamento em traço (quem tem e fecha em zero vê R$ 0,00) e a linha da equipe no fim.
+  - No mês aberto, ela lê as metas do mês, os títulos pagos (no recebimento ou com meta de receita) e os documentos dos meses fechados dos descontos (`usePessoasFechadas`). Os contratos vêm do App.
+  - **Fechar <mês>** (`fecharMes`, em `src/lib/comissoes/fechamentoWrites.js`): só depois que o mês acaba, porque o mês fechado mostra o que foi gravado e a venda que viesse depois ficaria de fora. Uma transação grava o mês (as regras e a configuração do momento, quem fechou, a hora do servidor e as reaberturas de antes) e um documento por pessoa (`pessoaParaGravar`, em `fechamento.js`): quem teve comissão, quem vende e está ativo (zerado) e quem tinha documento de antes (zerado). O mês já fechado recusa (`ja-fechado`).
+  - **O mês fechado** (`useFechamentoDoMes`) mostra o que foi gravado, com o selo "Fechado", quem fechou e o "Extrato em PDF" de cada pessoa.
+  - **Reabrir** (`reabrirMes`): só o gestor, com motivo, num diálogo. A situação vira `reaberto` no mês e nos documentos das pessoas, a reabertura (`{ motivo, porId, porNome, em }`, com `em` em texto ISO) entra na lista, e nada é apagado. O mês reaberto volta à conta de hoje, com o selo "Reaberto" e o último motivo.
+  - **O extrato em PDF** sai das linhas congeladas pelo `ReportPrint` dos Relatórios: a ficha (`fichaDoExtrato`) tem o consultor, o mês, por venda e meta e o total com os descontos; as linhas (`linhasDoExtrato`) são as metas, as vendas e os descontos. O nome da academia vem do App (`tenantName`, pela `SettingsView`).
 - **A prévia do consultor no Início** (`InicioComissao`, em `src/views/inicio/InicioPartes.jsx`; mockup tela 2):
-  - O painel escuro "Sua comissão de <mês> · prévia" tem o total e as partes por venda e por meta batida.
-  - Ao lado, "De onde vem" lista as metas batidas primeiro e as vendas das mais novas para as mais antigas: as 8 primeiras, com o cliente, o tipo de venda, o plano ou a parcela, as regras e o valor.
+  - O painel escuro "Sua comissão de <mês> · prévia" tem o total e as partes por venda, por meta batida e, quando há, os descontos.
+  - Ao lado, "De onde vem" lista as metas batidas primeiro, as vendas das mais novas para as mais antigas e os descontos no fim: as 8 primeiras, com o cliente, o tipo de venda, o plano ou a parcela, as regras e o valor.
+  - Os descontos vêm dos documentos do próprio consultor nos meses fechados (`usePessoasFechadas` com o `userId`). O mês em andamento nunca está fechado, porque só fecha o mês que acabou, então a prévia é sempre a conta de hoje.
   - Só o consultor vê, e só com regra na academia.
   - A `InicioView` lê as regras e a configuração pelo `useComissoes` (só para o consultor) e reaproveita as metas medidas e os títulos do mês que já lê. No recebimento, ela lê os títulos também sem meta de receita.
-- **Testes:** `comissoesRegras.test.js`, `comissoesRules.test.js`, `comissoesCalcular.test.js` e, em jsdom, `comissoesSection.behavior.test.js`, `comissoesMes.behavior.test.js` e `inicioComissao.behavior.test.js`.
+- **Testes:** `comissoesRegras.test.js`, `comissoesRules.test.js`, `comissoesFechamentoRules.test.js`, `comissoesCalcular.test.js` e, em jsdom, `comissoesSection.behavior.test.js`, `comissoesMes.behavior.test.js`, `comissoesFechamento.behavior.test.js` e `inicioComissao.behavior.test.js`.
 
 ## Responsável pela venda
 

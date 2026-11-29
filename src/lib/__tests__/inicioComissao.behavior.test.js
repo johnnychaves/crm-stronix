@@ -11,12 +11,13 @@ import { MemoryRouter } from 'react-router';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { regraLida } from '../comissoes/regras.js';
 
-const m = vi.hoisted(() => ({ metas: [], comissoes: { config: null, regras: null, erro: false } }));
+const m = vi.hoisted(() => ({ metas: [], anteriores: [], extras: [], comissoes: { config: null, regras: null, erro: false } }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: () => null }));
 vi.mock('../../hooks/useFaltososDoProfessor.js', () => ({ useFaltososDoProfessor: () => ({ estados: [], leadsById: new Map() }) }));
 vi.mock('../../hooks/useAulasDeHojeDoProfessor.js', () => ({ useAulasDeHojeDoProfessor: () => [] }));
+vi.mock('../../hooks/usePessoasFechadas.js', () => ({ usePessoasFechadas: ({ meses, userId }) => (meses.length ? m.anteriores.filter((p) => p.userId === userId) : []) }));
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: ({ active }) => (active ? m.comissoes : { config: null, regras: null, erro: false }) }));
 const { InicioView } = await import('../../views/inicio/InicioView.jsx');
 
@@ -31,7 +32,7 @@ const contratos = [
   { id: 'k2', leadId: 'l2', leadName: 'Bruna Alves', consultantId: 'ana', planId: 'p1', planName: 'Clube+ Start', value: 600, status: 'ativo', durationMonths: 12, createdAt: D(9), startsAt: D(9), endsAt: new Date(2027, 10, 9) },
   { id: 'k3', leadId: 'l3', leadName: 'Paulo Reis', consultantId: 'bruno', planId: 'p1', value: 3000, status: 'ativo', durationMonths: 12, createdAt: D(5), startsAt: D(5), endsAt: new Date(2027, 10, 5) },
 ];
-const config = { contratos, planos: [], modalities: [], professores: [] };
+const config = { get contratos() { return [...contratos, ...m.extras]; }, planos: [], modalities: [], professores: [] };
 const REGRAS = [
   regraLida('nova', { tipo: 'venda', nome: 'Matrícula nova', percentual: 5, tiposVenda: ['nova'] }),
   regraLida('start', { tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, contratos: ['p1'] }),
@@ -55,6 +56,8 @@ afterEach(async () => {
   root = null;
   document.body.innerHTML = '';
   m.metas = [];
+  m.anteriores = [];
+  m.extras = [];
   m.comissoes = { config: null, regras: null, erro: false };
 });
 
@@ -99,5 +102,17 @@ describe('a prévia da comissão no Início', () => {
     await act(async () => { root.unmount(); });
     await montar({ id: 'u6', name: 'Heloísa', role: 'professor', professorId: 'prof1', tenantModules: MOD });
     expect(previa()).toBeNull();
+  });
+
+  it('mostra os descontos da venda cancelada depois do fechamento do mês dela', async () => {
+    m.comissoes = { config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: [REGRAS[0]], erro: false };
+    m.extras = [{ id: 'kc', leadId: 'lc', leadName: 'Rafael Lima', consultantId: 'ana', planId: 'p1', value: 1200, status: 'cancelado', cancelledAt: D(10), createdAt: new Date(2026, 9, 15, 10), startsAt: new Date(2026, 9, 15, 10), endsAt: new Date(2027, 9, 15) }];
+    m.anteriores = [{ mes: '2026-10', userId: 'ana', status: 'fechado', vendas: [{ chave: 'contrato:kc', valor: 6000 }] }];
+    await montar(ana);
+    // Por venda: 5% de R$ 1.200 e de R$ 600 (R$ 90). Descontos: os R$ 60 congelados de outubro.
+    expect(previa().querySelector('.sr-only').textContent).toBe('R$ 30,00');
+    expect(previa().textContent).toContain('Descontos1 cancelamento−R$ 60,00');
+    const linhas = [...document.querySelectorAll('[aria-labelledby="inicio-comissao-de-onde"] tbody tr')].map((tr) => tr.textContent);
+    expect(linhas.at(-1)).toBe('Rafael LimaCancelada, vendida em outubro de 2026Desconto−R$ 60,00');
   });
 });

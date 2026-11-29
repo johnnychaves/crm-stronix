@@ -1,9 +1,9 @@
 // A conta da comissão do mês (spec 2026-11-29-comissoes, seção 2). Puro: recebe
 // as regras (regraLida), a configuração (configDeComissoes), os contratos já
 // normalizados (normalizeContracts), os títulos pagos do mês, as metas medidas
-// (medirMetas) e o instante, e devolve por pessoa as linhas por venda, as linhas
-// por meta e o total, em centavos. Os descontos da venda cancelada depois do
-// fechamento dependem do fechamento congelado e são do PR 3.
+// (medirMetas), os documentos das pessoas dos meses fechados (anteriores) e o
+// instante, e devolve por pessoa as linhas por venda, por meta e de desconto e o
+// total, em centavos.
 //   - Na venda: as vendas do mês pela data da venda, como no Gerencial e nas
 //     Metas (sem a importada e sem a que nunca valeu). A cancelada não entra:
 //     cancelada antes do fechamento, sai sozinha. A base é o valor do contrato.
@@ -13,13 +13,18 @@
 //   - O contrato com "Gera comissão" desligado e o sem consultantId não entram.
 //     A venda é do consultantId do contrato (o responsável pela venda).
 //   - A regra por meta paga quem bateu a parte dele na divisão da meta do mês.
+//   - O desconto (só na venda, com "Descontar no mês seguinte"): o contrato
+//     cancelado com a data do cancelamento no mês, vendido num mês anterior que
+//     está fechado, desconta o valor da linha congelada daquele fechamento, de
+//     quem a recebeu. O valor nunca é recalculado.
 import { neverTookEffect } from '../contracts.js';
 import { comissaoDoContrato } from '../contratosRegras.js';
 import { indexContracts } from '../operacional/base.js';
 import { saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { janelaDoMes } from '../metas/medir.js';
+import { monthKeyOf } from '../operacional/month.js';
 import { ehDinheiro } from '../metas/metas.js';
-import { QUANDO, TIPOS_REGRA } from './regras.js';
+import { CANCELADA, QUANDO, TIPOS_REGRA } from './regras.js';
 
 const centavosDe = (c) => Math.round((Number(c?.value) || 0) * 100);
 
@@ -32,7 +37,7 @@ const pegaAVenda = (r, c, tipo) => r.tipo === TIPOS_REGRA.VENDA
 // Quanto a regra paga: o fixo proporcional (fracao) e o percentual sobre a base.
 const valorDaRegra = (r, base, fracao) => Math.round((r.fixoCentavos || 0) * fracao + (base * (r.percentual || 0)) / 100);
 
-const vazia = (userId) => ({ userId, vendas: [], metas: [], porVenda: 0, porMeta: 0, total: 0 });
+const vazia = (userId) => ({ userId, vendas: [], metas: [], descontos: [], porVenda: 0, porMeta: 0, descontoTotal: 0, total: 0 });
 
 function linhaDaVenda({ c, tipo, base, fracao, regras, quando, chave, parcela = null }) {
   const aplicadas = regras.filter((r) => pegaAVenda(r, c, tipo))
@@ -100,7 +105,44 @@ function linhasPorMeta({ regras, medidas }) {
   return linhas;
 }
 
-export function calcularComissoes({ regras, config, contratos, titulos = [], medidas = [], mes, agora = new Date() }) {
+// O desconto da venda cancelada depois do fechamento só existe na venda, com
+// "Descontar no mês seguinte".
+const descontaNoMesSeguinte = (config) => config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== CANCELADA.MANTER;
+const canceladoNoMes = (c, j) => c.status === 'cancelado' && c.cancelledAt instanceof Date && !c.imported && !c.cancelFromImport
+  && c.cancelledAt >= j.start && c.cancelledAt < j.corte;
+const mesDaVenda = (c) => {
+  const q = saleMoment(c);
+  return q ? monthKeyOf(q) : null;
+};
+
+// Os meses fechados que a conta do mês precisa ler para os descontos: os meses
+// de venda dos contratos cancelados no mês, antes dele.
+export function mesesDosDescontos({ config, contratos, mes, agora = new Date() }) {
+  if (!descontaNoMesSeguinte(config)) return [];
+  const j = janelaDoMes(mes, agora);
+  if (j.futuro) return [];
+  const meses = (contratos || []).filter((c) => canceladoNoMes(c, j)).map(mesDaVenda).filter((m) => m && m < mes);
+  return [...new Set(meses)].sort();
+}
+
+function linhasDeDesconto({ config, contratos, anteriores, j }) {
+  if (!descontaNoMesSeguinte(config)) return [];
+  const congeladas = new Map();
+  (anteriores || []).filter((p) => p.status === 'fechado').forEach((p) => {
+    (p.vendas || []).forEach((l) => congeladas.set(`${p.mes}|${l.chave}`, { userId: p.userId, valor: Number(l.valor) || 0 }));
+  });
+  return (contratos || []).filter((c) => canceladoNoMes(c, j)).map((c) => {
+    const venda = mesDaVenda(c);
+    const f = venda && venda < j.mes ? congeladas.get(`${venda}|contrato:${c.id}`) : null;
+    if (!f || f.valor <= 0) return null;
+    return {
+      chave: `desconto:${c.id}`, userId: f.userId, contratoId: c.id, leadId: c.leadId || null, cliente: c.leadName || null,
+      plano: c.planName || null, mesDaVenda: venda, quando: c.cancelledAt.toISOString(), valor: f.valor,
+    };
+  }).filter(Boolean);
+}
+
+export function calcularComissoes({ regras, config, contratos, titulos = [], medidas = [], anteriores = [], mes, agora = new Date() }) {
   const j = janelaDoMes(mes, agora);
   const lista = regras || [];
   const porPessoa = new Map();
@@ -120,11 +162,16 @@ export function calcularComissoes({ regras, config, contratos, titulos = [], med
       p.metas.push(l);
       p.porMeta += l.valor;
     });
+    linhasDeDesconto({ config, contratos, anteriores, j }).forEach((l) => {
+      const p = daPessoa(l.userId);
+      p.descontos.push(l);
+      p.descontoTotal += l.valor;
+    });
   }
   const pessoas = [...porPessoa.values()].map((p) => ({
     ...p,
     vendas: p.vendas.sort((a, b) => String(b.quando).localeCompare(String(a.quando))),
-    total: p.porVenda + p.porMeta,
+    total: p.porVenda + p.porMeta - p.descontoTotal,
   }));
   return { pessoas: pessoas.sort((a, b) => b.total - a.total) };
 }

@@ -444,6 +444,68 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos');
     }
 
+    // O fechamento do mês das Comissões (spec 2026-11-29-comissoes, seções 4 e
+    // 5), gravado só pelo gestor (src/lib/comissoes/fechamentoWrites.js), com as
+    // chaves que o comissoesFechamentoRules.test.js compara. Ninguém apaga.
+    // O mês: só o gestor lê. Fechar grava a hora do servidor e só vale para o
+    // mês novo ou reaberto, então o mês fechado não muda (nem com a regra
+    // mudada depois). Reabrir acrescenta uma reabertura com o motivo, e a lista
+    // nunca encolhe.
+    match /artifacts/{appId}/public/data/stronix_comissao_fechamentos/{mes} {
+      allow read: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'status', 'regras', 'config', 'fechadoPorId', 'fechadoPorNome', 'fechadoEm', 'reaberturas'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'status', 'regras', 'config', 'fechadoPorId', 'fechadoPorNome', 'fechadoEm', 'reaberturas'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.mes == mes
+        && mes.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+        && request.resource.data.regras is list
+        && request.resource.data.config is map
+        && request.resource.data.reaberturas is list
+        && ((request.resource.data.status == 'fechado'
+              && request.resource.data.fechadoEm == request.time
+              && (resource == null || (resource.data.status == 'reaberto'
+                  && request.resource.data.reaberturas.size() == resource.data.reaberturas.size())))
+            || (request.resource.data.status == 'reaberto'
+              && resource != null && resource.data.status == 'fechado'
+              && request.resource.data.reaberturas.size() == resource.data.reaberturas.size() + 1));
+      allow delete: if false;
+    }
+
+    // Uma pessoa do fechamento: o gestor lê todas; o consultor lê só a dele,
+    // conferida pelo login gravado (authUid); o professor não lê. O documento
+    // só muda junto com o mês, na mesma gravação: ao fechar, com a mesma hora
+    // do servidor do mês; ao reabrir, com o mês reaberto.
+    match /artifacts/{appId}/public/data/stronix_comissao_fechamentos/{mes}/pessoas/{userId} {
+      function mesDepois() {
+        return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_comissao_fechamentos/$(mes)).data;
+      }
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && (isAdmin(appId)
+          || (!isProfessor(appId) && (resource == null || resource.data.get('authUid', null) == request.auth.uid)));
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'descontos', 'porVenda', 'porMeta', 'descontoTotal', 'total', 'fechadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'descontos', 'porVenda', 'porMeta', 'descontoTotal', 'total', 'fechadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.mes == mes
+        && request.resource.data.userId == userId
+        && request.resource.data.vendas is list
+        && request.resource.data.metas is list
+        && request.resource.data.descontos is list
+        && request.resource.data.total is number
+        && ((request.resource.data.status == 'fechado'
+              && request.resource.data.fechadoEm == request.time
+              && mesDepois().status == 'fechado'
+              && mesDepois().fechadoEm == request.time)
+            || (request.resource.data.status == 'reaberto'
+              && resource != null
+              && mesDepois().status == 'reaberto'));
+      allow delete: if false;
+    }
+
     // Config geral da academia (doc único "general"). O id "comissoes" tem
     // regra própria, logo abaixo, e fica de fora daqui: as regras somam as
     // permissões de todo match que pega o caminho, então sem o `id !=` esta
