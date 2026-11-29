@@ -6,7 +6,7 @@ import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { MODULES, hasModule } from '../lib/modules.js';
-import { parcelasAvisoTexto, parcelasNoCartao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
 import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
 import { ReceberTituloModal } from './ReceberTituloModal.jsx';
@@ -501,7 +501,10 @@ function ContractModal({
           discountMode: hasDiscount ? discountMode : DISCOUNT_MODES.NENHUM,
           discountValue: hasDiscount ? discountValue : 0,
           discountReason: hasDiscount ? reason : null,
-          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan) } : {})
+          // A cópia das regras do plano no contrato vendido: mudar o plano depois
+          // não muda as vendas antigas. comissaoRegra é a comissão e o percentual
+          // da meta (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
+          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan), comissaoRegra: regraDeComissao(plan) } : {})
         },
         titulos: pagamentoVenda ? pagamentoVenda.titulos : null
       });

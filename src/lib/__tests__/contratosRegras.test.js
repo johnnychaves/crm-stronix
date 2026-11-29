@@ -7,7 +7,7 @@ import {
   TIPOS_CONTRATO, tipoDoPlano, regraDeTrancamento, parcelasNoCartao, trancamentoTexto, parcelamentoTexto,
   duracaoTexto, rascunhoDoPlano, problemaDoContrato, planoDoRascunho, linhasDeContratos,
   regraDoContrato, trancamentoDisponivel, restaTrancamentoTexto, avisoDoTrancado, passouDoLimiteNaReativacao,
-  parcelasAvisoTexto,
+  parcelasAvisoTexto, regraDeComissao, comissaoDoContrato, comissaoTexto,
 } from '../contratosRegras.js';
 
 const planoNovo = (over = {}) => ({ ...rascunhoDoPlano(null), name: 'Clube+ Start', value: '1.308,00', durationMonths: '12', ...over });
@@ -60,6 +60,7 @@ describe('rascunho, validação e gravação', () => {
     expect(rascunhoDoPlano(null)).toEqual({
       id: null, name: '', value: '', durationMonths: '1', modalityIds: [], active: true,
       trancaPermite: true, trancaDias: '', trancaVezes: '', parcelaPermite: false, parcelas: '',
+      geraComissao: true, comissao: '', percentualMeta: '100',
     });
   });
 
@@ -81,6 +82,7 @@ describe('rascunho, validação e gravação', () => {
     expect(planoDoRascunho(planoNovo({ modalityIds: ['m1'], trancaDias: '90', trancaVezes: '2', parcelaPermite: true, parcelas: '12' }))).toEqual({
       name: 'Clube+ Start', value: 1308, durationMonths: 12, modalityIds: ['m1'], active: true,
       tipo: 'sem_recorrencia', trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12,
+      geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100,
     });
     expect(planoDoRascunho(planoNovo({ trancaPermite: false, trancaDias: '90' }))).toMatchObject({
       trancamento: { permite: false, maxDias: null, maxVezes: null }, parcelasCartao: 1,
@@ -183,3 +185,44 @@ describe('trancamento do contrato vendido', () => {
     expect(parcelasAvisoTexto({})).toBe('Só à vista');
   });
 });
+
+// Comissão no contrato (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
+describe('comissão no contrato', () => {
+  it('o plano sem os campos gera comissão, sem valor por venda e com 100% na meta', () => {
+    expect(regraDeComissao({})).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100 });
+    expect(regraDeComissao(null)).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100 });
+  });
+
+  it('lê os três campos, e o que sai da faixa volta ao padrão', () => {
+    expect(regraDeComissao({ geraComissao: false, comissaoPorVendaCentavos: 3000, percentualMeta: 50 })).toEqual({ geraComissao: false, comissaoPorVendaCentavos: 3000, percentualMeta: 50 });
+    expect(regraDeComissao({ percentualMeta: 0 }).percentualMeta).toBe(0);
+    expect(regraDeComissao({ percentualMeta: 120 }).percentualMeta).toBe(100);
+    expect(regraDeComissao({ comissaoPorVendaCentavos: -5 }).comissaoPorVendaCentavos).toBe(0);
+    expect(regraDeComissao({ comissaoPorVendaCentavos: 12.5 }).comissaoPorVendaCentavos).toBe(0);
+  });
+
+  it('o contrato vendido lê a cópia, e sem ela vale o padrão', () => {
+    expect(comissaoDoContrato({})).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100 });
+    expect(comissaoDoContrato({ comissaoRegra: { geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 } }).percentualMeta).toBe(50);
+  });
+
+  it('o texto da coluna Comissão', () => {
+    expect(comissaoTexto({ geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 })).toBe('R$ 30 + 50% na meta');
+    expect(comissaoTexto({ geraComissao: true, comissaoPorVendaCentavos: 3050, percentualMeta: 100 })).toBe('R$ 30,50 + 100% na meta');
+    expect(comissaoTexto({ geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100 })).toBe('100% na meta');
+    expect(comissaoTexto({ geraComissao: false, comissaoPorVendaCentavos: 0, percentualMeta: 100 })).toBe('Não gera');
+    expect(comissaoTexto({ geraComissao: false, comissaoPorVendaCentavos: 0, percentualMeta: 50 })).toBe('Não gera, 50% na meta');
+  });
+
+  it('o rascunho, a validação e a gravação dos três campos', () => {
+    expect(rascunhoDoPlano({ name: 'Flow', value: 2988, geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 }))
+      .toMatchObject({ geraComissao: true, comissao: '30,00', percentualMeta: '50' });
+    expect(problemaDoContrato(planoNovo({ comissao: 'abc' }), [])).toMatchObject({ field: 'comissao', message: 'Informe a comissão em reais, ou deixe vazio.' });
+    expect(problemaDoContrato(planoNovo({ geraComissao: false, comissao: 'abc' }), [])).toBeNull();
+    expect(problemaDoContrato(planoNovo({ percentualMeta: '101' }), [])).toMatchObject({ field: 'percentualMeta', message: 'O percentual da meta vai de 0 a 100.' });
+    expect(problemaDoContrato(planoNovo({ percentualMeta: '' }), [])).toMatchObject({ field: 'percentualMeta' });
+    expect(planoDoRascunho(planoNovo({ comissao: '30', percentualMeta: '50' }))).toMatchObject({ geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 });
+    expect(planoDoRascunho(planoNovo({ geraComissao: false, comissao: '30', percentualMeta: '0' }))).toMatchObject({ geraComissao: false, comissaoPorVendaCentavos: 0, percentualMeta: 0 });
+  });
+});
+

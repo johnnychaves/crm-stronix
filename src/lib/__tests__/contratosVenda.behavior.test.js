@@ -20,7 +20,7 @@ const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), 
 const comModulo = { id: 'u1', name: 'Bruno', authUid: 'auth-1', tenantModules: ['faltosos'] };
 const semModulo = { id: 'u1', name: 'Bruno', authUid: 'auth-1' };
 const planos = [
-  { id: 'p1', name: 'Clube+ Start', value: 1308, durationMonths: 12, active: true, order: 1, trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12 },
+  { id: 'p1', name: 'Clube+ Start', value: 1308, durationMonths: 12, active: true, order: 1, trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12, comissaoPorVendaCentavos: 3000, percentualMeta: 50 },
   { id: 'p2', name: 'Flex', value: 199, durationMonths: 1, active: true, order: 2 },
 ];
 
@@ -56,6 +56,7 @@ describe('a venda com o Stronix 2.0', () => {
     await clicar(botao('Confirmar matrícula'));
     expect(commitMatricula).toHaveBeenCalledTimes(1);
     expect(commitMatricula.mock.calls[0][0].contractExtra.trancamentoRegra).toEqual({ permite: true, maxDias: 90, maxVezes: 2 });
+    expect(commitMatricula.mock.calls[0][0].contractExtra.comissaoRegra).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 });
   });
 
   it('plano sem os campos novos grava tranca sem limite e diz só à vista', async () => {
@@ -64,6 +65,7 @@ describe('a venda com o Stronix 2.0', () => {
     expect(document.body.textContent).toContain('Tabela de R$ 199,00. Só à vista.');
     await clicar(botao('Confirmar matrícula'));
     expect(commitMatricula.mock.calls[0][0].contractExtra.trancamentoRegra).toEqual({ permite: true, maxDias: null, maxVezes: null });
+    expect(commitMatricula.mock.calls[0][0].contractExtra.comissaoRegra).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100 });
   });
 
   it('a renovação copia a regra do plano escolhido nela', async () => {
@@ -77,6 +79,7 @@ describe('a venda com o Stronix 2.0', () => {
     expect(commitMatricula).toHaveBeenCalledTimes(1);
     expect(commitMatricula.mock.calls[0][0].mode).toBe('renovacao');
     expect(commitMatricula.mock.calls[0][0].contractExtra.trancamentoRegra).toEqual({ permite: true, maxDias: 90, maxVezes: 2 });
+    expect(commitMatricula.mock.calls[0][0].contractExtra.comissaoRegra).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 });
   });
 
   it('sem o módulo, o contrato não leva a regra e a frase é a de antes', async () => {
@@ -85,5 +88,6 @@ describe('a venda com o Stronix 2.0', () => {
     expect(document.body.textContent).not.toContain('Pode parcelar');
     await clicar(botao('Confirmar matrícula'));
     expect(commitMatricula.mock.calls[0][0].contractExtra).not.toHaveProperty('trancamentoRegra');
+    expect(commitMatricula.mock.calls[0][0].contractExtra).not.toHaveProperty('comissaoRegra');
   });
 });

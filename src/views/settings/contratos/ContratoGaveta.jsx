@@ -99,6 +99,16 @@ function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = 
   );
 }
 
+// "Com 50%, uma venda de R$ 2.988,00 soma R$ 1.494,00 para a meta de
+// faturamento." Sem valor ou percentual válido, a frase geral.
+function exemploMeta(valor, percentual) {
+  const pct = Number(percentual);
+  if (valor == null || valor <= 0 || String(percentual).trim() === '' || !Number.isInteger(pct) || pct < 0 || pct > 100) {
+    return 'O percentual diz quanto do valor da venda conta para a meta de faturamento.';
+  }
+  return `Com ${pct}%, uma venda de ${fmtBRL(valor)} soma ${fmtBRL((valor * pct) / 100)} para a meta de faturamento.`;
+}
+
 function CamposContrato({ d, set, modalities, problema }) {
   const errado = (campo) => problema?.field === campo || undefined;
   const valor = parseValorBRL(d.value);
@@ -169,6 +179,25 @@ function CamposContrato({ d, set, modalities, problema }) {
           </div>
         )}
         <p className={HINT}>Fica no contrato para o consultor saber o que pode oferecer. As parcelas vêm com o Financeiro.</p>
+      </Bloco>
+      {/* A comissão e quanto da venda entra para a meta de faturamento (spec
+          2026-11-29-comissao-no-contrato-e-metas, Parte 1). O percentual vale
+          mesmo sem comissão: ele é da meta. A venda copia os três. */}
+      <Bloco titulo="Comissão e meta" chave={<Chave checked={d.geraComissao} onChange={(v) => set('geraComissao', v)} rotulo="Gera comissão" />}>
+        <div className="grid grid-cols-2 gap-3">
+          {d.geraComissao && (
+            <Campo id="ct-comissao" rotulo="Comissão por venda (R$)">
+              <input id="ct-comissao" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.comissao} onChange={(e) => set('comissao', e.target.value)} placeholder="Opcional" autoComplete="off" aria-invalid={errado('comissao')} />
+            </Campo>
+          )}
+          <Campo id="ct-meta" rotulo="Entra para a meta (%)">
+            <input id="ct-meta" type="number" inputMode="numeric" min={0} max={100} step={1} className={cn(FIELD_INPUT, 'num')} value={d.percentualMeta} onChange={(e) => set('percentualMeta', e.target.value)} aria-invalid={errado('percentualMeta')} />
+          </Campo>
+        </div>
+        <p className={HINT}>
+          {d.geraComissao ? '' : 'A venda deste contrato não conta para comissão. '}
+          {exemploMeta(valor, d.percentualMeta)}
+        </p>
       </Bloco>
       <Bloco>
         <Chave checked={d.active} onChange={(v) => set('active', v)} rotulo="Disponível para venda" />
