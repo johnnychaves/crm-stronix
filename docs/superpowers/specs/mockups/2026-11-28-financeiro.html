@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Financeiro do cliente</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Financeiro do cliente (28/11/2026): a venda que parcela, o Receber e a aba
+   Financeiro da ficha. Cliente e valores de exemplo, inventados. Nada daqui vai para o app. */
+.wrap{max-width:1180px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:82ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 16px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.btn.sm{height:32px;padding:0 12px;border-radius:9px;font-size:12.5px}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.inp{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:14px;background:#fff}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.sw{display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:600;cursor:pointer}
+.sw i{width:36px;height:21px;border-radius:999px;background:#cbd5e1;position:relative;flex:none}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff}
+.sw.on i{background:var(--blue)}.sw.on i::after{transform:translateX(15px)}
+.st{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.t-pago{background:rgba(16,185,129,.12);color:#047857}.t-atr{background:rgba(244,63,94,.10);color:#BE123C}.t-vence{background:rgba(234,179,8,.18);color:#854D0E}.t-canc{background:#eef0f5;color:#64748b}
+
+/* modal comum */
+.scrim{position:relative;background:rgba(14,26,64,.06);border-radius:22px;padding:28px;display:grid;place-items:center}
+.dlg{width:min(760px,100%);background:#fff;border-radius:20px;box-shadow:0 30px 80px rgba(14,26,64,.18);display:flex;flex-direction:column}
+.dlg header{padding:20px 26px 14px;border-bottom:1px solid var(--rule)}
+.dlg header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.dlg header p{font-size:13px;color:var(--muted);margin-top:3px}
+.dlg .body{padding:6px 26px 18px}
+.dlg footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 26px;border-top:1px solid var(--rule)}
+.fs{padding:16px 0;border-bottom:1px solid var(--rule)}.fs:last-child{border-bottom:0}
+.fs h4{font:700 14px/1.2 'Space Grotesk',sans-serif;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.plan{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:12px;background:var(--paper)}
+.plan b{font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.parc{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:12px}
+.parc th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--rule)}
+.parc td{padding:6px 8px;border-bottom:1px solid var(--rule)}
+.parc .mini{height:34px;font-size:13.5px}
+.soma{display:flex;justify-content:space-between;margin-top:10px;font-size:13px}
+.soma b{font-variant-numeric:tabular-nums}
+.ok{color:#047857;font-weight:600}
+.limit{font-size:12.5px;color:var(--ink2);background:var(--blue50);border-radius:9px;padding:8px 11px;margin-top:10px}
+
+/* receber */
+.formas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fm{height:44px;border-radius:11px;border:1.5px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+.fm.on{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.aviso{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(245,158,11,.12);color:#92400E;font-size:13px}
+.aviso b{font-weight:700}
+
+/* aba */
+.ficha{padding:22px 26px}
+.ficha h1{font:700 26px/1.1 'Space Grotesk',sans-serif}
+.alert{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:999px;background:rgba(244,63,94,.10);color:#BE123C;font-size:12.5px;font-weight:600;margin-left:10px;vertical-align:middle}
+.tabs{display:flex;gap:26px;margin-top:18px;border-bottom:1px solid var(--line)}
+.tab{padding:12px 2px;font-size:14.5px;font-weight:600;color:var(--ink2);border-bottom:3px solid transparent}
+.tab.on{color:var(--ink);border-bottom-color:var(--blue)}
+.tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.tt{padding:16px 18px}
+.tt small{display:block;font-size:12.5px;color:var(--muted)}
+.tt b{display:block;font:700 26px/1.15 'Space Grotesk',sans-serif;margin-top:4px;font-variant-numeric:tabular-nums}
+.tt.red b{color:#BE123C}.tt.green b{color:#047857}
+.ct{margin-top:14px;padding:18px 20px}
+.ct .h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ct h3{font:700 16px/1.2 'Space Grotesk',sans-serif}
+.bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--rule);margin:14px 0 6px}
+.bar i{display:block;height:100%}
+.lista{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
+.lista th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--rule)}
+.lista td{padding:11px 10px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.lista tr.atr td{background:rgba(244,63,94,.04)}
+.lista .pg{font-size:12.5px;color:var(--muted)}
+.dots{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}
+.dot{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;font:700 12px 'Space Grotesk',sans-serif;cursor:pointer;border:1.5px solid transparent;text-align:center}
+.dot small{display:block;font:500 10px Geist,sans-serif}
+.d-p{background:rgba(16,185,129,.14);color:#047857}.d-a{background:rgba(244,63,94,.12);color:#BE123C;border-color:#F43F5E}.d-v{background:rgba(234,179,8,.18);color:#854D0E}.d-c{background:#eef0f5;color:#94a3b8;text-decoration:line-through}
+.det{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--paper);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Financeiro</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const MESES = ['12/2026', '01/2027', '02/2027', '03/2027', '04/2027', '05/2027', '06/2027', '07/2027'];
+const PARC = [
+  { n: 'Entrada', venc: '05/09/2026', v: 249, st: 'pago', pg: 'Paga em 05/09 · Pix' },
+  { n: '1 de 10', venc: '10/10/2026', v: 273.9, st: 'pago', pg: 'Paga em 10/10 · Pix' },
+  { n: '2 de 10', venc: '10/11/2026', v: 273.9, st: 'atr', pg: 'Venceu há 18 dias' },
+  ...MESES.map((m, i) => ({ n: `${i + 3} de 10`, venc: `10/${m}`, v: 273.9, st: 'vence', pg: '' })),
+  { n: 'Restante', venc: '05/09/2026', v: 50, st: 'canc', pg: 'Cancelada em 06/09 pelo gestor · lançada por engano' },
+];
+const ST = { pago: ['Paga', 't-pago'], atr: ['Vencida', 't-atr'], vence: ['Em aberto', 't-vence'], canc: ['Cancelada', 't-canc'] };
+const soma = (f) => PARC.filter(f).reduce((s, p) => s + p.v, 0);
+
+let tela = 'venda', parcelar = true, forma = 'Pix', parcial = false, abaOp = 'A', sel = 2;
+
+function venda() {
+  return `<div class="scrim"><div class="dlg">
+    <header><h3>Matrícula de Mariana Souza</h3><p>Escolha o contrato e, se quiser, parcele o valor.</p></header>
+    <div class="body">
+      <div class="fs"><h4>Contrato</h4><div class="plan"><div><b>Clube+ Flow</b><div class="muted" style="font-size:12.5px">Pilates e Musculação · 12 meses · início 05/09/2026</div></div><b class="num" style="font:700 20px 'Space Grotesk',sans-serif">${brl(2988)}</b></div></div>
+      <div class="fs"><h4>Pagamento <span class="sw ${parcelar ? 'on' : ''}" data-parc><i></i>Parcelar</span></h4>
+        ${parcelar ? `
+          <div class="two"><div><label class="lab">Em quantas vezes</label><div class="inp">11 parcelas</div></div><div><label class="lab">Primeiro vencimento</label><div class="inp">05/09/2026</div></div></div>
+          <div class="limit">Este contrato parcela em até 12x. As parcelas seguintes vencem todo mês; aqui foram ajustadas para o dia 10.</div>
+          <table class="parc"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th></tr></thead><tbody>
+            ${PARC.slice(0, 4).map((p) => `<tr><td>${p.n}</td><td><div class="inp mini">${p.venc}</div></td><td><div class="inp mini num">${brl(p.v)}</div></td></tr>`).join('')}
+            <tr><td colspan="3" class="muted" style="font-size:12.5px">e mais 7 parcelas de ${brl(273.9)}</td></tr></tbody></table>
+          <div class="soma"><span class="muted">Soma das parcelas</span><span><b>${brl(2988)}</b> · <span class="ok">bate com o contrato</span></span></div>`
+        : `<p style="font-size:14px">Um título de <b class="num">${brl(2988)}</b>, vencendo hoje.</p><p class="hint">Sem parcelar, o recebimento é do valor inteiro.</p>`}
+      </div>
+    </div>
+    <footer><button class="btn ghost">Cancelar</button><span style="display:flex;gap:8px"><button class="btn">Confirmar venda</button><button class="btn pri" data-t="receber">Confirmar e receber agora</button></span></footer>
+  </div></div>`;
+}
+
+function receber() {
+  const val = parcial ? 150 : 249;
+  return `<div class="scrim"><div class="dlg" style="width:min(560px,100%)">
+    <header><h3>Receber parcela</h3><p>Mariana Souza · Clube+ Flow · Entrada, vence 05/09/2026</p></header>
+    <div class="body">
+      <div class="fs"><div class="two"><div><label class="lab">Valor da parcela</label><div class="inp num muted">${brl(249)}</div></div><div><label class="lab">Valor recebido</label><div class="inp num" data-parcial style="cursor:pointer">${brl(val)}</div></div></div>
+        ${parcial ? `<div class="aviso"><span>!</span><div>Faltam <b>${brl(99)}</b>. Será gerado um novo título de <b>${brl(99)}</b> com o restante, vencendo em <b>05/09/2026</b> <span style="text-decoration:underline;cursor:pointer">(trocar)</span>.</div></div>` : '<p class="hint">Clique no valor recebido para ver o pagamento de uma parte.</p>'}</div>
+      <div class="fs"><h4>Forma de pagamento</h4><div class="formas">${['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência'].map((f) => `<button class="fm ${forma === f ? 'on' : ''}" data-fm="${f}">${f}</button>`).join('')}</div>
+        ${forma === 'Cartão de crédito' ? '<div style="margin-top:12px"><label class="lab">Em quantas vezes no cartão</label><div class="inp" style="width:160px">3x</div><p class="hint">Este contrato parcela no cartão em até 12x.</p></div>' : ''}</div>
+      <div class="fs"><label class="lab">Data do recebimento</label><div class="inp" style="width:200px">28/11/2026</div></div>
+    </div>
+    <footer><button class="btn ghost">Cancelar</button><button class="btn pri">Receber ${brl(val)}</button></footer>
+  </div></div>`;
+}
+
+function aba() {
+  const tot = `<div class="tot"><div class="card tt"><small>Em aberto</small><b>${brl(soma((p) => p.st === 'vence' || p.st === 'atr'))}</b><small>9 parcelas</small></div>
+    <div class="card tt red"><small>Atrasado</small><b>${brl(soma((p) => p.st === 'atr'))}</b><small>1 parcela vencida, desde 10/11</small></div>
+    <div class="card tt green"><small>Pago</small><b>${brl(soma((p) => p.st === 'pago'))}</b><small>2 parcelas</small></div></div>`;
+  const head = `<div class="card ficha"><h1>Mariana Souza <span class="alert">● Parcela vencida</span></h1>
+    <div class="tabs"><span class="tab">Linha do tempo</span><span class="tab">Cadastro</span><span class="tab">Contratos</span><span class="tab on">Financeiro</span></div></div>`;
+  const pago = soma((p) => p.st === 'pago'), atr = soma((p) => p.st === 'atr');
+  if (abaOp === 'A') return `${head}${tot}
+    <div class="card ct"><div class="h"><h3>Clube+ Flow · ${brl(2988)} em 11 parcelas</h3><span class="muted" style="font-size:12.5px">Vendido em 05/09/2026</span></div>
+      <table class="lista"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr></thead><tbody>
+      ${PARC.map((p) => `<tr class="${p.st === 'atr' ? 'atr' : ''}"><td>${p.n}</td><td class="num">${p.venc}</td><td class="num">${brl(p.v)}</td><td><span class="st ${ST[p.st][1]}">${ST[p.st][0]}</span> <span class="pg">${p.pg}</span></td>
+        <td style="text-align:right">${p.st === 'pago' ? '<button class="btn sm ghost">Ver recebimento</button>' : p.st === 'canc' ? '' : `<button class="btn sm ${p.st === 'atr' ? 'pri' : ''}" data-t="receber">Receber</button>`}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  const p = PARC[sel];
+  return `${head}${tot}
+    <div class="card ct"><div class="h"><h3>Clube+ Flow · ${brl(2988)} em 11 parcelas</h3><span class="muted" style="font-size:12.5px">${brl(pago)} pago de ${brl(2988)}</span></div>
+      <div class="bar"><i style="width:${pago / 2988 * 100}%;background:#10B981"></i><i style="width:${atr / 2988 * 100}%;background:#F43F5E"></i></div>
+      <div class="dots">${PARC.map((x, i) => `<span class="dot ${x.st === 'pago' ? 'd-p' : x.st === 'atr' ? 'd-a' : x.st === 'canc' ? 'd-c' : 'd-v'}" data-sel="${i}" style="${i === sel ? 'outline:2px solid var(--ink);outline-offset:2px' : ''}"><span>${i === 0 ? 'E' : i}<small>${x.venc.slice(0, 5)}</small></span></span>`).join('')}</div>
+      <div class="det"><div><b>${p.n}</b> · vence ${p.venc} · <b class="num">${brl(p.v)}</b> <span class="st ${ST[p.st][1]}" style="margin-left:6px">${ST[p.st][0]}</span><div class="muted" style="font-size:12.5px;margin-top:3px">${p.pg || 'Ainda não venceu.'}</div></div>
+        ${p.st === 'pago' ? '<button class="btn sm">Ver recebimento</button>' : p.st === 'canc' ? '' : '<button class="btn sm pri" data-t="receber">Receber</button>'}</div></div>`;
+}
+
+const TELAS = {
+  venda: ['1 · Venda que parcela', venda, 'A venda ganha a parte Pagamento, com a chave Parcelar. Desligada, vira um título só com o valor inteiro. Ligada, o consultor escolhe em quantas vezes (até o limite do contrato) e o primeiro vencimento; o sistema divide em partes iguais, e cada parcela pode ter a data ou o valor trocados, com a soma conferida. "Confirmar e receber agora" abre o Receber da primeira parcela.'],
+  receber: ['2 · Receber', receber, 'O recebimento é um passo à parte: valor recebido (o da parcela, por padrão), a forma de pagamento e a data. No cartão de crédito, em quantas vezes, até o limite do contrato. Recebendo menos, o sistema avisa que gera um título novo com o restante. Clique no valor recebido e em Cartão de crédito para ver.'],
+  aba: ['3 · Aba Financeiro', aba, 'A aba Financeiro da ficha, com o total em aberto, o atrasado e o pago, e as parcelas de cada contrato. Duas propostas para a lista, nos botões A e B abaixo. O cabeçalho ganha o aviso "Parcela atrasada". Cores: em aberto em amarelo, paga em verde, vencida em vermelho e cancelada em cinza.'],
+};
+function render() {
+  const [, fn, expl] = TELAS[tela];
+  document.getElementById('app').innerHTML = `
+    <div class="vers"><span>Tela:</span>${Object.entries(TELAS).map(([k, [n]]) => `<button data-tela="${k}" aria-pressed="${tela === k}">${n}</button>`).join('')}</div>
+    ${tela === 'aba' ? `<div class="vers"><span>Lista:</span><button data-ab="A" aria-pressed="${abaOp === 'A'}">A · Tabela de parcelas</button><button data-ab="B" aria-pressed="${abaOp === 'B'}">B · Régua de parcelas</button></div>` : ''}
+    <p class="expl">${expl}${tela === 'aba' ? (abaOp === 'A' ? ' A: uma tabela com todas as parcelas, a atrasada destacada e o Receber em cada linha.' : ' B: uma barra do que foi pago e uma régua com um quadrinho por parcela; clicar num quadrinho mostra a parcela e o Receber.') : ''}</p>
+    ${fn()}`;
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('[data-tela]')) tela = t('[data-tela]').dataset.tela;
+  else if (t('[data-ab]')) abaOp = t('[data-ab]').dataset.ab;
+  else if (t('[data-parc]')) parcelar = !parcelar;
+  else if (t('[data-fm]')) forma = t('[data-fm]').dataset.fm;
+  else if (t('[data-parcial]')) parcial = !parcial;
+  else if (t('[data-sel]')) sel = Number(t('[data-sel]').dataset.sel);
+  else if (t('[data-t]')) tela = t('[data-t]').dataset.t;
+  else return;
+  render();
+});
+render();
+</script></body></html>

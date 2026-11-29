@@ -6,7 +6,10 @@ import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { MODULES, hasModule } from '../lib/modules.js';
-import { parcelasAvisoTexto, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { parcelasAvisoTexto, parcelasNoCartao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
+import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
+import { Switch } from '../components/ui/switch.jsx';
 import { confirmBlockOf, reasonHintOf, startStatusOf } from '../lib/contractModalView.js';
 import {
   DISCOUNT_MODES,
@@ -335,6 +338,10 @@ function ContractModal({
   // contrato vendido leva a regra de trancamento do plano, e a venda diz se o
   // plano parcela no cartão. Nada de pagamento é gravado.
   const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  // A parte Pagamento (spec 2026-11-29-financeiro-do-cliente, seção 2), só com
+  // o módulo: o estado mora aqui, e as parcelas e os títulos saem dele a cada
+  // render (src/lib/financeiro/pagamentoVenda.js).
+  const [pagamento, setPagamento] = useState(PAGAMENTO_INICIAL);
   const planMonths = Number(plan?.durationMonths) || 0;
   const listValue = Number(plan?.value) || 0;
 
@@ -425,7 +432,10 @@ function ContractModal({
   // Sem plano ativo no catálogo o corpo já avisa, e o botão fica desligado pelo
   // noPlans: o rodapé não pede um plano que não existe.
   const noPlans = activePlans.length === 0;
-  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason });
+  const pagamentoVenda = stronix2 && plan ? pagamentoDaVenda({
+    estado: pagamento, totalCentavos: Math.round(finalValue * 100), inicio: startsAt ? toDateInputValue(startsAt) : '', limite: parcelasNoCartao(plan),
+  }) : null;
+  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason, pagamento: pagamentoVenda?.problema });
   const reasonHint = reasonHintOf({ hasDiscount, reason });
   // O que o leitor de tela ouve: a faixa e, se for outra frase, o rodapé. Sem plano
   // ativo, o corpo do modal já avisa e não há faixa para ler.
@@ -464,6 +474,7 @@ function ContractModal({
     if (!startsAt) { toast.warning('Informe a data de início.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
     if (hasDiscount && !reason) { toast.warning('Escolha o motivo do desconto.'); return; }
+    if (pagamentoVenda?.problema) return;
 
     setSaveError(false);
     setSubmitting(true);
@@ -483,8 +494,9 @@ function ContractModal({
           discountMode: hasDiscount ? discountMode : DISCOUNT_MODES.NENHUM,
           discountValue: hasDiscount ? discountValue : 0,
           discountReason: hasDiscount ? reason : null,
-          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan) } : {})
-        }
+          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan) } : {})
+        },
+        titulos: pagamentoVenda ? pagamentoVenda.titulos : null
       });
       toast.success(isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!');
       onDone && onDone({ stale: !mountedRef.current });
@@ -797,6 +809,28 @@ function ContractModal({
                   </div>
                 </div>
               </section>
+
+              {/* Pagamento: os títulos da venda (Financeiro do cliente, só com o Stronix 2.0). */}
+              {pagamentoVenda && (
+                <section className="@container">
+                  <SectionHead title="Pagamento" hint={pagamentoVenda.parcelar ? 'Troque o valor ou a data de uma parcela, se precisar.' : undefined}>
+                    {pagamentoVenda.podeParcelar && (
+                      <label className="flex flex-none cursor-pointer items-center gap-2 self-center text-[13px] font-medium">
+                        <Switch checked={pagamento.parcelar} onCheckedChange={(v) => setPagamento((e) => ({ ...e, parcelar: v }))} aria-label="Parcelar" />
+                        Parcelar
+                      </label>
+                    )}
+                  </SectionHead>
+                  <PagamentoVenda
+                    derivado={pagamentoVenda}
+                    estado={pagamento}
+                    onEstado={setPagamento}
+                    totalCentavos={Math.round(finalValue * 100)}
+                    inicio={startsAt ? toDateInputValue(startsAt) : ''}
+                    limite={parcelasNoCartao(plan)}
+                  />
+                </section>
+              )}
             </div>
 
             {/* ===== Recibo ===== */}
