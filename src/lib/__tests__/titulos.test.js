@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import {
   FORMAS, STATUS_TITULO, hojeEmBrasilia, somarMeses, gerarParcelas, comEntrada, rotulosDasParcelas,
   conferirSoma, problemaDasParcelas, titulosDaVenda, situacaoDoTitulo, totaisDoCliente, diasDeAtraso,
+  limiteDoCartao, planoDoRecebimento, textoDoRecebimento, textoDoEstorno, restanteDe,
 } from '../financeiro/titulos.js';
 
 describe('parcelas da venda', () => {
@@ -109,5 +110,71 @@ describe('situação e totais', () => {
 
   it('as formas de pagamento são as da spec', () => {
     expect(FORMAS).toEqual(['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência']);
+  });
+});
+
+describe('recebimento', () => {
+  const titulo = { id: 't1', rotulo: 'Entrada', valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
+  const base = { titulo, recebidoCentavos: 24900, forma: 'Pix', vezesCartao: 1, data: '2026-11-29', hoje: '2026-11-29', vencimentoRestante: '2026-09-05', limiteCartao: 12 };
+
+  it('o limite do cartão é o do contrato, e 12 sem regra', () => {
+    expect(limiteDoCartao({ parcelasRegra: 10 })).toBe(10);
+    expect(limiteDoCartao({ parcelasRegra: 1 })).toBe(1);
+    expect(limiteDoCartao({})).toBe(12);
+    expect(limiteDoCartao(null)).toBe(12);
+    expect(limiteDoCartao({ parcelasRegra: 30 })).toBe(12);
+  });
+
+  it('recebe o valor inteiro sem restante, e o cartão só fora do crédito fica sem vezes', () => {
+    expect(planoDoRecebimento(base)).toEqual({ problema: null, restanteCentavos: 0, vezesCartao: null });
+    expect(planoDoRecebimento({ ...base, forma: 'Cartão de crédito', vezesCartao: 3 }).vezesCartao).toBe(3);
+  });
+
+  it('recebendo menos, sobra o restante, que aparece mesmo antes de escolher a forma', () => {
+    expect(planoDoRecebimento({ ...base, recebidoCentavos: 15000 })).toEqual({ problema: null, restanteCentavos: 9900, vezesCartao: null });
+    expect(planoDoRecebimento({ ...base, recebidoCentavos: 15000, forma: null })).toEqual({ problema: 'Escolha a forma de pagamento.', restanteCentavos: 9900, vezesCartao: null });
+    expect(planoDoRecebimento({ ...base, recebidoCentavos: 30000 }).restanteCentavos).toBe(0);
+  });
+
+  it('os problemas, na ordem', () => {
+    const p = (extra) => planoDoRecebimento({ ...base, ...extra }).problema;
+    expect(p({ recebidoCentavos: null })).toBe('Informe o valor recebido.');
+    expect(p({ recebidoCentavos: 0 })).toBe('Informe o valor recebido.');
+    expect(p({ recebidoCentavos: 24901 })).toBe('O valor recebido passa do valor da parcela.');
+    expect(p({ forma: null })).toBe('Escolha a forma de pagamento.');
+    expect(p({ forma: 'Cheque' })).toBe('Escolha a forma de pagamento.');
+    expect(p({ forma: 'Cartão de crédito', vezesCartao: 13 })).toBe('Escolha em quantas vezes no cartão.');
+    expect(p({ forma: 'Cartão de crédito', vezesCartao: 0 })).toBe('Escolha em quantas vezes no cartão.');
+    expect(p({ data: '' })).toBe('Informe a data do recebimento.');
+    expect(p({ data: '2026-11-30' })).toBe('A data do recebimento não pode ser futura.');
+    expect(p({ recebidoCentavos: 15000, vencimentoRestante: '' })).toBe('Informe o vencimento do restante.');
+    expect(p({ recebidoCentavos: 24900, vencimentoRestante: '' })).toBe(null);
+  });
+
+  it('o texto da linha do tempo de cada forma', () => {
+    const t = (extra) => textoDoRecebimento({ rotulo: '2 de 10', valorCentavos: 27390, forma: 'Pix', vezesCartao: null, restanteCentavos: 0, vencimentoRestante: null, ...extra });
+    expect(t()).toBe('Parcela 2 de 10 recebida: R$ 273,90 no Pix.');
+    expect(t({ rotulo: 'Entrada', valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao: 3 })).toBe('Entrada recebida: R$ 249,00 no cartão de crédito em 3x.');
+    expect(t({ rotulo: 'Entrada', valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao: 1 })).toBe('Entrada recebida: R$ 249,00 no cartão de crédito.');
+    expect(t({ rotulo: 'Parcela única', valorCentavos: 19900, forma: 'Dinheiro' })).toBe('Parcela única recebida: R$ 199,00 em dinheiro.');
+    expect(t({ rotulo: 'Restante', valorCentavos: 9900, forma: 'Transferência' })).toBe('Restante recebido: R$ 99,00 por transferência.');
+    expect(t({ forma: 'Cartão de débito' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no cartão de débito.');
+    expect(t({ forma: 'Boleto' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no boleto.');
+    expect(t({ rotulo: 'Entrada', valorCentavos: 15000, restanteCentavos: 9900, vencimentoRestante: '2026-09-05' }))
+      .toBe('Entrada recebida: R$ 150,00 no Pix. Ficou um restante de R$ 99,00, vencendo em 05/09/2026.');
+  });
+
+  it('o texto do recebimento desfeito', () => {
+    expect(textoDoEstorno({ rotulo: 'Entrada', valorCentavos: 24900, motivo: 'lançado no aluno errado' }))
+      .toBe('Recebimento desfeito: Entrada, R$ 249,00. Motivo: lançado no aluno errado.');
+    expect(textoDoEstorno({ rotulo: '2 de 10', valorCentavos: 27390, motivo: 'Pix devolvido.' }))
+      .toBe('Recebimento desfeito: parcela 2 de 10, R$ 273,90. Motivo: Pix devolvido.');
+  });
+
+  it('o restante de um título pago, pelo restanteId', () => {
+    const r = { id: 't9', restanteDe: 't1' };
+    expect(restanteDe({ recebimento: { restanteId: 't9' } }, [r])).toBe(r);
+    expect(restanteDe({ recebimento: { restanteId: null } }, [r])).toBe(null);
+    expect(restanteDe({}, [r])).toBe(null);
   });
 });

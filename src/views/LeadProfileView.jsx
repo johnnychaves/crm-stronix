@@ -8,6 +8,7 @@ import { useLeadFreepasses } from '../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../hooks/useLeadAulas.js';
 import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
 import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
+import { hojeEmBrasilia, situacaoDoTitulo } from '../lib/financeiro/titulos.js';
 import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
 import { FreepassAulaModal } from '../modals/FreepassAulaModal.jsx';
 import { FREEPASS_INTERACTION_TYPE, activeFreepassesOf, freepassChoiceFor, freepassPickMatches, freepassSummaryPatch, freepassTagOf, launchCheck, leadPointsTo } from '../lib/visitante.js';
@@ -1065,7 +1066,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     useReferrals({ db, leadId: lead.id, enabled: isClient, active: activeProfileTab === 'referrals' });
   // Os títulos do Financeiro só são lidos com a aba aberta, o módulo e quem
   // vende, presos ao portão de ociosidade.
-  const titulos = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn && activeProfileTab === 'financeiro' });
+  // Com a ficha aberta, e não só com a aba: o aviso "Parcela vencida" do
+  // cabeçalho e o cancelamento do contrato também leem os títulos.
+  const titulos = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn });
+  const parcelaVencida = financeiroOn && (titulos || []).some((t) => situacaoDoTitulo(t, hojeEmBrasilia()) === 'vencido');
   // Cadastro à mão de indicações (botão Indicações do cabeçalho e aba Indicações). Só existe
   // com o funil Indicações e a etapa de entrada, a mesma trava do "É uma
   // indicação?" do Novo lead, e só para quem pode editar e cadastrar indicação.
@@ -1387,6 +1391,16 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-brand-50 px-2.5 text-[12.5px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                     Menor de idade
                   </span>
+                )}
+                {/* Financeiro (Stronix 2.0): leva à aba, onde a parcela é recebida. */}
+                {parcelaVencida && (
+                  <button
+                    type="button"
+                    onClick={() => onTab('financeiro')}
+                    className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-rose-50 px-2.5 text-[12.5px] font-semibold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:anel-foco dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+                  >
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />Parcela vencida
+                  </button>
                 )}
               </div>
               {/* etiquetas (só leitura: editar é no Contexto comercial) e indicação.
@@ -1801,7 +1815,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Financeiro (Stronix 2.0, quem vende) ----- */}
         {financeiroOn && (
           <TabsContent value="financeiro" className="pt-2">
-            <FinanceiroTab titulos={titulos} contratos={leadContracts} />
+            <FinanceiroTab titulos={titulos} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
           </TabsContent>
         )}
 
@@ -1881,6 +1895,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           db={db}
           contract={contractById(contractAction.contractId)}
           action={contractAction.action}
+          titulos={financeiroOn ? titulos : null}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />

@@ -1,0 +1,119 @@
+// O "Ver recebimento" de uma parcela paga (spec
+// 2026-11-29-financeiro-do-cliente, seção 4): o valor, a forma, as vezes, a
+// data e quem recebeu. O gestor desfaz o recebimento com o motivo: o título
+// volta a aberto, e o restante ainda em aberto é cancelado junto. Com o
+// restante já pago, o desfazer espera o recebimento do restante ser desfeito.
+import { useId, useState } from 'react';
+import { useToast } from '../contexts/ToastContext.jsx';
+import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
+import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
+import { isGestor } from '../lib/acesso.js';
+import { fmtBRL } from '../lib/format.js';
+import { restanteDe, tituloLegivel } from '../lib/financeiro/titulos.js';
+import { desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
+import { cn } from '../lib/utils.js';
+
+const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
+const ddmmaaaa = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+const SITUACAO = { aberto: 'em aberto', pago: 'paga', cancelado: 'cancelada' };
+
+function Linha({ rotulo, children }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border py-2 last:border-b-0">
+      <dt className="text-[13px] text-muted-foreground">{rotulo}</dt>
+      <dd className="num text-right text-[13.5px] font-medium">{children}</dd>
+    </div>
+  );
+}
+
+export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contrato, onClose, onDone }) {
+  const toast = useToast();
+  const gestor = isGestor(appUser);
+  const r = titulo?.recebimento || {};
+  const restante = restanteDe(titulo, titulos);
+  const restantePago = restante?.status === 'pago';
+  const [desfazendo, setDesfazendo] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState('');
+  const motivoId = useId();
+
+  const contexto = [contrato?.planName, `${tituloLegivel(titulo?.rotulo)}, vence ${ddmmaaaa(titulo?.vencimento)}`].filter(Boolean).join(' · ');
+  const hint = erro
+    || (gestor && restantePago ? 'Desfaça antes o recebimento do restante.' : '')
+    || (desfazendo && !motivo.trim() ? 'Escreva o motivo.' : '');
+
+  const confirmar = async () => {
+    if (busy || restantePago || !motivo.trim()) return;
+    setBusy(true);
+    setErro('');
+    try {
+      await desfazerRecebimento({ db, lead, appUser, titulo, motivo: motivo.trim() });
+      toast.success('Recebimento desfeito.');
+      onDone?.();
+    } catch (e) {
+      if (!e?.code) console.error('Erro ao desfazer o recebimento:', e);
+      setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <PopupShell
+      title={desfazendo ? 'Desfazer recebimento' : 'Recebimento'}
+      lead={lead}
+      context={contexto}
+      busy={busy}
+      onClose={onClose}
+      hint={hint}
+      actions={desfazendo ? (
+        <>
+          <PopupButton kind="ghost" onClick={() => { setDesfazendo(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
+          <PopupButton kind="danger" onClick={confirmar} disabled={busy || restantePago || !motivo.trim()}>
+            {busy ? 'Desfazendo...' : 'Desfazer recebimento'}
+          </PopupButton>
+        </>
+      ) : (
+        <>
+          <PopupButton kind="ghost" onClick={onClose}>Fechar</PopupButton>
+          {gestor && (
+            <PopupButton kind="danger" onClick={() => setDesfazendo(true)} disabled={restantePago}>Desfazer recebimento</PopupButton>
+          )}
+        </>
+      )}
+    >
+      <dl>
+        <Linha rotulo="Valor recebido">
+          {brl(r.valorCentavos)}
+          {r.valorCentavos < titulo?.valorCentavos ? <span className="font-normal text-muted-foreground"> de {brl(titulo.valorCentavos)}</span> : null}
+        </Linha>
+        <Linha rotulo="Forma">{[r.forma, r.vezesCartao > 1 ? `em ${r.vezesCartao}x` : null].filter(Boolean).join(' ') || 'Não informada'}</Linha>
+        <Linha rotulo="Data do recebimento">{ddmmaaaa(r.data) || 'Não informada'}</Linha>
+        <Linha rotulo="Recebido por">{r.porNome || 'Não informado'}</Linha>
+        {restante && (
+          <Linha rotulo="Restante">{brl(restante.valorCentavos)}, vence {ddmmaaaa(restante.vencimento)}, {SITUACAO[restante.status] || restante.status}</Linha>
+        )}
+      </dl>
+
+      {desfazendo && (
+        <>
+          {restante?.status === 'aberto' && (
+            <PopupNote>O restante de {brl(restante.valorCentavos)}, ainda em aberto, é cancelado junto.</PopupNote>
+          )}
+          <div>
+            <PopupLabel htmlFor={motivoId}>Motivo</PopupLabel>
+            <textarea
+              id={motivoId}
+              autoFocus
+              rows={2}
+              value={motivo}
+              onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
+              placeholder="Por que o recebimento está sendo desfeito"
+              className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
+            />
+          </div>
+        </>
+      )}
+    </PopupShell>
+  );
+}

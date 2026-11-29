@@ -229,6 +229,10 @@ export const PRESENCE_RETURN_TYPE = 'presence_return';
 // O contato que o professor registra com o aluno faltoso (Meta diária do
 // professor). Não toca o lead e não fecha tarefa da Meta de ninguém.
 export const ABSENCE_CONTACT_TYPE = 'absence_contact';
+// O recebimento de um título do Financeiro do cliente e o recebimento desfeito
+// (src/lib/financeiro/titulosWrites.js). Entra na linha do tempo no balde
+// Contrato, mas não é contato com a pessoa e não mexe no lead.
+export const FINANCEIRO_TYPE = 'financeiro';
 
 // Tipo da interação que a ponte grava quando o lead escreve ou a equipe envia
 // mensagem pelo Stronizap (api/zap.js, ação conversation-signal): no máximo
@@ -290,6 +294,7 @@ export const hasActiveInteractionToday = (lead, interactions, todayStart) => {
     // do cliente na Meta da renovação e dos vencidos.
     if (i.type === PRESENCE_RETURN_TYPE) return false;
     if (i.type === ABSENCE_CONTACT_TYPE) return false;
+    if (i.type === FINANCEIRO_TYPE) return false;
     if (isRegistrationInteraction(i)) return false;
     if (isZapSignalInteraction(i)) return false;
     return true;

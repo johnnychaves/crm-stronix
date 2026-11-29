@@ -22,6 +22,8 @@ vi.mock('../../hooks/useReferrals.js', () => ({ useReferrals: () => ({ count: 0,
 vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => m.freepasses }));
 vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => [] }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
+// A ficha com o Stronix 2.0 lê os títulos do Financeiro ao abrir.
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
 

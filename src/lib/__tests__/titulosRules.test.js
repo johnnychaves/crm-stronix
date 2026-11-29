@@ -11,16 +11,18 @@
 //      chaves que o commitMatricula grava em cada título;
 //   2. o título nasce em aberto, com valor e ordem inteiros, vencimento
 //      AAAA-MM-DD, o tenantId da academia e o criadoEm do servidor;
-//   3. a leitura e a criação pedem o módulo e barram o professor, e nenhum
-//      update nem delete passa (o recebimento é do PR 2);
-//   4. sem títulos, o lote da venda é o de antes.
+//   3. a leitura, a criação e o update pedem o módulo e barram o professor,
+//      e ninguém apaga título;
+//   4. sem títulos, o lote da venda é o de antes;
+//   5. (PR 2) o restante, o recebimento, o estorno e o cancelamento gravam as
+//      chaves que a regra aceita, e cada caminho pede quem pode fazê-lo.
 // Mudou a gravação, o teste quebra até a regra acompanhar. Aí é mudar a regra,
 // publicar no console e só depois fazer o merge.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const m = vi.hoisted(() => ({ writes: [], seq: 0 }));
+const m = vi.hoisted(() => ({ writes: [], seq: 0, store: new Map() }));
 
 vi.mock('../firebase.js', () => ({
   appId: 'acad',
@@ -41,15 +43,25 @@ vi.mock('firebase/firestore', () => ({
   },
   increment: (n) => ({ increment: n }),
   serverTimestamp: () => 'SERVIDOR',
+  deleteField: () => 'APAGAR',
+  runTransaction: async (_db, fn) => {
+    await fn({
+      get: async (ref) => ({ exists: () => m.store.has(ref.path), data: () => m.store.get(ref.path) }),
+      update: (ref, data) => { m.writes.push({ op: 'update', path: ref.path, data }); },
+      set: (ref, data) => { m.writes.push({ op: 'set', path: ref.path, data }); },
+    });
+  },
   writeBatch: () => ({
-    set: (ref, data) => { m.writes.push({ path: ref.path, data }); },
-    update: (ref, data) => { m.writes.push({ path: ref.path, data }); },
+    set: (ref, data) => { m.writes.push({ op: 'set', path: ref.path, data }); },
+    update: (ref, data) => { m.writes.push({ op: 'update', path: ref.path, data }); },
     commit: async () => {},
   }),
 }));
 
 const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
+const { receberTitulo, desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { commitContractPatch } = await import('../contractsWrites.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const bloco = (() => {
@@ -67,6 +79,25 @@ const regraDe = (acao) => {
   const r = new RegExp(`allow ${acao}: if ([\\s\\S]*?);\\n`);
   return bloco.match(r)?.[1] ?? '';
 };
+// O corpo de uma função do bloco (function nome() { return ...; }).
+const funcao = (nome) => {
+  const r = new RegExp(`function ${nome}\\(\\) \\{\\s*return ([\\s\\S]*?);\\n\\s*\\}`);
+  const achado = bloco.match(r);
+  expect(achado, nome).toBeTruthy();
+  return achado[1];
+};
+// As chaves de um mapa na regra: `<campo>.keys().hasOnly([...])`.
+const chavesDe = (trecho, metodo) => {
+  const r = new RegExp(`\\.keys\\(\\)\\.${metodo}\\(\\[([^\\]]*)\\]\\)`);
+  const achado = trecho.match(r);
+  expect(achado, metodo).toBeTruthy();
+  return achado[1].split(',').map((x) => x.trim().replace(/'/g, '')).sort();
+};
+const afetadas = (trecho) => {
+  const achado = trecho.match(/affectedKeys\(\)\.hasOnly\(\[([^\]]*)\]\)/);
+  expect(achado).toBeTruthy();
+  return achado[1].split(',').map((x) => x.trim().replace(/'/g, '')).sort();
+};
 
 const D = (y, mo, d) => new Date(y, mo - 1, d);
 const appUser = { id: 'c1', name: 'Bia', authUid: 'u1' };
@@ -74,7 +105,7 @@ const plan = { id: 'p1', name: 'Clube+ Start', value: 1307.88, durationMonths: 1
 const lead = { id: 'l1', name: 'Ana', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u1', status: 'Negociação' };
 const titulosGravados = () => m.writes.filter((w) => w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
 
-beforeEach(() => { m.writes.length = 0; m.seq = 0; });
+beforeEach(() => { m.writes.length = 0; m.seq = 0; m.store.clear(); });
 
 describe('regra de stronix_titulos contra o que a venda grava', () => {
   it('o hasOnly e o hasAll são a mesma lista, e são as chaves de cada título gravado', async () => {
@@ -84,11 +115,11 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
     const so = lista('hasOnly');
     const todas = lista('hasAll');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...todas].sort());
+    expect([...so].sort()).toEqual([...todas, 'restanteDe'].sort());
     const gravados = titulosGravados();
     expect(gravados).toHaveLength(3);
     for (const w of gravados) {
-      expect(Object.keys(w.data).sort()).toEqual([...so].sort());
+      expect(Object.keys(w.data).sort()).toEqual([...todas].sort());
       expect(w.data).toMatchObject({ tenantId: 'acad', leadId: 'l1', contratoId: contractId, status: 'aberto', criadoEm: 'SERVIDOR', criadoPorId: 'c1', criadoPorNome: 'Bia' });
       expect(Number.isInteger(w.data.valorCentavos) && w.data.valorCentavos > 0).toBe(true);
       expect(Number.isInteger(w.data.ordem)).toBe(true);
@@ -110,16 +141,102 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
     ]) expect(cria, trecho).toContain(trecho);
   });
 
-  it('ler e criar pedem o módulo e barram o professor, e ninguém altera nem apaga', () => {
-    for (const acao of ['read', 'create']) {
+  it('ler, criar e alterar pedem o módulo e barram o professor, e ninguém apaga', () => {
+    for (const acao of ['read', 'create', 'update']) {
       expect(regraDe(acao), acao).toContain("hasModule(appId, 'faltosos')");
       expect(regraDe(acao), acao).toContain('!isProfessor(appId)');
     }
-    expect(bloco).toMatch(/allow update, delete: if false;/);
+    expect(bloco).toMatch(/allow delete: if false;/);
   });
 
   it('sem títulos, o lote da venda é o de antes', async () => {
     await commitMatricula({ db: {}, lead, appUser, plan, value: 1307.88, startsAt: D(2026, 12, 1), now: D(2026, 11, 29) });
     expect(titulosGravados()).toHaveLength(0);
+  });
+});
+
+describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelamento (PR 2)', () => {
+  const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+  const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
+  const pix = (valorCentavos) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: '2026-09-05' });
+  const atualizacoes = () => m.writes.filter((w) => w.op === 'update' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+  const criados = () => m.writes.filter((w) => w.op === 'set' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+
+  it('o recebimento grava só o status e o recebimento, com as chaves da regra', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    const corpo = funcao('tituloRecebido');
+    const [w] = atualizacoes();
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    expect(Object.keys(w.data.recebimento).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    for (const trecho of [
+      "resource.data.status == 'aberto'",
+      "request.resource.data.status == 'pago'",
+      'request.resource.data.recebimento.valorCentavos <= resource.data.valorCentavos',
+      "request.resource.data.recebimento.forma in ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência']",
+      'request.resource.data.recebimento.registradoEm == request.time',
+      'existsAfter(',
+    ]) expect(corpo, trecho).toContain(trecho);
+    expect(w.data.recebimento.registradoEm).toBe('SERVIDOR');
+  });
+
+  it('o restante nasce com as chaves do hasOnly e só se o título de origem aponta para ele', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    const [restante] = criados();
+    expect(Object.keys(restante.data).sort()).toEqual(lista('hasOnly').sort());
+    expect(restante.data).toMatchObject({ rotulo: 'Restante', restanteDe: 't1', status: 'aberto', tenantId: 'acad', criadoEm: 'SERVIDOR' });
+    expect(atualizacoes()[0].data.recebimento.restanteId).toBe(restante.path.split('/').pop());
+    const corpo = funcao('restanteDoRecebimento');
+    expect(corpo).toContain("request.resource.data.rotulo == 'Restante'");
+    expect(corpo).toContain('.data.recebimento.restanteId == id');
+    expect(regraDe('create')).toContain("(!('restanteDe' in request.resource.data) || restanteDoRecebimento())");
+  });
+
+  it('o estorno grava o status, apaga o recebimento e acrescenta um estorno com as chaves da regra', async () => {
+    const recebimento = { valorCentavos: 24900, forma: 'Pix', vezesCartao: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia', registradoEm: 'TS', restanteId: null };
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    const corpo = funcao('tituloEstornado');
+    const [w] = atualizacoes();
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    expect(w.data.recebimento).toBe('APAGAR');
+    const ultimo = w.data.estornos[w.data.estornos.length - 1];
+    expect(Object.keys(ultimo).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    expect(ultimo.recebimento).toEqual(recebimento);
+    expect(typeof ultimo.em).toBe('string');
+    expect(corpo).toContain("!('recebimento' in request.resource.data)");
+    expect(corpo).toContain("request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1");
+  });
+
+  it('o cancelamento grava o status e o cancelamento com as chaves da regra', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await cancelarTitulo({ db: {}, appUser, titulo: { id: 't1' }, motivo: 'Lançada por engano' });
+    const corpo = funcao('tituloCancelado');
+    const [w] = atualizacoes();
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    expect(Object.keys(w.data.cancelamento).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    expect(w.data.cancelamento.em).toBe('SERVIDOR');
+    expect(corpo).toContain('request.resource.data.cancelamento.em == request.time');
+  });
+
+  it('o cancelamento junto com o contrato usa o motivo que a regra libera a quem vende', async () => {
+    await commitContractPatch({ db: {}, lead, appUser, contractId: 'k1', contractPatch: { status: 'cancelado' }, leadPatch: {}, interactionText: 'x', titulosCancelados: ['t1'] });
+    const [w] = atualizacoes();
+    expect(w.data.cancelamento.motivo).toBe('Contrato cancelado');
+    const cancelaContrato = regraDe('update');
+    expect(cancelaContrato).toContain("request.resource.data.cancelamento.motivo == 'Contrato cancelado'");
+    expect(cancelaContrato).toContain('contratoCancelado()');
+    expect(funcao('contratoCancelado')).toContain("stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado'");
+  });
+
+  it('o estorno e o cancelamento comum são só do gestor; o recebimento é de quem vende', () => {
+    const update = regraDe('update');
+    expect(update).toContain('(isAdmin(appId) && (tituloEstornado() || tituloCancelado()))');
+    expect(update).toMatch(/\(tituloRecebido\(\)\s*\n?\s*\|\|/);
+    expect(update.indexOf('tituloRecebido()')).toBeLessThan(update.indexOf('isAdmin(appId)'));
   });
 });

@@ -9,6 +9,7 @@ import { MODULES, hasModule } from '../lib/modules.js';
 import { parcelasAvisoTexto, parcelasNoCartao, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
 import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
+import { ReceberTituloModal } from './ReceberTituloModal.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { confirmBlockOf, reasonHintOf, startStatusOf } from '../lib/contractModalView.js';
 import {
@@ -342,6 +343,10 @@ function ContractModal({
   // o módulo: o estado mora aqui, e as parcelas e os títulos saem dele a cada
   // render (src/lib/financeiro/pagamentoVenda.js).
   const [pagamento, setPagamento] = useState(PAGAMENTO_INICIAL);
+  // "Confirmar e receber agora": qual botão foi apertado e, gravada a venda, a
+  // primeira parcela, que o modal troca pelo Receber (spec seção 2).
+  const [receberAgora, setReceberAgora] = useState(false);
+  const [receberDepois, setReceberDepois] = useState(null);
   const planMonths = Number(plan?.durationMonths) || 0;
   const listValue = Number(plan?.value) || 0;
 
@@ -435,6 +440,7 @@ function ContractModal({
   const pagamentoVenda = stronix2 && plan ? pagamentoDaVenda({
     estado: pagamento, totalCentavos: Math.round(finalValue * 100), inicio: startsAt ? toDateInputValue(startsAt) : '', limite: parcelasNoCartao(plan),
   }) : null;
+  const comReceber = Boolean(pagamentoVenda?.titulos?.length);
   const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason, pagamento: pagamentoVenda?.problema });
   const reasonHint = reasonHintOf({ hasDiscount, reason });
   // O que o leitor de tela ouve: a faixa e, se for outra frase, o rodapé. Sem plano
@@ -467,7 +473,7 @@ function ContractModal({
 
   const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (receber = false) => {
     // Durante o envio o botão fica focável (aria-disabled), então o clique é ignorado aqui.
     if (submitting) return;
     if (!plan) { toast.warning('Selecione um plano.'); return; }
@@ -478,9 +484,10 @@ function ContractModal({
 
     setSaveError(false);
     setSubmitting(true);
+    setReceberAgora(receber);
     setSent({ lead, currentContract, renewedFromId, planos, contratos });
     try {
-      await commitMatricula({
+      const gravado = await commitMatricula({
         db,
         lead,
         appUser,
@@ -499,6 +506,14 @@ function ContractModal({
         titulos: pagamentoVenda ? pagamentoVenda.titulos : null
       });
       toast.success(isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!');
+      // Com o modal ainda na tela, o Receber da primeira parcela toma o lugar
+      // dele, e o onDone do chamador espera o Receber fechar.
+      const titulos = gravado?.titulos || [];
+      const primeira = receber && mountedRef.current ? titulos.find((t) => t.ordem === 0) || titulos[0] : null;
+      if (primeira) {
+        setReceberDepois({ titulo: primeira, contrato: { planName: plan.name, parcelasRegra: parcelasNoCartao(plan) } });
+        return;
+      }
       onDone && onDone({ stale: !mountedRef.current });
     } catch (e) {
       console.error('Erro ao registrar contrato:', e);
@@ -509,6 +524,13 @@ function ContractModal({
       setSubmitting(false);
     }
   };
+
+  // A venda gravada pelo "Confirmar e receber agora": o Receber da primeira
+  // parcela toma o lugar do modal, e o chamador fecha quando ele fecha.
+  if (receberDepois) {
+    const terminar = () => onDone && onDone({ stale: !mountedRef.current });
+    return <ReceberTituloModal db={db} lead={lead} appUser={appUser} titulo={receberDepois.titulo} contrato={receberDepois.contrato} onClose={terminar} onDone={terminar} />;
+  }
 
   // Os cartões do início. O texto longo (quantos dias do atual a data toma) vai na
   // dica do mouse e, com a opção marcada, na faixa de vigência.
@@ -982,19 +1004,37 @@ function ContractModal({
             disabled={submitting}
             className="h-[38px] px-4 rounded-[10px] text-[13px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white whitespace-nowrap transition disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco"
           >Cancelar</button>
+          {/* Com títulos a gravar (Financeiro), o principal é o "Confirmar e
+              receber agora", e o de sempre fica ao lado, contornado. */}
           <button
             type="button"
-            onClick={handleConfirm}
+            onClick={() => handleConfirm(false)}
             disabled={noPlans || Boolean(blockText)}
             aria-disabled={submitting || undefined}
             className={cn(
-              'inline-flex items-center gap-[7px] h-[38px] px-[17px] rounded-[10px] text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-              isRenewal ? 'bg-brand-600 hover:bg-brand-700' : 'bg-[#C2410C] hover:bg-[#9A3412]'
+              'inline-flex items-center gap-[7px] h-[38px] px-[17px] rounded-[10px] text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+              comReceber
+                ? 'border border-border bg-card text-foreground hover:border-brand-200 dark:hover:border-brand-500/45'
+                : cn('text-white', isRenewal ? 'bg-brand-600 hover:bg-brand-700' : 'bg-[#C2410C] hover:bg-[#9A3412]')
             )}
           >
             <Icon size={14} />
-            {submitting ? 'Salvando...' : isRenewal ? 'Confirmar renovação' : 'Confirmar matrícula'}
+            {submitting && !receberAgora ? 'Salvando...' : isRenewal ? 'Confirmar renovação' : 'Confirmar matrícula'}
           </button>
+          {comReceber && (
+            <button
+              type="button"
+              onClick={() => handleConfirm(true)}
+              disabled={noPlans || Boolean(blockText)}
+              aria-disabled={submitting || undefined}
+              className={cn(
+                'inline-flex items-center gap-[7px] h-[38px] px-[17px] rounded-[10px] text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                isRenewal ? 'bg-brand-600 hover:bg-brand-700' : 'bg-[#C2410C] hover:bg-[#9A3412]'
+              )}
+            >
+              {submitting && receberAgora ? 'Salvando...' : 'Confirmar e receber agora'}
+            </button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

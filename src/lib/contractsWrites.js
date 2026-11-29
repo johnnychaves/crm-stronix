@@ -13,6 +13,7 @@ import { buildMatriculaWrites } from './contracts.js';
 import { markConvertingAula } from './aulasWrites.js';
 import { withBucket } from './leadDerived.js';
 import { matriculaStageChange } from './stageMove.js';
+import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO } from './financeiro/titulosWrites.js';
 
 // Grava um desfecho do contrato VIGENTE (cancelar, trancar, reativar,
 // corrigir). O patch vem pronto dos construtores puros de contracts.js —
@@ -26,10 +27,22 @@ export async function commitContractPatch({
   leadPatch,
   interactionText,
   linkedContractId = null,
-  linkedContractPatch = null
+  linkedContractPatch = null,
+  titulosCancelados = []
 }) {
   if (!contractId) throw new Error('Contrato não informado.');
   const batch = writeBatch(db);
+
+  // As parcelas em aberto do contrato cancelado (Financeiro do cliente, Stronix
+  // 2.0), no mesmo lote: a regra de stronix_titulos só deixa o consultor
+  // cancelar parcela quando o contrato dela termina o lote cancelado. Uma
+  // parcela paga nesse meio-tempo faz a regra recusar o lote inteiro.
+  for (const id of titulosCancelados || []) {
+    batch.update(
+      doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id),
+      cancelamentoDoTitulo({ motivo: MOTIVO_CONTRATO_CANCELADO, appUser })
+    );
+  }
 
   batch.set(
     doc(db, 'artifacts', appId, 'public', 'data', CONTRACTS_PATH, contractId),
@@ -125,8 +138,11 @@ export async function commitMatricula({
   //      lote falhar, nada fica pela metade. Quem monta a lista é o
   //      titulosDaVenda (src/lib/financeiro/titulos.js). As chaves são as que
   //      a regra de stronix_titulos aceita (titulosRules.test.js).
+  const titulosGravados = [];
   for (const t of titulos || []) {
-    batch.set(doc(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH)), {
+    const tituloRef = doc(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH));
+    titulosGravados.push({ id: tituloRef.id, leadId: lead?.id || null, contratoId: contractRef.id, rotulo: t.rotulo, ordem: t.ordem, valorCentavos: t.valorCentavos, vencimento: t.vencimento, status: 'aberto' });
+    batch.set(tituloRef, {
       tenantId: appId,
       leadId: lead?.id || null,
       contratoId: contractRef.id,
@@ -218,5 +234,7 @@ export async function commitMatricula({
     try { await markConvertingAula({ db, leadId: lead.id }); } catch (e) { console.error('markConvertingAula falhou', e); }
   }
 
-  return { contractId: contractRef.id };
+  // Os títulos voltam com o id, para o "Confirmar e receber agora" abrir o
+  // Receber da primeira parcela sem ler de novo.
+  return { contractId: contractRef.id, titulos: titulosGravados };
 }

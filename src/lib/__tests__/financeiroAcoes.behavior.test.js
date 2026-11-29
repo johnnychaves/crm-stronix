@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+// As ações da aba Financeiro (spec 2026-11-29-financeiro-do-cliente, seção
+// 4), em jsdom: o Receber abre o pop-up, o gestor desfaz o recebimento com o
+// motivo (e é barrado com o restante já pago) e cancela a parcela pelo menu
+// da linha, e o foco volta à célula da linha quando o pop-up fecha. As
+// gravações são dublês.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToastContext } from '../../contexts/ToastContext.jsx';
+
+vi.mock('../financeiro/titulosWrites.js', () => ({
+  receberTitulo: vi.fn(async () => {}),
+  desfazerRecebimento: vi.fn(async () => {}),
+  cancelarTitulo: vi.fn(async () => {}),
+}));
+const { desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { FinanceiroTab } = await import('../../components/profile/financeiro/FinanceiroTab.jsx');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const AGORA = new Date(Date.UTC(2026, 10, 29, 18, 0));
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const lead = { id: 'l1', name: 'Mariana Souza' };
+const gestor = { id: 'g1', name: 'Johnny', role: 'admin' };
+const consultor = { id: 'c1', name: 'Bia', role: 'consultant' };
+const contratos = [{ id: 'k1', planName: 'Clube+ Flow', value: 2988, parcelasRegra: 10, createdAt: new Date(2026, 8, 5) }];
+const pago = { id: 't1', contratoId: 'k1', ordem: 0, rotulo: 'Entrada', valorCentavos: 24900, vencimento: '2026-09-05', status: 'pago', recebimento: { valorCentavos: 15000, forma: 'Pix', vezesCartao: null, data: '2026-09-05', porNome: 'Bia', restanteId: 't9' } };
+const restante = { id: 't9', contratoId: 'k1', ordem: 0, rotulo: 'Restante', valorCentavos: 9900, vencimento: '2026-12-05', status: 'aberto', restanteDe: 't1' };
+const aberta = { id: 't2', contratoId: 'k1', ordem: 1, rotulo: '1 de 10', valorCentavos: 27390, vencimento: '2026-12-10', status: 'aberto' };
+
+let root = null;
+async function montar(appUser, titulos = [pago, restante, aberta]) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root.render(h(ToastContext.Provider, { value: toast }, h(FinanceiroTab, { titulos, contratos, db: {}, lead, appUser, agora: AGORA })));
+  });
+}
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  document.body.innerHTML = '';
+  vi.clearAllMocks();
+});
+
+const dialogo = () => document.body.querySelector('[role="dialog"]');
+const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
+const clicar = async (el) => { await act(async () => { el.click(); }); };
+const esperar = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); };
+const setTexto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+const escrever = async (texto) => {
+  const area = dialogo().querySelector('textarea');
+  await act(async () => { setTexto.call(area, texto); area.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+
+describe('ações da aba Financeiro', () => {
+  it('o Receber abre o pop-up da parcela', async () => {
+    await montar(consultor);
+    await clicar(botao('Receber a parcela 1 de 10'));
+    expect(dialogo().textContent).toContain('Receber parcela');
+    expect(dialogo().textContent).toContain('Clube+ Flow · Parcela 1 de 10, vence 10/12/2026');
+  });
+
+  it('o consultor vê o recebimento, sem o Desfazer', async () => {
+    await montar(consultor);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    const t = dialogo().textContent;
+    expect(t).toContain('R$ 150,00 de R$ 249,00');
+    expect(t).toContain('Recebido porBia');
+    expect(botao('Desfazer recebimento', dialogo())).toBeNull();
+  });
+
+  it('o gestor desfaz o recebimento com o motivo, e o restante em aberto é cancelado junto', async () => {
+    await montar(gestor);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    await clicar(botao('Desfazer recebimento', dialogo()));
+    expect(dialogo().textContent).toContain('O restante de R$ 99,00, ainda em aberto, é cancelado junto.');
+    const confirmar = botao('Desfazer recebimento', dialogo());
+    expect(confirmar.disabled).toBe(true);
+    await escrever('Pix devolvido');
+    await clicar(botao('Desfazer recebimento', dialogo()));
+    expect(desfazerRecebimento).toHaveBeenCalledTimes(1);
+    expect(desfazerRecebimento.mock.calls[0][0]).toMatchObject({ titulo: { id: 't1' }, motivo: 'Pix devolvido' });
+    await esperar();
+    expect(dialogo()).toBeNull();
+    expect(document.activeElement?.dataset?.acaoTitulo).toBe('t1');
+  });
+
+  it('com o restante já pago, o Desfazer fica desligado e diz o que fazer antes', async () => {
+    await montar(gestor, [pago, { ...restante, status: 'pago', recebimento: { valorCentavos: 9900, forma: 'Pix', data: '2026-11-20' } }, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    expect(botao('Desfazer recebimento', dialogo()).disabled).toBe(true);
+    expect(dialogo().querySelector('[role="status"]').textContent).toBe('Desfaça antes o recebimento do restante.');
+  });
+
+  it('o gestor cancela a parcela pelo menu da linha, com o motivo', async () => {
+    await montar(gestor);
+    const gatilho = document.body.querySelector('[aria-label="Mais ações da parcela 1 de 10"]');
+    await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    const item = [...document.body.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.includes('Cancelar parcela'));
+    await clicar(item);
+    await esperar();
+    expect(dialogo().textContent).toContain('Cancelar parcela');
+    expect(botao('Cancelar parcela', dialogo()).disabled).toBe(true);
+    await escrever('Lançada por engano');
+    await clicar(botao('Cancelar parcela', dialogo()));
+    expect(cancelarTitulo.mock.calls[0][0]).toMatchObject({ titulo: { id: 't2' }, motivo: 'Lançada por engano' });
+  });
+});
