@@ -33,13 +33,16 @@ export function useNotificationsSeen({ db, appUser }) {
   const seenIds = useMemo(() => mergeSeenIds(gravado.seenIds, meu.ids), [gravado.seenIds, meu.ids]);
   const lastSeenReferralsAt = Math.max(gravado.lastSeenReferralsAt, meu.atMs);
 
-  const markAllSeen = useCallback(() => {
+  // `extraIds` são os ids das notificações novas do Início (parcela vencida,
+  // meta batida e aniversário), guardados na mesma lista das novidades.
+  const markAllSeen = useCallback((extraIds = []) => {
     if (!appUser?.id) return;
-    ANNOUNCEMENTS.forEach((a) => markAnnouncementSeen(appUser, a.id));
+    const ids = [...ANNOUNCEMENTS.map((a) => a.id), ...(Array.isArray(extraIds) ? extraIds : [])];
+    ids.forEach((id) => markAnnouncementSeen(appUser, id));
 
     const now = Date.now();
     writeReferralStamp(appUser.id, now);
-    setMarcado({ uid: appUser.id, ids: ANNOUNCEMENTS.map((a) => a.id), atMs: now });
+    setMarcado({ uid: appUser.id, ids, atMs: now });
     // Best-effort: falha (doc legado com id ≠ uid) não pode quebrar o clique.
     if (db) {
       setDoc(

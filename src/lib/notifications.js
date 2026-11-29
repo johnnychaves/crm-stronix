@@ -31,12 +31,17 @@ export function buildNotificationFeed({
   leads = [],
   handoffLeads = [],
   cancelamentos: cancelamentosIn = [],
+  // Os tipos novos do Início (src/lib/inicio/avisosNovos.js), já recortados
+  // por quem recebe. O "já li" deles é pelo id, como o das novidades.
+  parcelas: parcelasIn = [],
+  metasBatidas: metasIn = [],
+  aniversarios: aniversariosIn = [],
   lastSeenReferralsAt = 0,
   now = new Date(),
   maxReferrals = 15,
   windowDays = REFERRAL_WINDOW_DAYS
 } = {}) {
-  if (!appUser?.id) return { news: [], referrals: [], handoffs: [], cancelamentos: [], unreadCount: 0 };
+  if (!appUser?.id) return { news: [], referrals: [], handoffs: [], cancelamentos: [], parcelas: [], metas: [], aniversarios: [], idsNovos: [], unreadCount: 0 };
 
   const isAdmin = isGestor(appUser);
   // Os dois grupos de carteira (indicações e passados pra você). Quem não
@@ -118,13 +123,21 @@ export function buildNotificationFeed({
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .map((c) => ({ ...c, unread: c.at.getTime() > (lastSeenReferralsAt || 0) })) : [];
 
+  const lidos = (lista) => (lista || []).map((x) => ({ ...x, unread: !seen.has(x.id) }));
+  const parcelas = lidos(parcelasIn);
+  const metas = lidos(metasIn);
+  const aniversarios = lidos(aniversariosIn);
+  // Os ids que o "Marcar tudo como lido" guarda junto com as novidades.
+  const idsNovos = [...parcelas, ...metas, ...aniversarios].map((x) => x.id);
+
   const unreadCount =
-    cancelamentos.filter((c) => c.unread).length
+    [...parcelas, ...metas, ...aniversarios].filter((x) => x.unread).length
+    + cancelamentos.filter((c) => c.unread).length
     + news.filter((n) => n.unread).length
     + referrals.filter((r) => r.unread).length
     + handoffs.filter((h) => h.unread).length;
 
-  return { news, referrals, handoffs, cancelamentos, unreadCount };
+  return { news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, idsNovos, unreadCount };
 }
 
 // Texto do sino sem nenhum aviso. Diz só o que a pessoa pode receber: quem

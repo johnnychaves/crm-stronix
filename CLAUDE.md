@@ -654,7 +654,7 @@ Quem aceita um freepass vira Visitante, uma etiqueta verde-água por cima do est
 
 ## Início
 
-A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academia>/inicio`, primeiro item do menu (Workspace). Spec em `docs/superpowers/specs/2026-11-29-inicio-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-inicio.html` (proposta A · Painel, card "Faixa escura"), planos em `docs/superpowers/plans/2026-11-29-inicio-00-visao-geral.md` e `2026-11-29-inicio-01-tela.md`. O PR 1 trouxe a tela; o PR 2 traz as notificações novas (parcela vencida, meta batida e aniversário) e a leitura dos títulos vencidos.
+A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academia>/inicio`, primeiro item do menu (Workspace). Spec em `docs/superpowers/specs/2026-11-29-inicio-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-inicio.html` (proposta A · Painel, card "Faixa escura"), planos em `docs/superpowers/plans/2026-11-29-inicio-00-visao-geral.md` e `2026-11-29-inicio-01-tela.md`. O PR 1 trouxe a tela; o PR 2 (`2026-11-29-inicio-02-notificacoes.md`) trouxe as notificações novas (parcela vencida, meta batida e aniversário), no Início e no sino.
 
 - **A rota:**
   - `inicio` está em `SCREENS` com a trava `modulo`, em `PROFESSOR_SCREENS` e em `RESERVED_TENANT_SLUGS`;
@@ -684,7 +684,27 @@ A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academi
   - embaixo, à esquerda, as metas do mês em anéis (o `Anel` das Metas da academia, com "faltam X%" ou "Batida" e a meta batida verde com o `metas-brilho`): as da academia para o gestor, com o link "Ver metas" para `/configuracoes/metas`, e só a parte dele para o consultor (`metasDaPessoa`), com o link para a Meta diária. O professor tem no lugar o bloco "Sua turma hoje", com o link "Abrir a Meta diária";
   - à direita, as notificações do sino (`buildNotificationFeed`) numa lista só, as mais novas primeiro, as 6 mais novas com o texto em até duas linhas e o resto no sino, com o "Marcar todas como lidas". O "já li" é o mesmo do sino (o `useNotificationsSeen` mora no App e passa à tela), então ler num vale no outro.
   - Os efeitos: `inicio-sobe` no card e nos blocos e `inicio-desliza` nas notificações, os dois no bloco do movimento reduzido.
-- **Testes:** `routes.inicio.test.js`, `inicioNumeros.test.js` e `inicio.behavior.test.js` (jsdom), mais as listas de `routes.test.js`, `routes.decision.test.js`, `acesso.test.js` e `sidebarNav.test.js`.
+- **As notificações novas (PR 2)**, calculadas por `src/lib/inicio/avisosNovos.js` (puro) a partir das leituras do `useAvisosNovos` (`src/hooks/`). Elas são montadas uma vez no App e passadas ao sino (`avisosNovos`) e ao Início (`avisos`). Só existem com o Stronix 2.0.
+  - **Parcela vencida** (`parcela:<tituloId>`): título `aberto` com o vencimento antes de hoje, no dia de Brasília.
+    - O gestor vê as de todos; o consultor, as dos contratos dele (`consultantId` do contrato do título); o professor não vê.
+    - A leitura é ao vivo, `status == 'aberto'` e `vencimento < hoje`, presa ao portão. Ela pede o índice composto de `stronix_titulos` (status, vencimento), que está no `firestore.indexes.json`. Sem o índice publicado, a consulta falha, cai no `console.error` e o aviso não aparece.
+    - A parcela paga ou cancelada sai da consulta e some.
+    - O clique abre a aba Financeiro da ficha.
+  - **Meta batida** (`meta:<mes>:<metaId>`): meta do mês acima do alvo, pelo `medirMetas`, com o dia em que bateu quando há acumulado por dia.
+    - O consultor recebe também a parte dele batida (`meta:<mes>:<metaId>:parte`).
+    - O clique leva o gestor às Metas (`?meta=<id>`) e o consultor à Meta diária.
+  - **Aniversário hoje** (`aniver:<leadId>:<AAAA>`): cliente ativo cujo `birthMonthDay` é o dia de hoje.
+    - O gestor vê os de todos; o consultor, os da carteira (o consultor do contrato vigente mais recente); o professor, os da turma (`carteiraAt` sobre os leads com o `professorId` dele).
+    - A leitura é uma por dia, `where('birthMonthDay','==', 'MM-DD')`, de um campo só.
+    - O clique abre a ficha.
+  - **O "já li"** é o das novidades: os ids entram na mesma lista do `localStorage`, e o "Marcar tudo como lido" (o `markAllSeen(extraIds)`) guarda os ids das notificações novas da hora, no sino e no Início.
+- **O campo `birthMonthDay`** ('MM-DD', pelo dia do calendário, sem passar por fuso: a fatia do texto AAAA-MM-DD ou os getters locais do Date, a conta da idade; `src/lib/aniversario.js`) nasce do `birthDate` em todo lugar que grava o nascimento:
+  - o Novo lead (`buildNewLeadDoc`, que o Stronizap também usa);
+  - o Cadastro da ficha (`buildClientRegistrationPatch`, e a chave nas da seção Identidade);
+  - a importação de clientes (o lead novo e o preenchimento).
+
+  Quem gravar o nascimento por outro caminho precisa gravar o campo junto. Os leads salvos antes do PR 2 ganham o campo pelo `scripts/backfill-birth-month-day.js` (dry-run sem `--apply`, precondição `lastUpdateTime`, no fuso de Brasília, rodado só com o ok do Johnny). Até ele rodar, só avisam os leads salvos depois do deploy. O dia 29/02 só avisa em ano bissexto.
+- **Testes:** `routes.inicio.test.js`, `inicioNumeros.test.js`, `avisosNovos.test.js` e `inicio.behavior.test.js` (jsdom), mais as listas de `routes.test.js`, `routes.decision.test.js`, `acesso.test.js` e `sidebarNav.test.js`.
 
 ## Metas da academia
 

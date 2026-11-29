@@ -1,0 +1,158 @@
+// As notificações novas do Início e do sino (spec 2026-11-29-inicio, seção 4):
+// a parcela vencida e a meta batida. Quem recebe cada uma, o id estável, a
+// parcela que some depois de paga ou cancelada e a meta que só avisa batida.
+import { describe, it, expect } from 'vitest';
+import { aniversarios, idAniversario, idMeta, idParcela, metasBatidas, parcelasVencidas } from '../inicio/avisosNovos.js';
+import { birthMonthDayOf, planBirthMonthDay } from '../aniversario.js';
+import { normalizeContracts } from '../operacional/base.js';
+import { buildNotificationFeed } from '../notifications.js';
+
+const HOJE = '2026-11-20';
+const gestor = { id: 'g1', role: 'admin' };
+const ana = { id: 'ana', role: 'consultant' };
+const bruno = { id: 'bruno', role: 'consultant' };
+const professor = { id: 'p1', role: 'professor', professorId: 'prof1' };
+const contratos = [
+  { id: 'k1', leadId: 'l1', leadName: 'Mariana Souza', consultantId: 'ana' },
+  { id: 'k2', leadId: 'l2', leadName: 'Rafael Lima', consultantId: 'bruno' },
+];
+const titulos = [
+  { id: 't1', leadId: 'l1', contratoId: 'k1', rotulo: '2 de 10', valorCentavos: 27390, vencimento: '2026-11-10', status: 'aberto' },
+  { id: 't2', leadId: 'l2', contratoId: 'k2', rotulo: 'Parcela única', valorCentavos: 120000, vencimento: '2026-11-19', status: 'aberto' },
+  // Vence hoje: ainda não está vencida.
+  { id: 't3', leadId: 'l1', contratoId: 'k1', rotulo: '3 de 10', valorCentavos: 27390, vencimento: HOJE, status: 'aberto' },
+  // Paga e cancelada: não avisam.
+  { id: 't4', leadId: 'l1', contratoId: 'k1', rotulo: '1 de 10', valorCentavos: 27390, vencimento: '2026-10-10', status: 'pago' },
+  { id: 't5', leadId: 'l2', contratoId: 'k2', rotulo: 'Entrada', valorCentavos: 5000, vencimento: '2026-10-01', status: 'cancelado' },
+];
+
+describe('a parcela vencida', () => {
+  it('o gestor recebe as de todos, o consultor só as da carteira dele, e o professor nenhuma', () => {
+    expect(parcelasVencidas({ titulos, contratos, appUser: gestor, hoje: HOJE }).map((p) => p.tituloId)).toEqual(['t2', 't1']);
+    expect(parcelasVencidas({ titulos, contratos, appUser: ana, hoje: HOJE }).map((p) => p.tituloId)).toEqual(['t1']);
+    expect(parcelasVencidas({ titulos, contratos, appUser: bruno, hoje: HOJE }).map((p) => p.tituloId)).toEqual(['t2']);
+    expect(parcelasVencidas({ titulos, contratos, appUser: professor, hoje: HOJE })).toEqual([]);
+  });
+
+  it('tem o id estável, o nome do cliente, o rótulo e o valor', () => {
+    const [p] = parcelasVencidas({ titulos, contratos, appUser: ana, hoje: HOJE });
+    expect(p).toMatchObject({ id: 'parcela:t1', leadId: 'l1', nome: 'Mariana Souza', rotulo: '2 de 10', valorCentavos: 27390, vencimento: '2026-11-10' });
+    expect(idParcela('t1')).toBe('parcela:t1');
+    // A data do aviso é o dia seguinte ao vencimento.
+    expect(p.at).toEqual(new Date(2026, 10, 11));
+  });
+
+  it('some da lista depois de paga ou cancelada', () => {
+    const pago = titulos.map((t) => (t.id === 't1' ? { ...t, status: 'pago' } : t));
+    expect(parcelasVencidas({ titulos: pago, contratos, appUser: ana, hoje: HOJE })).toEqual([]);
+    const cancelado = titulos.map((t) => (t.id === 't1' ? { ...t, status: 'cancelado' } : t));
+    expect(parcelasVencidas({ titulos: cancelado, contratos, appUser: ana, hoje: HOJE })).toEqual([]);
+  });
+});
+
+describe('a meta batida', () => {
+  const planos = [{ id: 'p1', name: 'Clube+ Start' }];
+  const medidas = [
+    { id: 'mf', tipo: 'faturamento', alvo: 100, feito: 120, batida: true, porDia: [0, 40, 80, 100, 120], pessoas: [{ userId: 'ana', alvo: 50, feito: 60 }, { userId: 'bruno', alvo: 50, feito: 60 }] },
+    { id: 'mv', tipo: 'vendas_contrato', planoId: 'p1', alvo: 10, feito: 6, batida: false, porDia: null, pessoas: [{ userId: 'ana', alvo: 3, feito: 4 }, { userId: 'bruno', alvo: 7, feito: 2 }] },
+  ];
+
+  it('o gestor recebe as metas da academia que passaram do alvo', () => {
+    const m = metasBatidas({ medidas, mes: '2026-11', appUser: gestor, planos });
+    expect(m.map((x) => x.id)).toEqual(['meta:2026-11:mf']);
+    expect(m[0]).toMatchObject({ metaId: 'mf', nome: 'Faturamento', parte: false });
+    // O dia em que o acumulado passou do alvo.
+    expect(m[0].at).toEqual(new Date(2026, 10, 4));
+  });
+
+  it('o consultor recebe a parte dele batida e as metas da academia batidas', () => {
+    const daAna = metasBatidas({ medidas, mes: '2026-11', appUser: ana, planos });
+    expect(daAna.map((x) => x.id)).toEqual(['meta:2026-11:mf', 'meta:2026-11:mf:parte', 'meta:2026-11:mv:parte']);
+    expect(daAna[2]).toMatchObject({ nome: 'Vendas Clube+ Start', parte: true });
+    const doBruno = metasBatidas({ medidas, mes: '2026-11', appUser: bruno, planos });
+    expect(doBruno.map((x) => x.id)).toEqual(['meta:2026-11:mf', 'meta:2026-11:mf:parte']);
+    expect(metasBatidas({ medidas, mes: '2026-11', appUser: professor, planos })).toEqual([]);
+  });
+
+  it('o id é uma vez por meta e por mês', () => {
+    expect(idMeta('2026-11', 'mf')).toBe('meta:2026-11:mf');
+    expect(idMeta('2026-12', 'mf')).toBe('meta:2026-12:mf');
+    expect(idMeta('2026-11', 'mf', true)).toBe('meta:2026-11:mf:parte');
+  });
+});
+
+describe('no feed do sino', () => {
+  it('as notificações novas entram com o "já li" pelo id e contam como não lidas', () => {
+    const parcelas = parcelasVencidas({ titulos, contratos, appUser: gestor, hoje: HOJE });
+    const feed = buildNotificationFeed({ appUser: gestor, parcelas, metasBatidas: [], seenIds: ['parcela:t2'] });
+    expect(feed.parcelas.map((p) => [p.id, p.unread])).toEqual([['parcela:t2', false], ['parcela:t1', true]]);
+    expect(feed.unreadCount).toBe(1);
+    expect(feed.idsNovos).toEqual(['parcela:t2', 'parcela:t1']);
+  });
+});
+
+describe('o aniversário hoje', () => {
+  const D = (y, m, d) => new Date(y, m - 1, d, 10);
+  const vigente = (id, leadId, consultantId, planId = 'p1') => ({ id, leadId, consultantId, planId, status: 'ativo', createdAt: D(2026, 1, 5), startsAt: D(2026, 1, 5), endsAt: D(2027, 1, 5) });
+  const cs = normalizeContracts([
+    vigente('a1', 'l1', 'ana'),
+    vigente('a2', 'l2', 'bruno', 'p2'),
+    // Venceu: não é cliente ativo.
+    { id: 'a3', leadId: 'l3', consultantId: 'ana', planId: 'p1', status: 'ativo', createdAt: D(2025, 1, 5), startsAt: D(2025, 1, 5), endsAt: D(2026, 1, 5) },
+  ]);
+  const leads = [
+    { id: 'l1', name: 'Camila Rocha', birthDate: new Date(1998, 10, 20), birthMonthDay: '11-20', professorId: 'prof1' },
+    { id: 'l2', name: 'Paulo Lima', birthDate: '1990-11-20', birthMonthDay: '11-20', professorId: 'prof2' },
+    { id: 'l3', name: 'Rita Alves', birthDate: new Date(1985, 10, 20), birthMonthDay: '11-20', professorId: 'prof1' },
+    // Faz aniversário amanhã: não avisa hoje.
+    { id: 'l4', name: 'Bia Souza', birthDate: new Date(2000, 10, 21), birthMonthDay: '11-21', professorId: 'prof1' },
+  ];
+  const planos = [{ id: 'p1', name: 'Pilates', modalityIds: ['pil'] }, { id: 'p2', name: 'Funcional', modalityIds: ['fun'] }];
+  const conta = (appUser, extra = {}) => aniversarios({ leads, contratos: cs, appUser, hoje: HOJE, planos, ...extra }).map((a) => a.leadId);
+
+  it('o campo birthMonthDay sai do dia do calendário, sem passar pelo fuso', () => {
+    expect(birthMonthDayOf(new Date(1998, 10, 20))).toBe('11-20');
+    expect(birthMonthDayOf('1990-02-03')).toBe('02-03');
+    // O Timestamp gravado à meia-noite local (aqui, a do processo).
+    expect(birthMonthDayOf({ seconds: new Date(1990, 1, 3).getTime() / 1000 })).toBe('02-03');
+    expect(birthMonthDayOf(null)).toBe(null);
+    expect(birthMonthDayOf('')).toBe(null);
+  });
+
+  it('o gestor recebe os clientes ativos de todos, o consultor os da carteira, e só no dia', () => {
+    expect(conta(gestor)).toEqual(['l1', 'l2']);
+    expect(conta(ana)).toEqual(['l1']);
+    expect(conta(bruno)).toEqual(['l2']);
+  });
+
+  it('o professor recebe os da turma dele, com contrato da modalidade vigente', () => {
+    const prof = { id: 'prof1', modalidadeIds: ['pil'] };
+    expect(conta(professor, { professor: prof })).toEqual(['l1']);
+    expect(conta(professor)).toEqual([]);
+  });
+
+  it('o id é por lead e por ano, com a idade que a pessoa faz', () => {
+    const [a] = aniversarios({ leads, contratos: cs, appUser: ana, hoje: HOJE, planos });
+    expect(a).toMatchObject({ id: 'aniver:l1:2026', leadId: 'l1', nome: 'Camila Rocha', idade: 28 });
+    expect(idAniversario('l1', '2027')).toBe('aniver:l1:2027');
+  });
+});
+
+describe('o acerto dos leads antigos', () => {
+  it('lista só quem precisa do campo, e rodar de novo não acha nada', () => {
+    const leads = [
+      { id: 'a', birthDate: new Date(1990, 4, 10) },
+      { id: 'b', birthDate: new Date(1990, 4, 10), birthMonthDay: '05-10' },
+      { id: 'c' },
+      { id: 'd', birthMonthDay: '01-01' },
+      { id: 'e', birthDate: new Date(1990, 4, 10), birthMonthDay: '05-11' },
+    ];
+    expect(planBirthMonthDay(leads)).toEqual([
+      { id: 'a', de: null, para: '05-10' },
+      { id: 'd', de: '01-01', para: null },
+      { id: 'e', de: '05-11', para: '05-10' },
+    ]);
+    const depois = leads.map((l) => ({ ...l, birthMonthDay: birthMonthDayOf(l.birthDate) }));
+    expect(planBirthMonthDay(depois)).toEqual([]);
+  });
+});

@@ -130,6 +130,7 @@ import { HelpCenterModal } from './components/HelpCenterModal.jsx';
 import { NotificationBell } from './components/layout/NotificationBell.jsx';
 import { useNotificationsSeen } from './hooks/useNotificationsSeen.js';
 import { useHandoffs } from './hooks/useHandoffs.js';
+import { useAvisosNovos } from './hooks/useAvisosNovos.js';
 import { useQuerCancelar } from './hooks/useQuerCancelar.js';
 import { GymProfileTab } from './views/settings/GymProfileTab.jsx';
 import { PlanInvoicesTab } from './views/settings/PlanInvoicesTab.jsx';
@@ -1445,6 +1446,9 @@ useEffect(() => {
   // Endereço da ficha, para os links que abrem em outra aba (LeadLink).
   const leadHref = useCallback((leadId) => hrefFor(sessionTenant, 'ficha', { leadId }), [sessionTenant]);
   const leadProfileValue = useMemo(() => ({ openProfile, leadHref, from: profileFrom }), [openProfile, leadHref, profileFrom]);
+  // As notificações novas do Início (parcela vencida, meta batida e
+  // aniversário), montadas aqui uma vez para o sino e o Início.
+  const avisosNovos = useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId: sessionTenant, listenersActive });
   // Endereço dos itens do menu, do menu da conta e do aviso de mensalidade.
   // Sai da academia da sessão (claim), nunca da barra de endereço.
   const menuHref = (screen, extra) => hrefFor(sessionTenant, screen, extra);
@@ -1918,6 +1922,7 @@ useEffect(() => {
                   leads={leads}
                   handoffLeads={handoffLeads}
                   cancelamentos={cancelamentos}
+                  avisosNovos={avisosNovos}
                   seenIds={seenIds}
                   lastSeenReferralsAt={lastSeenReferralsAt}
                   onMarkAllSeen={markAllSeen}
@@ -2009,7 +2014,7 @@ useEffect(() => {
                   tenantId={sessionTenant}
                   listenersActive={listenersActive}
                   tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}
-                  avisos={{ leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
+                  avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
                 />
               )}
               {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} />}

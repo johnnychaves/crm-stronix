@@ -1,0 +1,111 @@
+// As notificações novas do Início e do sino (spec 2026-11-29-inicio, seção 4),
+// calculadas do que o app lê. Puro. Cada uma tem um id estável, que o "já li"
+// do sino guarda (seenIds), e a data do aviso (`at`) para a ordem.
+//   - Parcela vencida: título em aberto com o vencimento antes de hoje (dia de
+//     Brasília). O gestor vê as de todos; o consultor, as dos contratos dele
+//     (o consultantId do contrato, a regra da carteira do Início). O professor
+//     não vê, porque não lê títulos. Some quando a parcela é paga ou cancelada.
+//   - Meta batida: meta do mês que passou do alvo. O consultor recebe também a
+//     parte dele batida, com um id próprio (`:parte`).
+//   - Aniversário hoje: cliente ativo cujo `birthMonthDay` é o dia de hoje. O
+//     gestor vê os de todos; o consultor, os da carteira dele (o consultor do
+//     contrato vigente mais recente); o professor, os da turma (o carteiraAt
+//     sobre os leads com o professorId dele). Só no dia.
+import { isGestor, isProfessor } from '../acesso.js';
+import { nomeDaMeta } from '../metas/metas.js';
+import { vigentesMaisRecentesAt } from '../metas/medir.js';
+import { carteiraAt } from '../professor/carteira.js';
+import { birthIsoOf } from '../aniversario.js';
+
+export const idParcela = (tituloId) => `parcela:${tituloId}`;
+export const idMeta = (mes, metaId, parte = false) => `meta:${mes}:${metaId}${parte ? ':parte' : ''}`;
+export const idAniversario = (leadId, ano) => `aniver:${leadId}:${ano}`;
+
+const diaSeguinte = (iso) => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(y, m - 1, d + 1);
+};
+
+export function parcelasVencidas({ titulos, contratos, appUser, hoje }) {
+  if (!appUser?.id || isProfessor(appUser)) return [];
+  const gestor = isGestor(appUser);
+  const porId = new Map((contratos || []).map((c) => [c.id, c]));
+  return (titulos || [])
+    .filter((t) => t?.status === 'aberto' && t.vencimento && t.vencimento < hoje)
+    .flatMap((t) => {
+      const c = porId.get(t.contratoId);
+      if (!gestor && c?.consultantId !== appUser.id) return [];
+      return [{
+        id: idParcela(t.id),
+        tituloId: t.id,
+        leadId: t.leadId,
+        nome: c?.leadName || 'Cliente',
+        rotulo: t.rotulo,
+        valorCentavos: t.valorCentavos,
+        vencimento: t.vencimento,
+        at: diaSeguinte(t.vencimento),
+      }];
+    })
+    .sort((a, b) => (a.vencimento === b.vencimento ? 0 : a.vencimento < b.vencimento ? 1 : -1));
+}
+
+// O dia do mês em que o acumulado passou do alvo, quando há acumulado por dia.
+function diaQueBateu(feitoPorDia, alvo, mes) {
+  const i = (feitoPorDia || []).findIndex((v) => v >= alvo);
+  if (i < 0) return null;
+  const [y, m] = mes.split('-').map(Number);
+  return new Date(y, m - 1, i + 1);
+}
+
+export function metasBatidas({ medidas, mes, appUser, planos }) {
+  if (!appUser?.id || isProfessor(appUser)) return [];
+  const daAcademia = (medidas || []).filter((m) => m.batida).map((m) => ({
+    id: idMeta(mes, m.id),
+    metaId: m.id,
+    nome: nomeDaMeta(m, planos),
+    parte: false,
+    at: diaQueBateu(m.porDia, m.alvo, mes),
+  }));
+  if (isGestor(appUser)) return daAcademia;
+  const partes = (medidas || []).flatMap((m) => {
+    const p = (m.pessoas || []).find((x) => x.userId === appUser.id);
+    return p && p.alvo > 0 && p.feito >= p.alvo
+      ? [{ id: idMeta(mes, m.id, true), metaId: m.id, nome: nomeDaMeta(m, planos), parte: true, at: null }]
+      : [];
+  });
+  return [...daAcademia, ...partes];
+}
+
+// `leads` são os do dia (a consulta pelo birthMonthDay), `contratos` já
+// normalizados, `hoje` o AAAA-MM-DD de Brasília. O professor precisa do
+// cadastro dele (`professor`) e dos planos já passados pelo planosDoProfessor.
+export function aniversarios({ leads, contratos, appUser, hoje, planos, professor = null }) {
+  if (!appUser?.id) return [];
+  const [y, m, d] = hoje.split('-').map(Number);
+  const agora = new Date(y, m - 1, d, 12);
+  const doDia = (leads || []).filter((l) => l?.id && l.birthMonthDay === hoje.slice(5));
+  let alvo;
+  if (isProfessor(appUser)) {
+    if (!professor) return [];
+    const daTurma = doDia.filter((l) => l.professorId === professor.id);
+    alvo = carteiraAt({ leads: daTurma, contratos, planos, professor, data: agora })
+      .filter((x) => x.estado === 'vigente').map((x) => x.lead);
+  } else {
+    const vigentes = new Map(vigentesMaisRecentesAt(contratos, agora).map((c) => [c.personKey, c]));
+    const gestor = isGestor(appUser);
+    alvo = doDia.filter((l) => {
+      const c = vigentes.get(l.id);
+      return Boolean(c) && (gestor || c.consultantId === appUser.id);
+    });
+  }
+  return alvo.map((l) => {
+    const nascido = birthIsoOf(l.birthDate);
+    return {
+      id: idAniversario(l.id, hoje.slice(0, 4)),
+      leadId: l.id,
+      nome: l.name || 'Cliente',
+      idade: nascido ? y - Number(nascido.slice(0, 4)) : null,
+      at: new Date(y, m - 1, d),
+    };
+  });
+}
