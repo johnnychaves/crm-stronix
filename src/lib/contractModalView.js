@@ -25,11 +25,15 @@ export function startStatusOf({ problem = null, warning = null, severe = false, 
 // exemplo) e a faixa da vigência já a mostra: o rodapé não pode pedir outra
 // coisa. O botão fica desligado de qualquer jeito, então a ordem dos avisos do
 // handleConfirm não importa.
-export function confirmBlockOf({ plan = null, startsAt = null, startProblem = null, hasDiscount = false, reason = null } = {}) {
+// `pagamento` é o problema das parcelas da parte Pagamento (Financeiro do
+// cliente, só com o Stronix 2.0): a soma que não bate, ou a parcela sem valor
+// ou sem data.
+export function confirmBlockOf({ plan = null, startsAt = null, startProblem = null, hasDiscount = false, reason = null, pagamento = null } = {}) {
   if (startProblem) return 'Veja o aviso da vigência.';
   if (!plan) return 'Escolha um plano.';
   if (!startsAt) return 'Escolha a data de início.';
   if (hasDiscount && !reason) return 'Escolha o motivo do desconto.';
+  if (pagamento) return pagamento;
   return '';
 }
 

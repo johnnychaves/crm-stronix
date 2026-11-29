@@ -6,6 +6,8 @@ import { logInteraction, logInteractions } from '../lib/interactions.js';
 import { useLeadTimeline } from '../hooks/useLeadTimeline.js';
 import { useLeadFreepasses } from '../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../hooks/useLeadAulas.js';
+import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
+import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
 import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
 import { FreepassAulaModal } from '../modals/FreepassAulaModal.jsx';
 import { FREEPASS_INTERACTION_TYPE, activeFreepassesOf, freepassChoiceFor, freepassPickMatches, freepassSummaryPatch, freepassTagOf, launchCheck, leadPointsTo } from '../lib/visitante.js';
@@ -86,7 +88,7 @@ import {
   isAppointmentReschedule,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Award, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
 function TabCount({ n, active }) {
@@ -140,6 +142,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const canMudarFase = can(appUser, ACTIONS.FICHA_MUDAR_FASE);
   const canContrato = can(appUser, ACTIONS.CONTRATO_EDITAR);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
+  // Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente): a aba só
+  // existe com o Stronix 2.0 e para quem vende.
+  const financeiroOn = freepassOn && isSeller(appUser);
   const [freepassOpen, setFreepassOpen] = useState(false);
   const canIndicar = can(appUser, ACTIONS.INDICACAO_CADASTRAR);
   // Última trava dos handlers. O botão já some, mas a ação não pode passar
@@ -1018,6 +1023,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const activeProfileTab = !Object.hasOwn(FICHA_TABS, tab || '')
     || (tab === 'referrals' && !isClient)
     || (tab === 'cadastro' && !canEditCadastro)
+    || (tab === 'financeiro' && !financeiroOn)
     ? 'timeline'
     : tab;
   // Funil UPGRADE (lib/upgradeFunnel.js): é o único funil que um cliente pode
@@ -1057,6 +1063,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const isInReferralFunnel = Boolean(referralFunnel && lead.funnelId === referralFunnel.id);
   const { count: referralsCount, items: referralItems, loading: referralsLoading, reload: reloadReferrals } =
     useReferrals({ db, leadId: lead.id, enabled: isClient, active: activeProfileTab === 'referrals' });
+  // Os títulos do Financeiro só são lidos com a aba aberta, o módulo e quem
+  // vende, presos ao portão de ociosidade.
+  const titulos = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn && activeProfileTab === 'financeiro' });
   // Cadastro à mão de indicações (botão Indicações do cabeçalho e aba Indicações). Só existe
   // com o funil Indicações e a etapa de entrada, a mesma trava do "É uma
   // indicação?" do Novo lead, e só para quem pode editar e cadastrar indicação.
@@ -1536,6 +1545,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             Contratos
             <TabCount n={leadContracts.length} active={activeProfileTab === 'contratos'} />
           </TabsTrigger>
+          {financeiroOn && (
+            <TabsTrigger
+              value="financeiro"
+              className="flex-none h-11 px-4 text-[13.5px] font-medium rounded-t-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] data-[state=active]:font-semibold data-[state=active]:bg-transparent data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:[&_svg]:text-brand-600 dark:data-[state=active]:[&_svg]:text-brand-300 after:h-[3px] after:rounded-full after:bg-brand-600"
+            >
+              <Wallet className="size-[15px]" />
+              Financeiro
+            </TabsTrigger>
+          )}
           {isClient && (
             <TabsTrigger
               value="referrals"
@@ -1779,6 +1797,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             onAgendarAula={agendarAula}
           />
         </TabsContent>
+
+        {/* ----- Aba: Financeiro (Stronix 2.0, quem vende) ----- */}
+        {financeiroOn && (
+          <TabsContent value="financeiro" className="pt-2">
+            <FinanceiroTab titulos={titulos} contratos={leadContracts} />
+          </TabsContent>
+        )}
 
         {/* ----- Aba: Indicações (só cliente) ----- */}
         {isClient && (

@@ -7,7 +7,7 @@
 // mudança de regra.
 
 import { collection, doc, increment, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { appId, LEADS_PATH, INTERACTIONS_PATH, CONTRACTS_PATH } from './firebase.js';
+import { appId, LEADS_PATH, INTERACTIONS_PATH, CONTRACTS_PATH, TITULOS_PATH } from './firebase.js';
 import { getInteractionSecurityFields } from './leads.js';
 import { buildMatriculaWrites } from './contracts.js';
 import { markConvertingAula } from './aulasWrites.js';
@@ -79,7 +79,8 @@ export async function commitContractPatch({
 // `previousContract` é o doc do contrato atual: sem ele, a renovação que
 // sobrepõe o atual não encurta nada (evita gravar um contrato fantasma).
 // `now` é a hora da gravação, que buildMatriculaWrites usa para saber se o
-// contrato atual está em vigor. Padrão: o relógio.
+// contrato atual está em vigor. Padrão: o relógio. `titulos` são os títulos do
+// Financeiro (Stronix 2.0), gravados no mesmo lote; sem eles, o lote é o de antes.
 export async function commitMatricula({
   db,
   lead,
@@ -91,6 +92,7 @@ export async function commitMatricula({
   renewedFromId = null,
   previousContract = null,
   contractExtra = null,
+  titulos = null,
   now = new Date()
 }) {
   const {
@@ -117,6 +119,27 @@ export async function commitMatricula({
   // (1) Contrato — id gerado client-side para já referenciá-lo no lead.
   const contractRef = doc(collection(db, 'artifacts', appId, 'public', 'data', CONTRACTS_PATH));
   batch.set(contractRef, { ...contract, ...(contractExtra || {}), createdAt: serverTimestamp() });
+
+  // (1a) Os títulos do Financeiro do cliente (Stronix 2.0, spec
+  //      2026-11-29-financeiro-do-cliente), no mesmo lote do contrato: se o
+  //      lote falhar, nada fica pela metade. Quem monta a lista é o
+  //      titulosDaVenda (src/lib/financeiro/titulos.js). As chaves são as que
+  //      a regra de stronix_titulos aceita (titulosRules.test.js).
+  for (const t of titulos || []) {
+    batch.set(doc(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH)), {
+      tenantId: appId,
+      leadId: lead?.id || null,
+      contratoId: contractRef.id,
+      rotulo: t.rotulo,
+      ordem: t.ordem,
+      valorCentavos: t.valorCentavos,
+      vencimento: t.vencimento,
+      status: 'aberto',
+      criadoPorId: appUser?.id ?? null,
+      criadoPorNome: appUser?.name ?? null,
+      criadoEm: serverTimestamp(),
+    });
+  }
 
   // (1b) Renovação que começa antes do fim do atual: o atual passa a terminar
   //      na véspera do novo, no mesmo batch, e guarda quem o encurtou. update, e

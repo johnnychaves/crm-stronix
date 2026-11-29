@@ -169,6 +169,9 @@ export const AULAS_PATH = 'stronix_aulas';
 // Freepass das aulas experimentais (spec docs/superpowers/specs/2026-11-26-visitante-e-freepass-design.md).
 // 1 doc por freepass, ligado à pessoa por leadId.
 export const FREEPASS_PATH = 'stronix_freepass';
+// Títulos do Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente),
+// só com o Stronix 2.0. Um documento por título, gravado no lote da venda.
+export const TITULOS_PATH = 'stronix_titulos';
 // Config "geral" da academia — doc único (singleton) sob este path.
 export const CONFIG_PATH = 'stronix_config';
 export const CONFIG_GENERAL_ID = 'general';

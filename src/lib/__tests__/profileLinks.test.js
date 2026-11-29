@@ -41,9 +41,11 @@ function render(element) {
 
 // authUid é o que faz a ficha renderizar em modo de edição (canEditLead). Sem
 // ele o lápis do vínculo nem aparece no HTML.
+// O Stronix 2.0 (tenantModules) liga a aba Financeiro, que só existe com o
+// módulo e para quem vende: com ele, toda aba de FICHA_TABS é desenhada.
 const ficha = (lead = LEAD, tab = undefined) => render(createElement(LeadProfileView, {
   lead, tab, onTab: () => {},
-  onBack: () => {}, appUser: { id: 'u1', name: 'Bruno', role: 'admin', tenantId: 'acad', authUid: 'auth-1' },
+  onBack: () => {}, appUser: { id: 'u1', name: 'Bruno', role: 'admin', tenantId: 'acad', authUid: 'auth-1', tenantModules: ['faltosos'] },
   statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
 }));
 
@@ -112,6 +114,23 @@ describe('abas da ficha no endereço', () => {
     for (const aba of desenhadas) {
       expect(Object.prototype.hasOwnProperty.call(FICHA_TABS, aba), aba).toBe(true);
     }
+  });
+
+  it('sem o Stronix 2.0, ou para o professor, o link da aba Financeiro abre a Linha do tempo', () => {
+    const semModulo = render(createElement(LeadProfileView, {
+      lead: LEAD, tab: 'financeiro', onTab: () => {}, onBack: () => {},
+      appUser: { id: 'u1', name: 'Bruno', role: 'admin', tenantId: 'acad', authUid: 'auth-1' },
+      statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
+    }));
+    expect(abaAtiva(semModulo)).toBe('timeline');
+    expect(abasDaFicha(semModulo).map((t) => t.aba)).not.toContain('financeiro');
+    const professor = render(createElement(LeadProfileView, {
+      lead: LEAD, tab: 'financeiro', onTab: () => {}, onBack: () => {},
+      appUser: { id: 'u2', name: 'Heloísa', role: 'professor', tenantId: 'acad', authUid: 'auth-2', tenantModules: ['faltosos'] },
+      statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
+    }));
+    expect(abaAtiva(professor)).toBe('timeline');
+    expect(abasDaFicha(professor).map((t) => t.aba)).not.toContain('financeiro');
   });
 
   it('sem aba no endereço, a ficha abre na Linha do tempo', () => {

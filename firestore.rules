@@ -464,6 +464,35 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Títulos do Financeiro do cliente (spec
+    // docs/superpowers/specs/2026-11-29-financeiro-do-cliente-design.md), só
+    // com o Stronix 2.0. Lê quem é da academia, menos o professor. Cria quem
+    // vende, no lote da venda (commitMatricula, src/lib/contractsWrites.js),
+    // sempre em aberto, com o valor em centavos inteiros e a hora do servidor.
+    // As chaves são exatamente as que o app grava: o
+    // src/lib/__tests__/titulosRules.test.js compara as duas listas. O
+    // recebimento, o estorno e o cancelamento são do PR 2 e, até lá, nenhum
+    // update passa. Ninguém apaga título.
+    match /artifacts/{appId}/public/data/stronix_titulos/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow create: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId)
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.status == 'aberto'
+        && request.resource.data.valorCentavos is int
+        && request.resource.data.valorCentavos > 0
+        && request.resource.data.ordem is int
+        && request.resource.data.vencimento is string
+        && request.resource.data.vencimento.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.criadoEm == request.time;
+      allow update, delete: if false;
+    }
+
     // Histórico de aulas experimentais (stronix_aulas). Leitura por membro do
     // tenant; create/update por qualquer membro preservando consultantAuthUid
     // (presença cruzada / conversão por qualquer consultor). Sem delete pelo cliente.
