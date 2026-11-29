@@ -51,6 +51,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   // chaves de CATALOGS da CatalogsSection.
   contratos: 'contratos',
   modalidades: 'modalidades',
+  // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas).
+  metas: 'metas',
   tags: 'etiquetas',
   sources: 'origens',
   loss: 'perdas',

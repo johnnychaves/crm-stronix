@@ -138,7 +138,7 @@ describe('trilho do Stronix 2.0', () => {
 
   it('com o módulo, os grupos do mockup A, sem a Visão geral nem o Plano & faturas', () => {
     expect(grupos2().map((g) => g.label)).toEqual(['Academia', 'Equipe', 'Administrativo', 'CRM', 'Dia a dia', 'Conexões', 'Manutenção da base']);
-    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'contratos', 'modalidades', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'transfer', 'referral-owners']);
+    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'contratos', 'modalidades', 'metas', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'transfer', 'referral-owners']);
     expect(ids2(true)).toContain('import');
     expect(settingsRailGroups(true, MOD)).toBe(SETTINGS_RAIL_GROUPS_2);
   });
@@ -170,7 +170,7 @@ describe('trilho do Stronix 2.0', () => {
   });
 
   it('sem o módulo, as seções novas caem na seção padrão', () => {
-    for (const id of ['contratos', 'modalidades', 'tags', 'sources', 'loss', 'dores', 'carreira']) {
+    for (const id of ['contratos', 'modalidades', 'metas', 'tags', 'sources', 'loss', 'dores', 'carreira']) {
       expect(settingsSection(id, false, []), id).toBe(SETTINGS_DEFAULT_SECTION);
     }
     expect(settingsSection('catalogs', false, [])).toBe('catalogs');
@@ -184,7 +184,7 @@ describe('trilho do Stronix 2.0', () => {
     // Pedaço do nome: "orig" acha Origens (o "origem" do singular não é pedaço de "origens").
     expect(filtrarTrilho(g, 'orig').flatMap((x) => x.items.map((i) => i.id))).toEqual(['sources']);
     expect(filtrarTrilho(g, 'etiqueta').flatMap((x) => x.items.map((i) => i.id))).toEqual(['tags']);
-    expect(filtrarTrilho(g, 'ADMINISTRATIVO').flatMap((x) => x.items.map((i) => i.id))).toEqual(['contratos', 'modalidades']);
+    expect(filtrarTrilho(g, 'ADMINISTRATIVO').flatMap((x) => x.items.map((i) => i.id))).toEqual(['contratos', 'modalidades', 'metas']);
     expect(filtrarTrilho(g, 'conexoes').flatMap((x) => x.items.map((i) => i.id))).toEqual(['zap']);
     expect(filtrarTrilho(g, 'xyz')).toEqual([]);
   });

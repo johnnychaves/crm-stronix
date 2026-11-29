@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Metas da academia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Administrativo → Metas da academia (29/11/2026). Duas propostas para o
+   acompanhamento, o editor do mês e o cartão do consultor na Meta diária.
+   Metas, valores e nomes inventados. Nada daqui vai para o app. */
+.wrap{max-width:1180px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:82ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.head2{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 24px}
+.head2 h2{font:700 22px/1.15 'Space Grotesk',sans-serif}
+.head2 p{font-size:13.5px;color:var(--muted);margin-top:4px}
+.mes{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 6px;border:1px solid var(--line);border-radius:11px;font-weight:600;font-size:14px}
+.mes button{width:28px;height:28px;border:0;background:none;border-radius:8px;cursor:pointer;font-size:16px;color:var(--ink2)}
+.tipo{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.k-fat{background:var(--blue50);color:var(--blue700)}.k-rec{background:rgba(16,185,129,.12);color:#047857}.k-alu{background:rgba(139,92,246,.12);color:#6D28D9}.k-ven{background:rgba(255,106,43,.12);color:#C2410C}
+.bar{position:relative;height:10px;border-radius:999px;background:var(--rule);overflow:visible}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--blue)}
+.bar i.ok{background:#10B981}
+.bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.35;border-radius:2px}
+/* A: cartões */
+.gridA{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin-top:14px}
+.mA{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.mA .t{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mA h3{font:700 16px/1.2 'Space Grotesk',sans-serif}
+.big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.big b{font:700 30px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.big span{font-size:13px;color:var(--muted)}
+.facts{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink2);flex-wrap:wrap}
+.facts .ok{color:#047857;font-weight:600}
+.facts .low{color:#B45309;font-weight:600}
+.pes{border-top:1px solid var(--rule);padding-top:10px;display:flex;flex-direction:column;gap:7px}
+.pe{display:grid;grid-template-columns:56px minmax(0,1fr) auto;white-space:nowrap;gap:10px;align-items:center;font-size:12.5px}
+.pe .bar{height:7px}
+/* B: tabela */
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 14px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.tbl td{padding:12px 14px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr.sub td{padding:7px 14px;font-size:12.5px;color:var(--ink2);background:#fafbff}
+.tbl .w{width:200px}
+/* editor */
+.scrim{position:fixed;inset:0;background:rgba(14,26,64,.28);z-index:50}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:#fff;z-index:51;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(14,26,64,.14)}
+.drawer header{padding:20px 24px 14px;border-bottom:1px solid var(--rule)}
+.drawer header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.drawer .body{flex:1;overflow:auto;padding:12px 24px 24px;display:flex;flex-direction:column;gap:12px}
+.drawer footer{display:flex;justify-content:space-between;gap:10px;padding:14px 24px;border-top:1px solid var(--rule)}
+.ed{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.ed .r{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lab{display:block;font-size:12px;font-weight:600;color:var(--ink2);margin-bottom:5px}
+.inp{display:flex;align-items:center;height:38px;padding:0 11px;border-radius:10px;border:1px solid var(--line);font-size:13.5px;background:#fff}
+.div{margin-top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+.add{border:1.5px dashed var(--line);border-radius:14px;height:48px;display:grid;place-items:center;color:var(--muted);font-weight:600;cursor:pointer;background:none}
+/* consultor */
+.side{width:340px;padding:16px 18px}
+.side h4{font:700 15px/1.2 'Space Grotesk',sans-serif;margin-bottom:12px}
+.sm{display:flex;flex-direction:column;gap:5px;padding:10px 0;border-top:1px solid var(--rule)}
+.sm:first-of-type{border-top:0;padding-top:0}
+.sm .t{display:flex;justify-content:space-between;font-size:13px}
+.sm .t b{font-weight:600}
+.sm .bar{height:7px}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Metas da academia</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const DIA = 29, DIAS = 30;
+const METAS = [
+  { tipo: 'Faturamento', k: 'k-fat', nome: 'Faturamento', alvo: 60000, feito: 48200, din: true, pes: [['Ana', 20000, 17900], ['Bruno', 20000, 15100], ['Carla', 20000, 15200]] },
+  { tipo: 'Receita', k: 'k-rec', nome: 'Receita recebida', alvo: 65000, feito: 58900, din: true, pes: [] },
+  { tipo: 'Alunos ativos', k: 'k-alu', nome: 'Alunos ativos', alvo: 600, feito: 576, din: false, foto: true, pes: [['Ana', 200, 196], ['Bruno', 200, 188], ['Carla', 200, 192]] },
+  { tipo: 'Vendas de um contrato', k: 'k-ven', nome: 'Clube+ Start', alvo: 20, feito: 14, din: false, pes: [['Ana', 7, 6], ['Bruno', 7, 4], ['Carla', 6, 4]] },
+  { tipo: 'Vendas de um contrato', k: 'k-ven', nome: 'Clube+ Flow', alvo: 8, feito: 9, din: false, pes: [] },
+];
+const fmt = (m, v) => m.din ? brl(v) : String(v);
+const pct = (f, a) => Math.round((f / a) * 100);
+const ritmo = (m) => m.foto ? null : Math.round(m.feito / DIA * DIAS);
+const fatos = (m) => {
+  const falta = m.alvo - m.feito;
+  const r = ritmo(m);
+  const a = falta <= 0 ? `<span class="ok">Meta batida</span>` : `Faltam <b class="num">${fmt(m, falta)}</b>`;
+  const b = r == null ? 'Conta os ativos de hoje' : r >= m.alvo ? `<span class="ok">No ritmo: ${fmt(m, r)} no fim do mês</span>` : `<span class="low">No ritmo: ${fmt(m, r)} no fim do mês</span>`;
+  return `<div class="facts"><span>${a}</span><span>${b}</span></div>`;
+};
+const barra = (f, a) => `<div class="bar"><i class="${f >= a ? 'ok' : ''}" style="width:${Math.min(100, f / a * 100)}%"></i><b style="left:${DIA / DIAS * 100}%" title="Hoje"></b></div>`;
+
+let op = 'A', editor = false;
+
+function topo() {
+  return `<div class="card head2"><div><h2>Metas da academia</h2><p>As metas do mês e quanto falta. Só o gestor monta; cada consultor vê a parte dele na Meta diária.</p></div>
+    <div style="display:flex;gap:8px;align-items:center"><span class="mes"><button>‹</button>Novembro de 2026<button>›</button></span><button class="btn pri" data-ed>Editar metas do mês</button></div></div>`;
+}
+function opA() {
+  return `${topo()}<div class="gridA">${METAS.map((m) => `<div class="card mA">
+    <div class="t"><h3>${m.nome}</h3><span class="tipo ${m.k}">${m.tipo}</span></div>
+    <div class="big"><b>${fmt(m, m.feito)}</b><span>de ${fmt(m, m.alvo)} · ${pct(m.feito, m.alvo)}%</span></div>
+    ${barra(m.feito, m.alvo)}${fatos(m)}
+    ${m.pes.length ? `<div class="pes">${m.pes.map(([n, a, f]) => `<div class="pe"><span>${n}</span>${barra(f, a)}<span class="num" style="text-align:right">${fmt(m, f)} / ${fmt(m, a)}</span></div>`).join('')}</div>` : ''}
+  </div>`).join('')}</div>`;
+}
+function opB() {
+  return `${topo()}<div class="card" style="margin-top:14px;padding-bottom:6px"><table class="tbl"><thead><tr><th>Meta</th><th>Feito</th><th>Alvo</th><th class="w">Andamento</th><th>Falta</th><th>Ritmo no fim do mês</th></tr></thead><tbody>
+    ${METAS.map((m) => { const r = ritmo(m); return `<tr><td><b style="font-weight:600">${m.nome}</b> <span class="tipo ${m.k}" style="margin-left:6px">${m.tipo}</span></td><td class="num"><b>${fmt(m, m.feito)}</b></td><td class="num">${fmt(m, m.alvo)}</td><td class="w">${barra(m.feito, m.alvo)}<span class="muted" style="font-size:12px">${pct(m.feito, m.alvo)}%</span></td><td class="num">${m.alvo - m.feito <= 0 ? '<span style="color:#047857;font-weight:600">Batida</span>' : fmt(m, m.alvo - m.feito)}</td><td class="num">${r == null ? '<span class="muted">ativos de hoje</span>' : `<span style="color:${r >= m.alvo ? '#047857' : '#B45309'};font-weight:600">${fmt(m, r)}</span>`}</td></tr>
+      ${m.pes.map(([n, a, f]) => `<tr class="sub"><td style="padding-left:30px">${n}</td><td class="num">${fmt(m, f)}</td><td class="num">${fmt(m, a)}</td><td class="w">${barra(f, a)}</td><td class="num">${a - f <= 0 ? 'Batida' : fmt(m, a - f)}</td><td></td></tr>`).join('')}`; }).join('')}
+  </tbody></table></div>`;
+}
+function opC() {
+  const mine = [['Faturamento', 'R$ 17.900', 'R$ 20.000', 17900 / 20000], ['Alunos ativos', '196', '200', .98], ['Clube+ Start', '6', '7', 6 / 7]];
+  return `<div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap">
+    <div class="card side"><h4>Suas metas de novembro</h4>${mine.map(([n, f, a, p]) => `<div class="sm"><div class="t"><b>${n}</b><span class="num">${f} <span class="muted">de ${a}</span></span></div><div class="bar"><i class="${p >= 1 ? 'ok' : ''}" style="width:${Math.min(100, p * 100)}%"></i></div></div>`).join('')}
+      <p class="hint">Faltam R$ 2.100 de faturamento e 1 Clube+ Start.</p></div>
+    <p class="expl" style="max-width:56ch">O cartão fica na lateral da Meta diária do consultor, logo abaixo do Ritmo do mês. Mostra só as metas que o gestor dividiu para ele, sem a dos colegas.</p></div>`;
+}
+function editorHtml() {
+  const L = [['Faturamento', 'R$ 60.000', 'Ana R$ 20.000 · Bruno R$ 20.000 · Carla R$ 20.000'], ['Receita', 'R$ 65.000', ''], ['Vendas de um contrato · Clube+ Start', '20', 'Ana 7 · Bruno 7 · Carla 6']];
+  return `<div class="scrim" data-close></div><aside class="drawer" role="dialog" aria-label="Metas de novembro">
+    <header><h3>Metas de novembro de 2026</h3><p class="muted" style="font-size:13px;margin-top:3px">Monte as metas do mês. Dá para começar copiando as de outubro.</p></header>
+    <div class="body"><button class="btn" style="align-self:flex-start">Copiar de outubro</button>
+      ${L.map(([t, a, d]) => `<div class="ed"><div class="r"><div><span class="lab">Tipo</span><div class="inp">${t}</div></div><div><span class="lab">Alvo do mês</span><div class="inp num">${a}</div></div></div>
+        <div style="margin-top:10px"><span class="lab">Divisão entre os consultores (opcional)</span>${d ? `<div class="div">${d.split(' · ').map((x) => `<div class="inp num">${x}</div>`).join('')}</div><p class="hint">A soma da divisão não passa do alvo.</p>` : '<button class="btn" style="height:32px;font-size:12.5px">Dividir entre os consultores</button>'}</div></div>`).join('')}
+      <button class="add">+ Nova meta</button>
+      <p class="hint">Tipos: Faturamento, Receita, Alunos ativos e Vendas de um contrato. O faturamento conta cada venda pelo percentual que o contrato tem para a meta.</p></div>
+    <footer><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" data-close>Salvar metas</button></footer></aside>`;
+}
+const OPCOES = {
+  A: ['A · Cartões', opA, 'Um cartão por meta, com o número feito em destaque, a barra com a marca de hoje, quanto falta e o ritmo, e embaixo a parte de cada consultor. Verde quando a meta está batida; o ritmo fica âmbar quando não chega ao alvo.'],
+  B: ['B · Tabela', opB, 'Uma tabela com uma linha por meta e as linhas dos consultores logo abaixo. Mais compacta, boa para comparar muitas metas.'],
+  C: ['Consultor', opC, ''],
+};
+function render() {
+  const [, fn, expl] = OPCOES[op];
+  document.getElementById('app').innerHTML = `
+    <div class="vers"><span>Tela:</span>${Object.entries(OPCOES).map(([k, [n]]) => `<button data-op="${k}" aria-pressed="${op === k}">${n}</button>`).join('')}<button data-ed>Editor do mês</button></div>
+    ${expl ? `<p class="expl">${expl} A marca na barra é o dia de hoje (29 de 30).</p>` : ''}
+    ${fn()}${editor ? editorHtml() : ''}`;
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('[data-op]')) { op = t('[data-op]').dataset.op; editor = false; }
+  else if (t('[data-ed]')) editor = true;
+  else if (t('[data-close]')) editor = false;
+  else return;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editor) { editor = false; render(); } });
+render();
+</script></body></html>
