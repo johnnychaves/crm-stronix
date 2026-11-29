@@ -32,6 +32,9 @@ vi.mock('../../hooks/useComissoes.js', () => ({
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => AGORA }));
+// O fechamento tem teste próprio (comissoesFechamento.behavior.test.js): aqui o mês está aberto.
+vi.mock('../../hooks/useFechamentoDoMes.js', () => ({ useFechamentoDoMes: () => ({ fechamento: null, pessoas: [], carregado: true }) }));
+vi.mock('../../hooks/usePessoasFechadas.js', () => ({ usePessoasFechadas: () => [] }));
 const { ComissoesSection } = await import('../../views/settings/comissoes/ComissoesSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,10 +85,10 @@ describe('aba do mês de Comissões', () => {
     // Ana: 5% de R$ 1.200 e a meta de faturamento batida (R$ 1.200 contra R$ 500).
     // Bruno: 5% de R$ 600, sem bater a parte dele. Carla vende e não tem comissão.
     expect(linhas()).toEqual([
-      ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', 'R$ 410,00'],
-      ['Bruno Lima', '1', 'R$ 30,00', '—', 'R$ 30,00'],
-      ['Carla Dias', '—', '—', '—', '—'],
-      ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', 'R$ 440,00'],
+      ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', '—', 'R$ 410,00'],
+      ['Bruno Lima', '1', 'R$ 30,00', '—', '—', 'R$ 30,00'],
+      ['Carla Dias', '—', '—', '—', '—', '—'],
+      ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', '—', 'R$ 440,00'],
     ]);
   });
 
@@ -96,10 +99,10 @@ describe('aba do mês de Comissões', () => {
     await clicar(botao('Mês anterior'));
     expect(document.querySelector('h3').textContent).toBe('Comissões de outubro de 2026');
     expect(linhas()).toEqual([
-      ['Bruno Lima', '1', 'R$ 40,00', '—', 'R$ 40,00'],
-      ['Ana Souza', '—', '—', '—', '—'],
-      ['Carla Dias', '—', '—', '—', '—'],
-      ['Equipe', '1', 'R$ 40,00', '—', 'R$ 40,00'],
+      ['Bruno Lima', '1', 'R$ 40,00', '—', '—', 'R$ 40,00'],
+      ['Ana Souza', '—', '—', '—', '—', '—'],
+      ['Carla Dias', '—', '—', '—', '—', '—'],
+      ['Equipe', '1', 'R$ 40,00', '—', '—', 'R$ 40,00'],
     ]);
     expect(botao('Mês seguinte').disabled).toBe(false);
   });

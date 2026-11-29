@@ -14,6 +14,7 @@ import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual
 import { emptyBellText } from '../../lib/notifications.js';
 import { fmtBRL } from '../../lib/format.js';
 import { TIPOS_VENDA } from '../../lib/comissoes/regras.js';
+import { monthText } from '../../lib/operacional/month.js';
 
 const TOM_DA_VARIACAO = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-white/70' };
 const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
@@ -184,11 +185,12 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOp
 }
 
 // A prévia da comissão do consultor (mockup das Comissões, tela 2): o painel
-// escuro com o total do mês até agora e as partes por venda e por meta, e a
-// lista "De onde vem", com as metas batidas primeiro e as vendas das mais novas
-// para as mais antigas. `comissao` é a pessoa do calcularComissoes.
+// escuro com o total do mês até agora e as partes por venda, por meta e de
+// descontos, e a lista "De onde vem", com as metas batidas primeiro, as vendas
+// das mais novas para as mais antigas e os descontos no fim. `comissao` é a
+// pessoa do calcularComissoes.
 const LINHAS_DA_PREVIA = 8;
-const reaisDe = (centavos) => fmtBRL(centavos / 100);
+const reaisDe = (centavos) => (centavos < 0 ? `−${fmtBRL(-centavos / 100)}` : fmtBRL(centavos / 100));
 const tipoDaVenda = (id) => TIPOS_VENDA.find((t) => t.id === id)?.label || 'Venda';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
@@ -217,6 +219,13 @@ export function InicioComissao({ comissao, nomeMes }) {
       regras: l.regras.map((r) => r.nome).join(' + '),
       valor: l.valor,
     })),
+    ...comissao.descontos.map((l) => ({
+      chave: l.chave,
+      titulo: l.cliente || 'Cliente',
+      sub: `Cancelada, vendida em ${monthText(l.mesDaVenda, { capitalized: false })}`,
+      regras: 'Desconto',
+      valor: -l.valor,
+    })),
   ];
   const mostradas = linhas.slice(0, LINHAS_DA_PREVIA);
   const resto = linhas.length - mostradas.length;
@@ -238,6 +247,9 @@ export function InicioComissao({ comissao, nomeMes }) {
           <div className="mt-4 flex flex-col gap-2.5">
             <Parte titulo="Por venda" valor={comissao.porVenda} detalhe={comissao.vendas.length ? plural(comissao.vendas.length, 'venda', 'vendas') : 'nenhuma venda ainda'} />
             <Parte titulo="Por meta batida" valor={comissao.porMeta} detalhe={comissao.metas.length ? plural(comissao.metas.length, 'meta batida', 'metas batidas') : 'nenhuma meta batida'} />
+            {comissao.descontoTotal > 0 && (
+              <Parte titulo="Descontos" valor={-comissao.descontoTotal} detalhe={plural(comissao.descontos.length, 'cancelamento', 'cancelamentos')} />
+            )}
           </div>
         </div>
       </section>
@@ -258,7 +270,7 @@ export function InicioComissao({ comissao, nomeMes }) {
                     <span className="block text-[12.5px] text-muted-foreground">{l.sub}</span>
                   </td>
                   <td className="hidden py-2.5 pr-3 text-[12.5px] text-muted-foreground sm:table-cell">{l.regras}</td>
-                  <td className="num whitespace-nowrap py-2.5 text-right font-semibold text-foreground">{reaisDe(l.valor)}</td>
+                  <td className={cn('num whitespace-nowrap py-2.5 text-right font-semibold', l.valor < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-foreground')}>{reaisDe(l.valor)}</td>
                 </tr>
               ))}
             </tbody>

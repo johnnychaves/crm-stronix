@@ -52,7 +52,7 @@ import { leadFunnelsOf } from '../../lib/crm/scope.js';
 function SettingsView({
   section, onSection, db, statuses, sources, usersList, appUser, tags, lossReasons,
   dores, funnels, modalities, planos, trialClassOptions, freepassTypes, units, metaWeekdays,
-  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba
+  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = ''
 }) {
   // Fonte de leads das Configurações (G1-flip): TODOS os buckets por query
   // própria em vez do prop global (que virou só 'ativo' no flip). As seções
@@ -217,7 +217,7 @@ function SettingsView({
           <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
         )}
         {secao === 'comissoes' && (
-          <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
+          <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} />
         )}
         {secao === 'modalidades' && (
           <SchedulingSection

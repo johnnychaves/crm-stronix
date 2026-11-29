@@ -180,6 +180,9 @@ export const METAS_PATH = 'stronix_metas';
 // stronix_config/comissoes (CONFIG_COMISSOES_ID).
 export const COMISSAO_REGRAS_PATH = 'stronix_comissao_regras';
 export const CONFIG_COMISSOES_ID = 'comissoes';
+// O fechamento do mês das Comissões: um documento por mês (AAAA-MM) e, dentro
+// dele, um por pessoa em pessoas/{userId}.
+export const COMISSAO_FECHAMENTOS_PATH = 'stronix_comissao_fechamentos';
 // Config "geral" da academia — doc único (singleton) sob este path.
 export const CONFIG_PATH = 'stronix_config';
 export const CONFIG_GENERAL_ID = 'general';

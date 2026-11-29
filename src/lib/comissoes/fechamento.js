@@ -1,0 +1,131 @@
+// O fechamento do mês das Comissões (spec 2026-11-29-comissoes, seções 4 e 5).
+// Puro: o que se grava no mês (stronix_comissao_fechamentos/AAAA-MM) e em cada
+// pessoa (.../pessoas/{userId}), a leitura de volta e a ficha do extrato em
+// PDF. A gravação mora em fechamentoWrites.js, que junta a academia e a hora do
+// servidor. As chaves são as que as regras do Firestore aceitam
+// (comissoesFechamentoRules.test.js).
+import { getSafeDateOrNull } from '../dates.js';
+import { fmtBRL } from '../format.js';
+import { monthText } from '../operacional/month.js';
+
+export const STATUS_FECHAMENTO = Object.freeze({ FECHADO: 'fechado', REABERTO: 'reaberto' });
+
+// Sem undefined e sem Date: o Firestore recusa o undefined, e as linhas da conta
+// guardam datas em texto.
+const limpo = (x) => JSON.parse(JSON.stringify(x ?? null));
+const lista = (x) => (Array.isArray(x) ? x : []);
+const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+const vazia = (userId) => ({ userId, vendas: [], metas: [], descontos: [], porVenda: 0, porMeta: 0, descontoTotal: 0, total: 0 });
+
+// O documento do mês, sem a academia e sem a hora (a gravação junta).
+export function fechamentoParaGravar({ mes, regras, config, appUser, reaberturas = [] }) {
+  return {
+    mes,
+    status: STATUS_FECHAMENTO.FECHADO,
+    regras: limpo(regras || []),
+    config: { quando: config?.quando ?? 'venda', canceladaDepois: config?.canceladaDepois ?? 'descontar' },
+    fechadoPorId: appUser?.id ?? null,
+    fechadoPorNome: appUser?.name ?? null,
+    reaberturas: limpo(reaberturas || []),
+  };
+}
+
+// O documento de uma pessoa, sem a academia e sem a hora.
+export function pessoaParaGravar({ mes, pessoa, nome, authUid }) {
+  return {
+    mes,
+    userId: pessoa.userId,
+    nome: nome || null,
+    authUid: authUid || null,
+    status: STATUS_FECHAMENTO.FECHADO,
+    vendas: limpo(lista(pessoa.vendas)),
+    metas: limpo(lista(pessoa.metas)),
+    descontos: limpo(lista(pessoa.descontos)),
+    porVenda: num(pessoa.porVenda),
+    porMeta: num(pessoa.porMeta),
+    descontoTotal: num(pessoa.descontoTotal),
+    total: num(pessoa.total),
+  };
+}
+
+// Quem ganha documento ao fechar: quem teve comissão, quem vende e está ativo
+// (com zero) e quem já tinha documento de um fechamento anterior (zerado, se
+// saiu da conta). Assim o consultor sempre sabe se o mês está fechado.
+export function pessoasDoFechamento({ resultado, vendedores = [], existentes = [], usersList = [] }) {
+  const pessoas = resultado?.pessoas || [];
+  const ids = [...new Set([...pessoas.map((p) => p.userId), ...vendedores.map((u) => u.id), ...existentes])].filter(Boolean);
+  return ids.map((id) => {
+    const u = (usersList || []).find((x) => x.id === id);
+    return { pessoa: pessoas.find((p) => p.userId === id) || vazia(id), nome: u?.name || null, authUid: u?.authUid || null };
+  });
+}
+
+// A leitura de volta.
+export function pessoaFechada(id, data) {
+  return {
+    userId: data?.userId || id,
+    mes: data?.mes || null,
+    nome: data?.nome || null,
+    status: data?.status === STATUS_FECHAMENTO.FECHADO ? STATUS_FECHAMENTO.FECHADO : STATUS_FECHAMENTO.REABERTO,
+    vendas: lista(data?.vendas),
+    metas: lista(data?.metas),
+    descontos: lista(data?.descontos),
+    porVenda: num(data?.porVenda),
+    porMeta: num(data?.porMeta),
+    descontoTotal: num(data?.descontoTotal),
+    total: num(data?.total),
+  };
+}
+
+export function fechamentoLido(data) {
+  if (!data) return null;
+  return {
+    status: data.status === STATUS_FECHAMENTO.FECHADO ? STATUS_FECHAMENTO.FECHADO : STATUS_FECHAMENTO.REABERTO,
+    fechadoPorNome: data.fechadoPorNome || null,
+    fechadoEm: getSafeDateOrNull(data.fechadoEm),
+    reaberturas: lista(data.reaberturas),
+  };
+}
+
+const reais = (c) => fmtBRL(c / 100);
+const dataCurta = (d) => (d ? d.toLocaleDateString('pt-BR') : '');
+const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+// As linhas do extrato, na ordem: metas, vendas e descontos. `tipoDe` dá o rótulo
+// do tipo de venda.
+export function linhasDoExtrato(pessoa, tipoDe) {
+  return [
+    ...pessoa.metas.map((l) => ({ id: l.chave, origem: l.nome, detalhe: 'Meta batida', regras: l.nome, valor: l.valor })),
+    ...pessoa.vendas.map((l) => ({
+      id: l.chave,
+      origem: l.cliente || 'Cliente',
+      detalhe: [tipoDe(l.tipoVenda), l.parcela || l.plano].filter(Boolean).join(' · '),
+      regras: (l.regras || []).map((r) => r.nome).join(' + '),
+      valor: l.valor,
+    })),
+    ...pessoa.descontos.map((l) => ({
+      id: l.chave,
+      origem: l.cliente || 'Cliente',
+      detalhe: `Cancelada, vendida em ${monthText(l.mesDaVenda, { capitalized: false })}`,
+      regras: 'Desconto',
+      valor: -l.valor,
+    })),
+  ];
+}
+
+// A ficha da folha do extrato (o ReportPrint dos Relatórios).
+export function fichaDoExtrato({ pessoa, mes, fechamento, academy, author, at }) {
+  const quem = fechamento?.fechadoPorNome ? ` por ${fechamento.fechadoPorNome}` : '';
+  return {
+    fields: [
+      { label: 'Consultor', value: pessoa.nome || 'Pessoa fora da equipe' },
+      { label: 'Mês', value: monthText(mes) },
+      { label: 'Por venda e meta', value: reais(pessoa.porVenda + pessoa.porMeta) },
+      { label: 'Total', value: reais(pessoa.total), note: pessoa.descontoTotal ? `com ${reais(pessoa.descontoTotal)} de descontos` : null },
+    ],
+    cutLine: null,
+    listNote: `Fechado em ${dataCurta(fechamento?.fechadoEm)}${quem}`,
+    generated: `Gerado pelo Stronilead em ${dataCurta(at)} às ${hhmm(at)}${author ? ` por ${author}` : ''}`,
+    academy: academy || '',
+  };
+}

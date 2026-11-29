@@ -138,6 +138,49 @@ describe('o total', () => {
     const medidas = [{ id: 'm1', tipo: 'faturamento', pessoas: [{ userId: 'bruno', alvo: 1, feito: 1 }] }];
     const r = conta([regra('toda', { fixoCentavos: 1000 }), regraLida('meta', { tipo: 'meta', nome: 'meta', metaTipo: 'faturamento', fixoCentavos: 50000 })], { medidas });
     expect(r.pessoas.map((p) => [p.userId, p.porVenda, p.porMeta, p.total])).toEqual([['bruno', 1000, 50000, 51000], ['ana', 2000, 0, 2000]]);
-    expect(comissaoDaPessoa(r, 'carla')).toEqual({ userId: 'carla', vendas: [], metas: [], porVenda: 0, porMeta: 0, total: 0 });
+    expect(comissaoDaPessoa(r, 'carla')).toEqual({ userId: 'carla', vendas: [], metas: [], descontos: [], porVenda: 0, porMeta: 0, descontoTotal: 0, total: 0 });
+  });
+});
+
+describe('o desconto da venda cancelada depois do fechamento', () => {
+  // Vendida em outubro e cancelada em novembro; outubro fechou com a linha dela
+  // congelada em R$ 60 para a Ana.
+  const cancelada = normalizeContracts([
+    { id: 'kc', leadId: 'lc', leadName: 'Rafael Lima', consultantId: 'ana', planId: 'start', planName: 'Clube+ Start', value: 1200, status: 'cancelado', cancelledAt: D(2026, 11, 10), createdAt: D(2026, 10, 15), startsAt: D(2026, 10, 15), endsAt: D(2027, 10, 15) },
+  ]);
+  const outubro = (status = 'fechado') => [{ mes: '2026-10', userId: 'ana', status, vendas: [{ chave: 'contrato:kc', valor: 6000 }] }];
+  const nov = (x = {}) => calcularComissoes({ regras: [regra('toda', { percentual: 1 })], config: VENDA, contratos: cancelada, anteriores: outubro(), mes: '2026-11', agora: AGORA, ...x });
+
+  it('desconta no mês do cancelamento o valor congelado, de quem recebeu, mesmo com a regra de hoje diferente', () => {
+    const ana = comissaoDaPessoa(nov(), 'ana');
+    expect(ana.descontos).toEqual([{
+      chave: 'desconto:kc', userId: 'ana', contratoId: 'kc', leadId: 'lc', cliente: 'Rafael Lima', plano: 'Clube+ Start',
+      mesDaVenda: '2026-10', quando: D(2026, 11, 10).toISOString(), valor: 6000,
+    }]);
+    expect(ana).toMatchObject({ porVenda: 0, descontoTotal: 6000, total: -6000 });
+  });
+
+  it('com "Manter", no recebimento, sem o mês fechado ou com ele reaberto, não há desconto', () => {
+    expect(nov({ config: { ...VENDA, canceladaDepois: 'manter' } }).pessoas).toEqual([]);
+    expect(nov({ config: RECEBIMENTO }).pessoas).toEqual([]);
+    expect(nov({ anteriores: [] }).pessoas).toEqual([]);
+    expect(nov({ anteriores: outubro('reaberto') }).pessoas).toEqual([]);
+  });
+
+  it('o cancelamento de outro mês não desconta aqui', () => {
+    expect(nov({ mes: '2026-12', agora: D(2026, 12, 20) }).pessoas).toEqual([]);
+  });
+
+  it('os meses fechados que a conta precisa ler', async () => {
+    const { mesesDosDescontos } = await import('../comissoes/calcular.js');
+    expect(mesesDosDescontos({ config: VENDA, contratos: cancelada, mes: '2026-11', agora: AGORA })).toEqual(['2026-10']);
+    expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: cancelada, mes: '2026-11', agora: AGORA })).toEqual([]);
+    expect(mesesDosDescontos({ config: VENDA, contratos: cancelada, mes: '2026-10', agora: AGORA })).toEqual([]);
+  });
+
+  it('o mês fechado congelado não muda: a linha do desconto vem do documento, não da conta de hoje', () => {
+    // A venda cancelada sai da conta de outubro feita hoje, mas o desconto usa o congelado.
+    expect(calcularComissoes({ regras: [regra('toda', { percentual: 1 })], config: VENDA, contratos: cancelada, mes: '2026-10', agora: AGORA }).pessoas).toEqual([]);
+    expect(comissaoDaPessoa(nov(), 'ana').descontoTotal).toBe(6000);
   });
 });

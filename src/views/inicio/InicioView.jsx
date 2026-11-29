@@ -28,7 +28,8 @@ import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.j
 import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
 import { useComissoes } from '../../hooks/useComissoes.js';
-import { calcularComissoes, comissaoDaPessoa } from '../../lib/comissoes/calcular.js';
+import { calcularComissoes, comissaoDaPessoa, mesesDosDescontos } from '../../lib/comissoes/calcular.js';
+import { usePessoasFechadas } from '../../hooks/usePessoasFechadas.js';
 import { QUANDO } from '../../lib/comissoes/regras.js';
 import { useClientesDoProfessor } from '../../hooks/useClientesDoProfessor.js';
 import { useFaltososDoProfessor } from '../../hooks/useFaltososDoProfessor.js';
@@ -171,13 +172,22 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
       return { id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: alvo > 0 ? feito / alvo : 0, batida: alvo > 0 && feito >= alvo };
     });
 
-  // A academia sem regra não mostra a prévia, e ela espera as regras e, no
-  // recebimento, os títulos pagos.
+  // Os descontos: os documentos do consultor nos meses fechados das vendas
+  // canceladas neste mês (as regras do Firestore deixam ler só o dele). O mês
+  // em andamento nunca está fechado, porque só fecha o mês que acabou.
+  const mesesDeDesconto = useMemo(
+    () => (consultor && cfgComissao ? mesesDosDescontos({ config: cfgComissao, contratos: normalizados, mes, agora: instante }) : []),
+    [consultor, cfgComissao, normalizados, mes, instante]
+  );
+  const anteriores = usePessoasFechadas({ db, meses: mesesDeDesconto, userId: appUser?.id, active: listenersActive && consultor });
+
+  // A academia sem regra não mostra a prévia, e ela espera as regras, os
+  // documentos dos descontos e, no recebimento, os títulos pagos.
   const comissao = useMemo(() => {
-    if (!consultor || !cfgComissao || !regrasComissao?.length || (precisaTitulos && titulos == null)) return null;
-    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, mes, agora: instante });
+    if (!consultor || !cfgComissao || !regrasComissao?.length || anteriores == null || (precisaTitulos && titulos == null)) return null;
+    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante });
     return comissaoDaPessoa(conta, appUser?.id);
-  }, [consultor, cfgComissao, regrasComissao, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id]);
+  }, [consultor, cfgComissao, regrasComissao, anteriores, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id]);
 
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;

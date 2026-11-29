@@ -119,7 +119,7 @@ function LinhaDaRegra({ regra, planos, usersList, aviso, onEditar }) {
   );
 }
 
-export function ComissoesSection({ db, appUser, planos, usersList, listenersActive = true }) {
+export function ComissoesSection({ db, appUser, planos, usersList, listenersActive = true, academy = '' }) {
   const toast = useToast();
   const { config, regras, erro } = useComissoes({ db, active: listenersActive });
   const agora = useMinuteClock();
@@ -226,6 +226,8 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
         <TabsContent value="mes">
           <ComissoesMes
             db={db}
+            appUser={appUser}
+            academy={academy}
             config={config}
             regras={regras}
             usersList={usersList}
