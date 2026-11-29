@@ -24,6 +24,7 @@ import { MetaFocoScreen } from '../components/dailygoal/foco/MetaFocoScreen.jsx'
 import { RitmoCard, SideCard, SideSection } from '../components/dailygoal/foco/FocoParts.jsx';
 import { AgendaHoje } from '../components/dailygoal/foco/AgendaHoje.jsx';
 import { RoutineCard } from '../components/dailygoal/RoutineCard.jsx';
+import { SuasMetasCard } from '../components/dailygoal/SuasMetasCard.jsx';
 import { OutcomePopover } from '../components/dailygoal/OutcomePopover.jsx';
 import { writeAppointmentOutcome, correctAppointmentOutcome } from '../lib/appointmentOutcome.js';
 import { planPromotion, correctableOutcome, consumedFields } from '../lib/outcomeCorrection.js';
@@ -1093,6 +1094,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
           <>
             <AgendaHoje rows={dayAgenda.rows} now={now} savingId={savingAgendaId} onMark={soOlhar ? null : markAgendaPresence} />
             <RitmoCard ritmo={ritmoMes} expected={expectedHits} volumeMonth={volumeMonth} />
+            {freepassOn && !soOlhar && <SuasMetasCard db={db} appUser={appUser} enabled={listenersActive} now={now} />}
             {isMetaParticipant(appUser) && (
               <RoutineCard db={db} appUser={appUser} enabled={listenersActive} now={now} metaWeekdays={metaWeekdays} />
             )}

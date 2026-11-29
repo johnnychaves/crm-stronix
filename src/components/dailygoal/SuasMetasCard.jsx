@@ -1,0 +1,67 @@
+// "Suas metas do mês", na lateral da Meta diária do consultor (spec
+// 2026-11-29-comissao-no-contrato-e-metas, "O acompanhamento"): só a parte da
+// pessoa em cada meta da academia em que ela está na divisão, com o anel e o
+// percentual. Só com o Stronix 2.0 e só na Meta da própria pessoa (quem monta
+// decide); sem meta para ela, o cartão não aparece. A medida é a mesma da tela
+// Metas da academia (medirMetas).
+import { useMemo } from 'react';
+import { cn } from '@/lib/utils';
+import { monthKeyOf, monthText } from '../../lib/operacional/month.js';
+import { normalizeContracts } from '../../lib/operacional/base.js';
+import { nomeDaMeta, valorTexto } from '../../lib/metas/metas.js';
+import { medirMetas, metasDaPessoa } from '../../lib/metas/medir.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
+import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
+import { Anel } from '../../views/settings/metas/metasGraficos.jsx';
+import { COR_BATIDA, COR_DA_META, pctTexto } from '../../views/settings/metas/metasVisual.js';
+
+export function SuasMetasCard({ db, appUser, enabled = true, now }) {
+  const mes = monthKeyOf(now || new Date());
+  const { metas } = useMetasDoMes({ db, mes, active: enabled });
+  const { contratos, planos } = useGeneralConfig();
+  const daPessoa = useMemo(
+    () => (metas || []).filter((m) => (m.divisao || []).some((d) => d.userId === appUser?.id)),
+    [metas, appUser?.id]
+  );
+  const precisaTitulos = daPessoa.some((m) => m.tipo === 'receita');
+  const titulos = useTitulosPagosDoMes({ db, mes, active: enabled && precisaTitulos });
+  // Os contratos só são normalizados com meta para a pessoa, e não a cada minuto do relógio.
+  const temMeta = daPessoa.length > 0;
+  const normalizados = useMemo(() => (temMeta ? normalizeContracts(contratos) : []), [temMeta, contratos]);
+  const minhas = useMemo(() => {
+    if (!temMeta || (precisaTitulos && titulos == null)) return [];
+    const medidas = medirMetas({ metas: daPessoa, mes, agora: now || new Date(), contratos: normalizados, titulos: titulos || [] });
+    return metasDaPessoa(medidas, appUser?.id);
+  }, [temMeta, daPessoa, precisaTitulos, titulos, mes, now, normalizados, appUser?.id]);
+
+  if (!minhas.length) return null;
+  return (
+    <section aria-labelledby="meta-suas-metas" className="rounded-2xl border border-border bg-card px-4 py-3.5 shadow-card">
+      <div className="flex items-baseline justify-between gap-2.5">
+        <h3 id="meta-suas-metas" className="font-display text-[14px] font-bold tracking-[-0.01em]">Suas metas do mês</h3>
+        <span className="text-[12px] text-muted-foreground">{monthText(mes)}</span>
+      </div>
+      <ul className="mt-3 flex flex-col gap-3">
+        {minhas.map((m) => {
+          const { feito, alvo } = m.parte;
+          const pct = alvo > 0 ? feito / alvo : 0;
+          const bateu = alvo > 0 && feito >= alvo;
+          return (
+            <li key={m.id} className="flex items-center gap-3">
+              <Anel pct={pct} cor={bateu ? COR_BATIDA : COR_DA_META[m.tipo]} size={38} stroke={5}>
+                <span className="num text-[9.5px] font-bold">{pctTexto(pct)}</span>
+              </Anel>
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold">{nomeDaMeta(m, planos)}</p>
+                <p className={cn('num text-[12px]', bateu ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
+                  {bateu ? 'Sua parte foi batida: ' : ''}{valorTexto(m.tipo, feito)} de {valorTexto(m.tipo, alvo)}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

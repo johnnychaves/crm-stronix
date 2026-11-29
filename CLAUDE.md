@@ -658,8 +658,8 @@ O gestor monta as metas do mês da academia em Configurações → Administrativ
 
 - **Os PRs:**
   - o PR 2 (`2026-11-29-metas-02-dados-e-configuracao.md`) trouxe os dados, a regra, o item no trilho, a lista do mês e o editor;
-  - o PR 1, a comissão no contrato, espera o merge do Financeiro (PR 2), porque os dois mexem na venda;
-  - o PR 3 traz o acompanhamento: o `medir.js`, os anéis, o painel com a curva e o ranking, os efeitos, a meta escolhida no endereço e o cartão do consultor na Meta diária.
+  - o PR 1 trouxe a comissão no contrato (ver a tela Contratos);
+  - o PR 3 (`2026-11-29-metas-03-acompanhamento.md`) trouxe o acompanhamento: o `medir.js`, a lista com os anéis, o painel com a curva e o ranking, os efeitos, a meta escolhida no endereço e o cartão do consultor na Meta diária.
 - **A conta mora em `src/lib/metas/metas.js`**, pura (só importa `format.js`, `operacional/month.js` e `acesso.js`):
   - **Tipos:** `TIPOS_META` (faturamento, receita, alunos e vendas_contrato) e `ehDinheiro`.
   - **Textos:** `nomeDaMeta` ("Vendas Clube+ Start"), `valorTexto` e `alvoTexto` ("R$ 60.000,00", "600 alunos", "20 vendas").
@@ -678,18 +678,31 @@ O gestor monta as metas do mês da academia em Configurações → Administrativ
 
   O `metasRules.test.js` chama as gravações e compara as chaves com a regra: mudou a gravação, mude a regra e publique no console antes do merge.
 - **Leitura:** o `useMetasDoMes`, preso ao portão de ociosidade, devolve `{ metas, erro }`, com `metas` null enquanto carrega. O estado leva o mês junto, para a troca de mês não mostrar as metas do anterior. O mês anterior só é lido com o mês aberto vazio, para o "Copiar de outubro".
-- **O mês no endereço:** `mes=AAAA-MM`, na tabela `settings` do `screenParams` (campo `mesMetas`), conferido contra o `ctx.currentKey`. Ausente é o mês atual, que não se escreve, e o mês vale de 12 meses para trás a 12 para a frente. As setas param nas pontas.
+- **O mês e a meta no endereço:** `mes=AAAA-MM`, na tabela `settings` do `screenParams` (campo `mesMetas`), conferido contra o `ctx.currentKey`. Ausente é o mês atual, que não se escreve, e o mês vale de 12 meses para trás a 12 para a frente. As setas param nas pontas e esquecem a meta escolhida. A meta escolhida é `meta=<id>` (campo `metaEscolhida`), conferida contra o `ctx.metaIds`, as metas do mês já lidas; ausente ou de outro mês, vale a primeira.
+- **A medida** (`src/lib/metas/medir.js`, puro, com `medirMetas`, `janelaDoMes`, `metasDaPessoa`, `faltaTexto` e `pilulaDaMeta`). Recebe os contratos já passados pelo `normalizeContracts` e os títulos pagos do mês, e devolve por meta o `feito`, o `pct`, o `batida`, o `ritmo`, o `porDia` e as `pessoas` da divisão, do maior percentual para o menor. Dinheiro em centavos.
+  - **Faturamento:** o valor de cada venda do mês vezes o `percentualMeta` da `comissaoRegra` (100% sem ela), pela data da venda (`saleMoment`, como o Gerencial), sem a importada e sem a que nunca valeu. Por pessoa, o `consultantId` do contrato.
+  - **Receita:** o `recebimento.valorCentavos` dos títulos `pago` com `recebimento.data` no mês (no mês em andamento, até hoje), pelo vendedor do contrato do título.
+  - **Alunos ativos:** as pessoas com contrato vigente no instante (agora, ou o fim do mês fechado; zero no mês futuro), pelo `contractStateAt` do Operacional. O trancado não conta. Por pessoa, o vendedor do contrato vigente mais recente. Conta pelos contratos, e não pela lista de Clientes.
+  - **Vendas de um contrato:** as vendas do mês daquele `planId`, com as mesmas exclusões do faturamento.
+  - **O ritmo** só existe no mês em andamento e fora de Alunos ativos: o feito dividido pelo dia de hoje, vezes os dias do mês. O `porDia` (o acumulado do dia 1 até hoje, ou até o fim do mês fechado) só existe no faturamento e na receita.
+  - **A pílula** (`pilulaDaMeta`): "Meta batida"; no mês futuro, "O mês ainda não começou"; no mês fechado, "Fechou em 83% da meta"; com ritmo, "No ritmo de bater: …" em verde ou "No ritmo, fecha em …" em âmbar; em Alunos ativos, "Faltam …", verde a partir de 95%. O percentual escrito é arredondado para baixo (`pctTexto`), para 99,6% não virar "100%" sem bater.
+- **Leitura do acompanhamento:** os contratos vêm do `useGeneralConfig()` (a coleção inteira que o App já assina), sem consulta nova. Os títulos vêm do `useTitulosPagosDoMes` (`recebimento.data` entre o dia 1 e o dia 31 do mês, preso ao portão de ociosidade), e só quando o mês tem meta de receita. É um intervalo num campo só, que usa o índice automático do Firestore: **não há índice novo**, e o `firestore.indexes.json` não mudou (o console recusa índice composto de um campo só). A leitura dos títulos e das metas pelo consultor já é aceita pelas regras de antes (`stronix_titulos` e `stronix_metas` leem todos da academia com o módulo, menos o professor), então **nenhuma regra mudou**.
 - **A tela** (`src/views/settings/metas/`):
-  - **`MetasSection`:** o cabeçalho com o mês, as setas e o "Configurar metas" e, até o PR 3, a lista simples das metas do mês (nome, alvo e quem divide).
+  - **`MetasSection`:** o cabeçalho com o mês, as setas e o "Configurar metas" e, embaixo, a proposta B do mockup: a lista à esquerda (`MetasLista`, um botão com `aria-pressed` por meta, com o anel de 44 px, o percentual, o nome e "Faltam …" ou "Batida") e o painel escuro da meta escolhida à direita (`MetaPainel`).
+  - **`MetaPainel`:** o nome e a linha do mês ("Até o dia 29 de 30", "Mês fechado", "Clientes ativos agora"), o anel de 110 px, o número que sobe contando (o valor final em `sr-only`), o "de …", a pílula, a curva do mês (`CurvaDoMes`, só no faturamento e na receita, com a linha da meta, o caminho para bater, o tracejado do ritmo e o ponto de hoje) e o ranking "Por consultor" quando há divisão. A key é o mês e a meta, então trocar de meta refaz os efeitos.
+  - **Os efeitos** moram no `index.css`: `metas-desenha` (a curva se desenha, com `pathLength=1`), `metas-enche` (o anel parte do vazio até o `stroke-dashoffset` do próprio círculo), `metas-aparece` (a área e o tracejado do ritmo depois da curva), `metas-pulsa` (o ponto de hoje) e `metas-brilho` (o reflexo da meta batida, no `::after`). Todos estão no bloco do movimento reduzido, que o `movimentoReduzido.test.js` cobra. O número que conta é o `useContagem` (`src/hooks/useContagem.js`), que só anima com `matchMedia` e sem movimento reduzido; senão devolve o valor direto.
+  - **`metasGraficos.jsx`:** o `Anel` e a `CurvaDoMes`, que o cartão da Meta diária também usa.
   - **`ConfigurarMetas`:** um diálogo só, com dois modos.
     - **A lista:** "Metas de novembro", o Editar de cada meta, o "+ Nova meta" e o "Copiar de outubro", que só aparece com o mês vazio e o anterior com metas.
     - **O editor em três passos:** a barra dos passos, "Passo N de 3" e uma pergunta por tela. Primeiro, os quatro cartões, um grupo de rádio, e com Vendas de um contrato a lista dos contratos à venda. Depois, o campo grande, com "R$" no dinheiro. Por fim, a divisão, com "Dividir igual", "Não dividir", um campo por consultor e a soma ("igual à meta", "faltam … para a meta" ou "passa … da meta").
     - **Rodapé:** diz o que falta (`role="status"`) e trava o Continuar e o Salvar. A cada passo, o foco vai para a pergunta.
-  - **`metasVisual.js`:** o ícone e a cor de cada tipo.
+  - **`metasVisual.js`:** o ícone e a cor de cada tipo, a cor do anel e da curva no claro e no escuro (`COR_DA_META`, `COR_NO_ESCURO`, `COR_BATIDA`) e o `pctTexto`.
+- **O cartão "Suas metas do mês"** (`src/components/dailygoal/SuasMetasCard.jsx`) fica na lateral da Meta diária, logo abaixo do Ritmo do mês, só com o Stronix 2.0 e só na Meta da própria pessoa (`freepassOn && !soOlhar`, na `DailyGoalView`). Mostra só as metas do mês em que a pessoa está na divisão, com a parte dela (anel, percentual e "R$ X de R$ Y"); sem nenhuma, o cartão não aparece. A medida é a mesma da tela (`medirMetas` e `metasDaPessoa`), e os contratos só são normalizados quando há meta para a pessoa.
 - **Em aberto:**
   - remover uma meta do mês (a spec não pede);
-  - os atalhos de comparação do passo 2 (o resultado do mês anterior, a média de 3 meses e +10%) e o anel de cada meta, que precisam do `medir.js` e ficam para o PR 3.
-- **Testes:** `metas.test.js`, `metasRules.test.js`, `metasSection.behavior.test.js` (jsdom), `settingsRail.test.js` e `screenParams.test.js`.
+  - os atalhos de comparação do passo 2 do editor (o resultado do mês anterior, a média de 3 meses e +10%), que agora podem sair do `medir.js`;
+  - o ranking da tela e o cartão do consultor contam as vendas pelo `consultantId` do contrato, e o contrato que não tem esse campo fica fora das partes, mas dentro do total.
+- **Testes:** `metas.test.js`, `medir.test.js`, `metasRules.test.js`, `metasSection.behavior.test.js`, `metasAcompanhamento.behavior.test.js` e `suasMetasCard.behavior.test.js` (jsdom), `settingsRail.test.js`, `screenParams.test.js` e `movimentoReduzido.test.js`.
 
 ## Linha do tempo da ficha
 
