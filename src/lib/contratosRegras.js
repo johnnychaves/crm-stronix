@@ -69,15 +69,13 @@ export function regraDeComissao(plano) {
 // importados e os das academias sem o módulo), vale o padrão: 100% na meta.
 export const comissaoDoContrato = (contrato) => regraDeComissao(contrato?.comissaoRegra);
 
-const reaisDaComissao = (centavos) => (centavos % 100 === 0
-  ? `R$ ${(centavos / 100).toLocaleString('pt-BR')}`
-  : `R$ ${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-
-// A coluna Comissão: "R$ 30 + 50% na meta", "100% na meta" ou "Não gera".
+// A coluna Comissão: "50% na meta" ou "Não gera". O valor por venda mora nas
+// regras de Comissões desde a spec 2026-11-29-comissoes, e o campo antigo do
+// plano só serve à migração (regrasDaMigracao).
 export function comissaoTexto(regra) {
   const meta = `${regra.percentualMeta}% na meta`;
   if (!regra.geraComissao) return regra.percentualMeta === 100 ? 'Não gera' : `Não gera, ${meta}`;
-  return regra.comissaoPorVendaCentavos > 0 ? `${reaisDaComissao(regra.comissaoPorVendaCentavos)} + ${meta}` : meta;
+  return meta;
 }
 
 export const parcelamentoTexto = (n) => (n > 1 ? `Em até ${n}x no cartão` : 'À vista');
@@ -101,7 +99,6 @@ export function rascunhoDoPlano(plano) {
     parcelaPermite: parcelas > 1,
     parcelas: parcelas > 1 ? String(parcelas) : '',
     geraComissao: comissao.geraComissao,
-    comissao: comissao.comissaoPorVendaCentavos > 0 ? valorToInput(comissao.comissaoPorVendaCentavos / 100) : '',
     percentualMeta: String(comissao.percentualMeta),
   };
 }
@@ -129,10 +126,6 @@ export function problemaDoContrato(d, planos) {
   if (d.parcelaPermite && !inteiroEntre(d.parcelas, PARCELAS_MIN, PARCELAS_MAX)) {
     return { field: 'parcelas', message: `O parcelamento vai de ${PARCELAS_MIN}x a ${PARCELAS_MAX}x.` };
   }
-  if (d.geraComissao && !vazio(d.comissao)) {
-    const c = parseValorBRL(d.comissao);
-    if (c == null || c < 0) return { field: 'comissao', message: 'Informe a comissão em reais, ou deixe vazio.' };
-  }
   if (inteiroEntre(d.percentualMeta, 0, 100) == null) return { field: 'percentualMeta', message: 'O percentual da meta vai de 0 a 100.' };
   return null;
 }
@@ -150,8 +143,9 @@ export function planoDoRascunho(d) {
       ? { permite: true, maxDias: inteiroEntre(d.trancaDias, 1, TRANCA_MAX_DIAS), maxVezes: inteiroEntre(d.trancaVezes, 1, TRANCA_MAX_VEZES) }
       : { permite: false, maxDias: null, maxVezes: null },
     parcelasCartao: d.parcelaPermite ? Number(d.parcelas) : 1,
+    // Sem comissaoPorVendaCentavos: a gravação é com merge, e o valor antigo
+    // fica no plano até a migração das Comissões levá-lo para uma regra.
     geraComissao: d.geraComissao !== false,
-    comissaoPorVendaCentavos: d.geraComissao !== false && !vazio(d.comissao) ? Math.round(parseValorBRL(d.comissao) * 100) : 0,
     percentualMeta: Number(d.percentualMeta),
   };
 }

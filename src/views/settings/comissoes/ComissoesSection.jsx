@@ -1,0 +1,219 @@
+// Configurações → Administrativo → Comissões, só com o Stronix 2.0 (spec
+// 2026-11-29-comissoes, seção 1; mockup tela 1). O gestor escolhe quando a
+// venda conta e monta as regras: por venda e por meta batida. As regras que
+// pegam a mesma venda somam, e a tela avisa com um exemplo. Na primeira vez que
+// a seção abre, a "Comissão por venda" dos contratos vira regra
+// (migrarComissaoDosContratos), uma vez só. A conta da comissão é do PR 2.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, FileText, Plus, Receipt, Repeat, RotateCcw, Target, TrendingUp, UserPlus } from 'lucide-react';
+import { cn } from '../../../lib/utils.js';
+import { monthKeyOf, monthText } from '../../../lib/operacional/month.js';
+import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
+import {
+  CANCELADA, QUANDO, TIPOS_REGRA, avisoDaRegraDeMeta, filtrosDaRegraTexto, sobreposicoes, subtituloDaRegra, valorDaRegraTexto,
+} from '../../../lib/comissoes/regras.js';
+import { gravarConfigComissoes, migrarComissaoDosContratos } from '../../../lib/comissoes/comissoesWrites.js';
+import { useComissoes } from '../../../hooks/useComissoes.js';
+import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
+import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
+import { useToast } from '../../../contexts/ToastContext.jsx';
+import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
+import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
+import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
+import { RegraGaveta } from './RegraGaveta.jsx';
+
+const CARTAO = 'rounded-2xl border border-border bg-card shadow-card';
+const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
+const AVISO = 'flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200';
+
+// O ícone de traço da linha, pelo tipo da regra.
+function IconeDaRegra({ regra }) {
+  const p = { size: 19, strokeWidth: 1.7, 'aria-hidden': true };
+  if (regra.tipo === TIPOS_REGRA.META) return <Target {...p} />;
+  if (regra.origemPlanoId) return <FileText {...p} />;
+  switch (regra.tiposVenda.length === 1 ? regra.tiposVenda[0] : null) {
+    case 'nova': return <UserPlus {...p} />;
+    case 'renovacao': return <Repeat {...p} />;
+    case 'retorno': return <RotateCcw {...p} />;
+    case 'upgrade': return <TrendingUp {...p} />;
+    default: return <Receipt {...p} />;
+  }
+}
+
+function Segmento({ rotulo, value, onChange, opcoes, disabled }) {
+  return (
+    <RadioGroup value={value} onValueChange={onChange} disabled={disabled} aria-label={rotulo} className="inline-flex flex-wrap gap-[3px] rounded-[11px] bg-muted p-[3px]">
+      {opcoes.map(([id, texto]) => (
+        <RadioGroupOption
+          key={id}
+          value={id}
+          className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold', value === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
+        >
+          {texto}
+        </RadioGroupOption>
+      ))}
+    </RadioGroup>
+  );
+}
+
+function QuandoConta({ config, onCampo }) {
+  const naVenda = config?.quando !== QUANDO.RECEBIMENTO;
+  return (
+    <section className={cn(CARTAO, 'p-5')}>
+      <h3 className="mb-3 font-display text-[16px] font-bold text-foreground">Quando a venda conta</h3>
+      <Segmento
+        rotulo="Quando a venda conta"
+        value={config?.quando ?? QUANDO.VENDA}
+        onChange={(v) => onCampo('quando', v)}
+        disabled={!config}
+        opcoes={[[QUANDO.VENDA, 'Na venda'], [QUANDO.RECEBIMENTO, 'No recebimento']]}
+      />
+      {naVenda ? (
+        <>
+          <p className={HINT}>A comissão nasce no mês da venda, pela data da venda. Cancelada antes do fechamento, sai sozinha.</p>
+          <p className="mb-1.5 mt-4 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Cancelada depois do fechamento</p>
+          <Segmento
+            rotulo="Cancelada depois do fechamento"
+            value={config?.canceladaDepois ?? CANCELADA.DESCONTAR}
+            onChange={(v) => onCampo('canceladaDepois', v)}
+            disabled={!config}
+            opcoes={[[CANCELADA.DESCONTAR, 'Descontar no mês seguinte'], [CANCELADA.MANTER, 'Manter']]}
+          />
+          <p className={HINT}>
+            {config?.canceladaDepois === CANCELADA.MANTER
+              ? 'A comissão do mês fechado fica como está.'
+              : 'A comissão que a venda tinha gerado sai do mês seguinte.'}
+          </p>
+        </>
+      ) : (
+        <p className={HINT}>A comissão nasce a cada parcela recebida, proporcional ao que entrou. O que não foi recebido não paga, e o cancelamento não gera desconto.</p>
+      )}
+    </section>
+  );
+}
+
+function LinhaDaRegra({ regra, planos, usersList, aviso, onEditar }) {
+  return (
+    <li className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-border py-3 first:border-t-0 sm:grid-cols-[40px_minmax(0,1fr)_auto_auto]">
+      <span className="grid size-10 place-items-center rounded-xl border border-border bg-muted text-muted-foreground">
+        <IconeDaRegra regra={regra} />
+      </span>
+      <div className="min-w-0">
+        <b className="block truncate text-[14px] font-semibold text-foreground">{regra.nome}</b>
+        <small className="text-[12.5px] text-muted-foreground">{subtituloDaRegra(regra)}</small>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {filtrosDaRegraTexto(regra, { planos, usersList }).map((t) => (
+            <span key={t} className="inline-flex h-[22px] items-center rounded-[7px] bg-muted px-2 text-[12px] text-slate-700 dark:text-slate-300">{t}</span>
+          ))}
+        </div>
+        {aviso && <p className="mt-1.5 text-[12.5px] text-amber-800 dark:text-amber-300">{aviso}</p>}
+      </div>
+      <div className="num whitespace-nowrap text-right font-display text-[17px] font-bold text-foreground">{valorDaRegraTexto(regra)}</div>
+      <SettingsBtn onClick={onEditar} aria-label={`Editar ${regra.nome}`}>Editar</SettingsBtn>
+    </li>
+  );
+}
+
+export function ComissoesSection({ db, appUser, planos, usersList, listenersActive = true }) {
+  const toast = useToast();
+  const { config, regras, erro } = useComissoes({ db, active: listenersActive });
+  const agora = useMinuteClock();
+  const mes = monthKeyOf(agora);
+  const temMeta = (regras || []).some((r) => r.tipo === TIPOS_REGRA.META);
+  const { metas } = useMetasDoMes({ db, mes, active: listenersActive && temMeta });
+  const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
+  const pares = useMemo(() => sobreposicoes(regras || [], planos), [regras, planos]);
+  // null fechado; { regra: null } é regra nova.
+  const [gaveta, setGaveta] = useState(null);
+  const [erroMigracao, setErroMigracao] = useState(false);
+
+  // A migração roda uma vez por montagem, quando a configuração chega sem a
+  // marca. A transação lê a marca de novo, então outra aba não duplica.
+  const migrou = useRef(false);
+  useEffect(() => {
+    if (!db || !config || config.migrado || migrou.current) return;
+    migrou.current = true;
+    migrarComissaoDosContratos({ db, appUser })
+      .then((n) => { if (n > 0) toast.success(n === 1 ? 'A comissão por venda de 1 contrato virou regra.' : `A comissão por venda de ${n} contratos virou regra.`); })
+      .catch((e) => { console.error(e); setErroMigracao(true); });
+  }, [db, config, appUser, toast]);
+
+  const gravarCampo = (campo, valor) => {
+    gravarConfigComissoes({ db, campo, valor, appUser }).catch((e) => {
+      console.error(e);
+      toast.error('Não foi possível salvar. Tente de novo.');
+    });
+  };
+
+  const mesTexto = monthText(mes, { capitalized: false });
+  const total = regras?.length ?? 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <SettingsSectionHeader
+        title="Comissões"
+        hint="As regras da academia. Cada venda e cada meta batida passa por elas, e o que se aplica soma."
+      >
+        <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => setGaveta({ regra: null })} disabled={regras == null}>
+          Nova regra
+        </SettingsBtn>
+      </SettingsSectionHeader>
+
+      {erroMigracao && (
+        <p className={AVISO} role="status">
+          <AlertTriangle size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
+          Não deu para trazer a comissão por venda dos contratos. Recarregue a página para tentar de novo.
+        </p>
+      )}
+
+      <QuandoConta config={config} onCampo={gravarCampo} />
+
+      <section className={cn(CARTAO, 'px-5 pb-4 pt-5')}>
+        <h3 className="mb-2 flex items-center justify-between font-display text-[16px] font-bold text-foreground">
+          Regras
+          {regras && <span className="font-sans text-[13px] font-medium text-muted-foreground">{total === 1 ? '1 regra' : `${total} regras`}</span>}
+        </h3>
+        {erro ? (
+          <EmptyState>Não deu para ler as comissões. Recarregue a página.</EmptyState>
+        ) : regras == null ? (
+          <EmptyState>Carregando as regras…</EmptyState>
+        ) : total === 0 ? (
+          <EmptyState>Nenhuma regra ainda. Crie a primeira em “Nova regra”.</EmptyState>
+        ) : (
+          <ul>
+            {regras.map((r) => (
+              <LinhaDaRegra
+                key={r.id}
+                regra={r}
+                planos={planos}
+                usersList={usersList}
+                aviso={avisoDaRegraDeMeta(r, metas, mesTexto, planos)}
+                onEditar={() => setGaveta({ regra: r })}
+              />
+            ))}
+          </ul>
+        )}
+        {pares.length > 0 && (
+          <div className={cn(AVISO, 'mt-3')}>
+            <AlertTriangle size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
+            <div className="flex flex-col gap-1">
+              {pares.slice(0, 3).map((p) => <span key={p.ids.join(':')}>{p.texto}</span>)}
+              {pares.length > 3 && <span>E mais {pares.length - 3} pares de regras que pegam a mesma venda.</span>}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {gaveta && (
+        <RegraGaveta
+          db={db}
+          regra={gaveta.regra}
+          planos={planos}
+          vendedores={vendedores}
+          appUser={appUser}
+          onClose={() => setGaveta(null)}
+        />
+      )}
+    </div>
+  );
+}

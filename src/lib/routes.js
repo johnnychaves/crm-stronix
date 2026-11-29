@@ -53,6 +53,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   modalidades: 'modalidades',
   // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas).
   metas: 'metas',
+  // Comissões (spec 2026-11-29-comissoes).
+  comissoes: 'comissoes',
   tags: 'etiquetas',
   sources: 'origens',
   loss: 'perdas',

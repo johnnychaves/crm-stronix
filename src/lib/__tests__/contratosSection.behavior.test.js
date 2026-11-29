@@ -83,7 +83,8 @@ describe('tabela de Contratos', () => {
     expect(l[0]).toContain('Em até 12x no cartão');
     expect(l[0]).toContain('100% na meta');
     expect(l[1]).toContain('Flex Pilates');
-    expect(l[1]).toContain('R$ 30 + 50% na meta');
+    expect(l[1]).toContain('50% na meta');
+    expect(l[1]).not.toContain('R$ 30');
     expect(l[1]).toContain('Sem limite');
     expect(l[1]).toContain('À vista');
     expect(l[2]).toContain('Start antigo');
@@ -147,18 +148,21 @@ describe('gaveta', () => {
     expect(payload).toMatchObject({
       name: 'Clube+ Move', value: 2388, durationMonths: 12, tipo: 'sem_recorrencia',
       trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12, active: true,
-      geraComissao: true, comissaoPorVendaCentavos: 0, percentualMeta: 100,
+      geraComissao: true, percentualMeta: 100,
     });
     expect(gaveta()).toBeNull();
   });
 
-  it('a comissão e o percentual da meta, e sem comissão o campo some e grava 0', async () => {
+  // O valor por venda mora nas regras de Comissões (spec 2026-11-29-comissoes):
+  // a gaveta não tem mais o campo e não grava a chave.
+  it('o percentual da meta e o Gera comissão, sem o campo de comissão por venda', async () => {
     await montar();
     await clicar(botao('Novo contrato'));
     await digitar(campo('Nome'), 'Clube+ Flow');
     await digitar(campo('Duração (meses)'), '12');
     await digitar(campo('Valor total (R$)'), '2.988,00');
-    await digitar(campo('Comissão por venda (R$)'), '30');
+    expect(campo('Comissão por venda (R$)')).toBeNull();
+    expect(gaveta().textContent).toContain('Quanto cada venda paga fica nas regras, em Comissões.');
     await digitar(campo('Entra para a meta (%)'), '50');
     expect(gaveta().textContent).toContain('Com 50%, uma venda de R$ 2.988,00 soma R$ 1.494,00 para a meta de faturamento.');
     await digitar(campo('Entra para a meta (%)'), '150');
@@ -167,10 +171,11 @@ describe('gaveta', () => {
     expect(grava.gravarContrato).not.toHaveBeenCalled();
     await digitar(campo('Entra para a meta (%)'), '50');
     await clicar(gaveta().querySelector('[role="switch"][aria-label="Gera comissão"]'));
-    expect(campo('Comissão por venda (R$)')).toBeNull();
     expect(gaveta().textContent).toContain('A venda deste contrato não conta para comissão.');
     await clicar(botao('Salvar'));
-    expect(grava.gravarContrato.mock.calls[0][1].payload).toMatchObject({ geraComissao: false, comissaoPorVendaCentavos: 0, percentualMeta: 50 });
+    const { payload } = grava.gravarContrato.mock.calls[0][1];
+    expect(payload).toMatchObject({ geraComissao: false, percentualMeta: 50 });
+    expect(payload).not.toHaveProperty('comissaoPorVendaCentavos');
   });
 
   it('não salva sem nome e diz o que falta', async () => {

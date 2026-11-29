@@ -16,6 +16,7 @@ import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
 import { ContratosSection } from './contratos/ContratosSection.jsx';
 import { MetasSection } from './metas/MetasSection.jsx';
+import { ComissoesSection } from './comissoes/ComissoesSection.jsx';
 import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
@@ -214,6 +215,9 @@ function SettingsView({
         )}
         {secao === 'metas' && (
           <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
+        )}
+        {secao === 'comissoes' && (
+          <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
         )}
         {secao === 'modalidades' && (
           <SchedulingSection
