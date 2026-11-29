@@ -156,7 +156,7 @@ export function regraParaGravar(d) {
 }
 
 // "R$ 30" ou "R$ 30,50".
-const reais = (centavos) => (centavos % 100 === 0
+export const reais = (centavos) => (centavos % 100 === 0
   ? `R$ ${(centavos / 100).toLocaleString('pt-BR')}`
   : `R$ ${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const pctTexto = (p) => `${String(Math.round(p * 100) / 100).replace('.', ',')}%`;

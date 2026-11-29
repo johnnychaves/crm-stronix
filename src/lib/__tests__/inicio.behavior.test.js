@@ -11,6 +11,8 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
+// A prévia da comissão tem teste próprio (inicioComissao.behavior.test.js).
+vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: null, erro: false }) }));
 vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: ({ professorId }) => (professorId ? m.turma : null) }));
 vi.mock('../../hooks/useFaltososDoProfessor.js', () => ({ useFaltososDoProfessor: ({ professorId }) => ({ estados: professorId ? m.faltosos : [], leadsById: new Map() }) }));
 vi.mock('../../hooks/useAulasDeHojeDoProfessor.js', () => ({ useAulasDeHojeDoProfessor: ({ professorId }) => (professorId ? m.aulas : []) }));

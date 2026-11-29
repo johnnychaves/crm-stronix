@@ -1,6 +1,7 @@
 // As partes do Início (spec 2026-11-29-inicio; mockup proposta A · Painel, card
 // "Faixa escura"): o card escuro com os três números, as metas em anéis, o
-// bloco "Sua turma hoje" do professor e as notificações do sino. Só desenho:
+// bloco "Sua turma hoje" do professor, as notificações do sino e a prévia da
+// comissão do consultor (spec 2026-11-29-comissoes, seção 3). Só desenho:
 // os números chegam prontos da InicioView. Os efeitos (inicio-sobe,
 // inicio-desliza, metas-desenha, metas-enche e metas-brilho) moram no
 // index.css e param com o movimento reduzido.
@@ -11,6 +12,8 @@ import { NotificationRow } from '../../components/layout/NotificationBell.jsx';
 import { Anel } from '../settings/metas/metasGraficos.jsx';
 import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual.js';
 import { emptyBellText } from '../../lib/notifications.js';
+import { fmtBRL } from '../../lib/format.js';
+import { TIPOS_VENDA } from '../../lib/comissoes/regras.js';
 
 const TOM_DA_VARIACAO = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-white/70' };
 const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
@@ -177,5 +180,92 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOp
       )}
       {resto > 0 && <p className="mt-2 text-[12px] text-muted-foreground">Mais {resto} {resto === 1 ? 'aviso' : 'avisos'} no sino, no alto da tela.</p>}
     </section>
+  );
+}
+
+// A prévia da comissão do consultor (mockup das Comissões, tela 2): o painel
+// escuro com o total do mês até agora e as partes por venda e por meta, e a
+// lista "De onde vem", com as metas batidas primeiro e as vendas das mais novas
+// para as mais antigas. `comissao` é a pessoa do calcularComissoes.
+const LINHAS_DA_PREVIA = 8;
+const reaisDe = (centavos) => fmtBRL(centavos / 100);
+const tipoDaVenda = (id) => TIPOS_VENDA.find((t) => t.id === id)?.label || 'Venda';
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+// Uma parte da prévia numa linha, com o valor à direita: o painel é estreito, e
+// dois cartões lado a lado quebravam o valor em duas linhas.
+function Parte({ titulo, valor, detalhe }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-[14px] border border-white/12 bg-white/[0.08] px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-[12.5px] font-semibold text-white/70">{titulo}</p>
+        <p className="text-[12.5px] text-white/75">{detalhe}</p>
+      </div>
+      <p className="num whitespace-nowrap font-display text-[20px] font-bold leading-none">{reaisDe(valor)}</p>
+    </div>
+  );
+}
+
+export function InicioComissao({ comissao, nomeMes }) {
+  const contado = useContagem(comissao.total);
+  const linhas = [
+    ...comissao.metas.map((l) => ({ chave: l.chave, titulo: l.nome, sub: 'Você bateu a sua parte da meta', regras: l.nome, valor: l.valor })),
+    ...comissao.vendas.map((l) => ({
+      chave: l.chave,
+      titulo: l.cliente || 'Cliente',
+      sub: [tipoDaVenda(l.tipoVenda), l.parcela || l.plano].filter(Boolean).join(' · '),
+      regras: l.regras.map((r) => r.nome).join(' + '),
+      valor: l.valor,
+    })),
+  ];
+  const mostradas = linhas.slice(0, LINHAS_DA_PREVIA);
+  const resto = linhas.length - mostradas.length;
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+      <section
+        aria-labelledby="inicio-comissao"
+        className="inicio-sobe relative overflow-hidden rounded-[22px] bg-[radial-gradient(120%_140%_at_90%_0%,#2B59FF_0%,#1C3FC4_35%,#0E1A40_78%)] px-6 py-6 text-white"
+        style={{ animationDelay: '.3s' }}
+      >
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(40%_70%_at_10%_120%,rgba(255,106,43,.38),transparent_70%)]" />
+        <div className="relative">
+          <h2 id="inicio-comissao" className="text-[13px] font-semibold text-white/70">Sua comissão de {nomeMes} · prévia</h2>
+          <p className="num mt-2.5 font-display text-[40px] font-bold leading-none tracking-[-0.02em]">
+            <span aria-hidden="true">{reaisDe(contado)}</span>
+            <span className="sr-only">{reaisDe(comissao.total)}</span>
+          </p>
+          <p className="mt-2 text-[13px] text-white/75">Atualiza a cada venda. O valor final sai no fechamento do mês.</p>
+          <div className="mt-4 flex flex-col gap-2.5">
+            <Parte titulo="Por venda" valor={comissao.porVenda} detalhe={comissao.vendas.length ? plural(comissao.vendas.length, 'venda', 'vendas') : 'nenhuma venda ainda'} />
+            <Parte titulo="Por meta batida" valor={comissao.porMeta} detalhe={comissao.metas.length ? plural(comissao.metas.length, 'meta batida', 'metas batidas') : 'nenhuma meta batida'} />
+          </div>
+        </div>
+      </section>
+      <section className={BLOCO} style={{ animationDelay: '.4s' }} aria-labelledby="inicio-comissao-de-onde">
+        <h2 id="inicio-comissao-de-onde" className="mb-2 font-display text-[16px] font-bold">De onde vem</h2>
+        {linhas.length === 0 ? (
+          <p className="py-4 text-[13.5px] text-muted-foreground">Nenhuma venda sua com comissão em {nomeMes} ainda.</p>
+        ) : (
+          <table className="w-full border-collapse text-[13.5px]">
+            <thead className="sr-only">
+              <tr><th scope="col">Origem</th><th scope="col">Regras</th><th scope="col">Comissão</th></tr>
+            </thead>
+            <tbody>
+              {mostradas.map((l) => (
+                <tr key={l.chave} className="border-t border-border first:border-t-0">
+                  <td className="py-2.5 pr-3">
+                    <span className="block font-semibold text-foreground">{l.titulo}</span>
+                    <span className="block text-[12.5px] text-muted-foreground">{l.sub}</span>
+                  </td>
+                  <td className="hidden py-2.5 pr-3 text-[12.5px] text-muted-foreground sm:table-cell">{l.regras}</td>
+                  <td className="num whitespace-nowrap py-2.5 text-right font-semibold text-foreground">{reaisDe(l.valor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {resto > 0 && <p className="mt-1 text-[12.5px] text-muted-foreground">E mais {plural(resto, 'linha', 'linhas')} neste mês.</p>}
+      </section>
+    </div>
   );
 }

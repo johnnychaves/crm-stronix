@@ -3,7 +3,8 @@
 // venda conta e monta as regras: por venda e por meta batida. As regras que
 // pegam a mesma venda somam, e a tela avisa com um exemplo. Na primeira vez que
 // a seção abre, a "Comissão por venda" dos contratos vira regra
-// (migrarComissaoDosContratos), uma vez só. A conta da comissão é do PR 2.
+// (migrarComissaoDosContratos), uma vez só. A aba do mês (ComissoesMes, PR 2)
+// mostra a conta da equipe; a aba e o mês moram no endereço (`aba` e `mes`).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, FileText, Plus, Receipt, Repeat, RotateCcw, Target, TrendingUp, UserPlus } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
@@ -14,16 +15,20 @@ import {
 } from '../../../lib/comissoes/regras.js';
 import { gravarConfigComissoes, migrarComissaoDosContratos } from '../../../lib/comissoes/comissoesWrites.js';
 import { useComissoes } from '../../../hooks/useComissoes.js';
+import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
 import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.jsx';
 import { RegraGaveta } from './RegraGaveta.jsx';
+import { ComissoesMes } from './ComissoesMes.jsx';
 
 const CARTAO = 'rounded-2xl border border-border bg-card shadow-card';
 const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
+const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
 const AVISO = 'flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200';
 
 // O ícone de traço da linha, pelo tipo da regra.
@@ -119,6 +124,10 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
   const { config, regras, erro } = useComissoes({ db, active: listenersActive });
   const agora = useMinuteClock();
   const mes = monthKeyOf(agora);
+  const [filtros, setFiltros] = useScreenParams('settings', useMemo(() => ({ currentKey: mes }), [mes]));
+  const aba = filtros.abaComissoes === 'mes' ? 'mes' : 'regras';
+  // O mês da aba vai até o mês atual: o mês que ainda não começou não tem conta.
+  const mesDaAba = filtros.mesMetas && filtros.mesMetas <= mes ? filtros.mesMetas : mes;
   const temMeta = (regras || []).some((r) => r.tipo === TIPOS_REGRA.META);
   const { metas } = useMetasDoMes({ db, mes, active: listenersActive && temMeta });
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
@@ -154,55 +163,80 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
         title="Comissões"
         hint="As regras da academia. Cada venda e cada meta batida passa por elas, e o que se aplica soma."
       >
-        <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => setGaveta({ regra: null })} disabled={regras == null}>
-          Nova regra
-        </SettingsBtn>
+        {aba === 'regras' && (
+          <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => setGaveta({ regra: null })} disabled={regras == null}>
+            Nova regra
+          </SettingsBtn>
+        )}
       </SettingsSectionHeader>
 
-      {erroMigracao && (
-        <p className={AVISO} role="status">
-          <AlertTriangle size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
-          Não deu para trazer a comissão por venda dos contratos. Recarregue a página para tentar de novo.
-        </p>
-      )}
+      <Tabs value={aba} onValueChange={(v) => setFiltros({ abaComissoes: v === 'mes' ? 'mes' : null })} className="gap-4">
+        <TabsList variant="line" className="w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
+          <TabsTrigger value="regras" className={TAB_TRIGGER}>Regras</TabsTrigger>
+          <TabsTrigger value="mes" className={TAB_TRIGGER}>Comissões do mês</TabsTrigger>
+        </TabsList>
 
-      <QuandoConta config={config} onCampo={gravarCampo} />
+        <TabsContent value="regras" className="flex flex-col gap-4">
+          {erroMigracao && (
+            <p className={AVISO} role="status">
+              <AlertTriangle size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
+              Não deu para trazer a comissão por venda dos contratos. Recarregue a página para tentar de novo.
+            </p>
+          )}
 
-      <section className={cn(CARTAO, 'px-5 pb-4 pt-5')}>
-        <h3 className="mb-2 flex items-center justify-between font-display text-[16px] font-bold text-foreground">
-          Regras
-          {regras && <span className="font-sans text-[13px] font-medium text-muted-foreground">{total === 1 ? '1 regra' : `${total} regras`}</span>}
-        </h3>
-        {erro ? (
-          <EmptyState>Não deu para ler as comissões. Recarregue a página.</EmptyState>
-        ) : regras == null ? (
-          <EmptyState>Carregando as regras…</EmptyState>
-        ) : total === 0 ? (
-          <EmptyState>Nenhuma regra ainda. Crie a primeira em “Nova regra”.</EmptyState>
-        ) : (
-          <ul>
-            {regras.map((r) => (
-              <LinhaDaRegra
-                key={r.id}
-                regra={r}
-                planos={planos}
-                usersList={usersList}
-                aviso={avisoDaRegraDeMeta(r, metas, mesTexto, planos)}
-                onEditar={() => setGaveta({ regra: r })}
-              />
-            ))}
-          </ul>
-        )}
-        {pares.length > 0 && (
-          <div className={cn(AVISO, 'mt-3')}>
-            <AlertTriangle size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
-            <div className="flex flex-col gap-1">
-              {pares.slice(0, 3).map((p) => <span key={p.ids.join(':')}>{p.texto}</span>)}
-              {pares.length > 3 && <span>E mais {pares.length - 3} pares de regras que pegam a mesma venda.</span>}
-            </div>
-          </div>
-        )}
-      </section>
+          <QuandoConta config={config} onCampo={gravarCampo} />
+
+          <section className={cn(CARTAO, 'px-5 pb-4 pt-5')}>
+            <h3 className="mb-2 flex items-center justify-between font-display text-[16px] font-bold text-foreground">
+              Regras
+              {regras && <span className="font-sans text-[13px] font-medium text-muted-foreground">{total === 1 ? '1 regra' : `${total} regras`}</span>}
+            </h3>
+            {erro ? (
+              <EmptyState>Não deu para ler as comissões. Recarregue a página.</EmptyState>
+            ) : regras == null ? (
+              <EmptyState>Carregando as regras…</EmptyState>
+            ) : total === 0 ? (
+              <EmptyState>Nenhuma regra ainda. Crie a primeira em “Nova regra”.</EmptyState>
+            ) : (
+              <ul>
+                {regras.map((r) => (
+                  <LinhaDaRegra
+                    key={r.id}
+                    regra={r}
+                    planos={planos}
+                    usersList={usersList}
+                    aviso={avisoDaRegraDeMeta(r, metas, mesTexto, planos)}
+                    onEditar={() => setGaveta({ regra: r })}
+                  />
+                ))}
+              </ul>
+            )}
+            {pares.length > 0 && (
+              <div className={cn(AVISO, 'mt-3')}>
+                <AlertTriangle size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
+                <div className="flex flex-col gap-1">
+                  {pares.slice(0, 3).map((p) => <span key={p.ids.join(':')}>{p.texto}</span>)}
+                  {pares.length > 3 && <span>E mais {pares.length - 3} pares de regras que pegam a mesma venda.</span>}
+                </div>
+              </div>
+            )}
+          </section>
+        </TabsContent>
+
+        <TabsContent value="mes">
+          <ComissoesMes
+            db={db}
+            config={config}
+            regras={regras}
+            usersList={usersList}
+            mes={mesDaAba}
+            atual={mes}
+            onMes={(k) => setFiltros({ mesMetas: k })}
+            agora={agora}
+            listenersActive={listenersActive}
+          />
+        </TabsContent>
+      </Tabs>
 
       {gaveta && (
         <RegraGaveta

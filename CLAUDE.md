@@ -575,7 +575,7 @@ Regras da aba Contratos e do que ela divide com a linha do tempo e com Clientes.
 
 ## Comissões
 
-A academia monta as próprias regras de comissão em Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor (a tela de Configurações é de gestor). Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-comissoes.html`, visão geral e decisões em `docs/superpowers/plans/2026-11-29-comissoes-00-visao-geral.md`. É produto, configurável por academia (regra do Johnny): o sistema Comissão STRONIX e o jeito como a STRONIX paga comissão hoje não são o modelo. O PR 1 (`2026-11-29-comissoes-01-regras.md`) trouxe a configuração, as regras e a migração. A conta e a prévia do consultor são o PR 2, e o fechamento do mês, o PR 3.
+A academia monta as próprias regras de comissão em Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor (a tela de Configurações é de gestor). Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`, mockup em `docs/superpowers/specs/mockups/2026-11-29-comissoes.html`, visão geral e decisões em `docs/superpowers/plans/2026-11-29-comissoes-00-visao-geral.md`. É produto, configurável por academia (regra do Johnny): o sistema Comissão STRONIX e o jeito como a STRONIX paga comissão hoje não são o modelo. O PR 1 (`2026-11-29-comissoes-01-regras.md`) trouxe a configuração, as regras e a migração. O PR 2 (`2026-11-29-comissoes-02-conta-e-previa.md`) trouxe a conta, a prévia do consultor no Início e a aba do mês do gestor. O fechamento do mês e os descontos são o PR 3.
 
 - **A configuração** mora em `stronix_config/comissoes` e é lida pelo `configDeComissoes` (`src/lib/comissoes/regras.js`):
   - `quando`: `venda` (o padrão) ou `recebimento`;
@@ -604,7 +604,26 @@ A academia monta as próprias regras de comissão em Configurações → Adminis
   - A regra geral de `stronix_config` deixa de fora o id `comissoes` (`id != 'comissoes'`), porque as regras somam as permissões de todo `match` que pega o caminho. Nenhum código lista a coleção `stronix_config`.
   - O `comissoesRules.test.js` compara as chaves gravadas com as da regra, e o `faltososRules.test.js` acompanha a regra geral.
   - Mudou a gravação: mude a regra e publique no console antes do merge.
-- **Testes:** `comissoesRegras.test.js`, `comissoesRules.test.js` e `comissoesSection.behavior.test.js` (jsdom).
+- **A conta** (`calcularComissoes`, em `src/lib/comissoes/calcular.js`, puro). Ela recebe as regras, a configuração, os contratos normalizados, os títulos pagos do mês e as metas medidas (`medirMetas`). Devolve `{ pessoas }`, da maior comissão para a menor, cada pessoa com `{ userId, vendas, metas, porVenda, porMeta, total }` em centavos, e o `comissaoDaPessoa` devolve uma pessoa (ou uma vazia).
+  - **Na venda:** contam as vendas do mês pela data da venda (`saleMoment`), como no Gerencial e nas Metas. Ficam de fora a importada, a que nunca valeu e, no mês em andamento, a que vem depois de agora. O contrato com status `cancelado` não entra ("cancelada antes do fechamento, sai sozinha"). A base é o valor do contrato.
+  - **No recebimento:** cada título pago no mês (no mês em andamento, até hoje) é uma linha. A regra paga o fixo vezes o recebido sobre o valor do contrato, mais o percentual sobre o recebido. O cancelamento não tira o que foi recebido.
+  - **Os filtros da regra por venda:** o tipo de venda pelo `saleTypeOf` do Gerencial, o contrato pelo `planId` e a pessoa pelo `consultantId`.
+  - **Quem fica de fora:** o contrato com "Gera comissão" desligado e o sem `consultantId`. A venda é do `consultantId` do contrato, o responsável pela venda.
+  - **As linhas:** cada venda é uma linha, com as regras que se aplicam somadas, cada uma arredondada para o centavo. A venda sem regra que se aplique não vira linha.
+  - **A regra por meta** paga cada pessoa da divisão que bateu a parte dela (alvo maior que zero e feito pelo menos igual ao alvo): o fixo, ou o percentual do que a pessoa fez, nas metas em dinheiro.
+  - **Ainda não há descontos:** o desconto da venda cancelada depois do fechamento depende do fechamento congelado, que é o PR 3.
+- **A aba do mês do gestor** (`ComissoesMes`, ao lado da aba Regras):
+  - A aba mora no endereço (`aba=mes` na tabela `settings`, campo `abaComissoes`; ausente é Regras), e o mês também (o `mes` das Metas, `mesMetas`).
+  - As setas vão de 12 meses atrás até o mês atual, e o mês depois do atual cai no atual.
+  - A tabela tem Consultor, Vendas, Por venda, Por meta e Total, com quem vende sem comissão em traço e a linha da equipe no fim.
+  - Ela lê as metas do mês e, quando a comissão conta no recebimento ou há meta de receita, os títulos pagos do mês. Os contratos vêm do App.
+  - Ainda não tem o Fechar: o selo diz "Aberto", e a conta usa as regras de hoje.
+- **A prévia do consultor no Início** (`InicioComissao`, em `src/views/inicio/InicioPartes.jsx`; mockup tela 2):
+  - O painel escuro "Sua comissão de <mês> · prévia" tem o total e as partes por venda e por meta batida.
+  - Ao lado, "De onde vem" lista as metas batidas primeiro e as vendas das mais novas para as mais antigas: as 8 primeiras, com o cliente, o tipo de venda, o plano ou a parcela, as regras e o valor.
+  - Só o consultor vê, e só com regra na academia.
+  - A `InicioView` lê as regras e a configuração pelo `useComissoes` (só para o consultor) e reaproveita as metas medidas e os títulos do mês que já lê. No recebimento, ela lê os títulos também sem meta de receita.
+- **Testes:** `comissoesRegras.test.js`, `comissoesRules.test.js`, `comissoesCalcular.test.js` e, em jsdom, `comissoesSection.behavior.test.js`, `comissoesMes.behavior.test.js` e `inicioComissao.behavior.test.js`.
 
 ## Responsável pela venda
 
@@ -737,6 +756,7 @@ A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academi
 - **A tela** (`src/views/inicio/InicioView.jsx`, com as partes em `InicioPartes.jsx`):
   - o card escuro com a saudação, a data e os três números (o número conta pelo `useContagem` e a linha se desenha com `metas-desenha`);
   - embaixo, à esquerda, as metas do mês em anéis (o `Anel` das Metas da academia, com "faltam X%" ou "Batida" e a meta batida verde com o `metas-brilho`): as da academia para o gestor, com o link "Ver metas" para `/configuracoes/metas`, e só a parte dele para o consultor (`metasDaPessoa`), com o link para a Meta diária. O professor tem no lugar o bloco "Sua turma hoje", com o link "Abrir a Meta diária";
+  - embaixo, só para o consultor e com regra de comissão na academia, a prévia da comissão do mês (ver "Comissões");
   - à direita, as notificações do sino (`buildNotificationFeed`) numa lista só, as mais novas primeiro, as 6 mais novas com o texto em até duas linhas e o resto no sino, com o "Marcar todas como lidas". O "já li" é o mesmo do sino (o `useNotificationsSeen` mora no App e passa à tela), então ler num vale no outro.
   - Os efeitos: `inicio-sobe` no card e nos blocos e `inicio-desliza` nas notificações, os dois no bloco do movimento reduzido.
 - **As notificações novas (PR 2)**, calculadas por `src/lib/inicio/avisosNovos.js` (puro) a partir das leituras do `useAvisosNovos` (`src/hooks/`). Elas são montadas uma vez no App e passadas ao sino (`avisosNovos`) e ao Início (`avisos`). Só existem com o Stronix 2.0.

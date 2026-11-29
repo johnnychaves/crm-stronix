@@ -447,6 +447,10 @@ const metaEscolhida = param(
   (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
 );
 
+// A aba de Comissões (spec 2026-11-29-comissoes, PR 2): ausente é Regras, e
+// `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
+const abaComissoes = umDe('abaComissoes', ['mes']);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -469,6 +473,7 @@ const TABELA = {
     mod: modalidadeContrato,
     mes: mesDasMetas,
     meta: metaEscolhida,
+    aba: abaComissoes,
   },
   relatorios: {
     mes: soNoModoMes(mes),
