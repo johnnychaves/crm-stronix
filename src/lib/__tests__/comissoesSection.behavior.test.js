@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { regraLida } from '../comissoes/regras.js';
 
@@ -46,10 +47,10 @@ async function montar() {
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList })));
+    root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/comissoes'] }, h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList }))));
   });
 }
-const remontar = async () => { await act(async () => { root.render(h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList }))); }); };
+const remontar = async () => { await act(async () => { root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/comissoes'] }, h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList })))); }); };
 beforeEach(() => {
   avisos = [];
   leitura.config = CONFIG;

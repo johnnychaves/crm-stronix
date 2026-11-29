@@ -27,11 +27,14 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
+import { useComissoes } from '../../hooks/useComissoes.js';
+import { calcularComissoes, comissaoDaPessoa } from '../../lib/comissoes/calcular.js';
+import { QUANDO } from '../../lib/comissoes/regras.js';
 import { useClientesDoProfessor } from '../../hooks/useClientesDoProfessor.js';
 import { useFaltososDoProfessor } from '../../hooks/useFaltososDoProfessor.js';
 import { useAulasDeHojeDoProfessor } from '../../hooks/useAulasDeHojeDoProfessor.js';
 import { pctTexto } from '../settings/metas/metasVisual.js';
-import { InicioAvisos, InicioCard, InicioMetas, InicioTurma } from './InicioPartes.jsx';
+import { InicioAvisos, InicioCard, InicioComissao, InicioMetas, InicioTurma } from './InicioPartes.jsx';
 
 const saudacaoDe = (d) => (d.getHours() < 12 ? 'Bom dia' : d.getHours() < 18 ? 'Boa tarde' : 'Boa noite');
 const contagem = (v) => Number(v || 0).toLocaleString('pt-BR');
@@ -85,7 +88,11 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
 
   // As metas do mês (o professor não tem).
   const { metas } = useMetasDoMes({ db, mes, active: listenersActive && !prof });
-  const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita');
+  // A prévia da comissão do consultor (spec 2026-11-29-comissoes, seção 3).
+  const consultor = papel === 'consultor';
+  const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
+  const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita')
+    || (consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO);
   const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && precisaTitulos });
   const medidas = useMemo(
     () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [] }) : []),
@@ -164,6 +171,14 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
       return { id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: alvo > 0 ? feito / alvo : 0, batida: alvo > 0 && feito >= alvo };
     });
 
+  // A academia sem regra não mostra a prévia, e ela espera as regras e, no
+  // recebimento, os títulos pagos.
+  const comissao = useMemo(() => {
+    if (!consultor || !cfgComissao || !regrasComissao?.length || (precisaTitulos && titulos == null)) return null;
+    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, mes, agora: instante });
+    return comissaoDaPessoa(conta, appUser?.id);
+  }, [consultor, cfgComissao, regrasComissao, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id]);
+
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;
 
@@ -198,6 +213,7 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
           onOpenArticle={avisos.onOpenArticle}
         />
       </div>
+      {comissao && <InicioComissao comissao={comissao} nomeMes={nomeMes} />}
     </div>
   );
 }
