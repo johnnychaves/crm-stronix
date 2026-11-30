@@ -75,6 +75,9 @@ export const FICHA_TABS = Object.freeze({
   // Financeiro do cliente: só com o Stronix 2.0 e para quem vende. Para os
   // outros, o link abre a Linha do tempo (activeProfileTab, no LeadProfileView).
   financeiro: 'financeiro',
+  // Presenças (2C): só cliente e com o Stronix 2.0. Para os outros, o link
+  // abre a Linha do tempo (activeProfileTab, no LeadProfileView).
+  presencas: 'presencas',
 });
 // Abas da tela Rotinas (spec 2026-10-06): Modelos e Hoje. O modelo aberto mora
 // em /rotinas/modelos/<id>, lido à parte em readScreen. A aba Modelos é o

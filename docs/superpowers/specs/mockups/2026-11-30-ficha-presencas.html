@@ -1,0 +1,291 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ficha · selo e Presenças (2C)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Mockups do 2C (30/11/2026): o selo "Sem vir há X dias" no topo da ficha e a
+   aba Presenças. Três variações, dados inventados. Nada vai para o app. */
+:root{--paper:#F7F8FB;--card:#fff;--ink:#0F172A;--muted:#64748B;--rule:#E2E8F0;--blue:#2B59FF;--blue50:#EEF2FF;--blue700:#1D3FD1;
+  --teal:#0D9488;--teal50:#E6F6F4;--amber50:#FFF7E6;--amber:#F59E0B;--amber700:#B45309;--rose50:#FFF1F3;--rose:#F43F5E;--rose700:#BE123C;--green:#10B981;--green700:#047857}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.d{font-family:'Space Grotesk',Geist,sans-serif}
+.num{font-variant-numeric:tabular-nums}
+.mut{color:var(--muted)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+
+.mk{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:10px 24px;background:#0F172A;color:#E2E8F0;font-size:13px}
+.mk b{font-weight:600;color:#fff}
+.seg{display:inline-flex;background:rgba(255,255,255,.08);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;color:#CBD5E1;padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:500}
+.seg button[aria-pressed=true]{background:#fff;color:#0F172A;font-weight:600}
+.mk .nota{margin-left:auto;color:#94A3B8;font-size:12px}
+
+.wrap{max-width:1120px;margin:0 auto;padding:24px 24px 64px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:16px}
+
+.hd{padding:24px 26px 0}
+.hd-top{display:flex;gap:20px;align-items:flex-start}
+.av{flex:none;width:64px;height:64px;border-radius:50%;padding:3px;background:var(--green)}
+.av span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#DCFCE7;border:3px solid #fff;font:700 20px 'Space Grotesk';color:var(--green700)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.chip i{width:6px;height:6px;border-radius:50%}
+.c-ok{background:#ECFDF5;color:var(--green700)}.c-ok i{background:var(--green)}
+.c-falta{background:var(--amber50);color:var(--amber700);box-shadow:inset 0 0 0 1px #FDE3B0}.c-falta i{background:var(--amber)}
+.c-urg{background:var(--rose50);color:var(--rose700);box-shadow:inset 0 0 0 1px #FECDD6}.c-urg i{background:var(--rose)}
+h1{font:700 28px/1 'Space Grotesk';letter-spacing:-.02em}
+.namerow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cg{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;background:#F1F5F9;color:#334155;font-size:12.5px;font-weight:500}
+.cg.b{background:var(--blue50);color:var(--blue700)}
+.acts{margin-left:auto;display:flex;gap:8px}
+.btn{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:#fff;font-weight:600;font-size:13px}
+.btn.p{background:#16A34A;border-color:#16A34A;color:#fff}
+.band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:22px;border-top:1px solid var(--rule)}
+.band>div{padding:14px 16px 16px 0}
+.band>div+div{padding-left:18px;border-left:1px solid var(--rule)}
+.band span{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.band b{font-size:14px;font-weight:600}
+.band small{display:block;font-size:12.5px;color:var(--muted)}
+.band .u{color:var(--rose700)}
+
+.aviso{display:flex;align-items:center;gap:14px;margin:0 -26px;padding:12px 26px;border-top:1px solid #FDE3B0;background:linear-gradient(90deg,var(--amber50),#fff 70%);border-radius:0 0 16px 16px}
+.aviso.u{border-top-color:#FECDD6;background:linear-gradient(90deg,var(--rose50),#fff 70%)}
+.aviso .ic{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#FDE3B0;color:var(--amber700);font:700 15px 'Space Grotesk'}
+.aviso.u .ic{background:#FECDD6;color:var(--rose700)}
+.aviso b{font-weight:600}
+.aviso a{margin-left:auto;font-weight:600;font-size:13px;color:var(--blue700);text-decoration:none;white-space:nowrap}
+.aviso a:hover{text-decoration:underline}
+
+.tabs{display:flex;gap:4px;margin-top:22px;border-bottom:1px solid var(--rule);overflow-x:auto}
+.tab{position:relative;flex:none;height:44px;padding:0 16px;border:0;background:none;font-size:13.5px;font-weight:500;color:#334155;display:inline-flex;align-items:center;gap:7px}
+.tab[aria-selected=true]{font-weight:600;color:var(--ink)}
+.tab[aria-selected=true]::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;border-radius:3px;background:var(--blue)}
+.tab .n{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:#F1F5F9;color:#475569}
+.tab .dot{width:7px;height:7px;border-radius:50%;background:var(--amber)}
+.tab .dot.u{background:var(--rose)}
+.pane{margin-top:16px}
+
+.sum{display:flex;flex-wrap:wrap;align-items:flex-end;gap:28px;padding:20px 24px}
+.big{font:700 40px/1 'Space Grotesk';letter-spacing:-.03em}
+.sum .lab{font-size:13px;color:var(--muted);margin-top:6px}
+.sum .ult b{font:600 17px 'Space Grotesk'}
+.leg{margin-left:auto;display:flex;flex-wrap:wrap;gap:16px;font-size:12.5px;color:var(--muted)}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:4px;background:var(--blue)}
+.sw.t{background:var(--teal)}
+.sw.h{background:repeating-linear-gradient(135deg,#FDE3B0 0 3px,#FFF7E6 3px 6px);border:1px solid #F5C77A}
+.sw.h.u{background:repeating-linear-gradient(135deg,#FECDD6 0 3px,#FFF1F3 3px 6px);border-color:#FB9AAE}
+
+.mes{padding:6px 24px 14px}
+.mes+.mes{border-top:1px solid var(--rule)}
+.mes h3{display:flex;align-items:baseline;gap:10px;padding:14px 0 6px;font:600 15px 'Space Grotesk'}
+.mes h3 span{font:500 12.5px Geist;color:var(--muted)}
+.dia{display:grid;grid-template-columns:64px 44px 64px 1fr;gap:12px;align-items:center;padding:7px 0;font-size:13.5px}
+.dia+.dia{border-top:1px dashed #EEF2F7}
+.dia .w{color:var(--muted)}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:7px;font-size:12.5px;font-weight:600}
+.tag.c{background:var(--blue50);color:var(--blue700)}
+.tag.a{background:var(--teal50);color:#0F766E}
+.gap{margin:6px 0;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600;color:var(--amber700);background:repeating-linear-gradient(135deg,#FFF3D6 0 6px,#FFF9EC 6px 12px)}
+.gap.u{color:var(--rose700);background:repeating-linear-gradient(135deg,#FFE4E9 0 6px,#FFF5F7 6px 12px)}
+.mais{display:block;width:100%;padding:14px;border:0;border-top:1px solid var(--rule);background:#FAFBFD;border-radius:0 0 16px 16px;font-weight:600;font-size:13px;color:var(--blue700)}
+
+.cals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;padding:6px 24px 18px}
+.cal h3{font:600 14px 'Space Grotesk';margin-bottom:8px;display:flex;justify-content:space-between}
+.cal h3 span{font:500 12px Geist;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.grid .wd{font-size:11px;color:var(--muted);text-align:center;padding-bottom:2px}
+.cel{aspect-ratio:1;border:0;border-radius:8px;background:#F4F6FA;font-size:12px;color:#94A3B8;display:grid;place-items:center}
+.cel.o{background:none}
+.cel.c{background:var(--blue);color:#fff;font-weight:600}
+.cel.a{background:var(--teal);color:#fff;font-weight:600}
+.cel.ca{background:linear-gradient(135deg,var(--blue) 50%,var(--teal) 50%);color:#fff;font-weight:600}
+.cel.h{background:repeating-linear-gradient(135deg,#FDE3B0 0 3px,#FFF7E6 3px 6px);color:var(--amber700)}
+.cel.h.u{background:repeating-linear-gradient(135deg,#FECDD6 0 3px,#FFF1F3 3px 6px);color:var(--rose700)}
+.cel.hj{box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink);font-weight:700}
+.cel.fut{background:none;color:#CBD5E1}
+.cel[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+.det{margin:0 24px 20px;padding:12px 16px;border-radius:12px;background:#F8FAFC;font-size:13.5px;min-height:46px;display:flex;align-items:center;gap:8px}
+
+.sem{padding:6px 24px 10px}
+.sem-h,.sem-r{display:grid;grid-template-columns:118px repeat(6,minmax(0,1fr)) 64px;gap:6px;align-items:center}
+.sem-h{font-size:11.5px;color:var(--muted);padding:6px 0}
+.sem-h span{text-align:center}.sem-h span:first-child{text-align:left}.sem-h span:last-child{text-align:right}
+.sem-r{padding:4px 0}
+.sem-r .lb{font-size:12.5px;color:#334155}
+.sem-r .ct{text-align:right;font-size:13px;font-weight:600}
+.sq{height:34px;border-radius:8px;background:#F4F6FA;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:#fff}
+.sq.c{background:var(--blue)}.sq.a{background:var(--teal)}.sq.ca{background:linear-gradient(135deg,var(--blue) 50%,var(--teal) 50%)}
+.sq.h{background:repeating-linear-gradient(135deg,#FDE3B0 0 3px,#FFF7E6 3px 6px)}
+.sq.h.u{background:repeating-linear-gradient(135deg,#FECDD6 0 3px,#FFF1F3 3px 6px)}
+.sq.fut{background:none;border:1px dashed #E2E8F0}
+.sem-r.cur .lb{font-weight:600}
+.tip{font-size:12px;color:var(--muted);padding:2px 24px 18px}
+.lista2{border-top:1px solid var(--rule)}
+details summary{list-style:none;cursor:pointer;padding:14px 24px;font-weight:600;font-size:13.5px;color:var(--blue700)}
+details summary::-webkit-details-marker{display:none}
+
+.tagm{position:fixed;right:16px;bottom:14px;background:#0F172A;color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;opacity:.85}
+@media (max-width:860px){.band{grid-template-columns:1fr 1fr}.band>div:nth-child(3){border-left:0;padding-left:0}.cals{grid-template-columns:1fr}.acts{display:none}.sem-h,.sem-r{grid-template-columns:72px repeat(6,minmax(0,1fr)) 44px}}
+@media (prefers-reduced-motion:no-preference){.pane{animation:ent .25s ease-out}@keyframes ent{from{opacity:0;transform:translateY(4px)}}}
+</style></head><body>
+<div class="mk" role="toolbar" aria-label="Controles do mockup">
+  <b>Variação</b>
+  <div class="seg" data-g="v"><button data-v="A">A · Selo e lista</button><button data-v="B">B · Faixa e calendário</button><button data-v="C">C · Selo e semanas</button></div>
+  <b>Aluno</b>
+  <div class="seg" data-g="s"><button data-v="ok">Em dia</button><button data-v="falta">Faltando</button><button data-v="urg">Urgente</button></div>
+  <span class="nota">Hoje: segunda, 30/11/2026</span>
+</div>
+<div class="wrap"><div id="app"></div></div>
+<div class="tagm">Mockup 2C · dados de exemplo</div>
+<script>
+// Dados inventados: Carla Mendes, Clube+ Move. Formato do stronix_presencas:
+// dia AAAA-MM-DD → { hora, origens: catraca e/ou agenda, modalidade }.
+const HOJE = '2026-11-30';
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const WD = ['dom','seg','ter','qua','qui','sex','sáb'];
+const st = { v: 'A', s: 'falta', dia: null };
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dt = (s) => { const [y, m, dd] = s.split('-').map(Number); return new Date(y, m - 1, dd); };
+const ddmm = (s) => s.slice(8) + '/' + s.slice(5, 7);
+const diasEntre = (a, b) => Math.round((dt(b) - dt(a)) / 864e5);
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+function gerar() {
+  const out = {}; const d = new Date(2026, 8, 1);
+  const fim = st.s === 'ok' ? '2026-11-28' : '2026-11-13';
+  let i = 0;
+  while (iso(d) <= fim) {
+    const w = d.getDay(); i++;
+    const furo = [9, 17, 18, 31, 44].includes(i);
+    if (!furo && (w === 1 || w === 3 || w === 5)) {
+      const ag = w === 3 && i % 2 === 0;
+      out[iso(d)] = { hora: w === 5 ? '18:40' : '07:0' + (i % 6), o: ag ? ['catraca', 'agenda'] : ['catraca'], mod: ag ? 'Funcional' : null };
+    }
+    if (!furo && w === 6 && i % 3 === 0) out[iso(d)] = { hora: '09:15', o: ['agenda'], mod: 'Funcional' };
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+function render() {
+  const P = gerar(); const dias = Object.keys(P).sort();
+  const ult = dias[dias.length - 1];
+  const sem = diasEntre(ult, HOJE);
+  const faltando = st.s !== 'ok'; const urg = st.s === 'urg';
+  const u = urg ? ' u' : '';
+  const ult30 = dias.filter((x) => diasEntre(x, HOJE) <= 30).length;
+  const marco = sem >= 14 ? 14 : 7;
+
+  const selo = !faltando ? '' : urg
+    ? `<span class="chip c-urg"><i></i>Sem vir há ${sem} dias, contrato termina em 12/12</span>`
+    : `<span class="chip c-falta"><i></i>Sem vir há ${sem} dias</span>`;
+  const aviso = !faltando ? '' : `<div class="aviso${u}" role="note"><span class="ic num">${sem}</span>
+      <div><b>Sem vir há ${sem} dias, desde ${ddmm(ult)}.</b> <span class="mut">${urg ? 'O contrato termina em 12/12, daqui a 12 dias.' : `Passou do marco dos ${marco} dias. A tarefa está na Meta da professora Heloísa.`}</span></div>
+      <a href="#" data-goto="pres">Ver presenças</a></div>`;
+
+  const hd = `<section class="card hd" aria-label="Cabeçalho da ficha">
+    <div class="hd-top"><div class="av"><span>CM</span></div>
+      <div style="flex:1;min-width:0">
+        <div class="chips"><span class="chip c-ok"><i></i>Cliente ativo</span>${st.v === 'A' ? selo : ''}<span class="mut" style="font-size:12.5px">Contrato em dia</span></div>
+        <div class="namerow"><h1>Carla Mendes</h1><span class="cg">34 anos</span><span class="cg b">Aluna há 1 ano e 4 meses</span>${st.v === 'C' ? selo : ''}</div>
+      </div>
+      <div class="acts"><button class="btn">Ligar</button><button class="btn p">Conversar</button></div></div>
+    <div class="band">
+      <div><span>Próximo passo</span><b>Nada marcado</b></div>
+      <div><span>Contrato</span><b>Clube+ Move</b><small class="${urg ? 'u' : ''}">${urg ? 'Restam 12 dias, vence 12/12/2026' : 'Restam 104 dias, vence 14/03/2027'}</small></div>
+      <div><span>Contato</span><b>(51) 99812-4410</b></div>
+      <div><span>Equipe</span><b>Ana Souza</b><small>professora Heloísa</small></div>
+    </div>
+    ${st.v === 'B' ? aviso : ''}
+  </section>`;
+
+  const tabs = `<div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="false">Linha do tempo <span class="n">23</span></button>
+    <button class="tab" role="tab" aria-selected="false">Cadastro</button>
+    <button class="tab" role="tab" aria-selected="false">Contratos <span class="n">2</span></button>
+    <button class="tab" role="tab" aria-selected="false">Indicações <span class="n">1</span></button>
+    <button class="tab" role="tab" aria-selected="true" id="tab-pres" tabindex="-1">Presenças${faltando ? `<span class="dot${u}" aria-hidden="true"></span>` : ''}</button></div>`;
+
+  const legenda = `<div class="leg"><span><i class="sw"></i>Catraca</span><span><i class="sw t"></i>Aula pela agenda</span>${faltando ? `<span><i class="sw h${u}"></i>Sem vir</span>` : ''}</div>`;
+  const resumo = `<div class="sum">
+      <div><div class="big num">${ult30}</div><div class="lab">presenças nos últimos 30 dias</div></div>
+      <div class="ult"><b class="num">${ddmm(ult)}, ${WD[dt(ult).getDay()]}</b><div class="lab">última presença, há ${sem} ${sem === 1 ? 'dia' : 'dias'}</div></div>
+      ${legenda}</div>`;
+
+  let corpo = '';
+  if (st.v === 'A') corpo = listaPorMes(P, dias, ult, sem, faltando, u, true);
+  if (st.v === 'B') corpo = calendario(P, ult, faltando, u);
+  if (st.v === 'C') corpo = semanas(P, ult, faltando, u) + `<details class="lista2"><summary>Ver dia a dia</summary>${listaPorMes(P, dias, ult, sem, faltando, u, true)}</details>`;
+
+  document.getElementById('app').innerHTML = hd + tabs + `<section class="card pane" role="tabpanel" aria-labelledby="tab-pres">${resumo}${corpo}</section>`;
+  document.querySelectorAll('.seg').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', st[g.dataset.g] === b.dataset.v)));
+}
+
+function linha(dia, info) {
+  const tags = info.o.map((o) => o === 'catraca' ? '<span class="tag c">Catraca</span>' : `<span class="tag a">${info.mod} (agenda)</span>`).join(' ');
+  return `<div class="dia"><b class="num">${ddmm(dia)}</b><span class="w">${WD[dt(dia).getDay()]}</span><span class="num">${info.hora.replace(':', 'h')}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${tags}</span></div>`;
+}
+function listaPorMes(P, dias, ult, sem, faltando, u, comMais) {
+  const porMes = {};
+  for (const d of dias) (porMes[d.slice(0, 7)] ||= []).push(d);
+  return Object.keys(porMes).sort().reverse().map((m, i) => {
+    const lst = porMes[m].slice().reverse();
+    const gap = i === 0 && faltando ? `<div class="gap${u}">Sem vir desde ${ddmm(ult)}: ${sem} dias até hoje</div>` : '';
+    return `<div class="mes"><h3>${cap(MESES[+m.slice(5) - 1])} de 2026 <span>${lst.length} ${lst.length === 1 ? 'presença' : 'presenças'}</span></h3>${gap}${lst.map((d) => linha(d, P[d])).join('')}</div>`;
+  }).join('') + (comMais ? '<button class="mais">Ver meses anteriores</button>' : '');
+}
+function calendario(P, ult, faltando, u) {
+  const cal = ['2026-09', '2026-10', '2026-11'].map((m) => {
+    const [y, mm] = m.split('-').map(Number);
+    const total = new Date(y, mm, 0).getDate();
+    const off = (new Date(y, mm - 1, 1).getDay() + 6) % 7;
+    const qt = Object.keys(P).filter((d) => d.startsWith(m)).length;
+    let cels = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((w) => `<span class="wd">${w}</span>`).join('');
+    cels += '<span class="cel o"></span>'.repeat(off);
+    for (let d = 1; d <= total; d++) {
+      const di = `${m}-${String(d).padStart(2, '0')}`; const p = P[di];
+      let cls = 'cel';
+      if (di > HOJE) cls += ' fut';
+      else if (p) cls += p.o.length > 1 ? ' ca' : p.o[0] === 'catraca' ? ' c' : ' a';
+      else if (faltando && di > ult) cls += ' h' + u;
+      if (di === HOJE) cls += ' hj';
+      const lab = p ? `${ddmm(di)}: ${p.o.map((o) => o === 'catraca' ? 'catraca às ' + p.hora : p.mod + ' pela agenda').join(' e ')}` : `${ddmm(di)}: sem presença`;
+      cels += `<button class="${cls}" data-dia="${di}" aria-label="${lab}" aria-pressed="${st.dia === di}">${d}</button>`;
+    }
+    return `<div class="cal"><h3>${cap(MESES[mm - 1])} <span class="num">${qt} ${qt === 1 ? 'presença' : 'presenças'}</span></h3><div class="grid">${cels}</div></div>`;
+  }).join('');
+  const sel = st.dia && P[st.dia];
+  const det = sel ? `<b>${ddmm(st.dia)}, ${WD[dt(st.dia).getDay()]}.</b> ${sel.o.map((o) => o === 'catraca' ? `Passou na catraca às ${sel.hora.replace(':', 'h')}` : `Aula de ${sel.mod} pela agenda`).join('. ')}.`
+    : st.dia ? `<b>${ddmm(st.dia)}.</b> Sem presença neste dia.` : '<span class="mut">Toque num dia para ver a hora e de onde veio a presença.</span>';
+  return `<div class="cals">${cal}</div><div class="det" aria-live="polite">${det}</div><button class="mais">Ver meses anteriores</button>`;
+}
+function semanas(P, ult, faltando, u) {
+  const seg = dt('2026-11-30'); const rows = [];
+  for (let k = 0; k < 10; k++) {
+    const ini = new Date(seg); ini.setDate(seg.getDate() - 7 * k);
+    let cnt = 0; let cells = '';
+    for (let j = 0; j < 6; j++) {
+      const d = new Date(ini); d.setDate(ini.getDate() + j); const di = iso(d); const p = P[di];
+      let cls = 'sq'; let txt = '';
+      if (di > HOJE) cls += ' fut';
+      else if (p) { cnt++; cls += p.o.length > 1 ? ' ca' : p.o[0] === 'catraca' ? ' c' : ' a'; txt = p.hora.replace(':', 'h'); }
+      else if (faltando && di > ult) cls += ' h' + u;
+      cells += `<span class="${cls}" title="${ddmm(di)}${p ? ', ' + p.hora : ''}">${txt}</span>`;
+    }
+    const fim = new Date(ini); fim.setDate(ini.getDate() + 5);
+    rows.push(`<div class="sem-r${k === 0 ? ' cur' : ''}"><span class="lb num">${k === 0 ? 'Esta semana' : `${ddmm(iso(ini))} a ${ddmm(iso(fim))}`}</span>${cells}<span class="ct num">${cnt} de 6</span></div>`);
+  }
+  return `<div class="sem"><div class="sem-h"><span></span><span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span><span>dias</span></div>${rows.join('')}</div><p class="tip">Cada quadrado é um dia, com a hora da primeira passagem.</p>`;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.seg button');
+  if (b) { st[b.parentElement.dataset.g] = b.dataset.v; st.dia = null; render(); return; }
+  const c = e.target.closest('[data-dia]');
+  if (c) { const k = c.dataset.dia; st.dia = st.dia === k ? null : k; render(); document.querySelector(`[data-dia="${k}"]`)?.focus(); return; }
+  if (e.target.closest('[data-goto]')) { e.preventDefault(); document.getElementById('tab-pres').focus(); }
+});
+render();
+</script></body></html>
