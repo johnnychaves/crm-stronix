@@ -1,0 +1,50 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css"><link rel="stylesheet" href="2026-11-30-layout-metas-comissoes-base.css">
+<title>Layout de Metas e Comissões, opção A</title></head>
+<body><div class="wrap">
+<div class="opt"><b>Opção A</b><h1>Arrumar sem mudar o desenho</h1></div>
+<p class="expl">Tudo continua à vista e no mesmo lugar. Só muda a ordem e o que se repete: o ranking sobe para logo abaixo do número, o prêmio da equipe vira linhas, a trilha passa a medir de zero, as regras ganham grupos por tipo e o aviso de regras que somam vira nota neutra. As duas configurações de Comissões viram um cartão só, em duas colunas.</p>
+
+<section class="scr"><h2>1 · Metas da academia <em>(1440 px, menu recolhido, trilho de configurações aberto)</em></h2>
+<div class="frame"><div class="rail"><b>Configurações</b>Metas da academia<br>Comissões</div><div class="main">
+<div class="card head"><div><h2>Metas da academia</h2><p>O que a academia quer alcançar no mês: faturamento, receita, alunos ativos e vendas de um contrato.</p></div>
+<div class="acts"><div class="mes"><i>‹</i><span>Novembro de 2026</span><i>›</i></div><span class="btn">Níveis</span><span class="btn pri">Configurar metas</span></div></div>
+<div class="mgrid"><div id="a-lista"></div>
+<div class="dk"><div class="top"><div><h3>Faturamento</h3><div class="sub">Até o dia 29 de 30</div></div></div>
+<div class="hero"><div id="a-ring"></div><div><div class="v">R$ 50.448,00</div><div class="of">Rumo à Meta, de R$ 60.000,00</div><span class="pl">No ritmo, fecha em R$ 52.187,59</span></div></div>
+<div class="blk"><h4>Por consultor</h4><div id="a-rk"></div></div>
+<div class="blk"><h4>Os três níveis</h4><div id="a-trl"></div></div>
+<div class="blk"><h4>Prêmio da equipe</h4><div class="pz"><div><b>Supermeta · R$ 75.000,00</b><span>R$ 2.500,00 · faltam R$ 24.552,00</span></div></div></div>
+<div class="blk"><h4>Faturamento do mês, dia a dia</h4><div id="a-crv"></div></div></div></div>
+</div></div></section>
+
+<section class="scr"><h2>2 · Comissões, aba Regras</h2>
+<div class="frame"><div class="rail"><b>Configurações</b>Metas da academia<br>Comissões</div><div class="main">
+<div class="card head"><div><h2>Comissões</h2><p>As regras da academia. Cada venda e cada meta batida passa por elas, e o que se aplica soma.</p></div><div class="acts"><span class="btn pri">+ Nova regra</span></div></div>
+<div class="tabs"><span class="on">Regras</span><span>Comissões do mês</span></div>
+<div class="card cfg"><h3>Como a comissão conta</h3>
+<div class="cmp" style="margin-top:10px"><div><h6>Quando a venda conta</h6><div class="seg"><span class="on">Na venda</span><span>No recebimento</span></div><p class="hint">A comissão nasce no mês da venda. Cancelada antes do fechamento, sai sozinha.</p>
+<h6 style="margin-top:12px">Cancelada depois do fechamento</h6><div class="seg"><span class="on">Descontar no mês seguinte</span><span>Manter</span></div></div>
+<div><h6>Quem bate mais de um nível da mesma meta</h6><div class="seg"><span class="on">Só o mais alto</span><span>Soma os níveis</span></div><p class="hint">Ex.: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 800, a da Meta não paga. Duas regras do mesmo nível sempre somam.</p></div></div></div>
+<div class="card sec" id="a-reg"></div></div></div></section>
+
+<section class="scr"><h2>3 · Gaveta de regra <em>(coluna única, "Como fica" preso no rodapé)</em></h2>
+<div class="scrim"><div class="gav" style="width:520px"><header><h3>Ana, sobre o que passou da meta</h3><p>As mudanças valem para a conta do mês aberto.</p></header>
+<div class="form"><div class="fb"><h5>Nome</h5><div class="inp" style="max-width:none">Ana, sobre o que passou da meta</div></div>
+<div class="fb"><h5>Qual meta</h5><div class="pills"><span class="on">Faturamento</span><span>Receita</span><span>Alunos ativos</span><span>Vendas de um contrato</span></div><h5 style="margin-top:12px">Qual nível</h5><div class="pills"><span class="on">Meta</span><span>Supermeta</span><span>Hipermeta</span></div></div>
+<div class="fb"><h5>Quanto paga</h5><div class="seg" style="margin:0 0 8px"><span>Valor fixo</span><span class="on">% do que a pessoa fez</span></div><div class="inp">1</div><h5 style="margin-top:12px">Sobre o quê</h5><div class="pills"><span>Tudo o que a pessoa fez</span><span class="on">Só o que passou da meta</span><span>O valor da meta</span></div></div>
+<div class="fb"><h5>Para quem vale</h5><div class="pills"><span>Todos</span><span class="on">Escolher pessoas</span><span class="on">✓ Ana Souza</span><span>Bruno Lima</span></div></div></div>
+<footer style="background:var(--paper);border-top:1px solid var(--line)"><span style="font-size:13px"><b>Como fica:</b> neste mês pagaria <b>R$ 0,00</b>. A Ana ainda não passou da meta. <u>Ver o exemplo</u></span><span class="sp"></span><span class="btn">Cancelar</span><span class="btn pri">Salvar regra</span></footer></div></div></section>
+<div class="why"><h3>O que muda e o que fica</h3><ul><li>Fica: tudo à vista, nenhum clique a mais, o "Configurar metas" e as duas listas de metas.</li><li>Muda: ordem do painel, trilha em escala de zero, prêmio em linhas, regras em grupos, configurações num cartão só.</li><li>Não resolve: a lista duplicada de metas, a gaveta de duas telas e os dois cabeçalhos da aba do mês.</li></ul></div>
+</div>
+<script src="2026-11-30-layout-metas-comissoes-base.js"></script>
+<script>
+document.getElementById('a-lista').innerHTML = lista();
+document.getElementById('a-ring').innerHTML = ring(84, 104, 11, '#8FB0FF', 'rgba(255,255,255,.15)', '#fff');
+document.getElementById('a-rk').innerHTML = ranking();
+document.getElementById('a-trl').innerHTML = trilha();
+document.getElementById('a-crv').innerHTML = curva();
+document.getElementById('a-reg').innerHTML = regras();
+</script></body></html>
