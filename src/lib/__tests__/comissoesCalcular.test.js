@@ -12,7 +12,7 @@ import { normalizeContracts } from '../operacional/base.js';
 import { calcularComissoes, comissaoDaPessoa, dividirPremio, premiosDaMeta } from '../comissoes/calcular.js';
 import { regraLida } from '../comissoes/regras.js';
 import { medirMetas } from '../metas/medir.js';
-import { pessoaFechada, pessoaParaGravar } from '../comissoes/fechamento.js';
+import { linhasDoExtrato, pessoaFechada, pessoaParaGravar } from '../comissoes/fechamento.js';
 
 const D = (y, m, d, h = 10) => new Date(y, m - 1, d, h);
 const AGORA = D(2026, 11, 20, 15);
@@ -184,6 +184,64 @@ describe('por nível da meta', () => {
   });
 });
 
+describe('a meta individual: "Para quem vale" e a base do percentual', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
+  // Faturamento de novembro: Ana fez R$ 1.800 e Bruno, R$ 1.200. Partes na Meta:
+  // R$ 1.000 cada; na Supermeta, só a Ana, com R$ 1.500.
+  const medir = (divisao = [{ userId: 'ana', alvo: 100000 }, { userId: 'bruno', alvo: 100000 }]) => medirMetas({
+    metas: [{ id: 'mf', tipo: 'faturamento', alvo: 200000, divisao, niveis: { super: { alvo: 260000, divisao: [{ userId: 'ana', alvo: 150000 }] } } }],
+    mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [], niveis: NIVEIS,
+  });
+  const medidas = medir();
+  const meta = (id, x) => regraLida(id, { tipo: 'meta', nome: id, metaTipo: 'faturamento', percentual: 1, ...x });
+  const porMeta = (r) => ['ana', 'bruno'].map((id) => comissaoDaPessoa(r, id).porMeta);
+
+  it('as três bases, na Meta: tudo o que fez, só o que passou da parte e o valor da parte', () => {
+    expect(porMeta(conta([meta('f', { percentualBase: 'feito' })], { medidas }))).toEqual([1800, 1200]);
+    expect(porMeta(conta([meta('e', { percentualBase: 'excedente' })], { medidas }))).toEqual([800, 200]);
+    expect(porMeta(conta([meta('a', { percentualBase: 'alvo' })], { medidas }))).toEqual([1000, 1000]);
+  });
+
+  it('na Supermeta, a base usa a parte da Supermeta, e quem não tem parte nela não recebe', () => {
+    expect(porMeta(conta([meta('e', { percentualBase: 'excedente', metaNivelId: 'super' })], { medidas }))).toEqual([300, 0]);
+    expect(porMeta(conta([meta('a', { percentualBase: 'alvo', metaNivelId: 'super' })], { medidas }))).toEqual([1500, 0]);
+  });
+
+  it('quem não bateu a própria parte não recebe nada, em nenhuma base', () => {
+    const m = medir([{ userId: 'ana', alvo: 100000 }, { userId: 'bruno', alvo: 150000 }]);
+    for (const base of ['feito', 'excedente', 'alvo']) {
+      expect(comissaoDaPessoa(conta([meta(base, { percentualBase: base })], { medidas: m }), 'bruno').metas).toEqual([]);
+    }
+  });
+
+  it('"só o mais alto" paga a regra do nível mais alto e "soma" paga as duas, cada uma com a própria base', () => {
+    const regras = [meta('rmeta', { percentualBase: 'excedente' }), meta('rsuper', { percentualBase: 'alvo', metaNivelId: 'super' })];
+    expect(comissaoDaPessoa(conta(regras, { medidas, config: { ...VENDA, niveisMeta: 'alto' } }), 'ana').metas.map((l) => [l.regraId, l.valor])).toEqual([['rsuper', 1500]]);
+    expect(comissaoDaPessoa(conta(regras, { medidas, config: { ...VENDA, niveisMeta: 'soma' } }), 'ana').metas.map((l) => [l.regraId, l.valor])).toEqual([['rmeta', 800], ['rsuper', 1500]]);
+  });
+
+  it('a regra de antes, sem a base, paga sobre tudo o que a pessoa fez, e a linha guarda a base', () => {
+    const antiga = { id: 'old', tipo: 'meta', nome: 'old', metaTipo: 'faturamento', metaPlanoId: null, metaNivelId: null, fixoCentavos: null, percentual: 2, pessoas: [] };
+    const ana = comissaoDaPessoa(conta([antiga], { medidas }), 'ana');
+    expect(ana.metas[0]).toMatchObject({ valor: 3600, percentual: 2, percentualBase: 'feito' });
+    expect(meta('lida', {}).percentualBase).toBe('feito');
+    // O valor fixo não tem base.
+    expect(comissaoDaPessoa(conta([regraLida('fx', { tipo: 'meta', nome: 'fx', metaTipo: 'faturamento', fixoCentavos: 5000 })], { medidas }), 'ana').metas[0]).toMatchObject({ valor: 5000, percentual: null, percentualBase: null });
+  });
+
+  it('"Para quem vale": só recebe quem está na lista, e cada pessoa pode ter o próprio percentual', () => {
+    const r = conta([meta('ana1', { pessoas: ['ana'] }), meta('bruno15', { percentual: 1.5, pessoas: ['bruno'] })], { medidas });
+    expect(comissaoDaPessoa(r, 'ana').metas.map((l) => [l.regraId, l.valor])).toEqual([['ana1', 1800]]);
+    expect(comissaoDaPessoa(r, 'bruno').metas.map((l) => [l.regraId, l.valor])).toEqual([['bruno15', 1800]]);
+  });
+
+  it('a regra de outra pessoa num nível mais alto não tira de ninguém a regra do próprio nível', () => {
+    // A Ana bate a Supermeta, mas a regra da Supermeta é só do Bruno: ela fica com a da Meta.
+    const r = conta([meta('todos', { fixoCentavos: 10000, percentual: null }), meta('super', { fixoCentavos: 50000, percentual: null, metaNivelId: 'super', pessoas: ['bruno'] })], { medidas, config: { ...VENDA, niveisMeta: 'alto' } });
+    expect(comissaoDaPessoa(r, 'ana').metas.map((l) => l.regraId)).toEqual(['todos']);
+  });
+});
+
 describe('o prêmio da equipe', () => {
   const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
   // Faturamento de novembro: Ana fez R$ 1.800 (k1 e k2) e Bruno, R$ 1.200 (k3). A academia, R$ 3.000.
@@ -253,6 +311,18 @@ describe('o prêmio da equipe', () => {
     expect(p.divisao).toMatchObject({ total: 10000, niveis: ['Meta'] });
     expect(p.divisao.pessoas.map((x) => [x.userId, x.valor])).toEqual([['ana', 6000], ['bruno', 4000]]);
     expect(premiosDaMeta({ regras: [], config: VENDA, medida, nomes })).toBeNull();
+  });
+});
+
+describe('a base da meta individual no fechamento', () => {
+  it('o fechamento congela o percentual e a base na linha, e o extrato diz a base', () => {
+    const medidas = medirMetas({ metas: [{ id: 'mf', tipo: 'faturamento', alvo: 200000, divisao: [{ userId: 'ana', alvo: 100000 }] }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [] });
+    const individual = regraLida('mi', { tipo: 'meta', nome: 'Meta individual', metaTipo: 'faturamento', percentual: 1, percentualBase: 'excedente' });
+    const ana = comissaoDaPessoa(conta([individual], { medidas }), 'ana');
+    const gravada = pessoaParaGravar({ mes: '2026-11', pessoa: ana, nome: 'Ana Souza', authUid: 'u-ana' });
+    expect(gravada.metas[0]).toMatchObject({ valor: 800, percentual: 1, percentualBase: 'excedente' });
+    const lida = pessoaFechada('ana', gravada);
+    expect(linhasDoExtrato(lida, () => '')[0]).toMatchObject({ origem: 'Meta individual', regras: 'Meta individual · 1% do que passou da meta', valor: 800 });
   });
 });
 

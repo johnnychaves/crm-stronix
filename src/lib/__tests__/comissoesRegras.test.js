@@ -8,11 +8,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   avisoDaRegraDeMeta, configDeComissoes, exemploDosNiveis, parteDaEquipeTexto, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
-  rascunhoDaRegra, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
+  rascunhoDaRegra, regraDaLinhaDeMetaTexto, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
   valorDaRegraTexto,
 } from '../comissoes/regras.js';
 
-const CHAVES = ['contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'pessoas', 'rateio', 'tipo', 'tiposVenda'];
+const CHAVES = ['contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'percentualBase', 'pessoas', 'rateio', 'tipo', 'tiposVenda'];
 const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
 const planos = [
   { id: 'p1', name: 'Clube+ Start', geraComissao: true },
@@ -61,7 +61,7 @@ describe('regra por venda', () => {
     expect(Object.keys(g).sort()).toEqual(CHAVES);
     expect(g).toEqual({
       tipo: 'venda', nome: 'Matrícula nova', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, origemPlanoId: null,
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, percentualBase: null, origemPlanoId: null,
     });
     expect(regraParaGravar(venda({ percentual: '5', tiposVenda: ['upgrade', 'nova', 'retorno', 'renovacao'] })).tiposVenda).toEqual([]);
     // Os contratos escolhidos e depois "Todos" não ficam gravados.
@@ -94,6 +94,53 @@ describe('regra por meta batida', () => {
     expect(g).toMatchObject({ tipo: 'meta', fixoCentavos: 35000, percentual: null, tiposVenda: [], contratos: [], pessoas: [], metaTipo: 'vendas_contrato', metaPlanoId: 'p1' });
     const pct = regraParaGravar(meta({ metaValor: 'percentual', percentual: '2', fixo: '350' }));
     expect(pct).toMatchObject({ fixoCentavos: null, percentual: 2, metaPlanoId: null });
+  });
+});
+
+describe('a meta individual na regra por meta batida', () => {
+  const pct = (x = {}) => meta({ metaValor: 'percentual', percentual: '1', ...x });
+
+  it('lê a base só na regra por meta batida com percentual, e a de antes vale "tudo o que fez"', () => {
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', percentual: 1 }).percentualBase).toBe('feito');
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', percentual: 1, percentualBase: 'excedente' }).percentualBase).toBe('excedente');
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', percentual: 1, percentualBase: 'sorteio' }).percentualBase).toBe('feito');
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 100, percentualBase: 'alvo' }).percentualBase).toBeNull();
+    expect(lida('r', { tipo: 'venda', percentual: 5, percentualBase: 'alvo' }).percentualBase).toBeNull();
+    expect(rascunhoDaRegra(lida('r', { tipo: 'meta', metaTipo: 'faturamento', percentual: 1, percentualBase: 'alvo' })).percentualBase).toBe('alvo');
+    expect(rascunhoDaRegra(null).percentualBase).toBe('feito');
+  });
+
+  it('pede a base no percentual e pelo menos uma pessoa quando escolhe pessoas', () => {
+    expect(problemaDaRegra(pct({ percentualBase: '' }))).toMatchObject({ field: 'percentualBase', message: 'Escolha sobre o quê o percentual incide.' });
+    expect(problemaDaRegra(pct({ percentualBase: 'excedente' }))).toBeNull();
+    expect(problemaDaRegra(pct({ pessoasModo: 'escolher', pessoas: [] }))).toMatchObject({ field: 'pessoas' });
+    expect(problemaDaRegra(meta({ fixo: '100', pessoasModo: 'escolher', pessoas: [] }))).toMatchObject({ field: 'pessoas' });
+    expect(problemaDaRegra(pct({ pessoasModo: 'escolher', pessoas: ['a'] }))).toBeNull();
+  });
+
+  it('grava as pessoas e a base, com a base null no valor fixo e nos outros tipos', () => {
+    const g = regraParaGravar(pct({ percentualBase: 'alvo', pessoasModo: 'escolher', pessoas: ['a'] }));
+    expect(Object.keys(g).sort()).toEqual(CHAVES);
+    expect(g).toMatchObject({ tipo: 'meta', percentual: 1, fixoCentavos: null, percentualBase: 'alvo', pessoas: ['a'] });
+    expect(regraParaGravar(meta({ fixo: '100', percentualBase: 'alvo', pessoasModo: 'escolher', pessoas: ['b'] }))).toMatchObject({ percentualBase: null, pessoas: ['b'] });
+    expect(regraParaGravar(venda({ percentual: '5', percentualBase: 'alvo' })).percentualBase).toBeNull();
+    expect(regraParaGravar(pct({ pessoasModo: 'todos', pessoas: ['a'] })).pessoas).toEqual([]);
+  });
+
+  it('o valor da lista diz a base, e as etiquetas mostram as pessoas', () => {
+    const r = (x) => lida('r', { tipo: 'meta', metaTipo: 'faturamento', percentual: 1, ...x });
+    expect(valorDaRegraTexto(r({}))).toBe('1% do que fez');
+    expect(valorDaRegraTexto(r({ percentualBase: 'excedente' }))).toBe('1% do que passou da meta');
+    expect(valorDaRegraTexto(r({ percentual: 1.5, percentualBase: 'alvo' }))).toBe('1,5% do valor da meta');
+    expect(filtrosDaRegraTexto(r({ pessoas: ['a', 'b'] }), { usersList: users })).toEqual(['Faturamento', 'parte de cada um', 'Ana Souza, Bruno Lima']);
+    expect(filtrosDaRegraTexto(r({}), { usersList: users })).toEqual(['Faturamento', 'parte de cada um']);
+  });
+
+  it('o texto da regra numa linha diz a base, e a linha de valor fixo ou de antes fica só com o nome', () => {
+    expect(regraDaLinhaDeMetaTexto({ nome: 'Meta individual', percentual: 1, percentualBase: 'excedente' })).toBe('Meta individual · 1% do que passou da meta');
+    expect(regraDaLinhaDeMetaTexto({ nome: 'Meta individual', percentual: 2 })).toBe('Meta individual · 2% do que fez');
+    expect(regraDaLinhaDeMetaTexto({ nome: 'Bateu a meta', percentual: null, percentualBase: null })).toBe('Bateu a meta');
+    expect(regraDaLinhaDeMetaTexto({ nome: 'Bateu a meta' })).toBe('Bateu a meta');
   });
 });
 
@@ -161,7 +208,7 @@ describe('o prêmio da equipe', () => {
     expect(Object.keys(g).sort()).toEqual(CHAVES);
     expect(g).toEqual({
       tipo: 'equipe', nome: 'Prêmio da Supermeta', fixoCentavos: 250000, percentual: null, tiposVenda: [], contratos: [], pessoas: ['a'],
-      metaTipo: 'faturamento', metaPlanoId: null, metaNivelId: 'super', rateio: 'igual', origemPlanoId: null,
+      metaTipo: 'faturamento', metaPlanoId: null, metaNivelId: 'super', rateio: 'igual', percentualBase: null, origemPlanoId: null,
     });
     expect(regraParaGravar(rascunhoDaRegra(lida('p', g)))).toEqual(g);
     // O rateio estranho volta ao proporcional; os outros tipos têm rateio null.
@@ -270,7 +317,7 @@ describe('migração da comissão por venda dos contratos', () => {
     expect(Object.keys(gravado).sort()).toEqual(CHAVES);
     expect(gravado).toEqual({
       tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, percentual: null, tiposVenda: [],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, origemPlanoId: 'p1',
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, percentualBase: null, origemPlanoId: 'p1',
     });
     expect(regrasDaMigracao([{ id: 'p9', name: 'x'.repeat(100), comissaoPorVendaCentavos: 100 }])[0].nome).toHaveLength(80);
   });

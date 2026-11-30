@@ -151,7 +151,7 @@ describe('gaveta da regra', () => {
     expect(id).toMatch(/^regra-/);
     expect(regra).toEqual({
       tipo: 'venda', nome: 'Renovação do Start', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, origemPlanoId: null,
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, percentualBase: null, origemPlanoId: null,
     });
     expect(gaveta()).toBeNull();
   });
@@ -332,6 +332,30 @@ describe('o "Como fica" da gaveta', () => {
     expect(texto()).toContain('Quem bater a parte dele na Meta de faturamento recebe 2% do que fez.');
     expect(texto()).toContain('Ana Souza, com R$ 300,00, receberia R$ 6,00.');
     expect(linhas()).toEqual(['Ana SouzaR$ 6,00']);
+  });
+
+  it('na regra por meta batida, "Sobre o quê" e "Para quem vale" mudam o exemplo, a simulação e o que se grava', async () => {
+    leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 20000, divisao: [{ userId: 'a', alvo: 20000 }, { userId: 'b', alvo: 5000 }] }];
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await clicar(radio('Quanto paga', '% do que a pessoa fez', gaveta()));
+    await digitar(campo('Percentual (%)'), '1');
+    expect(radio('Sobre o quê', 'Tudo o que a pessoa fez', gaveta()).getAttribute('aria-checked')).toBe('true');
+    await clicar(radio('Sobre o quê', 'Só o que passou da meta', gaveta()));
+    expect(texto()).toContain('Quem bater a parte dele na Meta de faturamento recebe 1% do que passou da meta.');
+    // Ana fez R$ 300 com parte de R$ 200: 1% de R$ 100. Bruno fez R$ 100 com parte de R$ 50.
+    expect(texto()).toContain('Ana Souza, com R$ 300,00 e parte de R$ 200,00, receberia R$ 1,00.');
+    expect(linhas()).toEqual(['Ana SouzaR$ 1,00', 'Fora da equipeR$ 0,50']);
+    await clicar(radio('Sobre o quê', 'O valor da meta', gaveta()));
+    expect(texto()).toContain('Ana Souza, com parte de R$ 200,00, receberia R$ 2,00.');
+    await clicar(radio('Para quem vale', 'Escolher pessoas', gaveta()));
+    await clicar(botao('Ana Souza', gaveta()));
+    expect(linhas()).toEqual(['Ana SouzaR$ 2,00']);
+    await digitar(campo('Nome'), 'Meta individual da Ana');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ tipo: 'meta', percentual: 1, fixoCentavos: null, percentualBase: 'alvo', pessoas: ['a'] });
   });
 
   it('no prêmio da equipe, a simulação fica no bloco e o mês diz quando a regra não pagaria nada', async () => {

@@ -111,6 +111,24 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     expect(venda.rateio).toBeNull();
   });
 
+  it('a regra por meta batida com percentual grava a base e as pessoas, e a regra confere a base pelo tipo e pelo percentual', async () => {
+    const individual = regraParaGravar({
+      ...rascunhoDaRegra({ tipo: 'meta' }), nome: 'Meta individual da Ana', metaTipo: 'faturamento', metaValor: 'percentual', percentual: '1',
+      percentualBase: 'excedente', pessoasModo: 'escolher', pessoas: ['ana'],
+    });
+    await salvarRegra({ db: {}, id: 'mi', regra: individual, appUser });
+    const w = m.writes.at(-1);
+    expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
+    expect(lista(REGRAS, 'hasAll')).toContain('percentualBase');
+    expect(w.data).toMatchObject({ tipo: 'meta', percentual: 1, fixoCentavos: null, percentualBase: 'excedente', pessoas: ['ana'] });
+    expect(REGRAS).toContain("((d.tipo == 'meta' && d.percentual != null && d.percentualBase in ['feito', 'excedente', 'alvo'])");
+    expect(REGRAS).toContain("|| ((d.tipo != 'meta' || d.percentual == null) && d.percentualBase == null))");
+    // A regra por venda, o prêmio e a regra por meta de valor fixo gravam null.
+    expect(venda.percentualBase).toBeNull();
+    expect(regraParaGravar({ ...rascunhoDaRegra({ tipo: 'equipe' }), nome: 'P', metaTipo: 'faturamento', fixo: '10' }).percentualBase).toBeNull();
+    expect(regraParaGravar({ ...rascunhoDaRegra({ tipo: 'meta' }), nome: 'F', metaTipo: 'faturamento', fixo: '10' }).percentualBase).toBeNull();
+  });
+
   it('excluir apaga o documento', async () => {
     await salvarRegra({ db: {}, id: 'r1', regra: venda, appUser });
     await excluirRegra({ db: {}, id: 'r1' });

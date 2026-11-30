@@ -13,7 +13,7 @@ import { Anel } from '../settings/metas/metasGraficos.jsx';
 import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual.js';
 import { emptyBellText } from '../../lib/notifications.js';
 import { fmtBRL } from '../../lib/format.js';
-import { TIPOS_VENDA, metaDaLinhaTexto, parteDaEquipeTexto } from '../../lib/comissoes/regras.js';
+import { TIPOS_VENDA, metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from '../../lib/comissoes/regras.js';
 import { monthText } from '../../lib/operacional/month.js';
 
 const TOM_DA_VARIACAO = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-white/70' };
@@ -222,7 +222,7 @@ export function InicioComissao({ comissao, nomeMes }) {
       regras: parteDaEquipeTexto(l),
       valor: l.valor,
     })),
-    ...comissao.metas.map((l) => ({ chave: l.chave, titulo: l.nome, sub: `Você bateu a sua parte: ${metaDaLinhaTexto(l)}`, regras: l.nome, valor: l.valor })),
+    ...comissao.metas.map((l) => ({ chave: l.chave, titulo: l.nome, sub: `Você bateu a sua parte: ${metaDaLinhaTexto(l)}`, regras: regraDaLinhaDeMetaTexto(l), valor: l.valor })),
     ...comissao.vendas.map((l) => ({
       chave: l.chave,
       titulo: l.cliente || 'Cliente',

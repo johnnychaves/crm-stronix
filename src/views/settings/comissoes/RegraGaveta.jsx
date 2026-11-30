@@ -21,7 +21,7 @@ import { dividirPremio } from '../../../lib/comissoes/calcular.js';
 import { NIVEL_META } from '../../../lib/metas/niveis.js';
 import { regraDeComissao } from '../../../lib/contratosRegras.js';
 import {
-  METAS_DA_REGRA, RATEIO, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
+  BASES_PERCENTUAL, METAS_DA_REGRA, RATEIO, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
 } from '../../../lib/comissoes/regras.js';
 import { excluirRegra, salvarRegra } from '../../../lib/comissoes/comissoesWrites.js';
 import { faltaParaExemplo, fraseDoExemplo, regraDoRascunho } from '../../../lib/comissoes/exemplo.js';
@@ -213,7 +213,9 @@ function QualMeta({ d, set, planos, niveis, errado, dica }) {
 
 const minuscula = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 
-function CamposMeta({ d, set, planos, niveis, errado }) {
+// Com a meta individual (spec 2026-11-30-meta-individual-na-comissao), a regra
+// por meta batida tem "Sobre o quê" no percentual e "Para quem vale".
+function CamposMeta({ d, set, planos, niveis, vendedores, errado }) {
   const dinheiro = ehDinheiro(d.metaTipo);
   const dica = (nivel, daMeta) => (nivel
     ? `A lista mostra só os níveis cadastrados em Metas da academia. Paga quem bate a própria parte${daMeta ? ` na ${nivel.nome} de ${minuscula(daMeta)}` : ''}, em todo mês que tiver esse nível.`
@@ -239,8 +241,23 @@ function CamposMeta({ d, set, planos, niveis, errado }) {
             </Campo>
           )}
         </div>
-        <p className={HINT}>{dinheiro || !d.metaTipo ? 'O percentual é do que a pessoa fez na meta.' : 'O percentual só vale nas metas em dinheiro.'}</p>
+        {d.metaValor === 'percentual' && dinheiro ? (
+          <div className="mt-3">
+            <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Sobre o quê</p>
+            <Escolha rotulo="Sobre o quê" value={d.percentualBase} onChange={(v) => set('percentualBase', v)} opcoes={BASES_PERCENTUAL.map((b) => [b.id, b.label])} />
+            <p className={HINT}>O percentual incide sobre o que a pessoa fez, só sobre o que passou da parte dela ou sobre a própria parte, sempre no nível da regra. Quem não bate a parte não recebe.</p>
+          </div>
+        ) : (
+          <p className={HINT}>{dinheiro || !d.metaTipo ? 'O percentual é do que a pessoa fez na meta.' : 'O percentual só vale nas metas em dinheiro.'}</p>
+        )}
       </Bloco>
+      <ParaQuemVale
+        d={d}
+        set={set}
+        vendedores={vendedores}
+        errado={errado}
+        dica="Só recebe quem está na lista e bate a própria parte. Para dar valores diferentes a pessoas diferentes, faça uma regra para cada uma."
+      />
     </>
   );
 }
@@ -451,7 +468,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
               <input id="rg-nome" className={FIELD_INPUT} value={d.nome} onChange={(e) => set('nome', e.target.value)} placeholder="Ex.: Matrícula nova" maxLength={80} autoComplete="off" aria-invalid={errado('nome')} />
             </Campo>
           </Bloco>
-          {d.tipo === TIPOS_REGRA.META && <CamposMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} />}
+          {d.tipo === TIPOS_REGRA.META && <CamposMeta d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />}
           {d.tipo === TIPOS_REGRA.EQUIPE && (
             <CamposEquipe d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />
           )}

@@ -98,6 +98,17 @@ describe('a prévia da comissão no Início', () => {
     expect(linhas).toEqual(['Prêmio da equipeMeta de faturamento batida pela academia38% do que a equipe vendeuR$ 375,00']);
   });
 
+  it('a meta individual mostra a base do percentual no "De onde vem"', async () => {
+    const individual = regraLida('mi', { tipo: 'meta', nome: 'Meta individual', metaTipo: 'faturamento', percentual: 1, percentualBase: 'excedente', pessoas: ['ana'] });
+    m.comissoes = { config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: [individual], erro: false };
+    m.metas = [{ id: 'mf', tipo: 'faturamento', alvo: 300000, divisao: [{ userId: 'ana', alvo: 100000 }] }];
+    await montar(ana);
+    // Ana fez R$ 1.800 com parte de R$ 1.000: 1% de R$ 800.
+    expect(previa().querySelector('.sr-only').textContent).toBe('R$ 8,00');
+    const linhas = [...document.querySelectorAll('[aria-labelledby="inicio-comissao-de-onde"] tbody tr')].map((tr) => tr.textContent);
+    expect(linhas).toEqual(['Meta individualVocê bateu a sua parte: Faturamento · MetaMeta individual · 1% do que passou da metaR$ 8,00']);
+  });
+
   it('sem venda com comissão, a prévia mostra zero e diz isso', async () => {
     m.comissoes = { config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: [REGRAS[0]], erro: false };
     await montar({ ...ana, id: 'carla' });

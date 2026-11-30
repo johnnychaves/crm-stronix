@@ -98,3 +98,29 @@ describe('o que a regra sozinha pagaria no mês', () => {
     expect(noMes(premio, { medidas: medidas(500000) })).toEqual({ pessoas: [], total: 0 });
   });
 });
+describe('a meta individual no exemplo', () => {
+  const medir = (divisao) => medirMetas({ metas: [{ id: 'm', tipo: 'faturamento', alvo: 300000, divisao }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS });
+  // Ana fez R$ 1.200 e Bruno, R$ 2.988.
+  const medidas = medir([{ userId: 'ana', alvo: 100000 }, { userId: 'bruno', alvo: 200000 }]);
+  const individual = (x) => r({ tipo: 'meta', metaTipo: 'faturamento', percentual: 1, ...x });
+
+  it('a frase diz a base, e o exemplo usa a parte da pessoa', () => {
+    const e = frase(individual({ percentualBase: 'excedente' }), { medidas });
+    expect(e.texto).toBe('Quem bater a parte dele na Meta de faturamento recebe 1% do que passou da meta.');
+    expect(txt(e.detalhe)).toBe('Bruno Lima, com R$ 2.988,00 e parte de R$ 2.000,00, receberia R$ 9,88.');
+    const a = frase(individual({ percentualBase: 'alvo' }), { medidas });
+    expect(a.texto).toBe('Quem bater a parte dele na Meta de faturamento recebe 1% do valor da meta.');
+    expect(txt(a.detalhe)).toBe('Bruno Lima, com parte de R$ 2.000,00, receberia R$ 20,00.');
+  });
+
+  it('o exemplo e a simulação do mês consideram só as pessoas da lista', () => {
+    const daAna = individual({ percentual: 2, pessoas: ['ana'] });
+    expect(txt(frase(daAna, { medidas }).detalhe)).toBe('Ana Souza, com R$ 1.200,00, receberia R$ 24,00.');
+    expect(noMes(daAna, { medidas })).toEqual({ pessoas: [{ userId: 'ana', valor: 2400 }], total: 2400 });
+  });
+
+  it('"só o que passou da meta" diz quando a pessoa ainda não passou', () => {
+    const m = medir([{ userId: 'ana', alvo: 150000 }]);
+    expect(txt(frase(individual({ percentualBase: 'excedente', pessoas: ['ana'] }), { medidas: m }).detalhe)).toBe('Ana Souza, com R$ 1.200,00 e parte de R$ 1.500,00, ainda não passou da meta.');
+  });
+});
