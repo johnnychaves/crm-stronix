@@ -304,8 +304,8 @@ describe('CadastroTab: responsável que já é lead ou cliente', () => {
   const CRIANCA = { ...LEAD, id: 'l3', name: 'Pedro Costa', whatsapp: '', birthDate: new Date(2016, 0, 10, 12) };
   const PAI = { id: 'p1', name: 'Carlos Costa', whatsapp: '(51) 9 8888-7777', cpf: '', lifecycleStage: 'client', status: 'Venda' };
   const buscar = async (texto) => {
-    const input = document.body.querySelector('[role="combobox"]');
-    await digitar(input, texto);
+    // O campo de nome do responsável é a própria busca.
+    await digitar(campo('guardianName'), texto);
   };
 
   it.each([['cliente', PAI], ['lead', { ...PAI, id: 'p2', lifecycleStage: undefined, status: 'Novo' }]])(
@@ -340,6 +340,18 @@ describe('CadastroTab: responsável que já é lead ou cliente', () => {
     expect(campo('guardianName').value).toBe('Carlos Costa');
     await clicar(botao('Salvar'));
     expect(onSave.mock.calls[0][1].guardianLeadId).toBe('');
+  });
+
+  it('sem escolher ninguém, o que foi digitado é o nome de quem não tem cadastro', async () => {
+    achados.lista = [];
+    const onSave = await montar({ lead: CRIANCA });
+    await clicar(porLabel('Adicionar responsável'));
+    await buscar('Rosa Lima');
+    expect(document.body.querySelector('[role="option"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Nenhum cadastro encontrado');
+    await digitar(campo('guardianPhone'), '(51) 9 7777-6666');
+    await clicar(botao('Salvar'));
+    expect(onSave.mock.calls[0][1]).toMatchObject({ guardianName: 'Rosa Lima', guardianLeadId: '' });
   });
 
   it('o próprio menor não aparece na busca e o responsável sem telefone pede o número', async () => {

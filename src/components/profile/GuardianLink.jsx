@@ -3,23 +3,29 @@ import { guardianFieldsFrom } from '../../lib/guardianPick.js';
 import { LeadLink } from '../nav/AppLink.jsx';
 import { ReferrerPicker } from './ReferrerPicker.jsx';
 
-// O responsável do menor muitas vezes já é lead ou cliente. A busca acha o
+// O responsável do menor muitas vezes já é lead ou cliente. O campo de nome acha o
 // cadastro (qualquer um dos dois, menos o próprio menor) e o formulário copia
 // nome e telefone dele, guardando o id em guardian.leadId para abrir a ficha.
 // Nome e telefone seguem sendo cópia: o que a ficha do responsável mudar depois
 // não anda sozinho para a do menor.
 
-export function GuardianSearch({ db, excludeId, onPick }) {
+// O campo de nome do responsável é também a busca: ao digitar, os cadastros que
+// batem aparecem numa lista, e escolher um vincula. Sem escolher, o que foi
+// digitado é o nome de quem não tem cadastro. `renderInput` é o <input> do
+// formulário de quem usa.
+export function GuardianNameField({ db, excludeId, name, onName, onPick, renderInput }) {
   return (
     <ReferrerPicker
       db={db}
       value={null}
       excludeId={excludeId}
       clientsOnly={false}
+      text={name}
+      onText={onName}
+      hideEmpty
+      renderInput={renderInput}
       onSelect={(lead) => lead && onPick(guardianFieldsFrom(lead))}
-      placeholder="Já é cliente ou lead? Buscar por nome, CPF ou telefone"
-      emptyText="Nenhum cadastro encontrado"
-      emptyHint="Se o responsável não tem cadastro, preencha os campos abaixo."
+      placeholder="Nome de quem responde pelo aluno"
     />
   );
 }

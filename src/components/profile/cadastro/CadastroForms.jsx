@@ -14,7 +14,7 @@ import { useDuplicateLead } from '../../../hooks/useDuplicateLead.js';
 import { useGuardianMatches } from '../../../hooks/useGuardianMatches.js';
 import { StyledInput, StyledSelect } from '../../ui/Field.jsx';
 import { Switch } from '../../ui/switch.jsx';
-import { GuardianLinkCard, GuardianSearch } from '../GuardianLink.jsx';
+import { GuardianLinkCard, GuardianNameField } from '../GuardianLink.jsx';
 
 // Os formulários das quatro seções do Cadastro da ficha. Cada controle leva
 // `name` com a chave do formulário: é por ele que a aba (CadastroTab) acha o
@@ -141,15 +141,13 @@ function IdentityForm({ form, set, setMany, lead, db }) {
                   onUnlink={() => set('guardianLeadId', '')} />
               </div>
             ) : (
-              <>
-                <div className="@xs:col-span-2">
-                  <GuardianSearch db={db} excludeId={lead.id} onPick={(fields) => setMany(fields)} />
-                </div>
-                <Fld label="Nome do responsável" required className="@xs:col-span-2">
-                  <StyledInput autoComplete="off" name="guardianName" aria-required="true" icon={<Users size={15} />} value={form.guardianName}
-                    onChange={(e) => set('guardianName', e.target.value)} placeholder="Nome de quem responde pelo aluno" />
-                </Fld>
-              </>
+              <Fld label="Nome do responsável" required className="@xs:col-span-2">
+                <GuardianNameField db={db} excludeId={lead.id} name={form.guardianName}
+                  onName={(v) => set('guardianName', v)} onPick={(fields) => setMany(fields)}
+                  renderInput={(p) => (
+                    <StyledInput {...p} name="guardianName" aria-required="true" icon={<Users size={15} />} />
+                  )} />
+              </Fld>
             )}
             {/* Vinculado com telefone no cadastro dele: o número já está no card. */}
             <div className={cn('min-w-0', linked && guardianDigits.length >= 10 && 'hidden')}>

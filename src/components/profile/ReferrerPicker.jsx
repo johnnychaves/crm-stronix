@@ -18,9 +18,17 @@ export function ReferrerPicker({
   db, value, onSelect, excludeId = null, autoFocus = false,
   clientsOnly = true, placeholder = 'Buscar cliente por nome, CPF ou telefone',
   emptyText = 'Nenhum cliente encontrado', emptyHint = 'Só alunos matriculados podem indicar.',
+  // Modo campo de texto (o nome do responsável): `text` e `onText` controlam o que
+  // está digitado, que é do formulário e não se apaga ao escolher ou no Esc. A
+  // busca só abre ao digitar, e sem achado a lista nem aparece (`hideEmpty`).
+  // `renderInput` troca o <input> pelo do formulário.
+  text, onText, renderInput, hideEmpty = false,
 }) {
   const { contractThresholdDays } = useGeneralConfig();
-  const [query, setQuery] = useState('');
+  const controlled = text !== undefined;
+  const [ownQuery, setOwnQuery] = useState('');
+  const query = controlled ? text : ownQuery;
+  const setQuery = controlled ? (v) => { if (v !== '') onText?.(v); } : setOwnQuery;
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const wrapRef = useRef(null);
@@ -45,7 +53,7 @@ export function ReferrerPicker({
     });
   }, [results, contractThresholdDays]);
 
-  const showDropdown = open && query.trim().length >= 2;
+  const showDropdown = open && query.trim().length >= 2 && !(hideEmpty && !loading && rows.length === 0);
 
   // Reset do destaque quando a busca muda (padrão do GlobalSearch: ajuste
   // durante o render, sem effect).
@@ -108,26 +116,32 @@ export function ReferrerPicker({
     );
   }
 
+  const inputProps = {
+    type: 'text',
+    role: 'combobox',
+    'aria-expanded': showDropdown,
+    'aria-controls': 'referrer-picker-list',
+    'aria-autocomplete': 'list',
+    autoComplete: 'off',
+    value: query,
+    onChange: (e) => { if (controlled) onText?.(e.target.value); else setOwnQuery(e.target.value); setOpen(true); },
+    onFocus: () => { if (!controlled) setOpen(true); },
+    onKeyDown,
+    placeholder,
+  };
+
   return (
     <div ref={wrapRef} className="relative">
-      <div className="relative">
-        <Search className="size-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-expanded={showDropdown}
-          aria-controls="referrer-picker-list"
-          aria-autocomplete="list"
-          autoComplete="off"
-          value={query}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={onKeyDown}
-          placeholder={placeholder}
-          className="w-full h-11 pl-10 pr-3.5 rounded-xl text-[14px] font-medium bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/12"
-        />
-      </div>
+      {renderInput ? renderInput(inputProps) : (
+        <div className="relative">
+          <Search className="size-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            {...inputProps}
+            ref={inputRef}
+            className="w-full h-11 pl-10 pr-3.5 rounded-xl text-[14px] font-medium bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/12"
+          />
+        </div>
+      )}
 
       {showDropdown && (
         <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl bg-white dark:bg-neutral-900 border border-slate-200 dark:border-white/[0.08] shadow-[0_16px_40px_-12px_rgba(2,6,23,0.35)] overflow-hidden">
