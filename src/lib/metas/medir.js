@@ -17,7 +17,9 @@
 // Com os níveis da academia (spec 2026-11-29-niveis-de-meta, seção 3), cada
 // meta e cada pessoa da divisão ganham o nível mais alto batido, o próximo,
 // quanto falta e o caminho até ele. `pct` e `batida` continuam sendo os da Meta,
-// que é o que a comissão lê.
+// que é o que a comissão lê. `feitoPorPessoa` é o que cada pessoa fez na meta,
+// também quem não está na divisão: o prêmio da equipe divide por ele (spec
+// 2026-11-29-premio-da-equipe, seção 3).
 import { isCurrentMonthKey, monthRange } from '../operacional/month.js';
 import { contractStateAt } from '../operacional/base.js';
 import { neverTookEffect } from '../contracts.js';
@@ -129,6 +131,7 @@ function medirMeta(meta, j, dados, niveisAcademia) {
     ...meta,
     ...situacaoDosNiveis(niveis, feito),
     feito,
+    feitoPorPessoa: Object.fromEntries(porPessoa),
     pct: pctDe(feito, meta.alvo),
     batida: meta.alvo > 0 && feito >= meta.alvo,
     ritmo: projecao == null ? null : { projecao, chega: projecao >= meta.alvo },

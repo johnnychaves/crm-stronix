@@ -7,7 +7,7 @@
 import { getSafeDateOrNull } from '../dates.js';
 import { fmtBRL } from '../format.js';
 import { monthText } from '../operacional/month.js';
-import { metaDaLinhaTexto } from './regras.js';
+import { metaDaLinhaTexto, parteDaEquipeTexto } from './regras.js';
 
 export const STATUS_FECHAMENTO = Object.freeze({ FECHADO: 'fechado', REABERTO: 'reaberto' });
 
@@ -16,7 +16,7 @@ export const STATUS_FECHAMENTO = Object.freeze({ FECHADO: 'fechado', REABERTO: '
 const limpo = (x) => JSON.parse(JSON.stringify(x ?? null));
 const lista = (x) => (Array.isArray(x) ? x : []);
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
-const vazia = (userId) => ({ userId, vendas: [], metas: [], descontos: [], porVenda: 0, porMeta: 0, descontoTotal: 0, total: 0 });
+const vazia = (userId) => ({ userId, vendas: [], metas: [], premios: [], descontos: [], porVenda: 0, porMeta: 0, porPremio: 0, descontoTotal: 0, total: 0 });
 
 // O documento do mês, sem a academia e sem a hora (a gravação junta).
 export function fechamentoParaGravar({ mes, regras, config, appUser, reaberturas = [] }) {
@@ -41,13 +41,23 @@ export function pessoaParaGravar({ mes, pessoa, nome, authUid }) {
     status: STATUS_FECHAMENTO.FECHADO,
     vendas: limpo(lista(pessoa.vendas)),
     metas: limpo(lista(pessoa.metas)),
+    premios: limpo(lista(pessoa.premios)),
     descontos: limpo(lista(pessoa.descontos)),
     porVenda: num(pessoa.porVenda),
     porMeta: num(pessoa.porMeta),
+    porPremio: num(pessoa.porPremio),
     descontoTotal: num(pessoa.descontoTotal),
     total: num(pessoa.total),
   };
 }
+
+// O documento de uma pessoa fechado antes do prêmio da equipe não tem as chaves
+// do prêmio, que a regra do Firestore exige: o "Reabrir" grava as duas vazias,
+// que valem o mesmo que a falta delas (prêmio zero).
+export const chavesDoPremioQueFaltam = (data) => ({
+  ...(Array.isArray(data?.premios) ? {} : { premios: [] }),
+  ...(typeof data?.porPremio === 'number' ? {} : { porPremio: 0 }),
+});
 
 // Quem ganha documento ao fechar: quem teve comissão, quem vende e está ativo
 // (com zero) e quem já tinha documento de um fechamento anterior (zerado, se
@@ -70,9 +80,12 @@ export function pessoaFechada(id, data) {
     status: data?.status === STATUS_FECHAMENTO.FECHADO ? STATUS_FECHAMENTO.FECHADO : STATUS_FECHAMENTO.REABERTO,
     vendas: lista(data?.vendas),
     metas: lista(data?.metas),
+    // O fechamento de antes do prêmio da equipe não tem as chaves: prêmio zero.
+    premios: lista(data?.premios),
     descontos: lista(data?.descontos),
     porVenda: num(data?.porVenda),
     porMeta: num(data?.porMeta),
+    porPremio: num(data?.porPremio),
     descontoTotal: num(data?.descontoTotal),
     total: num(data?.total),
   };
@@ -92,11 +105,14 @@ const reais = (c) => fmtBRL(c / 100);
 const dataCurta = (d) => (d ? d.toLocaleDateString('pt-BR') : '');
 const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-// As linhas do extrato, na ordem: metas, vendas e descontos. `tipoDe` dá o rótulo
+// As linhas do extrato, na ordem: prêmios da equipe, metas, vendas e descontos. `tipoDe` dá o rótulo
 // do tipo de venda. A linha por meta diz a meta e o nível ("Faturamento ·
 // Supermeta"); a congelada antes dos níveis é da Meta.
 export function linhasDoExtrato(pessoa, tipoDe) {
   return [
+    ...lista(pessoa.premios).map((l) => ({
+      id: l.chave, origem: l.nome, detalhe: `Prêmio da equipe · ${metaDaLinhaTexto(l)}`, regras: parteDaEquipeTexto(l), valor: l.valor,
+    })),
     ...pessoa.metas.map((l) => ({ id: l.chave, origem: l.nome, detalhe: metaDaLinhaTexto(l), regras: l.nome, valor: l.valor })),
     ...pessoa.vendas.map((l) => ({
       id: l.chave,
@@ -123,6 +139,7 @@ export function fichaDoExtrato({ pessoa, mes, fechamento, academy, author, at })
       { label: 'Consultor', value: pessoa.nome || 'Pessoa fora da equipe' },
       { label: 'Mês', value: monthText(mes) },
       { label: 'Por venda e meta', value: reais(pessoa.porVenda + pessoa.porMeta) },
+      ...(pessoa.porPremio ? [{ label: 'Prêmio da equipe', value: reais(pessoa.porPremio) }] : []),
       { label: 'Total', value: reais(pessoa.total), note: pessoa.descontoTotal ? `com ${reais(pessoa.descontoTotal)} de descontos` : null },
     ],
     cutLine: null,

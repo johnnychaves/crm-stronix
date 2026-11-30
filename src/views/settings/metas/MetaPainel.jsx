@@ -7,9 +7,10 @@
 // caminho até o próximo nível, a trilha embaixo marca os níveis com um ✓ nos
 // batidos, a curva ganha uma linha por nível e o ranking mostra a barra com os
 // níveis da parte de cada um e a etiqueta do nível que ele bateu.
+import { Gift } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getKanbanInitials } from '../../../lib/kanban.js';
-import { fmtMoney } from '../../../lib/format.js';
+import { fmtBRL, fmtMoney } from '../../../lib/format.js';
 import { alvoTexto, ehDinheiro, nomeDaMeta, valorTexto } from '../../../lib/metas/metas.js';
 import { nivelTexto, pilulaDaMeta } from '../../../lib/metas/medir.js';
 import { useContagem } from '../../../hooks/useContagem.js';
@@ -63,7 +64,73 @@ function Trilha({ m, fmt, indiceDe }) {
   );
 }
 
-export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis }) {
+// O prêmio da equipe da meta (spec 2026-11-29-premio-da-equipe, seção 4): um
+// cartão por nível que tem prêmio (batido, "vale este, o mais alto" ou quanto
+// falta) e, quando algum prêmio paga, como ele se divide agora.
+function PremiosDaEquipe({ premios, fmt, nomeDe, alto }) {
+  const proximo = premios.niveis.find((n) => !n.batido);
+  const algumBatidoSemPagar = premios.niveis.some((n) => n.batido && !n.paga);
+  const estado = (n) => {
+    if (n.paga) return alto && algumBatidoSemPagar ? '✓ Vale este, o mais alto' : '✓ Batida, vale';
+    if (n.batido) return '✓ Batida';
+    return n === proximo ? `Faltam ${fmt(n.falta)}` : 'Ainda longe';
+  };
+  const d = premios.divisao;
+  return (
+    <div className="mt-6">
+      <p className="flex items-center gap-2 text-[12.5px] font-semibold text-white/70">
+        <Gift size={16} strokeWidth={1.7} aria-hidden="true" />
+        Prêmio da equipe
+      </p>
+      <ul aria-label="Prêmio da equipe por nível" className="mt-2.5 grid gap-2 sm:grid-cols-3">
+        {premios.niveis.map((n) => (
+          <li
+            key={n.id}
+            className={cn(
+              'rounded-[14px] border px-3.5 py-3',
+              n.paga ? 'border-amber-300/50 bg-amber-300/10' : n.batido ? 'border-emerald-300/40 bg-white/[0.06]' : n === proximo ? 'border-white/30 bg-white/[0.06]' : 'border-white/12 bg-white/[0.04]'
+            )}
+          >
+            <small className="block text-[12px] text-white/65">{n.nome} · {fmt(n.alvo)}</small>
+            <b className="num mt-0.5 block font-display text-[18px] font-bold">{fmtBRL(n.premio / 100)}</b>
+            <span className={cn('mt-0.5 block text-[12px]', n.paga ? 'font-semibold text-amber-200' : n.batido ? 'text-emerald-300' : 'text-white/70')}>{estado(n)}</span>
+          </li>
+        ))}
+      </ul>
+      {d && (
+        <div className="mt-4">
+          <p className="text-[12.5px] font-semibold text-white/70">
+            Como os {fmtBRL(d.total / 100)}{d.niveis.length === 1 ? ` da ${d.niveis[0]}` : ''} se dividem hoje
+          </p>
+          <ul aria-label="Divisão do prêmio da equipe" className="mt-2.5 flex flex-col gap-2">
+            {d.pessoas.map((p) => {
+              const pct = p.feitoEquipe > 0 ? p.feito / p.feitoEquipe : 0;
+              const nome = nomeDe(p.userId) || 'Fora da equipe';
+              return (
+                <li key={p.userId} className="grid grid-cols-[28px_minmax(72px,140px)_minmax(0,1fr)_auto] items-center gap-3 text-[13px]">
+                  <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-white/15 font-display text-[11px] font-bold">
+                    {getKanbanInitials(nome)}
+                  </span>
+                  <span className="truncate">{nome}</span>
+                  <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-white/15">
+                    <span className="block h-full rounded-full bg-amber-300" style={{ width: `${Math.min(100, pct * 100)}%` }} />
+                  </span>
+                  <span className="num whitespace-nowrap text-right">
+                    {fmtBRL(p.valor / 100)} <span className="text-white/60">· {Math.round(pct * 100)}%</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// `premios` é o premiosDaMeta da meta (null sem regra de prêmio), e `alto`, se a
+// academia paga só o nível mais alto.
+export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premios = null, alto = true }) {
   const nome = nomeDaMeta(m, planos);
   const cor = corDoAnel(m, niveis, true);
   const contado = useContagem(m.feito);
@@ -103,6 +170,7 @@ export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis }) {
       </div>
 
       {emNiveis && <Trilha m={m} fmt={fmt} indiceDe={indiceDe} />}
+      {premios && <PremiosDaEquipe premios={premios} fmt={fmt} nomeDe={nomeDe} alto={alto} />}
 
       {m.porDia && m.porDia.length > 0 && (
         <div className="mt-6">

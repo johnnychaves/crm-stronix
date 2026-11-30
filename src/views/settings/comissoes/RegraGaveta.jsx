@@ -5,17 +5,21 @@
 // meta e paga um valor fixo ou um percentual do que a pessoa fez (só nas metas
 // em dinheiro). Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4;
 // mockup tela 4), a meta é uma lista e, com mais de um nível na academia, o nível
-// se escolhe embaixo dela, só entre os níveis cadastrados. A validação e o que
-// se grava moram em src/lib/comissoes/regras.js, e a gravação em
-// comissoesWrites.js.
-import { useState } from 'react';
-import { Check } from 'lucide-react';
+// se escolhe embaixo dela, só entre os níveis cadastrados. O prêmio da equipe
+// (spec 2026-11-29-premio-da-equipe; mockup tela 1) escolhe a meta e o nível,
+// o valor do prêmio, como dividir e para quem vale, e simula a divisão com o
+// mês de agora. A validação e o que se grava moram em
+// src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
+import { useMemo, useState } from 'react';
+import { ChartNoAxesColumn, Check, Equal } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
-import { ehDinheiro, nomeDaMeta } from '../../../lib/metas/metas.js';
+import { fmtBRL } from '../../../lib/format.js';
+import { ehDinheiro, lerValor, nomeDaMeta, valorTexto } from '../../../lib/metas/metas.js';
+import { dividirPremio } from '../../../lib/comissoes/calcular.js';
 import { NIVEL_META } from '../../../lib/metas/niveis.js';
 import { regraDeComissao } from '../../../lib/contratosRegras.js';
 import {
-  METAS_DA_REGRA, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
+  METAS_DA_REGRA, RATEIO, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
 } from '../../../lib/comissoes/regras.js';
 import { excluirRegra, salvarRegra } from '../../../lib/comissoes/comissoesWrites.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
@@ -120,26 +124,35 @@ function CamposVenda({ d, set, planos, vendedores, errado }) {
         )}
         <p className={HINT}>Contrato com “Gera comissão” desligado nunca entra.</p>
       </Bloco>
-      <Bloco titulo="Para quem vale">
-        <Escolha rotulo="Para quem vale" value={d.pessoasModo} onChange={(v) => set('pessoasModo', v)} opcoes={[['todos', 'Todos os consultores'], ['escolher', 'Escolher pessoas']]} />
-        {d.pessoasModo === 'escolher' && (
-          vendedores.length === 0
-            ? <p className={HINT}>Ninguém da equipe vende hoje.</p>
-            : (
-              <div role="group" aria-label="Pessoas da regra" aria-invalid={errado('pessoas')} className="mt-3 flex flex-wrap gap-1.5">
-                {vendedores.map((u) => (
-                  <Alternar key={u.id} on={d.pessoas.includes(u.id)} onClick={() => set('pessoas', alternarNa(d.pessoas, u.id))}>{u.name}</Alternar>
-                ))}
-              </div>
-            )
-        )}
-      </Bloco>
+      <ParaQuemVale d={d} set={set} vendedores={vendedores} errado={errado} />
     </>
   );
 }
 
-function CamposMeta({ d, set, planos, niveis, errado }) {
-  const dinheiro = ehDinheiro(d.metaTipo);
+// "Para quem vale", da regra por venda e do prêmio da equipe.
+function ParaQuemVale({ d, set, vendedores, errado, dica }) {
+  return (
+    <Bloco titulo="Para quem vale">
+      <Escolha rotulo="Para quem vale" value={d.pessoasModo} onChange={(v) => set('pessoasModo', v)} opcoes={[['todos', 'Todos os consultores'], ['escolher', 'Escolher pessoas']]} />
+      {d.pessoasModo === 'escolher' && (
+        vendedores.length === 0
+          ? <p className={HINT}>Ninguém da equipe vende hoje.</p>
+          : (
+            <div role="group" aria-label="Pessoas da regra" aria-invalid={errado('pessoas')} className="mt-3 flex flex-wrap gap-1.5">
+              {vendedores.map((u) => (
+                <Alternar key={u.id} on={d.pessoas.includes(u.id)} onClick={() => set('pessoas', alternarNa(d.pessoas, u.id))}>{u.name}</Alternar>
+              ))}
+            </div>
+          )
+      )}
+      {dica && <p className={HINT}>{dica}</p>}
+    </Bloco>
+  );
+}
+
+// "Qual meta" e "Qual nível", da regra por meta batida e do prêmio da equipe.
+// `dica(nivel, daMeta)` é o texto embaixo, que muda com o tipo de regra.
+function QualMeta({ d, set, planos, niveis, errado, dica }) {
   // A meta que não é em dinheiro só paga valor fixo.
   const trocarMeta = (v) => { set('metaTipo', v); if (!ehDinheiro(v)) set('metaValor', 'fixo'); };
   const doCatalogo = (planos || []).filter((p) => p.active !== false || p.id === d.metaPlanoId);
@@ -147,7 +160,6 @@ function CamposMeta({ d, set, planos, niveis, errado }) {
   const nivel = (niveis || []).find((n) => n.id === (d.metaNivelId || NIVEL_META));
   const daMeta = d.metaTipo ? nomeDaMeta({ tipo: d.metaTipo, planoId: d.metaPlanoId }, planos) : null;
   return (
-    <>
       <Bloco titulo="Qual meta">
         <div className="overflow-hidden rounded-[14px] border border-border">
           <p className="bg-muted px-3.5 pb-1 pt-2 text-[12px] font-semibold text-muted-foreground">Metas da academia</p>
@@ -191,12 +203,21 @@ function CamposMeta({ d, set, planos, niveis, errado }) {
             </div>
           )}
         </div>
-        <p className={HINT}>
-          {variosNiveis
-            ? `A lista mostra só os níveis cadastrados em Metas da academia. Paga quem bate a própria parte${daMeta && nivel ? ` na ${nivel.nome} de ${daMeta[0].toLowerCase()}${daMeta.slice(1)}` : ''}, em todo mês que tiver esse nível.`
-            : 'Paga quem bate a própria parte na divisão da meta do mês. Meta sem divisão não paga ninguém.'}
-        </p>
+        <p className={HINT}>{dica(variosNiveis ? nivel : null, daMeta)}</p>
       </Bloco>
+  );
+}
+
+const minuscula = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
+
+function CamposMeta({ d, set, planos, niveis, errado }) {
+  const dinheiro = ehDinheiro(d.metaTipo);
+  const dica = (nivel, daMeta) => (nivel
+    ? `A lista mostra só os níveis cadastrados em Metas da academia. Paga quem bate a própria parte${daMeta ? ` na ${nivel.nome} de ${minuscula(daMeta)}` : ''}, em todo mês que tiver esse nível.`
+    : 'Paga quem bate a própria parte na divisão da meta do mês. Meta sem divisão não paga ninguém.');
+  return (
+    <>
+      <QualMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} dica={dica} />
       <Bloco titulo="Quanto paga">
         <Segmento
           rotulo="Quanto paga"
@@ -221,7 +242,96 @@ function CamposMeta({ d, set, planos, niveis, errado }) {
   );
 }
 
-export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose }) {
+const FEZ_A_EQUIPE = { faturamento: 'a equipe vendeu', receita: 'entrou', alunos: 'a equipe tem', vendas_contrato: 'a equipe vendeu' };
+const OPCAO_CARTAO = 'flex items-start gap-2.5 rounded-[14px] border-[1.5px] p-3 text-left outline-none focus-visible:anel-foco';
+
+// A simulação do prêmio com o mês de agora, como se o nível fosse batido.
+function Simulacao({ d, simular, nomes }) {
+  const valida = d.metaTipo && (d.metaTipo !== 'vendas_contrato' || d.metaPlanoId);
+  const medida = useMemo(() => (valida && simular ? simular(d.metaTipo, d.metaPlanoId) : null), [valida, simular, d.metaTipo, d.metaPlanoId]);
+  const premio = lerValor('faturamento', d.fixo);
+  const feitos = Object.entries(medida?.feitoPorPessoa || {})
+    .filter(([id]) => d.pessoasModo !== 'escolher' || d.pessoas.includes(id))
+    .map(([userId, feito]) => ({ userId, feito, nome: nomes?.[userId] }));
+  const total = feitos.reduce((s, f) => s + (f.feito > 0 ? f.feito : 0), 0);
+  const partes = Number.isInteger(premio) && premio > 0 ? dividirPremio(premio, feitos, d.rateio) : [];
+  const igual = d.rateio === RATEIO.IGUAL;
+  let aviso = null;
+  if (!valida) aviso = 'Escolha a meta para simular.';
+  else if (!(Number.isInteger(premio) && premio > 0)) aviso = 'Informe o valor do prêmio para simular.';
+  else if (!partes.length) aviso = 'Ninguém fez nada nesta meta ainda neste mês.';
+  return (
+    <div className="mt-3 rounded-[14px] border border-border bg-muted/60 px-3.5 py-3 text-[13px]">
+      <p className="text-muted-foreground">
+        <b className="font-semibold text-foreground">Simulação com o mês de hoje</b>
+        {valida && medida && <> · {FEZ_A_EQUIPE[d.metaTipo]} <span className="num">{valorTexto(d.metaTipo, total)}</span></>}
+      </p>
+      {aviso ? <p className="mt-1.5 text-muted-foreground">{aviso}</p> : (
+        <ul className="mt-2 flex flex-col gap-2">
+          {partes.map((p) => (
+            <li key={p.userId} className="grid grid-cols-[minmax(72px,130px)_minmax(0,1fr)_auto] items-center gap-2.5">
+              <span className="truncate">{nomes?.[p.userId] || 'Fora da equipe'}</span>
+              <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-border">
+                <span className="block h-full rounded-full bg-brand-600" style={{ width: `${igual ? 100 / partes.length : (p.feito / total) * 100}%` }} />
+              </span>
+              <b className="num whitespace-nowrap text-right font-semibold text-foreground">{fmtBRL(p.valor / 100)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CamposEquipe({ d, set, planos, niveis, vendedores, errado, simular, nomes }) {
+  const dica = (nivel) => `${nivel ? 'A lista mostra só os níveis cadastrados em Metas da academia. ' : ''}Vale o total da academia, então funciona também com a meta sem divisão.`;
+  const opcoes = [
+    [RATEIO.PROPORCIONAL, 'Proporcional ao que cada um fez', 'Quem fez mais leva mais', ChartNoAxesColumn],
+    [RATEIO.IGUAL, 'Igual entre todos', 'Todos que fizeram levam o mesmo', Equal],
+  ];
+  return (
+    <>
+      <QualMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} dica={dica} />
+      <Bloco titulo="Valor do prêmio">
+        <div className="max-w-[220px]">
+          <Campo id="rg-premio" rotulo="Valor do prêmio (R$)">
+            <input id="rg-premio" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.fixo} onChange={(e) => set('fixo', e.target.value)} placeholder="2.500,00" autoComplete="off" aria-invalid={errado('fixo')} />
+          </Campo>
+        </div>
+        <p className={HINT}>É o valor inteiro, dividido entre os consultores sempre que a academia bate o nível.</p>
+      </Bloco>
+      <Bloco titulo="Como dividir">
+        <RadioGroup value={d.rateio} onValueChange={(v) => set('rateio', v)} aria-label="Como dividir" aria-invalid={errado('rateio')} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {opcoes.map(([id, titulo, sub, Icone]) => (
+            <RadioGroupOption
+              key={id}
+              value={id}
+              className={cn(OPCAO_CARTAO, d.rateio === id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/15' : 'border-border bg-card hover:bg-muted')}
+            >
+              <Icone size={18} strokeWidth={1.7} aria-hidden="true" className="mt-0.5 flex-none text-muted-foreground" />
+              <span>
+                <span className="block text-[13.5px] font-semibold text-foreground">{titulo}</span>
+                <span className="block text-[12.5px] text-muted-foreground">{sub}</span>
+              </span>
+            </RadioGroupOption>
+          ))}
+        </RadioGroup>
+        <Simulacao d={d} simular={simular} nomes={nomes} />
+      </Bloco>
+      <ParaQuemVale
+        d={d}
+        set={set}
+        vendedores={vendedores}
+        errado={errado}
+        dica="Quem fica de fora não entra na divisão, e a parte dele se espalha entre os outros. Quem não fez nada não recebe."
+      />
+    </>
+  );
+}
+
+// `simular(tipo, planoId)` mede a meta no mês de agora (o que cada um fez), para
+// a simulação do prêmio da equipe, e `nomes` dá o nome de cada pessoa.
+export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose, simular, nomes }) {
   const toast = useToast();
   const novo = !regra;
   const [d, setD] = useState(() => rascunhoDaRegra(regra));
@@ -271,7 +381,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
         <header className="border-b border-border px-6 pb-3.5 pt-5">
           <SheetTitle className="font-display text-[20px] font-bold leading-tight text-foreground">{novo ? 'Nova regra' : regra.nome}</SheetTitle>
           <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
-            {novo ? 'Escolha primeiro se a regra paga por venda ou por meta batida.' : 'As mudanças valem para a conta do mês aberto.'}
+            {novo ? 'Escolha primeiro se a regra paga por venda, por meta batida ou um prêmio para a equipe.' : 'As mudanças valem para a conta do mês aberto.'}
           </SheetDescription>
         </header>
         <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
@@ -281,8 +391,9 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
               value={d.tipo}
               onChange={(v) => set('tipo', v)}
               disabled={!novo}
-              opcoes={[[TIPOS_REGRA.VENDA, 'Por venda'], [TIPOS_REGRA.META, 'Por meta batida']]}
+              opcoes={[[TIPOS_REGRA.VENDA, 'Por venda'], [TIPOS_REGRA.META, 'Por meta batida'], [TIPOS_REGRA.EQUIPE, 'Prêmio da equipe']]}
             />
+            {novo && d.tipo === TIPOS_REGRA.EQUIPE && <p className={HINT}>Quando a academia bate a meta, um valor é dividido entre os consultores.</p>}
             {!novo && <p className={HINT}>O tipo não muda depois de criado.</p>}
           </Bloco>
           <Bloco>
@@ -290,9 +401,11 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
               <input id="rg-nome" className={FIELD_INPUT} value={d.nome} onChange={(e) => set('nome', e.target.value)} placeholder="Ex.: Matrícula nova" maxLength={80} autoComplete="off" aria-invalid={errado('nome')} />
             </Campo>
           </Bloco>
-          {d.tipo === TIPOS_REGRA.META
-            ? <CamposMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} />
-            : <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
+          {d.tipo === TIPOS_REGRA.META && <CamposMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} />}
+          {d.tipo === TIPOS_REGRA.EQUIPE && (
+            <CamposEquipe d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} simular={simular} nomes={nomes} />
+          )}
+          {d.tipo === TIPOS_REGRA.VENDA && <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
           <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>

@@ -4,12 +4,15 @@
 // desligado, a venda que não conta (cancelada, importada, de outro mês ou depois
 // de agora), o recebimento proporcional, a meta batida pela divisão e o total.
 // Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4): a regra por
-// nível, "só o mais alto" e "soma", e a linha com o nível.
+// nível, "só o mais alto" e "soma", e a linha com o nível. Com o prêmio da
+// equipe (spec 2026-11-29-premio-da-equipe): quando paga, como divide, quem
+// entra, os níveis e junto com as outras regras.
 import { describe, expect, it } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
-import { calcularComissoes, comissaoDaPessoa } from '../comissoes/calcular.js';
+import { calcularComissoes, comissaoDaPessoa, dividirPremio, premiosDaMeta } from '../comissoes/calcular.js';
 import { regraLida } from '../comissoes/regras.js';
 import { medirMetas } from '../metas/medir.js';
+import { pessoaFechada, pessoaParaGravar } from '../comissoes/fechamento.js';
 
 const D = (y, m, d, h = 10) => new Date(y, m - 1, d, h);
 const AGORA = D(2026, 11, 20, 15);
@@ -181,12 +184,98 @@ describe('por nível da meta', () => {
   });
 });
 
+describe('o prêmio da equipe', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
+  // Faturamento de novembro: Ana fez R$ 1.800 (k1 e k2) e Bruno, R$ 1.200 (k3). A academia, R$ 3.000.
+  const medir = (meta) => medirMetas({ metas: [meta], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [], niveis: NIVEIS });
+  const META = { id: 'mf', tipo: 'faturamento', alvo: 250000, divisao: [], niveis: { super: { alvo: 400000, divisao: [] } } };
+  const premio = (id, x) => regraLida(id, { tipo: 'equipe', nome: id, metaTipo: 'faturamento', fixoCentavos: 100000, rateio: 'proporcional', ...x });
+  const nomes = { ana: 'Ana Souza', bruno: 'Bruno Lima' };
+
+  it('paga quando a academia bate, mesmo com a meta sem divisão, proporcional ao que cada um fez', () => {
+    const r = conta([premio('p')], { medidas: medir(META), nomes });
+    // R$ 1.000 em 1.800 / 3.000 e 1.200 / 3.000.
+    expect(comissaoDaPessoa(r, 'ana').premios.map((l) => [l.valor, l.nivelNome, l.feito, l.feitoEquipe])).toEqual([[60000, 'Meta', 180000, 300000]]);
+    expect(comissaoDaPessoa(r, 'bruno').porPremio).toBe(40000);
+    expect(comissaoDaPessoa(r, 'ana')).toMatchObject({ porPremio: 60000, total: 60000 });
+    expect(comissaoDaPessoa(r, 'ana').premios[0]).toMatchObject({ chave: 'premio:p:ana', metaNome: 'Faturamento', premio: 100000, rateio: 'proporcional' });
+  });
+
+  it('não paga sem bater, sem a meta no mês ou sem o nível na meta', () => {
+    expect(conta([premio('p')], { medidas: medir({ ...META, alvo: 400000 }) }).pessoas).toEqual([]);
+    expect(conta([premio('p', { metaTipo: 'receita' })], { medidas: medir(META) }).pessoas).toEqual([]);
+    expect(conta([premio('p', { metaNivelId: 'hiper' })], { medidas: medir(META) }).pessoas).toEqual([]);
+  });
+
+  it('igual entre quem fez, e quem está fora de "Para quem vale" deixa a parte para os outros', () => {
+    const igual = conta([premio('p', { rateio: 'igual' })], { medidas: medir(META), nomes });
+    expect([comissaoDaPessoa(igual, 'ana').porPremio, comissaoDaPessoa(igual, 'bruno').porPremio]).toEqual([50000, 50000]);
+    const soBruno = conta([premio('p', { pessoas: ['bruno'] })], { medidas: medir(META), nomes });
+    expect(comissaoDaPessoa(soBruno, 'bruno').porPremio).toBe(100000);
+    expect(comissaoDaPessoa(soBruno, 'ana').porPremio).toBe(0);
+    // O que a Ana fez conta para a academia bater, mesmo fora da divisão.
+    expect(comissaoDaPessoa(conta([premio('p', { pessoas: ['bruno'] })], { medidas: medir({ ...META, alvo: 300000 }) }), 'bruno').porPremio).toBe(100000);
+  });
+
+  it('o centavo que sobra vai para quem fez mais e, no empate, pelo nome; quem fez zero não recebe', () => {
+    const feitos = [{ userId: 'c', feito: 100, nome: 'Carla' }, { userId: 'b', feito: 100, nome: 'Bruno' }, { userId: 'a', feito: 200, nome: 'Ana' }, { userId: 'z', feito: 0, nome: 'Zé' }];
+    // R$ 10,01 proporcional: 500, 250, 250 e sobra 1 para a Ana.
+    expect(dividirPremio(1001, feitos, 'proporcional').map((p) => [p.userId, p.valor])).toEqual([['a', 501], ['b', 250], ['c', 250]]);
+    // R$ 0,11 igual: 3 cada, e sobram 2 para a Ana e o Bruno.
+    expect(dividirPremio(11, feitos, 'igual').map((p) => [p.userId, p.valor])).toEqual([['a', 4], ['b', 4], ['c', 3]]);
+    expect(dividirPremio(100, [{ userId: 'z', feito: 0 }], 'igual')).toEqual([]);
+    // O prêmio sai inteiro, também com números grandes.
+    const grandes = dividirPremio(99999999, [{ userId: 'a', feito: 987654321 }, { userId: 'b', feito: 123456789 }], 'proporcional');
+    expect(grandes.reduce((s, p) => s + p.valor, 0)).toBe(99999999);
+  });
+
+  it('só o mais alto ou soma entre as regras de prêmio da mesma meta, e as do mesmo nível somam', () => {
+    const medidas = medir({ ...META, alvo: 200000, niveis: { super: { alvo: 300000, divisao: [] } } });
+    const regras = [premio('pm', { fixoCentavos: 10000 }), premio('ps', { fixoCentavos: 20000, metaNivelId: 'super' }), premio('ps2', { fixoCentavos: 5000, metaNivelId: 'super' })];
+    const alto = conta(regras, { medidas, config: { ...VENDA, niveisMeta: 'alto' }, nomes });
+    expect(comissaoDaPessoa(alto, 'ana').premios.map((l) => l.regraId)).toEqual(['ps', 'ps2']);
+    expect(alto.pessoas.reduce((s, p) => s + p.porPremio, 0)).toBe(25000);
+    const soma = conta(regras, { medidas, config: { ...VENDA, niveisMeta: 'soma' }, nomes });
+    expect(soma.pessoas.reduce((s, p) => s + p.porPremio, 0)).toBe(35000);
+  });
+
+  it('paga junto com a regra individual por meta batida', () => {
+    const medidas = medir({ ...META, divisao: [{ userId: 'ana', alvo: 100000 }] });
+    const r = conta([premio('p'), regraLida('m', { tipo: 'meta', nome: 'm', metaTipo: 'faturamento', fixoCentavos: 5000 })], { medidas, nomes });
+    expect(comissaoDaPessoa(r, 'ana')).toMatchObject({ porMeta: 5000, porPremio: 60000, total: 65000 });
+  });
+
+  it('o painel da meta: os prêmios por nível e a divisão de agora', () => {
+    const medida = medir({ ...META, alvo: 200000, niveis: { super: { alvo: 400000, divisao: [] } } })[0];
+    const regras = [premio('pm', { fixoCentavos: 10000 }), premio('ps', { fixoCentavos: 30000, metaNivelId: 'super' })];
+    const p = premiosDaMeta({ regras, config: VENDA, medida, nomes });
+    expect(p.niveis.map((n) => [n.nome, n.premio, n.batido, n.paga, n.falta])).toEqual([['Meta', 10000, true, true, 0], ['Supermeta', 30000, false, false, 100000]]);
+    expect(p.divisao).toMatchObject({ total: 10000, niveis: ['Meta'] });
+    expect(p.divisao.pessoas.map((x) => [x.userId, x.valor])).toEqual([['ana', 6000], ['bruno', 4000]]);
+    expect(premiosDaMeta({ regras: [], config: VENDA, medida, nomes })).toBeNull();
+  });
+});
+
+describe('o prêmio no fechamento', () => {
+  it('congela as linhas e a soma do prêmio, e o fechamento antigo é lido com prêmio zero', () => {
+    const medidas = medirMetas({ metas: [{ id: 'mf', tipo: 'faturamento', alvo: 100000, divisao: [] }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [] });
+    const r = conta([regraLida('pe', { tipo: 'equipe', nome: 'Prêmio', metaTipo: 'faturamento', fixoCentavos: 30000, rateio: 'igual' })], { medidas });
+    const gravado = pessoaParaGravar({ mes: '2026-11', pessoa: comissaoDaPessoa(r, 'ana'), nome: 'Ana Souza', authUid: 'uid-ana' });
+    expect(gravado).toMatchObject({ porPremio: 15000, total: 15000 });
+    expect(gravado.premios).toEqual([expect.objectContaining({ chave: 'premio:pe:ana', valor: 15000, nivelNome: 'Meta' })]);
+    expect(pessoaFechada('ana', gravado)).toMatchObject({ porPremio: 15000, premios: [expect.objectContaining({ valor: 15000 })] });
+    const { premios, porPremio, ...antigo } = gravado;
+    expect([premios.length, porPremio]).toEqual([1, 15000]);
+    expect(pessoaFechada('ana', antigo)).toMatchObject({ premios: [], porPremio: 0 });
+  });
+});
+
 describe('o total', () => {
   it('soma por venda e por meta, e ordena da maior comissão para a menor', () => {
     const medidas = [{ id: 'm1', tipo: 'faturamento', pessoas: [{ userId: 'bruno', alvo: 1, feito: 1 }] }];
     const r = conta([regra('toda', { fixoCentavos: 1000 }), regraLida('meta', { tipo: 'meta', nome: 'meta', metaTipo: 'faturamento', fixoCentavos: 50000 })], { medidas });
     expect(r.pessoas.map((p) => [p.userId, p.porVenda, p.porMeta, p.total])).toEqual([['bruno', 1000, 50000, 51000], ['ana', 2000, 0, 2000]]);
-    expect(comissaoDaPessoa(r, 'carla')).toEqual({ userId: 'carla', vendas: [], metas: [], descontos: [], porVenda: 0, porMeta: 0, descontoTotal: 0, total: 0 });
+    expect(comissaoDaPessoa(r, 'carla')).toEqual({ userId: 'carla', vendas: [], metas: [], premios: [], descontos: [], porVenda: 0, porMeta: 0, porPremio: 0, descontoTotal: 0, total: 0 });
   });
 });
 

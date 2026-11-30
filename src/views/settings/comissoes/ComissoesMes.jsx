@@ -18,7 +18,7 @@ import { normalizeContracts } from '../../../lib/operacional/base.js';
 import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
 import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
 import { calcularComissoes, mesesDosDescontos } from '../../../lib/comissoes/calcular.js';
-import { QUANDO, TIPOS_VENDA } from '../../../lib/comissoes/regras.js';
+import { QUANDO, TIPOS_REGRA, TIPOS_VENDA } from '../../../lib/comissoes/regras.js';
 import { STATUS_FECHAMENTO, fichaDoExtrato, linhasDoExtrato } from '../../../lib/comissoes/fechamento.js';
 import { fecharMes, reabrirMes } from '../../../lib/comissoes/fechamentoWrites.js';
 import { ReportPrintContext } from '../../../lib/relatorios/leads/impressao.js';
@@ -40,7 +40,7 @@ const TD = 'border-t border-border px-2.5 py-2.5';
 const dinheiro = (c) => (c ? fmtBRL(c / 100) : '—');
 const desconto = (c) => (c ? `−${fmtBRL(c / 100)}` : '—');
 // O total: traço só para quem não tem lançamento; quem tem e fecha em zero vê R$ 0,00.
-const temLancamento = (p) => p.vendas.length + p.metas.length + p.descontos.length > 0;
+const temLancamento = (p) => p.vendas.length + p.metas.length + (p.premios || []).length + p.descontos.length > 0;
 const totalTexto = (c, tem) => (!tem ? '—' : c < 0 ? `−${fmtBRL(-c / 100)}` : fmtBRL(c / 100));
 const tipoDe = (id) => TIPOS_VENDA.find((t) => t.id === id)?.label || 'Venda';
 const SELOS = {
@@ -55,7 +55,7 @@ const COLUNAS_DO_EXTRATO = [
   { key: 'motivo', label: 'Regras', render: (r) => r.regras },
   { key: 'valor', label: 'Comissão', render: (r) => (r.valor < 0 ? `−${fmtBRL(-r.valor / 100)}` : fmtBRL(r.valor / 100)) },
 ];
-const vazia = (userId) => ({ userId, vendas: [], metas: [], descontos: [], porVenda: 0, porMeta: 0, descontoTotal: 0, total: 0 });
+const vazia = (userId) => ({ userId, vendas: [], metas: [], premios: [], descontos: [], porVenda: 0, porMeta: 0, porPremio: 0, descontoTotal: 0, total: 0 });
 
 export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atual, onMes, agora, academy = '', listenersActive = true }) {
   const toast = useToast();
@@ -81,8 +81,9 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const resultado = useMemo(() => {
     if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || anteriores == null) return null;
     const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], niveis });
-    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora, planos });
-  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, anteriores, mes, agora, normalizados, planos]);
+    const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
+    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora, planos, nomes });
+  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, anteriores, mes, agora, normalizados, planos, usersList]);
 
   // As linhas da tabela: no mês fechado, o que foi gravado; no aberto, a conta
   // de hoje, com quem vende e está ativo mesmo sem comissão.
@@ -100,7 +101,10 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
     return base.sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
   }, [fechado, fechamento.pessoas, resultado, vendedores, usersList]);
 
-  const soma = (campo) => (linhas || []).reduce((s, p) => s + p[campo], 0);
+  const soma = (campo) => (linhas || []).reduce((s, p) => s + (p[campo] || 0), 0);
+  // A coluna do prêmio da equipe só aparece para quem tem regra de prêmio ou no
+  // mês fechado que teve prêmio (spec 2026-11-29-premio-da-equipe, seção 4).
+  const comPremio = (regras || []).some((r) => r.tipo === TIPOS_REGRA.EQUIPE) || (linhas || []).some((p) => p.porPremio > 0);
   const vendas = (linhas || []).reduce((s, p) => s + p.vendas.length, 0);
   const primeiro = addMonthsToKey(atual, -12);
   const nomeMes = monthText(mes, { capitalized: false }).replace(/ de \d{4}$/, '');
@@ -209,6 +213,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
                 <th className={cn(TH, 'text-right')} scope="col">Vendas</th>
                 <th className={cn(TH, 'text-right')} scope="col">Por venda</th>
                 <th className={cn(TH, 'text-right')} scope="col">Por meta</th>
+                {comPremio && <th className={cn(TH, 'text-right')} scope="col">Prêmio da equipe</th>}
                 <th className={cn(TH, 'text-right')} scope="col">Descontos</th>
                 <th className={cn(TH, 'text-right')} scope="col">Total</th>
                 {fechado && <th className={TH} scope="col"><span className="sr-only">Extrato</span></th>}
@@ -221,6 +226,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
                   <td className={cn(TD, 'num text-right')}>{p.vendas.length || '—'}</td>
                   <td className={cn(TD, 'num text-right')}>{dinheiro(p.porVenda)}</td>
                   <td className={cn(TD, 'num text-right')}>{dinheiro(p.porMeta)}</td>
+                  {comPremio && <td className={cn(TD, 'num text-right')}>{dinheiro(p.porPremio)}</td>}
                   <td className={cn(TD, 'num text-right', p.descontoTotal && 'text-rose-700 dark:text-rose-300')}>{desconto(p.descontoTotal)}</td>
                   <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(p.total, temLancamento(p))}</td>
                   {fechado && (
@@ -239,6 +245,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
                 <td className={cn(TD, 'num text-right text-muted-foreground')}>{vendas || '—'}</td>
                 <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porVenda'))}</td>
                 <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porMeta'))}</td>
+                {comPremio && <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porPremio'))}</td>}
                 <td className={cn(TD, 'num text-right text-muted-foreground')}>{desconto(soma('descontoTotal'))}</td>
                 <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(soma('total'), (linhas || []).some(temLancamento))}</td>
                 {fechado && <td className={TD} />}

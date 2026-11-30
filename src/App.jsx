@@ -2011,6 +2011,7 @@ useEffect(() => {
                 <InicioView
                   db={db}
                   appUser={appUser}
+                  usersList={usersList}
                   tenantId={sessionTenant}
                   listenersActive={listenersActive}
                   tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}

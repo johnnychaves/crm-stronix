@@ -7,12 +7,12 @@
 // alto", o aviso da meta sem o nível e o exemplo do cartão.
 import { describe, expect, it } from 'vitest';
 import {
-  avisoDaRegraDeMeta, configDeComissoes, exemploDosNiveis, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
+  avisoDaRegraDeMeta, configDeComissoes, exemploDosNiveis, parteDaEquipeTexto, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
   rascunhoDaRegra, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
   valorDaRegraTexto,
 } from '../comissoes/regras.js';
 
-const CHAVES = ['contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'pessoas', 'tipo', 'tiposVenda'];
+const CHAVES = ['contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'pessoas', 'rateio', 'tipo', 'tiposVenda'];
 const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
 const planos = [
   { id: 'p1', name: 'Clube+ Start', geraComissao: true },
@@ -61,7 +61,7 @@ describe('regra por venda', () => {
     expect(Object.keys(g).sort()).toEqual(CHAVES);
     expect(g).toEqual({
       tipo: 'venda', nome: 'Matrícula nova', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, origemPlanoId: null,
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, origemPlanoId: null,
     });
     expect(regraParaGravar(venda({ percentual: '5', tiposVenda: ['upgrade', 'nova', 'retorno', 'renovacao'] })).tiposVenda).toEqual([]);
     // Os contratos escolhidos e depois "Todos" não ficam gravados.
@@ -138,6 +138,51 @@ describe('o nível da regra por meta batida', () => {
     expect(exemploDosNiveis('alto', NIVEIS)).toBe('Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 300, a regra da Supermeta. A da Meta não paga, porque a Supermeta é mais alta.');
     expect(exemploDosNiveis('soma', NIVEIS)).toBe('Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 500: a Meta (R$ 200) mais a Supermeta (R$ 300).');
     expect(exemploDosNiveis('alto', [{ id: 'meta', nome: 'Base' }])).toContain('a regra da Supermeta. A da Base não paga');
+  });
+});
+
+describe('o prêmio da equipe', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
+  const premio = (x = {}) => ({ ...rascunhoDaRegra({ tipo: 'equipe' }), nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', fixo: '2.500', ...x });
+
+  it('o valor é obrigatório, o jeito de dividir vem proporcional, e o nível e as pessoas são conferidos', () => {
+    expect(rascunhoDaRegra({ tipo: 'equipe' })).toMatchObject({ tipo: 'equipe', rateio: 'proporcional', metaNivelId: 'meta' });
+    expect(problemaDaRegra(premio({ fixo: '' }))).toMatchObject({ field: 'fixo', message: 'Informe o valor do prêmio, em reais.' });
+    expect(problemaDaRegra(premio({ fixo: '0' }))).toMatchObject({ field: 'fixo' });
+    expect(problemaDaRegra(premio({ metaTipo: '' }))).toMatchObject({ field: 'metaTipo' });
+    expect(problemaDaRegra(premio({ rateio: 'sorteio' }))).toMatchObject({ field: 'rateio' });
+    expect(problemaDaRegra(premio({ metaNivelId: 'sumiu' }), { niveis: NIVEIS })).toMatchObject({ field: 'metaNivelId' });
+    expect(problemaDaRegra(premio({ pessoasModo: 'escolher' }))).toMatchObject({ field: 'pessoas' });
+    expect(problemaDaRegra(premio({ metaNivelId: 'super' }), { niveis: NIVEIS })).toBeNull();
+  });
+
+  it('grava o prêmio no fixo, sem percentual, com o rateio, o nível e as pessoas', () => {
+    const g = regraParaGravar(premio({ metaNivelId: 'super', rateio: 'igual', percentual: '5', pessoasModo: 'escolher', pessoas: ['a'], tiposVenda: ['nova'] }));
+    expect(Object.keys(g).sort()).toEqual(CHAVES);
+    expect(g).toEqual({
+      tipo: 'equipe', nome: 'Prêmio da Supermeta', fixoCentavos: 250000, percentual: null, tiposVenda: [], contratos: [], pessoas: ['a'],
+      metaTipo: 'faturamento', metaPlanoId: null, metaNivelId: 'super', rateio: 'igual', origemPlanoId: null,
+    });
+    expect(regraParaGravar(rascunhoDaRegra(lida('p', g)))).toEqual(g);
+    // O rateio estranho volta ao proporcional; os outros tipos têm rateio null.
+    expect(lida('p', { ...g, rateio: 'x' }).rateio).toBe('proporcional');
+    expect(lida('m', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 1, rateio: 'igual' }).rateio).toBeNull();
+    expect(regraParaGravar(meta({ fixo: '1', rateio: 'igual' })).rateio).toBeNull();
+  });
+
+  it('os textos, as etiquetas, a ordem e o aviso sem a meta ou o nível', () => {
+    const r = lida('p', { tipo: 'equipe', nome: 'Prêmio', metaTipo: 'faturamento', metaNivelId: 'super', fixoCentavos: 250000, rateio: 'proporcional' });
+    expect(valorDaRegraTexto(r)).toBe('R$ 2.500');
+    expect(subtituloDaRegra(r)).toBe('Prêmio da equipe');
+    expect(filtrosDaRegraTexto(r, { planos, niveis: NIVEIS })).toEqual(['Faturamento', 'Supermeta', 'Proporcional ao que cada um fez']);
+    expect(filtrosDaRegraTexto({ ...r, rateio: 'igual', pessoas: ['a'] }, { planos, usersList: users, niveis: NIVEIS })).toEqual(['Faturamento', 'Supermeta', 'Igual entre todos', 'Ana Souza']);
+    expect(ordenarRegras([r, lida('m', { tipo: 'meta', nome: 'A' }), lida('v', { tipo: 'venda', nome: 'Z' })]).map((x) => x.tipo)).toEqual(['venda', 'meta', 'equipe']);
+    expect(avisoDaRegraDeMeta(r, [], 'novembro', planos, NIVEIS)).toBe('Ainda não há meta de faturamento em novembro.');
+    expect(avisoDaRegraDeMeta(r, [{ tipo: 'faturamento', alvo: 100, divisao: [] }], 'novembro', planos, NIVEIS)).toBe('A meta de faturamento de novembro não tem a Supermeta, então ninguém recebe.');
+    // A meta sem divisão vale para o prêmio, que é pelo total da academia.
+    expect(avisoDaRegraDeMeta(r, [{ tipo: 'faturamento', alvo: 100, divisao: [], niveis: { super: { alvo: 120, divisao: [] } } }], 'novembro', planos, NIVEIS)).toBeNull();
+    expect(parteDaEquipeTexto({ metaTipo: 'faturamento', feito: 2144000, feitoEquipe: 5360000 })).toBe('40% do que a equipe vendeu');
+    expect(parteDaEquipeTexto({ metaTipo: 'alunos', feito: 1, feitoEquipe: 4 })).toBe('25% dos alunos da equipe');
   });
 });
 
@@ -225,7 +270,7 @@ describe('migração da comissão por venda dos contratos', () => {
     expect(Object.keys(gravado).sort()).toEqual(CHAVES);
     expect(gravado).toEqual({
       tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, percentual: null, tiposVenda: [],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, origemPlanoId: 'p1',
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, origemPlanoId: 'p1',
     });
     expect(regrasDaMigracao([{ id: 'p9', name: 'x'.repeat(100), comissaoPorVendaCentavos: 100 }])[0].nome).toHaveLength(80);
   });

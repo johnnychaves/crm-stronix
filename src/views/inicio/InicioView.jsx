@@ -80,7 +80,7 @@ function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, meta
 
 // `tarefas` é o progresso da Meta que o App já calcula ({ total, pendentes }),
 // `avisos` são as entradas do sino e o "já li". `agora` só para teste.
-export function InicioView({ db, appUser, tenantId, listenersActive = true, tarefas = null, avisos = {}, agora = null }) {
+export function InicioView({ db, appUser, usersList = [], tenantId, listenersActive = true, tarefas = null, avisos = {}, agora = null }) {
   const relogio = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const instante = agora || relogio;
   const papel = isProfessor(appUser) ? 'professor' : isGestor(appUser) ? 'gestor' : 'consultor';
@@ -191,9 +191,11 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
   // documentos dos descontos e, no recebimento, os títulos pagos.
   const comissao = useMemo(() => {
     if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || (precisaTitulos && titulos == null)) return null;
-    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante, planos });
+    // Os nomes desempatam o centavo do prêmio da equipe, como na tabela do gestor.
+    const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
+    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante, planos, nomes });
     return comissaoDaPessoa(conta, appUser?.id);
-  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, anteriores, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id, planos]);
+  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, anteriores, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id, planos, usersList]);
 
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;

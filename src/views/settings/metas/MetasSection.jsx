@@ -7,6 +7,8 @@
 // pagos do mês. O "Configurar metas" abre o diálogo com a lista e o editor em
 // passos (ConfigurarMetas). O botão Níveis abre a lista de níveis da academia
 // (NiveisDialog, spec 2026-11-29-niveis-de-meta), que a medida e o editor leem.
+// O painel mostra também o prêmio da equipe de cada nível e como ele se divide
+// agora (premiosDaMeta, spec 2026-11-29-premio-da-equipe).
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Layers, Settings2 } from 'lucide-react';
 import { addMonthsToKey, monthKeyOf, monthText } from '../../../lib/operacional/month.js';
@@ -20,6 +22,8 @@ import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
 import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
+import { useComissoes } from '../../../hooks/useComissoes.js';
+import { premiosDaMeta } from '../../../lib/comissoes/calcular.js';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
 import { ConfigurarMetas } from './ConfigurarMetas.jsx';
@@ -62,6 +66,12 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   );
   const carregando = medidas == null || (precisaTitulos && titulos == null);
   const escolhida = medidas?.find((m) => m.id === filtros.metaEscolhida) || medidas?.[0] || null;
+  const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive });
+  const premios = useMemo(() => {
+    if (!escolhida || !regrasComissao) return null;
+    const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
+    return premiosDaMeta({ regras: regrasComissao, config: cfgComissao, medida: escolhida, nomes, planos });
+  }, [escolhida, regrasComissao, cfgComissao, usersList, planos]);
   // As setas e o balão de mês e ano vão de 12 meses para trás até dezembro do
   // ano seguinte, os limites do endereço (limitesDasMetas).
   const limites = limitesDasMetas(atual);
@@ -105,7 +115,16 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
           <MetasLista medidas={medidas} escolhida={escolhida.id} onEscolher={(id) => setFiltros({ metaEscolhida: id })} planos={planos} niveis={niveis} />
-          <MetaPainel key={`${mes}:${escolhida.id}`} medida={escolhida} janela={janela} planos={planos} nomeDe={nomeDe} niveis={niveis} />
+          <MetaPainel
+            key={`${mes}:${escolhida.id}`}
+            medida={escolhida}
+            janela={janela}
+            planos={planos}
+            nomeDe={nomeDe}
+            niveis={niveis}
+            premios={premios}
+            alto={cfgComissao?.niveisMeta !== 'soma'}
+          />
         </div>
       )}
 
