@@ -4,6 +4,7 @@ import { collection, doc, addDoc, setDoc, deleteDoc, serverTimestamp } from 'fir
 import { appId, LEADS_PATH, CONFIG_PATH, CONFIG_GENERAL_ID, MODALITIES_PATH, UNITS_PATH } from '../../lib/firebase.js';
 import { commitOpsInChunks } from '../../lib/funnels.js';
 import { leadsWhere } from '../../lib/settingsLeads.js';
+import { renameModalityCascade } from '../../lib/modalidadesWrites.js';
 import { getLeadAppointmentDate } from '../../lib/leads.js';
 import { normalizeTrialClassOptions } from '../../lib/leadStatus.js';
 import { cn } from '../../lib/utils.js';
@@ -137,18 +138,13 @@ function SchedulingSection({
           { name: trimmed, color: modColor, updatedAt: serverTimestamp() },
           { merge: true }
         );
-        // A modalidade fica gravada por NOME no lead — renomear sem cascata
-        // deixaria os agendamentos antigos apontando pra um nome que sumiu.
+        // A modalidade fica gravada por NOME no lead (e, com o freepass, no
+        // freepass e nos registros de aula) — renomear sem cascata deixaria os
+        // agendamentos antigos apontando pra um nome que sumiu. Lidos na hora:
+        // a lista da tela é uma foto da abertura.
         if (old.name !== trimmed) {
-          // Lidos na hora: a lista da tela é uma foto da abertura.
-          const affected = await leadsWhere(db, 'appointmentModality', '==', old.name);
-          if (affected.length > 0) {
-            await commitOpsInChunks(db, affected.map(l => ({
-              ref: doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, l.id),
-              data: { appointmentModality: trimmed }
-            })), 400);
-            onLeadsChanged?.(); // a contagem "N leads" sai da lista da tela
-          }
+          const { leadsMudaram } = await renameModalityCascade(db, { modalityId: editingId, oldName: old.name, newName: trimmed, freepassOn });
+          if (leadsMudaram) onLeadsChanged?.(); // a contagem "N leads" sai da lista da tela
         }
         toast.success('Modalidade atualizada.');
       } else {
