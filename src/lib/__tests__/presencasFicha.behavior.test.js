@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+// 2C: a faixa "Sem vir" e a aba Presenças na ficha, montadas de verdade, com o
+// Firestore falso respondendo stronix_faltosos/{lead} e stronix_presencas/{lead}_{mês}.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
+import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
+import { hrefFor } from '../routes.js';
+
+const fs = vi.hoisted(() => ({ docs: {}, lidos: [], ouvidos: [] }));
+vi.mock('firebase/firestore', async (original) => {
+  const real = await original();
+  const snap = (path) => {
+    const data = fs.docs[path];
+    return { id: path.split('/').pop(), exists: () => Boolean(data), data: () => data };
+  };
+  return {
+    ...real,
+    doc: (_db, ...parts) => ({ path: parts.join('/') }),
+    onSnapshot: (ref, ok) => { fs.ouvidos.push(ref.path); ok(snap(ref.path)); return () => {}; },
+    getDoc: async (ref) => { fs.lidos.push(ref.path); return snap(ref.path); },
+  };
+});
+vi.mock('../firebase.js', () => ({
+  appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', CONTRACTS_PATH: 'contratos',
+  AULAS_PATH: 'stronix_aulas', FREEPASS_PATH: 'stronix_freepass', TITULOS_PATH: 'titulos',
+  FALTOSOS_PATH: 'stronix_faltosos', PRESENCAS_PATH: 'stronix_presencas', db: {}, auth: {}, storage: {},
+}));
+vi.mock('../../hooks/useReferrals.js', () => ({ useReferrals: () => ({ count: 0, items: [], loading: false, reload: () => {} }) }));
+vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => [] }));
+vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => [] }));
+vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
+
+const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+
+const BASE = 'artifacts/acad/public/data';
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const CONSULTOR = { id: 'u2', name: 'Ana', role: 'consultant', tenantId: 'acad', authUid: 'auth-2', tenantModules: ['faltosos'] };
+const ALUNO = {
+  id: 'l1', name: 'Carla Mendes', whatsapp: '11988887777', status: 'Venda', lifecycleStage: 'cliente', createdAt: new Date(2026, 0, 2),
+  tags: [], consultantId: 'u2', consultantName: 'Ana', clienteSince: new Date(2026, 0, 10),
+  currentContractId: 'c1', currentContractStatus: 'ativo', currentPlanName: 'Move',
+  currentContractStartsAt: new Date(2026, 0, 10), currentContractEndsAt: new Date(2027, 2, 14),
+};
+const LEAD = { ...ALUNO, status: 'Novo', lifecycleStage: 'lead', clienteSince: null, currentContractId: null, currentContractStatus: null };
+const CONFIG = {
+  modalities: [], trialClassOptions: [1], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0,
+  planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15,
+  professores: [{ id: 'p1', nome: 'Heloísa' }], dores: [], freepassTypes: [],
+};
+const FALTANDO = {
+  status: 'faltando', ultimaPresenca: '2026-11-13', inicioFalta: '2026-11-14', urgente: false, contratoTerminaEm: '2027-03-14',
+  professorId: 'p1', tarefa: { status: 'pendente', inicioFalta: '2026-11-14', marco: 14 },
+};
+const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', 'ficha', { leadId }), from: null };
+
+let root = null;
+let onTab = vi.fn();
+async function montar({ lead = ALUNO, tab = 'timeline', appUser = CONSULTOR } = {}) {
+  const c = document.createElement('div');
+  document.body.appendChild(c);
+  root = createRoot(c);
+  await act(async () => {
+    root.render(h(MemoryRouter, { initialEntries: ['/acad/ficha/l1'] },
+      h(ToastContext.Provider, { value: toast },
+        h(LeadProfileContext.Provider, { value: profile },
+          h(GeneralConfigContext.Provider, { value: CONFIG },
+            h(LeadProfileView, {
+              lead, tab, onTab, onBack: () => {}, appUser,
+              statuses: [], tags: [], lossReasons: [], usersList: [appUser], db: {}, funnels: [],
+            }))))));
+  });
+}
+const faixa = () => document.querySelector('[data-slot="falta-banner"]');
+const abaPresencas = () => [...document.querySelectorAll('[role="tab"]')].find((t) => t.id.endsWith('-trigger-presencas'));
+const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+
+beforeEach(() => {
+  // Segunda, 30/11/2026, 10h em Brasília.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-30T13:00:00Z'));
+  fs.docs = {
+    [`${BASE}/stronix_faltosos/l1`]: FALTANDO,
+    [`${BASE}/stronix_presencas/l1_2026-11`]: { leadId: 'l1', mes: '2026-11', dias: {
+      '2026-11-13': { hora: '07:04', origens: ['catraca'], modalidades: [] },
+      '2026-11-11': { hora: '07:00', origens: ['agenda', 'catraca'], modalidades: ['Funcional'] },
+    } },
+    [`${BASE}/stronix_presencas/l1_2026-10`]: { leadId: 'l1', mes: '2026-10', dias: { '2026-10-30': { hora: '18:40', origens: ['catraca'], modalidades: [] } } },
+  };
+  fs.lidos = [];
+  fs.ouvidos = [];
+  onTab = vi.fn();
+});
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
+
+describe('a faixa "Sem vir"', () => {
+  it('aparece em âmbar no cliente faltando, com quem cuida do contato', async () => {
+    await montar();
+    expect(faixa().textContent).toContain('Sem vir há 17 dias, desde 13/11.');
+    expect(faixa().textContent).toContain('O contato está na Meta de Heloísa.');
+    expect(faixa().className).toContain('amber');
+    expect(abaPresencas().textContent).toContain('sem vir há 17 dias');
+    // A aba fechada não lê os meses.
+    expect(fs.lidos).toEqual([]);
+  });
+
+  it('no urgente fica rosa e diz quando o contrato termina', async () => {
+    fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, urgente: true, contratoTerminaEm: '2026-12-12' };
+    await montar();
+    expect(faixa().className).toContain('rose');
+    expect(faixa().textContent).toContain('O contrato termina em 12/12, daqui a 12 dias.');
+  });
+
+  it('"Ver presenças" troca para a aba', async () => {
+    await montar();
+    await act(async () => { botao('Ver presenças').click(); });
+    expect(onTab).toHaveBeenCalledWith('presencas');
+  });
+
+  it('o aluno que voltou não tem faixa, mas tem a aba', async () => {
+    fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'voltou' };
+    await montar();
+    expect(faixa()).toBeNull();
+    expect(abaPresencas()).toBeTruthy();
+  });
+
+  it('lead não tem faixa, nem aba, nem leitura', async () => {
+    await montar({ lead: LEAD, tab: 'presencas' });
+    expect(faixa()).toBeNull();
+    expect(abaPresencas()).toBeUndefined();
+    expect(fs.ouvidos).toEqual([]);
+    expect(fs.lidos).toEqual([]);
+  });
+
+  it('sem o Stronix 2.0, nada é lido nem desenhado', async () => {
+    await montar({ appUser: { ...CONSULTOR, tenantModules: [] }, tab: 'presencas' });
+    expect(faixa()).toBeNull();
+    expect(abaPresencas()).toBeUndefined();
+    expect(fs.ouvidos).toEqual([]);
+    expect(fs.lidos).toEqual([]);
+  });
+});
+
+describe('a aba Presenças', () => {
+  it('lê três meses pelo id e desenha o calendário com o resumo', async () => {
+    await montar({ tab: 'presencas' });
+    expect(fs.lidos).toEqual(['2026-11', '2026-10', '2026-09'].map((m) => `${BASE}/stronix_presencas/l1_${m}`));
+    const painel = document.querySelector('section[aria-label="Presenças"]');
+    expect(painel.textContent).toContain('presenças nos últimos 30 dias');
+    expect(painel.textContent).toContain('13/11, sex');
+    expect(painel.textContent).toContain('última presença, há 17 dias');
+    expect(painel.textContent).toContain('Novembro de 2026');
+    const dia13 = document.querySelector('[data-dia="2026-11-13"]');
+    expect(dia13.getAttribute('aria-label')).toBe('13/11: catraca às 07h04');
+    // Os dias depois da última presença até hoje ficam listrados, e o futuro não é botão.
+    expect(document.querySelector('[data-dia="2026-11-20"]').className).toContain('repeating-linear-gradient');
+    expect(document.querySelector('[data-dia="2026-12-01"]')).toBeNull();
+  });
+
+  it('clicar num dia mostra o detalhe, e clicar de novo limpa', async () => {
+    await montar({ tab: 'presencas' });
+    const vivo = document.querySelector('section[aria-label="Presenças"] [aria-live="polite"]');
+    await act(async () => { document.querySelector('[data-dia="2026-11-11"]').click(); });
+    expect(vivo.textContent).toBe('11/11, qua. Passou na catraca às 07h00. Aula de Funcional pela agenda.');
+    await act(async () => { document.querySelector('[data-dia="2026-11-11"]').click(); });
+    expect(vivo.textContent).toContain('Escolha um dia');
+  });
+
+  it('as setas andam dentro do mês, com um dia só no Tab', async () => {
+    await montar({ tab: 'presencas' });
+    const mes = document.querySelector('[data-mes="2026-11"]');
+    const noTab = [...mes.querySelectorAll('button[data-dia]')].filter((b) => b.tabIndex === 0);
+    expect(noTab.map((b) => b.dataset.dia)).toEqual(['2026-11-30']);
+    noTab[0].focus();
+    await act(async () => { noTab[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); });
+    expect(document.activeElement.dataset.dia).toBe('2026-11-29');
+  });
+
+  it('"Ver meses anteriores" lê mais três e some quando a página volta vazia', async () => {
+    await montar({ tab: 'presencas' });
+    await act(async () => { botao('Ver meses anteriores').click(); });
+    expect(fs.lidos.slice(3)).toEqual(['2026-08', '2026-07', '2026-06'].map((m) => `${BASE}/stronix_presencas/l1_${m}`));
+    expect(botao('Ver meses anteriores')).toBeUndefined();
+  });
+});

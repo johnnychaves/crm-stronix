@@ -8,6 +8,11 @@ import { useLeadFreepasses } from '../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../hooks/useLeadAulas.js';
 import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
 import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
+import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
+import { usePresencasDoAluno } from '../hooks/usePresencasDoAluno.js';
+import { FaltaBanner } from '../components/profile/FaltaBanner.jsx';
+import { PresencasTab } from '../components/profile/PresencasTab.jsx';
+import { faixaDe } from '../lib/faltosos/fichaPresencas.js';
 import { hojeEmBrasilia, situacaoDoTitulo } from '../lib/financeiro/titulos.js';
 import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
 import { FreepassAulaModal } from '../modals/FreepassAulaModal.jsx';
@@ -89,7 +94,7 @@ import {
   isAppointmentReschedule,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
 function TabCount({ n, active }) {
@@ -1013,6 +1018,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   // Ciclo de vida (cliente) p/ os selos do cabeçalho e a aba Indicações.
   const isClient = lead.lifecycleStage === 'cliente' || isLeadConverted(lead);
+  // Presenças e a faixa "Sem vir" (2C): só cliente e só com o Stronix 2.0.
+  const presencasOn = freepassOn && isClient;
   // Aba ativa da ficha, vinda do endereço. A aba Indicações só existe para
   // cliente, e a aba Cadastro só para quem edita cadastro (o professor e quem
   // está sem login não a veem). Um link de uma aba que a pessoa não tem abre a
@@ -1025,6 +1032,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     || (tab === 'referrals' && !isClient)
     || (tab === 'cadastro' && !canEditCadastro)
     || (tab === 'financeiro' && !financeiroOn)
+    || (tab === 'presencas' && !presencasOn)
     ? 'timeline'
     : tab;
   // Funil UPGRADE (lib/upgradeFunnel.js): é o único funil que um cliente pode
@@ -1069,6 +1077,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Com a ficha aberta, e não só com a aba: o aviso "Parcela vencida" do
   // cabeçalho e o cancelamento do contrato também leem os títulos.
   const titulos = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn });
+  // O estado de falta é lido com a ficha aberta (a faixa e o ponto da aba), e os
+  // meses de presença só com a aba aberta.
+  const hojeDia = hojeEmBrasilia();
+  const faltoso = useFaltosoDoAluno({ db, leadId: lead.id, active: listenersActive && presencasOn });
+  const presencas = usePresencasDoAluno({ db, leadId: lead.id, active: presencasOn && activeProfileTab === 'presencas', hojeDia });
+  const faixaFalta = presencasOn ? faixaDe(faltoso, hojeDia, professorNameById(professores, faltoso?.professorId)) : null;
   const parcelaVencida = financeiroOn && (titulos || []).some((t) => situacaoDoTitulo(t, hojeEmBrasilia()) === 'vencido');
   // Cadastro à mão de indicações (botão Indicações do cabeçalho e aba Indicações). Só existe
   // com o funil Indicações e a etapa de entrada, a mesma trava do "É uma
@@ -1272,6 +1286,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       el?.scrollIntoView?.({ block: 'center' });
       el?.focus?.({ preventScroll: true });
     }, 0);
+  };
+
+  // "Ver presenças" da faixa: troca para a aba e leva o foco até ela.
+  const goToPresencas = () => {
+    onTab('presencas');
+    setTimeout(() => document.querySelector('[role="tab"][id$="-trigger-presencas"]')?.focus?.(), 0);
   };
 
   // ----- Render helpers -----
@@ -1529,6 +1549,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             </div>
           )}
         </div>
+        <FaltaBanner faixa={faixaFalta} onVerPresencas={goToPresencas} />
       </section>
 
       {/* ===== Abas ===== */}
@@ -1576,6 +1597,21 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               <Handshake className="size-[15px]" />
               Indicações
               {referralsCount != null && <TabCount n={referralsCount} active={activeProfileTab === 'referrals'} />}
+            </TabsTrigger>
+          )}
+          {presencasOn && (
+            <TabsTrigger
+              value="presencas"
+              className="flex-none h-11 px-4 text-[13.5px] font-medium rounded-t-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] data-[state=active]:font-semibold data-[state=active]:bg-transparent data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:[&_svg]:text-brand-600 dark:data-[state=active]:[&_svg]:text-brand-300 after:h-[3px] after:rounded-full after:bg-brand-600"
+            >
+              <CalendarCheck className="size-[15px]" />
+              Presenças
+              {faixaFalta && (
+                <>
+                  <span aria-hidden="true" className={cn('size-[7px] rounded-full', faixaFalta.urgente ? 'bg-rose-500' : 'bg-amber-500')} />
+                  <span className="sr-only">, sem vir há {faixaFalta.dias} dias</span>
+                </>
+              )}
             </TabsTrigger>
           )}
         </TabsList>
@@ -1816,6 +1852,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {financeiroOn && (
           <TabsContent value="financeiro" className="pt-2">
             <FinanceiroTab titulos={titulos} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
+          </TabsContent>
+        )}
+
+        {/* ----- Aba: Presenças (2C: cliente, Stronix 2.0) ----- */}
+        {presencasOn && (
+          <TabsContent value="presencas" className="pt-2">
+            <PresencasTab estado={faltoso} presencas={presencas} hojeDia={hojeDia} />
           </TabsContent>
         )}
 

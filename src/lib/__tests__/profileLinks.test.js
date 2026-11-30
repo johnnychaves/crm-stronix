@@ -107,8 +107,8 @@ describe('abas da ficha no endereço', () => {
 
   it('cada aba da tabela de endereços acende a aba de mesmo nome', () => {
     for (const aba of Object.keys(FICHA_TABS)) {
-      // Indicações só existe na ficha de cliente.
-      expect(abaAtiva(ficha(aba === 'referrals' ? CLIENTE : LEAD, aba)), aba).toBe(aba);
+      // Indicações e Presenças só existem na ficha de cliente.
+      expect(abaAtiva(ficha(['referrals', 'presencas'].includes(aba) ? CLIENTE : LEAD, aba)), aba).toBe(aba);
     }
   });
 
