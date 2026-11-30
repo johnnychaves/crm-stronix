@@ -54,6 +54,7 @@ const MODULOS = [
 const MODULOS_DA_META = [
   'src/lib/faltosos/metaProfessor.js',
   'src/lib/faltosos/contatoDeFalta.js',
+  'src/lib/faltosos/fichaPresencas.js',
 ];
 
 describe('o motor dos faltosos é puro', () => {
