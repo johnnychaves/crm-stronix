@@ -26,6 +26,8 @@ vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () =
 const { MetasSection } = await import('../../views/settings/metas/MetasSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// O diálogo do editor (Radix) mede o conteúdo com ResizeObserver, que o jsdom não tem.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 // 29/11/2026: dia 29 de 30.
 const AGORA = new Date(2026, 10, 29, 10, 0);
@@ -203,6 +205,23 @@ describe('o acompanhamento das metas', () => {
     const divisao = [...painel().querySelectorAll('ul[aria-label="Divisão do prêmio da equipe"] li')].map((li) => li.textContent);
     expect(divisao[0]).toMatch(/Bruno LimaR\$\s?24,99 · 83%/);
     expect(divisao[1]).toMatch(/Ana SouzaR\$\s?5,01 · 17%/);
+  });
+
+  it('a ordem do painel: o ranking vem antes dos níveis, da curva e do prêmio, e o Editar meta abre o editor', async () => {
+    m.niveis = [...SO_A_META, { id: 'super', nome: 'Supermeta' }];
+    m.comissoes = {
+      config: { quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: true },
+      regras: [regraLida('ps', { tipo: 'equipe', nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'super', fixoCentavos: 100000, rateio: 'proporcional' })],
+      erro: false,
+    };
+    m.porMes['2026-11'] = [{ ...fat, alvo: 300000, niveis: { super: { alvo: 360000, divisao: [] } } }];
+    await montar();
+    expect([...painel().querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['Por consultor', 'Níveis', 'Faturamento do mês, dia a dia', 'Prêmio da equipe']);
+    // A trilha mede de zero, como o anel: R$ 3.588 de R$ 3.600 mais 6%, e não de uma janela que começa em 60% do primeiro nível.
+    const preenchida = painel().querySelector('[role="img"]:not(svg) > div > div');
+    expect(parseFloat(preenchida.style.width)).toBeCloseTo((358800 / (360000 * 1.06)) * 100, 1);
+    await clicar([...painel().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Editar meta Faturamento'));
+    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Passo 1 de 3');
   });
 
   it('sem regra de prêmio, o painel não mostra o bloco do prêmio', async () => {

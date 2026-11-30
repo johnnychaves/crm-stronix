@@ -71,7 +71,7 @@ describe('a lista de níveis', () => {
     m.niveis = TRES;
     m.emUso = new Set(['super']);
     await montar();
-    await clicar(botao('Níveis'));
+    await clicar(botao('Níveis das metas'));
     await act(async () => {});
     expect(dialogo().textContent).toContain('Níveis das metas');
     expect(nomes()).toEqual(['Meta', 'Supermeta', 'Hipermeta']);
@@ -114,7 +114,7 @@ describe('a lista de níveis', () => {
   it('o segundo e o terceiro nível novos já vêm com o nome sugerido', async () => {
     m.niveis = [{ id: 'meta', nome: 'Meta' }];
     await montar();
-    await clicar(botao('Níveis'));
+    await clicar(botao('Níveis das metas'));
     await act(async () => {});
     await clicar(botao('Novo nível', dialogo()));
     await clicar(botao('Novo nível', dialogo()));
@@ -126,8 +126,7 @@ describe('o valor e a divisão por nível', () => {
   it('um campo por nível, a ordem crescente, a grade com o "Proporcional à Meta", a célula à mão e as somas', async () => {
     m.niveis = TRES;
     await montar();
-    await clicar(botao('Configurar metas'));
-    await clicar(botao('Nova meta', dialogo()));
+    await clicar(botao('Nova meta'));
     await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes('Faturamento')));
     await clicar(botao('Continuar', dialogo()));
     expect(dialogo().textContent).toContain('Qual a meta de faturamento em novembro?');
@@ -176,8 +175,7 @@ describe('o valor e a divisão por nível', () => {
     m.niveis = TRES;
     m.porMes['2026-11'] = [{ id: 'm1', tipo: 'alunos', alvo: 600, divisao: [], niveis: { hiper: { alvo: 660, divisao: [] } } }];
     await montar();
-    await clicar(botao('Configurar metas'));
-    await clicar(botao('Editar a meta Alunos ativos', dialogo()) || [...dialogo().querySelectorAll('button')].find((b) => b.textContent.startsWith('Editar')));
+    await clicar(botao('Editar meta Alunos ativos'));
     await clicar(botao('Continuar', dialogo()));
     expect(campoDoNivel('Meta').value).toBe('600');
     expect(campoDoNivel('Supermeta').value).toBe('');
@@ -194,8 +192,7 @@ describe('o valor e a divisão por nível', () => {
     m.niveis = TRES;
     m.porMes['2026-10'] = [{ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [{ userId: 'a', alvo: 50 }], niveis: { super: { alvo: 120, divisao: [{ userId: 'a', alvo: 60 }] }, velho: { alvo: 200, divisao: [] } } }];
     await montar();
-    await clicar(botao('Configurar metas'));
-    await clicar(botao('Copiar de outubro', dialogo()));
+    await clicar(botao('Copiar de outubro'));
     expect(copiarMesAnterior.mock.calls[0][0].metas).toEqual([
       { id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [{ userId: 'a', alvo: 50 }], niveis: { super: { alvo: 120, divisao: [{ userId: 'a', alvo: 60 }] } } },
     ]);

@@ -109,18 +109,6 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
         </div>
 
         <div ref={listaRef} inert={busy} className="min-h-0 overflow-y-auto px-6 pb-5 pt-2">
-          <div aria-hidden="true" className="mb-4 flex h-[74px] items-end gap-2 px-1">
-            {rascunho.map((n, i) => (
-              <div
-                key={n.id}
-                className="flex flex-1 items-end justify-center truncate rounded-t-[10px] rounded-b-[4px] px-1 pb-2 text-[12px] font-semibold text-white"
-                style={{ height: `${40 + (total > 1 ? (i * 60) / (total - 1) : 0)}%`, background: corDoNivel(i) }}
-              >
-                {n.nome.trim() || '…'}
-              </div>
-            ))}
-          </div>
-
           <ol className="flex flex-col gap-2">
             {rascunho.map((n, i) => {
               const fixo = fixoDe(n);
@@ -173,7 +161,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
           <p className="mt-3 flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
             <Info size={16} aria-hidden="true" className="mt-px flex-none" />
             <span>
-              O primeiro é a meta de sempre, e cada nível de baixo é mais alto que o de cima: quem bate o último bateu todos. Um nível usado em alguma meta ou regra de comissão não sai da lista nem muda de lugar, só pode ser renomeado.
+              O primeiro é a meta de sempre, e cada nível de baixo é mais alto que o de cima: quem bate o último bateu todos.
             </span>
           </p>
         </div>
