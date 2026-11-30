@@ -10,7 +10,10 @@
 //      novo com a marca;
 //   4. só o gestor grava, quem lê é da academia com o módulo e sem ser
 //      professor, e a configuração não se apaga;
-//   5. a regra geral de stronix_config deixa o id "comissoes" de fora.
+//   5. a regra geral de stronix_config deixa o id "comissoes" de fora;
+//   6. o nível da regra por meta (metaNivelId) e a escolha de quem bate mais de
+//      um nível (niveisMeta) entram nas chaves aceitas (spec 2026-11-29-niveis-
+//      de-meta, seção 5).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +88,16 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     }
   });
 
+  it('a regra por meta batida grava o nível, e a regra confere o nível só na meta', async () => {
+    const porNivel = regraParaGravar({ ...rascunhoDaRegra({ tipo: 'meta' }), nome: 'Supermeta', metaTipo: 'faturamento', fixo: '300', metaNivelId: 'nivel-ab12cd' });
+    await salvarRegra({ db: {}, id: 'r2', regra: porNivel, appUser });
+    const w = m.writes.at(-1);
+    expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
+    expect(w.data.metaNivelId).toBe('nivel-ab12cd');
+    expect(lista(REGRAS, 'hasOnly')).toContain('metaNivelId');
+    expect(REGRAS).toContain("(d.metaNivelId == null || (d.tipo == 'meta' && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))");
+  });
+
   it('excluir apaga o documento', async () => {
     await salvarRegra({ db: {}, id: 'r1', regra: venda, appUser });
     await excluirRegra({ db: {}, id: 'r1' });
@@ -104,14 +117,16 @@ describe('regra de stronix_config/comissoes contra o que as Comissões gravam', 
   it('cada campo grava com merge, só com as chaves da regra', async () => {
     await gravarConfigComissoes({ db: {}, campo: 'quando', valor: 'recebimento', appUser });
     await gravarConfigComissoes({ db: {}, campo: 'canceladaDepois', valor: 'manter', appUser });
+    await gravarConfigComissoes({ db: {}, campo: 'niveisMeta', valor: 'soma', appUser });
     for (const w of m.writes) {
       expect(w.path).toBe(C);
       expect(w.opts).toEqual({ merge: true });
       for (const k of Object.keys(w.data)) expect(lista(CONFIG, 'hasOnly'), k).toContain(k);
     }
-    expect(m.store.get(C)).toMatchObject({ tenantId: 'acad', quando: 'recebimento', canceladaDepois: 'manter', atualizadoEm: 'SERVIDOR' });
+    expect(m.store.get(C)).toMatchObject({ tenantId: 'acad', quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', atualizadoEm: 'SERVIDOR' });
     expect(() => gravarConfigComissoes({ db: {}, campo: 'quando', valor: 'sempre', appUser })).toThrow();
-    for (const trecho of ["request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']", "request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']", 'request.resource.data.atualizadoEm == request.time']) {
+    expect(() => gravarConfigComissoes({ db: {}, campo: 'niveisMeta', valor: 'tudo', appUser })).toThrow();
+    for (const trecho of ["request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']", "request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']", "request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']", 'request.resource.data.atualizadoEm == request.time']) {
       expect(CONFIG, trecho).toContain(trecho);
     }
   });

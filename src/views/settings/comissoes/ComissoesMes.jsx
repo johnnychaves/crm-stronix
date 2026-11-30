@@ -26,6 +26,7 @@ import { fmtBRL } from '../../../lib/format.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
+import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
 import { useFechamentoDoMes } from '../../../hooks/useFechamentoDoMes.js';
 import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
@@ -58,13 +59,16 @@ const vazia = (userId) => ({ userId, vendas: [], metas: [], descontos: [], porVe
 
 export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atual, onMes, agora, academy = '', listenersActive = true }) {
   const toast = useToast();
-  const { contratos } = useGeneralConfig();
+  const { contratos, planos } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
   const janela = janelaDoMes(mes, agora);
   const fechamento = useFechamentoDoMes({ db, mes, active: listenersActive });
   const fechado = fechamento.fechamento?.status === STATUS_FECHAMENTO.FECHADO;
   const aoVivo = listenersActive && fechamento.carregado && !fechado;
   const { metas } = useMetasDoMes({ db, mes, active: aoVivo });
+  // A conta espera os níveis da academia: sem eles, a regra de um nível acima da
+  // Meta pagaria zero, e o fechamento congelaria isso.
+  const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: aoVivo });
   const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
   const titulos = useTitulosPagosDoMes({ db, mes, active: aoVivo && precisaTitulos });
   const mesesDeDesconto = useMemo(
@@ -75,10 +79,10 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
 
   const resultado = useMemo(() => {
-    if (!aoVivo || !config || !regras || metas == null || (precisaTitulos && titulos == null) || anteriores == null) return null;
-    const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [] });
-    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora });
-  }, [aoVivo, config, regras, metas, precisaTitulos, titulos, anteriores, mes, agora, normalizados]);
+    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || anteriores == null) return null;
+    const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], niveis });
+    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora, planos });
+  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, anteriores, mes, agora, normalizados, planos]);
 
   // As linhas da tabela: no mês fechado, o que foi gravado; no aberto, a conta
   // de hoje, com quem vende e está ativo mesmo sem comissão.

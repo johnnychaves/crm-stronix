@@ -52,10 +52,16 @@ export function niveisEmUsoNasMetas(docs) {
   return usados;
 }
 
+// Os níveis que alguma regra de comissão por meta batida usa (o `null` da
+// regra é a Meta, que nunca sai).
+export function niveisEmUsoNasRegras(regras) {
+  return new Set((regras || []).map((r) => r?.metaNivelId).filter((id) => typeof id === 'string' && id && id !== NIVEL_META));
+}
+
 // Por que o nível não sai nem muda de lugar, ou null.
 export function motivoDoNivelFixo(nivel, emUso) {
   if (nivel?.id === NIVEL_META) return 'A Meta é obrigatória e fica sempre em primeiro.';
-  if (emUso?.has?.(nivel?.id)) return 'Usado em alguma meta. Não sai da lista nem muda de lugar.';
+  if (emUso?.has?.(nivel?.id)) return 'Usado em alguma meta ou regra de comissão. Não sai da lista nem muda de lugar.';
   return null;
 }
 // Trocar os níveis das posições i e j: só entre dois níveis fora de uso, e
@@ -90,6 +96,11 @@ export const niveisDaPessoa = (niveis, userId) => (niveis || []).flatMap((n) => 
   const alvo = Number((n.divisao || []).find((d) => d.userId === userId)?.alvo) || 0;
   return alvo > 0 ? [{ id: n.id, nome: n.nome, alvo }] : [];
 });
+
+// A trilha de uma medida (meta ou parte da pessoa); a medida sem trilha, de
+// antes dos níveis, vale só a Meta, batida com o feito no alvo.
+export const trilhaDe = (x) => x?.trilha
+  || [{ id: NIVEL_META, nome: META_PADRAO.nome, alvo: Number(x?.alvo) || 0, batido: Number(x?.alvo) > 0 && Number(x?.feito) >= Number(x?.alvo) }];
 
 // Quem fez `feito` contra os níveis: a trilha (cada nível com `batido`), o mais
 // alto batido, o próximo, quanto falta para ele e o caminho até ele (o último,

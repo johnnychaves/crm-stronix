@@ -12,7 +12,11 @@
 //     percentual sobre o recebido. O cancelamento não tira o recebido.
 //   - O contrato com "Gera comissão" desligado e o sem consultantId não entram.
 //     A venda é do consultantId do contrato (o responsável pela venda).
-//   - A regra por meta paga quem bateu a parte dele na divisão da meta do mês.
+//   - A regra por meta paga quem bateu a parte dele no nível da regra, na
+//     divisão da meta do mês (spec 2026-11-29-niveis-de-meta, seção 4). No modo
+//     "só o mais alto" (o padrão), de cada meta pagam só as regras do nível mais
+//     alto que a pessoa bateu; na "soma", todas. Duas regras do mesmo nível
+//     sempre somam. A regra sem nível é a da Meta.
 //   - O desconto (só na venda, com "Descontar no mês seguinte"): o contrato
 //     cancelado com a data do cancelamento no mês, vendido num mês anterior que
 //     está fechado, desconta o valor da linha congelada daquele fechamento, de
@@ -23,8 +27,9 @@ import { indexContracts } from '../operacional/base.js';
 import { saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { janelaDoMes } from '../metas/medir.js';
 import { monthKeyOf } from '../operacional/month.js';
-import { ehDinheiro } from '../metas/metas.js';
-import { CANCELADA, QUANDO, TIPOS_REGRA } from './regras.js';
+import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
+import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
+import { CANCELADA, NIVEIS_META, QUANDO, TIPOS_REGRA } from './regras.js';
 
 const centavosDe = (c) => Math.round((Number(c?.value) || 0) * 100);
 
@@ -92,16 +97,34 @@ function linhasPorVenda({ regras, config, contratos, titulos, j }) {
     .filter(Boolean);
 }
 
-function linhasPorMeta({ regras, medidas }) {
+// A posição do nível da regra na trilha da pessoa, se ela o bateu; senão -1.
+const nivelBatido = (p, r) => trilhaDe(p).findIndex((n) => n.id === (r.metaNivelId || NIVEL_META) && n.batido);
+
+function linhasPorMeta({ regras, medidas, config, planos }) {
+  const soma = config?.niveisMeta === NIVEIS_META.SOMA;
+  const daMeta = regras.filter((r) => r.tipo === TIPOS_REGRA.META)
+    .map((r) => ({ r, m: (medidas || []).find((x) => x.tipo === r.metaTipo && (r.metaTipo !== 'vendas_contrato' || x.planoId === r.metaPlanoId)) }))
+    .filter((x) => x.m);
+  // O nível mais alto que cada pessoa bateu entre as regras de cada meta.
+  const topo = new Map();
+  daMeta.forEach(({ r, m }) => (m.pessoas || []).forEach((p) => {
+    const i = nivelBatido(p, r);
+    const k = `${m.id}|${p.userId}`;
+    if (i >= 0 && i > (topo.get(k) ?? -1)) topo.set(k, i);
+  }));
   const linhas = [];
-  regras.filter((r) => r.tipo === TIPOS_REGRA.META).forEach((r) => {
-    const m = (medidas || []).find((x) => x.tipo === r.metaTipo && (r.metaTipo !== 'vendas_contrato' || x.planoId === r.metaPlanoId));
-    if (!m) return;
-    (m.pessoas || []).filter((p) => p.alvo > 0 && p.feito >= p.alvo).forEach((p) => {
-      const valor = r.percentual && ehDinheiro(m.tipo) ? Math.round((p.feito * r.percentual) / 100) : (r.fixoCentavos || 0);
-      if (valor > 0) linhas.push({ chave: `meta:${r.id}:${p.userId}`, userId: p.userId, regraId: r.id, nome: r.nome, metaId: m.id, metaTipo: m.tipo, feito: p.feito, alvo: p.alvo, valor });
-    });
-  });
+  daMeta.forEach(({ r, m }) => (m.pessoas || []).forEach((p) => {
+    const i = nivelBatido(p, r);
+    if (i < 0 || (!soma && i !== topo.get(`${m.id}|${p.userId}`))) return;
+    const n = trilhaDe(p)[i];
+    const valor = r.percentual && ehDinheiro(m.tipo) ? Math.round((p.feito * r.percentual) / 100) : (r.fixoCentavos || 0);
+    if (valor > 0) {
+      linhas.push({
+        chave: `meta:${r.id}:${p.userId}`, userId: p.userId, regraId: r.id, nome: r.nome, metaId: m.id, metaTipo: m.tipo,
+        metaNome: nomeDaMeta(m, planos), nivelId: n.id, nivelNome: n.nome, feito: p.feito, alvo: n.alvo, valor,
+      });
+    }
+  }));
   return linhas;
 }
 
@@ -142,7 +165,8 @@ function linhasDeDesconto({ config, contratos, anteriores, j }) {
   }).filter(Boolean);
 }
 
-export function calcularComissoes({ regras, config, contratos, titulos = [], medidas = [], anteriores = [], mes, agora = new Date() }) {
+// `planos` dá o nome da meta de Vendas de um contrato na linha por meta.
+export function calcularComissoes({ regras, config, contratos, titulos = [], medidas = [], anteriores = [], mes, agora = new Date(), planos = [] }) {
   const j = janelaDoMes(mes, agora);
   const lista = regras || [];
   const porPessoa = new Map();
@@ -157,7 +181,7 @@ export function calcularComissoes({ regras, config, contratos, titulos = [], med
       p.vendas.push(l);
       p.porVenda += l.valor;
     });
-    linhasPorMeta({ regras: lista, medidas }).forEach((l) => {
+    linhasPorMeta({ regras: lista, medidas, config, planos }).forEach((l) => {
       const p = daPessoa(l.userId);
       p.metas.push(l);
       p.porMeta += l.valor;

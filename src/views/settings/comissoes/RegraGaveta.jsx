@@ -3,12 +3,16 @@
 // escolhe na criação. A regra por venda tem o fixo, o percentual ou os dois e
 // filtra tipo de venda, contratos e pessoas. A regra por meta batida escolhe a
 // meta e paga um valor fixo ou um percentual do que a pessoa fez (só nas metas
-// em dinheiro). A validação e o que se grava moram em
-// src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
+// em dinheiro). Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4;
+// mockup tela 4), a meta é uma lista e, com mais de um nível na academia, o nível
+// se escolhe embaixo dela, só entre os níveis cadastrados. A validação e o que
+// se grava moram em src/lib/comissoes/regras.js, e a gravação em
+// comissoesWrites.js.
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
-import { ehDinheiro } from '../../../lib/metas/metas.js';
+import { ehDinheiro, nomeDaMeta } from '../../../lib/metas/metas.js';
+import { NIVEL_META } from '../../../lib/metas/niveis.js';
 import { regraDeComissao } from '../../../lib/contratosRegras.js';
 import {
   METAS_DA_REGRA, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
@@ -19,6 +23,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../comp
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
+import { corDoNivel } from '../metas/metasVisual.js';
 
 const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
 const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
@@ -133,24 +138,64 @@ function CamposVenda({ d, set, planos, vendedores, errado }) {
   );
 }
 
-function CamposMeta({ d, set, planos, errado }) {
+function CamposMeta({ d, set, planos, niveis, errado }) {
   const dinheiro = ehDinheiro(d.metaTipo);
   // A meta que não é em dinheiro só paga valor fixo.
   const trocarMeta = (v) => { set('metaTipo', v); if (!ehDinheiro(v)) set('metaValor', 'fixo'); };
   const doCatalogo = (planos || []).filter((p) => p.active !== false || p.id === d.metaPlanoId);
+  const variosNiveis = (niveis || []).length > 1;
+  const nivel = (niveis || []).find((n) => n.id === (d.metaNivelId || NIVEL_META));
+  const daMeta = d.metaTipo ? nomeDaMeta({ tipo: d.metaTipo, planoId: d.metaPlanoId }, planos) : null;
   return (
     <>
-      <Bloco titulo="Meta">
-        <Escolha rotulo="Meta" value={d.metaTipo} onChange={trocarMeta} opcoes={METAS_DA_REGRA.map((t) => [t.id, t.label])} />
-        {d.metaTipo === 'vendas_contrato' && (
-          <div className="mt-3">
-            <p className="mb-1.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Contrato da meta</p>
-            {doCatalogo.length === 0
-              ? <p className={HINT}>Nenhum contrato cadastrado.</p>
-              : <Escolha rotulo="Contrato da meta" value={d.metaPlanoId} onChange={(v) => set('metaPlanoId', v)} opcoes={doCatalogo.map((p) => [p.id, p.name])} />}
-          </div>
-        )}
-        <p className={HINT}>Paga quem bate a própria parte na divisão da meta do mês. Meta sem divisão não paga ninguém.</p>
+      <Bloco titulo="Qual meta">
+        <div className="overflow-hidden rounded-[14px] border border-border">
+          <p className="bg-muted px-3.5 pb-1 pt-2 text-[12px] font-semibold text-muted-foreground">Metas da academia</p>
+          <RadioGroup value={d.metaTipo} onValueChange={trocarMeta} aria-label="Qual meta" aria-invalid={errado('metaTipo')} className="flex flex-col">
+            {METAS_DA_REGRA.map((t) => (
+              <RadioGroupOption
+                key={t.id}
+                value={t.id}
+                className={cn(
+                  'flex w-full items-center gap-2.5 border-t border-border px-3.5 py-2.5 text-left text-[13.5px] text-foreground outline-none focus-visible:anel-foco focus-visible:ring-inset',
+                  d.metaTipo === t.id ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-muted'
+                )}
+              >
+                <span aria-hidden="true" className={cn('grid size-4 flex-none place-items-center rounded-full border-[1.5px]', d.metaTipo === t.id ? 'border-brand-600' : 'border-slate-300 dark:border-slate-600')}>
+                  {d.metaTipo === t.id && <span className="size-2 rounded-full bg-brand-600" />}
+                </span>
+                {t.label}
+                {t.id === 'vendas_contrato' && d.metaTipo !== t.id && <span className="ml-auto text-[12.5px] text-muted-foreground">escolha o contrato</span>}
+              </RadioGroupOption>
+            ))}
+          </RadioGroup>
+          {d.metaTipo === 'vendas_contrato' && (
+            <div className="border-t border-border px-3.5 pb-3 pt-2.5">
+              <p className="mb-1.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Contrato da meta</p>
+              {doCatalogo.length === 0
+                ? <p className={HINT}>Nenhum contrato cadastrado.</p>
+                : <Escolha rotulo="Contrato da meta" value={d.metaPlanoId} onChange={(v) => set('metaPlanoId', v)} opcoes={doCatalogo.map((p) => [p.id, p.name])} />}
+            </div>
+          )}
+          {variosNiveis && (
+            <div className="border-t border-border px-3.5 pb-3 pt-2.5">
+              <p className="mb-1.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Qual nível</p>
+              <RadioGroup value={d.metaNivelId || NIVEL_META} onValueChange={(v) => set('metaNivelId', v)} aria-label="Qual nível" aria-invalid={errado('metaNivelId')} className="flex flex-wrap gap-1.5">
+                {niveis.map((n, i) => (
+                  <RadioGroupOption key={n.id} value={n.id} className={cn(OPCAO, (d.metaNivelId || NIVEL_META) === n.id ? OPCAO_ON : OPCAO_OFF)}>
+                    <span aria-hidden="true" className="size-2 rounded-full" style={{ background: corDoNivel(i) }} />
+                    {n.nome}
+                  </RadioGroupOption>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+        </div>
+        <p className={HINT}>
+          {variosNiveis
+            ? `A lista mostra só os níveis cadastrados em Metas da academia. Paga quem bate a própria parte${daMeta && nivel ? ` na ${nivel.nome} de ${daMeta[0].toLowerCase()}${daMeta.slice(1)}` : ''}, em todo mês que tiver esse nível.`
+            : 'Paga quem bate a própria parte na divisão da meta do mês. Meta sem divisão não paga ninguém.'}
+        </p>
       </Bloco>
       <Bloco titulo="Quanto paga">
         <Segmento
@@ -176,7 +221,7 @@ function CamposMeta({ d, set, planos, errado }) {
   );
 }
 
-export function RegraGaveta({ db, regra, planos, vendedores, appUser, onClose }) {
+export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose }) {
   const toast = useToast();
   const novo = !regra;
   const [d, setD] = useState(() => rascunhoDaRegra(regra));
@@ -187,7 +232,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, appUser, onClose })
 
   const salvar = async () => {
     if (salvando) return;
-    const p = problemaDaRegra(d);
+    const p = problemaDaRegra(d, { niveis });
     if (p) { setProblema(p); return; }
     setSalvando(true);
     try {
@@ -246,7 +291,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, appUser, onClose })
             </Campo>
           </Bloco>
           {d.tipo === TIPOS_REGRA.META
-            ? <CamposMeta d={d} set={set} planos={planos} errado={errado} />
+            ? <CamposMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} />
             : <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">

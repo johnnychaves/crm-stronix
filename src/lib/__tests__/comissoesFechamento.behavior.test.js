@@ -27,6 +27,7 @@ vi.mock('../../hooks/useComissoes.js', () => ({
     erro: false,
   }),
 }));
+vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: [], erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => AGORA }));
@@ -110,15 +111,16 @@ describe('o mês fechado', () => {
     m.pessoas = [{
       userId: 'ana', nome: 'Ana Souza', status: 'fechado',
       vendas: [{ chave: 'contrato:k1', cliente: 'Lucas', plano: 'Clube+ Start', tipoVenda: 'nova', regras: [{ id: 'toda', nome: 'Toda venda', valor: 9999 }], valor: 9999 }],
-      metas: [], descontos: [{ chave: 'desconto:kc', cliente: 'Rafael', mesDaVenda: '2026-10', valor: 6000 }],
-      porVenda: 9999, porMeta: 0, descontoTotal: 6000, total: 3999,
+      metas: [{ chave: 'meta:rs:ana', nome: 'Bateu a Supermeta', metaTipo: 'faturamento', metaNome: 'Faturamento', nivelId: 'nivel-s', nivelNome: 'Supermeta', valor: 30000 }],
+      descontos: [{ chave: 'desconto:kc', cliente: 'Rafael', mesDaVenda: '2026-10', valor: 6000 }],
+      porVenda: 9999, porMeta: 30000, descontoTotal: 6000, total: 33999,
     }];
   });
 
   it('mostra o que foi gravado, e não a conta de hoje', async () => {
     await montar('/acad/configuracoes/comissoes?aba=mes&mes=2026-11');
     expect(document.body.textContent).toContain('Fechado em 01/12/2026 por Johnny');
-    expect(linhas()[0]).toEqual(['Ana Souza', '1', 'R$ 99,99', '—', '−R$ 60,00', 'R$ 39,99', 'Extrato em PDF']);
+    expect(linhas()[0]).toEqual(['Ana Souza', '1', 'R$ 99,99', 'R$ 300,00', '−R$ 60,00', 'R$ 339,99', 'Extrato em PDF']);
     expect(botao('Fechar novembro')).toBeUndefined();
   });
 
@@ -143,7 +145,9 @@ describe('o mês fechado', () => {
     expect(folha.textContent).toContain('Ana Souza, novembro de 2026.');
     expect(folha.textContent).toContain('STRONIX');
     const nomes = [...folha.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent));
+    // A linha por meta diz a meta e o nível congelados.
     expect(nomes).toEqual([
+      ['Bateu a Supermeta', 'Faturamento · Supermeta', 'Bateu a Supermeta', 'R$ 300,00'],
       ['Lucas', 'Matrícula nova · Clube+ Start', 'Toda venda', 'R$ 99,99'],
       ['Rafael', 'Cancelada, vendida em outubro de 2026', 'Desconto', '−R$ 60,00'],
     ]);

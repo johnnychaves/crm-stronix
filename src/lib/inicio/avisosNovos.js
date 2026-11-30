@@ -15,7 +15,7 @@
 //     sobre os leads com o professorId dele). Só no dia.
 import { isGestor, isProfessor } from '../acesso.js';
 import { nomeDaMeta } from '../metas/metas.js';
-import { NIVEL_META } from '../metas/niveis.js';
+import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
 import { vigentesMaisRecentesAt } from '../metas/medir.js';
 import { carteiraAt } from '../professor/carteira.js';
 import { birthIsoOf } from '../aniversario.js';
@@ -92,8 +92,7 @@ function diaQueBateu(feitoPorDia, alvo, mes) {
 }
 
 // Os níveis batidos de uma medida (meta ou parte); sem a trilha, só a Meta.
-const batidosDe = (x) => (x.trilha || [{ id: NIVEL_META, nome: 'Meta', alvo: x.alvo, batido: x.alvo > 0 && x.feito >= x.alvo }])
-  .filter((n) => n.batido);
+const batidosDe = (x) => trilhaDe(x).filter((n) => n.batido);
 
 export function metasBatidas({ medidas, mes, appUser, planos }) {
   if (!appUser?.id || isProfessor(appUser)) return [];

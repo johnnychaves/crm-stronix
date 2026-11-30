@@ -3,10 +3,13 @@
 // por tipo de venda, contrato e pessoa, a soma das regras, o "Gera comissão"
 // desligado, a venda que não conta (cancelada, importada, de outro mês ou depois
 // de agora), o recebimento proporcional, a meta batida pela divisão e o total.
+// Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4): a regra por
+// nível, "só o mais alto" e "soma", e a linha com o nível.
 import { describe, expect, it } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
 import { calcularComissoes, comissaoDaPessoa } from '../comissoes/calcular.js';
 import { regraLida } from '../comissoes/regras.js';
+import { medirMetas } from '../metas/medir.js';
 
 const D = (y, m, d, h = 10) => new Date(y, m - 1, d, h);
 const AGORA = D(2026, 11, 20, 15);
@@ -130,6 +133,51 @@ describe('por meta batida', () => {
   it('a meta sem divisão e a meta que não existe no mês não pagam', () => {
     const r = conta([meta('alunos', { metaTipo: 'alunos', fixoCentavos: 10000 }), meta('rec', { metaTipo: 'receita', fixoCentavos: 10000 })], { medidas });
     expect(r.pessoas).toEqual([]);
+  });
+});
+
+describe('por nível da meta', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
+  // Faturamento de novembro: Ana fez R$ 1.800 (k1 e k2) e Bruno, R$ 1.200 (k3).
+  const medidas = medirMetas({
+    metas: [{
+      id: 'mf', tipo: 'faturamento', alvo: 200000, divisao: [{ userId: 'ana', alvo: 100000 }, { userId: 'bruno', alvo: 100000 }],
+      niveis: { super: { alvo: 260000, divisao: [{ userId: 'ana', alvo: 150000 }] }, hiper: { alvo: 320000, divisao: [{ userId: 'ana', alvo: 175000 }] } },
+    }],
+    mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [], niveis: NIVEIS,
+  });
+  const meta = (id, x) => regraLida(id, { tipo: 'meta', nome: id, metaTipo: 'faturamento', ...x });
+  // A regra antiga, sem nível, é a da Meta.
+  const regras = [meta('rmeta', { fixoCentavos: 20000 }), meta('rsuper', { fixoCentavos: 30000, metaNivelId: 'super' }), meta('rsuper2', { fixoCentavos: 5000, metaNivelId: 'super' })];
+  const ALTO = { ...VENDA, niveisMeta: 'alto' };
+  const SOMA = { ...VENDA, niveisMeta: 'soma' };
+
+  it('só o mais alto: de cada meta, pagam as regras do nível mais alto que a pessoa bateu, e as do mesmo nível somam', () => {
+    // Ana bateu a Hipermeta, mas não há regra dela: paga a Supermeta.
+    const r = conta(regras, { medidas, config: ALTO });
+    const ana = comissaoDaPessoa(r, 'ana');
+    expect(ana.metas.map((l) => [l.regraId, l.valor])).toEqual([['rsuper', 30000], ['rsuper2', 5000]]);
+    expect(ana.metas[0]).toMatchObject({ metaNome: 'Faturamento', nivelId: 'super', nivelNome: 'Supermeta', alvo: 150000, feito: 180000 });
+    // Bruno não tem parte na Supermeta: fica com a Meta.
+    expect(comissaoDaPessoa(r, 'bruno').metas.map((l) => [l.regraId, l.nivelNome, l.valor])).toEqual([['rmeta', 'Meta', 20000]]);
+    // A configuração sem a escolha é "só o mais alto".
+    expect(comissaoDaPessoa(conta(regras, { medidas }), 'ana').porMeta).toBe(35000);
+    // Com a regra da Hipermeta, só ela paga.
+    const comHiper = conta([...regras, meta('rhiper', { fixoCentavos: 50000, metaNivelId: 'hiper' })], { medidas, config: ALTO });
+    expect(comissaoDaPessoa(comHiper, 'ana').metas.map((l) => l.regraId)).toEqual(['rhiper']);
+  });
+
+  it('soma: pagam todas as regras dos níveis que a pessoa bateu', () => {
+    const r = conta(regras, { medidas, config: SOMA });
+    expect(comissaoDaPessoa(r, 'ana').metas.map((l) => [l.regraId, l.nivelId])).toEqual([['rmeta', 'meta'], ['rsuper', 'super'], ['rsuper2', 'super']]);
+    expect(comissaoDaPessoa(r, 'ana').porMeta).toBe(55000);
+    expect(comissaoDaPessoa(r, 'bruno').porMeta).toBe(20000);
+  });
+
+  it('o nome da meta de vendas de um contrato vem dos planos', () => {
+    const m = medirMetas({ metas: [{ id: 'mv', tipo: 'vendas_contrato', planoId: 'start', alvo: 1, divisao: [{ userId: 'bruno', alvo: 1 }] }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [], niveis: NIVEIS });
+    const r = conta([meta('v', { metaTipo: 'vendas_contrato', metaPlanoId: 'start', fixoCentavos: 1000 })], { medidas: m, planos: [{ id: 'start', name: 'Clube+ Start' }] });
+    expect(comissaoDaPessoa(r, 'bruno').metas[0]).toMatchObject({ metaNome: 'Vendas Clube+ Start', nivelNome: 'Meta' });
   });
 });
 

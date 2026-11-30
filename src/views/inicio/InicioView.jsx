@@ -91,7 +91,7 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
 
   // As metas do mês (o professor não tem).
   const { metas } = useMetasDoMes({ db, mes, active: listenersActive && !prof });
-  const { niveis } = useNiveisDaAcademia({ db, active: listenersActive && !prof });
+  const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: listenersActive && !prof });
   // A prévia da comissão do consultor (spec 2026-11-29-comissoes, seção 3).
   const consultor = papel === 'consultor';
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
@@ -190,10 +190,10 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
   // A academia sem regra não mostra a prévia, e ela espera as regras, os
   // documentos dos descontos e, no recebimento, os títulos pagos.
   const comissao = useMemo(() => {
-    if (!consultor || !cfgComissao || !regrasComissao?.length || anteriores == null || (precisaTitulos && titulos == null)) return null;
-    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante });
+    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || (precisaTitulos && titulos == null)) return null;
+    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante, planos });
     return comissaoDaPessoa(conta, appUser?.id);
-  }, [consultor, cfgComissao, regrasComissao, anteriores, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id]);
+  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, anteriores, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id, planos]);
 
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;

@@ -5,18 +5,23 @@
 // a seção abre, a "Comissão por venda" dos contratos vira regra
 // (migrarComissaoDosContratos), uma vez só. A aba do mês (ComissoesMes, PR 2)
 // mostra a conta da equipe; a aba e o mês moram no endereço (`aba` e `mes`).
+// Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4), o cartão
+// "Quem bate mais de um nível da mesma meta" grava o niveisMeta, e a regra por
+// meta batida mostra o nível.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, FileText, Plus, Receipt, Repeat, RotateCcw, Target, TrendingUp, UserPlus } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { monthKeyOf, monthText } from '../../../lib/operacional/month.js';
 import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
 import {
-  CANCELADA, QUANDO, TIPOS_REGRA, avisoDaRegraDeMeta, filtrosDaRegraTexto, sobreposicoes, subtituloDaRegra, valorDaRegraTexto,
+  CANCELADA, NIVEIS_META, QUANDO, TIPOS_REGRA, avisoDaRegraDeMeta, exemploDosNiveis, filtrosDaRegraTexto, sobreposicoes,
+  subtituloDaRegra, valorDaRegraTexto,
 } from '../../../lib/comissoes/regras.js';
 import { gravarConfigComissoes, migrarComissaoDosContratos } from '../../../lib/comissoes/comissoesWrites.js';
 import { useComissoes } from '../../../hooks/useComissoes.js';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
+import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
@@ -97,7 +102,25 @@ function QuandoConta({ config, onCampo }) {
   );
 }
 
-function LinhaDaRegra({ regra, planos, usersList, aviso, onEditar }) {
+function NiveisDaMesmaMeta({ config, niveis, onCampo }) {
+  const modo = config?.niveisMeta ?? NIVEIS_META.ALTO;
+  return (
+    <section className={cn(CARTAO, 'p-5')}>
+      <h3 className="mb-3 font-display text-[16px] font-bold text-foreground">Quem bate mais de um nível da mesma meta</h3>
+      <Segmento
+        rotulo="Quem bate mais de um nível da mesma meta"
+        value={modo}
+        onChange={(v) => onCampo('niveisMeta', v)}
+        disabled={!config}
+        opcoes={[[NIVEIS_META.ALTO, 'Recebe só o nível mais alto'], [NIVEIS_META.SOMA, 'Soma os níveis']]}
+      />
+      <p className="mt-3 rounded-xl bg-muted px-3.5 py-3 text-[12.5px] leading-snug text-slate-700 dark:text-slate-300">{exemploDosNiveis(modo, niveis)}</p>
+      <p className={HINT}>Duas regras do mesmo nível sempre somam.</p>
+    </section>
+  );
+}
+
+function LinhaDaRegra({ regra, planos, usersList, niveis, aviso, onEditar }) {
   return (
     <li className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-border py-3 first:border-t-0 sm:grid-cols-[40px_minmax(0,1fr)_auto_auto]">
       <span className="grid size-10 place-items-center rounded-xl border border-border bg-muted text-muted-foreground">
@@ -107,7 +130,7 @@ function LinhaDaRegra({ regra, planos, usersList, aviso, onEditar }) {
         <b className="block truncate text-[14px] font-semibold text-foreground">{regra.nome}</b>
         <small className="text-[12.5px] text-muted-foreground">{subtituloDaRegra(regra)}</small>
         <div className="mt-1.5 flex flex-wrap gap-1">
-          {filtrosDaRegraTexto(regra, { planos, usersList }).map((t) => (
+          {filtrosDaRegraTexto(regra, { planos, usersList, niveis }).map((t) => (
             <span key={t} className="inline-flex h-[22px] items-center rounded-[7px] bg-muted px-2 text-[12px] text-slate-700 dark:text-slate-300">{t}</span>
           ))}
         </div>
@@ -130,6 +153,7 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
   const mesDaAba = filtros.mesMetas && filtros.mesMetas <= mes ? filtros.mesMetas : mes;
   const temMeta = (regras || []).some((r) => r.tipo === TIPOS_REGRA.META);
   const { metas } = useMetasDoMes({ db, mes, active: listenersActive && temMeta });
+  const { niveis } = useNiveisDaAcademia({ db, active: listenersActive });
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
   const pares = useMemo(() => sobreposicoes(regras || [], planos), [regras, planos]);
   // null fechado; { regra: null } é regra nova.
@@ -185,6 +209,7 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
           )}
 
           <QuandoConta config={config} onCampo={gravarCampo} />
+          <NiveisDaMesmaMeta config={config} niveis={niveis} onCampo={gravarCampo} />
 
           <section className={cn(CARTAO, 'px-5 pb-4 pt-5')}>
             <h3 className="mb-2 flex items-center justify-between font-display text-[16px] font-bold text-foreground">
@@ -205,7 +230,8 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
                     regra={r}
                     planos={planos}
                     usersList={usersList}
-                    aviso={avisoDaRegraDeMeta(r, metas, mesTexto, planos)}
+                    niveis={niveis}
+                    aviso={avisoDaRegraDeMeta(r, metas, mesTexto, planos, niveis)}
                     onEditar={() => setGaveta({ regra: r })}
                   />
                 ))}
@@ -246,6 +272,7 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
           regra={gaveta.regra}
           planos={planos}
           vendedores={vendedores}
+          niveis={niveis}
           appUser={appUser}
           onClose={() => setGaveta(null)}
         />

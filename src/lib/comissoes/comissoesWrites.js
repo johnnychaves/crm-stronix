@@ -17,7 +17,7 @@ export const salvarRegra = ({ db, id, regra, appUser }) => setDoc(regraRef(db, i
 
 export const excluirRegra = ({ db, id }) => deleteDoc(regraRef(db, id));
 
-const CAMPOS_DA_CONFIG = Object.freeze({ quando: ['venda', 'recebimento'], canceladaDepois: ['descontar', 'manter'] });
+const CAMPOS_DA_CONFIG = Object.freeze({ quando: ['venda', 'recebimento'], canceladaDepois: ['descontar', 'manter'], niveisMeta: ['alto', 'soma'] });
 
 export function gravarConfigComissoes({ db, campo, valor, appUser }) {
   if (!CAMPOS_DA_CONFIG[campo]?.includes(valor)) throw new Error(`Configuração de comissão inválida: ${campo}.`);

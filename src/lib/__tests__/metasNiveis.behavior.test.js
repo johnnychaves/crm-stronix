@@ -78,7 +78,7 @@ describe('a lista de níveis', () => {
     // A Supermeta está numa meta: não sai nem muda de lugar, e diz por quê.
     expect(botao('Excluir Supermeta', dialogo()).disabled).toBe(true);
     expect(botao('Subir Supermeta', dialogo()).disabled).toBe(true);
-    expect(dialogo().textContent).toContain('Usado em alguma meta. Não sai da lista nem muda de lugar.');
+    expect(dialogo().textContent).toContain('Usado em alguma meta ou regra de comissão. Não sai da lista nem muda de lugar.');
     expect(botao('Subir Hipermeta', dialogo()).disabled).toBe(true);
     expect(botao('Excluir Hipermeta', dialogo()).disabled).toBe(false);
 

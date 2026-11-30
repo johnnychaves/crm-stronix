@@ -7,6 +7,7 @@
 import { getSafeDateOrNull } from '../dates.js';
 import { fmtBRL } from '../format.js';
 import { monthText } from '../operacional/month.js';
+import { metaDaLinhaTexto } from './regras.js';
 
 export const STATUS_FECHAMENTO = Object.freeze({ FECHADO: 'fechado', REABERTO: 'reaberto' });
 
@@ -23,7 +24,7 @@ export function fechamentoParaGravar({ mes, regras, config, appUser, reaberturas
     mes,
     status: STATUS_FECHAMENTO.FECHADO,
     regras: limpo(regras || []),
-    config: { quando: config?.quando ?? 'venda', canceladaDepois: config?.canceladaDepois ?? 'descontar' },
+    config: { quando: config?.quando ?? 'venda', canceladaDepois: config?.canceladaDepois ?? 'descontar', niveisMeta: config?.niveisMeta ?? 'alto' },
     fechadoPorId: appUser?.id ?? null,
     fechadoPorNome: appUser?.name ?? null,
     reaberturas: limpo(reaberturas || []),
@@ -92,10 +93,11 @@ const dataCurta = (d) => (d ? d.toLocaleDateString('pt-BR') : '');
 const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 // As linhas do extrato, na ordem: metas, vendas e descontos. `tipoDe` dá o rótulo
-// do tipo de venda.
+// do tipo de venda. A linha por meta diz a meta e o nível ("Faturamento ·
+// Supermeta"); a congelada antes dos níveis é da Meta.
 export function linhasDoExtrato(pessoa, tipoDe) {
   return [
-    ...pessoa.metas.map((l) => ({ id: l.chave, origem: l.nome, detalhe: 'Meta batida', regras: l.nome, valor: l.valor })),
+    ...pessoa.metas.map((l) => ({ id: l.chave, origem: l.nome, detalhe: metaDaLinhaTexto(l), regras: l.nome, valor: l.valor })),
     ...pessoa.vendas.map((l) => ({
       id: l.chave,
       origem: l.cliente || 'Cliente',

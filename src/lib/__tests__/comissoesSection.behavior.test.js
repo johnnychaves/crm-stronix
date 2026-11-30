@@ -3,8 +3,10 @@
 // A tela Comissões em uso (jsdom, spec 2026-11-29-comissoes): o "quando a venda
 // conta", a lista com o valor e os filtros, o aviso de regras que pegam a mesma
 // venda, a gaveta por venda e por meta, o aviso da meta sem divisão e a
-// migração que roda uma vez. A gravação e a leitura são dublês; a do Firestore
-// tem teste próprio (comissoesRules.test.js).
+// migração que roda uma vez. Com os níveis de meta (spec 2026-11-29-niveis-de-
+// meta, seção 4): o cartão "Quem bate mais de um nível da mesma meta", o nível
+// na gaveta e na lista. A gravação e a leitura são dublês; a do Firestore tem
+// teste próprio (comissoesRules.test.js).
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,10 +20,13 @@ const grava = vi.hoisted(() => ({
   gravarConfigComissoes: vi.fn(async () => {}),
   migrarComissaoDosContratos: vi.fn(async () => 0),
 }));
-const leitura = vi.hoisted(() => ({ config: null, regras: null, metas: [] }));
+const leitura = vi.hoisted(() => ({ config: null, regras: null, metas: [], niveis: null }));
 vi.mock('../comissoes/comissoesWrites.js', () => grava);
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: leitura.config, regras: leitura.regras, erro: false }) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
+vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({
+  useNiveisDaAcademia: () => ({ niveis: leitura.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }),
+}));
 const { ComissoesSection } = await import('../../views/settings/comissoes/ComissoesSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,6 +61,7 @@ beforeEach(() => {
   leitura.config = CONFIG;
   leitura.regras = [];
   leitura.metas = [];
+  leitura.niveis = null;
   vi.spyOn(console, 'error').mockImplementation((...a) => { avisos.push(a.map(String).join(' ')); });
   vi.spyOn(console, 'warn').mockImplementation((...a) => { avisos.push(`aviso: ${a.map(String).join(' ')}`); });
 });
@@ -142,7 +148,7 @@ describe('gaveta da regra', () => {
     expect(id).toMatch(/^regra-/);
     expect(regra).toEqual({
       tipo: 'venda', nome: 'Renovação do Start', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, origemPlanoId: null,
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, origemPlanoId: null,
     });
     expect(gaveta()).toBeNull();
   });
@@ -151,9 +157,9 @@ describe('gaveta da regra', () => {
     await montar();
     await clicar(botao('Nova regra'));
     await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
-    await clicar(radio('Meta', 'Alunos ativos', gaveta()));
+    await clicar(radio('Qual meta', 'Alunos ativos', gaveta()));
     expect(radio('Quanto paga', '% do que a pessoa fez', gaveta()).disabled).toBe(true);
-    await clicar(radio('Meta', 'Faturamento', gaveta()));
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
     expect(radio('Quanto paga', '% do que a pessoa fez', gaveta()).disabled).toBe(false);
     await clicar(radio('Quanto paga', '% do que a pessoa fez', gaveta()));
     await digitar(campo('Nome'), 'Bateu o faturamento');
@@ -168,6 +174,62 @@ describe('gaveta da regra', () => {
     await clicar(botoes().find((b) => b.getAttribute('aria-label') === 'Editar Matrícula nova'));
     expect(radio('Tipo de regra', 'Por meta batida', gaveta()).disabled).toBe(true);
     expect(campo('Do valor vendido (%)').value).toBe('5');
+  });
+});
+
+describe('os níveis de meta', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'nivel-s', nome: 'Supermeta' }, { id: 'nivel-h', nome: 'Hipermeta' }];
+
+  it('o cartão grava quem bate mais de um nível, e o exemplo muda com a escolha', async () => {
+    leitura.niveis = NIVEIS;
+    await montar();
+    expect(document.body.textContent).toContain('Quem bate mais de um nível da mesma meta');
+    expect(radio('Quem bate mais de um nível da mesma meta', 'Recebe só o nível mais alto').getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).toContain('Ela recebe R$ 300, a regra da Supermeta. A da Meta não paga, porque a Supermeta é mais alta.');
+    await clicar(radio('Quem bate mais de um nível da mesma meta', 'Soma os níveis'));
+    expect(grava.gravarConfigComissoes).toHaveBeenLastCalledWith(expect.objectContaining({ campo: 'niveisMeta', valor: 'soma' }));
+    leitura.config = { ...CONFIG, niveisMeta: 'soma' };
+    await remontar();
+    expect(document.body.textContent).toContain('Ela recebe R$ 500: a Meta (R$ 200) mais a Supermeta (R$ 300).');
+    expect(document.body.textContent).toContain('Duas regras do mesmo nível sempre somam.');
+  });
+
+  it('a gaveta escolhe a meta e o nível, só entre os níveis cadastrados', async () => {
+    leitura.niveis = NIVEIS;
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    expect([...gaveta().querySelectorAll('[role="radiogroup"][aria-label="Qual nível"] [role="radio"]')].map((r) => r.textContent.trim())).toEqual(['Meta', 'Supermeta', 'Hipermeta']);
+    expect(radio('Qual nível', 'Meta', gaveta()).getAttribute('aria-checked')).toBe('true');
+    await clicar(radio('Qual nível', 'Supermeta', gaveta()));
+    expect(gaveta().textContent).toContain('Paga quem bate a própria parte na Supermeta de faturamento, em todo mês que tiver esse nível.');
+    await digitar(campo('Nome'), 'Supermeta do faturamento');
+    await digitar(campo('Valor (R$)'), '300');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ tipo: 'meta', metaTipo: 'faturamento', metaNivelId: 'nivel-s', fixoCentavos: 30000 });
+  });
+
+  it('com um nível só, a gaveta não pergunta o nível e a regra fica na Meta', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
+    await clicar(radio('Qual meta', 'Receita', gaveta()));
+    expect(gaveta().querySelector('[aria-label="Qual nível"]')).toBeNull();
+    await digitar(campo('Nome'), 'Bateu a receita');
+    await digitar(campo('Valor (R$)'), '100');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ metaTipo: 'receita', metaNivelId: null });
+  });
+
+  it('a lista mostra o nível da regra e avisa quando a meta do mês não tem esse nível', async () => {
+    leitura.niveis = NIVEIS;
+    leitura.regras = [regraLida('sup', { tipo: 'meta', nome: 'Supermeta do faturamento', metaTipo: 'faturamento', fixoCentavos: 30000, metaNivelId: 'nivel-s' })];
+    leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [{ userId: 'a', alvo: 100 }] }];
+    await montar();
+    const linha = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Supermeta do faturamento'));
+    expect([...linha.querySelectorAll('span')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Faturamento', 'Supermeta', 'parte de cada um']));
+    expect(linha.textContent).toMatch(/não tem a Supermeta, então ninguém recebe\./);
   });
 });
 
