@@ -1,66 +1,146 @@
-import { useMemo, useState } from 'react';
-import { ClipboardList } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { ClipboardList, Route, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useCarreira } from '../../hooks/useCarreira.js';
 import { useNpsDados } from '../../hooks/useNpsDados.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useProfessoresDados } from '../../hooks/useProfessoresDados.js';
+import { useConsultoresDados } from '../../hooks/useConsultoresDados.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
+import { consultoresDaCarreira, contasDoConsultor } from '../../lib/carreiraConsultor.js';
+import { AppLink } from '../../components/nav/AppLink.jsx';
+import { hrefFor } from '../../lib/routes.js';
+import { getSafeDateOrNull } from '../../lib/dates.js';
+import { foraDoPlano, trilhaDaPessoa } from '../../lib/carreira/trilhas.js';
+import { placarDe, tempoNoNivel } from '../../lib/carreira/placar.js';
+import { contasDoProfessor, janelaDeLeitura, periodoDaPessoa } from '../../lib/carreira/professor.js';
 import { dayKeyOf } from '../../lib/operacional/month.js';
-import { cicloDe } from '../../lib/professor/ciclo.js';
-import { estadoDaPesquisa, npsDoCiclo, resumoDaPesquisa, turmasDoDia } from '../../lib/professor/pesquisas.js';
-import { conversaoDoCiclo } from '../../lib/professor/conversao.js';
-import { renovacaoDoCiclo } from '../../lib/professor/renovacao.js';
-import { FilterBar } from '../dashboard/DashFilterBar.jsx';
-import { criterioAderencia, criterioConversao, criterioNps, criterioRenovacao } from './criterios.js';
-import { aderenciaPorSemana, aderenciaResumo } from '../../lib/professor/aderencia.js';
+import { estadoDaPesquisa, resumoDaPesquisa, turmasDoDia } from '../../lib/professor/pesquisas.js';
+import { FilterBar, FilterChip } from '../dashboard/DashFilterBar.jsx';
 import { LegendaDosEstados, ProfessoresTabela } from './ProfessoresTabela.jsx';
-import { MetasForm } from './MetasForm.jsx';
 import { PesquisasTab } from './PesquisasTab.jsx';
 import { diaTexto, prazoTexto } from './pesquisasTexto.js';
-import { CicloControl, TAB_CONTAGEM, TAB_TRIGGER } from './ProfessoresComum.jsx';
+import { PeriodoControl, TAB_CONTAGEM, TAB_TRIGGER } from './ProfessoresComum.jsx';
 
-// A tela Professores do gestor (mockup A de 25/11/2026): a lista de placar e
-// as sub-telas Pesquisas (mockup B das pesquisas) e Metas. O ciclo mora no
-// endereço (`ciclo`), e a aba é a sub-tela (/professores, /professores/pesquisas
-// e /professores/metas), que o App troca com replace.
+// A lista Carreira do gestor (mockup "Lista Carreira", 26/11/2026) e a
+// sub-tela Pesquisas (mockup B das pesquisas). A trilha da pílula e o período
+// moram no endereço (`trilha` e `ciclo`), e a aba é a sub-tela (/carreira e
+// /carreira/pesquisas), que o App troca com replace. A busca pelo nome fica
+// fora do endereço de propósito. As metas moram em Configurações → Plano de
+// carreira.
 const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-export function ProfessoresView({ db, appUser, tenantId, tab, onTab, listenersActive }) {
-  // Um relógio só por montagem: as contas do ciclo cortam no mesmo instante.
+export function ProfessoresView({ db, appUser, tenantId, tab, onTab, usersList, funnels, liveLeads, interactions, listenersActive }) {
+  // Um relógio só por montagem: as contas do período cortam no mesmo instante.
   const [agora] = useState(() => new Date());
-  const ctx = useMemo(() => ({ cicloAtual: cicloDe(agora) }), [agora]);
-  const [{ ciclo }, setParams] = useScreenParams('professores', ctx);
-  const dados = useProfessoresDados({ db, ciclo, listenersActive });
-  const { carregando, erro, professores, planos, contratos, clientes, aulas, presencas, metas, salvarMetas } = dados;
+  const { carreira, trilhas } = useCarreira({ db, listenersActive });
+  // A pílula tem as trilhas das duas bases (professor e consultor, PR 4).
+  const trilhasDaLista = useMemo(() => trilhas || [], [trilhas]);
+  const trilhasDeProfessor = useMemo(() => trilhasDaLista.filter((t) => t.base === 'professor'), [trilhasDaLista]);
+  const ctx = useMemo(() => ({ trilhas: trilhasDaLista, agora }), [trilhasDaLista, agora]);
+  const [{ trilha: trilhaId, ciclo }, setParams] = useScreenParams('professores', ctx);
+  const escolhida = trilhasDaLista.find((t) => t.id === trilhaId) ?? null;
+
+  // A janela de leitura: o período escolhido da trilha da pílula, ou os
+  // períodos de agora de todas as trilhas.
+  const janela = useMemo(() => {
+    if (!trilhas) return null;
+    const alvo = escolhida ? [escolhida] : trilhasDaLista;
+    return janelaDeLeitura(alvo.map((t) => periodoDaPessoa(t, t === escolhida ? ciclo : null, agora)));
+  }, [trilhas, escolhida, trilhasDaLista, ciclo, agora]);
+
+  const dados = useProfessoresDados({ db, inicioMs: janela?.inicio.getTime() ?? null, fimMs: janela?.fim.getTime() ?? null, listenersActive });
+  const { carregando, erro, professores, planos, contratos, clientes, aulas, presencas } = dados;
   const nps = useNpsDados({ db, listenersActive });
-  // O dia das pesquisas (prazo, situação, quando o Abrir libera) anda com o
-  // relógio, para a aba aberta de um dia para o outro não ficar no dia velho.
+  // O dia das pesquisas anda com o relógio, para a aba aberta de um dia para o
+  // outro não ficar no dia velho.
   const relogio = useMinuteClock();
   const hoje = dayKeyOf(relogio);
+  const [busca, setBusca] = useState('');
 
-  const ativos = useMemo(() => (professores || []).filter((p) => p.ativo !== false).sort(porNome), [professores]);
+  // Quem o gestor tirou do plano de carreira não entra na lista.
+  const ativos = useMemo(() => (professores || []).filter((p) => p.ativo !== false && !foraDoPlano(p)).sort(porNome), [professores]);
+  const trilhaDe = useCallback((prof) => trilhaDaPessoa(prof, trilhasDeProfessor, { professor: true }), [trilhasDeProfessor]);
 
-  const contas = useMemo(() => {
-    if (carregando || !metas || nps.carregando) return null;
-    const { janelaDias, tolerancia } = metas.conversao;
-    const linhas = ativos.map((prof) => {
-      const renovacao = renovacaoDoCiclo({ leads: clientes, contratos, planos, professor: prof, ciclo, asOf: agora });
-      const conversao = conversaoDoCiclo({ aulas, contratos, professorId: prof.id, ciclo, asOf: agora, janelaDias, tolerancia });
-      return {
-        prof,
-        criterios: {
-          renovacao: criterioRenovacao(renovacao, metas, prof.nivel),
-          nps: criterioNps(npsDoCiclo({ pesquisas: nps.pesquisas, totais: nps.totais, professorId: prof.id, ciclo, meta: metas.nps.meta }), metas),
-          conversao: criterioConversao(conversao),
-          aderencia: criterioAderencia(aderenciaResumo(aderenciaPorSemana({ presencas, leads: clientes, contratos, planos, professor: prof, asOf: agora, barra: metas.aderencia.barra }), ciclo, agora), metas),
-        },
-      };
-    });
-    // A academia é a mesma para todos; sai da conta sem filtro de professor.
-    const academia = conversaoDoCiclo({ aulas, contratos, professorId: null, ciclo, asOf: agora, janelaDias, tolerancia });
-    return { linhas, academia };
-  }, [carregando, metas, nps.carregando, nps.pesquisas, nps.totais, ativos, clientes, contratos, planos, aulas, presencas, ciclo, agora]);
+  // Os consultores (PR 4): quem vende e não é gestor. Sem consultor, o hook
+  // fica sem janela e não lê nada.
+  const consultores = useMemo(() => consultoresDaCarreira(usersList).filter((c) => !foraDoPlano(c)), [usersList]);
+  const dadosC = useConsultoresDados({
+    db, agora, liveLeads, interactions, listenersActive,
+    inicioMs: consultores.length ? janela?.inicio.getTime() ?? null : null,
+    fimMs: consultores.length ? janela?.fim.getTime() ?? null : null,
+  });
+  const trilhaDoConsultor = useCallback((c) => trilhaDaPessoa(c, trilhasDaLista), [trilhasDaLista]);
+
+  // A contagem da pílula: quantas pessoas ativas em cada trilha.
+  const contagem = useMemo(() => {
+    const c = new Map();
+    const soma = (t) => { if (t) c.set(t.id, (c.get(t.id) ?? 0) + 1); };
+    ativos.forEach((p) => soma(trilhaDe(p)));
+    consultores.forEach((p) => soma(trilhaDoConsultor(p)));
+    return c;
+  }, [ativos, trilhaDe, consultores, trilhaDoConsultor]);
+
+  const deProfessores = useMemo(() => {
+    if (carregando || carreira === null || nps.carregando) return null;
+    return ativos
+      .filter((prof) => !escolhida || trilhaDe(prof)?.id === escolhida.id)
+      .map((prof) => {
+        const trilha = trilhaDe(prof);
+        const href = hrefFor(tenantId, 'professorPerfil', { profId: prof.id });
+        const semNome = 'Professor sem nome';
+        if (!trilha) return { prof, trilha: null, placar: placarDe(null, null, {}), tempo: null, desde: null, href, semNome };
+        const periodo = periodoDaPessoa(trilha, trilha === escolhida ? ciclo : null, agora);
+        const contas = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, agora });
+        return {
+          prof,
+          trilha,
+          href,
+          semNome,
+          placar: placarDe(trilha, prof.nivel, contas.resultados),
+          tempo: tempoNoNivel(trilha, prof, agora),
+          desde: getSafeDateOrNull(prof.nivelDesde)?.toLocaleDateString('pt-BR') ?? null,
+        };
+      });
+  }, [carregando, carreira, nps.carregando, nps.pesquisas, nps.totais, ativos, escolhida, trilhaDe, ciclo, agora, clientes, contratos, planos, aulas, presencas, tenantId]);
+
+  const deConsultores = useMemo(() => {
+    if (!consultores.length) return [];
+    if (dadosC.carregando || carreira === null) return null;
+    return consultores
+      .filter((c) => !escolhida || trilhaDoConsultor(c)?.id === escolhida.id)
+      .map((c) => {
+        const trilha = trilhaDoConsultor(c);
+        const href = hrefFor(tenantId, 'consultorPerfil', { profId: c.id });
+        const semNome = 'Consultor sem nome';
+        if (!trilha) return { prof: c, trilha: null, placar: placarDe(null, null, {}), tempo: null, desde: null, href, semNome };
+        const periodo = periodoDaPessoa(trilha, trilha === escolhida ? ciclo : null, agora);
+        const contas = contasDoConsultor({
+          trilha, periodo, pessoa: c, crm: dadosC.crm, users: usersList, funnels,
+          contratos: dadosC.contratos, clientesPorId: dadosC.clientesPorId, graceDays: dadosC.graceDays,
+          metaWeekdays: dadosC.metaWeekdays, history: dadosC.history, agora,
+        });
+        return {
+          prof: c,
+          trilha,
+          href,
+          semNome,
+          placar: placarDe(trilha, c.nivel, contas.resultados),
+          tempo: tempoNoNivel(trilha, c, agora),
+          desde: getSafeDateOrNull(c.nivelDesde)?.toLocaleDateString('pt-BR') ?? null,
+        };
+      });
+  }, [consultores, dadosC.carregando, dadosC.crm, dadosC.contratos, dadosC.clientesPorId, dadosC.graceDays, dadosC.metaWeekdays, dadosC.history, carreira, escolhida, trilhaDoConsultor, ciclo, agora, usersList, funnels, tenantId]);
+
+  const linhas = deProfessores && deConsultores
+    ? [...deProfessores, ...deConsultores].sort((a, b) => porNome(a.prof, b.prof))
+    : null;
+
+  const visiveis = linhas && busca.trim()
+    ? linhas.filter((l) => semAcento(l.prof.nome).includes(semAcento(busca.trim())))
+    : linhas;
 
   // A turma de cada professor se a pesquisa abrisse agora (o formulário e o
   // Abrir mostram o total). Null enquanto os clientes não chegaram.
@@ -71,48 +151,77 @@ export function ProfessoresView({ db, appUser, tenantId, tab, onTab, listenersAc
 
   const turmasDoMomento = (instante) => turmasDoDia({ clientes, contratos, planos, professores, agora: instante });
 
-  const aba = tab === 'metas' || tab === 'pesquisas' ? tab : 'lista';
-  const academiaTaxa = contas?.academia.academia.taxa ?? null;
+  const aba = tab === 'pesquisas' ? tab : 'lista';
+  const configHref = hrefFor(tenantId, 'settings', { sub: 'carreira' });
+  const periodoEscolhido = escolhida ? periodoDaPessoa(escolhida, ciclo, agora) : null;
+  const opcoesDaTrilha = [
+    { key: 'todas', label: 'Todas as trilhas', note: String(ativos.length + consultores.length) },
+    ...trilhasDaLista
+      .filter((t) => !t.arquivada || contagem.get(t.id))
+      .map((t) => ({ key: t.id, label: t.nome, note: String(contagem.get(t.id) ?? 0) })),
+  ];
 
   return (
     <div className="-m-4 animate-fade-in md:-m-8">
       <FilterBar
-        title="Professores"
-        subline="Plano de carreira do time técnico. Os números são do ciclo de avaliação, de dezembro a novembro."
+        title="Carreira"
+        subline="Plano de carreira da equipe. Cada trilha tem o próprio período de avaliação."
       >
-        <CicloControl ciclo={ciclo} cicloAtual={ctx.cicloAtual} onCiclo={(c) => setParams({ ciclo: c })} />
+        <FilterChip
+          icon={Route}
+          label="Trilha"
+          valueText={escolhida ? escolhida.nome : 'Todas'}
+          active={Boolean(escolhida)}
+          options={opcoesDaTrilha}
+          value={escolhida ? escolhida.id : 'todas'}
+          onPick={(k) => setParams({ trilha: k === 'todas' ? null : k, ciclo: null })}
+        />
+        {escolhida && periodoEscolhido && (
+          <PeriodoControl trilha={escolhida} periodo={periodoEscolhido} agora={agora} onChave={(c) => setParams({ ciclo: c })} />
+        )}
+        {configHref && (
+          <AppLink to={configHref} className="inline-flex h-[38px] items-center rounded-xl border border-border bg-card px-3 text-[13px] font-semibold shadow-card outline-none hover:border-brand-200 hover:text-brand-700 focus-visible:anel-foco dark:hover:text-brand-300">
+            Configurar trilhas
+          </AppLink>
+        )}
       </FilterBar>
 
       <div className="px-4 pb-8 pt-2 md:px-8">
         <Tabs value={aba} onValueChange={(id) => onTab?.(id === 'lista' ? null : id)} className="gap-4">
           <TabsList variant="line" className="w-full justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
             <TabsTrigger value="lista" className={TAB_TRIGGER}>
-              Professores
-              <span className={TAB_CONTAGEM}>{ativos.length}</span>
+              Pessoas
+              <span className={TAB_CONTAGEM}>{escolhida ? contagem.get(escolhida.id) ?? 0 : ativos.length + consultores.length}</span>
             </TabsTrigger>
             <TabsTrigger value="pesquisas" className={TAB_TRIGGER}>Pesquisas</TabsTrigger>
-            <TabsTrigger value="metas" className={TAB_TRIGGER}>Metas</TabsTrigger>
           </TabsList>
 
           <TabsContent value="lista" tabIndex={-1}>
-            {erro && <p role="alert" className="mb-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para carregar tudo. Recarregue a página.</p>}
-            {!contas ? (
-              <p className="text-[13px] text-muted-foreground">Carregando os professores…</p>
-            ) : ativos.length === 0 ? (
+            {(erro || dadosC.erro || carreira?.erro) && <p role="alert" className="mb-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para carregar tudo. Recarregue a página.</p>}
+            {!visiveis ? (
+              <p className="text-[13px] text-muted-foreground">Carregando a equipe…</p>
+            ) : ativos.length + consultores.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-6 text-[13px] text-muted-foreground">
-                Nenhum professor ativo. Cadastre em Configurações, Equipe & acessos, no cartão Professores.
+                Ninguém da equipe no plano de carreira ainda. Cadastre a equipe em Configurações, Equipe & acessos.
               </div>
             ) : (
               <>
-                <CartaoDaPesquisa nps={nps} hoje={hoje} onVer={() => onTab?.('pesquisas')} />
-                <p className="mb-3 flex flex-wrap gap-x-[22px] gap-y-2 text-[13.5px] text-foreground/80">
-                  <span>
-                    <b className="font-bold">Conversão da academia:</b>{' '}
-                    {academiaTaxa == null ? 'ainda sem aulas que contam no ciclo.' : `${academiaTaxa}%, a régua de todos.`}
-                  </span>
-                  {contas.academia.incompleto && <span className="text-muted-foreground">As aulas de antes de setembro de 2026 estão incompletas no sistema.</span>}
-                </p>
-                <ProfessoresTabela linhas={contas.linhas} tenantId={tenantId} />
+                {ativos.length > 0 && <CartaoDaPesquisa nps={nps} hoje={hoje} onVer={() => onTab?.('pesquisas')} />}
+                <label className="mb-3 flex h-[38px] max-w-[320px] items-center gap-2 rounded-xl border border-border bg-card px-3 shadow-card focus-within:anel-foco">
+                  <Search size={15} aria-hidden="true" className="flex-none text-muted-foreground" />
+                  <span className="sr-only">Buscar pelo nome</span>
+                  <input
+                    type="search"
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    placeholder="Buscar pelo nome"
+                    autoComplete="off"
+                    className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+                  />
+                </label>
+                {visiveis.length === 0
+                  ? <p className="text-[13px] text-muted-foreground">Ninguém com esse nome.</p>
+                  : <ProfessoresTabela linhas={visiveis} tenantId={tenantId} />}
                 <LegendaDosEstados />
               </>
             )}
@@ -125,11 +234,6 @@ export function ProfessoresView({ db, appUser, tenantId, tab, onTab, listenersAc
               : <PesquisasTab db={db} appUser={appUser} tenantId={tenantId} pesquisas={nps.pesquisas} totais={nps.totais} professores={professores} turmasHoje={turmasHoje} turmasDoMomento={turmasDoMomento} hoje={hoje} agora={agora} />}
           </TabsContent>
 
-          <TabsContent value="metas" tabIndex={-1}>
-            {metas
-              ? <MetasForm metas={metas} salvarMetas={salvarMetas} academia={academiaTaxa} />
-              : <p className="text-[13px] text-muted-foreground">Carregando as metas…</p>}
-          </TabsContent>
         </Tabs>
       </div>
     </div>

@@ -11,12 +11,14 @@
 // permissões (ACTIONS.SUPORTE_ABRIR). Configurações e Organizações continuam no
 // bloco Administração do App, com as travas de gestor e de super-admin.
 import { canAccess } from './routes.js';
-import { ACTIONS, can, isProfessor } from './acesso.js';
+import { ACTIONS, can, isMetaParticipant, isProfessor } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
 export function sidebarNav(appUser) {
   const tela = (id) => canAccess(id, appUser);
   return Object.freeze({
+    // O Início é o primeiro item, só com o Stronix 2.0 (trava modulo).
+    inicio: tela('inicio'),
     overview: tela('dashOperacional') && tela('dashCrm') && tela('dashGerencial'),
     kanban: tela('kanban'),
     clientes: tela('clientes'),
@@ -25,11 +27,12 @@ export function sidebarNav(appUser) {
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
     suporte: can(appUser, ACTIONS.SUPORTE_ABRIR),
-    // Professores (lista e metas) é do gestor com o módulo. O Meu perfil é o
-    // perfil de professor de quem está logado, e só existe com o cadastro de
-    // professor ligado (appUser.professorId).
+    // Carreira (lista e pesquisas) é do gestor com o módulo. O Minha carreira
+    // é o perfil de quem está logado: o do professor, com o cadastro de
+    // professor ligado (appUser.professorId), e o do consultor.
     professores: tela('professores'),
-    meuPerfil: isProfessor(appUser) && Boolean(appUser?.professorId) && tela('professorPerfil'),
+    meuPerfil: (isProfessor(appUser) && Boolean(appUser?.professorId) && tela('professorPerfil'))
+      || (isMetaParticipant(appUser) && tela('consultorPerfil')),
   });
 }
 

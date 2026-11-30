@@ -205,7 +205,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
       );
     }
     if (p === 'modalidades') {
-      if (!(modalities || []).length) return <p className="text-[13px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em Agendamento.</p>;
+      if (!(modalities || []).length) return <p className="text-[13px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em {professorEnabled ? 'Modalidades e unidades' : 'Agendamento'}.</p>;
       return (
         <div className="flex flex-wrap gap-2">
           {modalities.map((m) => {

@@ -250,7 +250,7 @@ describe('ficha da equipe', () => {
   it('professor com o módulo tem o link Ver perfil', async () => {
     await montar();
     const a = [...document.querySelectorAll('a')].find((x) => x.textContent === 'Ver perfil');
-    expect(a.getAttribute('href')).toBe('/acad/professores/perfil/p-marina');
+    expect(a.getAttribute('href')).toBe('/acad/carreira/professor/p-marina');
   });
   it('consultor com ficha e sem login também ganha o Dar acesso', async () => {
     await montar('acesso', {}, comFicha([{ id: 'f-bruna', nome: 'Bruna', funcao: 'consultor' }]));

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FOCO_ESPERA, esperaDispensaKey, faixaEspera, faixaFor, inFoco, isAppt, pendingEntries, pickAgora, rankFoco, withSkipped } from '../../../lib/metaFoco.js';
 import { dgDateKey } from '../../../lib/dailyGoal.js';
 import { getLeadAppointmentDate } from '../../../lib/leads.js';
-import { CATEGORY_ONE, FOCO_LABEL, factsOf, focoTabs, morningText, urgentText, whyOf } from '../../../lib/metaFocoTexts.js';
+import { CATEGORY_ONE, FOCO_LABEL, factsOf, focoTabs, fraseOf, morningText, urgentText, whyOf } from '../../../lib/metaFocoTexts.js';
 import { useAgoraShortcuts } from '../../../hooks/useAgoraShortcuts.js';
 import { DESFAZER_MS, useConcluirComDesfazer } from '../../../hooks/useConcluirComDesfazer.js';
 import { TabsContent } from '../../ui/tabs.jsx';
@@ -40,7 +40,8 @@ const prazoViraODia = () => dgDateKey(new Date(Date.now() + DESFAZER_MS)) !== dg
 export function MetaFocoScreen({
   strip, processedLeads, esperas = NONE, now, sla, renewalCheckpoints, meId, foco, onFoco,
   totalSlots, doneSlots, volume, perfectDay, tomorrow, aside,
-  onOutcome, onReschedule, onPostpone, onOutcomePopup, onConclude, onWhatsapp, onCall,
+  onOutcome, onReschedule, onPostpone, onOutcomePopup, onConclude, onWhatsapp, onStronizap = null, onCall,
+  somenteLeitura = null,
 }) {
   const aviso = useConcluirComDesfazer();
   const opts = useMemo(() => ({ sla, renewalCheckpoints }), [sla, renewalCheckpoints]);
@@ -143,9 +144,26 @@ export function MetaFocoScreen({
   }, [retorno]);
   const perguntar = Boolean(retorno?.pronto && agora && !isAppt(agora.slug) && agora.slug !== FOCO_ESPERA);
 
+  // Os efeitos da troca, iguais aos da Meta do professor (pedido do Johnny,
+  // 27/11/2026): quando a pessoa troca a tarefa do Agora (linha da fila, Pular,
+  // "Voltar à ordem sugerida" e "Ir agora"), o bloco novo entra e a linha de
+  // quem saiu acende na fila. Concluir não anima: a tarefa some da lista.
+  // O `n` remonta o AgoraCard, para a entrada tocar de novo a cada troca. Os
+  // efeitos só valem enquanto o Agora é a tarefa que entrou, no mesmo foco
+  // (`trocaAtiva`): sem isso, concluir ou trocar de aba deixava o destaque
+  // antigo valendo, e a linha de quem saiu piscava de novo ao remontar.
+  const [troca, setTroca] = useState(null);
+  const marcarTroca = (para) => {
+    if (agora && para && para !== agora.key) setTroca((t) => ({ saiu: agora.key, para, foco, n: (t?.n || 0) + 1 }));
+  };
+  const trocar = (next) => {
+    marcarTroca(next.key);
+    setSel(next);
+  };
+
   const pick = (e) => {
     focusAgora.current = true;
-    setSel({ key: e.key, pinned: true, foco });
+    trocar({ key: e.key, pinned: true, foco });
   };
   const skipAgora = () => {
     if (!agora) return;
@@ -156,10 +174,13 @@ export function MetaFocoScreen({
     if (agora.slug === FOCO_ESPERA) {
       setDispensa({ day: today, map: new Map(dispensadas || []).set(esperaDispensaKey(agora), 'espera') });
     }
+    // A chave nula deixa a ordem escolher; a troca vale se o Agora muda.
+    marcarTroca(list.find((e) => e.key !== agora.key)?.key);
     setSel({ key: null, pinned: false, foco });
   };
   const unpin = () => {
     focusAgora.current = true;
+    marcarTroca(list[0]?.key);
     setSel({ key: null, pinned: false, foco });
   };
   const showAll = () => {
@@ -169,7 +190,7 @@ export function MetaFocoScreen({
   const irAgora = () => {
     if (!urgente) return;
     focusAgora.current = true;
-    setSel({ key: urgente.key, pinned: false, foco });
+    trocar({ key: urgente.key, pinned: false, foco });
   };
   const agoraNao = () => {
     if (!urgente) return;
@@ -186,6 +207,11 @@ export function MetaFocoScreen({
   const whatsapp = (lead) => {
     if (onWhatsapp(lead) && agora && !isAppt(agora.slug) && !prova) setRetorno({ key: agora.key, via: 'whatsapp', pronto: false });
   };
+  // A saída pelo Stronizap (academia com a integração ligada) abre outra aba,
+  // como o WhatsApp, e arma a mesma pergunta na volta.
+  const stronizap = onStronizap ? (lead) => {
+    if (onStronizap(lead) && agora && !isAppt(agora.slug) && !prova) setRetorno({ key: agora.key, via: 'whatsapp', pronto: false });
+  } : null;
   const ligar = (lead) => {
     if (onCall(lead) && agora && !isAppt(agora.slug) && !prova) setRetorno({ key: agora.key, via: 'ligacao', pronto: false });
   };
@@ -231,8 +257,11 @@ export function MetaFocoScreen({
   const passou = Boolean(apptAt && apptAt < now);
   // Na espera só o S vale: o Agora dela não tem WhatsApp, Ligar nem Concluir.
   const espera = agora?.slug === FOCO_ESPERA;
-  useAgoraShortcuts(agora ? {
+  // Olhando a Meta de um consultor (somenteLeitura é o primeiro nome dele), só
+  // o S vale: nenhuma tecla grava nada.
+  useAgoraShortcuts(agora && somenteLeitura ? { s: skipAgora } : agora ? {
     w: perguntar || espera || (appt && !passou) ? null : () => whatsapp(agora.lead),
+    z: !stronizap || perguntar || espera || (appt && !passou) ? null : () => stronizap(agora.lead),
     l: perguntar || espera || appt ? null : () => ligar(agora.lead),
     c: perguntar ? retornoSim : espera ? null : appt ? () => onOutcome(agora.lead, 'attended', agora.slug) : () => concluir(agora),
     n: perguntar || !appt ? null : () => onOutcome(agora.lead, 'no_show', agora.slug),
@@ -240,12 +269,13 @@ export function MetaFocoScreen({
   } : null);
 
   const fila = agora ? list.filter((e) => e.key !== agora.key) : [];
-  const morning = doneSlots === 0 ? morningText(entries.filter((e) => e.slug !== FOCO_ESPERA)) : '';
+  const trocaAtiva = Boolean(troca && agora && troca.para === agora.key && troca.foco === foco);
+  const morning = doneSlots === 0 && !somenteLeitura ? morningText(entries.filter((e) => e.slug !== FOCO_ESPERA)) : '';
 
   let body;
   // Sem tarefa da meta, a espera ainda precisa aparecer.
   if (totalSlots === 0 && esperas.length === 0) body = <MetaVazia />;
-  else if (entries.length === 0) body = <DiaFechado doneSlots={doneSlots} volume={volume} perfectDay={perfectDay} tomorrow={tomorrow} />;
+  else if (entries.length === 0) body = <DiaFechado doneSlots={doneSlots} volume={volume} perfectDay={perfectDay} tomorrow={tomorrow} quem={somenteLeitura} />;
   else if (!agora) body = <FocoVazio label={FOCO_LABEL[foco]} onAll={showAll} />;
   else {
     body = (
@@ -260,14 +290,18 @@ export function MetaFocoScreen({
           />
         )}
         <AgoraCard
+          key={troca?.n || 0}
+          entrando={trocaAtiva}
           ref={agoraRef}
           entry={agora}
           why={whyOf(agora, now, opts)}
           facts={factsOf(agora, now, opts)}
+          frase={fraseOf(agora, now, opts)}
           now={now}
           meId={meId}
           pinned={pinned}
           retorno={perguntar}
+          somenteLeitura={Boolean(somenteLeitura)}
           onUnpin={unpin}
           onSkip={skipAgora}
           onOutcome={onOutcome}
@@ -275,11 +309,12 @@ export function MetaFocoScreen({
           onPostpone={onPostpone}
           onGoalDone={() => concluir(agora)}
           onWhatsapp={whatsapp}
+          onStronizap={stronizap}
           onCall={ligar}
           onRetornoSim={retornoSim}
           onRetornoNao={retornoNao}
         />
-        <FilaDepois items={fila} sla={sla} onPick={pick} whyOf={(e) => whyOf(e, now, opts)} comEspera={esperas.length > 0} />
+        <FilaDepois items={fila} sla={sla} onPick={pick} voltouKey={trocaAtiva ? troca.saiu : null} whyOf={(e) => whyOf(e, now, opts)} comEspera={esperas.length > 0} />
       </>
     );
   }
@@ -287,6 +322,11 @@ export function MetaFocoScreen({
   return (
     <div className="relative flex flex-col font-sans">
       <DiaStrip {...strip} />
+      {somenteLeitura && (
+        <p className="mt-3 rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          Você está vendo a Meta de {somenteLeitura}. É só para olhar: as tarefas continuam com {somenteLeitura}.
+        </p>
+      )}
       {morning && <p className="mt-3 px-1 text-[13.5px] text-muted-foreground">{morning}</p>}
       {/* O leitor de tela ouve a tarefa nova quando o Agora troca, e a faixa de
           urgência quando ela aparece. Nas faixas de visita, aula e contato a

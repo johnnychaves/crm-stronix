@@ -84,7 +84,7 @@ function ActionButton({ action, hero, loading, onEditContract, onContractAction,
 }
 
 export function ContractHeroCard({
-  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading,
+  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading, aviso = null,
   onRenew, onEditContract, onContractAction, onActivate
 }) {
   const tone = CONTRACT_TONE[status] || CONTRACT_TONE[CONTRACT_STATUS.ATIVO];
@@ -114,6 +114,10 @@ export function ContractHeroCard({
             <span className={cn('text-[15px] font-semibold', tone.fg)}>{countdown.days === 1 ? 'dia' : 'dias'}</span>
           </div>
           <div className="num mt-2 text-[13px] text-slate-600 dark:text-slate-300">{countdown.note}</div>
+          {/* A regra de trancamento do contrato vendido: o que resta e, depois do limite, há quanto passou. */}
+          {aviso && (
+            <div className={cn('num mt-1.5 text-[12.5px] font-semibold', aviso.alerta ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-300')}>{aviso.texto}</div>
+          )}
         </div>
 
         {/* O plano como título e, embaixo, três dados */}

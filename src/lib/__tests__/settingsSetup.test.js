@@ -308,6 +308,17 @@ describe('buildSetupState — itens que pedem ação por seção', () => {
     expect(railCounts(s, 10)).toEqual({ 'referral-owners': 10 });
     expect(s.counts).toEqual({});
   });
+
+  it('com o Stronix 2.0, cada pendência conta no item novo', () => {
+    const vazio = buildSetupState(complete({ sources: [], modalities: [], planos: [], lossReasons: [] }));
+    const c = railCounts(vazio, 2, true);
+    expect(c).toEqual({ sources: 1, loss: 1, contratos: 1, modalidades: 1, 'referral-owners': 2 });
+    // Sem o módulo, a conta é a de sempre, por seção.
+    expect(railCounts(vazio, 2)).toEqual({ catalogs: 3, sched: 1, 'referral-owners': 2 });
+    // As pendências que já têm item próprio no trilho novo contam no mesmo lugar.
+    const equipe = buildSetupState(complete({ usersList: [] }));
+    expect(railCounts(equipe, 0, true)).toEqual(railCounts(equipe, 0));
+  });
 });
 
 describe('railSummaries', () => {

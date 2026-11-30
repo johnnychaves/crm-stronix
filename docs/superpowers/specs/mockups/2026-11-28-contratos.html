@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contratos, duas propostas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Configurações → Administrativo → Contratos (28/11/2026). Os contratos e os
+   freepass numa tela só, com o editor de cada um. Dados de exemplo da STRONIX,
+   sem nenhum aluno. Nada daqui vai para o app. */
+.wrap{max-width:1240px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:82ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+svg{flex:none}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.head2{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 24px}
+.head2 h2{font:700 22px/1.15 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.head2 p{font-size:13.5px;color:var(--muted);margin-top:4px;max-width:62ch}
+.pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 24px 16px}
+.pl{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.pl.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.pl .n{font-size:11.5px;opacity:.7}
+.ln{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.l-clube{background:rgba(255,106,43,.12);color:#C2410C}.l-rec{background:var(--blue50);color:var(--blue700)}.l-sem{background:#eef0f5;color:#475569}.l-fp{background:rgba(20,184,166,.13);color:#0F766E}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:7px;background:var(--paper);font-size:12px;color:var(--ink2);white-space:nowrap}
+.off{opacity:.5}
+.muted{color:var(--muted)}
+
+/* A: tabela */
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 14px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.tbl td{padding:13px 14px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr.r{cursor:pointer}
+.tbl tr.r:hover td{background:#fafbff}
+.tbl tr.sel td{background:var(--blue50)}
+.tbl td b{font-weight:600}
+.tbl .sub{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.grp td{font:700 13px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--paper);padding:9px 14px}
+.money b{font-variant-numeric:tabular-nums}
+.money small{display:block;color:var(--muted);font-size:12px}
+.rule{font-size:12.5px;color:var(--ink2)}
+.rule .no{color:var(--muted)}
+
+/* gaveta */
+.scrim{position:fixed;inset:0;background:rgba(14,26,64,.28);z-index:50}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);background:#fff;z-index:51;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(14,26,64,.14)}
+.drawer header{padding:20px 24px 14px;border-bottom:1px solid var(--rule)}
+.drawer header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.drawer header p{font-size:13px;color:var(--muted);margin-top:3px}
+.drawer .body{flex:1;overflow:auto;padding:6px 24px 24px}
+.drawer footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--rule)}
+
+/* B: cartões e diálogo */
+.lineB{margin-top:18px}
+.lineB h3{display:flex;align-items:center;gap:10px;font:700 16px/1.2 'Space Grotesk',sans-serif;margin:0 4px 10px}
+.lineB h3 small{font:500 12.5px Geist,sans-serif;color:var(--muted)}
+.cardsB{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.cB{padding:16px 18px;cursor:pointer;display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--bar)}
+.cB:hover{border-color:var(--blue200);border-top-color:var(--bar)}
+.cB .t{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.cB .t b{font:700 15px/1.25 'Space Grotesk',sans-serif}
+.cB .price{font:700 24px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.cB .price small{font:500 12.5px Geist,sans-serif;color:var(--muted)}
+.cB .facts{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink2)}
+.cB.add{border:1.5px dashed var(--line);border-top-width:1.5px;align-items:center;justify-content:center;color:var(--muted);font-weight:600;min-height:150px;background:transparent}
+.dlg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(880px,calc(100% - 32px));max-height:calc(100vh - 48px);background:#fff;border-radius:20px;z-index:51;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(14,26,64,.22)}
+.dlg header{padding:20px 26px 14px;border-bottom:1px solid var(--rule)}
+.dlg header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.dlg .cols{display:grid;grid-template-columns:minmax(0,1fr) 280px;flex:1;overflow:auto}
+.dlg .cols>div{padding:6px 26px 22px}
+.dlg .prev{background:var(--paper);border-left:1px solid var(--rule);padding-top:20px!important}
+.dlg footer{display:flex;justify-content:space-between;gap:10px;padding:14px 26px;border-top:1px solid var(--rule)}
+.prevcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:10px}
+.prevcard b{font-weight:600}
+.prevcard .pp{font:700 22px 'Space Grotesk',sans-serif;margin:6px 0 2px}
+.prevcard ul{margin:10px 0 0;padding-left:16px;font-size:12.5px;color:var(--ink2)}
+
+/* campos do editor */
+.fs{padding:16px 0;border-bottom:1px solid var(--rule)}
+.fs:last-child{border-bottom:0}
+.fs h4{font:700 14px/1.2 'Space Grotesk',sans-serif;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fs .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.inp{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:14px;background:#fff}
+.inp.sm{width:96px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--paper);gap:3px}
+.seg span{height:32px;display:inline-flex;align-items:center;padding:0 13px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.seg span.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(14,26,64,.12)}
+.mods{display:flex;gap:6px;flex-wrap:wrap}
+.mod{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.mod.on{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.sw{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;cursor:pointer}
+.sw i{width:36px;height:21px;border-radius:999px;background:#cbd5e1;position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw.on i{background:var(--blue)}
+.sw.on i::after{transform:translateX(15px)}
+.ck{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);cursor:pointer;margin-top:14px}
+.ck.on{border-color:#14B8A6;background:rgba(20,184,166,.07)}
+.ck .box{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--faint);display:grid;place-items:center;flex:none;margin-top:1px;color:#fff}
+.ck.on .box{background:#0F766E;border-color:#0F766E}
+.ck b{display:block;font-weight:600}
+.ck small{color:var(--muted);font-size:12.5px}
+.ck.locked{cursor:default;opacity:.75}
+.inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13.5px;color:var(--ink2);margin-top:12px}
+.calc{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--ink2)}
+.calc b{font-variant-numeric:tabular-nums}
+.tipos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tp{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:#fff;text-align:left;cursor:pointer}
+.tp b{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tp small{font-size:12px;color:var(--muted);line-height:1.3}
+.tp.on{border-color:var(--blue);background:var(--blue50)}
+.tp.fpt.on{border-color:#14B8A6;background:rgba(20,184,166,.08)}
+.tp:disabled{cursor:default}
+.tp:disabled:not(.on){opacity:.55}
+.soon{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#eef0f5;color:#475569}
+@media (prefers-reduced-motion:reduce){.sw i,.sw i::after{transition:none}}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Contratos</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const plus = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const check = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>';
+const MODS = ['Musculação', 'Pilates', 'Funcional'];
+const LINHAS = { clube: ['Clube+', 'l-clube', '#FF6A2B'], rec: ['Recorrência', 'l-rec', '#2B59FF'], sem: ['Sem linha', 'l-sem', '#94a3b8'] };
+
+const CONTRATOS = [
+  { id: 'start', n: 'Clube+ Start', mods: ['Musculação'], linha: 'clube', meses: 12, total: 1307.88, tranca: [90, 2], parc: 12, ativo: true },
+  { id: 'flow', n: 'Clube+ Flow', mods: ['Pilates', 'Musculação'], linha: 'clube', meses: 12, total: 2988, tranca: [90, 2], parc: 12, ativo: true },
+  { id: 'move', n: 'Clube+ Move', mods: ['Funcional', 'Musculação'], linha: 'clube', meses: 12, total: 2388, tranca: [90, 2], parc: 12, ativo: true },
+  { id: 'nlm', n: 'No Limit Musculação', mods: ['Musculação'], linha: 'rec', meses: 12, total: 1788, tranca: null, parc: 0, ativo: true },
+  { id: 'nlp', n: 'No Limit Pilates', mods: ['Pilates'], linha: 'rec', meses: 12, total: 3348, tranca: null, parc: 0, ativo: true },
+  { id: 'nlf', n: 'No Limit Funcional', mods: ['Funcional'], linha: 'rec', meses: 12, total: 2868, tranca: null, parc: 0, ativo: true },
+  { id: 'flexm', n: 'Flex Musculação', mods: ['Musculação'], linha: 'sem', meses: 1, total: 199, tranca: null, parc: 0, ativo: true },
+  { id: 'flexp', n: 'Flex Pilates', mods: ['Pilates'], linha: 'sem', meses: 1, total: 319, tranca: null, parc: 0, ativo: true },
+  { id: 'exp', n: 'Experience', mods: ['Musculação', 'Pilates', 'Funcional'], linha: 'sem', meses: 1, total: 349, tranca: null, parc: 0, ativo: true },
+  { id: 'velho', n: 'Clube+ Start (2025)', mods: ['Musculação'], linha: 'clube', meses: 12, total: 1188, tranca: [90, 2], parc: 10, ativo: false },
+];
+const FREEPASS = [
+  { id: 'fpm', n: 'Freepass Musculação', mod: 'Musculação', kind: 'dias', q: 7, padrao: true, ativo: true },
+  { id: 'fpp', n: 'Freepass Pilates', mod: 'Pilates', kind: 'aulas', q: 2, padrao: true, ativo: true },
+  { id: 'fpf', n: 'Freepass Funcional', mod: 'Funcional', kind: 'aulas', q: 3, padrao: true, ativo: true },
+];
+
+const trancaTxt = (c) => c.tranca ? `Até ${c.tranca[0]} dias, ${c.tranca[1]} vezes` : '<span class="no">Não tranca</span>';
+const parcTxt = (c) => c.parc ? `Em até ${c.parc}x` : '<span class="no">À vista</span>';
+const durTxt = (c) => c.meses === 1 ? '1 mês' : `${c.meses} meses`;
+const fpTxt = (f) => f.kind === 'dias' ? `${f.q} dias de acesso` : `${f.q} aulas`;
+
+let op = 'A', filtro = 'todos', editor = null, novoFp = false;
+
+/* ---------- editor (comum às duas propostas) ---------- */
+function form() {
+  const novo = editor === 'novo';
+  const c = novo ? null : [...CONTRATOS, ...FREEPASS].find((x) => x.id === editor);
+  const fp = novo ? novoFp : Boolean(c && c.kind);
+  const box = `<div class="fs"><h4>Tipo</h4>
+      <div class="tipos">
+        <button class="tp ${!fp ? 'on' : ''}" ${novo && fp ? 'data-fp' : ''} ${novo ? '' : 'disabled'}><b>Sem recorrência</b><small>Pago à vista ou parcelado</small></button>
+        <button class="tp" disabled><b>Com recorrência <span class="soon">Em breve</span></b><small>Cobrança todo mês</small></button>
+        <button class="tp fpt ${fp ? 'on' : ''}" ${novo && !fp ? 'data-fp' : ''} ${novo ? '' : 'disabled'}><b>Freepass</b><small>Experiência por dias ou aulas</small></button>
+      </div>
+      <p class="hint">${novo ? 'O tipo não muda depois de criado. O freepass aparece no Agendar, e não na venda.' : 'O tipo não muda depois de criado.'}</p></div>`;
+  if (fp) {
+    const f = c || { n: '', mod: 'Pilates', kind: 'aulas', q: 2, padrao: false, ativo: true };
+    return `${box}
+      <div class="fs"><label class="lab">Nome</label><div class="inp">${f.n || '<span class="muted">Ex.: Freepass Pilates</span>'}</div></div>
+      <div class="fs"><h4>Modalidade</h4><div class="mods">${MODS.map((m) => `<span class="mod ${m === f.mod ? 'on' : ''}">${m}</span>`).join('')}</div><p class="hint">Um freepass vale para uma modalidade.</p></div>
+      <div class="fs"><h4>Vale por</h4><div class="seg"><span class="${f.kind === 'dias' ? 'on' : ''}">Dias de acesso</span><span class="${f.kind === 'aulas' ? 'on' : ''}">Aulas</span></div>
+        <div class="inline">Quantidade <span class="inp sm">${f.q}</span> ${f.kind}</div></div>
+      <div class="fs"><span class="sw ${f.padrao ? 'on' : ''}"><i></i>Padrão da modalidade</span><p class="hint">É o que o Stronizap e a IA lançam sozinhos quando alguém agenda a primeira aula.</p></div>
+      <div class="fs"><span class="sw ${f.ativo ? 'on' : ''}"><i></i>Disponível para lançar</span></div>`;
+  }
+  const k = c || { n: '', mods: ['Musculação'], linha: 'clube', meses: 12, total: 0, tranca: [90, 2], parc: 12, ativo: true };
+  const mes = k.total && k.meses ? brl(k.total / k.meses) : 'R$ 0,00';
+  return `${box}
+    <div class="fs"><label class="lab">Nome</label><div class="inp">${k.n || '<span class="muted">Ex.: Clube+ Start</span>'}</div></div>
+    <div class="fs"><h4>Modalidades</h4><div class="mods">${MODS.map((m) => `<span class="mod ${k.mods.includes(m) ? 'on' : ''}">${k.mods.includes(m) ? check : ''}${m}</span>`).join('')}</div><p class="hint">O que o aluno pode fazer com este contrato.</p></div>
+    <div class="fs"><div class="two"><div><label class="lab">Duração</label><div class="inp">${k.meses} ${k.meses === 1 ? 'mês' : 'meses'}</div></div><div><label class="lab">Valor total</label><div class="inp">${k.total ? brl(k.total) : '<span class="muted">R$ 0,00</span>'}</div></div></div>
+      <div class="calc">Dá <b>${mes}</b> por mês.</div></div>
+    <div class="fs"><h4>Trancamento <span class="sw ${k.tranca ? 'on' : ''}"><i></i>Permite</span></h4>
+      ${k.tranca ? `<div class="inline">Até <span class="inp sm">${k.tranca[0]}</span> dias no total, em até <span class="inp sm">${k.tranca[1]}</span> vezes</div><p class="hint">O Trancar da ficha mostra quanto ainda resta e não deixa passar disso.</p>` : '<p class="hint">O Trancar não aparece para quem tem este contrato.</p>'}</div>
+    <div class="fs"><h4>Parcelamento <span class="sw ${k.parc ? 'on' : ''}"><i></i>Permite</span></h4>
+      ${k.parc ? `<div class="inline">Em até <span class="inp sm">${k.parc}x</span></div>` : ''}<p class="hint">Por enquanto só aparece na venda, para o consultor saber o que pode oferecer. As parcelas vêm com o Financeiro.</p></div>
+    <div class="fs"><span class="sw ${k.ativo ? 'on' : ''}"><i></i>Disponível para venda</span><p class="hint">Desligado, sai da lista de venda e continua no histórico de quem já tem.</p></div>`;
+}
+const titulo = () => editor === 'novo' ? (novoFp ? 'Novo freepass' : 'Novo contrato') : [...CONTRATOS, ...FREEPASS].find((x) => x.id === editor).n;
+
+/* ---------- A: tabela + gaveta ---------- */
+function lista() {
+  const cs = filtro === 'fp' ? [] : CONTRATOS;
+  const fs = filtro === 'contratos' ? [] : FREEPASS;
+  return { cs, fs };
+}
+function pills() {
+  return `<div class="pills">${[['todos', 'Todos', 13], ['contratos', 'Contratos', 10], ['fp', 'Freepass', 3]].map(([id, nome, n]) => `<button class="pl ${filtro === id ? 'on' : ''}" data-f="${id}">${nome} <span class="n">${n}</span></button>`).join('')}
+    <span style="flex:1"></span><button class="pl">Modalidade</button><button class="pl">Linha</button></div>`;
+}
+function opA() {
+  const { cs, fs } = lista();
+  return `<div class="card">
+    <div class="head2"><div><h2>Contratos</h2><p>O que a academia vende: os contratos e os freepass. Mudar um valor aqui não muda os contratos já vendidos.</p></div><button class="btn pri" data-new>${plus} Novo contrato</button></div>
+    ${pills()}
+    <table class="tbl"><thead><tr><th>Contrato</th><th>Tipo</th><th>Duração</th><th>Valor</th><th>Trancamento</th><th>Parcelamento</th></tr></thead><tbody>
+    ${cs.map((c) => `<tr class="r ${editor === c.id ? 'sel' : ''} ${c.ativo ? '' : 'off'}" data-ed="${c.id}">
+      <td><b>${c.n}</b>${c.ativo ? '' : ' <span class="chip">Fora da venda</span>'}<div class="sub">${c.mods.map((m) => `<span class="chip">${m}</span>`).join('')}</div></td>
+      <td><span class="ln l-sem">Sem recorrência</span></td>
+      <td>${durTxt(c)}</td>
+      <td class="money"><b>${brl(c.total)}</b>${c.meses > 1 ? `<small>${brl(c.total / c.meses)} por mês</small>` : ''}</td>
+      <td class="rule">${trancaTxt(c)}</td><td class="rule">${parcTxt(c)}</td></tr>`).join('')}
+    ${fs.length ? `<tr class="grp"><td colspan="6">Freepass</td></tr>` : ''}
+    ${fs.map((f) => `<tr class="r ${editor === f.id ? 'sel' : ''}" data-ed="${f.id}">
+      <td><b>${f.n}</b>${f.padrao ? ' <span class="chip">Padrão</span>' : ''}<div class="sub"><span class="chip">${f.mod}</span></div></td>
+      <td><span class="ln l-fp">Freepass</span></td><td>${fpTxt(f)}</td><td class="money"><b>Grátis</b></td><td class="rule"><span class="no">Não se aplica</span></td><td class="rule"><span class="no">Não se aplica</span></td></tr>`).join('')}
+    </tbody></table><div style="height:8px"></div></div>
+    ${editor ? `<div class="scrim" data-close></div><aside class="drawer" role="dialog" aria-label="${titulo()}">
+      <header><h3>${titulo()}</h3><p>${editor === 'novo' ? 'Escolha primeiro se é um contrato ou um freepass.' : 'As mudanças valem para as próximas vendas.'}</p></header>
+      <div class="body">${form()}</div>
+      <footer><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" data-close>Salvar</button></footer></aside>` : ''}`;
+}
+
+/* ---------- B: cartões por linha + diálogo ---------- */
+function cardB(c) {
+  const [, , cor] = LINHAS[c.linha];
+  return `<div class="card cB ${c.ativo ? '' : 'off'}" style="--bar:${cor}" data-ed="${c.id}">
+    <div class="t"><b>${c.n}</b>${c.ativo ? '' : '<span class="chip">Fora da venda</span>'}</div>
+    <div class="price">${brl(c.meses > 1 ? c.total / c.meses : c.total)} <small>${c.meses > 1 ? `por mês, ${durTxt(c)}` : 'por mês'}</small></div>
+    <div style="display:flex;gap:4px;flex-wrap:wrap">${c.mods.map((m) => `<span class="chip">${m}</span>`).join('')}</div>
+    <div class="facts"><span>Trancamento: ${trancaTxt(c)}</span><span>Parcelamento: ${parcTxt(c)}</span></div>
+  </div>`;
+}
+function opB() {
+  const { cs, fs } = lista();
+  const blocos = Object.entries(LINHAS).map(([id, [nome]]) => [id, nome, cs.filter((c) => c.linha === id)]).filter(([, , l]) => l.length);
+  return `<div class="card"><div class="head2"><div><h2>Contratos</h2><p>O que a academia vende: os contratos e os freepass. Mudar um valor aqui não muda os contratos já vendidos.</p></div><button class="btn pri" data-new>${plus} Novo contrato</button></div>${pills()}</div>
+    ${blocos.map(([id, nome, l]) => `<section class="lineB"><h3><span class="ln ${LINHAS[id][1]}">${nome}</span><small>${l.length} ${l.length === 1 ? 'contrato' : 'contratos'}</small></h3><div class="cardsB">${l.map(cardB).join('')}</div></section>`).join('')}
+    ${fs.length ? `<section class="lineB"><h3><span class="ln l-fp">Freepass</span><small>um padrão por modalidade</small></h3><div class="cardsB">
+      ${fs.map((f) => `<div class="card cB" style="--bar:#14B8A6" data-ed="${f.id}"><div class="t"><b>${f.n}</b>${f.padrao ? '<span class="chip">Padrão</span>' : ''}</div><div class="price">${fpTxt(f)}</div><div style="display:flex;gap:4px"><span class="chip">${f.mod}</span></div></div>`).join('')}
+      <button class="card cB add" data-new-fp>${plus} Novo freepass</button></div></section>` : ''}
+    ${editor ? `<div class="scrim" data-close></div><div class="dlg" role="dialog" aria-label="${titulo()}">
+      <header><h3>${titulo()}</h3></header>
+      <div class="cols"><div>${form()}</div><div class="prev">${previa()}</div></div>
+      <footer><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" data-close>Salvar</button></footer></div>` : ''}`;
+}
+function previa() {
+  const c = editor === 'novo' ? null : [...CONTRATOS, ...FREEPASS].find((x) => x.id === editor);
+  const fp = editor === 'novo' ? novoFp : Boolean(c && c.kind);
+  if (fp) { const f = c || FREEPASS[1]; return `<b style="font-size:13px">Como aparece no Agendar</b><div class="prevcard"><b>${f.n || 'Freepass'}</b><div class="pp">${fpTxt(f)}</div><span class="muted" style="font-size:12.5px">${f.mod}${f.padrao ? ', lançado pelo Stronizap e pela IA' : ''}</span></div>`; }
+  const k = c || CONTRATOS[0];
+  return `<b style="font-size:13px">Como o consultor vê na venda</b><div class="prevcard"><b>${k.n}</b><div class="pp">${brl(k.total)}</div><span class="muted" style="font-size:12.5px">${durTxt(k)}${k.meses > 1 ? `, ${brl(k.total / k.meses)} por mês` : ''}</span>
+    <ul><li>${k.parc ? `Pode parcelar em até ${k.parc}x` : 'À vista'}</li><li>${k.tranca ? `Tranca até ${k.tranca[0]} dias, ${k.tranca[1]} vezes` : 'Não tranca'}</li><li>${LINHAS[k.linha][0]}</li></ul></div>`;
+}
+
+const OPCOES = {
+  A: { nome: 'A · Tabela e gaveta', fn: opA, expl: 'Uma tabela com tudo à vista: tipo, duração, valor e as regras de trancamento e parcelamento de cada contrato, com os freepass num bloco no fim. Clicar numa linha abre o editor numa gaveta pela direita, sem sair da lista. Bom para conferir e comparar muitos contratos de uma vez.' },
+  B: { nome: 'B · Cartões por linha', fn: opB, expl: 'Os contratos separados por linha (Clube+, Recorrência, Sem linha) em cartões com o valor por mês em destaque, e os freepass num bloco à parte. O editor abre numa janela com a prévia ao lado: como o consultor vai ver o contrato na venda, ou o freepass no Agendar.' },
+};
+function render() {
+  const o = OPCOES[op];
+  document.getElementById('app').innerHTML = `
+    <div class="vers"><span>Proposta:</span>${Object.entries(OPCOES).map(([k, x]) => `<button data-op="${k}" aria-pressed="${op === k}">${x.nome}</button>`).join('')}
+      <span style="margin-left:10px">Abrir:</span><button data-ed="start">Clube+ Start</button><button data-ed="fpp">Freepass Pilates</button><button data-new>Novo contrato</button></div>
+    <p class="expl">${o.expl}</p>
+    ${o.fn()}`;
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('[data-op]')) { op = t('[data-op]').dataset.op; editor = null; }
+  else if (t('[data-f]')) filtro = t('[data-f]').dataset.f;
+  else if (t('[data-new-fp]')) { editor = 'novo'; novoFp = true; }
+  else if (t('[data-new]')) { editor = 'novo'; novoFp = false; }
+  else if (t('[data-fp]')) novoFp = !novoFp;
+  else if (t('[data-close]')) editor = null;
+  else if (t('[data-ed]')) editor = t('[data-ed]').dataset.ed;
+  else if (t('.sw') || t('.mod') || t('.seg span')) { const el = t('.sw') || t('.mod') || t('.seg span'); if (el.closest('.seg')) { el.parentElement.querySelectorAll('span').forEach((s) => s.classList.remove('on')); el.classList.add('on'); } else el.classList.toggle('on'); return; }
+  else return;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editor) { editor = null; render(); } });
+render();
+</script></body></html>

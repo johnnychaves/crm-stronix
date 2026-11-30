@@ -1,0 +1,174 @@
+// src/lib/__tests__/titulosWrites.test.js
+// As gravações do Financeiro depois da venda (spec
+// 2026-11-29-financeiro-do-cliente, seções 3 a 5), contra um Firestore falso
+// em memória: o receber (inteiro e parcial, com o restante), o desfazer (com o
+// restante em aberto cancelado e o restante pago recusando), o cancelar e as
+// parcelas no lote do cancelamento do contrato.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const m = vi.hoisted(() => ({ store: new Map(), writes: [], seq: 0 }));
+
+vi.mock('../firebase.js', () => ({
+  appId: 'acad',
+  LEADS_PATH: 'stronix_leads',
+  INTERACTIONS_PATH: 'stronix_interactions',
+  CONTRACTS_PATH: 'stronix_contratos',
+  TITULOS_PATH: 'stronix_titulos',
+}));
+vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
+vi.mock('firebase/firestore', () => {
+  const snap = (path) => ({ exists: () => m.store.has(path), data: () => m.store.get(path) });
+  const aplicar = (w) => {
+    m.writes.push(w);
+    if (w.op === 'update') {
+      const atual = { ...(m.store.get(w.path) || {}) };
+      for (const [k, v] of Object.entries(w.data)) {
+        if (v === 'APAGAR') delete atual[k]; else atual[k] = v;
+      }
+      m.store.set(w.path, atual);
+    } else m.store.set(w.path, w.data);
+  };
+  return {
+    collection: (_db, ...p) => ({ path: p.join('/') }),
+    doc: (parent, ...p) => {
+      if (p.length === 0) { m.seq += 1; return { id: `novo${m.seq}`, path: `${parent.path}/novo${m.seq}` }; }
+      return { id: p[p.length - 1], path: p.join('/') };
+    },
+    serverTimestamp: () => 'SERVIDOR',
+    deleteField: () => 'APAGAR',
+    increment: (n) => ({ increment: n }),
+    runTransaction: async (_db, fn) => {
+      const pend = [];
+      await fn({
+        get: async (ref) => snap(ref.path),
+        update: (ref, data) => { pend.push({ op: 'update', path: ref.path, data }); },
+        set: (ref, data) => { pend.push({ op: 'set', path: ref.path, data }); },
+      });
+      pend.forEach(aplicar);
+    },
+    writeBatch: () => {
+      const pend = [];
+      return {
+        set: (ref, data) => { pend.push({ op: 'set', path: ref.path, data }); },
+        update: (ref, data) => { pend.push({ op: 'update', path: ref.path, data }); },
+        commit: async () => { pend.forEach(aplicar); },
+      };
+    },
+  };
+});
+
+const { receberTitulo, desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { commitContractPatch } = await import('../contractsWrites.js');
+
+const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+const appUser = { id: 'c1', name: 'Bia', authUid: 'u1' };
+const lead = { id: 'l1', name: 'Mariana Souza', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u1' };
+const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
+const pix = (valorCentavos, extra = {}) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: '2026-09-05', ...extra });
+const escritasEm = (prefixo) => m.writes.filter((w) => w.path.startsWith(`artifacts/acad/public/data/${prefixo}/`));
+
+beforeEach(() => {
+  m.store.clear(); m.writes.length = 0; m.seq = 0;
+  m.store.set(T('t1'), { ...entrada });
+});
+
+describe('receberTitulo', () => {
+  it('o valor inteiro paga o título, sem restante, e grava a linha do tempo', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    expect(m.store.get(T('t1'))).toMatchObject({
+      status: 'pago',
+      recebimento: { valorCentavos: 24900, forma: 'Pix', vezesCartao: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia', registradoEm: 'SERVIDOR', restanteId: null },
+    });
+    expect(escritasEm('stronix_titulos')).toHaveLength(1);
+    const [i] = escritasEm('stronix_interactions');
+    expect(i.data).toMatchObject({ leadId: 'l1', type: 'financeiro', tituloId: 't1', text: 'Entrada recebida: R$ 249,00 no Pix.', actorId: 'c1', createdAt: 'SERVIDOR' });
+  });
+
+  it('recebendo menos, cria o restante e aponta para ele', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
+    const pago = m.store.get(T('t1'));
+    expect(pago.valorCentavos).toBe(24900);
+    expect(pago.recebimento.valorCentavos).toBe(15000);
+    const restanteId = pago.recebimento.restanteId;
+    expect(m.store.get(T(restanteId))).toEqual({
+      tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Restante', ordem: 0, valorCentavos: 9900, vencimento: '2026-10-05',
+      status: 'aberto', restanteDe: 't1', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
+    });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Entrada recebida: R$ 150,00 no Pix. Ficou um restante de R$ 99,00, vencendo em 05/10/2026.');
+  });
+
+  it('recusa o título que não está mais em aberto, sem gravar nada', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago' });
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) })).rejects.toMatchObject({ code: 'nao-aberto' });
+    expect(m.writes).toHaveLength(0);
+  });
+});
+
+describe('desfazerRecebimento', () => {
+  it('volta o título a aberto, guarda o estorno e cancela o restante em aberto', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    const pago = m.store.get(T('t1'));
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'lançado no aluno errado' });
+    const volta = m.store.get(T('t1'));
+    expect(volta.status).toBe('aberto');
+    expect('recebimento' in volta).toBe(false);
+    expect(volta.estornos).toHaveLength(1);
+    expect(volta.estornos[0]).toMatchObject({ motivo: 'lançado no aluno errado', porId: 'c1', porNome: 'Bia', recebimento: pago.recebimento });
+    expect(volta.estornos[0].em).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(m.store.get(T(pago.recebimento.restanteId))).toMatchObject({
+      status: 'cancelado', cancelamento: { motivo: 'Recebimento desfeito', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' },
+    });
+    expect(escritasEm('stronix_interactions')[0].data).toMatchObject({ type: 'financeiro', text: 'Recebimento desfeito: Entrada, R$ 150,00. Motivo: lançado no aluno errado.' });
+  });
+
+  it('recusa quando o restante já foi pago', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    const restanteId = m.store.get(T('t1')).recebimento.restanteId;
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: restanteId }, recebimento: pix(9900) });
+    m.writes.length = 0;
+    await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'restante-pago' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa o título que não está pago', async () => {
+    await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'nao-pago' });
+  });
+
+  it('um segundo estorno entra no fim da lista', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'primeiro' });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900, { forma: 'Dinheiro' }) });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'segundo' });
+    expect(m.store.get(T('t1')).estornos.map((e) => e.motivo)).toEqual(['primeiro', 'segundo']);
+  });
+});
+
+describe('cancelarTitulo', () => {
+  it('cancela a parcela em aberto com o motivo', async () => {
+    await cancelarTitulo({ db: {}, appUser, titulo: { id: 't1' }, motivo: 'Lançada por engano' });
+    expect(m.store.get(T('t1'))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'Lançada por engano', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' } });
+  });
+
+  it('recusa a parcela que não está em aberto', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago' });
+    await expect(cancelarTitulo({ db: {}, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'nao-aberto' });
+  });
+});
+
+describe('commitContractPatch com as parcelas', () => {
+  const patch = { db: {}, lead, appUser, contractId: 'k1', contractPatch: { status: 'cancelado' }, leadPatch: {}, interactionText: 'Contrato cancelado — Plano X.' };
+
+  it('cancela as parcelas da lista no mesmo lote, com o motivo "Contrato cancelado"', async () => {
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10' });
+    await commitContractPatch({ ...patch, titulosCancelados: ['t1', 't2'] });
+    for (const id of ['t1', 't2']) {
+      expect(m.store.get(T(id))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'Contrato cancelado', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' } });
+    }
+  });
+
+  it('sem a lista, o lote é o de antes', async () => {
+    await commitContractPatch(patch);
+    expect(escritasEm('stronix_titulos')).toHaveLength(0);
+  });
+});

@@ -103,7 +103,7 @@ export function can(user, action) {
 // outras mostram "Essa tela não está liberada para o seu acesso." e levam à
 // Meta diária. O perfil de professor ele abre só no dele, com o módulo
 // (canAccess e a decisão de rota, em routes.js).
-export const PROFESSOR_SCREENS = Object.freeze(['dailyGoal', 'clientes', 'ficha', 'professorPerfil']);
+export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'ficha', 'professorPerfil']);
 
 // Gestor e consultor passam aqui em toda tela: as travas de gestor e de
 // super-admin da tabela SCREENS continuam valendo no canAccess, como hoje.

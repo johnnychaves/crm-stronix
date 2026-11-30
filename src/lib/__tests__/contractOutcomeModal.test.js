@@ -33,14 +33,14 @@ const leadCom = (atual) => ({
 });
 
 let root = null;
-async function montar({ lead, contract, contratos, action }) {
+async function montar({ lead, contract, contratos, action, titulos = null }) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
       h(GeneralConfigContext.Provider, { value: { contratos } },
-        h(ContractOutcomeModal, { lead, appUser, db: {}, contract, action, onClose: () => {}, onDone: () => {} }))));
+        h(ContractOutcomeModal, { lead, appUser, db: {}, contract, action, titulos, onClose: () => {}, onDone: () => {} }))));
   });
 }
 afterEach(async () => {
@@ -256,3 +256,48 @@ describe('ContractOutcomeModal: em que contrato age', () => {
     });
   });
 });
+
+// As parcelas do Financeiro no cancelamento do contrato (Stronix 2.0, spec
+// 2026-11-29-financeiro-do-cliente, seção 5).
+describe('ContractOutcomeModal: as parcelas em aberto no cancelamento', () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 8, 30, 10, 0)); });
+  afterAll(() => { vi.useRealTimers(); });
+  const titulos = [
+    { id: 'a', contratoId: 'k1', status: 'aberto', valorCentavos: 27390 },
+    { id: 'b', contratoId: 'k1', status: 'aberto', valorCentavos: 27390 },
+    { id: 'c', contratoId: 'k1', status: 'pago', valorCentavos: 24900 },
+    { id: 'd', contratoId: 'k9', status: 'aberto', valorCentavos: 10000 },
+  ];
+
+  it('mostra as parcelas em aberto do contrato, já marcadas, e as cancela no mesmo lote', async () => {
+    await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'cancelar', titulos });
+    expect(texto()).toContain('Cancelar essas parcelas');
+    expect(texto()).toContain('2 parcelas em aberto, R$ 547,80. As parcelas pagas não mudam.');
+    expect(document.querySelector('[role="checkbox"]').getAttribute('aria-checked')).toBe('true');
+    await clicar('Financeiro');
+    await clicar('Confirmar cancelamento');
+    expect(gravado().titulosCancelados).toEqual(['a', 'b']);
+  });
+
+  it('desmarcado, nenhuma parcela é cancelada', async () => {
+    await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'cancelar', titulos });
+    await act(async () => { document.querySelector('[role="checkbox"]').click(); });
+    await clicar('Financeiro');
+    await clicar('Confirmar cancelamento');
+    expect(gravado().titulosCancelados).toEqual([]);
+  });
+
+  it('sem os títulos (sem o módulo), nada muda', async () => {
+    await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'cancelar' });
+    expect(texto()).not.toContain('Cancelar essas parcelas');
+    await clicar('Financeiro');
+    await clicar('Confirmar cancelamento');
+    expect(gravado().titulosCancelados).toEqual([]);
+  });
+
+  it('trancar não mexe nas parcelas', async () => {
+    await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'trancar', titulos });
+    expect(texto()).not.toContain('Cancelar essas parcelas');
+  });
+});
+

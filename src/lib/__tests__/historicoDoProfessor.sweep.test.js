@@ -38,17 +38,21 @@ const REVISADOS = {
   'src/lib/clientRegistration.js': 'formulário do cadastro completo',
   // Registro da aula em stronix_aulas, não o professor do lead.
   'src/lib/aulas.js': 'registro da aula',
+  'src/lib/faltosos/contatoDeFalta.js': 'campo da interação de contato de falta, não grava o lead',
+  'src/lib/aulasPlan.js': 'aulas marcadas no lançamento do freepass, registro da aula',
+  'src/lib/slotPatch.js': 'o lead aponta para um registro de aula ou visita (appointmentProfessorId, pelo buildSchedulePatch)',
   'src/components/profile/ScheduleWizard.jsx': 'escolha do professor da aula',
   'src/views/LeadProfileView.jsx': 'registro da aula do assistente',
+  'src/views/MetaDiariaRoute.jsx': 'Meta do professor, só lê os faltosos dele (professorId na consulta, nunca grava no lead)',
   'src/views/DailyGoalView.jsx': 'registro da aula do Remarcar',
   'api/_zapSchedule.js': 'registro da aula do agendamento pelo Stronizap',
   // Só mostram ou contam.
   'src/components/profile/ContextCard.jsx': 'opções e valores da tela',
   'src/modals/RescheduleModal.jsx': 'id do campo no JSX',
   'src/lib/dashboardMetrics.js': 'contagem por professor',
+  'src/lib/carreira/professor.js': 'contas da carreira do professor, só passa o id às contas',
   'src/lib/professor/conversao.js': 'conversão do perfil do professor, só conta',
   'src/lib/professor/pesquisas.js': 'pesquisa de NPS do perfil do professor, só conta',
-  'src/views/professores/ProfessoresView.jsx': 'lista de professores, só conta',
   'src/views/professores/ProfessorPerfilView.jsx': 'perfil do professor, só conta (grava foto e nível no professor, nunca no lead)',
   // Cadastro da equipe (stronix_users), não o lead.
   'src/lib/teamRoles.js': 'papel da equipe',
@@ -65,6 +69,18 @@ const REVISADOS = {
   'api/admin-users.js': 'papel da equipe',
   'api/invite-accept.js': 'convite de professor',
   'api/invite-create.js': 'convite de professor',
+  // Faltosos (Professor e faltosos, PR 2A): o professor do aluno no estado
+  // dos faltosos e nas ligações da Next Fit. Nenhum deles grava o lead.
+  'src/lib/faltosos/ligacaoProfessores.js': 'ligação dos professores da Next Fit, guardada em stronix_config/faltosos',
+  'src/lib/faltosos/planoImportacao.js': 'estado de cada faltoso (stronix_faltosos), não o lead',
+  'src/lib/faltosos/lotesImportacao.js': 'gravação de stronix_faltosos, nunca de stronix_leads',
+  'src/lib/faltosos/passosImportacao.js': 'escolhas da ligação dos professores na janela',
+  'src/lib/faltosos/configuracoes.js': 'troca da ligação de um professor da Next Fit',
+  // Leituras da Meta do professor (PR 2B): filtram por professorId, não gravam.
+  'src/hooks/useFaltososDoProfessor.js': 'leitura dos faltosos do professor, não grava',
+  'src/hooks/useAulasDeHojeDoProfessor.js': 'leitura das aulas de hoje do professor, não grava',
+  'src/hooks/useClientesDoProfessor.js': 'leitura da turma do professor no Início, não grava',
+  'src/views/inicio/InicioView.jsx': 'passa o professorId às leituras do Início, não grava',
 };
 
 const comChave = [...arquivosDeCodigo(join(RAIZ, 'src')), ...arquivosDeCodigo(join(RAIZ, 'api'))]

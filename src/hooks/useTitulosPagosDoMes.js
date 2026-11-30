@@ -1,0 +1,28 @@
+// Os títulos recebidos num mês (stronix_titulos, recebimento.data no mês), ao
+// vivo, para a meta de Receita das Metas da academia (spec 2026-11-29-
+// comissao-no-contrato-e-metas, "Leitura"). É um intervalo num campo só, que o
+// índice automático de campo único cobre, sem índice composto. `active` junta
+// o portão de ociosidade, o módulo e a existência de uma meta de Receita.
+// Devolve null enquanto carrega. O estado leva o mês junto, para a troca de
+// mês não mostrar os títulos do anterior.
+import { useEffect, useState } from 'react';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { appId, TITULOS_PATH } from '../lib/firebase.js';
+
+export function useTitulosPagosDoMes({ db, mes, active = true }) {
+  const [estado, setEstado] = useState({ mes: null, titulos: null });
+  useEffect(() => {
+    if (!db || !mes || !active) return undefined;
+    const q = query(
+      collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH),
+      where('recebimento.data', '>=', `${mes}-01`),
+      where('recebimento.data', '<=', `${mes}-31`)
+    );
+    return onSnapshot(
+      q,
+      (snap) => setEstado({ mes, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
+      (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ mes, titulos: [] }); }
+    );
+  }, [db, mes, active]);
+  return estado.mes === mes ? estado.titulos : null;
+}

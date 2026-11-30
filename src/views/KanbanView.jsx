@@ -1716,6 +1716,7 @@ const handleKanbanMouseMove = (e) => {
 
       {matriculaLead && (
         <ContractModal
+          usersList={usersList}
           // Card do funil Renovações é renovação. Card do funil Upgrade é
           // renovação quando há contrato vivo (liga ao atual e emenda a
           // vigência) e nova matrícula quando o contrato venceu ou foi

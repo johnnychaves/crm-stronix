@@ -50,7 +50,7 @@ describe('casca do App para o professor', () => {
     const menu = app.slice(app.indexOf('>Workspace</div>'), app.indexOf('>Administração</div>'));
     const itens = [
       ['overview', 'Visão geral'], ['kanban', 'Pipeline'], ['clientes', 'Clientes'],
-      ['dailyGoal', 'Meta diária'], ['meuPerfil', 'Meu perfil'], ['leads', 'Leads'], ['relatorios', 'Relatórios'], ['suporte', 'Suporte'],
+      ['dailyGoal', 'Meta diária'], ['meuPerfil', 'Minha carreira'], ['leads', 'Leads'], ['relatorios', 'Relatórios'], ['suporte', 'Suporte'],
     ];
     for (const [chave, rotulo] of itens) {
       const idx = menu.indexOf(`label="${rotulo}"`);
@@ -126,8 +126,9 @@ describe('casca do App para o professor', () => {
     expect(app).toMatch(/const ticketsOn = [^;]*&& can\(appUser, ACTIONS\.SUPORTE_ABRIR\);/);
   });
 
-  it('a Meta diária do professor é o ProfessorGoalPlaceholder, e a do resto da equipe continua a DailyGoalView', () => {
-    expect(app).toMatch(/activeTab === 'dailyGoal' && \(isProfessor\(appUser\)\s*\?\s*<ProfessorGoalPlaceholder appUser=\{appUser\} \/>\s*:\s*<DailyGoalView /);
+  it('a Meta diária passa pela MetaDiariaRoute, que decide entre a do professor e a DailyGoalView', () => {
+    expect(app).toMatch(/activeTab === 'dailyGoal' && \(\s*<MetaDiariaRoute/);
+    expect(app).not.toMatch(/ProfessorGoalPlaceholder/);
   });
 
   it('só quem vende tem a Meta do consultor no selo do menu e nas consultas de renovação e de contato de hoje', () => {
@@ -138,11 +139,18 @@ describe('casca do App para o professor', () => {
     expect(app).toMatch(/useClientsWithContactToday\(\{[^}]*enabled: isSeller\(appUser\) \}\)/);
   });
 
-  it('Professores fica em Administração, antes de Rotinas, pelo sidebarNav', () => {
+  it('Carreira fica em Administração, antes de Rotinas, pelo sidebarNav', () => {
     const adm = app.slice(app.indexOf('>Administração</div>'));
-    const prof = adm.indexOf('label="Professores"');
+    const prof = adm.indexOf('label="Carreira"');
     expect(prof).toBeGreaterThan(-1);
     expect(adm.lastIndexOf('{nav.professores && ', prof)).toBeGreaterThan(-1);
     expect(prof).toBeLessThan(adm.indexOf('label="Rotinas"'));
+  });
+});
+
+describe('Minha carreira do consultor (plano de carreira, PR 4)', () => {
+  it('o link leva ao perfil do consultor, e o App monta a tela', () => {
+    expect(app).toMatch(/menuHref\('consultorPerfil', \{ profId: appUser\.id \}\)/);
+    expect(app).toMatch(/activeTab === 'consultorPerfil' && \(\s*<ConsultorPerfilView/);
   });
 });

@@ -10,10 +10,12 @@
 // os dois é o id.
 
 import { SCREENS } from './routes.js';
+import { MODULES, hasModule } from './modules.js';
 
 // Grupos do trilho, na ordem da tela, no desenho do mockup A (17/10/2026). O
 // `id` do grupo é a chave do resumo (railSummaries) e do ícone. `soAssumida`
-// marca o item que só existe na sessão assumida do super console. `screen`
+// marca o item que só existe na sessão assumida do super console, e `modulo`,
+// o que só existe com um módulo da academia. `screen`
 // marca o item que leva a OUTRA tela do app (Rotinas): ele fica fora de
 // SETTINGS_RAIL_IDS, porque o contrato "todo destino é uma seção da tabela de
 // endereços" não vale para ele.
@@ -27,7 +29,13 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
       { id: 'billing', label: 'Plano & faturas' },
     ],
   },
-  { id: 'equipe', label: 'Equipe', items: [{ id: 'team', label: 'Equipe & acessos' }] },
+  {
+    id: 'equipe',
+    label: 'Equipe',
+    items: [
+      { id: 'team', label: 'Equipe & acessos' },
+    ],
+  },
   {
     id: 'dia',
     label: 'Dia a dia',
@@ -57,31 +65,120 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
   },
 ]);
 
-// Os destinos que são seção desta tela, achatados, para o teste de contrato com
-// a tabela de endereços. Item de outra tela (`screen`) fica de fora.
-export const SETTINGS_RAIL_IDS = Object.freeze(
-  SETTINGS_RAIL_GROUPS.flatMap((g) => g.items.filter((i) => !i.screen).map((i) => i.id)),
-);
+// O trilho do Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes, mockup
+// A): aberto, sem a Visão geral e sem o Plano & faturas (que continua no menu
+// da conta), com o Administrativo e o CRM. O Plano de carreira só existe aqui,
+// porque também é do módulo. Os ids dos catálogos são as chaves de CATALOGS da
+// CatalogsSection. `novoAte` é o último dia do selo Novo (isNewFeatureOn).
+export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
+  { id: 'academia', label: 'Academia', items: [{ id: 'profile', label: 'Perfil da academia' }] },
+  {
+    id: 'equipe',
+    label: 'Equipe',
+    items: [
+      { id: 'team', label: 'Equipe & acessos' },
+      { id: 'carreira', label: 'Plano de carreira' },
+    ],
+  },
+  {
+    id: 'adm',
+    label: 'Administrativo',
+    items: [
+      { id: 'contratos', label: 'Contratos', novoAte: '2026-12-28' },
+      { id: 'modalidades', label: 'Modalidades e unidades' },
+      { id: 'metas', label: 'Metas da academia' },
+      { id: 'comissoes', label: 'Comissões' },
+    ],
+  },
+  {
+    id: 'crm',
+    label: 'CRM',
+    items: [
+      { id: 'funnels', label: 'Funis & etapas' },
+      { id: 'tags', label: 'Etiquetas' },
+      { id: 'sources', label: 'Origens' },
+      { id: 'loss', label: 'Motivos de perda' },
+      { id: 'dores', label: 'Dores' },
+    ],
+  },
+  {
+    id: 'dia',
+    label: 'Dia a dia',
+    items: [
+      { id: 'pace', label: 'Metas & ritmo' },
+      { id: 'rotinas', label: 'Rotinas', screen: 'rotinas' },
+    ],
+  },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap' }] },
+  {
+    id: 'base',
+    label: 'Manutenção da base',
+    items: [
+      { id: 'transfer', label: 'Migrar leads' },
+      { id: 'referral-owners', label: 'Indicações sem dono' },
+      { id: 'import', label: 'Importar clientes', soAssumida: true },
+    ],
+  },
+]);
+
+// Endereços antigos com o módulo: abrem a seção nova sem reescrever o
+// endereço, que se acerta no primeiro clique do trilho.
+const LEGADO_2 = Object.freeze({ overview: 'team', catalogs: 'tags', sched: 'modalidades' });
+// Seção que continua abrindo com o módulo, mas fora do trilho.
+const FORA_DO_TRILHO_2 = Object.freeze(['billing']);
+
+// A academia tem o Stronix 2.0 (chave faltosos), que troca a tabela do trilho.
+export const temStronix2 = (modules) => hasModule(modules, MODULES.FALTOSOS);
+
+// Os destinos que são seção desta tela, das duas tabelas e sem repetir, para o
+// teste de contrato com a tabela de endereços. Item de outra tela (`screen`)
+// fica de fora.
+export const SETTINGS_RAIL_IDS = Object.freeze([...new Set(
+  [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2].flatMap((g) => g.items.filter((i) => !i.screen).map((i) => i.id)),
+)]);
 
 // A seção de quem abre /configuracoes sem seção. Sai da tabela de endereços
 // para não existirem duas verdades: mudar o subPadrao lá muda o destino daqui
 // junto.
 export const SETTINGS_DEFAULT_SECTION = SCREENS.settings.subPadrao;
 
-// Trilho desta sessão. Importar clientes só existe na sessão assumida do super
-// console (spec 2026-09-03), então sem ela o item some do trilho.
-export function settingsRailGroups(canImport) {
-  if (canImport) return SETTINGS_RAIL_GROUPS;
-  return SETTINGS_RAIL_GROUPS
-    .map((g) => ({ ...g, items: g.items.filter((it) => !it.soAssumida) }))
+// O item vale nesta sessão: Importar clientes só na sessão assumida do super
+// console (spec 2026-09-03), e o item com `modulo` só com o módulo.
+const itemVale = (item, canImport, modules) => (!item.soAssumida || canImport)
+  && (!item.modulo || hasModule(modules, item.modulo));
+
+// Trilho desta sessão, com os itens que valem. `modules` é a lista da academia
+// (appUser.tenantModules): com o Stronix 2.0 vale a tabela nova.
+export function settingsRailGroups(canImport, modules = []) {
+  const base = temStronix2(modules) ? SETTINGS_RAIL_GROUPS_2 : SETTINGS_RAIL_GROUPS;
+  if (base.every((g) => g.items.every((it) => itemVale(it, canImport, modules)))) return base;
+  return base
+    .map((g) => ({ ...g, items: g.items.filter((it) => itemVale(it, canImport, modules)) }))
     .filter((g) => g.items.length > 0);
 }
 
 // Seção que a tela realmente desenha. O endereço pede uma seção, mas Importar
-// clientes só existe na sessão assumida: sem ela, /configuracoes/importacao
-// deixaria o lado direito em branco. Cai na seção padrão, do mesmo jeito calado
-// que uma sub-tela desconhecida cai na tela-mãe. O endereço não é reescrito:
-// ele se acerta no primeiro clique do trilho.
-export function settingsSection(section, canImport) {
-  return section === 'import' && !canImport ? SETTINGS_DEFAULT_SECTION : section;
+// clientes só existe na sessão assumida e as seções do Stronix 2.0 só com o
+// módulo: sem isso, o lado direito ficaria em branco. Seção fora do trilho
+// desta sessão cai na seção padrão, do mesmo jeito calado que uma sub-tela
+// desconhecida cai na tela-mãe. Com o módulo, os endereços antigos (LEGADO_2)
+// abrem a seção nova e o Plano & faturas abre fora do trilho. O endereço não é
+// reescrito: ele se acerta no primeiro clique do trilho.
+export function settingsSection(section, canImport, modules = []) {
+  const dois = temStronix2(modules);
+  const pedida = dois ? (LEGADO_2[section] || section) : section;
+  if (dois && FORA_DO_TRILHO_2.includes(pedida)) return pedida;
+  const ok = settingsRailGroups(canImport, modules).some((g) => g.items.some((it) => !it.screen && it.id === pedida));
+  return ok ? pedida : SETTINGS_DEFAULT_SECTION;
+}
+
+// Busca do trilho aberto: pelo nome do item ou do grupo (o grupo achado traz
+// todos os itens), sem acento e sem caixa. Grupo sem item achado some.
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+export function filtrarTrilho(groups, termo) {
+  const t = semAcento(termo);
+  if (!t) return groups;
+  return groups
+    .map((g) => (semAcento(g.label).includes(t) ? g : { ...g, items: g.items.filter((it) => semAcento(it.label).includes(t)) }))
+    .filter((g) => g.items.length > 0);
 }
