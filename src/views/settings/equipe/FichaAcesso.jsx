@@ -14,10 +14,8 @@ function Linha({ rotulo, children }) {
 export function FichaAcesso({ pessoa, professorEnabled, onEditarAcesso, onTirarAcesso, onDarAcesso }) {
   const u = pessoa.user;
   const convite = pessoa.acesso === 'convite' ? pessoa.ficha?.convite : null;
-  // shortcut: o login novo só se liga à ficha pelo professor; a ficha de quem
-  // não é professor ficaria duplicada na lista até o fichaId do PR 2.
-  const semComoLigar = Boolean(pessoa.ficha) && pessoa.funcao !== 'professor';
-  const podeDar = !pessoa.desligada && !u && !convite && !semComoLigar && (pessoa.funcao !== 'professor' || professorEnabled);
+  // O servidor liga o login novo à ficha pelo fichaId (DarAcessoDialog).
+  const podeDar = !pessoa.desligada && !u && !convite && (pessoa.funcao !== 'professor' || professorEnabled);
   return (
     <section aria-label="Acesso ao app" tabIndex={-1} className="outline-none rounded-2xl border border-border bg-card p-4 shadow-card">
       <header className="flex flex-wrap items-center gap-2">
@@ -25,6 +23,8 @@ export function FichaAcesso({ pessoa, professorEnabled, onEditarAcesso, onTirarA
         {u && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onEditarAcesso}>Editar acesso</SettingsBtn>}
         {u && !isGestor(u) && <SettingsBtn size={34} onClick={onTirarAcesso}>Tirar acesso</SettingsBtn>}
         {podeDar && <SettingsBtn size={34} kind="primary" icon={<KeyRound size={13} />} onClick={onDarAcesso}>Dar acesso</SettingsBtn>}
+        {/* O invite-create aceita a ficha com convite pendente e o anterior deixa de valer. */}
+        {convite && !pessoa.desligada && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onDarAcesso}>Gerar outro convite</SettingsBtn>}
       </header>
       {u && !u.authUid && (
         <p className="mt-3 text-[13px] text-muted-foreground">O login ainda não está vinculado: a pessoa entra uma vez com o e-mail de login para vincular.</p>

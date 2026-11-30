@@ -34,6 +34,7 @@ import {
   LOGIN_EMAIL_TAKEN_MESSAGE,
   LOGIN_EMAIL_FAILED_MESSAGE
 } from '../src/lib/loginEmail.js';
+import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Leads da academia, para a troca de papel conferir se a pessoa ainda tem
@@ -150,6 +151,10 @@ export default withSentry(async function handler(req, res) {
 // ligado a um professor do cadastro (role: 'professor' e professorId no
 // corpo). Qualquer outro papel no pedido cria consultor, como sempre: gestor
 // só entra por convite.
+//
+// Com fichaId (o "Dar acesso" com senha temporária da ficha da equipe), o
+// login novo é ligado à ficha aqui, como no aceite do convite: se a resposta
+// se perder, a ficha já está ligada e a nova tentativa não deixa o login solto.
 async function handleCreate(req, res) {
   try {
     // Autenticação: ID token verificado (não confiamos mais no body).
@@ -158,7 +163,7 @@ async function handleCreate(req, res) {
       return res.status(401).json({ error: 'Não autenticado.' });
     }
 
-    const { name, email, password, allowExtra, role, professorId } = req.body || {};
+    const { name, email, password, allowExtra, role, professorId, fichaId } = req.body || {};
 
     if (!name || !email || !password) {
       return res
@@ -177,10 +182,20 @@ async function handleCreate(req, res) {
       const bad = professorIdProblem(professorId);
       if (bad) return res.status(bad.status).json({ error: bad.error });
     }
+    const comFicha = fichaId !== undefined && fichaId !== null && fichaId !== '';
+    if (comFicha && !isDocId(fichaId)) return res.status(400).json({ error: 'Ficha inválida.' });
 
     const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
     if (!isAdmin) {
       return res.status(403).json({ error: 'Apenas o gestor pode cadastrar pessoas na equipe.' });
+    }
+
+    // A ficha precisa ser desta academia, estar ativa, ser da função do papel e
+    // não ter login, conferida antes de a conta nascer (a mesma regra do
+    // invite-create).
+    if (comFicha) {
+      const recusa = await fichaRecusa(auth.tenantId, await fichaDaAcademia(auth.tenantId, fichaId), { role: newRole, professorId });
+      if (recusa) return res.status(recusa.status).json({ error: recusa.error });
     }
 
     // Vagas por papel. Consultor além dos inclusos pode entrar como extra
@@ -218,7 +233,7 @@ async function handleCreate(req, res) {
       if (err?.code === 'auth/email-already-exists') {
         return res
           .status(409)
-          .json({ error: 'Já existe uma conta com esse e-mail no Firebase Auth.' });
+          .json({ error: 'Esse e-mail já é login de outra conta.' });
       }
       const rejected = passwordRejection(err, 'admin-create-user');
       if (rejected) return res.status(rejected.status).json({ error: rejected.error });
@@ -240,11 +255,18 @@ async function handleCreate(req, res) {
         createdAt: admin.firestore.FieldValue.serverTimestamp()
       });
 
+    // Não derruba a resposta: a conta já existe, e o gestor vê na ficha que ela
+    // continua sem acesso.
+    const fichaLigada = comFicha ? await ligarFichaAoLogin(auth.tenantId, fichaId, userRecord.uid) : null;
+
     // Consultor EXTRA muda o preço → ajusta a assinatura Asaas (best-effort,
     // vale na próxima fatura; auditado em superadmin_audit).
     if (decision.isExtra) await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
 
-    return res.status(200).json({ ok: true, authUid: userRecord.uid, role: newRole, isExtra: decision.isExtra === true });
+    return res.status(200).json({
+      ok: true, authUid: userRecord.uid, role: newRole, isExtra: decision.isExtra === true,
+      ...(comFicha ? { fichaLigada } : {}),
+    });
   } catch (error) {
     console.error('admin-create-user', error);
     return res.status(500).json({ error: 'Erro interno ao cadastrar o acesso.' });

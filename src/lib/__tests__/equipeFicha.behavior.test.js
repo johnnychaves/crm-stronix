@@ -102,6 +102,17 @@ describe('ficha da equipe', () => {
     await montar('acesso');
     expect(botao('Dar acesso')).toBeTruthy();
   });
+  it('com convite pendente, a aba Acesso mostra o e-mail, a validade e Gerar outro convite', async () => {
+    const abriu = [];
+    const pessoa = comFicha([{ id: 'f1', nome: 'Bruna Lopes', funcao: 'consultor', status: 'ativo',
+      convite: { email: 'bruna@x.com', papel: 'consultant', expiraEm: new Date(2026, 11, 2).toISOString(), inviteId: 'i1' } }]);
+    await montar('acesso', { onDarAcesso: () => abriu.push(true) }, pessoa);
+    expect(document.body.textContent).toContain('bruna@x.com');
+    expect(document.body.textContent).toContain('02/12/2026');
+    expect(botao('Dar acesso')).toBeUndefined();
+    await clicar(botao('Gerar outro convite'));
+    expect(abriu).toEqual([true]);
+  });
   it('se o salvar da Identidade falha depois de trocar o nome, avisa que os leads podem ter mudado', async () => {
     const avisos = [];
     await montar('dados', { onLeadsChanged: () => avisos.push(1) });
@@ -240,6 +251,10 @@ describe('ficha da equipe', () => {
     await montar();
     const a = [...document.querySelectorAll('a')].find((x) => x.textContent === 'Ver perfil');
     expect(a.getAttribute('href')).toBe('/acad/carreira/professor/p-marina');
+  });
+  it('consultor com ficha e sem login também ganha o Dar acesso', async () => {
+    await montar('acesso', {}, comFicha([{ id: 'f-bruna', nome: 'Bruna', funcao: 'consultor' }]));
+    expect(botao('Dar acesso')).toBeTruthy();
   });
   it('convite pendente mostra o e-mail e a validade, sem Dar acesso', async () => {
     const p = comFicha([{ id: 'c1', nome: 'Convidada', funcao: 'consultor', convite: { email: 'conv@x.com', expiraEm: '2026-12-01T12:00:00.000Z' } }]);

@@ -8,7 +8,7 @@ import { FUNCOES } from './ficha.js';
 
 export const ACESSOS = Object.freeze(['com', 'convite', 'sem']);
 
-const FUNCAO_DO_PAPEL = Object.freeze({
+export const FUNCAO_DO_PAPEL = Object.freeze({
   [ROLES.GESTOR]: 'gestor',
   [ROLES.CONSULTOR]: 'consultor',
   [ROLES.PROFESSOR]: 'professor',

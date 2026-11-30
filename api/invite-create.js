@@ -4,15 +4,17 @@ import { getSeatUsage, canAddSeat } from './_plans.js';
 import { isTenantAdmin } from './_auth.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { ROLES } from '../src/lib/acesso.js';
-import { professorIdProblem } from '../src/lib/teamRoles.js';
+import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
+import { FICHA_FORA, fichaDaAcademia, fichaRecusa, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
 // ao tenant. ADMIN do tenant only. Vercel serverless function.
 //
-// POST body: { email, role, professorId?, allowExtra? }
+// POST body: { email, role, professorId?, allowExtra?, fichaId? }
 //   role: 'admin' | 'consultant' | 'professor' (outro valor vira consultor)
 //   professorId: obrigatório no professor, id em stronix_professores
+//   fichaId: a ficha da equipe (stronix_equipe) que o aceite liga ao login
 // Retorna { inviteId, token, tenantId, expiresAt } — o app monta o link
 // /?invite=<token>&t=<tenantId> e o admin envia ao convidado.
 //
@@ -42,13 +44,23 @@ export default withSentry(async function handler(req, res) {
       return res.status(403).json({ error: 'Apenas o master pode convidar usuários.' });
     }
 
-    const { email, role, allowExtra, professorId } = req.body || {};
+    const { email, role, allowExtra, professorId, fichaId } = req.body || {};
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const normalizedRole = INVITE_ROLES.includes(role) ? role : ROLES.CONSULTOR;
     const asProfessor = normalizedRole === ROLES.PROFESSOR;
 
     if (!normalizedEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)) {
       return res.status(400).json({ error: 'E-mail inválido.' });
+    }
+
+    // Convite do "Cadastrar pessoa" ou do "Dar acesso": a ficha precisa ser
+    // desta academia, estar ativa, ser da função do papel e não ter login. Sem
+    // fichaId, o convite é o de antes.
+    const comFicha = fichaId !== undefined && fichaId !== null && fichaId !== '';
+    if (comFicha && !isDocId(fichaId)) return res.status(400).json({ error: 'Ficha inválida.' });
+    if (comFicha) {
+      const recusa = await fichaRecusa(auth.tenantId, await fichaDaAcademia(auth.tenantId, fichaId), { role: normalizedRole, professorId });
+      if (recusa) return res.status(recusa.status).json({ error: recusa.error });
     }
     if (asProfessor) {
       const bad = professorIdProblem(professorId);
@@ -83,10 +95,17 @@ export default withSentry(async function handler(req, res) {
       Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const ref = await invitesCollection(auth.tenantId).add({
+    // Convite e ficha num lote só. O update falha com NOT_FOUND se a ficha foi
+    // apagada depois da leitura, e aí o lote inteiro cai: nenhum convite fica
+    // sem ficha. O inviteId na ficha diz qual convite vale, e o aceite cancela
+    // o link antigo quando o gestor gera outro.
+    const ref = invitesCollection(auth.tenantId).doc();
+    const lote = adminDb.batch();
+    lote.set(ref, {
       email: normalizedEmail,
       role: normalizedRole,
       ...(asProfessor ? { professorId } : {}),
+      ...(comFicha ? { fichaId } : {}),
       token,
       status: 'pending',
       expiresAt,
@@ -94,6 +113,20 @@ export default withSentry(async function handler(req, res) {
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       createdBy: auth.uid
     });
+    if (comFicha) {
+      lote.update(fichaRef(auth.tenantId, fichaId), {
+        convite: { email: normalizedEmail, papel: normalizedRole, expiraEm: new Date(expiresAt.toMillis()).toISOString(), inviteId: ref.id },
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    }
+    try {
+      await lote.commit();
+    } catch (err) {
+      if (comFicha && err?.code === NAO_EXISTE) {
+        return res.status(422).json({ error: FICHA_FORA });
+      }
+      throw err;
+    }
 
     return res.status(200).json({
       ok: true,

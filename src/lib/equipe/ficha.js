@@ -184,9 +184,12 @@ export function formDoBloco(bloco, pessoa) {
   };
 }
 
-const so = (v) => String(v ?? '').trim();
-const digitos = (v) => String(v ?? '').replace(/\D/g, '');
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const so = (v) => String(v ?? '').trim();
+// O nome sem espaço nas pontas e com os espaços do meio juntados, nos dois lados
+// da comparação: "Paula  Martins" no catálogo é a mesma "Paula Martins".
+export const nomeLimpo = (v) => so(v).replace(/\s+/g, ' ');
+export const digitos = (v) => String(v ?? '').replace(/\D/g, '');
+export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const recusa = (erro, campo) => ({ erro, campo });
 
 // O que um bloco grava: { ficha, professor? } ou { erro, campo }. Cada bloco
@@ -197,11 +200,11 @@ export function patchDoBloco(bloco, form, ctx = {}) {
   const hoje = hojeIso(agora);
 
   if (bloco === 'identidade') {
-    const nome = so(form.nome).replace(/\s+/g, ' ');
+    const nome = nomeLimpo(form.nome);
     if (!nome) return recusa('Escreva o nome completo.', 'nome');
     if (nome.length > 120) return recusa('O nome passa de 120 letras.', 'nome');
     if (pessoa?.professor) {
-      const igual = (professores || []).find((p) => p?.id !== pessoa.professor.id && so(p?.nome).toLowerCase() === nome.toLowerCase());
+      const igual = (professores || []).find((p) => p?.id !== pessoa.professor.id && nomeLimpo(p?.nome).toLowerCase() === nome.toLowerCase());
       if (igual) return recusa(`Já existe um professor com o nome "${nome}".`, 'nome');
     }
     const cpf = digitos(form.cpf);
