@@ -259,6 +259,40 @@ describe('CadastroTab: menor de idade', () => {
   });
 });
 
+// Regressão: na ficha de quem já estava cadastrado (lead ou cliente), a chave de
+// menor e o responsável só existiam dentro do formulário aberto, e a leitura não
+// dava pista. Agora a leitura convida, e o convite abre a chave já ligada.
+describe('CadastroTab: adicionar responsável a quem já está cadastrado', () => {
+  const CRIANCA = { ...LEAD, id: 'l3', name: 'Pedro Costa', whatsapp: '', birthDate: new Date(2016, 0, 10, 12) };
+  const CLIENTE = { ...CRIANCA, id: 'c1', lifecycleStage: 'client', status: 'Venda', currentContractStatus: 'ativo' };
+
+  it.each([['lead', CRIANCA], ['cliente', CLIENTE], ['sem data de nascimento', { ...CRIANCA, birthDate: null }]])(
+    'o %s ganha o convite, abre a chave ligada e grava o responsável com a identidade',
+    async (_nome, lead) => {
+      const onSave = await montar({ lead });
+      expect(document.body.querySelector('[role="switch"]')).toBeNull();
+      await clicar(porLabel('Adicionar responsável'));
+      expect(document.body.querySelector('[role="switch"]').getAttribute('aria-checked')).toBe('true');
+      expect(document.activeElement).toBe(campo('guardianName'));
+      await digitar(campo('guardianName'), 'Carla Alves');
+      await digitar(campo('guardianPhone'), '(51) 9 7777-6666');
+      await clicar(botao('Salvar'));
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave.mock.calls[0][0]).toBe('identidade');
+      expect(onSave.mock.calls[0][1]).toMatchObject({ isMinor: true, guardianName: 'Carla Alves', guardianPhone: '(51) 9 7777-6666' });
+    },
+  );
+
+  it('o convite não aparece para quem já tem 18 anos pela data nem quando o responsável já está cadastrado', async () => {
+    await montar({ lead: LEAD });
+    expect(porLabel('Adicionar responsável')).toBeNull();
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar({ lead: { ...CRIANCA, isMinor: true, guardian: { name: 'Ana Costa', phone: '(11) 9 5555-4444', relationship: 'Mãe' } } });
+    expect(porLabel('Adicionar responsável')).toBeNull();
+  });
+});
+
 // Sem internet, com o cache persistente do Firestore, o updateDoc só resolve
 // quando o servidor confirma. A seção não pode ficar presa em "Salvando…".
 describe('CadastroTab: gravação que demora', () => {
