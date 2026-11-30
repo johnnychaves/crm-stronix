@@ -39,7 +39,7 @@ describe('readSectionForm', () => {
     const f = readSectionForm(LEAD, 'identidade', HOJE);
     expect(Object.keys(f)).toEqual([
       'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
-      'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation',
+      'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId',
     ]);
     expect(f.cpf).toBe('034.567.890-12');
     expect(f.birthDate).toBe('1994-03-12');

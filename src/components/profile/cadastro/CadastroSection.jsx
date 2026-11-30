@@ -1,6 +1,7 @@
 import { Briefcase, Check, MapPin, Pencil, Phone, Plus, User } from 'lucide-react';
 import { CADASTRO_SECTIONS, LOCKED_HINT, sectionStatus, viewRowsOf } from '../../../lib/cadastroSections.js';
 import { cn } from '../../../lib/utils.js';
+import { LeadLink } from '../../nav/AppLink.jsx';
 import { Btn } from '../../ui/Btn.jsx';
 
 const ICONS = { identidade: User, endereco: MapPin, emergencia: Phone, pessoais: Briefcase };
@@ -87,6 +88,9 @@ export function CadastroSection({ id, whole, editing, locked, saving, canSave, o
                     <Plus size={12} aria-hidden="true" />
                     {r.addLabel || 'Adicionar'}
                   </button>
+                )}
+                {r.value != null && r.leadId && (
+                  <LeadLink leadId={r.leadId} target="_blank" rel="noopener" className="ml-2 text-[12.5px] font-semibold text-brand-700 hover:underline dark:text-brand-300">Abrir ficha</LeadLink>
                 )}
               </dd>
             </div>

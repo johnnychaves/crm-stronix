@@ -22,7 +22,7 @@ export const CADASTRO_SECTIONS = Object.freeze([
 const FORM_KEYS = Object.freeze({
   identidade: [
     'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
-    'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation',
+    'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId',
   ],
   endereco: ['cep', 'street', 'number', 'complement', 'neighborhood', 'city', 'state'],
   emergencia: ['emgName', 'emgPhone', 'emgRelation'],
@@ -146,7 +146,7 @@ export function viewRowsOf(sectionId, form, now = new Date()) {
       ];
       if (form.isMinor) {
         const quem = `${str(form.guardianName)}${str(form.guardianRelation) ? ` (${str(form.guardianRelation)})` : ''}`;
-        rows.push(row('guardianName', 'Responsável', join([quem, form.guardianPhone], ' · ')));
+        rows.push(row('guardianName', 'Responsável', join([quem, form.guardianPhone], ' · '), { leadId: str(form.guardianLeadId) || null }));
       } else if (age == null || age < 18) {
         // A chave só aparecia dentro do formulário aberto, e a leitura não dava
         // pista de que o responsável se cadastra aqui. Com 18 anos pela data a

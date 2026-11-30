@@ -373,6 +373,46 @@ describe('Novo lead em etapas', () => {
     expect(texto).toContain('Luciana Alves (Mãe)');
   });
 
+  it('responsável que já é cadastro: a busca preenche nome e número, mostra o card e grava o vínculo', async () => {
+    await montar();
+    await clicar(chaveMenor());
+    await digitar(telefones()[0], '51997123380');
+    await clicar(botao('Continuar'));
+    await digitar(gaveta().querySelector('input[type="text"]'), 'Pedro Alves');
+    await clicar(botao('Continuar'));
+    expect(anuncio()).toBe('Passo 3 de 6: Responsável.');
+
+    await act(async () => { hoisted.onSelect({ id: 'resp-1', name: 'Carlos Alves', whatsapp: '(51) 9 8888-7777' }); });
+    expect(gaveta().textContent).toContain('Carlos Alves');
+    expect(gaveta().querySelector('a[href="/t/ficha/resp-1"]')?.textContent).toContain('Abrir ficha');
+    expect(gaveta().querySelector('input[aria-label="Nome do responsável"]')).toBeNull();
+    await clicar(opcao('Pai'));
+    await clicar(botao('Continuar'));
+    await clicar(opcao('Instagram'));
+    await clicar(opcao('Emagrecer'));
+    await clicar(opcao('Novo'));
+    await clicar(botao('Cadastrar lead'));
+
+    expect(addDoc.mock.calls.at(-1)[1]).toMatchObject({
+      name: 'Pedro Alves', isMinor: true,
+      guardian: { name: 'Carlos Alves', phone: '(51) 9 8888-7777', relationship: 'Pai', leadId: 'resp-1' },
+    });
+  });
+
+  it('desvincular o responsável devolve o campo de nome, com o que veio preenchido', async () => {
+    await montar();
+    await clicar(chaveMenor());
+    await digitar(telefones()[0], '51997123380');
+    await clicar(botao('Continuar'));
+    await digitar(gaveta().querySelector('input[type="text"]'), 'Pedro Alves');
+    await clicar(botao('Continuar'));
+    await act(async () => { hoisted.onSelect({ id: 'resp-1', name: 'Carlos Alves', whatsapp: '(51) 9 8888-7777' }); });
+    expect(gaveta().querySelector('a[href="/t/ficha/resp-1"]')).not.toBeNull();
+    await clicar(gaveta().querySelector('button[aria-label="Desvincular responsável"]'));
+    expect(gaveta().querySelector('a[href="/t/ficha/resp-1"]')).toBeNull();
+    expect(gaveta().querySelector('input[aria-label="Nome do responsável"]').value).toBe('Carlos Alves');
+  });
+
   it('a chave Menor de idade troca os números de lugar sem perder nenhum', async () => {
     await montar();
     await digitar(telefones()[0], '51982144700');

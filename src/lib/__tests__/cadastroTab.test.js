@@ -16,6 +16,11 @@ vi.mock('../../hooks/useDuplicateLead.js', () => ({
   useDuplicateLead: () => ({ duplicate: null }),
   findDuplicateLeadRemote: vi.fn(async () => null),
 }));
+// A busca do responsável: devolve os cadastros que o teste põe em `achados`.
+const achados = { lista: [] };
+vi.mock('../../hooks/useLeadSearch.js', () => ({
+  useLeadSearch: () => ({ candidates: achados.lista, loading: false }),
+}));
 vi.mock('../../hooks/useGuardianMatches.js', () => ({
   useGuardianMatches: () => ({ owner: null, wards: [], pending: false }),
 }));
@@ -290,6 +295,67 @@ describe('CadastroTab: adicionar responsável a quem já está cadastrado', () =
     document.body.innerHTML = '';
     await montar({ lead: { ...CRIANCA, isMinor: true, guardian: { name: 'Ana Costa', phone: '(11) 9 5555-4444', relationship: 'Mãe' } } });
     expect(porLabel('Adicionar responsável')).toBeNull();
+  });
+});
+
+// O responsável do menor muitas vezes já é lead ou cliente: a busca acha o
+// cadastro, copia nome e telefone e guarda o vínculo.
+describe('CadastroTab: responsável que já é lead ou cliente', () => {
+  const CRIANCA = { ...LEAD, id: 'l3', name: 'Pedro Costa', whatsapp: '', birthDate: new Date(2016, 0, 10, 12) };
+  const PAI = { id: 'p1', name: 'Carlos Costa', whatsapp: '(51) 9 8888-7777', cpf: '', lifecycleStage: 'client', status: 'Venda' };
+  const buscar = async (texto) => {
+    const input = document.body.querySelector('[role="combobox"]');
+    await digitar(input, texto);
+  };
+
+  it.each([['cliente', PAI], ['lead', { ...PAI, id: 'p2', lifecycleStage: undefined, status: 'Novo' }]])(
+    'achar o %s preenche nome e telefone e grava o vínculo',
+    async (_nome, achado) => {
+      achados.lista = [achado];
+      const onSave = await montar({ lead: CRIANCA });
+      await clicar(porLabel('Adicionar responsável'));
+      await buscar('carlos');
+      await act(async () => {
+        document.body.querySelector('[role="option"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      });
+      expect(document.body.textContent).toContain('Carlos Costa');
+      expect(campo('guardianName')).toBeNull();
+      await clicar(botao('Salvar'));
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave.mock.calls[0][1]).toMatchObject({
+        isMinor: true, guardianName: 'Carlos Costa', guardianPhone: '(51) 9 8888-7777', guardianLeadId: achado.id,
+      });
+    },
+  );
+
+  it('desvincular devolve o campo de nome, com o que veio preenchido', async () => {
+    achados.lista = [PAI];
+    const onSave = await montar({ lead: CRIANCA });
+    await clicar(porLabel('Adicionar responsável'));
+    await buscar('carlos');
+    await act(async () => {
+      document.body.querySelector('[role="option"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    await clicar(porLabel('Desvincular responsável'));
+    expect(campo('guardianName').value).toBe('Carlos Costa');
+    await clicar(botao('Salvar'));
+    expect(onSave.mock.calls[0][1].guardianLeadId).toBe('');
+  });
+
+  it('o próprio menor não aparece na busca e o responsável sem telefone pede o número', async () => {
+    achados.lista = [{ ...CRIANCA }, { ...PAI, whatsapp: '' }];
+    await montar({ lead: CRIANCA });
+    await clicar(porLabel('Adicionar responsável'));
+    await buscar('costa');
+    const opcoes = [...document.body.querySelectorAll('[role="option"]')];
+    expect(opcoes).toHaveLength(1);
+    await act(async () => { opcoes[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); });
+    expect(campo('guardianPhone').value).toBe('');
+  });
+
+  it('a leitura de quem tem o vínculo mostra o responsável', async () => {
+    await montar({ lead: { ...CRIANCA, isMinor: true, guardian: { name: 'Carlos Costa', phone: '(51) 9 8888-7777', relationship: 'Pai', leadId: 'p1' } } });
+    expect(porLabel('Identidade').textContent).toContain('Carlos Costa (Pai) · (51) 9 8888-7777');
   });
 });
 
