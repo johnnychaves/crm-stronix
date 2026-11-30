@@ -3,26 +3,30 @@
 // pessoa em cada meta da academia em que ela está na divisão, com o anel e o
 // percentual. Só com o Stronix 2.0 e só na Meta da própria pessoa (quem monta
 // decide); sem meta para ela, o cartão não aparece. A medida é a mesma da tela
-// Metas da academia (medirMetas).
+// Metas da academia (medirMetas). Com níveis (spec 2026-11-29-niveis-de-meta),
+// a parte da pessoa diz o nível batido e o que falta para o próximo.
 import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { monthKeyOf, monthText } from '../../lib/operacional/month.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { nomeDaMeta, valorTexto } from '../../lib/metas/metas.js';
-import { medirMetas, metasDaPessoa } from '../../lib/metas/medir.js';
+import { medirMetas, metasDaPessoa, nivelTexto } from '../../lib/metas/medir.js';
+import { niveisDaMeta, pessoasDosNiveis } from '../../lib/metas/niveis.js';
+import { useNiveisDaAcademia } from '../../hooks/useNiveisDaAcademia.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
 import { Anel } from '../../views/settings/metas/metasGraficos.jsx';
-import { COR_BATIDA, COR_DA_META, pctTexto } from '../../views/settings/metas/metasVisual.js';
+import { corDoAnel, pctTexto } from '../../views/settings/metas/metasVisual.js';
 
 export function SuasMetasCard({ db, appUser, enabled = true, now }) {
   const mes = monthKeyOf(now || new Date());
   const { metas } = useMetasDoMes({ db, mes, active: enabled });
   const { contratos, planos } = useGeneralConfig();
+  const { niveis } = useNiveisDaAcademia({ db, active: enabled });
   const daPessoa = useMemo(
-    () => (metas || []).filter((m) => (m.divisao || []).some((d) => d.userId === appUser?.id)),
-    [metas, appUser?.id]
+    () => (metas || []).filter((m) => pessoasDosNiveis(niveisDaMeta(m, niveis)).includes(appUser?.id)),
+    [metas, niveis, appUser?.id]
   );
   const precisaTitulos = daPessoa.some((m) => m.tipo === 'receita');
   const titulos = useTitulosPagosDoMes({ db, mes, active: enabled && precisaTitulos });
@@ -31,9 +35,9 @@ export function SuasMetasCard({ db, appUser, enabled = true, now }) {
   const normalizados = useMemo(() => (temMeta ? normalizeContracts(contratos) : []), [temMeta, contratos]);
   const minhas = useMemo(() => {
     if (!temMeta || (precisaTitulos && titulos == null)) return [];
-    const medidas = medirMetas({ metas: daPessoa, mes, agora: now || new Date(), contratos: normalizados, titulos: titulos || [] });
+    const medidas = medirMetas({ metas: daPessoa, mes, agora: now || new Date(), contratos: normalizados, titulos: titulos || [], niveis });
     return metasDaPessoa(medidas, appUser?.id);
-  }, [temMeta, daPessoa, precisaTitulos, titulos, mes, now, normalizados, appUser?.id]);
+  }, [temMeta, daPessoa, precisaTitulos, titulos, mes, now, normalizados, niveis, appUser?.id]);
 
   if (!minhas.length) return null;
   return (
@@ -44,18 +48,21 @@ export function SuasMetasCard({ db, appUser, enabled = true, now }) {
       </div>
       <ul className="mt-3 flex flex-col gap-3">
         {minhas.map((m) => {
-          const { feito, alvo } = m.parte;
-          const pct = alvo > 0 ? feito / alvo : 0;
-          const bateu = alvo > 0 && feito >= alvo;
+          const parte = m.parte;
+          const emNiveis = m.trilha.length > 1;
+          const ate = parte.proximo || parte.trilha[parte.trilha.length - 1];
+          const bateu = emNiveis ? Boolean(parte.nivelBatido) : parte.todosBatidos;
           return (
             <li key={m.id} className="flex items-center gap-3">
-              <Anel pct={pct} cor={bateu ? COR_BATIDA : COR_DA_META[m.tipo]} size={38} stroke={5}>
-                <span className="num text-[9.5px] font-bold">{pctTexto(pct)}</span>
+              <Anel pct={parte.pctProximo} cor={corDoAnel({ ...parte, tipo: m.tipo }, niveis)} size={38} stroke={5}>
+                <span className="num text-[9.5px] font-bold">{pctTexto(parte.pctProximo)}</span>
               </Anel>
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold">{nomeDaMeta(m, planos)}</p>
                 <p className={cn('num text-[12px]', bateu ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
-                  {bateu ? 'Sua parte foi batida: ' : ''}{valorTexto(m.tipo, feito)} de {valorTexto(m.tipo, alvo)}
+                  {emNiveis
+                    ? nivelTexto(parte, m.tipo)
+                    : <>{bateu ? 'Sua parte foi batida: ' : ''}{valorTexto(m.tipo, parte.feito)} de {valorTexto(m.tipo, ate?.alvo)}</>}
                 </p>
               </div>
             </li>

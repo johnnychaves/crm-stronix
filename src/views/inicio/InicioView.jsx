@@ -17,8 +17,9 @@ import { getSafeDateOrNull } from '../../lib/dates.js';
 import { addMonthsToKey, monthKeyOf, monthLabel } from '../../lib/operacional/month.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { nomeDaMeta } from '../../lib/metas/metas.js';
-import { medirMetas, metasDaPessoa } from '../../lib/metas/medir.js';
+import { faltaTexto, medirMetas, metasDaPessoa, nivelTexto } from '../../lib/metas/medir.js';
 import { alunosAtivos, faturamento, novosClientes, turmaDoProfessor } from '../../lib/inicio/numeros.js';
+import { tituloDaMetaBatida } from '../../lib/inicio/avisosNovos.js';
 import { planosDoProfessor } from '../../lib/professor/carteira.js';
 import { ehPendente } from '../../lib/faltosos/metaProfessor.js';
 import { ANNOUNCEMENTS } from '../../lib/announcements.js';
@@ -34,7 +35,8 @@ import { QUANDO } from '../../lib/comissoes/regras.js';
 import { useClientesDoProfessor } from '../../hooks/useClientesDoProfessor.js';
 import { useFaltososDoProfessor } from '../../hooks/useFaltososDoProfessor.js';
 import { useAulasDeHojeDoProfessor } from '../../hooks/useAulasDeHojeDoProfessor.js';
-import { pctTexto } from '../settings/metas/metasVisual.js';
+import { corDoAnel, pctTexto } from '../settings/metas/metasVisual.js';
+import { useNiveisDaAcademia } from '../../hooks/useNiveisDaAcademia.js';
 import { InicioAvisos, InicioCard, InicioComissao, InicioMetas, InicioTurma } from './InicioPartes.jsx';
 
 const saudacaoDe = (d) => (d.getHours() < 12 ? 'Bom dia' : d.getHours() < 18 ? 'Boa tarde' : 'Boa noite');
@@ -65,7 +67,7 @@ function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, meta
   return [
     ...vendasTrocadas.map((v) => ({ key: v.id, icon: <ArrowLeftRight size={15} />, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300', title: `A venda de ${v.nome} foi registrada para ${v.para}`, subtitle: v.motivo ? `Motivo: ${v.motivo}` : null, at: v.at, unread: v.unread, href: v.href })),
     ...parcelas.map((p) => ({ key: p.id, icon: <Wallet size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Parcela vencida: ${p.nome}, ${p.rotulo}`, subtitle: `${fmtBRL((p.valorCentavos || 0) / 100)}, venceu em ${p.vencimento.split('-').reverse().join('/')}.`, at: p.at, unread: p.unread, href: p.href })),
-    ...metas.map((m) => ({ key: m.id, icon: <Trophy size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: m.parte ? `Sua parte da meta foi batida: ${m.nome}` : `Meta batida: ${m.nome}`, subtitle: null, at: m.at, unread: m.unread, href: m.href })),
+    ...metas.map((m) => ({ key: m.id, icon: <Trophy size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: tituloDaMetaBatida(m), subtitle: null, at: m.at, unread: m.unread, href: m.href })),
     ...aniversarios.map((a) => ({ key: a.id, icon: <Cake size={15} />, tone: 'bg-violet-50 text-violet-600 dark:bg-violet-500/12 dark:text-violet-300', title: `Aniversário hoje: ${a.nome}`, subtitle: a.idade ? `Faz ${a.idade} anos.` : null, at: a.at, unread: a.unread, href: a.href })),
     ...news.map((n) => ({ key: `n-${n.id}`, icon: <Sparkles size={15} />, tone: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/12 dark:text-indigo-300', title: n.title, subtitle: n.summary, at: n.at, unread: n.unread, articleId: n.articleId })),
     ...cancelamentos.map((c) => ({ key: `qc-${c.id}`, icon: <UserX size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Quer cancelar: ${c.name}`, subtitle: c.por ? `Disse ao professor ${c.por}.` : null, at: c.at, unread: c.unread, leadId: c.id })),
@@ -89,6 +91,7 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
 
   // As metas do mês (o professor não tem).
   const { metas } = useMetasDoMes({ db, mes, active: listenersActive && !prof });
+  const { niveis } = useNiveisDaAcademia({ db, active: listenersActive && !prof });
   // A prévia da comissão do consultor (spec 2026-11-29-comissoes, seção 3).
   const consultor = papel === 'consultor';
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
@@ -96,8 +99,8 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
     || (consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO);
   const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && precisaTitulos });
   const medidas = useMemo(
-    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [] }) : []),
-    [metas, mes, instante, normalizados, titulos]
+    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis }) : []),
+    [metas, mes, instante, normalizados, titulos, niveis]
   );
 
   // O professor: a turma (leitura nova), os faltosos e as aulas de hoje.
@@ -165,12 +168,15 @@ export function InicioView({ db, appUser, tenantId, listenersActive = true, tare
   }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, avisos.vendasTrocadas, instante]);
   const lista = useMemo(() => avisosDoFeed(feed, instante), [feed, instante]);
 
+  // O anel mede o caminho até o próximo nível (spec 2026-11-29-niveis-de-meta),
+  // e a meta com mais de um nível diz o nível batido e o que falta.
+  const doCard = (m, s, texto) => ({
+    id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: s.pctProximo, batida: s.todosBatidos, bateu: Boolean(s.nivelBatido),
+    cor: corDoAnel({ ...s, tipo: m.tipo }, niveis), texto: m.trilha.length > 1 ? texto : null,
+  });
   const metasDoCard = papel === 'gestor'
-    ? medidas.map((m) => ({ id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: m.pct, batida: m.batida }))
-    : metasDaPessoa(medidas, appUser?.id).map((m) => {
-      const { feito, alvo } = m.parte;
-      return { id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: alvo > 0 ? feito / alvo : 0, batida: alvo > 0 && feito >= alvo };
-    });
+    ? medidas.map((m) => doCard(m, m, faltaTexto(m)))
+    : metasDaPessoa(medidas, appUser?.id).map((m) => doCard(m, m.parte, nivelTexto(m.parte, m.tipo)));
 
   // Os descontos: os documentos do consultor nos meses fechados das vendas
   // canceladas neste mês (as regras do Firestore deixam ler só o dele). O mês

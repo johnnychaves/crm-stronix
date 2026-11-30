@@ -175,6 +175,9 @@ export const TITULOS_PATH = 'stronix_titulos';
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
 // Stronix 2.0. Um documento por mês, com o id AAAA-MM.
 export const METAS_PATH = 'stronix_metas';
+// Os níveis de meta da academia (spec 2026-11-29-niveis-de-meta) moram em
+// stronix_config/metas, na regra geral de stronix_config.
+export const CONFIG_METAS_ID = 'metas';
 // Regras de comissão da academia (spec 2026-11-29-comissoes), só com o
 // Stronix 2.0. Uma regra por documento. A configuração mora em
 // stronix_config/comissoes (CONFIG_COMISSOES_ID).

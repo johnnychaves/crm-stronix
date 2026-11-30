@@ -6,20 +6,29 @@
 //     (o consultantId do contrato, a regra da carteira do Início). O professor
 //     não vê, porque não lê títulos. Some quando a parcela é paga ou cancelada.
 //   - Meta batida: meta do mês que passou do alvo. O consultor recebe também a
-//     parte dele batida, com um id próprio (`:parte`).
+//     parte dele batida, com um id próprio (`:parte`). Com níveis (spec
+//     2026-11-29-niveis-de-meta, seção 3), um aviso por nível alcançado: o da
+//     Meta mantém o id de sempre, e os outros ganham o id do nível.
 //   - Aniversário hoje: cliente ativo cujo `birthMonthDay` é o dia de hoje. O
 //     gestor vê os de todos; o consultor, os da carteira dele (o consultor do
 //     contrato vigente mais recente); o professor, os da turma (o carteiraAt
 //     sobre os leads com o professorId dele). Só no dia.
 import { isGestor, isProfessor } from '../acesso.js';
 import { nomeDaMeta } from '../metas/metas.js';
+import { NIVEL_META } from '../metas/niveis.js';
 import { vigentesMaisRecentesAt } from '../metas/medir.js';
 import { carteiraAt } from '../professor/carteira.js';
 import { birthIsoOf } from '../aniversario.js';
 import { getSafeDateOrNull } from '../dates.js';
 
 export const idParcela = (tituloId) => `parcela:${tituloId}`;
-export const idMeta = (mes, metaId, parte = false) => `meta:${mes}:${metaId}${parte ? ':parte' : ''}`;
+export const idMeta = (mes, metaId, parte = false, nivelId = NIVEL_META) =>
+  `meta:${mes}:${metaId}${nivelId && nivelId !== NIVEL_META ? `:${nivelId}` : ''}${parte ? ':parte' : ''}`;
+// O título do aviso, no Início e no sino: "Supermeta batida: Faturamento".
+export const tituloDaMetaBatida = (m) => {
+  const nivel = m.nivelNome || 'Meta';
+  return m.parte ? `Sua parte da ${nivel} foi batida: ${m.nome}` : `${nivel} batida: ${m.nome}`;
+};
 export const idAniversario = (leadId, ano) => `aniver:${leadId}:${ano}`;
 export const idVendaTrocada = (contratoId) => `venda-trocada:${contratoId}`;
 
@@ -82,21 +91,20 @@ function diaQueBateu(feitoPorDia, alvo, mes) {
   return new Date(y, m - 1, i + 1);
 }
 
+// Os níveis batidos de uma medida (meta ou parte); sem a trilha, só a Meta.
+const batidosDe = (x) => (x.trilha || [{ id: NIVEL_META, nome: 'Meta', alvo: x.alvo, batido: x.alvo > 0 && x.feito >= x.alvo }])
+  .filter((n) => n.batido);
+
 export function metasBatidas({ medidas, mes, appUser, planos }) {
   if (!appUser?.id || isProfessor(appUser)) return [];
-  const daAcademia = (medidas || []).filter((m) => m.batida).map((m) => ({
-    id: idMeta(mes, m.id),
-    metaId: m.id,
-    nome: nomeDaMeta(m, planos),
-    parte: false,
-    at: diaQueBateu(m.porDia, m.alvo, mes),
-  }));
+  const aviso = (m, n, parte, at) => ({
+    id: idMeta(mes, m.id, parte, n.id), metaId: m.id, nome: nomeDaMeta(m, planos), nivelId: n.id, nivelNome: n.nome, parte, at,
+  });
+  const daAcademia = (medidas || []).flatMap((m) => batidosDe(m).map((n) => aviso(m, n, false, diaQueBateu(m.porDia, n.alvo, mes))));
   if (isGestor(appUser)) return daAcademia;
   const partes = (medidas || []).flatMap((m) => {
     const p = (m.pessoas || []).find((x) => x.userId === appUser.id);
-    return p && p.alvo > 0 && p.feito >= p.alvo
-      ? [{ id: idMeta(mes, m.id, true), metaId: m.id, nome: nomeDaMeta(m, planos), parte: true, at: null }]
-      : [];
+    return p ? batidosDe(p).map((n) => aviso(m, n, true, null)) : [];
   });
   return [...daAcademia, ...partes];
 }

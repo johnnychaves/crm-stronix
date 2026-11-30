@@ -3,7 +3,9 @@
 // e-metas, "O acompanhamento", proposta B), em jsdom: a lista com os anéis e os
 // percentuais, a meta escolhida indo para o endereço, o painel com a pílula do
 // ritmo e o ranking, a curva só no faturamento e na receita, a meta batida com
-// o reflexo e o mês fechado. As metas, os títulos e os contratos são dublês.
+// o reflexo e o mês fechado. Com níveis (spec 2026-11-29-niveis-de-meta), o anel
+// rumo ao próximo nível, a trilha, as linhas da curva e o ranking por nível. As
+// metas, os títulos, os contratos e os níveis são dublês.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -11,12 +13,14 @@ import { MemoryRouter, useLocation } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const m = vi.hoisted(() => ({ porMes: {}, titulos: [] }));
+const SO_A_META = [{ id: 'meta', nome: 'Meta' }];
+const m = vi.hoisted(() => ({ porMes: {}, titulos: [], niveis: null }));
 vi.mock('../metas/metasWrites.js', () => ({ salvarMeta: vi.fn(async () => {}), copiarMesAnterior: vi.fn(async () => {}) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),
 }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: ({ active }) => (active ? m.titulos : null) }));
+vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 const { MetasSection } = await import('../../views/settings/metas/MetasSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,6 +64,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
   m.porMes = {};
   m.titulos = [];
+  m.niveis = null;
 });
 
 const lista = () => document.body.querySelector('ul[aria-label="Metas do mês"]');
@@ -82,7 +87,7 @@ describe('o acompanhamento das metas', () => {
     // Alunos ativos: os três contratos vigentes.
     expect(item('Alunos ativos').textContent).toContain('Faltam 597 alunos');
     expect(item('Vendas Clube+ Start').textContent).toContain('100%');
-    expect(item('Vendas Clube+ Start').textContent).toContain('Batida');
+    expect(item('Vendas Clube+ Start').textContent).toContain('Meta batida');
     expect(item('Faturamento').getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -127,5 +132,29 @@ describe('o acompanhamento das metas', () => {
     expect(painel().textContent).toContain('Mês fechado');
     expect(painel().textContent).toContain('Fechou em 83% da meta');
     expect(painel().textContent).not.toContain('No ritmo');
+  });
+
+  it('com níveis: o anel rumo ao próximo, a pílula, a trilha, a curva e o ranking pelo nível de cada um', async () => {
+    m.niveis = [...SO_A_META, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
+    // Feito: R$ 3.588. Ana fez R$ 600 e Bruno, R$ 2.988.
+    m.porMes['2026-11'] = [{
+      ...fat, alvo: 300000, divisao: [{ userId: 'a', alvo: 100000 }, { userId: 'b', alvo: 200000 }],
+      niveis: { super: { alvo: 360000, divisao: [{ userId: 'a', alvo: 120000 }, { userId: 'b', alvo: 240000 }] }, hiper: { alvo: 400000, divisao: [] } },
+    }];
+    await montar();
+    expect(item('Faturamento').textContent).toContain('99%');
+    expect(item('Faturamento').textContent).toMatch(/Meta batida · faltam R\$\s?12,00 para a Supermeta/);
+    expect(painel().textContent).toMatch(/Rumo à Supermeta, de R\$\s?3\.600,00/);
+    const trilha = painel().querySelector('[role="img"]:not(svg)');
+    expect(trilha.getAttribute('aria-label')).toMatch(/Meta de R\$\s?3\.000,00 batida, Supermeta de R\$\s?3\.600,00, Hipermeta de R\$\s?4\.000,00\./);
+    expect(trilha.textContent).toContain('✓ Meta');
+    expect(curva().getAttribute('aria-label')).toMatch(/Supermeta de R\$\s?3\.600,00/);
+    const ranking = [...painel().querySelectorAll('ol li')].map((li) => li.textContent);
+    // Bruno bateu a Supermeta dele; Ana ainda não bateu a Meta dela.
+    expect(ranking[0]).toContain('Bruno Lima');
+    expect(ranking[0]).toContain('✓ Supermeta');
+    expect(ranking[1]).toContain('Ana Souza');
+    expect(ranking[1]).toMatch(/faltam R\$\s?400,00 para a Meta/);
+    expect(painel().className).not.toContain('metas-brilho');
   });
 });

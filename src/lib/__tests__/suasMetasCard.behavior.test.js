@@ -2,16 +2,18 @@
 // O cartão "Suas metas do mês" da Meta diária (spec 2026-11-29-comissao-no-
 // contrato-e-metas, "O acompanhamento"), em jsdom: só a parte da pessoa, nada
 // quando ela não está em nenhuma divisão, e a montagem na DailyGoalView só com
-// o Stronix 2.0 e só na Meta da própria pessoa.
+// o Stronix 2.0 e só na Meta da própria pessoa. Com níveis (spec
+// 2026-11-29-niveis-de-meta), o texto do nível da parte dela.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const m = vi.hoisted(() => ({ metas: [], titulos: [] }));
+const m = vi.hoisted(() => ({ metas: [], titulos: [], niveis: null }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: ({ active }) => (active ? m.titulos : null) }));
+vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 const { SuasMetasCard } = await import('../../components/dailygoal/SuasMetasCard.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,6 +43,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
   m.metas = [];
   m.titulos = [];
+  m.niveis = null;
 });
 
 describe('Suas metas do mês', () => {
@@ -60,6 +63,22 @@ describe('Suas metas do mês', () => {
     expect(c.textContent).toContain('Sua parte foi batida: 1 venda de 1 venda');
     // A receita é só do Bruno.
     expect(c.textContent).not.toContain('Receita');
+  });
+
+  it('com níveis: o nível batido da parte e quanto falta para o próximo', async () => {
+    m.niveis = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
+    // Ana vendeu R$ 1.200: bateu a Meta dela (R$ 1.000) e faltam R$ 300 para a Supermeta (R$ 1.500).
+    m.metas = [{ id: 'f', tipo: 'faturamento', alvo: 200000, divisao: [{ userId: 'a', alvo: 100000 }], niveis: { super: { alvo: 300000, divisao: [{ userId: 'a', alvo: 150000 }] } } }];
+    const c = await montar({ id: 'a', name: 'Ana' });
+    expect(c.textContent).toMatch(/Meta batida · faltam R\$\s?300,00 para a Supermeta/);
+    expect(c.textContent).toContain('80%');
+  });
+
+  it('com parte só num nível acima da Meta, a pessoa também vê a meta', async () => {
+    m.niveis = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
+    m.metas = [{ id: 'f', tipo: 'faturamento', alvo: 200000, divisao: [{ userId: 'b', alvo: 200000 }], niveis: { super: { alvo: 300000, divisao: [{ userId: 'a', alvo: 150000 }] } } }];
+    const c = await montar({ id: 'a', name: 'Ana' });
+    expect(c.textContent).toMatch(/Faltam R\$\s?300,00 para a Supermeta/);
   });
 
   it('não aparece para quem não está em nenhuma divisão', async () => {

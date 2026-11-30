@@ -94,7 +94,8 @@ function Cabecalho({ titulo, link }) {
   );
 }
 
-// As metas do mês em anéis. `metas` é [{ id, nome, tipo, pct, batida }].
+// As metas do mês em anéis. `metas` é [{ id, nome, tipo, pct, batida, bateu,
+// cor, texto }]: `texto` é o do nível, na meta com mais de um nível.
 export function InicioMetas({ titulo, metas, link, vazio }) {
   return (
     <section className={BLOCO} style={{ animationDelay: '.25s' }}>
@@ -111,12 +112,12 @@ export function InicioMetas({ titulo, metas, link, vazio }) {
                 m.batida && 'metas-brilho bg-emerald-500/[0.08]'
               )}
             >
-              <Anel pct={m.pct} cor={m.batida ? COR_BATIDA : COR_DA_META[m.tipo]} size={62} stroke={7}>
+              <Anel pct={m.pct} cor={m.cor || (m.batida ? COR_BATIDA : COR_DA_META[m.tipo])} size={62} stroke={7}>
                 <span className="num font-display text-[14px] font-bold">{pctTexto(m.pct)}</span>
               </Anel>
               <span className="text-[13.5px] font-semibold">{m.nome}</span>
-              <span className={cn('text-[12px]', m.batida ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
-                {m.batida ? 'Batida' : `faltam ${Math.max(0, 100 - Math.floor(m.pct * 100))}%`}
+              <span className={cn('text-[12px]', m.batida || (m.texto && m.bateu) ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
+                {m.texto || (m.batida ? 'Batida' : `faltam ${Math.max(0, 100 - Math.floor(m.pct * 100))}%`)}
               </span>
             </li>
           ))}

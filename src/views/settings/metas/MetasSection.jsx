@@ -5,9 +5,10 @@
 // metas com os anéis e o painel escuro da meta escolhida, medidos pelo
 // medirMetas com os contratos do App e, quando há meta de receita, os títulos
 // pagos do mês. O "Configurar metas" abre o diálogo com a lista e o editor em
-// passos (ConfigurarMetas).
+// passos (ConfigurarMetas). O botão Níveis abre a lista de níveis da academia
+// (NiveisDialog, spec 2026-11-29-niveis-de-meta), que a medida e o editor leem.
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Settings2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Layers, Settings2 } from 'lucide-react';
 import { addMonthsToKey, monthKeyOf, monthText } from '../../../lib/operacional/month.js';
 import { limitesDasMetas } from '../../../lib/screenParams.js';
 import { normalizeContracts } from '../../../lib/operacional/base.js';
@@ -18,12 +19,14 @@ import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
+import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
 import { ConfigurarMetas } from './ConfigurarMetas.jsx';
 import { MetasLista } from './MetasLista.jsx';
 import { MetaPainel } from './MetaPainel.jsx';
 import { MesAnoBalao } from './MesAnoBalao.jsx';
+import { NiveisDialog } from './NiveisDialog.jsx';
 
 const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
 
@@ -35,6 +38,8 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   const [mesLido] = useScreenParams('settings', useMemo(() => ({ currentKey: atual }), [atual]));
   const mes = mesLido.mesMetas || atual;
   const [configurando, setConfigurando] = useState(false);
+  const [editandoNiveis, setEditandoNiveis] = useState(false);
+  const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: listenersActive });
 
   const doMes = useMetasDoMes({ db, mes, active: listenersActive });
   // O mês anterior só é lido com o mês aberto vazio, para o "Copiar de outubro".
@@ -52,8 +57,8 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && precisaTitulos });
   const janela = useMemo(() => janelaDoMes(mes, instante), [mes, instante]);
   const medidas = useMemo(
-    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [] }) : null),
-    [metas, mes, instante, normalizados, titulos]
+    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis }) : null),
+    [metas, mes, instante, normalizados, titulos, niveis]
   );
   const carregando = medidas == null || (precisaTitulos && titulos == null);
   const escolhida = medidas?.find((m) => m.id === filtros.metaEscolhida) || medidas?.[0] || null;
@@ -79,7 +84,10 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
-        <SettingsBtn kind="primary" size={36} icon={<Settings2 size={13} />} onClick={() => setConfigurando(true)} disabled={metas == null}>
+        <SettingsBtn size={36} icon={<Layers size={13} />} onClick={() => setEditandoNiveis(true)} disabled={!niveisCarregados}>
+          Níveis
+        </SettingsBtn>
+        <SettingsBtn kind="primary" size={36} icon={<Settings2 size={13} />} onClick={() => setConfigurando(true)} disabled={metas == null || !niveisCarregados}>
           Configurar metas
         </SettingsBtn>
       </SettingsSectionHeader>
@@ -96,8 +104,8 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
         </section>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <MetasLista medidas={medidas} escolhida={escolhida.id} onEscolher={(id) => setFiltros({ metaEscolhida: id })} planos={planos} />
-          <MetaPainel key={`${mes}:${escolhida.id}`} medida={escolhida} janela={janela} planos={planos} nomeDe={nomeDe} />
+          <MetasLista medidas={medidas} escolhida={escolhida.id} onEscolher={(id) => setFiltros({ metaEscolhida: id })} planos={planos} niveis={niveis} />
+          <MetaPainel key={`${mes}:${escolhida.id}`} medida={escolhida} janela={janela} planos={planos} nomeDe={nomeDe} niveis={niveis} />
         </div>
       )}
 
@@ -110,9 +118,11 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
           metasAnteriores={doAnterior.metas}
           planos={planos}
           vendedores={vendedores}
+          niveis={niveis}
           onClose={() => setConfigurando(false)}
         />
       )}
+      {editandoNiveis && <NiveisDialog db={db} appUser={appUser} niveis={niveis} onClose={() => setEditandoNiveis(false)} />}
     </div>
   );
 }

@@ -2,7 +2,8 @@
 // a parcela vencida e a meta batida. Quem recebe cada uma, o id estável, a
 // parcela que some depois de paga ou cancelada e a meta que só avisa batida.
 import { describe, it, expect } from 'vitest';
-import { aniversarios, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasVencidas, vendasTrocadas } from '../inicio/avisosNovos.js';
+import { aniversarios, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasVencidas, tituloDaMetaBatida, vendasTrocadas } from '../inicio/avisosNovos.js';
+import { medirMetas } from '../metas/medir.js';
 import { birthMonthDayOf, planBirthMonthDay } from '../aniversario.js';
 import { normalizeContracts } from '../operacional/base.js';
 import { buildNotificationFeed } from '../notifications.js';
@@ -74,10 +75,33 @@ describe('a meta batida', () => {
     expect(metasBatidas({ medidas, mes: '2026-11', appUser: professor, planos })).toEqual([]);
   });
 
+  it('com níveis: um aviso por nível alcançado, com o id da Meta igual ao de hoje', () => {
+    const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
+    const D = (d) => new Date(2026, 10, d, 10);
+    const contratosMes = [
+      { id: 'k1', leadId: 'l1', personKey: 'l1', consultantId: 'ana', value: 600, status: 'ativo', createdAt: D(2), startsAt: D(2), endsAt: D(30) },
+      { id: 'k2', leadId: 'l2', personKey: 'l2', consultantId: 'bruno', value: 500, status: 'ativo', createdAt: D(5), startsAt: D(5), endsAt: D(30) },
+    ];
+    const medidasN = medirMetas({
+      metas: [{ id: 'mf', tipo: 'faturamento', alvo: 100000, divisao: [{ userId: 'ana', alvo: 50000 }], niveis: { super: { alvo: 110000, divisao: [{ userId: 'ana', alvo: 55000 }] }, hiper: { alvo: 200000, divisao: [] } } }],
+      mes: '2026-11', agora: D(20), contratos: contratosMes, titulos: [], niveis: NIVEIS,
+    });
+    const doGestor = metasBatidas({ medidas: medidasN, mes: '2026-11', appUser: gestor, planos });
+    expect(doGestor.map((x) => x.id)).toEqual(['meta:2026-11:mf', 'meta:2026-11:mf:super']);
+    expect(doGestor.map(tituloDaMetaBatida)).toEqual(['Meta batida: Faturamento', 'Supermeta batida: Faturamento']);
+    // A Meta e a Supermeta batem no dia 5, quando o acumulado chega a R$ 1.100.
+    expect(doGestor[0].at).toEqual(new Date(2026, 10, 5));
+    const daAna = metasBatidas({ medidas: medidasN, mes: '2026-11', appUser: ana, planos });
+    expect(daAna.map((x) => x.id)).toEqual(['meta:2026-11:mf', 'meta:2026-11:mf:super', 'meta:2026-11:mf:parte', 'meta:2026-11:mf:super:parte']);
+    expect(tituloDaMetaBatida(daAna[3])).toBe('Sua parte da Supermeta foi batida: Faturamento');
+  });
+
   it('o id é uma vez por meta e por mês', () => {
     expect(idMeta('2026-11', 'mf')).toBe('meta:2026-11:mf');
     expect(idMeta('2026-12', 'mf')).toBe('meta:2026-12:mf');
     expect(idMeta('2026-11', 'mf', true)).toBe('meta:2026-11:mf:parte');
+    expect(idMeta('2026-11', 'mf', false, 'meta')).toBe('meta:2026-11:mf');
+    expect(idMeta('2026-11', 'mf', true, 'super')).toBe('meta:2026-11:mf:super:parte');
   });
 });
 
