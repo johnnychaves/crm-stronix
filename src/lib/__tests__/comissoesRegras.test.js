@@ -7,7 +7,7 @@
 // alto", o aviso da meta sem o nível e o exemplo do cartão.
 import { describe, expect, it } from 'vitest';
 import {
-  avisoDaRegraDeMeta, configDeComissoes, exemploDosNiveis, parteDaEquipeTexto, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
+  avisoDaRegraDeMeta, baseInicial, configDeComissoes, exemploDosNiveis, formaDoPremioTexto, parteDaEquipeTexto, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
   rascunhoDaRegra, regraDaLinhaDeMetaTexto, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
   valorDaRegraTexto,
 } from '../comissoes/regras.js';
@@ -185,6 +185,54 @@ describe('o nível da regra por meta batida', () => {
     expect(exemploDosNiveis('alto', NIVEIS)).toBe('Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 300, a regra da Supermeta. A da Meta não paga, porque a Supermeta é mais alta.');
     expect(exemploDosNiveis('soma', NIVEIS)).toBe('Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 500: a Meta (R$ 200) mais a Supermeta (R$ 300).');
     expect(exemploDosNiveis('alto', [{ id: 'meta', nome: 'Base' }])).toContain('a regra da Supermeta. A da Base não paga');
+  });
+});
+
+describe('o prêmio da equipe em percentual da meta', () => {
+  const premio = (x = {}) => ({ ...rascunhoDaRegra({ tipo: 'equipe' }), nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'super', ...x });
+  const pct = (x = {}) => premio({ metaValor: 'percentual', percentual: '1,5', ...x });
+
+  it('começa no valor fixo e na base do primeiro nível, e lê a base só no prêmio em percentual', () => {
+    expect(rascunhoDaRegra({ tipo: 'equipe' })).toMatchObject({ metaValor: 'fixo', percentualBase: 'alvoBase' });
+    expect(rascunhoDaRegra(lida('p', { tipo: 'equipe', metaTipo: 'faturamento', percentual: 1.5, percentualBase: 'alvo' }))).toMatchObject({ metaValor: 'percentual', percentual: '1,5', percentualBase: 'alvo' });
+    expect(lida('p', { tipo: 'equipe', metaTipo: 'faturamento', percentual: 1.5 }).percentualBase).toBe('alvoBase');
+    expect(lida('p', { tipo: 'equipe', metaTipo: 'faturamento', fixoCentavos: 100, percentualBase: 'alvo' }).percentualBase).toBeNull();
+    // A regra por meta batida não aceita a base do primeiro nível.
+    expect(lida('m', { tipo: 'meta', metaTipo: 'faturamento', percentual: 1, percentualBase: 'alvoBase' }).percentualBase).toBe('feito');
+    expect(problemaDaRegra(meta({ metaValor: 'percentual', percentual: '1', percentualBase: 'alvoBase' }))).toMatchObject({ field: 'percentualBase' });
+    expect(baseInicial('equipe')).toBe('alvoBase');
+    expect(baseInicial('meta')).toBe('feito');
+  });
+
+  it('pede o percentual, a base e a meta em dinheiro', () => {
+    expect(problemaDaRegra(pct({ percentual: '' }))).toMatchObject({ field: 'percentual', message: 'Informe o percentual da meta.' });
+    expect(problemaDaRegra(pct({ percentual: '101' }))).toMatchObject({ field: 'percentual' });
+    expect(problemaDaRegra(pct({ percentualBase: 'feito' }))).toMatchObject({ field: 'percentualBase', message: 'Escolha sobre qual nível o percentual incide.' });
+    expect(problemaDaRegra(pct({ metaTipo: 'alunos' }))).toMatchObject({ field: 'metaValor', message: 'O percentual só vale nas metas em dinheiro.' });
+    expect(problemaDaRegra(pct())).toBeNull();
+    expect(problemaDaRegra(pct({ metaTipo: 'receita', percentualBase: 'alvo' }))).toBeNull();
+  });
+
+  it('grava o percentual e a base sem o fixo, ou o fixo sem o percentual e sem a base', () => {
+    const g = regraParaGravar(pct({ fixo: '2.500', percentualBase: 'alvo' }));
+    expect(Object.keys(g).sort()).toEqual(CHAVES);
+    expect(g).toMatchObject({ tipo: 'equipe', fixoCentavos: null, percentual: 1.5, percentualBase: 'alvo', rateio: 'proporcional' });
+    expect(regraParaGravar(premio({ fixo: '2.500', percentual: '1,5' }))).toMatchObject({ fixoCentavos: 250000, percentual: null, percentualBase: null });
+  });
+
+  it('o valor da lista diz o percentual e o nível da base, pelo nome da lista da academia', () => {
+    const r = (x) => lida('p', { tipo: 'equipe', metaTipo: 'faturamento', metaNivelId: 'super', percentual: 1.5, ...x });
+    const niveis = [{ id: 'meta', nome: 'Meta 1' }, { id: 'super', nome: 'Supermeta' }];
+    expect(valorDaRegraTexto(r({}), { niveis })).toBe('1,5% da Meta 1');
+    expect(valorDaRegraTexto(r({ percentualBase: 'alvo' }), { niveis })).toBe('1,5% da Supermeta');
+    expect(valorDaRegraTexto(r({}))).toBe('1,5% da Meta');
+    expect(valorDaRegraTexto(lida('f', { tipo: 'equipe', metaTipo: 'faturamento', fixoCentavos: 150000 }))).toBe('R$ 1.500');
+  });
+
+  it('a forma do prêmio na linha da conta', () => {
+    expect(formaDoPremioTexto({ percentual: 1.5, baseNome: 'Meta' })).toBe('1,5% da Meta');
+    expect(formaDoPremioTexto({ percentual: null })).toBeNull();
+    expect(formaDoPremioTexto({})).toBeNull();
   });
 });
 

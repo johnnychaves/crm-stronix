@@ -21,10 +21,11 @@ import { dividirPremio } from '../../../lib/comissoes/calcular.js';
 import { NIVEL_META } from '../../../lib/metas/niveis.js';
 import { regraDeComissao } from '../../../lib/contratosRegras.js';
 import {
-  BASES_PERCENTUAL, METAS_DA_REGRA, RATEIO, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
+  BASES_PERCENTUAL, METAS_DA_REGRA, PERCENTUAL_BASE, RATEIO, TIPOS_REGRA, TIPOS_VENDA, baseInicial, nomeDoNivel, novoIdDeRegra, problemaDaRegra,
+  rascunhoDaRegra, regraParaGravar,
 } from '../../../lib/comissoes/regras.js';
 import { excluirRegra, salvarRegra } from '../../../lib/comissoes/comissoesWrites.js';
-import { faltaParaExemplo, fraseDoExemplo, regraDoRascunho } from '../../../lib/comissoes/exemplo.js';
+import { faltaParaExemplo, fraseDoExemplo, premioDoMes, regraDoRascunho } from '../../../lib/comissoes/exemplo.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/ui/sheet.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
@@ -265,11 +266,13 @@ function CamposMeta({ d, set, planos, niveis, vendedores, errado }) {
 const FEZ_A_EQUIPE = { faturamento: 'a equipe vendeu', receita: 'entrou', alunos: 'a equipe tem', vendas_contrato: 'a equipe vendeu' };
 const OPCAO_CARTAO = 'flex items-start gap-2.5 rounded-[14px] border-[1.5px] p-3 text-left outline-none focus-visible:anel-foco';
 
-// A simulação do prêmio com o mês de agora, como se o nível fosse batido.
-function Simulacao({ d, simular, nomes }) {
+// A simulação do prêmio com o mês de agora, como se o nível fosse batido. No
+// prêmio em percentual, `doPremio` ({ premio, texto }) é o prêmio do mês aberto.
+function Simulacao({ d, simular, nomes, doPremio }) {
   const valida = d.metaTipo && (d.metaTipo !== 'vendas_contrato' || d.metaPlanoId);
   const medida = useMemo(() => (valida && simular ? simular(d.metaTipo, d.metaPlanoId) : null), [valida, simular, d.metaTipo, d.metaPlanoId]);
-  const premio = lerValor('faturamento', d.fixo);
+  const porPercentual = d.metaValor === 'percentual';
+  const premio = porPercentual ? (doPremio?.premio ?? null) : lerValor('faturamento', d.fixo);
   const feitos = Object.entries(medida?.feitoPorPessoa || {})
     .filter(([id]) => d.pessoasModo !== 'escolher' || d.pessoas.includes(id))
     .map(([userId, feito]) => ({ userId, feito, nome: nomes?.[userId] }));
@@ -278,7 +281,8 @@ function Simulacao({ d, simular, nomes }) {
   const igual = d.rateio === RATEIO.IGUAL;
   let aviso = null;
   if (!valida) aviso = 'Escolha a meta para simular.';
-  else if (!(Number.isInteger(premio) && premio > 0)) aviso = 'Informe o valor do prêmio para simular.';
+  else if (porPercentual && doPremio && doPremio.premio == null) aviso = doPremio.texto;
+  else if (!(Number.isInteger(premio) && premio > 0)) aviso = porPercentual ? 'Informe o percentual da meta para simular.' : 'Informe o valor do prêmio para simular.';
   else if (!partes.length) aviso = 'Ninguém fez nada nesta meta ainda neste mês.';
   return (
     <div className="mt-3 rounded-[14px] border border-border bg-muted/60 px-3.5 py-3 text-[13px]">
@@ -311,11 +315,13 @@ function ComoFica({ d, planos, niveis, nomes, config, simular, medidas, noMes, m
   const falta = faltaParaExemplo(regra);
   const equipe = d.tipo === TIPOS_REGRA.EQUIPE;
   const frase = !falta && !equipe ? fraseDoExemplo(regra, { planos, config, medidas, niveis, nomes }) : null;
+  const doPremio = equipe && !falta && regra.percentual ? premioDoMes(regra, { medidas, niveis, mesTexto }) : null;
   const doMes = useMemo(() => (!falta && noMes ? noMes(regra) : null), [falta, noMes, regra]);
   return (
     <Bloco titulo="Como fica">
       <p className={cn(HINT, 'mt-0')}>É uma simulação com o que a academia tem hoje. O valor de verdade sai no fechamento do mês.</p>
-      {equipe ? <Simulacao d={d} simular={simular} nomes={nomes} /> : (
+      {equipe && doPremio?.premio != null && <p className="mt-3 text-[13px] text-foreground">{doPremio.texto}</p>}
+      {equipe ? <Simulacao d={d} simular={simular} nomes={nomes} doPremio={doPremio} /> : (
         <div className="mt-3 rounded-[14px] border border-border bg-muted/60 px-3.5 py-3 text-[13px]">
           <p className={falta ? 'text-muted-foreground' : 'text-foreground'}>{falta || frase.texto}</p>
           {frase?.detalhe && <p className="mt-1 text-muted-foreground">{frase.detalhe}</p>}
@@ -349,6 +355,8 @@ function ComoFica({ d, planos, niveis, nomes, config, simular, medidas, noMes, m
 }
 
 function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
+  const dinheiro = ehDinheiro(d.metaTipo);
+  const primeiro = nomeDoNivel(niveis, NIVEL_META);
   const dica = (nivel) => `${nivel ? 'A lista mostra só os níveis cadastrados em Metas da academia. ' : ''}Vale o total da academia, então funciona também com a meta sem divisão.`;
   const opcoes = [
     [RATEIO.PROPORCIONAL, 'Proporcional ao que cada um fez', 'Quem fez mais leva mais', ChartNoAxesColumn],
@@ -358,12 +366,40 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
     <>
       <QualMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} dica={dica} />
       <Bloco titulo="Valor do prêmio">
-        <div className="max-w-[220px]">
-          <Campo id="rg-premio" rotulo="Valor do prêmio (R$)">
-            <input id="rg-premio" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.fixo} onChange={(e) => set('fixo', e.target.value)} placeholder="2.500,00" autoComplete="off" aria-invalid={errado('fixo')} />
-          </Campo>
-        </div>
-        <p className={HINT}>É o valor inteiro, dividido entre os consultores sempre que a academia bate o nível.</p>
+        <Segmento
+          rotulo="Valor do prêmio"
+          value={d.metaValor}
+          onChange={(v) => set('metaValor', v)}
+          opcoes={[['fixo', 'Valor fixo'], ['percentual', 'Percentual da meta da academia', !dinheiro]]}
+        />
+        {d.metaValor === 'percentual' && dinheiro ? (
+          <>
+            <div className="mt-3 max-w-[220px]">
+              <Campo id="rg-premio-pct" rotulo="Percentual da meta (%)">
+                <input id="rg-premio-pct" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.percentual} onChange={(e) => set('percentual', e.target.value)} placeholder="1,5" autoComplete="off" aria-invalid={errado('percentual')} />
+              </Campo>
+            </div>
+            <div className="mt-3">
+              <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Sobre qual nível</p>
+              <Escolha
+                rotulo="Sobre qual nível"
+                value={d.percentualBase}
+                onChange={(v) => set('percentualBase', v)}
+                opcoes={[[PERCENTUAL_BASE.ALVO_BASE, `Da ${primeiro}`], [PERCENTUAL_BASE.ALVO, 'Do próprio nível']]}
+              />
+            </div>
+            <p className={HINT}>O prêmio acompanha a meta de cada mês: é o percentual do valor do nível escolhido, e só sai quando a academia bate o nível da regra.</p>
+          </>
+        ) : (
+          <>
+            <div className="mt-3 max-w-[220px]">
+              <Campo id="rg-premio" rotulo="Valor do prêmio (R$)">
+                <input id="rg-premio" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.fixo} onChange={(e) => set('fixo', e.target.value)} placeholder="2.500,00" autoComplete="off" aria-invalid={errado('fixo')} />
+              </Campo>
+            </div>
+            <p className={HINT}>{dinheiro || !d.metaTipo ? 'É o valor inteiro, dividido entre os consultores sempre que a academia bate o nível.' : 'O percentual da meta só vale nas metas em dinheiro.'}</p>
+          </>
+        )}
       </Bloco>
       <Bloco titulo="Como dividir">
         <RadioGroup value={d.rateio} onValueChange={(v) => set('rateio', v)} aria-label="Como dividir" aria-invalid={errado('rateio')} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -456,7 +492,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
             <Segmento
               rotulo="Tipo de regra"
               value={d.tipo}
-              onChange={(v) => set('tipo', v)}
+              onChange={(v) => { set('tipo', v); set('percentualBase', baseInicial(v)); }}
               disabled={!novo}
               opcoes={[[TIPOS_REGRA.VENDA, 'Por venda'], [TIPOS_REGRA.META, 'Por meta batida'], [TIPOS_REGRA.EQUIPE, 'Prêmio da equipe']]}
             />

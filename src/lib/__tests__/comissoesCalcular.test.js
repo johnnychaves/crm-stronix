@@ -9,7 +9,7 @@
 // entra, os níveis e junto com as outras regras.
 import { describe, expect, it } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
-import { calcularComissoes, comissaoDaPessoa, dividirPremio, premiosDaMeta } from '../comissoes/calcular.js';
+import { calcularComissoes, comissaoDaPessoa, dividirPremio, premioDaRegra, premiosDaMeta } from '../comissoes/calcular.js';
 import { regraLida } from '../comissoes/regras.js';
 import { medirMetas } from '../metas/medir.js';
 import { linhasDoExtrato, pessoaFechada, pessoaParaGravar } from '../comissoes/fechamento.js';
@@ -239,6 +239,64 @@ describe('a meta individual: "Para quem vale" e a base do percentual', () => {
     // A Ana bate a Supermeta, mas a regra da Supermeta é só do Bruno: ela fica com a da Meta.
     const r = conta([meta('todos', { fixoCentavos: 10000, percentual: null }), meta('super', { fixoCentavos: 50000, percentual: null, metaNivelId: 'super', pessoas: ['bruno'] })], { medidas, config: { ...VENDA, niveisMeta: 'alto' } });
     expect(comissaoDaPessoa(r, 'ana').metas.map((l) => l.regraId)).toEqual(['todos']);
+  });
+});
+
+describe('o prêmio da equipe em percentual da meta', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
+  // A academia fez R$ 3.000: Ana R$ 1.800 e Bruno R$ 1.200.
+  const medir = (niveis, alvo = 200000) => medirMetas({
+    metas: [{ id: 'mf', tipo: 'faturamento', alvo, divisao: [], niveis }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [], niveis: NIVEIS,
+  });
+  // Meta R$ 2.000, Supermeta R$ 2.500 e Hipermeta R$ 2.900: a academia bate as três.
+  const TODAS = medir({ super: { alvo: 250000, divisao: [] }, hiper: { alvo: 290000, divisao: [] } });
+  const pct = (id, percentual, nivel, base = 'alvoBase') => regraLida(id, { tipo: 'equipe', nome: id, metaTipo: 'faturamento', metaNivelId: nivel, percentual, percentualBase: base, rateio: 'proporcional' });
+  // O caso da STRONIX: 1%, 1,5% e 2% da Meta.
+  const STRONIX = [pct('p1', 1, null), pct('p15', 1.5, 'super'), pct('p2', 2, 'hiper')];
+  const premioDe = (r) => (comissaoDaPessoa(r, 'ana').premios[0]?.premio ?? 0);
+
+  it('o caso da STRONIX: só o mais alto paga 2% da Meta, e a soma paga os três', () => {
+    const alto = conta(STRONIX, { medidas: TODAS, config: { ...VENDA, niveisMeta: 'alto' } });
+    expect(comissaoDaPessoa(alto, 'ana').premios.map((l) => [l.regraId, l.premio, l.valor])).toEqual([['p2', 4000, 2400]]);
+    expect(comissaoDaPessoa(alto, 'bruno').porPremio).toBe(1600);
+    const soma = conta(STRONIX, { medidas: TODAS, config: { ...VENDA, niveisMeta: 'soma' } });
+    expect(comissaoDaPessoa(soma, 'ana').premios.map((l) => [l.regraId, l.premio])).toEqual([['p1', 2000], ['p15', 3000], ['p2', 4000]]);
+    // A academia que só bate a Supermeta recebe 1,5% da Meta.
+    const ateSuper = medir({ super: { alvo: 250000, divisao: [] }, hiper: { alvo: 350000, divisao: [] } });
+    expect(premioDe(conta(STRONIX, { medidas: ateSuper }))).toBe(3000);
+  });
+
+  it('a base do próprio nível usa o alvo do nível da regra', () => {
+    expect(premioDe(conta([pct('ps', 1.5, 'super', 'alvo')], { medidas: TODAS }))).toBe(3750);
+    expect(premioDe(conta([pct('pm', 1, null, 'alvo')], { medidas: TODAS }))).toBe(2000);
+    expect(premioDaRegra(pct('ph', 2, 'hiper', 'alvo'), TODAS[0])).toBe(5800);
+  });
+
+  it('arredonda para baixo no centavo', () => {
+    // 1,5% de R$ 1.999,99 é R$ 29,99985.
+    expect(premioDaRegra(pct('p', 1.5, null), medir({}, 199999)[0])).toBe(2999);
+    // 0,07% de R$ 2.000,00 é R$ 1,40, sem erro de ponto flutuante.
+    expect(premioDaRegra(pct('p', 0.07, null), medir({}, 200000)[0])).toBe(140);
+  });
+
+  it('não paga no mês sem a meta, nem no mês em que a meta não usa o nível da regra', () => {
+    expect(conta(STRONIX, { medidas: [] }).pessoas).toEqual([]);
+    const soMeta = medir({});
+    expect(comissaoDaPessoa(conta([pct('ps', 1.5, 'super')], { medidas: soMeta }), 'ana').premios).toEqual([]);
+    expect(premioDaRegra(pct('ps', 1.5, 'super', 'alvo'), soMeta[0])).toBe(0);
+  });
+
+  it('a linha guarda a forma e o valor do mês, e o fechamento congela os dois', () => {
+    const ana = comissaoDaPessoa(conta([pct('p15', 1.5, 'super')], { medidas: TODAS }), 'ana');
+    expect(ana.premios[0]).toMatchObject({ premio: 3000, percentual: 1.5, percentualBase: 'alvoBase', baseNome: 'Meta', baseAlvo: 200000, nivelNome: 'Supermeta' });
+    const gravada = pessoaParaGravar({ mes: '2026-11', pessoa: ana, nome: 'Ana Souza', authUid: 'u-ana' });
+    expect(gravada.premios[0]).toMatchObject({ premio: 3000, percentual: 1.5, baseNome: 'Meta' });
+    expect(linhasDoExtrato(pessoaFechada('ana', gravada), () => '')[0].detalhe).toBe('Prêmio da equipe · Faturamento · Supermeta · 1,5% da Meta');
+  });
+
+  it('o painel da meta mostra o prêmio do mês de cada nível', () => {
+    const p = premiosDaMeta({ regras: STRONIX, config: VENDA, medida: TODAS[0] });
+    expect(p.niveis.map((n) => [n.nome, n.premio, n.paga])).toEqual([['Meta', 2000, false], ['Supermeta', 3000, false], ['Hipermeta', 4000, true]]);
   });
 });
 

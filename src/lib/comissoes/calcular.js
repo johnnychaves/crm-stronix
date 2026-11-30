@@ -177,13 +177,32 @@ export function dividirPremio(premio, feitos, rateio) {
 
 // Quem entra na divisão do prêmio: o que cada pessoa de "Para quem vale" fez na
 // meta (a regra sem pessoas vale para todos).
+// O prêmio da regra no mês, em centavos (spec 2026-11-30-premio-em-percentual-da-
+// meta): o fixo, ou o percentual do alvo da base na meta medida (o primeiro nível,
+// ou o próprio nível da regra), arredondado para baixo no centavo. Conta inteira:
+// o alvo vezes o percentual em centésimos, dividido por 10.000. Zero quando o mês
+// não tem a base.
+export function premioDaRegra(r, m) {
+  if (!r.percentual) return r.fixoCentavos || 0;
+  const nivelId = r.percentualBase === PERCENTUAL_BASE.ALVO ? (r.metaNivelId || NIVEL_META) : NIVEL_META;
+  const alvo = Number(trilhaDe(m || {}).find((n) => n.id === nivelId)?.alvo) || 0;
+  return Math.floor((alvo * Math.round(r.percentual * 100)) / 10000);
+}
+// O nível da base, com o alvo do mês, para o texto da linha e do "Como fica".
+export function baseDoPremio(r, m) {
+  if (!r.percentual) return null;
+  const nivelId = r.percentualBase === PERCENTUAL_BASE.ALVO ? (r.metaNivelId || NIVEL_META) : NIVEL_META;
+  const n = trilhaDe(m || {}).find((x) => x.id === nivelId);
+  return n ? { id: n.id, nome: n.nome, alvo: n.alvo } : null;
+}
+
 const feitosDoPremio = (m, r, nomes) => Object.entries(m.feitoPorPessoa || {})
   .filter(([userId]) => !r.pessoas.length || r.pessoas.includes(userId))
   .map(([userId, feito]) => ({ userId, feito: Number(feito) || 0, nome: nomes?.[userId] }));
 
 function linhasDePremio({ regras, medidas, config, planos, nomes }) {
   const soma = config?.niveisMeta === NIVEIS_META.SOMA;
-  const daEquipe = regras.filter((r) => r.tipo === TIPOS_REGRA.EQUIPE && r.fixoCentavos > 0)
+  const daEquipe = regras.filter((r) => r.tipo === TIPOS_REGRA.EQUIPE && (r.fixoCentavos > 0 || r.percentual > 0))
     .map((r) => ({ r, m: medidaDaRegra(medidas, r) }))
     .filter((x) => x.m);
   // O nível mais alto que a academia bateu entre as regras de prêmio de cada meta.
@@ -197,12 +216,18 @@ function linhasDePremio({ regras, medidas, config, planos, nomes }) {
     const i = nivelBatido(m, r);
     if (i < 0 || (!soma && i !== topo.get(m.id))) return;
     const n = trilhaDe(m)[i];
+    const premio = premioDaRegra(r, m);
+    if (premio <= 0) return;
+    const base = baseDoPremio(r, m);
     const feitos = feitosDoPremio(m, r, nomes);
     const feitoEquipe = feitos.filter((f) => f.feito > 0).reduce((s, f) => s + Math.round(f.feito), 0);
-    dividirPremio(r.fixoCentavos, feitos, r.rateio).filter((p) => p.valor > 0).forEach((p) => linhas.push({
+    dividirPremio(premio, feitos, r.rateio).filter((p) => p.valor > 0).forEach((p) => linhas.push({
       chave: `premio:${r.id}:${p.userId}`, userId: p.userId, regraId: r.id, nome: r.nome, metaId: m.id, metaTipo: m.tipo,
-      metaNome: nomeDaMeta(m, planos), nivelId: n.id, nivelNome: n.nome, premio: r.fixoCentavos, rateio: r.rateio,
+      metaNome: nomeDaMeta(m, planos), nivelId: n.id, nivelNome: n.nome, premio, rateio: r.rateio,
       feito: p.feito, feitoEquipe, valor: p.valor,
+      // O fechamento congela a forma do prêmio em percentual com o valor do mês.
+      percentual: r.percentual || null, percentualBase: r.percentual ? r.percentualBase : null,
+      baseNome: base?.nome || null, baseAlvo: base?.alvo ?? null,
     }));
   });
   return linhas;
@@ -213,7 +238,7 @@ function linhasDePremio({ regras, medidas, config, planos, nomes }) {
 // paga agora) e, quando algum paga, como o que paga se divide hoje, pessoa por
 // pessoa. Null quando a meta não tem regra de prêmio.
 export function premiosDaMeta({ regras, config, medida, nomes, planos }) {
-  const daMeta = (regras || []).filter((r) => r.tipo === TIPOS_REGRA.EQUIPE && r.fixoCentavos > 0 && medidaDaRegra([medida], r));
+  const daMeta = (regras || []).filter((r) => r.tipo === TIPOS_REGRA.EQUIPE && (r.fixoCentavos > 0 || r.percentual > 0) && medidaDaRegra([medida], r));
   if (!medida || !daMeta.length) return null;
   const linhas = linhasDePremio({ regras: daMeta, medidas: [medida], config, planos, nomes });
   const pagas = new Set(linhas.map((l) => l.regraId));
@@ -222,7 +247,7 @@ export function premiosDaMeta({ regras, config, medida, nomes, planos }) {
     if (!doNivel.length) return [];
     return [{
       id: n.id, nome: n.nome, alvo: n.alvo, batido: n.batido, paga: doNivel.some((r) => pagas.has(r.id)),
-      premio: doNivel.reduce((s, r) => s + r.fixoCentavos, 0), falta: Math.max(0, n.alvo - (Number(medida.feito) || 0)),
+      premio: doNivel.reduce((s, r) => s + premioDaRegra(r, medida), 0), falta: Math.max(0, n.alvo - (Number(medida.feito) || 0)),
     }];
   });
   const porPessoa = new Map();

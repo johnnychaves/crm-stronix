@@ -13,7 +13,7 @@ import { Anel } from '../settings/metas/metasGraficos.jsx';
 import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual.js';
 import { emptyBellText } from '../../lib/notifications.js';
 import { fmtBRL } from '../../lib/format.js';
-import { TIPOS_VENDA, metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from '../../lib/comissoes/regras.js';
+import { TIPOS_VENDA, formaDoPremioTexto, metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from '../../lib/comissoes/regras.js';
 import { monthText } from '../../lib/operacional/month.js';
 
 const TOM_DA_VARIACAO = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-white/70' };
@@ -218,7 +218,7 @@ export function InicioComissao({ comissao, nomeMes }) {
     ...premios.map((l) => ({
       chave: l.chave,
       titulo: 'Prêmio da equipe',
-      sub: `${l.nivelNome || 'Meta'} de ${(l.metaNome || 'meta').toLowerCase()} batida pela academia`,
+      sub: [`${l.nivelNome || 'Meta'} de ${(l.metaNome || 'meta').toLowerCase()} batida pela academia`, formaDoPremioTexto(l)].filter(Boolean).join(' · '),
       regras: parteDaEquipeTexto(l),
       valor: l.valor,
     })),

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
 import { regraLida } from '../comissoes/regras.js';
 import { medirMetas } from '../metas/medir.js';
-import { faltaParaExemplo, fraseDoExemplo, regraNoMes } from '../comissoes/exemplo.js';
+import { faltaParaExemplo, fraseDoExemplo, premioDoMes, regraNoMes } from '../comissoes/exemplo.js';
 
 const D = (y, m, d, h = 10) => new Date(y, m - 1, d, h);
 const AGORA = D(2026, 11, 20, 15);
@@ -122,5 +122,26 @@ describe('a meta individual no exemplo', () => {
   it('"só o que passou da meta" diz quando a pessoa ainda não passou', () => {
     const m = medir([{ userId: 'ana', alvo: 150000 }]);
     expect(txt(frase(individual({ percentualBase: 'excedente', pessoas: ['ana'] }), { medidas: m }).detalhe)).toBe('Ana Souza, com R$ 1.200,00 e parte de R$ 1.500,00, ainda não passou da meta.');
+  });
+});
+
+describe('o prêmio em percentual da meta no exemplo', () => {
+  const medidas = medirMetas({ metas: [{ id: 'm', tipo: 'faturamento', alvo: 4500000, divisao: [], niveis: { super: { alvo: 5200000, divisao: [] } } }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, niveis: NIVEIS });
+  const premio = (x) => r({ tipo: 'equipe', metaTipo: 'faturamento', metaNivelId: 'super', percentual: 1.5, ...x });
+  const doMes = (regra, x = {}) => premioDoMes(regra, { medidas, niveis: NIVEIS, mesTexto: 'novembro de 2026', ...x });
+
+  it('calcula o prêmio do mês aberto pela base', () => {
+    expect(faltaParaExemplo(premio({}))).toBeNull();
+    const m = doMes(premio({}));
+    expect(m.premio).toBe(67500);
+    expect(txt(m.texto)).toBe('1,5% da Meta de novembro de 2026 (R$ 45.000,00): prêmio de R$ 675,00.');
+    expect(txt(doMes(premio({ percentualBase: 'alvo' })).texto)).toBe('1,5% da Supermeta de novembro de 2026 (R$ 52.000,00): prêmio de R$ 780,00.');
+  });
+
+  it('sem a meta no mês, ou sem o nível, diz quando o prêmio sai', () => {
+    expect(doMes(premio({}), { medidas: [] })).toEqual({ premio: null, texto: 'O prêmio sai quando a meta de novembro de 2026 for montada.' });
+    const semSuper = medirMetas({ metas: [{ id: 'm', tipo: 'faturamento', alvo: 4500000, divisao: [] }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, niveis: NIVEIS });
+    expect(doMes(premio({ percentualBase: 'alvo' }), { medidas: semSuper })).toEqual({ premio: null, texto: 'A meta de novembro de 2026 não usa a Supermeta: o prêmio sai quando ela tiver esse nível.' });
+    expect(doMes(premio({}), { medidas: null }).premio).toBeNull();
   });
 });

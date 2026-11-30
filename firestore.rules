@@ -424,7 +424,10 @@ service cloud.firestore {
     // do prêmio em fixoCentavos, sem percentual, e o jeito de dividir em rateio,
     // que é null nos outros tipos. A regra por meta batida com percentual guarda
     // a base em percentualBase (spec 2026-11-30-meta-individual-na-comissao), null
-    // em todo o resto.
+    // em todo o resto. O prêmio paga o fixo (sem percentual nem base) ou um
+    // percentual da meta do mês (sem fixo), com a base 'alvoBase' (o primeiro
+    // nível) ou 'alvo' (o próprio nível), spec 2026-11-30-premio-em-percentual-
+    // da-meta. A regra por meta batida não aceita 'alvoBase'.
     match /artifacts/{appId}/public/data/stronix_comissao_regras/{id} {
       function regraDeComissaoOk(d) {
         return d.tenantId == appId
@@ -438,10 +441,12 @@ service cloud.firestore {
           && d.pessoas is list && d.pessoas.size() <= 200
           && (d.tipo == 'venda' || d.metaTipo in ['faturamento', 'receita', 'alunos', 'vendas_contrato'])
           && (d.metaNivelId == null || (d.tipo in ['meta', 'equipe'] && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))
-          && ((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual'] && d.fixoCentavos != null && d.percentual == null)
+          && ((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual']
+                && ((d.fixoCentavos != null && d.percentual == null) || (d.fixoCentavos == null && d.percentual != null)))
             || (d.tipo != 'equipe' && d.rateio == null))
           && ((d.tipo == 'meta' && d.percentual != null && d.percentualBase in ['feito', 'excedente', 'alvo'])
-            || ((d.tipo != 'meta' || d.percentual == null) && d.percentualBase == null))
+            || (d.tipo == 'equipe' && d.percentual != null && d.percentualBase in ['alvoBase', 'alvo'])
+            || ((d.tipo == 'venda' || d.percentual == null) && d.percentualBase == null))
           && d.atualizadoEm == request.time;
       }
       allow read: if inTenant(appId) && tenantActive(appId)

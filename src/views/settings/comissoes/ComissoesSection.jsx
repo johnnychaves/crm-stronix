@@ -144,7 +144,7 @@ function LinhaDaRegra({ regra, planos, usersList, niveis, aviso, onEditar }) {
         </div>
         {aviso && <p className="mt-1.5 text-[12.5px] text-amber-800 dark:text-amber-300">{aviso}</p>}
       </div>
-      <div className="num whitespace-nowrap text-right font-display text-[17px] font-bold text-foreground">{valorDaRegraTexto(regra)}</div>
+      <div className="num whitespace-nowrap text-right font-display text-[17px] font-bold text-foreground">{valorDaRegraTexto(regra, { niveis })}</div>
       <SettingsBtn onClick={onEditar} aria-label={`Editar ${regra.nome}`}>Editar</SettingsBtn>
     </li>
   );

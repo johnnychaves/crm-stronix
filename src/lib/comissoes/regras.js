@@ -11,7 +11,10 @@
 // academia, o valor do prêmio em `fixoCentavos`, o jeito de dividir em `rateio`
 // e "Para quem vale" em `pessoas`. Com a meta individual (spec
 // 2026-11-30-meta-individual-na-comissao), a regra por meta batida também tem
-// "Para quem vale" e, no percentual, a base (`percentualBase`).
+// "Para quem vale" e, no percentual, a base (`percentualBase`). O prêmio da
+// equipe em percentual da meta (spec 2026-11-30-premio-em-percentual-da-meta)
+// paga o fixo de antes ou um percentual da meta do mês, com a base 'alvoBase'
+// (o primeiro nível) ou 'alvo' (o próprio nível).
 import { parseValorBRL, valorToInput } from '../format.js';
 import { SALE_TYPES } from '../gerencial/scope.js';
 import { regraDeComissao } from '../contratosRegras.js';
@@ -26,7 +29,7 @@ export const CANCELADA = Object.freeze({ DESCONTAR: 'descontar', MANTER: 'manter
 export const NIVEIS_META = Object.freeze({ ALTO: 'alto', SOMA: 'soma' });
 export const NOME_MAX = 80;
 // Sobre o quê o percentual da regra por meta batida incide. Ausente é 'feito'.
-export const PERCENTUAL_BASE = Object.freeze({ FEITO: 'feito', EXCEDENTE: 'excedente', ALVO: 'alvo' });
+export const PERCENTUAL_BASE = Object.freeze({ FEITO: 'feito', EXCEDENTE: 'excedente', ALVO: 'alvo', ALVO_BASE: 'alvoBase' });
 export const BASES_PERCENTUAL = Object.freeze([
   { id: PERCENTUAL_BASE.FEITO, label: 'Tudo o que a pessoa fez', texto: 'do que fez' },
   { id: PERCENTUAL_BASE.EXCEDENTE, label: 'Só o que passou da meta', texto: 'do que passou da meta' },
@@ -36,6 +39,11 @@ const BASE_IDS = BASES_PERCENTUAL.map((b) => b.id);
 const baseLida = (x) => (BASE_IDS.includes(x) ? x : PERCENTUAL_BASE.FEITO);
 // "do que passou da meta", pela base (ausente é "do que fez").
 export const textoDaBase = (base) => BASES_PERCENTUAL.find((b) => b.id === baseLida(base)).texto;
+// A base do prêmio em percentual: o primeiro nível (o padrão) ou o próprio nível.
+export const BASES_PREMIO = Object.freeze([PERCENTUAL_BASE.ALVO_BASE, PERCENTUAL_BASE.ALVO]);
+const basePremioLida = (x) => (BASES_PREMIO.includes(x) ? x : PERCENTUAL_BASE.ALVO_BASE);
+// A base que a regra nova de cada tipo começa tendo.
+export const baseInicial = (tipo) => (tipo === TIPOS_REGRA.EQUIPE ? PERCENTUAL_BASE.ALVO_BASE : PERCENTUAL_BASE.FEITO);
 
 // Os tipos de venda do Gerencial (saleTypeOf), na ordem da gaveta.
 export const TIPOS_VENDA = Object.freeze([
@@ -85,7 +93,9 @@ export function regraLida(id, data) {
     metaNivelId: tipo !== TIPOS_REGRA.VENDA ? nivelLido(data?.metaNivelId) : null,
     rateio: tipo === TIPOS_REGRA.EQUIPE ? (data?.rateio === RATEIO.IGUAL ? RATEIO.IGUAL : RATEIO.PROPORCIONAL) : null,
     // Só a regra por meta batida com percentual tem base; a de antes vale 'feito'.
-    percentualBase: tipo === TIPOS_REGRA.META && percentualValido(data?.percentual) ? baseLida(data?.percentualBase) : null,
+    percentualBase: !percentualValido(data?.percentual) ? null
+      : tipo === TIPOS_REGRA.META ? baseLida(data?.percentualBase)
+        : tipo === TIPOS_REGRA.EQUIPE ? basePremioLida(data?.percentualBase) : null,
     origemPlanoId: data?.origemPlanoId || null,
   };
 }
@@ -115,9 +125,9 @@ export function rascunhoDaRegra(regra) {
     metaTipo: r.metaTipo || '',
     metaPlanoId: r.metaPlanoId || '',
     metaNivelId: r.metaNivelId || NIVEL_META,
-    metaValor: r.tipo === TIPOS_REGRA.META && r.percentual ? 'percentual' : 'fixo',
+    metaValor: (r.tipo === TIPOS_REGRA.META || r.tipo === TIPOS_REGRA.EQUIPE) && r.percentual ? 'percentual' : 'fixo',
     rateio: r.rateio === RATEIO.IGUAL ? RATEIO.IGUAL : RATEIO.PROPORCIONAL,
-    percentualBase: baseLida(r.percentualBase),
+    percentualBase: r.tipo === TIPOS_REGRA.EQUIPE ? basePremioLida(r.percentualBase) : baseLida(r.percentualBase),
     origemPlanoId: r.origemPlanoId || null,
   };
 }
@@ -160,8 +170,16 @@ export function problemaDaRegra(d, { niveis } = {}) {
   if (d.tipo === TIPOS_REGRA.EQUIPE) {
     const daMeta = problemaDaMetaDaRegra(d, niveis);
     if (daMeta) return daMeta;
-    const c = centavosDoCampo(d.fixo);
-    if (c == null || Number.isNaN(c)) return { field: 'fixo', message: 'Informe o valor do prêmio, em reais.' };
+    if (d.metaValor === 'percentual') {
+      if (!ehDinheiro(d.metaTipo)) return { field: 'metaValor', message: 'O percentual só vale nas metas em dinheiro.' };
+      const p = percentualDoCampo(d.percentual);
+      if (p == null) return { field: 'percentual', message: 'Informe o percentual da meta.' };
+      if (Number.isNaN(p)) return { field: 'percentual', message: 'O percentual vai de 0,01 a 100, com até duas casas.' };
+      if (!BASES_PREMIO.includes(d.percentualBase)) return { field: 'percentualBase', message: 'Escolha sobre qual nível o percentual incide.' };
+    } else {
+      const c = centavosDoCampo(d.fixo);
+      if (c == null || Number.isNaN(c)) return { field: 'fixo', message: 'Informe o valor do prêmio, em reais.' };
+    }
     if (!Object.values(RATEIO).includes(d.rateio)) return { field: 'rateio', message: 'Escolha como dividir o prêmio.' };
     if (d.pessoasModo === 'escolher' && !(d.pessoas || []).length) return SEM_PESSOA;
     return null;
@@ -198,16 +216,16 @@ export function regraParaGravar(d) {
   const tipo = TIPO_IDS.includes(d.tipo) ? d.tipo : TIPOS_REGRA.VENDA;
   const venda = tipo === TIPOS_REGRA.VENDA;
   const equipe = tipo === TIPOS_REGRA.EQUIPE;
-  const porPercentual = tipo === TIPOS_REGRA.META && d.metaValor === 'percentual';
+  const porPercentual = !venda && d.metaValor === 'percentual';
   const fixo = centavosDoCampo(d.fixo);
   const pct = percentualDoCampo(d.percentual);
   const tipos = TIPO_VENDA_IDS.filter((t) => (d.tiposVenda || []).includes(t));
   return {
     tipo,
     nome: d.nome.trim(),
-    // O prêmio é sempre um valor fixo; a regra por meta paga o fixo ou o percentual.
-    fixoCentavos: venda || equipe || d.metaValor !== 'percentual' ? fixo : null,
-    percentual: equipe ? null : venda || d.metaValor === 'percentual' ? pct : null,
+    // A regra por meta e o prêmio pagam o fixo ou o percentual; a venda, os dois.
+    fixoCentavos: venda || !porPercentual ? fixo : null,
+    percentual: venda || porPercentual ? pct : null,
     // Os quatro tipos marcados são o mesmo que todos.
     tiposVenda: venda && tipos.length < TIPO_VENDA_IDS.length ? tipos : [],
     contratos: venda && d.contratosModo === 'escolher' ? [...d.contratos] : [],
@@ -216,7 +234,7 @@ export function regraParaGravar(d) {
     metaPlanoId: !venda && d.metaTipo === VENDAS_CONTRATO ? d.metaPlanoId : null,
     metaNivelId: venda ? null : nivelLido(d.metaNivelId),
     rateio: equipe ? (d.rateio === RATEIO.IGUAL ? RATEIO.IGUAL : RATEIO.PROPORCIONAL) : null,
-    percentualBase: porPercentual ? baseLida(d.percentualBase) : null,
+    percentualBase: !porPercentual ? null : equipe ? basePremioLida(d.percentualBase) : baseLida(d.percentualBase),
     origemPlanoId: d.origemPlanoId || null,
   };
 }
@@ -227,10 +245,15 @@ export const reais = (centavos) => (centavos % 100 === 0
   : `R$ ${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const pctTexto = (p) => `${String(Math.round(p * 100) / 100).replace('.', ',')}%`;
 
+// O nível sobre o qual o prêmio em percentual incide: o primeiro nível (a Meta)
+// ou o próprio nível da regra, pelo nome da lista da academia.
+export const nivelDaBaseDoPremio = (r, niveis) => nomeDoNivel(niveis, r.percentualBase === PERCENTUAL_BASE.ALVO ? r.metaNivelId : NIVEL_META);
+
 // O valor à direita da lista: "R$ 30 + 2%", "5%", "R$ 350", "2% do que fez",
-// "1% do que passou da meta" ou "1% do valor da meta".
-export function valorDaRegraTexto(r) {
-  if (r.tipo === TIPOS_REGRA.EQUIPE) return reais(r.fixoCentavos || 0);
+// "1% do que passou da meta", "1% do valor da meta" ou, no prêmio em
+// percentual, "1,5% da Meta". `niveis` dá o nome do nível do prêmio.
+export function valorDaRegraTexto(r, { niveis = [] } = {}) {
+  if (r.tipo === TIPOS_REGRA.EQUIPE) return r.percentual ? `${pctTexto(r.percentual)} da ${nivelDaBaseDoPremio(r, niveis)}` : reais(r.fixoCentavos || 0);
   if (r.tipo === TIPOS_REGRA.META) return r.percentual ? `${pctTexto(r.percentual)} ${textoDaBase(r.percentualBase)}` : reais(r.fixoCentavos || 0);
   return [r.fixoCentavos ? reais(r.fixoCentavos) : null, r.percentual ? pctTexto(r.percentual) : null].filter(Boolean).join(' + ');
 }
@@ -365,6 +388,10 @@ export function metaDaLinhaTexto(l) {
 export function regraDaLinhaDeMetaTexto(l) {
   return l?.percentual ? `${l.nome} · ${pctTexto(l.percentual)} ${textoDaBase(l.percentualBase)}` : l?.nome || '';
 }
+
+// A forma do prêmio em percentual numa linha da conta: "1,5% da Meta". O prêmio
+// de valor fixo, e a linha de antes, não têm forma (null).
+export const formaDoPremioTexto = (l) => (l?.percentual ? `${pctTexto(l.percentual)} da ${l.baseNome || 'Meta'}` : null);
 
 // A migração da "Comissão por venda" dos contratos (feita uma vez, com a marca
 // migrado): cada contrato com valor vira a regra "Venda de <contrato>", com o

@@ -279,13 +279,19 @@ describe('o prêmio da equipe', () => {
 
   it('a lista mostra o prêmio com a meta, o nível e o jeito de dividir', async () => {
     leitura.niveis = [{ id: 'meta', nome: 'Meta' }, { id: 'nivel-s', nome: 'Supermeta' }];
-    leitura.regras = [regraLida('pe', { tipo: 'equipe', nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'nivel-s', fixoCentavos: 250000, rateio: 'proporcional' })];
+    leitura.regras = [
+      regraLida('pe', { tipo: 'equipe', nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'nivel-s', fixoCentavos: 250000, rateio: 'proporcional' }),
+      regraLida('pp', { tipo: 'equipe', nome: 'Prêmio em percentual', metaTipo: 'faturamento', metaNivelId: 'nivel-s', percentual: 1.5, percentualBase: 'alvo', rateio: 'igual' }),
+    ];
     leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [], niveis: { 'nivel-s': { alvo: 120, divisao: [] } } }];
     await montar();
     const linha = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Prêmio da Supermeta'));
     expect(linha.textContent).toContain('Prêmio da equipe');
     expect([...linha.querySelectorAll('span')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Faturamento', 'Supermeta', 'Proporcional ao que cada um fez']));
     expect(linha.textContent).toContain('R$ 2.500');
+    // O prêmio em percentual diz o percentual e o nível da base.
+    const emPct = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Prêmio em percentual'));
+    expect(emPct.textContent).toContain('1,5% da Supermeta');
     // A meta sem divisão vale para o prêmio: sem aviso.
     expect(linha.textContent).not.toContain('ninguém recebe');
   });
@@ -356,6 +362,36 @@ describe('o "Como fica" da gaveta', () => {
     await digitar(campo('Nome'), 'Meta individual da Ana');
     await clicar(botao('Salvar regra', gaveta()));
     expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ tipo: 'meta', percentual: 1, fixoCentavos: null, percentualBase: 'alvo', pessoas: ['a'] });
+  });
+
+  it('no prêmio em percentual da meta, a gaveta pede o percentual e a base, e o "Como fica" calcula o prêmio do mês', async () => {
+    leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 20000, divisao: [] }];
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Prêmio da equipe', gaveta()));
+    // Sem a meta, o percentual fica desligado.
+    expect(radio('Valor do prêmio', 'Percentual da meta da academia', gaveta()).disabled).toBe(true);
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await clicar(radio('Valor do prêmio', 'Percentual da meta da academia', gaveta()));
+    expect(radio('Sobre qual nível', 'Da Meta', gaveta()).getAttribute('aria-checked')).toBe('true');
+    expect(radio('Sobre qual nível', 'Do próprio nível', gaveta())).toBeTruthy();
+    await digitar(campo('Percentual da meta (%)'), '1,5');
+    // 1,5% de R$ 200: R$ 3,00, dividido entre Ana (R$ 300) e Bruno (R$ 100).
+    expect(texto()).toMatch(/1,5% da Meta de [a-zç]+ de \d{4} \(R\$ 200,00\): prêmio de R\$ 3,00\./);
+    expect(linhas()).toEqual(['Ana SouzaR$ 2,25', 'Fora da equipeR$ 0,75']);
+    await digitar(campo('Nome'), 'Prêmio da Meta');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ tipo: 'equipe', fixoCentavos: null, percentual: 1.5, percentualBase: 'alvoBase' });
+  });
+
+  it('no prêmio em percentual sem a meta no mês, o "Como fica" diz quando o prêmio sai', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Prêmio da equipe', gaveta()));
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await clicar(radio('Valor do prêmio', 'Percentual da meta da academia', gaveta()));
+    await digitar(campo('Percentual da meta (%)'), '2');
+    expect(texto()).toMatch(/O prêmio sai quando a meta de [a-zç]+ de \d{4} for montada\./);
   });
 
   it('no prêmio da equipe, a simulação fica no bloco e o mês diz quando a regra não pagaria nada', async () => {

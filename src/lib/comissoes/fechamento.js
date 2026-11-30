@@ -7,7 +7,7 @@
 import { getSafeDateOrNull } from '../dates.js';
 import { fmtBRL } from '../format.js';
 import { monthText } from '../operacional/month.js';
-import { metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from './regras.js';
+import { formaDoPremioTexto, metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from './regras.js';
 
 export const STATUS_FECHAMENTO = Object.freeze({ FECHADO: 'fechado', REABERTO: 'reaberto' });
 
@@ -111,7 +111,7 @@ const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinu
 export function linhasDoExtrato(pessoa, tipoDe) {
   return [
     ...lista(pessoa.premios).map((l) => ({
-      id: l.chave, origem: l.nome, detalhe: `Prêmio da equipe · ${metaDaLinhaTexto(l)}`, regras: parteDaEquipeTexto(l), valor: l.valor,
+      id: l.chave, origem: l.nome, detalhe: ['Prêmio da equipe', metaDaLinhaTexto(l), formaDoPremioTexto(l)].filter(Boolean).join(' · '), regras: parteDaEquipeTexto(l), valor: l.valor,
     })),
     ...pessoa.metas.map((l) => ({ id: l.chave, origem: l.nome, detalhe: metaDaLinhaTexto(l), regras: regraDaLinhaDeMetaTexto(l), valor: l.valor })),
     ...pessoa.vendas.map((l) => ({
