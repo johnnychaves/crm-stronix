@@ -104,6 +104,24 @@ O prêmio não vem de uma venda, então a venda cancelada depois do fechamento n
 
 As mudanças de regra são publicadas logo antes do merge. A versão do app de antes não grava regra nem fechamento com as chaves novas, então o merge vem logo depois da publicação. O teste de regras compara as chaves que o app grava com as que a regra aceita.
 
+## Exemplo na gaveta
+
+Pedido do Johnny em 29/11/2026, no mesmo PR: "conforme o gestor vai registrando as comissões, mostrar o exemplo do que vai sair de comissão mediante a configuração". Vale para os três tipos de regra.
+
+- **Onde:** o bloco "Como fica", no fim da gaveta. Ele muda a cada campo que o gestor mexe, antes de salvar, e diz que é uma simulação e que o valor final sai no fechamento do mês.
+- **1. Uma frase de exemplo:**
+  - **Por venda:** o primeiro contrato à venda do catálogo que gera comissão e passa nos filtros (tipo de venda e contratos), com o valor da venda e quanto a regra paga: "Uma matrícula nova do Clube+ Start, de R$ 1.308,00, paga R$ 95,40 (5% + R$ 30,00)." O tipo de venda é o primeiro marcado, ou a matrícula nova quando a regra vale para todos. No recebimento, a frase termina com "conforme as parcelas forem pagas". Sem contrato que passe: "Nenhum contrato à venda passa nesses filtros."
+  - **Por meta batida:** "Quem bater a parte dele na Supermeta de faturamento recebe R$ 300,00." No percentual, "recebe 2% do que fez", e, quando a meta do mês tem divisão, o exemplo de quem fez mais nela: "Ana Souza, com R$ 18.900,00, receberia R$ 378,00." Sem artigo antes do nome, porque o sistema não sabe o gênero de ninguém.
+  - **Prêmio da equipe:** a simulação do mockup, que divide o prêmio pelo que cada um fez no mês de agora, como se o nível tivesse sido batido.
+- **2. "Neste mês, com o que já foi feito até agora":**
+  - quanto esta regra sozinha pagaria a cada consultor e o total;
+  - pela mesma conta do `calcular.js` (o `calcularComissoes` só com a regra do rascunho), com os contratos, os títulos e as metas do mês aberto;
+  - no recebimento, pelo recebido.
+  - Quem não recebe nada não aparece. Sem ninguém: "Até agora, esta regra não pagaria nada em novembro." O desconto de cancelamento fica de fora, porque ele não é de uma regra.
+- **Antes de ter o que mostrar** (sem valor, ou sem a meta), o bloco diz o que falta.
+- **Acessibilidade:** o bloco não é região viva, para não repetir a cada tecla. Quem usa leitor de tela chega a ele pela navegação, logo depois dos campos.
+- **Dados:** só lê. Não há regra nova no Firestore.
+
 ## 6. Testes
 
 - **`comissoesCalcular.test.js`:**
@@ -122,7 +140,8 @@ As mudanças de regra são publicadas logo antes do merge. A versão do app de a
   - a gaveta com o tipo novo e a simulação;
   - a prévia com o prêmio;
   - a coluna na tabela do mês;
-  - o painel da meta com os prêmios por nível.
+  - o painel da meta com os prêmios por nível;
+  - o bloco "Como fica" da gaveta, nos três tipos de regra.
 
 ## Divisão em PRs
 

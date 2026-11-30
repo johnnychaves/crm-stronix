@@ -8,7 +8,9 @@
 // se escolhe embaixo dela, só entre os níveis cadastrados. O prêmio da equipe
 // (spec 2026-11-29-premio-da-equipe; mockup tela 1) escolhe a meta e o nível,
 // o valor do prêmio, como dividir e para quem vale, e simula a divisão com o
-// mês de agora. A validação e o que se grava moram em
+// mês de agora. No fim, o bloco "Como fica" mostra o exemplo do que a regra
+// paga e o que ela pagaria no mês aberto (src/lib/comissoes/exemplo.js). A
+// validação e o que se grava moram em
 // src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
 import { useMemo, useState } from 'react';
 import { ChartNoAxesColumn, Check, Equal } from 'lucide-react';
@@ -22,6 +24,7 @@ import {
   METAS_DA_REGRA, RATEIO, TIPOS_REGRA, TIPOS_VENDA, novoIdDeRegra, problemaDaRegra, rascunhoDaRegra, regraParaGravar,
 } from '../../../lib/comissoes/regras.js';
 import { excluirRegra, salvarRegra } from '../../../lib/comissoes/comissoesWrites.js';
+import { faltaParaExemplo, fraseDoExemplo, regraDoRascunho } from '../../../lib/comissoes/exemplo.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/ui/sheet.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
@@ -283,7 +286,52 @@ function Simulacao({ d, simular, nomes }) {
   );
 }
 
-function CamposEquipe({ d, set, planos, niveis, vendedores, errado, simular, nomes }) {
+// O "Como fica" (spec 2026-11-29-premio-da-equipe, "Exemplo na gaveta"): a frase
+// de exemplo e o que a regra sozinha pagaria no mês aberto, a cada campo, antes
+// de salvar. Não é região viva, para o leitor de tela não repetir a cada tecla.
+function ComoFica({ d, planos, niveis, nomes, config, simular, medidas, noMes, mesTexto }) {
+  const regra = useMemo(() => regraDoRascunho(d), [d]);
+  const falta = faltaParaExemplo(regra);
+  const equipe = d.tipo === TIPOS_REGRA.EQUIPE;
+  const frase = !falta && !equipe ? fraseDoExemplo(regra, { planos, config, medidas, niveis, nomes }) : null;
+  const doMes = useMemo(() => (!falta && noMes ? noMes(regra) : null), [falta, noMes, regra]);
+  return (
+    <Bloco titulo="Como fica">
+      <p className={cn(HINT, 'mt-0')}>É uma simulação com o que a academia tem hoje. O valor de verdade sai no fechamento do mês.</p>
+      {equipe ? <Simulacao d={d} simular={simular} nomes={nomes} /> : (
+        <div className="mt-3 rounded-[14px] border border-border bg-muted/60 px-3.5 py-3 text-[13px]">
+          <p className={falta ? 'text-muted-foreground' : 'text-foreground'}>{falta || frase.texto}</p>
+          {frase?.detalhe && <p className="mt-1 text-muted-foreground">{frase.detalhe}</p>}
+        </div>
+      )}
+      {!falta && (
+        <div className="mt-3 rounded-[14px] border border-border px-3.5 py-3 text-[13px]">
+          <h4 className="font-semibold text-foreground">Neste mês, com o que já foi feito até agora</h4>
+          {doMes == null && <p className="mt-1.5 text-muted-foreground">Calculando…</p>}
+          {doMes && !doMes.pessoas.length && <p className="mt-1.5 text-muted-foreground">Até agora, esta regra não pagaria nada em {mesTexto}.</p>}
+          {doMes?.pessoas.length > 0 && (
+            <>
+              <ul aria-label="O que a regra pagaria neste mês" className="mt-2 flex flex-col gap-1.5">
+                {doMes.pessoas.map((p) => (
+                  <li key={p.userId} className="flex items-baseline justify-between gap-3">
+                    <span className="truncate">{nomes?.[p.userId] || 'Fora da equipe'}</span>
+                    <b className="num whitespace-nowrap font-semibold text-foreground">{fmtBRL(p.valor / 100)}</b>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold text-foreground">
+                <span>Total</span>
+                <span className="num">{fmtBRL(doMes.total / 100)}</span>
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </Bloco>
+  );
+}
+
+function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
   const dica = (nivel) => `${nivel ? 'A lista mostra só os níveis cadastrados em Metas da academia. ' : ''}Vale o total da academia, então funciona também com a meta sem divisão.`;
   const opcoes = [
     [RATEIO.PROPORCIONAL, 'Proporcional ao que cada um fez', 'Quem fez mais leva mais', ChartNoAxesColumn],
@@ -316,7 +364,6 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado, simular, nom
             </RadioGroupOption>
           ))}
         </RadioGroup>
-        <Simulacao d={d} simular={simular} nomes={nomes} />
       </Bloco>
       <ParaQuemVale
         d={d}
@@ -330,8 +377,11 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado, simular, nom
 }
 
 // `simular(tipo, planoId)` mede a meta no mês de agora (o que cada um fez), para
-// a simulação do prêmio da equipe, e `nomes` dá o nome de cada pessoa.
-export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose, simular, nomes }) {
+// a simulação do prêmio da equipe, e `nomes` dá o nome de cada pessoa. Para o
+// "Como fica": `config` (quando a venda conta), `medidas` (as metas do mês aberto
+// medidas), `noMes(regra)` (o que a regra sozinha pagaria no mês, ou null
+// enquanto as leituras chegam) e `mesTexto`.
+export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose, simular, nomes, config, medidas, noMes, mesTexto }) {
   const toast = useToast();
   const novo = !regra;
   const [d, setD] = useState(() => rascunhoDaRegra(regra));
@@ -403,9 +453,10 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
           </Bloco>
           {d.tipo === TIPOS_REGRA.META && <CamposMeta d={d} set={set} planos={planos} niveis={niveis} errado={errado} />}
           {d.tipo === TIPOS_REGRA.EQUIPE && (
-            <CamposEquipe d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} simular={simular} nomes={nomes} />
+            <CamposEquipe d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />
           )}
           {d.tipo === TIPOS_REGRA.VENDA && <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
+          <ComoFica d={d} planos={planos} niveis={niveis} nomes={nomes} config={config} simular={simular} medidas={medidas} noMes={noMes} mesTexto={mesTexto} />
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
           <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>

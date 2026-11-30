@@ -37,8 +37,8 @@ Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
 const planos = [
-  { id: 'p1', name: 'Clube+ Start', geraComissao: true },
-  { id: 'p2', name: 'Flex', geraComissao: true },
+  { id: 'p1', name: 'Clube+ Start', geraComissao: true, value: 1308 },
+  { id: 'p2', name: 'Flex', geraComissao: true, value: 199 },
 ];
 const usersList = [{ id: 'a', name: 'Ana Souza', role: 'consultant' }];
 const appUser = { id: 'g1', name: 'Johnny', role: 'admin' };
@@ -288,6 +288,61 @@ describe('o prêmio da equipe', () => {
     expect(linha.textContent).toContain('R$ 2.500');
     // A meta sem divisão vale para o prêmio: sem aviso.
     expect(linha.textContent).not.toContain('ninguém recebe');
+  });
+});
+
+describe('o "Como fica" da gaveta', () => {
+  const INICIO = () => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), 1); };
+  const comoFica = () => [...gaveta().querySelectorAll('section')].find((x) => x.querySelector('h3')?.textContent === 'Como fica');
+  const texto = () => comoFica().textContent.replace(/\s/g, ' ');
+  const linhas = () => [...comoFica().querySelectorAll('ul[aria-label="O que a regra pagaria neste mês"] li')].map((li) => li.textContent.replace(/\s/g, ' '));
+  beforeEach(() => {
+    // Neste mês: Ana vendeu R$ 300 e Bruno, R$ 100 (o Bruno fica fora da equipe do teste).
+    leitura.contratos = [
+      { id: 'k1', leadId: 'l1', consultantId: 'a', planId: 'p1', value: 300, status: 'ativo', createdAt: INICIO(), startsAt: INICIO(), endsAt: new Date(2099, 0, 1) },
+      { id: 'k2', leadId: 'l2', consultantId: 'b', planId: 'p1', value: 100, status: 'ativo', createdAt: INICIO(), startsAt: INICIO(), endsAt: new Date(2099, 0, 1) },
+    ];
+  });
+
+  it('na regra por venda, a frase usa um contrato do catálogo e o mês mostra o que cada um receberia', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    expect(texto()).toContain('É uma simulação com o que a academia tem hoje. O valor de verdade sai no fechamento do mês.');
+    expect(texto()).toContain('Informe o valor fixo ou o percentual para ver o exemplo.');
+    await digitar(campo('Do valor vendido (%)'), '5');
+    await digitar(campo('Valor fixo (R$)'), '30');
+    expect(texto()).toContain('Uma matrícula nova do Clube+ Start, de R$ 1.308,00, paga R$ 95,40 (5% + R$ 30,00).');
+    expect(texto()).toContain('Neste mês, com o que já foi feito até agora');
+    // Ana: 5% de R$ 300 + R$ 30. Bruno: 5% de R$ 100 + R$ 30.
+    expect(linhas()).toEqual(['Ana SouzaR$ 45,00', 'Fora da equipeR$ 35,00']);
+    expect(texto()).toContain('TotalR$ 80,00');
+    // Não é região viva: não repete a cada tecla.
+    expect(comoFica().querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it('na regra por meta com percentual, dá o exemplo de quem fez mais na divisão do mês', async () => {
+    leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 20000, divisao: [{ userId: 'a', alvo: 20000 }] }];
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
+    expect(texto()).toContain('Escolha a meta para ver o exemplo.');
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await clicar(radio('Quanto paga', '% do que a pessoa fez', gaveta()));
+    await digitar(campo('Percentual (%)'), '2');
+    expect(texto()).toContain('Quem bater a parte dele na Meta de faturamento recebe 2% do que fez.');
+    expect(texto()).toContain('Ana Souza, com R$ 300,00, receberia R$ 6,00.');
+    expect(linhas()).toEqual(['Ana SouzaR$ 6,00']);
+  });
+
+  it('no prêmio da equipe, a simulação fica no bloco e o mês diz quando a regra não pagaria nada', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Prêmio da equipe', gaveta()));
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await digitar(campo('Valor do prêmio (R$)'), '1.000');
+    expect(texto()).toContain('Simulação com o mês de hoje');
+    // Sem a meta de faturamento no mês, a academia não bate o nível.
+    expect(texto()).toMatch(/Até agora, esta regra não pagaria nada em [a-zç]+ de \d{4}\./);
   });
 });
 

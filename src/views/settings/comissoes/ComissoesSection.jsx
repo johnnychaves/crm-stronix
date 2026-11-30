@@ -34,6 +34,7 @@ import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
 import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.jsx';
+import { regraNoMes } from '../../../lib/comissoes/exemplo.js';
 import { RegraGaveta } from './RegraGaveta.jsx';
 import { ComissoesMes } from './ComissoesMes.jsx';
 
@@ -159,12 +160,13 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
   // O mês da aba vai até o mês atual: o mês que ainda não começou não tem conta.
   const mesDaAba = filtros.mesMetas && filtros.mesMetas <= mes ? filtros.mesMetas : mes;
   const temMeta = (regras || []).some((r) => r.tipo === TIPOS_REGRA.META || r.tipo === TIPOS_REGRA.EQUIPE);
-  const { metas } = useMetasDoMes({ db, mes, active: listenersActive && temMeta });
+  // null fechado; { regra: null } é regra nova.
+  const [gaveta, setGaveta] = useState(null);
+  // As metas do mês: para o aviso das regras por meta e para o "Como fica" da gaveta.
+  const { metas } = useMetasDoMes({ db, mes, active: listenersActive && (temMeta || gaveta != null) });
   const { niveis } = useNiveisDaAcademia({ db, active: listenersActive });
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
   const pares = useMemo(() => sobreposicoes(regras || [], planos), [regras, planos]);
-  // null fechado; { regra: null } é regra nova.
-  const [gaveta, setGaveta] = useState(null);
   // A simulação do prêmio da equipe: o que cada um fez na meta no mês de agora,
   // medido na hora, com os títulos pagos só com a gaveta aberta.
   const { contratos } = useGeneralConfig();
@@ -175,6 +177,16 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
     [mes, agora, normalizados, titulos]
   );
   const nomes = useMemo(() => Object.fromEntries((usersList || []).map((u) => [u.id, u.name])), [usersList]);
+  // O "Como fica" da gaveta: as metas do mês medidas e a conta da regra sozinha
+  // no mês aberto (null enquanto as leituras chegam).
+  const medidas = useMemo(
+    () => (gaveta && metas != null && titulos != null ? medirMetas({ metas, mes, agora, contratos: normalizados, titulos, niveis }) : null),
+    [gaveta, metas, titulos, mes, agora, normalizados, niveis]
+  );
+  const noMes = useCallback(
+    (regra) => (medidas && config ? regraNoMes({ regra, config, contratos: normalizados, titulos, medidas, mes, agora, planos, nomes }) : null),
+    [medidas, config, normalizados, titulos, mes, agora, planos, nomes]
+  );
   const [erroMigracao, setErroMigracao] = useState(false);
 
   // A migração roda uma vez por montagem, quando a configuração chega sem a
@@ -293,6 +305,10 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
           appUser={appUser}
           simular={simular}
           nomes={nomes}
+          config={config}
+          medidas={medidas}
+          noMes={noMes}
+          mesTexto={mesTexto}
           onClose={() => setGaveta(null)}
         />
       )}

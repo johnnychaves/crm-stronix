@@ -61,3 +61,11 @@ Spec: `docs/superpowers/specs/2026-11-29-premio-da-equipe-design.md`. Mockup: `d
 - [x] `npm run lint && npm test && npm run verificar:sentry && npm run build`, também com `TZ=UTC`.
 - [x] `CLAUDE.md`: as seções Comissões e Metas da academia.
 - [x] Commit, push e PR para a `main`, com o trecho exato do `firestore.rules` no corpo.
+
+## Tarefa 5: o "Como fica" da gaveta (pedido do Johnny, 29/11/2026)
+
+Spec, seção "Exemplo na gaveta".
+
+- [x] Teste (`comissoesExemplo.test.js`): o que falta para o exemplo; a frase da regra por venda (filtros, plano fora da venda, plano sem comissão, recebimento) e da regra por meta (fixo, nível, percentual com quem fez mais na divisão); o que a regra sozinha pagaria no mês, sem os descontos, e o prêmio só com o nível batido.
+- [x] Teste (jsdom, `comissoesSection.behavior.test.js`): o bloco nos três tipos, sem região viva.
+- [x] Implementar `src/lib/comissoes/exemplo.js`, o bloco `ComoFica` na `RegraGaveta` e a leitura das metas e dos títulos do mês com a gaveta aberta na `ComissoesSection`.
