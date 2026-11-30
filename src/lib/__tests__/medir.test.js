@@ -49,6 +49,9 @@ describe('os tipos de meta', () => {
     expect(m.pessoas).toMatchObject([{ userId: 'bruno', alvo: 500000, feito: 298800 }, { userId: 'ana', alvo: 500000, feito: 60000 }]);
     expect(m.pct).toBeCloseTo(0.3588);
     expect(m.batida).toBe(false);
+    // O que cada pessoa fez, também fora da divisão (o prêmio da equipe divide por ele).
+    expect(m.feitoPorPessoa).toEqual({ ana: 60000, bruno: 298800 });
+    expect(um({ id: 'f', tipo: 'faturamento', alvo: 1, divisao: [] }).feitoPorPessoa).toEqual({ ana: 60000, bruno: 298800 });
   });
 
   it('receita: os títulos pagos do mês, pelo vendedor do contrato do título', () => {

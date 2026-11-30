@@ -13,7 +13,7 @@ import { Anel } from '../settings/metas/metasGraficos.jsx';
 import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual.js';
 import { emptyBellText } from '../../lib/notifications.js';
 import { fmtBRL } from '../../lib/format.js';
-import { TIPOS_VENDA, metaDaLinhaTexto } from '../../lib/comissoes/regras.js';
+import { TIPOS_VENDA, metaDaLinhaTexto, parteDaEquipeTexto } from '../../lib/comissoes/regras.js';
 import { monthText } from '../../lib/operacional/month.js';
 
 const TOM_DA_VARIACAO = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-white/70' };
@@ -197,9 +197,9 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // Uma parte da prévia numa linha, com o valor à direita: o painel é estreito, e
 // dois cartões lado a lado quebravam o valor em duas linhas.
-function Parte({ titulo, valor, detalhe }) {
+function Parte({ titulo, valor, detalhe, destaque = false }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-[14px] border border-white/12 bg-white/[0.08] px-4 py-3">
+    <div className={cn('flex items-center justify-between gap-3 rounded-[14px] border px-4 py-3', destaque ? 'border-amber-300/40 bg-amber-300/15' : 'border-white/12 bg-white/[0.08]')}>
       <div className="min-w-0">
         <p className="text-[12.5px] font-semibold text-white/70">{titulo}</p>
         <p className="text-[12.5px] text-white/75">{detalhe}</p>
@@ -211,7 +211,17 @@ function Parte({ titulo, valor, detalhe }) {
 
 export function InicioComissao({ comissao, nomeMes }) {
   const contado = useContagem(comissao.total);
+  const premios = comissao.premios || [];
+  // O prêmio inteiro de cada regra que pagou, para "Sua parte de R$ 2.500".
+  const premioInteiro = [...new Map(premios.map((l) => [l.regraId, l.premio || 0])).values()].reduce((s, v) => s + v, 0);
   const linhas = [
+    ...premios.map((l) => ({
+      chave: l.chave,
+      titulo: 'Prêmio da equipe',
+      sub: `${l.nivelNome || 'Meta'} de ${(l.metaNome || 'meta').toLowerCase()} batida pela academia`,
+      regras: parteDaEquipeTexto(l),
+      valor: l.valor,
+    })),
     ...comissao.metas.map((l) => ({ chave: l.chave, titulo: l.nome, sub: `Você bateu a sua parte: ${metaDaLinhaTexto(l)}`, regras: l.nome, valor: l.valor })),
     ...comissao.vendas.map((l) => ({
       chave: l.chave,
@@ -248,6 +258,9 @@ export function InicioComissao({ comissao, nomeMes }) {
           <div className="mt-4 flex flex-col gap-2.5">
             <Parte titulo="Por venda" valor={comissao.porVenda} detalhe={comissao.vendas.length ? plural(comissao.vendas.length, 'venda', 'vendas') : 'nenhuma venda ainda'} />
             <Parte titulo="Por meta batida" valor={comissao.porMeta} detalhe={comissao.metas.length ? plural(comissao.metas.length, 'meta batida', 'metas batidas') : 'nenhuma meta batida'} />
+            {premios.length > 0 && (
+              <Parte titulo="Prêmio da equipe" valor={comissao.porPremio} detalhe={`Sua parte de ${fmtBRL(premioInteiro / 100)}`} destaque />
+            )}
             {comissao.descontoTotal > 0 && (
               <Parte titulo="Descontos" valor={-comissao.descontoTotal} detalhe={plural(comissao.descontos.length, 'cancelamento', 'cancelamentos')} />
             )}

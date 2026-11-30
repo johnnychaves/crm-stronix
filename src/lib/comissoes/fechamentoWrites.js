@@ -6,7 +6,7 @@
 // console antes do merge.
 import { collection, doc, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, COMISSAO_FECHAMENTOS_PATH } from '../firebase.js';
-import { STATUS_FECHAMENTO, fechamentoParaGravar, pessoaParaGravar, pessoasDoFechamento } from './fechamento.js';
+import { STATUS_FECHAMENTO, chavesDoPremioQueFaltam, fechamentoParaGravar, pessoaParaGravar, pessoasDoFechamento } from './fechamento.js';
 
 const mesRef = (db, mes) => doc(db, 'artifacts', appId, 'public', 'data', COMISSAO_FECHAMENTOS_PATH, mes);
 const pessoasCol = (db, mes) => collection(db, 'artifacts', appId, 'public', 'data', COMISSAO_FECHAMENTOS_PATH, mes, 'pessoas');
@@ -39,12 +39,12 @@ export async function fecharMes({ db, mes, resultado, regras, config, vendedores
 export async function reabrirMes({ db, mes, motivo, appUser }) {
   const texto = String(motivo || '').trim();
   if (!texto) throw erro('sem-motivo', 'Escreva o motivo para reabrir o mês.');
-  const existentes = (await getDocs(pessoasCol(db, mes))).docs.map((d) => d.id);
+  const existentes = (await getDocs(pessoasCol(db, mes))).docs.map((d) => ({ id: d.id, data: d.data() }));
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(mesRef(db, mes));
     if (!snap.exists() || snap.data().status !== STATUS_FECHAMENTO.FECHADO) throw erro('nao-fechado', 'Este mês não está fechado.');
     const reabertura = { motivo: texto, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: new Date().toISOString() };
     tx.update(mesRef(db, mes), { status: STATUS_FECHAMENTO.REABERTO, reaberturas: [...(snap.data().reaberturas || []), reabertura] });
-    for (const id of existentes) tx.update(doc(pessoasCol(db, mes), id), { status: STATUS_FECHAMENTO.REABERTO });
+    for (const p of existentes) tx.update(doc(pessoasCol(db, mes), p.id), { status: STATUS_FECHAMENTO.REABERTO, ...chavesDoPremioQueFaltam(p.data) });
   });
 }

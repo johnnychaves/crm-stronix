@@ -134,6 +134,29 @@ describe('reabrir o mês', () => {
   });
 });
 
+describe('o prêmio da equipe no fechamento', () => {
+  it('a pessoa grava premios e porPremio, e a regra exige as duas chaves', async () => {
+    await fechar();
+    const ana = m.store.get(`${BASE}/2026-10/pessoas/ana`);
+    expect(ana).toMatchObject({ premios: [], porPremio: 0 });
+    expect(lista(PESSOA, 'hasOnly')).toEqual(expect.arrayContaining(['premios', 'porPremio']));
+    expect(lista(PESSOA, 'hasAll')).toEqual(expect.arrayContaining(['premios', 'porPremio']));
+    expect(PESSOA).toContain('request.resource.data.premios is list');
+    expect(PESSOA).toContain('request.resource.data.porPremio is number');
+  });
+
+  it('reabrir o documento de antes do prêmio completa as duas chaves vazias', async () => {
+    await fechar();
+    const { premios, porPremio, ...antigo } = m.store.get(`${BASE}/2026-10/pessoas/ana`);
+    expect([premios, porPremio]).toEqual([[], 0]);
+    m.store.set(`${BASE}/2026-10/pessoas/ana`, antigo);
+    await reabrirMes({ db: {}, mes: '2026-10', motivo: 'Erro', appUser });
+    const ana = m.store.get(`${BASE}/2026-10/pessoas/ana`);
+    expect(ana).toMatchObject({ status: 'reaberto', premios: [], porPremio: 0, total: 6000 });
+    expect(Object.keys(ana).sort()).toEqual(lista(PESSOA, 'hasOnly'));
+  });
+});
+
 describe('as regras do Firestore', () => {
   it('só o gestor grava, ninguém apaga, e o mês só o gestor lê', () => {
     for (const bloco of [MES, PESSOA]) {

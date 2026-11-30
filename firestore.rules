@@ -419,11 +419,14 @@ service cloud.firestore {
     // comissoesRules.test.js compara. Quem lê é da academia (o consultor vê a
     // prévia da comissão no PR 2), menos o professor. O gestor apaga. A regra por
     // meta batida guarda o nível em metaNivelId (spec 2026-11-29-niveis-de-meta),
-    // null na Meta; a regra por venda tem sempre null.
+    // null na Meta; a regra por venda tem sempre null. O prêmio da equipe (tipo
+    // 'equipe', spec 2026-11-29-premio-da-equipe) tem a meta e o nível, o valor
+    // do prêmio em fixoCentavos, sem percentual, e o jeito de dividir em rateio,
+    // que é null nos outros tipos.
     match /artifacts/{appId}/public/data/stronix_comissao_regras/{id} {
       function regraDeComissaoOk(d) {
         return d.tenantId == appId
-          && d.tipo in ['venda', 'meta']
+          && d.tipo in ['venda', 'meta', 'equipe']
           && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
           && (d.fixoCentavos == null || (d.fixoCentavos is int && d.fixoCentavos > 0))
           && (d.percentual == null || (d.percentual is number && d.percentual > 0 && d.percentual <= 100))
@@ -432,7 +435,9 @@ service cloud.firestore {
           && d.contratos is list && d.contratos.size() <= 200
           && d.pessoas is list && d.pessoas.size() <= 200
           && (d.tipo == 'venda' || d.metaTipo in ['faturamento', 'receita', 'alunos', 'vendas_contrato'])
-          && (d.metaNivelId == null || (d.tipo == 'meta' && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))
+          && (d.metaNivelId == null || (d.tipo in ['meta', 'equipe'] && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))
+          && ((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual'] && d.fixoCentavos != null && d.percentual == null)
+            || (d.tipo != 'equipe' && d.rateio == null))
           && d.atualizadoEm == request.time;
       }
       allow read: if inTenant(appId) && tenantActive(appId)
@@ -440,8 +445,8 @@ service cloud.firestore {
         && !isProfessor(appId);
       allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
         && regraDeComissaoOk(request.resource.data);
       allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
@@ -490,13 +495,15 @@ service cloud.firestore {
           || (!isProfessor(appId) && (resource == null || resource.data.get('authUid', null) == request.auth.uid)));
       allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'descontos', 'porVenda', 'porMeta', 'descontoTotal', 'total', 'fechadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'descontos', 'porVenda', 'porMeta', 'descontoTotal', 'total', 'fechadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
         && request.resource.data.tenantId == appId
         && request.resource.data.mes == mes
         && request.resource.data.userId == userId
         && request.resource.data.vendas is list
         && request.resource.data.metas is list
+        && request.resource.data.premios is list
+        && request.resource.data.porPremio is number
         && request.resource.data.descontos is list
         && request.resource.data.total is number
         && ((request.resource.data.status == 'fechado'

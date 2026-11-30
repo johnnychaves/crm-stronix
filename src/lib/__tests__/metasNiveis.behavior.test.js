@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({ porMes: {}, niveis: [], emUso: new Set() }));
 vi.mock('../metas/metasWrites.js', () => ({ salvarMeta: vi.fn(async () => {}), copiarMesAnterior: vi.fn(async () => {}) }));
 vi.mock('../metas/niveisWrites.js', () => ({ lerNiveisEmUso: vi.fn(async () => m.emUso), salvarNiveis: vi.fn(async () => {}) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis, carregado: true, erro: false }) }));
+vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: [], erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),

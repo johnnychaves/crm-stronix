@@ -15,19 +15,17 @@ import { regraLida } from '../comissoes/regras.js';
 import { readScreenParams } from '../screenParams.js';
 
 const AGORA = new Date(2026, 10, 20, 15);
+regrasDoTeste.push(
+  regraLida('nova', { tipo: 'venda', nome: 'Matrícula nova', percentual: 5, tiposVenda: ['nova'] }),
+  regraLida('meta', { tipo: 'meta', nome: 'Bateu o faturamento', metaTipo: 'faturamento', fixoCentavos: 35000 }),
+);
 const leitura = vi.hoisted(() => ({ metas: [] }));
 vi.mock('../comissoes/comissoesWrites.js', () => ({
   salvarRegra: vi.fn(), excluirRegra: vi.fn(), gravarConfigComissoes: vi.fn(async () => {}), migrarComissaoDosContratos: vi.fn(async () => 0),
 }));
+const regrasDoTeste = vi.hoisted(() => []);
 vi.mock('../../hooks/useComissoes.js', () => ({
-  useComissoes: () => ({
-    config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true },
-    regras: [
-      regraLida('nova', { tipo: 'venda', nome: 'Matrícula nova', percentual: 5, tiposVenda: ['nova'] }),
-      regraLida('meta', { tipo: 'meta', nome: 'Bateu o faturamento', metaTipo: 'faturamento', fixoCentavos: 35000 }),
-    ],
-    erro: false,
-  }),
+  useComissoes: () => ({ config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: regrasDoTeste, erro: false }),
 }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
@@ -106,6 +104,23 @@ describe('aba do mês de Comissões', () => {
       ['Equipe', '1', 'R$ 40,00', '—', '—', 'R$ 40,00'],
     ]);
     expect(botao('Mês seguinte').disabled).toBe(false);
+  });
+
+  it('com regra de prêmio da equipe, a tabela ganha a coluna do prêmio', async () => {
+    regrasDoTeste.push(regraLida('pe', { tipo: 'equipe', nome: 'Prêmio', metaTipo: 'faturamento', fixoCentavos: 100000, rateio: 'igual' }));
+    try {
+      await montar('/acad/configuracoes/comissoes?aba=mes');
+      expect([...document.querySelectorAll('thead th')].map((th) => th.textContent)).toContain('Prêmio da equipe');
+      // A academia fez R$ 1.800 contra R$ 1.000: o prêmio de R$ 1.000 dividido igual entre Ana e Bruno.
+      expect(linhas()).toEqual([
+        ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', 'R$ 500,00', '—', 'R$ 910,00'],
+        ['Bruno Lima', '1', 'R$ 30,00', '—', 'R$ 500,00', '—', 'R$ 530,00'],
+        ['Carla Dias', '—', '—', '—', '—', '—', '—'],
+        ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', 'R$ 1.000,00', '—', 'R$ 1.440,00'],
+      ]);
+    } finally {
+      regrasDoTeste.pop();
+    }
   });
 
   it('a aba Regras é o padrão, e a aba mora no endereço', async () => {

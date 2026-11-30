@@ -83,7 +83,7 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     expect(lista(REGRAS, 'hasOnly')).toEqual(lista(REGRAS, 'hasAll'));
     expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
     expect(w.data).toMatchObject({ tenantId: 'acad', atualizadoPorId: 'g1', atualizadoEm: 'SERVIDOR', tipo: 'venda', percentual: 5 });
-    for (const trecho of ['d.tenantId == appId', "d.tipo in ['venda', 'meta']", 'd.atualizadoEm == request.time', 'd.fixoCentavos != null || d.percentual != null']) {
+    for (const trecho of ['d.tenantId == appId', "d.tipo in ['venda', 'meta', 'equipe']", 'd.atualizadoEm == request.time', 'd.fixoCentavos != null || d.percentual != null']) {
       expect(REGRAS, trecho).toContain(trecho);
     }
   });
@@ -95,7 +95,20 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
     expect(w.data.metaNivelId).toBe('nivel-ab12cd');
     expect(lista(REGRAS, 'hasOnly')).toContain('metaNivelId');
-    expect(REGRAS).toContain("(d.metaNivelId == null || (d.tipo == 'meta' && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))");
+    expect(REGRAS).toContain("(d.metaNivelId == null || (d.tipo in ['meta', 'equipe'] && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))");
+  });
+
+  it('o prêmio da equipe grava o rateio e o prêmio no fixo, sem percentual, e a regra confere isso', async () => {
+    const premio = regraParaGravar({ ...rascunhoDaRegra({ tipo: 'equipe' }), nome: 'Prêmio', metaTipo: 'faturamento', fixo: '2500', metaNivelId: 'nivel-ab12cd', rateio: 'igual' });
+    await salvarRegra({ db: {}, id: 'p1', regra: premio, appUser });
+    const w = m.writes.at(-1);
+    expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
+    expect(lista(REGRAS, 'hasAll')).toContain('rateio');
+    expect(w.data).toMatchObject({ tipo: 'equipe', fixoCentavos: 250000, percentual: null, rateio: 'igual', metaNivelId: 'nivel-ab12cd' });
+    expect(REGRAS).toContain("((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual'] && d.fixoCentavos != null && d.percentual == null)");
+    expect(REGRAS).toContain("|| (d.tipo != 'equipe' && d.rateio == null))");
+    // A regra por venda grava rateio null.
+    expect(venda.rateio).toBeNull();
   });
 
   it('excluir apaga o documento', async () => {

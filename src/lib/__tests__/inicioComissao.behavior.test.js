@@ -85,6 +85,19 @@ describe('a prévia da comissão no Início', () => {
     expect(texto()).not.toContain('Paulo Reis');
   });
 
+  it('o prêmio da equipe entra no painel e no "De onde vem", com quanto do que a equipe fez veio da pessoa', async () => {
+    const premio = regraLida('pe', { tipo: 'equipe', nome: 'Prêmio do faturamento', metaTipo: 'faturamento', fixoCentavos: 100000, rateio: 'proporcional' });
+    m.comissoes = { config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: [premio], erro: false };
+    // A academia fez R$ 4.800 contra a meta de R$ 3.000, sem divisão: Ana fez R$ 1.800 e Bruno, R$ 3.000.
+    m.metas = [{ id: 'mf', tipo: 'faturamento', alvo: 300000, divisao: [] }];
+    await montar(ana);
+    // R$ 1.000 × 1.800 / 4.800 = R$ 375.
+    expect(previa().querySelector('.sr-only').textContent).toBe('R$ 375,00');
+    expect(previa().textContent).toContain('Prêmio da equipeSua parte de R$ 1.000,00R$ 375,00');
+    const linhas = [...document.querySelectorAll('[aria-labelledby="inicio-comissao-de-onde"] tbody tr')].map((tr) => tr.textContent);
+    expect(linhas).toEqual(['Prêmio da equipeMeta de faturamento batida pela academia38% do que a equipe vendeuR$ 375,00']);
+  });
+
   it('sem venda com comissão, a prévia mostra zero e diz isso', async () => {
     m.comissoes = { config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: [REGRAS[0]], erro: false };
     await montar({ ...ana, id: 'carla' });

@@ -12,6 +12,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { regraLida } from '../comissoes/regras.js';
 
 const grava = vi.hoisted(() => ({
@@ -20,10 +21,11 @@ const grava = vi.hoisted(() => ({
   gravarConfigComissoes: vi.fn(async () => {}),
   migrarComissaoDosContratos: vi.fn(async () => 0),
 }));
-const leitura = vi.hoisted(() => ({ config: null, regras: null, metas: [], niveis: null }));
+const leitura = vi.hoisted(() => ({ config: null, regras: null, metas: [], niveis: null, contratos: [] }));
 vi.mock('../comissoes/comissoesWrites.js', () => grava);
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: leitura.config, regras: leitura.regras, erro: false }) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
+vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({
   useNiveisDaAcademia: () => ({ niveis: leitura.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }),
 }));
@@ -35,8 +37,8 @@ Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
 const planos = [
-  { id: 'p1', name: 'Clube+ Start', geraComissao: true },
-  { id: 'p2', name: 'Flex', geraComissao: true },
+  { id: 'p1', name: 'Clube+ Start', geraComissao: true, value: 1308 },
+  { id: 'p2', name: 'Flex', geraComissao: true, value: 199 },
 ];
 const usersList = [{ id: 'a', name: 'Ana Souza', role: 'consultant' }];
 const appUser = { id: 'g1', name: 'Johnny', role: 'admin' };
@@ -52,16 +54,17 @@ async function montar() {
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/comissoes'] }, h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList }))));
+    root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/comissoes'] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { contratos: leitura.contratos } }, h(ComissoesSection, { db: {}, appUser, planos, usersList })))));
   });
 }
-const remontar = async () => { await act(async () => { root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/comissoes'] }, h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser, planos, usersList })))); }); };
+const remontar = async () => { await act(async () => { root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/comissoes'] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { contratos: leitura.contratos } }, h(ComissoesSection, { db: {}, appUser, planos, usersList }))))); }); };
 beforeEach(() => {
   avisos = [];
   leitura.config = CONFIG;
   leitura.regras = [];
   leitura.metas = [];
   leitura.niveis = null;
+  leitura.contratos = [];
   vi.spyOn(console, 'error').mockImplementation((...a) => { avisos.push(a.map(String).join(' ')); });
   vi.spyOn(console, 'warn').mockImplementation((...a) => { avisos.push(`aviso: ${a.map(String).join(' ')}`); });
 });
@@ -148,7 +151,7 @@ describe('gaveta da regra', () => {
     expect(id).toMatch(/^regra-/);
     expect(regra).toEqual({
       tipo: 'venda', nome: 'Renovação do Start', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, origemPlanoId: null,
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, rateio: null, origemPlanoId: null,
     });
     expect(gaveta()).toBeNull();
   });
@@ -230,6 +233,116 @@ describe('os níveis de meta', () => {
     const linha = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Supermeta do faturamento'));
     expect([...linha.querySelectorAll('span')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Faturamento', 'Supermeta', 'parte de cada um']));
     expect(linha.textContent).toMatch(/não tem a Supermeta, então ninguém recebe\./);
+  });
+});
+
+describe('o prêmio da equipe', () => {
+  // O primeiro instante do mês de agora: a venda nunca fica depois de agora.
+  const INICIO = () => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), 1); };
+
+  it('a gaveta pede a meta, o valor e como dividir, simula com o mês de hoje e grava o prêmio', async () => {
+    // Neste mês: Ana vendeu R$ 300 e Bruno, R$ 100 (o Bruno fica fora da equipe do teste).
+    leitura.contratos = [
+      { id: 'k1', leadId: 'l1', consultantId: 'a', planId: 'p1', value: 300, status: 'ativo', createdAt: INICIO(), startsAt: INICIO(), endsAt: new Date(2099, 0, 1) },
+      { id: 'k2', leadId: 'l2', consultantId: 'b', planId: 'p1', value: 100, status: 'ativo', createdAt: INICIO(), startsAt: INICIO(), endsAt: new Date(2099, 0, 1) },
+    ];
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Prêmio da equipe', gaveta()));
+    expect(gaveta().textContent).toContain('Quando a academia bate a meta, um valor é dividido entre os consultores.');
+    expect(gaveta().textContent).toContain('Escolha a meta para simular.');
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    expect(gaveta().textContent).toContain('Vale o total da academia, então funciona também com a meta sem divisão.');
+    expect(gaveta().textContent).toContain('Informe o valor do prêmio para simular.');
+    await digitar(campo('Valor do prêmio (R$)'), '1.000');
+    const simulacao = () => [...gaveta().querySelectorAll('li')].map((li) => li.textContent.replace(/\s/g, ' '));
+    expect(gaveta().textContent).toMatch(/a equipe vendeu R\$\s?400,00/);
+    expect(simulacao()).toEqual([expect.stringMatching(/^Ana Souza.*750,00$/), expect.stringMatching(/^Fora da equipe.*250,00$/)]);
+    expect(radio('Como dividir', 'Proporcional ao que cada um fezQuem fez mais leva mais', gaveta()).getAttribute('aria-checked')).toBe('true');
+    await clicar(radio('Como dividir', 'Igual entre todosTodos que fizeram levam o mesmo', gaveta()));
+    expect(simulacao()).toEqual([expect.stringMatching(/500,00$/), expect.stringMatching(/500,00$/)]);
+    await digitar(campo('Nome'), 'Prêmio do faturamento');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(grava.salvarRegra.mock.calls[0][0].regra).toMatchObject({ tipo: 'equipe', metaTipo: 'faturamento', fixoCentavos: 100000, percentual: null, rateio: 'igual', pessoas: [] });
+  });
+
+  it('sem o valor do prêmio, a gaveta não salva', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Prêmio da equipe', gaveta()));
+    await clicar(radio('Qual meta', 'Receita', gaveta()));
+    await digitar(campo('Nome'), 'Prêmio');
+    await clicar(botao('Salvar regra', gaveta()));
+    expect(status()).toBe('Informe o valor do prêmio, em reais.');
+    expect(grava.salvarRegra).not.toHaveBeenCalled();
+  });
+
+  it('a lista mostra o prêmio com a meta, o nível e o jeito de dividir', async () => {
+    leitura.niveis = [{ id: 'meta', nome: 'Meta' }, { id: 'nivel-s', nome: 'Supermeta' }];
+    leitura.regras = [regraLida('pe', { tipo: 'equipe', nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'nivel-s', fixoCentavos: 250000, rateio: 'proporcional' })];
+    leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [], niveis: { 'nivel-s': { alvo: 120, divisao: [] } } }];
+    await montar();
+    const linha = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Prêmio da Supermeta'));
+    expect(linha.textContent).toContain('Prêmio da equipe');
+    expect([...linha.querySelectorAll('span')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Faturamento', 'Supermeta', 'Proporcional ao que cada um fez']));
+    expect(linha.textContent).toContain('R$ 2.500');
+    // A meta sem divisão vale para o prêmio: sem aviso.
+    expect(linha.textContent).not.toContain('ninguém recebe');
+  });
+});
+
+describe('o "Como fica" da gaveta', () => {
+  const INICIO = () => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), 1); };
+  const comoFica = () => [...gaveta().querySelectorAll('section')].find((x) => x.querySelector('h3')?.textContent === 'Como fica');
+  const texto = () => comoFica().textContent.replace(/\s/g, ' ');
+  const linhas = () => [...comoFica().querySelectorAll('ul[aria-label="O que a regra pagaria neste mês"] li')].map((li) => li.textContent.replace(/\s/g, ' '));
+  beforeEach(() => {
+    // Neste mês: Ana vendeu R$ 300 e Bruno, R$ 100 (o Bruno fica fora da equipe do teste).
+    leitura.contratos = [
+      { id: 'k1', leadId: 'l1', consultantId: 'a', planId: 'p1', value: 300, status: 'ativo', createdAt: INICIO(), startsAt: INICIO(), endsAt: new Date(2099, 0, 1) },
+      { id: 'k2', leadId: 'l2', consultantId: 'b', planId: 'p1', value: 100, status: 'ativo', createdAt: INICIO(), startsAt: INICIO(), endsAt: new Date(2099, 0, 1) },
+    ];
+  });
+
+  it('na regra por venda, a frase usa um contrato do catálogo e o mês mostra o que cada um receberia', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    expect(texto()).toContain('É uma simulação com o que a academia tem hoje. O valor de verdade sai no fechamento do mês.');
+    expect(texto()).toContain('Informe o valor fixo ou o percentual para ver o exemplo.');
+    await digitar(campo('Do valor vendido (%)'), '5');
+    await digitar(campo('Valor fixo (R$)'), '30');
+    expect(texto()).toContain('Uma matrícula nova do Clube+ Start, de R$ 1.308,00, paga R$ 95,40 (5% + R$ 30,00).');
+    expect(texto()).toContain('Neste mês, com o que já foi feito até agora');
+    // Ana: 5% de R$ 300 + R$ 30. Bruno: 5% de R$ 100 + R$ 30.
+    expect(linhas()).toEqual(['Ana SouzaR$ 45,00', 'Fora da equipeR$ 35,00']);
+    expect(texto()).toContain('TotalR$ 80,00');
+    // Não é região viva: não repete a cada tecla.
+    expect(comoFica().querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it('na regra por meta com percentual, dá o exemplo de quem fez mais na divisão do mês', async () => {
+    leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 20000, divisao: [{ userId: 'a', alvo: 20000 }] }];
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Por meta batida', gaveta()));
+    expect(texto()).toContain('Escolha a meta para ver o exemplo.');
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await clicar(radio('Quanto paga', '% do que a pessoa fez', gaveta()));
+    await digitar(campo('Percentual (%)'), '2');
+    expect(texto()).toContain('Quem bater a parte dele na Meta de faturamento recebe 2% do que fez.');
+    expect(texto()).toContain('Ana Souza, com R$ 300,00, receberia R$ 6,00.');
+    expect(linhas()).toEqual(['Ana SouzaR$ 6,00']);
+  });
+
+  it('no prêmio da equipe, a simulação fica no bloco e o mês diz quando a regra não pagaria nada', async () => {
+    await montar();
+    await clicar(botao('Nova regra'));
+    await clicar(radio('Tipo de regra', 'Prêmio da equipe', gaveta()));
+    await clicar(radio('Qual meta', 'Faturamento', gaveta()));
+    await digitar(campo('Valor do prêmio (R$)'), '1.000');
+    expect(texto()).toContain('Simulação com o mês de hoje');
+    // Sem a meta de faturamento no mês, a academia não bate o nível.
+    expect(texto()).toMatch(/Até agora, esta regra não pagaria nada em [a-zç]+ de \d{4}\./);
   });
 });
 

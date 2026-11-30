@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { regraLida } from '../comissoes/regras.js';
 
 const SO_A_META = [{ id: 'meta', nome: 'Meta' }];
 const m = vi.hoisted(() => ({ porMes: {}, titulos: [], niveis: null }));
@@ -19,6 +20,7 @@ vi.mock('../metas/metasWrites.js', () => ({ salvarMeta: vi.fn(async () => {}), c
 vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),
 }));
+vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => m.comissoes || { config: null, regras: [], erro: false } }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: ({ active }) => (active ? m.titulos : null) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 const { MetasSection } = await import('../../views/settings/metas/MetasSection.jsx');
@@ -65,6 +67,7 @@ afterEach(async () => {
   m.porMes = {};
   m.titulos = [];
   m.niveis = null;
+  m.comissoes = null;
 });
 
 const lista = () => document.body.querySelector('ul[aria-label="Metas do mês"]');
@@ -156,5 +159,34 @@ describe('o acompanhamento das metas', () => {
     expect(ranking[1]).toContain('Ana Souza');
     expect(ranking[1]).toMatch(/faltam R\$\s?400,00 para a Meta/);
     expect(painel().className).not.toContain('metas-brilho');
+  });
+
+  it('com prêmio da equipe: um cartão por nível com prêmio e como o prêmio se divide hoje', async () => {
+    m.niveis = [...SO_A_META, { id: 'super', nome: 'Supermeta' }];
+    m.comissoes = {
+      config: { quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: true },
+      regras: [
+        regraLida('pm', { tipo: 'equipe', nome: 'Prêmio da Meta', metaTipo: 'faturamento', fixoCentavos: 50000, rateio: 'proporcional' }),
+        regraLida('ps', { tipo: 'equipe', nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'super', fixoCentavos: 100000, rateio: 'proporcional' }),
+      ],
+      erro: false,
+    };
+    // Feito: R$ 3.588 contra a Meta de R$ 3.000 (batida) e a Supermeta de R$ 3.600.
+    m.porMes['2026-11'] = [{ ...fat, alvo: 300000, divisao: [], niveis: { super: { alvo: 360000, divisao: [] } } }];
+    await montar();
+    const cartoes = [...painel().querySelectorAll('ul[aria-label="Prêmio da equipe por nível"] li')].map((li) => li.textContent);
+    expect(cartoes[0]).toMatch(/Meta · R\$\s?3\.000,00R\$\s?500,00✓ Batida, vale/);
+    expect(cartoes[1]).toMatch(/Supermeta · R\$\s?3\.600,00R\$\s?1\.000,00Faltam R\$\s?12,00/);
+    expect(painel().textContent).toMatch(/Como os R\$\s?500,00 da Meta se dividem hoje/);
+    // R$ 500 × 2.988 / 3.588 = R$ 416,38 e o centavo que sobra vai para quem fez mais.
+    const divisao = [...painel().querySelectorAll('ul[aria-label="Divisão do prêmio da equipe"] li')].map((li) => li.textContent);
+    expect(divisao[0]).toMatch(/Bruno LimaR\$\s?416,39 · 83%/);
+    expect(divisao[1]).toMatch(/Ana SouzaR\$\s?83,61 · 17%/);
+  });
+
+  it('sem regra de prêmio, o painel não mostra o bloco do prêmio', async () => {
+    m.porMes['2026-11'] = [fat];
+    await montar();
+    expect(painel().textContent).not.toContain('Prêmio da equipe');
   });
 });
