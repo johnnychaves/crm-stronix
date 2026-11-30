@@ -9,7 +9,7 @@
 // entra, os níveis e junto com as outras regras.
 import { describe, expect, it } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
-import { calcularComissoes, comissaoDaPessoa, dividirPremio, premioDaRegra, premiosDaMeta } from '../comissoes/calcular.js';
+import { baseDoPremio, calcularComissoes, comissaoDaPessoa, dividirPremio, premioDaRegra, premiosDaMeta } from '../comissoes/calcular.js';
 import { regraLida } from '../comissoes/regras.js';
 import { medirMetas } from '../metas/medir.js';
 import { linhasDoExtrato, pessoaFechada, pessoaParaGravar } from '../comissoes/fechamento.js';
@@ -284,6 +284,16 @@ describe('o prêmio da equipe em percentual da meta', () => {
     const soMeta = medir({});
     expect(comissaoDaPessoa(conta([pct('ps', 1.5, 'super')], { medidas: soMeta }), 'ana').premios).toEqual([]);
     expect(premioDaRegra(pct('ps', 1.5, 'super', 'alvo'), soMeta[0])).toBe(0);
+  });
+
+  it('o percentual só vale em meta em dinheiro, como na regra por meta batida', () => {
+    const alunos = medirMetas({
+      metas: [{ id: 'ma', tipo: 'alunos', alvo: 1, divisao: [], niveis: {} }], mes: '2026-11', agora: AGORA, contratos: CONTRATOS, titulos: [], niveis: NIVEIS,
+    });
+    const r = { ...pct('pa', 1.5, null), metaTipo: 'alunos' };
+    expect(premioDaRegra(r, alunos[0])).toBe(0);
+    expect(baseDoPremio(r, alunos[0])).toBeNull();
+    expect(conta([r], { medidas: alunos }).pessoas).toEqual([]);
   });
 
   it('a linha guarda a forma e o valor do mês, e o fechamento congela os dois', () => {

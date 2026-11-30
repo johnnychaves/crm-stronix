@@ -183,14 +183,15 @@ export function dividirPremio(premio, feitos, rateio) {
 // o alvo vezes o percentual em centésimos, dividido por 10.000. Zero quando o mês
 // não tem a base.
 export function premioDaRegra(r, m) {
-  if (!r.percentual) return r.fixoCentavos || 0;
+  // Como na regra por meta batida, o percentual só vale em meta em dinheiro.
+  if (!r.percentual || !ehDinheiro(r.metaTipo)) return r.fixoCentavos || 0;
   const nivelId = r.percentualBase === PERCENTUAL_BASE.ALVO ? (r.metaNivelId || NIVEL_META) : NIVEL_META;
   const alvo = Number(trilhaDe(m || {}).find((n) => n.id === nivelId)?.alvo) || 0;
   return Math.floor((alvo * Math.round(r.percentual * 100)) / 10000);
 }
 // O nível da base, com o alvo do mês, para o texto da linha e do "Como fica".
 export function baseDoPremio(r, m) {
-  if (!r.percentual) return null;
+  if (!r.percentual || !ehDinheiro(r.metaTipo)) return null;
   const nivelId = r.percentualBase === PERCENTUAL_BASE.ALVO ? (r.metaNivelId || NIVEL_META) : NIVEL_META;
   const n = trilhaDe(m || {}).find((x) => x.id === nivelId);
   return n ? { id: n.id, nome: n.nome, alvo: n.alvo } : null;
