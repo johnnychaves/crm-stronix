@@ -35,7 +35,7 @@ const FORM_KEYS = Object.freeze({
 // WhatsApp próprio não tem o responsável tocado).
 const PATCH_KEYS = Object.freeze({
   identidade: [
-    'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
+    'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'birthMonthDay', 'sexo', 'email',
     'nameLower', 'nameTokens', 'whatsappDigits', 'whatsappDigitsRev', 'cpfDigits', 'zapMatchKey',
     'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey',
   ],

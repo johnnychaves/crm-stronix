@@ -3,10 +3,14 @@ import confetti from 'canvas-confetti';
 import { collection, onSnapshot, query, where, serverTimestamp } from 'firebase/firestore';
 import { appId, DAILY_GOAL_HISTORY_PATH } from '../lib/firebase.js';
 import { recordGoalHit as recordGoalHitDoc } from '../lib/dailyGoalHistory.js';
-import { DAILY_GOAL_CATEGORIES, DAILY_GOAL_CATEGORY_LABEL, APPOINTMENT_OUTCOMES, getAppointmentOutcomeMeta, getLeadAppointmentType, getLeadAppointmentDate, goalOwnerFields, isClientLead, outcomeAppliesToAula } from '../lib/leads.js';
+import { DAILY_GOAL_CATEGORIES, DAILY_GOAL_CATEGORY_LABEL, APPOINTMENT_OUTCOMES, getAppointmentOutcomeMeta, getLeadAppointmentType, getLeadAppointmentDate, goalOwnerFields, isClientLead, outcomeAppliesToAula, APPOINTMENT_GOAL_CATEGORIES } from '../lib/leads.js';
 import { isMetaParticipant, isSeller } from '../lib/acesso.js';
 import { awaitingEntriesOf } from '../lib/metaEspera.js';
-import { logInteraction } from '../lib/interactions.js';
+import { logInteraction, logInteractions } from '../lib/interactions.js';
+import { hasModule, MODULES } from '../lib/modules.js';
+import { freepassScheduleWrites } from '../lib/freepassAgendaWrites.js';
+import { metaFreepassPlan, writeSlotAfterCancel } from '../lib/freepassMetaWrites.js';
+import { slotPatchFor } from '../lib/slotPatch.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { stageChangeFields } from '../lib/stageMove.js';
 import { DG_CATEGORY_META, COLOR_TONES, dgDateKey, buildInteractionsByLead, computeDailyGoalSlots, computeRitmo, DEFAULT_SLA_OVERDUE_DAYS, computeDailyVolume, computeVolumeInRange, countMetaDaysInMonth, volumeTargetFor, tomorrowAppointmentsOf, slotTotals, newLeadHandledPatch, renewedGoalDoneInteraction } from '../lib/dailyGoal.js';
@@ -20,6 +24,7 @@ import { MetaFocoScreen } from '../components/dailygoal/foco/MetaFocoScreen.jsx'
 import { RitmoCard, SideCard, SideSection } from '../components/dailygoal/foco/FocoParts.jsx';
 import { AgendaHoje } from '../components/dailygoal/foco/AgendaHoje.jsx';
 import { RoutineCard } from '../components/dailygoal/RoutineCard.jsx';
+import { SuasMetasCard } from '../components/dailygoal/SuasMetasCard.jsx';
 import { OutcomePopover } from '../components/dailygoal/OutcomePopover.jsx';
 import { writeAppointmentOutcome, correctAppointmentOutcome } from '../lib/appointmentOutcome.js';
 import { planPromotion, correctableOutcome, consumedFields } from '../lib/outcomeCorrection.js';
@@ -27,7 +32,8 @@ import { applyOutcomeToAula, closeOpenAppointment, upsertScheduledAppointment, u
 import { recordPlanFor } from '../lib/aulas.js';
 import { daysToExpiryOf, activeRenewalCheckpoint } from '../lib/renewalGoal.js';
 import { formatHourLabel } from '../lib/format.js';
-import { contactOf, telHref, whatsappHref } from '../lib/guardian.js';
+import { getSafeDateOrNull } from '../lib/dates.js';
+import { contactOf, stronizapHref, telHref, whatsappHref } from '../lib/guardian.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { LeadLink } from '../components/nav/AppLink.jsx';
@@ -175,12 +181,21 @@ export function TomorrowApptRow({ lead, when }) {
 
 const NO_ESPERAS = [];
 
-function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuses, db, usersList, listenersActive = true }) {
+function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuses, db, usersList, listenersActive = true, seletor = null, vendo = null, paramsCtx = null }) {
+  // `vendo` é o consultor que o gestor escolheu no "Ver a Meta de" (só para
+  // olhar, pedido do Johnny em 27/11/2026). As contas da Meta passam a ser as
+  // dele (`meta`), e nada se grava: as ações somem e o dia batido não é marcado.
+  const meta = vendo || appUser;
+  const metaAuthUid = meta?.authUid || null;
+  const soOlhar = Boolean(vendo);
   const toast = useToast();
   // A categoria aberta vem do endereço: F5 mantém e o link abre na mesma
   // categoria.
-  const paramsCtx = useMemo(() => ({}), []);
-  const [{ cat: filter }, setParams] = useScreenParams('dailyGoal', paramsCtx);
+  // O contexto vem da rota (MetaDiariaRoute): com um vazio, o consultor=
+  // escolhido no "Ver a Meta de" não passava na conferência e sumia na troca
+  // de filtro, e a tela voltava para a Meta de quem está logado.
+  const vazio = useMemo(() => ({}), []);
+  const [{ cat: filter }, setParams] = useScreenParams('dailyGoal', paramsCtx || vazio);
   const setFilter = (v) => setParams({ cat: v });
   // Relógio por minuto, congelado na pausa por inatividade, como a aba Hoje das
   // Rotinas: sem dados chegando, o relógio andando faria atrasada toda tarefa
@@ -213,7 +228,9 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // computeDailyGoalSlots cair no próprio default, e evita o número mágico
   // repetido em cada tela. O que NÃO pode é deixar de repassar — era isso que
   // fazia a Meta do gestor divergir da do consultor.
-  const { metaWeekdays = [1, 2, 3, 4, 5], slaOverdueDays = DEFAULT_SLA_OVERDUE_DAYS, renewalCheckpoints = [90, 60, 30], renewalGraceDays } = useGeneralConfig();
+  const { metaWeekdays = [1, 2, 3, 4, 5], slaOverdueDays = DEFAULT_SLA_OVERDUE_DAYS, renewalCheckpoints = [90, 60, 30], renewalGraceDays, freepassTypes, modalities } = useGeneralConfig();
+  // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a Meta é a de antes.
+  const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
 
   // Renovação: popup de desfecho (8b) ao concluir a tarefa + fluxo de
   // matrícula/renovação existente quando o desfecho é "Renovou".
@@ -227,15 +244,17 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // Histórico persistido: 1 doc por dia que o consultor zerou a meta.
   const [dailyHistory, setDailyHistory] = useState([]);
   useEffect(() => {
-    if (!appUser?.authUid) return;
+    if (!metaAuthUid) return;
     const ref = collection(db, 'artifacts', appId, 'public', 'data', DAILY_GOAL_HISTORY_PATH);
     const unsub = onSnapshot(
-      query(ref, where('consultantAuthUid', '==', appUser.authUid)),
+      query(ref, where('consultantAuthUid', '==', metaAuthUid)),
       (snap) => setDailyHistory(snap.docs.map(d => d.data())),
       () => { /* regras ainda não publicadas → mantém vazio sem quebrar a UI */ }
     );
     return () => unsub();
-  }, [db, appUser]);
+    // Pelo uid, e não pelo objeto: o `vendo` é recriado a cada atualização da
+    // lista da equipe, e cada nova assinatura releria o histórico inteiro.
+  }, [db, metaAuthUid]);
 
   // Grava (idempotente) a marca de "meta batida hoje". ID determinístico
   // por (consultor, dia) → setDoc/merge não duplica. volumeCount/volumeTarget
@@ -260,16 +279,16 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // minuto do relógio.
   const interactionsByLead = useMemo(() => buildInteractionsByLead(interactions), [interactions]);
   const processedLeads = useMemo(
-    () => computeDailyGoalSlots(leads, interactionsByLead, appUser.id, renewalCheckpoints, renewalGraceDays, now),
-    [leads, appUser, interactionsByLead, now, renewalCheckpoints, renewalGraceDays]
+    () => computeDailyGoalSlots(leads, interactionsByLead, meta.id, renewalCheckpoints, renewalGraceDays, now),
+    [leads, meta, interactionsByLead, now, renewalCheckpoints, renewalGraceDays]
   );
   // "Respondeu, aguardando você" (PR 4 da Parte B): quem escreveu no WhatsApp e
   // ficou sem resposta, nos leads de que sou dono. Só para quem vende. Nasce
   // só da marca do lead (awaitingReplySince), então sem o Stronizap a lista é
   // vazia e a tela fica igual. Fora do computeDailyGoalSlots: não conta no dia.
   const esperas = useMemo(
-    () => (isSeller(appUser) ? awaitingEntriesOf(leads, appUser.id, now) : NO_ESPERAS),
-    [leads, appUser, now]
+    () => (isSeller(meta) ? awaitingEntriesOf(leads, meta.id, now) : NO_ESPERAS),
+    [leads, meta, now]
   );
 
   // Agenda do dia (painel compartilhado): todas as visitas e aulas de HOJE na
@@ -295,8 +314,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // agendaLeads: os agendamentos de hoje, lidos ao vivo no App (useDayAgenda),
   // que também põe na Meta quem tem visita ou aula hoje, em qualquer fase.
   const dayAgenda = useMemo(
-    () => computeDayAgenda({ liveLeads: leads, agendaLeads, usersById, viewerId: appUser.id, now }),
-    [leads, agendaLeads, usersById, appUser, now]
+    () => computeDayAgenda({ liveLeads: leads, agendaLeads, usersById, viewerId: meta.id, now }),
+    [leads, agendaLeads, usersById, meta, now]
   );
 
   // Agenda de hoje. Linha sem desfecho: grava o escolhido. Linha já marcada:
@@ -384,12 +403,12 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // ligações/mensagens e leads novos (ver lib/dailyGoal.js).
   // Cota de prospecção é 100% individual: vem do doc do usuário, não do
   // config da academia. volumeTargetFor ignora qualquer 2º argumento.
-  const volumeTarget = volumeTargetFor(appUser);
+  const volumeTarget = volumeTargetFor(meta);
   const volumeData = useMemo(() => {
     if (!volumeTarget) return null;
     void todayKey; // vira com o dia, como o resto da Meta
-    return computeDailyVolume(leads, interactions, appUser.id, appUser.authUid);
-  }, [leads, interactions, appUser, volumeTarget, todayKey]);
+    return computeDailyVolume(leads, interactions, meta.id, meta.authUid);
+  }, [leads, interactions, meta, volumeTarget, todayKey]);
   const volumeCount = volumeData?.total || 0;
   // Dia perfeito ⚡ = pendências zeradas E volume batido (não trava o ritmo).
   const perfectDay = progress === 100 && total > 0 && volumeTarget > 0 && volumeCount >= volumeTarget;
@@ -399,9 +418,9 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
     if (!volumeTarget) return null;
     void todayKey;
     const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-    const { total: mTotal } = computeVolumeInRange(leads, interactions, appUser.id, appUser.authUid, monthStart, null, metaWeekdays);
+    const { total: mTotal } = computeVolumeInRange(leads, interactions, meta.id, meta.authUid, monthStart, null, metaWeekdays);
     return { total: mTotal, target: volumeTarget * countMetaDaysInMonth(metaWeekdays) };
-  }, [leads, interactions, appUser, volumeTarget, metaWeekdays, todayKey]);
+  }, [leads, interactions, meta, volumeTarget, metaWeekdays, todayKey]);
 
   // Para o "Feitos hoje" da lateral: leads com AO MENOS uma categoria
   // concluída. Lead pendente em outra categoria continua na fila do Foco.
@@ -409,6 +428,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
 
 
   useEffect(() => {
+    // Olhando a Meta de um consultor, nada se grava e não há confete.
+    if (soOlhar) return;
     if (progress === 100 && total > 0) {
       // Confete SÓ em transição real durante a sessão (ex.: 90% → 100%).
       // prevProgress null = primeiro cálculo após montar — quem reabre a tela
@@ -424,7 +445,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       recordGoalHit(volumeCount, volumeTarget);
     }
     prevProgress.current = progress;
-  }, [progress, total, volumeCount, volumeTarget, recordGoalHit]);
+  }, [soOlhar, progress, total, volumeCount, volumeTarget, recordGoalHit]);
 
   // Abre o pop-up de desfecho da categoria, já no desfecho pedido (o Reagendar
   // do card passa 'reagendar'). Devolve false quando a categoria não tem
@@ -515,6 +536,19 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       if (outcomeAppliesToAula(categorySlug)) {
         try { await applyOutcomeToAula({ db, lead, outcome }); } catch (err) { console.error('applyOutcomeToAula falhou', err); }
       }
+      // Com o módulo, o Cancelou de visita ou aula passa o lead para o
+      // compromisso pendente mais cedo e a aula de freepass devolve a vaga
+      // (writeSlotAfterCancel). É o único lugar que cancela: a Agenda de hoje e
+      // a ficha só marcam Compareceu e Não compareceu.
+      let proximo = null;
+      if (freepassOn && outcome === 'cancelled' && APPOINTMENT_GOAL_CATEGORIES.includes(categorySlug)) {
+        try {
+          proximo = await writeSlotAfterCancel({ db, lead });
+        } catch (err) {
+          console.error('writeSlotAfterCancel falhou', err);
+          toast.warning('O cancelamento foi salvo, mas o próximo compromisso não foi atualizado.');
+        }
+      }
       // Log adicional da mudança de fase para o feed do lead.
       if (promoteTo) {
         await logInteraction(db, lead, appUser, {
@@ -534,6 +568,10 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       // ficaria sem follow-up futuro). A tarefa de hoje já está fechada.
       if (outcome === 'no_show') {
         setRescheduleTarget({ lead, categorySlug, flow: 'after_no_show' });
+      } else if (proximo) {
+        // O lead já tem o próximo passo: o compromisso pendente mais cedo.
+        const at = getSafeDateOrNull(proximo.scheduledFor);
+        toast.info(`${proximo.type === 'visita' ? 'Próxima visita' : 'Próxima aula'} em ${at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`);
       } else if (outcome === 'attended' || outcome === 'cancelled') {
         const ctx = outcome === 'attended' ? 'Comparecimento registrado' : 'Agendamento cancelado';
         setNextContactTarget({ lead, categorySlug, flow: 'after_outcome', contextLabel: ctx });
@@ -728,6 +766,18 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
     const finalSoloTraining = isAula ? Boolean(newSoloTraining) : false;
 
     try {
+      // Freepass (só com o módulo Stronix 2.0): relê os freepass e os registros
+      // na hora de gravar e decide pela regra automática (metaFreepassPlan). A
+      // visita que tira a aula pendente do freepass devolve a vaga (leftId).
+      const fp = freepassOn
+        ? await metaFreepassPlan({
+            db, lead, appUser, types: freepassTypes, modalities, afterNoShow: isAfterNoShow,
+            aula: isAula
+              ? { scheduledFor: newDate, modality: finalModality, professorId: finalProfessorId, professorName: finalProfessorName, soloTraining: finalSoloTraining }
+              : null,
+          })
+        : null;
+
       // Dual-write best-effort no histórico de aulas (stronix_aulas): a regra
       // do Firestore pode ainda não estar publicada, então falha aqui não
       // pode quebrar o reagendamento do lead, por isso o try/catch isolado.
@@ -757,6 +807,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
               soloTraining: finalSoloTraining,
               modality: finalModality,
               scheduledFor: newDate,
+              // Com o módulo, a aula avulsa sai do freepass (null).
+              ...(fp && { freepassId: fp.targetId }),
             },
           });
         } catch (e) {
@@ -798,6 +850,16 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         currentAulaId
       };
 
+      // Com o módulo, o freepass reconta pelos registros e o lead aponta para o
+      // compromisso pendente mais cedo (leadSlotFor), com ou sem freepass: a
+      // anotação fica só no texto da interação e o dono da tarefa fica. Lança
+      // erro se a aula não foi gravada no freepass de destino, e aí nada é gravado.
+      const leadAfter = { ...lead, ...leadUpdate };
+      const fpSide = fp
+        ? await freepassScheduleWrites({ db, lead, leadAfter, freepasses: fp.freepasses, targetId: fp.targetId, leftId: fp.leftId, launch: fp.launch, currentAulaId })
+        : null;
+      Object.assign(leadUpdate, fpSide?.leadPatch, fpSide?.slot && slotPatchFor({ lead: leadAfter, record: fpSide.slot }));
+
       let baseText;
       if (isAfterNoShow) {
         baseText = `🔄 Próxima tentativa marcada (${finalApptTypeLabel}) para ${formattedDate} às ${formattedTime}, após "Não veio".`;
@@ -824,7 +886,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         Object.assign(interactionPayload, goalOwnerFields(lead, categorySlug));
       }
 
-      await logInteraction(db, lead, appUser, interactionPayload, leadUpdate);
+      // Um lote só: a interação, o lead e, pelo gancho, o freepass (o que nasce e os recontados).
+      await logInteractions(db, lead, appUser, [interactionPayload, ...(fpSide?.notes || [])], leadUpdate, fpSide?.extra || null);
 
       if (isAfterNoShow) {
         toast.success(`Próxima tentativa em ${formattedDate} às ${formattedTime}.`);
@@ -878,6 +941,13 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
     return Boolean(href);
   };
 
+  // A conversa no Stronizap (link /chamar), só com a integração ligada.
+  const handleStronizap = (lead) => {
+    const href = stronizapHref(contactOf(lead).phone);
+    if (href) window.open(href, '_blank', 'noopener,noreferrer');
+    return Boolean(href);
+  };
+
   const handleCall = (lead) => {
     const href = telHref(contactOf(lead).phone);
     if (href) window.location.href = href;
@@ -892,8 +962,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // (regra em tomorrowAppointmentsOf, src/lib/dailyGoal.js).
   const tomorrowAppts = useMemo(() => {
     void todayKey; // "amanhã" também vira com o dia (A5)
-    return tomorrowAppointmentsOf(leads, appUser.id);
-  }, [leads, appUser, todayKey]);
+    return tomorrowAppointmentsOf(leads, meta.id);
+  }, [leads, meta, todayKey]);
 
   const greeting = useMemo(() => {
     const h = now.getHours();
@@ -906,7 +976,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
     now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }),
   [now]);
 
-  const firstName = (appUser.name || '').split(' ')[0] || 'consultor';
+  const firstName = (meta.name || '').split(' ')[0] || 'consultor';
 
   const modals = (
     <>
@@ -919,6 +989,9 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
           flow={rescheduleTarget.flow || 'manual'}
           onConfirm={handleReschedule}
           onClose={() => setRescheduleTarget(null)}
+          db={db}
+          appUser={appUser}
+          freepassOn={freepassOn}
         />
       )}
 
@@ -947,6 +1020,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
 
       {matriculaTarget && (
         <ContractModal
+          usersList={usersList}
           lead={matriculaTarget.lead}
           appUser={appUser}
           db={db}
@@ -985,6 +1059,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         strip={{
           greeting, firstName, todayLabel, now, totalSlots, doneSlots, progress, volume,
           live: listenersActive,
+          extra: seletor,
+          titulo: soOlhar ? `Meta diária de ${firstName}` : null,
           frozenDay: listenersActive ? '' : frozenDayText(now, liveNow),
           streak: ritmoMes.streak,
         }}
@@ -993,7 +1069,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         now={now}
         sla={slaOverdueDays}
         renewalCheckpoints={renewalCheckpoints}
-        meId={appUser.id}
+        meId={meta.id}
+        somenteLeitura={soOlhar ? firstName : null}
         foco={filter}
         onFoco={setFilter}
         totalSlots={totalSlots}
@@ -1012,11 +1089,13 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         onOutcomePopup={openOutcomePopup}
         onConclude={concludeTask}
         onWhatsapp={handleWhatsapp}
+        onStronizap={appUser?.tenantZap ? handleStronizap : null}
         onCall={handleCall}
         aside={(
           <>
-            <AgendaHoje rows={dayAgenda.rows} now={now} savingId={savingAgendaId} onMark={markAgendaPresence} />
+            <AgendaHoje rows={dayAgenda.rows} now={now} savingId={savingAgendaId} onMark={soOlhar ? null : markAgendaPresence} />
             <RitmoCard ritmo={ritmoMes} expected={expectedHits} volumeMonth={volumeMonth} />
+            {freepassOn && !soOlhar && <SuasMetasCard db={db} appUser={appUser} enabled={listenersActive} now={now} />}
             {isMetaParticipant(appUser) && (
               <RoutineCard db={db} appUser={appUser} enabled={listenersActive} now={now} metaWeekdays={metaWeekdays} />
             )}
@@ -1040,8 +1119,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
                     lead={lead}
                     now={now}
                     saving={savingAgendaId === lead.id}
-                    onReschedule={(l, s) => setRescheduleTarget({ lead: l, categorySlug: s })}
-                    onCorrect={handleCorrectOutcome}
+                    onReschedule={soOlhar ? undefined : (l, s) => setRescheduleTarget({ lead: l, categorySlug: s })}
+                    onCorrect={soOlhar ? undefined : handleCorrectOutcome}
                   />
                 )}
               />

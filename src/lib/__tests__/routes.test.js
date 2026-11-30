@@ -18,7 +18,7 @@ const IDS_DIFICEIS = ['Ab12', 'João Silva', 'ação', '100%', '%41', 'a%2Fb', '
 const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios',
-  'professores', 'professorPerfil',
+  'professores', 'professorPerfil', 'consultorPerfil', 'inicio',
 ];
 
 describe('SCREENS', () => {
@@ -47,8 +47,8 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'clientes', 'configuracoes', 'ficha', 'leads', 'meta-diaria', 'perfil-da-academia',
-      'pipeline', 'plano-e-faturas', 'professores', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
+      'carreira', 'clientes', 'configuracoes', 'ficha', 'inicio', 'leads', 'meta-diaria', 'perfil-da-academia',
+      'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
   });
@@ -186,7 +186,7 @@ describe('parseAppPath', () => {
 describe('hrefFor', () => {
   it('monta os endereços da tabela', () => {
     expect(hrefFor(T, 'dashboard')).toBe(`/${T}`);
-    expect(hrefFor(T, 'dashOperacional')).toBe(`/${T}`);
+    expect(hrefFor(T, 'dashOperacional')).toBe(`/${T}/visao-geral/operacional`);
     expect(hrefFor(T, 'dashCrm')).toBe(`/${T}/visao-geral/crm`);
     expect(hrefFor(T, 'kanban')).toBe(`/${T}/pipeline`);
     expect(hrefFor(T, 'aulas')).toBe(`/${T}/leads/aulas`);
@@ -229,14 +229,14 @@ describe('hrefFor', () => {
 });
 
 describe('ida e volta hrefFor e parseAppPath', () => {
-  it('toda tela volta como ela mesma (o Operacional volta como a tela inicial)', () => {
+  it('toda tela volta como ela mesma', () => {
     for (const screen of TELAS) {
-      const extra = screen === 'ficha' ? { leadId: 'Ab12' } : (screen === 'professorPerfil' ? { profId: 'Ab12' } : {});
+      const extra = screen === 'ficha' ? { leadId: 'Ab12' } : (screen === 'professorPerfil' || screen === 'consultorPerfil' ? { profId: 'Ab12' } : {});
       const href = hrefFor(T, screen, extra);
       const volta = parseAppPath(href);
       expect(volta.tenantSlug, href).toBe(T);
       expect(volta.unknown, href).toBe(false);
-      expect(volta.screen, href).toBe(screen === 'dashOperacional' ? 'dashboard' : screen);
+      expect(volta.screen, href).toBe(screen);
     }
   });
 
@@ -491,7 +491,7 @@ describe('sub-tela no caminho', () => {
 
   it('nenhuma outra tela tem sub-tela nesta entrega', () => {
     const comSub = Object.keys(SCREENS).filter((id) => SCREENS[id].subs);
-    expect(comSub.sort()).toEqual(['ficha', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
+    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
   });
 });
 

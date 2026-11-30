@@ -8,6 +8,7 @@ import { buildLeadSearchFields, buildGuardianPatch, sameContactPhone } from './l
 import { formatCPF, formatPhone } from './masks.js';
 import { professorNameById } from './professores.js';
 import { adultSince, guardianIssue, hasPhone, isMinorNow, turnedAdult } from './guardian.js';
+import { birthMonthDayOf } from './aniversario.js';
 
 export const MARITAL_STATUS_OPTIONS = [
   'Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Viúvo(a)', 'Outro',
@@ -67,6 +68,7 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
     cpf: nullify(form.cpf),
     rg: nullify(form.rg),
     birthDate: fromDateInputValue(form.birthDate),
+    birthMonthDay: birthMonthDayOf(form.birthDate),
     sexo: nullify(form.sexo),
     email: nullify(form.email),
     dor: nullify(form.dor),

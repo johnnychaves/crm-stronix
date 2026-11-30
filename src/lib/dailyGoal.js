@@ -14,6 +14,7 @@ import {
   isTaskOwnerGoalCategory,
   isClientLead,
   isZapSignalInteraction,
+  FINANCEIRO_TYPE,
   zapTeamLineToday,
   APPOINTMENT_GOAL_CATEGORIES
 } from './leads.js';
@@ -265,8 +266,9 @@ export function buildInteractionsByLead(interactions) {
 export function clientTouchCount(interactions, clientIds, liveIds, userId) {
   let n = 0;
   (interactions || []).forEach((i) => {
-    // A linha de sinal da conversa pelo Stronizap não relê as listas da Meta.
-    if (!i?.leadId || isZapSignalInteraction(i)) return;
+    // A linha de sinal da conversa pelo Stronizap e o recebimento do
+    // Financeiro não releem as listas da Meta.
+    if (!i?.leadId || isZapSignalInteraction(i) || i.type === FINANCEIRO_TYPE) return;
     if (clientIds.has(i.leadId)) n += 1;
     else if (userId && i.actorId === userId && !liveIds.has(i.leadId)) n += 1;
   });

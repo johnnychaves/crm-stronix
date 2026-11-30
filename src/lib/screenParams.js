@@ -23,6 +23,7 @@ import { addMonthsToKey, compareOptions } from './operacional/month.js';
 import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
 import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
+import { periodoDe, periodoValido } from './carreira/periodo.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -233,6 +234,17 @@ const dataDoPeriodo = (campo) => param(
   (v) => (DIA_RE.test(v || '') ? v : null),
 );
 
+// Professor visto pelo gestor na Meta diária (Meta do professor, 2B). Ausente é
+// a Meta do próprio gestor e nunca se escreve.
+const ativoNaMeta = (ctx, id) => Boolean(ctx.podeVerProf && id && (ctx.professoresAtivos || []).some((p) => p?.id === id));
+const profMeta = param('prof', (raw, ctx) => (ativoNaMeta(ctx, raw) ? raw : null), (v, ctx) => (ativoNaMeta(ctx, v) ? v : null));
+
+// Consultor visto pelo gestor na Meta diária, só para olhar (pedido do Johnny,
+// 27/11/2026). Vale em toda academia, sem o módulo: o que depende do Stronix
+// 2.0 é só o professor. Ausente é a Meta do próprio gestor.
+const consultorNaMeta = (ctx, id) => Boolean(ctx.podeVerConsultor && id && (ctx.consultoresAtivos || []).some((c) => c?.id === id));
+const consultorMeta = param('consultor', (raw, ctx) => (consultorNaMeta(ctx, raw) ? raw : null), (v, ctx) => (consultorNaMeta(ctx, v) ? v : null));
+
 const cat = param(
   'cat',
   (raw) => (own(CAT_FOCO_POR_CODIGO, raw) ? CAT_FOCO_POR_CODIGO[raw] : 'all'),
@@ -374,24 +386,70 @@ const ordemDosLeads = param(
 );
 
 // Tabela por tela. A ordem aqui é a ordem no endereço.
-// Ciclo de avaliação do plano de carreira (dezembro a novembro, com o nome do
-// ano em que termina; src/lib/professor/ciclo.js). O primeiro é o de 2026, o
-// primeiro com contratos no sistema; o último é o de agora, que vem no
-// ctx.cicloAtual e não se escreve.
-export const PRIMEIRO_CICLO = 2026;
-const cicloValido = (raw, ctx) => {
-  if (raw === null || raw === undefined || raw === '') return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= PRIMEIRO_CICLO && n <= ctx.cicloAtual ? n : null;
-};
+// O plano de carreira (spec 2026-11-26-plano-de-carreira-configuravel). A
+// trilha da lista Carreira (`trilha`, ausente é todas) e o período (`ciclo`),
+// que é a chave da trilha ('2027' ou '2027-1'), conferida pelo periodoValido.
+// No perfil, a trilha vem no ctx (a da pessoa). Na lista, é a escolhida na
+// pílula: sem ela, cada pessoa fica no período de agora da trilha dela e o
+// `ciclo` não vale. O período de agora não se escreve.
+const trilhaDaLista = param('trilha',
+  (raw, ctx) => ((ctx.trilhas || []).some((t) => t.id === raw) ? raw : null),
+  (v, ctx) => ((ctx.trilhas || []).some((t) => t.id === v) ? v : null));
+const trilhaDoCtx = (ctx, valores) => ctx.trilha ?? (ctx.trilhas || []).find((t) => t.id === valores?.trilha) ?? null;
 const ciclo = param('ciclo',
-  (raw, ctx) => cicloValido(raw, ctx) ?? ctx.cicloAtual,
-  (v, ctx) => (cicloValido(v, ctx) !== null && v !== ctx.cicloAtual ? String(v) : null));
+  (raw, ctx, out) => (periodoValido(trilhaDoCtx(ctx, out), raw, ctx.agora ?? new Date()) ? String(raw) : null),
+  (v, ctx, valores) => {
+    const t = trilhaDoCtx(ctx, valores);
+    const agora = ctx.agora ?? new Date();
+    if (!v || !periodoValido(t, v, agora)) return null;
+    return v === periodoDe(t, agora)?.chave ? null : String(v);
+  });
 
 // Equipe & acessos (Configurações → Equipe). Ausente é Ativos e todas as
 // funções, vínculos e acessos. A busca pelo nome nunca vai para o endereço.
 const umDe = (campo, valores) => param(campo, (raw) => (valores.includes(raw) ? raw : null), (v) => (valores.includes(v) ? v : null));
 const situacaoEquipe = param('situacao', (raw) => (raw === 'desligados' ? 'desligados' : 'ativos'), (v) => (v === 'desligados' ? 'desligados' : null));
+// Tela Contratos (spec 2026-11-28-contratos-e-configuracoes): o que a tabela
+// mostra (contratos ou freepass; ausente é tudo) e a modalidade, conferida
+// contra as da academia (ctx.modalidades, os ids).
+const tipoContrato = umDe('tipoContrato', ['contratos', 'freepass']);
+const modalidadeContrato = param(
+  'modalidadeContrato',
+  (raw, ctx) => ((ctx.modalidades || []).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.modalidades || []).includes(v) ? v : null),
+);
+
+// Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas): o mês
+// aberto, e ausente é o mês atual (ctx.currentKey). Vai de 12 meses para trás até
+// dezembro do ano seguinte, para o gestor montar o ano seguinte inteiro (pedido
+// do Johnny, 29/11/2026). As setas e o balão de mês e ano usam os mesmos
+// limites (limitesDasMetas). Sem o ctx.currentKey (as outras seções), não vale.
+export const limitesDasMetas = (currentKey) => ({
+  primeiro: addMonthsToKey(currentKey, -12),
+  ultimo: `${Number(String(currentKey).slice(0, 4)) + 1}-12`,
+});
+const janelaDasMetas = (v, ctx) => {
+  if (!ctx.currentKey || !MES_RE.test(v || '')) return false;
+  const { primeiro, ultimo } = limitesDasMetas(ctx.currentKey);
+  return v >= primeiro && v <= ultimo;
+};
+const mesDasMetas = param(
+  'mesMetas',
+  (raw, ctx) => (janelaDasMetas(raw, ctx) ? raw : (ctx.currentKey || null)),
+  (v, ctx) => (janelaDasMetas(v, ctx) && v !== ctx.currentKey ? v : null),
+);
+
+// A meta escolhida no acompanhamento: só um id das metas do mês aberto
+// (ctx.metaIds). Sem ela, a tela mostra a primeira.
+const metaEscolhida = param(
+  'metaEscolhida',
+  (raw, ctx) => ((ctx.metaIds || []).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
+);
+
+// A aba de Comissões (spec 2026-11-29-comissoes, PR 2): ausente é Regras, e
+// `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
+const abaComissoes = umDe('abaComissoes', ['mes']);
 
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
@@ -402,14 +460,20 @@ const TABELA = {
   leads: { funil: funilDaTela, fase, resp, origem, ordem: ordemDosLeads },
   aulas: { dia, de: dataDoPeriodo('de'), ate: dataDoPeriodo('ate'), resp, prof },
   visitas: { dia, de: dataDoPeriodo('de'), ate: dataDoPeriodo('ate'), resp },
-  dailyGoal: { cat },
-  professores: { ciclo },
+  dailyGoal: { cat, prof: profMeta, consultor: consultorMeta },
+  professores: { trilha: trilhaDaLista, ciclo },
   professorPerfil: { ciclo },
+  consultorPerfil: { ciclo },
   settings: {
     sit: situacaoEquipe,
     funcao: umDe('funcao', FUNCOES),
     vinculo: umDe('vinculo', VINCULOS.map((v) => v.id)),
     acesso: umDe('acesso', ACESSOS),
+    tipo: tipoContrato,
+    mod: modalidadeContrato,
+    mes: mesDasMetas,
+    meta: metaEscolhida,
+    aba: abaComissoes,
   },
   relatorios: {
     mes: soNoModoMes(mes),

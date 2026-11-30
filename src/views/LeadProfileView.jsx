@@ -2,12 +2,20 @@ import { useState, useMemo, useRef } from 'react';
 import { collection, doc, deleteDoc, getDocs, updateDoc, writeBatch, query, where, serverTimestamp } from 'firebase/firestore';
 import { appId, LEADS_PATH, INTERACTIONS_PATH, CONTRACTS_PATH, storage } from '../lib/firebase.js';
 import { uploadLeadPhoto, deleteLeadPhoto } from '../lib/leadPhoto.js';
-import { logInteraction } from '../lib/interactions.js';
+import { logInteraction, logInteractions } from '../lib/interactions.js';
 import { useLeadTimeline } from '../hooks/useLeadTimeline.js';
 import { useLeadFreepasses } from '../hooks/useLeadFreepasses.js';
+import { useLeadAulas } from '../hooks/useLeadAulas.js';
+import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
+import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
+import { hojeEmBrasilia, situacaoDoTitulo } from '../lib/financeiro/titulos.js';
 import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
-import { FREEPASS_INTERACTION_TYPE, activeFreepassesOf, freepassSummaryPatch, launchCheck, visitorOf } from '../lib/visitante.js';
+import { FreepassAulaModal } from '../modals/FreepassAulaModal.jsx';
+import { FREEPASS_INTERACTION_TYPE, activeFreepassesOf, freepassChoiceFor, freepassPickMatches, freepassSummaryPatch, freepassTagOf, launchCheck, leadPointsTo } from '../lib/visitante.js';
 import { writeFreepassEnd, writeFreepassLaunch } from '../lib/freepassWrites.js';
+import { extraAulaRecords, freepassLaunchParts, freepassScheduleWrites, reusablePendingAula, writeFreepassAulaMove } from '../lib/freepassAgendaWrites.js';
+import { slotPatchFor } from '../lib/slotPatch.js';
+import { AULA_STATUS } from '../lib/aulas.js';
 import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
@@ -16,7 +24,8 @@ import { ACTIONS, can, isGestor, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { normalizeAppointmentType, getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
-import { contactLabel, contactOf, firstName as contactFirstName, hasPhone, isMinorNow, telHref, whatsappHref } from '../lib/guardian.js';
+import { contactLabel, contactOf, firstName as contactFirstName, hasPhone, isMinorNow, stronizapHref, telHref, whatsappHref } from '../lib/guardian.js';
+import { ConversarMenu } from '../components/profile/ConversarMenu.jsx';
 import { hasLiveContract } from '../lib/contracts.js';
 import { isSystemFunnel } from '../lib/funnels.js';
 import { planProfileNote } from '../lib/profileNote.js';
@@ -80,7 +89,7 @@ import {
   isAppointmentReschedule,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Award, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
 function TabCount({ n, active }) {
@@ -100,6 +109,8 @@ function TabCount({ n, active }) {
 // listenersActive é o portão de ociosidade do App, repassado à linha do tempo.
 // Pílula neutra do chip da idade no cabeçalho.
 const CHIP_IDADE = 'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200';
+// O Conversar do cabeçalho, no desenho do Btn brand md que ele substitui.
+const CONVERSAR_FICHA = 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-[12.5px] font-semibold whitespace-nowrap text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFailed, listenersActive = true, appUser, statuses, tags, lossReasons, usersList, db, funnels, sources = [] }) {
   // Timeline por query própria (G2): histórico COMPLETO do lead (índice #10),
@@ -109,6 +120,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a ficha é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   const freepasses = useLeadFreepasses({ db, leadId: lead?.id, active: listenersActive && freepassOn });
+  // Os registros de aula da pessoa: o Agendar de aula move a aula pendente
+  // (currentAulaId 'agendada'), e o freepass dela é o movingFreepassId.
+  const leadAulas = useLeadAulas({ db, leadId: lead?.id, active: listenersActive && freepassOn });
+  const pendingAula = (lead?.currentAulaId && (leadAulas || []).find((r) => r.id === lead.currentAulaId && r.status === AULA_STATUS.AGENDADA)) || null;
+  const movingFreepassId = pendingAula?.freepassId || null;
   const toast = useToast();
   const isReadOnly = !canEditLead(appUser);
   // Linha do tempo COLABORATIVA: qualquer consultor do tenant pode escrever
@@ -127,6 +143,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const canMudarFase = can(appUser, ACTIONS.FICHA_MUDAR_FASE);
   const canContrato = can(appUser, ACTIONS.CONTRATO_EDITAR);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
+  // Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente): a aba só
+  // existe com o Stronix 2.0 e para quem vende.
+  const financeiroOn = freepassOn && isSeller(appUser);
   const [freepassOpen, setFreepassOpen] = useState(false);
   const canIndicar = can(appUser, ACTIONS.INDICACAO_CADASTRAR);
   // Última trava dos handlers. O botão já some, mas a ação não pode passar
@@ -158,26 +177,46 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const [activatingId, setActivatingId] = useState(null);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
   const { contractThresholdDays, contratos, professores, renewalCheckpoints, freepassTypes, modalities } = useGeneralConfig();
+  // O passo Freepass do Agendar: o que a aula da modalidade faz com o freepass
+  // (visitante.js). Enquanto os freepass, ou o registro da aula pendente, não
+  // chegaram, o passo espera. `freshId` (o "Agendar" do cartão do freepass)
+  // cria uma aula a mais nesse freepass, sem remarcar a pendente: a escolha só
+  // olha para ele, e outra modalidade não tem freepass.
+  const freepassChoice = (modalidadeName, freshId = null) => {
+    if (freepasses === null || (lead.currentAulaId && leadAulas === null)) return { kind: 'loading' };
+    const modalidadeId = (modalities || []).find((m) => m.name === modalidadeName)?.id || null;
+    const freshFp = freshId ? freepasses.find((fp) => fp.id === freshId) : null;
+    if (freshId && (!freshFp || freshFp.modalidadeId !== modalidadeId)) return { kind: 'avulsa', reason: 'noType' };
+    return freepassChoiceFor({
+      lead, freepasses: freshFp ? [freshFp] : freepasses, types: freepassTypes, modalidadeId, movingFreepassId: freshId ? null : movingFreepassId,
+      canLaunch: canFreepass && lead.status !== 'Perda',
+    });
+  };
 
   // O compositor da Linha do tempo: aberto ou fechado, em que modo e o rascunho
   // de cada modo. Tudo mora na ficha porque a aba desmonta o compositor quando a
   // pessoa vai a Contratos e volta: o texto digitado não pode se perder na troca.
-  const [composer, setComposer] = useState({ open: false, mode: 'note' });
+  // Desenho B (27/11/2026): o compositor fica sempre aberto. Fechar volta para a
+  // Anotação, em vez de esconder a caixa.
+  const [composer, setComposer] = useState({ open: true, mode: 'note' });
   const [composerDrafts, setComposerDrafts] = useState(EMPTY_DRAFTS);
+  const wizardOpen = composer.mode === 'schedule' || composer.mode === 'status';
   // O Remarcar do "A seguir" abre o Agendar já no tipo do item, e `n` remonta o
-  // assistente a cada Remarcar. Abrir o compositor por outro caminho limpa o
-  // tipo, para o próximo Agendar nascer em branco.
-  const [scheduleStart, setScheduleStart] = useState({ type: null, n: 0 });
+  // assistente a cada Remarcar. O cartão do freepass abre também na modalidade
+  // e, no "Agendar" da vaga livre, preso ao freepass (`freepassId`, o modo
+  // 'new'). Abrir o compositor por outro caminho limpa tudo, para o próximo
+  // Agendar nascer em branco.
+  const [scheduleStart, setScheduleStart] = useState({ type: null, modalidade: null, freepassId: null, n: 0 });
   const openComposer = (mode = 'note') => {
-    setScheduleStart((s) => (s.type ? { ...s, type: null } : s));
+    setScheduleStart((s) => (s.type || s.freepassId ? { ...s, type: null, modalidade: null, freepassId: null } : s));
     setComposer({ open: true, mode });
   };
-  const closeComposer = () => setComposer({ open: false, mode: 'note' });
+  const closeComposer = () => setComposer({ open: true, mode: 'note' });
   // Quem grava fecha o compositor só se ele ainda está no modo que gravou: a
   // gravação lenta não fecha o compositor que a pessoa já levou a outro modo, e
   // o Reativar lead e o Marcar perda do cabeçalho, que passam pela mudança de
   // fase, só fecham o compositor que estava no Mudar fase.
-  const closeComposerIn = (mode) => setComposer((c) => (c.mode === mode ? { open: false, mode: 'note' } : c));
+  const closeComposerIn = (mode) => setComposer((c) => (c.mode === mode ? { open: true, mode: 'note' } : c));
   const composerRef = useRef(null);
   // O cabeçalho que sai por cima da área que rola liga a barra fina.
   const headerRef = useRef(null);
@@ -257,6 +296,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     window.open(href);
   };
 
+  // A conversa no Stronizap (link /chamar), só com a integração ligada.
+  const handleStronizap = () => {
+    const href = stronizapHref(contact.phone);
+    if (!href) { toast.warning('Lead sem WhatsApp cadastrado.'); return; }
+    window.open(href, '_blank', 'noopener,noreferrer');
+  };
+
   const handleCall = () => {
     const href = telHref(contact.phone);
     if (href) window.location.href = href;
@@ -312,13 +358,28 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     if (lead.status === 'Perda') { toast.warning('Reative o lead antes de lançar o freepass.'); return; }
     setFreepassOpen(true);
   };
-  const confirmFreepass = async ({ type, modalidadeName, startsAt }) => {
+  const confirmFreepass = async ({ type, modalidadeName, startsAt, aulas = null }) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
     if (!canFreepass) { negarAcesso(); return; }
     if (lead.status === 'Perda') { toast.warning('Reative o lead antes de lançar o freepass.'); return; }
     if (freepasses === null) return;
     const check = launchCheck({ type, freepasses, modalidadeName, gestor: isGestor(appUser) });
-    if (check.block) { toast.warning(check.block); return; }
+    if (check?.block) { toast.warning(check.block); return; }
+    // Por aulas, as aulas nascem marcadas pelo gravador do Agendar: o mesmo
+    // payload do assistente, com a interação do agendamento e a aula da vez.
+    // Só a aula pendente da mesma modalidade, fora de freepass, vira a aula 1;
+    // com qualquer outro agendamento pendente nada é movido nem cancelado (fresh).
+    if (aulas) {
+      const [first] = aulas;
+      const fresh = !reusablePendingAula({ lead, pendingAula, modalidadeName });
+      const ok = await handleWizardConfirm({
+        typeLabel: 'Aula Experimental', date: first.date, modalidade: modalidadeName,
+        professorId: first.professorId, soloTraining: first.soloTraining, note: '',
+        freepass: { kind: 'launch', typeId: type.id, aulas, via: 'contratos', ...(fresh && { fresh: true }) },
+      });
+      if (ok === true) setFreepassOpen(false);
+      return;
+    }
     setLoading(true);
     try {
       await writeFreepassLaunch({ db, lead, appUser, type, modalidadeName, startsAt, existing: activeFreepassesOf(lead, freepasses, new Date()) });
@@ -343,6 +404,47 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     } catch (e) {
       console.error(e);
       toast.error('Não foi possível encerrar o freepass.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // O cartão do freepass: a aula da vez remarca pelo Agendar da ficha (move a
+  // pendente), outra aula agendada pelo diálogo, e a vaga livre agenda uma aula
+  // a mais pelo Agendar preso ao freepass. Quem pode é quem agenda
+  // (canTimeline), o professor incluído: os três caminhos gravam no lead só o
+  // patch do Agendar e o resumo do freepass, e no freepass só aulas e endsAt,
+  // que é o que as regras dele aceitam. Lançar continua só com canFreepass.
+  const canCardSchedule = canTimeline;
+  const [aulaMove, setAulaMove] = useState(null);
+  const openScheduleFromCard = (start) => {
+    if (!canCardSchedule) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
+    setScheduleStart((s) => ({ ...start, n: s.n + 1 }));
+    setComposer({ open: true, mode: 'schedule' });
+    onTab('timeline');
+    requestAnimationFrame(() => composerRef.current?.scrollIntoView?.({ block: 'nearest' }));
+  };
+  const remarcarAula = (aula, { number, taken }) => {
+    if (aula.id === lead.currentAulaId) { openScheduleFromCard({ type: 'aula', modalidade: aula.modality || null, freepassId: null }); return; }
+    if (!canCardSchedule) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
+    setAulaMove({ aula, number, taken });
+  };
+  const agendarAula = (fp) => openScheduleFromCard({ type: 'aula', modalidade: fp.modalidadeName || null, freepassId: fp.id });
+  const saveAulaMove = async ({ date, professorId, soloTraining }) => {
+    if (!canCardSchedule) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
+    if (freepasses === null) return;
+    setLoading(true);
+    try {
+      const { refused } = await writeFreepassAulaMove({
+        db, lead, appUser, freepasses, aula: aulaMove.aula,
+        fields: { scheduledFor: date, professorId: professorId || null, professorName: professorId ? professorNameById(professores, professorId) : null, soloTraining: Boolean(soloTraining) },
+      });
+      if (refused) { toast.warning(refused); return; }
+      toast.success(`Aula ${aulaMove.number} remarcada.`);
+      setAulaMove(null);
+    } catch (e) {
+      console.error(e);
+      toast.error('Não foi possível remarcar a aula.');
     } finally {
       setLoading(false);
     }
@@ -677,19 +779,56 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     [usersList]
   );
 
-  const handleWizardConfirm = async ({ typeLabel, date, modalidade, professorId, soloTraining, quantidade, unidade, note: wizNote, contactOwnerId: wizOwnerId, contactOwnerName: wizOwnerName }) => {
-    if (!canTimeline) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
-    if (!(date instanceof Date) || isNaN(date.getTime())) { toast.warning('Selecione o dia e o horário.'); return; }
+  // `freepass` vem do passo Freepass do assistente (null sem o módulo): a aula
+  // entra no freepass que corre ('use'), nasce com um freepass novo ('launch')
+  // ou fica avulsa ('avulsa'). Com `fresh` (o "Agendar" do cartão do freepass,
+  // ou o lançamento da aba Contratos que não reaproveita a pendente), a aula é
+  // uma a mais: nasce no lote e não remarca a pendente. Com o módulo, o
+  // agendamento do lead segue o leadSlotFor (visitante.js): aponta para o
+  // compromisso pendente mais cedo, com ou sem freepass, e o avanço do dia põe
+  // os outros na Agenda no dia deles. Com `via: 'contratos'`, é o lançamento por aulas da aba Contratos,
+  // que já conferiu o launchCheck. Devolve false quando não grava, para o
+  // assistente ficar como está, e true quando grava.
+  const handleWizardConfirm = async ({ typeLabel, date, modalidade, professorId, soloTraining, quantidade, unidade, note: wizNote, contactOwnerId: wizOwnerId, contactOwnerName: wizOwnerName, freepass: fpPick = null }) => {
+    if (!canTimeline) { toast.warning('Você não tem permissão para agendar neste lead.'); return false; }
+    if (!(date instanceof Date) || isNaN(date.getTime())) { toast.warning('Selecione o dia e o horário.'); return false; }
+    const appointmentType = normalizeAppointmentType(typeLabel); // 'visita' | 'aula_experimental' | null
+    const isAula = appointmentType === 'aula_experimental';
+    const isVisita = appointmentType === 'visita';
+    // Com o freepass, a gravação reconta o freepass pelos registros. Sem os
+    // dados (a aula, ou a visita que move ou fecha a aula pendente), espera.
+    if (freepassOn && (isAula || isVisita) && (freepasses === null || leadAulas === null)) {
+      toast.warning('Ainda carregando os dados do freepass. Tente de novo em instantes.');
+      return false;
+    }
+    // A escolha do passo é conferida com os dados de agora: outra aba pode ter
+    // lançado o freepass, ou ele encheu ou foi encerrado.
+    // O "Agendar" do cartão só grava a aula a mais no freepass dele ('use').
+    const fresh = Boolean(fpPick?.fresh) && isAula;
+    const contratos = fpPick?.via === 'contratos';
+    if (fresh && !contratos && fpPick.kind !== 'use') {
+      toast.warning('O freepass mudou enquanto você agendava. Confira o passo Freepass.');
+      return false;
+    }
+    if (fpPick && !contratos && !freepassPickMatches(fpPick, freepassChoice(modalidade, fresh ? fpPick.freepassId : null))) {
+      toast.warning('O freepass mudou enquanto você agendava. Confira o passo Freepass.');
+      return false;
+    }
+    // Lançar freepass é do consultor e do gestor (canFreepass), nunca em lead perdido.
+    const launchType = fpPick?.kind === 'launch' ? (freepassTypes || []).find((t) => t.id === fpPick.typeId) || null : null;
+    if (fpPick?.kind === 'launch' && (!canFreepass || lead.status === 'Perda')) { negarAcesso(); return false; }
+    if (fpPick?.kind === 'launch' && (!launchType || launchType.ativo === false)) { toast.warning('Esse freepass não está mais cadastrado. Escolha de novo.'); return false; }
     setLoading(true);
     try {
-      const appointmentType = normalizeAppointmentType(typeLabel); // 'visita' | 'aula_experimental' | null
-      const isAula = appointmentType === 'aula_experimental';
-      const isVisita = appointmentType === 'visita';
+      const profName = (id) => (id ? professorNameById(professores, id) : null);
 
       let extra = '';
       if (isAula) {
+        // Com o freepass, a quantidade sai do texto: quem diz quantas aulas são é o freepass.
         const q = quantidade || 1;
-        extra = ` (${modalidade ? modalidade + ' · ' : ''}${q} ${q === 1 ? 'aula' : 'aulas'})`;
+        extra = fpPick
+          ? (modalidade ? ` (${modalidade})` : '')
+          : ` (${modalidade ? modalidade + ' · ' : ''}${q} ${q === 1 ? 'aula' : 'aulas'})`;
         if (professorId) extra += ` · ${professorNameById(professores, professorId)}`;
         else if (soloTraining) extra += ' · Treina sozinho';
       } else if (isVisita && unidade) {
@@ -719,63 +858,112 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       // que o lead tem, ou cancelado na troca de tipo), e o do tipo novo muda
       // de data ou nasce. Falha ali não derruba o agendamento do lead.
       // Mensagem e ligação não têm registro.
-      const currentAulaId = await recordNewAppointment({
-        db, lead, appointmentType,
-        fields: isAula
-          ? {
-              professorId: professorId || null,
-              professorName: professorId ? professorNameById(professores, professorId) : null,
-              soloTraining: Boolean(soloTraining),
-              modality: modalidade || null,
-              scheduledFor: date,
-            }
-          : { unit: unidade || null, scheduledFor: date },
-      });
+      // Freepass: o lançamento reserva o id do freepass antes, para a aula 1
+      // nascer nele; as aulas 2..N vão no mesmo lote da interação. A aula a
+      // mais (fresh) também vai no lote, com o id reservado.
+      const launch = launchType
+        ? freepassLaunchParts({
+            db, lead, appUser, type: launchType, modalidadeName: modalidade, via: fpPick.via, fresh,
+            aulas: (fpPick.aulas || [{ date, professorId, soloTraining }]).map((a) => ({
+              scheduledFor: a.date, professorId: a.professorId || null, professorName: profName(a.professorId),
+              soloTraining: Boolean(a.soloTraining), modality: modalidade || null,
+            })),
+          })
+        : null;
+      const targetId = fpPick?.kind === 'use' ? fpPick.freepassId : launch?.ref.id || null;
+      const recordFields = isAula
+        ? {
+            professorId: professorId || null,
+            professorName: profName(professorId),
+            soloTraining: Boolean(soloTraining),
+            modality: modalidade || null,
+            scheduledFor: date,
+            // Com o módulo, a aula avulsa movida sai do freepass (null).
+            ...(fpPick && { freepassId: targetId }),
+          }
+        : { unit: unidade || null, scheduledFor: date };
+      const freshAula = fresh && !launch ? extraAulaRecords({ db, lead, freepassId: targetId, aulas: [recordFields] }) : [];
+      const currentAulaId = fresh
+        ? (launch ? launch.extras[0] : freshAula[0]).ref.id
+        : await recordNewAppointment({ db, lead, appointmentType, fields: recordFields });
 
+      // A aula pendente que saiu de um freepass (para outro, para avulsa, ou
+      // cancelada pela troca por visita) devolve a vaga: o freepass recalcula.
+      const leftId = !fresh && (isAula || isVisita) && movingFreepassId !== targetId ? movingFreepassId : null;
       // Patch em src/lib/schedulePatch.js: mensagem e ligação mexem SÓ no
       // próximo contato; visita e aula mexem no contato E no compromisso. Vive
       // fora da view porque foi solto aqui dentro que o bug de 18/08/2026
       // nasceu, sem teste possível.
       const up = buildSchedulePatch({
-        typeLabel, date, modalidade, professorId,
-        professorName: professorId ? professorNameById(professores, professorId) : null,
-        soloTraining, quantidade, unidade, note: noteStr, currentAulaId,
+        typeLabel, date, modalidade, professorId, professorName: profName(professorId), soloTraining, currentAulaId,
+        quantidade, unidade, note: noteStr,
         contactOwnerId: wizOwnerId || null, contactOwnerName: wizOwnerName || null,
         appointmentOwnerId: apptOwner?.id || null, appointmentOwnerName: apptOwner?.name || null,
       });
+      // Com o módulo, o freepass reconta pelos registros e o lead aponta para o
+      // compromisso pendente mais cedo (leadSlotFor). O Agendar que remarca
+      // parte do lead com o agendamento pedido; a aula a mais (fresh) parte do
+      // lead como está, e não tira dele um agendamento mais cedo nem a aula de
+      // hoje com desfecho. Quando o mais cedo é outro, a anotação fica só no
+      // texto da interação.
+      const leadAfter = fresh ? lead : { ...lead, ...up };
+      const fpSide = freepassOn && (isAula || isVisita)
+        ? await freepassScheduleWrites({ db, lead, leadAfter, freepasses, targetId, leftId, launch, extras: freshAula, currentAulaId })
+        : null;
+      // O lead que já aponta para o mais cedo não tem o agendamento mexido.
+      const slot = fpSide?.slot;
+      const leadAppt = !slot ? (fresh ? {} : up)
+        : slot.id === currentAulaId && isAula ? up
+          : leadPointsTo(lead, slot) ? {}
+            : slotPatchFor({ lead: leadAfter, record: { ...slot, professorName: profName(slot.professorId) }, taskOwner: apptOwner });
+      // O resumo do freepass no lead (freepassSummaryPatch), quando a gravação mexe no freepass.
+      const freepassLead = fpSide ? fpSide.leadPatch : {};
 
-      await logInteraction(db, lead, appUser,
-        {
-          text,
-          type: 'note',
-          // Meta por VOLUME: todo agendamento criado pelo wizard conta como ação
-          // de pipeline (visita/aula/mensagem/ligação) — ver lib/dailyGoal.js.
-          volumeKind: appointmentType || (/liga/i.test(typeLabel) ? 'ligacao' : 'mensagem')
-        },
-        up
+      // Um lote só: a interação do agendamento (e a do lançamento), o patch do
+      // lead e, pelo gancho, o freepass e as aulas 2..N.
+      await logInteractions(db, lead, appUser,
+        [
+          {
+            text,
+            type: 'note',
+            // Meta por VOLUME: todo agendamento criado pelo wizard conta como ação
+            // de pipeline (visita/aula/mensagem/ligação) — ver lib/dailyGoal.js.
+            volumeKind: appointmentType || (/liga/i.test(typeLabel) ? 'ligacao' : 'mensagem')
+          },
+          ...(fpSide?.notes || []),
+        ],
+        { ...leadAppt, ...freepassLead },
+        fpSide?.extra || null
       );
 
-      toast.success(`Agendamento criado para ${dateStr}.`);
-      closeComposerIn('schedule');
+      toast.success(launch ? `Freepass lançado. ${launch.extras.length ? 'Primeira aula' : 'Aula'} em ${dateStr}.` : `Agendamento criado para ${dateStr}.`);
+      // O lançamento pela aba Contratos não fecha o Agendar que ficou aberto na Linha do tempo.
+      if (fpPick?.via !== 'contratos') closeComposerIn('schedule');
       setLoading(false);
+      return true;
     } catch (e) {
       console.error(e);
       toast.error('Não foi possível salvar o agendamento.');
       setLoading(false);
+      return false;
     }
   };
 
   // Os gravadores do WhatsApp e da Ligação também recebem o texto do
   // compositor e devolvem true quando gravaram.
-  const handleSendWhatsAppMessage = async (text) => {
+  // `via` é o "Enviar por" do Conversar: 'stronizap' abre a conversa no
+  // Stronizap com a mensagem pronta na caixa, só com a integração conectada.
+  // A linha do tempo grava o mesmo texto nos dois caminhos, que a leitura da
+  // linha do tempo e do último registro reconhecem.
+  const handleSendWhatsAppMessage = async (text, via = 'whatsapp') => {
     if (!canTimeline) { toast.warning('Você não tem permissão para registrar interações neste lead.'); return false; }
     const msg = String(text ?? '').trim();
     if (!msg) { toast.warning('Escreva a mensagem antes de enviar.'); return false; }
-    const href = whatsappHref(contact.phone, msg);
+    const href = via === 'stronizap' && appUser?.tenantZap ? stronizapHref(contact.phone, msg) : whatsappHref(contact.phone, msg);
     if (!href) { toast.warning('Lead sem WhatsApp cadastrado.'); return false; }
     setLoading(true);
     try {
-      // Abre o WhatsApp com a mensagem digitada e registra o envio na linha do tempo.
+      // Abre o WhatsApp (ou o Stronizap) com a mensagem digitada e registra o envio na linha do tempo.
       window.open(href, '_blank', 'noopener,noreferrer');
       await logInteraction(db, lead, appUser, {
         text: `📲 Mensagem WhatsApp enviada: ${msg}`,
@@ -814,8 +1002,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   };
 
   // O ProfileComposer manda o modo e o texto; cada modo cai no seu gravador.
-  const submitComposerText = (mode, text) => {
-    if (mode === 'whatsapp') return handleSendWhatsAppMessage(text);
+  const submitComposerText = (mode, text, opts) => {
+    if (mode === 'whatsapp') return handleSendWhatsAppMessage(text, opts?.via);
     if (mode === 'call') return handleLogCall(text);
     return saveInteraction(text);
   };
@@ -836,6 +1024,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const activeProfileTab = !Object.hasOwn(FICHA_TABS, tab || '')
     || (tab === 'referrals' && !isClient)
     || (tab === 'cadastro' && !canEditCadastro)
+    || (tab === 'financeiro' && !financeiroOn)
     ? 'timeline'
     : tab;
   // Funil UPGRADE (lib/upgradeFunnel.js): é o único funil que um cliente pode
@@ -875,6 +1064,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const isInReferralFunnel = Boolean(referralFunnel && lead.funnelId === referralFunnel.id);
   const { count: referralsCount, items: referralItems, loading: referralsLoading, reload: reloadReferrals } =
     useReferrals({ db, leadId: lead.id, enabled: isClient, active: activeProfileTab === 'referrals' });
+  // Os títulos do Financeiro só são lidos com a aba aberta, o módulo e quem
+  // vende, presos ao portão de ociosidade.
+  // Com a ficha aberta, e não só com a aba: o aviso "Parcela vencida" do
+  // cabeçalho e o cancelamento do contrato também leem os títulos.
+  const titulos = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn });
+  const parcelaVencida = financeiroOn && (titulos || []).some((t) => situacaoDoTitulo(t, hojeEmBrasilia()) === 'vencido');
   // Cadastro à mão de indicações (botão Indicações do cabeçalho e aba Indicações). Só existe
   // com o funil Indicações e a etapa de entrada, a mesma trava do "É uma
   // indicação?" do Novo lead, e só para quem pode editar e cadastrar indicação.
@@ -1047,7 +1242,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const bandNow = new Date();
   // Com os docs chegados, o chip sai deles (o resumo do lead pode estar velho).
   const running = freepasses ? activeFreepassesOf(lead, freepasses, bandNow) : null;
-  const visitor = visitorOf(running ? { ...lead, ...freepassSummaryPatch(running, bandNow) } : lead, bandNow);
+  // Aluno com contrato valendo (ativo, a vencer, trancado ou agendado) que faz
+  // freepass de outra modalidade está num Upgrade; o resto é Visitante.
+  const freepassTag = freepassTagOf({
+    lead: running ? { ...lead, ...freepassSummaryPatch(running, bandNow) } : lead,
+    contractActive: ['cliente_ativo', 'a_vencer', 'trancado', 'agendado'].includes(profileState.key),
+    now: bandNow,
+  });
   const band = {
     next: nextStepCell(lead, bandNow),
     mid: isClient
@@ -1142,12 +1343,18 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   <span className={cn('size-1.5 rounded-full', profileTone.strong)} aria-hidden="true" />
                   {stateChipText(profileState.label)}
                 </span>
-                {freepassOn && visitor && (
-                  <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-teal-100 px-2.5 text-[12.5px] font-semibold text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">
-                    <span className="size-1.5 rounded-full bg-teal-500" aria-hidden="true" />Visitante · {visitor.shortText}
+                {freepassOn && freepassTag?.label === 'Upgrade' && (
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-violet-100 px-2.5 text-[12.5px] font-semibold text-violet-800 dark:bg-violet-500/10 dark:text-violet-300">
+                    <TrendingUp size={13} aria-hidden="true" />Upgrade · {freepassTag.text}
                   </span>
                 )}
-                {upgradeStage && (
+                {freepassOn && freepassTag?.label === 'Visitante' && (
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-teal-100 px-2.5 text-[12.5px] font-semibold text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">
+                    <span className="size-1.5 rounded-full bg-teal-500" aria-hidden="true" />Visitante · {freepassTag.text}
+                  </span>
+                )}
+                {/* Com a etiqueta Upgrade do freepass, a do funil não repete: a do freepass diz mais. */}
+                {upgradeStage && !(freepassOn && freepassTag?.label === 'Upgrade') && (
                   <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-violet-50 px-2.5 text-[12.5px] font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
                     <TrendingUp size={11} aria-hidden="true" /> Upgrade · {upgradeStage.name}
                   </span>
@@ -1184,6 +1391,16 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-brand-50 px-2.5 text-[12.5px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                     Menor de idade
                   </span>
+                )}
+                {/* Financeiro (Stronix 2.0): leva à aba, onde a parcela é recebida. */}
+                {parcelaVencida && (
+                  <button
+                    type="button"
+                    onClick={() => onTab('financeiro')}
+                    className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-rose-50 px-2.5 text-[12.5px] font-semibold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:anel-foco dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+                  >
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />Parcela vencida
+                  </button>
                 )}
               </div>
               {/* etiquetas (só leitura: editar é no Contexto comercial) e indicação.
@@ -1230,7 +1447,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
             {/* ações */}
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Btn kind="brand" size="md" icon={<MessageCircle size={14} />} onClick={handleWhatsApp}>WhatsApp</Btn>
+              <ConversarMenu
+                triggerClassName={CONVERSAR_FICHA}
+                onWhatsapp={handleWhatsApp}
+                onStronizap={appUser?.tenantZap ? handleStronizap : null}
+              />
               <Btn kind="secondary" size="md" icon={<Phone size={14} />} onClick={handleCall}>Ligar</Btn>
               {/* O botão Indicações (cadastrar, copiar o link e mandar pelo
                   WhatsApp) é de quem cadastra indicação, e só do cliente. O
@@ -1338,6 +1559,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             Contratos
             <TabCount n={leadContracts.length} active={activeProfileTab === 'contratos'} />
           </TabsTrigger>
+          {financeiroOn && (
+            <TabsTrigger
+              value="financeiro"
+              className="flex-none h-11 px-4 text-[13.5px] font-medium rounded-t-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] data-[state=active]:font-semibold data-[state=active]:bg-transparent data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:[&_svg]:text-brand-600 dark:data-[state=active]:[&_svg]:text-brand-300 after:h-[3px] after:rounded-full after:bg-brand-600"
+            >
+              <Wallet className="size-[15px]" />
+              Financeiro
+            </TabsTrigger>
+          )}
           {isClient && (
             <TabsTrigger
               value="referrals"
@@ -1354,7 +1584,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         <TabsContent value="timeline" className="pt-2">
          {/* Desenho A2: o CRM mora aqui. Contexto comercial, compositor, e o
              registro com o "A seguir" no topo, numa tela só. */}
-         <div className="flex flex-col gap-4">
+         {/* Desenho B (27/11/2026): o contexto fica numa coluna à direita, presa
+             no topo, e a caixa de registro e o histórico ganham a largura. No
+             código o contexto vem antes, para o celular e o leitor de tela o
+             encontrarem primeiro, como antes. */}
+         {/* O Agendar e o Mudar fase são assistentes em passos e precisam da
+             largura toda: com um deles aberto, o contexto sai da tela no
+             computador e volta quando o modo fecha (pedido do Johnny, 28/11/2026). */}
+         <div className={cn('grid items-start gap-4', !wizardOpen && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
+          <div data-slot="context-column" className={cn('min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1', wizardOpen && 'lg:hidden')}>
           <ContextCard
             lead={lead}
             sources={sources}
@@ -1364,7 +1602,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             onSave={handleContextSave}
             edit={contextEdit}
             setEdit={setContextEdit}
+            lateral
           />
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
           <div ref={composerRef}>
           <ProfileComposer
             open={composer.open}
@@ -1381,6 +1622,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             canMudarFase={canMudarFase}
             loading={loading}
             onSubmitText={submitComposerText}
+            stronizapOn={Boolean(appUser?.tenantZap)}
+            alwaysOpen
             renderStatus={() => (
               <>
                 {/* Cliente: só o funil Upgrade. O aviso vem ANTES para a pessoa
@@ -1411,12 +1654,18 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               <ScheduleWizard
                 key={scheduleStart.n}
                 initialTypeId={scheduleStart.type}
+                initialModalidade={scheduleStart.modalidade}
+                freshFreepassId={scheduleStart.freepassId}
                 onConfirm={handleWizardConfirm}
                 onCancel={closeComposer}
                 submitting={loading}
                 usersList={activeUsers}
                 leadOwnerName={lead.consultantName || null}
                 leadOwnerId={lead.consultantId || null}
+                // Lead em Perda não vira Visitante: sem o passo Freepass, a aula é avulsa.
+                freepassOn={freepassOn}
+                freepassChoice={freepassOn && lead.status !== 'Perda' ? freepassChoice : null}
+                leadFirstName={(lead.name || '').split(' ')[0]}
               />
             )}
           />
@@ -1514,6 +1763,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           )}
          </section>
          </div>
+         </div>
         </TabsContent>
 
         {/* ----- Aba: Cadastro (só quem edita cadastro) -----
@@ -1555,8 +1805,19 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             canFreepass={canFreepass && lead.status !== 'Perda'}
             onLaunchFreepass={openFreepass}
             onEndFreepass={endFreepass}
+            leadAulas={leadAulas ?? []}
+            canSchedule={canCardSchedule}
+            onRemarcarAula={remarcarAula}
+            onAgendarAula={agendarAula}
           />
         </TabsContent>
+
+        {/* ----- Aba: Financeiro (Stronix 2.0, quem vende) ----- */}
+        {financeiroOn && (
+          <TabsContent value="financeiro" className="pt-2">
+            <FinanceiroTab titulos={titulos} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
+          </TabsContent>
+        )}
 
         {/* ----- Aba: Indicações (só cliente) ----- */}
         {isClient && (
@@ -1634,6 +1895,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           db={db}
           contract={contractById(contractAction.contractId)}
           action={contractAction.action}
+          titulos={financeiroOn ? titulos : null}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />
@@ -1669,10 +1931,24 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           gestor={isGestor(appUser)}
           loading={loading}
           onConfirm={confirmFreepass}
+          reusableFor={(modalidadeName) => reusablePendingAula({ lead, pendingAula, modalidadeName })}
+        />
+      )}
+      {aulaMove && (
+        <FreepassAulaModal
+          open
+          onOpenChange={(o) => { if (!o) setAulaMove(null); }}
+          aula={aulaMove.aula}
+          number={aulaMove.number}
+          taken={aulaMove.taken}
+          firstName={firstName}
+          loading={loading}
+          onConfirm={saveAulaMove}
         />
       )}
       {matriculaOpen && (
         <ContractModal
+          usersList={usersList}
           lead={lead}
           appUser={appUser}
           db={db}

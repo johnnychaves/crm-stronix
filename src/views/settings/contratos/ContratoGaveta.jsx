@@ -1,0 +1,373 @@
+// O editor de um contrato ou de um freepass, numa gaveta pela direita (o Sheet
+// do shadcn, como o Novo lead). O tipo só se escolhe na criação, e "Com
+// recorrência" fica desligado, com "Em breve". O contrato grava em
+// stronix_planos, com os campos de src/lib/contratosRegras.js. O freepass grava
+// a lista em stronix_config/general.freepassTypes, com a validação e a troca do
+// padrão de src/lib/visitante.js. A gravação mora em src/lib/contratosWrites.js.
+import { useState } from 'react';
+import { Check } from 'lucide-react';
+import { cn } from '../../../lib/utils.js';
+import { fmtBRL, parseValorBRL } from '../../../lib/format.js';
+import { FREEPASS_KINDS, FREEPASS_MAX, freepassTypeProblem } from '../../../lib/visitante.js';
+import {
+  DURACAO_MAX, PARCELAS_MAX, PARCELAS_MIN, TIPOS_CONTRATO, TRANCA_MAX_DIAS, TRANCA_MAX_VEZES,
+  planoDoRascunho, problemaDoContrato, rascunhoDoPlano,
+} from '../../../lib/contratosRegras.js';
+import { excluirContrato, gravarContrato, gravarFreepass, motivoParaNaoExcluir } from '../../../lib/contratosWrites.js';
+import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
+import { useToast } from '../../../contexts/ToastContext.jsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/ui/sheet.jsx';
+import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
+import { Switch } from '../../../components/ui/switch.jsx';
+import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
+
+const FREEPASS = 'freepass';
+const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
+const INLINE = 'flex flex-wrap items-center gap-2 text-[13.5px] text-slate-700 dark:text-slate-300';
+const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold';
+const OPCAO_OFF = 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300';
+const FP_VAZIO = { name: '', modalidadeId: '', kind: FREEPASS_KINDS.DIAS, quantity: '', padrao: false, ativo: true };
+const novoIdFreepass = () => `fp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function Bloco({ titulo, chave, children }) {
+  return (
+    <section className="border-b border-border py-4 last:border-b-0">
+      {(titulo || chave) && (
+        <div className="mb-2.5 flex items-center justify-between gap-3">
+          {titulo && <h3 className="font-display text-[14px] font-bold text-foreground">{titulo}</h3>}
+          {chave}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export const Campo = ({ id, rotulo, children }) => (
+  <div className="flex flex-col gap-1.5">
+    <label htmlFor={id} className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">{rotulo}</label>
+    {children}
+  </div>
+);
+
+// A chave liga e desliga. `nome` é o que o leitor de tela ouve, quando o
+// rótulo à vista se repete (os dois "Permite").
+function Chave({ checked, onChange, rotulo, nome }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-foreground">
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={nome || rotulo} />
+      {rotulo}
+    </label>
+  );
+}
+
+function Numero({ rotulo, value, onChange, min, max, invalido }) {
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      step={1}
+      aria-label={rotulo}
+      aria-invalid={invalido || undefined}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(FIELD_INPUT, 'num w-[84px]')}
+    />
+  );
+}
+
+function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = false, disabled }) {
+  return (
+    <RadioGroupOption
+      value={value}
+      disabled={disabled}
+      className={cn(
+        'flex flex-col items-start gap-0.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left',
+        on
+          ? (freepass ? 'border-teal-600 bg-teal-50 disabled:opacity-100 dark:bg-teal-500/10' : 'border-brand-600 bg-brand-50 disabled:opacity-100 dark:bg-brand-500/15')
+          : 'border-border bg-card'
+      )}
+    >
+      <span className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
+        {titulo}
+        {breve && <span className="rounded-full bg-muted px-1.5 py-px text-[10.5px] font-bold text-muted-foreground">Em breve</span>}
+      </span>
+      <span className="text-[12px] leading-snug text-muted-foreground">{sub}</span>
+    </RadioGroupOption>
+  );
+}
+
+// "Com 50%, uma venda de R$ 2.988,00 soma R$ 1.494,00 para a meta de
+// faturamento." Sem valor ou percentual válido, a frase geral.
+function exemploMeta(valor, percentual) {
+  const pct = Number(percentual);
+  if (valor == null || valor <= 0 || String(percentual).trim() === '' || !Number.isInteger(pct) || pct < 0 || pct > 100) {
+    return 'O percentual diz quanto do valor da venda conta para a meta de faturamento.';
+  }
+  return `Com ${pct}%, uma venda de ${fmtBRL(valor)} soma ${fmtBRL((valor * pct) / 100)} para a meta de faturamento.`;
+}
+
+function CamposContrato({ d, set, modalities, problema }) {
+  const errado = (campo) => problema?.field === campo || undefined;
+  const valor = parseValorBRL(d.value);
+  const meses = Number(d.durationMonths);
+  const porMes = valor != null && valor >= 0 && Number.isInteger(meses) && meses >= 1 && meses <= DURACAO_MAX ? valor / meses : null;
+  const alternar = (id) => set('modalityIds', d.modalityIds.includes(id) ? d.modalityIds.filter((x) => x !== id) : [...d.modalityIds, id]);
+  return (
+    <>
+      <Bloco>
+        <Campo id="ct-nome" rotulo="Nome">
+          <input id="ct-nome" className={FIELD_INPUT} value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Clube+ Start" autoComplete="off" aria-invalid={errado('name')} />
+        </Campo>
+      </Bloco>
+      <Bloco titulo="Modalidades">
+        {modalities.length === 0 ? (
+          <p className={HINT}>Nenhuma modalidade cadastrada. Cadastre em Modalidades e unidades.</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {modalities.map((m) => {
+              const on = d.modalityIds.includes(m.id);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => alternar(m.id)}
+                  className={cn(OPCAO, 'outline-none focus-visible:anel-foco', on ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : OPCAO_OFF)}
+                >
+                  {on && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+                  {m.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <p className={HINT}>O que o aluno pode fazer com este contrato.</p>
+      </Bloco>
+      <Bloco>
+        <div className="grid grid-cols-2 gap-3">
+          <Campo id="ct-meses" rotulo="Duração (meses)">
+            <input id="ct-meses" type="number" inputMode="numeric" min={1} max={DURACAO_MAX} step={1} className={cn(FIELD_INPUT, 'num')} value={d.durationMonths} onChange={(e) => set('durationMonths', e.target.value)} aria-invalid={errado('durationMonths')} />
+          </Campo>
+          <Campo id="ct-valor" rotulo="Valor total (R$)">
+            <input id="ct-valor" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.value} onChange={(e) => set('value', e.target.value)} placeholder="1.308,00" autoComplete="off" aria-invalid={errado('value')} />
+          </Campo>
+        </div>
+        <p className="mt-2 text-[13px] text-slate-700 dark:text-slate-300">
+          {porMes == null ? 'Com a duração e o valor, aparece quanto dá por mês.' : <>Dá <b className="num font-semibold">{fmtBRL(porMes)}</b> por mês.</>}
+        </p>
+      </Bloco>
+      <Bloco titulo="Trancamento" chave={<Chave checked={d.trancaPermite} onChange={(v) => set('trancaPermite', v)} rotulo="Permite" nome="Permite trancamento" />}>
+        {d.trancaPermite ? (
+          <>
+            <div className={INLINE}>
+              Até <Numero rotulo="Dias de trancamento" value={d.trancaDias} onChange={(v) => set('trancaDias', v)} min={1} max={TRANCA_MAX_DIAS} invalido={errado('trancaDias')} /> dias no total, em até
+              <Numero rotulo="Vezes de trancamento" value={d.trancaVezes} onChange={(v) => set('trancaVezes', v)} min={1} max={TRANCA_MAX_VEZES} invalido={errado('trancaVezes')} /> vezes
+            </div>
+            <p className={HINT}>Deixe vazio para não ter limite.</p>
+          </>
+        ) : (
+          <p className={HINT}>Este contrato não tranca.</p>
+        )}
+      </Bloco>
+      <Bloco titulo="Parcelamento no cartão" chave={<Chave checked={d.parcelaPermite} onChange={(v) => set('parcelaPermite', v)} rotulo="Permite" nome="Permite parcelamento no cartão" />}>
+        {d.parcelaPermite && (
+          <div className={INLINE}>
+            Em até <Numero rotulo="Número de parcelas" value={d.parcelas} onChange={(v) => set('parcelas', v)} min={PARCELAS_MIN} max={PARCELAS_MAX} invalido={errado('parcelas')} />x
+          </div>
+        )}
+        <p className={HINT}>Fica no contrato para o consultor saber o que pode oferecer. As parcelas vêm com o Financeiro.</p>
+      </Bloco>
+      {/* Se a venda gera comissão e quanto dela entra para a meta de
+          faturamento (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
+          O percentual vale mesmo sem comissão: ele é da meta. Quanto cada venda
+          paga mora nas regras de Comissões (spec 2026-11-29-comissoes). */}
+      <Bloco titulo="Comissão e meta" chave={<Chave checked={d.geraComissao} onChange={(v) => set('geraComissao', v)} rotulo="Gera comissão" />}>
+        <div className="grid grid-cols-2 gap-3">
+          <Campo id="ct-meta" rotulo="Entra para a meta (%)">
+            <input id="ct-meta" type="number" inputMode="numeric" min={0} max={100} step={1} className={cn(FIELD_INPUT, 'num')} value={d.percentualMeta} onChange={(e) => set('percentualMeta', e.target.value)} aria-invalid={errado('percentualMeta')} />
+          </Campo>
+        </div>
+        <p className={HINT}>
+          {d.geraComissao ? 'Quanto cada venda paga fica nas regras, em Comissões. ' : 'A venda deste contrato não conta para comissão. '}
+          {exemploMeta(valor, d.percentualMeta)}
+        </p>
+      </Bloco>
+      <Bloco>
+        <Chave checked={d.active} onChange={(v) => set('active', v)} rotulo="Disponível para venda" />
+        <p className={HINT}>Desligado, sai da lista de venda e continua no histórico de quem já tem.</p>
+      </Bloco>
+    </>
+  );
+}
+
+function CamposFreepass({ d, set, modalities, problema }) {
+  const errado = (campo) => problema?.field === campo || undefined;
+  return (
+    <>
+      <Bloco>
+        <Campo id="fp-nome" rotulo="Nome">
+          <input id="fp-nome" className={FIELD_INPUT} value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Freepass Pilates" autoComplete="off" aria-invalid={errado('name')} />
+        </Campo>
+      </Bloco>
+      <Bloco titulo="Modalidade">
+        {modalities.length === 0 ? (
+          <p className={HINT}>Nenhuma modalidade cadastrada. Cadastre em Modalidades e unidades.</p>
+        ) : (
+          <RadioGroup value={d.modalidadeId} onValueChange={(v) => set('modalidadeId', v)} aria-label="Modalidade" aria-invalid={errado('modalidadeId')} className="flex flex-wrap gap-1.5">
+            {modalities.map((m) => (
+              <RadioGroupOption
+                key={m.id}
+                value={m.id}
+                className={cn(OPCAO, d.modalidadeId === m.id ? 'border-teal-600 bg-teal-50 text-teal-800 dark:bg-teal-500/10 dark:text-teal-200' : OPCAO_OFF)}
+              >
+                {m.name}
+              </RadioGroupOption>
+            ))}
+          </RadioGroup>
+        )}
+        <p className={HINT}>Um freepass vale para uma modalidade.</p>
+      </Bloco>
+      <Bloco titulo="Vale por">
+        <RadioGroup value={d.kind} onValueChange={(v) => set('kind', v)} aria-label="Vale por" className="inline-flex gap-[3px] rounded-[11px] bg-muted p-[3px]">
+          {[[FREEPASS_KINDS.DIAS, 'Dias de acesso'], [FREEPASS_KINDS.AULAS, 'Aulas']].map(([k, rotulo]) => (
+            <RadioGroupOption
+              key={k}
+              value={k}
+              className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold', d.kind === k ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
+            >
+              {rotulo}
+            </RadioGroupOption>
+          ))}
+        </RadioGroup>
+        <div className={cn(INLINE, 'mt-3')}>
+          Quantidade <Numero rotulo="Quantidade" value={d.quantity} onChange={(v) => set('quantity', v)} min={1} max={FREEPASS_MAX} invalido={errado('quantity')} />
+          {d.kind === FREEPASS_KINDS.AULAS ? 'aulas' : 'dias'}
+        </div>
+        <p className={HINT}>De 1 a {FREEPASS_MAX}.</p>
+      </Bloco>
+      <Bloco>
+        <Chave checked={d.padrao} onChange={(v) => set('padrao', v)} rotulo="Padrão da modalidade" />
+        <p className={HINT}>É o que o Stronizap e a IA lançam sozinhos quando alguém agenda a primeira aula.</p>
+      </Bloco>
+      <Bloco>
+        <Chave checked={d.ativo} onChange={(v) => set('ativo', v)} rotulo="Disponível para lançar" />
+      </Bloco>
+    </>
+  );
+}
+
+export function ContratoGaveta({ db, kind, item, planos, tipos, modalities, onClose, onLeadsChanged }) {
+  const toast = useToast();
+  const { contratos } = useGeneralConfig();
+  const novo = !item;
+  const [tipo, setTipo] = useState(kind === FREEPASS ? FREEPASS : TIPOS_CONTRATO.SEM_RECORRENCIA);
+  const [contrato, setContrato] = useState(() => rascunhoDoPlano(kind === FREEPASS ? null : item));
+  const [fp, setFp] = useState(() => (kind === FREEPASS && item ? { ...item } : { ...FP_VAZIO, id: novoIdFreepass() }));
+  const [problema, setProblema] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const ehFreepass = tipo === FREEPASS;
+  const setC = (campo, v) => { setProblema(null); setContrato((d) => ({ ...d, [campo]: v })); };
+  const setF = (campo, v) => { setProblema(null); setFp((d) => ({ ...d, [campo]: v })); };
+
+  const titulo = novo ? (ehFreepass ? 'Novo freepass' : 'Novo contrato') : item.name;
+  const descricao = novo
+    ? 'Escolha primeiro se é um contrato ou um freepass.'
+    : (ehFreepass ? 'As mudanças valem para os próximos lançamentos.' : 'As mudanças valem para as próximas vendas.');
+
+  const salvar = async () => {
+    if (salvando) return;
+    const p = ehFreepass ? freepassTypeProblem(fp, tipos) : problemaDoContrato(contrato, planos);
+    if (p) { setProblema(p); return; }
+    setSalvando(true);
+    try {
+      if (ehFreepass) {
+        await gravarFreepass(db, tipos, fp);
+      } else {
+        const { leadsMudaram } = await gravarContrato(db, { plano: item, payload: planoDoRascunho(contrato), planos });
+        if (leadsMudaram) onLeadsChanged?.();
+      }
+      toast.success(ehFreepass ? 'Freepass salvo.' : 'Contrato salvo.');
+      onClose();
+    } catch (err) {
+      console.error(err);
+      setProblema({ field: null, message: ehFreepass ? 'Não foi possível salvar o freepass.' : 'Não foi possível salvar o contrato.' });
+      setSalvando(false);
+    }
+  };
+
+  const excluir = async () => {
+    if (salvando) return;
+    let motivo;
+    try {
+      motivo = await motivoParaNaoExcluir(db, item, contratos);
+    } catch (err) {
+      console.error(err);
+      setProblema({ field: null, message: 'Não foi possível conferir se o contrato está em uso. Tente de novo.' });
+      return;
+    }
+    if (motivo) { setProblema({ field: null, message: motivo }); return; }
+    if (!window.confirm(`Excluir "${item.name}"?`)) return;
+    try {
+      await excluirContrato(db, item);
+    } catch (err) {
+      console.error(err);
+      setProblema({ field: null, message: 'Não foi possível excluir o contrato.' });
+      return;
+    }
+    toast.success('Contrato excluído.');
+    onClose();
+  };
+
+  return (
+    <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        overlayClassName="z-[130] bg-ink-950/35"
+        // Fundo opaco, como o Novo lead: no escuro o bg-card é translúcido e a tabela aparecia por trás.
+        className="z-[130] w-full gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
+      >
+        <header className="border-b border-border px-6 pb-3.5 pt-5">
+          <SheetTitle className="font-display text-[20px] font-bold leading-tight text-foreground">{titulo}</SheetTitle>
+          <SheetDescription className="mt-1 text-[13px] text-muted-foreground">{descricao}</SheetDescription>
+        </header>
+        <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
+          <Bloco titulo="Tipo">
+            <RadioGroup value={tipo} onValueChange={(v) => { setProblema(null); setTipo(v); }} disabled={!novo} aria-label="Tipo" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <TipoCartao value={TIPOS_CONTRATO.SEM_RECORRENCIA} titulo="Sem recorrência" sub="Pago à vista ou parcelado" on={tipo === TIPOS_CONTRATO.SEM_RECORRENCIA} disabled={!novo} />
+              <TipoCartao value={TIPOS_CONTRATO.COM_RECORRENCIA} titulo="Com recorrência" sub="Cobrança todo mês" breve disabled />
+              <TipoCartao value={FREEPASS} titulo="Freepass" sub="Experiência por dias ou aulas" freepass on={ehFreepass} disabled={!novo} />
+            </RadioGroup>
+            <p className={HINT}>
+              {novo ? 'O tipo não muda depois de criado. O freepass aparece no Agendar, e não na venda.' : 'O tipo não muda depois de criado.'}
+            </p>
+          </Bloco>
+          {ehFreepass
+            ? <CamposFreepass d={fp} set={setF} modalities={modalities} problema={problema} />
+            : <CamposContrato d={contrato} set={setC} modalities={modalities} problema={problema} />}
+        </div>
+        <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
+          <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>
+          <div className="flex items-center gap-2">
+            {!novo && !ehFreepass && (
+              <button
+                type="button"
+                onClick={excluir}
+                disabled={salvando}
+                className="h-9 rounded-[10px] px-3 text-[13px] font-semibold text-rose-700 outline-none hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-300 dark:hover:bg-rose-500/10"
+              >
+                Excluir
+              </button>
+            )}
+            <span className="flex-1" />
+            <SettingsBtn onClick={onClose}>Cancelar</SettingsBtn>
+            <SettingsBtn kind="primary" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</SettingsBtn>
+          </div>
+        </footer>
+      </SheetContent>
+    </Sheet>
+  );
+}

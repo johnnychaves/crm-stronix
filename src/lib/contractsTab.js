@@ -157,7 +157,14 @@ export function heroCountdownOf({ contract, status, hasNext = false, now = new D
 
 // Os botões do card em cada situação (tabela "Botões em cada situação" da
 // spec). `primary` é o botão grande; `actions` são os pequenos, na ordem.
-export function heroActionsOf({ status, hasNext = false } = {}) {
+// `podeTrancar` falso (o contrato vendido com a regra que não tranca, spec
+// 2026-11-28-contratos-e-configuracoes, seção 5) tira o Trancar.
+export function heroActionsOf({ status, hasNext = false, podeTrancar = true } = {}) {
+  const r = acoesDoCard({ status, hasNext });
+  return podeTrancar ? r : { ...r, actions: r.actions.filter((a) => a !== 'trancar') };
+}
+
+function acoesDoCard({ status, hasNext }) {
   // Vencido ou cancelado sem próximo: o card fechado só oferece a matrícula
   // nova, nunca renovar, corrigir, trancar ou cancelar (revisão de
   // 30/09/2026). Com próximo, o destaque é o contrato em uso no último dia

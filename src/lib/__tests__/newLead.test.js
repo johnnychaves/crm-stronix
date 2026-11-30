@@ -38,6 +38,7 @@ describe('buildNewLeadDoc: os campos que o Novo lead grava', () => {
       status: 'Novo lead',
       tags: ['Quente'],
       birthDate: new Date(1990, 4, 10),
+      birthMonthDay: '05-10',
       cpf: '123.456.789-01',
       email: 'ana@exemplo.com',
       sexo: 'Feminino',

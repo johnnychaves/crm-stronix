@@ -398,6 +398,46 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin .7s linear infinite; }
 
+/* Troca do aluno no bloco Agora da Meta do professor (pedido do Johnny,
+   27/11/2026): o novo entra e a borda pisca em azul; a linha de quem saiu
+   acende na fila e apaga. */
+@keyframes meta-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes meta-borda { from { border-left-color: var(--color-brand-600); } }
+@keyframes meta-voltou { from { background-color: var(--color-brand-100); } }
+.meta-entra > * { animation: meta-entra .22s ease-out both; }
+.meta-entra { animation: meta-borda .6s ease-out; }
+.meta-voltou { animation: meta-voltou 1.1s ease-out; }
+
+/* Metas da academia, o painel da meta escolhida (spec 2026-11-29-comissao-no-
+   contrato-e-metas, "Os efeitos visuais"): a curva se desenha, o anel enche até
+   o percentual (o valor final fica no atributo do círculo), o ponto de hoje
+   pulsa, o tracejado do ritmo aparece por último e a meta batida ganha um
+   reflexo que passa pelo cartão. */
+/* O Início (spec 2026-11-29-inicio): o card e os blocos entram subindo, e as
+   notificações entram deslizando, uma depois da outra. */
+@keyframes inicio-sobe { from { opacity: 0; transform: translateY(14px); } }
+@keyframes inicio-desliza { from { opacity: 0; transform: translateX(12px); } }
+.inicio-sobe { animation: inicio-sobe .6s cubic-bezier(.2, .7, .2, 1) both; }
+.inicio-desliza { animation: inicio-desliza .45s cubic-bezier(.2, .7, .2, 1) both; }
+
+@keyframes metas-desenha { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes metas-enche { from { stroke-dashoffset: 100; } }
+@keyframes metas-pulsa { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes metas-aparece { from { opacity: 0; } }
+@keyframes metas-brilho { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
+.metas-desenha { stroke-dasharray: 1; animation: metas-desenha 1.1s cubic-bezier(.2, .8, .2, 1) both; }
+.metas-enche { animation: metas-enche .9s cubic-bezier(.2, .8, .2, 1) both; }
+.metas-pulsa { transform-box: fill-box; transform-origin: center; animation: metas-pulsa 1.8s ease-out infinite; }
+.metas-aparece { animation: metas-aparece .45s ease-out 1.1s both; }
+.metas-brilho::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .22) 50%, transparent 70%);
+  animation: metas-brilho 1.4s ease-out .5s both;
+}
+
 /* =========================
    MOVIMENTO REDUZIDO
    ========================= */
@@ -422,6 +462,16 @@
   [class*="animate-accordion-"],
   [class*="animate-collapsible-"],
   .animate-wiggle,
+  .meta-entra,
+  .meta-entra > *,
+  .meta-voltou,
+  .metas-desenha,
+  .metas-enche,
+  .metas-pulsa,
+  .metas-aparece,
+  .metas-brilho::after,
+  .inicio-sobe,
+  .inicio-desliza,
   .fade-in,
   .animate-fade-in,
   .pop,
