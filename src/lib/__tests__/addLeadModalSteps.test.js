@@ -27,7 +27,11 @@ vi.mock('../phoneNotice.js', () => ({ phoneNoticeLines: () => [] }));
 vi.mock('../interactions.js', () => ({ logInteraction: vi.fn(async () => {}) }));
 vi.mock('../referralsWrites.js', () => ({ commitReferralLink: vi.fn(async () => {}) }));
 vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
-  ReferrerPicker: ({ onSelect }) => { hoisted.onSelect = onSelect; return null; },
+  // No modo campo de texto (nome do responsável) o dublê entrega o <input> do modal.
+  ReferrerPicker: ({ onSelect, renderInput, text, onText }) => {
+    hoisted.onSelect = onSelect;
+    return renderInput ? renderInput({ type: 'text', value: text, onChange: (e) => onText(e.target.value), onKeyDown: () => {} }) : null;
+  },
 }));
 const { addDoc } = await import('firebase/firestore');
 const { AddLeadModal } = await import('../../modals/AddLeadModal.jsx');

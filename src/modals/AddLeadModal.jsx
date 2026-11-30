@@ -13,7 +13,7 @@ import { formatPhone } from '../lib/masks.js';
 import { GUARDIAN_RELATIONSHIPS, guardianIssue, turnedAdult } from '../lib/guardian.js';
 import { phoneNoticeLines } from '../lib/phoneNotice.js';
 import { useGuardianMatches } from '../hooks/useGuardianMatches.js';
-import { GuardianLinkCard, GuardianSearch } from '../components/profile/GuardianLink.jsx';
+import { GuardianLinkCard, GuardianNameField } from '../components/profile/GuardianLink.jsx';
 import { fromDateInputValue } from '../lib/dates.js';
 import { getDefaultFunnel } from '../lib/funnels.js';
 import { getReferralFunnel, getReferralEntryStage, referralSourceOf, REFERRAL_FUNNEL_NAME } from '../lib/referrals.js';
@@ -701,16 +701,16 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
           <GuardianLinkCard name={form.guardianName} phone={form.guardianPhone} leadId={form.guardianLeadId}
             onUnlink={() => set({ guardianLeadId: '' })} />
         ) : (
-          <>
-            {/* O responsável muitas vezes já é lead ou cliente: a busca preenche o nome e o número do passo 1. */}
-            <div className="mb-3"><GuardianSearch db={db} onPick={(fields) => set(fields)} /></div>
-            <input
-              type="text" autoComplete="off" autoFocus aria-label="Nome do responsável"
-              value={form.guardianName} onChange={(e) => set({ guardianName: e.target.value })}
-              onKeyDown={onEnter('responsavel', guardianNameOk)}
-              placeholder="Nome de quem responde pelo aluno" className={cn(inputCls, 'h-12 text-[15px]')}
-            />
-          </>
+          <GuardianNameField
+            db={db} name={form.guardianName} onName={(v) => set({ guardianName: v })} onPick={(fields) => set(fields)}
+            renderInput={(p) => (
+              <input
+                {...p} autoFocus aria-label="Nome do responsável"
+                onKeyDown={(e) => { p.onKeyDown(e); if (!e.defaultPrevented) onEnter('responsavel', guardianNameOk)(e); }}
+                className={cn(inputCls, 'h-12 text-[15px]')}
+              />
+            )}
+          />
         )}
         <div className="mt-4">
           <Label hint="opcional">Parentesco</Label>
