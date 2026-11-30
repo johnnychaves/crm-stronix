@@ -1,13 +1,16 @@
 // O painel escuro da meta escolhida (proposta B do mockup
 // 2026-11-29-metas-da-academia-v2): o anel grande, o número que sobe contando,
-// a pílula do ritmo, a curva do mês (faturamento e receita) e o ranking dos
-// consultores da divisão. Quem troca de meta remonta o painel pela key, e os
-// efeitos rodam de novo. A meta batida ganha o anel verde e o reflexo.
+// a pílula do ritmo, o ranking dos consultores da divisão, os níveis, a curva
+// do mês (faturamento e receita) e o prêmio da equipe. A ordem é a do layout de
+// 30/11/2026 (opção B): o que o gestor consulta todo dia, o ranking, vem logo
+// abaixo do número, e o prêmio, que é assunto de comissão, fica por último.
+// Quem troca de meta remonta o painel pela key, e os efeitos rodam de novo. A
+// meta batida ganha o anel verde e o reflexo.
 // Com mais de um nível (spec 2026-11-29-niveis-de-meta, seção 3): o anel mede o
-// caminho até o próximo nível, a trilha embaixo marca os níveis com um ✓ nos
-// batidos, a curva ganha uma linha por nível e o ranking mostra a barra com os
-// níveis da parte de cada um e a etiqueta do nível que ele bateu.
-import { Gift } from 'lucide-react';
+// caminho até o próximo nível, a trilha marca os níveis com um ✓ nos batidos,
+// a curva ganha uma linha por nível e o ranking mostra a barra com os níveis da
+// parte de cada um e a etiqueta do nível que ele bateu.
+import { Gift, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getKanbanInitials } from '../../../lib/kanban.js';
 import { fmtBRL, fmtMoney } from '../../../lib/format.js';
@@ -29,36 +32,31 @@ function subtitulo(m, j) {
   return j.fechado ? 'Mês fechado' : '';
 }
 
-// A posição de cada nível na trilha: começa em 60% do primeiro, para os níveis
-// não ficarem colados, e termina um pouco depois do último.
+// A trilha dos níveis: a escala vai de zero até um pouco depois do último nível,
+// a mesma do que o anel mede, e a barra não contradiz o anel. Cada marca leva a
+// cor do nível, e os nomes e valores ficam numa grade embaixo, uma coluna por
+// nível: rótulo posicionado na barra se sobrepunha quando dois níveis ficavam
+// perto (Supermeta e Hipermeta).
 function Trilha({ m, fmt, indiceDe }) {
-  const ini = m.trilha[0].alvo * 0.6;
   const fim = m.trilha[m.trilha.length - 1].alvo * 1.06;
-  const pct = (v) => Math.max(0, Math.min(100, ((v - ini) / (fim - ini)) * 100));
-  const pos = (v) => `${pct(v)}%`;
-  // Na trilha o dinheiro vai sem centavos, para os rótulos caberem lado a lado.
+  const pos = (v) => `${Math.max(0, Math.min(100, (v / fim) * 100))}%`;
+  // Na trilha o dinheiro vai sem centavos, para os valores caberem lado a lado.
   const curto = (v) => (ehDinheiro(m.tipo) ? fmtMoney(v / 100) : fmt(v));
   const descricao = `${fmt(m.feito)} feito. ${m.trilha.map((n) => `${n.nome} de ${fmt(n.alvo)}${n.batido ? ' batida' : ''}`).join(', ')}.`;
+  const corDe = (n) => (n.batido ? '#6EE7B7' : corDoNivel(indiceDe(n.id), true));
   return (
-    <div role="img" aria-label={descricao} className="mt-5">
+    <div role="img" aria-label={descricao}>
       <div className="relative h-3 rounded-full bg-white/15">
         <div className="absolute inset-y-0 left-0 rounded-full bg-[linear-gradient(90deg,#34D399,#8FB0FF)]" style={{ width: pos(m.feito) }} />
-        {m.trilha.map((n) => <span key={n.id} className="absolute -top-1.5 h-6 w-0.5 bg-white/55" style={{ left: pos(n.alvo) }} />)}
+        {m.trilha.map((n) => <span key={n.id} className="absolute -top-1.5 h-6 w-0.5 rounded-full" style={{ left: pos(n.alvo), background: corDe(n) }} />)}
       </div>
-      <div className="relative mt-2 h-10 text-[12px]">
-        {m.trilha.map((n) => {
-          const p = pct(n.alvo);
-          // O rótulo da ponta direita encosta no fim, para não sair do painel.
-          const lado = p > 85 ? '-translate-x-full text-right' : '-translate-x-1/2 text-center';
-          return (
-            <span key={n.id} className={cn('absolute whitespace-nowrap text-white/70', lado)} style={{ left: `${p}%` }}>
-              <b className={cn('block font-semibold', n.batido && 'text-emerald-300')} style={n.batido ? undefined : { color: corDoNivel(indiceDe(n.id), true) }}>
-                {n.batido ? '✓ ' : ''}{n.nome}
-              </b>
-              <span className="num">{curto(n.alvo)}</span>
-            </span>
-          );
-        })}
+      <div className="mt-3 grid gap-3 text-[12.5px]" style={{ gridTemplateColumns: `repeat(${m.trilha.length}, minmax(0, 1fr))` }}>
+        {m.trilha.map((n) => (
+          <span key={n.id} className="min-w-0 text-white/70">
+            <b className="block font-semibold" style={{ color: corDe(n) }}>{n.batido ? '✓ ' : ''}{n.nome}</b>
+            <span className="num">{curto(n.alvo)}</span>
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -77,23 +75,21 @@ function PremiosDaEquipe({ premios, fmt, nomeDe, alto }) {
   };
   const d = premios.divisao;
   return (
-    <div className="mt-6">
-      <p className="flex items-center gap-2 text-[12.5px] font-semibold text-white/70">
-        <Gift size={16} strokeWidth={1.7} aria-hidden="true" />
-        Prêmio da equipe
-      </p>
-      <ul aria-label="Prêmio da equipe por nível" className="mt-2.5 grid gap-2 sm:grid-cols-3">
+    <Secao titulo="Prêmio da equipe" icone={<Gift size={16} strokeWidth={1.7} aria-hidden="true" />}>
+      <ul aria-label="Prêmio da equipe por nível" className="flex flex-col gap-1.5">
         {premios.niveis.map((n) => (
           <li
             key={n.id}
             className={cn(
-              'rounded-[14px] border px-3.5 py-3',
+              'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 rounded-xl border px-3.5 py-2.5 text-[13px]',
               n.paga ? 'border-amber-300/50 bg-amber-300/10' : n.batido ? 'border-emerald-300/40 bg-white/[0.06]' : n === proximo ? 'border-white/30 bg-white/[0.06]' : 'border-white/12 bg-white/[0.04]'
             )}
           >
-            <small className="block text-[12px] text-white/65">{n.nome} · {fmt(n.alvo)}</small>
-            <b className="num mt-0.5 block font-display text-[18px] font-bold">{fmtBRL(n.premio / 100)}</b>
-            <span className={cn('mt-0.5 block text-[12px]', n.paga ? 'font-semibold text-amber-200' : n.batido ? 'text-emerald-300' : 'text-white/70')}>{estado(n)}</span>
+            <small className="text-[13px] text-white/75">{n.nome} · {fmt(n.alvo)}</small>
+            <span className="num">
+              <b className="font-display text-[15px] font-bold">{fmtBRL(n.premio / 100)}</b>
+              <span className={cn('ml-2.5 text-[12px]', n.paga ? 'font-semibold text-amber-200' : n.batido ? 'text-emerald-300' : 'text-white/70')}>{estado(n)}</span>
+            </span>
           </li>
         ))}
       </ul>
@@ -124,13 +120,24 @@ function PremiosDaEquipe({ premios, fmt, nomeDe, alto }) {
           </ul>
         </div>
       )}
+    </Secao>
+  );
+}
+
+// Um bloco do painel: o título pequeno e uma régua em cima. Todos os blocos
+// depois do número têm o mesmo desenho.
+function Secao({ titulo, icone, children }) {
+  return (
+    <div className="mt-6 border-t border-white/15 pt-4">
+      <h4 className="mb-3 flex items-center gap-2 text-[12.5px] font-semibold text-white/65">{icone}{titulo}</h4>
+      {children}
     </div>
   );
 }
 
 // `premios` é o premiosDaMeta da meta (null sem regra de prêmio), e `alto`, se a
 // academia paga só o nível mais alto.
-export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premios = null, alto = true }) {
+export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premios = null, alto = true, onEditar = null }) {
   const nome = nomeDaMeta(m, planos);
   const cor = corDoAnel(m, niveis, true);
   const contado = useContagem(m.feito);
@@ -150,8 +157,22 @@ export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premi
         m.todosBatidos && 'metas-brilho'
       )}
     >
-      <h3 className="font-display text-[20px] font-bold leading-tight">{nome}</h3>
-      {sub && <p className="mt-1 text-[13px] text-white/60">{sub}</p>}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-[20px] font-bold leading-tight">{nome}</h3>
+          {sub && <p className="mt-1 text-[13px] text-white/60">{sub}</p>}
+        </div>
+        {onEditar && (
+          <button
+            type="button"
+            onClick={onEditar}
+            className="inline-flex h-8 flex-none items-center gap-1.5 rounded-[10px] border border-white/20 bg-white/10 px-3 text-[12.5px] font-semibold text-white outline-none transition hover:bg-white/15 focus-visible:anel-foco"
+          >
+            <Pencil size={13} aria-hidden="true" />
+            Editar meta<span className="sr-only"> {nome}</span>
+          </button>
+        )}
+      </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-6">
         <Anel pct={m.pctProximo} cor={cor} size={110} stroke={12} trilho="stroke-white/15">
@@ -169,29 +190,9 @@ export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premi
         </div>
       </div>
 
-      {emNiveis && <Trilha m={m} fmt={fmt} indiceDe={indiceDe} />}
-      {premios && <PremiosDaEquipe premios={premios} fmt={fmt} nomeDe={nomeDe} alto={alto} />}
-
-      {m.porDia && m.porDia.length > 0 && (
-        <div className="mt-6">
-          <CurvaDoMes
-            porDia={m.porDia}
-            alvo={m.alvo}
-            diasDoMes={j.diasDoMes}
-            projecao={m.ritmo?.projecao ?? null}
-            corrente={j.corrente}
-            cor={cor}
-            rotulo={nome}
-            fmt={fmt}
-            niveis={m.trilha}
-          />
-        </div>
-      )}
-
       {m.pessoas.length > 0 && (
-        <div className="mt-6 border-t border-white/15 pt-4">
-          <p className="text-[12.5px] font-semibold text-white/60">Por consultor</p>
-          <ol className="mt-3 flex flex-col gap-2.5">
+        <Secao titulo="Por consultor">
+          <ol className="flex flex-col gap-2.5">
             {m.pessoas.map((p) => {
               const nomeDaPessoa = nomeDe(p.userId) || 'Fora da equipe';
               if (emNiveis) return <PessoaNosNiveis key={p.userId} p={p} nome={nomeDaPessoa} tipo={m.tipo} fmt={fmt} indiceDe={indiceDe} />;
@@ -216,8 +217,32 @@ export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premi
               );
             })}
           </ol>
-        </div>
+        </Secao>
       )}
+
+      {emNiveis && (
+        <Secao titulo="Níveis">
+          <Trilha m={m} fmt={fmt} indiceDe={indiceDe} />
+        </Secao>
+      )}
+
+      {m.porDia && m.porDia.length > 0 && (
+        <Secao titulo={`${nome} do mês, dia a dia`}>
+          <CurvaDoMes
+            porDia={m.porDia}
+            alvo={m.alvo}
+            diasDoMes={j.diasDoMes}
+            projecao={m.ritmo?.projecao ?? null}
+            corrente={j.corrente}
+            cor={cor}
+            rotulo={nome}
+            fmt={fmt}
+            niveis={m.trilha}
+          />
+        </Secao>
+      )}
+
+      {premios && <PremiosDaEquipe premios={premios} fmt={fmt} nomeDe={nomeDe} alto={alto} />}
     </section>
   );
 }

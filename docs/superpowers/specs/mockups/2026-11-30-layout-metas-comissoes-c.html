@@ -1,0 +1,45 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css"><link rel="stylesheet" href="2026-11-30-layout-metas-comissoes-base.css">
+<style>.dtabs{display:flex;gap:4px;margin:16px 0 0;border-bottom:1px solid rgba(255,255,255,.18)}.dtabs span{padding:9px 12px;font-size:13px;font-weight:500;color:rgba(255,255,255,.6);border-bottom:2px solid transparent;margin-bottom:-1px}.dtabs span.on{color:#fff;font-weight:600;border-color:#8FB0FF}.stp{display:flex;gap:6px;margin-bottom:10px}.stp i{flex:1;height:4px;border-radius:99px;background:var(--rule)}.stp i.on{background:var(--blue)}</style>
+<title>Layout de Metas e Comissões, opção C</title></head>
+<body><div class="wrap">
+<div class="opt"><b>Opção C</b><h1>Uma tela por assunto</h1></div>
+<p class="expl">Cada coisa ganha o próprio lugar e nada aparece junto. Metas: o painel da meta vira três abas (Resumo, Níveis e prêmio, Curva do mês). Comissões: três abas (Regras, Como conta, Comissões do mês), e a gaveta de regra vira um assistente em passos, como o editor de metas. É a tela mais limpa, com mais cliques.</p>
+
+<section class="scr"><h2>1 · Metas da academia</h2>
+<div class="frame"><div class="rail"><b>Configurações</b>Metas da academia<br>Comissões</div><div class="main">
+<div class="card head"><div><h2>Metas da academia</h2><p>O que a academia quer alcançar no mês.</p></div>
+<div class="acts"><div class="mes"><i>‹</i><span>Novembro de 2026</span><i>›</i></div><span class="btn pri">+ Nova meta</span><span class="btn">⋯</span></div></div>
+<div class="mgrid"><div id="c-lista"></div>
+<div class="dk"><div class="top"><div><h3>Faturamento</h3><div class="sub">Até o dia 29 de 30</div></div><span class="btn sm">Editar meta</span></div>
+<div class="hero"><div id="c-ring"></div><div><div class="v">R$ 50.448,00</div><div class="of">Rumo à Meta, de R$ 60.000,00</div><span class="pl">No ritmo, fecha em R$ 52.187,59</span></div></div>
+<div class="dtabs"><span class="on">Resumo</span><span>Níveis e prêmio</span><span>Curva do mês</span></div>
+<div style="margin-top:14px"><h4 style="font-size:12.5px;font-weight:600;color:rgba(255,255,255,.65);margin-bottom:2px">Por consultor</h4><div id="c-rk"></div></div></div></div>
+<p class="hint" style="margin:0 4px">O menu "⋯" guarda "Níveis das metas" e "Copiar do mês anterior". "Níveis e prêmio" mostra a trilha e o prêmio da equipe. "Curva do mês" mostra o gráfico.</p>
+</div></div></section>
+
+<section class="scr"><h2>2 · Comissões, três abas</h2>
+<div class="frame"><div class="rail"><b>Configurações</b>Metas da academia<br>Comissões</div><div class="main">
+<div class="card head"><div><h2>Comissões</h2><p>As regras da academia. Cada venda e cada meta batida passa por elas, e o que se aplica soma.</p></div><div class="acts"><span class="btn pri">+ Nova regra</span></div></div>
+<div class="tabs"><span class="on">Regras</span><span>Como conta</span><span>Comissões do mês</span></div>
+<div class="card sec" id="c-reg"></div>
+<div class="card cfg"><h3>Aba "Como conta"</h3><p class="hint">Os três cartões de configuração de hoje, sozinhos numa aba: quando a venda conta, o que fazer com a cancelada depois do fechamento e como pagar quem bate mais de um nível da mesma meta.</p></div>
+</div></div></section>
+
+<section class="scr"><h2>3 · Gaveta em passos <em>(quatro passos, com o "Como fica" embaixo do último)</em></h2>
+<div class="scrim"><div class="gav" style="width:560px"><header><div class="stp"><i class="on"></i><i class="on"></i><i></i><i></i></div><p style="margin:0 0 3px">Passo 2 de 4</p><h3>Quanto essa regra paga?</h3></header>
+<div class="form"><div class="fb"><div class="seg" style="margin:0 0 10px"><span>Valor fixo</span><span class="on">% do que a pessoa fez</span></div><div class="inp">1</div></div>
+<div class="fb"><h5>Sobre o quê</h5><div class="pills"><span>Tudo o que a pessoa fez</span><span class="on">Só o que passou da meta</span><span>O valor da meta</span></div></div>
+<div class="ex">Quem bater a parte dela na Meta de faturamento recebe 1% do que passou da meta.<small>Ana Souza, com R$ 20.000,00 e parte de R$ 18.000,00, receberia R$ 20,00.</small></div></div>
+<footer><span class="btn ghost">Voltar</span><span class="sp"></span><span class="btn pri">Continuar</span></footer></div></div></section>
+<div class="why"><h3>Quando faria sentido</h3><ul><li>Se o gestor quase nunca abre a configuração e prefere telas curtas.</li><li>Custa um clique a mais para chegar a cada assunto, e o assistente da regra esconde campos que hoje se conferem num olhar só.</li><li>É a que mais mexe no código: três abas, assistente de regra e abas dentro do painel.</li></ul></div>
+</div>
+<script src="2026-11-30-layout-metas-comissoes-base.js"></script>
+<script>
+document.getElementById('c-lista').innerHTML = lista();
+document.getElementById('c-ring').innerHTML = ring(84, 104, 11, '#8FB0FF', 'rgba(255,255,255,.15)', '#fff');
+document.getElementById('c-rk').innerHTML = ranking();
+document.getElementById('c-reg').innerHTML = regras();
+</script></body></html>

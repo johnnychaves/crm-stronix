@@ -8,8 +8,10 @@
 // se escolhe embaixo dela, só entre os níveis cadastrados. O prêmio da equipe
 // (spec 2026-11-29-premio-da-equipe; mockup tela 1) escolhe a meta e o nível,
 // o valor do prêmio, como dividir e para quem vale, e simula a divisão com o
-// mês de agora. No fim, o bloco "Como fica" mostra o exemplo do que a regra
-// paga e o que ela pagaria no mês aberto (src/lib/comissoes/exemplo.js). A
+// mês de agora. O bloco "Como fica" mostra o exemplo do que a regra paga e o
+// que ela pagaria no mês aberto (src/lib/comissoes/exemplo.js): em tela larga
+// fica numa coluna ao lado do formulário, para o efeito aparecer enquanto se
+// digita, e em tela estreita vai para o fim (layout de 30/11/2026, opção B). A
 // validação e o que se grava moram em
 // src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
 import { useMemo, useState } from 'react';
@@ -55,9 +57,9 @@ function Alternar({ on, onClick, disabled, children }) {
 }
 
 // Escolha de uma opção só, em pílulas.
-function Escolha({ rotulo, value, onChange, opcoes }) {
+function Escolha({ rotulo, value, onChange, opcoes, invalido }) {
   return (
-    <RadioGroup value={value} onValueChange={onChange} aria-label={rotulo} className="flex flex-wrap gap-1.5">
+    <RadioGroup value={value} onValueChange={onChange} aria-label={rotulo} aria-invalid={invalido} className="flex flex-wrap gap-1.5">
       {opcoes.map(([id, texto]) => (
         <RadioGroupOption key={id} value={id} className={cn(OPCAO, value === id ? OPCAO_ON : OPCAO_OFF)}>{texto}</RadioGroupOption>
       ))}
@@ -164,51 +166,31 @@ function QualMeta({ d, set, planos, niveis, errado, dica }) {
   const nivel = (niveis || []).find((n) => n.id === (d.metaNivelId || NIVEL_META));
   const daMeta = d.metaTipo ? nomeDaMeta({ tipo: d.metaTipo, planoId: d.metaPlanoId }, planos) : null;
   return (
-      <Bloco titulo="Qual meta">
-        <div className="overflow-hidden rounded-[14px] border border-border">
-          <p className="bg-muted px-3.5 pb-1 pt-2 text-[12px] font-semibold text-muted-foreground">Metas da academia</p>
-          <RadioGroup value={d.metaTipo} onValueChange={trocarMeta} aria-label="Qual meta" aria-invalid={errado('metaTipo')} className="flex flex-col">
-            {METAS_DA_REGRA.map((t) => (
-              <RadioGroupOption
-                key={t.id}
-                value={t.id}
-                className={cn(
-                  'flex w-full items-center gap-2.5 border-t border-border px-3.5 py-2.5 text-left text-[13.5px] text-foreground outline-none focus-visible:anel-foco focus-visible:ring-inset',
-                  d.metaTipo === t.id ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-muted'
-                )}
-              >
-                <span aria-hidden="true" className={cn('grid size-4 flex-none place-items-center rounded-full border-[1.5px]', d.metaTipo === t.id ? 'border-brand-600' : 'border-slate-300 dark:border-slate-600')}>
-                  {d.metaTipo === t.id && <span className="size-2 rounded-full bg-brand-600" />}
-                </span>
-                {t.label}
-                {t.id === 'vendas_contrato' && d.metaTipo !== t.id && <span className="ml-auto text-[12.5px] text-muted-foreground">escolha o contrato</span>}
+    <Bloco titulo="Qual meta">
+      <Escolha rotulo="Qual meta" value={d.metaTipo} onChange={trocarMeta} invalido={errado('metaTipo')} opcoes={METAS_DA_REGRA.map((t) => [t.id, t.label])} />
+      {d.metaTipo === 'vendas_contrato' && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Contrato da meta</p>
+          {doCatalogo.length === 0
+            ? <p className={HINT}>Nenhum contrato cadastrado.</p>
+            : <Escolha rotulo="Contrato da meta" value={d.metaPlanoId} onChange={(v) => set('metaPlanoId', v)} opcoes={doCatalogo.map((p) => [p.id, p.name])} />}
+        </div>
+      )}
+      {variosNiveis && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Qual nível</p>
+          <RadioGroup value={d.metaNivelId || NIVEL_META} onValueChange={(v) => set('metaNivelId', v)} aria-label="Qual nível" aria-invalid={errado('metaNivelId')} className="flex flex-wrap gap-1.5">
+            {niveis.map((n, i) => (
+              <RadioGroupOption key={n.id} value={n.id} className={cn(OPCAO, (d.metaNivelId || NIVEL_META) === n.id ? OPCAO_ON : OPCAO_OFF)}>
+                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: corDoNivel(i) }} />
+                {n.nome}
               </RadioGroupOption>
             ))}
           </RadioGroup>
-          {d.metaTipo === 'vendas_contrato' && (
-            <div className="border-t border-border px-3.5 pb-3 pt-2.5">
-              <p className="mb-1.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Contrato da meta</p>
-              {doCatalogo.length === 0
-                ? <p className={HINT}>Nenhum contrato cadastrado.</p>
-                : <Escolha rotulo="Contrato da meta" value={d.metaPlanoId} onChange={(v) => set('metaPlanoId', v)} opcoes={doCatalogo.map((p) => [p.id, p.name])} />}
-            </div>
-          )}
-          {variosNiveis && (
-            <div className="border-t border-border px-3.5 pb-3 pt-2.5">
-              <p className="mb-1.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Qual nível</p>
-              <RadioGroup value={d.metaNivelId || NIVEL_META} onValueChange={(v) => set('metaNivelId', v)} aria-label="Qual nível" aria-invalid={errado('metaNivelId')} className="flex flex-wrap gap-1.5">
-                {niveis.map((n, i) => (
-                  <RadioGroupOption key={n.id} value={n.id} className={cn(OPCAO, (d.metaNivelId || NIVEL_META) === n.id ? OPCAO_ON : OPCAO_OFF)}>
-                    <span aria-hidden="true" className="size-2 rounded-full" style={{ background: corDoNivel(i) }} />
-                    {n.nome}
-                  </RadioGroupOption>
-                ))}
-              </RadioGroup>
-            </div>
-          )}
         </div>
-        <p className={HINT}>{dica(variosNiveis ? nivel : null, daMeta)}</p>
-      </Bloco>
+      )}
+      <p className={HINT}>{dica(variosNiveis ? nivel : null, daMeta)}</p>
+    </Bloco>
   );
 }
 
@@ -479,7 +461,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
         showCloseButton={false}
         overlayClassName="z-[130] bg-ink-950/35"
         // Fundo opaco, como a gaveta do contrato: no escuro o bg-card é translúcido.
-        className="z-[130] w-full gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
+        className="z-[130] w-full gap-0 border-border bg-white p-0 sm:max-w-[520px] xl:max-w-[940px] dark:bg-ink-900"
       >
         <header className="border-b border-border px-6 pb-3.5 pt-5">
           <SheetTitle className="font-display text-[20px] font-bold leading-tight text-foreground">{novo ? 'Nova regra' : regra.nome}</SheetTitle>
@@ -487,29 +469,33 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
             {novo ? 'Escolha primeiro se a regra paga por venda, por meta batida ou um prêmio para a equipe.' : 'As mudanças valem para a conta do mês aberto.'}
           </SheetDescription>
         </header>
-        <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
-          <Bloco titulo="Tipo de regra">
-            <Segmento
-              rotulo="Tipo de regra"
-              value={d.tipo}
-              onChange={(v) => { set('tipo', v); set('percentualBase', baseInicial(v)); }}
-              disabled={!novo}
-              opcoes={[[TIPOS_REGRA.VENDA, 'Por venda'], [TIPOS_REGRA.META, 'Por meta batida'], [TIPOS_REGRA.EQUIPE, 'Prêmio da equipe']]}
-            />
-            {novo && d.tipo === TIPOS_REGRA.EQUIPE && <p className={HINT}>Quando a academia bate a meta, um valor é dividido entre os consultores.</p>}
-            {!novo && <p className={HINT}>O tipo não muda depois de criado.</p>}
-          </Bloco>
-          <Bloco>
-            <Campo id="rg-nome" rotulo="Nome">
-              <input id="rg-nome" className={FIELD_INPUT} value={d.nome} onChange={(e) => set('nome', e.target.value)} placeholder="Ex.: Matrícula nova" maxLength={80} autoComplete="off" aria-invalid={errado('nome')} />
-            </Campo>
-          </Bloco>
-          {d.tipo === TIPOS_REGRA.META && <CamposMeta d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />}
-          {d.tipo === TIPOS_REGRA.EQUIPE && (
-            <CamposEquipe d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />
-          )}
-          {d.tipo === TIPOS_REGRA.VENDA && <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
-          <ComoFica d={d} planos={planos} niveis={niveis} nomes={nomes} config={config} simular={simular} medidas={medidas} noMes={noMes} mesTexto={mesTexto} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:overflow-hidden">
+          <div className="px-6 pb-6 xl:min-h-0 xl:overflow-y-auto xl:overscroll-y-contain">
+            <Bloco titulo="Tipo de regra">
+              <Segmento
+                rotulo="Tipo de regra"
+                value={d.tipo}
+                onChange={(v) => { set('tipo', v); set('percentualBase', baseInicial(v)); }}
+                disabled={!novo}
+                opcoes={[[TIPOS_REGRA.VENDA, 'Por venda'], [TIPOS_REGRA.META, 'Por meta batida'], [TIPOS_REGRA.EQUIPE, 'Prêmio da equipe']]}
+              />
+              {novo && d.tipo === TIPOS_REGRA.EQUIPE && <p className={HINT}>Quando a academia bate a meta, um valor é dividido entre os consultores.</p>}
+              {!novo && <p className={HINT}>O tipo não muda depois de criado.</p>}
+            </Bloco>
+            <Bloco>
+              <Campo id="rg-nome" rotulo="Nome">
+                <input id="rg-nome" className={FIELD_INPUT} value={d.nome} onChange={(e) => set('nome', e.target.value)} placeholder="Ex.: Matrícula nova" maxLength={80} autoComplete="off" aria-invalid={errado('nome')} />
+              </Campo>
+            </Bloco>
+            {d.tipo === TIPOS_REGRA.META && <CamposMeta d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />}
+            {d.tipo === TIPOS_REGRA.EQUIPE && (
+              <CamposEquipe d={d} set={set} planos={planos} niveis={niveis} vendedores={vendedores} errado={errado} />
+            )}
+            {d.tipo === TIPOS_REGRA.VENDA && <CamposVenda d={d} set={set} planos={planos} vendedores={vendedores} errado={errado} />}
+          </div>
+          <aside aria-label="Como fica" className="border-t border-border bg-muted/40 px-6 pb-6 xl:min-h-0 xl:overflow-y-auto xl:overscroll-y-contain xl:border-l xl:border-t-0 xl:px-5">
+            <ComoFica d={d} planos={planos} niveis={niveis} nomes={nomes} config={config} simular={simular} medidas={medidas} noMes={noMes} mesTexto={mesTexto} />
+          </aside>
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
           <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>
