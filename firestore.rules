@@ -422,7 +422,9 @@ service cloud.firestore {
     // null na Meta; a regra por venda tem sempre null. O prêmio da equipe (tipo
     // 'equipe', spec 2026-11-29-premio-da-equipe) tem a meta e o nível, o valor
     // do prêmio em fixoCentavos, sem percentual, e o jeito de dividir em rateio,
-    // que é null nos outros tipos.
+    // que é null nos outros tipos. A regra por meta batida com percentual guarda
+    // a base em percentualBase (spec 2026-11-30-meta-individual-na-comissao), null
+    // em todo o resto.
     match /artifacts/{appId}/public/data/stronix_comissao_regras/{id} {
       function regraDeComissaoOk(d) {
         return d.tenantId == appId
@@ -438,6 +440,8 @@ service cloud.firestore {
           && (d.metaNivelId == null || (d.tipo in ['meta', 'equipe'] && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))
           && ((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual'] && d.fixoCentavos != null && d.percentual == null)
             || (d.tipo != 'equipe' && d.rateio == null))
+          && ((d.tipo == 'meta' && d.percentual != null && d.percentualBase in ['feito', 'excedente', 'alvo'])
+            || ((d.tipo != 'meta' || d.percentual == null) && d.percentualBase == null))
           && d.atualizadoEm == request.time;
       }
       allow read: if inTenant(appId) && tenantActive(appId)
@@ -445,8 +449,8 @@ service cloud.firestore {
         && !isProfessor(appId);
       allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
         && regraDeComissaoOk(request.resource.data);
       allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');

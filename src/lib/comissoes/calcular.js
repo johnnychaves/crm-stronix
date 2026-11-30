@@ -36,7 +36,7 @@ import { janelaDoMes } from '../metas/medir.js';
 import { monthKeyOf } from '../operacional/month.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
-import { CANCELADA, NIVEIS_META, QUANDO, RATEIO, TIPOS_REGRA } from './regras.js';
+import { CANCELADA, NIVEIS_META, PERCENTUAL_BASE, QUANDO, RATEIO, TIPOS_REGRA } from './regras.js';
 
 const centavosDe = (c) => Math.round((Number(c?.value) || 0) * 100);
 
@@ -110,28 +110,46 @@ const nivelBatido = (p, r) => trilhaDe(p).findIndex((n) => n.id === (r.metaNivel
 // A meta medida da regra por meta batida ou de prêmio.
 const medidaDaRegra = (medidas, r) => (medidas || []).find((x) => x.tipo === r.metaTipo && (r.metaTipo !== 'vendas_contrato' || x.planoId === r.metaPlanoId));
 
+// O percentual da regra por meta batida sobre a base (spec
+// 2026-11-30-meta-individual-na-comissao, seção 2): tudo o que a pessoa fez, só o
+// que passou da parte dela no nível da regra, ou a própria parte.
+function baseDoPercentual(r, p, n) {
+  if (r.percentualBase === PERCENTUAL_BASE.EXCEDENTE) return Math.max(0, p.feito - n.alvo);
+  if (r.percentualBase === PERCENTUAL_BASE.ALVO) return n.alvo;
+  return p.feito;
+}
+// A regra vale para a pessoa: "Para quem vale" vazio é todos.
+const valePara = (r, userId) => !r.pessoas?.length || r.pessoas.includes(userId);
+
 function linhasPorMeta({ regras, medidas, config, planos }) {
   const soma = config?.niveisMeta === NIVEIS_META.SOMA;
   const daMeta = regras.filter((r) => r.tipo === TIPOS_REGRA.META)
     .map((r) => ({ r, m: medidaDaRegra(medidas, r) }))
     .filter((x) => x.m);
-  // O nível mais alto que cada pessoa bateu entre as regras de cada meta.
+  // O nível mais alto que cada pessoa bateu entre as regras de cada meta que
+  // valem para ela.
   const topo = new Map();
   daMeta.forEach(({ r, m }) => (m.pessoas || []).forEach((p) => {
+    if (!valePara(r, p.userId)) return;
     const i = nivelBatido(p, r);
     const k = `${m.id}|${p.userId}`;
     if (i >= 0 && i > (topo.get(k) ?? -1)) topo.set(k, i);
   }));
   const linhas = [];
   daMeta.forEach(({ r, m }) => (m.pessoas || []).forEach((p) => {
+    if (!valePara(r, p.userId)) return;
     const i = nivelBatido(p, r);
     if (i < 0 || (!soma && i !== topo.get(`${m.id}|${p.userId}`))) return;
     const n = trilhaDe(p)[i];
-    const valor = r.percentual && ehDinheiro(m.tipo) ? Math.round((p.feito * r.percentual) / 100) : (r.fixoCentavos || 0);
+    const porPercentual = Boolean(r.percentual) && ehDinheiro(m.tipo);
+    const valor = porPercentual ? Math.round((baseDoPercentual(r, p, n) * r.percentual) / 100) : (r.fixoCentavos || 0);
     if (valor > 0) {
       linhas.push({
         chave: `meta:${r.id}:${p.userId}`, userId: p.userId, regraId: r.id, nome: r.nome, metaId: m.id, metaTipo: m.tipo,
         metaNome: nomeDaMeta(m, planos), nivelId: n.id, nivelNome: n.nome, feito: p.feito, alvo: n.alvo, valor,
+        // O fechamento congela a base junto com a linha.
+        percentual: porPercentual ? r.percentual : null,
+        percentualBase: porPercentual ? (r.percentualBase || PERCENTUAL_BASE.FEITO) : null,
       });
     }
   }));

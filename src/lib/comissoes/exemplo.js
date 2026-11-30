@@ -4,9 +4,9 @@
 import { fmtBRL } from '../format.js';
 import { regraDeComissao } from '../contratosRegras.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
-import { NIVEL_META } from '../metas/niveis.js';
+import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
 import { calcularComissoes } from './calcular.js';
-import { QUANDO, TIPOS_REGRA, TIPOS_VENDA, regraLida, regraParaGravar } from './regras.js';
+import { PERCENTUAL_BASE, QUANDO, TIPOS_REGRA, TIPOS_VENDA, regraLida, regraParaGravar, textoDaBase } from './regras.js';
 
 const brl = (centavos) => fmtBRL(centavos / 100);
 const pct = (p) => `${String(p).replace('.', ',')}%`;
@@ -45,13 +45,25 @@ function fraseDaMeta(r, { planos, medidas, niveis, nomes }) {
   const nivel = (niveis || []).find((n) => n.id === nivelId)?.nome || 'Meta';
   const onde = `na ${nivel} de ${minuscula(nomeDaMeta({ tipo: r.metaTipo, planoId: r.metaPlanoId }, planos))}`;
   if (!(r.percentual && ehDinheiro(r.metaTipo))) return { texto: `Quem bater a parte dele ${onde} recebe ${brl(r.fixoCentavos)}.` };
-  const texto = `Quem bater a parte dele ${onde} recebe ${pct(r.percentual)} do que fez.`;
+  const base = r.percentualBase || PERCENTUAL_BASE.FEITO;
+  const texto = `Quem bater a parte dele ${onde} recebe ${pct(r.percentual)} ${textoDaBase(base)}.`;
+  // O exemplo é de quem fez mais entre as pessoas da lista com parte no nível da regra.
   const m = (medidas || []).find((x) => x.tipo === r.metaTipo && (r.metaTipo !== 'vendas_contrato' || x.planoId === r.metaPlanoId));
-  const p = (m?.pessoas || []).filter((x) => x.feito > 0).sort((a, b) => b.feito - a.feito)[0];
+  const parteDe = (x) => trilhaDe(x).find((n) => n.id === nivelId)?.alvo || 0;
+  const p = (m?.pessoas || [])
+    .filter((x) => (!r.pessoas.length || r.pessoas.includes(x.userId)) && parteDe(x) > 0 && (base !== PERCENTUAL_BASE.FEITO || x.feito > 0))
+    .sort((a, b) => b.feito - a.feito)[0];
   if (!p) return { texto };
   // Sem artigo antes do nome: o sistema não sabe o gênero de ninguém.
   const nome = nomes?.[p.userId] || 'Uma pessoa da divisão';
-  return { texto, detalhe: `${nome}, com ${brl(p.feito)}, receberia ${brl(Math.round((p.feito * r.percentual) / 100))}.` };
+  const parte = parteDe(p);
+  const receberia = (v) => `receberia ${brl(Math.round((v * r.percentual) / 100))}`;
+  if (base === PERCENTUAL_BASE.ALVO) return { texto, detalhe: `${nome}, com parte de ${brl(parte)}, ${receberia(parte)}.` };
+  if (base === PERCENTUAL_BASE.EXCEDENTE) {
+    const fim = p.feito > parte ? receberia(p.feito - parte) : 'ainda não passou da meta';
+    return { texto, detalhe: `${nome}, com ${brl(p.feito)} e parte de ${brl(parte)}, ${fim}.` };
+  }
+  return { texto, detalhe: `${nome}, com ${brl(p.feito)}, ${receberia(p.feito)}.` };
 }
 
 // A frase de exemplo da regra por venda e da regra por meta. O prêmio da equipe
