@@ -184,6 +184,27 @@ describe('o acompanhamento das metas', () => {
     expect(divisao[1]).toMatch(/Ana SouzaR\$\s?83,61 · 17%/);
   });
 
+  it('com prêmio em percentual da meta, os cartões mostram o prêmio do mês já calculado', async () => {
+    m.niveis = [...SO_A_META, { id: 'super', nome: 'Supermeta' }];
+    m.comissoes = {
+      config: { quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: true },
+      regras: [
+        regraLida('p1', { tipo: 'equipe', nome: '1% da Meta', metaTipo: 'faturamento', percentual: 1, percentualBase: 'alvoBase', rateio: 'proporcional' }),
+        regraLida('p15', { tipo: 'equipe', nome: '1,5% da Meta', metaTipo: 'faturamento', metaNivelId: 'super', percentual: 1.5, percentualBase: 'alvoBase', rateio: 'proporcional' }),
+      ],
+      erro: false,
+    };
+    m.porMes['2026-11'] = [{ ...fat, alvo: 300000, divisao: [], niveis: { super: { alvo: 360000, divisao: [] } } }];
+    await montar();
+    const cartoes = [...painel().querySelectorAll('ul[aria-label="Prêmio da equipe por nível"] li')].map((li) => li.textContent);
+    // 1% e 1,5% da Meta de R$ 3.000.
+    expect(cartoes[0]).toMatch(/Meta · R\$\s?3\.000,00R\$\s?30,00✓ Batida, vale/);
+    expect(cartoes[1]).toMatch(/Supermeta · R\$\s?3\.600,00R\$\s?45,00Faltam R\$\s?12,00/);
+    const divisao = [...painel().querySelectorAll('ul[aria-label="Divisão do prêmio da equipe"] li')].map((li) => li.textContent);
+    expect(divisao[0]).toMatch(/Bruno LimaR\$\s?24,99 · 83%/);
+    expect(divisao[1]).toMatch(/Ana SouzaR\$\s?5,01 · 17%/);
+  });
+
   it('sem regra de prêmio, o painel não mostra o bloco do prêmio', async () => {
     m.porMes['2026-11'] = [fat];
     await montar();
