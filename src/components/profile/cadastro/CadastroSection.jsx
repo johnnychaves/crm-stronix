@@ -1,6 +1,7 @@
 import { Briefcase, Check, MapPin, Pencil, Phone, Plus, User } from 'lucide-react';
 import { CADASTRO_SECTIONS, LOCKED_HINT, sectionStatus, viewRowsOf } from '../../../lib/cadastroSections.js';
 import { cn } from '../../../lib/utils.js';
+import { LeadLink } from '../../nav/AppLink.jsx';
 import { Btn } from '../../ui/Btn.jsx';
 
 const ICONS = { identidade: User, endereco: MapPin, emergencia: Phone, pessoais: Briefcase };
@@ -79,7 +80,7 @@ export function CadastroSection({ id, whole, editing, locked, saving, canSave, o
                   <button
                     type="button"
                     disabled={locked}
-                    onClick={() => onAdd(r.field)}
+                    onClick={() => onAdd(r.field, r.preset)}
                     aria-label={r.addLabel || `Adicionar ${r.label}`}
                     title={locked ? LOCKED_HINT : undefined}
                     className="inline-flex items-center gap-1 rounded text-[13px] font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:anel-foco disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300"
@@ -87,6 +88,9 @@ export function CadastroSection({ id, whole, editing, locked, saving, canSave, o
                     <Plus size={12} aria-hidden="true" />
                     {r.addLabel || 'Adicionar'}
                   </button>
+                )}
+                {r.value != null && r.leadId && (
+                  <LeadLink leadId={r.leadId} target="_blank" rel="noopener" className="ml-2 text-[12.5px] font-semibold text-brand-700 hover:underline dark:text-brand-300">Abrir ficha</LeadLink>
                 )}
               </dd>
             </div>

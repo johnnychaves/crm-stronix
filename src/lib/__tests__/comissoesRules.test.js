@@ -105,7 +105,8 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
     expect(lista(REGRAS, 'hasAll')).toContain('rateio');
     expect(w.data).toMatchObject({ tipo: 'equipe', fixoCentavos: 250000, percentual: null, rateio: 'igual', metaNivelId: 'nivel-ab12cd' });
-    expect(REGRAS).toContain("((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual'] && d.fixoCentavos != null && d.percentual == null)");
+    expect(REGRAS).toContain("((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual']");
+    expect(REGRAS).toContain("&& ((d.fixoCentavos != null && d.percentual == null) || (d.fixoCentavos == null && d.percentual != null)))");
     expect(REGRAS).toContain("|| (d.tipo != 'equipe' && d.rateio == null))");
     // A regra por venda grava rateio null.
     expect(venda.rateio).toBeNull();
@@ -122,11 +123,26 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     expect(lista(REGRAS, 'hasAll')).toContain('percentualBase');
     expect(w.data).toMatchObject({ tipo: 'meta', percentual: 1, fixoCentavos: null, percentualBase: 'excedente', pessoas: ['ana'] });
     expect(REGRAS).toContain("((d.tipo == 'meta' && d.percentual != null && d.percentualBase in ['feito', 'excedente', 'alvo'])");
-    expect(REGRAS).toContain("|| ((d.tipo != 'meta' || d.percentual == null) && d.percentualBase == null))");
+    expect(REGRAS).toContain("|| ((d.tipo == 'venda' || d.percentual == null) && d.percentualBase == null))");
     // A regra por venda, o prêmio e a regra por meta de valor fixo gravam null.
     expect(venda.percentualBase).toBeNull();
     expect(regraParaGravar({ ...rascunhoDaRegra({ tipo: 'equipe' }), nome: 'P', metaTipo: 'faturamento', fixo: '10' }).percentualBase).toBeNull();
     expect(regraParaGravar({ ...rascunhoDaRegra({ tipo: 'meta' }), nome: 'F', metaTipo: 'faturamento', fixo: '10' }).percentualBase).toBeNull();
+  });
+
+  it('o prêmio em percentual grava o percentual e a base sem o fixo, e só o prêmio aceita a base do primeiro nível', async () => {
+    const pctMeta = regraParaGravar({
+      ...rascunhoDaRegra({ tipo: 'equipe' }), nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'nivel-ab12cd', metaValor: 'percentual', percentual: '1,5',
+    });
+    await salvarRegra({ db: {}, id: 'pp', regra: pctMeta, appUser });
+    const w = m.writes.at(-1);
+    expect(Object.keys(w.data).sort()).toEqual(lista(REGRAS, 'hasOnly'));
+    expect(w.data).toMatchObject({ tipo: 'equipe', fixoCentavos: null, percentual: 1.5, percentualBase: 'alvoBase' });
+    expect(REGRAS).toContain("|| (d.tipo == 'equipe' && d.percentual != null && d.percentualBase in ['alvoBase', 'alvo'])");
+    // A regra por meta batida continua só com as três bases dela.
+    expect(REGRAS).toContain("((d.tipo == 'meta' && d.percentual != null && d.percentualBase in ['feito', 'excedente', 'alvo'])");
+    // Nenhuma chave nova.
+    expect(lista(REGRAS, 'hasOnly')).toEqual(['atualizadoEm', 'atualizadoPorId', 'contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'percentualBase', 'pessoas', 'rateio', 'tenantId', 'tipo', 'tiposVenda']);
   });
 
   it('excluir apaga o documento', async () => {

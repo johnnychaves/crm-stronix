@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Copy, Mail, Plus, Shield } from 'lucide-react';
-import { collection, doc, addDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { Plus, Shield } from 'lucide-react';
+import { doc, writeBatch } from 'firebase/firestore';
 import { auth, appId, EQUIPE_PATH, PROFESSORS_PATH } from '../../lib/firebase.js';
 import { leadsWhere } from '../../lib/settingsLeads.js';
-import { generateTemporaryPassword, passwordPolicyError, PASSWORD_RULE_TEXT } from '../../lib/passwordPolicy.js';
 import { isGestor, isProfessor, roleOf, ROLES } from '../../lib/acesso.js';
 import { hasModule, MODULES } from '../../lib/modules.js';
-import { availableProfessors, inviteRoleOptions, PROFESSOR_LINK_MESSAGES } from '../../lib/teamRoles.js';
 import { montarEquipe } from '../../lib/equipe/equipe.js';
 import { hrefFor } from '../../lib/routes.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
@@ -20,27 +18,23 @@ import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
-import { DialogField, FIELD_INPUT, FormDialog, SettingsBtn } from './settingsBits.jsx';
+import { SettingsBtn } from './settingsBits.jsx';
 import { EditarAcessoDialog } from './equipe/EditarAcessoDialog.jsx';
-import { ProfessorPicker } from './equipe/ProfessorPicker.jsx';
 import { EquipeLista } from './equipe/EquipeLista.jsx';
 import { EquipeFicha } from './equipe/EquipeFicha.jsx';
+import { DarAcessoDialog } from './equipe/DarAcessoDialog.jsx';
+import { CadastrarPessoa } from './equipe/CadastrarPessoa.jsx';
+import { DesligarDialog } from './equipe/DesligarDialog.jsx';
+import { ReadmitirDialog } from './equipe/ReadmitirDialog.jsx';
 
 // Equipe & acessos: a lista de pessoas e a ficha de cada uma (endereço
 // /configuracoes/equipe[/<id>[/<aba>]]). Com o módulo Professor e faltosos
 // ligado (appUser.tenantModules), o professor do cadastro pode ganhar login
 // com o papel Professor (src/lib/teamRoles.js).
 //
-// Os caminhos de escrita são os mesmos de antes do redesign (/api/admin-*,
-// /api/invite-create e o doc do usuário): mudou a casca, não a regra. O papel
-// e o professor ligado só mudam pelo servidor (set-role), nunca pelo cliente.
-
-const emptyForm = {
-  name: '', email: '', password: '', shiftStart: '', shiftEnd: '', dailyVolumeTarget: '',
-  role: ROLES.CONSULTOR, professorId: ''
-};
-
-const normalizeEmail = (v) => String(v || '').trim().toLowerCase();
+// Cadastrar pessoa é a gaveta (equipe/CadastrarPessoa.jsx), que cria o
+// professor, a ficha e o acesso. O papel e o professor ligado só mudam pelo
+// servidor (set-role), nunca pelo cliente.
 
 // A faixa das vagas de consultor do plano, mais a linha dos professores com
 // acesso, que não ocupam vaga. As vagas só aparecem com o limite de consultor
@@ -95,7 +89,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const { professores, modalities } = useGeneralConfig();
+  const { professores, modalities, planos, contratos } = useGeneralConfig();
   const seats = useSeatLimits();
   const { tenantId } = appUser || {};
   // Módulos da academia, lidos no login e guardados no appUser
@@ -103,21 +97,19 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   const tenantModules = appUser?.tenantModules;
   const professorEnabled = hasModule(tenantModules, MODULES.FALTOSOS);
 
-  const [memberDialog, setMemberDialog] = useState(null); // null | {mode:'create', papelFixo?}
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
+  // O atalho da Visão geral ('new') abre a gaveta. Ajuste no render, e não no
+  // efeito do atalho, porque o lint não deixa dar setState dentro de efeito.
+  const [cadastrando, setCadastrando] = useState(() => focusId === 'new');
+  const [focoAntes, setFocoAntes] = useState(focusId);
+  if (focusId !== focoAntes) {
+    setFocoAntes(focusId);
+    if (focusId === 'new') setCadastrando(true);
+  }
   const [editandoAcesso, setEditandoAcesso] = useState(false);
+  const [dandoAcesso, setDandoAcesso] = useState(false);
+  const [desligando, setDesligando] = useState(false);
+  const [readmitindo, setReadmitindo] = useState(false);
 
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState(ROLES.CONSULTOR);
-  const [inviteProfessorId, setInviteProfessorId] = useState('');
-  const [inviteLink, setInviteLink] = useState('');
-  const [inviting, setInviting] = useState(false);
-
-  const [profOpen, setProfOpen] = useState(false);
-  const [profName, setProfName] = useState('');
-  const [profMods, setProfMods] = useState([]);
   const [busca, setBusca] = useState('');
   const topoRef = useRef(null);
 
@@ -141,13 +133,6 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
   // o professor não ocupa nenhuma (a mesma conta do api/_plans.js).
   const consultantCount = users.filter(u => roleOf(u) === ROLES.CONSULTOR).length;
   const professorCount = users.filter(u => isProfessor(u)).length;
-  const createLabel = professorEnabled ? 'Cadastrar pessoa' : 'Cadastrar consultor';
-
-  // No cadastro, o papel aparece com o módulo ligado.
-  const showRoleField = professorEnabled;
-  const creatingProfessor = memberDialog?.mode === 'create' && form.role === ROLES.PROFESSOR;
-  const memberProfessorOptions = availableProfessors(professores, users);
-  const inviteProfessorOptions = availableProfessors(professores, users);
 
   // Abrir a ficha não remonta a tela (a chave continua `settings`): a rolagem
   // ficaria onde a lista estava. Só mexe no DOM.
@@ -171,85 +156,20 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
     (link || topo.querySelector('input'))?.focus({ preventScroll: true });
   }, [pessoaId]);
 
-  // Abrir o cadastro já preenchido (o "Dar acesso" da ficha).
-  // papelFixo: o "Dar acesso" da ficha não deixa trocar o papel nem o
-  // professor, porque o login novo só se liga à ficha pelo professor dela.
-  const openCreate = (inicio = {}, { papelFixo = false } = {}) => {
-    setForm({ ...emptyForm, ...inicio, password: generateTemporaryPassword() });
-    setMemberDialog({ mode: 'create', papelFixo });
-  };
-
-  // Atalho da Visão geral: 'new' abre o cadastro; o id de um login sem acesso
-  // vinculado abre a ficha dessa pessoa em Acesso ao app.
+  // Atalho da Visão geral: 'new' abre a gaveta (acima); o id de um login sem
+  // acesso vinculado abre a ficha dessa pessoa em Acesso ao app.
   useEffect(() => {
     if (!focusId) return;
     onFocusHandled?.();
-    if (focusId === 'new') {
-      setForm({ ...emptyForm, password: generateTemporaryPassword() });
-      setMemberDialog({ mode: 'create' });
-      return;
-    }
+    if (focusId === 'new') return;
     navigate(hrefFor(tenantId, 'settings', { sub: 'team', pessoaId: focusId, pessoaAba: 'acesso' }), { replace: true, state: location.state });
   }, [focusId, onFocusHandled, navigate, tenantId, location.state]);
-
-  // Consultor extra é cobrado além da mensalidade: nunca cobra sem avisar.
-  const confirmExtra = (price) => window.confirm(
-    `Os consultores inclusos no seu plano já foram usados.\n\nEste consultor entra como extra: +R$ ${Number(price).toLocaleString('pt-BR')}/mês na mensalidade (vale a partir da próxima fatura).\n\nConfirmar?`
-  );
 
   const authHeader = async () => ({
     'Content-Type': 'application/json',
     Authorization: `Bearer ${await auth.currentUser.getIdToken()}`
   });
 
-
-  const createMember = async (allowExtra = false) => {
-    if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
-      toast.warning('Preencha nome, e-mail e senha temporária.');
-      return;
-    }
-    const passwordProblem = passwordPolicyError(form.password);
-    if (passwordProblem) { toast.warning(passwordProblem); return; }
-    // Professor nasce ligado a um professor do cadastro. O servidor confere de
-    // novo: módulo ligado, professor ativo e sem outro login.
-    const asProfessor = form.role === ROLES.PROFESSOR;
-    if (asProfessor && !form.professorId) { toast.warning(PROFESSOR_LINK_MESSAGES.missing); return; }
-    const noun = asProfessor ? 'professor' : 'consultor';
-    if (!appUser?.authUid) { toast.error('Sessão sem authUid. Reentre no sistema.'); return; }
-
-    setSaving(true);
-    try {
-      const res = await fetch('/api/admin-users', {
-        method: 'POST',
-        headers: await authHeader(),
-        body: JSON.stringify({
-          action: 'create', name: form.name.trim(), email: normalizeEmail(form.email), password: form.password, allowExtra,
-          ...(asProfessor ? { role: ROLES.PROFESSOR, professorId: form.professorId } : {})
-        })
-      });
-      const data = await res.json();
-      if (res.status === 409 && data?.requiresExtraConfirmation) {
-        setSaving(false);
-        if (confirmExtra(data.extraUserPrice)) return createMember(true);
-        return;
-      }
-      if (!res.ok) { toast.error(data.error || `Erro ao cadastrar ${noun}.`); return; }
-
-      // O consultor recebe a frase de sempre, para nada mudar na academia sem
-      // o módulo Professor e faltosos.
-      const created = asProfessor
-        ? `Acesso de professor criado para ${form.name.trim()}. Senha temporária: ${form.password}`
-        : `Consultor ${form.name.trim()} cadastrado. Senha temporária: ${form.password}`;
-      toast.success(created, { duration: 8000, title: 'Cadastrado com sucesso' });
-      if (data.isExtra) toast.info('Este consultor entrou como extra. A mensalidade foi ajustada a partir da próxima fatura.', { duration: 8000 });
-      setMemberDialog(null);
-    } catch (err) {
-      console.error(err);
-      toast.error(`Falha de rede ao cadastrar ${noun}.`);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const deleteMember = async (pessoa) => {
     const user = pessoa.user;
@@ -265,7 +185,6 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
       const data = await res.json();
       if (!res.ok) { toast.error(data.error || 'Não deu para tirar o acesso.'); return; }
       toast.success('Acesso removido.');
-      setMemberDialog(null);
       // O botão some com o login: o foco fica no bloco Acesso ao app.
       if (pessoa.ficha) topoRef.current?.querySelector('section[aria-label="Acesso ao app"]')?.focus();
       // Sem ficha, o id da pessoa era o do login, que deixou de existir: o
@@ -277,63 +196,6 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
     } catch (err) {
       console.error(err);
       toast.error('Falha de rede ao tirar o acesso.');
-    }
-  };
-
-  const createInvite = async (allowExtra = false) => {
-    const email = normalizeEmail(inviteEmail);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast.warning('E-mail inválido.'); return; }
-    const asProfessor = inviteRole === ROLES.PROFESSOR;
-    if (asProfessor && !inviteProfessorId) { toast.warning(PROFESSOR_LINK_MESSAGES.missing); return; }
-    setInviting(true);
-    setInviteLink('');
-    try {
-      const res = await fetch('/api/invite-create', {
-        method: 'POST',
-        headers: await authHeader(),
-        body: JSON.stringify({ email, role: inviteRole, allowExtra, ...(asProfessor ? { professorId: inviteProfessorId } : {}) })
-      });
-      const data = await res.json();
-      if (res.status === 409 && data?.requiresExtraConfirmation) {
-        setInviting(false);
-        if (confirmExtra(data.extraUserPrice)) return createInvite(true);
-        return;
-      }
-      if (!res.ok) { toast.error(data.error || 'Erro ao criar convite.'); return; }
-      setInviteLink(`${window.location.origin}/?invite=${encodeURIComponent(data.token)}&t=${encodeURIComponent(data.tenantId)}`);
-      toast.success('Convite criado. Copie o link e envie ao convidado.', { duration: 7000 });
-    } catch (err) {
-      console.error(err);
-      toast.error('Erro ao criar convite.');
-    } finally {
-      setInviting(false);
-    }
-  };
-
-  const copyInviteLink = async () => {
-    try { await navigator.clipboard.writeText(inviteLink); toast.success('Link copiado!'); }
-    catch { toast.info('Copie o link manualmente.'); }
-  };
-
-  const saveProfessor = async () => {
-    const trimmed = profName.trim();
-    if (!trimmed) { toast.warning('Informe o nome do professor.'); return; }
-    const dup = (professores || []).some(p => (p.nome || '').trim().toLowerCase() === trimmed.toLowerCase());
-    if (dup) { toast.warning(`O professor "${trimmed}" já existe.`); return; }
-
-    setSaving(true);
-    try {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', PROFESSORS_PATH), {
-        nome: trimmed, modalidadeIds: profMods, ativo: true,
-        order: (professores || []).length, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-      });
-      toast.success('Professor cadastrado.');
-      setProfOpen(false);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar o professor.');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -370,146 +232,13 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
     }
   };
 
-  const toggleProfMod = (id) => setProfMods(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-
+  // O "Completar a ficha" do comprovante abre a ficha da pessoa nova.
   const dialogos = (
-    <>
-      {/* Cadastro de membro */}
-      <FormDialog
-        open={Boolean(memberDialog)}
-        onOpenChange={(v) => !v && setMemberDialog(null)}
-        title={creatingProfessor ? 'Cadastrar acesso de professor' : 'Cadastrar consultor'}
-        description={`Cria a conta no Firebase Auth e o cadastro interno numa operação só. Anote a senha temporária para entregar ao ${creatingProfessor ? 'professor' : 'consultor'}.`}
-        submitLabel="Cadastrar"
-        submitting={saving}
-        onSubmit={() => createMember()}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <DialogField label="Nome">
-            <input className={FIELD_INPUT} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex: Ana Duarte" required />
-          </DialogField>
-          <DialogField label="E-mail de login">
-            <input className={FIELD_INPUT} type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="ana@academia.com.br" required />
-          </DialogField>
-        </div>
-
-        {showRoleField && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <DialogField label="Papel" hint="Professor não ocupa vaga de consultor do plano.">
-              <select className={FIELD_INPUT} value={form.role} disabled={Boolean(memberDialog?.papelFixo)} onChange={e => setForm({ ...form, role: e.target.value })}>
-                <option value={ROLES.CONSULTOR}>Consultor</option>
-                <option value={ROLES.PROFESSOR}>Professor</option>
-              </select>
-            </DialogField>
-            {form.role === ROLES.PROFESSOR && (
-              <ProfessorPicker
-                value={form.professorId}
-                options={memberProfessorOptions}
-                disabled={!professorEnabled || Boolean(memberDialog?.papelFixo)}
-                onChange={(id) => setForm({ ...form, professorId: id })}
-              />
-            )}
-          </div>
-        )}
-
-        <DialogField
-          label="Senha temporária"
-          hint={PASSWORD_RULE_TEXT}
-        >
-          <div className="flex gap-2">
-            <input
-              className={FIELD_INPUT}
-              type="text"
-              value={form.password}
-              onChange={e => setForm({ ...form, password: e.target.value })}
-              placeholder="Digite ou clique em Gerar"
-              required
-            />
-            <SettingsBtn size={36} type="button" onClick={() => setForm({ ...form, password: generateTemporaryPassword() })}>Gerar</SettingsBtn>
-          </div>
-        </DialogField>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <DialogField label="Início do turno">
-            <input className={FIELD_INPUT} type="time" value={form.shiftStart} onChange={e => setForm({ ...form, shiftStart: e.target.value })} />
-          </DialogField>
-          <DialogField label="Fim do turno">
-            <input className={FIELD_INPUT} type="time" value={form.shiftEnd} onChange={e => setForm({ ...form, shiftEnd: e.target.value })} />
-          </DialogField>
-        </div>
-      </FormDialog>
-
-      {/* Convite por e-mail */}
-      <FormDialog
-        open={inviteOpen}
-        onOpenChange={(v) => { setInviteOpen(v); if (!v) { setInviteEmail(''); setInviteLink(''); setInviteProfessorId(''); } }}
-        title="Convidar por e-mail"
-        description="O convidado define a própria senha pelo link. Envie o link gerado por e-mail ou WhatsApp. O link vale 7 dias."
-        submitLabel={inviting ? 'Gerando…' : 'Gerar convite'}
-        submitting={inviting}
-        onSubmit={() => createInvite()}
-      >
-        <DialogField label="E-mail do convidado">
-          <input className={FIELD_INPUT} type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="email@convidado.com" required />
-        </DialogField>
-        <DialogField label="Papel">
-          <select className={FIELD_INPUT} value={inviteRole} onChange={e => setInviteRole(e.target.value)}>
-            {inviteRoleOptions(tenantModules).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </DialogField>
-        {inviteRole === ROLES.PROFESSOR && (
-          <ProfessorPicker value={inviteProfessorId} options={inviteProfessorOptions} onChange={setInviteProfessorId} />
-        )}
-        {inviteLink && (
-          <div className="flex items-center gap-2 p-2.5 rounded-[10px] bg-muted/60 border border-border">
-            <span className="flex-1 text-[12px] text-muted-foreground truncate num">{inviteLink}</span>
-            <SettingsBtn size={34} type="button" icon={<Copy size={13} />} onClick={copyInviteLink}>Copiar</SettingsBtn>
-          </div>
-        )}
-      </FormDialog>
-
-      {/* Professor novo */}
-      <FormDialog
-        open={profOpen}
-        onOpenChange={setProfOpen}
-        title="Novo professor"
-        description={professorEnabled
-          ? 'Professores aparecem na lista ao agendar uma aula experimental. O acesso ao app é dado na ficha da pessoa, em Acesso ao app.'
-          : 'Professores aparecem na lista ao agendar uma aula experimental. Não têm login no app.'}
-        submitLabel="Cadastrar professor"
-        submitting={saving}
-        onSubmit={saveProfessor}
-      >
-        <DialogField label="Nome">
-          <input className={FIELD_INPUT} value={profName} onChange={e => setProfName(e.target.value)} placeholder="Ex: Rafael Menezes" required />
-        </DialogField>
-        <DialogField label="Modalidades em que atua">
-          {(modalities || []).length === 0 ? (
-            <p className="text-[12px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em {professorEnabled ? 'Modalidades e unidades' : 'Agendamento'}.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {(modalities || []).map(m => {
-                const on = profMods.includes(m.id);
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => toggleProfMod(m.id)}
-                    aria-pressed={on}
-                    className={cn(
-                      'px-3 h-9 rounded-[10px] text-[12.5px] font-semibold transition border',
-                      on ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border hover:bg-muted'
-                    )}
-                  >
-                    {m.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </DialogField>
-      </FormDialog>
-    </>
+    <CadastrarPessoa
+      open={cadastrando} onOpenChange={setCadastrando} db={db} appUser={appUser} professorEnabled={professorEnabled}
+      modalities={modalities} professores={professores} usersList={users} seats={seats} consultantCount={consultantCount} agora={agora}
+      onAbrirFicha={(id) => navigate(hrefDe(id))}
+    />
   );
 
   if (pessoaId) {
@@ -535,6 +264,13 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
         </div>
       );
     } else {
+      // O gestor não é desligado por aqui, e ninguém desliga a si mesmo.
+      const souEu = !!pessoa.user && (pessoa.user.id === appUser?.id || (!!appUser?.authUid && pessoa.user.authUid === appUser.authUid));
+      const podeDesligar = !pessoa.desligada && pessoa.funcao !== 'gestor' && !souEu;
+      const botaoMov = pessoa.desligada
+        ? <SettingsBtn size={36} onClick={() => setReadmitindo(true)}>Readmitir</SettingsBtn>
+        : podeDesligar ? <SettingsBtn size={36} kind="danger" onClick={() => setDesligando(true)}>Desligar</SettingsBtn> : null;
+      const podeExcluir = !pessoa.user && (pessoa.ficha?.movimentacoes || []).length <= 1;
       corpo = (
         <>
           <EquipeFicha
@@ -544,14 +280,31 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
             professorEnabled={professorEnabled} agora={agora}
             onEditarAcesso={() => setEditandoAcesso(true)}
             onTirarAcesso={() => deleteMember(pessoa)}
-            onDarAcesso={() => openCreate({
-              name: pessoa.nome, email: pessoa.ficha?.emailPessoal || '',
-              role: pessoa.funcao === 'professor' ? ROLES.PROFESSOR : ROLES.CONSULTOR, professorId: pessoa.professor?.id || '',
-            }, { papelFixo: true })}
+            onDarAcesso={() => setDandoAcesso(true)}
             onLeadsChanged={onLeadsChanged}
-            acoesDaFicha={!pessoa.user && (pessoa.ficha?.movimentacoes || []).length <= 1
-              ? <SettingsBtn size={36} onClick={() => excluirCadastro(pessoa)}>Excluir cadastro</SettingsBtn> : null}
+            acoesDaFicha={<>
+              {podeExcluir && <SettingsBtn size={36} onClick={() => excluirCadastro(pessoa)}>Excluir cadastro</SettingsBtn>}
+              {botaoMov}
+            </>}
+            acoesDasMovimentacoes={botaoMov}
           />
+          {desligando && !pessoa.desligada && (
+            <DesligarDialog
+              open onOpenChange={setDesligando} db={db} appUser={appUser} tenantId={tenantId} pessoa={pessoa}
+              professores={professores} modalities={modalities} planos={planos} contratos={contratos} agora={agora} onDesligada={onLeadsChanged}
+            />
+          )}
+          {readmitindo && pessoa.desligada && (
+            <ReadmitirDialog open onOpenChange={setReadmitindo} db={db} appUser={appUser} pessoa={pessoa} agora={agora} />
+          )}
+          {/* Fica montado depois do acesso criado: a senha só aparece aqui, e
+              a pessoa ganha o login na lista antes de o gestor fechar. */}
+          {dandoAcesso && (
+            <DarAcessoDialog
+              open onOpenChange={setDandoAcesso} db={db} appUser={appUser} pessoa={pessoa} professorEnabled={professorEnabled}
+              extra={pessoa.funcao === 'consultor' && seats?.maxConsultants != null && consultantCount >= seats.maxConsultants ? seats.extraUserPrice ?? null : null}
+            />
+          )}
           {pessoa.user && (
             <EditarAcessoDialog db={db} appUser={appUser} user={pessoa.user} usersList={users} open={editandoAcesso} onOpenChange={setEditandoAcesso} />
           )}
@@ -567,14 +320,8 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
         title="Equipe & acessos"
         hint="Quem trabalha na academia: a ficha, o vínculo e o acesso ao app de cada pessoa."
       >
-        <SettingsBtn size={38} icon={<Mail size={14} />} onClick={() => { setInviteOpen(true); setInviteLink(''); }}>
-          Convidar por e-mail
-        </SettingsBtn>
-        <SettingsBtn size={38} icon={<Plus size={14} />} onClick={() => { setProfName(''); setProfMods([]); setProfOpen(true); }}>
-          Cadastrar professor
-        </SettingsBtn>
-        <SettingsBtn kind="primary" size={38} icon={<Plus size={14} />} onClick={() => openCreate()}>
-          {createLabel}
+        <SettingsBtn kind="primary" size={38} icon={<Plus size={14} />} onClick={() => setCadastrando(true)}>
+          Cadastrar pessoa
         </SettingsBtn>
       </SettingsSectionHeader>
 

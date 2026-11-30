@@ -1,7 +1,10 @@
 // A aba do mês de Comissões (spec 2026-11-29-comissoes, seções 3 e 4; mockup
 // tela 3): a conta de cada consultor no mês, com por venda, por meta,
 // descontos e total. O mês mora no endereço (`mes`, o mesmo das Metas) e vai
-// de 12 meses atrás até o mês atual.
+// de 12 meses atrás até o mês atual. Num cartão só: uma linha com o mês, o selo
+// e o Fechar ou Reabrir, e a tabela embaixo. As colunas do prêmio da equipe e
+// dos descontos só aparecem quando o mês tem algum valor nelas (layout de
+// 30/11/2026, opção B).
 //   - Mês aberto: a conta de hoje (calcularComissoes), com os contratos do App,
 //     as metas medidas, os títulos pagos (no recebimento ou com meta de
 //     receita) e os documentos dos meses fechados que os descontos pedem.
@@ -105,6 +108,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   // A coluna do prêmio da equipe só aparece para quem tem regra de prêmio ou no
   // mês fechado que teve prêmio (spec 2026-11-29-premio-da-equipe, seção 4).
   const comPremio = (regras || []).some((r) => r.tipo === TIPOS_REGRA.EQUIPE) || (linhas || []).some((p) => p.porPremio > 0);
+  const comDescontos = (linhas || []).some((p) => p.descontoTotal > 0);
   const vendas = (linhas || []).reduce((s, p) => s + p.vendas.length, 0);
   const primeiro = addMonthsToKey(atual, -12);
   const nomeMes = monthText(mes, { capitalized: false }).replace(/ de \d{4}$/, '');
@@ -168,17 +172,9 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
 
   return (
     <div className="flex flex-col gap-4">
-      <section className={cn(CARTAO, 'flex flex-wrap items-center justify-between gap-3 px-5 py-4')}>
-        <div className="min-w-0">
-          <h3 className="font-display text-[18px] font-bold text-foreground">Comissões de {monthText(mes, { capitalized: false })}</h3>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">{apoio}</p>
-          {estado === 'reaberto' && ultima && <p className="mt-1 text-[12.5px] text-amber-800 dark:text-amber-300">Reaberto: {ultima.motivo}</p>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold', seloCor)}>
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-            {seloTexto}
-          </span>
+      <section className={CARTAO}>
+        <h3 className="sr-only">Comissões de {monthText(mes, { capitalized: false })}</h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4">
           <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-[3px]">
             <button type="button" aria-label="Mês anterior" disabled={mes <= primeiro} onClick={() => onMes(addMonthsToKey(mes, -1))} className={SETA}>
               <ChevronLeft size={16} aria-hidden="true" />
@@ -187,6 +183,14 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
             <button type="button" aria-label="Mês seguinte" disabled={mes >= atual} onClick={() => onMes(addMonthsToKey(mes, 1))} className={SETA}>
               <ChevronRight size={16} aria-hidden="true" />
             </button>
+          </div>
+          <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold', seloCor)}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+            {seloTexto}
+          </span>
+          <div className="min-w-[220px] flex-1">
+            <p className="text-[13px] text-muted-foreground">{apoio}</p>
+            {estado === 'reaberto' && ultima && <p className="mt-1 text-[12.5px] text-amber-800 dark:text-amber-300">Reaberto: {ultima.motivo}</p>}
           </div>
           {fechado ? (
             <SettingsBtn size={36} icon={<Unlock size={13} aria-hidden="true" />} onClick={() => setReabrindo(true)} disabled={ocupado}>
@@ -198,64 +202,64 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
             </SettingsBtn>
           )}
         </div>
-      </section>
 
-      <section className={cn(CARTAO, 'overflow-x-auto overscroll-x-contain px-3 pb-2 pt-3')}>
-        {linhas == null ? (
-          <EmptyState>Fazendo a conta do mês…</EmptyState>
-        ) : linhas.length === 0 ? (
-          <EmptyState>Ninguém da equipe vende hoje.</EmptyState>
-        ) : (
-          <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
-            <thead>
-              <tr>
-                <th className={TH} scope="col">Consultor</th>
-                <th className={cn(TH, 'text-right')} scope="col">Vendas</th>
-                <th className={cn(TH, 'text-right')} scope="col">Por venda</th>
-                <th className={cn(TH, 'text-right')} scope="col">Por meta</th>
-                {comPremio && <th className={cn(TH, 'text-right')} scope="col">Prêmio da equipe</th>}
-                <th className={cn(TH, 'text-right')} scope="col">Descontos</th>
-                <th className={cn(TH, 'text-right')} scope="col">Total</th>
-                {fechado && <th className={TH} scope="col"><span className="sr-only">Extrato</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {linhas.map((p) => (
-                <tr key={p.userId}>
-                  <th scope="row" className={cn(TD, 'text-left font-semibold text-foreground')}>{p.nome}</th>
-                  <td className={cn(TD, 'num text-right')}>{p.vendas.length || '—'}</td>
-                  <td className={cn(TD, 'num text-right')}>{dinheiro(p.porVenda)}</td>
-                  <td className={cn(TD, 'num text-right')}>{dinheiro(p.porMeta)}</td>
-                  {comPremio && <td className={cn(TD, 'num text-right')}>{dinheiro(p.porPremio)}</td>}
-                  <td className={cn(TD, 'num text-right', p.descontoTotal && 'text-rose-700 dark:text-rose-300')}>{desconto(p.descontoTotal)}</td>
-                  <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(p.total, temLancamento(p))}</td>
-                  {fechado && (
-                    <td className={cn(TD, 'text-right')}>
-                      <SettingsBtn icon={<FileText size={13} aria-hidden="true" />} onClick={() => imprimir(p)} aria-label={`Extrato em PDF de ${p.nome}`}>
-                        Extrato em PDF
-                      </SettingsBtn>
-                    </td>
-                  )}
+        <div className="overflow-x-auto overscroll-x-contain border-t border-border px-3 pb-2 pt-2">
+          {linhas == null ? (
+            <EmptyState>Fazendo a conta do mês…</EmptyState>
+          ) : linhas.length === 0 ? (
+            <EmptyState>Ninguém da equipe vende hoje.</EmptyState>
+          ) : (
+            <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+              <thead>
+                <tr>
+                  <th className={TH} scope="col">Consultor</th>
+                  <th className={cn(TH, 'text-right')} scope="col">Vendas</th>
+                  <th className={cn(TH, 'text-right')} scope="col">Por venda</th>
+                  <th className={cn(TH, 'text-right')} scope="col">Por meta</th>
+                  {comPremio && <th className={cn(TH, 'text-right')} scope="col">Prêmio da equipe</th>}
+                  {comDescontos && <th className={cn(TH, 'text-right')} scope="col">Descontos</th>}
+                  <th className={cn(TH, 'text-right')} scope="col">Total</th>
+                  {fechado && <th className={TH} scope="col"><span className="sr-only">Extrato</span></th>}
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row" className={cn(TD, 'text-left font-semibold text-muted-foreground')}>Equipe</th>
-                <td className={cn(TD, 'num text-right text-muted-foreground')}>{vendas || '—'}</td>
-                <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porVenda'))}</td>
-                <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porMeta'))}</td>
-                {comPremio && <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porPremio'))}</td>}
-                <td className={cn(TD, 'num text-right text-muted-foreground')}>{desconto(soma('descontoTotal'))}</td>
-                <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(soma('total'), (linhas || []).some(temLancamento))}</td>
-                {fechado && <td className={TD} />}
-              </tr>
-            </tfoot>
-          </table>
-        )}
-        {!fechado && config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== 'manter' && (
-          <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.</p>
-        )}
+              </thead>
+              <tbody>
+                {linhas.map((p) => (
+                  <tr key={p.userId}>
+                    <th scope="row" className={cn(TD, 'text-left font-semibold text-foreground')}>{p.nome}</th>
+                    <td className={cn(TD, 'num text-right')}>{p.vendas.length || '—'}</td>
+                    <td className={cn(TD, 'num text-right')}>{dinheiro(p.porVenda)}</td>
+                    <td className={cn(TD, 'num text-right')}>{dinheiro(p.porMeta)}</td>
+                    {comPremio && <td className={cn(TD, 'num text-right')}>{dinheiro(p.porPremio)}</td>}
+                    {comDescontos && <td className={cn(TD, 'num text-right', p.descontoTotal && 'text-rose-700 dark:text-rose-300')}>{desconto(p.descontoTotal)}</td>}
+                    <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(p.total, temLancamento(p))}</td>
+                    {fechado && (
+                      <td className={cn(TD, 'text-right')}>
+                        <SettingsBtn icon={<FileText size={13} aria-hidden="true" />} onClick={() => imprimir(p)} aria-label={`Extrato em PDF de ${p.nome}`}>
+                          Extrato em PDF
+                        </SettingsBtn>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" className={cn(TD, 'text-left font-semibold text-muted-foreground')}>Equipe</th>
+                  <td className={cn(TD, 'num text-right text-muted-foreground')}>{vendas || '—'}</td>
+                  <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porVenda'))}</td>
+                  <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porMeta'))}</td>
+                  {comPremio && <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porPremio'))}</td>}
+                  {comDescontos && <td className={cn(TD, 'num text-right text-muted-foreground')}>{desconto(soma('descontoTotal'))}</td>}
+                  <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(soma('total'), (linhas || []).some(temLancamento))}</td>
+                  {fechado && <td className={TD} />}
+                </tr>
+              </tfoot>
+            </table>
+          )}
+          {!fechado && config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== 'manter' && (
+            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.</p>
+          )}
+        </div>
       </section>
 
       <FormDialog

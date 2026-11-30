@@ -103,6 +103,11 @@ describe('patch de cada bloco', () => {
     expect(patchDoBloco('identidade', { nome: 'tiago', cpf: '', rg: '', nascimento: '' }, ctx))
       .toEqual({ erro: 'Já existe um professor com o nome "tiago".', campo: 'nome' });
   });
+  it('identidade: o nome do catálogo com dois espaços também conta como repetido', () => {
+    const comEspacos = { ...ctx, professores: [prof(), { id: 'p2', nome: 'Tiago  Souza' }] };
+    expect(patchDoBloco('identidade', { nome: 'Tiago Souza', cpf: '', rg: '', nascimento: '' }, comEspacos))
+      .toEqual({ erro: 'Já existe um professor com o nome "Tiago Souza".', campo: 'nome' });
+  });
   it('identidade: nascimento no futuro é recusado', () => {
     expect(patchDoBloco('identidade', { nome: 'Marina', cpf: '', rg: '', nascimento: '2030-01-01' }, ctx).campo).toBe('nascimento');
   });

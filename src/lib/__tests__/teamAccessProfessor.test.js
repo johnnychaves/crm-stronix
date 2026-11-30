@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // O papel Professor em Equipe & acessos. Só aparece com o módulo Professor e
 // faltosos ligado (appUser.tenantModules, lido no login), pede o professor do
-// cadastro (só os ativos e sem login), mostra o selo e o professor ligado na
-// lista e troca o papel pelo servidor (set-role do /api/admin-users) antes de
-// gravar o resto do cadastro. Sem Firebase de verdade.
+// cadastro (só os ativos e sem login) e troca o papel pelo servidor (set-role
+// do /api/admin-users) antes de gravar o resto do cadastro. O cadastro e o
+// convite novos são da gaveta (cadastrarPessoa.behavior.test.js). Sem
+// Firebase de verdade.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -146,33 +147,6 @@ async function editar(i, { modules = [MODULES.FALTOSOS], equipe = EQUIPE } = {})
 const chamadasDaApi = () => ordem.filter(([tipo]) => tipo === 'api');
 
 describe('Equipe & acessos sem o módulo', () => {
-  it('fica como sempre: Cadastrar consultor e cadastro sem papel', async () => {
-    await montar({ modules: [] });
-    expect(botao('Cadastrar consultor')).toBeTruthy();
-    await clicar(botao('Cadastrar consultor'));
-    expect(campo('Papel')).toBeNull();
-  });
-
-  // O texto de sempre, palavra por palavra: sem o módulo, nada muda na tela.
-  it('cadastrar consultor mostra a frase de sempre', async () => {
-    await montar({ modules: [] });
-    await clicar(botao('Cadastrar consultor'));
-    await escrever(campo('Nome'), 'Bia');
-    await escrever(campo('E-mail de login'), 'bia@academia.com');
-    const senha = campo('Senha temporária').value;
-    await clicar(botao('Cadastrar'));
-    expect(toast.success).toHaveBeenCalledWith(
-      `Consultor Bia cadastrado. Senha temporária: ${senha}`,
-      { duration: 8000, title: 'Cadastrado com sucesso' }
-    );
-  });
-
-  it('o convite não oferece Professor', async () => {
-    await montar({ modules: [] });
-    await clicar(botao('Convidar por e-mail'));
-    expect(opcoes(campo('Papel'))).toEqual(['Consultor', 'Gestor (admin)']);
-  });
-
   it('quem já é professor continua com o selo, e o professor ligado não troca', async () => {
     await editar(2, { modules: [] });
     expect(campo('Papel').value).toBe('professor');
@@ -181,60 +155,6 @@ describe('Equipe & acessos sem o módulo', () => {
 });
 
 describe('Equipe & acessos com o módulo', () => {
-
-  it('o convite de professor só oferece professor ativo e sem login, e manda o id', async () => {
-    await montar();
-    await clicar(botao('Convidar por e-mail'));
-    expect(opcoes(campo('Papel'))).toEqual(['Consultor', 'Gestor (admin)', 'Professor']);
-    await escrever(campo('E-mail do convidado'), 'lu@academia.com');
-    await escrever(campo('Papel'), 'professor');
-    // Rafael já tem login e Carlos está inativo: sobra a Luana.
-    expect(opcoes(campo('Professor do cadastro'))).toEqual(['Luana Prado']);
-    await escrever(campo('Professor do cadastro'), 'prof-lu');
-    await clicar(botao('Gerar convite'));
-    expect(chamadasDaApi()).toEqual([
-      ['api', '/api/invite-create', { email: 'lu@academia.com', role: 'professor', professorId: 'prof-lu', allowExtra: false }],
-    ]);
-  });
-
-  it('cadastrar pessoa como professor manda papel e professor ao /api/admin-users', async () => {
-    await montar();
-    await clicar(botao('Cadastrar pessoa'));
-    await escrever(campo('Nome'), 'Luana');
-    await escrever(campo('E-mail de login'), 'lu@academia.com');
-    await escrever(campo('Papel'), 'professor');
-    await escrever(campo('Professor do cadastro'), 'prof-lu');
-    const senha = campo('Senha temporária').value;
-    await clicar(botao('Cadastrar'));
-    const [[, url, corpo]] = chamadasDaApi();
-    expect(url).toBe('/api/admin-users');
-    expect(corpo).toMatchObject({
-      action: 'create', name: 'Luana', email: 'lu@academia.com', role: 'professor', professorId: 'prof-lu', allowExtra: false,
-    });
-    expect(toast.success).toHaveBeenCalledWith(
-      `Acesso de professor criado para Luana. Senha temporária: ${senha}`,
-      { duration: 8000, title: 'Cadastrado com sucesso' }
-    );
-  });
-
-  it('cadastrar pessoa como consultor manda o pedido de sempre, sem papel', async () => {
-    await montar();
-    await clicar(botao('Cadastrar pessoa'));
-    await escrever(campo('Nome'), 'Bia');
-    await escrever(campo('E-mail de login'), 'bia@academia.com');
-    const senha = campo('Senha temporária').value;
-    await clicar(botao('Cadastrar'));
-    const [[, , corpo]] = chamadasDaApi();
-    expect(corpo).toMatchObject({ action: 'create', name: 'Bia', email: 'bia@academia.com' });
-    expect(corpo).not.toHaveProperty('role');
-    expect(corpo).not.toHaveProperty('professorId');
-    // O consultor recebe a frase de sempre, com o módulo ligado ou não.
-    expect(toast.success).toHaveBeenCalledWith(
-      `Consultor Bia cadastrado. Senha temporária: ${senha}`,
-      { duration: 8000, title: 'Cadastrado com sucesso' }
-    );
-  });
-
   it('editar: professor que volta a consultor passa pelo set-role antes de gravar o cadastro', async () => {
     await editar(2);
     expect(campo('Papel').value).toBe('professor');

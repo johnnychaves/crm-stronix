@@ -73,3 +73,17 @@ describe('buildGuardianPatch', () => {
     });
   });
 });
+
+describe('buildGuardianPatch: responsável que já é cadastro', () => {
+  const base = { isMinor: true, name: 'Maria Souza', phone: '(11) 9 1234-5678', relationship: 'Mãe' };
+  it('guarda o id do cadastro do responsável dentro do mapa', () => {
+    expect(buildGuardianPatch({ ...base, leadId: ' abc123 ' }).guardian).toEqual({ ...{ name: 'Maria Souza', phone: '(11) 9 1234-5678', relationship: 'Mãe' }, leadId: 'abc123' });
+  });
+  it('sem id, o mapa fica como sempre foi, sem a chave', () => {
+    expect(buildGuardianPatch(base).guardian).not.toHaveProperty('leadId');
+    expect(buildGuardianPatch({ ...base, leadId: '' }).guardian).not.toHaveProperty('leadId');
+  });
+  it('chave desligada apaga o responsável e o vínculo', () => {
+    expect(buildGuardianPatch({ ...base, isMinor: false, leadId: 'abc123' }).guardian).toBeNull();
+  });
+});

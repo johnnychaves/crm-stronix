@@ -1,0 +1,84 @@
+// src/lib/__tests__/equipeCadastro.test.js
+import { describe, it, expect } from 'vitest';
+import { formVazio, passosDe, modosDeAcesso, faltaNoPasso, fichaNova } from '../equipe/cadastro.js';
+
+const AGORA = new Date(2026, 10, 26, 10, 0);
+const ctx = { professorEnabled: true, agora: AGORA };
+const professor = { ...formVazio(AGORA), funcao: 'professor', nome: 'Paula Martins', celular: '(51) 99510-6624', email: 'paula@gmail.com', modalidadeIds: ['m-func'], vinculo: 'estagio', acesso: 'sem' };
+
+describe('passos', () => {
+  it('modalidades só para professor', () => {
+    expect(passosDe({ funcao: 'professor' })).toEqual(['funcao', 'quem', 'modalidades', 'vinculo', 'acesso']);
+    expect(passosDe({ funcao: 'consultor' })).toEqual(['funcao', 'quem', 'vinculo', 'acesso']);
+  });
+  it('a admissão já vem com hoje', () => {
+    expect(formVazio(AGORA).admissao).toBe('2026-11-26');
+  });
+});
+
+describe('acesso', () => {
+  it('gestor só por convite, consultor convite ou senha, professor sem acesso sem o módulo', () => {
+    expect(modosDeAcesso('gestor', true)).toEqual(['convite']);
+    expect(modosDeAcesso('consultor', true)).toEqual(['convite', 'senha']);
+    expect(modosDeAcesso('professor', true)).toEqual(['convite', 'senha', 'sem']);
+    expect(modosDeAcesso('professor', false)).toEqual(['sem']);
+  });
+});
+
+describe('o que falta', () => {
+  it('cada passo diz o que falta', () => {
+    expect(faltaNoPasso('funcao', formVazio(AGORA), ctx)).toBe('Escolha a função.');
+    expect(faltaNoPasso('quem', { ...professor, nome: ' ' }, ctx)).toBe('Escreva o nome completo.');
+    expect(faltaNoPasso('quem', { ...professor, celular: '999' }, ctx)).toBe('Celular com DDD, 10 ou 11 números.');
+    expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor', email: '' }, ctx)).toBe('Escreva o e-mail, que vira o login.');
+    expect(faltaNoPasso('quem', { ...professor, email: '' }, ctx)).toBeNull();
+    expect(faltaNoPasso('modalidades', { ...professor, modalidadeIds: [] }, ctx)).toBe('Escolha pelo menos uma modalidade.');
+    expect(faltaNoPasso('vinculo', { ...professor, vinculo: '' }, ctx)).toBe('Escolha o vínculo.');
+    expect(faltaNoPasso('vinculo', { ...professor, admissao: '' }, ctx)).toBe('Escolha a data da admissão.');
+    expect(faltaNoPasso('vinculo', { ...professor, admissao: '2026-12-01' }, ctx)).toBe('A admissão precisa ser hoje ou antes.');
+    expect(faltaNoPasso('acesso', { ...professor, acesso: '' }, ctx)).toBe('Escolha como a pessoa entra.');
+    expect(faltaNoPasso('acesso', { ...professor, acesso: 'convite', email: '' }, ctx)).toBe('Para o acesso, volte ao passo Quem é e escreva o e-mail.');
+    expect(faltaNoPasso('acesso', { ...professor, acesso: 'sem' }, { ...ctx, professorEnabled: false })).toBeNull();
+  });
+
+  it('o professor completo passa em todos os passos', () => {
+    for (const passo of passosDe(professor)) expect(faltaNoPasso(passo, professor, ctx)).toBeNull();
+    expect(faltaNoPasso('vinculo', { ...professor, admissao: '2026-11-26' }, ctx)).toBeNull();
+  });
+
+  it('o acesso só aceita o modo que a função permite', () => {
+    expect(faltaNoPasso('acesso', { ...professor, funcao: 'gestor', acesso: 'senha' }, ctx)).toBe('Escolha como a pessoa entra.');
+    expect(faltaNoPasso('acesso', { ...professor, acesso: 'convite' }, { ...ctx, professorEnabled: false })).toBe('Escolha como a pessoa entra.');
+  });
+
+  // As mesmas travas do bloco Dados da ficha (patchDoBloco), para a gaveta não
+  // criar o que a ficha depois recusa.
+  it('o nome segue as regras do bloco Dados da ficha', () => {
+    expect(faltaNoPasso('quem', { ...professor, nome: 'a'.repeat(121) }, ctx)).toBe('O nome passa de 120 letras.');
+    expect(faltaNoPasso('quem', { ...professor, email: 'paula@' }, ctx)).toBe('E-mail inválido.');
+    const professores = [{ id: 'p1', nome: 'Paula  Martins' }];
+    expect(faltaNoPasso('quem', { ...professor, nome: 'paula martins' }, { ...ctx, professores: [{ id: 'p1', nome: 'Paula Martins' }] }))
+      .toBe('Já existe um professor com o nome "paula martins".');
+    expect(faltaNoPasso('quem', professor, { ...ctx, professores })).toBe('Já existe um professor com o nome "Paula Martins".');
+    expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor' }, { ...ctx, professores })).toBeNull();
+  });
+
+  it('o e-mail que já é login de alguém da equipe não passa, sem caixa e sem espaços', () => {
+    const logins = [' Paula@Gmail.com ', null];
+    expect(faltaNoPasso('quem', { ...professor, email: 'paula@gmail.com ' }, { ...ctx, logins })).toBe('Esse e-mail já é login de alguém da equipe.');
+    expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor', email: 'PAULA@gmail.com' }, { ...ctx, logins })).toBe('Esse e-mail já é login de alguém da equipe.');
+    expect(faltaNoPasso('quem', { ...professor, email: 'outra@gmail.com' }, { ...ctx, logins })).toBeNull();
+    expect(faltaNoPasso('quem', { ...professor, email: '' }, { ...ctx, logins })).toBeNull();
+  });
+});
+
+describe('a ficha nova', () => {
+  it('nasce com a admissão, o vínculo e o professor', () => {
+    const f = fichaNova(professor, { autor: { id: 'g1', nome: 'Johnny' }, agora: AGORA, professorId: 'p-novo' });
+    expect(f).toEqual({
+      nome: 'Paula Martins', celular: '51995106624', emailPessoal: 'paula@gmail.com', funcao: 'professor',
+      vinculo: 'estagio', cref: null, status: 'ativo', userId: null, professorId: 'p-novo',
+      movimentacoes: [{ tipo: 'admissao', data: '2026-11-26', vinculo: 'estagio', tipoDesligamento: null, motivo: '', registradoPor: { id: 'g1', nome: 'Johnny' }, registradoEm: AGORA.toISOString() }],
+    });
+  });
+});

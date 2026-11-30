@@ -5,8 +5,8 @@ import { fmtBRL } from '../format.js';
 import { regraDeComissao } from '../contratosRegras.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
-import { calcularComissoes } from './calcular.js';
-import { PERCENTUAL_BASE, QUANDO, TIPOS_REGRA, TIPOS_VENDA, regraLida, regraParaGravar, textoDaBase } from './regras.js';
+import { baseDoPremio, calcularComissoes, premioDaRegra } from './calcular.js';
+import { PERCENTUAL_BASE, QUANDO, TIPOS_REGRA, TIPOS_VENDA, nivelDaBaseDoPremio, regraLida, regraParaGravar, textoDaBase } from './regras.js';
 
 const brl = (centavos) => fmtBRL(centavos / 100);
 const pct = (p) => `${String(p).replace('.', ',')}%`;
@@ -23,7 +23,7 @@ export function faltaParaExemplo(r) {
     return r.fixoCentavos || r.percentual ? null : 'Informe o valor fixo ou o percentual para ver o exemplo.';
   }
   if (!metaEscolhida(r)) return 'Escolha a meta para ver o exemplo.';
-  if (r.tipo === TIPOS_REGRA.EQUIPE) return r.fixoCentavos ? null : 'Informe o valor do prêmio para ver o exemplo.';
+  if (r.tipo === TIPOS_REGRA.EQUIPE) return r.fixoCentavos || (r.percentual && ehDinheiro(r.metaTipo)) ? null : 'Informe o valor do prêmio para ver o exemplo.';
   return r.fixoCentavos || (r.percentual && ehDinheiro(r.metaTipo)) ? null : 'Informe quanto a regra paga para ver o exemplo.';
 }
 
@@ -64,6 +64,19 @@ function fraseDaMeta(r, { planos, medidas, niveis, nomes }) {
     return { texto, detalhe: `${nome}, com ${brl(p.feito)} e parte de ${brl(parte)}, ${fim}.` };
   }
   return { texto, detalhe: `${nome}, com ${brl(p.feito)}, ${receberia(p.feito)}.` };
+}
+
+// O prêmio em percentual no mês aberto (spec 2026-11-30-premio-em-percentual-da-
+// meta): { premio, texto }, com premio null quando o mês ainda não tem a base.
+// `medidas` null é a leitura chegando.
+export function premioDoMes(r, { medidas, niveis, mesTexto }) {
+  if (medidas == null) return { premio: null, texto: 'Calculando o prêmio do mês…' };
+  const m = medidas.find((x) => x.tipo === r.metaTipo && (r.metaTipo !== 'vendas_contrato' || x.planoId === r.metaPlanoId));
+  if (!m) return { premio: null, texto: `O prêmio sai quando a meta de ${mesTexto} for montada.` };
+  const base = baseDoPremio(r, m);
+  if (!base) return { premio: null, texto: `A meta de ${mesTexto} não usa a ${nivelDaBaseDoPremio(r, niveis)}: o prêmio sai quando ela tiver esse nível.` };
+  const premio = premioDaRegra(r, m);
+  return { premio, texto: `${pct(r.percentual)} da ${base.nome} de ${mesTexto} (${brl(base.alvo)}): prêmio de ${brl(premio)}.` };
 }
 
 // A frase de exemplo da regra por venda e da regra por meta. O prêmio da equipe
