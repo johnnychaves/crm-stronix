@@ -41,18 +41,29 @@ const PROJECAO = '#FFB547';
 //   porDia      acumulado por dia, do dia 1 até hoje (ou até o fim do mês)
 //   projecao    para onde o ritmo leva no fim do mês, ou null
 //   fmt         valor → texto ("R$ 60.000,00")
-export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, cor, rotulo, fmt }) {
+//   niveis      os níveis da meta ({ nome, alvo }), uma linha tracejada cada;
+//               sem eles, só a Meta (spec 2026-11-29-niveis-de-meta, seção 3)
+export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, cor, rotulo, fmt, niveis }) {
   const id = useId().replace(/:/g, '');
   const hoje = porDia.length;
   const feito = porDia[hoje - 1] || 0;
-  const teto = Math.max(alvo, projecao || 0, feito) * 1.08 || 1;
+  const linhas = niveis?.length ? niveis : [{ nome: 'Meta', alvo }];
+  const teto = Math.max(alvo, projecao || 0, feito, ...linhas.map((n) => n.alvo)) * 1.08 || 1;
   const X = (d) => ESQ + (d / diasDoMes) * (W - ESQ - DIR);
   const Y = (v) => TOPO + (H - TOPO - BASE) * (1 - v / teto);
   const pontos = [[0, 0], ...porDia.map((v, i) => [i + 1, v])].map(([d, v]) => `${X(d)},${Y(v)}`);
   const area = `M${pontos.join(' L')} L${X(hoje)},${Y(0)} Z`;
   const dias = [...new Set([1, 10, 20, diasDoMes])];
-  const descricao = `${rotulo} do mês dia a dia: ${fmt(feito)} até o dia ${hoje}, meta de ${fmt(alvo)}`
+  const descricao = `${rotulo} do mês dia a dia: ${fmt(feito)} até o dia ${hoje}, `
+    + (linhas.length > 1 ? linhas.map((n) => `${n.nome} de ${fmt(n.alvo)}`).join(', ') : `meta de ${fmt(alvo)}`)
     + (projecao != null ? `, no ritmo fecha em ${fmt(projecao)}` : '');
+  // Com mais de um nível, os rótulos ficam à esquerda, onde a curva ainda está
+  // baixa e não há o valor da projeção; o que ficaria colado no de baixo vai
+  // para a direita. Só a Meta fica à direita, como sempre.
+  const rotulos = linhas.map((n, i) => ({
+    ...n,
+    esquerda: linhas.length > 1 && !(i > 0 && Math.abs(Y(n.alvo) - Y(linhas[i - 1].alvo)) < 14),
+  }));
 
   return (
     <figure>
@@ -63,8 +74,12 @@ export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, cor, r
             <stop offset="1" stopColor={cor} stopOpacity="0" />
           </linearGradient>
         </defs>
-        <line x1={ESQ} x2={W - DIR} y1={Y(alvo)} y2={Y(alvo)} stroke="#fff" strokeOpacity=".3" strokeDasharray="4 4" />
-        <text x={W - DIR} y={Y(alvo) - 7} textAnchor="end" className="fill-white/60 text-[11px] font-medium">Meta {fmt(alvo)}</text>
+        {rotulos.map((n) => (
+          <g key={n.nome}>
+            <line x1={ESQ} x2={W - DIR} y1={Y(n.alvo)} y2={Y(n.alvo)} stroke="#fff" strokeOpacity=".3" strokeDasharray="4 4" />
+            <text x={n.esquerda ? ESQ : W - DIR} y={Y(n.alvo) - 7} textAnchor={n.esquerda ? 'start' : 'end'} className="fill-white/60 text-[11px] font-medium">{n.nome} {fmt(n.alvo)}</text>
+          </g>
+        ))}
         <line x1={X(0)} y1={Y(0)} x2={X(diasDoMes)} y2={Y(alvo)} stroke="#94a3b8" strokeOpacity=".45" />
         <path d={area} fill={`url(#area${id})`} className="metas-aparece" />
         <polyline points={pontos.join(' ')} pathLength={1} fill="none" stroke={cor} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" className="metas-desenha" />

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Níveis de meta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Níveis de meta (29/11/2026): os níveis da academia (Meta, Supermeta,
+   Hipermeta), o valor de cada nível no mês, a divisão por nível, o
+   acompanhamento e a escolha do nível na regra de comissão. Valores e nomes
+   inventados. */
+.wrap{max-width:1180px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:84ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;color:var(--ink)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.btn.sm{height:32px;padding:0 12px;font-size:12.5px}
+.muted{color:var(--muted)}.num{font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top h2{font:700 24px/1.1 'Space Grotesk',sans-serif}
+.mes{display:inline-flex;align-items:center;gap:4px;height:38px;padding:0 6px;border:1px solid var(--line);border-radius:11px;font-weight:600;font-size:14px;background:#fff}
+.mes button{width:28px;height:28px;border:0;background:none;border-radius:8px;cursor:pointer;font-size:16px;color:var(--ink2)}
+.ico{width:17px;height:17px;flex:none}
+
+/* diálogo */
+.scrim{position:fixed;inset:0;background:rgba(14,26,64,.3);z-index:50}
+.dlg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,calc(100% - 32px));max-height:calc(100% - 40px);background:#fff;border-radius:22px;z-index:51;box-shadow:0 30px 80px rgba(14,26,64,.25);display:flex;flex-direction:column}
+.dlg.wide{width:min(760px,calc(100% - 32px))}
+.dlg header{padding:22px 26px 6px}
+.steps{display:flex;gap:6px;margin-bottom:12px}
+.steps i{flex:1;height:4px;border-radius:999px;background:var(--rule)}
+.steps i.on{background:var(--blue)}
+.dlg header small{font-size:12.5px;color:var(--muted);font-weight:600}
+.dlg header h3{font:700 22px/1.2 'Space Grotesk',sans-serif;margin-top:4px}
+.dlg header p{font-size:13.5px;color:var(--ink2);margin-top:6px;max-width:62ch}
+.dlg .body{padding:14px 26px 22px;overflow:auto}
+.dlg footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 26px;border-top:1px solid var(--rule)}
+
+/* 1 · níveis da academia */
+.lvls{display:flex;flex-direction:column;gap:8px}
+.lv{display:grid;grid-template-columns:30px 34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+.lv .grip{display:flex;flex-direction:column;gap:2px}
+.lv .grip button{width:26px;height:18px;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:6px;font-size:11px}
+.lv .grip button:disabled{opacity:.3;cursor:default}
+.step{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font:700 13px 'Space Grotesk',sans-serif;color:#fff}
+.lv .nm{display:flex;align-items:center;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font-weight:600;font-size:14px}
+.lv .tagx{font-size:12px;color:var(--muted)}
+.escada{display:flex;align-items:flex-end;gap:8px;height:74px;margin:6px 0 16px;padding:0 4px}
+.escada div{flex:1;border-radius:10px 10px 4px 4px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font:600 12px Geist,sans-serif;color:#fff}
+
+/* 2 · valor por nível */
+.lvin{display:flex;flex-direction:column;gap:10px}
+.lvrow{display:grid;grid-template-columns:34px 120px minmax(0,1fr) 92px;gap:12px;align-items:center}
+.lvrow b{font-size:14px;font-weight:600}
+.bigin{display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;border:1.5px solid var(--line);border-radius:14px;font:700 24px 'Space Grotesk',sans-serif}
+.bigin.on{border-color:var(--blue)}
+.bigin span{font-size:16px;color:var(--muted)}
+.delta{font-size:12.5px;color:var(--muted);text-align:right;white-space:nowrap}
+.ref{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.ref button{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+
+/* 3 · divisão por nível */
+.grade{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:13.5px}
+.grade th{font-size:12px;font-weight:600;color:var(--muted);text-align:right;padding:0 6px 2px}
+.grade th:first-child{text-align:left}
+.grade td{padding:0 6px}
+.grade .pes{display:flex;align-items:center;gap:10px;font-weight:500}
+.cel{height:38px;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;font-weight:600;font-variant-numeric:tabular-nums;min-width:118px}
+.cel.mao{border-color:var(--blue);background:var(--blue50);position:relative}
+.cel.mao::before{content:"à mão";position:absolute;left:8px;font:600 10.5px Geist,sans-serif;color:var(--blue700)}
+.grade tfoot td{padding-top:8px;font-size:12.5px;text-align:right;border-top:1px solid var(--rule)}
+.grade tfoot td:first-child{text-align:left}
+.ok{color:#047857;font-weight:600}.falta{color:#92400E;font-weight:600}
+.av{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#e9eefb;color:var(--blue700);font:700 11px 'Space Grotesk',sans-serif;flex:none}
+.note{display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--paper);color:var(--ink2);font-size:12.5px}
+
+/* 4 · acompanhamento */
+.B{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.list{padding:8px}
+.li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;cursor:pointer;transition:background .2s ease,transform .2s ease}
+.li:hover{transform:translateX(3px)}
+.li.on{background:var(--blue50)}
+.li b{display:block;font-size:14px;font-weight:600}
+.li small{font-size:12px;color:var(--muted)}
+.hero{position:relative;overflow:hidden;border-radius:20px;padding:24px 28px;color:#fff;background:radial-gradient(120% 140% at 85% 0%,#2B59FF 0%,#1C3FC4 35%,#0E1A40 75%)}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(40% 60% at 15% 110%,rgba(255,106,43,.35),transparent 70%);pointer-events:none}
+.hero>*{position:relative}
+.hero h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.hero .sub{font-size:13px;color:rgba(255,255,255,.7);margin-top:3px}
+.gauge{display:flex;align-items:center;gap:24px;margin:18px 0 8px;flex-wrap:wrap}
+.gauge .v{font:700 36px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.gauge .of{font-size:14px;color:rgba(255,255,255,.75);margin-top:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:600;margin-top:12px;background:rgba(52,211,153,.2);color:#8EF0C8}
+.trilha{margin:20px 0 6px}
+.trilha .bar{position:relative;height:12px;border-radius:999px;background:rgba(255,255,255,.14)}
+.trilha .fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#34D399,#8FB0FF);animation:grow 1.2s cubic-bezier(.65,0,.35,1) .2s backwards}
+.trilha .mk{position:absolute;top:-6px;width:2px;height:24px;background:rgba(255,255,255,.55)}
+.trilha .lbls{position:relative;height:40px;margin-top:8px;font-size:12px}
+.trilha .lbls span{position:absolute;transform:translateX(-50%);white-space:nowrap;text-align:center;color:rgba(255,255,255,.7)}
+.trilha .lbls span b{display:block;color:#fff;font-weight:600}
+.trilha .lbls span.ok b{color:#8EF0C8}
+.people{margin-top:16px;border-top:1px solid rgba(255,255,255,.15);padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.person{display:grid;grid-template-columns:28px 64px minmax(0,1fr) 150px;gap:10px;align-items:center;font-size:13px}
+.hero .av{background:rgba(255,255,255,.15);color:#fff}
+.mini{position:relative;height:8px;border-radius:999px;background:rgba(255,255,255,.15)}
+.mini i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.mini u{position:absolute;top:-3px;width:2px;height:14px;background:rgba(255,255,255,.5);text-decoration:none}
+.badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.rise{animation:rise .6s cubic-bezier(.2,.7,.2,1) backwards}
+.arc{stroke-dasharray:100 100;stroke-dashoffset:var(--off);animation:arc 1.2s cubic-bezier(.65,0,.35,1) .3s backwards}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes arc{from{stroke-dashoffset:100}}
+@keyframes grow{from{width:0}}
+
+/* 5 · regra de comissão */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(540px,100%);background:#fff;z-index:51;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(14,26,64,.14)}
+.drawer header{padding:20px 24px 12px;border-bottom:1px solid var(--rule)}.drawer header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.drawer .body{flex:1;overflow:auto;padding:6px 24px 20px}
+.drawer footer{display:flex;justify-content:space-between;padding:14px 24px;border-top:1px solid var(--rule)}
+.fs{padding:14px 0;border-bottom:1px solid var(--rule)}.fs:last-child{border-bottom:0}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.inp{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--paper);gap:3px;flex-wrap:wrap}
+.seg span{height:32px;display:inline-flex;align-items:center;padding:0 13px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.seg span.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(14,26,64,.12)}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.pick{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.pick .gr{padding:9px 14px 4px;font-size:12px;font-weight:600;color:var(--muted);background:var(--paper)}
+.pick label{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13.5px;cursor:pointer;border-top:1px solid var(--rule)}
+.pick label.on{background:var(--blue50)}
+.pick .dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--faint);flex:none;display:grid;place-items:center}
+.pick label.on .dot{border-color:var(--blue)}
+.pick label.on .dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.pick .lvs{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px 12px}
+.pl{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:#fff}
+.pl.on{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.pl i{width:8px;height:8px;border-radius:50%}
+.sec{margin-top:14px;padding:18px 22px}
+.sec h3{font:700 16px/1.2 'Space Grotesk',sans-serif;margin-bottom:12px}
+.rule{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 4px;border-top:1px solid var(--rule)}
+.rule:first-of-type{border-top:0}
+.rule .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--paper);border:1px solid var(--line);color:var(--ink2)}
+.rule b{display:block;font-size:14px;font-weight:600}.rule small{font-size:12.5px;color:var(--muted)}
+.val{font:700 17px 'Space Grotesk',sans-serif;text-align:right;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:7px;background:var(--paper);font-size:12px;color:var(--ink2);margin-right:4px}
+.chip i{width:7px;height:7px;border-radius:50%}
+.exemplo{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--paper);font-size:12.5px;color:var(--ink2)}
+.exemplo b{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.rise,.arc,.trilha .fill{animation:none!important}}
+@media (max-width:760px){.B{grid-template-columns:1fr}.lvrow{grid-template-columns:34px 1fr auto}.lvrow .bigin{grid-column:1/-1;order:3}.person{grid-template-columns:28px 1fr 110px}.person .mini{display:none}}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Níveis de meta</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const ICO = {
+  layers: '<path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  wand: '<path d="m15 4 5 5L9 20H4v-5z"/><path d="M13 6l5 5"/>',
+};
+const svg = (k, s = 17) => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
+
+// Os níveis da academia, do menor para o maior. A cor sobe com o nível.
+const NIVEIS = [
+  { id: 'meta', nome: 'Meta', cor: '#2B59FF' },
+  { id: 'super', nome: 'Supermeta', cor: '#7C3AED' },
+  { id: 'hiper', nome: 'Hipermeta', cor: '#FF6A2B' },
+];
+const PESSOAS = ['Ana', 'Bruno', 'Carla'];
+// Faturamento de dezembro (mês de baixa): valor por nível.
+const ALVOS = { meta: 45000, super: 52000, hiper: 60000 };
+// Divisão: proporcional, com a parte do Bruno (novato) na Supermeta digitada à mão.
+const DIV = {
+  Ana: { meta: 15000, super: 17333, hiper: 20000 },
+  Bruno: { meta: 15000, super: 15000, hiper: 20000, mao: 'super' },
+  Carla: { meta: 15000, super: 17333, hiper: 20000 },
+};
+const FEITO = { total: 45300, Ana: 16900, Bruno: 15100, Carla: 13300 };
+
+let tela = 'niveis', aberto = true, passo = 1;
+
+function topo(mes = 'Dezembro de 2026') {
+  return `<div class="top"><h2>Metas da academia</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="mes"><button aria-label="Mês anterior">‹</button>${mes}<button aria-label="Mês seguinte">›</button></span><button class="btn" data-abrir>${svg('layers')}Níveis</button><button class="btn pri" data-abrir>Configurar metas</button></div></div>`;
+}
+
+// 1 · Níveis da academia
+function niveis() {
+  const max = NIVEIS.length;
+  return `${topo()}<div class="card" style="padding:40px;text-align:center;color:var(--muted);font-size:13.5px">A tela das metas fica atrás. Clique em <b style="color:var(--ink)">Níveis</b> para abrir de novo.</div>
+  ${aberto ? `<div class="scrim" data-fechar></div><div class="dlg" role="dialog" aria-labelledby="t1">
+    <header><small>Vale para todas as metas e todos os meses</small><h3 id="t1">Níveis das metas</h3>
+      <p>Os nomes ficam iguais em todo mês. O valor de cada nível você define em cada meta, mês a mês.</p></header>
+    <div class="body">
+      <div class="escada" aria-hidden="true">${NIVEIS.map((n, i) => `<div style="height:${45 + i * 22}%;background:${n.cor}">${n.nome}</div>`).join('')}</div>
+      <div class="lvls">${NIVEIS.map((n, i) => `<div class="lv">
+        <div class="grip"><button aria-label="Subir ${n.nome}" ${i === 0 ? 'disabled' : ''}>▲</button><button aria-label="Descer ${n.nome}" ${i === max - 1 ? 'disabled' : ''}>▼</button></div>
+        <span class="step" style="background:${n.cor}">${i + 1}</span>
+        <div class="nm">${n.nome}</div>
+        ${i === 0 ? '<span class="tagx">Obrigatório</span>' : `<button class="btn ghost sm">Excluir</button>`}
+      </div>`).join('')}</div>
+      <button class="btn sm" style="margin-top:12px">+ Novo nível</button>
+      <div class="note">${svg('info', 16)}<span>O primeiro é a meta de sempre, e cada nível de baixo é mais alto que o de cima: quem bate a Hipermeta bateu os três. Um nível usado em alguma meta ou regra de comissão não pode ser excluído, só renomeado.</span></div>
+    </div>
+    <footer><span class="muted" style="font-size:12.5px">3 níveis</span><div style="display:flex;gap:8px"><button class="btn ghost" data-fechar>Cancelar</button><button class="btn pri" data-fechar>Salvar níveis</button></div></footer></div>` : ''}`;
+}
+
+// 2 · Editor: valor por nível e divisão por nível
+function editor() {
+  const titulos = ['O que você quer medir?', 'Qual a meta de faturamento em dezembro?', 'Quer dividir entre os consultores?'];
+  const corpo = [
+    '<p class="muted" style="font-size:13.5px">O passo 1 não muda: faturamento, receita, alunos ativos ou vendas de um contrato.</p>',
+    `<div class="lvin">${NIVEIS.map((n, i) => `<div class="lvrow"><span class="step" style="background:${n.cor}">${i + 1}</span><b>${n.nome}</b>
+        <div class="bigin ${i === 0 ? 'on' : ''}"><span>R$</span>${ALVOS[n.id].toLocaleString('pt-BR')}</div>
+        <span class="delta">${i === 0 ? 'base' : `+${Math.round((ALVOS[n.id] / ALVOS.meta - 1) * 100)}% da Meta`}</span></div>`).join('')}
+      </div>
+      <div class="ref"><span class="muted" style="font-size:12.5px">Para comparar:</span><button>Novembro: R$ 58.400</button><button>Dezembro de 2025: R$ 41.200</button></div>
+      <div class="note">${svg('info', 16)}<span>A Meta é obrigatória. Deixe um nível em branco para esta meta não usar ele: alunos ativos, por exemplo, pode ter só a Meta. Cada nível precisa ser maior que o de cima.</span></div>`,
+    `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn sm">${svg('wand', 15)}Proporcional à Meta</button><button class="btn sm">Dividir igual</button><button class="btn ghost sm">Não dividir</button></div>
+      <table class="grade"><thead><tr><th>Consultor</th>${NIVEIS.map((n) => `<th><span style="color:${n.cor}">●</span> ${n.nome}</th>`).join('')}</tr></thead>
+      <tbody>${PESSOAS.map((p) => `<tr><td><span class="pes"><span class="av">${p[0]}</span>${p}</span></td>${NIVEIS.map((n) => `<td><div class="cel ${DIV[p].mao === n.id ? 'mao' : ''}">${brl(DIV[p][n.id])}</div></td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td class="muted">Soma</td>${NIVEIS.map((n) => { const s = PESSOAS.reduce((a, p) => a + DIV[p][n.id], 0); const f = ALVOS[n.id] - s; return `<td><b class="num">${brl(s)}</b><br>${f <= 1 ? '<span class="ok">igual à meta</span>' : `<span class="falta">faltam ${brl(f)}</span>`}</td>`; }).join('')}</tr></tfoot></table>
+      <div class="note">${svg('info', 16)}<span>"Proporcional à Meta" preenche os outros níveis na mesma proporção da Meta. Depois, qualquer valor pode ser trocado à mão: aqui a Supermeta do Bruno, que acabou de entrar, ficou igual à Meta dele. A soma pode ficar abaixo do nível, nunca acima.</span></div>`,
+  ];
+  return `${topo()}<div class="card" style="padding:40px;text-align:center;color:var(--muted);font-size:13.5px">Clique em <b style="color:var(--ink)">Configurar metas</b> para abrir de novo.</div>
+  ${aberto ? `<div class="scrim" data-fechar></div><div class="dlg ${passo === 2 ? 'wide' : ''}" role="dialog" aria-labelledby="t2">
+    <header><div class="steps">${[0, 1, 2].map((i) => `<i class="${i <= passo ? 'on' : ''}"></i>`).join('')}</div><small>Passo ${passo + 1} de 3 · Faturamento</small><h3 id="t2">${titulos[passo]}</h3></header>
+    <div class="body">${corpo[passo]}</div>
+    <footer><button class="btn ghost" ${passo ? 'data-prev' : 'data-fechar'}>${passo ? 'Voltar' : 'Cancelar'}</button><button class="btn pri" ${passo < 2 ? 'data-next' : 'data-fechar'}>${passo < 2 ? 'Continuar' : 'Salvar meta'}</button></footer></div>` : ''}`;
+}
+
+// 3 · Acompanhamento
+function anel(p, cor, size = 110, stroke = 12) {
+  const r = (size - stroke) / 2;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${size > 60 ? 'rgba(255,255,255,.15)' : '#eef2f7'}" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${cor}" stroke-width="${stroke}" stroke-linecap="round" pathLength="100" class="arc" style="--off:${100 - Math.min(1, p) * 100}" transform="rotate(-90 ${size / 2} ${size / 2})"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" style="font:700 ${size * .22}px 'Space Grotesk',sans-serif;fill:${size > 60 ? '#fff' : '#0E1A40'}">${Math.round(p * 100)}%</text></svg>`;
+}
+const nivelBatido = (feito, alvos) => NIVEIS.filter((n) => feito >= alvos[n.id]).pop();
+const proximo = (feito, alvos) => NIVEIS.find((n) => feito < alvos[n.id]);
+function acompanhamento() {
+  // A trilha começa em 60% da Meta, para os três níveis não ficarem colados.
+  const ini = ALVOS.meta * 0.6, fim = ALVOS.hiper * 1.06, pos = (v) => `${Math.max(0, Math.min(100, (v - ini) / (fim - ini) * 100))}%`;
+  const bat = nivelBatido(FEITO.total, ALVOS), prox = proximo(FEITO.total, ALVOS);
+  const lista = [
+    ['Faturamento', FEITO.total / ALVOS.super, '#7C3AED', `Meta batida · faltam ${brl(ALVOS.super - FEITO.total)} para a Supermeta`, true],
+    ['Receita', .71, '#10B981', 'Faltam R$ 13.100 para a Meta'],
+    ['Alunos ativos', .96, '#2B59FF', 'Faltam 24 para a Meta'],
+    ['Vendas Clube+ Start', 1, '#FF6A2B', 'Supermeta batida'],
+  ];
+  return `${topo()}<div class="B">
+    <div class="card list">${lista.map(([n, p, c, s, on]) => `<div class="li ${on ? 'on' : ''}">${anel(p, c, 44, 6)}<div><b>${n}</b><small>${s}</small></div></div>`).join('')}</div>
+    <div class="hero rise"><h3>Faturamento</h3><div class="sub">Dia 18 de 31</div>
+      <div class="gauge">${anel(FEITO.total / ALVOS[prox.id], prox.cor)}
+        <div><div class="v">${brl(FEITO.total)}</div><div class="of">Rumo à ${prox.nome}, de ${brl(ALVOS[prox.id])}</div>
+        <span class="pill">✓ ${bat.nome} batida · faltam ${brl(ALVOS[prox.id] - FEITO.total)} para a ${prox.nome}</span></div></div>
+      <div class="trilha" role="img" aria-label="${brl(FEITO.total)} feito. Meta de ${brl(ALVOS.meta)} batida, Supermeta de ${brl(ALVOS.super)}, Hipermeta de ${brl(ALVOS.hiper)}">
+        <div class="bar"><div class="fill" style="width:${pos(FEITO.total)}"></div>${NIVEIS.map((n) => `<span class="mk" style="left:${pos(ALVOS[n.id])}"></span>`).join('')}</div>
+        <div class="lbls">${NIVEIS.map((n) => `<span class="${FEITO.total >= ALVOS[n.id] ? 'ok' : ''}" style="left:${pos(ALVOS[n.id])}"><b>${FEITO.total >= ALVOS[n.id] ? '✓ ' : ''}${n.nome}</b>${brl(ALVOS[n.id])}</span>`).join('')}</div>
+      </div>
+      <div class="people"><div style="font-size:12.5px;font-weight:600;color:rgba(255,255,255,.7)">Por consultor</div>
+        ${PESSOAS.map((p) => { const al = DIV[p], f = FEITO[p], b = nivelBatido(f, al), m = al.hiper * 1.04;
+          return `<div class="person"><span class="av">${p[0]}</span><span>${p}</span>
+            <div class="mini"><i style="width:${Math.min(100, f / m * 100)}%;background:${b ? '#34D399' : '#8FB0FF'}"></i>${NIVEIS.map((n) => `<u style="left:${al[n.id] / m * 100}%"></u>`).join('')}</div>
+            <span style="text-align:right">${b ? `<span class="badge" style="background:${b.cor}55;color:#fff">✓ ${b.nome}</span>` : `<span class="num" style="color:rgba(255,255,255,.75)">faltam ${brl(al.meta - f)} para a Meta</span>`}</span></div>`; }).join('')}
+      </div></div></div>
+    <p class="expl" style="margin-top:14px">O Bruno passou da Supermeta dele (R$ 15 mil, digitada à mão) e aparece com Supermeta, mesmo vendendo menos que a Ana, que bateu só a Meta dela. A Carla ainda não bateu a Meta. O aviso "Meta batida" no Início e no sino sai a cada nível alcançado.</p>`;
+}
+
+// 4 · Regra de comissão
+const MODOS = { alto: 'Recebe só o nível mais alto', soma: 'Soma os níveis' };
+let modo = 'alto';
+function gaveta() {
+  return `<div class="scrim" data-fechar></div><aside class="drawer" role="dialog" aria-labelledby="t4"><header><h3 id="t4">Nova regra</h3></header><div class="body">
+    <div class="fs"><span class="lab">Tipo de regra</span><div class="seg"><span>Por venda</span><span class="on">Por meta batida</span></div></div>
+    <div class="fs"><span class="lab">Nome</span><div class="inp">Supermeta do faturamento</div></div>
+    <div class="fs"><span class="lab">Qual meta</span>
+      <div class="pick">
+        <div class="gr">Metas da academia</div>
+        <label class="on"><span class="dot"></span>Faturamento</label>
+        <div class="lvs"><span class="lab" style="width:100%;margin:0 0 2px">Qual nível</span>${NIVEIS.map((n, i) => `<span class="pl ${i === 1 ? 'on' : ''}"><i style="background:${n.cor}"></i>${n.nome}</span>`).join('')}</div>
+        <label><span class="dot"></span>Receita</label>
+        <label><span class="dot"></span>Alunos ativos</label>
+        <label><span class="dot"></span>Vendas de um contrato <span class="muted" style="margin-left:auto;font-size:12.5px">escolha o contrato</span></label>
+      </div>
+      <p class="hint">A lista mostra só os níveis cadastrados em Metas da academia. A regra vale para todo mês que tiver a Supermeta do faturamento.</p></div>
+    <div class="fs"><span class="lab">Quanto paga</span><div class="two"><div class="inp">R$ 300,00 fixo</div><div class="inp" style="color:var(--faint)">% do que a pessoa fez</div></div><p class="hint">Use um ou o outro. O percentual só vale em metas em dinheiro.</p></div>
+  </div><footer><button class="btn ghost" data-fechar>Cancelar</button><button class="btn pri" data-fechar>Salvar regra</button></footer></aside>`;
+}
+function comissoes() {
+  const R = [['Meta do faturamento', 'meta', 200], ['Supermeta do faturamento', 'super', 300], ['Hipermeta do faturamento', 'hiper', 500]];
+  const ex = modo === 'alto' ? '<b>R$ 300</b>, a regra da Supermeta. A da Meta não paga, porque a Supermeta é mais alta.' : '<b>R$ 500</b>: a Meta (R$ 200) mais a Supermeta (R$ 300).';
+  return `<div class="card" style="padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="font:700 22px/1.15 'Space Grotesk',sans-serif">Comissões</h2><p class="muted" style="font-size:13.5px;margin-top:4px">As regras da academia.</p></div><button class="btn pri" data-abrir>+ Nova regra</button></div>
+  <div class="card sec rise"><h3>Quem bate mais de um nível da mesma meta</h3>
+    <div class="seg">${Object.entries(MODOS).map(([k, v]) => `<span class="${modo === k ? 'on' : ''}" data-modo="${k}">${v}</span>`).join('')}</div>
+    <div class="exemplo">Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe ${ex}</div>
+    <p class="hint">Duas regras do mesmo nível sempre somam.</p></div>
+  <div class="card sec rise" style="animation-delay:.08s"><h3>Regras por meta batida</h3>
+    ${R.map(([n, id, v]) => { const nv = NIVEIS.find((x) => x.id === id); return `<div class="rule"><span class="ic">${svg('target', 19)}</span><div><b>${n}</b><div style="margin-top:5px"><span class="chip">Faturamento</span><span class="chip"><i style="background:${nv.cor}"></i>${nv.nome}</span><span class="chip">parte de cada um</span></div></div><div class="val">${brl(v)}</div></div>`; }).join('')}
+  </div>${aberto ? gaveta() : ''}`;
+}
+
+const TELAS = {
+  niveis: ['1 · Níveis da academia', niveis, 'Em Metas da academia, o botão Níveis abre a lista de níveis, criada uma vez e na ordem, do menor para o maior. O primeiro é obrigatório. Os nomes valem para todo mês; os valores são de cada meta.'],
+  editor: ['2 · Valor e divisão por nível', editor, 'O passo 2 do editor ganha um campo por nível, e o passo 3 vira uma grade: cada consultor tem uma parte em cada nível. "Proporcional à Meta" preenche tudo, e qualquer valor muda à mão. Use Continuar e Voltar para ver os dois passos.'],
+  acompanha: ['3 · Acompanhamento', acompanhamento, 'O painel mostra o próximo nível no anel, a trilha com os três níveis marcados e, no ranking, o nível que cada um já bateu na própria parte.'],
+  comissao: ['4 · Regra de comissão', comissoes, 'Em Comissões, a regra por meta batida escolhe a meta e o nível numa lista, sem digitar nada. A academia escolhe se quem bate mais de um nível recebe só o mais alto (o padrão) ou a soma.'],
+};
+function render() {
+  const [, fn, expl] = TELAS[tela];
+  document.getElementById('app').innerHTML = `<div class="vers"><span>Tela:</span>${Object.entries(TELAS).map(([k, [n]]) => `<button data-tela="${k}" aria-pressed="${tela === k}">${n}</button>`).join('')}</div><p class="expl">${expl}</p>${fn()}`;
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('[data-tela]')) { tela = t('[data-tela]').dataset.tela; aberto = tela !== 'acompanha'; passo = 1; }
+  else if (t('[data-abrir]')) aberto = true;
+  else if (t('[data-fechar]')) aberto = false;
+  else if (t('[data-next]')) passo++;
+  else if (t('[data-prev]')) passo--;
+  else if (t('[data-modo]')) modo = t('[data-modo]').dataset.modo;
+  else return;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aberto) { aberto = false; render(); } });
+render();
+</script></body></html>

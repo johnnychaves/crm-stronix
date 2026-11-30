@@ -8,8 +8,9 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null }));
+const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null, niveis: null }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
+vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 // A prévia da comissão tem teste próprio (inicioComissao.behavior.test.js).
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: null, erro: false }) }));
@@ -44,6 +45,7 @@ async function montar(props) {
   return container;
 }
 afterEach(async () => {
+  m.niveis = null;
   await act(async () => { root?.unmount(); });
   root = null;
   document.body.innerHTML = '';
@@ -79,6 +81,15 @@ describe('o Início de cada papel', () => {
     expect(texto()).toContain('Suas metas de novembro');
     // A parte dela: R$ 1.200 de R$ 1.000.
     expect(texto()).toContain('Batida');
+  });
+
+  it('com níveis, as metas dizem o nível batido e o que falta para o próximo', async () => {
+    m.niveis = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }];
+    m.metas = [{ id: 'mf', tipo: 'faturamento', alvo: 100000, divisao: [{ userId: 'ana', alvo: 100000 }], niveis: { super: { alvo: 150000, divisao: [{ userId: 'ana', alvo: 150000 }] } } }];
+    await montar({ appUser: { id: 'g1', name: 'Johnny Bittencourt', role: 'admin', tenantModules: MOD } });
+    // R$ 1.200 contra a Meta de R$ 1.000 e a Supermeta de R$ 1.500.
+    expect(texto()).toMatch(/Meta batida · faltam R\$\s?300,00 para a Supermeta/);
+    expect(texto()).toContain('80%');
   });
 
   it('o professor vê a turma, os faltosos e as aulas, e o bloco Sua turma hoje', async () => {

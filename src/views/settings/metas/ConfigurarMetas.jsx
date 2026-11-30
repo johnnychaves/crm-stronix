@@ -4,8 +4,11 @@
 // do mês (Editar, "+ Nova meta" e "Copiar de outubro") e o editor em três
 // passos, uma pergunta por tela. A conta é a de src/lib/metas/metas.js, e a
 // gravação, uma transação por meta (metasWrites.js).
+// Com mais de um nível na academia (spec 2026-11-29-niveis-de-meta, seção 2), o
+// passo 2 tem um campo por nível e o passo 3 vira uma grade, com uma coluna por
+// nível usado, o "Proporcional à Meta" e a célula trocada à mão marcada.
 import { useEffect, useId, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Info, Plus, WandSparkles } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
@@ -13,14 +16,31 @@ import { cn } from '../../../lib/utils.js';
 import { addMonthsToKey, monthLabel, monthText } from '../../../lib/operacional/month.js';
 import {
   TIPOS_META, alvoTexto, copiarMetas, dividirIgual, ehDinheiro, lerValor, metaParaGravar, nomeDaMeta,
-  problemaDoPasso, somaDaDivisao, valorParaCampo, valorTexto,
+  problemaDoPasso, proporcionalAMeta, somaDaDivisao, valorParaCampo, valorTexto,
 } from '../../../lib/metas/metas.js';
+import { NIVEL_META, niveisDaAcademia, niveisDaMeta } from '../../../lib/metas/niveis.js';
 import { copiarMesAnterior, salvarMeta } from '../../../lib/metas/metasWrites.js';
 import { SettingsBtn } from '../settingsBits.jsx';
-import { ICONE_DA_META, TOM_DA_META } from './metasVisual.js';
+import { ICONE_DA_META, TOM_DA_META, corDoNivel } from './metasVisual.js';
 
 const CAMPO = 'h-10 rounded-xl border border-border bg-card px-3 text-[14px] text-foreground outline-none transition focus-visible:anel-foco dark:[color-scheme:dark]';
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+const SO_A_META = niveisDaAcademia(null);
+
+function NumeroDoNivel({ i }) {
+  return (
+    <span aria-hidden="true" className="grid size-[34px] flex-none place-items-center rounded-[10px] font-display text-[13px] font-bold text-white" style={{ background: corDoNivel(i) }}>
+      {i + 1}
+    </span>
+  );
+}
+
+// A soma de um nível contra o alvo dele.
+function somaDoNivel(tipo, soma, alvo) {
+  if (soma === alvo) return { texto: 'igual à meta', tom: 'text-emerald-700 dark:text-emerald-300' };
+  if (soma < alvo) return { texto: `faltam ${valorTexto(tipo, alvo - soma)}`, tom: 'text-amber-800 dark:text-amber-300' };
+  return { texto: `passa ${valorTexto(tipo, soma - alvo)}`, tom: 'text-rose-700 dark:text-rose-300' };
+}
 
 function tituloDoPasso(passo, tipo, mes, planos, planoId) {
   if (passo === 0) return 'O que você quer medir?';
@@ -44,8 +64,8 @@ export function ChipDoTipo({ tipo, size = 36 }) {
 
 // `metas` são as do mês aberto (null enquanto carrega), e `metasAnteriores`,
 // as do mês anterior. `vendedores` são quem entra na divisão
-// (vendedoresDaDivisao).
-export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, planos, vendedores, onClose }) {
+// (vendedoresDaDivisao), e `niveis`, a lista de níveis da academia.
+export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, planos, vendedores, niveis = SO_A_META, onClose }) {
   const toast = useToast();
   const [modo, setModo] = useState('lista');
   const [passo, setPasso] = useState(0);
@@ -53,7 +73,12 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
   const [tipo, setTipo] = useState(null);
   const [planoId, setPlanoId] = useState('');
   const [alvoTxt, setAlvoTxt] = useState('');
-  const [divTxt, setDivTxt] = useState({});
+  // O valor de cada nível acima da Meta, e a divisão de cada nível (a Meta
+  // em grade.meta). `auto` guarda o que os botões preencheram, para marcar a
+  // célula trocada à mão depois.
+  const [nivelTxt, setNivelTxt] = useState({});
+  const [grade, setGrade] = useState({});
+  const [auto, setAuto] = useState({});
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const tituloRef = useRef(null);
@@ -68,11 +93,21 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
     .filter((p) => p.active !== false || p.id === planoId)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
+  const acima = niveis.slice(1);
+  const nomeDaMetaBase = niveis[0]?.nome || 'Meta';
   const alvo = lerValor(tipo, alvoTxt);
-  const divisao = (vendedores || []).map((u) => ({ userId: u.id, alvo: lerValor(tipo, divTxt[u.id]) })).filter((d) => d.alvo != null);
-  const rascunho = { id: editandoId, tipo, planoId: planoId || null, alvo, divisao };
-  const problema = modo === 'editor' ? problemaDoPasso(rascunho, { metas: lista, planos, mes }, passo) : null;
+  const partesDe = (nivelId) => (vendedores || []).map((u) => ({ userId: u.id, alvo: lerValor(tipo, grade[nivelId]?.[u.id]) })).filter((d) => d.alvo != null);
+  const divisao = partesDe(NIVEL_META);
+  const niveisR = Object.fromEntries(acima
+    .map((n) => [n.id, { alvo: lerValor(tipo, nivelTxt[n.id]), divisao: partesDe(n.id) }])
+    .filter(([, v]) => v.alvo != null));
+  const rascunho = { id: editandoId, tipo, planoId: planoId || null, alvo, divisao, niveis: niveisR };
+  const nomes = Object.fromEntries((vendedores || []).map((u) => [u.id, u.name]));
+  const problema = modo === 'editor' ? problemaDoPasso(rascunho, { metas: lista, planos, mes, niveis, nomes }, passo) : null;
   const soma = somaDaDivisao(divisao.filter((d) => Number.isInteger(d.alvo)));
+  // Os níveis que a meta usa, com o índice na lista da academia (a cor).
+  const usados = niveisDaMeta(rascunho, niveis).map((n) => ({ ...n, i: niveis.findIndex((x) => x.id === n.id) }));
+  const emGrade = usados.length > 1;
 
   // A cada troca de passo ou de modo, o foco vai para a pergunta nova, que o
   // leitor de tela lê. Na abertura, o Radix leva o foco ao primeiro campo.
@@ -89,7 +124,10 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
     setTipo(meta?.tipo || null);
     setPlanoId(meta?.planoId || '');
     setAlvoTxt(meta ? valorParaCampo(meta.tipo, meta.alvo) : '');
-    setDivTxt(Object.fromEntries((meta?.divisao || []).map((d) => [d.userId, valorParaCampo(meta.tipo, d.alvo)])));
+    const campos = (div) => Object.fromEntries((div || []).map((d) => [d.userId, valorParaCampo(meta.tipo, d.alvo)]));
+    setNivelTxt(Object.fromEntries(Object.entries(meta?.niveis || {}).map(([id, n]) => [id, valorParaCampo(meta.tipo, n.alvo)])));
+    setGrade(meta ? { [NIVEL_META]: campos(meta.divisao), ...Object.fromEntries(Object.entries(meta.niveis || {}).map(([id, n]) => [id, campos(n.divisao)])) } : {});
+    setAuto({});
     setPasso(0);
     setErro('');
     setModo('editor');
@@ -99,7 +137,9 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
     if (t === tipo) return;
     setTipo(t);
     setAlvoTxt('');
-    setDivTxt({});
+    setNivelTxt({});
+    setGrade({});
+    setAuto({});
     if (t !== 'vendas_contrato') setPlanoId('');
   };
   const voltar = () => { setErro(''); if (passo > 0) setPasso(passo - 1); else setModo('lista'); };
@@ -124,7 +164,7 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
     setBusy(true);
     setErro('');
     try {
-      await copiarMesAnterior({ db, mes, metas: copiarMetas(metasAnteriores, (vendedores || []).map((u) => u.id)), appUser });
+      await copiarMesAnterior({ db, mes, metas: copiarMetas(metasAnteriores, (vendedores || []).map((u) => u.id), niveis.map((n) => n.id)), appUser });
       toast.success(`Metas de ${nomeAnterior} copiadas.`);
     } catch (e) {
       if (!e?.code) console.error('Erro ao copiar as metas:', e);
@@ -133,10 +173,24 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
       setBusy(false);
     }
   };
-  const dividir = () => {
-    if (!Number.isInteger(alvo) || alvo <= 0) return;
-    setDivTxt(Object.fromEntries(dividirIgual(alvo, (vendedores || []).map((u) => u.id)).map((d) => [d.userId, valorParaCampo(tipo, d.alvo)])));
+  const paraCampos = (partes) => Object.fromEntries(partes.map((d) => [d.userId, valorParaCampo(tipo, d.alvo)]));
+  // Preenche colunas da grade e guarda o que foi preenchido (`auto`).
+  const preencher = (colunas, limparResto) => {
+    setGrade((g) => ({ ...(limparResto ? {} : g), ...colunas }));
+    setAuto((a) => ({ ...(limparResto ? {} : a), ...colunas }));
   };
+  const dividir = () => {
+    const ids = (vendedores || []).map((u) => u.id);
+    preencher(Object.fromEntries(usados.map((n) => [n.id, paraCampos(dividirIgual(n.alvo, ids))])), true);
+  };
+  const proporcional = () => {
+    const base = divisao.filter((d) => Number.isInteger(d.alvo));
+    preencher(Object.fromEntries(usados.slice(1).map((n) => [n.id, paraCampos(proporcionalAMeta(base, alvo, n.alvo))])), false);
+  };
+  const naoDividir = () => { setGrade({}); setAuto({}); };
+  const trocarParte = (nivelId, userId, texto) => setGrade((g) => ({ ...g, [nivelId]: { ...(g[nivelId] || {}), [userId]: texto } }));
+  const aMao = (nivelId, userId) => auto[nivelId] !== undefined && (auto[nivelId][userId] || '') !== (grade[nivelId]?.[userId] || '');
+  const temBaseProporcional = Number.isInteger(alvo) && alvo > 0 && divisao.some((d) => d.alvo > 0);
 
   const somaStatus = !divisao.length
     ? { texto: 'Sem divisão: a meta é da academia inteira.', tom: 'text-muted-foreground' }
@@ -150,7 +204,11 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
     <Dialog open onOpenChange={fechar}>
       <DialogContent
         overlayClassName="z-[130]"
-        className="z-[130] flex max-h-[calc(100dvh-2rem)] max-w-[600px] flex-col gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground"
+        className={cn(
+          'z-[130] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground',
+          // O primitivo traz sm:max-w-lg; a grade e os campos por nível pedem mais largura.
+          modo === 'editor' && passo === 2 && emGrade ? 'sm:max-w-[760px]' : modo === 'editor' && passo === 1 && acima.length ? 'sm:max-w-[640px]' : 'max-w-[600px]'
+        )}
       >
         {modo === 'lista' ? (
           <>
@@ -240,7 +298,7 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
                 </div>
               )}
 
-              {passo === 1 && (
+              {passo === 1 && !acima.length && (
                 <div>
                   <label htmlFor={ids.alvo} className="sr-only">{tituloDoPasso(1, tipo, mes, planos, planoId)}</label>
                   <div className="flex h-[72px] items-center gap-2.5 rounded-2xl border-[1.5px] border-brand-600 bg-card px-5 focus-within:anel-foco">
@@ -260,15 +318,52 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
                 </div>
               )}
 
+              {passo === 1 && acima.length > 0 && (
+                <div className="flex flex-col gap-2.5">
+                  {niveis.map((n, i) => {
+                    const meta = n.id === NIVEL_META;
+                    const valor = meta ? alvo : lerValor(tipo, nivelTxt[n.id]);
+                    const delta = meta ? 'base' : Number.isInteger(valor) && valor > 0 && Number.isInteger(alvo) && alvo > 0
+                      ? `${valor >= alvo ? '+' : ''}${Math.round((valor / alvo - 1) * 100)}% da ${nomeDaMetaBase}` : '';
+                    const id = `${ids.alvo}-${n.id}`;
+                    return (
+                      <div key={n.id} className="grid grid-cols-[34px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[34px_120px_minmax(0,1fr)_96px]">
+                        <NumeroDoNivel i={i} />
+                        <label htmlFor={id} className="truncate text-[14px] font-semibold">{n.nome}</label>
+                        <div className={cn('col-span-2 flex h-[52px] items-center gap-2 rounded-[14px] border-[1.5px] bg-card px-4 focus-within:anel-foco sm:col-span-1', meta ? 'border-brand-600' : 'border-border')}>
+                          {dinheiro && <span className="text-[16px] text-muted-foreground">R$</span>}
+                          <input
+                            id={id}
+                            autoFocus={meta}
+                            autoComplete="off"
+                            inputMode={dinheiro ? 'decimal' : 'numeric'}
+                            placeholder={meta ? (dinheiro ? '60.000' : '0') : 'Em branco: não usa'}
+                            value={meta ? alvoTxt : nivelTxt[n.id] || ''}
+                            onChange={(e) => (meta ? setAlvoTxt(e.target.value) : setNivelTxt((t) => ({ ...t, [n.id]: e.target.value })))}
+                            className="num min-w-0 flex-1 bg-transparent font-display text-[22px] font-bold outline-none placeholder:font-sans placeholder:text-[13px] placeholder:font-normal placeholder:text-muted-foreground/70"
+                          />
+                          {!dinheiro && <span className="text-[13px] text-muted-foreground">{tipo === 'alunos' ? 'alunos' : 'vendas'}</span>}
+                        </div>
+                        <span className="col-span-2 text-[12.5px] text-muted-foreground sm:col-span-1 sm:text-right">{delta}</span>
+                      </div>
+                    );
+                  })}
+                  <p className="mt-1 flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
+                    <Info size={16} aria-hidden="true" className="mt-px flex-none" />
+                    <span>A {nomeDaMetaBase} é obrigatória. Deixe um nível em branco para esta meta não usar esse nível: alunos ativos, por exemplo, pode ter só a {nomeDaMetaBase}. Cada nível precisa ser maior que o de cima.</span>
+                  </p>
+                </div>
+              )}
+
               {passo === 2 && (
                 <div className="flex flex-col gap-3">
                   {(vendedores || []).length === 0 ? (
                     <p className="text-[13.5px] text-muted-foreground">Ninguém da equipe vende ainda. A meta fica para a academia inteira.</p>
-                  ) : (
+                  ) : !emGrade ? (
                     <>
                       <div className="flex flex-wrap gap-2">
                         <SettingsBtn onClick={dividir}>Dividir igual</SettingsBtn>
-                        <SettingsBtn kind="ghost" onClick={() => setDivTxt({})}>Não dividir</SettingsBtn>
+                        <SettingsBtn kind="ghost" onClick={naoDividir}>Não dividir</SettingsBtn>
                       </div>
                       <ul className="flex flex-col gap-2.5">
                         {vendedores.map((u) => (
@@ -281,8 +376,8 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
                                 aria-label={`Meta de ${u.name}`}
                                 autoComplete="off"
                                 inputMode={dinheiro ? 'decimal' : 'numeric'}
-                                value={divTxt[u.id] || ''}
-                                onChange={(e) => setDivTxt((d) => ({ ...d, [u.id]: e.target.value }))}
+                                value={grade[NIVEL_META]?.[u.id] || ''}
+                                onChange={(e) => trocarParte(NIVEL_META, u.id, e.target.value)}
                                 className="num min-w-0 flex-1 bg-transparent text-[14px] outline-none"
                               />
                             </span>
@@ -295,6 +390,81 @@ export function ConfigurarMetas({ db, appUser, mes, metas, metasAnteriores, plan
                           {divisao.length > 0 && <><b className="num">{valorTexto(tipo, soma)}</b> · </>}
                           <span className={somaStatus.tom}>{somaStatus.texto}</span>
                         </span>
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap gap-2">
+                        <SettingsBtn icon={<WandSparkles size={13} />} onClick={proporcional} disabled={!temBaseProporcional}>Proporcional à {nomeDaMetaBase}</SettingsBtn>
+                        <SettingsBtn onClick={dividir}>Dividir igual</SettingsBtn>
+                        <SettingsBtn kind="ghost" onClick={naoDividir}>Não dividir</SettingsBtn>
+                      </div>
+                      <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1">
+                        <table className="w-full min-w-[520px] border-separate border-spacing-y-1.5 text-[13.5px]">
+                          <thead>
+                            <tr>
+                              <th scope="col" className="px-1.5 pb-0.5 text-left text-[12px] font-semibold text-muted-foreground">Consultor</th>
+                              {usados.map((n) => (
+                                <th key={n.id} scope="col" className="px-1.5 pb-0.5 text-right text-[12px] font-semibold text-muted-foreground">
+                                  <span aria-hidden="true" style={{ color: corDoNivel(n.i) }}>● </span>{n.nome}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {vendedores.map((u) => (
+                              <tr key={u.id}>
+                                <th scope="row" className="px-1.5 text-left font-medium">
+                                  <span className="flex items-center gap-2.5">
+                                    <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full bg-muted text-[11px] font-bold">{iniciais(u.name)}</span>
+                                    <span className="truncate">{u.name}</span>
+                                  </span>
+                                </th>
+                                {usados.map((n) => {
+                                  const mao = aMao(n.id, u.id);
+                                  const maoId = `${ids.alvo}-mao-${n.id}-${u.id}`;
+                                  return (
+                                    <td key={n.id} className="px-1.5">
+                                      <span className={cn('relative flex h-[38px] min-w-[118px] items-center gap-1 rounded-[10px] border bg-card px-2.5 focus-within:anel-foco', mao ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-border')}>
+                                        {mao && <span id={maoId} className="text-[10.5px] font-semibold text-brand-700 dark:text-brand-300">à mão</span>}
+                                        {dinheiro && <span className="text-[12px] text-muted-foreground">R$</span>}
+                                        <input
+                                          aria-label={`${n.nome} de ${u.name}`}
+                                          aria-describedby={mao ? maoId : undefined}
+                                          autoComplete="off"
+                                          inputMode={dinheiro ? 'decimal' : 'numeric'}
+                                          value={grade[n.id]?.[u.id] || ''}
+                                          onChange={(e) => trocarParte(n.id, u.id, e.target.value)}
+                                          className="num w-0 min-w-0 flex-1 bg-transparent text-right text-[13.5px] font-semibold outline-none"
+                                        />
+                                      </span>
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr>
+                              <td className="border-t border-border px-1.5 pt-2 text-[12.5px] text-muted-foreground">Soma</td>
+                              {usados.map((n) => {
+                                const partes = partesDe(n.id).filter((d) => Number.isInteger(d.alvo));
+                                const somaN = somaDaDivisao(partes);
+                                const st = partes.length ? somaDoNivel(tipo, somaN, n.alvo) : { texto: 'sem divisão', tom: 'text-muted-foreground' };
+                                return (
+                                  <td key={n.id} className="border-t border-border px-1.5 pt-2 text-right text-[12.5px]">
+                                    <b className="num block">{valorTexto(tipo, somaN)}</b>
+                                    <span className={cn('font-semibold', st.tom)}>{st.texto}</span>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                      <p className="flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
+                        <Info size={16} aria-hidden="true" className="mt-px flex-none" />
+                        <span>“Proporcional à {nomeDaMetaBase}” preenche os outros níveis na mesma proporção da {nomeDaMetaBase}. Depois, qualquer valor pode ser trocado à mão. A soma pode ficar abaixo do nível, nunca acima, e a parte de cada um não pode ser menor que a do nível de baixo.</span>
                       </p>
                     </>
                   )}

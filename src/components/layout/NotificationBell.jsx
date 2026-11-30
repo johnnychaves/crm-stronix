@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils.js';
 import { ANNOUNCEMENTS } from '../../lib/announcements.js';
 import { buildNotificationFeed, emptyBellText } from '../../lib/notifications.js';
 import { isGestor } from '../../lib/acesso.js';
+import { tituloDaMetaBatida } from '../../lib/inicio/avisosNovos.js';
 import { AppLink, LeadLink } from '../nav/AppLink.jsx';
 import { Popover, PopoverTrigger, PopoverContent } from '../ui/popover.jsx';
 
@@ -180,7 +181,7 @@ export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, 
               key={m.id}
               icon={<Trophy size={15} />}
               tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300"
-              title={m.parte ? `Sua parte da meta foi batida: ${m.nome}` : `Meta batida: ${m.nome}`}
+              title={tituloDaMetaBatida(m)}
               time={m.at ? relTime(m.at) : null}
               unread={m.unread}
               href={m.href}

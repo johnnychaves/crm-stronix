@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import {
   TIPOS_META, ehDinheiro, nomeDaMeta, alvoTexto, valorTexto, dividirIgual, somaDaDivisao, problemaDoPasso,
   problemaDaMeta, metaParaGravar, aplicarMeta, copiarMetas, novoIdDeMeta, vendedoresDaDivisao, lerValor, valorParaCampo,
+  proporcionalAMeta,
 } from '../metas/metas.js';
 
 const planos = [{ id: 'p1', name: 'Clube+ Start' }, { id: 'p2', name: 'Clube+ Flow' }];
@@ -99,6 +100,65 @@ describe('validação do editor', () => {
     expect(problemaDaMeta({ ...base, tipo: null, alvo: 0 }, ctx())).toBe('Escolha o que medir.');
     expect(problemaDaMeta({ ...base, alvo: 0 }, ctx())).toBe('Informe a meta.');
     expect(problemaDaMeta(base, ctx())).toBe(null);
+  });
+});
+
+describe('os níveis no editor', () => {
+  const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 's', nome: 'Supermeta' }, { id: 'h', nome: 'Hipermeta' }];
+  const c = { ...ctx(), niveis: NIVEIS, nomes: { ana: 'Ana', bia: 'Bia' } };
+  const base = { id: null, tipo: 'faturamento', planoId: null, alvo: 4500000, divisao: [] };
+
+  it('passo 2: a Meta obrigatória, o nível em branco e a ordem crescente', () => {
+    expect(problemaDoPasso({ ...base, alvo: null, niveis: { s: { alvo: 5200000 } } }, c, 1)).toBe('Informe a meta.');
+    expect(problemaDoPasso({ ...base, niveis: { s: { alvo: null }, h: { alvo: 6000000 } } }, c, 1)).toBe(null);
+    expect(problemaDoPasso({ ...base, niveis: { s: { alvo: NaN } } }, c, 1)).toBe('Confira o valor da Supermeta.');
+    expect(problemaDoPasso({ ...base, niveis: { s: { alvo: 4500000 } } }, c, 1)).toBe('A Supermeta precisa ser maior que a Meta.');
+    // O nível em branco não conta: a Hipermeta compara com a Meta.
+    expect(problemaDoPasso({ ...base, niveis: { s: { alvo: null }, h: { alvo: 4000000 } } }, c, 1)).toBe('A Hipermeta precisa ser maior que a Meta.');
+    expect(problemaDoPasso({ ...base, niveis: { s: { alvo: 6000000 }, h: { alvo: 5500000 } } }, c, 1)).toBe('A Hipermeta precisa ser maior que a Supermeta.');
+  });
+
+  it('passo 3: a soma de cada nível e a parte nunca menor que no nível de baixo', () => {
+    const r = (niveis, divisao = [{ userId: 'ana', alvo: 2000000 }, { userId: 'bia', alvo: 2500000 }]) => ({ ...base, divisao, niveis });
+    expect(problemaDoPasso(r({ s: { alvo: 5200000, divisao: [{ userId: 'ana', alvo: 2500000 }, { userId: 'bia', alvo: 2700000 }] } }), c, 2)).toBe(null);
+    expect(problemaDoPasso(r({ s: { alvo: 5200000, divisao: [{ userId: 'ana', alvo: 2600000 }, { userId: 'bia', alvo: 2700000 }] } }), c, 2)).toBe('A divisão passa da Supermeta.');
+    expect(problemaDoPasso(r({ s: { alvo: 5200000, divisao: [{ userId: 'ana', alvo: 1900000 }] } }), c, 2)).toBe('A parte de Ana na Supermeta ficou menor que na Meta.');
+    expect(problemaDoPasso(r({ s: { alvo: 5200000, divisao: [{ userId: 'ana', alvo: 1.5 }] } }), c, 2)).toBe('Confira os valores da divisão.');
+    // Sem parte num nível: não compara, e o nível de cima compara com a última parte que ela tem.
+    expect(problemaDoPasso(r({ s: { alvo: 5200000, divisao: [{ userId: 'bia', alvo: 2500000 }] }, h: { alvo: 6000000, divisao: [{ userId: 'ana', alvo: 1000000 }] } }), c, 2))
+      .toBe('A parte de Ana na Hipermeta ficou menor que na Meta.');
+    // A divisão de um nível em branco não é conferida.
+    expect(problemaDoPasso(r({ s: { alvo: null, divisao: [{ userId: 'ana', alvo: 1 }] } }), c, 2)).toBe(null);
+    expect(problemaDoPasso({ ...base, divisao: [{ userId: 'ana', alvo: 5000000 }] }, c, 2)).toBe('A divisão passa da meta.');
+  });
+
+  it('"Proporcional à Meta" na mesma proporção, sem passar do nível', () => {
+    expect(proporcionalAMeta([{ userId: 'a', alvo: 1500000 }, { userId: 'b', alvo: 1500000 }, { userId: 'c', alvo: 1500000 }], 4500000, 5200000))
+      .toEqual([{ userId: 'a', alvo: 1733333 }, { userId: 'b', alvo: 1733333 }, { userId: 'c', alvo: 1733333 }]);
+    // O arredondamento que passaria do nível sai da última parte.
+    expect(proporcionalAMeta([{ userId: 'a', alvo: 1 }, { userId: 'b', alvo: 1 }], 2, 3)).toEqual([{ userId: 'a', alvo: 2 }, { userId: 'b', alvo: 1 }]);
+    expect(proporcionalAMeta([{ userId: 'a', alvo: 0 }, { userId: 'b', alvo: 300 }], 600, 900)).toEqual([{ userId: 'b', alvo: 450 }]);
+    expect(proporcionalAMeta([{ userId: 'a', alvo: 10 }], 0, 20)).toEqual([]);
+  });
+
+  it('grava só os níveis com valor, e sem nenhum a chave não vai', () => {
+    expect(metaParaGravar({
+      id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [],
+      niveis: { s: { alvo: 120, divisao: [{ userId: 'a', alvo: 60 }, { userId: 'b', alvo: null }] }, h: { alvo: null, divisao: [] }, meta: { alvo: 9 } },
+    })).toEqual({ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [], niveis: { s: { alvo: 120, divisao: [{ userId: 'a', alvo: 60 }] } } });
+    expect(metaParaGravar({ id: 'm1', tipo: 'alunos', alvo: 600, divisao: [], niveis: { s: { alvo: null } } })).toEqual({ id: 'm1', tipo: 'alunos', alvo: 600, divisao: [] });
+  });
+
+  it('copiar leva os níveis, sem quem não vende mais e sem o nível que saiu da lista', () => {
+    const metas = [{
+      id: 'm1', tipo: 'faturamento', alvo: 300, divisao: [{ userId: 'a', alvo: 100 }, { userId: 'saiu', alvo: 200 }],
+      niveis: { s: { alvo: 400, divisao: [{ userId: 'a', alvo: 150 }, { userId: 'saiu', alvo: 250 }] }, velho: { alvo: 500, divisao: [] } },
+    }];
+    expect(copiarMetas(metas, ['a'], ['meta', 's'])).toEqual([{
+      id: 'm1', tipo: 'faturamento', alvo: 300, divisao: [{ userId: 'a', alvo: 100 }],
+      niveis: { s: { alvo: 400, divisao: [{ userId: 'a', alvo: 150 }] } },
+    }]);
+    expect(copiarMetas(metas, ['a'], ['meta'])[0]).not.toHaveProperty('niveis');
   });
 });
 

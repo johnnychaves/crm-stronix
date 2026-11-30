@@ -26,6 +26,7 @@ import { aniversarios, metasBatidas, parcelasVencidas, vendasTrocadas } from '..
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
+import { useNiveisDaAcademia } from './useNiveisDaAcademia.js';
 
 const NADA = Object.freeze([]);
 
@@ -71,6 +72,7 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
 
   const vencidos = useTitulosVencidos({ db, hoje, active: ativo });
   const { metas } = useMetasDoMes({ db, mes, active: ativo });
+  const { niveis } = useNiveisDaAcademia({ db, active: ativo });
   const precisaPagos = (metas || []).some((m) => m.tipo === 'receita');
   const pagos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
   const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
@@ -83,12 +85,12 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
 
   const metasOk = useMemo(() => {
     if (!ligado || !metas?.length || (precisaPagos && pagos == null)) return NADA;
-    const medidas = medirMetas({ metas, mes, agora: diaDe(hoje), contratos: normalizados, titulos: pagos || [] });
+    const medidas = medirMetas({ metas, mes, agora: diaDe(hoje), contratos: normalizados, titulos: pagos || [], niveis });
     const gestor = isGestor(appUser);
     const destino = gestor ? hrefFor(tenantId, 'settings', { sub: 'metas' }) : hrefFor(tenantId, 'dailyGoal');
     return metasBatidas({ medidas, mes, appUser, planos })
       .map((m) => ({ ...m, href: gestor && destino ? `${destino}?meta=${encodeURIComponent(m.metaId)}` : destino }));
-  }, [ligado, metas, precisaPagos, pagos, mes, hoje, normalizados, appUser, tenantId, planos]);
+  }, [ligado, metas, precisaPagos, pagos, mes, hoje, normalizados, niveis, appUser, tenantId, planos]);
 
   const professor = useMemo(
     () => (isProfessor(appUser) ? (professores || []).find((p) => p.id === appUser?.professorId) || null : null),

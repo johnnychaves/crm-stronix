@@ -2,10 +2,14 @@
 // Parte 2): os tipos de meta, o nome e o alvo de cada uma, a divisão entre os
 // consultores, a validação de cada passo do editor, o que se grava no documento
 // do mês (stronix_metas) e a cópia do mês anterior. O alvo em dinheiro é em
-// centavos inteiros; o de alunos e o de vendas, em unidades. Puro.
+// centavos inteiros; o de alunos e o de vendas, em unidades. Os níveis acima da
+// Meta (spec 2026-11-29-niveis-de-meta, seção 2) moram em meta.niveis[id], com
+// o próprio alvo e a própria divisão; o alvo e a divisão de sempre são a Meta.
+// Puro.
 import { fmtBRL, parseValorBRL, valorToInput } from '../format.js';
 import { monthLabel } from '../operacional/month.js';
 import { isSeller } from '../acesso.js';
+import { NIVEL_META, niveisDaMeta } from './niveis.js';
 
 export const TIPOS_META = Object.freeze([
   { id: 'faturamento', label: 'Faturamento', descricao: 'O valor vendido no mês' },
@@ -64,10 +68,24 @@ export function dividirIgual(alvo, userIds) {
 }
 export const somaDaDivisao = (divisao) => (divisao || []).reduce((s, d) => s + (Number(d.alvo) || 0), 0);
 
+// "Proporcional à Meta": a parte de cada pessoa na Meta vezes o alvo do nível
+// dividido pelo alvo da Meta, arredondada (para o centavo ou a unidade, porque
+// os dois já são inteiros). Se o arredondamento passar do nível, a diferença
+// sai da última parte.
+export function proporcionalAMeta(divisaoMeta, alvoMeta, alvoNivel) {
+  if (!(alvoMeta > 0) || !(alvoNivel > 0)) return [];
+  const partes = (divisaoMeta || []).filter((d) => Number(d.alvo) > 0)
+    .map((d) => ({ userId: d.userId, alvo: Math.round((d.alvo * alvoNivel) / alvoMeta) }));
+  const sobra = somaDaDivisao(partes) - alvoNivel;
+  if (sobra > 0 && partes.length) partes[partes.length - 1].alvo = Math.max(0, partes[partes.length - 1].alvo - sobra);
+  return partes;
+}
+
 // O problema de um passo do editor (0: o que medir, 1: a meta, 2: a divisão),
 // ou null. `metas` são as do mês; a meta editada (mesmo id) não conta como
-// repetida.
-export function problemaDoPasso(r, { metas = [], planos = [], mes } = {}, passo) {
+// repetida. `niveis` é a lista da academia (sem ela, só a Meta), e `nomes`, o
+// nome de cada pessoa da divisão, para o aviso da parte menor.
+export function problemaDoPasso(r, { metas = [], planos = [], mes, niveis, nomes } = {}, passo) {
   if (passo === 0) {
     if (!TIPO_IDS.includes(r?.tipo)) return 'Escolha o que medir.';
     if (r.tipo === VENDAS && !r.planoId) return 'Escolha o contrato.';
@@ -75,26 +93,61 @@ export function problemaDoPasso(r, { metas = [], planos = [], mes } = {}, passo)
     if (repetida) return `Já existe uma meta de ${nomeDaMeta(r, planos)} em ${monthLabel(mes, { capitalized: false, withYear: false })}.`;
     return null;
   }
-  if (passo === 1) return Number.isInteger(r?.alvo) && r.alvo > 0 ? null : 'Informe a meta.';
-  const divisao = r?.divisao || [];
-  if (divisao.some((d) => d.alvo != null && !(Number.isInteger(d.alvo) && d.alvo >= 0))) return 'Confira os valores da divisão.';
-  if (somaDaDivisao(divisao) > r.alvo) return 'A divisão passa da meta.';
+  const lista = niveis?.length ? niveis : [{ id: NIVEL_META, nome: 'Meta' }];
+  if (passo === 1) {
+    if (!(Number.isInteger(r?.alvo) && r.alvo > 0)) return 'Informe a meta.';
+    let abaixo = { nome: lista[0].nome, alvo: r.alvo };
+    for (const n of lista.slice(1)) {
+      const v = r.niveis?.[n.id]?.alvo;
+      if (v == null) continue;
+      if (!(Number.isInteger(v) && v > 0)) return `Confira o valor da ${n.nome}.`;
+      if (v <= abaixo.alvo) return `A ${n.nome} precisa ser maior que a ${abaixo.nome}.`;
+      abaixo = { nome: n.nome, alvo: v };
+    }
+    return null;
+  }
+  const usados = niveisDaMeta(niveisValidos(r, lista), lista);
+  const parteValida = (d) => d.alvo == null || (Number.isInteger(d.alvo) && d.alvo >= 0);
+  const anterior = new Map();
+  for (const n of usados) {
+    if (n.divisao.some((d) => !parteValida(d))) return 'Confira os valores da divisão.';
+    if (somaDaDivisao(n.divisao) > n.alvo) return n.id === NIVEL_META ? 'A divisão passa da meta.' : `A divisão passa da ${n.nome}.`;
+    for (const d of n.divisao) {
+      if (!(d.alvo > 0)) continue;
+      const antes = anterior.get(d.userId);
+      if (antes && d.alvo < antes.alvo) return `A parte de ${nomes?.[d.userId] || 'uma pessoa'} na ${n.nome} ficou menor que na ${antes.nome}.`;
+      anterior.set(d.userId, { nome: n.nome, alvo: d.alvo });
+    }
+  }
   return null;
+}
+// A meta só com os níveis acima da Meta que têm valor (o em branco não vale).
+function niveisValidos(r, lista) {
+  const niveis = {};
+  lista.slice(1).forEach((n) => { const v = r?.niveis?.[n.id]; if (v && Number(v.alvo) > 0) niveis[n.id] = v; });
+  return { ...r, niveis };
 }
 export const problemaDaMeta = (r, ctx) => [0, 1, 2].map((p) => problemaDoPasso(r, ctx, p)).find(Boolean) || null;
 
 const LETRAS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 export const novoIdDeMeta = () => `meta-${Array.from({ length: 6 }, () => LETRAS[Math.floor(Math.random() * LETRAS.length)]).join('')}`;
 
-// A meta como vai para o documento: o contrato só em Vendas de um contrato e a
-// divisão só com quem tem alvo maior que zero (vazia é a meta não dividida).
+// A meta como vai para o documento: o contrato só em Vendas de um contrato, a
+// divisão só com quem tem alvo maior que zero (vazia é a meta não dividida) e
+// os níveis acima da Meta só os que têm valor (sem nenhum, a chave não vai).
+const partesParaGravar = (divisao) => (divisao || []).filter((d) => Number(d.alvo) > 0).map(({ userId, alvo }) => ({ userId, alvo }));
 export function metaParaGravar(r) {
+  const niveis = {};
+  Object.entries(r.niveis || {}).forEach(([id, n]) => {
+    if (id !== NIVEL_META && Number(n?.alvo) > 0) niveis[id] = { alvo: n.alvo, divisao: partesParaGravar(n.divisao) };
+  });
   return {
     id: r.id || novoIdDeMeta(),
     tipo: r.tipo,
     ...(r.tipo === VENDAS ? { planoId: r.planoId } : {}),
     alvo: r.alvo,
-    divisao: (r.divisao || []).filter((d) => Number(d.alvo) > 0).map(({ userId, alvo }) => ({ userId, alvo })),
+    divisao: partesParaGravar(r.divisao),
+    ...(Object.keys(niveis).length ? { niveis } : {}),
   };
 }
 
@@ -106,9 +159,16 @@ export function aplicarMeta(metas, meta) {
   return lista;
 }
 
-// As metas do mês anterior para o mês aberto: as mesmas, sem quem não vende
-// mais na divisão.
-export const copiarMetas = (metas, idsQueVendem) => (metas || []).map((m) => ({
-  ...m,
-  divisao: (m.divisao || []).filter((d) => (idsQueVendem || []).includes(d.userId)),
-}));
+// As metas do mês anterior para o mês aberto: as mesmas, com os níveis, sem
+// quem não vende mais na divisão e sem o nível que saiu da lista da academia
+// (`idsDosNiveis`; sem ela, todos ficam).
+export function copiarMetas(metas, idsQueVendem, idsDosNiveis) {
+  const vende = (d) => (idsQueVendem || []).includes(d.userId);
+  return (metas || []).map((m) => {
+    const { niveis, ...resto } = m;
+    const copia = { ...resto, divisao: (m.divisao || []).filter(vende) };
+    const ficam = Object.entries(niveis || {}).filter(([id]) => !idsDosNiveis || idsDosNiveis.includes(id));
+    if (ficam.length) copia.niveis = Object.fromEntries(ficam.map(([id, n]) => [id, { ...n, divisao: (n.divisao || []).filter(vende) }]));
+    return copia;
+  });
+}

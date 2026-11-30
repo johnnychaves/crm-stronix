@@ -14,12 +14,17 @@
 //     mês fechado), pela base do Operacional. O trancado não conta. Por pessoa,
 //     o consultantId do contrato vigente mais recente.
 //   - Vendas de um contrato: as vendas do mês daquele plano.
+// Com os níveis da academia (spec 2026-11-29-niveis-de-meta, seção 3), cada
+// meta e cada pessoa da divisão ganham o nível mais alto batido, o próximo,
+// quanto falta e o caminho até ele. `pct` e `batida` continuam sendo os da Meta,
+// que é o que a comissão lê.
 import { isCurrentMonthKey, monthRange } from '../operacional/month.js';
 import { contractStateAt } from '../operacional/base.js';
 import { neverTookEffect } from '../contracts.js';
 import { saleMoment } from '../gerencial/scope.js';
 import { comissaoDoContrato } from '../contratosRegras.js';
 import { valorTexto } from './metas.js';
+import { niveisDaMeta, niveisDaPessoa, pessoasDosNiveis, situacaoDosNiveis } from './niveis.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -95,8 +100,9 @@ function itensDaMeta(meta, j, { contratos, titulos }) {
 }
 
 const pctDe = (feito, alvo) => (alvo > 0 ? feito / alvo : 0);
+const batidos = (s) => s.trilha.filter((n) => n.batido).length;
 
-function medirMeta(meta, j, dados) {
+function medirMeta(meta, j, dados, niveisAcademia) {
   const itens = itensDaMeta(meta, j, dados);
   const feito = itens.reduce((s, i) => s + i.valor, 0);
   const porPessoa = new Map();
@@ -109,11 +115,19 @@ function medirMeta(meta, j, dados) {
     porDia = dias.map((v) => (soma += v));
   }
   const projecao = j.corrente && meta.tipo !== 'alunos' && j.diaDeHoje > 0 ? Math.round((feito / j.diaDeHoje) * j.diasDoMes) : null;
-  const pessoas = (meta.divisao || [])
-    .map((d) => ({ userId: d.userId, alvo: d.alvo, feito: porPessoa.get(d.userId) || 0 }))
-    .sort((a, b) => pctDe(b.feito, b.alvo) - pctDe(a.feito, a.alvo));
+  const niveis = niveisDaMeta(meta, niveisAcademia);
+  // A parte de cada pessoa: o alvo é o da Meta (0 para quem só tem parte acima
+  // dela), e os níveis são os da própria parte.
+  const pessoas = pessoasDosNiveis(niveis)
+    .map((userId) => {
+      const f = porPessoa.get(userId) || 0;
+      const alvo = Number((meta.divisao || []).find((d) => d.userId === userId)?.alvo) || 0;
+      return { userId, alvo, feito: f, ...situacaoDosNiveis(niveisDaPessoa(niveis, userId), f) };
+    })
+    .sort((a, b) => batidos(b) - batidos(a) || b.pctProximo - a.pctProximo);
   return {
     ...meta,
+    ...situacaoDosNiveis(niveis, feito),
     feito,
     pct: pctDe(feito, meta.alvo),
     batida: meta.alvo > 0 && feito >= meta.alvo,
@@ -123,9 +137,10 @@ function medirMeta(meta, j, dados) {
   };
 }
 
-export function medirMetas({ metas, mes, agora = new Date(), contratos, titulos }) {
+// `niveis` é a lista da academia (niveisDaAcademia); sem ela, só a Meta.
+export function medirMetas({ metas, mes, agora = new Date(), contratos, titulos, niveis }) {
   const j = janelaDoMes(mes, agora);
-  return (metas || []).map((m) => medirMeta(m, j, { contratos, titulos }));
+  return (metas || []).map((m) => medirMeta(m, j, { contratos, titulos }, niveis));
 }
 
 // As metas em que a pessoa está na divisão, com a parte dela (o cartão "Suas
@@ -134,16 +149,21 @@ export const metasDaPessoa = (medidas, userId) => (medidas || [])
   .map((m) => ({ ...m, parte: m.pessoas.find((p) => p.userId === userId) || null }))
   .filter((m) => m.parte);
 
-// "Faltam 24 alunos", "Falta 1 venda" ou "Batida", na lista e no cartão.
-export function faltaTexto(m) {
-  if (m.batida) return 'Batida';
-  const falta = Math.max(0, (Number(m.alvo) || 0) - (Number(m.feito) || 0));
-  return `${falta === 1 ? 'Falta' : 'Faltam'} ${valorTexto(m.tipo, falta)}`;
+// O texto do nível, para a meta ou para a parte da pessoa (qualquer objeto com
+// a situação dos níveis): "Meta batida · faltam R$ 6.700,00 para a Supermeta",
+// "Supermeta batida" ou "Faltam 24 alunos para a Meta".
+// shortcut: o "a" e o "batida" supõem nome de nível feminino, como na spec; um
+// nível com nome masculino ("Desafio") pede o artigo na lista de níveis.
+export function nivelTexto(s, tipo) {
+  const faltam = s?.proximo ? `${s.falta === 1 ? 'falta' : 'faltam'} ${valorTexto(tipo, s.falta)} para a ${s.proximo.nome}` : '';
+  if (s?.nivelBatido) return faltam ? `${s.nivelBatido.nome} batida · ${faltam}` : `${s.nivelBatido.nome} batida`;
+  return faltam && faltam[0].toUpperCase() + faltam.slice(1);
 }
+export const faltaTexto = (m) => nivelTexto(m, m.tipo);
 
 // A pílula do painel. tom: ok (verde), baixo (âmbar) ou neutro.
 export function pilulaDaMeta(m, j) {
-  if (m.batida) return { tom: 'ok', texto: 'Meta batida' };
+  if (m.nivelBatido) return { tom: 'ok', texto: faltaTexto(m) };
   if (j.futuro) return { tom: 'neutro', texto: 'O mês ainda não começou' };
   if (j.fechado) return { tom: 'baixo', texto: `Fechou em ${Math.floor(m.pct * 100)}% da meta` };
   if (m.ritmo) {
