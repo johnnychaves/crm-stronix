@@ -26,6 +26,8 @@ vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () =
 const { MetasSection } = await import('../../views/settings/metas/MetasSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// O diálogo do editor (Radix) mede o conteúdo com ResizeObserver, que o jsdom não tem.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 // 29/11/2026: dia 29 de 30.
 const AGORA = new Date(2026, 10, 29, 10, 0);
@@ -182,6 +184,44 @@ describe('o acompanhamento das metas', () => {
     const divisao = [...painel().querySelectorAll('ul[aria-label="Divisão do prêmio da equipe"] li')].map((li) => li.textContent);
     expect(divisao[0]).toMatch(/Bruno LimaR\$\s?416,39 · 83%/);
     expect(divisao[1]).toMatch(/Ana SouzaR\$\s?83,61 · 17%/);
+  });
+
+  it('com prêmio em percentual da meta, os cartões mostram o prêmio do mês já calculado', async () => {
+    m.niveis = [...SO_A_META, { id: 'super', nome: 'Supermeta' }];
+    m.comissoes = {
+      config: { quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: true },
+      regras: [
+        regraLida('p1', { tipo: 'equipe', nome: '1% da Meta', metaTipo: 'faturamento', percentual: 1, percentualBase: 'alvoBase', rateio: 'proporcional' }),
+        regraLida('p15', { tipo: 'equipe', nome: '1,5% da Meta', metaTipo: 'faturamento', metaNivelId: 'super', percentual: 1.5, percentualBase: 'alvoBase', rateio: 'proporcional' }),
+      ],
+      erro: false,
+    };
+    m.porMes['2026-11'] = [{ ...fat, alvo: 300000, divisao: [], niveis: { super: { alvo: 360000, divisao: [] } } }];
+    await montar();
+    const cartoes = [...painel().querySelectorAll('ul[aria-label="Prêmio da equipe por nível"] li')].map((li) => li.textContent);
+    // 1% e 1,5% da Meta de R$ 3.000.
+    expect(cartoes[0]).toMatch(/Meta · R\$\s?3\.000,00R\$\s?30,00✓ Batida, vale/);
+    expect(cartoes[1]).toMatch(/Supermeta · R\$\s?3\.600,00R\$\s?45,00Faltam R\$\s?12,00/);
+    const divisao = [...painel().querySelectorAll('ul[aria-label="Divisão do prêmio da equipe"] li')].map((li) => li.textContent);
+    expect(divisao[0]).toMatch(/Bruno LimaR\$\s?24,99 · 83%/);
+    expect(divisao[1]).toMatch(/Ana SouzaR\$\s?5,01 · 17%/);
+  });
+
+  it('a ordem do painel: o ranking vem antes dos níveis, da curva e do prêmio, e o Editar meta abre o editor', async () => {
+    m.niveis = [...SO_A_META, { id: 'super', nome: 'Supermeta' }];
+    m.comissoes = {
+      config: { quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: true },
+      regras: [regraLida('ps', { tipo: 'equipe', nome: 'Prêmio da Supermeta', metaTipo: 'faturamento', metaNivelId: 'super', fixoCentavos: 100000, rateio: 'proporcional' })],
+      erro: false,
+    };
+    m.porMes['2026-11'] = [{ ...fat, alvo: 300000, niveis: { super: { alvo: 360000, divisao: [] } } }];
+    await montar();
+    expect([...painel().querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['Por consultor', 'Níveis', 'Faturamento do mês, dia a dia', 'Prêmio da equipe']);
+    // A trilha mede de zero, como o anel: R$ 3.588 de R$ 3.600 mais 6%, e não de uma janela que começa em 60% do primeiro nível.
+    const preenchida = painel().querySelector('[role="img"]:not(svg) > div > div');
+    expect(parseFloat(preenchida.style.width)).toBeCloseTo((358800 / (360000 * 1.06)) * 100, 1);
+    await clicar([...painel().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Editar meta Faturamento'));
+    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Passo 1 de 3');
   });
 
   it('sem regra de prêmio, o painel não mostra o bloco do prêmio', async () => {

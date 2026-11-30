@@ -4,19 +4,24 @@
 // screenParams), com as setas. O corpo é a proposta B do mockup: a lista das
 // metas com os anéis e o painel escuro da meta escolhida, medidos pelo
 // medirMetas com os contratos do App e, quando há meta de receita, os títulos
-// pagos do mês. O "Configurar metas" abre o diálogo com a lista e o editor em
-// passos (ConfigurarMetas). O botão Níveis abre a lista de níveis da academia
-// (NiveisDialog, spec 2026-11-29-niveis-de-meta), que a medida e o editor leem.
+// pagos do mês. O "Nova meta" do cabeçalho e o "Editar meta" do painel abrem o
+// editor em passos (EditorDaMeta), direto no primeiro passo; o mês sem metas
+// oferece o "Nova meta" e o "Copiar do mês anterior" no próprio quadro (layout
+// de 30/11/2026, opção B). O botão Níveis das metas abre a lista de níveis da
+// academia (NiveisDialog, spec 2026-11-29-niveis-de-meta), que a medida e o
+// editor leem.
 // O painel mostra também o prêmio da equipe de cada nível e como ele se divide
 // agora (premiosDaMeta, spec 2026-11-29-premio-da-equipe).
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Layers, Settings2 } from 'lucide-react';
-import { addMonthsToKey, monthKeyOf, monthText } from '../../../lib/operacional/month.js';
+import { ChevronLeft, ChevronRight, Layers, Plus } from 'lucide-react';
+import { addMonthsToKey, monthKeyOf, monthLabel, monthText } from '../../../lib/operacional/month.js';
 import { limitesDasMetas } from '../../../lib/screenParams.js';
 import { normalizeContracts } from '../../../lib/operacional/base.js';
-import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
+import { copiarMetas, vendedoresDaDivisao } from '../../../lib/metas/metas.js';
+import { copiarMesAnterior } from '../../../lib/metas/metasWrites.js';
 import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
+import { useToast } from '../../../contexts/ToastContext.jsx';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
@@ -26,7 +31,7 @@ import { useComissoes } from '../../../hooks/useComissoes.js';
 import { premiosDaMeta } from '../../../lib/comissoes/calcular.js';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
-import { ConfigurarMetas } from './ConfigurarMetas.jsx';
+import { EditorDaMeta } from './EditorDaMeta.jsx';
 import { MetasLista } from './MetasLista.jsx';
 import { MetaPainel } from './MetaPainel.jsx';
 import { MesAnoBalao } from './MesAnoBalao.jsx';
@@ -41,7 +46,10 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   const atual = monthKeyOf(instante);
   const [mesLido] = useScreenParams('settings', useMemo(() => ({ currentKey: atual }), [atual]));
   const mes = mesLido.mesMetas || atual;
-  const [configurando, setConfigurando] = useState(false);
+  const toast = useToast();
+  // null fechado; { meta: null } é meta nova, e { meta } edita a meta.
+  const [editor, setEditor] = useState(null);
+  const [copiando, setCopiando] = useState(false);
   const [editandoNiveis, setEditandoNiveis] = useState(false);
   const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: listenersActive });
 
@@ -77,12 +85,27 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   const limites = limitesDasMetas(atual);
   const irPara = (key) => setFiltros({ mesMetas: key, metaEscolhida: null });
   const trocarMes = (passo) => irPara(addMonthsToKey(mes, passo));
+  const nomeAnterior = monthLabel(addMonthsToKey(mes, -1), { capitalized: false, withYear: false });
+  const podeCopiar = metas != null && metas.length === 0 && (doAnterior.metas || []).length > 0;
+  const copiar = async () => {
+    if (copiando) return;
+    setCopiando(true);
+    try {
+      await copiarMesAnterior({ db, mes, metas: copiarMetas(doAnterior.metas, vendedores.map((u) => u.id), niveis.map((n) => n.id)), appUser });
+      toast.success(`Metas de ${nomeAnterior} copiadas.`);
+    } catch (e) {
+      if (!e?.code) console.error('Erro ao copiar as metas:', e);
+      toast.error(e?.code ? e.message : 'Não foi possível copiar. Tente de novo.');
+    } finally {
+      setCopiando(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
         title="Metas da academia"
-        hint="O que a academia quer alcançar no mês: faturamento, receita, alunos ativos e vendas de um contrato."
+        hint="O que a academia quer alcançar no mês."
       >
         <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-[3px]">
           <button type="button" aria-label="Mês anterior" disabled={mes <= limites.primeiro} onClick={() => trocarMes(-1)} className={SETA}>
@@ -94,11 +117,11 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
-        <SettingsBtn size={36} icon={<Layers size={13} />} onClick={() => setEditandoNiveis(true)} disabled={!niveisCarregados}>
-          Níveis
+        <SettingsBtn kind="ghost" size={36} icon={<Layers size={13} />} onClick={() => setEditandoNiveis(true)} disabled={!niveisCarregados}>
+          Níveis das metas
         </SettingsBtn>
-        <SettingsBtn kind="primary" size={36} icon={<Settings2 size={13} />} onClick={() => setConfigurando(true)} disabled={metas == null || !niveisCarregados}>
-          Configurar metas
+        <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => setEditor({ meta: null })} disabled={metas == null || !niveisCarregados}>
+          Nova meta
         </SettingsBtn>
       </SettingsSectionHeader>
 
@@ -109,7 +132,13 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
           ) : carregando ? (
             <EmptyState>Carregando as metas…</EmptyState>
           ) : (
-            <EmptyState>Nenhuma meta em {monthText(mes, { capitalized: false })}. Monte as metas do mês em “Configurar metas”.</EmptyState>
+            <div className="px-5 pb-10 pt-12 text-center">
+              <p className="text-[12.5px] text-muted-foreground">Nenhuma meta em {monthText(mes, { capitalized: false })}.</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <SettingsBtn kind="primary" icon={<Plus size={13} />} onClick={() => setEditor({ meta: null })} disabled={!niveisCarregados}>Nova meta</SettingsBtn>
+                {podeCopiar && <SettingsBtn onClick={copiar} disabled={copiando}>Copiar de {nomeAnterior}</SettingsBtn>}
+              </div>
+            </div>
           )}
         </section>
       ) : (
@@ -124,21 +153,22 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
             niveis={niveis}
             premios={premios}
             alto={cfgComissao?.niveisMeta !== 'soma'}
+            onEditar={() => setEditor({ meta: (metas || []).find((m) => m.id === escolhida.id) || null })}
           />
         </div>
       )}
 
-      {configurando && (
-        <ConfigurarMetas
+      {editor && (
+        <EditorDaMeta
           db={db}
           appUser={appUser}
           mes={mes}
           metas={metas}
-          metasAnteriores={doAnterior.metas}
+          meta={editor.meta}
           planos={planos}
           vendedores={vendedores}
           niveis={niveis}
-          onClose={() => setConfigurando(false)}
+          onClose={() => setEditor(null)}
         />
       )}
       {editandoNiveis && <NiveisDialog db={db} appUser={appUser} niveis={niveis} onClose={() => setEditandoNiveis(false)} />}

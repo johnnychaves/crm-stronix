@@ -84,11 +84,13 @@ describe('aba do mês de Comissões', () => {
     // Ana: 5% de R$ 1.200 e a meta de faturamento batida (R$ 1.200 contra R$ 500).
     // Bruno: 5% de R$ 600, sem bater a parte dele. Carla vende e não tem comissão.
     expect(linhas()).toEqual([
-      ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', '—', 'R$ 410,00'],
-      ['Bruno Lima', '1', 'R$ 30,00', '—', '—', 'R$ 30,00'],
-      ['Carla Dias', '—', '—', '—', '—', '—'],
-      ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', '—', 'R$ 440,00'],
+      ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', 'R$ 410,00'],
+      ['Bruno Lima', '1', 'R$ 30,00', '—', 'R$ 30,00'],
+      ['Carla Dias', '—', '—', '—', '—'],
+      ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', 'R$ 440,00'],
     ]);
+    // A coluna dos descontos só aparece quando o mês tem algum desconto.
+    expect([...document.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('Descontos');
   });
 
   it('as setas trocam o mês, até o mês atual', async () => {
@@ -98,10 +100,10 @@ describe('aba do mês de Comissões', () => {
     await clicar(botao('Mês anterior'));
     expect(document.querySelector('h3').textContent).toBe('Comissões de outubro de 2026');
     expect(linhas()).toEqual([
-      ['Bruno Lima', '1', 'R$ 40,00', '—', '—', 'R$ 40,00'],
-      ['Ana Souza', '—', '—', '—', '—', '—'],
-      ['Carla Dias', '—', '—', '—', '—', '—'],
-      ['Equipe', '1', 'R$ 40,00', '—', '—', 'R$ 40,00'],
+      ['Bruno Lima', '1', 'R$ 40,00', '—', 'R$ 40,00'],
+      ['Ana Souza', '—', '—', '—', '—'],
+      ['Carla Dias', '—', '—', '—', '—'],
+      ['Equipe', '1', 'R$ 40,00', '—', 'R$ 40,00'],
     ]);
     expect(botao('Mês seguinte').disabled).toBe(false);
   });
@@ -113,10 +115,10 @@ describe('aba do mês de Comissões', () => {
       expect([...document.querySelectorAll('thead th')].map((th) => th.textContent)).toContain('Prêmio da equipe');
       // A academia fez R$ 1.800 contra R$ 1.000: o prêmio de R$ 1.000 dividido igual entre Ana e Bruno.
       expect(linhas()).toEqual([
-        ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', 'R$ 500,00', '—', 'R$ 910,00'],
-        ['Bruno Lima', '1', 'R$ 30,00', '—', 'R$ 500,00', '—', 'R$ 530,00'],
-        ['Carla Dias', '—', '—', '—', '—', '—', '—'],
-        ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', 'R$ 1.000,00', '—', 'R$ 1.440,00'],
+        ['Ana Souza', '1', 'R$ 60,00', 'R$ 350,00', 'R$ 500,00', 'R$ 910,00'],
+        ['Bruno Lima', '1', 'R$ 30,00', '—', 'R$ 500,00', 'R$ 530,00'],
+        ['Carla Dias', '—', '—', '—', '—', '—'],
+        ['Equipe', '2', 'R$ 90,00', 'R$ 350,00', 'R$ 1.000,00', 'R$ 1.440,00'],
       ]);
     } finally {
       regrasDoTeste.pop();
