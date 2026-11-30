@@ -46,6 +46,7 @@ export function readClientRegistration(lead = {}, now = new Date()) {
     guardianName: g.name || '',
     guardianPhone: formatPhone(g.phone || ''),
     guardianRelation: g.relationship || '',
+    guardianLeadId: g.leadId || '',
     cep: a.cep || '', street: a.street || '', number: a.number || '',
     complement: a.complement || '', neighborhood: a.neighborhood || '',
     city: a.city || '', state: a.state || '',
@@ -102,6 +103,7 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
       name: form.guardianName,
       phone: form.guardianPhone,
       relationship: form.guardianRelation,
+      leadId: form.guardianLeadId,
     }));
   }
   // Reatribuição de consultor: qualquer membro da equipe pode passar a bola,

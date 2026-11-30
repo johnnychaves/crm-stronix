@@ -27,7 +27,7 @@ export function buildNewLeadDoc(form = {}, { owner = null, referrer = null } = {
   const {
     name = '', whatsapp = '', source = '', funnelId = null, status = '', tags = [],
     birthDate = '', cpf = '', email = '', sexo = '', dor = '', modalidade = '',
-    isMinor = false, guardianName = '', guardianPhone = '', guardianRelation = '',
+    isMinor = false, guardianName = '', guardianPhone = '', guardianRelation = '', guardianLeadId = '',
   } = form;
   return {
     name: String(name).trim(),
@@ -49,7 +49,7 @@ export function buildNewLeadDoc(form = {}, { owner = null, referrer = null } = {
     referredByName: referrer ? (referrer.name || null) : null,
     ...getLeadOwnershipFields(owner),
     ...buildLeadSearchFields({ name, whatsapp, cpf }),
-    ...buildGuardianPatch({ isMinor, name: guardianName, phone: guardianPhone, relationship: guardianRelation }),
+    ...buildGuardianPatch({ isMinor, name: guardianName, phone: guardianPhone, relationship: guardianRelation, leadId: guardianLeadId }),
     lifecycleBucket: deriveLeadBucket({ status }),
     lastInteractionAt: null,
     interactionsCount: 0,

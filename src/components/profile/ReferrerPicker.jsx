@@ -12,7 +12,13 @@ import { StateRingAvatar } from '../ui/StateRingAvatar.jsx';
 // telefone, mesmo ranking), restrito a CLIENTES: só aluno matriculado pode ser
 // indicador. Controlado: `value` é o cliente escolhido (ou null) e onSelect
 // troca/limpa. `excludeId` barra a auto-indicação no vínculo retroativo.
-export function ReferrerPicker({ db, value, onSelect, excludeId = null, autoFocus = false }) {
+// `clientsOnly` falso deixa achar também lead (o responsável do menor pode ser
+// qualquer um dos dois); nesse caso `placeholder` e `emptyText` dizem o que se procura.
+export function ReferrerPicker({
+  db, value, onSelect, excludeId = null, autoFocus = false,
+  clientsOnly = true, placeholder = 'Buscar cliente por nome, CPF ou telefone',
+  emptyText = 'Nenhum cliente encontrado', emptyHint = 'Só alunos matriculados podem indicar.',
+}) {
   const { contractThresholdDays } = useGeneralConfig();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -24,8 +30,8 @@ export function ReferrerPicker({ db, value, onSelect, excludeId = null, autoFocu
   // roda client-side e nomes comuns não podem esconder o aluno procurado.
   const { candidates, loading } = useLeadSearch({ db, query, candidatePageSize: 30 });
   const clientCandidates = useMemo(
-    () => (candidates || []).filter((l) => isClientLead(l) && l.id !== excludeId),
-    [candidates, excludeId]
+    () => (candidates || []).filter((l) => (!clientsOnly || isClientLead(l)) && l.id !== excludeId),
+    [candidates, excludeId, clientsOnly]
   );
   const { results } = useMemo(
     () => searchPeople(clientCandidates, query, { limit: 6 }),
@@ -118,7 +124,7 @@ export function ReferrerPicker({ db, value, onSelect, excludeId = null, autoFocu
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Buscar cliente por nome, CPF ou telefone"
+          placeholder={placeholder}
           className="w-full h-11 pl-10 pr-3.5 rounded-xl text-[14px] font-medium bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-normal outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/12"
         />
       </div>
@@ -129,8 +135,8 @@ export function ReferrerPicker({ db, value, onSelect, excludeId = null, autoFocu
             <div className="px-3.5 py-5 text-center text-[13px] text-slate-500 dark:text-neutral-400">Buscando…</div>
           ) : rows.length === 0 ? (
             <div className="px-3.5 py-5 text-center">
-              <p className="text-[13px] text-slate-500 dark:text-neutral-400">Nenhum cliente encontrado</p>
-              <p className="text-[11.5px] text-slate-400 dark:text-neutral-500 mt-1">Só alunos matriculados podem indicar.</p>
+              <p className="text-[13px] text-slate-500 dark:text-neutral-400">{emptyText}</p>
+              {emptyHint && <p className="text-[11.5px] text-slate-400 dark:text-neutral-500 mt-1">{emptyHint}</p>}
             </div>
           ) : (
             <ul id="referrer-picker-list" role="listbox" className="max-h-[260px] overflow-y-auto p-1.5 custom-scrollbar">

@@ -57,10 +57,13 @@ export const buildGuardianSearchFields = (guardian) => {
 
 // Tudo o que o cadastro e a edição gravam sobre o responsável. Chave
 // desligada apaga o responsável e os derivados.
-export const buildGuardianPatch = ({ isMinor, name, phone, relationship } = {}) => {
+// `leadId` é o cadastro do responsável quando ele já é lead ou cliente. Só vai
+// no mapa quando existe: o nome e o telefone continuam sendo cópia, e o id serve
+// para abrir a ficha dele.
+export const buildGuardianPatch = ({ isMinor, name, phone, relationship, leadId } = {}) => {
   const trim = (v) => String(v ?? '').trim();
   const guardian = isMinor
-    ? { name: trim(name), phone: trim(phone), relationship: trim(relationship) || null }
+    ? { name: trim(name), phone: trim(phone), relationship: trim(relationship) || null, ...(trim(leadId) ? { leadId: trim(leadId) } : {}) }
     : null;
   return { isMinor: Boolean(isMinor), guardian, ...buildGuardianSearchFields(guardian) };
 };
