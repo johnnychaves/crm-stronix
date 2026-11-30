@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { cn } from '../../lib/utils.js';
 import { fmtBRL, parseValorBRL, valorToInput } from '../../lib/format.js';
 import { fromDateInputValue } from '../../lib/dates.js';
-import { editarParcela } from '../../lib/financeiro/pagamentoVenda.js';
+import { editarParcela, refazerParcelas } from '../../lib/financeiro/pagamentoVenda.js';
 
 const CAMPO = 'num h-9 w-full rounded-[10px] border border-border bg-card px-2.5 text-[13px] outline-none focus:border-brand-400 focus-visible:anel-foco transition';
 const brl = (centavos) => fmtBRL(centavos / 100);
@@ -57,13 +57,13 @@ export function PagamentoVenda({ derivado, estado, onEstado, totalCentavos, inic
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Em quantas vezes</span>
-          <select value={derivado.vezes} onChange={(e) => onEstado({ ...estado, vezes: Number(e.target.value) })} className={CAMPO}>
+          <select value={derivado.vezes} onChange={(e) => onEstado(refazerParcelas(estado, { vezes: Number(e.target.value) }))} className={CAMPO}>
             {opcoes.map((n) => <option key={n} value={n}>{n} parcelas</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Primeiro vencimento</span>
-          <input type="date" value={derivado.primeiro} onChange={(e) => onEstado({ ...estado, primeiro: e.target.value || null })} className={CAMPO} />
+          <input type="date" value={derivado.primeiro} onChange={(e) => onEstado(refazerParcelas(estado, { primeiro: e.target.value || null }))} className={CAMPO} />
         </label>
       </div>
       <p className="rounded-[9px] bg-brand-50 px-3 py-2 text-[12.5px] text-slate-700 dark:bg-brand-500/10 dark:text-slate-300">

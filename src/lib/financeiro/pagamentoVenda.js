@@ -57,3 +57,8 @@ export function editarParcela(estado, derivado, i, patch) {
   }
   return { ...base, edicoes: { ...base.edicoes, [i]: { ...(base.edicoes[i] || {}), ...patch } } };
 }
+
+// Trocar as vezes ou o primeiro vencimento refaz as parcelas: as edições e a
+// entrada saem, senão voltar ao valor de antes as traria de volta (a `chave`
+// bateria de novo).
+export const refazerParcelas = (estado, patch) => ({ ...estado, ...patch, edicoes: {}, entrada: null, chave: '' });

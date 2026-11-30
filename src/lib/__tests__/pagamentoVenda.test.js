@@ -4,7 +4,7 @@
 // desfaz a soma, e as edições que caem quando o total, as vezes ou o primeiro
 // vencimento mudam.
 import { describe, it, expect } from 'vitest';
-import { PAGAMENTO_INICIAL, pagamentoDaVenda, editarParcela } from '../financeiro/pagamentoVenda.js';
+import { PAGAMENTO_INICIAL, pagamentoDaVenda, editarParcela, refazerParcelas } from '../financeiro/pagamentoVenda.js';
 
 const base = { totalCentavos: 298800, inicio: '2026-09-05', limite: 12 };
 
@@ -59,5 +59,17 @@ describe('pagamento da venda', () => {
     expect(pagamentoDaVenda({ ...base, estado: { ...editado, vezes: 4 } }).problema).toBeNull();
     expect(pagamentoDaVenda({ ...base, estado: { ...editado, primeiro: '2026-09-10' } }).problema).toBeNull();
     expect(pagamentoDaVenda({ ...base, totalCentavos: 100000, estado: editado }).problema).toBeNull();
+  });
+
+  it('voltar às mesmas vezes depois de trocar não traz de volta a edição antiga', () => {
+    const on = { ...PAGAMENTO_INICIAL, parcelar: true, vezes: 3 };
+    const d = pagamentoDaVenda({ ...base, estado: on });
+    const editado = editarParcela(on, d, 2, { valorCentavos: 100 });
+    const outras = refazerParcelas(editado, { vezes: 4 });
+    const volta = pagamentoDaVenda({ ...base, estado: refazerParcelas(outras, { vezes: 3 }) });
+    expect(volta.problema).toBeNull();
+    expect(volta.parcelas[2].valorCentavos).toBe(99600);
+    // a troca simples de vezes deixava a chave de antes valer de novo
+    expect(pagamentoDaVenda({ ...base, estado: { ...editado, vezes: 3 } }).parcelas[2].valorCentavos).toBe(100);
   });
 });

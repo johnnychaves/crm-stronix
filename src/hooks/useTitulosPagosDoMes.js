@@ -3,8 +3,10 @@
 // comissao-no-contrato-e-metas, "Leitura"). É um intervalo num campo só, que o
 // índice automático de campo único cobre, sem índice composto. `active` junta
 // o portão de ociosidade, o módulo e a existência de uma meta de Receita.
-// Devolve null enquanto carrega. O estado leva o mês junto, para a troca de
-// mês não mostrar os títulos do anterior.
+// Devolve null enquanto carrega e também quando a leitura falha: lista vazia
+// diria "ninguém recebeu nada" e o fechamento de Comissões congelaria zero.
+// O estado leva o mês junto, para a troca de mês não mostrar os títulos do
+// anterior.
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
@@ -21,7 +23,7 @@ export function useTitulosPagosDoMes({ db, mes, active = true }) {
     return onSnapshot(
       q,
       (snap) => setEstado({ mes, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
-      (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ mes, titulos: [] }); }
+      (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ mes, titulos: null }); }
     );
   }, [db, mes, active]);
   return estado.mes === mes ? estado.titulos : null;
