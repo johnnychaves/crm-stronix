@@ -80,7 +80,7 @@ export function ReceberTituloModal({ db, lead, appUser, titulo, contrato, onClos
         <>
           <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Cancelar</PopupButton>
           <PopupButton onClick={confirmar} disabled={busy || Boolean(plano.problema)}>
-            {busy ? 'Recebendo...' : `Receber ${brl(recebidoCentavos)}`}
+            {busy ? 'Recebendo...' : recebidoCentavos > 0 ? `Receber ${brl(recebidoCentavos)}` : 'Receber'}
           </PopupButton>
         </>
       )}
