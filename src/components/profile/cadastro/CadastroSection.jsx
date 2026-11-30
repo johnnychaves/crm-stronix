@@ -79,7 +79,7 @@ export function CadastroSection({ id, whole, editing, locked, saving, canSave, o
                   <button
                     type="button"
                     disabled={locked}
-                    onClick={() => onAdd(r.field)}
+                    onClick={() => onAdd(r.field, r.preset)}
                     aria-label={r.addLabel || `Adicionar ${r.label}`}
                     title={locked ? LOCKED_HINT : undefined}
                     className="inline-flex items-center gap-1 rounded text-[13px] font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:anel-foco disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300"

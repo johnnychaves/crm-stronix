@@ -83,9 +83,11 @@ export function CadastroTab({ lead, db, request = null, onSave }) {
     }
   }
 
-  const startEdit = (sectionId, field = null) => {
+  // `preset` liga já ao abrir o que o atalho promete ("Adicionar responsável"
+  // abre a Identidade com a chave de menor ligada).
+  const startEdit = (sectionId, field = null, preset = null) => {
     if (busy) return;
-    setForm(readSectionForm(lead, sectionId));
+    setForm({ ...readSectionForm(lead, sectionId), ...preset });
     setOpenState({ id: sectionId, n: ++openSeq });
     moveFocus({ id: sectionId, field });
   };
@@ -141,7 +143,7 @@ export function CadastroTab({ lead, db, request = null, onSave }) {
       saving={saving}
       canSave={id !== 'identidade' || Boolean(String(form?.name ?? '').trim())}
       onEdit={() => startEdit(id)}
-      onAdd={(field) => startEdit(id, field)}
+      onAdd={(field, preset) => startEdit(id, field, preset)}
       onCancel={close}
       onSave={save}
       sectionRef={(el) => { sectionEls.current[id] = el; }}

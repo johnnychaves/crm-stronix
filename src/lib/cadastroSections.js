@@ -147,6 +147,11 @@ export function viewRowsOf(sectionId, form, now = new Date()) {
       if (form.isMinor) {
         const quem = `${str(form.guardianName)}${str(form.guardianRelation) ? ` (${str(form.guardianRelation)})` : ''}`;
         rows.push(row('guardianName', 'Responsável', join([quem, form.guardianPhone], ' · ')));
+      } else if (age == null || age < 18) {
+        // A chave só aparecia dentro do formulário aberto, e a leitura não dava
+        // pista de que o responsável se cadastra aqui. Com 18 anos pela data a
+        // regra recusaria a chave, então o convite fica de fora.
+        rows.push(row('guardianName', 'Responsável', '', { addLabel: 'Adicionar responsável', preset: { isMinor: true } }));
       }
       return rows;
     }
