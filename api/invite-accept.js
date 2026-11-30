@@ -4,7 +4,7 @@ import { passwordPolicyError, passwordRejection } from './_auth.js';
 import { getSeatUsage, canAddSeat } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import { professorLinkRefusal } from './_professorLink.js';
-import { fichaDaAcademia, ligarFichaAoLogin } from './_equipe.js';
+import { fichaDaAcademia, ligarFichaAoLogin, desfazerLogin, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO } from './_equipe.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
@@ -152,8 +152,13 @@ export default withSentry(async function handler(req, res) {
       tenantId: slug,
       createdAt: admin.firestore.FieldValue.serverTimestamp()
     });
-    // Convite da ficha da equipe: o login passa a ser o dela.
-    if (fichaId) await ligarFichaAoLogin(slug, fichaId, userRecord.uid);
+    // Convite da ficha da equipe: o login passa a ser o dela. A ficha que foi
+    // desligada enquanto a conta nascia recusa, e a conta sai na hora.
+    if (fichaId && (await ligarFichaAoLogin(slug, fichaId, userRecord.uid)) === FICHA_DESLIGADA) {
+      await desfazerLogin(slug, userRecord.uid);
+      await inviteDoc.ref.set({ status: 'cancelled' }, { merge: true });
+      return res.status(409).json({ error: FICHA_DESLIGADA_TEXTO });
+    }
 
     // Marca o convite como aceito.
     await inviteDoc.ref.set(

@@ -1,4 +1,4 @@
-import { admin } from './_firebaseAdmin.js';
+import { admin, adminAuth, adminDb } from './_firebaseAdmin.js';
 import { dataCollection, usersCollection } from './_auth.js';
 import { captureError } from './_sentry.js';
 import { ROLES } from '../src/lib/acesso.js';
@@ -38,27 +38,62 @@ export async function fichaRecusa(tenantId, ficha, { role, professorId }) {
   return null;
 }
 
+// O erro sem a mensagem do Firestore, que traz o caminho do documento, só com
+// o código, para o Sentry. A pilha fica.
+export function erroLimpo(rotulo, e) {
+  const limpo = new Error(`${rotulo} falhou (${e?.code ?? 'sem código'})`);
+  limpo.stack = [`Error: ${limpo.message}`, ...String(e?.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l))].join('\n');
+  return limpo;
+}
+
+export const FICHA_DESLIGADA = 'desligada';
+export const FICHA_DESLIGADA_TEXTO = 'Esta pessoa foi desligada da equipe.';
+
 // Liga o login recém-criado à ficha e tira o convite pendente. Usado no aceite
-// do convite e no create do admin-users. Não derruba nenhum dos dois: a conta já existe, a lista junta o professor pelo professorId, e o
-// gestor vê a pessoa sem acesso na ficha. O update (e não set com merge) não
-// recria a ficha apagada no meio do caminho: ela falha com NOT_FOUND.
+// do convite e no create do admin-users. Devolve true, false ou
+// FICHA_DESLIGADA. É transação para não cruzar com o desligar: a ficha que
+// virou desligada entre a conferência e a gravação é recusada (FICHA_DESLIGADA),
+// e quem chamou apaga o login que acabou de criar (desfazerLogin). Fora isso
+// não derruba nenhum dos dois: a conta já existe, a lista junta o professor
+// pelo professorId, e o gestor vê a pessoa sem acesso na ficha. A ficha
+// apagada no meio do caminho não volta a existir (update, e não set).
 export async function ligarFichaAoLogin(tenantId, fichaId, userId) {
+  const ref = fichaRef(tenantId, fichaId);
   try {
-    await fichaRef(tenantId, fichaId).update({
-      userId,
-      convite: admin.firestore.FieldValue.delete(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    return await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw Object.assign(new Error('ficha apagada'), { code: NAO_EXISTE });
+      if (snap.data()?.status === 'desligado') return FICHA_DESLIGADA;
+      tx.update(ref, {
+        userId,
+        convite: admin.firestore.FieldValue.delete(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return true;
     });
-    return true;
   } catch (e) {
     console.error('equipe: ligar a ficha ao login', e?.code ?? e?.message);
-    // Ficha apagada é caso previsto e não vai ao Sentry. O resto vai sem a
-    // mensagem do Firestore, que traz o caminho do documento.
-    if (e?.code !== NAO_EXISTE) {
-      const limpo = new Error(`equipe: ligar a ficha ao login falhou (${e?.code ?? 'sem código'})`);
-      limpo.stack = [`Error: ${limpo.message}`, ...String(e?.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l))].join('\n');
-      await captureError(limpo);
-    }
+    // Ficha apagada é caso previsto e não vai ao Sentry.
+    if (e?.code !== NAO_EXISTE) await captureError(erroLimpo('equipe: ligar a ficha ao login', e));
     return false;
+  }
+}
+
+// Apaga a conta e o cadastro de login que acabaram de nascer para uma ficha
+// desligada, como o fim do excluirAcesso do admin-users. A conta recém-criada
+// não tem tarefa, rotina nem vaga paga para devolver. A falha não derruba o
+// 409 de quem chamou (o aceite e o create): vai ao Sentry só com o código,
+// porque o login que sobrou precisa ser apagado à mão.
+export async function desfazerLogin(tenantId, uid) {
+  try {
+    try {
+      await adminAuth.deleteUser(uid);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') throw err;
+    }
+    await usersCollection(tenantId).doc(uid).delete();
+  } catch (e) {
+    console.error('equipe: desfazer o login', e?.code ?? null);
+    await captureError(erroLimpo('equipe: desfazer o login', e));
   }
 }

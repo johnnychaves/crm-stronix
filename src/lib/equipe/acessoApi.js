@@ -49,3 +49,17 @@ export async function darAcesso({ fichaId, nome, email, funcao, professorId = nu
     return { erro: 'Não deu para falar com o servidor. Tente de novo.' };
   }
 }
+
+// O desligamento pelo /api/admin-users (ação desligar). Devolve { ok,
+// alunosPassados } ou { erro, feito }: o feito vem na falha do meio, com o que
+// o servidor já fez. Nunca lança.
+export async function desligarPessoa({ fichaId, data, tipoDesligamento, motivo = '', substitutos = {} }) {
+  try {
+    const { res, data: corpo } = await enviar('/api/admin-users', { action: 'desligar', fichaId, data, tipoDesligamento, motivo, substitutos });
+    if (!res.ok) return { erro: corpo.error || 'Não deu para desligar. Tente de novo.', feito: corpo.feito ?? null };
+    return { ok: true, alunosPassados: corpo.alunosPassados ?? 0 };
+  } catch (e) {
+    console.error('Erro ao desligar:', e?.code || e?.name);
+    return { erro: 'Não deu para falar com o servidor. Confira a ficha e, se a pessoa não estiver em Desligados, desligue de novo.', feito: null };
+  }
+}
