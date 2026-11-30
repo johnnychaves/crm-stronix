@@ -48,7 +48,7 @@ function Mes({ mes, dias, hojeDia, semVirDesde, urgente, escolhido, onEscolher }
   };
 
   return (
-    <div data-mes={mes}>
+    <div data-mes={mes} className="md:w-[calc((100%-2.5rem)/3)]">
       <h3 className="mb-2 flex items-baseline justify-between gap-2 font-display text-[14px] font-semibold">
         {titulo}
         <span className="font-sans text-[12px] font-medium text-muted-foreground tabular-nums">
@@ -101,9 +101,11 @@ export function PresencasTab({ estado, presencas, hojeDia }) {
   const urgente = faltando && Boolean(estado?.urgente);
   const semVirDesde = faltando ? ult : null;
   const ha = ult ? diasEntre(ult, hojeDia) : null;
-  // Cada página de três meses aparece em ordem de calendário, da esquerda para a direita.
+  // Cada página de três meses fica no código do mais novo para o mais velho (o
+  // celular e o leitor de tela começam pelo mês de hoje), e o computador os
+  // mostra em ordem de calendário, da esquerda para a direita.
   const linhas = [];
-  for (let i = 0; i < presencas.meses.length; i += 3) linhas.push(presencas.meses.slice(i, i + 3).reverse());
+  for (let i = 0; i < presencas.meses.length; i += 3) linhas.push(presencas.meses.slice(i, i + 3));
   const nada = !presencas.carregando && !presencas.erro && dias.size === 0;
 
   return (
@@ -131,7 +133,7 @@ export function PresencasTab({ estado, presencas, hojeDia }) {
       ) : (
         <div className="flex flex-col gap-6 px-5 pb-4 sm:px-6">
           {linhas.map((meses) => (
-            <div key={meses.join()} className="grid gap-5 md:grid-cols-3">
+            <div key={meses.join()} className="flex flex-col gap-5 md:flex-row-reverse md:justify-end">
               {meses.map((mes) => (
                 <Mes key={mes} mes={mes} dias={dias} hojeDia={hojeDia} semVirDesde={semVirDesde} urgente={urgente} escolhido={escolhido} onEscolher={setEscolhido} />
               ))}
