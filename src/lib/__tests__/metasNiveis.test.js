@@ -5,7 +5,7 @@
 // meta e a situação de quem fez quanto.
 import { describe, it, expect } from 'vitest';
 import {
-  NIVEL_META, niveisDaAcademia, problemaDosNiveis, niveisEmUsoNasMetas, motivoDoNivelFixo, podeTrocar,
+  NIVEL_META, niveisDaAcademia, problemaDosNiveis, niveisEmUsoNasMetas, niveisEmUsoNasRegras, motivoDoNivelFixo, podeTrocar, trilhaDe,
   novoIdDeNivel, niveisDaMeta, pessoasDosNiveis, niveisDaPessoa, situacaoDosNiveis,
 } from '../metas/niveis.js';
 
@@ -44,12 +44,16 @@ describe('a lista da academia', () => {
     expect([...emUso]).toEqual(['s']);
     const lista = [N('meta', 'Meta'), N('s', 'Supermeta'), N('h', 'Hipermeta'), N('x', 'Extra')];
     expect(motivoDoNivelFixo(lista[0], emUso)).toBe('A Meta é obrigatória e fica sempre em primeiro.');
-    expect(motivoDoNivelFixo(lista[1], emUso)).toBe('Usado em alguma meta. Não sai da lista nem muda de lugar.');
+    expect(motivoDoNivelFixo(lista[1], emUso)).toBe('Usado em alguma meta ou regra de comissão. Não sai da lista nem muda de lugar.');
     expect(motivoDoNivelFixo(lista[2], emUso)).toBe(null);
     expect(podeTrocar(lista, 2, 3, emUso)).toBe(true);
     expect(podeTrocar(lista, 1, 2, emUso)).toBe(false);
     expect(podeTrocar(lista, 0, 1, new Set())).toBe(false);
     expect(podeTrocar(lista, 3, 4, emUso)).toBe(false);
+  });
+
+  it('o nível de uma regra de comissão também está em uso, e a Meta nunca entra', () => {
+    expect([...niveisEmUsoNasRegras([{ metaNivelId: 's' }, { metaNivelId: null }, { metaNivelId: 'meta' }, { tipo: 'venda' }, { metaNivelId: 's' }])]).toEqual(['s']);
   });
 
   it('o id novo', () => {
@@ -78,6 +82,12 @@ describe('os níveis de uma meta', () => {
     expect(niveisDaPessoa(niveis, 'ana').map((n) => [n.id, n.alvo])).toEqual([['meta', 50], ['h', 75]]);
     expect(niveisDaPessoa(niveis, 'bia').map((n) => n.id)).toEqual(['meta']);
     expect(niveisDaPessoa(niveis, 'caio').map((n) => n.id)).toEqual(['h']);
+  });
+
+  it('a trilha da medida, ou só a Meta na medida sem trilha', () => {
+    expect(trilhaDe({ trilha: [{ id: 's', batido: true }] })).toEqual([{ id: 's', batido: true }]);
+    expect(trilhaDe({ alvo: 10, feito: 12 })).toEqual([{ id: 'meta', nome: 'Meta', alvo: 10, batido: true }]);
+    expect(trilhaDe({ alvo: 0, feito: 12 })[0].batido).toBe(false);
   });
 
   it('a situação: o mais alto batido, o próximo, o que falta e o caminho', () => {

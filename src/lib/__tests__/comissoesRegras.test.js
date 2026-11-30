@@ -2,15 +2,18 @@
 // As regras de comissão da academia (spec 2026-11-29-comissoes, seção 1): a
 // configuração com o padrão, a validação e o que se grava, os textos da lista,
 // o aviso de regras que pegam a mesma venda, o aviso da meta sem divisão e a
-// migração da "Comissão por venda" dos contratos.
+// migração da "Comissão por venda" dos contratos. Com os níveis de meta (spec
+// 2026-11-29-niveis-de-meta, seção 4): o nível da regra, o padrão "só o mais
+// alto", o aviso da meta sem o nível e o exemplo do cartão.
 import { describe, expect, it } from 'vitest';
 import {
-  avisoDaRegraDeMeta, configDeComissoes, filtrosDaRegraTexto, ordenarRegras, problemaDaRegra,
+  avisoDaRegraDeMeta, configDeComissoes, exemploDosNiveis, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
   rascunhoDaRegra, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
   valorDaRegraTexto,
 } from '../comissoes/regras.js';
 
-const CHAVES = ['contratos', 'fixoCentavos', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'pessoas', 'tipo', 'tiposVenda'];
+const CHAVES = ['contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'pessoas', 'tipo', 'tiposVenda'];
+const NIVEIS = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
 const planos = [
   { id: 'p1', name: 'Clube+ Start', geraComissao: true },
   { id: 'p2', name: 'Flex', geraComissao: true },
@@ -22,10 +25,10 @@ const meta = (x = {}) => ({ ...rascunhoDaRegra({ tipo: 'meta' }), nome: 'Bateu a
 const lida = (id, x) => regraLida(id, x);
 
 describe('configuração', () => {
-  it('sem documento é na venda, descontar e não migrado; valor estranho volta ao padrão', () => {
-    expect(configDeComissoes(undefined)).toEqual({ quando: 'venda', canceladaDepois: 'descontar', migrado: false });
-    expect(configDeComissoes({ quando: 'x', canceladaDepois: 'y', migrado: 'sim' })).toEqual({ quando: 'venda', canceladaDepois: 'descontar', migrado: false });
-    expect(configDeComissoes({ quando: 'recebimento', canceladaDepois: 'manter', migrado: true })).toEqual({ quando: 'recebimento', canceladaDepois: 'manter', migrado: true });
+  it('sem documento é na venda, descontar, só o nível mais alto e não migrado; valor estranho volta ao padrão', () => {
+    expect(configDeComissoes(undefined)).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: false });
+    expect(configDeComissoes({ quando: 'x', canceladaDepois: 'y', niveisMeta: 'tudo', migrado: 'sim' })).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: false });
+    expect(configDeComissoes({ quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', migrado: true })).toEqual({ quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', migrado: true });
   });
 });
 
@@ -58,7 +61,7 @@ describe('regra por venda', () => {
     expect(Object.keys(g).sort()).toEqual(CHAVES);
     expect(g).toEqual({
       tipo: 'venda', nome: 'Matrícula nova', fixoCentavos: 3000, percentual: 2, tiposVenda: ['renovacao'],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, origemPlanoId: null,
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, origemPlanoId: null,
     });
     expect(regraParaGravar(venda({ percentual: '5', tiposVenda: ['upgrade', 'nova', 'retorno', 'renovacao'] })).tiposVenda).toEqual([]);
     // Os contratos escolhidos e depois "Todos" não ficam gravados.
@@ -91,6 +94,50 @@ describe('regra por meta batida', () => {
     expect(g).toMatchObject({ tipo: 'meta', fixoCentavos: 35000, percentual: null, tiposVenda: [], contratos: [], pessoas: [], metaTipo: 'vendas_contrato', metaPlanoId: 'p1' });
     const pct = regraParaGravar(meta({ metaValor: 'percentual', percentual: '2', fixo: '350' }));
     expect(pct).toMatchObject({ fixoCentavos: null, percentual: 2, metaPlanoId: null });
+  });
+});
+
+describe('o nível da regra por meta batida', () => {
+  it('lê e grava o nível, com a Meta como null; a regra por venda nunca tem nível', () => {
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 1 }).metaNivelId).toBeNull();
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 1, metaNivelId: 'meta' }).metaNivelId).toBeNull();
+    expect(lida('r', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 1, metaNivelId: 'super' }).metaNivelId).toBe('super');
+    expect(lida('r', { tipo: 'venda', fixoCentavos: 1, metaNivelId: 'super' }).metaNivelId).toBeNull();
+    expect(rascunhoDaRegra(null).metaNivelId).toBe('meta');
+    expect(regraParaGravar(meta({ fixo: '300', metaNivelId: 'super' })).metaNivelId).toBe('super');
+    expect(regraParaGravar(meta({ fixo: '300', metaNivelId: 'meta' })).metaNivelId).toBeNull();
+    expect(regraParaGravar(venda({ fixo: '30', metaNivelId: 'super' })).metaNivelId).toBeNull();
+    const g = regraParaGravar(meta({ fixo: '300', metaNivelId: 'hiper' }));
+    expect(regraParaGravar(rascunhoDaRegra(lida('r', g)))).toEqual(g);
+  });
+
+  it('o nível precisa estar na lista da academia', () => {
+    expect(problemaDaRegra(meta({ fixo: '300', metaNivelId: 'sumiu' }), { niveis: NIVEIS })).toMatchObject({ field: 'metaNivelId', message: 'Escolha o nível da meta.' });
+    expect(problemaDaRegra(meta({ fixo: '300', metaNivelId: 'super' }), { niveis: NIVEIS })).toBeNull();
+    expect(problemaDaRegra(meta({ fixo: '300' }), { niveis: [{ id: 'meta', nome: 'Meta' }] })).toBeNull();
+  });
+
+  it('a etiqueta do nível, o aviso da meta sem o nível e a linha da conta', () => {
+    const s = lida('s', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 30000, metaNivelId: 'super' });
+    const m = lida('m', { tipo: 'meta', metaTipo: 'faturamento', fixoCentavos: 20000 });
+    expect(filtrosDaRegraTexto(s, { planos, niveis: NIVEIS })).toEqual(['Faturamento', 'Supermeta', 'parte de cada um']);
+    expect(filtrosDaRegraTexto(m, { planos, niveis: NIVEIS })).toEqual(['Faturamento', 'Meta', 'parte de cada um']);
+    // Com um nível só, a etiqueta da Meta não aparece.
+    expect(filtrosDaRegraTexto(m, { planos, niveis: [{ id: 'meta', nome: 'Meta' }] })).toEqual(['Faturamento', 'parte de cada um']);
+    const metas = [{ tipo: 'faturamento', alvo: 100, divisao: [{ userId: 'a', alvo: 100 }] }];
+    expect(avisoDaRegraDeMeta(s, metas, 'novembro', planos, NIVEIS)).toBe('A meta de faturamento de novembro não tem a Supermeta, então ninguém recebe.');
+    expect(avisoDaRegraDeMeta(s, [{ ...metas[0], niveis: { super: { alvo: 120, divisao: [] } } }], 'novembro', planos, NIVEIS))
+      .toBe('A Supermeta de faturamento de novembro não está dividida entre os consultores, então ninguém recebe.');
+    expect(avisoDaRegraDeMeta(s, [{ ...metas[0], niveis: { super: { alvo: 120, divisao: [{ userId: 'a', alvo: 120 }] } } }], 'novembro', planos, NIVEIS)).toBeNull();
+    expect(metaDaLinhaTexto({ metaNome: 'Faturamento', nivelNome: 'Supermeta' })).toBe('Faturamento · Supermeta');
+    // A linha congelada antes dos níveis é da Meta.
+    expect(metaDaLinhaTexto({ metaTipo: 'receita' })).toBe('Receita · Meta');
+  });
+
+  it('o exemplo do cartão muda com a escolha', () => {
+    expect(exemploDosNiveis('alto', NIVEIS)).toBe('Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 300, a regra da Supermeta. A da Meta não paga, porque a Supermeta é mais alta.');
+    expect(exemploDosNiveis('soma', NIVEIS)).toBe('Exemplo: a Ana bateu a Supermeta do faturamento. Ela recebe R$ 500: a Meta (R$ 200) mais a Supermeta (R$ 300).');
+    expect(exemploDosNiveis('alto', [{ id: 'meta', nome: 'Base' }])).toContain('a regra da Supermeta. A da Base não paga');
   });
 });
 
@@ -178,7 +225,7 @@ describe('migração da comissão por venda dos contratos', () => {
     expect(Object.keys(gravado).sort()).toEqual(CHAVES);
     expect(gravado).toEqual({
       tipo: 'venda', nome: 'Venda de Clube+ Start', fixoCentavos: 3000, percentual: null, tiposVenda: [],
-      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, origemPlanoId: 'p1',
+      contratos: ['p1'], pessoas: [], metaTipo: null, metaPlanoId: null, metaNivelId: null, origemPlanoId: 'p1',
     });
     expect(regrasDaMigracao([{ id: 'p9', name: 'x'.repeat(100), comissaoPorVendaCentavos: 100 }])[0].nome).toHaveLength(80);
   });

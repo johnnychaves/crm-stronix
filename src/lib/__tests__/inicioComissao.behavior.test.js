@@ -78,7 +78,7 @@ describe('a prévia da comissão no Início', () => {
     expect(previa().textContent).toContain('Por meta batida1 meta batidaR$ 350,00');
     const linhas = [...document.querySelectorAll('[aria-labelledby="inicio-comissao-de-onde"] tbody tr')].map((tr) => tr.textContent);
     expect(linhas).toEqual([
-      'Bateu o faturamentoVocê bateu a sua parte da metaBateu o faturamentoR$ 350,00',
+      'Bateu o faturamentoVocê bateu a sua parte: Faturamento · MetaBateu o faturamentoR$ 350,00',
       'Bruna AlvesMatrícula nova · Clube+ StartMatrícula nova + Venda de Clube+ StartR$ 60,00',
       'Lucas PereiraMatrícula nova · Clube+ StartMatrícula nova + Venda de Clube+ StartR$ 90,00',
     ]);

@@ -2,7 +2,8 @@
 // 1; mockup 2026-11-29-niveis-de-meta.html, tela 1): a lista de níveis da
 // academia, do menor para o maior. A Meta é a primeira, obrigatória e só se
 // renomeia. O nível em uso em alguma meta, de qualquer mês, não sai nem muda de
-// lugar: os botões ficam desligados e o motivo aparece embaixo. A gravação
+// lugar: os botões ficam desligados e o motivo aparece embaixo. A regra de
+// comissão por meta batida com o nível também conta como uso (PR 2). A gravação
 // confere de novo (niveisWrites.js).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Info, Plus } from 'lucide-react';
@@ -172,7 +173,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
           <p className="mt-3 flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
             <Info size={16} aria-hidden="true" className="mt-px flex-none" />
             <span>
-              O primeiro é a meta de sempre, e cada nível de baixo é mais alto que o de cima: quem bate o último bateu todos. Um nível usado em alguma meta não sai da lista nem muda de lugar, só pode ser renomeado.
+              O primeiro é a meta de sempre, e cada nível de baixo é mais alto que o de cima: quem bate o último bateu todos. Um nível usado em alguma meta ou regra de comissão não sai da lista nem muda de lugar, só pode ser renomeado.
             </span>
           </p>
         </div>

@@ -83,6 +83,8 @@ describe('fechar o mês', () => {
     expect(lista(MES, 'hasOnly')).toEqual(lista(MES, 'hasAll'));
     expect(Object.keys(mes).sort()).toEqual(lista(MES, 'hasOnly'));
     expect(mes).toMatchObject({ tenantId: 'acad', mes: '2026-10', status: 'fechado', regras, config: { quando: 'venda', canceladaDepois: 'descontar' }, fechadoPorId: 'g1', fechadoPorNome: 'Johnny', fechadoEm: 'SERVIDOR', reaberturas: [] });
+    // Quem bate mais de um nível da mesma meta (spec 2026-11-29-niveis-de-meta) fica congelado junto.
+    expect(mes.config).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto' });
     expect(lista(PESSOA, 'hasOnly')).toEqual(lista(PESSOA, 'hasAll'));
     const ana = m.store.get(`${BASE}/2026-10/pessoas/ana`);
     expect(Object.keys(ana).sort()).toEqual(lista(PESSOA, 'hasOnly'));

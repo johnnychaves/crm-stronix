@@ -417,7 +417,9 @@ service cloud.firestore {
     // Stronix 2.0. Uma regra por documento, gravada inteira pelo gestor
     // (src/lib/comissoes/comissoesWrites.js), com exatamente as chaves que o
     // comissoesRules.test.js compara. Quem lê é da academia (o consultor vê a
-    // prévia da comissão no PR 2), menos o professor. O gestor apaga.
+    // prévia da comissão no PR 2), menos o professor. O gestor apaga. A regra por
+    // meta batida guarda o nível em metaNivelId (spec 2026-11-29-niveis-de-meta),
+    // null na Meta; a regra por venda tem sempre null.
     match /artifacts/{appId}/public/data/stronix_comissao_regras/{id} {
       function regraDeComissaoOk(d) {
         return d.tenantId == appId
@@ -430,6 +432,7 @@ service cloud.firestore {
           && d.contratos is list && d.contratos.size() <= 200
           && d.pessoas is list && d.pessoas.size() <= 200
           && (d.tipo == 'venda' || d.metaTipo in ['faturamento', 'receita', 'alunos', 'vendas_contrato'])
+          && (d.metaNivelId == null || (d.tipo == 'meta' && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))
           && d.atualizadoEm == request.time;
       }
       allow read: if inTenant(appId) && tenantActive(appId)
@@ -437,8 +440,8 @@ service cloud.firestore {
         && !isProfessor(appId);
       allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
         && regraDeComissaoOk(request.resource.data);
       allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
@@ -516,20 +519,22 @@ service cloud.firestore {
     }
 
     // A configuração das Comissões (spec 2026-11-29-comissoes): quando a venda
-    // conta, o que fazer com a venda cancelada depois do fechamento e a marca
-    // da migração da "Comissão por venda" dos contratos. Gravada com merge, um
-    // campo por vez (src/lib/comissoes/comissoesWrites.js). Quem lê é da
-    // academia com o módulo, menos o professor. Ninguém apaga.
+    // conta, o que fazer com a venda cancelada depois do fechamento, quem bate
+    // mais de um nível da mesma meta (niveisMeta, spec 2026-11-29-niveis-de-
+    // meta) e a marca da migração da "Comissão por venda" dos contratos. Gravada
+    // com merge, um campo por vez (src/lib/comissoes/comissoesWrites.js). Quem
+    // lê é da academia com o módulo, menos o professor. Ninguém apaga.
     match /artifacts/{appId}/public/data/stronix_config/comissoes {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId);
       allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
         && request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']
         && request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']
+        && request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']
         && request.resource.data.get('migrado', false) is bool
         && request.resource.data.atualizadoEm == request.time;
       allow delete: if false;

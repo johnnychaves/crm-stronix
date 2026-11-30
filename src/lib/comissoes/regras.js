@@ -2,15 +2,21 @@
 // a configuração com o padrão, o rascunho da gaveta, a validação, o que se
 // grava em stronix_comissao_regras, os textos da lista, o aviso de regras que
 // pegam a mesma venda e as regras que nascem da "Comissão por venda" dos
-// contratos. A conta da comissão é do PR 2 (calcular.js). Valores em centavos.
+// contratos. A conta da comissão mora em calcular.js. Valores em centavos.
+// Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4), a regra por
+// meta batida escolhe também o nível (`metaNivelId`, null na Meta), e a
+// configuração diz se quem bate mais de um nível da mesma meta recebe só o mais
+// alto ou a soma (`niveisMeta`).
 import { parseValorBRL, valorToInput } from '../format.js';
 import { SALE_TYPES } from '../gerencial/scope.js';
 import { regraDeComissao } from '../contratosRegras.js';
 import { ehDinheiro, nomeDaMeta, TIPOS_META } from '../metas/metas.js';
+import { NIVEL_META } from '../metas/niveis.js';
 
 export const TIPOS_REGRA = Object.freeze({ VENDA: 'venda', META: 'meta' });
 export const QUANDO = Object.freeze({ VENDA: 'venda', RECEBIMENTO: 'recebimento' });
 export const CANCELADA = Object.freeze({ DESCONTAR: 'descontar', MANTER: 'manter' });
+export const NIVEIS_META = Object.freeze({ ALTO: 'alto', SOMA: 'soma' });
 export const NOME_MAX = 80;
 
 // Os tipos de venda do Gerencial (saleTypeOf), na ordem da gaveta.
@@ -26,14 +32,19 @@ const META_IDS = TIPOS_META.map((t) => t.id);
 const VENDAS_CONTRATO = 'vendas_contrato';
 
 // stronix_config/comissoes. Sem documento, ou com valor estranho, vale o padrão:
-// na venda, descontar o cancelamento depois do fechamento e ainda não migrado.
+// na venda, descontar o cancelamento depois do fechamento, só o nível mais alto
+// e ainda não migrado.
 export function configDeComissoes(data) {
   return {
     quando: data?.quando === QUANDO.RECEBIMENTO ? QUANDO.RECEBIMENTO : QUANDO.VENDA,
     canceladaDepois: data?.canceladaDepois === CANCELADA.MANTER ? CANCELADA.MANTER : CANCELADA.DESCONTAR,
+    niveisMeta: data?.niveisMeta === NIVEIS_META.SOMA ? NIVEIS_META.SOMA : NIVEIS_META.ALTO,
     migrado: data?.migrado === true,
   };
 }
+
+// O nível da regra: o `null`, o ausente e o 'meta' são todos a Meta.
+const nivelLido = (id) => (typeof id === 'string' && id && id !== NIVEL_META ? id : null);
 
 const lista = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string' && v) : []);
 const inteiroPositivo = (x) => (Number.isInteger(x) && x > 0 ? x : null);
@@ -52,6 +63,7 @@ export function regraLida(id, data) {
     pessoas: lista(data?.pessoas),
     metaTipo: META_IDS.includes(data?.metaTipo) ? data.metaTipo : null,
     metaPlanoId: data?.metaPlanoId || null,
+    metaNivelId: data?.tipo === TIPOS_REGRA.META ? nivelLido(data?.metaNivelId) : null,
     origemPlanoId: data?.origemPlanoId || null,
   };
 }
@@ -79,6 +91,7 @@ export function rascunhoDaRegra(regra) {
     pessoas: [...(r.pessoas || [])],
     metaTipo: r.metaTipo || '',
     metaPlanoId: r.metaPlanoId || '',
+    metaNivelId: r.metaNivelId || NIVEL_META,
     metaValor: r.tipo === TIPOS_REGRA.META && r.percentual ? 'percentual' : 'fixo',
     origemPlanoId: r.origemPlanoId || null,
   };
@@ -104,14 +117,16 @@ function percentualDoCampo(texto) {
 
 const SEM_VALOR = 'Informe quanto a regra paga: um valor fixo, um percentual ou os dois.';
 
-// O primeiro problema do rascunho, na ordem dos campos, ou null.
-export function problemaDaRegra(d) {
+// O primeiro problema do rascunho, na ordem dos campos, ou null. `niveis` é a
+// lista de níveis da academia; sem ela, o nível não é conferido.
+export function problemaDaRegra(d, { niveis } = {}) {
   const nome = String(d?.nome || '').trim();
   if (!nome) return { field: 'nome', message: 'Dê um nome à regra.' };
   if (nome.length > NOME_MAX) return { field: 'nome', message: `O nome vai até ${NOME_MAX} caracteres.` };
   if (d.tipo === TIPOS_REGRA.META) {
     if (!META_IDS.includes(d.metaTipo)) return { field: 'metaTipo', message: 'Escolha a meta.' };
     if (d.metaTipo === VENDAS_CONTRATO && !d.metaPlanoId) return { field: 'metaPlanoId', message: 'Escolha o contrato da meta.' };
+    if (niveis && !niveis.some((n) => n.id === (d.metaNivelId || NIVEL_META))) return { field: 'metaNivelId', message: 'Escolha o nível da meta.' };
     if (d.metaValor === 'percentual') {
       if (!ehDinheiro(d.metaTipo)) return { field: 'metaValor', message: 'O percentual só vale nas metas em dinheiro.' };
       const p = percentualDoCampo(d.percentual);
@@ -151,6 +166,7 @@ export function regraParaGravar(d) {
     pessoas: venda && d.pessoasModo === 'escolher' ? [...d.pessoas] : [],
     metaTipo: venda ? null : d.metaTipo,
     metaPlanoId: !venda && d.metaTipo === VENDAS_CONTRATO ? d.metaPlanoId : null,
+    metaNivelId: venda ? null : nivelLido(d.metaNivelId),
     origemPlanoId: d.origemPlanoId || null,
   };
 }
@@ -177,12 +193,17 @@ function nomes(lista, total) {
   return `${lista.slice(0, 3).join(', ')} e mais ${total - 3}`;
 }
 const nomeDoPlano = (planos, id) => (planos || []).find((p) => p.id === id)?.name || 'contrato excluído';
+// O nome do nível da regra, pela lista da academia.
+export const nomeDoNivel = (niveis, id) => (niveis || []).find((n) => n.id === (id || NIVEL_META))?.nome
+  || (id && id !== NIVEL_META ? 'nível excluído' : 'Meta');
 const nomeDaPessoa = (users, id) => (users || []).find((u) => u.id === id)?.name || 'pessoa excluída';
 
-// As etiquetas da linha. A pessoa só aparece quando a regra escolhe pessoas.
-export function filtrosDaRegraTexto(r, { planos = [], usersList = [] } = {}) {
+// As etiquetas da linha. A pessoa só aparece quando a regra escolhe pessoas, e o
+// nível, quando a academia tem mais de um ou a regra não é da Meta.
+export function filtrosDaRegraTexto(r, { planos = [], usersList = [], niveis = [] } = {}) {
   if (r.tipo === TIPOS_REGRA.META) {
-    return [nomeDaMeta({ tipo: r.metaTipo, planoId: r.metaPlanoId }, planos), 'parte de cada um'];
+    const nivel = (niveis || []).length > 1 || r.metaNivelId ? [nomeDoNivel(niveis, r.metaNivelId)] : [];
+    return [nomeDaMeta({ tipo: r.metaTipo, planoId: r.metaPlanoId }, planos), ...nivel, 'parte de cada um'];
   }
   const tipos = r.tiposVenda.length ? TIPOS_VENDA.filter((t) => r.tiposVenda.includes(t.id)).map((t) => t.label).join(', ') : 'Todos os tipos';
   const contratos = r.contratos.length ? nomes(r.contratos.map((id) => nomeDoPlano(planos, id)), r.contratos.length) : 'Todos os contratos';
@@ -231,15 +252,40 @@ export function sobreposicoes(regras, planos) {
 
 const minuscula = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 
-// O aviso da regra por meta, pelas metas do mês aberto: sem a meta no mês, ou
-// com a meta sem divisão, a regra não paga ninguém. Null quando está tudo certo.
-export function avisoDaRegraDeMeta(r, metasDoMes, mesTexto, planos) {
+// O aviso da regra por meta, pelas metas do mês aberto: sem a meta no mês, sem o
+// nível da regra na meta, ou com o nível sem divisão, a regra não paga ninguém.
+// Null quando está tudo certo.
+export function avisoDaRegraDeMeta(r, metasDoMes, mesTexto, planos, niveis = []) {
   if (r.tipo !== TIPOS_REGRA.META || metasDoMes == null) return null;
   const nome = minuscula(nomeDaMeta({ tipo: r.metaTipo, planoId: r.metaPlanoId }, planos));
   const meta = metasDoMes.find((m) => m.tipo === r.metaTipo && (r.metaTipo !== VENDAS_CONTRATO || m.planoId === r.metaPlanoId));
   if (!meta) return `Ainda não há meta de ${nome} em ${mesTexto}.`;
-  if (!(meta.divisao || []).length) return `A meta de ${nome} de ${mesTexto} não está dividida entre os consultores, então ninguém recebe.`;
+  const nivel = r.metaNivelId ? meta.niveis?.[r.metaNivelId] : meta;
+  if (r.metaNivelId && !(Number(nivel?.alvo) > 0)) return `A meta de ${nome} de ${mesTexto} não tem a ${nomeDoNivel(niveis, r.metaNivelId)}, então ninguém recebe.`;
+  if (!(nivel.divisao || []).length) {
+    return r.metaNivelId
+      ? `A ${nomeDoNivel(niveis, r.metaNivelId)} de ${nome} de ${mesTexto} não está dividida entre os consultores, então ninguém recebe.`
+      : `A meta de ${nome} de ${mesTexto} não está dividida entre os consultores, então ninguém recebe.`;
+  }
   return null;
+}
+
+// O exemplo do cartão "Quem bate mais de um nível da mesma meta", nos nomes dos
+// níveis da academia: com R$ 200 na Meta e R$ 300 no nível de cima.
+export function exemploDosNiveis(modo, niveis) {
+  const baixo = (niveis || [])[0]?.nome || 'Meta';
+  const alto = (niveis || [])[1]?.nome || 'Supermeta';
+  const quem = `Exemplo: a Ana bateu a ${alto} do faturamento. Ela recebe `;
+  return modo === NIVEIS_META.SOMA
+    ? `${quem}R$ 500: a ${baixo} (R$ 200) mais a ${alto} (R$ 300).`
+    : `${quem}R$ 300, a regra da ${alto}. A da ${baixo} não paga, porque a ${alto} é mais alta.`;
+}
+
+// A meta e o nível de uma linha por meta da conta: "Faturamento · Supermeta". A
+// linha congelada antes dos níveis não tem o nível e é lida como Meta.
+export function metaDaLinhaTexto(l) {
+  const meta = l?.metaNome || TIPOS_META.find((t) => t.id === l?.metaTipo)?.label || 'Meta';
+  return `${meta} · ${l?.nivelNome || 'Meta'}`;
 }
 
 // A migração da "Comissão por venda" dos contratos (feita uma vez, com a marca
@@ -259,6 +305,7 @@ export function regrasDaMigracao(planos) {
       pessoas: [],
       metaTipo: null,
       metaPlanoId: null,
+      metaNivelId: null,
       origemPlanoId: p.id,
     }));
 }
