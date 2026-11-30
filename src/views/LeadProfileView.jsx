@@ -1609,7 +1609,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               {faixaFalta && (
                 <>
                   <span aria-hidden="true" className={cn('size-[7px] rounded-full', faixaFalta.urgente ? 'bg-rose-500' : 'bg-amber-500')} />
-                  <span className="sr-only">, sem vir há {faixaFalta.dias} dias</span>
+                  <span className="sr-only">{faixaFalta.dias > 0 ? `, sem vir há ${faixaFalta.dias} ${faixaFalta.dias === 1 ? 'dia' : 'dias'}` : ', sem vir'}</span>
                 </>
               )}
             </TabsTrigger>

@@ -19,7 +19,7 @@ function quemCuida(estado, nome, hojeDia) {
   if (!estado.professorId) return 'Sem professor ligado.';
   const t = estado.tarefa;
   if (!t || t.inicioFalta !== estado.inicioFalta) return '';
-  if (t.status === TAREFA.PENDENTE) return `O contato está na Meta de ${nome || 'do professor'}.`;
+  if (t.status === TAREFA.PENDENTE) return `O contato está na Meta ${nome ? `de ${nome}` : 'do professor'}.`;
   if (t.status === TAREFA.FEITA) {
     const quem = nome || 'O professor';
     const dia = diaEmBrasilia(t.feitaEm);

@@ -35,6 +35,8 @@ describe('faixaDe', () => {
   it('a tarefa de outro período não conta, e sem professor diz isso', () => {
     expect(faixaDe(faltando({ tarefa: { status: 'pendente', inicioFalta: '2026-09-01' } }), HOJE, 'Heloísa').detalhe).toBe('');
     expect(faixaDe(faltando({ professorId: null }), HOJE, '').detalhe).toBe('Sem professor ligado.');
+    // Professor fora da lista (inativo ou ainda carregando): sem o nome.
+    expect(faixaDe(faltando(), HOJE, null).detalhe).toBe('O contato está na Meta do professor.');
   });
 
   it('no urgente diz quando o contrato termina', () => {

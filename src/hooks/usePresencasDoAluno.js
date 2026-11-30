@@ -10,15 +10,18 @@ import { idDoMes, mesesDaPagina } from '../lib/faltosos/fichaPresencas.js';
 
 export function usePresencasDoAluno({ db, leadId, active = true, hojeDia }) {
   const [pedidas, setPedidas] = useState(1);
+  // O dia da primeira leitura: com a ficha aberta na virada do mês, as páginas
+  // seguintes continuam a partir dos meses já lidos, sem pular nem repetir mês.
+  const [diaBase] = useState(hojeDia);
   const [lidas, setLidas] = useState({ paginas: [], erro: false });
   const proxima = lidas.paginas.length;
 
   useEffect(() => {
-    if (!db || !leadId || !active || !hojeDia || lidas.erro || proxima >= pedidas) return undefined;
+    if (!db || !leadId || !active || !diaBase || lidas.erro || proxima >= pedidas) return undefined;
     let vivo = true;
     (async () => {
       try {
-        const meses = mesesDaPagina(hojeDia, proxima);
+        const meses = mesesDaPagina(diaBase, proxima);
         const snaps = await Promise.all(meses.map((mes) => getDoc(doc(db, 'artifacts', appId, 'public', 'data', PRESENCAS_PATH, idDoMes(leadId, mes)))));
         const docs = snaps.filter((s) => s.exists()).map((s) => s.data());
         if (vivo) setLidas((p) => (p.paginas.length === proxima ? { paginas: [...p.paginas, { meses, docs }], erro: false } : p));
@@ -28,7 +31,7 @@ export function usePresencasDoAluno({ db, leadId, active = true, hojeDia }) {
       }
     })();
     return () => { vivo = false; };
-  }, [db, leadId, active, hojeDia, proxima, pedidas, lidas.erro]);
+  }, [db, leadId, active, diaBase, proxima, pedidas, lidas.erro]);
 
   const carregarMais = useCallback(() => setPedidas((p) => p + 1), []);
   const tentarDeNovo = useCallback(() => setLidas((p) => ({ ...p, erro: false })), []);
