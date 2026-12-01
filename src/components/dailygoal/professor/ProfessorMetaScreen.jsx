@@ -4,7 +4,7 @@ import { TabsContent } from '../../ui/tabs.jsx';
 import { Avatar } from '../../ui/Avatar.jsx';
 import { cn } from '../../../lib/utils.js';
 import { hojeEmBrasilia, ddmm, diaEmBrasilia } from '../../../lib/faltosos/dias.js';
-import { pendentesDe, feitosDaSemana, gruposDaSemana, resultadoTexto, motivoDe } from '../../../lib/faltosos/metaProfessor.js';
+import { pendentesDe, feitosDaSemana, inicioDosFeitos, gruposDaSemana, resultadoTexto, motivoDe } from '../../../lib/faltosos/metaProfessor.js';
 import { AgoraFalta } from './AgoraFalta.jsx';
 import { FilaFaltosos } from './FilaFaltosos.jsx';
 import { AgendaDoProfessor } from './AgendaDoProfessor.jsx';
@@ -16,7 +16,7 @@ const COR_RESULTADO = { vai_voltar: 'text-emerald-700 dark:text-emerald-300', qu
 const dataDe = (v) => (v?.toDate ? v.toDate() : v);
 
 export function ProfessorMetaScreen({
-  now, live, saudacao, nomeVisto, gestorVendo, professorLigado, ultimaImportacao, marcos,
+  now, live, saudacao, nomeVisto, gestorVendo, professorLigado, ultimaImportacao, ultimaContaCatraca = null, marcos,
   estados, leadsById, aulas, onRegistrar, onJaVoltou, zapOn = false, seletor = null,
 }) {
   const hojeDia = hojeEmBrasilia(now);
@@ -31,7 +31,10 @@ export function ProfessorMetaScreen({
     const ordem = pendentesDe(estados, hojeDia, (id) => leadsById.get(id)?.name || '');
     return [...ordem.filter((d) => !pulados.includes(d.id)), ...ordem.filter((d) => pulados.includes(d.id))];
   }, [estados, hojeDia, leadsById, pulados]);
-  const feitos = useMemo(() => feitosDaSemana(estados, ultimaImportacao?.importadoEm), [estados, ultimaImportacao]);
+  const feitos = useMemo(
+    () => feitosDaSemana(estados, inicioDosFeitos({ ultimaImportacao, ultimaContaCatraca }, hojeDia)),
+    [estados, ultimaImportacao, ultimaContaCatraca, hojeDia],
+  );
   // O Agora só muda por ação da pessoa: sem escolha (ou com o aluno já feito), fixa o primeiro da ordem.
   // Ajuste de estado no render, para a ordem mudar depois (nomes que chegam, nova leitura) sem trocar o Agora.
   if (pendentes[0] && !pendentes.some((d) => d.id === agoraId)) setAgoraId(pendentes[0].id);
@@ -49,7 +52,9 @@ export function ProfessorMetaScreen({
 
   const total = pendentes.length + feitos.length;
   const titulo = gestorVendo ? `Meta diária de ${nomeVisto}` : `${saudacao}, ${nomeVisto}`;
-  const linhaImport = ultimaImportacao?.dataFaltantes
+  const linhaImport = ultimaContaCatraca
+    ? 'Faltosos pela catraca, contados todo dia às 6h.'
+    : ultimaImportacao?.dataFaltantes
     ? `Faltosos da semana, da importação de ${diaDaSemana(ultimaImportacao.dataFaltantes)}, ${ddmm(ultimaImportacao.dataFaltantes)}.`
     : 'Sua lista de faltosos aparece aqui depois da primeira importação.';
   const ultimoContato = (d) => (d.tarefa?.canal

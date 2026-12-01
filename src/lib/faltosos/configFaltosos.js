@@ -55,6 +55,10 @@ export function normalizarConfigFaltosos(raw) {
     janelaUrgenteDias: normalizarJanelaUrgente(d.janelaUrgenteDias),
     professorLinks: normalizarProfessorLinks(d.professorLinks),
     ultimaImportacao: normalizarUltimaImportacao(d.ultimaImportacao),
+    // O dia da última conta diária pela catraca (api/_faltososDiario.js). Com
+    // ele, a academia está no modo catraca: as telas trocam a importação pela
+    // conta do dia.
+    ultimaContaCatraca: diaOuNull(d.ultimaContaCatraca),
   };
 }
 

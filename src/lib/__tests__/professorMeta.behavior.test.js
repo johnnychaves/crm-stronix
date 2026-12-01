@@ -135,6 +135,28 @@ describe('Meta do professor', () => {
   });
 });
 
+describe('Meta do professor no modo catraca', () => {
+  // Sexta, 27/11: a semana começou na segunda, 23/11, à meia-noite de Brasília.
+  const feita = (id, quando) => est(id, '2026-10-21', {
+    tarefa: { ...est(id, '2026-10-21').tarefa, status: 'feita', resultado: 'respondeu', feitaEm: new Date(quando) },
+  });
+  const estados = [feita('a', '2026-11-23T10:00:00Z'), feita('b', '2026-11-22T23:00:00Z')];
+
+  it('os feitos contam desde a segunda, e a linha fala da catraca', async () => {
+    await montar({ estados, ultimaImportacao: { dataFaltantes: '2026-11-25', importadoEm: new Date('2026-11-25T12:00:00Z') }, ultimaContaCatraca: '2026-11-27' });
+    expect(document.body.textContent).toContain('Faltosos pela catraca, contados todo dia às 6h.');
+    const sec = [...document.querySelectorAll('section')].find((s) => s.textContent.includes('Feitos nesta semana'));
+    expect(sec.textContent).toContain('Marina Albuquerque');
+    expect(sec.textContent).not.toContain('Rodrigo Saldanha');
+  });
+
+  it('fora dele, os feitos contam da última importação', async () => {
+    await montar({ estados, ultimaImportacao: { dataFaltantes: '2026-11-25', importadoEm: new Date('2026-11-25T12:00:00Z') } });
+    const sec = [...document.querySelectorAll('section')].find((s) => s.textContent.includes('Feitos nesta semana'));
+    expect(sec.textContent).toContain('Nenhum ainda.');
+  });
+});
+
 describe('RegistrarContatoDialog', () => {
   it('o balão grava canal, resultado e observação', async () => {
     const onConfirm = vi.fn(() => Promise.resolve());

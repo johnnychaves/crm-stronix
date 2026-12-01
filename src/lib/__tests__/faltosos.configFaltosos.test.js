@@ -12,7 +12,7 @@ import * as ligacaoProfessores from '../faltosos/ligacaoProfessores.js';
 describe('o padrão', () => {
   it('doc ausente: marcos 7, 14, 30 e 60, urgente em 90 dias, sem ligação e sem importação', () => {
     expect(CONFIG_FALTOSOS_PADRAO).toEqual({
-      marcos: [7, 14, 30, 60], janelaUrgenteDias: 90, professorLinks: [], ultimaImportacao: null,
+      marcos: [7, 14, 30, 60], janelaUrgenteDias: 90, professorLinks: [], ultimaImportacao: null, ultimaContaCatraca: null,
     });
     expect(Object.isFrozen(CONFIG_FALTOSOS_PADRAO)).toBe(true);
     expect(normalizarConfigFaltosos(undefined)).toEqual(CONFIG_FALTOSOS_PADRAO);
@@ -42,7 +42,14 @@ describe('normalizarConfigFaltosos', () => {
         id: 'f2026-10-06', dataFaltantes: '2026-10-06', dataFaltantesAnterior: null, periodoPresencas: null,
         ultimoDiaPresencas: null, importadoEm: null, importadoPorNome: '',
       },
+      ultimaContaCatraca: null,
     });
+  });
+
+  it('ultimaContaCatraca: dia válido, senão null', () => {
+    expect(normalizarConfigFaltosos({ ultimaContaCatraca: '2026-12-02' }).ultimaContaCatraca).toBe('2026-12-02');
+    expect(normalizarConfigFaltosos({ ultimaContaCatraca: '2026-02-31' }).ultimaContaCatraca).toBeNull();
+    expect(normalizarConfigFaltosos({ ultimaContaCatraca: 7 }).ultimaContaCatraca).toBeNull();
   });
 
   it('ler de novo o que já foi lido dá o mesmo', () => {

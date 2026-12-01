@@ -5,7 +5,7 @@ import { appId, CONFIG_PATH, CONFIG_FALTOSOS_ID, FALTOSOS_PATH, LEADS_PATH } fro
 import { chunk } from '../../lib/operacional/queries.js';
 import { useRegistroDaImportacao } from '../../hooks/useRegistroDaImportacao.js';
 import { configDasTelas } from '../../lib/faltosos/configFaltosos.js';
-import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
+import { ddmm, hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { importaFaltosos, lembreteExportacao, resumoDaUltimaImportacao } from '../../lib/faltosos/abaFaltosos.js';
 import {
   MARCOS_MAX, adicionarMarco, removerMarco, validarJanelaUrgente, trocarLigacaoProfessor,
@@ -65,7 +65,11 @@ function useSemProfessor({ db, enabled, releitura }) {
 //   professor do cadastro ligado a ele, para trocar. A lista só cresce pela
 //   importação.
 //
-// Tudo vale a partir da próxima importação. Os alunos já importados ficam com
+// Modo catraca (ultimaContaCatraca na configuração, gravado pela conta diária
+// de api/_faltososDiario.js): a importação, o como exportar, os professores da
+// Next Fit e os não achados saem, porque o professor vem do cadastro.
+//
+// Tudo vale a partir da próxima importação (ou conta). Os alunos já importados ficam com
 // o professor, o marco e o urgente que tinham até lá.
 //
 // Quem vê: o gestor, com o módulo ligado (importaFaltosos, pelo appUser que a
@@ -80,16 +84,19 @@ function useSemProfessor({ db, enabled, releitura }) {
 export function FaltososPanel({ db, appUser }) {
   const toast = useToast();
   const { professores, faltosos } = useGeneralConfig();
-  const { marcos, janelaUrgenteDias, professorLinks, ultimaImportacao, pronta, erro } = configDasTelas(faltosos);
+  const {
+    marcos, janelaUrgenteDias, professorLinks, ultimaImportacao, ultimaContaCatraca = null, pronta, erro,
+  } = configDasTelas(faltosos);
+  const catraca = Boolean(ultimaContaCatraca);
   const [novoMarcoAberto, setNovoMarcoAberto] = useState(false);
   const [novoMarco, setNovoMarco] = useState('');
   const [gravando, setGravando] = useState(false);
   const [importando, setImportando] = useState(false);
   const [hojeDia] = useState(() => hojeEmBrasilia());
   const visivel = importaFaltosos(appUser) && pronta && !erro;
-  const registro = useRegistroDaImportacao({ db, id: visivel ? ultimaImportacao?.id : null });
-  const semProfessor = useSemProfessor({ db, enabled: visivel, releitura: ultimaImportacao?.id ?? null });
-  const naoAchados = registro?.naoLigados || [];
+  const registro = useRegistroDaImportacao({ db, id: visivel && !catraca ? ultimaImportacao?.id : null });
+  const semProfessor = useSemProfessor({ db, enabled: visivel, releitura: ultimaContaCatraca ?? ultimaImportacao?.id ?? null });
+  const naoAchados = catraca ? [] : registro?.naoLigados || [];
 
   if (!importaFaltosos(appUser) || !pronta) return null;
 
@@ -152,7 +159,7 @@ export function FaltososPanel({ db, appUser }) {
     if (r.dias === janelaUrgenteDias) return;
     try {
       await salvar({ janelaUrgenteDias: r.dias });
-      toast.success(`Urgente: contrato terminando em até ${r.dias} ${r.dias === 1 ? 'dia' : 'dias'}. Vale a partir da próxima importação.`);
+      toast.success(`Urgente: contrato terminando em até ${r.dias} ${r.dias === 1 ? 'dia' : 'dias'}. ${proxima}`);
     } catch (err) {
       console.error(err);
       toast.error('Não foi possível salvar a janela do urgente.');
@@ -171,6 +178,7 @@ export function FaltososPanel({ db, appUser }) {
   };
 
   const ligacoes = ligacoesEmOrdem(professorLinks);
+  const proxima = catraca ? 'Vale a partir da próxima conta.' : 'Vale a partir da próxima importação.';
   const umDia = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
   const resumo = resumoDaUltimaImportacao(ultimaImportacao);
   const lembrete = lembreteExportacao({ marcos, ultimaImportacao, hojeDia });
@@ -181,13 +189,25 @@ export function FaltososPanel({ db, appUser }) {
         icon={<CalendarX size={16} />}
         iconTone="amber"
         title="Faltosos"
-        hint="A importação das planilhas da Next Fit e as regras da lista de faltosos que ela monta para cada professor."
-        action={(
+        hint={catraca
+          ? 'As regras da lista de faltosos que a catraca monta todo dia para cada professor.'
+          : 'A importação das planilhas da Next Fit e as regras da lista de faltosos que ela monta para cada professor.'}
+        action={catraca ? null : (
           <SettingsBtn kind="primary" icon={<Upload size={13} />} onClick={() => setImportando(true)}>
             Importar planilhas
           </SettingsBtn>
         )}
       >
+        {catraca ? (
+          <section aria-labelledby="faltosos-importacao" className="flex items-start gap-3 px-5 py-4 border-t border-border">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-primary/10 text-primary">
+              <CalendarX size={16} />
+            </span>
+            <h4 id="faltosos-importacao" className="text-[13px] font-semibold self-center">
+              Os faltosos vêm da catraca, todo dia às 6h. Última conta: {ddmm(ultimaContaCatraca)}
+            </h4>
+          </section>
+        ) : (
         <section aria-labelledby="faltosos-importacao" className="flex items-start gap-3 px-5 py-4 border-t border-border">
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-primary/10 text-primary">
             <FileSpreadsheet size={16} />
@@ -202,6 +222,7 @@ export function FaltososPanel({ db, appUser }) {
             </p>
           </div>
         </section>
+        )}
 
         <section aria-labelledby="faltosos-marcos" className="flex flex-col gap-3 px-5 py-4 border-t border-border">
           <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -262,6 +283,7 @@ export function FaltososPanel({ db, appUser }) {
           </div>
         </section>
 
+        {!catraca && (
         <section aria-labelledby="faltosos-professores" className="border-t border-border">
           <div className="px-5 pt-4 pb-2">
             <h4 id="faltosos-professores" className="text-[13px] font-semibold">Professores da Next Fit</h4>
@@ -291,13 +313,16 @@ export function FaltososPanel({ db, appUser }) {
             </ul>
           )}
         </section>
+        )}
 
         {semProfessor.length > 0 && (
           <section aria-labelledby="faltosos-sem-professor" className="border-t border-border">
             <div className="px-5 pt-4 pb-2">
               <h4 id="faltosos-sem-professor" className="text-[13px] font-semibold">Sem professor <span className="num font-normal text-muted-foreground">({semProfessor.length})</span></h4>
               <p className="text-[11.5px] text-muted-foreground mt-0.5 max-w-[460px] text-pretty">
-                Alunos faltando que ficaram sem professor. Ligue o professor da Next Fit em Professores da Next Fit, logo acima.
+                {catraca
+                  ? 'Alunos faltando sem professor ativo no cadastro. Escolha o professor no cadastro do aluno.'
+                  : 'Alunos faltando que ficaram sem professor. Ligue o professor da Next Fit em Professores da Next Fit, logo acima.'}
               </p>
             </div>
             <ul className="flex flex-col">
@@ -329,7 +354,11 @@ export function FaltososPanel({ db, appUser }) {
           </section>
         )}
 
-        <PanelNote>Tudo aqui vale a partir da próxima importação. Os alunos já importados ficam como estão até lá.</PanelNote>
+        <PanelNote>
+          {catraca
+            ? 'Tudo aqui vale a partir da próxima conta, no dia seguinte às 6h.'
+            : 'Tudo aqui vale a partir da próxima importação. Os alunos já importados ficam como estão até lá.'}
+        </PanelNote>
       </SettingsPanel>
 
       <FormDialog

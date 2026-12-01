@@ -48,6 +48,7 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
         gestorVendo={gestorVendo}
         professorLigado={Boolean(professorId)}
         ultimaImportacao={config.ultimaImportacao}
+        ultimaContaCatraca={config.ultimaContaCatraca}
         marcos={config.marcos}
         estados={estados}
         leadsById={leadsById}
