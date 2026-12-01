@@ -7,6 +7,10 @@
 // Desde a Parte B, recebe os sinais da conversa (conversation-signal): o lead
 // escreveu, a equipe enviou.
 //
+// As ações catraca-* (api/_catraca.js) vivem no mesmo endpoint, para não gastar
+// uma função da Vercel: o programa da catraca manda as passagens, o vínculo e o
+// sinal de vida, com a chave ctk_ no cabeçalho x-catraca-key.
+//
 // O GET procura também os menores que têm aquele telefone como responsável
 // (`guardianZapMatchKey`), e o `match` conta o número do responsável como
 // cadastro enquanto ele é o contato do menor.
@@ -25,6 +29,7 @@ import { withSentry } from './_sentry.js';
 import { isTenantAdmin } from './_auth.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
+import { handleCatraca } from './_catraca.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
 import { buildZapCard, buildGuardianCard, buildZapWards } from './_zapCard.js';
@@ -236,6 +241,9 @@ async function handlePost(req, res) {
   // autenticam pela chave do Zap. generate e revoke são do admin logado e seguem exigindo ID token.
   // Ação desconhecida cai no caminho do login e é recusada lá.
   const action = req.body?.action;
+  // As ações catraca-* são do programa da catraca (chave própria, ctk_) e do
+  // gestor da tela de Conexões. Quem as atende é o api/_catraca.js.
+  if (typeof action === 'string' && action.startsWith('catraca-')) return handleCatraca(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);

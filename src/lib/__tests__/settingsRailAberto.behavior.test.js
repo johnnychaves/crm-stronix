@@ -111,7 +111,7 @@ describe('trilho aberto do Stronix 2.0', () => {
     expect(links().map((a) => a.textContent)).toEqual(['Origens1']);
     expect([...nav().querySelectorAll('h3')].map((t) => t.textContent)).toEqual(['CRM']);
     await digitar('conexoes');
-    expect(links().map((a) => a.getAttribute('href'))).toEqual(['/acad/configuracoes/stronizap']);
+    expect(links().map((a) => a.getAttribute('href'))).toEqual(['/acad/configuracoes/stronizap', '/acad/configuracoes/catraca']);
     await digitar('zzz');
     expect(links()).toHaveLength(0);
     expect(nav().textContent).toContain('Nenhuma configuração com esse nome.');
