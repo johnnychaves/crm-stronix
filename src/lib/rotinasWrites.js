@@ -138,7 +138,9 @@ export const saveMarkNote = ({ db, markId, note }) =>
 
 export const undoMark = ({ db, markId }) => deleteDoc(markRef(db, markId));
 
-// "Não mostrar novamente" da apresentação das Rotinas (src/lib/rotinasIntro.js).
+// "Não mostrar novamente" da apresentação das Rotinas (src/lib/rotinasIntro.js)
+// e "já viu" do pop-up do link de indicação (src/lib/linkIndicacaoIntro.js): as
+// duas marcas moram no mesmo mapa, e o introId diz qual delas é.
 // Grava no cadastro da própria pessoa, para valer em qualquer aparelho, pelo
 // mesmo caminho do "já li" do sino (useNotificationsSeen): setDoc com merge,
 // que junta o mapa introsDismissed sem apagar outra apresentação dispensada e
@@ -146,7 +148,9 @@ export const undoMark = ({ db, markId }) => deleteDoc(markRef(db, markId));
 // gestor (isAdmin) e a própria pessoa (cadastro com id igual ao uid) gravarem
 // isso. Conta antiga, com o id do cadastro diferente do uid, é recusada, e a
 // tela avisa que a apresentação pode voltar.
-export async function dismissRotinasIntro({ db, userId }) {
+export async function dismissIntro({ db, userId, introId }) {
   if (!userId) throw new Error('Sem o cadastro de quem dispensou a apresentação.');
-  await setDoc(userRef(db, userId), { [INTROS_DISMISSED_FIELD]: { [ROTINAS_INTRO_ID]: true } }, { merge: true });
+  await setDoc(userRef(db, userId), { [INTROS_DISMISSED_FIELD]: { [introId]: true } }, { merge: true });
 }
+
+export const dismissRotinasIntro = ({ db, userId }) => dismissIntro({ db, userId, introId: ROTINAS_INTRO_ID });
