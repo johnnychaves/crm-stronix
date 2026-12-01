@@ -729,6 +729,7 @@ service cloud.firestore {
           && request.resource.data.vencimento.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
           && request.resource.data.trocasVencimento is list
           && request.resource.data.trocasVencimento.size() == resource.data.get('trocasVencimento', []).size() + 1
+          && request.resource.data.trocasVencimento[0:resource.data.get('trocasVencimento', []).size()] == resource.data.get('trocasVencimento', [])
           && request.resource.data.trocasVencimento[request.resource.data.trocasVencimento.size() - 1].keys().hasOnly(['de', 'para', 'motivo', 'porId', 'porNome', 'em'])
           && request.resource.data.trocasVencimento[request.resource.data.trocasVencimento.size() - 1].keys().hasAll(['de', 'para', 'motivo', 'porId', 'porNome', 'em'])
           && request.resource.data.trocasVencimento[request.resource.data.trocasVencimento.size() - 1].de == resource.data.vencimento
@@ -740,19 +741,26 @@ service cloud.firestore {
       }
       // A parcela cancelada pela renegociação, por quem vende: o cancelamento de
       // sempre com o motivo "Renegociada: …", mais o renegociacaoId e a primeira
-      // parcela nova (renegociadoPara), que termina o lote com o mesmo id.
+      // parcela nova (renegociadoPara), que termina o lote com o mesmo id, lista
+      // esta parcela em renegociadoDe e é do mesmo contrato e do mesmo lead (sem
+      // isso, a parcela podia apontar para si mesma e se cancelar sozinha).
       function tituloRenegociado() {
         return resource.data.status == 'aberto'
+          && resource.data.contratoId is string
           && request.resource.data.status == 'cancelado'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelamento', 'renegociacaoId', 'renegociadoPara'])
           && request.resource.data.cancelamento.keys().hasOnly(['motivo', 'porId', 'porNome', 'em'])
           && request.resource.data.cancelamento.keys().hasAll(['motivo', 'porId', 'porNome', 'em'])
           && request.resource.data.cancelamento.motivo is string
           && request.resource.data.cancelamento.motivo.matches('Renegociada: .+')
+          && request.resource.data.cancelamento.motivo.size() <= 213
           && request.resource.data.cancelamento.em == request.time
           && request.resource.data.renegociacaoId is string
           && request.resource.data.renegociadoPara is string
-          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.renegociadoPara)).data.get('renegociacaoId', null) == request.resource.data.renegociacaoId;
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.renegociadoPara)).data.get('renegociacaoId', null) == request.resource.data.renegociacaoId
+          && id in getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.renegociadoPara)).data.get('renegociadoDe', [])
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.renegociadoPara)).data.contratoId == resource.data.contratoId
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.renegociadoPara)).data.leadId == resource.data.leadId;
       }
       // A descrição da cobrança lançada à mão: obrigatória sem contrato.
       function descricaoOk() {
@@ -771,7 +779,9 @@ service cloud.firestore {
           && request.resource.data.renegociadoDe.size() <= 24
           && request.resource.data.contratoId is string
           && alvo.get('renegociacaoId', null) == request.resource.data.renegociacaoId
-          && alvo.status == 'cancelado';
+          && alvo.status == 'cancelado'
+          && alvo.contratoId == request.resource.data.contratoId
+          && alvo.leadId == request.resource.data.leadId;
       }
 
       allow read: if inTenant(appId) && tenantActive(appId)

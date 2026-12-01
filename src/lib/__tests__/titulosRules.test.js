@@ -333,6 +333,8 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
       '.de == resource.data.vencimento',
       '.para == request.resource.data.vencimento',
       '.motivo.size() <= 200',
+      // Só acrescenta: as trocas de antes ficam como estavam.
+      "request.resource.data.trocasVencimento[0:resource.data.get('trocasVencimento', []).size()] == resource.data.get('trocasVencimento', [])",
     ]) expect(corpo, trecho).toContain(trecho);
     expect(regraDe('update')).toContain('vencimentoTrocado()');
   });
@@ -365,6 +367,45 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
     expect(bloco).toContain('request.resource.data.renegociadoDe.size() <= 24');
     expect(bloco).toContain("alvo.status == 'cancelado'");
     expect(regraDe('update')).toContain('tituloRenegociado()');
+    // "Renegociada: " (13) mais os 200 do motivo, que a gravação confere aparado.
+    expect(corpo).toContain('request.resource.data.cancelamento.motivo.size() <= 213');
+    expect(`Renegociada: ${'x'.repeat(200)}`.length).toBe(213);
+  });
+
+  it('a renegociação real casa com as conferências cruzadas: mesmo contrato, mesmo lead e a nova lista a cancelada', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await renegociar({
+      db: {}, lead, appUser, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    const [nova] = criados();
+    const [cancelada] = atualizacoes();
+    const novaId = nova.path.split('/').pop();
+    // O que tituloRenegociado lê do getAfter da nova e o que novaDaRenegociacao lê da cancelada.
+    expect(cancelada.data.renegociadoPara).toBe(novaId);
+    expect(nova.data.renegociadoDe).toContain('t1');
+    expect(nova.data.contratoId).toBe(entrada.contratoId);
+    expect(nova.data.leadId).toBe(entrada.leadId);
+  });
+
+  it('recusa a parcela cancelada que aponta para si mesma (ou para outra antiga) como renegociada', () => {
+    // Sem as conferências, renegociadoPara = o próprio id passa: o getAfter
+    // lê o próprio título, com o mesmo renegociacaoId. A nova de verdade
+    // lista a cancelada em renegociadoDe e é do mesmo contrato e do mesmo lead.
+    const corpo = funcao('tituloRenegociado');
+    const novaApontada = "getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.renegociadoPara)).data";
+    for (const trecho of [
+      'resource.data.contratoId is string',
+      `id in ${novaApontada}.get('renegociadoDe', [])`,
+      `${novaApontada}.contratoId == resource.data.contratoId`,
+      `${novaApontada}.leadId == resource.data.leadId`,
+    ]) expect(corpo, trecho).toContain(trecho);
+    // E o simétrico: a nova só aponta para uma cancelada do mesmo contrato e lead.
+    const nova = bloco.slice(bloco.indexOf('function novaDaRenegociacao()'), bloco.indexOf('allow read'));
+    for (const trecho of [
+      'alvo.contratoId == request.resource.data.contratoId',
+      'alvo.leadId == request.resource.data.leadId',
+    ]) expect(nova, trecho).toContain(trecho);
   });
 
   it('trocar o vencimento e renegociar são de quem vende, sem o isAdmin', () => {

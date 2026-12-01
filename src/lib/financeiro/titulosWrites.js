@@ -167,7 +167,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       lead,
       appUser,
       tituloId: titulo.id,
-      text: textoDoEstorno({ rotulo: atual.rotulo, valorCentavos: atual.recebimento?.valorCentavos ?? atual.valorCentavos, motivo }),
+      text: textoDoEstorno({ rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo, valorCentavos: atual.recebimento?.valorCentavos ?? atual.valorCentavos, motivo }),
     }));
   });
 }

@@ -250,6 +250,14 @@ describe('desfazerRecebimento', () => {
     expect(m.writes).toHaveLength(0);
   });
 
+  it('na avulsa, a linha do tempo usa a descrição, como o recebimento', async () => {
+    m.store.set(T('a1'), { ...entrada, contratoId: null, rotulo: 'Avulsa', descricao: 'Camiseta', ordem: 1 });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'a1' }, recebimento: pix(24900) });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 'a1' }, motivo: 'engano' });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Recebimento desfeito: Camiseta, R$ 249,00. Motivo: engano.');
+  });
+
   it('recusa o título que não está pago', async () => {
     await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'nao-pago' });
   });
