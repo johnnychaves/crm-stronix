@@ -280,6 +280,24 @@ describe('referral-info', () => {
     const res = await chamar({ action: 'referral-info', slug: ACADEMIA });
     expect(res.body.universal).toBe(false);
   });
+
+  it('traz o logo de fundo escuro, com o logo geral de reserva, e a cor de destaque da academia', async () => {
+    semear(`tenants/${ACADEMIA}`, {
+      displayName: 'Academia Teste', modules: ['indicacao_universal'],
+      settings: { logoUrl: 'https://x/geral.png', logoFundoEscuroUrl: 'https://x/escuro.png', accentColor: '#ea5636' },
+    });
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA });
+    expect(res.body).toMatchObject({ logoUrl: 'https://x/geral.png', logoDarkUrl: 'https://x/escuro.png', accentColor: '#EA5636' });
+    semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: ['indicacao_universal'], settings: { logoUrl: 'https://x/geral.png' } });
+    const sem = await chamar({ action: 'referral-info', slug: ACADEMIA });
+    expect(sem.body).toMatchObject({ logoDarkUrl: 'https://x/geral.png', accentColor: null });
+  });
+
+  it('uma cor inválida gravada não chega à página', async () => {
+    semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: ['indicacao_universal'], settings: { accentColor: 'vermelho' } });
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA });
+    expect(res.body.accentColor).toBeNull();
+  });
 });
 
 describe('referral-signup com o passe', () => {

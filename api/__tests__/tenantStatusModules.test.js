@@ -138,6 +138,26 @@ describe('POST /api/tenant-status: logo para fundo escuro', () => {
   });
 });
 
+describe('POST /api/tenant-status: cor de destaque', () => {
+  it('grava a cor em maiúsculas, com o #', async () => {
+    const res = await enviar({ tenantId: 'stronix-crm-app', settings: { accentColor: ' ea5636 ' } });
+    expect(res.statusCode).toBe(200);
+    expect(gravado().settings).toMatchObject({ accentColor: '#EA5636' });
+  });
+
+  it('aceita vazio para voltar ao padrão', async () => {
+    const res = await enviar({ tenantId: 'stronix-crm-app', settings: { accentColor: '' } });
+    expect(res.statusCode).toBe(200);
+    expect(gravado().settings).toMatchObject({ accentColor: '' });
+  });
+
+  it('recusa uma cor que não é #RRGGBB, sem gravar nada', async () => {
+    const res = await enviar({ tenantId: 'stronix-crm-app', settings: { accentColor: 'vermelho' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toContain('#RRGGBB');
+  });
+});
+
 describe('GET /api/tenant-status: professores e módulos', () => {
   it('leva ao console os professores, fora das vagas, e os módulos', async () => {
     banco.vagas = {
