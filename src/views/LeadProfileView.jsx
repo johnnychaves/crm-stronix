@@ -61,7 +61,7 @@ import { lastRecordOf } from '../lib/lastRecord.js';
 import { ContractsTab } from '../components/profile/contracts/ContractsTab.jsx';
 import { LossReasonModal } from '../modals/LossReasonModal.jsx';
 import { ReactivateLeadModal } from '../modals/ReactivateLeadModal.jsx';
-import { ContractModal } from '../modals/ContractModal.jsx';
+import { LancarContrato } from '../modals/LancarContrato.jsx';
 import { ContractOutcomeModal } from '../modals/ContractOutcomeModal.jsx';
 import { ContractEditModal } from '../modals/ContractEditModal.jsx';
 import { ContractActivateModal } from '../modals/ContractActivateModal.jsx';
@@ -1991,7 +1991,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         />
       )}
       {matriculaOpen && (
-        <ContractModal
+        <LancarContrato
           usersList={usersList}
           lead={lead}
           appUser={appUser}

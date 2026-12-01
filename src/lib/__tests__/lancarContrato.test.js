@@ -160,7 +160,7 @@ describe('faltaParaContinuar', () => {
     expect(falta('valor', { pedeMotivo: false, motivoDe: 'desconto' })).toBeNull();
   });
   it('troca de responsável sem motivo', () => {
-    expect(falta('responsavel', { responsavel: { troca: true, motivo: '  ' } })).toBe('Escreva o motivo da troca de responsável.');
+    expect(falta('responsavel', { responsavel: { troca: true, motivo: '  ' } })).toBe('Escreva o motivo da troca do responsável.');
     expect(falta('responsavel', { responsavel: { troca: true, motivo: 'Atendeu o cliente' } })).toBeNull();
     expect(falta('responsavel', { responsavel: { troca: false, motivo: '' } })).toBeNull();
   });

@@ -33,7 +33,7 @@ import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { FollowUpIcon } from '../components/ui/Badges.jsx';
 import { LeadLink } from '../components/nav/AppLink.jsx';
 import { LossReasonModal } from '../modals/LossReasonModal.jsx';
-import { ContractModal } from '../modals/ContractModal.jsx';
+import { LancarContrato } from '../modals/LancarContrato.jsx';
 import { AlertCircle, ArrowRightLeft, ArrowUpRight, Ban, Check, CheckCircle, SlidersHorizontal, TrendingUp } from 'lucide-react';
 import { FunnelSwitcher, StageBar } from '../components/layout/FunnelSwitcher.jsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover.jsx';
@@ -1715,7 +1715,7 @@ const handleKanbanMouseMove = (e) => {
       )}
 
       {matriculaLead && (
-        <ContractModal
+        <LancarContrato
           usersList={usersList}
           // Card do funil Renovações é renovação. Card do funil Upgrade é
           // renovação quando há contrato vivo (liga ao atual e emenda a

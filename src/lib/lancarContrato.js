@@ -7,6 +7,7 @@
 import { comEntrada, gerarParcelas, problemaDasParcelas, rotulosDasParcelas, somarMeses } from './financeiro/titulos.js';
 import { maskReais } from './financeiro/recebimento.js';
 import { parcelasNoCartao } from './contratosRegras.js';
+import { MOTIVO_OBRIGATORIO } from './vendaResponsavel.js';
 import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from './adicionais.js';
 import { confirmBlockOf } from './contractModalView.js';
 import { lerValorMensal, parseValorBRL } from './format.js';
@@ -95,7 +96,7 @@ export function faltaParaContinuar({ passo, estado = {} } = {}) {
   }
   if (passo === 'responsavel') {
     const r = estado.responsavel;
-    return r?.troca && !String(r.motivo || '').trim() ? 'Escreva o motivo da troca de responsável.' : null;
+    return r?.troca && !String(r.motivo || '').trim() ? MOTIVO_OBRIGATORIO : null;
   }
   if (passo === 'parcelas') return estado.parcelas?.problema || null;
   return null;

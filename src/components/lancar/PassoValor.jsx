@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Info } from 'lucide-react';
 import { DISCOUNT_MODES, DISCOUNT_REASONS } from '../../lib/renewal.js';
 import { fmtBRL } from '../../lib/format.js';
 import { maskReais } from '../../lib/financeiro/recebimento.js';
@@ -14,7 +15,7 @@ import { Switch } from '../ui/switch.jsx';
 // plano, inclusive o valor final.
 const pctTexto = (v) => `${(Math.round((v.discountValue / v.listValue) * 1000) / 10).toLocaleString('pt-BR')}%`;
 
-export function PassoValor({ v, ligado, modo, valor, motivo, onLigar, onModo, onValor, onMotivo }) {
+export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = '', onLigar, onModo, onValor, onMotivo }) {
   const id = useId();
   const resultadoId = `${id}-res`;
   const porcentagem = modo === DISCOUNT_MODES.PERCENT;
@@ -54,6 +55,14 @@ export function PassoValor({ v, ligado, modo, valor, motivo, onLigar, onModo, on
           )}
         </dl>
       </div>
+
+      {/* Quem vende o lead de outra pessoa: a venda vai para a meta do dono (só o consultor vê aqui). */}
+      {avisoResponsavel && (
+        <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13px] leading-snug text-slate-600 dark:bg-white/[0.04] dark:text-slate-300">
+          <Info size={15} className="mt-px flex-none" aria-hidden="true" />
+          <span>{avisoResponsavel}</span>
+        </p>
+      )}
 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
         <div className="min-w-0">

@@ -12,7 +12,7 @@ import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
 import { DISCOUNT_MODES, plansWithSales } from '../lib/renewal.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
-import { responsavelDaVenda } from '../lib/vendaResponsavel.js';
+import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { useGravarLancamento } from '../hooks/useGravarLancamento.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { cn } from '../lib/utils.js';
@@ -24,6 +24,7 @@ import { AdicionalBloco } from './AdicionalBloco.jsx';
 import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
 import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
 import { PassoParcelas } from '../components/lancar/PassoParcelas.jsx';
+import { PassoResponsavel } from '../components/lancar/PassoResponsavel.jsx';
 import { PassoPlano } from '../components/lancar/PassoPlano.jsx';
 import { PassoValor } from '../components/lancar/PassoValor.jsx';
 import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
@@ -37,9 +38,9 @@ import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose`, `db`, `usersList` e `onDone({ stale })`.
 // Plano e contratos vêm de useGeneralConfig.
-const PASSOS_PRONTOS = ['plano', 'inicio', 'valor', 'parcelas']; // a Tarefa 6 acrescenta responsavel
+const PASSOS_PRONTOS = ['plano', 'inicio', 'valor', 'responsavel', 'parcelas']; // passosDe dá o `responsavel` só ao gestor
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
-const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
 const DATAS_VAZIAS = { chave: '', datas: {} };
 
@@ -173,7 +174,14 @@ function LancarContratoGaveta({
 
   // ---- onde está cada passo e o que falta ----
   const estadoDe = (id) => (id === aberto ? 'aberto' : feitos[id] ? 'feito' : 'espera');
+  // O responsável pela venda: o dono do lead, ou quem o gestor escolher, com motivo.
+  const dono = donoDoLead(lead, appUser);
+  const venda = responsavelDaVenda({ lead, appUser, escolhidoId: gestor ? est.responsavelId : null, usersList, motivo: est.motivoTroca });
+  const lista = vendedoresParaResponsavel(usersList);
+  const opcoesResponsavel = dono.id && !lista.some((u) => u.id === dono.id) ? [{ id: dono.id, name: dono.name || 'Responsável pelo lead' }, ...lista] : lista;
+  const avisoDoDono = avisoDaVenda({ lead, appUser });
   const estadoFalta = {
+    responsavel: { troca: venda.troca, motivo: est.motivoTroca },
     plano,
     inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
     descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
@@ -195,6 +203,7 @@ function LancarContratoGaveta({
   const resumoDe = (id) => {
     if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
     if (id === 'inicio') return fmtDate(inicio.startsAt);
+    if (id === 'responsavel') return venda.troca ? `${venda.responsavel.name}, no lugar de ${venda.troca.deNome}` : venda.responsavel.name;
     const desconto = valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
     return valores.linhas.length ? `${desconto}, com ${valores.linhas.map((l) => l.nome).join(', ')}` : desconto;
   };
@@ -214,7 +223,7 @@ function LancarContratoGaveta({
   // ---- fechar: com plano escolhido pede confirmação ----
   const lastFocus = useRef(null);
   // Qualquer coisa escolhida conta; o responsável do gestor (Tarefa 6) entra aqui quando existir.
-  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto);
+  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto || est.responsavelId);
   const dismissDiscard = () => {
     setAskDiscard(false);
     // O foco volta para onde estava, senão ele se perde com o aviso que some.
@@ -243,7 +252,6 @@ function LancarContratoGaveta({
     setSeenFormKey(formKey);
     g.limparErro();
   }
-  const venda = responsavelDaVenda({ lead, appUser, escolhidoId: null, usersList, motivo: '' });
   const gravar = (receber) => {
     if (problemaParaGravar || !plano || !inicio.startsAt) return;
     const titulos = totalCentavos > 0
@@ -397,10 +405,22 @@ function LancarContratoGaveta({
                       modo={est.descontoModo || 'percent'}
                       valor={est.descontoValor}
                       motivo={est.motivo}
+                      avisoResponsavel={gestor ? '' : avisoDoDono}
                       onLigar={(ligado) => atualizarValor({ descontoLigado: ligado, descontoModo: ligado ? 'percent' : null, descontoValor: '', motivo: null })}
                       onModo={(descontoModo) => atualizarValor({ descontoModo, descontoValor: '' })}
                       onValor={(descontoValor) => atualizarValor({ descontoValor })}
                       onMotivo={(motivo) => set({ motivo })}
+                    />
+                  )}
+                  {id === 'responsavel' && (
+                    <PassoResponsavel
+                      opcoes={opcoesResponsavel}
+                      valor={est.responsavelId ?? dono.id ?? ''}
+                      troca={venda.troca}
+                      motivo={est.motivoTroca}
+                      aviso={venda.troca ? avisoDaTroca(venda.troca.deNome, venda.responsavel.name) : avisoDoDono}
+                      onEscolher={(escolhido) => set(escolhido === dono.id ? { responsavelId: null, motivoTroca: '' } : { responsavelId: escolhido })}
+                      onMotivo={(motivoTroca) => set({ motivoTroca })}
                     />
                   )}
                   {id === 'parcelas' && (
