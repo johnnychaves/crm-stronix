@@ -220,6 +220,9 @@ export const IMPORTACOES_NEXTFIT_PATH = 'stronix_importacoes_nextfit';
 // O nome com que cada aluno aparece na Next Fit, ligado ao lead. id = nomeChave
 // (src/lib/faltosos/ligacaoAlunos.js). Só o gestor lê e grava.
 export const NEXTFIT_ALUNOS_PATH = 'stronix_nextfit_alunos';
+// Vínculo entre o código do cliente na Next Fit e o aluno. Só o gestor lê, e quem
+// grava é a api/ (api/_catraca.js).
+export const CATRACA_VINCULOS_PATH = 'stronix_catraca_vinculos';
 // Configuração do módulo, um doc dentro de CONFIG_PATH: marcos, janela do
 // urgente, professores da Next Fit e a última importação. Todo membro lê.
 export const CONFIG_FALTOSOS_ID = 'faltosos';

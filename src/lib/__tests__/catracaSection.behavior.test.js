@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+// A tela Configurações → Conexões → Catraca, montada de verdade, com o
+// Firestore falso respondendo tenants/{id} e a lista de quem ficou sem vínculo.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToastContext } from '../../contexts/ToastContext.jsx';
+
+const fs = vi.hoisted(() => ({ tenant: null, vinculos: [] }));
+vi.mock('firebase/firestore', async (original) => {
+  const real = await original();
+  return {
+    ...real,
+    doc: (_db, ...p) => ({ tipo: 'doc', caminho: p.join('/') }),
+    collection: (_db, ...p) => ({ tipo: 'col', caminho: p.join('/') }),
+    where: () => ({}),
+    query: (col) => col,
+    onSnapshot: (ref, ok) => {
+      if (ref.tipo === 'doc') ok({ exists: () => fs.tenant != null, data: () => fs.tenant });
+      else ok({ docs: fs.vinculos.map((v) => ({ id: String(v.id), data: () => v })) });
+      return () => {};
+    },
+  };
+});
+vi.mock('../firebase.js', () => ({
+  appId: 'acad', CATRACA_VINCULOS_PATH: 'stronix_catraca_vinculos', db: {},
+  auth: { currentUser: { getIdToken: async () => 'tok' } },
+}));
+
+const { CatracaSection } = await import('../../views/settings/CatracaSection.jsx');
+const { hojeEmBrasilia } = await import('../faltosos/dias.js');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const LEADS = [{ id: 'l1', name: 'Ana Souza' }, { id: 'l2', name: 'Bia Lima' }];
+const KEY = `ctk_${'a'.repeat(48)}`;
+
+let root = null;
+let chamadas = [];
+async function montar() {
+  const c = document.createElement('div');
+  document.body.appendChild(c);
+  root = createRoot(c);
+  await act(async () => {
+    root.render(h(ToastContext.Provider, { value: toast }, h(CatracaSection, { db: {}, appUser: { tenantId: 'acad' }, leads: LEADS })));
+  });
+}
+const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+const digitar = (input, valor) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, valor);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const minutosAtras = (n) => new Date(Date.now() - n * 60000);
+
+beforeEach(() => {
+  // Segunda, 30/11/2026, meio-dia em Brasília: dentro do horário padrão.
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  vi.setSystemTime(new Date('2026-11-30T15:00:00Z'));
+  fs.tenant = null;
+  fs.vinculos = [];
+  chamadas = [];
+  globalThis.fetch = vi.fn(async (url, opcoes) => {
+    chamadas.push({ url, corpo: JSON.parse(opcoes.body) });
+    return { ok: true, json: async () => ({ ok: true, key: KEY, keyPrefix: KEY.slice(0, 12) }) };
+  });
+  vi.stubGlobal('confirm', () => true);
+});
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('situação e chave', () => {
+  it('sem chave: mostra o estado e o botão de gerar', async () => {
+    await montar();
+    expect(document.body.textContent).toContain('Sem chave');
+    expect(botao('Gerar chave')).toBeTruthy();
+  });
+
+  it('gerar chama a api, mostra a chave uma vez e avisa para copiar', async () => {
+    await montar();
+    await act(async () => { botao('Gerar chave').click(); });
+    expect(chamadas[0]).toEqual({ url: '/api/zap', corpo: { action: 'catraca-generate' } });
+    expect(document.body.textContent).toContain(KEY);
+    expect(document.body.textContent).toContain('Copie agora');
+  });
+
+  it('conectada: mostra a versão, a hora do último sinal e as contagens de hoje', async () => {
+    fs.tenant = { integrations: { catraca: {
+      keyHash: 'h', keyPrefix: 'ctk_aaaaaaaa', lastSeenAt: minutosAtras(1), lastPassAt: minutosAtras(3), version: '0.1.0', unparsed: 0,
+      contagens: { [hojeEmBrasilia()]: { pessoas: 12, semVinculo: 3 } },
+    } } };
+    await montar();
+    const texto = document.body.textContent;
+    expect(texto).toContain('Conectada');
+    expect(texto).toContain('0.1.0');
+    expect(texto).toMatch(/12 pessoas/);
+    expect(texto).toMatch(/3 sem vínculo/);
+  });
+
+  it('sem sinal dentro do horário: avisa em vermelho', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(30) } } };
+    await montar();
+    expect(document.body.textContent).toContain('Sem sinal');
+  });
+
+  it('log não entendido: mostra o aviso do formato', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1), formatChanged: true, unparsed: 14 } } };
+    await montar();
+    expect(document.body.textContent).toContain('Log não entendido');
+    expect(document.body.textContent).toMatch(/14 blocos/);
+  });
+});
+
+describe('horário de funcionamento', () => {
+  it('liga o domingo e salva pela api', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    await montar();
+    expect(botao('Salvar horário').disabled).toBe(true);
+    await act(async () => { botao('Dom').click(); });
+    expect(botao('Salvar horário').disabled).toBe(false);
+    await act(async () => { botao('Salvar horário').click(); });
+    expect(chamadas.at(-1).corpo).toEqual({ action: 'catraca-config', funcionamento: { dias: [0, 1, 2, 3, 4, 5, 6], de: '06:00', ate: '22:00' } });
+  });
+});
+
+describe('quem ficou sem vínculo', () => {
+  it('lista o cliente, busca o aluno pelo nome e liga pela api', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    fs.vinculos = [{ id: 10, nome: 'Ana S.', semVinculo: true, conflito: false }];
+    await montar();
+    expect(document.body.textContent).toContain('Ana S.');
+    const busca = document.querySelector('input[type="search"]');
+    await act(async () => { digitar(busca, 'ana'); });
+    expect(document.body.textContent).toContain('Ana Souza');
+    expect(document.body.textContent).not.toContain('Bia Lima');
+    await act(async () => { botao('Ligar').click(); });
+    expect(chamadas.at(-1).corpo).toEqual({ action: 'catraca-vincular', idCliente: 10, leadId: 'l1' });
+  });
+
+  it('lista vazia explica quando o nome aparece', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    await montar();
+    expect(document.body.textContent).toContain('Quem estiver com contrato valendo e não tiver aluno aparece aqui');
+  });
+
+  it('cliente em conflito diz que mais de um aluno combina', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    fs.vinculos = [{ id: 11, semVinculo: true, conflito: true }];
+    await montar();
+    expect(document.body.textContent).toContain('Mais de um aluno combina');
+    expect(document.body.textContent).toContain('Cliente 11');
+  });
+});

@@ -1,5 +1,5 @@
 import {
-  ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, Dumbbell,
+  ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, DoorOpen, Dumbbell,
   FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, Library, ListChecks, Megaphone,
   PlugZap, Tag, Target, TrendingUp, Trophy, Users, Wrench, XCircle,
 } from 'lucide-react';
@@ -30,6 +30,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   loss: XCircle,
   dores: Frown,
   zap: PlugZap,
+  catraca: DoorOpen,
   transfer: ArrowRightLeft,
   'referral-owners': Handshake,
   import: FileSpreadsheet,
