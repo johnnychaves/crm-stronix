@@ -6,7 +6,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ tenant: null, vinculos: [] }));
+const fs = vi.hoisted(() => ({ tenant: null, vinculos: [], assinaturas: 0, falhaLista: false }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -15,7 +15,9 @@ vi.mock('firebase/firestore', async (original) => {
     collection: (_db, ...p) => ({ tipo: 'col', caminho: p.join('/') }),
     where: () => ({}),
     query: (col) => col,
-    onSnapshot: (ref, ok) => {
+    onSnapshot: (ref, ok, erro) => {
+      fs.assinaturas += 1;
+      if (ref.tipo !== 'doc' && fs.falhaLista) { erro(new Error('negado')); return () => {}; }
       if (ref.tipo === 'doc') ok({ exists: () => fs.tenant != null, data: () => fs.tenant });
       else ok({ docs: fs.vinculos.map((v) => ({ id: String(v.id), data: () => v })) });
       return () => {};
@@ -37,12 +39,12 @@ const KEY = `ctk_${'a'.repeat(48)}`;
 
 let root = null;
 let chamadas = [];
-async function montar() {
+async function montar(props = {}) {
   const c = document.createElement('div');
   document.body.appendChild(c);
   root = createRoot(c);
   await act(async () => {
-    root.render(h(ToastContext.Provider, { value: toast }, h(CatracaSection, { db: {}, appUser: { tenantId: 'acad' }, leads: LEADS })));
+    root.render(h(ToastContext.Provider, { value: toast }, h(CatracaSection, { db: {}, appUser: { tenantId: 'acad' }, leads: LEADS, ...props })));
   });
 }
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
@@ -58,6 +60,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-30T15:00:00Z'));
   fs.tenant = null;
   fs.vinculos = [];
+  fs.assinaturas = 0;
+  fs.falhaLista = false;
   chamadas = [];
   globalThis.fetch = vi.fn(async (url, opcoes) => {
     chamadas.push({ url, corpo: JSON.parse(opcoes.body) });
@@ -137,7 +141,9 @@ describe('quem ficou sem vínculo', () => {
     await act(async () => { digitar(busca, 'ana'); });
     expect(document.body.textContent).toContain('Ana Souza');
     expect(document.body.textContent).not.toContain('Bia Lima');
-    await act(async () => { botao('Ligar').click(); });
+    const ligar = document.querySelector('button[aria-label="Ligar a Ana Souza"]');
+    expect(ligar?.textContent.trim()).toBe('Ligar');
+    await act(async () => { ligar.click(); });
     expect(chamadas.at(-1).corpo).toEqual({ action: 'catraca-vincular', idCliente: 10, leadId: 'l1' });
   });
 
@@ -153,5 +159,27 @@ describe('quem ficou sem vínculo', () => {
     await montar();
     expect(document.body.textContent).toContain('Mais de um aluno combina');
     expect(document.body.textContent).toContain('Cliente 11');
+  });
+});
+
+describe('portão de ociosidade e erro da lista', () => {
+  it('com listenersActive falso, nenhuma assinatura é aberta', async () => {
+    await montar({ listenersActive: false });
+    expect(fs.assinaturas).toBe(0);
+  });
+
+  it('com listenersActive verdadeiro, assina o documento e a lista', async () => {
+    await montar();
+    expect(fs.assinaturas).toBe(2);
+  });
+
+  it('falha na leitura da lista mostra o aviso, e não a frase de lista vazia', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    fs.falhaLista = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await montar();
+    const alerta = [...document.querySelectorAll('[role="alert"]')].find((n) => n.textContent.includes('clientes sem vínculo'));
+    expect(alerta?.textContent).toContain('Não deu para ler a lista de clientes sem vínculo. Recarregue a página.');
+    expect(document.body.textContent).not.toContain('Quem estiver com contrato valendo e não tiver aluno aparece aqui');
   });
 });

@@ -73,7 +73,7 @@ function LinhaSemVinculo({ cliente, leads, ocupado, onLigar }) {
           {achados.map((l) => (
             <li key={l.id} className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] truncate">{l.name}</span>
-              <SettingsBtn size={34} disabled={ocupado} onClick={() => onLigar(Number(cliente.id), l.id)}>Ligar</SettingsBtn>
+              <SettingsBtn size={34} aria-label={`Ligar a ${l.name}`} disabled={ocupado} onClick={() => onLigar(Number(cliente.id), l.id)}>Ligar</SettingsBtn>
             </li>
           ))}
         </ul>
@@ -82,7 +82,7 @@ function LinhaSemVinculo({ cliente, leads, ocupado, onLigar }) {
   );
 }
 
-function CatracaSection({ db, appUser, leads = [] }) {
+function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
   const toast = useToast();
   const tenantId = appUser?.tenantId;
 
@@ -92,6 +92,8 @@ function CatracaSection({ db, appUser, leads = [] }) {
   // "Sem chave" e ofereceria gerar uma, derrubando a que o programa usa.
   const [falhou, setFalhou] = useState(false);
   const [semVinculo, setSemVinculo] = useState([]);
+  // A leitura da lista falhou: sem isso a tela diria que ninguém ficou sem vínculo.
+  const [falhouLista, setFalhouLista] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [novaChave, setNovaChave] = useState('');
   const [agora, setAgora] = useState(() => new Date());
@@ -103,7 +105,7 @@ function CatracaSection({ db, appUser, leads = [] }) {
   }, []);
 
   useEffect(() => {
-    if (!db || !tenantId) return undefined;
+    if (!db || !tenantId || !listenersActive) return undefined;
     return onSnapshot(
       doc(db, 'tenants', tenantId),
       (snap) => {
@@ -113,16 +115,16 @@ function CatracaSection({ db, appUser, leads = [] }) {
       },
       (err) => { console.error('catraca integration', err); setFalhou(true); setLido(true); },
     );
-  }, [db, tenantId]);
+  }, [db, tenantId, listenersActive]);
 
   useEffect(() => {
-    if (!db) return undefined;
+    if (!db || !listenersActive) return undefined;
     return onSnapshot(
       query(collection(db, 'artifacts', appId, 'public', 'data', CATRACA_VINCULOS_PATH), where('semVinculo', '==', true)),
-      (snap) => setSemVinculo(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      (err) => console.error('catraca vinculos', err),
+      (snap) => { setSemVinculo(snap.docs.map((d) => ({ id: d.id, ...d.data() }))); setFalhouLista(false); },
+      (err) => { console.error('catraca vinculos', err); setFalhouLista(true); },
     );
-  }, [db]);
+  }, [db, listenersActive]);
 
   const estado = catracaEstado(integracao, agora);
   const contagem = contagemDoDia(integracao, hojeEmBrasilia(agora));
@@ -319,7 +321,11 @@ function CatracaSection({ db, appUser, leads = [] }) {
         title="Clientes sem vínculo"
         hint="Clientes da Next Fit com contrato valendo que o Stronilead não conseguiu ligar a um aluno pelo CPF nem pelo nome. Ligue à mão."
       >
-        {semVinculo.length === 0 ? (
+        {falhouLista ? (
+          <p role="alert" className="px-5 pb-5 text-[12.5px] text-rose-600 dark:text-rose-400">
+            Não deu para ler a lista de clientes sem vínculo. Recarregue a página.
+          </p>
+        ) : semVinculo.length === 0 ? (
           <p className="px-5 pb-5 text-[12.5px] text-muted-foreground">
             Quem estiver com contrato valendo e não tiver aluno aparece aqui depois que o programa enviar a lista de clientes.
           </p>

@@ -253,7 +253,7 @@ function SettingsView({
           <ZapIntegrationSection db={db} appUser={appUser} />
         )}
         {secao === 'catraca' && (
-          <CatracaSection db={db} appUser={appUser} leads={leads} />
+          <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={listenersActive !== false} />
         )}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">
