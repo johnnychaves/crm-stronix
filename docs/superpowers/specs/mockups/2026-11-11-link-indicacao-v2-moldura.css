@@ -1,0 +1,38 @@
+/* Moldura compartilhada pelos mockups D e E do link de indicação (rodada 2).
+   Só a barra de estados e o celular. O desenho de cada opção mora no HTML dela. */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  font-family: 'Geist', 'Inter', system-ui, sans-serif;
+  background: #E4E8F3;
+  min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bar {
+  position: sticky; top: 0; z-index: 30; width: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px;
+  padding: 10px 12px; background: #fff; border-bottom: 1px solid #DDE2EE; color: #121830;
+  font: 500 13px/1 'Geist', system-ui, sans-serif;
+}
+.bar b { font: 700 13px/1 'Space Grotesk', system-ui, sans-serif; margin-right: 6px; }
+.bar button {
+  font: 500 13px/1 'Geist', system-ui, sans-serif; padding: 8px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #C5CCE0; background: #fff; color: #121830;
+}
+.bar button[aria-current='true'] { background: #121830; color: #fff; border-color: #121830; }
+
+.phone {
+  margin: 18px auto 28px; width: 390px; max-width: calc(100vw - 16px);
+  height: min(800px, calc(100vh - 96px)); min-height: 560px;
+  border-radius: 38px; background: #05060A; padding: 9px;
+  box-shadow: 0 30px 60px -24px rgba(16, 21, 40, .5);
+}
+.screen {
+  position: relative; height: 100%; border-radius: 30px; overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain; background: var(--bg); color: var(--fg);
+}

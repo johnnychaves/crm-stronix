@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link de indicação, opção C: passe e gaveta</title>
+<link rel="stylesheet" href="2026-11-11-link-indicacao-base.css">
+<style>
+  .hero-cta { margin-top: 26px; }
+  .hero-cta .btn { margin-top: 0; }
+  .sheet .btn { margin-top: 16px; }
+  .sheet .alert { margin-top: 12px; }
+</style>
+</head>
+<body data-default="inicio">
+
+<div class="bar">
+  <b>C. Passe e gaveta</b>
+  <button data-state-btn="inicio">Início</button>
+  <button data-state-btn="sheet-id">Seus dados</button>
+  <button data-state-btn="sheet-erro">Dados não conferem</button>
+  <button data-state-btn="sheet-indicar">Seu amigo</button>
+  <button data-state-btn="enviado">Enviado</button>
+</div>
+
+<div class="phone"><div class="screen">
+
+<main class="pg">
+  <div class="gym">
+    <div class="gym-logo" aria-hidden="true">S</div>
+    <div class="gym-name">STRONIX Academia</div>
+  </div>
+
+  <h1 data-show="inicio sheet-id sheet-erro sheet-indicar">Traga um amigo para treinar com a gente.</h1>
+  <h1 data-show="enviado">Indicação enviada, Maria.</h1>
+
+  <!-- passe em branco: a página inteira é o convite -->
+  <div class="pass" data-show="inicio sheet-id sheet-erro sheet-indicar">
+    <div class="pass-in">
+      <div class="pass-main">
+        <p class="pass-kicker">Passe de visita</p>
+        <p class="pass-name empty">Para quem?</p>
+        <p class="pass-note">Você indica, a equipe chama seu amigo no WhatsApp e combina a primeira visita.</p>
+      </div>
+      <div class="pass-stub"><span>Indicação sua</span><span>STRONIX Academia</span></div>
+    </div>
+  </div>
+
+  <!-- passe preenchido -->
+  <div class="pass enter" data-show="enviado">
+    <div class="pass-in">
+      <div class="pass-main">
+        <p class="pass-kicker">Passe de visita</p>
+        <p class="pass-name" data-friend-out>Pedro</p>
+        <p class="pass-note">A equipe chama no WhatsApp para combinar a primeira visita.</p>
+      </div>
+      <div class="pass-stub"><span>Indicação de Maria</span><span>STRONIX Academia</span></div>
+    </div>
+  </div>
+
+  <div class="hero-cta" data-show="inicio sheet-id sheet-erro sheet-indicar">
+    <button class="btn" type="button" data-go="sheet-id">Indicar um amigo</button>
+    <p class="hint">Leva menos de um minuto. Você confirma que é aluno e deixa o contato do seu amigo.</p>
+  </div>
+
+  <div class="hero-cta" data-show="enviado">
+    <button class="btn" type="button" data-go="sheet-indicar">Indicar outro amigo</button>
+    <button class="btn btn-2" type="button" data-go="inicio">Terminar</button>
+  </div>
+
+  <p class="foot" data-show="inicio sheet-id sheet-erro sheet-indicar">Tem dúvida ou não é aluno ativo? Fale com a recepção.</p>
+  <p class="foot" data-show="enviado">Pode fechar esta página.</p>
+</main>
+
+<!-- gaveta de baixo -->
+<div data-show="sheet-id sheet-erro sheet-indicar">
+  <div class="scrim" data-go="inicio" aria-hidden="true"></div>
+
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t" data-show="sheet-id sheet-erro">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h2 id="sheet-t">Primeiro, quem é você?</h2>
+    <form class="form" autocomplete="off" onsubmit="return false">
+      <div class="field">
+        <label for="cpf">Seu CPF</label>
+        <input id="cpf" type="text" inputmode="numeric" data-mask="cpf" placeholder="000.000.000-00" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="nasc">Sua data de nascimento</label>
+        <input id="nasc" type="text" inputmode="numeric" data-mask="date" placeholder="dd/mm/aaaa" autocomplete="off">
+      </div>
+      <p class="hint">Usamos só para achar o seu cadastro de aluno.</p>
+      <div class="alert" role="alert" data-show="sheet-erro">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.</span>
+      </div>
+      <button class="btn" type="button" data-go="sheet-indicar">Continuar</button>
+    </form>
+    <p class="sheet-close"><button class="link" type="button" data-go="inicio">Cancelar</button></p>
+  </section>
+
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t2" data-show="sheet-indicar">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h2 id="sheet-t2">Oi, Maria. Quem você quer indicar?</h2>
+    <form class="form" autocomplete="off" onsubmit="return false">
+      <div class="field">
+        <label for="amigo">Nome do seu amigo</label>
+        <input id="amigo" type="text" data-friend placeholder="Nome e sobrenome" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="zap">WhatsApp do seu amigo</label>
+        <input id="zap" type="tel" inputmode="tel" data-mask="phone" placeholder="(51) 99999-0000" autocomplete="off">
+      </div>
+      <div class="field">
+        <span class="label" id="mod-l">O que seu amigo quer treinar? <span class="opt">(opcional)</span></span>
+        <div class="chips" role="group" aria-labelledby="mod-l">
+          <button class="chip" type="button" aria-pressed="false">Musculação</button>
+          <button class="chip" type="button" aria-pressed="false">Funcional</button>
+          <button class="chip" type="button" aria-pressed="false">Pilates</button>
+          <button class="chip" type="button" aria-pressed="false">Ainda não sei</button>
+        </div>
+      </div>
+      <button class="btn" type="button" data-go="enviado">Indicar amigo</button>
+    </form>
+    <p class="sheet-close"><button class="link" type="button" data-go="sheet-id">Não sou eu</button></p>
+  </section>
+</div>
+
+</div></div>
+
+<script src="2026-11-11-link-indicacao-base.js"></script>
+</body>
+</html>

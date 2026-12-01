@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link de indicação, opção F: passo a passo com o passe se montando</title>
+<link rel="stylesheet" href="2026-11-11-link-indicacao-v2-moldura.css">
+<style>
+  .screen {
+    --bg: #0D0F14; --fg: #F3F5F8; --fg2: #A3ACC0; --card: #171A21; --line: #2B303C;
+    --acc: #FF6A2B; --ink: #121830; --focus: #8CA2FF;
+    --disp: 'Space Grotesk', system-ui, sans-serif; --body: 'Geist', 'Inter', system-ui, sans-serif;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+  .pg { padding: 22px 20px 32px; min-height: 100%; display: flex; flex-direction: column; }
+
+  .gym { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--acc); color: var(--ink); display: grid; place-items: center; font: 700 16px/1 var(--disp); }
+  .gname { font: 700 15px/1 var(--disp); letter-spacing: -.01em; }
+
+  h1 { margin: 22px 0 0; font: 700 30px/1.05 var(--disp); letter-spacing: -.03em; text-wrap: balance; }
+  .hint { margin: 10px 0 0; color: var(--fg2); font-size: 12.5px; line-height: 1.45; }
+  .foot { margin-top: auto; padding-top: 24px; color: var(--fg2); font-size: 12.5px; line-height: 1.45; }
+
+  /* o passe: é também o indicador de progresso, e se preenche a cada passo */
+  .pass { position: relative; margin-top: 18px; color: var(--ink); transform: rotate(-1deg); filter: drop-shadow(0 14px 18px rgba(255, 106, 43, .22)); }
+  .pass-in { background: var(--acc); border-radius: 18px; }
+  .pass-main { padding: 14px 18px 16px; }
+  .pass-k { margin: 0; font-size: 12.5px; font-weight: 600; }
+  .pass-name { margin: 2px 0 0; font: 700 38px/1.05 var(--disp); letter-spacing: -.03em; word-break: break-word; }
+  .pass-name.empty { font-weight: 500; opacity: .5; }
+  .pass-line { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; font-weight: 600; min-height: 20px; }
+  .pass-line .off { font-weight: 500; opacity: .55; }
+  .pass-stub { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 10px 18px 12px; border-top: 2px dashed rgba(18, 24, 48, .45); font-size: 12.5px; font-weight: 600; }
+  .pass-stub::before, .pass-stub::after { content: ''; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); }
+  .pass-stub::before { left: -12px; }
+  .pass-stub::after { right: -12px; }
+  .pass.big .pass-name { font-size: 50px; }
+  @keyframes stamp { from { opacity: 0; transform: translateY(-18px) rotate(-8deg) scale(.96); } to { opacity: 1; transform: translateY(0) rotate(-1deg) scale(1); } }
+  .pass.enter { animation: stamp .42s cubic-bezier(.2, .8, .2, 1) both; }
+  @media (prefers-reduced-motion: reduce) { .pass.enter { animation: none; } }
+
+  /* os passos: um aberto, o feito vira resumo, os de baixo esperam */
+  .steps { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .step { border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; }
+  .step-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .dot { width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 1.5px solid var(--line); color: var(--fg2); font: 700 13px/1 var(--disp); }
+  .step-q { display: none; font: 700 21px/1.15 var(--disp); letter-spacing: -.02em; }
+  .step-l { font: 600 15px/1.2 var(--disp); }
+  .step-sum { margin-left: auto; display: none; align-items: center; gap: 12px; color: var(--fg2); font-size: 13.5px; min-width: 0; }
+  .step-sum b { color: var(--fg); font-weight: 600; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-body { display: none; padding: 0 14px 16px; }
+  .step[data-status='active'] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+  .step[data-status='active'] .dot { background: var(--acc); border-color: var(--acc); color: var(--ink); }
+  .step[data-status='active'] .step-q { display: block; }
+  .step[data-status='active'] .step-l { display: none; }
+  .step[data-status='active'] .step-body { display: block; }
+  .step[data-status='done'] .dot { background: #1B3A2E; border-color: #1B3A2E; color: #5BE3A5; font-size: 0; }
+  .step[data-status='done'] .dot::after { content: '✓'; font-size: 14px; }
+  .step[data-status='done'] .step-sum { display: flex; }
+  .step[data-status='wait'] { opacity: .55; }
+
+  .who { margin-top: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+  .who-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #1B3A2E; color: #5BE3A5; font-size: 14px; }
+  .who-t { font: 700 15px/1.2 var(--disp); }
+  .who-s { font-size: 12.5px; color: #7FD9B1; margin-top: 2px; }
+  .who .link { margin-left: auto; }
+
+  .emb {
+    width: 100%; margin-top: 12px; background: transparent; border: 0; border-bottom: 1.5px solid var(--line); border-radius: 0; outline: none;
+    color: var(--fg); font: 600 26px/1.3 var(--disp); letter-spacing: .02em; font-variant-numeric: tabular-nums; padding: 2px 0 8px;
+  }
+  .emb.cpf { letter-spacing: .07em; }
+  .emb::placeholder { color: #4A5163; font-weight: 500; }
+  .emb:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+
+  .alert { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #2A1716; border: 1px solid #5A2A27; color: #FFB9AF; font-size: 13.5px; line-height: 1.45; display: flex; gap: 10px; }
+  .alert svg { flex: none; margin-top: 1px; }
+
+  .btn { width: 100%; height: 54px; margin-top: 16px; border-radius: 14px; border: 0; cursor: pointer; font: 700 17px/1 var(--disp); background: var(--acc); color: var(--ink); }
+  .btn:hover { filter: brightness(1.06); }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1.5px solid var(--line); margin-top: 10px; }
+  .btn[disabled] { background: #3A2A22; color: #8A7A72; cursor: not-allowed; filter: none; }
+  .btn:focus-visible, .link:focus-visible, .chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--fg); font: 600 13px/1.3 var(--body); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  .skip { display: block; margin: 14px auto 0; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { height: 42px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: var(--fg); font: 500 14px/1 var(--body); cursor: pointer; }
+  .chip[aria-pressed='true'] { background: var(--acc); border-color: var(--acc); color: var(--ink); font-weight: 700; }
+
+  .final { margin-top: 0; padding: 16px 16px 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+  .final p { margin: 0; font: 700 21px/1.15 var(--disp); letter-spacing: -.02em; }
+  .final .sub { margin-top: 8px; font: 400 14px/1.45 var(--body); letter-spacing: 0; color: var(--fg2); }
+  .final .btn { margin-top: 16px; }
+
+  /* ---- efeitos: só onde respondem a uma ação ---- */
+  .pass-in { position: relative; }
+
+  /* o passe dá um tranco leve quando entra informação nova */
+  @keyframes tick {
+    0% { transform: rotate(-1deg) translateY(0) scale(1); }
+    40% { transform: rotate(-1.7deg) translateY(-5px) scale(1.018); }
+    100% { transform: rotate(-1deg) translateY(0) scale(1); }
+  }
+  .pass.tick { animation: tick .4s cubic-bezier(.2, .8, .2, 1); }
+
+  /* o carimbo bate no passe ao emitir */
+  .seal {
+    display: none; position: absolute; right: 14px; top: 12px; width: 92px; height: 92px; border-radius: 50%;
+    place-items: center; text-align: center; color: var(--ink); border: 3px solid var(--ink);
+    box-shadow: inset 0 0 0 4px var(--acc), inset 0 0 0 6px var(--ink);
+    font: 700 13px/1 var(--disp); letter-spacing: .12em; transform: rotate(-14deg); opacity: .88; pointer-events: none;
+  }
+  .pass.big .seal { display: grid; animation: seal .5s .38s cubic-bezier(.2, 1.5, .4, 1) both; }
+  .pass.big .pass-main { padding-right: 112px; }
+  @keyframes seal {
+    from { opacity: 0; transform: scale(2.4) rotate(-34deg); }
+    to { opacity: .88; transform: scale(1) rotate(-14deg); }
+  }
+  .pass.big .pass-in { animation: thump .22s .78s ease-out; }
+  @keyframes thump { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(3px) scale(.992); } }
+
+  /* o passo que abre entra de cima, curto */
+  @keyframes open { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+  .step[data-status='active'] .step-body { animation: open .3s cubic-bezier(.2, .8, .2, 1) both; }
+
+  /* o número vira visto com um pulinho */
+  @keyframes pop { 0% { transform: scale(.55); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  .step[data-status='done'] .dot { animation: pop .38s cubic-bezier(.2, 1.4, .4, 1); }
+
+  /* "Maria, aluno confirmado" desliza para dentro */
+  @keyframes slide-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+  .who { animation: slide-in .32s cubic-bezier(.2, .8, .2, 1) both; }
+
+  /* o aviso de erro treme uma vez */
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-3px); } }
+  .alert { animation: shake .42s ease-out; }
+
+  /* toque e foco */
+  .btn, .chip { transition: transform .12s ease, filter .15s ease, background-color .15s ease; }
+  .btn:active:not([disabled]), .chip:active { transform: scale(.97); }
+  .emb { transition: border-color .18s ease; }
+  .emb:focus { border-bottom-color: var(--acc); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .pass.big .seal { opacity: .88; transform: rotate(-14deg); }
+  }
+</style>
+</head>
+<body data-default="s1">
+
+<div class="bar">
+  <b>F. Passo a passo</b>
+  <button data-state-btn="s1">CPF</button>
+  <button data-state-btn="s2">Nascimento</button>
+  <button data-state-btn="erro">Dados não conferem</button>
+  <button data-state-btn="limite">Muitas tentativas</button>
+  <button data-state-btn="s3">Nome do amigo</button>
+  <button data-state-btn="s4">WhatsApp</button>
+  <button data-state-btn="s5">Modalidade</button>
+  <button data-state-btn="s6">Emitir</button>
+  <button data-state-btn="enviado">Enviado</button>
+</div>
+
+<div class="phone"><div class="screen"><main class="pg">
+
+  <div class="gym">
+    <div class="logo" aria-hidden="true">S</div>
+    <div class="gname">STRONIX Academia</div>
+  </div>
+
+  <h1 data-show="s1 s2 erro limite s3 s4 s5 s6">Traga um amigo.</h1>
+  <h1 data-show="enviado">Passe emitido, Maria.</h1>
+
+  <!-- o passe se preenche a cada passo -->
+  <div class="pass" id="pass">
+    <div class="pass-in">
+      <div class="seal" aria-hidden="true">EMITIDO</div>
+      <div class="pass-main">
+        <p class="pass-k">Passe de visita para</p>
+        <p class="pass-name empty" id="p-name">Para quem?</p>
+        <p class="pass-line"><span class="off" id="p-phone">WhatsApp pendente</span><span id="p-mod"></span></p>
+      </div>
+      <div class="pass-stub"><span id="p-by">Indicação sua</span><span>STRONIX Academia</span></div>
+    </div>
+  </div>
+
+  <div class="steps" data-show="s1 s2 erro limite s3 s4 s5 s6">
+
+    <!-- 1 e 2: quem é você -->
+    <section class="step" data-i="0" data-show="s1 s2 erro limite">
+      <div class="step-head">
+        <span class="dot">1</span>
+        <span class="step-q">Qual é o seu CPF?</span>
+        <span class="step-l">Seu CPF</span>
+        <span class="step-sum"><b>•••.•••.•••-25</b><button class="link" type="button" data-go="s1">Editar</button></span>
+      </div>
+      <div class="step-body">
+        <form autocomplete="off" onsubmit="return false">
+          <input class="emb cpf" type="text" inputmode="numeric" data-mask="cpf" placeholder="000.000.000-00" autocomplete="off" aria-label="Seu CPF">
+          <p class="hint">Usamos só para achar o seu cadastro de aluno.</p>
+          <button class="btn" type="button" data-go="s2">Continuar</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="step" data-i="1" data-show="s1 s2 erro limite">
+      <div class="step-head">
+        <span class="dot">2</span>
+        <span class="step-q">E a sua data de nascimento?</span>
+        <span class="step-l">Data de nascimento</span>
+      </div>
+      <div class="step-body">
+        <form autocomplete="off" onsubmit="return false">
+          <input class="emb" type="text" inputmode="numeric" data-mask="date" placeholder="dd/mm/aaaa" autocomplete="off" aria-label="Sua data de nascimento">
+          <div class="alert" role="alert" data-show="erro">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+            <span>Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.</span>
+          </div>
+          <div class="alert" role="alert" data-show="limite">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+            <span>Muitas tentativas. Espere alguns minutos e tente de novo.</span>
+          </div>
+          <button class="btn" type="button" data-go="s3" data-show="s2 erro">Confirmar que sou aluno</button>
+          <button class="btn" type="button" disabled data-show="limite">Confirmar que sou aluno</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- quem é você, resolvido: os passos 1 e 2 viram uma linha -->
+    <div class="who" data-show="s3 s4 s5 s6">
+      <span class="who-dot" aria-hidden="true">✓</span>
+      <div><div class="who-t">Maria</div><div class="who-s">Aluno confirmado</div></div>
+      <button class="link" type="button" data-go="s1">Não sou eu</button>
+    </div>
+
+    <!-- 3: o amigo -->
+    <section class="step" data-i="2">
+      <div class="step-head">
+        <span class="dot">3</span>
+        <span class="step-q">Quem vem treinar com você?</span>
+        <span class="step-l">Nome do amigo</span>
+        <span class="step-sum"><b id="s-name">Pedro Lima</b><button class="link" type="button" data-go="s3">Editar</button></span>
+      </div>
+      <div class="step-body">
+        <form autocomplete="off" onsubmit="return false">
+          <input id="in-name" class="emb" type="text" placeholder="Nome e sobrenome" autocomplete="off" aria-label="Nome do seu amigo">
+          <button class="btn" type="button" data-go="s4">Continuar</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4: o WhatsApp -->
+    <section class="step" data-i="3">
+      <div class="step-head">
+        <span class="dot">4</span>
+        <span class="step-q">Qual o WhatsApp do seu amigo?</span>
+        <span class="step-l">WhatsApp</span>
+        <span class="step-sum"><b id="s-phone">(51) 98765-4321</b><button class="link" type="button" data-go="s4">Editar</button></span>
+      </div>
+      <div class="step-body">
+        <form autocomplete="off" onsubmit="return false">
+          <input id="in-phone" class="emb" type="tel" inputmode="tel" data-mask="phone" placeholder="(51) 99999-0000" autocomplete="off" aria-label="WhatsApp do seu amigo">
+          <p class="hint">A equipe chama nesse número para combinar a primeira visita.</p>
+          <button class="btn" type="button" data-go="s5">Continuar</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 5: a modalidade (opcional) -->
+    <section class="step" data-i="4">
+      <div class="step-head">
+        <span class="dot">5</span>
+        <span class="step-q">O que seu amigo quer treinar?</span>
+        <span class="step-l">Modalidade</span>
+        <span class="step-sum"><b id="s-mod">Sem preferência</b><button class="link" type="button" data-go="s5">Editar</button></span>
+      </div>
+      <div class="step-body">
+        <div class="chips" role="group" aria-label="Modalidade">
+          <button class="chip" type="button" aria-pressed="false">Musculação</button>
+          <button class="chip" type="button" aria-pressed="false">Funcional</button>
+          <button class="chip" type="button" aria-pressed="false">Pilates</button>
+        </div>
+        <button class="btn" type="button" data-go="s6">Continuar</button>
+        <button class="link skip" type="button" data-go="s6">Ainda não sabe? Pular</button>
+      </div>
+    </section>
+
+    <!-- 6: emitir -->
+    <section class="final" data-show="s6">
+      <p>Tudo certo, Maria?</p>
+      <p class="sub">O passe do seu amigo está pronto no alto da tela. Ao emitir, a equipe chama no WhatsApp para combinar a primeira visita.</p>
+      <button class="btn" type="button" data-go="enviado">Emitir passe</button>
+    </section>
+  </div>
+
+  <div data-show="enviado">
+    <button class="btn" type="button" data-go="s3" style="margin-top:30px">Indicar outro amigo</button>
+    <button class="btn ghost" type="button" data-go="s1">Terminar</button>
+    <p class="foot">Pode fechar esta página.</p>
+  </div>
+
+  <p class="foot" data-show="s1 s2 erro limite s3 s4 s5 s6">Tem dúvida ou não é aluno ativo? Fale com a recepção.</p>
+
+</main></div></div>
+
+<script src="2026-11-11-link-indicacao-base.js"></script>
+<script>
+  // Passos e passe: o mesmo estado da hash decide qual passo está aberto e o que o passe já mostra.
+  (() => {
+    const ORDER = { s1: 0, s2: 1, erro: 1, limite: 1, s3: 2, s4: 3, s5: 4, s6: 5, enviado: 6 };
+    const $ = (s) => document.querySelector(s);
+    const inName = $('#in-name'); const inPhone = $('#in-phone'); const pass = $('#pass');
+    const first = (v) => (v || '').trim().split(/\s+/)[0];
+    const chipOn = () => document.querySelector('.chip[aria-pressed="true"]')?.textContent || '';
+
+    const fillPass = (idx) => {
+      const name = first(inName.value);
+      const pn = $('#p-name');
+      pn.textContent = name || 'Para quem?';
+      pn.classList.toggle('empty', !name);
+      const ph = $('#p-phone');
+      ph.textContent = inPhone.value.trim() || 'WhatsApp pendente';
+      ph.classList.toggle('off', !inPhone.value.trim());
+      $('#p-mod').textContent = chipOn();
+      $('#p-by').textContent = idx >= 2 ? 'Indicação de Maria' : 'Indicação sua';
+      $('#s-name').textContent = inName.value.trim() || 'Pedro Lima';
+      $('#s-phone').textContent = inPhone.value.trim() || '(51) 98765-4321';
+      $('#s-mod').textContent = chipOn() || 'Sem preferência';
+    };
+
+    let painted = false; let prevIdx = 0;
+    const paint = () => {
+      const state = location.hash.slice(1) || 's1';
+      const idx = ORDER[state] ?? 0;
+      // Quem volta a se identificar (ou "Não sou eu") recomeça: o passe do amigo é limpo.
+      if (idx <= 1) {
+        inName.value = ''; inPhone.value = '';
+        document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+      }
+      // Quem salta direto para um passo adiante vê o passe já preenchido com um exemplo.
+      if (idx >= 3 && !inName.value) inName.value = 'Pedro Lima';
+      if (idx >= 4 && !inPhone.value) inPhone.value = '(51) 98765-4321';
+      document.querySelectorAll('.step').forEach((el) => {
+        const i = Number(el.dataset.i);
+        el.dataset.status = i < Math.min(idx, 5) ? 'done' : i === idx ? 'active' : 'wait';
+      });
+      pass.classList.toggle('big', idx === 6);
+      pass.classList.remove('enter', 'tick');
+      void pass.offsetWidth;
+      // O passe cai uma vez ao abrir a página e de novo ao emitir; entre os passos só dá um tranco.
+      if (!painted || idx === 6) pass.classList.add('enter');
+      else if (idx > prevIdx && idx <= 5) pass.classList.add('tick');
+      fillPass(idx);
+      // Depois da primeira pintura, o campo do passo que abriu ganha o foco (sem rolar a tela).
+      if (painted) document.querySelector('.step[data-status="active"] input')?.focus({ preventScroll: true });
+      painted = true; prevIdx = idx;
+    };
+
+    [inName, inPhone].forEach((el) => el.addEventListener('input', () => fillPass(ORDER[location.hash.slice(1) || 's1'] ?? 0)));
+    document.querySelector('.chips').addEventListener('click', () => fillPass(ORDER[location.hash.slice(1) || 's1'] ?? 0));
+    window.addEventListener('hashchange', paint);
+    paint();
+  })();
+</script>
+</body>
+</html>

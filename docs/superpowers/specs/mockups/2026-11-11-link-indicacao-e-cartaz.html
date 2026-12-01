@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link de indicação, opção E: cartaz</title>
+<link rel="stylesheet" href="2026-11-11-link-indicacao-v2-moldura.css">
+<style>
+  .screen {
+    --bg: #FF6A2B; --fg: #121830; --btn-bg: #121830; --btn-fg: #F6F7F9; --chalk: #F6F7F9; --ink: #121830;
+    --disp: 'Space Grotesk', system-ui, sans-serif; --body: 'Geist', 'Inter', system-ui, sans-serif;
+    transition: background-color .5s ease, color .5s ease;
+  }
+  /* o único momento de movimento: ao enviar, o cartaz inverte */
+  body[data-state='enviado'] .screen { --bg: #121830; --fg: #F6F7F9; --btn-bg: #FF6A2B; --btn-fg: #121830; }
+  @media (prefers-reduced-motion: reduce) { .screen { transition: none; } }
+  .screen { scrollbar-width: none; }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .pg { padding: 22px 20px 32px; min-height: 100%; display: flex; flex-direction: column; }
+
+  .gym { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--fg); color: var(--bg); display: grid; place-items: center; font: 700 16px/1 var(--disp); }
+  .gname { font: 700 15px/1 var(--disp); letter-spacing: -.01em; }
+
+  h1 { margin: 34px 0 0; font: 700 62px/.92 var(--disp); letter-spacing: -.045em; }
+  .sub { margin: 16px 0 0; font-size: 16px; line-height: 1.45; max-width: 30ch; opacity: .88; }
+  .hint { margin: 12px 0 0; font-size: 13px; line-height: 1.45; opacity: .85; }
+  .foot { margin-top: auto; padding-top: 28px; font-size: 12.5px; line-height: 1.45; opacity: .85; }
+
+  /* campos só com linha: nada de caixa, nada de cartão */
+  .fld { margin-top: 26px; }
+  .fld + .fld { margin-top: 20px; }
+  .fld label, .fld .lab { display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .ul {
+    width: 100%; background: transparent; border: 0; border-bottom: 3px solid var(--fg); border-radius: 0; outline: none;
+    color: var(--fg); font: 700 30px/1.25 var(--disp); letter-spacing: -.02em; font-variant-numeric: tabular-nums; padding: 4px 0 6px;
+  }
+  .ul::placeholder { color: color-mix(in srgb, var(--fg) 42%, transparent); font-weight: 500; }
+  .ul:focus-visible { outline: 3px solid var(--fg); outline-offset: 6px; border-radius: 3px; }
+
+  .alert { margin-top: 20px; padding: 12px 14px; border-radius: 12px; background: var(--ink); color: var(--chalk); font-size: 13.5px; line-height: 1.45; display: flex; gap: 10px; }
+  .alert svg { flex: none; margin-top: 1px; color: #FF6A2B; }
+
+  .btn { width: 100%; height: 60px; margin-top: 24px; border-radius: 14px; border: 0; cursor: pointer; font: 700 18px/1 var(--disp); background: var(--btn-bg); color: var(--btn-fg); }
+  .btn:hover { filter: brightness(1.12); }
+  .btn.ghost { background: transparent; color: var(--fg); border: 2px solid var(--fg); margin-top: 10px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; filter: none; }
+  .btn:focus-visible, .link:focus-visible, .chip:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  .link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--fg); font: 600 14px/1.3 var(--body); text-decoration: underline; text-underline-offset: 3px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip { height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--fg); background: transparent; color: var(--fg); font: 600 14px/1 var(--body); cursor: pointer; }
+  .chip[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
+  .opt { font-weight: 400; opacity: .8; }
+
+  /* passe de giz, só na tela final */
+  .pass { position: relative; margin-top: 28px; transform: rotate(-1.5deg); filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .35)); color: var(--ink); }
+  .pass-in { background: var(--chalk); border-radius: 20px; overflow: visible; }
+  .pass-bar { height: 12px; background: #FF6A2B; border-radius: 20px 20px 0 0; }
+  .pass-main { padding: 16px 20px 22px; }
+  .pass-k { margin: 0; font-size: 13.5px; font-weight: 600; }
+  .pass-name { margin: 6px 0 0; font: 700 52px/1 var(--disp); letter-spacing: -.04em; word-break: break-word; }
+  .pass-note { margin: 10px 0 0; font-size: 14px; line-height: 1.4; max-width: 28ch; }
+  .pass-stub { position: relative; display: flex; justify-content: space-between; gap: 12px; border-top: 2px dashed rgba(18, 24, 48, .4); padding: 14px 20px 16px; font-size: 13px; font-weight: 600; }
+  .pass-stub::before, .pass-stub::after { content: ''; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); }
+  .pass-stub::before { left: -12px; }
+  .pass-stub::after { right: -12px; }
+  @keyframes stamp { from { opacity: 0; transform: translateY(-18px) rotate(-8deg) scale(.96); } to { opacity: 1; transform: translateY(0) rotate(-1.5deg) scale(1); } }
+  .pass.enter { animation: stamp .45s .12s cubic-bezier(.2, .8, .2, 1) both; }
+  @media (prefers-reduced-motion: reduce) { .pass.enter { animation: none; } }
+</style>
+</head>
+<body data-default="identificar">
+
+<div class="bar">
+  <b>E. Cartaz</b>
+  <button data-state-btn="identificar">Seus dados</button>
+  <button data-state-btn="erro">Dados não conferem</button>
+  <button data-state-btn="limite">Muitas tentativas</button>
+  <button data-state-btn="indicar">Seu amigo</button>
+  <button data-state-btn="enviado">Enviado</button>
+</div>
+
+<div class="phone"><div class="screen"><main class="pg">
+
+  <div class="gym">
+    <div class="logo" aria-hidden="true">S</div>
+    <div class="gname">STRONIX Academia</div>
+  </div>
+
+  <!-- 1. seus dados -->
+  <section data-show="identificar erro limite">
+    <h1>Traga<br>um amigo.</h1>
+    <p class="sub">Confirme que você é aluno e diga quem vem treinar com você.</p>
+
+    <form autocomplete="off" onsubmit="return false">
+      <div class="fld">
+        <label for="cpf">Seu CPF</label>
+        <input id="cpf" class="ul" type="text" inputmode="numeric" data-mask="cpf" placeholder="000.000.000-00" autocomplete="off">
+      </div>
+      <div class="fld">
+        <label for="nasc">Sua data de nascimento</label>
+        <input id="nasc" class="ul" type="text" inputmode="numeric" data-mask="date" placeholder="dd/mm/aaaa" autocomplete="off">
+      </div>
+      <p class="hint">Usamos só para achar o seu cadastro de aluno.</p>
+
+      <div class="alert" role="alert" data-show="erro">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.</span>
+      </div>
+      <div class="alert" role="alert" data-show="limite">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>Muitas tentativas. Espere alguns minutos e tente de novo.</span>
+      </div>
+
+      <button class="btn" type="button" data-go="indicar" data-show="identificar erro">Continuar</button>
+      <button class="btn" type="button" disabled data-show="limite">Continuar</button>
+    </form>
+    <p class="foot">Tem dúvida ou não é aluno ativo? Fale com a recepção.</p>
+  </section>
+
+  <!-- 2. seu amigo -->
+  <section data-show="indicar">
+    <h1>Oi,<br>Maria.</h1>
+    <p class="sub">Quem vem treinar com você? <button class="link" type="button" data-go="identificar">Não sou eu</button></p>
+
+    <form autocomplete="off" onsubmit="return false">
+      <div class="fld">
+        <label for="amigo">Nome do seu amigo</label>
+        <input id="amigo" class="ul" type="text" data-friend placeholder="Nome e sobrenome" autocomplete="off">
+      </div>
+      <div class="fld">
+        <label for="zap">WhatsApp do seu amigo</label>
+        <input id="zap" class="ul" type="tel" inputmode="tel" data-mask="phone" placeholder="(51) 99999-0000" autocomplete="off">
+      </div>
+      <div class="fld">
+        <span class="lab" id="mod-l">O que seu amigo quer treinar? <span class="opt">(opcional)</span></span>
+        <div class="chips" role="group" aria-labelledby="mod-l">
+          <button class="chip" type="button" aria-pressed="false">Musculação</button>
+          <button class="chip" type="button" aria-pressed="false">Funcional</button>
+          <button class="chip" type="button" aria-pressed="false">Pilates</button>
+          <button class="chip" type="button" aria-pressed="false">Ainda não sei</button>
+        </div>
+      </div>
+      <button class="btn" type="button" data-go="enviado">Indicar amigo</button>
+      <p class="hint">A equipe da STRONIX Academia chama no WhatsApp para combinar a primeira visita.</p>
+    </form>
+  </section>
+
+  <!-- 3. enviado: o cartaz inverte -->
+  <section data-show="enviado">
+    <h1>Indicação<br>enviada.</h1>
+    <div class="pass enter">
+      <div class="pass-in">
+        <div class="pass-bar" aria-hidden="true"></div>
+        <div class="pass-main">
+          <p class="pass-k">Passe de visita</p>
+          <p class="pass-name" data-friend-out>Pedro</p>
+          <p class="pass-note">A equipe chama no WhatsApp e combina a primeira visita.</p>
+        </div>
+        <div class="pass-stub"><span>Indicação de Maria</span><span>STRONIX Academia</span></div>
+      </div>
+    </div>
+    <button class="btn" type="button" data-go="indicar" style="margin-top:32px">Indicar outro amigo</button>
+    <button class="btn ghost" type="button" data-go="identificar">Terminar</button>
+    <p class="foot">Pode fechar esta página.</p>
+  </section>
+
+</main></div></div>
+
+<script src="2026-11-11-link-indicacao-base.js"></script>
+</body>
+</html>

@@ -136,6 +136,7 @@ import { GymProfileTab } from './views/settings/GymProfileTab.jsx';
 import { PlanInvoicesTab } from './views/settings/PlanInvoicesTab.jsx';
 import { PersonaMenu } from './components/layout/PersonaMenu.jsx';
 import { GlobalSearch } from './components/layout/GlobalSearch.jsx';
+import { UniversalReferralLinkButton } from './components/layout/UniversalReferralLinkButton.jsx';
 import { SuperAdminView } from './views/superadmin/SuperAdminView.jsx';
 import { SuperConsole } from './views/console/SuperConsole.jsx';
 import { SupportCenterModal } from './modals/SupportCenterModal.jsx';
@@ -1887,13 +1888,17 @@ useEffect(() => {
           )}
           <div className="flex items-center gap-2 md:gap-3">
             {!appUser.superAdminOnly && can(appUser, ACTIONS.LEAD_CRIAR) && (
-              <div className="hidden sm:flex items-center mr-1">
+              <div className="hidden sm:flex items-center gap-3 mr-1">
                 <button
                   onClick={() => setIsAddLeadModalOpen(true)}
                   className="text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap"
                 >
                   Cadastrar lead
                 </button>
+                {/* Copia o link universal de indicação (módulo indicacao_universal). */}
+                <SilentErrorBoundary>
+                  <UniversalReferralLinkButton appUser={appUser} />
+                </SilentErrorBoundary>
               </div>
             )}
             {/* 🎓 e tema saem do header no celular (o sino ocupa o lugar) e
