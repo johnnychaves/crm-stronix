@@ -47,6 +47,18 @@ describe('maskSensitive', () => {
     expect(maskSensitive(null)).toBe(null);
   });
 
+  it('mascara a chave da catraca', () => {
+    const chave = `ctk_${'a1b2'.repeat(12)}`; // 48 hex, formato de generateCatracaKey
+    expect(maskSensitive(`erro com a chave ${chave} invalida`))
+      .toBe('erro com a chave [chave] invalida');
+  });
+
+  it('mascara a chave da catraca inteira mesmo com 11 dígitos seguidos no meio dela', () => {
+    const chave = `ctk_ab12345678901${'cd'.repeat(17)}e`; // 48 hex
+    expect(maskSensitive(`erro com a chave ${chave} invalida`))
+      .toBe('erro com a chave [chave] invalida');
+  });
+
   it('mascara a chave do zap', () => {
     const chave = `szk_${'a1b2'.repeat(12)}`; // 48 hex, formato de generateZapKey
     expect(maskSensitive(`erro com a chave ${chave} invalida`))
@@ -100,6 +112,7 @@ const EMAIL_QUADRATICO = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g;
 // resultado de nenhum e-mail de verdade.
 const PATTERNS_ANTES = [
   [/\bszk_[0-9a-f]{48}\b/g, '[chave]'],
+  [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
   [/\bre_[A-Za-z0-9_]{16,}/g, '[chave]'],
   [/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[cpf]'],
   [EMAIL_QUADRATICO, '[email]'],
