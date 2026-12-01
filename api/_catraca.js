@@ -7,7 +7,7 @@ import { checkRateLimit } from './_rateLimit.js';
 import { refusal, invalidData, scrubbedError } from './_zapLead.js';
 import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
 import { casarClientes, lerClientes, lerRotulos } from './_catracaVinculo.js';
-import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta } from './_catracaPresenca.js';
+import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta, mesclarResumo } from './_catracaPresenca.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { generateCatracaKey } from './_catracaKey.js';
 import { lerConfigDaCatraca } from '../src/lib/catracaIntegration.js';
@@ -215,6 +215,11 @@ function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
       }
     }
     meses.forEach((m, i) => { if (mudados.has(m)) tx.set(presencaRefs[i], docs.get(m), { merge: true }); });
+
+    // O resumo que a Meta diária lê no lead (última presença e os dias das
+    // últimas semanas). Só grava quando muda: dia novo ou hora mais cedo.
+    const resumo = mesclarResumo(leadSnap.data().presenca, passagens);
+    if (resumo.mudou) tx.update(leadRef, { presenca: resumo.resumo });
 
     const volta = estadoSnap.exists ? planejarVolta({ estado: estadoSnap.data(), dias: passagens.map((p) => p.dia), hoje }) : null;
     if (volta) {

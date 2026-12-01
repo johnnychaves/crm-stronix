@@ -269,6 +269,23 @@ describe('catraca-presencas', () => {
   const passagem = (extra = {}) => ({ idCliente: 7, dia: '2026-11-29', hora: '07:04', ...extra });
   const mes = () => ctx.banco.ler(A('stronix_presencas', 'l1_2026-11'));
   const contagens = (dia) => ctx.banco.ler('tenants/acad').integrations.catraca.contagens?.[dia];
+  const lead = () => ctx.banco.ler(A('stronix_leads', 'l1'));
+
+  it('grava o resumo da presença no lead junto com o dia', async () => {
+    semearAluno();
+    await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-11-28', hora: '18:40' }), passagem()] });
+    expect(lead().presenca).toEqual({ ultimoDia: '2026-11-29', ultimaHora: '07:04', dias: ['2026-11-28', '2026-11-29'] });
+    expect(lead().name).toBe('Ana Teste');
+  });
+
+  it('passagem que não muda o resumo não regrava o lead', async () => {
+    semearAluno();
+    await chamar('catraca-presencas', { passagens: [passagem()] });
+    const antes = ctx.banco.gravacoesEm(A('stronix_leads', 'l1'));
+    await chamar('catraca-presencas', { passagens: [passagem({ hora: '09:00' })] });
+    expect(lead().presenca.ultimaHora).toBe('07:04');
+    expect(ctx.banco.gravacoesEm(A('stronix_leads', 'l1'))).toBe(antes);
+  });
 
   it('grava o dia da presença no formato da importação e conta a pessoa', async () => {
     semearAluno();

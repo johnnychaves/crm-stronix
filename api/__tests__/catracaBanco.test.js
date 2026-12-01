@@ -11,6 +11,17 @@ describe('banco falso da catraca', () => {
     const comNull = await b.adminDb.collection('col').where('x', '==', null).get();
     expect(comNull.docs.map((d) => d.id)).toEqual(['com-null']);
   });
+
+  it('o update da transação funde os campos, recusa documento inexistente e conta as gravações por caminho', async () => {
+    const b = criarBanco();
+    b.semear('col/a', { nome: 'Ana', x: 1 });
+    await b.adminDb.runTransaction(async (tx) => { tx.update(b.adminDb.collection('col').doc('a'), { x: 2 }); });
+    expect(b.ler('col/a')).toEqual({ nome: 'Ana', x: 2 });
+    expect(b.gravacoesEm('col/a')).toBe(1);
+    expect(b.gravacoesEm('col/b')).toBe(0);
+    await expect(b.adminDb.runTransaction(async (tx) => { tx.update(b.adminDb.collection('col').doc('b'), { x: 1 }); }))
+      .rejects.toThrow(/NOT_FOUND/);
+  });
 });
 
 describe('FieldValue.delete() no banco falso', () => {
