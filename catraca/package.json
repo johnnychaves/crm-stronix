@@ -1,0 +1,18 @@
+{
+  "name": "stronilead-catraca",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lê as passagens da catraca da Next Fit e envia ao Stronilead.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build:exe": "node build/build-exe.js",
+    "build:spike": "node build/build-exe.js --spike"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

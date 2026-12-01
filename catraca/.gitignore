@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.cache/
+config.json
+estado.json
+estado.json.*
+fila.jsonl
+fila.jsonl.*
+catraca.log*

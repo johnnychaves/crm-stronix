@@ -6,7 +6,7 @@ import react from 'eslint-plugin-react'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'docs']),
+  globalIgnores(['dist', 'docs', 'catraca/dist', 'catraca/.cache']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -39,7 +39,7 @@ export default defineConfig([
     // process, Buffer, fetch, console, etc. Sem isto o no-undef (modo browser)
     // acusava esses globais falsamente e o lint não servia de portão real p/ o
     // backend (ex.: o código de cobrança Asaas).
-    files: ['api/**/*.js', 'scripts/**/*.js'],
+    files: ['api/**/*.js', 'scripts/**/*.js', 'catraca/**/*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
 ])
