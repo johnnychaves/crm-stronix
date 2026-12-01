@@ -1,0 +1,211 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aba Presenças</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Aba Presenças da ficha, refeita com o risco de abandono (02/12/2026).
+   Três propostas (A Ritmo, B Calendário do mês, C 90 dias numa linha), trocadas
+   pelos botões do topo, cada uma com o aluno em risco e o aluno em dia.
+   Dados inventados. Nada daqui vai para o app. */
+:root{--ink:#0E1A40;--ink2:#3B4668;--muted:#6B7493;--faint:#AEB4C8;--line:#E3E6EF;--rule:#EEF0F5;--paper:#F6F7FB;--card:#fff;
+  --cat:#2B59FF;--cat-s:#DCE5FF;--ag:#0F766E;--ag-s:#CCEDE9;--alto:#BE123C;--alto-s:#FFE4E9;--ok:#047857;--ok-s:#D7F2E6}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:400 14px/1.5 Geist,system-ui,sans-serif;padding:24px 16px 80px}
+.wrap{max-width:1040px;margin:0 auto}
+.d,h1,h2,h3{font-family:'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.num{font-variant-numeric:tabular-nums}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:16px;font-size:12.5px;color:var(--muted)}
+.vers button{height:30px;padding:0 12px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font:600 12.5px Geist,sans-serif;cursor:pointer;color:var(--ink)}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.vers .sep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.tag{position:fixed;left:12px;bottom:12px;background:var(--ink);color:#fff;font-size:11.5px;padding:5px 10px;border-radius:999px}
+.ficha{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.fh{display:flex;gap:14px;align-items:center;padding:18px 24px}
+.av{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#E6ECFF;color:var(--cat);font:700 15px 'Space Grotesk',sans-serif}
+.fh h2{font-size:20px;font-weight:700}
+.est{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;background:#EEF2FF;color:#1E3A8A;font-size:12.5px;font-weight:600}
+.pil{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px 0 8px;border-radius:999px;font-size:12.5px;font-weight:700}
+.pil.alto{background:var(--alto-s);color:var(--alto)}
+.abas{display:flex;gap:22px;padding:0 24px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600;overflow-x:auto}
+.abas span{padding:10px 0;color:var(--muted);white-space:nowrap}
+.abas span.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.corpo{padding:28px 24px 32px}
+.lede{font:600 26px/1.25 'Space Grotesk',sans-serif;max-width:30ch}
+.lede em{font-style:normal;color:var(--alto)}
+.lede.okk em{color:var(--ok)}
+.sub{margin-top:8px;color:var(--ink2);max-width:62ch}
+.chart{position:relative;margin-top:30px;height:190px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;align-items:end;padding-bottom:26px;border-bottom:1px solid var(--line)}
+.wk{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:2px;z-index:1}
+.wk .s{display:block;border-radius:4px}
+.wk .c{background:var(--cat)}
+.wk .a{background:var(--ag)}
+.wk.rec .c{background:var(--alto)}
+.wk .n{position:absolute;top:-20px;left:0;right:0;text-align:center;font:600 12px 'Space Grotesk',sans-serif;color:var(--ink2)}
+.wk .l{position:absolute;bottom:-22px;left:0;right:0;text-align:center;font-size:11px;color:var(--muted)}
+.base{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.35;z-index:2}
+.base span{position:absolute;left:0;top:-22px;font-size:11.5px;color:var(--ink);background:var(--card);padding:0 4px}
+.leg{display:flex;gap:18px;flex-wrap:wrap;margin-top:34px;font-size:12.5px;color:var(--ink2)}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.duas{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;margin-top:32px}
+.duas h3{font-size:15px;font-weight:700;margin-bottom:12px}
+.heat{display:grid;grid-template-columns:64px repeat(6,minmax(0,1fr));gap:6px;font-size:12px;color:var(--muted)}
+.heat b{font-weight:600;text-align:center}
+.heat .cel{height:30px;border-radius:7px;background:var(--rule)}
+.fatos{display:grid;gap:14px}
+.fato{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.fato span{color:var(--ink2)}
+.fato b{font:600 18px 'Space Grotesk',sans-serif}
+.cal-w{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px}
+.mes{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.mes h3{font-size:20px;font-weight:700}
+.mes button{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:15px}
+.grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.grade .ds{font-size:11.5px;color:var(--muted);text-align:center;padding-bottom:4px}
+.dia{aspect-ratio:1/.82;border-radius:12px;background:var(--paper);padding:7px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;color:var(--muted)}
+.dia.fora{background:transparent}
+.dia.veio{background:var(--cat-s);color:var(--ink)}
+.dia.veio .h{font:600 13px 'Space Grotesk',sans-serif;color:var(--cat)}
+.dia.agenda{background:var(--ag-s)}
+.dia.agenda .h{color:var(--ag)}
+.dia.sumiu{background:repeating-linear-gradient(135deg,var(--alto-s) 0 6px,#fff 6px 12px)}
+.lado{display:grid;gap:18px;align-content:start}
+.estado{padding:18px;border-radius:16px;background:var(--alto-s)}
+.estado.okk{background:var(--ok-s)}
+.estado h3{font-size:17px;color:var(--alto)}
+.estado.okk h3{color:var(--ok)}
+.estado p{margin-top:6px;color:var(--ink2);font-size:13.5px}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.tres div span{display:block;font-size:11.5px;color:var(--ink2)}
+.tres div b{font:700 22px 'Space Grotesk',sans-serif}
+.topo-c{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:flex-end}
+.topo-c h3{font-size:22px;font-weight:700;max-width:28ch}
+.fita{margin-top:30px;position:relative}
+.ticks{display:grid;grid-template-columns:repeat(90,minmax(0,1fr));gap:2px;height:64px;align-items:end}
+.ticks i{display:block;height:14px;border-radius:2px;background:var(--rule)}
+.ticks i.v{height:64px;background:var(--cat)}
+.ticks i.v.ag{background:var(--ag)}
+.ticks i.v.r{background:var(--alto)}
+.ticks i.dom{background:transparent}
+.marcas{position:relative;height:42px;margin-top:6px;font-size:11.5px;color:var(--ink2)}
+.marcas span{position:absolute;top:0;padding-top:16px;border-left:1px solid var(--ink);white-space:nowrap;padding-left:6px}
+.marcas span.r{border-color:var(--alto);color:var(--alto);font-weight:600}
+.meses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:12px;color:var(--muted);margin-top:4px}
+.linha-num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:30px;border-top:1px solid var(--line)}
+.linha-num div{padding:16px 18px 0 0}
+.linha-num span{display:block;font-size:12.5px;color:var(--ink2)}
+.linha-num b{display:block;font:700 26px 'Space Grotesk',sans-serif;margin-top:2px}
+.linha-num b.r{color:var(--alto)}
+.linha-num small{font-size:12px;color:var(--muted)}
+@media (max-width:760px){.duas,.cal-w{grid-template-columns:1fr}.linha-num{grid-template-columns:repeat(2,minmax(0,1fr))}.lede{font-size:22px}.chart{gap:5px}}
+@media (prefers-reduced-motion:no-preference){.chart .s,.ticks i.v{animation:sobe .5s ease-out both}}
+@keyframes sobe{from{transform:scaleY(0);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
+</style></head><body><div class="wrap" id="app"></div>
+<div class="tag">Mockup · aba Presenças com o risco · dados de exemplo</div>
+<script>
+// Hoje: terça, 02/12/2026. Diego vinha segunda, quarta e sexta de manhã; nas
+// últimas 2 semanas veio 2 vezes e sumiu. Bia vem certinho.
+const HOJE = new Date(2026, 11, 2, 12);
+const add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const k = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function dias(perfil) {
+  const m = new Map();
+  for (let i = 89; i >= 0; i -= 1) {
+    const d = add(HOJE, -i); const dw = d.getDay();
+    if (perfil === 'risco') {
+      if (i > 13 && (dw === 1 || dw === 3 || dw === 5) && i % 11 !== 3) m.set(k(d), { h: dw === 3 ? '07:25' : '07:10', o: i % 19 === 0 ? 'agenda' : 'catraca' });
+      if (i === 11 || i === 4) m.set(k(d), { h: '07:40', o: 'catraca' });
+    } else if ((dw === 2 || dw === 4 || dw === 6) && i % 13 !== 5) m.set(k(d), { h: dw === 6 ? '10:05' : '18:40', o: i % 17 === 0 ? 'agenda' : 'catraca' });
+  }
+  return m;
+}
+let prop = 'A';
+let perfil = 'risco';
+const nome = () => (perfil === 'risco' ? 'Diego Martins' : 'Beatriz Lima');
+const SPARK = '<span aria-hidden="true" style="display:inline-flex;gap:2px;align-items:flex-end;height:14px"><i style="width:4px;height:12px;background:#E9A0AE;border-radius:2px"></i><i style="width:4px;height:12px;background:#E9A0AE;border-radius:2px"></i><i style="width:4px;height:8px;background:#E9A0AE;border-radius:2px"></i><i style="width:4px;height:14px;background:#E9A0AE;border-radius:2px"></i><i style="width:4px;height:8px;background:var(--alto);border-radius:2px"></i><i style="width:4px;height:2px;background:var(--alto);border-radius:2px"></i></span>';
+
+function semanas(m) {
+  const out = [];
+  for (let w = 11; w >= 0; w -= 1) {
+    let c = 0, a = 0; const ini = add(HOJE, -(w * 7 + 6));
+    for (let j = 0; j < 7; j += 1) { const v = m.get(k(add(ini, j))); if (v) { if (v.o === 'agenda') a += 1; else c += 1; } }
+    out.push({ c, a, rot: `${String(ini.getDate()).padStart(2, '0')}/${String(ini.getMonth() + 1).padStart(2, '0')}`, rec: w <= 1 });
+  }
+  return out;
+}
+
+function propA(m) {
+  const S = semanas(m); const max = 4; const H = 150;
+  const media = 3;
+  const risco = perfil === 'risco';
+  const lede = risco ? `<h3 class="lede">Diego vinha 3 vezes por semana. Nas últimas duas, <em>veio 2 vezes ao todo</em>.</h3><p class="sub">Risco alto de abandono desde 28/11. A última passagem foi sexta, 28/11, às 07:40. Costuma treinar de manhã, às segundas, quartas e sextas.</p>`
+    : `<h3 class="lede okk">Beatriz mantém o ritmo: <em>3 vezes por semana</em> há 3 meses.</h3><p class="sub">Última passagem hoje às 18:40. Costuma treinar à noite, às terças e quintas, e aos sábados de manhã.</p>`;
+  const heat = (() => {
+    const T = ['Manhã', 'Tarde', 'Noite']; const D = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const cnt = {}; for (const [d, v] of m) { const dw = new Date(`${d}T12:00`).getDay(); if (!dw) continue; const h = +v.h.slice(0, 2); const t = h < 12 ? 0 : h < 18 ? 1 : 2; cnt[`${dw}-${t}`] = (cnt[`${dw}-${t}`] || 0) + 1; }
+    const mx = Math.max(1, ...Object.values(cnt));
+    return `<div class="heat"><span></span>${D.map((x) => `<b>${x}</b>`).join('')}${T.map((t, ti) => `<span style="align-self:center">${t}</span>${D.map((_, di) => { const v = cnt[`${di + 1}-${ti}`] || 0; return `<div class="cel" title="${v} vezes" style="${v ? `background:color-mix(in srgb,var(--cat) ${20 + 80 * v / mx}%,white)` : ''}"></div>`; }).join('')}`).join('')}</div>`;
+  })();
+  return `${lede}
+    <div class="chart">
+      <div class="base" style="bottom:${26 + media / max * H}px"><span>ritmo de antes, 3 por semana</span></div>
+      ${S.map((s) => `<div class="wk ${s.rec && risco ? 'rec' : ''}"><span class="n num">${s.c + s.a}</span>${s.a ? `<i class="s a" style="height:${s.a / max * H}px"></i>` : ''}${s.c ? `<i class="s c" style="height:${s.c / max * H}px"></i>` : ''}${!s.c && !s.a ? '<i class="s" style="height:2px;background:var(--line)"></i>' : ''}<span class="l">${s.rot}</span></div>`).join('')}
+    </div>
+    <div class="leg"><span><i style="background:var(--cat)"></i>Catraca</span><span><i style="background:var(--ag)"></i>Agenda</span>${risco ? '<span><i style="background:var(--alto)"></i>Últimas 2 semanas</span>' : ''}<span>Cada barra é uma semana, de segunda a domingo</span></div>
+    <div class="duas"><div><h3>Quando costuma vir</h3>${heat}</div>
+      <div><h3>Nos últimos 90 dias</h3><div class="fatos">
+        <div class="fato"><span>Vezes</span><b class="num">${m.size}</b></div>
+        <div class="fato"><span>Semanas sem nenhuma vez</span><b class="num">${S.filter((s) => !s.c && !s.a).length}</b></div>
+        <div class="fato"><span>Chega em média às</span><b class="num">${risco ? '07:15' : '18:35'}</b></div></div></div></div>`;
+}
+
+function propB(m) {
+  const risco = perfil === 'risco';
+  const ini = new Date(2026, 10, 1, 12);
+  const cells = []; const pad = (ini.getDay() + 6) % 7;
+  for (let i = 0; i < pad; i += 1) cells.push('<div class="dia fora"></div>');
+  for (let d = 1; d <= 30; d += 1) {
+    const dt = new Date(2026, 10, d, 12); const v = m.get(k(dt));
+    const sumiu = risco && d > 28;
+    cells.push(`<div class="dia ${v ? `veio ${v.o === 'agenda' ? 'agenda' : ''}` : ''} ${sumiu && !v ? 'sumiu' : ''}"><span class="num">${d}</span>${v ? `<span class="h num">${v.h}</span>` : ''}</div>`);
+  }
+  const estado = risco
+    ? `<div class="estado"><h3>Risco alto de abandono</h3><p>Vinha 6 vezes a cada 2 semanas e veio 2 nas últimas 2. Em risco desde 28/11.</p>
+       <div class="tres"><div><span>Antes</span><b class="num">6</b></div><div><span>Agora</span><b class="num">2</b></div><div><span>Queda</span><b class="num">67%</b></div></div></div>`
+    : `<div class="estado okk"><h3>Em dia</h3><p>Veio 12 vezes nos últimos 30 dias, no mesmo ritmo dos meses anteriores.</p></div>`;
+  return `<div class="cal-w"><div><div class="mes"><button aria-label="Mês anterior">‹</button><h3>Novembro de 2026</h3><button aria-label="Próximo mês">›</button></div>
+    <div class="grade">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((x) => `<span class="ds">${x}</span>`).join('')}${cells.join('')}</div>
+    <div class="leg" style="margin-top:16px"><span><i style="background:var(--cat-s)"></i>Catraca, com a hora de chegada</span><span><i style="background:var(--ag-s)"></i>Agenda</span>${risco ? '<span><i style="background:repeating-linear-gradient(135deg,var(--alto-s) 0 3px,#fff 3px 6px)"></i>Sem vir</span>' : ''}</div></div>
+    <div class="lado">${estado}
+      <div class="fatos"><div class="fato"><span>Última presença</span><b class="num">${risco ? '28/11' : 'Hoje'}</b></div><div class="fato"><span>Nos últimos 30 dias</span><b class="num">${risco ? '6' : '12'} vezes</b></div><div class="fato"><span>Dias que costuma vir</span><b style="font-size:14px">${risco ? 'Seg, Qua, Sex' : 'Ter, Qui, Sáb'}</b></div></div></div></div>`;
+}
+
+function propC(m) {
+  const risco = perfil === 'risco';
+  const ticks = []; for (let i = 89; i >= 0; i -= 1) { const d = add(HOJE, -i); const v = m.get(k(d)); ticks.push(`<i class="${v ? `v ${v.o === 'agenda' ? 'ag' : ''} ${risco && i <= 13 ? 'r' : ''}` : d.getDay() === 0 ? 'dom' : ''}" title="${k(d)}${v ? ` às ${v.h}` : ''}"></i>`); }
+  return `<div class="topo-c"><h3>${risco ? 'Vinha com regularidade e parou nas últimas duas semanas.' : 'Vem com regularidade há 90 dias.'}</h3>
+      ${risco ? `<span class="pil alto">${SPARK}Risco alto, queda de 67%</span>` : '<span class="pil" style="background:var(--ok-s);color:var(--ok)">Em dia</span>'}</div>
+    <div class="fita"><div class="ticks">${ticks.join('')}</div>
+      <div class="marcas"><span style="left:2%">Renovou o Clube+ em 04/09</span>${risco ? '<span class="r" style="left:84%">Risco desde 28/11</span>' : ''}</div>
+      <div class="meses"><span>Setembro</span><span style="text-align:center">Outubro</span><span style="text-align:right">Novembro e hoje</span></div></div>
+    <div class="linha-num"><div><span>Última presença</span><b class="num">${risco ? '28/11' : 'Hoje'}</b><small>${risco ? 'sexta, 07:40' : '18:40'}</small></div>
+      <div><span>Últimas 2 semanas</span><b class="num ${risco ? 'r' : ''}">${risco ? 2 : 6}</b><small>${risco ? 'antes eram 6' : 'como antes'}</small></div>
+      <div><span>Nos 90 dias</span><b class="num">${m.size}</b><small>vezes</small></div>
+      <div><span>Costuma vir</span><b style="font-size:17px">${risco ? 'Seg, Qua, Sex' : 'Ter, Qui, Sáb'}</b><small>${risco ? 'de manhã' : 'à noite e sábado de manhã'}</small></div></div>`;
+}
+
+function render() {
+  const m = dias(perfil);
+  const corpo = { A: propA, B: propB, C: propC }[prop](m);
+  const pill = perfil === 'risco' ? `<span class="pil alto">${SPARK}Risco alto · −67%</span>` : '';
+  document.getElementById('app').innerHTML = `<div class="vers"><span>Proposta:</span>
+    <button data-p="A" aria-pressed="${prop === 'A'}">A · Ritmo</button><button data-p="B" aria-pressed="${prop === 'B'}">B · Calendário do mês</button><button data-p="C" aria-pressed="${prop === 'C'}">C · 90 dias numa linha</button>
+    <span class="sep"></span><span>Aluno:</span><button data-a="risco" aria-pressed="${perfil === 'risco'}">Em risco</button><button data-a="ok" aria-pressed="${perfil === 'ok'}">Em dia</button></div>
+    <article class="ficha"><div class="fh"><span class="av">${nome().split(' ').map((p) => p[0]).join('')}</span><div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="est">● Cliente ativo</span>${pill}</div><h2 style="margin-top:4px">${nome()}</h2></div></div>
+      <div class="abas"><span>Linha do tempo</span><span>Cadastro</span><span>Contratos</span><span>Financeiro</span><span class="on">Presenças</span></div>
+      <div class="corpo">${corpo}</div></article>`;
+}
+document.addEventListener('click', (e) => {
+  const p = e.target.closest('[data-p]'); if (p) { prop = p.dataset.p; render(); return; }
+  const a = e.target.closest('[data-a]'); if (a) { perfil = a.dataset.a; render(); }
+});
+render();
+</script></body></html>
