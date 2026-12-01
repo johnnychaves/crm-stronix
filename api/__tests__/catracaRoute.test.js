@@ -298,6 +298,19 @@ describe('catraca-presencas', () => {
     expect(ctx.banco.ler(A('stronix_catraca_vinculos', 8))).toMatchObject({ leadId: null, por: null, conflito: false, ativo: false, semVinculo: false });
   });
 
+  it('aluno apagado: solta todos os vínculos dele, menos o que outra gravação ligou a outro aluno no meio', async () => {
+    ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'sumiu', por: 'manual', ativo: true, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_catraca_vinculos', 17), { idCliente: 17, leadId: 'sumiu', por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia' });
+    // Depois da primeira leitura do vínculo 7, o gestor o liga a outro aluno.
+    ctx.banco.depoisDeLer(A('stronix_catraca_vinculos', 7), () => {
+      ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'l2', por: 'manual', ativo: true, semVinculo: false, conflito: false });
+    });
+    await chamar('catraca-presencas', { passagens: [passagem(), passagem({ idCliente: 17 })] });
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 7))).toMatchObject({ leadId: 'l2', por: 'manual' });
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 17))).toMatchObject({ leadId: null, por: null, semVinculo: true });
+  });
+
   it('o vínculo manual solto volta a ser automático no catraca-vinculos seguinte', async () => {
     const cpf = '52998224725';
     const cli = { idCliente: 7, cpf: hashDoCpf(CHAVE, cpf), nome: null, ativo: true };

@@ -40,6 +40,7 @@ export function criarBanco() {
   const gravacoes = [];
   // Transações abertas agora e o máximo visto, para conferir a concorrência.
   const transacoes = { abertas: 0, maximo: 0 };
+  const depoisDaLeitura = new Map();
   const chave = (partes) => partes.join('/');
   const existe = (partes) => docs.has(chave(partes));
 
@@ -60,7 +61,16 @@ export function criarBanco() {
       id: partes.at(-1),
       caminho: partes,
       collection: (nome) => consulta([...partes, nome]),
-      get: async () => snapshot(partes),
+      get: async () => {
+        const snap = snapshot(partes);
+        // Gancho dos testes: muda o banco logo depois da primeira leitura do caminho.
+        const depois = depoisDaLeitura.get(chave(partes));
+        if (depois) {
+          depoisDaLeitura.delete(chave(partes));
+          depois();
+        }
+        return snap;
+      },
       set: async (dados, opcoes) => gravar(partes, dados, opcoes?.merge ? 'merge' : 'set'),
       update: async (dados) => {
         if (!existe(partes)) throw Object.assign(new Error('5 NOT_FOUND'), { code: 5 });
@@ -164,8 +174,10 @@ export function criarBanco() {
     transacoes,
     // Caminhos completos, como 'tenants/acad' ou 'artifacts/acad/public/data/stronix_leads/l1'.
     semear: (caminho, dados) => { docs.set(caminho, structuredClone(dados)); },
+    // Roda `fn` uma vez, logo depois da próxima leitura de `caminho`.
+    depoisDeLer: (caminho, fn) => { depoisDaLeitura.set(caminho, fn); },
     ler: (caminho) => (docs.has(caminho) ? structuredClone(docs.get(caminho)) : undefined),
     listar: (prefixo) => [...docs.keys()].filter((k) => k.startsWith(`${prefixo}/`)),
-    limpar: () => { docs.clear(); gravacoes.length = 0; transacoes.abertas = 0; transacoes.maximo = 0; },
+    limpar: () => { docs.clear(); gravacoes.length = 0; depoisDaLeitura.clear(); transacoes.abertas = 0; transacoes.maximo = 0; },
   };
 }
