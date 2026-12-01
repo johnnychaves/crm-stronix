@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Calendar, DollarSign, Pencil } from 'lucide-react';
-import { buildContractEdit, correctionMovesStart, correctionNeedsReason, editListValueOf, renewalStartProblem } from '../lib/contracts.js';
+import { buildContractEdit, correctionMovesStart, correctionNeedsReason, editListValueOf, planPartOf, renewalStartProblem } from '../lib/contracts.js';
+import { adicionalLinha, adicionaisDoContrato, adicionaisOferecidos } from '../lib/adicionais.js';
+import { planModalityIds } from '../lib/planos.js';
+import { MODULES, hasModule } from '../lib/modules.js';
 import { commitContractPatch } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fmtBRL, parseValorBRL, valorToInput } from '../lib/format.js';
@@ -10,6 +13,7 @@ import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Field, StyledInput, StyledSelect } from '../components/ui/Field.jsx';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx';
+import { AdicionalBloco } from './AdicionalBloco.jsx';
 
 // Correção de um contrato já gravado. Existe porque errar o valor ou a data
 // era irreversível: a única saída era cancelar e refazer, o que sujava a
@@ -21,7 +25,9 @@ import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx'
 
 function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   const toast = useToast();
-  const { planos, contratos } = useGeneralConfig();
+  const { planos, contratos, adicionais: catalogoAdicionais } = useGeneralConfig();
+  // Os adicionais de modalidade só existem com o Stronix 2.0.
+  const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // O contrato que esta renovação renova: corrigir o início pode mudar o fim
   // dele (buildContractEdit).
   const previous = contract?.renewedFromId
@@ -38,7 +44,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
       return [...ativos, {
         id: contract.planId,
         name: `${contract.planName || 'Plano'} (fora do catálogo)`,
-        value: contract.listValue || contract.value,
+        value: editListValueOf(contract, { id: contract.planId }) || planPartOf(contract),
         durationMonths: contract.durationMonths
       }];
     }
@@ -46,7 +52,12 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   }, [planos, contract]);
 
   const [planId, setPlanId] = useState(contract?.planId || options[0]?.id || '');
-  const [value, setValue] = useState(valorToInput(contract?.value));
+  // O valor é o da parte do PLANO: o contrato grava o total, e o adicional se soma por dentro.
+  const [value, setValue] = useState(valorToInput(planPartOf(contract)));
+  // Os adicionais incluídos: id -> o texto do campo "Valor por mês". Começam com os do contrato.
+  const [adicionaisSel, setAdicionaisSel] = useState(() => Object.fromEntries(
+    (stronix2 ? adicionaisDoContrato(contract) : []).map((l) => [l.id, valorToInput(l.valorMensal)])
+  ));
   const [startStr, setStartStr] = useState(toDateInputValue(getSafeDateOrNull(contract?.startsAt) || new Date()));
   const [reason, setReason] = useState(contract?.discountReason || null);
   const [submitting, setSubmitting] = useState(false);
@@ -58,8 +69,39 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   // plano não muda. Valor abaixo dela é desconto e pede motivo.
   const listValue = plan ? editListValueOf(contract, plan) : 0;
   const hasDiscount = listValue > 0 && Number.isFinite(numericValue) && listValue - numericValue > 0.005;
-  const discountReason = hasDiscount ? reason : null;
-  const needsReason = correctionNeedsReason({ contract, plan, value: numericValue, hasDiscount });
+
+  // Os adicionais: os do contrato (com a tabela gravada) e os que o plano aceita e
+  // ainda não estão nele. O que o plano não aceita fica marcado, com aviso: quem
+  // tira é o consultor.
+  const noContrato = stronix2 ? adicionaisDoContrato(contract) : [];
+  const meses = Number(plan?.durationMonths) || Number(contract?.durationMonths) || 0;
+  const aceitosDoPlano = new Set(Array.isArray(plan?.adicionaisAceitos) ? plan.adicionaisAceitos : []);
+  const modalidadesDoPlano = new Set(planModalityIds(plan));
+  const planoAceita = (l) => aceitosDoPlano.has(l.id) && !modalidadesDoPlano.has(l.modalidadeId);
+  const novos = stronix2 && plan
+    ? adicionaisOferecidos({ plano: plan, catalogo: catalogoAdicionais }).filter((a) => !noContrato.some((l) => l.id === a.id))
+    : [];
+  const itensAdicional = [
+    ...noContrato.filter((l) => adicionaisSel[l.id] != null || planoAceita(l)).map((l) => ({
+      id: l.id, nome: l.nome, tabela: l.valorMensalTabela, valor: adicionaisSel[l.id] ?? null,
+      aviso: !planoAceita(l) && adicionaisSel[l.id] != null ? `Este plano não aceita ${l.nome}. Tire para seguir.` : null
+    })),
+    ...novos.map((a) => ({ id: a.id, nome: a.name, tabela: a.valorMensal, valor: adicionaisSel[a.id] ?? null }))
+  ];
+  const valorDoAdicional = (id) => { const v = parseValorBRL(adicionaisSel[id]); return v != null && v >= 0 ? v : null; };
+  const adicionalInvalido = itensAdicional.some((i) => i.valor != null && valorDoAdicional(i.id) == null);
+  // As linhas que o builder recebe: a cópia gravada (com a tabela da venda) ou a linha nova do catálogo.
+  const linhasAdicional = itensAdicional.filter((i) => i.valor != null && valorDoAdicional(i.id) != null).map((i) => {
+    const antigo = noContrato.find((l) => l.id === i.id);
+    if (antigo) return { id: antigo.id, nome: antigo.nome, modalidadeId: antigo.modalidadeId, valorMensalTabela: antigo.valorMensalTabela, valorMensal: valorDoAdicional(i.id) };
+    return adicionalLinha({ adicional: novos.find((a) => a.id === i.id), meses, valorMensal: valorDoAdicional(i.id) });
+  });
+  const lista = stronix2 ? linhasAdicional : undefined;
+  // Preço de adicional trocado pede o motivo mesmo sem desconto no total.
+  const precoMudou = stronix2 && correctionNeedsReason({ contract, plan, value: numericValue, hasDiscount: false, adicionais: linhasAdicional });
+  const pedeMotivo = hasDiscount || precoMudou;
+  const discountReason = pedeMotivo ? reason : null;
+  const needsReason = correctionNeedsReason({ contract, plan, value: numericValue, hasDiscount, adicionais: lista });
 
   // A renovação começa no mínimo dois dias depois do início do contrato que ela
   // renova. A regra só confere um início novo (correctionMovesStart): corrigir
@@ -73,7 +115,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   // `lead` vai junto: o builder só grava o resumo do lead (currentContract*)
   // quando este é o último contrato.
   const preview = plan && startsAt
-    ? buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead })
+    ? buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead, adicionais: lista })
     : null;
   const novoFim = getSafeDateOrNull(preview?.contractPatch?.endsAt);
   const fimAtual = getSafeDateOrNull(contract?.endsAt);
@@ -93,7 +135,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
     if (!p) return;
     // Voltar ao plano do contrato devolve o valor gravado: o preço de hoje do
     // catálogo pode ter sido reajustado depois da venda.
-    setValue(valorToInput(id === contract?.planId ? contract?.value : p.value));
+    setValue(valorToInput(id === contract?.planId ? planPartOf(contract) : p.value));
   };
 
   const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
@@ -102,12 +144,13 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
     if (!plan) { toast.warning('Selecione um plano.'); return; }
     if (!startsAt) { toast.warning('Informe a data de início.'); return; }
     if (!Number.isFinite(numericValue) || numericValue < 0) { toast.warning('Informe um valor válido.'); return; }
-    if (needsReason && !reason) { toast.warning('Escolha o motivo do desconto.'); return; }
+    if (needsReason && !reason) { toast.warning(hasDiscount ? 'Escolha o motivo do desconto.' : 'Escolha o motivo do preço do adicional.'); return; }
+    if (adicionalInvalido) { toast.warning('Informe o valor por mês do adicional.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
 
     setSubmitting(true);
     try {
-      const built = buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead });
+      const built = buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead, adicionais: lista });
       // O fim novo do contrato anterior vai no mesmo batch. O id gravado é o do
       // contrato recebido; o do resumo do lead só vale sem contrato (legado).
       await commitContractPatch({
@@ -161,7 +204,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Valor (R$)" hint={plan && listValue !== numericValue ? `${plan.id === contract?.planId && listValue !== Number(plan.value) ? 'Tabela na venda' : 'Tabela'}: ${fmtBRL(listValue)}` : undefined}>
+            <Field label={linhasAdicional.length ? 'Valor do plano (R$)' : 'Valor (R$)'} hint={plan && listValue !== numericValue ? `${plan.id === contract?.planId && listValue !== Number(plan.value) ? 'Tabela na venda' : 'Tabela'}: ${fmtBRL(listValue)}` : undefined}>
               <StyledInput
                 type="text"
                 inputMode="decimal"
@@ -180,8 +223,22 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
             </Field>
           </div>
 
-          {hasDiscount && (
-            <Field label="Motivo do desconto">
+          <AdicionalBloco
+            itens={itensAdicional}
+            meses={meses}
+            onIncluir={(id) => setAdicionaisSel((a) => ({ ...a, [id]: valorToInput(itensAdicional.find((x) => x.id === id)?.tabela) }))}
+            onValor={(id, texto) => setAdicionaisSel((a) => ({ ...a, [id]: texto }))}
+            onTirar={(id) => setAdicionaisSel((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)))}
+          />
+
+          {linhasAdicional.length > 0 && Number.isFinite(preview?.contractPatch?.value) && (
+            <p data-slot="adicional-total" className="num text-[12.5px] text-muted-foreground">
+              Plano {fmtBRL(numericValue)} + adicional {fmtBRL(preview.contractPatch.value - numericValue)} = total do contrato {fmtBRL(preview.contractPatch.value)}.
+            </p>
+          )}
+
+          {pedeMotivo && (
+            <Field label={hasDiscount ? 'Motivo do desconto' : 'Motivo do preço do adicional'}>
               <div className="flex flex-wrap gap-1.5">
                 {DISCOUNT_REASONS.map(r => (
                   <button

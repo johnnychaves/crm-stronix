@@ -64,6 +64,14 @@ export function adicionaisOferecidos({ plano, catalogo }) {
   return (catalogo || []).filter((a) => a.ativo !== false && aceitos.has(a.id) && !tem.has(a.modalidadeId));
 }
 
+// Os adicionais que o plano aceita mas já traz de fábrica (a modalidade está no plano):
+// a venda diz que já estão incluídos e não os oferece.
+export function adicionaisJaIncluidos({ plano, catalogo }) {
+  const aceitos = new Set(Array.isArray(plano?.adicionaisAceitos) ? plano.adicionaisAceitos : []);
+  const tem = new Set(planModalityIds(plano));
+  return (catalogo || []).filter((a) => a.ativo !== false && aceitos.has(a.id) && tem.has(a.modalidadeId));
+}
+
 export function adicionaisDoContrato(contrato) {
   const l = contrato?.adicionais;
   return Array.isArray(l) ? l.filter((x) => x && typeof x.total === 'number' && Number.isFinite(x.total)) : [];

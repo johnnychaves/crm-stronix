@@ -75,6 +75,27 @@ describe('confirmBlockOf', () => {
   });
 });
 
+describe('confirmBlockOf com adicional', () => {
+  const pronto = { plan: { id: 'p1' }, startsAt: D(2026, 10, 16), startProblem: null, hasDiscount: false, reason: null };
+
+  it('o preço de adicional fora da tabela pede o motivo, e a frase diz qual dos dois pede', () => {
+    expect(confirmBlockOf({ ...pronto, adicionalForaDaTabela: true })).toBe('Escolha o motivo do preço do adicional.');
+    expect(confirmBlockOf({ ...pronto, hasDiscount: true })).toBe('Escolha o motivo do desconto.');
+    // com os dois, vale a frase do desconto
+    expect(confirmBlockOf({ ...pronto, hasDiscount: true, adicionalForaDaTabela: true })).toBe('Escolha o motivo do desconto.');
+    expect(confirmBlockOf({ ...pronto, adicionalForaDaTabela: true, reason: 'Campanha' })).toBe('');
+  });
+
+  it('o valor do adicional vazio ou inválido trava, depois do motivo', () => {
+    expect(confirmBlockOf({ ...pronto, adicional: 'Informe o valor por mês do adicional.' })).toBe('Informe o valor por mês do adicional.');
+    expect(confirmBlockOf({ ...pronto, adicional: 'x', adicionalForaDaTabela: true })).toBe('Escolha o motivo do preço do adicional.');
+  });
+
+  it('sem os parâmetros novos, nada muda', () => {
+    expect(confirmBlockOf(pronto)).toBe('');
+  });
+});
+
 describe('reasonHintOf', () => {
   it('explica o motivo em cada estado do desconto', () => {
     expect(reasonHintOf({ hasDiscount: false, reason: null })).toBe('escolha quando houver desconto');

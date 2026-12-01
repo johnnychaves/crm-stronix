@@ -4,13 +4,15 @@ import { AlertTriangle, Calendar, Check, Clock, GraduationCap, Info, Link2, Refr
 import { buildMatriculaWrites, computeEndsAt, liveRenewalOf, renewalStartProblem } from '../lib/contracts.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
-import { fmtBRL } from '../lib/format.js';
+import { fmtBRL, parseValorBRL, valorToInput } from '../lib/format.js';
+import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from '../lib/adicionais.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { isGestor } from '../lib/acesso.js';
 import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
 import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
+import { AdicionalBloco } from './AdicionalBloco.jsx';
 import { ReceberTituloModal } from './ReceberTituloModal.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { confirmBlockOf, reasonHintOf, startStatusOf } from '../lib/contractModalView.js';
@@ -241,8 +243,13 @@ function ContractModal({
   onDone
 }) {
   const toast = useToast();
-  const { planos: livePlanos, contratos: liveContratos } = useGeneralConfig();
+  const { planos: livePlanos, contratos: liveContratos, adicionais: catalogoAdicionais } = useGeneralConfig();
   const isRenewal = mode === 'renovacao';
+  // Com o Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes, seção 4), o
+  // contrato vendido leva a regra de trancamento do plano, a venda diz se o
+  // plano parcela no cartão e oferece os adicionais de modalidade. Nada de
+  // pagamento é gravado.
+  const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
 
   // O que vem de fora do modal, congelado ao confirmar, como o sentUndo do
   // ContractOutcomeModal. A escrita local chega às listas antes de o servidor
@@ -303,6 +310,16 @@ function ContractModal({
     || activePlans[0]
     || null;
 
+  // Os adicionais incluídos: id -> o texto do campo "Valor por mês". Na renovação
+  // começam com os do contrato anterior que o plano aceita, no preço que tinham.
+  const preMarcados = (alvo) => {
+    if (!stronix2 || !isRenewal || !alvo) return {};
+    const oferta = adicionaisOferecidos({ plano: alvo, catalogo: catalogoAdicionais });
+    return Object.fromEntries(adicionaisDoContrato(currentDoc)
+      .filter((l) => oferta.some((a) => a.id === l.id))
+      .map((l) => [l.id, valorToInput(l.valorMensal)]));
+  };
+  const [adicionaisSel, setAdicionaisSel] = useState(() => preMarcados(initialPlan));
   const [planId, setPlanId] = useState(initialPlan?.id || '');
   const [planSearch, setPlanSearch] = useState('');
   const searchRef = useRef(null);
@@ -331,7 +348,7 @@ function ContractModal({
   // pessoa mexe em plano, início, desconto ou motivo (ajuste de estado no render,
   // sem effect) e a cada nova tentativa.
   const [saveError, setSaveError] = useState(false);
-  const formKey = [planId, startMode, customStart, discountMode, discountInput, reason].join('|');
+  const formKey = [planId, startMode, customStart, discountMode, discountInput, reason, JSON.stringify(adicionaisSel)].join('|');
   const [seenFormKey, setSeenFormKey] = useState(formKey);
   if (formKey !== seenFormKey) {
     setSeenFormKey(formKey);
@@ -339,10 +356,6 @@ function ContractModal({
   }
 
   const plan = activePlans.find(p => p.id === planId) || null;
-  // Com o Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes, seção 4), o
-  // contrato vendido leva a regra de trancamento do plano, e a venda diz se o
-  // plano parcela no cartão. Nada de pagamento é gravado.
-  const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // O responsável pela venda (spec 2026-11-29-responsavel-pela-venda), só com
   // o Stronix 2.0: o aviso a quem vende o lead de outra pessoa e, para o
   // gestor, o campo que troca o responsável, com motivo. O lead não muda de dono.
@@ -378,9 +391,25 @@ function ContractModal({
       : fromDateInputValue(customStart);
   const endsAt = plan && startsAt ? computeEndsAt(startsAt, planMonths) : null;
 
+  // O desconto vale só para a parte do plano, inclusive o "Valor final".
   const { finalValue, discountValue, discountPct, hasDiscount } = computeDiscount({
     listValue, mode: discountMode, input: discountInput
   });
+
+  // Os adicionais de modalidade (Stronix 2.0): o que o plano oferece, o que está
+  // incluído e o total, que é o valor de tudo que lê o valor do contrato.
+  const oferecidos = stronix2 && plan ? adicionaisOferecidos({ plano: plan, catalogo: catalogoAdicionais }) : [];
+  const jaIncluidos = stronix2 && plan ? adicionaisJaIncluidos({ plano: plan, catalogo: catalogoAdicionais }).map((a) => a.name) : [];
+  const escolhidos = oferecidos.filter((a) => adicionaisSel[a.id] != null);
+  const valorDoAdicional = (a) => { const v = parseValorBRL(adicionaisSel[a.id]); return v != null && v >= 0 ? v : null; };
+  const adicionalInvalido = escolhidos.some((a) => valorDoAdicional(a) == null);
+  const linhasAdicional = escolhidos.filter((a) => valorDoAdicional(a) != null)
+    .map((a) => adicionalLinha({ adicional: a, meses: planMonths, valorMensal: valorDoAdicional(a) }));
+  const totalValue = Math.round((finalValue + somaAdicionais(linhasAdicional).total) * 100) / 100;
+  const adicionalForaDaTabela = linhasAdicional.some((l) => l.valorMensal !== l.valorMensalTabela);
+  // Desconto no plano ou preço de adicional fora da tabela: os dois pedem o motivo.
+  const pedeMotivo = hasDiscount || adicionalForaDaTabela;
+  const itensAdicional = oferecidos.map((a) => ({ id: a.id, nome: a.name, tabela: a.valorMensal, valor: adicionaisSel[a.id] ?? null }));
 
   // O contrato renovado: o mesmo id que a gravação recebe.
   const renewFromId = isRenewal ? (renewedFromId || lead?.currentContractId || null) : null;
@@ -388,7 +417,7 @@ function ContractModal({
   // grava (buildMatriculaWrites é pura). É dela que sai se o atual é encurtado e
   // até quando: a tela não refaz essa conta.
   const previewFor = (at) => buildMatriculaWrites({
-    lead, plan, value: finalValue, startsAt: at, appUser, mode, renewedFromId: renewFromId, previousContract: currentDoc
+    lead, plan, value: finalValue, startsAt: at, appUser, mode, renewedFromId: renewFromId, previousContract: currentDoc, adicionais: linhasAdicional
   });
   const shortenTo = isRenewal && plan && startsAt ? previewFor(startsAt).previousPatch?.endsAt || null : null;
 
@@ -424,7 +453,7 @@ function ContractModal({
   const todayOverlap = todaySeam?.kind === SEAM_KIND.SOBREPOSICAO ? todaySeam.overlapDays : 0;
   const todayShortens = Boolean(todayOverlap && plan && previewFor(today).previousPatch);
 
-  const newMonthly = planMonths > 0 ? finalValue / planMonths : 0;
+  const newMonthly = planMonths > 0 ? totalValue / planMonths : 0;
   const oldMonthly = refMonths > 0 ? refValue / refMonths : 0;
   const deltaPct = oldMonthly > 0 ? Math.round(((newMonthly - oldMonthly) / oldMonthly) * 100) : 0;
 
@@ -455,11 +484,11 @@ function ContractModal({
   // noPlans: o rodapé não pede um plano que não existe.
   const noPlans = activePlans.length === 0;
   const pagamentoVenda = stronix2 && plan ? pagamentoDaVenda({
-    estado: pagamento, totalCentavos: Math.round(finalValue * 100), inicio: startsAt ? toDateInputValue(startsAt) : '', limite: parcelasNoCartao(plan),
+    estado: pagamento, totalCentavos: Math.round(totalValue * 100), inicio: startsAt ? toDateInputValue(startsAt) : '', limite: parcelasNoCartao(plan),
   }) : null;
   const comReceber = Boolean(pagamentoVenda?.titulos?.length);
-  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason, pagamento: pagamentoVenda?.problema, responsavel: venda?.problema || null });
-  const reasonHint = reasonHintOf({ hasDiscount, reason });
+  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, adicionalForaDaTabela, reason, adicional: adicionalInvalido ? 'Informe o valor por mês do adicional.' : null, pagamento: pagamentoVenda?.problema, responsavel: venda?.problema || null });
+  const reasonHint = reasonHintOf({ hasDiscount: pedeMotivo, reason });
   // O que o leitor de tela ouve: a faixa e, se for outra frase, o rodapé. Sem plano
   // ativo, o corpo do modal já avisa e não há faixa para ler.
   const announcement = noPlans
@@ -473,6 +502,14 @@ function ContractModal({
     if (id === planId) { setPlanSearch(''); return; }
     setPlanId(id);
     setPlanSearch('');
+    // Os adicionais que o plano novo não aceita saem; os que ficam seguem, e a
+    // renovação traz de volta os do contrato anterior que ele aceita.
+    const novo = activePlans.find(p => p.id === id);
+    const oferta = novo && stronix2 ? adicionaisOferecidos({ plano: novo, catalogo: catalogoAdicionais }) : [];
+    setAdicionaisSel(atual => ({
+      ...preMarcados(novo),
+      ...Object.fromEntries(Object.entries(atual).filter(([k]) => oferta.some(a => a.id === k)))
+    }));
     // Trocar de plano zera o desconto: 10% de outro valor não é o mesmo desconto.
     setDiscountMode(DISCOUNT_MODES.NENHUM);
     setDiscountInput('');
@@ -497,6 +534,8 @@ function ContractModal({
     if (!startsAt) { toast.warning('Informe a data de início.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
     if (hasDiscount && !reason) { toast.warning('Escolha o motivo do desconto.'); return; }
+    if (adicionalForaDaTabela && !reason) { toast.warning('Escolha o motivo do preço do adicional.'); return; }
+    if (adicionalInvalido) return;
     if (pagamentoVenda?.problema) return;
     if (venda?.problema) return;
 
@@ -518,12 +557,15 @@ function ContractModal({
         contractExtra: {
           discountMode: hasDiscount ? discountMode : DISCOUNT_MODES.NENHUM,
           discountValue: hasDiscount ? discountValue : 0,
-          discountReason: hasDiscount ? reason : null,
+          discountReason: pedeMotivo ? reason : null,
+          // O desconto do adicional não vai aqui: sai de contractDiscountOf sobre
+          // o total (tabela menos valor), como no resto do app.
           // A cópia das regras do plano no contrato vendido: mudar o plano depois
           // não muda as vendas antigas. comissaoRegra é a comissão e o percentual
           // da meta (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
           ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan), comissaoRegra: regraDeComissao(plan) } : {})
         },
+        adicionais: linhasAdicional,
         titulos: pagamentoVenda ? pagamentoVenda.titulos : null,
         responsavel: venda ? venda.responsavel : null,
         troca: venda?.troca || null
@@ -585,7 +627,7 @@ function ContractModal({
     }
   ].filter(Boolean);
 
-  const isUpgrade = isRenewal && plan && (finalValue > refValue || planMonths > refMonths);
+  const isUpgrade = isRenewal && plan && (totalValue > refValue || planMonths > refMonths);
   const upgradeLabel = planMonths > refMonths ? 'Upgrade' : 'Acima do atual';
 
   // Numa nova matrícula de quem já foi cliente, o cabeçalho mostra o contrato
@@ -730,6 +772,17 @@ function ContractModal({
                     return <PlanRow key={p.id} plan={p} on={p.id === planId} tabStop={p.id === planTabStop} tag={tag} onPick={pickPlan} onFocus={setFocusedPlanId} />;
                   })}
                 </div>
+                <AdicionalBloco
+                  itens={itensAdicional}
+                  jaIncluidos={jaIncluidos}
+                  meses={planMonths}
+                  onIncluir={(id) => setAdicionaisSel((a) => ({ ...a, [id]: valorToInput(oferecidos.find((x) => x.id === id)?.valorMensal) }))}
+                  onValor={(id, texto) => {
+                    setAdicionaisSel((a) => ({ ...a, [id]: texto }));
+                    if (!adicionalForaDaTabela && !hasDiscount) setReason(null);
+                  }}
+                  onTirar={(id) => setAdicionaisSel((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)))}
+                />
               </section>
 
               {/* Início da vigência */}
@@ -787,7 +840,7 @@ function ContractModal({
                         type="button"
                         aria-pressed={discountMode === d.id}
                         aria-label={d.name}
-                        onClick={() => { setDiscountMode(d.id); setDiscountInput(''); setReason(null); }}
+                        onClick={() => { setDiscountMode(d.id); setDiscountInput(''); if (!adicionalForaDaTabela) setReason(null); }}
                         className={cn(
                           'h-8 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition focus-visible:outline-none focus-visible:anel-foco',
                           discountMode === d.id
@@ -812,7 +865,7 @@ function ContractModal({
                           const next = e.target.value;
                           setDiscountInput(next);
                           // Sem desconto, o motivo de antes sai: não volta marcado sozinho quando a pessoa digita outro valor.
-                          if (!computeDiscount({ listValue, mode: discountMode, input: next }).hasDiscount) setReason(null);
+                          if (!computeDiscount({ listValue, mode: discountMode, input: next }).hasDiscount && !adicionalForaDaTabela) setReason(null);
                         }}
                         placeholder={discountMode === DISCOUNT_MODES.PERCENT ? 'ex.: 10' : discountMode === DISCOUNT_MODES.REAIS ? 'ex.: 150' : 'ex.: 1.240'}
                         className={cn(
@@ -828,7 +881,7 @@ function ContractModal({
                   <span className="text-[12.5px] text-muted-foreground">
                     Motivo do desconto
                     {reasonHint && (
-                      <span className={cn('ml-1', hasDiscount ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>
+                      <span className={cn('ml-1', pedeMotivo ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>
                         ({reasonHint})
                       </span>
                     )}
@@ -838,14 +891,14 @@ function ContractModal({
                       <button
                         key={r}
                         type="button"
-                        disabled={!hasDiscount}
-                        aria-pressed={hasDiscount && r === reason}
+                        disabled={!pedeMotivo}
+                        aria-pressed={pedeMotivo && r === reason}
                         onClick={() => setReason(r)}
                         className={cn(
                           // O peso é o mesmo marcado e desmarcado (como na main): marcado mais largo, o chip passava a quebrar a linha entre 855 e 856 px de tela.
                           'h-[34px] rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap transition focus-visible:outline-none focus-visible:anel-foco',
                           'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-45 dark:disabled:bg-white/[0.03]',
-                          hasDiscount && r === reason
+                          pedeMotivo && r === reason
                             ? 'border-brand-600 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300'
                             : 'border-border bg-card enabled:hover:border-brand-200 dark:enabled:hover:border-brand-500/45'
                         )}
@@ -870,7 +923,7 @@ function ContractModal({
                     derivado={pagamentoVenda}
                     estado={pagamento}
                     onEstado={setPagamento}
-                    totalCentavos={Math.round(finalValue * 100)}
+                    totalCentavos={Math.round(totalValue * 100)}
                     inicio={startsAt ? toDateInputValue(startsAt) : ''}
                     limite={parcelasNoCartao(plan)}
                   />
@@ -990,9 +1043,15 @@ function ContractModal({
                       ? <span className="num flex-none text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">− {fmtBRL(discountValue)}</span>
                       : <span className="text-[13px] text-muted-foreground">Nenhum</span>}
                   </div>
+                  {linhasAdicional.map((l) => (
+                    <div key={l.id} className="flex items-baseline justify-between gap-2.5">
+                      <span className="truncate text-[12.5px] text-muted-foreground">Adicional, {l.nome}</span>
+                      <span className="num flex-none text-[13px]">{fmtBRL(l.total)}</span>
+                    </div>
+                  ))}
                   <div className="flex items-baseline justify-between gap-2.5 border-t border-border pt-2.5">
                     <span className="text-[13px] font-semibold">Valor do contrato</span>
-                    <span className="num font-display text-[24px] font-bold leading-none tracking-tight">{fmtBRL(finalValue)}</span>
+                    <span className="num font-display text-[24px] font-bold leading-none tracking-tight">{fmtBRL(totalValue)}</span>
                   </div>
                   <div className="flex items-baseline justify-between gap-2.5">
                     <span className="text-[12.5px] text-muted-foreground">{isRenewal && oldMonthly > 0 ? 'Mensal novo' : 'Por mês'}</span>
