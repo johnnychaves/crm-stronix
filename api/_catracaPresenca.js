@@ -59,6 +59,48 @@ export function mesclarDia(atual, { leadId, dia, hora }) {
   return { doc: { leadId, mes: dia.slice(0, 7), dias }, mudou: !igual };
 }
 
+// O resumo da presença gravado no lead, que a Meta diária lê sem consultar
+// stronix_presencas (spec 2026-12-01-meta-ultima-presenca). `dias` guarda os
+// dias dentro de 35 dias contados para trás do último (o próprio dia e os 34
+// anteriores), para a conta dos 30 dias ter folga sem o campo crescer.
+export const JANELA_DO_RESUMO = 35;
+const horaOk = (h) => (typeof h === 'string' && HORA_RE.test(h) ? h : null);
+
+function lerResumo(r) {
+  if (!r || !diaValido(r.ultimoDia) || !Array.isArray(r.dias)) return null;
+  return { ultimoDia: r.ultimoDia, ultimaHora: horaOk(r.ultimaHora), dias: r.dias.filter(diaValido) };
+}
+
+// Junta as passagens ({ dia, hora }) ao resumo atual. Devolve { resumo, mudou }.
+export function mesclarResumo(atual, passagens) {
+  const antes = lerResumo(atual);
+  const dias = new Set(antes?.dias || []);
+  let ultimoDia = antes?.ultimoDia || null;
+  let ultimaHora = antes?.ultimaHora || null;
+  for (const p of passagens || []) {
+    if (!diaValido(p?.dia)) continue;
+    dias.add(p.dia);
+    if (!ultimoDia || p.dia > ultimoDia) { ultimoDia = p.dia; ultimaHora = horaOk(p.hora); }
+    else if (p.dia === ultimoDia) ultimaHora = menorHora(ultimaHora, horaOk(p.hora));
+  }
+  if (!ultimoDia) return { resumo: null, mudou: false };
+  const corte = somarDias(ultimoDia, -(JANELA_DO_RESUMO - 1));
+  const resumo = { ultimoDia, ultimaHora, dias: [...dias].filter((d) => d >= corte && d <= ultimoDia).sort() };
+  const mudou = !antes || antes.ultimoDia !== resumo.ultimoDia || antes.ultimaHora !== resumo.ultimaHora
+    || JSON.stringify([...antes.dias].sort()) !== JSON.stringify(resumo.dias);
+  return { resumo: mudou ? resumo : atual, mudou };
+}
+
+// O resumo a partir dos documentos de stronix_presencas de um lead (o script de
+// preenchimento). Usa todos os dias, de qualquer origem.
+export function resumoDosDocs(docs) {
+  const passagens = [];
+  for (const d of docs || []) {
+    for (const [dia, v] of Object.entries(d?.dias || {})) if (diaValido(dia)) passagens.push({ dia, hora: v?.hora });
+  }
+  return mesclarResumo(null, passagens).resumo;
+}
+
 // Se o aluno estava faltando e passou num dia depois da última presença, o
 // período fecha como volta nesse dia. `dias` são os dias de passagem recebidos
 // para este aluno. Devolve null quando não há o que fechar.
