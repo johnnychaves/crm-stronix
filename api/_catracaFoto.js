@@ -11,6 +11,9 @@ import { CATRACA_MENSAGENS as MSG, MAXIMOS } from './_catracaMensagens.js';
 
 export const MAX_FOTO_BYTES = 2 * 1024 * 1024;
 export const TEMPO_FOTO_MS = 5000;
+// O prazo do pedido inteiro: a função da Vercel morre aos 30 s, e um download
+// que começa antes do prazo leva no máximo os 5 s dele.
+export const PRAZO_LOTE_MS = 20000;
 const MAX_URL = 2048;
 const HOST_RE = /^[a-z0-9]{6,40}\.compat\.objectstorage\.sa-saopaulo-\d\.oraclecloud\.com$/;
 

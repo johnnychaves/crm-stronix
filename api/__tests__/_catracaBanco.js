@@ -103,6 +103,13 @@ export function criarBanco() {
           exists: true,
           data: () => structuredClone(campos ? Object.fromEntries(campos.map((c) => [c, dados[c]])) : dados),
         }));
+        // O mesmo gancho do depoisDeLer, com o caminho da coleção: muda o banco
+        // logo depois da consulta, antes de quem consultou gravar.
+        const depois = depoisDaLeitura.get(chave(partes));
+        if (depois) {
+          depoisDaLeitura.delete(chave(partes));
+          depois();
+        }
         return { empty: documentos.length === 0, size: documentos.length, docs: documentos };
       },
     };
@@ -174,7 +181,8 @@ export function criarBanco() {
     transacoes,
     // Caminhos completos, como 'tenants/acad' ou 'artifacts/acad/public/data/stronix_leads/l1'.
     semear: (caminho, dados) => { docs.set(caminho, structuredClone(dados)); },
-    // Roda `fn` uma vez, logo depois da próxima leitura de `caminho`.
+    // Roda `fn` uma vez, logo depois da próxima leitura de `caminho` (documento,
+    // ou coleção, na consulta).
     depoisDeLer: (caminho, fn) => { depoisDaLeitura.set(caminho, fn); },
     ler: (caminho) => (docs.has(caminho) ? structuredClone(docs.get(caminho)) : undefined),
     listar: (prefixo) => [...docs.keys()].filter((k) => k.startsWith(`${prefixo}/`)),

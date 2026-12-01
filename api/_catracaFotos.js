@@ -8,21 +8,24 @@ import { randomUUID } from 'node:crypto';
 import { admin, adminDb, adminBucket } from './_firebaseAdmin.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { refusal, scrubbedError } from './_zapLead.js';
+import { captureError } from './_sentry.js';
 import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
 import {
   PATHS, LIMITES, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, responder, somarContagens, tenantRef,
 } from './_catracaBase.js';
 import {
-  baixarJpeg, caminhoDaFoto, decidirFoto, enderecoPermitido, lerFotos, ORIGEM_DA_FOTO, urlDeDownload,
+  baixarJpeg, caminhoDaFoto, decidirFoto, enderecoPermitido, lerFotos, ORIGEM_DA_FOTO, PRAZO_LOTE_MS, urlDeDownload,
 } from './_catracaFoto.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 
 const SERVER_TS = () => admin.firestore.FieldValue.serverTimestamp();
-const LOTE_REMOCAO = 400;
+const LOTE_REMOCAO = 20;
+const usaFacial = (tenant) => tenant?.integrations?.catraca?.usarFotoFacial !== false;
 
 // Uma foto: vínculo, aluno, decisão, download, Storage e, numa transação que
 // confere de novo a decisão, os campos do aluno. A foto posta à mão no meio do
-// download vence.
+// download vence, e a transação relê a chave da foto facial, que o gestor pode
+// ter desligado no meio.
 async function gravarUmaFoto({ tenantId, usarFotoFacial, bucket, item }) {
   const vinculo = await colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(item.idCliente)).get();
   const leadId = vinculo.exists ? vinculo.data().leadId : null;
@@ -48,9 +51,10 @@ async function gravarUmaFoto({ tenantId, usarFotoFacial, bucket, item }) {
   });
 
   const final = await adminDb.runTransaction(async (tx) => {
+    const academia = await tx.get(tenantRef(tenantId));
     const atual = await tx.get(leadRef);
     if (!atual.exists) return 'sem-aluno';
-    const decisao = decidirFoto({ lead: atual.data(), url: item.url, origem: item.origem, usarFotoFacial });
+    const decisao = decidirFoto({ lead: atual.data(), url: item.url, origem: item.origem, usarFotoFacial: usaFacial(academia.data()) });
     if (decisao !== 'gravar') return decisao;
     tx.update(leadRef, {
       photoUrl: urlDeDownload(bucket.name, caminho, token),
@@ -80,16 +84,21 @@ export async function handleFotos(req, res) {
     const bucket = adminBucket();
     const usarFotoFacial = catraca.usarFotoFacial !== false;
     const resultados = [];
-    // Uma por vez: são no máximo 10, e o download é o que demora. Uma foto que
-    // dá erro não para as outras: as contagens do que foi gravado entram, e o
-    // primeiro erro sobe no fim (o programa reenvia, e o que já entrou volta
-    // como igual).
-    let primeiroErro = null;
+    const prazo = Date.now() + PRAZO_LOTE_MS;
+    // Uma por vez: são no máximo 10, e o download é o que demora. Passado o
+    // prazo, quem não começou volta como falha e o programa manda de novo. Uma
+    // foto com erro inesperado também volta como falha, e o erro vai ao Sentry
+    // só com o nome da ação e o código.
     for (const item of lido.value) {
+      if (Date.now() >= prazo) {
+        resultados.push({ idCliente: item.idCliente, resultado: 'falhou', motivo: 'prazo' });
+        continue;
+      }
       try {
         resultados.push({ idCliente: item.idCliente, ...(await gravarUmaFoto({ tenantId, usarFotoFacial, bucket, item })) });
       } catch (e) {
-        primeiroErro = primeiroErro || e;
+        await captureError(scrubbedError('catraca-fotos', e), req);
+        resultados.push({ idCliente: item.idCliente, resultado: 'falhou', motivo: 'erro' });
       }
     }
     const contar = (r) => resultados.filter((x) => x.resultado === r).length;
@@ -98,11 +107,25 @@ export async function handleFotos(req, res) {
     if (corpo.gravadas) doDia.fotosGravadas = corpo.gravadas;
     if (corpo.puladas) doDia.fotosPuladas = corpo.puladas;
     await somarContagens(tenantId, Object.keys(doDia).length ? { [hojeEmBrasilia()]: doDia } : {});
-    if (primeiroErro) throw primeiroErro;
     return res.status(200).json(corpo);
   } catch (e) {
     throw scrubbedError('catraca-fotos', e);
   }
+}
+
+// Uma transação curta por aluno: limpa os campos só se a foto ainda é a do
+// cadastro facial (a posta à mão no meio fica). Devolve o caminho a apagar, ou
+// null. Só se apaga o objeto que a catraca grava para este aluno: o photoPath
+// pode ter sido escrito por quem edita o lead, e o Admin SDK apagaria qualquer
+// arquivo do bucket.
+function limparUmaFacial(tenantId, leadRef) {
+  return adminDb.runTransaction(async (tx) => {
+    const atual = await tx.get(leadRef);
+    if (!atual.exists || atual.data().photoSource !== ORIGEM_DA_FOTO.facial) return { limpou: false };
+    tx.update(leadRef, { photoUrl: null, photoPath: null, photoSource: null, photoSourceUrl: null, photoUpdatedAt: SERVER_TS() });
+    const nossa = caminhoDaFoto(tenantId, leadRef.id);
+    return { limpou: true, apagar: atual.data().photoPath === nossa ? nossa : null };
+  });
 }
 
 // Apaga as fotos que vieram do cadastro facial (objeto e campos) e desliga a
@@ -113,21 +136,20 @@ export async function handleRemoverFaciais(req, res) {
     const acesso = await abrirComoGestor(req);
     if (acesso.refusal) return responder(res, acesso.refusal);
     const { tenantId } = acesso;
+    if (!process.env.FIREBASE_STORAGE_BUCKET) return responder(res, refusal(503, 'fotos_desligadas', MSG.fotosDesligadas));
     await tenantRef(tenantId).set({ integrations: { catraca: { usarFotoFacial: false } } }, { merge: true });
 
     const leads = colecaoDaAcademia(tenantId, PATHS.LEADS);
     const snap = await leads.where('photoSource', '==', ORIGEM_DA_FOTO.facial).get();
     const bucket = adminBucket();
+    let removidas = 0;
+    // Em grupos de 20 transações que andam juntas.
     for (let i = 0; i < snap.docs.length; i += LOTE_REMOCAO) {
-      const parte = snap.docs.slice(i, i + LOTE_REMOCAO);
-      await Promise.all(parte.map((d) => (d.data().photoPath ? bucket.file(d.data().photoPath).delete({ ignoreNotFound: true }) : null)));
-      const lote = adminDb.batch();
-      for (const d of parte) {
-        lote.update(leads.doc(d.id), { photoUrl: null, photoPath: null, photoSource: null, photoSourceUrl: null, photoUpdatedAt: SERVER_TS() });
-      }
-      await lote.commit();
+      const feitas = await Promise.all(snap.docs.slice(i, i + LOTE_REMOCAO).map((d) => limparUmaFacial(tenantId, leads.doc(d.id))));
+      removidas += feitas.filter((f) => f.limpou).length;
+      await Promise.all(feitas.filter((f) => f.apagar).map((f) => bucket.file(f.apagar).delete({ ignoreNotFound: true })));
     }
-    return res.status(200).json({ ok: true, removidas: snap.docs.length });
+    return res.status(200).json({ ok: true, removidas });
   } catch (e) {
     throw scrubbedError('catraca-remover-fotos-faciais', e);
   }
