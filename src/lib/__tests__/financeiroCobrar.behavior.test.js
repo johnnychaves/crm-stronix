@@ -111,6 +111,22 @@ describe('aba Cobrar', () => {
     expect(agora().className).toContain('meta-entra');
   });
 
+  it('a fila que muda com o foco em outro lugar (um filtro) não rouba o foco', async () => {
+    await montar();
+    const fora = document.body.appendChild(document.createElement('button'));
+    fora.focus();
+    await renderizar({ fila: [item(t2, 16), item(t3, 11)] });
+    expect(agora().textContent).toContain('Diego Ramos');
+    expect(document.activeElement).toBe(fora);
+  });
+
+  it('o último item que sai leva o foco ao bloco vazio, e não ao body', async () => {
+    await montar({ fila: [item(t1, 21)] });
+    await renderizar({ fila: [] });
+    const vazio = [...document.body.querySelectorAll('section')].find((s) => s.textContent.includes('Ninguém em atraso.'));
+    expect(document.activeElement).toBe(vazio);
+  });
+
   it('as ações levam o item, com a vencida mais antiga e todas as vencidas marcadas', async () => {
     const t1b = { ...t1, id: 't1b', rotulo: '4 de 10', ordem: 4, vencimento: '2026-11-25' };
     await montar({ fila: [{ ...item(t1, 21), titulos: [t1b, t1], totalCentavos: 54780 }] });

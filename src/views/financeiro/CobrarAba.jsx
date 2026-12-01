@@ -28,9 +28,13 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   const [sel, setSel] = useState({ chave: null, dia: hoje, pulados: [] });
   const [troca, setTroca] = useState(0);
   const agoraRef = useRef(null);
-  // Toda troca do Agora (escolha, Pular ou o item que saiu) leva o foco a ele,
-  // para o foco nunca cair no body.
-  useEffect(() => { if (troca) agoraRef.current?.focus(); }, [troca]);
+  // A troca do Agora (escolha, Pular ou o item que saiu) leva o foco a ele só
+  // quando o foco se perdeu: a fila que muda por um filtro não rouba o lugar
+  // de quem está noutro controle.
+  useEffect(() => {
+    const ativo = document.activeElement;
+    if (troca && (!ativo || ativo === document.body)) agoraRef.current?.focus();
+  }, [troca]);
 
   const lateral = <CaixaResumo caixa={caixaHoje} titulo="Caixa de hoje" compacto />;
   if (fila == null) {
@@ -45,14 +49,14 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   // primeiro da fila, e o dia novo esquece o Pular. O que saiu sem ação na
   // fila (recebido pelo Receber, por exemplo) conta como troca.
   if (sel.chave !== chaveAgora || sel.dia !== hoje) {
-    if (sel.dia === hoje && sel.chave != null && agora) setTroca((n) => n + 1);
+    if (sel.dia === hoje && sel.chave != null && sel.chave !== chaveAgora) setTroca((n) => n + 1);
     setSel({ chave: chaveAgora, dia: hoje, pulados });
   }
 
   if (!agora) {
     return (
       <div className={GRADE}>
-        <section className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center">
+        <section ref={agoraRef} tabIndex={-1} className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center outline-none focus-visible:anel-foco">
           <p className="font-display text-[18px] font-bold">Ninguém em atraso.</p>
           {semana && (
             <p className="mt-1 text-[13.5px] text-muted-foreground">
