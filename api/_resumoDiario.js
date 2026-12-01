@@ -4,6 +4,7 @@ import { zapMatchKey } from './_zapPhone.js';
 import { salesOf } from '../src/lib/gerencial/sales.js';
 import { AULA_STATUS } from '../src/lib/aulas.js';
 import { appointmentsOf } from '../src/lib/crm/appointments.js';
+import { valorTexto } from '../src/lib/metas/metas.js';
 
 const BALDES = ['leads', 'clientesAtivos', 'exClientes', 'perdidos', 'semCadastro'];
 const ORDEM = { clientesAtivos: 4, exClientes: 3, leads: 2, perdidos: 1, semCadastro: 0 };
@@ -95,5 +96,72 @@ export function experimentaisDos7Dias(aulas, { fim, leadOf }) {
     faltaram: a.missed,
     viraramAlunos,
     comparecimento: a.decided ? Math.round((a.came / a.decided) * 100) : null,
+  };
+}
+
+const PAPEL = { admin: 'gestor', consultant: 'consultor' };
+const STRONILEAD_URL = 'https://stronilead.com.br';
+
+export function pessoasDoResumo(users, fichas) {
+  const fichaPorUser = new Map(fichas.filter((f) => f.status !== 'desligado' && f.userId).map((f) => [f.userId, f]));
+  return users
+    .filter((u) => u.active !== false && PAPEL[u.role])
+    .map((u) => {
+      const digitos = String(fichaPorUser.get(u.id)?.celular ?? '').replace(/\D/g, '');
+      const nome = String(u.name ?? '').trim();
+      return {
+        userId: u.id,
+        nome,
+        primeiroNome: nome.split(/\s+/)[0] ?? '',
+        email: String(u.email ?? '').toLowerCase(),
+        papel: PAPEL[u.role],
+        telefone: digitos.length === 10 || digitos.length === 11 ? `55${digitos}` : null,
+      };
+    });
+}
+
+const linhaDaMeta = (titulo, tipo, feito, alvo) => ({
+  titulo,
+  tipo,
+  atual: feito,
+  alvo,
+  percentual: alvo > 0 ? Math.floor((feito / alvo) * 100) : 0,
+  textoAtual: valorTexto(tipo, feito),
+  textoAlvo: valorTexto(tipo, alvo),
+});
+
+/** `tituloDe(meta)` = nomeDaMeta(meta, planos). A parte da pessoa só entra quando a meta tem divisão para ela. */
+export function metasDoResumo(medidas, tituloDe) {
+  const academia = [];
+  const porUserId = new Map();
+  for (const m of medidas) {
+    const titulo = tituloDe(m);
+    academia.push(linhaDaMeta(titulo, m.tipo, m.feito, m.alvo));
+    for (const p of m.pessoas ?? []) {
+      if (!p.alvo) continue;
+      if (!porUserId.has(p.userId)) porUserId.set(p.userId, []);
+      porUserId.get(p.userId).push(linhaDaMeta(titulo, m.tipo, p.feito, p.alvo));
+    }
+  }
+  return { academia, porUserId };
+}
+
+export function montarResumo({ dia, academia, pessoas, conversas, vendas, experimentais, experimentais7d, metas }) {
+  return {
+    dia,
+    academia: { nome: academia.nome, slug: academia.slug, linkDashboard: `${STRONILEAD_URL}/${academia.slug}/visao-geral/crm` },
+    totais: { conversas: conversas.total, experimentais: experimentais.total, vendas: vendas.total },
+    metas: metas.academia,
+    experimentais7d,
+    // O e-mail só serve, dentro da ação, para casar o consultor do Stronizap.
+    pessoas: pessoas.map(({ email: _email, ...p }) => ({
+      ...p,
+      bloco: {
+        conversas: conversas.porUserId.get(p.userId) ?? contagemVazia(),
+        experimentais: experimentais.porUserId.get(p.userId) ?? 0,
+        vendas: vendas.porUserId.get(p.userId) ?? 0,
+      },
+      metas: metas.porUserId.get(p.userId) ?? [],
+    })),
   };
 }

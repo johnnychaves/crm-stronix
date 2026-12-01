@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   baldeDaSituacao, contarConversas, vendasDoDia, experimentaisMarcadasNoDia, experimentaisDos7Dias,
+  pessoasDoResumo, metasDoResumo, montarResumo, contagemVazia,
 } from '../_resumoDiario.js';
 
 describe('baldeDaSituacao', () => {
@@ -95,5 +96,54 @@ describe('experimentaisDos7Dias', () => {
     const r = experimentaisDos7Dias(aulas, { fim, leadOf: (id) => leads.get(id) });
     expect(r.marcadas).toBe(r.vieram + r.aguardando + r.faltaram);
     expect(r).toMatchObject({ vieram: 1, faltaram: 1, aguardando: 1, viraramAlunos: 1, comparecimento: 50 });
+  });
+});
+
+describe('pessoasDoResumo', () => {
+  it('traz gestor e consultor ativos, com o celular da ficha com 55, e deixa o professor de fora', () => {
+    const users = [
+      { id: 'u-g', name: 'Johnny Bittencourt', email: 'G@x.com', role: 'admin', active: true },
+      { id: 'u-c', name: 'Ana Souza', email: 'ana@x.com', role: 'consultant', active: true },
+      { id: 'u-s', name: 'Sem Ficha', email: 's@x.com', role: 'consultant', active: true },
+      { id: 'u-p', name: 'Prof', email: 'p@x.com', role: 'professor', active: true },
+      { id: 'u-x', name: 'Saiu', email: 'x@x.com', role: 'consultant', active: false },
+    ];
+    const fichas = [{ userId: 'u-g', celular: '51999990000' }, { userId: 'u-c', celular: '5133334444' }];
+    const r = pessoasDoResumo(users, fichas);
+    expect(r.map((p) => p.userId)).toEqual(['u-g', 'u-c', 'u-s']);
+    expect(r[0]).toMatchObject({ papel: 'gestor', telefone: '5551999990000', primeiroNome: 'Johnny', email: 'g@x.com' });
+    expect(r[1].telefone).toBe('555133334444');
+    expect(r[2].telefone).toBeNull();
+  });
+});
+
+describe('metasDoResumo', () => {
+  it('formata a meta da academia e a parte da pessoa', () => {
+    const medidas = [{ tipo: 'faturamento', titulo: 'Faturamento', alvo: 6000000, feito: 4230000,
+      pessoas: [{ userId: 'u-c', alvo: 1200000, feito: 820000 }, { userId: 'u-z', alvo: 0, feito: 0 }] }];
+    const r = metasDoResumo(medidas, (m) => m.titulo);
+    expect(r.academia[0]).toMatchObject({ titulo: 'Faturamento', percentual: 70 });
+    expect(r.academia[0].textoAtual).toMatch(/42\.300/);
+    expect(r.porUserId.get('u-c')[0]).toMatchObject({ percentual: 68 });
+    expect(r.porUserId.has('u-z')).toBe(false);
+  });
+});
+
+describe('montarResumo', () => {
+  it('junta tudo, dá o bloco vazio a quem não fez nada e tira o e-mail', () => {
+    const r = montarResumo({
+      dia: '2026-11-30',
+      academia: { nome: 'STRONIX', slug: 'stronix-crm-app' },
+      pessoas: [{ userId: 'u-c', nome: 'Ana Souza', primeiroNome: 'Ana', email: 'ana@x.com', papel: 'consultor', telefone: '5551999990000' }],
+      conversas: { total: contagemVazia(), porUserId: new Map() },
+      vendas: { total: 0, porUserId: new Map() },
+      experimentais: { total: 0, porUserId: new Map() },
+      experimentais7d: { marcadas: 0, vieram: 0, aguardando: 0, faltaram: 0, viraramAlunos: 0, comparecimento: null },
+      metas: { academia: [], porUserId: new Map() },
+    });
+    expect(r.academia.linkDashboard).toBe('https://stronilead.com.br/stronix-crm-app/visao-geral/crm');
+    expect(r.pessoas[0].bloco).toEqual({ conversas: contagemVazia(), experimentais: 0, vendas: 0 });
+    expect(r.pessoas[0].metas).toEqual([]);
+    expect(r.pessoas[0]).not.toHaveProperty('email');
   });
 });
