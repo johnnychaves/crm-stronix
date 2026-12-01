@@ -1,7 +1,7 @@
 // A regra da Meta diária do professor (src/lib/faltosos/metaProfessor.js).
 import { describe, it, expect } from 'vitest';
 import {
-  pendentesDe, feitosDaSemana, gruposDaSemana, diasSemVir, motivoDe, fraseDe, resultadoTexto,
+  pendentesDe, feitosDaSemana, inicioDosFeitos, gruposDaSemana, diasSemVir, motivoDe, fraseDe, resultadoTexto,
   RESULTADOS, CANAIS,
 } from '../faltosos/metaProfessor.js';
 
@@ -48,6 +48,25 @@ describe('feitos da semana', () => {
       est('d', { status: 'voltou', tarefa: { ...est('d').tarefa, status: 'voltou', feitaEm: null } }),
     ];
     expect(feitosDaSemana(docs, desde).map((d) => d.id)).toEqual(['b', 'a']);
+  });
+
+  it('no modo catraca, a semana começa na segunda à meia-noite de Brasília', () => {
+    const imp = { importadoEm: new Date('2026-11-20T12:00:00Z') };
+    // Quarta, 02/12: a segunda é 30/11, 00:00 de Brasília (03:00 UTC).
+    expect(inicioDosFeitos({ ultimaImportacao: imp, ultimaContaCatraca: '2026-12-02' }, '2026-12-02'))
+      .toEqual(new Date('2026-11-30T03:00:00Z'));
+    // Na própria segunda e no domingo.
+    expect(inicioDosFeitos({ ultimaContaCatraca: '2026-11-30' }, '2026-11-30')).toEqual(new Date('2026-11-30T03:00:00Z'));
+    expect(inicioDosFeitos({ ultimaContaCatraca: '2026-12-06' }, '2026-12-06')).toEqual(new Date('2026-11-30T03:00:00Z'));
+    // Fora dele, a última importação, como antes.
+    expect(inicioDosFeitos({ ultimaImportacao: imp, ultimaContaCatraca: null }, '2026-12-02')).toBe(imp.importadoEm);
+    expect(inicioDosFeitos({}, '2026-12-02')).toBeNull();
+
+    const docs = [
+      est('a', { tarefa: { ...est('a').tarefa, status: 'feita', feitaEm: ts('2026-11-30T10:00:00Z') } }),
+      est('b', { tarefa: { ...est('b').tarefa, status: 'feita', feitaEm: ts('2026-11-29T23:00:00Z') } }),
+    ];
+    expect(feitosDaSemana(docs, inicioDosFeitos({ ultimaContaCatraca: '2026-12-02' }, '2026-12-02')).map((d) => d.id)).toEqual(['a']);
   });
 
   it('sem importação, nada conta como da semana', () => {

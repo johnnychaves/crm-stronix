@@ -382,3 +382,29 @@ describe('bloco Faltosos: sem professor e não achados', () => {
     expect(document.querySelector('#faltosos-nao-achados')).toBeNull();
   });
 });
+
+describe('bloco Faltosos: modo catraca', () => {
+  const CATRACA = {
+    ...CONFIG,
+    ultimaImportacao: { id: 'f2026-10-01', dataFaltantes: '2026-10-01', importadoEm: new Date('2026-10-01T12:00:00Z') },
+    ultimaContaCatraca: '2026-10-06',
+  };
+
+  it('troca a importação pela conta do dia e esconde os professores da Next Fit', async () => {
+    lido.faltosos = [{ id: 'l1', status: 'faltando', professorId: null }];
+    lido.leads = [{ id: 'l1', name: 'Jéssica Lemos' }];
+    lido.registro = { naoLigados: [{ nome: 'JOAO PEDRO S. LIMA', relatorio: 'faltantes' }] };
+    await montar({ valor: { professores: PROFESSORES, faltosos: CATRACA } });
+    expect(document.body.textContent).toContain('Os faltosos vêm da catraca, todo dia de manhã. Última conta: 06/10');
+    expect(botao('Importar planilhas')).toBeUndefined();
+    expect(document.body.textContent).not.toContain('Como exportar da Next Fit');
+    expect(document.querySelector('#faltosos-professores')).toBeNull();
+    expect(document.querySelector('select')).toBeNull();
+    expect(document.querySelector('#faltosos-nao-achados')).toBeNull();
+    // Marcos, janela e a lista sem professor continuam.
+    expect(marcos()).toEqual(['7 dias', '14 dias', '30 dias', '60 dias']);
+    expect(document.querySelector('input[aria-label="Janela do urgente, em dias"]')).toBeTruthy();
+    expect(document.body.textContent).toContain('Jéssica Lemos');
+    expect(document.body.textContent).not.toMatch(/[—–“”‘’]/);
+  });
+});
