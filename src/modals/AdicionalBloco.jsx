@@ -39,10 +39,10 @@ export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallba
               type="button"
               data-adicional-incluir={item.id}
               onClick={() => { foco.current = { tipo: 'campo', id: item.id }; onIncluir(item.id); }}
-              className="inline-flex h-9 w-fit max-w-full items-center gap-2 rounded-full border-[1.5px] border-dashed border-teal-500 px-3.5 text-[13px] font-semibold text-teal-800 transition hover:bg-teal-500/[0.07] focus-visible:outline-none focus-visible:anel-foco dark:text-teal-300"
+              className="inline-flex min-h-9 w-fit max-w-full items-center gap-2 rounded-[18px] border-[1.5px] py-1.5 text-left border-dashed border-teal-500 px-3.5 text-[13px] font-semibold text-teal-800 transition hover:bg-teal-500/[0.07] focus-visible:outline-none focus-visible:anel-foco dark:text-teal-300"
             >
               <Plus size={14} aria-hidden="true" className="flex-none" />
-              <span className="truncate">Incluir {item.nome}, {fmtBRL(item.tabela)} por mês</span>
+              <span>Incluir {item.nome}, <span className="whitespace-nowrap">{fmtBRL(item.tabela)} por mês</span></span>
             </button>
           );
         }
