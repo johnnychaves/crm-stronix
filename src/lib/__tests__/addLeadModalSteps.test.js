@@ -27,7 +27,11 @@ vi.mock('../phoneNotice.js', () => ({ phoneNoticeLines: () => [] }));
 vi.mock('../interactions.js', () => ({ logInteraction: vi.fn(async () => {}) }));
 vi.mock('../referralsWrites.js', () => ({ commitReferralLink: vi.fn(async () => {}) }));
 vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
-  ReferrerPicker: ({ onSelect }) => { hoisted.onSelect = onSelect; return null; },
+  // No modo campo de texto (nome do responsável) o dublê entrega o <input> do modal.
+  ReferrerPicker: ({ onSelect, renderInput, text, onText }) => {
+    hoisted.onSelect = onSelect;
+    return renderInput ? renderInput({ type: 'text', value: text, onChange: (e) => onText(e.target.value), onKeyDown: () => {} }) : null;
+  },
 }));
 const { addDoc } = await import('firebase/firestore');
 const { AddLeadModal } = await import('../../modals/AddLeadModal.jsx');
@@ -371,6 +375,46 @@ describe('Novo lead em etapas', () => {
     expect(texto).toContain('(51) 9 9712-3380');
     expect(texto).toContain('Menor de idade');
     expect(texto).toContain('Luciana Alves (Mãe)');
+  });
+
+  it('responsável que já é cadastro: a busca preenche nome e número, mostra o card e grava o vínculo', async () => {
+    await montar();
+    await clicar(chaveMenor());
+    await digitar(telefones()[0], '51997123380');
+    await clicar(botao('Continuar'));
+    await digitar(gaveta().querySelector('input[type="text"]'), 'Pedro Alves');
+    await clicar(botao('Continuar'));
+    expect(anuncio()).toBe('Passo 3 de 6: Responsável.');
+
+    await act(async () => { hoisted.onSelect({ id: 'resp-1', name: 'Carlos Alves', whatsapp: '(51) 9 8888-7777' }); });
+    expect(gaveta().textContent).toContain('Carlos Alves');
+    expect(gaveta().querySelector('a[href="/t/ficha/resp-1"]')?.textContent).toContain('Abrir ficha');
+    expect(gaveta().querySelector('input[aria-label="Nome do responsável"]')).toBeNull();
+    await clicar(opcao('Pai'));
+    await clicar(botao('Continuar'));
+    await clicar(opcao('Instagram'));
+    await clicar(opcao('Emagrecer'));
+    await clicar(opcao('Novo'));
+    await clicar(botao('Cadastrar lead'));
+
+    expect(addDoc.mock.calls.at(-1)[1]).toMatchObject({
+      name: 'Pedro Alves', isMinor: true,
+      guardian: { name: 'Carlos Alves', phone: '(51) 9 8888-7777', relationship: 'Pai', leadId: 'resp-1' },
+    });
+  });
+
+  it('desvincular o responsável devolve o campo de nome, com o que veio preenchido', async () => {
+    await montar();
+    await clicar(chaveMenor());
+    await digitar(telefones()[0], '51997123380');
+    await clicar(botao('Continuar'));
+    await digitar(gaveta().querySelector('input[type="text"]'), 'Pedro Alves');
+    await clicar(botao('Continuar'));
+    await act(async () => { hoisted.onSelect({ id: 'resp-1', name: 'Carlos Alves', whatsapp: '(51) 9 8888-7777' }); });
+    expect(gaveta().querySelector('a[href="/t/ficha/resp-1"]')).not.toBeNull();
+    await clicar(gaveta().querySelector('button[aria-label="Desvincular responsável"]'));
+    expect(gaveta().querySelector('a[href="/t/ficha/resp-1"]')).toBeNull();
+    expect(gaveta().querySelector('input[aria-label="Nome do responsável"]').value).toBe('Carlos Alves');
   });
 
   it('a chave Menor de idade troca os números de lugar sem perder nenhum', async () => {

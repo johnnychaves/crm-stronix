@@ -116,6 +116,23 @@ describe('aba Contratos: os botões em cada situação', () => {
     expect(strip).toBe('');
   });
 
+  // A regra copiada na venda (spec 2026-11-28-contratos-e-configuracoes, seção 5).
+  it('contrato vendido que não tranca: o Trancar some do card', () => {
+    const naoTranca = { ...start, trancamentoRegra: { permite: false, maxDias: null, maxVezes: null } };
+    const { hero } = aba(naoTranca, [naoTranca]);
+    expect(hero).not.toContain('>Trancar<');
+    expect(hero).toContain('>Cancelar<');
+  });
+
+  it('trancado com a regra: o card diz o que resta ou quanto passou do limite, em âmbar', () => {
+    const dentro = { ...trancado, trancamentoRegra: { permite: true, maxDias: 90, maxVezes: 2 } };
+    expect(aba(dentro, [dentro]).hero).toContain('Restam 80 dias de trancamento');
+    const passou = { ...trancado, trancamentoRegra: { permite: true, maxDias: 5, maxVezes: 2 } };
+    const { hero } = aba(passou, [passou]);
+    expect(hero).toContain('Passou do limite de trancamento há 5 dias');
+    expect(hero).toMatch(/text-amber-700[^"]*">Passou do limite/);
+  });
+
   it('contrato em uso com próximo marcado: o card só tranca e cancela; a faixa ativa, corrige e cancela a renovação', () => {
     const { hero, strip, historico } = aba(flow, [start, flow]);
     expect(hero).toContain('>Trancar<');

@@ -11,12 +11,14 @@
 // permissões (ACTIONS.SUPORTE_ABRIR). Configurações e Organizações continuam no
 // bloco Administração do App, com as travas de gestor e de super-admin.
 import { canAccess } from './routes.js';
-import { ACTIONS, can, isProfessor } from './acesso.js';
+import { ACTIONS, can, isMetaParticipant, isProfessor } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
 export function sidebarNav(appUser) {
   const tela = (id) => canAccess(id, appUser);
   return Object.freeze({
+    // O Início é o primeiro item, só com o Stronix 2.0 (trava modulo).
+    inicio: tela('inicio'),
     overview: tela('dashOperacional') && tela('dashCrm') && tela('dashGerencial'),
     kanban: tela('kanban'),
     clientes: tela('clientes'),
@@ -25,10 +27,16 @@ export function sidebarNav(appUser) {
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
     suporte: can(appUser, ACTIONS.SUPORTE_ABRIR),
+    // Carreira (lista e pesquisas) é do gestor com o módulo. O Minha carreira
+    // é o perfil de quem está logado: o do professor, com o cadastro de
+    // professor ligado (appUser.professorId), e o do consultor.
+    professores: tela('professores'),
+    meuPerfil: (isProfessor(appUser) && Boolean(appUser?.professorId) && tela('professorPerfil'))
+      || (isMetaParticipant(appUser) && tela('consultorPerfil')),
   });
 }
 
-// Professor numa academia com o módulo "Professor e faltosos" desligado. O
+// Professor numa academia com o módulo Stronix 2.0 (antes "Professor e faltosos") desligado. O
 // login continua valendo, mas nenhuma tela é dele: o App mostra só o aviso,
 // com o Sair, e as regras do Firestore recusam as gravações dele no lead e nas
 // interações (no registro da aula, não: ver stronix_aulas). A lista vem

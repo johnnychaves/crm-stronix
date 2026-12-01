@@ -14,6 +14,7 @@ import { useDuplicateLead } from '../../../hooks/useDuplicateLead.js';
 import { useGuardianMatches } from '../../../hooks/useGuardianMatches.js';
 import { StyledInput, StyledSelect } from '../../ui/Field.jsx';
 import { Switch } from '../../ui/switch.jsx';
+import { GuardianLinkCard, GuardianNameField } from '../GuardianLink.jsx';
 
 // Os formulários das quatro seções do Cadastro da ficha. Cada controle leva
 // `name` com a chave do formulário: é por ele que a aba (CadastroTab) acha o
@@ -23,7 +24,7 @@ import { Switch } from '../../ui/switch.jsx';
 const GRID = 'grid grid-cols-1 gap-3.5 @xs:grid-cols-6';
 
 // `msgId` é o id da dica ou do erro, para o campo apontar com aria-describedby.
-function Fld({ label, required, hint, error, msgId, className, children }) {
+export function Fld({ label, required, hint, error, msgId, className, children }) {
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       <label className="flex min-w-0 flex-col gap-1.5">
@@ -41,13 +42,15 @@ function Fld({ label, required, hint, error, msgId, className, children }) {
 
 const digitsOf = (v) => String(v || '').replace(/\D/g, '');
 
-function IdentityForm({ form, set, lead, db }) {
+function IdentityForm({ form, set, setMany, lead, db }) {
   const ids = useId();
+  const linked = Boolean(form.guardianLeadId);
   const cpfMsgId = `${ids}-cpf`;
   const zapMsgId = `${ids}-zap`;
   const guardianDigits = digitsOf(form.guardianPhone);
   const guardianTooShort = guardianDigits.length > 0 && guardianDigits.length < 10;
-  const guardianMatches = useGuardianMatches({ db, phoneDigits: form.isMinor ? guardianDigits : '', excludeId: lead.id });
+  // Vinculado, o número é do próprio cadastro dele: o aviso de "já existe" só repetiria.
+  const guardianMatches = useGuardianMatches({ db, phoneDigits: form.isMinor && !linked ? guardianDigits : '', excludeId: lead.id });
   const guardianNotice = phoneNoticeLines({ field: 'guardian', ...guardianMatches });
   // O WhatsApp do aluno pode ser o número de um responsável de outro menor
   // (irmãos, ou o adulto que cadastra os filhos). Só avisa, não barra.
@@ -132,11 +135,22 @@ function IdentityForm({ form, set, lead, db }) {
         </label>
         {form.isMinor && (
           <div className="grid grid-cols-1 gap-3.5 @xs:grid-cols-2">
-            <Fld label="Nome do responsável" required className="@xs:col-span-2">
-              <StyledInput autoComplete="off" name="guardianName" aria-required="true" icon={<Users size={15} />} value={form.guardianName}
-                onChange={(e) => set('guardianName', e.target.value)} placeholder="Nome de quem responde pelo aluno" />
-            </Fld>
-            <div className="min-w-0">
+            {linked ? (
+              <div className="@xs:col-span-2">
+                <GuardianLinkCard name={form.guardianName} phone={form.guardianPhone} leadId={form.guardianLeadId}
+                  onUnlink={() => set('guardianLeadId', '')} />
+              </div>
+            ) : (
+              <Fld label="Nome do responsável" required className="@xs:col-span-2">
+                <GuardianNameField db={db} excludeId={lead.id} name={form.guardianName}
+                  onName={(v) => set('guardianName', v)} onPick={(fields) => setMany(fields)}
+                  renderInput={(p) => (
+                    <StyledInput {...p} name="guardianName" aria-required="true" icon={<Users size={15} />} />
+                  )} />
+              </Fld>
+            )}
+            {/* Vinculado com telefone no cadastro dele: o número já está no card. */}
+            <div className={cn('min-w-0', linked && guardianDigits.length >= 10 && 'hidden')}>
               <Fld label="Telefone do responsável" required>
                 <StyledInput autoComplete="off" name="guardianPhone" aria-required="true" icon={<Phone size={15} />} inputMode="numeric" value={form.guardianPhone}
                   onChange={(e) => set('guardianPhone', formatPhone(e.target.value))} placeholder="(51) 9 0000-0000"
@@ -184,7 +198,7 @@ function IdentityForm({ form, set, lead, db }) {
   );
 }
 
-function AddressForm({ form, set, setForm }) {
+export function AddressForm({ form, set, setForm }) {
   const toast = useToast();
   const [cepBusy, setCepBusy] = useState(false);
   const onCepBlur = async () => {
@@ -266,7 +280,8 @@ function PersonalForm({ form, set }) {
 
 export function SectionForm({ sectionId, form, setForm, lead, db }) {
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  if (sectionId === 'identidade') return <IdentityForm form={form} set={set} lead={lead} db={db} />;
+  const setMany = (fields) => setForm((f) => ({ ...f, ...fields }));
+  if (sectionId === 'identidade') return <IdentityForm form={form} set={set} setMany={setMany} lead={lead} db={db} />;
   if (sectionId === 'endereco') return <AddressForm form={form} set={set} setForm={setForm} />;
   if (sectionId === 'emergencia') return <EmergencyForm form={form} set={set} />;
   return <PersonalForm form={form} set={set} />;

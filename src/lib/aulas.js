@@ -16,6 +16,11 @@ export const APPOINTMENT_RECORD_TYPES = { AULA: 'aula', VISITA: 'visita' };
 export const isAulaRecord = (rec) =>
   (rec?.type ?? APPOINTMENT_RECORD_TYPES.AULA) !== APPOINTMENT_RECORD_TYPES.VISITA;
 
+// Aula de quem treina sozinho: com a marca, ou sem professor. É o "Treina
+// sozinho" do cartão de professores (professorsOf), da lista dos Relatórios e
+// da conversão do perfil do professor.
+export const isSoloTrainingRecord = (r) => Boolean(r?.soloTraining || !r?.professorId);
+
 // Desfecho do agendamento (appointmentOutcome) -> status da aula. 'rescheduled'
 // não resolve a aula (o reagendamento move a aula, não a fecha).
 export function outcomeToAulaStatus(outcome) {
@@ -173,7 +178,7 @@ export function aulaRecordFields({
   modality = null, scheduledFor = null, status = AULA_STATUS.AGENDADA, outcomeAt = null,
   converted = false, convertedAt = null,
   consultantId = null, consultantAuthUid = null, consultantName = null,
-  type = APPOINTMENT_RECORD_TYPES.AULA, unit = null,
+  type = APPOINTMENT_RECORD_TYPES.AULA, unit = null, freepassId = null,
 } = {}) {
   return {
     // Qualquer valor fora de 'visita' vira 'aula': registro nasce aula por
@@ -196,5 +201,6 @@ export function aulaRecordFields({
     consultantId: consultantId || null,
     consultantAuthUid: consultantAuthUid || null,
     consultantName: consultantName || null,
+    freepassId: freepassId || null,
   };
 }

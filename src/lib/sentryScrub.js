@@ -14,6 +14,9 @@ const PATTERNS = [
   // nada que não seja a própria chave. Primeiro da lista, antes até do CPF,
   // pela mesma razão do CPF vir primeiro: quanto mais específico, mais cedo.
   [/\bszk_[0-9a-f]{48}\b/g, '[chave]'],
+  // Chave da catraca: ctk_ + 48 hex (api/_catracaKey.js). Mesmo raciocínio da
+  // chave do Zap: prefixo próprio, alfabeto de 16 símbolos e antes do CPF.
+  [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
   // Chave do Resend: re_ mais 16 ou mais letras, números ou sublinhados. O envio
   // (api/_mail.js) já corta a chave na origem, e este padrão é a segunda camada,
   // como o da chave do Zap. O \b na frente deixa de fora o re_ que só termina
@@ -103,8 +106,9 @@ export function redactDomAttrs(text) {
   return text.replace(DOM_ATTR_RE, '[$1="[redigido]"]');
 }
 
-// Dois endereços levam o id de um documento: a ficha (/<academia>/ficha/<id>,
-// o id do lead) e o modelo de rotina aberto (/<academia>/rotinas/modelos/<id>).
+// Três endereços levam o id de um documento: a ficha (/<academia>/ficha/<id>,
+// o id do lead), o modelo de rotina aberto (/<academia>/rotinas/modelos/<id>)
+// e a ficha da equipe (/<academia>/configuracoes/equipe/<id>).
 // O SDK copia o caminho cru para request.url, para o nome da transação no
 // escopo (que vai em todo erro), para as migalhas de navegação e para url.path.
 // A troca usa a mesma marca do molde de rota (routeTemplate), então é
@@ -116,10 +120,26 @@ const LEAD_PATH_RE = /(\/ficha\/)[^/?#\s"'<>]+/gi;
 // O id do modelo de rotina também sai do endereço, como pede o CLAUDE.md para
 // todo segmento novo com id.
 const MODEL_PATH_RE = /(\/rotinas\/modelos\/)[^/?#\s"'<>]+/gi;
+// E o id da pessoa do perfil de carreira (/carreira/professor/<id>,
+// /carreira/consultor/<id> e o endereço de antes, /professores/perfil/<id>).
+// Fora de /configuracoes, onde /carreira/professor e /carreira/consultor são
+// trilhas (TRILHA_PATH_RE).
+const PROF_PATH_RE = /((?<!\/configuracoes)\/(?:carreira\/(?:professor|consultor)|professores\/perfil)\/)[^/?#\s"'<>]+/gi;
+// E o id da trilha do plano de carreira (/configuracoes/carreira/<id>).
+const TRILHA_PATH_RE = /(\/configuracoes\/carreira\/)[^/?#\s"'<>]+/gi;
+
+// Id da ficha da equipe (/configuracoes/equipe/<id>): é o id do login ou do
+// professor, e não vai para o Sentry.
+const EQUIPE_PATH_RE = /(\/configuracoes\/equipe\/)[^/?#\s"'<>]+/gi;
 
 export function scrubLeadPath(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text.replace(LEAD_PATH_RE, '$1:leadId').replace(MODEL_PATH_RE, '$1:modelId');
+  return text
+    .replace(LEAD_PATH_RE, '$1:leadId')
+    .replace(MODEL_PATH_RE, '$1:modelId')
+    .replace(PROF_PATH_RE, '$1:pessoaId')
+    .replace(TRILHA_PATH_RE, '$1:trilhaId')
+    .replace(EQUIPE_PATH_RE, '$1:pessoaId');
 }
 
 // Rede final: troca o id da ficha e o do modelo de rotina em qualquer texto do

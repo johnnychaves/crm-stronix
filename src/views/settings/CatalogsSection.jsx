@@ -21,6 +21,9 @@ import {
 // Mesma casca, mesma mecânica: o que muda entre elas é a coluna 2, a nota de
 // rodapé e o campo do lead que a renomeação precisa alcançar.
 //
+// Com o Stronix 2.0 cada catálogo é um item do trilho (`only`): a seção mostra
+// um catálogo só, sem as abas, e o Planos aparece em Contratos.
+//
 // Exceção deliberada: Planos edita em diálogo, não na linha. Um plano carrega
 // valor, duração, modalidades e o estado ativo/inativo — quatro campos que não
 // cabem numa linha de duas colunas sem perder informação.
@@ -99,11 +102,13 @@ const CATALOG_KEYS = ['tags', 'sources', 'plans', 'loss', 'dores'];
 
 const newLabel = (cfg) => `${cfg.gender === 'f' ? 'Nova' : 'Novo'} ${cfg.singular}`;
 
-function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modalities, leads, focusId, onFocusHandled, onLeadsChanged }) {
+function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modalities, leads, focusId, onFocusHandled, onLeadsChanged, only }) {
   const toast = useToast();
   const { contratos } = useGeneralConfig();
 
-  const [active, setActive] = useState('tags');
+  const [chosen, setActive] = useState(only || 'tags');
+  // Com `only` a seção é um catálogo só, e a chave ativa nunca troca.
+  const active = only || chosen;
   const [draft, setDraft] = useState(null); // null | {id|null, name, col2, color}
   const [saving, setSaving] = useState(false);
 
@@ -117,9 +122,9 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   // Atalho da Visão geral pode pedir uma aba específica.
   useEffect(() => {
     if (!focusId) return;
-    if (CATALOG_KEYS.includes(focusId)) setActive(focusId);
+    if (!only && CATALOG_KEYS.includes(focusId)) setActive(focusId);
     onFocusHandled?.();
-  }, [focusId, onFocusHandled]);
+  }, [focusId, onFocusHandled, only]);
 
   // Trocar de catálogo descarta a linha de criação em andamento.
   const selectCatalog = (key) => { setActive(key); setDraft(null); };
@@ -300,6 +305,9 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   ]), [cfg.col2Label]);
 
   const Icon = cfg.icon;
+  // O catálogo que é a própria seção (`only`) já tem o nome e a frase no
+  // cabeçalho: o cartão fica só com o botão, sem repetir os dois.
+  const repete = Boolean(only);
   const onCreate = cfg.dialogOnly ? () => openPlan(null) : startCreate;
 
   const col2Of = (item) => {
@@ -345,11 +353,11 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
-        title="Catálogos"
-        hint="As cinco listas que alimentam os campos do lead. Clique numa linha para editar."
+        title={only ? CATALOGS[only].title : 'Catálogos'}
+        hint={only ? CATALOGS[only].description : 'As cinco listas que alimentam os campos do lead. Clique numa linha para editar.'}
       />
 
-      <div className="inline-flex w-fit p-1 gap-[3px] rounded-xl bg-muted" role="tablist">
+      {!only && <div className="inline-flex w-fit p-1 gap-[3px] rounded-xl bg-muted" role="tablist">
         {CATALOG_KEYS.map(key => {
           const on = active === key;
           return (
@@ -370,11 +378,11 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <section className="rounded-2xl border border-border bg-card shadow-card overflow-hidden">
-        <header className="px-5 py-4 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
+        <header className={cn('px-5 py-4 flex items-start gap-3', repete ? 'justify-end' : 'justify-between')}>
+          {!repete && <div className="flex items-start gap-3 min-w-0">
             <span className="size-[34px] rounded-[10px] grid place-items-center shrink-0 bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
               <Icon size={16} />
             </span>
@@ -382,7 +390,7 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
               <h3 className="text-[14.5px] font-semibold leading-tight">{cfg.title}</h3>
               <p className="text-[12px] text-muted-foreground leading-snug mt-1">{cfg.description}</p>
             </div>
-          </div>
+          </div>}
           <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={onCreate}>
             {newLabel(cfg)}
           </SettingsBtn>

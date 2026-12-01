@@ -5,8 +5,8 @@
 // papel) importam daqui, então a regra é uma só dos dois lados. A api/ roda o
 // SDK de servidor, e por isso este arquivo só importa ./acesso.js e
 // ./modules.js, que não importam nada. O teamRolesImports.test.js trava isso.
-// O nome de cada papel na tela mora em acesso.js (ROLE_LABELS e roleLabel).
-import { ROLES, ROLE_LABELS, roleOf } from './acesso.js';
+// O nome de cada papel na tela mora em acesso.js (roleLabel).
+import { ROLES, roleOf } from './acesso.js';
 import { hasModule, MODULES } from './modules.js';
 
 // A ação do /api/admin-users que troca o papel. Tela e servidor usam a mesma
@@ -16,7 +16,7 @@ export const SET_ROLE_ACTION = 'set-role';
 const nameOrSomeone = (name) => (typeof name === 'string' && name.trim() ? name.trim() : 'Essa pessoa');
 
 export const PROFESSOR_LINK_MESSAGES = Object.freeze({
-  moduleOff: 'O papel Professor só existe com o módulo Professor e faltosos ligado nesta academia.',
+  moduleOff: 'O papel Professor só existe com o módulo Stronix 2.0 ligado nesta academia.',
   missing: 'Escolha qual professor do cadastro é esta pessoa.',
   notFound: 'Esse professor não está mais no cadastro de professores. Atualize a tela e escolha de novo.',
   inactive: 'Esse professor está inativo no cadastro. Escolha um professor ativo.',
@@ -30,6 +30,8 @@ export const PROFESSOR_LINK_MESSAGES = Object.freeze({
   // tela, senão o gestor migra o padrão e recebe a mesma recusa. O
   // teamRoles.test.js confere os nomes na tela.
   ownsLeads: (name) => `${nameOrSomeone(name)} ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Migrar leads, marcando Leads em aberto, Clientes ativos e Perdas, antes de mudar o papel para Professor.`,
+  // A mesma regra no desligamento da equipe (ação desligar do admin-users).
+  ownsLeadsAoDesligar: (name) => `${nameOrSomeone(name)} ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Migrar leads, marcando Leads em aberto, Clientes ativos e Perdas, antes de desligar.`,
   // As regras do Firestore leem o papel no cadastro de id igual ao uid da
   // conta. Cadastro antigo, de id diferente, não enxergaria a trava do
   // professor.
@@ -67,19 +69,6 @@ export function linkedProfessorText(user, professores) {
   if (!user?.professorId) return 'Sem professor ligado';
   const professor = (professores || []).find((p) => p.id === user.professorId);
   return professor?.nome || 'Professor fora do cadastro';
-}
-
-// Papéis do convite, na ordem do select. Professor só com o módulo. Aceita a
-// lista de módulos (appUser.tenantModules) ou o documento da academia.
-export function inviteRoleOptions(modulesOrTenant) {
-  const options = [
-    { value: ROLES.CONSULTOR, label: ROLE_LABELS[ROLES.CONSULTOR] },
-    { value: ROLES.GESTOR, label: `${ROLE_LABELS[ROLES.GESTOR]} (admin)` },
-  ];
-  if (hasModule(modulesOrTenant, MODULES.FALTOSOS)) {
-    options.push({ value: ROLES.PROFESSOR, label: ROLE_LABELS[ROLES.PROFESSOR] });
-  }
-  return options;
 }
 
 // O que a edição de um membro muda no papel: null quando nada muda, ou

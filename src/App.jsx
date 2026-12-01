@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -47,6 +47,7 @@ import {
   CONTRACTS_PATH,
   CONFIG_PATH,
   CONFIG_GENERAL_ID,
+  CONFIG_FALTOSOS_ID,
   DAILY_GOAL_HISTORY_PATH
 } from './lib/firebase.js';
 // Pure utilities — see src/lib/{constants,dates,auth,leads,funnels}.js
@@ -62,6 +63,7 @@ import { recordGoalHit as recordGoalHitDoc, goalHitKeyToRecord } from './lib/dai
 import { useRenewalClients } from './hooks/useRenewalClients.js';
 import { useClientsWithContactToday } from './hooks/useClientsWithContactToday.js';
 import { useDayAgenda } from './hooks/useDayAgenda.js';
+import { useFreepassAdvance } from './hooks/useFreepassAdvance.js';
 import { useRouteScroll } from './hooks/useRouteScroll.js';
 import { useActivityGate } from './hooks/useActivityGate.js';
 import { useReloadOnUpdate } from './hooks/useReloadOnUpdate.js';
@@ -70,7 +72,9 @@ import { planReferralSetupOps } from './lib/referrals.js';
 import { planDefaultFunnel, planNegociacaoStages } from './lib/funnelSetup.js';
 import { tenantCol, tenantDoc, writeSetupWrites, writeSetupPlan } from './lib/funnelSetupWrites.js';
 import { IDLE_RUN, runStatusFor, settleRun, EMPTY_SETUP_FLAGS, setupFlagsFromConfig, setupFlagFor } from './lib/setupRun.js';
-import { normalizeModules } from './lib/modules.js';
+import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
+import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
+import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
 import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle } from './lib/routes.js';
 import { funnelFromSearch } from './lib/screenParams.js';
 import {
@@ -81,6 +85,7 @@ import { sidebarNav, professorAccessOff } from './lib/sidebarNav.js';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
+import { normalizeFreepassTypes } from './lib/visitante.js';
 import { normalizeTrialClassOptions, normalizeMetaWeekdays, normalizeSlaOverdueDays, normalizeDailyVolumeTarget, normalizeRenewalCheckpoints } from './lib/leadStatus.js';
 import { normalizeRenewalGraceDays } from './lib/renewalGoal.js';
 import { IMPERSONATION_KEY, readImpersonation } from './lib/superadmin.js';
@@ -93,6 +98,8 @@ import { TrialActivationScreen } from './views/auth/TrialActivationScreen.jsx';
 import { ProfessorAccessOffScreen } from './views/auth/ProfessorAccessOffScreen.jsx';
 import { AcceptInviteScreen } from './views/auth/AcceptInviteScreen.jsx';
 import { ReferralLandingScreen } from './views/public/ReferralLandingScreen.jsx';
+import { AvaliarScreen } from './views/public/AvaliarScreen.jsx';
+import { avaliarRouteOf } from './lib/avaliarRoute.js';
 import { LoginScreen } from './views/auth/LoginScreen.jsx';
 import { ForgotPasswordScreen } from './views/auth/ForgotPasswordScreen.jsx';
 import { isPasswordResetPath, clearResetMemory } from './lib/passwordReset.js';
@@ -106,8 +113,12 @@ import { ClientsView } from './views/ClientsView.jsx';
 import { LeadProfileRoute } from './views/LeadProfileRoute.jsx';
 import { AddLeadModal } from './modals/AddLeadModal.jsx';
 import { DailyGoalView } from './views/DailyGoalView.jsx';
-import { ProfessorGoalPlaceholder } from './views/ProfessorGoalPlaceholder.jsx';
+import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
+import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
+import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
+import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
+import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
 import { RelatoriosView } from './views/relatorios/RelatoriosView.jsx';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
@@ -119,6 +130,8 @@ import { HelpCenterModal } from './components/HelpCenterModal.jsx';
 import { NotificationBell } from './components/layout/NotificationBell.jsx';
 import { useNotificationsSeen } from './hooks/useNotificationsSeen.js';
 import { useHandoffs } from './hooks/useHandoffs.js';
+import { useAvisosNovos } from './hooks/useAvisosNovos.js';
+import { useQuerCancelar } from './hooks/useQuerCancelar.js';
 import { GymProfileTab } from './views/settings/GymProfileTab.jsx';
 import { PlanInvoicesTab } from './views/settings/PlanInvoicesTab.jsx';
 import { PersonaMenu } from './components/layout/PersonaMenu.jsx';
@@ -159,11 +172,16 @@ export default function App() {
       return null;
     }
   });
-  // As duas telas públicas são desenhadas antes de qualquer outra proteção de
-  // erro, então cada uma leva a sua ScreenErrorBoundary.
+  // /avaliar/<academia>/<código> abre a pesquisa de NPS dos alunos (perfil do
+  // professor, PR 5). "avaliar" também é palavra reservada.
+  const [avaliarRoute] = useState(() => avaliarRouteOf(window.location.pathname));
+  // As telas públicas são desenhadas antes de qualquer outra proteção de erro,
+  // então cada uma leva a sua ScreenErrorBoundary.
   return (
     <ToastProvider>
-      {referralRoute
+      {avaliarRoute
+        ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
+        : referralRoute
         ? <ScreenErrorBoundary><ReferralLandingScreen slug={referralRoute.slug} refId={referralRoute.refId} /></ScreenErrorBoundary>
         : invite.token && invite.tenantId
           ? <ScreenErrorBoundary><AcceptInviteScreen token={invite.token} tenantId={invite.tenantId} /></ScreenErrorBoundary>
@@ -217,7 +235,7 @@ function AppInner() {
   // `sub` é a seção das Configurações ou a aba da ficha, já com o padrão da
   // tela quando o endereço não traz segmento. Ela NÃO entra na screenKey: o
   // AppErrorBoundary e a rolagem não podem remontar a cada troca de seção.
-  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId } = screenState(shown, location.state, appUser);
+  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba } = screenState(shown, location.state, appUser);
   // As três abas da Visão geral. O grupo do menu fica aberto enquanto uma
   // delas está ativa; fora delas, vale o toggle do usuário.
   const isDashTab = resolvedTab === 'dashOperacional' || resolvedTab === 'dashCrm' || resolvedTab === 'dashGerencial';
@@ -271,6 +289,7 @@ function AppInner() {
   // professor não tem carteira nem esse grupo (ACTIONS.SINO_EQUIPE), então a
   // leitura nem sai.
   const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && can(appUser, ACTIONS.SINO_EQUIPE) });
+  const cancelamentos = useQuerCancelar({ db, enabled: !!appUser && !appUser.superAdminOnly && isGestor(appUser) && hasModule(appUser.tenantModules, MODULES.FALTOSOS) });
   // Menu do celular: aberto enquanto o endereço for o mesmo em que ele abriu
   // (location.key). Qualquer troca de endereço fecha o menu sozinha, inclusive
   // o voltar do navegador e o replace de um aviso de rota, sem effect. Os links
@@ -345,6 +364,8 @@ function AppInner() {
   // Configurações Gerais da academia: modalidades + opções de quantidade de aulas + unidades.
   const [modalities, setModalities] = useState([]);
   const [trialClassOptions, setTrialClassOptions] = useState([1, 2, 3]);
+  // Tipos de freepass (spec 2026-11-26), em stronix_config/general.freepassTypes.
+  const [freepassTypes, setFreepassTypes] = useState([]);
   const [units, setUnits] = useState([]);
   const [professores, setProfessores] = useState([]);
   // Dias da semana em que a Meta Diária vale para a equipe (0=dom..6=sáb).
@@ -365,11 +386,24 @@ function AppInner() {
   // Default [90, 60, 30] — ver src/lib/renewalGoal.js.
   const [renewalCheckpoints, setRenewalCheckpoints] = useState([90, 60, 30]);
   const [renewalGraceDays, setRenewalGraceDays] = useState(15);
+  // Configuração dos faltosos (stronix_config/faltosos), com a academia de
+  // onde ela veio. Só é assinada com o módulo ligado. A academia vai junto
+  // pelo mesmo motivo das marcas de configuração (setupFlags): o "Acessar
+  // como" troca de academia sem recarregar, e a configuração da anterior não
+  // pode valer na nova. Antes da primeira leitura vale o padrão, com
+  // `pronta: false`. Leitura que falhou fica com o padrão e `erro: true`.
+  const [faltososLido, setFaltososLido] = useState({ tenant: null, config: CONFIG_FALTOSOS_PADRAO, erro: false });
+  const faltososTenant = appUser?.tenantId || null;
+  const faltosos = useMemo(() => (
+    faltososLido.tenant !== null && faltososLido.tenant === faltososTenant
+      ? { ...faltososLido.config, pronta: true, erro: faltososLido.erro }
+      : { ...CONFIG_FALTOSOS_PADRAO, pronta: false, erro: false }
+  ), [faltososLido, faltososTenant]);
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores }),
-    [modalities, trialClassOptions, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores]
+    () => ({ modalities, trialClassOptions, freepassTypes, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos }),
+    [modalities, trialClassOptions, freepassTypes, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -508,11 +542,15 @@ function AppInner() {
       // nova. Ao contrário do bloqueio, aqui a falta fecha: documento ausente
       // ou leitura que falhou dão lista vazia.
       let tenantModules = [];
+      // Stronizap ligado na academia: o botão Conversar da Meta e da ficha
+      // ganha a saída pelo Stronizap. Mesma regra da falha: sem leitura, não.
+      let tenantZap = false;
       if (tenantId) {
         try {
           const tenantSnap = await getDoc(doc(db, 'tenants', tenantId));
           const tData = tenantSnap.exists() ? tenantSnap.data() : null;
           tenantModules = normalizeModules(tData?.modules);
+          tenantZap = zapIntegrationState(tData?.integrations?.zap) === ZAP_STATE.CONECTADO;
           let block = null;
           let trialMs = null;
           let billingWarn = null;
@@ -584,7 +622,8 @@ function AppInner() {
           superAdmin: true,
           superAdminOnly: true,
           tenantId: null,
-          tenantModules: []
+          tenantModules: [],
+          tenantZap: false
         });
         setAuthSetupError('');
         setIsAuthChecking(false);
@@ -598,7 +637,7 @@ function AppInner() {
 
       if (!byUidSnap.empty) {
         const userDoc = byUidSnap.docs[0];
-        setAppUser({ id: userDoc.id, ...userDoc.data(), tenantId: appId, superAdmin, impersonating: !!impersonatedBy, impersonatedTenant, tenantModules });
+        setAppUser({ id: userDoc.id, ...userDoc.data(), tenantId: appId, superAdmin, impersonating: !!impersonatedBy, impersonatedTenant, tenantModules, tenantZap });
         setAuthSetupError('');
         setIsAuthChecking(false);
         return;
@@ -630,7 +669,8 @@ function AppInner() {
             superAdmin,
             impersonating: !!impersonatedBy,
             impersonatedTenant,
-            tenantModules
+            tenantModules,
+            tenantZap
           });
 
           setAuthSetupError('');
@@ -653,7 +693,8 @@ function AppInner() {
           superAdmin: true,
           superAdminOnly: true,
           tenantId: null,
-          tenantModules: []
+          tenantModules: [],
+          tenantZap: false
         });
         setAuthSetupError('');
         setIsAuthChecking(false);
@@ -867,6 +908,7 @@ useEffect(() => {
     (snap) => {
       const data = snap.exists() ? snap.data() : null;
       setTrialClassOptions(normalizeTrialClassOptions(data?.trialClassOptions, data?.maxTrialClasses));
+      setFreepassTypes(normalizeFreepassTypes(data?.freepassTypes));
       setMetaWeekdays(normalizeMetaWeekdays(data?.metaWeekdays));
       setSlaOverdueDays(normalizeSlaOverdueDays(data?.slaOverdueDays));
       setDailyVolumeTarget(normalizeDailyVolumeTarget(data?.dailyVolumeTarget));
@@ -881,8 +923,26 @@ useEffect(() => {
       // pela tela.
       setSetupFlags(setupFlagsFromConfig(configTenant, data));
     },
-    () => { setTrialClassOptions([1, 2, 3]); setMetaWeekdays([1, 2, 3, 4, 5]); setSlaOverdueDays(3); setDailyVolumeTarget(0); setContractThresholdDays(30); setRenewalCheckpoints([90, 60, 30]); }
+    () => { setTrialClassOptions([1, 2, 3]); setFreepassTypes([]); setMetaWeekdays([1, 2, 3, 4, 5]); setSlaOverdueDays(3); setDailyVolumeTarget(0); setContractThresholdDays(30); setRenewalCheckpoints([90, 60, 30]); }
   );
+
+  // Configuração dos faltosos: marcos, janela do urgente, professores da Next
+  // Fit e a última importação. Só com o módulo ligado, porque sem ele nenhuma
+  // tela a lê. Doc único e ao vivo: a importação e o bloco de Metas & ritmo
+  // aparecem sem F5. Falha aqui não acende o aviso de carga: fica o padrão,
+  // marcado com `erro`, e o bloco Faltosos de Configurações diz que não deu
+  // para ler.
+  let unsubFaltosos = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubFaltosos = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_FALTOSOS_ID),
+      (snap) => setFaltososLido({ tenant: configTenant, config: normalizarConfigFaltosos(snap.exists() ? snap.data() : null), erro: false }),
+      (err) => {
+        console.error('onSnapshot faltosos falhou', err);
+        setFaltososLido({ tenant: configTenant, config: CONFIG_FALTOSOS_PADRAO, erro: true });
+      }
+    );
+  }
 
   let unsubUsers = () => {};
   if (isGestor(appUser)) {
@@ -916,6 +976,7 @@ useEffect(() => {
     unsubContratos();
     unsubUnits();
     unsubConfig();
+    unsubFaltosos();
     unsubUsers();
   };
 }, [firebaseUser, appUser, tenantBlock, listenersActive]);
@@ -1385,6 +1446,9 @@ useEffect(() => {
   // Endereço da ficha, para os links que abrem em outra aba (LeadLink).
   const leadHref = useCallback((leadId) => hrefFor(sessionTenant, 'ficha', { leadId }), [sessionTenant]);
   const leadProfileValue = useMemo(() => ({ openProfile, leadHref, from: profileFrom }), [openProfile, leadHref, profileFrom]);
+  // As notificações novas do Início (parcela vencida, meta batida e
+  // aniversário), montadas aqui uma vez para o sino e o Início.
+  const avisosNovos = useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId: sessionTenant, listenersActive });
   // Endereço dos itens do menu, do menu da conta e do aviso de mensalidade.
   // Sai da academia da sessão (claim), nunca da barra de endereço.
   const menuHref = (screen, extra) => hrefFor(sessionTenant, screen, extra);
@@ -1503,6 +1567,15 @@ useEffect(() => {
   // App não remonta no "Acessar como".
   const { items: dayAgendaLeads, loading: dayAgendaLoading } = useDayAgenda({
     db, enabled: listenersActive && !tenantBlock && isSeller(appUser), dayKey: `${sessionKey}:${dayKey}`
+  });
+  // O compromisso pendente de hoje (aula ou visita, com ou sem freepass) entra
+  // no agendamento do lead no dia dele (useFreepassAdvance), só com o módulo:
+  // uma vez por dia e por aba, por quem vende. A Agenda de hoje acima é ao vivo
+  // e vê o agendamento novo sozinha.
+  useFreepassAdvance({
+    db,
+    enabled: listenersActive && !tenantBlock && isSeller(appUser) && hasModule(appUser?.tenantModules, MODULES.FALTOSOS),
+    dayKey: `${sessionKey}:${dayKey}`,
   });
   // A base da Meta (o selo, o título da aba e a tela). Os painéis continuam
   // com o metaLeads.
@@ -1671,6 +1744,7 @@ useEffect(() => {
             <>
               <div className={`px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Workspace</div>
               <div className="space-y-1">
+                {nav.inicio && <SidebarItem icon={<House className="w-[18px] h-[18px]" />} label="Início" href={menuHref('inicio')} onNavigate={closeDrawer} active={activeTab === 'inicio'} />}
                 {nav.overview && (
                   <SidebarGroup
                     icon={<LayoutDashboard className="w-[18px] h-[18px]" />}
@@ -1687,6 +1761,7 @@ useEffect(() => {
                 {nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {nav.dailyGoal && <SidebarItem icon={<Target className="w-[18px] h-[18px]" />} label="Meta diária" badge={dailyGoalPending > 0 ? dailyGoalPending : null} href={menuHref('dailyGoal')} onNavigate={closeDrawer} active={activeTab === 'dailyGoal'} />}
+                {nav.meuPerfil && <SidebarItem icon={<IdCard className="w-[18px] h-[18px]" />} label="Minha carreira" href={isProfessor(appUser) ? menuHref('professorPerfil', { profId: appUser.professorId }) : menuHref('consultorPerfil', { profId: appUser.id })} onNavigate={closeDrawer} active={activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />}
                 {nav.leads && (
                   <SidebarGroup
                     icon={<Users className="w-[18px] h-[18px]" />}
@@ -1713,6 +1788,9 @@ useEffect(() => {
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
+                {nav.professores && (
+                  <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
+                )}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
                     O clique nele abre a explicação, e no resto do item abre
@@ -1781,6 +1859,9 @@ useEffect(() => {
               {activeTab === 'clientes' && 'Clientes'}
               {activeTab === 'dailyGoal' && 'Sua Meta Diária'}
               {activeTab === 'rotinas' && 'Rotinas'}
+              {activeTab === 'professores' && 'Carreira'}
+              {activeTab === 'professorPerfil' && (isProfessor(appUser) ? 'Minha carreira' : 'Carreira')}
+              {activeTab === 'consultorPerfil' && (isGestor(appUser) ? 'Carreira' : 'Minha carreira')}
               {activeTab === 'leads' && 'Todos os Leads'}
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
@@ -1840,6 +1921,8 @@ useEffect(() => {
                   appUser={appUser}
                   leads={leads}
                   handoffLeads={handoffLeads}
+                  cancelamentos={cancelamentos}
+                  avisosNovos={avisosNovos}
                   seenIds={seenIds}
                   lastSeenReferralsAt={lastSeenReferralsAt}
                   onMarkAllSeen={markAllSeen}
@@ -1922,6 +2005,19 @@ useEffect(() => {
                   competência. Base ao vivo = metaLeads (ativos, clientes a vencer e
                   contato de hoje). As interações vão sem filtro: as regras já deixam
                   qualquer membro ler. */}
+              {/* O Início (spec 2026-11-29-inicio): a primeira tela com o Stronix 2.0.
+                  Recebe o progresso da Meta e o "já li" do sino, que moram aqui. */}
+              {activeTab === 'inicio' && (
+                <InicioView
+                  db={db}
+                  appUser={appUser}
+                  usersList={usersList}
+                  tenantId={sessionTenant}
+                  listenersActive={listenersActive}
+                  tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}
+                  avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
+                />
+              )}
               {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} />}
               {/* CRM: o funil de leads por mês, a mesma tela para todos. A mesma
                   base ao vivo do Operacional (metaLeads e as interações do mês),
@@ -1936,11 +2032,16 @@ useEffect(() => {
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria
                   internamente. interactions segue global (G2). */}
-              {/* O professor não tem a Meta do consultor. Até a Meta dos
-                  faltosos (PR 3), a tela dele diz o que falta. */}
-              {activeTab === 'dailyGoal' && (isProfessor(appUser)
-                ? <ProfessorGoalPlaceholder appUser={appUser} />
-                : <DailyGoalView leads={goalLeads} agendaLeads={dayAgendaLeads} interactions={interactions} appUser={appUser} statuses={statuses} db={db} tags={tags} lossReasons={lossReasons} usersList={usersList} funnels={funnels} listenersActive={listenersActive} />)}
+              {/* O professor tem a Meta dos faltosos dele, e o gestor escolhe de
+                  quem ver pelo seletor; o resto da equipe segue na DailyGoalView. */}
+              {activeTab === 'dailyGoal' && (
+                <MetaDiariaRoute
+                  db={db}
+                  appUser={appUser}
+                  listenersActive={listenersActive}
+                  dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive }}
+                />
+              )}
               {activeTab === 'leads' && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
               {/* Aulas e Visitas são SOMENTE CONSULTA: não gravam desfecho, então
                   não precisam mais de interactions/statuses (que serviam ao antigo
@@ -1950,7 +2051,7 @@ useEffect(() => {
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
-              {activeTab === 'settings' && isGestor(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} units={units} metaWeekdays={metaWeekdays} />}
+              {activeTab === 'settings' && isGestor(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && isGestor(appUser) && (
                 <RotinasView
                   db={db}
@@ -1960,6 +2061,51 @@ useEffect(() => {
                   tab={sub}
                   onTab={(subId) => goToSub('rotinas', subId)}
                   tenantId={sessionTenant}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {activeTab === 'professores' && (
+                <ProfessoresView
+                  db={db}
+                  appUser={appUser}
+                  tenantId={sessionTenant}
+                  tab={sub}
+                  onTab={(subId) => goToSub('professores', subId)}
+                  usersList={usersList}
+                  funnels={funnels}
+                  liveLeads={metaLeads}
+                  interactions={interactions}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {/* O perfil: o id vai junto na troca de aba (sem ele o hrefFor não
+                  monta o endereço) e o ciclo também, porque as duas abas são do
+                  ciclo escolhido. */}
+              {activeTab === 'professorPerfil' && (
+                <ProfessorPerfilView
+                  db={db}
+                  appUser={appUser}
+                  tenantId={sessionTenant}
+                  profId={profId}
+                  tab={sub}
+                  onTab={(subId) => goToSub('professorPerfil', subId, { profId }, location.search)}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {/* O perfil do consultor (plano de carreira, PR 4): o id e o
+                  período vão juntos na troca de aba, como no do professor. */}
+              {activeTab === 'consultorPerfil' && (
+                <ConsultorPerfilView
+                  db={db}
+                  appUser={appUser}
+                  tenantId={sessionTenant}
+                  profId={profId}
+                  tab={sub}
+                  onTab={(subId) => goToSub('consultorPerfil', subId, { profId }, location.search)}
+                  usersList={usersList}
+                  funnels={funnels}
+                  liveLeads={metaLeads}
+                  interactions={interactions}
                   listenersActive={listenersActive}
                 />
               )}

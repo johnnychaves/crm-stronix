@@ -1,0 +1,293 @@
+// A aba do mês de Comissões (spec 2026-11-29-comissoes, seções 3 e 4; mockup
+// tela 3): a conta de cada consultor no mês, com por venda, por meta,
+// descontos e total. O mês mora no endereço (`mes`, o mesmo das Metas) e vai
+// de 12 meses atrás até o mês atual. Num cartão só: uma linha com o mês, o selo
+// e o Fechar ou Reabrir, e a tabela embaixo. As colunas do prêmio da equipe e
+// dos descontos só aparecem quando o mês tem algum valor nelas (layout de
+// 30/11/2026, opção B).
+//   - Mês aberto: a conta de hoje (calcularComissoes), com os contratos do App,
+//     as metas medidas, os títulos pagos (no recebimento ou com meta de
+//     receita) e os documentos dos meses fechados que os descontos pedem.
+//   - Fechar <mês>: só depois que o mês acaba. Grava as linhas de cada pessoa,
+//     as regras e a configuração do momento (fecharMes).
+//   - Mês fechado: mostra o que foi gravado, com o Reabrir (com motivo) e o
+//     extrato em PDF de cada pessoa, pelo ReportPrint dos Relatórios.
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ChevronLeft, ChevronRight, FileText, Lock, Unlock } from 'lucide-react';
+import { cn } from '../../../lib/utils.js';
+import { addMonthsToKey, monthText } from '../../../lib/operacional/month.js';
+import { normalizeContracts } from '../../../lib/operacional/base.js';
+import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
+import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
+import { calcularComissoes, mesesDosDescontos } from '../../../lib/comissoes/calcular.js';
+import { QUANDO, TIPOS_REGRA, TIPOS_VENDA } from '../../../lib/comissoes/regras.js';
+import { STATUS_FECHAMENTO, fichaDoExtrato, linhasDoExtrato } from '../../../lib/comissoes/fechamento.js';
+import { fecharMes, reabrirMes } from '../../../lib/comissoes/fechamentoWrites.js';
+import { ReportPrintContext } from '../../../lib/relatorios/leads/impressao.js';
+import { fmtBRL } from '../../../lib/format.js';
+import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
+import { useToast } from '../../../contexts/ToastContext.jsx';
+import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
+import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
+import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
+import { useFechamentoDoMes } from '../../../hooks/useFechamentoDoMes.js';
+import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
+import { ReportPrint } from '../../relatorios/ReportPrint.jsx';
+import { DialogField, EmptyState, FIELD_INPUT, FormDialog, SettingsBtn } from '../settingsBits.jsx';
+
+const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
+const CARTAO = 'rounded-2xl border border-border bg-card shadow-card';
+const TH = 'px-2.5 py-2 text-left text-[12px] font-semibold text-muted-foreground';
+const TD = 'border-t border-border px-2.5 py-2.5';
+const dinheiro = (c) => (c ? fmtBRL(c / 100) : '—');
+const desconto = (c) => (c ? `−${fmtBRL(c / 100)}` : '—');
+// O total: traço só para quem não tem lançamento; quem tem e fecha em zero vê R$ 0,00.
+const temLancamento = (p) => p.vendas.length + p.metas.length + (p.premios || []).length + p.descontos.length > 0;
+const totalTexto = (c, tem) => (!tem ? '—' : c < 0 ? `−${fmtBRL(-c / 100)}` : fmtBRL(c / 100));
+const tipoDe = (id) => TIPOS_VENDA.find((t) => t.id === id)?.label || 'Venda';
+const SELOS = {
+  aberto: ['Aberto', 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'],
+  reaberto: ['Reaberto', 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'],
+  fechado: ['Fechado', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200'],
+};
+// As colunas da folha do extrato (o ReportPrint usa a chave para o peso).
+const COLUNAS_DO_EXTRATO = [
+  { key: 'nome', label: 'Origem', render: (r) => r.origem },
+  { key: 'contato', label: 'Venda', render: (r) => r.detalhe },
+  { key: 'motivo', label: 'Regras', render: (r) => r.regras },
+  { key: 'valor', label: 'Comissão', render: (r) => (r.valor < 0 ? `−${fmtBRL(-r.valor / 100)}` : fmtBRL(r.valor / 100)) },
+];
+const vazia = (userId) => ({ userId, vendas: [], metas: [], premios: [], descontos: [], porVenda: 0, porMeta: 0, porPremio: 0, descontoTotal: 0, total: 0 });
+
+export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atual, onMes, agora, academy = '', listenersActive = true }) {
+  const toast = useToast();
+  const { contratos, planos } = useGeneralConfig();
+  const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
+  const janela = janelaDoMes(mes, agora);
+  const fechamento = useFechamentoDoMes({ db, mes, active: listenersActive });
+  const fechado = fechamento.fechamento?.status === STATUS_FECHAMENTO.FECHADO;
+  const aoVivo = listenersActive && fechamento.carregado && !fechado;
+  const { metas } = useMetasDoMes({ db, mes, active: aoVivo });
+  // A conta espera os níveis da academia: sem eles, a regra de um nível acima da
+  // Meta pagaria zero, e o fechamento congelaria isso.
+  const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: aoVivo });
+  const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
+  const titulos = useTitulosPagosDoMes({ db, mes, active: aoVivo && precisaTitulos });
+  const mesesDeDesconto = useMemo(
+    () => (config ? mesesDosDescontos({ config, contratos: normalizados, mes, agora }) : []),
+    [config, normalizados, mes, agora]
+  );
+  const anteriores = usePessoasFechadas({ db, meses: mesesDeDesconto, active: aoVivo });
+  const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
+
+  const resultado = useMemo(() => {
+    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || anteriores == null) return null;
+    const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], niveis });
+    const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
+    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora, planos, nomes });
+  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, anteriores, mes, agora, normalizados, planos, usersList]);
+
+  // As linhas da tabela: no mês fechado, o que foi gravado; no aberto, a conta
+  // de hoje, com quem vende e está ativo mesmo sem comissão.
+  const linhas = useMemo(() => {
+    const nomeDe = (id, doc) => (usersList || []).find((u) => u.id === id)?.name || doc || 'Pessoa fora da equipe';
+    let base;
+    if (fechado) {
+      base = (fechamento.pessoas || []).map((p) => ({ ...p, nome: nomeDe(p.userId, p.nome) }));
+    } else if (resultado) {
+      const ids = [...new Set([...resultado.pessoas.map((p) => p.userId), ...vendedores.map((u) => u.id)])];
+      base = ids.map((id) => ({ ...(resultado.pessoas.find((p) => p.userId === id) || vazia(id)), nome: nomeDe(id) }));
+    } else {
+      return null;
+    }
+    return base.sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }, [fechado, fechamento.pessoas, resultado, vendedores, usersList]);
+
+  const soma = (campo) => (linhas || []).reduce((s, p) => s + (p[campo] || 0), 0);
+  // A coluna do prêmio da equipe só aparece para quem tem regra de prêmio ou no
+  // mês fechado que teve prêmio (spec 2026-11-29-premio-da-equipe, seção 4).
+  const comPremio = (regras || []).some((r) => r.tipo === TIPOS_REGRA.EQUIPE) || (linhas || []).some((p) => p.porPremio > 0);
+  const comDescontos = (linhas || []).some((p) => p.descontoTotal > 0);
+  const vendas = (linhas || []).reduce((s, p) => s + p.vendas.length, 0);
+  const primeiro = addMonthsToKey(atual, -12);
+  const nomeMes = monthText(mes, { capitalized: false }).replace(/ de \d{4}$/, '');
+  const estado = fechado ? 'fechado' : fechamento.fechamento?.status === STATUS_FECHAMENTO.REABERTO ? 'reaberto' : 'aberto';
+  const [seloTexto, seloCor] = SELOS[estado];
+
+  const [ocupado, setOcupado] = useState(false);
+  const fechar = async () => {
+    if (ocupado || !resultado || !janela.fechado) return;
+    if (!window.confirm(`Fechar ${nomeMes}? Os valores ficam congelados, e mudar uma regra depois não muda este mês.`)) return;
+    setOcupado(true);
+    try {
+      await fecharMes({ db, mes, resultado, regras, config, vendedores, usersList, appUser });
+      toast.success(`${nomeMes[0].toUpperCase()}${nomeMes.slice(1)} fechado.`);
+    } catch (e) {
+      console.error(e);
+      toast.error(e?.code === 'ja-fechado' ? 'Este mês já está fechado.' : 'Não foi possível fechar o mês.');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const [reabrindo, setReabrindo] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const reabrir = async () => {
+    if (ocupado || !motivo.trim()) return;
+    setOcupado(true);
+    try {
+      await reabrirMes({ db, mes, motivo, appUser });
+      toast.success('Mês reaberto.');
+      setReabrindo(false);
+      setMotivo('');
+    } catch (e) {
+      console.error(e);
+      toast.error('Não foi possível reabrir o mês.');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  // O extrato em PDF: a folha existe só enquanto imprime, como nos Relatórios.
+  const [extrato, setExtrato] = useState(null);
+  useEffect(() => {
+    const fim = () => setExtrato(null);
+    window.addEventListener('afterprint', fim);
+    return () => window.removeEventListener('afterprint', fim);
+  }, []);
+  const imprimir = (pessoa) => {
+    flushSync(() => setExtrato({ pessoa, at: new Date() }));
+    window.print();
+  };
+  const ficha = extrato ? fichaDoExtrato({ pessoa: extrato.pessoa, mes, fechamento: fechamento.fechamento, academy, author: appUser?.name || '', at: extrato.at }) : null;
+  const linhasDoPapel = extrato ? linhasDoExtrato(extrato.pessoa, tipoDe) : [];
+
+  const ultima = (fechamento.fechamento?.reaberturas || []).at(-1);
+  const apoio = fechado
+    ? `Fechado em ${fechamento.fechamento.fechadoEm ? fechamento.fechamento.fechadoEm.toLocaleDateString('pt-BR') : ''}${fechamento.fechamento.fechadoPorNome ? ` por ${fechamento.fechamento.fechadoPorNome}` : ''}. Os valores estão congelados: mudar uma regra agora não muda este mês.`
+    : janela.fechado
+      ? 'A conta de cada consultor pelas regras de hoje. Fechar congela os valores do mês.'
+      : 'A conta de cada consultor pelas regras de hoje. O mês fecha depois que acabar.';
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section className={CARTAO}>
+        <h3 className="sr-only">Comissões de {monthText(mes, { capitalized: false })}</h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4">
+          <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-[3px]">
+            <button type="button" aria-label="Mês anterior" disabled={mes <= primeiro} onClick={() => onMes(addMonthsToKey(mes, -1))} className={SETA}>
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <span className="num min-w-[120px] px-1 text-center text-[13px] font-semibold text-foreground">{monthText(mes)}</span>
+            <button type="button" aria-label="Mês seguinte" disabled={mes >= atual} onClick={() => onMes(addMonthsToKey(mes, 1))} className={SETA}>
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold', seloCor)}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+            {seloTexto}
+          </span>
+          <div className="min-w-[220px] flex-1">
+            <p className="text-[13px] text-muted-foreground">{apoio}</p>
+            {estado === 'reaberto' && ultima && <p className="mt-1 text-[12.5px] text-amber-800 dark:text-amber-300">Reaberto: {ultima.motivo}</p>}
+          </div>
+          {fechado ? (
+            <SettingsBtn size={36} icon={<Unlock size={13} aria-hidden="true" />} onClick={() => setReabrindo(true)} disabled={ocupado}>
+              Reabrir {nomeMes}
+            </SettingsBtn>
+          ) : (
+            <SettingsBtn kind="primary" size={36} icon={<Lock size={13} aria-hidden="true" />} onClick={fechar} disabled={ocupado || !resultado || !janela.fechado}>
+              Fechar {nomeMes}
+            </SettingsBtn>
+          )}
+        </div>
+
+        <div className="overflow-x-auto overscroll-x-contain border-t border-border px-3 pb-2 pt-2">
+          {linhas == null ? (
+            <EmptyState>Fazendo a conta do mês…</EmptyState>
+          ) : linhas.length === 0 ? (
+            <EmptyState>Ninguém da equipe vende hoje.</EmptyState>
+          ) : (
+            <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+              <thead>
+                <tr>
+                  <th className={TH} scope="col">Consultor</th>
+                  <th className={cn(TH, 'text-right')} scope="col">Vendas</th>
+                  <th className={cn(TH, 'text-right')} scope="col">Por venda</th>
+                  <th className={cn(TH, 'text-right')} scope="col">Por meta</th>
+                  {comPremio && <th className={cn(TH, 'text-right')} scope="col">Prêmio da equipe</th>}
+                  {comDescontos && <th className={cn(TH, 'text-right')} scope="col">Descontos</th>}
+                  <th className={cn(TH, 'text-right')} scope="col">Total</th>
+                  {fechado && <th className={TH} scope="col"><span className="sr-only">Extrato</span></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {linhas.map((p) => (
+                  <tr key={p.userId}>
+                    <th scope="row" className={cn(TD, 'text-left font-semibold text-foreground')}>{p.nome}</th>
+                    <td className={cn(TD, 'num text-right')}>{p.vendas.length || '—'}</td>
+                    <td className={cn(TD, 'num text-right')}>{dinheiro(p.porVenda)}</td>
+                    <td className={cn(TD, 'num text-right')}>{dinheiro(p.porMeta)}</td>
+                    {comPremio && <td className={cn(TD, 'num text-right')}>{dinheiro(p.porPremio)}</td>}
+                    {comDescontos && <td className={cn(TD, 'num text-right', p.descontoTotal && 'text-rose-700 dark:text-rose-300')}>{desconto(p.descontoTotal)}</td>}
+                    <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(p.total, temLancamento(p))}</td>
+                    {fechado && (
+                      <td className={cn(TD, 'text-right')}>
+                        <SettingsBtn icon={<FileText size={13} aria-hidden="true" />} onClick={() => imprimir(p)} aria-label={`Extrato em PDF de ${p.nome}`}>
+                          Extrato em PDF
+                        </SettingsBtn>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" className={cn(TD, 'text-left font-semibold text-muted-foreground')}>Equipe</th>
+                  <td className={cn(TD, 'num text-right text-muted-foreground')}>{vendas || '—'}</td>
+                  <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porVenda'))}</td>
+                  <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porMeta'))}</td>
+                  {comPremio && <td className={cn(TD, 'num text-right text-muted-foreground')}>{dinheiro(soma('porPremio'))}</td>}
+                  {comDescontos && <td className={cn(TD, 'num text-right text-muted-foreground')}>{desconto(soma('descontoTotal'))}</td>}
+                  <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(soma('total'), (linhas || []).some(temLancamento))}</td>
+                  {fechado && <td className={TD} />}
+                </tr>
+              </tfoot>
+            </table>
+          )}
+          {!fechado && config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== 'manter' && (
+            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.</p>
+          )}
+        </div>
+      </section>
+
+      <FormDialog
+        open={reabrindo}
+        onOpenChange={(o) => { if (!o) { setReabrindo(false); setMotivo(''); } }}
+        title={`Reabrir ${nomeMes}`}
+        description="O mês volta para a conta de hoje, e o motivo fica registrado. Fechar de novo congela os valores outra vez."
+        onSubmit={reabrir}
+        submitLabel="Reabrir"
+        submitting={ocupado}
+        submitDisabled={!motivo.trim()}
+      >
+        <DialogField label="Motivo">
+          <input className={FIELD_INPUT} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: venda lançada no mês errado" maxLength={300} autoComplete="off" />
+        </DialogField>
+      </FormDialog>
+
+      <ReportPrintContext.Provider value={ficha}>
+        {extrato && (
+          <ReportPrint
+            heading={{ title: 'Extrato de comissão', question: `${extrato.pessoa.nome}, ${monthText(mes, { capitalized: false })}.` }}
+            total={linhasDoPapel.length}
+            noun={linhasDoPapel.length === 1 ? 'lançamento' : 'lançamentos'}
+            columns={COLUNAS_DO_EXTRATO}
+            rows={linhasDoPapel}
+          />
+        )}
+      </ReportPrintContext.Provider>
+    </div>
+  );
+}

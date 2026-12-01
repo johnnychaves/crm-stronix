@@ -221,6 +221,19 @@ export const ZAP_SIGNUP_TYPE = 'zap_signup';
 // quem agendou.
 export const ZAP_VIA = 'stronizap';
 
+// Tipo da interação que a importação das planilhas da Next Fit grava quando
+// um aluno faltando volta a treinar (src/lib/faltosos/lotesImportacao.js): a
+// linha "Voltou a treinar em 03/10" da linha do tempo, no filtro Marcos. É
+// registro da presença, e não contato com a pessoa.
+export const PRESENCE_RETURN_TYPE = 'presence_return';
+// O contato que o professor registra com o aluno faltoso (Meta diária do
+// professor). Não toca o lead e não fecha tarefa da Meta de ninguém.
+export const ABSENCE_CONTACT_TYPE = 'absence_contact';
+// O recebimento de um título do Financeiro do cliente e o recebimento desfeito
+// (src/lib/financeiro/titulosWrites.js). Entra na linha do tempo no balde
+// Contrato, mas não é contato com a pessoa e não mexe no lead.
+export const FINANCEIRO_TYPE = 'financeiro';
+
 // Tipo da interação que a ponte grava quando o lead escreve ou a equipe envia
 // mensagem pelo Stronizap (api/zap.js, ação conversation-signal): no máximo
 // uma por tipo de sinal, por lead e por dia de Brasília.
@@ -276,6 +289,12 @@ export const hasActiveInteractionToday = (lead, interactions, todayStart) => {
     // esta exclusão, o 🎉 da conversão acenderia "Já interagido hoje" no
     // INDICADOR quando o indicado fecha matrícula.
     if (i.type === 'referral') return false;
+    // A volta a treinar vem da planilha da Next Fit, e ninguém falou com o
+    // aluno: sem esta exclusão, a importação acenderia o "Já interagido hoje"
+    // do cliente na Meta da renovação e dos vencidos.
+    if (i.type === PRESENCE_RETURN_TYPE) return false;
+    if (i.type === ABSENCE_CONTACT_TYPE) return false;
+    if (i.type === FINANCEIRO_TYPE) return false;
     if (isRegistrationInteraction(i)) return false;
     if (isZapSignalInteraction(i)) return false;
     return true;

@@ -177,6 +177,13 @@ describe('heroCountdownOf: o bloco de contagem do card', () => {
 });
 
 describe('heroActionsOf: os botões em cada situação', () => {
+  // Contrato vendido com a regra que não tranca (spec 2026-11-28, seção 5):
+  // o Trancar some do card, com e sem renovação marcada.
+  it('sem poder trancar, o Trancar some', () => {
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, podeTrancar: false })).toEqual({ primary: 'renovar', actions: ['corrigir', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['reativar', 'cancelar'] });
+  });
   it('em uso sem próximo: Renovar, e Corrigir, Trancar, Cancelar', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.A_VENCER })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });

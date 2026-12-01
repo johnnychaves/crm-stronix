@@ -88,6 +88,10 @@ service cloud.firestore {
     // (src/lib/schedulePatch.js, o Agendar), mais o que o logInteraction
     // (src/lib/interactions.js) soma em toda interação: lastInteractionAt e
     // interactionsCount. A Anotação, o WhatsApp e a Ligação só somam esses dois.
+    // O Agendar de aula dentro de um freepass que corre grava também o resumo
+    // do freepass (freepassSummaryPatch, em src/lib/visitante.js, sempre
+    // inteiro). As chaves freepass* não têm trava de valor: são a cópia que as
+    // listas leem, e a próxima gravação do freepass as refaz.
     // O src/lib/__tests__/professorRules.test.js compara esta lista com a de
     // src/lib/professorWrites.js, que sai dos montadores de verdade: mudou o
     // Agendar, o teste quebra até a regra acompanhar. Um texto por linha e
@@ -107,6 +111,16 @@ service cloud.firestore {
         'appointmentType',
         'appointmentUnit',
         'currentAulaId',
+        'freepassAulas',
+        'freepassContractAtStart',
+        'freepassEndsAt',
+        'freepassId',
+        'freepassKind',
+        'freepassModalidadeName',
+        'freepassStartsAt',
+        'freepassStatus',
+        'freepassTotal',
+        'freepassTypeName',
         'interactionsCount',
         'lastInteractionAt',
         'nextFollowUp',
@@ -175,10 +189,11 @@ service cloud.firestore {
 
     // Os tipos de interação que o professor cria. A Anotação, o WhatsApp, a
     // Ligação e a nota do Agendar gravam todos 'note'. O contato de falta
-    // (absence_contact) entra com a Meta do professor, no PR 3, aqui e em
-    // src/lib/professorWrites.js juntos.
+    // (absence_contact) é o Registrar contato da Meta do professor
+    // (src/lib/faltosos/contatoDeFalta.js), aqui e em src/lib/professorWrites.js juntos.
     function professorInteractionTypes() {
       return [
+        'absence_contact',
         'note'
       ];
     }
@@ -275,6 +290,16 @@ service cloud.firestore {
         && request.resource.data.get('professorId', null) == resource.data.get('professorId', null);
     }
 
+    // A trilha e o nível do plano de carreira (spec 2026-11-26-plano-de-
+    // carreira-configuravel) só mudam pelo gestor, no ramo isAdmin. Sem a
+    // trava, o consultor se promoveria pelo próprio cadastro. O `.get(campo,
+    // null)` cobre cadastro sem os campos.
+    function carreiraKept() {
+      return request.resource.data.get('trilhaId', null) == resource.data.get('trilhaId', null)
+        && request.resource.data.get('nivel', null) == resource.data.get('nivel', null)
+        && request.resource.data.get('nivelDesde', null) == resource.data.get('nivelDesde', null);
+    }
+
     // stronix_users: NÃO usa tenantActive — o login precisa ler/vincular o doc do
     // próprio usuário mesmo para conseguir mostrar a tela de bloqueio. O self-update
     // já é travado (role/tenantId imutáveis) contra escalada de privilégio, e
@@ -296,10 +321,11 @@ service cloud.firestore {
           // papel e o professor ligado
           isAdmin(appId)
           // ou o próprio usuário mexe no próprio doc (vínculo do login, "já li"
-          // do sino), sem se autopromover
+          // do sino), sem se autopromover nem trocar a própria trilha e o nível
           || (request.auth.uid == userId
               && request.resource.data.role == resource.data.role
-              && request.resource.data.tenantId == resource.data.tenantId)
+              && request.resource.data.tenantId == resource.data.tenantId
+              && carreiraKept())
         );
     }
 
@@ -348,6 +374,15 @@ service cloud.firestore {
       allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
     }
 
+    // Ficha da equipe (spec 2026-11-26-cadastro-da-equipe): CPF, RG,
+    // nascimento, endereço, vínculo e as movimentações, com o tipo e o motivo
+    // do desligamento. Só o gestor lê, porque o resto da equipe não tem por
+    // que ver o CPF de um colega. O servidor grava pelo Admin SDK (o userId do
+    // cadastro, o convite e o desligamento).
+    match /artifacts/{appId}/public/data/stronix_equipe/{id} {
+      allow read, write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+    }
+
     // Catálogo de planos/serviços oferecidos na matrícula (feature lead→cliente).
     // Mesmo padrão dos demais catálogos: lê quem é do tenant, escreve só admin.
     match /artifacts/{appId}/public/data/stronix_planos/{id} {
@@ -355,10 +390,170 @@ service cloud.firestore {
       allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
     }
 
-    // Config geral da academia (doc único "general").
+    // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com
+    // o Stronix 2.0. Um documento por mês, com o id AAAA-MM. Quem lê é da
+    // academia (o consultor vê a parte dele na Meta diária), menos o professor.
+    // Só o gestor grava, sempre o documento inteiro (src/lib/metas/
+    // metasWrites.js), com exatamente as chaves que o metasRules.test.js
+    // compara. Ninguém apaga.
+    match /artifacts/{appId}/public/data/stronix_metas/{mes} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.mes == mes
+        && mes.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+        && request.resource.data.metas is list
+        && request.resource.data.metas.size() <= 30
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // Regras de comissão da academia (spec 2026-11-29-comissoes), só com o
+    // Stronix 2.0. Uma regra por documento, gravada inteira pelo gestor
+    // (src/lib/comissoes/comissoesWrites.js), com exatamente as chaves que o
+    // comissoesRules.test.js compara. Quem lê é da academia (o consultor vê a
+    // prévia da comissão no PR 2), menos o professor. O gestor apaga. A regra por
+    // meta batida guarda o nível em metaNivelId (spec 2026-11-29-niveis-de-meta),
+    // null na Meta; a regra por venda tem sempre null. O prêmio da equipe (tipo
+    // 'equipe', spec 2026-11-29-premio-da-equipe) tem a meta e o nível, o valor
+    // do prêmio em fixoCentavos, sem percentual, e o jeito de dividir em rateio,
+    // que é null nos outros tipos. A regra por meta batida com percentual guarda
+    // a base em percentualBase (spec 2026-11-30-meta-individual-na-comissao), null
+    // em todo o resto. O prêmio paga o fixo (sem percentual nem base) ou um
+    // percentual da meta do mês (sem fixo), com a base 'alvoBase' (o primeiro
+    // nível) ou 'alvo' (o próprio nível), spec 2026-11-30-premio-em-percentual-
+    // da-meta. A regra por meta batida não aceita 'alvoBase'.
+    match /artifacts/{appId}/public/data/stronix_comissao_regras/{id} {
+      function regraDeComissaoOk(d) {
+        return d.tenantId == appId
+          && d.tipo in ['venda', 'meta', 'equipe']
+          && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
+          && (d.fixoCentavos == null || (d.fixoCentavos is int && d.fixoCentavos > 0))
+          && (d.percentual == null || (d.percentual is number && d.percentual > 0 && d.percentual <= 100))
+          && (d.fixoCentavos != null || d.percentual != null)
+          && d.tiposVenda is list && d.tiposVenda.size() <= 4
+          && d.contratos is list && d.contratos.size() <= 200
+          && d.pessoas is list && d.pessoas.size() <= 200
+          && (d.tipo == 'venda' || d.metaTipo in ['faturamento', 'receita', 'alunos', 'vendas_contrato'])
+          && (d.metaNivelId == null || (d.tipo in ['meta', 'equipe'] && d.metaNivelId is string && d.metaNivelId.size() > 0 && d.metaNivelId.size() <= 40))
+          && ((d.tipo == 'equipe' && d.rateio in ['proporcional', 'igual']
+                && ((d.fixoCentavos != null && d.percentual == null) || (d.fixoCentavos == null && d.percentual != null)))
+            || (d.tipo != 'equipe' && d.rateio == null))
+          && ((d.tipo == 'meta' && d.percentual != null && d.percentualBase in ['feito', 'excedente', 'alvo'])
+            || (d.tipo == 'equipe' && d.percentual != null && d.percentualBase in ['alvoBase', 'alvo'])
+            || ((d.tipo == 'venda' || d.percentual == null) && d.percentualBase == null))
+          && d.atualizadoEm == request.time;
+      }
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
+        && regraDeComissaoOk(request.resource.data);
+      allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
+    // O fechamento do mês das Comissões (spec 2026-11-29-comissoes, seções 4 e
+    // 5), gravado só pelo gestor (src/lib/comissoes/fechamentoWrites.js), com as
+    // chaves que o comissoesFechamentoRules.test.js compara. Ninguém apaga.
+    // O mês: só o gestor lê. Fechar grava a hora do servidor e só vale para o
+    // mês novo ou reaberto, então o mês fechado não muda (nem com a regra
+    // mudada depois). Reabrir acrescenta uma reabertura com o motivo, e a lista
+    // nunca encolhe.
+    match /artifacts/{appId}/public/data/stronix_comissao_fechamentos/{mes} {
+      allow read: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'status', 'regras', 'config', 'fechadoPorId', 'fechadoPorNome', 'fechadoEm', 'reaberturas'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'status', 'regras', 'config', 'fechadoPorId', 'fechadoPorNome', 'fechadoEm', 'reaberturas'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.mes == mes
+        && mes.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+        && request.resource.data.regras is list
+        && request.resource.data.config is map
+        && request.resource.data.reaberturas is list
+        && ((request.resource.data.status == 'fechado'
+              && request.resource.data.fechadoEm == request.time
+              && (resource == null || (resource.data.status == 'reaberto'
+                  && request.resource.data.reaberturas.size() == resource.data.reaberturas.size())))
+            || (request.resource.data.status == 'reaberto'
+              && resource != null && resource.data.status == 'fechado'
+              && request.resource.data.reaberturas.size() == resource.data.reaberturas.size() + 1));
+      allow delete: if false;
+    }
+
+    // Uma pessoa do fechamento: o gestor lê todas; o consultor lê só a dele,
+    // conferida pelo login gravado (authUid); o professor não lê. O documento
+    // só muda junto com o mês, na mesma gravação: ao fechar, com a mesma hora
+    // do servidor do mês; ao reabrir, com o mês reaberto.
+    match /artifacts/{appId}/public/data/stronix_comissao_fechamentos/{mes}/pessoas/{userId} {
+      function mesDepois() {
+        return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_comissao_fechamentos/$(mes)).data;
+      }
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && (isAdmin(appId)
+          || (!isProfessor(appId) && (resource == null || resource.data.get('authUid', null) == request.auth.uid)));
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.mes == mes
+        && request.resource.data.userId == userId
+        && request.resource.data.vendas is list
+        && request.resource.data.metas is list
+        && request.resource.data.premios is list
+        && request.resource.data.porPremio is number
+        && request.resource.data.descontos is list
+        && request.resource.data.total is number
+        && ((request.resource.data.status == 'fechado'
+              && request.resource.data.fechadoEm == request.time
+              && mesDepois().status == 'fechado'
+              && mesDepois().fechadoEm == request.time)
+            || (request.resource.data.status == 'reaberto'
+              && resource != null
+              && mesDepois().status == 'reaberto'));
+      allow delete: if false;
+    }
+
+    // Config geral da academia (doc único "general"). O id "comissoes" tem
+    // regra própria, logo abaixo, e fica de fora daqui: as regras somam as
+    // permissões de todo match que pega o caminho, então sem o `id !=` esta
+    // regra deixaria qualquer membro ler e o gestor gravar sem as travas de lá.
     match /artifacts/{appId}/public/data/stronix_config/{id} {
-      allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow read: if id != 'comissoes' && inTenant(appId) && tenantActive(appId);
+      allow write: if id != 'comissoes' && isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+    }
+
+    // A configuração das Comissões (spec 2026-11-29-comissoes): quando a venda
+    // conta, o que fazer com a venda cancelada depois do fechamento, quem bate
+    // mais de um nível da mesma meta (niveisMeta, spec 2026-11-29-niveis-de-
+    // meta) e a marca da migração da "Comissão por venda" dos contratos. Gravada
+    // com merge, um campo por vez (src/lib/comissoes/comissoesWrites.js). Quem
+    // lê é da academia com o módulo, menos o professor. Ninguém apaga.
+    match /artifacts/{appId}/public/data/stronix_config/comissoes {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']
+        && request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']
+        && request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']
+        && request.resource.data.get('migrado', false) is bool
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
     }
 
     // Histórico do "Ritmo do mês" da Meta Diária. Cada consultor grava só os
@@ -429,6 +624,110 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Títulos do Financeiro do cliente (spec
+    // docs/superpowers/specs/2026-11-29-financeiro-do-cliente-design.md), só
+    // com o Stronix 2.0. Lê quem é da academia, menos o professor. Cria quem
+    // vende, no lote da venda (commitMatricula, src/lib/contractsWrites.js),
+    // sempre em aberto, com o valor em centavos inteiros e a hora do servidor.
+    // As chaves são exatamente as que o app grava: o
+    // src/lib/__tests__/titulosRules.test.js compara as duas listas. O
+    // recebimento, o estorno e o cancelamento são do PR 2 e, até lá, nenhum
+    // update passa. Ninguém apaga título.
+    match /artifacts/{appId}/public/data/stronix_titulos/{id} {
+      // Os três caminhos do update, cada um só com as suas chaves
+      // (src/lib/financeiro/titulosWrites.js, titulosRules.test.js).
+      // Recebimento, de aberto para pago, por quem vende. No parcial, o
+      // restante existe depois do lote, e o título aponta para ele.
+      function tituloRecebido() {
+        return resource.data.status == 'aberto'
+          && request.resource.data.status == 'pago'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento'])
+          && request.resource.data.recebimento.keys().hasOnly(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId'])
+          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId'])
+          && request.resource.data.recebimento.valorCentavos is int
+          && request.resource.data.recebimento.valorCentavos > 0
+          && request.resource.data.recebimento.valorCentavos <= resource.data.valorCentavos
+          && request.resource.data.recebimento.forma in ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência']
+          && (request.resource.data.recebimento.vezesCartao == null
+            || (request.resource.data.recebimento.vezesCartao is int
+              && request.resource.data.recebimento.vezesCartao >= 1
+              && request.resource.data.recebimento.vezesCartao <= 24))
+          && request.resource.data.recebimento.data is string
+          && request.resource.data.recebimento.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.resource.data.recebimento.registradoEm == request.time
+          && ((request.resource.data.recebimento.valorCentavos == resource.data.valorCentavos
+              && request.resource.data.recebimento.restanteId == null)
+            || (request.resource.data.recebimento.valorCentavos < resource.data.valorCentavos
+              && request.resource.data.recebimento.restanteId is string
+              && existsAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.recebimento.restanteId))));
+      }
+      // Estorno, de pago para aberto, só pelo gestor: o recebimento sai e vai,
+      // igual, para o fim de `estornos`, com o motivo.
+      function tituloEstornado() {
+        return resource.data.status == 'pago'
+          && request.resource.data.status == 'aberto'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento', 'estornos'])
+          && !('recebimento' in request.resource.data)
+          && request.resource.data.estornos is list
+          && request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1
+          && request.resource.data.estornos[request.resource.data.estornos.size() - 1].keys().hasOnly(['motivo', 'porId', 'porNome', 'em', 'recebimento'])
+          && request.resource.data.estornos[request.resource.data.estornos.size() - 1].keys().hasAll(['motivo', 'porId', 'porNome', 'em', 'recebimento'])
+          && request.resource.data.estornos[request.resource.data.estornos.size() - 1].motivo is string
+          && request.resource.data.estornos[request.resource.data.estornos.size() - 1].motivo.size() > 0
+          && request.resource.data.estornos[request.resource.data.estornos.size() - 1].em is string
+          && request.resource.data.estornos[request.resource.data.estornos.size() - 1].recebimento == resource.data.recebimento;
+      }
+      // Cancelamento, de aberto para cancelado, com o motivo.
+      function tituloCancelado() {
+        return resource.data.status == 'aberto'
+          && request.resource.data.status == 'cancelado'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelamento'])
+          && request.resource.data.cancelamento.keys().hasOnly(['motivo', 'porId', 'porNome', 'em'])
+          && request.resource.data.cancelamento.keys().hasAll(['motivo', 'porId', 'porNome', 'em'])
+          && request.resource.data.cancelamento.motivo is string
+          && request.resource.data.cancelamento.motivo.size() > 0
+          && request.resource.data.cancelamento.em == request.time;
+      }
+      // O contrato do título termina o lote cancelado: é o cancelamento do
+      // contrato, que quem vende também faz.
+      function contratoCancelado() {
+        return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado';
+      }
+      // O restante do recebimento parcial: o título de origem aponta para ele.
+      function restanteDoRecebimento() {
+        return request.resource.data.restanteDe is string
+          && request.resource.data.rotulo == 'Restante'
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.restanteDe)).data.recebimento.restanteId == id;
+      }
+
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow create: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId)
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe'])
+        && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && (!('restanteDe' in request.resource.data) || restanteDoRecebimento())
+        && request.resource.data.tenantId == appId
+        && request.resource.data.status == 'aberto'
+        && request.resource.data.valorCentavos is int
+        && request.resource.data.valorCentavos > 0
+        && request.resource.data.ordem is int
+        && request.resource.data.vencimento is string
+        && request.resource.data.vencimento.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.criadoEm == request.time;
+      allow update: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId)
+        && (tituloRecebido()
+          || (isAdmin(appId) && (tituloEstornado() || tituloCancelado()))
+          || (tituloCancelado()
+            && request.resource.data.cancelamento.motivo == 'Contrato cancelado'
+            && contratoCancelado()));
+      allow delete: if false;
+    }
+
     // Histórico de aulas experimentais (stronix_aulas). Leitura por membro do
     // tenant; create/update por qualquer membro preservando consultantAuthUid
     // (presença cruzada / conversão por qualquer consultor). Sem delete pelo cliente.
@@ -457,6 +756,173 @@ service cloud.firestore {
       allow create: if inTenant(appId) && tenantActive(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && request.resource.data.consultantAuthUid == resource.data.consultantAuthUid;
+      allow delete: if false;
+    }
+
+    // Módulo Professor e faltosos, PR 2 (spec
+    // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md, "As
+    // regras do Firestore"). As três coleções abaixo, e a de presenças, mais embaixo, só existem com o
+    // módulo ligado: sem ele, ninguém lê nem grava, e o que já foi gravado
+    // fica onde está até o módulo voltar. Quem grava é o gestor, pela
+    // importação das planilhas da Next Fit, que roda no navegador
+    // (src/lib/faltosos/gravarImportacao.js) em lotes de até 500 gravações.
+    // Em cada gravação as regras leem sempre os mesmos dois documentos (o da
+    // academia e o cadastro do gestor), e o Firestore não conta de novo a
+    // leitura repetida do mesmo documento no mesmo pedido: é assim que a
+    // importação de clientes já grava em lotes de 450. Ninguém apaga pelo
+    // navegador.
+    //
+    // A configuração do módulo mora em stronix_config/faltosos e segue a
+    // regra de stronix_config, acima: todo membro lê (o professor acha ali a
+    // última importação) e só o gestor grava. A linha "Voltou a treinar"
+    // (presence_return) é uma interação e segue o bloco de
+    // stronix_interactions: o gestor cria, regrava e apaga a linha da volta
+    // que não aconteceu, e o professor não cria, porque o tipo não está em
+    // professorInteractionTypes().
+    //
+    // O professor fecha a tarefa dos alunos dele pela Meta (Registrar contato e
+    // Já voltou, src/lib/faltosos/contatoDeFalta.js): só os campos da tarefa e
+    // do Quer cancelar, só de pendente para feita ou voltou, com a hora do
+    // servidor e o feitaPor igual ao uid (o cadastro do professor tem id igual ao uid). O Quer cancelar só
+    // vale com resultado quer_cancelar e a hora do servidor. O dono, o período, o marco e o urgente ficam como estão.
+    function professorFaltosoOk(appId) {
+      let antes = resource.data;
+      let depois = request.resource.data;
+      let mudou = depois.diff(antes).affectedKeys();
+      return isProfessor(appId)
+        && antes.get('professorId', null) != null
+        && antes.get('professorId', null) == userDoc(appId).data.get('professorId', null)
+        && mudou.hasOnly(['tarefa', 'querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])
+        && antes.tarefa.status == 'pendente'
+        && depois.tarefa.status in ['feita', 'voltou']
+        && depois.tarefa.diff(antes.tarefa).affectedKeys().hasOnly(['status', 'feitaEm', 'feitaPor', 'feitaPorNome', 'canal', 'resultado'])
+        && depois.tarefa.feitaEm == request.time
+        && depois.tarefa.feitaPor == request.auth.uid
+        && (!mudou.hasAny(['querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])
+          || (depois.querCancelarEm == request.time && depois.tarefa.resultado == 'quer_cancelar'));
+    }
+
+    // Estado de cada aluno faltando (stronix_faltosos/{leadId}). Todo membro
+    // lê: a aba Faltosos e o selo da ficha leem daqui. No PR 2 só o gestor
+    // grava. O professor fecha a tarefa dos alunos dele pela condição
+    // professorFaltosoOk, na mesma linha de update, nunca numa segunda linha
+    // allow, porque as regras juntam as linhas com OU.
+    match /artifacts/{appId}/public/data/stronix_faltosos/{leadId} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && (isAdmin(appId) || professorFaltosoOk(appId));
+      allow delete: if false;
+    }
+
+    // Registro de cada importação (stronix_importacoes_nextfit/{id}, com o id
+    // tirado das datas dos arquivos). Só o gestor lê e grava, porque o
+    // registro traz o nome e o telefone dos alunos que a importação não achou.
+    match /artifacts/{appId}/public/data/stronix_importacoes_nextfit/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow create, update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow delete: if false;
+    }
+
+    // O nome com que cada aluno aparece na Next Fit, ligado ao lead
+    // (stronix_nextfit_alunos/{nomeChave}). A importação guarda o nome para
+    // ligar o Presenças, que não traz telefone. Só o gestor lê e grava.
+    match /artifacts/{appId}/public/data/stronix_nextfit_alunos/{nomeChave} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow create, update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow delete: if false;
+    }
+    // Vínculo entre o código do cliente na Next Fit e o aluno
+    // (stronix_catraca_vinculos/{idCliente}). Quem grava é a api/ com o Admin
+    // SDK (api/_catraca.js), nunca o navegador. Só o gestor lê, porque a tela de
+    // Conexões mostra o nome de quem ficou sem vínculo para ele ligar à mão. O
+    // src/lib/__tests__/catracaRules.test.js lê este bloco.
+    match /artifacts/{appId}/public/data/stronix_catraca_vinculos/{idCliente} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow write: if false;
+    }
+    // Freepass das aulas experimentais (spec
+    // docs/superpowers/specs/2026-11-26-visitante-e-freepass-design.md). Só
+    // existe com o módulo da STRONIX (Stronix 2.0, chave faltosos). Lê quem é
+    // da academia. Consultor e gestor lançam e encerram, inclusive no
+    // lead de outro consultor, como o contrato. O professor não lança nem
+    // encerra: na atualização ele só reconta aulas e fim, que é o que o Agendar
+    // de aula dentro do freepass grava (freepassAulasPatch). Não se apaga: o
+    // histórico conta nos painéis. Na atualização, o lead e quem lançou ficam
+    // fixos (a entrega 2 grava fim e aulas, então o resto não é travado). O
+    // src/lib/__tests__/freepassRules.test.js lê este bloco.
+    match /artifacts/{appId}/public/data/stronix_freepass/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && !isProfessor(appId);
+      allow update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && (!isProfessor(appId) || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aulas', 'endsAt']))
+        && request.resource.data.leadId == resource.data.leadId
+        && request.resource.data.get('createdByAuthUid', null) == resource.data.get('createdByAuthUid', null);
+      allow delete: if false;
+    }
+
+    // Pesquisa de NPS dos alunos (spec
+    // docs/superpowers/specs/2026-11-24-perfil-do-professor-design.md e plano
+    // docs/superpowers/plans/2026-11-25-perfil-do-professor-04-pesquisas.md).
+    // As três coleções só existem com o módulo da STRONIX (Stronix 2.0, chave
+    // faltosos). A pesquisa: lê quem é da academia, grava só o gestor. O
+    // rascunho só nasce rascunho. Depois de aberta, as perguntas e as turmas
+    // não mudam, porque a resposta guarda o id das perguntas e a nota vale com
+    // metade da turma, e a única troca de situação é para encerrada (não
+    // reabre), sem mexer nas datas nem no ciclo. Só o rascunho se apaga. O
+    // src/lib/__tests__/npsRules.test.js lê estes blocos.
+    match /artifacts/{appId}/public/data/stronix_nps_pesquisas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && request.resource.data.situacao == 'rascunho';
+      allow update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && (resource.data.situacao == 'rascunho'
+          || (request.resource.data.situacao == 'encerrada'
+            && request.resource.data.perguntas == resource.data.perguntas
+            && request.resource.data.get('turmas', null) == resource.data.get('turmas', null)
+            && request.resource.data.inicio == resource.data.inicio
+            && request.resource.data.fim == resource.data.fim
+            && request.resource.data.ciclo == resource.data.ciclo));
+      allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && resource.data.situacao == 'rascunho';
+    }
+
+    // A resposta de cada aluno, com o nome, as notas e o comentário. Só o
+    // gestor lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
+    // Admin SDK, que passa por cima destas regras.
+    match /artifacts/{appId}/public/data/stronix_nps_respostas/{id} {
+      allow read: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow write: if false;
+    }
+
+    // Os totais de cada professor numa pesquisa, somados pelo servidor na
+    // transação da resposta. O gestor lê todos; o professor lê só os dele, e
+    // por isso a tela dele consulta com where('professorId', '==', ...).
+    match /artifacts/{appId}/public/data/stronix_nps_totais/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && (isAdmin(appId)
+          || (isProfessor(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
+      allow write: if false;
+    }
+
+    // Presenças da Next Fit, um documento por aluno e mês
+    // (stronix_presencas/{leadId}_{AAAA-MM}), gravadas pela importação das
+    // planilhas (src/lib/faltosos/gravarImportacao.js, Professor e faltosos,
+    // PR 2A). Quem é da academia lê, com o módulo: a aderência do perfil do
+    // professor soma os dias por semana (presencasPorSemana), e a aba
+    // Presenças da ficha (2C) lê os dias. Só o gestor grava. Ninguém apaga
+    // pelo navegador.
+    match /artifacts/{appId}/public/data/stronix_presencas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create, update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
       allow delete: if false;
     }
 

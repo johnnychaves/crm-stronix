@@ -18,13 +18,14 @@ import {
   isAppointmentReschedule,
   parseAppointment,
   extractStageNameFromInteractionText,
+  funnelChangeOf,
   isOwnerChangeText,
   ownerChangeText,
   TIMELINE_FILTERS,
   TIMELINE_SYSTEM_KIND
 } from '../timeline.js';
 import { taskOwnerText } from '../schedulePatch.js';
-import { ZAP_SIGNAL_TYPE, isAiInteraction } from '../leads.js';
+import { ZAP_SIGNAL_TYPE, ABSENCE_CONTACT_TYPE, isAiInteraction } from '../leads.js';
 import { ownerChangeNote } from '../clientRegistration.js';
 import {
   buildContractActivate,
@@ -168,6 +169,10 @@ describe('matchesTimelineFilter', () => {
 
 describe('timelineTypeLabel — a coluna de versalete', () => {
   const l = (over) => timelineTypeLabel(over);
+
+  it('o freepass tem rótulo próprio', () => {
+    expect(l({ type: 'freepass', _kind: 'appointment', text: 'Freepass lançado: Pilates 2 aulas, aula experimental' })).toBe('Freepass');
+  });
 
   it('separa ligação de WhatsApp dentro de conversas', () => {
     expect(l({ _kind: 'conversation', text: '📞 Ligação: sem resposta' })).toBe('Ligação');
@@ -677,6 +682,14 @@ describe('parseAppointment: de quem é a tarefa', () => {
     expect(parseAppointment(i)).toMatchObject({ kind: 'class', when: new Date(2026, 9, 2, 19, 0), note: null, taskOwner: 'Ana Souza' });
   });
 
+  // Com o freepass (módulo Stronix 2.0) o texto da aula não leva mais "N aulas".
+  it('aula do freepass, só com a modalidade', () => {
+    const i = agendamento(`🔔 Aula Experimental agendada (Pilates) · Carla Dias p/ 02/10/2026, 19:00${taskOwnerText('Ana Souza')}.`);
+    expect(parseAppointment(i)).toEqual({
+      kind: 'class', label: 'Aula experimental', when: new Date(2026, 9, 2, 19, 0), location: null, note: null, taskOwner: 'Ana Souza'
+    });
+  });
+
   it('contato delegado', () => {
     const i = agendamento(`🔔 Mensagem agendada p/ 08/10/2026, 10:00${taskOwnerText('Bia')}.`);
     expect(parseAppointment(i)).toMatchObject({ kind: 'message', when: new Date(2026, 9, 8, 10, 0), taskOwner: 'Bia' });
@@ -788,5 +801,95 @@ describe('linha de sinal da conversa pelo Stronizap (type zap_signal)', () => {
 
     expect(matchesTimelineFilter(kind, 'conversation')).toBe(true);
     expect(kind).not.toBe(TIMELINE_SYSTEM_KIND);
+  });
+});
+
+describe('troca de funil na mudança de fase (funnelChangeOf)', () => {
+  const FUNNELS = [
+    { id: 'f1', name: 'Comercial', isDefault: true },
+    { id: 'f2', name: 'Indicações' },
+  ];
+  const troca = (extra) => ({ type: 'status_change', text: 'Fase alterada para [Agendado].', toStatus: 'Agendado', ...extra });
+
+  it('mudou de funil: os nomes de origem e de destino', () => {
+    expect(funnelChangeOf(troca({ funnelId: 'f2', fromFunnelId: 'f1' }), FUNNELS)).toEqual({ from: 'Comercial', to: 'Indicações' });
+  });
+
+  it('troca dentro do mesmo funil não grava fromFunnelId e não é troca de funil', () => {
+    expect(funnelChangeOf(troca({ funnelId: 'f1' }), FUNNELS)).toBeNull();
+  });
+
+  it('lead sem funil é do funil padrão: ir para o padrão não é troca, ir para outro é', () => {
+    expect(funnelChangeOf(troca({ funnelId: 'f1', fromFunnelId: null }), FUNNELS)).toBeNull();
+    expect(funnelChangeOf(troca({ funnelId: 'f2', fromFunnelId: null }), FUNNELS)).toEqual({ from: 'Comercial', to: 'Indicações' });
+  });
+
+  it('funil que não existe mais aparece como funil excluído', () => {
+    expect(funnelChangeOf(troca({ funnelId: 'f2', fromFunnelId: 'apagado' }), FUNNELS)).toEqual({ from: 'funil excluído', to: 'Indicações' });
+  });
+
+  it('troca antiga, sem os campos, ou sem a lista de funis: nada a mostrar', () => {
+    expect(funnelChangeOf(troca({}), FUNNELS)).toBeNull();
+    expect(funnelChangeOf(troca({ funnelId: 'f2', fromFunnelId: 'f1' }), [])).toBeNull();
+    expect(funnelChangeOf(null, FUNNELS)).toBeNull();
+  });
+});
+
+describe('parseAppointment: o texto do freepass não é agendamento', () => {
+  it('lançar e encerrar freepass não viram cartão de agendamento', () => {
+    expect(parseAppointment({ text: 'Freepass lançado: Muscu 7 dias (Musculação), de 26/11 a 02/12.' })).toBeNull();
+    expect(parseAppointment({ text: 'Freepass encerrado: Muscu 7 dias.' })).toBeNull();
+  });
+});
+
+describe('volta a treinar (type presence_return)', () => {
+  // Gravada pela importação das planilhas da Next Fit
+  // (src/lib/faltosos/lotesImportacao.js).
+  const VOLTA = {
+    type: 'presence_return',
+    text: 'Voltou a treinar entre 26/09 e 06/10',
+    consultantName: 'Johnny',
+    createdAt: new Date(2026, 9, 6, 9, 12)
+  };
+
+  it('tem bucket próprio, decidido pelo type', () => {
+    expect(classifyInteraction(VOLTA)).toBe('presence');
+    // Nem um texto que lembra conversa ou contrato leva a linha para outro bucket.
+    expect(classifyInteraction({ ...VOLTA, text: '📲 Mensagem WhatsApp enviada: voltou' })).toBe('presence');
+    expect(classifyInteraction({ ...VOLTA, text: 'Voltou a treinar em 03/10, matrícula ativa' })).toBe('presence');
+  });
+
+  it('entra em Marcos e em Tudo, e não é sistema: aparece com o interruptor desligado', () => {
+    expect(TIMELINE_FILTERS.find((f) => f.id === 'milestone').kinds).toContain('presence');
+    expect(matchesTimelineFilter('presence', 'milestone')).toBe(true);
+    expect(matchesTimelineFilter('presence', 'all')).toBe(true);
+    expect(matchesTimelineFilter('presence', 'conversation')).toBe(false);
+    expect(matchesTimelineFilter('presence', 'note')).toBe(false);
+    expect(classifyInteraction(VOLTA)).not.toBe('system');
+  });
+
+  it("rótulo da coluna: 'Presença'", () => {
+    expect(timelineTypeLabel({ ...VOLTA, _kind: 'presence' })).toBe('Presença');
+  });
+});
+
+describe('contato de falta do professor (type absence_contact)', () => {
+  it('é conversa, com o rótulo próprio', () => {
+    const i = { type: ABSENCE_CONTACT_TYPE, text: 'Contato de falta (14 dias), WhatsApp: vai voltar.' };
+    expect(classifyInteraction(i)).toBe('conversation');
+    expect(timelineTypeLabel({ ...i, _kind: 'conversation' })).toBe('Contato de falta');
+  });
+});
+
+// A regra de trancamento do contrato vendido (spec 2026-11-28, seção 5): o
+// motivo do gestor e o quanto a pausa passou do limite vão no fim do texto, e
+// o evento continua o mesmo, com o plano de sempre.
+describe('trancamento acima do limite na linha do tempo', () => {
+  it('o trancamento liberado pelo gestor e a reativação que passou do limite não mudam o evento', () => {
+    const tranca = 'Contrato trancado a partir de 10/12/2026 — Plano Clube+ Start — Viagem. Acima do limite de trancamento: Cirurgia com atestado.';
+    expect(contractEventOf(tranca)).toMatchObject({ kind: 'trancamento', planName: 'Clube+ Start' });
+    expect(classifyInteraction({ type: 'status_change', text: tranca })).toBe(classifyInteraction({ type: 'status_change', text: 'Contrato trancado a partir de 10/12/2026 — Plano Clube+ Start — Viagem.' }));
+    const volta = 'Contrato reativado após 20 dias trancado. Vigência estendida até 30/01/2027. Passou 10 dias do limite de trancamento.';
+    expect(contractEventOf(volta)).toMatchObject({ kind: 'reativacao', planName: null });
   });
 });

@@ -3,7 +3,13 @@ import { isContactInteraction, contactTimesByLead, firstContactOf, firstContactM
 
 const T = (d, h = 10, min = 0) => new Date(2026, 8, d, h, min);
 
+import { ABSENCE_CONTACT_TYPE } from '../leads.js';
+
 describe('interação que conta como contato', () => {
+  it('o contato de falta do professor não é primeiro contato', () => {
+    expect(isContactInteraction({ type: ABSENCE_CONTACT_TYPE })).toBe(false);
+  });
+
   it('a observação do cadastro, a indicação e a importação não contam', () => {
     expect(isContactInteraction({ type: 'note', text: 'OBSERVAÇÃO DO CADASTRO: veio pelo site' })).toBe(false);
     expect(isContactInteraction({ type: 'referral' })).toBe(false);
@@ -124,5 +130,17 @@ describe('minutos até o primeiro contato de um lead', () => {
     expect(firstContactMinutesOf({ id: 'b', createdAt: T(1, 10) }, { contactTimes, limit })).toBeNull();
     expect(firstContactMinutesOf({ id: 'a', createdAt: null }, { contactTimes, limit })).toBeNull();
     expect(firstContactMinutesOf({ id: 'a', createdAt: T(1, 10) }, { contactTimes, limit: T(1, 10, 15).getTime() })).toBeNull();
+  });
+});
+
+describe('volta a treinar da importação da Next Fit', () => {
+  const VOLTA = { id: 'v1', leadId: 'a', type: 'presence_return', text: 'Voltou a treinar em 03/10', createdAt: T(3, 9) };
+
+  it('não conta como contato', () => {
+    expect(isContactInteraction(VOLTA)).toBe(false);
+  });
+
+  it('não vira o primeiro contato do lead', () => {
+    expect(contactTimesByLead([VOLTA]).has('a')).toBe(false);
   });
 });

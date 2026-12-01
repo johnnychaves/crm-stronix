@@ -2,6 +2,7 @@
 // das escritas existentes do lead. Consultas por campo único (índice automático).
 import { collection, doc, addDoc, getDoc, getDocs, updateDoc, query, where, serverTimestamp } from 'firebase/firestore';
 import { appId, AULAS_PATH, LEADS_PATH } from './firebase.js';
+import { professorChangePatch } from './professorHistory.js';
 import {
   AULA_STATUS, APPOINTMENT_RECORD_TYPES, isAulaRecord, outcomeToAulaStatus, pickConvertingAula, aulaRecordFields,
   recordPlanFor, recordMatchesAppointment
@@ -25,6 +26,8 @@ export async function upsertScheduledAppointment({ db, lead, type = APPOINTMENT_
         soloTraining: Boolean(fields.soloTraining),
         modality: fields.modality || null,
         scheduledFor: fields.scheduledFor || null,
+        // Sem a chave no pedido (Remarcar da Meta, ponte do Stronizap), o registro mantém o freepass.
+        ...(fields.freepassId !== undefined && { freepassId: fields.freepassId || null }),
       };
 
   const openId = isVisita
@@ -87,9 +90,36 @@ export async function closeOpenAppointment({ db, lead, type, status }) {
 // não derruba o agendamento do lead. Mensagem e ligação não têm registro.
 // Devolve o currentAulaId que o lead passa a guardar: o registro da aula
 // agendada, ou o que ele já tinha.
-export async function recordNewAppointment({ db, lead, appointmentType, fields }) {
+// `fresh` (só aula): o "Agendar" do cartão do freepass abre uma aula nova sem
+// fechar nem mover a pendente, e devolve o id dela.
+export async function recordNewAppointment({ db, lead, appointmentType, fields, fresh = false }) {
   const kept = lead.currentAulaId || null;
   if (appointmentType !== 'visita' && appointmentType !== 'aula_experimental') return kept;
+
+  if (fresh && appointmentType === 'aula_experimental') {
+    try {
+      const record = aulaRecordFields({
+        type: APPOINTMENT_RECORD_TYPES.AULA,
+        leadId: lead.id,
+        leadName: lead.name || lead.nome || null,
+        consultantId: lead.consultantId || null,
+        consultantAuthUid: lead.consultantAuthUid || null,
+        consultantName: lead.consultantName || null,
+        status: AULA_STATUS.AGENDADA,
+        professorId: fields.professorId,
+        professorName: fields.professorName,
+        soloTraining: fields.soloTraining,
+        modality: fields.modality,
+        scheduledFor: fields.scheduledFor,
+        freepassId: fields.freepassId,
+      });
+      const ref = await addDoc(aulasCol(db), { ...record, createdAt: serverTimestamp() });
+      return ref.id;
+    } catch (e) {
+      console.error('recordNewAppointment (fresh) falhou', e);
+      return kept;
+    }
+  }
 
   const plan = recordPlanFor(lead, { type: appointmentType, at: fields.scheduledFor });
   if (plan.close) {
@@ -186,10 +216,12 @@ export async function markConvertingAula({ db, leadId }) {
   // fechou a venda (a menos que seja treino solo / sem professor). Cobre os três
   // caminhos de conversão (ficha, ContractModal, Kanban) num lugar só.
   if (chosen.professorId && !chosen.soloTraining) {
-    await updateDoc(
-      doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, leadId),
-      { professorId: chosen.professorId, professorName: chosen.professorName || null }
-    );
+    // Lê o lead para a troca entrar no histórico (professorHistory.js). O
+    // mesmo professor não regrava nada.
+    const leadRef = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, leadId);
+    const leadSnap = await getDoc(leadRef);
+    const patch = professorChangePatch(leadSnap.exists() ? leadSnap.data() : {}, chosen.professorId, chosen.professorName || null);
+    if (patch) await updateDoc(leadRef, patch);
   }
 }
 

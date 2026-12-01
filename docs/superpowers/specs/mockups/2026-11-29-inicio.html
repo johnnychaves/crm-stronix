@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Início</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Início (29/11/2026): a primeira tela de cada papel com o Stronix 2.0.
+   Duas propostas, com os efeitos das Metas. Números e nomes inventados. */
+.wrap{max-width:1180px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:82ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.hero{position:relative;overflow:hidden;border-radius:22px;padding:26px 30px;color:#fff;background:radial-gradient(120% 140% at 90% 0%,#2B59FF 0%,#1C3FC4 35%,#0E1A40 78%)}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(40% 70% at 10% 120%,rgba(255,106,43,.38),transparent 70%);pointer-events:none}
+.hero>*{position:relative}
+.hi{font:700 26px/1.15 'Space Grotesk',sans-serif}
+.hi small{display:block;font:500 13.5px Geist,sans-serif;color:rgba(255,255,255,.7);margin-top:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:22px}
+.kpi{padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}
+.kpi small{display:block;font-size:12.5px;color:rgba(255,255,255,.7);font-weight:600}
+.kpi b{display:block;font:700 34px/1.05 'Space Grotesk',sans-serif;margin-top:8px;font-variant-numeric:tabular-nums}
+.kpi .d{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:12.5px;font-weight:600}
+.up{color:#8EF0C8}.down{color:#FFB4A8}
+.kpi .side{font-size:12.5px;color:rgba(255,255,255,.7);margin-left:6px}
+.spark{display:block;margin-top:8px}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.sec{padding:20px 22px}
+.sec h3{display:flex;justify-content:space-between;align-items:center;font:700 16px/1.2 'Space Grotesk',sans-serif;margin-bottom:14px}
+.sec h3 a{font:600 13px Geist,sans-serif;color:var(--blue700);cursor:pointer}
+.metas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.mt{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:14px 10px;border-radius:16px;background:var(--paper);transition:transform .2s ease}
+.mt:hover{transform:translateY(-3px)}
+.mt b{font-size:13.5px;font-weight:600}
+.mt small{font-size:12px;color:var(--muted)}
+.mt.won{background:rgba(16,185,129,.08);position:relative;overflow:hidden}
+.mt.won::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(16,185,129,.2) 50%,transparent 70%);transform:translateX(-100%);animation:shine 2.6s ease-in-out 1.2s infinite}
+.notif{display:flex;flex-direction:column}
+.nt{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px;border-top:1px solid var(--rule)}
+.nt:first-child{border-top:0}
+.nt .ic{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;font-size:16px}
+.nt p{font-size:13.5px;line-height:1.35}
+.nt p b{font-weight:600}
+.nt small{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+.nt .dot{width:9px;height:9px;border-radius:50%;background:var(--blue);margin-top:6px}
+.nt.read p{color:var(--ink2)}.nt.read .dot{visibility:hidden}
+.lnk{border:0;background:none;color:var(--blue700);font-weight:600;font-size:12.5px;cursor:pointer;padding:0}
+/* B */
+.B{display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
+.inbox{padding:18px 18px 8px;position:sticky;top:12px}
+.stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.st{padding:20px}
+.st small{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+.st b{display:block;font:700 34px/1.05 'Space Grotesk',sans-serif;margin-top:8px;font-variant-numeric:tabular-nums}
+.st .d{font-size:12.5px;font-weight:600;margin-top:6px}
+.st .d.up{color:#047857}
+/* efeitos */
+.rise{animation:rise .6s cubic-bezier(.2,.7,.2,1) backwards}
+.arc{stroke-dasharray:100 100;stroke-dashoffset:var(--off);animation:arc 1.2s cubic-bezier(.65,0,.35,1) .3s backwards}
+.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.3s cubic-bezier(.65,0,.35,1) .3s forwards}
+.slide{animation:slide .45s cubic-bezier(.2,.7,.2,1) backwards}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes arc{from{stroke-dashoffset:100}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes slide{from{opacity:0;transform:translateX(12px)}}
+@keyframes shine{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.rise,.arc,.draw,.slide,.mt.won::after{animation:none!important}.draw{stroke-dashoffset:0}}
+/* variações do card principal */
+.ttl{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
+.ttl h1{font:700 30px/1.1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+.ttl p{font-size:14px;color:var(--muted);margin-top:4px}
+.kc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.k2{position:relative;padding:18px 20px 14px;border-radius:20px;background:#fff;border:1px solid var(--line);overflow:hidden;transition:transform .2s ease,box-shadow .2s ease}
+.k2:hover{transform:translateY(-3px);box-shadow:0 16px 32px -18px rgba(14,26,64,.35)}
+.k2 .top{display:flex;align-items:center;gap:10px}
+.k2 .ico{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;font-size:16px}
+.k2 small{font-size:13px;color:var(--ink2);font-weight:600}
+.k2 b{display:block;font:700 36px/1.05 'Space Grotesk',sans-serif;margin-top:12px;font-variant-numeric:tabular-nums}
+.k2 .d{font-size:12.5px;font-weight:600;color:#047857;margin-top:4px}
+.k2 .d span{color:var(--muted);font-weight:500}
+.k2 .area{position:absolute;left:0;right:0;bottom:0;height:56px;opacity:.9}
+.k2 .pad{height:44px}
+.k3{position:relative;padding:20px 22px;border-radius:22px;color:#0E1A40;overflow:hidden}
+.k3 small{font-size:13px;font-weight:700;opacity:.75}
+.k3 b{display:block;font:700 40px/1 'Space Grotesk',sans-serif;margin-top:14px;font-variant-numeric:tabular-nums}
+.k3 .d{font-size:13px;font-weight:600;margin-top:8px;opacity:.85}
+.k3 .blob{position:absolute;right:-30px;top:-30px;width:130px;height:130px;border-radius:50%;opacity:.35}
+.k3 .mini{display:flex;gap:4px;align-items:flex-end;height:34px;margin-top:12px}
+.k3 .mini i{flex:1;border-radius:4px 4px 2px 2px;opacity:.55;transform-origin:bottom;animation:grow .7s cubic-bezier(.2,.7,.2,1) backwards}
+.k3 .mini i:last-child{opacity:1}
+@keyframes grow{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){.k3 .mini i{animation:none}}
+/* card principal no molde da faixa da Meta diária */
+.strip{display:flex;align-items:center;gap:26px;min-height:84px;padding:14px 26px;border-radius:18px;border:1px solid var(--line);background:#fff;box-shadow:0 10px 28px -14px rgba(14,26,64,.28);flex-wrap:wrap}
+.strip h1{font:700 21px/1.2 'Space Grotesk',sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.strip .sub{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin-top:2px}
+.live{display:inline-flex;align-items:center;gap:6px}.live i{width:7px;height:7px;border-radius:50%;background:#059669;box-shadow:0 0 0 3px rgba(5,150,105,.15)}
+.sm{min-width:150px}
+.sm .l{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+.sm .l b{font:700 20px 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+.sm .h{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.sm .h .up{color:#047857;font-weight:600}
+.thin{height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-top:8px}
+.thin i{display:block;height:100%;border-radius:999px;transform-origin:left;animation:fill .9s cubic-bezier(.2,.7,.2,1) .3s backwards}
+@keyframes fill{from{transform:scaleX(0)}}
+.big{margin-left:auto;min-width:200px;flex:0 1 240px}
+.big .r{display:flex;align-items:center;gap:12px}
+.big .r b{font:700 32px/1 'Space Grotesk',sans-serif;letter-spacing:-.035em}
+.big .r span{display:flex;flex-direction:column;font-size:12.5px;color:var(--muted);line-height:1.2}
+.big .r span strong{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.thin i{animation:none}}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Início</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+function anel(p, cor, size = 62, stroke = 7) {
+  const r = (size - stroke) / 2, won = p >= 1;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#e5eaf3" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${won ? '#10B981' : cor}" stroke-width="${stroke}" stroke-linecap="round" pathLength="100" class="arc" style="--off:${100 - Math.min(1, p) * 100}" transform="rotate(-90 ${size / 2} ${size / 2})"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" style="font:700 ${size * .24}px 'Space Grotesk',sans-serif;fill:#0E1A40">${Math.round(p * 100)}%</text></svg>`;
+}
+function spark(vals, w = 150, h = 34, cor = '#8FB0FF') {
+  const mn = Math.min(...vals), mx = Math.max(...vals), X = (i) => (i / (vals.length - 1)) * (w - 4) + 2, Y = (v) => h - 3 - ((v - mn) / (mx - mn || 1)) * (h - 8);
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline class="draw" pathLength="1" points="${vals.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}" fill="none" stroke="${cor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(vals.length - 1)}" cy="${Y(vals[vals.length - 1])}" r="3.5" fill="#fff" stroke="${cor}" stroke-width="2"/></svg>`;
+}
+
+const PAPEIS = {
+  gestor: {
+    nome: 'Johnny', sub: 'Domingo, 29 de novembro · a academia hoje',
+    kpis: [
+      { l: 'Alunos ativos', v: 576, d: '+8 no mês', sp: [552, 560, 571, 565, 568, 576] },
+      { l: 'Novos clientes em novembro', v: 23, d: '+5 que outubro', side: 'e 4 retornos', sp: [14, 19, 17, 21, 18, 23] },
+      { l: 'Faturamento do mês', v: 48200, din: true, d: '80% da meta', sp: [38, 44, 41, 52, 46, 48] },
+    ],
+    metas: [['Faturamento', .8, '#2B59FF'], ['Receita', .91, '#10B981'], ['Alunos ativos', .96, '#8B5CF6'], ['Clube+ Start', .7, '#FF6A2B'], ['Clube+ Flow', 1.12, '#14B8A6']],
+    tituloMetas: 'Metas de novembro',
+  },
+  consultor: {
+    nome: 'Ana', sub: 'Domingo, 29 de novembro · a sua parte',
+    kpis: [
+      { l: 'Seus clientes ativos', v: 196, d: '+3 no mês', sp: [188, 190, 193, 191, 193, 196] },
+      { l: 'Seus novos clientes', v: 9, d: '+2 que outubro', side: 'e 1 retorno', sp: [5, 7, 6, 8, 7, 9] },
+      { l: 'Tarefas de hoje', v: 12, d: '4 já feitas', sp: [9, 11, 10, 14, 12, 12] },
+    ],
+    metas: [['Faturamento', .9, '#2B59FF'], ['Alunos ativos', .98, '#8B5CF6'], ['Clube+ Start', .86, '#FF6A2B']],
+    tituloMetas: 'Suas metas de novembro',
+  },
+  professor: {
+    nome: 'Heloísa', sub: 'Domingo, 29 de novembro · a sua turma',
+    kpis: [
+      { l: 'Alunos na sua turma', v: 64, d: '+2 no mês', sp: [58, 60, 61, 62, 62, 64] },
+      { l: 'Faltosos para chamar', v: 5, d: '2 a menos que ontem', sp: [9, 8, 7, 7, 7, 5] },
+      { l: 'Aulas experimentais hoje', v: 3, d: 'a próxima às 18:00', sp: [1, 2, 4, 2, 3, 3] },
+    ],
+    metas: [],
+    tituloMetas: '',
+  },
+};
+const NOTIFS = {
+  gestor: [
+    ['🎯', 'rgba(16,185,129,.13)', '<b>Meta batida:</b> Vendas Clube+ Flow chegou a 9 de 8.', 'há 20 min', false],
+    ['💸', 'rgba(244,63,94,.10)', '<b>Parcela vencida:</b> Mariana Souza, 2 de 10, R$ 273,90.', 'há 2 h', false],
+    ['⚠️', 'rgba(245,158,11,.15)', '<b>Quer cancelar:</b> Rafael Lima falou com a Heloísa.', 'hoje, 09:12', false],
+    ['🎂', 'rgba(139,92,246,.12)', '<b>Aniversário hoje:</b> Camila Rocha faz 28 anos.', 'hoje', true],
+    ['🤝', 'rgba(43,89,255,.10)', '<b>Indicação pelo link:</b> Paulo indicou Bruna Alves.', 'ontem', true],
+  ],
+  consultor: [
+    ['💸', 'rgba(244,63,94,.10)', '<b>Parcela vencida:</b> Mariana Souza, da sua carteira, R$ 273,90.', 'há 2 h', false],
+    ['📥', 'rgba(43,89,255,.10)', '<b>Passou para você:</b> o lead Lucas Pereira, pelo Bruno.', 'hoje, 10:40', false],
+    ['🎂', 'rgba(139,92,246,.12)', '<b>Aniversário hoje:</b> Camila Rocha, da sua carteira.', 'hoje', true],
+    ['🎯', 'rgba(16,185,129,.13)', '<b>Meta da academia batida:</b> Vendas Clube+ Flow.', 'ontem', true],
+  ],
+  professor: [
+    ['🏋️', 'rgba(245,158,11,.15)', '<b>Faltosos novos:</b> 2 alunos da sua turma passaram de 14 dias.', 'hoje, 07:00', false],
+    ['🎂', 'rgba(139,92,246,.12)', '<b>Aniversário hoje:</b> Camila Rocha, da sua turma.', 'hoje', false],
+    ['✨', 'rgba(43,89,255,.10)', '<b>Novidade:</b> a Meta diária ganhou a agenda das suas aulas.', 'ontem', true],
+  ],
+};
+
+let op = 'A', papel = 'gestor', lidas = false, hv = '1';
+const ICOS = [['👥', '#EAF0FF', '#2B59FF', '#DCE6FF'], ['✨', 'rgba(16,185,129,.12)', '#10B981', '#D6F5EA'], ['💰', 'rgba(255,106,43,.12)', '#FF6A2B', '#FFE4D6']];
+const fmtK = (k) => (k.din ? brl(k.v) : String(k.v));
+function notifs(lista) {
+  const novas = lidas ? 0 : lista.filter((n) => !n[4]).length;
+  return `<h3><span>Notificações${novas ? ` <span style="font:700 12px Geist;background:var(--blue);color:#fff;border-radius:999px;padding:2px 8px;margin-left:6px">${novas}</span>` : ''}</span>${novas ? '<button class="lnk" data-lidas>Marcar todas como lidas</button>' : ''}</h3>
+    <div class="notif">${lista.map(([ic, bg, t, q, r], i) => `<div class="nt slide ${r || lidas ? 'read' : ''}" style="animation-delay:${.3 + i * .07}s"><span class="ic" style="background:${bg}">${ic}</span><div><p>${t}</p><small>${q}</small></div><span class="dot"></span></div>`).join('')}</div>`;
+}
+function metasHtml(p) {
+  if (!p.metas.length) return '';
+  return `<div class="card sec rise" style="animation-delay:.25s"><h3>${p.tituloMetas}<a>Ver metas</a></h3><div class="metas">${p.metas.map(([n, v, c]) => `<div class="mt ${v >= 1 ? 'won' : ''}">${anel(v, c)}<b>${n}</b><small>${v >= 1 ? 'Batida' : `faltam ${Math.round((1 - v) * 100)}%`}</small></div>`).join('')}</div></div>`;
+}
+function areaSvg(vals, cor) {
+  const w = 300, h = 56, mn = Math.min(...vals), mx = Math.max(...vals), X = (i) => (i / (vals.length - 1)) * w, Y = (v) => h - 6 - ((v - mn) / (mx - mn || 1)) * (h - 18);
+  const pts = vals.map((v, i) => `${X(i)},${Y(v)}`).join(' L');
+  return `<svg class="area" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a${cor.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".28"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></linearGradient></defs><path d="M0,${h} L${pts} L${w},${h} Z" fill="url(#a${cor.slice(1)})"/><polyline class="draw" pathLength="1" points="${pts.replace(/ L/g, ' ')}" fill="none" stroke="${cor}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const STRIP = {
+  gestor: { m: [['👥', 'Alunos ativos', 576, '+8 no mês', '#2B59FF', .96], ['✨', 'Novos clientes', 23, '+5 que outubro · e 4 retornos', '#10B981', .77]], big: [80, 'R$ 48.200 de R$ 60.000', 'faturamento da meta'] },
+  consultor: { m: [['👥', 'Seus clientes ativos', 196, '+3 no mês', '#2B59FF', .98], ['✨', 'Seus novos clientes', 9, '+2 que outubro · e 1 retorno', '#10B981', .75]], big: [90, 'R$ 17.900 de R$ 20.000', 'da sua meta de faturamento'] },
+  professor: { m: [['👥', 'Alunos na sua turma', 64, '+2 no mês', '#2B59FF', .9], ['🏋️', 'Faltosos para chamar', 5, '2 a menos que ontem', '#F59E0B', .4]], big: [67, '2 de 3', 'aulas experimentais de hoje'] },
+};
+function heroV(p) {
+  if (hv === '4') {
+    const st = STRIP[papel];
+    return `<header class="strip rise"><div><h1>Boa tarde, ${p.nome}</h1><div class="sub"><span>${p.sub.split(' · ')[0]}</span><span class="live"><i></i>Ao vivo</span></div></div>
+      ${st.m.map(([ic, l, v, h, cor, f]) => `<div class="sm"><div class="l">${ic} <b class="num" data-count="${v}">${v}</b> ${l.toLowerCase()}</div><div class="h"><span class="up">${h.split(' · ')[0]}</span>${h.includes(' · ') ? ` · ${h.split(' · ')[1]}` : ''}</div><div class="thin"><i style="width:${f * 100}%;background:${cor}"></i></div></div>`).join('')}
+      <div class="big"><div class="r"><b class="num">${st.big[0]}%</b><span><strong>${st.big[1]}</strong>${st.big[2]}</span></div><div class="thin"><i style="width:${st.big[0]}%;background:#2B59FF"></i></div></div></header>`;
+  }
+  const hello = `<div class="ttl"><div><h1>Boa tarde, ${p.nome}</h1><p>${p.sub}</p></div></div>`;
+  if (hv === '2') return `${hello}<div class="kc">${p.kpis.map((k, i) => `<div class="k2 rise" style="animation-delay:${i * .08}s"><div class="top"><span class="ico" style="background:${ICOS[i][1]}">${ICOS[i][0]}</span><small>${k.l}</small></div><b data-count="${k.v}" data-din="${k.din ? 1 : ''}">${fmtK(k)}</b><div class="d">▲ ${k.d}${k.side ? ` <span>· ${k.side}</span>` : ''}</div><div class="pad"></div>${areaSvg(k.sp, ICOS[i][2])}</div>`).join('')}</div>`;
+  if (hv === '3') return `${hello}<div class="kc">${p.kpis.map((k, i) => { const mx = Math.max(...k.sp); return `<div class="k3 rise" style="background:${ICOS[i][3]};animation-delay:${i * .08}s"><span class="blob" style="background:${ICOS[i][2]}"></span><small>${k.l}</small><b data-count="${k.v}" data-din="${k.din ? 1 : ''}">${fmtK(k)}</b><div class="d">▲ ${k.d}${k.side ? ` · ${k.side}` : ''}</div><div class="mini">${k.sp.map((v, j) => `<i style="height:${Math.max(18, v / mx * 100)}%;background:${ICOS[i][2]};animation-delay:${.3 + j * .06}s"></i>`).join('')}</div></div>`; }).join('')}</div>`;
+  return null;
+}
+function opA() {
+  const p = PAPEIS[papel];
+  const alt = heroV(p);
+  if (alt) return `${alt}<div class="grid">${metasHtml(p) || `<div class="card sec rise"><h3>Sua turma hoje<a>Abrir a Meta diária</a></h3><p class="muted" style="font-size:13.5px">5 alunos faltando há mais de 14 dias e 3 aulas experimentais. A lista completa fica na Meta diária.</p></div>`}
+      <div class="card sec rise" style="animation-delay:.35s">${notifs(NOTIFS[papel])}</div></div>`;
+  return `<div class="hero rise"><div class="hi">Boa tarde, ${p.nome}<small>${p.sub}</small></div>
+    <div class="kpis">${p.kpis.map((k) => `<div class="kpi"><small>${k.l}</small><b data-count="${k.v}" data-din="${k.din ? 1 : ''}">${fmtK(k)}</b><span class="d up">▲ ${k.d}</span>${k.side ? `<span class="side">${k.side}</span>` : ''}${spark(k.sp)}</div>`).join('')}</div></div>
+    <div class="grid">${metasHtml(p) || `<div class="card sec rise"><h3>Sua turma hoje<a>Abrir a Meta diária</a></h3><p class="muted" style="font-size:13.5px">5 alunos faltando há mais de 14 dias e 3 aulas experimentais. A lista completa fica na Meta diária.</p></div>`}
+      <div class="card sec rise" style="animation-delay:.35s">${notifs(NOTIFS[papel])}</div></div>`;
+}
+function opB() {
+  const p = PAPEIS[papel];
+  return `<div class="B"><div class="card inbox rise">${notifs(NOTIFS[papel])}</div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="hero rise" style="padding:22px 26px"><div class="hi">Boa tarde, ${p.nome}<small>${p.sub}</small></div></div>
+      <div class="stat">${p.kpis.slice(0, 2).map((k) => `<div class="card st rise"><small>${k.l}</small><b data-count="${k.v}">${fmtK(k)}</b><div class="d up">▲ ${k.d}${k.side ? ` · <span class="muted" style="font-weight:500">${k.side}</span>` : ''}</div>${spark(k.sp, 220, 40, '#2B59FF')}</div>`).join('')}</div>
+      ${metasHtml(p)}</div></div>`;
+}
+const OPCOES = {
+  A: ['A · Painel', opA, 'No alto, uma faixa escura com a saudação e os três números do dia, cada um com a tendência dos últimos 6 meses. Embaixo, as metas em anéis e as notificações lado a lado.'],
+  B: ['B · Caixa de entrada', opB, 'As notificações ganham uma coluna fixa à esquerda, como uma caixa de entrada. À direita, a saudação, os números e as metas.'],
+};
+function render() {
+  const [, fn, expl] = OPCOES[op];
+  document.getElementById('app').innerHTML = `
+    <div class="vers"><span>Proposta:</span>${Object.entries(OPCOES).map(([k, [n]]) => `<button data-op="${k}" aria-pressed="${op === k}">${n}</button>`).join('')}
+      ${op === 'A' ? `<span style="margin-left:8px">Card principal:</span>${[['4', 'Como a Meta diária'], ['2', 'Claro com área'], ['3', 'Colorido'], ['1', 'Faixa escura']].map(([k, n]) => `<button data-hv="${k}" aria-pressed="${hv === k}">${n}</button>`).join('')}` : ''}
+      <span style="margin-left:8px">Quem entra:</span>${['gestor', 'consultor', 'professor'].map((r) => `<button data-p="${r}" aria-pressed="${papel === r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join('')}</div>
+    <p class="expl">${expl} "Novos clientes" conta a primeira matrícula do mês, e os retornos ficam ao lado.</p>${fn()}`;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('[data-count]').forEach((el) => {
+    const alvo = Number(el.dataset.count), din = el.dataset.din, t0 = performance.now();
+    const step = (t) => { const k = Math.min(1, (t - t0) / 1200), e = 1 - Math.pow(1 - k, 3), v = Math.round(alvo * e); el.textContent = din ? brl(v) : String(v); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s);
+  if (t('[data-op]')) op = t('[data-op]').dataset.op;
+  else if (t('[data-p]')) { papel = t('[data-p]').dataset.p; lidas = false; }
+  else if (t('[data-lidas]')) lidas = true;
+  else if (t('[data-hv]')) hv = t('[data-hv]').dataset.hv;
+  else return;
+  render();
+});
+render();
+</script></body></html>

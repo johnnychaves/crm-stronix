@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { UNSAFE_createBrowserHistory } from 'react-router';
 import {
   HOME_SCREEN, SCREENS, SUPER_TABS, FIRST_LEVEL_SEGMENTS,
-  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess,
+  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, screenKey, routeTemplate,
 } from '../routes.js';
 
 const T = 'stronix-crm-app';
@@ -18,6 +18,7 @@ const IDS_DIFICEIS = ['Ab12', 'João Silva', 'ação', '100%', '%41', 'a%2Fb', '
 const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios',
+  'professores', 'professorPerfil', 'consultorPerfil', 'inicio',
 ];
 
 describe('SCREENS', () => {
@@ -31,10 +32,10 @@ describe('SCREENS', () => {
     expect(HOME_SCREEN).toBe('dashboard');
   });
 
-  it('trava de gestor só em Configurações, Perfil da academia e Plano e faturas; super-admin só na dele', () => {
+  it('trava de gestor só em Configurações, Perfil da academia, Plano e faturas, Rotinas e Professores; super-admin só na dele', () => {
     const gestor = TELAS.filter((id) => SCREENS[id].gestor === true);
     const superAdmin = TELAS.filter((id) => SCREENS[id].superAdmin === true);
-    expect(gestor.sort()).toEqual(['billing', 'profile', 'rotinas', 'settings']);
+    expect(gestor.sort()).toEqual(['billing', 'professores', 'profile', 'rotinas', 'settings']);
     expect(superAdmin).toEqual(['superadmin']);
   });
 
@@ -46,7 +47,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'clientes', 'configuracoes', 'ficha', 'leads', 'meta-diaria', 'perfil-da-academia',
+      'carreira', 'clientes', 'configuracoes', 'ficha', 'inicio', 'leads', 'meta-diaria', 'perfil-da-academia',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
@@ -185,7 +186,7 @@ describe('parseAppPath', () => {
 describe('hrefFor', () => {
   it('monta os endereços da tabela', () => {
     expect(hrefFor(T, 'dashboard')).toBe(`/${T}`);
-    expect(hrefFor(T, 'dashOperacional')).toBe(`/${T}`);
+    expect(hrefFor(T, 'dashOperacional')).toBe(`/${T}/visao-geral/operacional`);
     expect(hrefFor(T, 'dashCrm')).toBe(`/${T}/visao-geral/crm`);
     expect(hrefFor(T, 'kanban')).toBe(`/${T}/pipeline`);
     expect(hrefFor(T, 'aulas')).toBe(`/${T}/leads/aulas`);
@@ -228,14 +229,14 @@ describe('hrefFor', () => {
 });
 
 describe('ida e volta hrefFor e parseAppPath', () => {
-  it('toda tela volta como ela mesma (o Operacional volta como a tela inicial)', () => {
+  it('toda tela volta como ela mesma', () => {
     for (const screen of TELAS) {
-      const extra = screen === 'ficha' ? { leadId: 'Ab12' } : {};
+      const extra = screen === 'ficha' ? { leadId: 'Ab12' } : (screen === 'professorPerfil' || screen === 'consultorPerfil' ? { profId: 'Ab12' } : {});
       const href = hrefFor(T, screen, extra);
       const volta = parseAppPath(href);
       expect(volta.tenantSlug, href).toBe(T);
       expect(volta.unknown, href).toBe(false);
-      expect(volta.screen, href).toBe(screen === 'dashOperacional' ? 'dashboard' : screen);
+      expect(volta.screen, href).toBe(screen);
     }
   });
 
@@ -446,7 +447,7 @@ describe('sub-tela no caminho', () => {
   });
 
   it('sub-tela desconhecida e segmento a mais marcam subUnknown, sem virar endereço desconhecido', () => {
-    for (const p of [`/${T}/configuracoes/xyz`, `/${T}/configuracoes/equipe/demais`, `/${T}/ficha/AbC/xyz`, `/${T}/ficha/AbC/crm/demais`]) {
+    for (const p of [`/${T}/configuracoes/xyz`, `/${T}/configuracoes/equipe/u-1/acesso/demais`, `/${T}/ficha/AbC/xyz`, `/${T}/ficha/AbC/crm/demais`]) {
       const r = parseAppPath(p);
       expect([r.sub, r.subUnknown, r.unknown], p).toEqual([null, true, false]);
     }
@@ -490,7 +491,7 @@ describe('sub-tela no caminho', () => {
 
   it('nenhuma outra tela tem sub-tela nesta entrega', () => {
     const comSub = Object.keys(SCREENS).filter((id) => SCREENS[id].subs);
-    expect(comSub.sort()).toEqual(['ficha', 'relatorios', 'rotinas', 'settings']);
+    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
   });
 });
 
@@ -567,5 +568,35 @@ describe('Rotinas no endereço', () => {
     expect(canAccess('rotinas', { id: 'g', role: 'admin' })).toBe(true);
     expect(canAccess('rotinas', { id: 'c', role: 'consultant' })).toBe(false);
     expect(canAccess('rotinas', { id: 'p', role: 'professor', professorId: 'x' })).toBe(false);
+  });
+});
+
+describe('ficha da equipe nas Configurações', () => {
+  it('lê o id e a aba', () => {
+    expect(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123')).toMatchObject({ screen: 'settings', sub: 'team', pessoaId: 'u-123', pessoaAba: 'dados', subUnknown: false });
+    expect(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/acesso')).toMatchObject({ pessoaId: 'u-123', pessoaAba: 'acesso' });
+    expect(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/movimentacoes').pessoaAba).toBe('movimentacoes');
+  });
+  it('aba desconhecida ou segmento a mais abre a lista', () => {
+    const r = parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/xyz');
+    expect(r).toMatchObject({ screen: 'settings', subUnknown: true });
+    expect(r.pessoaId).toBeUndefined();
+  });
+  it('a lista continua a seção de sempre', () => {
+    const r = parseAppPath('/stronix-crm-app/configuracoes/equipe');
+    expect(r).toMatchObject({ screen: 'settings', sub: 'team' });
+    expect(r.pessoaId).toBeUndefined();
+  });
+  it('monta o endereço da ficha e da aba', () => {
+    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: 'u-123' })).toBe('/stronix-crm-app/configuracoes/equipe/u-123');
+    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: 'u-123', pessoaAba: 'acesso' })).toBe('/stronix-crm-app/configuracoes/equipe/u-123/acesso');
+    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: 'u-123', pessoaAba: 'dados' })).toBe('/stronix-crm-app/configuracoes/equipe/u-123');
+    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: '' })).toBe('/stronix-crm-app/configuracoes/equipe');
+  });
+  it('abrir a ficha não troca a chave da tela, para as Configurações não remontarem', () => {
+    expect(screenKey(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123'))).toBe('settings');
+  });
+  it('o nome da transação não leva o id', () => {
+    expect(routeTemplate('/stronix-crm-app/configuracoes/equipe/u-123')).toBe('/:tenant/configuracoes');
   });
 });

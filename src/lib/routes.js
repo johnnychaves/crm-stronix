@@ -14,7 +14,8 @@
 //   (src/lib/tenantSlug.js). O tenantSlug.test.js quebra se faltar.
 
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from './tenantSlug.js';
-import { canOpenScreen, isGestor } from './acesso.js';
+import { canOpenScreen, isGestor, isMetaParticipant, isProfessor } from './acesso.js';
+import { MODULES, hasModule } from './modules.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -23,12 +24,21 @@ export const HOME_SCREEN = 'dashboard';
 
 const tela = (segs, title, trava = {}) => Object.freeze({ segs: Object.freeze(segs), title, ...trava });
 
+// Abas da ficha da equipe (/configuracoes/equipe/<id>/<aba>). Dados é o
+// padrão e não vai para o endereço.
+export const PESSOA_ABAS = Object.freeze({ dados: '', movimentacoes: 'movimentacoes', acesso: 'acesso' });
+const PESSOA_ABA_BY_SEGMENT = Object.freeze({ movimentacoes: 'movimentacoes', acesso: 'acesso' });
+
 // Sub-telas: id interno para o segmento em português. Molde da subaba do
 // super-admin (SUPER_TABS, abaixo). Elas NÃO entram na screenKey nem no molde
 // do Sentry: trocar de seção ou de aba não pode remontar a tela.
+// `carreira` é o Plano de carreira (spec 2026-11-26-plano-de-carreira-
+// configuravel), só com o módulo faltosos (settingsSection). A trilha aberta e
+// a aba dela são lidas à parte no readScreen.
 export const SETTINGS_SECTIONS = Object.freeze({
   overview: 'visao-geral',
   team: 'equipe',
+  carreira: 'carreira',
   transfer: 'transferencia',
   'referral-owners': 'indicacoes',
   import: 'importacao',
@@ -37,6 +47,20 @@ export const SETTINGS_SECTIONS = Object.freeze({
   funnels: 'funis',
   catalogs: 'catalogos',
   zap: 'stronizap',
+  // Só no trilho do Stronix 2.0 (settingsRail.js). Spec 2026-11-30-catraca.
+  catraca: 'catraca',
+  // Só no trilho do Stronix 2.0 (settingsRail.js). Os ids dos catálogos são as
+  // chaves de CATALOGS da CatalogsSection.
+  contratos: 'contratos',
+  modalidades: 'modalidades',
+  // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas).
+  metas: 'metas',
+  // Comissões (spec 2026-11-29-comissoes).
+  comissoes: 'comissoes',
+  tags: 'etiquetas',
+  sources: 'origens',
+  loss: 'perdas',
+  dores: 'dores',
   profile: 'perfil-da-academia',
   billing: 'plano-e-faturas',
 });
@@ -50,6 +74,12 @@ export const FICHA_TABS = Object.freeze({
   cadastro: 'cadastro',
   contratos: 'contratos',
   referrals: 'indicacoes',
+  // Financeiro do cliente: só com o Stronix 2.0 e para quem vende. Para os
+  // outros, o link abre a Linha do tempo (activeProfileTab, no LeadProfileView).
+  financeiro: 'financeiro',
+  // Presenças (2C): só cliente e com o Stronix 2.0. Para os outros, o link
+  // abre a Linha do tempo (activeProfileTab, no LeadProfileView).
+  presencas: 'presencas',
 });
 // Abas da tela Rotinas (spec 2026-10-06): Modelos e Hoje. O modelo aberto mora
 // em /rotinas/modelos/<id>, lido à parte em readScreen. A aba Modelos é o
@@ -58,6 +88,34 @@ export const FICHA_TABS = Object.freeze({
 export const ROTINAS_TABS = Object.freeze({
   modelos: 'modelos',
   hoje: 'hoje',
+});
+// Sub-telas de Professores (spec 2026-11-24-perfil-do-professor, PR 3): a
+// lista e as pesquisas. A lista é o endereço curto /<academia>/professores. As
+// metas saíram para Configurações → Plano de carreira (plano
+// 2026-11-26-plano-de-carreira-02): /professores/metas é lido à parte
+// (metasAntigas) e leva à trilha Professor.
+export const PROFESSORES_SUBS = Object.freeze({
+  lista: 'lista',
+  pesquisas: 'pesquisas',
+});
+// Abas do perfil do professor, em /carreira/professor/<id>/<aba>, lido à parte
+// em readScreen. O PR 4 acrescenta a NPS e o PR 6 a Aderência.
+export const PERFIL_TABS = Object.freeze({
+  carteira: 'carteira',
+  aulas: 'aulas',
+  nps: 'nps',
+  aderencia: 'aderencia',
+});
+// Abas da trilha aberta em Configurações → Plano de carreira, além de Níveis e
+// metas (sem segmento): /configuracoes/carreira/<id>/regras e /pessoas.
+const TRILHA_ABAS = Object.freeze(['regras', 'pessoas']);
+// Abas do perfil do consultor, em /carreira/consultor/<id>/<aba> (plano de
+// carreira, PR 4).
+export const CONSULTOR_TABS = Object.freeze({
+  vendas: 'vendas',
+  renovacao: 'renovacao',
+  conversao: 'conversao',
+  meta: 'meta-diaria',
 });
 // Submenus dos Relatórios (spec 2026-10-09). Hoje só o relatório de Leads, com
 // os cinco submenus. O id é também o segmento, e a lista ao lado
@@ -75,6 +133,8 @@ export const RELATORIOS_SUBS = Object.freeze({
 // tabela de sub-telas com o padrão de quem abre sem sub-tela no endereço.
 export const SCREENS = Object.freeze({
   dashboard: tela([], 'Visão geral'),
+  // O Início (spec 2026-11-29-inicio): a primeira tela de todos com o Stronix 2.0.
+  inicio: tela(['inicio'], 'Início', { modulo: MODULES.FALTOSOS }),
   dashOperacional: tela(['visao-geral', 'operacional'], 'Operacional'),
   dashCrm: tela(['visao-geral', 'crm'], 'CRM'),
   dashGerencial: tela(['visao-geral', 'gerencial'], 'Gerencial'),
@@ -82,6 +142,17 @@ export const SCREENS = Object.freeze({
   clientes: tela(['clientes'], 'Clientes'),
   dailyGoal: tela(['meta-diaria'], 'Meta diária'),
   rotinas: tela(['rotinas'], 'Rotinas', { gestor: true, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
+  // As telas de Professores só existem com o módulo da STRONIX (modulo, lido
+  // no canAccess). O perfil não tem a trava de gestor porque o professor abre
+  // o dele: quem não é professor precisa ser gestor (canAccess).
+  // O menu Carreira (plano de carreira, PR 3). Os ids continuam os de antes
+  // (professores e professorPerfil) e só os endereços mudaram; o readScreen lê
+  // /professores e o accessRedirect leva ao endereço novo (antigo).
+  professores: tela(['carreira'], 'Carreira', { gestor: true, modulo: MODULES.FALTOSOS, subs: PROFESSORES_SUBS, subPadrao: 'lista' }),
+  professorPerfil: tela(['carreira', 'professor'], 'Carreira', { modulo: MODULES.FALTOSOS, subs: PERFIL_TABS, subPadrao: 'carteira' }),
+  // O perfil do consultor (PR 4): o gestor abre qualquer um, e o consultor
+  // abre o dele (canAccess e accessRedirect).
+  consultorPerfil: tela(['carreira', 'consultor'], 'Carreira', { modulo: MODULES.FALTOSOS, subs: CONSULTOR_TABS, subPadrao: 'vendas' }),
   leads: tela(['leads'], 'Leads'),
   aulas: tela(['leads', 'aulas'], 'Aulas'),
   visitas: tela(['leads', 'visitas'], 'Visitas'),
@@ -125,11 +196,11 @@ export const FIRST_LEVEL_SEGMENTS = Object.freeze([
 // a vaga da entrega 2: /configuracoes/equipe, /ficha/<id>/contratos).
 // GROUPS: o segundo segmento escolhe a tela, e filho desconhecido é endereço
 // desconhecido, para erro de digitação não cair calado na tela-mãe.
-const SPECIAL = new Set(['ficha', 'superadmin', 'rotinas']);
+const SPECIAL = new Set(['ficha', 'superadmin', 'rotinas', 'professores', 'professorPerfil', 'consultorPerfil']);
 const LEAVES = {};
 const GROUPS = {};
 for (const [id, def] of Object.entries(SCREENS)) {
-  if (def.segs.length !== 2) continue;
+  if (def.segs.length !== 2 || SPECIAL.has(id)) continue;
   if (!own(GROUPS, def.segs[0])) GROUPS[def.segs[0]] = { alone: null, children: {} };
   GROUPS[def.segs[0]].children[def.segs[1]] = id;
 }
@@ -178,6 +249,36 @@ function readScreen(segs, out) {
     readSub('ficha', out.rest, out);
     return;
   }
+  if (head === 'carreira' || head === 'professores') {
+    // /carreira e /carreira/professor/<id>/<aba>. O endereço de antes
+    // (/professores e /professores/perfil/<id>) é lido igual, com `antigo`, e
+    // o accessRedirect o leva ao novo.
+    const antigo = head === 'professores';
+    if (antigo) out.antigo = true;
+    // O perfil leva o id da pessoa (cru, como o da ficha) e a aba.
+    if (lower(segs[1]) === (antigo ? 'perfil' : 'professor')) {
+      out.screen = 'professorPerfil';
+      out.profId = isValidLeadId(segs[2]) ? segs[2] : null;
+      out.rest = segs.slice(3);
+      readSub('professorPerfil', out.rest, out);
+      return;
+    }
+    if (!antigo && lower(segs[1]) === 'consultor') {
+      out.screen = 'consultorPerfil';
+      out.profId = isValidLeadId(segs[2]) ? segs[2] : null;
+      out.rest = segs.slice(3);
+      readSub('consultorPerfil', out.rest, out);
+      return;
+    }
+    out.screen = 'professores';
+    out.rest = segs.slice(1);
+    if (antigo && out.rest.length === 1 && lower(out.rest[0]) === 'metas') {
+      out.metasAntigas = true;
+      return;
+    }
+    readSub('professores', out.rest, out);
+    return;
+  }
   if (head === 'rotinas') {
     out.screen = 'rotinas';
     out.rest = segs.slice(1);
@@ -187,6 +288,22 @@ function readScreen(segs, out) {
       return;
     }
     readSub('rotinas', out.rest, out);
+    return;
+  }
+  if (head === 'configuracoes' && lower(segs[1]) === SETTINGS_SECTIONS.team && segs.length >= 3) {
+    // A ficha da equipe é sub-tela das Configurações, como o modelo de rotina:
+    // a tela continua 'settings', então o SettingsView não remonta (ele lê a
+    // base de leads ao montar). Id inválido ou aba desconhecida abre a lista.
+    out.screen = 'settings';
+    out.rest = segs.slice(1);
+    const aba = segs.length === 3 ? 'dados' : (segs.length === 4 ? PESSOA_ABA_BY_SEGMENT[lower(segs[3])] ?? null : null);
+    if (isValidLeadId(segs[2]) && aba) {
+      out.sub = 'team';
+      out.pessoaId = segs[2];
+      out.pessoaAba = aba;
+    } else {
+      out.subUnknown = true;
+    }
     return;
   }
   if (head === 'super-admin') {
@@ -199,6 +316,23 @@ function readScreen(segs, out) {
     } else {
       out.unknown = true;
     }
+    return;
+  }
+  if (head === 'configuracoes') {
+    // A trilha do plano de carreira e a aba dela, no molde do modelo de rotina:
+    // /configuracoes/carreira/<id> (Níveis e metas) e /<id>/regras. O resto
+    // segue a tabela de seções.
+    out.screen = 'settings';
+    out.rest = segs.slice(1);
+    const [secao, id, aba, ...sobra] = out.rest;
+    if (lower(secao) === SETTINGS_SECTIONS.carreira && isValidLeadId(id) && sobra.length === 0
+      && (aba === undefined || TRILHA_ABAS.includes(lower(aba)))) {
+      out.sub = 'carreira';
+      out.trilhaId = id;
+      out.trilhaAba = aba === undefined ? 'metas' : lower(aba);
+      return;
+    }
+    readSub('settings', out.rest, out);
     return;
   }
   if (own(GROUPS, head)) {
@@ -221,7 +355,12 @@ function readScreen(segs, out) {
 
 // parseAppPath('/stronix-crm-app/ficha/AbC') →
 //   { pathname, tenantSlug, screen, leadId, superTab, rest, unknown }
-//   (mais `modelId`, só quando existe: /rotinas/modelos/<id>)
+//   (mais `modelId`, só quando existe: /rotinas/modelos/<id>, e `pessoaId` e
+//   `pessoaAba`, só na ficha da equipe: /configuracoes/equipe/<id>[/<aba>])
+// - trilhaId e trilhaAba: a trilha aberta do plano de carreira
+//   (/configuracoes/carreira/<id>, aba 'metas', ou /<id>/regras, aba
+//   'regras'), com sub 'carreira'. Como o modelId, só existem quando o id passa
+//   no isValidLeadId e não vem segmento a mais.
 // - raiz: tudo null e unknown false;
 // - tenantSlug: o 1º segmento em minúsculas quando tem formato de academia e
 //   não é palavra reservada. Senão fica null e o 1º segmento é lido como tela
@@ -232,6 +371,8 @@ function readScreen(segs, out) {
 //   o endereço traz um segmento a mais que a tabela da tela conhece. Segmento
 //   desconhecido não é endereço desconhecido: vira subUnknown e a decisão de
 //   rota abre a tela-mãe com replace, sem aviso;
+// - antigo: o endereço é /professores (de antes do menu Carreira) e leva ao
+//   /carreira, com a query.
 // - modelId: o id do modelo de rotina aberto (/rotinas/modelos/<id>), com sub
 //   'modelos'. Só existe quando o id passa no isValidLeadId e não vem segmento
 //   depois dele; senão a chave nem aparece e a tela abre a lista (subUnknown).
@@ -273,12 +414,14 @@ const encode = (s) => {
 // montar (sem academia, ficha sem id válido): quem chama não navega. Tela
 // desconhecida vira a inicial.
 export function hrefFor(tenantId, screen, opts = {}) {
-  const { leadId, superTab, sub, modelId } = opts || {};
+  const { leadId, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba } = opts || {};
   if (typeof tenantId !== 'string' || tenantId === '') return null;
   const t = encode(tenantId);
   if (t === null) return null;
   const base = `/${t}`;
-  if (!own(SCREENS, screen) || screen === HOME_SCREEN || screen === 'dashOperacional') return base;
+  // O Operacional tem dois endereços. O link dele é o explícito, porque com o
+  // Início o endereço curto da academia leva ao Início.
+  if (!own(SCREENS, screen) || screen === HOME_SCREEN) return base;
   // Sub-tela fora da tabela some do endereço e a tela abre no padrão dela, do
   // mesmo jeito que a subaba do super-admin cai em visao-geral.
   const subs = SCREENS[screen].subs;
@@ -290,11 +433,31 @@ export function hrefFor(tenantId, screen, opts = {}) {
   if (screen === 'superadmin') {
     return `${base}/super-admin/${own(SUPER_TABS, superTab) ? SUPER_TABS[superTab] : SUPER_TABS.overview}`;
   }
+  if (screen === 'professorPerfil') {
+    const id = isValidLeadId(profId) ? encode(profId) : null;
+    return id === null ? null : `${base}/carreira/professor/${id}${trecho}`;
+  }
+  if (screen === 'consultorPerfil') {
+    const id = isValidLeadId(profId) ? encode(profId) : null;
+    return id === null ? null : `${base}/carreira/consultor/${id}${trecho}`;
+  }
+  if (screen === 'settings' && sub === 'carreira') {
+    // Id que não serve cai na lista das trilhas, como o modelo de rotina.
+    const tid = isValidLeadId(trilhaId) ? encode(trilhaId) : null;
+    if (tid !== null) return `${base}/configuracoes/carreira/${tid}${TRILHA_ABAS.includes(trilhaAba) ? `/${trilhaAba}` : ''}`;
+  }
   if (screen === 'rotinas') {
     // Como na ficha: id aceito pelo isValidLeadId que o encode recusa (metade de
     // um emoji) cai na lista, nunca em /rotinas/modelos/null.
     const mid = isValidLeadId(modelId) ? encode(modelId) : null;
     if (mid !== null) return `${base}/rotinas/modelos/${mid}`;
+  }
+  if (screen === 'settings' && sub === 'team') {
+    const pid = isValidLeadId(pessoaId) ? encode(pessoaId) : null;
+    if (pid !== null) {
+      const aba = own(PESSOA_ABAS, pessoaAba) && PESSOA_ABAS[pessoaAba] ? `/${PESSOA_ABAS[pessoaAba]}` : '';
+      return `${base}/configuracoes/${SETTINGS_SECTIONS.team}/${pid}${aba}`;
+    }
   }
   return `${base}/${SCREENS[screen].segs.join('/')}${trecho}`;
 }
@@ -318,6 +481,11 @@ export function canAccess(screen, appUser) {
   if (!own(SCREENS, screen)) return true;
   if (!canOpenScreen(appUser, screen)) return false;
   const def = SCREENS[screen];
+  if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
+  if (screen === 'professorPerfil' && !isProfessor(appUser)) return isGestor(appUser);
+  // O consultor abre o próprio perfil (o accessRedirect leva ao dele); o
+  // gestor abre qualquer um.
+  if (screen === 'consultorPerfil') return isGestor(appUser) || isMetaParticipant(appUser);
   if (def.gestor) return isGestor(appUser);
   if (def.superAdmin) return appUser?.superAdmin === true;
   return true;
@@ -326,9 +494,15 @@ export function canAccess(screen, appUser) {
 // Tela inicial da sessão, para onde vai quem abre um endereço que não pode
 // ver. A Visão geral para quem a abre; a Meta diária para o professor, que não
 // a abre (docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md).
+// Com o Stronix 2.0, a inicial de todos é o Início (spec 2026-11-29-inicio).
 export function homeScreenFor(appUser) {
+  if (canAccess('inicio', appUser)) return 'inicio';
   return canAccess(HOME_SCREEN, appUser) ? HOME_SCREEN : 'dailyGoal';
 }
+
+// O aviso de endereço desconhecido diz para onde a pessoa foi.
+const NAO_ENCONTRADA = Object.freeze({ inicio: 'nao-encontrada-inicio', dailyGoal: 'nao-encontrada-meta' });
+const notFoundNotice = (appUser) => NAO_ENCONTRADA[homeScreenFor(appUser)] || 'nao-encontrada';
 
 // Avisos da troca de endereço. O App mostra com toast.warning.
 export const ROUTE_NOTICES = Object.freeze({
@@ -336,6 +510,7 @@ export const ROUTE_NOTICES = Object.freeze({
   'nao-liberada': 'Essa tela não está liberada para o seu acesso.',
   'nao-encontrada': 'Não achamos essa tela. Abrimos o Operacional.',
   'nao-encontrada-meta': 'Não achamos essa tela. Abrimos a Meta diária.',
+  'nao-encontrada-inicio': 'Não achamos essa tela. Abrimos o Início.',
 });
 
 const OK = Object.freeze({ kind: 'ok' });
@@ -347,7 +522,7 @@ function redirectTo(path, { search = '', notice = null } = {}) {
   const r = parseAppPath(path);
   // O `sub` vai no alvo junto com a tela: sem ele, a correção de academia
   // desenharia a seção padrão por um render antes de saltar para a certa.
-  return { kind: 'redirect', to: path + search, target: { screen: r.screen, leadId: r.leadId, superTab: r.superTab, sub: r.sub, ...(r.modelId ? { modelId: r.modelId } : {}) }, notice };
+  return { kind: 'redirect', to: path + search, target: { screen: r.screen, leadId: r.leadId, superTab: r.superTab, sub: r.sub, ...(r.modelId ? { modelId: r.modelId } : {}), ...(r.profId ? { profId: r.profId } : {}), ...(r.pessoaId ? { pessoaId: r.pessoaId, pessoaAba: r.pessoaAba } : {}), ...(r.trilhaId ? { trilhaId: r.trilhaId, trilhaAba: r.trilhaAba } : {}) }, notice };
 }
 
 const joinPath = (base, raw) => (raw.length ? `${base}/${raw.join('/')}` : base);
@@ -359,27 +534,63 @@ function blockedNotice(screen, appUser) {
   const def = SCREENS[screen];
   if (def.superAdmin) return null;
   if (!canOpenScreen(appUser, screen)) return 'nao-liberada';
-  return def.gestor ? 'so-gestor' : null;
+  // Sem o módulo, a tela não existe para a academia (spec 2026-11-24): o aviso é
+  // o de endereço desconhecido.
+  if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return notFoundNotice(appUser);
+  return def.gestor || screen === 'professorPerfil' || screen === 'consultorPerfil' ? 'so-gestor' : null;
 }
 
 // Regras 6, 7 e 8, sobre um endereço que já é da academia da sessão. A trava de
 // tela vem antes da sub-tela: quem não pode ver a tela vai para a inicial com
 // aviso, e não para a tela-mãe de uma seção que ele não abriria.
 function accessRedirect(route, appUser, home, { tenantId = null, search = '' } = {}) {
+  // Com o Início, o endereço curto da academia (onde o login e o Sair caem)
+  // leva a ele, sem aviso. O Operacional continua em /visao-geral/operacional.
+  if (route.screen === HOME_SCREEN && homeScreenFor(appUser) === 'inicio') return redirectTo(home);
   if (route.screen && !canAccess(route.screen, appUser)) {
     // O endereço curto /<academia> não é tela pedida: é onde o login e o Sair
     // caem. Quem não abre a Visão geral vai para a tela inicial dele sem aviso.
     if (route.screen === HOME_SCREEN) return redirectTo(home);
     return redirectTo(home, { notice: blockedNotice(route.screen, appUser) });
   }
+  // O endereço antigo das metas leva à trilha Professor em Configurações →
+  // Plano de carreira. Depois da trava de tela: sem o módulo, ou sem ser
+  // gestor, o aviso é o da tela Professores.
+  if (route.metasAntigas) {
+    const destino = hrefFor(tenantId, 'settings', { sub: 'carreira', trilhaId: 'professor' });
+    if (destino) return redirectTo(destino);
+  }
+  // O professor abre só o próprio perfil: o de outro leva ao dele, na mesma
+  // aba, com o aviso de tela não liberada (spec 2026-11-24); sem cadastro de
+  // professor ligado, não há perfil para abrir.
+  if (route.screen === 'professorPerfil' && isProfessor(appUser)) {
+    const dele = hrefFor(tenantId, 'professorPerfil', { profId: appUser.professorId, sub: route.sub });
+    if (!dele) return redirectTo(home, { notice: 'nao-liberada' });
+    if (route.profId !== appUser.professorId) return redirectTo(dele, { search, notice: 'nao-liberada' });
+  }
+  // O consultor abre só o próprio perfil de carreira: o de outro leva ao dele.
+  if (route.screen === 'consultorPerfil' && !isGestor(appUser)) {
+    const dele = hrefFor(tenantId, 'consultorPerfil', { profId: appUser?.id, sub: route.sub });
+    if (!dele) return redirectTo(home, { notice: 'nao-liberada' });
+    if (route.profId !== appUser.id) return redirectTo(dele, { search, notice: 'nao-liberada' });
+  }
+  // O endereço de antes do menu Carreira leva ao novo, com a query, sem aviso.
+  if (route.antigo) {
+    // Perfil sem id que serve (/professores/perfil) vai para a lista.
+    const novo = hrefFor(tenantId, route.screen, { profId: route.profId, sub: route.sub })
+      ?? hrefFor(tenantId, 'professores');
+    if (novo) return redirectTo(novo, { search });
+  }
   if (route.unknown) {
-    return redirectTo(home, { notice: homeScreenFor(appUser) === HOME_SCREEN ? 'nao-encontrada' : 'nao-encontrada-meta' });
+    return redirectTo(home, { notice: notFoundNotice(appUser) });
   }
   // Regra 8: sub-tela desconhecida abre a tela-mãe, com replace e sem aviso.
   // Erro de digitação na seção não pode punir com perda de contexto, e o aviso
   // de "não achamos essa tela" continua só para endereço de tela.
   if (route.subUnknown) {
-    const mae = hrefFor(tenantId, route.screen, { leadId: route.leadId });
+    // Aba desconhecida da ficha da equipe cai na lista da equipe, não nas Configurações.
+    const naEquipe = route.screen === 'settings' && lower(route.rest[0]) === SETTINGS_SECTIONS.team;
+    const mae = hrefFor(tenantId, route.screen, { leadId: route.leadId, ...(naEquipe ? { sub: 'team' } : {}) });
     if (mae) return redirectTo(mae, { search });
   }
   return null;
@@ -418,6 +629,12 @@ function sessionPathFor(route, tenantId, base, home) {
   const keepsScreen = route.screen && route.screen !== 'ficha' && route.screen !== 'superadmin';
   if (!keepsScreen) return home;
   if (route.modelId) return joinPath(base, SCREENS[route.screen].segs);
+  // A ficha da equipe também é dado de lá: cai na lista da equipe da sessão.
+  if (route.pessoaId) return joinPath(base, ['configuracoes', SETTINGS_SECTIONS.team]);
+  // A trilha de carreira também é dado de lá: cai na lista das trilhas.
+  if (route.trilhaId) return joinPath(base, [...SCREENS.settings.segs, SETTINGS_SECTIONS.carreira]);
+  // O perfil é de alguém da outra academia: cai na lista da sessão.
+  if (route.screen === 'professorPerfil' || route.screen === 'consultorPerfil') return joinPath(base, SCREENS.professores.segs);
   return joinPath(base, raw.slice(1));
 }
 
@@ -495,6 +712,8 @@ export function screenKey(route) {
   const screen = route?.screen;
   if (screen === 'ficha') return `ficha:${route.leadId}`;
   if (screen === 'rotinas' && route.modelId) return `rotinas:${route.modelId}`;
+  if (screen === 'professorPerfil') return `professorPerfil:${route.profId ?? ''}`;
+  if (screen === 'consultorPerfil') return `consultorPerfil:${route.profId ?? ''}`;
   if (screen === HOME_SCREEN || screen === 'dashOperacional') return 'dashOperacional';
   return screen || 'dashboard';
 }

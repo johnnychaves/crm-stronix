@@ -3,11 +3,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   readScreenParams, screenParamsQuery, funnelFromSearch, SCREEN_PARAM_NAMES, FASE_VENDA, FASE_PERDA,
-  diaAoLimparPeriodo, DIAS_PARADOS,
+  diaAoLimparPeriodo, DIAS_PARADOS, limitesDasMetas,
 } from '../screenParams.js';
 import { CONTRACT_STATUS } from '../contracts.js';
 import { SOLO_TRAINING } from '../professores.js';
 import { FOCO_ORDER } from '../metaFoco.js';
+import { trilhasDe } from '../carreira/trilhas.js';
 
 const users = [{ id: 'u1', name: 'Ana' }, { id: 'u2', name: 'Bruno' }];
 const funis = [{ id: 'f1', name: 'Comercial' }, { id: 'f2', name: 'Vencidos' }];
@@ -31,7 +32,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.leads).toEqual(['funil', 'fase', 'resp', 'origem', 'ordem']);
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
-    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat']);
+    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
       for (const n of nomes) expect(proibidos, n).not.toContain(n);
@@ -44,7 +45,7 @@ describe('tabela de parâmetros', () => {
   });
 
   it('tela sem filtro devolve objeto vazio e query vazia', () => {
-    for (const tela of ['settings', 'ficha', 'superadmin', 'xyz']) {
+    for (const tela of ['ficha', 'superadmin', 'xyz']) {
       expect(ler(tela, '?mes=2026-08', dash), tela).toEqual({});
       expect(montar(tela, { monthKey: '2026-08' }, dash), tela).toBe('');
     }
@@ -53,7 +54,7 @@ describe('tabela de parâmetros', () => {
   it('endereço limpo devolve o padrão de cada tela', () => {
     expect(ler('dashOperacional', '', dash)).toEqual({ monthKey: HOJE, compareOn: true, compareKey: null, person: 'all' });
     expect(ler('clientes', '', { users, situacoes, podeResp: true, respPadrao: [] })).toEqual({ status: [], resp: [] });
-    expect(ler('dailyGoal', '', {})).toEqual({ cat: 'all' });
+    expect(ler('dailyGoal', '', {})).toEqual({ cat: 'all', prof: null , consultor: null });
   });
 
   it('o padrão nunca é escrito no endereço', () => {
@@ -341,7 +342,7 @@ describe('ida e volta de tudo', () => {
   });
 
   it('nome que a tela não conhece é ignorado, e some na próxima montagem', () => {
-    expect(ler('dailyGoal', '?cat=vencido&mes=2026-08&invite=x', {})).toEqual({ cat: 'vencido' });
+    expect(ler('dailyGoal', '?cat=vencido&mes=2026-08&invite=x', {})).toEqual({ cat: 'vencido', prof: null , consultor: null });
     expect(volta('dailyGoal', '?cat=vencido&mes=2026-08&invite=x', {})).toBe('?cat=vencido');
   });
 });
@@ -539,8 +540,8 @@ describe('contrato do contexto de Todos os leads e da Meta', () => {
   });
 
   it('a Meta guarda só a categoria no endereço, e parâmetro desconhecido cai no padrão', () => {
-    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat']);
-    expect(ler('dailyGoal', '?visao=equipe&dia=14', {})).toEqual({ cat: 'all' });
+    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
+    expect(ler('dailyGoal', '?visao=equipe&dia=14', {})).toEqual({ cat: 'all', prof: null , consultor: null });
   });
 });
 
@@ -721,8 +722,106 @@ describe('categoria da Meta (Foco em)', () => {
   });
 
   it('o ?meta=nova da fase de testes não é mais lido e some ao escrever', () => {
-    expect(ler('dailyGoal', '?meta=nova&cat=atrasado', {})).toEqual({ cat: 'atrasado' });
+    expect(ler('dailyGoal', '?meta=nova&cat=atrasado', {})).toEqual({ cat: 'atrasado', prof: null , consultor: null });
     expect(volta('dailyGoal', '?meta=nova&cat=atrasado', {})).toBe('?cat=atrasado');
     expect(volta('dailyGoal', '?meta=nova', {})).toBe('');
+  });
+});
+
+describe('período e trilha do plano de carreira (Carreira e perfil)', () => {
+  const [professor, estagiario] = trilhasDe(null);
+  const agora = new Date(2027, 2, 10);
+  const lista = { trilhas: [professor, estagiario], agora };
+  const perfil = { trilha: professor, agora };
+
+  it('a lista tem a trilha e o período; o perfil, só o período', () => {
+    expect(SCREEN_PARAM_NAMES.professores).toEqual(['trilha', 'ciclo']);
+    expect(SCREEN_PARAM_NAMES.professorPerfil).toEqual(['ciclo']);
+  });
+
+  it('no perfil, a chave válida da trilha vale; o resto fica null', () => {
+    expect(readScreenParams('professorPerfil', '?ciclo=2026', perfil)).toEqual({ ciclo: '2026' });
+    expect(readScreenParams('professorPerfil', '', perfil)).toEqual({ ciclo: null });
+    ['2025', '2028', '2027-1', 'abc'].forEach((raw) => {
+      expect(readScreenParams('professorPerfil', `?ciclo=${raw}`, perfil), raw).toEqual({ ciclo: null });
+    });
+    expect(readScreenParams('professorPerfil', '?ciclo=2026', { agora })).toEqual({ ciclo: null });
+  });
+
+  it('na lista, o período só vale com uma trilha escolhida', () => {
+    expect(readScreenParams('professores', '?ciclo=2026', lista)).toEqual({ trilha: null, ciclo: null });
+    expect(readScreenParams('professores', '?trilha=estagiario&ciclo=2027-1', lista)).toEqual({ trilha: 'estagiario', ciclo: '2027-1' });
+    expect(readScreenParams('professores', '?trilha=estagiario&ciclo=2026', lista)).toEqual({ trilha: 'estagiario', ciclo: null });
+    expect(readScreenParams('professores', '?trilha=sumiu', lista)).toEqual({ trilha: null, ciclo: null });
+  });
+
+  it('o período de agora e a trilha sumida não se escrevem', () => {
+    expect(screenParamsQuery('professorPerfil', { ciclo: '2027' }, perfil)).toBe('');
+    expect(screenParamsQuery('professorPerfil', { ciclo: '2026' }, perfil)).toBe('?ciclo=2026');
+    expect(screenParamsQuery('professores', { trilha: 'estagiario', ciclo: '2026-2' }, lista)).toBe('?trilha=estagiario&ciclo=2026-2');
+    expect(screenParamsQuery('professores', { trilha: null, ciclo: '2026' }, lista)).toBe('');
+    expect(screenParamsQuery('professores', { trilha: 'sumiu', ciclo: null }, lista)).toBe('');
+  });
+});
+
+describe('Equipe & acessos', () => {
+  // Os filtros da tela Contratos dividem a tabela (screenParams.contratos.test.js).
+  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null, metaEscolhida: null, abaComissoes: null };
+  it('ausente é ativos e todos; valor de fora cai no padrão', () => {
+    expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
+    expect(readScreenParams('settings', '?sit=xyz&funcao=dono&vinculo=nada&acesso=talvez'))
+      .toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
+  });
+  it('lê e escreve os quatro, sem escrever o padrão', () => {
+    const q = '?sit=desligados&funcao=professor&vinculo=estagio&acesso=sem';
+    const v = readScreenParams('settings', q);
+    expect(v).toEqual({ situacao: 'desligados', funcao: 'professor', vinculo: 'estagio', acesso: 'sem', ...CONTRATOS_PADRAO });
+    expect(screenParamsQuery('settings', v)).toBe(q);
+    expect(screenParamsQuery('settings', { situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO })).toBe('');
+  });
+});
+
+describe('settings: a meta escolhida nas Metas da academia', () => {
+  const ctx = { currentKey: '2026-11', metaIds: ['meta-aaaaaa', 'meta-bbbbbb'] };
+  it('só vale um id das metas do mês', () => {
+    expect(readScreenParams('settings', '?meta=meta-bbbbbb', ctx).metaEscolhida).toBe('meta-bbbbbb');
+    expect(readScreenParams('settings', '?meta=meta-zzzzzz', ctx).metaEscolhida).toBe(null);
+    expect(screenParamsQuery('settings', { mesMetas: '2026-12', metaEscolhida: 'meta-aaaaaa' }, ctx)).toBe('?mes=2026-12&meta=meta-aaaaaa');
+  });
+});
+
+describe('settings: o mês das Metas da academia', () => {
+  const ctx = { currentKey: '2026-11' };
+  it('ausente é o mês atual, e vale de 12 meses para trás até dezembro do ano seguinte', () => {
+    expect(readScreenParams('settings', '', ctx).mesMetas).toBe('2026-11');
+    expect(readScreenParams('settings', '?mes=2027-11', ctx).mesMetas).toBe('2027-11');
+    expect(readScreenParams('settings', '?mes=2027-12', ctx).mesMetas).toBe('2027-12');
+    expect(readScreenParams('settings', '?mes=2028-01', ctx).mesMetas).toBe('2026-11');
+    expect(readScreenParams('settings', '?mes=2025-11', ctx).mesMetas).toBe('2025-11');
+    expect(readScreenParams('settings', '?mes=2025-10', ctx).mesMetas).toBe('2026-11');
+    expect(readScreenParams('settings', '?mes=2026-13', ctx).mesMetas).toBe('2026-11');
+  });
+  it('em janeiro, a janela também vai até dezembro do ano seguinte', () => {
+    expect(limitesDasMetas('2026-01')).toEqual({ primeiro: '2025-01', ultimo: '2027-12' });
+    expect(readScreenParams('settings', '?mes=2027-12', { currentKey: '2026-01' }).mesMetas).toBe('2027-12');
+    expect(readScreenParams('settings', '?mes=2028-01', { currentKey: '2026-01' }).mesMetas).toBe('2026-01');
+  });
+  it('o mês atual não se escreve, e sem o mês atual no ctx o mês não vale', () => {
+    expect(screenParamsQuery('settings', { mesMetas: '2026-11' }, ctx)).toBe('');
+    expect(screenParamsQuery('settings', { mesMetas: '2026-12' }, ctx)).toBe('?mes=2026-12');
+    expect(readScreenParams('settings', '?mes=2026-12').mesMetas).toBe(null);
+  });
+});
+
+describe('dailyGoal: prof', () => {
+  const ctx = { podeVerProf: true, professoresAtivos: [{ id: 'p1' }, { id: 'p2' }] };
+  it('lê só professor ativo, e só para quem pode ver', () => {
+    expect(ler('dailyGoal', '?prof=p1', ctx).prof).toBe('p1');
+    expect(ler('dailyGoal', '?prof=xx', ctx).prof).toBe(null);
+    expect(ler('dailyGoal', '?prof=p1', { ...ctx, podeVerProf: false }).prof).toBe(null);
+  });
+  it('a Meta do próprio gestor não se escreve', () => {
+    expect(montar('dailyGoal', { cat: 'all', prof: null }, ctx)).toBe('');
+    expect(montar('dailyGoal', { cat: 'all', prof: 'p2' }, ctx)).toBe('?prof=p2');
   });
 });

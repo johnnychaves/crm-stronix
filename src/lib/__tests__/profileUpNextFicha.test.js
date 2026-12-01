@@ -17,6 +17,7 @@ vi.mock('../firebase.js', () => ({
   appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', CONTRACTS_PATH: 'contratos',
   db: {}, auth: {}, storage: {},
 }));
+vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => [] }));
 let timeline = [];
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => timeline }));
 // A ficha de cliente conta as indicações no Firestore.
@@ -163,7 +164,7 @@ describe('A seguir na ficha', () => {
     let terminar;
     logInteraction.mockImplementationOnce(() => new Promise((r) => { terminar = r; }));
     await montar();
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
+    // O compositor já abre aberto na Anotação (desenho B, 27/11/2026).
     const caixa = document.querySelector('#composer-text');
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
     await act(async () => { set.call(caixa, 'Vai pensar'); caixa.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -204,7 +205,6 @@ describe('Ver no histórico', () => {
     await montar();
     await clicar(botao('Marcos0'));
     expect(document.getElementById('ev-n1')).toBeNull();
-    await clicar(botao('Registrar o que aconteceu com Lucas'));
     await clicar(botao('Ver no histórico'));
     await act(async () => { await quadro(); });
     const ev = document.getElementById('ev-n1');

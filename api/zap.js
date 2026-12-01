@@ -7,6 +7,10 @@
 // Desde a Parte B, recebe os sinais da conversa (conversation-signal): o lead
 // escreveu, a equipe enviou.
 //
+// As ações catraca-* (api/_catraca.js) vivem no mesmo endpoint, para não gastar
+// uma função da Vercel: o programa da catraca manda as passagens, o vínculo e o
+// sinal de vida, com a chave ctk_ no cabeçalho x-catraca-key.
+//
 // O GET procura também os menores que têm aquele telefone como responsável
 // (`guardianZapMatchKey`), e o `match` conta o número do responsável como
 // cadastro enquanto ele é o contato do menor.
@@ -25,6 +29,7 @@ import { withSentry } from './_sentry.js';
 import { isTenantAdmin } from './_auth.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
+import { handleCatraca } from './_catraca.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
 import { buildZapCard, buildGuardianCard, buildZapWards } from './_zapCard.js';
@@ -40,10 +45,12 @@ import {
 import {
   SCHEDULE_LIMIT, ZAP_SCHEDULE_MESSAGES, unitsView, readScheduleOptionsBody, buildScheduleOptions,
   readScheduleBody, readStatusBody, scheduleWithStoredNames, checkScheduleCatalog, checkFuture, leadBelongsToNumber,
-  hasSameAppointment,
-  scheduleRecordChanges, buildScheduleWrites, appointmentDetailOf, alreadyScheduledBody, scheduleRefusal
+  hasSameAppointment, sameOpenAula, aulaDetailOf,
+  scheduleRecordChanges, freepassPlan, buildScheduleWrites, appointmentDetailOf, alreadyScheduledBody, scheduleRefusal
 } from './_zapSchedule.js';
 import { contactOf } from '../src/lib/guardian.js';
+import { MODULES, hasModule } from '../src/lib/modules.js';
+import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 
 const LEADS_PATH = 'stronix_leads';
 // Config geral da academia (mesmo doc que PaceSection.jsx grava em
@@ -59,6 +66,8 @@ const UNITS_PATH = 'stronix_units';
 const MODALITIES_PATH = 'stronix_modalities';
 const PROFESSORS_PATH = 'stronix_professores';
 const AULAS_PATH = 'stronix_aulas';
+// O freepass (entrega 2 do Visitante), só com o módulo Stronix 2.0.
+const FREEPASS_PATH = 'stronix_freepass';
 // Catálogos do formulário do cadastro, na ordem em que readCatalogs devolve.
 const CATALOG_PATHS = ['stronix_sources', 'stronix_dores', 'stronix_modalities', 'stronix_funnels', 'stronix_statuses'];
 
@@ -232,6 +241,9 @@ async function handlePost(req, res) {
   // autenticam pela chave do Zap. generate e revoke são do admin logado e seguem exigindo ID token.
   // Ação desconhecida cai no caminho do login e é recusada lá.
   const action = req.body?.action;
+  // As ações catraca-* são do programa da catraca (chave própria, ctk_) e do
+  // gestor da tela de Conexões. Quem as atende é o api/_catraca.js.
+  if (typeof action === 'string' && action.startsWith('catraca-')) return handleCatraca(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);
@@ -619,17 +631,23 @@ async function handleSchedule(req, res) {
     if (problem) return responder(res, problem);
 
     const serverTime = admin.firestore.FieldValue.serverTimestamp();
-    const increment = admin.firestore.FieldValue.increment(1);
     const leadRef = leadsCollection(tenantId).doc(schedule.leadId);
     const aulas = academyCollection(tenantId, AULAS_PATH);
-    const interactionRef = academyCollection(tenantId, INTERACTIONS_PATH).doc();
+    const interactions = academyCollection(tenantId, INTERACTIONS_PATH);
+    const interactionRef = interactions.doc();
+    // Com o módulo Stronix 2.0, a aula entra no freepass (freepassPlan). Sem
+    // ele, tudo fica como antes do freepass.
+    const freepassCol = hasModule(tenant, MODULES.FALTOSOS) ? academyCollection(tenantId, FREEPASS_PATH) : null;
 
     // Conferência do lead, do pedido repetido e gravação na MESMA transação:
     // dois cliques, duas pessoas ou o "Tentar de novo" depois de uma resposta
     // perdida gravam uma vez só e dão um ponto só na Meta. Só o pedido idêntico
     // ao agendamento em aberto, sem desfecho, é o repetido: mudar unidade,
-    // professor, modalidade ou quantidade, ou escrever uma anotação diferente
-    // da do lead, no mesmo horário, é remarcação e grava. Agendamento com
+    // professor, modalidade ou (sem o módulo Stronix 2.0) quantidade, ou
+    // escrever uma anotação diferente da do lead, no mesmo horário, é
+    // remarcação e grava. Com o módulo, a quantidade não conta, e o pedido que
+    // bate com outra aula em aberto do lead também é o repetido
+    // (sameOpenAula). Agendamento com
     // desfecho marcado (compareceu ou não compareceu) também grava, e o
     // desfecho sai. Pedido sem anotação nunca conta como mudança, porque o
     // balão do Stronizap não recebe a anotação que o lead já tem
@@ -638,7 +656,9 @@ async function handleSchedule(req, res) {
       const leadSnap = await tx.get(leadRef);
       const lead = leadSnap.exists ? leadDoDoc(leadSnap) : null;
       if (!leadBelongsToNumber(lead, matchKey, agora)) return { notTheLead: true };
-      if (hasSameAppointment(lead, { type: schedule.type, at, schedule })) return { repeated: lead };
+      if (hasSameAppointment(lead, { type: schedule.type, at, schedule, freepassOn: Boolean(freepassCol) })) {
+        return { repeated: lead };
+      }
 
       // Os registros do lead em stronix_aulas, lidos antes de qualquer
       // gravação. Deles sai o que o assistente da ficha faria
@@ -649,18 +669,37 @@ async function handleSchedule(req, res) {
       // aula só reaproveita o registro do currentAulaId se ele for mesmo uma
       // aula deste lead (isOpenAulaRecord); senão, nasce outro.
       const records = docsOf(await tx.get(aulas.where('leadId', '==', lead.id)));
+      const twin = freepassCol && schedule.type === 'aula_experimental' ? sameOpenAula(lead, records, { at, schedule }) : null;
+      if (twin) return { repeated: lead, repeatedAula: twin };
+      // Os freepass do lead também são lidos antes de qualquer gravação.
+      const freepasses = freepassCol ? docsOf(await tx.get(freepassCol.where('leadId', '==', lead.id))) : null;
       const { close, openRecordId } = scheduleRecordChanges({ lead, schedule, at, records });
       const newRecordRef = openRecordId ? null : aulas.doc();
+      const newRecordId = newRecordRef ? newRecordRef.id : null;
+      const freepass = freepasses && freepassPlan({
+        lead, actor, schedule, at, records, freepasses, close, openRecordId, newRecordId, byAi, now: agora,
+        types: normalizeFreepassTypes(catalogs.config?.freepassTypes), modalities: catalogs.modalities,
+        newFreepassId: () => freepassCol.doc().id
+      });
       const writes = buildScheduleWrites({
-        lead, actor, schedule, at, professors: catalogs.professors, channelName, close,
-        openRecordId, newRecordId: newRecordRef ? newRecordRef.id : null, serverTime, increment, byAi
+        lead, actor, schedule, at, professors: catalogs.professors, channelName, close, openRecordId, newRecordId,
+        serverTime, byAi, freepass,
+        // O lançamento do freepass é a segunda interação da gravação, como no logInteractions.
+        increment: admin.firestore.FieldValue.increment(freepass?.launch ? 2 : 1)
       });
       if (writes.closed) tx.update(aulas.doc(writes.closed.id), writes.closed.update);
       if (openRecordId) tx.update(aulas.doc(openRecordId), writes.record.update);
       else tx.create(newRecordRef, writes.record.create);
+      for (const fp of writes.freepassWrites) {
+        if (fp.create) tx.create(freepassCol.doc(fp.id), fp.create);
+        else tx.update(freepassCol.doc(fp.id), fp.update);
+      }
       tx.create(interactionRef, writes.interaction);
+      if (writes.launchInteraction) tx.create(interactions.doc(), writes.launchInteraction);
       tx.update(leadRef, writes.leadPatch);
-      return { scheduled: { ...lead, ...writes.leadPatch } };
+      // Quando o lead aponta para outro compromisso (o pendente mais cedo), a
+      // resposta descreve o pedido, porque é dele que o Stronizap monta a confirmação.
+      return { scheduled: { ...lead, ...writes.leadPatch }, requested: writes.requestedLead };
     });
 
     if (outcome.notTheLead) {
@@ -669,9 +708,13 @@ async function handleSchedule(req, res) {
     const units = unitsView(catalogs.units);
     const card = await cardFor(tenantId, matchKey, { strictWards: true });
     if (outcome.repeated) {
-      return res.status(409).json(alreadyScheduledBody({ card, appointment: appointmentDetailOf(outcome.repeated, units) }));
+      const appointment = outcome.repeatedAula
+        ? aulaDetailOf(outcome.repeated, outcome.repeatedAula)
+        : appointmentDetailOf(outcome.repeated, units);
+      return res.status(409).json(alreadyScheduledBody({ card, appointment }));
     }
-    return res.status(201).json({ card, appointment: appointmentDetailOf(outcome.scheduled, units) });
+    const appointment = appointmentDetailOf(outcome.requested || outcome.scheduled, units);
+    return res.status(201).json({ card, appointment });
   } catch (e) {
     throw scrubbedError('schedule', e);
   }

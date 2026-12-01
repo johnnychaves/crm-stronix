@@ -7,12 +7,13 @@
 // mudança de regra.
 
 import { collection, doc, increment, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { appId, LEADS_PATH, INTERACTIONS_PATH, CONTRACTS_PATH } from './firebase.js';
+import { appId, LEADS_PATH, INTERACTIONS_PATH, CONTRACTS_PATH, TITULOS_PATH } from './firebase.js';
 import { getInteractionSecurityFields } from './leads.js';
 import { buildMatriculaWrites } from './contracts.js';
 import { markConvertingAula } from './aulasWrites.js';
 import { withBucket } from './leadDerived.js';
 import { matriculaStageChange } from './stageMove.js';
+import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO } from './financeiro/titulosWrites.js';
 
 // Grava um desfecho do contrato VIGENTE (cancelar, trancar, reativar,
 // corrigir). O patch vem pronto dos construtores puros de contracts.js —
@@ -26,10 +27,22 @@ export async function commitContractPatch({
   leadPatch,
   interactionText,
   linkedContractId = null,
-  linkedContractPatch = null
+  linkedContractPatch = null,
+  titulosCancelados = []
 }) {
   if (!contractId) throw new Error('Contrato não informado.');
   const batch = writeBatch(db);
+
+  // As parcelas em aberto do contrato cancelado (Financeiro do cliente, Stronix
+  // 2.0), no mesmo lote: a regra de stronix_titulos só deixa o consultor
+  // cancelar parcela quando o contrato dela termina o lote cancelado. Uma
+  // parcela paga nesse meio-tempo faz a regra recusar o lote inteiro.
+  for (const id of titulosCancelados || []) {
+    batch.update(
+      doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id),
+      cancelamentoDoTitulo({ motivo: MOTIVO_CONTRATO_CANCELADO, appUser })
+    );
+  }
 
   batch.set(
     doc(db, 'artifacts', appId, 'public', 'data', CONTRACTS_PATH, contractId),
@@ -79,7 +92,8 @@ export async function commitContractPatch({
 // `previousContract` é o doc do contrato atual: sem ele, a renovação que
 // sobrepõe o atual não encurta nada (evita gravar um contrato fantasma).
 // `now` é a hora da gravação, que buildMatriculaWrites usa para saber se o
-// contrato atual está em vigor. Padrão: o relógio.
+// contrato atual está em vigor. Padrão: o relógio. `titulos` são os títulos do
+// Financeiro (Stronix 2.0), gravados no mesmo lote; sem eles, o lote é o de antes.
 export async function commitMatricula({
   db,
   lead,
@@ -91,6 +105,9 @@ export async function commitMatricula({
   renewedFromId = null,
   previousContract = null,
   contractExtra = null,
+  titulos = null,
+  responsavel = null,
+  troca = null,
   now = new Date()
 }) {
   const {
@@ -104,7 +121,7 @@ export async function commitMatricula({
     referrerInteractionText,
     previousContractId,
     previousPatch
-  } = buildMatriculaWrites({ lead, plan, value, startsAt, appUser, mode, renewedFromId, previousContract, now });
+  } = buildMatriculaWrites({ lead, plan, value, startsAt, appUser, mode, renewedFromId, previousContract, responsavel, troca, now });
 
   // Troca de etapa para Venda (base do CRM). null na renovação, quando o lead
   // já está em Venda, e também quando quem matricula já é cliente — o card
@@ -117,6 +134,30 @@ export async function commitMatricula({
   // (1) Contrato — id gerado client-side para já referenciá-lo no lead.
   const contractRef = doc(collection(db, 'artifacts', appId, 'public', 'data', CONTRACTS_PATH));
   batch.set(contractRef, { ...contract, ...(contractExtra || {}), createdAt: serverTimestamp() });
+
+  // (1a) Os títulos do Financeiro do cliente (Stronix 2.0, spec
+  //      2026-11-29-financeiro-do-cliente), no mesmo lote do contrato: se o
+  //      lote falhar, nada fica pela metade. Quem monta a lista é o
+  //      titulosDaVenda (src/lib/financeiro/titulos.js). As chaves são as que
+  //      a regra de stronix_titulos aceita (titulosRules.test.js).
+  const titulosGravados = [];
+  for (const t of titulos || []) {
+    const tituloRef = doc(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH));
+    titulosGravados.push({ id: tituloRef.id, leadId: lead?.id || null, contratoId: contractRef.id, rotulo: t.rotulo, ordem: t.ordem, valorCentavos: t.valorCentavos, vencimento: t.vencimento, status: 'aberto' });
+    batch.set(tituloRef, {
+      tenantId: appId,
+      leadId: lead?.id || null,
+      contratoId: contractRef.id,
+      rotulo: t.rotulo,
+      ordem: t.ordem,
+      valorCentavos: t.valorCentavos,
+      vencimento: t.vencimento,
+      status: 'aberto',
+      criadoPorId: appUser?.id ?? null,
+      criadoPorNome: appUser?.name ?? null,
+      criadoEm: serverTimestamp(),
+    });
+  }
 
   // (1b) Renovação que começa antes do fim do atual: o atual passa a terminar
   //      na véspera do novo, no mesmo batch, e guarda quem o encurtou. update, e
@@ -195,5 +236,7 @@ export async function commitMatricula({
     try { await markConvertingAula({ db, leadId: lead.id }); } catch (e) { console.error('markConvertingAula falhou', e); }
   }
 
-  return { contractId: contractRef.id };
+  // Os títulos voltam com o id, para o "Confirmar e receber agora" abrir o
+  // Receber da primeira parcela sem ler de novo.
+  return { contractId: contractRef.id, titulos: titulosGravados };
 }

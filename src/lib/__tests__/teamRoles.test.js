@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { SETTINGS_RAIL_GROUPS } from '../settingsRail.js';
 import {
   SET_ROLE_ACTION, PROFESSOR_LINK_MESSAGES, isActiveProfessor,
-  linkedProfessorIds, availableProfessors, linkedProfessorText, inviteRoleOptions,
+  linkedProfessorIds, availableProfessors, linkedProfessorText,
   planRoleChange, professorIdProblem, professorModuleProblem, professorLinkProblem,
 } from '../teamRoles.js';
 
@@ -62,15 +62,6 @@ describe('professores que o gestor pode escolher', () => {
     expect(linkedProfessorText(PROF_RAFA, PROFESSORES)).toBe('Rafael Menezes');
     expect(linkedProfessorText({ role: 'professor' }, PROFESSORES)).toBe('Sem professor ligado');
     expect(linkedProfessorText({ role: 'professor', professorId: 'prof-apagado' }, PROFESSORES)).toBe('Professor fora do cadastro');
-  });
-});
-
-describe('papéis do convite', () => {
-  it('Professor só aparece com o módulo ligado, pela lista ou pela academia', () => {
-    expect(inviteRoleOptions([]).map((o) => o.value)).toEqual(['consultant', 'admin']);
-    expect(inviteRoleOptions(undefined).map((o) => o.value)).toEqual(['consultant', 'admin']);
-    expect(inviteRoleOptions(['faltosos']).map((o) => o.value)).toEqual(['consultant', 'admin', 'professor']);
-    expect(inviteRoleOptions({ modules: ['faltosos'] }).map((o) => o.label)).toEqual(['Consultor', 'Gestor (admin)', 'Professor']);
   });
 });
 

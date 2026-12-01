@@ -4,6 +4,7 @@ import { passwordPolicyError, passwordRejection } from './_auth.js';
 import { getSeatUsage, canAddSeat } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import { professorLinkRefusal } from './_professorLink.js';
+import { fichaDaAcademia, ligarFichaAoLogin, desfazerLogin, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO } from './_equipe.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
@@ -90,6 +91,18 @@ export default withSentry(async function handler(req, res) {
       return res.status(400).json({ error: 'Convite sem e-mail válido.' });
     }
 
+    // Convite da ficha da equipe: só vale o último convite gerado para ela, e
+    // só com a pessoa ainda na equipe. Ficha apagada (o "Excluir cadastro")
+    // também cancela o convite, senão o link criaria a conta por 7 dias.
+    const fichaId = typeof invite.fichaId === 'string' && invite.fichaId ? invite.fichaId : null;
+    if (fichaId) {
+      const ficha = await fichaDaAcademia(slug, fichaId);
+      if (!ficha || ficha.status === 'desligado' || ficha.convite?.inviteId !== inviteDoc.id) {
+        await inviteDoc.ref.set({ status: 'cancelled' }, { merge: true });
+        return res.status(409).json({ error: 'Este convite já foi utilizado ou cancelado.' });
+      }
+    }
+
     // Convite de professor: nos 7 dias do convite, o módulo pode ter sido
     // desligado, o professor inativado ou ligado a outra pessoa. Confere de
     // novo, com a academia já lida, antes de criar a conta. Quem recebe o
@@ -139,6 +152,13 @@ export default withSentry(async function handler(req, res) {
       tenantId: slug,
       createdAt: admin.firestore.FieldValue.serverTimestamp()
     });
+    // Convite da ficha da equipe: o login passa a ser o dela. A ficha que foi
+    // desligada enquanto a conta nascia recusa, e a conta sai na hora.
+    if (fichaId && (await ligarFichaAoLogin(slug, fichaId, userRecord.uid)) === FICHA_DESLIGADA) {
+      await desfazerLogin(slug, userRecord.uid);
+      await inviteDoc.ref.set({ status: 'cancelled' }, { merge: true });
+      return res.status(409).json({ error: FICHA_DESLIGADA_TEXTO });
+    }
 
     // Marca o convite como aceito.
     await inviteDoc.ref.set(

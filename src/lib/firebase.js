@@ -156,6 +156,9 @@ export const UNITS_PATH = 'stronix_units';
 // Catálogo de professores da academia (nome + modalidades em que atua). Não são
 // usuários do sistema (sem login/authUid) e não entram no limite de assentos.
 export const PROFESSORS_PATH = 'stronix_professores';
+// Ficha da equipe (spec docs/superpowers/specs/2026-11-26-cadastro-da-equipe-design.md):
+// CPF, endereço, vínculo e movimentações de cada pessoa. Só o gestor lê e grava.
+export const EQUIPE_PATH = 'stronix_equipe';
 // Catálogo de planos/serviços que a academia oferece (escolhidos na
 // matrícula). 1 doc por plano.
 export const PLANS_PATH = 'stronix_planos';
@@ -163,6 +166,26 @@ export const PLANS_PATH = 'stronix_planos';
 // imutável), ligado ao lead/cliente por leadId.
 export const CONTRACTS_PATH = 'stronix_contratos';
 export const AULAS_PATH = 'stronix_aulas';
+// Freepass das aulas experimentais (spec docs/superpowers/specs/2026-11-26-visitante-e-freepass-design.md).
+// 1 doc por freepass, ligado à pessoa por leadId.
+export const FREEPASS_PATH = 'stronix_freepass';
+// Títulos do Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente),
+// só com o Stronix 2.0. Um documento por título, gravado no lote da venda.
+export const TITULOS_PATH = 'stronix_titulos';
+// Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
+// Stronix 2.0. Um documento por mês, com o id AAAA-MM.
+export const METAS_PATH = 'stronix_metas';
+// Os níveis de meta da academia (spec 2026-11-29-niveis-de-meta) moram em
+// stronix_config/metas, na regra geral de stronix_config.
+export const CONFIG_METAS_ID = 'metas';
+// Regras de comissão da academia (spec 2026-11-29-comissoes), só com o
+// Stronix 2.0. Uma regra por documento. A configuração mora em
+// stronix_config/comissoes (CONFIG_COMISSOES_ID).
+export const COMISSAO_REGRAS_PATH = 'stronix_comissao_regras';
+export const CONFIG_COMISSOES_ID = 'comissoes';
+// O fechamento do mês das Comissões: um documento por mês (AAAA-MM) e, dentro
+// dele, um por pessoa em pessoas/{userId}.
+export const COMISSAO_FECHAMENTOS_PATH = 'stronix_comissao_fechamentos';
 // Config "geral" da academia — doc único (singleton) sob este path.
 export const CONFIG_PATH = 'stronix_config';
 export const CONFIG_GENERAL_ID = 'general';
@@ -173,3 +196,33 @@ export const DAILY_GOAL_HISTORY_PATH = 'stronix_daily_goal_history';
 export const ROUTINE_MODELS_PATH = 'stronix_rotina_modelos';
 export const ROUTINE_VERSIONS_PATH = 'stronix_rotina_versoes';
 export const ROUTINE_MARKS_PATH = 'stronix_rotina_marcas';
+// Pesquisa de NPS dos alunos (perfil do professor, PR 4). As respostas e os
+// totais só o servidor grava.
+export const NPS_PESQUISAS_PATH = 'stronix_nps_pesquisas';
+export const NPS_RESPOSTAS_PATH = 'stronix_nps_respostas';
+export const NPS_TOTAIS_PATH = 'stronix_nps_totais';
+// Módulo Professor e faltosos (src/lib/modules.js e a spec
+// docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md, "Os
+// dados"). As regras só deixam ler e gravar estas coleções com o módulo
+// `faltosos` ligado: sem ele, a leitura vem com permission-denied, então
+// quem lê confere o hasModule antes.
+// Estado de cada aluno faltando. 1 doc por aluno, id = leadId.
+export const FALTOSOS_PATH = 'stronix_faltosos';
+// Presenças vindas do relatório Presenças da Next Fit, gravadas pela
+// importação. 1 doc por aluno e mês, id = `${leadId}_${AAAA-MM}`. A aderência
+// do perfil do professor soma os dias por semana (presencasPorSemana, em
+// src/lib/professor/aderencia.js).
+export const PRESENCAS_PATH = 'stronix_presencas';
+// Registro de cada importação das planilhas da Next Fit, com id tirado das
+// datas dos arquivos (idDaImportacao, em src/lib/faltosos/planoImportacao.js).
+// Só o gestor lê.
+export const IMPORTACOES_NEXTFIT_PATH = 'stronix_importacoes_nextfit';
+// O nome com que cada aluno aparece na Next Fit, ligado ao lead. id = nomeChave
+// (src/lib/faltosos/ligacaoAlunos.js). Só o gestor lê e grava.
+export const NEXTFIT_ALUNOS_PATH = 'stronix_nextfit_alunos';
+// Vínculo entre o código do cliente na Next Fit e o aluno. Só o gestor lê, e quem
+// grava é a api/ (api/_catraca.js).
+export const CATRACA_VINCULOS_PATH = 'stronix_catraca_vinculos';
+// Configuração do módulo, um doc dentro de CONFIG_PATH: marcos, janela do
+// urgente, professores da Next Fit e a última importação. Todo membro lê.
+export const CONFIG_FALTOSOS_ID = 'faltosos';

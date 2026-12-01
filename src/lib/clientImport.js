@@ -12,8 +12,10 @@ import { formatCPF, formatPhone } from './masks.js';
 import { parseValorBRL } from './format.js';
 import { buildLeadSearchFields, deriveLeadBucket } from './leadDerived.js';
 import { isClientLead } from './leads.js';
+import { professorChangePatch } from './professorHistory.js';
 import { CLEAR_IN_USE_BLOCK, CONTRACT_STATUS, deriveContractStatus } from './contracts.js';
 import { DEFAULT_EXPIRED_WINDOW_DAYS } from './expiredGoal.js';
+import { birthMonthDayOf } from './aniversario.js';
 
 // ---------------------------------------------------------------------------
 // Normalizadores
@@ -406,7 +408,10 @@ export const buildFillPatch = (c, lead) => {
   if (blank(lead.email) && c.email) patch.email = c.email;
   if (blank(lead.cpf) && c.cpfDigits) patch.cpf = formatCPF(c.cpfDigits);
   if (blank(lead.rg) && c.rg) patch.rg = c.rg;
-  if (blank(lead.birthDate) && c.birthDate) patch.birthDate = c.birthDate;
+  if (blank(lead.birthDate) && c.birthDate) {
+    patch.birthDate = c.birthDate;
+    patch.birthMonthDay = birthMonthDayOf(c.birthDate);
+  }
   if (blank(lead.sexo) && c.sexo) patch.sexo = c.sexo;
   if (blank(lead.dor) && c.dor) patch.dor = c.dor;
   // Endereço entra campo a campo: o cadastro completo pode ter gravado só a
@@ -417,8 +422,7 @@ export const buildFillPatch = (c, lead) => {
     if (Object.keys(adds).length) patch.address = { ...cur, ...adds };
   }
   if (blank(lead.professorId) && c.professorId) {
-    patch.professorId = c.professorId;
-    patch.professorName = c.professorName;
+    Object.assign(patch, professorChangePatch(lead, c.professorId, c.professorName));
   }
   if (c.vip && !(lead.tags || []).includes('VIP')) patch.tags = [...(lead.tags || []), 'VIP'];
   if (patch.whatsapp || patch.cpf) {
@@ -650,6 +654,7 @@ export const buildImportedClientWrites = ({ c, cls, consultant, funnelId, import
       cpf,
       rg: c.rg,
       birthDate: c.birthDate,
+      birthMonthDay: birthMonthDayOf(c.birthDate),
       sexo: c.sexo,
       dor: c.dor,
       modalidade: null,

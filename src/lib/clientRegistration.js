@@ -8,6 +8,7 @@ import { buildLeadSearchFields, buildGuardianPatch, sameContactPhone } from './l
 import { formatCPF, formatPhone } from './masks.js';
 import { professorNameById } from './professores.js';
 import { adultSince, guardianIssue, hasPhone, isMinorNow, turnedAdult } from './guardian.js';
+import { birthMonthDayOf } from './aniversario.js';
 
 export const MARITAL_STATUS_OPTIONS = [
   'Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Viúvo(a)', 'Outro',
@@ -45,6 +46,7 @@ export function readClientRegistration(lead = {}, now = new Date()) {
     guardianName: g.name || '',
     guardianPhone: formatPhone(g.phone || ''),
     guardianRelation: g.relationship || '',
+    guardianLeadId: g.leadId || '',
     cep: a.cep || '', street: a.street || '', number: a.number || '',
     complement: a.complement || '', neighborhood: a.neighborhood || '',
     city: a.city || '', state: a.state || '',
@@ -67,6 +69,7 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
     cpf: nullify(form.cpf),
     rg: nullify(form.rg),
     birthDate: fromDateInputValue(form.birthDate),
+    birthMonthDay: birthMonthDayOf(form.birthDate),
     sexo: nullify(form.sexo),
     email: nullify(form.email),
     dor: nullify(form.dor),
@@ -100,6 +103,7 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
       name: form.guardianName,
       phone: form.guardianPhone,
       relationship: form.guardianRelation,
+      leadId: form.guardianLeadId,
     }));
   }
   // Reatribuição de consultor: qualquer membro da equipe pode passar a bola,

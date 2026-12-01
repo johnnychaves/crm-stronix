@@ -47,6 +47,18 @@ describe('maskSensitive', () => {
     expect(maskSensitive(null)).toBe(null);
   });
 
+  it('mascara a chave da catraca', () => {
+    const chave = `ctk_${'a1b2'.repeat(12)}`; // 48 hex, formato de generateCatracaKey
+    expect(maskSensitive(`erro com a chave ${chave} invalida`))
+      .toBe('erro com a chave [chave] invalida');
+  });
+
+  it('mascara a chave da catraca inteira mesmo com 11 dígitos seguidos no meio dela', () => {
+    const chave = `ctk_ab12345678901${'cd'.repeat(17)}e`; // 48 hex
+    expect(maskSensitive(`erro com a chave ${chave} invalida`))
+      .toBe('erro com a chave [chave] invalida');
+  });
+
   it('mascara a chave do zap', () => {
     const chave = `szk_${'a1b2'.repeat(12)}`; // 48 hex, formato de generateZapKey
     expect(maskSensitive(`erro com a chave ${chave} invalida`))
@@ -100,6 +112,7 @@ const EMAIL_QUADRATICO = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g;
 // resultado de nenhum e-mail de verdade.
 const PATTERNS_ANTES = [
   [/\bszk_[0-9a-f]{48}\b/g, '[chave]'],
+  [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
   [/\bre_[A-Za-z0-9_]{16,}/g, '[chave]'],
   [/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[cpf]'],
   [EMAIL_QUADRATICO, '[email]'],
@@ -567,6 +580,11 @@ const ID = 'Ab12Cd34Ef56Gh78Ij90';
 const FICHA = `/stronix-crm-app/ficha/${ID}`;
 
 describe('scrubLeadPath', () => {
+  it('troca o id da ficha da equipe', () => {
+    expect(scrubLeadPath('/stronix-crm-app/configuracoes/equipe/u-123/acesso'))
+      .toBe('/stronix-crm-app/configuracoes/equipe/:pessoaId/acesso');
+  });
+
   it('troca o id da ficha pela marca :leadId e mantém o resto', () => {
     expect(scrubLeadPath(`https://stronilead.com.br${FICHA}?x=1`))
       .toBe('https://stronilead.com.br/stronix-crm-app/ficha/:leadId?x=1');

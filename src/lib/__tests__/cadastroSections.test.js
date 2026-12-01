@@ -15,7 +15,7 @@ const LEAD = {
   dor: 'Emagrecer', source: 'Instagram', consultantId: 'u1', consultantName: 'Júlia', tags: ['VIP'], observation: 'Treina de manhã.',
 };
 const IDENTIDADE_PATCH = [
-  'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
+  'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'birthMonthDay', 'sexo', 'email',
   'nameLower', 'nameTokens', 'whatsappDigits', 'whatsappDigitsRev', 'cpfDigits', 'zapMatchKey',
   'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey',
 ];
@@ -39,7 +39,7 @@ describe('readSectionForm', () => {
     const f = readSectionForm(LEAD, 'identidade', HOJE);
     expect(Object.keys(f)).toEqual([
       'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
-      'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation',
+      'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId',
     ]);
     expect(f.cpf).toBe('034.567.890-12');
     expect(f.birthDate).toBe('1994-03-12');

@@ -37,7 +37,9 @@ const academia = {
 const setup = buildSetupState(academia);
 const counts = railCounts(setup, 10);
 const summaries = railSummaries(setup, { teamSize: 3, funnelCount: 2, catalogTotal: 4, pendingOwners: 10 });
-const groups = settingsRailGroups(true);
+// O trilho de antes, das academias sem o Stronix 2.0. O trilho aberto do
+// módulo é coberto pelo settingsRailAberto.behavior.test.js.
+const groups = settingsRailGroups(true, []);
 
 let root = null;
 let container = null;

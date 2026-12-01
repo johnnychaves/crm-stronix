@@ -85,7 +85,12 @@ function TrialPackageCard({ pack, onRemove }) {
   );
 }
 
-function SchedulingSection({ db, modalities, units, trialClassOptions, leads, onLeadsChanged }) {
+// `title` e `hint` são do trilho do Stronix 2.0, em que a seção vira
+// Modalidades e unidades. Os tipos de freepass moram na tela Contratos.
+function SchedulingSection({
+  db, modalities, units, trialClassOptions, freepassOn = false, leads, onLeadsChanged,
+  title = 'Agendamento', hint = 'O que o consultor escolhe ao marcar uma visita ou aula experimental.',
+}) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
 
@@ -101,7 +106,9 @@ function SchedulingSection({ db, modalities, units, trialClassOptions, leads, on
   const [packInput, setPackInput] = useState('');
 
   const options = useMemo(() => normalizeTrialClassOptions(trialClassOptions || []), [trialClassOptions]);
-  const packages = useMemo(() => trialShares(leads, options), [leads, options]);
+  // Com o módulo, quem diz quantas aulas são é o freepass: o painel sai, mas o
+  // trialClassOptions salvo fica, porque a ponte do Stronizap ainda o confere.
+  const packages = useMemo(() => (freepassOn ? [] : trialShares(leads, options)), [freepassOn, leads, options]);
 
   // Montada sob demanda (render não toca no SDK do Firestore).
   const configRef = () => doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_GENERAL_ID);
@@ -295,8 +302,8 @@ function SchedulingSection({ db, modalities, units, trialClassOptions, leads, on
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
-        title="Agendamento"
-        hint="O que o consultor escolhe ao marcar uma visita ou aula experimental."
+        title={title}
+        hint={hint}
       />
 
       <div className="grid gap-3.5 lg:grid-cols-2 items-start">
@@ -361,7 +368,7 @@ function SchedulingSection({ db, modalities, units, trialClassOptions, leads, on
         </SettingsPanel>
       </div>
 
-      <SettingsPanel
+      {!freepassOn && <SettingsPanel
         icon={<BookOpen size={16} />}
         iconTone="brand"
         title="Aulas experimentais"
@@ -378,7 +385,8 @@ function SchedulingSection({ db, modalities, units, trialClassOptions, leads, on
             className="justify-center"
           />
         </div>
-      </SettingsPanel>
+      </SettingsPanel>}
+
 
       <FormDialog
         open={Boolean(modalityDialog)}

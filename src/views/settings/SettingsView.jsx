@@ -14,24 +14,34 @@ import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
 import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
+import { ContratosSection } from './contratos/ContratosSection.jsx';
+import { MetasSection } from './metas/MetasSection.jsx';
+import { ComissoesSection } from './comissoes/ComissoesSection.jsx';
 import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
+import { CatracaSection } from './CatracaSection.jsx';
+import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
 import { PlanInvoicesTab } from './PlanInvoicesTab.jsx';
 import { SettingsRail } from './SettingsRail.jsx';
-import { settingsRailGroups, settingsSection } from '../../lib/settingsRail.js';
+import { settingsRailGroups, settingsSection, temStronix2 } from '../../lib/settingsRail.js';
 import { hrefFor, parseAppPath } from '../../lib/routes.js';
 import { leadFunnelsOf } from '../../lib/crm/scope.js';
 
 // ==========================================
-// CONFIGURAÇÕES — doze seções em sete blocos
+// CONFIGURAÇÕES — sem o Stronix 2.0, doze seções em sete blocos
 //
 // Redesign 2026-10 (mockup A, trilho em grupos): Visão geral, Academia (perfil e
 // plano), Equipe, Dia a dia, Funil, Conexões e Manutenção da base. O trilho é
 // recolhível, cada item é um link, e o número ao lado de um item diz quantos
 // itens dele pedem ação.
+//
+// Com o Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes) o trilho fica
+// aberto, com a busca, sem a Visão geral e sem o Plano & faturas, e ganha o
+// Plano de carreira, o Administrativo (Contratos, Modalidades e unidades) e o
+// CRM (Funis & etapas e um item por catálogo).
 //
 // Cada seção renderiza o próprio cabeçalho e as próprias ações; aqui ficam só o
 // trilho, o roteamento e os dados compartilhados. A tabela do trilho (ordem,
@@ -42,7 +52,8 @@ import { leadFunnelsOf } from '../../lib/crm/scope.js';
 
 function SettingsView({
   section, onSection, db, statuses, sources, usersList, appUser, tags, lossReasons,
-  dores, funnels, modalities, planos, trialClassOptions, units, metaWeekdays
+  dores, funnels, modalities, planos, trialClassOptions, freepassTypes, units, metaWeekdays,
+  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = ''
 }) {
   // Fonte de leads das Configurações (G1-flip): TODOS os buckets por query
   // própria em vez do prop global (que virou só 'ativo' no flip). As seções
@@ -102,12 +113,13 @@ function SettingsView({
   const canImport = Boolean(appUser?.impersonating) || import.meta.env.DEV;
   // Seção que a tela realmente desenha e trilho desta sessão, os dois de
   // src/lib/settingsRail.js.
-  const secao = settingsSection(section, canImport);
-  const groups = settingsRailGroups(canImport);
+  const secao = settingsSection(section, canImport, appUser?.tenantModules);
+  const groups = settingsRailGroups(canImport, appUser?.tenantModules);
+  const dois = temStronix2(appUser?.tenantModules);
 
   // O número de cada item do trilho é quanto dele pede ação, e o resumo de cada
   // grupo diz o que há nele (src/lib/settingsSetup.js).
-  const counts = railCounts(setup, pendingOwnersCount);
+  const counts = railCounts(setup, pendingOwnersCount, dois);
   const summaries = railSummaries(setup, {
     teamSize: (usersList || []).length,
     // Os funis de clientes (Renovações, Vencidos, Upgrade) são do sistema e ficam fora da conta, como no passo Funil criado.
@@ -149,6 +161,7 @@ function SettingsView({
           counts={counts}
           hrefOf={hrefOf}
           onSection={goTo}
+          aberto={dois}
         />
       </aside>
 
@@ -168,6 +181,13 @@ function SettingsView({
           <TeamAccessSection
             db={db} appUser={appUser} usersList={usersList} leads={leads}
             focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads}
+            listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba}
+          />
+        )}
+        {secao === 'carreira' && (
+          <CarreiraSettingsSection
+            db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive}
+            tenantSlug={tenantSlug} trilhaId={trilhaId} trilhaAba={trilhaAba} onAba={onCarreiraAba}
           />
         )}
         {secao === 'transfer' && (
@@ -183,12 +203,28 @@ function SettingsView({
           <ImportClientsSection db={db} appUser={appUser} usersList={usersList} funnels={funnels} planos={planos} />
         )}
         {secao === 'pace' && (
-          <PaceSection db={db} usersList={usersList} metaWeekdays={metaWeekdays} />
+          <PaceSection db={db} usersList={usersList} metaWeekdays={metaWeekdays} appUser={appUser} />
         )}
         {secao === 'sched' && (
           <SchedulingSection
             db={db} modalities={modalities} units={units}
-            trialClassOptions={trialClassOptions} leads={leads} onLeadsChanged={reloadLeads}
+            trialClassOptions={trialClassOptions} freepassOn={dois} leads={leads} onLeadsChanged={reloadLeads}
+          />
+        )}
+        {secao === 'contratos' && (
+          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} modalities={modalities} onLeadsChanged={reloadLeads} />
+        )}
+        {secao === 'metas' && (
+          <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
+        )}
+        {secao === 'comissoes' && (
+          <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} />
+        )}
+        {secao === 'modalidades' && (
+          <SchedulingSection
+            title="Modalidades e unidades" hint="As modalidades que a academia oferece e onde ela funciona."
+            db={db} modalities={modalities} units={units}
+            trialClassOptions={trialClassOptions} freepassOn leads={leads} onLeadsChanged={reloadLeads}
           />
         )}
         {secao === 'funnels' && (
@@ -204,8 +240,20 @@ function SettingsView({
             focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads}
           />
         )}
+        {['tags', 'sources', 'loss', 'dores'].includes(secao) && (
+          <CatalogsSection
+            // A key faz cada catálogo começar sem a linha de criação de outro.
+            key={secao} only={secao}
+            db={db} tags={tags} sources={sources} planos={planos}
+            lossReasons={lossReasons} dores={dores} modalities={modalities} leads={leads}
+            onLeadsChanged={reloadLeads}
+          />
+        )}
         {secao === 'zap' && (
           <ZapIntegrationSection db={db} appUser={appUser} />
+        )}
+        {secao === 'catraca' && (
+          <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={listenersActive !== false} />
         )}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">

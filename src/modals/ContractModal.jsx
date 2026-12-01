@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertTriangle, Calendar, Check, Clock, GraduationCap, Link2, RefreshCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Clock, GraduationCap, Info, Link2, RefreshCw, Search, X } from 'lucide-react';
 import { buildMatriculaWrites, computeEndsAt, liveRenewalOf, renewalStartProblem } from '../lib/contracts.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
+import { MODULES, hasModule } from '../lib/modules.js';
+import { isGestor } from '../lib/acesso.js';
+import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
+import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
+import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
+import { ReceberTituloModal } from './ReceberTituloModal.jsx';
+import { Switch } from '../components/ui/switch.jsx';
 import { confirmBlockOf, reasonHintOf, startStatusOf } from '../lib/contractModalView.js';
 import {
   DISCOUNT_MODES,
@@ -227,6 +235,8 @@ function ContractModal({
   mode = 'matricula',
   currentContract: liveCurrentContract = null,
   renewedFromId: liveRenewedFromId = null,
+  // A equipe, para o gestor escolher o responsável pela venda (Stronix 2.0).
+  usersList = [],
   onClose,
   onDone
 }) {
@@ -329,6 +339,31 @@ function ContractModal({
   }
 
   const plan = activePlans.find(p => p.id === planId) || null;
+  // Com o Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes, seção 4), o
+  // contrato vendido leva a regra de trancamento do plano, e a venda diz se o
+  // plano parcela no cartão. Nada de pagamento é gravado.
+  const stronix2 = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  // O responsável pela venda (spec 2026-11-29-responsavel-pela-venda), só com
+  // o Stronix 2.0: o aviso a quem vende o lead de outra pessoa e, para o
+  // gestor, o campo que troca o responsável, com motivo. O lead não muda de dono.
+  const [responsavelId, setResponsavelId] = useState(null);
+  const [motivoTroca, setMotivoTroca] = useState('');
+  const gestorEscolhe = stronix2 && isGestor(appUser);
+  const dono = donoDoLead(lead, appUser);
+  const opcoesResponsavel = useMemo(() => {
+    const lista = vendedoresParaResponsavel(usersList);
+    return dono.id && !lista.some((u) => u.id === dono.id) ? [{ id: dono.id, name: dono.name || 'Responsável pelo lead' }, ...lista] : lista;
+  }, [usersList, dono.id, dono.name]);
+  const venda = stronix2 ? responsavelDaVenda({ lead, appUser, escolhidoId: gestorEscolhe ? responsavelId : null, usersList, motivo: motivoTroca }) : null;
+  const avisoResponsavel = !stronix2 ? '' : venda?.troca ? avisoDaTroca(venda.troca.deNome, venda.responsavel.name) : avisoDaVenda({ lead, appUser });
+  // A parte Pagamento (spec 2026-11-29-financeiro-do-cliente, seção 2), só com
+  // o módulo: o estado mora aqui, e as parcelas e os títulos saem dele a cada
+  // render (src/lib/financeiro/pagamentoVenda.js).
+  const [pagamento, setPagamento] = useState(PAGAMENTO_INICIAL);
+  // "Confirmar e receber agora": qual botão foi apertado e, gravada a venda, a
+  // primeira parcela, que o modal troca pelo Receber (spec seção 2).
+  const [receberAgora, setReceberAgora] = useState(false);
+  const [receberDepois, setReceberDepois] = useState(null);
   const planMonths = Number(plan?.durationMonths) || 0;
   const listValue = Number(plan?.value) || 0;
 
@@ -419,7 +454,11 @@ function ContractModal({
   // Sem plano ativo no catálogo o corpo já avisa, e o botão fica desligado pelo
   // noPlans: o rodapé não pede um plano que não existe.
   const noPlans = activePlans.length === 0;
-  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason });
+  const pagamentoVenda = stronix2 && plan ? pagamentoDaVenda({
+    estado: pagamento, totalCentavos: Math.round(finalValue * 100), inicio: startsAt ? toDateInputValue(startsAt) : '', limite: parcelasNoCartao(plan),
+  }) : null;
+  const comReceber = Boolean(pagamentoVenda?.titulos?.length);
+  const blockText = noPlans ? '' : confirmBlockOf({ plan, startsAt, startProblem, hasDiscount, reason, pagamento: pagamentoVenda?.problema, responsavel: venda?.problema || null });
   const reasonHint = reasonHintOf({ hasDiscount, reason });
   // O que o leitor de tela ouve: a faixa e, se for outra frase, o rodapé. Sem plano
   // ativo, o corpo do modal já avisa e não há faixa para ler.
@@ -451,19 +490,22 @@ function ContractModal({
 
   const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (receber = false) => {
     // Durante o envio o botão fica focável (aria-disabled), então o clique é ignorado aqui.
     if (submitting) return;
     if (!plan) { toast.warning('Selecione um plano.'); return; }
     if (!startsAt) { toast.warning('Informe a data de início.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
     if (hasDiscount && !reason) { toast.warning('Escolha o motivo do desconto.'); return; }
+    if (pagamentoVenda?.problema) return;
+    if (venda?.problema) return;
 
     setSaveError(false);
     setSubmitting(true);
+    setReceberAgora(receber);
     setSent({ lead, currentContract, renewedFromId, planos, contratos });
     try {
-      await commitMatricula({
+      const gravado = await commitMatricula({
         db,
         lead,
         appUser,
@@ -476,10 +518,25 @@ function ContractModal({
         contractExtra: {
           discountMode: hasDiscount ? discountMode : DISCOUNT_MODES.NENHUM,
           discountValue: hasDiscount ? discountValue : 0,
-          discountReason: hasDiscount ? reason : null
-        }
+          discountReason: hasDiscount ? reason : null,
+          // A cópia das regras do plano no contrato vendido: mudar o plano depois
+          // não muda as vendas antigas. comissaoRegra é a comissão e o percentual
+          // da meta (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
+          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan), comissaoRegra: regraDeComissao(plan) } : {})
+        },
+        titulos: pagamentoVenda ? pagamentoVenda.titulos : null,
+        responsavel: venda ? venda.responsavel : null,
+        troca: venda?.troca || null
       });
       toast.success(isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!');
+      // Com o modal ainda na tela, o Receber da primeira parcela toma o lugar
+      // dele, e o onDone do chamador espera o Receber fechar.
+      const titulos = gravado?.titulos || [];
+      const primeira = receber && mountedRef.current ? titulos.find((t) => t.ordem === 0) || titulos[0] : null;
+      if (primeira) {
+        setReceberDepois({ titulo: primeira, contrato: { planName: plan.name, parcelasRegra: parcelasNoCartao(plan) } });
+        return;
+      }
       onDone && onDone({ stale: !mountedRef.current });
     } catch (e) {
       console.error('Erro ao registrar contrato:', e);
@@ -490,6 +547,13 @@ function ContractModal({
       setSubmitting(false);
     }
   };
+
+  // A venda gravada pelo "Confirmar e receber agora": o Receber da primeira
+  // parcela toma o lugar do modal, e o chamador fecha quando ele fecha.
+  if (receberDepois) {
+    const terminar = () => onDone && onDone({ stale: !mountedRef.current });
+    return <ReceberTituloModal db={db} lead={lead} appUser={appUser} titulo={receberDepois.titulo} contrato={receberDepois.contrato} onClose={terminar} onDone={terminar} />;
+  }
 
   // Os cartões do início. O texto longo (quantos dias do atual a data toma) vai na
   // dica do mouse e, com a opção marcada, na faixa de vigência.
@@ -699,7 +763,9 @@ function ContractModal({
               <section className="@container">
                 <SectionHead
                   title="Valor e desconto"
-                  hint={plan ? <>Tabela de {fmtBRL(listValue)}.<span className="@max-lg:hidden"> Dê um desconto se foi combinado.</span></> : undefined}
+                  hint={!plan ? undefined : stronix2
+                    ? <>Tabela de {fmtBRL(listValue)}. {parcelasAvisoTexto(plan)}.</>
+                    : <>Tabela de {fmtBRL(listValue)}.<span className="@max-lg:hidden"> Dê um desconto se foi combinado.</span></>}
                 >
                   {hasDiscount && (
                     <span className="num flex-none self-center rounded-full bg-emerald-50 px-3 py-1 text-[12.5px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
@@ -788,6 +854,55 @@ function ContractModal({
                   </div>
                 </div>
               </section>
+
+              {/* Pagamento: os títulos da venda (Financeiro do cliente, só com o Stronix 2.0). */}
+              {pagamentoVenda && (
+                <section className="@container">
+                  <SectionHead title="Pagamento" hint={pagamentoVenda.parcelar ? 'Troque o valor ou a data de uma parcela, se precisar.' : undefined}>
+                    {pagamentoVenda.podeParcelar && (
+                      <label className="flex flex-none cursor-pointer items-center gap-2 self-center text-[13px] font-medium">
+                        <Switch checked={pagamento.parcelar} onCheckedChange={(v) => setPagamento((e) => ({ ...e, parcelar: v }))} aria-label="Parcelar" />
+                        Parcelar
+                      </label>
+                    )}
+                  </SectionHead>
+                  <PagamentoVenda
+                    derivado={pagamentoVenda}
+                    estado={pagamento}
+                    onEstado={setPagamento}
+                    totalCentavos={Math.round(finalValue * 100)}
+                    inicio={startsAt ? toDateInputValue(startsAt) : ''}
+                    limite={parcelasNoCartao(plan)}
+                  />
+                </section>
+              )}
+
+              {/* O responsável pela venda: só o gestor troca, com motivo. */}
+              {gestorEscolhe && (
+                <section className="@container">
+                  <SectionHead title="Responsável pela venda" hint="A venda conta na meta de quem é responsável." />
+                  <select
+                    aria-label="Responsável pela venda"
+                    value={responsavelId ?? dono.id ?? ''}
+                    onChange={(e) => setResponsavelId(e.target.value)}
+                    className="h-10 w-full rounded-[10px] border border-border bg-card px-3 text-[13.5px] outline-none focus-visible:anel-foco"
+                  >
+                    {opcoesResponsavel.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
+                  {venda?.troca && (
+                    <label className="mt-2.5 flex flex-col gap-1 text-[12.5px] font-medium text-muted-foreground">
+                      Motivo da troca
+                      <input
+                        value={motivoTroca}
+                        onChange={(e) => setMotivoTroca(e.target.value)}
+                        aria-required="true"
+                        maxLength={200}
+                        className="h-10 rounded-[10px] border border-border bg-card px-3 text-[13.5px] font-normal text-foreground outline-none focus-visible:anel-foco"
+                      />
+                    </label>
+                  )}
+                </section>
+              )}
             </div>
 
             {/* ===== Recibo ===== */}
@@ -917,6 +1032,22 @@ function ContractModal({
           </div>
         )}
 
+        {/* Para a meta de quem vai a venda, acima do Confirmar (Stronix 2.0). */}
+        {avisoResponsavel && (
+          <div
+            data-slot="contract-responsavel"
+            className={cn(
+              'flex items-start gap-2 border-t px-6 py-2.5 text-[13px]',
+              venda?.troca
+                ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+                : 'border-border bg-brand-50 text-brand-900 dark:bg-brand-500/10 dark:text-brand-200'
+            )}
+          >
+            {venda?.troca ? <AlertTriangle size={15} className="mt-px flex-none" aria-hidden="true" /> : <Info size={15} className="mt-px flex-none" aria-hidden="true" />}
+            <span>{avisoResponsavel}</span>
+          </div>
+        )}
+
         {/* Rodapé: o que falta, à esquerda; as ações, à direita */}
         <div data-slot="contract-footer" className="flex min-h-[62px] items-center gap-2.5 border-t border-border px-6 py-3.5">
           <Announcer text={announcement} />
@@ -939,19 +1070,37 @@ function ContractModal({
             disabled={submitting}
             className="h-[38px] px-4 rounded-[10px] text-[13px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white whitespace-nowrap transition disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco"
           >Cancelar</button>
+          {/* Com títulos a gravar (Financeiro), o principal é o "Confirmar e
+              receber agora", e o de sempre fica ao lado, contornado. */}
           <button
             type="button"
-            onClick={handleConfirm}
+            onClick={() => handleConfirm(false)}
             disabled={noPlans || Boolean(blockText)}
             aria-disabled={submitting || undefined}
             className={cn(
-              'inline-flex items-center gap-[7px] h-[38px] px-[17px] rounded-[10px] text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-              isRenewal ? 'bg-brand-600 hover:bg-brand-700' : 'bg-[#C2410C] hover:bg-[#9A3412]'
+              'inline-flex items-center gap-[7px] h-[38px] px-[17px] rounded-[10px] text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+              comReceber
+                ? 'border border-border bg-card text-foreground hover:border-brand-200 dark:hover:border-brand-500/45'
+                : cn('text-white', isRenewal ? 'bg-brand-600 hover:bg-brand-700' : 'bg-[#C2410C] hover:bg-[#9A3412]')
             )}
           >
             <Icon size={14} />
-            {submitting ? 'Salvando...' : isRenewal ? 'Confirmar renovação' : 'Confirmar matrícula'}
+            {submitting && !receberAgora ? 'Salvando...' : isRenewal ? 'Confirmar renovação' : 'Confirmar matrícula'}
           </button>
+          {comReceber && (
+            <button
+              type="button"
+              onClick={() => handleConfirm(true)}
+              disabled={noPlans || Boolean(blockText)}
+              aria-disabled={submitting || undefined}
+              className={cn(
+                'inline-flex items-center gap-[7px] h-[38px] px-[17px] rounded-[10px] text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                isRenewal ? 'bg-brand-600 hover:bg-brand-700' : 'bg-[#C2410C] hover:bg-[#9A3412]'
+              )}
+            >
+              {submitting && receberAgora ? 'Salvando...' : 'Confirmar e receber agora'}
+            </button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

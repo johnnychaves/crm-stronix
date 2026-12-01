@@ -1,0 +1,154 @@
+// As notificações novas do Início e do sino (spec 2026-11-29-inicio, seções 4
+// e 5), montadas uma vez no App e passadas aos dois. Só com o Stronix 2.0. O
+// professor recebe só o aniversário: ele não lê títulos nem metas.
+//   - A leitura nova: os títulos em aberto com o vencimento antes de hoje, uma
+//     consulta ao vivo presa ao portão de ociosidade (status == 'aberto' e
+//     vencimento < hoje, com o índice composto do firestore.indexes.json). A
+//     parcela paga ou cancelada sai da consulta e some do aviso.
+//   - As metas do mês e os títulos pagos (só com meta de receita) são as
+//     leituras das Metas da academia.
+//   - O aniversário: os leads com o birthMonthDay de hoje, uma leitura por dia
+//     na abertura (getDocs), presa ao portão, um where de um campo. Cliente
+//     ativo, carteira e turma são conta do navegador (avisosNovos.js).
+// Cada aviso leva o `href` de onde abre: a aba Financeiro da ficha, as Metas
+// (o gestor) ou a Meta diária (o consultor).
+import { useEffect, useMemo, useState } from 'react';
+import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { appId, LEADS_PATH, TITULOS_PATH } from '../lib/firebase.js';
+import { normalizeLeadDoc } from '../lib/leads.js';
+import { isGestor, isProfessor } from '../lib/acesso.js';
+import { hasModule, MODULES } from '../lib/modules.js';
+import { hrefFor } from '../lib/routes.js';
+import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
+import { normalizeContracts } from '../lib/operacional/base.js';
+import { medirMetas } from '../lib/metas/medir.js';
+import { aniversarios, catracaSemSinal, metasBatidas, parcelasVencidas, vendasTrocadas } from '../lib/inicio/avisosNovos.js';
+import { planosDoProfessor } from '../lib/professor/carteira.js';
+import { useMetasDoMes } from './useMetasDoMes.js';
+import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
+import { useNiveisDaAcademia } from './useNiveisDaAcademia.js';
+
+const NADA = Object.freeze([]);
+
+function useTitulosVencidos({ db, hoje, active }) {
+  const chave = active ? `${appId}:${hoje}` : null;
+  const [lido, setLido] = useState({ chave: null, titulos: NADA });
+  useEffect(() => {
+    if (!db || !chave) return undefined;
+    return onSnapshot(
+      query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), where('status', '==', 'aberto'), where('vencimento', '<', hoje)),
+      (snap) => setLido({ chave, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
+      (e) => { console.error('useTitulosVencidos', e); setLido({ chave, titulos: NADA }); },
+    );
+  }, [db, chave, hoje]);
+  return lido.chave === chave ? lido.titulos : NADA;
+}
+
+// Os aniversariantes do dia: uma leitura por dia, na abertura e com o portão
+// aberto. A chave leva o dia, então a virada do dia lê de novo.
+function useAniversariantesDoDia({ db, hoje, active }) {
+  const chave = active ? `${appId}:${hoje}` : null;
+  const [lido, setLido] = useState({ chave: null, leads: NADA });
+  useEffect(() => {
+    if (!db || !chave) return undefined;
+    let vivo = true;
+    getDocs(query(collection(db, 'artifacts', appId, 'public', 'data', LEADS_PATH), where('birthMonthDay', '==', hoje.slice(5))))
+      .then((snap) => { if (vivo) setLido({ chave, leads: snap.docs.map(normalizeLeadDoc) }); })
+      .catch((e) => { console.error('useAniversariantesDoDia', e); if (vivo) setLido({ chave, leads: NADA }); });
+    return () => { vivo = false; };
+  }, [db, chave, hoje]);
+  // Lido uma vez no dia: o portão fechado não apaga o que já veio.
+  return lido.chave === `${appId}:${hoje}` ? lido.leads : NADA;
+}
+
+// A integração da catraca, ao vivo, só para o gestor. É o documento da academia
+// (tenants/{id}), que o programa atualiza a cada 5 minutos pelo catraca-status.
+function useCatracaIntegracao({ db, tenantId, active }) {
+  const chave = active && tenantId ? tenantId : null;
+  const [lido, setLido] = useState({ chave: null, integracao: null });
+  useEffect(() => {
+    if (!db || !chave) return undefined;
+    return onSnapshot(
+      doc(db, 'tenants', chave),
+      (snap) => setLido({ chave, integracao: snap.exists() ? snap.data()?.integrations?.catraca || null : null }),
+      (e) => { console.error('useCatracaIntegracao', e); setLido({ chave, integracao: null }); },
+    );
+  }, [db, chave]);
+  return lido.chave === chave ? lido.integracao : null;
+}
+
+// O aviso de sem sinal depende da hora, e o documento só muda quando o programa
+// fala. Sem este relógio, o programa mudo nunca acenderia o aviso.
+function useAgoraPorMinuto(ativo) {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    if (!ativo) return undefined;
+    const id = setInterval(() => setAgora(new Date()), 60000);
+    return () => clearInterval(id);
+  }, [ativo]);
+  return agora;
+}
+
+export function useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId, listenersActive = true }) {
+  const modulo = Boolean(appUser?.id) && !appUser.superAdminOnly && hasModule(appUser.tenantModules, MODULES.FALTOSOS);
+  const ligado = modulo && !isProfessor(appUser);
+  const ativo = ligado && listenersActive;
+  // O dia de Brasília, como o vencimento dos títulos. Muda na virada do dia,
+  // e a consulta é refeita com ele.
+  const hoje = hojeEmBrasilia();
+  const mes = hoje.slice(0, 7);
+
+  const vencidos = useTitulosVencidos({ db, hoje, active: ativo });
+  const { metas } = useMetasDoMes({ db, mes, active: ativo });
+  const { niveis } = useNiveisDaAcademia({ db, active: ativo });
+  const precisaPagos = (metas || []).some((m) => m.tipo === 'receita');
+  const pagos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
+  const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
+  const doDia = useAniversariantesDoDia({ db, hoje, active: modulo && listenersActive });
+  const ehGestor = isGestor(appUser);
+  const integracaoCatraca = useCatracaIntegracao({ db, tenantId, active: ligado && ehGestor && listenersActive });
+  const agoraCatraca = useAgoraPorMinuto(ligado && ehGestor);
+  const catraca = useMemo(() => (ligado && ehGestor
+    ? catracaSemSinal({ integracao: integracaoCatraca, appUser, agora: agoraCatraca })
+      .map((a) => ({ ...a, href: hrefFor(tenantId, 'settings', { sub: 'catraca' }) }))
+    : NADA), [ligado, ehGestor, integracaoCatraca, appUser, agoraCatraca, tenantId]);
+
+  const parcelas = useMemo(() => (ligado
+    ? parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje })
+      .map((p) => ({ ...p, href: hrefFor(tenantId, 'ficha', { leadId: p.leadId, sub: 'financeiro' }) }))
+    : NADA), [ligado, vencidos, contratos, appUser, hoje, tenantId]);
+
+  const metasOk = useMemo(() => {
+    if (!ligado || !metas?.length || (precisaPagos && pagos == null)) return NADA;
+    const medidas = medirMetas({ metas, mes, agora: diaDe(hoje), contratos: normalizados, titulos: pagos || [], niveis });
+    const gestor = isGestor(appUser);
+    const destino = gestor ? hrefFor(tenantId, 'settings', { sub: 'metas' }) : hrefFor(tenantId, 'dailyGoal');
+    return metasBatidas({ medidas, mes, appUser, planos })
+      .map((m) => ({ ...m, href: gestor && destino ? `${destino}?meta=${encodeURIComponent(m.metaId)}` : destino }));
+  }, [ligado, metas, precisaPagos, pagos, mes, hoje, normalizados, niveis, appUser, tenantId, planos]);
+
+  const professor = useMemo(
+    () => (isProfessor(appUser) ? (professores || []).find((p) => p.id === appUser?.professorId) || null : null),
+    [appUser, professores]
+  );
+  const planosProf = useMemo(() => planosDoProfessor(planos, modalities), [planos, modalities]);
+  const aniversariantes = useMemo(() => (modulo && doDia.length
+    ? aniversarios({ leads: doDia, contratos: normalizados, appUser, hoje, planos: planosProf, professor })
+      .map((a) => ({ ...a, href: hrefFor(tenantId, 'ficha', { leadId: a.leadId }) }))
+    : NADA), [modulo, doDia, normalizados, appUser, hoje, planosProf, professor, tenantId]);
+
+  // A venda registrada para outra pessoa: dos contratos que o app já carrega.
+  const trocadas = useMemo(() => (ligado
+    ? vendasTrocadas({ contratos, appUser, agora: diaDe(hoje) })
+      .map((v) => ({ ...v, href: hrefFor(tenantId, 'ficha', { leadId: v.leadId, sub: 'contratos' }) }))
+    : NADA), [ligado, contratos, appUser, hoje, tenantId]);
+
+  return { parcelas, metasBatidas: metasOk, aniversarios: aniversariantes, vendasTrocadas: trocadas, catraca };
+}
+
+// O fim do dia de hoje: a medida das metas conta o mês até agora, e a meta
+// batida não depende da hora.
+function diaDe(hoje) {
+  const [y, m, d] = hoje.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59);
+}

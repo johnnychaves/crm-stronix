@@ -13,6 +13,7 @@ import { formatPhone } from '../lib/masks.js';
 import { GUARDIAN_RELATIONSHIPS, guardianIssue, turnedAdult } from '../lib/guardian.js';
 import { phoneNoticeLines } from '../lib/phoneNotice.js';
 import { useGuardianMatches } from '../hooks/useGuardianMatches.js';
+import { GuardianLinkCard, GuardianNameField } from '../components/profile/GuardianLink.jsx';
 import { fromDateInputValue } from '../lib/dates.js';
 import { getDefaultFunnel } from '../lib/funnels.js';
 import { getReferralFunnel, getReferralEntryStage, referralSourceOf, REFERRAL_FUNNEL_NAME } from '../lib/referrals.js';
@@ -299,6 +300,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     guardianName: '',
     guardianPhone: '',
     guardianRelation: '',
+    guardianLeadId: '',
     source: initialIsReferral ? 'Indicação' : '',
     funnelId: initialFunnelId,
     status: initialIsReferral ? referralEntry.name : (initialStatuses?.[0]?.name || ''),
@@ -657,7 +659,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
             ref={phoneRef} type="tel" inputMode="numeric" autoComplete="off" autoFocus
             aria-label={STEP_TITLE.contato(form.isMinor)}
             value={formatPhone(form.isMinor ? form.guardianPhone : form.whatsapp)}
-            onChange={(e) => set(form.isMinor ? { guardianPhone: formatPhone(e.target.value) } : { whatsapp: formatPhone(e.target.value) })}
+            onChange={(e) => set(form.isMinor ? { guardianPhone: formatPhone(e.target.value), guardianLeadId: '' } : { whatsapp: formatPhone(e.target.value) })}
             onKeyDown={onEnter('contato', contactValid && !contactChecking)}
             placeholder="(51) 9 0000-0000"
             className={cn(inputCls, 'h-14 text-[20px] font-display font-semibold tracking-tight num',
@@ -695,12 +697,21 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     ),
     responsavel: () => (
       <>
-        <input
-          type="text" autoComplete="off" autoFocus aria-label="Nome do responsável"
-          value={form.guardianName} onChange={(e) => set({ guardianName: e.target.value })}
-          onKeyDown={onEnter('responsavel', guardianNameOk)}
-          placeholder="Nome de quem responde pelo aluno" className={cn(inputCls, 'h-12 text-[15px]')}
-        />
+        {form.guardianLeadId ? (
+          <GuardianLinkCard name={form.guardianName} phone={form.guardianPhone} leadId={form.guardianLeadId}
+            onUnlink={() => set({ guardianLeadId: '' })} />
+        ) : (
+          <GuardianNameField
+            db={db} name={form.guardianName} onName={(v) => set({ guardianName: v })} onPick={(fields) => set(fields)}
+            renderInput={(p) => (
+              <input
+                {...p} autoFocus aria-label="Nome do responsável"
+                onKeyDown={(e) => { p.onKeyDown(e); if (!e.defaultPrevented) onEnter('responsavel', guardianNameOk)(e); }}
+                className={cn(inputCls, 'h-12 text-[15px]')}
+              />
+            )}
+          />
+        )}
         <div className="mt-4">
           <Label hint="opcional">Parentesco</Label>
           <div role="radiogroup" aria-label="Parentesco" className="flex flex-wrap gap-2">

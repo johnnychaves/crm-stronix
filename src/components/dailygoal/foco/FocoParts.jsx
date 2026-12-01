@@ -28,6 +28,14 @@ const WHY_TEXT = {
   calm: 'text-muted-foreground',
 };
 
+// A barrinha da fila, na cor da borda do Agora (visual da Meta do professor).
+const WHY_BAR = {
+  late: 'bg-rose-500',
+  now: 'bg-brand-500',
+  warn: 'bg-amber-500',
+  calm: 'bg-slate-300 dark:bg-slate-600',
+};
+
 // A barra "Foco em". É o Tabs do shadcn: a fila abaixo é o painel da aba
 // escolhida. O escolhido usa o azul-marinho do bloco Agora. O ponto avisa o que
 // já passou (vermelho) ou vence em até 90 minutos (azul), e o detalhe vai no
@@ -95,7 +103,7 @@ const QUEUE_SHOWN = 7;
 // A fila "Depois". A linha inteira é um botão que traz a tarefa para o Agora
 // (decisão do Johnny: sem botão "Fazer agora"). Ela não abre a ficha: quem abre
 // é o nome e o "Abrir ficha" do Agora.
-export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false }) {
+export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, voltouKey = null }) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, QUEUE_SHOWN);
   return (
@@ -125,12 +133,13 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false }) {
               const sub = e.slug === FOCO_ESPERA ? trecho : cliente ? e.lead.currentPlanName : e.lead.source;
               const why = whyOf(e);
               return (
-                <li key={e.key} className="border-b border-border last:border-b-0">
+                <li key={e.key} className={cn('border-b border-border last:border-b-0', e.key === voltouKey && 'meta-voltou')}>
                   <button
                     type="button"
                     onClick={() => onPick(e)}
-                    className={cn('group grid w-full grid-cols-[34px_minmax(0,1fr)_auto_16px] items-center gap-3.5 px-5 py-[9px] text-left transition focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-inset focus-visible:anel-foco dark:focus-visible:bg-white/[0.04]', ROW_HOVER)}
+                    className={cn('group grid w-full grid-cols-[4px_34px_minmax(0,1fr)_auto_16px] items-center gap-3.5 px-5 py-[9px] text-left transition focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-inset focus-visible:anel-foco dark:focus-visible:bg-white/[0.04]', ROW_HOVER)}
                   >
+                    <span aria-hidden="true" className={cn('h-8 w-1 rounded-full', WHY_BAR[why.tone])} />
                     <Avatar name={e.lead.name} size={34} photoUrl={e.lead.photoUrl || null} />
                     <span className="min-w-0">
                       <span className="block truncate text-[14px] font-semibold">
@@ -284,7 +293,9 @@ export function FocoVazio({ label, onAll }) {
 
 // O dia fechado: tudo feito. As tarefas, a prospecção, o selo do dia perfeito
 // e o que vem amanhã (`tomorrow` já vem desenhado pela Meta).
-export function DiaFechado({ doneSlots, volume, perfectDay, tomorrow }) {
+// `quem` é o primeiro nome de quem tem a Meta quando o gestor só olha; sem
+// ele, o texto fala com quem está logado.
+export function DiaFechado({ doneSlots, volume, perfectDay, tomorrow, quem = null }) {
   return (
     <div className={cn(CARD, 'mt-3.5 px-7 py-7')}>
       <div className="flex items-start gap-4">
@@ -292,7 +303,7 @@ export function DiaFechado({ doneSlots, volume, perfectDay, tomorrow }) {
         <div className="min-w-0">
           <h2 className="font-display text-[22px] font-bold tracking-[-0.02em]">Tudo feito por hoje</h2>
           <p className="mt-1 text-[14px] text-muted-foreground">
-            Você fechou {doneSlots === 1 ? 'a tarefa' : `as ${doneSlots} tarefas`} do dia.
+            {quem || 'Você'} fechou {doneSlots === 1 ? 'a tarefa' : `as ${doneSlots} tarefas`} do dia.
             {volume.target > 0 && <> Prospecção: <span className="num font-semibold text-foreground">{volume.count} de {volume.target}</span>.</>}
           </p>
           {perfectDay && (
