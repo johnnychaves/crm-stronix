@@ -53,9 +53,11 @@ afterEach(async () => {
 });
 
 describe('UniversalReferralLinkButton', () => {
-  it('o botão se chama Link de indicação universal', async () => {
+  it('o botão se chama Link de indicação universal, sem ícone e com o texto sempre à vista', async () => {
     await montar(USUARIO);
     expect(botao().textContent).toBe('Link de indicação universal');
+    expect(botao().querySelector('svg')).toBeNull();
+    expect(botao().querySelector('.sr-only')).toBeNull();
   });
 
   it('no primeiro clique abre o pop-up que explica o link, sem copiar, e guarda que a pessoa já viu', async () => {

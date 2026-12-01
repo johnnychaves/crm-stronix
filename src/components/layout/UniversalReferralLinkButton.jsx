@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { Link2 } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { hasModule, MODULES } from '../../lib/modules.js';
 import { buildUniversalReferralLink } from '../../lib/universalReferral.js';
@@ -62,10 +61,9 @@ function UniversalReferralLinkButton({ appUser, db }) {
         type="button"
         onClick={clicar}
         title="Link de indicação universal: copia o link para mandar ao aluno"
-        className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap focus-visible:anel-foco"
+        className="rounded-md text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap focus-visible:anel-foco"
       >
-        <Link2 size={14} aria-hidden="true" />
-        <span className="sr-only lg:not-sr-only">Link de indicação universal</span>
+        Link de indicação universal
       </button>
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent
