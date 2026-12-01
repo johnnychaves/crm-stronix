@@ -187,6 +187,8 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     const corpo = funcao('tituloRecebido');
     const gravadas = Object.keys(atualizacoes()[0].data.recebimento);
     expect(gravadas).toHaveLength(15);
+    // Bandeira com Pix não passa na regra: a gravação a descarta.
+    expect(atualizacoes()[0].data.recebimento.bandeira).toBeNull();
     for (const k of ['bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf']) {
       expect(chavesDe(corpo, 'hasOnly'), k).toContain(k);
       expect(chavesDe(corpo, 'hasAll'), k).toContain(k);

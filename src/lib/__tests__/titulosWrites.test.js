@@ -185,6 +185,28 @@ describe('receberTitulos', () => {
     expect(escritasEm('stronix_interactions')[0].data.text).toBe('Entrada recebida: R$ 249,00 no cartão de débito Elo.');
   });
 
+  it('descarta a bandeira fora do cartão, a que não é da lista e corta os textos nos tamanhos da regra', async () => {
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), bandeira: 'Visa', nsu: 'x'.repeat(60), obs: 'y'.repeat(400) } }));
+    const r = m.store.get(T('t1')).recebimento;
+    expect(r.bandeira).toBeNull();
+    expect(r.nsu).toHaveLength(40);
+    expect(r.obs).toHaveLength(300);
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: cartao(24900, { bandeira: 'Diners' }) }));
+    expect(m.store.get(T('t1')).recebimento.bandeira).toBeNull();
+  });
+
+  it('recusa o mesmo título marcado duas vezes, sem gravar nada', async () => {
+    await expect(receberTitulos(lote({ titulos: [{ id: 't1' }, { id: 't1' }], recebimento: cartao(24900) }))).rejects.toMatchObject({ code: 'repetido' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa título de outro cliente, sem gravar nada', async () => {
+    m.store.set(T('t2'), { ...t2, leadId: 'outro' });
+    await expect(receberTitulos(lote({ recebimento: cartao(44900) }))).rejects.toMatchObject({ code: 'outro-lead' });
+    expect(m.writes).toHaveLength(0);
+  });
+
   it('com um título só, o aviso de valor fala da parcela', async () => {
     await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(30000) })).rejects.toMatchObject({
       code: 'valor', message: 'O valor recebido passa do valor da parcela.',

@@ -7,7 +7,7 @@
 import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
-import { distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
+import { BANDEIRAS, distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
 import { STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
@@ -37,7 +37,9 @@ const interacao = ({ lead, appUser, text, tituloId }) => ({
   createdAt: serverTimestamp(),
 });
 
-const texto = (v) => String(v ?? '').trim() || null;
+// Os tamanhos são os da regra de stronix_titulos: passar deles dá permission-denied.
+const texto = (v, max = 40) => String(v ?? '').trim().slice(0, max) || null;
+const CARTOES = ['Cartão de crédito', 'Cartão de débito'];
 
 // Recebe um ou mais títulos de uma vez, na ordem em que o dinheiro os paga. A
 // distribuição roda sobre os valores lidos aqui dentro, não sobre os da tela: o
@@ -45,12 +47,16 @@ const texto = (v) => String(v ?? '').trim() || null;
 // parte e gera o restante; o título aponta para ele (restanteId), para o
 // Desfazer achar o restante dentro da própria transação.
 export async function receberTitulos({ db, lead, appUser, titulos, recebimento }) {
+  const ids = titulos.map((t) => t.id);
+  // O mesmo título duas vezes faria o segundo update apagar o primeiro recebimento.
+  if (new Set(ids).size !== ids.length) throw recusa('repetido', 'Um título foi marcado duas vezes.');
   await runTransaction(db, async (tx) => {
     const lidos = [];
     for (const { id } of titulos) {
       const snap = await tx.get(tituloRef(db, id));
       const atual = snap.exists() ? snap.data() : null;
       if (!atual || atual.status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
+      if (lead?.id && atual.leadId && atual.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
       lidos.push({ id, ...atual });
     }
     const { linhas, problema } = distribuirRecebimento(lidos, recebimento.valorCentavos);
@@ -59,7 +65,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
       throw recusa('valor', unico ? 'O valor recebido passa do valor da parcela.' : problema);
     }
     const cpf = String(recebimento.titularCpf ?? '').replace(/\D/g, '');
-    const titularNome = texto(recebimento.titularNome);
+    const titularNome = texto(recebimento.titularNome, 80);
     const comum = {
       forma: recebimento.forma,
       // O débito é sempre uma vez, e a regra exige.
@@ -67,11 +73,11 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
       data: recebimento.data,
       porId: appUser?.id ?? null,
       porNome: appUser?.name ?? null,
-      bandeira: texto(recebimento.bandeira),
+      bandeira: CARTOES.includes(recebimento.forma) && BANDEIRAS.includes(recebimento.bandeira) ? recebimento.bandeira : null,
       autorizacao: texto(recebimento.autorizacao),
       nsu: texto(recebimento.nsu),
       detalhe: texto(recebimento.detalhe),
-      obs: texto(recebimento.obs),
+      obs: texto(recebimento.obs, 300),
       titularNome,
       titularCpf: titularNome && cpf.length === 11 ? cpf : null,
     };
