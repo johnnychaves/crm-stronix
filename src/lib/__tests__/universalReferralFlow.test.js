@@ -43,6 +43,8 @@ const texto = () => document.body.textContent;
 const campo = (rotulo) => document.querySelector(`input[aria-label="${rotulo}"]`);
 const botao = (rotulo) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === rotulo);
 const alerta = () => document.querySelector('[role="alert"]')?.textContent;
+// O botão "desligado" usa aria-disabled e fica no Tab: o foco não se perde e o teclado ouve o motivo.
+const desligado = (el) => el.getAttribute('aria-disabled') === 'true';
 const titulo = () => document.querySelector('h1').textContent;
 
 async function escrever(el, valor) {
@@ -97,13 +99,13 @@ describe('o passo a passo do link universal', () => {
   it('abre no CPF, só avança com CPF válido e formata o campo', async () => {
     await montar();
     expect(titulo()).toBe('Traga um amigo.');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(desligado(botao('Continuar'))).toBe(true);
     await escrever(campo('Seu CPF'), '52998224726');
     expect(texto()).toContain('Confira o CPF');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(desligado(botao('Continuar'))).toBe(true);
     await escrever(campo('Seu CPF'), '52998224725');
     expect(campo('Seu CPF').value).toBe('529.982.247-25');
-    expect(botao('Continuar').disabled).toBe(false);
+    expect(desligado(botao('Continuar'))).toBe(false);
   });
 
   it('identifica o aluno: manda CPF em dígitos e a data em ISO, e troca os passos 1 e 2 pela linha de confirmação', async () => {
@@ -144,9 +146,9 @@ describe('o passo a passo do link universal', () => {
     await escrever(campo('Sua data de nascimento'), '23041990');
     await clicar(botao('Confirmar que sou aluno'));
     expect(alerta()).toBe(TOO_MANY_MESSAGE);
-    expect(botao('Confirmar que sou aluno').disabled).toBe(true);
+    expect(desligado(botao('Confirmar que sou aluno'))).toBe(true);
     await escrever(campo('Sua data de nascimento'), '23041991');
-    expect(botao('Confirmar que sou aluno').disabled).toBe(false);
+    expect(desligado(botao('Confirmar que sou aluno'))).toBe(false);
   });
 
   it('percorre os passos até emitir o passe, mandando o passe e nunca o ref', async () => {
@@ -315,7 +317,7 @@ describe('o passo a passo do link universal', () => {
     await clicar(botao('Emitir passe'));
     expect(alerta()).toBe(esperado);
     expect(texto()).toContain('Tudo certo, Maria?');
-    expect(botao('Emitir passe').disabled).toBe(false);
+    expect(desligado(botao('Emitir passe'))).toBe(false);
     expect(titulo()).toBe('Traga um amigo.');
   });
 
@@ -386,6 +388,7 @@ describe('o passo a passo do link universal', () => {
     await montar();
     await ateConferencia();
     const tituloConferencia = document.querySelector('.ur-final-q');
+    expect(tituloConferencia.tagName).toBe('H2');
     expect(tituloConferencia.textContent).toBe('Tudo certo, Maria?');
     expect(document.activeElement).toBe(tituloConferencia);
     expect(document.activeElement).not.toBe(botao('Emitir passe'));
@@ -403,5 +406,328 @@ describe('o passo a passo do link universal', () => {
     const css = readFileSync(join(AQUI, '../../views/public/universalReferral.css'), 'utf8');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toMatch(/animation:\s*none\s*!important/);
+  });
+});
+
+// ---- fetch que só responde quando o teste manda, para provar as corridas ----
+function fetchPendente() {
+  const pendentes = [];
+  vi.stubGlobal('fetch', vi.fn((_url, opts) => new Promise((resolve) => {
+    chamadas.push(JSON.parse(opts.body));
+    pendentes.push((r) => resolve({ status: r.status, json: async () => r.corpo }));
+  })));
+  return pendentes;
+}
+async function responder(pendentes, i, r) {
+  await act(async () => { pendentes[i](r); await new Promise((x) => setTimeout(x, 0)); });
+}
+async function ateOCpfEaData() {
+  await escrever(campo('Seu CPF'), '52998224725');
+  await clicar(botao('Continuar'));
+  await escrever(campo('Sua data de nascimento'), '23041990');
+}
+const editarCpf = () => document.querySelector('button[aria-label="Editar CPF"]');
+
+// Com o CPF já aceito, digita o nascimento e confirma (o servidor reconhece a aluna).
+async function concluirIdentificacao() {
+  await escrever(campo('Sua data de nascimento'), '23041990');
+  respostas.push(IDENTIFICADA);
+  await clicar(botao('Confirmar que sou aluno'));
+}
+
+describe('o botão desligado fica no Tab e o foco não se perde', () => {
+  it('"Confirmar que sou aluno" durante a requisição: sem disabled, com aria-disabled, foco no botão e um pedido só', async () => {
+    await montar();
+    await ateOCpfEaData();
+    const pend = fetchPendente();
+    const b = botao('Confirmar que sou aluno');
+    b.focus();
+    await clicar(b);
+    expect(b.textContent).toBe('Conferindo…');
+    expect(b.hasAttribute('disabled')).toBe(false);
+    expect(desligado(b)).toBe(true);
+    expect(document.activeElement).toBe(b);
+    await clicar(b);
+    expect(pend.length).toBe(1);
+  });
+
+  it('"Emitir passe" durante a requisição: sem disabled, com aria-disabled, foco no botão e um pedido só', async () => {
+    await montar();
+    await ateConferencia();
+    const pend = fetchPendente();
+    const b = botao('Emitir passe');
+    b.focus();
+    await clicar(b);
+    expect(b.textContent).toBe('Emitindo…');
+    expect(b.hasAttribute('disabled')).toBe(false);
+    expect(desligado(b)).toBe(true);
+    expect(document.activeElement).toBe(b);
+    await clicar(b);
+    expect(pend.length).toBe(1);
+  });
+
+  it('nenhum "Continuar" usa disabled, e o desligado não avança nem pelo clique nem pelo Enter', async () => {
+    await montar();
+    const b = botao('Continuar');
+    expect(b.hasAttribute('disabled')).toBe(false);
+    expect(desligado(b)).toBe(true);
+    await clicar(b);
+    expect(campo('Seu CPF')).toBeTruthy();
+    expect(campo('Sua data de nascimento')).toBeNull();
+    await escrever(campo('Seu CPF'), '52998224725');
+    await clicar(botao('Continuar'));
+    await concluirIdentificacao();
+    expect(botao('Continuar').hasAttribute('disabled')).toBe(false);
+    expect(desligado(botao('Continuar'))).toBe(true);
+    await clicar(botao('Continuar'));
+    expect(campo('Nome do seu amigo')).toBeTruthy();
+    expect(campo('WhatsApp do seu amigo')).toBeNull();
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    expect(botao('Continuar').hasAttribute('disabled')).toBe(false);
+    expect(desligado(botao('Continuar'))).toBe(true);
+    await clicar(botao('Continuar'));
+    expect(campo('WhatsApp do seu amigo')).toBeTruthy();
+    expect(texto()).not.toContain('Tudo certo');
+  });
+
+  it('limite de tentativas: o botão fica aria-disabled e o Enter no campo não manda de novo', async () => {
+    await montar();
+    respostas.push({ status: 429, corpo: { error: 'limite' } });
+    await ateOCpfEaData();
+    await clicar(botao('Confirmar que sou aluno'));
+    expect(chamadas.length).toBe(1);
+    expect(desligado(botao('Confirmar que sou aluno'))).toBe(true);
+    await act(async () => { campo('Sua data de nascimento').form.requestSubmit(); await new Promise((x) => setTimeout(x, 0)); });
+    expect(chamadas.length).toBe(1);
+  });
+});
+
+describe('resposta lenta que chega depois de a pessoa recomeçar', () => {
+  it('"Não sou eu" no meio do "Emitir passe": a resposta é ignorada e a tela fica no CPF', async () => {
+    await montar();
+    await ateConferencia();
+    const pend = fetchPendente();
+    await clicar(botao('Emitir passe'));
+    expect(pend.length).toBe(1);
+    await clicar(botao('Não sou eu'));
+    expect(campo('Seu CPF')).toBeTruthy();
+    await responder(pend, 0, { status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    expect(titulo()).toBe('Traga um amigo.');
+    expect(passe().classList.contains('big')).toBe(false);
+    expect(campo('Seu CPF').value).toBe('');
+    expect(texto()).not.toContain('Passe emitido');
+    expect(texto()).not.toContain('Aluno confirmado');
+  });
+
+  it('depois da resposta ignorada, identificar de novo e emitir funciona', async () => {
+    await montar();
+    await ateConferencia();
+    const pend = fetchPendente();
+    await clicar(botao('Emitir passe'));
+    await clicar(botao('Não sou eu'));
+    await responder(pend, 0, { status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    fetchFalso();
+    await ateConferencia();
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    await clicar(botao('Emitir passe'));
+    expect(titulo()).toBe('Passe emitido, Maria.');
+  });
+
+  it('"Editar CPF" no meio do "Confirmar que sou aluno": a resposta de reconhecimento é ignorada', async () => {
+    await montar();
+    await ateOCpfEaData();
+    const pend = fetchPendente();
+    await clicar(botao('Confirmar que sou aluno'));
+    await clicar(editarCpf());
+    await responder(pend, 0, IDENTIFICADA);
+    expect(campo('Seu CPF').value).toBe('529.982.247-25');
+    expect(texto()).not.toContain('Aluno confirmado');
+    expect(campo('Nome do seu amigo')).toBeNull();
+    expect(titulo()).toBe('Traga um amigo.');
+  });
+
+  it('com dois pedidos no ar, só vale a resposta do último e o botão não destrava no meio', async () => {
+    await montar();
+    await ateOCpfEaData();
+    const pend = fetchPendente();
+    await clicar(botao('Confirmar que sou aluno'));
+    await clicar(editarCpf());
+    await clicar(botao('Continuar'));
+    await clicar(botao('Confirmar que sou aluno'));
+    expect(pend.length).toBe(2);
+    await responder(pend, 0, IDENTIFICADA);
+    expect(texto()).not.toContain('Aluno confirmado');
+    expect(desligado(botao('Conferindo…'))).toBe(true);
+    await responder(pend, 1, { status: 200, corpo: { ok: true, token: 'passe-2', firstName: 'Joana' } });
+    expect(texto()).toContain('Joana');
+    expect(texto()).not.toContain('Maria');
+    expect(campo('Nome do seu amigo')).toBeTruthy();
+  });
+});
+
+describe('erro de envio velho não volta', () => {
+  it('o aviso do envio some quando a pessoa sai da conferência e volta', async () => {
+    await montar();
+    await ateConferencia();
+    respostas.push({ status: 500, corpo: {} });
+    await clicar(botao('Emitir passe'));
+    expect(alerta()).toBe(FAILED_MESSAGE);
+    await clicar(document.querySelector('button[aria-label="Editar nome do amigo"]'));
+    await clicar(botao('Continuar'));
+    await clicar(botao('Continuar'));
+    await clicar(botao('Continuar'));
+    expect(texto()).toContain('Tudo certo, Maria?');
+    expect(alerta()).toBeUndefined();
+  });
+});
+
+describe('o leitor de tela recebe a validação e a razão do botão', () => {
+  const descricao = (el) => document.getElementById(el.getAttribute('aria-describedby'));
+
+  it('CPF: a dica fica ligada ao campo e ao botão, e o erro vira status com aria-invalid', async () => {
+    await montar();
+    const input = campo('Seu CPF');
+    expect(descricao(input).textContent).toBe('Usamos só para achar o seu cadastro de aluno.');
+    expect(descricao(input).hasAttribute('role')).toBe(false);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    await escrever(input, '5299822472');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    await escrever(input, '52998224726');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(descricao(input).getAttribute('role')).toBe('status');
+    expect(descricao(input).textContent).toBe('Confira o CPF, ele parece incorreto.');
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe(input.getAttribute('aria-describedby'));
+    await escrever(input, '52998224725');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(descricao(input).hasAttribute('role')).toBe(false);
+  });
+
+  it('data: com 10 caracteres errados o campo fica inválido e a dica "Confira a data." é status ligado ao campo e ao botão', async () => {
+    await montar();
+    await ateOCpfEaData();
+    const input = campo('Sua data de nascimento');
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    await escrever(input, '3102199');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    await escrever(input, '31021990');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(descricao(input).textContent).toBe('Confira a data.');
+    expect(descricao(input).getAttribute('role')).toBe('status');
+    const b = botao('Confirmar que sou aluno');
+    expect(b.getAttribute('aria-describedby')).toBe(input.getAttribute('aria-describedby'));
+    expect(desligado(b)).toBe(true);
+    await escrever(input, '23041990');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('nome e WhatsApp do amigo: campo e botão ligados a uma dica (a do nome só para o leitor de tela)', async () => {
+    await montar();
+    await identificar();
+    const nome = campo('Nome do seu amigo');
+    expect(descricao(nome).textContent).toBe('Escreva o nome do seu amigo para continuar.');
+    expect(descricao(nome).classList.contains('ur-sr')).toBe(true);
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe(nome.getAttribute('aria-describedby'));
+    await escrever(nome, 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    const fone = campo('WhatsApp do seu amigo');
+    expect(descricao(fone).textContent).toContain('A equipe chama nesse número');
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe(fone.getAttribute('aria-describedby'));
+  });
+});
+
+describe('o passe é uma imagem com texto para o leitor de tela', () => {
+  it('antes de tudo, durante o preenchimento e depois de emitir', async () => {
+    await montar();
+    expect(passe().getAttribute('role')).toBe('img');
+    expect(passe().hasAttribute('aria-hidden')).toBe(false);
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita, ainda sem nome. Indicação sua. Academia Teste.');
+    await identificar();
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita para Pedro. Indicação de Maria. Academia Teste.');
+    await escrever(campo('WhatsApp do seu amigo'), '51987654321');
+    await clicar(botao('Continuar'));
+    await clicar(botao('Musculação'));
+    await clicar(botao('Continuar'));
+    expect(passe().getAttribute('aria-label')).toBe(
+      'Passe de visita para Pedro, (51) 9 8765-4321, Musculação. Indicação de Maria. Academia Teste.',
+    );
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    await clicar(botao('Emitir passe'));
+    expect(passe().getAttribute('role')).toBe('img');
+    expect(passe().getAttribute('aria-label')).toBe(
+      'Passe de visita para Pedro, (51) 9 8765-4321, Musculação. Indicação de Maria. Academia Teste. Emitido.',
+    );
+  });
+});
+
+describe('os campos de texto não passam pelo corretor e não ganham nome nem id', () => {
+  it('CPF, data e telefone sem corretor nem autocorreção; nome sem corretor; CPF e data sem name nem id', async () => {
+    await montar();
+    await identificar();
+    expect(campo('Nome do seu amigo').getAttribute('spellcheck')).toBe('false');
+    await escrever(campo('Nome do seu amigo'), 'Pedro Lima');
+    await clicar(botao('Continuar'));
+    const fone = campo('WhatsApp do seu amigo');
+    expect(fone.getAttribute('spellcheck')).toBe('false');
+    expect(fone.getAttribute('autocorrect')).toBe('off');
+    await clicar(botao('Não sou eu'));
+    const cpf = campo('Seu CPF');
+    expect(cpf.getAttribute('spellcheck')).toBe('false');
+    expect(cpf.getAttribute('autocorrect')).toBe('off');
+    await escrever(cpf, '52998224725');
+    await clicar(botao('Continuar'));
+    const data = campo('Sua data de nascimento');
+    expect(data.getAttribute('spellcheck')).toBe('false');
+    expect(data.getAttribute('autocorrect')).toBe('off');
+    for (const el of [cpf, data]) {
+      expect(el.hasAttribute('name')).toBe(false);
+      expect(el.hasAttribute('id')).toBe(false);
+    }
+  });
+});
+
+describe('o CSS da página pública', () => {
+  const css = readFileSync(join(AQUI, '../../views/public/universalReferral.css'), 'utf8');
+  const cor = (nome) => {
+    const m = new RegExp(`${nome}:\\s*(#[0-9A-Fa-f]{6})`).exec(css);
+    return m && m[1];
+  };
+  const luz = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const razao = (a, b) => {
+    const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+
+  it('o anel de foco dos links fica por dentro da caixa, porque o passo corta o que passa da borda', () => {
+    expect(css).toMatch(/\.ur-step\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(/\.ur-link:focus-visible\s*\{[^}]*outline-offset:\s*-3px/);
+  });
+
+  it('o botão desligado é aria-disabled, nunca o atributo disabled', () => {
+    expect(css).toContain(".ur-btn[aria-disabled='true']");
+    expect(css).not.toMatch(/\[disabled\]/);
+  });
+
+  it('o placeholder tem 4,5:1 e a linha do campo tem 3:1 sobre o card', () => {
+    const card = cor('--card');
+    expect(razao(cor('--ph'), card)).toBeGreaterThanOrEqual(4.5);
+    expect(razao(cor('--input-line'), card)).toBeGreaterThanOrEqual(3);
+    expect(css).toMatch(/\.ur-input\s*\{[^}]*border-bottom:\s*1\.5px solid var\(--input-line\)/);
+    expect(css).toMatch(/\.ur-input::placeholder\s*\{[^}]*color:\s*var\(--ph\)/);
+  });
+
+  it('com movimento reduzido o selo continua visível pelo estilo base', () => {
+    expect(css).toMatch(/\.ur-seal\s*\{[^}]*opacity:\s*\.88/);
+    expect(css).toMatch(/\.ur-seal\s*\{[^}]*rotate\(-14deg\)/);
+    const reduzido = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduzido).not.toContain('.ur-seal');
   });
 });

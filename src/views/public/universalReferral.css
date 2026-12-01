@@ -5,6 +5,11 @@
 .ur-root {
   --bg: #0D0F14; --fg: #F3F5F8; --fg2: #A3ACC0; --card: #171A21; --line: #2B303C;
   --acc: #FF6A2B; --ink: #121830; --focus: #8CA2FF;
+  /* Só no campo de digitar (WCAG 1.4.3 e 1.4.11), medido sobre o card #171A21:
+     o placeholder era #4A5163 (2,2:1) e a linha de baixo usava --line (1,3:1).
+     Agora o placeholder é #7D869B (4,8:1) e a linha, #636C84 (3,3:1), no mesmo
+     tom frio. O --line dos cartões e dos chips não muda. */
+  --ph: #7D869B; --input-line: #636C84;
   --disp: 'Space Grotesk', system-ui, sans-serif; --body: 'Geist', 'Inter', system-ui, sans-serif;
   position: relative; min-height: 100dvh; background: var(--bg); color: var(--fg);
   font-family: var(--body); -webkit-font-smoothing: antialiased; overflow-x: hidden;
@@ -83,11 +88,11 @@
 .ur-who .ur-link { margin-left: auto; }
 
 .ur-input {
-  width: 100%; margin-top: 12px; background: transparent; border: 0; border-bottom: 1.5px solid var(--line); border-radius: 0; outline: none;
+  width: 100%; margin-top: 12px; background: transparent; border: 0; border-bottom: 1.5px solid var(--input-line); border-radius: 0; outline: none;
   color: var(--fg); font: 600 26px/1.3 var(--disp); letter-spacing: .02em; font-variant-numeric: tabular-nums; padding: 2px 0 8px;
 }
 .ur-input.cpf { letter-spacing: .07em; }
-.ur-input::placeholder { color: #4A5163; font-weight: 500; }
+.ur-input::placeholder { color: var(--ph); font-weight: 500; }
 .ur-input:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
 
 .ur-alert { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #2A1716; border: 1px solid #5A2A27; color: #FFB9AF; font-size: 13.5px; line-height: 1.45; display: flex; gap: 10px; }
@@ -96,8 +101,12 @@
 .ur-btn { width: 100%; height: 54px; margin-top: 16px; border-radius: 14px; border: 0; cursor: pointer; font: 700 17px/1 var(--disp); background: var(--acc); color: var(--ink); }
 .ur-btn:hover { filter: brightness(1.06); }
 .ur-btn.ghost { background: transparent; color: var(--fg); border: 1.5px solid var(--line); margin-top: 10px; }
-.ur-btn[disabled] { background: #3A2A22; color: #8A7A72; cursor: not-allowed; filter: none; }
+.ur-btn[aria-disabled='true'] { background: #3A2A22; color: #8A7A72; cursor: not-allowed; filter: none; }
 .ur-btn:focus-visible, .ur-link:focus-visible, .ur-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+/* O link é uma caixa de 44 px dentro do cabeçalho de 52 px do passo, que corta o que
+   passa da borda (overflow: hidden): o anel por fora perdia 3 px em cima e embaixo.
+   Por dentro ele cabe sempre e nunca encosta no botão Continuar. */
+.ur-link:focus-visible { outline-offset: -3px; }
 /* Alvo de toque de 44 px sem mexer no desenho: o link ocupa o mesmo espaço de antes
    (o texto tem 13px × 1.3 = 16.9px de altura, daí a margem de -13.55px em cima e em
    baixo, e -8px dos lados contra os 8px de preenchimento). */
@@ -136,11 +145,10 @@
 .ur-alert { animation: ur-shake .42s ease-out; }
 
 .ur-btn, .ur-chip { transition: transform .12s ease, filter .15s ease, background-color .15s ease; }
-.ur-btn:active:not([disabled]), .ur-chip:active { transform: scale(.97); }
+.ur-btn:active:not([aria-disabled='true']), .ur-chip:active { transform: scale(.97); }
 .ur-input { transition: border-color .18s ease; }
 .ur-input:focus { border-bottom-color: var(--acc); }
 
 @media (prefers-reduced-motion: reduce) {
   .ur-root *, .ur-root *::before, .ur-root *::after { animation: none !important; transition: none !important; }
-  .ur-pass.big .ur-seal { opacity: .88; transform: rotate(-14deg); }
 }

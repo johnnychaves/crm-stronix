@@ -4,7 +4,7 @@ import {
   NOT_FOUND_MESSAGE, TOO_MANY_MESSAGE,
 } from '../universalReferral.js';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const fetchDe = (status, corpo) => {
   const fn = vi.fn(async () => ({ status, json: async () => corpo }));
@@ -127,5 +127,34 @@ describe('sendReferral', () => {
 
   it('a mensagem de "não encontrado" é a do mockup', () => {
     expect(NOT_FOUND_MESSAGE).toBe('Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.');
+  });
+});
+
+describe('tempo limite do pedido', () => {
+  const pedidoId = { slug: 'academia-teste', cpf: '529.982.247-25', birthIso: '1990-04-23' };
+  const pedidoEnvio = { slug: 'academia-teste', token: 'passe-1', name: 'Pedro Lima', whatsapp: '(51) 9 8765-4321', modalidade: '' };
+
+  it('o fetch recebe um sinal que estoura em 20 segundos, nas duas chamadas', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fn = fetchDe(200, { ok: true, token: 'passe-1', firstName: 'Maria' });
+    await identifyStudent(pedidoId);
+    await sendReferral(pedidoEnvio);
+    expect(timeout).toHaveBeenCalledTimes(2);
+    expect(timeout).toHaveBeenCalledWith(20000);
+    expect(fn.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    expect(fn.mock.calls[1][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('o estouro do tempo vira "sem rede", como a queda da conexão', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('The operation timed out.', 'TimeoutError'); }));
+    expect(await identifyStudent(pedidoId)).toEqual({ kind: 'rede' });
+    expect(await sendReferral(pedidoEnvio)).toEqual({ kind: 'rede' });
+  });
+
+  it('sem AbortSignal.timeout no navegador, o pedido sai sem sinal e funciona', async () => {
+    vi.stubGlobal('AbortSignal', {});
+    const fn = fetchDe(200, { ok: true, token: 'passe-1', firstName: 'Maria' });
+    expect(await identifyStudent(pedidoId)).toEqual({ kind: 'ok', token: 'passe-1', firstName: 'Maria' });
+    expect(fn.mock.calls[0][1].signal).toBeUndefined();
   });
 });

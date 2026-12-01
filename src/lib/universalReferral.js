@@ -43,12 +43,18 @@ export function maskedCpf(value) {
   return d.length === 11 ? `•••.•••.•••-${d.slice(9)}` : '';
 }
 
+// Sem resposta em 20 s, o pedido é abandonado e cai no mesmo caminho de "sem rede".
+const TIMEOUT_MS = 20000;
+
 async function post(body) {
   try {
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
     const r = await fetch('/api/tenant-resolve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal,
     });
     const data = await r.json().catch(() => ({}));
     return { status: r.status, data };
