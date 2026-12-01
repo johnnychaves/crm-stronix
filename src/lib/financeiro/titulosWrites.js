@@ -1,14 +1,17 @@
-// As gravações do Financeiro do cliente depois da venda (spec
-// 2026-11-29-financeiro-do-cliente, seções 3 a 5): receber, desfazer o
-// recebimento e cancelar a parcela. Cada uma é uma transação que relê o título
-// e recusa quando ele mudou de situação (um recebimento em outra aba, por
+// As gravações do Financeiro depois da venda (spec
+// 2026-11-29-financeiro-do-cliente, seções 3 a 5, e spec
+// 2026-12-01-financeiro-contas-a-receber): receber, desfazer o recebimento,
+// cancelar a parcela, trocar o vencimento, renegociar e lançar uma cobrança à
+// mão. As que mexem em título existente são uma transação que relê o título e
+// recusa quando ele mudou de situação (um recebimento em outra aba, por
 // exemplo). As chaves gravadas são as que a regra de stronix_titulos aceita
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
 import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { BANDEIRAS, distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
-import { STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
+import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
+import { problemaTrocaVencimento, textoDaTrocaDeVencimento } from './cobranca.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
 export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
@@ -16,6 +19,9 @@ export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 const tituloRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id);
 const recusa = (code, message) => Object.assign(new Error(message), { code });
+
+// A recusa do título que mudou com a janela aberta (spec, "Erros").
+export const MUDOU = 'Essa parcela mudou. Feche e abra de novo.';
 
 // O que o cancelamento grava no título, pelo gestor ou junto com o contrato.
 export const cancelamentoDoTitulo = ({ motivo, appUser }) => ({
@@ -168,5 +174,31 @@ export async function cancelarTitulo({ db, appUser, titulo, motivo }) {
     const snap = await tx.get(ref);
     if (!snap.exists() || snap.data().status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
     tx.update(ref, cancelamentoDoTitulo({ motivo, appUser }));
+  });
+}
+
+// Troca o vencimento de um título em aberto. Recusa quando o título não está
+// mais em aberto ou quando o vencimento mudou depois de a janela abrir. A troca
+// vai para o fim de `trocasVencimento`, com a hora em texto ISO, porque o
+// Firestore não aceita a hora do servidor dentro de lista.
+export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo, agora = new Date() }) {
+  const ref = tituloRef(db, titulo.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const atual = snap.exists() ? snap.data() : null;
+    if (!atual || atual.status !== STATUS_TITULO.ABERTO || atual.vencimento !== titulo.vencimento) throw recusa('nao-aberto', MUDOU);
+    const problema = problemaTrocaVencimento({ titulo: atual, para, motivo, hoje: hojeEmBrasilia(agora) });
+    if (problema) throw recusa('invalido', problema);
+    const m = String(motivo).trim();
+    tx.update(ref, {
+      vencimento: para,
+      trocasVencimento: [
+        ...(atual.trocasVencimento || []),
+        { de: atual.vencimento, para, motivo: m, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: new Date().toISOString() },
+      ],
+    });
+    tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
+      lead, appUser, tituloId: titulo.id, text: textoDaTrocaDeVencimento({ titulo: atual, de: atual.vencimento, para, motivo: m }),
+    }));
   });
 }

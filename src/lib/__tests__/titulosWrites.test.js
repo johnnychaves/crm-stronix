@@ -37,6 +37,15 @@ vi.mock('firebase/firestore', () => {
     serverTimestamp: () => 'SERVIDOR',
     deleteField: () => 'APAGAR',
     increment: (n) => ({ increment: n }),
+    query: (col, ...condicoes) => ({ col, condicoes }),
+    where: (campo, op, valor) => ({ campo, op, valor }),
+    getDocs: async (q) => {
+      const prefixo = `${q.col.path}/`;
+      const docs = [...m.store.entries()]
+        .filter(([p, d]) => p.startsWith(prefixo) && !p.slice(prefixo.length).includes('/') && q.condicoes.every((c) => d[c.campo] === c.valor))
+        .map(([p, d]) => ({ id: p.split('/').pop(), data: () => d }));
+      return { docs };
+    },
     runTransaction: async (_db, fn) => {
       const pend = [];
       await fn({
@@ -57,7 +66,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -263,6 +272,46 @@ describe('cancelarTitulo', () => {
   it('recusa a parcela que não está em aberto', async () => {
     m.store.set(T('t1'), { ...entrada, status: 'pago' });
     await expect(cancelarTitulo({ db: {}, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'nao-aberto' });
+  });
+});
+
+// 01/12/2026 ao meio-dia de Brasília.
+const AGORA = new Date(Date.UTC(2026, 11, 1, 15));
+const MUDOU = 'Essa parcela mudou. Feche e abra de novo.';
+
+describe('trocarVencimento', () => {
+  const troca = (extra = {}) => trocarVencimento({ db: {}, lead, appUser, titulo: { id: 't1', vencimento: '2026-09-05' }, para: '2026-12-10', motivo: 'Cliente recebe dia 10', agora: AGORA, ...extra });
+
+  it('troca o vencimento, guarda a troca e grava a linha do tempo', async () => {
+    await troca();
+    const t = m.store.get(T('t1'));
+    expect(t.status).toBe('aberto');
+    expect(t.vencimento).toBe('2026-12-10');
+    expect(t.trocasVencimento).toHaveLength(1);
+    expect(t.trocasVencimento[0]).toMatchObject({ de: '2026-09-05', para: '2026-12-10', motivo: 'Cliente recebe dia 10', porId: 'c1', porNome: 'Bia' });
+    expect(t.trocasVencimento[0].em).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    const [i] = escritasEm('stronix_interactions');
+    expect(i.data).toMatchObject({ type: 'financeiro', tituloId: 't1', text: 'Vencimento de Entrada trocado de 05/09 para 10/12. Motivo: Cliente recebe dia 10.' });
+  });
+
+  it('a segunda troca entra no fim da lista', async () => {
+    await troca();
+    await troca({ titulo: { id: 't1', vencimento: '2026-12-10' }, para: '2026-12-20', motivo: 'De novo' });
+    expect(m.store.get(T('t1')).trocasVencimento.map((x) => [x.de, x.para])).toEqual([['2026-09-05', '2026-12-10'], ['2026-12-10', '2026-12-20']]);
+  });
+
+  it('recusa a parcela que não está em aberto ou cujo vencimento mudou, sem gravar nada', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago' });
+    await expect(troca()).rejects.toMatchObject({ code: 'nao-aberto', message: MUDOU });
+    m.store.set(T('t1'), { ...entrada });
+    await expect(troca({ titulo: { id: 't1', vencimento: '2026-09-01' } })).rejects.toMatchObject({ code: 'nao-aberto' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa o vencimento no passado e o motivo vazio', async () => {
+    await expect(troca({ para: '2026-11-30' })).rejects.toMatchObject({ code: 'invalido', message: 'O novo vencimento é hoje ou depois.' });
+    await expect(troca({ motivo: ' ' })).rejects.toMatchObject({ code: 'invalido', message: 'Escreva o motivo.' });
+    expect(m.writes).toHaveLength(0);
   });
 });
 
