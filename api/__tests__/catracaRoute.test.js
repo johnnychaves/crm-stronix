@@ -298,6 +298,28 @@ describe('catraca-presencas', () => {
     expect(ctx.banco.ler(A('stronix_catraca_vinculos', 8))).toMatchObject({ leadId: null, por: 'cpf', ativo: false, semVinculo: false });
   });
 
+  it('sem vínculo conta uma vez por cliente e dia no pedido', async () => {
+    const r = await chamar('catraca-presencas', { passagens: [passagem({ idCliente: 99 }), passagem({ idCliente: 99, hora: '12:00' }), passagem({ idCliente: 99, hora: '18:30' })] });
+    expect(r.corpo.semVinculo).toBe(3);
+    expect(contagens('2026-11-29')).toEqual({ semVinculo: 1 });
+  });
+
+  it('hora menor de quem já tinha a catraca no dia grava a hora, mas não conta a pessoa de novo', async () => {
+    semearAluno();
+    await chamar('catraca-presencas', { passagens: [passagem({ hora: '09:00' })] });
+    const r = await chamar('catraca-presencas', { passagens: [passagem({ hora: '07:04' })] });
+    expect(r.corpo.gravadas).toBe(1);
+    expect(mes().dias['2026-11-29'].hora).toBe('07:04');
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
+  });
+
+  it('a catraca num dia que só a agenda tinha conta a pessoa', async () => {
+    semearAluno();
+    ctx.banco.semear(A('stronix_presencas', 'l1_2026-11'), { leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '06:00', origens: ['agenda'], modalidades: [] } } });
+    await chamar('catraca-presencas', { passagens: [passagem(), passagem({ hora: '08:00' })] });
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
+  });
+
   describe('a volta do aluno faltoso', () => {
     const faltando = () => ({
       leadId: 'l1', status: 'faltando', ultimaPresenca: '2026-11-13', inicioFalta: '2026-11-14', urgente: true, professorId: 'p1',

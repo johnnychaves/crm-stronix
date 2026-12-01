@@ -207,8 +207,12 @@ function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
     const docs = new Map(meses.map((m, i) => [m, presencaSnaps[i].exists ? presencaSnaps[i].data() : null]));
     const mudados = new Set();
     const diasGravados = [];
+    // Os dias em que a catraca aparece pela primeira vez: só eles contam a pessoa.
+    const diasNovos = [];
     for (const p of [...passagens].sort((a, b) => a.dia.localeCompare(b.dia))) {
       const mes = p.dia.slice(0, 7);
+      const origens = docs.get(mes)?.dias?.[p.dia]?.origens;
+      if (!(Array.isArray(origens) && origens.includes('catraca'))) diasNovos.push(p.dia);
       const { doc, mudou } = mesclarDia(docs.get(mes), { leadId, dia: p.dia, hora: p.hora });
       docs.set(mes, doc);
       if (mudou) {
@@ -225,7 +229,7 @@ function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
       tx.set(estadoRef, volta.estado);
       tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
     }
-    return { diasGravados, voltou: Boolean(volta) };
+    return { diasGravados, diasNovos, voltou: Boolean(volta) };
   });
 }
 
@@ -262,13 +266,22 @@ async function handlePresencas(req, res) {
       porDia[dia] = porDia[dia] || {};
       porDia[dia][campo] = (porDia[dia][campo] || 0) + n;
     };
+    // Sem vínculo conta uma vez por cliente e dia no pedido (o reenvio do lote
+    // soma de novo, porque não há onde guardar quem já foi contado).
+    const semVinculoContado = new Set();
+    const somarSemVinculo = (p) => {
+      const k = `${p.idCliente}|${p.dia}`;
+      if (semVinculoContado.has(k)) return;
+      semVinculoContado.add(k);
+      somar(p.dia, 'semVinculo');
+    };
     const total = { gravadas: 0, jaExistiam: 0, voltaram: 0, semVinculo: 0 };
     const porLead = new Map();
     for (const p of lido.value) {
       const leadId = leadDoCliente.get(p.idCliente);
       if (!leadId) {
         total.semVinculo += 1;
-        somar(p.dia, 'semVinculo');
+        somarSemVinculo(p);
         continue;
       }
       if (!porLead.has(leadId)) porLead.set(leadId, []);
@@ -279,13 +292,13 @@ async function handlePresencas(req, res) {
       if (r.semAluno) {
         passagens.forEach((p) => soltar.add(p.idCliente));
         total.semVinculo += passagens.length;
-        passagens.forEach((p) => somar(p.dia, 'semVinculo'));
+        passagens.forEach(somarSemVinculo);
         continue;
       }
       total.gravadas += r.diasGravados.length;
       total.jaExistiam += passagens.length - r.diasGravados.length;
       if (r.voltou) total.voltaram += 1;
-      r.diasGravados.forEach((dia) => somar(dia, 'pessoas'));
+      r.diasNovos.forEach((dia) => somar(dia, 'pessoas'));
     }
     await soltarVinculos(tenantId, [...soltar].map((id) => ({ idCliente: id, ativo: vinculoDoCliente.get(id).ativo })));
     await somarContagens(tenantId, porDia);
