@@ -1,0 +1,56 @@
+// O menu ⋯ de uma parcela em aberto (spec 2026-12-01, "Aba A receber"):
+// Receber, Trocar vencimento, Renegociar (só em contrato), Abrir ficha e, só
+// para o gestor, Cancelar parcela. A ação roda depois de o menu fechar e
+// devolver o foco ao botão, como no menu da aba Financeiro da ficha: assim a
+// janela que abre guarda o botão para devolver o foco.
+import { useRef } from 'react';
+import { MoreHorizontal } from 'lucide-react';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu.jsx';
+import { AppLink } from '../../components/nav/AppLink.jsx';
+import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
+
+export function MenuDaParcela({ titulo, nome, gestor, onAcao }) {
+  const depois = useRef(null);
+  const { leadHref, from } = useLeadProfile();
+  const ficha = leadHref?.(titulo.leadId);
+  const quando = (tipo) => () => { depois.current = () => onAcao(tipo); };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Mais ações da parcela ${titulo.contratoId ? titulo.rotulo : titulo.descricao} de ${nome}`}
+        className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:anel-foco data-[state=open]:bg-muted"
+      >
+        <MoreHorizontal size={15} aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={6}
+        className="w-52 rounded-xl"
+        onCloseAutoFocus={() => {
+          const run = depois.current;
+          depois.current = null;
+          if (run) setTimeout(run, 0);
+        }}
+      >
+        <DropdownMenuItem onSelect={quando('receber')} className="cursor-pointer">Receber</DropdownMenuItem>
+        <DropdownMenuItem onSelect={quando('trocar')} className="cursor-pointer">Trocar vencimento</DropdownMenuItem>
+        {titulo.contratoId && <DropdownMenuItem onSelect={quando('renegociar')} className="cursor-pointer">Renegociar</DropdownMenuItem>}
+        {ficha && (
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <AppLink to={`${ficha}/financeiro`} state={{ from: from ?? null }}>Abrir ficha</AppLink>
+          </DropdownMenuItem>
+        )}
+        {gestor && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={quando('cancelar')} className="cursor-pointer text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">
+              Cancelar parcela
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
