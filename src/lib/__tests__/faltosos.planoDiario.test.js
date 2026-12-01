@@ -344,6 +344,64 @@ describe('planejarDia e o risco de abandono', () => {
     expect(rodar({ clientes: [comDias(padrao(12, 2))], contratos: { outro: { pauseHistory: [pausa] } } }).riscos).toHaveLength(1);
   });
 
+  describe('histerese: tarefa de risco nova só 14 dias depois da última', () => {
+    const fechadoHa = (n, tarefa = {}) => ({
+      leadId: 'l1', status: 'ok', professorId: 'p1', urgente: false, contratoTerminaEm: '2027-06-01', ultimoRiscoEm: somarDias(HOJE, -n),
+      tarefa: { ...TAREFA_DE_RISCO, status: 'voltou', criadaEm: somarDias(HOJE, -30), inicioFalta: somarDias(HOJE, -30), ...tarefa },
+    });
+
+    it('fechada há menos de 14 dias: o risco volta, mas a tarefa não nasce', () => {
+      const r = rodar({ clientes: [comDias(padrao(12, 2))], estados: { l1: fechadoHa(13) } });
+      expect(riscos1(r).risco).toMatchObject({ nivel: 'alto' });
+      expect(r.estados).toEqual([]);
+      expect(r.resumo.riscosAbertos).toBe(0);
+    });
+
+    it('fechada há 14 dias ou mais: nasce outra', () => {
+      const r = rodar({ clientes: [comDias(padrao(12, 2))], estados: { l1: fechadoHa(14) } });
+      expect(doc1(r)).toMatchObject({ status: 'risco', ultimoRiscoEm: HOJE, tarefa: { tipo: 'risco', status: 'pendente', criadaEm: HOJE } });
+    });
+
+    it('feita pelo professor há menos de 14 dias (sem ultimoRiscoEm) também segura', () => {
+      const feitaEm = { toDate: () => brt(`${somarDias(HOJE, -5)}T15:00`) };
+      const estado = { ...fechadoHa(30, { status: 'feita', feitaEm }), ultimoRiscoEm: undefined };
+      expect(rodar({ clientes: [comDias(padrao(12, 2))], estados: { l1: estado } }).estados).toEqual([]);
+    });
+
+    it('abrir e fechar a tarefa gravam o ultimoRiscoEm', () => {
+      const p = rodar({ clientes: [comDias(padrao(12, 2))] });
+      expect(doc1(p).ultimoRiscoEm).toBe(HOJE);
+      const r = rodar({ clientes: [comDias(padrao(12, 6), { risco: riscos1(p).risco })], estados: { l1: { ...doc1(p), ultimoRiscoEm: '2026-11-20' } } });
+      expect(doc1(r)).toMatchObject({ status: 'ok', ultimoRiscoEm: HOJE });
+    });
+  });
+
+  it('R17. o lead só é regravado quando nível, tipo, antes, agora ou queda mudam', () => {
+    const atual = riscos1(rodar({ clientes: [comDias(padrao(12, 2))] })).risco;
+    const velho = { ...atual, motivo: 'texto de ontem', semanas: [9, 9, 9, 9, 9, 9], calculadoEm: '2026-11-20' };
+    expect(rodar({ clientes: [comDias(padrao(12, 2), { risco: velho })] }).riscos).toEqual([]);
+    const outraQueda = rodar({ clientes: [comDias(padrao(12, 2), { risco: { ...velho, queda: 70 } })] });
+    expect(riscos1(outraQueda).risco).toMatchObject({ queda: 66, motivo: atual.motivo, semanas: atual.semanas, calculadoEm: HOJE });
+  });
+
+  describe('R18. quem sai da conta perde o risco do lead', () => {
+    const comRisco = { nivel: 'alto', tipo: 'queda', antes: 6, agora: 2, queda: 66, desde: '2026-11-20' };
+
+    it('sem presença e sem vínculo', () => {
+      const lead = cliente({ risco: comRisco });
+      expect(rodar({ clientes: [lead], ligados: new Set() }).riscos).toEqual([{ leadId: 'l1', risco: null }]);
+      expect(rodar({ clientes: [cliente()], ligados: new Set() }).riscos).toEqual([]);
+    });
+
+    it('fora dos clientes', () => {
+      const r = rodar({ clientes: [], comRiscoFora: [{ id: 'l2', risco: comRisco }, { id: 'l3', risco: null }] });
+      expect(r.riscos).toEqual([{ leadId: 'l2', risco: null }]);
+      // Quem é cliente segue a conta normal, mesmo se vier nas duas listas.
+      const dentro = rodar({ clientes: [comDias(padrao(12, 2), { risco: { ...comRisco, desde: HOJE } })], comRiscoFora: [{ id: 'l1', risco: comRisco }] });
+      expect(dentro.riscos).toEqual([]);
+    });
+  });
+
   it('R15. a config do risco sai do stronix_config/faltosos.risco', () => {
     const r = rodar({ clientes: [comDias(padrao(12, 4))], config: { risco: { quedaAlto: 30, quedaMedio: 20 } } });
     expect(riscos1(r).risco).toMatchObject({ nivel: 'alto' });

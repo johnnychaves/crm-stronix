@@ -63,9 +63,11 @@ function gravarAluno(tenantId, leadId, contexto) {
     const estadoSnap = await tx.get(estadoRef);
     const leadSnap = await tx.get(leadRef);
     const lead = leadSnap.exists && leadSnap.data().lifecycleBucket === 'cliente' ? { id: leadSnap.id, ...leadSnap.data() } : null;
+    const fora = leadSnap.exists && !lead && leadSnap.data().risco ? [{ id: leadSnap.id, ...leadSnap.data() }] : [];
     const p = planejarDia({
       ...contexto,
       clientes: lead ? [lead] : [],
+      comRiscoFora: fora,
       estados: estadoSnap.exists ? { [leadId]: estadoSnap.data() } : {},
     });
     const novo = p.estados.find((e) => e.leadId === leadId);
@@ -78,7 +80,7 @@ function gravarAluno(tenantId, leadId, contexto) {
       }
     }
     const r = p.riscos.find((x) => x.leadId === leadId);
-    if (r && lead) tx.update(leadRef, { risco: r.risco });
+    if (r && leadSnap.exists) tx.update(leadRef, { risco: r.risco });
   });
 }
 
@@ -102,17 +104,23 @@ async function contratosDoRisco(tenantId, { clientes, estados, config, hojeDia, 
 async function contarAcademia(tenantId, tenant, agora) {
   const hojeDia = hojeEmBrasilia(agora);
   const configRef = colecaoDaAcademia(tenantId, CONFIG_FALTOSOS.colecao).doc(CONFIG_FALTOSOS.id);
-  const [leadsSnap, estadosSnap, profsSnap, configSnap, vinculosSnap] = await Promise.all([
+  const [leadsSnap, estadosSnap, profsSnap, configSnap, vinculosSnap, comRiscoSnap] = await Promise.all([
     colecaoDaAcademia(tenantId, PATHS.LEADS).where('lifecycleBucket', '==', 'cliente').get(),
     colecaoDaAcademia(tenantId, PATHS.FALTOSOS).get(),
     colecaoDaAcademia(tenantId, PROFESSORES).get(),
     configRef.get(),
     colecaoDaAcademia(tenantId, PATHS.VINCULOS).get(),
+    // Os leads com risco, para quem saiu dos clientes perder o risco. Campo
+    // de mapa, no índice automático.
+    colecaoDaAcademia(tenantId, PATHS.LEADS).where('risco.nivel', 'in', ['alto', 'medio']).get(),
   ]);
   const config = configSnap.exists ? configSnap.data() : null;
   const clientes = leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  // Nenhum cliente com faltosos abertos é leitura errada, e encerraria todos.
-  if (clientes.length === 0 && estadosSnap.docs.some((d) => d.data().status === 'faltando')) return { pulada: 'sem-clientes' };
+  // Nenhum cliente com faltosos (ou riscos) abertos é leitura errada, e
+  // encerraria todos (ou apagaria todos os riscos).
+  if (clientes.length === 0 && (comRiscoSnap.size > 0 || estadosSnap.docs.some((d) => ['faltando', 'risco'].includes(d.data().status)))) {
+    return { pulada: 'sem-clientes' };
+  }
   // A passagem da importação para a catraca continua de onde o último
   // Faltantes parou.
   const contaAnterior = diaValido(config?.ultimaContaCatraca)
@@ -137,6 +145,7 @@ async function contarAcademia(tenantId, tenant, agora) {
     ...contexto,
     clientes,
     estados,
+    comRiscoFora: comRiscoSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
   });
 
   // A leitura de cima é só para achar quem muda. Cada um desses grava numa

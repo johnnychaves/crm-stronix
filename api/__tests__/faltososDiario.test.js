@@ -282,6 +282,16 @@ describe('o risco de abandono', () => {
     expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toBeUndefined();
   });
 
+  it('quem saiu dos clientes perde o risco do lead', async () => {
+    const risco = { nivel: 'alto', tipo: 'queda', motivo: 'x', antes: 6, agora: 2, queda: 66, semanas: [3, 3, 3, 3, 0, 2], desde: '2026-11-20', calculadoEm: '2026-12-01' };
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', ['2026-11-28', '2026-12-01'])) });
+    ctx.banco.semear(A('acad', 'stronix_leads', 'l2'), { ...cliente(), lifecycleBucket: 'lead', risco });
+    ctx.banco.semear(A('acad', 'stronix_leads', 'l3'), { ...cliente(), lifecycleBucket: 'lead', risco: null });
+    await chamar();
+    expect(ctx.banco.ler(A('acad', 'stronix_leads', 'l2')).risco).toBeNull();
+    expect(ctx.banco.gravacoesEm(A('acad', 'stronix_leads', 'l3'))).toBe(0);
+  });
+
   it('a segunda conta do dia não regrava o lead nem o estado', async () => {
     semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)) });
     await chamar();

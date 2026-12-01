@@ -3,8 +3,9 @@
 // só lê antes de gravar, o batch aceita até 500 operações e campo undefined
 // numa gravação é recusado (o adminDb do projeto não liga
 // ignoreUndefinedProperties). FieldValue.delete() vale no set com merge e no
-// update, e é recusado no set sem merge. O que NÃO imita: where com operador que não seja
-// ==, update com caminho pontilhado, contenção e repetição da transação.
+// update, e é recusado no set sem merge. O where aceita == e in, com campo
+// pontilhado ('risco.nivel'). O que NÃO imita: where com outro operador, update
+// com caminho pontilhado, contenção e repetição da transação.
 const HORA = Object.freeze({ horaDoServidor: true });
 const DELETAR = Object.freeze({ apagarCampo: true });
 const incremento = (n) => Object.freeze({ incremento: n });
@@ -85,8 +86,8 @@ export function criarBanco() {
       id: partes.at(-1),
       doc: (id) => ref([...partes, id]),
       where: (campo, op, valor) => {
-        if (op !== '==') throw new Error(`operador ${op} fora do banco falso`);
-        return consulta(partes, [...filtros, [campo, valor]], campos, limite);
+        if (op !== '==' && op !== 'in') throw new Error(`operador ${op} fora do banco falso`);
+        return consulta(partes, [...filtros, [campo, op, valor]], campos, limite);
       },
       select: (...c) => consulta(partes, filtros, c, limite),
       limit: (n) => consulta(partes, filtros, campos, n),
@@ -96,7 +97,16 @@ export function criarBanco() {
           .filter(([k]) => k.startsWith(prefixo) && !k.slice(prefixo.length).includes('/'))
           .map(([k, dados]) => ({ id: k.slice(prefixo.length), dados }))
           // Como no Firestore: o documento sem o campo não casa, nem com null.
-          .filter((l) => filtros.every(([c, v]) => Object.hasOwn(l.dados, c) && l.dados[c] === v));
+          .filter((l) => filtros.every(([c, op, v]) => {
+            // Campo pontilhado anda pelos mapas; ausente não casa, nem com null.
+            const partesDoCampo = c.split('.');
+            let atual = l.dados;
+            for (const p of partesDoCampo) {
+              if (!atual || typeof atual !== 'object' || !Object.hasOwn(atual, p)) return false;
+              atual = atual[p];
+            }
+            return op === 'in' ? v.includes(atual) : atual === v;
+          }));
         if (limite != null) linhas = linhas.slice(0, limite);
         const documentos = linhas.map(({ id, dados }) => ({
           id,

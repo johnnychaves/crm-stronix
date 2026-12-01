@@ -23,8 +23,19 @@ const tarefaDeRisco = (hojeDia, importacaoId) => ({
   tipo: TIPO_RISCO, status: TAREFA.PENDENTE, marco: null, urgente: false, inicioFalta: hojeDia, criadaEm: hojeDia, importacaoId,
   feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
 });
-// O risco gravado sem o carimbo do dia, para comparar.
-const semCarimbo = (r) => (r ? { ...r, calculadoEm: null } : null);
+// O que decide se o lead.risco é regravado. O motivo e as semanas mudam com a
+// janela todo dia e só vão junto quando um destes muda; o calculadoEm também
+// não força regravação.
+const CHAVES_DO_RISCO = ['nivel', 'tipo', 'antes', 'agora', 'queda'];
+const essencial = (r) => (r ? Object.fromEntries(CHAVES_DO_RISCO.map((k) => [k, r[k] ?? null])) : null);
+// Histerese: tarefa de risco nova só 14 dias depois da última que foi aberta,
+// feita ou fechada. O estado guarda o dia em ultimoRiscoEm (aberta ou fechada
+// pela conta); o feitaEm é o do professor.
+const HISTERESE_DIAS = 14;
+const ultimoRiscoDe = (doc) => maiorDia(
+  doc?.ultimoRiscoEm,
+  doc?.tarefa?.tipo === TIPO_RISCO ? maiorDia(doc.tarefa.criadaEm, diaEmBrasilia(doc.tarefa.feitaEm)) : null,
+);
 
 const primeiroDepois = (dias, dia) => (Array.isArray(dias) ? dias : []).filter((d) => diaValido(d) && d > dia).sort()[0] || null;
 
@@ -52,14 +63,16 @@ function ultimaPresencaDe(lead, atual, inicioHistorico) {
 //   filtro). Quem não tem presença no resumo nem vínculo não tem como ser
 //   medido: fica de fora (semVinculo), e o período aberto dele fica como está;
 // - contratos: { [contractId]: doc de stronix_contratos }, com o contrato atual
-//   e o em uso de quem pode ter risco (os trancamentos seguram a queda), ou {}.
+//   e o em uso de quem pode ter risco (os trancamentos seguram a queda), ou {};
+// - comRiscoFora: [{ id, ...lead }] dos leads com risco que não estão entre os
+//   clientes: o risco deles vai para null.
 // Devolve { estados: [{ leadId, doc }], voltas: [{ leadId, inicioFalta, voltouEm }],
 // riscos: [{ leadId, risco }], resumo }, só com o que muda. Cada volta vira a
 // linha "Voltou a treinar" da ficha; cada risco vira o lead.risco (null quando
 // some), com o `desde` do dia em que entrou no nível e o `calculadoEm` de hoje.
 export function planejarDia({
   clientes = [], estados = {}, professoresAtivos = new Set(), config, hojeDia, agora,
-  contaAnterior = null, inicioHistorico = null, ligados = null, contratos = {},
+  contaAnterior = null, inicioHistorico = null, ligados = null, contratos = {}, comRiscoFora = [],
 }) {
   const { marcos, janelaUrgenteDias, risco: configRisco } = normalizarConfigFaltosos(config);
   const e0 = diaValido(contaAnterior) && contaAnterior < hojeDia
@@ -93,12 +106,14 @@ export function planejarDia({
         novo = fecharComoEncerrado(atual, contaId);
         resumo.encerrados += 1;
       } else if (atual?.status === STATUS.RISCO) {
-        novo = fecharComoEncerrado(atual, contaId);
+        novo = { ...fecharComoEncerrado(atual, contaId), ultimoRiscoEm: hojeDia };
         resumo.riscosFechados += 1;
       }
       risco = null;
     } else if (ligados && !diaValido(lead.presenca?.ultimoDia) && !ligados.has(leadId)) {
       resumo.semVinculo += 1;
+      // Sem medida, o risco de antes não vale mais.
+      risco = null;
     } else {
       const ultima = ultimaPresencaDe(lead, atual, inicioHistorico);
       let inicio = aberto ? atual.inicioFalta : null;
@@ -135,6 +150,7 @@ export function planejarDia({
           querCancelarEm: novo?.querCancelarEm ?? null,
           // A tarefa de risco aberta fecha: a de falta toma o lugar dela.
           tarefa: novo?.tarefa?.tipo === TIPO_RISCO ? fecharTarefa(novo.tarefa, TAREFA.ENCERRADA) : (novo?.tarefa ?? null),
+          ...(novo?.status === STATUS.RISCO ? { ultimoRiscoEm: hojeDia } : {}),
         };
         inicio = ultima;
         resumo.abertos += 1;
@@ -158,13 +174,17 @@ export function planejarDia({
       risco = riscoDe({ lead, estado: novo, hojeDia, agora, config: configRisco, inicioHistorico, contratos: doContrato });
       const viraTarefa = Boolean(risco) && (risco.nivel === 'alto' || configRisco.tarefaMedio);
       if (novo?.status !== STATUS.FALTANDO) {
+        const recente = ultimoRiscoDe(novo);
+        const podeAbrir = !recente || diasEntre(recente, hojeDia) >= HISTERESE_DIAS;
         if (viraTarefa && novo?.status !== STATUS.RISCO) {
-          novo = { ...(novo || {}), ...campos, status: STATUS.RISCO, tarefa: tarefaDeRisco(hojeDia, contaId) };
-          resumo.riscosAbertos += 1;
+          if (podeAbrir) {
+            novo = { ...(novo || {}), ...campos, status: STATUS.RISCO, ultimoRiscoEm: hojeDia, tarefa: tarefaDeRisco(hojeDia, contaId) };
+            resumo.riscosAbertos += 1;
+          }
         } else if (viraTarefa) {
           novo = { ...novo, ...campos };
         } else if (novo?.status === STATUS.RISCO) {
-          novo = { ...novo, ...campos, status: STATUS.OK, tarefa: fecharTarefa(novo.tarefa, TAREFA.VOLTOU) };
+          novo = { ...novo, ...campos, status: STATUS.OK, ultimoRiscoEm: hojeDia, tarefa: fecharTarefa(novo.tarefa, TAREFA.VOLTOU) };
           resumo.riscosFechados += 1;
         }
       }
@@ -177,7 +197,7 @@ export function planejarDia({
         desde: anterior?.nivel === risco.nivel && diaValido(anterior.desde) ? anterior.desde : hojeDia,
         calculadoEm: hojeDia,
       };
-      if (!iguais(semCarimbo(gravar), semCarimbo(anterior))) riscos.push({ leadId, risco: gravar || null });
+      if (!iguais(essencial(gravar), essencial(anterior))) riscos.push({ leadId, risco: gravar || null });
     }
 
     if (novo?.status === STATUS.FALTANDO && !novo.professorId) resumo.semProfessor += 1;
@@ -191,6 +211,9 @@ export function planejarDia({
     if (novo && !iguais({ ...novo, ...carimbos }, atual)) {
       saida.push({ leadId, doc: { ...novo, ...carimbos, fonte: 'catraca', atualizadoNaContaDe: hojeDia } });
     }
+  }
+  for (const l of comRiscoFora || []) {
+    if (l?.id && !porId.has(l.id) && l.risco) riscos.push({ leadId: l.id, risco: null });
   }
   return { estados: saida, voltas, riscos, resumo };
 }
