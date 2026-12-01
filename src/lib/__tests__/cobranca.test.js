@@ -97,6 +97,12 @@ describe('a mensagem do Conversar', () => {
       .toBe('Oi, Paula! Tudo bem? Passando para lembrar das 2 cobranças (Reavaliação física), que somam R$ 138,00. A mais antiga venceu em 20/11. Posso te ajudar a acertar?');
   });
 
+  it('avulsas de descrições diferentes saem sem descrição', () => {
+    const duas = { ...avulsa, titulos: [{ descricao: 'Reavaliação física' }, { descricao: 'Camiseta' }], totalCentavos: 12900 };
+    expect(mensagemDeCobranca(duas, { primeiroNome: 'Paula' }))
+      .toBe('Oi, Paula! Tudo bem? Passando para lembrar das 2 cobranças, que somam R$ 129,00. A mais antiga venceu em 20/11. Posso te ajudar a acertar?');
+  });
+
   it('sem nome e sem plano, a frase continua inteira', () => {
     expect(mensagemDeCobranca(uma)).toBe('Oi! Tudo bem? Passando para lembrar da parcela de R$ 273,90, que venceu em 10/11. Posso te ajudar a acertar?');
   });
