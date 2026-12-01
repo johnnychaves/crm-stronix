@@ -376,6 +376,22 @@ describe('ações do gestor', () => {
     expect((await chamar('catraca-status', { versao: '1' }, { chave: r.corpo.key })).status).toBe(200);
   });
 
+  it('a chave nova começa sem o sinal da anterior e mantém a configuração', async () => {
+    comoGestor();
+    ctx.banco.semear('tenants/acad', tenant({
+      integrations: { catraca: {
+        keyHash, revokedAt: null, lastSeenAt: new Date('2026-11-30T14:00:00Z'), lastPassAt: new Date('2026-11-30T13:59:00Z'),
+        version: '0.1.0', formatChanged: true, unparsed: 9, usarFotoFacial: false,
+        funcionamento: { dias: [1], de: '06:00', ate: '22:00' }, contagens: { '2026-11-29': { pessoas: 3 } },
+      } },
+    }));
+    await gestor('catraca-generate');
+    expect(integracao()).toMatchObject({
+      lastSeenAt: null, lastPassAt: null, version: null, unparsed: 0, formatChanged: false,
+      usarFotoFacial: false, funcionamento: { dias: [1], de: '06:00', ate: '22:00' }, contagens: { '2026-11-29': { pessoas: 3 } },
+    });
+  });
+
   it('revogar para de aceitar a chave', async () => {
     comoGestor();
     expect((await gestor('catraca-revoke')).corpo).toEqual({ ok: true });

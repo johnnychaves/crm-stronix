@@ -280,7 +280,12 @@ async function handleGestor(req, res, acao) {
     if (acao === 'catraca-generate') {
       const { key, keyPrefix, keyHash } = generateCatracaKey();
       await ref.set({
-        integrations: { catraca: { keyHash, keyPrefix, revokedAt: null, createdAt: SERVER_TS(), createdBy: auth.uid } },
+        // O sinal da chave anterior sai, para a tela mostrar "Aguardando o
+        // programa" até ele usar a chave nova. A configuração e as contagens ficam.
+        integrations: { catraca: {
+          keyHash, keyPrefix, revokedAt: null, createdAt: SERVER_TS(), createdBy: auth.uid,
+          lastSeenAt: null, lastPassAt: null, version: null, unparsed: 0, formatChanged: false,
+        } },
       }, { merge: true });
       return res.status(200).json({ key, keyPrefix });
     }
