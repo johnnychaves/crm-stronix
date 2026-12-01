@@ -11,6 +11,7 @@ import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta } from './_catrac
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { generateCatracaKey } from './_catracaKey.js';
 import { lerConfigDaCatraca } from '../src/lib/catracaIntegration.js';
+import { handleFotos, handleRemoverFaciais } from './_catracaFotos.js';
 import { PATHS, LIMITES, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder, somarContagens, tenantRef } from './_catracaBase.js';
 
 const GESTOR = new Set(['catraca-generate', 'catraca-revoke', 'catraca-config', 'catraca-vincular']);
@@ -30,6 +31,8 @@ export async function handleCatraca(req, res) {
   if (acao === 'catraca-vinculos') return handleVinculos(req, res);
   if (acao === 'catraca-rotulos') return handleRotulos(req, res);
   if (acao === 'catraca-presencas') return handlePresencas(req, res);
+  if (acao === 'catraca-fotos') return handleFotos(req, res);
+  if (acao === 'catraca-remover-fotos-faciais') return handleRemoverFaciais(req, res);
   if (GESTOR.has(acao)) return handleGestor(req, res, acao);
   return res.status(400).json({ error: 'Ação inválida' });
 }
