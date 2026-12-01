@@ -30,23 +30,21 @@ import { PassoValor } from '../components/lancar/PassoValor.jsx';
 import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 
 // A gaveta de lançar contrato (matrícula e renovação), do Stronix 2.0: abre pela
-// direita, em passos, no desenho do Novo lead: Plano, Início, Valor e Parcelas. O passo
-// Responsável do gestor e a ligação nas telas (Tarefa 6) chegam depois; ainda não é
-// chamada por nenhuma tela.
+// direita, em passos, no desenho do Novo lead: Plano, Início, Valor, Responsável (só do
+// gestor) e Parcelas. Quem a abre é o LancarContrato (src/modals/LancarContrato.jsx), que
+// escolhe entre ela e o ContractModal pelo módulo.
 //
 // Props: as mesmas do ContractModal, para as telas trocarem um pelo outro sem mexer
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose`, `db`, `usersList` e `onDone({ stale })`.
 // Plano e contratos vêm de useGeneralConfig.
-const PASSOS_PRONTOS = ['plano', 'inicio', 'valor', 'responsavel', 'parcelas']; // passosDe dá o `responsavel` só ao gestor
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
 const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
 const DATAS_VAZIAS = { chave: '', datas: {} };
 
-// O estado único da gaveta. Os campos de valor, responsável e parcelas ainda não têm
-// passo: ficam aqui para as próximas tarefas só ligarem a tela. `dirty` (fechar pede
-// confirmação) hoje basta com o plano escolhido e cresce com essas tarefas.
+// O estado único da gaveta: o plano, o início, o desconto e os adicionais, o responsável e as
+// parcelas. `dirty` (fechar pede confirmação) olha o que a pessoa já escolheu.
 // `datasEditadas` guarda a chave do lançamento (chaveDoLancamento) junto das datas: se a
 // chave de agora for outra, no render se trata como `{}`, sem effect que acerte depois.
 // `adicionaisTirados`: ids que a pessoa tirou, para a renovação não repô-los ao trocar de
@@ -74,7 +72,7 @@ const BTN_SECUNDARIO =
 
 function LancarContratoGaveta({
   lead: liveLead, appUser, db, mode = 'matricula', currentContract: liveCurrentContract = null, renewedFromId: liveRenewedFromId = null,
-  // A equipe, para o gestor escolher o responsável pela venda (Tarefa 6).
+  // A equipe, para o gestor escolher o responsável pela venda.
   usersList = [], onClose, onDone,
 }) {
   const toast = useToast();
@@ -92,7 +90,7 @@ function LancarContratoGaveta({
   const g = useGravarLancamento({ onDone, toast });
   const isRenewal = mode === 'renovacao';
   const gestor = isGestor(appUser);
-  const passos = passosDe({ mode, gestor }).filter((p) => PASSOS_PRONTOS.includes(p));
+  const passos = passosDe({ gestor }); // o `responsavel` só existe para o gestor
 
   const [est, setEst] = useState(ESTADO_INICIAL);
   const set = (patch) => setEst((e) => ({ ...e, ...patch }));
@@ -222,7 +220,7 @@ function LancarContratoGaveta({
 
   // ---- fechar: com plano escolhido pede confirmação ----
   const lastFocus = useRef(null);
-  // Qualquer coisa escolhida conta; o responsável do gestor (Tarefa 6) entra aqui quando existir.
+  // Qualquer coisa escolhida conta: plano, desconto, adicional, parcelas ou responsável.
   const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto || est.responsavelId);
   const dismissDiscard = () => {
     setAskDiscard(false);

@@ -65,6 +65,16 @@ describe('useContagemAte', () => {
     expect(lido()).toBe('200');
   });
 
+  it('um quadro com o relógio antes do começo não passa do valor de partida', async () => {
+    prepara({ reduzido: false });
+    const lido = await renderiza(h(Mostra, { valor: 100 }));
+    await act(async () => { root.render(h(Mostra, { valor: 200 })); });
+    const atual = fila;
+    fila = [];
+    await act(async () => { atual.forEach((cb) => cb(agora - 50)); });
+    expect(Number(lido())).toBeGreaterThanOrEqual(100);
+  });
+
   it('o mesmo valor de novo não anima', async () => {
     prepara({ reduzido: false });
     await renderiza(h(Mostra, { valor: 100 }));

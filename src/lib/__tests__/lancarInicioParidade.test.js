@@ -43,6 +43,7 @@ const CENARIOS = [
   ['renovação, hoje (sobreposta)', renov(), 'hoje', null],
   ['renovação, outra data com lacuna', renov(), 'outra', '2026-12-20'],
   ['renovação a menos de dois dias do início do renovado', renov(), 'outra', '2026-09-13'],
+  ['renovação sem currentContract nem renewedFromId (Kanban e Meta)', { lead: leadDe(atual), mode: 'renovacao', contratos: [atual], plan: planos[1] }, null, null],
   ['contrato trancado', renov({ ...atual, status: 'trancado' }), null, null],
   ['contrato cancelado', renov({ ...atual, status: 'cancelado' }), null, null],
   ['contrato que ainda não começou', renov({ ...atual, startsAt: D(2026, 11, 1), endsAt: D(2027, 2, 1) }), null, null],

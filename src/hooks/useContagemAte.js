@@ -15,7 +15,7 @@ export function useContagemAte(valor, dur = 450) {
     const t0 = performance.now();
     let id;
     const passo = (t) => {
-      const f = Math.min(1, (t - t0) / dur);
+      const f = Math.min(1, Math.max(0, (t - t0) / dur));
       atual.current = f >= 1 ? valor : de + (valor - de) * (1 - (1 - f) ** 3);
       setMostrado(atual.current);
       if (f < 1) id = requestAnimationFrame(passo);

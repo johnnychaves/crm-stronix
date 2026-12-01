@@ -44,6 +44,7 @@ const CENARIOS = [
   { nome: 'renovação emendada', props: { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, contratos: [atual] },
   { nome: 'renovação sobreposta (início hoje, encurtando o atual)', props: { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, contratos: [atual], inicio: 'Hoje' },
   { nome: 'desconto no modo valor final, com adicional', props: { lead: leadNovo, mode: 'matricula' }, desconto: { modo: 'final', modal: '2000', gaveta: '200000' }, motivo: 'Retorno', adicional: { modal: '9,90', gaveta: '990' } },
+  { nome: 'renovação pelo caminho do Kanban e da Meta (sem currentContract nem renewedFromId)', props: { lead: leadCliente, mode: 'renovacao' }, contratos: [atual] },
   { nome: 'renovação com adicional pré-marcado do contrato anterior', props: { lead: leadCliente, mode: 'renovacao', currentContract: atualComAdicional, renewedFromId: 'c1abcdef' }, contratos: [atualComAdicional] },
 ];
 
