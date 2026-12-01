@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Financeiro da academia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Financeiro da academia (01/12/2026): contas a receber, vencidas e caixa do dia, e as
+   ações na parcela (trocar vencimento, renegociar, nova cobrança). Nomes e valores inventados. */
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:86ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{height:30px;padding:0 11px;border-radius:9px;font-size:12.5px}
+.btn.wa{background:#16a34a;border-color:#16a34a;color:#fff}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:18px 22px}
+.head h1{font:700 24px/1.1 'Space Grotesk',sans-serif}
+.head p{font-size:13px;color:var(--muted);margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600}
+.dark{background:#0E1A40;color:#fff;border-radius:20px;padding:22px 24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:14px}
+.dark small{display:block;font-size:12.5px;color:#a5b4d4}
+.dark b{display:block;font:700 28px/1.15 'Space Grotesk',sans-serif;margin-top:4px;font-variant-numeric:tabular-nums}
+.dark em{font-style:normal;font-size:12.5px;color:#c7d2ee}
+.dark .red b{color:#fda4af}.dark .green b{color:#6ee7b7}
+.tabs{display:flex;gap:24px;margin-top:18px;border-bottom:1px solid var(--line)}
+.tab{padding:11px 2px;font-size:14.5px;font-weight:600;color:var(--ink2);border-bottom:3px solid transparent}
+.tab.on{color:var(--ink);border-bottom-color:var(--blue)}
+.tab i{font-style:normal;font-size:12px;color:var(--muted);margin-left:5px}
+.lista{width:100%;border-collapse:collapse;font-size:13.5px}
+.lista th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--rule)}
+.lista td{padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.lista tr.atr td{background:rgba(244,63,94,.035)}
+.lista td.v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.lista th.v{text-align:right}
+.who{display:flex;align-items:center;gap:10px}
+.av{width:32px;height:32px;border-radius:50%;background:var(--blue50);color:var(--blue700);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.who b{display:block;font-weight:600}.who small{display:block;font-size:12px;color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.t-atr{background:rgba(244,63,94,.10);color:#BE123C}.t-vence{background:rgba(234,179,8,.18);color:#854D0E}.t-pago{background:rgba(16,185,129,.12);color:#047857}
+.dots{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.grp{font:700 13px/1 'Space Grotesk',sans-serif;color:var(--ink2);padding:16px 12px 8px;display:flex;justify-content:space-between}
+.grp span{font-family:Geist;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.side{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px}
+.caixa{padding:18px 20px}
+.caixa h3{font:700 16px/1.2 'Space Grotesk',sans-serif}
+.cx{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--rule);font-size:13.5px}
+.cx b{font-variant-numeric:tabular-nums}
+.cx.t{border-bottom:0;font-weight:700;font-size:15px}
+.bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--rule);margin:12px 0 4px}
+.bar i{display:block;height:100%}
+.fila{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;margin-top:16px}
+.agora{padding:22px 24px;border-left:5px solid #BE123C}
+.agora h2{font:700 22px/1.2 'Space Grotesk',sans-serif}
+.agora .frase{font-size:17px;margin-top:10px}
+.agora .frase b{color:#BE123C}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.dep{padding:6px 0}
+.dep .r{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--rule);font-size:13.5px}
+.dep .r:last-child{border-bottom:0}
+/* diálogos */
+.dlgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:6px}
+.dlg{background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(14,26,64,.14);display:flex;flex-direction:column}
+.dlg header{padding:18px 20px 12px;border-bottom:1px solid var(--rule)}
+.dlg header h3{font:700 18px/1.2 'Space Grotesk',sans-serif}
+.dlg header p{font-size:12.5px;color:var(--muted);margin-top:3px}
+.dlg .body{padding:14px 20px;display:flex;flex-direction:column;gap:12px;flex:1}
+.dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--rule)}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:5px}
+.inp{display:flex;align-items:center;height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:14px;background:#fff}
+.chk{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);font-size:13px}
+.chk.on{border-color:var(--blue);background:var(--blue50)}
+.chk i{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--faint);flex:none}
+.chk.on i{background:var(--blue);border-color:var(--blue)}
+.chk span{flex:1}.chk b{font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--ink2);background:var(--blue50);border-radius:9px;padding:8px 11px}
+.seg{display:flex;gap:6px}.seg span{flex:1;height:34px;border-radius:9px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:600}
+.seg span.on{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.menu{position:absolute;right:12px;top:40px;width:210px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgba(14,26,64,.14);padding:6px;z-index:2}
+.menu div{padding:8px 10px;border-radius:8px;font-size:13px}.menu div:first-child{background:var(--paper)}
+.menu hr{border:0;border-top:1px solid var(--rule);margin:4px 0}
+@media (max-width:900px){.dark{grid-template-columns:1fr 1fr}.side,.fila,.dlgs{grid-template-columns:1fr}}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Financeiro da academia</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const ini = (n) => n.split(' ').map((p) => p[0]).slice(0, 2).join('');
+const VENC = [
+  { n: 'Carla Menezes', c: 'Clube+ Flow · 3 de 10', venc: '10/11', d: 21, v: 273.9, k: 'Ana Souza' },
+  { n: 'Diego Ramos', c: 'Clube+ Start · 5 de 10', venc: '15/11', d: 16, v: 120.88, k: 'Bruno Lima' },
+  { n: 'Paula Teixeira', c: 'Reavaliação física (avulso)', venc: '20/11', d: 11, v: 69, k: 'Ana Souza' },
+  { n: 'Renato Alves', c: 'Clube+ Move · 2 de 10', venc: '25/11', d: 6, v: 218.9, k: 'Bruno Lima' },
+  { n: 'Júlia Castro', c: 'Clube+ Start · 8 de 10', venc: '28/11', d: 3, v: 120.88, k: 'Ana Souza' },
+];
+const AVENC = [
+  { g: 'Hoje, 01/12', r: [{ n: 'Marcos Pires', c: 'Clube+ Flow · 4 de 10', v: 273.9, k: 'Ana Souza' }, { n: 'Sofia Lemos', c: 'Clube+ Start · 2 de 10', v: 120.88, k: 'Bruno Lima' }] },
+  { g: 'Amanhã, 02/12', r: [{ n: 'Tiago Nunes', c: 'Clube+ Move · 6 de 10', v: 218.9, k: 'Ana Souza' }] },
+  { g: 'Esta semana', r: [{ n: 'Helena Prado', c: 'Clube+ Flow · 9 de 10', v: 273.9, k: 'Bruno Lima' }, { n: 'Otávio Reis', c: 'Clube+ Start · Entrada', v: 109, k: 'Ana Souza' }, { n: 'Lara Souto', c: 'Camiseta STRONIX (avulso)', v: 60, k: 'Ana Souza' }] },
+];
+const CAIXA = [['Pix', 1842.3, '#2B59FF'], ['Cartão de crédito', 2190.4, '#8B5CF6'], ['Cartão de débito', 486.2, '#06B6D4'], ['Dinheiro', 129, '#10B981']];
+const TOT = { receber: 48920.5, vencido: 803.56, venc: 5, hoje: CAIXA.reduce((s, c) => s + c[1], 0), semana: 1077.48 };
+
+let ver = 'A', aba = 'vencidas', menu = false;
+
+function head(sub) {
+  return `<div class="card head"><div><h1>Financeiro</h1><p>${sub}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill">Consultor: Equipe toda ▾</span><span class="pill">Forma: Todas ▾</span><button class="btn pri">+ Nova cobrança</button></div></div>`;
+}
+const linha = (p, atr) => `<tr class="${atr ? 'atr' : ''}" style="position:relative">
+  <td><div class="who"><span class="av">${ini(p.n)}</span><div><b>${p.n}</b><small>${p.c}</small></div></div></td>
+  <td>${atr ? `<span class="st t-atr">Venceu há ${p.d} dias</span><small class="mut" style="display:block;margin-top:3px">${p.venc}</small>` : '<span class="st t-vence">Em aberto</span>'}</td>
+  <td class="mut">${p.k}</td><td class="v">${brl(p.v)}</td>
+  <td style="text-align:right;white-space:nowrap"><button class="btn sm ${atr ? 'pri' : ''}">Receber</button> <button class="dots" data-menu>⋯</button></td></tr>`;
+
+function verA() {
+  const tabsH = [['vencidas', 'Vencidas', TOT.venc], ['receber', 'A receber', 6], ['caixa', 'Caixa do dia', '']]
+    .map(([id, t, n]) => `<a class="tab ${aba === id ? 'on' : ''}" data-aba="${id}" href="#">${t}${n !== '' ? `<i>${n}</i>` : ''}</a>`).join('');
+  let corpo;
+  if (aba === 'caixa') corpo = caixaCard(true);
+  else if (aba === 'vencidas') corpo = `<div class="card" style="margin-top:14px;overflow:hidden"><table class="lista"><thead><tr><th>Cliente</th><th>Situação</th><th>Vendeu</th><th class="v">Valor</th><th></th></tr></thead><tbody>${VENC.map((p) => linha(p, true)).join('')}</tbody></table>${menu ? menuH() : ''}</div>`;
+  else corpo = `<div class="card" style="margin-top:14px">${AVENC.map((g) => `<div class="grp">${g.g}<span>${brl(g.r.reduce((s, x) => s + x.v, 0))}</span></div><table class="lista"><tbody>${g.r.map((p) => linha(p, false)).join('')}</tbody></table>`).join('')}</div>`;
+  return `${head('Tudo o que a academia tem para receber, o que venceu e o que entrou hoje.')}
+    <div class="dark"><div><small>A receber</small><b>${brl(TOT.receber)}</b><em>em 412 parcelas</em></div>
+    <div class="red"><small>Vencido</small><b>${brl(TOT.vencido)}</b><em>${TOT.venc} clientes</em></div>
+    <div><small>Vence esta semana</small><b>${brl(TOT.semana)}</b><em>6 parcelas</em></div>
+    <div class="green"><small>Entrou hoje</small><b>${brl(TOT.hoje)}</b><em>14 recebimentos</em></div></div>
+    <div class="tabs">${tabsH}</div>${corpo}`;
+}
+function caixaCard(largo) {
+  const tot = TOT.hoje;
+  return `<div class="card caixa" style="margin-top:${largo ? 14 : 0}px"><div style="display:flex;justify-content:space-between;align-items:center"><h3>Caixa do dia</h3><span class="pill">‹ 01/12/2026 ›</span></div>
+    <div class="bar">${CAIXA.map((c) => `<i style="width:${(c[1] / tot) * 100}%;background:${c[2]}"></i>`).join('')}</div>
+    ${CAIXA.map((c) => `<div class="cx"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c[2]};margin-right:8px"></span>${c[0]}</span><b>${brl(c[1])}</b></div>`).join('')}
+    <div class="cx t"><span>Total</span><b>${brl(tot)}</b></div>
+    <p class="mut" style="font-size:12.5px;margin-top:6px">14 recebimentos · Ana Souza ${brl(2701.1)} · Bruno Lima ${brl(1946.8)}</p>
+    ${largo ? '<button class="btn sm" style="margin-top:10px">Ver os 14 recebimentos</button>' : ''}</div>`;
+}
+function verB() {
+  return `${head('O que vence, dia a dia. O caixa de hoje fica ao lado.')}
+    <div class="side"><div class="card" style="overflow:hidden">
+      <div class="grp" style="color:#BE123C">Vencidas<span>${brl(TOT.vencido)}</span></div>
+      <table class="lista"><tbody>${VENC.slice(0, 3).map((p) => linha(p, true)).join('')}</tbody></table>
+      <div style="padding:8px 12px"><button class="btn sm">Ver as 5 vencidas</button></div>
+      ${AVENC.map((g) => `<div class="grp">${g.g}<span>${brl(g.r.reduce((s, x) => s + x.v, 0))}</span></div><table class="lista"><tbody>${g.r.map((p) => linha(p, false)).join('')}</tbody></table>`).join('')}
+    </div><div style="display:flex;flex-direction:column;gap:16px">${caixaCard(false)}
+      <div class="card caixa"><h3>Para receber</h3><div class="cx"><span>Neste mês</span><b>${brl(9840.2)}</b></div><div class="cx"><span>Próximos 3 meses</span><b>${brl(29610.7)}</b></div><div class="cx t"><span>Tudo em aberto</span><b>${brl(TOT.receber)}</b></div></div>
+    </div></div>`;
+}
+function verC() {
+  const a = VENC[0];
+  return `${head('A cobrança como fila: um cliente de cada vez, do atraso mais antigo para o mais novo.')}
+    <div class="tabs"><a class="tab on" href="#">Cobrar<i>5</i></a><a class="tab" href="#">A receber</a><a class="tab" href="#">Caixa do dia</a></div>
+    <div class="fila"><div style="display:flex;flex-direction:column;gap:12px">
+      <div class="card agora"><small class="mut">Agora · 1 de 5</small><h2>${a.n}</h2>
+        <p class="frase">A parcela <b>venceu há ${a.d} dias</b>, ${brl(a.v)}.</p>
+        <p class="mut" style="margin-top:4px">${a.c} · venceu ${a.venc} · vendida por ${a.k}</p>
+        <div class="acts"><button class="btn wa">Conversar</button><button class="btn pri">Receber</button><button class="btn">Trocar vencimento</button><button class="btn">Renegociar</button><button class="btn">Pular</button></div></div>
+      <div class="card dep"><div class="grp">Depois<span>${brl(TOT.vencido - a.v)}</span></div>${VENC.slice(1).map((p) => `<div class="r"><span><b>${p.n}</b> <span class="mut">· há ${p.d} dias</span></span><b class="num">${brl(p.v)}</b></div>`).join('')}</div>
+    </div><div>${caixaCard(false)}</div></div>`;
+}
+function menuH() {
+  return `<div class="menu"><div>Receber</div><div>Trocar vencimento</div><div>Renegociar</div><hr><div>Abrir ficha</div><div style="color:#BE123C">Cancelar parcela</div></div>`;
+}
+function acoes() {
+  return `<p class="expl">As três ações nascem no menu ⋯ de cada parcela, aqui e na aba Financeiro da ficha. O Receber continua o de hoje.</p>
+  <div class="dlgs">
+   <div class="dlg"><header><h3>Trocar vencimento</h3><p>Carla Menezes · Clube+ Flow · 3 de 10, ${brl(273.9)}</p></header><div class="body">
+     <div><span class="lab">Vence hoje em</span><div class="inp mut">10/11/2026</div></div>
+     <div><span class="lab">Passa a vencer em</span><div class="inp">10/12/2026</div></div>
+     <div><span class="lab">Motivo</span><div class="inp">Cliente recebe o salário dia 10</div></div>
+     <p class="note">Fica na linha do tempo: "Vencimento da parcela 3 de 10 trocado de 10/11 para 10/12. Motivo: …"</p>
+   </div><footer><button class="btn">Cancelar</button><button class="btn pri">Trocar</button></footer></div>
+   <div class="dlg"><header><h3>Renegociar</h3><p>Diego Ramos · Clube+ Start</p></header><div class="body">
+     <span class="lab" style="margin:0">Parcelas que entram</span>
+     <div class="chk on"><i></i><span>5 de 10 · venceu 15/11</span><b>${brl(120.88)}</b></div>
+     <div class="chk on"><i></i><span>6 de 10 · vence 15/12</span><b>${brl(120.88)}</b></div>
+     <div class="chk"><i></i><span>7 de 10 · vence 15/01</span><b>${brl(120.88)}</b></div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><span class="lab">Novo total</span><div class="inp">${brl(241.76)}</div></div><div><span class="lab">Em quantas</span><div class="inp">3x de ${brl(80.59)}</div></div></div>
+     <div><span class="lab">Primeiro vencimento</span><div class="inp">05/12/2026</div></div>
+     <div><span class="lab">Motivo</span><div class="inp">Ficou desempregado em novembro</div></div>
+     <p class="note">As 2 parcelas escolhidas são canceladas como "Renegociada" e nascem 3 novas no mesmo contrato.</p>
+   </div><footer><button class="btn">Cancelar</button><button class="btn pri">Renegociar</button></footer></div>
+   <div class="dlg"><header><h3>Nova cobrança</h3><p>Paula Teixeira</p></header><div class="body">
+     <div><span class="lab">É de qual contrato?</span><div class="seg"><span>Clube+ Start atual</span><span class="on">Avulsa, sem contrato</span></div></div>
+     <div><span class="lab">Descrição</span><div class="inp">Reavaliação física</div></div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><span class="lab">Valor</span><div class="inp">${brl(69)}</div></div><div><span class="lab">Vencimento</span><div class="inp">01/12/2026</div></div></div>
+     <p class="note">A avulsa entra no caixa e na Receita da academia, mas não na meta nem na comissão de ninguém.</p>
+   </div><footer><button class="btn">Cancelar</button><button class="btn">Lançar</button><button class="btn pri">Lançar e receber</button></footer></div>
+  </div>`;
+}
+const EXPL = {
+  A: 'A · Painel e abas. A faixa escura dá os quatro números da academia, e as abas trocam entre Vencidas, A receber (agrupado por dia) e Caixa do dia. Clique nas abas e no ⋯ da primeira vencida.',
+  B: 'B · Agenda. Uma lista só, do atraso para o futuro, agrupada por dia. O caixa de hoje e os totais ficam numa coluna ao lado, sempre à vista.',
+  C: 'C · Fila de cobrança. No estilo da Meta diária: um cliente atrasado por vez, com Conversar, Receber, Trocar vencimento e Renegociar à mão. A receber e o caixa ficam em abas.',
+  X: 'Ações na parcela (iguais nas três opções).',
+};
+function render() {
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="vers">Opção: ${['A', 'B', 'C', 'X'].map((v) => `<button data-v="${v}" aria-pressed="${ver === v}">${v === 'X' ? 'Ações' : v}</button>`).join('')}</div>
+   <p class="expl">${EXPL[ver]}</p>${ver === 'A' ? verA() : ver === 'B' ? verB() : ver === 'C' ? verC() : acoes()}`;
+  app.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { ver = b.dataset.v; menu = false; render(); });
+  app.querySelectorAll('[data-aba]').forEach((b) => b.onclick = (e) => { e.preventDefault(); aba = b.dataset.aba; menu = false; render(); });
+  const m = app.querySelector('[data-menu]'); if (m) m.onclick = () => { menu = !menu; render(); };
+}
+render();
+</script></body></html>
