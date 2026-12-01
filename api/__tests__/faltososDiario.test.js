@@ -142,6 +142,40 @@ describe('a conta do dia', () => {
     });
   });
 
+  describe('corrida com quem grava no meio da conta', () => {
+    const FALTOSOS = 'artifacts/acad/public/data/stronix_faltosos';
+    // O plano muda o professor (p2 para o p1 do cadastro), e só isso.
+    const aberto = (inicio, tarefa) => ({
+      leadId: 'l1', status: 'faltando', inicioFalta: inicio, ultimaPresenca: inicio, professorId: 'p2',
+      urgente: false, contratoTerminaEm: null, tarefa: { marco: 7, status: 'pendente', inicioFalta: inicio, ...tarefa },
+    });
+    const config = { ultimaContaCatraca: '2026-12-01' };
+
+    it('a tarefa que o professor fecha no meio continua feita', async () => {
+      semearAcademia('acad', { lead: cliente(presenca('2026-11-20')), config, estado: aberto('2026-11-20') });
+      ctx.banco.depoisDeLer(FALTOSOS, () => {
+        ctx.banco.semear(A('acad', 'stronix_faltosos', 'l1'), aberto('2026-11-20', { status: 'feita', feitaPor: 'u-prof', resultado: 'respondeu' }));
+      });
+      await chamar();
+      expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({
+        professorId: 'p1', tarefa: { status: 'feita', feitaPor: 'u-prof', resultado: 'respondeu' },
+      });
+    });
+
+    it('a volta que a catraca grava no meio continua volta', async () => {
+      semearAcademia('acad', { lead: cliente(presenca('2026-11-10')), config, estado: aberto('2026-11-10', { marco: 14 }) });
+      ctx.banco.depoisDeLer(FALTOSOS, () => {
+        ctx.banco.semear(A('acad', 'stronix_leads', 'l1'), cliente(presenca('2026-12-02', ['2026-11-10', '2026-12-02'])));
+        ctx.banco.semear(A('acad', 'stronix_faltosos', 'l1'), {
+          ...aberto('2026-11-10', { marco: 14, status: 'voltou' }), status: 'voltou', voltouEm: '2026-12-02', ultimaPresenca: '2026-12-02',
+        });
+      });
+      await chamar();
+      expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({ status: 'voltou', voltouEm: '2026-12-02', tarefa: { status: 'voltou' } });
+      expect(ctx.banco.gravacoesEm(A('acad', 'stronix_faltosos', 'l1'))).toBe(0);
+    });
+  });
+
   it('sem ultimaContaCatraca, continua do último Faltantes importado', async () => {
     // Sem vir desde 10/11: o marco de 14 caiu em 24/11, depois do Faltantes de
     // 20/11. Com os 7 dias da primeira conta (E0 25/11), ele ficaria de fora.

@@ -21,7 +21,8 @@ import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 // teste compara.
 export const CONFIG_FALTOSOS = Object.freeze({ colecao: 'stronix_config', id: 'faltosos' });
 const PROFESSORES = 'stronix_professores';
-const LOTE = 400;
+// Transações de aluno que andam juntas, como as passagens da catraca.
+const GRUPO = 20;
 
 function autorizado(req) {
   const esperado = Buffer.from(`Bearer ${process.env.CRON_SECRET}`);
@@ -34,6 +35,32 @@ const comCatraca = (t) => Boolean(t?.integrations?.catraca?.keyHash) && !t.integ
 
 // O primeiro dia do histórico da catraca: a menor chave das contagens do dia.
 const inicioDoHistorico = (t) => Object.keys(t?.integrations?.catraca?.contagens || {}).filter(diaValido).sort()[0] || null;
+
+// Relê o estado e o lead, refaz a conta só deste aluno e grava o estado e,
+// quando ele voltou, a linha da ficha (mesmo id da catraca e da importação).
+// Não grava nada quando a conta, com o que está lá agora, não muda.
+function gravarAluno(tenantId, leadId, contexto) {
+  return adminDb.runTransaction(async (tx) => {
+    const estadoRef = colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId);
+    const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId);
+    const estadoSnap = await tx.get(estadoRef);
+    const leadSnap = await tx.get(leadRef);
+    const lead = leadSnap.exists && leadSnap.data().lifecycleBucket === 'cliente' ? { id: leadSnap.id, ...leadSnap.data() } : null;
+    const p = planejarDia({
+      ...contexto,
+      clientes: lead ? [lead] : [],
+      estados: estadoSnap.exists ? { [leadId]: estadoSnap.data() } : {},
+    });
+    const novo = p.estados.find((e) => e.leadId === leadId);
+    if (!novo) return;
+    tx.set(estadoRef, novo.doc);
+    const v = p.voltas.find((x) => x.leadId === leadId);
+    if (v && lead) {
+      const linha = linhaDaVolta({ lead, inicioFalta: v.inicioFalta, voltouEm: v.voltouEm, carimbo: admin.firestore.FieldValue.serverTimestamp() });
+      tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
+    }
+  });
+}
 
 async function contarAcademia(tenantId, tenant, agora) {
   const hojeDia = hojeEmBrasilia(agora);
@@ -53,9 +80,7 @@ async function contarAcademia(tenantId, tenant, agora) {
     ? config.ultimaContaCatraca
     : normalizarUltimaImportacao(config?.ultimaImportacao)?.dataFaltantes ?? null;
 
-  const plano = planejarDia({
-    clientes,
-    estados: Object.fromEntries(estadosSnap.docs.map((d) => [d.id, d.data()])),
+  const contexto = {
     professoresAtivos: new Set(profsSnap.docs.filter((d) => d.data().ativo !== false).map((d) => d.id)),
     config,
     hojeDia,
@@ -65,35 +90,21 @@ async function contarAcademia(tenantId, tenant, agora) {
     // Quem está ligado a um cliente da catraca: sem vínculo e sem presença, o
     // aluno não tem como ser medido e fica de fora.
     ligados: new Set(vinculosSnap.docs.map((d) => d.data().leadId).filter(Boolean)),
+  };
+  const plano = planejarDia({
+    ...contexto,
+    clientes,
+    estados: Object.fromEntries(estadosSnap.docs.map((d) => [d.id, d.data()])),
   });
 
-  // Um aluno por unidade, que nunca se parte entre lotes: o estado e, quando
-  // ele voltou, a linha da ficha, com o mesmo id da catraca e da importação.
-  const porId = new Map(clientes.map((l) => [l.id, l]));
-  const voltaDe = new Map(plano.voltas.map((v) => [v.leadId, v]));
-  const carimbo = admin.firestore.FieldValue.serverTimestamp();
-  const unidades = plano.estados.map(({ leadId, doc }) => {
-    const ops = [[colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId), doc]];
-    const v = voltaDe.get(leadId);
-    if (v) {
-      const linha = linhaDaVolta({ lead: porId.get(leadId), inicioFalta: v.inicioFalta, voltouEm: v.voltouEm, carimbo });
-      ops.push([colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados]);
-    }
-    return ops;
-  });
-  let lote = [];
-  const gravar = async () => {
-    if (!lote.length) return;
-    const b = adminDb.batch();
-    for (const [ref, dados] of lote) b.set(ref, dados);
-    await b.commit();
-    lote = [];
-  };
-  for (const ops of unidades) {
-    if (lote.length + ops.length > LOTE) await gravar();
-    lote.push(...ops);
+  // A leitura de cima é só para achar quem muda. Cada um desses grava numa
+  // transação que relê o estado e o lead e refaz a conta dele: o contato que o
+  // professor registrou ou a volta que a catraca gravou depois da leitura não
+  // são desfeitos.
+  const ids = plano.estados.map((e) => e.leadId);
+  for (let i = 0; i < ids.length; i += GRUPO) {
+    await Promise.all(ids.slice(i, i + GRUPO).map((leadId) => gravarAluno(tenantId, leadId, contexto)));
   }
-  await gravar();
   await configRef.set({ ultimaContaCatraca: hojeDia }, { merge: true });
   return plano.resumo;
 }
