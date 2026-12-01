@@ -3,7 +3,10 @@
 // 2026-11-29-financeiro-do-cliente, seção 4, lista A do mockup): os totais,
 // uma tabela por contrato, do mais novo para o mais antigo, as cores e notas de
 // cada situação, e o aviso quando não há parcela.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// A Nova cobrança importa a busca de cliente, que lê o Firestore.
+vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({ ReferrerPicker: () => null }));
 import { createElement as h } from 'react';
 import { renderToString } from 'react-dom/server';
 import { FinanceiroTab } from '../../components/profile/financeiro/FinanceiroTab.jsx';
@@ -80,11 +83,25 @@ describe('aba Financeiro', () => {
       expect(linha(html, 'Restante')).not.toContain('Ver recebimento');
     });
 
-    it('o menu de cancelar parcela é só do gestor', () => {
-      expect(render({ titulos, db: {}, lead, appUser: consultor })).not.toContain('Mais ações da parcela');
-      const html = render({ titulos, db: {}, lead, appUser: gestor });
+    it('o menu da parcela é de quem vende, só na parcela em aberto', () => {
+      const html = render({ titulos, db: {}, lead, appUser: consultor });
       expect(linha(html, '2 de 10')).toContain('Mais ações da parcela 2 de 10');
       expect(linha(html, 'Entrada')).not.toContain('Mais ações');
+      expect(render({ titulos })).not.toContain('Mais ações da parcela');
+    });
+
+    it('as avulsas ficam num bloco depois dos contratos, pela descrição', () => {
+      const avulsa = { id: 'a1', contratoId: null, ordem: 1, rotulo: 'Avulsa', descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-12-05', status: 'aberto' };
+      const html = render({ titulos: [...titulos, avulsa], db: {}, lead, appUser: consultor });
+      const t = texto(html);
+      expect(t.indexOf('Avulsas')).toBeGreaterThan(t.indexOf('Clube+ Flow'));
+      expect(linha(html, 'Reavaliação física')).toContain('Mais ações da parcela Reavaliação física');
+    });
+
+    it('Nova cobrança aparece com a ficha, também sem parcela', () => {
+      expect(render({ titulos, db: {}, lead, appUser: consultor })).toContain('Nova cobrança');
+      expect(render({ titulos: [], db: {}, lead, appUser: consultor })).toContain('Nova cobrança');
+      expect(render({ titulos })).not.toContain('Nova cobrança');
     });
 
     it('a paga em parte diz quanto entrou, e o restante vem logo depois da origem', () => {

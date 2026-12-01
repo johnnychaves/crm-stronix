@@ -1,25 +1,33 @@
 // A aba Financeiro da ficha (spec 2026-11-29-financeiro-do-cliente, seção 4;
-// mockup 2026-11-28-financeiro.html, tela 3, lista A): os totais no alto e uma
-// tabela por contrato que tem títulos, do mais novo para o mais antigo, com a
-// ação de cada parcela. Receber na aberta e na vencida, Ver recebimento na paga
-// e, para o gestor, o menu com o Cancelar parcela. A conta mora em
-// src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
+// mockup 2026-11-28-financeiro.html, tela 3, lista A; e spec
+// 2026-12-01-financeiro-contas-a-receber, "As janelas"): os totais no alto, o
+// botão Nova cobrança, uma tabela por contrato que tem títulos, do mais novo
+// para o mais antigo, e as avulsas num bloco no fim. Receber na aberta e na
+// vencida, Ver recebimento na paga e o menu ⋯ na aberta, com Trocar vencimento,
+// Renegociar (só no contrato) e, para o gestor, Cancelar parcela. A conta mora
+// em src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
 import { useRef, useState } from 'react';
-import { MoreHorizontal, XCircle } from 'lucide-react';
+import { CalendarClock, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { isGestor } from '../../../lib/acesso.js';
 import { getSafeDateOrNull, fromDateInputValue } from '../../../lib/dates.js';
+import { comNomeNaTela } from '../../../lib/financeiro/cobranca.js';
 import { diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu.jsx';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../ui/dropdown-menu.jsx';
 import { ReceberTitulosModal } from '../../../modals/ReceberTitulosModal.jsx';
 import { VerRecebimentoModal } from '../../../modals/VerRecebimentoModal.jsx';
 import { CancelarTituloModal } from '../../../modals/CancelarTituloModal.jsx';
+import { TrocarVencimentoModal } from '../../../modals/TrocarVencimentoModal.jsx';
+import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
+import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
 const ddmm = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || '';
 const ddmmaaaa = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR') || '';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+// A avulsa aparece pela descrição.
+const nomeDaLinha = (t) => (t.contratoId ? t.rotulo : t.descricao || t.rotulo);
 
 const SITUACAO = {
   aberto: { texto: 'Em aberto', classe: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' },
@@ -62,9 +70,9 @@ function Total({ titulo, valor, linha, tom }) {
   );
 }
 
-// O menu da linha em aberto, só do gestor. O Cancelar parcela abre depois de o
-// menu fechar e devolver o foco ao botão (o MoreActionsMenu explica por quê).
-function MenuDoGestor({ rotulo, onCancelar }) {
+// O menu da linha em aberto, de quem vende. A janela abre depois de o menu
+// fechar e devolver o foco ao botão (o MoreActionsMenu explica por quê).
+function MenuDaParcela({ rotulo, gestor, podeRenegociar, onTrocar, onRenegociar, onCancelar }) {
   const depois = useRef(null);
   return (
     <DropdownMenu>
@@ -77,18 +85,97 @@ function MenuDoGestor({ rotulo, onCancelar }) {
       <DropdownMenuContent
         align="end"
         sideOffset={6}
-        className="w-48 rounded-xl"
+        className="w-52 rounded-xl"
         onCloseAutoFocus={() => {
           const run = depois.current;
           depois.current = null;
           if (run) setTimeout(run, 0);
         }}
       >
-        <DropdownMenuItem onSelect={() => { depois.current = onCancelar; }} className="cursor-pointer text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">
-          <XCircle className="size-4 text-rose-600 dark:text-rose-300" aria-hidden="true" /> Cancelar parcela
+        <DropdownMenuItem onSelect={() => { depois.current = onTrocar; }} className="cursor-pointer">
+          <CalendarClock className="size-4" aria-hidden="true" /> Trocar vencimento
         </DropdownMenuItem>
+        {podeRenegociar && (
+          <DropdownMenuItem onSelect={() => { depois.current = onRenegociar; }} className="cursor-pointer">
+            <Repeat className="size-4" aria-hidden="true" /> Renegociar
+          </DropdownMenuItem>
+        )}
+        {gestor && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => { depois.current = onCancelar; }} className="cursor-pointer text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">
+              <XCircle className="size-4 text-rose-600 dark:text-rose-300" aria-hidden="true" /> Cancelar parcela
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function TabelaDeTitulos({ lista, hoje, comAcoes, gestor, primeiraColuna, registrar, abrir }) {
+  return (
+    <div className="mt-2.5 overflow-x-auto overscroll-x-contain">
+      <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+        <thead>
+          <tr className="text-left text-[12px] text-muted-foreground">
+            <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">{primeiraColuna}</th>
+            <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Vencimento</th>
+            <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Valor</th>
+            <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Situação</th>
+            {comAcoes && <th scope="col" className="border-b border-border px-2.5 py-2"><span className="sr-only">Ação</span></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {lista.map((t) => {
+            const s = situacaoDoTitulo(t, hoje);
+            const nota = notaDe(t, s, hoje);
+            const devendo = s === 'aberto' || s === 'vencido';
+            const nome = nomeDaLinha(t);
+            return (
+              <tr key={t.id} data-situacao={s} className={cn('border-b border-border last:border-b-0', s === 'vencido' && 'bg-rose-500/[0.04]')}>
+                <td className="px-2.5 py-[11px] font-medium">{nome}</td>
+                <td className="num px-2.5 py-[11px]">{ddmmaaaa(t.vencimento)}</td>
+                <td className="num px-2.5 py-[11px]">{brl(t.valorCentavos)}</td>
+                <td className="px-2.5 py-[11px]">
+                  <span className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', SITUACAO[s].classe)}>
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                    {SITUACAO[s].texto}
+                  </span>
+                  {nota && <span className="ml-2 text-[12.5px] text-muted-foreground">{nota}</span>}
+                </td>
+                {comAcoes && (
+                  <td className="px-2.5 py-[7px] text-right">
+                    <div ref={registrar(t.id)} tabIndex={-1} data-acao-titulo={t.id} className="inline-flex items-center justify-end gap-1 rounded-lg outline-none">
+                      {devendo && (
+                        <button type="button" onClick={() => abrir('receber', t.id)} className={s === 'vencido' ? BOTAO_CHEIO : BOTAO_CONTORNO}>
+                          Receber<span className="sr-only"> a parcela {nome}</span>
+                        </button>
+                      )}
+                      {devendo && (
+                        <MenuDaParcela
+                          rotulo={nome}
+                          gestor={gestor}
+                          podeRenegociar={Boolean(t.contratoId)}
+                          onTrocar={() => abrir('trocar', t.id)}
+                          onRenegociar={() => abrir('renegociar', t.id)}
+                          onCancelar={() => abrir('cancelar', t.id)}
+                        />
+                      )}
+                      {s === 'pago' && (
+                        <button type="button" onClick={() => abrir('ver', t.id)} className={BOTAO_FANTASMA}>
+                          Ver recebimento<span className="sr-only"> da parcela {nome}</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -96,46 +183,80 @@ function MenuDoGestor({ rotulo, onCancelar }) {
 // (leadContracts), de onde saem o plano, o valor, a data da venda e o limite
 // do cartão. Sem `db`, a aba fica só de leitura.
 export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appUser = null, agora = new Date() }) {
-  // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar', id }.
+  // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar' | 'trocar' | 'renegociar' | 'nova', id }.
   const [acao, setAcao] = useState(null);
   const celulas = useRef(new Map());
+  const novaRef = useRef(null);
 
   if (titulos == null) return <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as parcelas…</p>;
+
+  const hoje = hojeEmBrasilia(agora);
+  const gestor = isGestor(appUser);
+  const comAcoes = Boolean(db && lead);
+  const contratoDe = (id) => (contratos || []).find((c) => c.id === id) || null;
+  const abrir = (tipo, id = null) => setAcao({ tipo, id });
+  const registrar = (id) => (el) => { if (el) celulas.current.set(id, el); else celulas.current.delete(id); };
+  // O pop-up não tem gatilho próprio: fechado, o foco volta à célula de ação da
+  // linha (ou ao Nova cobrança), que continua na tela quando o botão dela troca.
+  const fechar = () => {
+    const id = acao?.id;
+    setAcao(null);
+    setTimeout(() => (id ? celulas.current.get(id) : novaRef.current)?.focus(), 0);
+  };
+  const aberto = acao?.id ? titulos.find((t) => t.id === acao.id) || null : null;
+  const base = { db, lead, appUser, onClose: fechar, onDone: fechar };
+  const props = aberto ? { ...base, titulo: aberto, contrato: contratoDe(aberto.contratoId) } : null;
+  const emAbertoDoMesmo = aberto ? titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId) : [];
+
+  const botaoNova = comAcoes && (
+    <div className="flex justify-end">
+      <button ref={novaRef} type="button" onClick={() => abrir('nova')} className={BOTAO_CONTORNO}>
+        <Plus size={14} aria-hidden="true" className="mr-1" />Nova cobrança
+      </button>
+    </div>
+  );
+  const janelas = (
+    <>
+      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
+      {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulos={titulos} />}
+      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} />}
+      {acao?.tipo === 'trocar' && aberto && <TrocarVencimentoModal {...props} agora={agora} />}
+      {acao?.tipo === 'renegociar' && aberto && (
+        <RenegociarModal {...base} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
+      )}
+      {acao?.tipo === 'nova' && <NovaCobrancaModal {...base} contratos={contratos} agora={agora} />}
+    </>
+  );
+
   if (titulos.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center text-[13.5px] text-muted-foreground">
-        Nenhuma parcela lançada. As vendas feitas antes do Financeiro não aparecem aqui.
+      <div className="flex flex-col gap-3.5">
+        {botaoNova}
+        <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center text-[13.5px] text-muted-foreground">
+          Nenhuma parcela lançada. As vendas feitas antes do Financeiro não aparecem aqui.
+        </div>
+        {janelas}
       </div>
     );
   }
-  const hoje = hojeEmBrasilia(agora);
+
   const tot = totaisDoCliente(titulos, hoje);
-  const gestor = isGestor(appUser);
-  const comAcoes = Boolean(db && lead);
   const porContrato = new Map();
+  const avulsas = [];
   for (const t of titulos) {
+    if (!t.contratoId) { avulsas.push(t); continue; }
     if (!porContrato.has(t.contratoId)) porContrato.set(t.contratoId, []);
     porContrato.get(t.contratoId).push(t);
   }
-  const contratoDe = (id) => (contratos || []).find((c) => c.id === id) || null;
   const vendaDe = (id) => getSafeDateOrNull(contratoDe(id)?.createdAt) || getSafeDateOrNull(contratoDe(id)?.startsAt);
   const grupos = [...porContrato.entries()]
     .map(([id, lista]) => ({ id, contrato: contratoDe(id), venda: vendaDe(id), lista: lista.slice().sort(emOrdem) }))
     .sort((a, b) => (b.venda?.getTime() || 0) - (a.venda?.getTime() || 0));
-
-  const aberto = acao ? titulos.find((t) => t.id === acao.id) || null : null;
-  // O pop-up não tem gatilho próprio: fechado, o foco volta à célula de ação da
-  // linha, que continua na tela quando o botão dela troca (Receber vira Ver
-  // recebimento).
-  const fechar = () => {
-    const id = acao?.id;
-    setAcao(null);
-    setTimeout(() => celulas.current.get(id)?.focus(), 0);
-  };
-  const props = aberto ? { db, lead, appUser, titulo: aberto, contrato: contratoDe(aberto.contratoId), onClose: fechar, onDone: fechar } : null;
+  const tabela = { hoje, comAcoes, gestor, registrar, abrir };
 
   return (
     <div className="flex flex-col gap-3.5">
+      {botaoNova}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Total titulo="Em aberto" valor={brl(tot.aberto.centavos)} linha={plural(tot.aberto.qtd, 'parcela', 'parcelas')} />
         <Total
@@ -158,69 +279,22 @@ export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appU
               </h3>
               {g.venda && <span className="text-[12.5px] text-muted-foreground">Vendido em {g.venda.toLocaleDateString('pt-BR')}</span>}
             </div>
-            <div className="mt-2.5 overflow-x-auto overscroll-x-contain">
-              <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
-                <thead>
-                  <tr className="text-left text-[12px] text-muted-foreground">
-                    <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Parcela</th>
-                    <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Vencimento</th>
-                    <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Valor</th>
-                    <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Situação</th>
-                    {comAcoes && <th scope="col" className="border-b border-border px-2.5 py-2"><span className="sr-only">Ação</span></th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {g.lista.map((t) => {
-                    const s = situacaoDoTitulo(t, hoje);
-                    const nota = notaDe(t, s, hoje);
-                    const devendo = s === 'aberto' || s === 'vencido';
-                    return (
-                      <tr key={t.id} data-situacao={s} className={cn('border-b border-border last:border-b-0', s === 'vencido' && 'bg-rose-500/[0.04]')}>
-                        <td className="px-2.5 py-[11px] font-medium">{t.rotulo}</td>
-                        <td className="num px-2.5 py-[11px]">{ddmmaaaa(t.vencimento)}</td>
-                        <td className="num px-2.5 py-[11px]">{brl(t.valorCentavos)}</td>
-                        <td className="px-2.5 py-[11px]">
-                          <span className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', SITUACAO[s].classe)}>
-                            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                            {SITUACAO[s].texto}
-                          </span>
-                          {nota && <span className="ml-2 text-[12.5px] text-muted-foreground">{nota}</span>}
-                        </td>
-                        {comAcoes && (
-                          <td className="px-2.5 py-[7px] text-right">
-                            <div
-                              ref={(el) => { if (el) celulas.current.set(t.id, el); else celulas.current.delete(t.id); }}
-                              tabIndex={-1}
-                              data-acao-titulo={t.id}
-                              className="inline-flex items-center justify-end gap-1 rounded-lg outline-none"
-                            >
-                              {devendo && (
-                                <button type="button" onClick={() => setAcao({ tipo: 'receber', id: t.id })} className={s === 'vencido' ? BOTAO_CHEIO : BOTAO_CONTORNO}>
-                                  Receber<span className="sr-only"> a parcela {t.rotulo}</span>
-                                </button>
-                              )}
-                              {devendo && gestor && <MenuDoGestor rotulo={t.rotulo} onCancelar={() => setAcao({ tipo: 'cancelar', id: t.id })} />}
-                              {s === 'pago' && (
-                                <button type="button" onClick={() => setAcao({ tipo: 'ver', id: t.id })} className={BOTAO_FANTASMA}>
-                                  Ver recebimento<span className="sr-only"> da parcela {t.rotulo}</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <TabelaDeTitulos lista={g.lista} primeiraColuna="Parcela" {...tabela} />
           </section>
         );
       })}
 
-      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulos={titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId)} />}
-      {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulos={titulos} />}
-      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} />}
+      {avulsas.length > 0 && (
+        <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-card">
+          <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+            <h3 className="font-display text-[16px] font-bold leading-tight">Avulsas</h3>
+            <span className="text-[12.5px] text-muted-foreground">Cobranças sem contrato</span>
+          </div>
+          <TabelaDeTitulos lista={avulsas.slice().sort(emOrdem)} primeiraColuna="Cobrança" {...tabela} />
+        </section>
+      )}
+
+      {janelas}
     </div>
   );
 }

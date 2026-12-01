@@ -13,7 +13,11 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   receberTitulos: vi.fn(async () => {}),
   desfazerRecebimento: vi.fn(async () => {}),
   cancelarTitulo: vi.fn(async () => {}),
+  trocarVencimento: vi.fn(async () => {}),
+  renegociar: vi.fn(async () => ({})),
+  lancarCobranca: vi.fn(async () => ({})),
 }));
+vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({ ReferrerPicker: () => null }));
 const { desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
 const { FinanceiroTab } = await import('../../components/profile/financeiro/FinanceiroTab.jsx');
 
@@ -136,5 +140,64 @@ describe('ações da aba Financeiro', () => {
     await escrever('Lançada por engano');
     await clicar(botao('Cancelar parcela', dialogo()));
     expect(cancelarTitulo.mock.calls[0][0]).toMatchObject({ titulo: { id: 't2' }, motivo: 'Lançada por engano' });
+  });
+
+  const abrirMenu = async (rotulo) => {
+    const gatilho = document.body.querySelector(`[aria-label="Mais ações da parcela ${rotulo}"]`);
+    await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  };
+  const itens = () => [...document.body.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim());
+  const item = (texto) => [...document.body.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.trim() === texto);
+
+  it('o consultor tem Trocar vencimento e Renegociar, e o gestor também o Cancelar parcela', async () => {
+    await montar(consultor);
+    await abrirMenu('1 de 10');
+    expect(itens()).toEqual(['Trocar vencimento', 'Renegociar']);
+    await act(async () => { root?.unmount(); });
+    document.body.innerHTML = '';
+    await montar(gestor);
+    await abrirMenu('1 de 10');
+    expect(itens()).toEqual(['Trocar vencimento', 'Renegociar', 'Cancelar parcela']);
+  });
+
+  it('Trocar vencimento abre a janela da parcela', async () => {
+    await montar(consultor);
+    await abrirMenu('1 de 10');
+    await clicar(item('Trocar vencimento'));
+    await esperar();
+    expect(dialogo().textContent).toContain('Trocar vencimento');
+    expect(dialogo().textContent).toContain('10/12/2026');
+  });
+
+  it('Renegociar abre com a parcela clicada marcada e as outras em aberto do contrato', async () => {
+    await montar(consultor);
+    await abrirMenu('1 de 10');
+    await clicar(item('Renegociar'));
+    await esperar();
+    expect(dialogo().textContent).toContain('Clube+ Flow');
+    const caixa = (rotulo) => {
+      const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim().startsWith(rotulo));
+      return l ? document.getElementById(l.htmlFor) : null;
+    };
+    expect(caixa('Parcela 1 de 10').getAttribute('aria-checked')).toBe('true');
+    expect(caixa('Restante').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('a avulsa não tem Renegociar', async () => {
+    const avulsa = { id: 'a1', contratoId: null, ordem: 1, rotulo: 'Avulsa', descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-12-01', status: 'aberto' };
+    await montar(consultor, [pago, restante, aberta, avulsa]);
+    expect(document.body.textContent).toContain('Avulsas');
+    await abrirMenu('Reavaliação física');
+    expect(itens()).toEqual(['Trocar vencimento']);
+  });
+
+  it('Nova cobrança abre a janela com o cliente da ficha e devolve o foco ao botão', async () => {
+    await montar(consultor);
+    await clicar(botao('Nova cobrança'));
+    expect(dialogo().textContent).toContain('Nova cobrança');
+    expect(dialogo().textContent).toContain('Mariana Souza');
+    await clicar(botao('Cancelar', dialogo()));
+    await esperar();
+    expect(document.activeElement?.textContent.trim()).toBe('Nova cobrança');
   });
 });
