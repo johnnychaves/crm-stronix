@@ -46,3 +46,20 @@ export function lerClientesDoBanco(db, hoje) {
     .map((r) => ({ idCliente: Number(r.id), nome: r.nome ?? '', cpf: r.cpf ?? '', ativo: ativos.has(Number(r.id)) }))
     .filter((c) => Number.isInteger(c.idCliente) && c.idCliente >= 1 && c.idCliente <= MAIOR_ID);
 }
+
+// Os endereços das fotos: a de perfil (CLIENTES.URLIMAGEM) e a do cadastro
+// facial ativa mais recente (a de maior rowid em CLIENTEFACIAL). Só quem tem
+// alguma das duas entra no mapa.
+export function lerFotosDoBanco(db) {
+  const fotos = new Map();
+  const de = (id) => {
+    if (!fotos.has(id)) fotos.set(id, { perfil: null, facial: null });
+    return fotos.get(id);
+  };
+  for (const r of db.prepare("select IDCLIENTE as id, URLIMAGEM as url from CLIENTES where coalesce(URLIMAGEM, '') <> ''").all()) {
+    de(Number(r.id)).perfil = r.url;
+  }
+  const faciais = "select IDCLIENTE as id, URLIMAGEM as url from CLIENTEFACIAL where INATIVO = 0 and coalesce(URLIMAGEM, '') <> '' order by rowid";
+  for (const r of db.prepare(faciais).all()) de(Number(r.id)).facial = r.url;
+  return fotos;
+}

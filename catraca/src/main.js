@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { isSea } from 'node:sea';
 import { lerConfig } from './config.js';
 import { criarApi } from './api.js';
-import { comBanco, lerClientesDoBanco } from './banco.js';
+import { comBanco, lerClientesDoBanco, lerFotosDoBanco } from './banco.js';
 import { criarAgente } from './agente.js';
 import { criarLog } from './log.js';
 import { pegarTrava } from './trava.js';
@@ -82,6 +82,7 @@ async function rodarComTrava(args, pasta, log) {
     pasta,
     api: criarApi(config),
     lerClientes: (hoje) => comBanco(config.banco, (db) => lerClientesDoBanco(db, hoje)),
+    lerFotos: () => comBanco(config.banco, lerFotosDoBanco),
     log,
   });
 

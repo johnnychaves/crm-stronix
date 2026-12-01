@@ -17,6 +17,7 @@ import { carregarEstado, salvarEstado } from './estado.js';
 import { gravarFila, juntarPassagens, lerFila } from './fila.js';
 import { hashDoCpf, hashDoNome } from './vinculo.js';
 import { esperaDepois } from './api.js';
+import { FOTOS_MS, LOTE_FOTOS, MAX_LOTES_POR_RODADA, PAUSA_ENTRE_LOTES_MS, esquecerFaciais, fotosParaEnviar } from './fotos.js';
 import { VERSAO } from './versao.js';
 
 export const LOTE_PASSAGENS = 500;
@@ -39,10 +40,14 @@ export const limparNome = (nome) => String(nome ?? '')
 
 const marcaDaChave = (chave) => createHash('sha256').update(chave).digest('hex').slice(0, 16);
 
-export function criarAgente({ config, pasta, api, lerClientes, agora = () => new Date(), log = () => {} }) {
+export function criarAgente({
+  config, pasta, api, lerClientes, lerFotos = null, agora = () => new Date(), log = () => {},
+  dormir = (ms) => new Promise((ok) => { setTimeout(ok, ms); }),
+}) {
   const caminhos = { estado: join(pasta, 'estado.json'), fila: join(pasta, 'fila.jsonl') };
   const espera = { ate: 0, tentativas: 0 };
   let statusEm = 0;
+  let fotosEm = 0;
   let bancoFalhouEm = 0;
   let rotulosAte = 0;
   const erroLido = new Set();
@@ -174,7 +179,13 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     const { vinculados = [], semVinculo = [], conflitos = [] } = r.corpo;
     log(`vínculos: ${vinculados.length} ligados, ${semVinculo.length} sem vínculo, ${conflitos.length} em conflito`);
     // Os vínculos já valem: os nomes vão à parte e, se falharem, não os reenviam.
-    return { ...estado, vinculosEm: hoje, chaveMarca: marca, vinculados, semVinculo, rotulosEm: semVinculo.length ? null : hoje };
+    // Com a chave nova, as fotos recomeçam do zero (o servidor pula as iguais
+    // pelo endereço, então nada é baixado de novo à toa).
+    const trocouChave = Boolean(estado.chaveMarca) && estado.chaveMarca !== marca;
+    return {
+      ...estado, vinculosEm: hoje, chaveMarca: marca, vinculados, semVinculo, rotulosEm: semVinculo.length ? null : hoje,
+      fotos: trocouChave ? {} : estado.fotos,
+    };
   }
 
   // Manda o nome de quem ficou sem vínculo, uma vez por dia de vínculos. A falha
@@ -242,7 +253,51 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
       log(`sinal de vida recusado (${r.tipo}, ${r.status})`);
       return estado;
     }
-    return { ...estado, usarFotoFacial: r.corpo.usarFotoFacial !== false };
+    const usarFotoFacial = r.corpo.usarFotoFacial !== false;
+    if (usarFotoFacial === estado.usarFotoFacial) return estado;
+    // A chave mudou: as faciais já enviadas voltam a ser avaliadas (desligada,
+    // a de perfil passa na frente quando existir; ligada, as faciais voltam).
+    fotosEm = 0;
+    return { ...estado, usarFotoFacial, fotos: esquecerFaciais(estado.fotos) };
+  }
+
+  // A cada 30 minutos, as fotos de quem está ligado e mudou, em lotes de 10 com
+  // uma pausa entre eles, e no máximo 60 lotes por rodada (o limite do servidor
+  // é de 300 pedidos de foto por hora). O que falhou no download volta na
+  // rodada seguinte; o resto fica marcado como enviado.
+  async function enviarFotos(estado) {
+    if (!lerFotos || !estado.vinculosEm || !estado.vinculados.length || emEspera()) return estado;
+    const agoraMs = agora().getTime();
+    if (agoraMs - fotosEm < FOTOS_MS) return estado;
+    fotosEm = agoraMs;
+    let fotos;
+    try {
+      fotos = lerFotos();
+    } catch (e) {
+      log(`não deu para ler as fotos no banco da Next Fit (${e.code || e.message})`);
+      return estado;
+    }
+    const lista = fotosParaEnviar({ fotos, vinculados: estado.vinculados, enviadas: estado.fotos, usarFotoFacial: estado.usarFotoFacial });
+    const enviadas = { ...estado.fotos };
+    let gravadas = 0;
+    for (let i = 0, lotes = 0; i < lista.length && lotes < MAX_LOTES_POR_RODADA; i += LOTE_FOTOS, lotes += 1) {
+      if (lotes > 0) await dormir(PAUSA_ENTRE_LOTES_MS);
+      const lote = lista.slice(i, i + LOTE_FOTOS);
+      const r = await api('catraca-fotos', { fotos: lote });
+      if (!r.ok) {
+        if (r.tipo !== 'pedido') falhou(r);
+        break;
+      }
+      const porId = new Map(lote.map((f) => [f.idCliente, f]));
+      for (const res of r.corpo.resultados || []) {
+        if (res.resultado === 'falhou' || !porId.has(res.idCliente)) continue;
+        const { url, origem } = porId.get(res.idCliente);
+        enviadas[res.idCliente] = { url, origem };
+        if (res.resultado === 'gravada') gravadas += 1;
+      }
+    }
+    if (lista.length) log(`fotos: ${lista.length} para enviar, ${gravadas} gravadas`);
+    return { ...estado, fotos: enviadas };
   }
 
   async function ciclo() {
@@ -270,6 +325,8 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     if (estado.vinculosEm) await enviarFila(fila);
     estado = await enviarRotulos(estado);
     salvarEstado(caminhos.estado, estado);
+    estado = await enviarFotos(estado);
+    salvarEstado(caminhos.estado, estado);
     return lido.resumo;
   }
 
@@ -284,6 +341,15 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     } catch (e) {
       clientes = { erro: e.code || e.message };
     }
+    let fotos = null;
+    if (lerFotos) {
+      try {
+        const lista = [...lerFotos().values()];
+        fotos = { comPerfil: lista.filter((f) => f.perfil).length, soFacial: lista.filter((f) => !f.perfil && f.facial).length };
+      } catch (e) {
+        fotos = { erro: e.code || e.message };
+      }
+    }
     return {
       arquivos: lido.resumo.arquivos,
       blocos: lido.resumo.blocos,
@@ -292,6 +358,7 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
       passagens: lido.passagens.length,
       porDia: lido.resumo.porDia,
       clientes,
+      fotos,
       pedidos: Math.ceil(lido.passagens.length / LOTE_PASSAGENS),
     };
   }
