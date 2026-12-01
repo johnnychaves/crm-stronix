@@ -25,11 +25,13 @@ export const renewedAlreadyText = (renewal) => {
 };
 
 // `modo`: 'emendar' | 'hoje' | 'outra', ou null para o padrão (emendar, quando há
-// contrato vigente a emendar; senão hoje). `dataCustom`: texto AAAA-MM-DD do campo
+// contrato vigente a emendar; senão hoje). `value` e `adicionais` são os do ContractModal
+// (o plano com o desconto e as linhas dos adicionais), para a prévia do encurtamento passar o
+// mesmo que a gravação. `dataCustom`: texto AAAA-MM-DD do campo
 // "Outra data", ou null para o padrão.
 export function inicioDoLancamento({
   lead, mode = 'matricula', currentContract = null, renewedFromId = null, contratos = [], plan = null,
-  modo = null, dataCustom = null, appUser = null, agora = new Date(),
+  modo = null, dataCustom = null, appUser = null, agora = new Date(), value = null, adicionais = [],
 } = {}) {
   const isRenewal = mode === 'renovacao';
   // O documento do contrato atual: a ficha passa, e a Meta Diária e o Kanban não.
@@ -57,7 +59,7 @@ export function inicioDoLancamento({
   // O que a gravação faz com o contrato atual, pela própria função que grava (é ela
   // que diz se ele é encurtado e até quando).
   const previewFor = (at) => buildMatriculaWrites({
-    lead, plan, value: Number(plan?.value) || 0, startsAt: at, appUser, mode, renewedFromId: renewFromId, previousContract: currentDoc, adicionais: [],
+    lead, plan, value: value ?? (Number(plan?.value) || 0), startsAt: at, appUser, mode, renewedFromId: renewFromId, previousContract: currentDoc, adicionais,
   });
   const shortenTo = isRenewal && plan && startsAt ? previewFor(startsAt).previousPatch?.endsAt || null : null;
 

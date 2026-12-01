@@ -59,5 +59,7 @@ export function useGravarLancamento({ onDone, toast }) {
     }
   };
 
-  return { enviando, erroEm, recebimento, iniciar, concluir, terminar };
+  const limparErro = () => setErroEm(null);
+
+  return { enviando, erroEm, recebimento, iniciar, concluir, terminar, limparErro };
 }

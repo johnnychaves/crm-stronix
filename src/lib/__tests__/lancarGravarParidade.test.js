@@ -28,6 +28,7 @@ const leadNovo = { id: 'l1', name: 'Rafael', status: 'Negociação', ...dono };
 const inicio = D(2026, 9, 12);
 const fim = D(2027, 3, 12);
 const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'flow', planName: 'Flow', value: 2760, durationMonths: 12, status: 'ativo', startsAt: inicio, endsAt: fim, createdAt: inicio };
+const atualComAdicional = { ...atual, adicionais: [{ id: 'ad-musc', nome: 'Musculação', modalidadeId: 'm-musc', valorMensalTabela: 9.9, valorMensal: 9.9, meses: 12, total: 118.8, totalTabela: 118.8 }] };
 const leadCliente = {
   id: 'l2', name: 'Camila', lifecycleStage: 'cliente', currentContractId: 'c1abcdef', currentPlanName: 'Flow', currentContractValue: 2760,
   currentContractStartsAt: inicio, currentContractEndsAt: fim, currentContractStatus: 'ativo', ...dono,
@@ -41,6 +42,9 @@ const CENARIOS = [
   { nome: 'matrícula com adicional fora da tabela', props: { lead: leadNovo, mode: 'matricula' }, adicional: { modal: '8', gaveta: '800' }, motivo: 'Outro' },
   { nome: 'matrícula parcelada em 3', props: { lead: leadNovo, mode: 'matricula' }, parcelado: 3 },
   { nome: 'renovação emendada', props: { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, contratos: [atual] },
+  { nome: 'renovação sobreposta (início hoje, encurtando o atual)', props: { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, contratos: [atual], inicio: 'Hoje' },
+  { nome: 'desconto no modo valor final, com adicional', props: { lead: leadNovo, mode: 'matricula' }, desconto: { modo: 'final', modal: '2000', gaveta: '200000' }, motivo: 'Retorno', adicional: { modal: '9,90', gaveta: '990' } },
+  { nome: 'renovação com adicional pré-marcado do contrato anterior', props: { lead: leadCliente, mode: 'renovacao', currentContract: atualComAdicional, renewedFromId: 'c1abcdef' }, contratos: [atualComAdicional] },
 ];
 
 let root = null;
@@ -57,7 +61,7 @@ const botaoCom = (t) => [...document.body.querySelectorAll('button')].find((b) =
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
 const digitar = async (el, v) => { await act(async () => { setValor.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }); };
-const ROTULO = { percent: '%', reais: 'R$' };
+const rotuloDoModo = (c) => ({ percent: '%', reais: 'R$', final: c.adicional ? 'Valor final do plano' : 'Valor final' })[c.desconto.modo];
 
 async function montar(Componente, c) {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -78,9 +82,10 @@ async function viaModal(c) {
     if (c.adicional.modal !== '9,90') await digitar(document.body.querySelector('input[aria-label="Valor por mês, Musculação"]'), c.adicional.modal);
   }
   if (c.desconto) {
-    await clicar(botao(ROTULO[c.desconto.modo]));
-    await digitar(document.body.querySelector('input[aria-label="Valor do desconto"]'), c.desconto.modal);
+    await clicar([...document.body.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.trim() === rotuloDoModo(c)));
+    await digitar(document.body.querySelector('input[aria-label="Valor do desconto"], input[aria-label^="Valor final"]'), c.desconto.modal);
   }
+  if (c.inicio) await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.startsWith(c.inicio)));
   if (c.motivo) await clicar(botao(c.motivo));
   if (c.parcelado) await clicar(document.body.querySelector('[role="switch"][aria-label="Parcelar"]'));
   await clicar(botao(c.props.mode === 'renovacao' ? 'Confirmar renovação' : 'Confirmar matrícula'));
@@ -96,10 +101,11 @@ async function viaGaveta(c) {
     if (c.adicional.gaveta !== '990') await digitar(document.body.querySelector('input[aria-label="Valor por mês, Musculação"]'), c.adicional.gaveta);
   }
   await clicar(botao('Continuar'));
+  if (c.inicio) await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.startsWith(c.inicio)));
   await clicar(botao('Continuar'));
   if (c.desconto) {
     await clicar(document.body.querySelector('[role="switch"][aria-label="Dar desconto"]'));
-    await clicar(botao(ROTULO[c.desconto.modo]));
+    await clicar(botao(rotuloDoModo(c)));
     await digitar(document.body.querySelector('[data-slot="desconto-campo"] input'), c.desconto.gaveta);
   }
   if (c.motivo) await clicar(botao(c.motivo));
@@ -114,7 +120,7 @@ async function viaGaveta(c) {
 
 const essencial = (a) => ({
   planId: a.plan.id, value: a.value, startsAt: a.startsAt.getTime(), mode: a.mode, renewedFromId: a.renewedFromId,
-  previousContractId: a.previousContract?.id ?? null, contractExtra: a.contractExtra, adicionais: a.adicionais, titulos: a.titulos,
+  previousContract: a.previousContract ?? null, contractExtra: a.contractExtra, adicionais: a.adicionais, titulos: a.titulos,
   responsavel: a.responsavel, troca: a.troca,
 });
 

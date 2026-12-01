@@ -107,13 +107,13 @@ function LancarContratoGaveta({
   const top = useMemo(() => maisVendidos(planos, contratos), [planos, contratos]);
   const plano = ativos.find((p) => p.id === est.planoId) || null;
 
+  // O dinheiro: plano com desconto mais os adicionais (src/lib/lancarContrato.js).
+  const valores = valoresDoLancamento({ plano, catalogo, est });
   const agora = new Date();
   const inicio = inicioDoLancamento({
     lead, mode, currentContract, renewedFromId, contratos, plan: plano,
-    modo: est.inicioModo, dataCustom: est.inicioData, appUser, agora,
+    modo: est.inicioModo, dataCustom: est.inicioData, appUser, agora, value: valores.finalValue, adicionais: valores.linhas,
   });
-  // O dinheiro: plano com desconto mais os adicionais (src/lib/lancarContrato.js).
-  const valores = valoresDoLancamento({ plano, catalogo, est });
   const total = valores.total;
 
   // Mudar o que gera as parcelas (plano, valor, início, jeito, número, entrada) volta as
@@ -236,6 +236,13 @@ function LancarContratoGaveta({
 
   // ---- a gravação: os mesmos argumentos do ContractModal ----
   const formKey = JSON.stringify(est);
+  // O aviso de falha sai na primeira mudança do formulário e não volta se a pessoa
+  // retornar ao mesmo estado (estado ajustado no render, como o `seenFormKey` do ContractModal).
+  const [seenFormKey, setSeenFormKey] = useState(formKey);
+  if (formKey !== seenFormKey) {
+    setSeenFormKey(formKey);
+    g.limparErro();
+  }
   const venda = responsavelDaVenda({ lead, appUser, escolhidoId: null, usersList, motivo: '' });
   const gravar = (receber) => {
     if (problemaParaGravar || !plano || !inicio.startsAt) return;

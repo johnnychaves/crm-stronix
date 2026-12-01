@@ -224,9 +224,25 @@ describe('o envio', () => {
     // Mexer em qualquer campo tira o aviso; a nova tentativa grava.
     await clicar(jeito('Parcelado'));
     expect(rodape().querySelector('[role="alert"]')).toBeNull();
+    // Voltar ao mesmo estado de quando falhou não traz o aviso de volta.
+    await clicar(jeito('À vista'));
+    expect(rodape().querySelector('[role="alert"]')).toBeNull();
     await clicar(depois());
     expect(commitMatricula).toHaveBeenCalledTimes(2);
     erro.mockRestore();
+  });
+
+  it('"Receber agora" com o X durante o commit pendente dá stale: true e não abre o recebimento', async () => {
+    let soltar;
+    commitMatricula.mockImplementationOnce(() => new Promise((r) => { soltar = () => r({ titulos: [{ ordem: 0, id: 't0' }] }); }));
+    const { onDone } = await montar({ controlado: true });
+    await irAParcelas();
+    await clicar(agora());
+    await clicar(document.body.querySelector('button[aria-label="Fechar"]'));
+    await act(async () => { soltar(); });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledWith({ stale: true });
+    expect(hoisted.receber).toBeNull();
   });
 
   it('o X continua ligado durante o envio, e o onDone chega com stale: true', async () => {
