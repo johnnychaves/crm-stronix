@@ -20,6 +20,7 @@ vi.mock('../_rateLimit.js', () => ({
 const { handleCatraca } = await import('../_catraca.js');
 const { generateCatracaKey } = await import('../_catracaKey.js');
 const { generateZapKey } = await import('../_zapAuth.js');
+const { hashDoCpf, hashDoNome } = await import('../_catracaVinculo.js');
 
 const ACAD = 'acad';
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
@@ -140,5 +141,87 @@ describe('catraca-status', () => {
     expect(ctx.limite.chamadas).toContain('catraca-status:acad');
     ctx.limite.ok = false;
     expect((await chamar('catraca-status', sinal())).status).toBe(429);
+  });
+});
+
+describe('catraca-vinculos e catraca-rotulos', () => {
+  const lead = (id, name, cpfDigits = '') => ctx.banco.semear(A('stronix_leads', id), { name, cpfDigits });
+  const cli = (idCliente, { cpf = null, nome = null, ativo = true } = {}) => ({
+    idCliente, cpf: cpf && hashDoCpf(CHAVE, cpf), nome: nome && hashDoNome(CHAVE, nome), ativo,
+  });
+  const vinculo = (id) => ctx.banco.ler(A('stronix_catraca_vinculos', id));
+
+  it('liga pelo CPF, grava o vínculo e devolve quem ficou ligado', async () => {
+    lead('l1', 'Ana Souza', '52998224725');
+    lead('l2', 'Bia Lima', '11144477735');
+    const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' })] });
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual({ ok: true, vinculados: [10], semVinculo: [], conflitos: [], gravados: 1 });
+    expect(vinculo(10)).toMatchObject({ idCliente: 10, leadId: 'l1', por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+  });
+
+  it('o mesmo pedido de novo não grava nada', async () => {
+    lead('l1', 'Ana Souza', '52998224725');
+    const corpo = { clientes: [cli(10, { cpf: '52998224725' })] };
+    await chamar('catraca-vinculos', corpo);
+    const antes = ctx.banco.gravacoes.length;
+    const r = await chamar('catraca-vinculos', corpo);
+    expect(r.corpo.gravados).toBe(0);
+    expect(ctx.banco.gravacoes.length).toBe(antes);
+  });
+
+  it('quem não casa e tem contrato valendo vai para a lista, e o rótulo guarda o nome só dele', async () => {
+    lead('l1', 'Ana Souza', '52998224725');
+    const r = await chamar('catraca-vinculos', {
+      clientes: [cli(10, { cpf: '52998224725' }), cli(20, { cpf: '11144477735' }), cli(30, { cpf: '22233344405', ativo: false })],
+    });
+    expect(r.corpo.semVinculo).toEqual([20]);
+    expect(vinculo(20)).toMatchObject({ leadId: null, semVinculo: true, ativo: true });
+    expect(vinculo(30)).toBeUndefined();
+
+    const rot = await chamar('catraca-rotulos', { rotulos: [{ idCliente: 20, nome: 'Carlos  Teste' }, { idCliente: 10, nome: 'Ana Souza' }, { idCliente: 99, nome: 'Fulano' }] });
+    expect(rot.corpo).toEqual({ ok: true, guardados: 1 });
+    expect(vinculo(20).nome).toBe('Carlos Teste');
+    expect(vinculo(10).nome).toBeUndefined();
+  });
+
+  it('conflito de CPF entra na lista com a marca de conflito', async () => {
+    lead('l1', 'Ana Souza', '52998224725');
+    const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' }), cli(11, { cpf: '52998224725' })] });
+    expect(r.corpo.vinculados).toEqual([]);
+    expect(r.corpo.conflitos.sort()).toEqual([10, 11]);
+    expect(vinculo(10)).toMatchObject({ leadId: null, semVinculo: true, conflito: true });
+  });
+
+  it('o vínculo manual nunca é sobrescrito, nem o desligamento manual', async () => {
+    lead('l1', 'Ana Souza', '52998224725');
+    lead('l2', 'Bia Lima');
+    ctx.banco.semear(A('stronix_catraca_vinculos', 10), { idCliente: 10, leadId: 'l2', por: 'manual', ativo: true, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_catraca_vinculos', 11), { idCliente: 11, leadId: null, por: 'manual', ativo: true, semVinculo: false, conflito: false });
+    const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' }), cli(11, { cpf: '52998224725' })] });
+    expect(r.corpo.vinculados).toEqual([10]);
+    expect(vinculo(10).leadId).toBe('l2');
+    expect(vinculo(11).leadId).toBeNull();
+    expect(vinculo(11).por).toBe('manual');
+  });
+
+  it('um vínculo automático que deixou de casar volta a não ter aluno', async () => {
+    ctx.banco.semear(A('stronix_catraca_vinculos', 10), { idCliente: 10, leadId: 'l1', por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+    const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' })] });
+    expect(r.corpo.semVinculo).toEqual([10]);
+    expect(vinculo(10)).toMatchObject({ leadId: null, por: null, semVinculo: true });
+  });
+
+  it('pedido fora do formato: 400 com o campo, e nada é lido nem gravado', async () => {
+    const r = await chamar('catraca-vinculos', { clientes: [{ idCliente: 1, cpf: '52998224725', nome: null, ativo: true }] });
+    expect(r.status).toBe(400);
+    expect(r.corpo).toMatchObject({ error: 'dados_invalidos', field: 'clientes' });
+    expect((await chamar('catraca-rotulos', { rotulos: [] })).corpo.field).toBe('rotulos');
+  });
+
+  it('usa os limites próprios de cada ação', async () => {
+    await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' })] });
+    await chamar('catraca-rotulos', { rotulos: [{ idCliente: 10, nome: 'Ana' }] });
+    expect(ctx.limite.chamadas).toEqual(['catraca-vinculos:acad', 'catraca-rotulos:acad']);
   });
 });
