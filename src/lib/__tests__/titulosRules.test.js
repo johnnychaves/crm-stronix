@@ -44,6 +44,15 @@ vi.mock('firebase/firestore', () => ({
   increment: (n) => ({ increment: n }),
   serverTimestamp: () => 'SERVIDOR',
   deleteField: () => 'APAGAR',
+  query: (col, ...condicoes) => ({ col, condicoes }),
+  where: (campo, op, valor) => ({ campo, op, valor }),
+  getDocs: async (q) => {
+    const prefixo = `${q.col.path}/`;
+    const docs = [...m.store.entries()]
+      .filter(([p, d]) => p.startsWith(prefixo) && q.condicoes.every((c) => d[c.campo] === c.valor))
+      .map(([p, d]) => ({ id: p.split('/').pop(), data: () => d }));
+    return { docs };
+  },
   runTransaction: async (_db, fn) => {
     await fn({
       get: async (ref) => ({ exists: () => m.store.has(ref.path), data: () => m.store.get(ref.path) }),
@@ -60,7 +69,7 @@ vi.mock('firebase/firestore', () => ({
 
 const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
-const { receberTitulo, desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
@@ -115,7 +124,7 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
     const so = lista('hasOnly');
     const todas = lista('hasAll');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...todas, 'restanteDe'].sort());
+    expect([...so].sort()).toEqual([...todas, 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe'].sort());
     const gravados = titulosGravados();
     expect(gravados).toHaveLength(3);
     for (const w of gravados) {
@@ -214,7 +223,9 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     m.store.set(T('t1'), { ...entrada });
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
     const [restante] = criados();
-    expect(Object.keys(restante.data).sort()).toEqual(lista('hasOnly').sort());
+    // A descrição só vai no restante da avulsa; renegociacaoId e renegociadoDe, só nas parcelas da renegociação.
+    const opcionais = ['descricao', 'renegociacaoId', 'renegociadoDe'];
+    expect(Object.keys(restante.data).sort()).toEqual(lista('hasOnly').filter((k) => !opcionais.includes(k)).sort());
     expect(restante.data).toMatchObject({ rotulo: 'Restante', restanteDe: 't1', status: 'aberto', tenantId: 'acad', criadoEm: 'SERVIDOR' });
     expect(atualizacoes()[0].data.recebimento.restanteId).toBe(restante.path.split('/').pop());
     const corpo = funcao('restanteDoRecebimento');
@@ -267,5 +278,99 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(update).toContain('(isAdmin(appId) && (tituloEstornado() || tituloCancelado()))');
     expect(update).toMatch(/\(tituloRecebido\(\)\s*\n?\s*\|\|/);
     expect(update.indexOf('tituloRecebido()')).toBeLessThan(update.indexOf('isAdmin(appId)'));
+  });
+});
+
+describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a renegociação (Financeiro da academia)', () => {
+  const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+  const AGORA = new Date(Date.UTC(2026, 11, 1, 15));
+  const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
+  const atualizacoes = () => m.writes.filter((w) => w.op === 'update' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+  const criados = () => m.writes.filter((w) => w.op === 'set' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+  const dentroDaRegra = (w) => {
+    expect(lista('hasOnly')).toEqual(expect.arrayContaining(Object.keys(w.data)));
+    expect(Object.keys(w.data)).toEqual(expect.arrayContaining(lista('hasAll')));
+  };
+
+  it('a cobrança avulsa e a do contrato nascem com as chaves que a regra aceita', async () => {
+    await lancarCobranca({ db: {}, lead, appUser, contratoId: null, descricao: 'Reavaliação física', rotulo: '', valorCentavos: 6900, vencimento: '2026-12-01' });
+    await lancarCobranca({ db: {}, lead, appUser, contratoId: 'k1', descricao: '', rotulo: 'Diferença', valorCentavos: 5000, vencimento: '2026-12-10' });
+    const [avulsa, doContrato] = criados();
+    dentroDaRegra(avulsa);
+    dentroDaRegra(doContrato);
+    expect(avulsa.data).toMatchObject({ contratoId: null, descricao: 'Reavaliação física', rotulo: 'Avulsa' });
+    const cria = regraDe('create');
+    for (const trecho of [
+      "(!('descricao' in request.resource.data) || descricaoOk())",
+      'request.resource.data.contratoId is string',
+      "request.resource.data.contratoId == null && 'descricao' in request.resource.data",
+    ]) expect(cria, trecho).toContain(trecho);
+    expect(funcao('descricaoOk')).toContain('request.resource.data.descricao.size() <= 80');
+  });
+
+  it('o restante da avulsa leva a descrição, que a regra exige sem contrato', async () => {
+    m.store.set(T('a1'), { ...entrada, contratoId: null, rotulo: 'Avulsa', descricao: 'Camiseta', ordem: 1 });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'a1' }, recebimento: { valorCentavos: 10000, forma: 'Pix', vezesCartao: null, data: '2026-12-01', vencimentoRestante: '2026-12-10' } });
+    const [restante] = criados();
+    dentroDaRegra(restante);
+    expect(restante.data).toMatchObject({ contratoId: null, descricao: 'Camiseta' });
+  });
+
+  it('a troca de vencimento grava só vencimento e trocasVencimento, com as chaves da regra', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await trocarVencimento({ db: {}, lead, appUser, titulo: { id: 't1', vencimento: '2026-09-05' }, para: '2026-12-10', motivo: 'Salário dia 10', agora: AGORA });
+    const corpo = funcao('vencimentoTrocado');
+    const [w] = atualizacoes();
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    const ultima = w.data.trocasVencimento[w.data.trocasVencimento.length - 1];
+    expect(Object.keys(ultima).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    expect(typeof ultima.em).toBe('string');
+    for (const trecho of [
+      "resource.data.status == 'aberto'",
+      "request.resource.data.status == 'aberto'",
+      "request.resource.data.trocasVencimento.size() == resource.data.get('trocasVencimento', []).size() + 1",
+      '.de == resource.data.vencimento',
+      '.para == request.resource.data.vencimento',
+      '.motivo.size() <= 200',
+    ]) expect(corpo, trecho).toContain(trecho);
+    expect(regraDe('update')).toContain('vencimentoTrocado()');
+  });
+
+  it('a renegociação: as novas com renegociacaoId e renegociadoDe, as antigas canceladas com as chaves de tituloRenegociado', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1 });
+    await renegociar({
+      db: {}, lead, appUser, agora: AGORA, totalCentavos: 30000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 't2', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    const novas = criados();
+    expect(novas).toHaveLength(2);
+    for (const w of novas) {
+      dentroDaRegra(w);
+      expect(w.data.renegociadoDe).toEqual(['t1', 't2']);
+    }
+    const corpo = funcao('tituloRenegociado');
+    const canceladas = atualizacoes();
+    expect(canceladas).toHaveLength(2);
+    for (const w of canceladas) {
+      expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+      expect(Object.keys(w.data.cancelamento).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
+      expect(w.data.cancelamento.motivo).toMatch(/^Renegociada: .+$/);
+      expect(w.data.renegociadoPara).toBe(novas[0].path.split('/').pop());
+    }
+    expect(corpo).toContain("request.resource.data.cancelamento.motivo.matches('Renegociada: .+')");
+    expect(corpo).toContain("$(request.resource.data.renegociadoPara)).data.get('renegociacaoId', null) == request.resource.data.renegociacaoId");
+    expect(bloco).toContain("(!(('renegociacaoId' in request.resource.data) || ('renegociadoDe' in request.resource.data)) || novaDaRenegociacao())");
+    expect(bloco).toContain('request.resource.data.renegociadoDe.size() <= 24');
+    expect(bloco).toContain("alvo.status == 'cancelado'");
+    expect(regraDe('update')).toContain('tituloRenegociado()');
+  });
+
+  it('trocar o vencimento e renegociar são de quem vende, sem o isAdmin', () => {
+    const update = regraDe('update');
+    const semAdmin = update.slice(0, update.indexOf('isAdmin(appId)'));
+    expect(semAdmin).toContain('vencimentoTrocado()');
+    expect(semAdmin).toContain('tituloRenegociado()');
   });
 });
