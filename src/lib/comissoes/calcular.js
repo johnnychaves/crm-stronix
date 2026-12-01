@@ -10,6 +10,7 @@
 //   - No recebimento: cada título pago no mês. A regra paga proporcional ao que
 //     entrou: o fixo vezes o recebido sobre o valor do contrato, mais o
 //     percentual sobre o recebido. O cancelamento não tira o recebido.
+//     O título sem contrato (a cobrança avulsa) não vira linha.
 //   - O contrato com "Gera comissão" desligado e o sem consultantId não entram.
 //     A venda é do consultantId do contrato (o responsável pela venda).
 //   - A regra por meta paga quem bateu a parte dele no nível da regra, na

@@ -90,6 +90,12 @@ describe('no recebimento', () => {
     { id: 't4', contratoId: 'k1', status: 'aberto', recebimento: null },
   ];
 
+  it('o título avulso (sem contrato) não vira linha', () => {
+    const comAvulsa = [...titulos, { id: 't9', contratoId: null, rotulo: 'Avulsa', status: 'pago', recebimento: { valorCentavos: 6900, data: '2026-11-04' } }];
+    const r = conta([regra('toda', { percentual: 10 })], { config: RECEBIMENTO, titulos: comAvulsa });
+    expect(r.pessoas.flatMap((p) => p.vendas.map((v) => v.chave))).not.toContain('titulo:t9');
+  });
+
   it('cada título pago no mês, até hoje, paga proporcional ao que entrou', () => {
     const r = conta([regra('start', { fixoCentavos: 4000, percentual: 5, contratos: ['start'] })], { config: RECEBIMENTO, titulos });
     const ana = comissaoDaPessoa(r, 'ana');
