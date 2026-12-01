@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { textoDoRecebimento, textoDoEstorno, tituloLegivel } from '../financeiro/titulos.js';
-import { fraseDoItem, itensDaFila, mensagemDeCobranca } from '../financeiro/cobranca.js';
+import { agruparPorVencimento, caixaDoDia, fraseDoItem, itensDaFila, mensagemDeCobranca } from '../financeiro/cobranca.js';
 
 describe('o nome do título na frase', () => {
   it('só o rótulo numerado ganha "parcela"', () => {
@@ -95,5 +95,54 @@ describe('a mensagem do Conversar', () => {
 
   it('sem nome e sem plano, a frase continua inteira', () => {
     expect(mensagemDeCobranca(uma)).toBe('Oi! Tudo bem? Passando para lembrar da parcela de R$ 273,90, que venceu em 10/11. Posso te ajudar a acertar?');
+  });
+});
+
+describe('o A receber por dia', () => {
+  const lista = [
+    { id: 'x1', status: 'aberto', valorCentavos: 10000, vencimento: '2026-12-01' },
+    { id: 'x2', status: 'aberto', valorCentavos: 5000, vencimento: '2026-12-02' },
+    { id: 'x3', status: 'aberto', valorCentavos: 20000, vencimento: '2026-12-01' },
+    { id: 'x4', status: 'aberto', valorCentavos: 3000, vencimento: '2026-12-05' },
+    { id: 'x5', status: 'pago', valorCentavos: 9000, vencimento: '2026-12-01' },
+  ];
+
+  it('agrupa por dia, com o total, e diz Hoje e Amanhã', () => {
+    const dias = agruparPorVencimento(lista, '2026-12-01');
+    expect(dias.map((d) => [d.dia, d.rotulo, d.totalCentavos])).toEqual([
+      ['2026-12-01', 'Hoje, 01/12', 30000],
+      ['2026-12-02', 'Amanhã, 02/12', 5000],
+      ['2026-12-05', '05/12', 3000],
+    ]);
+    expect(dias[0].titulos.map((t) => t.id)).toEqual(['x3', 'x1']);
+  });
+
+  it('o amanhã vira o mês e o ano', () => {
+    expect(agruparPorVencimento([{ id: 'y', status: 'aberto', valorCentavos: 1, vencimento: '2027-01-01' }], '2026-12-31')[0].rotulo).toBe('Amanhã, 01/01');
+  });
+});
+
+describe('o caixa do dia', () => {
+  const pagos = [
+    { id: 'p1', status: 'pago', recebimento: { valorCentavos: 27390, forma: 'Pix', porId: 'c1', porNome: 'Bia', registradoEm: new Date(2026, 11, 1, 9, 0) } },
+    { id: 'p2', status: 'pago', recebimento: { valorCentavos: 10000, forma: 'Dinheiro', porId: 'g1', porNome: 'Johnny', registradoEm: { toMillis: () => new Date(2026, 11, 1, 10, 30).getTime() } } },
+    { id: 'p3', status: 'pago', recebimento: { valorCentavos: 5000, forma: 'Pix', porId: 'g1', porNome: 'Johnny', registradoEm: new Date(2026, 11, 1, 11, 0) } },
+    // Desfeito: volta a aberto e sai do caixa.
+    { id: 'p4', status: 'aberto' },
+  ];
+
+  it('soma o total, por forma e por pessoa, e lista os recebimentos do mais novo para o mais antigo', () => {
+    const c = caixaDoDia(pagos);
+    expect(c.totalCentavos).toBe(42390);
+    expect(c.porForma).toEqual([{ forma: 'Pix', totalCentavos: 32390 }, { forma: 'Dinheiro', totalCentavos: 10000 }]);
+    expect(c.porPessoa).toEqual([
+      { porId: 'c1', porNome: 'Bia', totalCentavos: 27390 },
+      { porId: 'g1', porNome: 'Johnny', totalCentavos: 15000 },
+    ]);
+    expect(c.recebimentos.map((t) => t.id)).toEqual(['p3', 'p2', 'p1']);
+  });
+
+  it('dia vazio', () => {
+    expect(caixaDoDia([])).toEqual({ totalCentavos: 0, porForma: [], porPessoa: [], recebimentos: [] });
   });
 });

@@ -89,3 +89,68 @@ export function mensagemDeCobranca(item, { primeiroNome = '', planoNome = '' } =
   }
   return `${oi} Passando para lembrar ${corpo} Posso te ajudar a acertar?`;
 }
+
+// ---- A receber por dia (aba A receber) ----
+
+const diaSeguinte = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+};
+
+// Os títulos em aberto agrupados pelo dia do vencimento, do mais cedo para o
+// mais tarde, com o total do dia. Dentro do dia, do maior valor para o menor.
+export function agruparPorVencimento(titulos, hoje) {
+  const amanha = diaSeguinte(hoje);
+  const dias = new Map();
+  for (const t of titulos || []) {
+    if (t?.status !== STATUS_TITULO.ABERTO || !ISO_RE.test(t.vencimento || '')) continue;
+    if (!dias.has(t.vencimento)) dias.set(t.vencimento, []);
+    dias.get(t.vencimento).push(t);
+  }
+  return [...dias.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dia, lista]) => ({
+      dia,
+      rotulo: dia === hoje ? `Hoje, ${ddmm(dia)}` : dia === amanha ? `Amanhã, ${ddmm(dia)}` : ddmm(dia),
+      totalCentavos: somaDosTitulos(lista),
+      titulos: lista.slice().sort((a, b) => (Number(b.valorCentavos) || 0) - (Number(a.valorCentavos) || 0)),
+    }));
+}
+
+// ---- Caixa do dia ----
+
+const msDe = (v) => {
+  if (typeof v?.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  if (typeof v?.seconds === 'number') return v.seconds * 1000;
+  return 0;
+};
+
+// Os títulos pagos no dia (a consulta `recebimento.data == dia`). O desfeito
+// volta a aberto e fica fora. Só relatório: não há fechamento do dia.
+export function caixaDoDia(titulosPagos) {
+  const recebimentos = (titulosPagos || [])
+    .filter((t) => t?.status === STATUS_TITULO.PAGO && t.recebimento)
+    .sort((a, b) => msDe(b.recebimento.registradoEm) - msDe(a.recebimento.registradoEm));
+  const porForma = new Map();
+  const porPessoa = new Map();
+  let totalCentavos = 0;
+  for (const t of recebimentos) {
+    const r = t.recebimento;
+    const v = Number(r.valorCentavos) || 0;
+    totalCentavos += v;
+    porForma.set(r.forma, (porForma.get(r.forma) || 0) + v);
+    const chave = r.porId || '';
+    const p = porPessoa.get(chave) || { porId: r.porId ?? null, porNome: r.porNome || 'Sem nome', totalCentavos: 0 };
+    p.totalCentavos += v;
+    porPessoa.set(chave, p);
+  }
+  return {
+    totalCentavos,
+    porForma: [...porForma.entries()]
+      .map(([forma, c]) => ({ forma, totalCentavos: c }))
+      .sort((a, b) => b.totalCentavos - a.totalCentavos || FORMAS.indexOf(a.forma) - FORMAS.indexOf(b.forma)),
+    porPessoa: [...porPessoa.values()].sort((a, b) => b.totalCentavos - a.totalCentavos || a.porNome.localeCompare(b.porNome)),
+    recebimentos,
+  };
+}
