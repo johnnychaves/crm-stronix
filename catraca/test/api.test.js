@@ -26,6 +26,17 @@ describe('criarApi', () => {
     expect(await chamar(503)).toMatchObject({ ok: false, tipo: 'servidor' });
   });
 
+  it('só vale como entregue com 200 e ok true; o resto vira servidor, e só dados_invalidos é pedido', async () => {
+    const chamar = (res) => criarApi({ ...config, fetch: async () => res })('catraca-presencas', {});
+    expect(await chamar({ ok: true, status: 200, json: async () => { throw new SyntaxError('html'); } })).toMatchObject({ ok: false, tipo: 'servidor' });
+    expect(await chamar(resposta(200, { ok: false }))).toMatchObject({ ok: false, tipo: 'servidor' });
+    expect(await chamar(resposta(200, {}))).toMatchObject({ ok: false, tipo: 'servidor' });
+    expect(await chamar(resposta(404, {}))).toMatchObject({ ok: false, tipo: 'servidor' });
+    expect(await chamar(resposta(405, {}))).toMatchObject({ ok: false, tipo: 'servidor' });
+    expect(await chamar(resposta(400, { error: 'outro' }))).toMatchObject({ ok: false, tipo: 'servidor' });
+    expect(await chamar(resposta(422, { error: 'dados_invalidos' }))).toMatchObject({ ok: false, tipo: 'servidor' });
+  });
+
   it('sem rede, não lança: devolve tipo rede', async () => {
     const r = await criarApi({ ...config, fetch: async () => { throw new TypeError('fetch failed'); } })('catraca-status', {});
     expect(r).toEqual({ ok: false, tipo: 'rede', status: 0, erro: null, campo: null });

@@ -1,13 +1,16 @@
 // Os pedidos ao Stronilead: POST <endereco>/api/zap, com a chave no cabeçalho
 // x-catraca-key. Nunca lança: sem rede ou com recusa, devolve { ok: false, tipo },
 // e quem chama decide quanto esperar.
-const TEMPO_MAXIMO_MS = 20_000;
+const TEMPO_MAXIMO_MS = 35_000 // maior que os 30 s do servidor;
 
-function tipoDaRecusa(status) {
+// Só 400 com dados_invalidos é recusa do pedido (o lote é descartado). Qualquer
+// outra coisa inesperada (404, 405, HTML de um proxy) é problema do servidor:
+// espera e tenta de novo, sem tirar nada da fila.
+function tipoDaRecusa(status, erro) {
   if (status === 429) return 'limite';
   if (status === 401 || status === 403) return 'acesso';
-  if (status >= 500) return 'servidor';
-  return 'pedido';
+  if (status === 400 && erro === 'dados_invalidos') return 'pedido';
+  return 'servidor';
 }
 
 export function criarApi({ endereco, tenant, chave, fetch = globalThis.fetch }) {
@@ -24,9 +27,9 @@ export function criarApi({ endereco, tenant, chave, fetch = globalThis.fetch }) 
     } catch {
       return { ok: false, tipo: 'rede', status: 0, erro: null, campo: null };
     }
-    const json = await res.json().catch(() => ({}));
-    if (res.ok) return { ok: true, status: res.status, corpo: json };
-    return { ok: false, tipo: tipoDaRecusa(res.status), status: res.status, erro: json?.error ?? null, campo: json?.field ?? null };
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.ok === true) return { ok: true, status: res.status, corpo: json };
+    return { ok: false, tipo: tipoDaRecusa(res.status, json?.error), status: res.status, erro: json?.error ?? null, campo: json?.field ?? null };
   };
 }
 
