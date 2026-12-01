@@ -83,6 +83,21 @@ describe('experimentaisMarcadasNoDia', () => {
   });
 });
 
+describe('experimentaisMarcadasNoDia com freepass', () => {
+  it('as aulas 2..N do freepass não contam e o ponto é de quem agendou a primeira', () => {
+    const criado = new Date('2026-11-30T13:00:00Z');
+    const aulas = [
+      { id: 'e1', freepassId: 'fp', createdAt: criado, scheduledFor: new Date('2026-12-04T13:00:00Z'), consultantId: 'u-dono', status: 'agendada' },
+      { id: 'p1', freepassId: 'fp', createdAt: criado, scheduledFor: new Date('2026-12-02T13:00:00Z'), consultantId: 'u-ana', status: 'agendada' },
+      { id: 'e2', freepassId: 'fp', createdAt: criado, scheduledFor: new Date('2026-12-03T13:00:00Z'), consultantId: 'u-dono', status: 'agendada' },
+    ];
+    const r = experimentaisMarcadasNoDia(aulas, janelaDoDia);
+    expect(r.total).toBe(1);
+    expect(r.porUserId.get('u-ana')).toBe(1);
+    expect(r.porUserId.has('u-dono')).toBe(false);
+  });
+});
+
 describe('experimentaisDos7Dias', () => {
   it('vieram, aguardando e faltaram somam o total, e conta quem virou aluno entre os que vieram', () => {
     const fim = new Date('2026-12-01T03:00:00Z');
@@ -97,6 +112,23 @@ describe('experimentaisDos7Dias', () => {
     expect(r.marcadas).toBe(r.vieram + r.aguardando + r.faltaram);
     expect(r).toMatchObject({ vieram: 1, faltaram: 1, aguardando: 1, viraramAlunos: 1, comparecimento: 50 });
   });
+
+  it('quem já era aluno antes da aula não conta como virou aluno, e nunca passa dos que vieram', () => {
+    const fim = new Date('2026-12-01T03:00:00Z');
+    const leads = new Map([
+      ['l1', { id: 'l1' }],
+      ['l2', { id: 'l2', lifecycleStage: 'cliente', clienteSince: new Date('2026-11-01T12:00:00Z') }],
+    ]);
+    const aulas = [
+      { id: 'r1', type: 'aula', leadId: 'l1', scheduledFor: new Date('2026-11-28T13:00:00Z'), status: 'attended', converted: true },
+      { id: 'r1', type: 'aula', leadId: 'l1', scheduledFor: new Date('2026-11-28T13:00:00Z'), status: 'attended', converted: true }, // repetido
+      { id: 'r2', type: 'aula', leadId: 'l2', scheduledFor: new Date('2026-11-29T13:00:00Z'), status: 'attended', converted: true }, // já aluno
+    ];
+    const r = experimentaisDos7Dias(aulas, { fim, leadOf: (id) => leads.get(id) });
+    expect(r.vieram).toBe(1);
+    expect(r.viraramAlunos).toBe(1);
+    expect(r.viraramAlunos).toBeLessThanOrEqual(r.vieram);
+  });
 });
 
 describe('pessoasDoResumo', () => {
@@ -107,10 +139,13 @@ describe('pessoasDoResumo', () => {
       { id: 'u-s', name: 'Sem Ficha', email: 's@x.com', role: 'consultant', active: true },
       { id: 'u-p', name: 'Prof', email: 'p@x.com', role: 'professor', active: true },
       { id: 'u-x', name: 'Saiu', email: 'x@x.com', role: 'consultant', active: false },
+      { id: 'u-n', name: 'Sem Papel', email: 'n@x.com', active: true },
+      { id: 'u-l', name: 'Legado', email: 'l@x.com', role: 'consultor', active: true },
     ];
     const fichas = [{ userId: 'u-g', celular: '51999990000' }, { userId: 'u-c', celular: '5133334444' }];
     const r = pessoasDoResumo(users, fichas);
-    expect(r.map((p) => p.userId)).toEqual(['u-g', 'u-c', 'u-s']);
+    expect(r.map((p) => p.userId)).toEqual(['u-g', 'u-c', 'u-s', 'u-n', 'u-l']);
+    expect(r.slice(1).every((p) => p.papel === 'consultor')).toBe(true);
     expect(r[0]).toMatchObject({ papel: 'gestor', telefone: '5551999990000', primeiroNome: 'Johnny', email: 'g@x.com' });
     expect(r[1].telefone).toBe('555133334444');
     expect(r[2].telefone).toBeNull();

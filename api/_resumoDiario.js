@@ -3,7 +3,8 @@
 import { zapMatchKey } from './_zapPhone.js';
 import { salesOf } from '../src/lib/gerencial/sales.js';
 import { AULA_STATUS } from '../src/lib/aulas.js';
-import { appointmentsOf } from '../src/lib/crm/appointments.js';
+import { appointmentsOf, appointmentRowsOf } from '../src/lib/crm/appointments.js';
+import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { valorTexto } from '../src/lib/metas/metas.js';
 
 const BALDES = ['leads', 'clientesAtivos', 'exClientes', 'perdidos', 'semCadastro'];
@@ -69,8 +70,17 @@ export function vendasDoDia(contratos, janela) {
 
 /** Como a Meta Diária: o ponto da experimental é de quem agendou, no dia em que agendou. */
 export function experimentaisMarcadasNoDia(aulas, { start, end }) {
+  // As aulas 2..N de um freepass são gravadas junto da primeira, com o dono do lead:
+  // vale só a primeira (a de data mais cedo). shortcut: a aula remarcada para antes da primeira a troca; sem marca melhor no registro.
+  const primeiraDoFreepass = new Map();
+  for (const a of aulas) {
+    if (!a.freepassId) continue;
+    const atual = primeiraDoFreepass.get(a.freepassId);
+    if (!atual || comoData(a.scheduledFor) < comoData(atual.scheduledFor)) primeiraDoFreepass.set(a.freepassId, a);
+  }
   const doDia = aulas.filter((a) => {
     const em = comoData(a.createdAt);
+    if (a.freepassId && primeiraDoFreepass.get(a.freepassId) !== a) return false;
     return em && em >= start && em < end && a.status !== AULA_STATUS.CANCELLED;
   });
   return { total: doDia.length, porUserId: contarPor(doDia, (a) => a.consultantId) };
@@ -85,10 +95,9 @@ const SETE_DIAS_MS = 7 * 24 * 60 * 60 * 1000;
 export function experimentaisDos7Dias(aulas, { fim, leadOf }) {
   const start = new Date(fim.getTime() - SETE_DIAS_MS);
   const a = appointmentsOf(aulas, { start, end: fim, leadOf, inScope: () => true, visitOutcomes: new Map() });
-  const viraramAlunos = aulas.filter((x) => {
-    const em = comoData(x.scheduledFor);
-    return x.converted && x.status === AULA_STATUS.ATTENDED && em && em >= start && em < fim;
-  }).length;
+  // Das mesmas linhas que o painel conta, para nunca passar dos que vieram.
+  const viraramAlunos = appointmentRowsOf(aulas, { start, end: fim, leadOf, inScope: () => true, visitOutcomes: new Map() })
+    .filter(({ record, status }) => status === AULA_STATUS.ATTENDED && record.converted).length;
   return {
     marcadas: a.total,
     vieram: a.came,
@@ -99,13 +108,13 @@ export function experimentaisDos7Dias(aulas, { fim, leadOf }) {
   };
 }
 
-const PAPEL = { admin: 'gestor', consultant: 'consultor' };
+const PAPEL = { [ROLES.GESTOR]: 'gestor', [ROLES.CONSULTOR]: 'consultor' };
 const STRONILEAD_URL = 'https://stronilead.com.br';
 
 export function pessoasDoResumo(users, fichas) {
   const fichaPorUser = new Map(fichas.filter((f) => f.status !== 'desligado' && f.userId).map((f) => [f.userId, f]));
   return users
-    .filter((u) => u.active !== false && PAPEL[u.role])
+    .filter((u) => u.active !== false && PAPEL[roleOf(u)])
     .map((u) => {
       const digitos = String(fichaPorUser.get(u.id)?.celular ?? '').replace(/\D/g, '');
       const nome = String(u.name ?? '').trim();
@@ -114,7 +123,7 @@ export function pessoasDoResumo(users, fichas) {
         nome,
         primeiroNome: nome.split(/\s+/)[0] ?? '',
         email: String(u.email ?? '').toLowerCase(),
-        papel: PAPEL[u.role],
+        papel: PAPEL[roleOf(u)],
         telefone: digitos.length === 10 || digitos.length === 11 ? `55${digitos}` : null,
       };
     });

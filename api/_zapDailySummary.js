@@ -33,6 +33,8 @@ export function lerPedido(body) {
   if (!Array.isArray(conversas) || conversas.length > MAX_CONVERSAS) return null;
   const fimPedido = ate ? new Date(ate) : null;
   if (fimPedido && Number.isNaN(fimPedido.getTime())) return null;
+  // `ate` no começo do dia ou antes dele não tem o que somar.
+  if (fimPedido && fimPedido <= instanteDeBrasilia(dia, '00:00')) return null;
   const limpas = conversas
     .filter((c) => c && typeof c.telefone === 'string')
     .map((c) => ({ telefone: c.telefone, email: typeof c.email === 'string' ? c.email : null }));
@@ -40,7 +42,7 @@ export function lerPedido(body) {
 }
 
 /** `ler(nome)` devolve os docs da coleção da academia; `lerDoc(nome, id)` um doc ou null. */
-export async function resumoDaAcademia({ tenantId, tenant, pedido, ler, lerDoc, agora = new Date() }) {
+export async function resumoDaAcademia({ tenantId, tenant, pedido, ler, lerDoc }) {
   const inicio = instanteDeBrasilia(pedido.dia, '00:00');
   const amanha = new Date(inicio.getTime() + UM_DIA_MS);
   const fim = pedido.ate && pedido.ate < amanha ? pedido.ate : amanha;
@@ -65,7 +67,7 @@ export async function resumoDaAcademia({ tenantId, tenant, pedido, ler, lerDoc, 
     dia: pedido.dia,
     academia: { nome: tenant?.displayName ?? tenantId, slug: tenantId },
     pessoas,
-    conversas: contarConversas({ conversas: pedido.conversas, leads, estadoDe: (l) => deriveLeadState(l, agora, 30)?.key, userIdPorEmail }),
+    conversas: contarConversas({ conversas: pedido.conversas, leads, estadoDe: (l) => deriveLeadState(l, fim, 30)?.key, userIdPorEmail }),
     vendas: vendasDoDia(contratos, janela),
     experimentais: experimentaisMarcadasNoDia(aulas, janela),
     experimentais7d: experimentaisDos7Dias(aulas, { fim, leadOf: (id) => leadPorId.get(id) }),

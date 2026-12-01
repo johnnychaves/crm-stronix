@@ -88,6 +88,22 @@ describe('POST /api/zap daily-summary', () => {
     expect((await chamar({ action: 'daily-summary', tenant: TENANT, dia: '2026-11-30', conversas: muitas })).statusCode).toBe(400);
   });
 
+  it('recusa ate no começo do dia ou antes e corta a janela no ate de dentro do dia', async () => {
+    prepararAcademia({
+      stronix_users: [{ id: 'u-c', name: 'Ana', email: 'ana@x.com', role: 'consultant', active: true }],
+      stronix_contratos: [
+        { id: 'k1', consultantId: 'u-c', value: 100, createdAt: new Date('2026-11-30T12:00:00Z') },
+        { id: 'k2', consultantId: 'u-c', value: 100, createdAt: new Date('2026-11-30T20:00:00Z') },
+      ],
+    });
+    const base = { action: 'daily-summary', tenant: TENANT, dia: '2026-11-30', conversas: [] };
+    expect((await chamar({ ...base, ate: '2026-11-30T03:00:00Z' })).statusCode).toBe(400);
+    expect((await chamar({ ...base, ate: '2026-11-29T10:00:00Z' })).statusCode).toBe(400);
+    const res = await chamar({ ...base, ate: '2026-11-30T15:00:00Z' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.totais.vendas).toBe(1);
+  });
+
   it('devolve o resumo do dia com a equipe e sem dado de cliente', async () => {
     prepararAcademia({
       stronix_users: [
