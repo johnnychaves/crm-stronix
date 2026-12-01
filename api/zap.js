@@ -32,6 +32,7 @@ import { isTenantAdmin } from './_auth.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
 import { handleCatraca } from './_catraca.js';
+import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
 import { buildZapCard, buildGuardianCard, buildZapWards } from './_zapCard.js';
@@ -189,6 +190,9 @@ async function cardFor(tenantId, matchKey, { strictWards = false } = {}) {
 
 export default withSentry(async function handler(req, res) {
   if (req.method === 'POST') return handlePost(req, res);
+  // A tarefa agendada da Vercel (vercel.json, crons): a conta diária dos
+  // faltosos pela catraca, com o CRON_SECRET, antes do caminho do cartão.
+  if (req.method === 'GET' && req.query?.acao === 'faltosos-diario') return handleFaltososDiario(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });

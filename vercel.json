@@ -1,4 +1,5 @@
 {
+  "crons": [{ "path": "/api/zap?acao=faltosos-diario", "schedule": "0 9 * * *" }],
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
