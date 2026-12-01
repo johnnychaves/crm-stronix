@@ -95,6 +95,10 @@ describe('movimento reduzido no index.css', () => {
     expect(seletoresDaGuarda).toEqual(expect.arrayContaining(['.fade-in', '.animate-fade-in', '.pop']));
   });
 
+  it('cobre as entradas da tela de recebimento', () => {
+    expect(seletoresDaGuarda).toEqual(expect.arrayContaining(['.recebe-entra', '.recebe-resumo']));
+  });
+
   it('toda classe com animação do index.css está no bloco ou na lista das que ficam', () => {
     expect(classesAnimadas.length).toBeGreaterThan(10);
     const fora = classesAnimadas.filter((c) => !FICAM.has(c) && !seletoresDaGuarda.includes(c));
