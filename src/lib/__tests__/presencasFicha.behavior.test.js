@@ -167,7 +167,7 @@ describe('a pílula do risco no cabeçalho', () => {
     const p = pilula();
     expect(p.tagName).toBe('BUTTON');
     expect(p.textContent).toBe('Risco alto · −66%');
-    expect(p.getAttribute('title')).toBe(RISCO_ALTO.motivo);
+    expect(p.getAttribute('title')).toBe(`${RISCO_ALTO.motivo} Medido hoje de manhã.`);
     expect(p.getAttribute('aria-label')).toContain(RISCO_ALTO.motivo);
     expect(p.querySelectorAll('[aria-hidden="true"] i')).toHaveLength(6);
     await act(async () => { p.click(); });
@@ -222,6 +222,7 @@ describe('a aba Presenças', () => {
     expect(estadoCard().textContent).toContain('Risco alto de abandono');
     expect(estadoCard().textContent).toContain(`${RISCO_ALTO.motivo} Em risco desde 28/11.`);
     expect(estadoCard().textContent).toContain('Queda66%');
+    expect(estadoCard().textContent).toContain('Medido hoje de manhã');
     expect(abaPresencas().textContent).toContain('risco alto de abandono');
   });
 
@@ -266,5 +267,27 @@ describe('a aba Presenças', () => {
     expect(titulo()).toBe('Outubro de 2026');
     await act(async () => { seta('Próximo mês').click(); });
     expect(titulo()).toBe('Novembro de 2026');
+  });
+
+  it('o aluno sem vir há meses chega à última presença: pela seta, um mês por clique, ou pelo atalho', async () => {
+    fs.docs = {
+      [`${BASE}/stronix_faltosos/l1`]: { status: 'ok', professorId: 'p1' },
+      [`${BASE}/stronix_presencas/l1_2026-03`]: { leadId: 'l1', mes: '2026-03', dias: { '2026-03-10': { hora: '19:15', origens: ['catraca'], modalidades: [] } } },
+    };
+    await montar({ tab: 'presencas', lead: { ...ALUNO, presenca: { ultimoDia: '2026-03-10', dias: [] } } });
+    const titulo = () => painel().querySelector('h3').textContent;
+    // Nenhum mês lido tem presença, mas a última conhecida é de março: a seta continua ligada.
+    expect(seta('Mês anterior').getAttribute('aria-disabled')).toBe('false');
+    await act(async () => { seta('Mês anterior').click(); });
+    expect(titulo()).toBe('Outubro de 2026');
+    expect(fs.lidos).toContain(`${BASE}/stronix_presencas/l1_2026-07`);
+    expect(fs.lidos).not.toContain(`${BASE}/stronix_presencas/l1_2026-06`);
+    // A lacuna é grande: o atalho leva direto, sem dezenas de cliques.
+    await act(async () => { botao('Ir para a última presença (10/03)').click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(titulo()).toBe('Março de 2026');
+    expect(document.querySelector('[data-dia="2026-03-10"]').textContent).toContain('19:15');
+    expect(botao('Ir para a última presença (10/03)')).toBeUndefined();
+    expect(document.activeElement).toBe(painel().querySelector('h3'));
   });
 });

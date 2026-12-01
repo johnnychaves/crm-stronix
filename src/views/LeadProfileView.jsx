@@ -1389,7 +1389,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 {/* Com o Stronix 2.0, o cliente perde a dica que repetia o estado e
                     ganha a pílula do risco de abandono, quando há risco. */}
                 {presencasOn ? (
-                  <RiscoPilula risco={lead.risco} onClick={goToPresencas} />
+                  <RiscoPilula risco={lead.risco} clienteSince={lead.clienteSince} hojeDia={hojeDia} onClick={goToPresencas} />
                 ) : (
                   <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
                     {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
@@ -1877,7 +1877,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Presenças (2C: cliente, Stronix 2.0) ----- */}
         {presencasOn && (
           <TabsContent value="presencas" className="pt-2">
-            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} />
+            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} />
           </TabsContent>
         )}
 

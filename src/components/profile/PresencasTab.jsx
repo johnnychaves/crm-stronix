@@ -5,13 +5,13 @@
 // fatos. Azul é catraca e verde-água é aula pela agenda. As contas moram em
 // lib/faltosos/fichaPresencas.js, e o mês mostrado mora na ficha (`mes`), que
 // lê os meses sob demanda pelo usePresencasDoAluno.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   celulasDoMes, costumaVir, detalheDoDia, estadoDaAba, juntarDias, mesAntes, presencasEm30, rotuloDoDia, ultimaPresenca,
 } from '../../lib/faltosos/fichaPresencas.js';
-import { dataCurta, diasEntre } from '../../lib/faltosos/dias.js';
+import { dataCurta, diaValido, diasEntre, maiorDia, mesDoDia } from '../../lib/faltosos/dias.js';
 
 const SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 
@@ -116,20 +116,26 @@ const Seta = ({ rotulo, disabled, onClick, children }) => (
 );
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = null, onMes }) {
+export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = null, onMes, clienteSince = null, ultimoDia = null }) {
   const [escolhido, setEscolhido] = useState(null);
+  const tituloRef = useRef(null);
   const dias = useMemo(() => juntarDias(presencas.docs), [presencas.docs]);
   const hojeMes = hojeDia.slice(0, 7);
   const visto = mes && mes < hojeMes ? mes : hojeMes;
-  const cartao = estadoDaAba({ estado, risco, dias, hojeDia });
+  const cartao = estadoDaAba({ estado, risco, dias, hojeDia, clienteSince });
   const tom = TOM[tomDe(cartao)];
-  const ult = ultimaPresenca(dias, estado);
+  const ult = maiorDia(ultimaPresenca(dias, estado), ultimoDia);
   const ha = ult ? diasEntre(ult, hojeDia) : null;
   const em30 = presencasEm30(dias, hojeDia);
   const costuma = costumaVir(dias, hojeDia);
   // A seta para trás vale enquanto há mês mais velho com presença já lido (a
-  // ficha lê três meses além do mostrado).
-  const temAntes = (presencas.comDoc || []).some((m) => m < visto);
+  // ficha lê três meses além do mostrado) ou presença conhecida (o estado do
+  // faltoso e o resumo do lead) mais velha que a janela lida, que a seta
+  // alcança um mês por clique. O atalho leva direto à mais nova dessas.
+  const lidos = new Set(presencas.meses || []);
+  const fora = [estado?.ultimaPresenca, ultimoDia].filter((d) => diaValido(d) && mesDoDia(d) < visto && !lidos.has(mesDoDia(d)));
+  const alvo = maiorDia(...fora);
+  const temAntes = (presencas.comDoc || []).some((m) => m < visto) || fora.length > 0;
   const { titulo } = celulasDoMes(visto, dias, { hojeDia });
   const nada = !presencas.carregando && !presencas.erro && dias.size === 0;
 
@@ -137,19 +143,33 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
     setEscolhido(null);
     onMes?.(m === hojeMes ? null : m);
   };
+  // O atalho some depois do clique: o foco vai para o título do mês.
+  const irParaAlvo = () => {
+    irPara(mesDoDia(alvo));
+    setTimeout(() => tituloRef.current?.focus(), 0);
+  };
 
   return (
     <section className="rounded-2xl border border-border bg-card shadow-card" aria-label="Presenças">
       <div className="grid gap-8 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
-          <div className="mb-3.5 flex items-center gap-3">
+          <div className="mb-3.5 flex flex-wrap items-center gap-3">
             <Seta rotulo="Mês anterior" disabled={!temAntes} onClick={() => irPara(mesAntes(visto, 1))}>
               <ChevronLeft className="size-4" aria-hidden="true" />
             </Seta>
-            <h3 aria-live="polite" className="min-w-0 font-display text-[20px] font-bold tracking-tight">{titulo}</h3>
+            <h3 ref={tituloRef} tabIndex={-1} aria-live="polite" className="min-w-0 rounded font-display text-[20px] font-bold tracking-tight focus-visible:anel-foco">{titulo}</h3>
             <Seta rotulo="Próximo mês" disabled={visto >= hojeMes} onClick={() => irPara(mesAntes(visto, -1))}>
               <ChevronRight className="size-4" aria-hidden="true" />
             </Seta>
+            {alvo && (
+              <button
+                type="button"
+                onClick={irParaAlvo}
+                className="ml-auto h-8 rounded-lg px-2.5 text-[13px] font-semibold text-brand-700 hover:bg-slate-100 focus-visible:anel-foco dark:text-brand-300 dark:hover:bg-white/[0.06]"
+              >
+                Ir para a última presença ({dataCurta(alvo, hojeDia)})
+              </button>
+            )}
           </div>
 
           <Mes mes={visto} dias={dias} hojeDia={hojeDia} semVirDesde={cartao.semVirDesde} escolhido={escolhido} onEscolher={setEscolhido} />
@@ -173,6 +193,7 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
           <div data-slot="presencas-estado" className={cn('rounded-2xl p-[18px]', tom.caixa)}>
             <h3 className={cn('font-display text-[17px] font-bold', tom.titulo)}>{cartao.titulo}</h3>
             {cartao.texto && <p className="mt-1.5 text-[13.5px] text-slate-700 dark:text-slate-300">{cartao.texto}</p>}
+            {cartao.medido && <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-400">{cartao.medido}</p>}
             {cartao.numeros && (
               <dl className="mt-3.5 grid grid-cols-3 gap-2">
                 {cartao.numeros.map(([rotulo, valor]) => (

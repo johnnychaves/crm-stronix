@@ -167,6 +167,15 @@ describe('estadoDaAba', () => {
     expect(e.numeros).toEqual([['Antes', '6'], ['Agora', '2'], ['Queda', '66%']]);
   });
 
+  it('diz quando o risco foi medido, e o aluno novo conta os dias da matrícula até hoje', () => {
+    expect(estadoDaAba({ estado: null, risco: { ...RISCO, calculadoEm: HOJE }, dias, hojeDia: HOJE }).medido).toBe('Medido hoje de manhã');
+    expect(estadoDaAba({ estado: null, risco: { ...RISCO, calculadoEm: '2026-11-27' }, dias, hojeDia: HOJE }).medido).toBe('Medido em 27/11');
+    expect(estadoDaAba({ estado: null, risco: RISCO, dias, hojeDia: HOJE }).medido).toBe('');
+    const novo = { ...RISCO, tipo: 'novo', motivo: 'Matriculou há 20 dias e não veio nas últimas 2 semanas.', desde: null };
+    const e = estadoDaAba({ estado: null, risco: novo, dias, hojeDia: HOJE, clienteSince: new Date('2026-10-26T15:00:00Z') });
+    expect(e.texto).toBe('Matriculou há 35 dias e não veio nas últimas 2 semanas.');
+  });
+
   it('o aluno novo em risco não tem os números da queda', () => {
     const e = estadoDaAba({ estado: null, risco: { ...RISCO, nivel: 'medio', tipo: 'novo', antes: null, queda: null, desde: null }, dias, hojeDia: HOJE });
     expect(e.titulo).toBe('Risco médio de abandono');

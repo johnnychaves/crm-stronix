@@ -4,6 +4,7 @@
 import { dataCurta, diaEmBrasilia, diaValido, diasEntre, maiorDia, numeroDoDia, somarDias } from './dias.js';
 import { STATUS, TAREFA } from './planoImportacao.js';
 import { diasSemVir } from './metaProfessor.js';
+import { medidoTexto, motivoNaTela } from './risco.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -177,7 +178,7 @@ export function costumaVir(dias, hojeDia) {
 // O cartão do estado da aba Presenças (proposta B de 02/12/2026): falta, risco
 // de abandono, em dia ou sem presença. `semVirDesde` é de onde o calendário
 // lista os dias sem vir, até hoje (só na falta e no risco).
-export function estadoDaAba({ estado, risco, dias, hojeDia }) {
+export function estadoDaAba({ estado, risco, dias, hojeDia, clienteSince = null }) {
   const ult = ultimaPresenca(dias, estado);
   if (estado?.status === STATUS.FALTANDO && diaValido(estado.ultimaPresenca)) {
     const n = diasSemVir(estado, hojeDia);
@@ -193,7 +194,8 @@ export function estadoDaAba({ estado, risco, dias, hojeDia }) {
     return {
       tipo: 'risco', nivel: risco.nivel, semVirDesde: ult,
       titulo: `Risco ${risco.nivel === 'alto' ? 'alto' : 'médio'} de abandono`,
-      texto: `${risco.motivo || ''}${desde}`.trim(),
+      texto: `${motivoNaTela(risco, clienteSince, hojeDia)}${desde}`.trim(),
+      medido: medidoTexto(risco.calculadoEm, hojeDia),
       numeros: risco.tipo === 'queda'
         ? [['Antes', String(risco.antes).replace('.', ',')], ['Agora', String(risco.agora)], ['Queda', `${risco.queda}%`]]
         : null,
