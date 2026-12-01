@@ -25,7 +25,7 @@ const brt = (s) => new Date(`${s}T00:00:00-03:00`);
 
 const tenant = (extra = {}) => ({
   status: 'active', modules: ['faltosos'],
-  integrations: { catraca: { keyHash: 'h', revokedAt: null, contagens: { '2026-09-10': { pessoas: 1 }, '2026-08-03': { pessoas: 2 } } } },
+  integrations: { catraca: { keyHash: 'h', revokedAt: null, lastSeenAt: new Date('2026-12-02T08:00:00Z'), contagens: { '2026-09-10': { pessoas: 1 }, '2026-08-03': { pessoas: 2 } } } },
   ...extra,
 });
 const cliente = (extra = {}) => ({
@@ -83,7 +83,47 @@ describe('autenticação da tarefa agendada', () => {
     semearAcademia('acad');
     expect((await chamar({}, true)).status).toBe(401);
     const r = await chamar(undefined, true);
-    expect(r).toEqual({ status: 200, corpo: { ok: true, academias: 1, falharam: 0 } });
+    expect(r).toEqual({ status: 200, corpo: { ok: true, academias: 1, falharam: 0, puladas: [] } });
+  });
+});
+
+describe('academias puladas', () => {
+  it('com a catraca parada há mais de 2 dias, ou sem sinal, não grava nada', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const lastSeenAt of [new Date('2026-11-29T08:00:00Z'), null]) {
+      ctx.banco.limpar();
+      semearAcademia('acad');
+      ctx.banco.semear('tenants/acad', tenant({ integrations: { catraca: { ...tenant().integrations.catraca, lastSeenAt } } }));
+      const r = await chamar();
+      expect(r.corpo).toEqual({ ok: true, academias: 1, falharam: 0, puladas: [{ academia: 'acad', motivo: 'catraca-parada' }] });
+      expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toBeUndefined();
+      expect(ctx.banco.ler(CONFIG('acad'))).toBeUndefined();
+    }
+    expect(aviso).toHaveBeenCalledWith('faltosos-diario pulou', 'acad', 'catraca-parada');
+    aviso.mockRestore();
+  });
+
+  it('sem nenhum cliente lido e com faltosos abertos, não encerra ninguém', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const aberto = { leadId: 'l1', status: 'faltando', inicioFalta: '2026-11-10', ultimaPresenca: '2026-11-10', tarefa: null };
+    semearAcademia('acad', { lead: cliente({ lifecycleBucket: 'ativo' }), estado: aberto });
+    const r = await chamar();
+    expect(r.corpo.puladas).toEqual([{ academia: 'acad', motivo: 'sem-clientes' }]);
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toEqual(aberto);
+    expect(ctx.banco.ler(CONFIG('acad'))).toBeUndefined();
+    aviso.mockRestore();
+  });
+
+  it('passados 20 s, não começa academia nova', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    semearAcademia('a1');
+    semearAcademia('a2');
+    ctx.banco.depoisDeLer('artifacts/a1/public/data/stronix_faltosos', () => { vi.setSystemTime(new Date(Date.now() + 21000)); });
+    const r = await chamar();
+    expect(r.corpo).toEqual({ ok: true, academias: 2, falharam: 0, puladas: [{ academia: 'a2', motivo: 'prazo' }] });
+    expect(ctx.banco.ler(A('a1', 'stronix_faltosos', 'l1'))).toMatchObject({ status: 'faltando' });
+    expect(ctx.banco.ler(A('a2', 'stronix_faltosos', 'l1'))).toBeUndefined();
+    aviso.mockRestore();
   });
 });
 
@@ -91,7 +131,7 @@ describe('a conta do dia', () => {
   it('grava o estado de quem passou do marco e o ultimaContaCatraca', async () => {
     semearAcademia('acad', { config: { marcos: [7, 14, 30, 60], janelaUrgenteDias: 90 } });
     const r = await chamar();
-    expect(r).toEqual({ status: 200, corpo: { ok: true, academias: 1, falharam: 0 } });
+    expect(r).toEqual({ status: 200, corpo: { ok: true, academias: 1, falharam: 0, puladas: [] } });
     expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({
       leadId: 'l1', status: 'faltando', inicioFalta: '2026-11-25', professorId: 'p1', fonte: 'catraca', atualizadoNaContaDe: '2026-12-02',
       tarefa: { marco: 7, status: 'pendente' },
@@ -110,7 +150,7 @@ describe('a conta do dia', () => {
       ctx.banco.semear(`tenants/${id}`, tenant(extra));
     }
     const r = await chamar();
-    expect(r.corpo).toEqual({ ok: true, academias: 1, falharam: 0 });
+    expect(r.corpo).toEqual({ ok: true, academias: 1, falharam: 0, puladas: [] });
     for (const id of ['sem-catraca', 'revogada', 'sem-modulo']) {
       expect(ctx.banco.ler(A(id, 'stronix_faltosos', 'l1'))).toBeUndefined();
       expect(ctx.banco.ler(CONFIG(id))).toBeUndefined();
@@ -122,7 +162,7 @@ describe('a conta do dia', () => {
     semearAcademia('quebra');
     ctx.banco.depoisDeLer(`artifacts/quebra/public/data/stronix_faltosos`, () => { throw new Error('leitura falhou'); });
     const r = await chamar();
-    expect(r).toEqual({ status: 200, corpo: { ok: true, academias: 2, falharam: 1 } });
+    expect(r).toEqual({ status: 200, corpo: { ok: true, academias: 2, falharam: 1, puladas: [] } });
     expect(ctx.erros).toHaveLength(1);
     expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({ status: 'faltando' });
     expect(ctx.banco.ler(CONFIG('quebra'))).toBeUndefined();

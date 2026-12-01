@@ -15,6 +15,7 @@ import { MODULES, hasModule } from '../src/lib/modules.js';
 import { planejarDia } from '../src/lib/faltosos/planoDiario.js';
 import { normalizarUltimaImportacao } from '../src/lib/faltosos/configFaltosos.js';
 import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
+import { getSafeDateOrNull } from '../src/lib/dates.js';
 
 // Os mesmos valores de src/lib/firebase.js (CONFIG_PATH, CONFIG_FALTOSOS_ID e
 // PROFESSORS_PATH), que a api não importa por trazer o SDK do navegador. O
@@ -23,6 +24,16 @@ export const CONFIG_FALTOSOS = Object.freeze({ colecao: 'stronix_config', id: 'f
 const PROFESSORES = 'stronix_professores';
 // Transações de aluno que andam juntas, como as passagens da catraca.
 const GRUPO = 20;
+// Sem sinal do programa por mais que isso, a catraca está parada (PC desligado,
+// programa fechado): contar viraria falta em massa.
+const CATRACA_PARADA_MS = 2 * 24 * 60 * 60 * 1000;
+// Depois disso não começa academia nova, para caber nos 30 s da função.
+const PRAZO_MS = 20 * 1000;
+
+const catracaParada = (t, agora) => {
+  const visto = getSafeDateOrNull(t?.integrations?.catraca?.lastSeenAt);
+  return !visto || agora.getTime() - visto.getTime() > CATRACA_PARADA_MS;
+};
 
 function autorizado(req) {
   const esperado = Buffer.from(`Bearer ${process.env.CRON_SECRET}`);
@@ -74,6 +85,8 @@ async function contarAcademia(tenantId, tenant, agora) {
   ]);
   const config = configSnap.exists ? configSnap.data() : null;
   const clientes = leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  // Nenhum cliente com faltosos abertos é leitura errada, e encerraria todos.
+  if (clientes.length === 0 && estadosSnap.docs.some((d) => d.data().status === 'faltando')) return { pulada: 'sem-clientes' };
   // A passagem da importação para a catraca continua de onde o último
   // Faltantes parou.
   const contaAnterior = diaValido(config?.ultimaContaCatraca)
@@ -106,7 +119,7 @@ async function contarAcademia(tenantId, tenant, agora) {
     await Promise.all(ids.slice(i, i + GRUPO).map((leadId) => gravarAluno(tenantId, leadId, contexto)));
   }
   await configRef.set({ ultimaContaCatraca: hojeDia }, { merge: true });
-  return plano.resumo;
+  return { resumo: plano.resumo };
 }
 
 export async function handleFaltososDiario(req, res) {
@@ -118,10 +131,19 @@ export async function handleFaltososDiario(req, res) {
     .map((d) => ({ id: d.id, dados: d.data() }))
     .filter((t) => comCatraca(t.dados));
   let falharam = 0;
+  const puladas = [];
+  const pular = (academia, motivo) => {
+    puladas.push({ academia, motivo });
+    console.warn('faltosos-diario pulou', academia, motivo);
+  };
+  const inicio = Date.now();
   for (const t of tenants) {
+    if (Date.now() - inicio > PRAZO_MS) { pular(t.id, 'prazo'); continue; }
+    if (catracaParada(t.dados, agora)) { pular(t.id, 'catraca-parada'); continue; }
     try {
-      const resumo = await contarAcademia(t.id, t.dados, agora);
-      console.info('faltosos-diario', t.id, resumo);
+      const r = await contarAcademia(t.id, t.dados, agora);
+      if (r.pulada) pular(t.id, r.pulada);
+      else console.info('faltosos-diario', t.id, r.resumo);
     } catch (err) {
       falharam += 1;
       // Só o código e a pilha: a mensagem do Firestore pode levar dado do aluno.
@@ -129,5 +151,5 @@ export async function handleFaltososDiario(req, res) {
       console.error('faltosos-diario falhou', t.id, err?.code ?? err?.name);
     }
   }
-  return res.status(200).json({ ok: true, academias: tenants.length, falharam });
+  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas });
 }
