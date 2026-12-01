@@ -1,14 +1,20 @@
-// As gravações do Financeiro do cliente depois da venda (spec
-// 2026-11-29-financeiro-do-cliente, seções 3 a 5): receber, desfazer o
-// recebimento e cancelar a parcela. Cada uma é uma transação que relê o título
-// e recusa quando ele mudou de situação (um recebimento em outra aba, por
+// As gravações do Financeiro depois da venda (spec
+// 2026-11-29-financeiro-do-cliente, seções 3 a 5, e spec
+// 2026-12-01-financeiro-contas-a-receber): receber, desfazer o recebimento,
+// cancelar a parcela, trocar o vencimento, renegociar e lançar uma cobrança à
+// mão. As que mexem em título existente são uma transação que relê o título e
+// recusa quando ele mudou de situação (um recebimento em outra aba, por
 // exemplo). As chaves gravadas são as que a regra de stronix_titulos aceita
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
-import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { BANDEIRAS, distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
-import { STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
+import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
+import {
+  parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
+  textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
+} from './cobranca.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
 export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
@@ -16,6 +22,9 @@ export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 const tituloRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id);
 const recusa = (code, message) => Object.assign(new Error(message), { code });
+
+// A recusa do título que mudou com a janela aberta (spec, "Erros").
+export const MUDOU = 'Essa parcela mudou. Feche e abra de novo.';
 
 // O que o cancelamento grava no título, pelo gestor ou junto com o contrato.
 export const cancelamentoDoTitulo = ({ motivo, appUser }) => ({
@@ -100,9 +109,13 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
           vencimento: recebimento.vencimentoRestante,
           status: STATUS_TITULO.ABERTO,
           restanteDe: linha.id,
-          criadoPorId: appUser?.id ?? null,
-          criadoPorNome: appUser?.name ?? null,
+          // A avulsa vencida avisa quem a criou (criadoPorId), então o restante
+          // dela continua com essa pessoa; o do contrato fica com quem recebeu.
+          criadoPorId: (atual.contratoId ? appUser?.id : atual.criadoPorId ?? appUser?.id) ?? null,
+          criadoPorNome: (atual.contratoId ? appUser?.name : atual.criadoPorNome ?? appUser?.name) ?? null,
           criadoEm: serverTimestamp(),
+          // A avulsa não tem contrato, e a regra exige a descrição sem contrato.
+          ...(atual.descricao ? { descricao: atual.descricao } : {}),
         });
       }
       tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
@@ -110,7 +123,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
         appUser,
         tituloId: linha.id,
         text: textoDoRecebimento({
-          rotulo: atual.rotulo,
+          rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo,
           valorCentavos: linha.pagoCentavos,
           forma: recebimento.forma,
           vezesCartao: recebimento.vezesCartao,
@@ -156,7 +169,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       lead,
       appUser,
       tituloId: titulo.id,
-      text: textoDoEstorno({ rotulo: atual.rotulo, valorCentavos: atual.recebimento?.valorCentavos ?? atual.valorCentavos, motivo }),
+      text: textoDoEstorno({ rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo, valorCentavos: atual.recebimento?.valorCentavos ?? atual.valorCentavos, motivo }),
     }));
   });
 }
@@ -169,4 +182,127 @@ export async function cancelarTitulo({ db, appUser, titulo, motivo }) {
     if (!snap.exists() || snap.data().status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
     tx.update(ref, cancelamentoDoTitulo({ motivo, appUser }));
   });
+}
+
+// Troca o vencimento de um título em aberto. Recusa quando o título não está
+// mais em aberto ou quando o vencimento mudou depois de a janela abrir. A troca
+// vai para o fim de `trocasVencimento`, com a hora em texto ISO, porque o
+// Firestore não aceita a hora do servidor dentro de lista.
+export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo, agora = new Date() }) {
+  const ref = tituloRef(db, titulo.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const atual = snap.exists() ? snap.data() : null;
+    if (!atual || atual.status !== STATUS_TITULO.ABERTO || atual.vencimento !== titulo.vencimento) throw recusa('nao-aberto', MUDOU);
+    const problema = problemaTrocaVencimento({ titulo: atual, para, motivo, hoje: hojeEmBrasilia(agora) });
+    if (problema) throw recusa('invalido', problema);
+    const m = String(motivo).trim();
+    tx.update(ref, {
+      vencimento: para,
+      trocasVencimento: [
+        ...(atual.trocasVencimento || []),
+        { de: atual.vencimento, para, motivo: m, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: new Date().toISOString() },
+      ],
+    });
+    tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
+      lead, appUser, tituloId: titulo.id, text: textoDaTrocaDeVencimento({ titulo: atual, de: atual.vencimento, para, motivo: m }),
+    }));
+  });
+}
+
+// A ordem do próximo título do contrato: a maior ordem mais um. Sai de uma
+// consulta fora da transação (transação no navegador não faz consulta); duas
+// gravações no mesmo instante podem repetir a ordem, que só organiza a tabela.
+async function proximaOrdem(db, contratoId) {
+  const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId)));
+  return snap.docs.reduce((max, d) => Math.max(max, Number(d.data().ordem) || 0), -1) + 1;
+}
+
+// Renegocia parcelas em aberto de um mesmo contrato: cancela as escolhidas
+// ("Renegociada: <motivo>") e cria as novas no mesmo contrato, ligadas pelo
+// renegociacaoId. A regra confere o par pelo getAfter: a nova aponta para a
+// primeira cancelada (renegociadoDe[0]) e a cancelada, para a primeira nova
+// (renegociadoPara). Tudo numa transação que relê as escolhidas.
+export async function renegociar({ db, lead, appUser, titulos, totalCentavos, vezes, primeiroVencimento, motivo, agora = new Date() }) {
+  const problema = problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje: hojeEmBrasilia(agora) });
+  if (problema) throw recusa('invalido', problema);
+  const contratoId = titulos[0].contratoId;
+  const ids = titulos.map((t) => t.id);
+  // A regra confere o motivo com matches('Renegociada: .+'), e o "." não pega quebra de linha.
+  const m = String(motivo).trim().replace(/\s+/g, ' ');
+  const ordem0 = await proximaOrdem(db, contratoId);
+  const renegociacaoId = doc(colecao(db, TITULOS_PATH)).id;
+  const parcelas = parcelasDaRenegociacao({ totalCentavos, vezes, primeiroVencimento });
+  const novos = parcelas.map(() => doc(colecao(db, TITULOS_PATH)));
+  await runTransaction(db, async (tx) => {
+    const lidos = [];
+    for (const id of ids) {
+      const snap = await tx.get(tituloRef(db, id));
+      const atual = snap.exists() ? snap.data() : null;
+      if (!atual || atual.status !== STATUS_TITULO.ABERTO || atual.contratoId !== contratoId || (lead?.id && atual.leadId !== lead.id)) {
+        throw recusa('nao-aberto', MUDOU);
+      }
+      lidos.push({ id, ...atual });
+    }
+    parcelas.forEach((p, i) => {
+      tx.set(novos[i], {
+        tenantId: appId,
+        leadId: lead.id,
+        contratoId,
+        rotulo: p.rotulo,
+        ordem: ordem0 + i,
+        valorCentavos: p.valorCentavos,
+        vencimento: p.vencimento,
+        status: STATUS_TITULO.ABERTO,
+        renegociacaoId,
+        renegociadoDe: ids,
+        criadoPorId: appUser?.id ?? null,
+        criadoPorNome: appUser?.name ?? null,
+        criadoEm: serverTimestamp(),
+      });
+    });
+    for (const id of ids) {
+      tx.update(tituloRef(db, id), {
+        ...cancelamentoDoTitulo({ motivo: `Renegociada: ${m}`, appUser }),
+        renegociacaoId,
+        renegociadoPara: novos[0].id,
+      });
+    }
+    tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
+      lead, appUser, tituloId: novos[0].id,
+      text: textoDaRenegociacao({ titulos: lidos, totalCentavos, vezes, primeiroVencimento, motivo: m }),
+    }));
+  });
+  return { renegociacaoId, ids: novos.map((r) => r.id) };
+}
+
+// Lança uma cobrança à mão: avulsa (contratoId null, rótulo "Avulsa", ordem 1 e
+// a descrição obrigatória) ou num contrato do cliente (o rótulo digitado, a
+// ordem depois da maior do contrato e a descrição opcional). Devolve o título,
+// para o "Lançar e receber" abrir o Receber com ele.
+export async function lancarCobranca({ db, lead, appUser, contratoId, descricao, rotulo, valorCentavos, vencimento }) {
+  const problema = problemaNovaCobranca({ leadId: lead?.id, contratoId, descricao, rotulo, valorCentavos, vencimento });
+  if (problema) throw recusa('invalido', problema);
+  const ordem = contratoId ? await proximaOrdem(db, contratoId) : 1;
+  const ref = doc(colecao(db, TITULOS_PATH));
+  const desc = String(descricao || '').trim();
+  const titulo = {
+    tenantId: appId,
+    leadId: lead.id,
+    contratoId: contratoId || null,
+    rotulo: contratoId ? String(rotulo).trim() : 'Avulsa',
+    ordem,
+    valorCentavos,
+    vencimento,
+    status: STATUS_TITULO.ABERTO,
+    criadoPorId: appUser?.id ?? null,
+    criadoPorNome: appUser?.name ?? null,
+    criadoEm: serverTimestamp(),
+    ...(desc ? { descricao: desc } : {}),
+  };
+  const lote = writeBatch(db);
+  lote.set(ref, titulo);
+  lote.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({ lead, appUser, tituloId: ref.id, text: textoDaCobranca(titulo) }));
+  await lote.commit();
+  return { id: ref.id, titulo: { id: ref.id, ...titulo } };
 }

@@ -13,6 +13,18 @@ const hoje = new Date(2026, 10, 29, 0, 0);
 const recebimento = { id: 'i1', leadId: 'l1', type: FINANCEIRO_TYPE, text: 'Parcela 2 de 10 recebida: R$ 273,90 no Pix.', createdAt: new Date(2026, 10, 29, 10, 0), actorId: 'c1' };
 
 describe('a interação do Financeiro', () => {
+  it('a cobrança lançada, a troca de vencimento e a renegociação também caem no balde Contrato e não são contato', () => {
+    for (const text of [
+      'Cobrança lançada: Reavaliação física, R$ 69,00, vence 01/12.',
+      'Vencimento da parcela 3 de 10 trocado de 10/11 para 10/12. Motivo: x.',
+      'Renegociação de 2 parcelas (R$ 241,76) em 3x (R$ 80,60 e 2x de R$ 80,58), a primeira em 05/12. Motivo: x.',
+    ]) {
+      const i = { ...recebimento, text };
+      expect(classifyInteraction(i)).toBe('contract');
+      expect(isContactInteraction(i)).toBe(false);
+    }
+  });
+
   it('cai no balde Contrato, com o rótulo Financeiro', () => {
     expect(classifyInteraction(recebimento)).toBe('contract');
     expect(timelineTypeLabel({ ...recebimento, _kind: 'contract' })).toBe('Financeiro');

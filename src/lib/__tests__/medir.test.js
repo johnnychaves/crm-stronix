@@ -62,6 +62,14 @@ describe('os tipos de meta', () => {
     expect(um({ id: 'r', tipo: 'receita', alvo: 13000, divisao: [] }, '2026-10').feito).toBe(13000);
   });
 
+  it('receita: o título avulso pago entra no total da academia e em nenhuma pessoa', () => {
+    const comAvulsa = [...titulos, { id: 't9', contratoId: null, status: 'pago', valorCentavos: 6900, recebimento: { valorCentavos: 6900, data: '2026-11-15' } }];
+    const [m] = medirMetas({ metas: [{ id: 'r', tipo: 'receita', alvo: 100000, divisao: [{ userId: 'ana', alvo: 50000 }] }], mes: '2026-11', agora: AGORA, contratos, titulos: comAvulsa });
+    expect(m.feito).toBe(86900);
+    expect(m.feitoPorPessoa).toEqual({ ana: 60000, bruno: 20000 });
+    expect(m.pessoas).toMatchObject([{ userId: 'ana', feito: 60000 }]);
+  });
+
   it('alunos ativos: os vigentes no instante, sem o trancado e sem a que nunca valeu', () => {
     // Em novembro: l1, l2, l3 (importado conta como aluno), l5. O l6 está trancado e o l4 nunca valeu.
     const m = um({ id: 'a', tipo: 'alunos', alvo: 4, divisao: [{ userId: 'ana', alvo: 2 }] });

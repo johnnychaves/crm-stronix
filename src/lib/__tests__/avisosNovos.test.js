@@ -28,6 +28,19 @@ const titulos = [
 ];
 
 describe('a parcela vencida', () => {
+  it('a cobrança avulsa vencida avisa o gestor e só o consultor que a criou, pela descrição', () => {
+    const avulsa = { id: 'a1', leadId: 'l3', contratoId: null, rotulo: 'Avulsa', descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-11-15', status: 'aberto', criadoPorId: 'ana' };
+    const lista = [...titulos, avulsa];
+    expect(parcelasVencidas({ titulos: lista, contratos, appUser: gestor, hoje: HOJE }).map((p) => p.tituloId)).toContain('a1');
+    expect(parcelasVencidas({ titulos: lista, contratos, appUser: ana, hoje: HOJE }).map((p) => p.tituloId)).toContain('a1');
+    expect(parcelasVencidas({ titulos: lista, contratos, appUser: bruno, hoje: HOJE }).map((p) => p.tituloId)).not.toContain('a1');
+    const [p] = parcelasVencidas({ titulos: [avulsa], contratos, appUser: gestor, hoje: HOJE });
+    // Sem o nome do lead carregado ainda, fica "Cliente".
+    expect(p).toMatchObject({ id: 'parcela:a1', leadId: 'l3', rotulo: 'Reavaliação física', nome: 'Cliente' });
+    const [comNome] = parcelasVencidas({ titulos: [avulsa], contratos, appUser: gestor, hoje: HOJE, nomesDosLeads: { l3: 'Carla Souza' } });
+    expect(comNome.nome).toBe('Carla Souza');
+  });
+
   it('o gestor recebe as de todos, o consultor só as da carteira dele, e o professor nenhuma', () => {
     expect(parcelasVencidas({ titulos, contratos, appUser: gestor, hoje: HOJE }).map((p) => p.tituloId)).toEqual(['t2', 't1']);
     expect(parcelasVencidas({ titulos, contratos, appUser: ana, hoje: HOJE }).map((p) => p.tituloId)).toEqual(['t1']);

@@ -3,8 +3,10 @@
 // do sino guarda (seenIds), e a data do aviso (`at`) para a ordem.
 //   - Parcela vencida: título em aberto com o vencimento antes de hoje (dia de
 //     Brasília). O gestor vê as de todos; o consultor, as dos contratos dele
-//     (o consultantId do contrato, a regra da carteira do Início). O professor
-//     não vê, porque não lê títulos. Some quando a parcela é paga ou cancelada.
+//     (o consultantId do contrato, a regra da carteira do Início) e as avulsas
+//     que ele criou (criadoPorId; spec 2026-12-01-financeiro-contas-a-receber).
+//     O professor não vê, porque não lê títulos. Some quando a parcela é paga
+//     ou cancelada.
 //   - Meta batida: meta do mês que passou do alvo. O consultor recebe também a
 //     parte dele batida, com um id próprio (`:parte`). Com níveis (spec
 //     2026-11-29-niveis-de-meta, seção 3), um aviso por nível alcançado: o da
@@ -61,7 +63,9 @@ const diaSeguinte = (iso) => {
   return new Date(y, m - 1, d + 1);
 };
 
-export function parcelasVencidas({ titulos, contratos, appUser, hoje }) {
+// `nomesDosLeads` ({ leadId: nome }) dá o nome da avulsa, que não tem contrato;
+// o título não guarda o nome (a regra não aceita), e sem ele fica 'Cliente'.
+export function parcelasVencidas({ titulos, contratos, appUser, hoje, nomesDosLeads = {} }) {
   if (!appUser?.id || isProfessor(appUser)) return [];
   const gestor = isGestor(appUser);
   const porId = new Map((contratos || []).map((c) => [c.id, c]));
@@ -69,13 +73,14 @@ export function parcelasVencidas({ titulos, contratos, appUser, hoje }) {
     .filter((t) => t?.status === 'aberto' && t.vencimento && t.vencimento < hoje)
     .flatMap((t) => {
       const c = porId.get(t.contratoId);
-      if (!gestor && c?.consultantId !== appUser.id) return [];
+      const dono = t.contratoId ? c?.consultantId : t.criadoPorId;
+      if (!gestor && dono !== appUser.id) return [];
       return [{
         id: idParcela(t.id),
         tituloId: t.id,
         leadId: t.leadId,
-        nome: c?.leadName || 'Cliente',
-        rotulo: t.rotulo,
+        nome: (t.contratoId ? c?.leadName : nomesDosLeads[t.leadId]) || 'Cliente',
+        rotulo: t.contratoId ? t.rotulo : t.descricao || t.rotulo,
         valorCentavos: t.valorCentavos,
         vencimento: t.vencimento,
         at: diaSeguinte(t.vencimento),

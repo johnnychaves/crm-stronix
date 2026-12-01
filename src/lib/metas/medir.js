@@ -9,7 +9,8 @@
 //     a importada e sem a que nunca valeu. Por pessoa, quem vendeu
 //     (consultantId do contrato).
 //   - Receita: o recebimento dos títulos pagos no mês, pelo vendedor do
-//     contrato do título.
+//     contrato do título. O título sem contrato (a cobrança avulsa) entra no
+//     total da academia e em nenhuma pessoa.
 //   - Alunos ativos: quem tem contrato vigente no instante (agora, ou o fim do
 //     mês fechado), pela base do Operacional. O trancado não conta. Por pessoa,
 //     o consultantId do contrato vigente mais recente.
