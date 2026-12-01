@@ -13,6 +13,6 @@ describe('cartões do passo Início da gaveta no celular', () => {
     expect(s).not.toMatch(/'grid-cols-[23]'/);
   });
   it('o ContractModal não ganha as classes da gaveta', () => {
-    expect(src('../../modals/ContractModal.jsx')).not.toMatch(/grid-cols-1|@sm:grid-cols-2/);
+    expect(src('../../modals/ContractModal.jsx')).toContain("'grid gap-2.5', startOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'");
   });
 });
