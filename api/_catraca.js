@@ -173,6 +173,21 @@ async function somarContagens(tenantId, porDia) {
   await tenantRef(tenantId).set({ integrations: { catraca: { contagens } } }, { merge: true });
 }
 
+// O aluno do vínculo foi apagado: o cliente volta a não ter aluno, mesmo no
+// vínculo manual, e entra na lista dos sem vínculo se o contrato vale. O `por` e
+// o `ativo` ficam como estavam.
+async function soltarVinculos(tenantId, clientes) {
+  for (let i = 0; i < clientes.length; i += 400) {
+    const lote = adminDb.batch();
+    for (const c of clientes.slice(i, i + 400)) {
+      lote.set(colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(c.idCliente)), {
+        leadId: null, semVinculo: c.ativo === true, atualizadoEm: SERVER_TS(),
+      }, { merge: true });
+    }
+    await lote.commit();
+  }
+}
+
 // Grava as passagens de um aluno numa transação: o dia (ou os dias) de presença
 // e, se ele estava faltando e voltou, o estado, a tarefa e a linha da ficha.
 // Todas as leituras vêm antes de qualquer gravação.
@@ -232,10 +247,15 @@ async function handlePresencas(req, res) {
     // O getAll do firebase-admin recusa ser chamado sem nenhum documento.
     const snaps = refs.length ? await adminDb.getAll(...refs) : [];
     const leadDoCliente = new Map();
+    const vinculoDoCliente = new Map();
     snaps.forEach((s, i) => {
       const leadId = s.exists ? s.data().leadId : null;
-      if (leadId) leadDoCliente.set(ids[i], leadId);
+      if (leadId) {
+        leadDoCliente.set(ids[i], leadId);
+        vinculoDoCliente.set(ids[i], s.data());
+      }
     });
+    const soltar = new Set();
 
     const porDia = {};
     const somar = (dia, campo, n = 1) => {
@@ -257,6 +277,7 @@ async function handlePresencas(req, res) {
     for (const [leadId, passagens] of porLead) {
       const r = await gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje });
       if (r.semAluno) {
+        passagens.forEach((p) => soltar.add(p.idCliente));
         total.semVinculo += passagens.length;
         passagens.forEach((p) => somar(p.dia, 'semVinculo'));
         continue;
@@ -266,6 +287,7 @@ async function handlePresencas(req, res) {
       if (r.voltou) total.voltaram += 1;
       r.diasGravados.forEach((dia) => somar(dia, 'pessoas'));
     }
+    await soltarVinculos(tenantId, [...soltar].map((id) => ({ idCliente: id, ativo: vinculoDoCliente.get(id).ativo })));
     await somarContagens(tenantId, porDia);
     return res.status(200).json({ ok: true, ...total, ignoradas: lido.ignoradas });
   } catch (e) {

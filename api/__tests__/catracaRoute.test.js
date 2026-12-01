@@ -289,6 +289,15 @@ describe('catraca-presencas', () => {
     expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(0);
   });
 
+  it('aluno apagado solta o vínculo, manual ou automático, mantendo o por e o ativo', async () => {
+    ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'sumiu', por: 'manual', ativo: true, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_catraca_vinculos', 8), { idCliente: 8, leadId: 'sumiu2', por: 'cpf', ativo: false, semVinculo: false, conflito: false });
+    const r = await chamar('catraca-presencas', { passagens: [passagem(), passagem({ idCliente: 8 })] });
+    expect(r.corpo).toMatchObject({ gravadas: 0, semVinculo: 2 });
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 7))).toMatchObject({ leadId: null, por: 'manual', ativo: true, semVinculo: true });
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 8))).toMatchObject({ leadId: null, por: 'cpf', ativo: false, semVinculo: false });
+  });
+
   describe('a volta do aluno faltoso', () => {
     const faltando = () => ({
       leadId: 'l1', status: 'faltando', ultimaPresenca: '2026-11-13', inicioFalta: '2026-11-14', urgente: true, professorId: 'p1',
