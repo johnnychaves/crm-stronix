@@ -16,7 +16,7 @@
 // Vale o nível mais alto; no empate, o aluno novo. Só entra quem tem contrato
 // ativo ou a vencer e não é faltoso: o risco é de quem ainda vem.
 import { situacaoDoContrato } from './urgente.js';
-import { diaEmBrasilia, diaValido, diasEntre, somarDias } from './dias.js';
+import { dataCurta, diaEmBrasilia, diaValido, diasEntre, somarDias } from './dias.js';
 import { closedPausesOf } from '../contracts.js';
 
 export const RISCO_PADRAO = Object.freeze({
@@ -137,4 +137,19 @@ export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHis
   // O sort é estável: no empate fica o primeiro, o aluno novo.
   const vence = sinais.sort((a, b) => PESO[b.nivel] - PESO[a.nivel])[0];
   return vence ? { ...vence, semanas, desde: null } : null;
+}
+
+// O motivo como a tela mostra. O do aluno novo ("Matriculou há N dias…") só é
+// regravado quando o risco muda, então os dias saem do clienteSince até hoje.
+export function motivoNaTela(risco, clienteSince, hojeDia) {
+  const motivo = risco?.motivo || '';
+  if (risco?.tipo !== 'novo') return motivo;
+  const n = diasEntre(diaEmBrasilia(clienteSince), hojeDia);
+  return n === null || n < 0 ? motivo : motivo.replace(/^Matriculou há \d+ dias/, `Matriculou há ${n} dias`);
+}
+
+// Quando a conta da manhã mediu o risco: "Medido hoje de manhã" ou "Medido em 28/11".
+export function medidoTexto(calculadoEm, hojeDia) {
+  if (!diaValido(calculadoEm)) return '';
+  return calculadoEm === hojeDia ? 'Medido hoje de manhã' : `Medido em ${dataCurta(calculadoEm, hojeDia)}`;
 }

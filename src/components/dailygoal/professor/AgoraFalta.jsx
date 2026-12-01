@@ -7,16 +7,18 @@ import { contactOf, stronizapHref, whatsappHref } from '../../../lib/guardian.js
 import { ConversarMenu } from '../../profile/ConversarMenu.jsx';
 import { PresencaFaixa } from '../PresencaFaixa.jsx';
 import { RiscoPilula } from '../../profile/RiscoPilula.jsx';
+import { motivoNaTela } from '../../../lib/faltosos/risco.js';
 import { fraseDe, fraseDeRisco, motivoDe, canalTexto, resultadoTexto, ehPendenteDeRisco } from '../../../lib/faltosos/metaProfessor.js';
 
 // A tarefa de risco de abandono usa o mesmo bloco, com a frase da queda (ou do
-// aluno novo), a pílula do risco e a cor do nível; as ações são as do faltoso.
+// aluno novo), a pílula do risco e a cor do nível; as ações são as do faltoso,
+// menos o "Já voltou".
 const BOTAO = 'inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[13px] font-semibold hover:border-brand-200 focus-visible:outline-none focus-visible:anel-foco';
 
 export const AgoraFalta = forwardRef(function AgoraFalta({ estado, lead, hojeDia, now, entrando, ultimo, onRegistrar, onJaVoltou, onPular, zapOn = false }, ref) {
   const emRisco = ehPendenteDeRisco(estado);
   const f = fraseDe(estado, hojeDia);
-  const fr = emRisco ? fraseDeRisco(lead?.risco) : null;
+  const fr = emRisco ? fraseDeRisco(lead?.risco && { ...lead.risco, motivo: motivoNaTela(lead.risco, lead.clienteSince, hojeDia) }) : null;
   // Rosa no urgente e no risco alto; âmbar no resto.
   const forte = emRisco ? lead?.risco?.nivel === 'alto' : estado.urgente;
   const contato = lead ? contactOf(lead, now) : null;
@@ -38,7 +40,7 @@ export const AgoraFalta = forwardRef(function AgoraFalta({ estado, lead, hojeDia
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-[13px] font-semibold text-brand-700 dark:text-brand-300">Agora</span>
         {emRisco
-          ? (lead?.risco ? <RiscoPilula risco={lead.risco} /> : null)
+          ? (lead?.risco ? <RiscoPilula risco={lead.risco} clienteSince={lead.clienteSince} hojeDia={hojeDia} lerMotivo={false} /> : null)
           : <span className={cn('rounded-full px-2.5 py-1 text-[12.5px] font-semibold', estado.urgente ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300')}>{motivoDe(estado)}</span>}
       </div>
       <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-[18px]">
@@ -80,7 +82,8 @@ export const AgoraFalta = forwardRef(function AgoraFalta({ estado, lead, hojeDia
             />
           )}
           <button type="button" onClick={onRegistrar} className="inline-flex h-9 items-center rounded-full bg-brand-600 px-4 text-[13px] font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background">Registrar contato</button>
-          <button type="button" onClick={onJaVoltou} className={BOTAO}>Já voltou</button>
+          {/* O aluno em risco nunca saiu: "Já voltou" fecharia a tarefa sem contato. */}
+          {!emRisco && <button type="button" onClick={onJaVoltou} className={BOTAO}>Já voltou</button>}
         </div>
         {onPular && <button type="button" onClick={onPular} className="rounded text-[13px] font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:anel-foco">Pular por agora</button>}
       </div>

@@ -241,7 +241,7 @@ function ClientRow({ c, st, now, riscoOn }) {
       </div>
 
       {/* Risco de abandono: a pílula é um span, porque a linha inteira é link. */}
-      {riscoOn && <div className="min-w-0">{c.risco && <RiscoPilula risco={c.risco} />}</div>}
+      {riscoOn && <div className="min-w-0">{c.risco && <RiscoPilula risco={c.risco} clienteSince={c.clienteSince} />}</div>}
     </LeadLink>
   );
 }

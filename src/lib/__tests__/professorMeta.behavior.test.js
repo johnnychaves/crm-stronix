@@ -201,8 +201,27 @@ describe('Meta do professor: Em risco', () => {
     expect(agora.textContent).toContain('Ainda vem, mas caiu de 6 para 2 vezes a cada 2 semanas.');
     expect(agora.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco alto · −67%');
     expect(agora.textContent).toContain('Nenhum contato de risco neste período');
-    await clicar(botao('Já voltou'));
-    expect(p.onJaVoltou).toHaveBeenCalledWith(expect.objectContaining({ id: 'c', status: 'risco' }));
+    expect(p.onJaVoltou).not.toHaveBeenCalled();
+  });
+
+  it('a tarefa de risco não tem "Já voltou": o aluno nunca saiu', async () => {
+    await montar({ estados: [emRisco('c')], leadsById: comRisco() });
+    expect(agoraEl().querySelector('h2').textContent).toBe('Camila Duarte');
+    expect(botao('Já voltou')).toBeUndefined();
+    expect(agoraEl().textContent).not.toContain('Já voltou');
+    expect(botao('Registrar contato')).toBeTruthy();
+  });
+
+  it('na fila, o motivo do risco é lido uma vez só, e o aluno novo conta os dias até hoje', async () => {
+    const leadsById = comRisco();
+    leadsById.set('d', { ...leadsById.get('d'), clienteSince: new Date('2026-10-20T15:00:00Z') });
+    await montar({ estados: [emRisco('c'), emRisco('d')], leadsById });
+    const linha = botao(/Diego Lins/);
+    expect(linha.textContent.match(/Matriculou há/g)).toHaveLength(1);
+    expect(linha.textContent).toContain('Matriculou há 38 dias');
+    await clicar(linha);
+    expect(agoraEl().textContent.match(/Matriculou há/g)).toHaveLength(1);
+    expect(agoraEl().querySelector('[data-slot="risco-pilula"]').getAttribute('title')).toContain('Matriculou há 38 dias');
   });
 
   it('no aluno novo, a frase é o motivo, e a fila leva ao Agora', async () => {

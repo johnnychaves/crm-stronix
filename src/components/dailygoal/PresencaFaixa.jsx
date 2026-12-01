@@ -19,7 +19,7 @@ export function PresencaFaixa({ lead, hojeDia, freepass = false, risco = null, c
   if (!r && !risco) return null;
   return (
     <div className={cn('mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl bg-muted px-3.5 py-2.5 text-[13.5px] text-slate-700 dark:text-slate-200', className)}>
-      {risco && <RiscoPilula risco={risco} />}
+      {risco && <RiscoPilula risco={risco} clienteSince={lead?.clienteSince} hojeDia={hojeDia} />}
       {r && (
         <>
           <span>Última presença <b className={cn('num font-bold', TOM_TEXTO[r.tom])}>{r.longo}</b></span>

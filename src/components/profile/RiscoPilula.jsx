@@ -2,8 +2,12 @@
 // as 6 semanas em barrinhas, as 2 últimas na cor cheia do nível, e o texto
 // "Risco alto · −67%" ou "Risco médio · aluno novo". O motivo vai no title e no
 // nome lido. Com onClick é um botão (a ficha leva à aba Presenças); sem ele é
-// um span, para caber dentro do link da linha de Clientes.
+// um span, para caber dentro do link da linha de Clientes. O title termina com
+// quando o risco foi medido. `lerMotivo` falso deixa o motivo só no title, para
+// quem já escreve o motivo ao lado (a fila do professor) não ser lido duas vezes.
 import { cn } from '@/lib/utils';
+import { medidoTexto, motivoNaTela } from '../../lib/faltosos/risco.js';
+import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 
 const TOM = {
   alto: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
@@ -15,8 +19,11 @@ const riscoTexto = (risco) => {
   return risco.tipo === 'novo' ? `${nivel} · aluno novo` : `${nivel} · −${risco.queda}%`;
 };
 
-export function RiscoPilula({ risco, onClick, className }) {
+export function RiscoPilula({ risco, onClick, className, clienteSince = null, hojeDia = null, lerMotivo = true }) {
   if (!risco || !TOM[risco.nivel]) return null;
+  const hoje = hojeDia || hojeEmBrasilia();
+  const medido = medidoTexto(risco.calculadoEm, hoje);
+  const motivo = [motivoNaTela(risco, clienteSince, hoje), medido && `${medido}.`].filter(Boolean).join(' ');
   const semanas = Array.isArray(risco.semanas) ? risco.semanas.slice(-6) : [];
   const max = Math.max(1, ...semanas);
   const texto = riscoTexto(risco);
@@ -40,8 +47,8 @@ export function RiscoPilula({ risco, onClick, className }) {
       <button
         type="button"
         data-slot="risco-pilula"
-        title={risco.motivo}
-        aria-label={`${texto}. ${risco.motivo || ''} Ver presenças.`.replace(/\s+/g, ' ')}
+        title={motivo}
+        aria-label={`${texto}. ${lerMotivo ? motivo : ''} Ver presenças.`.replace(/\s+/g, ' ')}
         onClick={onClick}
         className={cn(base, 'cursor-pointer hover:brightness-95 focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background')}
       >
@@ -50,9 +57,9 @@ export function RiscoPilula({ risco, onClick, className }) {
     );
   }
   return (
-    <span data-slot="risco-pilula" title={risco.motivo} className={base}>
+    <span data-slot="risco-pilula" title={motivo} className={base}>
       {corpo}
-      {risco.motivo && <span className="sr-only">. {risco.motivo}</span>}
+      {lerMotivo && motivo && <span className="sr-only">. {motivo}</span>}
     </span>
   );
 }
