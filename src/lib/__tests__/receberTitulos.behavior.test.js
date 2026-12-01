@@ -62,7 +62,11 @@ const digitar = async (input, texto) => {
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const radio = (nome) => [...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === nome);
 const forma = async (nome) => clicar(radio(nome));
-const caixa = (rotulo) => [...document.body.querySelectorAll('[role="checkbox"]')].find((c) => c.getAttribute('aria-label')?.startsWith(rotulo));
+// A caixa é nomeada pelo <label>, com o atraso, o vencimento e o valor junto.
+const caixa = (rotulo) => {
+  const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim().startsWith(rotulo));
+  return label ? document.getElementById(label.htmlFor) : null;
+};
 const status = () => document.body.querySelector('[role="status"]').textContent;
 const receber = () => botao('Receber agora');
 const recebimento = () => receberTitulos.mock.calls[0][0].recebimento;
@@ -77,6 +81,14 @@ describe('Receber títulos: a lista', () => {
     expect(corpo()).toContain('1 título marcado');
     expect(campo('Valor a receber').value).toBe('273,90');
     expect(document.activeElement).toBe(campo('Valor a receber'));
+  });
+
+  it('a caixa tem o nome do título e também o vencimento e o valor', async () => {
+    await montar();
+    const nome = caixa('Parcela 3 de 10').labels[0].textContent;
+    expect(nome).toContain('vencido há 25 dias');
+    expect(nome).toContain('R$ 273,90');
+    expect(caixa('Parcela 3 de 10').hasAttribute('aria-label')).toBe(false);
   });
 
   it('sem a lista, vale só o título clicado', async () => {
@@ -325,6 +337,9 @@ describe('Receber títulos: data, valor e restante', () => {
     await montar();
     await forma('Pix ou depósito');
     await digitar(campo('Valor a receber'), '300,00');
+    const valor = campo('Valor a receber');
+    expect(valor.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(valor.getAttribute('aria-describedby')).textContent).toBe('O valor recebido passa do total dos títulos marcados.');
     expect(status()).toBe('O valor recebido passa do total dos títulos marcados.');
     expect(receber().disabled).toBe(true);
   });
@@ -406,5 +421,84 @@ describe('Receber títulos: gravar', () => {
     await clicar(receber());
     expect(document.body.querySelector('[role="alert"]').textContent).toBe('Não foi possível salvar. Tente de novo.');
     log.mockRestore();
+  });
+});
+
+describe('Receber títulos: ordem, clique duplo e resumo', () => {
+  it('abrir num título e marcar um anterior paga o anterior primeiro, e a parte cai no clicado', async () => {
+    await montar();
+    await clicar(caixa('Parcela 3 de 10'));
+    await forma('Pix ou depósito');
+    await digitar(campo('Valor a receber'), '400,00');
+    const dist = document.body.querySelector('[aria-label="Como o valor será usado"]');
+    expect(dist.textContent).toContain('Paga R$ 273,90');
+    expect(dist.textContent).toContain('Paga R$ 126,10, fica R$ 147,80');
+    await clicar(receber());
+    expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['t3', 't4']);
+    expect(dist.textContent.indexOf('Parcela 3')).toBeLessThan(dist.textContent.indexOf('Parcela 4'));
+  });
+
+  it('a lista fora de ordem é ordenada por ordem e vencimento', async () => {
+    await montar({ titulo: T5, titulos: [T6, T5, T3, T4] });
+    const nomes = [...document.body.querySelectorAll('label[for^="tit-"]')].map((l) => l.textContent.slice(0, 15));
+    expect(nomes).toEqual(['Parcela 3 de 10', 'Parcela 4 de 10', 'Parcela 5 de 10', 'Parcela 6 de 10']);
+    await clicar(botao('Selecionar todos'));
+    await forma('Dinheiro');
+    await clicar(receber());
+    expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['t3', 't4', 't5', 't6']);
+  });
+
+  it('a mesma ordem sem empate usa o vencimento', async () => {
+    const a = { ...T4, id: 'a', ordem: 1, vencimento: '2026-12-20' };
+    const b = { ...T4, id: 'b', ordem: 1, vencimento: '2026-12-05' };
+    await montar({ titulo: a, titulos: [a, b] });
+    await clicar(botao('Selecionar todos'));
+    await forma('Dinheiro');
+    await clicar(receber());
+    expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['b', 'a']);
+  });
+
+  it('dois cliques rápidos em "Receber agora" gravam uma vez só', async () => {
+    let solta;
+    receberTitulos.mockImplementationOnce(() => new Promise((r) => { solta = r; }));
+    await montar();
+    await forma('Pix ou depósito');
+    const b = receber();
+    await act(async () => { b.click(); b.click(); });
+    expect(receberTitulos).toHaveBeenCalledTimes(1);
+    await act(async () => { solta(); });
+    expect(corpo()).toContain('Título pago');
+  });
+
+  it('o resumo mostra só o final do CPF do titular', async () => {
+    await montar();
+    await forma('Cartão de crédito');
+    await clicar(radio('Visa'));
+    await clicar(document.body.querySelector('[role="switch"]'));
+    await digitar(campo('Nome do titular do cartão'), 'João Souza');
+    await digitar(campo('CPF do titular'), CPF_OK);
+    await clicar(receber());
+    expect(corpo()).toContain('***.***.***-25');
+    expect(corpo()).not.toContain(CPF_OK);
+    expect(corpo()).not.toContain(CPF_OK.replace(/\D/g, ''));
+  });
+
+  it('os blocos que surgem entram com movimento: aviso de vencido, distribuição e restante', async () => {
+    await montar();
+    await clicar(caixa('Parcela 3 de 10'));
+    await forma('Pix ou depósito');
+    await digitar(campo('Valor a receber'), '400,00');
+    const aviso = [...document.body.querySelectorAll('div')].find((d) => d.textContent.startsWith('Há título vencido'));
+    expect(aviso.className).toContain('recebe-entra');
+    expect(document.body.querySelector('[aria-label="Como o valor será usado"]').className).toContain('recebe-entra');
+    expect(campo('Vencimento do restante').closest('.recebe-entra')).not.toBeNull();
+  });
+
+  it('os títulos das seções são títulos de verdade', async () => {
+    await montar();
+    const hs = [...document.body.querySelectorAll('h3')].map((h3) => h3.textContent);
+    expect(hs.some((t) => t.startsWith('Títulos a receber'))).toBe(true);
+    expect(hs.some((t) => t.startsWith('Como o cliente pagou?'))).toBe(true);
+    expect(hs.some((t) => t.startsWith('Dados do pagamento'))).toBe(true);
   });
 });

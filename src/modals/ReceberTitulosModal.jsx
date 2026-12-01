@@ -67,7 +67,11 @@ function Campo({ id, rotulo, children, hint, className }) {
 export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contrato, onClose, onDone, agora = null }) {
   const toast = useToast();
   const hoje = hojeEmBrasilia(agora || new Date());
-  const lista = useMemo(() => (titulos?.length ? titulos : [titulo]), [titulos, titulo]);
+  // A ordem de pagamento é daqui, e não do chamador: ordem do título e, no empate, vencimento.
+  const lista = useMemo(() => {
+    const base = titulos?.length ? titulos : [titulo];
+    return [...base].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || String(a.vencimento).localeCompare(String(b.vencimento)));
+  }, [titulos, titulo]);
   const limite = limiteDoCartao(contrato);
   const [sel, setSel] = useState([titulo.id]);
   const [valorDigitado, setValorDigitado] = useState(null);
@@ -87,7 +91,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const [erro, setErro] = useState('');
   const [fim, setFim] = useState(null);
   const valorRef = useRef(null);
-  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId() };
+  const enviando = useRef(false);
+  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId() };
 
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
@@ -145,7 +150,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   };
 
   const confirmar = async () => {
-    if (busy || falta) return;
+    if (enviando.current || busy || falta) return;
+    enviando.current = true;
     setBusy(true);
     setErro('');
     const credito = forma === CREDITO;
@@ -183,6 +189,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
       if (!e?.code) console.error('Erro ao receber os títulos:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
     }
+    enviando.current = false;
     setBusy(false);
   };
 
@@ -219,7 +226,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
           <>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
               <section className={CARTAO}>
-                <p className={TITULO_CARTAO}>
+                <h3 className={TITULO_CARTAO}>
                   Títulos a receber
                   <span className={SUBTITULO}>Marque o que o cliente está pagando agora.</span>
                   <button
@@ -229,7 +236,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   >
                     {todos ? 'Limpar' : 'Selecionar todos'}
                   </button>
-                </p>
+                </h3>
                 <div role="group" aria-label="Títulos em aberto" className="flex flex-col gap-1.5">
                   {lista.map((t) => {
                     const on = sel.includes(t.id);
@@ -237,7 +244,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                     const nome = tituloLegivel(t.rotulo);
                     return (
                       <div key={t.id} className={cn('flex items-center gap-3 rounded-xl border px-3 py-2', on ? 'border-brand-600/40 bg-brand-50/60 dark:bg-brand-600/10' : 'border-border')}>
-                        <Checkbox id={`tit-${t.id}`} checked={on} onCheckedChange={() => alternar(t.id)} aria-label={nome} />
+                        <Checkbox id={`tit-${t.id}`} checked={on} onCheckedChange={() => alternar(t.id)} />
                         <label htmlFor={`tit-${t.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-[14px]">
                           <span className="font-medium">{nome}</span>
                           <span className="ml-auto flex flex-wrap items-center gap-x-3 text-[13px] text-muted-foreground">
@@ -251,15 +258,15 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   })}
                 </div>
                 {vencidos.length > 0 && (
-                  <div className={cn(AVISO, 'mt-3')}>Há título vencido na seleção. O sistema recebe o valor do título, sem juros nem multa por atraso.</div>
+                  <div className={cn(AVISO, 'recebe-entra mt-3')}>Há título vencido na seleção. O sistema recebe o valor do título, sem juros nem multa por atraso.</div>
                 )}
               </section>
 
               <section className={CARTAO}>
-                <p className={TITULO_CARTAO}>
+                <h3 className={TITULO_CARTAO}>
                   Como o cliente pagou?
                   <span className={SUBTITULO}>Escolha uma forma. O que aparece embaixo muda com ela.</span>
-                </p>
+                </h3>
                 <RadioGroup value={forma ?? ''} onValueChange={escolherForma} aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {FORMAS_TELA.map(({ valor, rotulo, Icone }) => (
                     <RadioGroupOption
@@ -276,7 +283,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
 
               {cartao && (
                 <section className={cn(CARTAO, 'recebe-entra')}>
-                  <p className={TITULO_CARTAO}>Bandeira do cartão<span className={SUBTITULO}>Obrigatória.</span></p>
+                  <h3 className={TITULO_CARTAO}>Bandeira do cartão<span className={SUBTITULO}>Obrigatória.</span></h3>
                   <RadioGroup value={bandeira ?? ''} onValueChange={mudar(setBandeira)} aria-label="Bandeira do cartão" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {BANDEIRAS.map((b) => (
                       <RadioGroupOption key={b} value={b} className={cn('flex h-12 items-center justify-center rounded-xl border px-3 text-[14px] transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
@@ -288,7 +295,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
               )}
 
               <section className={CARTAO}>
-                <p className={TITULO_CARTAO}>Dados do pagamento</p>
+                <h3 className={TITULO_CARTAO}>Dados do pagamento</h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {cartao && (
                     <>
@@ -346,7 +353,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                     id={ids.valor}
                     rotulo="Valor a receber"
                     hint={(
-                      <span className={cn(HINT, dist.problema && recebidoCentavos > 0 && 'font-medium text-rose-700 dark:text-rose-300')}>
+                      <span id={ids.valorAviso} className={cn(HINT, dist.problema && recebidoCentavos > 0 && 'font-medium text-rose-700 dark:text-rose-300')}>
                         {!(recebidoCentavos > 0) ? 'Digite o valor.'
                           : dist.problema ? dist.problema
                             : recebidoCentavos < somaCentavos ? `Faltam ${brl(somaCentavos - recebidoCentavos)} dos marcados.`
@@ -361,6 +368,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                         id={ids.valor}
                         inputMode="numeric"
                         autoComplete="off"
+                        aria-describedby={ids.valorAviso}
+                        aria-invalid={dist.problema ? true : undefined}
                         value={valorTexto}
                         onChange={(e) => mudar(setValorDigitado)(maskReais(e.target.value))}
                         className={cn(POPUP_FIELD, 'num w-full pl-10')}
@@ -417,7 +426,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                 </div>
 
                 {(marcados.length > 1 || parte) && dist.linhas.length > 0 && (
-                  <div aria-label="Como o valor será usado" className="mt-3 flex flex-col gap-1 rounded-xl bg-muted px-3 py-2.5 text-[13px]">
+                  <div aria-label="Como o valor será usado" className="recebe-entra mt-3 flex flex-col gap-1 rounded-xl bg-muted px-3 py-2.5 text-[13px]">
                     {dist.linhas.map((l) => {
                       const t = marcados.find((m) => m.id === l.id);
                       return (
@@ -432,7 +441,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   </div>
                 )}
                 {parte && (
-                  <div className={cn(AVISO, 'mt-3 grid gap-2.5 sm:grid-cols-[1fr_auto] sm:items-end')}>
+                  <div className={cn(AVISO, 'recebe-entra mt-3 grid gap-2.5 sm:grid-cols-[1fr_auto] sm:items-end')}>
                     <p>Um título fica pago em parte. O restante de <b className="num">{brl(parte.ficaCentavos)}</b> segue em aberto. Escolha quando ele vence.</p>
                     <div>
                       <label htmlFor={ids.resto} className={LABEL}>Vencimento do restante</label>
