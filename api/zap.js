@@ -572,17 +572,14 @@ async function readScheduleCatalogs(tenantId) {
   };
 }
 
-// Opções do balão: quem pede (achado pelo e-mail da sessão do Stronizap), os
-// cadastros do número, as listas e os dias sugeridos. Só lê. A falha na busca
-// dos menores sobe como erro: o balão não abre com o "Para quem?" incompleto.
 // Os números do resumo diário que o Stronizap manda no WhatsApp. Só lê, e só
 // devolve contagens e a equipe: nada de lead nem telefone de cliente.
 async function handleDailySummary(req, res) {
-  const aberta = await openByKey(req);
-  if (aberta.refusal) return responder(res, aberta.refusal);
-  const pedido = lerPedido(req.body);
-  if (!pedido) return res.status(400).json({ error: 'Pedido do resumo diário inválido.' });
   try {
+    const aberta = await openByKey(req);
+    if (aberta.refusal) return responder(res, aberta.refusal);
+    const pedido = lerPedido(req.body);
+    if (!pedido) return res.status(400).json({ error: 'Pedido do resumo diário inválido.' });
     const ler = async (nome) => docsOf(await academyCollection(aberta.tenantId, nome).get());
     const lerDoc = async (nome, id) => {
       const snap = await academyCollection(aberta.tenantId, nome).doc(id).get();
@@ -595,6 +592,9 @@ async function handleDailySummary(req, res) {
   }
 }
 
+// Opções do balão: quem pede (achado pelo e-mail da sessão do Stronizap), os
+// cadastros do número, as listas e os dias sugeridos. Só lê. A falha na busca
+// dos menores sobe como erro: o balão não abre com o "Para quem?" incompleto.
 async function handleScheduleOptions(req, res) {
   try {
     const access = await openByKey(req);
