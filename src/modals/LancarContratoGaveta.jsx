@@ -23,13 +23,14 @@ import { PassoValor } from '../components/lancar/PassoValor.jsx';
 import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 
 // A gaveta de lançar contrato (matrícula e renovação), do Stronix 2.0: abre pela
-// direita, em passos, no desenho do Novo lead. Plano, Início e Valor entram aqui;
-// Responsável (Tarefa 6), Parcelas (Tarefa 4) e as saídas (Tarefa 5) chegam nas próximas. Ainda não é chamada por nenhuma tela (Tarefa 6).
+// direita, em passos, no desenho do Novo lead: Plano, Início, Valor e Parcelas. O passo
+// Responsável do gestor e a ligação nas telas (Tarefa 6) chegam depois; ainda não é
+// chamada por nenhuma tela.
 //
 // Props: as mesmas do ContractModal, para as telas trocarem um pelo outro sem mexer
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
-// `currentContract`, `renewedFromId`, `onClose` e, nas próximas tarefas, `db`,
-// `usersList` e `onDone({ stale })`. Plano e contratos vêm de useGeneralConfig.
+// `currentContract`, `renewedFromId`, `onClose`, `db`, `usersList` e `onDone({ stale })`.
+// Plano e contratos vêm de useGeneralConfig.
 const PASSOS_PRONTOS = ['plano', 'inicio', 'valor', 'parcelas']; // a Tarefa 6 acrescenta responsavel
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
 const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
@@ -126,7 +127,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
 
   // ---- as parcelas: o que gera os títulos e as datas editadas ----
   const limite = limiteDeParcelas(plano);
-  const jeito = limite < 2 && est.parcelas.jeito === 'parcelado' ? 'avista' : est.parcelas.jeito;
+  const jeito = limite < 2 ? 'avista' : est.parcelas.jeito;
   const minVezes = jeito === 'entrada' ? 1 : 2;
   const vezes = Math.min(Math.max(Number(est.parcelas.vezes) || minVezes, minVezes), Math.max(limite, minVezes));
   const totalCentavos = Math.round(total * 100);
@@ -142,8 +143,9 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
   };
   const parc = gerarParcelas(datasAtuais);
   const padrao = gerarParcelas({});
+  // O updater lê as datas do estado mais novo (`e`), e não as da renderização.
   const mudarData = (i, valor) => setEst((e) => {
-    const datas = { ...datasAtuais };
+    const datas = { ...(e.parcelas.datasEditadas.chave === chaveDasParcelas ? e.parcelas.datasEditadas.datas : {}) };
     if (valor && valor === padrao.parcelas[i]?.vencimento) delete datas[i]; else datas[i] = valor;
     return { ...e, parcelas: { ...e.parcelas, datasEditadas: { chave: chaveDasParcelas, datas } } };
   });
@@ -157,7 +159,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
       estado: {
         plano,
         inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
-        descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, adicionalInvalido: valores.adicionalInvalido,
+        descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
         pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
       },
     })
@@ -193,7 +195,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
 
   // ---- fechar: com plano escolhido pede confirmação ----
   const lastFocus = useRef(null);
-  // Hoje o plano escolhido basta (os outros campos só existem depois dele); cresce com as próximas tarefas.
+  // Qualquer coisa escolhida conta; o responsável do gestor (Tarefa 6) entra aqui quando existir.
   const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto);
   const dismissDiscard = () => {
     setAskDiscard(false);

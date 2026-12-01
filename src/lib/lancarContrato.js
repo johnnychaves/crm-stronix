@@ -71,6 +71,7 @@ export function parcelasDoLancamento({ jeito, totalCentavos, vezes, entradaCenta
 //   inicioProblema   a frase do problema do início (startProblem do modal), ou null
 //   descontoLigado   a chave "Dar desconto"
 //   descontoValor    o texto digitado do desconto
+//   acima            true quando o valor final digitado passa da tabela do plano
 //   pedeMotivo       true quando o motivo é obrigatório (desconto no plano ou adicional fora da tabela)
 //   motivo           o motivo escolhido, ou null
 //   motivoDe         'desconto' | 'adicional' | null: de qual dos dois vem o pedido do motivo
@@ -84,6 +85,7 @@ export function faltaParaContinuar({ passo, estado = {} } = {}) {
   if (passo === 'inicio') return estado.inicioProblema || null;
   if (passo === 'valor') {
     if (estado.descontoLigado && !String(estado.descontoValor ?? '').trim()) return 'Informe o desconto.';
+    if (estado.acima) return 'O valor final não pode passar da tabela do plano.';
     if (estado.adicionalInvalido) return 'Informe o valor por mês do adicional.';
     if (!estado.pedeMotivo) return null;
     const doDesconto = estado.motivoDe !== 'adicional';
@@ -106,13 +108,14 @@ export function faltaParaContinuar({ passo, estado = {} } = {}) {
 // O valor por mês de um adicional como o campo mascarado o mostra: 9.9 vira "9,90".
 export const textoDoValorMensal = (v) => maskReais(String(Math.round((Number(v) || 0) * 100)));
 
-// A máscara da porcentagem: só dígitos e uma vírgula, uma casa e no máximo 100.
-export function maskPercentual(texto) {
-  const s = String(texto ?? '').replace(/[^\d,]/g, '');
+// A máscara da porcentagem: só dígitos e uma vírgula (o ponto vale vírgula), uma casa. O que
+// passa de 100 é recusado: fica o valor de antes (`anterior`).
+export function maskPercentual(texto, anterior = '') {
+  const s = String(texto ?? '').replace(/\./g, ',').replace(/[^\d,]/g, '');
   const [inteiro = '', ...resto] = s.split(',');
   const decimal = resto.join('').slice(0, 1);
   const i = inteiro.replace(/^0+(?=\d)/, '');
-  if (Number(i) > 100 || (Number(i) === 100 && Number(decimal) > 0)) return '100';
+  if (Number(i) > 100 || (Number(i) === 100 && Number(decimal) > 0)) return anterior;
   if (!resto.length) return i;
   return `${i || '0'},${decimal}`;
 }

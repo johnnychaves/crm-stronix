@@ -26,7 +26,8 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
       </div>
     );
   }
-  const opcoes = JEITOS.filter((j) => j.id !== 'parcelado' || limite >= 2);
+  // Plano só à vista (limite 1) não parcela: sobra o À vista.
+  const opcoes = JEITOS.filter((j) => j.id === 'avista' || limite >= 2);
   const ids = opcoes.map((o) => o.id);
   const minimo = jeito === 'entrada' ? 1 : 2;
   const soma = parc.parcelas.reduce((s, p) => s + p.valorCentavos, 0);
@@ -39,7 +40,7 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
         role="radiogroup"
         aria-label="Como o cliente vai pagar"
         onKeyDown={radioKeyDown(ids, onJeito)}
-        className={cn('grid gap-2', opcoes.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
+        className={cn('grid gap-2', opcoes.length === 3 ? 'grid-cols-3' : opcoes.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}
       >
         {opcoes.map((o) => (
           <button
@@ -64,18 +65,17 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
 
       {jeito === 'entrada' && (
         <div>
-          <label className="block text-[13px] font-semibold" htmlFor={`${id}-entrada`}>Valor da entrada <span className="font-normal text-slate-500 dark:text-slate-400">Cobrada no início do contrato.</span></label>
+          <span className="block text-[13px] font-semibold">Valor da entrada <span id={`${id}-dica`} className="font-normal text-slate-500 dark:text-slate-400">Cobrada no início do contrato.</span></span>
           <div className="relative mt-1.5">
             <span aria-hidden="true" className="num absolute left-3.5 top-[15px] text-[14px] font-semibold text-slate-500 dark:text-slate-400">R$</span>
             <input
-              id={`${id}-entrada`}
               data-slot="entrada-campo"
               type="text"
               inputMode="numeric"
               autoComplete="off"
               value={entradaTexto}
               aria-label="Valor da entrada"
-              aria-describedby={problemaDoValor ? erroId : undefined}
+              aria-describedby={problemaDoValor ? `${id}-dica ${erroId}` : `${id}-dica`}
               placeholder="0,00"
               onChange={(e) => onEntrada(e.target.value)}
               className="num h-12 w-full rounded-xl border-[1.5px] border-brand-200 bg-white pl-11 pr-3 font-display text-[20px] font-bold outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-brand-600 focus-visible:anel-foco dark:border-brand-500/45 dark:bg-white/[0.04] dark:focus:border-brand-400"
@@ -129,7 +129,7 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
       )}
 
       {/* Região viva só do aviso das datas: existe desde o começo, para o leitor de tela o ler quando aparece. */}
-      <p role="status" className="min-h-0 text-[12.5px] font-medium text-amber-700 empty:hidden dark:text-amber-300">{parc.problema === PROBLEMA_ORDEM ? PROBLEMA_ORDEM : ''}</p>
+      <p role="status" className={cn('text-[12.5px] font-medium text-amber-700 dark:text-amber-300', parc.problema !== PROBLEMA_ORDEM && 'sr-only')}>{parc.problema === PROBLEMA_ORDEM ? PROBLEMA_ORDEM : ''}</p>
       {algumaEditada ? (
         <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Datas alteradas à mão. <button type="button" onClick={onPadrao} className="font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300 focus-visible:outline-none focus-visible:anel-foco rounded">Voltar às datas padrão</button></p>
       ) : parc.parcelas.length > 0 ? (

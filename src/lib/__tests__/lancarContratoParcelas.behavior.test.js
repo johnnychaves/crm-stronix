@@ -17,6 +17,8 @@ const catalogo = [{ id: 'ad-musc', name: 'Musculação', modalidadeId: 'm-musc',
 const planos = [
   { id: 'flow', name: 'Flow', value: 2760, durationMonths: 12, active: true, order: 1, modalityIds: ['m-pil'], adicionaisAceitos: ['ad-musc'] },
   { id: 'lim', name: 'Limitado', value: 1000, durationMonths: 6, active: true, order: 2, modalityIds: ['m-pil'], parcelasCartao: 6 },
+  { id: 'vista', name: 'Só à vista', value: 600, durationMonths: 3, active: true, order: 3, modalityIds: ['m-pil'], parcelasCartao: 1 },
+  { id: 'dois', name: 'Em dois', value: 800, durationMonths: 4, active: true, order: 4, modalityIds: ['m-pil'], parcelasCartao: 2 },
 ];
 const appUser = { id: 'u1', name: 'Bruno', authUid: 'auth-1' };
 const lead = { id: 'l1', name: 'Rafael Moreira', status: 'Negociação' };
@@ -95,6 +97,34 @@ describe('o passo Parcelas', () => {
     expect(texto(document.body.querySelector('[data-slot="parcelas-passo"]'))).toContain('6x');
     expect(linhas()).toHaveLength(6);
     expect(mais().disabled).toBe(true);
+  });
+
+  it('plano só à vista (limite 1) não oferece entrada nem parcelado; com limite 2, oferece os três', async () => {
+    await montar();
+    await irAParcelas('Só à vista');
+    expect(jeitos().map((r) => r.textContent.split(/Um|Entrada e|Parcelas/)[0])).toEqual(['À vista']);
+    expect(linhas()).toHaveLength(1);
+  });
+
+  it('com limite 2 os três jeitos existem, e o teto é 2', async () => {
+    await montar();
+    await irAParcelas('Em dois');
+    expect(jeitos()).toHaveLength(3);
+    await clicar(jeito('Parcelado'));
+    expect(document.body.textContent).toContain('Até 2x neste plano');
+    expect(document.body.querySelector('button[aria-label="Mais uma parcela"]').disabled).toBe(true);
+  });
+
+  it('a região do aviso das datas fica no DOM e não é escondida quando vazia; a entrada não repete rótulo e aria-label', async () => {
+    await montar();
+    await irAParcelas('Limitado');
+    const aviso = document.body.querySelector('[data-slot="parcelas-passo"] [role="status"]');
+    expect(aviso).not.toBeNull();
+    expect(aviso.className).not.toContain('empty:hidden');
+    await clicar(jeito('Entrada + parcelado'));
+    const entrada = document.body.querySelector('input[aria-label="Valor da entrada"]');
+    expect(document.body.querySelector(`label[for="${entrada.id}"]`)).toBeNull();
+    expect(entrada.getAttribute('aria-describedby')).toBeTruthy();
   });
 
   it('sem regra de parcelas no plano o teto é 12', async () => {

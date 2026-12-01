@@ -111,7 +111,10 @@ describe('o passo Valor e desconto', () => {
     await digitar(campoDesconto(), '10');
     expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('− R$ 276,00 (10%), o plano fica em R$ 2.484,00');
     await digitar(campoDesconto(), '150');
-    expect(campoDesconto().value).toBe('100');
+    expect(campoDesconto().value).toBe('10'); // passou de 100: fica o valor de antes
+    await digitar(campoDesconto(), '10.5');
+    expect(campoDesconto().value).toBe('10,5');
+    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('− R$ 289,80 (10,5%), o plano fica em R$ 2.470,20');
     await digitar(campoDesconto(), '12,55');
     expect(campoDesconto().value).toBe('12,5');
   });
@@ -123,9 +126,13 @@ describe('o passo Valor e desconto', () => {
     await clicar(botao('Valor final'));
     await digitar(campoDesconto(), '300000');
     expect(campoDesconto().value).toBe('3.000,00');
-    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('Acima da tabela do plano: sem desconto.');
+    const aviso = document.body.querySelector('[data-slot="desconto-resultado"]');
+    expect(texto(aviso)).toContain('O valor final não pode passar da tabela do plano.');
+    expect(aviso.className).toContain('amber');
     expect(total()).toContain('R$ 2.760,00');
     expect(grupoMotivo()).toBeNull();
+    expect(statusDoRodape()).toBe('O valor final não pode passar da tabela do plano.');
+    expect(botao('Configurar parcelas').disabled).toBe(true);
   });
 
   it('desligar a chave apaga o valor digitado e o motivo', async () => {

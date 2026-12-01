@@ -195,10 +195,21 @@ describe('maskPercentual e valoresDoLancamento', () => {
   it('a porcentagem aceita só dígitos e uma vírgula, uma casa, até 100', () => {
     expect(maskPercentual('1a0')).toBe('10');
     expect(maskPercentual('12,55')).toBe('12,5');
-    expect(maskPercentual('150')).toBe('100');
-    expect(maskPercentual('100,5')).toBe('100');
+    expect(maskPercentual('100')).toBe('100');
+    expect(maskPercentual('10.5')).toBe('10,5');
+    expect(maskPercentual('1,2,3')).toBe('1,2');
     expect(maskPercentual(',5')).toBe('0,5');
     expect(maskPercentual('')).toBe('');
+  });
+  it('o que passa de 100 é recusado e fica o valor anterior', () => {
+    expect(maskPercentual('150', '15')).toBe('15');
+    expect(maskPercentual('150')).toBe('');
+    expect(maskPercentual('100,1', '100')).toBe('100');
+    expect(maskPercentual('1000', '100')).toBe('100');
+  });
+  it('valor final acima da tabela trava o passo Valor', () => {
+    expect(faltaParaContinuar({ passo: 'valor', estado: { plano: {}, descontoLigado: true, descontoValor: '3.000,00', acima: true } }))
+      .toBe('O valor final não pode passar da tabela do plano.');
   });
   const plano = { id: 'p', value: 1200, durationMonths: 12, modalityIds: ['m1'], adicionaisAceitos: ['a1'] };
   const catalogo = [{ id: 'a1', name: 'Pilates', modalidadeId: 'm2', valorMensal: 10, ativo: true }];

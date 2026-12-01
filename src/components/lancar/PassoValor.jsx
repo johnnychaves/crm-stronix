@@ -24,7 +24,7 @@ export function PassoValor({ v, ligado, modo, valor, motivo, onLigar, onModo, on
   const pago = v.listValue > 0 ? Math.max(0, Math.min(100, ((v.listValue - v.discountValue) / v.listValue) * 100)) : 100;
   const resultado = v.hasDiscount
     ? `− ${fmtBRL(v.discountValue)} (${pctTexto(v)}), o plano fica em ${fmtBRL(v.finalValue)}`
-    : v.acima ? 'Acima da tabela do plano: sem desconto.' : 'Digite e a conta atualiza na hora.';
+    : v.acima ? 'O valor final não pode passar da tabela do plano.' : 'Digite e a conta atualiza na hora.';
   const tipos = [
     { id: DISCOUNT_MODES.PERCENT, label: '%', nome: '% de desconto' },
     { id: DISCOUNT_MODES.REAIS, label: 'R$', nome: 'R$ de desconto' },
@@ -92,11 +92,11 @@ export function PassoValor({ v, ligado, modo, valor, motivo, onLigar, onModo, on
               aria-label={rotuloCampo}
               aria-describedby={resultadoId}
               placeholder={porcentagem ? '0' : '0,00'}
-              onChange={(e) => onValor(porcentagem ? maskPercentual(e.target.value) : maskReais(e.target.value))}
+              onChange={(e) => onValor(porcentagem ? maskPercentual(e.target.value, valor) : maskReais(e.target.value))}
               className="num h-12 w-full rounded-xl border-[1.5px] border-brand-200 bg-white pl-11 pr-3 font-display text-[20px] font-bold outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-brand-600 focus-visible:anel-foco dark:border-brand-500/45 dark:bg-white/[0.04] dark:focus:border-brand-400"
             />
           </div>
-          <p id={resultadoId} data-slot="desconto-resultado" className={cn('num text-[13px]', v.hasDiscount ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400')}>{resultado}</p>
+          <p id={resultadoId} data-slot="desconto-resultado" className={cn('num text-[13px]', v.hasDiscount ? 'font-semibold text-emerald-700 dark:text-emerald-300' : v.acima ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>{resultado}</p>
           <div>
             <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
               <i className="block h-full rounded-full bg-brand-600" style={{ width: `${pago}%` }} />
