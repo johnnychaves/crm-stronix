@@ -90,6 +90,18 @@ describe('planejarDia', () => {
     expect(d).toMatchObject({ status: 'voltou', voltouEm: '2026-11-28', inicioFalta: '2026-11-10', ultimaPresenca: '2026-11-29' });
     expect(d.tarefa.status).toBe('voltou');
     expect(r.resumo).toMatchObject({ voltaram: 1, abertos: 0 });
+    expect(r.voltas).toEqual([{ leadId: 'l1', inicioFalta: '2026-11-10', voltouEm: '2026-11-28' }]);
+    expect(rodar().voltas).toEqual([]);
+  });
+
+  it('13. primeira conta, sem contaAnterior: olha 7 dias para trás, como a primeira importação', () => {
+    // 10 dias sem vir: o marco de 7 caiu dentro da semana e vira tarefa.
+    const dez = rodar({ clientes: [cliente(presenca('2026-11-22'))] });
+    expect(doc1(dez).tarefa).toMatchObject({ marco: 7, status: 'pendente' });
+    // 40 dias: o marco de 30 caiu antes da semana. Abre o período, sem tarefa.
+    const quarenta = rodar({ clientes: [cliente(presenca('2026-10-23'))] });
+    expect(doc1(quarenta)).toMatchObject({ status: 'faltando', inicioFalta: '2026-10-23', tarefa: null });
+    expect(quarenta.resumo.subiram).toBe(0);
   });
 
   it('7b. voltou e a presença nova já passou do marco: abre o período novo', () => {

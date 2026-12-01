@@ -4,7 +4,7 @@
 // lê, roda e grava.
 // Spec: docs/superpowers/specs/2026-12-01-faltosos-pela-catraca-design.md.
 import { STATUS, tarefaDoPeriodo, fecharComoVolta, fecharComoEncerrado, iguais } from './planoImportacao.js';
-import { marcoAtravessado, marcoAlcancado } from './marcos.js';
+import { JANELA_DA_PRIMEIRA_IMPORTACAO, marcoAtravessado, marcoAlcancado } from './marcos.js';
 import { situacaoDoContrato, urgenteDe } from './urgente.js';
 import { normalizarConfigFaltosos } from './configFaltosos.js';
 import { diaEmBrasilia, diaValido, diasEntre, maiorDia, somarDias } from './dias.js';
@@ -27,17 +27,23 @@ function ultimaPresencaDe(lead, atual, inicioHistorico) {
 // - professoresAtivos: Set dos ids de professor ativos;
 // - config: stronix_config/faltosos, cru;
 // - hojeDia: 'AAAA-MM-DD' de Brasília; agora: o instante da conta;
-// - contaAnterior: o ultimaContaCatraca, ou null (vale ontem);
+// - contaAnterior: a conta anterior (o ultimaContaCatraca ou, sem ele, o último
+//   Faltantes importado), ou null: aí olha 7 dias para trás, como a primeira
+//   importação;
 // - inicioHistorico: o primeiro dia do histórico da catraca, ou null.
-// Devolve { estados: [{ leadId, doc }], resumo }, só com o que muda.
+// Devolve { estados: [{ leadId, doc }], voltas: [{ leadId, inicioFalta, voltouEm }],
+// resumo }, só com o que muda. Cada volta vira a linha "Voltou a treinar" da ficha.
 export function planejarDia({
   clientes = [], estados = {}, professoresAtivos = new Set(), config, hojeDia, agora,
   contaAnterior = null, inicioHistorico = null,
 }) {
   const { marcos, janelaUrgenteDias } = normalizarConfigFaltosos(config);
-  const e0 = diaValido(contaAnterior) && contaAnterior < hojeDia ? contaAnterior : somarDias(hojeDia, -1);
+  const e0 = diaValido(contaAnterior) && contaAnterior < hojeDia
+    ? contaAnterior
+    : somarDias(hojeDia, contaAnterior === hojeDia ? -1 : -JANELA_DA_PRIMEIRA_IMPORTACAO);
   const contaId = `catraca-${hojeDia}`;
   const saida = [];
+  const voltas = [];
   const resumo = { abertos: 0, subiram: 0, urgentesNovos: 0, voltaram: 0, encerrados: 0, semProfessor: 0 };
 
   // Os clientes e os períodos abertos de quem não está mais entre eles (que
@@ -65,6 +71,7 @@ export function planejarDia({
         const volta = primeiroDepois(lead.presenca?.dias, inicio) || (ultima > inicio ? ultima : null);
         if (volta) {
           novo = fecharComoVolta(atual, { voltouEm: volta, voltouEntre: null }, ultima, contaId);
+          voltas.push({ leadId, inicioFalta: inicio, voltouEm: volta });
           resumo.voltaram += 1;
           inicio = null;
         }
@@ -120,5 +127,5 @@ export function planejarDia({
       saida.push({ leadId, doc: { ...novo, ...carimbos, fonte: 'catraca', atualizadoNaContaDe: hojeDia } });
     }
   }
-  return { estados: saida, resumo };
+  return { estados: saida, voltas, resumo };
 }
