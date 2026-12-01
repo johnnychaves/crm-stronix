@@ -185,6 +185,21 @@ describe('catraca-vinculos e catraca-rotulos', () => {
     expect(vinculo(10).nome).toBeUndefined();
   });
 
+  it('o nome em claro sai quando o vínculo automático liga o cliente ou ele deixa de ser ativo', async () => {
+    ctx.banco.semear(A('stronix_catraca_vinculos', 10), { idCliente: 10, leadId: null, por: null, ativo: true, semVinculo: true, conflito: false, nome: 'Ana Souza' });
+    ctx.banco.semear(A('stronix_catraca_vinculos', 20), { idCliente: 20, leadId: null, por: null, ativo: true, semVinculo: true, conflito: false, nome: 'Carlos Teste' });
+    ctx.banco.semear(A('stronix_catraca_vinculos', 30), { idCliente: 30, leadId: null, por: null, ativo: true, semVinculo: true, conflito: false, nome: 'Bia Lima' });
+    lead('l1', 'Ana Souza', '52998224725');
+    await chamar('catraca-vinculos', {
+      clientes: [cli(10, { cpf: '52998224725' }), cli(20, { cpf: '11144477735', ativo: false }), cli(30, { cpf: '22233344405' })],
+    });
+    expect(vinculo(10)).toMatchObject({ leadId: 'l1', semVinculo: false });
+    expect(vinculo(10)).not.toHaveProperty('nome');
+    expect(vinculo(20)).toMatchObject({ leadId: null, ativo: false, semVinculo: false });
+    expect(vinculo(20)).not.toHaveProperty('nome');
+    expect(vinculo(30)).toMatchObject({ semVinculo: true, nome: 'Bia Lima' });
+  });
+
   it('conflito de CPF entra na lista com a marca de conflito', async () => {
     lead('l1', 'Ana Souza', '52998224725');
     const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' }), cli(11, { cpf: '52998224725' })] });
@@ -422,7 +437,9 @@ describe('ações do gestor', () => {
       semearLista();
       const r = await gestor('catraca-vincular', { idCliente: 10, leadId: 'l1' });
       expect(r.corpo).toEqual({ ok: true });
-      expect(vinculo()).toMatchObject({ leadId: 'l1', por: 'manual', semVinculo: false, conflito: false, nome: 'Ana Souza' });
+      expect(vinculo()).toMatchObject({ leadId: 'l1', por: 'manual', semVinculo: false, conflito: false });
+      // O nome em claro só fica enquanto o cliente está sem vínculo.
+      expect(vinculo()).not.toHaveProperty('nome');
     });
 
     it('desligar deixa sem aluno e fora da lista, ainda como manual', async () => {
@@ -444,6 +461,18 @@ describe('ações do gestor', () => {
       semearLista();
       expect((await gestor('catraca-vincular', { idCliente: 'x', leadId: 'l1' })).status).toBe(400);
       expect((await gestor('catraca-vincular', { idCliente: 10, leadId: 'a/b' })).status).toBe(400);
+    });
+
+    it('leadId que não serve como id de documento: 400 no campo leadId', async () => {
+      semearLista();
+      for (const leadId of ['', '.', '..', '__x__', 'a'.repeat(1501), 'é'.repeat(751), 12]) {
+        const r = await gestor('catraca-vincular', { idCliente: 10, leadId });
+        expect(r.status).toBe(400);
+        expect(r.corpo.field).toBe('leadId');
+      }
+      expect(vinculo().leadId).toBeNull();
+      // __x sem os dois sublinhados no fim é um id válido (aqui só não existe).
+      expect((await gestor('catraca-vincular', { idCliente: 10, leadId: '__x' })).corpo.error).toBe('aluno_inexistente');
     });
   });
 });

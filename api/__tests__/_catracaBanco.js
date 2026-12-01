@@ -2,14 +2,17 @@
 // Como o SDK de servidor: snap.exists é propriedade (e não função), a transação
 // só lê antes de gravar, o batch aceita até 500 operações e campo undefined
 // numa gravação é recusado (o adminDb do projeto não liga
-// ignoreUndefinedProperties). O que NÃO imita: where com operador que não seja
+// ignoreUndefinedProperties). FieldValue.delete() vale no set com merge e no
+// update, e é recusado no set sem merge. O que NÃO imita: where com operador que não seja
 // ==, update com caminho pontilhado, contenção e repetição da transação.
 const HORA = Object.freeze({ horaDoServidor: true });
+const DELETAR = Object.freeze({ apagarCampo: true });
 const incremento = (n) => Object.freeze({ incremento: n });
-const sentinela = (v) => v === HORA || (v && typeof v === 'object' && Object.keys(v).length === 1 && 'incremento' in v);
+const sentinela = (v) => v === HORA || v === DELETAR || (v && typeof v === 'object' && Object.keys(v).length === 1 && 'incremento' in v);
 const mapaComum = (v) => v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && !sentinela(v);
 
 function resolver(valor, anterior) {
+  if (valor === DELETAR) throw new Error('FieldValue.delete() só vale em set com merge ou em update');
   if (valor === HORA) return new Date();
   if (sentinela(valor)) return (Number(anterior) || 0) + valor.incremento;
   if (mapaComum(valor)) return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, resolver(v, anterior?.[k])]));
@@ -20,7 +23,8 @@ function resolver(valor, anterior) {
 function mesclar(anterior, novo) {
   const saida = { ...(anterior || {}) };
   for (const [k, v] of Object.entries(novo)) {
-    saida[k] = mapaComum(v) && mapaComum(saida[k]) ? mesclar(saida[k], v) : resolver(v, saida[k]);
+    if (v === DELETAR) delete saida[k];
+    else saida[k] = mapaComum(v) ? mesclar(mapaComum(saida[k]) ? saida[k] : {}, v) : resolver(v, saida[k]);
   }
   return saida;
 }
@@ -79,7 +83,8 @@ export function criarBanco() {
         let linhas = [...docs.entries()]
           .filter(([k]) => k.startsWith(prefixo) && !k.slice(prefixo.length).includes('/'))
           .map(([k, dados]) => ({ id: k.slice(prefixo.length), dados }))
-          .filter((l) => filtros.every(([c, v]) => (l.dados[c] ?? null) === v));
+          // Como no Firestore: o documento sem o campo não casa, nem com null.
+          .filter((l) => filtros.every(([c, v]) => Object.hasOwn(l.dados, c) && l.dados[c] === v));
         if (limite != null) linhas = linhas.slice(0, limite);
         const documentos = linhas.map(({ id, dados }) => ({
           id,
@@ -132,7 +137,7 @@ export function criarBanco() {
     },
   };
 
-  const admin = { firestore: { FieldValue: { serverTimestamp: () => HORA, increment: incremento } } };
+  const admin = { firestore: { FieldValue: { serverTimestamp: () => HORA, increment: incremento, delete: () => DELETAR } } };
 
   return {
     adminDb,

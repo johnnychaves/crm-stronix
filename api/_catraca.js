@@ -61,6 +61,7 @@ async function handleStatus(req, res) {
 }
 
 const SERVER_TS = () => admin.firestore.FieldValue.serverTimestamp();
+const APAGAR = () => admin.firestore.FieldValue.delete();
 const CAMPOS_DO_VINCULO = ['leadId', 'por', 'ativo', 'semVinculo', 'conflito'];
 
 // Casa os clientes da Next Fit com os alunos do Stronilead, pelo CPF e pelo nome
@@ -109,8 +110,12 @@ async function handleVinculos(req, res) {
       } else {
         continue;
       }
-      if (antes && CAMPOS_DO_VINCULO.every((k) => (antes[k] ?? null) === novo[k])) continue;
-      escritas.push({ id: c.idCliente, dados: { idCliente: c.idCliente, ...novo, atualizadoEm: SERVER_TS() } });
+      // O nome em claro só fica enquanto o cliente está sem vínculo e ativo.
+      const apagarNome = !novo.semVinculo && antes?.nome !== undefined;
+      if (antes && !apagarNome && CAMPOS_DO_VINCULO.every((k) => (antes[k] ?? null) === novo[k])) continue;
+      const dados = { idCliente: c.idCliente, ...novo, atualizadoEm: SERVER_TS() };
+      if (apagarNome) dados.nome = APAGAR();
+      escritas.push({ id: c.idCliente, dados });
     }
 
     for (let i = 0; i < escritas.length; i += 400) {
@@ -308,12 +313,17 @@ async function handleGestor(req, res, acao) {
   }
 }
 
+// Um texto que o Firestore aceita como id de documento: até 1.500 bytes, sem
+// barra, diferente de "." e "..", e sem o formato reservado __id__.
+const idDeDocumento = (id) => typeof id === 'string' && id.length > 0 && Buffer.byteLength(id, 'utf8') <= 1500
+  && !id.includes('/') && id !== '.' && id !== '..' && !/^__.*__$/s.test(id);
+
 // Liga (ou desliga, com leadId nulo) um cliente da Next Fit a um aluno. O que o
 // gestor decide aqui o vínculo automático nunca desfaz.
 async function vincularAMao(req, res, tenantId) {
   const idCliente = req.body?.idCliente;
   const leadId = req.body?.leadId ?? null;
-  const leadIdOk = leadId === null || (typeof leadId === 'string' && leadId.length > 0 && !leadId.includes('/'));
+  const leadIdOk = leadId === null || idDeDocumento(leadId);
   if (!Number.isInteger(idCliente) || idCliente < 1 || idCliente > 2147483647) return responder(res, invalidData('idCliente', MSG.idCliente));
   if (!leadIdOk) return responder(res, invalidData('leadId', MSG.leadId));
 
@@ -322,6 +332,9 @@ async function vincularAMao(req, res, tenantId) {
   if (leadId && !(await colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId).get()).exists) {
     return responder(res, refusal(404, 'aluno_inexistente', MSG.semAluno));
   }
-  await vinculoRef.set({ leadId, por: 'manual', semVinculo: false, conflito: false, atualizadoEm: SERVER_TS() }, { merge: true });
+  const dados = { leadId, por: 'manual', semVinculo: false, conflito: false, atualizadoEm: SERVER_TS() };
+  // Ligado, o nome em claro da lista dos sem vínculo deixa de ser preciso.
+  if (leadId) dados.nome = APAGAR();
+  await vinculoRef.set(dados, { merge: true });
   return res.status(200).json({ ok: true });
 }
