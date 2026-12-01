@@ -24,6 +24,7 @@ import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
 import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
 import { periodoDe, periodoValido } from './carreira/periodo.js';
+import { PERIODOS_A_RECEBER, PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -451,6 +452,30 @@ const metaEscolhida = param(
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
 
+// Financeiro (spec 2026-12-01-financeiro-contas-a-receber). O `resp` é o de
+// sempre, com a equipe toda como padrão para todos os papéis (a tela manda
+// podeResp e respPadrao vazio). O período da aba A receber é um atalho
+// (`periodo`, Esta semana é o padrão e não se escreve) ou o intervalo livre
+// (`de` e `ate`, até 92 dias), que ganha do atalho. O dia do Caixa (`dia`)
+// nunca passa de hoje (ctx.hoje), e hoje é o padrão. As regras do período são
+// as de telaFinanceiro.js, as mesmas do balão.
+const intervaloFinanceiro = (ja) => recusaDoIntervalo(ja?.de, ja?.ate) === null;
+const periodoAReceber = param(
+  'periodoAReceber',
+  (raw) => (PERIODOS_A_RECEBER.includes(raw) ? raw : PERIODO_PADRAO),
+  (v, ctx, ja) => (PERIODOS_A_RECEBER.includes(v) && v !== PERIODO_PADRAO && !intervaloFinanceiro(ja) ? v : null),
+);
+// A leitura guarda o valor cru: quem decide se o par vale é o ajuste.
+const dataDoFinanceiro = (campo) => param(campo, (raw) => raw, (v, ctx, ja) => (intervaloFinanceiro(ja) ? v : null));
+const diaDoCaixa = param(
+  'diaCaixa',
+  (raw, ctx) => (diaValido(raw) && ctx.hoje && raw < ctx.hoje ? raw : (ctx.hoje || null)),
+  (v, ctx) => (diaValido(v) && ctx.hoje && v < ctx.hoje ? v : null),
+);
+function ajustaFinanceiro(valores) {
+  return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
+}
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -486,12 +511,19 @@ const TABELA = {
     funil: funilRecorte,
     recorte,
   },
+  financeiro: {
+    resp,
+    periodo: periodoAReceber,
+    de: dataDoFinanceiro('de'),
+    ate: dataDoFinanceiro('ate'),
+    dia: diaDoCaixa,
+  },
 };
 // O endereço curto /<academia> é a mesma tela do Operacional.
 TABELA.dashboard = TABELA.dashOperacional;
 Object.freeze(TABELA);
 
-const AJUSTES = Object.freeze({ aulas: ajustaPeriodo, visitas: ajustaPeriodo, relatorios: ajustaPeriodoDoPainel });
+const AJUSTES = Object.freeze({ aulas: ajustaPeriodo, visitas: ajustaPeriodo, relatorios: ajustaPeriodoDoPainel, financeiro: ajustaFinanceiro });
 
 // Os nomes de cada tela, na ordem do endereço. Serve à varredura e ao teste.
 export const SCREEN_PARAM_NAMES = Object.freeze(
