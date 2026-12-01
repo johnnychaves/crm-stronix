@@ -1,0 +1,147 @@
+// Banco em memória que imita o firebase-admin no que a api da catraca usa.
+// Como o SDK de servidor: snap.exists é propriedade (e não função), a transação
+// só lê antes de gravar, o batch aceita até 500 operações e campo undefined
+// numa gravação é recusado (o adminDb do projeto não liga
+// ignoreUndefinedProperties). O que NÃO imita: where com operador que não seja
+// ==, update com caminho pontilhado, contenção e repetição da transação.
+const HORA = Object.freeze({ horaDoServidor: true });
+const incremento = (n) => Object.freeze({ incremento: n });
+const sentinela = (v) => v === HORA || (v && typeof v === 'object' && Object.keys(v).length === 1 && 'incremento' in v);
+const mapaComum = (v) => v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && !sentinela(v);
+
+function resolver(valor, anterior) {
+  if (valor === HORA) return new Date();
+  if (sentinela(valor)) return (Number(anterior) || 0) + valor.incremento;
+  if (mapaComum(valor)) return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, resolver(v, anterior?.[k])]));
+  return valor;
+}
+
+// Mescla mapas em profundidade, como o set com merge.
+function mesclar(anterior, novo) {
+  const saida = { ...(anterior || {}) };
+  for (const [k, v] of Object.entries(novo)) {
+    saida[k] = mapaComum(v) && mapaComum(saida[k]) ? mesclar(saida[k], v) : resolver(v, saida[k]);
+  }
+  return saida;
+}
+
+function recusarUndefined(valor, onde = 'documento') {
+  if (valor === undefined) throw new Error(`campo undefined em ${onde}`);
+  if (mapaComum(valor)) for (const [k, v] of Object.entries(valor)) recusarUndefined(v, `${onde}.${k}`);
+  if (Array.isArray(valor)) valor.forEach((v, i) => recusarUndefined(v, `${onde}[${i}]`));
+}
+
+export function criarBanco() {
+  const docs = new Map();
+  const gravacoes = [];
+  const chave = (partes) => partes.join('/');
+  const existe = (partes) => docs.has(chave(partes));
+
+  const snapshot = (partes) => {
+    const d = docs.get(chave(partes));
+    return { id: partes.at(-1), exists: d !== undefined, data: () => (d === undefined ? undefined : structuredClone(d)) };
+  };
+
+  function gravar(partes, dados, modo) {
+    recusarUndefined(dados);
+    const atual = docs.get(chave(partes));
+    docs.set(chave(partes), modo === 'merge' ? mesclar(atual, dados) : resolver(dados, undefined));
+    gravacoes.push({ caminho: chave(partes), modo });
+  }
+
+  function ref(partes) {
+    return {
+      id: partes.at(-1),
+      caminho: partes,
+      collection: (nome) => consulta([...partes, nome]),
+      get: async () => snapshot(partes),
+      set: async (dados, opcoes) => gravar(partes, dados, opcoes?.merge ? 'merge' : 'set'),
+      update: async (dados) => {
+        if (!existe(partes)) throw Object.assign(new Error('5 NOT_FOUND'), { code: 5 });
+        gravar(partes, dados, 'merge');
+      },
+      delete: async () => { docs.delete(chave(partes)); },
+    };
+  }
+
+  function consulta(partes, filtros = [], campos = null, limite = null) {
+    return {
+      id: partes.at(-1),
+      doc: (id) => ref([...partes, id]),
+      where: (campo, op, valor) => {
+        if (op !== '==') throw new Error(`operador ${op} fora do banco falso`);
+        return consulta(partes, [...filtros, [campo, valor]], campos, limite);
+      },
+      select: (...c) => consulta(partes, filtros, c, limite),
+      limit: (n) => consulta(partes, filtros, campos, n),
+      get: async () => {
+        const prefixo = `${chave(partes)}/`;
+        let linhas = [...docs.entries()]
+          .filter(([k]) => k.startsWith(prefixo) && !k.slice(prefixo.length).includes('/'))
+          .map(([k, dados]) => ({ id: k.slice(prefixo.length), dados }))
+          .filter((l) => filtros.every(([c, v]) => (l.dados[c] ?? null) === v));
+        if (limite != null) linhas = linhas.slice(0, limite);
+        const documentos = linhas.map(({ id, dados }) => ({
+          id,
+          exists: true,
+          data: () => structuredClone(campos ? Object.fromEntries(campos.map((c) => [c, dados[c]])) : dados),
+        }));
+        return { empty: documentos.length === 0, size: documentos.length, docs: documentos };
+      },
+    };
+  }
+
+  const adminDb = {
+    collection: (nome) => consulta([nome]),
+    getAll: async (...refs) => Promise.all(refs.map((r) => r.get())),
+    batch: () => {
+      const ops = [];
+      const lote = {
+        set: (r, d, o) => { ops.push(() => r.set(d, o)); return lote; },
+        update: (r, d) => { ops.push(() => r.update(d)); return lote; },
+        delete: (r) => { ops.push(() => r.delete()); return lote; },
+        commit: async () => {
+          if (ops.length > 500) throw new Error('batch com mais de 500 operações');
+          for (const op of ops) await op();
+        },
+      };
+      return lote;
+    },
+    runTransaction: async (fn) => {
+      const escritas = [];
+      let escreveu = false;
+      const tx = {
+        get: async (r) => {
+          if (escreveu) throw new Error('leitura depois de escrita dentro da transação');
+          return r.get();
+        },
+        set: (r, d, o) => { escreveu = true; escritas.push(() => r.set(d, o)); },
+        update: (r, d) => { escreveu = true; escritas.push(() => r.update(d)); },
+        delete: (r) => { escreveu = true; escritas.push(() => r.delete()); },
+        create: (r, d) => {
+          escreveu = true;
+          escritas.push(async () => {
+            if (existe(r.caminho)) throw Object.assign(new Error('6 ALREADY_EXISTS'), { code: 6 });
+            await r.set(d);
+          });
+        },
+      };
+      const resultado = await fn(tx);
+      for (const e of escritas) await e();
+      return resultado;
+    },
+  };
+
+  const admin = { firestore: { FieldValue: { serverTimestamp: () => HORA, increment: incremento } } };
+
+  return {
+    adminDb,
+    admin,
+    gravacoes,
+    // Caminhos completos, como 'tenants/acad' ou 'artifacts/acad/public/data/stronix_leads/l1'.
+    semear: (caminho, dados) => { docs.set(caminho, structuredClone(dados)); },
+    ler: (caminho) => (docs.has(caminho) ? structuredClone(docs.get(caminho)) : undefined),
+    listar: (prefixo) => [...docs.keys()].filter((k) => k.startsWith(`${prefixo}/`)),
+    limpar: () => { docs.clear(); gravacoes.length = 0; },
+  };
+}
