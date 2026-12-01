@@ -74,7 +74,7 @@ stronix_presencas · stronix_faltosos · stronix_catraca_vinculos · avatar do a
 
 ## Programa da catraca
 
-**Onde fica.** `06-sistemas/stronilead/catraca/`, com `package.json` próprio, Node 22, Vitest. Fica fora do pacote do Vite. O lint do app ignora a pasta, e o CI roda os testes dela num passo à parte.
+**Onde fica.** `06-sistemas/stronilead/catraca/`, com `package.json` próprio, Node 22, Vitest. Fica fora do pacote do Vite. O lint do app trata a pasta como código Node, e os testes dela rodam no `npm test` da raiz, sem passo novo no CI.
 
 **Configuração.** Um `config.json` ao lado do `.exe`, com o endereço do Stronilead, o identificador da academia, a chave, a pasta do log (padrão: a da Next Fit) e o caminho do `banco.db3`. O arquivo é legível só pelo usuário do Windows que roda a tarefa.
 
@@ -110,11 +110,12 @@ Ações de `POST /api/zap`, todas com `tenant` no corpo:
 | Ação | Quem chama | Corpo | Resposta |
 |---|---|---|---|
 | `catraca-status` | programa, a cada 5 min | versão, última leitura, última passagem, linhas não entendidas, `formatoMudou` | `usarFotoFacial` |
-| `catraca-vinculos` | programa, uma vez por dia | até 1.000 clientes: `idCliente`, CPF e nome embaralhados, `ativo` | ids vinculados e ids sem vínculo que têm contrato valendo |
+| `catraca-vinculos` | programa, uma vez por dia | todos os clientes num pedido só, até 5.000 (a regra "único nos dois lados" precisa ver todos de uma vez): `idCliente`, CPF e nome embaralhados, `ativo` | ids vinculados, ids sem vínculo que têm contrato valendo e ids em conflito |
 | `catraca-rotulos` | programa, depois dos vínculos | nome em claro só dos ids sem vínculo e ativos | quantos guardados |
 | `catraca-presencas` | programa | até 500 passagens: `idCliente`, `dia`, `hora` | gravadas, já existiam, sem vínculo, voltaram |
 | `catraca-fotos` | programa | até 10 itens: `idCliente`, `url`, `origem` | gravadas, iguais, ignoradas com o motivo |
 | `catraca-generate` e `catraca-revoke` | gestor, com token | nenhum | a chave (só na geração) |
+| `catraca-config` | gestor, com token | `usarFotoFacial` e `funcionamento`, juntos ou um só | ok (o navegador não escreve em `tenants`) |
 | `catraca-vincular` | gestor, com token | `idCliente`, `leadId` | ok |
 | `catraca-remover-fotos-faciais` | gestor, com token | nenhum | quantas removidas |
 
@@ -122,10 +123,10 @@ Cada ação mora em `api/_catraca*.js`, com a regra em arquivos puros testáveis
 
 ## Dados
 
-- `tenants/{id}.integrations.catraca`: `keyHash`, `keyPrefix`, `createdAt`, `createdBy`, `revokedAt`, `lastSeenAt`, `lastPassAt`, `version`, `unparsed`, `formatChanged`, `usarFotoFacial` (padrão ligado) e `funcionamento` (dias e faixa de horas, padrão segunda a sábado das 6h às 22h, editável na tela).
+- `tenants/{id}.integrations.catraca`: `keyHash`, `keyPrefix`, `createdAt`, `createdBy`, `revokedAt`, `lastSeenAt`, `lastPassAt`, `version`, `unparsed`, `formatChanged`, `usarFotoFacial` (padrão ligado), `funcionamento` (dias e faixa de horas, padrão segunda a sábado das 6h às 22h, editável na tela) e `contagens.<AAAA-MM-DD>` (`pessoas`, `semVinculo`, `fotosGravadas`, `fotosPuladas`, somadas com `FieldValue.increment`).
 - `stronix_catraca_vinculos/{idCliente}`: `idCliente`, `leadId` (ou nulo), `por` (`cpf`, `nome` ou `manual`), `ativo`, `semVinculo` (verdadeiro quando ativo e sem aluno), `nome` (só quando sem vínculo e ativo) e `atualizadoEm`. O campo `semVinculo` existe para a lista da tela ler com um filtro de um campo só, sem índice composto.
 - `stronix_presencas/{leadId}_{AAAA-MM}` e `stronix_faltosos/{leadId}`: os que já existem, no mesmo formato da importação.
-- No lead: `photoSource` (`nextfit-perfil` ou `nextfit-facial`) e `photoSourceUrl`, ao lado de `photoUrl`, `photoPath` e `photoUpdatedAt`.
+- No lead: `photoSource` (`nextfit-perfil`, `nextfit-facial` ou `manual`) e `photoSourceUrl`, ao lado de `photoUrl`, `photoPath` e `photoUpdatedAt`.
 - **Regra do Firestore:** `stronix_catraca_vinculos` é lida só pelo gestor com o módulo ligado, e o navegador não grava. Quem grava é a `api/` com o Admin SDK. A regra é publicada no console antes do merge, com o OK do Johnny, e um teste (`catracaRules.test.js`) a cobra.
 
 ## Vínculo entre o código da Next Fit e o aluno
@@ -145,7 +146,7 @@ Para cada passagem recebida, o servidor resolve o aluno pelo vínculo. Sem vínc
 
 1. Numa transação, lê `stronix_presencas/{leadId}_{AAAA-MM}` e grava o dia com a menor hora, as origens somadas a `catraca` e as modalidades como estavam. É o formato da importação (`conferirPresenca`), então a aba Presenças da ficha e a faixa "Sem vir" mostram sem mudar nada.
 2. Se o estado do aluno em `stronix_faltosos/{leadId}` está `faltando` e o dia da passagem é depois da última presença e não é futuro, grava o estado como `voltou` com `voltouEm` igual ao dia, `ultimaPresenca` igual ao dia, `urgente` falso e a tarefa pendente fechada como `voltou`. É a mesma regra do `fecharComoVolta` do plano da importação, que hoje é interna ao arquivo e precisa ser exportada.
-3. Grava a linha "Voltou a treinar" em `interactions/volta_{leadId}_{inicioFalta}`, com o mesmo id que a importação usa (`idDaVolta`) e o texto de `textoDaVolta`. A importação semanal grava o mesmo documento, então não duplica. A linha leva `via: 'catraca'`. A função que monta a linha (`montarVolta`) importa de `leads.js`, que a `api/` não pode importar. O plano decide entre extrair a parte pura e repetir os campos com um teste de espelho.
+3. Grava a linha "Voltou a treinar" em `interactions/volta_{leadId}_{inicioFalta}`, com o mesmo id que a importação usa (`idDaVolta`) e o texto de `textoDaVolta`. A importação semanal grava o mesmo documento, então não duplica. A linha leva `via: 'catraca'`. A linha é montada pelo próprio `montarVolta` da importação: a `api/` pode importar `leads.js` (o `api/_zapSignal.js` já importa), então não há cópia nem extração.
 
 Como a Meta do professor lê `stronix_faltosos` ao vivo, o aluno que passou na catraca some da fila dele sem recarregar.
 
@@ -160,11 +161,11 @@ Como a Meta do professor lê `stronix_faltosos` ao vivo, o aluno que passou na c
 
 **O que o servidor faz com cada item.**
 1. Resolve o aluno pelo vínculo.
-2. Pula quando o aluno já tem foto e `photoSource` está vazio (foto posta à mão) ou quando `photoSourceUrl` já é igual ao endereço recebido.
+2. Pula quando a foto foi decidida à mão (`photoSource` igual a `manual`, ou foto sem `photoSource`, de antes desta entrega) ou quando `photoSourceUrl` já é igual ao endereço recebido.
 3. Baixa o endereço. Só aceita `https` num host `*.compat.objectstorage.sa-saopaulo-1.oraclecloud.com` do bucket `nextfitprod`, sem seguir redirecionamento, com 5 segundos de limite e até 2 MB, e só se os primeiros bytes forem de JPEG. Isso impede que uma chave vazada aponte o servidor para um endereço interno.
-4. Grava sem redimensionar em `tenants/{academia}/leads/{leadId}/avatar.jpg`, com a URL de download com token, e preenche `photoUrl`, `photoPath`, `photoUpdatedAt`, `photoSource` e `photoSourceUrl`.
+4. Grava sem redimensionar em `tenants/{academia}/leads/{leadId}/avatar-nextfit.jpg`, um objeto próprio que nunca sobrescreve o `avatar.jpg` da foto posta à mão, com a URL de download com token. Depois confere de novo a decisão numa transação e preenche `photoUrl`, `photoPath`, `photoUpdatedAt`, `photoSource` e `photoSourceUrl`.
 
-Se depois aparecer a foto de perfil de quem só tinha a facial, a de perfil troca a outra. O upload e a remoção manuais da ficha (`LeadProfileView`) passam a gravar `photoSource: null`, para o programa nunca sobrescrever uma foto posta à mão.
+Se depois aparecer a foto de perfil de quem só tinha a facial, a de perfil troca a outra. O upload e a remoção manuais da ficha (`LeadProfileView`) passam a gravar `photoSource: 'manual'`, para o programa nunca sobrescrever nem recolocar uma foto decidida à mão.
 
 **Storage.** O Admin SDK hoje não conhece o bucket. A inicialização passa a receber `storageBucket` de uma variável de ambiente nova (`FIREBASE_STORAGE_BUCKET`), que o Johnny cadastra na Vercel antes do PR de fotos entrar. O Admin ignora as regras do Storage, e o leitor continua usando a URL com token.
 
@@ -194,7 +195,7 @@ Se depois aparecer a foto de perfil de quem só tinha a facial, a de perfil troc
 
 ## Testes
 
-- **Parser:** log real anonimizado como fixture, cobrindo sucesso, rosto reconhecido sem sucesso, evento sem `UserID`, virada de dia, linha cortada no fim, BOM e bytes inválidos, e o cálculo do `UserID` com `BigInt`.
+- **Parser:** log montado no desenho do log real, com dados falsos, cobrindo sucesso, rosto reconhecido sem sucesso, evento sem `UserID`, virada de dia, linha cortada no fim, BOM e bytes inválidos, e o cálculo do `UserID` com `BigInt`. O log real passa pelo programa só no `--simular` da máquina da catraca, sem sair de lá.
 - **Banco:** leitura com um `banco.db3` falso gerado no teste, com as tabelas e colunas usadas.
 - **Servidor:** testes das regras puras (vínculo por CPF e por nome, conflitos, soma dos dias, volta, trava de endereço da foto, decisão de sobrescrever), rota com banco falso no molde do `zapRoute.test.js` e a regra do Firestore no `catracaRules.test.js`.
 - **Espelho:** o embaralhamento do programa e do servidor contra os mesmos casos.
