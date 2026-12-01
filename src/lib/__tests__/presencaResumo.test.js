@@ -1,3 +1,4 @@
+import process from 'node:process';
 import { describe, it, expect, beforeAll } from 'vitest';
 
 let resumoDaPresenca;

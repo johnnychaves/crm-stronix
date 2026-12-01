@@ -4,7 +4,7 @@ import { resumoDaPresenca } from '../../lib/presencaResumo.js';
 // Cores do texto por tom, com 4,5:1 nos dois temas (as mesmas da Meta).
 const TOM_TEXTO = {
   ok: 'text-emerald-700 dark:text-emerald-300',
-  warn: 'text-amber-700 dark:text-amber-300',
+  warn: 'text-amber-800 dark:text-amber-300',
   late: 'text-rose-700 dark:text-rose-300',
 };
 const TOM_SELO = { ok: 'bg-emerald-500/10', warn: 'bg-amber-500/15', late: 'bg-rose-500/10' };

@@ -138,7 +138,7 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
                   <button
                     type="button"
                     onClick={() => onPick(e)}
-                    className={cn('group grid w-full grid-cols-[4px_34px_minmax(0,1fr)_auto_auto_16px] max-sm:grid-cols-[4px_34px_minmax(0,1fr)_auto_16px] items-center gap-3.5 px-5 py-[9px] text-left transition focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-inset focus-visible:anel-foco dark:focus-visible:bg-white/[0.04]', ROW_HOVER)}
+                    className={cn('group grid w-full grid-cols-[4px_34px_minmax(0,1fr)_auto_9.5rem_16px] max-sm:grid-cols-[4px_34px_minmax(0,1fr)_auto_16px] items-center gap-3.5 px-5 py-[9px] text-left transition focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-inset focus-visible:anel-foco dark:focus-visible:bg-white/[0.04]', ROW_HOVER)}
                   >
                     <span aria-hidden="true" className={cn('h-8 w-1 rounded-full', WHY_BAR[why.tone])} />
                     <Avatar name={e.lead.name} size={34} photoUrl={e.lead.photoUrl || null} />
@@ -152,8 +152,8 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
                         {e.lead.hasOtherActivityToday && <InteractedTag className="flex-none" />}
                       </span>
                     </span>
-                    <span className="max-sm:hidden">{hojeDia && <PresencaSelo lead={e.lead} hojeDia={hojeDia} />}</span>
                     <span className={cn('text-right text-[13px] font-semibold whitespace-nowrap', WHY_TEXT[why.tone])}>{why.text}</span>
+                    <span className="max-sm:hidden">{hojeDia && <PresencaSelo lead={e.lead} hojeDia={hojeDia} />}</span>
                     <ChevronRight size={16} aria-hidden="true" className="text-slate-300 transition group-hover:text-brand-600 dark:text-white/25" />
                   </button>
                 </li>

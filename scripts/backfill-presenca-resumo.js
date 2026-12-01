@@ -122,7 +122,10 @@ async function planejar(tenantId) {
     const leads = await db.getAll(...refs);
     for (const lead of leads) {
       if (!lead.exists) continue;
-      const resumo = resumoDosDocs(porLead.get(lead.id));
+      // Dia no futuro (relógio errado num documento importado) não vira o último dia.
+      const hoje = hojeEmBrasilia();
+      const docs = porLead.get(lead.id).map((d) => ({ ...d, dias: Object.fromEntries(Object.entries(d.dias || {}).filter(([dia]) => dia <= hoje)) }));
+      const resumo = resumoDosDocs(docs);
       if (!resumo || igual(lead.get('presenca'), resumo)) continue;
       mudancas.push({ ref: lead.ref, resumo, lastUpdateTime: lead.updateTime });
     }
