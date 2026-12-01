@@ -15,25 +15,30 @@ import { CATRACA_MENSAGENS as MSG, MAXIMOS } from './_catracaMensagens.js';
 export const DIAS_PARA_TRAS = 400;
 const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-// O pedido catraca-presencas. Devolve { value: [{ idCliente, dia, hora }] } ou
-// { refusal }. O dia vale de 400 dias atrás até hoje, em Brasília: dá para
-// recuperar o histórico dos logs, mas passagem do futuro é dado errado.
+// O pedido catraca-presencas. Devolve { value: [{ idCliente, dia, hora }],
+// ignoradas: [{ indice, motivo }] } ou { refusal }. Só a lista fora do formato
+// (não é lista, vazia ou com mais de 500) recusa o pedido. O item ruim é pulado
+// e devolvido em `ignoradas`, com o campo que falhou, para um log estranho não
+// travar o lote inteiro no programa. O dia vale de 400 dias atrás até hoje, em
+// Brasília: dá para recuperar o histórico dos logs, mas passagem do futuro é
+// dado errado.
 export function lerPassagens(body, hoje = hojeEmBrasilia()) {
   const lista = body?.passagens;
   if (!Array.isArray(lista) || lista.length === 0 || lista.length > MAXIMOS.passagens) {
     return { refusal: invalidData('passagens', MSG.passagens) };
   }
   const limite = somarDias(hoje, -DIAS_PARA_TRAS);
-  const saida = [];
-  for (const p of lista) {
-    if (!Number.isInteger(p?.idCliente) || p.idCliente < 1 || p.idCliente > 2147483647) {
-      return { refusal: invalidData('idCliente', MSG.idCliente) };
-    }
-    if (!diaValido(p.dia) || p.dia > hoje || p.dia < limite) return { refusal: invalidData('dia', MSG.dia) };
-    if (typeof p.hora !== 'string' || !HORA_RE.test(p.hora)) return { refusal: invalidData('hora', MSG.hora) };
-    saida.push({ idCliente: p.idCliente, dia: p.dia, hora: p.hora });
-  }
-  return { value: saida };
+  const value = [];
+  const ignoradas = [];
+  lista.forEach((p, indice) => {
+    let motivo = null;
+    if (!Number.isInteger(p?.idCliente) || p.idCliente < 1 || p.idCliente > 2147483647) motivo = 'idCliente';
+    else if (!diaValido(p.dia) || p.dia > hoje || p.dia < limite) motivo = 'dia';
+    else if (typeof p.hora !== 'string' || !HORA_RE.test(p.hora)) motivo = 'hora';
+    if (motivo) ignoradas.push({ indice, motivo });
+    else value.push({ idCliente: p.idCliente, dia: p.dia, hora: p.hora });
+  });
+  return { value, ignoradas };
 }
 
 const menorHora = (a, b) => (a && b ? (a < b ? a : b) : a || b || null);

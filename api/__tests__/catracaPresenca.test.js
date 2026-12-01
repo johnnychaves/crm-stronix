@@ -7,21 +7,36 @@ const p = (extra = {}) => ({ idCliente: 7, dia: '2026-11-29', hora: '07:04', ...
 describe('lerPassagens', () => {
   it('aceita passagens no formato e devolve só os três campos', () => {
     const r = lerPassagens({ passagens: [{ ...p(), lixo: 1 }] }, HOJE);
-    expect(r.value).toEqual([p()]);
+    expect(r).toEqual({ value: [p()], ignoradas: [] });
   });
 
-  it('recusa lista vazia, grande demais e cada campo fora do formato', () => {
+  it('recusa o pedido só quando a lista não é array, está vazia ou passa de 500', () => {
     const recusa = (corpo) => lerPassagens(corpo, HOJE).refusal?.body?.field;
     expect(recusa({ passagens: [] })).toBe('passagens');
     expect(recusa({})).toBe('passagens');
+    expect(recusa({ passagens: 'x' })).toBe('passagens');
     expect(recusa({ passagens: Array.from({ length: 501 }, () => p()) })).toBe('passagens');
-    expect(recusa({ passagens: [p({ idCliente: 0 })] })).toBe('idCliente');
-    expect(recusa({ passagens: [p({ idCliente: 1.5 })] })).toBe('idCliente');
-    expect(recusa({ passagens: [p({ dia: '2026-12-01' })] })).toBe('dia');
-    expect(recusa({ passagens: [p({ dia: '2025-01-01' })] })).toBe('dia');
-    expect(recusa({ passagens: [p({ dia: '2026-13-40' })] })).toBe('dia');
-    expect(recusa({ passagens: [p({ hora: '7:04' })] })).toBe('hora');
-    expect(recusa({ passagens: [p({ hora: '24:00' })] })).toBe('hora');
+  });
+
+  it('pula o item fora do formato com o índice e o campo, e segue com os outros', () => {
+    const ruins = [
+      p({ idCliente: 0 }), p({ idCliente: 1.5 }), null,
+      p({ dia: '2026-12-01' }), p({ dia: '2025-01-01' }), p({ dia: '2026-13-40' }),
+      p({ hora: '7:04' }), p({ hora: '24:00' }),
+    ];
+    const r = lerPassagens({ passagens: [p({ idCliente: 1 }), ...ruins, p({ idCliente: 2 })] }, HOJE);
+    expect(r.refusal).toBeUndefined();
+    expect(r.value).toEqual([p({ idCliente: 1 }), p({ idCliente: 2 })]);
+    expect(r.ignoradas).toEqual([
+      { indice: 1, motivo: 'idCliente' }, { indice: 2, motivo: 'idCliente' }, { indice: 3, motivo: 'idCliente' },
+      { indice: 4, motivo: 'dia' }, { indice: 5, motivo: 'dia' }, { indice: 6, motivo: 'dia' },
+      { indice: 7, motivo: 'hora' }, { indice: 8, motivo: 'hora' },
+    ]);
+  });
+
+  it('todos os itens ruins: lista vazia e todos ignorados, sem recusar', () => {
+    const r = lerPassagens({ passagens: [p({ hora: 'x' })] }, HOJE);
+    expect(r).toEqual({ value: [], ignoradas: [{ indice: 0, motivo: 'hora' }] });
   });
 
   it('hoje é aceito, e 400 dias atrás também', () => {

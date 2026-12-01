@@ -254,7 +254,7 @@ describe('catraca-presencas', () => {
     semearAluno();
     const r = await chamar('catraca-presencas', { passagens: [passagem()] });
     expect(r.status).toBe(200);
-    expect(r.corpo).toEqual({ ok: true, gravadas: 1, jaExistiam: 0, voltaram: 0, semVinculo: 0 });
+    expect(r.corpo).toEqual({ ok: true, gravadas: 1, jaExistiam: 0, voltaram: 0, semVinculo: 0, ignoradas: [] });
     expect(mes()).toEqual({ leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', origens: ['catraca'], modalidades: [] } } });
     expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
   });
@@ -263,7 +263,7 @@ describe('catraca-presencas', () => {
     semearAluno();
     await chamar('catraca-presencas', { passagens: [passagem()] });
     const r = await chamar('catraca-presencas', { passagens: [passagem()] });
-    expect(r.corpo).toEqual({ ok: true, gravadas: 0, jaExistiam: 1, voltaram: 0, semVinculo: 0 });
+    expect(r.corpo).toEqual({ ok: true, gravadas: 0, jaExistiam: 1, voltaram: 0, semVinculo: 0, ignoradas: [] });
     expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
   });
 
@@ -342,12 +342,30 @@ describe('catraca-presencas', () => {
     });
   });
 
-  it('pedido fora do formato: 400 com o campo e nada gravado', async () => {
+  it('lista vazia: 400 no campo passagens e nada gravado', async () => {
     semearAluno();
-    const r = await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-12-01' })] });
+    const r = await chamar('catraca-presencas', { passagens: [] });
     expect(r.status).toBe(400);
-    expect(r.corpo).toMatchObject({ error: 'dados_invalidos', field: 'dia' });
+    expect(r.corpo).toMatchObject({ error: 'dados_invalidos', field: 'passagens' });
     expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(0);
+  });
+
+  it('item fora do formato é pulado e devolvido em ignoradas, e os outros seguem', async () => {
+    semearAluno();
+    const r = await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-12-01' }), passagem(), passagem({ hora: '7h' })] });
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual({
+      ok: true, gravadas: 1, jaExistiam: 0, voltaram: 0, semVinculo: 0,
+      ignoradas: [{ indice: 0, motivo: 'dia' }, { indice: 2, motivo: 'hora' }],
+    });
+    expect(mes().dias).toHaveProperty('2026-11-29');
+  });
+
+  it('só itens ruins: 200 com tudo ignorado e nada lido nem gravado', async () => {
+    semearAluno();
+    const r = await chamar('catraca-presencas', { passagens: [passagem({ idCliente: -1 })] });
+    expect(r.corpo).toEqual({ ok: true, gravadas: 0, jaExistiam: 0, voltaram: 0, semVinculo: 0, ignoradas: [{ indice: 0, motivo: 'idCliente' }] });
+    expect(ctx.banco.gravacoes).toHaveLength(0);
   });
 
   it('usa o limite próprio das passagens', async () => {

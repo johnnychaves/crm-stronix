@@ -229,7 +229,8 @@ async function handlePresencas(req, res) {
 
     const ids = [...new Set(lido.value.map((p) => p.idCliente))];
     const refs = ids.map((id) => colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(id)));
-    const snaps = await adminDb.getAll(...refs);
+    // O getAll do firebase-admin recusa ser chamado sem nenhum documento.
+    const snaps = refs.length ? await adminDb.getAll(...refs) : [];
     const leadDoCliente = new Map();
     snaps.forEach((s, i) => {
       const leadId = s.exists ? s.data().leadId : null;
@@ -266,7 +267,7 @@ async function handlePresencas(req, res) {
       r.diasGravados.forEach((dia) => somar(dia, 'pessoas'));
     }
     await somarContagens(tenantId, porDia);
-    return res.status(200).json({ ok: true, ...total });
+    return res.status(200).json({ ok: true, ...total, ignoradas: lido.ignoradas });
   } catch (e) {
     throw scrubbedError('catraca-presencas', e);
   }

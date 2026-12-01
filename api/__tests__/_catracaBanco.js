@@ -98,7 +98,11 @@ export function criarBanco() {
 
   const adminDb = {
     collection: (nome) => consulta([nome]),
-    getAll: async (...refs) => Promise.all(refs.map((r) => r.get())),
+    getAll: async (...refs) => {
+      // Como o firebase-admin: getAll sem nenhum documento é erro.
+      if (refs.length === 0) throw new Error('getAll() requires at least 1 argument');
+      return Promise.all(refs.map((r) => r.get()));
+    },
     batch: () => {
       const ops = [];
       const lote = {
