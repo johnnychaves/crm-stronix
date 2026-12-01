@@ -135,7 +135,7 @@ Novo módulo `indicacao_universal` em `src/lib/modules.js`, ligado só pelo supe
 
 ## De onde o gestor pega o link
 
-Uma linha somente leitura com o endereço e o botão Copiar, em Configurações, na seção Perfil da academia, visível só com o módulo ligado. O endereço é `https://stronilead.com.br/i/<academia>`, igual para todos, e o plano confere o lugar exato da linha. Sem QR, cartaz nem impressão neste spec.
+Um botão no cabeçalho do app, ao lado do "Cadastrar lead", visível só com o módulo ligado e só para quem cria lead. Um clique copia o endereço `https://stronilead.com.br/i/<academia>`, igual para todos, e um aviso confirma que o link está pronto para mandar ao aluno. Se a cópia falhar, o aviso mostra o link para copiar à mão. Em 01/12/2026, a pedido do Johnny, o botão tomou o lugar do cartão que ficava em Configurações → Perfil da academia. Sem QR, cartaz nem impressão neste spec.
 
 ## Pré-requisitos para ligar na STRONIX
 
@@ -167,7 +167,7 @@ Prêmio, ranking ou desconto por indicação. Histórico das indicações do alu
 | `src/lib/modules.js` | Módulo `indicacao_universal` |
 | `src/views/public/ReferralLandingScreen.jsx` | Escolhe o fluxo por `universal` |
 | `src/views/public/UniversalReferralFlow.jsx` e filhos | Novos. O passo a passo do mockup F |
-| `src/views/settings/` (Perfil da academia) | Linha com o endereço e o Copiar |
+| `src/components/layout/` (cabeçalho, ao lado do Cadastrar lead) | Botão que copia o endereço |
 | `scripts/` | Contagem de cobertura, somente leitura |
 | `docs/indicacoes.md`, `CLAUDE.md` | Regras novas |
 
