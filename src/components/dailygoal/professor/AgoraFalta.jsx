@@ -5,6 +5,7 @@ import { LeadLink } from '../../nav/AppLink.jsx';
 import { Avatar } from '../../ui/Avatar.jsx';
 import { contactOf, stronizapHref, whatsappHref } from '../../../lib/guardian.js';
 import { ConversarMenu } from '../../profile/ConversarMenu.jsx';
+import { PresencaFaixa } from '../PresencaFaixa.jsx';
 import { fraseDe, motivoDe, canalTexto, resultadoTexto } from '../../../lib/faltosos/metaProfessor.js';
 
 const BOTAO = 'inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[13px] font-semibold hover:border-brand-200 focus-visible:outline-none focus-visible:anel-foco';
@@ -48,6 +49,7 @@ export const AgoraFalta = forwardRef(function AgoraFalta({ estado, lead, hojeDia
             {textoContato && <span>{contato.viaGuardian ? 'Falar com' : 'Contato'} <b className="num font-semibold text-foreground">{textoContato}</b></span>}
             <span>{ultimo ? `${canalTexto(ultimo.canal)} em ${ultimo.dia}, por ${ultimo.por}: ${resultadoTexto(ultimo.resultado).toLowerCase()}` : 'Nenhum contato de falta neste período'}</span>
           </p>
+          {lead && <PresencaFaixa lead={lead} hojeDia={hojeDia} className="mb-4 mt-0" />}
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
