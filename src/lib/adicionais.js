@@ -90,7 +90,7 @@ export function adicionalProblem(draft, lista) {
   }
   if (!draft?.modalidadeId) return 'Escolha a modalidade.';
   const v = money(draft?.valorMensal);
-  if (v === null || v < 0.01 || v > 99999) return 'Informe o valor por mês.';
+  if (v === null || v < 0.01 || v > 99999 || cents(v) !== v) return 'Informe o valor por mês.';
   return null;
 }
 

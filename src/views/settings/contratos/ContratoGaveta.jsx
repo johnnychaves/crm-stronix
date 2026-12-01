@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
-import { fmtBRL, parseValorBRL, valorToInput } from '../../../lib/format.js';
+import { fmtBRL, lerValorMensal, parseValorBRL, valorToInput } from '../../../lib/format.js';
 import { FREEPASS_KINDS, FREEPASS_MAX, freepassTypeProblem } from '../../../lib/visitante.js';
 import { adicionalProblem, adicionalTexto } from '../../../lib/adicionais.js';
 import {
@@ -376,7 +376,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
   const salvar = async () => {
     if (salvando) return;
     // O valor do adicional é lido do texto uma vez, para a conferência e a gravação verem o mesmo número.
-    const adLido = { ...ad, valorMensal: parseValorBRL(ad.valorMensal) };
+    const adLido = { ...ad, valorMensal: lerValorMensal(ad.valorMensal) };
     let p;
     if (ehFreepass) p = freepassTypeProblem(fp, tipos);
     else if (ehAdicional) p = campoDoProblemaAdicional(adicionalProblem(adLido, adicionais));

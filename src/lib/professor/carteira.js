@@ -24,33 +24,37 @@ export function modalidadesParaProfessor(ids, musculacaoIds) {
   return ids.length === 2 && outras.length === 1 ? outras : ids;
 }
 
-// O array devolvido leva os ids de musculação em `musculacaoIds`, para o
-// contratosDaModalidade aplicar a mesma regra às modalidades do contrato (o
-// adicional) sem que cada chamador repasse a lista.
+// Ids das modalidades de musculação do catálogo (a regex mora só aqui).
+export function musculacaoIdsDe(modalidades) {
+  return (modalidades || []).filter((m) => MUSCULACAO_RE.test(String(m?.name || ''))).map((m) => m.id);
+}
+
+// Cada plano devolvido leva `musculacaoIds`, para o contratosDaModalidade e o
+// desligamento aplicarem a mesma regra às modalidades do contrato (o adicional)
+// sem que cada chamador repasse a lista, e a marca sobrevive a filter, slice e
+// spread do array. Sem musculação no catálogo, volta o mesmo array, sem marca.
 export function planosDoProfessor(planos, modalidades) {
-  const musc = new Set((modalidades || []).filter((m) => MUSCULACAO_RE.test(String(m?.name || ''))).map((m) => m.id));
-  if (!musc.size) return planos || [];
-  const r = (planos || []).map((p) => {
+  const musc = musculacaoIdsDe(modalidades);
+  if (!musc.length) return planos || [];
+  return (planos || []).map((p) => {
     const ids = planModalityIds(p);
-    const novas = modalidadesParaProfessor(ids, musc);
-    return novas === ids ? p : { ...p, modalityIds: novas };
+    return { ...p, modalityIds: modalidadesParaProfessor(ids, musc), musculacaoIds: musc };
   });
-  r.musculacaoIds = musc;
-  return r;
 }
 
 // Contratos de plano da modalidade do professor, por leadId. As modalidades são
 // as do contrato (plano mais adicionais) passadas pela mesma regra das duas
 // modalidades. Contrato sem plano no catálogo (plano apagado ou importado sem
-// plano) fica fora. Sem `musculacaoIds`, vale o que os planos já carregam.
-export function contratosDaModalidade(contratos, professor, planos, musculacaoIds = planos?.musculacaoIds) {
+// plano) fica fora. O `musculacaoIds` explícito vence a marca do plano.
+export function contratosDaModalidade(contratos, professor, planos, musculacaoIds) {
   const minhas = new Set(professor?.modalidadeIds || []);
   const planosById = new Map((planos || []).map((p) => [p.id, p]));
   const porLead = new Map();
   (contratos || []).forEach((c) => {
     const plano = planosById.get(c?.planId);
     if (!c?.leadId || !plano) return;
-    if (!modalidadesParaProfessor(modalidadesDoContrato(c, plano), musculacaoIds).some((id) => minhas.has(id))) return;
+    const ids = modalidadesParaProfessor(modalidadesDoContrato(c, plano), musculacaoIds ?? plano.musculacaoIds);
+    if (!ids.some((id) => minhas.has(id))) return;
     const lista = porLead.get(c.leadId);
     if (lista) lista.push(c);
     else porLead.set(c.leadId, [c]);

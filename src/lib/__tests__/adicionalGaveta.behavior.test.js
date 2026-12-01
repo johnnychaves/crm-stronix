@@ -183,6 +183,12 @@ describe('gaveta do adicional', () => {
     await clicar(botao('Salvar'));
     expect(status()).toBe('Informe o valor por mês.');
     expect(grava.gravarAdicional).not.toHaveBeenCalled();
+    for (const ruim of ['9,999', '1e3']) {
+      await digitar(campo('Valor de tabela por mês (R$)'), ruim);
+      await clicar(botao('Salvar'));
+      expect(status()).toBe('Informe o valor por mês.');
+    }
+    expect(grava.gravarAdicional).not.toHaveBeenCalled();
     await digitar(campo('Valor de tabela por mês (R$)'), '9,9');
     await clicar(botao('Salvar'));
     expect(grava.gravarAdicional.mock.calls[0][2]).toMatchObject({ valorMensal: 9.9 });

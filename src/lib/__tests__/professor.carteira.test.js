@@ -195,6 +195,15 @@ describe('o adicional na carteira do professor', () => {
     expect(conta('flow', null, pMusc)).toBe(0);
     expect(conta('start', null, pMusc)).toBe(1);
   });
+  it('copiar o array de planos depois do planosDoProfessor não perde o adicional', () => {
+    const contratos = normalizeContracts([contrato('c', 'l1', 'flow', { adicionais: adMusc })]);
+    const leads = [{ id: 'l1', professorId: 'pm' }];
+    const copias = [planos.filter(() => true), [...planos], planos.slice()];
+    copias.forEach((pl) => {
+      expect(carteiraAt({ leads, contratos, planos: pl, professor: pMusc, data })).toEqual([]);
+      expect(carteiraAt({ leads: [{ id: 'l1', professorId: 'pp' }], contratos, planos: pl, professor: pPil, data })).toHaveLength(1);
+    });
+  });
   it('a carteira do ciclo do professor de pilates inclui o aluno do Flow com adicional', () => {
     const contratos = normalizeContracts([contrato('c', 'l1', 'flow', { adicionais: adMusc })]);
     const r = carteiraDoCiclo({ leads: [{ id: 'l1', professorId: 'pp' }], contratos, planos, professor: pPil, periodo: limitesDoCiclo(2027), asOf: data });

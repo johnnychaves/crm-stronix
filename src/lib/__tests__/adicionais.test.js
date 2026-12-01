@@ -126,6 +126,8 @@ describe('adicionalProblem', () => {
   it('modalidade obrigatória e valor de 0,01 a 99999', () => {
     expect(adicionalProblem({ ...ok, modalidadeId: '' }, lista)).toBe('Escolha a modalidade.');
     expect(adicionalProblem({ ...ok, valorMensal: 0 }, lista)).toBe('Informe o valor por mês.');
+    expect(adicionalProblem({ ...ok, valorMensal: 9.999 }, lista)).toBe('Informe o valor por mês.');
+    expect(adicionalProblem({ ...ok, valorMensal: '9,999' }, lista)).toBe('Informe o valor por mês.');
     expect(adicionalProblem({ ...ok, valorMensal: '' }, lista)).toBe('Informe o valor por mês.');
     expect(adicionalProblem({ ...ok, valorMensal: 100000 }, lista)).toBe('Informe o valor por mês.');
   });
