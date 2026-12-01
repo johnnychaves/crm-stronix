@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   passosDe, maisVendidos, totalDoContrato, valorPorMes, parcelasDoLancamento,
-  chaveDoLancamento, datasPadrao, faltaParaContinuar,
+  chaveDoLancamento, datasPadrao, faltaParaContinuar, maskPercentual, valoresDoLancamento,
 } from '../lancarContrato.js';
 
 const soma = (ps) => ps.reduce((s, p) => s + p.valorCentavos, 0);
@@ -188,5 +188,34 @@ describe('lancarContrato.js continua puro', () => {
     expect([...pacotes]).toEqual([]);
     const nomes = [...visitados].map((f) => path.relative(REPO, f));
     expect(nomes.filter((f) => /firebase\.js|dailyGoal\.js|funnels\.js|\.jsx$/.test(f))).toEqual([]);
+  });
+});
+
+describe('maskPercentual e valoresDoLancamento', () => {
+  it('a porcentagem aceita só dígitos e uma vírgula, uma casa, até 100', () => {
+    expect(maskPercentual('1a0')).toBe('10');
+    expect(maskPercentual('12,55')).toBe('12,5');
+    expect(maskPercentual('150')).toBe('100');
+    expect(maskPercentual('100,5')).toBe('100');
+    expect(maskPercentual(',5')).toBe('0,5');
+    expect(maskPercentual('')).toBe('');
+  });
+  const plano = { id: 'p', value: 1200, durationMonths: 12, modalityIds: ['m1'], adicionaisAceitos: ['a1'] };
+  const catalogo = [{ id: 'a1', name: 'Pilates', modalidadeId: 'm2', valorMensal: 10, ativo: true }];
+  it('desconto só no plano, adicional somado por fora, motivo do desconto ou do preço', () => {
+    const base = { descontoLigado: true, descontoModo: 'percent', descontoValor: '10', adicionais: { a1: '10,00' } };
+    const v = valoresDoLancamento({ plano, catalogo, est: base });
+    expect(v.total).toBe(1200 * 0.9 + 120);
+    expect(v.motivoDe).toBe('desconto');
+    const fora = valoresDoLancamento({ plano, catalogo, est: { adicionais: { a1: '8' } } });
+    expect(fora.total).toBe(1200 + 96);
+    expect(fora.motivoDe).toBe('adicional');
+    expect(valoresDoLancamento({ plano, catalogo, est: { adicionais: { a1: '10,00' } } }).pedeMotivo).toBe(false);
+  });
+  it('valor final acima da tabela não dá desconto e o contrato sai pela tabela', () => {
+    const v = valoresDoLancamento({ plano, catalogo, est: { descontoLigado: true, descontoModo: 'final', descontoValor: '1.500,00' } });
+    expect(v.acima).toBe(true);
+    expect(v.hasDiscount).toBe(false);
+    expect(v.total).toBe(1200);
   });
 });

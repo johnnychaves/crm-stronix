@@ -184,9 +184,9 @@ describe('LancarContratoGaveta, passo Início e o passo feito', () => {
     expect(radios).toHaveLength(2);
     expect(radios[0].textContent).toContain('Hoje');
     expect(radios[1].textContent).toContain('Outra data');
-    // Sem problema, o Continuar do Início fica desligado até o passo Valor existir.
-    expect(botao('Continuar').disabled).toBe(true);
-    expect(statusDoRodape()).toBe('Configure o valor na próxima etapa.');
+    // Sem problema, o Início segue para o passo Valor.
+    expect(botao('Continuar').disabled).toBe(false);
+    expect(statusDoRodape()).toBe('Continue para o próximo passo.');
     expect(document.body.textContent).toContain('Termina em 16/04/2027');
   });
 

@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { isGestor } from '../lib/acesso.js';
-import { faltaParaContinuar, maisVendidos, passosDe, totalDoContrato, valorPorMes } from '../lib/lancarContrato.js';
+import {
+  adicionaisAoTrocarPlano, faltaParaContinuar, maisVendidos, passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
+} from '../lib/lancarContrato.js';
+import { maskReais } from '../lib/financeiro/recebimento.js';
+import { fmtBRL } from '../lib/format.js';
 import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
 import { plansWithSales } from '../lib/renewal.js';
 import { cn } from '../lib/utils.js';
@@ -9,24 +13,25 @@ import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet.jsx';
 import { Announcer } from '../components/lancar/partesDoModal.jsx';
 import { PassoInicio } from '../components/lancar/PassoInicio.jsx';
+import { AdicionalBloco } from './AdicionalBloco.jsx';
 import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
 import { PassoPlano } from '../components/lancar/PassoPlano.jsx';
+import { PassoValor } from '../components/lancar/PassoValor.jsx';
 import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 
 // A gaveta de lançar contrato (matrícula e renovação), do Stronix 2.0: abre pela
-// direita, em passos, no desenho do Novo lead. Plano e Início entram aqui; Valor
-// (Tarefa 3), Responsável e Parcelas (Tarefas 3 e 4) e as saídas (Tarefa 5) chegam
-// nas próximas. Ainda não é chamada por nenhuma tela (Tarefa 6).
+// direita, em passos, no desenho do Novo lead. Plano, Início e Valor entram aqui;
+// Responsável (Tarefa 6), Parcelas (Tarefa 4) e as saídas (Tarefa 5) chegam nas próximas. Ainda não é chamada por nenhuma tela (Tarefa 6).
 //
 // Props: as mesmas do ContractModal, para as telas trocarem um pelo outro sem mexer
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose` e, nas próximas tarefas, `db`,
 // `usersList` e `onDone({ stale })`. Plano e contratos vêm de useGeneralConfig.
-const PASSOS_PRONTOS = ['plano', 'inicio']; // as Tarefas 3 e 4 acrescentam valor, responsavel e parcelas
+const PASSOS_PRONTOS = ['plano', 'inicio', 'valor']; // as Tarefas 4 e 6 acrescentam parcelas e responsavel
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
-const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
-const AVISO_SEM_VALOR = 'Configure o valor na próxima etapa.';
+const AVISO_SEM_PARCELAS = 'Configure as parcelas na próxima etapa.';
 
 // O estado único da gaveta. Os campos de valor, responsável e parcelas ainda não têm
 // passo: ficam aqui para as próximas tarefas só ligarem a tela. `dirty` (fechar pede
@@ -52,7 +57,7 @@ const BTN_PRIMARIO =
   + 'disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed';
 
 function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContract = null, renewedFromId = null, onClose }) {
-  const { planos, contratos, modalities } = useGeneralConfig();
+  const { planos, contratos, modalities, adicionais: catalogo } = useGeneralConfig();
   const isRenewal = mode === 'renovacao';
   const gestor = isGestor(appUser);
   const passos = passosDe({ mode, gestor }).filter((p) => PASSOS_PRONTOS.includes(p));
@@ -76,7 +81,33 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
     lead, mode, currentContract, renewedFromId, contratos, plan: plano,
     modo: est.inicioModo, dataCustom: est.inicioData, appUser, agora,
   });
-  const total = totalDoContrato({ valorPlano: Number(plano?.value) || 0 });
+  // O dinheiro: plano com desconto mais os adicionais (src/lib/lancarContrato.js).
+  const valores = valoresDoLancamento({ plano, catalogo, est });
+  const total = valores.total;
+
+  // Muda o valor (desconto ou adicional). O motivo só existe com desconto ou preço de
+  // adicional fora da tabela: sem isso, solta o que estava escolhido.
+  const atualizarValor = (patch) => setEst((e) => {
+    const prox = { ...e, ...patch };
+    return valoresDoLancamento({ plano, catalogo, est: prox }).pedeMotivo ? prox : { ...prox, motivo: null };
+  });
+  // Trocar de plano zera o desconto (10% de outro valor não é o mesmo desconto) e acerta os adicionais.
+  const escolherPlano = (planoId) => {
+    if (planoId === est.planoId) return;
+    const novo = ativos.find((p) => p.id === planoId) || null;
+    setEst((e) => ({
+      ...e, planoId, descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null,
+      adicionais: adicionaisAoTrocarPlano({ plano: novo, catalogo, atuais: e.adicionais, contratoAnterior: inicio.currentDoc, tirados: e.adicionaisTirados, renovacao: isRenewal }),
+    }));
+  };
+  const incluirAdicional = (id) => atualizarValor({
+    adicionaisTirados: est.adicionaisTirados.filter((x) => x !== id),
+    adicionais: { ...est.adicionais, [id]: textoDoValorMensal(valores.oferecidos.find((a) => a.id === id)?.valorMensal) },
+  });
+  const tirarAdicional = (id) => atualizarValor({
+    adicionaisTirados: [...new Set([...est.adicionaisTirados, id])],
+    adicionais: Object.fromEntries(Object.entries(est.adicionais).filter(([k]) => k !== id)),
+  });
 
   // ---- onde está cada passo e o que falta ----
   const estadoDe = (id) => (id === aberto ? 'aberto' : feitos[id] ? 'feito' : 'espera');
@@ -84,20 +115,29 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
   const falta = aberto
     ? faltaParaContinuar({
       passo: aberto,
-      estado: { plano, inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.') },
+      estado: {
+        plano,
+        inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
+        descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, adicionalInvalido: valores.adicionalInvalido,
+        pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo,
+      },
     })
     : null;
   // Sem o passo seguinte construído, o Continuar do último fica desligado.
   // No Início, a frase longa do problema fica na faixa; o rodapé diz só o curto, como o ContractModal.
   const faltaCurta = aberto === 'inicio' && inicio.startProblem ? FRASE_CURTA_INICIO : falta;
-  const bloqueio = faltaCurta || (ultimoPronto ? AVISO_SEM_VALOR : null);
+  const bloqueio = faltaCurta || (ultimoPronto ? AVISO_SEM_PARCELAS : null);
   const avancar = () => {
     if (bloqueio) return;
     const agoraFeitos = { ...feitos, [aberto]: true };
     setFeitos(agoraFeitos);
     setAberto(passos.find((p) => !agoraFeitos[p]) ?? null);
   };
-  const resumoDe = (id) => (id === 'plano' ? plano?.name : fmtDate(inicio.startsAt));
+  const resumoDe = (id) => {
+    if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
+    if (id === 'inicio') return fmtDate(inicio.startsAt);
+    return valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
+  };
 
   // ---- foco: o campo de busca ao abrir, o cabeçalho do passo a cada troca ----
   const inputRef = useRef(null);
@@ -113,7 +153,8 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
 
   // ---- fechar: com plano escolhido pede confirmação ----
   const lastFocus = useRef(null);
-  const dirty = Boolean(est.planoId);
+  // Hoje o plano escolhido basta (os outros campos só existem depois dele); cresce com as próximas tarefas.
+  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length);
   const dismissDiscard = () => {
     setAskDiscard(false);
     // O foco volta para onde estava, senão ele se perde com o aviso que some.
@@ -177,7 +218,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
               const estado = estadoDe(id);
               const continuar = (
                 <div className="mt-4 flex justify-end">
-                  <button type="button" disabled={Boolean(bloqueio)} onClick={avancar} className={BTN_PRIMARIO}>Continuar</button>
+                  <button type="button" disabled={Boolean(bloqueio)} onClick={avancar} className={BTN_PRIMARIO}>{id === 'valor' ? 'Configurar parcelas' : 'Continuar'}</button>
                 </div>
               );
               return (
@@ -200,7 +241,18 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                       inputRef={inputRef}
                       ignorarFocoRef={ignorarFocoRef}
                       controleRef={controleLista}
-                      onEscolher={(planoId) => set({ planoId })}
+                      onEscolher={escolherPlano}
+                      adicional={(
+                        <AdicionalBloco
+                          itens={valores.oferecidos.map((a) => ({ id: a.id, nome: a.name, tabela: a.valorMensal, valor: est.adicionais[a.id] ?? null }))}
+                          jaIncluidos={valores.jaIncluidos}
+                          meses={valores.meses}
+                          fallbackSelector='[data-slot="plano-cartao"] [data-trocar-plano]'
+                          onIncluir={incluirAdicional}
+                          onValor={(id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: maskReais(texto) } })}
+                          onTirar={tirarAdicional}
+                        />
+                      )}
                     />
                   )}
                   {id === 'inicio' && (
@@ -209,6 +261,19 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                       hoje={agora}
                       onModo={(inicioModo) => set({ inicioModo })}
                       onData={(inicioData) => set({ inicioData })}
+                    />
+                  )}
+                  {id === 'valor' && (
+                    <PassoValor
+                      v={valores}
+                      ligado={est.descontoLigado}
+                      modo={est.descontoModo || 'percent'}
+                      valor={est.descontoValor}
+                      motivo={est.motivo}
+                      onLigar={(ligado) => atualizarValor({ descontoLigado: ligado, descontoModo: ligado ? 'percent' : null, descontoValor: '', motivo: null })}
+                      onModo={(descontoModo) => atualizarValor({ descontoModo, descontoValor: '' })}
+                      onValor={(descontoValor) => atualizarValor({ descontoValor })}
+                      onMotivo={(motivo) => set({ motivo })}
                     />
                   )}
                   {continuar}
@@ -220,7 +285,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
           <Announcer text={anuncio} />
           <ResumoRodape
             total={total}
-            porMes={valorPorMes({ total, meses: inicio.planMonths })}
+            porMes={valorPorMes({ total, meses: valores.meses })}
             semPlano={!plano}
             texto={textoRodape}
             tom={bloqueio ? 'falta' : 'ok'}

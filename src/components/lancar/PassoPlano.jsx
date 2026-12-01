@@ -17,7 +17,7 @@ import { Chip } from './partesDoModal.jsx';
 const meses = (n) => (Number(n) === 1 ? '1 mês' : `${Number(n) || 0} meses`);
 const porMes = (p) => (Number(p.durationMonths) > 0 ? `${fmtBRL(Number(p.value) / Number(p.durationMonths))} por mês` : '');
 
-export function PassoPlano({ ativos, top, plano, modalities, inputRef, ignorarFocoRef, controleRef, onEscolher }) {
+export function PassoPlano({ ativos, top, plano, modalities, inputRef, ignorarFocoRef, controleRef, onEscolher, adicional = null }) {
   const id = useId();
   const listaId = `${id}-lista`;
   const raiz = useRef(null);
@@ -149,9 +149,11 @@ export function PassoPlano({ ativos, top, plano, modalities, inputRef, ignorarFo
               {nomes.map((n) => <Chip key={n} tone="slate">{n}</Chip>)}
             </div>
           )}
+          {adicional}
           {!trocando && (
             <button
               ref={trocarRef}
+              data-trocar-plano
               type="button"
               onClick={() => { setTrocando(true); setAberta(true); }}
               className="mt-2.5 text-[12.5px] font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300 focus-visible:outline-none focus-visible:anel-foco rounded"

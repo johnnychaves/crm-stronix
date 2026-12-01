@@ -5,8 +5,11 @@
 // Valores do contrato em REAIS (como o `value` do plano); os títulos, em
 // centavos inteiros.
 import { comEntrada, gerarParcelas, problemaDasParcelas, rotulosDasParcelas, somarMeses } from './financeiro/titulos.js';
+import { maskReais } from './financeiro/recebimento.js';
+import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from './adicionais.js';
 import { confirmBlockOf } from './contractModalView.js';
-import { plansWithSales, topSellingPlans } from './renewal.js';
+import { lerValorMensal, parseValorBRL } from './format.js';
+import { DISCOUNT_MODES, computeDiscount, plansWithSales, topSellingPlans } from './renewal.js';
 
 const cents = (x) => Math.round(x * 100) / 100;
 
@@ -92,4 +95,72 @@ export function faltaParaContinuar({ passo, estado = {} } = {}) {
   }
   if (passo === 'parcelas') return estado.parcelas?.problema || null;
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Valor e desconto, e os adicionais de modalidade
+// ---------------------------------------------------------------------------
+
+// O valor por mês de um adicional como o campo mascarado o mostra: 9.9 vira "9,90".
+export const textoDoValorMensal = (v) => maskReais(String(Math.round((Number(v) || 0) * 100)));
+
+// A máscara da porcentagem: só dígitos e uma vírgula, uma casa e no máximo 100.
+export function maskPercentual(texto) {
+  const s = String(texto ?? '').replace(/[^\d,]/g, '');
+  const [inteiro = '', ...resto] = s.split(',');
+  const decimal = resto.join('').slice(0, 1);
+  const i = inteiro.replace(/^0+(?=\d)/, '');
+  if (Number(i) > 100 || (Number(i) === 100 && Number(decimal) > 0)) return '100';
+  if (!resto.length) return i;
+  return `${i || '0'},${decimal}`;
+}
+
+// A conta do dinheiro, a mesma do ContractModal (computeDiscount sobre o plano, mais a
+// soma dos adicionais). `est`: descontoLigado, descontoModo ('percent' | 'reais' | 'final'),
+// descontoValor (o texto), adicionais ({ id: texto do valor por mês }). Uma diferença de
+// propósito: valor final ACIMA da tabela não dá desconto e o contrato sai pela tabela
+// (o ContractModal cobraria o valor digitado, mais alto que a tabela).
+export function valoresDoLancamento({ plano, catalogo, est } = {}) {
+  const listValue = Number(plano?.value) || 0;
+  const meses = Number(plano?.durationMonths) || 0;
+  const ligado = Boolean(est?.descontoLigado);
+  const modo = ligado ? est.descontoModo || DISCOUNT_MODES.PERCENT : DISCOUNT_MODES.NENHUM;
+  const input = ligado ? est.descontoValor ?? '' : '';
+  const acima = modo === DISCOUNT_MODES.FINAL && listValue > 0 && (parseValorBRL(input) ?? 0) > listValue;
+  const d = computeDiscount({ listValue, mode: acima ? DISCOUNT_MODES.NENHUM : modo, input });
+  const oferecidos = plano ? adicionaisOferecidos({ plano, catalogo }) : [];
+  const jaIncluidos = plano ? adicionaisJaIncluidos({ plano, catalogo }).map((a) => a.name) : [];
+  const sel = est?.adicionais || {};
+  const escolhidos = oferecidos.filter((a) => sel[a.id] != null);
+  const valorDe = (a) => lerValorMensal(sel[a.id]);
+  const adicionalInvalido = escolhidos.some((a) => valorDe(a) == null);
+  const linhas = escolhidos.filter((a) => valorDe(a) != null)
+    .map((a) => adicionalLinha({ adicional: a, meses, valorMensal: valorDe(a) }));
+  const adicionalForaDaTabela = linhas.some((l) => l.valorMensal !== l.valorMensalTabela);
+  const pedeMotivo = d.hasDiscount || adicionalForaDaTabela;
+  return {
+    listValue, meses, acima, ...d, oferecidos, jaIncluidos, linhas, adicionalInvalido, adicionalForaDaTabela, pedeMotivo,
+    motivoDe: d.hasDiscount ? 'desconto' : adicionalForaDaTabela ? 'adicional' : null,
+    total: cents(d.finalValue + somaAdicionais(linhas).total),
+  };
+}
+
+// Os adicionais do contrato anterior que o plano aceita, no preço que tinham (só na
+// renovação), sem os que a pessoa tirou.
+export function adicionaisPreMarcados({ plano, catalogo, contratoAnterior, tirados = [], renovacao = false } = {}) {
+  if (!renovacao || !plano) return {};
+  const oferta = adicionaisOferecidos({ plano, catalogo });
+  return Object.fromEntries(adicionaisDoContrato(contratoAnterior)
+    .filter((l) => oferta.some((a) => a.id === l.id) && !tirados.includes(l.id))
+    .map((l) => [l.id, textoDoValorMensal(l.valorMensal)]));
+}
+
+// Trocar de plano: saem os adicionais que o novo não aceita, os que ficam seguem e a
+// renovação traz de volta os do contrato anterior que ele aceita.
+export function adicionaisAoTrocarPlano({ plano, catalogo, atuais = {}, contratoAnterior, tirados = [], renovacao = false } = {}) {
+  const oferta = plano ? adicionaisOferecidos({ plano, catalogo }) : [];
+  return {
+    ...adicionaisPreMarcados({ plano, catalogo, contratoAnterior, tirados, renovacao }),
+    ...Object.fromEntries(Object.entries(atuais).filter(([k]) => oferta.some((a) => a.id === k))),
+  };
 }
