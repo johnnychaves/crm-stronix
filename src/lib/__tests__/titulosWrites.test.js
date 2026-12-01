@@ -367,6 +367,45 @@ describe('renegociar', () => {
   });
 });
 
+describe('lancarCobranca', () => {
+  it('a avulsa nasce sem contrato, com a descrição e a ordem 1', async () => {
+    const r = await lancarCobranca({ db: {}, lead, appUser, contratoId: null, descricao: ' Reavaliação física ', rotulo: 'ignorado', valorCentavos: 6900, vencimento: '2026-12-01' });
+    const gravado = {
+      tenantId: 'acad', leadId: 'l1', contratoId: null, rotulo: 'Avulsa', ordem: 1, valorCentavos: 6900, vencimento: '2026-12-01',
+      status: 'aberto', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR', descricao: 'Reavaliação física',
+    };
+    expect(r).toEqual({ id: 'novo1', titulo: { id: 'novo1', ...gravado } });
+    expect(m.store.get(T('novo1'))).toEqual(gravado);
+    const [i] = escritasEm('stronix_interactions');
+    expect(i.data).toMatchObject({ type: 'financeiro', tituloId: 'novo1', text: 'Cobrança lançada: Reavaliação física, R$ 69,00, vence 01/12.' });
+  });
+
+  it('no contrato, o rótulo digitado, a ordem depois da maior e sem descrição quando ela fica vazia', async () => {
+    await lancarCobranca({ db: {}, lead, appUser, contratoId: 'k1', descricao: '', rotulo: ' Diferença ', valorCentavos: 5000, vencimento: '2026-12-10' });
+    const t = m.store.get(T('novo1'));
+    expect(t).toMatchObject({ contratoId: 'k1', rotulo: 'Diferença', ordem: 1 });
+    expect('descricao' in t).toBe(false);
+  });
+
+  it('recusa sem escolher o contrato e sem gravar nada', async () => {
+    await expect(lancarCobranca({ db: {}, lead, appUser, contratoId: undefined, descricao: 'x', rotulo: '', valorCentavos: 100, vencimento: '2026-12-01' }))
+      .rejects.toMatchObject({ code: 'invalido', message: 'Escolha de qual contrato é a cobrança.' });
+    expect(m.writes).toHaveLength(0);
+  });
+});
+
+describe('receber a avulsa', () => {
+  const avulsa = { tenantId: 'acad', leadId: 'l1', contratoId: null, rotulo: 'Avulsa', descricao: 'Reavaliação física', ordem: 1, valorCentavos: 6900, vencimento: '2026-12-01', status: 'aberto' };
+
+  it('a linha do tempo fala pela descrição, e o restante leva a descrição', async () => {
+    m.store.set(T('a1'), { ...avulsa });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'a1' }, recebimento: pix(4000, { vencimentoRestante: '2026-12-10' }) });
+    const restanteId = m.store.get(T('a1')).recebimento.restanteId;
+    expect(m.store.get(T(restanteId))).toMatchObject({ contratoId: null, rotulo: 'Restante', descricao: 'Reavaliação física', valorCentavos: 2900 });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Reavaliação física recebida: R$ 40,00 no Pix. Ficou um restante de R$ 29,00, vencendo em 10/12/2026.');
+  });
+});
+
 describe('commitContractPatch com as parcelas', () => {
   const patch = { db: {}, lead, appUser, contractId: 'k1', contractPatch: { status: 'cancelado' }, leadPatch: {}, interactionText: 'Contrato cancelado — Plano X.' };
 

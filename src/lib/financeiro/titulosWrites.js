@@ -6,13 +6,14 @@
 // recusa quando ele mudou de situação (um recebimento em outra aba, por
 // exemplo). As chaves gravadas são as que a regra de stronix_titulos aceita
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
-import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { BANDEIRAS, distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
 import {
-  parcelasDaRenegociacao, problemaRenegociacao, problemaTrocaVencimento, textoDaRenegociacao, textoDaTrocaDeVencimento,
+  parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
+  textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
 } from './cobranca.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
@@ -111,6 +112,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
           criadoPorId: appUser?.id ?? null,
           criadoPorNome: appUser?.name ?? null,
           criadoEm: serverTimestamp(),
+          // A avulsa não tem contrato, e a regra exige a descrição sem contrato.
+          ...(atual.descricao ? { descricao: atual.descricao } : {}),
         });
       }
       tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
@@ -118,7 +121,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
         appUser,
         tituloId: linha.id,
         text: textoDoRecebimento({
-          rotulo: atual.rotulo,
+          rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo,
           valorCentavos: linha.pagoCentavos,
           forma: recebimento.forma,
           vezesCartao: recebimento.vezesCartao,
@@ -269,4 +272,35 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
     }));
   });
   return { renegociacaoId, ids: novos.map((r) => r.id) };
+}
+
+// Lança uma cobrança à mão: avulsa (contratoId null, rótulo "Avulsa", ordem 1 e
+// a descrição obrigatória) ou num contrato do cliente (o rótulo digitado, a
+// ordem depois da maior do contrato e a descrição opcional). Devolve o título,
+// para o "Lançar e receber" abrir o Receber com ele.
+export async function lancarCobranca({ db, lead, appUser, contratoId, descricao, rotulo, valorCentavos, vencimento }) {
+  const problema = problemaNovaCobranca({ leadId: lead?.id, contratoId, descricao, rotulo, valorCentavos, vencimento });
+  if (problema) throw recusa('invalido', problema);
+  const ordem = contratoId ? await proximaOrdem(db, contratoId) : 1;
+  const ref = doc(colecao(db, TITULOS_PATH));
+  const desc = String(descricao || '').trim();
+  const titulo = {
+    tenantId: appId,
+    leadId: lead.id,
+    contratoId: contratoId || null,
+    rotulo: contratoId ? String(rotulo).trim() : 'Avulsa',
+    ordem,
+    valorCentavos,
+    vencimento,
+    status: STATUS_TITULO.ABERTO,
+    criadoPorId: appUser?.id ?? null,
+    criadoPorNome: appUser?.name ?? null,
+    criadoEm: serverTimestamp(),
+    ...(desc ? { descricao: desc } : {}),
+  };
+  const lote = writeBatch(db);
+  lote.set(ref, titulo);
+  lote.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({ lead, appUser, tituloId: ref.id, text: textoDaCobranca(titulo) }));
+  await lote.commit();
+  return { id: ref.id, titulo: { id: ref.id, ...titulo } };
 }
