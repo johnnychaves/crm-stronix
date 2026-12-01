@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adicional em Contratos, duas propostas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Configurações → Administrativo → Contratos com o adicional de modalidade
+   (30/11/2026). Mesma tela do mockup de 28/11, com o tipo novo. Valores de
+   exemplo, sem nenhum aluno. Nada daqui vai para o app. */
+.wrap{max-width:1240px}
+.vers,.vistas{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.vers{margin-bottom:8px}.vistas{margin-bottom:6px}
+.vers button,.vistas button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.vistas button{border-style:solid;border-color:var(--line);background:#fff;color:var(--ink2)}
+.vistas button[aria-pressed=true]{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.expl{margin:8px 0 18px;font-size:13.5px;color:var(--ink2);max-width:88ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+svg{flex:none}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.head2{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 24px}
+.head2 h2{font:700 22px/1.15 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.head2 p{font-size:13.5px;color:var(--muted);margin-top:4px;max-width:62ch}
+.pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 24px 16px}
+.pl{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.pl.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.pl .n{font-size:11.5px;opacity:.7}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:7px;background:var(--paper);font-size:12px;color:var(--ink2);white-space:nowrap}
+.chip.ad{background:rgba(20,184,166,.13);color:#0F766E;font-weight:600}
+.muted{color:var(--muted)}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 14px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.tbl td{padding:13px 14px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr.r{cursor:pointer}.tbl tr.r:hover td{background:#fafbff}
+.tbl td b{font-weight:600}
+.tbl .sub{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.grp td{font:700 13px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--paper);padding:9px 14px}
+.money b{font-variant-numeric:tabular-nums}.money small{display:block;color:var(--muted);font-size:12px}
+
+.scrim{position:fixed;inset:0;background:rgba(14,26,64,.28);z-index:50}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(540px,100%);background:#fff;z-index:51;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(14,26,64,.14)}
+.drawer header{padding:20px 24px 14px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;gap:12px}
+.drawer header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.drawer header p{font-size:13px;color:var(--muted);margin-top:3px}
+.drawer .x{width:32px;height:32px;border-radius:9px;border:0;background:transparent;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.drawer .body{flex:1;overflow:auto;padding:6px 24px 24px}
+.drawer footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--rule)}
+.fs{padding:16px 0;border-bottom:1px solid var(--rule)}
+.fs:last-child{border-bottom:0}
+.fs h4{font:700 14px/1.2 'Space Grotesk',sans-serif;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fs .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.inp{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:14px;background:#fff}
+.inp.sm{width:130px}
+.mods{display:flex;gap:6px;flex-wrap:wrap}
+.mod{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2)}
+.mod.on{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.sw{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;cursor:pointer;background:none;border:0;padding:0}
+.sw i{width:36px;height:21px;border-radius:999px;background:#cbd5e1;position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true] i{background:var(--blue)}.sw[aria-checked=true] i::after{transform:translateX(15px)}
+.calc{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--ink2)}
+.calc b{font-variant-numeric:tabular-nums}
+.tipos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tp{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:#fff;text-align:left}
+.tp b{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tp small{font-size:12px;color:var(--muted);line-height:1.3}
+.tp.on{border-color:var(--blue);background:var(--blue50)}
+.tp.adt.on{border-color:#14B8A6;background:rgba(20,184,166,.08)}
+.tp:not(.on){opacity:.55}
+.soon{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#eef0f5;color:#475569}
+/* adicionais aceitos / planos que valem */
+.acl{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ac{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--rule);font-size:13.5px}
+.ac:first-child{border-top:0}
+.ac .t{flex:1;min-width:0}.ac .t b{font-weight:600}.ac .t small{display:block;color:var(--muted);font-size:12.5px}
+.ac.dis{background:var(--paper);color:var(--muted)}
+.ck{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--faint);display:grid;place-items:center;flex:none;color:#fff;background:#fff;cursor:pointer;padding:0}
+.ck[aria-checked=true]{background:#0F766E;border-color:#0F766E}
+.ck:disabled{cursor:not-allowed;opacity:.5}
+.soft{display:flex;gap:10px;padding:11px 14px;border-radius:12px;background:var(--paper);font-size:12.5px;color:var(--muted)}
+.soft b{color:var(--ink2);font-weight:600;flex:none}
+.lock{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lk{color:var(--blue700);font-weight:600;background:none;border:0;padding:0;cursor:pointer;font-size:12.5px}
+/* efeitos de transição */
+@keyframes slideIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+@keyframes slideOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(40px)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{from{opacity:1}to{opacity:0}}
+@keyframes pop{0%{transform:scale(.55);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1)}}
+@keyframes ckin{0%{transform:scale(.6)}60%{transform:scale(1.22)}100%{transform:scale(1)}}
+@keyframes flash{from{background:rgba(20,184,166,.20)}to{background:transparent}}
+@keyframes knobOn{from{transform:translateX(0)}to{transform:translateX(15px)}}
+@keyframes knobOff{from{transform:translateX(15px)}to{transform:translateX(0)}}
+@keyframes trackOn{from{background:#cbd5e1}to{background:var(--blue)}}
+@keyframes trackOff{from{background:var(--blue)}to{background:#cbd5e1}}
+.drawer.enter{animation:slideIn .32s cubic-bezier(.2,.8,.2,1)}
+.drawer.leave{animation:slideOut .22s ease-in forwards}
+.drawer.swap .body{animation:fadeIn .22s ease-out}
+.scrim.fade{animation:fadeIn .25s ease-out}
+.scrim.fadeout{animation:fadeOut .22s ease-in forwards}
+.chip.enter{animation:pop .38s ease-out}
+.tbl tr.flash td{animation:flash 1.2s ease-out}
+.tbl tr.off td{opacity:.55}
+.chip.off{background:#eef0f5;color:#475569}
+.ck.ck-in{animation:ckin .32s ease-out}
+.expl.fade{animation:fadeIn .3s ease-out}
+.sw.flip[aria-checked=true] i{animation:trackOn .22s}.sw.flip[aria-checked=true] i::after{animation:knobOn .22s}
+.sw.flip[aria-checked=false] i{animation:trackOff .22s}.sw.flip[aria-checked=false] i::after{animation:knobOff .22s}
+.tbl tr.r td,.pl,.btn,.mod,.ac,.tp,.lk,.x{transition:background-color .15s,border-color .15s,color .15s,opacity .15s}
+.btn:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){.drawer.enter,.drawer.leave,.drawer.swap .body,.scrim.fade,.scrim.fadeout,.chip.enter,.tbl tr.flash td,.ck.ck-in,.expl.fade,.sw.flip i,.sw.flip i::after{animation:none}.sw i,.sw i::after,.tbl tr.r td,.pl,.btn,.mod,.ac,.tp,.lk,.x{transition:none}.btn:active{transform:none}.drawer.leave,.scrim.fadeout{opacity:0}}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Adicional em Contratos</div>
+<script>
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const check = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>';
+const plus = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const xi = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const MODS = ['Musculação', 'Pilates', 'Funcional'];
+const AD = [
+  { id: 'mus', n: 'Musculação', mod: 'Musculação', mensal: 9.9, ativo: true },
+  { id: 'fun', n: 'Funcional', mod: 'Funcional', mensal: 59, ativo: true },
+];
+const PLANOS = [
+  { id: 'start', n: 'Clube+ Start', mods: ['Musculação'], meses: 12, total: 1307.88, tranca: 'Até 90 dias, 2 vezes', ac: [] },
+  { id: 'flowp', n: 'Clube+ Flow (só pilates)', mods: ['Pilates'], meses: 12, total: 2760, tranca: 'Até 90 dias, 2 vezes', ac: ['mus'] },
+  { id: 'movef', n: 'Clube+ Move (só funcional)', mods: ['Funcional'], meses: 12, total: 2160, tranca: 'Até 90 dias, 2 vezes', ac: ['mus'] },
+  { id: 'nlp', n: 'No Limit Pilates', mods: ['Pilates'], meses: 12, total: 3348, tranca: 'Não tranca', ac: [] },
+  { id: 'flexm', n: 'Flex Musculação', mods: ['Musculação'], meses: 1, total: 199, tranca: 'Não tranca', ac: [] },
+  { id: 'exp', n: 'Experience', mods: ['Musculação', 'Pilates', 'Funcional'], meses: 1, total: 349, tranca: 'Não tranca', ac: [] },
+];
+const FREEPASS = [
+  { n: 'Freepass Musculação', q: '7 dias de acesso' }, { n: 'Freepass Pilates', q: '2 aulas' }, { n: 'Freepass Funcional', q: '3 aulas' },
+];
+const adById = (id) => AD.find((a) => a.id === id);
+const planoById = (id) => PLANOS.find((p) => p.id === id);
+// Um plano só oferece o adicional cuja modalidade ele ainda não tem.
+const cabe = (p, a) => !p.mods.includes(a.mod);
+const aceitoPor = (a) => PLANOS.filter((p) => p.ac.includes(a.id));
+
+let op = 'A', vista = 'tela', selAd = 'mus', selPlano = 'flowp', fechando = false;
+// Efeitos de transição. O mockup monta a tela de novo a cada clique, então cada
+// efeito toca só no que acabou de mudar: as marcas fx valem para um render só.
+let fx = {};
+const dcl = () => (fechando ? 'leave' : fx.entra ? 'enter' : fx.troca ? 'swap' : '');
+const scl = () => (fechando ? 'fadeout' : fx.entra ? 'fade' : '');
+
+function tabela() {
+  const linhas = PLANOS.map((p) => `<tr class="r ${fx.flash === p.id ? 'flash' : ''}" data-act="plano" data-id="${p.id}"><td><b>${p.n}</b><div class="sub">${p.mods.map((m) => `<span class="chip">${m}</span>`).join('')}${p.ac.map((id) => `<span class="chip ad ${fx.novo === p.id + ':' + id ? 'enter' : ''}">+ ${adById(id).n}</span>`).join('')}</div></td>
+    <td>${p.meses === 1 ? '1 mês' : p.meses + ' meses'}</td><td class="money"><b>${brl(p.total)}</b><small>${brl(p.total / p.meses)} por mês</small></td><td>${p.tranca}</td></tr>`).join('');
+  const fp = FREEPASS.map((f) => `<tr><td><b>${f.n}</b></td><td colspan="3" class="muted">${f.q}</td></tr>`).join('');
+  const ads = AD.map((a) => {
+    const por = aceitoPor(a);
+    return `<tr class="r ${fx.flashAd === a.id ? 'flash' : ''} ${a.ativo ? '' : 'off'}" data-act="ad" data-id="${a.id}"><td><b>${a.n}</b><div class="sub"><span class="chip">${a.mod}</span>${a.ativo ? '' : '<span class="chip off">Fora da venda</span>'}</div></td>
+      <td class="muted">por mês</td><td class="money"><b>${brl(a.mensal)}</b><small>num plano de 12 meses: ${brl(a.mensal * 12)}</small></td>
+      <td>${por.length ? por.map((p) => p.n.replace(/ \(.*\)/, '')).join(', ') : '<span class="muted">Nenhum plano ainda</span>'}</td></tr>`;
+  }).join('');
+  return `<div class="card"><div class="head2"><div><h2>Contratos</h2><p>Os planos, os freepass e os adicionais que a academia vende. Toque numa linha para editar.</p></div><button class="btn pri" data-act="novo">${plus} Novo</button></div>
+    <div class="pills"><span class="pl">Todos <span class="n">${PLANOS.length + FREEPASS.length + AD.length}</span></span><span class="pl">Contratos <span class="n">${PLANOS.length}</span></span><span class="pl">Freepass <span class="n">${FREEPASS.length}</span></span><span class="pl on">Adicionais <span class="n">${AD.length}</span></span><span class="pl">Modalidade: todas</span></div>
+    <table class="tbl"><thead><tr><th>Contrato</th><th>Duração</th><th>Valor</th><th>Trancamento</th></tr></thead><tbody>
+      ${linhas}
+      <tr class="grp"><td colspan="4">Freepass</td></tr>${fp}
+      <tr class="grp"><td colspan="4">Adicionais <span class="muted" style="font:500 12.5px Geist,sans-serif">Aceito por</span></td></tr>${ads}
+    </tbody></table></div>`;
+}
+
+function tipos(sel) {
+  return `<div class="fs"><h4>Tipo</h4><div class="tipos">
+    <div class="tp ${sel === 'sem' ? 'on' : ''}"><b>Sem recorrência</b><small>Pago à vista ou parcelado</small></div>
+    <div class="tp"><b>Com recorrência <span class="soon">Em breve</span></b><small>Cobrança todo mês</small></div>
+    <div class="tp"><b>Freepass</b><small>Experiência por dias ou aulas</small></div>
+    <div class="tp adt ${sel === 'ad' ? 'on' : ''}"><b>Adicional</b><small>Uma modalidade a mais dentro de um contrato</small></div></div>
+    <p class="hint">O tipo não muda depois de criado. O adicional só aparece na venda dos planos que o aceitam.</p></div>`;
+}
+function ckBtn(on, act, id, dis, label) {
+  return `<button type="button" class="ck ${fx.ck === act + ':' + id ? 'ck-in' : ''}" role="checkbox" aria-checked="${on}" aria-label="${label}" ${dis ? 'disabled' : ''} data-act="${act}" data-id="${id}">${on ? check : ''}</button>`;
+}
+
+function gavetaAd() {
+  const a = adById(selAd);
+  const por = aceitoPor(a);
+  let planos = '';
+  if (op === 'B') {
+    planos = `<div class="fs"><h4>Vale para estes planos <span class="muted" style="font:500 12.5px Geist,sans-serif">${por.length} de ${PLANOS.filter((p) => cabe(p, a)).length} possíveis</span></h4>
+      <div class="acl">${PLANOS.map((p) => {
+        const ok = cabe(p, a); const on = p.ac.includes(a.id);
+        return `<div class="ac ${ok ? '' : 'dis'}">${ckBtn(on, 'vale', p.id, !ok, 'Vale para ' + p.n)}<div class="t"><b>${p.n}</b><small>${ok ? p.mods.join(', ') : 'Já tem ' + a.mod + ', não precisa do adicional'}</small></div></div>`;
+      }).join('')}</div>
+      <p class="hint">Marque uma vez e vale para todos os planos escolhidos. Cada plano continua guardando a lista do que aceita.</p></div>`;
+  } else {
+    planos = `<div class="fs"><h4>Aceito por</h4>${por.length ? `<div class="mods">${por.map((p) => `<span class="chip ad">${p.n}</span>`).join('')}</div>` : '<p class="hint" style="margin:0">Nenhum plano aceita este adicional ainda.</p>'}
+      <p class="hint">Quem aceita o adicional se marca na gaveta de cada plano, em Adicionais aceitos.</p></div>`;
+  }
+  return `<div class="scrim ${scl()}" data-act="fechar"></div><aside class="drawer ${dcl()}" role="dialog" aria-label="Adicional ${a.n}">
+    <header><div><h3>${a.n}</h3><p>Adicional de modalidade</p></div><button class="x" data-act="fechar" aria-label="Fechar">${xi}</button></header>
+    <div class="body">${tipos('ad')}
+      <div class="fs"><label class="lab">Nome</label><div class="inp">${a.n}</div></div>
+      <div class="fs"><h4>Modalidade</h4><div class="mods">${MODS.map((m) => `<span class="mod ${m === a.mod ? 'on' : ''}">${m === a.mod ? check : ''}${m}</span>`).join('')}</div><p class="hint">O que o aluno passa a poder fazer quando o adicional entra no contrato.</p></div>
+      <div class="fs"><label class="lab">Valor de tabela por mês</label><div class="inp sm">${brl(a.mensal)}</div>
+        <div class="calc">Num plano de 12 meses soma <b>${brl(a.mensal * 12)}</b> ao contrato.</div><p class="hint">O consultor pode trocar o valor na venda, com motivo.</p></div>
+      ${planos}
+      <div class="fs"><button type="button" class="sw ${fx.sw ? 'flip' : ''}" role="switch" aria-checked="${a.ativo}" data-act="ativo"><i></i>Disponível para venda</button><p class="hint">Desligado, sai da lista de venda e continua nos contratos que já o têm. Adicional não se exclui.</p></div></div>
+    <footer><span class="muted" style="font-size:13px">Salva a lista de adicionais da academia.</span><div style="display:flex;gap:8px"><button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" data-act="fechar">Salvar</button></div></footer></aside>`;
+}
+
+function gavetaPlano() {
+  const p = planoById(selPlano);
+  const disp = AD.filter((a) => a.ativo && cabe(p, a));
+  let bloco;
+  if (op === 'A') {
+    bloco = `<div class="fs"><h4>Adicionais aceitos</h4>${disp.length ? `<div class="acl">${disp.map((a) => `<div class="ac">${ckBtn(p.ac.includes(a.id), 'aceita', a.id, false, 'Aceitar ' + a.n)}<div class="t"><b>${a.n}</b><small>Tabela de ${brl(a.mensal)} por mês, ${brl(a.mensal * p.meses)} em ${p.meses === 1 ? '1 mês' : p.meses + ' meses'}</small></div></div>`).join('')}</div>`
+      : `<div class="soft"><b>Nenhum adicional disponível.</b> Este plano já tem todas as modalidades que os adicionais da academia liberam.</div>`}
+      <p class="hint">O consultor só vê na venda os adicionais marcados aqui.</p></div>`;
+  } else {
+    bloco = `<div class="fs"><h4>Adicionais aceitos</h4>${p.ac.length ? `<div class="mods">${p.ac.map((id) => `<span class="chip ad">${adById(id).n}</span>`).join('')}</div>` : '<p class="hint" style="margin:0">Nenhum adicional aceito.</p>'}
+      <div class="lock" style="margin-top:10px">Marcado no próprio adicional. <button class="lk" data-act="ad" data-id="${(p.ac[0] || 'mus')}">Editar em Adicionais</button></div></div>`;
+  }
+  return `<div class="scrim ${scl()}" data-act="fechar"></div><aside class="drawer ${dcl()}" role="dialog" aria-label="Plano ${p.n}">
+    <header><div><h3>${p.n}</h3><p>Contrato sem recorrência</p></div><button class="x" data-act="fechar" aria-label="Fechar">${xi}</button></header>
+    <div class="body">${tipos('sem')}
+      <div class="fs"><label class="lab">Nome</label><div class="inp">${p.n}</div></div>
+      <div class="fs"><h4>Modalidades</h4><div class="mods">${MODS.map((m) => `<span class="mod ${p.mods.includes(m) ? 'on' : ''}">${p.mods.includes(m) ? check : ''}${m}</span>`).join('')}</div></div>
+      <div class="fs"><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><label class="lab">Duração</label><div class="inp">${p.meses} ${p.meses === 1 ? 'mês' : 'meses'}</div></div><div><label class="lab">Valor total</label><div class="inp">${brl(p.total)}</div></div></div></div>
+      ${bloco}
+      <div class="fs"><div class="soft"><b>Trancamento, parcelamento, comissão e venda</b> Seguem como hoje. O adicional usa as regras do plano.</div></div></div>
+    <footer><span class="muted" style="font-size:13px">Salva o plano.</span><div style="display:flex;gap:8px"><button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" data-act="fechar">Salvar</button></div></footer></aside>`;
+}
+
+function render() {
+  const NOMES = { A: 'Aceitos na gaveta do plano', B: 'Planos na gaveta do adicional' };
+  const EXPL = {
+    A: 'Cada plano diz quais adicionais aceita, numa lista de caixas dentro da gaveta dele. É o desenho mais simples de construir e de ler: o plano continua sendo o dono das próprias regras, e a gaveta do adicional só mostra quem o aceita. Com poucos planos é rápido. Com dez planos, marcar a musculação plano a plano é repetitivo.',
+    B: 'O adicional diz para quais planos vale, numa lista na gaveta dele. Configurar a musculação uma vez e marcar Flow e Move acaba em um lugar só. Por baixo, cada plano grava a própria lista (a spec não muda), então a gaveta do adicional grava em vários planos de uma vez e a do plano mostra o resultado só para leitura.',
+  };
+  const VISTAS = { tela: 'Tela', ad: 'Gaveta do adicional', plano: 'Gaveta do plano' };
+  document.getElementById('app').innerHTML = `
+    <div class="vers" role="group" aria-label="Proposta">${['A', 'B'].map((o) => `<button type="button" data-act="op" data-v="${o}" aria-pressed="${op === o}">${o} · ${NOMES[o]}</button>`).join('')}</div>
+    <div class="vistas" role="group" aria-label="Vista">Ver: ${Object.entries(VISTAS).map(([k, l]) => `<button type="button" data-act="vista" data-v="${k}" aria-pressed="${vista === k}">${l}</button>`).join('')}</div>
+    <p class="expl ${fx.op ? 'fade' : ''}">${EXPL[op]}</p>
+    ${tabela()}${vista === 'ad' ? gavetaAd() : vista === 'plano' ? gavetaPlano() : ''}`;
+  fx = {};
+  history.replaceState(null, '', `#${op}-${vista}`);
+}
+
+// Fecha a gaveta com a saída animada: a gaveta sai, e só depois a tela volta.
+function fechar() { if (vista === 'tela' || fechando) return; fechando = true; render(); setTimeout(() => { fechando = false; vista = 'tela'; render(); }, 230); }
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-act]'); if (!t || fechando) return;
+  const act = t.dataset.act, v = t.dataset.v, id = t.dataset.id;
+  // Da tela para a gaveta ela entra pela direita; de uma gaveta para outra só o corpo troca.
+  const abre = () => { fx[vista === 'tela' ? 'entra' : 'troca'] = true; };
+  if (act === 'fechar') return fechar();
+  if (act === 'vista' && v === 'tela') return fechar();
+  if (act === 'op') { op = v; fx.op = true; }
+  else if (act === 'vista') { abre(); vista = v; }
+  else if (act === 'ad') { abre(); selAd = id; vista = 'ad'; }
+  else if (act === 'plano') { abre(); selPlano = id; vista = 'plano'; }
+  else if (act === 'novo') { abre(); selAd = 'mus'; vista = 'ad'; }
+  else if (act === 'aceita') { const p = planoById(selPlano); const entra = !p.ac.includes(id); p.ac = entra ? [...p.ac, id] : p.ac.filter((x) => x !== id); fx.ck = 'aceita:' + id; fx.flash = p.id; if (entra) fx.novo = p.id + ':' + id; }
+  else if (act === 'vale') { const p = planoById(id); const entra = !p.ac.includes(selAd); p.ac = entra ? [...p.ac, selAd] : p.ac.filter((x) => x !== selAd); fx.ck = 'vale:' + id; fx.flash = p.id; fx.flashAd = selAd; if (entra) fx.novo = p.id + ':' + selAd; }
+  else if (act === 'ativo') { const a = adById(selAd); a.ativo = !a.ativo; fx.sw = true; fx.flashAd = a.id; }
+  render();
+});
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+const h = location.hash.match(/^#([AB])-(tela|ad|plano)$/);
+if (h) { op = h[1]; vista = h[2]; }
+render();
+</script></body></html>
