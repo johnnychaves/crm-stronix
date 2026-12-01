@@ -38,7 +38,8 @@ export function PassoInicio({ inicio, hoje, onModo, onData }) {
         role="radiogroup"
         aria-label="Início da vigência"
         onKeyDown={radioKeyDown(ids, onModo)}
-        className={cn('grid gap-2.5', opcoes.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
+        // Estreito (celular): uma coluna, texto inteiro. Dois cartões lado a lado a partir de 24rem, três a partir de 32rem.
+        className={cn('grid grid-cols-1 gap-2.5', opcoes.length === 3 ? '@lg:grid-cols-3' : '@sm:grid-cols-2')}
       >
         {opcoes.map((o) => (
           <StartCard key={o.id} option={o} on={o.id === modo} tabStop={o.id === tabStopId(ids, modo)} tight={opcoes.length === 3} onPick={escolher} />
