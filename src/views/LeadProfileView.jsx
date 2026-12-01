@@ -246,7 +246,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       const { url, path } = await uploadLeadPhoto(storage, appId, lead.id, blob);
       await updateDoc(
         doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id),
-        { photoUrl: url, photoPath: path, photoUpdatedAt: serverTimestamp() }
+        { photoUrl: url, photoPath: path, photoUpdatedAt: serverTimestamp(), photoSource: 'manual', photoSourceUrl: null }
       );
       toast.success('Foto atualizada.');
     } catch (e) {
@@ -268,7 +268,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     try {
       await updateDoc(
         doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id),
-        { photoUrl: null, photoPath: null, photoUpdatedAt: serverTimestamp() }
+        { photoUrl: null, photoPath: null, photoUpdatedAt: serverTimestamp(), photoSource: 'manual', photoSourceUrl: null }
       );
       // Best-effort: o doc já não aponta mais pro objeto.
       if (lead.photoPath) deleteLeadPhoto(storage, lead.photoPath).catch(() => {});
