@@ -173,3 +173,61 @@ describe('RegistrarContatoDialog', () => {
     expect(onConfirm).toHaveBeenCalledWith({ canal: 'ligacao', resultado: 'quer_cancelar', observacao: '' });
   });
 });
+
+describe('Meta do professor: Em risco', () => {
+  const tarefaRisco = { tipo: 'risco', marco: null, urgente: false, status: 'pendente', inicioFalta: '2026-11-26', criadaEm: '2026-11-26', importacaoId: 'catraca-2026-11-26', feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null };
+  const emRisco = (id, extra = {}) => ({ id, leadId: id, status: 'risco', professorId: 'p1', tarefa: { ...tarefaRisco, ...extra } });
+  const RISCO_C = { nivel: 'alto', tipo: 'queda', antes: 6, agora: 2, queda: 67, semanas: [3, 3, 3, 3, 1, 1], motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.' };
+  const RISCO_D = { nivel: 'medio', tipo: 'novo', antes: null, agora: 1, queda: null, semanas: [0, 0, 0, 1, 0, 1], motivo: 'Matriculou há 25 dias e veio 1 vez nas últimas 2 semanas.' };
+  const comRisco = () => new Map([
+    ...leads,
+    ['c', { id: 'c', name: 'Camila Duarte', whatsapp: '51987201409', risco: RISCO_C }],
+    ['d', { id: 'd', name: 'Diego Lins', whatsapp: '51987201410', risco: RISCO_D }],
+  ]);
+  const aba = (re) => [...document.querySelectorAll('[role="tab"]')].find((t) => re.test(t.textContent));
+  const abrirAba = async (t) => { await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }); };
+
+  it('a barra Foco em ganha Em risco, com a contagem', async () => {
+    await montar({ estados: [...base().estados, emRisco('c'), emRisco('d')], leadsById: comRisco() });
+    expect(aba(/^Faltosos/).getAttribute('aria-label')).toBe('Faltosos: 2 pendentes');
+    expect(aba(/^Em risco/).getAttribute('aria-label')).toBe('Em risco: 2 pendentes');
+  });
+
+  it('o Agora do risco tem a frase da queda, a pílula e as mesmas ações', async () => {
+    const p = await montar({ estados: [...base().estados, emRisco('c'), emRisco('d')], leadsById: comRisco() });
+    await abrirAba(aba(/^Em risco/));
+    const agora = agoraEl();
+    expect(agora.querySelector('h2').textContent).toBe('Camila Duarte');
+    expect(agora.textContent).toContain('Ainda vem, mas caiu de 6 para 2 vezes a cada 2 semanas.');
+    expect(agora.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco alto · −67%');
+    expect(agora.textContent).toContain('Nenhum contato de risco neste período');
+    await clicar(botao('Já voltou'));
+    expect(p.onJaVoltou).toHaveBeenCalledWith(expect.objectContaining({ id: 'c', status: 'risco' }));
+  });
+
+  it('no aluno novo, a frase é o motivo, e a fila leva ao Agora', async () => {
+    await montar({ estados: [emRisco('c'), emRisco('d', { criadaEm: '2026-11-27' })], leadsById: comRisco() });
+    await abrirAba(aba(/^Em risco/));
+    await clicar(botao(/Diego Lins/));
+    const agora = agoraEl();
+    expect(agora.querySelector('h2').textContent).toBe('Diego Lins');
+    expect(agora.textContent).toContain('Matriculou há 25 dias e veio 1 vez nas últimas 2 semanas.');
+    expect(agora.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco médio · aluno novo');
+  });
+
+  it('Registrar contato abre o balão com o motivo do risco e grava com o estado', async () => {
+    const p = await montar({ estados: [emRisco('c')], leadsById: comRisco() });
+    await abrirAba(aba(/^Em risco/));
+    await clicar(botao('Registrar contato'));
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Risco alto de abandono');
+    const radio = [...document.querySelectorAll('[role="radio"]')].find((r) => /Vai voltar/.test(r.textContent));
+    await clicar(radio);
+    await clicar([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Registrar contato'));
+    expect(p.onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }), { canal: 'whatsapp', resultado: 'vai_voltar', observacao: '' });
+  });
+
+  it('sem faltoso, a Meta abre direto em Em risco', async () => {
+    await montar({ estados: [emRisco('c')], leadsById: comRisco() });
+    expect(agoraEl().querySelector('h2').textContent).toBe('Camila Duarte');
+  });
+});

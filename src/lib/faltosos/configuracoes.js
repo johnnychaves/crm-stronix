@@ -8,6 +8,7 @@
 // Firebase.
 
 import { isActiveProfessor } from '../teamRoles.js';
+import { normalizarRisco } from './risco.js';
 
 export const MARCOS_MAX = 6;
 export const DIAS_MIN = 1;
@@ -93,4 +94,29 @@ export function opcoesDeProfessor(professores, atualId = null) {
     opcoes.push({ value: atualId, label: atual ? `${atual.nome || 'Professor sem nome'} (inativo)` : 'Professor fora do cadastro' });
   }
   return opcoes;
+}
+
+// Os limites de cada campo do risco de abandono (spec
+// 2026-12-01-risco-de-abandono, seção 1). Os mesmos do normalizarRisco, que
+// confere de novo a ordem dos pares.
+const LIMITES_DO_RISCO = Object.freeze({
+  quedaAlto: [10, 100], quedaMedio: [10, 100], baseMinima: [1, 20], diasNovo: [14, 180], novoAlto: [0, 10], novoMedio: [0, 10],
+});
+const ORDEM_DO_RISCO = Object.freeze({
+  quedaAlto: (r) => `A queda do risco alto precisa ser maior que a do médio (${r.quedaMedio}%).`,
+  quedaMedio: (r) => `A queda do risco médio precisa ser menor que a do alto (${r.quedaAlto}%).`,
+  novoAlto: (r) => `O risco alto do aluno novo precisa ter menos vezes que o médio (${r.novoMedio}).`,
+  novoMedio: (r) => `O risco médio do aluno novo precisa ter mais vezes que o alto (${r.novoAlto}).`,
+});
+
+// Um campo do risco, com o que vale hoje nos outros. Devolve { valor } ou
+// { erro } com o que falta. Quem decide é o normalizarRisco: o valor que ele
+// trocaria pelo padrão é recusado.
+export function validarCampoDoRisco(atual, campo, valor) {
+  const [min, max] = LIMITES_DO_RISCO[campo];
+  const n = numeroDoCampo(valor);
+  if (!Number.isInteger(n) || n < min || n > max) return { erro: `Use um número inteiro de ${min} a ${max}.` };
+  const risco = normalizarRisco(atual);
+  if (normalizarRisco({ ...risco, [campo]: n })[campo] !== n) return { erro: ORDEM_DO_RISCO[campo](risco) };
+  return { valor: n };
 }

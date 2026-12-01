@@ -89,6 +89,20 @@ export const motivoDe = (d) => (d?.urgente
   ? `Urgente: o contrato termina em ${ddmm(d.contratoTerminaEm)}`
   : `Marco dos ${d?.tarefa?.marco} dias sem vir`);
 
+// O motivo da tarefa de risco, pelo lead.risco (o estado não guarda o nível).
+export const motivoDeRisco = (risco) => (risco?.nivel === 'alto' ? 'Risco alto de abandono'
+  : risco?.nivel === 'medio' ? 'Risco médio de abandono' : 'Risco de abandono');
+
+// A frase do Agora na tarefa de risco: na queda, os dois números ("caiu de 6
+// para 2 vezes"); no aluno novo, o motivo que a conta escreveu.
+export function fraseDeRisco(risco) {
+  if (risco?.tipo === 'queda' && Number.isFinite(risco.antes) && Number.isFinite(risco.agora)) {
+    const n = (v) => String(v).replace('.', ',');
+    return { queda: { antes: n(risco.antes), agora: n(risco.agora) } };
+  }
+  return { texto: risco?.motivo || 'Em risco de abandono.' };
+}
+
 export const fraseDe = (d, hojeDia) => ({
   dias: diasSemVir(d, hojeDia),
   desde: ddmm(d?.ultimaPresenca),

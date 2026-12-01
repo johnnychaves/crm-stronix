@@ -4,7 +4,9 @@ import { TabsContent } from '../../ui/tabs.jsx';
 import { Avatar } from '../../ui/Avatar.jsx';
 import { cn } from '../../../lib/utils.js';
 import { hojeEmBrasilia, ddmm, diaEmBrasilia } from '../../../lib/faltosos/dias.js';
-import { pendentesDe, feitosDaSemana, inicioDosFeitos, gruposDaSemana, resultadoTexto, motivoDe } from '../../../lib/faltosos/metaProfessor.js';
+import {
+  pendentesDe, pendentesDeRisco, feitosDaSemana, inicioDosFeitos, gruposDaSemana, resultadoTexto, motivoDe, motivoDeRisco, ehPendenteDeRisco,
+} from '../../../lib/faltosos/metaProfessor.js';
 import { AgoraFalta } from './AgoraFalta.jsx';
 import { FilaFaltosos } from './FilaFaltosos.jsx';
 import { AgendaDoProfessor } from './AgendaDoProfessor.jsx';
@@ -24,13 +26,19 @@ export function ProfessorMetaScreen({
   const [agoraId, setAgoraId] = useState(null);
   const [troca, setTroca] = useState(null);
   const [registrando, setRegistrando] = useState(null);
+  // A aba da barra "Foco em": Faltosos ou Em risco. Sem escolha, abre em
+  // Faltosos, ou em Em risco quando não há faltoso pendente.
+  const [aba, setAba] = useState(null);
   const agoraRef = useRef(null);
   const nomeDe = (id) => leadsById.get(id)?.name || '';
 
+  const faltosos = useMemo(() => pendentesDe(estados, hojeDia, (id) => leadsById.get(id)?.name || ''), [estados, hojeDia, leadsById]);
+  const emRisco = useMemo(() => pendentesDeRisco(estados, (id) => leadsById.get(id)?.name || ''), [estados, leadsById]);
+  const foco = aba ?? (faltosos.length || !emRisco.length ? 'faltosos' : 'risco');
   const pendentes = useMemo(() => {
-    const ordem = pendentesDe(estados, hojeDia, (id) => leadsById.get(id)?.name || '');
+    const ordem = foco === 'risco' ? emRisco : faltosos;
     return [...ordem.filter((d) => !pulados.includes(d.id)), ...ordem.filter((d) => pulados.includes(d.id))];
-  }, [estados, hojeDia, leadsById, pulados]);
+  }, [foco, faltosos, emRisco, pulados]);
   const feitos = useMemo(
     () => feitosDaSemana(estados, inicioDosFeitos({ ultimaImportacao, ultimaContaCatraca }, hojeDia)),
     [estados, ultimaImportacao, ultimaContaCatraca, hojeDia],
@@ -50,7 +58,9 @@ export function ProfessorMetaScreen({
     setAgoraId(id);
   };
 
-  const total = pendentes.length + feitos.length;
+  const trocarAba = (v) => { setAba(v); setTroca(null); };
+
+  const total = faltosos.length + emRisco.length + feitos.length;
   const titulo = gestorVendo ? `Meta diária de ${nomeVisto}` : `${saudacao}, ${nomeVisto}`;
   const linhaImport = ultimaContaCatraca
     ? 'Faltosos pela catraca, contados todo dia de manhã.'
@@ -91,8 +101,12 @@ export function ProfessorMetaScreen({
       {gestorVendo && <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Você está vendo a Meta de {nomeVisto}. O que você registrar aqui fica no seu nome.</p>}
       {professorLigado && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
-          <FocoBar tabs={[{ id: 'faltosos', label: 'Faltosos', pending: pendentes.length }]} value="faltosos" onChange={() => {}}>
-            <TabsContent value="faltosos" tabIndex={-1} className="mt-4">
+          <FocoBar
+            tabs={[{ id: 'faltosos', label: 'Faltosos', pending: faltosos.length }, { id: 'risco', label: 'Em risco', pending: emRisco.length }]}
+            value={foco}
+            onChange={trocarAba}
+          >
+            <TabsContent value={foco} tabIndex={-1} className="mt-4">
               {agora ? (
                 <AgoraFalta
                   key={troca?.n || 0}
@@ -108,6 +122,11 @@ export function ProfessorMetaScreen({
                   zapOn={zapOn}
                   onPular={fila.length ? () => trocar(fila[0].id, true) : null}
                 />
+              ) : foco === 'risco' ? (
+                <section className="rounded-[18px] bg-card px-6 py-8">
+                  <h2 className="font-display text-[20px] font-bold">Ninguém em risco agora</h2>
+                  <p className="text-[13px] text-muted-foreground">A catraca mede o risco de abandono todo dia de manhã.</p>
+                </section>
               ) : (
                 <section className="rounded-[18px] bg-card px-6 py-8">
                   <h2 className="font-display text-[20px] font-bold">Tudo feito nesta semana</h2>
@@ -122,7 +141,7 @@ export function ProfessorMetaScreen({
             <SideCard>
               <SideSection
                 title="Faltosos na semana"
-                items={gruposDaSemana(pendentes, marcos)}
+                items={gruposDaSemana(faltosos, marcos)}
                 empty="Ninguém."
                 renderItem={(g) => (
                   <div key={g.id} className="flex justify-between text-[13px]">
@@ -151,7 +170,7 @@ export function ProfessorMetaScreen({
       {registrando && (
         <RegistrarContatoDialog
           lead={leadsById.get(registrando.id) || { id: registrando.id, name: '' }}
-          contexto={motivoDe(registrando)}
+          contexto={ehPendenteDeRisco(registrando) ? motivoDeRisco(leadsById.get(registrando.id)?.risco) : motivoDe(registrando)}
           onConfirm={(r) => onRegistrar(registrando, r)}
           onClose={() => setRegistrando(null)}
         />

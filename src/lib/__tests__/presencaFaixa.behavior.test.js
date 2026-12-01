@@ -39,6 +39,20 @@ describe('PresencaFaixa', () => {
   it('sem presença, não desenha nada', () => {
     expect(montar(createElement(PresencaFaixa, { lead: {}, hojeDia: HOJE })).innerHTML).toBe('');
   });
+
+  // Na Meta do consultor, a pílula do risco de abandono vem ao lado da faixa.
+  const RISCO = { nivel: 'alto', tipo: 'queda', queda: 67, semanas: [3, 3, 3, 3, 1, 1], motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.' };
+  it('com risco, mostra a pílula ao lado da faixa', () => {
+    const el = montar(createElement(PresencaFaixa, { lead, hojeDia: HOJE, risco: RISCO }));
+    expect(el.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco alto · −67%');
+    expect(el.textContent).toContain('Última presença Ontem às 18:40');
+  });
+
+  it('com risco e sem presença, mostra só a pílula', () => {
+    const el = montar(createElement(PresencaFaixa, { lead: {}, hojeDia: HOJE, risco: { ...RISCO, tipo: 'novo', nivel: 'medio' } }));
+    expect(el.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco médio · aluno novo');
+    expect(el.textContent).not.toContain('Última presença');
+  });
 });
 
 describe('PresencaSelo', () => {
@@ -56,6 +70,10 @@ describe('ligação', () => {
     for (const f of ['src/components/dailygoal/foco/AgoraCard.jsx', 'src/components/dailygoal/professor/AgoraFalta.jsx']) {
       expect(readFileSync(f, 'utf8')).toMatch(/<PresencaFaixa /);
     }
+  });
+
+  it('o AgoraCard passa o risco do lead à faixa', () => {
+    expect(readFileSync('src/components/dailygoal/foco/AgoraCard.jsx', 'utf8')).toMatch(/<PresencaFaixa [^>]*risco=\{lead\.risco\}/);
   });
 
   it('a linha da fila tem o selo e a MetaFocoScreen passa o dia', () => {
