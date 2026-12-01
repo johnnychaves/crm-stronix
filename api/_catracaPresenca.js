@@ -61,9 +61,10 @@ export function mesclarDia(atual, { leadId, dia, hora }) {
 
 // O resumo da presença gravado no lead, que a Meta diária lê sem consultar
 // stronix_presencas (spec 2026-12-01-meta-ultima-presenca). `dias` guarda os
-// dias dentro de 35 dias contados para trás do último (o próprio dia e os 34
-// anteriores), para a conta dos 30 dias ter folga sem o campo crescer.
-export const JANELA_DO_RESUMO = 35;
+// dias dentro de 49 dias contados para trás do último (o próprio dia e os 48
+// anteriores): as 6 semanas do risco de abandono (src/lib/faltosos/risco.js)
+// cabem, e o campo não cresce.
+export const JANELA_DO_RESUMO = 49;
 const horaOk = (h) => (typeof h === 'string' && HORA_RE.test(h) ? h : null);
 
 function lerResumo(r) {

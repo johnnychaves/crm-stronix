@@ -9,12 +9,13 @@
 // Spec: docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md ("Os dados" e "Configurações").
 import { normalizarJanelaUrgente, normalizarMarcos } from './marcos.js';
 import { normalizarProfessorLinks } from './ligacaoProfessores.js';
+import { normalizarRisco } from './risco.js';
 import { diaValido, maiorDia } from './dias.js';
 import { getSafeDateOrNull } from '../dates.js';
 
 // As regras de cada campo moram nos módulos do motor e saem daqui também,
 // para quem lê a configuração ter um lugar só para importar.
-export { normalizarJanelaUrgente, normalizarMarcos, normalizarProfessorLinks };
+export { normalizarJanelaUrgente, normalizarMarcos, normalizarProfessorLinks, normalizarRisco };
 
 const diaOuNull = (v) => (diaValido(v) ? v : null);
 
@@ -59,6 +60,8 @@ export function normalizarConfigFaltosos(raw) {
     // ele, a academia está no modo catraca: as telas trocam a importação pela
     // conta do dia.
     ultimaContaCatraca: diaOuNull(d.ultimaContaCatraca),
+    // Os limites do risco de abandono (risco.js), por cima dos padrões.
+    risco: normalizarRisco(d.risco),
   };
 }
 

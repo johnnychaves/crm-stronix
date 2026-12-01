@@ -4,8 +4,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   CONFIG_FALTOSOS_PADRAO, configDasTelas, normalizarConfigFaltosos, normalizarUltimaImportacao, periodoOuNull,
-  normalizarMarcos, normalizarJanelaUrgente, normalizarProfessorLinks,
+  normalizarMarcos, normalizarJanelaUrgente, normalizarProfessorLinks, normalizarRisco,
 } from '../faltosos/configFaltosos.js';
+import * as risco from '../faltosos/risco.js';
+import { RISCO_PADRAO } from '../faltosos/risco.js';
 import * as marcos from '../faltosos/marcos.js';
 import * as ligacaoProfessores from '../faltosos/ligacaoProfessores.js';
 
@@ -13,6 +15,7 @@ describe('o padrão', () => {
   it('doc ausente: marcos 7, 14, 30 e 60, urgente em 90 dias, sem ligação e sem importação', () => {
     expect(CONFIG_FALTOSOS_PADRAO).toEqual({
       marcos: [7, 14, 30, 60], janelaUrgenteDias: 90, professorLinks: [], ultimaImportacao: null, ultimaContaCatraca: null,
+      risco: RISCO_PADRAO,
     });
     expect(Object.isFrozen(CONFIG_FALTOSOS_PADRAO)).toBe(true);
     expect(normalizarConfigFaltosos(undefined)).toEqual(CONFIG_FALTOSOS_PADRAO);
@@ -23,6 +26,7 @@ describe('o padrão', () => {
     expect(normalizarMarcos).toBe(marcos.normalizarMarcos);
     expect(normalizarJanelaUrgente).toBe(marcos.normalizarJanelaUrgente);
     expect(normalizarProfessorLinks).toBe(ligacaoProfessores.normalizarProfessorLinks);
+    expect(normalizarRisco).toBe(risco.normalizarRisco);
   });
 });
 
@@ -43,7 +47,13 @@ describe('normalizarConfigFaltosos', () => {
         ultimoDiaPresencas: null, importadoEm: null, importadoPorNome: '',
       },
       ultimaContaCatraca: null,
+      risco: RISCO_PADRAO,
     });
+  });
+
+  it('risco: os limites da academia por cima dos padrões, campo a campo', () => {
+    expect(normalizarConfigFaltosos({ risco: { quedaAlto: 60, tarefaMedio: true, baseMinima: 99 } }).risco)
+      .toEqual({ ...RISCO_PADRAO, quedaAlto: 60, tarefaMedio: true });
   });
 
   it('ultimaContaCatraca: dia válido, senão null', () => {
