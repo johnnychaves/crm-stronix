@@ -242,12 +242,12 @@ describe('o passo Parcelas', () => {
     expect(document.body.textContent).toContain('O recebimento é a tela seguinte.');
   });
 
-  it('as duas saídas aparecem desligadas, com o aviso de que a gravação vem depois', async () => {
+  it('as duas saídas ficam ligadas quando não há problema, e o rodapé diz que está pronto', async () => {
     await montar();
     await irAParcelas('Limitado');
-    expect(saidas().depois.disabled).toBe(true);
-    expect(saidas().agora.disabled).toBe(true);
-    expect(statusDoRodape()).toBe('A gravação entra na próxima etapa.');
+    expect(saidas().depois.disabled).toBe(false);
+    expect(saidas().agora.disabled).toBe(false);
+    expect(statusDoRodape()).toBe('Pronto para lançar.');
   });
 
   it('sem valor a receber diz "Nada a receber." e só existe "Lançar e receber depois"', async () => {

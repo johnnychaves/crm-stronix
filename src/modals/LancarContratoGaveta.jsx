@@ -9,13 +9,19 @@ import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
 import { toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
-import { plansWithSales } from '../lib/renewal.js';
+import { DISCOUNT_MODES, plansWithSales } from '../lib/renewal.js';
+import { commitMatricula } from '../lib/contractsWrites.js';
+import { parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { responsavelDaVenda } from '../lib/vendaResponsavel.js';
+import { useGravarLancamento } from '../hooks/useGravarLancamento.js';
+import { useToast } from '../contexts/ToastContext.jsx';
 import { cn } from '../lib/utils.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet.jsx';
 import { Announcer } from '../components/lancar/partesDoModal.jsx';
 import { PassoInicio } from '../components/lancar/PassoInicio.jsx';
 import { AdicionalBloco } from './AdicionalBloco.jsx';
+import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
 import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
 import { PassoParcelas } from '../components/lancar/PassoParcelas.jsx';
 import { PassoPlano } from '../components/lancar/PassoPlano.jsx';
@@ -35,7 +41,6 @@ const PASSOS_PRONTOS = ['plano', 'inicio', 'valor', 'parcelas']; // a Tarefa 6 a
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
 const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
-const AVISO_SEM_GRAVACAO = 'A gravação entra na próxima etapa.'; // placeholder até a Tarefa 5
 const DATAS_VAZIAS = { chave: '', datas: {} };
 
 // O estado único da gaveta. Os campos de valor, responsável e parcelas ainda não têm
@@ -59,15 +64,31 @@ const BTN_PRIMARIO =
   'h-11 px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[.98] '
   + 'bg-brand-600 text-white hover:bg-brand-700 shadow-[0_10px_24px_-8px_rgba(43,89,255,.7)] '
   + 'focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background '
-  + 'disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed';
+  + 'disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:shadow-none aria-disabled:cursor-wait';
 
 const BTN_SECUNDARIO =
   'h-11 px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[.98] '
   + 'border border-border bg-white text-slate-800 hover:border-slate-300 dark:bg-white/[0.04] dark:text-slate-100 '
-  + 'focus-visible:anel-foco disabled:opacity-40 disabled:cursor-not-allowed';
+  + 'focus-visible:anel-foco disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-wait';
 
-function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContract = null, renewedFromId = null, onClose }) {
-  const { planos, contratos, modalities, adicionais: catalogo } = useGeneralConfig();
+function LancarContratoGaveta({
+  lead: liveLead, appUser, db, mode = 'matricula', currentContract: liveCurrentContract = null, renewedFromId: liveRenewedFromId = null,
+  // A equipe, para o gestor escolher o responsável pela venda (Tarefa 6).
+  usersList = [], onClose, onDone,
+}) {
+  const toast = useToast();
+  const { planos: livePlanos, contratos: liveContratos, modalities, adicionais: catalogo } = useGeneralConfig();
+  // O que vem de fora, congelado ao gravar, como no ContractModal: a escrita local chega às
+  // listas antes do servidor confirmar, e o lead e os contratos de fora já mostrariam o
+  // contrato novo (e "Este contrato já foi renovado") ao lado do "Gravando…". Se a gravação
+  // falha, a gaveta volta a seguir os dados de agora.
+  const [sent, setSent] = useState(null);
+  const lead = sent ? sent.lead : liveLead;
+  const currentContract = sent ? sent.currentContract : liveCurrentContract;
+  const renewedFromId = sent ? sent.renewedFromId : liveRenewedFromId;
+  const planos = sent ? sent.planos : livePlanos;
+  const contratos = sent ? sent.contratos : liveContratos;
+  const g = useGravarLancamento({ onDone, toast });
   const isRenewal = mode === 'renovacao';
   const gestor = isGestor(appUser);
   const passos = passosDe({ mode, gestor }).filter((p) => PASSOS_PRONTOS.includes(p));
@@ -152,22 +173,19 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
 
   // ---- onde está cada passo e o que falta ----
   const estadoDe = (id) => (id === aberto ? 'aberto' : feitos[id] ? 'feito' : 'espera');
-  const ultimoPronto = aberto === passos[passos.length - 1];
-  const falta = aberto
-    ? faltaParaContinuar({
-      passo: aberto,
-      estado: {
-        plano,
-        inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
-        descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
-        pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
-      },
-    })
-    : null;
-  // Sem o passo seguinte construído, o Continuar do último fica desligado.
+  const estadoFalta = {
+    plano,
+    inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
+    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
+    pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
+  };
+  const faltaDe = (passo) => faltaParaContinuar({ passo, estado: estadoFalta });
+  const falta = aberto ? faltaDe(aberto) : null;
+  // O que impede de gravar, em qualquer passo (a pessoa pode ter voltado e deixado algo errado).
+  const problemaParaGravar = passos.map(faltaDe).find(Boolean) || null;
   // No Início, a frase longa do problema fica na faixa; o rodapé diz só o curto, como o ContractModal.
   const faltaCurta = aberto === 'inicio' && inicio.startProblem ? FRASE_CURTA_INICIO : falta;
-  const bloqueio = faltaCurta || (ultimoPronto ? AVISO_SEM_GRAVACAO : null);
+  const bloqueio = faltaCurta;
   const avancar = () => {
     if (bloqueio) return;
     const agoraFeitos = { ...feitos, [aberto]: true };
@@ -203,6 +221,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
     setTimeout(() => lastFocus.current?.focus?.(), 0);
   };
   const requestClose = () => {
+    if (g.enviando) return; // durante o envio Esc e clique fora não fecham; o X do cabeçalho sim
     if (askDiscard) { dismissDiscard(); return; }
     if (!dirty) { onClose && onClose(); return; }
     lastFocus.current = document.activeElement;
@@ -215,10 +234,58 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
     controleLista.current.fechar();
   };
 
+  // ---- a gravação: os mesmos argumentos do ContractModal ----
+  const formKey = JSON.stringify(est);
+  const venda = responsavelDaVenda({ lead, appUser, escolhidoId: null, usersList, motivo: '' });
+  const gravar = (receber) => {
+    if (problemaParaGravar || !plano || !inicio.startsAt) return;
+    const titulos = totalCentavos > 0
+      ? parc.parcelas.map((p, i) => ({ ordem: i, rotulo: p.rotulo, valorCentavos: p.valorCentavos, vencimento: p.vencimento }))
+      : [];
+    if (!g.iniciar()) return;
+    // Congela o que veio de fora enquanto grava.
+    setSent({ lead, currentContract, renewedFromId, planos, contratos });
+    g.concluir(commitMatricula({
+      db,
+      lead,
+      appUser,
+      plan: plano,
+      value: valores.finalValue, // o plano com o desconto; os adicionais vão à parte
+      startsAt: inicio.startsAt,
+      mode,
+      renewedFromId: inicio.renewFromId,
+      previousContract: isRenewal ? inicio.currentDoc : null,
+      contractExtra: {
+        discountMode: valores.hasDiscount ? est.descontoModo || DISCOUNT_MODES.PERCENT : DISCOUNT_MODES.NENHUM,
+        discountValue: valores.hasDiscount ? valores.discountValue : 0,
+        discountReason: valores.pedeMotivo ? est.motivo : null,
+        trancamentoRegra: regraDeTrancamento(plano),
+        parcelasRegra: parcelasNoCartao(plano),
+        comissaoRegra: regraDeComissao(plano),
+      },
+      adicionais: valores.linhas,
+      titulos,
+      responsavel: venda.responsavel,
+      troca: venda.troca,
+    }), {
+      receber,
+      chaveForm: formKey,
+      descongelar: () => setSent(null),
+      sucesso: isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!',
+      contrato: { planName: plano.name, parcelasRegra: parcelasNoCartao(plano) },
+    });
+  };
+
+  // A venda gravada pelo "Receber agora": o recebimento toma o lugar da gaveta, e o chamador
+  // fecha quando ele fecha.
+  if (g.recebimento) {
+    return <ReceberTitulosModal db={db} lead={lead} appUser={appUser} titulo={g.recebimento.titulo} titulos={g.recebimento.titulos} contrato={g.recebimento.contrato} onClose={g.terminar} onDone={g.terminar} />;
+  }
+
   const headerSub = isRenewal && lead?.currentContractId
     ? `Contrato atual: ${lead?.currentPlanName || 'Contrato'}${inicio.refEnd ? `, ${inicio.refDaysLeft != null && inicio.refDaysLeft < 0 ? 'venceu' : 'vence'} em ${fmtDate(inicio.refEnd)}` : ''}`
     : null;
-  const textoRodape = bloqueio || 'Continue para o próximo passo.';
+  const textoRodape = g.enviando ? 'Gravando…' : bloqueio || (aberto === 'parcelas' ? 'Pronto para lançar.' : 'Continue para o próximo passo.');
   // O que o leitor de tela ouve: a faixa do Início e, se for outra frase, o rodapé. Uma região só.
   // O aviso da ordem das datas tem a região viva dele, no passo: não repete aqui.
   const ordemJaDita = aberto === 'parcelas' && parc.problema === PROBLEMA_ORDEM;
@@ -251,7 +318,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
             </div>
             <button
               type="button"
-              onClick={requestClose}
+              onClick={() => (g.enviando ? onClose && onClose() : requestClose())}
               aria-label="Fechar"
               className="-mr-2 grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/[0.06] dark:hover:text-white focus-visible:outline-none focus-visible:anel-foco"
             ><X size={18} /></button>
@@ -260,11 +327,12 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
           <div ref={corpoRef} className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-7 pb-4 pt-6">
             {passos.map((id, i) => {
               const estado = estadoDe(id);
-              // As duas saídas (Tarefa 5 liga a gravação): por ora só aparecem, desligadas.
+              // As duas saídas. Durante o envio ficam aria-disabled, e não disabled: o botão clicado
+              // mantém o foco, e o clique é ignorado (a trava é do hook).
               const saidas = (
                 <div className="mt-4 flex flex-wrap justify-end gap-2.5">
-                  <button type="button" disabled className={BTN_SECUNDARIO}>Lançar e receber depois</button>
-                  {totalCentavos > 0 && <button type="button" disabled className={BTN_PRIMARIO}>Receber agora</button>}
+                  <button type="button" disabled={Boolean(problemaParaGravar)} aria-disabled={g.enviando || undefined} onClick={() => gravar(false)} className={BTN_SECUNDARIO}>Lançar e receber depois</button>
+                  {totalCentavos > 0 && <button type="button" disabled={Boolean(problemaParaGravar)} aria-disabled={g.enviando || undefined} onClick={() => gravar(true)} className={BTN_PRIMARIO}>Receber agora</button>}
                 </div>
               );
               const continuar = (
@@ -279,6 +347,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                   titulo={TITULOS[id]}
                   dica={id === 'inicio' && inicio.endsAt ? `${DICAS.inicio} Termina em ${fmtDate(inicio.endsAt)}.` : DICAS[id]}
                   estado={estado}
+                  travado={g.enviando && id !== 'parcelas'}
                   resumo={estado === 'feito' ? resumoDe(id) : ''}
                   onEditar={() => setAberto(id)}
                   ultimo={i === passos.length - 1}
@@ -328,6 +397,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                     />
                   )}
                   {id === 'parcelas' && (
+                    <div inert={g.enviando || undefined}>
                     <PassoParcelas
                       jeito={jeito}
                       vezes={vezes}
@@ -342,6 +412,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                       onData={mudarData}
                       onPadrao={() => setEst((e) => ({ ...e, parcelas: { ...e.parcelas, datasEditadas: DATAS_VAZIAS } }))}
                     />
+                    </div>
                   )}
                   {id === 'parcelas' ? saidas : continuar}
                 </PassoLinha>
@@ -356,6 +427,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
             semPlano={!plano}
             texto={textoRodape}
             tom={bloqueio ? 'falta' : 'ok'}
+            erro={g.erroEm !== null && g.erroEm === formKey ? 'Não foi possível salvar. Tente novamente.' : ''}
           />
         </div>
 

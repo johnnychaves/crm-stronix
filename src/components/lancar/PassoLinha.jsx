@@ -15,9 +15,9 @@ function Bolinha({ estado, n }) {
   return <span className={cn(base, 'bg-slate-100 dark:bg-white/[0.05] text-slate-400 dark:text-slate-500')}>{n}</span>;
 }
 
-export function PassoLinha({ n, titulo, dica, estado, resumo, onEditar, ultimo = false, children }) {
+export function PassoLinha({ n, titulo, dica, estado, resumo, onEditar, ultimo = false, travado = false, children }) {
   return (
-    <div data-passo={titulo} data-estado={estado} className={cn('relative flex gap-3', estado === 'aberto' && 'z-10')}>
+    <div data-passo={titulo} data-estado={estado} inert={travado || undefined} className={cn('relative flex gap-3', estado === 'aberto' && 'z-10')}>
       <div className="flex flex-col items-center">
         <Bolinha estado={estado} n={n} />
         {!ultimo && <div className={cn('w-px flex-1 my-1', estado === 'feito' ? 'bg-brand-600' : 'bg-slate-200 dark:bg-white/[0.08]')} />}

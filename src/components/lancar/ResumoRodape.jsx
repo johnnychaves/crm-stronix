@@ -6,7 +6,7 @@ import { cn } from '../../lib/utils.js';
 // região viva (digitar a data muda a frase a cada tecla): quem fala é o Announcer da
 // gaveta, com a mensagem final. `tom`: 'ok' quando nada impede de
 // seguir, 'falta' quando falta algo. As saídas (Tarefa 5) entram depois, ao lado.
-export function ResumoRodape({ total = 0, porMes = 0, texto = '', tom = 'falta', semPlano = false, children }) {
+export function ResumoRodape({ total = 0, porMes = 0, texto = '', tom = 'falta', semPlano = false, erro = '', children }) {
   return (
     <div data-slot="lancar-rodape" className="border-t border-border bg-white px-7 pb-5 pt-3.5 dark:bg-ink-900">
       <div className="flex items-end justify-between gap-4">
@@ -21,6 +21,8 @@ export function ResumoRodape({ total = 0, porMes = 0, texto = '', tom = 'falta',
         <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', tom === 'ok' ? 'bg-emerald-500' : 'bg-amber-500')} />
         <span className="min-w-0">{texto}</span>
       </p>
+      {/* O erro de gravação aparece na hora, em região de alerta própria, fora do anunciador. */}
+      {erro && <p role="alert" data-slot="lancar-erro" className="mt-2 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{erro}</p>}
     </div>
   );
 }
