@@ -106,16 +106,17 @@ export function PopupLabel({ htmlFor, id, children }) {
 
 // Escolha única em pílulas (os atalhos de dia e o motivo da perda), sobre o
 // RadioGroup do shadcn: as setas trocam a escolha e só a escolhida fica no Tab.
-export function ChoiceChips({ options, value, onChange, labelledBy, autoFocusSelected = false }) {
+// `autoFocusFirst`: o foco abre na primeira opção (quando nada está escolhido ainda).
+export function ChoiceChips({ options, value, onChange, labelledBy, autoFocusSelected = false, autoFocusFirst = false }) {
   return (
     <RadioGroup value={value} onValueChange={onChange} aria-labelledby={labelledBy} className="flex flex-wrap gap-2">
-      {options.map((o) => {
+      {options.map((o, i) => {
         const on = o.id === value;
         return (
           <RadioGroupOption
             key={o.id}
             value={o.id}
-            data-autofocus={autoFocusSelected && on ? '' : undefined}
+            data-autofocus={(autoFocusSelected && on) || (autoFocusFirst && i === 0) ? '' : undefined}
             className={cn(
               'h-[34px] rounded-full border px-[13px] text-[13px] transition',
               on

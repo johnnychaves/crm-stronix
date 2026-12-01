@@ -3,7 +3,7 @@
 // marcar; o novo total (começa na soma das marcadas e acompanha a seleção até
 // a pessoa digitar), em quantas, o primeiro vencimento e o motivo. As escolhidas
 // são canceladas como "Renegociada" e nascem as novas no mesmo contrato.
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { Checkbox } from '../components/ui/checkbox.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
@@ -33,6 +33,7 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
+  const enviando = useRef(false);
   const baseId = useId();
   const grupoId = useId();
   const totalId = useId();
@@ -54,7 +55,8 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
   };
 
   const confirmar = async () => {
-    if (busy || problema) return;
+    if (enviando.current || problema) return;
+    enviando.current = true;
     setBusy(true);
     setErro('');
     try {
@@ -65,6 +67,8 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
       if (!e?.code) console.error('Erro ao renegociar:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
       setBusy(false);
+    } finally {
+      enviando.current = false;
     }
   };
 
@@ -113,7 +117,7 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
         </div>
         <div>
           <PopupLabel htmlFor={vezesId}>Em quantas</PopupLabel>
-          <select id={vezesId} value={vezes} onChange={(e) => setVezes(Number(e.target.value))} className={cn(POPUP_FIELD, 'w-full')}>
+          <select id={vezesId} value={vezes} onChange={(e) => { setErro(''); setVezes(Number(e.target.value)); }} className={cn(POPUP_FIELD, 'w-full')}>
             {Array.from({ length: RENEGOCIACAO_MAX }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>{total && total >= n ? vezesTexto(total, n) : `${n}x`}</option>
             ))}
@@ -122,7 +126,7 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
       </div>
       <div>
         <PopupLabel htmlFor={primeiroId}>Primeiro vencimento</PopupLabel>
-        <input id={primeiroId} type="date" min={hoje} value={primeiro} onChange={(e) => setPrimeiro(e.target.value)} className={cn(POPUP_FIELD, 'w-full')} />
+        <input id={primeiroId} type="date" min={hoje} value={primeiro} onChange={(e) => { setErro(''); setPrimeiro(e.target.value); }} className={cn(POPUP_FIELD, 'w-full')} />
       </div>
       <div>
         <PopupLabel htmlFor={motivoId}>Motivo</PopupLabel>

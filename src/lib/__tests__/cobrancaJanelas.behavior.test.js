@@ -105,6 +105,14 @@ describe('Trocar vencimento', () => {
     expect(onDone).not.toHaveBeenCalled();
     expect(botao('Trocar').disabled).toBe(false);
   });
+
+  it('o vencimento de hoje é a descrição do campo da data nova, sem rótulo solto', async () => {
+    await abrir();
+    expect(dialogo().textContent).not.toContain('Vence hoje em');
+    const desc = document.getElementById(campo('Passa a vencer em').getAttribute('aria-describedby'));
+    expect(desc.textContent).toContain('Vence em');
+    expect(desc.textContent).toContain('10/11/2026');
+  });
 });
 
 describe('Renegociar', () => {
@@ -142,6 +150,23 @@ describe('Renegociar', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it('mudar em quantas ou o primeiro vencimento limpa o erro', async () => {
+    writes.renegociar.mockRejectedValue(Object.assign(new Error('Essa parcela mudou.'), { code: 'nao-aberto' }));
+    await abrir();
+    await escrever(campo('Motivo'), 'x');
+    await clicar(botao('Renegociar'));
+    await esperar();
+    expect(alerta()).toBe('Essa parcela mudou.');
+    await escrever(campo('Em quantas'), '2');
+    expect(alerta()).toBe('');
+    await clicar(botao('Renegociar'));
+    await esperar();
+    expect(alerta()).toBe('Essa parcela mudou.');
+    await escrever(campo('Primeiro vencimento'), '2026-12-05');
+    expect(alerta()).toBe('');
+    writes.renegociar.mockReset();
+  });
+
   it('sem nenhuma marcada, o botão fica desligado', async () => {
     await abrir({ marcados: [] });
     expect(status()).toBe('Marque ao menos uma parcela.');
@@ -161,6 +186,22 @@ describe('Nova cobrança', () => {
     expect(opcao('Flex antigo')).toBeNull();
     expect(opcao('De outra pessoa')).toBeNull();
     expect(status()).toBe('Escolha de qual contrato é a cobrança.');
+  });
+
+  it('com o cliente, o foco abre no primeiro contrato', async () => {
+    await abrir();
+    expect(document.activeElement).toBe(opcao('Clube+ Flow'));
+  });
+
+  it('o duplo clique lança uma vez só', async () => {
+    await abrir();
+    await clicar(opcao('Avulsa, sem contrato'));
+    await escrever(campo('Descrição'), 'Camiseta');
+    await escrever(campo('Valor'), '8000');
+    const b = botao('Lançar');
+    await act(async () => { b.click(); b.click(); });
+    await esperar();
+    expect(writes.lancarCobranca).toHaveBeenCalledTimes(1);
   });
 
   it('a avulsa pede a descrição e lança', async () => {
@@ -213,5 +254,6 @@ describe('Nova cobrança', () => {
     // Os contratos de Paula (l9): nenhum, então só a avulsa.
     expect(opcao('Clube+ Flow')).toBeNull();
     expect(opcao('Avulsa, sem contrato')).not.toBeNull();
+    expect(document.activeElement).toBe(opcao('Avulsa, sem contrato'));
   });
 });

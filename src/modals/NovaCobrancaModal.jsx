@@ -4,7 +4,7 @@
 // (a tela Financeiro, no PR 2), começa pela busca do cliente. `contratos` pode
 // ser a lista da academia inteira: a janela filtra os do cliente que não estão
 // cancelados. "Lançar e receber" grava e troca a janela pelo Receber do título novo.
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { ChoiceChips, PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_ALERT, POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
@@ -31,6 +31,8 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const [receber, setReceber] = useState(null);
+  const enviando = useRef(false);
+  const chipsRef = useRef(null);
   const contratoLabel = useId();
   const descId = useId();
   const rotuloId = useId();
@@ -41,6 +43,11 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
   const valorCentavos = lerReais(valor);
   const problema = problemaNovaCobranca({ leadId: cliente?.id, contratoId, descricao, rotulo, valorCentavos, vencimento });
   const mexeu = (fn) => (v) => { setErro(''); fn(v); };
+
+  // Sem `lead`, a escolha do contrato aparece depois da busca: o foco vai para ela.
+  useEffect(() => {
+    if (!lead && cliente) chipsRef.current?.querySelector('[role="radio"]')?.focus();
+  }, [lead, cliente]);
 
   if (receber) {
     return (
@@ -59,7 +66,8 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
   }
 
   const lancar = async (eReceber) => {
-    if (busy || problema) return;
+    if (enviando.current || problema) return;
+    enviando.current = true;
     setBusy(true);
     setErro('');
     try {
@@ -75,6 +83,8 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
       if (!e?.code) console.error('Erro ao lançar a cobrança:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
       setBusy(false);
+    } finally {
+      enviando.current = false;
     }
   };
 
@@ -114,13 +124,14 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
       )}
       {cliente && (
         <>
-          <div>
+          <div ref={chipsRef}>
             <PopupLabel id={contratoLabel}>É de qual contrato?</PopupLabel>
             <ChoiceChips
               options={opcoes}
               value={escolhido}
               onChange={mexeu((id) => setContratoId(id === AVULSA ? null : id))}
               labelledBy={contratoLabel}
+              autoFocusFirst={Boolean(lead)}
             />
           </div>
           {contratoId && (

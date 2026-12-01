@@ -2,7 +2,7 @@
 // 2026-12-01-financeiro-contas-a-receber, "As janelas"): o vencimento de hoje,
 // o novo (hoje ou depois) e o motivo. Aberto pelo menu ⋯ da aba Financeiro da
 // ficha e, no PR 2, pela tela Financeiro.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_ALERT, POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
@@ -23,12 +23,15 @@ export function TrocarVencimentoModal({ db, lead, appUser, titulo, contrato, onC
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const paraId = useId();
+  const atualId = useId();
+  const enviando = useRef(false);
   const motivoId = useId();
   const nome = titulo?.contratoId ? tituloLegivel(titulo.rotulo) : titulo?.descricao || 'Avulsa';
   const problema = problemaTrocaVencimento({ titulo, para, motivo, hoje });
 
   const confirmar = async () => {
-    if (busy || problema) return;
+    if (enviando.current || problema) return;
+    enviando.current = true;
     setBusy(true);
     setErro('');
     try {
@@ -39,6 +42,8 @@ export function TrocarVencimentoModal({ db, lead, appUser, titulo, contrato, onC
       if (!e?.code) console.error('Erro ao trocar o vencimento:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
       setBusy(false);
+    } finally {
+      enviando.current = false;
     }
   };
 
@@ -57,16 +62,16 @@ export function TrocarVencimentoModal({ db, lead, appUser, titulo, contrato, onC
         </>
       )}
     >
-      <div>
-        <PopupLabel>Vence hoje em</PopupLabel>
-        <p className="num text-[14px] text-muted-foreground">{ddmmaaaa(titulo?.vencimento)}</p>
-      </div>
+      <p id={atualId} className="text-[13px] text-muted-foreground">
+        <span className="font-semibold text-foreground">Vence em</span> <span className="num">{ddmmaaaa(titulo?.vencimento)}</span>
+      </p>
       <div>
         <PopupLabel htmlFor={paraId}>Passa a vencer em</PopupLabel>
         <input
           id={paraId}
           type="date"
           data-autofocus=""
+          aria-describedby={atualId}
           min={hoje}
           value={para}
           onChange={(e) => { setErro(''); setPara(e.target.value); }}
