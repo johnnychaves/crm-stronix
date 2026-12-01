@@ -24,6 +24,7 @@ vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
 const writes = await import('../financeiro/titulosWrites.js');
 const { TrocarVencimentoModal } = await import('../../modals/TrocarVencimentoModal.jsx');
 const { RenegociarModal } = await import('../../modals/RenegociarModal.jsx');
+const { NovaCobrancaModal } = await import('../../modals/NovaCobrancaModal.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -145,5 +146,72 @@ describe('Renegociar', () => {
     await abrir({ marcados: [] });
     expect(status()).toBe('Marque ao menos uma parcela.');
     expect(botao('Renegociar').disabled).toBe(true);
+  });
+});
+
+describe('Nova cobrança', () => {
+  const contratos = [contrato, { id: 'k2', leadId: 'l1', planName: 'Flex antigo', status: 'cancelado' }, { id: 'k3', leadId: 'outro', planName: 'De outra pessoa', status: 'ativo' }];
+  const abrir = (extra = {}) => montar(h(NovaCobrancaModal, { db: {}, lead, appUser, contratos, agora: AGORA, onClose: vi.fn(), onDone: vi.fn(), ...extra }));
+  const opcao = (texto) => [...dialogo().querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === texto) || null;
+
+  it('oferece os contratos do cliente que não estão cancelados, e a avulsa', async () => {
+    await abrir();
+    expect(opcao('Clube+ Flow')).not.toBeNull();
+    expect(opcao('Avulsa, sem contrato')).not.toBeNull();
+    expect(opcao('Flex antigo')).toBeNull();
+    expect(opcao('De outra pessoa')).toBeNull();
+    expect(status()).toBe('Escolha de qual contrato é a cobrança.');
+  });
+
+  it('a avulsa pede a descrição e lança', async () => {
+    const onDone = vi.fn();
+    await abrir({ onDone });
+    await clicar(opcao('Avulsa, sem contrato'));
+    expect(status()).toBe('Escreva a descrição.');
+    expect(campo('Rótulo')).toBeNull();
+    await escrever(campo('Descrição'), 'Reavaliação física');
+    expect(status()).toBe('Informe o valor.');
+    await escrever(campo('Valor'), '6900');
+    expect(campo('Valor').value).toBe('69,00');
+    expect(status()).toBe('');
+    await clicar(botao('Lançar'));
+    expect(writes.lancarCobranca.mock.calls[0][0]).toMatchObject({ contratoId: null, descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-11-29', lead: { id: 'l1' } });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('no contrato, pede o rótulo', async () => {
+    await abrir();
+    await clicar(opcao('Clube+ Flow'));
+    expect(status()).toBe('Escreva o rótulo.');
+    await escrever(campo('Rótulo'), 'Diferença');
+    await escrever(campo('Valor'), '5000');
+    await clicar(botao('Lançar'));
+    expect(writes.lancarCobranca.mock.calls[0][0]).toMatchObject({ contratoId: 'k1', rotulo: 'Diferença', valorCentavos: 5000 });
+  });
+
+  it('Lançar e receber abre o Receber com o título novo', async () => {
+    const onDone = vi.fn();
+    await abrir({ onDone });
+    await clicar(opcao('Avulsa, sem contrato'));
+    await escrever(campo('Descrição'), 'Camiseta');
+    await escrever(campo('Valor'), '8000');
+    await clicar(botao('Lançar e receber'));
+    await esperar();
+    expect(dialogo().textContent).toContain('Receber');
+    expect(dialogo().textContent).toContain('Camiseta');
+    expect(dialogo().textContent).toContain('R$ 80,00');
+    expect(onDone).not.toHaveBeenCalled();
+    await clicar(botao('Receber depois'));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem cliente, começa pela busca do cliente', async () => {
+    await abrir({ lead: null });
+    expect(status()).toBe('Escolha o cliente.');
+    await clicar(botao('Escolher Paula'));
+    expect(dialogo().textContent).toContain('Paula Teixeira');
+    // Os contratos de Paula (l9): nenhum, então só a avulsa.
+    expect(opcao('Clube+ Flow')).toBeNull();
+    expect(opcao('Avulsa, sem contrato')).not.toBeNull();
   });
 });
