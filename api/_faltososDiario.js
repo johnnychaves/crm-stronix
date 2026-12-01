@@ -13,7 +13,8 @@ import { linhaDaVolta } from './_catracaPresenca.js';
 import { scrubbedError } from './_zapLead.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { planejarDia } from '../src/lib/faltosos/planoDiario.js';
-import { normalizarUltimaImportacao } from '../src/lib/faltosos/configFaltosos.js';
+import { normalizarConfigFaltosos, normalizarUltimaImportacao } from '../src/lib/faltosos/configFaltosos.js';
+import { riscoDe } from '../src/lib/faltosos/risco.js';
 import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 
@@ -22,6 +23,10 @@ import { getSafeDateOrNull } from '../src/lib/dates.js';
 // teste compara.
 export const CONFIG_FALTOSOS = Object.freeze({ colecao: 'stronix_config', id: 'faltosos' });
 const PROFESSORES = 'stronix_professores';
+// O CONTRACTS_PATH de src/lib/firebase.js. O teste compara.
+export const CONTRATOS = 'stronix_contratos';
+// Documentos por getAll.
+const LOTE_DE_LEITURA = 100;
 // Transações de aluno que andam juntas, como as passagens da catraca.
 const GRUPO = 20;
 // Sem sinal do programa por mais que isso, a catraca está parada (PC desligado,
@@ -77,6 +82,23 @@ function gravarAluno(tenantId, leadId, contexto) {
   });
 }
 
+// Os contratos (atual e em uso) de quem pode ter risco: quem já tem lead.risco
+// e quem teria risco sem conferir os trancamentos, que só seguram a queda. Os
+// outros nunca dependem do contrato, e não são lidos.
+async function contratosDoRisco(tenantId, { clientes, estados, config, hojeDia, agora, inicioHistorico }) {
+  const configRisco = normalizarConfigFaltosos(config).risco;
+  const ids = [...new Set(clientes
+    .filter((l) => l.risco || riscoDe({ lead: l, estado: estados[l.id] || null, hojeDia, agora, config: configRisco, inicioHistorico }))
+    .flatMap((l) => [l.currentContractId, l.inUseContractId])
+    .filter((id) => typeof id === 'string' && id))];
+  const contratos = {};
+  for (let i = 0; i < ids.length; i += LOTE_DE_LEITURA) {
+    const refs = ids.slice(i, i + LOTE_DE_LEITURA).map((id) => colecaoDaAcademia(tenantId, CONTRATOS).doc(id));
+    for (const snap of await adminDb.getAll(...refs)) if (snap.exists) contratos[snap.id] = snap.data();
+  }
+  return contratos;
+}
+
 async function contarAcademia(tenantId, tenant, agora) {
   const hojeDia = hojeEmBrasilia(agora);
   const configRef = colecaoDaAcademia(tenantId, CONFIG_FALTOSOS.colecao).doc(CONFIG_FALTOSOS.id);
@@ -97,13 +119,16 @@ async function contarAcademia(tenantId, tenant, agora) {
     ? config.ultimaContaCatraca
     : normalizarUltimaImportacao(config?.ultimaImportacao)?.dataFaltantes ?? null;
 
+  const estados = Object.fromEntries(estadosSnap.docs.map((d) => [d.id, d.data()]));
+  const inicioHistorico = inicioDoHistorico(tenant);
   const contexto = {
+    contratos: await contratosDoRisco(tenantId, { clientes, estados, config, hojeDia, agora, inicioHistorico }),
     professoresAtivos: new Set(profsSnap.docs.filter((d) => d.data().ativo !== false).map((d) => d.id)),
     config,
     hojeDia,
     agora,
     contaAnterior,
-    inicioHistorico: inicioDoHistorico(tenant),
+    inicioHistorico,
     // Quem está ligado a um cliente da catraca: sem vínculo e sem presença, o
     // aluno não tem como ser medido e fica de fora.
     ligados: new Set(vinculosSnap.docs.map((d) => d.data().leadId).filter(Boolean)),
@@ -111,7 +136,7 @@ async function contarAcademia(tenantId, tenant, agora) {
   const plano = planejarDia({
     ...contexto,
     clientes,
-    estados: Object.fromEntries(estadosSnap.docs.map((d) => [d.id, d.data()])),
+    estados,
   });
 
   // A leitura de cima é só para achar quem muda. Cada um desses grava numa

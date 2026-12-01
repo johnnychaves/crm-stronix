@@ -14,10 +14,11 @@ const AGORA = brt('2026-12-02T06:10');
 
 // Dias de presença `n` dias antes de hoje.
 const ha = (...ns) => ns.map((n) => somarDias(HOJE, -n));
-// Antes: `a` vezes repartidas nas 4 semanas anteriores (14 a 41 dias atrás,
-// uma semana por vez); agora: `b` vezes nas últimas 2 (de ontem para trás).
+// As 6 semanas terminam ontem (a conta roda de manhã, e hoje ainda está
+// vazio). Antes: `a` vezes repartidas nas 4 semanas anteriores (15 a 42 dias
+// atrás, uma semana por vez); agora: `b` vezes nas últimas 2 (de ontem para trás).
 const padrao = (a, b) => [
-  ...ha(...Array.from({ length: a }, (_, i) => 14 + (i % 4) * 7 + Math.floor(i / 4))),
+  ...ha(...Array.from({ length: a }, (_, i) => 15 + (i % 4) * 7 + Math.floor(i / 4))),
   ...ha(...Array.from({ length: b }, (_, i) => 1 + i)),
 ];
 
@@ -79,14 +80,16 @@ export function casosRisco(fuso) {
         expect(rodar(cliente([], { presenca: undefined }))).toBeNull();
       });
 
-      it('as semanas vão da mais antiga à atual, 7 dias cada, e hoje entra na atual', () => {
-        const r = rodar(cliente([...padrao(12, 0), ...ha(0, 41)]));
-        expect(r.semanas).toEqual([4, 3, 3, 3, 0, 1]);
-        expect(r.agora).toBe(1);
+      it('as semanas vão da mais antiga à atual, 7 dias cada, terminando ontem: hoje não conta', () => {
+        const r = rodar(cliente([...padrao(12, 0), ...ha(0, 42)]));
+        expect(r.semanas).toEqual([4, 3, 3, 3, 0, 0]);
+        expect(r.agora).toBe(0);
+        expect(rodar(cliente([...padrao(12, 0), ...ha(1)])).semanas).toEqual([3, 3, 3, 3, 0, 1]);
+        expect(rodar(cliente([...padrao(12, 0), ...ha(14)])).semanas).toEqual([3, 3, 3, 3, 1, 0]);
       });
 
       it('dia repetido, inválido ou de fora da janela não conta', () => {
-        const dias = [...padrao(12, 2), ...ha(1), 'lixo', '2026-02-31', ...ha(42, 60)];
+        const dias = [...padrao(12, 2), ...ha(1), 'lixo', '2026-02-31', ...ha(43, 60)];
         expect(rodar(cliente(dias))).toMatchObject({ antes: 6, agora: 2 });
       });
     });
@@ -122,8 +125,8 @@ export function casosRisco(fuso) {
       });
 
       it('com o histórico da catraca mais curto que 2 semanas, não mede', () => {
-        expect(rodar(novo(25), { inicioHistorico: somarDias(HOJE, -12) })).toBeNull();
-        expect(rodar(novo(25), { inicioHistorico: somarDias(HOJE, -13) })).toMatchObject({ tipo: 'novo' });
+        expect(rodar(novo(25), { inicioHistorico: somarDias(HOJE, -13) })).toBeNull();
+        expect(rodar(novo(25), { inicioHistorico: somarDias(HOJE, -14) })).toMatchObject({ tipo: 'novo' });
       });
 
       it('aceita o clienteSince como Timestamp do Firestore', () => {
@@ -143,6 +146,35 @@ export function casosRisco(fuso) {
       it('no empate, o aluno novo', () => {
         expect(rodar(ambos(12, 0))).toMatchObject({ nivel: 'alto', tipo: 'novo', antes: null, queda: null });
         expect(rodar(ambos(12, 1), { config: { novoAlto: 1, novoMedio: 2 } })).toMatchObject({ nivel: 'alto', tipo: 'novo' });
+      });
+    });
+
+    describe('trancamento dentro das 6 semanas', () => {
+      // Trancado de `de` dias atrás até a reativação `ate` dias atrás.
+      const pausa = (de, ate) => ({ pausedAt: brt(`${somarDias(HOJE, -de)}T10:00`), resumedAt: fim(somarDias(HOJE, -ate)) });
+
+      it('a queda não é medida quando a janela pega um trancamento do contrato atual', () => {
+        const lead = cliente(padrao(12, 2));
+        expect(rodar(lead, { contratos: [{ id: 'c1', pauseHistory: [pausa(20, 10)] }] })).toBeNull();
+        // Trancado até o primeiro dia da janela (42 dias atrás) também conta.
+        expect(rodar(lead, { contratos: [{ id: 'c1', pauseHistory: [pausa(50, 41)] }] })).toBeNull();
+      });
+
+      it('trancamento todo antes da janela não muda nada', () => {
+        const lead = cliente(padrao(12, 2));
+        expect(rodar(lead, { contratos: [{ id: 'c1', pauseHistory: [pausa(60, 43)] }] })).toMatchObject({ nivel: 'alto', tipo: 'queda' });
+        expect(rodar(lead, { contratos: [] })).toMatchObject({ tipo: 'queda' });
+      });
+
+      it('vale a pausa refeita do contrato antigo (resumedAt e pausedDaysTotal) e a pausa ainda aberta', () => {
+        const lead = cliente(padrao(12, 2));
+        expect(rodar(lead, { contratos: [{ id: 'c1', resumedAt: fim(somarDias(HOJE, -10)), pausedDaysTotal: 15 }] })).toBeNull();
+        expect(rodar(lead, { contratos: [{ id: 'c1', pausedAt: brt(`${somarDias(HOJE, -5)}T10:00`) }] })).toBeNull();
+      });
+
+      it('o sinal de aluno novo continua valendo', () => {
+        const lead = cliente([], { clienteSince: fim(somarDias(HOJE, -25)) });
+        expect(rodar(lead, { contratos: [{ id: 'c1', pauseHistory: [pausa(20, 10)] }] })).toMatchObject({ tipo: 'novo', nivel: 'alto' });
       });
     });
 

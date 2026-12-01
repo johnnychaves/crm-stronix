@@ -3,16 +3,21 @@
 // (planoDiario.js) chama e grava o resultado em lead.risco.
 // Spec: docs/superpowers/specs/2026-12-01-risco-de-abandono-design.md (seção 1).
 //
-// Dois sinais, cada um em Alto ou Médio, sempre com o motivo escrito:
-// - frequência caindo: as vezes nas últimas 2 semanas (hoje e os 13 dias
+// As 6 semanas terminam ontem: a conta roda de manhã, e o dia de hoje, ainda
+// vazio, não conta. Dois sinais, cada um em Alto ou Médio, sempre com o motivo
+// escrito:
+// - frequência caindo: as vezes nas últimas 2 semanas (ontem e os 13 dias
 //   antes) contra a média de 2 semanas nas 4 semanas anteriores, para quem
-//   vinha ao menos `baseMinima` vezes a cada 2 semanas;
+//   vinha ao menos `baseMinima` vezes a cada 2 semanas. Não é medida quando
+//   alguma parte das 6 semanas cai num trancamento do contrato (as semanas
+//   trancadas contariam como zero vezes);
 // - aluno novo sem ritmo: primeira matrícula (clienteSince) entre 14 e
 //   `diasNovo` dias atrás, com poucas vezes nas últimas 2 semanas.
 // Vale o nível mais alto; no empate, o aluno novo. Só entra quem tem contrato
 // ativo ou a vencer e não é faltoso: o risco é de quem ainda vem.
 import { situacaoDoContrato } from './urgente.js';
 import { diaEmBrasilia, diaValido, diasEntre, somarDias } from './dias.js';
+import { closedPausesOf } from '../contracts.js';
 
 export const RISCO_PADRAO = Object.freeze({
   quedaAlto: 50, quedaMedio: 30, baseMinima: 4, diasNovo: 60, novoAlto: 0, novoMedio: 1, tarefaMedio: false,
@@ -56,22 +61,39 @@ export function normalizarRisco(raw) {
   };
 }
 
+// Algum trancamento dos contratos cai entre `de` e `ate` (dias)? A pausa vai
+// do dia em que trancou até a véspera da reativação; a ainda aberta, até hoje.
+// O lead não guarda as datas do trancamento: elas vêm dos documentos do
+// contrato (o atual e o em uso).
+function trancouEntre(contratos, de, ate) {
+  return (contratos || []).some((c) => {
+    const pausas = [
+      ...closedPausesOf(c).map((p) => ({ inicio: diaEmBrasilia(p.pausedAt), fim: somarDias(diaEmBrasilia(p.resumedAt), -1) })),
+      ...(c?.pausedAt ? [{ inicio: diaEmBrasilia(c.pausedAt), fim: ate }] : []),
+    ];
+    return pausas.some((p) => diaValido(p.inicio) && diaValido(p.fim) && p.inicio <= ate && p.fim >= de && p.inicio <= p.fim);
+  });
+}
+
 const vezes = (n) => `${String(n).replace('.', ',')} ${n === 1 ? 'vez' : 'vezes'}`;
 
 // Entrada: o lead (com presenca, clienteSince e o resumo do contrato), o estado
 // dele em stronix_faltosos (ou null), hoje ('AAAA-MM-DD' de Brasília), o
-// instante da conta, a configuração do risco (crua ou normalizada) e o primeiro
-// dia do histórico da catraca (ou null). Devolve null ou
+// instante da conta, a configuração do risco (crua ou normalizada), o primeiro
+// dia do histórico da catraca (ou null) e os documentos do contrato atual e do
+// em uso (para os trancamentos; sem eles, a queda é medida sem conferir).
+// Devolve null ou
 // { nivel, tipo, motivo, antes, agora, queda, semanas, desde: null }; o
 // `desde` é preenchido pela conta diária.
-export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHistorico = null }) {
+export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHistorico = null, contratos = null }) {
   if (!lead || !diaValido(hojeDia) || estado?.status === FALTANDO) return null;
   if (situacaoDoContrato(lead, agora) !== 'ativo') return null;
   const c = normalizarRisco(config);
   const dias = new Set((Array.isArray(lead.presenca?.dias) ? lead.presenca.dias : []).filter(diaValido));
   const contar = (de, ate) => [...dias].filter((d) => d >= de && d <= ate).length;
-  // 6 semanas de 7 dias, da mais antiga à atual (a atual termina hoje).
-  const semanas = [5, 4, 3, 2, 1, 0].map((k) => contar(somarDias(hojeDia, -7 * k - 6), somarDias(hojeDia, -7 * k)));
+  const ontem = somarDias(hojeDia, -1);
+  // 6 semanas de 7 dias, da mais antiga à atual (a atual termina ontem).
+  const semanas = [5, 4, 3, 2, 1, 0].map((k) => contar(somarDias(ontem, -7 * k - 6), somarDias(ontem, -7 * k)));
   const vezesAgora = semanas[4] + semanas[5];
   const antesTotal = semanas[0] + semanas[1] + semanas[2] + semanas[3];
   const nivelDe = (alto, medio) => (alto ? NIVEL.ALTO : medio ? NIVEL.MEDIO : null);
@@ -80,7 +102,7 @@ export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHis
   const desdeMatricula = diasEntre(diaEmBrasilia(lead.clienteSince), hojeDia);
   // Com o histórico da catraca mais curto que as 2 semanas, o "não veio" seria
   // falta de dado.
-  const historicoCobre = !diaValido(inicioHistorico) || inicioHistorico <= somarDias(hojeDia, -(NOVO_MINIMO - 1));
+  const historicoCobre = !diaValido(inicioHistorico) || inicioHistorico <= somarDias(ontem, -(NOVO_MINIMO - 1));
   if (historicoCobre && desdeMatricula !== null && desdeMatricula >= NOVO_MINIMO && desdeMatricula <= c.diasNovo) {
     const nivel = nivelDe(vezesAgora <= c.novoAlto, vezesAgora <= c.novoMedio);
     if (nivel) {
@@ -96,7 +118,7 @@ export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHis
   }
 
   const antes = antesTotal / 2;
-  if (antes >= c.baseMinima) {
+  if (antes >= c.baseMinima && !trancouEntre(contratos, somarDias(ontem, -41), ontem)) {
     // Conta inteira (antes é a metade do total), arredondada para baixo.
     const queda = Math.floor(((antesTotal - 2 * vezesAgora) * 100) / antesTotal);
     const nivel = nivelDe(queda >= c.quedaAlto, queda >= c.quedaMedio);

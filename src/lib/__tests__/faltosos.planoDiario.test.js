@@ -193,7 +193,7 @@ describe('planejarDia e o risco de abandono', () => {
   const ha = (...ns) => ns.map((n) => somarDias(HOJE, -n));
   // Antes: `a` vezes nas 4 semanas anteriores; agora: `b` vezes de ontem para trás.
   const padrao = (a, b) => [
-    ...ha(...Array.from({ length: a }, (_, i) => 14 + (i % 4) * 7 + Math.floor(i / 4))),
+    ...ha(...Array.from({ length: a }, (_, i) => 15 + (i % 4) * 7 + Math.floor(i / 4))),
     ...ha(...Array.from({ length: b }, (_, i) => 1 + i)),
   ];
   const comDias = (dias, extra = {}) => cliente({ presenca: { ultimoDia: [...dias].sort().at(-1), ultimaHora: '07:00', dias }, ...extra });
@@ -328,6 +328,20 @@ describe('planejarDia e o risco de abandono', () => {
       hojeDia: '2026-12-03', agora: brt('2026-12-03T06:10'),
     });
     expect(doc1(amanha)?.status ?? 'risco').toBe('risco');
+  });
+
+  it('R16. o trancamento do contrato atual (ou do em uso) dentro das 6 semanas segura a queda', () => {
+    const pausa = { pausedAt: fim(somarDias(HOJE, -20)), resumedAt: fim(somarDias(HOJE, -10)) };
+    const atual = rodar({ clientes: [comDias(padrao(12, 2))], contratos: { c1: { pauseHistory: [pausa] } } });
+    expect(atual.riscos).toEqual([]);
+    expect(atual.estados).toEqual([]);
+    const emUso = rodar({
+      clientes: [comDias(padrao(12, 2), { currentContractId: 'c2', inUseContractId: 'c1', inUseContractStatus: 'ativo', inUseContractEndsAt: fim('2027-01-01') })],
+      contratos: { c1: { pauseHistory: [pausa] } },
+    });
+    expect(emUso.riscos).toEqual([]);
+    // Sem o documento do contrato, a queda é medida.
+    expect(rodar({ clientes: [comDias(padrao(12, 2))], contratos: { outro: { pauseHistory: [pausa] } } }).riscos).toHaveLength(1);
   });
 
   it('R15. a config do risco sai do stronix_config/faltosos.risco', () => {

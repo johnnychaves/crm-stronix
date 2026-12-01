@@ -15,7 +15,7 @@ vi.mock('../_sentry.js', () => ({
   withSentry: (h) => h,
 }));
 
-const { handleFaltososDiario, CONFIG_FALTOSOS } = await import('../_faltososDiario.js');
+const { handleFaltososDiario, CONFIG_FALTOSOS, CONTRATOS } = await import('../_faltososDiario.js');
 const { default: zapHandler } = await import('../zap.js');
 
 const SEGREDO = 'segredo-de-teste-bem-longo';
@@ -272,6 +272,16 @@ describe('o risco de abandono', () => {
     });
   });
 
+  it('o trancamento do contrato dentro das 6 semanas segura a queda (o contrato é lido)', async () => {
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)) });
+    ctx.banco.semear(A('acad', 'stronix_contratos', 'k1'), {
+      status: 'ativo', pauseHistory: [{ pausedAt: brt('2026-11-10'), resumedAt: brt('2026-11-24') }],
+    });
+    await chamar();
+    expect(ctx.banco.ler(LEADS).risco).toBeUndefined();
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toBeUndefined();
+  });
+
   it('a segunda conta do dia não regrava o lead nem o estado', async () => {
     semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)) });
     await chamar();
@@ -307,6 +317,7 @@ describe('o risco de abandono', () => {
 
 it('o id da configuração é o mesmo do app', () => {
   const fonte = readFileSync(new URL('../../src/lib/firebase.js', import.meta.url), 'utf8');
+  expect(fonte).toContain(`export const CONTRACTS_PATH = '${CONTRATOS}';`);
   expect(fonte).toContain(`export const CONFIG_PATH = '${CONFIG_FALTOSOS.colecao}';`);
   expect(fonte).toContain(`export const CONFIG_FALTOSOS_ID = '${CONFIG_FALTOSOS.id}';`);
   expect(fonte).toContain("export const PROFESSORS_PATH = 'stronix_professores';");

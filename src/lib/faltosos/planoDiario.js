@@ -50,14 +50,16 @@ function ultimaPresencaDe(lead, atual, inicioHistorico) {
 // - inicioHistorico: o primeiro dia do histórico da catraca, ou null;
 // - ligados: Set dos leads ligados a um cliente da catraca, ou null (sem
 //   filtro). Quem não tem presença no resumo nem vínculo não tem como ser
-//   medido: fica de fora (semVinculo), e o período aberto dele fica como está.
+//   medido: fica de fora (semVinculo), e o período aberto dele fica como está;
+// - contratos: { [contractId]: doc de stronix_contratos }, com o contrato atual
+//   e o em uso de quem pode ter risco (os trancamentos seguram a queda), ou {}.
 // Devolve { estados: [{ leadId, doc }], voltas: [{ leadId, inicioFalta, voltouEm }],
 // riscos: [{ leadId, risco }], resumo }, só com o que muda. Cada volta vira a
 // linha "Voltou a treinar" da ficha; cada risco vira o lead.risco (null quando
 // some), com o `desde` do dia em que entrou no nível e o `calculadoEm` de hoje.
 export function planejarDia({
   clientes = [], estados = {}, professoresAtivos = new Set(), config, hojeDia, agora,
-  contaAnterior = null, inicioHistorico = null, ligados = null,
+  contaAnterior = null, inicioHistorico = null, ligados = null, contratos = {},
 }) {
   const { marcos, janelaUrgenteDias, risco: configRisco } = normalizarConfigFaltosos(config);
   const e0 = diaValido(contaAnterior) && contaAnterior < hojeDia
@@ -152,7 +154,8 @@ export function planejarDia({
         if (r.urgenteNovo) resumo.urgentesNovos += 1;
       }
 
-      risco = riscoDe({ lead, estado: novo, hojeDia, agora, config: configRisco, inicioHistorico });
+      const doContrato = [lead.currentContractId, lead.inUseContractId].map((id) => id && contratos?.[id]).filter(Boolean);
+      risco = riscoDe({ lead, estado: novo, hojeDia, agora, config: configRisco, inicioHistorico, contratos: doContrato });
       const viraTarefa = Boolean(risco) && (risco.nivel === 'alto' || configRisco.tarefaMedio);
       if (novo?.status !== STATUS.FALTANDO) {
         if (viraTarefa && novo?.status !== STATUS.RISCO) {
