@@ -13,7 +13,9 @@ export const CATRACA_MENSAGENS = Object.freeze({
   semAluno: 'Esse aluno não existe mais.',
   semCliente: 'Esse cliente da Next Fit não está na lista de vínculos.',
   moduloDesligado: 'O Stronix 2.0 não está ligado nesta academia.',
+  fotos: 'Envie de 1 a 10 fotos, cada uma com o código do cliente, o endereço e a origem (perfil ou facial).',
+  fotosDesligadas: 'As fotos pela catraca ainda não estão ligadas no servidor.',
   rateLimited: 'Muitas chamadas em pouco tempo. Tente de novo em alguns minutos.',
 });
 
-export const MAXIMOS = Object.freeze({ passagens: 500, clientes: 5000, rotulos: 500 });
+export const MAXIMOS = Object.freeze({ passagens: 500, clientes: 5000, rotulos: 500, fotos: 10 });
