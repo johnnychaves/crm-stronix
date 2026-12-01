@@ -1,7 +1,7 @@
 // O contrato grava o adicional de modalidade (spec 2026-11-30): um value e um
 // listValue só, com a soma do plano e dos adicionais.
 import { describe, it, expect } from 'vitest';
-import { buildContractActivate, buildContractEdit, buildMatriculaWrites, contractDiscountOf, correctionNeedsReason, editListValueOf } from '../contracts.js';
+import { planPartOf, buildContractActivate, buildContractEdit, buildMatriculaWrites, contractDiscountOf, correctionNeedsReason, editListValueOf } from '../contracts.js';
 import { adicionalLinha } from '../adicionais.js';
 import { contractEventOf } from '../timeline.js';
 
@@ -134,5 +134,64 @@ describe('buildContractEdit com adicional', () => {
     expect(correctionNeedsReason({ ...base, adicionais: [linha(9.9)] })).toBe(false);
     expect(correctionNeedsReason({ ...base, adicionais: [linha(5)] })).toBe(true);
     expect(correctionNeedsReason({ ...base, adicionais: [linha(9.9), { ...linha(7), id: 'ad2' }] })).toBe(true);
+  });
+});
+
+describe('bordas dos adicionais', () => {
+  const comAd = venda({ adicionais: [linha(9.9)] }).contract;
+  const base = { contract: comAd, plan: flow, value: 2484, startsAt: D(2026, 12, 1), now: AGORA };
+  const semNaN = (o) => Object.values(o).every((v) => typeof v !== 'number' || !Number.isNaN(v));
+
+  it('contrato sem adicional: a correção é idêntica à chamada sem o campo', () => {
+    const plano = venda().contract;
+    const ref = buildContractEdit({ contract: plano, plan: flow, value: 2484, startsAt: D(2026, 12, 1), now: AGORA });
+    for (const adicionais of [undefined, null, []]) {
+      const r = buildContractEdit({ contract: plano, plan: flow, value: 2484, startsAt: D(2026, 12, 1), now: AGORA, adicionais });
+      expect(r.contractPatch).toEqual(ref.contractPatch);
+      expect(r.leadPatch).toEqual(ref.leadPatch);
+      expect(r.interactionText).toBe(ref.interactionText);
+    }
+    expect('adicionais' in ref.contractPatch).toBe(false);
+  });
+
+  it('a correção com adicional segue classificada como correção, com o mesmo plano', () => {
+    const { interactionText } = buildContractEdit(base);
+    expect(interactionText).toMatch(/Inclui o adicional Musculação/);
+    expect(contractEventOf(interactionText)).toEqual({ kind: 'correcao', planName: 'Flow', value: 2602.8 });
+  });
+
+  it('plano sem duração: sem NaN e sem adicionais gravados', () => {
+    const w = venda({ plan: { ...flow, durationMonths: undefined }, adicionais: [linha(9.9)] });
+    expect('adicionais' in w.contract).toBe(false);
+    expect(w.contract.value).toBe(2484);
+    expect(w.contract.listValue).toBe(2760);
+    expect(semNaN(w.contract) && semNaN(w.leadPatch)).toBe(true);
+    const semDur = { id: 'x', name: 'X', value: 100 };
+    const r = buildContractEdit({ contract: { ...comAd, durationMonths: 0 }, plan: semDur, value: 100, startsAt: D(2026, 12, 1), now: AGORA, adicionais: [linha(9.9)] });
+    expect(r.contractPatch.value).toBe(100);
+    expect(semNaN(r.contractPatch)).toBe(true);
+  });
+
+  it('adicionais: null mantém os do contrato', () => {
+    const r = buildContractEdit({ ...base, adicionais: null });
+    expect(r.contractPatch.value).toBe(2602.8);
+    expect(r.contractPatch.adicionais).toHaveLength(1);
+  });
+
+  it('item inválido é descartado, sem NaN', () => {
+    const ruins = [{ ...linha(9.9), valorMensal: undefined }, { ...linha(9.9), id: '' }, { ...linha(9.9), valorMensal: 'x' }, null];
+    const w = venda({ adicionais: [...ruins, linha(9.9)] });
+    expect(w.contract.adicionais).toHaveLength(1);
+    expect(w.contract.value).toBe(2602.8);
+    const r = buildContractEdit({ ...base, adicionais: ruins });
+    expect(r.contractPatch.adicionais).toEqual([]);
+    expect(r.contractPatch.value).toBe(2484);
+    expect(semNaN(r.contractPatch)).toBe(true);
+  });
+
+  it('planPartOf devolve o valor sem os adicionais', () => {
+    expect(planPartOf(comAd)).toBe(2484);
+    expect(planPartOf({ value: 100 })).toBe(100);
+    expect(planPartOf({ value: null })).toBeNull();
   });
 });

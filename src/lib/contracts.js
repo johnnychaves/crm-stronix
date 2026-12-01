@@ -16,16 +16,22 @@ const cents = (x) => Math.round(x * 100) / 100;
 // builders recebem o `value` e a tabela do PLANO e somam os adicionais por
 // dentro. `meses` sempre segue a duração do plano, para o contrato nunca
 // guardar um total que não bate com a vigência.
-const linhasPelaDuracao = (linhas, meses) => (!(meses > 0) ? linhas : linhas.map((l) => ({
-  ...l,
-  meses,
-  total: cents(l.valorMensal * meses),
-  totalTabela: cents((l.valorMensalTabela ?? l.valorMensal) * meses)
-})));
+// Item sem id ou sem valorMensal numérico é descartado, e sem duração do plano
+// (meses não positivo) não há como valer por mês: nenhuma linha sobra e o
+// contrato sai como se não tivesse adicional. Nunca sai NaN no valor.
+const linhasPelaDuracao = (linhas, meses) => {
+  if (!Array.isArray(linhas) || !(meses > 0)) return [];
+  return linhas
+    .filter((l) => l && typeof l.id === 'string' && l.id && Number.isFinite(l.valorMensal))
+    .map((l) => {
+      const tabela = Number.isFinite(l.valorMensalTabela) ? l.valorMensalTabela : l.valorMensal;
+      return { ...l, valorMensalTabela: tabela, meses, total: cents(l.valorMensal * meses), totalTabela: cents(tabela * meses) };
+    });
+};
 
-// A parte do plano no valor gravado: o total menos os adicionais. Sem
-// adicional, o próprio valor, sem conta nenhuma.
-const planPartOf = (contract) => {
+// A parte do plano no valor gravado: o total menos os adicionais (null se o
+// contrato não tem valor). Sem adicional, o próprio valor, sem conta nenhuma.
+export const planPartOf = (contract) => {
   if (contract?.value == null) return null;
   const old = adicionaisDoContrato(contract);
   return old.length ? cents(Number(contract.value) - somaAdicionais(old).total) : Number(contract.value);
@@ -388,7 +394,7 @@ export const buildMatriculaWrites = ({
   const start = getSafeDateOrNull(startsAt) || new Date();
   const durationMonths = Number(plan?.durationMonths) || 0;
   const endsAt = computeEndsAt(start, durationMonths);
-  const adicionais = linhasPelaDuracao(adicionaisPedidos || [], durationMonths);
+  const adicionais = linhasPelaDuracao(adicionaisPedidos, durationMonths);
   const soma = somaAdicionais(adicionais);
   const planValue = Number.isFinite(Number(value)) ? Number(value) : (Number(plan?.value) || 0);
   const finalValue = adicionais.length ? cents(planValue + soma.total) : planValue;
@@ -884,7 +890,11 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
   // Valor: o do pedido; sem ele, o gravado. O gravado nulo (importado sem
   // valor) fica nulo, nunca vira zero. A tabela idem: sem plano, a gravada.
   const antes = adicionaisDoContrato(contract);
-  const adicionais = linhasPelaDuracao(adicionaisPedidos === undefined ? antes : adicionaisPedidos, durationMonths);
+  // Sem lista nova (undefined ou null) ficam os do contrato. Sem duração para
+  // recalcular, ficam como gravados, que já têm total finito.
+  const adicionais = Array.isArray(adicionaisPedidos)
+    ? linhasPelaDuracao(adicionaisPedidos, durationMonths)
+    : (durationMonths > 0 ? linhasPelaDuracao(antes, durationMonths) : antes);
   const soma = somaAdicionais(adicionais);
   const planValue = value != null && Number.isFinite(Number(value)) ? Number(value) : planPartOf(contract);
   const finalValue = planValue != null && adicionais.length ? cents(planValue + soma.total) : planValue;
