@@ -39,7 +39,7 @@ risco: {
   nivel: 'alto' | 'medio',
   tipo: 'queda' | 'novo',
   motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.',
-  antes: 6, agora: 2, queda: 67,     // queda só no tipo 'queda'
+  antes: 6, agora: 2, queda: 66,     // arredondada para baixo     // queda só no tipo 'queda'
   semanas: [3, 3, 2, 4, 2, 0],       // as 6 semanas, da mais antiga à atual
   desde: '2026-11-28',               // o dia em que entrou no nível atual
   calculadoEm: '2026-12-02',
