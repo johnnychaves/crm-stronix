@@ -7,6 +7,29 @@ import { addDays, addMonths, calendarDaysBetween, daysBetween, getSafeDateOrNull
 import { textoDaTroca } from './vendaResponsavel.js';
 import { fmtBRL } from './format.js';
 import { referralConvertedText } from './referrals.js';
+import { adicionaisDoContrato, adicionaisFrase, somaAdicionais } from './adicionais.js';
+
+const cents = (x) => Math.round(x * 100) / 100;
+
+// Adicional de modalidade (spec 2026-11-30-adicional-de-modalidade): o contrato
+// guarda um value e um listValue só, que somam o plano e os adicionais. Os
+// builders recebem o `value` e a tabela do PLANO e somam os adicionais por
+// dentro. `meses` sempre segue a duração do plano, para o contrato nunca
+// guardar um total que não bate com a vigência.
+const linhasPelaDuracao = (linhas, meses) => (!(meses > 0) ? linhas : linhas.map((l) => ({
+  ...l,
+  meses,
+  total: cents(l.valorMensal * meses),
+  totalTabela: cents((l.valorMensalTabela ?? l.valorMensal) * meses)
+})));
+
+// A parte do plano no valor gravado: o total menos os adicionais. Sem
+// adicional, o próprio valor, sem conta nenhuma.
+const planPartOf = (contract) => {
+  if (contract?.value == null) return null;
+  const old = adicionaisDoContrato(contract);
+  return old.length ? cents(Number(contract.value) - somaAdicionais(old).total) : Number(contract.value);
+};
 
 const fmtDia = (d) => {
   const date = getSafeDateOrNull(d);
@@ -309,13 +332,14 @@ const renewalTakeoverAt = (start, now) => {
 };
 
 // Texto humano gravado na timeline (interaction) na matrícula/renovação.
-export const buildMatriculaInteractionText = ({ planName, value, endsAt, isRenewal }) => {
+export const buildMatriculaInteractionText = ({ planName, value, endsAt, isRenewal, adicionais = [] }) => {
   const verb = isRenewal ? 'Renovação registrada' : 'Matrícula realizada';
   const plano = planName ? ` — Plano ${planName}` : '';
   const valorFmt = Number.isFinite(Number(value)) ? ` (${fmtBRL(value)})` : '';
   const endDate = getSafeDateOrNull(endsAt);
   const venc = endDate ? `. Vigência até ${endDate.toLocaleDateString('pt-BR')}.` : '.';
-  return `${verb}${plano}${valorFmt}${venc}`;
+  const extra = adicionais.length ? ` ${adicionaisFrase(adicionais)}` : '';
+  return `${verb}${plano}${valorFmt}${venc}${extra}`;
 };
 
 // Monta, em UM só lugar, tudo que uma matrícula/renovação precisa gravar:
@@ -354,6 +378,9 @@ export const buildMatriculaWrites = ({
   // motivo. O lead não muda de dono.
   responsavel = null,
   troca = null,
+  // Linhas do adicionalLinha (src/lib/adicionais.js). `value` e a tabela do
+  // plano continuam sendo só do plano: o contrato grava a soma. Ausente é [].
+  adicionais: adicionaisPedidos = [],
   now = new Date()
 }) => {
   if (troca && !String(troca.motivo || '').trim()) throw new Error('A troca do responsável pela venda precisa de um motivo.');
@@ -361,8 +388,11 @@ export const buildMatriculaWrites = ({
   const start = getSafeDateOrNull(startsAt) || new Date();
   const durationMonths = Number(plan?.durationMonths) || 0;
   const endsAt = computeEndsAt(start, durationMonths);
-  const finalValue = Number.isFinite(Number(value)) ? Number(value) : (Number(plan?.value) || 0);
-  const listValue = Number(plan?.value) || 0;
+  const adicionais = linhasPelaDuracao(adicionaisPedidos || [], durationMonths);
+  const soma = somaAdicionais(adicionais);
+  const planValue = Number.isFinite(Number(value)) ? Number(value) : (Number(plan?.value) || 0);
+  const finalValue = adicionais.length ? cents(planValue + soma.total) : planValue;
+  const listValue = adicionais.length ? cents((Number(plan?.value) || 0) + soma.totalTabela) : (Number(plan?.value) || 0);
 
   // Renovação: como o contrato novo encosta no atual (renewalJoinOf). A
   // emendada conta como ativa desde já. A sobreposta encurta o atual para a
@@ -439,6 +469,8 @@ export const buildMatriculaWrites = ({
     cancelReason: null,
     renewedFromId: renewedFromId || null,
     seamless,
+    // Só com adicional: sem ele o documento é o de sempre.
+    ...(adicionais.length ? { adicionais } : {}),
     // Fechou de dentro do funil Upgrade (decisão 9 do spec): a marca vem do
     // funil, não do plano. Renovação continua sendo renewedFromId; o mesmo
     // contrato pode ser os dois, e é uma venda só.
@@ -488,7 +520,8 @@ export const buildMatriculaWrites = ({
       planName: plan?.name,
       value: finalValue,
       endsAt,
-      isRenewal
+      isRenewal,
+      adicionais
     }) + textoDaTroca(responsavel, troca),
     stampConvertedAt: !isRenewal,
     setStatusVenda: !isRenewal,
@@ -761,9 +794,13 @@ export const buildContractResume = ({ contract, resumedAt, role = 'current' } = 
 // Tabela que vale na correção. Mesmo plano: a tabela gravada no contrato, a do
 // dia da venda, porque o catálogo pode ter sido reajustado depois e corrigir
 // só a data não pode mudar o desconto. Plano trocado: a tabela do plano novo.
+// Devolve só a tabela do PLANO: a Σ totalTabela dos adicionais gravados sai
+// da gravada, e o chamador soma os adicionais de volta.
 export const editListValueOf = (contract, plan) => {
   const samePlan = Boolean(plan?.id && contract?.planId && plan.id === contract.planId);
-  const own = Number(contract?.listValue) || 0;
+  const old = adicionaisDoContrato(contract);
+  const gravada = Number(contract?.listValue) || 0;
+  const own = old.length && gravada ? cents(gravada - somaAdicionais(old).totalTabela) : gravada;
   return (samePlan && own) || Number(plan?.value) || own;
 };
 
@@ -771,9 +808,17 @@ export const editListValueOf = (contract, plan) => {
 // (outro plano ou outro valor) ou quando o contrato já tinha motivo, que vem
 // marcado. Corrigir só a data de um contrato antigo, com desconto sem motivo,
 // não pode travar.
-export const correctionNeedsReason = ({ contract, plan, value, hasDiscount }) => {
+// Com adicionais, `value` é o do plano (como no buildContractEdit), e o preço
+// de um adicional trocado pede o motivo mesmo sem desconto no total.
+export const correctionNeedsReason = ({ contract, plan, value, hasDiscount, adicionais }) => {
+  const antes = adicionaisDoContrato(contract);
+  const precoMudou = Array.isArray(adicionais) && adicionais.some((l) => {
+    const old = antes.find((o) => o.id === l.id);
+    return old ? l.valorMensal !== old.valorMensal : l.valorMensal !== (l.valorMensalTabela ?? l.valorMensal);
+  });
+  if (precoMudou) return true;
   if (!hasDiscount) return false;
-  const dealChanged = plan?.id !== contract?.planId || value !== (Number(contract?.value) || 0);
+  const dealChanged = plan?.id !== contract?.planId || value !== (Number(planPartOf(contract)) || 0);
   return dealChanged || Boolean(contract?.discountReason);
 };
 
@@ -809,7 +854,12 @@ const changesPrevious = (previous, patch) => !(
 // outro contrato (o em uso, com o último cancelado) atualiza apenas o bloco
 // "em uso", quando ele aponta para este contrato (revisão final de
 // 01/10/2026). Sem `lead`, assume-se o último.
-export const buildContractEdit = ({ contract, plan, value, startsAt, discountReason, previous = null, now = new Date(), lead = null } = {}) => {
+//
+// `adicionais` (adicional de modalidade): undefined mantém os do contrato, uma
+// lista (linhas com valorMensal e valorMensalTabela) os substitui. `value` é a
+// parte do PLANO; sem ele, fica o plano de antes (valor gravado menos os
+// adicionais). O contrato grava a soma.
+export const buildContractEdit = ({ contract, plan, value, startsAt, discountReason, previous = null, now = new Date(), lead = null, adicionais: adicionaisPedidos } = {}) => {
   const start = getSafeDateOrNull(startsAt) || getSafeDateOrNull(contract?.startsAt) || new Date();
   const isLatest = !lead?.currentContractId || lead.currentContractId === contract?.id;
   const durationMonths = Number(plan?.durationMonths) || Number(contract?.durationMonths) || 0;
@@ -833,8 +883,13 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
   const shortenPatch = !shortened ? {} : (keepsShortening ? { originalEndsAt: endsAt } : { originalEndsAt: null, shortenedById: null });
   // Valor: o do pedido; sem ele, o gravado. O gravado nulo (importado sem
   // valor) fica nulo, nunca vira zero. A tabela idem: sem plano, a gravada.
-  const finalValue = value != null && Number.isFinite(Number(value)) ? Number(value) : (contract?.value == null ? null : Number(contract.value));
-  const listValue = plan || contract?.listValue != null ? editListValueOf(contract, plan) : null;
+  const antes = adicionaisDoContrato(contract);
+  const adicionais = linhasPelaDuracao(adicionaisPedidos === undefined ? antes : adicionaisPedidos, durationMonths);
+  const soma = somaAdicionais(adicionais);
+  const planValue = value != null && Number.isFinite(Number(value)) ? Number(value) : planPartOf(contract);
+  const finalValue = planValue != null && adicionais.length ? cents(planValue + soma.total) : planValue;
+  const planList = plan || contract?.listValue != null ? editListValueOf(contract, plan) : null;
+  const listValue = planList != null && adicionais.length ? cents(planList + soma.totalTabela) : planList;
   const discountValue = contractDiscountOf({ value: finalValue, listValue });
   const hasDiscount = discountValue > 0.005;
   const sameDeal = finalValue === (Number(contract?.value) || 0) && listValue === (Number(contract?.listValue) || 0);
@@ -916,6 +971,8 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
       startsAt: start,
       endsAt: patchEnd,
       seamless,
+      // Tirar todos grava lista vazia: o update não apaga a chave sozinho.
+      ...(adicionais.length || antes.length ? { adicionais } : {}),
       ...shortenPatch,
       discountMode: hasDiscount ? ((sameDeal && priorMode) || 'final') : 'nenhum',
       discountValue: hasDiscount ? discountValue : 0,
@@ -935,7 +992,7 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
       }
       : (lead?.inUseContractId && lead.inUseContractId === contract?.id ? inUseBlockOf(contract, { inUseContractEndsAt: patchEnd }) : {}),
     previousPatch,
-    interactionText: `Contrato corrigido — Plano ${plan?.name ?? contract?.planName ?? '—'} (${fmtBRL(finalValue)}), vigência ${fmtDia(start)} → ${fmtDia(patchEnd)}.`
+    interactionText: `Contrato corrigido — Plano ${plan?.name ?? contract?.planName ?? '—'} (${fmtBRL(finalValue)}), vigência ${fmtDia(start)} → ${fmtDia(patchEnd)}.${adicionais.length ? ` ${adicionaisFrase(adicionais)}` : ''}`
   };
 };
 
@@ -953,7 +1010,7 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
 export function buildContractActivate({ contract, previous = null, now = new Date() } = {}) {
   const at = getSafeDateOrNull(now) || new Date();
   const edit = buildContractEdit({
-    contract, plan: null, value: contract?.value, startsAt: at,
+    contract, plan: null, value: planPartOf(contract), startsAt: at,
     discountReason: contract?.discountReason ?? null, previous, now: at
   });
   const shortened = Boolean(edit.previousPatch?.shortenedById);
