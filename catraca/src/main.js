@@ -15,6 +15,7 @@ import { criarApi } from './api.js';
 import { comBanco, lerClientesDoBanco } from './banco.js';
 import { criarAgente } from './agente.js';
 import { criarLog } from './log.js';
+import { pegarTrava } from './trava.js';
 import { VERSAO } from './versao.js';
 
 const DIA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,6 +50,20 @@ async function executar(argv) {
 
   const pasta = isSea() ? dirname(process.execPath) : process.cwd();
   const log = criarLog(join(pasta, 'catraca.log'));
+  const trava = pegarTrava(join(pasta, 'catraca.lock'));
+  if (!trava.ok) {
+    log('Outro programa da catraca já está rodando nesta pasta.');
+    return 3;
+  }
+  process.on('exit', trava.soltar);
+  try {
+    return await rodarComTrava(args, pasta, log);
+  } finally {
+    trava.soltar();
+  }
+}
+
+async function rodarComTrava(args, pasta, log) {
   let texto;
   try {
     texto = readFileSync(join(pasta, 'config.json'), 'utf8');
@@ -81,8 +96,13 @@ async function executar(argv) {
 
   log(`programa da catraca ${VERSAO} começou`);
   let parar = false;
-  process.on('SIGINT', () => { parar = true; });
-  process.on('SIGTERM', () => { parar = true; });
+  // O primeiro Ctrl+C termina o ciclo e sai; o segundo sai na hora.
+  const sinal = () => {
+    if (parar) process.exit(130);
+    parar = true;
+  };
+  process.on('SIGINT', sinal);
+  process.on('SIGTERM', sinal);
   while (!parar) {
     try {
       await agente.ciclo();
@@ -95,8 +115,9 @@ async function executar(argv) {
   return 0;
 }
 
-// Só roda quando é o programa (no .exe ou pelo node), não quando o teste importa.
-if (isSea() || process.argv[1]?.endsWith('main.js')) {
+// Só roda quando é o programa (o .exe, ou o catraca.cjs pelo node), não quando
+// o teste importa.
+if (!process.env.VITEST) {
   executar(process.argv.slice(2)).then(
     (codigo) => { process.exitCode = codigo; },
     (e) => { console.error(e?.message || e); process.exitCode = 1; },
