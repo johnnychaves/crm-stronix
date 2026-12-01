@@ -148,10 +148,17 @@ describe('Confirmar e receber agora (PR 2)', () => {
     await montar(comModulo, onDone);
     await clicar(botao('Confirmar e receber agora'));
     expect(commitMatricula).toHaveBeenCalledTimes(1);
-    expect(corpo()).toContain('Receber parcela');
-    expect(corpo()).toContain('Clube+ Start · Parcela 1 de 2, vence 10/12/2026');
+    expect(corpo()).toContain('Clube+ Start');
+    expect(document.body.querySelector('[role="dialog"]')).toBeTruthy();
+    // O primeiro título vem marcado e o segundo, em aberto, aparece na lista.
+    const caixa = (rotulo) => {
+      const l = [...document.body.querySelectorAll('label')].find((x) => x.textContent.trim().startsWith(rotulo));
+      return l ? document.getElementById(l.htmlFor) : null;
+    };
+    expect(caixa('Parcela 1 de 2').getAttribute('aria-checked')).toBe('true');
+    expect(caixa('Parcela 2 de 2').getAttribute('aria-checked')).toBe('false');
     expect(onDone).not.toHaveBeenCalled();
-    await clicar(botao('Cancelar'));
+    await clicar(botao('Receber depois'));
     expect(onDone).toHaveBeenCalledWith({ stale: false });
   });
 
@@ -161,7 +168,7 @@ describe('Confirmar e receber agora (PR 2)', () => {
     await montar(comModulo, onDone);
     await clicar(botao('Confirmar matrícula'));
     expect(onDone).toHaveBeenCalledWith({ stale: false });
-    expect(corpo()).not.toContain('Receber parcela');
+    expect(corpo()).not.toContain('Receber depois');
   });
 });
 

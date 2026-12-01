@@ -11,7 +11,7 @@ import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresP
 import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
 import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
-import { ReceberTituloModal } from './ReceberTituloModal.jsx';
+import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { confirmBlockOf, reasonHintOf, startStatusOf } from '../lib/contractModalView.js';
 import {
@@ -534,7 +534,7 @@ function ContractModal({
       const titulos = gravado?.titulos || [];
       const primeira = receber && mountedRef.current ? titulos.find((t) => t.ordem === 0) || titulos[0] : null;
       if (primeira) {
-        setReceberDepois({ titulo: primeira, contrato: { planName: plan.name, parcelasRegra: parcelasNoCartao(plan) } });
+        setReceberDepois({ titulo: primeira, titulos, contrato: { planName: plan.name, parcelasRegra: parcelasNoCartao(plan) } });
         return;
       }
       onDone && onDone({ stale: !mountedRef.current });
@@ -552,7 +552,7 @@ function ContractModal({
   // parcela toma o lugar do modal, e o chamador fecha quando ele fecha.
   if (receberDepois) {
     const terminar = () => onDone && onDone({ stale: !mountedRef.current });
-    return <ReceberTituloModal db={db} lead={lead} appUser={appUser} titulo={receberDepois.titulo} contrato={receberDepois.contrato} onClose={terminar} onDone={terminar} />;
+    return <ReceberTitulosModal db={db} lead={lead} appUser={appUser} titulo={receberDepois.titulo} titulos={receberDepois.titulos} contrato={receberDepois.contrato} onClose={terminar} onDone={terminar} />;
   }
 
   // Os cartões do início. O texto longo (quantos dias do atual a data toma) vai na
