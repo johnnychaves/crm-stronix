@@ -3,7 +3,7 @@
 // temporário e trocado de nome, para uma queda de energia nunca deixar o arquivo
 // pela metade. O arquivo corrompido é guardado ao lado e o programa recomeça:
 // relê os logs e reenvia, e o servidor ignora o que já tem.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 
 export const ESTADO_INICIAL = Object.freeze({
   versao: 1,
@@ -16,6 +16,10 @@ export const ESTADO_INICIAL = Object.freeze({
   vinculosEm: null,
   chaveMarca: null,
   vinculados: [],
+  semVinculo: [],
+  rotulosEm: null,
+  lidoAte: null,
+  diasBlocos: {},
   usarFotoFacial: true,
   fotos: {},
 });
@@ -33,11 +37,34 @@ export function lerJson(caminho, padrao) {
   }
 }
 
-export function gravarJson(caminho, valor) {
+const RENAME_TENTATIVAS = 5;
+const RENAME_ESPERA_MS = 50;
+const esperar = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Grava num .tmp, força o disco (fsync) e troca de nome. No Windows o antivírus
+// às vezes segura o arquivo na hora do rename (EPERM, EBUSY, EACCES): tenta de
+// novo até 5 vezes, com uma espera curta.
+export function gravarAtomico(caminho, texto, { renomear = renameSync } = {}) {
   const tmp = `${caminho}.tmp`;
-  writeFileSync(tmp, JSON.stringify(valor));
-  renameSync(tmp, caminho);
+  const fd = openSync(tmp, 'w');
+  try {
+    writeSync(fd, texto);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  for (let t = 1; ; t += 1) {
+    try {
+      renomear(tmp, caminho);
+      return;
+    } catch (e) {
+      if (t >= RENAME_TENTATIVAS || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      esperar(RENAME_ESPERA_MS);
+    }
+  }
 }
+
+export const gravarJson = (caminho, valor) => gravarAtomico(caminho, JSON.stringify(valor));
 
 export const carregarEstado = (caminho) => ({ ...structuredClone(ESTADO_INICIAL), ...lerJson(caminho, {}) });
 export const salvarEstado = (caminho, estado) => gravarJson(caminho, estado);

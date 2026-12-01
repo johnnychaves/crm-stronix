@@ -2,8 +2,8 @@
 // 1. lê o que é novo nos logs (hoje e ontem; na primeira execução, todos);
 // 2. junta as passagens na fila (uma por cliente e dia, a hora menor), gravada
 //    antes do estado, para uma queda no meio só repetir envio;
-// 3. manda os vínculos na primeira vez do dia ou quando a chave muda, e os nomes
-//    de quem ficou sem vínculo;
+// 3. manda os vínculos na primeira vez do dia ou quando a chave muda, e depois,
+//    à parte, os nomes de quem ficou sem vínculo (se falhar, só os nomes voltam);
 // 4. manda a fila em lotes de 500, só depois do primeiro envio de vínculos (sem
 //    eles, o servidor descartaria tudo como sem vínculo);
 // 5. a cada 5 minutos, o sinal de vida.
@@ -24,7 +24,18 @@ export const LOTE_ROTULOS = 500;
 export const MAX_CLIENTES = 5000;
 export const DIAS_PARA_TRAS = 400;
 export const STATUS_MS = 5 * 60_000;
+export const BLOCOS_PARA_FORMATO = 5;
 const BANCO_DE_NOVO_MS = 60 * 60_000;
+
+// Limpa o nome como o servidor: sem caracteres de direção (U+202A a U+202E e
+// U+2066 a U+2069), controles viram espaço, espaços juntos, no máximo 100.
+export const limparNome = (nome) => String(nome ?? '')
+  .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+  // eslint-disable-next-line no-control-regex -- os controles são justamente o que sai
+  .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .slice(0, 100);
 
 const marcaDaChave = (chave) => createHash('sha256').update(chave).digest('hex').slice(0, 16);
 
@@ -33,6 +44,8 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
   const espera = { ate: 0, tentativas: 0 };
   let statusEm = 0;
   let bancoFalhouEm = 0;
+  let rotulosAte = 0;
+  const erroLido = new Set();
 
   // Lê os logs e devolve o estado novo, as passagens novas e o resumo.
   // - normal: hoje e ontem (todos na primeira leitura), a partir das posições,
@@ -45,14 +58,18 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     const ontem = somarDias(hoje, -1);
     const limite = somarDias(hoje, -DIAS_PARA_TRAS);
     const normal = !de && !todos;
+    // Dias em que o programa ficou parado são lidos na volta: o ciclo normal lê
+    // desde o último dia fechado (lidoAte), sempre dentro dos 400 dias.
+    const desde = estado.lidoAte && estado.lidoAte < ontem ? estado.lidoAte : ontem;
+    const piso = desde < limite ? limite : desde;
     const novo = structuredClone(estado);
-    const resumo = { arquivos: 0, blocos: 0, entendidos: 0, naoEntendidas: 0, porDia: {} };
+    const resumo = { arquivos: 0, blocos: 0, entendidos: 0, naoEntendidas: 0, porDia: {}, blocosPorDia: {} };
     const passagens = [];
     let maiorUtc = null;
 
     const arquivos = listarLogs(config.pastaLog).filter((a) => {
       if (de) return a.dia >= de && a.dia <= ate;
-      return todos || novo.primeiraLeitura || a.dia >= ontem;
+      return todos || novo.primeiraLeitura || a.dia >= piso;
     });
     for (const a of arquivos) {
       const r = lerNovidades(a.caminho, normal ? novo.posicoes[a.nome] ?? 0 : 0, { completo: a.dia < hoje });
@@ -61,6 +78,10 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
       resumo.blocos += r.blocos;
       resumo.entendidos += r.entendidos;
       resumo.naoEntendidas += r.naoEntendidas;
+      const db = resumo.blocosPorDia[a.dia] || { e: 0, n: 0 };
+      db.e += r.entendidos;
+      db.n += r.naoEntendidas;
+      resumo.blocosPorDia[a.dia] = db;
       for (const p of r.passagens) {
         const { dia, hora } = diaEHora(p.utc);
         if (dia > hoje || dia < limite) continue;
@@ -76,17 +97,28 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     }
 
     if (normal) {
-      // Logs de anteontem para trás não são mais lidos no ciclo normal (só no
-      // reprocessar, que lê do começo), então as posições e os vistos saem.
+      // Tudo antes de hoje foi lido por inteiro: o próximo ciclo recomeça de
+      // ontem, ou do último dia fechado se este ciclo for interrompido.
+      novo.lidoAte = ontem;
+      const corte = piso < ontem ? piso : ontem;
       for (const nome of Object.keys(novo.posicoes)) {
         const dia = diaDoLog(nome);
-        if (!dia || dia < somarDias(hoje, -2)) delete novo.posicoes[nome];
+        if (!dia || dia < corte) delete novo.posicoes[nome];
       }
-      for (const dia of Object.keys(novo.vistos)) if (dia < ontem) delete novo.vistos[dia];
+      for (const dia of Object.keys(novo.vistos)) if (dia < corte) delete novo.vistos[dia];
       novo.primeiraLeitura = false;
       if (novo.naoEntendidas.dia !== hoje) novo.naoEntendidas = { dia: hoje, n: 0 };
       novo.naoEntendidas.n += resumo.naoEntendidas;
-      if (resumo.blocos > 0) novo.formatoMudou = resumo.entendidos === 0;
+      for (const [dia, c] of Object.entries(resumo.blocosPorDia)) {
+        const antes = novo.diasBlocos[dia] || { e: 0, n: 0 };
+        novo.diasBlocos[dia] = { e: antes.e + c.e, n: antes.n + c.n };
+      }
+      for (const dia of Object.keys(novo.diasBlocos)) if (dia < corte) delete novo.diasBlocos[dia];
+      const ultimo = Object.keys(novo.diasBlocos).sort().at(-1);
+      if (ultimo) {
+        const { e, n } = novo.diasBlocos[ultimo];
+        novo.formatoMudou = e + n >= BLOCOS_PARA_FORMATO && e === 0;
+      }
       if (maiorUtc !== null) {
         const iso = new Date(maiorUtc * 1000).toISOString();
         if (!novo.ultimaPassagem || iso > novo.ultimaPassagem) novo.ultimaPassagem = iso;
@@ -141,17 +173,36 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     deuCerto();
     const { vinculados = [], semVinculo = [], conflitos = [] } = r.corpo;
     log(`vínculos: ${vinculados.length} ligados, ${semVinculo.length} sem vínculo, ${conflitos.length} em conflito`);
+    // Os vínculos já valem: os nomes vão à parte e, se falharem, não os reenviam.
+    return { ...estado, vinculosEm: hoje, chaveMarca: marca, vinculados, semVinculo, rotulosEm: semVinculo.length ? null : hoje };
+  }
 
-    const nomes = new Map(lote.map((c) => [c.idCliente, c.nome]));
-    const rotulos = semVinculo.map((id) => ({ idCliente: id, nome: String(nomes.get(id) ?? '').trim() })).filter((x) => x.nome);
+  // Manda o nome de quem ficou sem vínculo, uma vez por dia de vínculos. A falha
+  // fica para o ciclo seguinte (só os nomes), sem travar as passagens.
+  async function enviarRotulos(estado) {
+    const hoje = hojeEmBrasilia(agora());
+    if (estado.vinculosEm !== hoje || estado.rotulosEm === hoje || agora().getTime() < rotulosAte) return estado;
+    let clientes;
+    try {
+      clientes = lerClientes(hoje);
+    } catch (e) {
+      log(`não deu para ler o banco para os nomes (${e.code || e.message}); tento no próximo ciclo`);
+      return estado;
+    }
+    const nomes = new Map(clientes.map((c) => [c.idCliente, limparNome(c.nome)]));
+    const rotulos = estado.semVinculo.map((id) => ({ idCliente: id, nome: nomes.get(id) ?? '' })).filter((x) => x.nome);
     for (let i = 0; i < rotulos.length; i += LOTE_ROTULOS) {
       const rr = await api('catraca-rotulos', { rotulos: rotulos.slice(i, i + LOTE_ROTULOS) });
-      if (!rr.ok) {
-        falhou(rr);
-        return estado;
+      if (rr.ok) continue;
+      if (rr.tipo === 'pedido') {
+        log(`rótulos recusados (campo ${rr.campo ?? '?'}); descartados`);
+        break;
       }
+      log(`rótulos recusados (${rr.tipo}, ${rr.status}); tento no próximo ciclo`);
+      if (rr.tipo === 'limite' || rr.tipo === 'acesso') rotulosAte = agora().getTime() + esperaDepois(rr.tipo, 0);
+      return estado;
     }
-    return { ...estado, vinculosEm: hoje, chaveMarca: marca, vinculados };
+    return { ...estado, rotulosEm: hoje };
   }
 
   async function enviarFila(fila) {
@@ -163,6 +214,11 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
         deuCerto();
         const { gravadas = 0, jaExistiam = 0, voltaram = 0, semVinculo = 0 } = r.corpo;
         log(`passagens: ${gravadas} gravadas, ${jaExistiam} já existiam, ${voltaram} voltaram a treinar, ${semVinculo} sem vínculo`);
+        const { ignoradas } = r.corpo;
+        if (Array.isArray(ignoradas) && ignoradas.length) {
+          const motivos = [...new Set(ignoradas.map((i) => String(i?.motivo ?? '?')))].join(', ');
+          log(`${ignoradas.length} passagens ignoradas pelo servidor (motivos: ${motivos})`);
+        }
       } else if (r.tipo === 'pedido') {
         log(`lote de ${lote.length} passagens recusado (campo ${r.campo ?? '?'}); descartado`);
       } else {
@@ -191,7 +247,15 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
 
   async function ciclo() {
     let estado = carregarEstado(caminhos.estado);
-    const lido = coletar(estado);
+    let lido;
+    try {
+      lido = coletar(estado);
+    } catch (e) {
+      const tipo = e.code || e.name;
+      if (!erroLido.has(tipo)) log(`não deu para ler os logs da catraca (${tipo}); sigo com o resto do ciclo`);
+      erroLido.add(tipo);
+      lido = { estado, passagens: [], resumo: { arquivos: 0, blocos: 0, entendidos: 0, naoEntendidas: 0, porDia: {} } };
+    }
     const fila = juntarPassagens(lerFila(caminhos.fila), lido.passagens);
     gravarFila(caminhos.fila, fila);
     estado = lido.estado;
@@ -200,6 +264,7 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     estado = await sincronizarVinculos(estado);
     salvarEstado(caminhos.estado, estado);
     if (estado.vinculosEm) await enviarFila(fila);
+    estado = await enviarRotulos(estado);
     estado = await enviarStatus(estado);
     salvarEstado(caminhos.estado, estado);
     return lido.resumo;
@@ -239,6 +304,8 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     estado = await sincronizarVinculos(estado);
     salvarEstado(caminhos.estado, estado);
     if (estado.vinculosEm) fila = await enviarFila(fila);
+    estado = await enviarRotulos(estado);
+    salvarEstado(caminhos.estado, estado);
     return { ...lido.resumo, passagens: lido.passagens.length, faltam: fila.length };
   }
 

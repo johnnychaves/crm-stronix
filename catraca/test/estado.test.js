@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { lerConfig, PASTA_LOG_PADRAO } from '../src/config.js';
-import { carregarEstado, salvarEstado, ESTADO_INICIAL } from '../src/estado.js';
+import { carregarEstado, salvarEstado, gravarAtomico, ESTADO_INICIAL } from '../src/estado.js';
 import { juntarPassagens, lerFila, gravarFila } from '../src/fila.js';
 
 let pasta;
@@ -50,6 +50,31 @@ describe('estado', () => {
     expect(carregarEstado(caminho)).toEqual(ESTADO_INICIAL);
     expect(readdirSync(pasta).some((n) => n.startsWith('estado.json.corrompido-'))).toBe(true);
     expect(existsSync(caminho)).toBe(false);
+  });
+});
+
+describe('gravarAtomico', () => {
+  const erro = (code) => Object.assign(new Error(code), { code });
+
+  it('tenta o rename de novo quando o antivírus segura o arquivo', () => {
+    const caminho = join(pasta, 'x.json');
+    let falhas = 2;
+    const renomear = (de, para) => {
+      if (falhas-- > 0) throw erro('EPERM');
+      renameSync(de, para);
+    };
+    gravarAtomico(caminho, '{"a":1}', { renomear });
+    expect(readFileSync(caminho, 'utf8')).toBe('{"a":1}');
+    expect(readdirSync(pasta)).toEqual(['x.json']);
+  });
+
+  it('desiste depois de 5 tentativas, e outro erro sobe na hora', () => {
+    let n = 0;
+    expect(() => gravarAtomico(join(pasta, 'y.json'), '1', { renomear: () => { n += 1; throw erro('EBUSY'); } })).toThrow(/EBUSY/);
+    expect(n).toBe(5);
+    n = 0;
+    expect(() => gravarAtomico(join(pasta, 'z.json'), '1', { renomear: () => { n += 1; throw erro('ENOENT'); } })).toThrow(/ENOENT/);
+    expect(n).toBe(1);
   });
 });
 

@@ -2,7 +2,8 @@
 // Sem internet a fila cresce, e esvazia quando o servidor volta a responder.
 // O arquivo é regravado inteiro a cada mudança (é pequeno: uma passagem por
 // aluno por dia), pelo mesmo caminho seguro do estado.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { gravarAtomico } from './estado.js';
 
 export function lerFila(caminho) {
   let texto;
@@ -26,9 +27,7 @@ export function lerFila(caminho) {
 }
 
 export function gravarFila(caminho, itens) {
-  const tmp = `${caminho}.tmp`;
-  writeFileSync(tmp, itens.map((p) => JSON.stringify(p)).join('\n') + (itens.length ? '\n' : ''));
-  renameSync(tmp, caminho);
+  gravarAtomico(caminho, itens.map((p) => JSON.stringify(p)).join('\n') + (itens.length ? '\n' : ''));
 }
 
 // Junta as passagens novas às da fila, uma por cliente e dia, com a hora menor,
