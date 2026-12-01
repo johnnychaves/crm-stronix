@@ -181,6 +181,33 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(w.data.recebimento.registradoEm).toBe('SERVIDOR');
   });
 
+  it('a regra confere os dados do cartão e do titular (as sete chaves novas)', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), bandeira: 'Visa' } });
+    const corpo = funcao('tituloRecebido');
+    const gravadas = Object.keys(atualizacoes()[0].data.recebimento);
+    expect(gravadas).toHaveLength(15);
+    for (const k of ['bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf']) {
+      expect(chavesDe(corpo, 'hasOnly'), k).toContain(k);
+      expect(chavesDe(corpo, 'hasAll'), k).toContain(k);
+    }
+    // Sem emulador de regras aqui: os recusados (CPF sem nome, bandeira sem
+    // cartão, débito fora de 1x) são conferidos pelo texto da regra.
+    for (const trecho of [
+      "['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express', 'Outra']",
+      "request.resource.data.recebimento.forma in ['Cartão de crédito', 'Cartão de débito']",
+      "request.resource.data.recebimento.forma != 'Cartão de débito'",
+      'request.resource.data.recebimento.vezesCartao == 1',
+      "titularCpf.matches('[0-9]{11}')",
+      'request.resource.data.recebimento.titularNome != null',
+      'autorizacao.size() <= 40',
+      'nsu.size() <= 40',
+      'detalhe.size() <= 40',
+      'obs.size() <= 300',
+      'titularNome.size() <= 80',
+    ]) expect(corpo, trecho).toContain(trecho);
+  });
+
   it('o restante nasce com as chaves do hasOnly e só se o título de origem aponta para ele', async () => {
     m.store.set(T('t1'), { ...entrada });
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });

@@ -7,6 +7,7 @@
 import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
+import { distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
 import { STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
@@ -36,62 +37,88 @@ const interacao = ({ lead, appUser, text, tituloId }) => ({
   createdAt: serverTimestamp(),
 });
 
-// Recebe o título. `recebimento` já passou pelo planoDoRecebimento. Recebendo
-// menos que o título, cria o restante e aponta para ele (restanteId), para o
+const texto = (v) => String(v ?? '').trim() || null;
+
+// Recebe um ou mais títulos de uma vez, na ordem em que o dinheiro os paga. A
+// distribuição roda sobre os valores lidos aqui dentro, não sobre os da tela: o
+// título pode ter mudado em outra aba. Só o último que recebe algo fica em
+// parte e gera o restante; o título aponta para ele (restanteId), para o
 // Desfazer achar o restante dentro da própria transação.
-export async function receberTitulo({ db, lead, appUser, titulo, recebimento }) {
-  const ref = tituloRef(db, titulo.id);
+export async function receberTitulos({ db, lead, appUser, titulos, recebimento }) {
   await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    const atual = snap.exists() ? snap.data() : null;
-    if (!atual || atual.status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
-    if (recebimento.valorCentavos > atual.valorCentavos) throw recusa('valor', 'O valor recebido passa do valor da parcela.');
-    const restanteCentavos = atual.valorCentavos - recebimento.valorCentavos;
-    const restanteRef = restanteCentavos > 0 ? doc(colecao(db, TITULOS_PATH)) : null;
-    tx.update(ref, {
-      status: STATUS_TITULO.PAGO,
-      recebimento: {
-        valorCentavos: recebimento.valorCentavos,
-        forma: recebimento.forma,
-        vezesCartao: recebimento.vezesCartao ?? null,
-        data: recebimento.data,
-        porId: appUser?.id ?? null,
-        porNome: appUser?.name ?? null,
-        registradoEm: serverTimestamp(),
-        restanteId: restanteRef ? restanteRef.id : null,
-      },
-    });
-    if (restanteRef) {
-      tx.set(restanteRef, {
-        tenantId: appId,
-        leadId: atual.leadId,
-        contratoId: atual.contratoId,
-        rotulo: 'Restante',
-        ordem: atual.ordem,
-        valorCentavos: restanteCentavos,
-        vencimento: recebimento.vencimentoRestante,
-        status: STATUS_TITULO.ABERTO,
-        restanteDe: titulo.id,
-        criadoPorId: appUser?.id ?? null,
-        criadoPorNome: appUser?.name ?? null,
-        criadoEm: serverTimestamp(),
-      });
+    const lidos = [];
+    for (const { id } of titulos) {
+      const snap = await tx.get(tituloRef(db, id));
+      const atual = snap.exists() ? snap.data() : null;
+      if (!atual || atual.status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
+      lidos.push({ id, ...atual });
     }
-    tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
-      lead,
-      appUser,
-      tituloId: titulo.id,
-      text: textoDoRecebimento({
-        rotulo: atual.rotulo,
-        valorCentavos: recebimento.valorCentavos,
-        forma: recebimento.forma,
-        vezesCartao: recebimento.vezesCartao,
-        restanteCentavos,
-        vencimentoRestante: recebimento.vencimentoRestante,
-      }),
-    }));
+    const { linhas, problema } = distribuirRecebimento(lidos, recebimento.valorCentavos);
+    if (problema) {
+      const unico = lidos.length === 1 && problema === PASSA_DO_TOTAL;
+      throw recusa('valor', unico ? 'O valor recebido passa do valor da parcela.' : problema);
+    }
+    const cpf = String(recebimento.titularCpf ?? '').replace(/\D/g, '');
+    const titularNome = texto(recebimento.titularNome);
+    const comum = {
+      forma: recebimento.forma,
+      // O débito é sempre uma vez, e a regra exige.
+      vezesCartao: recebimento.forma === 'Cartão de débito' ? 1 : recebimento.vezesCartao ?? null,
+      data: recebimento.data,
+      porId: appUser?.id ?? null,
+      porNome: appUser?.name ?? null,
+      bandeira: texto(recebimento.bandeira),
+      autorizacao: texto(recebimento.autorizacao),
+      nsu: texto(recebimento.nsu),
+      detalhe: texto(recebimento.detalhe),
+      obs: texto(recebimento.obs),
+      titularNome,
+      titularCpf: titularNome && cpf.length === 11 ? cpf : null,
+    };
+    for (const linha of linhas) {
+      if (linha.pagoCentavos <= 0) continue;
+      const atual = lidos.find((l) => l.id === linha.id);
+      const restanteRef = linha.ficaCentavos > 0 ? doc(colecao(db, TITULOS_PATH)) : null;
+      tx.update(tituloRef(db, linha.id), {
+        status: STATUS_TITULO.PAGO,
+        recebimento: { ...comum, valorCentavos: linha.pagoCentavos, registradoEm: serverTimestamp(), restanteId: restanteRef ? restanteRef.id : null },
+      });
+      if (restanteRef) {
+        tx.set(restanteRef, {
+          tenantId: appId,
+          leadId: atual.leadId,
+          contratoId: atual.contratoId,
+          rotulo: 'Restante',
+          ordem: atual.ordem,
+          valorCentavos: linha.ficaCentavos,
+          vencimento: recebimento.vencimentoRestante,
+          status: STATUS_TITULO.ABERTO,
+          restanteDe: linha.id,
+          criadoPorId: appUser?.id ?? null,
+          criadoPorNome: appUser?.name ?? null,
+          criadoEm: serverTimestamp(),
+        });
+      }
+      tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
+        lead,
+        appUser,
+        tituloId: linha.id,
+        text: textoDoRecebimento({
+          rotulo: atual.rotulo,
+          valorCentavos: linha.pagoCentavos,
+          forma: recebimento.forma,
+          vezesCartao: recebimento.vezesCartao,
+          bandeira: comum.bandeira,
+          restanteCentavos: linha.ficaCentavos,
+          vencimentoRestante: recebimento.vencimentoRestante,
+        }),
+      }));
+    }
   });
 }
+
+// Um título só é o caso de uma lista de um.
+export const receberTitulo = ({ titulo, ...resto }) => receberTitulos({ ...resto, titulos: [titulo] });
 
 // Desfaz o recebimento (só o gestor): o título volta a aberto com o valor de
 // antes, e o recebimento desfeito vai para `estornos`, com a hora em texto ISO,

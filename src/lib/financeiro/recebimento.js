@@ -4,13 +4,15 @@
 
 export const BANDEIRAS = Object.freeze(['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express', 'Outra']);
 
+export const PASSA_DO_TOTAL = 'O valor recebido passa do total dos títulos marcados.';
+
 // O dinheiro paga os títulos na ordem; só o último que recebe algo pode ficar em parte.
 export function distribuirRecebimento(titulos, recebidoCentavos) {
   const falha = (problema) => ({ linhas: [], restanteCentavos: 0, problema });
   if (!Array.isArray(titulos) || titulos.length === 0) return falha('Marque ao menos um título.');
   if (!Number.isInteger(recebidoCentavos) || recebidoCentavos <= 0) return falha('Informe o valor recebido.');
   if (recebidoCentavos > titulos.reduce((s, t) => s + t.valorCentavos, 0)) {
-    return falha('O valor recebido passa do total dos títulos marcados.');
+    return falha(PASSA_DO_TOTAL);
   }
   let sobra = recebidoCentavos;
   let restanteCentavos = 0;
