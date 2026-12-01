@@ -66,7 +66,6 @@ describe('aba Financeiro', () => {
   describe('as ações de cada parcela (PR 2)', () => {
     const lead = { id: 'l1', name: 'Mariana Souza' };
     const consultor = { id: 'c1', name: 'Bia', role: 'consultant' };
-    const gestor = { id: 'g1', name: 'Johnny', role: 'admin' };
     const linha = (html, rotulo) => html.match(new RegExp(`<tr data-situacao="[a-z]+"[^>]*>(?:(?!</tr>).)*?>${rotulo}</td>(?:(?!</tr>).)*</tr>`))?.[0] || '';
 
     it('sem a ficha, a aba continua só de leitura', () => {
