@@ -51,7 +51,7 @@ Abaixo, a faixa de três números, igual nas três abas:
 | Vencido | soma dos `aberto` com vencimento antes de hoje, e quantos clientes |
 | Entrou hoje | soma dos `pago` com `recebimento.data` igual a hoje |
 
-Com a pílula Consultor escolhida, as listas são só dos títulos dos contratos daquela pessoa (o `consultantId` do contrato), e a avulsa conta para quem a criou (`criadoPorId`). Os três números somam essas listas no navegador, porque a soma do Firestore não sabe o dono do contrato.
+Com a pílula Consultor escolhida, as listas são só dos títulos dos contratos daquela pessoa (o `consultantId` do contrato), e a avulsa conta para quem a criou (`criadoPorId`). Os três números somam essas listas no navegador, porque a soma do Firestore não sabe o dono do contrato. Por isso, com Consultor escolhido, "A receber" soma só a janela do período mostrado (na aba A receber, o período escolhido; nas outras abas, esta semana), e a linha de baixo diz qual ("12 parcelas, esta semana").
 
 ### Aba Cobrar (a fila)
 

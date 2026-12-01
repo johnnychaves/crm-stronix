@@ -30,13 +30,13 @@ const CPF_OK = '529.982.247-25';
 let root = null;
 const onDone = vi.fn();
 const onClose = vi.fn();
-async function montar({ titulo = T4, titulos = TODOS, contrato = { planName: 'Clube+ Flow', parcelasRegra: 10 } } = {}) {
+async function montar({ titulo = T4, titulos = TODOS, contrato = { planName: 'Clube+ Flow', parcelasRegra: 10 }, marcados } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
-      h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo, titulos, contrato, agora: AGORA, onClose, onDone })));
+      h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo, titulos, contrato, marcados, agora: AGORA, onClose, onDone })));
   });
 }
 afterEach(async () => {
@@ -89,6 +89,20 @@ describe('Receber títulos: a lista', () => {
     expect(nome).toContain('vencido há 25 dias');
     expect(nome).toContain('R$ 273,90');
     expect(caixa('Parcela 3 de 10').hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('abre com os títulos de `marcados` marcados, e o valor soma os dois', async () => {
+    await montar({ titulo: T3, marcados: ['t3', 't4'] });
+    expect(caixa('Parcela 3 de 10').getAttribute('aria-checked')).toBe('true');
+    expect(caixa('Parcela 4 de 10').getAttribute('aria-checked')).toBe('true');
+    expect(caixa('Parcela 5 de 10').getAttribute('aria-checked')).toBe('false');
+    expect(campo('Valor a receber').value).toBe('547,80');
+  });
+
+  it('id de `marcados` fora da lista é ignorado', async () => {
+    await montar({ titulo: T3, marcados: ['t3', 'sumiu'] });
+    expect(caixa('Parcela 3 de 10').getAttribute('aria-checked')).toBe('true');
+    expect(campo('Valor a receber').value).toBe('273,90');
   });
 
   it('sem a lista, vale só o título clicado', async () => {

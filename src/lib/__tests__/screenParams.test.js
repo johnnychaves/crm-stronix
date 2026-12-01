@@ -33,6 +33,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
     expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
+    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
       for (const n of nomes) expect(proibidos, n).not.toContain(n);
@@ -823,5 +824,36 @@ describe('dailyGoal: prof', () => {
   it('a Meta do próprio gestor não se escreve', () => {
     expect(montar('dailyGoal', { cat: 'all', prof: null }, ctx)).toBe('');
     expect(montar('dailyGoal', { cat: 'all', prof: 'p2' }, ctx)).toBe('?prof=p2');
+  });
+});
+
+describe('Financeiro', () => {
+  const ctx = { users, podeResp: true, respPadrao: [], hoje: '2026-12-01' };
+  const ler = (q) => readScreenParams('financeiro', q, ctx);
+
+  it('sem nada no endereço: equipe toda, esta semana e o caixa de hoje', () => {
+    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01' });
+  });
+
+  it('lê consultor, atalho e dia passado; ignora dia futuro e atalho desconhecido', () => {
+    expect(ler('?resp=u2&periodo=mes&dia=2026-11-30')).toMatchObject({ resp: ['u2'], periodoAReceber: 'mes', diaCaixa: '2026-11-30' });
+    expect(ler('?periodo=ontem&dia=2026-12-05')).toMatchObject({ periodoAReceber: 'semana', diaCaixa: '2026-12-01' });
+    expect(ler('?dia=2026-02-30').diaCaixa).toBe('2026-12-01');
+  });
+
+  it('o intervalo que vale fica; o torto cai inteiro', () => {
+    expect(ler('?de=2026-12-01&ate=2026-12-31')).toMatchObject({ de: '2026-12-01', ate: '2026-12-31' });
+    expect(ler('?de=2026-12-01&ate=2027-04-01')).toMatchObject({ de: null, ate: null });
+    expect(ler('?de=2026-12-10&ate=2026-12-01')).toMatchObject({ de: null, ate: null });
+    expect(ler('?de=2026-12-10')).toMatchObject({ de: null, ate: null });
+  });
+
+  it('escreve só o que não é padrão, na ordem da tabela', () => {
+    const q = (v) => screenParamsQuery('financeiro', { resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', ...v }, ctx);
+    expect(q({})).toBe('');
+    expect(q({ resp: ['u1'], periodoAReceber: 'mes' })).toBe('?resp=u1&periodo=mes');
+    expect(q({ periodoAReceber: 'hoje', de: '2026-12-01', ate: '2026-12-31' })).toBe('?de=2026-12-01&ate=2026-12-31');
+    expect(q({ diaCaixa: '2026-11-30' })).toBe('?dia=2026-11-30');
+    expect(q({ diaCaixa: '2026-12-02' })).toBe('');
   });
 });

@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+// A leitura da tela Financeiro (spec 2026-12-01, "Leitura"): as vencidas, os
+// abertos de uma janela e os pagos de um dia, ao vivo, e a soma do que está em
+// aberto pelo getAggregateFromServer. Nada é lido com o portão fechado, a
+// resposta de uma janela antiga não aparece na nova e a falha é dita.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+
+const { listeners, agg } = vi.hoisted(() => ({ listeners: [], agg: { fn: null } }));
+vi.mock('../firebase.js', () => ({ appId: 'acad', TITULOS_PATH: 'stronix_titulos' }));
+vi.mock('firebase/firestore', () => ({
+  collection: (db, ...path) => ({ path: path.join('/') }),
+  where: (field, op, value) => ({ field, op, value }),
+  query: (ref, ...wheres) => ({ ref, wheres }),
+  onSnapshot: (q, next, err) => { const unsub = vi.fn(); listeners.push({ q, next, err, unsub }); return unsub; },
+  sum: (campo) => ({ sum: campo }),
+  count: () => ({ count: true }),
+  getAggregateFromServer: (...args) => agg.fn(...args),
+}));
+
+const { useTitulosVencidos, useTitulosAbertosEntre, useTitulosPagosNoDia, useTotaisAReceber } = await import('../../hooks/useTitulosFinanceiro.js');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const db = {};
+let root = null;
+let result = null;
+const Probe = ({ hook, props }) => { result = hook(props); return null; };
+async function montar(hook, props) {
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => { root.render(h(Probe, { hook, props })); });
+}
+const renderizar = (hook, props) => act(async () => { root.render(h(Probe, { hook, props })); });
+const snap = (docs) => ({ docs: docs.map((d) => ({ id: d.id, data: () => ({ ...d, id: undefined }) })) });
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null; result = null; listeners.length = 0; agg.fn = null;
+  document.body.innerHTML = '';
+});
+
+describe('listas ao vivo', () => {
+  it('as vencidas são as em aberto com vencimento antes de hoje', async () => {
+    await montar(useTitulosVencidos, { db, hoje: '2026-12-01', active: true });
+    expect(listeners).toHaveLength(1);
+    expect(listeners[0].q.ref.path).toBe('artifacts/acad/public/data/stronix_titulos');
+    expect(listeners[0].q.wheres).toEqual([
+      { field: 'status', op: '==', value: 'aberto' },
+      { field: 'vencimento', op: '<', value: '2026-12-01' },
+    ]);
+    expect(result).toEqual({ titulos: null, erro: false });
+    await act(async () => { listeners[0].next(snap([{ id: 't1', valorCentavos: 100 }])); });
+    expect(result.titulos).toEqual([{ id: 't1', valorCentavos: 100 }]);
+  });
+
+  it('com o portão fechado não assina', async () => {
+    await montar(useTitulosVencidos, { db, hoje: '2026-12-01', active: false });
+    expect(listeners).toHaveLength(0);
+    expect(result).toEqual({ titulos: null, erro: false });
+  });
+
+  it('a janela nova não mostra a resposta da antiga', async () => {
+    await montar(useTitulosAbertosEntre, { db, de: '2026-12-01', ate: '2026-12-06', active: true });
+    expect(listeners[0].q.wheres).toEqual([
+      { field: 'status', op: '==', value: 'aberto' },
+      { field: 'vencimento', op: '>=', value: '2026-12-01' },
+      { field: 'vencimento', op: '<=', value: '2026-12-06' },
+    ]);
+    await act(async () => { listeners[0].next(snap([{ id: 'a' }])); });
+    await renderizar(useTitulosAbertosEntre, { db, de: '2026-12-01', ate: '2026-12-31', active: true });
+    expect(listeners[0].unsub).toHaveBeenCalled();
+    expect(result.titulos).toBeNull();
+  });
+
+  it('os pagos do dia são lidos pela data do recebimento, e a falha é dita', async () => {
+    await montar(useTitulosPagosNoDia, { db, dia: '2026-11-30', active: true });
+    expect(listeners[0].q.wheres).toEqual([{ field: 'recebimento.data', op: '==', value: '2026-11-30' }]);
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => { listeners[0].err(new Error('negado')); });
+    expect(result).toEqual({ titulos: null, erro: true });
+    erro.mockRestore();
+  });
+});
+
+describe('soma do que está em aberto', () => {
+  it('pede soma e contagem das em aberto e relê a cada versão', async () => {
+    agg.fn = vi.fn(async () => ({ data: () => ({ centavos: 489205, qtd: 412 }) }));
+    await montar(useTotaisAReceber, { db, active: true, versao: 0 });
+    expect(agg.fn).toHaveBeenCalledTimes(1);
+    const [q, spec] = agg.fn.mock.calls[0];
+    expect(q.wheres).toEqual([{ field: 'status', op: '==', value: 'aberto' }]);
+    expect(spec).toEqual({ centavos: { sum: 'valorCentavos' }, qtd: { count: true } });
+    expect(result).toEqual({ centavos: 489205, qtd: 412 });
+    await renderizar(useTotaisAReceber, { db, active: true, versao: 1 });
+    expect(agg.fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('com o portão fechado não pede; a falha vira { erro: true }', async () => {
+    agg.fn = vi.fn(async () => { throw new Error('fora'); });
+    await montar(useTotaisAReceber, { db, active: false, versao: 0 });
+    expect(agg.fn).not.toHaveBeenCalled();
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await renderizar(useTotaisAReceber, { db, active: true, versao: 0 });
+    expect(result).toEqual({ erro: true });
+    erro.mockRestore();
+  });
+});

@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+// A tela Financeiro montada (spec 2026-12-01, "A tela"): a faixa, a pílula
+// Consultor recortando listas e números, as abas no endereço, as janelas
+// abertas com as parcelas do cliente, a soma relida depois de gravar e o item
+// que sai da fila. Os hooks de leitura e as janelas são dublês.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+
+const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erro: false, modal: null }));
+vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
+  useTitulosVencidos: vi.fn(() => ({ titulos: s.vencidas, erro: s.erro })),
+  useTitulosAbertosEntre: vi.fn(() => ({ titulos: s.periodo, erro: false })),
+  useTitulosPagosNoDia: vi.fn(({ dia }) => ({ titulos: s.pagos[dia] ?? [], erro: false })),
+  useTotaisAReceber: vi.fn(() => s.totais),
+}));
+vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: () => s.leads }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => s.titulosDoLead }));
+vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2026, 11, 1, 15, 0)), useFrozenWhileIdle: (n) => n }));
+// O dublê de cada janela, no vi.hoisted: o vi.mock sobe para o topo do arquivo
+// e só enxerga o que também subiu.
+const { janela } = vi.hoisted(() => ({
+  janela: (nome) => async () => {
+    const { createElement } = await import('react');
+    return (p) => {
+      s.modal = { nome, props: p };
+      return createElement('div', { role: 'dialog', 'data-modal': nome },
+        createElement('button', { type: 'button', onClick: p.onDone }, 'gravou'),
+        createElement('button', { type: 'button', onClick: p.onClose }, 'fechar'));
+    };
+  },
+}));
+vi.mock('../../modals/ReceberTitulosModal.jsx', async () => ({ ReceberTitulosModal: await janela('receber')() }));
+vi.mock('../../modals/CancelarTituloModal.jsx', async () => ({ CancelarTituloModal: await janela('cancelar')() }));
+vi.mock('../../modals/TrocarVencimentoModal.jsx', async () => ({ TrocarVencimentoModal: await janela('trocar')() }));
+vi.mock('../../modals/RenegociarModal.jsx', async () => ({ RenegociarModal: await janela('renegociar')() }));
+vi.mock('../../modals/NovaCobrancaModal.jsx', async () => ({ NovaCobrancaModal: await janela('nova')() }));
+
+const hooks = await import('../../hooks/useTitulosFinanceiro.js');
+const { ToastContext } = await import('../../contexts/ToastContext.jsx');
+const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
+const { GeneralConfigContext } = await import('../../contexts/GeneralConfigContext.jsx');
+const { FinanceiroView } = await import('../../views/financeiro/FinanceiroView.jsx');
+
+const HOJE = '2026-12-01';
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const PERFIL = { openProfile: () => {}, leadHref: (id) => `/acad/ficha/${id}`, from: 'financeiro' };
+const CONTRATOS = [
+  { id: 'k1', leadId: 'l1', planName: 'Clube+ Flow', consultantId: 'u1', consultantName: 'Ana Souza' },
+  { id: 'k2', leadId: 'l2', planName: 'Clube+ Start', consultantId: 'u2', consultantName: 'Bruno Lima' },
+];
+const USERS = [{ id: 'u1', name: 'Ana Souza', role: 'consultant' }, { id: 'u2', name: 'Bruno Lima', role: 'consultant' }];
+const GESTOR = { id: 'g', name: 'Johnny', role: 'admin', tenantId: 'acad', tenantModules: ['faltosos'] };
+const t1 = { id: 't1', leadId: 'l1', contratoId: 'k1', rotulo: '3 de 10', ordem: 3, valorCentavos: 27390, vencimento: '2026-11-10', status: 'aberto' };
+const t2 = { id: 't2', leadId: 'l2', contratoId: 'k2', rotulo: '5 de 10', ordem: 5, valorCentavos: 12088, vencimento: '2026-11-15', status: 'aberto' };
+const t3 = { id: 't3', leadId: 'l3', contratoId: null, rotulo: 'Avulsa', ordem: 1, descricao: 'Reavaliação física', criadoPorId: 'u1', criadoPorNome: 'Ana Souza', valorCentavos: 6900, vencimento: '2026-11-20', status: 'aberto' };
+const a1 = { id: 'a1', leadId: 'l1', contratoId: 'k1', rotulo: '4 de 10', ordem: 4, valorCentavos: 27390, vencimento: '2026-12-10', status: 'aberto' };
+const a2 = { id: 'a2', leadId: 'l2', contratoId: 'k2', rotulo: '6 de 10', ordem: 6, valorCentavos: 12088, vencimento: '2026-12-03', status: 'aberto' };
+const pago = { id: 'p1', leadId: 'l1', contratoId: 'k1', rotulo: '2 de 10', status: 'pago', valorCentavos: 27390, recebimento: { valorCentavos: 27390, forma: 'Pix', data: HOJE, porNome: 'Ana Souza' } };
+
+let root = null;
+const onAba = vi.fn();
+const arvore = (url, props) => h(MemoryRouter, { initialEntries: [url] },
+  h(ToastContext.Provider, { value: toast }, h(LeadProfileContext.Provider, { value: PERFIL }, h(GeneralConfigContext.Provider, { value: { contratos: CONTRATOS } },
+    h(FinanceiroView, { db: {}, appUser: GESTOR, usersList: USERS, listenersActive: true, aba: null, onAba, ...props })))));
+async function montar(url = '/acad/financeiro', props = {}) {
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => { root.render(arvore(url, props)); });
+  return (novas = {}) => act(async () => { root.render(arvore(url, { ...props, ...novas })); });
+}
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null; document.body.innerHTML = ''; vi.clearAllMocks();
+  Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 }, titulosDoLead: null, erro: false, modal: null });
+});
+Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 } });
+s.leads = new Map([['l1', { id: 'l1', name: 'Carla Menezes', whatsapp: '51999990001' }], ['l2', { id: 'l2', name: 'Diego Ramos' }], ['l3', { id: 'l3', name: 'Paula Teixeira' }]]);
+
+const texto = () => document.body.textContent;
+const agora = () => document.body.querySelector('section[aria-label^="Agora"]');
+const botao = (inicio, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(inicio)) || null;
+const clicar = async (el) => { await act(async () => { el.click(); }); };
+const esperar = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); };
+const aba = (nome) => [...document.body.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith(nome));
+const mousedown = async (el) => { await act(async () => { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }); };
+
+describe('tela Financeiro', () => {
+  it('mostra o cabeçalho, a faixa da academia e a fila', async () => {
+    await montar();
+    expect(texto()).toContain('Quem deve, o que vence e o que entrou.');
+    expect(texto()).toContain('R$ 4.892,05');
+    expect(texto()).toContain('412 parcelas');
+    expect(texto()).toContain('R$ 463,78');
+    expect(texto()).toContain('3 clientes');
+    expect(texto()).toContain('R$ 273,90');
+    expect(agora().textContent).toContain('Carla Menezes');
+    expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ active: true, versao: 0 });
+  });
+
+  it('a soma que falhou mostra traço, e a lista que falhou avisa', async () => {
+    s.totais = { erro: true };
+    s.erro = true;
+    await montar();
+    expect(texto()).toContain('—');
+    expect(document.body.querySelector('[role="alert"]').textContent).toContain('Não deu para ler as parcelas.');
+  });
+
+  it('com o Consultor escolhido, fila e números são só dele, e a soma do servidor não é pedida', async () => {
+    await montar('/acad/financeiro?resp=u2');
+    expect(agora().textContent).toContain('Diego Ramos');
+    expect(texto()).not.toContain('Carla Menezes');
+    expect(texto()).toContain('R$ 120,88');
+    expect(texto()).toContain('1 parcela, esta semana');
+    expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ active: false });
+  });
+
+  it('com o Consultor escolhido e os contratos ainda chegando, a fila espera em vez de sumir', async () => {
+    const rerender = await montar('/acad/financeiro?resp=u2', { contratosProntos: false });
+    expect(texto()).toContain('Carregando a fila…');
+    expect(texto()).not.toContain('Ninguém em atraso.');
+    await rerender({ contratosProntos: true });
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
+  it('sem Consultor escolhido, a fila não espera os contratos', async () => {
+    await montar('/acad/financeiro', { contratosProntos: false });
+    expect(agora().textContent).toContain('Carla Menezes');
+  });
+
+  it('a avulsa conta para quem a criou', async () => {
+    await montar('/acad/financeiro?resp=u1');
+    expect(texto()).toContain('Paula Teixeira');
+    expect(texto()).not.toContain('Diego Ramos');
+  });
+
+  it('trocar de aba leva a query, e a Cobrar é o endereço curto', async () => {
+    await montar('/acad/financeiro?resp=u2');
+    await mousedown(aba('A receber'));
+    expect(onAba).toHaveBeenLastCalledWith('a-receber', '?resp=u2');
+    await act(async () => { root.unmount(); });
+    await montar('/acad/financeiro/caixa', { aba: 'caixa' });
+    await mousedown(aba('Cobrar'));
+    expect(onAba).toHaveBeenLastCalledWith(null, '');
+  });
+
+  it('o Agora escolhido pelo Pular continua depois de ir a A receber e voltar', async () => {
+    const rerender = await montar();
+    await clicar(botao('Pular', agora()));
+    expect(agora().textContent).toContain('Diego Ramos');
+    await rerender({ aba: 'a-receber' });
+    expect(agora().closest('[role="tabpanel"]').hidden).toBe(true);
+    await rerender({ aba: null });
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
+  it('o Receber do Agora abre com as em aberto do contrato, e gravar relê a soma', async () => {
+    const outra = { ...a1 };
+    s.titulosDoLead = [t1, outra, pago, { ...t3, leadId: 'l1' }];
+    await montar();
+    await clicar(botao('Receber', agora()));
+    expect(s.modal.nome).toBe('receber');
+    expect(s.modal.props.titulo.id).toBe('t1');
+    expect(s.modal.props.marcados).toEqual(['t1']);
+    expect(s.modal.props.titulos.map((t) => t.id)).toEqual(['t1', 'a1']);
+    expect(s.modal.props.contrato.id).toBe('k1');
+    await clicar(botao('gravou'));
+    expect(document.body.querySelector('[data-modal]')).toBeNull();
+    expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ versao: 1 });
+  });
+
+  it('a parcela da ação que não existe mais fecha a ação e avisa', async () => {
+    s.titulosDoLead = [a1];
+    await montar();
+    await clicar(botao('Receber', agora()));
+    expect(document.body.querySelector('[data-modal]')).toBeNull();
+    expect(toast.info).toHaveBeenCalledWith('Essa parcela mudou. A lista já foi atualizada.');
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    s.titulosDoLead = [t1, a1];
+    await clicar(botao('Receber', agora()));
+    expect(s.modal.nome).toBe('receber');
+  });
+
+  it('depois de recebido, o item sai da fila e o próximo vira o Agora', async () => {
+    const rerender = await montar();
+    s.vencidas = [t2, t3];
+    await rerender();
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
+  it('Nova cobrança abre a janela sem cliente, com os contratos', async () => {
+    await montar();
+    // No jsdom o click não leva o foco ao botão; quem usa o mouse ou o teclado leva.
+    botao('Nova cobrança').focus();
+    await clicar(botao('Nova cobrança'));
+    expect(s.modal.nome).toBe('nova');
+    expect(s.modal.props.lead).toBeNull();
+    expect(s.modal.props.contratos).toBe(CONTRATOS);
+    await clicar(botao('fechar'));
+    await esperar();
+    expect(document.activeElement).toBe(botao('Nova cobrança'));
+    expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ versao: 0 });
+  });
+
+  it('o Caixa de outro dia lê aquele dia', async () => {
+    s.pagos['2026-11-30'] = [{ ...pago, id: 'p9', recebimento: { ...pago.recebimento, data: '2026-11-30' } }];
+    await montar('/acad/financeiro/caixa?dia=2026-11-30', { aba: 'caixa' });
+    const chamadas = hooks.useTitulosPagosNoDia.mock.calls.map((c) => c[0]);
+    expect(chamadas.some((c) => c.dia === '2026-11-30' && c.active === true)).toBe(true);
+    expect(texto()).toContain('30/11/2026');
+  });
+});
