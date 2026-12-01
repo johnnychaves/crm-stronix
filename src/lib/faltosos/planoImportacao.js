@@ -78,7 +78,7 @@ export function textoDaVolta({ voltouEm = null, voltouEntre = null } = {}) {
 
 // Comparação de valores gravados: null e ausente contam igual, Timestamp e
 // Date pelo instante.
-function iguais(a, b) {
+export function iguais(a, b) {
   if (a === b) return true;
   if (a == null || b == null) return a == null && b == null;
   if (typeof a.toMillis === 'function' && typeof b.toMillis === 'function') return a.toMillis() === b.toMillis();
@@ -150,7 +150,7 @@ export function fecharComoVolta(atual, { voltouEm, voltouEntre }, ultimaPresenca
   };
 }
 
-function fecharComoEncerrado(atual, importacaoId) {
+export function fecharComoEncerrado(atual, importacaoId) {
   return {
     ...atual,
     status: STATUS.ENCERRADO,
@@ -173,7 +173,7 @@ function fecharComoEncerrado(atual, importacaoId) {
 // - Urgente: uma tarefa por período, mesmo depois do último marco. A pendente
 //   ganha o selo; se a do período já foi fechada sem ser urgente, nasce outra.
 //   O selo nunca sai de uma tarefa: é ele que guarda o "uma vez por período".
-function tarefaDoPeriodo({ tarefa, inicioFalta, marcoNovo, urgente, marcoDoUrgente, hojeDia, importacaoId }) {
+export function tarefaDoPeriodo({ tarefa, inicioFalta, marcoNovo, urgente, marcoDoUrgente, hojeDia, importacaoId }) {
   const nova = (marco, urg) => ({
     marco, urgente: urg, status: TAREFA.PENDENTE, inicioFalta, criadaEm: hojeDia, importacaoId,
     feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
