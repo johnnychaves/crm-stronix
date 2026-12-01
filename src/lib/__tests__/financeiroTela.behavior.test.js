@@ -172,6 +172,18 @@ describe('tela Financeiro', () => {
     expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ versao: 1 });
   });
 
+  it('a parcela da ação que não existe mais fecha a ação e avisa', async () => {
+    s.titulosDoLead = [a1];
+    await montar();
+    await clicar(botao('Receber', agora()));
+    expect(document.body.querySelector('[data-modal]')).toBeNull();
+    expect(toast.info).toHaveBeenCalledWith('Essa parcela mudou. A lista já foi atualizada.');
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    s.titulosDoLead = [t1, a1];
+    await clicar(botao('Receber', agora()));
+    expect(s.modal.nome).toBe('receber');
+  });
+
   it('depois de recebido, o item sai da fila e o próximo vira o Agora', async () => {
     const rerender = await montar();
     s.vencidas = [t2, t3];
