@@ -6,7 +6,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { textoDoRecebimento, textoDoEstorno, tituloLegivel } from '../financeiro/titulos.js';
-import { agruparPorVencimento, caixaDoDia, fraseDoItem, itensDaFila, mensagemDeCobranca } from '../financeiro/cobranca.js';
+import {
+  agruparPorVencimento, caixaDoDia, comNomeNaTela, descontoDaRenegociacao, fraseDoItem, itensDaFila, mensagemDeCobranca,
+  parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento, textoDaCobranca,
+  textoDaRenegociacao, textoDaTrocaDeVencimento, vezesTexto,
+} from '../financeiro/cobranca.js';
 
 describe('o nome do título na frase', () => {
   it('só o rótulo numerado ganha "parcela"', () => {
@@ -144,5 +148,114 @@ describe('o caixa do dia', () => {
 
   it('dia vazio', () => {
     expect(caixaDoDia([])).toEqual({ totalCentavos: 0, porForma: [], porPessoa: [], recebimentos: [] });
+  });
+});
+
+describe('trocar vencimento', () => {
+  const titulo = { status: 'aberto', vencimento: '2026-11-10' };
+  const ok = { titulo, para: '2026-12-10', motivo: 'Recebe dia 10', hoje: HOJE };
+
+  it('o que falta, na ordem', () => {
+    expect(problemaTrocaVencimento({ ...ok, titulo: { ...titulo, status: 'pago' } })).toBe('Essa parcela não está mais em aberto.');
+    expect(problemaTrocaVencimento({ ...ok, para: '' })).toBe('Escolha o novo vencimento.');
+    expect(problemaTrocaVencimento({ ...ok, para: '2026-11-30' })).toBe('O novo vencimento é hoje ou depois.');
+    expect(problemaTrocaVencimento({ ...ok, titulo: { ...titulo, vencimento: '2026-12-10' } })).toBe('O novo vencimento é igual ao atual.');
+    expect(problemaTrocaVencimento({ ...ok, motivo: '  ' })).toBe('Escreva o motivo.');
+    expect(problemaTrocaVencimento({ ...ok, motivo: 'x'.repeat(201) })).toBe('O motivo vai até 200 caracteres.');
+    expect(problemaTrocaVencimento(ok)).toBe('');
+    expect(problemaTrocaVencimento({ ...ok, para: HOJE })).toBe('');
+  });
+
+  it('o texto da linha do tempo', () => {
+    expect(textoDaTrocaDeVencimento({ titulo: { contratoId: 'k1', rotulo: '3 de 10' }, de: '2026-11-10', para: '2026-12-10', motivo: 'Cliente recebe o salário dia 10.' }))
+      .toBe('Vencimento da parcela 3 de 10 trocado de 10/11 para 10/12. Motivo: Cliente recebe o salário dia 10.');
+    expect(textoDaTrocaDeVencimento({ titulo: { contratoId: null, rotulo: 'Avulsa', descricao: 'Reavaliação física' }, de: '2026-11-20', para: '2026-12-05', motivo: 'Pediu' }))
+      .toBe('Vencimento de Reavaliação física trocado de 20/11 para 05/12. Motivo: Pediu.');
+    expect(textoDaTrocaDeVencimento({ titulo: { contratoId: 'k1', rotulo: 'Entrada' }, de: '2026-09-05', para: '2026-12-10', motivo: 'x' }))
+      .toBe('Vencimento de Entrada trocado de 05/09 para 10/12. Motivo: x.');
+  });
+});
+
+describe('renegociar', () => {
+  const r5 = { id: 'r5', contratoId: 'k1', status: 'aberto', valorCentavos: 12088, vencimento: '2026-11-15' };
+  const r6 = { id: 'r6', contratoId: 'k1', status: 'aberto', valorCentavos: 12088, vencimento: '2026-12-15' };
+  const ok = { titulos: [r5, r6], totalCentavos: 24176, vezes: 3, primeiroVencimento: '2026-12-05', motivo: 'Desemprego', hoje: HOJE };
+
+  it('o que falta, na ordem', () => {
+    expect(problemaRenegociacao({ ...ok, titulos: [] })).toBe('Marque ao menos uma parcela.');
+    expect(problemaRenegociacao({ ...ok, titulos: [r5, r5] })).toBe('Uma parcela foi marcada duas vezes.');
+    expect(problemaRenegociacao({ ...ok, titulos: [r5, { ...r6, status: 'pago' }] })).toBe('Só parcelas em aberto entram na renegociação.');
+    expect(problemaRenegociacao({ ...ok, titulos: [r5, { ...r6, contratoId: 'k2' }] })).toBe('As parcelas precisam ser do mesmo contrato.');
+    expect(problemaRenegociacao({ ...ok, titulos: [{ ...r5, contratoId: null }] })).toBe('As parcelas precisam ser do mesmo contrato.');
+    const muitas = Array.from({ length: 25 }, (_, i) => ({ ...r5, id: `m${i}` }));
+    expect(problemaRenegociacao({ ...ok, titulos: muitas })).toBe('Marque no máximo 24 parcelas.');
+    expect(problemaRenegociacao({ ...ok, totalCentavos: null })).toBe('Informe o novo total.');
+    expect(problemaRenegociacao({ ...ok, totalCentavos: 0 })).toBe('Informe o novo total.');
+    expect(problemaRenegociacao({ ...ok, vezes: 25 })).toBe('Escolha de 1 a 24 parcelas.');
+    expect(problemaRenegociacao({ ...ok, totalCentavos: 2, vezes: 3 })).toBe('Cada parcela precisa de pelo menos R$ 0,01.');
+    expect(problemaRenegociacao({ ...ok, primeiroVencimento: '' })).toBe('Escolha o primeiro vencimento.');
+    expect(problemaRenegociacao({ ...ok, primeiroVencimento: '2026-11-30' })).toBe('O primeiro vencimento é hoje ou depois.');
+    expect(problemaRenegociacao({ ...ok, motivo: '' })).toBe('Escreva o motivo.');
+    expect(problemaRenegociacao({ ...ok, motivo: 'x'.repeat(201) })).toBe('O motivo vai até 200 caracteres.');
+    expect(problemaRenegociacao(ok)).toBe('');
+    // Juros e desconto valem: o total é livre.
+    expect(problemaRenegociacao({ ...ok, totalCentavos: 99999 })).toBe('');
+  });
+
+  it('as parcelas novas dividem como a venda, com o rótulo da renegociação', () => {
+    expect(parcelasDaRenegociacao({ totalCentavos: 24176, vezes: 3, primeiroVencimento: '2026-12-05' })).toEqual([
+      { ordem: 0, valorCentavos: 8060, vencimento: '2026-12-05', rotulo: 'Renegociação 1 de 3' },
+      { ordem: 1, valorCentavos: 8058, vencimento: '2027-01-05', rotulo: 'Renegociação 2 de 3' },
+      { ordem: 2, valorCentavos: 8058, vencimento: '2027-02-05', rotulo: 'Renegociação 3 de 3' },
+    ]);
+  });
+
+  it('o texto das vezes e o desconto', () => {
+    expect(vezesTexto(24000, 3)).toBe('3x de R$ 80,00');
+    expect(vezesTexto(24176, 3)).toBe('3x (R$ 80,60 e 2x de R$ 80,58)');
+    expect(vezesTexto(10000, 1)).toBe('1x de R$ 100,00');
+    expect(descontoDaRenegociacao([r5, r6], 20000)).toBe(4176);
+    expect(descontoDaRenegociacao([r5, r6], 30000)).toBe(0);
+  });
+
+  it('o texto da linha do tempo', () => {
+    expect(textoDaRenegociacao({ titulos: [r5, r6], totalCentavos: 24176, vezes: 3, primeiroVencimento: '2026-12-05', motivo: 'Ficou desempregado em novembro' }))
+      .toBe('Renegociação de 2 parcelas (R$ 241,76) em 3x (R$ 80,60 e 2x de R$ 80,58), a primeira em 05/12. Motivo: Ficou desempregado em novembro.');
+    expect(textoDaRenegociacao({ titulos: [r5], totalCentavos: 10000, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Acordo.' }))
+      .toBe('Renegociação de 1 parcela (R$ 120,88) em 1x de R$ 100,00, vencendo em 05/12. Motivo: Acordo.');
+  });
+});
+
+describe('nova cobrança', () => {
+  const ok = { leadId: 'l1', contratoId: null, descricao: 'Reavaliação física', rotulo: '', valorCentavos: 6900, vencimento: HOJE };
+
+  it('o que falta, na ordem', () => {
+    expect(problemaNovaCobranca({ ...ok, leadId: null })).toBe('Escolha o cliente.');
+    expect(problemaNovaCobranca({ ...ok, contratoId: undefined })).toBe('Escolha de qual contrato é a cobrança.');
+    expect(problemaNovaCobranca({ ...ok, descricao: ' ' })).toBe('Escreva a descrição.');
+    expect(problemaNovaCobranca({ ...ok, descricao: 'x'.repeat(81) })).toBe('A descrição vai até 80 caracteres.');
+    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: '' })).toBe('Escreva o rótulo.');
+    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: 'x'.repeat(41) })).toBe('O rótulo vai até 40 caracteres.');
+    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: 'x'.repeat(81), rotulo: 'Diferença' })).toBe('A descrição vai até 80 caracteres.');
+    expect(problemaNovaCobranca({ ...ok, valorCentavos: null })).toBe('Informe o valor.');
+    expect(problemaNovaCobranca({ ...ok, valorCentavos: 0 })).toBe('Informe o valor.');
+    expect(problemaNovaCobranca({ ...ok, vencimento: '' })).toBe('Escolha o vencimento.');
+    expect(problemaNovaCobranca(ok)).toBe('');
+    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: 'Diferença' })).toBe('');
+  });
+
+  it('o texto da linha do tempo', () => {
+    expect(textoDaCobranca({ contratoId: null, descricao: 'Reavaliação física', rotulo: 'Avulsa', valorCentavos: 6900, vencimento: '2026-12-01' }))
+      .toBe('Cobrança lançada: Reavaliação física, R$ 69,00, vence 01/12.');
+    expect(textoDaCobranca({ contratoId: 'k1', rotulo: 'Diferença', valorCentavos: 5000, vencimento: '2026-12-10' }))
+      .toBe('Cobrança lançada: Diferença, R$ 50,00, vence 10/12.');
+    expect(textoDaCobranca({ contratoId: 'k1', rotulo: 'Diferença', descricao: 'Ajuste do plano', valorCentavos: 5000, vencimento: '2026-12-10' }))
+      .toBe('Cobrança lançada: Diferença (Ajuste do plano), R$ 50,00, vence 10/12.');
+  });
+
+  it('na tela, a avulsa mostra a descrição no lugar do rótulo', () => {
+    expect(comNomeNaTela({ id: 'a', contratoId: null, rotulo: 'Avulsa', descricao: 'Camiseta' }).rotulo).toBe('Camiseta');
+    const doContrato = { id: 'b', contratoId: 'k1', rotulo: '2 de 10' };
+    expect(comNomeNaTela(doContrato)).toBe(doContrato);
   });
 });

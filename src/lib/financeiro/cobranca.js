@@ -154,3 +154,102 @@ export function caixaDoDia(titulosPagos) {
     recebimentos,
   };
 }
+
+// ---- As três janelas ----
+// Cada `problema*` devolve o texto do que falta, ou '' quando dá para gravar.
+// A gravação (titulosWrites.js) confere de novo.
+
+const MOTIVO_MAX = 200;
+const problemaDoMotivo = (motivo) => {
+  const m = String(motivo || '').trim();
+  if (!m) return 'Escreva o motivo.';
+  if (m.length > MOTIVO_MAX) return `O motivo vai até ${MOTIVO_MAX} caracteres.`;
+  return '';
+};
+
+export function problemaTrocaVencimento({ titulo, para, motivo, hoje }) {
+  if (titulo?.status !== STATUS_TITULO.ABERTO) return 'Essa parcela não está mais em aberto.';
+  if (!ISO_RE.test(para || '')) return 'Escolha o novo vencimento.';
+  if (para < hoje) return 'O novo vencimento é hoje ou depois.';
+  if (para === titulo.vencimento) return 'O novo vencimento é igual ao atual.';
+  return problemaDoMotivo(motivo);
+}
+
+export const RENEGOCIACAO_MAX = 24;
+
+export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje }) {
+  const lista = titulos || [];
+  if (!lista.length) return 'Marque ao menos uma parcela.';
+  if (new Set(lista.map((t) => t.id)).size !== lista.length) return 'Uma parcela foi marcada duas vezes.';
+  if (lista.some((t) => t.status !== STATUS_TITULO.ABERTO)) return 'Só parcelas em aberto entram na renegociação.';
+  const contratoId = lista[0].contratoId;
+  if (!contratoId || lista.some((t) => t.contratoId !== contratoId)) return 'As parcelas precisam ser do mesmo contrato.';
+  if (lista.length > RENEGOCIACAO_MAX) return `Marque no máximo ${RENEGOCIACAO_MAX} parcelas.`;
+  if (!Number.isInteger(totalCentavos) || totalCentavos <= 0) return 'Informe o novo total.';
+  if (!(Number.isInteger(vezes) && vezes >= 1 && vezes <= RENEGOCIACAO_MAX)) return `Escolha de 1 a ${RENEGOCIACAO_MAX} parcelas.`;
+  if (totalCentavos < vezes) return 'Cada parcela precisa de pelo menos R$ 0,01.';
+  if (!ISO_RE.test(primeiroVencimento || '')) return 'Escolha o primeiro vencimento.';
+  if (primeiroVencimento < hoje) return 'O primeiro vencimento é hoje ou depois.';
+  return problemaDoMotivo(motivo);
+}
+
+// `contratoId` undefined: ainda não escolheu; null: avulsa.
+export function problemaNovaCobranca({ leadId, contratoId, descricao, rotulo, valorCentavos, vencimento }) {
+  if (!leadId) return 'Escolha o cliente.';
+  if (contratoId === undefined) return 'Escolha de qual contrato é a cobrança.';
+  const desc = String(descricao || '').trim();
+  if (contratoId === null && !desc) return 'Escreva a descrição.';
+  if (contratoId) {
+    const r = String(rotulo || '').trim();
+    if (!r) return 'Escreva o rótulo.';
+    if (r.length > 40) return 'O rótulo vai até 40 caracteres.';
+  }
+  if (desc.length > 80) return 'A descrição vai até 80 caracteres.';
+  if (!Number.isInteger(valorCentavos) || valorCentavos <= 0) return 'Informe o valor.';
+  if (!ISO_RE.test(vencimento || '')) return 'Escolha o vencimento.';
+  return '';
+}
+
+// ---- Renegociação ----
+
+// As parcelas novas: a divisão da venda (gerarParcelas: partes iguais, o resto
+// dos centavos na primeira, um mês entre elas), com o rótulo "Renegociação 1 de 3".
+export function parcelasDaRenegociacao({ totalCentavos, vezes, primeiroVencimento }) {
+  const parcelas = gerarParcelas({ totalCentavos, vezes, primeiroVencimento });
+  return parcelas.map((p) => ({ ...p, rotulo: `Renegociação ${p.ordem + 1} de ${parcelas.length}` }));
+}
+
+// "3x de R$ 80,00", ou "3x (R$ 80,60 e 2x de R$ 80,58)" quando a primeira leva
+// o resto dos centavos (decisão 4 do plano).
+export function vezesTexto(totalCentavos, vezes) {
+  // A data não entra no texto; gerarParcelas só precisa de uma.
+  const p = gerarParcelas({ totalCentavos, vezes, primeiroVencimento: '2000-01-01' });
+  if (p.length === 1 || p[0].valorCentavos === p[1].valorCentavos) return `${p.length}x de ${brl(p[0].valorCentavos)}`;
+  return `${p.length}x (${brl(p[0].valorCentavos)} e ${p.length - 1}x de ${brl(p[1].valorCentavos)})`;
+}
+
+export const descontoDaRenegociacao = (titulos, totalCentavos) => Math.max(0, somaDosTitulos(titulos) - (Number(totalCentavos) || 0));
+
+// ---- Textos da linha do tempo (tipo `financeiro`, balde Contrato) ----
+
+const nomeDaCobranca = (t) => (t?.contratoId ? t.rotulo : t?.descricao || t?.rotulo || '');
+
+export function textoDaTrocaDeVencimento({ titulo, de, para, motivo }) {
+  const alvo = titulo?.contratoId && /^\d+ de \d+$/.test(titulo.rotulo || '') ? `da parcela ${titulo.rotulo}` : `de ${nomeDaCobranca(titulo)}`;
+  return `Vencimento ${alvo} trocado de ${ddmm(de)} para ${ddmm(para)}. Motivo: ${motivoLimpo(motivo)}.`;
+}
+
+export function textoDaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo }) {
+  const n = (titulos || []).length;
+  const quando = vezes === 1 ? 'vencendo' : 'a primeira';
+  return `Renegociação de ${plural(n, 'parcela', 'parcelas')} (${brl(somaDosTitulos(titulos))}) em ${vezesTexto(totalCentavos, vezes)}, ${quando} em ${ddmm(primeiroVencimento)}. Motivo: ${motivoLimpo(motivo)}.`;
+}
+
+export function textoDaCobranca({ contratoId, descricao, rotulo, valorCentavos, vencimento }) {
+  const nome = contratoId ? (descricao ? `${rotulo} (${descricao})` : rotulo) : descricao;
+  return `Cobrança lançada: ${nome}, ${brl(valorCentavos)}, vence ${ddmm(vencimento)}.`;
+}
+
+// O título como a tela mostra: na avulsa, a descrição no lugar do rótulo
+// "Avulsa". Só para a tela; a gravação relê o documento.
+export const comNomeNaTela = (t) => (t?.contratoId || !t?.descricao ? t : { ...t, rotulo: t.descricao });
