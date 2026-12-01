@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta } from '../_catracaPresenca.js';
+import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta, mesclarResumo, resumoDosDocs } from '../_catracaPresenca.js';
 
 const HOJE = '2026-11-30';
 const p = (extra = {}) => ({ idCliente: 7, dia: '2026-11-29', hora: '07:04', ...extra });
@@ -114,5 +114,63 @@ describe('linhaDaVolta', () => {
       voltouEm: '2026-11-20', voltouEntre: null, inicioFalta: '2026-11-14', importacaoId: null, via: 'catraca',
       consultantName: null, actorId: null, actorAuthUid: null, leadConsultantId: 'c1', leadConsultantAuthUid: 'u1', createdAt: 'CARIMBO',
     });
+  });
+});
+
+describe('mesclarResumo', () => {
+  const pas = (dia, hora = '07:00') => ({ dia, hora });
+
+  it('sem resumo, nasce do dia da passagem', () => {
+    expect(mesclarResumo(null, [pas('2026-11-29', '07:04')])).toEqual({
+      resumo: { ultimoDia: '2026-11-29', ultimaHora: '07:04', dias: ['2026-11-29'] }, mudou: true,
+    });
+  });
+
+  it('dia novo vira o último e entra na lista', () => {
+    const atual = { ultimoDia: '2026-11-29', ultimaHora: '07:04', dias: ['2026-11-29'] };
+    expect(mesclarResumo(atual, [pas('2026-11-30', '18:40')]).resumo)
+      .toEqual({ ultimoDia: '2026-11-30', ultimaHora: '18:40', dias: ['2026-11-29', '2026-11-30'] });
+  });
+
+  it('hora mais cedo no último dia troca a hora; mais tarde não muda nada', () => {
+    const atual = { ultimoDia: '2026-11-30', ultimaHora: '18:40', dias: ['2026-11-30'] };
+    expect(mesclarResumo(atual, [pas('2026-11-30', '06:10')]).resumo.ultimaHora).toBe('06:10');
+    expect(mesclarResumo(atual, [pas('2026-11-30', '20:00')])).toEqual({ resumo: atual, mudou: false });
+  });
+
+  it('dia velho entra na lista sem trocar o último dia', () => {
+    const atual = { ultimoDia: '2026-11-30', ultimaHora: '18:40', dias: ['2026-11-30'] };
+    expect(mesclarResumo(atual, [pas('2026-11-20')]).resumo)
+      .toEqual({ ultimoDia: '2026-11-30', ultimaHora: '18:40', dias: ['2026-11-20', '2026-11-30'] });
+  });
+
+  it('corta os dias com mais de 34 dias antes do último', () => {
+    const atual = { ultimoDia: '2026-11-01', ultimaHora: '07:00', dias: ['2026-10-01', '2026-11-01'] };
+    expect(mesclarResumo(atual, [pas('2026-12-05')]).resumo.dias).toEqual(['2026-11-01', '2026-12-05']);
+    expect(mesclarResumo(null, [pas('2026-12-05'), pas('2026-10-31')]).resumo.dias).toEqual(['2026-12-05']);
+  });
+
+  it('reenviar as mesmas passagens não muda', () => {
+    const { resumo } = mesclarResumo(null, [pas('2026-11-29'), pas('2026-11-30')]);
+    expect(mesclarResumo(resumo, [pas('2026-11-29'), pas('2026-11-30')]).mudou).toBe(false);
+  });
+
+  it('resumo quebrado é tratado como ausente', () => {
+    expect(mesclarResumo({ ultimoDia: 'x', dias: 'y' }, [pas('2026-11-29')]).resumo)
+      .toEqual({ ultimoDia: '2026-11-29', ultimaHora: '07:00', dias: ['2026-11-29'] });
+  });
+});
+
+describe('resumoDosDocs', () => {
+  it('junta os dias de vários meses, com a hora menor de cada dia', () => {
+    const docs = [
+      { dias: { '2026-11-29': { hora: '09:00' }, '2026-11-30': { hora: '18:40' } } },
+      { dias: { '2026-12-01': { hora: '07:10' } } },
+    ];
+    expect(resumoDosDocs(docs)).toEqual({ ultimoDia: '2026-12-01', ultimaHora: '07:10', dias: ['2026-11-29', '2026-11-30', '2026-12-01'] });
+  });
+
+  it('sem dia válido, devolve null', () => {
+    expect(resumoDosDocs([{ dias: {} }, { dias: { lixo: { hora: '07:00' } } }])).toBeNull();
   });
 });

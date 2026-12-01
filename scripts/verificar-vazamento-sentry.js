@@ -265,7 +265,7 @@ async function rodarRodada(variante) {
   });
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-  const corpoMatch = { action: 'match', tenant: TENANT, phones: [TEL_BODY], cpf: CPF_AVALIACAO, birthDate: NASC_BODY, marca: CORPO_MARCA };
+  const corpoMatch = { action: 'match', tenant: TENANT, phones: [TEL_BODY], cpf: CPF_AVALIACAO, titularCpf: CPF_AVALIACAO, birthDate: NASC_BODY, marca: CORPO_MARCA };
   const headersPadrao = { 'x-stronizap-key': CHAVE, 'x-catraca-key': CHAVE_CATRACA, 'content-type': 'application/json', 'user-agent': 'verificar-vazamento-sentry' };
   // R2 a R4 lançam direto no handler (formato "handler"): é o único jeito de
   // telefone(s) e chave estarem na pilha para a variável local vazar. R1

@@ -168,11 +168,13 @@ export const tituloLegivel = (rotulo) => { const n = nomeDoTitulo(rotulo); retur
 
 // A linha do tempo do recebimento: "Parcela 2 de 10 recebida: R$ 273,90 no
 // Pix." No parcial, diz o restante e o vencimento dele.
-export function textoDoRecebimento({ rotulo, valorCentavos, forma, vezesCartao, restanteCentavos = 0, vencimentoRestante = null }) {
+export function textoDoRecebimento({ rotulo, valorCentavos, forma, vezesCartao, bandeira = null, restanteCentavos = 0, vencimentoRestante = null }) {
   const sujeito = `${tituloLegivel(rotulo)} ${rotulo === 'Restante' ? 'recebido' : 'recebida'}`;
-  const vezes = forma === CREDITO && vezesCartao > 1 ? ` em ${vezesCartao}x` : '';
   const resto = restanteCentavos > 0 ? ` Ficou um restante de ${brl(restanteCentavos)}, vencendo em ${ddmmaaaa(vencimentoRestante)}.` : '';
-  return `${sujeito}: ${brl(valorCentavos)} ${COMO[forma] || `em ${forma}`}${vezes}.${resto}`;
+  const parcelado = forma === CREDITO && vezesCartao > 1;
+  // Com a bandeira: "no cartão de crédito Visa, 3x". Sem ela, o texto de sempre.
+  const como = bandeira ? `${COMO[forma] || `em ${forma}`} ${bandeira}${parcelado ? `, ${vezesCartao}x` : ''}` : `${COMO[forma] || `em ${forma}`}${parcelado ? ` em ${vezesCartao}x` : ''}`;
+  return `${sujeito}: ${brl(valorCentavos)} ${como}.${resto}`;
 }
 
 // A linha do tempo do recebimento desfeito pelo gestor.

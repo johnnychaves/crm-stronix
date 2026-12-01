@@ -352,6 +352,20 @@
 }
 .opt-in { animation: optIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
+/* A tela de recebimento (src/modals/ReceberTitulosModal.jsx): o que aparece ao
+   escolher cartão ou ligar o cartão de outra pessoa sobe e acende; o resumo do
+   fim entra por cima. Só o que acabou de montar anima. */
+@keyframes recebeEntra {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+.recebe-entra { animation: recebeEntra 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes recebeResumo {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+.recebe-resumo { animation: recebeResumo 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
 /* Fade do resumo colapsado. */
 @keyframes sumIn { from { opacity: 0; } to { opacity: 1; } }
 .sum-in { animation: sumIn 0.25s ease both; }
@@ -477,6 +491,8 @@
   .pop,
   .step-reveal,
   .opt-in,
+  .recebe-entra,
+  .recebe-resumo,
   .sum-in,
   .check-pop,
   .rise,

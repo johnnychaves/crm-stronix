@@ -1,8 +1,8 @@
 // Para onde vão os alunos do professor que sai (spec
 // 2026-11-26-cadastro-da-equipe, "Desligar"). Puro: a api/ (desligar) lê, como
 // já lê o carteira.js pelo _npsPublico. O equipeImports.test.js trava os imports.
-import { planModalityIds } from '../planos.js';
-import { planosDoProfessor } from '../professor/carteira.js';
+import { modalidadesDoContrato } from '../planos.js';
+import { modalidadesParaProfessor, planosDoProfessor } from '../professor/carteira.js';
 
 const ativo = (p) => !!p && p.ativo !== false;
 
@@ -39,7 +39,7 @@ export function modalidadeDoAluno({ contrato, planos, modalidades, professor }) 
   const mods = professor?.modalidadeIds || [];
   if (mods.length <= 1) return mods[0] ?? null;
   const plano = planosDoProfessor(planos, modalidades).find((p) => p.id === contrato?.planId);
-  const ids = planModalityIds(plano);
+  const ids = modalidadesParaProfessor(modalidadesDoContrato(contrato, plano), plano?.musculacaoIds);
   return mods.find((id) => ids.includes(id)) ?? mods[0];
 }
 

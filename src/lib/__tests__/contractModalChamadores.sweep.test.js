@@ -41,7 +41,7 @@ function blocoEquilibrado(t, ini) {
 // `comStrings` para conferir texto escrito, `limpo` (sem o texto das strings) para a estrutura.
 function corpoDoOnDone(fonte) {
   const sem = semComentarios(fonte);
-  const usos = [...sem.matchAll(/<ContractModal[\s>]/g)];
+  const usos = [...sem.matchAll(/<LancarContrato[\s>]/g)];
   expect(usos.length).toBe(1);
   const ini = sem.indexOf('onDone={', usos[0].index) + 'onDone='.length;
   const comStrings = compacta(blocoEquilibrado(sem, ini).conteudo);
@@ -89,7 +89,7 @@ function exigeFecharSoSeNaoAtrasado({ comStrings, limpo }, fechar, { soFechament
 }
 
 describe('a varredura aceita as formas corretas e recusa as erradas', () => {
-  const uso = (onDone) => `const a = 1;\n{/* <ContractModal> antigo, comentado */}\n<ContractModal lead={l} onClose={f} onDone=${onDone} />`;
+  const uso = (onDone) => `const a = 1;\n{/* <LancarContrato> antigo, comentado */}\n<LancarContrato lead={l} onClose={f} onDone=${onDone} />`;
   const CHAMADORES = [
     { nome: 'a ficha', fechar: 'setMatriculaOpen(false)', soFechamento: false },
     { nome: 'a Meta Diária', fechar: 'setMatriculaTarget(null)', soFechamento: false },
@@ -110,8 +110,8 @@ describe('a varredura aceita as formas corretas e recusa as erradas', () => {
       expect(() => confere(c, `{({stale}={}) => { if (!stale) ${f}; }}`)).not.toThrow();
     });
 
-    it('ignora um <ContractModal> dentro de comentário, de linha ou de bloco, em qualquer ponto do arquivo', () => {
-      const fonte = `// <ContractModal onDone={() => x()} />\n/* <ContractModal> */\n${uso(`{({ stale }) => { if (!stale) ${f}; }}`)}\n{/* <ContractModal onDone={() => y()} /> */}`;
+    it('ignora um <LancarContrato> dentro de comentário, de linha ou de bloco, em qualquer ponto do arquivo', () => {
+      const fonte = `// <LancarContrato onDone={() => x()} />\n/* <LancarContrato> */\n${uso(`{({ stale }) => { if (!stale) ${f}; }}`)}\n{/* <LancarContrato onDone={() => y()} /> */}`;
       expect(() => exigeFecharSoSeNaoAtrasado(corpoDoOnDone(fonte), f, { soFechamento: c.soFechamento })).not.toThrow();
     });
 
@@ -147,7 +147,7 @@ describe('a varredura aceita as formas corretas e recusa as erradas', () => {
   });
 });
 
-describe('os chamadores do ContractModal só fecham o modal quando o onDone não é atrasado', () => {
+describe('os chamadores do LancarContrato só fecham o modal quando o onDone não é atrasado', () => {
   it('a ficha (LeadProfileView)', () => {
     exigeFecharSoSeNaoAtrasado(corpoDoOnDone(ler('../../views/LeadProfileView.jsx')), 'setMatriculaOpen(false)');
   });
@@ -194,5 +194,30 @@ describe('os chamadores do ContractModal só fecham o modal quando o onDone não
     const chamadasDoLost = limpo.match(/(^|[^.\w])lostReload\(/g) || [];
     expect(chamadasDoLost).toHaveLength(1);
     expect(compacta(limpo)).toContain('const refreshLost = useCallback(() => { lostReload();');
+  });
+});
+
+// Os três chamadores abrem o componente fino `LancarContrato`, que escolhe entre a gaveta (com o
+// módulo Stronix 2.0) e o ContractModal de hoje (sem ele), com as MESMAS props. Nenhum chamador
+// pode voltar a importar um dos dois direto, senão contorna a escolha e o `onDone` em linha deixa
+// de valer para os dois.
+describe('os chamadores usam o componente que escolhe entre a gaveta e o modal', () => {
+  it.each([
+    ['a ficha', '../../views/LeadProfileView.jsx'],
+    ['a Meta Diária', '../../views/DailyGoalView.jsx'],
+    ['o Kanban', '../../views/KanbanView.jsx'],
+  ])('%s', (_nome, arquivo) => {
+    const fonte = semComentarios(ler(arquivo));
+    expect(fonte).toContain("import { LancarContrato } from '../modals/LancarContrato.jsx';");
+    expect((fonte.match(/<LancarContrato[\s>]/g) || []).length).toBe(1);
+    expect(fonte).not.toMatch(/<ContractModal[\s>]|<LancarContratoGaveta[\s>]/);
+    expect(fonte).not.toMatch(/import \{ ContractModal \}/);
+  });
+
+  it('o LancarContrato decide pelo módulo e passa as mesmas props aos dois', () => {
+    const fonte = compacta(semComentarios(ler('../../modals/LancarContrato.jsx')));
+    expect(fonte).toContain('hasModule(props.appUser?.tenantModules, MODULES.FALTOSOS)');
+    expect(fonte).toContain('<LancarContratoGaveta {...props} />');
+    expect(fonte).toContain('<ContractModal {...props} />');
   });
 });

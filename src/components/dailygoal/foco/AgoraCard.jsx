@@ -1,6 +1,9 @@
 import { forwardRef, Fragment, useEffect, useRef } from 'react';
 import { Calendar, Check, ChevronDown, Clock, ExternalLink, MessageCircle, Phone, SkipForward, X } from 'lucide-react';
-import { DAILY_GOAL_CATEGORIES as C, getLeadAppointmentDate } from '../../../lib/leads.js';
+import { DAILY_GOAL_CATEGORIES as C, getLeadAppointmentDate, isClientLead } from '../../../lib/leads.js';
+import { hojeEmBrasilia } from '../../../lib/faltosos/dias.js';
+import { visitorOf } from '../../../lib/visitante.js';
+import { PresencaFaixa } from '../PresencaFaixa.jsx';
 import { DG_CATEGORY_META } from '../../../lib/dailyGoal.js';
 import { followUpChannelOf } from '../../../lib/contactGoal.js';
 import { CATEGORY_ONE, zapProofText } from '../../../lib/metaFocoTexts.js';
@@ -181,6 +184,7 @@ export const AgoraCard = forwardRef(function AgoraCard(
               {note}
             </p>
           )}
+          <PresencaFaixa lead={lead} hojeDia={hojeEmBrasilia(now)} freepass={!isClientLead(lead) && Boolean(visitorOf(lead, now))} />
         </div>
       </div>
 

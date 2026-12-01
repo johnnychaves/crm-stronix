@@ -7,6 +7,7 @@ import { addDoc, collection, deleteDoc, doc, serverTimestamp, setDoc } from 'fir
 import { appId, CONFIG_GENERAL_ID, CONFIG_PATH, LEADS_PATH, PLANS_PATH } from './firebase.js';
 import { commitOpsInChunks } from './funnels.js';
 import { leadsWhere } from './settingsLeads.js';
+import { saveAdicional } from './adicionais.js';
 import { saveFreepassType } from './visitante.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
@@ -46,5 +47,12 @@ export const excluirContrato = (db, plano) => deleteDoc(doc(colecao(db, PLANS_PA
 export const gravarFreepass = (db, tipos, draft) => setDoc(
   doc(colecao(db, CONFIG_PATH), CONFIG_GENERAL_ID),
   { freepassTypes: saveFreepassType(tipos, draft), updatedAt: serverTimestamp() },
+  { merge: true },
+);
+
+// A lista inteira dos adicionais fica na configuração geral, como a dos freepass.
+export const gravarAdicional = (db, lista, draft) => setDoc(
+  doc(colecao(db, CONFIG_PATH), CONFIG_GENERAL_ID),
+  { adicionais: saveAdicional(lista, draft), updatedAt: serverTimestamp() },
   { merge: true },
 );

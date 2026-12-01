@@ -185,6 +185,8 @@ export function criarBanco() {
     // ou coleção, na consulta).
     depoisDeLer: (caminho, fn) => { depoisDaLeitura.set(caminho, fn); },
     ler: (caminho) => (docs.has(caminho) ? structuredClone(docs.get(caminho)) : undefined),
+    // Quantas gravações (set, set com merge ou update) caíram em `caminho`.
+    gravacoesEm: (caminho) => gravacoes.filter((g) => g.caminho === caminho).length,
     listar: (prefixo) => [...docs.keys()].filter((k) => k.startsWith(`${prefixo}/`)),
     limpar: () => { docs.clear(); gravacoes.length = 0; depoisDaLeitura.clear(); transacoes.abertas = 0; transacoes.maximo = 0; },
   };

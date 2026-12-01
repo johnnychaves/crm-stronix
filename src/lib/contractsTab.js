@@ -11,6 +11,7 @@ import {
 import { addDays, addMonths, calendarDaysBetween, daysBetween, getSafeDateOrNull, startOfLocalDay } from './dates.js';
 import { SEAM_KIND, computeSeam, contractVigencia, vigenciaRefDate } from './renewal.js';
 import { DEFAULT_RENEWAL_CHECKPOINTS } from './renewalGoal.js';
+import { adicionaisDoContrato } from './adicionais.js';
 
 const DAY_MS = 86400000;
 const fmtDia = (d) => {
@@ -266,6 +267,8 @@ export function contractFactsOf(contract, leadContracts, now = new Date(), thres
     id: contract?.id ?? null,
     shortId: shortContractId(contract?.id),
     planName: contract?.planName || null,
+    // Só informação: o valor e a média por mês já saem do total (value).
+    adicionais: adicionaisDoContrato(contract),
     months,
     start,
     plannedEnd,

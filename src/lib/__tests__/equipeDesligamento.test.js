@@ -44,6 +44,17 @@ describe('modalidade do aluno', () => {
     expect(modalidadeDoAluno({ ...ctx, contrato: null })).toBe('m-musc');
     expect(modalidadeDoAluno({ ...ctx, contrato: { planId: 'apagado' } })).toBe('m-musc');
   });
+  it('o adicional entra na modalidade do aluno pela mesma regra das duas modalidades', () => {
+    const planos = [...PLANOS, { id: 'flow', modalityIds: ['m-pil', 'm-musc'] }];
+    const prof = { id: 'p-x', modalidadeIds: ['m-musc', 'm-pil'] };
+    const ctx = { professor: prof, planos, modalidades: MODS };
+    const adPil = [{ modalidadeId: 'm-pil' }];
+    const adMusc = [{ modalidadeId: 'm-musc' }];
+    // Musculação com adicional de pilates conta como pilates, e o Flow com adicional de musculação continua pilates.
+    expect(modalidadeDoAluno({ ...ctx, contrato: { planId: 'start', adicionais: adPil } })).toBe('m-pil');
+    expect(modalidadeDoAluno({ ...ctx, contrato: { planId: 'flow', adicionais: adMusc } })).toBe('m-pil');
+    expect(modalidadeDoAluno({ ...ctx, contrato: { planId: 'start' } })).toBe('m-musc');
+  });
   it('o substituto do aluno', () => {
     expect(substitutoDe({ professor: fernanda, planos: PLANOS, modalidades: MODS, contrato: { planId: 'move' }, substitutos: { 'm-musc': 'p-di', 'm-func': 'p-ti' } })).toBe('p-ti');
   });

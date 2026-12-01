@@ -41,7 +41,7 @@ import { ContactPhone } from '../components/profile/ContactPhone.jsx';
 import { Avatar } from '../components/ui/Avatar.jsx';
 import { RenewalOutcomeModal } from '../modals/RenewalOutcomeModal.jsx';
 import { ContactOutcomeModal } from '../modals/ContactOutcomeModal.jsx';
-import { ContractModal } from '../modals/ContractModal.jsx';
+import { LancarContrato } from '../modals/LancarContrato.jsx';
 import { RescheduleModal } from '../modals/RescheduleModal.jsx';
 import { NextContactModal } from '../modals/NextContactModal.jsx';
 import { BookOpen, Building2, Check, ChevronRight, MessageCircle, MessageSquare, Phone, RefreshCw } from 'lucide-react';
@@ -1019,7 +1019,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       )}
 
       {matriculaTarget && (
-        <ContractModal
+        <LancarContrato
           usersList={usersList}
           lead={matriculaTarget.lead}
           appUser={appUser}

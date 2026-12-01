@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
-import { carteiraAt, contratosDaModalidade, estadoEm, planosDoProfessor } from '../professor/carteira.js';
+import { carteiraAt, contratosDaModalidade, estadoEm, modalidadesParaProfessor, planosDoProfessor } from '../professor/carteira.js';
+import { modalidadesDoContrato } from '../planos.js';
 import { carteiraDoCiclo } from '../professor/renovacao.js';
 const limitesDoCiclo = (ciclo) => ({ inicio: new Date(ciclo - 1, 11, 1), fim: new Date(ciclo, 11, 1) });
 
@@ -115,5 +116,97 @@ describe('carteiraDoCiclo', () => {
     expect(bia.semCpf).toBe(true);
     expect(linhas.find((l) => l.lead.id === 'ana').semCpf).toBe(false);
     expect(linhas.find((l) => l.lead.id === 'caio')).toMatchObject({ estado: 'vigente', vence: new Date('2027-09-10T12:00:00') });
+  });
+});
+
+describe('modalidadesParaProfessor', () => {
+  const musc = new Set(['musc']);
+  it('duas modalidades com a musculação ficam só com a outra', () => {
+    expect(modalidadesParaProfessor(['func', 'musc'], musc)).toEqual(['func']);
+    expect(modalidadesParaProfessor(['musc', 'pil'], musc)).toEqual(['pil']);
+  });
+  it('as outras combinações não mudam', () => {
+    expect(modalidadesParaProfessor(['func', 'pil'], musc)).toEqual(['func', 'pil']);
+    expect(modalidadesParaProfessor(['musc', 'pil', 'func'], musc)).toEqual(['musc', 'pil', 'func']);
+    expect(modalidadesParaProfessor(['musc'], musc)).toEqual(['musc']);
+    expect(modalidadesParaProfessor([], musc)).toEqual([]);
+    expect(modalidadesParaProfessor(['func', 'musc'], [])).toEqual(['func', 'musc']);
+  });
+});
+
+describe('modalidadesDoContrato', () => {
+  it('junta as do plano com as dos adicionais, sem repetir', () => {
+    const plano = { modalityIds: ['pil'] };
+    expect(modalidadesDoContrato({ adicionais: [{ modalidadeId: 'musc' }, { modalidadeId: 'pil' }, { modalidadeId: 'musc' }] }, plano)).toEqual(['pil', 'musc']);
+  });
+  it('sem adicional, ou com lista inválida, fica com as do plano', () => {
+    const plano = { modalityIds: ['pil'] };
+    expect(modalidadesDoContrato({}, plano)).toEqual(['pil']);
+    expect(modalidadesDoContrato({ adicionais: 'x' }, plano)).toEqual(['pil']);
+    expect(modalidadesDoContrato({ adicionais: [null, {}, { modalidadeId: 7 }] }, plano)).toEqual(['pil']);
+    expect(modalidadesDoContrato(null, plano)).toEqual(['pil']);
+  });
+});
+
+describe('o adicional na carteira do professor', () => {
+  const MODS = [{ id: 'musc', name: 'Musculação' }, { id: 'func', name: 'Funcional' }, { id: 'pil', name: 'Pilates' }];
+  const planosCat = [
+    { id: 'flow', modalityIds: ['pil', 'musc'] },
+    { id: 'move', modalityIds: ['func', 'musc'] },
+    { id: 'start', modalityIds: ['musc'] },
+    { id: 'exp', modalityIds: ['musc', 'pil', 'func'] },
+    { id: 'pilates', modalityIds: ['pil'] },
+  ];
+  const planos = planosDoProfessor(planosCat, MODS);
+  const adMusc = [{ id: 'a1', nome: 'Musculação', modalidadeId: 'musc', total: 118.8 }];
+  const adPil = [{ id: 'a2', nome: 'Pilates', modalidadeId: 'pil', total: 118.8 }];
+  const data = new Date('2027-03-10T12:00:00');
+  const conta = (planId, adicionais, prof) => {
+    const contratos = normalizeContracts([contrato('c', 'l1', planId, adicionais ? { adicionais } : {})]);
+    return carteiraAt({ leads: [{ id: 'l1', professorId: prof.id }], contratos, planos, professor: prof, data }).length;
+  };
+  const pPil = { id: 'pp', modalidadeIds: ['pil'] };
+  const pMusc = { id: 'pm', modalidadeIds: ['musc'] };
+  const pFunc = { id: 'pf', modalidadeIds: ['func'] };
+
+  it('Flow com adicional de musculação conta só para o professor de pilates', () => {
+    expect(conta('flow', adMusc, pPil)).toBe(1);
+    expect(conta('flow', adMusc, pMusc)).toBe(0);
+  });
+  it('plano de pilates puro com adicional de musculação conta só para o pilates', () => {
+    expect(conta('pilates', adMusc, pPil)).toBe(1);
+    expect(conta('pilates', adMusc, pMusc)).toBe(0);
+  });
+  it('Move com adicional de musculação conta só para o funcional', () => {
+    expect(conta('move', adMusc, pFunc)).toBe(1);
+    expect(conta('move', adMusc, pMusc)).toBe(0);
+  });
+  it('plano de musculação com adicional de pilates conta só para o pilates (limite conhecido)', () => {
+    expect(conta('start', adPil, pPil)).toBe(1);
+    expect(conta('start', adPil, pMusc)).toBe(0);
+  });
+  it('o Experience com adicional não muda', () => {
+    expect(conta('exp', adMusc, pMusc)).toBe(1);
+    expect(conta('exp', adMusc, pPil)).toBe(1);
+    expect(conta('exp', adMusc, pFunc)).toBe(1);
+  });
+  it('sem adicional é igual a hoje', () => {
+    expect(conta('flow', null, pPil)).toBe(1);
+    expect(conta('flow', null, pMusc)).toBe(0);
+    expect(conta('start', null, pMusc)).toBe(1);
+  });
+  it('copiar o array de planos depois do planosDoProfessor não perde o adicional', () => {
+    const contratos = normalizeContracts([contrato('c', 'l1', 'flow', { adicionais: adMusc })]);
+    const leads = [{ id: 'l1', professorId: 'pm' }];
+    const copias = [planos.filter(() => true), [...planos], planos.slice()];
+    copias.forEach((pl) => {
+      expect(carteiraAt({ leads, contratos, planos: pl, professor: pMusc, data })).toEqual([]);
+      expect(carteiraAt({ leads: [{ id: 'l1', professorId: 'pp' }], contratos, planos: pl, professor: pPil, data })).toHaveLength(1);
+    });
+  });
+  it('a carteira do ciclo do professor de pilates inclui o aluno do Flow com adicional', () => {
+    const contratos = normalizeContracts([contrato('c', 'l1', 'flow', { adicionais: adMusc })]);
+    const r = carteiraDoCiclo({ leads: [{ id: 'l1', professorId: 'pp' }], contratos, planos, professor: pPil, periodo: limitesDoCiclo(2027), asOf: data });
+    expect(r.map((x) => x.lead?.id ?? x.id)).toContain('l1');
   });
 });

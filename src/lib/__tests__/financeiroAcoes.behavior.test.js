@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({
-  receberTitulo: vi.fn(async () => {}),
+  receberTitulos: vi.fn(async () => {}),
   desfazerRecebimento: vi.fn(async () => {}),
   cancelarTitulo: vi.fn(async () => {}),
 }));
@@ -56,11 +56,19 @@ const escrever = async (texto) => {
 };
 
 describe('ações da aba Financeiro', () => {
-  it('o Receber abre o pop-up da parcela', async () => {
-    await montar(consultor);
+  it('o Receber abre o pop-up novo com a parcela marcada e as outras em aberto do contrato na lista', async () => {
+    await montar(consultor, [pago, restante, aberta, { ...aberta, id: 't3', contratoId: 'k2', rotulo: 'Outro' }]);
     await clicar(botao('Receber a parcela 1 de 10'));
-    expect(dialogo().textContent).toContain('Receber parcela');
-    expect(dialogo().textContent).toContain('Clube+ Flow · Parcela 1 de 10, vence 10/12/2026');
+    const t = dialogo().textContent;
+    expect(t).toContain('Clube+ Flow');
+    const caixa = (rotulo) => {
+      const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim().startsWith(rotulo));
+      return l ? document.getElementById(l.htmlFor) : null;
+    };
+    expect(caixa('Parcela 1 de 10').getAttribute('aria-checked')).toBe('true');
+    expect(caixa('Restante').getAttribute('aria-checked')).toBe('false');
+    expect(caixa('Outro')).toBeNull();
+    expect(caixa('Entrada')).toBeNull();
   });
 
   it('o consultor vê o recebimento, sem o Desfazer', async () => {
@@ -70,6 +78,27 @@ describe('ações da aba Financeiro', () => {
     expect(t).toContain('R$ 150,00 de R$ 249,00');
     expect(t).toContain('Recebido porBia');
     expect(botao('Desfazer recebimento', dialogo())).toBeNull();
+  });
+
+  it('mostra os dados novos do recebimento e o CPF do titular só pelo final', async () => {
+    const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', vezesCartao: 3, bandeira: 'Visa', autorizacao: '123456', nsu: '987654', obs: 'Pago no balcão', titularNome: 'Carlos Souza', titularCpf: '52998224725' } };
+    await montar(consultor, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    const t = dialogo().textContent;
+    expect(t).toContain('BandeiraVisa');
+    expect(t).toContain('Autorização123456');
+    expect(t).toContain('NSU987654');
+    expect(t).toContain('Pago no balcão');
+    expect(t).toContain('Carlos Souza, CPF ***.***.***-25');
+    expect(document.body.innerHTML).not.toContain('52998224725');
+    expect(document.body.innerHTML).not.toContain('529.982.247');
+  });
+
+  it('recebimento antigo não ganha linhas vazias', async () => {
+    await montar(consultor);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    const t = dialogo().textContent;
+    for (const r of ['Bandeira', 'Autorização', 'NSU', 'Detalhe', 'Cartão de', 'Observação']) expect(t).not.toContain(r);
   });
 
   it('o gestor desfaz o recebimento com o motivo, e o restante em aberto é cancelado junto', async () => {
