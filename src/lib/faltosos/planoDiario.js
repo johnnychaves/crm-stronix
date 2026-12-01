@@ -9,7 +9,7 @@
 // o tarefaMedio), abre o estado `risco` no mesmo documento dos faltosos. Faltoso
 // e risco nunca valem juntos, e o faltoso tem precedência.
 // Spec: docs/superpowers/specs/2026-12-01-risco-de-abandono-design.md.
-import { STATUS, TAREFA, tarefaDoPeriodo, fecharComoVolta, fecharComoEncerrado, iguais } from './planoImportacao.js';
+import { STATUS, TAREFA, tarefaDoPeriodo, tarefaParaFalta, fecharComoVolta, fecharComoEncerrado, iguais } from './planoImportacao.js';
 import { JANELA_DA_PRIMEIRA_IMPORTACAO, marcoAtravessado, marcoAlcancado } from './marcos.js';
 import { situacaoDoContrato, urgenteDe } from './urgente.js';
 import { normalizarConfigFaltosos } from './configFaltosos.js';
@@ -149,7 +149,7 @@ export function planejarDia({
           voltouEntre: null,
           querCancelarEm: novo?.querCancelarEm ?? null,
           // A tarefa de risco aberta fecha: a de falta toma o lugar dela.
-          tarefa: novo?.tarefa?.tipo === TIPO_RISCO ? fecharTarefa(novo.tarefa, TAREFA.ENCERRADA) : (novo?.tarefa ?? null),
+          tarefa: tarefaParaFalta(novo?.tarefa),
           ...(novo?.status === STATUS.RISCO ? { ultimoRiscoEm: hojeDia } : {}),
         };
         inicio = ultima;

@@ -311,6 +311,12 @@ describe('plano com defeito não grava nada', () => {
     recusa({ estados: [{ leadId: 'L1', doc: ESTADO('L1', { status: 'sumiu' }) }] }).toThrow(/status desconhecido/);
   });
 
+  it('aceita os estados da conta diária pela catraca (risco e ok)', () => {
+    for (const status of ['risco', 'ok']) {
+      expect(() => montar(PLANO({ estados: [{ leadId: 'L1', doc: ESTADO('L1', { status }) }] }))).not.toThrow();
+    }
+  });
+
   it('volta sem o estado do aluno no mesmo plano', () => {
     recusa({ voltas: [VOLTA('L1', '2026-09-25')] }).toThrow(/sem o estado dele/);
     recusa({ voltasDesfeitas: ['volta_L1_2026-09-25'] }).toThrow(/volta desfeita do aluno L1 sem o estado/);

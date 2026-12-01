@@ -31,7 +31,9 @@ const MES_RE = /^\d{4}-\d{2}$/;
 const HORA_RE = /^\d{2}:\d{2}$/;
 // Id da linha "Voltou a treinar": volta_{leadId}_{inicioFalta}.
 const VOLTA_RE = /^volta_(.+)_(\d{4}-\d{2}-\d{2})$/;
-const STATUS_DO_ALUNO = ['faltando', 'voltou', 'encerrado'];
+// 'risco' e 'ok' são da conta diária pela catraca (planoDiario.js): a
+// importação pode regravar um estado desses sem mudar o status.
+const STATUS_DO_ALUNO = ['faltando', 'voltou', 'encerrado', 'risco', 'ok'];
 const ORIGENS_DO_NOME = ['telefone', 'manual'];
 const ORIGENS_DA_PRESENCA = ['catraca', 'agenda'];
 

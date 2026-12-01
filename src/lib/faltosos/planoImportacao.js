@@ -140,6 +140,11 @@ function voltaEntre(inicioFalta, ate) {
 
 const fecharTarefa = (tarefa, status) => (tarefa?.status === TAREFA.PENDENTE ? { ...tarefa, status } : (tarefa ?? null));
 
+// A tarefa que segue para o período de falta que abre. A de risco de abandono
+// (tipo 'risco', da conta diária pela catraca) fecha como encerrada: a de
+// falta toma o lugar dela, e o marco dela não sobe.
+export const tarefaParaFalta = (tarefa) => (tarefa?.tipo === 'risco' ? fecharTarefa(tarefa, TAREFA.ENCERRADA) : (tarefa ?? null));
+
 export function fecharComoVolta(atual, { voltouEm, voltouEntre }, ultimaPresenca, importacaoId) {
   return {
     ...atual,
@@ -555,7 +560,7 @@ export function planejarImportacao({
               voltouEntre: null,
               diasNaImportacao: diasEntre(x, E),
               querCancelarEm: base?.querCancelarEm ?? null,
-              tarefa: base?.tarefa ?? null,
+              tarefa: tarefaParaFalta(base?.tarefa),
             };
             periodoAberto = true;
           }
@@ -563,7 +568,9 @@ export function planejarImportacao({
           // Mesma última presença: o mesmo período continua. Se ele tinha
           // saído como "voltou" (só pode ter sido sem dia, porque a volta com
           // dia move a última presença), a volta não aconteceu e a linha sai.
-          if (atual.status === STATUS.VOLTOU) {
+          // O estado de risco ou ok que veio dessa volta guarda o voltouEm
+          // dela e vale igual (é um estado fechado).
+          if (atual.status !== STATUS.FALTANDO && (atual.voltouEm || atual.voltouEntre)) {
             voltasDesfeitas.push(idDaVolta(leadId, inicioAtual));
           }
           novo = {
@@ -575,7 +582,7 @@ export function planejarImportacao({
             voltouEntre: null,
             diasNaImportacao: diasEntre(x, E),
             querCancelarEm: atual.querCancelarEm ?? null,
-            tarefa: atual.tarefa ?? null,
+            tarefa: tarefaParaFalta(atual.tarefa),
           };
           periodoAberto = true;
         }
