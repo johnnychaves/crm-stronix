@@ -192,24 +192,49 @@ describe('a pílula do risco no cabeçalho', () => {
 });
 
 describe('a aba Presenças', () => {
-  it('lê três meses pelo id e desenha o calendário com o resumo', async () => {
+  const painel = () => document.querySelector('section[aria-label="Presenças"]');
+  const estadoCard = () => document.querySelector('[data-slot="presencas-estado"]');
+  const seta = (rotulo) => document.querySelector(`button[aria-label="${rotulo}"]`);
+
+  it('lê quatro meses pelo id e abre no mês de hoje, com a hora de chegada', async () => {
     await montar({ tab: 'presencas' });
-    expect(fs.lidos).toEqual(['2026-11', '2026-10', '2026-09'].map((m) => `${BASE}/stronix_presencas/l1_${m}`));
-    const painel = document.querySelector('section[aria-label="Presenças"]');
-    expect(painel.textContent).toContain('presenças nos últimos 30 dias');
-    expect(painel.textContent).toContain('13/11, sex');
-    expect(painel.textContent).toContain('última presença, há 17 dias');
-    expect(painel.textContent).toContain('Novembro de 2026');
+    expect(fs.lidos).toEqual(['2026-11', '2026-10', '2026-09', '2026-08'].map((m) => `${BASE}/stronix_presencas/l1_${m}`));
+    expect(painel().querySelector('h3').textContent).toBe('Novembro de 2026');
     const dia13 = document.querySelector('[data-dia="2026-11-13"]');
     expect(dia13.getAttribute('aria-label')).toBe('13/11: catraca às 07h04');
+    expect(dia13.textContent).toContain('07:04');
     // Os dias depois da última presença até hoje ficam listrados, e o futuro não é botão.
     expect(document.querySelector('[data-dia="2026-11-20"]').className).toContain('repeating-linear-gradient');
     expect(document.querySelector('[data-dia="2026-12-01"]')).toBeNull();
   });
 
+  it('o faltoso vê "Sem vir há N dias" e os três fatos', async () => {
+    await montar({ tab: 'presencas' });
+    expect(estadoCard().textContent).toContain('Sem vir há 17 dias');
+    expect(painel().textContent).toContain('Última presença13/11');
+    expect(painel().textContent).toContain('Nos últimos 30 dias2 vezes');
+    expect(painel().textContent).toContain('Dias que costuma vir');
+  });
+
+  it('com risco mostra o nível, o motivo, desde quando e os três números', async () => {
+    fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
+    await montar({ tab: 'presencas', lead: { ...ALUNO, risco: RISCO_ALTO } });
+    expect(estadoCard().textContent).toContain('Risco alto de abandono');
+    expect(estadoCard().textContent).toContain(`${RISCO_ALTO.motivo} Em risco desde 28/11.`);
+    expect(estadoCard().textContent).toContain('Queda66%');
+    expect(abaPresencas().textContent).toContain('risco alto de abandono');
+  });
+
+  it('sem risco e sem falta é "Em dia", sem listrado', async () => {
+    fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
+    await montar({ tab: 'presencas' });
+    expect(estadoCard().textContent).toContain('Em dia');
+    expect(document.querySelector('[data-dia="2026-11-20"]').className).not.toContain('repeating-linear-gradient');
+  });
+
   it('clicar num dia mostra o detalhe, e clicar de novo limpa', async () => {
     await montar({ tab: 'presencas' });
-    const vivo = document.querySelector('section[aria-label="Presenças"] [aria-live="polite"]');
+    const vivo = document.querySelector('section[aria-label="Presenças"] p[aria-live="polite"]');
     await act(async () => { document.querySelector('[data-dia="2026-11-11"]').click(); });
     expect(vivo.textContent).toBe('11/11, qua. Passou na catraca às 07h00. Aula de Funcional pela agenda.');
     await act(async () => { document.querySelector('[data-dia="2026-11-11"]').click(); });
@@ -226,10 +251,20 @@ describe('a aba Presenças', () => {
     expect(document.activeElement.dataset.dia).toBe('2026-11-29');
   });
 
-  it('"Ver meses anteriores" lê mais três e some quando a página volta vazia', async () => {
+  it('a seta volta até o mês mais antigo com presença, lendo os meses sob demanda', async () => {
     await montar({ tab: 'presencas' });
-    await act(async () => { botao('Ver meses anteriores').click(); });
-    expect(fs.lidos.slice(3)).toEqual(['2026-08', '2026-07', '2026-06'].map((m) => `${BASE}/stronix_presencas/l1_${m}`));
-    expect(botao('Ver meses anteriores')).toBeUndefined();
+    const titulo = () => painel().querySelector('h3').textContent;
+    expect(seta('Próximo mês').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { seta('Mês anterior').click(); });
+    expect(titulo()).toBe('Outubro de 2026');
+    expect(document.querySelector('[data-dia="2026-10-30"]').textContent).toContain('18:40');
+    // Lê o mês três antes do mostrado, para saber se ainda há presença.
+    expect(fs.lidos).toContain(`${BASE}/stronix_presencas/l1_2026-07`);
+    // Outubro é o mais antigo com presença: a seta para trás desliga e não anda.
+    expect(seta('Mês anterior').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { seta('Mês anterior').click(); });
+    expect(titulo()).toBe('Outubro de 2026');
+    await act(async () => { seta('Próximo mês').click(); });
+    expect(titulo()).toBe('Novembro de 2026');
   });
 });

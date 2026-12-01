@@ -1,49 +1,57 @@
 // Os meses de presença de um aluno (stronix_presencas/{leadId}_{AAAA-MM}), para
-// a aba Presenças da ficha (2C). Lê pelo id, três meses por página e sem
-// consulta: não precisa de índice, e os documentos semanais antigos do script
-// da aderência, de outro id, ficam de fora. Só lê com `active` (a aba aberta,
-// o módulo e o cliente). A ficha remonta por lead, então não reseta entre leads.
-import { useCallback, useEffect, useState } from 'react';
+// a aba Presenças da ficha. Lê pelo id, um mês por documento e sem consulta:
+// não precisa de índice, e os documentos semanais antigos do script da
+// aderência, de outro id, ficam de fora. Lê do mês de hoje até `ate` (no
+// mínimo quatro meses, os 90 dias dos fatos da aba), e só o que ainda não leu:
+// a aba pede um mês mais velho conforme a pessoa volta no calendário. Só lê com
+// `active` (a aba aberta, o módulo e o cliente). A ficha remonta por lead.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { appId, PRESENCAS_PATH } from '../lib/firebase.js';
-import { idDoMes, mesesDaPagina } from '../lib/faltosos/fichaPresencas.js';
+import { idDoMes, mesesAte } from '../lib/faltosos/fichaPresencas.js';
 
-export function usePresencasDoAluno({ db, leadId, active = true, hojeDia }) {
-  const [pedidas, setPedidas] = useState(1);
-  // O dia da primeira leitura: com a ficha aberta na virada do mês, as páginas
-  // seguintes continuam a partir dos meses já lidos, sem pular nem repetir mês.
+export function usePresencasDoAluno({ db, leadId, active = true, hojeDia, ate = null }) {
+  // O dia da primeira leitura: com a ficha aberta na virada do mês, a lista de
+  // meses continua a mesma, sem pular nem repetir mês.
   const [diaBase] = useState(hojeDia);
-  const [lidas, setLidas] = useState({ paginas: [], erro: false });
-  const proxima = lidas.paginas.length;
+  // Mês → documento (ou null quando não existe).
+  const [lidos, setLidos] = useState({ porMes: {}, erro: false });
+  const pedidos = useMemo(() => (diaBase ? mesesAte(diaBase, ate) : []), [diaBase, ate]);
+  const faltam = pedidos.filter((m) => !(m in lidos.porMes));
+  const chave = faltam.join(',');
 
   useEffect(() => {
-    if (!db || !leadId || !active || !diaBase || lidas.erro || proxima >= pedidas) return undefined;
+    if (!db || !leadId || !active || !chave || lidos.erro) return undefined;
     let vivo = true;
     (async () => {
       try {
-        const meses = mesesDaPagina(diaBase, proxima);
+        const meses = chave.split(',');
         const snaps = await Promise.all(meses.map((mes) => getDoc(doc(db, 'artifacts', appId, 'public', 'data', PRESENCAS_PATH, idDoMes(leadId, mes)))));
-        const docs = snaps.filter((s) => s.exists()).map((s) => s.data());
-        if (vivo) setLidas((p) => (p.paginas.length === proxima ? { paginas: [...p.paginas, { meses, docs }], erro: false } : p));
+        if (!vivo) return;
+        setLidos((p) => {
+          const porMes = { ...p.porMes };
+          meses.forEach((m, i) => { porMes[m] = snaps[i].exists() ? snaps[i].data() : null; });
+          return { porMes, erro: false };
+        });
       } catch (e) {
         console.error('usePresencasDoAluno', e);
-        if (vivo) setLidas((p) => ({ ...p, erro: true }));
+        if (vivo) setLidos((p) => ({ ...p, erro: true }));
       }
     })();
     return () => { vivo = false; };
-  }, [db, leadId, active, diaBase, proxima, pedidas, lidas.erro]);
+  }, [db, leadId, active, chave, lidos.erro]);
 
-  const carregarMais = useCallback(() => setPedidas((p) => p + 1), []);
-  const tentarDeNovo = useCallback(() => setLidas((p) => ({ ...p, erro: false })), []);
-  const ultima = lidas.paginas[lidas.paginas.length - 1];
+  const tentarDeNovo = useCallback(() => setLidos((p) => ({ ...p, erro: false })), []);
+  const meses = useMemo(() => Object.keys(lidos.porMes).sort().reverse(), [lidos.porMes]);
+  const comDoc = useMemo(() => meses.filter((m) => lidos.porMes[m]), [meses, lidos.porMes]);
+  const docs = useMemo(() => Object.values(lidos.porMes).filter(Boolean), [lidos.porMes]);
   return {
-    meses: lidas.paginas.flatMap((p) => p.meses),
-    docs: lidas.paginas.flatMap((p) => p.docs),
-    carregando: Boolean(active) && !lidas.erro && proxima < pedidas,
-    erro: lidas.erro,
-    // Uma página inteira sem nenhum documento: não há mais o que buscar para trás.
-    semMais: Boolean(ultima) && ultima.docs.length === 0,
-    carregarMais,
+    // Os meses já lidos, do mais novo para o mais velho, e os que têm documento.
+    meses,
+    comDoc,
+    docs,
+    carregando: Boolean(active) && !lidos.erro && faltam.length > 0,
+    erro: lidos.erro,
     tentarDeNovo,
   };
 }

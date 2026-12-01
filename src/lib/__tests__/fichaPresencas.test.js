@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  celulasDoMes, detalheDoDia, faixaDe, idDoMes, juntarDias, mesesDaPagina, presencasEm30, rotuloDoDia, ultimaPresenca,
+  celulasDoMes, costumaVir, detalheDoDia, estadoDaAba, faixaDe, idDoMes, juntarDias, mesAntes, mesesAte, presencasEm30, rotuloDoDia, ultimaPresenca,
 } from '../faltosos/fichaPresencas.js';
 
 const HOJE = '2026-11-30';
@@ -54,9 +54,12 @@ describe('faixaDe', () => {
 });
 
 describe('meses e documentos', () => {
-  it('cada página são três meses, do mais novo para o mais velho', () => {
-    expect(mesesDaPagina(HOJE, 0)).toEqual(['2026-11', '2026-10', '2026-09']);
-    expect(mesesDaPagina('2026-02-10', 1)).toEqual(['2025-11', '2025-10', '2025-09']);
+  it('lê do mês de hoje até o pedido, no mínimo quatro meses (cobre os 90 dias)', () => {
+    expect(mesesAte(HOJE, '2026-11')).toEqual(['2026-11', '2026-10', '2026-09', '2026-08']);
+    expect(mesesAte('2026-02-10', '2025-09')).toEqual(['2026-02', '2026-01', '2025-12', '2025-11', '2025-10', '2025-09']);
+    expect(mesesAte(HOJE, 'lixo')).toHaveLength(4);
+    expect(mesAntes('2026-01', 1)).toBe('2025-12');
+    expect(mesAntes('2026-01', -1)).toBe('2026-02');
     expect(idDoMes('L1', '2026-11')).toBe('L1_2026-11');
   });
 
@@ -121,5 +124,63 @@ describe('textos do dia', () => {
   it('detalhe do dia escolhido', () => {
     expect(detalheDoDia('2026-11-11', info, HOJE)).toBe('11/11, qua. Passou na catraca às 07h00. Aula de Funcional pela agenda.');
     expect(detalheDoDia('2026-11-12', null, HOJE)).toBe('12/11, qui. Sem presença neste dia.');
+  });
+});
+
+describe('costumaVir', () => {
+  // Segunda, quarta e sexta nas 13 semanas antes de hoje (30/11/2026, segunda),
+  // e a quinta só uma vez.
+  const dias = new Map();
+  for (let i = 0; i < 90; i += 1) {
+    const d = new Date(Date.UTC(2026, 10, 30 - i)).toISOString().slice(0, 10);
+    const w = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (w === 1 || w === 3 || w === 5) dias.set(d, {});
+  }
+  dias.set('2026-11-26', {});
+
+  it('são os dias da semana com presença em 40% das semanas dos últimos 90 dias', () => {
+    expect(costumaVir(dias, HOJE)).toEqual(['seg', 'qua', 'sex']);
+    expect(costumaVir(new Map(), HOJE)).toEqual([]);
+  });
+
+  it('presença fora dos 90 dias não conta', () => {
+    expect(costumaVir(new Map([['2026-08-01', {}]]), HOJE)).toEqual([]);
+  });
+});
+
+describe('estadoDaAba', () => {
+  const RISCO = {
+    nivel: 'alto', tipo: 'queda', motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.',
+    antes: 6, agora: 2, queda: 66, semanas: [3, 3, 2, 4, 2, 0], desde: '2026-11-28',
+  };
+  const dias = juntarDias([{ mes: '2026-11', dias: { '2026-11-28': {}, '2026-11-20': {} } }]);
+
+  it('o faltoso diz há quantos dias não vem', () => {
+    const e = estadoDaAba({ estado: faltando(), risco: RISCO, dias, hojeDia: HOJE });
+    expect(e).toMatchObject({ tipo: 'falta', titulo: 'Sem vir há 17 dias', semVirDesde: '2026-11-28' });
+  });
+
+  it('o risco traz o motivo, desde quando e os três números', () => {
+    const e = estadoDaAba({ estado: null, risco: RISCO, dias, hojeDia: HOJE });
+    expect(e).toMatchObject({ tipo: 'risco', nivel: 'alto', titulo: 'Risco alto de abandono', semVirDesde: '2026-11-28' });
+    expect(e.texto).toBe('Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2. Em risco desde 28/11.');
+    expect(e.numeros).toEqual([['Antes', '6'], ['Agora', '2'], ['Queda', '66%']]);
+  });
+
+  it('o aluno novo em risco não tem os números da queda', () => {
+    const e = estadoDaAba({ estado: null, risco: { ...RISCO, nivel: 'medio', tipo: 'novo', antes: null, queda: null, desde: null }, dias, hojeDia: HOJE });
+    expect(e.titulo).toBe('Risco médio de abandono');
+    expect(e.texto).toBe(RISCO.motivo);
+    expect(e.numeros).toBeNull();
+  });
+
+  it('sem risco e com presença é "Em dia", com as vezes em 30 dias', () => {
+    const e = estadoDaAba({ estado: { status: 'ok' }, risco: null, dias, hojeDia: HOJE });
+    expect(e).toMatchObject({ tipo: 'ok', titulo: 'Em dia', texto: 'Veio 2 vezes nos últimos 30 dias.', semVirDesde: null });
+  });
+
+  it('sem risco e sem presença no mês não diz "Em dia"', () => {
+    const e = estadoDaAba({ estado: null, risco: null, dias: new Map(), hojeDia: HOJE });
+    expect(e).toMatchObject({ tipo: 'neutro', titulo: 'Sem presença nos últimos 30 dias' });
   });
 });

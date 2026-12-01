@@ -49,14 +49,27 @@ export function faixaDe(estado, hojeDia, nomeDoProfessor) {
   return { dias, urgente, titulo, detalhe };
 }
 
-const mesAntes = (mes, n) => {
+// O mês `n` meses antes ('AAAA-MM'); n negativo anda para a frente.
+export const mesAntes = (mes, n) => {
   const [a, m] = mes.split('-').map(Number);
   const t = a * 12 + (m - 1) - n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
 };
 
-// Os três meses da página `pagina` (0 = o de hoje e os dois anteriores).
-export const mesesDaPagina = (hojeDia, pagina) => [0, 1, 2].map((i) => mesAntes(hojeDia.slice(0, 7), pagina * 3 + i));
+// Quatro meses (o de hoje e os três antes) cobrem sempre os últimos 90 dias.
+const MESES_MINIMOS = 4;
+const distancia = (de, ate) => {
+  const [a1, m1] = de.split('-').map(Number);
+  const [a2, m2] = ate.split('-').map(Number);
+  return (a1 * 12 + m1) - (a2 * 12 + m2);
+};
+
+// Os meses a ler, do de hoje até `ate`, do mais novo para o mais velho.
+export function mesesAte(hojeDia, ate) {
+  const hoje = hojeDia.slice(0, 7);
+  const n = Math.max(MESES_MINIMOS, MES_RE.test(ate || '') ? distancia(hoje, ate) + 1 : 0);
+  return Array.from({ length: n }, (_, i) => mesAntes(hoje, i));
+}
 
 export const idDoMes = (leadId, mes) => `${leadId}_${mes}`;
 
@@ -143,4 +156,50 @@ export function detalheDoDia(dia, info, hojeDia) {
     frases.push(`${qual}${!comCatraca && hora ? ` às ${hora}` : ''}.`);
   }
   return `${cab} ${frases.join(' ')}`;
+}
+
+// Os dias da semana em que o aluno costuma vir: presença em pelo menos 40% das
+// vezes que aquele dia da semana caiu nos últimos 90 dias (hoje e os 89 antes).
+// De segunda a domingo, em 'seg', 'ter'...
+const COSTUMA = 0.4;
+export function costumaVir(dias, hojeDia) {
+  const caiu = Array(7).fill(0);
+  const veio = Array(7).fill(0);
+  for (let i = 0; i < 90; i += 1) {
+    const d = somarDias(hojeDia, -i);
+    const w = diaDaSemana(d);
+    caiu[w] += 1;
+    if (dias.has(d)) veio[w] += 1;
+  }
+  return [1, 2, 3, 4, 5, 6, 0].filter((w) => veio[w] > 0 && veio[w] / caiu[w] >= COSTUMA).map((w) => SEMANA[w]);
+}
+
+// O cartão do estado da aba Presenças (proposta B de 02/12/2026): falta, risco
+// de abandono, em dia ou sem presença. `semVirDesde` é de onde o calendário
+// lista os dias sem vir, até hoje (só na falta e no risco).
+export function estadoDaAba({ estado, risco, dias, hojeDia }) {
+  const ult = ultimaPresenca(dias, estado);
+  if (estado?.status === STATUS.FALTANDO && diaValido(estado.ultimaPresenca)) {
+    const n = diasSemVir(estado, hojeDia);
+    return {
+      tipo: 'falta', urgente: Boolean(estado.urgente), semVirDesde: ult,
+      titulo: n > 0 ? `Sem vir há ${plural(n, 'dia', 'dias')}` : 'Sem vir',
+      texto: `A última presença foi em ${dataCurta(estado.ultimaPresenca, hojeDia)}.`,
+      numeros: null,
+    };
+  }
+  if (risco && (risco.nivel === 'alto' || risco.nivel === 'medio')) {
+    const desde = diaValido(risco.desde) ? ` Em risco desde ${dataCurta(risco.desde, hojeDia)}.` : '';
+    return {
+      tipo: 'risco', nivel: risco.nivel, semVirDesde: ult,
+      titulo: `Risco ${risco.nivel === 'alto' ? 'alto' : 'médio'} de abandono`,
+      texto: `${risco.motivo || ''}${desde}`.trim(),
+      numeros: risco.tipo === 'queda'
+        ? [['Antes', String(risco.antes).replace('.', ',')], ['Agora', String(risco.agora)], ['Queda', `${risco.queda}%`]]
+        : null,
+    };
+  }
+  const n = presencasEm30(dias, hojeDia);
+  if (n === 0) return { tipo: 'neutro', semVirDesde: null, titulo: 'Sem presença nos últimos 30 dias', texto: '', numeros: null };
+  return { tipo: 'ok', semVirDesde: null, titulo: 'Em dia', texto: `Veio ${plural(n, 'vez', 'vezes')} nos últimos 30 dias.`, numeros: null };
 }
