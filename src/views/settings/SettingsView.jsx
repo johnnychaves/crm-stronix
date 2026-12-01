@@ -51,7 +51,7 @@ import { leadFunnelsOf } from '../../lib/crm/scope.js';
 
 function SettingsView({
   section, onSection, db, statuses, sources, usersList, appUser, tags, lossReasons,
-  dores, funnels, modalities, planos, trialClassOptions, freepassTypes, units, metaWeekdays,
+  dores, funnels, modalities, planos, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays,
   trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = ''
 }) {
   // Fonte de leads das Configurações (G1-flip): TODOS os buckets por query
@@ -211,7 +211,7 @@ function SettingsView({
           />
         )}
         {secao === 'contratos' && (
-          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} modalities={modalities} onLeadsChanged={reloadLeads} />
+          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} onLeadsChanged={reloadLeads} />
         )}
         {secao === 'metas' && (
           <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />

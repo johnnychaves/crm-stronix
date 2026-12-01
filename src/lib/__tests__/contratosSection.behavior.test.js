@@ -13,6 +13,7 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 const grava = vi.hoisted(() => ({
   gravarContrato: vi.fn(async () => ({ leadsMudaram: false })),
   gravarFreepass: vi.fn(async () => {}),
+  gravarAdicional: vi.fn(async () => {}),
   excluirContrato: vi.fn(async () => {}),
   motivoParaNaoExcluir: vi.fn(async () => null),
 }));
@@ -121,7 +122,7 @@ describe('gaveta', () => {
     await clicar(botao('Clube+ Start'));
     expect(gaveta().textContent).toContain('O tipo não muda depois de criado.');
     const opcoes = [...gaveta().querySelectorAll('[role="radiogroup"][aria-label="Tipo"] [role="radio"]')];
-    expect(opcoes.map((o) => o.disabled)).toEqual([true, true, true]);
+    expect(opcoes.map((o) => o.disabled)).toEqual([true, true, true, true]);
     expect(opcoes[0].getAttribute('aria-checked')).toBe('true');
     expect(campo('Nome').value).toBe('Clube+ Start');
     expect(campo('Dias de trancamento').value).toBe('90');

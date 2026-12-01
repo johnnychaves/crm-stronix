@@ -100,8 +100,22 @@ export function rascunhoDoPlano(plano) {
     parcelas: parcelas > 1 ? String(parcelas) : '',
     geraComissao: comissao.geraComissao,
     percentualMeta: String(comissao.percentualMeta),
+    adicionaisAceitos: Array.isArray(plano?.adicionaisAceitos) ? plano.adicionaisAceitos.filter((id) => typeof id === 'string') : [],
   };
 }
+
+// Os adicionais que a gaveta do plano oferece: os ativos do catálogo cuja
+// modalidade o plano ainda não tem (o Flow já traz pilates, então não oferece
+// o adicional de pilates).
+export function adicionaisParaPlano(catalogo, modalityIds) {
+  const tem = new Set(modalityIds || []);
+  return (Array.isArray(catalogo) ? catalogo : []).filter((a) => a.ativo !== false && !tem.has(a.modalidadeId));
+}
+
+// Os planos que marcam o adicional, para o "Aceito por" da gaveta e da tabela.
+export const planosQueAceitam = (adicionalId, planos) => (adicionalId
+  ? (planos || []).filter((p) => Array.isArray(p.adicionaisAceitos) && p.adicionaisAceitos.includes(adicionalId))
+  : []);
 
 // O primeiro problema do rascunho, na ordem dos campos, ou null.
 export function problemaDoContrato(d, planos) {
@@ -130,8 +144,11 @@ export function problemaDoContrato(d, planos) {
   return null;
 }
 
-// O que vai para stronix_planos. Só chamar depois do problemaDoContrato.
-export function planoDoRascunho(d) {
+// O que vai para stronix_planos. Só chamar depois do problemaDoContrato. O
+// catálogo descarta os adicionais que sumiram, saíram da venda ou que o plano
+// já cobre pela modalidade.
+export function planoDoRascunho(d, catalogo = []) {
+  const oferecidos = new Set(adicionaisParaPlano(catalogo, d.modalityIds).map((a) => a.id));
   return {
     name: d.name.trim(),
     value: parseValorBRL(d.value),
@@ -147,14 +164,16 @@ export function planoDoRascunho(d) {
     // fica no plano até a migração das Comissões levá-lo para uma regra.
     geraComissao: d.geraComissao !== false,
     percentualMeta: Number(d.percentualMeta),
+    adicionaisAceitos: (d.adicionaisAceitos || []).filter((id) => oferecidos.has(id)),
   };
 }
 
 // As linhas da tabela: os contratos (na ordem do App, os fora da venda por
-// último) e os freepass (os desligados por último), filtrados pelo tipo
-// ('contratos', 'freepass' ou null) e pela modalidade. A contagem das pílulas
-// segue a modalidade e não o tipo.
-export function linhasDeContratos(planos, freepassTypes, { tipo = null, modalidade = null } = {}) {
+// último), os freepass (os desligados por último) e os adicionais (os fora da
+// venda por último), filtrados pelo tipo ('contratos', 'freepass',
+// 'adicionais' ou null) e pela modalidade. A contagem das pílulas segue a
+// modalidade e não o tipo.
+export function linhasDeContratos(planos, freepassTypes, { tipo = null, modalidade = null, adicionais = [] } = {}) {
   const daModalidade = (ids) => !modalidade || ids.includes(modalidade);
   const ligadosPrimeiro = (a, b) => Number(b.ligado) - Number(a.ligado);
   const contratos = (planos || [])
@@ -163,10 +182,17 @@ export function linhasDeContratos(planos, freepassTypes, { tipo = null, modalida
   const freepass = (freepassTypes || [])
     .filter((t) => daModalidade([t.modalidadeId]))
     .map((t) => ({ x: t, ligado: t.ativo !== false })).sort(ligadosPrimeiro).map((l) => l.x);
+  const extras = (Array.isArray(adicionais) ? adicionais : [])
+    .filter((a) => daModalidade([a.modalidadeId]))
+    .map((a) => ({ x: a, ligado: a.ativo !== false })).sort(ligadosPrimeiro).map((l) => l.x);
   return {
-    contagem: { todos: contratos.length + freepass.length, contratos: contratos.length, freepass: freepass.length },
-    contratos: tipo === 'freepass' ? [] : contratos,
-    freepass: tipo === 'contratos' ? [] : freepass,
+    contagem: {
+      todos: contratos.length + freepass.length + extras.length,
+      contratos: contratos.length, freepass: freepass.length, adicionais: extras.length,
+    },
+    contratos: tipo === 'freepass' || tipo === 'adicionais' ? [] : contratos,
+    freepass: tipo === 'contratos' || tipo === 'adicionais' ? [] : freepass,
+    adicionais: tipo === 'contratos' || tipo === 'freepass' ? [] : extras,
   };
 }
 

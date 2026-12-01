@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   TIPOS_CONTRATO, tipoDoPlano, regraDeTrancamento, parcelasNoCartao, trancamentoTexto, parcelamentoTexto,
-  duracaoTexto, rascunhoDoPlano, problemaDoContrato, planoDoRascunho, linhasDeContratos,
+  duracaoTexto, adicionaisParaPlano, planosQueAceitam, rascunhoDoPlano, problemaDoContrato, planoDoRascunho, linhasDeContratos,
   regraDoContrato, trancamentoDisponivel, restaTrancamentoTexto, avisoDoTrancado, passouDoLimiteNaReativacao,
   parcelasAvisoTexto, regraDeComissao, comissaoDoContrato, comissaoTexto,
 } from '../contratosRegras.js';
@@ -60,7 +60,7 @@ describe('rascunho, validação e gravação', () => {
     expect(rascunhoDoPlano(null)).toEqual({
       id: null, name: '', value: '', durationMonths: '1', modalityIds: [], active: true,
       trancaPermite: true, trancaDias: '', trancaVezes: '', parcelaPermite: false, parcelas: '',
-      geraComissao: true, percentualMeta: '100',
+      geraComissao: true, percentualMeta: '100', adicionaisAceitos: [],
     });
   });
 
@@ -82,7 +82,7 @@ describe('rascunho, validação e gravação', () => {
     expect(planoDoRascunho(planoNovo({ modalityIds: ['m1'], trancaDias: '90', trancaVezes: '2', parcelaPermite: true, parcelas: '12' }))).toEqual({
       name: 'Clube+ Start', value: 1308, durationMonths: 12, modalityIds: ['m1'], active: true,
       tipo: 'sem_recorrencia', trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12,
-      geraComissao: true, percentualMeta: 100,
+      geraComissao: true, percentualMeta: 100, adicionaisAceitos: [],
     });
     expect(planoDoRascunho(planoNovo({ trancaPermite: false, trancaDias: '90' }))).toMatchObject({
       trancamento: { permite: false, maxDias: null, maxVezes: null }, parcelasCartao: 1,
@@ -106,7 +106,7 @@ describe('linhas da tabela', () => {
     const r = linhasDeContratos(planos, tipos, {});
     expect(r.contratos.map((p) => p.id)).toEqual(['b', 'c', 'a']);
     expect(r.freepass.map((t) => t.id)).toEqual(['f2', 'f1']);
-    expect(r.contagem).toEqual({ todos: 5, contratos: 3, freepass: 2 });
+    expect(r.contagem).toEqual({ todos: 5, contratos: 3, freepass: 2, adicionais: 0 });
   });
 
   it('o tipo esconde o outro bloco, e a contagem segue a modalidade', () => {
@@ -115,7 +115,7 @@ describe('linhas da tabela', () => {
     const r = linhasDeContratos(planos, tipos, { modalidade: 'm2' });
     expect(r.contratos.map((p) => p.id)).toEqual(['c']);
     expect(r.freepass.map((t) => t.id)).toEqual(['f1']);
-    expect(r.contagem).toEqual({ todos: 2, contratos: 1, freepass: 1 });
+    expect(r.contagem).toEqual({ todos: 2, contratos: 1, freepass: 1, adicionais: 0 });
   });
 });
 
@@ -231,3 +231,57 @@ describe('comissão no contrato', () => {
   });
 });
 
+
+// Adicional de modalidade (spec 2026-11-30-adicional-de-modalidade-design): o
+// plano guarda os ids que aceita, e a tabela ganha um bloco no fim.
+describe('adicionais aceitos pelo plano', () => {
+  const catalogo = [
+    { id: 'a1', name: 'Musculação', modalidadeId: 'm1', valorMensal: 9.9, ativo: true },
+    { id: 'a2', name: 'Pilates', modalidadeId: 'm2', valorMensal: 20, ativo: true },
+    { id: 'a3', name: 'Funcional', modalidadeId: 'm3', valorMensal: 15, ativo: false },
+  ];
+
+  it('o plano antigo, sem a chave, rascunha lista vazia', () => {
+    expect(rascunhoDoPlano({ name: 'Flow', value: 100 }).adicionaisAceitos).toEqual([]);
+    expect(rascunhoDoPlano({ name: 'Flow', value: 100, adicionaisAceitos: 'x' }).adicionaisAceitos).toEqual([]);
+    expect(rascunhoDoPlano({ name: 'Flow', value: 100, adicionaisAceitos: ['a1'] }).adicionaisAceitos).toEqual(['a1']);
+  });
+
+  it('só se oferece o adicional ativo cuja modalidade o plano ainda não tem', () => {
+    expect(adicionaisParaPlano(catalogo, ['m2']).map((a) => a.id)).toEqual(['a1']);
+    expect(adicionaisParaPlano(catalogo, []).map((a) => a.id)).toEqual(['a1', 'a2']);
+    expect(adicionaisParaPlano(null, ['m1'])).toEqual([]);
+  });
+
+  it('grava só os ids que ainda existem no catálogo ativo e são oferecíveis', () => {
+    const d = planoNovo({ modalityIds: ['m2'], adicionaisAceitos: ['a1', 'a2', 'a3', 'sumiu'] });
+    expect(planoDoRascunho(d, catalogo).adicionaisAceitos).toEqual(['a1']);
+    expect(planoDoRascunho(planoNovo({ modalityIds: ['m2'], adicionaisAceitos: [] }), catalogo).adicionaisAceitos).toEqual([]);
+    expect(planoDoRascunho(d).adicionaisAceitos).toEqual([]);
+  });
+
+  it('diz quais planos aceitam um adicional', () => {
+    const planos = [{ id: 'p1', adicionaisAceitos: ['a1'] }, { id: 'p2' }, { id: 'p3', adicionaisAceitos: ['a1', 'a2'] }];
+    expect(planosQueAceitam('a1', planos).map((p) => p.id)).toEqual(['p1', 'p3']);
+    expect(planosQueAceitam(null, planos)).toEqual([]);
+  });
+
+  it('a tabela leva o bloco dos adicionais, com filtro e contagem', () => {
+    const planos = [{ id: 'b', name: 'Start', modalityIds: ['m1'] }];
+    const tipos = [{ id: 'f1', name: 'Pilates', modalidadeId: 'm2' }];
+    const r = linhasDeContratos(planos, tipos, { adicionais: catalogo });
+    expect(r.adicionais.map((a) => a.id)).toEqual(['a1', 'a2', 'a3']);
+    expect(r.contagem).toEqual({ todos: 5, contratos: 1, freepass: 1, adicionais: 3 });
+    expect(linhasDeContratos(planos, tipos, { adicionais: catalogo, tipo: 'adicionais' })).toMatchObject({ contratos: [], freepass: [] });
+    expect(linhasDeContratos(planos, tipos, { adicionais: catalogo, tipo: 'contratos' }).adicionais).toEqual([]);
+    expect(linhasDeContratos(planos, tipos, { adicionais: catalogo, tipo: 'freepass' }).adicionais).toEqual([]);
+    const m2 = linhasDeContratos(planos, tipos, { adicionais: catalogo, modalidade: 'm2' });
+    expect(m2.adicionais.map((a) => a.id)).toEqual(['a2']);
+    expect(m2.contagem.adicionais).toBe(1);
+  });
+
+  it('o adicional fora da venda vai para o fim do bloco', () => {
+    const r = linhasDeContratos([], [], { adicionais: [catalogo[2], catalogo[0]] });
+    expect(r.adicionais.map((a) => a.id)).toEqual(['a1', 'a3']);
+  });
+});
