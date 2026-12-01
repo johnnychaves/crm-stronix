@@ -20,6 +20,7 @@ import { vigentesMaisRecentesAt } from '../metas/medir.js';
 import { carteiraAt } from '../professor/carteira.js';
 import { birthIsoOf } from '../aniversario.js';
 import { getSafeDateOrNull } from '../dates.js';
+import { avisoDaCatraca } from '../catracaIntegration.js';
 
 export const idParcela = (tituloId) => `parcela:${tituloId}`;
 export const idMeta = (mes, metaId, parte = false, nivelId = NIVEL_META) =>
@@ -140,4 +141,13 @@ export function aniversarios({ leads, contratos, appUser, hoje, planos, professo
       at: new Date(y, m - 1, d),
     };
   });
+}
+
+// O aviso de que o programa da catraca parou de mandar passagens, ou de que o log
+// chegou num formato que ele não entende. Só o gestor recebe. O id leva o dia
+// (src/lib/catracaIntegration.js), então o "já li" vale até a virada.
+export function catracaSemSinal({ integracao, appUser, agora = new Date() }) {
+  if (!isGestor(appUser)) return [];
+  const aviso = avisoDaCatraca({ integracao, agora });
+  return aviso ? [aviso] : [];
 }

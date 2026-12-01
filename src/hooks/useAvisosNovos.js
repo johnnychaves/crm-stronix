@@ -13,7 +13,7 @@
 // Cada aviso leva o `href` de onde abre: a aba Financeiro da ficha, as Metas
 // (o gestor) ou a Meta diária (o consultor).
 import { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH, TITULOS_PATH } from '../lib/firebase.js';
 import { normalizeLeadDoc } from '../lib/leads.js';
 import { isGestor, isProfessor } from '../lib/acesso.js';
@@ -22,7 +22,7 @@ import { hrefFor } from '../lib/routes.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { normalizeContracts } from '../lib/operacional/base.js';
 import { medirMetas } from '../lib/metas/medir.js';
-import { aniversarios, metasBatidas, parcelasVencidas, vendasTrocadas } from '../lib/inicio/avisosNovos.js';
+import { aniversarios, catracaSemSinal, metasBatidas, parcelasVencidas, vendasTrocadas } from '../lib/inicio/avisosNovos.js';
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
@@ -61,6 +61,34 @@ function useAniversariantesDoDia({ db, hoje, active }) {
   return lido.chave === `${appId}:${hoje}` ? lido.leads : NADA;
 }
 
+// A integração da catraca, ao vivo, só para o gestor. É o documento da academia
+// (tenants/{id}), que o programa atualiza a cada 5 minutos pelo catraca-status.
+function useCatracaIntegracao({ db, tenantId, active }) {
+  const chave = active && tenantId ? tenantId : null;
+  const [lido, setLido] = useState({ chave: null, integracao: null });
+  useEffect(() => {
+    if (!db || !chave) return undefined;
+    return onSnapshot(
+      doc(db, 'tenants', chave),
+      (snap) => setLido({ chave, integracao: snap.exists() ? snap.data()?.integrations?.catraca || null : null }),
+      (e) => { console.error('useCatracaIntegracao', e); setLido({ chave, integracao: null }); },
+    );
+  }, [db, chave]);
+  return lido.chave === chave ? lido.integracao : null;
+}
+
+// O aviso de sem sinal depende da hora, e o documento só muda quando o programa
+// fala. Sem este relógio, o programa mudo nunca acenderia o aviso.
+function useAgoraPorMinuto(ativo) {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    if (!ativo) return undefined;
+    const id = setInterval(() => setAgora(new Date()), 60000);
+    return () => clearInterval(id);
+  }, [ativo]);
+  return agora;
+}
+
 export function useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId, listenersActive = true }) {
   const modulo = Boolean(appUser?.id) && !appUser.superAdminOnly && hasModule(appUser.tenantModules, MODULES.FALTOSOS);
   const ligado = modulo && !isProfessor(appUser);
@@ -77,6 +105,13 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   const pagos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
   const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
   const doDia = useAniversariantesDoDia({ db, hoje, active: modulo && listenersActive });
+  const ehGestor = isGestor(appUser);
+  const integracaoCatraca = useCatracaIntegracao({ db, tenantId, active: ligado && ehGestor && listenersActive });
+  const agoraCatraca = useAgoraPorMinuto(ligado && ehGestor);
+  const catraca = useMemo(() => (ligado && ehGestor
+    ? catracaSemSinal({ integracao: integracaoCatraca, appUser, agora: agoraCatraca })
+      .map((a) => ({ ...a, href: hrefFor(tenantId, 'settings', { sub: 'catraca' }) }))
+    : NADA), [ligado, ehGestor, integracaoCatraca, appUser, agoraCatraca, tenantId]);
 
   const parcelas = useMemo(() => (ligado
     ? parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje })
@@ -108,7 +143,7 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
       .map((v) => ({ ...v, href: hrefFor(tenantId, 'ficha', { leadId: v.leadId, sub: 'contratos' }) }))
     : NADA), [ligado, contratos, appUser, hoje, tenantId]);
 
-  return { parcelas, metasBatidas: metasOk, aniversarios: aniversariantes, vendasTrocadas: trocadas };
+  return { parcelas, metasBatidas: metasOk, aniversarios: aniversariantes, vendasTrocadas: trocadas, catraca };
 }
 
 // O fim do dia de hoje: a medida das metas conta o mês até agora, e a meta
