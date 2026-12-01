@@ -5,6 +5,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { EMPTY_PROFILE, buildTenantProfilePayload, readTenantProfile } from '../../lib/gymProfile.js';
 import { GymProfileFields } from '../../components/profile/GymProfileFields.jsx';
 import { Btn } from '../../components/ui/Btn.jsx';
+import { GymBrandingCard } from './GymBrandingCard.jsx';
 
 // Página "Perfil da academia" (admin do tenant). Lê/grava via /api/asaas
 // (handleTenantSelf: GET + POST action:'updateProfile'). Os campos + lookups
@@ -36,6 +37,7 @@ function GymProfileTab() {
   const toast = useToast();
   const [form, setForm] = useState(EMPTY_PROFILE);
   const [displayName, setDisplayName] = useState('');
+  const [branding, setBranding] = useState({});   // settings.logoFundoEscuroUrl, logoUrl e accentColor
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [cpfInvalid, setCpfInvalid] = useState(false);
@@ -50,6 +52,7 @@ function GymProfileTab() {
         if (res.ok) {
           setForm(readTenantProfile(json));
           setDisplayName(json.displayName || '');
+          setBranding(json.settings || {});
         } else { toast.error(json.error || 'Não foi possível carregar o perfil.'); }
       } catch (e) { console.error('profile load', e); toast.error('Erro ao carregar o perfil.'); }
       finally { setLoading(false); }
@@ -90,11 +93,8 @@ function GymProfileTab() {
       <div className="rounded-2xl border border-border bg-card shadow-card overflow-hidden">
         <div className="h-1 bg-brand-600" />
         <div className="p-5 flex items-center gap-4">
-          <div className="w-[58px] h-[58px] rounded-xl border border-dashed border-slate-300 dark:border-white/15 grid place-items-center text-slate-400 dark:text-slate-500 shrink-0 text-center leading-none">
-            <span>
-              <Building2 className="w-5 h-5 mx-auto" />
-              <span className="block text-[8.5px] font-medium mt-1">logo · em breve</span>
-            </span>
+          <div className="w-[58px] h-[58px] rounded-xl bg-slate-100 dark:bg-white/[0.06] grid place-items-center text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true">
+            <Building2 className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
             <h3 className="font-display text-[19px] font-bold tracking-tight truncate">{form.tradeName || displayName || 'Sua academia'}</h3>
@@ -110,6 +110,8 @@ function GymProfileTab() {
           </div>
         )}
       </div>
+
+      <GymBrandingCard initial={branding} name={form.tradeName || displayName || 'Sua academia'} />
 
       <GymProfileFields value={form} onChange={onChange} wrapInCards onValidityChange={setCpfInvalid} />
 

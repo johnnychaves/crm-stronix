@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Ban, Check, Eye, X } from 'lucide-react';
 import { planLabel, slugify } from '../../lib/superadmin.js';
+import { normalizeAccent } from '../../lib/accentColor.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Btn } from '../../components/ui/Btn.jsx';
 import { Field, StyledInput, StyledSelect } from '../../components/ui/Field.jsx';
@@ -19,12 +20,14 @@ function TenantManageModal({ t, stats, busy, plans, onClose, onCopy, onPatch, on
     state: t.settings?.state || '',
     logoUrl: t.settings?.logoUrl || '',
     logoFundoEscuroUrl: t.settings?.logoFundoEscuroUrl || '',
+    accentColor: t.settings?.accentColor || '',
     paymentStatus: t.paymentStatus || '',
     nextBillingAt: t.nextBillingAt ? new Date(t.nextBillingAt).toISOString().slice(0, 10) : '',
     notes: t.internalNotes || '',
     price: t.monthlyPrice != null ? String(t.monthlyPrice) : '',
   });
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
+  const accentInvalid = f.accentColor.trim() !== '' && !normalizeAccent(f.accentColor);
   const d = stats?.data;
   const seatLabel = d ? (d.maxUsers == null ? `${d.userCount} (ilimitado)` : `${d.userCount}/${d.maxUsers}`) : '—';
   const planOptions = (() => {
@@ -55,8 +58,8 @@ function TenantManageModal({ t, stats, busy, plans, onClose, onCopy, onPatch, on
     finally { setAsaasBusy(false); }
   };
   const saveConfig = () => {
-    if (!f.displayName.trim()) return;
-    onPatch({ displayName: f.displayName.trim(), settings: { city: f.city.trim(), state: f.state.trim(), logoUrl: f.logoUrl.trim(), logoFundoEscuroUrl: f.logoFundoEscuroUrl.trim() } }, 'Configurações salvas.');
+    if (!f.displayName.trim() || accentInvalid) return;
+    onPatch({ displayName: f.displayName.trim(), settings: { city: f.city.trim(), state: f.state.trim(), logoUrl: f.logoUrl.trim(), logoFundoEscuroUrl: f.logoFundoEscuroUrl.trim(), accentColor: f.accentColor.trim() } }, 'Configurações salvas.');
   };
 
   const statBox = (label, value) => (
@@ -201,7 +204,8 @@ function TenantManageModal({ t, stats, busy, plans, onClose, onCopy, onPatch, on
                 <Field label="Estado"><StyledInput value={f.state} onChange={e => set('state', e.target.value)} placeholder="Ex: RS" /></Field>
               </div>
               <Field label="Logo (URL)" hint="opcional"><StyledInput value={f.logoUrl} onChange={e => set('logoUrl', e.target.value)} placeholder="https://..." /></Field>
-              <Field label="Logo para fundo escuro (URL)" hint="opcional, vai na pesquisa dos alunos"><StyledInput value={f.logoFundoEscuroUrl} onChange={e => set('logoFundoEscuroUrl', e.target.value)} placeholder="https://..." /></Field>
+              <Field label="Logo para fundo escuro (URL)" hint="opcional, vai na pesquisa dos alunos e no link de indicação"><StyledInput value={f.logoFundoEscuroUrl} onChange={e => set('logoFundoEscuroUrl', e.target.value)} placeholder="https://..." /></Field>
+              <Field label="Cor de destaque" hint={accentInvalid ? 'Use o formato #RRGGBB, como #EA5636.' : 'opcional, cor do botão e da barra de progresso no link de indicação'}><StyledInput value={f.accentColor} onChange={e => set('accentColor', e.target.value)} placeholder="#EA5636" /></Field>
               <div className="flex justify-end"><Btn kind="brand" icon={<Check size={13} />} onClick={saveConfig} disabled={!!busy}>Salvar configurações</Btn></div>
               <p className="text-[11px] text-slate-400">O identificador (slug <span className="num">{t.id}</span>) é imutável.</p>
             </div>

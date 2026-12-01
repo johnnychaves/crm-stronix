@@ -1,7 +1,7 @@
 // Regra da Meta diária do professor (adendo de 27/11/2026 da spec
 // 2026-10-16-professor-pr2-em-tres-partes-design.md). Pura: a tela, o sino e os
 // testes leem daqui. Não importa pacote nem firebase.js.
-import { diasEntre, ddmm } from './dias.js';
+import { diasEntre, ddmm, numeroDoDia, somarDias } from './dias.js';
 import { STATUS, TAREFA } from './planoImportacao.js';
 
 export const CANAIS = Object.freeze([
@@ -46,6 +46,18 @@ export function feitosDaSemana(docs, desde) {
   return (docs || [])
     .filter((d) => [TAREFA.FEITA, TAREFA.VOLTOU].includes(d?.tarefa?.status) && (ms(d.tarefa.feitaEm) ?? -1) >= inicio)
     .sort((a, b) => ms(b.tarefa.feitaEm) - ms(a.tarefa.feitaEm));
+}
+
+// De quando contam os feitos: no modo catraca (a configuração tem o
+// ultimaContaCatraca), a segunda-feira da semana de hoje, à meia-noite de
+// Brasília; fora dele, a última importação.
+export function inicioDosFeitos({ ultimaImportacao = null, ultimaContaCatraca = null } = {}, hojeDia) {
+  if (!ultimaContaCatraca) return ultimaImportacao?.importadoEm ?? null;
+  const n = numeroDoDia(hojeDia);
+  if (!Number.isFinite(n)) return null;
+  const segunda = somarDias(hojeDia, -((new Date(n * 86400000).getUTCDay() + 6) % 7));
+  // Brasília sem horário de verão desde 2019: meia-noite é 03:00 UTC.
+  return new Date(`${segunda}T00:00:00-03:00`);
 }
 
 export function gruposDaSemana(pendentes, marcos) {

@@ -5,6 +5,7 @@ import { sanitizeProfile } from './_profile.js';
 import { writeTenantPrivate } from './_tenantPrivate.js';
 import { withSentry } from './_sentry.js';
 import { KNOWN_MODULES, normalizeModules } from '../src/lib/modules.js';
+import { normalizeAccent } from '../src/lib/accentColor.js';
 import { humanInteractionCount, zapSignalCount } from './_interactionStats.js';
 
 // Atualiza status / plano / cobrança / perfil de uma organização — SUPERADMIN only.
@@ -213,6 +214,13 @@ export default withSentry(async function handler(req, res) {
       if (settings.state !== undefined) s.state = String(settings.state || '').slice(0, 60);
       if (settings.logoUrl !== undefined) s.logoUrl = String(settings.logoUrl || '').slice(0, 500);
       if (settings.logoFundoEscuroUrl !== undefined) s.logoFundoEscuroUrl = String(settings.logoFundoEscuroUrl || '').trim().slice(0, 500);
+      // Cor de destaque do link de indicação: '#RRGGBB', ou vazio para voltar ao padrão.
+      if (settings.accentColor !== undefined) {
+        const raw = String(settings.accentColor || '').trim();
+        const accent = raw ? normalizeAccent(raw) : '';
+        if (accent === null) return res.status(400).json({ error: 'Use uma cor no formato #RRGGBB, como #EA5636.' });
+        s.accentColor = accent;
+      }
       if (Object.keys(s).length) update.settings = s;
     }
     // Perfil da academia (campos de texto; logo adiada) e WhatsApp do

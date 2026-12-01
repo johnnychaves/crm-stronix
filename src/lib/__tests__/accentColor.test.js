@@ -1,0 +1,66 @@
+// A cor de destaque por academia: validação, texto legível sobre ela e a versão
+// clareada para usar sobre o fundo escuro.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_ACCENT, normalizeAccent, contrastRatio, readableOn, accentOnDark, accentVars,
+} from '../accentColor.js';
+
+describe('normalizeAccent', () => {
+  it.each([
+    ['#ea5636', '#EA5636'],
+    ['EA5636', '#EA5636'],
+    ['  #2b59ff  ', '#2B59FF'],
+  ])('aceita %j e devolve %s', (entrada, saida) => {
+    expect(normalizeAccent(entrada)).toBe(saida);
+  });
+
+  it.each([[''], ['   '], ['#FFF'], ['#12345'], ['#1234567'], ['vermelho'], ['#GGGGGG'], [null], [undefined], [{}]])(
+    'recusa %j',
+    (entrada) => { expect(normalizeAccent(entrada)).toBeNull(); },
+  );
+});
+
+describe('o texto sobre a cor', () => {
+  it('o laranja da STRONIX e o azul padrão levam texto branco', () => {
+    expect(readableOn('#EA5636')).toBe('#FFFFFF');
+    expect(readableOn(DEFAULT_ACCENT)).toBe('#FFFFFF');
+  });
+
+  it('uma cor clara leva texto escuro, e nenhuma combinação fica abaixo de 3:1', () => {
+    for (const cor of ['#F0BC4A', '#FFFFFF', '#FFEB3B', '#7CFC00', '#178F7A', '#E5113D', '#000000']) {
+      expect(contrastRatio(cor, readableOn(cor)), cor).toBeGreaterThanOrEqual(3);
+    }
+    expect(readableOn('#F0BC4A')).toBe('#0E0E0D');
+  });
+});
+
+describe('a cor sobre o fundo escuro', () => {
+  it('uma cor escura é clareada até 4,5:1 e uma que já passa fica como está', () => {
+    for (const cor of ['#1B2A6B', '#000000', '#2B59FF', '#4B0082']) {
+      expect(contrastRatio(accentOnDark(cor), '#0E0E0D'), cor).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(accentOnDark('#EA5636')).toBe('#EA5636');
+  });
+});
+
+describe('accentVars', () => {
+  it('sem cor válida, usa o azul do Stronilead', () => {
+    expect(accentVars(null)['--ur-acc']).toBe(DEFAULT_ACCENT);
+    expect(accentVars('lixo')['--ur-acc']).toBe(DEFAULT_ACCENT);
+  });
+
+  it('com cor, devolve a cor, o texto sobre ela e a versão para fundo escuro', () => {
+    expect(accentVars('ea5636')).toEqual({ '--ur-acc': '#EA5636', '--ur-acc-ink': '#FFFFFF', '--ur-acc-t': '#EA5636' });
+  });
+});
+
+// A api/ lê este arquivo direto: ele não pode importar nada.
+describe('accentColor.js não importa nada', () => {
+  it('nenhuma linha de import', () => {
+    const fonte = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../accentColor.js'), 'utf8');
+    expect(fonte).not.toMatch(/^\s*import\s/m);
+  });
+});

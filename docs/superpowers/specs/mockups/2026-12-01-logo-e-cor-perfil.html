@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Logo e cor no Perfil da academia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Saira:wdth,wght@75..125,500..900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add("js")</script>
+<style>
+/* Base dos mockups do logo e da cor de destaque no Perfil da academia.
+   A moldura é a das Configurações do app (cartão claro, azul da marca). A prévia do
+   link de indicação usa o visual real da página pública (universalReferral.css). */
+:root{--brand:#2B59FF;--brand-d:#1E3FCC;--ink:#0F172A;--mut:#64748B;--line:#E2E8F0;--paper:#F5F7FB;--card:#fff;--ok:#15803D;--warn:#B45309;
+  --carvao:#0E0E0D;--grafite:#1C1D1B;--linha:#34352F;--nevoa:#A9A9A4;--papel:#fff;
+  --acc:#2B59FF;--acc-ink:#fff;--acc-t:#7C9BFF;
+  --display:"Space Grotesk",system-ui,sans-serif;--sans:"Inter",system-ui,-apple-system,sans-serif;
+  --pdisplay:"Saira","Space Grotesk",system-ui,sans-serif;--ptexto:"Barlow",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* controles do mockup */
+.ctl{padding:12px 24px;border-bottom:1px solid var(--line);background:#fff;font-size:13px;color:var(--mut);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.ctl b{color:var(--ink);font:700 14px var(--display);margin-right:auto}
+.ctl a{color:var(--brand);text-decoration:none;font-weight:600}.ctl a[aria-current]{color:var(--ink);text-decoration:underline}
+.nota{max-width:1000px;margin:16px auto 0;padding:0 24px;color:var(--mut);font-size:13px}
+.shell{max-width:1000px;margin:0 auto;padding:20px 24px 64px}
+.cab{display:flex;align-items:baseline;gap:10px;margin-bottom:16px}
+.cab h2{font:700 20px var(--display);letter-spacing:-.01em}.cab span{color:var(--mut);font-size:13px}
+
+/* cartão e campos do app */
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.04);overflow:hidden}
+.card>.in{padding:20px}
+.card h3{font:700 16px var(--display);letter-spacing:-.005em}
+.card .sub{color:var(--mut);font-size:13px;margin-top:2px}
+.bloco{padding:16px 0;border-top:1px solid var(--line)}.bloco:first-of-type{border-top:0;padding-top:4px}
+.rot{display:block;font-weight:600;font-size:13px;margin-bottom:2px}
+.dica{color:var(--mut);font-size:12.5px;margin-top:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13.5px}
+.btn:hover:not(:disabled){background:#F1F5F9}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}.btn.pri:hover{background:var(--brand-d)}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.rodape{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--line);background:#FAFBFD}
+
+/* o espaço do logo: aparece sobre o fundo em que ele vai ser usado */
+.slot{position:relative;display:grid;place-items:center;height:104px;border-radius:14px;border:1.5px dashed #CBD5E1;overflow:hidden;background:#fff;cursor:pointer;text-align:center}
+.slot.escuro{background:var(--carvao);border-color:#4B4C46}
+.slot.escuro::before{content:"";position:absolute;left:50%;top:-120px;width:260px;height:260px;margin-left:-130px;border-radius:50%;background:var(--acc);opacity:.28;filter:blur(60px)}
+.slot img{display:none;position:relative;max-height:56px;max-width:78%;object-fit:contain}
+.slot.has img{display:block}.slot.has{border-style:solid}
+.slot .vazio{position:relative;display:grid;gap:4px;justify-items:center;color:#94A3B8;font-size:12.5px;padding:0 12px}
+.slot.escuro .vazio{color:var(--nevoa)}
+.slot.has .vazio{display:none}
+.slot svg{width:22px;height:22px}
+.slot input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.slot:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+
+/* a cor */
+.cor{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cor input[type=color]{width:44px;height:44px;padding:3px;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.cor input[type=text]{width:116px;height:44px;border-radius:12px;border:1px solid var(--line);padding:0 12px;font:600 14px var(--display);letter-spacing:.04em;text-transform:uppercase}
+.cor input[aria-invalid=true]{border-color:#DC2626}
+.amostras{display:flex;gap:8px;flex-wrap:wrap}
+.amostras button{width:44px;height:44px;border-radius:12px;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);padding:0}
+.amostras button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.nota-cor{font-size:12.5px;color:var(--mut)}
+
+/* a prévia: o topo do link de indicação, em tamanho real (360 px) */
+.legenda{font-size:12.5px;color:var(--mut);margin:0 0 8px 2px}
+.fone{--amb:var(--acc);position:relative;width:360px;max-width:100%;height:560px;background:var(--carvao);border:1px solid var(--linha);border-radius:26px;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;padding:20px 20px 0;color:var(--papel);font:16px/1.5 var(--ptexto)}
+.fone.faixa{height:auto;padding-bottom:16px;border-radius:18px}
+.fone .brilho{position:absolute;left:50%;top:-190px;width:480px;height:480px;margin-left:-240px;border-radius:50%;background:var(--acc);opacity:.3;filter:blur(86px);z-index:-1}
+.fone .topo{display:flex;align-items:center;min-height:30px;position:relative}
+.fone .topo img{height:28px;width:auto;max-width:180px;object-fit:contain;display:none}
+.fone .topo b{font:700 16px/1.2 var(--pdisplay)}
+.fone .topo.has img{display:block}.fone .topo.has b{display:none}
+.fone .barra{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;margin-top:12px;min-height:44px}
+.fone .volta{width:44px;height:44px;border-radius:12px;border:1px solid var(--linha);background:rgba(255,255,255,.03);display:grid;place-items:center}
+.fone .volta svg{width:20px;height:20px}
+.fone .segs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.fone .segs i{height:5px;border-radius:3px;background:rgba(255,255,255,.14)}.fone .segs i.on{background:var(--acc-t)}
+.fone .conta{font:700 14px var(--pdisplay);color:var(--nevoa)}
+.fone h1{font:800 46px/.9 var(--pdisplay);font-stretch:75%;text-transform:uppercase;margin-top:26px}
+.fone .sub2{color:var(--nevoa);margin-top:12px;max-width:32ch;font-size:15.5px}
+.fone .fatos{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.fone .fatos span{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:600}
+.fone .campo{margin-top:22px}.fone .campo label{display:block;font:700 13px var(--pdisplay);letter-spacing:.08em;text-transform:uppercase;color:var(--nevoa);margin-bottom:8px}
+.fone .campo .cx{display:flex;align-items:center;height:62px;padding:0 18px;border-radius:16px;background:var(--grafite);border:1.5px solid var(--linha);font:600 26px var(--pdisplay);letter-spacing:.05em;color:#4a4b45}
+.fone .acao{margin:auto -20px 0;padding:12px 20px 20px;background:linear-gradient(to top,var(--carvao) 70%,rgba(14,14,13,0))}
+.fone.faixa .acao{margin:14px 0 0;padding:0;background:none}
+.fone .bt{display:flex;align-items:center;justify-content:center;width:100%;height:60px;border-radius:16px;background:var(--acc);color:var(--acc-ink);font:800 20px var(--pdisplay);font-stretch:85%;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 12px 30px -14px var(--acc)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* opções */
+.seg{display:none;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.seg button{border:0;background:transparent;padding:0 14px;height:44px;font-weight:600;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.btn:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+label.btn{cursor:pointer;position:relative}
+html.js .seg{display:inline-flex}
+section[hidden]{display:none}
+section+section{margin-top:56px;padding-top:32px;border-top:1px dashed var(--line)}
+html.js section+section{margin-top:0;padding-top:0;border-top:0}
+
+/* A: dois espaços e a prévia ao lado */
+.a-grade{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:24px;align-items:start}
+.a-prev{position:sticky;top:16px}
+@media (max-width:860px){.a-grade{grid-template-columns:1fr}.a-prev{position:static}}
+
+/* B: a prévia é o editor */
+.b-palco{display:grid;justify-items:center;gap:16px}
+.b-wrap{position:relative;width:360px;max-width:100%}
+.b-hot{position:absolute;left:12px;top:10px;width:230px;height:50px;border-radius:12px;border:2px dashed rgba(255,255,255,.55);display:grid;align-items:end;cursor:pointer}
+.b-hot .chip{position:absolute;left:0;top:56px;white-space:nowrap;background:#fff;color:var(--ink);border-radius:10px;padding:6px 10px;font:600 13px var(--sans);box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.b-hot .chip{opacity:0;pointer-events:none;transition:opacity .15s}
+.b-hot:hover .chip,.b-hot:focus-within .chip{opacity:1}
+.b-hot:hover,.b-hot:focus-within{border-color:#fff;background:rgba(255,255,255,.06)}
+.b-hot:focus-within{outline:2px solid #fff;outline-offset:3px}
+.b-bar{width:min(720px,100%);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:center;padding:16px 20px}
+.b-bar .grupo{display:grid;gap:6px}
+.b-mini{width:132px;height:64px}
+@media (max-width:760px){.b-bar{grid-template-columns:1fr}}
+
+/* C: no cartão do topo do perfil */
+.c-topo{height:4px;background:var(--brand)}
+.c-cab{display:flex;align-items:center;gap:16px;padding:20px}
+.c-slot{width:176px;height:64px;border-radius:12px;flex:none}
+.c-slot img{max-height:34px}
+.c-slot .vazio{font-size:11.5px}.c-slot .vazio svg{width:18px;height:18px}
+.c-cab h3{font:700 19px var(--display)}.c-cab p{color:var(--mut);font-size:12.5px}
+.c-anel{margin-left:auto;width:60px;height:60px;border-radius:50%;border:6px solid #E2E8F0;border-top-color:var(--brand);border-right-color:var(--brand);display:grid;place-items:center;font:700 14px var(--display);color:#1E3FCC}
+.c-id{border-top:1px solid var(--line);padding:16px 20px 20px;display:grid;gap:18px}
+.c-linha{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px 20px;align-items:start}
+@media (max-width:700px){.c-linha{grid-template-columns:1fr}.c-cab{flex-wrap:wrap}}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+details .slot{margin-top:6px;max-width:320px}
+</style>
+</head>
+<body>
+<header class="ctl">
+  <b>Logo e cor no Perfil da academia</b>
+  <div class="seg" role="group" aria-label="Opção de desenho">
+    <button type="button" data-opt="a" aria-pressed="true">A · Dois espaços e prévia</button>
+    <button type="button" data-opt="b" aria-pressed="false">B · A prévia é o editor</button>
+    <button type="button" data-opt="c" aria-pressed="false">C · No cartão do topo</button>
+  </div>
+</header>
+<p class="nota" id="nota">Três opções, uma abaixo da outra. Com o seletor do topo (quando o script roda), mostra uma de cada vez.</p>
+
+<main class="shell">
+
+<!-- ============ A ============ -->
+<section id="a" aria-label="Opção A">
+  <div class="cab"><h2>Perfil da academia</h2><span>Opção A · Configurações › Academia</span></div>
+  <div class="a-grade">
+    <div class="card">
+      <div class="in">
+        <h3>Identidade visual</h3>
+        <p class="sub">O logo e a cor aparecem no link de indicação e na pesquisa de NPS que o aluno abre no celular.</p>
+
+        <div class="bloco">
+          <span class="rot" id="a-l1">Logo para fundo escuro</span>
+          <p class="dica" style="margin:0 0 8px">Vai no topo do link e da pesquisa, que têm fundo preto. É o logo principal.</p>
+          <label class="slot escuro has" data-view="dark">
+            <img alt="Logo para fundo escuro" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%2264%22%20viewBox%3D%220%200%20260%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%2210%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%2212%22%20fill%3D%22%232DD4BF%22%2F%3E%3Cpath%20d%3D%22M34%2022H22l-4%2010%2016%204-4%2010H20%22%20fill%3D%22none%22%20stroke%3D%22%230E0E0D%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2258%22%20y%3D%2243%22%20font-family%3D%22Arial%20Black%2CArial%2Csans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2230%22%20fill%3D%22%23FFFFFF%22%20letter-spacing%3D%221%22%3EVILA%20FIT%3C%2Ftext%3E%3C%2Fsvg%3E">
+            <span class="vazio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Enviar logo (fundo preto)</span>
+            <input type="file" accept="image/png,image/webp" data-file="dark" aria-labelledby="a-l1">
+          </label>
+          <div class="acoes">
+            <button class="btn" type="button" data-remove="dark">Remover</button>
+            <button class="btn" type="button" data-sample="dark" title="Só no mockup">Usar logo de exemplo</button>
+          </div>
+          <p class="dica">PNG ou WebP com fundo transparente, até 5 MB. Reduzimos para 480 px de largura.</p>
+        </div>
+
+        <div class="bloco">
+          <span class="rot" id="a-l2">Logo para fundo claro <span style="color:var(--mut);font-weight:500">(opcional)</span></span>
+          <p class="dica" style="margin:0 0 8px">Para as telas de fundo branco. Sem ele, usamos o logo principal.</p>
+          <label class="slot" data-view="light">
+            <img alt="Logo para fundo claro">
+            <span class="vazio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Enviar logo (fundo branco)</span>
+            <input type="file" accept="image/png,image/webp" data-file="light" aria-labelledby="a-l2">
+          </label>
+          <div class="acoes">
+            <button class="btn" type="button" data-remove="light">Remover</button>
+            <button class="btn" type="button" data-sample="light" title="Só no mockup">Usar logo de exemplo</button>
+          </div>
+        </div>
+
+        <div class="bloco">
+          <span class="rot">Cor de destaque</span>
+          <p class="dica" style="margin:0 0 10px">Cor do botão e da barra de progresso. Sem cor, vale o azul do Stronilead.</p>
+          <div class="cor">
+            <input type="color" data-color aria-label="Escolher a cor">
+            <input type="text" data-hex aria-label="Cor em hexadecimal" maxlength="7" spellcheck="false" autocomplete="off">
+            <div class="amostras" role="group" aria-label="Cores prontas">
+              <button type="button" data-sw="#EA5636" style="background:#EA5636" aria-label="Laranja" aria-pressed="false"></button>
+              <button type="button" data-sw="#2B59FF" style="background:#2B59FF" aria-label="Azul" aria-pressed="true"></button>
+              <button type="button" data-sw="#178F7A" style="background:#178F7A" aria-label="Verde" aria-pressed="false"></button>
+              <button type="button" data-sw="#7C3AED" style="background:#7C3AED" aria-label="Roxo" aria-pressed="false"></button>
+              <button type="button" data-sw="#E11D48" style="background:#E11D48" aria-label="Vermelho" aria-pressed="false"></button>
+              <button type="button" data-sw="#F5B301" style="background:#F5B301" aria-label="Amarelo" aria-pressed="false"></button>
+            </div>
+          </div>
+          <p class="dica" data-ink aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="rodape"><button class="btn pri" type="button">Salvar identidade visual</button></div>
+    </div>
+    <aside class="a-prev" aria-label="Prévia">
+      <p class="legenda">Assim o aluno vê o topo do link, em tamanho real.</p>
+      <div data-phone="full">
+    <div class="fone"><div class="brilho"></div>
+      <div class="topo has" data-prev><img alt="Vila Fit" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%2264%22%20viewBox%3D%220%200%20260%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%2210%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%2212%22%20fill%3D%22%232DD4BF%22%2F%3E%3Cpath%20d%3D%22M34%2022H22l-4%2010%2016%204-4%2010H20%22%20fill%3D%22none%22%20stroke%3D%22%230E0E0D%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2258%22%20y%3D%2243%22%20font-family%3D%22Arial%20Black%2CArial%2Csans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2230%22%20fill%3D%22%23FFFFFF%22%20letter-spacing%3D%221%22%3EVILA%20FIT%3C%2Ftext%3E%3C%2Fsvg%3E"><b>Vila Fit</b></div>
+      <div class="barra"><span class="volta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><div class="segs"><i class="on"></i><i></i><i></i></div><span class="conta">1/3</span></div>
+      <h1>Traga um amigo.</h1>
+      <p class="sub2">Confirme que você é aluno e mande o convite. A equipe chama o seu amigo.</p>
+      <div class="fatos"><span>Leva 1 minuto</span><span>Só para alunos ativos</span></div>
+      <div class="campo"><label>Seu CPF</label><div class="cx">000.000.000-00</div></div>
+      <div class="acao"><div class="bt">Continuar</div></div>
+    </div></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ B ============ -->
+<section id="b" aria-label="Opção B">
+  <div class="cab"><h2>Perfil da academia</h2><span>Opção B · Configurações › Academia › Identidade visual</span></div>
+  <div class="b-palco">
+    <p class="legenda" style="margin:0">Toque no topo do link para enviar o logo. A cor muda a prévia na hora.</p>
+    <div class="b-wrap">
+      <div data-phone="full">
+    <div class="fone"><div class="brilho"></div>
+      <div class="topo has" data-prev><img alt="Vila Fit" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%2264%22%20viewBox%3D%220%200%20260%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%2210%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%2212%22%20fill%3D%22%232DD4BF%22%2F%3E%3Cpath%20d%3D%22M34%2022H22l-4%2010%2016%204-4%2010H20%22%20fill%3D%22none%22%20stroke%3D%22%230E0E0D%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2258%22%20y%3D%2243%22%20font-family%3D%22Arial%20Black%2CArial%2Csans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2230%22%20fill%3D%22%23FFFFFF%22%20letter-spacing%3D%221%22%3EVILA%20FIT%3C%2Ftext%3E%3C%2Fsvg%3E"><b>Vila Fit</b></div>
+      <div class="barra"><span class="volta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><div class="segs"><i class="on"></i><i></i><i></i></div><span class="conta">1/3</span></div>
+      <h1>Traga um amigo.</h1>
+      <p class="sub2">Confirme que você é aluno e mande o convite. A equipe chama o seu amigo.</p>
+      <div class="fatos"><span>Leva 1 minuto</span><span>Só para alunos ativos</span></div>
+      <div class="campo"><label>Seu CPF</label><div class="cx">000.000.000-00</div></div>
+      <div class="acao"><div class="bt">Continuar</div></div>
+    </div></div>
+      <label class="b-hot">
+        <span class="chip"><span data-label="dark">Enviar logo</span> · PNG ou WebP, até 5 MB</span>
+        <input class="vh" type="file" accept="image/png,image/webp" data-file="dark" aria-label="Enviar logo para fundo escuro">
+      </label>
+    </div>
+    <div class="card b-bar">
+      <div class="grupo">
+        <span class="rot">Cor de destaque</span>
+        <div class="cor">
+          <input type="color" data-color aria-label="Escolher a cor">
+          <input type="text" data-hex aria-label="Cor em hexadecimal" maxlength="7" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="grupo">
+        <span class="rot" id="b-l2">Logo para fundo claro <span style="color:var(--mut);font-weight:500">(opcional)</span></span>
+        <div style="display:flex;gap:10px;align-items:center">
+          <label class="slot b-mini" data-view="light"><img alt="Logo para fundo claro"><span class="vazio" style="font-size:11.5px">Enviar</span><input type="file" accept="image/png,image/webp" data-file="light" aria-labelledby="b-l2"></label>
+          <div style="display:grid;gap:6px"><button class="btn" type="button" data-remove="dark">Remover logo escuro</button><button class="btn" type="button" data-sample="dark" title="Só no mockup">Logo de exemplo</button></div>
+        </div>
+      </div>
+      <button class="btn pri" type="button">Salvar</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ C ============ -->
+<section id="c" aria-label="Opção C">
+  <div class="cab"><h2>Perfil da academia</h2><span>Opção C · Configurações › Academia</span></div>
+  <div class="card">
+    <div class="c-topo"></div>
+    <div class="c-cab">
+      <label class="slot escuro has c-slot" data-view="dark">
+        <img alt="Logo da academia" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%2264%22%20viewBox%3D%220%200%20260%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%2210%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%2212%22%20fill%3D%22%232DD4BF%22%2F%3E%3Cpath%20d%3D%22M34%2022H22l-4%2010%2016%204-4%2010H20%22%20fill%3D%22none%22%20stroke%3D%22%230E0E0D%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2258%22%20y%3D%2243%22%20font-family%3D%22Arial%20Black%2CArial%2Csans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2230%22%20fill%3D%22%23FFFFFF%22%20letter-spacing%3D%221%22%3EVILA%20FIT%3C%2Ftext%3E%3C%2Fsvg%3E">
+        <span class="vazio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Enviar logo</span>
+        <input type="file" accept="image/png,image/webp" data-file="dark" aria-label="Enviar logo para fundo escuro">
+      </label>
+      <div style="min-width:0"><h3>Vila Fit</h3><p>CNPJ 00.000.000/0001-00 · Porto Alegre · RS</p></div>
+      <div class="c-anel" aria-label="Perfil 64% completo">64%</div>
+    </div>
+    <div class="c-id">
+      <div class="c-linha">
+        <div>
+          <span class="rot">Cor de destaque</span>
+          <div class="cor" style="margin-top:6px">
+            <input type="color" data-color aria-label="Escolher a cor">
+            <input type="text" data-hex aria-label="Cor em hexadecimal" maxlength="7" spellcheck="false" autocomplete="off">
+          </div>
+          <p class="dica" data-ink></p>
+        </div>
+        <div>
+          <p class="legenda" style="margin-top:0">O topo do link de indicação, com o logo e a cor de agora:</p>
+          <div data-phone="faixa" style="max-width:360px">
+    <div class="fone faixa"><div class="brilho"></div>
+      <div class="topo has" data-prev><img alt="Vila Fit" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%2264%22%20viewBox%3D%220%200%20260%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%2210%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%2212%22%20fill%3D%22%232DD4BF%22%2F%3E%3Cpath%20d%3D%22M34%2022H22l-4%2010%2016%204-4%2010H20%22%20fill%3D%22none%22%20stroke%3D%22%230E0E0D%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2258%22%20y%3D%2243%22%20font-family%3D%22Arial%20Black%2CArial%2Csans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2230%22%20fill%3D%22%23FFFFFF%22%20letter-spacing%3D%221%22%3EVILA%20FIT%3C%2Ftext%3E%3C%2Fsvg%3E"><b>Vila Fit</b></div>
+      <div class="barra"><span class="volta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><div class="segs"><i class="on"></i><i></i><i></i></div><span class="conta">1/3</span></div>
+      
+      <div class="acao"><div class="bt">Continuar</div></div>
+    </div></div>
+        </div>
+      </div>
+      <details>
+        <summary>Logo para fundo claro (opcional)</summary>
+        <p class="dica" style="margin:0">Para as telas de fundo branco. Sem ele, usamos o logo do cartão.</p>
+        <label class="slot" data-view="light"><img alt="Logo para fundo claro"><span class="vazio">Enviar logo (fundo branco)</span><input type="file" accept="image/png,image/webp" data-file="light" aria-label="Enviar logo para fundo claro"></label>
+        <div class="acoes"><button class="btn" type="button" data-remove="light">Remover</button><button class="btn" type="button" data-sample="light" title="Só no mockup">Usar logo de exemplo</button></div>
+      </details>
+      <div class="acoes" style="margin:0"><button class="btn" type="button" data-remove="dark">Remover logo</button><button class="btn" type="button" data-sample="dark" title="Só no mockup">Usar logo de exemplo</button></div>
+    </div>
+    <div class="rodape"><button class="btn pri" type="button">Salvar identidade visual</button></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+// Comportamento dos mockups do logo e da cor. Só no navegador, sem rede.
+// A conta da cor é a mesma do app (src/lib/accentColor.js).
+(() => {
+  const S = { dark: null, light: null, color: '#2B59FF' };
+  const root = document.documentElement;
+  const NOME = 'Vila Fit';
+
+  const ch = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  const lin = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  const lum = (h) => 0.2126 * lin(ch(h, 0)) + 0.7152 * lin(ch(h, 1)) + 0.0722 * lin(ch(h, 2));
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const ink = (h) => (ratio(h, '#FFFFFF') >= 3 ? '#FFFFFF' : '#0E0E0D');
+  const onDark = (h) => {
+    let c = h;
+    for (let i = 0; i < 12 && ratio(c, '#0E0E0D') < 4.5; i += 1) {
+      c = `#${[0, 1, 2].map((k) => Math.round(ch(c, k) + (255 - ch(c, k)) * 0.15).toString(16).padStart(2, '0')).join('')}`;
+    }
+    return c;
+  };
+  const norm = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(v).trim()); return m ? `#${m[1].toUpperCase()}` : null; };
+
+  // logos de exemplo (só no mockup; o app aceita PNG e WebP, nunca SVG)
+  const svg = (fg, ic, icfg) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="64" viewBox="0 0 260 64"><rect x="2" y="10" width="44" height="44" rx="12" fill="${ic}"/><path d="M34 22H22l-4 10 16 4-4 10H20" fill="none" stroke="${icfg}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><text x="58" y="43" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="30" fill="${fg}" letter-spacing="1">VILA FIT</text></svg>`);
+  const SAMPLE = { dark: svg('#FFFFFF', '#2DD4BF', '#0E0E0D'), light: svg('#0F172A', '#0D9488', '#FFFFFF') };
+  S.dark = SAMPLE.dark;
+
+  const PHONE = (faixa) => `
+    <div class="fone${faixa ? ' faixa' : ''}"><div class="brilho"></div>
+      <div class="topo" data-prev><img alt="${NOME}"><b>${NOME}</b></div>
+      <div class="barra"><span class="volta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><div class="segs"><i class="on"></i><i></i><i></i></div><span class="conta">1/3</span></div>
+      ${faixa ? '' : `<h1>Traga um amigo.</h1>
+      <p class="sub2">Confirme que você é aluno e mande o convite. A equipe chama o seu amigo.</p>
+      <div class="fatos"><span>Leva 1 minuto</span><span>Só para alunos ativos</span></div>
+      <div class="campo"><label>Seu CPF</label><div class="cx">000.000.000-00</div></div>`}
+      <div class="acao"><div class="bt">Continuar</div></div>
+    </div>`;
+  document.querySelectorAll('[data-phone]').forEach((el) => { el.innerHTML = PHONE(el.dataset.phone === 'faixa'); });
+
+  function paint() {
+    root.style.setProperty('--acc', S.color);
+    root.style.setProperty('--acc-ink', ink(S.color));
+    root.style.setProperty('--acc-t', onDark(S.color));
+    document.querySelectorAll('[data-view]').forEach((el) => {
+      const src = S[el.dataset.view];
+      el.classList.toggle('has', !!src);
+      const img = el.querySelector('img');
+      if (src) img.src = src; else img.removeAttribute('src');
+    });
+    const prev = S.dark || S.light;
+    document.querySelectorAll('[data-prev]').forEach((el) => {
+      el.classList.toggle('has', !!prev);
+      const img = el.querySelector('img');
+      if (prev) img.src = prev; else img.removeAttribute('src');
+    });
+    document.querySelectorAll('[data-remove]').forEach((b) => { b.disabled = !S[b.dataset.remove]; });
+    document.querySelectorAll('[data-label]').forEach((b) => { b.textContent = S[b.dataset.label] ? 'Trocar logo' : 'Enviar logo'; });
+    document.querySelectorAll('[data-hex]').forEach((i) => { if (document.activeElement !== i) i.value = S.color; i.removeAttribute('aria-invalid'); });
+    document.querySelectorAll('[data-color]').forEach((i) => { i.value = S.color.toLowerCase(); });
+    document.querySelectorAll('[data-ink]').forEach((n) => { n.textContent = `Texto do botão: ${ink(S.color) === '#FFFFFF' ? 'branco' : 'escuro'}, para ler bem sobre esta cor.`; });
+    document.querySelectorAll('[data-sw]').forEach((b) => b.setAttribute('aria-pressed', String(norm(b.dataset.sw) === S.color)));
+  }
+
+  document.addEventListener('change', (e) => {
+    const f = e.target.closest('[data-file]');
+    if (!f || !f.files[0]) return;
+    S[f.dataset.file] = URL.createObjectURL(f.files[0]);
+    f.value = '';
+    paint();
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sample],[data-remove],[data-sw]');
+    if (!b) return;
+    if (b.dataset.sample) S[b.dataset.sample] = SAMPLE[b.dataset.sample];
+    if (b.dataset.remove) S[b.dataset.remove] = null;
+    if (b.dataset.sw) S.color = norm(b.dataset.sw);
+    paint();
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('[data-color]')) { S.color = norm(e.target.value) || S.color; paint(); }
+    if (e.target.matches('[data-hex]')) {
+      const c = norm(e.target.value);
+      if (c) { S.color = c; paint(); } else e.target.setAttribute('aria-invalid', 'true');
+    }
+  });
+  paint();
+})();
+</script>
+<script>
+const NOTAS = {
+  a: 'A · Um cartão só para a identidade visual, com os dois espaços do logo sobre o fundo em que cada um é usado, e a prévia sempre à vista ao lado. Mais claro, ocupa mais tela.',
+  b: 'B · A prévia do link é o próprio editor: o aluno vê o topo, e o gestor toca nele para trocar o logo. Mais direto, mas o logo para fundo claro fica escondido na barra de baixo.',
+  c: 'C · A menor mudança: o logo entra no espaço que já existe no cartão do topo, e a cor e a prévia ficam logo abaixo. O logo para fundo claro fica atrás de um "opcional".',
+};
+const nota = document.getElementById('nota');
+function abrir(o) {
+  document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== o; });
+  document.querySelectorAll('[data-opt]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.opt === o)));
+  nota.textContent = NOTAS[o];
+}
+document.querySelectorAll('[data-opt]').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.opt)));
+// #b ou #c abre direto na opção; #a,EA5636 já com a cor (usado para gerar as imagens)
+const [inicio, cor] = location.hash.slice(1).split(',');
+abrir(['a', 'b', 'c'].includes(inicio) ? inicio : 'a');
+if (cor) { const hx = document.querySelector('[data-hex]'); hx.value = '#' + cor; hx.dispatchEvent(new Event('input', { bubbles: true })); }
+</script>
+</body>
+</html>

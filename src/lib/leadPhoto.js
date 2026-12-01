@@ -78,7 +78,7 @@ export async function deleteLeadPhoto(storage, path) {
 
 // Decodifica o arquivo respeitando a orientação EXIF quando o browser suporta
 // createImageBitmap; senão cai no <img>.
-function loadBitmap(file) {
+export function loadBitmap(file) {
   if (typeof createImageBitmap === 'function') {
     return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => loadViaImage(file));
   }
