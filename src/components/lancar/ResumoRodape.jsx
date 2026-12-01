@@ -2,7 +2,9 @@ import { fmtBRL } from '../../lib/format.js';
 import { cn } from '../../lib/utils.js';
 
 // O rodapé da gaveta de lançamento: o valor do contrato (R$ 0,00 até haver plano) e
-// a frase do que falta, numa região viva só. `tom`: 'ok' quando nada impede de
+// a frase do que falta. O texto visível fica escondido do leitor de tela e não é
+// região viva (digitar a data muda a frase a cada tecla): quem fala é o Announcer da
+// gaveta, com a mensagem final. `tom`: 'ok' quando nada impede de
 // seguir, 'falta' quando falta algo. As saídas (Tarefa 5) entram depois, ao lado.
 export function ResumoRodape({ total = 0, porMes = 0, texto = '', tom = 'falta', semPlano = false, children }) {
   return (
@@ -15,7 +17,7 @@ export function ResumoRodape({ total = 0, porMes = 0, texto = '', tom = 'falta',
         </div>
         {children}
       </div>
-      <p role="status" className="mt-3 flex min-w-0 items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
+      <p data-slot="lancar-status" aria-hidden="true" className="mt-3 flex min-w-0 items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
         <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', tom === 'ok' ? 'bg-emerald-500' : 'bg-amber-500')} />
         <span className="min-w-0">{texto}</span>
       </p>

@@ -66,7 +66,6 @@ const SectionHead = ({ title, hint, hintLive = false, children }) => (
   </div>
 );
 
-
 // Uma linha da lista de planos. O seletor redondo é só desenho: a linha inteira
 // é o botão, com role="radio" para o leitor de tela. A altura é fixa (56 px, com a
 // altura de linha do nome e do valor mensal explícitas), igual com ou sem chip: a

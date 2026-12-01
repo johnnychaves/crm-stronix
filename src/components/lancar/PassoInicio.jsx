@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { Calendar, Clock, Link2 } from 'lucide-react';
-import { fmtDate } from '../../lib/lancarInicio.js';
+import { daysLabel, fmtDate } from '../../lib/lancarInicio.js';
 import { cn } from '../../lib/utils.js';
 import { StartCard, StartStatus } from './partesDoModal.jsx';
 import { radioKeyDown, tabStopId } from './radioTeclado.js';
@@ -10,8 +10,6 @@ import { radioKeyDown, tabStopId } from './radioTeclado.js';
 // as mesmas do ContractModal (matrícula: hoje ou outra data; renovação: emendar, hoje
 // ou outra data). `inicio` é o que inicioDoLancamento devolveu. A faixa reserva a
 // altura (StartStatus), então trocar de opção não faz o passo pular.
-const daysLabel = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
-
 export function PassoInicio({ inicio, hoje, onModo, onData }) {
   const dateRef = useRef(null);
   const { emendaDate, modo, dataCustom, startsAt, todayOverlap, todayShortens, startStatus } = inicio;

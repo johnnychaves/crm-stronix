@@ -41,6 +41,7 @@ export function StartStatus({ tone, text }) {
   return (
     <div
       data-slot="start-status"
+      data-tone={tone}
       aria-hidden="true"
       className={cn('mt-2.5 flex min-h-[79px] @max-md:min-h-[98px] items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] leading-[1.45]', STATUS_TONE[tone])}
     >

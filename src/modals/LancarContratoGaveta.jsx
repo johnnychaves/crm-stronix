@@ -25,17 +25,24 @@ import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 const PASSOS_PRONTOS = ['plano', 'inicio']; // as Tarefas 3 e 4 acrescentam valor, responsavel e parcelas
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
 const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.' };
+const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
 const AVISO_SEM_VALOR = 'Configure o valor na próxima etapa.';
 
 // O estado único da gaveta. Os campos de valor, responsável e parcelas ainda não têm
-// passo: ficam aqui para as próximas tarefas só ligarem a tela.
+// passo: ficam aqui para as próximas tarefas só ligarem a tela. `dirty` (fechar pede
+// confirmação) hoje basta com o plano escolhido e cresce com essas tarefas.
+// `datasEditadas` guarda a chave do lançamento (chaveDoLancamento) junto das datas: se a
+// chave de agora for outra, no render se trata como `{}`, sem effect que acerte depois.
+// `adicionaisTirados`: ids que a pessoa tirou, para a renovação não repô-los ao trocar de
+// plano (o `tirados` do ContractModal).
 const ESTADO_INICIAL = {
   planoId: '',
   inicioModo: null, // null = o padrão (emendar, se houver o que emendar; senão hoje)
   inicioData: null, // null = o padrão do campo "Outra data"
   descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
   responsavelId: null, motivoTroca: '',
-  parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: {} },
+  adicionaisTirados: [],
+  parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: { chave: '', datas: {} } },
 };
 
 const BTN_PRIMARIO =
@@ -81,7 +88,9 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
     })
     : null;
   // Sem o passo seguinte construído, o Continuar do último fica desligado.
-  const bloqueio = falta || (ultimoPronto ? AVISO_SEM_VALOR : null);
+  // No Início, a frase longa do problema fica na faixa; o rodapé diz só o curto, como o ContractModal.
+  const faltaCurta = aberto === 'inicio' && inicio.startProblem ? FRASE_CURTA_INICIO : falta;
+  const bloqueio = faltaCurta || (ultimoPronto ? AVISO_SEM_VALOR : null);
   const avancar = () => {
     if (bloqueio) return;
     const agoraFeitos = { ...feitos, [aberto]: true };
@@ -126,8 +135,9 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
   const headerSub = isRenewal && lead?.currentContractId
     ? `Contrato atual: ${lead?.currentPlanName || 'Contrato'}${inicio.refEnd ? `, ${inicio.refDaysLeft != null && inicio.refDaysLeft < 0 ? 'venceu' : 'vence'} em ${fmtDate(inicio.refEnd)}` : ''}`
     : null;
-  const anuncio = aberto === 'inicio' && inicio.startStatus.text !== falta ? inicio.startStatus.text : '';
   const textoRodape = bloqueio || 'Continue para o próximo passo.';
+  // O que o leitor de tela ouve: a faixa do Início e, se for outra frase, o rodapé. Uma região só.
+  const anuncio = [aberto === 'inicio' ? inicio.startStatus.text : '', textoRodape !== inicio.startStatus.text ? textoRodape : ''].filter(Boolean).join(' ');
 
   return (
     <Sheet open onOpenChange={(o) => { if (!o) requestClose(); }}>

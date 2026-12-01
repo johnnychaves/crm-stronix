@@ -100,7 +100,7 @@ export function PassoPlano({ ativos, top, plano, modalities, inputRef, ignorarFo
           </div>
           {aberta && (
             <div className="step-reveal mt-2 overflow-hidden rounded-xl border border-border bg-white dark:bg-ink-800">
-              <div className="border-b border-border px-3.5 py-2 text-[12px] font-medium text-slate-500 dark:text-slate-400">
+              <div aria-live="polite" className="border-b border-border px-3.5 py-2 text-[12px] font-medium text-slate-500 dark:text-slate-400">
                 {filtrando ? `${lista.length} ${lista.length === 1 ? 'plano' : 'planos'} no catálogo ativo` : 'Mais vendidos'}
               </div>
               <div id={listaId} role="listbox" aria-label="Planos" className="max-h-[232px] divide-y divide-border overflow-y-auto">

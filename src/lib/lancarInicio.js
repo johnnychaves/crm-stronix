@@ -1,8 +1,10 @@
 // src/lib/lancarInicio.js
 // O passo Início da gaveta de lançamento (LancarContratoGaveta): a data de
 // início, o encaixe com o contrato atual, as recusas da renovação e a faixa de
-// vigência. É a mesma conta que o ContractModal sempre fez, tirada dele para os
-// dois usarem. Pura: devolve tudo que a tela mostra, e a tela não refaz conta.
+// vigência. É um ESPELHO da conta do ContractModal.jsx (das linhas de refDoc até
+// startProblem): mantenha os dois iguais. O lancarInicioParidade.test.js monta o
+// modal e compara a faixa dele com a saída daqui. Pura: devolve tudo que a tela
+// mostra, e a tela não refaz conta.
 import { buildMatriculaWrites, computeEndsAt, liveRenewalOf, renewalStartProblem } from './contracts.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from './dates.js';
 import { SEAM_KIND, computeSeam, seamStart, seamWarning } from './renewal.js';
