@@ -64,7 +64,7 @@ function Campo({ id, rotulo, children, hint, className }) {
 // `titulo` é o título clicado e começa marcado; `titulos` são os em aberto do
 // mesmo contrato, na ordem de pagamento (sem eles, vale só o clicado).
 // `agora` só para teste.
-export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contrato, onClose, onDone, agora = null }) {
+export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contrato, marcados: marcadosIniciais = null, onClose, onDone, agora = null }) {
   const toast = useToast();
   const hoje = hojeEmBrasilia(agora || new Date());
   // A ordem de pagamento é daqui, e não do chamador: ordem do título e, no empate, vencimento.
@@ -73,7 +73,12 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     return [...base].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || String(a.vencimento).localeCompare(String(b.vencimento)));
   }, [titulos, titulo]);
   const limite = limiteDoCartao(contrato);
-  const [sel, setSel] = useState([titulo.id]);
+  // `marcados` abre com mais de um título marcado (as vencidas do item da fila
+  // de cobrança); o id que não está na lista fica de fora.
+  const [sel, setSel] = useState(() => {
+    const ids = (marcadosIniciais || []).filter((id) => lista.some((t) => t.id === id));
+    return ids.length ? ids : [titulo.id];
+  });
   const [valorDigitado, setValorDigitado] = useState(null);
   const [forma, setForma] = useState(null);
   const [bandeira, setBandeira] = useState(null);
