@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+// A aba Caixa do dia (spec 2026-12-01, "Aba Caixa do dia"): a barra e as
+// linhas por forma, o total, quanto cada pessoa recebeu e a lista dos
+// recebimentos, com o dia nas setas, que nunca passam de hoje.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
+import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
+import { caixaDoDia } from '../financeiro/cobranca.js';
+import { CaixaAba } from '../../views/financeiro/CaixaAba.jsx';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const HOJE = '2026-12-01';
+const PERFIL = { openProfile: () => {}, leadHref: (id) => `/acad/ficha/${id}`, from: 'financeiro' };
+const contratosById = new Map([['k1', { id: 'k1', planName: 'Clube+ Flow', consultantId: 'u1', consultantName: 'Ana Souza' }]]);
+const leadsById = new Map([['l1', { id: 'l1', name: 'Carla Menezes' }], ['l2', { id: 'l2', name: 'Diego Ramos' }]]);
+const p1 = { id: 'p1', leadId: 'l1', contratoId: 'k1', rotulo: '3 de 10', status: 'pago', valorCentavos: 27390, recebimento: { valorCentavos: 27390, forma: 'Pix', data: HOJE, porId: 'u1', porNome: 'Ana Souza', registradoEm: new Date(Date.UTC(2026, 11, 1, 13, 5)) } };
+const p2 = { id: 'p2', leadId: 'l2', contratoId: null, descricao: 'Camiseta', rotulo: 'Avulsa', status: 'pago', valorCentavos: 6000, recebimento: { valorCentavos: 6000, forma: 'Cartão de crédito', data: HOJE, porId: 'u2', porNome: 'Bruno Lima', registradoEm: new Date(Date.UTC(2026, 11, 1, 14, 30)) } };
+
+let root = null;
+const onDia = vi.fn();
+async function montar(props) {
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => {
+    root.render(h(MemoryRouter, null, h(LeadProfileContext.Provider, { value: PERFIL },
+      h(CaixaAba, { caixa: caixaDoDia([p1, p2]), dia: HOJE, hoje: HOJE, onDia, leadsById, contratosById, ...props }))));
+  });
+}
+afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
+const botao = (rotulo) => document.body.querySelector(`[aria-label="${rotulo}"]`);
+
+describe('Caixa do dia', () => {
+  it('mostra as formas, o total, as pessoas e os recebimentos', async () => {
+    await montar();
+    const t = document.body.textContent;
+    expect(t).toContain('Pix');
+    expect(t).toContain('Cartão de crédito');
+    expect(t).toContain('R$ 273,90');
+    expect(t).toContain('Total');
+    expect(t).toContain('R$ 333,90');
+    expect(t).toContain('Ana Souza R$ 273,90');
+    expect(t).toContain('Bruno Lima R$ 60,00');
+    expect(t).toContain('Clube+ Flow · 3 de 10');
+    expect(t).toContain('Camiseta (avulsa)');
+    expect(t).toContain('10:05');
+    expect(document.body.querySelector('a[href="/acad/ficha/l1"]').textContent).toBe('Carla Menezes');
+  });
+
+  it('o próximo dia fica travado em hoje; o anterior volta um dia', async () => {
+    await montar();
+    expect(botao('Próximo dia').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { botao('Próximo dia').click(); });
+    expect(onDia).not.toHaveBeenCalled();
+    await act(async () => { botao('Dia anterior').click(); });
+    expect(onDia).toHaveBeenCalledWith('2026-11-30');
+  });
+
+  it('num dia passado, o próximo anda um dia', async () => {
+    await montar({ dia: '2026-11-30' });
+    await act(async () => { botao('Próximo dia').click(); });
+    expect(onDia).toHaveBeenCalledWith('2026-12-01');
+  });
+
+  it('sem nada no dia diz isso, e carregando também', async () => {
+    await montar({ caixa: caixaDoDia([]) });
+    expect(document.body.textContent).toContain('Nenhum recebimento neste dia.');
+    await act(async () => { root.unmount(); });
+    await montar({ caixa: null });
+    expect(document.body.textContent).toContain('Carregando o caixa…');
+  });
+});
