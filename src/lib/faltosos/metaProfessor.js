@@ -30,6 +30,21 @@ export const ehPendente = (d) => d?.status === STATUS.FALTANDO
   && d?.tarefa?.status === TAREFA.PENDENTE
   && d.tarefa.inicioFalta === d.inicioFalta;
 
+// Pendente de risco de abandono: o estado `risco` (conta diária pela catraca,
+// planoDiario.js) com a tarefa de risco aberta. Fica separado do pendente de
+// falta: o mesmo documento nunca é os dois.
+export const ehPendenteDeRisco = (d) => d?.status === STATUS.RISCO
+  && d?.tarefa?.tipo === 'risco'
+  && d.tarefa.status === TAREFA.PENDENTE;
+
+// A tarefa de risco mais antiga primeiro, depois o nome.
+export function pendentesDeRisco(docs, nomeDe = () => '') {
+  return (docs || []).filter(ehPendenteDeRisco).sort((a, b) => (
+    String(a.tarefa.criadaEm || '').localeCompare(String(b.tarefa.criadaEm || ''))
+    || String(nomeDe(a.id) || '').localeCompare(String(nomeDe(b.id) || ''), 'pt-BR')
+  ));
+}
+
 export function pendentesDe(docs, hojeDia, nomeDe = () => '') {
   return (docs || []).filter(ehPendente).sort((a, b) => (
     (Number(Boolean(b.urgente)) - Number(Boolean(a.urgente)))

@@ -20,7 +20,10 @@ import { situacaoDoContrato, urgenteDe } from './urgente.js';
 import { normalizarUltimaImportacao, periodoOuNull } from './configFaltosos.js';
 import { ddmm, ddmmaaaa, diaValido, diasEntre, hojeEmBrasilia, maiorDia, mesDoDia, somarDias } from './dias.js';
 
-export const STATUS = Object.freeze({ FALTANDO: 'faltando', VOLTOU: 'voltou', ENCERRADO: 'encerrado' });
+// RISCO e OK são da conta diária pela catraca (planoDiario.js): o estado do
+// aluno com tarefa de risco de abandono, e o mesmo estado depois que o risco
+// caiu. A importação não cria nenhum dos dois.
+export const STATUS = Object.freeze({ FALTANDO: 'faltando', VOLTOU: 'voltou', ENCERRADO: 'encerrado', RISCO: 'risco', OK: 'ok' });
 export const TAREFA = Object.freeze({ PENDENTE: 'pendente', FEITA: 'feita', VOLTOU: 'voltou', ENCERRADA: 'encerrada' });
 
 // Buraco no Presenças: mais de 2 dias entre o último dia já importado e o

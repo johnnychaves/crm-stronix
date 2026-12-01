@@ -47,9 +47,10 @@ const comCatraca = (t) => Boolean(t?.integrations?.catraca?.keyHash) && !t.integ
 // O primeiro dia do histórico da catraca: a menor chave das contagens do dia.
 const inicioDoHistorico = (t) => Object.keys(t?.integrations?.catraca?.contagens || {}).filter(diaValido).sort()[0] || null;
 
-// Relê o estado e o lead, refaz a conta só deste aluno e grava o estado e,
-// quando ele voltou, a linha da ficha (mesmo id da catraca e da importação).
-// Não grava nada quando a conta, com o que está lá agora, não muda.
+// Relê o estado e o lead, refaz a conta só deste aluno e grava o estado,
+// quando ele voltou, a linha da ficha (mesmo id da catraca e da importação), e
+// o risco de abandono do lead, num update só desse campo. Não grava nada
+// quando a conta, com o que está lá agora, não muda.
 function gravarAluno(tenantId, leadId, contexto) {
   return adminDb.runTransaction(async (tx) => {
     const estadoRef = colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId);
@@ -63,13 +64,16 @@ function gravarAluno(tenantId, leadId, contexto) {
       estados: estadoSnap.exists ? { [leadId]: estadoSnap.data() } : {},
     });
     const novo = p.estados.find((e) => e.leadId === leadId);
-    if (!novo) return;
-    tx.set(estadoRef, novo.doc);
-    const v = p.voltas.find((x) => x.leadId === leadId);
-    if (v && lead) {
-      const linha = linhaDaVolta({ lead, inicioFalta: v.inicioFalta, voltouEm: v.voltouEm, carimbo: admin.firestore.FieldValue.serverTimestamp() });
-      tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
+    if (novo) {
+      tx.set(estadoRef, novo.doc);
+      const v = p.voltas.find((x) => x.leadId === leadId);
+      if (v && lead) {
+        const linha = linhaDaVolta({ lead, inicioFalta: v.inicioFalta, voltouEm: v.voltouEm, carimbo: admin.firestore.FieldValue.serverTimestamp() });
+        tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
+      }
     }
+    const r = p.riscos.find((x) => x.leadId === leadId);
+    if (r && lead) tx.update(leadRef, { risco: r.risco });
   });
 }
 
@@ -113,8 +117,8 @@ async function contarAcademia(tenantId, tenant, agora) {
   // A leitura de cima é só para achar quem muda. Cada um desses grava numa
   // transação que relê o estado e o lead e refaz a conta dele: o contato que o
   // professor registrou ou a volta que a catraca gravou depois da leitura não
-  // são desfeitos.
-  const ids = plano.estados.map((e) => e.leadId);
+  // são desfeitos. Quem só mudou o risco também entra.
+  const ids = [...new Set([...plano.estados, ...plano.riscos].map((e) => e.leadId))];
   for (let i = 0; i < ids.length; i += GRUPO) {
     await Promise.all(ids.slice(i, i + GRUPO).map((leadId) => gravarAluno(tenantId, leadId, contexto)));
   }

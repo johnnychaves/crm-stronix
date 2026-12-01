@@ -804,6 +804,9 @@ service cloud.firestore {
     // do Quer cancelar, só de pendente para feita ou voltou, com a hora do
     // servidor e o feitaPor igual ao uid (o cadastro do professor tem id igual ao uid). O Quer cancelar só
     // vale com resultado quer_cancelar e a hora do servidor. O dono, o período, o marco e o urgente ficam como estão.
+    // O status do estado não é conferido: vale para o aluno faltando e para a
+    // tarefa de risco de abandono (status 'risco', da conta diária pela
+    // catraca), e o professor não muda o status (fica fora do hasOnly).
     function professorFaltosoOk(appId) {
       let antes = resource.data;
       let depois = request.resource.data;

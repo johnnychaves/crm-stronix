@@ -142,6 +142,14 @@ describe('professorFaltosoOk: o professor fecha a tarefa dos alunos dele', () =>
     expect(f).toContain("depois.tarefa.resultado == 'quer_cancelar'");
   });
 
+  it('vale para o estado faltando e para o de risco: o status do documento não é conferido nem muda', () => {
+    const f = corpoDaFuncao('professorFaltosoOk');
+    expect(f).not.toMatch(/antes\.status|depois\.status|resource\.data\.status/);
+    expect(f).not.toContain("'faltando'");
+    // O status fica fora do que o professor pode mudar.
+    expect(f).toContain(".hasOnly(['tarefa', 'querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])");
+  });
+
   it('o professor cria absence_contact, nas duas listas', () => {
     expect(listaDaRegra('professorInteractionTypes')).toContain('absence_contact');
     expect(PROFESSOR_INTERACTION_TYPES).toContain('absence_contact');

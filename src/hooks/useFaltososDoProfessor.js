@@ -1,9 +1,11 @@
 // Os estados de falta de um professor e os leads deles, para a Meta do
 // professor. Ao vivo, com o portão de ociosidade. A academia vai junto do que
 // foi lido, para o "Acessar como" não mostrar a lista da academia anterior.
+// Traz os estados de falta e os de risco de abandono (status 'risco'); quem
+// separa é a regra da Meta (ehPendente e ehPendenteDeRisco, metaProfessor.js).
 // shortcut: lê todo o histórico do professor (inclusive quem voltou) e filtra no
-// navegador, sem índice composto; com muitos alunos, trocar por status ==
-// 'faltando' mais professorId e criar o índice.
+// navegador, sem índice composto; com muitos alunos, trocar por status in
+// ['faltando', 'risco'] mais professorId e criar o índice.
 import { useEffect, useState } from 'react';
 import { collection, documentId, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, FALTOSOS_PATH, LEADS_PATH } from '../lib/firebase.js';
