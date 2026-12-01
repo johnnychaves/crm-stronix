@@ -10,6 +10,8 @@ const ctx = { modalidades: ['m1', 'm2'] };
 describe('filtros de Contratos no endereço', () => {
   it('lê o tipo e a modalidade, e ignora o que não vale', () => {
     expect(readScreenParams('settings', '?tipo=freepass&mod=m2', ctx)).toMatchObject({ tipoContrato: 'freepass', modalidadeContrato: 'm2' });
+    expect(readScreenParams('settings', '?tipo=adicionais', ctx)).toMatchObject({ tipoContrato: 'adicionais' });
+    expect(readScreenParams('settings', '?tipo=adicional', ctx)).toMatchObject({ tipoContrato: null });
     expect(readScreenParams('settings', '?tipo=outro&mod=m9', ctx)).toMatchObject({ tipoContrato: null, modalidadeContrato: null });
     expect(readScreenParams('settings', '?mod=m1', {})).toMatchObject({ modalidadeContrato: null });
   });
@@ -18,5 +20,6 @@ describe('filtros de Contratos no endereço', () => {
     const padrao = readScreenParams('settings', '', ctx);
     expect(screenParamsQuery('settings', padrao, ctx)).toBe('');
     expect(screenParamsQuery('settings', { ...padrao, tipoContrato: 'contratos', modalidadeContrato: 'm1' }, ctx)).toBe('?tipo=contratos&mod=m1');
+    expect(screenParamsQuery('settings', { ...padrao, tipoContrato: 'adicionais' }, ctx)).toBe('?tipo=adicionais');
   });
 });

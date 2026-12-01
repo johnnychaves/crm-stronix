@@ -4,7 +4,7 @@
 // pelo normalizeContracts (operacional/base.js), como no Operacional: é ele
 // que dá o fim previsto, as pausas e o estado num instante.
 import { contractStateAt } from '../operacional/base.js';
-import { planModalityIds } from '../planos.js';
+import { modalidadesDoContrato, planModalityIds } from '../planos.js';
 import { professorAt } from '../professorHistory.js';
 
 // A modalidade do plano para o professor responsável (regra do Johnny,
@@ -15,24 +15,46 @@ import { professorAt } from '../professorHistory.js';
 // passa os planos por aqui antes das contas (useProfessoresDados e o servidor
 // da pesquisa).
 const MUSCULACAO_RE = /muscula/i;
+
+// A regra das duas modalidades: com exatamente duas, uma sendo musculação,
+// fica só a outra. Qualquer outra combinação não muda.
+export function modalidadesParaProfessor(ids, musculacaoIds) {
+  const musc = musculacaoIds instanceof Set ? musculacaoIds : new Set(musculacaoIds || []);
+  const outras = ids.filter((id) => !musc.has(id));
+  return ids.length === 2 && outras.length === 1 ? outras : ids;
+}
+
+// Ids das modalidades de musculação do catálogo (a regex mora só aqui).
+export function musculacaoIdsDe(modalidades) {
+  return (modalidades || []).filter((m) => MUSCULACAO_RE.test(String(m?.name || ''))).map((m) => m.id);
+}
+
+// Cada plano devolvido leva `musculacaoIds`, para o contratosDaModalidade e o
+// desligamento aplicarem a mesma regra às modalidades do contrato (o adicional)
+// sem que cada chamador repasse a lista, e a marca sobrevive a filter, slice e
+// spread do array. Sem musculação no catálogo, volta o mesmo array, sem marca.
 export function planosDoProfessor(planos, modalidades) {
-  const musc = new Set((modalidades || []).filter((m) => MUSCULACAO_RE.test(String(m?.name || ''))).map((m) => m.id));
-  if (!musc.size) return planos || [];
+  const musc = musculacaoIdsDe(modalidades);
+  if (!musc.length) return planos || [];
   return (planos || []).map((p) => {
     const ids = planModalityIds(p);
-    const outras = ids.filter((id) => !musc.has(id));
-    return ids.length === 2 && outras.length === 1 ? { ...p, modalityIds: outras } : p;
+    return { ...p, modalityIds: modalidadesParaProfessor(ids, musc), musculacaoIds: musc };
   });
 }
 
-// Contratos de plano da modalidade do professor, por leadId. Contrato sem
-// plano no catálogo (plano apagado ou importado sem plano) fica fora.
-export function contratosDaModalidade(contratos, professor, planos) {
+// Contratos de plano da modalidade do professor, por leadId. As modalidades são
+// as do contrato (plano mais adicionais) passadas pela mesma regra das duas
+// modalidades. Contrato sem plano no catálogo (plano apagado ou importado sem
+// plano) fica fora. O `musculacaoIds` explícito vence a marca do plano.
+export function contratosDaModalidade(contratos, professor, planos, musculacaoIds) {
   const minhas = new Set(professor?.modalidadeIds || []);
   const planosById = new Map((planos || []).map((p) => [p.id, p]));
   const porLead = new Map();
   (contratos || []).forEach((c) => {
-    if (!c?.leadId || !planModalityIds(planosById.get(c.planId)).some((id) => minhas.has(id))) return;
+    const plano = planosById.get(c?.planId);
+    if (!c?.leadId || !plano) return;
+    const ids = modalidadesParaProfessor(modalidadesDoContrato(c, plano), musculacaoIds ?? plano.musculacaoIds);
+    if (!ids.some((id) => minhas.has(id))) return;
     const lista = porLead.get(c.leadId);
     if (lista) lista.push(c);
     else porLead.set(c.leadId, [c]);

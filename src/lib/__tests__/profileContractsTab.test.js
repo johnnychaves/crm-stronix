@@ -273,3 +273,53 @@ describe('aba Contratos: os botões em cada situação', () => {
     expect(historico).toContain('>Cancelado<');
   });
 });
+
+// Adicional de modalidade: o contrato guarda a cópia em `adicionais`, e o valor e
+// a média por mês já saem do total (value). A ficha só diz o que foi incluído.
+describe('aba Contratos: o adicional de modalidade', () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 8, 30, 10, 0)); });
+  afterAll(() => { vi.useRealTimers(); });
+
+  const musc = { id: 'ad-musc', nome: 'Musculação', modalidadeId: 'm-musc', valorMensalTabela: 9.9, valorMensal: 9.9, meses: 12, total: 118.8, totalTabela: 118.8 };
+  const pil = { id: 'ad-pil', nome: 'Pilates', modalidadeId: 'm-pil', valorMensalTabela: 49.9, valorMensal: 49.9, meses: 12, total: 598.8, totalTabela: 598.8 };
+  // O Start de 1200 mais a musculação (118,80): o contrato grava o total.
+  const comAdicional = { ...start, value: 1318.8, listValue: 1318.8, adicionais: [musc] };
+
+  it('o card do contrato em uso diz o adicional embaixo do plano, e o valor e a média saem do total', () => {
+    const { hero } = aba(comAdicional, [comAdicional]);
+    expect(hero).toContain('Adicional: Musculação, R$ 9,90 por mês');
+    expect(hero).toContain('R$ 1.318,80');
+    expect(hero).toContain('R$ 109,90 por mês');
+    // O adicional vem depois do plano e antes dos três dados.
+    expect(hero.indexOf('>Start<')).toBeLessThan(hero.indexOf('Adicional: Musculação'));
+    expect(hero.indexOf('Adicional: Musculação')).toBeLessThan(hero.indexOf('>Valor<'));
+  });
+
+  it('com dois adicionais, uma linha por adicional', () => {
+    const dois = { ...start, value: 1917.6, listValue: 1917.6, adicionais: [musc, pil] };
+    const { hero } = aba(dois, [dois]);
+    expect(hero).toContain('Adicional: Musculação, R$ 9,90 por mês');
+    expect(hero).toContain('Adicional: Pilates, R$ 49,90 por mês');
+    expect(hero).toContain('R$ 159,80 por mês');
+  });
+
+  it('a linha do Histórico mostra o adicional, e a média por mês sai do total', () => {
+    const antigo = { ...anterior, value: 1306.8, listValue: 1306.8, adicionais: [musc] };
+    const { historico } = aba(startRenovado, [antigo, startRenovado]);
+    expect(historico).toContain('Adicional: Musculação, R$ 9,90 por mês');
+    expect(historico).toContain('R$ 1.306,80');
+    expect(historico).toContain('R$ 108,90');
+  });
+
+  it('contrato sem adicional não mostra a linha, nem no card nem no Histórico', () => {
+    const { hero, historico } = aba(startRenovado, [anterior, startRenovado]);
+    expect(hero).not.toContain('Adicional');
+    expect(historico).not.toContain('Adicional');
+  });
+
+  it('adicional malformado no contrato é ignorado, sem quebrar a aba', () => {
+    const torto = { ...start, adicionais: [{ nome: 'Sem total' }, null] };
+    const { hero } = aba(torto, [torto]);
+    expect(hero).not.toContain('Adicional');
+  });
+});

@@ -1,0 +1,176 @@
+// src/lib/lancarContrato.js
+// A conta da gaveta de lançar contrato (Stronix 2.0; spec
+// docs/superpowers/specs/2026-11-30-adicional-de-modalidade-design.md). Puro:
+// só importa módulos vizinhos sem pacote, para a api/ poder ler um dia.
+// Valores do contrato em REAIS (como o `value` do plano); os títulos, em
+// centavos inteiros.
+import { comEntrada, gerarParcelas, problemaDasParcelas, rotulosDasParcelas, somarMeses } from './financeiro/titulos.js';
+import { maskReais } from './financeiro/recebimento.js';
+import { parcelasNoCartao } from './contratosRegras.js';
+import { MOTIVO_OBRIGATORIO } from './vendaResponsavel.js';
+import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from './adicionais.js';
+import { confirmBlockOf } from './contractModalView.js';
+import { lerValorMensal, parseValorBRL } from './format.js';
+import { DISCOUNT_MODES, computeDiscount, plansWithSales, topSellingPlans } from './renewal.js';
+
+const cents = (x) => Math.round(x * 100) / 100;
+
+// A renovação difere só no passo Início (as opções), não na lista de passos.
+export function passosDe({ gestor } = {}) {
+  return gestor ? ['plano', 'inicio', 'valor', 'responsavel', 'parcelas'] : ['plano', 'inicio', 'valor', 'parcelas'];
+}
+
+// Os mesmos três do modal de hoje: só planos ativos, contados nos contratos já gravados.
+export function maisVendidos(planos, contratos) {
+  const ativos = (planos || []).filter((p) => p.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
+  return topSellingPlans(plansWithSales(ativos, contratos), 3);
+}
+
+export const totalDoContrato = ({ valorPlano = 0, adicionaisTotal = 0 } = {}) => cents((Number(valorPlano) || 0) + (Number(adicionaisTotal) || 0));
+
+export const valorPorMes = ({ total, meses } = {}) => (Number(meses) > 0 ? cents((Number(total) || 0) / Number(meses)) : 0);
+
+export const datasPadrao = (inicio, n) => Array.from({ length: n }, (_, i) => somarMeses(inicio, i));
+
+// Muda quando o que gera as parcelas muda. A gaveta guarda as datas editadas
+// junto desta chave e as descarta quando ela troca (como a `chave` do
+// pagamentoVenda), então nada é acertado num efeito.
+export const chaveDoLancamento = ({ jeito, totalCentavos, vezes, entradaCentavos, inicio }) => [jeito, totalCentavos, vezes, entradaCentavos, inicio].join('|');
+
+export const PROBLEMA_ORDEM = 'As datas precisam seguir a ordem das parcelas.';
+const ORDEM = PROBLEMA_ORDEM;
+
+// `jeito`: 'avista' (um título), 'parcelado' (2 a `limite` iguais) ou 'entrada'
+// (a entrada e o restante em 1 a `limite` iguais; `vezes` é o do restante).
+// `datasEditadas`: { [índice]: 'AAAA-MM-DD' }. A soma dos títulos é sempre o total.
+export function parcelasDoLancamento({ jeito, totalCentavos, vezes, entradaCentavos, inicio, datasEditadas = {}, limite = 12 } = {}) {
+  if (!(totalCentavos > 0)) return { parcelas: [], problema: null };
+  const fim = (parcelas, problema) => ({ parcelas, problema });
+  let brutas;
+  if (jeito === 'parcelado') {
+    if (!Number.isInteger(vezes) || vezes < 2 || vezes > limite) return fim([], `Escolha de 2 a ${limite} parcelas.`);
+    brutas = gerarParcelas({ totalCentavos, vezes, primeiroVencimento: inicio });
+  } else if (jeito === 'entrada') {
+    if (!Number.isInteger(entradaCentavos) || entradaCentavos <= 0 || entradaCentavos >= totalCentavos) return fim([], 'A entrada precisa ser menor que o total.');
+    if (!Number.isInteger(vezes) || vezes < 1 || vezes > limite) return fim([], `Escolha de 1 a ${limite} parcelas.`);
+    brutas = comEntrada(gerarParcelas({ totalCentavos, vezes: vezes + 1, primeiroVencimento: inicio }), totalCentavos, entradaCentavos);
+  } else {
+    brutas = gerarParcelas({ totalCentavos, vezes: 1, primeiroVencimento: inicio });
+  }
+  const rotulos = rotulosDasParcelas(brutas.length, jeito === 'entrada');
+  const parcelas = brutas.map((p, i) => {
+    const editada = Object.prototype.hasOwnProperty.call(datasEditadas || {}, i);
+    return { rotulo: rotulos[i], valorCentavos: p.valorCentavos, vencimento: editada ? datasEditadas[i] : p.vencimento, editada };
+  });
+  const problema = problemaDasParcelas(parcelas, totalCentavos)
+    || (parcelas.some((p, i) => i > 0 && p.vencimento < parcelas[i - 1].vencimento) ? ORDEM : null);
+  return fim(parcelas, problema);
+}
+
+// Formato de `estado` (o que cada passo precisa):
+//   plano            o plano escolhido, ou null
+//   inicioProblema   a frase do problema do início (startProblem do modal), ou null
+//   descontoLigado   a chave "Dar desconto"
+//   descontoValor    o texto digitado do desconto
+//   acima            true quando o valor final digitado passa da tabela do plano
+//   pedeMotivo       true quando o motivo é obrigatório (desconto no plano ou adicional fora da tabela)
+//   motivo           o motivo escolhido, ou null
+//   motivoDe         'desconto' | 'adicional' | null: de qual dos dois vem o pedido do motivo
+//   adicionalInvalido  algum adicional com o valor por mês vazio ou inválido
+//   parcelas         o retorno de parcelasDoLancamento
+//   responsavel      { troca, motivo } (só do gestor)
+// Devolve a frase do que falta no passo, ou null. As frases de motivo são as
+// do confirmBlockOf do modal de hoje.
+export function faltaParaContinuar({ passo, estado = {} } = {}) {
+  if (passo === 'plano') return estado.plano ? null : 'Escolha um plano para continuar.';
+  if (passo === 'inicio') return estado.inicioProblema || null;
+  if (passo === 'valor') {
+    if (estado.descontoLigado && !String(estado.descontoValor ?? '').trim()) return 'Informe o desconto.';
+    if (estado.acima) return 'O valor final não pode passar da tabela do plano.';
+    if (estado.adicionalInvalido) return 'Informe o valor por mês do adicional.';
+    if (!estado.pedeMotivo) return null;
+    const doDesconto = estado.motivoDe !== 'adicional';
+    return confirmBlockOf({
+      plan: true, startsAt: true, hasDiscount: doDesconto, adicionalForaDaTabela: !doDesconto, reason: estado.motivo || null,
+    }) || null;
+  }
+  if (passo === 'responsavel') {
+    const r = estado.responsavel;
+    return r?.troca && !String(r.motivo || '').trim() ? MOTIVO_OBRIGATORIO : null;
+  }
+  if (passo === 'parcelas') return estado.parcelas?.problema || null;
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Valor e desconto, e os adicionais de modalidade
+// ---------------------------------------------------------------------------
+
+// O valor por mês de um adicional como o campo mascarado o mostra: 9.9 vira "9,90".
+export const textoDoValorMensal = (v) => maskReais(String(Math.round((Number(v) || 0) * 100)));
+
+// A máscara da porcentagem: só dígitos e uma vírgula (o ponto vale vírgula), uma casa. O que
+// passa de 100 é recusado: fica o valor de antes (`anterior`).
+export function maskPercentual(texto, anterior = '') {
+  const s = String(texto ?? '').replace(/\./g, ',').replace(/[^\d,]/g, '');
+  const [inteiro = '', ...resto] = s.split(',');
+  const decimal = resto.join('').slice(0, 1);
+  const i = inteiro.replace(/^0+(?=\d)/, '');
+  if (Number(i) > 100 || (Number(i) === 100 && Number(decimal) > 0)) return anterior;
+  if (!resto.length) return i;
+  return `${i || '0'},${decimal}`;
+}
+
+// A conta do dinheiro, a mesma do ContractModal (computeDiscount sobre o plano, mais a
+// soma dos adicionais). `est`: descontoLigado, descontoModo ('percent' | 'reais' | 'final'),
+// descontoValor (o texto), adicionais ({ id: texto do valor por mês }). Uma diferença de
+// propósito: valor final ACIMA da tabela não dá desconto e o contrato sai pela tabela
+// (o ContractModal cobraria o valor digitado, mais alto que a tabela).
+export function valoresDoLancamento({ plano, catalogo, est } = {}) {
+  const listValue = Number(plano?.value) || 0;
+  const meses = Number(plano?.durationMonths) || 0;
+  const ligado = Boolean(est?.descontoLigado);
+  const modo = ligado ? est.descontoModo || DISCOUNT_MODES.PERCENT : DISCOUNT_MODES.NENHUM;
+  const input = ligado ? est.descontoValor ?? '' : '';
+  const acima = modo === DISCOUNT_MODES.FINAL && listValue > 0 && (parseValorBRL(input) ?? 0) > listValue;
+  const d = computeDiscount({ listValue, mode: acima ? DISCOUNT_MODES.NENHUM : modo, input });
+  const oferecidos = plano ? adicionaisOferecidos({ plano, catalogo }) : [];
+  const jaIncluidos = plano ? adicionaisJaIncluidos({ plano, catalogo }).map((a) => a.name) : [];
+  const sel = est?.adicionais || {};
+  const escolhidos = oferecidos.filter((a) => sel[a.id] != null);
+  const valorDe = (a) => lerValorMensal(sel[a.id]);
+  const adicionalInvalido = escolhidos.some((a) => valorDe(a) == null);
+  const linhas = escolhidos.filter((a) => valorDe(a) != null)
+    .map((a) => adicionalLinha({ adicional: a, meses, valorMensal: valorDe(a) }));
+  const adicionalForaDaTabela = linhas.some((l) => l.valorMensal !== l.valorMensalTabela);
+  const pedeMotivo = d.hasDiscount || adicionalForaDaTabela;
+  return {
+    listValue, meses, acima, ...d, oferecidos, jaIncluidos, linhas, adicionalInvalido, adicionalForaDaTabela, pedeMotivo,
+    motivoDe: d.hasDiscount ? 'desconto' : adicionalForaDaTabela ? 'adicional' : null,
+    total: cents(d.finalValue + somaAdicionais(linhas).total),
+  };
+}
+
+// Os adicionais do contrato anterior que o plano aceita, no preço que tinham (só na
+// renovação), sem os que a pessoa tirou.
+export function adicionaisPreMarcados({ plano, catalogo, contratoAnterior, tirados = [], renovacao = false } = {}) {
+  if (!renovacao || !plano) return {};
+  const oferta = adicionaisOferecidos({ plano, catalogo });
+  return Object.fromEntries(adicionaisDoContrato(contratoAnterior)
+    .filter((l) => oferta.some((a) => a.id === l.id) && !tirados.includes(l.id))
+    .map((l) => [l.id, textoDoValorMensal(l.valorMensal)]));
+}
+
+// Trocar de plano: saem os adicionais que o novo não aceita, os que ficam seguem e a
+// renovação traz de volta os do contrato anterior que ele aceita.
+export function adicionaisAoTrocarPlano({ plano, catalogo, atuais = {}, contratoAnterior, tirados = [], renovacao = false } = {}) {
+  const oferta = plano ? adicionaisOferecidos({ plano, catalogo }) : [];
+  return {
+    ...adicionaisPreMarcados({ plano, catalogo, contratoAnterior, tirados, renovacao }),
+    ...Object.fromEntries(Object.entries(atuais).filter(([k]) => oferta.some((a) => a.id === k))),
+  };
+}
+
+// O teto de parcelas do passo Parcelas: o parcelasNoCartao do plano, quando ele tem
+// regra, e 12 sem ela.
+export const limiteDeParcelas = (plano) => (plano?.parcelasCartao == null ? 12 : parcelasNoCartao(plano));

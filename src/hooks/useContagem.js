@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const temMovimento = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+export const temMovimento = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && typeof window.requestAnimationFrame === 'function'
   && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

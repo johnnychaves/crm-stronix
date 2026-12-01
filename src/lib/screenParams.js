@@ -412,7 +412,7 @@ const situacaoEquipe = param('situacao', (raw) => (raw === 'desligados' ? 'desli
 // Tela Contratos (spec 2026-11-28-contratos-e-configuracoes): o que a tabela
 // mostra (contratos ou freepass; ausente é tudo) e a modalidade, conferida
 // contra as da academia (ctx.modalidades, os ids).
-const tipoContrato = umDe('tipoContrato', ['contratos', 'freepass']);
+const tipoContrato = umDe('tipoContrato', ['contratos', 'freepass', 'adicionais']);
 const modalidadeContrato = param(
   'modalidadeContrato',
   (raw, ctx) => ((ctx.modalidades || []).includes(raw) ? raw : null),

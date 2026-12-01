@@ -1,10 +1,10 @@
 // Configurações → Administrativo → Contratos, só com o Stronix 2.0 (spec
 // docs/superpowers/specs/2026-11-28-contratos-e-configuracoes-design.md, seção
 // 2, mockup 2026-11-28-contratos.html, proposta A). Uma tabela com os contratos
-// e, no fim, os freepass. Clicar numa linha abre o editor na gaveta
+// e, no fim, os freepass e os adicionais. Clicar numa linha abre o editor na gaveta
 // (ContratoGaveta). Os filtros moram no endereço: `tipo` e `mod`, na tabela
-// `settings` do screenParams. A leitura é a que o App já assina (planos e
-// freepassTypes), sem leitura nova.
+// `settings` do screenParams. A leitura é a que o App já assina (planos,
+// freepassTypes e adicionais), sem leitura nova.
 import { useMemo, useState } from 'react';
 import { Dumbbell, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
@@ -12,8 +12,8 @@ import { fmtBRL } from '../../../lib/format.js';
 import { planModalityIds } from '../../../lib/planos.js';
 import { FREEPASS_KINDS, freepassQuantityText } from '../../../lib/visitante.js';
 import {
-  TIPO_TEXTO, comissaoTexto, duracaoTexto, linhasDeContratos, parcelamentoTexto, parcelasNoCartao, regraDeComissao,
-  regraDeTrancamento, tipoDoPlano, trancamentoTexto,
+  TIPO_TEXTO, comissaoTexto, duracaoTexto, linhasDeContratos, parcelamentoTexto, parcelasNoCartao, planosQueAceitam,
+  regraDeComissao, regraDeTrancamento, tipoDoPlano, trancamentoTexto,
 } from '../../../lib/contratosRegras.js';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
@@ -27,6 +27,7 @@ const CHIP = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-[7px] 
 const SELO = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold';
 const COLUNAS = ['Contrato', 'Tipo', 'Duração', 'Valor', 'Trancamento', 'Parcelamento', 'Comissão'];
 const naoSeAplica = <span className="text-muted-foreground">Não se aplica</span>;
+const seguePlano = <span className="text-muted-foreground">Segue o plano</span>;
 
 function Valor({ plano }) {
   const meses = Number(plano.durationMonths) || 1;
@@ -69,23 +70,26 @@ function Linha({ nome, selo, chips, celulas, aceso, apagada, onAbrir }) {
   );
 }
 
-export function ContratosSection({ db, planos, freepassTypes, modalities, onLeadsChanged }) {
+export function ContratosSection({ db, planos, freepassTypes, adicionais = [], modalities, onLeadsChanged }) {
   const ctx = useMemo(() => ({ modalidades: (modalities || []).map((m) => m.id) }), [modalities]);
   const [filtros, setFiltros] = useScreenParams('settings', ctx);
-  // O que a gaveta edita: { kind: 'contrato' | 'freepass', item } (item null é novo).
+  // O que a gaveta edita: { kind: 'contrato' | 'freepass' | 'adicional', item } (item null é novo).
   const [aberto, setAberto] = useState(null);
   const modName = (id) => (modalities || []).find((m) => m.id === id)?.name;
-  const { contagem, contratos, freepass } = linhasDeContratos(planos, freepassTypes, {
-    tipo: filtros.tipoContrato, modalidade: filtros.modalidadeContrato,
+  const { contagem, contratos, freepass, adicionais: extras } = linhasDeContratos(planos, freepassTypes, {
+    tipo: filtros.tipoContrato, modalidade: filtros.modalidadeContrato, adicionais,
   });
-  const pilulas = [[null, 'Todos', contagem.todos], ['contratos', 'Contratos', contagem.contratos], ['freepass', 'Freepass', contagem.freepass]];
-  const vazia = contratos.length + freepass.length === 0;
+  const pilulas = [
+    [null, 'Todos', contagem.todos], ['contratos', 'Contratos', contagem.contratos],
+    ['freepass', 'Freepass', contagem.freepass], ['adicionais', 'Adicionais', contagem.adicionais],
+  ];
+  const vazia = contratos.length + freepass.length + extras.length === 0;
 
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
         title="Contratos"
-        hint="O que a academia vende: os contratos e os freepass. Mudar um valor aqui não muda os contratos já vendidos."
+        hint="O que a academia vende: os contratos, os freepass e os adicionais. Mudar um valor aqui não muda os contratos já vendidos."
       >
         <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => setAberto({ kind: 'contrato', item: null })}>
           Novo contrato
@@ -183,6 +187,35 @@ export function ContratosSection({ db, planos, freepassTypes, modalities, onLead
                     ]}
                   />
                 ))}
+                {extras.length > 0 && (
+                  <tr>
+                    <th colSpan={COLUNAS.length} scope="colgroup" className="border-b border-border bg-muted/60 px-4 py-2 text-left font-display text-[13px] font-bold text-foreground">
+                      Adicionais
+                    </th>
+                  </tr>
+                )}
+                {extras.map((a) => {
+                  const n = planosQueAceitam(a.id, planos).length;
+                  return (
+                    <Linha
+                      key={a.id}
+                      nome={a.name}
+                      selo={a.ativo === false ? 'Fora da venda' : null}
+                      chips={[modName(a.modalidadeId) || 'Modalidade excluída', `Aceito por ${n} ${n === 1 ? 'plano' : 'planos'}`]}
+                      aceso={aberto?.item?.id === a.id}
+                      apagada={a.ativo === false}
+                      onAbrir={() => setAberto({ kind: 'adicional', item: a })}
+                      celulas={[
+                        <span key="t" className={cn(SELO, 'bg-violet-50 text-violet-800 dark:bg-violet-500/15 dark:text-violet-200')}>Adicional</span>,
+                        seguePlano,
+                        <span key="v" className="num font-semibold text-foreground">{fmtBRL(a.valorMensal)} por mês</span>,
+                        seguePlano,
+                        seguePlano,
+                        seguePlano,
+                      ]}
+                    />
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -197,6 +230,7 @@ export function ContratosSection({ db, planos, freepassTypes, modalities, onLead
           item={aberto.item}
           planos={planos}
           tipos={freepassTypes || []}
+          adicionais={adicionais || []}
           modalities={modalities || []}
           onClose={() => setAberto(null)}
           onLeadsChanged={onLeadsChanged}

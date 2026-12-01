@@ -17,7 +17,7 @@ vi.mock('../settingsLeads.js', () => ({ leadsWhere }));
 const commitOpsInChunks = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../funnels.js', () => ({ commitOpsInChunks }));
 
-const { gravarContrato, gravarFreepass, motivoParaNaoExcluir, excluirContrato } = await import('../contratosWrites.js');
+const { gravarContrato, gravarFreepass, gravarAdicional, motivoParaNaoExcluir, excluirContrato } = await import('../contratosWrites.js');
 
 const payload = { name: 'Start', value: 1308, durationMonths: 12 };
 beforeEach(() => { vi.clearAllMocks(); leadsWhere.mockResolvedValue([]); });
@@ -78,5 +78,17 @@ describe('gravar freepass', () => {
     expect(opcoes).toEqual({ merge: true });
     expect(dados.updatedAt).toBe('TS');
     expect(dados.freepassTypes.map((t) => [t.id, t.padrao, t.quantity])).toEqual([['f1', false, 7], ['f2', true, 2]]);
+  });
+});
+
+describe('gravar adicional', () => {
+  it('grava a lista inteira dos adicionais na configuração geral, com merge', async () => {
+    const lista = [{ id: 'a1', name: 'Musculação', modalidadeId: 'm1', valorMensal: 9.9, ativo: true }];
+    await gravarAdicional({}, lista, { id: 'a2', name: 'Pilates', modalidadeId: 'm2', valorMensal: 20, ativo: false });
+    const [ref, dados, opcoes] = fs.setDoc.mock.calls[0];
+    expect(ref).toEqual({ path: 'artifacts/acad/public/data/config/general' });
+    expect(opcoes).toEqual({ merge: true });
+    expect(dados.updatedAt).toBe('TS');
+    expect(dados.adicionais.map((a) => [a.id, a.valorMensal, a.ativo])).toEqual([['a1', 9.9, true], ['a2', 20, false]]);
   });
 });

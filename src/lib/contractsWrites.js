@@ -92,7 +92,8 @@ export async function commitContractPatch({
 // `previousContract` é o doc do contrato atual: sem ele, a renovação que
 // sobrepõe o atual não encurta nada (evita gravar um contrato fantasma).
 // `now` é a hora da gravação, que buildMatriculaWrites usa para saber se o
-// contrato atual está em vigor. Padrão: o relógio. `titulos` são os títulos do
+// contrato atual está em vigor. Padrão: o relógio. `adicionais` são as linhas
+// do adicional de modalidade (o contrato grava a soma, ver buildMatriculaWrites). `titulos` são os títulos do
 // Financeiro (Stronix 2.0), gravados no mesmo lote; sem eles, o lote é o de antes.
 export async function commitMatricula({
   db,
@@ -108,6 +109,7 @@ export async function commitMatricula({
   titulos = null,
   responsavel = null,
   troca = null,
+  adicionais = [],
   now = new Date()
 }) {
   const {
@@ -121,7 +123,7 @@ export async function commitMatricula({
     referrerInteractionText,
     previousContractId,
     previousPatch
-  } = buildMatriculaWrites({ lead, plan, value, startsAt, appUser, mode, renewedFromId, previousContract, responsavel, troca, now });
+  } = buildMatriculaWrites({ lead, plan, value, startsAt, appUser, mode, renewedFromId, previousContract, responsavel, troca, adicionais, now });
 
   // Troca de etapa para Venda (base do CRM). null na renovação, quando o lead
   // já está em Venda, e também quando quem matricula já é cliente — o card

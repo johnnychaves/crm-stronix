@@ -21,6 +21,17 @@ const parseValorBRL = (input) => {
   return Number.isFinite(n) ? n : null;
 };
 
+// O valor por mês digitado numa venda ou correção de adicional: reais com no
+// máximo duas casas, sem notação científica. Vazio, negativo e lixo dão null.
+const lerValorMensal = (texto) => {
+  const s = String(texto ?? '');
+  if (/e/i.test(s)) return null;
+  const v = parseValorBRL(s);
+  if (v == null || v < 0) return null;
+  const c = Math.round(v * 100);
+  return Math.abs(v * 100 - c) > 1e-6 ? null : c / 100;
+};
+
 // Formata um número para pré-preencher o campo de valor na edição: "197,90".
 // Faz round-trip com parseValorBRL. Vazio/nulo/ inválido vira ''.
 const valorToInput = (n) => {
@@ -56,4 +67,4 @@ function formatHourLabel(date) {
   if (!date) return '';
   return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
-export { fmtBRL, fmtMoney, fmtMoneyShort, parseValorBRL, valorToInput, fmtNum, timeAgo, formatHourLabel };
+export { fmtBRL, fmtMoney, fmtMoneyShort, parseValorBRL, lerValorMensal, valorToInput, fmtNum, timeAgo, formatHourLabel };

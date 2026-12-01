@@ -3,30 +3,40 @@
 // recorrência" fica desligado, com "Em breve". O contrato grava em
 // stronix_planos, com os campos de src/lib/contratosRegras.js. O freepass grava
 // a lista em stronix_config/general.freepassTypes, com a validação e a troca do
-// padrão de src/lib/visitante.js. A gravação mora em src/lib/contratosWrites.js.
+// padrão de src/lib/visitante.js, e o adicional grava a lista em
+// stronix_config/general.adicionais (src/lib/adicionais.js). Nenhum dos dois
+// se exclui: saem da venda pela chave. A gravação mora em
+// src/lib/contratosWrites.js.
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
-import { fmtBRL, parseValorBRL } from '../../../lib/format.js';
+import { fmtBRL, lerValorMensal, parseValorBRL, valorToInput } from '../../../lib/format.js';
 import { FREEPASS_KINDS, FREEPASS_MAX, freepassTypeProblem } from '../../../lib/visitante.js';
+import { adicionalProblem, adicionalTexto } from '../../../lib/adicionais.js';
 import {
   DURACAO_MAX, PARCELAS_MAX, PARCELAS_MIN, TIPOS_CONTRATO, TRANCA_MAX_DIAS, TRANCA_MAX_VEZES,
-  planoDoRascunho, problemaDoContrato, rascunhoDoPlano,
+  adicionaisParaPlano, planoDoRascunho, planosQueAceitam, problemaDoContrato, rascunhoDoPlano,
 } from '../../../lib/contratosRegras.js';
-import { excluirContrato, gravarContrato, gravarFreepass, motivoParaNaoExcluir } from '../../../lib/contratosWrites.js';
+import {
+  excluirContrato, gravarAdicional, gravarContrato, gravarFreepass, motivoParaNaoExcluir,
+} from '../../../lib/contratosWrites.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/ui/sheet.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
 import { Switch } from '../../../components/ui/switch.jsx';
+import { Checkbox } from '../../../components/ui/checkbox.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 
 const FREEPASS = 'freepass';
+const ADICIONAL = 'adicional';
 const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
 const INLINE = 'flex flex-wrap items-center gap-2 text-[13.5px] text-slate-700 dark:text-slate-300';
 const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold';
 const OPCAO_OFF = 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300';
 const FP_VAZIO = { name: '', modalidadeId: '', kind: FREEPASS_KINDS.DIAS, quantity: '', padrao: false, ativo: true };
+const CHIP_PLANO = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-[7px] bg-muted px-2 text-[12px] text-slate-700 dark:text-slate-300';
+const AD_VAZIO = { name: '', modalidadeId: '', valorMensal: '', ativo: true };
 const novoIdFreepass = () => `fp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function Bloco({ titulo, chave, children }) {
@@ -78,7 +88,7 @@ function Numero({ rotulo, value, onChange, min, max, invalido }) {
   );
 }
 
-function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = false, disabled }) {
+function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = false, adicional = false, disabled }) {
   return (
     <RadioGroupOption
       value={value}
@@ -86,7 +96,8 @@ function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = 
       className={cn(
         'flex flex-col items-start gap-0.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left',
         on
-          ? (freepass ? 'border-teal-600 bg-teal-50 disabled:opacity-100 dark:bg-teal-500/10' : 'border-brand-600 bg-brand-50 disabled:opacity-100 dark:bg-brand-500/15')
+          ? (freepass ? 'border-teal-600 bg-teal-50 disabled:opacity-100 dark:bg-teal-500/10'
+            : (adicional ? 'border-violet-600 bg-violet-50 disabled:opacity-100 dark:bg-violet-500/10' : 'border-brand-600 bg-brand-50 disabled:opacity-100 dark:bg-brand-500/15'))
           : 'border-border bg-card'
       )}
     >
@@ -109,12 +120,14 @@ function exemploMeta(valor, percentual) {
   return `Com ${pct}%, uma venda de ${fmtBRL(valor)} soma ${fmtBRL((valor * pct) / 100)} para a meta de faturamento.`;
 }
 
-function CamposContrato({ d, set, modalities, problema }) {
+function CamposContrato({ d, set, modalities, adicionais, problema }) {
   const errado = (campo) => problema?.field === campo || undefined;
   const valor = parseValorBRL(d.value);
   const meses = Number(d.durationMonths);
   const porMes = valor != null && valor >= 0 && Number.isInteger(meses) && meses >= 1 && meses <= DURACAO_MAX ? valor / meses : null;
   const alternar = (id) => set('modalityIds', d.modalityIds.includes(id) ? d.modalityIds.filter((x) => x !== id) : [...d.modalityIds, id]);
+  const oferecidos = adicionaisParaPlano(adicionais, d.modalityIds);
+  const marcarAdicional = (id, on) => set('adicionaisAceitos', on ? [...d.adicionaisAceitos, id] : d.adicionaisAceitos.filter((x) => x !== id));
   return (
     <>
       <Bloco>
@@ -145,6 +158,28 @@ function CamposContrato({ d, set, modalities, problema }) {
           </div>
         )}
         <p className={HINT}>O que o aluno pode fazer com este contrato.</p>
+      </Bloco>
+      {/* Só os adicionais ativos cuja modalidade o plano ainda não tem. */}
+      <Bloco titulo="Adicionais aceitos">
+        {oferecidos.length === 0 ? (
+          <p className={HINT}>
+            {adicionais.some((a) => a.ativo !== false)
+              ? 'Este contrato já tem as modalidades dos adicionais cadastrados.'
+              : 'Nenhum adicional cadastrado. Crie um em “Novo contrato”, escolhendo o tipo Adicional.'}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {oferecidos.map((a) => (
+              <li key={a.id} className="flex items-center gap-2.5">
+                <Checkbox id={`ad-${a.id}`} checked={d.adicionaisAceitos.includes(a.id)} onCheckedChange={(v) => marcarAdicional(a.id, v === true)} />
+                <label htmlFor={`ad-${a.id}`} className="cursor-pointer text-[13.5px] font-medium text-foreground">
+                  {adicionalTexto({ nome: a.name, valorMensal: a.valorMensal })}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className={HINT}>O cliente pode incluir estes adicionais na venda, com preço próprio.</p>
       </Bloco>
       <Bloco>
         <div className="grid grid-cols-2 gap-3">
@@ -198,6 +233,55 @@ function CamposContrato({ d, set, modalities, problema }) {
       <Bloco>
         <Chave checked={d.active} onChange={(v) => set('active', v)} rotulo="Disponível para venda" />
         <p className={HINT}>Desligado, sai da lista de venda e continua no histórico de quem já tem.</p>
+      </Bloco>
+    </>
+  );
+}
+
+function CamposAdicional({ d, set, modalities, aceitoPor, problema }) {
+  const errado = (campo) => problema?.field === campo || undefined;
+  return (
+    <>
+      <Bloco>
+        <Campo id="ad-nome" rotulo="Nome">
+          <input id="ad-nome" className={FIELD_INPUT} value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Musculação" autoComplete="off" aria-invalid={errado('name')} />
+        </Campo>
+      </Bloco>
+      <Bloco titulo="Modalidade">
+        {modalities.length === 0 ? (
+          <p className={HINT}>Nenhuma modalidade cadastrada. Cadastre em Modalidades e unidades.</p>
+        ) : (
+          <RadioGroup value={d.modalidadeId} onValueChange={(v) => set('modalidadeId', v)} aria-label="Modalidade" aria-invalid={errado('modalidadeId')} className="flex flex-wrap gap-1.5">
+            {modalities.map((m) => (
+              <RadioGroupOption
+                key={m.id}
+                value={m.id}
+                className={cn(OPCAO, d.modalidadeId === m.id ? 'border-violet-600 bg-violet-50 text-violet-800 dark:bg-violet-500/10 dark:text-violet-200' : OPCAO_OFF)}
+              >
+                {m.name}
+              </RadioGroupOption>
+            ))}
+          </RadioGroup>
+        )}
+        <p className={HINT}>O que o aluno passa a poder fazer quando o adicional entra no contrato.</p>
+      </Bloco>
+      <Bloco>
+        <Campo id="ad-valor" rotulo="Valor de tabela por mês (R$)">
+          <input id="ad-valor" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.valorMensal} onChange={(e) => set('valorMensal', e.target.value)} placeholder="9,90" autoComplete="off" aria-invalid={errado('valorMensal')} />
+        </Campo>
+        <p className={HINT}>O sistema multiplica pela duração do contrato. Na venda, o consultor pode trocar o preço por mês, com motivo.</p>
+      </Bloco>
+      <Bloco titulo="Aceito por">
+        {aceitoPor.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">{aceitoPor.map((p) => <span key={p.id} className={CHIP_PLANO}>{p.name}</span>)}</div>
+        ) : (
+          <p className={HINT}>Nenhum plano aceita este adicional ainda.</p>
+        )}
+        <p className={HINT}>Cada plano marca os adicionais que aceita, na gaveta dele, em Adicionais aceitos.</p>
+      </Bloco>
+      <Bloco>
+        <Chave checked={d.ativo} onChange={(v) => set('ativo', v)} rotulo="Disponível para venda" />
+        <p className={HINT}>Desligado, sai da lista de venda e continua nos contratos que já o têm. Adicional não se exclui.</p>
       </Bloco>
     </>
   );
@@ -259,41 +343,60 @@ function CamposFreepass({ d, set, modalities, problema }) {
   );
 }
 
-export function ContratoGaveta({ db, kind, item, planos, tipos, modalities, onClose, onLeadsChanged }) {
+// O adicionalProblem devolve só o texto; o campo sai dele para o aria-invalid.
+function campoDoProblemaAdicional(message) {
+  if (!message) return null;
+  const field = /^(Dê|Já)/.test(message) ? 'name' : (message.startsWith('Escolha') ? 'modalidadeId' : 'valorMensal');
+  return { field, message };
+}
+
+export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [], modalities, onClose, onLeadsChanged }) {
   const toast = useToast();
   const { contratos } = useGeneralConfig();
   const novo = !item;
-  const [tipo, setTipo] = useState(kind === FREEPASS ? FREEPASS : TIPOS_CONTRATO.SEM_RECORRENCIA);
-  const [contrato, setContrato] = useState(() => rascunhoDoPlano(kind === FREEPASS ? null : item));
+  const [tipo, setTipo] = useState(kind === FREEPASS || kind === ADICIONAL ? kind : TIPOS_CONTRATO.SEM_RECORRENCIA);
+  const [contrato, setContrato] = useState(() => rascunhoDoPlano(kind === 'contrato' ? item : null));
   const [fp, setFp] = useState(() => (kind === FREEPASS && item ? { ...item } : { ...FP_VAZIO, id: novoIdFreepass() }));
+  const [ad, setAd] = useState(() => (kind === ADICIONAL && item ? { ...item, valorMensal: valorToInput(item.valorMensal) } : { ...AD_VAZIO }));
   const [problema, setProblema] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const ehFreepass = tipo === FREEPASS;
+  const ehAdicional = tipo === ADICIONAL;
   const setC = (campo, v) => { setProblema(null); setContrato((d) => ({ ...d, [campo]: v })); };
   const setF = (campo, v) => { setProblema(null); setFp((d) => ({ ...d, [campo]: v })); };
+  const setA = (campo, v) => { setProblema(null); setAd((d) => ({ ...d, [campo]: v })); };
 
-  const titulo = novo ? (ehFreepass ? 'Novo freepass' : 'Novo contrato') : item.name;
+  const titulo = novo ? (ehFreepass ? 'Novo freepass' : (ehAdicional ? 'Novo adicional' : 'Novo contrato')) : item.name;
   const descricao = novo
-    ? 'Escolha primeiro se é um contrato ou um freepass.'
+    ? 'Escolha primeiro se é um contrato, um freepass ou um adicional.'
     : (ehFreepass ? 'As mudanças valem para os próximos lançamentos.' : 'As mudanças valem para as próximas vendas.');
+  const aceitoPor = planosQueAceitam(item?.id, planos);
+  const nomeDoTipo = ehFreepass ? 'freepass' : (ehAdicional ? 'adicional' : 'contrato');
 
   const salvar = async () => {
     if (salvando) return;
-    const p = ehFreepass ? freepassTypeProblem(fp, tipos) : problemaDoContrato(contrato, planos);
+    // O valor do adicional é lido do texto uma vez, para a conferência e a gravação verem o mesmo número.
+    const adLido = { ...ad, valorMensal: lerValorMensal(ad.valorMensal) };
+    let p;
+    if (ehFreepass) p = freepassTypeProblem(fp, tipos);
+    else if (ehAdicional) p = campoDoProblemaAdicional(adicionalProblem(adLido, adicionais));
+    else p = problemaDoContrato(contrato, planos);
     if (p) { setProblema(p); return; }
     setSalvando(true);
     try {
       if (ehFreepass) {
         await gravarFreepass(db, tipos, fp);
+      } else if (ehAdicional) {
+        await gravarAdicional(db, adicionais, adLido);
       } else {
-        const { leadsMudaram } = await gravarContrato(db, { plano: item, payload: planoDoRascunho(contrato), planos });
+        const { leadsMudaram } = await gravarContrato(db, { plano: item, payload: planoDoRascunho(contrato, adicionais), planos });
         if (leadsMudaram) onLeadsChanged?.();
       }
-      toast.success(ehFreepass ? 'Freepass salvo.' : 'Contrato salvo.');
+      toast.success(`${nomeDoTipo[0].toUpperCase()}${nomeDoTipo.slice(1)} salvo.`);
       onClose();
     } catch (err) {
       console.error(err);
-      setProblema({ field: null, message: ehFreepass ? 'Não foi possível salvar o freepass.' : 'Não foi possível salvar o contrato.' });
+      setProblema({ field: null, message: `Não foi possível salvar o ${nomeDoTipo}.` });
       setSalvando(false);
     }
   };
@@ -336,23 +439,24 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, modalities, onCl
         </header>
         <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
           <Bloco titulo="Tipo">
-            <RadioGroup value={tipo} onValueChange={(v) => { setProblema(null); setTipo(v); }} disabled={!novo} aria-label="Tipo" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <RadioGroup value={tipo} onValueChange={(v) => { setProblema(null); setTipo(v); }} disabled={!novo} aria-label="Tipo" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <TipoCartao value={TIPOS_CONTRATO.SEM_RECORRENCIA} titulo="Sem recorrência" sub="Pago à vista ou parcelado" on={tipo === TIPOS_CONTRATO.SEM_RECORRENCIA} disabled={!novo} />
               <TipoCartao value={TIPOS_CONTRATO.COM_RECORRENCIA} titulo="Com recorrência" sub="Cobrança todo mês" breve disabled />
               <TipoCartao value={FREEPASS} titulo="Freepass" sub="Experiência por dias ou aulas" freepass on={ehFreepass} disabled={!novo} />
+              <TipoCartao value={ADICIONAL} titulo="Adicional" sub="Uma modalidade a mais dentro de um contrato" adicional on={ehAdicional} disabled={!novo} />
             </RadioGroup>
             <p className={HINT}>
-              {novo ? 'O tipo não muda depois de criado. O freepass aparece no Agendar, e não na venda.' : 'O tipo não muda depois de criado.'}
+              {novo ? 'O tipo não muda depois de criado. O freepass aparece no Agendar, e o adicional só na venda dos contratos que o aceitam.' : 'O tipo não muda depois de criado.'}
             </p>
           </Bloco>
-          {ehFreepass
-            ? <CamposFreepass d={fp} set={setF} modalities={modalities} problema={problema} />
-            : <CamposContrato d={contrato} set={setC} modalities={modalities} problema={problema} />}
+          {ehFreepass && <CamposFreepass d={fp} set={setF} modalities={modalities} problema={problema} />}
+          {ehAdicional && <CamposAdicional d={ad} set={setA} modalities={modalities} aceitoPor={aceitoPor} problema={problema} />}
+          {!ehFreepass && !ehAdicional && <CamposContrato d={contrato} set={setC} modalities={modalities} adicionais={adicionais} problema={problema} />}
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
           <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>
           <div className="flex items-center gap-2">
-            {!novo && !ehFreepass && (
+            {!novo && !ehFreepass && !ehAdicional && (
               <button
                 type="button"
                 onClick={excluir}

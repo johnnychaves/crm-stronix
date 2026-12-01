@@ -18,7 +18,7 @@ import { cn } from '../../../lib/utils.js';
 import { Avatar } from '../../ui/Avatar.jsx';
 import { Btn } from '../../ui/Btn.jsx';
 import { CONTRACT_TONE, DIVIDER, LINK_BTN, LINK_BTN_DANGER } from './tone.js';
-import { FieldLabel } from './shared.jsx';
+import { AdicionaisLinhas, FieldLabel } from './shared.jsx';
 
 const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 
@@ -131,6 +131,7 @@ export function ContractHeroCard({
               {`#${facts.shortId}${facts.months ? `, ${facts.months === 1 ? '1 mês' : `${facts.months} meses`}` : ''}`}
             </span>
           </div>
+          <AdicionaisLinhas adicionais={facts.adicionais} className="mt-1.5" />
 
           <div className="mt-5 grid grid-cols-1 gap-[22px] @md:grid-cols-3">
             <div className="min-w-0">
