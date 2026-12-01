@@ -1,4 +1,5 @@
 import { fmtBRL } from '../../lib/format.js';
+import { useContagemAte } from '../../hooks/useContagemAte.js';
 import { cn } from '../../lib/utils.js';
 
 // O rodapé da gaveta de lançamento: o valor do contrato (R$ 0,00 até haver plano) e
@@ -7,12 +8,13 @@ import { cn } from '../../lib/utils.js';
 // gaveta, com a mensagem final. `tom`: 'ok' quando nada impede de
 // seguir, 'falta' quando falta algo. As saídas (Tarefa 5) entram depois, ao lado.
 export function ResumoRodape({ total = 0, porMes = 0, texto = '', tom = 'falta', semPlano = false, erro = '', children }) {
+  const contado = useContagemAte(total);
   return (
     <div data-slot="lancar-rodape" className="border-t border-border bg-white px-7 pb-5 pt-3.5 dark:bg-ink-900">
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
           <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400">Valor do contrato</span>
-          <span data-slot="lancar-total" className={cn('num block font-display text-[26px] font-bold leading-tight tracking-tight', semPlano && 'text-slate-400 dark:text-slate-500')}>{fmtBRL(total)}</span>
+          <span data-slot="lancar-total" className={cn('num block font-display text-[26px] font-bold leading-tight tracking-tight', semPlano && 'text-slate-400 dark:text-slate-500')}><span aria-hidden="true">{fmtBRL(contado)}</span><span className="sr-only">{fmtBRL(total)}</span></span>
           <span className="num block text-[12.5px] text-slate-500 dark:text-slate-400">{semPlano ? 'Escolha um plano para ver o valor' : `${fmtBRL(porMes)} por mês`}</span>
         </div>
         {children}

@@ -13,7 +13,7 @@ import { cn } from '../lib/utils.js';
 // volta e, sem ele, para `fallbackSelector` (o plano escolhido no modal).
 const mesesTexto = (n) => (n === 1 ? '1 mês' : `${n} meses`);
 
-export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallbackSelector = null, onIncluir, onValor, onTirar }) {
+export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallbackSelector = null, animar = false, onIncluir, onValor, onTirar }) {
   const raiz = useRef(null);
   const foco = useRef(null);
   // Sem lista de dependências de propósito: roda depois de cada renderização e só age quando um clique pediu o foco.
@@ -50,7 +50,7 @@ export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallba
         const valido = valor != null;
         const erroId = `adicional-erro-${item.id}`;
         return (
-          <div key={item.id} data-slot="adicional-incluido">
+          <div key={item.id} data-slot="adicional-incluido" className={animar ? 'pop' : undefined}>
             <div className="flex flex-wrap items-center gap-2.5 rounded-[14px] border-[1.5px] border-teal-500 bg-teal-500/[0.07] py-1.5 pl-3.5 pr-2">
               <span className="text-[13px] font-semibold text-teal-800 dark:text-teal-300">{item.nome}</span>
               <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">

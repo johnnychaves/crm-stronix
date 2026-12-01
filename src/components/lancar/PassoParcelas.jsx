@@ -104,7 +104,7 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
       )}
 
       {parc.parcelas.length > 0 && (
-        <div>
+        <div className="recebe-entra">
           <div className="divide-y divide-border rounded-xl border border-border">
             {parc.parcelas.map((p, i) => (
               <div key={i} data-slot="parcela-linha" data-editada={p.editada ? '' : undefined} className={cn('grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2', p.editada && 'bg-amber-50/70 dark:bg-amber-500/[0.07]')}>

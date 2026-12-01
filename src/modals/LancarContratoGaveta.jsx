@@ -383,6 +383,7 @@ function LancarContratoGaveta({
                           jaIncluidos={valores.jaIncluidos}
                           meses={valores.meses}
                           fallbackSelector='[data-slot="plano-cartao"] [data-trocar-plano]'
+                          animar
                           onIncluir={incluirAdicional}
                           onValor={(id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: maskReais(texto) } })}
                           onTirar={tirarAdicional}
