@@ -49,7 +49,7 @@ describe('casca do App para o professor', () => {
     expect(app).toContain('const nav = sidebarNav(appUser);');
     const menu = app.slice(app.indexOf('>Workspace</div>'), app.indexOf('>Administração</div>'));
     const itens = [
-      ['overview', 'Visão geral'], ['kanban', 'Pipeline'], ['clientes', 'Clientes'],
+      ['overview', 'Visão geral'], ['kanban', 'Pipeline'], ['clientes', 'Clientes'], ['financeiro', 'Financeiro'],
       ['dailyGoal', 'Meta diária'], ['meuPerfil', 'Minha carreira'], ['leads', 'Leads'], ['relatorios', 'Relatórios'], ['suporte', 'Suporte'],
     ];
     for (const [chave, rotulo] of itens) {
@@ -60,6 +60,29 @@ describe('casca do App para o professor', () => {
       // Entre a guarda e o rótulo não pode haver outro item do menu.
       expect(menu.slice(guarda, idx).match(/label="/g) ?? [], rotulo).toEqual([]);
     }
+  });
+
+  // O Financeiro (spec 2026-12-01) fica logo depois de Clientes e antes da
+  // Meta diária, acende pela tela aberta e manda a aba e a query pelo goToSub.
+  // A key pela academia remonta a tela no "Acessar como" (os hooks não têm a
+  // academia nas dependências), e o contratosProntos diz se os contratos da
+  // academia da sessão já chegaram.
+  it('Financeiro fica entre Clientes e Meta diária, e a tela recebe a aba do endereço', () => {
+    const menu = app.slice(app.indexOf('>Workspace</div>'), app.indexOf('>Administração</div>'));
+    const clientes = menu.indexOf('label="Clientes"');
+    const financeiro = menu.indexOf('label="Financeiro"');
+    const meta = menu.indexOf('label="Meta diária"');
+    expect(financeiro).toBeGreaterThan(clientes);
+    expect(financeiro).toBeLessThan(meta);
+    const item = menu.slice(menu.lastIndexOf('{nav.financeiro && ', financeiro), menu.indexOf('/>', financeiro));
+    expect(item).toContain("href={menuHref('financeiro')}");
+    expect(item).toContain("active={activeTab === 'financeiro'}");
+    expect(app).toContain("import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';");
+    expect(app).toContain("{activeTab === 'financeiro' && 'Financeiro'}");
+    expect(app).toMatch(/\{activeTab === 'financeiro' && <FinanceiroView [^>]*aba=\{sub\}[^>]*onAba=\{\(id, query\) => goToSub\('financeiro', id, undefined, query\)\}[^>]*\/>\}/);
+    expect(app).toMatch(/<FinanceiroView [^>]*listenersActive=\{listenersActive\}/);
+    expect(app).toMatch(/<FinanceiroView [^\n]*\n\s*key=\{sessionTenant\} \/>\}/);
+    expect(app).toMatch(/<FinanceiroView [^>]*contratosProntos=\{contractsTenant === sessionTenant\}/);
   });
 
   // Relatórios fica no bloco Workspace, logo abaixo do grupo Leads e acima do
