@@ -24,6 +24,7 @@ import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
 import { CatracaSection } from './CatracaSection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
+import { UniversalReferralLinkCard } from './UniversalReferralLinkCard.jsx';
 import { PlanInvoicesTab } from './PlanInvoicesTab.jsx';
 import { SettingsRail } from './SettingsRail.jsx';
 import { settingsRailGroups, settingsSection, temStronix2 } from '../../lib/settingsRail.js';
@@ -261,6 +262,7 @@ function SettingsView({
               title="Perfil da academia"
               hint="Nome, documento e endereço que aparecem na cobrança."
             />
+            <UniversalReferralLinkCard appUser={appUser} />
             <GymProfileTab />
           </div>
         )}
