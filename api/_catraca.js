@@ -174,14 +174,15 @@ async function somarContagens(tenantId, porDia) {
 }
 
 // O aluno do vínculo foi apagado: o cliente volta a não ter aluno, mesmo no
-// vínculo manual, e entra na lista dos sem vínculo se o contrato vale. O `por` e
-// o `ativo` ficam como estavam.
+// vínculo manual, e entra na lista dos sem vínculo se o contrato vale. O `por`
+// vira nulo, para o catraca-vinculos seguinte tratá-lo como automático (religar
+// pelo CPF ou pelo nome, ou pedir o rótulo). O `ativo` fica como estava.
 async function soltarVinculos(tenantId, clientes) {
   for (let i = 0; i < clientes.length; i += 400) {
     const lote = adminDb.batch();
     for (const c of clientes.slice(i, i + 400)) {
       lote.set(colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(c.idCliente)), {
-        leadId: null, semVinculo: c.ativo === true, atualizadoEm: SERVER_TS(),
+        leadId: null, por: null, conflito: false, semVinculo: c.ativo === true, atualizadoEm: SERVER_TS(),
       }, { merge: true });
     }
     await lote.commit();
@@ -377,8 +378,8 @@ async function vincularAMao(req, res, tenantId) {
     return responder(res, refusal(404, 'aluno_inexistente', MSG.semAluno));
   }
   const dados = { leadId, por: 'manual', semVinculo: false, conflito: false, atualizadoEm: SERVER_TS() };
-  // Ligado, o nome em claro da lista dos sem vínculo deixa de ser preciso.
-  if (leadId) dados.nome = APAGAR();
-  await vinculoRef.set(dados, { merge: true });
+  // Ligado ou desligado à mão, o cliente sai da lista dos sem vínculo, e o nome
+  // em claro deixa de ser preciso.
+  await vinculoRef.set({ ...dados, nome: APAGAR() }, { merge: true });
   return res.status(200).json({ ok: true });
 }

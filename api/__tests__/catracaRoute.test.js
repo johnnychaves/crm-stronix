@@ -289,13 +289,26 @@ describe('catraca-presencas', () => {
     expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(0);
   });
 
-  it('aluno apagado solta o vínculo, manual ou automático, mantendo o por e o ativo', async () => {
+  it('aluno apagado solta o vínculo, manual ou automático, como automático e mantendo o ativo', async () => {
     ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'sumiu', por: 'manual', ativo: true, semVinculo: false, conflito: false });
-    ctx.banco.semear(A('stronix_catraca_vinculos', 8), { idCliente: 8, leadId: 'sumiu2', por: 'cpf', ativo: false, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_catraca_vinculos', 8), { idCliente: 8, leadId: 'sumiu2', por: 'cpf', ativo: false, semVinculo: false, conflito: true });
     const r = await chamar('catraca-presencas', { passagens: [passagem(), passagem({ idCliente: 8 })] });
     expect(r.corpo).toMatchObject({ gravadas: 0, semVinculo: 2 });
-    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 7))).toMatchObject({ leadId: null, por: 'manual', ativo: true, semVinculo: true });
-    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 8))).toMatchObject({ leadId: null, por: 'cpf', ativo: false, semVinculo: false });
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 7))).toMatchObject({ leadId: null, por: null, conflito: false, ativo: true, semVinculo: true });
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 8))).toMatchObject({ leadId: null, por: null, conflito: false, ativo: false, semVinculo: false });
+  });
+
+  it('o vínculo manual solto volta a ser automático no catraca-vinculos seguinte', async () => {
+    const cpf = '52998224725';
+    const cli = { idCliente: 7, cpf: hashDoCpf(CHAVE, cpf), nome: null, ativo: true };
+    ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'sumiu', por: 'manual', ativo: true, semVinculo: false, conflito: false });
+    await chamar('catraca-presencas', { passagens: [passagem()] });
+    // Sem aluno com o CPF: volta na lista dos sem vínculo, para o programa mandar o rótulo.
+    expect((await chamar('catraca-vinculos', { clientes: [cli] })).corpo.semVinculo).toEqual([7]);
+    ctx.banco.semear(A('stronix_leads', 'l9'), { name: 'Ana Nova', cpfDigits: cpf });
+    const r = await chamar('catraca-vinculos', { clientes: [cli] });
+    expect(r.corpo.vinculados).toEqual([7]);
+    expect(ctx.banco.ler(A('stronix_catraca_vinculos', 7))).toMatchObject({ leadId: 'l9', por: 'cpf', semVinculo: false });
   });
 
   it('sem vínculo conta uma vez por cliente e dia no pedido', async () => {
@@ -504,6 +517,13 @@ describe('ações do gestor', () => {
       expect(r.corpo).toEqual({ ok: true });
       expect(vinculo()).toMatchObject({ leadId: 'l1', por: 'manual', semVinculo: false, conflito: false });
       // O nome em claro só fica enquanto o cliente está sem vínculo.
+      expect(vinculo()).not.toHaveProperty('nome');
+    });
+
+    it('desligar à mão apaga o nome em claro', async () => {
+      semearLista();
+      await gestor('catraca-vincular', { idCliente: 10, leadId: null });
+      expect(vinculo()).toMatchObject({ leadId: null, por: 'manual', semVinculo: false });
       expect(vinculo()).not.toHaveProperty('nome');
     });
 
