@@ -17,7 +17,7 @@ import { carregarEstado, salvarEstado } from './estado.js';
 import { gravarFila, juntarPassagens, lerFila } from './fila.js';
 import { hashDoCpf, hashDoNome } from './vinculo.js';
 import { esperaDepois } from './api.js';
-import { FOTOS_MS, LOTE_FOTOS, MAX_LOTES_POR_RODADA, PAUSA_ENTRE_LOTES_MS, esquecerFaciais, fotosParaEnviar } from './fotos.js';
+import { FOTOS_MS, LOTE_FOTOS, MAX_LOTES_POR_CICLO, ORCAMENTO_FOTOS_MS, esquecerFaciais, fotosParaEnviar } from './fotos.js';
 import { VERSAO } from './versao.js';
 
 export const LOTE_PASSAGENS = 500;
@@ -42,12 +42,13 @@ const marcaDaChave = (chave) => createHash('sha256').update(chave).digest('hex')
 
 export function criarAgente({
   config, pasta, api, lerClientes, lerFotos = null, agora = () => new Date(), log = () => {},
-  dormir = (ms) => new Promise((ok) => { setTimeout(ok, ms); }),
 }) {
   const caminhos = { estado: join(pasta, 'estado.json'), fila: join(pasta, 'fila.jsonl') };
   const espera = { ate: 0, tentativas: 0 };
   let statusEm = 0;
   let fotosEm = 0;
+  let rodadaDeFotos = false; // aberta enquanto houver foto por enviar
+  const fotosFalharam = new Set(); // as que falharam nesta rodada: só na próxima
   let bancoFalhouEm = 0;
   let rotulosAte = 0;
   const erroLido = new Set();
@@ -258,45 +259,70 @@ export function criarAgente({
     // A chave mudou: as faciais já enviadas voltam a ser avaliadas (desligada,
     // a de perfil passa na frente quando existir; ligada, as faciais voltam).
     fotosEm = 0;
+    rodadaDeFotos = false;
+    fotosFalharam.clear();
     return { ...estado, usarFotoFacial, fotos: esquecerFaciais(estado.fotos) };
   }
 
-  // A cada 30 minutos, as fotos de quem está ligado e mudou, em lotes de 10 com
-  // uma pausa entre eles, e no máximo 60 lotes por rodada (o limite do servidor
-  // é de 300 pedidos de foto por hora). O que falhou no download volta na
-  // rodada seguinte; o resto fica marcado como enviado.
+  // A cada 30 minutos abre uma rodada com as fotos de quem está ligado e mudou.
+  // Cada ciclo manda no máximo 6 lotes de 10 (ou 60 s), sem pausa, para não
+  // atrasar o sinal de vida nem as passagens; o resto segue no ciclo seguinte,
+  // porque o que já foi enviado fica em estado.fotos. A espera de 30 minutos só
+  // começa quando a rodada esvazia. O que falhou no download só volta na rodada
+  // seguinte.
   async function enviarFotos(estado) {
     if (!lerFotos || !estado.vinculosEm || !estado.vinculados.length || emEspera()) return estado;
-    const agoraMs = agora().getTime();
-    if (agoraMs - fotosEm < FOTOS_MS) return estado;
-    fotosEm = agoraMs;
+    const inicio = agora().getTime();
+    if (!rodadaDeFotos) {
+      if (inicio - fotosEm < FOTOS_MS) return estado;
+      rodadaDeFotos = true;
+      fotosFalharam.clear();
+    }
     let fotos;
     try {
       fotos = lerFotos();
     } catch (e) {
       log(`não deu para ler as fotos no banco da Next Fit (${e.code || e.message})`);
+      rodadaDeFotos = false;
+      fotosEm = inicio;
       return estado;
     }
-    const lista = fotosParaEnviar({ fotos, vinculados: estado.vinculados, enviadas: estado.fotos, usarFotoFacial: estado.usarFotoFacial });
+    const lista = fotosParaEnviar({ fotos, vinculados: estado.vinculados, enviadas: estado.fotos, usarFotoFacial: estado.usarFotoFacial })
+      .filter((f) => !fotosFalharam.has(f.idCliente));
     const enviadas = { ...estado.fotos };
     let gravadas = 0;
-    for (let i = 0, lotes = 0; i < lista.length && lotes < MAX_LOTES_POR_RODADA; i += LOTE_FOTOS, lotes += 1) {
-      if (lotes > 0) await dormir(PAUSA_ENTRE_LOTES_MS);
+    let parou = false;
+    let i = 0;
+    for (let lotes = 0; i < lista.length && lotes < MAX_LOTES_POR_CICLO && agora().getTime() - inicio < ORCAMENTO_FOTOS_MS; i += LOTE_FOTOS, lotes += 1) {
       const lote = lista.slice(i, i + LOTE_FOTOS);
       const r = await api('catraca-fotos', { fotos: lote });
       if (!r.ok) {
-        if (r.tipo !== 'pedido') falhou(r);
+        if (r.tipo === 'pedido') {
+          lote.forEach((f) => fotosFalharam.add(f.idCliente));
+          continue;
+        }
+        falhou(r);
+        parou = true;
         break;
       }
       const porId = new Map(lote.map((f) => [f.idCliente, f]));
+      const respondidos = new Set();
       for (const res of r.corpo.resultados || []) {
-        if (res.resultado === 'falhou' || !porId.has(res.idCliente)) continue;
+        if (!porId.has(res.idCliente)) continue;
+        respondidos.add(res.idCliente);
+        if (res.resultado === 'falhou') { fotosFalharam.add(res.idCliente); continue; }
         const { url, origem } = porId.get(res.idCliente);
         enviadas[res.idCliente] = { url, origem };
         if (res.resultado === 'gravada') gravadas += 1;
       }
+      // sem resposta sobre um item: fica para a próxima rodada, não para o ciclo seguinte
+      lote.forEach((f) => { if (!respondidos.has(f.idCliente)) fotosFalharam.add(f.idCliente); });
     }
-    if (lista.length) log(`fotos: ${lista.length} para enviar, ${gravadas} gravadas`);
+    if (i >= lista.length && !parou) {
+      rodadaDeFotos = false;
+      fotosEm = inicio;
+    }
+    if (lista.length) log(`fotos: ${lista.length} na fila, ${gravadas} gravadas neste ciclo`);
     return { ...estado, fotos: enviadas };
   }
 

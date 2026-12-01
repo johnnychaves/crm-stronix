@@ -34,6 +34,7 @@ describe('fotosParaEnviar e esquecerFaciais', () => {
 });
 
 describe('o agente e as fotos', () => {
+  const muitas = (n) => new Map(Array.from({ length: n }, (_, i) => [i + 1, { perfil: `p${i + 1}`, facial: null }]));
   let pasta;
   let chamadas;
   let relogio;
@@ -82,6 +83,47 @@ describe('o agente e as fotos', () => {
     relogio = new Date(relogio.getTime() + 31 * 60_000);
     await agente.ciclo();
     expect(lotesDeFoto().flatMap((c) => c.corpo.fotos.map((f) => f.idCliente))).toEqual([3]);
+  });
+
+  it('130 fotos saem ao longo de ciclos, no máximo 6 lotes por ciclo, sem pausa e sem travar o resto', async () => {
+    const estado = carregarEstado(join(pasta, 'estado.json'));
+    salvarEstado(join(pasta, 'estado.json'), { ...estado, vinculados: Array.from({ length: 130 }, (_, i) => i + 1) });
+    const dormidas = [];
+    const agente = criarAgente({
+      config: { chave: CHAVE, pastaLog: join(pasta, 'logs') },
+      pasta,
+      api: async (acao, corpo) => {
+        chamadas.push({ acao, corpo });
+        if (acao === 'catraca-fotos') return { ok: true, status: 200, corpo: { ok: true, resultados: corpo.fotos.map((f) => ({ idCliente: f.idCliente, resultado: 'gravada' })) } };
+        if (acao === 'catraca-status') return { ok: true, status: 200, corpo: { ok: true, usarFotoFacial: true } };
+        return { ok: true, status: 200, corpo: { ok: true } };
+      },
+      lerClientes: () => [],
+      lerFotos: () => muitas(130),
+      dormir: async (ms) => { dormidas.push(ms); },
+      agora: () => relogio,
+      log: () => {},
+    });
+    const porCiclo = [];
+    for (let i = 0; i < 4; i += 1) {
+      chamadas = [];
+      await agente.ciclo();
+      porCiclo.push(lotesDeFoto().length);
+      if (i === 0) expect(chamadas[0].acao).toBe('catraca-status');
+      relogio = new Date(relogio.getTime() + 30_000);
+    }
+    expect(porCiclo).toEqual([6, 6, 1, 0]);
+    expect(dormidas).toEqual([]);
+    expect(Object.keys(carregarEstado(join(pasta, 'estado.json')).fotos)).toHaveLength(130);
+  });
+
+  it('o que falhou só volta na rodada de 30 minutos, não no ciclo seguinte', async () => {
+    const agente = novoAgente();
+    await agente.ciclo();
+    chamadas = [];
+    relogio = new Date(relogio.getTime() + 30_000);
+    await agente.ciclo();
+    expect(lotesDeFoto()).toEqual([]);
   });
 
   it('entre duas rodadas, espera 30 minutos', async () => {

@@ -2,8 +2,8 @@
 // chave da academia ligada, a do cadastro facial. Só vai o que mudou desde o
 // último envio (estado.fotos guarda o endereço e a origem enviados).
 export const LOTE_FOTOS = 10;
-export const MAX_LOTES_POR_RODADA = 60;
-export const PAUSA_ENTRE_LOTES_MS = 5000;
+export const MAX_LOTES_POR_CICLO = 6;
+export const ORCAMENTO_FOTOS_MS = 60_000;
 export const FOTOS_MS = 30 * 60_000;
 
 export function escolherFoto(foto, usarFotoFacial) {
