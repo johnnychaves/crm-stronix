@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { UNSAFE_createBrowserHistory } from 'react-router';
 import {
   HOME_SCREEN, SCREENS, SUPER_TABS, FIRST_LEVEL_SEGMENTS,
-  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, screenKey, routeTemplate,
+  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, screenKey, routeTemplate, documentTitle,
 } from '../routes.js';
 
 const T = 'stronix-crm-app';
@@ -18,7 +18,7 @@ const IDS_DIFICEIS = ['Ab12', 'João Silva', 'ação', '100%', '%41', 'a%2Fb', '
 const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios',
-  'professores', 'professorPerfil', 'consultorPerfil', 'inicio',
+  'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro',
 ];
 
 describe('SCREENS', () => {
@@ -47,7 +47,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'carreira', 'clientes', 'configuracoes', 'ficha', 'inicio', 'leads', 'meta-diaria', 'perfil-da-academia',
+      'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'inicio', 'leads', 'meta-diaria', 'perfil-da-academia',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
@@ -483,7 +483,7 @@ describe('sub-tela no caminho', () => {
   });
 
   it('a tabela de sub-telas é congelada e o padrão de cada uma existe nela', () => {
-    for (const id of ['settings', 'ficha', 'rotinas', 'relatorios']) {
+    for (const id of ['settings', 'ficha', 'rotinas', 'relatorios', 'financeiro']) {
       expect(Object.isFrozen(SCREENS[id].subs), id).toBe(true);
       expect(Object.keys(SCREENS[id].subs), id).toContain(SCREENS[id].subPadrao);
     }
@@ -491,7 +491,7 @@ describe('sub-tela no caminho', () => {
 
   it('nenhuma outra tela tem sub-tela nesta entrega', () => {
     const comSub = Object.keys(SCREENS).filter((id) => SCREENS[id].subs);
-    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
+    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'financeiro', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
   });
 });
 
@@ -598,5 +598,39 @@ describe('ficha da equipe nas Configurações', () => {
   });
   it('o nome da transação não leva o id', () => {
     expect(routeTemplate('/stronix-crm-app/configuracoes/equipe/u-123')).toBe('/:tenant/configuracoes');
+  });
+});
+
+describe('Financeiro no endereço', () => {
+  const COM_MODULO = ['faltosos'];
+  const gestor = { id: 'g', role: 'admin', tenantId: T, tenantModules: COM_MODULO };
+  const consultor = { id: 'c', role: 'consultant', tenantId: T, tenantModules: COM_MODULO };
+  const professor = { id: 'p', role: 'professor', professorId: 'p1', tenantId: T, tenantModules: COM_MODULO };
+
+  it('lê a tela e as três abas, e a aba desconhecida abre a tela-mãe', () => {
+    expect(parseAppPath(`/${T}/financeiro`)).toMatchObject({ screen: 'financeiro', sub: null, subUnknown: false });
+    expect(parseAppPath(`/${T}/financeiro/a-receber`)).toMatchObject({ screen: 'financeiro', sub: 'a-receber' });
+    expect(parseAppPath(`/${T}/financeiro/caixa`)).toMatchObject({ screen: 'financeiro', sub: 'caixa' });
+    expect(parseAppPath(`/${T}/financeiro/cobrar`)).toMatchObject({ screen: 'financeiro', sub: 'cobrar' });
+    expect(parseAppPath(`/${T}/financeiro/xyz`)).toMatchObject({ screen: 'financeiro', subUnknown: true });
+  });
+
+  it('monta os endereços, e a aba Cobrar é o endereço curto', () => {
+    expect(hrefFor(T, 'financeiro')).toBe(`/${T}/financeiro`);
+    expect(hrefFor(T, 'financeiro', { sub: null })).toBe(`/${T}/financeiro`);
+    expect(hrefFor(T, 'financeiro', { sub: 'caixa' })).toBe(`/${T}/financeiro/caixa`);
+    expect(SCREENS.financeiro).toMatchObject({ title: 'Financeiro', subPadrao: 'cobrar', modulo: 'faltosos' });
+    expect(SCREENS.financeiro.gestor).toBeUndefined();
+  });
+
+  it('gestor e consultor abrem com o módulo; sem ele, ninguém; o professor nunca', () => {
+    expect(canAccess('financeiro', gestor)).toBe(true);
+    expect(canAccess('financeiro', consultor)).toBe(true);
+    expect(canAccess('financeiro', { ...gestor, tenantModules: [] })).toBe(false);
+    expect(canAccess('financeiro', professor)).toBe(false);
+  });
+
+  it('o título da aba é Financeiro · academia · STRONILEAD', () => {
+    expect(documentTitle({ screen: 'financeiro', tenantName: 'STRONIX' })).toBe('Financeiro · STRONIX · STRONILEAD');
   });
 });

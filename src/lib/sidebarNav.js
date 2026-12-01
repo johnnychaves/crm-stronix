@@ -22,6 +22,8 @@ export function sidebarNav(appUser) {
     overview: tela('dashOperacional') && tela('dashCrm') && tela('dashGerencial'),
     kanban: tela('kanban'),
     clientes: tela('clientes'),
+    // O Financeiro só existe com o Stronix 2.0 (trava modulo), para quem vende.
+    financeiro: tela('financeiro'),
     dailyGoal: tela('dailyGoal'),
     rotinas: tela('rotinas'),
     leads: tela('leads') && tela('aulas') && tela('visitas'),

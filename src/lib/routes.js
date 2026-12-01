@@ -128,6 +128,16 @@ export const RELATORIOS_SUBS = Object.freeze({
   parados: 'parados',
 });
 
+// Abas da tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber): a
+// fila de cobrança, o que vence no período e o caixa de um dia. A aba Cobrar é
+// o endereço curto /<academia>/financeiro: a FinanceiroView manda sub null
+// para ela, como as Rotinas.
+export const FINANCEIRO_SUBS = Object.freeze({
+  cobrar: 'cobrar',
+  'a-receber': 'a-receber',
+  caixa: 'caixa',
+});
+
 // id da tela (os mesmos valores de activeTab de sempre) para os segmentos
 // depois da academia, o título da aba, a trava de acesso e, onde existe, a
 // tabela de sub-telas com o padrão de quem abre sem sub-tela no endereço.
@@ -140,6 +150,9 @@ export const SCREENS = Object.freeze({
   dashGerencial: tela(['visao-geral', 'gerencial'], 'Gerencial'),
   kanban: tela(['pipeline'], 'Pipeline'),
   clientes: tela(['clientes'], 'Clientes'),
+  // O Financeiro da academia, só com o Stronix 2.0. Gestor e consultor veem a
+  // academia inteira; o professor não abre (não está em PROFESSOR_SCREENS).
+  financeiro: tela(['financeiro'], 'Financeiro', { modulo: MODULES.FALTOSOS, subs: FINANCEIRO_SUBS, subPadrao: 'cobrar' }),
   dailyGoal: tela(['meta-diaria'], 'Meta diária'),
   rotinas: tela(['rotinas'], 'Rotinas', { gestor: true, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
   // As telas de Professores só existem com o módulo da STRONIX (modulo, lido
