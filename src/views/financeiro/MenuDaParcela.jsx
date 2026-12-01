@@ -19,7 +19,7 @@ export function MenuDaParcela({ titulo, nome, gestor, onAcao }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Mais ações da parcela ${titulo.contratoId ? titulo.rotulo : titulo.descricao} de ${nome}`}
+        aria-label={`Mais ações da parcela ${titulo.contratoId ? titulo.rotulo : titulo.descricao || 'a cobrança'} de ${nome}`}
         className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:anel-foco data-[state=open]:bg-muted"
       >
         <MoreHorizontal size={15} aria-hidden="true" />

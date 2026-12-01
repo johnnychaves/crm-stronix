@@ -52,7 +52,7 @@ export function AReceberAba({ titulos, hoje, janela, onPeriodo, onIntervalo, lea
                           <td className="px-5 py-2.5 text-right">
                             <div className="inline-flex items-center gap-1">
                               <button type="button" onClick={() => onAcao(acaoDoTitulo('receber', t))} className={BOTAO_PEQUENO}>
-                                Receber<span className="sr-only"> {t.contratoId ? `a parcela ${t.rotulo}` : t.descricao} de {nome}</span>
+                                Receber<span className="sr-only"> {t.contratoId ? `a parcela ${t.rotulo}` : t.descricao || 'a cobrança'} de {nome}</span>
                               </button>
                               <MenuDaParcela titulo={t} nome={nome} gestor={gestor} onAcao={(tipo) => onAcao(acaoDoTitulo(tipo, t))} />
                             </div>

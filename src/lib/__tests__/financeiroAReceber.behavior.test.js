@@ -79,6 +79,12 @@ describe('aba A receber', () => {
     expect(itemDoMenu('Renegociar')).toBeNull();
   });
 
+  it('a avulsa sem descrição diz "a cobrança" no leitor de tela', async () => {
+    await montar({ titulos: [{ ...a3, descricao: '' }] });
+    expect(botao('Receber').textContent).toBe('Receber a cobrança de Lara Souto');
+    expect(document.body.querySelector('[aria-label="Mais ações da parcela a cobrança de Lara Souto"]')).not.toBeNull();
+  });
+
   it('o gestor cancela pelo menu, e a ação chega depois de o menu fechar', async () => {
     await montar({ appUser: { id: 'g', role: 'admin' } });
     await abrirMenu('Mais ações da parcela 4 de 10 de Carla Menezes');

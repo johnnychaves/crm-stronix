@@ -28,12 +28,9 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   const [sel, setSel] = useState({ chave: null, dia: hoje, pulados: [] });
   const [troca, setTroca] = useState(0);
   const agoraRef = useRef(null);
-  const focar = useRef(false);
-  useEffect(() => {
-    if (!focar.current || !agoraRef.current) return;
-    focar.current = false;
-    agoraRef.current.focus();
-  });
+  // Toda troca do Agora (escolha, Pular ou o item que saiu) leva o foco a ele,
+  // para o foco nunca cair no body.
+  useEffect(() => { if (troca) agoraRef.current?.focus(); }, [troca]);
 
   const lateral = <CaixaResumo caixa={caixaHoje} titulo="Caixa de hoje" compacto />;
   if (fila == null) {
@@ -45,8 +42,12 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   const agora = agoraDe(ordem, sel.dia === hoje ? sel.chave : null);
   const chaveAgora = agora?.chave ?? null;
   // Ajuste de estado no render (e não em effect): o Agora que sumiu vira o
-  // primeiro da fila, e o dia novo esquece o Pular.
-  if (sel.chave !== chaveAgora || sel.dia !== hoje) setSel({ chave: chaveAgora, dia: hoje, pulados });
+  // primeiro da fila, e o dia novo esquece o Pular. O que saiu sem ação na
+  // fila (recebido pelo Receber, por exemplo) conta como troca.
+  if (sel.chave !== chaveAgora || sel.dia !== hoje) {
+    if (sel.dia === hoje && sel.chave != null && agora) setTroca((n) => n + 1);
+    setSel({ chave: chaveAgora, dia: hoje, pulados });
+  }
 
   if (!agora) {
     return (
@@ -67,10 +68,13 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   const trocar = (proximo) => {
     setSel(proximo);
     setTroca((n) => n + 1);
-    focar.current = true;
   };
   const escolher = (chave) => trocar({ chave, dia: hoje, pulados });
-  const pular = () => trocar({ chave: null, dia: hoje, pulados: [...pulados.filter((c) => c !== agora.chave), agora.chave] });
+  // Grava já o próximo da ordem, para a fila que muda ao vivo não trocar o Agora.
+  const pular = () => {
+    const novos = [...pulados.filter((c) => c !== agora.chave), agora.chave];
+    trocar({ chave: agoraDe(comPulados(fila, novos), null)?.chave ?? null, dia: hoje, pulados: novos });
+  };
 
   const lead = leadsById.get(agora.leadId) || null;
   const nome = lead?.name || 'Cliente';
@@ -80,7 +84,7 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   const contato = contactOf(lead);
   const mensagem = mensagemDeCobranca(agora, { primeiroNome: firstName(contato.name), planoNome: contrato?.planName ?? null });
   const abrir = (href) => {
-    if (!href) { toast.warning('Cliente sem WhatsApp cadastrado.'); return; }
+    if (!href) { toast.warning(lead?.name ? `${lead.name} está sem WhatsApp cadastrado.` : 'Cliente sem WhatsApp cadastrado.'); return; }
     window.open(href, '_blank', 'noopener,noreferrer');
   };
   const acao = (tipo) => onAcao({ tipo, leadId: agora.leadId, contratoId: agora.contratoId ?? null, tituloId: primeiro.id, marcados: agora.titulos.map((t) => t.id) });

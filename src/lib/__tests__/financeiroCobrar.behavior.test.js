@@ -95,6 +95,22 @@ describe('aba Cobrar', () => {
     expect(nomes.at(-1)).toContain('Carla Menezes');
   });
 
+  it('Pular fica no próximo da ordem mesmo se a fila muda no mesmo instante', async () => {
+    await montar();
+    const pular = botao('Pular', agora());
+    await act(async () => { pular.click(); root.render(arvore({ fila: [item(t4, 30), ...FILA] })); });
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
+  it('o item do Agora que sai da fila sem ação nela leva o foco ao Agora novo', async () => {
+    await montar();
+    expect(agora().textContent).toContain('Carla Menezes');
+    await renderizar({ fila: [item(t2, 16), item(t3, 11)] });
+    expect(agora().textContent).toContain('Diego Ramos');
+    expect(document.activeElement).toBe(agora());
+    expect(agora().className).toContain('meta-entra');
+  });
+
   it('as ações levam o item, com a vencida mais antiga e todas as vencidas marcadas', async () => {
     const t1b = { ...t1, id: 't1b', rotulo: '4 de 10', ordem: 4, vencimento: '2026-11-25' };
     await montar({ fila: [{ ...item(t1, 21), titulos: [t1b, t1], totalCentavos: 54780 }] });
@@ -139,7 +155,7 @@ describe('aba Cobrar', () => {
     await abrirConversar();
     await clicar(itemDoMenu('WhatsApp'));
     expect(abrir).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith('Cliente sem WhatsApp cadastrado.');
+    expect(toast.warning).toHaveBeenCalledWith('Paula Teixeira está sem WhatsApp cadastrado.');
   });
 
   it('fila vazia diz que ninguém está em atraso e o que vence na semana; carregando também diz', async () => {
