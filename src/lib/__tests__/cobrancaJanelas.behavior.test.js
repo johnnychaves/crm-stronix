@@ -23,6 +23,7 @@ vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
 
 const writes = await import('../financeiro/titulosWrites.js');
 const { TrocarVencimentoModal } = await import('../../modals/TrocarVencimentoModal.jsx');
+const { RenegociarModal } = await import('../../modals/RenegociarModal.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -102,5 +103,47 @@ describe('Trocar vencimento', () => {
     expect(dialogo()).not.toBeNull();
     expect(onDone).not.toHaveBeenCalled();
     expect(botao('Trocar').disabled).toBe(false);
+  });
+});
+
+describe('Renegociar', () => {
+  const r5 = { id: 'r5', contratoId: 'k1', rotulo: '5 de 10', ordem: 5, valorCentavos: 12088, vencimento: '2026-11-15', status: 'aberto' };
+  const r6 = { id: 'r6', contratoId: 'k1', rotulo: '6 de 10', ordem: 6, valorCentavos: 12088, vencimento: '2026-12-15', status: 'aberto' };
+  const r7 = { id: 'r7', contratoId: 'k1', rotulo: '7 de 10', ordem: 7, valorCentavos: 12088, vencimento: '2027-01-15', status: 'aberto' };
+  const abrir = (extra = {}) => montar(h(RenegociarModal, { db: {}, lead, appUser, contrato, titulos: [r7, r6, r5], marcados: ['r5', 'r6'], agora: AGORA, onClose: vi.fn(), onDone: vi.fn(), ...extra }));
+
+  it('lista as parcelas com as marcadas, e o total começa na soma e acompanha a seleção', async () => {
+    await abrir();
+    const caixa = (rotulo) => campo(rotulo).getAttribute('aria-checked');
+    expect(caixa('Parcela 5 de 10')).toBe('true');
+    expect(caixa('Parcela 6 de 10')).toBe('true');
+    expect(caixa('Parcela 7 de 10')).toBe('false');
+    expect(dialogo().textContent).toContain('Parcela 5 de 10 · venceu 15/11');
+    expect(campo('Novo total').value).toBe('241,76');
+    await clicar(campo('Parcela 7 de 10'));
+    expect(campo('Novo total').value).toBe('362,64');
+  });
+
+  it('pede o motivo, mostra o desconto e grava', async () => {
+    const onDone = vi.fn();
+    await abrir({ onDone });
+    expect(status()).toBe('Escreva o motivo.');
+    await escrever(campo('Motivo'), 'Ficou desempregado em novembro');
+    expect(status()).toBe('');
+    await escrever(campo('Novo total'), '200,00');
+    expect(status()).toBe('Desconto de R$ 41,76 na renegociação.');
+    await escrever(campo('Em quantas'), '3');
+    expect(campo('Em quantas').selectedOptions[0].textContent).toBe('3x (R$ 66,68 e 2x de R$ 66,66)');
+    await clicar(botao('Renegociar'));
+    const pedido = writes.renegociar.mock.calls[0][0];
+    expect(pedido).toMatchObject({ totalCentavos: 20000, vezes: 3, primeiroVencimento: '2026-11-29', motivo: 'Ficou desempregado em novembro' });
+    expect(pedido.titulos.map((t) => t.id)).toEqual(['r5', 'r6']);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem nenhuma marcada, o botão fica desligado', async () => {
+    await abrir({ marcados: [] });
+    expect(status()).toBe('Marque ao menos uma parcela.');
+    expect(botao('Renegociar').disabled).toBe(true);
   });
 });
