@@ -7,6 +7,8 @@ import { checkRateLimit } from './_rateLimit.js';
 import { refusal, invalidData, scrubbedError } from './_zapLead.js';
 import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
 import { casarClientes, lerClientes, lerRotulos } from './_catracaVinculo.js';
+import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta } from './_catracaPresenca.js';
+import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { PATHS, LIMITES, abrirPelaChave, colecaoDaAcademia, dataIso, responder, tenantRef } from './_catracaBase.js';
 
 const GESTOR = new Set(['catraca-generate', 'catraca-revoke', 'catraca-config', 'catraca-vincular']);
@@ -25,6 +27,7 @@ export async function handleCatraca(req, res) {
   if (acao === 'catraca-status') return handleStatus(req, res);
   if (acao === 'catraca-vinculos') return handleVinculos(req, res);
   if (acao === 'catraca-rotulos') return handleRotulos(req, res);
+  if (acao === 'catraca-presencas') return handlePresencas(req, res);
   if (GESTOR.has(acao)) return res.status(400).json({ error: 'Ação inválida' });
   return res.status(400).json({ error: 'Ação inválida' });
 }
@@ -149,5 +152,115 @@ async function handleRotulos(req, res) {
     return res.status(200).json({ ok: true, guardados });
   } catch (e) {
     throw scrubbedError('catraca-rotulos', e);
+  }
+}
+
+// As contagens do dia, na tela de Conexões. Ficam em
+// integrations.catraca.contagens.<AAAA-MM-DD>, somadas com FieldValue.increment.
+// Cada dia ocupa umas dezenas de bytes, e o documento da academia aguenta anos.
+async function somarContagens(tenantId, porDia) {
+  const dias = Object.keys(porDia);
+  if (dias.length === 0) return;
+  const somar = admin.firestore.FieldValue.increment;
+  const contagens = Object.fromEntries(dias.map((d) => [d, Object.fromEntries(Object.entries(porDia[d]).map(([campo, n]) => [campo, somar(n)]))]));
+  await tenantRef(tenantId).set({ integrations: { catraca: { contagens } } }, { merge: true });
+}
+
+// Grava as passagens de um aluno numa transação: o dia (ou os dias) de presença
+// e, se ele estava faltando e voltou, o estado, a tarefa e a linha da ficha.
+// Todas as leituras vêm antes de qualquer gravação.
+function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
+  const meses = [...new Set(passagens.map((p) => p.dia.slice(0, 7)))].sort();
+  return adminDb.runTransaction(async (tx) => {
+    const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId);
+    const presencaRefs = meses.map((m) => colecaoDaAcademia(tenantId, PATHS.PRESENCAS).doc(`${leadId}_${m}`));
+    const estadoRef = colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId);
+    const leadSnap = await tx.get(leadRef);
+    const presencaSnaps = [];
+    for (const ref of presencaRefs) presencaSnaps.push(await tx.get(ref));
+    const estadoSnap = await tx.get(estadoRef);
+    // O aluno pode ter sido apagado depois do vínculo.
+    if (!leadSnap.exists) return { semAluno: true };
+
+    const docs = new Map(meses.map((m, i) => [m, presencaSnaps[i].exists ? presencaSnaps[i].data() : null]));
+    const mudados = new Set();
+    const diasGravados = [];
+    for (const p of [...passagens].sort((a, b) => a.dia.localeCompare(b.dia))) {
+      const mes = p.dia.slice(0, 7);
+      const { doc, mudou } = mesclarDia(docs.get(mes), { leadId, dia: p.dia, hora: p.hora });
+      docs.set(mes, doc);
+      if (mudou) {
+        mudados.add(mes);
+        diasGravados.push(p.dia);
+      }
+    }
+    meses.forEach((m, i) => { if (mudados.has(m)) tx.set(presencaRefs[i], docs.get(m), { merge: true }); });
+
+    const volta = estadoSnap.exists ? planejarVolta({ estado: estadoSnap.data(), dias: passagens.map((p) => p.dia), hoje }) : null;
+    if (volta) {
+      const lead = { id: leadSnap.id, ...leadSnap.data() };
+      const linha = linhaDaVolta({ lead, inicioFalta: volta.inicioFalta, voltouEm: volta.voltouEm, carimbo: SERVER_TS() });
+      tx.set(estadoRef, volta.estado);
+      tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
+    }
+    return { diasGravados, voltou: Boolean(volta) };
+  });
+}
+
+// As passagens que o programa leu do log. Cada pessoa vinculada ganha o dia de
+// presença; sem vínculo (ou com o aluno apagado), a passagem é descartada e
+// contada. O pedido é idempotente: reenviar não muda nada.
+async function handlePresencas(req, res) {
+  try {
+    const acesso = await abrirPelaChave(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { tenantId } = acesso;
+    if (!(await dentroDoLimite(res, 'presencas', tenantId))) return undefined;
+    const hoje = hojeEmBrasilia();
+    const lido = lerPassagens(req.body, hoje);
+    if (lido.refusal) return responder(res, lido.refusal);
+
+    const ids = [...new Set(lido.value.map((p) => p.idCliente))];
+    const refs = ids.map((id) => colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(id)));
+    const snaps = await adminDb.getAll(...refs);
+    const leadDoCliente = new Map();
+    snaps.forEach((s, i) => {
+      const leadId = s.exists ? s.data().leadId : null;
+      if (leadId) leadDoCliente.set(ids[i], leadId);
+    });
+
+    const porDia = {};
+    const somar = (dia, campo, n = 1) => {
+      porDia[dia] = porDia[dia] || {};
+      porDia[dia][campo] = (porDia[dia][campo] || 0) + n;
+    };
+    const total = { gravadas: 0, jaExistiam: 0, voltaram: 0, semVinculo: 0 };
+    const porLead = new Map();
+    for (const p of lido.value) {
+      const leadId = leadDoCliente.get(p.idCliente);
+      if (!leadId) {
+        total.semVinculo += 1;
+        somar(p.dia, 'semVinculo');
+        continue;
+      }
+      if (!porLead.has(leadId)) porLead.set(leadId, []);
+      porLead.get(leadId).push(p);
+    }
+    for (const [leadId, passagens] of porLead) {
+      const r = await gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje });
+      if (r.semAluno) {
+        total.semVinculo += passagens.length;
+        passagens.forEach((p) => somar(p.dia, 'semVinculo'));
+        continue;
+      }
+      total.gravadas += r.diasGravados.length;
+      total.jaExistiam += passagens.length - r.diasGravados.length;
+      if (r.voltou) total.voltaram += 1;
+      r.diasGravados.forEach((dia) => somar(dia, 'pessoas'));
+    }
+    await somarContagens(tenantId, porDia);
+    return res.status(200).json({ ok: true, ...total });
+  } catch (e) {
+    throw scrubbedError('catraca-presencas', e);
   }
 }

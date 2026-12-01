@@ -225,3 +225,119 @@ describe('catraca-vinculos e catraca-rotulos', () => {
     expect(ctx.limite.chamadas).toEqual(['catraca-vinculos:acad', 'catraca-rotulos:acad']);
   });
 });
+
+describe('catraca-presencas', () => {
+  const semearAluno = () => {
+    ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'l1', por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana Teste', consultantId: 'c1', consultantAuthUid: 'u1' });
+  };
+  const passagem = (extra = {}) => ({ idCliente: 7, dia: '2026-11-29', hora: '07:04', ...extra });
+  const mes = () => ctx.banco.ler(A('stronix_presencas', 'l1_2026-11'));
+  const contagens = (dia) => ctx.banco.ler('tenants/acad').integrations.catraca.contagens?.[dia];
+
+  it('grava o dia da presença no formato da importação e conta a pessoa', async () => {
+    semearAluno();
+    const r = await chamar('catraca-presencas', { passagens: [passagem()] });
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual({ ok: true, gravadas: 1, jaExistiam: 0, voltaram: 0, semVinculo: 0 });
+    expect(mes()).toEqual({ leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', origens: ['catraca'], modalidades: [] } } });
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
+  });
+
+  it('a mesma passagem de novo não grava nem conta outra vez', async () => {
+    semearAluno();
+    await chamar('catraca-presencas', { passagens: [passagem()] });
+    const r = await chamar('catraca-presencas', { passagens: [passagem()] });
+    expect(r.corpo).toEqual({ ok: true, gravadas: 0, jaExistiam: 1, voltaram: 0, semVinculo: 0 });
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
+  });
+
+  it('soma a catraca ao dia que a agenda já tinha, sem perder a modalidade', async () => {
+    semearAluno();
+    ctx.banco.semear(A('stronix_presencas', 'l1_2026-11'), { leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '09:00', origens: ['agenda'], modalidades: ['Funcional'] } } });
+    await chamar('catraca-presencas', { passagens: [passagem()] });
+    expect(mes().dias['2026-11-29']).toEqual({ hora: '07:04', origens: ['agenda', 'catraca'], modalidades: ['Funcional'] });
+  });
+
+  it('passagem de quem não tem vínculo é descartada e contada', async () => {
+    semearAluno();
+    const r = await chamar('catraca-presencas', { passagens: [passagem(), passagem({ idCliente: 99 })] });
+    expect(r.corpo).toMatchObject({ gravadas: 1, semVinculo: 1 });
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 1, semVinculo: 1 });
+    expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(1);
+  });
+
+  it('aluno apagado depois do vínculo também conta como sem vínculo', async () => {
+    ctx.banco.semear(A('stronix_catraca_vinculos', 7), { idCliente: 7, leadId: 'sumiu', por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+    const r = await chamar('catraca-presencas', { passagens: [passagem()] });
+    expect(r.corpo).toMatchObject({ gravadas: 0, semVinculo: 1 });
+    expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(0);
+  });
+
+  describe('a volta do aluno faltoso', () => {
+    const faltando = () => ({
+      leadId: 'l1', status: 'faltando', ultimaPresenca: '2026-11-13', inicioFalta: '2026-11-14', urgente: true, professorId: 'p1',
+      tarefa: { status: 'pendente', inicioFalta: '2026-11-14', marco: 14 },
+    });
+
+    it('fecha o período como voltou, fecha a tarefa e grava a linha da ficha', async () => {
+      semearAluno();
+      ctx.banco.semear(A('stronix_faltosos', 'l1'), faltando());
+      const r = await chamar('catraca-presencas', { passagens: [passagem()] });
+      expect(r.corpo).toMatchObject({ gravadas: 1, voltaram: 1 });
+      expect(ctx.banco.ler(A('stronix_faltosos', 'l1'))).toMatchObject({
+        status: 'voltou', voltouEm: '2026-11-29', voltouEntre: null, ultimaPresenca: '2026-11-29', urgente: false,
+        professorId: 'p1', atualizadoPor: 'catraca', tarefa: { status: 'voltou', marco: 14 },
+      });
+      const linha = ctx.banco.ler(A('stronix_interactions', 'volta_l1_2026-11-14'));
+      expect(linha).toMatchObject({
+        leadId: 'l1', type: 'presence_return', text: 'Voltou a treinar em 29/11', via: 'catraca', leadConsultantId: 'c1', consultantName: null,
+      });
+      expect(linha.createdAt).toBeInstanceOf(Date);
+    });
+
+    it('a segunda chamada não fecha de novo nem regrava a linha', async () => {
+      semearAluno();
+      ctx.banco.semear(A('stronix_faltosos', 'l1'), faltando());
+      await chamar('catraca-presencas', { passagens: [passagem()] });
+      const r = await chamar('catraca-presencas', { passagens: [passagem()] });
+      expect(r.corpo).toMatchObject({ gravadas: 0, voltaram: 0 });
+    });
+
+    it('passagem de antes da última presença só grava o dia, sem voltar', async () => {
+      semearAluno();
+      ctx.banco.semear(A('stronix_faltosos', 'l1'), faltando());
+      const r = await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-11-10' })] });
+      expect(r.corpo).toMatchObject({ gravadas: 1, voltaram: 0 });
+      expect(ctx.banco.ler(A('stronix_faltosos', 'l1')).status).toBe('faltando');
+    });
+
+    it('vários dias de uma vez: a volta é no primeiro dia depois da última presença', async () => {
+      semearAluno();
+      ctx.banco.semear(A('stronix_faltosos', 'l1'), faltando());
+      await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-11-25' }), passagem({ dia: '2026-11-20', hora: '18:10' })] });
+      expect(ctx.banco.ler(A('stronix_faltosos', 'l1'))).toMatchObject({ voltouEm: '2026-11-20', ultimaPresenca: '2026-11-25' });
+    });
+
+    it('meses diferentes no mesmo pedido gravam um documento por mês', async () => {
+      semearAluno();
+      await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-10-30' }), passagem({ dia: '2026-11-02' })] });
+      expect(ctx.banco.ler(A('stronix_presencas', 'l1_2026-10')).dias).toHaveProperty('2026-10-30');
+      expect(ctx.banco.ler(A('stronix_presencas', 'l1_2026-11')).dias).toHaveProperty('2026-11-02');
+    });
+  });
+
+  it('pedido fora do formato: 400 com o campo e nada gravado', async () => {
+    semearAluno();
+    const r = await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-12-01' })] });
+    expect(r.status).toBe(400);
+    expect(r.corpo).toMatchObject({ error: 'dados_invalidos', field: 'dia' });
+    expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(0);
+  });
+
+  it('usa o limite próprio das passagens', async () => {
+    semearAluno();
+    await chamar('catraca-presencas', { passagens: [passagem()] });
+    expect(ctx.limite.chamadas).toContain('catraca-presencas:acad');
+  });
+});
