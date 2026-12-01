@@ -23,7 +23,7 @@ import { AdicionalBloco } from './AdicionalBloco.jsx';
 // renovação e não recarimba a conversão. Só conserta o registro. O desconto é
 // recalculado junto, e valor abaixo da tabela pede o motivo, como na matrícula.
 
-function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
+function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClose, onDone }) {
   const toast = useToast();
   const { planos, contratos, adicionais: catalogoAdicionais } = useGeneralConfig();
   // Os adicionais de modalidade só existem com o Stronix 2.0.
@@ -126,6 +126,14 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   const preview = plan && startsAt
     ? buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead, adicionais: lista })
     : null;
+  // O Corrigir não regera as parcelas do Financeiro: com parcela viva (qualquer uma que
+  // não foi cancelada) e o total ou os adicionais mudando, avisa que elas ficam como estão.
+  const contratoId = contract?.id ?? lead?.currentContractId;
+  const temParcela = stronix2 && (titulos || []).some((t) => t.contratoId === contratoId && t.status !== 'cancelado');
+  const chaveAdicionais = (l) => JSON.stringify((l || []).map((x) => [x.id, x.valorMensal]));
+  const novoTotal = preview?.contractPatch?.value;
+  const totalMudou = Number.isFinite(novoTotal) && Math.abs(novoTotal - (Number(contract?.value) || 0)) > 0.005;
+  const avisaParcelas = temParcela && (totalMudou || chaveAdicionais(linhasAdicional) !== chaveAdicionais(noContrato));
   const novoFim = getSafeDateOrNull(preview?.contractPatch?.endsAt);
   const fimAtual = getSafeDateOrNull(contract?.endsAt);
   // O fim de antes ("era ...") só aparece quando o dia muda. O campo de data dá
@@ -266,6 +274,12 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
                 ))}
               </div>
             </Field>
+          )}
+
+          {avisaParcelas && (
+            <p data-slot="titulos-aviso" className="rounded-[10px] border border-amber-300/60 bg-amber-500/[0.07] dark:border-amber-500/40 dark:bg-amber-500/10 px-3 py-2.5 text-[12px] font-semibold text-amber-800 dark:text-amber-300 text-pretty">
+              As parcelas já geradas continuam com o valor de antes. Ajuste pela aba Financeiro.
+            </p>
           )}
 
           {startProblem && (

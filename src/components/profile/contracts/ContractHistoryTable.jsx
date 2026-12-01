@@ -10,7 +10,7 @@ import { originTextOf } from '../../../lib/contractsTab.js';
 import { CONTRACT_STATUS } from '../../../lib/contracts.js';
 import { cn } from '../../../lib/utils.js';
 import { CONTRACT_TONE, ORIGIN_LABEL } from './tone.js';
-import { OriginIcon, StatusChip } from './shared.jsx';
+import { AdicionaisLinhas, OriginIcon, StatusChip } from './shared.jsx';
 
 const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
@@ -51,6 +51,7 @@ function HistoryRow({ facts: f, open, onToggle }) {
             </span>
             <div className="min-w-0">
               <div className="font-semibold truncate">{f.planName || '—'}</div>
+              <AdicionaisLinhas adicionais={f.adicionais} />
               <div className={MUTED}>{originTextOf(f.origin)}</div>
             </div>
             <button

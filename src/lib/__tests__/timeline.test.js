@@ -397,6 +397,37 @@ describe('contractEventOf: o tipo, o plano e o valor do próprio evento', () => 
     expect(contractEventOf(interactionText)).toEqual({ kind: 'correcao', planName: 'Anual', value: 1240 });
   });
 
+  // Adicional de modalidade: a frase vem DEPOIS da vigência, então o plano (lido até o
+  // primeiro " (R$") e o valor (o primeiro "(R$ ...)" fechado) continuam os do plano.
+  const musc = { id: 'ad-musc', nome: 'Musculação', valorMensal: 9.9 };
+  const pilates = { id: 'ad-pil', nome: 'Pilates', valorMensal: 49.9 };
+
+  it.each([
+    ['um adicional', [musc]],
+    ['dois adicionais', [musc, pilates]]
+  ])('matrícula e renovação com %s: o plano, o valor e o tipo não mudam', (_, adicionais) => {
+    const m = buildMatriculaInteractionText({ planName: 'Flow', value: 2878.8, endsAt: D(2027, 9, 1), isRenewal: false, adicionais });
+    expect(m).toContain('Inclui o adicional Musculação (R$ 9,90 por mês).');
+    expect(classifyInteraction({ type: 'status_change', text: m })).toBe('contract');
+    expect(contractEventOf(m)).toEqual({ kind: 'matricula', planName: 'Flow', value: 2878.8 });
+    const r = buildMatriculaInteractionText({ planName: 'Flow', value: 2878.8, endsAt: D(2027, 9, 1), isRenewal: true, adicionais });
+    expect(contractEventOf(r)).toEqual({ kind: 'renovacao', planName: 'Flow', value: 2878.8 });
+  });
+
+  it('correção com dois adicionais: o plano, o valor e o tipo não mudam', () => {
+    const linha = (a) => ({ ...a, modalidadeId: `m-${a.id}`, valorMensalTabela: a.valorMensal, meses: 12, total: Math.round(a.valorMensal * 1200) / 100, totalTabela: Math.round(a.valorMensal * 1200) / 100 });
+    const { interactionText } = buildContractEdit({
+      contract: { planId: 'flow', planName: 'Flow', value: 2760, durationMonths: 12, startsAt: D(2026, 7, 1), endsAt: D(2027, 7, 1) },
+      plan: { id: 'flow', name: 'Flow', value: 2760, durationMonths: 12 },
+      value: 2760,
+      startsAt: D(2026, 7, 1),
+      adicionais: [linha(musc), linha(pilates)]
+    });
+    expect(interactionText).toContain('Inclui o adicional Musculação (R$ 9,90 por mês). Inclui o adicional Pilates (R$ 49,90 por mês).');
+    expect(classifyInteraction({ type: 'status_change', text: interactionText })).toBe('contract');
+    expect(contractEventOf(interactionText)).toEqual({ kind: 'correcao', planName: 'Flow', value: 3477.6 });
+  });
+
   it('ativação antes da data marcada: linha comum do tipo Contrato, com o plano e o valor', () => {
     const { interactionText } = buildContractActivate({
       contract: { id: 'k2', planId: 'p2', planName: 'Flow', value: 1788, listValue: 1788, durationMonths: 12, startsAt: D(2026, 10, 12), endsAt: D(2027, 10, 12) },

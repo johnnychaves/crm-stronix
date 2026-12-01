@@ -29,14 +29,14 @@ const contrato = {
 const lead = { id: 'l1', name: 'Ana Lima', currentContractId: 'k1', currentPlanName: 'Flow', currentContractValue: 2878.8 };
 
 let root = null;
-async function montar({ planos = [flow], contract = contrato, adicionais = catalogo, user = appUser } = {}) {
+async function montar({ planos = [flow], contract = contrato, adicionais = catalogo, user = appUser, titulos } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
       h(GeneralConfigContext.Provider, { value: { planos, contratos: [contract], adicionais } },
-        h(ContractEditModal, { lead, appUser: user, db: {}, contract, onClose: () => {}, onDone: () => {} }))));
+        h(ContractEditModal, { lead, appUser: user, db: {}, contract, titulos, onClose: () => {}, onDone: () => {} }))));
   });
 }
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 30, 10, 0)); });
@@ -158,5 +158,58 @@ describe('o Corrigir com adicional', () => {
     const w = gravado();
     expect(w.contractPatch.value).toBe(2878.8);
     expect(w.contractPatch.adicionais[0]).toMatchObject({ id: 'ad-musc', total: 118.8 });
+  });
+});
+
+// As parcelas já geradas (aba Financeiro) não são regeradas pelo Corrigir: o modal só
+// avisa, quando o valor total ou os adicionais mudam e o contrato tem parcela viva.
+describe('o Corrigir avisa das parcelas já geradas', () => {
+  const AVISO = 'As parcelas já geradas continuam com o valor de antes. Ajuste pela aba Financeiro.';
+  const parcela = (extra = {}) => ({ id: 't1', contratoId: 'k1', leadId: 'l1', valorCentavos: 239900, status: 'aberto', vencimento: '2026-11-11', ...extra });
+  const aviso = () => document.body.querySelector('[data-slot="titulos-aviso"]');
+  const tirar = () => clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+
+  it('com parcela do contrato e o adicional tirado, o aviso aparece', async () => {
+    await montar({ titulos: [parcela()] });
+    expect(aviso()).toBe(null);
+    await tirar();
+    expect(texto(aviso())).toContain(AVISO);
+  });
+
+  it('com parcela paga também avisa, e a mudança de valor do plano conta', async () => {
+    await montar({ titulos: [parcela({ status: 'pago' })] });
+    await digitar(campoValor(), '2700');
+    expect(aviso()).not.toBe(null);
+  });
+
+  it('o preço do adicional trocado conta como mudança', async () => {
+    await montar({ titulos: [parcela()] });
+    await digitar(campoAdicional(), '5');
+    expect(aviso()).not.toBe(null);
+  });
+
+  it('sem mudar o valor nem os adicionais, não avisa (correção só de data)', async () => {
+    await montar({ titulos: [parcela()] });
+    const data = document.body.querySelector('input[type="date"]');
+    await digitar(data, '2026-10-12');
+    expect(aviso()).toBe(null);
+  });
+
+  it('sem parcela viva do contrato, não avisa', async () => {
+    await montar({ titulos: [parcela({ status: 'cancelado' }), parcela({ id: 't2', contratoId: 'outro' })] });
+    await tirar();
+    expect(aviso()).toBe(null);
+  });
+
+  it('sem a lista de títulos, ou sem o módulo, não avisa', async () => {
+    await montar({ titulos: null });
+    await tirar();
+    expect(aviso()).toBe(null);
+    await act(async () => { root?.unmount(); });
+    document.body.innerHTML = '';
+    const simples = { ...contrato, adicionais: undefined, value: 2760, listValue: 2760 };
+    await montar({ titulos: [parcela()], user: { ...appUser, tenantModules: [] }, contract: simples });
+    await digitar(campoValor(), '2700');
+    expect(aviso()).toBe(null);
   });
 });
