@@ -1,0 +1,81 @@
+// As passagens da catraca: o pedido, o dia de presença e a volta do aluno
+// faltoso. Puro, sem Firestore: o handler lê e grava.
+//
+// O dia de presença segue o formato da importação semanal
+// (stronix_presencas/{leadId}_{AAAA-MM}, dias[dia] = { hora, origens,
+// modalidades }), então a ficha e a importação convivem: a hora é a menor e as
+// origens se somam. A volta usa as mesmas funções da importação (fecharComoVolta,
+// montarVolta), com o mesmo id de linha, então a importação semanal não duplica.
+import { diaValido, hojeEmBrasilia, somarDias } from '../src/lib/faltosos/dias.js';
+import { STATUS, fecharComoVolta, idDaVolta, textoDaVolta } from '../src/lib/faltosos/planoImportacao.js';
+import { montarVolta } from '../src/lib/faltosos/lotesImportacao.js';
+import { invalidData } from './_zapLead.js';
+import { CATRACA_MENSAGENS as MSG, MAXIMOS } from './_catracaMensagens.js';
+
+export const DIAS_PARA_TRAS = 400;
+const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// O pedido catraca-presencas. Devolve { value: [{ idCliente, dia, hora }] } ou
+// { refusal }. O dia vale de 400 dias atrás até hoje, em Brasília: dá para
+// recuperar o histórico dos logs, mas passagem do futuro é dado errado.
+export function lerPassagens(body, hoje = hojeEmBrasilia()) {
+  const lista = body?.passagens;
+  if (!Array.isArray(lista) || lista.length === 0 || lista.length > MAXIMOS.passagens) {
+    return { refusal: invalidData('passagens', MSG.passagens) };
+  }
+  const limite = somarDias(hoje, -DIAS_PARA_TRAS);
+  const saida = [];
+  for (const p of lista) {
+    if (!Number.isInteger(p?.idCliente) || p.idCliente < 1 || p.idCliente > 2147483647) {
+      return { refusal: invalidData('idCliente', MSG.idCliente) };
+    }
+    if (!diaValido(p.dia) || p.dia > hoje || p.dia < limite) return { refusal: invalidData('dia', MSG.dia) };
+    if (typeof p.hora !== 'string' || !HORA_RE.test(p.hora)) return { refusal: invalidData('hora', MSG.hora) };
+    saida.push({ idCliente: p.idCliente, dia: p.dia, hora: p.hora });
+  }
+  return { value: saida };
+}
+
+const menorHora = (a, b) => (a && b ? (a < b ? a : b) : a || b || null);
+const ordenar = (lista) => [...lista].sort((x, y) => String(x).localeCompare(String(y), 'pt-BR'));
+
+// Soma a passagem ao documento do mês. `atual` é o documento lido (ou null).
+// `mudou` diz se o dia gravado é diferente do que já existia.
+export function mesclarDia(atual, { leadId, dia, hora }) {
+  const dias = { ...(atual?.dias || {}) };
+  const antes = dias[dia] || null;
+  const novo = {
+    hora: menorHora(antes?.hora ?? null, hora),
+    origens: ordenar(new Set([...(Array.isArray(antes?.origens) ? antes.origens : []), 'catraca'])),
+    modalidades: Array.isArray(antes?.modalidades) ? antes.modalidades : [],
+  };
+  const igual = Boolean(antes) && antes.hora === novo.hora && JSON.stringify(antes.origens) === JSON.stringify(novo.origens);
+  dias[dia] = novo;
+  return { doc: { leadId, mes: dia.slice(0, 7), dias }, mudou: !igual };
+}
+
+// Se o aluno estava faltando e passou num dia depois da última presença, o
+// período fecha como volta nesse dia. `dias` são os dias de passagem recebidos
+// para este aluno. Devolve null quando não há o que fechar.
+export function planejarVolta({ estado, dias, hoje }) {
+  if (estado?.status !== STATUS.FALTANDO || !diaValido(estado.ultimaPresenca) || !diaValido(estado.inicioFalta)) return null;
+  const novos = dias.filter((d) => diaValido(d) && d > estado.ultimaPresenca && d <= hoje).sort();
+  if (novos.length === 0) return null;
+  const voltouEm = novos[0];
+  const fechado = fecharComoVolta(estado, { voltouEm, voltouEntre: null }, novos[novos.length - 1], null);
+  return { estado: { ...fechado, atualizadoPor: 'catraca' }, voltouEm, inicioFalta: estado.inicioFalta };
+}
+
+// A linha "Voltou a treinar" da ficha. Mesmo id e mesmo desenho da importação,
+// sem autor, com a marca de que veio da catraca.
+export function linhaDaVolta({ lead, inicioFalta, voltouEm, carimbo }) {
+  const op = montarVolta({
+    volta: {
+      id: idDaVolta(lead.id, inicioFalta), leadId: lead.id, lead, text: textoDaVolta({ voltouEm }), voltouEm, voltouEntre: null, inicioFalta,
+    },
+    importacaoId: null,
+    quem: null,
+    carimbo,
+  });
+  return { id: op.id, dados: { ...op.dados, via: 'catraca' } };
+}
