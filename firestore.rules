@@ -837,6 +837,16 @@ service cloud.firestore {
         && isAdmin(appId);
       allow delete: if false;
     }
+    // Vínculo entre o código do cliente na Next Fit e o aluno
+    // (stronix_catraca_vinculos/{idCliente}). Quem grava é a api/ com o Admin
+    // SDK (api/_catraca.js), nunca o navegador. Só o gestor lê, porque a tela de
+    // Conexões mostra o nome de quem ficou sem vínculo para ele ligar à mão. O
+    // src/lib/__tests__/catracaRules.test.js lê este bloco.
+    match /artifacts/{appId}/public/data/stronix_catraca_vinculos/{idCliente} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && isAdmin(appId);
+      allow write: if false;
+    }
     // Freepass das aulas experimentais (spec
     // docs/superpowers/specs/2026-11-26-visitante-e-freepass-design.md). Só
     // existe com o módulo da STRONIX (Stronix 2.0, chave faltosos). Lê quem é
