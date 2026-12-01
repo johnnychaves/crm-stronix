@@ -1901,7 +1901,7 @@ useEffect(() => {
                 </button>
                 {/* Copia o link universal de indicação (módulo indicacao_universal). */}
                 <SilentErrorBoundary>
-                  <UniversalReferralLinkButton appUser={appUser} />
+                  <UniversalReferralLinkButton appUser={appUser} db={db} />
                 </SilentErrorBoundary>
               </div>
             )}

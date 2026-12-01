@@ -38,7 +38,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { createModel, deleteModel, dismissRotinasIntro, duplicateModel, markDone, saveMarkNote, setPersonModel, undoMark, updateModel } = await import('../rotinasWrites.js');
+const { createModel, deleteModel, dismissIntro, dismissRotinasIntro, duplicateModel, markDone, saveMarkNote, setPersonModel, undoMark, updateModel } = await import('../rotinasWrites.js');
 
 const M = 'artifacts/acad/public/data/stronix_rotina_modelos';
 const V = 'artifacts/acad/public/data/stronix_rotina_versoes';
@@ -195,5 +195,16 @@ describe('apresentação das Rotinas', () => {
     await expect(dismissRotinasIntro({ db: {}, userId: '' })).rejects.toThrow();
     await expect(dismissRotinasIntro({ db: {} })).rejects.toThrow();
     expect(s.ops).toEqual([]);
+  });
+
+  it('o pop-up do link de indicação usa o mesmo mapa, com a própria chave, e também só grava com o id do cadastro', async () => {
+    await dismissIntro({ db: {}, userId: 'g1', introId: 'link-indicacao' });
+    expect(s.ops).toEqual([{
+      op: 'set',
+      path: 'artifacts/acad/public/data/stronix_users/g1',
+      data: { introsDismissed: { 'link-indicacao': true } },
+      opts: { merge: true },
+    }]);
+    await expect(dismissIntro({ db: {}, introId: 'link-indicacao' })).rejects.toThrow();
   });
 });
