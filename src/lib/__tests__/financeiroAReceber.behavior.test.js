@@ -75,14 +75,19 @@ describe('aba A receber', () => {
     expect(itemDoMenu('Abrir ficha').getAttribute('href')).toBe('/acad/ficha/l1/financeiro');
     expect(itemDoMenu('Cancelar parcela')).toBeNull();
     await act(async () => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-    await abrirMenu('Mais ações da parcela Camiseta STRONIX de Lara Souto');
+    await abrirMenu('Mais ações da cobrança Camiseta STRONIX de Lara Souto');
     expect(itemDoMenu('Renegociar')).toBeNull();
   });
 
-  it('a avulsa sem descrição diz "a cobrança" no leitor de tela', async () => {
+  it('a avulsa sem descrição diz "a cobrança avulsa" no leitor de tela', async () => {
     await montar({ titulos: [{ ...a3, descricao: '' }] });
-    expect(botao('Receber').textContent).toBe('Receber a cobrança de Lara Souto');
-    expect(document.body.querySelector('[aria-label="Mais ações da parcela a cobrança de Lara Souto"]')).not.toBeNull();
+    expect(botao('Receber').textContent).toBe('Receber a cobrança avulsa de Lara Souto');
+    expect(document.body.querySelector('[aria-label="Mais ações da cobrança avulsa de Lara Souto"]')).not.toBeNull();
+  });
+
+  it('a avulsa com descrição diz "a cobrança" e o nome dela no leitor de tela', async () => {
+    await montar({ titulos: [a3] });
+    expect(botao('Receber').textContent).toBe('Receber a cobrança Camiseta STRONIX de Lara Souto');
   });
 
   it('o gestor cancela pelo menu, e a ação chega depois de o menu fechar', async () => {

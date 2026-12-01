@@ -16,10 +16,11 @@ export function MenuDaParcela({ titulo, nome, gestor, onAcao }) {
   const { leadHref, from } = useLeadProfile();
   const ficha = leadHref?.(titulo.leadId);
   const quando = (tipo) => () => { depois.current = () => onAcao(tipo); };
+  const oque = titulo.contratoId ? `da parcela ${titulo.rotulo}` : titulo.descricao ? `da cobrança ${titulo.descricao}` : 'da cobrança avulsa';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Mais ações da parcela ${titulo.contratoId ? titulo.rotulo : titulo.descricao || 'a cobrança'} de ${nome}`}
+        aria-label={`Mais ações ${oque} de ${nome}`}
         className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:anel-foco data-[state=open]:bg-muted"
       >
         <MoreHorizontal size={15} aria-hidden="true" />
