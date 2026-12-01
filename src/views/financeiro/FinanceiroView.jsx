@@ -141,8 +141,11 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             <TabsTrigger value="caixa" className={TAB_TRIGGER}>Caixa do dia</TabsTrigger>
           </TabsList>
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
-              quando o botão que abriu a janela sumiu (o item saiu da fila). */}
-          <TabsContent value="cobrar" ref={abaAtual === 'cobrar' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              quando o botão que abriu a janela sumiu (o item saiu da fila).
+              A Cobrar fica montada quando escondida (forceMount com hidden),
+              para o Agora escolhido e os pulados sobreviverem à troca de aba;
+              ela não lê nada sozinha, só recebe a fila da casca. */}
+          <TabsContent value="cobrar" forceMount hidden={abaAtual !== 'cobrar'} ref={abaAtual === 'cobrar' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
             <CobrarAba fila={fila} leadsById={leadsById} contratosById={contratosById} hoje={hoje} appUser={appUser} caixaHoje={caixaHoje} semana={semana} onAcao={abrirAcao} />
           </TabsContent>
           <TabsContent value="a-receber" ref={abaAtual === 'a-receber' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>

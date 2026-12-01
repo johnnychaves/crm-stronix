@@ -147,6 +147,16 @@ describe('tela Financeiro', () => {
     expect(onAba).toHaveBeenLastCalledWith(null, '');
   });
 
+  it('o Agora escolhido pelo Pular continua depois de ir a A receber e voltar', async () => {
+    const rerender = await montar();
+    await clicar(botao('Pular', agora()));
+    expect(agora().textContent).toContain('Diego Ramos');
+    await rerender({ aba: 'a-receber' });
+    expect(agora().closest('[role="tabpanel"]').hidden).toBe(true);
+    await rerender({ aba: null });
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
   it('o Receber do Agora abre com as em aberto do contrato, e gravar relê a soma', async () => {
     const outra = { ...a1 };
     s.titulosDoLead = [t1, outra, pago, { ...t3, leadId: 'l1' }];
