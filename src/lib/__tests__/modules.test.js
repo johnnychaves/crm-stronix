@@ -15,6 +15,11 @@ describe('MODULES e KNOWN_MODULES', () => {
     expect(MODULES.FALTOSOS).toBe('faltosos');
   });
 
+  it('o módulo do link universal de indicação se chama indicacao_universal', () => {
+    expect(MODULES.INDICACAO_UNIVERSAL).toBe('indicacao_universal');
+    expect(KNOWN_MODULES).toContain('indicacao_universal');
+  });
+
   it('KNOWN_MODULES lista os valores de MODULES', () => {
     expect([...KNOWN_MODULES].sort()).toEqual(Object.values(MODULES).sort());
     expect(KNOWN_MODULES).toContain('faltosos');

@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // A rota inteira, com o Firestore trocado por um banco em memória (ver
 // _catracaBanco.js, que lista o que ele imita e o que não).
-const ctx = vi.hoisted(() => ({ banco: null, auth: null, admin: false, limite: { ok: true, chamadas: [] } }));
+const ctx = vi.hoisted(() => ({ banco: null, bucket: null, auth: null, admin: false, limite: { ok: true, chamadas: [] }, erros: [] }));
 
 vi.mock('../_firebaseAdmin.js', async () => {
   const { criarBanco } = await import('./_catracaBanco.js');
   ctx.banco = criarBanco();
-  return { adminDb: ctx.banco.adminDb, admin: ctx.banco.admin, verifyRequest: async () => ctx.auth };
+  return { adminDb: ctx.banco.adminDb, admin: ctx.banco.admin, adminBucket: () => ctx.bucket, verifyRequest: async () => ctx.auth };
 });
+vi.mock('../_sentry.js', () => ({ captureError: async (e) => { ctx.erros.push(e); } }));
 vi.mock('../_auth.js', () => ({ isTenantAdmin: async () => ctx.admin }));
 vi.mock('../_rateLimit.js', () => ({
   checkRateLimit: async (chave) => {
@@ -21,6 +22,23 @@ const { handleCatraca } = await import('../_catraca.js');
 const { generateCatracaKey, verifyCatracaKey } = await import('../_catracaKey.js');
 const { generateZapKey } = await import('../_zapAuth.js');
 const { hashDoCpf, hashDoNome } = await import('../_catracaVinculo.js');
+const { hojeEmBrasilia: hojeDaRota } = await import('../../src/lib/faltosos/dias.js');
+
+// O Storage do Admin SDK, só no que as fotos usam: file(caminho).save e .delete.
+function criarBucket() {
+  const arquivos = new Map();
+  return {
+    name: 'crm-teste.appspot.com',
+    arquivos,
+    file: (caminho) => ({
+      save: async (bytes, opcoes) => { arquivos.set(caminho, { bytes, opcoes }); },
+      delete: async ({ ignoreNotFound } = {}) => {
+        if (!arquivos.has(caminho) && !ignoreNotFound) throw Object.assign(new Error('No such object'), { code: 404 });
+        arquivos.delete(caminho);
+      },
+    }),
+  };
+}
 
 const ACAD = 'acad';
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
@@ -46,7 +64,9 @@ beforeEach(() => {
   ctx.auth = null;
   ctx.admin = false;
   ctx.limite = { ok: true, chamadas: [] };
+  ctx.erros = [];
   ctx.banco.semear('tenants/acad', tenant());
+  ctx.bucket = criarBucket();
   // Segunda, 30/11/2026, meio-dia em Brasília.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-30T15:00:00Z'));
@@ -583,5 +603,228 @@ describe('ações do gestor', () => {
       // __x sem os dois sublinhados no fim é um id válido (aqui só não existe).
       expect((await gestor('catraca-vincular', { idCliente: 10, leadId: '__x' })).corpo.error).toBe('aluno_inexistente');
     });
+  });
+});
+
+describe('catraca-fotos', () => {
+  const URL_FOTO = 'https://axabc123xyz.compat.objectstorage.sa-saopaulo-1.oraclecloud.com/nextfitprod/clientes/7/foto.jpg';
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const foto = (extra = {}) => ({ idCliente: 7, url: URL_FOTO, origem: 'perfil', ...extra });
+  const lead = () => ctx.banco.ler(A('stronix_leads', 'l1'));
+  const vinculo = (idCliente, leadId) => ctx.banco.semear(A('stronix_catraca_vinculos', idCliente), {
+    idCliente, leadId, por: 'cpf', ativo: true, semVinculo: false, conflito: false,
+  });
+  const semear = (dadosDoLead = {}) => {
+    vinculo(7, 'l1');
+    ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana Teste', ...dadosDoLead });
+  };
+  const contagensDeHoje = () => ctx.banco.ler('tenants/acad').integrations.catraca.contagens?.[hojeDaRota()];
+  let baixados;
+
+  beforeEach(() => {
+    vi.stubEnv('FIREBASE_STORAGE_BUCKET', 'crm-teste.appspot.com');
+    baixados = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => { baixados.push(url); return new Response(JPEG); }));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('baixa, grava no objeto próprio e preenche a foto do aluno com a origem', async () => {
+    semear();
+    const r = await chamar('catraca-fotos', { fotos: [foto()] });
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual({ ok: true, gravadas: 1, iguais: 0, puladas: 0, falharam: 0, resultados: [{ idCliente: 7, resultado: 'gravada' }] });
+    const salvo = ctx.bucket.arquivos.get('tenants/acad/leads/l1/avatar-nextfit.jpg');
+    expect(salvo.bytes).toEqual(JPEG);
+    expect(salvo.opcoes).toMatchObject({ contentType: 'image/jpeg', resumable: false });
+    const token = salvo.opcoes.metadata.metadata.firebaseStorageDownloadTokens;
+    expect(lead()).toMatchObject({
+      photoUrl: `https://firebasestorage.googleapis.com/v0/b/crm-teste.appspot.com/o/tenants%2Facad%2Fleads%2Fl1%2Favatar-nextfit.jpg?alt=media&token=${token}`,
+      photoPath: 'tenants/acad/leads/l1/avatar-nextfit.jpg',
+      photoSource: 'nextfit-perfil',
+      photoSourceUrl: URL_FOTO,
+    });
+    expect(lead().photoUpdatedAt).toBeInstanceOf(Date);
+    expect(contagensDeHoje()).toEqual({ fotosGravadas: 1 });
+  });
+
+  it('a mesma foto de novo é igual e não baixa nada', async () => {
+    semear({ photoUrl: 'u', photoSource: 'nextfit-perfil', photoSourceUrl: URL_FOTO });
+    const r = await chamar('catraca-fotos', { fotos: [foto()] });
+    expect(r.corpo).toMatchObject({ gravadas: 0, iguais: 1, resultados: [{ idCliente: 7, resultado: 'igual' }] });
+    expect(baixados).toEqual([]);
+  });
+
+  it('foto posta à mão nunca é trocada', async () => {
+    semear({ photoUrl: 'manual-url', photoSource: 'manual' });
+    const r = await chamar('catraca-fotos', { fotos: [foto()] });
+    expect(r.corpo.resultados).toEqual([{ idCliente: 7, resultado: 'pulada', motivo: 'foto-manual' }]);
+    expect(lead().photoUrl).toBe('manual-url');
+    expect(contagensDeHoje()).toEqual({ fotosPuladas: 1 });
+  });
+
+  it('sem vínculo, endereço fora da lista e facial desligada são pulados, item a item', async () => {
+    semear();
+    ctx.banco.semear('tenants/acad', tenant({ integrations: { catraca: { keyHash, revokedAt: null, usarFotoFacial: false } } }));
+    vinculo(8, 'l1');
+    vinculo(9, 'l1');
+    const r = await chamar('catraca-fotos', {
+      fotos: [foto({ idCliente: 99 }), foto({ idCliente: 8, url: 'https://evil.com/nextfitprod/x.jpg' }), foto({ idCliente: 9, origem: 'facial' })],
+    });
+    expect(r.corpo.resultados).toEqual([
+      { idCliente: 99, resultado: 'pulada', motivo: 'sem-vinculo' },
+      { idCliente: 8, resultado: 'pulada', motivo: 'endereco' },
+      { idCliente: 9, resultado: 'pulada', motivo: 'facial-desligada' },
+    ]);
+    expect(baixados).toEqual([]);
+  });
+
+  it('download que falha é contado como falha, e o resto do lote segue', async () => {
+    semear();
+    vinculo(8, 'l2');
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia Teste' });
+    globalThis.fetch = vi.fn(async (url) => (url.includes('/7/') ? new Response('<html>') : new Response(JPEG)));
+    const r = await chamar('catraca-fotos', { fotos: [foto(), foto({ idCliente: 8, url: URL_FOTO.replace('/7/', '/8/') })] });
+    expect(r.corpo).toMatchObject({ gravadas: 1, falharam: 1 });
+    expect(r.corpo.resultados[0]).toEqual({ idCliente: 7, resultado: 'falhou', motivo: 'nao-jpeg' });
+    expect(lead().photoUrl).toBeUndefined();
+  });
+
+  it('erro do Storage numa foto vira falha do item, vai ao Sentry sem dado pessoal, e o lote responde 200', async () => {
+    semear();
+    vinculo(8, 'l2');
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia Teste' });
+    const arquivo = ctx.bucket.file;
+    ctx.bucket.file = (caminho) => (caminho.includes('/l1/')
+      ? { save: async () => { throw Object.assign(new Error('Ana Teste falhou'), { code: 503 }); } }
+      : arquivo(caminho));
+    const r = await chamar('catraca-fotos', { fotos: [foto(), foto({ idCliente: 8, url: URL_FOTO.replace('/7/', '/8/') })] });
+    expect(r.status).toBe(200);
+    expect(r.corpo).toMatchObject({ gravadas: 1, falharam: 1 });
+    expect(r.corpo.resultados[0]).toEqual({ idCliente: 7, resultado: 'falhou', motivo: 'erro' });
+    expect(ctx.banco.ler(A('stronix_leads', 'l2')).photoSource).toBe('nextfit-perfil');
+    expect(lead().photoUrl).toBeUndefined();
+    expect(contagensDeHoje()).toEqual({ fotosGravadas: 1 });
+    expect(ctx.erros).toHaveLength(1);
+    expect(ctx.erros[0].message).toBe('zap catraca-fotos falhou (503)');
+  });
+
+  it('passado o prazo do lote, quem ainda não começou volta como falha por prazo', async () => {
+    semear();
+    vinculo(8, 'l2');
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia Teste' });
+    // O primeiro download leva 21 s no relógio.
+    globalThis.fetch = vi.fn(async () => { vi.setSystemTime(Date.now() + 21000); return new Response(JPEG); });
+    const r = await chamar('catraca-fotos', { fotos: [foto(), foto({ idCliente: 8, url: URL_FOTO.replace('/7/', '/8/') })] });
+    expect(r.status).toBe(200);
+    expect(r.corpo.resultados).toEqual([
+      { idCliente: 7, resultado: 'gravada' },
+      { idCliente: 8, resultado: 'falhou', motivo: 'prazo' },
+    ]);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a foto facial desligada durante o download não é gravada', async () => {
+    semear();
+    globalThis.fetch = vi.fn(async () => {
+      ctx.banco.semear('tenants/acad', tenant({ integrations: { catraca: { keyHash, revokedAt: null, usarFotoFacial: false } } }));
+      return new Response(JPEG);
+    });
+    const r = await chamar('catraca-fotos', { fotos: [foto({ origem: 'facial' })] });
+    expect(r.corpo.resultados).toEqual([{ idCliente: 7, resultado: 'pulada', motivo: 'facial-desligada' }]);
+    expect(lead().photoUrl).toBeUndefined();
+  });
+
+  it('a foto posta à mão durante o download vence', async () => {
+    semear();
+    globalThis.fetch = vi.fn(async () => {
+      ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana Teste', photoUrl: 'manual-url', photoSource: 'manual' });
+      return new Response(JPEG);
+    });
+    const r = await chamar('catraca-fotos', { fotos: [foto()] });
+    expect(r.corpo.resultados).toEqual([{ idCliente: 7, resultado: 'pulada', motivo: 'foto-manual' }]);
+    expect(lead().photoUrl).toBe('manual-url');
+  });
+
+  it('sem o bucket configurado: 503, sem gravar nada', async () => {
+    semear();
+    vi.stubEnv('FIREBASE_STORAGE_BUCKET', '');
+    const r = await chamar('catraca-fotos', { fotos: [foto()] });
+    expect(r.status).toBe(503);
+    expect(r.corpo.error).toBe('fotos_desligadas');
+    expect(baixados).toEqual([]);
+  });
+
+  it('lote fora do formato: 400; e o limite por hora: 429', async () => {
+    expect((await chamar('catraca-fotos', { fotos: [] })).status).toBe(400);
+    ctx.limite.ok = false;
+    expect((await chamar('catraca-fotos', { fotos: [foto()] })).status).toBe(429);
+    expect(ctx.limite.chamadas).toContain('catraca-fotos:acad');
+  });
+});
+
+describe('catraca-remover-fotos-faciais', () => {
+  const caminho = (id) => `tenants/acad/leads/${id}/avatar-nextfit.jpg`;
+  beforeEach(() => { vi.stubEnv('FIREBASE_STORAGE_BUCKET', 'crm-teste.appspot.com'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const gestorChama = () => {
+    ctx.auth = { uid: 'g1', tenantId: 'acad' };
+    ctx.admin = true;
+    return chamar('catraca-remover-fotos-faciais', {}, { chave: null });
+  };
+
+  it('apaga só as fotos faciais (objeto e campos) e desliga a foto facial', async () => {
+    ctx.banco.semear(A('stronix_leads', 'f1'), { photoUrl: 'u1', photoPath: caminho('f1'), photoSource: 'nextfit-facial', photoSourceUrl: 'x' });
+    ctx.banco.semear(A('stronix_leads', 'p1'), { photoUrl: 'u2', photoPath: caminho('p1'), photoSource: 'nextfit-perfil', photoSourceUrl: 'y' });
+    ctx.banco.semear(A('stronix_leads', 'm1'), { photoUrl: 'u3', photoPath: 'tenants/acad/leads/m1/avatar.jpg', photoSource: 'manual' });
+    await ctx.bucket.file(caminho('f1')).save(Buffer.from([1]), {});
+    await ctx.bucket.file(caminho('p1')).save(Buffer.from([1]), {});
+
+    const r = await gestorChama();
+    expect(r).toEqual({ status: 200, corpo: { ok: true, removidas: 1 } });
+    expect(ctx.banco.ler(A('stronix_leads', 'f1'))).toMatchObject({ photoUrl: null, photoPath: null, photoSource: null, photoSourceUrl: null });
+    expect(ctx.banco.ler(A('stronix_leads', 'p1')).photoSource).toBe('nextfit-perfil');
+    expect(ctx.banco.ler(A('stronix_leads', 'm1')).photoSource).toBe('manual');
+    expect(ctx.bucket.arquivos.has(caminho('f1'))).toBe(false);
+    expect(ctx.bucket.arquivos.has(caminho('p1'))).toBe(true);
+    expect(ctx.banco.ler('tenants/acad').integrations.catraca.usarFotoFacial).toBe(false);
+  });
+
+  it('photoPath fora do lugar da foto da catraca não é apagado, só os campos do aluno', async () => {
+    const alheio = 'tenants/outra/leads/x1/avatar.jpg';
+    ctx.banco.semear(A('stronix_leads', 'f1'), { photoUrl: 'u1', photoPath: alheio, photoSource: 'nextfit-facial' });
+    await ctx.bucket.file(alheio).save(Buffer.from([1]), {});
+    expect((await gestorChama()).corpo).toEqual({ ok: true, removidas: 1 });
+    expect(ctx.bucket.arquivos.has(alheio)).toBe(true);
+    expect(ctx.banco.ler(A('stronix_leads', 'f1'))).toMatchObject({ photoUrl: null, photoPath: null, photoSource: null });
+  });
+
+  it('foto posta à mão entre a consulta e a gravação não é zerada', async () => {
+    ctx.banco.semear(A('stronix_leads', 'f1'), { photoUrl: 'u1', photoPath: caminho('f1'), photoSource: 'nextfit-facial' });
+    await ctx.bucket.file(caminho('f1')).save(Buffer.from([1]), {});
+    ctx.banco.depoisDeLer('artifacts/acad/public/data/stronix_leads', () => {
+      ctx.banco.semear(A('stronix_leads', 'f1'), { photoUrl: 'manual-url', photoPath: 'tenants/acad/leads/f1/avatar.jpg', photoSource: 'manual' });
+    });
+    expect((await gestorChama()).corpo).toEqual({ ok: true, removidas: 0 });
+    expect(ctx.banco.ler(A('stronix_leads', 'f1'))).toMatchObject({ photoUrl: 'manual-url', photoSource: 'manual' });
+  });
+
+  it('sem o bucket configurado: 503, sem desligar a foto facial', async () => {
+    vi.stubEnv('FIREBASE_STORAGE_BUCKET', '');
+    const r = await gestorChama();
+    expect(r.status).toBe(503);
+    expect(r.corpo.error).toBe('fotos_desligadas');
+    expect(ctx.banco.ler('tenants/acad').integrations.catraca.usarFotoFacial).toBeUndefined();
+  });
+
+  it('objeto que já não existe no Storage não trava a remoção', async () => {
+    ctx.banco.semear(A('stronix_leads', 'f1'), { photoUrl: 'u1', photoPath: caminho('f1'), photoSource: 'nextfit-facial' });
+    expect((await gestorChama()).corpo).toEqual({ ok: true, removidas: 1 });
+  });
+
+  it('só o gestor: sem login, não vale', async () => {
+    expect((await chamar('catraca-remover-fotos-faciais')).status).toBe(401);
   });
 });

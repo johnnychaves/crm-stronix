@@ -183,3 +183,44 @@ describe('portão de ociosidade e erro da lista', () => {
     expect(document.body.textContent).not.toContain('Quem estiver com contrato valendo e não tiver aluno aparece aqui');
   });
 });
+
+describe('fotos dos alunos', () => {
+  const interruptor = () => document.querySelector('[role="switch"]');
+
+  it('mostra as contagens de hoje e a chave da foto facial ligada por padrão', async () => {
+    fs.tenant = { integrations: { catraca: {
+      keyHash: 'h', lastSeenAt: minutosAtras(1), contagens: { [hojeEmBrasilia()]: { fotosGravadas: 40, fotosPuladas: 2 } },
+    } } };
+    await montar();
+    expect(document.body.textContent).toMatch(/40 fotos gravadas/);
+    expect(document.body.textContent).toMatch(/2 puladas/);
+    expect(interruptor().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('desligar a foto facial salva pela api', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    await montar();
+    await act(async () => { interruptor().click(); });
+    expect(chamadas.at(-1).corpo).toEqual({ action: 'catraca-config', usarFotoFacial: false });
+  });
+
+  it('remover as fotos faciais pede confirmação, chama a api e diz quantas saíram', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    globalThis.fetch = vi.fn(async (url, opcoes) => {
+      chamadas.push({ url, corpo: JSON.parse(opcoes.body) });
+      return { ok: true, json: async () => ({ ok: true, removidas: 12 }) };
+    });
+    await montar();
+    await act(async () => { botao('Remover as fotos do cadastro facial').click(); });
+    expect(chamadas.at(-1).corpo).toEqual({ action: 'catraca-remover-fotos-faciais' });
+    expect(toast.success).toHaveBeenCalledWith('12 fotos removidas.');
+  });
+
+  it('sem confirmar, nada é removido', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    vi.stubGlobal('confirm', () => false);
+    await montar();
+    await act(async () => { botao('Remover as fotos do cadastro facial').click(); });
+    expect(chamadas).toEqual([]);
+  });
+});

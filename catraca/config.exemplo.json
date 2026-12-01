@@ -1,0 +1,7 @@
+{
+  "endereco": "https://stronilead.com.br",
+  "tenant": "identificador-da-academia",
+  "chave": "ctk_cole_aqui_a_chave_gerada_na_tela_da_catraca",
+  "banco": "C:\\Program Files (x86)\\Next Fit\\Controle de acesso\\banco.db3",
+  "pastaLog": "C:\\Program Files (x86)\\Next Fit\\Controle de acesso\\Logs"
+}

@@ -120,3 +120,38 @@ fica aberto para o próximo indicado depois de cada cadastro.
   `referralVia`: o sino só avisa o que chega pelo link.
 - Só aparece com o funil Indicações e a etapa de entrada, e para quem pode
   editar a ficha.
+
+## Fase 4 — link universal (2026-11-11)
+
+Um endereço só por academia, `stronilead.com.br/i/<academia>`. O aluno ativo
+confirma CPF e data de nascimento, é reconhecido pelo primeiro nome e indica
+amigos, que caem na ficha dele no funil Indicações, com o consultor dele como
+responsável. Spec em `docs/superpowers/specs/2026-11-11-link-universal-de-indicacao-design.md`,
+desenho em `docs/superpowers/specs/mockups/2026-11-11-link-indicacao-f-passo-a-passo-com-passe.html`.
+
+- **Liga por academia**, pelo módulo `indicacao_universal` (cartão Módulos do
+  console, "Link universal de indicação"). Nasce desligado. Desligado,
+  `/i/<academia>` sem `ref` abre o formulário de antes. O link pessoal (`?ref=`)
+  nunca muda.
+- **Quem entra:** cliente com `cpfDigits` igual ao digitado, `birthDate` no mesmo
+  dia (lido em UTC), `lifecycleBucket` igual a `cliente` e contrato ativo ou a
+  vencer. Trancado fica de fora (`LINK_ELIGIBLE_STATUSES`, `api/_referralIdentify.js`).
+  Entre os cadastros do mesmo CPF só contam os que passam em tudo, e zero ou mais
+  de um dá "não encontramos".
+- **Duas ações no `tenant-resolve`:** `referral-identify` devolve o passe (HMAC,
+  30 minutos, só o id da ficha), e o `referral-signup` aceita `token` no lugar do
+  `ref`. O resto do cadastro do amigo é o código de sempre.
+- **Recusa igual para todas as causas:** CPF desconhecido, nascimento diferente,
+  aluno inelegível, CPF duplicado e campo escondido preenchido devolvem o mesmo
+  corpo e o mesmo status (404), com resposta nunca antes de 1200 ms. Corpo que não
+  é JSON recebe 415, antes de qualquer limite.
+- **Limites:** por IP (30 a cada 15 minutos e 200 por dia, folgado porque o wifi da
+  academia divide o IP), por CPF (8 por dia, chave HMAC, falha fechado) e por
+  academia (400 por hora). No envio com passe, 10 indicações por aluno por dia.
+  O detalhe e a ordem estão no `CLAUDE.md`.
+- **Antes de ligar numa academia:** `node --env-file=<checkout principal>/.env.local
+  scripts/cobertura-link-indicacao.js <tenantId>` (só leitura) mede quantos
+  clientes ativos o link reconheceria e lista, por id de ficha, quem não tem CPF,
+  quem tem CPF sem `cpfDigits`, quem tem CPF com dígito verificador errado, quem
+  não tem nascimento, quem tem nascimento gravado em horário fora de 00:00 e de
+  02:00 a 05:00 UTC e quem divide CPF com outro cliente ativo.

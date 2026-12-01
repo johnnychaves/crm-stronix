@@ -31,11 +31,13 @@ function arquivosDeCodigo(dir) {
 // Quem CRIA a interação grava o dono do lead nela. São os únicos lugares onde
 // esses campos podem aparecer como chave de objeto: a função central que o
 // logInteraction e os outros gravadores usam, e os dois que montam a
-// interação à mão (o evento da importação e os dois da indicação pública).
+// interação à mão (o evento da importação, os dois da indicação pública e a
+// nota da matrícula que o script de acerto com a Next Fit cria).
 const CRIAM_A_INTERACAO = [
   'src/lib/leads.js',
   'src/lib/clientImportWrites.js',
   'api/tenant-resolve.js',
+  'scripts/sync-clientes-next-fit.js',
 ];
 
 const GRAVA_DONO = /\bleadConsultant(?:Id|AuthUid)\s*:/;

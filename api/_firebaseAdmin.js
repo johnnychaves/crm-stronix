@@ -14,12 +14,18 @@ if (!admin.apps.length) {
       projectId,
       clientEmail,
       privateKey
-    })
+    }),
+    // Só as fotos da catraca usam o Storage pelo servidor (api/_catracaFotos.js).
+    // Sem a variável, o Storage fica sem bucket padrão e a ação responde 503.
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || undefined
   });
 }
 
 export const adminDb = admin.firestore();
 export const adminAuth = admin.auth();
+// O bucket padrão do Storage. Chamado na hora do uso, para as funções que não
+// mexem com foto nunca carregarem o cliente do Storage.
+export const adminBucket = () => admin.storage().bucket();
 export { admin };
 
 // Verifica o Firebase ID token do header Authorization: Bearer <token>.

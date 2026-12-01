@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link de indicação, opção A: passo a passo</title>
+<link rel="stylesheet" href="2026-11-11-link-indicacao-base.css">
+</head>
+<body data-default="identificar">
+
+<div class="bar">
+  <b>A. Passo a passo</b>
+  <button data-state-btn="identificar">Seus dados</button>
+  <button data-state-btn="erro">Dados não conferem</button>
+  <button data-state-btn="limite">Muitas tentativas</button>
+  <button data-state-btn="indicar">Seu amigo</button>
+  <button data-state-btn="enviado">Enviado</button>
+</div>
+
+<div class="phone"><div class="screen"><main class="pg">
+
+  <div class="gym">
+    <div class="gym-logo" aria-hidden="true">S</div>
+    <div class="gym-name">STRONIX Academia</div>
+  </div>
+
+  <!-- Passo 1: quem é você -->
+  <section data-show="identificar erro limite">
+    <h1>Indique um amigo para treinar com a gente.</h1>
+    <p class="lead">Confirme que você é aluno e deixe o contato de quem você quer indicar. Leva menos de um minuto.</p>
+
+    <div class="steps" role="group" aria-label="Passo 1 de 2">
+      <div class="steps-bars" aria-hidden="true"><i class="on"></i><i></i></div>
+      <p>Passo 1 de 2: seus dados</p>
+    </div>
+
+    <form class="form" autocomplete="off" onsubmit="return false">
+      <div class="field">
+        <label for="cpf">Seu CPF</label>
+        <input id="cpf" type="text" inputmode="numeric" data-mask="cpf" placeholder="000.000.000-00" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="nasc">Sua data de nascimento</label>
+        <input id="nasc" type="text" inputmode="numeric" data-mask="date" placeholder="dd/mm/aaaa" autocomplete="off">
+      </div>
+      <p class="hint">Usamos só para achar o seu cadastro de aluno.</p>
+
+      <div class="alert" role="alert" data-show="erro">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.</span>
+      </div>
+      <div class="alert" role="alert" data-show="limite">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+        <span>Muitas tentativas. Espere alguns minutos e tente de novo.</span>
+      </div>
+
+      <button class="btn" type="button" data-go="indicar" data-show="identificar erro">Continuar</button>
+      <button class="btn" type="button" disabled data-show="limite">Continuar</button>
+    </form>
+
+    <p class="foot">Tem dúvida ou não é aluno ativo? Fale com a recepção.</p>
+  </section>
+
+  <!-- Passo 2: quem você quer indicar -->
+  <section data-show="indicar">
+    <div class="who">
+      <div class="who-av" aria-hidden="true">M</div>
+      <div>
+        <div class="who-t">Oi, Maria.</div>
+        <div class="who-s">Cadastro de aluno confirmado</div>
+      </div>
+      <button class="link" type="button" data-go="identificar">Não sou eu</button>
+    </div>
+
+    <h1>Quem você quer indicar?</h1>
+
+    <div class="steps" role="group" aria-label="Passo 2 de 2">
+      <div class="steps-bars" aria-hidden="true"><i class="on"></i><i class="on"></i></div>
+      <p>Passo 2 de 2: seu amigo</p>
+    </div>
+
+    <form class="form" autocomplete="off" onsubmit="return false">
+      <div class="field">
+        <label for="amigo">Nome do seu amigo</label>
+        <input id="amigo" type="text" data-friend placeholder="Nome e sobrenome" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="zap">WhatsApp do seu amigo</label>
+        <input id="zap" type="tel" inputmode="tel" data-mask="phone" placeholder="(51) 99999-0000" autocomplete="off">
+      </div>
+      <div class="field">
+        <span class="label" id="mod-l">O que seu amigo quer treinar? <span class="opt">(opcional)</span></span>
+        <div class="chips" role="group" aria-labelledby="mod-l">
+          <button class="chip" type="button" aria-pressed="false">Musculação</button>
+          <button class="chip" type="button" aria-pressed="false">Funcional</button>
+          <button class="chip" type="button" aria-pressed="false">Pilates</button>
+          <button class="chip" type="button" aria-pressed="false">Ainda não sei</button>
+        </div>
+      </div>
+      <button class="btn" type="button" data-go="enviado">Indicar amigo</button>
+      <p class="hint">A equipe da STRONIX Academia chama no WhatsApp para combinar a primeira visita.</p>
+    </form>
+  </section>
+
+  <!-- Enviado -->
+  <section data-show="enviado">
+    <h1>Indicação enviada, Maria.</h1>
+    <div class="pass enter">
+      <div class="pass-in">
+        <div class="pass-main">
+          <p class="pass-kicker">Passe de visita</p>
+          <p class="pass-name" data-friend-out>Pedro</p>
+          <p class="pass-note">A equipe chama no WhatsApp para combinar a primeira visita.</p>
+        </div>
+        <div class="pass-stub"><span>Indicação de Maria</span><span>STRONIX Academia</span></div>
+      </div>
+    </div>
+    <button class="btn" type="button" data-go="indicar" style="margin-top:28px">Indicar outro amigo</button>
+    <button class="btn btn-2" type="button" data-go="identificar">Terminar</button>
+    <p class="foot">Pode fechar esta página.</p>
+  </section>
+
+</main></div></div>
+
+<script src="2026-11-11-link-indicacao-base.js"></script>
+</body>
+</html>

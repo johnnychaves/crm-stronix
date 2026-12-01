@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Handshake, Lock } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { formatPhone } from '../../lib/masks.js';
+import { UniversalReferralFlow } from './UniversalReferralFlow.jsx';
 
 // Página PÚBLICA do link de indicação (fase 2 — docs/indicacoes.md), aberta em
 // /i/{slug}?ref={idDoCliente} sem login, quase sempre num celular vindo do
@@ -130,6 +131,10 @@ export function ReferralLandingScreen({ slug, refId }) {
       </div>
     );
   }
+
+  // Link universal: a página sem ref, numa academia com o módulo ligado. O link
+  // pessoal (com ref) segue como sempre.
+  if (info.universal && !refId) return <UniversalReferralFlow slug={slug} info={info} />;
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-900 flex flex-col overflow-x-hidden">

@@ -2,7 +2,7 @@
 // pelo gestor, as coleções da academia, os limites por hora e o formato da
 // resposta. Os handlers moram em _catraca.js (e, no PR de fotos, em
 // _catracaFotos.js).
-import { adminDb, verifyRequest } from './_firebaseAdmin.js';
+import { admin, adminDb, verifyRequest } from './_firebaseAdmin.js';
 import { isTenantAdmin } from './_auth.js';
 import { refusal, tenantBlocked, ZAP_LEAD_MESSAGES } from './_zapLead.js';
 import { verifyCatracaKey } from './_catracaKey.js';
@@ -79,4 +79,15 @@ export function dataIso(valor, agora = new Date()) {
   if (typeof valor !== 'string' || !ISO.test(valor)) return null;
   const d = new Date(valor);
   return Number.isNaN(d.getTime()) || d.getTime() > agora.getTime() + 10 * 60000 ? null : d;
+}
+
+// As contagens do dia, na tela de Conexões. Ficam em
+// integrations.catraca.contagens.<AAAA-MM-DD>, somadas com FieldValue.increment.
+// Cada dia ocupa umas dezenas de bytes, e o documento da academia aguenta anos.
+export async function somarContagens(tenantId, porDia) {
+  const dias = Object.keys(porDia);
+  if (dias.length === 0) return;
+  const somar = admin.firestore.FieldValue.increment;
+  const contagens = Object.fromEntries(dias.map((d) => [d, Object.fromEntries(Object.entries(porDia[d]).map(([campo, n]) => [campo, somar(n)]))]));
+  await tenantRef(tenantId).set({ integrations: { catraca: { contagens } } }, { merge: true });
 }

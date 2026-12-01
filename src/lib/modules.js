@@ -2,8 +2,9 @@
 // tenants/{id}.modules e só a api/tenant-status.js grava (as regras não deixam
 // o navegador escrever em /tenants). O app lê a lista no login, junto com o
 // resto do documento da academia (App.jsx), e a guarda em
-// appUser.tenantModules. Hoje existe um módulo só, o do professor e dos
-// faltosos, ligado apenas na STRONIX.
+// appUser.tenantModules. Hoje existem dois: o do professor e dos faltosos,
+// ligado apenas na STRONIX, e o do link universal de indicação, que nasce
+// desligado.
 //
 // Arquivo puro e sem import: a api/ usa este arquivo direto, e as regras do
 // Firestore têm a mesma conta na função hasModule, que lê o mesmo campo.
@@ -13,7 +14,10 @@
 // A tela "Feature flags" do super console é outra coisa: ela grava chaves
 // globais que nenhuma parte do app lê.
 
-export const MODULES = Object.freeze({ FALTOSOS: 'faltosos' });
+export const MODULES = Object.freeze({
+  FALTOSOS: 'faltosos',
+  INDICACAO_UNIVERSAL: 'indicacao_universal',
+});
 
 export const KNOWN_MODULES = Object.freeze(Object.values(MODULES));
 

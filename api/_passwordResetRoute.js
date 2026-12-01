@@ -68,7 +68,7 @@ export function isPasswordResetAction(action) {
 // também transforma application/x-www-form-urlencoded em objeto, e um
 // <form method="post"> de outro site chega aqui sem preflight, com o IP de quem
 // abriu a página. A tela manda JSON (postResetAction, em src/lib/passwordReset.js).
-function isJsonBody(req) {
+export function isJsonBody(req) {
   return /^application\/json\s*(;|$)/i.test(String(req.headers?.['content-type'] ?? '').trim());
 }
 
