@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link de indicação no visual do NPS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira:wdth,wght@75..125,500..900&display=swap" rel="stylesheet">
+<style>
+/* Mockup do link universal de indicação com o visual da pesquisa de NPS como base
+   (src/views/public/avaliar.css). Logo e cor de destaque vêm da academia. */
+:root{--carvao:#0E0E0D;--grafite:#1C1D1B;--grafite2:#252624;--linha:#34352F;--nevoa:#A9A9A4;--papel:#fff;
+  --display:"Saira","Space Grotesk",ui-sans-serif,system-ui,sans-serif;--texto:"Barlow",ui-sans-serif,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#0A0A09;color:var(--papel);font:16px/1.5 var(--texto);-webkit-font-smoothing:antialiased}
+h1,h2,p{margin:0}
+button,input{font:inherit;color:inherit}
+
+/* controles da página do mockup */
+.ctl{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;padding:14px 24px;background:rgba(10,10,9,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--linha)}
+.ctl h2{font:700 15px var(--display);margin-right:auto}
+.grupo{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--nevoa)}
+.seg{display:inline-flex;border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:8px 14px;cursor:pointer;font-weight:600;color:var(--nevoa)}
+.seg button[aria-pressed=true]{background:var(--papel);color:#111}
+.seg button:focus-visible{outline:2px solid #EA5636;outline-offset:-2px}
+.nota{max-width:1240px;margin:18px auto 0;padding:0 24px;color:var(--nevoa);font-size:14px}
+.nota b{color:var(--papel)}
+.linha{display:flex;flex-wrap:wrap;gap:26px;justify-content:center;padding:22px 24px 60px;max-width:1900px;margin:0 auto}
+.cx figcaption{margin:0 0 8px 4px;font-size:13px;color:var(--nevoa)}
+.cx{margin:0}
+
+/* a tela do aluno (base: avaliar.css) */
+.fr{--amb:#EA5636;--txt-amb:#fff;position:relative;width:360px;height:680px;background:var(--carvao);border:1px solid var(--linha);border-radius:26px;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;padding:20px 20px 0}
+.fr .brilho{position:absolute;left:50%;top:-190px;width:480px;height:480px;margin-left:-240px;border-radius:50%;background:var(--amb);opacity:.3;filter:blur(86px);z-index:-1}
+.topo{display:flex;align-items:center;min-height:30px}
+.lg{display:flex;align-items:center;gap:10px;color:var(--amb)}
+.lg svg{width:28px;height:28px;flex:none}
+.lg b{font:700 16px var(--display);color:var(--papel)}
+.barra{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:12px;margin-top:14px}
+.volta{width:36px;height:36px;border-radius:11px;border:1px solid var(--linha);background:rgba(255,255,255,.03);display:grid;place-items:center}
+.volta svg{width:18px;height:18px}
+.segs{display:grid;gap:5px}.segs i{height:5px;border-radius:3px;background:rgba(255,255,255,.12)}.segs i.on{background:var(--amb)}
+.conta{font:700 14px var(--display);color:var(--nevoa)}
+.corpo{flex:1;padding-bottom:12px}
+h1.t{font:800 46px/.9 var(--display);font-stretch:75%;text-transform:uppercase;margin-top:26px}
+.pt{font:700 27px/1.08 var(--display);font-stretch:85%;margin-top:22px}
+.np{margin-top:20px;font:700 12.5px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--amb)}
+.sub{color:var(--nevoa);margin-top:10px;max-width:32ch;font-size:15.5px}
+.fatos{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.fatos span{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:600}
+.fatos svg{width:15px;height:15px;color:var(--amb)}
+.campo{margin-top:22px}
+.campo label{display:block;font:700 13px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--nevoa);margin-bottom:8px}
+.in{display:flex;align-items:center;height:62px;padding:0 18px;border-radius:16px;background:var(--grafite);border:1.5px solid var(--linha);font:600 26px var(--display);letter-spacing:.05em;color:#4a4b45}
+.in.cheio{color:var(--papel)}
+.in.foco{border-color:var(--amb);box-shadow:0 0 0 4px color-mix(in srgb,var(--amb) 22%,transparent)}
+.dica{margin-top:8px;font-size:13.5px;color:var(--nevoa)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips span{height:40px;padding:0 16px;display:inline-flex;align-items:center;border-radius:999px;border:1.5px solid var(--linha);background:var(--grafite);font-weight:600;font-size:15px}
+.chips span.on{border-color:var(--amb);background:color-mix(in srgb,var(--amb) 16%,var(--grafite))}
+.acao{margin:0 -20px;padding:12px 20px 20px;background:linear-gradient(to top,var(--carvao) 70%,rgba(14,14,13,0))}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:16px;background:var(--amb);color:var(--txt-amb);font:800 19px var(--display);font-stretch:85%;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 12px 28px -14px var(--amb)}
+.btn.off{background:#2c2420;color:#8a7a74;box-shadow:none}
+.botoes{display:flex;gap:10px}.botoes .btn{flex:1;font-size:17px}
+.volta2{flex:none;width:92px;height:56px;border-radius:16px;border:1.5px solid var(--linha);background:rgba(255,255,255,.04);display:grid;place-items:center;font:700 16px var(--display);letter-spacing:.05em;text-transform:uppercase}
+.prof{display:flex;align-items:center;gap:14px;margin-top:34px}
+.av{width:68px;height:68px;border-radius:50%;padding:3px;display:grid;place-items:center;background:conic-gradient(var(--amb),#F0BC4A,var(--amb));flex:none}
+.av span{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;background:var(--grafite2);font:800 20px var(--display)}
+.av.mini{width:36px;height:36px;padding:2px}.av.mini span{font-size:12px}
+.prof b{display:block;font:700 18px/1.1 var(--display)}.prof small{display:block;color:var(--nevoa);font-size:14px}
+.selo{width:140px;height:140px;border-radius:50%;display:grid;place-items:center;margin-top:34px;background:radial-gradient(circle,color-mix(in srgb,var(--amb) 28%,transparent),transparent 70%);color:var(--amb)}
+.selo svg{width:84px;height:84px}
+.caixa{margin-top:22px;padding:16px 18px;border-radius:16px;background:var(--grafite);border:1px solid var(--linha)}
+.caixa b{display:block;font:700 19px var(--display);margin-bottom:2px}.caixa p{color:var(--nevoa);font-size:15px}
+.priv{display:flex;gap:10px;margin-top:18px;padding:13px;border-radius:14px;background:rgba(255,255,255,.04);font-size:13.5px;line-height:1.45;color:var(--nevoa)}
+.priv svg{width:18px;height:18px;flex:none;opacity:.7;margin-top:1px}
+
+/* passe (opção B): o bilhete que se preenche e leva a marca da academia */
+.passe{display:grid;grid-template-columns:62px 1fr;margin-top:16px;border-radius:18px;background:var(--grafite);border:1px solid var(--linha);overflow:hidden;text-align:left}
+.passe .marca{display:grid;place-items:center;background:var(--amb);color:var(--txt-amb);border-right:2px dashed rgba(0,0,0,.35);position:relative}
+.passe .marca svg{width:30px;height:30px}
+.passe .marca::before,.passe .marca::after{content:"";position:absolute;right:-9px;width:16px;height:16px;border-radius:50%;background:var(--carvao)}
+.passe .marca::before{top:-8px}.passe .marca::after{bottom:-8px}
+.passe .dados{padding:11px 14px 12px 18px}
+.passe .k{font:700 11.5px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--nevoa)}
+.passe .v{font:700 20px/1.15 var(--display);margin-top:2px}.passe .v.vazio{color:#4a4b45}
+.passe.grande{margin-top:26px;grid-template-columns:84px 1fr;width:100%}
+.passe.grande .marca svg{width:42px;height:42px}.passe.grande .v{font-size:26px}
+.passe .emit{display:inline-block;margin-top:6px;padding:2px 9px;border-radius:6px;border:1.5px solid var(--amb);color:var(--amb);font:800 12px var(--display);letter-spacing:.12em;transform:rotate(-3deg)}
+.pontos{display:flex;gap:6px;margin-top:14px}.pontos i{width:22px;height:5px;border-radius:3px;background:rgba(255,255,255,.12)}.pontos i.on{background:var(--amb)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-opt="a">
+<header class="ctl">
+  <h2>Link de indicação no visual do NPS</h2>
+  <div class="grupo">Opção
+    <div class="seg" role="group" aria-label="Opção de desenho">
+      <button type="button" data-opt="a" aria-pressed="true">A · Uma pergunta por tela</button>
+      <button type="button" data-opt="b" aria-pressed="false">B · Passe sempre à vista</button>
+    </div>
+  </div>
+  <div class="grupo">Academia
+    <div class="seg" role="group" aria-label="Academia de exemplo">
+      <button type="button" data-gym="stronix" aria-pressed="true">STRONIX</button>
+      <button type="button" data-gym="vila" aria-pressed="false">Vila Fit (exemplo)</button>
+    </div>
+  </div>
+</header>
+<p class="nota" id="nota"></p>
+<main class="linha" id="linha"></main>
+
+<script>
+const GYMS = {
+  stronix: { nome: 'STRONIX', cor: '#EA5636', txt: '#fff', gente: 'Mariana', amigo: 'Carlos Souza', fone: '(51) 99999-0000',
+    marca: '<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="currentColor"/><path d="M27 12H16.5l-3.5 6.5 14 4.5-3.5 6.5H13" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    mod: ['Musculação', 'Pilates', 'Funcional'] },
+  vila: { nome: 'Vila Fit', cor: '#178F7A', txt: '#fff', gente: 'Renata', amigo: 'Bruno Alves', fone: '(11) 98888-1111',
+    marca: '<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="20" fill="currentColor"/><circle cx="20" cy="23" r="7.5" fill="none" stroke="#fff" stroke-width="3"/><path d="M14 17a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>',
+    mod: ['Spinning', 'Yoga', 'Crossfit'] }
+};
+const ICO = {
+  voltar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  relogio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  gente: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5M16 6.2a3 3 0 0 1 0 5.6M18 14.4c1.6.7 2.5 2.2 2.9 4.1"/></svg>',
+  cadeado: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+};
+const estado = { opt: 'a', gym: 'stronix' };
+
+const topo = (g) => `<div class="topo"><span class="lg">${g.marca}<b>${g.nome}</b></span></div>`;
+const barra = (n, total, comVolta = true) => `<div class="barra">${comVolta ? `<span class="volta">${ICO.voltar}</span>` : '<span></span>'}<div class="segs" style="grid-template-columns:repeat(${total},1fr)">${Array.from({ length: total }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div><span class="conta">${n}/${total}</span></div>`;
+const pontos = (n, total) => `<div class="pontos" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
+const passe = (g, para, grande = false, emitido = false) => `<div class="passe${grande ? ' grande' : ''}"><div class="marca">${g.marca.replace('fill="currentColor"', 'fill="rgba(0,0,0,.18)"')}</div><div class="dados"><div class="k">Passe de visita para</div><div class="v${para ? '' : ' vazio'}">${para || 'quem você vai trazer'}</div>${emitido ? '<span class="emit">EMITIDO</span>' : ''}</div></div>`;
+const botao = (t, off = false) => `<div class="acao"><div class="btn${off ? ' off' : ''}">${t}</div></div>`;
+const iniciais = (n) => n.slice(0, 2).toUpperCase();
+
+function telas(g, opt) {
+  const A = opt === 'a';
+  const cab = (n) => (A ? barra(n, 5, n > 1) : '');
+  const pas = (para) => (A ? '' : passe(g, para));
+  const pts = (n) => (A ? '' : pontos(n, 5));
+  return [
+    ['Tela 1 de 5: CPF', `${topo(g)}${cab(1)}<div class="corpo">
+      <h1 class="t">Traga um amigo.</h1>
+      <p class="sub">Confirme que você é aluno e mande o convite. A equipe chama o seu amigo.</p>
+      ${pas('')}${pts(1)}
+      <div class="fatos"><span>${ICO.relogio}Leva 1 minuto</span><span>${ICO.gente}Só para alunos ativos</span></div>
+      <div class="campo"><label>Seu CPF</label><div class="in foco">000.000.000-00</div><p class="dica">Usamos só para achar o seu cadastro de aluno.</p></div>
+    </div>${botao('Continuar', true)}`],
+    ['Tela 2 de 5: nascimento', `${topo(g)}${cab(2)}<div class="corpo">
+      ${A ? '<p class="np">Passo 2</p>' : ''}${pas('')}${pts(2)}
+      <h2 class="pt">Qual é a sua data de nascimento?</h2>
+      <div class="campo"><div class="in cheio foco">14/03/1991</div></div>
+      <div class="priv">${ICO.cadeado}<span>Usamos o CPF e a data só para conferir o seu cadastro. Eles não aparecem para o seu amigo.</span></div>
+    </div>${botao('Continuar')}`],
+    ['Tela 3 de 5: confirmar', `${topo(g)}${cab(3)}<div class="corpo">
+      <div class="prof"><div class="av"><span>${iniciais(g.gente)}</span></div><div><b>${g.gente}</b><small>Aluna confirmada</small></div></div>
+      ${pas('')}${pts(3)}
+      <h2 class="pt">Tudo certo, ${g.gente}?</h2>
+      <p class="sub">Confira se é você mesma antes de indicar alguém.</p>
+    </div><div class="acao"><div class="botoes"><div class="volta2">Não sou eu</div><div class="btn">Sim, sou eu</div></div></div>`],
+    ['Tela 4 de 5: o amigo', `${topo(g)}${cab(4)}<div class="corpo">
+      <div class="prof" style="margin-top:22px"><div class="av mini"><span>${iniciais(g.gente)}</span></div><div><b style="font-size:16px">${g.gente}</b></div></div>
+      ${pas(g.amigo)}${pts(4)}
+      <h2 class="pt">Quem você quer trazer?</h2>
+      <div class="campo" style="margin-top:16px"><label>Nome do amigo</label><div class="in cheio" style="font-size:22px">${g.amigo}</div></div>
+      <div class="campo" style="margin-top:14px"><label>WhatsApp do amigo</label><div class="in cheio foco" style="font-size:22px">${g.fone}</div></div>
+      <div class="campo" style="margin-top:14px"><label>O que ele quer treinar? (opcional)</label><div class="chips"><span class="on">${g.mod[0]}</span><span>${g.mod[1]}</span><span>${g.mod[2]}</span></div></div>
+    </div>${botao('Enviar convite')}`],
+    ['Tela 5 de 5: enviado', `${topo(g)}<div class="corpo" style="display:flex;flex-direction:column;align-items:center;text-align:center">
+      ${A ? `<div class="selo">${g.marca}</div>` : ''}
+      <h1 class="t" style="margin-top:${A ? 20 : 34}px">Convite enviado.</h1>
+      ${A ? '' : passe(g, g.amigo, true, true)}
+      <p class="sub">A equipe da ${g.nome} vai chamar ${g.amigo.split(' ')[0]} no WhatsApp.</p>
+      <div class="caixa" style="text-align:left;width:100%"><b>Quer indicar mais alguém?</b><p>É só mandar outro nome e WhatsApp.</p></div>
+    </div>${botao('Indicar outro amigo')}`]
+  ];
+}
+
+function desenhar() {
+  const g = GYMS[estado.gym];
+  document.body.dataset.opt = estado.opt;
+  document.getElementById('linha').innerHTML = telas(g, estado.opt).map(([nome, html]) =>
+    `<figure class="cx"><figcaption>${nome}</figcaption><div class="fr" style="--amb:${g.cor};--txt-amb:${g.txt}"><div class="brilho" aria-hidden="true"></div>${html}</div></figure>`).join('');
+  document.getElementById('nota').innerHTML = estado.opt === 'a'
+    ? '<b>Opção A.</b> É o desenho do NPS ao pé da letra: uma pergunta por tela, barra de progresso em segmentos no alto e botão fixo embaixo. A marca da academia aparece no topo e no selo da última tela. Troque a academia acima para ver logo e cor mudando.'
+    : '<b>Opção B.</b> Mesmo visual do NPS, mas o passe de visita fica à vista em todas as telas e vai se preenchendo. É a ideia do link de hoje, no estilo do NPS. A marca da academia está no topo e no canto do passe.';
+  document.querySelectorAll('button[data-opt]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.opt === estado.opt)));
+  document.querySelectorAll('button[data-gym]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gym === estado.gym)));
+}
+document.querySelectorAll('button[data-opt]').forEach((b) => b.addEventListener('click', () => { estado.opt = b.dataset.opt; desenhar(); }));
+document.querySelectorAll('button[data-gym]').forEach((b) => b.addEventListener('click', () => { estado.gym = b.dataset.gym; desenhar(); }));
+desenhar();
+</script>
+</body>
+</html>

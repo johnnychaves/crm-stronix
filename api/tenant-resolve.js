@@ -18,6 +18,7 @@ import { isPasswordResetAction, handlePasswordReset, rateKeyIp, isJsonBody } fro
 import { isNpsAction, handleNps } from './_npsPublico.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
+import { normalizeAccent } from '../src/lib/accentColor.js';
 import { signReferralPass, verifyReferralPass, PASS_TTL_SEC } from './_referralPass.js';
 import { parseIdentifyInput, matchStudent, isEligibleStudent, cpfRateKey } from './_referralIdentify.js';
 
@@ -203,6 +204,10 @@ async function referralInfo(req, res) {
       found: true,
       displayName: tenant.displayName || slug,
       logoUrl: tenant.settings?.logoUrl || null,
+      // O link universal é escuro: usa o logo de fundo escuro, como a pesquisa de NPS, e
+      // o logo geral quando a academia não tem o escuro. A cor de destaque vem da academia.
+      logoDarkUrl: tenant.settings?.logoFundoEscuroUrl || tenant.settings?.logoUrl || null,
+      accentColor: normalizeAccent(tenant.settings?.accentColor),
       referrerFirstName: referrer ? firstNameOf(referrer.name) : null,
       // Ligado, a página sem ref abre o passo a passo do link universal.
       universal: hasModule(tenant, MODULES.INDICACAO_UNIVERSAL),
