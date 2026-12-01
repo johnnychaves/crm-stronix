@@ -57,4 +57,9 @@ describe('ligação', () => {
       expect(readFileSync(f, 'utf8')).toMatch(/<PresencaFaixa /);
     }
   });
+
+  it('a linha da fila tem o selo e a MetaFocoScreen passa o dia', () => {
+    expect(readFileSync('src/components/dailygoal/foco/FocoParts.jsx', 'utf8')).toMatch(/<PresencaSelo lead=\{e\.lead\} hojeDia=\{hojeDia\} \/>/);
+    expect(readFileSync('src/components/dailygoal/foco/MetaFocoScreen.jsx', 'utf8')).toMatch(/<FilaDepois [^>]*hojeDia=/);
+  });
 });
