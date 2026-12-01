@@ -1,0 +1,246 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { isGestor } from '../lib/acesso.js';
+import { faltaParaContinuar, maisVendidos, passosDe, totalDoContrato, valorPorMes } from '../lib/lancarContrato.js';
+import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
+import { plansWithSales } from '../lib/renewal.js';
+import { cn } from '../lib/utils.js';
+import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet.jsx';
+import { Announcer } from '../components/lancar/partesDoModal.jsx';
+import { PassoInicio } from '../components/lancar/PassoInicio.jsx';
+import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
+import { PassoPlano } from '../components/lancar/PassoPlano.jsx';
+import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
+
+// A gaveta de lançar contrato (matrícula e renovação), do Stronix 2.0: abre pela
+// direita, em passos, no desenho do Novo lead. Plano e Início entram aqui; Valor
+// (Tarefa 3), Responsável e Parcelas (Tarefas 3 e 4) e as saídas (Tarefa 5) chegam
+// nas próximas. Ainda não é chamada por nenhuma tela (Tarefa 6).
+//
+// Props: as mesmas do ContractModal, para as telas trocarem um pelo outro sem mexer
+// no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
+// `currentContract`, `renewedFromId`, `onClose` e, nas próximas tarefas, `db`,
+// `usersList` e `onDone({ stale })`. Plano e contratos vêm de useGeneralConfig.
+const PASSOS_PRONTOS = ['plano', 'inicio']; // as Tarefas 3 e 4 acrescentam valor, responsavel e parcelas
+const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.' };
+const AVISO_SEM_VALOR = 'Configure o valor na próxima etapa.';
+
+// O estado único da gaveta. Os campos de valor, responsável e parcelas ainda não têm
+// passo: ficam aqui para as próximas tarefas só ligarem a tela.
+const ESTADO_INICIAL = {
+  planoId: '',
+  inicioModo: null, // null = o padrão (emendar, se houver o que emendar; senão hoje)
+  inicioData: null, // null = o padrão do campo "Outra data"
+  descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
+  responsavelId: null, motivoTroca: '',
+  parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: {} },
+};
+
+const BTN_PRIMARIO =
+  'h-11 px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[.98] '
+  + 'bg-brand-600 text-white hover:bg-brand-700 shadow-[0_10px_24px_-8px_rgba(43,89,255,.7)] '
+  + 'focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background '
+  + 'disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed';
+
+function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContract = null, renewedFromId = null, onClose }) {
+  const { planos, contratos, modalities } = useGeneralConfig();
+  const isRenewal = mode === 'renovacao';
+  const gestor = isGestor(appUser);
+  const passos = passosDe({ mode, gestor }).filter((p) => PASSOS_PRONTOS.includes(p));
+
+  const [est, setEst] = useState(ESTADO_INICIAL);
+  const set = (patch) => setEst((e) => ({ ...e, ...patch }));
+  const [aberto, setAberto] = useState('plano');
+  const [feitos, setFeitos] = useState({});
+  const [askDiscard, setAskDiscard] = useState(false);
+
+  // Só planos ativos entram; os inativos seguem no histórico de contratos.
+  const ativos = useMemo(
+    () => plansWithSales((planos || []).filter((p) => p.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)), contratos),
+    [planos, contratos]
+  );
+  const top = useMemo(() => maisVendidos(planos, contratos), [planos, contratos]);
+  const plano = ativos.find((p) => p.id === est.planoId) || null;
+
+  const agora = new Date();
+  const inicio = inicioDoLancamento({
+    lead, mode, currentContract, renewedFromId, contratos, plan: plano,
+    modo: est.inicioModo, dataCustom: est.inicioData, appUser, agora,
+  });
+  const total = totalDoContrato({ valorPlano: Number(plano?.value) || 0 });
+
+  // ---- onde está cada passo e o que falta ----
+  const estadoDe = (id) => (id === aberto ? 'aberto' : feitos[id] ? 'feito' : 'espera');
+  const ultimoPronto = aberto === passos[passos.length - 1];
+  const falta = aberto
+    ? faltaParaContinuar({
+      passo: aberto,
+      estado: { plano, inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.') },
+    })
+    : null;
+  // Sem o passo seguinte construído, o Continuar do último fica desligado.
+  const bloqueio = falta || (ultimoPronto ? AVISO_SEM_VALOR : null);
+  const avancar = () => {
+    if (bloqueio) return;
+    const agoraFeitos = { ...feitos, [aberto]: true };
+    setFeitos(agoraFeitos);
+    setAberto(passos.find((p) => !agoraFeitos[p]) ?? null);
+  };
+  const resumoDe = (id) => (id === 'plano' ? plano?.name : fmtDate(inicio.startsAt));
+
+  // ---- foco: o campo de busca ao abrir, o cabeçalho do passo a cada troca ----
+  const inputRef = useRef(null);
+  const ignorarFocoRef = useRef(false);
+  const controleLista = useRef({ aberta: false, fechar: () => {} });
+  const corpoRef = useRef(null);
+  const abertoAnterior = useRef(aberto);
+  useEffect(() => {
+    if (abertoAnterior.current === aberto) return;
+    abertoAnterior.current = aberto;
+    corpoRef.current?.querySelector('[data-passo-cabecalho]')?.focus();
+  }, [aberto]);
+
+  // ---- fechar: com plano escolhido pede confirmação ----
+  const lastFocus = useRef(null);
+  const dirty = Boolean(est.planoId);
+  const dismissDiscard = () => {
+    setAskDiscard(false);
+    // O foco volta para onde estava, senão ele se perde com o aviso que some.
+    setTimeout(() => lastFocus.current?.focus?.(), 0);
+  };
+  const requestClose = () => {
+    if (askDiscard) { dismissDiscard(); return; }
+    if (!dirty) { onClose && onClose(); return; }
+    lastFocus.current = document.activeElement;
+    setAskDiscard(true);
+  };
+  // Com a lista de planos aberta, Esc e clique no fundo só a fecham.
+  const soFechaLista = (e) => {
+    if (askDiscard || !controleLista.current.aberta) return;
+    e.preventDefault();
+    controleLista.current.fechar();
+  };
+
+  const headerSub = isRenewal && lead?.currentContractId
+    ? `Contrato atual: ${lead?.currentPlanName || 'Contrato'}${inicio.refEnd ? `, ${inicio.refDaysLeft != null && inicio.refDaysLeft < 0 ? 'venceu' : 'vence'} em ${fmtDate(inicio.refEnd)}` : ''}`
+    : null;
+  const anuncio = aberto === 'inicio' && inicio.startStatus.text !== falta ? inicio.startStatus.text : '';
+  const textoRodape = bloqueio || 'Continue para o próximo passo.';
+
+  return (
+    <Sheet open onOpenChange={(o) => { if (!o) requestClose(); }}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          ignorarFocoRef.current = true;
+          inputRef.current?.focus();
+          ignorarFocoRef.current = false;
+        }}
+        onEscapeKeyDown={soFechaLista}
+        onInteractOutside={soFechaLista}
+        overlayClassName="z-[130] bg-ink-950/35"
+        className="z-[130] w-full gap-0 border-border bg-white p-0 shadow-[0_0_60px_-20px_rgba(8,13,34,.55)] data-[state=open]:duration-300 dark:bg-ink-900 sm:max-w-[520px]"
+      >
+        <div inert={askDiscard} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex items-start justify-between gap-3 px-7 pt-6">
+            <div className="min-w-0">
+              <SheetTitle className="font-display text-[24px] font-bold leading-tight tracking-tight">{isRenewal ? 'Renovação' : 'Nova matrícula'}</SheetTitle>
+              <SheetDescription className="mt-1 text-[13.5px] leading-snug text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-foreground">{lead?.name || 'Cliente'}</span>
+                {headerSub && <span className="num block">{headerSub}</span>}
+              </SheetDescription>
+            </div>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label="Fechar"
+              className="-mr-2 grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/[0.06] dark:hover:text-white focus-visible:outline-none focus-visible:anel-foco"
+            ><X size={18} /></button>
+          </div>
+
+          <div ref={corpoRef} className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-7 pb-4 pt-6">
+            {passos.map((id, i) => {
+              const estado = estadoDe(id);
+              const continuar = (
+                <div className="mt-4 flex justify-end">
+                  <button type="button" disabled={Boolean(bloqueio)} onClick={avancar} className={BTN_PRIMARIO}>Continuar</button>
+                </div>
+              );
+              return (
+                <PassoLinha
+                  key={id}
+                  n={i + 1}
+                  titulo={TITULOS[id]}
+                  dica={id === 'inicio' && inicio.endsAt ? `${DICAS.inicio} Termina em ${fmtDate(inicio.endsAt)}.` : DICAS[id]}
+                  estado={estado}
+                  resumo={estado === 'feito' ? resumoDe(id) : ''}
+                  onEditar={() => setAberto(id)}
+                  ultimo={i === passos.length - 1}
+                >
+                  {id === 'plano' && (
+                    <PassoPlano
+                      ativos={ativos}
+                      top={top}
+                      plano={plano}
+                      modalities={modalities}
+                      inputRef={inputRef}
+                      ignorarFocoRef={ignorarFocoRef}
+                      controleRef={controleLista}
+                      onEscolher={(planoId) => set({ planoId })}
+                    />
+                  )}
+                  {id === 'inicio' && (
+                    <PassoInicio
+                      inicio={inicio}
+                      hoje={agora}
+                      onModo={(inicioModo) => set({ inicioModo })}
+                      onData={(inicioData) => set({ inicioData })}
+                    />
+                  )}
+                  {continuar}
+                </PassoLinha>
+              );
+            })}
+          </div>
+
+          <Announcer text={anuncio} />
+          <ResumoRodape
+            total={total}
+            porMes={valorPorMes({ total, meses: inicio.planMonths })}
+            semPlano={!plano}
+            texto={textoRodape}
+            tom={bloqueio ? 'falta' : 'ok'}
+          />
+        </div>
+
+        {askDiscard && (
+          <div
+            role="alertdialog"
+            aria-labelledby="lancar-descartar-titulo"
+            aria-describedby="lancar-descartar-texto"
+            className="absolute inset-0 z-30 grid place-items-center bg-white/85 px-7 backdrop-blur-[2px] dark:bg-ink-900/85"
+          >
+            <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800">
+              <h3 id="lancar-descartar-titulo" className="font-display text-[18px] font-bold tracking-tight">Descartar este lançamento?</h3>
+              <p id="lancar-descartar-texto" className="mt-1 text-[13.5px] text-slate-500 dark:text-slate-400">O que você já escolheu vai ser perdido.</p>
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <button type="button" autoFocus onClick={dismissDiscard} className={cn(BTN_PRIMARIO, 'h-10 px-4')}>Continuar lançando</button>
+                <button
+                  type="button"
+                  onClick={() => onClose && onClose()}
+                  className="h-10 rounded-xl px-4 text-[13.5px] font-semibold text-rose-600 transition hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-400 dark:hover:bg-rose-500/10"
+                >Descartar</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export { LancarContratoGaveta };
