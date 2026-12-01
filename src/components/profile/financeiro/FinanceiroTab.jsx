@@ -218,8 +218,8 @@ export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appU
   const janelas = (
     <>
       {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
-      {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulos={titulos} />}
-      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} />}
+      {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulo={comNomeNaTela(aberto)} titulos={titulos} />}
+      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} titulo={comNomeNaTela(aberto)} />}
       {acao?.tipo === 'trocar' && aberto && <TrocarVencimentoModal {...props} agora={agora} />}
       {acao?.tipo === 'renegociar' && aberto && (
         <RenegociarModal {...base} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />

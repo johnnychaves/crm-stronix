@@ -191,6 +191,22 @@ describe('ações da aba Financeiro', () => {
     expect(itens()).toEqual(['Trocar vencimento']);
   });
 
+  it('o Ver recebimento e o Cancelar parcela da avulsa mostram a descrição, e não "Avulsa"', async () => {
+    const paga = { id: 'a2', contratoId: null, ordem: 1, rotulo: 'Avulsa', descricao: 'Camiseta', valorCentavos: 5000, vencimento: '2026-11-20', status: 'pago', recebimento: { valorCentavos: 5000, forma: 'Pix', data: '2026-11-20', porNome: 'Bia' } };
+    const avulsa = { id: 'a1', contratoId: null, ordem: 1, rotulo: 'Avulsa', descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-12-01', status: 'aberto' };
+    await montar(gestor, [paga, avulsa]);
+    await clicar(botao('Ver recebimento da parcela Camiseta'));
+    expect(dialogo().textContent).toContain('Camiseta');
+    expect(dialogo().textContent).not.toContain('Avulsa');
+    await clicar(botao('Fechar', dialogo()));
+    await esperar();
+    await abrirMenu('Reavaliação física');
+    await clicar(item('Cancelar parcela'));
+    await esperar();
+    expect(dialogo().textContent).toContain('Reavaliação física');
+    expect(dialogo().textContent).not.toContain('Avulsa');
+  });
+
   it('Nova cobrança abre a janela com o cliente da ficha e devolve o foco ao botão', async () => {
     await montar(consultor);
     await clicar(botao('Nova cobrança'));

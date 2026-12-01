@@ -109,8 +109,10 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
           vencimento: recebimento.vencimentoRestante,
           status: STATUS_TITULO.ABERTO,
           restanteDe: linha.id,
-          criadoPorId: appUser?.id ?? null,
-          criadoPorNome: appUser?.name ?? null,
+          // A avulsa vencida avisa quem a criou (criadoPorId), então o restante
+          // dela continua com essa pessoa; o do contrato fica com quem recebeu.
+          criadoPorId: (atual.contratoId ? appUser?.id : atual.criadoPorId ?? appUser?.id) ?? null,
+          criadoPorNome: (atual.contratoId ? appUser?.name : atual.criadoPorNome ?? appUser?.name) ?? null,
           criadoEm: serverTimestamp(),
           // A avulsa não tem contrato, e a regra exige a descrição sem contrato.
           ...(atual.descricao ? { descricao: atual.descricao } : {}),

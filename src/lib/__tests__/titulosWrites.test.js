@@ -412,6 +412,13 @@ describe('receber a avulsa', () => {
     expect(m.store.get(T(restanteId))).toMatchObject({ contratoId: null, rotulo: 'Restante', descricao: 'Reavaliação física', valorCentavos: 2900 });
     expect(escritasEm('stronix_interactions')[0].data.text).toBe('Reavaliação física recebida: R$ 40,00 no Pix. Ficou um restante de R$ 29,00, vencendo em 10/12/2026.');
   });
+
+  it('o restante da avulsa fica com quem criou a cobrança, para o aviso de vencida seguir com ela', async () => {
+    m.store.set(T('a1'), { ...avulsa, criadoPorId: 'ana', criadoPorNome: 'Ana' });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'a1' }, recebimento: pix(4000, { vencimentoRestante: '2026-12-10' }) });
+    const restanteId = m.store.get(T('a1')).recebimento.restanteId;
+    expect(m.store.get(T(restanteId))).toMatchObject({ criadoPorId: 'ana', criadoPorNome: 'Ana' });
+  });
 });
 
 describe('commitContractPatch com as parcelas', () => {

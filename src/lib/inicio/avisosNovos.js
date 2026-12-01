@@ -63,7 +63,9 @@ const diaSeguinte = (iso) => {
   return new Date(y, m - 1, d + 1);
 };
 
-export function parcelasVencidas({ titulos, contratos, appUser, hoje }) {
+// `nomesDosLeads` ({ leadId: nome }) dá o nome da avulsa, que não tem contrato;
+// o título não guarda o nome (a regra não aceita), e sem ele fica 'Cliente'.
+export function parcelasVencidas({ titulos, contratos, appUser, hoje, nomesDosLeads = {} }) {
   if (!appUser?.id || isProfessor(appUser)) return [];
   const gestor = isGestor(appUser);
   const porId = new Map((contratos || []).map((c) => [c.id, c]));
@@ -77,7 +79,7 @@ export function parcelasVencidas({ titulos, contratos, appUser, hoje }) {
         id: idParcela(t.id),
         tituloId: t.id,
         leadId: t.leadId,
-        nome: c?.leadName || 'Cliente',
+        nome: (t.contratoId ? c?.leadName : nomesDosLeads[t.leadId]) || 'Cliente',
         rotulo: t.contratoId ? t.rotulo : t.descricao || t.rotulo,
         valorCentavos: t.valorCentavos,
         vencimento: t.vencimento,

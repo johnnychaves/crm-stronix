@@ -7,6 +7,8 @@
 //     parcela paga ou cancelada sai da consulta e some do aviso.
 //   - As metas do mês e os títulos pagos (só com meta de receita) são as
 //     leituras das Metas da academia.
+//   - O nome do cliente da cobrança avulsa vencida: os leads por id, em lotes
+//     de 30, só das avulsas que a pessoa vê (useNomesDosLeads).
 //   - O aniversário: os leads com o birthMonthDay de hoje, uma leitura por dia
 //     na abertura (getDocs), presa ao portão, um where de um campo. Cliente
 //     ativo, carteira e turma são conta do navegador (avisosNovos.js).
@@ -27,6 +29,7 @@ import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
 import { useNiveisDaAcademia } from './useNiveisDaAcademia.js';
+import { useNomesDosLeads } from './useNomesDosLeads.js';
 
 const NADA = Object.freeze([]);
 
@@ -113,10 +116,19 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
       .map((a) => ({ ...a, href: hrefFor(tenantId, 'settings', { sub: 'catraca' }) }))
     : NADA), [ligado, ehGestor, integracaoCatraca, appUser, agoraCatraca, tenantId]);
 
+  // As avulsas vencidas que esta pessoa vê: o nome vem do lead, lido por id.
+  const idsDasAvulsas = useMemo(() => {
+    if (!ligado) return NADA;
+    const avulsas = new Set(vencidos.filter((t) => !t.contratoId).map((t) => t.id));
+    return parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje })
+      .filter((p) => avulsas.has(p.tituloId)).map((p) => p.leadId);
+  }, [ligado, vencidos, contratos, appUser, hoje]);
+  const nomesDosLeads = useNomesDosLeads({ db, ids: idsDasAvulsas, active: ativo });
+
   const parcelas = useMemo(() => (ligado
-    ? parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje })
+    ? parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje, nomesDosLeads })
       .map((p) => ({ ...p, href: hrefFor(tenantId, 'ficha', { leadId: p.leadId, sub: 'financeiro' }) }))
-    : NADA), [ligado, vencidos, contratos, appUser, hoje, tenantId]);
+    : NADA), [ligado, vencidos, contratos, appUser, hoje, tenantId, nomesDosLeads]);
 
   const metasOk = useMemo(() => {
     if (!ligado || !metas?.length || (precisaPagos && pagos == null)) return NADA;
