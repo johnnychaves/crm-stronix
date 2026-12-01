@@ -11,7 +11,7 @@ import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta } from './_catrac
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { generateCatracaKey } from './_catracaKey.js';
 import { lerConfigDaCatraca } from '../src/lib/catracaIntegration.js';
-import { PATHS, LIMITES, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder, tenantRef } from './_catracaBase.js';
+import { PATHS, LIMITES, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder, somarContagens, tenantRef } from './_catracaBase.js';
 
 const GESTOR = new Set(['catraca-generate', 'catraca-revoke', 'catraca-config', 'catraca-vincular']);
 
@@ -160,17 +160,6 @@ async function handleRotulos(req, res) {
   } catch (e) {
     throw scrubbedError('catraca-rotulos', e);
   }
-}
-
-// As contagens do dia, na tela de Conexões. Ficam em
-// integrations.catraca.contagens.<AAAA-MM-DD>, somadas com FieldValue.increment.
-// Cada dia ocupa umas dezenas de bytes, e o documento da academia aguenta anos.
-async function somarContagens(tenantId, porDia) {
-  const dias = Object.keys(porDia);
-  if (dias.length === 0) return;
-  const somar = admin.firestore.FieldValue.increment;
-  const contagens = Object.fromEntries(dias.map((d) => [d, Object.fromEntries(Object.entries(porDia[d]).map(([campo, n]) => [campo, somar(n)]))]));
-  await tenantRef(tenantId).set({ integrations: { catraca: { contagens } } }, { merge: true });
 }
 
 // Grava as passagens de um aluno numa transação: o dia (ou os dias) de presença
