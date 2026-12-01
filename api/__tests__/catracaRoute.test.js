@@ -97,3 +97,48 @@ describe('autenticação pela chave', () => {
     expect(r.status).toBe(400);
   });
 });
+
+describe('catraca-status', () => {
+  const sinal = (extra = {}) => ({ versao: '0.1.0', ultimaPassagem: '2026-11-30T14:55:00.000Z', naoEntendidas: 2, formatoMudou: false, ...extra });
+
+  it('grava o sinal do programa e devolve a chave da foto facial', async () => {
+    const r = await chamar('catraca-status', sinal());
+    expect(r).toEqual({ status: 200, corpo: { ok: true, usarFotoFacial: true } });
+    const c = ctx.banco.ler('tenants/acad').integrations.catraca;
+    expect(c).toMatchObject({ version: '0.1.0', unparsed: 2, formatChanged: false, keyHash });
+    expect(c.lastSeenAt).toBeInstanceOf(Date);
+    expect(c.lastPassAt).toEqual(new Date('2026-11-30T14:55:00.000Z'));
+  });
+
+  it('sem última passagem, não apaga a que já estava', async () => {
+    await chamar('catraca-status', sinal());
+    await chamar('catraca-status', sinal({ ultimaPassagem: null }));
+    expect(ctx.banco.ler('tenants/acad').integrations.catraca.lastPassAt).toEqual(new Date('2026-11-30T14:55:00.000Z'));
+  });
+
+  it('formatoMudou verdadeiro fica gravado, e passagem no futuro é ignorada', async () => {
+    await chamar('catraca-status', sinal({ formatoMudou: true, ultimaPassagem: '2030-01-01T00:00:00.000Z' }));
+    const c = ctx.banco.ler('tenants/acad').integrations.catraca;
+    expect(c.formatChanged).toBe(true);
+    expect(c.lastPassAt).toBeUndefined();
+  });
+
+  it('devolve usarFotoFacial falso quando a academia desligou', async () => {
+    ctx.banco.semear('tenants/acad', tenant({ integrations: { catraca: { keyHash, revokedAt: null, usarFotoFacial: false } } }));
+    expect((await chamar('catraca-status', sinal())).corpo.usarFotoFacial).toBe(false);
+  });
+
+  it('versão e contagem fora do formato viram valores seguros', async () => {
+    await chamar('catraca-status', { versao: 12, naoEntendidas: -3 });
+    const c = ctx.banco.ler('tenants/acad').integrations.catraca;
+    expect(c.version).toBeNull();
+    expect(c.unparsed).toBe(0);
+  });
+
+  it('conta no limite por academia e responde 429 quando estoura', async () => {
+    await chamar('catraca-status', sinal());
+    expect(ctx.limite.chamadas).toContain('catraca-status:acad');
+    ctx.limite.ok = false;
+    expect((await chamar('catraca-status', sinal())).status).toBe(429);
+  });
+});
