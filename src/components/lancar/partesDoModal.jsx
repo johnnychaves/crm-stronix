@@ -43,9 +43,9 @@ export function StartStatus({ tone, text }) {
       data-slot="start-status"
       data-tone={tone}
       aria-hidden="true"
-      className={cn('mt-2.5 flex min-h-[79px] @max-md:min-h-[98px] items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] leading-[1.45]', STATUS_TONE[tone])}
+      className={cn('mt-2.5 flex min-h-[79px] @max-md:min-h-[98px] items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] leading-[1.45]', STATUS_TONE[tone])}
     >
-      <Icon size={16} className="flex-none" />
+      <Icon size={16} className="mt-0.5 flex-none" />
       <p className="min-w-0 text-pretty">{text}</p>
     </div>
   );

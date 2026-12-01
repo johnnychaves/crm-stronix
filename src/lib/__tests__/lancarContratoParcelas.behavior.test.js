@@ -156,6 +156,20 @@ describe('o passo Parcelas', () => {
     expect(document.body.textContent).toContain('Soma dos títulos: R$ 1.000,00');
   });
 
+  it('cada linha mostra rótulo e valor, e a frase do recebimento aparece uma vez só', async () => {
+    await montar();
+    await irAParcelas('Limitado');
+    await clicar(jeito('Entrada + parcelado'));
+    await digitar(document.body.querySelector('input[aria-label="Valor da entrada"]'), '25000');
+    const textos = linhas().map((l) => l.textContent);
+    expect(textos[0]).toContain('Entrada');
+    expect(textos[0]).toContain('R$ 250,00');
+    expect(textos[1]).toContain('1 de 2');
+    expect(textos[2]).toContain('2 de 2');
+    expect(document.body.textContent).not.toContain('Aqui só se organiza');
+    expect(document.body.textContent.split('O recebimento é a tela seguinte.')).toHaveLength(2);
+  });
+
   it('entrada igual ou maior que o total é recusada com a frase do problema', async () => {
     await montar();
     await irAParcelas('Limitado');

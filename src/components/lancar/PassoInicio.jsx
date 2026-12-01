@@ -44,9 +44,9 @@ export function PassoInicio({ inicio, hoje, onModo, onData }) {
           <StartCard key={o.id} option={o} on={o.id === modo} tabStop={o.id === tabStopId(ids, modo)} tight={opcoes.length === 3} onPick={escolher} />
         ))}
       </div>
-      {/* A linha da data fica reservada: trocar de opção não empurra a faixa de vigência. */}
-      <div className="mt-2.5 flex h-10 items-center">
-        {modo === 'outra' && (
+      {/* O campo de data só existe em "Outra data"; a faixa de vigência reserva a altura, então o passo não pula. */}
+      {modo === 'outra' && (
+        <div className="mt-2.5">
           <input
             type="date"
             ref={dateRef}
@@ -55,8 +55,8 @@ export function PassoInicio({ inicio, hoje, onModo, onData }) {
             onChange={(e) => { onData(e.target.value); onModo('outra'); }}
             className="num h-10 rounded-lg border border-border bg-white px-3 text-[13.5px] outline-none transition focus-visible:anel-foco dark:bg-white/[0.03] dark:[color-scheme:dark]"
           />
-        )}
-      </div>
+        </div>
+      )}
       <StartStatus tone={startStatus.tone} text={startStatus.text} />
     </div>
   );

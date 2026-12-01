@@ -35,12 +35,11 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
   const erroId = `${id}-erro`;
   return (
     <div data-slot="parcelas-passo" className="@container flex flex-col gap-3.5">
-      <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Aqui só se organiza o valor em títulos. O recebimento é a tela seguinte.</p>
       <div
         role="radiogroup"
         aria-label="Como o cliente vai pagar"
         onKeyDown={radioKeyDown(ids, onJeito)}
-        className={cn('grid gap-2', opcoes.length === 3 ? 'grid-cols-3' : opcoes.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}
+        className={cn('grid gap-2', opcoes.length === 3 ? 'grid-cols-1 @md:grid-cols-3' : opcoes.length === 2 ? 'grid-cols-1 @sm:grid-cols-2' : 'grid-cols-1')}
       >
         {opcoes.map((o) => (
           <button
@@ -105,11 +104,11 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
 
       {parc.parcelas.length > 0 && (
         <div className="recebe-entra">
-          <div className="divide-y divide-border rounded-xl border border-border">
+          <div className="@container divide-y divide-border rounded-xl border border-border">
             {parc.parcelas.map((p, i) => (
-              <div key={i} data-slot="parcela-linha" data-editada={p.editada ? '' : undefined} className={cn('grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2', p.editada && 'bg-amber-50/70 dark:bg-amber-500/[0.07]')}>
-                <span data-slot="parcela-rotulo" className="min-w-0 truncate text-[13.5px] font-semibold">{p.rotulo}</span>
-                <label className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400">
+              <div key={i} data-slot="parcela-linha" data-editada={p.editada ? '' : undefined} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3.5 py-2 @md:grid-cols-[6rem_minmax(0,1fr)_7.5rem]', p.editada && 'bg-amber-50/70 dark:bg-amber-500/[0.07]')}>
+                <span data-slot="parcela-rotulo" className="order-1 whitespace-nowrap text-[13.5px] font-semibold">{p.rotulo}</span>
+                <label className="order-3 col-span-2 flex items-center gap-1.5 text-[12px] @md:order-2 @md:col-span-1 text-slate-500 dark:text-slate-400">
                   vence
                   <input
                     type="date"
@@ -120,7 +119,7 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
                     className={cn('num h-9 rounded-lg border bg-white px-2 text-[13px] text-foreground outline-none focus-visible:anel-foco dark:bg-white/[0.03] dark:[color-scheme:dark]', p.editada ? 'border-amber-400 dark:border-amber-500/60' : 'border-border')}
                   />
                 </label>
-                <span data-slot="parcela-valor" className="num text-right text-[14px] font-bold">{fmtBRL(p.valorCentavos / 100)}</span>
+                <span data-slot="parcela-valor" className="num order-2 whitespace-nowrap text-right text-[14px] font-bold tabular-nums @md:order-3">{fmtBRL(p.valorCentavos / 100)}</span>
               </div>
             ))}
           </div>
