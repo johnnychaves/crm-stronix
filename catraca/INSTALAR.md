@@ -64,6 +64,7 @@ Se o programa cair de vez (queda de energia, por exemplo), a trava velha é troc
 - Na tela da catraca no Stronilead, a situação passa a "Conectada" em até 5 minutos.
 - O `C:\Stronilead\catraca\catraca.log` mostra o que o programa fez, sem nomes.
 - `.\stronilead-catraca.exe --versao` mostra a versão.
+- Logo depois do primeiro envio de vínculos, as fotos começam a aparecer nas fichas, aos poucos (no máximo 60 por ciclo de 30 segundos). A tela da catraca mostra quantas foram gravadas no dia.
 
 ## Recuperar dias
 
