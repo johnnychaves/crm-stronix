@@ -12,6 +12,7 @@ import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
 import { usePresencasDoAluno } from '../hooks/usePresencasDoAluno.js';
 import { FaltaBanner } from '../components/profile/FaltaBanner.jsx';
 import { PresencasTab } from '../components/profile/PresencasTab.jsx';
+import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
 import { faixaDe } from '../lib/faltosos/fichaPresencas.js';
 import { hojeEmBrasilia, situacaoDoTitulo } from '../lib/financeiro/titulos.js';
 import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
@@ -1379,9 +1380,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                     <TrendingUp size={11} aria-hidden="true" /> Upgrade · {upgradeStage.name}
                   </span>
                 )}
-                <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
-                  {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
-                </span>
+                {/* Com o Stronix 2.0, o cliente perde a dica que repetia o estado e
+                    ganha a pílula do risco de abandono, quando há risco. */}
+                {presencasOn ? (
+                  <RiscoPilula risco={lead.risco} onClick={goToPresencas} />
+                ) : (
+                  <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
+                    {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
+                  </span>
+                )}
               </div>
               {/* nome. Editar o cadastro é pela aba Cadastro. */}
               <div className="flex items-center flex-wrap gap-2 gap-y-1">

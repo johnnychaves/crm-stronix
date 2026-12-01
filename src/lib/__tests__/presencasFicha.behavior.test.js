@@ -154,6 +154,43 @@ describe('a faixa "Sem vir"', () => {
   });
 });
 
+const RISCO_ALTO = {
+  nivel: 'alto', tipo: 'queda', motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.',
+  antes: 6, agora: 2, queda: 66, semanas: [3, 3, 2, 4, 2, 0], desde: '2026-11-28', calculadoEm: '2026-11-30',
+};
+const pilula = () => document.querySelector('[data-slot="risco-pilula"]');
+
+describe('a pílula do risco no cabeçalho', () => {
+  it('no cliente com risco entra no lugar da dica, com as 6 barrinhas e o motivo', async () => {
+    fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
+    await montar({ lead: { ...ALUNO, risco: RISCO_ALTO } });
+    const p = pilula();
+    expect(p.tagName).toBe('BUTTON');
+    expect(p.textContent).toBe('Risco alto · −66%');
+    expect(p.getAttribute('title')).toBe(RISCO_ALTO.motivo);
+    expect(p.getAttribute('aria-label')).toContain(RISCO_ALTO.motivo);
+    expect(p.querySelectorAll('[aria-hidden="true"] i')).toHaveLength(6);
+    await act(async () => { p.click(); });
+    expect(onTab).toHaveBeenCalledWith('presencas');
+  });
+
+  it('no aluno novo diz "aluno novo"', async () => {
+    await montar({ lead: { ...ALUNO, risco: { ...RISCO_ALTO, nivel: 'medio', tipo: 'novo', queda: null, antes: null } } });
+    expect(pilula().textContent).toBe('Risco médio · aluno novo');
+    expect(pilula().className).toContain('amber');
+  });
+
+  it('cliente sem risco fica sem pílula e sem a dica do estado', async () => {
+    await montar();
+    expect(pilula()).toBeNull();
+  });
+
+  it('sem o Stronix 2.0 não há pílula', async () => {
+    await montar({ lead: { ...ALUNO, risco: RISCO_ALTO }, appUser: { ...CONSULTOR, tenantModules: [] } });
+    expect(pilula()).toBeNull();
+  });
+});
+
 describe('a aba Presenças', () => {
   it('lê três meses pelo id e desenha o calendário com o resumo', async () => {
     await montar({ tab: 'presencas' });
