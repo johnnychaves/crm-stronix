@@ -17,6 +17,7 @@ import { carregarEstado, salvarEstado } from './estado.js';
 import { gravarFila, juntarPassagens, lerFila } from './fila.js';
 import { hashDoCpf, hashDoNome } from './vinculo.js';
 import { esperaDepois } from './api.js';
+import { FOTOS_MS, LOTE_FOTOS, MAX_LOTES_POR_CICLO, ORCAMENTO_FOTOS_MS, esquecerFaciais, fotosParaEnviar } from './fotos.js';
 import { VERSAO } from './versao.js';
 
 export const LOTE_PASSAGENS = 500;
@@ -39,10 +40,15 @@ export const limparNome = (nome) => String(nome ?? '')
 
 const marcaDaChave = (chave) => createHash('sha256').update(chave).digest('hex').slice(0, 16);
 
-export function criarAgente({ config, pasta, api, lerClientes, agora = () => new Date(), log = () => {} }) {
+export function criarAgente({
+  config, pasta, api, lerClientes, lerFotos = null, agora = () => new Date(), log = () => {},
+}) {
   const caminhos = { estado: join(pasta, 'estado.json'), fila: join(pasta, 'fila.jsonl') };
   const espera = { ate: 0, tentativas: 0 };
   let statusEm = 0;
+  let fotosEm = 0;
+  let rodadaDeFotos = false; // aberta enquanto houver foto por enviar
+  const fotosFalharam = new Set(); // as que falharam nesta rodada: só na próxima
   let bancoFalhouEm = 0;
   let rotulosAte = 0;
   const erroLido = new Set();
@@ -174,7 +180,13 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     const { vinculados = [], semVinculo = [], conflitos = [] } = r.corpo;
     log(`vínculos: ${vinculados.length} ligados, ${semVinculo.length} sem vínculo, ${conflitos.length} em conflito`);
     // Os vínculos já valem: os nomes vão à parte e, se falharem, não os reenviam.
-    return { ...estado, vinculosEm: hoje, chaveMarca: marca, vinculados, semVinculo, rotulosEm: semVinculo.length ? null : hoje };
+    // Com a chave nova, as fotos recomeçam do zero (o servidor pula as iguais
+    // pelo endereço, então nada é baixado de novo à toa).
+    const trocouChave = Boolean(estado.chaveMarca) && estado.chaveMarca !== marca;
+    return {
+      ...estado, vinculosEm: hoje, chaveMarca: marca, vinculados, semVinculo, rotulosEm: semVinculo.length ? null : hoje,
+      fotos: trocouChave ? {} : estado.fotos,
+    };
   }
 
   // Manda o nome de quem ficou sem vínculo, uma vez por dia de vínculos. A falha
@@ -242,7 +254,76 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
       log(`sinal de vida recusado (${r.tipo}, ${r.status})`);
       return estado;
     }
-    return { ...estado, usarFotoFacial: r.corpo.usarFotoFacial !== false };
+    const usarFotoFacial = r.corpo.usarFotoFacial !== false;
+    if (usarFotoFacial === estado.usarFotoFacial) return estado;
+    // A chave mudou: as faciais já enviadas voltam a ser avaliadas (desligada,
+    // a de perfil passa na frente quando existir; ligada, as faciais voltam).
+    fotosEm = 0;
+    rodadaDeFotos = false;
+    fotosFalharam.clear();
+    return { ...estado, usarFotoFacial, fotos: esquecerFaciais(estado.fotos) };
+  }
+
+  // A cada 30 minutos abre uma rodada com as fotos de quem está ligado e mudou.
+  // Cada ciclo manda no máximo 6 lotes de 10 (ou 60 s), sem pausa, para não
+  // atrasar o sinal de vida nem as passagens; o resto segue no ciclo seguinte,
+  // porque o que já foi enviado fica em estado.fotos. A espera de 30 minutos só
+  // começa quando a rodada esvazia. O que falhou no download só volta na rodada
+  // seguinte.
+  async function enviarFotos(estado) {
+    if (!lerFotos || !estado.vinculosEm || !estado.vinculados.length || emEspera()) return estado;
+    const inicio = agora().getTime();
+    if (!rodadaDeFotos) {
+      if (inicio - fotosEm < FOTOS_MS) return estado;
+      rodadaDeFotos = true;
+      fotosFalharam.clear();
+    }
+    let fotos;
+    try {
+      fotos = lerFotos();
+    } catch (e) {
+      log(`não deu para ler as fotos no banco da Next Fit (${e.code || e.message})`);
+      rodadaDeFotos = false;
+      fotosEm = inicio;
+      return estado;
+    }
+    const lista = fotosParaEnviar({ fotos, vinculados: estado.vinculados, enviadas: estado.fotos, usarFotoFacial: estado.usarFotoFacial })
+      .filter((f) => !fotosFalharam.has(f.idCliente));
+    const enviadas = { ...estado.fotos };
+    let gravadas = 0;
+    let parou = false;
+    let i = 0;
+    for (let lotes = 0; i < lista.length && lotes < MAX_LOTES_POR_CICLO && agora().getTime() - inicio < ORCAMENTO_FOTOS_MS; i += LOTE_FOTOS, lotes += 1) {
+      const lote = lista.slice(i, i + LOTE_FOTOS);
+      const r = await api('catraca-fotos', { fotos: lote });
+      if (!r.ok) {
+        if (r.tipo === 'pedido') {
+          lote.forEach((f) => fotosFalharam.add(f.idCliente));
+          continue;
+        }
+        falhou(r);
+        parou = true;
+        break;
+      }
+      const porId = new Map(lote.map((f) => [f.idCliente, f]));
+      const respondidos = new Set();
+      for (const res of r.corpo.resultados || []) {
+        if (!porId.has(res.idCliente)) continue;
+        respondidos.add(res.idCliente);
+        if (res.resultado === 'falhou') { fotosFalharam.add(res.idCliente); continue; }
+        const { url, origem } = porId.get(res.idCliente);
+        enviadas[res.idCliente] = { url, origem };
+        if (res.resultado === 'gravada') gravadas += 1;
+      }
+      // sem resposta sobre um item: fica para a próxima rodada, não para o ciclo seguinte
+      lote.forEach((f) => { if (!respondidos.has(f.idCliente)) fotosFalharam.add(f.idCliente); });
+    }
+    if (i >= lista.length && !parou) {
+      rodadaDeFotos = false;
+      fotosEm = inicio;
+    }
+    if (lista.length) log(`fotos: ${lista.length} na fila, ${gravadas} gravadas neste ciclo`);
+    return { ...estado, fotos: enviadas };
   }
 
   async function ciclo() {
@@ -270,6 +351,8 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     if (estado.vinculosEm) await enviarFila(fila);
     estado = await enviarRotulos(estado);
     salvarEstado(caminhos.estado, estado);
+    estado = await enviarFotos(estado);
+    salvarEstado(caminhos.estado, estado);
     return lido.resumo;
   }
 
@@ -284,6 +367,15 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     } catch (e) {
       clientes = { erro: e.code || e.message };
     }
+    let fotos = null;
+    if (lerFotos) {
+      try {
+        const lista = [...lerFotos().values()];
+        fotos = { comPerfil: lista.filter((f) => f.perfil).length, soFacial: lista.filter((f) => !f.perfil && f.facial).length };
+      } catch (e) {
+        fotos = { erro: e.code || e.message };
+      }
+    }
     return {
       arquivos: lido.resumo.arquivos,
       blocos: lido.resumo.blocos,
@@ -292,6 +384,7 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
       passagens: lido.passagens.length,
       porDia: lido.resumo.porDia,
       clientes,
+      fotos,
       pedidos: Math.ceil(lido.passagens.length / LOTE_PASSAGENS),
     };
   }

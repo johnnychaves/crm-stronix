@@ -141,7 +141,7 @@ describe('execução contínua', () => {
     const agente = novoAgente();
     await agente.ciclo();
     expect(chamadas.find((c) => c.acao === 'catraca-status').corpo).toEqual({
-      versao: '0.1.0', ultimaPassagem: '2026-11-30T09:00:00.000Z', naoEntendidas: 0, formatoMudou: false,
+      versao: '0.2.0', ultimaPassagem: '2026-11-30T09:00:00.000Z', naoEntendidas: 0, formatoMudou: false,
     });
 
     chamadas = [];
