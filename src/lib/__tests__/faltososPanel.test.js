@@ -395,7 +395,7 @@ describe('bloco Faltosos: modo catraca', () => {
     lido.leads = [{ id: 'l1', name: 'Jéssica Lemos' }];
     lido.registro = { naoLigados: [{ nome: 'JOAO PEDRO S. LIMA', relatorio: 'faltantes' }] };
     await montar({ valor: { professores: PROFESSORES, faltosos: CATRACA } });
-    expect(document.body.textContent).toContain('Os faltosos vêm da catraca, todo dia às 6h. Última conta: 06/10');
+    expect(document.body.textContent).toContain('Os faltosos vêm da catraca, todo dia de manhã. Última conta: 06/10');
     expect(botao('Importar planilhas')).toBeUndefined();
     expect(document.body.textContent).not.toContain('Como exportar da Next Fit');
     expect(document.querySelector('#faltosos-professores')).toBeNull();

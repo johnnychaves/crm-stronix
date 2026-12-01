@@ -53,7 +53,7 @@ export function ProfessorMetaScreen({
   const total = pendentes.length + feitos.length;
   const titulo = gestorVendo ? `Meta diária de ${nomeVisto}` : `${saudacao}, ${nomeVisto}`;
   const linhaImport = ultimaContaCatraca
-    ? 'Faltosos pela catraca, contados todo dia às 6h.'
+    ? 'Faltosos pela catraca, contados todo dia de manhã.'
     : ultimaImportacao?.dataFaltantes
     ? `Faltosos da semana, da importação de ${diaDaSemana(ultimaImportacao.dataFaltantes)}, ${ddmm(ultimaImportacao.dataFaltantes)}.`
     : 'Sua lista de faltosos aparece aqui depois da primeira importação.';

@@ -204,7 +204,7 @@ export function FaltososPanel({ db, appUser }) {
               <CalendarX size={16} />
             </span>
             <h4 id="faltosos-importacao" className="text-[13px] font-semibold self-center">
-              Os faltosos vêm da catraca, todo dia às 6h. Última conta: {ddmm(ultimaContaCatraca)}
+              Os faltosos vêm da catraca, todo dia de manhã. Última conta: {ddmm(ultimaContaCatraca)}
             </h4>
           </section>
         ) : (
@@ -356,7 +356,7 @@ export function FaltososPanel({ db, appUser }) {
 
         <PanelNote>
           {catraca
-            ? 'Tudo aqui vale a partir da próxima conta, no dia seguinte às 6h.'
+            ? 'Tudo aqui vale a partir da próxima conta, na manhã seguinte.'
             : 'Tudo aqui vale a partir da próxima importação. Os alunos já importados ficam como estão até lá.'}
         </PanelNote>
       </SettingsPanel>

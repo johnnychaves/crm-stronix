@@ -144,7 +144,7 @@ describe('Meta do professor no modo catraca', () => {
 
   it('os feitos contam desde a segunda, e a linha fala da catraca', async () => {
     await montar({ estados, ultimaImportacao: { dataFaltantes: '2026-11-25', importadoEm: new Date('2026-11-25T12:00:00Z') }, ultimaContaCatraca: '2026-11-27' });
-    expect(document.body.textContent).toContain('Faltosos pela catraca, contados todo dia às 6h.');
+    expect(document.body.textContent).toContain('Faltosos pela catraca, contados todo dia de manhã.');
     const sec = [...document.querySelectorAll('section')].find((s) => s.textContent.includes('Feitos nesta semana'));
     expect(sec.textContent).toContain('Marina Albuquerque');
     expect(sec.textContent).not.toContain('Rodrigo Saldanha');

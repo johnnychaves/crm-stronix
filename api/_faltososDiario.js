@@ -1,6 +1,7 @@
 // A conta diária dos faltosos nas academias com a catraca, no lugar da
 // importação semanal do Faltantes. A tarefa agendada da Vercel chama o GET de
-// api/zap.js com acao=faltosos-diario às 9h UTC (6h de Brasília) e o cabeçalho
+// api/zap.js com acao=faltosos-diario de manhã (9h UTC, 6h de Brasília; no
+// plano Hobby, em qualquer minuto dessa hora) e o cabeçalho
 // Authorization: Bearer <CRON_SECRET>. A conta é a de
 // src/lib/faltosos/planoDiario.js; aqui só se lê e se grava.
 // Spec: docs/superpowers/specs/2026-12-01-faltosos-pela-catraca-design.md.
