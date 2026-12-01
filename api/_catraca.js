@@ -286,12 +286,20 @@ async function handlePresencas(req, res) {
     }
     // Uma transação por aluno, em grupos de 20 que andam juntos: em fila, um
     // pedido de 500 passagens de alunos diferentes passaria do tempo da função.
+    // Uma transação que falha não para as outras: as contagens do que foi
+    // gravado entram, e o primeiro erro sobe no fim (o programa reenvia o lote,
+    // e o reenvio não grava de novo o que já entrou).
     const alunos = [...porLead];
     const resultados = [];
+    let primeiroErro = null;
     for (let i = 0; i < alunos.length; i += 20) {
-      resultados.push(...await Promise.all(alunos.slice(i, i + 20).map(([leadId, passagens]) => (
+      const grupo = await Promise.allSettled(alunos.slice(i, i + 20).map(([leadId, passagens]) => (
         gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }).then((r) => [passagens, r])
-      ))));
+      )));
+      for (const g of grupo) {
+        if (g.status === 'fulfilled') resultados.push(g.value);
+        else primeiroErro = primeiroErro || g.reason;
+      }
     }
     for (const [passagens, r] of resultados) {
       if (r.semAluno) {
@@ -305,6 +313,7 @@ async function handlePresencas(req, res) {
       r.diasNovos.forEach((dia) => somar(dia, 'pessoas'));
     }
     await somarContagens(tenantId, porDia);
+    if (primeiroErro) throw primeiroErro;
     return res.status(200).json({ ok: true, ...total, ignoradas: lido.ignoradas });
   } catch (e) {
     throw scrubbedError('catraca-presencas', e);

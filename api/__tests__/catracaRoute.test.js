@@ -362,6 +362,17 @@ describe('catraca-presencas', () => {
     expect(contagens('2026-11-29')).toEqual({ pessoas: 45 });
   });
 
+  it('uma transação que falha não perde as contagens dos outros alunos, e a resposta é erro', async () => {
+    semearAluno();
+    ctx.banco.semear(A('stronix_catraca_vinculos', 8), { idCliente: 8, leadId: 'l2', por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia' });
+    ctx.banco.depoisDeLer(A('stronix_leads', 'l2'), () => { throw Object.assign(new Error('falhou'), { code: 'aborted' }); });
+    await expect(chamar('catraca-presencas', { passagens: [passagem(), passagem({ idCliente: 8 }), passagem({ idCliente: 99 })] }))
+      .rejects.toThrow('zap catraca-presencas falhou (aborted)');
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 1, semVinculo: 1 });
+    expect(mes().dias).toHaveProperty('2026-11-29');
+  });
+
   describe('a volta do aluno faltoso', () => {
     const faltando = () => ({
       leadId: 'l1', status: 'faltando', ultimaPresenca: '2026-11-13', inicioFalta: '2026-11-14', urgente: true, professorId: 'p1',
