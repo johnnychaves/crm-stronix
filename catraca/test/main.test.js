@@ -42,4 +42,10 @@ describe('criarLog', () => {
     const log = criarLog(join(pasta, 'x', 'nao-da.log'), { eco: false });
     expect(() => log('oi')).not.toThrow();
   });
+
+  it('escreve no horário de Brasília', () => {
+    const caminho = join(pasta, 'hora.log');
+    criarLog(caminho, { eco: false, agora: () => new Date('2026-12-01T19:11:02Z') })('oi');
+    expect(readFileSync(caminho, 'utf8')).toBe('2026-12-01 16:11:02 oi\n');
+  });
 });
