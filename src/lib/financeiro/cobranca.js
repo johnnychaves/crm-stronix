@@ -76,7 +76,9 @@ export function mensagemDeCobranca(item, { primeiroNome = '', planoNome = '' } =
   const quando = ddmm(item.maisAntigo);
   let corpo;
   if (!item.contratoId) {
-    const desc = planoNome || item.descricao;
+    // Com avulsas de descrições diferentes, nenhuma delas fala pelas outras.
+    const descs = new Set(item.titulos.map((t) => t?.descricao).filter(Boolean));
+    const desc = planoNome || (descs.size > 1 ? '' : [...descs][0] || item.descricao);
     const de = desc ? ` (${desc})` : '';
     corpo = n === 1
       ? `da cobrança de ${total}${de}, que venceu em ${quando}.`
