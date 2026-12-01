@@ -5,7 +5,7 @@
 // para conferir que a mesma importação duas vezes não muda nada.
 import { describe, it, expect } from 'vitest';
 import {
-  planejarImportacao, e0Da, idDaImportacao, idDaVolta, textoDaVolta, STATUS, TAREFA,
+  planejarImportacao, e0Da, idDaImportacao, idDaVolta, textoDaVolta, fecharComoVolta, STATUS, TAREFA,
 } from '../faltosos/planoImportacao.js';
 import { parseFaltantes, parsePresencas } from '../faltosos/nextfitArquivos.js';
 import { somarDias } from '../faltosos/dias.js';
@@ -507,6 +507,22 @@ describe('período novo, mesmo período e reabertura', () => {
     expect(plano.estados).toEqual([]);
     expect(plano.voltas).toEqual([]);
     expect(plano.voltasDesfeitas).toEqual([]);
+  });
+
+  it('a volta que a catraca fechou não reabre o período nem duplica a linha quando o Faltantes ainda traz o aluno', () => {
+    const daCatraca = {
+      ...fecharComoVolta(faltando('2026-10-06', tarefa(7, '2026-10-06')), { voltouEm: '2026-10-08', voltouEntre: null }, '2026-10-08', null),
+      atualizadoPor: 'catraca',
+    };
+    const mundo = base({ ana: daCatraca }, { id: ID1, dataFaltantes: E1 });
+    // O Faltantes de 13/10 ainda lista a Ana com a última presença de 06/10: a
+    // Next Fit não contou a passagem de 08/10.
+    const plano = planejar(mundo, { faltantes: arquivoF([linhaF('Ana Teste', 1, E2, 7)]), agora: AGORA2 });
+    expect(plano.voltasDesfeitas).toEqual([]);
+    expect(plano.voltas).toEqual([]);
+    const ana = plano.estados.find((e) => e.leadId === 'ana')?.doc ?? daCatraca;
+    expect(ana.status).not.toBe(STATUS.FALTANDO);
+    expect(ana.voltouEm).toBe('2026-10-08');
   });
 
   it('no arquivo, mas com o contrato trancado: o período aberto fecha como encerrado', () => {

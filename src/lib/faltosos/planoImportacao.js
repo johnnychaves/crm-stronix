@@ -137,7 +137,7 @@ function voltaEntre(inicioFalta, ate) {
 
 const fecharTarefa = (tarefa, status) => (tarefa?.status === TAREFA.PENDENTE ? { ...tarefa, status } : (tarefa ?? null));
 
-function fecharComoVolta(atual, { voltouEm, voltouEntre }, ultimaPresenca, importacaoId) {
+export function fecharComoVolta(atual, { voltouEm, voltouEntre }, ultimaPresenca, importacaoId) {
   return {
     ...atual,
     status: STATUS.VOLTOU,

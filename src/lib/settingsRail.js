@@ -109,7 +109,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
       { id: 'rotinas', label: 'Rotinas', screen: 'rotinas' },
     ],
   },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap' }] },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap' }, { id: 'catraca', label: 'Catraca' }] },
   {
     id: 'base',
     label: 'Manutenção da base',

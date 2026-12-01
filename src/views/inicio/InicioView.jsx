@@ -9,7 +9,7 @@
 //   - As notificações são as do buildNotificationFeed, com o "já li" do sino,
 //     que mora no App: ler aqui vale lá, e o contrário também.
 import { useMemo } from 'react';
-import { ArrowLeftRight, Cake, Handshake, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Cake, Handshake, PlugZap, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
 import { isGestor, isProfessor } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { fmtBRL, fmtMoney } from '../../lib/format.js';
@@ -63,8 +63,9 @@ const relTime = (date, agora) => {
 };
 
 // As notificações do sino numa lista só, as mais novas primeiro.
-function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, vendasTrocadas }, agora) {
+function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, vendasTrocadas, catraca }, agora) {
   return [
+    ...catraca.map((c) => ({ key: c.id, icon: <PlugZap size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: c.titulo, subtitle: c.subtitulo, at: c.at, unread: c.unread, href: c.href })),
     ...vendasTrocadas.map((v) => ({ key: v.id, icon: <ArrowLeftRight size={15} />, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300', title: `A venda de ${v.nome} foi registrada para ${v.para}`, subtitle: v.motivo ? `Motivo: ${v.motivo}` : null, at: v.at, unread: v.unread, href: v.href })),
     ...parcelas.map((p) => ({ key: p.id, icon: <Wallet size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Parcela vencida: ${p.nome}, ${p.rotulo}`, subtitle: `${fmtBRL((p.valorCentavos || 0) / 100)}, venceu em ${p.vencimento.split('-').reverse().join('/')}.`, at: p.at, unread: p.unread, href: p.href })),
     ...metas.map((m) => ({ key: m.id, icon: <Trophy size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: tituloDaMetaBatida(m), subtitle: null, at: m.at, unread: m.unread, href: m.href })),
@@ -164,8 +165,9 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
     metasBatidas: avisos.metasBatidas,
     aniversarios: avisos.aniversarios,
     vendasTrocadas: avisos.vendasTrocadas,
+    catraca: avisos.catraca,
     now: instante,
-  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, avisos.vendasTrocadas, instante]);
+  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, avisos.vendasTrocadas, avisos.catraca, instante]);
   const lista = useMemo(() => avisosDoFeed(feed, instante), [feed, instante]);
 
   // O anel mede o caminho até o próximo nível (spec 2026-11-29-niveis-de-meta),

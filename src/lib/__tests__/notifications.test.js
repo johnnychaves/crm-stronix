@@ -93,7 +93,7 @@ describe('buildNotificationFeed — contagem do badge', () => {
 
   it('sem usuário devolve feed vazio', () => {
     expect(buildNotificationFeed({ announcements: ANNS, appUser: null, now: NOW }))
-      .toEqual({ news: [], referrals: [], handoffs: [], cancelamentos: [], parcelas: [], metas: [], aniversarios: [], vendasTrocadas: [], idsNovos: [], unreadCount: 0 });
+      .toEqual({ news: [], referrals: [], handoffs: [], cancelamentos: [], parcelas: [], metas: [], aniversarios: [], vendasTrocadas: [], catraca: [], idsNovos: [], unreadCount: 0 });
   });
 });
 

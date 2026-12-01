@@ -21,6 +21,7 @@ import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
+import { CatracaSection } from './CatracaSection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
 import { PlanInvoicesTab } from './PlanInvoicesTab.jsx';
@@ -250,6 +251,9 @@ function SettingsView({
         )}
         {secao === 'zap' && (
           <ZapIntegrationSection db={db} appUser={appUser} />
+        )}
+        {secao === 'catraca' && (
+          <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={listenersActive !== false} />
         )}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">
