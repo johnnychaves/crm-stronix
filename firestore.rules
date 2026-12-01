@@ -642,8 +642,8 @@ service cloud.firestore {
         return resource.data.status == 'aberto'
           && request.resource.data.status == 'pago'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento'])
-          && request.resource.data.recebimento.keys().hasOnly(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId'])
-          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId'])
+          && request.resource.data.recebimento.keys().hasOnly(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf'])
+          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf'])
           && request.resource.data.recebimento.valorCentavos is int
           && request.resource.data.recebimento.valorCentavos > 0
           && request.resource.data.recebimento.valorCentavos <= resource.data.valorCentavos
@@ -652,6 +652,25 @@ service cloud.firestore {
             || (request.resource.data.recebimento.vezesCartao is int
               && request.resource.data.recebimento.vezesCartao >= 1
               && request.resource.data.recebimento.vezesCartao <= 24))
+          && (request.resource.data.recebimento.forma != 'Cartão de débito'
+            || request.resource.data.recebimento.vezesCartao == 1)
+          && (request.resource.data.recebimento.bandeira == null
+            || (request.resource.data.recebimento.bandeira in ['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express', 'Outra']
+              && request.resource.data.recebimento.forma in ['Cartão de crédito', 'Cartão de débito']))
+          && (request.resource.data.recebimento.autorizacao == null
+            || (request.resource.data.recebimento.autorizacao is string && request.resource.data.recebimento.autorizacao.size() <= 40))
+          && (request.resource.data.recebimento.nsu == null
+            || (request.resource.data.recebimento.nsu is string && request.resource.data.recebimento.nsu.size() <= 40))
+          && (request.resource.data.recebimento.detalhe == null
+            || (request.resource.data.recebimento.detalhe is string && request.resource.data.recebimento.detalhe.size() <= 40))
+          && (request.resource.data.recebimento.obs == null
+            || (request.resource.data.recebimento.obs is string && request.resource.data.recebimento.obs.size() <= 300))
+          && (request.resource.data.recebimento.titularNome == null
+            || (request.resource.data.recebimento.titularNome is string && request.resource.data.recebimento.titularNome.size() <= 80))
+          && (request.resource.data.recebimento.titularCpf == null
+            || (request.resource.data.recebimento.titularCpf is string
+              && request.resource.data.recebimento.titularCpf.matches('[0-9]{11}')
+              && request.resource.data.recebimento.titularNome != null))
           && request.resource.data.recebimento.data is string
           && request.resource.data.recebimento.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
           && request.resource.data.recebimento.registradoEm == request.time

@@ -9,6 +9,7 @@ import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/da
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { isGestor } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
+import { cpfFinal } from '../lib/financeiro/recebimento.js';
 import { restanteDe, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
 import { cn } from '../lib/utils.js';
@@ -89,6 +90,14 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
         </Linha>
         <Linha rotulo="Forma">{[r.forma, r.vezesCartao > 1 ? `em ${r.vezesCartao}x` : null].filter(Boolean).join(' ') || 'Não informada'}</Linha>
         <Linha rotulo="Data do recebimento">{ddmmaaaa(r.data) || 'Não informada'}</Linha>
+        {r.bandeira && <Linha rotulo="Bandeira">{r.bandeira}</Linha>}
+        {r.autorizacao && <Linha rotulo="Autorização">{r.autorizacao}</Linha>}
+        {r.nsu && <Linha rotulo="NSU">{r.nsu}</Linha>}
+        {r.detalhe && <Linha rotulo="Detalhe">{r.detalhe}</Linha>}
+        {r.titularNome && (
+          <Linha rotulo="Cartão de">{[r.titularNome, cpfFinal(r.titularCpf) && `CPF ${cpfFinal(r.titularCpf)}`].filter(Boolean).join(', ')}</Linha>
+        )}
+        {r.obs && <Linha rotulo="Observação">{r.obs}</Linha>}
         <Linha rotulo="Recebido por">{r.porNome || 'Não informado'}</Linha>
         {restante && (
           <Linha rotulo="Restante">{brl(restante.valorCentavos)}, vence {ddmmaaaa(restante.vencimento)}, {SITUACAO[restante.status] || restante.status}</Linha>

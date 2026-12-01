@@ -12,7 +12,7 @@ import { isGestor } from '../../../lib/acesso.js';
 import { getSafeDateOrNull, fromDateInputValue } from '../../../lib/dates.js';
 import { diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu.jsx';
-import { ReceberTituloModal } from '../../../modals/ReceberTituloModal.jsx';
+import { ReceberTitulosModal } from '../../../modals/ReceberTitulosModal.jsx';
 import { VerRecebimentoModal } from '../../../modals/VerRecebimentoModal.jsx';
 import { CancelarTituloModal } from '../../../modals/CancelarTituloModal.jsx';
 
@@ -218,7 +218,7 @@ export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appU
         );
       })}
 
-      {acao?.tipo === 'receber' && aberto && <ReceberTituloModal {...props} />}
+      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulos={titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId)} />}
       {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulos={titulos} />}
       {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} />}
     </div>

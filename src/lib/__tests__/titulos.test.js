@@ -160,6 +160,9 @@ describe('recebimento', () => {
     expect(t({ rotulo: 'Restante', valorCentavos: 9900, forma: 'Transferência' })).toBe('Restante recebido: R$ 99,00 por transferência.');
     expect(t({ forma: 'Cartão de débito' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no cartão de débito.');
     expect(t({ forma: 'Boleto' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no boleto.');
+    expect(t({ forma: 'Cartão de crédito', vezesCartao: 3, bandeira: 'Visa' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no cartão de crédito Visa, 3x.');
+    expect(t({ forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no cartão de crédito Visa.');
+    expect(t({ forma: 'Cartão de débito', vezesCartao: 1, bandeira: 'Elo' })).toBe('Parcela 2 de 10 recebida: R$ 273,90 no cartão de débito Elo.');
     expect(t({ rotulo: 'Entrada', valorCentavos: 15000, restanteCentavos: 9900, vencimentoRestante: '2026-09-05' }))
       .toBe('Entrada recebida: R$ 150,00 no Pix. Ficou um restante de R$ 99,00, vencendo em 05/09/2026.');
   });

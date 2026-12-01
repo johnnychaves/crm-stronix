@@ -57,7 +57,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -101,6 +101,116 @@ describe('receberTitulo', () => {
     m.store.set(T('t1'), { ...entrada, status: 'pago' });
     await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) })).rejects.toMatchObject({ code: 'nao-aberto' });
     expect(m.writes).toHaveLength(0);
+  });
+});
+
+const CHAVES_DO_RECEBIMENTO = [
+  'autorizacao', 'bandeira', 'data', 'detalhe', 'forma', 'nsu', 'obs', 'porId', 'porNome', 'registradoEm',
+  'restanteId', 'titularCpf', 'titularNome', 'valorCentavos', 'vezesCartao',
+];
+
+describe('receberTitulos', () => {
+  const t2 = { ...entrada, rotulo: '1 de 2', ordem: 1, valorCentavos: 20000, vencimento: '2026-10-05' };
+  const cartao = (valorCentavos, extra = {}) => ({
+    valorCentavos, forma: 'Cartão de crédito', vezesCartao: 3, bandeira: 'Visa', autorizacao: '123456', nsu: '98765',
+    detalhe: 'Maquininha 1', obs: 'Cliente pagou os dois', titularNome: 'Maria Souza', titularCpf: '529.982.247-25',
+    data: '2026-09-05', vencimentoRestante: '2026-11-05', ...extra,
+  });
+  const lote = (extra = {}) => ({ db: {}, lead, appUser, titulos: [{ id: 't1' }, { id: 't2' }], ...extra });
+  beforeEach(() => { m.store.set(T('t2'), { ...t2 }); });
+
+  it('paga os dois títulos inteiros, cada um com o próprio valor e os dados do cartão', async () => {
+    await receberTitulos(lote({ recebimento: cartao(44900) }));
+    for (const [id, valor] of [['t1', 24900], ['t2', 20000]]) {
+      const t = m.store.get(T(id));
+      expect(t.status).toBe('pago');
+      expect(Object.keys(t.recebimento).sort()).toEqual(CHAVES_DO_RECEBIMENTO);
+      expect(t.recebimento).toMatchObject({
+        valorCentavos: valor, forma: 'Cartão de crédito', vezesCartao: 3, bandeira: 'Visa', autorizacao: '123456', nsu: '98765',
+        detalhe: 'Maquininha 1', obs: 'Cliente pagou os dois', titularNome: 'Maria Souza', titularCpf: '52998224725',
+        data: '2026-09-05', porId: 'c1', porNome: 'Bia', registradoEm: 'SERVIDOR', restanteId: null,
+      });
+    }
+    const textos = escritasEm('stronix_interactions').map((w) => w.data.text);
+    expect(textos).toEqual([
+      'Entrada recebida: R$ 249,00 no cartão de crédito Visa, 3x.',
+      'Parcela 1 de 2 recebida: R$ 200,00 no cartão de crédito Visa, 3x.',
+    ]);
+    expect(escritasEm('stronix_interactions').map((w) => w.data.tituloId)).toEqual(['t1', 't2']);
+  });
+
+  it('o último título fica em parte: nasce o restante com a mesma ordem e o vencimento escolhido', async () => {
+    await receberTitulos(lote({ recebimento: cartao(34900) }));
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, restanteId: null });
+    const parcial = m.store.get(T('t2'));
+    expect(parcial.recebimento).toMatchObject({ valorCentavos: 10000 });
+    expect(m.store.get(T(parcial.recebimento.restanteId))).toEqual({
+      tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Restante', ordem: 1, valorCentavos: 10000, vencimento: '2026-11-05',
+      status: 'aberto', restanteDe: 't2', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
+    });
+    expect(escritasEm('stronix_interactions')[1].data.text).toContain('Ficou um restante de R$ 100,00, vencendo em 05/11/2026.');
+  });
+
+  it('quem não recebe nada fica como estava', async () => {
+    await receberTitulos(lote({ recebimento: cartao(10000) }));
+    expect(m.store.get(T('t1')).recebimento.valorCentavos).toBe(10000);
+    expect(m.store.get(T('t2'))).toEqual(t2);
+    expect(escritasEm('stronix_interactions')).toHaveLength(1);
+  });
+
+  it('um título que deixou de estar em aberto recusa o lote inteiro, sem gravar nada', async () => {
+    m.store.set(T('t2'), { ...t2, status: 'pago' });
+    await expect(receberTitulos(lote({ recebimento: cartao(44900) }))).rejects.toMatchObject({ code: 'nao-aberto' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa o valor que passa da soma lida na transação', async () => {
+    m.store.set(T('t2'), { ...t2, valorCentavos: 10000 });
+    await expect(receberTitulos(lote({ recebimento: cartao(44900) }))).rejects.toMatchObject({
+      code: 'valor', message: 'O valor recebido passa do total dos títulos marcados.',
+    });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('o CPF sem nome do titular não é gravado, e o que falta vira null', async () => {
+    await receberTitulos(lote({ recebimento: { ...pix(44900), titularCpf: '529.982.247-25' } }));
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({
+      forma: 'Pix', bandeira: null, autorizacao: null, nsu: null, detalhe: null, obs: null, titularNome: null, titularCpf: null,
+    });
+  });
+
+  it('o débito grava uma vez só, para a regra aceitar', async () => {
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), forma: 'Cartão de débito', bandeira: 'Elo' } }));
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ forma: 'Cartão de débito', vezesCartao: 1, bandeira: 'Elo' });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Entrada recebida: R$ 249,00 no cartão de débito Elo.');
+  });
+
+  it('descarta a bandeira fora do cartão, a que não é da lista e corta os textos nos tamanhos da regra', async () => {
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), bandeira: 'Visa', nsu: 'x'.repeat(60), obs: 'y'.repeat(400) } }));
+    const r = m.store.get(T('t1')).recebimento;
+    expect(r.bandeira).toBeNull();
+    expect(r.nsu).toHaveLength(40);
+    expect(r.obs).toHaveLength(300);
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: cartao(24900, { bandeira: 'Diners' }) }));
+    expect(m.store.get(T('t1')).recebimento.bandeira).toBeNull();
+  });
+
+  it('recusa o mesmo título marcado duas vezes, sem gravar nada', async () => {
+    await expect(receberTitulos(lote({ titulos: [{ id: 't1' }, { id: 't1' }], recebimento: cartao(24900) }))).rejects.toMatchObject({ code: 'repetido' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa título de outro cliente, sem gravar nada', async () => {
+    m.store.set(T('t2'), { ...t2, leadId: 'outro' });
+    await expect(receberTitulos(lote({ recebimento: cartao(44900) }))).rejects.toMatchObject({ code: 'outro-lead' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('com um título só, o aviso de valor fala da parcela', async () => {
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(30000) })).rejects.toMatchObject({
+      code: 'valor', message: 'O valor recebido passa do valor da parcela.',
+    });
   });
 });
 
