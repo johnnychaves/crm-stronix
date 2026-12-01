@@ -145,10 +145,13 @@ export function problemaDoContrato(d, planos) {
 }
 
 // O que vai para stronix_planos. Só chamar depois do problemaDoContrato. O
-// catálogo descarta os adicionais que sumiram, saíram da venda ou que o plano
-// já cobre pela modalidade.
+// adicional aceito só sai do plano quando o catálogo o conhece e o plano já
+// cobre a modalidade dele (marca redundante). O desligado e o que o catálogo
+// não conhece (ainda não carregou, ou a leitura falhou) ficam: salvar o plano
+// não é o lugar de apagar a escolha.
 export function planoDoRascunho(d, catalogo = []) {
-  const oferecidos = new Set(adicionaisParaPlano(catalogo, d.modalityIds).map((a) => a.id));
+  const conhecidos = new Map((Array.isArray(catalogo) ? catalogo : []).map((a) => [a.id, a]));
+  const tem = new Set(d.modalityIds || []);
   return {
     name: d.name.trim(),
     value: parseValorBRL(d.value),
@@ -164,7 +167,10 @@ export function planoDoRascunho(d, catalogo = []) {
     // fica no plano até a migração das Comissões levá-lo para uma regra.
     geraComissao: d.geraComissao !== false,
     percentualMeta: Number(d.percentualMeta),
-    adicionaisAceitos: (d.adicionaisAceitos || []).filter((id) => oferecidos.has(id)),
+    adicionaisAceitos: [...new Set((d.adicionaisAceitos || []).filter((id) => {
+      const a = conhecidos.get(id);
+      return !a || !tem.has(a.modalidadeId);
+    }))],
   };
 }
 

@@ -362,18 +362,9 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
   const [salvando, setSalvando] = useState(false);
   const ehFreepass = tipo === FREEPASS;
   const ehAdicional = tipo === ADICIONAL;
-    const setF = (campo, v) => { setProblema(null); setFp((d) => ({ ...d, [campo]: v })); };
+  const setC = (campo, v) => { setProblema(null); setContrato((d) => ({ ...d, [campo]: v })); };
+  const setF = (campo, v) => { setProblema(null); setFp((d) => ({ ...d, [campo]: v })); };
   const setA = (campo, v) => { setProblema(null); setAd((d) => ({ ...d, [campo]: v })); };
-  // Trocar as modalidades do plano tira do rascunho os adicionais que deixaram de ser oferecidos.
-  const setPlano = (campo, v) => {
-    setProblema(null);
-    setContrato((d) => {
-      const prox = { ...d, [campo]: v };
-      if (campo !== 'modalityIds') return prox;
-      const ids = new Set(adicionaisParaPlano(adicionais, v).map((a) => a.id));
-      return { ...prox, adicionaisAceitos: d.adicionaisAceitos.filter((id) => ids.has(id)) };
-    });
-  };
 
   const titulo = novo ? (ehFreepass ? 'Novo freepass' : (ehAdicional ? 'Novo adicional' : 'Novo contrato')) : item.name;
   const descricao = novo
@@ -460,7 +451,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
           </Bloco>
           {ehFreepass && <CamposFreepass d={fp} set={setF} modalities={modalities} problema={problema} />}
           {ehAdicional && <CamposAdicional d={ad} set={setA} modalities={modalities} aceitoPor={aceitoPor} problema={problema} />}
-          {!ehFreepass && !ehAdicional && <CamposContrato d={contrato} set={setPlano} modalities={modalities} adicionais={adicionais} problema={problema} />}
+          {!ehFreepass && !ehAdicional && <CamposContrato d={contrato} set={setC} modalities={modalities} adicionais={adicionais} problema={problema} />}
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
           <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>

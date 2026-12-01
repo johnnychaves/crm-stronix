@@ -253,11 +253,18 @@ describe('adicionais aceitos pelo plano', () => {
     expect(adicionaisParaPlano(null, ['m1'])).toEqual([]);
   });
 
-  it('grava só os ids que ainda existem no catálogo ativo e são oferecíveis', () => {
-    const d = planoNovo({ modalityIds: ['m2'], adicionaisAceitos: ['a1', 'a2', 'a3', 'sumiu'] });
-    expect(planoDoRascunho(d, catalogo).adicionaisAceitos).toEqual(['a1']);
+  it('só descarta o aceito redundante: conhecido e com a modalidade já no plano', () => {
+    const d = planoNovo({ modalityIds: ['m2'], adicionaisAceitos: ['a1', 'a2', 'a3', 'sumiu', 'a1'] });
+    // a2 é redundante (o plano tem m2); o desligado a3, o desconhecido e o a1 ficam, sem repetir.
+    expect(planoDoRascunho(d, catalogo).adicionaisAceitos).toEqual(['a1', 'a3', 'sumiu']);
     expect(planoDoRascunho(planoNovo({ modalityIds: ['m2'], adicionaisAceitos: [] }), catalogo).adicionaisAceitos).toEqual([]);
-    expect(planoDoRascunho(d).adicionaisAceitos).toEqual([]);
+  });
+
+  it('catálogo vazio, ausente ou não carregado não apaga os aceitos', () => {
+    const d = planoNovo({ modalityIds: ['m2'], adicionaisAceitos: ['a1', 'a2'] });
+    expect(planoDoRascunho(d, []).adicionaisAceitos).toEqual(['a1', 'a2']);
+    expect(planoDoRascunho(d).adicionaisAceitos).toEqual(['a1', 'a2']);
+    expect(planoDoRascunho(d, null).adicionaisAceitos).toEqual(['a1', 'a2']);
   });
 
   it('diz quais planos aceitam um adicional', () => {

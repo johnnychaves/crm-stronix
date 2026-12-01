@@ -102,6 +102,15 @@ describe('tabela com adicionais', () => {
     expect(apagada.className).toContain('opacity-60');
   });
 
+  it('os filtros Contratos e Freepass não mostram o bloco dos adicionais', async () => {
+    await montar({}, '/acad/configuracoes/contratos?tipo=contratos');
+    expect(linhas()).toHaveLength(2);
+    expect(linhas().some((t) => t === 'Adicionais')).toBe(false);
+    await clicar(botao('Freepass'));
+    expect(linhas().some((t) => t === 'Adicionais')).toBe(false);
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
+  });
+
   it('a pílula Adicionais filtra e mostra a contagem', async () => {
     await montar();
     expect(botao('Todos').textContent).toContain('6');
@@ -140,6 +149,7 @@ describe('gaveta do adicional', () => {
     await digitar(campo('Nome'), 'Musculação');
     await clicar(botao('Salvar'));
     expect(status()).toBe('Já existe um adicional com esse nome.');
+    expect(campo('Nome').getAttribute('aria-invalid')).toBe('true');
     await digitar(campo('Nome'), 'Pilates 2x');
     await clicar(botao('Salvar'));
     expect(status()).toBe('Escolha a modalidade.');
@@ -155,6 +165,27 @@ describe('gaveta do adicional', () => {
     expect(draft).toMatchObject({ name: 'Pilates 2x', modalidadeId: 'm2', valorMensal: 1234.5, ativo: true });
     expect(grava.gravarContrato).not.toHaveBeenCalled();
     expect(gaveta()).toBeNull();
+  });
+
+  it('marca o campo errado e confere o valor: vazio e negativo recusam, "9,9" vale 9.9', async () => {
+    await montar();
+    await clicar(botao('Novo contrato'));
+    await clicar(gaveta().querySelector('[role="radio"][value="adicional"]'));
+    await digitar(campo('Nome'), 'Funcional 2x');
+    await clicar(botao('Salvar'));
+    expect(campo('Nome').getAttribute('aria-invalid')).toBeNull();
+    expect(gaveta().querySelector('[role="radiogroup"][aria-label="Modalidade"]').getAttribute('aria-invalid')).toBe('true');
+    await clicar([...gaveta().querySelectorAll('[role="radio"]')].find((r) => r.textContent === 'Funcional'));
+    await clicar(botao('Salvar'));
+    expect(status()).toBe('Informe o valor por mês.');
+    expect(campo('Valor de tabela por mês (R$)').getAttribute('aria-invalid')).toBe('true');
+    await digitar(campo('Valor de tabela por mês (R$)'), '-5');
+    await clicar(botao('Salvar'));
+    expect(status()).toBe('Informe o valor por mês.');
+    expect(grava.gravarAdicional).not.toHaveBeenCalled();
+    await digitar(campo('Valor de tabela por mês (R$)'), '9,9');
+    await clicar(botao('Salvar'));
+    expect(grava.gravarAdicional.mock.calls[0][2]).toMatchObject({ valorMensal: 9.9 });
   });
 
   it('editar mostra o tipo travado, "Aceito por" em leitura e nenhum Excluir', async () => {
@@ -195,7 +226,7 @@ describe('Adicionais aceitos na gaveta do plano', () => {
     expect(caixa('Funcional antigo')).toBeUndefined();
   });
 
-  it('trocar a modalidade do plano troca a lista e tira o que deixou de ser oferecível', async () => {
+  it('trocar a modalidade do plano troca a lista; na gravação sai só o que o plano passou a cobrir', async () => {
     await montar();
     await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Flow'));
     await clicar(modalidade('Musculação'));
@@ -205,6 +236,31 @@ describe('Adicionais aceitos na gaveta do plano', () => {
     await clicar(botao('Salvar'));
     const { payload } = grava.gravarContrato.mock.calls[0][1];
     expect(payload.adicionaisAceitos).toEqual(['a4']);
+  });
+
+  it('tirar e voltar a modalidade preserva a marca', async () => {
+    await montar();
+    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Flow'));
+    await clicar(modalidade('Musculação'));
+    expect(caixa('Musculação, R$')).toBeUndefined();
+    await clicar(modalidade('Musculação'));
+    expect(caixa('Musculação, R$ 9,90 por mês').getAttribute('aria-checked')).toBe('true');
+    await clicar(botao('Salvar'));
+    expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual(['a1']);
+  });
+
+  it('o adicional desligado e o que o catálogo não conhece ficam no plano ao salvar', async () => {
+    await montar({ planos: [{ ...planos[1], adicionaisAceitos: ['a3', 'sumiu', 'a2'] }] });
+    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Start'));
+    await clicar(botao('Salvar'));
+    expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual(['a3', 'sumiu', 'a2']);
+  });
+
+  it('o catálogo ainda vazio não apaga os aceitos de um plano salvo', async () => {
+    await montar({ adicionais: [] });
+    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Start'));
+    await clicar(botao('Salvar'));
+    expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual(['a2', 'a4']);
   });
 
   it('desmarcar e salvar grava sem o id', async () => {
@@ -224,6 +280,6 @@ describe('Adicionais aceitos na gaveta do plano', () => {
     expect(caixas()).toHaveLength(0);
     expect(gaveta().textContent).toContain('Nenhum adicional cadastrado');
     await clicar(botao('Salvar'));
-    expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual([]);
+    expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual(['a1']);
   });
 });
