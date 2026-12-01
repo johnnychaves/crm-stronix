@@ -315,6 +315,58 @@ describe('trocarVencimento', () => {
   });
 });
 
+describe('renegociar', () => {
+  const t2 = { ...entrada, rotulo: '1 de 10', ordem: 1, valorCentavos: 27390, vencimento: '2026-10-05' };
+  const pagoAlto = { ...entrada, rotulo: '7 de 10', ordem: 7, status: 'pago' };
+  const escolhidos = [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 't2', contratoId: 'k1', status: 'aberto', valorCentavos: 27390 }];
+  const pedido = (extra = {}) => renegociar({
+    db: {}, lead, appUser, titulos: escolhidos, totalCentavos: 45000, vezes: 3, primeiroVencimento: '2026-12-05', motivo: 'Ficou desempregado', agora: AGORA, ...extra,
+  });
+  beforeEach(() => { m.store.set(T('t2'), { ...t2 }); m.store.set(T('t7'), { ...pagoAlto }); });
+
+  it('cancela as escolhidas e cria as novas no mesmo contrato, a partir da maior ordem', async () => {
+    const r = await pedido();
+    // novo1 é o renegociacaoId; novo2 a novo4, as parcelas novas.
+    expect(r).toEqual({ renegociacaoId: 'novo1', ids: ['novo2', 'novo3', 'novo4'] });
+    expect(m.store.get(T('novo2'))).toEqual({
+      tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Renegociação 1 de 3', ordem: 8, valorCentavos: 15000, vencimento: '2026-12-05',
+      status: 'aberto', renegociacaoId: 'novo1', renegociadoDe: ['t1', 't2'], criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
+    });
+    expect(m.store.get(T('novo3'))).toMatchObject({ ordem: 9, vencimento: '2027-01-05', rotulo: 'Renegociação 2 de 3' });
+    expect(m.store.get(T('novo4'))).toMatchObject({ ordem: 10, vencimento: '2027-02-05', rotulo: 'Renegociação 3 de 3' });
+    for (const id of ['t1', 't2']) {
+      expect(m.store.get(T(id))).toMatchObject({
+        status: 'cancelado',
+        cancelamento: { motivo: 'Renegociada: Ficou desempregado', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' },
+        renegociacaoId: 'novo1',
+        renegociadoPara: 'novo2',
+      });
+    }
+    const [i] = escritasEm('stronix_interactions');
+    expect(i.data).toMatchObject({
+      type: 'financeiro', tituloId: 'novo2',
+      text: 'Renegociação de 2 parcelas (R$ 522,90) em 3x de R$ 150,00, a primeira em 05/12. Motivo: Ficou desempregado.',
+    });
+  });
+
+  it('o motivo com quebra de linha vira uma linha só no cancelamento', async () => {
+    await pedido({ motivo: 'linha 1\nlinha 2' });
+    expect(m.store.get(T('t1')).cancelamento.motivo).toBe('Renegociada: linha 1 linha 2');
+  });
+
+  it('recusa quando uma escolhida deixou de estar em aberto, sem gravar nada', async () => {
+    m.store.set(T('t2'), { ...t2, status: 'pago' });
+    await expect(pedido()).rejects.toMatchObject({ code: 'nao-aberto', message: MUDOU });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa parcelas de contratos diferentes e o primeiro vencimento no passado', async () => {
+    await expect(pedido({ titulos: [escolhidos[0], { ...escolhidos[1], contratoId: 'k2' }] })).rejects.toMatchObject({ code: 'invalido', message: 'As parcelas precisam ser do mesmo contrato.' });
+    await expect(pedido({ primeiroVencimento: '2026-11-30' })).rejects.toMatchObject({ code: 'invalido' });
+    expect(m.writes).toHaveLength(0);
+  });
+});
+
 describe('commitContractPatch com as parcelas', () => {
   const patch = { db: {}, lead, appUser, contractId: 'k1', contractPatch: { status: 'cancelado' }, leadPatch: {}, interactionText: 'Contrato cancelado — Plano X.' };
 

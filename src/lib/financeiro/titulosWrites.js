@@ -6,12 +6,14 @@
 // recusa quando ele mudou de situação (um recebimento em outra aba, por
 // exemplo). As chaves gravadas são as que a regra de stronix_titulos aceita
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
-import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { BANDEIRAS, distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
-import { problemaTrocaVencimento, textoDaTrocaDeVencimento } from './cobranca.js';
+import {
+  parcelasDaRenegociacao, problemaRenegociacao, problemaTrocaVencimento, textoDaRenegociacao, textoDaTrocaDeVencimento,
+} from './cobranca.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
 export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
@@ -201,4 +203,70 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
       lead, appUser, tituloId: titulo.id, text: textoDaTrocaDeVencimento({ titulo: atual, de: atual.vencimento, para, motivo: m }),
     }));
   });
+}
+
+// A ordem do próximo título do contrato: a maior ordem mais um. Sai de uma
+// consulta fora da transação (transação no navegador não faz consulta); duas
+// gravações no mesmo instante podem repetir a ordem, que só organiza a tabela.
+async function proximaOrdem(db, contratoId) {
+  const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId)));
+  return snap.docs.reduce((max, d) => Math.max(max, Number(d.data().ordem) || 0), -1) + 1;
+}
+
+// Renegocia parcelas em aberto de um mesmo contrato: cancela as escolhidas
+// ("Renegociada: <motivo>") e cria as novas no mesmo contrato, ligadas pelo
+// renegociacaoId. A regra confere o par pelo getAfter: a nova aponta para a
+// primeira cancelada (renegociadoDe[0]) e a cancelada, para a primeira nova
+// (renegociadoPara). Tudo numa transação que relê as escolhidas.
+export async function renegociar({ db, lead, appUser, titulos, totalCentavos, vezes, primeiroVencimento, motivo, agora = new Date() }) {
+  const problema = problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje: hojeEmBrasilia(agora) });
+  if (problema) throw recusa('invalido', problema);
+  const contratoId = titulos[0].contratoId;
+  const ids = titulos.map((t) => t.id);
+  // A regra confere o motivo com matches('Renegociada: .+'), e o "." não pega quebra de linha.
+  const m = String(motivo).trim().replace(/\s+/g, ' ');
+  const ordem0 = await proximaOrdem(db, contratoId);
+  const renegociacaoId = doc(colecao(db, TITULOS_PATH)).id;
+  const parcelas = parcelasDaRenegociacao({ totalCentavos, vezes, primeiroVencimento });
+  const novos = parcelas.map(() => doc(colecao(db, TITULOS_PATH)));
+  await runTransaction(db, async (tx) => {
+    const lidos = [];
+    for (const id of ids) {
+      const snap = await tx.get(tituloRef(db, id));
+      const atual = snap.exists() ? snap.data() : null;
+      if (!atual || atual.status !== STATUS_TITULO.ABERTO || atual.contratoId !== contratoId || (lead?.id && atual.leadId !== lead.id)) {
+        throw recusa('nao-aberto', MUDOU);
+      }
+      lidos.push({ id, ...atual });
+    }
+    parcelas.forEach((p, i) => {
+      tx.set(novos[i], {
+        tenantId: appId,
+        leadId: lead.id,
+        contratoId,
+        rotulo: p.rotulo,
+        ordem: ordem0 + i,
+        valorCentavos: p.valorCentavos,
+        vencimento: p.vencimento,
+        status: STATUS_TITULO.ABERTO,
+        renegociacaoId,
+        renegociadoDe: ids,
+        criadoPorId: appUser?.id ?? null,
+        criadoPorNome: appUser?.name ?? null,
+        criadoEm: serverTimestamp(),
+      });
+    });
+    for (const id of ids) {
+      tx.update(tituloRef(db, id), {
+        ...cancelamentoDoTitulo({ motivo: `Renegociada: ${m}`, appUser }),
+        renegociacaoId,
+        renegociadoPara: novos[0].id,
+      });
+    }
+    tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
+      lead, appUser, tituloId: novos[0].id,
+      text: textoDaRenegociacao({ titulos: lidos, totalCentavos, vezes, primeiroVencimento, motivo: m }),
+    }));
+  });
+  return { renegociacaoId, ids: novos.map((r) => r.id) };
 }
