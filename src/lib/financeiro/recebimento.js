@@ -47,7 +47,7 @@ export function maskCpf(texto) {
 
 export function cpfFinal(cpf) {
   const d = soDigitos(cpf);
-  return d.length < 11 ? '' : `***.***.***-${d.slice(9, 11)}`;
+  return d.length !== 11 ? '' : `***.***.***-${d.slice(-2)}`;
 }
 
 export function maskReais(texto) {
@@ -58,7 +58,10 @@ export function maskReais(texto) {
   return `${inteiro},${centavos.slice(-2)}`;
 }
 
+// Só lê o texto que o maskReais produziu: os dois últimos dígitos são os centavos.
 export function lerReais(texto) {
   const d = soDigitos(texto);
-  return d ? Number(d) : null;
+  if (!d) return null;
+  const n = Number(d);
+  return Number.isSafeInteger(n) ? n : null;
 }

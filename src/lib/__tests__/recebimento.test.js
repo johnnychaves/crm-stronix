@@ -105,6 +105,22 @@ describe('reais', () => {
   });
 });
 
+describe('bordas', () => {
+  it('três títulos: primeiro inteiro, segundo em parte, terceiro sem pagar', () => {
+    const r = distribuirRecebimento([{ id: 'a', valorCentavos: 1000 }, { id: 'b', valorCentavos: 2000 }, { id: 'c', valorCentavos: 3000 }], 2500);
+    expect(r.linhas.map((l) => l.pagoCentavos)).toEqual([1000, 1500, 0]);
+    expect(r.restanteCentavos).toBe(500);
+  });
+
+  it('lerReais devolve null quando o número perde precisão', () => {
+    expect(lerReais('99999999999999999999')).toBeNull();
+  });
+
+  it('cpfFinal só aceita 11 dígitos', () => {
+    expect(cpfFinal('529982247250')).toBe('');
+  });
+});
+
 describe('módulo puro', () => {
   it('a lista de bandeiras é fixa', () => {
     expect(BANDEIRAS).toEqual(['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express', 'Outra']);
@@ -113,6 +129,7 @@ describe('módulo puro', () => {
 
   it('não importa pacote nem firebase', () => {
     const src = readFileSync(new URL('../financeiro/recebimento.js', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/import\s*\(|^\s*import\s+['"]/m);
     const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
     expect(imports.filter((p) => !p.startsWith('.'))).toEqual([]);
   });
