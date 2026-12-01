@@ -9,7 +9,9 @@ import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
 import { casarClientes, lerClientes, lerRotulos } from './_catracaVinculo.js';
 import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta } from './_catracaPresenca.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
-import { PATHS, LIMITES, abrirPelaChave, colecaoDaAcademia, dataIso, responder, tenantRef } from './_catracaBase.js';
+import { generateCatracaKey } from './_catracaKey.js';
+import { lerConfigDaCatraca } from '../src/lib/catracaIntegration.js';
+import { PATHS, LIMITES, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder, tenantRef } from './_catracaBase.js';
 
 const GESTOR = new Set(['catraca-generate', 'catraca-revoke', 'catraca-config', 'catraca-vincular']);
 
@@ -28,7 +30,7 @@ export async function handleCatraca(req, res) {
   if (acao === 'catraca-vinculos') return handleVinculos(req, res);
   if (acao === 'catraca-rotulos') return handleRotulos(req, res);
   if (acao === 'catraca-presencas') return handlePresencas(req, res);
-  if (GESTOR.has(acao)) return res.status(400).json({ error: 'Ação inválida' });
+  if (GESTOR.has(acao)) return handleGestor(req, res, acao);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 
@@ -263,4 +265,58 @@ async function handlePresencas(req, res) {
   } catch (e) {
     throw scrubbedError('catraca-presencas', e);
   }
+}
+
+// As ações do gestor logado no CRM (ID token, admin da academia, Stronix 2.0
+// ligado): gerar e revogar a chave, ajustar a configuração e ligar um cliente
+// da Next Fit a um aluno à mão. A chave em claro sai uma vez, na geração.
+async function handleGestor(req, res, acao) {
+  try {
+    const acesso = await abrirComoGestor(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { auth, tenantId } = acesso;
+    const ref = tenantRef(tenantId);
+
+    if (acao === 'catraca-generate') {
+      const { key, keyPrefix, keyHash } = generateCatracaKey();
+      await ref.set({
+        integrations: { catraca: { keyHash, keyPrefix, revokedAt: null, createdAt: SERVER_TS(), createdBy: auth.uid } },
+      }, { merge: true });
+      return res.status(200).json({ key, keyPrefix });
+    }
+
+    if (acao === 'catraca-revoke') {
+      await ref.set({ integrations: { catraca: { revokedAt: SERVER_TS() } } }, { merge: true });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (acao === 'catraca-config') {
+      const config = lerConfigDaCatraca(req.body);
+      if (!config) return responder(res, invalidData('config', MSG.config));
+      await ref.set({ integrations: { catraca: config } }, { merge: true });
+      return res.status(200).json({ ok: true });
+    }
+
+    return await vincularAMao(req, res, tenantId);
+  } catch (e) {
+    throw scrubbedError(acao, e);
+  }
+}
+
+// Liga (ou desliga, com leadId nulo) um cliente da Next Fit a um aluno. O que o
+// gestor decide aqui o vínculo automático nunca desfaz.
+async function vincularAMao(req, res, tenantId) {
+  const idCliente = req.body?.idCliente;
+  const leadId = req.body?.leadId ?? null;
+  const leadIdOk = leadId === null || (typeof leadId === 'string' && leadId.length > 0 && !leadId.includes('/'));
+  if (!Number.isInteger(idCliente) || idCliente < 1 || idCliente > 2147483647) return responder(res, invalidData('idCliente', MSG.idCliente));
+  if (!leadIdOk) return responder(res, invalidData('leadId', MSG.leadId));
+
+  const vinculoRef = colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(idCliente));
+  if (!(await vinculoRef.get()).exists) return responder(res, refusal(404, 'cliente_desconhecido', MSG.semCliente));
+  if (leadId && !(await colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId).get()).exists) {
+    return responder(res, refusal(404, 'aluno_inexistente', MSG.semAluno));
+  }
+  await vinculoRef.set({ leadId, por: 'manual', semVinculo: false, conflito: false, atualizadoEm: SERVER_TS() }, { merge: true });
+  return res.status(200).json({ ok: true });
 }

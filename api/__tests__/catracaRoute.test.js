@@ -18,7 +18,7 @@ vi.mock('../_rateLimit.js', () => ({
 }));
 
 const { handleCatraca } = await import('../_catraca.js');
-const { generateCatracaKey } = await import('../_catracaKey.js');
+const { generateCatracaKey, verifyCatracaKey } = await import('../_catracaKey.js');
 const { generateZapKey } = await import('../_zapAuth.js');
 const { hashDoCpf, hashDoNome } = await import('../_catracaVinculo.js');
 
@@ -339,5 +339,95 @@ describe('catraca-presencas', () => {
     semearAluno();
     await chamar('catraca-presencas', { passagens: [passagem()] });
     expect(ctx.limite.chamadas).toContain('catraca-presencas:acad');
+  });
+});
+
+describe('ações do gestor', () => {
+  const comoGestor = () => { ctx.auth = { uid: 'u-admin', tenantId: 'acad', superAdmin: false }; ctx.admin = true; };
+  const gestor = (action, corpo = {}) => chamar(action, corpo, { chave: null });
+  const integracao = () => ctx.banco.ler('tenants/acad').integrations.catraca;
+
+  it('sem login ou sem ser admin: 401 e 403', async () => {
+    expect((await gestor('catraca-generate')).status).toBe(401);
+    ctx.auth = { uid: 'u1', tenantId: 'acad' };
+    expect((await gestor('catraca-generate')).status).toBe(403);
+  });
+
+  it('sem o Stronix 2.0: 403 modulo_desligado', async () => {
+    comoGestor();
+    ctx.banco.semear('tenants/acad', tenant({ modules: [] }));
+    const r = await gestor('catraca-generate');
+    expect(r.status).toBe(403);
+    expect(r.corpo.error).toBe('modulo_desligado');
+  });
+
+  it('gerar devolve a chave uma vez, guarda só o hash e derruba a chave de antes', async () => {
+    comoGestor();
+    const r = await gestor('catraca-generate');
+    expect(r.status).toBe(200);
+    expect(r.corpo.key).toMatch(/^ctk_[0-9a-f]{48}$/);
+    expect(r.corpo.keyPrefix).toBe(r.corpo.key.slice(0, 12));
+    const c = integracao();
+    expect(c.keyHash).not.toBe(keyHash);
+    expect(verifyCatracaKey(r.corpo.key, c.keyHash)).toBe(true);
+    expect(c.revokedAt).toBeNull();
+    expect(JSON.stringify(ctx.banco.ler('tenants/acad'))).not.toContain(r.corpo.key);
+    expect((await chamar('catraca-status', { versao: '1' }, { chave: CHAVE })).status).toBe(401);
+    expect((await chamar('catraca-status', { versao: '1' }, { chave: r.corpo.key })).status).toBe(200);
+  });
+
+  it('revogar para de aceitar a chave', async () => {
+    comoGestor();
+    expect((await gestor('catraca-revoke')).corpo).toEqual({ ok: true });
+    expect(integracao().revokedAt).toBeInstanceOf(Date);
+    expect((await chamar('catraca-status', { versao: '1' })).status).toBe(401);
+  });
+
+  it('configurar grava a foto facial e o horário, e recusa o que está fora do formato', async () => {
+    comoGestor();
+    const ok = await gestor('catraca-config', { usarFotoFacial: false, funcionamento: { dias: [6, 1], de: '06:00', ate: '22:30' } });
+    expect(ok.corpo).toEqual({ ok: true });
+    expect(integracao()).toMatchObject({ usarFotoFacial: false, funcionamento: { dias: [1, 6], de: '06:00', ate: '22:30' }, keyHash });
+    const ruim = await gestor('catraca-config', { funcionamento: { dias: [], de: '06:00', ate: '22:00' } });
+    expect(ruim.status).toBe(400);
+    expect(ruim.corpo).toMatchObject({ error: 'dados_invalidos', field: 'config' });
+    expect((await gestor('catraca-config', {})).status).toBe(400);
+  });
+
+  describe('ligar à mão', () => {
+    const semearLista = () => {
+      comoGestor();
+      ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana' });
+      ctx.banco.semear(A('stronix_catraca_vinculos', 10), { idCliente: 10, leadId: null, por: null, ativo: true, semVinculo: true, conflito: false, nome: 'Ana Souza' });
+    };
+    const vinculo = () => ctx.banco.ler(A('stronix_catraca_vinculos', 10));
+
+    it('liga o cliente ao aluno, tira da lista e marca como manual', async () => {
+      semearLista();
+      const r = await gestor('catraca-vincular', { idCliente: 10, leadId: 'l1' });
+      expect(r.corpo).toEqual({ ok: true });
+      expect(vinculo()).toMatchObject({ leadId: 'l1', por: 'manual', semVinculo: false, conflito: false, nome: 'Ana Souza' });
+    });
+
+    it('desligar deixa sem aluno e fora da lista, ainda como manual', async () => {
+      semearLista();
+      await gestor('catraca-vincular', { idCliente: 10, leadId: 'l1' });
+      await gestor('catraca-vincular', { idCliente: 10, leadId: null });
+      expect(vinculo()).toMatchObject({ leadId: null, por: 'manual', semVinculo: false });
+    });
+
+    it('aluno que não existe e cliente desconhecido: 404', async () => {
+      semearLista();
+      expect((await gestor('catraca-vincular', { idCliente: 10, leadId: 'nao-existe' })).corpo.error).toBe('aluno_inexistente');
+      const r = await gestor('catraca-vincular', { idCliente: 99, leadId: 'l1' });
+      expect(r.status).toBe(404);
+      expect(r.corpo.error).toBe('cliente_desconhecido');
+    });
+
+    it('pedido fora do formato: 400', async () => {
+      semearLista();
+      expect((await gestor('catraca-vincular', { idCliente: 'x', leadId: 'l1' })).status).toBe(400);
+      expect((await gestor('catraca-vincular', { idCliente: 10, leadId: 'a/b' })).status).toBe(400);
+    });
   });
 });
