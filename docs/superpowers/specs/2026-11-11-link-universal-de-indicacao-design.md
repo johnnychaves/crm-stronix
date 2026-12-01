@@ -135,7 +135,7 @@ Novo módulo `indicacao_universal` em `src/lib/modules.js`, ligado só pelo supe
 
 ## De onde o gestor pega o link
 
-Um botão no cabeçalho do app, ao lado do "Cadastrar lead", visível só com o módulo ligado e só para quem cria lead. Um clique copia o endereço `https://stronilead.com.br/i/<academia>`, igual para todos, e um aviso confirma que o link está pronto para mandar ao aluno. Se a cópia falhar, o aviso mostra o link para copiar à mão. Em 01/12/2026, a pedido do Johnny, o botão tomou o lugar do cartão que ficava em Configurações → Perfil da academia. Sem QR, cartaz nem impressão neste spec.
+Um botão no cabeçalho do app, o "Link de indicação universal", ao lado do "Cadastrar lead", visível só com o módulo ligado e só para quem cria lead. No primeiro clique de cada pessoa abre um pop-up que explica o que é o link e como funciona, com "Copiar link" e "Agora não", e a marca de que já viu fica no cadastro da pessoa. Nos cliques seguintes, um clique copia o endereço `https://stronilead.com.br/i/<academia>`, igual para todos, e um aviso confirma que o link está pronto para mandar ao aluno. Se a cópia falhar, o aviso mostra o link para copiar à mão. Em 01/12/2026, a pedido do Johnny, o botão tomou o lugar do cartão que ficava em Configurações → Perfil da academia. Sem QR, cartaz nem impressão neste spec.
 
 ## Pré-requisitos para ligar na STRONIX
 
