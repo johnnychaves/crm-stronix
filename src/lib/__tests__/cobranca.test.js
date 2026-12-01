@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { textoDoRecebimento, textoDoEstorno, tituloLegivel } from '../financeiro/titulos.js';
+import { fraseDoItem, itensDaFila, mensagemDeCobranca } from '../financeiro/cobranca.js';
 
 describe('o nome do título na frase', () => {
   it('só o rótulo numerado ganha "parcela"', () => {
@@ -30,5 +31,69 @@ describe('cobranca.js', () => {
     expect(src).not.toMatch(/import\s*\(|^\s*import\s+['"]/m);
     const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
     expect(imports.filter((p) => !p.startsWith('.'))).toEqual([]);
+  });
+});
+
+const HOJE = '2026-12-01';
+const titulosDaFila = [
+  { id: 'a1', leadId: 'l1', contratoId: 'k1', ordem: 3, valorCentavos: 27390, vencimento: '2026-11-10', status: 'aberto' },
+  { id: 'a2', leadId: 'l1', contratoId: 'k1', ordem: 4, valorCentavos: 27390, vencimento: '2026-11-25', status: 'aberto' },
+  // Vence depois de hoje: não está vencida.
+  { id: 'a3', leadId: 'l1', contratoId: 'k1', ordem: 5, valorCentavos: 27390, vencimento: '2026-12-10', status: 'aberto' },
+  { id: 'b1', leadId: 'l2', contratoId: 'k2', ordem: 0, valorCentavos: 12088, vencimento: '2026-11-10', status: 'aberto' },
+  { id: 'c1', leadId: 'l1', contratoId: null, ordem: 1, rotulo: 'Avulsa', descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-11-20', status: 'aberto' },
+  // Paga e vencendo hoje: ficam fora.
+  { id: 'd1', leadId: 'l3', contratoId: 'k3', ordem: 0, valorCentavos: 50000, vencimento: '2026-11-01', status: 'pago' },
+  { id: 'e1', leadId: 'l4', contratoId: 'k4', ordem: 0, valorCentavos: 9900, vencimento: HOJE, status: 'aberto' },
+];
+const contratosById = new Map([['k1', { id: 'k1', planName: 'Clube+ Flow' }], ['k2', { id: 'k2', planName: 'Clube+ Start' }]]);
+
+describe('a fila de cobrança', () => {
+  it('um item por cliente e contrato, as avulsas à parte, do mais antigo para o mais novo e, no empate, o maior valor', () => {
+    const fila = itensDaFila(titulosDaFila, { hoje: HOJE, contratosById });
+    expect(fila.map((i) => i.chave)).toEqual(['l1:k1', 'l2:k2', 'l1:avulsa']);
+    expect(fila[0]).toMatchObject({
+      leadId: 'l1', contratoId: 'k1', totalCentavos: 54780, maisAntigo: '2026-11-10', diasAtraso: 21,
+      contrato: { planName: 'Clube+ Flow' }, descricao: null,
+    });
+    expect(fila[0].titulos.map((t) => t.id)).toEqual(['a1', 'a2']);
+    expect(fila[2]).toMatchObject({ contratoId: null, descricao: 'Reavaliação física', totalCentavos: 6900, diasAtraso: 11, contrato: null });
+  });
+
+  it('sem nada vencido, a fila é vazia', () => {
+    expect(itensDaFila([titulosDaFila[2], titulosDaFila[6]], { hoje: HOJE, contratosById })).toEqual([]);
+  });
+
+  it('a frase do Agora', () => {
+    const fila = itensDaFila(titulosDaFila, { hoje: HOJE, contratosById });
+    expect(fraseDoItem(fila[0])).toBe('2 parcelas vencidas, a mais antiga há 21 dias, R$ 547,80.');
+    expect(fraseDoItem(fila[1])).toBe('A parcela venceu há 21 dias, R$ 120,88.');
+    expect(fraseDoItem(fila[2])).toBe('A cobrança venceu há 11 dias, R$ 69,00.');
+    expect(fraseDoItem({ contratoId: 'k', titulos: [{}], diasAtraso: 1, totalCentavos: 100 })).toBe('A parcela venceu há 1 dia, R$ 1,00.');
+    expect(fraseDoItem({ contratoId: null, titulos: [{}, {}], diasAtraso: 3, totalCentavos: 100 })).toBe('2 cobranças vencidas, a mais antiga há 3 dias, R$ 1,00.');
+  });
+});
+
+describe('a mensagem do Conversar', () => {
+  const uma = { contratoId: 'k1', titulos: [{}], totalCentavos: 27390, maisAntigo: '2026-11-10' };
+  const tres = { contratoId: 'k1', titulos: [{}, {}, {}], totalCentavos: 82170, maisAntigo: '2026-11-10' };
+  const avulsa = { contratoId: null, descricao: 'Reavaliação física', titulos: [{}], totalCentavos: 6900, maisAntigo: '2026-11-20' };
+
+  it('uma parcela e várias, como na spec', () => {
+    expect(mensagemDeCobranca(uma, { primeiroNome: 'Carla', planoNome: 'Clube+ Flow' }))
+      .toBe('Oi, Carla! Tudo bem? Passando para lembrar da parcela de R$ 273,90 do seu Clube+ Flow, que venceu em 10/11. Posso te ajudar a acertar?');
+    expect(mensagemDeCobranca(tres, { primeiroNome: 'Carla', planoNome: 'Clube+ Flow' }))
+      .toBe('Oi, Carla! Tudo bem? Passando para lembrar das 3 parcelas do seu Clube+ Flow, que somam R$ 821,70. A mais antiga venceu em 10/11. Posso te ajudar a acertar?');
+  });
+
+  it('na avulsa, a descrição no lugar do plano', () => {
+    expect(mensagemDeCobranca(avulsa, { primeiroNome: 'Paula' }))
+      .toBe('Oi, Paula! Tudo bem? Passando para lembrar da cobrança de R$ 69,00 (Reavaliação física), que venceu em 20/11. Posso te ajudar a acertar?');
+    expect(mensagemDeCobranca({ ...avulsa, titulos: [{}, {}], totalCentavos: 13800 }, { primeiroNome: 'Paula' }))
+      .toBe('Oi, Paula! Tudo bem? Passando para lembrar das 2 cobranças (Reavaliação física), que somam R$ 138,00. A mais antiga venceu em 20/11. Posso te ajudar a acertar?');
+  });
+
+  it('sem nome e sem plano, a frase continua inteira', () => {
+    expect(mensagemDeCobranca(uma)).toBe('Oi! Tudo bem? Passando para lembrar da parcela de R$ 273,90, que venceu em 10/11. Posso te ajudar a acertar?');
   });
 });
