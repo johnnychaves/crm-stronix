@@ -81,6 +81,9 @@ export function UniversalReferralFlow({ slug, info }) {
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState('');
   const [sentName, setSentName] = useState('');
+  // O que foi no POST (nome, telefone e modalidade). A tela do passe emitido mostra
+  // isto, e não o que a pessoa editou enquanto a resposta demorava.
+  const [sentFriend, setSentFriend] = useState(null);
   const [pulse, setPulse] = useState({ kind: 'enter', n: 0 });
   const rootRef = useRef(null);
   const prevStep = useRef(null);
@@ -134,6 +137,7 @@ export function UniversalReferralFlow({ slug, info }) {
     setBirth('');
     setSendError('');
     setSentName('');
+    setSentFriend(null);
     setFail(failKind);
     goTo('cpf');
   };
@@ -159,15 +163,17 @@ export function UniversalReferralFlow({ slug, info }) {
   const emit = async () => {
     if (busy || !who) return;
     const mine = epoch.current;
+    const sending = { name: friend.name.trim(), phone: friend.phone, modality: friend.modality };
     setBusy(true);
     setSendError('');
     const r = await sendReferral({
-      slug, token: who.token, name: friend.name.trim(), whatsapp: friend.phone, modalidade: friend.modality, website,
+      slug, token: who.token, name: sending.name, whatsapp: sending.phone, modalidade: sending.modality, website,
     });
     if (mine !== epoch.current) return;
     setBusy(false);
     if (r.kind === 'ok') {
-      setSentName(r.firstName || firstName(friend.name));
+      setSentFriend(sending);
+      setSentName(r.firstName || firstName(sending.name));
       goTo('sent', 'enter');
       return;
     }
@@ -175,6 +181,8 @@ export function UniversalReferralFlow({ slug, info }) {
     setSendError(r.kind === 'rede' ? NETWORK_MESSAGE : r.message || FAILED_MESSAGE);
   };
 
+  const gymName = info.displayName || 'Sua academia';
+  const shown = step === 'sent' && sentFriend ? sentFriend : friend;
   const passName = step === 'sent' ? sentName : firstName(friend.name);
   const issuedText = `Passe emitido${nome ? `, ${nome}` : ''}.`;
   const reviewText = `Tudo certo${nome ? `, ${nome}` : ''}?`;
@@ -185,8 +193,8 @@ export function UniversalReferralFlow({ slug, info }) {
   const phoneOk = phoneDigits(friend.phone).length >= 10;
   // O passe é uma imagem para o leitor de tela, com o que está escrito nele agora.
   const passLabel = `${[
-    passName ? `Passe de visita para ${passName}` : 'Passe de visita, ainda sem nome', friend.phone, friend.modality,
-  ].filter(Boolean).join(', ')}. ${who ? `Indicação de ${nome || 'aluno'}` : 'Indicação sua'}. ${info.displayName}.${step === 'sent' ? ' Emitido.' : ''}`;
+    passName ? `Passe de visita para ${passName}` : 'Passe de visita, ainda sem nome', shown.phone, shown.modality,
+  ].filter(Boolean).join(', ')}. ${who ? `Indicação de ${nome || 'aluno'}` : 'Indicação sua'}. ${gymName}.${step === 'sent' ? ' Emitido.' : ''}`;
 
   return (
     <div className="ur-root" ref={rootRef}>
@@ -195,7 +203,7 @@ export function UniversalReferralFlow({ slug, info }) {
           {info.logoUrl
             ? <img className="ur-logo" src={info.logoUrl} alt="" />
             : <div className="ur-logo" aria-hidden="true">{(info.displayName || 'A').slice(0, 1).toUpperCase()}</div>}
-          <div className="ur-gname">{info.displayName}</div>
+          <div className="ur-gname">{gymName}</div>
         </div>
 
         <h1 className="ur-h1">{step === 'sent' ? issuedText : 'Traga um amigo.'}</h1>
@@ -207,13 +215,13 @@ export function UniversalReferralFlow({ slug, info }) {
               <p className="ur-pass-k">Passe de visita para</p>
               <p className={`ur-pass-name${passName ? '' : ' empty'}`}>{passName || 'Para quem?'}</p>
               <p className="ur-pass-line">
-                <span className={friend.phone ? '' : 'off'}>{friend.phone || 'WhatsApp pendente'}</span>
-                <span>{friend.modality}</span>
+                <span className={shown.phone ? '' : 'off'}>{shown.phone || 'WhatsApp pendente'}</span>
+                <span>{shown.modality}</span>
               </p>
             </div>
             <div className="ur-pass-stub">
               <span>{who ? `Indicação de ${nome || 'aluno'}` : 'Indicação sua'}</span>
-              <span>{info.displayName}</span>
+              <span>{gymName}</span>
             </div>
           </div>
         </div>
@@ -233,15 +241,19 @@ export function UniversalReferralFlow({ slug, info }) {
                     <input
                       className="ur-input cpf" data-ur-focus type="text" inputMode="numeric" autoComplete="off"
                       spellCheck={false} autoCorrect="off"
-                      aria-label="Seu CPF" aria-describedby="ur-hint-cpf" aria-invalid={cpfBad ? 'true' : undefined}
+                      aria-label="Seu CPF" aria-describedby={cpfBad ? 'ur-err-cpf' : 'ur-hint-cpf'} aria-invalid={cpfBad ? 'true' : undefined}
                       placeholder="000.000.000-00" value={cpf}
                       onChange={(e) => setCpf(formatCPF(e.target.value))}
                     />
-                    <p id="ur-hint-cpf" className="ur-hint" role={cpfBad ? 'status' : undefined}>
-                      {cpfBad ? 'Confira o CPF, ele parece incorreto.' : 'Usamos só para achar o seu cadastro de aluno.'}
-                    </p>
+                    {!cpfBad && <p id="ur-hint-cpf" className="ur-hint">Usamos só para achar o seu cadastro de aluno.</p>}
+                    {/* Fica sempre montado, vazio quando o CPF está certo: região viva que nasce já com o texto não é anunciada. */}
+                    <p id="ur-err-cpf" className="ur-status" role="status">{cpfBad ? 'Confira o CPF, ele parece incorreto.' : null}</p>
+                    <p id="ur-sr-cpf" className="ur-sr">Digite os 11 números do CPF para continuar.</p>
                     {fail === 'expirou' && <Alert>{FAIL_TEXT.expirou}</Alert>}
-                    <button className="ur-btn" type="submit" aria-describedby="ur-hint-cpf" aria-disabled={cpfOk ? undefined : 'true'}>
+                    <button
+                      className="ur-btn" type="submit" aria-describedby={cpfOk ? undefined : cpfBad ? 'ur-err-cpf' : 'ur-sr-cpf'}
+                      aria-disabled={cpfOk ? undefined : 'true'}
+                    >
                       Continuar
                     </button>
                   </form>
@@ -256,14 +268,15 @@ export function UniversalReferralFlow({ slug, info }) {
                     <input
                       className="ur-input" data-ur-focus type="text" inputMode="numeric" autoComplete="off"
                       spellCheck={false} autoCorrect="off"
-                      aria-label="Sua data de nascimento" aria-describedby={birthBad ? 'ur-hint-birth' : undefined}
+                      aria-label="Sua data de nascimento" aria-describedby={birthBad ? 'ur-err-birth' : undefined}
                       aria-invalid={birthBad ? 'true' : undefined} placeholder="dd/mm/aaaa" value={birth}
                       onChange={(e) => { setBirth(formatBirth(e.target.value)); if (fail) setFail(null); }}
                     />
-                    {birthBad && <p id="ur-hint-birth" className="ur-hint" role="status">Confira a data.</p>}
+                    <p id="ur-err-birth" className="ur-status" role="status">{birthBad ? 'Confira a data.' : null}</p>
+                    <p id="ur-sr-birth" className="ur-sr">Digite a data de nascimento com dia, mês e ano para continuar.</p>
                     {fail && fail !== 'expirou' && <Alert>{FAIL_TEXT[fail]}</Alert>}
                     <button
-                      className="ur-btn" type="submit" aria-describedby={birthBad ? 'ur-hint-birth' : undefined}
+                      className="ur-btn" type="submit" aria-describedby={birthIso ? undefined : birthBad ? 'ur-err-birth' : 'ur-sr-birth'}
                       aria-disabled={!birthIso || busy || fail === 'limite' ? 'true' : undefined}
                     >
                       {busy ? 'Conferindo…' : 'Confirmar que sou aluno'}
@@ -294,11 +307,11 @@ export function UniversalReferralFlow({ slug, info }) {
               >
                 <input
                   className="ur-input" data-ur-focus type="text" autoComplete="off" maxLength={120} spellCheck={false}
-                  aria-label="Nome do seu amigo" aria-describedby="ur-hint-friend" placeholder="Nome e sobrenome" value={friend.name}
+                  aria-label="Nome do seu amigo" aria-describedby="ur-sr-friend" placeholder="Nome e sobrenome" value={friend.name}
                   onChange={(e) => setFriendField({ name: e.target.value })}
                 />
-                <p id="ur-hint-friend" className="ur-sr">Escreva o nome do seu amigo para continuar.</p>
-                <button className="ur-btn" type="submit" aria-describedby="ur-hint-friend" aria-disabled={friendOk ? undefined : 'true'}>
+                <p id="ur-sr-friend" className="ur-sr">Escreva o nome do seu amigo para continuar.</p>
+                <button className="ur-btn" type="submit" aria-describedby={friendOk ? undefined : 'ur-sr-friend'} aria-disabled={friendOk ? undefined : 'true'}>
                   Continuar
                 </button>
               </form>
@@ -319,7 +332,8 @@ export function UniversalReferralFlow({ slug, info }) {
                   onChange={(e) => setFriendField({ phone: formatPhone(e.target.value) })}
                 />
                 <p id="ur-hint-phone" className="ur-hint">A equipe chama nesse número para combinar a primeira visita.</p>
-                <button className="ur-btn" type="submit" aria-describedby="ur-hint-phone" aria-disabled={phoneOk ? undefined : 'true'}>
+                <p id="ur-sr-phone" className="ur-sr">Digite o WhatsApp do seu amigo com DDD para continuar.</p>
+                <button className="ur-btn" type="submit" aria-describedby={phoneOk ? undefined : 'ur-sr-phone'} aria-disabled={phoneOk ? undefined : 'true'}>
                   Continuar
                 </button>
               </form>
@@ -369,7 +383,7 @@ export function UniversalReferralFlow({ slug, info }) {
           <div className="ur-sent-actions">
             <button
               className="ur-btn" type="button" data-ur-focus
-              onClick={() => { setFriend(EMPTY_FRIEND); setSentName(''); setSendError(''); goTo('friend'); }}
+              onClick={() => { setFriend(EMPTY_FRIEND); setSentName(''); setSentFriend(null); setSendError(''); goTo('friend'); }}
             >
               Indicar outro amigo
             </button>

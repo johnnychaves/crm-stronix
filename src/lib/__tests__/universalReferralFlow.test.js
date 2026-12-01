@@ -585,45 +585,68 @@ describe('erro de envio velho não volta', () => {
 describe('o leitor de tela recebe a validação e a razão do botão', () => {
   const descricao = (el) => document.getElementById(el.getAttribute('aria-describedby'));
 
-  it('CPF: a dica fica ligada ao campo e ao botão, e o erro vira status com aria-invalid', async () => {
+  it('CPF: a região de status existe desde o início, vazia, e recebe o erro; o campo e o botão apontam para a razão certa', async () => {
     await montar();
     const input = campo('Seu CPF');
+    const status = document.getElementById('ur-err-cpf');
+    // A região viva já está montada e vazia antes do erro: é o que faz o leitor de tela anunciar o texto que entra nela.
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('');
     expect(descricao(input).textContent).toBe('Usamos só para achar o seu cadastro de aluno.');
     expect(descricao(input).hasAttribute('role')).toBe(false);
     expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe('ur-sr-cpf');
+    expect(document.getElementById('ur-sr-cpf').textContent).toBe('Digite os 11 números do CPF para continuar.');
     await escrever(input, '5299822472');
     expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe('ur-sr-cpf');
     await escrever(input, '52998224726');
+    expect(document.getElementById('ur-err-cpf')).toBe(status);
+    expect(status.textContent).toBe('Confira o CPF, ele parece incorreto.');
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(descricao(input).getAttribute('role')).toBe('status');
-    expect(descricao(input).textContent).toBe('Confira o CPF, ele parece incorreto.');
-    expect(botao('Continuar').getAttribute('aria-describedby')).toBe(input.getAttribute('aria-describedby'));
+    expect(descricao(input)).toBe(status);
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe('ur-err-cpf');
+    expect(texto()).not.toContain('Usamos só para achar');
     await escrever(input, '52998224725');
+    expect(document.getElementById('ur-err-cpf')).toBe(status);
+    expect(status.textContent).toBe('');
     expect(input.hasAttribute('aria-invalid')).toBe(false);
-    expect(descricao(input).hasAttribute('role')).toBe(false);
+    expect(descricao(input).textContent).toContain('Usamos só para achar');
+    expect(botao('Continuar').hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('data: com 10 caracteres errados o campo fica inválido e a dica "Confira a data." é status ligado ao campo e ao botão', async () => {
+  it('data: a região de status fica montada, o erro entra nela, e o botão aponta para a razão enquanto a data é a causa', async () => {
     await montar();
     await ateOCpfEaData();
     const input = campo('Sua data de nascimento');
+    const b = botao('Confirmar que sou aluno');
+    const status = document.getElementById('ur-err-birth');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('');
     expect(input.hasAttribute('aria-describedby')).toBe(false);
     expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(document.getElementById('ur-sr-birth').textContent).toBe('Digite a data de nascimento com dia, mês e ano para continuar.');
+    await escrever(input, '');
+    expect(b.getAttribute('aria-describedby')).toBe('ur-sr-birth');
     await escrever(input, '3102199');
     expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(b.getAttribute('aria-describedby')).toBe('ur-sr-birth');
     await escrever(input, '31021990');
+    expect(document.getElementById('ur-err-birth')).toBe(status);
+    expect(status.textContent).toBe('Confira a data.');
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(descricao(input).textContent).toBe('Confira a data.');
-    expect(descricao(input).getAttribute('role')).toBe('status');
-    const b = botao('Confirmar que sou aluno');
-    expect(b.getAttribute('aria-describedby')).toBe(input.getAttribute('aria-describedby'));
+    expect(descricao(input)).toBe(status);
+    expect(b.getAttribute('aria-describedby')).toBe('ur-err-birth');
     expect(desligado(b)).toBe(true);
     await escrever(input, '23041990');
+    expect(status.textContent).toBe('');
     expect(input.hasAttribute('aria-invalid')).toBe(false);
     expect(input.hasAttribute('aria-describedby')).toBe(false);
+    expect(desligado(b)).toBe(false);
+    expect(b.hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('nome e WhatsApp do amigo: campo e botão ligados a uma dica (a do nome só para o leitor de tela)', async () => {
+  it('nome e WhatsApp do amigo: o campo tem a dica, e o botão só aponta para ela enquanto está desligado', async () => {
     await montar();
     await identificar();
     const nome = campo('Nome do seu amigo');
@@ -631,10 +654,21 @@ describe('o leitor de tela recebe a validação e a razão do botão', () => {
     expect(descricao(nome).classList.contains('ur-sr')).toBe(true);
     expect(botao('Continuar').getAttribute('aria-describedby')).toBe(nome.getAttribute('aria-describedby'));
     await escrever(nome, 'Pedro Lima');
+    expect(desligado(botao('Continuar'))).toBe(false);
+    expect(botao('Continuar').hasAttribute('aria-describedby')).toBe(false);
     await clicar(botao('Continuar'));
     const fone = campo('WhatsApp do seu amigo');
     expect(descricao(fone).textContent).toContain('A equipe chama nesse número');
-    expect(botao('Continuar').getAttribute('aria-describedby')).toBe(fone.getAttribute('aria-describedby'));
+    const dica = document.getElementById('ur-sr-phone');
+    expect(dica.textContent).toBe('Digite o WhatsApp do seu amigo com DDD para continuar.');
+    expect(dica.classList.contains('ur-sr')).toBe(true);
+    expect(desligado(botao('Continuar'))).toBe(true);
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe('ur-sr-phone');
+    await escrever(fone, '5198765');
+    expect(botao('Continuar').getAttribute('aria-describedby')).toBe('ur-sr-phone');
+    await escrever(fone, '51987654321');
+    expect(desligado(botao('Continuar'))).toBe(false);
+    expect(botao('Continuar').hasAttribute('aria-describedby')).toBe(false);
   });
 });
 
@@ -690,6 +724,126 @@ describe('os campos de texto não passam pelo corretor e não ganham nome nem id
   });
 });
 
+describe('o passe emitido mostra o que foi enviado', () => {
+  it('o que a pessoa edita enquanto o envio demora não muda o passe, o aria-label nem o resumo', async () => {
+    await montar();
+    await ateConferencia();
+    const pend = fetchPendente();
+    await clicar(botao('Emitir passe'));
+    expect(chamadas.at(-1)).toMatchObject({ name: 'Pedro Lima', whatsapp: '(51) 9 8765-4321', modalidade: '' });
+    // Durante o "Emitindo…" a pessoa volta, troca o número e escolhe uma modalidade.
+    await clicar(document.querySelector('button[aria-label="Editar WhatsApp do amigo"]'));
+    await escrever(campo('WhatsApp do seu amigo'), '51987654300');
+    await clicar(botao('Continuar'));
+    await clicar(botao('Funcional'));
+    await clicar(botao('Continuar'));
+    expect(texto()).toContain('Tudo certo, Maria?');
+    await responder(pend, 0, { status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    expect(titulo()).toBe('Passe emitido, Maria.');
+    expect(passe().classList.contains('big')).toBe(true);
+    const linha = document.querySelector('.ur-pass-line').textContent;
+    expect(linha).toContain('(51) 9 8765-4321');
+    expect(linha).not.toContain('4300');
+    expect(linha).not.toContain('Funcional');
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita para Pedro, (51) 9 8765-4321. Indicação de Maria. Academia Teste. Emitido.');
+  });
+
+  it('"Indicar outro amigo" e "Terminar" largam o que foi enviado', async () => {
+    await montar();
+    await ateConferencia();
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Pedro' } });
+    await clicar(botao('Emitir passe'));
+    expect(passe().getAttribute('aria-label')).toContain('(51) 9 8765-4321');
+    await clicar(botao('Indicar outro amigo'));
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita, ainda sem nome. Indicação de Maria. Academia Teste.');
+    await escrever(campo('Nome do seu amigo'), 'Joao Souza');
+    await clicar(botao('Continuar'));
+    await escrever(campo('WhatsApp do seu amigo'), '51912345678');
+    await clicar(botao('Continuar'));
+    await clicar(botao('Continuar'));
+    respostas.push({ status: 200, corpo: { ok: true, firstName: 'Joao' } });
+    await clicar(botao('Emitir passe'));
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita para Joao, (51) 9 1234-5678. Indicação de Maria. Academia Teste. Emitido.');
+    await clicar(botao('Terminar'));
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita, ainda sem nome. Indicação sua. Academia Teste.');
+  });
+});
+
+describe('"Confirmar que sou aluno" só pede o reconhecimento com os dados completos', () => {
+  const tentar = async () => {
+    await clicar(botao('Confirmar que sou aluno'));
+    await act(async () => { campo('Sua data de nascimento').form.requestSubmit(); await new Promise((x) => setTimeout(x, 0)); });
+  };
+
+  it.each([
+    ['vazia', ''],
+    ['incompleta', '2304'],
+    ['com dia e mês sem ano', '23/04/19'],
+    ['que não existe', '31021990'],
+    ['no futuro', '23042099'],
+  ])('data %s: nem o clique nem o Enter mandam pedido', async (_nome, data) => {
+    await montar();
+    await ateOCpfEaData();
+    // ateOCpfEaData já digitou uma data certa: troca pela do caso (a vazia apaga).
+    await escrever(campo('Sua data de nascimento'), data);
+    await tentar();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chamadas.length).toBe(0);
+    expect(texto()).not.toContain('Aluno confirmado');
+    expect(campo('Sua data de nascimento')).toBeTruthy();
+  });
+
+  it('CPF inválido não deixa chegar ao passo da data, e nada é enviado', async () => {
+    await montar();
+    await escrever(campo('Seu CPF'), '52998224726');
+    await clicar(botao('Continuar'));
+    await act(async () => { campo('Seu CPF').form.requestSubmit(); await new Promise((x) => setTimeout(x, 0)); });
+    expect(campo('Sua data de nascimento')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('com os dados certos o pedido sai uma vez', async () => {
+    await montar();
+    await ateOCpfEaData();
+    respostas.push(IDENTIFICADA);
+    await clicar(botao('Confirmar que sou aluno'));
+    expect(chamadas.length).toBe(1);
+    expect(texto()).toContain('Aluno confirmado');
+  });
+});
+
+describe('resposta do servidor sem corpo ou com corpo null', () => {
+  it('no reconhecimento: mostra o aviso de falha e destrava o botão', async () => {
+    await montar();
+    await ateOCpfEaData();
+    respostas.push({ status: 200, corpo: null });
+    await clicar(botao('Confirmar que sou aluno'));
+    expect(alerta()).toBe(FAILED_MESSAGE);
+    expect(botao('Confirmar que sou aluno').textContent).toBe('Confirmar que sou aluno');
+    expect(desligado(botao('Confirmar que sou aluno'))).toBe(false);
+  });
+
+  it('no envio: mostra o aviso de falha e destrava o botão', async () => {
+    await montar();
+    await ateConferencia();
+    respostas.push({ status: 200, corpo: null });
+    await clicar(botao('Emitir passe'));
+    expect(alerta()).toBe(FAILED_MESSAGE);
+    expect(botao('Emitir passe').textContent).toBe('Emitir passe');
+    expect(desligado(botao('Emitir passe'))).toBe(false);
+  });
+});
+
+describe('academia sem nome cadastrado', () => {
+  it.each([['vazio', ''], ['ausente', undefined]])('nome %s: o passe, o aria-label e o cabeçalho usam o texto de reserva, nunca "undefined"', async (_n, displayName) => {
+    await montar({ ...INFO, displayName });
+    expect(passe().getAttribute('aria-label')).toBe('Passe de visita, ainda sem nome. Indicação sua. Sua academia.');
+    expect(document.querySelector('.ur-pass-stub').textContent).toContain('Sua academia');
+    expect(document.querySelector('.ur-gname').textContent).toBe('Sua academia');
+    expect(document.body.textContent).not.toContain('undefined');
+  });
+});
+
 describe('o CSS da página pública', () => {
   const css = readFileSync(join(AQUI, '../../views/public/universalReferral.css'), 'utf8');
   const cor = (nome) => {
@@ -722,6 +876,11 @@ describe('o CSS da página pública', () => {
     expect(razao(cor('--input-line'), card)).toBeGreaterThanOrEqual(3);
     expect(css).toMatch(/\.ur-input\s*\{[^}]*border-bottom:\s*1\.5px solid var\(--input-line\)/);
     expect(css).toMatch(/\.ur-input::placeholder\s*\{[^}]*color:\s*var\(--ph\)/);
+  });
+
+  it('a região de status do erro não ocupa espaço quando está vazia', () => {
+    expect(css).toMatch(/\.ur-status\s*\{[^}]*margin:\s*0/);
+    expect(css).toMatch(/\.ur-status:not\(:empty\)\s*\{[^}]*margin-top:\s*10px/);
   });
 
   it('com movimento reduzido o selo continua visível pelo estilo base', () => {

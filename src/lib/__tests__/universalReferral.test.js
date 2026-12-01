@@ -134,27 +134,95 @@ describe('tempo limite do pedido', () => {
   const pedidoId = { slug: 'academia-teste', cpf: '529.982.247-25', birthIso: '1990-04-23' };
   const pedidoEnvio = { slug: 'academia-teste', token: 'passe-1', name: 'Pedro Lima', whatsapp: '(51) 9 8765-4321', modalidade: '' };
 
-  it('o fetch recebe um sinal que estoura em 20 segundos, nas duas chamadas', async () => {
-    const timeout = vi.spyOn(AbortSignal, 'timeout');
+  // Um fetch que nunca responde sozinho: só termina se o sinal for abortado.
+  const fetchPenduradoAteAbortar = () => {
+    const fn = vi.fn((_url, opts) => new Promise((_resolve, reject) => {
+      opts.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+    }));
+    vi.stubGlobal('fetch', fn);
+    return fn;
+  };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('sem resposta, o pedido é abandonado aos 20 segundos (nem antes) e vira "sem rede"', async () => {
+    vi.useFakeTimers();
+    const fn = fetchPenduradoAteAbortar();
+    let resultado = null;
+    identifyStudent(pedidoId).then((r) => { resultado = r; });
+    await vi.advanceTimersByTimeAsync(19999);
+    expect(resultado).toBeNull();
+    expect(fn.mock.calls[0][1].signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fn.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(resultado).toEqual({ kind: 'rede' });
+  });
+
+  it('o envio do amigo também vira "sem rede" aos 20 segundos', async () => {
+    vi.useFakeTimers();
+    fetchPenduradoAteAbortar();
+    let resultado = null;
+    sendReferral(pedidoEnvio).then((r) => { resultado = r; });
+    await vi.advanceTimersByTimeAsync(19999);
+    expect(resultado).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(resultado).toEqual({ kind: 'rede' });
+  });
+
+  it('com resposta a tempo o relógio é desligado: nenhum temporizador fica para trás', async () => {
+    vi.useFakeTimers();
+    fetchDe(200, { ok: true, token: 'passe-1', firstName: 'Maria' });
+    await identifyStudent(pedidoId);
+    expect(vi.getTimerCount()).toBe(0);
+    fetchSemRede();
+    await sendReferral(pedidoEnvio);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('o fetch recebe o sinal de um AbortController', async () => {
     const fn = fetchDe(200, { ok: true, token: 'passe-1', firstName: 'Maria' });
     await identifyStudent(pedidoId);
     await sendReferral(pedidoEnvio);
-    expect(timeout).toHaveBeenCalledTimes(2);
-    expect(timeout).toHaveBeenCalledWith(20000);
     expect(fn.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     expect(fn.mock.calls[1][1].signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('o estouro do tempo vira "sem rede", como a queda da conexão', async () => {
+  it('um erro de tempo esgotado do próprio navegador também vira "sem rede"', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('The operation timed out.', 'TimeoutError'); }));
     expect(await identifyStudent(pedidoId)).toEqual({ kind: 'rede' });
     expect(await sendReferral(pedidoEnvio)).toEqual({ kind: 'rede' });
   });
 
-  it('sem AbortSignal.timeout no navegador, o pedido sai sem sinal e funciona', async () => {
-    vi.stubGlobal('AbortSignal', {});
+  it('sem AbortController no navegador, o pedido sai sem sinal e sem temporizador, e funciona', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('AbortController', undefined);
     const fn = fetchDe(200, { ok: true, token: 'passe-1', firstName: 'Maria' });
     expect(await identifyStudent(pedidoId)).toEqual({ kind: 'ok', token: 'passe-1', firstName: 'Maria' });
     expect(fn.mock.calls[0][1].signal).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('corpo da resposta que não é um objeto', () => {
+  const pedidoId = { slug: 'academia-teste', cpf: '529.982.247-25', birthIso: '1990-04-23' };
+  const pedidoEnvio = { slug: 'academia-teste', token: 'passe-1', name: 'Pedro Lima', whatsapp: '(51) 9 8765-4321', modalidade: '' };
+
+  it('200 com corpo null: falha, sem lançar', async () => {
+    fetchDe(200, null);
+    expect(await identifyStudent(pedidoId)).toEqual({ kind: 'falha' });
+    const envio = await sendReferral(pedidoEnvio);
+    expect(envio.kind).toBe('falha');
+  });
+
+  it('corpo que não é JSON (a leitura falha): falha, sem lançar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } })));
+    expect(await identifyStudent(pedidoId)).toEqual({ kind: 'falha' });
+    expect((await sendReferral(pedidoEnvio)).kind).toBe('falha');
+  });
+
+  it('o 401 e o 429 continuam sendo lidos pelo status, mesmo com corpo null', async () => {
+    fetchDe(401, null);
+    expect(await sendReferral(pedidoEnvio)).toEqual({ kind: 'expirou' });
+    fetchDe(429, null);
+    expect(await identifyStudent(pedidoId)).toEqual({ kind: 'limite' });
   });
 });

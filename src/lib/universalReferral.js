@@ -44,22 +44,27 @@ export function maskedCpf(value) {
 }
 
 // Sem resposta em 20 s, o pedido é abandonado e cai no mesmo caminho de "sem rede".
+// AbortController e setTimeout valem em todo navegador que tem fetch (o
+// AbortSignal.timeout não existe nos Safari mais antigos).
 const TIMEOUT_MS = 20000;
 
 async function post(body) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
   try {
-    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-      ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
     const r = await fetch('/api/tenant-resolve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal,
+      signal: controller?.signal,
     });
-    const data = await r.json().catch(() => ({}));
+    // Corpo vazio ou "null" vira {}: quem lê data.token não pode lançar.
+    const data = (await r.json().catch(() => null)) ?? {};
     return { status: r.status, data };
   } catch {
     return { status: 0, data: {} };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

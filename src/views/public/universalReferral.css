@@ -25,6 +25,10 @@
 
 .ur-h1 { margin: 22px 0 0; font: 700 30px/1.05 var(--disp); letter-spacing: -.03em; text-wrap: balance; }
 .ur-hint { margin: 10px 0 0; color: var(--fg2); font-size: 12.5px; line-height: 1.45; }
+/* Dica de erro de um campo: um parágrafo role="status" sempre montado. Vazio ele não
+   ocupa espaço (margem zero); com o texto, fica igual à .ur-hint que ele substitui. */
+.ur-status { margin: 0; color: var(--fg2); font-size: 12.5px; line-height: 1.45; }
+.ur-status:not(:empty) { margin-top: 10px; }
 /* O mockup deixa a margem de baixo do <p> (1em); o Tailwind a zera, então ela vai escrita. */
 .ur-foot { margin: auto 0 1em; padding-top: 24px; color: var(--fg2); font-size: 12.5px; line-height: 1.45; }
 
