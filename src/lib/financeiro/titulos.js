@@ -160,9 +160,10 @@ export function planoDoRecebimento({ titulo, recebidoCentavos, forma, vezesCarta
   return { problema: null, restanteCentavos, vezesCartao: credito ? vezesCartao : null };
 }
 
-// O título no meio da frase: "Entrada", "Restante", "Parcela única" ou
-// "parcela 2 de 10".
-const nomeDoTitulo = (rotulo) => (['Entrada', 'Restante', 'Parcela única'].includes(rotulo) ? rotulo : `parcela ${rotulo}`);
+// O título no meio da frase: "parcela 2 de 10" para o rótulo numerado, e o
+// rótulo como está para os outros ("Entrada", "Restante", "Parcela única",
+// "Renegociação 1 de 3", "Diferença").
+const nomeDoTitulo = (rotulo) => (/^\d+ de \d+$/.test(String(rotulo || '')) ? `parcela ${rotulo}` : String(rotulo || ''));
 // O mesmo nome no começo de frase ou num título de tela: "Parcela 2 de 10".
 export const tituloLegivel = (rotulo) => { const n = nomeDoTitulo(rotulo); return `${n.charAt(0).toUpperCase()}${n.slice(1)}`; };
 
