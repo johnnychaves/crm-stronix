@@ -816,13 +816,18 @@ export const editListValueOf = (contract, plan) => {
 // não pode travar.
 // Com adicionais, `value` é o do plano (como no buildContractEdit), e o preço
 // de um adicional trocado pede o motivo mesmo sem desconto no total.
-export const correctionNeedsReason = ({ contract, plan, value, hasDiscount, adicionais }) => {
+// O preço de algum adicional mudou? Contra o gravado, para o que já estava no
+// contrato, e contra a tabela, para o que entra agora.
+const adicionalPrecoMudou = (contract, linhas) => {
   const antes = adicionaisDoContrato(contract);
-  const precoMudou = Array.isArray(adicionais) && adicionais.some((l) => {
+  return Array.isArray(linhas) && linhas.some((l) => {
     const old = antes.find((o) => o.id === l.id);
     return old ? l.valorMensal !== old.valorMensal : l.valorMensal !== (l.valorMensalTabela ?? l.valorMensal);
   });
-  if (precoMudou) return true;
+};
+
+export const correctionNeedsReason = ({ contract, plan, value, hasDiscount, adicionais }) => {
+  if (adicionalPrecoMudou(contract, adicionais)) return true;
   if (!hasDiscount) return false;
   const dealChanged = plan?.id !== contract?.planId || value !== (Number(planPartOf(contract)) || 0);
   return dealChanged || Boolean(contract?.discountReason);
@@ -986,7 +991,8 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
       ...shortenPatch,
       discountMode: hasDiscount ? ((sameDeal && priorMode) || 'final') : 'nenhum',
       discountValue: hasDiscount ? discountValue : 0,
-      discountReason: hasDiscount ? (discountReason ?? contract?.discountReason ?? null) : null
+      // O preço de adicional trocado também guarda o motivo (como o ContractModal), mesmo sem desconto no total.
+      discountReason: hasDiscount || adicionalPrecoMudou(contract, adicionais) ? (discountReason ?? contract?.discountReason ?? null) : null
     },
     // O resumo do lead: os campos currentContract* só quando este é o último
     // contrato. Corrigir outro contrato só atualiza o bloco "em uso", e só

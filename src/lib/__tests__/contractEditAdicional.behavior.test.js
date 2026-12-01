@@ -96,9 +96,31 @@ describe('o Corrigir com adicional', () => {
   it('o adicional que o plano não aceita mais fica marcado, com aviso, e o salvar segue liberado', async () => {
     await montar({ planos: [{ ...flow, adicionaisAceitos: [] }] });
     expect(campoAdicional()).not.toBe(null);
-    expect(texto(document.body)).toContain('Este plano não aceita Musculação. Tire para seguir.');
+    expect(texto(document.body)).toContain('Este plano não aceita Musculação. Tire se ele não vale mais.');
     await clicar(botao('Salvar correção'));
     expect(gravado().contractPatch.adicionais).toHaveLength(1);
+  });
+
+  it('o plano fora do catálogo não recebe o aviso de "não aceita"', async () => {
+    await montar({ contract: { ...contrato, planId: 'sumiu', planName: 'Antigo' } });
+    expect(campoAdicional()).not.toBe(null);
+    expect(texto(document.body)).not.toContain('não aceita');
+  });
+
+  it('adicional cuja modalidade o plano já traz bloqueia o salvar, com o motivo no rodapé', async () => {
+    await montar({ planos: [{ ...flow, modalityIds: ['m-pil', 'm-musc'] }] });
+    const msg = 'Musculação já está incluída neste plano. Tire o adicional para seguir.';
+    expect(texto(document.body)).toContain(msg);
+    expect(botao('Salvar correção').disabled).toBe(true);
+    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain(msg);
+    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+    expect(botao('Salvar correção').disabled).toBe(false);
+  });
+
+  it('ao tirar o adicional que o plano não oferece mais, o foco vai para o plano', async () => {
+    await montar({ planos: [{ ...flow, adicionaisAceitos: [] }] });
+    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+    expect(document.activeElement.tagName).toBe('SELECT');
   });
 
   it('tirar o adicional e salvar grava o contrato sem ele e com o valor do plano', async () => {
@@ -123,6 +145,7 @@ describe('o Corrigir com adicional', () => {
     const w = gravado();
     expect(w.contractPatch.adicionais[0]).toMatchObject({ valorMensal: 5, total: 60 });
     expect(w.contractPatch.value).toBe(2820);
+    expect(w.contractPatch.discountReason).toBe('Campanha');
   });
 
   it('um adicional que o plano aceita e o contrato não tem pode ser incluído', async () => {

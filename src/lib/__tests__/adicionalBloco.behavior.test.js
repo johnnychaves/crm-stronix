@@ -28,6 +28,7 @@ const catalogo = [
 ];
 const planos = [
   { id: 'flow', name: 'Flow', value: 2484, durationMonths: 12, active: true, order: 1, modalityIds: ['m-pil'], adicionaisAceitos: ['ad-musc', 'ad-off'] },
+  { id: 'flow2', name: 'Flow Plus', value: 2600, durationMonths: 12, active: true, order: 4, modalityIds: ['m-pil'], adicionaisAceitos: ['ad-musc'] },
   { id: 'start', name: 'Start', value: 1308, durationMonths: 12, active: true, order: 2, modalityIds: ['m-musc'], adicionaisAceitos: ['ad-musc'] },
   { id: 'move', name: 'Move', value: 2388, durationMonths: 12, active: true, order: 3, modalityIds: ['m-func'], adicionaisAceitos: [] }
 ];
@@ -183,8 +184,8 @@ describe('o adicional no ContractModal', () => {
     await montar();
     await clicar(plano('Flow'));
     await clicar(botaoCom('Incluir Musculação'));
-    await clicar(botao('Valor final'));
-    await digitar(document.body.querySelector('input[aria-label="Valor final do contrato"]'), '2000');
+    await clicar(botao('Valor final do plano'));
+    await digitar(document.body.querySelector('input[aria-label="Valor final do plano"]'), '2000');
     await clicar(botao('Campanha'));
     expect(texto(recibo())).toContain('R$ 2.118,80');
     await clicar(botao('Confirmar matrícula'));
@@ -193,6 +194,88 @@ describe('o adicional no ContractModal', () => {
     expect(args.adicionais[0].total).toBe(118.8);
     // o Pagamento gera o título sobre o total: plano com desconto mais adicional
     expect(args.titulos.reduce((s, t) => s + t.valorCentavos, 0)).toBe(211880);
+  });
+});
+
+describe('o modo "Valor final" com adicional', () => {
+  it('sem adicional o rótulo e o aria-label ficam como eram', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    expect(botao('Valor final')).not.toBe(null);
+    await clicar(botao('Valor final'));
+    expect(document.body.querySelector('input[aria-label="Valor final do contrato"]')).not.toBe(null);
+  });
+
+  it('com adicional incluído diz que o valor é do plano e que o adicional soma por fora', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    await clicar(botao('Valor final'));
+    await clicar(botaoCom('Incluir Musculação'));
+    expect(botao('Valor final')).toBe(null);
+    expect(botao('Valor final do plano')).not.toBe(null);
+    expect(document.body.querySelector('input[aria-label="Valor final do plano"]')).not.toBe(null);
+    expect(document.body.querySelector('input[aria-label="Valor final do contrato"]')).toBe(null);
+    expect(texto(document.body)).toContain('O adicional soma por fora.');
+  });
+});
+
+describe('foco, validação e motivo do bloco', () => {
+  it('ao incluir, o foco vai para o campo do valor por mês; ao tirar, volta para o botão da oferta', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    await clicar(botaoCom('Incluir Musculação'));
+    expect(document.activeElement).toBe(campoAdicional());
+    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+    expect(document.activeElement).toBe(botaoCom('Incluir Musculação'));
+  });
+
+  it('o valor inválido liga a mensagem ao campo por aria-describedby e aria-invalid', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    await clicar(botaoCom('Incluir Musculação'));
+    expect(campoAdicional().getAttribute('aria-invalid')).toBe(null);
+    await digitar(campoAdicional(), '');
+    expect(campoAdicional().getAttribute('aria-invalid')).toBe('true');
+    const msg = document.getElementById(campoAdicional().getAttribute('aria-describedby'));
+    expect(msg.textContent).toBe('Informe o valor por mês do adicional.');
+  });
+
+  it('recusa mais de duas casas e notação científica, e aceita o valor de duas casas', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    await clicar(botaoCom('Incluir Musculação'));
+    await digitar(campoAdicional(), '9,999');
+    expect(texto(rodape())).toContain('Informe o valor por mês do adicional.');
+    await digitar(campoAdicional(), '1e3');
+    expect(texto(rodape())).toContain('Informe o valor por mês do adicional.');
+    await digitar(campoAdicional(), '9,5');
+    expect(texto(rodape())).not.toContain('Informe o valor por mês do adicional.');
+    expect(texto(bloco())).toContain('R$ 9,50 × 12 meses = R$ 114,00');
+  });
+
+  it('o motivo não fica guardado quando o preço volta à tabela e não há desconto', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    await clicar(botaoCom('Incluir Musculação'));
+    await digitar(campoAdicional(), '5');
+    await clicar(botao('Campanha'));
+    expect(botao('Campanha').getAttribute('aria-pressed')).toBe('true');
+    await digitar(campoAdicional(), '9,90');
+    expect(botao('Campanha').getAttribute('aria-pressed')).toBe('false');
+    await digitar(campoAdicional(), '5');
+    expect(texto(rodape())).toContain('Escolha o motivo do preço do adicional.');
+  });
+
+  it('tirar o adicional fora da tabela também solta o motivo', async () => {
+    await montar();
+    await clicar(plano('Flow'));
+    await clicar(botaoCom('Incluir Musculação'));
+    await digitar(campoAdicional(), '5');
+    await clicar(botao('Campanha'));
+    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+    await clicar(botaoCom('Incluir Musculação'));
+    await digitar(campoAdicional(), '5');
+    expect(botao('Campanha').getAttribute('aria-pressed')).toBe('false');
   });
 });
 
@@ -226,6 +309,18 @@ describe('a renovação com adicional', () => {
       adicionais: [{ ...catalogo[0], ativo: false }]
     });
     expect(campoAdicional()).toBe(null);
+  });
+
+  it('o adicional que a pessoa tirou não volta sozinho ao trocar de plano', async () => {
+    await montar({ modo: 'renovacao', leadExtra: leadRenov, currentContract: atual(), contratos: [atual()] });
+    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+    await digitar(document.body.querySelector('input[aria-label="Buscar outro plano"]'), 'Plus');
+    await clicar(plano('Flow Plus'));
+    expect(campoAdicional()).toBe(null);
+    await clicar(plano('Flow'));
+    expect(campoAdicional()).toBe(null);
+    await clicar(botao('Confirmar renovação'));
+    expect(commitMatricula.mock.calls[0][0].adicionais).toEqual([]);
   });
 
   it('o contrato novo grava o adicional pré-marcado, com o motivo escolhido', async () => {

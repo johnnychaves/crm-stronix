@@ -4,7 +4,7 @@ import { AlertTriangle, Calendar, Check, Clock, GraduationCap, Info, Link2, Refr
 import { buildMatriculaWrites, computeEndsAt, liveRenewalOf, renewalStartProblem } from '../lib/contracts.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
-import { fmtBRL, parseValorBRL, valorToInput } from '../lib/format.js';
+import { fmtBRL, lerValorMensal, valorToInput } from '../lib/format.js';
 import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from '../lib/adicionais.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { isGestor } from '../lib/acesso.js';
@@ -312,11 +312,13 @@ function ContractModal({
 
   // Os adicionais incluídos: id -> o texto do campo "Valor por mês". Na renovação
   // começam com os do contrato anterior que o plano aceita, no preço que tinham.
+  // Os que a pessoa tirou não voltam sozinhos ao trocar de plano (`tirados`).
+  const [tirados, setTirados] = useState(() => new Set());
   const preMarcados = (alvo) => {
     if (!stronix2 || !isRenewal || !alvo) return {};
     const oferta = adicionaisOferecidos({ plano: alvo, catalogo: catalogoAdicionais });
     return Object.fromEntries(adicionaisDoContrato(currentDoc)
-      .filter((l) => oferta.some((a) => a.id === l.id))
+      .filter((l) => oferta.some((a) => a.id === l.id) && !tirados.has(l.id))
       .map((l) => [l.id, valorToInput(l.valorMensal)]));
   };
   const [adicionaisSel, setAdicionaisSel] = useState(() => preMarcados(initialPlan));
@@ -401,7 +403,12 @@ function ContractModal({
   const oferecidos = stronix2 && plan ? adicionaisOferecidos({ plano: plan, catalogo: catalogoAdicionais }) : [];
   const jaIncluidos = stronix2 && plan ? adicionaisJaIncluidos({ plano: plan, catalogo: catalogoAdicionais }).map((a) => a.name) : [];
   const escolhidos = oferecidos.filter((a) => adicionaisSel[a.id] != null);
-  const valorDoAdicional = (a) => { const v = parseValorBRL(adicionaisSel[a.id]); return v != null && v >= 0 ? v : null; };
+  const valorDoAdicional = (a) => lerValorMensal(adicionaisSel[a.id]);
+  // Com o texto de um estado que ainda não renderizou: algum adicional incluído sai da tabela?
+  const foraDaTabelaCom = (sel) => oferecidos.some((a) => {
+    const v = sel[a.id] == null ? null : lerValorMensal(sel[a.id]);
+    return v != null && v !== a.valorMensal;
+  });
   const adicionalInvalido = escolhidos.some((a) => valorDoAdicional(a) == null);
   const linhasAdicional = escolhidos.filter((a) => valorDoAdicional(a) != null)
     .map((a) => adicionalLinha({ adicional: a, meses: planMonths, valorMensal: valorDoAdicional(a) }));
@@ -776,12 +783,23 @@ function ContractModal({
                   itens={itensAdicional}
                   jaIncluidos={jaIncluidos}
                   meses={planMonths}
-                  onIncluir={(id) => setAdicionaisSel((a) => ({ ...a, [id]: valorToInput(oferecidos.find((x) => x.id === id)?.valorMensal) }))}
-                  onValor={(id, texto) => {
-                    setAdicionaisSel((a) => ({ ...a, [id]: texto }));
-                    if (!adicionalForaDaTabela && !hasDiscount) setReason(null);
+                  fallbackSelector='[role="radiogroup"][aria-label="Plano"] [role="radio"][aria-checked="true"]'
+                  onIncluir={(id) => {
+                    setTirados((t) => { const n = new Set(t); n.delete(id); return n; });
+                    setAdicionaisSel((a) => ({ ...a, [id]: valorToInput(oferecidos.find((x) => x.id === id)?.valorMensal) }));
                   }}
-                  onTirar={(id) => setAdicionaisSel((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)))}
+                  onValor={(id, texto) => {
+                    // O motivo solta junto, com o valor novo: não fica guardado quando o preço volta à tabela sem desconto.
+                    const prox = { ...adicionaisSel, [id]: texto };
+                    setAdicionaisSel(prox);
+                    if (!hasDiscount && !foraDaTabelaCom(prox)) setReason(null);
+                  }}
+                  onTirar={(id) => {
+                    const prox = Object.fromEntries(Object.entries(adicionaisSel).filter(([k]) => k !== id));
+                    setTirados((t) => new Set(t).add(id));
+                    setAdicionaisSel(prox);
+                    if (!hasDiscount && !foraDaTabelaCom(prox)) setReason(null);
+                  }}
                 />
               </section>
 
@@ -817,7 +835,7 @@ function ContractModal({
                 <SectionHead
                   title="Valor e desconto"
                   hint={!plan ? undefined : stronix2
-                    ? <>Tabela de {fmtBRL(listValue)}. {parcelasAvisoTexto(plan)}.</>
+                    ? <>Tabela de {fmtBRL(listValue)}. {parcelasAvisoTexto(plan)}.{discountMode === DISCOUNT_MODES.FINAL && linhasAdicional.length > 0 ? ' O adicional soma por fora.' : ''}</>
                     : <>Tabela de {fmtBRL(listValue)}.<span className="@max-lg:hidden"> Dê um desconto se foi combinado.</span></>}
                 >
                   {hasDiscount && (
@@ -833,7 +851,7 @@ function ContractModal({
                       { id: DISCOUNT_MODES.NENHUM, label: 'Sem desconto' },
                       { id: DISCOUNT_MODES.PERCENT, label: '%', name: '% de desconto' },
                       { id: DISCOUNT_MODES.REAIS, label: 'R$', name: 'R$ de desconto' },
-                      { id: DISCOUNT_MODES.FINAL, label: 'Valor final' }
+                      { id: DISCOUNT_MODES.FINAL, label: linhasAdicional.length > 0 ? 'Valor final do plano' : 'Valor final' }
                     ].map(d => (
                       <button
                         key={d.id}
@@ -860,7 +878,7 @@ function ContractModal({
                         type="text"
                         inputMode="decimal"
                         value={discountInput}
-                        aria-label={discountMode === DISCOUNT_MODES.FINAL ? 'Valor final do contrato' : 'Valor do desconto'}
+                        aria-label={discountMode === DISCOUNT_MODES.FINAL ? (linhasAdicional.length > 0 ? 'Valor final do plano' : 'Valor final do contrato') : 'Valor do desconto'}
                         onChange={e => {
                           const next = e.target.value;
                           setDiscountInput(next);

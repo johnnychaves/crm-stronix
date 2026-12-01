@@ -6,7 +6,7 @@ import { planModalityIds } from '../lib/planos.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { commitContractPatch } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
-import { fmtBRL, parseValorBRL, valorToInput } from '../lib/format.js';
+import { fmtBRL, lerValorMensal, parseValorBRL, valorToInput } from '../lib/format.js';
 import { DISCOUNT_REASONS } from '../lib/renewal.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -45,7 +45,9 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
         id: contract.planId,
         name: `${contract.planName || 'Plano'} (fora do catálogo)`,
         value: editListValueOf(contract, { id: contract.planId }) || planPartOf(contract),
-        durationMonths: contract.durationMonths
+        durationMonths: contract.durationMonths,
+        // Objeto sintético, sem a lista de adicionais aceitos: não dá para dizer que ele não aceita.
+        foraDoCatalogo: true
       }];
     }
     return ativos;
@@ -77,6 +79,8 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   const meses = Number(plan?.durationMonths) || Number(contract?.durationMonths) || 0;
   const aceitosDoPlano = new Set(Array.isArray(plan?.adicionaisAceitos) ? plan.adicionaisAceitos : []);
   const modalidadesDoPlano = new Set(planModalityIds(plan));
+  // A modalidade do adicional já está no plano escolhido: cobraria a modalidade em dobro.
+  const jaNoPlano = (l) => modalidadesDoPlano.has(l.modalidadeId);
   const planoAceita = (l) => aceitosDoPlano.has(l.id) && !modalidadesDoPlano.has(l.modalidadeId);
   const novos = stronix2 && plan
     ? adicionaisOferecidos({ plano: plan, catalogo: catalogoAdicionais }).filter((a) => !noContrato.some((l) => l.id === a.id))
@@ -84,11 +88,16 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
   const itensAdicional = [
     ...noContrato.filter((l) => adicionaisSel[l.id] != null || planoAceita(l)).map((l) => ({
       id: l.id, nome: l.nome, tabela: l.valorMensalTabela, valor: adicionaisSel[l.id] ?? null,
-      aviso: !planoAceita(l) && adicionaisSel[l.id] != null ? `Este plano não aceita ${l.nome}. Tire para seguir.` : null
+      aviso: adicionaisSel[l.id] == null ? null
+        : jaNoPlano(l) ? `${l.nome} já está incluída neste plano. Tire o adicional para seguir.`
+          : !planoAceita(l) && !plan?.foraDoCatalogo ? `Este plano não aceita ${l.nome}. Tire se ele não vale mais.` : null
     })),
     ...novos.map((a) => ({ id: a.id, nome: a.name, tabela: a.valorMensal, valor: adicionaisSel[a.id] ?? null }))
   ];
-  const valorDoAdicional = (id) => { const v = parseValorBRL(adicionaisSel[id]); return v != null && v >= 0 ? v : null; };
+  const valorDoAdicional = (id) => lerValorMensal(adicionaisSel[id]);
+  // O que impede o salvar, dito no rodapé: modalidade em dobro ou valor do adicional inválido.
+  const bloqueio = itensAdicional.find((i) => i.valor != null && jaNoPlano(noContrato.find((l) => l.id === i.id) || {}))?.aviso
+    || (itensAdicional.some((i) => i.valor != null && lerValorMensal(i.valor) == null) ? 'Informe o valor por mês do adicional.' : null);
   const adicionalInvalido = itensAdicional.some((i) => i.valor != null && valorDoAdicional(i.id) == null);
   // As linhas que o builder recebe: a cópia gravada (com a tabela da venda) ou a linha nova do catálogo.
   const linhasAdicional = itensAdicional.filter((i) => i.valor != null && valorDoAdicional(i.id) != null).map((i) => {
@@ -147,6 +156,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
     if (needsReason && !reason) { toast.warning(hasDiscount ? 'Escolha o motivo do desconto.' : 'Escolha o motivo do preço do adicional.'); return; }
     if (adicionalInvalido) { toast.warning('Informe o valor por mês do adicional.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
+    if (bloqueio) { toast.warning(bloqueio); return; }
 
     setSubmitting(true);
     try {
@@ -226,6 +236,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
           <AdicionalBloco
             itens={itensAdicional}
             meses={meses}
+            fallbackSelector='[role="dialog"] select'
             onIncluir={(id) => setAdicionaisSel((a) => ({ ...a, [id]: valorToInput(itensAdicional.find((x) => x.id === id)?.tabela) }))}
             onValor={(id, texto) => setAdicionaisSel((a) => ({ ...a, [id]: texto }))}
             onTirar={(id) => setAdicionaisSel((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)))}
@@ -282,7 +293,10 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
+        <div data-slot="edit-footer" className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
+          {bloqueio && (
+            <span role="status" className="mr-auto text-[12.5px] font-medium text-amber-700 dark:text-amber-300">{bloqueio}</span>
+          )}
           <button
             type="button"
             onClick={() => onClose && onClose()}
@@ -292,7 +306,7 @@ function ContractEditModal({ lead, appUser, db, contract, onClose, onDone }) {
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={submitting}
+            disabled={submitting || Boolean(bloqueio)}
             className="inline-flex items-center gap-2 h-[38px] px-4 rounded-[10px] bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50"
           >
             <Pencil size={14} />
