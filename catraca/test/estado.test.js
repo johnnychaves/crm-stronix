@@ -21,6 +21,7 @@ describe('lerConfig', () => {
   it('recusa cada campo errado com um texto que diz qual', () => {
     const erro = (extra) => lerConfig(JSON.stringify({ ...base, ...extra })).erro;
     expect(lerConfig('{').erro).toMatch(/config\.json/);
+    expect(lerConfig(`\uFEFF${JSON.stringify(base)}`).config).toBeTruthy();
     expect(erro({ endereco: 'http://stronilead.com.br' })).toMatch(/endereco/);
     expect(erro({ tenant: 'A/B' })).toMatch(/tenant/);
     expect(erro({ chave: 'szk_123' })).toMatch(/chave/);

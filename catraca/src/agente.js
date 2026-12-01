@@ -261,11 +261,14 @@ export function criarAgente({ config, pasta, api, lerClientes, agora = () => new
     estado = lido.estado;
     salvarEstado(caminhos.estado, estado);
 
+    // O sinal de vida vem primeiro: com uma fila grande (a carga histórica leva
+    // minutos), a tela ficaria em "Aguardando o programa" até a fila acabar.
+    estado = await enviarStatus(estado);
+    salvarEstado(caminhos.estado, estado);
     estado = await sincronizarVinculos(estado);
     salvarEstado(caminhos.estado, estado);
     if (estado.vinculosEm) await enviarFila(fila);
     estado = await enviarRotulos(estado);
-    estado = await enviarStatus(estado);
     salvarEstado(caminhos.estado, estado);
     return lido.resumo;
   }

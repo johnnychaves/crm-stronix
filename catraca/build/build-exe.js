@@ -9,7 +9,7 @@
 // A assinatura digital da Node.js Foundation deixa de valer no .exe montado, e o
 // Windows pode avisar (SmartScreen). Quem libera é o Johnny, na máquina dele.
 //
-// Uso: npm --prefix catraca run build:exe   (ou build:spike, para a prova)
+// Uso: npm --prefix catraca run build:exe
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,7 +21,6 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(RAIZ, 'dist');
 const CACHE = join(RAIZ, '.cache');
 const VERSAO_NODE = process.version;
-const SPIKE = process.argv.includes('--spike');
 const FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 
 const [maior, menor] = process.versions.node.split('.').map(Number);
@@ -47,20 +46,16 @@ async function baixarNodeExe() {
 }
 
 mkdirSync(DIST, { recursive: true });
-const codigo = join(DIST, SPIKE ? 'spike.cjs' : 'catraca.cjs');
-if (SPIKE) {
-  copyFileSync(join(RAIZ, 'src', 'spike.cjs'), codigo);
-} else {
-  await build({
-    entryPoints: [join(RAIZ, 'src', 'main.js')],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    target: 'node22',
-    outfile: codigo,
-    logLevel: 'warning',
-  });
-}
+const codigo = join(DIST, 'catraca.cjs');
+await build({
+  entryPoints: [join(RAIZ, 'src', 'main.js')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  outfile: codigo,
+  logLevel: 'warning',
+});
 
 const configSea = join(DIST, 'sea-config.json');
 const blob = join(DIST, 'sea-prep.blob');
@@ -71,7 +66,7 @@ writeFileSync(configSea, JSON.stringify({
 }));
 execFileSync(process.execPath, ['--experimental-sea-config', configSea], { stdio: 'inherit' });
 
-const exe = join(DIST, SPIKE ? 'stronilead-catraca-spike.exe' : 'stronilead-catraca.exe');
+const exe = join(DIST, 'stronilead-catraca.exe');
 copyFileSync(await baixarNodeExe(), exe);
 execFileSync(join(RAIZ, 'node_modules', '.bin', 'postject'), [exe, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', FUSE], { stdio: 'inherit' });
 console.log(`Pronto: ${exe}`);

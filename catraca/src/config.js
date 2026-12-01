@@ -19,7 +19,8 @@ function enderecoValido(texto) {
 export function lerConfig(texto) {
   let c;
   try {
-    c = JSON.parse(texto);
+    // O Bloco de Notas pode salvar com BOM, que o JSON.parse não aceita.
+    c = JSON.parse(String(texto).replace(/^\uFEFF/, ''));
   } catch {
     return { erro: 'O config.json não é um JSON válido.' };
   }

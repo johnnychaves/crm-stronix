@@ -75,7 +75,7 @@ describe('primeira execução', () => {
 
     await novoAgente().ciclo();
 
-    expect(acoes()).toEqual(['catraca-vinculos', 'catraca-presencas', 'catraca-status']);
+    expect(acoes()).toEqual(['catraca-status', 'catraca-vinculos', 'catraca-presencas']);
     expect(presencas()).toEqual([
       { idCliente: 1, dia: '2026-11-27', hora: '07:00' },
       { idCliente: 1, dia: '2026-11-30', hora: '06:00' },
@@ -323,7 +323,7 @@ describe('leitura e registro', () => {
     const linhas = [];
     const agente = novoAgente({ config: { chave: CHAVE, pastaLog: join(pasta, 'nao-existe') }, log: (m) => linhas.push(m) });
     await agente.ciclo();
-    expect(acoes()).toEqual(['catraca-vinculos', 'catraca-status']);
+    expect(acoes()).toEqual(['catraca-status', 'catraca-vinculos']);
     await agente.ciclo();
     await agente.ciclo();
     expect(linhas.filter((m) => /ler os logs/.test(m))).toHaveLength(1);

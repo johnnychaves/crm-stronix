@@ -8,8 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build:exe": "node build/build-exe.js",
-    "build:spike": "node build/build-exe.js --spike"
+    "build:exe": "node build/build-exe.js"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
