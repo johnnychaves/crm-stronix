@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { baldeDaSituacao, contarConversas } from '../_resumoDiario.js';
+import {
+  baldeDaSituacao, contarConversas, vendasDoDia, experimentaisMarcadasNoDia, experimentaisDos7Dias,
+} from '../_resumoDiario.js';
 
 describe('baldeDaSituacao', () => {
   it('agrupa os estados do lead nos cinco baldes do resumo', () => {
@@ -45,5 +47,53 @@ describe('contarConversas', () => {
     });
     expect(r.total.clientesAtivos).toBe(1);
     expect(r.total.leads).toBe(0);
+  });
+});
+
+const janelaDoDia = { start: new Date('2026-11-30T03:00:00Z'), end: new Date('2026-12-01T03:00:00Z') };
+
+describe('vendasDoDia', () => {
+  it('conta pela data da venda, fora os importados, por consultor do contrato', () => {
+    const contratos = [
+      { id: '1', createdAt: new Date('2026-11-30T12:00:00Z'), consultantId: 'u-ana', imported: false },
+      { id: '2', createdAt: new Date('2026-11-30T23:00:00Z'), consultantId: 'u-ana', imported: false },
+      { id: '3', createdAt: new Date('2026-11-29T12:00:00Z'), consultantId: 'u-ana', imported: false },
+      { id: '4', createdAt: new Date('2026-11-30T12:00:00Z'), consultantId: 'u-bia', imported: true },
+    ];
+    const r = vendasDoDia(contratos, janelaDoDia);
+    expect(r.total).toBe(2);
+    expect(r.porUserId.get('u-ana')).toBe(2);
+    expect(r.porUserId.has('u-bia')).toBe(false);
+  });
+});
+
+describe('experimentaisMarcadasNoDia', () => {
+  it('conta os registros criados no dia, de quem agendou, sem os cancelados', () => {
+    const aulas = [
+      { createdAt: new Date('2026-11-30T13:00:00Z'), consultantId: 'u-ana', status: 'agendada' },
+      { createdAt: new Date('2026-11-30T14:00:00Z'), consultantId: 'u-ana', status: 'cancelled' },
+      { createdAt: new Date('2026-11-29T14:00:00Z'), consultantId: 'u-ana', status: 'agendada' },
+      { createdAt: new Date('2026-11-30T15:00:00Z'), consultantId: 'u-bia', status: 'attended' },
+    ];
+    const r = experimentaisMarcadasNoDia(aulas, janelaDoDia);
+    expect(r.total).toBe(2);
+    expect(r.porUserId.get('u-ana')).toBe(1);
+    expect(r.porUserId.get('u-bia')).toBe(1);
+  });
+});
+
+describe('experimentaisDos7Dias', () => {
+  it('vieram, aguardando e faltaram somam o total, e conta quem virou aluno entre os que vieram', () => {
+    const fim = new Date('2026-12-01T03:00:00Z');
+    const leads = new Map([['l1', { id: 'l1' }], ['l2', { id: 'l2' }], ['l3', { id: 'l3' }]]);
+    const aulas = [
+      { id: 'r1', type: 'aula', leadId: 'l1', scheduledFor: new Date('2026-11-28T13:00:00Z'), status: 'attended', converted: true },
+      { id: 'r2', type: 'aula', leadId: 'l2', scheduledFor: new Date('2026-11-29T13:00:00Z'), status: 'no_show' },
+      { id: 'r3', type: 'visita', leadId: 'l3', scheduledFor: new Date('2026-11-30T20:00:00Z'), status: 'agendada' },
+      { id: 'r4', type: 'aula', leadId: 'l1', scheduledFor: new Date('2026-11-20T13:00:00Z'), status: 'attended', converted: true }, // fora dos 7 dias
+    ];
+    const r = experimentaisDos7Dias(aulas, { fim, leadOf: (id) => leads.get(id) });
+    expect(r.marcadas).toBe(r.vieram + r.aguardando + r.faltaram);
+    expect(r).toMatchObject({ vieram: 1, faltaram: 1, aguardando: 1, viraramAlunos: 1, comparecimento: 50 });
   });
 });
