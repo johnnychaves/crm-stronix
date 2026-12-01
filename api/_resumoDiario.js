@@ -154,7 +154,7 @@ export function montarResumo({ dia, academia, pessoas, conversas, vendas, experi
     metas: metas.academia,
     experimentais7d,
     // O e-mail só serve, dentro da ação, para casar o consultor do Stronizap.
-    pessoas: pessoas.map(({ email: _email, ...p }) => ({
+    pessoas: pessoas.map(({ email, ...p }) => ({ // eslint-disable-line no-unused-vars -- descarta o e-mail
       ...p,
       bloco: {
         conversas: conversas.porUserId.get(p.userId) ?? contagemVazia(),

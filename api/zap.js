@@ -6,6 +6,8 @@
 // (schedule) e confere os agendamentos antes do lembrete (appointment-status).
 // Desde a Parte B, recebe os sinais da conversa (conversation-signal): o lead
 // escreveu, a equipe enviou.
+// Desde o resumo diário, devolve os números do dia ao Stronizap (daily-summary,
+// só leitura): o Stronizap manda o texto pelo WhatsApp.
 //
 // As ações catraca-* (api/_catraca.js) vivem no mesmo endpoint, para não gastar
 // uma função da Vercel: o programa da catraca manda as passagens, o vínculo e o
@@ -21,7 +23,7 @@
 // O POST tem dois donos. `generate` e `revoke` são do admin da academia, logado
 // no CRM, e autenticam por verifyRequest (ID token). `match`, `lead-options`,
 // `create-lead`, `schedule-options`, `schedule`, `appointment-status` e
-// `conversation-signal` são do próprio Stronizap e autenticam pela chave, igual
+// `conversation-signal` e `daily-summary` são do próprio Stronizap e autenticam pela chave, igual
 // ao GET. O desvio fica no começo de handlePost, e os dois caminhos nunca se
 // misturam.
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
@@ -48,6 +50,7 @@ import {
   hasSameAppointment, sameOpenAula, aulaDetailOf,
   scheduleRecordChanges, freepassPlan, buildScheduleWrites, appointmentDetailOf, alreadyScheduledBody, scheduleRefusal
 } from './_zapSchedule.js';
+import { lerPedido, resumoDaAcademia } from './_zapDailySummary.js';
 import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
@@ -237,7 +240,7 @@ export default withSentry(async function handler(req, res) {
 // abaixo.
 async function handlePost(req, res) {
   // match, lead-options, create-lead, schedule-options, schedule,
-  // appointment-status e conversation-signal são do próprio Stronizap e
+  // appointment-status, conversation-signal e daily-summary são do próprio Stronizap e
   // autenticam pela chave do Zap. generate e revoke são do admin logado e seguem exigindo ID token.
   // Ação desconhecida cai no caminho do login e é recusada lá.
   const action = req.body?.action;
@@ -251,6 +254,7 @@ async function handlePost(req, res) {
   if (action === 'schedule') return handleSchedule(req, res);
   if (action === 'appointment-status') return handleAppointmentStatus(req, res);
   if (action === 'conversation-signal') return handleConversationSignal(req, res);
+  if (action === 'daily-summary') return handleDailySummary(req, res);
 
   try {
     const auth = await verifyRequest(req);
@@ -571,6 +575,26 @@ async function readScheduleCatalogs(tenantId) {
 // Opções do balão: quem pede (achado pelo e-mail da sessão do Stronizap), os
 // cadastros do número, as listas e os dias sugeridos. Só lê. A falha na busca
 // dos menores sobe como erro: o balão não abre com o "Para quem?" incompleto.
+// Os números do resumo diário que o Stronizap manda no WhatsApp. Só lê, e só
+// devolve contagens e a equipe: nada de lead nem telefone de cliente.
+async function handleDailySummary(req, res) {
+  const aberta = await openByKey(req);
+  if (aberta.refusal) return responder(res, aberta.refusal);
+  const pedido = lerPedido(req.body);
+  if (!pedido) return res.status(400).json({ error: 'Pedido do resumo diário inválido.' });
+  try {
+    const ler = async (nome) => docsOf(await academyCollection(aberta.tenantId, nome).get());
+    const lerDoc = async (nome, id) => {
+      const snap = await academyCollection(aberta.tenantId, nome).doc(id).get();
+      return snap.exists ? snap.data() : null;
+    };
+    const corpo = await resumoDaAcademia({ tenantId: aberta.tenantId, tenant: aberta.tenant, pedido, ler, lerDoc });
+    return res.status(200).json(corpo);
+  } catch (e) {
+    throw scrubbedError('daily-summary', e);
+  }
+}
+
 async function handleScheduleOptions(req, res) {
   try {
     const access = await openByKey(req);
