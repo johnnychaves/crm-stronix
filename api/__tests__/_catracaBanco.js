@@ -38,6 +38,8 @@ function recusarUndefined(valor, onde = 'documento') {
 export function criarBanco() {
   const docs = new Map();
   const gravacoes = [];
+  // Transações abertas agora e o máximo visto, para conferir a concorrência.
+  const transacoes = { abertas: 0, maximo: 0 };
   const chave = (partes) => partes.join('/');
   const existe = (partes) => docs.has(chave(partes));
 
@@ -117,29 +119,41 @@ export function criarBanco() {
       return lote;
     },
     runTransaction: async (fn) => {
-      const escritas = [];
-      let escreveu = false;
-      const tx = {
-        get: async (r) => {
-          if (escreveu) throw new Error('leitura depois de escrita dentro da transação');
-          return r.get();
-        },
-        set: (r, d, o) => { escreveu = true; escritas.push(() => r.set(d, o)); },
-        update: (r, d) => { escreveu = true; escritas.push(() => r.update(d)); },
-        delete: (r) => { escreveu = true; escritas.push(() => r.delete()); },
-        create: (r, d) => {
-          escreveu = true;
-          escritas.push(async () => {
-            if (existe(r.caminho)) throw Object.assign(new Error('6 ALREADY_EXISTS'), { code: 6 });
-            await r.set(d);
-          });
-        },
-      };
-      const resultado = await fn(tx);
-      for (const e of escritas) await e();
-      return resultado;
+      transacoes.abertas += 1;
+      transacoes.maximo = Math.max(transacoes.maximo, transacoes.abertas);
+      try {
+        return await transacao(fn);
+      } finally {
+        transacoes.abertas -= 1;
+      }
     },
   };
+
+  async function transacao(fn) {
+    const escritas = [];
+    let escreveu = false;
+    const tx = {
+      get: async (r) => {
+        if (escreveu) throw new Error('leitura depois de escrita dentro da transação');
+        // Cede a vez, como a leitura de rede: outras transações andam no meio.
+        await Promise.resolve();
+        return r.get();
+      },
+      set: (r, d, o) => { escreveu = true; escritas.push(() => r.set(d, o)); },
+      update: (r, d) => { escreveu = true; escritas.push(() => r.update(d)); },
+      delete: (r) => { escreveu = true; escritas.push(() => r.delete()); },
+      create: (r, d) => {
+        escreveu = true;
+        escritas.push(async () => {
+          if (existe(r.caminho)) throw Object.assign(new Error('6 ALREADY_EXISTS'), { code: 6 });
+          await r.set(d);
+        });
+      },
+    };
+    const resultado = await fn(tx);
+    for (const e of escritas) await e();
+    return resultado;
+  }
 
   const admin = { firestore: { FieldValue: { serverTimestamp: () => HORA, increment: incremento, delete: () => DELETAR } } };
 
@@ -147,10 +161,11 @@ export function criarBanco() {
     adminDb,
     admin,
     gravacoes,
+    transacoes,
     // Caminhos completos, como 'tenants/acad' ou 'artifacts/acad/public/data/stronix_leads/l1'.
     semear: (caminho, dados) => { docs.set(caminho, structuredClone(dados)); },
     ler: (caminho) => (docs.has(caminho) ? structuredClone(docs.get(caminho)) : undefined),
     listar: (prefixo) => [...docs.keys()].filter((k) => k.startsWith(`${prefixo}/`)),
-    limpar: () => { docs.clear(); gravacoes.length = 0; },
+    limpar: () => { docs.clear(); gravacoes.length = 0; transacoes.abertas = 0; transacoes.maximo = 0; },
   };
 }

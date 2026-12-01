@@ -320,6 +320,22 @@ describe('catraca-presencas', () => {
     expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
   });
 
+  it('grava 45 alunos em grupos que andam juntos, até 20 de cada vez, e soma as contagens uma vez', async () => {
+    const passagens = [];
+    for (let i = 1; i <= 45; i += 1) {
+      ctx.banco.semear(A('stronix_catraca_vinculos', i), { idCliente: i, leadId: `l${i}`, por: 'cpf', ativo: true, semVinculo: false, conflito: false });
+      ctx.banco.semear(A('stronix_leads', `l${i}`), { name: `Aluno ${i}` });
+      passagens.push({ idCliente: i, dia: '2026-11-29', hora: '07:04' });
+    }
+    const r = await chamar('catraca-presencas', { passagens });
+    expect(r.corpo).toMatchObject({ gravadas: 45, semVinculo: 0 });
+    expect(ctx.banco.listar('artifacts/acad/public/data/stronix_presencas')).toHaveLength(45);
+    expect(ctx.banco.transacoes.maximo).toBeGreaterThan(1);
+    expect(ctx.banco.transacoes.maximo).toBeLessThanOrEqual(20);
+    expect(ctx.banco.gravacoes.filter((g) => g.caminho === 'tenants/acad')).toHaveLength(1);
+    expect(contagens('2026-11-29')).toEqual({ pessoas: 45 });
+  });
+
   describe('a volta do aluno faltoso', () => {
     const faltando = () => ({
       leadId: 'l1', status: 'faltando', ultimaPresenca: '2026-11-13', inicioFalta: '2026-11-14', urgente: true, professorId: 'p1',

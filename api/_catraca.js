@@ -287,8 +287,16 @@ async function handlePresencas(req, res) {
       if (!porLead.has(leadId)) porLead.set(leadId, []);
       porLead.get(leadId).push(p);
     }
-    for (const [leadId, passagens] of porLead) {
-      const r = await gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje });
+    // Uma transação por aluno, em grupos de 20 que andam juntos: em fila, um
+    // pedido de 500 passagens de alunos diferentes passaria do tempo da função.
+    const alunos = [...porLead];
+    const resultados = [];
+    for (let i = 0; i < alunos.length; i += 20) {
+      resultados.push(...await Promise.all(alunos.slice(i, i + 20).map(([leadId, passagens]) => (
+        gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }).then((r) => [passagens, r])
+      ))));
+    }
+    for (const [passagens, r] of resultados) {
       if (r.semAluno) {
         passagens.forEach((p) => soltar.add(p.idCliente));
         total.semVinculo += passagens.length;
