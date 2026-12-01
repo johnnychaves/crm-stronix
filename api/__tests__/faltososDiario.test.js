@@ -158,10 +158,20 @@ describe('a conta do dia', () => {
   });
 
   it('o histórico da catraca começa na menor chave das contagens', async () => {
-    // Sem presença e com o contrato de janeiro: conta de 03/08.
+    // Ligado à catraca, sem presença e com o contrato de janeiro: conta de 03/08.
     semearAcademia('acad', { lead: cliente() });
+    ctx.banco.semear(A('acad', 'stronix_catraca_vinculos', '7'), { leadId: 'l1' });
     await chamar();
     expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({ inicioFalta: '2026-08-03' });
+  });
+
+  it('sem presença e sem vínculo na catraca, o aluno fica de fora', async () => {
+    semearAcademia('acad', { lead: cliente() });
+    ctx.banco.semear(A('acad', 'stronix_catraca_vinculos', '7'), { leadId: null });
+    ctx.banco.semear(A('acad', 'stronix_catraca_vinculos', '8'), { leadId: 'outro' });
+    await chamar();
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toBeUndefined();
+    expect(ctx.banco.ler(CONFIG('acad'))).toMatchObject({ ultimaContaCatraca: '2026-12-02' });
   });
 });
 

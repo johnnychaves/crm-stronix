@@ -30,12 +30,15 @@ function ultimaPresencaDe(lead, atual, inicioHistorico) {
 // - contaAnterior: a conta anterior (o ultimaContaCatraca ou, sem ele, o último
 //   Faltantes importado), ou null: aí olha 7 dias para trás, como a primeira
 //   importação;
-// - inicioHistorico: o primeiro dia do histórico da catraca, ou null.
+// - inicioHistorico: o primeiro dia do histórico da catraca, ou null;
+// - ligados: Set dos leads ligados a um cliente da catraca, ou null (sem
+//   filtro). Quem não tem presença no resumo nem vínculo não tem como ser
+//   medido: fica de fora (semVinculo), e o período aberto dele fica como está.
 // Devolve { estados: [{ leadId, doc }], voltas: [{ leadId, inicioFalta, voltouEm }],
 // resumo }, só com o que muda. Cada volta vira a linha "Voltou a treinar" da ficha.
 export function planejarDia({
   clientes = [], estados = {}, professoresAtivos = new Set(), config, hojeDia, agora,
-  contaAnterior = null, inicioHistorico = null,
+  contaAnterior = null, inicioHistorico = null, ligados = null,
 }) {
   const { marcos, janelaUrgenteDias } = normalizarConfigFaltosos(config);
   const e0 = diaValido(contaAnterior) && contaAnterior < hojeDia
@@ -44,7 +47,7 @@ export function planejarDia({
   const contaId = `catraca-${hojeDia}`;
   const saida = [];
   const voltas = [];
-  const resumo = { abertos: 0, subiram: 0, urgentesNovos: 0, voltaram: 0, encerrados: 0, semProfessor: 0 };
+  const resumo = { abertos: 0, subiram: 0, urgentesNovos: 0, voltaram: 0, encerrados: 0, semProfessor: 0, semVinculo: 0 };
 
   // Os clientes e os períodos abertos de quem não está mais entre eles (que
   // fecham como encerrado, como na importação).
@@ -62,6 +65,8 @@ export function planejarDia({
         novo = fecharComoEncerrado(atual, contaId);
         resumo.encerrados += 1;
       }
+    } else if (ligados && !diaValido(lead.presenca?.ultimoDia) && !ligados.has(leadId)) {
+      resumo.semVinculo += 1;
     } else {
       const ultima = ultimaPresencaDe(lead, atual, inicioHistorico);
       let inicio = aberto ? atual.inicioFalta : null;

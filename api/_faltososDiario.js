@@ -38,11 +38,12 @@ const inicioDoHistorico = (t) => Object.keys(t?.integrations?.catraca?.contagens
 async function contarAcademia(tenantId, tenant, agora) {
   const hojeDia = hojeEmBrasilia(agora);
   const configRef = colecaoDaAcademia(tenantId, CONFIG_FALTOSOS.colecao).doc(CONFIG_FALTOSOS.id);
-  const [leadsSnap, estadosSnap, profsSnap, configSnap] = await Promise.all([
+  const [leadsSnap, estadosSnap, profsSnap, configSnap, vinculosSnap] = await Promise.all([
     colecaoDaAcademia(tenantId, PATHS.LEADS).where('lifecycleBucket', '==', 'cliente').get(),
     colecaoDaAcademia(tenantId, PATHS.FALTOSOS).get(),
     colecaoDaAcademia(tenantId, PROFESSORES).get(),
     configRef.get(),
+    colecaoDaAcademia(tenantId, PATHS.VINCULOS).get(),
   ]);
   const config = configSnap.exists ? configSnap.data() : null;
   const clientes = leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -61,6 +62,9 @@ async function contarAcademia(tenantId, tenant, agora) {
     agora,
     contaAnterior,
     inicioHistorico: inicioDoHistorico(tenant),
+    // Quem está ligado a um cliente da catraca: sem vínculo e sem presença, o
+    // aluno não tem como ser medido e fica de fora.
+    ligados: new Set(vinculosSnap.docs.map((d) => d.data().leadId).filter(Boolean)),
   });
 
   // Um aluno por unidade, que nunca se parte entre lotes: o estado e, quando

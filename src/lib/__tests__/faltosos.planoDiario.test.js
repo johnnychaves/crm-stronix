@@ -164,4 +164,23 @@ describe('planejarDia', () => {
     const r = rodar({ estados: { l1: voltou }, clientes: [cliente(presenca('2026-11-28'))] });
     expect(r.estados).toEqual([]);
   });
+
+  it('14. sem presença e sem vínculo na catraca: fica de fora e conta em semVinculo', () => {
+    // Sem presença e sem vínculo: não abre.
+    const fora = rodar({ clientes: [cliente({ currentContractStartsAt: fim('2026-11-01') })], ligados: new Set() });
+    expect(fora.estados).toEqual([]);
+    expect(fora.resumo.semVinculo).toBe(1);
+    // Ligado e nunca passou: conta do início do contrato, como antes.
+    const ligado = rodar({ clientes: [cliente({ currentContractStartsAt: fim('2026-11-01') })], ligados: new Set(['l1']) });
+    expect(doc1(ligado)).toMatchObject({ status: 'faltando', inicioFalta: '2026-11-01' });
+    expect(ligado.resumo.semVinculo).toBe(0);
+    // Com presença no resumo, o vínculo não importa.
+    expect(doc1(rodar({ ligados: new Set() }))).toMatchObject({ status: 'faltando' });
+    // Período aberto de quem perdeu o vínculo fica como está.
+    const aberto = { leadId: 'l1', status: 'faltando', inicioFalta: '2026-10-01', ultimaPresenca: '2026-10-01', professorId: 'p1',
+      tarefa: { marco: 30, status: 'pendente', inicioFalta: '2026-10-01' } };
+    const r = rodar({ estados: { l1: aberto }, clientes: [cliente()], ligados: new Set() });
+    expect(r.estados).toEqual([]);
+    expect(r.resumo).toMatchObject({ semVinculo: 1, encerrados: 0 });
+  });
 });
