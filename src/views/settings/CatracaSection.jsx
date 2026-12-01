@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { Copy, DoorOpen, KeyRound } from 'lucide-react';
+import { Camera, Copy, DoorOpen, KeyRound } from 'lucide-react';
 import { appId, auth, CATRACA_VINCULOS_PATH } from '../../lib/firebase.js';
 import { cn } from '../../lib/utils.js';
 import { normalize } from '../../lib/globalSearch.js';
 import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
+import { Switch } from '../../components/ui/switch.jsx';
 import { PanelNote, SettingsBtn } from './settingsBits.jsx';
 import { ESTADO_CATRACA, ESTADO_CATRACA_TEXTO, catracaEstado, contagemDoDia, funcionamentoDe } from '../../lib/catracaIntegration.js';
 
@@ -185,6 +186,24 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
     'Não foi possível ligar o cliente.',
   );
 
+  const usarFotoFacial = integracao?.usarFotoFacial !== false;
+
+  const alternarFotoFacial = (ligado) => executar(
+    () => chamar('catraca-config', { usarFotoFacial: ligado }),
+    ligado ? 'Foto do cadastro facial ligada.' : 'Foto do cadastro facial desligada.',
+    'Não foi possível mudar a foto do cadastro facial.',
+  );
+
+  const removerFaciais = () => {
+    if (!window.confirm(
+      'Remover as fotos que vieram do cadastro facial?\n\nElas saem da ficha dos alunos, e a foto do cadastro facial fica desligada. As fotos de perfil da Next Fit e as postas à mão continuam.',
+    )) return undefined;
+    return executar(async () => {
+      const { removidas } = await chamar('catraca-remover-fotos-faciais');
+      toast.success(removidas === 1 ? '1 foto removida.' : `${removidas} fotos removidas.`);
+    }, null, 'Não foi possível remover as fotos.');
+  };
+
   const copiar = async (texto, mensagem) => {
     try { await navigator.clipboard.writeText(texto); toast.success(mensagem); } catch { toast.info('Copie manualmente.'); }
   };
@@ -313,6 +332,38 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
           </div>
           <div>
             <SettingsBtn kind="primary" size={36} onClick={salvarHorario} disabled={ocupado || !mudouHorario || !horarioValido}>Salvar horário</SettingsBtn>
+          </div>
+        </div>
+      </SettingsPanel>
+
+      <SettingsPanel
+        icon={<Camera size={16} />}
+        title="Fotos dos alunos"
+        hint="O programa manda a foto de perfil que a Next Fit tem de cada aluno ligado. A foto posta à mão na ficha nunca é trocada."
+      >
+        <div className="px-5 pb-5 flex flex-col gap-4">
+          <p className="text-[12.5px]">
+            <span className="text-muted-foreground">Hoje: </span>
+            <span className="font-semibold">{contagem.fotosGravadas} fotos gravadas, {contagem.fotosPuladas} puladas</span>
+          </p>
+          <div className="flex items-start gap-3 text-[12.5px]">
+            <Switch
+              id="catraca-foto-facial"
+              checked={usarFotoFacial}
+              onCheckedChange={alternarFotoFacial}
+              disabled={ocupado}
+              aria-describedby="catraca-foto-facial-ajuda"
+              className="mt-0.5"
+            />
+            <span className="flex flex-col gap-1">
+              <label htmlFor="catraca-foto-facial" className="font-semibold">Usar a foto do cadastro facial quando o aluno não tiver foto de perfil</label>
+              <span id="catraca-foto-facial-ajuda" className="text-muted-foreground">
+                É a mesma foto do reconhecimento na catraca. Desligar faz o programa parar de mandar essas fotos, mas não tira as que já entraram.
+              </span>
+            </span>
+          </div>
+          <div>
+            <SettingsBtn kind="danger" size={36} onClick={removerFaciais} disabled={ocupado}>Remover as fotos do cadastro facial</SettingsBtn>
           </div>
         </div>
       </SettingsPanel>
