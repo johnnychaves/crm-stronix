@@ -6,6 +6,7 @@
 // centavos inteiros.
 import { comEntrada, gerarParcelas, problemaDasParcelas, rotulosDasParcelas, somarMeses } from './financeiro/titulos.js';
 import { maskReais } from './financeiro/recebimento.js';
+import { parcelasNoCartao } from './contratosRegras.js';
 import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from './adicionais.js';
 import { confirmBlockOf } from './contractModalView.js';
 import { lerValorMensal, parseValorBRL } from './format.js';
@@ -35,7 +36,8 @@ export const datasPadrao = (inicio, n) => Array.from({ length: n }, (_, i) => so
 // pagamentoVenda), então nada é acertado num efeito.
 export const chaveDoLancamento = ({ jeito, totalCentavos, vezes, entradaCentavos, inicio }) => [jeito, totalCentavos, vezes, entradaCentavos, inicio].join('|');
 
-const ORDEM = 'As datas precisam seguir a ordem das parcelas.';
+export const PROBLEMA_ORDEM = 'As datas precisam seguir a ordem das parcelas.';
+const ORDEM = PROBLEMA_ORDEM;
 
 // `jeito`: 'avista' (um título), 'parcelado' (2 a `limite` iguais) ou 'entrada'
 // (a entrada e o restante em 1 a `limite` iguais; `vezes` é o do restante).
@@ -164,3 +166,7 @@ export function adicionaisAoTrocarPlano({ plano, catalogo, atuais = {}, contrato
     ...Object.fromEntries(Object.entries(atuais).filter(([k]) => oferta.some((a) => a.id === k))),
   };
 }
+
+// O teto de parcelas do passo Parcelas: o parcelasNoCartao do plano, quando ele tem
+// regra, e 12 sem ela.
+export const limiteDeParcelas = (plano) => (plano?.parcelasCartao == null ? 12 : parcelasNoCartao(plano));

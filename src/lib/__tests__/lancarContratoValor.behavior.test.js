@@ -85,7 +85,7 @@ describe('o passo Valor e desconto', () => {
     expect(campoDesconto()).toBeNull();
     expect(document.body.querySelector('[role="group"][aria-label="Tipo de desconto"]')).toBeNull();
     expect(grupoMotivo()).toBeNull();
-    expect(botao('Configurar parcelas').disabled).toBe(true);
+    expect(botao('Configurar parcelas').disabled).toBe(false);
   });
 
   it('ligar a chave abre %, R$ e valor final, com a máscara de reais e a conta ao vivo', async () => {
@@ -155,7 +155,8 @@ describe('o passo Valor e desconto', () => {
     expect(statusDoRodape()).toBe('Escolha o motivo do desconto.');
     expect(botao('Configurar parcelas').disabled).toBe(true);
     await clicar(botao('Campanha'));
-    expect(statusDoRodape()).toBe('Configure as parcelas na próxima etapa.');
+    expect(statusDoRodape()).toBe('Continue para o próximo passo.');
+    expect(botao('Configurar parcelas').disabled).toBe(false);
   });
 
   it('ligar a chave sem digitar nada pede o desconto', async () => {

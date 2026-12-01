@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { isGestor } from '../lib/acesso.js';
 import {
-  adicionaisAoTrocarPlano, faltaParaContinuar, maisVendidos, passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
+  PROBLEMA_ORDEM, adicionaisAoTrocarPlano, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
+  passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
 } from '../lib/lancarContrato.js';
-import { maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
 import { plansWithSales } from '../lib/renewal.js';
@@ -15,6 +17,7 @@ import { Announcer } from '../components/lancar/partesDoModal.jsx';
 import { PassoInicio } from '../components/lancar/PassoInicio.jsx';
 import { AdicionalBloco } from './AdicionalBloco.jsx';
 import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
+import { PassoParcelas } from '../components/lancar/PassoParcelas.jsx';
 import { PassoPlano } from '../components/lancar/PassoPlano.jsx';
 import { PassoValor } from '../components/lancar/PassoValor.jsx';
 import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
@@ -27,11 +30,12 @@ import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose` e, nas próximas tarefas, `db`,
 // `usersList` e `onDone({ stale })`. Plano e contratos vêm de useGeneralConfig.
-const PASSOS_PRONTOS = ['plano', 'inicio', 'valor']; // as Tarefas 4 e 6 acrescentam parcelas e responsavel
+const PASSOS_PRONTOS = ['plano', 'inicio', 'valor', 'parcelas']; // a Tarefa 6 acrescenta responsavel
 const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
-const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
-const AVISO_SEM_PARCELAS = 'Configure as parcelas na próxima etapa.';
+const AVISO_SEM_GRAVACAO = 'A gravação entra na próxima etapa.'; // placeholder até a Tarefa 5
+const DATAS_VAZIAS = { chave: '', datas: {} };
 
 // O estado único da gaveta. Os campos de valor, responsável e parcelas ainda não têm
 // passo: ficam aqui para as próximas tarefas só ligarem a tela. `dirty` (fechar pede
@@ -47,7 +51,7 @@ const ESTADO_INICIAL = {
   descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
   responsavelId: null, motivoTroca: '',
   adicionaisTirados: [],
-  parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: { chave: '', datas: {} } },
+  parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: DATAS_VAZIAS },
 };
 
 const BTN_PRIMARIO =
@@ -55,6 +59,11 @@ const BTN_PRIMARIO =
   + 'bg-brand-600 text-white hover:bg-brand-700 shadow-[0_10px_24px_-8px_rgba(43,89,255,.7)] '
   + 'focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background '
   + 'disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed';
+
+const BTN_SECUNDARIO =
+  'h-11 px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[.98] '
+  + 'border border-border bg-white text-slate-800 hover:border-slate-300 dark:bg-white/[0.04] dark:text-slate-100 '
+  + 'focus-visible:anel-foco disabled:opacity-40 disabled:cursor-not-allowed';
 
 function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContract = null, renewedFromId = null, onClose }) {
   const { planos, contratos, modalities, adicionais: catalogo } = useGeneralConfig();
@@ -85,17 +94,23 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
   const valores = valoresDoLancamento({ plano, catalogo, est });
   const total = valores.total;
 
+  // Mudar o que gera as parcelas (plano, valor, início, jeito, número, entrada) volta as
+  // datas ao padrão. Além disso, a chave guarda a que gerou as datas editadas, e no render
+  // elas só valem com a chave de agora (sem effect que acerte depois).
+  const limpaDatas = (e) => ({ ...e, parcelas: { ...e.parcelas, datasEditadas: DATAS_VAZIAS } });
+  const mudarInicio = (patch) => setEst((e) => limpaDatas({ ...e, ...patch }));
+  const mudarParcelas = (patch) => setEst((e) => ({ ...e, parcelas: { ...e.parcelas, ...patch, datasEditadas: DATAS_VAZIAS } }));
   // Muda o valor (desconto ou adicional). O motivo só existe com desconto ou preço de
   // adicional fora da tabela: sem isso, solta o que estava escolhido.
   const atualizarValor = (patch) => setEst((e) => {
-    const prox = { ...e, ...patch };
+    const prox = limpaDatas({ ...e, ...patch });
     return valoresDoLancamento({ plano, catalogo, est: prox }).pedeMotivo ? prox : { ...prox, motivo: null };
   });
   // Trocar de plano zera o desconto (10% de outro valor não é o mesmo desconto) e acerta os adicionais.
   const escolherPlano = (planoId) => {
     if (planoId === est.planoId) return;
     const novo = ativos.find((p) => p.id === planoId) || null;
-    setEst((e) => ({
+    setEst((e) => limpaDatas({
       ...e, planoId, descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null,
       adicionais: adicionaisAoTrocarPlano({ plano: novo, catalogo, atuais: e.adicionais, contratoAnterior: inicio.currentDoc, tirados: e.adicionaisTirados, renovacao: isRenewal }),
     }));
@@ -109,6 +124,30 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
     adicionais: Object.fromEntries(Object.entries(est.adicionais).filter(([k]) => k !== id)),
   });
 
+  // ---- as parcelas: o que gera os títulos e as datas editadas ----
+  const limite = limiteDeParcelas(plano);
+  const jeito = limite < 2 && est.parcelas.jeito === 'parcelado' ? 'avista' : est.parcelas.jeito;
+  const minVezes = jeito === 'entrada' ? 1 : 2;
+  const vezes = Math.min(Math.max(Number(est.parcelas.vezes) || minVezes, minVezes), Math.max(limite, minVezes));
+  const totalCentavos = Math.round(total * 100);
+  const entradaCentavos = lerReais(est.parcelas.entradaTexto) || null;
+  const inicioIso = inicio.startsAt ? toDateInputValue(inicio.startsAt) : '';
+  const chaveDasParcelas = chaveDoLancamento({ jeito, totalCentavos, vezes, entradaCentavos, inicio: inicioIso });
+  const datasAtuais = est.parcelas.datasEditadas.chave === chaveDasParcelas ? est.parcelas.datasEditadas.datas : {};
+  const gerarParcelas = (datasEditadas) => {
+    if (!(totalCentavos > 0)) return { parcelas: [], problema: null };
+    if (!inicioIso) return { parcelas: [], problema: 'Escolha a data de início.' };
+    if (jeito === 'entrada' && entradaCentavos == null) return { parcelas: [], problema: 'Informe o valor da entrada.' };
+    return parcelasDoLancamento({ jeito, totalCentavos, vezes, entradaCentavos, inicio: inicioIso, datasEditadas, limite });
+  };
+  const parc = gerarParcelas(datasAtuais);
+  const padrao = gerarParcelas({});
+  const mudarData = (i, valor) => setEst((e) => {
+    const datas = { ...datasAtuais };
+    if (valor && valor === padrao.parcelas[i]?.vencimento) delete datas[i]; else datas[i] = valor;
+    return { ...e, parcelas: { ...e.parcelas, datasEditadas: { chave: chaveDasParcelas, datas } } };
+  });
+
   // ---- onde está cada passo e o que falta ----
   const estadoDe = (id) => (id === aberto ? 'aberto' : feitos[id] ? 'feito' : 'espera');
   const ultimoPronto = aberto === passos[passos.length - 1];
@@ -119,14 +158,14 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
         plano,
         inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
         descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, adicionalInvalido: valores.adicionalInvalido,
-        pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo,
+        pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
       },
     })
     : null;
   // Sem o passo seguinte construído, o Continuar do último fica desligado.
   // No Início, a frase longa do problema fica na faixa; o rodapé diz só o curto, como o ContractModal.
   const faltaCurta = aberto === 'inicio' && inicio.startProblem ? FRASE_CURTA_INICIO : falta;
-  const bloqueio = faltaCurta || (ultimoPronto ? AVISO_SEM_PARCELAS : null);
+  const bloqueio = faltaCurta || (ultimoPronto ? AVISO_SEM_GRAVACAO : null);
   const avancar = () => {
     if (bloqueio) return;
     const agoraFeitos = { ...feitos, [aberto]: true };
@@ -136,7 +175,8 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
   const resumoDe = (id) => {
     if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
     if (id === 'inicio') return fmtDate(inicio.startsAt);
-    return valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
+    const desconto = valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
+    return valores.linhas.length ? `${desconto}, com ${valores.linhas.map((l) => l.nome).join(', ')}` : desconto;
   };
 
   // ---- foco: o campo de busca ao abrir, o cabeçalho do passo a cada troca ----
@@ -154,7 +194,7 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
   // ---- fechar: com plano escolhido pede confirmação ----
   const lastFocus = useRef(null);
   // Hoje o plano escolhido basta (os outros campos só existem depois dele); cresce com as próximas tarefas.
-  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length);
+  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto);
   const dismissDiscard = () => {
     setAskDiscard(false);
     // O foco volta para onde estava, senão ele se perde com o aviso que some.
@@ -178,7 +218,9 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
     : null;
   const textoRodape = bloqueio || 'Continue para o próximo passo.';
   // O que o leitor de tela ouve: a faixa do Início e, se for outra frase, o rodapé. Uma região só.
-  const anuncio = [aberto === 'inicio' ? inicio.startStatus.text : '', textoRodape !== inicio.startStatus.text ? textoRodape : ''].filter(Boolean).join(' ');
+  // O aviso da ordem das datas tem a região viva dele, no passo: não repete aqui.
+  const ordemJaDita = aberto === 'parcelas' && parc.problema === PROBLEMA_ORDEM;
+  const anuncio = [aberto === 'inicio' ? inicio.startStatus.text : '', textoRodape !== inicio.startStatus.text && !ordemJaDita ? textoRodape : ''].filter(Boolean).join(' ');
 
   return (
     <Sheet open onOpenChange={(o) => { if (!o) requestClose(); }}>
@@ -216,6 +258,13 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
           <div ref={corpoRef} className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-7 pb-4 pt-6">
             {passos.map((id, i) => {
               const estado = estadoDe(id);
+              // As duas saídas (Tarefa 5 liga a gravação): por ora só aparecem, desligadas.
+              const saidas = (
+                <div className="mt-4 flex flex-wrap justify-end gap-2.5">
+                  <button type="button" disabled className={BTN_SECUNDARIO}>Lançar e receber depois</button>
+                  {totalCentavos > 0 && <button type="button" disabled className={BTN_PRIMARIO}>Receber agora</button>}
+                </div>
+              );
               const continuar = (
                 <div className="mt-4 flex justify-end">
                   <button type="button" disabled={Boolean(bloqueio)} onClick={avancar} className={BTN_PRIMARIO}>{id === 'valor' ? 'Configurar parcelas' : 'Continuar'}</button>
@@ -259,8 +308,8 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                     <PassoInicio
                       inicio={inicio}
                       hoje={agora}
-                      onModo={(inicioModo) => set({ inicioModo })}
-                      onData={(inicioData) => set({ inicioData })}
+                      onModo={(inicioModo) => mudarInicio({ inicioModo })}
+                      onData={(inicioData) => mudarInicio({ inicioData })}
                     />
                   )}
                   {id === 'valor' && (
@@ -276,7 +325,23 @@ function LancarContratoGaveta({ lead, appUser, mode = 'matricula', currentContra
                       onMotivo={(motivo) => set({ motivo })}
                     />
                   )}
-                  {continuar}
+                  {id === 'parcelas' && (
+                    <PassoParcelas
+                      jeito={jeito}
+                      vezes={vezes}
+                      entradaTexto={est.parcelas.entradaTexto}
+                      limite={limite}
+                      totalCentavos={totalCentavos}
+                      parc={parc}
+                      algumaEditada={parc.parcelas.some((p) => p.editada)}
+                      onJeito={(j) => mudarParcelas({ jeito: j })}
+                      onVezes={(n) => mudarParcelas({ vezes: n })}
+                      onEntrada={(texto) => mudarParcelas({ entradaTexto: maskReais(texto) })}
+                      onData={mudarData}
+                      onPadrao={() => setEst((e) => ({ ...e, parcelas: { ...e.parcelas, datasEditadas: DATAS_VAZIAS } }))}
+                    />
+                  )}
+                  {id === 'parcelas' ? saidas : continuar}
                 </PassoLinha>
               );
             })}
