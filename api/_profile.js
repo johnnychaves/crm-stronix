@@ -6,7 +6,9 @@
 // Os campos vivem no SUBDOCUMENTO privado /tenants/{id}/private/profile
 // (api/_tenantPrivate.js), junto com o WhatsApp do responsável — fora do doc
 // raiz, que todo membro da academia lê no login. Cidade/UF continuam em
-// `tenant.settings`, que é dado público. Logo ADIADA: sem campo de imagem.
+// `tenant.settings`, que é dado público, assim como o logo e a cor de destaque, que
+// têm a própria ação (updateBranding, no api/asaas.js) e a validação em
+// src/lib/gymBranding.js.
 //
 // Arquivo com prefixo `_` → utilitário, NÃO conta no limite de 12 Serverless
 // Functions do Vercel Hobby.

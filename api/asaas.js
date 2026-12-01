@@ -7,6 +7,7 @@ import {
 } from './_asaas.js';
 import { billingSnapshot } from './_asaasBilling.js';
 import { sanitizeProfile } from './_profile.js';
+import { sanitizeBranding } from '../src/lib/gymBranding.js';
 import { readTenantPrivate, writeTenantPrivate } from './_tenantPrivate.js';
 import { withSentry } from './_sentry.js';
 
@@ -313,6 +314,7 @@ async function handleSubscription(req, res, auth) {
 //   GET                                   → plano + faturas + renovação + planos + Perfil da academia
 //   POST { action:'migrate', plan }       → troca o próprio plano (ajusta a assinatura no Asaas)
 //   POST { action:'updateProfile', ... }  → salva o Perfil da academia (sem função nova)
+//   POST { action:'updateBranding', ... } → salva o logo e a cor de destaque da academia
 async function handleTenantSelf(req, res, auth) {
   // Cobrança/plano é coisa de ADMIN da academia (não de consultor).
   const userSnap = await adminDb.collection('artifacts').doc(auth.tenantId).collection('public').doc('data').collection('stronix_users').doc(auth.uid).get();
@@ -365,10 +367,15 @@ async function handleTenantSelf(req, res, auth) {
       plan: tenant.plan || null,
       planName: cur?.name || tenant.plan || '—',
       // Perfil da academia (lido pela aba "Perfil da academia"): nome + campos de
-      // texto (profile) + cidade/UF (settings) + WhatsApp (responsiblePhone).
+      // texto (profile) + cidade/UF, logos e cor (settings) + WhatsApp (responsiblePhone).
       displayName: tenant.displayName || null,
       profile: priv.profile || null,
-      settings: { city: tenant.settings?.city || '', state: tenant.settings?.state || '' },
+      settings: {
+        city: tenant.settings?.city || '', state: tenant.settings?.state || '',
+        logoFundoEscuroUrl: tenant.settings?.logoFundoEscuroUrl || '',
+        logoUrl: tenant.settings?.logoUrl || '',
+        accentColor: tenant.settings?.accentColor || '',
+      },
       responsiblePhone: priv.responsiblePhone || '',
       priceMonthly: cur?.priceMonthly ?? null,
       billingCycle: tenant.billingCycle || 'monthly',
@@ -387,8 +394,8 @@ async function handleTenantSelf(req, res, auth) {
     });
   }
 
-  // Self-service: o admin salva o Perfil da academia (campos de texto; logo
-  // adiada). Perfil e WhatsApp vão para o SUBDOCUMENTO privado
+  // Self-service: o admin salva o Perfil da academia (campos de texto; o logo e a
+  // cor têm a própria ação, updateBranding, mais abaixo). Perfil e WhatsApp vão para o SUBDOCUMENTO privado
   // (api/_tenantPrivate.js); só cidade/UF, dado público, ficam no doc raiz —
   // exatamente as mesmas fontes do caminho do super-admin (tenant-status).
   if (req.method === 'POST' && req.body?.action === 'updateProfile') {
@@ -413,6 +420,20 @@ async function handleTenantSelf(req, res, auth) {
       changed: [...Object.keys(patch).filter((k) => k !== 'updatedAt'), ...privateChanged],
     });
     return res.status(200).json({ ok: true });
+  }
+
+  // Logo e cor de destaque da academia (public settings, lidos pelo link de
+  // indicação e pela pesquisa de NPS). O arquivo sobe pelo navegador, no Storage
+  // da própria academia (src/lib/gymLogo.js), e esta ação confere a URL antes de
+  // gravar: só o admin chega até aqui, e só do próprio tenantId.
+  if (req.method === 'POST' && req.body?.action === 'updateBranding') {
+    const out = sanitizeBranding(req.body, auth.tenantId);
+    if (out.error) return res.status(400).json({ error: out.error, field: out.field });
+    await ref.set({ settings: out.settings, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    await audit('tenant.profile.self', auth.tenantId, auth.uid, {
+      changed: Object.keys(out.settings).map((k) => `settings.${k}`),
+    });
+    return res.status(200).json({ ok: true, settings: out.settings });
   }
 
   if (req.method === 'POST' && req.body?.action === 'migrate') {

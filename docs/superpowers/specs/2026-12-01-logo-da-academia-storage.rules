@@ -1,0 +1,23 @@
+// Logo da academia (Configurações → Perfil da academia). Fica em
+// tenants/<academia>/logo/escuro-<carimbo>.png e claro-<carimbo>.png, um arquivo novo
+// a cada envio. Entra dentro do bloco `match /b/{bucket}/o` das regras do Storage, no
+// console do Firebase, e é publicada à mão ANTES do merge do PR.
+//
+// A leitura pública não precisa de regra: as páginas abertas sem login (o link de
+// indicação e a pesquisa de NPS) usam o link de download, que leva um token e não
+// passa pela regra. A regra de leitura abaixo é só para quem está logado na academia.
+//
+// A trava do gestor não fica aqui: a versão da regra que lê o papel no Firestore pede
+// uma permissão do IAM que não foi dada (mesma limitação da foto da equipe e do
+// professor). Quem decide o que aparece nas páginas públicas é a ação updateBranding
+// do api/asaas.js, que só o admin da academia chama e que só grava URL desta pasta.
+// Um membro que subisse um arquivo aqui não mudaria nada que o aluno vê, porque o
+// nome do arquivo é novo a cada envio e a URL com o token só chega ao público quando o
+// gestor salva.
+match /tenants/{tenant}/logo/{fileName} {
+  allow read: if request.auth != null && request.auth.token.tenantId == tenant;
+  allow write: if request.auth != null && request.auth.token.tenantId == tenant
+               && request.resource.size < 1024 * 1024
+               && request.resource.contentType == 'image/png';
+  allow delete: if request.auth != null && request.auth.token.tenantId == tenant;
+}
