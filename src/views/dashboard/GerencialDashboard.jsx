@@ -19,12 +19,19 @@
 import { GerencialTape, SoldHero } from './GerencialKpis.jsx';
 import { SalesTypeCard, RankCard } from './GerencialPies.jsx';
 import { SellersCard, ExpiryExitsCard } from './GerencialRows.jsx';
-import { GerencialEmpty } from './GerencialParts.jsx';
+import { GerencialEmpty, ContratosAguardando } from './GerencialParts.jsx';
 import { HELP } from '../../lib/gerencial/texts.js';
 
 const TWO = 'grid grid-cols-1 items-start gap-5 xl:grid-cols-2';
 
-export function GerencialDashboard({ period, curve, sold, wallet, risk, exits, churn, sellers, plans, sources, flags, texts, onGoToPipeline }) {
+export function GerencialDashboard({ period, curve, sold, wallet, risk, exits, churn, sellers, plans, sources, flags, texts, onGoToPipeline, contratosEstado = 'pronto' }) {
+  if (contratosEstado !== 'pronto') {
+    return (
+      <div className="px-4 pb-8 pt-2 md:px-8">
+        <ContratosAguardando erro={contratosEstado === 'erro'} />
+      </div>
+    );
+  }
   // A academia sem contrato nenhum troca o CORPO INTEIRO por um painel só: nem
   // número zerado, nem tabela com zero linhas.
   if (flags?.gymEmpty) {

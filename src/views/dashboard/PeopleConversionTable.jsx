@@ -94,11 +94,21 @@ export function PeopleConversionTable({ rows, others, person, personName, onPick
   const list = rows || [];
   const o = others ? valuesOf(others) : null;
   const showOthers = Boolean(o) && ((o.leads || 0) > 0 || (o.appts || 0) > 0 || (o.enroll || 0) > 0);
+  // O botão some com o clique: o foco vai para a linha da pessoa que estava
+  // escolhida (a visível, da tabela ou da lista do celular), e não para o body.
+  const clear = () => {
+    const id = person;
+    onClear?.();
+    requestAnimationFrame(() => {
+      const rows = document.querySelectorAll(`[data-pessoa="${CSS.escape(String(id))}"]`);
+      [...rows].find((el) => el.offsetParent !== null)?.focus();
+    });
+  };
   const action = person ? (
     <button
       type="button"
-      onClick={onClear}
-      className="h-7 flex-none rounded-[9px] border border-border bg-card px-[11px] text-[11.5px] font-semibold text-foreground/80 hover:bg-muted/70"
+      onClick={clear}
+      className="h-7 flex-none rounded-[9px] border border-border bg-card px-[11px] text-[11.5px] font-semibold text-foreground/80 outline-none hover:bg-muted/70 focus-visible:anel-foco"
     >
       Ver a equipe toda
     </button>
@@ -126,6 +136,7 @@ export function PeopleConversionTable({ rows, others, person, personName, onPick
                   key={user.id}
                   type="button"
                   onClick={() => onPick(user.id)}
+                  data-pessoa={user.id}
                   aria-label={rowLabel(name, v)}
                   aria-pressed={person === user.id}
                   className={cn(
@@ -159,6 +170,7 @@ export function PeopleConversionTable({ rows, others, person, personName, onPick
                 key={user.id}
                 type="button"
                 onClick={() => onPick(user.id)}
+                data-pessoa={user.id}
                 aria-label={rowLabel(name, v)}
                 aria-pressed={selected}
                 className={cn(

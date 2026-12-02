@@ -30,7 +30,7 @@ export function emptyGym() {
 export function emptyMonth() {
   return {
     title: 'Nenhum contrato fechado neste mês',
-    body: 'Os contratos existem no sistema desde junho de 2026, então este mês não tem venda registrada. A carteira e o risco abaixo continuam valendo: eles olham os contratos vigentes, não as vendas do mês.'
+    body: 'A carteira e o risco abaixo continuam valendo: eles olham os contratos vigentes, não as vendas do mês.'
   };
 }
 
@@ -42,7 +42,7 @@ export const HELP = {
   ticket: 'Valor médio por mês de cada contrato ativo hoje: o valor por mês da carteira dividido pelos contratos que têm valor. Não muda com o mês escolhido.',
   lapsed: 'Contratos que passaram da tolerância do vencimento nos últimos 90 dias e não têm renovação nem outro contrato depois. Já saíram da carteira. É a lista de quem vale recuperar.',
   mix: 'Cada contrato fechado no mês entra em um tipo só: matrícula nova, renovação, upgrade ou retorno de ex-cliente. O desconto é quanto os contratos saíram abaixo do preço de tabela. Com a comparação ligada, a seta mostra a variação contra o mês comparado.',
-  sellers: 'O consultor dono do lead na hora da venda. Vendas é a quantidade de contratos. Ticket/mês é o valor médio por mês de cada venda, e mostra quem vende planos mais longos ou mais caros, não só quem vende mais.',
+  sellers: 'O responsável pela venda gravado no contrato, que por padrão é o dono do lead e que o gestor pode trocar. Vendas é a quantidade de contratos. Ticket/mês é o valor médio por mês de cada venda, e mostra quem vende planos mais longos ou mais caros, não só quem vende mais.',
   expiry: 'Contratos ativos que terminam em 30, 60 e 90 dias e ainda não têm renovação, com o valor por mês de cada faixa. Contrato trancado não vence.',
   churn: 'De cada 100 clientes no começo do mês, trancados e quem ainda estava na tolerância do vencimento incluídos, quantos saíram de vez. Sai de vez quem cancelou e não ficou com outro contrato nem tinha a renovação marcada, ou cujo contrato venceu, passou da tolerância e não voltou. Trancado não conta como saída. Cancelamentos e trancamentos em valor estão em Cancelado ou trancado no mês.',
   exits: 'Contratos cancelados e trancados no mês, com o valor por mês que cada um leva embora. Trancamento é reversível e o contrato continua na carteira. Cancelamento sai dela.',

@@ -42,7 +42,7 @@ function Notice({ children }) {
   );
 }
 
-function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions, db, listenersActive = true }) {
+function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions, db, listenersActive = true, contratosEstado = 'pronto' }) {
   const {
     contratos,
     metaWeekdays = DEFAULT_WEEKDAYS,
@@ -181,6 +181,9 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   // O nome no topo filtra a tela; clicar de novo no mesmo nome volta à equipe.
   const pickPerson = (id) => setParams((v) => ({ person: v.person === id ? 'all' : id }));
   // Marcos ainda sem fonte (mês carregando): uma linha por marco, sem número.
+  // Sem os contratos, a base e a renovação diriam "sem contratos ainda": a
+  // tela fica sob o véu até eles chegarem.
+  const loading = sources.loading || contratosEstado === 'carregando';
   const milestoneItems = cur.milestones || normalizeCheckpoints(renewalCheckpoints)
     .map((days) => ({ days, done: null, total: null, pct: null }));
 
@@ -199,18 +202,21 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
         {failedNames.length > 0 && (
           <Notice>Não foi possível carregar os dados de {failedNames.join(' e ')}. Recarregue a página para tentar de novo.</Notice>
         )}
+        {contratosEstado === 'erro' && (
+          <Notice>Não deu para ler os contratos. A base, a renovação e os vencimentos ficam errados até recarregar a página.</Notice>
+        )}
         {historyUnavailable ? (
           <Notice>A meta diária não carregou. Recarregue a página para tentar de novo.</Notice>
         ) : historyOwnerOnly !== null && (
           <Notice>A meta dos colegas não carregou. Por enquanto, a meta diária mostra só a sua.</Notice>
         )}
         <div className="relative">
-          {sources.loading && (
+          {loading && (
             <div className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-brand-100 dark:bg-brand-500/25" aria-hidden="true">
               <span className="block h-full w-2/5 bg-brand-600 motion-safe:animate-pulse" />
             </div>
           )}
-          <div className={cn('transition-opacity', sources.loading && 'opacity-35')} aria-busy={sources.loading}>
+          <div className={cn('transition-opacity', loading && 'opacity-35')} aria-busy={loading}>
             <OperacionalDashboard
               cur={cur}
               cmp={cmp}

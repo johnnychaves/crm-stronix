@@ -23,7 +23,7 @@ export function SellersCard({ rows }) {
   const max = Math.max(1, ...list.map((r) => Number(r.value) || 0));
 
   return (
-    <Band title="Quem vendeu" help={HELP.sellers} question="O consultor dono do lead na hora da venda.">
+    <Band title="Quem vendeu" help={HELP.sellers} question="O responsável pela venda em cada contrato.">
       <div className={cn('grid grid-cols-[34px_minmax(0,1fr)_48px_72px] gap-x-3.5 pb-1.5', HEAD)}>
         <span />
         <span />

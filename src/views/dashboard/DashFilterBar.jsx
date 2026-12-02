@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 
 // Sem bg-card de propósito: no escuro o card é translúcido, e o balão precisa do fundo opaco do Popover.
 const BALLOON = 'w-auto rounded-[14px] border-border p-1.5 shadow-card-lg';
-const ARROW = 'grid size-[30px] flex-none place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco disabled:pointer-events-none disabled:opacity-35';
+const ARROW = 'grid size-[30px] flex-none place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco aria-disabled:pointer-events-none aria-disabled:opacity-35';
 
 // Cabeçalho fixo da tela: o título e a linha de apoio à esquerda, os controles
 // à direita, tudo num cartão com a mesma borda, raio e sombra das faixas da
@@ -51,6 +51,7 @@ export function OptionList({ options, value, onPick, radio = false, label }) {
               type="button"
               role={radio ? 'menuitemradio' : undefined}
               aria-checked={radio ? on : undefined}
+              aria-current={!radio && on ? 'true' : undefined}
               onClick={() => onPick(o.key)}
               className={cn(
                 'flex h-[34px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[12.5px] font-semibold outline-none transition-colors hover:bg-muted focus-visible:anel-foco',
@@ -85,14 +86,16 @@ export function PeriodControl({ label, options, value, onPick, canPrev, onPrev, 
   const [open, setOpen] = useState(false);
   return (
     <div className="flex h-[38px] items-center gap-0.5 rounded-xl border border-border bg-card p-[3px] shadow-card">
-      <button type="button" onClick={onPrev} disabled={!canPrev} aria-label="Mês anterior" className={ARROW}>
+      {/* aria-disabled, e não disabled: o botão desligado tirava o foco de quem
+          chega ao fim da lista pelo teclado. O clique confere o limite aqui. */}
+      <button type="button" onClick={() => { if (canPrev) onPrev?.(); }} aria-disabled={!canPrev} aria-label="Mês anterior" className={ARROW}>
         <ChevronLeft size={15} strokeWidth={2} />
       </button>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={ariaLabel}
+            aria-label={`${ariaLabel}: ${label}`}
             className="flex h-[30px] items-center gap-2 whitespace-nowrap rounded-[9px] px-2.5 text-[13px] font-semibold outline-none hover:bg-muted focus-visible:anel-foco"
           >
             <Calendar size={14} strokeWidth={2} className="flex-none text-brand-600" />
@@ -105,7 +108,7 @@ export function PeriodControl({ label, options, value, onPick, canPrev, onPrev, 
           <OptionList options={options} value={value} onPick={(k) => { setOpen(false); onPick(k); }} />
         </PopoverContent>
       </Popover>
-      <button type="button" onClick={onNext} disabled={!canNext} aria-label="Próximo mês" className={ARROW}>
+      <button type="button" onClick={() => { if (canNext) onNext?.(); }} aria-disabled={!canNext} aria-label="Próximo mês" className={ARROW}>
         <ChevronRight size={15} strokeWidth={2} />
       </button>
     </div>
