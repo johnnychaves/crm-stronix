@@ -195,7 +195,7 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), bandeira: 'Visa' } });
     const corpo = funcao('tituloRecebido');
     const gravadas = Object.keys(atualizacoes()[0].data.recebimento);
-    expect(gravadas).toHaveLength(15);
+    expect(gravadas).toHaveLength(18);
     // Bandeira com Pix não passa na regra: a gravação a descarta.
     expect(atualizacoes()[0].data.recebimento.bandeira).toBeNull();
     for (const k of ['bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf']) {
@@ -216,6 +216,32 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       'detalhe.size() <= 40',
       'obs.size() <= 300',
       'titularNome.size() <= 80',
+    ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra confere a multa, os juros e a dispensa (Financeiro C)', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900),
+      config: { multaPercent: 2, jurosMesPercent: 1 }, cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', agora: new Date(Date.UTC(2026, 8, 15, 15)),
+    });
+    const corpo = funcao('tituloRecebido');
+    const r = atualizacoes()[0].data.recebimento;
+    for (const k of ['multaCentavos', 'jurosCentavos', 'acrescimoDispensado']) {
+      expect(chavesDe(corpo, 'hasOnly'), k).toContain(k);
+      expect(chavesDe(corpo, 'hasAll'), k).toContain(k);
+    }
+    expect(Object.keys(r.acrescimoDispensado).sort()).toEqual(['jurosCentavos', 'motivo', 'multaCentavos']);
+    for (const trecho of [
+      'request.resource.data.recebimento.multaCentavos is int',
+      'request.resource.data.recebimento.multaCentavos >= 0',
+      'request.resource.data.recebimento.jurosCentavos is int',
+      'request.resource.data.recebimento.jurosCentavos >= 0',
+      'request.resource.data.recebimento.acrescimoDispensado == null',
+      "request.resource.data.recebimento.acrescimoDispensado.keys().hasOnly(['motivo', 'multaCentavos', 'jurosCentavos'])",
+      "request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])",
+      'request.resource.data.recebimento.acrescimoDispensado.motivo.size() <= 200',
+      '(request.resource.data.recebimento.multaCentavos == 0 && request.resource.data.recebimento.jurosCentavos == 0)',
     ]) expect(corpo, trecho).toContain(trecho);
   });
 

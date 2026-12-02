@@ -9,7 +9,8 @@
 import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
-import { BANDEIRAS, distribuirRecebimento, PASSA_DO_TOTAL } from './recebimento.js';
+import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
+import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
 import {
   parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
@@ -56,10 +57,16 @@ const CARTOES = ['Cartão de crédito', 'Cartão de débito'];
 // título pode ter mudado em outra aba. Só o último que recebe algo fica em
 // parte e gera o restante; o título aponta para ele (restanteId), para o
 // Desfazer achar o restante dentro da própria transação.
-export async function receberTitulos({ db, lead, appUser, titulos, recebimento }) {
+// Multa e juros (Financeiro C): `config` é a configuração do Financeiro, e a
+// conta do acréscimo é refeita aqui com os títulos lidos e o dia de `agora`. O
+// acréscimo é pago primeiro e por inteiro. Com `cobrarAcrescimo` desligado, cada
+// parcela com acréscimo grava zero e a dispensa, com `motivoDispensa`.
+export async function receberTitulos({ db, lead, appUser, titulos, recebimento, config = null, cobrarAcrescimo = true, motivoDispensa = '', agora = new Date() }) {
   const ids = titulos.map((t) => t.id);
   // O mesmo título duas vezes faria o segundo update apagar o primeiro recebimento.
   if (new Set(ids).size !== ids.length) throw recusa('repetido', 'Um título foi marcado duas vezes.');
+  const motivo = String(motivoDispensa ?? '').trim();
+  if (motivo.length > MOTIVO_DISPENSA_MAX) throw recusa('invalido', `O motivo vai até ${MOTIVO_DISPENSA_MAX} caracteres.`);
   await runTransaction(db, async (tx) => {
     const lidos = [];
     for (const { id } of titulos) {
@@ -69,7 +76,9 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
       if (lead?.id && atual.leadId && atual.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
       lidos.push({ id, ...atual });
     }
-    const { linhas, problema } = distribuirRecebimento(lidos, recebimento.valorCentavos);
+    const acr = acrescimosDosTitulos(lidos, { hoje: hojeEmBrasilia(agora), config });
+    if (!cobrarAcrescimo && acr.totalCentavos > 0 && !motivo) throw recusa('invalido', FALTA_MOTIVO);
+    const { linhas, problema } = distribuirComAcrescimo(lidos, recebimento.valorCentavos, cobrarAcrescimo ? acr.porId : {});
     if (problema) {
       const unico = lidos.length === 1 && problema === PASSA_DO_TOTAL;
       throw recusa('valor', unico ? 'O valor recebido passa do valor da parcela.' : problema);
@@ -95,9 +104,21 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
       if (linha.pagoCentavos <= 0) continue;
       const atual = lidos.find((l) => l.id === linha.id);
       const restanteRef = linha.ficaCentavos > 0 ? doc(colecao(db, TITULOS_PATH)) : null;
+      const seria = acr.porId[linha.id] || { multaCentavos: 0, jurosCentavos: 0 };
+      const dispensado = !cobrarAcrescimo && seria.multaCentavos + seria.jurosCentavos > 0
+        ? { motivo, multaCentavos: seria.multaCentavos, jurosCentavos: seria.jurosCentavos }
+        : null;
       tx.update(tituloRef(db, linha.id), {
         status: STATUS_TITULO.PAGO,
-        recebimento: { ...comum, valorCentavos: linha.pagoCentavos, registradoEm: serverTimestamp(), restanteId: restanteRef ? restanteRef.id : null },
+        recebimento: {
+          ...comum,
+          valorCentavos: linha.pagoCentavos,
+          multaCentavos: linha.multaCentavos,
+          jurosCentavos: linha.jurosCentavos,
+          acrescimoDispensado: dispensado,
+          registradoEm: serverTimestamp(),
+          restanteId: restanteRef ? restanteRef.id : null,
+        },
       });
       if (restanteRef) {
         tx.set(restanteRef, {
@@ -133,6 +154,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
           bandeira: comum.bandeira,
           restanteCentavos: linha.ficaCentavos,
           vencimentoRestante: recebimento.vencimentoRestante,
+          acrescimoCentavos: linha.multaCentavos + linha.jurosCentavos,
+          dispensa: dispensado ? motivo : null,
         }),
       }));
     }
