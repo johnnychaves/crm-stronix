@@ -1386,13 +1386,14 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                     <TrendingUp size={11} aria-hidden="true" /> Upgrade · {upgradeStage.name}
                   </span>
                 )}
-                {/* Com o Stronix 2.0, o cliente perde a dica que repetia o estado e
-                    ganha a pílula do risco de abandono, quando há risco. */}
+                {/* O cliente não tem a dica ao lado do estado, que só repetia a
+                    etiqueta (decisão do Johnny, 01/12/2026, para toda academia).
+                    Com o Stronix 2.0, ganha a pílula do risco de abandono. */}
                 {presencasOn ? (
                   <RiscoPilula risco={lead.risco} clienteSince={lead.clienteSince} hojeDia={hojeDia} onClick={goToPresencas} />
-                ) : (
+                ) : !isClient && (
                   <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
-                    {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
+                    {arrivedText(lead, bandNow) || profileState.hint}
                   </span>
                 )}
               </div>
