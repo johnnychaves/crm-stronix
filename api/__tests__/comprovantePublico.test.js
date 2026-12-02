@@ -147,6 +147,14 @@ describe('comprovante-info', () => {
     }
   });
 
+  it('id fora do formato não gasta a cota do IP (o Wi-Fi da academia é compartilhado)', async () => {
+    await info({ id: 'curto' });
+    await info({ slug: '../x' });
+    expect(limitador.chaves.filter((k) => k.startsWith('comprovante-info:'))).toHaveLength(0);
+    await info();
+    expect(limitador.chaves.filter((k) => k.startsWith('comprovante-info:'))).toHaveLength(1);
+  });
+
   it('passou do limite por IP: 429', async () => {
     limitador.ok = false;
     expect((await info()).statusCode).toBe(429);

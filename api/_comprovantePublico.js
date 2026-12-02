@@ -63,11 +63,13 @@ async function falhou(err, req, res) {
 }
 
 export async function handleComprovante(req, res) {
-  const rl = await checkRateLimit(`comprovante-info:${clientIp(req)}`, { limit: 60, windowMs: 5 * 60 * 1000 });
-  if (!rl.ok) return res.status(429).json({ error: 'Muitas tentativas. Aguarde um momento.' });
   const slug = String(req.body?.slug || '').trim().toLowerCase();
   const id = String(req.body?.id || '').trim();
   if (!TENANT_SLUG_READ_RE.test(slug) || isReservedTenantSlug(slug) || !ID_COMPROVANTE_RE.test(id)) return res.status(200).json(NAO);
+  // O limite vem depois do formato: o link quebrado não gasta a cota do IP,
+  // que na academia é o Wi-Fi de todo mundo. O formato não lê o banco.
+  const rl = await checkRateLimit(`comprovante-info:${clientIp(req)}`, { limit: 60, windowMs: 5 * 60 * 1000 });
+  if (!rl.ok) return res.status(429).json({ error: 'Muitas tentativas. Aguarde um momento.' });
   try {
     const tSnap = await adminDb.collection('tenants').doc(slug).get();
     if (!tSnap.exists) return res.status(200).json(NAO);
