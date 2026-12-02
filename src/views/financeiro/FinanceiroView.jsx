@@ -1,6 +1,6 @@
 // A tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber; mockup opção
 // C): o cabeçalho dos painéis com a pílula Consultor e o Nova cobrança, a
-// faixa de três números e as abas Cobrar, A receber e Caixa do dia, no
+// faixa de três números e as abas Cobrar, A receber, Caixa do dia e Vendas, no
 // endereço (sub). Os filtros moram no endereço (useScreenParams, tabela
 // financeiro). Esta casca lê e repassa; as contas são as de
 // telaFinanceiro.js e de cobranca.js.
@@ -9,7 +9,8 @@
 // (a fila), os abertos da janela da aba A receber (fora dela, a desta semana),
 // os pagos de hoje (Entrou hoje e o cartão ao lado da fila), os pagos do dia
 // escolhido no Caixa (só quando ele não é hoje), a soma do que está em aberto
-// (só sem Consultor escolhido) e os leads dos títulos. Os contratos vêm do
+// (só sem Consultor escolhido), as parcelas criadas no período (só na aba
+// Vendas) e os leads dos títulos. Os contratos vêm do
 // useGeneralConfig, que o App já assina; com o Consultor escolhido, as listas
 // esperam por eles (contratosProntos), senão um título some por falta do
 // contrato que diz o dono. Os hooks não têm a academia nas dependências: o App
@@ -22,8 +23,10 @@ import { ConsultoresControl } from '../relatorios/RelatoriosToolbar.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
-import { useTitulosAbertosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
+import { useTitulosAbertosEntre, useTitulosCriadosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { normalizeContracts } from '../../lib/operacional/base.js';
+import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
@@ -34,10 +37,11 @@ import { FaixaFinanceiro } from './FaixaFinanceiro.jsx';
 import { CobrarAba } from './CobrarAba.jsx';
 import { AReceberAba } from './AReceberAba.jsx';
 import { CaixaAba } from './CaixaAba.jsx';
+import { VendasAba } from './VendasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { BOTAO_CHEIO } from './estilos.js';
 
-const ABAS = ['cobrar', 'a-receber', 'caixa'];
+const ABAS = ['cobrar', 'a-receber', 'caixa', 'vendas'];
 const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
 const PAINEL = 'outline-none';
 
@@ -67,6 +71,20 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, dono, active: listenersActive });
   const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, dono, active: listenersActive });
   const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, dono, active: listenersActive && outroDia });
+  // A aba Vendas (spec 2026-12-02-financeiro-vendas): as parcelas criadas no
+  // período, lidas só com a aba aberta, e os contratos que o App já assina,
+  // normalizados como no Gerencial. Enquanto as parcelas carregam, os contratos
+  // aparecem com o pagamento em traço.
+  const naVendas = abaAtual === 'vendas';
+  const janelaV = useMemo(() => janelaVendas({ periodo: periodoAReceber, de, ate }, hoje), [periodoAReceber, de, ate, hoje]);
+  const criadosQ = useTitulosCriadosEntre({ db, de: janelaV.de, ate: janelaV.ate, dono, active: listenersActive && naVendas });
+  const contratosNorm = useMemo(() => normalizeContracts(contratos || []), [contratos]);
+  const vendas = useMemo(
+    () => (naVendas && contratosProntos
+      ? vendasDoPeriodo({ contratos: contratosNorm, titulos: criadosQ.erro ? null : criadosQ.titulos, janela: janelaV, resp, dono })
+      : null),
+    [naVendas, contratosProntos, contratosNorm, criadosQ.titulos, criadosQ.erro, janelaV, resp, dono],
+  );
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
@@ -107,6 +125,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
       ...(vencidas || []),
       ...(aReceber ? aReceber.grupos.flatMap((g) => g.titulos) : []),
       ...(abaAtual === 'caixa' ? pagosDia || [] : []),
+      ...(vendas ? vendas.dias.flatMap((d) => d.vendas) : []),
     ].map((t) => t.leadId),
   });
   const numeros = numerosDaFaixa({ totais, vencidas, periodo: doPeriodo, pagosHoje, filtrado, rotuloPeriodo: janela.rotulo });
@@ -183,6 +202,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             </TabsTrigger>
             <TabsTrigger value="a-receber" className={TAB_TRIGGER}>A receber</TabsTrigger>
             <TabsTrigger value="caixa" className={TAB_TRIGGER}>Caixa do dia</TabsTrigger>
+            <TabsTrigger value="vendas" className={TAB_TRIGGER}>Vendas</TabsTrigger>
           </TabsList>
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
               quando o botão que abriu a janela sumiu (o item saiu da fila).
@@ -210,6 +230,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           </TabsContent>
           <TabsContent value="caixa" ref={abaAtual === 'caixa' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
             <CaixaAba caixa={caixaDia} erro={outroDia ? diaQ.erro : hojeQ.erro} dia={diaCaixa} hoje={hoje} onDia={(d) => setParams({ diaCaixa: d })} leadsById={leadsById} contratosById={contratosById} />
+          </TabsContent>
+          <TabsContent value="vendas" ref={abaAtual === 'vendas' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+            <VendasAba
+              vendas={vendas}
+              erro={criadosQ.erro}
+              janela={janelaV}
+              onPeriodo={(p) => setParams({ periodoAReceber: p, de: null, ate: null })}
+              onIntervalo={(d, a) => setParams({ de: d, ate: a, periodoAReceber: PERIODO_PADRAO })}
+              leadsById={leadsById}
+            />
           </TabsContent>
         </Tabs>
       </div>
