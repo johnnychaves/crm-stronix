@@ -72,15 +72,16 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   // A lista de meses vai até 11 meses atrás; a seta não passa dela.
   const oldestKey = addMonthsToKey(currentKey, -11);
 
-  const seriesKeys = useMemo(() => Array.from({ length: 6 }, (_, i) => addMonthsToKey(monthKey, i - 5)), [monthKey]);
   // Mês exibido fechado: cada marco conta até o marco seguinte, e o intervalo
   // passa do fim do mês (um mês, ou mais com marcos espaçados como 90 e 30).
   // O metricsOf deixa os marcos sem número sem as interações dos meses que ele
-  // alcança, então eles entram na carga, até o mês corrente.
+  // alcança, então eles entram na carga, até o mês corrente. A série dos 6
+  // meses só usa a base ativa, que sai dos contratos: os meses dela não são
+  // lidos, e o comparado só entra com a comparação ligada.
   const monthKeys = useMemo(() => {
     const after = milestoneMonthsAfter(monthKey, { checkpoints: renewalCheckpoints, asOf: monthRange(currentKey).end });
-    return [...new Set([...seriesKeys, cmpKey, ...after])];
-  }, [seriesKeys, cmpKey, monthKey, currentKey, renewalCheckpoints]);
+    return [...new Set([monthKey, ...(compareOn ? [cmpKey] : []), ...after])];
+  }, [compareOn, cmpKey, monthKey, currentKey, renewalCheckpoints]);
   // A lista inteira de uma vez: a pausa do contrato trancado que ganhou
   // sucessor só fecha olhando os outros contratos da pessoa.
   const contracts = useMemo(() => normalizeContracts(contratos), [contratos]);
@@ -162,8 +163,8 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   const cmpName = cmp ? monthName(cmp.monthKey, cur.monthKey) : pickedCmp;
 
   // Mês cuja busca falhou em todas as tentativas entra vazio: avisa, em vez de
-  // deixar o zero passar por número do mês.
-  const failedNames = [monthKey, ...(compareOn ? [cmpKey] : [])]
+  // deixar o número sumir sem explicação (inclusive os meses dos marcos).
+  const failedNames = monthKeys
     .filter((k) => sources.failedKeys.includes(k))
     .map((k) => monthName(k, monthKey));
 

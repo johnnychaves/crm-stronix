@@ -130,9 +130,12 @@ function computeMetrics(ctx, cache, { monthKey, userId, cutEnd, src, after, win 
   // mas sem a marca.
   const ownerOnly = ctx.historyOwnerOnly ?? null;
   const metaHidden = Boolean(ctx.historyUnavailable) || (ownerOnly !== null && userId !== ownerOnly);
-  const meta = src?.history && !others && !metaHidden ? metaDaysSummary({ users, history: src.history, metaDays }) : null;
-  const prospSummary = src && !others
-    ? prospectionSummary({ users, interactions: src.interactions, leadsCreated: src.leadsCreated, metaDays, end })
+  // A busca do mês que falhou entra vazia: meta, prospecção, tarefas e marcos
+  // ficam sem número, senão o vazio apareceria como zero (o CRM faz o mesmo).
+  const ok = src && !src.failed ? src : null;
+  const meta = ok?.history && !others && !metaHidden ? metaDaysSummary({ users, history: ok.history, metaDays }) : null;
+  const prospSummary = ok && !others
+    ? prospectionSummary({ users, interactions: ok.interactions, leadsCreated: ok.leadsCreated, metaDays, end })
     : null;
   const academy = academyOf(ctx, cache, { monthKey, start, monthEnd, end, asOf });
   const { sales } = academy;
@@ -154,7 +157,7 @@ function computeMetrics(ctx, cache, { monthKey, userId, cutEnd, src, after, win 
     metaHidden,
     calendar: meta ? metaCalendar({ metaDays, hitsBy: meta.hitsBy, userId }) : [],
     prosp: prospSummary ? pickProspection(prospSummary, userId) : null,
-    tasks: src ? tasksByType({ interactions: src.interactions, users, userId, start, end }) : null,
+    tasks: ok ? tasksByType({ interactions: ok.interactions, users, userId, start, end }) : null,
     late: snapshot ? overdueNow({ liveLeads: ctx.liveLeads, users, now: ctx.now }) : null,
     base: {
       known: academy.known,
@@ -173,13 +176,13 @@ function computeMetrics(ctx, cache, { monthKey, userId, cutEnd, src, after, win 
     // quando o corte (asOf) passa. Aí entram as interações dos meses que ele
     // alcança (after). Sem algum deles, ou com a busca dele falhando (entra
     // vazio e marcado), o número sairia menor do que é: fica sem número.
-    milestones: src && after.every((s) => s && !s.failed)
+    milestones: ok && after.every((s) => s && !s.failed)
       ? milestones(contracts, {
         start,
         end,
         asOf,
         checkpoints: ctx.config?.renewalCheckpoints,
-        interactions: after.length ? [src, ...after].flatMap((s) => s.interactions || []) : src.interactions,
+        interactions: after.length ? [ok, ...after].flatMap((s) => s.interactions || []) : ok.interactions,
         leadsById: ctx.leadsById,
         owner
       })
