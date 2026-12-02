@@ -16,6 +16,7 @@ import {
 } from './_referral.js';
 import { isPasswordResetAction, handlePasswordReset, rateKeyIp, isJsonBody } from './_passwordResetRoute.js';
 import { isNpsAction, handleNps } from './_npsPublico.js';
+import { isComprovanteAction, handleComprovante } from './_comprovantePublico.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { normalizeAccent } from '../src/lib/accentColor.js';
@@ -44,6 +45,9 @@ import { parseIdentifyInput, matchStudent, isEligibleStudent, cpfRateKey } from 
 //
 // PESQUISA DE NPS DOS ALUNOS (perfil do professor, PR 5): nps-info, nps-check e
 // nps-answer, para a página /avaliar/<academia>/<código>. Tudo em _npsPublico.js.
+//
+// COMPROVANTE DO RECEBIMENTO (Financeiro C, PR 2): comprovante-info, para a
+// página /c/<academia>/<id>. Tudo em _comprovantePublico.js.
 
 // Mesma regra de leitura do endereço do app (src/lib/tenantSlug.js).
 const SLUG_RE = TENANT_SLUG_READ_RE;
@@ -82,6 +86,8 @@ export default withSentry(async function handler(req, res) {
     if (isPasswordResetAction(req.body?.action)) return handlePasswordReset(req, res);
     // A página pública da pesquisa de NPS (/avaliar), pelo mesmo motivo.
     if (isNpsAction(req.body?.action)) return handleNps(req, res);
+    // A página pública do comprovante do recebimento (/c), pelo mesmo motivo.
+    if (isComprovanteAction(req.body?.action)) return handleComprovante(req, res);
     return handleReferral(req, res);
   }
   if (req.method !== 'GET') {
