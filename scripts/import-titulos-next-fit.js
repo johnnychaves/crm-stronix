@@ -26,7 +26,9 @@ import crypto from 'node:crypto';
 import admin from 'firebase-admin';
 import * as XLSX from 'xlsx';
 import { buildIndex, leadItem, matchOne } from '../src/lib/nextFitSync.js';
-import { contratoDaLinha, faltamColunas, lerLinha, motivoFora, tituloDaLinha } from '../src/lib/nextFitTitulos.js';
+import {
+  chavesComOcorrencia, contratoDaLinha, faltamColunas, lerLinha, motivoFora, notaDoCasamento, ordensNoContrato, tituloDaLinha,
+} from '../src/lib/nextFitTitulos.js';
 
 const USO = 'Uso: node --env-file=<.env.local> scripts/import-titulos-next-fit.js <tenantId> --arquivo=<xlsx> --planos=<json> [--apply]';
 const args = process.argv.slice(2);
@@ -89,27 +91,29 @@ async function run() {
 
   const fora = [];
   const semCliente = [];
-  const aCriar = [];
+  const entram = [];
   const jaExistem = [];
-  for (const row of rows) {
-    const linha = lerLinha(row);
+  const linhas = rows.map(lerLinha);
+  // O contador de ocorrência conta o arquivo inteiro, para o id não mudar com os filtros.
+  const chaves = chavesComOcorrencia(linhas);
+  linhas.forEach((linha, i) => {
     const motivo = motivoFora(linha);
-    if (motivo) { fora.push({ linha, motivo }); continue; }
+    if (motivo) { fora.push({ linha, motivo }); return; }
     const r = matchOne({ cpfDigits: null, phoneKey: linha.phoneKey, nameLower: linha.nameLower }, index, { prefer: (it) => it.isClient });
-    if (!r.item) { semCliente.push({ linha, motivo: r.kind === 'ambiguous' ? 'Homônimo' : 'Não achado' }); continue; }
-    const id = idDoTitulo(linha.chave);
-    // Duas linhas iguais no export dão o mesmo id: a segunda cai aqui em vez de derrubar o lote no create.
-    if (existentes.has(id)) { jaExistem.push({ linha, id }); continue; }
+    if (!r.item) { semCliente.push({ linha, motivo: r.kind === 'ambiguous' ? 'Homônimo' : 'Não achado' }); return; }
+    const id = idDoTitulo(chaves[i]);
+    // Garantia extra: um id repetido cai aqui em vez de derrubar o lote no create.
+    if (existentes.has(id)) { jaExistem.push({ linha, id }); return; }
+    existentes.add(id);
     const leadId = r.item.id;
     const contrato = contratoDaLinha(linha, contratosDoLead.get(leadId), planMap);
-    let ordem = 1;
-    if (contrato) {
-      ordem = (maiorOrdem.get(contrato.id) ?? 0) + 1;
-      maiorOrdem.set(contrato.id, ordem);
-    }
-    existentes.add(id);
-    aCriar.push({ id, linha, data: tituloDaLinha({ linha, leadId, contratoId: contrato?.id ?? null, ordem, tenantId: TENANT }) });
-  }
+    entram.push({ id, linha, leadId, contratoId: contrato?.id ?? null, nota: notaDoCasamento(r.kind) });
+  });
+  // A ordem dentro do contrato segue o vencimento, não a ordem do arquivo.
+  const ordens = ordensNoContrato(entram, maiorOrdem);
+  const aCriar = entram.map((e) => ({
+    ...e, data: tituloDaLinha({ linha: e.linha, leadId: e.leadId, contratoId: e.contratoId, ordem: ordens.get(e.id), tenantId: TENANT }),
+  }));
 
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const outDir = path.join(os.homedir(), 'Backups', 'next-fit-sync', `${TENANT}-titulos-${stamp}`);
@@ -130,8 +134,8 @@ async function run() {
     `Sem cliente: ${semCliente.length}`,
     `Fora: ${fora.length}`,
     '',
-    '## No contrato', ...noContrato.map((x) => txt(x, ` -> ${x.data.rotulo}`)),
-    '', '## Avulsas', ...avulsas.map((x) => txt(x)),
+    '## No contrato', ...noContrato.map((x) => txt(x, ` -> ${x.data.rotulo}${x.nota}`)),
+    '', '## Avulsas', ...avulsas.map((x) => txt(x, x.nota)),
     '', '## Sem cliente (não entram)', ...semCliente.map((x) => txt(x, ` -> ${x.motivo}`)),
     '', '## Fora (não entram, sem Recebido e Cancelado)', ...foraQueImporta.map((x) => txt(x, ` -> ${x.motivo}`)),
   ].join('\n');

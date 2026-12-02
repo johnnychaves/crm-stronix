@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COLUNAS_CONTAS_RECEBER, faltamColunas, isoDeData, lerLinha, motivoFora,
   contratoDaLinha, rotuloNextFit, tituloDaLinha, chavesComOcorrencia,
+  ordensNoContrato, notaDoCasamento,
 } from '../nextFitTitulos.js';
 import { normalizeName } from '../clientImport.js';
 
@@ -108,5 +109,20 @@ describe('tituloDaLinha', () => {
   });
   it('rotuloNextFit', () => {
     expect(rotuloNextFit('2026-12-05')).toBe('Next Fit, venc. 12/2026');
+  });
+});
+
+describe('ordensNoContrato', () => {
+  it('numera as parcelas de cada contrato pela data de vencimento, depois da maior que já existe', () => {
+    const e = (id, contratoId, vencimento) => ({ id, contratoId, linha: { vencimento } });
+    const entradas = [e('x', 'k1', '2026-07-10'), e('y', 'k1', '2026-05-10'), e('z', 'k2', '2026-06-10'), e('w', null, '2026-01-10'), e('v', 'k1', '2026-06-10')];
+    expect(ordensNoContrato(entradas, new Map([['k1', 2]]))).toEqual(new Map([['y', 3], ['v', 4], ['x', 5], ['z', 1], ['w', 1]]));
+  });
+});
+
+describe('notaDoCasamento', () => {
+  it('avisa só quando o casamento foi pelo telefone', () => {
+    expect(notaDoCasamento('phone')).toBe(' (casado pelo telefone, conferir)');
+    expect(notaDoCasamento('name')).toBe('');
   });
 });

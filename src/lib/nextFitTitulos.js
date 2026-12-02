@@ -97,3 +97,21 @@ export function tituloDaLinha({ linha, leadId, contratoId, ordem, tenantId }) {
     origem: 'nextfit',
   };
 }
+
+// A `ordem` de cada entrada ({ id, contratoId, linha }) por id: no contrato,
+// pela data de vencimento, depois da maior ordem que o contrato já tem
+// (`maiorOrdem`, Map contratoId -> número); avulsa é sempre 1.
+export function ordensNoContrato(entradas, maiorOrdem = new Map()) {
+  const proxima = new Map(maiorOrdem);
+  const ordens = new Map();
+  const porVencimento = [...(entradas || [])].sort((a, b) => a.linha.vencimento.localeCompare(b.linha.vencimento));
+  for (const e of porVencimento) {
+    if (!e.contratoId) { ordens.set(e.id, 1); continue; }
+    const n = (proxima.get(e.contratoId) ?? 0) + 1;
+    proxima.set(e.contratoId, n);
+    ordens.set(e.id, n);
+  }
+  return ordens;
+}
+
+export const notaDoCasamento = (kind) => (kind === 'phone' ? ' (casado pelo telefone, conferir)' : '');

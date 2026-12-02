@@ -96,7 +96,7 @@ O export não traz CPF. O casamento usa o índice e o `matchOne` do `src/lib/nex
 
 ### Onde cada parcela cai
 
-- **No contrato:** quando a descrição da linha está na tabela de planos do acerto de 11/11 (`--planos=<plano-next-fit.json>`, que liga a descrição da Next Fit ao id do plano no Stronilead) e o cliente tem um contrato que não foi cancelado com esse plano. Com mais de um, vale o único cuja vigência contém a data de emissão; sem um único, a linha vira avulsa. Rótulo: "Next Fit, venc. MM/AAAA". A `ordem` vem depois da maior do contrato.
+- **No contrato:** quando a descrição da linha está na tabela de planos do acerto de 11/11 (`--planos=<plano-next-fit.json>`, que liga a descrição da Next Fit ao id do plano no Stronilead) e o cliente tem um único contrato, não cancelado, com esse plano e com a data de emissão dentro da vigência. A vigência é exigida sempre, mesmo com um contrato só: a parcela de 2025 não cai no contrato de 2026, vira avulsa. Sem esse contrato único, a linha vira avulsa. Rótulo: "Next Fit, venc. MM/AAAA". A `ordem` vem depois da maior do contrato, na ordem dos vencimentos.
 - **Avulsa:** o resto, que é taxa de matrícula, produtos, "Conta a receber originada de renegociação" e o plano sem contrato único. Fica com `contratoId: null`, `rotulo: 'Avulsa'` e a descrição da Next Fit, cortada em 80 caracteres.
 
 ### O título gravado
@@ -108,7 +108,7 @@ São as chaves de sempre, mais:
 - `vencimento` no formato AAAA-MM-DD;
 - `valorCentavos` com o "Valor" da linha, em centavos inteiros.
 
-O id é `nf-` seguido dos 20 primeiros caracteres do SHA-1 de cliente, descrição, emissão, vencimento e valor. Rodar de novo não duplica: título que já existe é pulado, mesmo que tenha sido pago ou cancelado no Stronilead depois.
+O id é `nf-` seguido dos 20 primeiros caracteres do SHA-1 de cliente, descrição, emissão e vencimento, mais o número da ocorrência dessa combinação no arquivo (`#1`, `#2`). O valor fica de fora, porque a Next Fit pode reexportar a parcela com juros; duas parcelas iguais no mesmo arquivo viram dois títulos. Rodar de novo não duplica: título que já existe é pulado, mesmo que tenha sido pago ou cancelado no Stronilead depois.
 
 A gravação é pelo Admin SDK, em lotes de até 400, e cria só documento que não existe (`create`).
 
