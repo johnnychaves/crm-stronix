@@ -73,7 +73,11 @@ const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
 const appUser = { id: 'c1', name: 'Bia', authUid: 'u1' };
 const lead = { id: 'l1', name: 'Mariana Souza', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u1' };
 const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
-const pix = (valorCentavos, extra = {}) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: '2026-09-05', ...extra });
+const pix = (valorCentavos, extra = {}) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: null, ...extra });
+// O "hoje" padrão do receber: a data do recebimento não passa dele e o
+// vencimento do restante não fica antes dele.
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date(Date.UTC(2026, 8, 5, 15)));
 const escritasEm = (prefixo) => m.writes.filter((w) => w.path.startsWith(`artifacts/acad/public/data/${prefixo}/`));
 
 beforeEach(() => {
@@ -272,7 +276,7 @@ describe('receberTitulos com multa e juros (Financeiro C)', () => {
 
 describe('desfazerRecebimento', () => {
   it('volta o título a aberto, guarda o estorno e cancela o restante em aberto', async () => {
-    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
     const pago = m.store.get(T('t1'));
     m.writes.length = 0;
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'lançado no aluno errado' });
@@ -289,11 +293,23 @@ describe('desfazerRecebimento', () => {
   });
 
   it('recusa quando o restante já foi pago', async () => {
-    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
     const restanteId = m.store.get(T('t1')).recebimento.restanteId;
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: restanteId }, recebimento: pix(9900) });
     m.writes.length = 0;
     await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'restante-pago' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('recusa quando o restante já foi renegociado, sem gravar nada', async () => {
+    // Reabrir a parcela pelo valor cheio com o restante em parcelas novas faria
+    // o aluno dever duas vezes (10.000 recebidos em parte viravam 15.000).
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
+    const restanteId = m.store.get(T('t1')).recebimento.restanteId;
+    m.store.set(T(restanteId), { ...m.store.get(T(restanteId)), status: 'cancelado', renegociacaoId: 'r1', renegociadoPara: 'n1' });
+    m.writes.length = 0;
+    await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x' }))
+      .rejects.toMatchObject({ code: 'restante-renegociado', message: 'O restante já foi renegociado. Cancele antes as parcelas da renegociação.' });
     expect(m.writes).toHaveLength(0);
   });
 
@@ -384,8 +400,9 @@ describe('renegociar', () => {
   const t2 = { ...entrada, rotulo: '1 de 10', ordem: 1, valorCentavos: 27390, vencimento: '2026-10-05' };
   const pagoAlto = { ...entrada, rotulo: '7 de 10', ordem: 7, status: 'pago' };
   const escolhidos = [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 't2', contratoId: 'k1', status: 'aberto', valorCentavos: 27390 }];
+  const gestor = { ...appUser, role: 'admin' };
   const pedido = (extra = {}) => renegociar({
-    db: {}, lead, appUser, titulos: escolhidos, totalCentavos: 45000, vezes: 3, primeiroVencimento: '2026-12-05', motivo: 'Ficou desempregado', agora: AGORA, ...extra,
+    db: {}, lead, appUser: gestor, titulos: escolhidos, totalCentavos: 45000, vezes: 3, primeiroVencimento: '2026-12-05', motivo: 'Ficou desempregado', agora: AGORA, ...extra,
   });
   beforeEach(() => { m.store.set(T('t2'), { ...t2 }); m.store.set(T('t7'), { ...pagoAlto }); });
 
@@ -425,6 +442,27 @@ describe('renegociar', () => {
     expect(m.writes).toHaveLength(0);
   });
 
+  it('quem vende não dá desconto: o total novo abaixo do que cancela é recusado, sem gravar nada', async () => {
+    await expect(pedido({ appUser })).rejects.toMatchObject({ code: 'desconto', message: 'Só o gestor dá desconto na renegociação.' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('o perfil com o Cancelar parcela dá desconto como o gestor', async () => {
+    await pedido({ appUser: { ...appUser, acesso: { permissoes: ['fin.renegociar', 'fin.cancelar'] } } });
+    expect(m.store.get(T('t1')).status).toBe('cancelado');
+  });
+
+  it('quem vende renegocia sem desconto, e o total é conferido contra os valores lidos', async () => {
+    await pedido({ appUser, totalCentavos: 52290 });
+    expect(m.store.get(T('t1')).status).toBe('cancelado');
+    // A parcela subiu de valor em outra aba: o total da tela já não cobre.
+    m.store.clear(); m.writes.length = 0;
+    m.store.set(T('t1'), { ...entrada, valorCentavos: 30000 });
+    m.store.set(T('t2'), { ...t2 });
+    await expect(pedido({ appUser, totalCentavos: 52290 })).rejects.toMatchObject({ code: 'desconto' });
+    expect(m.writes).toHaveLength(0);
+  });
+
   it('recusa parcelas de contratos diferentes e o primeiro vencimento no passado', async () => {
     await expect(pedido({ titulos: [escolhidos[0], { ...escolhidos[1], contratoId: 'k2' }] })).rejects.toMatchObject({ code: 'invalido', message: 'As parcelas precisam ser do mesmo contrato.' });
     await expect(pedido({ primeiroVencimento: '2026-11-30' })).rejects.toMatchObject({ code: 'invalido' });
@@ -438,6 +476,7 @@ describe('lancarCobranca', () => {
     const gravado = {
       tenantId: 'acad', leadId: 'l1', contratoId: null, rotulo: 'Avulsa', ordem: 1, valorCentavos: 6900, vencimento: '2026-12-01',
       status: 'aberto', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR', descricao: 'Reavaliação física',
+      origem: 'cobranca',
     };
     expect(r).toEqual({ id: 'novo1', titulo: { id: 'novo1', ...gravado } });
     expect(m.store.get(T('novo1'))).toEqual(gravado);
@@ -492,5 +531,44 @@ describe('commitContractPatch com as parcelas', () => {
   it('sem a lista, o lote é o de antes', async () => {
     await commitContractPatch(patch);
     expect(escritasEm('stronix_titulos')).toHaveLength(0);
+  });
+
+  it('o Corrigir que baixa o total em aberto é só do gestor', async () => {
+    const corrigir = { ...patch, contractPatch: { value: 100 } };
+    const baixa = [{ id: 't1', de: 24900, para: 20000, correcoesValor: [] }];
+    await expect(commitContractPatch({ ...corrigir, titulosCorrigidos: baixa })).rejects.toMatchObject({ code: 'desconto' });
+    await expect(commitContractPatch({ ...corrigir, titulosCanceladosPorCorrecao: ['t1'] })).rejects.toMatchObject({ code: 'desconto' });
+    expect(m.writes).toHaveLength(0);
+    // Subir o total passa, mesmo com uma parcela baixando na divisão igual.
+    await commitContractPatch({ ...corrigir, titulosCorrigidos: [{ id: 't1', de: 24900, para: 20000, correcoesValor: [] }, { id: 't2', de: 5000, para: 10000, correcoesValor: [] }] });
+    await commitContractPatch({ ...corrigir, appUser: { ...appUser, role: 'admin' }, titulosCorrigidos: baixa });
+    expect(m.store.get(T('t1')).valorCentavos).toBe(20000);
+  });
+});
+
+describe('receberTitulos: as datas e o teto de multa e juros', () => {
+  it('recusa a data do recebimento depois de hoje e o vencimento do restante antes de hoje, sem gravar nada', async () => {
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900, { data: '2026-09-06' }) }))
+      .rejects.toMatchObject({ code: 'invalido', message: 'A data do recebimento não pode ser depois de hoje.' });
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-09-04' }) }))
+      .rejects.toMatchObject({ code: 'invalido', message: 'O vencimento do restante é hoje ou depois.' });
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '05/10/2026' }) }))
+      .rejects.toMatchObject({ code: 'invalido' });
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) }))
+      .rejects.toMatchObject({ code: 'invalido', message: 'Escolha o vencimento do restante.' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('juros acima de 3 vezes a parcela são recusados com uma frase clara; até lá, passa', async () => {
+    const config = { jurosMesPercent: 10 };
+    // 05/09/2026 a 01/03/2029: 908 dias, 302,7% da parcela.
+    const longe = new Date(Date.UTC(2029, 2, 1, 15));
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config, agora: longe, recebimento: pix(200000, { data: '2029-03-01' }) }))
+      .rejects.toMatchObject({ code: 'acrescimo-limite', message: 'Multa e juros passaram do limite. Fale com o gestor.' });
+    expect(m.writes).toHaveLength(0);
+    // 400 dias depois (133%), que a regra antiga de 100% recusava.
+    const depois = new Date(Date.UTC(2027, 9, 10, 15));
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config, agora: depois, recebimento: pix(24900 + 33200, { data: '2027-10-10' }) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, jurosCentavos: 33200 });
   });
 });

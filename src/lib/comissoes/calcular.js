@@ -47,14 +47,20 @@ const pegaAVenda = (r, c, tipo) => r.tipo === TIPOS_REGRA.VENDA
   && (!r.contratos.length || r.contratos.includes(c.planId))
   && (!r.pessoas.length || r.pessoas.includes(c.consultantId));
 
-// Quanto a regra paga: o fixo proporcional (fracao) e o percentual sobre a base.
-const valorDaRegra = (r, base, fracao) => Math.round((r.fixoCentavos || 0) * fracao + (base * (r.percentual || 0)) / 100);
+// Quanto a regra paga: o fixo proporcional e o percentual sobre a base. O fixo
+// da parcela é o fixo do recebido acumulado até ela (`ate`, em centavos, de
+// `de`, o valor do contrato) arredondado, menos o do acumulado até a anterior
+// (`antes`): arredondando cada parcela sozinha, 3005 em 10 parcelas virava 3010.
+const valorDaRegra = (r, base, { ate = 1, antes = 0, de = 1 } = {}) => {
+  const fixo = r.fixoCentavos || 0;
+  return Math.round((fixo * ate) / de) - Math.round((fixo * antes) / de) + Math.round((base * (r.percentual || 0)) / 100);
+};
 
 const vazia = (userId) => ({ userId, vendas: [], metas: [], premios: [], descontos: [], porVenda: 0, porMeta: 0, porPremio: 0, descontoTotal: 0, total: 0 });
 
-function linhaDaVenda({ c, tipo, base, fracao, regras, quando, chave, parcela = null }) {
+function linhaDaVenda({ c, tipo, base, fixo, regras, quando, chave, parcela = null }) {
   const aplicadas = regras.filter((r) => pegaAVenda(r, c, tipo))
-    .map((r) => ({ id: r.id, nome: r.nome, valor: valorDaRegra(r, base, fracao) }));
+    .map((r) => ({ id: r.id, nome: r.nome, valor: valorDaRegra(r, base, fixo) }));
   if (!aplicadas.length) return null;
   return {
     chave,
@@ -77,18 +83,32 @@ function linhasPorVenda({ regras, config, contratos, titulos, j }) {
   const { byPerson } = indexContracts(contratos || []);
   if (config?.quando === QUANDO.RECEBIMENTO) {
     const porId = new Map((contratos || []).map((c) => [c.id, c]));
-    return (titulos || [])
-      .filter((t) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${j.mes}-`)
-        && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
+    // Importado da Next Fit (Financeiro B, vendido e comissionado lá) e cobrança
+    // lançada à mão (uma reavaliação no contrato): não são parcela da venda.
+    const pagas = (titulos || [])
+      .filter((t) => t.status === 'pago' && t.recebimento?.data && t.origem !== 'nextfit' && t.origem !== 'cobranca')
+      .sort((a, b) => a.recebimento.data.localeCompare(b.recebimento.data) || String(a.id).localeCompare(String(b.id)));
+    // O recebido acumulado do contrato até cada parcela, na ordem acima.
+    // shortcut: só soma as parcelas que vêm em `titulos`; com só as do mês, a
+    // soma fecha no fixo dentro do mês. Para fechar entre meses, quem chama
+    // passa também as parcelas pagas antes (o filtro do mês continua abaixo).
+    const acumulado = new Map();
+    const antesDe = new Map();
+    for (const t of pagas) {
+      const antes = acumulado.get(t.contratoId) || 0;
+      antesDe.set(t.id, antes);
+      acumulado.set(t.contratoId, antes + (Number(t.recebimento.valorCentavos) || 0));
+    }
+    return pagas
+      .filter((t) => t.recebimento.data.startsWith(`${j.mes}-`) && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
       .map((t) => {
-        // Importado da Next Fit (Financeiro B): vendido e comissionado lá.
-        if (t.origem === 'nextfit') return null;
         const c = porId.get(t.contratoId);
         const valor = centavosDe(c);
         if (!entra(c) || valor <= 0) return null;
         const recebido = Number(t.recebimento.valorCentavos) || 0;
+        const antes = antesDe.get(t.id);
         return linhaDaVenda({
-          c, tipo: saleTypeOf(c, byPerson), base: recebido, fracao: recebido / valor, regras,
+          c, tipo: saleTypeOf(c, byPerson), base: recebido, fixo: { ate: antes + recebido, antes, de: valor }, regras,
           quando: t.recebimento.data, chave: `titulo:${t.id}`, parcela: t.rotulo || null,
         });
       })
@@ -101,7 +121,7 @@ function linhasPorVenda({ regras, config, contratos, titulos, j }) {
       return Boolean(q) && q >= j.start && q < j.corte;
     })
     .map((c) => linhaDaVenda({
-      c, tipo: saleTypeOf(c, byPerson), base: centavosDe(c), fracao: 1, regras,
+      c, tipo: saleTypeOf(c, byPerson), base: centavosDe(c), regras,
       quando: saleMoment(c).toISOString(), chave: `contrato:${c.id}`,
     }))
     .filter(Boolean);

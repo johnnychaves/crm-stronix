@@ -15,6 +15,8 @@ import { withBucket } from './leadDerived.js';
 import { matriculaStageChange } from './stageMove.js';
 import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO, MOTIVO_CONTRATO_CORRIGIDO } from './financeiro/titulosWrites.js';
 import { STATUS_TITULO } from './financeiro/titulos.js';
+import { baixaOAberto, DESCONTO_NA_CORRECAO } from './financeiro/correcao.js';
+import { ACTIONS, can } from './acesso.js';
 
 // Grava um desfecho do contrato VIGENTE (cancelar, trancar, reativar,
 // corrigir). O patch vem pronto dos construtores puros de contracts.js —
@@ -39,6 +41,12 @@ export async function commitContractPatch({
   tituloNovo = null
 }) {
   if (!contractId) throw new Error('Contrato não informado.');
+  // A regra não sabe se a correção baixa o total (valorCorrigido, no
+  // firestore.rules): quem barra o consultor é esta gravação. Baixar parcela é
+  // a permissão do Cancelar parcela, só do gestor no perfil de fábrica.
+  if (!can(appUser, ACTIONS.FIN_CANCELAR) && baixaOAberto(titulosCorrigidos, (titulosCanceladosPorCorrecao || []).length)) {
+    throw Object.assign(new Error(DESCONTO_NA_CORRECAO), { code: 'desconto' });
+  }
   const batch = writeBatch(db);
 
   // As parcelas em aberto do contrato cancelado (Financeiro do cliente, Stronix

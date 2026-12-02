@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../interactions.js', () => ({
   logInteraction: vi.fn(async () => 'i1'),
@@ -78,7 +79,7 @@ describe('RenewalOutcomeModal', () => {
     await escolher('Não vai renovar');
     expect(status()).toBe('Escolha o motivo da perda.');
     const registrar = botao('Registrar perda');
-    expect(registrar.disabled).toBe(true);
+    expect(desligado(registrar)).toBe(true);
     expect(registrar.className).toContain('bg-rose-600');
     await clicar('Financeiro');
     await clicar('+ Adicionar observação');

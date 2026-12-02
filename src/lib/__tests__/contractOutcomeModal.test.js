@@ -33,14 +33,14 @@ const leadCom = (atual) => ({
 });
 
 let root = null;
-async function montar({ lead, contract, contratos, action, titulos = null }) {
+async function montar({ lead, contract, contratos, action, titulos = null, titulosErro = false }) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
       h(GeneralConfigContext.Provider, { value: { contratos } },
-        h(ContractOutcomeModal, { lead, appUser, db: {}, contract, action, titulos, onClose: () => {}, onDone: () => {} }))));
+        h(ContractOutcomeModal, { lead, appUser, db: {}, contract, action, titulos, titulosErro, onClose: () => {}, onDone: () => {} }))));
   });
 }
 afterEach(async () => {
@@ -293,6 +293,16 @@ describe('ContractOutcomeModal: as parcelas em aberto no cancelamento', () => {
     await clicar('Financeiro');
     await clicar('Confirmar cancelamento');
     expect(gravado().titulosCancelados).toEqual([]);
+  });
+
+  it('a leitura das parcelas que falhou não vira "sem parcelas": avisa e não deixa cancelar', async () => {
+    await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'cancelar', titulos: null, titulosErro: true });
+    expect(texto()).toContain('Não deu para ler as parcelas deste contrato. Recarregue a página antes de cancelar.');
+    expect(texto()).not.toContain('Cancelar essas parcelas');
+    await clicar('Financeiro');
+    expect(botao('Confirmar cancelamento').disabled).toBe(true);
+    await act(async () => { botao('Confirmar cancelamento').click(); });
+    expect(commitContractPatch).not.toHaveBeenCalled();
   });
 
   it('trancar não mexe nas parcelas', async () => {

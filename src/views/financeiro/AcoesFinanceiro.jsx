@@ -2,35 +2,70 @@
 // cliente lidas na hora (useLeadTitulos), porque as listas da tela só têm as
 // vencidas e as do período. A tela monta este componente com uma key por
 // abertura, então a leitura de um cliente nunca aparece na janela de outro.
-// Enquanto as parcelas não chegam, nada abre. Se chegaram e a parcela da ação
-// não existe mais (recebida ou cancelada em outra aba), a ação fecha com aviso.
-import { useEffect, useRef } from 'react';
+// Enquanto as parcelas ou o lead não chegam, nada abre (um aviso diz que está
+// carregando). O lead que a tela ainda não leu é lido aqui (getDoc): a gravação
+// precisa dele inteiro, senão a interação sai com o dono errado. Se as
+// parcelas chegaram e a da ação não existe mais (recebida ou cancelada em
+// outra aba), a ação fecha com aviso. A leitura que falha fecha com outro.
+import { useEffect, useRef, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useLeadTitulos } from '../../hooks/useLeadTitulos.js';
+import { appId, LEADS_PATH } from '../../lib/firebase.js';
+import { normalizeLeadDoc } from '../../lib/leads.js';
 import { ReceberTitulosModal } from '../../modals/ReceberTitulosModal.jsx';
 import { CancelarTituloModal } from '../../modals/CancelarTituloModal.jsx';
 import { TrocarVencimentoModal } from '../../modals/TrocarVencimentoModal.jsx';
 import { RenegociarModal } from '../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../modals/NovaCobrancaModal.jsx';
 
+// O lead da ação: o da tela, ou lido uma vez aqui. { lead, erro }; lead é null
+// enquanto lê (e sem leadId).
+function useLeadDaAcao({ db, leadId, daTela }) {
+  const [lido, setLido] = useState({ lead: null, erro: false });
+  const precisa = Boolean(leadId && !daTela);
+  useEffect(() => {
+    if (!precisa || !db) return undefined;
+    let vivo = true;
+    // Dentro do then, para o erro de montar a referência também cair no catch.
+    Promise.resolve().then(() => getDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, leadId)))
+      .then((snap) => { if (vivo) setLido(snap.exists() ? { lead: normalizeLeadDoc(snap), erro: false } : { lead: null, erro: true }); })
+      .catch((e) => { console.error('financeiro: lead da ação', e); if (vivo) setLido({ lead: null, erro: true }); });
+    return () => { vivo = false; };
+  }, [precisa, db, leadId]);
+  return daTela ? { lead: daTela, erro: false } : lido;
+}
+
 export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, contratos, onFechar }) {
-  const titulosDoLead = useLeadTitulos({ db, leadId: acao.leadId || null, active: Boolean(acao.leadId) });
+  const { titulos: titulosDoLead, erro: erroTitulos } = useLeadTitulos({ db, leadId: acao.leadId || null, active: Boolean(acao.leadId) });
+  const { lead, erro: erroLead } = useLeadDaAcao({ db, leadId: acao.leadId || null, daTela: acao.leadId ? leadsById.get(acao.leadId) || null : null });
   const fechar = () => onFechar(false);
   const feito = () => onFechar(true);
   const toast = useToast();
-  const lead = acao.leadId ? leadsById.get(acao.leadId) || { id: acao.leadId, name: '' } : null;
+  const nova = acao.tipo === 'nova';
   const titulo = titulosDoLead?.find((t) => t.id === acao.tituloId) || null;
-  const sumiu = acao.tipo !== 'nova' && titulosDoLead != null && !titulo;
+  const sumiu = !nova && titulosDoLead != null && !titulo;
+  // Na falha, a frase é outra: a parcela pode estar lá, só não deu para ler.
+  const falhou = (!nova && erroTitulos) || (Boolean(acao.leadId) && erroLead);
   // O ref segura o aviso único, também no efeito em dobro do StrictMode.
   const avisou = useRef(false);
   useEffect(() => {
-    if (!sumiu || avisou.current) return;
+    if ((!sumiu && !falhou) || avisou.current) return;
     avisou.current = true;
-    toast.info('Essa parcela mudou. A lista já foi atualizada.');
+    if (falhou) toast.error(erroLead ? 'Não deu para ler o cliente. Tente de novo.' : 'Não deu para ler as parcelas. Tente de novo.');
+    else toast.info('Essa parcela mudou. A lista já foi atualizada.');
     onFechar(false);
-  }, [sumiu, toast, onFechar]);
-  if (acao.tipo === 'nova') return <NovaCobrancaModal db={db} lead={lead} appUser={appUser} contratos={contratos} onClose={fechar} onDone={feito} />;
-  if (!titulo) return null;
+  }, [sumiu, falhou, erroLead, toast, onFechar]);
+  if (falhou || sumiu) return null;
+  const carregando = (acao.leadId && !lead) || (!nova && !titulo);
+  if (carregando) {
+    return (
+      <p role="status" className="fixed bottom-4 left-1/2 z-[220] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-[13px] text-background shadow-lg">
+        Carregando…
+      </p>
+    );
+  }
+  if (nova) return <NovaCobrancaModal db={db} lead={lead} appUser={appUser} contratos={contratos} onClose={fechar} onDone={feito} />;
   const doMesmo = titulosDoLead.filter((t) => t.status === 'aberto' && (t.contratoId ?? null) === (acao.contratoId ?? null));
   const contrato = acao.contratoId ? contratosById.get(acao.contratoId) || null : null;
   const comum = { db, lead, appUser, onClose: fechar, onDone: feito };

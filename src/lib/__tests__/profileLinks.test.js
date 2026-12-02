@@ -19,7 +19,7 @@ vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }))
 // Os títulos do Financeiro: null (carregando) por padrão, como a leitura de
 // verdade no renderToString, que não roda effect.
 const tit = vi.hoisted(() => ({ lista: null }));
-vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => tit.lista }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: tit.lista, erro: false }) }));
 vi.stubGlobal('window', { location: { origin: 'https://stronilead.com.br' } });
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');

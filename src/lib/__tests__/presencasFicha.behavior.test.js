@@ -33,7 +33,7 @@ vi.mock('../../hooks/useReferrals.js', () => ({ useReferrals: () => ({ count: 0,
 vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => [] }));
 vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => [] }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => fs.inter }));
-vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: null, erro: false }) }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
 

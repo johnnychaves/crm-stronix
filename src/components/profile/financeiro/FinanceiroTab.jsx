@@ -21,6 +21,7 @@ import { CancelarTituloModal } from '../../../modals/CancelarTituloModal.jsx';
 import { TrocarVencimentoModal } from '../../../modals/TrocarVencimentoModal.jsx';
 import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
+import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
 const ddmm = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || '';
@@ -183,15 +184,19 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
   );
 }
 
-// `titulos` é null enquanto carrega. `contratos` são os contratos do lead
-// (leadContracts), de onde saem o plano, o valor, a data da venda e o limite
-// do cartão. Sem `db`, a aba fica só de leitura.
-export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appUser = null, agora = new Date() }) {
+// `titulos` é null enquanto carrega e na falha (`erro`). `contratos` são os
+// contratos do lead (leadContracts), de onde saem o plano, o valor, a data da
+// venda e o limite do cartão. Sem `db`, a aba fica só de leitura. O relógio
+// anda por minuto, para a parcela virar vencida com o dia; `agora` só para teste.
+export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lead = null, appUser = null, agora: agoraFixo = null }) {
+  const relogio = useMinuteClock();
+  const agora = agoraFixo || relogio;
   // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar' | 'trocar' | 'renegociar' | 'nova', id }.
   const [acao, setAcao] = useState(null);
   const celulas = useRef(new Map());
   const novaRef = useRef(null);
 
+  if (erro) return <p role="alert" className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler as parcelas. Recarregue a página.</p>;
   if (titulos == null) return <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as parcelas…</p>;
 
   const hoje = hojeEmBrasilia(agora);

@@ -7,6 +7,9 @@
 // Receber, a tela de Configurações e a gravação leem daqui.
 
 export const LIMITES = Object.freeze({ multaPercent: 20, jurosMesPercent: 10 });
+// O teto dos juros de uma parcela, em vezes o valor dela: a regra de
+// stronix_titulos confere o mesmo número (10% ao mês por 30 meses).
+export const JUROS_TETO_VEZES = 3;
 export const TOLERANCIA_MAX = 30;
 
 // Número de 0 ao máximo com até duas casas. A conta das casas tolera o erro do

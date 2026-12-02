@@ -71,7 +71,12 @@ const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
 const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
-const { LIMITES } = await import('../financeiro/config.js');
+const { JUROS_TETO_VEZES, LIMITES } = await import('../financeiro/config.js');
+
+// O "hoje" padrão do receber (a data do recebimento não passa dele e o
+// vencimento do restante não fica antes dele).
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date(Date.UTC(2026, 11, 2, 15)));
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const bloco = (() => {
@@ -168,7 +173,7 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
 describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelamento (PR 2)', () => {
   const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
   const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
-  const pix = (valorCentavos) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: '2026-09-05' });
+  const pix = (valorCentavos) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: '2026-12-10' });
   const atualizacoes = () => m.writes.filter((w) => w.op === 'update' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
   const criados = () => m.writes.filter((w) => w.op === 'set' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
 
@@ -186,8 +191,9 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       'request.resource.data.recebimento.valorCentavos <= resource.data.valorCentavos',
       "request.resource.data.recebimento.forma in ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência']",
       'request.resource.data.recebimento.registradoEm == request.time',
-      'existsAfter(',
+      'restanteNovo()',
     ]) expect(corpo, trecho).toContain(trecho);
+    expect(corpo).not.toContain('existsAfter(');
     expect(w.data.recebimento.registradoEm).toBe('SERVIDOR');
   });
 
@@ -250,7 +256,7 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     const corpo = funcao('tituloRecebido');
     for (const trecho of [
       'request.resource.data.recebimento.multaCentavos * 100 <= resource.data.valorCentavos * 20',
-      'request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos',
+      'request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos * 3',
     ]) expect(corpo, trecho).toContain(trecho);
     // O 20 da regra é o teto da multa da tela de Configurações.
     expect(LIMITES.multaPercent).toBe(20);
@@ -264,10 +270,46 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(valor), data: '2027-07-02', vencimentoRestante: '2027-07-10' }, config, agora });
       const r = atualizacoes()[0].data.recebimento;
       expect(r.multaCentavos * 100).toBeLessThanOrEqual(entrada.valorCentavos * 20);
-      expect(r.jurosCentavos).toBeLessThanOrEqual(entrada.valorCentavos);
+      expect(r.jurosCentavos).toBeLessThanOrEqual(entrada.valorCentavos * 3);
       expect(r.multaCentavos + r.jurosCentavos).toBe(4980 + 24900);
     }
     expect(atualizacoes()[0].data.recebimento.restanteId).toEqual(expect.any(String));
+  });
+
+  it('os números da regra são os da configuração: multa até LIMITES.multaPercent e juros até JUROS_TETO_VEZES a parcela', () => {
+    const corpo = funcao('tituloRecebido');
+    const multa = corpo.match(/multaCentavos \* 100 <= resource\.data\.valorCentavos \* (\d+)/);
+    const juros = corpo.match(/jurosCentavos <= resource\.data\.valorCentavos \* (\d+)/);
+    expect(Number(multa?.[1])).toBe(LIMITES.multaPercent);
+    expect(Number(juros?.[1])).toBe(JUROS_TETO_VEZES);
+    // O teto cobre o juros máximo da tela (10% ao mês) por 30 meses.
+    expect(JUROS_TETO_VEZES * 100).toBe(LIMITES.jurosMesPercent * 30);
+  });
+
+  it('o restante do parcial nasce no mesmo lote, aponta para o título e tem o valor que faltou', async () => {
+    const restanteNovo = bloco.slice(bloco.indexOf('function restanteNovo()'), bloco.indexOf('function tituloEstornado()'));
+    for (const trecho of [
+      '!exists(caminho)',
+      'restante.restanteDe == id',
+      'restante.leadId == resource.data.leadId',
+      'restante.contratoId == resource.data.contratoId',
+      'restante.valorCentavos == resource.data.valorCentavos - request.resource.data.recebimento.valorCentavos',
+    ]) expect(restanteNovo, trecho).toContain(trecho);
+    // O que a gravação faz bate com a regra, também com multa e juros (o
+    // principal é o recebimento.valorCentavos; o acréscimo fica fora).
+    for (const [config, valor, agora] of [[null, 15000, undefined], [{ multaPercent: 2, jurosMesPercent: 1 }, 15000, new Date(Date.UTC(2026, 11, 2, 15))]]) {
+      m.store.clear(); m.writes.length = 0;
+      m.store.set(T('t1'), { ...entrada });
+      await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config, agora, recebimento: { ...pix(valor), data: '2026-11-05' } });
+      const [w] = atualizacoes();
+      if (config) expect(w.data.recebimento.multaCentavos).toBeGreaterThan(0);
+      const [restante] = criados();
+      expect(w.data.recebimento.restanteId).toBe(restante.path.split('/').pop());
+      expect(restante.data.restanteDe).toBe('t1');
+      expect(restante.data.leadId).toBe(entrada.leadId);
+      expect(restante.data.contratoId).toBe(entrada.contratoId);
+      expect(restante.data.valorCentavos).toBe(entrada.valorCentavos - w.data.recebimento.valorCentavos);
+    }
   });
 
   it('o restante nasce com as chaves do hasOnly e só se o título de origem aponta para ele', async () => {
@@ -322,7 +364,13 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     const cancelaContrato = regraDe('update');
     expect(cancelaContrato).toContain("request.resource.data.cancelamento.motivo == 'Contrato cancelado'");
     expect(cancelaContrato).toContain('contratoCancelado()');
-    expect(funcao('contratoCancelado')).toContain("stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado'");
+    const cancelado = funcao('contratoCancelado');
+    expect(cancelado).toContain("getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado'");
+    // O contrato é cancelado neste lote: contrato que já estava cancelado não libera parcela.
+    expect(cancelado).toContain("get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get('status', null) != 'cancelado'");
+    // O lote do cancelamento grava o contrato com o status cancelado (o que a regra lê no getAfter).
+    const contrato = m.writes.find((x) => x.path.endsWith('stronix_contratos/k1'));
+    expect(contrato.data.status).toBe('cancelado');
   });
 
   // Desde o PR 4 dos perfis de acesso, o estorno e o cancelamento comum pedem
@@ -338,6 +386,7 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
 });
 
 describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a renegociação (Financeiro da academia)', () => {
+  const gestor = { ...appUser, role: 'admin' };
   const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
   const AGORA = new Date(Date.UTC(2026, 11, 1, 15));
   const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
@@ -399,7 +448,7 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
     m.store.set(T('t1'), { ...entrada });
     m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1 });
     await renegociar({
-      db: {}, lead, appUser, agora: AGORA, totalCentavos: 30000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 30000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
       titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 't2', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
     });
     const novas = criados();
@@ -431,7 +480,7 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
   it('a renegociação real casa com as conferências cruzadas: mesmo contrato, mesmo lead e a nova lista a cancelada', async () => {
     m.store.set(T('t1'), { ...entrada });
     await renegociar({
-      db: {}, lead, appUser, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
       titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
     });
     const [nova] = criados();
@@ -482,7 +531,7 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
     m.store.set(T('t1'), { ...entrada });
     m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', ordem: 2, origem: 'nextfit' });
     await renegociar({
-      db: {}, lead, appUser, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
       titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
     });
     const novas = criados();
@@ -496,16 +545,34 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
   it('a renegociação sem título importado não grava origem', async () => {
     m.store.set(T('t1'), { ...entrada });
     await renegociar({
-      db: {}, lead, appUser, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
       titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
     });
     expect('origem' in criados()[0].data).toBe(false);
   });
 
-  it("a regra de create aceita a origem só como 'nextfit' e não a exige", () => {
+  it("a regra de create aceita a origem só como 'nextfit' ou 'cobranca' e não a exige", () => {
     expect(lista('hasOnly')).toContain('origem');
     expect(lista('hasAll')).not.toContain('origem');
-    expect(regraDe('create')).toContain("(!('origem' in request.resource.data) || request.resource.data.origem == 'nextfit')");
+    expect(regraDe('create')).toContain("(!('origem' in request.resource.data) || request.resource.data.origem in ['nextfit', 'cobranca'])");
+  });
+
+  it("a cobrança lançada à mão nasce com origem 'cobranca', e o restante e a renegociação dela a herdam", async () => {
+    await lancarCobranca({ db: {}, lead, appUser, contratoId: 'k1', descricao: '', rotulo: 'Reavaliação', valorCentavos: 6900, vencimento: '2026-12-10' });
+    const [cobranca] = criados();
+    dentroDaRegra(cobranca);
+    expect(cobranca.data.origem).toBe('cobranca');
+    m.writes.length = 0;
+    m.store.set(T('c1'), { ...entrada, ...cobranca.data, criadoEm: 'TS' });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'c1' }, recebimento: { valorCentavos: 1000, forma: 'Pix', vezesCartao: null, data: '2026-12-01', vencimentoRestante: '2026-12-10' } });
+    expect(criados()[0].data.origem).toBe('cobranca');
+    m.writes.length = 0; m.store.clear();
+    m.store.set(T('c1'), { ...entrada, origem: 'cobranca' });
+    await renegociar({
+      db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'x',
+      titulos: [{ id: 'c1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    expect(criados()[0].data.origem).toBe('cobranca');
   });
 
   it('trocar o vencimento e renegociar são de quem vende, sem o isAdmin', () => {
@@ -566,7 +633,8 @@ describe('regra de stronix_titulos contra o Corrigir do contrato (Financeiro B)'
   });
 
   it('o cancelamento por correção usa o motivo que a regra libera a quem vende', async () => {
-    await commitContractPatch({ ...base, titulosCanceladosPorCorrecao: ['t2'] });
+    // Cancelar por correção só acontece quando o total cai: é desconto, só do gestor.
+    await commitContractPatch({ ...base, appUser: { ...appUser, role: 'admin' }, titulosCanceladosPorCorrecao: ['t2'] });
     const [w] = atualizacoes();
     expect(w.data.cancelamento.motivo).toBe('Contrato corrigido');
     const update = regraDe('update');
