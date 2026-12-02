@@ -77,6 +77,13 @@ describe('os tipos de meta', () => {
     expect(m.feitoPorPessoa.ana).toBe(60000 + 10250);
   });
 
+  it('receita: a taxa da maquininha não sai do total (Financeiro C, PR 3)', () => {
+    const comTaxa = [...titulos, { id: 't9', contratoId: 'k1', status: 'pago', valorCentavos: 10000, recebimento: { valorCentavos: 10000, multaCentavos: 0, jurosCentavos: 0, taxaCentavos: 320, data: '2026-11-15' } }];
+    const [m] = medirMetas({ metas: [{ id: 'r', tipo: 'receita', alvo: 100000, divisao: [] }], mes: '2026-11', agora: AGORA, contratos, titulos: comTaxa });
+    expect(m.feito).toBe(80000 + 10000);
+    expect(m.feitoPorPessoa.ana).toBe(60000 + 10000);
+  });
+
   it('alunos ativos: os vigentes no instante, sem o trancado e sem a que nunca valeu', () => {
     // Em novembro: l1, l2, l3 (importado conta como aluno), l5. O l6 está trancado e o l4 nunca valeu.
     const m = um({ id: 'a', tipo: 'alunos', alvo: 4, divisao: [{ userId: 'ana', alvo: 2 }] });
