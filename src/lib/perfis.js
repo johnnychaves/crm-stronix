@@ -1,0 +1,115 @@
+// Contas dos perfis de acesso que a tela e o servidor dividem (spec
+// docs/superpowers/specs/2026-12-01-perfis-de-acesso-design.md). O catálogo e
+// o `can` moram em acesso.js; aqui fica o que liga o perfil ao cadastro da
+// pessoa. Só importa acesso.js, porque a api/ lê este arquivo
+// (perfisImports.test.js).
+import {
+  ROLES, roleOf, AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe,
+} from './acesso.js';
+
+export const PERFIS_PATH = 'stronix_perfis';
+export const PERFIL_GESTOR = 'gestor';
+export const PERFIL_SALVAR_ACTION = 'perfil-salvar';
+export const PERFIL_APAGAR_ACTION = 'perfil-apagar';
+export const PERFIL_ATRIBUIR_ACTION = 'perfil-atribuir';
+
+const AREAS_COM_ALCANCE = AREAS.filter((a) => a.alcance).map((a) => a.id);
+
+export const PERFIL_MESSAGES = Object.freeze({
+  moduloDesligado: 'Os perfis de acesso só existem com o Stronix 2.0.',
+  soGestor: 'Só o gestor mexe nos perfis de acesso.',
+  naoExiste: 'Esse perfil não existe mais. Atualize a tela.',
+  invalido: 'Perfil inválido.',
+  tipoFabrica: 'O que a pessoa faz não muda nos perfis Consultor e Professor.',
+  tipoComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de mudar o que ele faz.`,
+  apagarFabrica: 'Os perfis Consultor e Professor não se apagam. Dá para voltar ao padrão.',
+  apagarComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de apagar.`,
+  gestorFixo: 'O perfil Gestor não se dá por aqui. O gestor entra por convite.',
+  gestorNaoMuda: 'O perfil do gestor não muda por aqui.',
+  proprio: 'Você não pode trocar o seu próprio perfil.',
+  naoCombina: 'O perfil escolhido não combina com o papel.',
+  conviteVencido: 'Este convite não vale mais. Peça um convite novo ao gestor.',
+});
+
+export const roleDoTipo = (tipo) => (tipo === 'aula' ? ROLES.PROFESSOR : ROLES.CONSULTOR);
+
+// O perfil que vale para quem está no papel e não tem cópia. O gestor não tem.
+export function perfilPadraoDoPapel(role) {
+  const r = roleOf({ role });
+  if (r === ROLES.GESTOR) return null;
+  return r === ROLES.PROFESSOR ? 'professor' : 'consultor';
+}
+
+// Em qual perfil a pessoa está: o da cópia gravada ou o padrão do papel.
+export function perfilIdDe(user) {
+  if (roleOf(user) === ROLES.GESTOR) return PERFIL_GESTOR;
+  const id = user?.acesso?.perfilId;
+  return typeof id === 'string' && id ? id : perfilPadraoDoPapel(user?.role);
+}
+
+function alcanceLimpo(alcance) {
+  const out = {};
+  for (const k of AREAS_COM_ALCANCE) if (alcance?.[k] === 'meu') out[k] = 'meu';
+  return out;
+}
+const permissoesLimpas = (lista) => CATALOGO_IDS.filter((p) => Array.isArray(lista) && lista.includes(p));
+
+// O perfil como as contas usam. `dados` é o documento de stronix_perfis, ou
+// null. Sem documento, os de fábrica valem como estão no código; outro id sem
+// documento não existe (null). O tipo dos de fábrica nunca muda.
+export function perfilDe(id, dados) {
+  const fab = PERFIS_FABRICA[id] || null;
+  if (!dados) {
+    return fab ? { id, nome: fab.nome, tipo: fab.tipo, permissoes: [...fab.permissoes], alcance: {}, fabrica: true, versao: 0, salvo: false } : null;
+  }
+  return {
+    id,
+    nome: String(dados.nome || fab?.nome || ''),
+    tipo: fab ? fab.tipo : (dados.tipo === 'aula' ? 'aula' : 'vende'),
+    permissoes: permissoesLimpas(dados.permissoes),
+    alcance: alcanceLimpo(dados.alcance),
+    fabrica: !!fab,
+    versao: Number.isInteger(dados.versao) ? dados.versao : 0,
+    salvo: true,
+  };
+}
+
+// O que vai para stronix_users.acesso.
+export const copiaDoPerfil = (perfil) => ({
+  perfilId: perfil.id,
+  permissoes: [...perfil.permissoes],
+  alcance: { ...perfil.alcance },
+  versao: perfil.versao,
+});
+
+const chaveDaCopia = (c) => (c
+  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), c.versao ?? null])
+  : null);
+export const copiaIgual = (a, b) => chaveDaCopia(a) === chaveDaCopia(b);
+
+// O documento de stronix_perfis, sem quem gravou nem quando (quem grava junta).
+export function perfilParaGravar(entrada, { id, anterior }) {
+  const fab = PERFIS_FABRICA[id] || null;
+  return {
+    nome: String(entrada?.nome || '').trim(),
+    tipo: fab ? fab.tipo : (entrada?.tipo === 'aula' ? 'aula' : 'vende'),
+    permissoes: permissoesLimpas(entrada?.permissoes),
+    alcance: alcanceLimpo(entrada?.alcance),
+    fabrica: !!fab,
+    versao: (Number.isInteger(anterior?.versao) ? anterior.versao : 0) + 1,
+  };
+}
+
+// A cópia nova muda o que a pessoa pode ou vê? A versão sozinha não conta. É o
+// que decide se a sessão dela é encerrada. `copia` null quer dizer sem cópia.
+export function mudaParaAPessoa(user, copia) {
+  const depois = { ...user, acesso: copia ?? undefined };
+  const efeito = (u) => JSON.stringify([[...permissoesDe(u)].sort(), AREAS_COM_ALCANCE.map((k) => alcanceDe(u, k))]);
+  return efeito(user) !== efeito(depois);
+}
+
+// Os nomes que o perfil `exceptoId` não pode repetir, com o Gestor.
+export const nomesUsadosPor = (perfis, exceptoId) => [
+  ...perfis.filter((p) => p.id !== exceptoId).map((p) => p.nome),
+  'Gestor',
+];

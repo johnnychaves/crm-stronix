@@ -290,6 +290,15 @@ service cloud.firestore {
         && request.resource.data.get('professorId', null) == resource.data.get('professorId', null);
     }
 
+    // A cópia do perfil de acesso (spec 2026-12-01-perfis-de-acesso) só muda
+    // pelo servidor: api/admin-users.js (perfil-salvar, perfil-atribuir,
+    // set-role e create) e api/invite-accept.js. Sem a trava, qualquer pessoa
+    // se daria todas as permissões pelo próprio cadastro, e o gestor pularia a
+    // troca de papel. Vale em todos os ramos, como o papel.
+    function acessoKept() {
+      return request.resource.data.get('acesso', null) == resource.data.get('acesso', null);
+    }
+
     // A trilha e o nível do plano de carreira (spec 2026-11-26-plano-de-
     // carreira-configuravel) só mudam pelo gestor, no ramo isAdmin. Sem a
     // trava, o consultor se promoveria pelo próprio cadastro. O `.get(campo,
@@ -316,6 +325,7 @@ service cloud.firestore {
       allow update: if inTenant(appId)
         && (authUidKept() || selfLinksOwnUid(userId))
         && roleAndProfessorKept()
+        && acessoKept()
         && (
           // admin edita a equipe (nome, e-mail, turno, meta), menos a chave, o
           // papel e o professor ligado
@@ -327,6 +337,13 @@ service cloud.firestore {
               && request.resource.data.tenantId == resource.data.tenantId
               && carreiraKept())
         );
+    }
+
+    // Perfis de acesso (spec 2026-12-01). Só o servidor grava
+    // (api/admin-users.js, pelo Admin SDK). Ler serve à tela do PR 3.
+    match /artifacts/{appId}/public/data/stronix_perfis/{perfilId} {
+      allow read: if inTenant(appId) && hasModule(appId, 'faltosos');
+      allow write: if false;
     }
 
     match /artifacts/{appId}/public/data/stronix_sources/{id} {

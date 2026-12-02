@@ -1,0 +1,382 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import adminUsers from '../admin-users.js';
+
+// Os perfis de acesso no servidor (spec 2026-12-01, PR 2): perfil-salvar,
+// perfil-apagar, perfil-atribuir e o set-role com a cópia do perfil padrão. O
+// banco falso é o do equipeDesligar.test.js, com o delete na transação.
+const T = 'academia-teste';
+// versoes é o updateTime de cada documento, para a precondição do update.
+const banco = vi.hoisted(() => ({ docs: new Map(), versoes: new Map(), consultas: [], lotes: [], getAlls: [], sessao: null, ultimoId: 0 }));
+const contas = vi.hoisted(() => ({
+  createUser: vi.fn(), setCustomUserClaims: vi.fn(), getUser: vi.fn(), getUserByEmail: vi.fn(),
+  updateUser: vi.fn(), deleteUser: vi.fn(), revokeRefreshTokens: vi.fn(),
+}));
+const cobranca = vi.hoisted(() => ({ sincronizar: vi.fn() }));
+
+vi.mock('../_firebaseAdmin.js', () => {
+  const APAGAR = Symbol('apagar');
+  const UNIAO = Symbol('uniao');
+  const aplicar = (antes, mudanca) => {
+    const depois = { ...(antes || {}) };
+    for (const [campo, valor] of Object.entries(mudanca)) {
+      if (valor === APAGAR) delete depois[campo];
+      else if (valor?.[UNIAO]) depois[campo] = [...(Array.isArray(depois[campo]) ? depois[campo] : []), ...valor[UNIAO]];
+      else depois[campo] = valor;
+    }
+    return depois;
+  };
+  // Toda gravação sobe a versão do documento.
+  const gravar = (chave, dados) => {
+    banco.docs.set(chave, dados);
+    banco.versoes.set(chave, (banco.versoes.get(chave) ?? 0) + 1);
+  };
+  // Documento quando o caminho tem número par de partes, coleção quando ímpar.
+  const ref = (caminho, filtros = []) => {
+    const chave = caminho.join('/');
+    const filhos = () => [...banco.docs.entries()]
+      .filter(([k]) => k.startsWith(`${chave}/`) && !k.slice(chave.length + 1).includes('/'))
+      .filter(([, d]) => filtros.every(({ campo, op, valor }) => (op === 'array-contains' ? Array.isArray(d[campo]) && d[campo].includes(valor) : d[campo] === valor)))
+      .map(([k, d]) => {
+        const id = k.slice(chave.length + 1);
+        return { id, exists: true, data: () => ({ ...d }), ref: ref([...caminho, id]) };
+      });
+    return {
+      id: caminho.at(-1),
+      collection: (nome) => ref([...caminho, nome]),
+      // Sem id, o doc() inventa um, como o SDK de servidor.
+      doc: (id) => ref([...caminho, id ?? `auto-${++banco.ultimoId}`]),
+      where: (campo, op, valor) => ref(caminho, [...filtros, { campo, op, valor }]),
+      limit: () => ref(caminho, filtros),
+      count: () => ({ get: async () => ({ data: () => ({ count: filhos().length }) }) }),
+      get: async () => {
+        if (caminho.length % 2 === 0) {
+          const d = banco.docs.get(chave);
+          return { id: caminho.at(-1), exists: d != null, data: () => (d ? { ...d } : undefined), ref: ref(caminho), updateTime: banco.versoes.get(chave) ?? 0 };
+        }
+        // Cada consulta de coleção fica anotada, para o teste saber se a
+        // carteira (stronix_leads) chegou a ser lida.
+        banco.consultas.push({ colecao: caminho.at(-1), filtros });
+        const docs = filhos();
+        return { empty: docs.length === 0, size: docs.length, docs, forEach: (fn) => docs.forEach(fn) };
+      },
+      set: async (dados, opcoes) => {
+        gravar(chave, aplicar(opcoes?.merge ? banco.docs.get(chave) : {}, dados));
+      },
+      update: async (dados, pre) => {
+        if (!banco.docs.has(chave)) throw Object.assign(new Error('documento não existe'), { code: 5 });
+        if (pre && pre.lastUpdateTime !== (banco.versoes.get(chave) ?? 0)) throw Object.assign(new Error('precondição'), { code: 9 });
+        gravar(chave, aplicar(banco.docs.get(chave), dados));
+      },
+      add: async (dados) => {
+        const id = `auto-${++banco.ultimoId}`;
+        banco.docs.set(`${chave}/${id}`, aplicar({}, dados));
+        return ref([...caminho, id]);
+      },
+      delete: async () => { banco.docs.delete(chave); },
+    };
+  };
+  // O lote grava tudo no commit, e cada lote fica anotado com o tamanho, para
+  // o teste conferir o teto de 500 gravações do Firestore.
+  const batch = () => {
+    const gravacoes = [];
+    return {
+      set: (alvo, dados, opcoes) => { gravacoes.push([alvo, dados, opcoes, 'set']); },
+      update: (alvo, dados) => { gravacoes.push([alvo, dados]); },
+      commit: async () => {
+        banco.lotes.push(gravacoes.length);
+        for (const [alvo, dados, opcoes, tipo] of gravacoes) await (tipo === 'set' ? alvo.set(dados, opcoes) : alvo.update(dados));
+      },
+    };
+  };
+  // A transação lê antes de gravar (o SDK recusa leitura depois de escrita) e
+  // só aplica as gravações no fim, como o commit. Não entra em banco.lotes: o
+  // lote é o teto de 500 gravações da carteira de leads, e a gravação da rotina
+  // não passa por ele.
+  const runTransaction = async (fn) => {
+    const gravacoes = [];
+    const tx = {
+      get: async (alvo) => {
+        if (gravacoes.length > 0) throw new Error('Firestore transactions require all reads to be executed before all writes.');
+        return alvo.get();
+      },
+      update: (alvo, dados) => { gravacoes.push([alvo, dados, 'update']); return tx; },
+      set: (alvo, dados) => { gravacoes.push([alvo, dados, 'set']); return tx; },
+      delete: (alvo) => { gravacoes.push([alvo, null, 'delete']); return tx; },
+    };
+    const resultado = await fn(tx);
+    for (const [alvo, dados, tipo] of gravacoes) await (tipo === 'set' ? alvo.set(dados) : tipo === 'delete' ? alvo.delete() : alvo.update(dados));
+    return resultado;
+  };
+  return {
+    adminDb: { ...ref([]), batch, runTransaction, getAll: async (...alvos) => { banco.getAlls.push(alvos.length); return Promise.all(alvos.map((a) => a.get())); } },
+    adminAuth: contas,
+    admin: {
+      firestore: {
+        FieldValue: { serverTimestamp: () => 'agora', delete: () => APAGAR, arrayUnion: (...v) => ({ [UNIAO]: v }) },
+        Timestamp: { fromMillis: (ms) => ({ toMillis: () => ms }) },
+      },
+    },
+    verifyRequest: async () => banco.sessao,
+  };
+});
+
+vi.mock('../_rateLimit.js', () => ({
+  checkRateLimit: async () => ({ ok: true }),
+  clientIp: () => '203.0.113.9',
+}));
+vi.mock('../_asaas.js', () => ({ syncSubscriptionValue: async (...args) => cobranca.sincronizar(...args) }));
+// O SDK do Sentry fica sem rede, mesmo com um SENTRY_DSN no ambiente.
+vi.mock('@sentry/node', () => ({
+  init: () => {},
+  captureException: () => {},
+  flush: async () => true,
+  httpIntegration: () => ({ name: 'Http' }),
+}));
+
+const EQUIPE = `artifacts/${T}/public/data/stronix_users`;
+const CATALOGO = `artifacts/${T}/public/data/stronix_professores`;
+const cadastro = (id) => banco.docs.get(`${EQUIPE}/${id}`);
+
+// Academia STRONIX de teste: módulo ligado, um gestor, as duas vagas de
+// consultor ocupadas (Ana e Bia) e três professores no cadastro.
+function semear({ modules = ['faltosos'], plano = null, equipe = {} } = {}) {
+  banco.consultas = [];
+  banco.lotes = [];
+  banco.getAlls = [];
+  banco.versoes = new Map();
+  banco.docs = new Map([
+    [`tenants/${T}`, { plan: 'starter', status: 'active', modules, primaryAdminUid: 'gestor-1' }],
+    [`${EQUIPE}/gestor-1`, { name: 'Gestor', email: 'gestor@academia.com', authUid: 'gestor-1', role: 'admin' }],
+    [`${EQUIPE}/uid-ana`, { name: 'Ana', email: 'ana@academia.com', authUid: 'uid-ana', role: 'consultant' }],
+    [`${EQUIPE}/uid-bia`, { name: 'Bia', email: 'bia@academia.com', authUid: 'uid-bia', role: 'consultant' }],
+    [`${CATALOGO}/prof-rafa`, { nome: 'Rafael Menezes', ativo: true }],
+    [`${CATALOGO}/prof-lu`, { nome: 'Luana Prado' }],
+    [`${CATALOGO}/prof-velho`, { nome: 'Carlos Antigo', ativo: false }],
+  ]);
+  if (plano) banco.docs.set(`plans/${plano.slug}`, plano);
+  for (const [id, dados] of Object.entries(equipe)) {
+    if (dados === null) banco.docs.delete(`${EQUIPE}/${id}`);
+    else banco.docs.set(`${EQUIPE}/${id}`, dados);
+  }
+}
+
+const resposta = () => ({
+  statusCode: 0,
+  body: undefined,
+  status(c) { this.statusCode = c; return this; },
+  json(b) { this.body = b; return this; },
+});
+async function chamar(handler, body) {
+  const res = resposta();
+  await handler({ method: 'POST', headers: { authorization: 'Bearer x' }, body }, res);
+  return res;
+}
+
+let logErro;
+let logInfo;
+beforeEach(() => {
+  semear();
+  banco.sessao = { uid: 'gestor-1', tenantId: T, superAdmin: false };
+  banco.ultimoId = 0;
+  for (const fn of Object.values(contas)) fn.mockReset();
+  contas.createUser.mockImplementation(async ({ email }) => ({ uid: `uid-${email.split('@')[0]}` }));
+  contas.getUser.mockImplementation(async (uid) => ({ uid, customClaims: { tenantId: T } }));
+  cobranca.sincronizar.mockReset();
+  logErro = vi.spyOn(console, 'error').mockImplementation(() => {});
+  logInfo = vi.spyOn(console, 'info').mockImplementation(() => {});
+});
+afterEach(() => {
+  logErro.mockRestore();
+  logInfo.mockRestore();
+});
+
+const PERFIS = `artifacts/${T}/public/data/stronix_perfis`;
+const LEADS = `artifacts/${T}/public/data/stronix_leads`;
+const perfil = (id) => banco.docs.get(`${PERFIS}/${id}`);
+const salvar = (p) => chamar(adminUsers, { action: 'perfil-salvar', perfil: p });
+const apagar = (perfilId) => chamar(adminUsers, { action: 'perfil-apagar', perfilId });
+const atribuir = (extra) => chamar(adminUsers, { action: 'perfil-atribuir', ...extra });
+const estagiario = { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' } };
+
+describe('set-role com perfis', () => {
+  it('quem vira professor recebe a cópia do perfil Professor salvo', async () => {
+    banco.docs.set(`${PERFIS}/professor`, { nome: 'Professor', tipo: 'aula', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, fabrica: true, versao: 2 });
+    banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
+    const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, versao: 2 });
+  });
+
+  it('sem perfil salvo, recebe a cópia do Professor de fábrica', async () => {
+    banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
+    const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes'], alcance: {}, versao: 0 });
+    expect(cadastro('uid-ana').role).toBe('professor');
+  });
+});
+
+describe('perfil-salvar', () => {
+  it('só o gestor salva', async () => {
+    banco.sessao = { uid: 'uid-ana', tenantId: T, superAdmin: false };
+    const res = await salvar(estagiario);
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error).toBe('Só o gestor mexe nos perfis de acesso.');
+  });
+
+  it('sem o Stronix 2.0, recusa', async () => {
+    semear({ modules: [] });
+    const res = await salvar(estagiario);
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error).toBe('Os perfis de acesso só existem com o Stronix 2.0.');
+  });
+
+  it('perfil novo nasce com a versão 1 e ninguém dentro', async () => {
+    const res = await salvar(estagiario);
+    expect(res.statusCode).toBe(200);
+    expect(perfil(res.body.perfilId)).toMatchObject({ nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' }, fabrica: false, versao: 1, atualizadoPorId: 'gestor-1' });
+    expect(res.body.pessoas).toBe(0);
+  });
+
+  it('nome repetido, sem contar acento e caixa, e o nome Gestor são recusados', async () => {
+    expect((await salvar({ ...estagiario, nome: 'consultor' })).statusCode).toBe(400);
+    const r = await salvar({ ...estagiario, nome: 'GESTOR' });
+    expect(r.statusCode).toBe(400);
+    expect(r.body.error).toBe('Já existe um perfil com esse nome.');
+  });
+
+  it('permissão fora do catálogo é recusada', async () => {
+    expect((await salvar({ ...estagiario, permissoes: ['tela.leads', 'apagar.tudo'] })).statusCode).toBe(400);
+  });
+
+  it('salvar o Consultor copia para quem está nele e encerra só a sessão de quem mudou', async () => {
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 });
+    expect(cadastro('uid-bia').acesso.perfilId).toBe('consultor');
+    expect(cadastro('gestor-1').acesso).toBeUndefined();
+    expect(contas.revokeRefreshTokens.mock.calls.map((c) => c[0]).sort()).toEqual(['uid-ana', 'uid-bia']);
+  });
+
+  it('salvar o Consultor igual ao de fábrica não encerra sessão', async () => {
+    const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso.versao).toBe(1);
+    expect(contas.revokeRefreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('o tipo dos perfis de fábrica não muda', async () => {
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'aula', permissoes: [] });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('O que a pessoa faz não muda nos perfis Consultor e Professor.');
+  });
+
+  it('mudar o tipo de um perfil com gente dentro é recusado', async () => {
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: {}, fabrica: false, versao: 1 });
+    banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'estag', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
+    const res = await salvar({ id: 'estag', ...estagiario, tipo: 'aula' });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esse perfil tem 1 pessoa. Passe todas para outro perfil antes de mudar o que ele faz.');
+  });
+
+  it('id que não existe dá 404, e o id gestor é inválido', async () => {
+    expect((await salvar({ id: 'sumiu', ...estagiario })).statusCode).toBe(404);
+    expect((await salvar({ id: 'gestor', ...estagiario })).statusCode).toBe(400);
+  });
+
+  it('copia em grupos de até 400 pessoas', async () => {
+    for (let i = 0; i < 401; i += 1) banco.docs.set(`${EQUIPE}/c-${i}`, { name: `C${i}`, role: 'consultant' });
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.pessoas).toBe(403);
+    expect(cadastro('c-400').acesso.perfilId).toBe('consultor');
+  });
+});
+
+describe('perfil-apagar', () => {
+  beforeEach(() => {
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: {}, fabrica: false, versao: 1 });
+  });
+
+  it('apaga o perfil sem ninguém dentro', async () => {
+    const res = await apagar('estag');
+    expect(res.statusCode).toBe(200);
+    expect(perfil('estag')).toBeUndefined();
+  });
+
+  it('perfil com gente dentro não se apaga', async () => {
+    banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'estag', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
+    const res = await apagar('estag');
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esse perfil tem 1 pessoa. Passe todas para outro perfil antes de apagar.');
+    expect(perfil('estag')).toBeDefined();
+  });
+
+  it('perfis de fábrica e o Gestor não se apagam', async () => {
+    expect((await apagar('consultor')).body.error).toBe('Os perfis Consultor e Professor não se apagam. Dá para voltar ao padrão.');
+    expect((await apagar('gestor')).statusCode).toBe(400);
+  });
+
+  it('perfil que não existe dá 404', async () => {
+    expect((await apagar('sumiu')).statusCode).toBe(404);
+  });
+});
+
+describe('perfil-atribuir', () => {
+  beforeEach(() => {
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, fabrica: false, versao: 3 });
+    banco.docs.set(`${PERFIS}/monitor`, { nome: 'Monitor', tipo: 'aula', permissoes: ['tela.clientes'], alcance: {}, fabrica: false, versao: 1 });
+  });
+
+  it('mesmo tipo: grava a cópia e encerra a sessão', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, versao: 3 });
+    expect(cadastro('uid-ana').role).toBe('consultant');
+    expect(contas.revokeRefreshTokens).toHaveBeenCalledWith('uid-ana');
+  });
+
+  it('o mesmo perfil de novo não grava nada', async () => {
+    await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
+    contas.revokeRefreshTokens.mockClear();
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
+    expect(res.body.changed).toBe(false);
+    expect(contas.revokeRefreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('de vende para aula passa pela troca de papel e grava papel, professor e cópia juntos', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', professorId: 'prof-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana')).toMatchObject({ role: 'professor', professorId: 'prof-lu', acesso: { perfilId: 'monitor', versao: 1 } });
+  });
+
+  it('de vende para aula sem professor do cadastro é recusado', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor' });
+    expect(res.statusCode).toBe(400);
+    expect(cadastro('uid-ana').role).toBe('consultant');
+  });
+
+  it('de vende para aula com carteira é recusado, como no set-role', async () => {
+    banco.docs.set(`${LEADS}/l1`, { name: 'Lead', consultantId: 'uid-ana' });
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', professorId: 'prof-lu' });
+    expect(res.statusCode).toBe(409);
+    expect(cadastro('uid-ana').acesso).toBeUndefined();
+  });
+
+  it('o perfil Gestor, o próprio gestor e a si mesmo são recusados', async () => {
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'gestor' })).body.error).toBe('O perfil Gestor não se dá por aqui. O gestor entra por convite.');
+    banco.docs.set(`${EQUIPE}/gestor-2`, { name: 'G2', authUid: 'gestor-2', role: 'admin' });
+    expect((await atribuir({ userDocId: 'gestor-2', perfilId: 'estag' })).body.error).toBe('O perfil do gestor não muda por aqui.');
+    expect((await atribuir({ userDocId: 'gestor-1', perfilId: 'estag' })).statusCode).toBe(400);
+  });
+
+  it('perfil que não existe dá 404', async () => {
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'sumiu' })).statusCode).toBe(404);
+  });
+
+  it('sem o Stronix 2.0, recusa', async () => {
+    semear({ modules: [] });
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'consultor' })).statusCode).toBe(403);
+  });
+});
