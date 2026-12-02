@@ -680,6 +680,11 @@ service cloud.firestore {
           && request.resource.data.recebimento.multaCentavos >= 0
           && request.resource.data.recebimento.jurosCentavos is int
           && request.resource.data.recebimento.jurosCentavos >= 0
+          // Tetos em conta inteira, sobre o valor original da parcela (também no
+          // parcial com restante). 20 é o LIMITES.multaPercent de config.js.
+          && request.resource.data.recebimento.multaCentavos * 100 <= resource.data.valorCentavos * 20
+          // shortcut: juros limitado a 100% da parcela, cobre 10%/mês por até 10 meses; trocar por conta com os dias se aparecer atraso maior
+          && request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos
           && (request.resource.data.recebimento.acrescimoDispensado == null
             || (request.resource.data.recebimento.acrescimoDispensado.keys().hasOnly(['motivo', 'multaCentavos', 'jurosCentavos'])
               && request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])
