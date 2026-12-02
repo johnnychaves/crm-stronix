@@ -96,6 +96,12 @@ describe('no recebimento', () => {
     expect(r.pessoas.flatMap((p) => p.vendas.map((v) => v.chave))).not.toContain('titulo:t9');
   });
 
+  it('o título importado da Next Fit não vira linha: foi comissionado lá', () => {
+    const comImportado = [...titulos, { id: 't8', contratoId: 'k1', rotulo: 'Next Fit, venc. 11/2026', origem: 'nextfit', status: 'pago', recebimento: { valorCentavos: 30000, data: '2026-11-05' } }];
+    const r = conta([regra('toda', { percentual: 10 })], { config: RECEBIMENTO, titulos: comImportado });
+    expect(r.pessoas.flatMap((p) => p.vendas.map((v) => v.chave))).not.toContain('titulo:t8');
+  });
+
   it('cada título pago no mês, até hoje, paga proporcional ao que entrou', () => {
     const r = conta([regra('start', { fixoCentavos: 4000, percentual: 5, contratos: ['start'] })], { config: RECEBIMENTO, titulos });
     const ana = comissaoDaPessoa(r, 'ana');

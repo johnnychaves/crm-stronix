@@ -81,6 +81,8 @@ function linhasPorVenda({ regras, config, contratos, titulos, j }) {
       .filter((t) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${j.mes}-`)
         && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
       .map((t) => {
+        // Importado da Next Fit (Financeiro B): vendido e comissionado lá.
+        if (t.origem === 'nextfit') return null;
         const c = porId.get(t.contratoId);
         const valor = centavosDe(c);
         if (!entra(c) || valor <= 0) return null;
