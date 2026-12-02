@@ -40,6 +40,9 @@ import {
 } from '../lib/operacional/queries.js';
 // Busca dos meses e memória da sessão, divididas com o CRM (monthSources.js).
 import { colRef, mapHistory, serverDocs, loadCurrentLeads, loadMonth, leadsPorIdDaSessao, mesesDaSessao } from './monthSources.js';
+import { liveOutcomeSignal } from '../lib/crm/queries.js';
+
+const OUTCOME_REFRESH_DELAY_MS = 2000;
 
 export function useOperacionalSources({ db, enabled = true, now, monthKeys, liveInteractions, liveLeads, contracts, appUser }) {
   const currentKey = monthKeyOf(now);
@@ -156,6 +159,35 @@ export function useOperacionalSources({ db, enabled = true, now, monthKeys, live
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- months entra só como guarda de "já carregado"
   }, [db, enabled, monthKeys, currentKey, historyGaps]);
+
+  // --- matrícula e perda feitas com a tela aberta. O lead criado no mês
+  // corrente com a tela aberta chega só pelos ao vivo; quando ele matricula ou
+  // perde, sai deles e sumiria da prospecção de quem o cadastrou. A troca de
+  // etapa para Perda ou matrícula (liveOutcomeSignal, a mesma do CRM) refaz a
+  // busca dos leads criados desde a âncora, uma vez por sinal novo.
+  const outcomeSignal = useMemo(() => liveOutcomeSignal(liveInteractions), [liveInteractions]);
+  const handledSignalRef = useRef(outcomeSignal);
+  useEffect(() => {
+    if (!db || !enabled || outcomeSignal <= handledSignalRef.current) return undefined;
+    const tenant = appId;
+    const key = currentKey;
+    const timer = setTimeout(() => {
+      handledSignalRef.current = outcomeSignal;
+      const memory = mesesDaSessao.get(tenant);
+      const entry = memory?.get(key);
+      if (!entry || entry.closed || entry.failed) return;
+      retryWithBackoff(() => loadCurrentLeads(db, key, leadsWindowSince(entry)))
+        .then(({ leads, fetchedAt }) => {
+          if (memory.has(key)) memory.set(key, mergeNewLeads(memory.get(key), leads, fetchedAt));
+          setMonths((prev) => {
+            const next = mergeNewLeads(prev[key], leads, fetchedAt);
+            return next === prev[key] ? prev : { ...prev, [key]: next };
+          });
+        })
+        .catch((e) => console.error('operacional leads novos ao vivo', key, e));
+    }, OUTCOME_REFRESH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [db, enabled, currentKey, outcomeSignal]);
 
   // --- leads da carteira (responsável atual), por id, em lotes de 30. Sempre do
   // servidor: a conferência por contagem só enxerga exclusão, e uma troca de

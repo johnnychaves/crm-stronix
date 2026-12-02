@@ -28,7 +28,7 @@ import { isGestor, roleLabel } from '../../lib/acesso.js';
 // Consultor.
 const sellerRoleText = (user) => (isGestor(user) ? 'Gestor · também vende' : roleLabel(user));
 
-export function DashboardGerencialView({ usersList, liveLeads, db, listenersActive = true, onNavigate }) {
+export function DashboardGerencialView({ usersList, liveLeads, db, listenersActive = true, onNavigate, contratosEstado = 'pronto' }) {
   const { contratos, renewalGraceDays = 15 } = useGeneralConfig();
 
   // Relógio da tela: vira o minuto. A carteira e o risco são retrato de agora,
@@ -131,7 +131,7 @@ export function DashboardGerencialView({ usersList, liveLeads, db, listenersActi
           compareOn={comparing} compareKey={cmpKey || ''} compareOptions={cmpOptions}
           onCompare={(k) => setParams(k ? { compareOn: true, compareKey: k } : { compareOn: false })}
         />
-        <GerencialDashboard {...props} onGoToPipeline={() => onNavigate?.('kanban')} />
+        <GerencialDashboard {...props} contratosEstado={contratosEstado} onGoToPipeline={() => onNavigate?.('kanban')} />
       </div>
     </TooltipProvider>
   );

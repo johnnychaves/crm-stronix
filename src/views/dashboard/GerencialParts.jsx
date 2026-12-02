@@ -24,3 +24,13 @@ export function GerencialEmpty({ onGoToPipeline }) {
     </div>
   );
 }
+
+// Os contratos ainda não chegaram, ou a leitura deles falhou: sem isso a tela
+// diria que a academia não tem contrato nenhum.
+export function ContratosAguardando({ erro = false }) {
+  return (
+    <div role="status" className="rounded-2xl border border-dashed border-border bg-card px-[26px] py-14 text-center text-[13px] text-muted-foreground">
+      {erro ? 'Não deu para ler os contratos. Recarregue a página para tentar de novo.' : 'Carregando os contratos…'}
+    </div>
+  );
+}

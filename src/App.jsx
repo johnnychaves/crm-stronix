@@ -1487,6 +1487,9 @@ useEffect(() => {
   const avisosNovos = useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId: sessionTenant, listenersActive });
   // Endereço dos itens do menu, do menu da conta e do aviso de mensalidade.
   // Sai da academia da sessão (claim), nunca da barra de endereço.
+  // Os painéis que leem contratos esperam por eles: com a lista vazia antes de
+  // chegar, diziam "ainda não há contratos".
+  const contratosEstado = contractsTenant === sessionTenant ? 'pronto' : loadError ? 'erro' : 'carregando';
   const menuHref = (screen, extra) => hrefFor(sessionTenant, screen, extra);
   // Itens do menu de trabalho que a sessão vê, pela mesma pergunta da decisão
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
@@ -2063,7 +2066,7 @@ useEffect(() => {
                   avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
                 />
               )}
-              {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} />}
+              {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado} />}
               {/* CRM: o funil de leads por mês, a mesma tela para todos. A mesma
                   base ao vivo do Operacional (metaLeads e as interações do mês),
                   mais funis e etapas para o filtro de funil e a passagem. */}
@@ -2071,7 +2074,7 @@ useEffect(() => {
               {/* Gerencial: o dinheiro vendido no mês, a carteira e o risco. Os contratos
                   já chegam pelo useGeneralConfig, então a tela só busca os leads das
                   vendas do mês, para a origem. */}
-              {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} />}
+              {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado} />}
               {activeTab === 'kanban' && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
               {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e

@@ -10,7 +10,7 @@ import { CircleAlert } from 'lucide-react';
 import { TooltipProvider } from '../../components/ui/tooltip.jsx';
 import { useCrmSources } from '../../hooks/useCrmSources.js';
 import { monthKeyOf, addMonthsToKey, comparisonCut, compareOptions, monthLabel } from '../../lib/operacional/month.js';
-import { metricsOf, seriesOf, OTHERS_ID } from '../../lib/crm/metrics.js';
+import { metricsOf, OTHERS_ID } from '../../lib/crm/metrics.js';
 import { crmMonthKeys } from '../../lib/crm/queries.js';
 import { leadFunnelsOf, APPTS_COMPLETE_MONTH } from '../../lib/crm/scope.js';
 import { monthName } from '../../lib/crm/format.js';
@@ -30,6 +30,11 @@ function Notice({ children }) {
     </p>
   );
 }
+
+// A faixa de números não desenha a tendência dos meses: as 30 contas das
+// séries rodavam a cada minuto à toa. Os meses continuam carregados, porque a
+// passagem entre etapas depende deles.
+const NO_SERIES = {};
 
 export function DashboardCrmView({ usersList, liveLeads, interactions, db, listenersActive = true, funnels, statuses }) {
   // Relógio da tela: vira o minuto (mês em andamento, pró-rata, carteira de agora).
@@ -74,16 +79,6 @@ export function DashboardCrmView({ usersList, liveLeads, interactions, db, liste
     () => (compareOn ? metricsOf(ctx, { monthKey: cmpKey, userId, funnelId, cutEnd: monthKey === currentKey ? comparisonCut(monthKey, cmpKey, now) : null }) : null),
     [compareOn, ctx, cmpKey, userId, funnelId, monthKey, currentKey, now]
   );
-  const seriesLoaded = useMemo(() => {
-    const s = (pick, apptsBased = false) => seriesOf(ctx, { monthKey, userId, funnelId, pick, apptsBased });
-    return {
-      leads: s((m) => m.leads),
-      appts: s((m) => m.appts?.total ?? null, true),
-      attend: s((m) => m.appts?.rate ?? null, true),
-      enroll: s((m) => m.enroll),
-      conv: s((m) => m.cohort?.conv ?? null)
-    };
-  }, [ctx, monthKey, userId, funnelId]);
   // Uma linha por pessoa (só a escolhida, com filtro) e a de quem está fora da equipe.
   const teamLoaded = useMemo(() => ({
     rows: (userId ? users.filter((u) => u.id === userId) : users)
@@ -98,10 +93,10 @@ export function DashboardCrmView({ usersList, liveLeads, interactions, db, liste
   const ready = curLoaded.hasSource && (!compareOn || Boolean(cmpLoaded?.hasSource));
   const [lastGood, setLastGood] = useState(null);
   if (ready && (lastGood?.cur !== curLoaded || lastGood?.cmp !== cmpLoaded)) {
-    setLastGood({ cur: curLoaded, cmp: cmpLoaded, series: seriesLoaded, team: teamLoaded });
+    setLastGood({ cur: curLoaded, cmp: cmpLoaded, series: NO_SERIES, team: teamLoaded });
   }
   const { cur, cmp, series, team } = ready || !lastGood
-    ? { cur: curLoaded, cmp: cmpLoaded, series: seriesLoaded, team: teamLoaded }
+    ? { cur: curLoaded, cmp: cmpLoaded, series: NO_SERIES, team: teamLoaded }
     : lastGood;
 
   // O cabeçalho e a barra descrevem o que está escolhido, mesmo enquanto carrega.

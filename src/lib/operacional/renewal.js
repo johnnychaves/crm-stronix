@@ -30,15 +30,23 @@ const ownerFilter = (owner) => {
 // A lista da pessoa no índice vem em ordem de início: o mais recente é o último
 // que chegou a valer. A renovação desfeita antes de começar (neverTookEffect)
 // não tira esse lugar do contrato que ela renovava.
-const isLatestOfPerson = (c, index) => {
-  const took = (index.byPerson.get(c.personKey) || []).filter((o) => !neverTookEffect(o));
-  const last = took[took.length - 1];
-  return !c.startsAt || !last?.startsAt || last.startsAt <= c.startsAt;
+const isLatestOfPerson = (c, index) => laterOfPerson(c, index).length === 0;
+
+// O contrato paralelo que acaba antes deste não o renova: com o Start de
+// janeiro a dezembro e um Pilates de março a agosto, a pessoa que não renova o
+// Start sai em dezembro. Sem fim conhecido de um dos dois, vale como antes.
+export const endsAfter = (o, c) => {
+  const a = o.plannedEndsAt || o.endsAt;
+  const b = c.plannedEndsAt || c.endsAt;
+  return !a || !b || a > b;
 };
 
-// Contratos da mesma pessoa que começam depois deste e chegaram a valer.
-const laterOfPerson = (c, index) => (index.byPerson.get(c.personKey) || [])
-  .filter((o) => o !== c && !neverTookEffect(o) && o.startsAt && c.startsAt && o.startsAt > c.startsAt);
+// Contratos da mesma pessoa que começam depois deste, terminam depois dele e
+// chegaram a valer.
+function laterOfPerson(c, index) {
+  return (index.byPerson.get(c.personKey) || [])
+    .filter((o) => o !== c && !neverTookEffect(o) && o.startsAt && c.startsAt && o.startsAt > c.startsAt && endsAfter(o, c));
+}
 
 // Sucessor = renovação ligada (renewedFromId) ou outro contrato da mesma pessoa
 // criado até o vencimento + tolerância (cobre a reativação feita pela ficha, que

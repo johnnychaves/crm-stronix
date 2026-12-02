@@ -386,6 +386,15 @@ describe('mês seguinte que falhou', () => {
     expect(metricsOf(ctx, { monthKey: '2026-06' }).milestones).not.toBeNull();
   });
 
+  it('o próprio mês que falhou fica sem meta, prospecção, tarefas e marcos, em vez de zero', () => {
+    const ctx = makeCtx();
+    ctx.months['2026-08'] = { closed: true, ...empty(), failed: true };
+    const m = metricsOf(ctx, { monthKey: '2026-08' });
+    expect(m).toMatchObject({ meta: null, prosp: null, tasks: null, milestones: null });
+    ctx.months['2026-08'] = { closed: true, ...empty() };
+    expect(metricsOf(ctx, { monthKey: '2026-08' }).tasks).not.toBeNull();
+  });
+
   it('[90, 30] pede três meses para dezembro e janeiro fora de ano bissexto, porque fevereiro é curto', () => {
     const far = new Date(2027, 5, 1);
     expect(milestoneMonthsAfter('2026-01', { checkpoints: [90, 30], asOf: far })).toEqual(['2026-02', '2026-03', '2026-04']);

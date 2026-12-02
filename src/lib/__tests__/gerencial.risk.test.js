@@ -51,6 +51,14 @@ describe('expiredWithoutSuccessor', () => {
     expect(expiredWithoutSuccessor(list, now).count).toBe(0);
   });
 
+  it('contrato paralelo que acaba antes não é sucessor', () => {
+    // Start até 01/07 e um Pilates de 01/03 a 01/06, junto com ele: ninguém renovou.
+    const list = [c({ id: 'a', endsAt: D(2026, 7, 1) }), c({ id: 'b', startsAt: D(2026, 3, 1), endsAt: D(2026, 6, 1) })];
+    expect(expiredWithoutSuccessor(list, now).count).toBe(1);
+    const vence = [c({ id: 'a', endsAt: D(2026, 10, 1) }), c({ id: 'b', startsAt: D(2026, 3, 1), endsAt: D(2026, 8, 31) })];
+    expect(expiryHorizons(vence, now)[0].count).toBe(1);
+  });
+
   it('dentro da tolerância ainda não é vencido, como no Operacional', () => {
     const list = [c({ endsAt: D(2026, 9, 10) })]; // agora é 17/09
     expect(expiredWithoutSuccessor(list, now, { graceDays: 15 }).count).toBe(0);

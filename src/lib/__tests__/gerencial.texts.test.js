@@ -42,7 +42,7 @@ describe('vazios', () => {
   it('emptyMonth literal do README', () => {
     expect(emptyMonth()).toEqual({
       title: 'Nenhum contrato fechado neste mês',
-      body: 'Os contratos existem no sistema desde junho de 2026, então este mês não tem venda registrada. A carteira e o risco abaixo continuam valendo: eles olham os contratos vigentes, não as vendas do mês.'
+      body: 'A carteira e o risco abaixo continuam valendo: eles olham os contratos vigentes, não as vendas do mês.'
     });
   });
 });

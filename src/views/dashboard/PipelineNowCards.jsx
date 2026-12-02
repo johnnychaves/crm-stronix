@@ -1,8 +1,7 @@
 // Carteira agora (handoff do CRM, linhas 588 a 629; celular, 698 a 704): os
 // leads em jogo neste instante, por funil (em Todos os funis) ou por etapa, e
-// o card vermelho dos que estão em jogo sem próximo contato marcado. Esses não
-// aparecem na Meta Diária de ninguém. Só no mês em andamento; no mês fechado
-// a tela mostra o cartão tracejado no lugar.
+// o card vermelho dos que estão em jogo sem próximo contato marcado. Só no mês
+// em andamento; no mês fechado a tela mostra o cartão tracejado no lugar.
 import { TriangleAlert } from 'lucide-react';
 import { fmtNum } from '../../lib/format.js';
 import { plural } from '../../lib/crm/format.js';
@@ -57,7 +56,7 @@ export function NoNextContactCard({ count, total }) {
       <div className="num mt-3.5 font-display text-[44px] font-bold leading-none tracking-[-0.02em] text-rose-700 dark:text-rose-300">{fmtNum(count)}</div>
       <div className="num mt-1 text-[12px] text-rose-700 dark:text-rose-300">{`de ${fmtNum(total)} em jogo`}</div>
       <p className="mt-3.5 text-pretty text-[12px] leading-[1.55] text-foreground/80">
-        Leads em jogo sem data de próximo contato marcada. Eles não aparecem na Meta Diária de ninguém, então ficam parados até alguém marcar o próximo contato.
+        Leads em jogo sem data de próximo contato marcada. Ficam parados até alguém marcar o próximo contato. O lead novo que passou das 24 horas assim aparece como Atrasado na Meta Diária.
       </p>
     </section>
   );

@@ -42,7 +42,7 @@ function Notice({ children }) {
   );
 }
 
-function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions, db, listenersActive = true }) {
+function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions, db, listenersActive = true, contratosEstado = 'pronto' }) {
   const {
     contratos,
     metaWeekdays = DEFAULT_WEEKDAYS,
@@ -72,15 +72,16 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   // A lista de meses vai até 11 meses atrás; a seta não passa dela.
   const oldestKey = addMonthsToKey(currentKey, -11);
 
-  const seriesKeys = useMemo(() => Array.from({ length: 6 }, (_, i) => addMonthsToKey(monthKey, i - 5)), [monthKey]);
   // Mês exibido fechado: cada marco conta até o marco seguinte, e o intervalo
   // passa do fim do mês (um mês, ou mais com marcos espaçados como 90 e 30).
   // O metricsOf deixa os marcos sem número sem as interações dos meses que ele
-  // alcança, então eles entram na carga, até o mês corrente.
+  // alcança, então eles entram na carga, até o mês corrente. A série dos 6
+  // meses só usa a base ativa, que sai dos contratos: os meses dela não são
+  // lidos, e o comparado só entra com a comparação ligada.
   const monthKeys = useMemo(() => {
     const after = milestoneMonthsAfter(monthKey, { checkpoints: renewalCheckpoints, asOf: monthRange(currentKey).end });
-    return [...new Set([...seriesKeys, cmpKey, ...after])];
-  }, [seriesKeys, cmpKey, monthKey, currentKey, renewalCheckpoints]);
+    return [...new Set([monthKey, ...(compareOn ? [cmpKey] : []), ...after])];
+  }, [compareOn, cmpKey, monthKey, currentKey, renewalCheckpoints]);
   // A lista inteira de uma vez: a pausa do contrato trancado que ganhou
   // sucessor só fecha olhando os outros contratos da pessoa.
   const contracts = useMemo(() => normalizeContracts(contratos), [contratos]);
@@ -162,8 +163,8 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   const cmpName = cmp ? monthName(cmp.monthKey, cur.monthKey) : pickedCmp;
 
   // Mês cuja busca falhou em todas as tentativas entra vazio: avisa, em vez de
-  // deixar o zero passar por número do mês.
-  const failedNames = [monthKey, ...(compareOn ? [cmpKey] : [])]
+  // deixar o número sumir sem explicação (inclusive os meses dos marcos).
+  const failedNames = monthKeys
     .filter((k) => sources.failedKeys.includes(k))
     .map((k) => monthName(k, monthKey));
 
@@ -180,6 +181,9 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   // O nome no topo filtra a tela; clicar de novo no mesmo nome volta à equipe.
   const pickPerson = (id) => setParams((v) => ({ person: v.person === id ? 'all' : id }));
   // Marcos ainda sem fonte (mês carregando): uma linha por marco, sem número.
+  // Sem os contratos, a base e a renovação diriam "sem contratos ainda": a
+  // tela fica sob o véu até eles chegarem.
+  const loading = sources.loading || contratosEstado === 'carregando';
   const milestoneItems = cur.milestones || normalizeCheckpoints(renewalCheckpoints)
     .map((days) => ({ days, done: null, total: null, pct: null }));
 
@@ -198,18 +202,21 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
         {failedNames.length > 0 && (
           <Notice>Não foi possível carregar os dados de {failedNames.join(' e ')}. Recarregue a página para tentar de novo.</Notice>
         )}
+        {contratosEstado === 'erro' && (
+          <Notice>Não deu para ler os contratos. A base, a renovação e os vencimentos ficam errados até recarregar a página.</Notice>
+        )}
         {historyUnavailable ? (
           <Notice>A meta diária não carregou. Recarregue a página para tentar de novo.</Notice>
         ) : historyOwnerOnly !== null && (
           <Notice>A meta dos colegas não carregou. Por enquanto, a meta diária mostra só a sua.</Notice>
         )}
         <div className="relative">
-          {sources.loading && (
+          {loading && (
             <div className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-brand-100 dark:bg-brand-500/25" aria-hidden="true">
               <span className="block h-full w-2/5 bg-brand-600 motion-safe:animate-pulse" />
             </div>
           )}
-          <div className={cn('transition-opacity', sources.loading && 'opacity-35')} aria-busy={sources.loading}>
+          <div className={cn('transition-opacity', loading && 'opacity-35')} aria-busy={loading}>
             <OperacionalDashboard
               cur={cur}
               cmp={cmp}

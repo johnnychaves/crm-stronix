@@ -3,18 +3,20 @@
 
 import { neverTookEffect } from '../contracts.js';
 import { contractStateAt, hasOpenPause, indexContracts } from '../operacional/base.js';
+import { endsAfter } from '../operacional/renewal.js';
 import { hasValue, monthlyTicket, inWindow } from './scope.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const HORIZON_DAYS = [30, 60, 90];
 
-// Sucessor: a renovação ligada ou outro contrato da pessoa que começa depois
-// deste. Mesma ideia de src/lib/operacional/renewal.js, simplificada porque
-// aqui só importa existir ou não. O que nunca valeu (neverTookEffect) não é
+// Sucessor: a renovação ligada ou outro contrato da pessoa que começa e termina
+// depois deste (o paralelo que acaba antes não conta). Mesma ideia de
+// src/lib/operacional/renewal.js, simplificada porque aqui só importa existir
+// ou não. O que nunca valeu (neverTookEffect) não é
 // sucessor: a renovação desfeita devolve o contrato renovado ao risco.
 function hasSuccessor(c, index) {
   if ((index.byRenewedFrom.get(c.id) || []).some((o) => !neverTookEffect(o))) return true;
-  return (index.byPerson.get(c.personKey) || []).some((o) => o !== c && !neverTookEffect(o) && o.startsAt && c.startsAt && o.startsAt > c.startsAt);
+  return (index.byPerson.get(c.personKey) || []).some((o) => o !== c && !neverTookEffect(o) && o.startsAt && c.startsAt && o.startsAt > c.startsAt && endsAfter(o, c));
 }
 
 // Só contrato vigente vence. Trancado não: o fim dele anda quando reativar.

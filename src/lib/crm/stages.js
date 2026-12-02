@@ -167,8 +167,8 @@ export function lossStageOf(lead, { moves, start, end }) {
 // instante. Com um funil, por etapa na ordem do funil, com a etapa que não
 // está mais nele no fim; sem funil, por funil de lead, e quem está num funil
 // que não existe mais em "Sem funil". Sem próximo contato: em jogo sem
-// nextFollowUp, que por isso não aparece na Meta Diária de ninguém. O lead
-// cadastrado há menos de 24 horas de `now` fica fora dessa conta, porque a
+// nextFollowUp (o lead novo que passou das 24 horas assim aparece como Atrasado
+// na Meta, os outros ficam parados). O lead cadastrado há menos de 24 horas de `now` fica fora dessa conta, porque a
 // Meta ainda o cobre como "Novo lead 24h" (dailyGoal.js). O lead sem data de
 // cadastro fica dentro: a Meta não o cobre.
 export function pipelineNowOf(liveLeads, { funnelId, funnels, defaultFunnelId, stages, ownerOk, funnelOk, now = null }) {
