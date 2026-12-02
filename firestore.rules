@@ -870,7 +870,7 @@ service cloud.firestore {
           && request.resource.data.valorCentavos > 0
           && request.resource.data.correcoesValor is list
           && request.resource.data.correcoesValor.size() == resource.data.get('correcoesValor', []).size() + 1
-          && request.resource.data.correcoesValor[0:resource.data.get('correcoesValor', []).size()] == resource.data.get('correcoesValor', [])
+          && request.resource.data.correcoesValor.hasAll(resource.data.get('correcoesValor', []))
           && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].keys().hasOnly(['de', 'para', 'porId', 'porNome', 'em'])
           && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].keys().hasAll(['de', 'para', 'porId', 'porNome', 'em'])
           && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].de == resource.data.valorCentavos
@@ -895,7 +895,7 @@ service cloud.firestore {
           && request.resource.data.vencimento.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
           && request.resource.data.trocasVencimento is list
           && request.resource.data.trocasVencimento.size() == resource.data.get('trocasVencimento', []).size() + 1
-          && request.resource.data.trocasVencimento[0:resource.data.get('trocasVencimento', []).size()] == resource.data.get('trocasVencimento', [])
+          && request.resource.data.trocasVencimento.hasAll(resource.data.get('trocasVencimento', []))
           && request.resource.data.trocasVencimento[request.resource.data.trocasVencimento.size() - 1].keys().hasOnly(['de', 'para', 'motivo', 'porId', 'porNome', 'em'])
           && request.resource.data.trocasVencimento[request.resource.data.trocasVencimento.size() - 1].keys().hasAll(['de', 'para', 'motivo', 'porId', 'porNome', 'em'])
           && request.resource.data.trocasVencimento[request.resource.data.trocasVencimento.size() - 1].de == resource.data.vencimento

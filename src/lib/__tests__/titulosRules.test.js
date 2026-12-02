@@ -479,7 +479,7 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
       '.para == request.resource.data.vencimento',
       '.motivo.size() <= 200',
       // Só acrescenta: as trocas de antes ficam como estavam.
-      "request.resource.data.trocasVencimento[0:resource.data.get('trocasVencimento', []).size()] == resource.data.get('trocasVencimento', [])",
+      "request.resource.data.trocasVencimento.hasAll(resource.data.get('trocasVencimento', []))",
     ]) expect(corpo, trecho).toContain(trecho);
     expect(regraDe('update')).toContain('vencimentoTrocado()');
   });
@@ -645,7 +645,7 @@ describe('regra de stronix_titulos contra o Corrigir do contrato (Financeiro B)'
       'request.resource.data.valorCentavos is int',
       'request.resource.data.valorCentavos > 0',
       "request.resource.data.correcoesValor.size() == resource.data.get('correcoesValor', []).size() + 1",
-      "request.resource.data.correcoesValor[0:resource.data.get('correcoesValor', []).size()] == resource.data.get('correcoesValor', [])",
+      "request.resource.data.correcoesValor.hasAll(resource.data.get('correcoesValor', []))",
       '.de == resource.data.valorCentavos',
       '.para == request.resource.data.valorCentavos',
       'contratoCorrigidoNoLote()',
