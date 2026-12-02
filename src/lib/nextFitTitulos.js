@@ -85,7 +85,7 @@ export function contratoDaLinha(l, contratos, planMap) {
 export const rotuloNextFit = (iso) => `Next Fit, venc. ${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 // O título sem o criadoEm, que o script põe com a hora do servidor.
-export function tituloDaLinha({ linha, leadId, contratoId, ordem, tenantId }) {
+export function tituloDaLinha({ linha, leadId, contratoId, ordem, tenantId, donoAuthUid = null }) {
   return {
     tenantId,
     leadId,
@@ -95,6 +95,7 @@ export function tituloDaLinha({ linha, leadId, contratoId, ordem, tenantId }) {
     valorCentavos: linha.valorCentavos,
     vencimento: linha.vencimento,
     status: 'aberto',
+    donoAuthUid,
     criadoPorId: null,
     criadoPorNome: 'Importação Next Fit',
     descricao: linha.descricao.slice(0, 80),

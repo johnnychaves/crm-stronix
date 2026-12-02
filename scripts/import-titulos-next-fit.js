@@ -77,6 +77,8 @@ async function run() {
 
   const [leads, contratos, titulos] = await Promise.all([readAll('stronix_leads'), readAll('stronix_contratos'), readAll('stronix_titulos')]);
   const index = buildIndex(leads.map(leadItem));
+  // O dono de hoje de cada lead, copiado na parcela (perfis de acesso, PR 5).
+  const donoDoLead = new Map(leads.map((l) => [l.id, l.consultantAuthUid ?? null]));
   const contratosDoLead = new Map();
   for (const k of contratos) {
     if (!k.leadId) continue;
@@ -107,12 +109,12 @@ async function run() {
     existentes.add(id);
     const leadId = r.item.id;
     const contrato = contratoDaLinha(linha, contratosDoLead.get(leadId), planMap);
-    entram.push({ id, linha, leadId, contratoId: contrato?.id ?? null, nota: notaDoCasamento(r.kind) });
+    entram.push({ id, linha, leadId, donoAuthUid: donoDoLead.get(leadId) ?? null, contratoId: contrato?.id ?? null, nota: notaDoCasamento(r.kind) });
   });
   // A ordem dentro do contrato segue o vencimento, não a ordem do arquivo.
   const ordens = ordensNoContrato(entram, maiorOrdem);
   const aCriar = entram.map((e) => ({
-    ...e, data: tituloDaLinha({ linha: e.linha, leadId: e.leadId, contratoId: e.contratoId, ordem: ordens.get(e.id), tenantId: TENANT }),
+    ...e, data: tituloDaLinha({ linha: e.linha, leadId: e.leadId, contratoId: e.contratoId, ordem: ordens.get(e.id), tenantId: TENANT, donoAuthUid: e.donoAuthUid }),
   }));
 
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');

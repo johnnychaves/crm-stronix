@@ -696,3 +696,10 @@ describe('regra de stronix_titulos contra o Corrigir do contrato (Financeiro B)'
     expect(criados()).toHaveLength(0);
   });
 });
+
+describe('o dono da parcela (perfis de acesso, PR 5)', () => {
+  it('a parcela nasce com o dono de hoje do lead', () => {
+    const regra = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
+    expect(regra).toContain("request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(request.resource.data.leadId)).data.get('consultantAuthUid', null)");
+  });
+});

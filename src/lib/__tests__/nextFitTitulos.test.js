@@ -109,7 +109,7 @@ describe('tituloDaLinha', () => {
   it('no contrato: rótulo da Next Fit e a ordem pedida', () => {
     expect(tituloDaLinha({ linha: l, leadId: 'l1', contratoId: 'k1', ordem: 3, tenantId: 'acad' })).toEqual({
       tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Next Fit, venc. 05/2026', ordem: 3,
-      valorCentavos: 10990, vencimento: '2026-05-10', status: 'aberto',
+      valorCentavos: 10990, vencimento: '2026-05-10', status: 'aberto', donoAuthUid: null,
       criadoPorId: null, criadoPorNome: 'Importação Next Fit', descricao: 'Clube + Start (12 meses)', origem: 'nextfit',
     });
   });
