@@ -116,6 +116,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento }
           criadoEm: serverTimestamp(),
           // A avulsa não tem contrato, e a regra exige a descrição sem contrato.
           ...(atual.descricao ? { descricao: atual.descricao } : {}),
+          // O restante de um importado da Next Fit continua fora da comissão.
+          ...(atual.origem ? { origem: atual.origem } : {}),
         });
       }
       tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
@@ -244,6 +246,8 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
       }
       lidos.push({ id, ...atual });
     }
+    // Renegociar um importado da Next Fit não o traz de volta à comissão.
+    const origem = lidos.some((l) => l.origem === 'nextfit') ? { origem: 'nextfit' } : {};
     parcelas.forEach((p, i) => {
       tx.set(novos[i], {
         tenantId: appId,
@@ -259,6 +263,7 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
         criadoPorId: appUser?.id ?? null,
         criadoPorNome: appUser?.name ?? null,
         criadoEm: serverTimestamp(),
+        ...origem,
       });
     });
     for (const id of ids) {

@@ -124,7 +124,7 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
     const so = lista('hasOnly');
     const todas = lista('hasAll');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...todas, 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe'].sort());
+    expect([...so].sort()).toEqual([...todas, 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'].sort());
     const gravados = titulosGravados();
     expect(gravados).toHaveLength(3);
     for (const w of gravados) {
@@ -223,8 +223,9 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     m.store.set(T('t1'), { ...entrada });
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
     const [restante] = criados();
-    // A descrição só vai no restante da avulsa; renegociacaoId e renegociadoDe, só nas parcelas da renegociação.
-    const opcionais = ['descricao', 'renegociacaoId', 'renegociadoDe'];
+    // A descrição só vai no restante da avulsa; renegociacaoId e renegociadoDe, só nas parcelas da renegociação;
+    // origem, só no que nasce de um título importado da Next Fit.
+    const opcionais = ['descricao', 'renegociacaoId', 'renegociadoDe', 'origem'];
     expect(Object.keys(restante.data).sort()).toEqual(lista('hasOnly').filter((k) => !opcionais.includes(k)).sort());
     expect(restante.data).toMatchObject({ rotulo: 'Restante', restanteDe: 't1', status: 'aberto', tenantId: 'acad', criadoEm: 'SERVIDOR' });
     expect(atualizacoes()[0].data.recebimento.restanteId).toBe(restante.path.split('/').pop());
@@ -406,6 +407,50 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
       'alvo.contratoId == request.resource.data.contratoId',
       'alvo.leadId == request.resource.data.leadId',
     ]) expect(nova, trecho).toContain(trecho);
+  });
+
+  it('o restante de um título importado da Next Fit leva a origem, dentro do hasOnly', async () => {
+    m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', origem: 'nextfit' });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'n1' }, recebimento: { valorCentavos: 10000, forma: 'Pix', vezesCartao: null, data: '2026-12-01', vencimentoRestante: '2026-12-10' } });
+    const [restante] = criados();
+    dentroDaRegra(restante);
+    expect(restante.data.origem).toBe('nextfit');
+  });
+
+  it('o restante de um título comum não ganha a chave origem', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { valorCentavos: 10000, forma: 'Pix', vezesCartao: null, data: '2026-12-01', vencimentoRestante: '2026-12-10' } });
+    expect('origem' in criados()[0].data).toBe(false);
+  });
+
+  it('a renegociação de um título importado faz as parcelas novas levarem a origem', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', ordem: 2, origem: 'nextfit' });
+    await renegociar({
+      db: {}, lead, appUser, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    const novas = criados();
+    expect(novas).toHaveLength(2);
+    for (const w of novas) {
+      dentroDaRegra(w);
+      expect(w.data.origem).toBe('nextfit');
+    }
+  });
+
+  it('a renegociação sem título importado não grava origem', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await renegociar({
+      db: {}, lead, appUser, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    expect('origem' in criados()[0].data).toBe(false);
+  });
+
+  it("a regra de create aceita a origem só como 'nextfit' e não a exige", () => {
+    expect(lista('hasOnly')).toContain('origem');
+    expect(lista('hasAll')).not.toContain('origem');
+    expect(regraDe('create')).toContain("(!('origem' in request.resource.data) || request.resource.data.origem == 'nextfit')");
   });
 
   it('trocar o vencimento e renegociar são de quem vende, sem o isAdmin', () => {

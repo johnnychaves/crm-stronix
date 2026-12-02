@@ -790,13 +790,15 @@ service cloud.firestore {
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
         && (!('restanteDe' in request.resource.data) || restanteDoRecebimento())
         && (!('descricao' in request.resource.data) || descricaoOk())
         && (request.resource.data.contratoId is string
           || (request.resource.data.contratoId == null && 'descricao' in request.resource.data))
         && (!(('renegociacaoId' in request.resource.data) || ('renegociadoDe' in request.resource.data)) || novaDaRenegociacao())
+        // Título importado da Next Fit (Financeiro B) e o que nasce dele: fora da comissão.
+        && (!('origem' in request.resource.data) || request.resource.data.origem == 'nextfit')
         && request.resource.data.tenantId == appId
         && request.resource.data.status == 'aberto'
         && request.resource.data.valorCentavos is int
