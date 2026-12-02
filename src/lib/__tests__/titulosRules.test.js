@@ -171,6 +171,13 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
   });
 });
 
+// A taxa da maquininha (Financeiro C, PR 3) é a única chave opcional do
+// recebimento: com ela no hasAll, publicar a regra antes do código derrubava o
+// Receber das abas abertas com o app antigo, e o código antes da regra era
+// recusado. O app continua sempre gravando a chave, e a leitura trata a falta
+// como "sem taxa registrada" (taxaRegistrada).
+const OPCIONAIS_DO_RECEBIMENTO = ['taxaCentavos'];
+
 describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelamento (PR 2)', () => {
   const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
   const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
@@ -185,7 +192,8 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     const [w] = atualizacoes();
     expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
     expect(Object.keys(w.data.recebimento).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
-    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual([...chavesDe(corpo, 'hasAll'), ...OPCIONAIS_DO_RECEBIMENTO].sort());
+    for (const k of OPCIONAIS_DO_RECEBIMENTO) expect(chavesDe(corpo, 'hasAll'), k).not.toContain(k);
     for (const trecho of [
       "resource.data.status == 'aberto'",
       "request.resource.data.status == 'pago'",
@@ -260,8 +268,9 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     const r = atualizacoes()[0].data.recebimento;
     expect(r.taxaCentavos).toBe(249);
     expect(chavesDe(corpo, 'hasOnly')).toContain('taxaCentavos');
-    expect(chavesDe(corpo, 'hasAll')).toContain('taxaCentavos');
+    expect(chavesDe(corpo, 'hasAll')).not.toContain('taxaCentavos');
     for (const trecho of [
+      "!('taxaCentavos' in request.resource.data.recebimento)",
       'request.resource.data.recebimento.taxaCentavos is int',
       'request.resource.data.recebimento.taxaCentavos >= 0',
     ]) expect(corpo, trecho).toContain(trecho);

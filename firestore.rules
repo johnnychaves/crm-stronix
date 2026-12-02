@@ -690,7 +690,7 @@ service cloud.firestore {
           && request.resource.data.status == 'pago'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento'])
           && request.resource.data.recebimento.keys().hasOnly(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf', 'multaCentavos', 'jurosCentavos', 'acrescimoDispensado', 'taxaCentavos'])
-          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf', 'multaCentavos', 'jurosCentavos', 'acrescimoDispensado', 'taxaCentavos'])
+          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf', 'multaCentavos', 'jurosCentavos', 'acrescimoDispensado'])
           && request.resource.data.recebimento.valorCentavos is int
           && request.resource.data.recebimento.valorCentavos > 0
           && request.resource.data.recebimento.valorCentavos <= resource.data.valorCentavos
@@ -733,9 +733,12 @@ service cloud.firestore {
           // shortcut: juros limitado a 3 vezes a parcela (JUROS_TETO_VEZES de config.js), cobre 10%/mês por até 30 meses; trocar por conta com os dias se aparecer atraso maior
           && request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos * 3
           // Taxa da maquininha (Financeiro C, PR 3): só o tipo; a % depende da
-          // configuração do momento, e quem confere a conta é a gravação.
-          && request.resource.data.recebimento.taxaCentavos is int
-          && request.resource.data.recebimento.taxaCentavos >= 0
+          // configuração do momento, e quem confere a conta é a gravação. A
+          // chave é opcional (fica fora do hasAll), para a regra e o app poderem
+          // ser publicados em qualquer ordem; o app sempre a grava.
+          && (!('taxaCentavos' in request.resource.data.recebimento)
+            || (request.resource.data.recebimento.taxaCentavos is int
+              && request.resource.data.recebimento.taxaCentavos >= 0))
           && (request.resource.data.recebimento.acrescimoDispensado == null
             || (request.resource.data.recebimento.acrescimoDispensado.keys().hasOnly(['motivo', 'multaCentavos', 'jurosCentavos'])
               && request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])
