@@ -16,8 +16,8 @@
 
 1. **O Gestor não entra nem sai por perfil.** O `perfil-atribuir` recusa dar o perfil Gestor e recusa mexer em quem é gestor, como o `set-role` faz hoje. O gestor continua entrando por convite.
 2. **O "O que a pessoa faz" dos perfis Consultor e Professor não muda.** Eles são o padrão de cada papel, e o `set-role` depende disso.
-3. **O `set-role` passa a gravar a cópia do perfil padrão do papel novo.** Hoje, quem vira professor pelo `set-role` ficaria com a cópia do perfil de consultor, e o `can` daria a ele as permissões de consultor. Agora, quem vira professor recebe a cópia do perfil Professor, quando a academia já o salvou. Sem perfil salvo, o `acesso` sai, e vale o padrão do código.
-4. **Quem entra na equipe recebe a cópia do perfil padrão do papel**, pelo `create` e pelo aceite do convite, quando a academia já salvou esse perfil. Sem isso, um consultor novo ganharia as permissões do código e passaria por cima da academia que restringiu o perfil Consultor.
+3. **O `set-role` passa a gravar a cópia do perfil padrão do papel novo.** Hoje, quem vira professor pelo `set-role` ficaria com a cópia do perfil de consultor, e o `can` daria a ele as permissões de consultor. Agora, quem vira professor recebe a cópia do perfil Professor: a salva pela academia ou, sem ela, a de fábrica.
+4. **Quem entra na equipe já entra com um perfil** (pedido do Johnny, 02/12/2026). O `create` e o aceite do convite sempre gravam o `acesso`: a cópia do perfil escolhido ou, se ninguém escolheu, a do perfil padrão do papel, salvo pela academia ou de fábrica. Nenhum cadastro novo fica sem perfil. O pedido sem perfil continua aceito neste PR, porque a tela de hoje não manda o perfil e cadastrar gente na STRONIX não pode parar até o PR 3. No PR 3, a gaveta Cadastrar pessoa e o convite tornam a escolha do perfil obrigatória. O gestor fica no perfil Gestor, que é fixo e não tem cópia.
 5. **`create` e `invite-create` aceitam `perfilId` junto com o `role` de hoje** e recusam a combinação que não bate ("O perfil escolhido não combina com o papel."). Assim a ordem das conferências de hoje fica igual. A tela do PR 3 manda os dois.
 6. **O convite guarda só o `perfilId`.** A cópia é feita no aceite, com o perfil daquele momento. Se o perfil sumiu ou mudou de tipo, o aceite recusa: "Este convite não vale mais. Peça um convite novo ao gestor."
 7. **A sessão só é encerrada para quem teve as permissões ou o alcance mudados de fato.** Salvar o perfil Consultor igual ao de fábrica não derruba ninguém.
@@ -340,13 +340,12 @@ export async function equipeDaAcademia(tenantId) {
   return snap.docs.map((d) => ({ ...d.data(), id: d.id, ref: d.ref }));
 }
 
-// A cópia de quem entra no papel: a do perfil padrão quando a academia já o
-// salvou. null quando vale o do código (o cadastro fica sem `acesso`).
+// A cópia de quem entra no papel sem perfil escolhido: a do perfil padrão,
+// salvo pela academia ou de fábrica. Ninguém entra sem perfil (decisão 4). Só
+// o gestor fica sem cópia (null): o perfil dele é fixo.
 export async function copiaPadraoDoPapel(tenantId, role) {
   const id = perfilPadraoDoPapel(role);
-  if (!id) return null;
-  const snap = await perfisCol(tenantId).doc(id).get();
-  return snap.exists ? copiaDoPerfil(perfilDe(id, snap.data())) : null;
+  return id ? copiaDoPerfil(await lerPerfil(tenantId, id)) : null;
 }
 
 // Gestor da academia com o Stronix 2.0, ou a recusa pronta.
@@ -426,11 +425,11 @@ describe('set-role com perfis', () => {
     expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, versao: 2 });
   });
 
-  it('sem perfil salvo, a cópia antiga sai e vale o padrão do código', async () => {
+  it('sem perfil salvo, recebe a cópia do Professor de fábrica', async () => {
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
     const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toBeUndefined();
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes'], alcance: {}, versao: 0 });
     expect(cadastro('uid-ana').role).toBe('professor');
   });
 });
@@ -473,16 +472,15 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
 
    Em seguida vem o resto do trecho tirado, igual, com três mudanças:
 
-   (a) Antes do `await ref.update(...)`, calcular a cópia:
+   (a) Antes do `await ref.update(...)`, calcular a cópia (o papel novo nunca é gestor, então ela sempre existe):
    ```js
    const acessoNovo = acesso !== undefined ? acesso : await copiaPadraoDoPapel(auth.tenantId, change.role);
-   const acessoCampo = acessoNovo ?? admin.firestore.FieldValue.delete();
    ```
-   (b) As duas formas do `ref.update` ganham `acesso: acessoCampo`:
+   (b) As duas formas do `ref.update` ganham `acesso: acessoNovo`:
    ```js
    await ref.update(change.role === ROLES.PROFESSOR
-     ? { role: ROLES.PROFESSOR, professorId: change.professorId, dailyVolumeTarget: admin.firestore.FieldValue.delete(), acesso: acessoCampo }
-     : { role: ROLES.CONSULTOR, professorId: admin.firestore.FieldValue.delete(), acesso: acessoCampo });
+     ? { role: ROLES.PROFESSOR, professorId: change.professorId, dailyVolumeTarget: admin.firestore.FieldValue.delete(), acesso: acessoNovo }
+     : { role: ROLES.CONSULTOR, professorId: admin.firestore.FieldValue.delete(), acesso: acessoNovo });
    ```
    (c) A condição de encerrar a sessão passa a ser `verdict === TARGET_OK && (from !== change.role || mudaParaAPessoa(member, acessoNovo))`.
 
@@ -968,6 +966,27 @@ describe('perfil de acesso no cadastro e no convite', () => {
     expect(cadastro(res.body.authUid).acesso).toMatchObject({ perfilId: 'consultor', versao: 4 });
   });
 
+  it('ninguém entra sem perfil: create sem perfil e sem o Consultor salvo grava o de fábrica', async () => {
+    const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
+    const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA });
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'consultor', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {}, versao: 0 });
+  });
+
+  it('ninguém entra sem perfil: convite sem perfil grava o padrão do papel no aceite', async () => {
+    const convite = await chamar(inviteCreate, { email: 'lia@academia.com', role: 'consultant' });
+    await aceitar(convite.body.token);
+    const novo = [...banco.docs.entries()].find(([k, d]) => k.startsWith(`${LOGINS}/`) && d.email === 'lia@academia.com')[1];
+    expect(novo.acesso.perfilId).toBe('consultor');
+  });
+
+  it('o gestor que entra por convite fica no perfil Gestor, sem cópia', async () => {
+    const convite = await chamar(inviteCreate, { email: 'g@academia.com', role: 'admin' });
+    await aceitar(convite.body.token);
+    const novo = [...banco.docs.entries()].find(([k, d]) => k.startsWith(`${LOGINS}/`) && d.email === 'g@academia.com')[1];
+    expect(novo.role).toBe('admin');
+    expect(novo.acesso).toBeUndefined();
+  });
+
   it('convite com perfil: o aceite grava a cópia do perfil daquele momento', async () => {
     const convite = await chamar(inviteCreate, { email: 'lia@academia.com', role: 'consultant', perfilId: 'estag' });
     expect(convite.statusCode).toBe(200);
@@ -1186,7 +1205,7 @@ git commit -m "feat: regras da cópia do perfil e da coleção de perfis"
 
 No item "Perfis de acesso" das Convenções gerais, trocar "Ninguém grava `acesso` até o PR 2, então o comportamento é o de antes." por:
 
-> Quem grava `acesso` é só o servidor (PR 2): `perfil-salvar` (copia o perfil para quem está nele, em grupos de 400, e encerra a sessão só de quem teve as permissões ou o alcance mudados), `perfil-apagar` (só perfil sem ninguém; Consultor e Professor não se apagam), `perfil-atribuir` (quando o perfil muda o papel, passa pela troca de papel inteira, `aplicarPapel`), o `set-role` (grava a cópia do perfil padrão do papel novo, ou tira o `acesso`), o `create` e o aceite do convite (a cópia do perfil escolhido ou do padrão do papel). Os perfis moram em `stronix_perfis` (os de fábrica só ganham documento quando a academia os salva), e as contas, em `src/lib/perfis.js`, que só importa `acesso.js`. A regra `acessoKept()` trava o campo pelo navegador. O Gestor não entra nem sai por perfil: entra por convite.
+> Quem grava `acesso` é só o servidor (PR 2): `perfil-salvar` (copia o perfil para quem está nele, em grupos de 400, e encerra a sessão só de quem teve as permissões ou o alcance mudados), `perfil-apagar` (só perfil sem ninguém; Consultor e Professor não se apagam), `perfil-atribuir` (quando o perfil muda o papel, passa pela troca de papel inteira, `aplicarPapel`), o `set-role` (a cópia do perfil padrão do papel novo), o `create` e o aceite do convite. Ninguém entra na equipe sem perfil (decisão do Johnny, 02/12/2026): o cadastro novo recebe a cópia do perfil escolhido ou, sem escolha, a do perfil padrão do papel, salvo ou de fábrica. O gestor fica no perfil Gestor, fixo e sem cópia. Quem já estava na equipe antes do PR 2 continua sem `acesso` até a primeira gravação de perfil, e vale o de fábrica do papel. Os perfis moram em `stronix_perfis` (os de fábrica só ganham documento quando a academia os salva), e as contas, em `src/lib/perfis.js`, que só importa `acesso.js`. A regra `acessoKept()` trava o campo pelo navegador. O Gestor não entra nem sai por perfil: entra por convite.
 
 - [ ] **Passo 2: conferência igual à do CI**
 
