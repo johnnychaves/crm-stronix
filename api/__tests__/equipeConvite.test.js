@@ -500,3 +500,77 @@ describe('create do admin-users com a ficha da equipe', () => {
     expect([...banco.docs.keys()].some((k) => k.startsWith(`${FICHAS}/`))).toBe(false);
   });
 });
+
+describe('perfil de acesso no cadastro e no convite', () => {
+  const PERFIS = `artifacts/${T}/public/data/stronix_perfis`;
+  beforeEach(() => {
+    banco.docs.set(`tenants/${T}`, { ...banco.docs.get(`tenants/${T}`), modules: ['faltosos'] });
+    // Uma vaga de consultor livre, para o cadastro não esbarrar no plano.
+    banco.docs.delete(`${LOGINS}/uid-bia`);
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, fabrica: false, versao: 2 });
+  });
+
+  it('create com perfil grava a cópia', async () => {
+    const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA, role: 'consultant', perfilId: 'estag' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, versao: 2 });
+  });
+
+  it('create com perfil de outro tipo é recusado', async () => {
+    const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA, role: 'professor', professorId: 'prof-lu', perfilId: 'estag' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('O perfil escolhido não combina com o papel.');
+  });
+
+  it('create sem perfil, com o Consultor salvo, grava a cópia dele', async () => {
+    banco.docs.set(`${PERFIS}/consultor`, { nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads', 'tela.clientes'], alcance: {}, fabrica: true, versao: 4 });
+    const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA });
+    expect(cadastro(res.body.authUid).acesso).toMatchObject({ perfilId: 'consultor', versao: 4 });
+  });
+
+  it('ninguém entra sem perfil: create sem perfil e sem o Consultor salvo grava o de fábrica', async () => {
+    const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
+    const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA });
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'consultor', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {}, versao: 0 });
+  });
+
+  it('ninguém entra sem perfil: convite sem perfil grava o padrão do papel no aceite', async () => {
+    const convite = await chamar(inviteCreate, { email: 'lia@academia.com', role: 'consultant' });
+    await aceitar(convite.body.token);
+    const novo = [...banco.docs.entries()].find(([k, d]) => k.startsWith(`${LOGINS}/`) && d.email === 'lia@academia.com')[1];
+    expect(novo.acesso.perfilId).toBe('consultor');
+  });
+
+  it('o gestor que entra por convite fica no perfil Gestor, sem cópia', async () => {
+    banco.docs.set(`tenants/${T}`, { ...banco.docs.get(`tenants/${T}`), plan: 'enterprise' });
+    const convite = await chamar(inviteCreate, { email: 'g@academia.com', role: 'admin' });
+    await aceitar(convite.body.token);
+    const novo = [...banco.docs.entries()].find(([k, d]) => k.startsWith(`${LOGINS}/`) && d.email === 'g@academia.com')[1];
+    expect(novo.role).toBe('admin');
+    expect(novo.acesso).toBeUndefined();
+  });
+
+  it('convite com perfil: o aceite grava a cópia do perfil daquele momento', async () => {
+    const convite = await chamar(inviteCreate, { email: 'lia@academia.com', role: 'consultant', perfilId: 'estag' });
+    expect(convite.statusCode).toBe(200);
+    banco.docs.set(`${PERFIS}/estag`, { ...banco.docs.get(`${PERFIS}/estag`), versao: 3 });
+    const res = await aceitar(convite.body.token);
+    expect(res.statusCode).toBe(200);
+    const novo = [...banco.docs.entries()].find(([k, d]) => k.startsWith(`${LOGINS}/`) && d.email === 'lia@academia.com')[1];
+    expect(novo.acesso).toMatchObject({ perfilId: 'estag', versao: 3 });
+  });
+
+  it('convite com perfil apagado depois: o aceite recusa sem criar conta', async () => {
+    const convite = await chamar(inviteCreate, { email: 'lia@academia.com', role: 'consultant', perfilId: 'estag' });
+    banco.docs.delete(`${PERFIS}/estag`);
+    const res = await aceitar(convite.body.token);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Este convite não vale mais. Peça um convite novo ao gestor.');
+    expect(contas.createUser).not.toHaveBeenCalled();
+  });
+
+  it('convite de gestor não aceita perfil', async () => {
+    const res = await chamar(inviteCreate, { email: 'g@academia.com', role: 'admin', perfilId: 'estag' });
+    expect(res.statusCode).toBe(400);
+  });
+});

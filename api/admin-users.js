@@ -23,6 +23,7 @@ import { MOV, admissaoDe, dataBR, isDia, isTipoDesligamento, novaMovimentacao } 
 import { problemaDosSubstitutos, substitutoDe, modalidadesComAluno } from '../src/lib/equipe/desligamento.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { ROLES, roleOf, problemaDoPerfil, PERFIS_FABRICA } from '../src/lib/acesso.js';
+import { hasModule, MODULES } from '../src/lib/modules.js';
 import {
   SET_ROLE_ACTION,
   PROFESSOR_LINK_MESSAGES,
@@ -189,7 +190,7 @@ async function handleCreate(req, res) {
       return res.status(401).json({ error: 'Não autenticado.' });
     }
 
-    const { name, email, password, allowExtra, role, professorId, fichaId } = req.body || {};
+    const { name, email, password, allowExtra, role, professorId, fichaId, perfilId } = req.body || {};
 
     if (!name || !email || !password) {
       return res
@@ -210,6 +211,8 @@ async function handleCreate(req, res) {
     }
     const comFicha = fichaId !== undefined && fichaId !== null && fichaId !== '';
     if (comFicha && !isDocId(fichaId)) return res.status(400).json({ error: 'Ficha inválida.' });
+    const comPerfil = perfilId !== undefined && perfilId !== null && perfilId !== '';
+    if (comPerfil && (!isDocId(perfilId) || perfilId === PERFIL_GESTOR)) return res.status(400).json({ error: PERFIL_MESSAGES.invalido });
 
     const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
     if (!isAdmin) {
@@ -229,6 +232,18 @@ async function handleCreate(req, res) {
     // gerar cobrança surpresa. Professor não ocupa vaga, mas precisa do módulo
     // e do professor do cadastro, conferidos com a academia já lida.
     const seats = await getSeatUsage(auth.tenantId);
+    // Ninguém entra na equipe sem perfil (decisão do Johnny, 02/12/2026): o
+    // escolhido ou, sem escolha, o padrão do papel, salvo ou de fábrica.
+    let acesso;
+    if (comPerfil) {
+      if (!hasModule(seats.modules, MODULES.FALTOSOS)) return res.status(403).json({ error: PERFIL_MESSAGES.moduloDesligado });
+      const escolhido = await lerPerfil(auth.tenantId, perfilId);
+      if (!escolhido) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
+      if (roleDoTipo(escolhido.tipo) !== newRole) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
+      acesso = copiaDoPerfil(escolhido);
+    } else {
+      acesso = await copiaPadraoDoPapel(auth.tenantId, newRole);
+    }
     if (newRole === ROLES.PROFESSOR) {
       const refused = await professorLinkRefusal({ tenantId: auth.tenantId, modules: seats.modules, professorId });
       if (refused) return res.status(refused.status).json({ error: refused.error });
@@ -277,6 +292,7 @@ async function handleCreate(req, res) {
         authUid: userRecord.uid,
         role: newRole,
         ...(newRole === ROLES.PROFESSOR ? { professorId } : {}),
+        ...(acesso ? { acesso } : {}),
         tenantId: auth.tenantId,
         createdAt: admin.firestore.FieldValue.serverTimestamp()
       });
