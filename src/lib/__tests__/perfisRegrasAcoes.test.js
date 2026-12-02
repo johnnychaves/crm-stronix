@@ -52,12 +52,14 @@ describe('as regras conferem as permissões do perfil', () => {
     ['stronix_nps_pesquisas', ['carreira.equipe']],
     ['stronix_nps_respostas', ['carreira.equipe']],
     ['stronix_nps_totais', ['carreira.equipe']],
-    ['stronix_professores', ['carreira.equipe']],
+    ['stronix_professores', ['carreira.equipe', 'cfg.equipe']],
+    ['stronix_equipe', ['cfg.equipe']],
+    ['stronix_catraca_vinculos', ['cfg.conexoes']],
     ['stronix_faltosos', ['faltosos.importar']],
     ['stronix_importacoes_nextfit', ['faltosos.importar']],
     ['stronix_nextfit_alunos', ['faltosos.importar']],
     ['stronix_presencas', ['faltosos.importar']],
-    ['stronix_users', ['cfg.diaadia', 'carreira.equipe']],
+    ['stronix_users', ['cfg.diaadia', 'carreira.equipe', 'cfg.equipe']],
   ])('%s confere as permissões dele', (colecao, esperadas) => {
     const bloco = blocoDe(colecao);
     for (const p of esperadas) expect(chamadas(bloco), `${colecao}: ${p}`).toContain(p);

@@ -365,7 +365,11 @@ service cloud.firestore {
               && ((pode(appId, ['cfg.diaadia'])
                   && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dailyVolumeTarget']))
                 || (pode(appId, ['carreira.equipe'])
-                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trilhaId', 'nivel', 'nivelDesde']))))
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trilhaId', 'nivel', 'nivelDesde']))
+                // cfg.equipe (PR 4c): o que a tela da equipe grava, fora do gestor
+                || (pode(appId, ['cfg.equipe']) && resource.data.get('role', '') != 'admin'
+                  && request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['name', 'email', 'shiftStart', 'shiftEnd', 'dailyVolumeTarget', 'password']))))
           // ou o próprio usuário mexe no próprio doc (vínculo do login, "já li"
           // do sino), sem se autopromover nem trocar a própria trilha e o nível
           || (request.auth.uid == userId
@@ -424,7 +428,7 @@ service cloud.firestore {
 
     match /artifacts/{appId}/public/data/stronix_professores/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
       // Quem tem a carreira da equipe (PR 4b) troca trilha, nível, foto e link
       // do NPS de um professor que já existe. Criar e apagar seguem do gestor.
       allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId)
@@ -438,7 +442,14 @@ service cloud.firestore {
     // que ver o CPF de um colega. O servidor grava pelo Admin SDK (o userId do
     // cadastro, o convite e o desligamento).
     match /artifacts/{appId}/public/data/stronix_equipe/{id} {
-      allow read, write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow read: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      // Quem cuida da equipe sem ser gestor não grava a ficha do gestor
+      // (perfis de acesso, PR 4c).
+      allow write: if inTenant(appId) && tenantActive(appId)
+        && (isAdmin(appId)
+          || (pode(appId, ['cfg.equipe'])
+            && (request.resource == null || request.resource.data.get('funcao', '') != 'gestor')
+            && (resource == null || resource.data.get('funcao', '') != 'gestor')));
     }
 
     // Catálogo de planos/serviços oferecidos na matrícula (feature lead→cliente).
@@ -1181,7 +1192,7 @@ service cloud.firestore {
     // src/lib/__tests__/catracaRules.test.js lê este bloco.
     match /artifacts/{appId}/public/data/stronix_catraca_vinculos/{idCliente} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['cfg.conexoes']);
       allow write: if false;
     }
     // Freepass das aulas experimentais (spec
