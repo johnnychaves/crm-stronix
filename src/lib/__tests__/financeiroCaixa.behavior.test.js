@@ -93,4 +93,18 @@ describe('Caixa do dia', () => {
     expect(document.body.querySelectorAll('[data-slot="sem-taxa"]')).toHaveLength(1);
     expect(t).not.toContain('Líquido');
   });
+
+  it('com recebimento sem taxa no dia, o líquido é parcial e o aviso fica junto dele', async () => {
+    await montar({ caixa: caixaDoDia([p1, { ...p2, recebimento: { ...p2.recebimento, taxaCentavos: 192 } }]) });
+    const liquido = document.body.querySelector('[data-slot="liquido"]');
+    expect(liquido.textContent).toContain('Líquido (parcial)');
+    expect(liquido.textContent).toContain('R$ 331,98');
+    expect(liquido.textContent).toContain('1 sem taxa registrada');
+    // O aviso não se repete no resumo de baixo (a lista marca a linha sem o número).
+    expect(document.body.textContent.match(/\d+ sem taxa registrada/g)).toHaveLength(1);
+    // Com todos os recebimentos com taxa, o líquido não é parcial.
+    await act(async () => { root.unmount(); });
+    await montar({ caixa: caixaDoDia([{ ...p1, recebimento: { ...p1.recebimento, taxaCentavos: 274 } }, { ...p2, recebimento: { ...p2.recebimento, taxaCentavos: 192 } }]) });
+    expect(document.body.querySelector('[data-slot="liquido"]').textContent).not.toContain('parcial');
+  });
 });

@@ -51,8 +51,12 @@ export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', comp
                 <li className="flex justify-between pt-1 text-[13px] text-muted-foreground">
                   <span>Taxa da maquininha</span><span className="num">{brl(caixa.taxaCentavos)}</span>
                 </li>
-                <li className="flex justify-between pt-1 text-[13.5px] font-semibold">
-                  <span>Líquido</span><span className="num">{brl(caixa.liquidoCentavos)}</span>
+                {/* Com recebimento sem taxa registrada no dia, o líquido não desconta a taxa dele. */}
+                <li data-slot="liquido" className="flex flex-col pt-1">
+                  <span className="flex justify-between text-[13.5px] font-semibold">
+                    <span>{caixa.semTaxa > 0 ? 'Líquido (parcial)' : 'Líquido'}</span><span className="num">{brl(caixa.liquidoCentavos)}</span>
+                  </span>
+                  {caixa.semTaxa > 0 && <small className="text-[12px] text-muted-foreground">{caixa.semTaxa} sem taxa registrada</small>}
                 </li>
               </>
             )}
@@ -60,7 +64,7 @@ export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', comp
           <p className={cn('mt-2 text-[12.5px] text-muted-foreground', compacto && 'line-clamp-2')}>
             {plural(caixa.recebimentos.length, 'recebimento', 'recebimentos')}
             {caixa.porPessoa.map((p) => ` · ${p.porNome || 'Sem nome'} ${brl(p.totalCentavos)}`).join('')}
-            {caixa.semTaxa > 0 ? ` · ${caixa.semTaxa} sem taxa registrada` : ''}
+            {caixa.semTaxa > 0 && caixa.taxaCentavos === 0 ? ` · ${caixa.semTaxa} sem taxa registrada` : ''}
           </p>
         </>
       )}
