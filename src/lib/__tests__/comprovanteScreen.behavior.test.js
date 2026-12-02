@@ -69,6 +69,16 @@ describe('a página do comprovante', () => {
     expect(document.title).toBe('Comprovante · Academia Exemplo');
   });
 
+  it('pede aos buscadores para não indexar enquanto está na tela, e tira o pedido ao sair', async () => {
+    await montar();
+    const metas = () => document.head.querySelectorAll('meta[name="robots"]');
+    expect(metas()).toHaveLength(1);
+    expect(metas()[0].getAttribute('content')).toBe('noindex');
+    await act(async () => { root.unmount(); });
+    root = null;
+    expect(metas()).toHaveLength(0);
+  });
+
   it('com a logo, mostra a imagem com o nome da academia', async () => {
     resposta = { status: 200, body: { ...RESPOSTA, logoUrl: 'https://x/logo.png' } };
     await montar();

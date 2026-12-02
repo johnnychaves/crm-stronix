@@ -113,6 +113,15 @@ export function ComprovanteScreen({ slug, id }) {
     return () => { cancelado = true; };
   }, [slug, id]);
 
+  // O comprovante leva o nome do aluno: nenhum buscador indexa a página.
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex';
+    document.head.appendChild(meta);
+    return () => meta.remove();
+  }, []);
+
   useEffect(() => {
     document.title = info?.found ? `Comprovante · ${info.academia}` : 'Comprovante';
   }, [info]);
