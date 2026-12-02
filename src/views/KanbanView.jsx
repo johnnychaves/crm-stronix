@@ -1877,7 +1877,10 @@ const handleKanbanMouseMove = (e) => {
         columns={pipelineColumns}
         exitLabels={exitLabels}
         onMove={(statusName) => {
-          moveFocusRef.current = statusName;
+          // Venda e a Perda com motivo abrem outra janela, que fica com o foco.
+          const abreJanela = (statusName === 'Venda' && canContrato)
+            || (statusName === 'Perda' && canPerda && !moveLead._renewalCard && !moveLead._expiredCard);
+          moveFocusRef.current = { destino: abreJanela ? null : statusName };
           moveLeadToStatus(moveLead, statusName);
           setMoveLead(null);
         }}
@@ -1887,11 +1890,11 @@ const handleKanbanMouseMove = (e) => {
           // pode ainda não ter chegado nela, e o botão Mover do card de antes
           // pode ter saído da tela). Venda e Perda que abrem outra janela
           // ficam com o foco dela.
-          const destino = moveFocusRef.current;
+          const escolha = moveFocusRef.current;
           moveFocusRef.current = null;
-          if (!destino) return;
+          if (!escolha) return; // cancelou: o foco volta ao botão Mover
           e.preventDefault();
-          document.getElementById(columnHeadingId(destino))?.focus();
+          if (escolha.destino) document.getElementById(columnHeadingId(escolha.destino))?.focus();
         }}
       />
 
