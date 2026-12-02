@@ -15,6 +15,7 @@ import { JUROS_TETO_VEZES, LIMITES } from './config.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
+import { atualizacoesDeDono } from './donoDasParcelas.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
   DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
@@ -362,6 +363,21 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
 // A ordem do próximo título do contrato: a maior ordem mais um. Sai de uma
 // consulta fora da transação (transação no navegador não faz consulta); duas
 // gravações no mesmo instante podem repetir a ordem, que só organiza a tabela.
+// As parcelas de um lead que precisam trocar de dono para `novoUid` (perfis de
+// acesso, PR 5), para entrar no lote da troca de dono do lead. Devolve [] se a
+// leitura for recusada (sem o Stronix 2.0, ou quem troca tem "Só os dele" no
+// Financeiro): a troca do lead segue, e as parcelas ficam com o dono antigo até
+// o script de acerto ou a próxima troca.
+export async function parcelasParaTrocarDono(db, leadId, novoUid) {
+  try {
+    const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('leadId', '==', leadId)));
+    return atualizacoesDeDono(snap.docs.map((d) => ({ id: d.id, ...d.data() })), novoUid).map((id) => tituloRef(db, id));
+  } catch (err) {
+    console.warn('parcelas-do-lead', err?.code || err);
+    return [];
+  }
+}
+
 async function proximaOrdem(db, contratoId) {
   const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId)));
   return snap.docs.reduce((max, d) => Math.max(max, Number(d.data().ordem) || 0), -1) + 1;

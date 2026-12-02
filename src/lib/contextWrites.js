@@ -8,7 +8,9 @@
 // nunca chega aqui (a ficha pede CADASTRO_EDITAR).
 import { arrayRemove, arrayUnion, doc, getDoc, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { appId, LEADS_PATH } from './firebase.js';
-import { logInteraction } from './interactions.js';
+import { logInteractions } from './interactions.js';
+import { parcelasParaTrocarDono } from './financeiro/titulosWrites.js';
+import { hasModule, MODULES } from './modules.js';
 import { buildContextPatch, tagsDiff } from './contextPatch.js';
 import { ownerChangeFor, ownerChangeNote } from './clientRegistration.js';
 
@@ -38,15 +40,20 @@ export async function saveContextField({ db, lead: aberto, appUser, field, value
     const change = ownerChangeFor(lead, patch);
     // Escolher quem já é o responsável não muda nada: nem nota, nem carimbo.
     if (!change) return { ok: true, change: null };
-    await logInteraction(
+    // As parcelas do lead acompanham o dono (perfis de acesso, PR 5), no mesmo
+    // lote: a regra confere o dono novo pelo getAfter do lead.
+    const parcelas = hasModule(appUser?.tenantModules, MODULES.FALTOSOS)
+      ? await parcelasParaTrocarDono(db, lead.id, patch.consultantAuthUid ?? null) : [];
+    await logInteractions(
       db, lead, appUser,
-      { text: ownerChangeNote(change), type: 'status_change' },
+      [{ text: ownerChangeNote(change), type: 'status_change' }],
       {
         ...patch,
         consultantChangedAt: serverTimestamp(),
         consultantChangedByName: appUser?.name || null,
         consultantChangedByAuthUid: appUser?.authUid || null,
-      }
+      },
+      parcelas.length ? (batch) => { for (const ref of parcelas) batch.update(ref, { donoAuthUid: patch.consultantAuthUid ?? null }); } : null,
     );
     return { ok: true, change };
   }

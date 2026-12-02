@@ -995,7 +995,12 @@ service cloud.firestore {
           || (tituloCancelado()
             && request.resource.data.cancelamento.motivo == 'Contrato cancelado'
             && contratoCancelado()
-            && podePadrao(appId, ['contrato.cancelar'])));
+            && podePadrao(appId, ['contrato.cancelar']))
+          // A troca de dono do lead leva as parcelas junto (perfis de acesso,
+          // PR 5): muda só o donoAuthUid, para o dono de hoje do lead.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['donoAuthUid'])
+            && request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(resource.data.leadId)).data.get('consultantAuthUid', null)
+            && podePadrao(appId, ['lead.responsavel', 'cfg.manutencao'])));
       allow delete: if false;
     }
 
