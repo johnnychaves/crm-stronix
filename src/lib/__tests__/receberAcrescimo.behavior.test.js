@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+// src/lib/__tests__/receberAcrescimo.behavior.test.js
+// Multa e juros no Receber (spec 2026-12-01-financeiro-c, Parte 1; desenho 1 do
+// mockup): o bloco embaixo dos títulos, a chave que dispensa com motivo, o
+// total com o acréscimo e o Ver recebimento. O receberTitulos é um dublê.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+
+vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => ({})), desfazerRecebimento: vi.fn(async () => {}) }));
+const { receberTitulos } = await import('../financeiro/titulosWrites.js');
+const { ReceberTitulosModal } = await import('../../modals/ReceberTitulosModal.jsx');
+const { VerRecebimentoModal } = await import('../../modals/VerRecebimentoModal.jsx');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// 30/11/2026 às 15h de Brasília. A parcela 3 venceu em 05/11: 25 dias.
+// Multa 2% de R$ 273,90 = R$ 5,48; juros 1% ao mês por 25 dias = R$ 2,28.
+const AGORA = new Date(Date.UTC(2026, 10, 30, 18, 0));
+const CFG = { multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0, pronta: true, erro: false };
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const lead = { id: 'l1', name: 'Mariana Souza' };
+const T3 = { leadId: 'l1', contratoId: 'k1', valorCentavos: 27390, status: 'aberto', id: 't3', rotulo: '3 de 10', ordem: 3, vencimento: '2026-11-05' };
+
+let root = null;
+async function montar(el, financeiro = CFG) {
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  // financeiro null é a academia sem configuração (o mesmo que fora do Provider).
+  await act(async () => { root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, el))); });
+}
+const receber = (financeiro) => montar(h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo: T3, titulos: [T3], contrato: { planName: 'Clube+ Flow' }, agora: AGORA, onClose: vi.fn(), onDone: vi.fn() }), financeiro);
+afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
+
+const corpo = () => document.body.textContent;
+const campo = (rotulo) => {
+  const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim() === rotulo);
+  return label ? document.getElementById(label.htmlFor) : null;
+};
+const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)) || null;
+const clicar = async (el) => { await act(async () => { el.click(); }); };
+const digitar = async (input, texto) => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  await act(async () => { set.call(input, texto); input.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+const forma = async (nome) => clicar([...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === nome));
+const status = () => document.body.querySelector('[role="status"]').textContent;
+const bloco = () => document.body.querySelector('[data-slot="acrescimo"]');
+
+describe('Receber: multa e juros', () => {
+  it('soma o acréscimo da parcela vencida, com a chave ligada, e o aviso antigo some', async () => {
+    await receber();
+    expect(bloco().textContent).toContain('Multa (2%)');
+    expect(bloco().textContent).toContain('R$ 5,48');
+    expect(bloco().textContent).toContain('Juros (1% ao mês, 25 dias)');
+    expect(bloco().textContent).toContain('R$ 2,28');
+    expect(campo('Cobrar multa e juros').getAttribute('aria-checked')).toBe('true');
+    expect(campo('Valor a receber').value).toBe('281,66');
+    expect(corpo()).not.toContain('sem juros nem multa');
+  });
+
+  it('recebe com o acréscimo', async () => {
+    await receber();
+    await forma('Pix ou depósito');
+    await clicar(botao('Receber agora'));
+    const arg = receberTitulos.mock.calls[0][0];
+    expect(arg.recebimento.valorCentavos).toBe(28166);
+    expect(arg).toMatchObject({ cobrarAcrescimo: true, config: expect.objectContaining({ multaPercent: 2, jurosMesPercent: 1 }) });
+    expect(corpo()).toContain('Multa e juros');
+    expect(corpo()).toContain('R$ 7,76');
+  });
+
+  it('desligar a chave pede o motivo, com atalhos, e tira o acréscimo do total', async () => {
+    await receber();
+    await clicar(campo('Cobrar multa e juros'));
+    expect(campo('Valor a receber').value).toBe('273,90');
+    await forma('Pix ou depósito');
+    expect(status()).toBe('Escreva por que não cobrar a multa e os juros.');
+    await clicar(botao('Primeira vez'));
+    expect(campo('Por que não cobrar?').value).toBe('Primeira vez');
+    expect(status()).toBe('Pronto para receber.');
+    await clicar(botao('Receber agora'));
+    expect(receberTitulos.mock.calls[0][0]).toMatchObject({ cobrarAcrescimo: false, motivoDispensa: 'Primeira vez' });
+    expect(receberTitulos.mock.calls[0][0].recebimento.valorCentavos).toBe(27390);
+  });
+
+  it('o valor que não cobre o acréscimo é recusado', async () => {
+    await receber();
+    await digitar(campo('Valor a receber'), '5,00');
+    expect(corpo()).toContain('O valor não cobre a multa e os juros.');
+  });
+
+  it('sem multa e juros configurados, fica o aviso de hoje e não há bloco', async () => {
+    await receber(null);
+    expect(bloco()).toBe(null);
+    expect(corpo()).toContain('sem juros nem multa por atraso');
+    expect(campo('Valor a receber').value).toBe('273,90');
+  });
+});
+
+describe('Ver recebimento: multa, juros e dispensa', () => {
+  const pago = (recebimento) => ({ ...T3, status: 'pago', recebimento: { forma: 'Pix', data: '2026-11-30', porNome: 'Bia', valorCentavos: 27390, ...recebimento } });
+  const ver = (titulo) => montar(h(VerRecebimentoModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo, titulos: [titulo], contrato: { planName: 'Clube+ Flow' }, onClose: vi.fn(), onDone: vi.fn() }));
+
+  it('mostra a multa, os juros e o total recebido', async () => {
+    await ver(pago({ multaCentavos: 548, jurosCentavos: 228, acrescimoDispensado: null }));
+    expect(corpo()).toContain('Multa');
+    expect(corpo()).toContain('R$ 5,48');
+    expect(corpo()).toContain('Total recebido');
+    expect(corpo()).toContain('R$ 281,66');
+  });
+
+  it('mostra a dispensa com o motivo e o valor', async () => {
+    await ver(pago({ multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: { motivo: 'Primeira vez', multaCentavos: 548, jurosCentavos: 228 } }));
+    expect(corpo()).toContain('Dispensados: Primeira vez (R$ 7,76)');
+    expect(corpo()).not.toContain('Total recebido');
+  });
+});

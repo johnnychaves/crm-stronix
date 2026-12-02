@@ -10,7 +10,7 @@ import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { ACTIONS, can } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
 import { cpfFinal } from '../lib/financeiro/recebimento.js';
-import { restanteDe, tituloLegivel } from '../lib/financeiro/titulos.js';
+import { restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
 import { desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
 import { cn } from '../lib/utils.js';
 
@@ -31,6 +31,8 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const toast = useToast();
   const gestor = can(appUser, ACTIONS.FIN_DESFAZER); // quem desfaz o recebimento
   const r = titulo?.recebimento || {};
+  const acrescimo = (Number(r.multaCentavos) || 0) + (Number(r.jurosCentavos) || 0);
+  const dispensa = r.acrescimoDispensado || null;
   const restante = restanteDe(titulo, titulos);
   const restantePago = restante?.status === 'pago';
   const [desfazendo, setDesfazendo] = useState(false);
@@ -88,6 +90,12 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
           {brl(r.valorCentavos)}
           {r.valorCentavos < titulo?.valorCentavos ? <span className="font-normal text-muted-foreground"> de {brl(titulo.valorCentavos)}</span> : null}
         </Linha>
+        {r.multaCentavos > 0 && <Linha rotulo="Multa">{brl(r.multaCentavos)}</Linha>}
+        {r.jurosCentavos > 0 && <Linha rotulo="Juros">{brl(r.jurosCentavos)}</Linha>}
+        {acrescimo > 0 && <Linha rotulo="Total recebido">{brl(totalRecebidoCentavos(r))}</Linha>}
+        {dispensa && (
+          <Linha rotulo="Multa e juros">Dispensados: {dispensa.motivo} ({brl((Number(dispensa.multaCentavos) || 0) + (Number(dispensa.jurosCentavos) || 0))})</Linha>
+        )}
         <Linha rotulo="Forma">{[r.forma, r.vezesCartao > 1 ? `em ${r.vezesCartao}x` : null].filter(Boolean).join(' ') || 'Não informada'}</Linha>
         <Linha rotulo="Data do recebimento">{ddmmaaaa(r.data) || 'Não informada'}</Linha>
         {r.bandeira && <Linha rotulo="Bandeira">{r.bandeira}</Linha>}
