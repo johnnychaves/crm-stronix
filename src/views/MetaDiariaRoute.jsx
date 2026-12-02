@@ -8,6 +8,7 @@ import { useMinuteClock, useFrozenWhileIdle } from '../hooks/useMinuteClock.js';
 import { useFaltososDoProfessor } from '../hooks/useFaltososDoProfessor.js';
 import { useAulasDeHojeDoProfessor } from '../hooks/useAulasDeHojeDoProfessor.js';
 import { registrarContatoDeFalta, marcarJaVoltou } from '../lib/faltosos/contatoDeFaltaWrites.js';
+import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';
 import { configDasTelas } from '../lib/faltosos/configFaltosos.js';
 import { isGestor, isMetaParticipant, isProfessor } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
@@ -24,19 +25,22 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
   const config = configDasTelas(faltosos);
   const liveNow = useMinuteClock();
   const now = useFrozenWhileIdle(liveNow, listenersActive);
-  const { estados, leadsById } = useFaltososDoProfessor({ db, professorId, listenersActive });
+  const { estados, leadsById, carregando, erro, erroLeads } = useFaltososDoProfessor({ db, professorId, listenersActive });
   const aulas = useAulasDeHojeDoProfessor({ db, professorId, now, listenersActive });
   // O erro sobe para o diálogo, que diz "Não deu para registrar".
+  // Sem o lead lido, a interação gravaria quem registrou como dono do lead.
   const onRegistrar = async (estado, r) => {
-    await registrarContatoDeFalta(db, { lead: leadsById.get(estado.id) || { id: estado.id }, estado, quem: appUser, ...r });
+    const lead = leadsById.get(estado.id);
+    if (!lead) throw new Error('O cadastro do aluno ainda não foi lido.');
+    await registrarContatoDeFalta(db, { lead, estado, quem: appUser, ...r });
     toast.success('Contato registrado.');
   };
   const onJaVoltou = async (estado) => {
     try {
       await marcarJaVoltou(db, { estado, quem: appUser });
       toast.success('Marcado como de volta.');
-    } catch {
-      toast.error('Não deu para marcar. Tente de novo.');
+    } catch (err) {
+      toast.error(err?.code === TAREFA_MUDOU ? 'A situação deste aluno mudou. Confira de novo.' : 'Não deu para marcar. Tente de novo.');
     }
   };
   return (
@@ -51,6 +55,9 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
         ultimaContaCatraca={config.ultimaContaCatraca}
         marcos={config.marcos}
         estados={estados}
+        carregando={carregando}
+        erroLeitura={erro}
+        erroLeads={erroLeads}
         leadsById={leadsById}
         aulas={aulas}
         onRegistrar={onRegistrar}

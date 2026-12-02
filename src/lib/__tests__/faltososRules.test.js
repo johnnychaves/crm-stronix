@@ -169,10 +169,9 @@ describe('professorFaltosoOk: o professor fecha a tarefa dos alunos dele', () =>
       expect(mudou(tarefa, estadoPatch.tarefa).every((k) => daTarefa.includes(k)), resultado).toBe(true);
       expect(estadoPatch.status).toBeUndefined();
     }
-    const voltou = montarJaVoltou({ estado, quem, agora: 'T' });
-    expect(Object.keys(voltou)).toEqual(['tarefa']);
-    expect(mudou(tarefa, voltou.tarefa).every((k) => daTarefa.includes(k))).toBe(true);
-    expect(voltou.tarefa.status).toBe('voltou');
+    // O Já voltou não existe na tarefa de risco, na gravação e na regra.
+    expect(() => montarJaVoltou({ estado, quem, agora: 'T' })).toThrow();
+    expect(f).toContain("(depois.tarefa.status != 'voltou' || antes.tarefa.get('tipo', null) != 'risco')");
   });
 
   it('o professor cria absence_contact, nas duas listas', () => {

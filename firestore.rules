@@ -877,7 +877,8 @@ service cloud.firestore {
     // vale com resultado quer_cancelar e a hora do servidor. O dono, o período, o marco e o urgente ficam como estão.
     // O status do estado não é conferido: vale para o aluno faltando e para a
     // tarefa de risco de abandono (status 'risco', da conta diária pela
-    // catraca), e o professor não muda o status (fica fora do hasOnly).
+    // catraca), e o professor não muda o status (fica fora do hasOnly). A
+    // tarefa de risco não fecha como voltou: o aluno em risco nunca saiu.
     function professorFaltosoOk(appId) {
       let antes = resource.data;
       let depois = request.resource.data;
@@ -888,6 +889,7 @@ service cloud.firestore {
         && mudou.hasOnly(['tarefa', 'querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])
         && antes.tarefa.status == 'pendente'
         && depois.tarefa.status in ['feita', 'voltou']
+        && (depois.tarefa.status != 'voltou' || antes.tarefa.get('tipo', null) != 'risco')
         && depois.tarefa.diff(antes.tarefa).affectedKeys().hasOnly(['status', 'feitaEm', 'feitaPor', 'feitaPorNome', 'canal', 'resultado'])
         && depois.tarefa.feitaEm == request.time
         && depois.tarefa.feitaPor == request.auth.uid

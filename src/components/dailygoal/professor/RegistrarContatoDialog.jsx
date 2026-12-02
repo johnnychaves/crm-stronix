@@ -3,6 +3,7 @@ import { Check, MessageCircle, PhoneOff, X } from 'lucide-react';
 import { PopupShell, PopupButton, PopupLabel, ChoiceChips, NoteToggle } from '../popup/PopupShell.jsx';
 import { OutcomeCards } from '../popup/OutcomeCards.jsx';
 import { CANAIS, RESULTADOS } from '../../../lib/faltosos/metaProfessor.js';
+import { TAREFA_MUDOU } from '../../../lib/faltosos/contatoDeFalta.js';
 
 const ICONES = { vai_voltar: Check, respondeu: MessageCircle, nao_respondeu: PhoneOff, quer_cancelar: X };
 const OPCOES = RESULTADOS.map((r) => ({ ...r, Icon: ICONES[r.id] }));
@@ -20,8 +21,10 @@ export function RegistrarContatoDialog({ lead, contexto, onConfirm, onClose }) {
     try {
       await onConfirm({ canal, resultado, observacao });
       onClose();
-    } catch {
-      setErro('Não deu para registrar. Tente de novo.');
+    } catch (err) {
+      setErro(err?.code === TAREFA_MUDOU
+        ? 'A situação deste aluno mudou com a janela aberta. Feche e confira de novo.'
+        : 'Não deu para registrar. Tente de novo.');
       setSalvando(false);
     }
   };

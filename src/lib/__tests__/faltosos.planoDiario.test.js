@@ -318,16 +318,28 @@ describe('planejarDia e o risco de abandono', () => {
   it('R14. o "voltou" guardado que vira risco continua sem reabrir o período no dia seguinte', () => {
     // Voltou entre a importação e a catraca, sem presença nova no resumo: o
     // aluno novo sem ritmo abre o risco, e o período antigo não reabre.
-    const voltou = { leadId: 'l1', status: 'voltou', inicioFalta: '2026-11-10', ultimaPresenca: '2026-11-10', voltouEntre: { de: '2026-11-11', ate: '2026-11-20' },
+    // A volta foi há mais de 14 dias: a espera depois da volta já passou.
+    const voltou = { leadId: 'l1', status: 'voltou', inicioFalta: '2026-11-10', ultimaPresenca: '2026-11-10', voltouEntre: { de: '2026-11-11', ate: '2026-11-15' },
       tarefa: { marco: 14, status: 'voltou', inicioFalta: '2026-11-10' } };
     const lead = cliente({ ...presenca('2026-11-10'), clienteSince: fim('2026-11-01') });
     const r = rodar({ clientes: [lead], estados: { l1: voltou }, contaAnterior: '2026-12-01' });
-    expect(doc1(r)).toMatchObject({ status: 'risco', inicioFalta: '2026-11-10', voltouEntre: { de: '2026-11-11', ate: '2026-11-20' } });
+    expect(doc1(r)).toMatchObject({ status: 'risco', inicioFalta: '2026-11-10', voltouEntre: { de: '2026-11-11', ate: '2026-11-15' } });
     const amanha = rodar({
       clientes: [{ ...lead, risco: riscos1(r).risco }], estados: { l1: doc1(r) }, contaAnterior: HOJE,
       hojeDia: '2026-12-03', agora: brt('2026-12-03T06:10'),
     });
     expect(doc1(amanha)?.status ?? 'risco').toBe('risco');
+  });
+
+  it('R17. quem voltou da falta há menos de 14 dias não ganha tarefa de risco (o lead.risco continua medido)', () => {
+    const voltou = { leadId: 'l1', status: 'voltou', professorId: 'p1', inicioFalta: somarDias(HOJE, -13), ultimaPresenca: somarDias(HOJE, -1),
+      voltouEm: somarDias(HOJE, -1), tarefa: { marco: 7, status: 'feita', inicioFalta: somarDias(HOJE, -13), criadaEm: somarDias(HOJE, -6), feitaEm: fim(somarDias(HOJE, -2)) } };
+    const r = rodar({ clientes: [comDias([...padrao(12, 2).filter((d) => d < somarDias(HOJE, -13)), somarDias(HOJE, -1)])], estados: { l1: voltou } });
+    expect(r.riscos[0]?.risco?.nivel).toBe('alto');
+    expect(doc1(r)).toBeUndefined();
+    // Passados os 14 dias da volta, a tarefa abre.
+    const depois = rodar({ clientes: [comDias(padrao(12, 2))], estados: { l1: { ...voltou, voltouEm: somarDias(HOJE, -14) } } });
+    expect(doc1(depois)).toMatchObject({ status: 'risco', tarefa: { tipo: 'risco', status: 'pendente' } });
   });
 
   it('R16. o trancamento do contrato atual (ou do em uso) dentro das 6 semanas segura a queda', () => {
@@ -409,3 +421,23 @@ describe('planejarDia e o risco de abandono', () => {
   });
 });
 
+
+describe('planejarDia: a tarefa feita que dá lugar a outra fica em ultimaFeita', () => {
+  it('o contato do marco 7 continua no estado quando o aluno chega ao 14', () => {
+    const ultima = somarDias(HOJE, -14);
+    const feita = { marco: 7, urgente: false, status: 'feita', inicioFalta: ultima, criadaEm: somarDias(HOJE, -7), feitaEm: fim(somarDias(HOJE, -2)), canal: 'whatsapp', resultado: 'vai_voltar' };
+    const atual = { leadId: 'l1', professorId: 'p1', status: 'faltando', inicioFalta: ultima, ultimaPresenca: ultima, urgente: false, tarefa: feita };
+    const r = rodar({ clientes: [cliente(presenca(ultima))], estados: { l1: atual }, contaAnterior: somarDias(HOJE, -1) });
+    expect(doc1(r).tarefa).toMatchObject({ marco: 14, status: 'pendente' });
+    expect(doc1(r).ultimaFeita).toEqual(feita);
+  });
+
+  it('a tarefa que só muda de marco, ainda pendente, não vira ultimaFeita', () => {
+    const ultima = somarDias(HOJE, -14);
+    const pendente = { marco: 7, urgente: false, status: 'pendente', inicioFalta: ultima, criadaEm: somarDias(HOJE, -7), feitaEm: null };
+    const atual = { leadId: 'l1', professorId: 'p1', status: 'faltando', inicioFalta: ultima, ultimaPresenca: ultima, urgente: false, tarefa: pendente };
+    const r = rodar({ clientes: [cliente(presenca(ultima))], estados: { l1: atual }, contaAnterior: somarDias(HOJE, -1) });
+    expect(doc1(r).tarefa).toMatchObject({ marco: 14, status: 'pendente' });
+    expect(doc1(r).ultimaFeita).toBeUndefined();
+  });
+});

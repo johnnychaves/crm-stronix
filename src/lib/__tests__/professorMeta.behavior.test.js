@@ -250,3 +250,72 @@ describe('Meta do professor: Em risco', () => {
     expect(agoraEl().querySelector('h2').textContent).toBe('Camila Duarte');
   });
 });
+
+describe('Meta do professor: estados da leitura e o último contato', () => {
+  it('carregando e erro de leitura não aparecem como "Tudo feito"', async () => {
+    await montar({ estados: [], carregando: true });
+    expect(document.body.textContent).toContain('Carregando os faltosos');
+    expect(document.body.textContent).not.toContain('Tudo feito');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar({ estados: [], erroLeitura: true });
+    expect(document.querySelector('[role="alert"]').textContent).toContain('Não deu para ler os faltosos');
+    expect(document.body.textContent).not.toContain('Tudo feito');
+  });
+
+  it('o vazio diz de onde vem a próxima lista', async () => {
+    await montar({ estados: [], ultimaContaCatraca: '2026-11-27' });
+    expect(document.body.textContent).toContain('A catraca conta os faltosos todo dia de manhã.');
+    expect(document.body.textContent).not.toContain('importação de segunda');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar({ estados: [], ultimaImportacao: null });
+    expect(document.body.textContent).toContain('A lista aparece depois da primeira importação.');
+  });
+
+  it('o Agora mostra o contato do marco anterior do mesmo período', async () => {
+    const feita = { marco: 7, urgente: false, status: 'feita', inicioFalta: '2026-10-14', criadaEm: '2026-10-21', feitaEm: new Date('2026-11-24T13:00:00Z'), feitaPorNome: 'Heloísa', canal: 'ligacao', resultado: 'vai_voltar' };
+    await montar({ estados: [est('a', '2026-10-14', { urgente: true, contratoTerminaEm: '2026-12-10', ultimaFeita: feita })] });
+    expect(agoraEl().textContent).toContain('Ligação em 24/11, por Heloísa: vai voltar');
+    expect(agoraEl().textContent).not.toContain('Nenhum contato de falta');
+  });
+
+  it('sem o cadastro do aluno lido, o Registrar contato não abre', async () => {
+    await montar({ leadsById: new Map() });
+    const b = botao('Registrar contato');
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    await clicar(b);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('sem o cadastro dos alunos, avisa', async () => {
+    await montar({ erroLeads: true });
+    expect(document.body.textContent).toContain('Não deu para ler o cadastro dos alunos');
+  });
+
+  it('o balão explica quando a tarefa mudou com a janela aberta', async () => {
+    const err = Object.assign(new Error('mudou'), { code: 'tarefa-mudou' });
+    await montar({ onRegistrar: vi.fn(() => Promise.reject(err)) });
+    await clicar(botao('Registrar contato'));
+    const radio = [...document.querySelectorAll('[role="radio"]')].find((r) => /Vai voltar/.test(r.textContent));
+    await clicar(radio);
+    await clicar([...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Registrar contato'));
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('A situação deste aluno mudou com a janela aberta');
+  });
+});
+
+describe('Meta do professor: a fila Depois não vira lista sem fim', () => {
+  it('mostra 7 e "Mostrar as outras N"; abre e fecha', async () => {
+    const muitos = Array.from({ length: 12 }, (_, i) => est(`x${i}`, `2026-10-${String(10 + i).padStart(2, '0')}`));
+    const leadsById = new Map(muitos.map((e, i) => [e.id, { id: e.id, name: `Aluno ${String(i).padStart(2, '0')}`, whatsapp: '51999990000' }]));
+    await montar({ estados: muitos, leadsById });
+    const fila = () => document.querySelector('section[aria-label="Depois"]');
+    // 12 pendentes: 1 no Agora e 11 na fila, 7 à vista.
+    expect(fila().querySelectorAll('button.group')).toHaveLength(7);
+    expect(fila().textContent).toContain('11');
+    await clicar(botao('Mostrar as outras 4'));
+    expect(fila().querySelectorAll('button.group')).toHaveLength(11);
+    await clicar(botao('Mostrar menos'));
+    expect(fila().querySelectorAll('button.group')).toHaveLength(7);
+  });
+});

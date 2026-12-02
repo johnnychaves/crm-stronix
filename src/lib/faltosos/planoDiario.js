@@ -9,7 +9,7 @@
 // o tarefaMedio), abre o estado `risco` no mesmo documento dos faltosos. Faltoso
 // e risco nunca valem juntos, e o faltoso tem precedência.
 // Spec: docs/superpowers/specs/2026-12-01-risco-de-abandono-design.md.
-import { STATUS, TAREFA, tarefaDoPeriodo, tarefaParaFalta, fecharComoVolta, fecharComoEncerrado, iguais } from './planoImportacao.js';
+import { STATUS, TAREFA, tarefaDoPeriodo, tarefaParaFalta, fecharComoVolta, fecharComoEncerrado, iguais, comUltimaFeita } from './planoImportacao.js';
 import { JANELA_DA_PRIMEIRA_IMPORTACAO, marcoAtravessado, marcoAlcancado } from './marcos.js';
 import { situacaoDoContrato, urgenteDe } from './urgente.js';
 import { normalizarConfigFaltosos } from './configFaltosos.js';
@@ -29,12 +29,15 @@ const tarefaDeRisco = (hojeDia, importacaoId) => ({
 const CHAVES_DO_RISCO = ['nivel', 'tipo', 'antes', 'agora', 'queda'];
 const essencial = (r) => (r ? Object.fromEntries(CHAVES_DO_RISCO.map((k) => [k, r[k] ?? null])) : null);
 // Histerese: tarefa de risco nova só 14 dias depois da última que foi aberta,
-// feita ou fechada. O estado guarda o dia em ultimoRiscoEm (aberta ou fechada
-// pela conta); o feitaEm é o do professor.
+// feita ou fechada, e 14 dias depois da volta de uma falta (as semanas da falta
+// fariam a queda de quem acabou de voltar). O estado guarda o dia em
+// ultimoRiscoEm (aberta ou fechada pela conta); o feitaEm é o do professor.
 const HISTERESE_DIAS = 14;
 const ultimoRiscoDe = (doc) => maiorDia(
   doc?.ultimoRiscoEm,
   doc?.tarefa?.tipo === TIPO_RISCO ? maiorDia(doc.tarefa.criadaEm, diaEmBrasilia(doc.tarefa.feitaEm)) : null,
+  doc?.voltouEm,
+  doc?.voltouEntre?.ate,
 );
 
 const primeiroDepois = (dias, dia) => (Array.isArray(dias) ? dias : []).filter((d) => diaValido(d) && d > dia).sort()[0] || null;
@@ -208,6 +211,7 @@ export function planejarDia({
       fonte: atual?.fonte ?? null,
       atualizadoNaContaDe: atual?.atualizadoNaContaDe ?? null,
     };
+    novo = comUltimaFeita(atual, novo);
     if (novo && !iguais({ ...novo, ...carimbos }, atual)) {
       saida.push({ leadId, doc: { ...novo, ...carimbos, fonte: 'catraca', atualizadoNaContaDe: hojeDia } });
     }

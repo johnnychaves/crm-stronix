@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   pendentesDe, pendentesDeRisco, ehPendente, ehPendenteDeRisco, feitosDaSemana, inicioDosFeitos, gruposDaSemana, diasSemVir, motivoDe, fraseDe, resultadoTexto,
-  RESULTADOS, CANAIS,
+  RESULTADOS, CANAIS, ultimoContatoDe,
 } from '../faltosos/metaProfessor.js';
 
 const HOJE = '2026-11-27';
@@ -150,5 +150,27 @@ describe('grupos e textos', () => {
     expect(CANAIS.map((c) => c.id)).toEqual(['whatsapp', 'ligacao', 'pessoalmente']);
     expect(resultadoTexto('quer_cancelar')).toBe('Quer cancelar');
     expect(resultadoTexto(null)).toBe('');
+  });
+});
+
+describe('a tarefa feita que deu lugar a outra (ultimaFeita)', () => {
+  const feita7 = { marco: 7, urgente: false, status: 'feita', inicioFalta: '2026-11-06', criadaEm: '2026-11-13', feitaEm: ts('2026-11-24T10:00:00Z'), feitaPorNome: 'Heloísa', canal: 'whatsapp', resultado: 'vai_voltar' };
+
+  it('conta em Feitos nesta semana, com a tarefa feita no lugar da atual e chave única', () => {
+    const d = est('a', { ultimaFeita: feita7 });
+    const feitos = feitosDaSemana([d], ts('2026-11-23T03:00:00Z'));
+    expect(feitos).toHaveLength(1);
+    expect(feitos[0]).toMatchObject({ id: 'a', tarefa: feita7 });
+    // As duas feitas na semana (a anterior e a atual) contam as duas.
+    const duas = feitosDaSemana([{ ...d, tarefa: { ...d.tarefa, status: 'feita', feitaEm: ts('2026-11-25T10:00:00Z') } }], ts('2026-11-23T03:00:00Z'));
+    expect(duas.map((x) => x.tarefa.marco)).toEqual([14, 7]);
+    expect(new Set(duas.map((x) => x.chaveFeito)).size).toBe(2);
+  });
+
+  it('o último contato do período é o da feita anterior; de outro período ou de outro tipo, não', () => {
+    expect(ultimoContatoDe(est('a'))).toBeNull();
+    expect(ultimoContatoDe(est('a', { ultimaFeita: feita7 }))).toEqual(feita7);
+    expect(ultimoContatoDe(est('a', { ultimaFeita: { ...feita7, inicioFalta: '2026-09-01' } }))).toBeNull();
+    expect(ultimoContatoDe(est('a', { ultimaFeita: { ...feita7, tipo: 'risco' } }))).toBeNull();
   });
 });

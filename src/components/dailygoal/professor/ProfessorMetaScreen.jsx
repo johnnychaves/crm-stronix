@@ -6,6 +6,7 @@ import { cn } from '../../../lib/utils.js';
 import { hojeEmBrasilia, ddmm, diaEmBrasilia } from '../../../lib/faltosos/dias.js';
 import {
   pendentesDe, pendentesDeRisco, feitosDaSemana, inicioDosFeitos, gruposDaSemana, resultadoTexto, motivoDe, motivoDeRisco, ehPendenteDeRisco,
+  ultimoContatoDe,
 } from '../../../lib/faltosos/metaProfessor.js';
 import { AgoraFalta } from './AgoraFalta.jsx';
 import { FilaFaltosos } from './FilaFaltosos.jsx';
@@ -20,6 +21,7 @@ const dataDe = (v) => (v?.toDate ? v.toDate() : v);
 export function ProfessorMetaScreen({
   now, live, saudacao, nomeVisto, gestorVendo, professorLigado, ultimaImportacao, ultimaContaCatraca = null, marcos,
   estados, leadsById, aulas, onRegistrar, onJaVoltou, zapOn = false, seletor = null,
+  carregando = false, erroLeitura = false, erroLeads = false,
 }) {
   const hojeDia = hojeEmBrasilia(now);
   const [pulados, setPulados] = useState([]);
@@ -67,9 +69,16 @@ export function ProfessorMetaScreen({
     : ultimaImportacao?.dataFaltantes
     ? `Faltosos da semana, da importação de ${diaDaSemana(ultimaImportacao.dataFaltantes)}, ${ddmm(ultimaImportacao.dataFaltantes)}.`
     : 'Sua lista de faltosos aparece aqui depois da primeira importação.';
-  const ultimoContato = (d) => (d.tarefa?.canal
-    ? { canal: d.tarefa.canal, resultado: d.tarefa.resultado, por: d.tarefa.feitaPorNome, dia: ddmm(diaEmBrasilia(dataDe(d.tarefa.feitaEm))) }
-    : null);
+  const ultimoContato = (d) => {
+    const t = ultimoContatoDe(d);
+    return t ? { canal: t.canal, resultado: t.resultado, por: t.feitaPorNome, dia: ddmm(diaEmBrasilia(dataDe(t.feitaEm))) } : null;
+  };
+  // O vazio da aba Faltosos diz de onde vem a próxima lista.
+  const vazio = ultimaContaCatraca
+    ? { titulo: 'Ninguém para chamar agora', texto: 'A catraca conta os faltosos todo dia de manhã.' }
+    : ultimaImportacao?.dataFaltantes
+    ? { titulo: 'Tudo feito nesta semana', texto: 'A próxima lista chega com a importação de segunda.' }
+    : { titulo: 'Nenhum faltoso ainda', texto: 'A lista aparece depois da primeira importação.' };
 
   return (
     <div className="flex flex-col gap-4">
@@ -92,7 +101,7 @@ export function ProfessorMetaScreen({
             <div className="grid min-w-[200px] grid-cols-[auto_auto] items-baseline gap-x-2.5 gap-y-0.5">
               <b className="num font-display text-[22px] font-bold">{feitos.length} de {total}</b>
               <span className="text-[13px] text-muted-foreground">contatos feitos</span>
-              <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted"><i className="block h-full rounded-full bg-emerald-500" style={{ width: `${(feitos.length / total) * 100}%` }} /></span>
+              <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted"><i className="block h-full rounded-full bg-emerald-500 transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${(feitos.length / total) * 100}%` }} /></span>
             </div>
           )}
           {seletor && <div className="flex-none">{seletor}</div>}
@@ -107,7 +116,19 @@ export function ProfessorMetaScreen({
             onChange={trocarAba}
           >
             <TabsContent value={foco} tabIndex={-1} className="mt-4">
-              {agora ? (
+              {erroLeads && (
+                <p role="alert" className="mb-3 rounded-xl bg-rose-50 px-4 py-2.5 text-[13px] text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">Não deu para ler o cadastro dos alunos. Recarregue a página.</p>
+              )}
+              {erroLeitura ? (
+                <section role="alert" className="rounded-[18px] bg-card px-6 py-8">
+                  <h2 className="font-display text-[20px] font-bold">Não deu para ler os faltosos</h2>
+                  <p className="text-[13px] text-muted-foreground">Recarregue a página. Se continuar, fale com o gestor.</p>
+                </section>
+              ) : carregando ? (
+                <section aria-busy="true" className="rounded-[18px] bg-card px-6 py-8">
+                  <p className="text-[13px] text-muted-foreground">Carregando os faltosos…</p>
+                </section>
+              ) : agora ? (
                 <AgoraFalta
                   key={troca?.n || 0}
                   ref={agoraRef}
@@ -129,11 +150,11 @@ export function ProfessorMetaScreen({
                 </section>
               ) : (
                 <section className="rounded-[18px] bg-card px-6 py-8">
-                  <h2 className="font-display text-[20px] font-bold">Tudo feito nesta semana</h2>
-                  <p className="text-[13px] text-muted-foreground">A próxima lista chega com a importação de segunda.</p>
+                  <h2 className="font-display text-[20px] font-bold">{vazio.titulo}</h2>
+                  <p className="text-[13px] text-muted-foreground">{vazio.texto}</p>
                 </section>
               )}
-              <FilaFaltosos itens={fila} leadsById={leadsById} hojeDia={hojeDia} onPick={(id) => trocar(id)} voltouId={troca?.saiu} />
+              <FilaFaltosos key={foco} itens={fila} leadsById={leadsById} hojeDia={hojeDia} onPick={(id) => trocar(id)} voltouId={troca?.saiu} />
             </TabsContent>
           </FocoBar>
           <aside aria-label="Painel do dia" className="flex flex-col gap-4">
@@ -156,7 +177,7 @@ export function ProfessorMetaScreen({
                 items={feitos}
                 empty="Nenhum ainda."
                 renderItem={(d) => (
-                  <div key={d.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 text-[13px]">
+                  <div key={d.chaveFeito} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 text-[13px]">
                     <Avatar name={nomeDe(d.id)} size={26} photoUrl={leadsById.get(d.id)?.photoUrl} />
                     <span className="truncate">{nomeDe(d.id)}</span>
                     <span className={cn('text-[12px] font-semibold', COR_RESULTADO[d.tarefa.resultado] || 'text-muted-foreground')}>{d.tarefa.status === 'voltou' ? 'Já voltou' : resultadoTexto(d.tarefa.resultado)}</span>
