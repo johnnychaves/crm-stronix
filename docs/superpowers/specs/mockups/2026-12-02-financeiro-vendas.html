@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Financeiro, aba Vendas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Aba Vendas da tela Financeiro (02/12/2026): contratos e avulsas pela data da venda,
+   com atalhos de período. Três desenhos. Nomes e valores inventados. */
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:86ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:18px 22px}
+.head h1{font:700 24px/1.1 'Space Grotesk',sans-serif}
+.head p{font-size:13px;color:var(--muted);margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.pill.on{border-color:var(--ink);background:var(--ink);color:#fff}
+.nums{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:14px}
+.nums small{display:block;font-size:12.5px;color:var(--muted)}
+.nums b{display:block;font:700 26px/1.15 'Space Grotesk',sans-serif;margin-top:4px;font-variant-numeric:tabular-nums}
+.nums em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.tabs{display:flex;gap:24px;margin-top:18px;border-bottom:1px solid var(--line)}
+.tab{padding:11px 2px;font-size:14.5px;font-weight:600;color:var(--ink2);border-bottom:3px solid transparent}
+.tab.on{color:var(--ink);border-bottom-color:var(--blue)}
+.tab i{font-style:normal;font-size:12px;color:var(--muted);margin-left:5px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0 0}
+.bar .grow{flex:1}
+.lista{width:100%;border-collapse:collapse;font-size:13.5px}
+.lista th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--rule)}
+.lista td{padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.lista td.v,.lista th.v{text-align:right;font-variant-numeric:tabular-nums}
+.lista td.v{font-weight:600}
+.lista tr.canc td{color:var(--muted)}
+.lista tr.canc td.v{text-decoration:line-through}
+.who{display:flex;align-items:center;gap:10px}
+.av{width:32px;height:32px;border-radius:50%;background:var(--blue50);color:var(--blue700);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.who b{display:block;font-weight:600}.who small{display:block;font-size:12px;color:var(--muted)}
+.tp{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--c) 12%,#fff);color:color-mix(in srgb,var(--c) 75%,#000)}
+.tp::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.t-nova{--c:#2B59FF}.t-ren{--c:#059669}.t-up{--c:#7C3AED}.t-ret{--c:#D97706}.t-av{--c:#64748B}
+.grp{font:700 13px/1 'Space Grotesk',sans-serif;color:var(--ink2);padding:16px 12px 8px;display:flex;justify-content:space-between}
+.grp span{font-family:Geist;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.stack{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--rule);margin:14px 0 10px}
+.stack i{display:block;height:100%;background:var(--c)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--ink2)}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.leg span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.leg b{font-variant-numeric:tabular-nums}
+.side{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px}
+.box{padding:18px 20px}
+.box h3{font:700 15px/1.2 'Space Grotesk',sans-serif;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--rule);font-size:13.5px}
+.row:last-child{border-bottom:0}
+.row b{font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:999px;background:var(--rule);margin-top:5px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--blue)}
+.cons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.con{padding:18px 20px}
+.con .top{display:flex;align-items:center;gap:10px}
+.con .top b{font:700 15px/1.2 'Space Grotesk',sans-serif}
+.con .val{font:700 24px/1.1 'Space Grotesk',sans-serif;margin:12px 0 2px;font-variant-numeric:tabular-nums}
+.con .sub{font-size:12.5px;color:var(--muted)}
+.mini{margin-top:12px;border-top:1px solid var(--rule)}
+.mini div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.mini div:last-child{border-bottom:0}
+.mini span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini b{font-variant-numeric:tabular-nums}
+.nota{font-size:12.5px;color:var(--muted);margin-top:10px}
+@media (max-width:900px){.side,.cons{grid-template-columns:1fr}.nums{grid-template-columns:1fr}}
+</style></head>
+<body><div class="page" style="max-width:1180px;margin:0 auto;padding:24px 16px 60px">
+<div class="vers" role="group" aria-label="Desenho"><span>Desenho:</span>
+<button data-v="A" aria-pressed="true">A · Lista por dia</button>
+<button data-v="B" aria-pressed="false">B · Lista e resumo ao lado</button>
+<button data-v="C" aria-pressed="false">C · Por consultor</button></div>
+<p class="expl" id="expl"></p>
+<div class="card head"><div><h1>Financeiro</h1><p>Quem deve, o que vence, o que entrou e o que foi vendido.</p></div>
+<div style="display:flex;gap:8px"><span class="pill">Consultor <b>Equipe toda</b></span><button class="btn pri">+ Nova cobrança</button></div></div>
+<div class="tabs"><a class="tab" href="#">Cobrar<i>1</i></a><a class="tab" href="#">A receber</a><a class="tab" href="#">Caixa do dia</a><a class="tab on" href="#">Vendas</a></div>
+<div id="corpo"></div>
+</div>
+<script>
+const brl = (c) => 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+const TIPOS = { nova: ['Matrícula nova', 't-nova'], ren: ['Renovação', 't-ren'], up: ['Upgrade', 't-up'], ret: ['Retorno', 't-ret'], av: ['Avulsa', 't-av'] };
+// [dia, rótulo do dia, cliente, tipo, plano ou descrição, quem vendeu, centavos, pagamento, cancelada depois]
+const V = [
+  ['02/12', 'Terça, 02/12', 'Mariana Souza', 'nova', 'Clube+ Start', 'Ana Júlia', 130798, '10x no cartão'],
+  ['02/12', 'Terça, 02/12', 'Pedro Lima', 'ren', 'Clube+ Flow', 'Hosiel', 298800, 'à vista no Pix'],
+  ['02/12', 'Terça, 02/12', 'Carla Dias', 'av', 'Reavaliação física', 'Hosiel', 6900, 'paga'],
+  ['01/12', 'Segunda, 01/12', 'Rafael Costa', 'up', 'Clube+ Move', 'Ana Júlia', 238800, '12x no cartão'],
+  ['01/12', 'Segunda, 01/12', 'Bianca Rocha', 'ret', 'Flex Musculação', 'Fiama', 19900, 'à vista no débito'],
+  ['01/12', 'Segunda, 01/12', 'Lucas Melo', 'nova', 'Clube+ Start', 'Fiama', 130798, '10x no cartão', true],
+  ['01/12', 'Segunda, 01/12', 'Júlia Prado', 'av', 'Camiseta STRONIX', 'Ana Júlia', 7900, 'em aberto'],
+];
+const vivas = V.filter((v) => !v[8]);
+const soma = (l) => l.reduce((s, v) => s + v[6], 0);
+const total = soma(vivas);
+const porTipo = Object.keys(TIPOS).map((k) => [k, soma(vivas.filter((v) => v[3] === k)), vivas.filter((v) => v[3] === k).length]);
+const nums = `<div class="nums"><div><small>Vendido no período</small><b>${brl(total)}</b><em>${vivas.length} vendas, sem a cancelada</em></div>
+<div><small>Contratos</small><b>${brl(soma(vivas.filter((v) => v[3] !== 'av')))}</b><em>${vivas.filter((v) => v[3] !== 'av').length} vendas de plano</em></div>
+<div><small>Avulsas</small><b>${brl(soma(vivas.filter((v) => v[3] === 'av')))}</b><em>${vivas.filter((v) => v[3] === 'av').length} cobranças lançadas</em></div></div>`;
+const periodo = `<div class="bar"><span class="pill">Período <b>Esta semana, 01/12 a 07/12</b> ▾</span><span class="grow"></span><span class="btn">Exportar</span></div>`;
+const stack = `<div class="stack">${porTipo.filter((t) => t[1]).map(([k, v]) => `<i class="${TIPOS[k][1]}" style="width:${(v / total) * 100}%"></i>`).join('')}</div>
+<div class="leg">${porTipo.filter((t) => t[2]).map(([k, v, n]) => `<span class="${TIPOS[k][1]}">${TIPOS[k][0]} <b>${brl(v)}</b> · ${n}</span>`).join('')}</div>`;
+const linha = (v, comData) => `<tr class="${v[8] ? 'canc' : ''}"><td><div class="who"><div class="av">${v[2].split(' ').map((p) => p[0]).join('')}</div><div><b>${v[2]}</b><small>${v[4]}</small></div></div></td>
+<td><span class="tp ${TIPOS[v[3]][1]}">${TIPOS[v[3]][0]}</span></td>${comData ? `<td>${v[0]}</td>` : ''}<td>${v[5]}</td><td style="color:var(--muted)">${v[8] ? 'Cancelada depois' : v[7]}</td><td class="v">${brl(v[6])}</td></tr>`;
+const cab = (comData) => `<tr><th>Cliente</th><th>Tipo</th>${comData ? '<th>Dia</th>' : ''}<th>Vendeu</th><th>Pagamento</th><th class="v">Valor</th></tr>`;
+const CONS = ['Ana Júlia', 'Hosiel', 'Fiama'];
+const D = {
+  A: () => {
+    const dias = [...new Set(V.map((v) => v[1]))];
+    return nums + periodo + `<div class="card box" style="margin-top:14px"><h3>De onde veio</h3>${stack}</div>
+<div class="card" style="margin-top:14px;padding:4px 8px 8px">${dias.map((d) => {
+      const doDia = V.filter((v) => v[1] === d);
+      return `<div class="grp">${d}<span>${brl(soma(doDia.filter((v) => !v[8])))}</span></div><table class="lista">${cab(false)}${doDia.map((v) => linha(v, false)).join('')}</table>`;
+    }).join('')}</div>
+<p class="nota">A venda cancelada depois continua na lista, riscada, e fica fora do total. Clicar no nome abre a ficha.</p>`;
+  },
+  B: () => nums + `<div class="bar"><span class="pill">Período <b>Esta semana</b> ▾</span>
+${['Todos', 'Matrícula nova', 'Renovação', 'Upgrade', 'Retorno', 'Avulsa'].map((t, i) => `<span class="pill ${i ? '' : 'on'}">${t}</span>`).join('')}<span class="grow"></span><span class="btn">Exportar</span></div>
+<div class="side"><div class="card" style="padding:4px 8px 8px"><table class="lista">${cab(true)}${V.map((v) => linha(v, true)).join('')}</table></div>
+<div style="display:flex;flex-direction:column;gap:14px"><div class="card box"><h3>Por tipo</h3>${porTipo.filter((t) => t[2]).map(([k, v, n]) => `<div class="row"><span class="tp ${TIPOS[k][1]}">${TIPOS[k][0]}</span><span>${n} · <b>${brl(v)}</b></span></div>`).join('')}</div>
+<div class="card box"><h3>Por consultor</h3>${CONS.map((c) => { const s = soma(vivas.filter((v) => v[5] === c)); return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span>${c}</span><b>${brl(s)}</b></div><div class="meter"><i style="width:${(s / total) * 100}%"></i></div></div>`; }).join('')}</div></div></div>
+<p class="nota">As pílulas de tipo filtram a lista e os números. A venda cancelada depois fica riscada e fora do total.</p>`,
+  C: () => nums + periodo + `<div class="card box" style="margin-top:14px"><h3>De onde veio</h3>${stack}</div>
+<div class="cons">${CONS.map((c) => { const dele = V.filter((v) => v[5] === c); const s = soma(dele.filter((v) => !v[8]));
+    return `<div class="card con"><div class="top"><div class="av">${c[0]}</div><b>${c}</b></div><div class="val">${brl(s)}</div><div class="sub">${dele.filter((v) => !v[8]).length} vendas · ${Math.round((s / total) * 100)}% do período</div>
+<div class="mini">${dele.map((v) => `<div style="${v[8] ? 'color:var(--muted);text-decoration:line-through' : ''}"><span>${v[2]} · ${TIPOS[v[3]][0]}</span><b>${brl(v[6])}</b></div>`).join('')}</div></div>`; }).join('')}</div>
+<p class="nota">Um cartão por consultor, com as vendas dele. Clicar numa venda abre a ficha.</p>`,
+};
+const EXPL = {
+  A: 'A · Lista por dia. Três números no topo, a barra de onde veio a venda por tipo e a lista agrupada por dia, como o A receber. É o desenho mais perto das outras abas.',
+  B: 'B · Lista e resumo ao lado. Uma tabela só, com filtro de tipo em pílulas, e ao lado o total por tipo e por consultor, como o caixa fica ao lado da fila no Cobrar.',
+  C: 'C · Por consultor. Depois dos números e da barra por tipo, um cartão por consultor com as vendas dele. Responde primeiro "quem vendeu o quê".',
+};
+function mostra(v) {
+  document.querySelectorAll('.vers button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+  document.getElementById('corpo').innerHTML = D[v]();
+  document.getElementById('expl').textContent = EXPL[v];
+  location.hash = v;
+}
+document.querySelectorAll('.vers button').forEach((b) => { b.onclick = () => mostra(b.dataset.v); });
+mostra((location.hash || '#A').slice(1));
+</script></body></html>
