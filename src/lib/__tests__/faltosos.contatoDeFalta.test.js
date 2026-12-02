@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { montarContato, montarJaVoltou, textoDoContato } from '../faltosos/contatoDeFalta.js';
+import { montarContato, montarJaVoltou, textoDoContato, conferirMesmaTarefa, TAREFA_MUDOU } from '../faltosos/contatoDeFalta.js';
 import { ABSENCE_CONTACT_TYPE } from '../leads.js';
 
 const AGORA = { __serverTime: true };
@@ -67,12 +67,27 @@ describe('tarefa de risco de abandono', () => {
     expect(r.estadoPatch.tarefa).toMatchObject({ tipo: 'risco', status: 'feita', canal: 'whatsapp', resultado: 'vai_voltar' });
   });
 
-  it('o Já voltou fecha como voltou', () => {
-    expect(montarJaVoltou({ estado: risco, quem, agora: AGORA }).tarefa).toMatchObject({ tipo: 'risco', status: 'voltou', feitaPor: 'u6' });
+  it('não tem Já voltou: o aluno em risco nunca saiu', () => {
+    expect(() => montarJaVoltou({ estado: risco, quem, agora: AGORA })).toThrow(/Já voltou/);
   });
 
   it('recusa a tarefa de risco já feita', () => {
     const feita = { ...risco, tarefa: { ...risco.tarefa, status: 'feita' } };
     expect(() => montarJaVoltou({ estado: feita, quem, agora: AGORA })).toThrow();
+  });
+});
+
+describe('conferirMesmaTarefa: a gravação para quando a tarefa mudou com a janela aberta', () => {
+  it('a mesma tarefa passa', () => {
+    expect(() => conferirMesmaTarefa(estado, { ...estado, urgente: true })).not.toThrow();
+  });
+
+  it('marco trocado, risco virado falta, tarefa já fechada ou estado sumido param com o código', () => {
+    const marco = { ...estado, tarefa: { ...estado.tarefa, marco: 60 } };
+    const falta = { ...estado, tarefa: { ...estado.tarefa, tipo: 'risco' } };
+    const feita = { ...estado, tarefa: { ...estado.tarefa, status: 'feita' } };
+    for (const atual of [marco, falta, feita, null]) {
+      expect(() => conferirMesmaTarefa(estado, atual)).toThrow(expect.objectContaining({ code: TAREFA_MUDOU }));
+    }
   });
 });

@@ -145,6 +145,18 @@ const fecharTarefa = (tarefa, status) => (tarefa?.status === TAREFA.PENDENTE ? {
 // falta toma o lugar dela, e o marco dela não sobe.
 export const tarefaParaFalta = (tarefa) => (tarefa?.tipo === 'risco' ? fecharTarefa(tarefa, TAREFA.ENCERRADA) : (tarefa ?? null));
 
+// A tarefa que o professor fechou (tem feitaEm) e que deu lugar a outra (o
+// marco seguinte, a falta depois do risco, o risco depois da falta) fica em
+// `ultimaFeita`. Sem isso, o contato some de "Feitos nesta semana" e do último
+// contato do período assim que a tarefa troca.
+const mesmaTarefa = (a, b) => Boolean(a && b) && (a.tipo ?? null) === (b.tipo ?? null)
+  && a.inicioFalta === b.inicioFalta && a.criadaEm === b.criadaEm;
+export function comUltimaFeita(atual, novo) {
+  const antes = atual?.tarefa;
+  if (!novo || !antes?.feitaEm || mesmaTarefa(antes, novo.tarefa)) return novo;
+  return { ...novo, ultimaFeita: antes };
+}
+
 export function fecharComoVolta(atual, { voltouEm, voltouEntre }, ultimaPresenca, importacaoId) {
   return {
     ...atual,
@@ -639,6 +651,7 @@ export function planejarImportacao({
       }
     }
 
+    if (novo) novo = comUltimaFeita(atual, novo);
     if (novo) finais.set(leadId, novo);
     if (novo && !iguais(novo, atual)) estados.push({ leadId, doc: novo });
   }

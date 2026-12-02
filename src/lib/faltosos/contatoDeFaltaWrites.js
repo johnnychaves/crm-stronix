@@ -1,27 +1,41 @@
-// Grava o contato de falta e o "Já voltou" num lote só: a interação e a tarefa
-// do aluno, ou nada. Não toca o lead (decisão P1 do plano do 2B).
+// Grava o contato de falta e o "Já voltou" numa transação: relê o estado do
+// aluno, confere que a tarefa é a que a pessoa viu (conferirMesmaTarefa) e
+// grava a interação e a tarefa juntas, ou nada. Não toca o lead (decisão P1 do
+// plano do 2B). O que se grava sai do estado relido, então uma janela aberta há
+// tempo nunca põe de volta uma tarefa velha (a regra do gestor não trava isso).
 //
 // shortcut: a importação da Next Fit relê os estados do servidor e grava cada um
 // inteiro, sem merge; um contato gravado entre a leitura dela e o fim do lote
 // dela se perde no estado (a interação fica). Aceito por ser uma janela de
 // segundos por semana; se acontecer, trocar a gravação da importação por
 // transação.
-import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, FALTOSOS_PATH, INTERACTIONS_PATH } from '../firebase.js';
-import { montarContato, montarJaVoltou } from './contatoDeFalta.js';
+import { conferirMesmaTarefa, montarContato, montarJaVoltou } from './contatoDeFalta.js';
 
 const col = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 
-export async function registrarContatoDeFalta(db, { lead, estado, quem, canal, resultado, observacao }) {
-  const { interacao, estadoPatch } = montarContato({ lead, estado, quem, canal, resultado, observacao, agora: serverTimestamp() });
-  const batch = writeBatch(db);
-  batch.set(doc(col(db, INTERACTIONS_PATH)), interacao);
-  batch.update(doc(col(db, FALTOSOS_PATH), estado.leadId || estado.id), estadoPatch);
-  await batch.commit();
+async function comEstadoAtual(db, estado, gravar) {
+  const ref = doc(col(db, FALTOSOS_PATH), estado.leadId || estado.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const atual = snap.exists() ? { id: snap.id, leadId: snap.id, ...snap.data() } : null;
+    conferirMesmaTarefa(estado, atual);
+    gravar(tx, ref, atual);
+  });
 }
 
-export async function marcarJaVoltou(db, { estado, quem }) {
-  const batch = writeBatch(db);
-  batch.update(doc(col(db, FALTOSOS_PATH), estado.leadId || estado.id), montarJaVoltou({ estado, quem, agora: serverTimestamp() }));
-  await batch.commit();
+export function registrarContatoDeFalta(db, { lead, estado, quem, canal, resultado, observacao }) {
+  const interacaoRef = doc(col(db, INTERACTIONS_PATH));
+  return comEstadoAtual(db, estado, (tx, ref, atual) => {
+    const { interacao, estadoPatch } = montarContato({ lead, estado: atual, quem, canal, resultado, observacao, agora: serverTimestamp() });
+    tx.set(interacaoRef, interacao);
+    tx.update(ref, estadoPatch);
+  });
+}
+
+export function marcarJaVoltou(db, { estado, quem }) {
+  return comEstadoAtual(db, estado, (tx, ref, atual) => {
+    tx.update(ref, montarJaVoltou({ estado: atual, quem, agora: serverTimestamp() }));
+  });
 }

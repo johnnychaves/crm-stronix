@@ -54,13 +54,25 @@ export function pendentesDe(docs, hojeDia, nomeDe = () => '') {
 }
 
 // Feitos desde a última importação, o mais recente primeiro. "Voltou" pela
-// importação não tem feitaEm e não conta: ninguém fez o contato.
+// importação não tem feitaEm e não conta: ninguém fez o contato. Conta também a
+// tarefa feita que já deu lugar a outra (ultimaFeita, planoImportacao.js); cada
+// item é o estado com a tarefa feita no lugar da atual, e `chaveFeito` é único.
 export function feitosDaSemana(docs, desde) {
   const inicio = ms(desde);
   if (inicio == null) return [];
+  const feita = (t) => [TAREFA.FEITA, TAREFA.VOLTOU].includes(t?.status) && (ms(t.feitaEm) ?? -1) >= inicio;
   return (docs || [])
-    .filter((d) => [TAREFA.FEITA, TAREFA.VOLTOU].includes(d?.tarefa?.status) && (ms(d.tarefa.feitaEm) ?? -1) >= inicio)
+    .flatMap((d) => [d?.tarefa, d?.ultimaFeita].filter(feita).map((t) => ({ ...d, tarefa: t, chaveFeito: `${d.id}:${t.criadaEm}:${t.tipo || 'falta'}` })))
     .sort((a, b) => ms(b.tarefa.feitaEm) - ms(a.tarefa.feitaEm));
+}
+
+// O último contato registrado neste período da tarefa: a tarefa atual, se já
+// tem contato, ou a feita que deu lugar a ela no mesmo período (o marco 7 de
+// quem agora está no 14). null sem contato.
+export function ultimoContatoDe(d) {
+  const tipo = d?.tarefa?.tipo ?? null;
+  return [d?.tarefa, d?.ultimaFeita]
+    .find((t) => t?.canal && (t.tipo ?? null) === tipo && t.inicioFalta === d.tarefa.inicioFalta) || null;
 }
 
 // De quando contam os feitos: no modo catraca (a configuração tem o

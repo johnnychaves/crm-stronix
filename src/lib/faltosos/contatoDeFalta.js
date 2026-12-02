@@ -56,5 +56,24 @@ export function montarContato({ lead, estado, quem, canal, resultado, observacao
 
 export function montarJaVoltou({ estado, quem, agora }) {
   conferirPendente(estado);
+  // O aluno em risco nunca saiu: "Já voltou" fecharia a tarefa sem contato.
+  if (ehPendenteDeRisco(estado)) throw new Error('A tarefa de risco não tem "Já voltou".');
   return { tarefa: fechar(estado, quem, agora, TAREFA.VOLTOU, null, null) };
+}
+
+// O que identifica a tarefa que a pessoa viu na tela. A gravação relê o estado
+// no servidor e para quando a tarefa de lá é outra: a conta diária trocou o
+// marco ou abriu a falta no lugar do risco, a catraca fechou a falta, ou outra
+// pessoa registrou o contato com a janela aberta.
+export const TAREFA_MUDOU = 'tarefa-mudou';
+const chaveDaTarefa = (estado) => {
+  const t = estado?.tarefa || {};
+  return [t.tipo || 'falta', t.inicioFalta, t.criadaEm, t.marco ?? '', t.urgente ? 1 : 0, t.status].join('|');
+};
+export function conferirMesmaTarefa(vista, atual) {
+  if (!atual || chaveDaTarefa(vista) !== chaveDaTarefa(atual)) {
+    const err = new Error('A tarefa deste aluno mudou.');
+    err.code = TAREFA_MUDOU;
+    throw err;
+  }
 }

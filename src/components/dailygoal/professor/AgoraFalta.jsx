@@ -81,7 +81,8 @@ export const AgoraFalta = forwardRef(function AgoraFalta({ estado, lead, hojeDia
               onStronizap={zapOn ? () => window.open(stronizapHref(contato.phone), '_blank', 'noopener,noreferrer') : null}
             />
           )}
-          <button type="button" onClick={onRegistrar} className="inline-flex h-9 items-center rounded-full bg-brand-600 px-4 text-[13px] font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background">Registrar contato</button>
+          {/* Sem o cadastro lido, o contato sairia sem o dono do lead. */}
+          <button type="button" onClick={lead ? onRegistrar : undefined} aria-disabled={!lead || undefined} title={lead ? undefined : 'Carregando o cadastro do aluno'} className="inline-flex h-9 items-center rounded-full bg-brand-600 px-4 text-[13px] font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-brand-600">Registrar contato</button>
           {/* O aluno em risco nunca saiu: "Já voltou" fecharia a tarefa sem contato. */}
           {!emRisco && <button type="button" onClick={onJaVoltou} className={BOTAO}>Já voltou</button>}
         </div>
