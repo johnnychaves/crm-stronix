@@ -33,14 +33,14 @@ const contrato = {
 const lead = { id: 'l1', name: 'Ana Lima', currentContractId: 'k1', currentPlanName: 'Flow', currentContractValue: 2878.8 };
 
 let root = null;
-async function montar({ planos = [flow], contract = contrato, adicionais = catalogo, user = appUser, titulos, titulosCarregando } = {}) {
+async function montar({ planos = [flow], contract = contrato, adicionais = catalogo, user = appUser, titulos, titulosCarregando, titulosErro } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
       h(GeneralConfigContext.Provider, { value: { planos, contratos: [contract], adicionais } },
-        h(ContractEditModal, { lead, appUser: user, db: {}, contract, titulos, titulosCarregando, onClose: () => {}, onDone: () => {} }))));
+        h(ContractEditModal, { lead, appUser: user, db: {}, contract, titulos, titulosCarregando, titulosErro, onClose: () => {}, onDone: () => {} }))));
   });
 }
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 30, 10, 0)); });
@@ -247,6 +247,12 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
     await montar({ titulos: null, titulosCarregando: true });
     expect(botao('Salvar correção').disabled).toBe(true);
     expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain('Carregando as parcelas…');
+  });
+
+  it('com a leitura das parcelas que falhou, o Salvar fica desligado e o rodapé diz que não deu para ler', async () => {
+    await montar({ titulos: null, titulosCarregando: true, titulosErro: true });
+    expect(botao('Salvar correção').disabled).toBe(true);
+    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain('Não deu para ler as parcelas. Recarregue a página.');
   });
 
   it('sem o módulo, o carregamento das parcelas não trava o Salvar', async () => {

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => {}) }));
 const { receberTitulos } = await import('../financeiro/titulosWrites.js');
@@ -131,7 +132,7 @@ describe('Receber títulos: a lista', () => {
     await montar();
     await clicar(caixa('Parcela 4 de 10'));
     expect(status()).toBe('Marque ao menos um título.');
-    expect(receber().disabled).toBe(true);
+    expect(desligado(receber())).toBe(true);
   });
 
   it('título vencido mostra os dias de atraso e o aviso de que não há juros', async () => {
@@ -147,7 +148,7 @@ describe('Receber títulos: as formas de pagamento', () => {
   it('sem forma, o rodapé pede a forma e o botão fica desligado', async () => {
     await montar();
     expect(status()).toBe('Escolha a forma de pagamento.');
-    expect(receber().disabled).toBe(true);
+    expect(desligado(receber())).toBe(true);
     expect(document.body.querySelectorAll('[role="radio"]').length).toBe(6);
   });
 
@@ -241,7 +242,7 @@ describe('Receber títulos: o cartão de outra pessoa', () => {
     expect(campo('CPF do titular').value).toBe('111.111.111-11');
     const aviso = document.getElementById(campo('CPF do titular').getAttribute('aria-describedby'));
     expect(aviso.textContent).toContain('CPF inválido');
-    expect(receber().disabled).toBe(true);
+    expect(desligado(receber())).toBe(true);
     await digitar(campo('CPF do titular'), CPF_OK);
     expect(status()).toBe('Pronto para receber.');
   });
@@ -309,7 +310,7 @@ describe('Receber títulos: data, valor e restante', () => {
     expect(campo('Data do recebimento').value).toBe('2026-11-30');
     await digitar(campo('Data do recebimento'), '2026-12-01');
     expect(status()).toBe('A data do recebimento não pode ser futura.');
-    expect(receber().disabled).toBe(true);
+    expect(desligado(receber())).toBe(true);
   });
 
   it('valor menor mostra o destino de cada título e pede o vencimento do restante', async () => {
@@ -355,7 +356,7 @@ describe('Receber títulos: data, valor e restante', () => {
     expect(valor.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(valor.getAttribute('aria-describedby')).textContent).toBe('O valor recebido passa do total dos títulos marcados.');
     expect(status()).toBe('O valor recebido passa do total dos títulos marcados.');
-    expect(receber().disabled).toBe(true);
+    expect(desligado(receber())).toBe(true);
   });
 
   it('valor igual ao total não pede vencimento nem gera restante', async () => {
@@ -423,7 +424,7 @@ describe('Receber títulos: gravar', () => {
     await forma('Pix ou depósito');
     await clicar(receber());
     expect(document.body.querySelector('[role="alert"]').textContent).toBe('Essa parcela não está mais em aberto.');
-    expect(receber().disabled).toBe(false);
+    expect(desligado(receber())).toBe(false);
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -514,5 +515,24 @@ describe('Receber títulos: ordem, clique duplo e resumo', () => {
     expect(hs.some((t) => t.startsWith('Títulos a receber'))).toBe(true);
     expect(hs.some((t) => t.startsWith('Como o cliente pagou?'))).toBe(true);
     expect(hs.some((t) => t.startsWith('Dados do pagamento'))).toBe(true);
+  });
+});
+
+describe('Receber títulos: a parcela marcada que muda com o pop-up aberto', () => {
+  it('troca o total pelo aviso e trava o Receber, em vez de tirar da seleção em silêncio', async () => {
+    await montar({ marcados: ['t3', 't4'] });
+    await forma('Pix ou depósito');
+    expect(desligado(receber())).toBe(false);
+    // O t3 foi pago em outra aba: a lista ao vivo chega sem ele.
+    await act(async () => {
+      root.render(h(ToastContext.Provider, { value: toast },
+        h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo: T4, titulos: [T4, T5, T6], contrato: { planName: 'Clube+ Flow', parcelasRegra: 10 }, marcados: ['t3', 't4'], agora: AGORA, onClose, onDone })));
+    });
+    expect(corpo()).toContain('Uma parcela marcada mudou. Feche e abra de novo.');
+    expect(corpo()).not.toContain('2 títulos marcados');
+    expect(status()).toBe('Uma parcela marcada mudou. Feche e abra de novo.');
+    expect(desligado(receber())).toBe(true);
+    await clicar(receber());
+    expect(receberTitulos).not.toHaveBeenCalled();
   });
 });

@@ -29,6 +29,7 @@ const ddmmaaaa = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const ddmm = (iso) => (iso ? iso.split('-').reverse().slice(0, 2).join('/') : '');
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const CREDITO = 'Cartão de crédito';
+const MUDOU_MARCADO = 'Uma parcela marcada mudou. Feche e abra de novo.';
 const DEBITO = 'Cartão de débito';
 const ontemDe = (hoje) => {
   const [y, m, d] = hoje.split('-').map(Number);
@@ -117,6 +118,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
 
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
+  // Um título marcado que saiu da lista (pago ou cancelado em outra aba) não
+  // some da seleção em silêncio: o total dá lugar ao aviso e o Receber trava.
+  // Enquanto grava (e depois), a própria gravação tira os títulos da lista.
+  const mudouMarcado = !busy && !fim && sel.some((id) => !lista.some((t) => t.id === id));
   const somaCentavos = marcados.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
   // O acréscimo é pago primeiro e por inteiro (distribuirComAcrescimo). O atraso
   // conta até a data do recebimento, como na gravação, e não até hoje.
@@ -137,7 +142,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const baseParcela = recebidoCentavos > 0 ? recebidoCentavos : somaCentavos;
 
   let falta = '';
-  if (cfgFalta) falta = cfgFalta;
+  if (mudouMarcado) falta = MUDOU_MARCADO;
+  else if (cfgFalta) falta = cfgFalta;
   else if (!marcados.length) falta = 'Marque ao menos um título.';
   else if (!forma) falta = 'Escolha a forma de pagamento.';
   else if (cartao && !bandeira) falta = 'Escolha a bandeira do cartão.';
@@ -250,7 +256,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
               <b className="font-semibold text-foreground">{lead?.name}</b>{contrato?.planName ? ` · ${contrato.planName}` : ''}
             </DialogDescription>
           </div>
-          {!fim && (
+          {!fim && mudouMarcado && (
+            <p className="max-w-[220px] text-right text-[13px] font-medium text-amber-700 dark:text-amber-300">{MUDOU_MARCADO}</p>
+          )}
+          {!fim && !mudouMarcado && (
             <div className="text-right">
               <small className="block text-[12px] text-muted-foreground">{marcados.length === 1 ? '1 título marcado' : `${marcados.length} títulos marcados`}</small>
               <b className="num text-[18px] font-semibold">{brl(somaCentavos)}</b>
@@ -542,8 +551,9 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                 {falta || 'Pronto para receber.'}
               </div>
               <div className="flex items-center gap-2">
-                <Button type="button" variant="ghost" onClick={onClose} disabled={busy} className="focus-visible:anel-foco">Receber depois</Button>
-                <Button type="button" onClick={confirmar} disabled={busy || Boolean(falta)} className="focus-visible:anel-foco">
+                {/* aria-disabled, e não disabled: o foco não cai no body ao gravar nem quando falta algo. */}
+                <Button type="button" variant="ghost" onClick={() => { if (!busy) onClose?.(); }} aria-disabled={busy || undefined} className="focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50">Receber depois</Button>
+                <Button type="button" onClick={confirmar} aria-disabled={busy || Boolean(falta) || undefined} className="focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
                   {busy ? 'Recebendo...' : 'Receber agora'}
                 </Button>
               </div>

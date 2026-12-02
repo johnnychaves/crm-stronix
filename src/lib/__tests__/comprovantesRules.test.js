@@ -113,6 +113,10 @@ const appUser = { id: 'c1', name: 'Bia', authUid: 'u1' };
 const lead = { id: 'l1', name: 'Mariana Souza', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u1' };
 const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
 const pix = (valorCentavos) => ({ valorCentavos, forma: 'Pix', vezesCartao: null, data: '2026-09-05', vencimentoRestante: '2026-09-05' });
+// O Receber recusa data depois de hoje e restante vencendo antes de hoje
+// (travas da main): o relógio fica no dia dos recebimentos dos testes.
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date(Date.UTC(2026, 8, 5, 15)));
 const comprovantes = () => m.writes.filter((w) => w.path.startsWith('artifacts/acad/public/data/stronix_comprovantes/'));
 
 beforeEach(() => { m.store.clear(); m.writes.length = 0; m.seq = 0; m.store.set(T('t1'), { ...entrada }); });
@@ -183,7 +187,7 @@ describe('regra de stronix_comprovantes', () => {
 
   it('a dispensa guarda só o motivo, e a regra confere', async () => {
     await receberTitulo({
-      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), data: '2026-09-15' },
+      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), data: '2026-09-15', vencimentoRestante: null },
       config: { multaPercent: 2, jurosMesPercent: 1 }, cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', agora: new Date(Date.UTC(2026, 8, 15, 15)),
     });
     const [w] = comprovantes();

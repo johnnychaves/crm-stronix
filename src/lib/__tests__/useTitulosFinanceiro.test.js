@@ -103,4 +103,13 @@ describe('soma do que está em aberto', () => {
     expect(result).toEqual({ erro: true });
     erro.mockRestore();
   });
+
+  it('relê quando a assinatura das listas muda, e não a cada render', async () => {
+    agg.fn = vi.fn(async () => ({ data: () => ({ centavos: 100, qtd: 1 }) }));
+    await montar(useTotaisAReceber, { db, active: true, versao: 0, assinatura: 'a' });
+    await renderizar(useTotaisAReceber, { db, active: true, versao: 0, assinatura: 'a' });
+    expect(agg.fn).toHaveBeenCalledTimes(1);
+    await renderizar(useTotaisAReceber, { db, active: true, versao: 0, assinatura: 'b' });
+    expect(agg.fn).toHaveBeenCalledTimes(2);
+  });
 });

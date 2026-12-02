@@ -1119,7 +1119,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // vende, presos ao portão de ociosidade.
   // Com a ficha aberta, e não só com a aba: o aviso "Parcela vencida" do
   // cabeçalho e o cancelamento do contrato também leem os títulos.
-  const titulos = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn });
+  const { titulos, erro: titulosErro } = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn });
   // O estado de falta é lido com a ficha aberta (a faixa e o ponto da aba), e os
   // meses de presença só com a aba aberta.
   const hojeDia = hojeEmBrasilia();
@@ -1957,7 +1957,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Financeiro (Stronix 2.0, quem vende) ----- */}
         {financeiroOn && (
           <TabsContent value="financeiro" className="pt-2">
-            <FinanceiroTab titulos={titulos} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
+            <FinanceiroTab titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
           </TabsContent>
         )}
 
@@ -2045,6 +2045,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           contract={contractById(contractAction.contractId)}
           action={contractAction.action}
           titulos={financeiroOn ? titulos : null}
+          titulosErro={financeiroOn && titulosErro}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />
@@ -2057,6 +2058,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           contract={contractById(editingContractId)}
           titulos={financeiroOn ? titulos : null}
           titulosCarregando={financeiroOn && titulos === null}
+          titulosErro={financeiroOn && titulosErro}
           onClose={() => setEditingContractId(null)}
           onDone={() => setEditingContractId(null)}
         />

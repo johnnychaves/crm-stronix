@@ -16,16 +16,22 @@ export const NAO_COBRE = 'O valor não cobre a multa e os juros.';
 export const FICA_COM_ACRESCIMO = 'Desmarque a parcela que fica em aberto: ela tem multa e juros.';
 export const FALTA_MOTIVO = 'Escreva por que não cobrar a multa e os juros.';
 
+// n / d arredondado, com o meio para cima (n >= 0, d > 0, inteiros).
+const divideArredonda = (n, d) => Math.floor((2 * n + d) / (2 * d));
+
 export function acrescimoDe({ valorCentavos, vencimento, hoje, config }) {
   if (!ISO_RE.test(vencimento || '') || !ISO_RE.test(hoje || '') || vencimento >= hoje) return { dias: 0, multaCentavos: 0, jurosCentavos: 0 };
   const cfg = configFinanceiro(config);
   const dias = Math.round((msDoDia(hoje) - msDoDia(vencimento)) / 86400000);
   if (dias <= cfg.toleranciaDias) return { dias, multaCentavos: 0, jurosCentavos: 0 };
   const v = Number(valorCentavos) || 0;
+  // Conta em inteiros (percentual em centésimos), com o meio centavo para cima:
+  // em ponto flutuante, 6382,5 virava 6382,4999… e perdia o centavo.
+  const centesimos = (p) => Math.round((p || 0) * 100);
   return {
     dias,
-    multaCentavos: Math.round((v * (cfg.multaPercent || 0)) / 100),
-    jurosCentavos: Math.round((v * (cfg.jurosMesPercent || 0) * dias) / 3000),
+    multaCentavos: divideArredonda(v * centesimos(cfg.multaPercent), 10000),
+    jurosCentavos: divideArredonda(v * centesimos(cfg.jurosMesPercent) * dias, 300000),
   };
 }
 

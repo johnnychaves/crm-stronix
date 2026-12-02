@@ -8,7 +8,8 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
-import { janelaAReceber } from '../financeiro/telaFinanceiro.js';
+import { cortarGrupos, janelaAReceber } from '../financeiro/telaFinanceiro.js';
+import { agruparPorVencimento } from '../financeiro/cobranca.js';
 import { AReceberAba } from '../../views/financeiro/AReceberAba.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,12 +30,16 @@ let root = null;
 const onAcao = vi.fn();
 const onPeriodo = vi.fn();
 const onIntervalo = vi.fn();
+// Os grupos vêm cortados da casca (cortarGrupos), como na tela.
+const arvore = (props = {}) => {
+  const titulos = 'titulos' in props ? props.titulos : [a1, a2, a3];
+  const corte = titulos ? cortarGrupos(agruparPorVencimento(titulos, HOJE), props.limite ?? 50) : null;
+  return h(MemoryRouter, null, h(LeadProfileContext.Provider, { value: PERFIL },
+    h(AReceberAba, { janela: janelaAReceber({}, HOJE), onPeriodo, onIntervalo, leadsById, contratosById, appUser: { id: 'c', role: 'consultant' }, onAcao, ...props, titulos, grupos: corte?.grupos ?? null, ocultos: corte?.ocultos ?? 0 })));
+};
 async function montar(props) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  await act(async () => {
-    root.render(h(MemoryRouter, null, h(LeadProfileContext.Provider, { value: PERFIL },
-      h(AReceberAba, { titulos: [a1, a2, a3], hoje: HOJE, janela: janelaAReceber({}, HOJE), onPeriodo, onIntervalo, leadsById, contratosById, appUser: { id: 'c', role: 'consultant' }, onAcao, ...props }))));
-  });
+  await act(async () => { root.render(arvore(props)); });
 }
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
 const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)) || null;
@@ -121,5 +126,37 @@ describe('aba A receber', () => {
     await act(async () => { root.unmount(); });
     await montar({ titulos: null });
     expect(document.body.textContent).toContain('Carregando as parcelas…');
+  });
+
+  it('o Aplicar com as duas datas vazias diz o que falta', async () => {
+    await montar();
+    await clicar(document.body.querySelector('[aria-label="Vence"]'));
+    const status = () => document.body.querySelector('form [role="status"]').textContent;
+    expect(status()).toBe('');
+    await clicar(botao('Aplicar'));
+    expect(status()).toBe('Escolha as duas datas.');
+    expect(onIntervalo).not.toHaveBeenCalled();
+  });
+
+  it('com erro de leitura, diz que não deu para ler em vez de carregar para sempre', async () => {
+    await montar({ titulos: null, erro: true });
+    expect(document.body.textContent).toContain('Não deu para ler as parcelas. Recarregue a página.');
+    expect(document.body.textContent).not.toContain('Carregando as parcelas…');
+  });
+
+  it('mostra 50 parcelas por vez, e o Mostrar mais pede outras e leva o foco à primeira nova', async () => {
+    const muitas = Array.from({ length: 60 }, (_, i) => ({ ...a1, id: `m${i}`, valorCentavos: 10000 - i }));
+    const onMais = vi.fn();
+    await montar({ titulos: muitas, onMais });
+    expect(document.body.querySelectorAll('tbody tr').length).toBe(50);
+    expect(document.body.textContent).toContain('60 parcelas');
+    const mais = botao('Mostrar mais');
+    expect(mais.textContent).toContain('Mostrar mais 10');
+    await clicar(mais);
+    expect(onMais).toHaveBeenCalledTimes(1);
+    await act(async () => { root.render(arvore({ titulos: muitas, onMais, limite: 100 })); });
+    expect(document.body.querySelectorAll('tbody tr').length).toBe(60);
+    expect(botao('Mostrar mais')).toBeNull();
+    expect(document.activeElement).toBe(document.body.querySelector('[data-linha="50"] a'));
   });
 });

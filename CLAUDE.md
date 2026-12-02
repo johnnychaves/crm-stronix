@@ -830,6 +830,19 @@ A venda gera os **títulos** do cliente (`stronix_titulos`), e a ficha ganha a a
   - **Sentry:** o id no caminho vira `/c/<academia>/:comprovanteId` (`sentryScrub.js`), e o `verificar:sentry` planta o id no corpo.
   - **Testes:** `comprovante.test.js`, `comprovantesWrites.test.js`, `comprovantesRules.test.js`, `titulosWrites.test.js`, `comprovanteRoute.test.js`, `api/__tests__/comprovantePublico.test.js` e, em jsdom, `comprovanteScreen.behavior.test.js`, `comprovanteAcoes.behavior.test.js`, `receberComprovante.behavior.test.js` e `verRecebimentoComprovante.behavior.test.js`.
 
+- **Travas do review de 02/12/2026** (o que a regra e a gravação conferem agora):
+  - **Recebimento parcial:** o restante precisa nascer no mesmo lote (`restanteNovo()` na regra), do mesmo título, lead e contrato, com o valor da parcela menos o principal recebido (`recebimento.valorCentavos`; multa e juros ficam fora da conta).
+  - **Desconto:** renegociar para menos ou corrigir o contrato baixando as parcelas em aberto é desconto, e só quem tem `ACTIONS.FIN_CANCELAR` (o gestor, no perfil de fábrica) faz. A gravação recusa com o código `desconto` ("Só o gestor dá desconto na renegociação."), e a tela avisa antes. A regra não soma listas: no SDK isso continua aberto (comentário `shortcut:` na regra).
+  - **"Contrato cancelado":** a parcela só cancela com esse motivo quando o contrato muda para cancelado no mesmo lote.
+  - **Data do recebimento:** nunca depois de hoje (dia de Brasília), e o vencimento do restante é hoje ou depois, conferidos na gravação.
+  - **Desfazer recebimento:** com o restante já renegociado, recusa com o código `restante-renegociado`, porque a parcela reabriria pelo valor cheio e a dívida contaria duas vezes.
+  - **Teto dos juros:** 3 vezes a parcela (`JUROS_TETO_VEZES`, em `config.js`, amarrado à regra por teste). Passou disso, a gravação recusa com "Multa e juros passaram do limite. Fale com o gestor.".
+  - **Cobrança lançada à mão** (`lancarCobranca`): grava `origem: 'cobranca'`, e a regra aceita `origem` em `['nextfit', 'cobranca']`. A comissão por recebimento não conta esse título, e a meta de Receita conta.
+  - **Fixo da comissão por recebimento:** sai do acumulado, então a soma das parcelas pagas fecha no fixo dentro do mês.
+  - **Multa e juros:** a conta é feita em inteiros, com o meio centavo arredondado para cima.
+  - **Leitura das parcelas:** o `useLeadTitulos` devolve `{ titulos, erro }`. Com erro de leitura, a ficha, as ações da tela Financeiro e o cancelamento do contrato dizem que não deu para ler, em vez de tratar a falha como lista vazia.
+  - **Lead ainda não lido:** a tela Financeiro lê o lead antes de abrir uma ação de gravar, para a interação não sair com o dono errado.
+
 ## Financeiro da academia (tela)
 
 O menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor e consultor, que veem a academia inteira. O professor não abre (não está em `PROFESSOR_SCREENS`). Spec em `docs/superpowers/specs/2026-12-01-financeiro-contas-a-receber-design.md`, mockup opção C em `docs/superpowers/specs/mockups/2026-12-01-financeiro-contas-a-receber.html` e plano em `docs/superpowers/plans/2026-12-01-financeiro-02-tela.md`. As janelas (Trocar vencimento, Renegociar e Nova cobrança), as gravações e as regras são do PR 1.

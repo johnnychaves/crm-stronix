@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({
   trocarVencimento: vi.fn(async () => {}),
@@ -80,7 +81,7 @@ describe('Trocar vencimento', () => {
     expect(dialogo().textContent).toContain('Clube+ Flow · Parcela 3 de 10, R$ 273,90');
     expect(dialogo().textContent).toContain('10/11/2026');
     expect(status()).toBe('Escolha o novo vencimento.');
-    expect(botao('Trocar').disabled).toBe(true);
+    expect(desligado(botao('Trocar'))).toBe(true);
     await escrever(campo('Passa a vencer em'), '2026-11-28');
     expect(status()).toBe('O novo vencimento é hoje ou depois.');
     await escrever(campo('Passa a vencer em'), '2026-12-10');
@@ -103,7 +104,7 @@ describe('Trocar vencimento', () => {
     expect(alerta()).toBe('Essa parcela mudou. Feche e abra de novo.');
     expect(dialogo()).not.toBeNull();
     expect(onDone).not.toHaveBeenCalled();
-    expect(botao('Trocar').disabled).toBe(false);
+    expect(desligado(botao('Trocar'))).toBe(false);
   });
 
   it('o vencimento de hoje é a descrição do campo da data nova, sem rótulo solto', async () => {
@@ -133,9 +134,17 @@ describe('Renegociar', () => {
     expect(campo('Novo total').value).toBe('362,64');
   });
 
+  // Desconto é de quem cancela parcela (o gestor, no perfil de fábrica), desde o review de 02/12/2026.
+  it('quem vende não dá desconto: o rodapé avisa antes de gravar', async () => {
+    await abrir();
+    await escrever(campo('Motivo'), 'Ficou desempregado em novembro');
+    await escrever(campo('Novo total'), '200,00');
+    expect(status()).toBe('Só o gestor dá desconto na renegociação.');
+  });
+
   it('pede o motivo, mostra o desconto e grava', async () => {
     const onDone = vi.fn();
-    await abrir({ onDone });
+    await abrir({ onDone, appUser: { id: 'g1', name: 'Gil', role: 'admin' } });
     expect(status()).toBe('Escreva o motivo.');
     await escrever(campo('Motivo'), 'Ficou desempregado em novembro');
     expect(status()).toBe('');
@@ -170,7 +179,7 @@ describe('Renegociar', () => {
   it('sem nenhuma marcada, o botão fica desligado', async () => {
     await abrir({ marcados: [] });
     expect(status()).toBe('Marque ao menos uma parcela.');
-    expect(botao('Renegociar').disabled).toBe(true);
+    expect(desligado(botao('Renegociar'))).toBe(true);
   });
 });
 

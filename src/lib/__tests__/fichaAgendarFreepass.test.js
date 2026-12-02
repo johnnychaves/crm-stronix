@@ -34,7 +34,7 @@ vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => m.
 vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => m.aulas }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
 // A ficha com o Stronix 2.0 lê os títulos do Financeiro ao abrir.
-vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: null, erro: false }) }));
 const logInteractions = vi.fn(async () => []);
 vi.mock('../interactions.js', () => ({ logInteraction: vi.fn(async () => {}), logInteractions: (...a) => logInteractions(...a) }));
 // O registro do agendamento vai no lote (rescheduleRecordWrites): o falso anota
