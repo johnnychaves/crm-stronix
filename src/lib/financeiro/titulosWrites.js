@@ -11,7 +11,7 @@ import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
-import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento } from './titulos.js';
+import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
   parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
   textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
@@ -199,7 +199,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       lead,
       appUser,
       tituloId: titulo.id,
-      text: textoDoEstorno({ rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo, valorCentavos: atual.recebimento?.valorCentavos ?? atual.valorCentavos, motivo }),
+      text: textoDoEstorno({ rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo, valorCentavos: atual.recebimento ? totalRecebidoCentavos(atual.recebimento) : atual.valorCentavos, motivo }),
     }));
   });
 }

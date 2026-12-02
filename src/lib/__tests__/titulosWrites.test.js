@@ -305,6 +305,16 @@ describe('desfazerRecebimento', () => {
     expect(escritasEm('stronix_interactions')[0].data.text).toBe('Recebimento desfeito: Camiseta, R$ 249,00. Motivo: engano.');
   });
 
+  it('com multa e juros, a linha do tempo diz o total que entrou', async () => {
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, config: { multaPercent: 2, jurosMesPercent: 1 },
+      agora: new Date(Date.UTC(2026, 8, 15, 15)), recebimento: pix(25481, { data: '2026-09-15' }),
+    });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Recebimento desfeito: Entrada, R$ 254,81. Motivo: engano.');
+  });
+
   it('recusa o título que não está pago', async () => {
     await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x' })).rejects.toMatchObject({ code: 'nao-pago' });
   });
