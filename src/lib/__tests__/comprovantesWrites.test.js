@@ -35,6 +35,8 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { buscarComprovanteDoTitulo, gerarComprovante } = await import('../financeiro/comprovantesWrites.js');
+const { idDoComprovanteGerado, ID_COMPROVANTE_RE } = await import('../financeiro/comprovante.js');
+const ID_T2 = 't2000000000000000000';
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
 const C = (id) => `artifacts/acad/public/data/stronix_comprovantes/${id}`;
@@ -49,11 +51,34 @@ describe('gerarComprovante', () => {
     m.store.set(T('t2'), pago);
     const c = await gerarComprovante({ db: {}, lead, titulo: { id: 't2' }, plano: 'Clube+ Start' });
     expect(c).toMatchObject({
-      id: 'novo1', codigo: 'REC-20261125-NOVO', leadId: 'l1', contratoId: 'k1', plano: 'Clube+ Start', aluno: 'Mariana Souza',
+      id: ID_T2, codigo: 'REC-20261125-T200', leadId: 'l1', contratoId: 'k1', plano: 'Clube+ Start', aluno: 'Mariana Souza',
       recebidoPorId: 'c9', recebidoPorNome: 'Bia', tituloIds: ['t2'], totalCentavos: 13080, status: 'valido',
     });
-    expect(m.store.get(C('novo1'))).toMatchObject({ status: 'valido', criadoEm: 'SERVIDOR', cancelamento: null });
-    expect('id' in m.store.get(C('novo1'))).toBe(false);
+    expect(m.store.get(C(ID_T2))).toMatchObject({ status: 'valido', criadoEm: 'SERVIDOR', cancelamento: null });
+    expect('id' in m.store.get(C(ID_T2))).toBe(false);
+  });
+
+  it('duas abas não duplicam: o id sai do título, e o segundo Gerar devolve o que já existe', async () => {
+    m.store.set(T('t2'), pago);
+    const a = await gerarComprovante({ db: {}, lead, titulo: { id: 't2' } });
+    const b = await gerarComprovante({ db: {}, lead, titulo: { id: 't2' } });
+    expect(b).toEqual({ ...a, criadoEm: 'SERVIDOR' });
+    expect(m.writes).toHaveLength(1);
+  });
+
+  it('o id gerado tem o formato do link público, também no título importado da Next Fit', () => {
+    expect(idDoComprovanteGerado('AbCdEfGhIjKlMnOpQrSt')).toBe('AbCdEfGhIjKlMnOpQrSt');
+    const nf = idDoComprovanteGerado(`nf-${'a1'.repeat(20)}`);
+    expect(nf).toMatch(ID_COMPROVANTE_RE);
+    expect(nf.startsWith('nfa1a1')).toBe(true);
+  });
+
+  it('com o comprovante gerado já cancelado, cria outro com id automático', async () => {
+    m.store.set(T('t2'), pago);
+    m.store.set(C(ID_T2), { status: 'cancelado', tituloIds: ['t2'] });
+    const c = await gerarComprovante({ db: {}, lead, titulo: { id: 't2' } });
+    expect(c.id).toBe('novo1');
+    expect(m.store.get(C('novo1')).status).toBe('valido');
   });
 
   it('recusa o título que não está pago, sem gravar', async () => {

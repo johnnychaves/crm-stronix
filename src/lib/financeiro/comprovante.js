@@ -20,6 +20,12 @@ export const CHAVES_DO_COMPROVANTE = Object.freeze([
 
 // O id automático do Firestore: 20 letras e números. É a chave do link público.
 export const ID_COMPROVANTE_RE = /^[A-Za-z0-9]{20}$/;
+
+// O id do comprovante do "Gerar comprovante": sai do título, para duas abas
+// caírem no mesmo documento. O id do título já é o automático de 20 letras e
+// números; o importado da Next Fit ("nf-" e o SHA-1) perde o hífen e fica com
+// os 20 primeiros. Assim o id cabe no link público e o código não leva hífen.
+export const idDoComprovanteGerado = (tituloId) => String(tituloId ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20).padEnd(20, '0');
 // Os tamanhos são os da regra de stronix_comprovantes.
 export const NOME_MAX = 120;
 export const MOTIVO_MAX = 200;

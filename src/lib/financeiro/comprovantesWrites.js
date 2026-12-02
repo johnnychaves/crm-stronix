@@ -7,7 +7,7 @@
 // aceita (comprovantesRules.test.js).
 import { collection, doc, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { appId, COMPROVANTES_PATH, TITULOS_PATH } from '../firebase.js';
-import { comprovanteDoRecebimento, STATUS_COMPROVANTE } from './comprovante.js';
+import { comprovanteDoRecebimento, idDoComprovanteGerado, STATUS_COMPROVANTE } from './comprovante.js';
 import { STATUS_TITULO } from './titulos.js';
 
 const colecao = (db) => collection(db, 'artifacts', appId, 'public', 'data', COMPROVANTES_PATH);
@@ -24,17 +24,29 @@ export async function buscarComprovanteDoTitulo({ db, tituloId }) {
 
 // Cria o comprovante de um título já pago, com os dados do recebimento gravado,
 // e o devolve com o id. A transação relê o título: pago, do mesmo cliente e
-// com a forma e a data do recebimento.
+// com a forma e a data do recebimento. O id sai do título
+// (idDoComprovanteGerado): duas abas lendo o mesmo documento na transação
+// caem nele, e a segunda devolve o que a primeira criou. Se ele já existe
+// cancelado (o título foi gerado, desfeito e recebido de novo por um caminho
+// que não gravou comprovante, como uma aba com o código de antes), o novo
+// fica com id automático: depois do Desfazer o título não está pago, e o
+// Receber de agora sempre grava o próprio comprovante.
 export async function gerarComprovante({ db, lead, titulo, plano = null }) {
   const tituloRef = doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, titulo.id);
+  const fixo = doc(db, 'artifacts', appId, 'public', 'data', COMPROVANTES_PATH, idDoComprovanteGerado(titulo.id));
   let comprovante = null;
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(tituloRef);
+    const existente = await tx.get(fixo);
     const atual = snap.exists() ? snap.data() : null;
     if (!atual || atual.status !== STATUS_TITULO.PAGO || !atual.recebimento) throw recusa('nao-pago', 'Essa parcela não está mais paga.');
     if (lead?.id && atual.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
     if (!atual.recebimento.forma || !ISO_RE.test(atual.recebimento.data || '')) throw recusa('invalido', 'Esse recebimento não tem os dados do comprovante.');
-    const ref = doc(colecao(db));
+    if (existente.exists() && existente.data().status === STATUS_COMPROVANTE.VALIDO) {
+      comprovante = { id: fixo.id, ...existente.data() };
+      return;
+    }
+    const ref = existente.exists() ? doc(colecao(db)) : fixo;
     const dados = comprovanteDoRecebimento({ id: ref.id, tenantId: appId, lead, plano, titulo: { id: titulo.id, ...atual } });
     tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
     comprovante = { id: ref.id, ...dados };
