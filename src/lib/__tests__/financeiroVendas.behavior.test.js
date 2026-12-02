@@ -58,6 +58,16 @@ describe('aba Vendas', () => {
     expect(linha.querySelector('.line-through')).not.toBeNull();
   });
 
+  it('as colunas têm a mesma largura em todos os dias', async () => {
+    await montar();
+    const tabelas = [...document.body.querySelectorAll('table')];
+    expect(tabelas.length).toBe(2);
+    tabelas.forEach((t) => {
+      expect(t.className).toContain('table-fixed');
+      expect([...t.querySelectorAll('col')].map((c) => c.className)).toEqual(['', 'w-[150px]', 'w-[170px]', 'w-[140px]', 'w-[130px]']);
+    });
+  });
+
   it('período sem venda', async () => {
     await montar({ vendas: vendasDoPeriodo({ contratos: [], titulos: [], janela: JANELA }) });
     expect(document.body.textContent).toContain('Nada vendido neste período.');

@@ -115,6 +115,7 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
             value={cliente}
             onSelect={(l) => { setErro(''); setCliente(l); setContratoId(undefined); }}
             clientsOnly={false}
+            papel="cliente"
             autoFocus
             placeholder="Buscar cliente por nome, CPF ou telefone"
             emptyText="Ninguém encontrado"

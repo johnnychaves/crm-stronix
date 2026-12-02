@@ -88,7 +88,9 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
                       <span>{d.rotulo}</span><span className="num font-sans font-semibold">{brl(d.centavos)}</span>
                     </h3>
                     <div className="overflow-x-auto overscroll-x-contain">
-                      <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+                      <table className="w-full min-w-[640px] table-fixed border-collapse text-[13.5px]">
+                        {/* Larguras fixas: cada dia é uma tabela, e sem elas as colunas de um dia não se alinham com as do outro. */}
+                        <colgroup><col /><col className="w-[150px]" /><col className="w-[170px]" /><col className="w-[140px]" /><col className="w-[130px]" /></colgroup>
                         <thead>
                           <tr className="text-left text-[12px] text-muted-foreground">
                             <th className="px-3 py-2 font-semibold">Cliente</th>
@@ -117,8 +119,8 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
                                 <td className="px-3 py-2.5">
                                   <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', PILULA[v.tipo])}>{ROTULO_TIPO[v.tipo]}</span>
                                 </td>
-                                <td className="px-3 py-2.5">{v.vendeu || '—'}</td>
-                                <td className="px-3 py-2.5 text-muted-foreground">{v.cancelada ? 'Cancelada depois' : v.pagamento}</td>
+                                <td className="truncate px-3 py-2.5" title={v.vendeu || undefined}>{v.vendeu || '—'}</td>
+                                <td className="truncate px-3 py-2.5 text-muted-foreground">{v.cancelada ? 'Cancelada depois' : v.pagamento}</td>
                                 <td className={cn('num px-3 py-2.5 text-right font-semibold', v.cancelada && 'line-through')}>{brl(v.centavos)}</td>
                               </tr>
                             );

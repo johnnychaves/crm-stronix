@@ -18,6 +18,8 @@ export function ReferrerPicker({
   db, value, onSelect, excludeId = null, autoFocus = false,
   clientsOnly = true, placeholder = 'Buscar cliente por nome, CPF ou telefone',
   emptyText = 'Nenhum cliente encontrado', emptyHint = 'Só alunos matriculados podem indicar.',
+  // O que o cartão do escolhido diz: na indicação é o indicador; na Nova cobrança, o cliente.
+  papel = 'indicador',
   // Modo campo de texto (o nome do responsável): `text` e `onText` controlam o que
   // está digitado, que é do formulário e não se apaga ao escolher ou no Esc. A
   // busca só abre ao digitar, e sem achado a lista nem aparece (`hideEmpty`).
@@ -102,12 +104,12 @@ export function ReferrerPicker({
         <StateRingAvatar name={value.name} toneName={state.tone} size={30} />
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">{value.name}</div>
-          <div className="text-[11.5px] text-emerald-700 dark:text-emerald-400">Cliente indicador</div>
+          <div className="text-[11.5px] text-emerald-700 dark:text-emerald-400">{papel === 'indicador' ? 'Cliente indicador' : 'Cliente'}</div>
         </div>
         <button
           type="button"
           onClick={() => onSelect(null)}
-          aria-label="Trocar indicador"
+          aria-label={`Trocar ${papel}`}
           className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] transition"
         >
           <X className="size-4" />
