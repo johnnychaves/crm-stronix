@@ -216,3 +216,168 @@ describe('set-role com perfis', () => {
     expect(cadastro('uid-ana').role).toBe('professor');
   });
 });
+
+describe('perfil-salvar', () => {
+  it('só o gestor salva', async () => {
+    banco.sessao = { uid: 'uid-ana', tenantId: T, superAdmin: false };
+    const res = await salvar(estagiario);
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error).toBe('Só o gestor mexe nos perfis de acesso.');
+  });
+
+  it('sem o Stronix 2.0, recusa', async () => {
+    semear({ modules: [] });
+    const res = await salvar(estagiario);
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error).toBe('Os perfis de acesso só existem com o Stronix 2.0.');
+  });
+
+  it('perfil novo nasce com a versão 1 e ninguém dentro', async () => {
+    const res = await salvar(estagiario);
+    expect(res.statusCode).toBe(200);
+    expect(perfil(res.body.perfilId)).toMatchObject({ nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' }, fabrica: false, versao: 1, atualizadoPorId: 'gestor-1' });
+    expect(res.body.pessoas).toBe(0);
+  });
+
+  it('nome repetido, sem contar acento e caixa, e o nome Gestor são recusados', async () => {
+    expect((await salvar({ ...estagiario, nome: 'consultor' })).statusCode).toBe(400);
+    const r = await salvar({ ...estagiario, nome: 'GESTOR' });
+    expect(r.statusCode).toBe(400);
+    expect(r.body.error).toBe('Já existe um perfil com esse nome.');
+  });
+
+  it('permissão fora do catálogo é recusada', async () => {
+    expect((await salvar({ ...estagiario, permissoes: ['tela.leads', 'apagar.tudo'] })).statusCode).toBe(400);
+  });
+
+  it('salvar o Consultor copia para quem está nele e encerra só a sessão de quem mudou', async () => {
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 });
+    expect(cadastro('uid-bia').acesso.perfilId).toBe('consultor');
+    expect(cadastro('gestor-1').acesso).toBeUndefined();
+    expect(contas.revokeRefreshTokens.mock.calls.map((c) => c[0]).sort()).toEqual(['uid-ana', 'uid-bia']);
+  });
+
+  it('salvar o Consultor igual ao de fábrica não encerra sessão', async () => {
+    const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso.versao).toBe(1);
+    expect(contas.revokeRefreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('o tipo dos perfis de fábrica não muda', async () => {
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'aula', permissoes: [] });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('O que a pessoa faz não muda nos perfis Consultor e Professor.');
+  });
+
+  it('mudar o tipo de um perfil com gente dentro é recusado', async () => {
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: {}, fabrica: false, versao: 1 });
+    banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'estag', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
+    const res = await salvar({ id: 'estag', ...estagiario, tipo: 'aula' });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esse perfil tem 1 pessoa. Passe todas para outro perfil antes de mudar o que ele faz.');
+  });
+
+  it('id que não existe dá 404, e o id gestor é inválido', async () => {
+    expect((await salvar({ id: 'sumiu', ...estagiario })).statusCode).toBe(404);
+    expect((await salvar({ id: 'gestor', ...estagiario })).statusCode).toBe(400);
+  });
+
+  it('copia em grupos de até 400 pessoas', async () => {
+    for (let i = 0; i < 401; i += 1) banco.docs.set(`${EQUIPE}/c-${i}`, { name: `C${i}`, role: 'consultant' });
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.pessoas).toBe(403);
+    expect(cadastro('c-400').acesso.perfilId).toBe('consultor');
+  });
+});
+
+describe('perfil-apagar', () => {
+  beforeEach(() => {
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: {}, fabrica: false, versao: 1 });
+  });
+
+  it('apaga o perfil sem ninguém dentro', async () => {
+    const res = await apagar('estag');
+    expect(res.statusCode).toBe(200);
+    expect(perfil('estag')).toBeUndefined();
+  });
+
+  it('perfil com gente dentro não se apaga', async () => {
+    banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'estag', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
+    const res = await apagar('estag');
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('Esse perfil tem 1 pessoa. Passe todas para outro perfil antes de apagar.');
+    expect(perfil('estag')).toBeDefined();
+  });
+
+  it('perfis de fábrica e o Gestor não se apagam', async () => {
+    expect((await apagar('consultor')).body.error).toBe('Os perfis Consultor e Professor não se apagam. Dá para voltar ao padrão.');
+    expect((await apagar('gestor')).statusCode).toBe(400);
+  });
+
+  it('perfil que não existe dá 404', async () => {
+    expect((await apagar('sumiu')).statusCode).toBe(404);
+  });
+});
+
+describe('perfil-atribuir', () => {
+  beforeEach(() => {
+    banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, fabrica: false, versao: 3 });
+    banco.docs.set(`${PERFIS}/monitor`, { nome: 'Monitor', tipo: 'aula', permissoes: ['tela.clientes'], alcance: {}, fabrica: false, versao: 1 });
+  });
+
+  it('mesmo tipo: grava a cópia e encerra a sessão', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, versao: 3 });
+    expect(cadastro('uid-ana').role).toBe('consultant');
+    expect(contas.revokeRefreshTokens).toHaveBeenCalledWith('uid-ana');
+  });
+
+  it('o mesmo perfil de novo não grava nada', async () => {
+    await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
+    contas.revokeRefreshTokens.mockClear();
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
+    expect(res.body.changed).toBe(false);
+    expect(contas.revokeRefreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('de vende para aula passa pela troca de papel e grava papel, professor e cópia juntos', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', professorId: 'prof-lu' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana')).toMatchObject({ role: 'professor', professorId: 'prof-lu', acesso: { perfilId: 'monitor', versao: 1 } });
+  });
+
+  it('de vende para aula sem professor do cadastro é recusado', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor' });
+    expect(res.statusCode).toBe(400);
+    expect(cadastro('uid-ana').role).toBe('consultant');
+  });
+
+  it('de vende para aula com carteira é recusado, como no set-role', async () => {
+    banco.docs.set(`${LEADS}/l1`, { name: 'Lead', consultantId: 'uid-ana' });
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', professorId: 'prof-lu' });
+    expect(res.statusCode).toBe(409);
+    expect(cadastro('uid-ana').acesso).toBeUndefined();
+  });
+
+  it('o perfil Gestor, o próprio gestor e a si mesmo são recusados', async () => {
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'gestor' })).body.error).toBe('O perfil Gestor não se dá por aqui. O gestor entra por convite.');
+    banco.docs.set(`${EQUIPE}/gestor-2`, { name: 'G2', authUid: 'gestor-2', role: 'admin' });
+    expect((await atribuir({ userDocId: 'gestor-2', perfilId: 'estag' })).body.error).toBe('O perfil do gestor não muda por aqui.');
+    expect((await atribuir({ userDocId: 'gestor-1', perfilId: 'estag' })).statusCode).toBe(400);
+  });
+
+  it('perfil que não existe dá 404', async () => {
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'sumiu' })).statusCode).toBe(404);
+  });
+
+  it('sem o Stronix 2.0, recusa', async () => {
+    semear({ modules: [] });
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'consultor' })).statusCode).toBe(403);
+  });
+});
