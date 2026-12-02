@@ -15,6 +15,7 @@ import {
   appointmentOriginText,
 } from '../../lib/timeline.js';
 import { cn } from '../../lib/utils.js';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.jsx';
 import { AiBadge } from '../brand/AiBadge.jsx';
 import { StronizapBadge } from '../brand/StronizapMark.jsx';
 import { TimelineAuthor } from './TimelineAuthor.jsx';
@@ -64,6 +65,49 @@ function nodeOf(i, ownerChange) {
   if (i._kind === 'referral') return { Icon: Handshake, tone: 'green' };
   if (i._kind === 'system') return { Icon: Circle, tone: 'slate' };
   return { Icon: Pencil, tone: 'slate' };
+}
+
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+// O balão do cartão de agendamento, no desenho do balão do dia das Presenças:
+// tudo que o cartão corta numa linha, com a anotação inteira.
+function AppointmentBalloon({ id, title, when, outcome, appt, author, createdAt, zapTitle }) {
+  const rows = [
+    appt?.location && ['Unidade', appt.location],
+    appt?.extra && [appt.kind === 'class' ? 'Modalidade' : 'Detalhe', appt.extra],
+    appt?.professor && ['Professor', appt.professor],
+    appt?.taskOwner && ['Tarefa de', appt.taskOwner],
+    ['Registrado por', [author, createdAt instanceof Date && `em ${createdAt.toLocaleDateString('pt-BR')} às ${hora(createdAt)}`].filter(Boolean).join(' ')],
+    zapTitle && ['Origem', zapTitle],
+  ].filter(Boolean);
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <h4 className="font-display text-[15px] font-bold text-slate-900 dark:text-white">{title}</h4>
+        <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[12px] font-semibold', outcome.className)}>{outcome.label}</span>
+      </div>
+      <div id={id}>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">
+          {capital(when.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}, às {hora(when)}
+        </p>
+        <dl className="mt-2">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex gap-3 border-t border-border py-1.5 text-[12.5px]">
+              <dt className="w-[96px] flex-none text-muted-foreground">{k}</dt>
+              <dd className="min-w-0 font-medium text-slate-900 [overflow-wrap:anywhere] dark:text-white">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {appt?.note && (
+          <div className="mt-1 border-t border-border pt-2">
+            <p className="text-[12px] text-muted-foreground">Anotação</p>
+            <p className="mt-0.5 max-h-[180px] overflow-y-auto overscroll-contain whitespace-pre-wrap text-[13px] leading-[1.5] text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{appt.note}</p>
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
 
 // Chip de etapa. A tinta sai do `hex` do tom (12% no fundo, 30% na borda do
@@ -235,23 +279,54 @@ export function TimelineEvent({ i, statuses, funnels = [], stageTransitions, out
     const origin = outcomeOrigin[i.id];
     body = (
       <>
-        <div className="mt-1.5 flex max-w-[560px] items-center gap-3 rounded-[14px] border border-border bg-card py-2.5 pl-2.5 pr-3.5">
-          <div className="w-[42px] flex-none text-center">
-            <div className={cn('num font-display text-[20px] font-bold leading-none', isDone ? 'text-emerald-700 dark:text-emerald-300' : 'text-violet-700 dark:text-violet-300')}>
-              {String(when.getDate()).padStart(2, '0')}
-            </div>
-            <div className="mt-[3px] text-[11.5px] text-muted-foreground">{when.toLocaleString('pt-BR', { month: 'short' }).replace('.', '')}</div>
-          </div>
-          <div className="w-px self-stretch bg-border" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-1.5">
-              <span className="truncate text-[13.5px] font-semibold">{title}</span>
-              <span className="num shrink-0 text-[12px] text-muted-foreground">{when.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-            <div className="truncate text-[12.5px] text-muted-foreground">{detail}</div>
-          </div>
-          <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[12px] font-semibold', outcome.className)}>{outcome.label}</span>
-        </div>
+        {/* O cartão abre o balão com tudo que ele corta numa linha. */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="mt-1.5 flex w-full max-w-[560px] items-center gap-3 rounded-[14px] border border-border bg-card py-2.5 pl-2.5 pr-3.5 text-left hover:bg-slate-50 focus-visible:anel-foco data-[state=open]:border-violet-300 dark:hover:bg-white/[0.04] dark:data-[state=open]:border-violet-500/40"
+            >
+              <span className="w-[42px] flex-none text-center">
+                <span className={cn('num block font-display text-[20px] font-bold leading-none', isDone ? 'text-emerald-700 dark:text-emerald-300' : 'text-violet-700 dark:text-violet-300')}>
+                  {String(when.getDate()).padStart(2, '0')}
+                </span>
+                <span className="mt-[3px] block text-[11.5px] text-muted-foreground">{when.toLocaleString('pt-BR', { month: 'short' }).replace('.', '')}</span>
+              </span>
+              <span aria-hidden="true" className="w-px self-stretch bg-border" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-1.5">
+                  <span className="truncate text-[13.5px] font-semibold">{title}</span>
+                  <span className="num shrink-0 text-[12px] text-muted-foreground">{hora(when)}</span>
+                </span>
+                <span className="block truncate text-[12.5px] text-muted-foreground">{detail}</span>
+              </span>
+              <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[12px] font-semibold', outcome.className)}>{outcome.label}</span>
+              <span className="sr-only">, ver detalhes</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            collisionPadding={16}
+            aria-label={title}
+            aria-describedby={`agenda-${i.id}-corpo`}
+            onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget?.focus?.(); }}
+            tabIndex={-1}
+            className="w-[320px] max-w-[calc(100vw-32px)] rounded-2xl px-4 py-3.5 shadow-[0_18px_40px_-18px_rgba(14,26,64,.45)] focus-visible:outline-none"
+          >
+            <AppointmentBalloon
+              id={`agenda-${i.id}-corpo`}
+              title={title}
+              when={when}
+              outcome={outcome}
+              appt={appt}
+              author={author}
+              createdAt={i.createdAt}
+              zapTitle={zapTitle}
+            />
+          </PopoverContent>
+        </Popover>
         {/* O desfecho aponta de volta para o agendamento que o originou. */}
         {origin && (
           <div className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">

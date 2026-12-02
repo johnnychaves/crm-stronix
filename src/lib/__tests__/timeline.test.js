@@ -189,6 +189,11 @@ describe('timelineTypeLabel — a coluna de versalete', () => {
     expect(l({ _kind: 'appointment', text: '🔔 Visita agendada p/ 23/07' })).toBe('Agenda');
   });
 
+  it('"aula" na anotação de uma mensagem agendada não vira Aula', () => {
+    expect(l({ _kind: 'appointment', text: '🔔 Mensagem agendada p/ 03/12, 09:00. Obs: Freepass de 7 dias, ver se ela gostou da aula.' })).toBe('Agenda');
+    expect(l({ _kind: 'appointment', text: '✅ Compareceu — Meta Diária (Aula experimental)' })).toBe('Aula');
+  });
+
   it('fase e contrato têm rótulo próprio; o resto é sistema', () => {
     expect(l({ _kind: 'status', text: 'Movido para [Negociação]' })).toBe('Fase');
     expect(l({ _kind: 'contract', text: 'Matrícula fechada' })).toBe('Contrato');
@@ -720,7 +725,7 @@ describe('parseAppointment: de quem é a tarefa', () => {
     const i = agendamento(`🔔 Visita agendada (Unidade Centro) p/ 01/10/2026, 18:00${taskOwnerText('Bruno Lima')}. Obs: Vem depois do trabalho.`);
     expect(parseAppointment(i)).toEqual({
       kind: 'visit', label: 'Visita à unidade', when: new Date(2026, 9, 1, 18, 0),
-      location: 'Unidade Centro', note: 'Vem depois do trabalho.', taskOwner: 'Bruno Lima'
+      location: 'Unidade Centro', extra: null, professor: null, note: 'Vem depois do trabalho.', taskOwner: 'Bruno Lima'
     });
   });
 
@@ -733,7 +738,7 @@ describe('parseAppointment: de quem é a tarefa', () => {
   it('aula do freepass, só com a modalidade', () => {
     const i = agendamento(`🔔 Aula Experimental agendada (Pilates) · Carla Dias p/ 02/10/2026, 19:00${taskOwnerText('Ana Souza')}.`);
     expect(parseAppointment(i)).toEqual({
-      kind: 'class', label: 'Aula experimental', when: new Date(2026, 9, 2, 19, 0), location: null, note: null, taskOwner: 'Ana Souza'
+      kind: 'class', label: 'Aula experimental', when: new Date(2026, 9, 2, 19, 0), location: null, extra: 'Pilates', professor: 'Carla Dias', note: null, taskOwner: 'Ana Souza'
     });
   });
 

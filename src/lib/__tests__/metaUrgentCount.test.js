@@ -55,9 +55,14 @@ describe('MetaUrgentCount', () => {
 
   it('anda com o relógio, sem precisar de dado novo', () => {
     montar([VISITA, CONTATO]);
-    act(() => { vi.advanceTimersByTime(91 * 60 * 1000); });
+    expect(onChange).toHaveBeenLastCalledWith(1);
+    act(() => { vi.advanceTimersByTime(70 * 60 * 1000); });
+    // 15:10: o contato das 15h passou da hora e deixou de ser urgente (decisão
+    // de 02/12/2026), e a visita das 17h ainda não chegou aos 90 minutos.
+    expect(onChange).toHaveBeenLastCalledWith(0);
+    act(() => { vi.advanceTimersByTime(21 * 60 * 1000); });
     // 15:31: a visita das 17h entrou nos 90 minutos.
-    expect(onChange).toHaveBeenLastCalledWith(2);
+    expect(onChange).toHaveBeenLastCalledWith(1);
   });
 
   it('o Novo lead que passa da janela de 24h vira Atrasado e deixa de contar', () => {

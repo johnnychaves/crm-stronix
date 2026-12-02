@@ -379,6 +379,21 @@ describe('Meta nova: a faixa de urgência', () => {
     expect(faixa().className).toContain('bg-rose-50');
   });
 
+  // Decisão de 02/12/2026: pular a visita urgente silenciava a faixa dela para
+  // sempre, porque a faixa olhava a fila com a pulada no fim. Agora o Pular vale
+  // como o "Agora não": a faixa volta quando a visita passa da hora.
+  it('pular a visita urgente cala a faixa dela até ela passar da hora', () => {
+    render({ leads: LEADS, now: at(15, 45) });
+    expect(agoraName()).toBe('Bruno Visita');
+    click(button('Pular por agora'));
+    expect(agoraName()).toBe('Ana Critica');
+    expect(faixa()).toBeNull();
+    render({ leads: LEADS, now: at(16, 0) });
+    expect(faixa()).toBeNull();
+    render({ leads: LEADS, now: at(17, 20) });
+    expect(faixa().textContent).toContain('Bruno passou do horário há 20 min, sem desfecho');
+  });
+
   it('não avisa quando o Agora já é tão urgente quanto', () => {
     const outra = lead('b2', 'Beto Visita', 'visita_hoje', { appointmentType: 'visita', appointmentScheduledFor: at(16, 0) });
     render({ leads: [VISITA, outra], now: at(15, 45) });

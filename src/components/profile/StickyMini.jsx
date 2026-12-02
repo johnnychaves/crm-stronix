@@ -1,5 +1,6 @@
-import { MessageCircle, Phone } from 'lucide-react';
+import { Phone } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
+import { ConversarMenu } from './ConversarMenu.jsx';
 import { RingAvatar } from './RingAvatar.jsx';
 
 // A barra fina da ficha: quando o cabeçalho sai por cima da área que rola
@@ -11,7 +12,7 @@ import { RingAvatar } from './RingAvatar.jsx';
 // ficha e só o translate deixaria parte dela à vista. No escuro pinta o fundo
 // da página (fundoDaPagina.test.js).
 //
-// Ela repete o WhatsApp e o Ligar do cabeçalho, que continuam sendo os do
+// Ela repete o Conversar e o Ligar do cabeçalho, que continuam sendo os do
 // teclado e do leitor de tela: a barra fica fora da leitura (aria-hidden), os
 // botões fora do Tab (tabIndex -1) e o clique não leva o foco para ela
 // (preventDefault no mousedown). Assim ela nunca guarda o foco, e quando some
@@ -19,7 +20,7 @@ import { RingAvatar } from './RingAvatar.jsx';
 const keepFocus = (e) => e.preventDefault();
 const BTN = 'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[12px] font-semibold transition active:scale-[.98]';
 
-export function StickyMini({ visible, name, photoUrl, tone, stateText, onWhatsApp, onCall }) {
+export function StickyMini({ visible, name, photoUrl, tone, stateText, onWhatsApp, onStronizap = null, onCall }) {
   return (
     <div
       data-slot="ficha-mini"
@@ -38,15 +39,17 @@ export function StickyMini({ visible, name, photoUrl, tone, stateText, onWhatsAp
         </span>
       )}
       <span className="flex-1" />
-      <button
-        type="button"
-        tabIndex={-1}
-        onMouseDown={keepFocus}
-        onClick={onWhatsApp}
-        className={cn(BTN, 'bg-brand-600 text-white shadow-sm hover:bg-brand-700')}
-      >
-        <MessageCircle size={14} aria-hidden="true" />WhatsApp
-      </button>
+      {/* O mesmo Conversar do cabeçalho: WhatsApp ou Stronizap (apagado sem a
+          integração). O menu abre num portal, fora do aria-hidden da barra, e
+          ao fechar não devolve o foco ao botão, que fica fora da leitura. */}
+      <ConversarMenu
+        align="end"
+        triggerClassName={cn(BTN, 'bg-brand-600 text-white shadow-sm hover:bg-brand-700')}
+        triggerProps={{ tabIndex: -1, onMouseDown: keepFocus }}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onWhatsapp={onWhatsApp}
+        onStronizap={onStronizap}
+      />
       <button
         type="button"
         tabIndex={-1}

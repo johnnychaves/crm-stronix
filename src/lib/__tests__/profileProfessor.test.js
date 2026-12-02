@@ -80,9 +80,9 @@ beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new D
 afterAll(() => { vi.useRealTimers(); });
 
 describe('ficha do professor: compositor da Linha do tempo', () => {
-  it('tem Anotação, WhatsApp, Ligação e Agendar, sem Mudar fase', () => {
+  it('tem Anotação, Conversar, Ligação e Agendar, sem Mudar fase', () => {
     const prof = ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] });
-    ['>Anotação<', '>WhatsApp<', '>Ligação<', '>Agendar<'].forEach((aba) => expect(prof).toContain(aba));
+    ['>Anotação<', 'Conversar', '>Ligação<', '>Agendar<'].forEach((aba) => expect(prof).toContain(aba));
     expect(prof).not.toContain('Mudar fase');
   });
 
@@ -122,11 +122,11 @@ describe('ficha do professor: cabeçalho', () => {
     expect(ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] })).not.toContain('Idade não informada');
   });
 
-  it('no cliente, o professor só chama: WhatsApp e Ligar', () => {
+  it('no cliente, o professor só chama: Conversar e Ligar', () => {
     const html = ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] });
     BOTOES.forEach((b) => expect(html).not.toContain(b));
     expect(html).not.toContain('aria-label="Indicações');
-    expect(html).toContain('>WhatsApp<');
+    expect(html).toContain('Conversar');
     expect(html).toContain('>Ligar<');
   });
 

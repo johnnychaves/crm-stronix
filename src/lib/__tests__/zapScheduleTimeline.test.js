@@ -90,7 +90,7 @@ describe('o agendamento da ponte na linha do tempo', () => {
   // termina com " · tarefa de Ana Souza", que o cartão da ficha mostra.
   it('visita: parseAppointment lê tipo, dia, hora, unidade, anotação e de quem é a tarefa', () => {
     const { interaction } = agendar(VISITA, VISITA_EM);
-    expect(parseAppointment(interaction)).toEqual({
+    expect(parseAppointment(interaction)).toMatchObject({
       kind: 'visit', label: 'Visita à unidade', when: new Date(2026, 9, 1, 18, 0),
       location: 'Unidade Centro', note: 'Vem depois do trabalho.', taskOwner: 'Ana Souza'
     });
@@ -107,7 +107,7 @@ describe('o agendamento da ponte na linha do tempo', () => {
 
   it('aula: parseAppointment lê tipo, dia e hora, sem inventar local', () => {
     const { interaction } = agendar(AULA, AULA_EM);
-    expect(parseAppointment(interaction)).toEqual({
+    expect(parseAppointment(interaction)).toMatchObject({
       kind: 'class', label: 'Aula experimental', when: new Date(2026, 9, 2, 19, 0), location: null, note: null, taskOwner: 'Ana Souza'
     });
   });
