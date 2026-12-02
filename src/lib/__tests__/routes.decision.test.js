@@ -171,6 +171,13 @@ describe('routeDecision 6: trava de acesso', () => {
     }
   });
 
+  it('com a permissão de configuração no perfil, Configurações abre (PR 4b)', () => {
+    const crm = { ...consultor, acesso: { perfilId: 'x', permissoes: ['tela.operacional', 'cfg.crm'], alcance: {}, versao: 1 } };
+    expect(decide(`/${T}/configuracoes/funis`, crm)).toEqual({ kind: 'ok' });
+    const nada = { ...consultor, acesso: { perfilId: 'x', permissoes: ['tela.operacional'], alcance: {}, versao: 1 } };
+    expect(decide(`/${T}/configuracoes`, nada)).toEqual(casa(`/${T}`, { screen: 'dashboard' }, 'nao-liberada'));
+  });
+
   it('super-admin sem o claim cai no Operacional sem aviso', () => {
     expect(decide(`/${T}/super-admin/planos`, admin)).toEqual(casa(`/${T}`, { screen: 'dashboard' }));
   });

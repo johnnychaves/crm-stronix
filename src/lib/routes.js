@@ -14,7 +14,7 @@
 //   (src/lib/tenantSlug.js). O tenantSlug.test.js quebra se faltar.
 
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from './tenantSlug.js';
-import { ACTIONS, can, canOpenScreen, isGestor, isMetaParticipant, isProfessor } from './acesso.js';
+import { ACTIONS, can, canOpenScreen, isGestor, isMetaParticipant, isProfessor, podeConfigurar } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -174,7 +174,7 @@ export const SCREENS = Object.freeze({
   aulas: tela(['leads', 'aulas'], 'Aulas', { perm: ACTIONS.TELA_LEADS }),
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
   relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
-  settings: tela(['configuracoes'], 'Configurações', { gestor: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
+  settings: tela(['configuracoes'], 'Configurações', { cfg: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
   profile: tela(['perfil-da-academia'], 'Perfil da academia', { gestor: true }),
   billing: tela(['plano-e-faturas'], 'Plano e faturas', { gestor: true }),
   superadmin: tela(['super-admin'], 'Super-admin', { superAdmin: true }),
@@ -505,6 +505,9 @@ export function canAccess(screen, appUser) {
   if (screen === 'consultorPerfil') return can(appUser, ACTIONS.CARREIRA_EQUIPE) || isMetaParticipant(appUser);
   // Sem usuário a trava não recusa: quem decide o login é o routeDecision.
   if (def.perm && appUser && !can(appUser, def.perm)) return false;
+  // Configurações abre com qualquer permissão de seção; cada seção confere a
+  // dela no trilho (settingsRail.js).
+  if (def.cfg) return podeConfigurar(appUser);
   if (def.gestor) return isGestor(appUser);
   if (def.superAdmin) return appUser?.superAdmin === true;
   return true;
@@ -559,6 +562,7 @@ function blockedNotice(screen, appUser) {
   // Com o perfil de acesso gravado, a tela é do perfil, não do gestor. Sem ele,
   // quem esbarra numa tela do catálogo esbarrou no que era só do gestor.
   if (def.perm && !can(appUser, def.perm)) return appUser?.acesso ? 'nao-liberada' : 'so-gestor';
+  if (def.cfg && !podeConfigurar(appUser)) return appUser?.acesso ? 'nao-liberada' : 'so-gestor';
   return def.gestor || screen === 'professorPerfil' || screen === 'consultorPerfil' ? 'so-gestor' : null;
 }
 

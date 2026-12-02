@@ -48,9 +48,19 @@ describe('perm em SCREENS', () => {
     expect(canAccess('consultorPerfil', coordenador)).toBe(true);
   });
 
-  it('Configurações, Perfil da academia e Plano continuam só do gestor', () => {
+  it('Configurações abre com qualquer permissão de configuração (PR 4b)', () => {
+    expect(canAccess('settings', comPerfil(['cfg.contratos']))).toBe(true);
+    expect(canAccess('settings', comPerfil(['carreira.equipe']))).toBe(true);
+    expect(canAccess('settings', comPerfil(['faltosos.importar']))).toBe(true);
+    expect(canAccess('settings', comPerfil(['tela.leads']))).toBe(false);
+    // cfg.equipe e cfg.conexoes só no PR 4c.
+    expect(canAccess('settings', comPerfil(['cfg.equipe', 'cfg.conexoes']))).toBe(false);
+    expect(canAccess('settings', gestor)).toBe(true);
+  });
+
+  it('Perfil da academia e Plano continuam só do gestor', () => {
     const tudo = comPerfil(['cfg.contratos', 'cfg.equipe']);
-    for (const id of ['settings', 'profile', 'billing']) {
+    for (const id of ['profile', 'billing']) {
       expect(canAccess(id, tudo), id).toBe(false);
       expect(canAccess(id, gestor), id).toBe(true);
     }

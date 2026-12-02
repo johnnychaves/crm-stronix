@@ -35,7 +35,8 @@ describe('SCREENS', () => {
   it('trava de gestor só em Configurações, Perfil da academia e Plano e faturas; super-admin só na dele', () => {
     const gestor = TELAS.filter((id) => SCREENS[id].gestor === true);
     const superAdmin = TELAS.filter((id) => SCREENS[id].superAdmin === true);
-    expect(gestor.sort()).toEqual(['billing', 'profile', 'settings']);
+    expect(gestor.sort()).toEqual(['billing', 'profile']);
+    expect(SCREENS.settings.cfg).toBe(true);
     // Rotinas e Carreira viraram permissão do perfil (routes.permissoes.test.js).
     expect(SCREENS.rotinas.perm).toBe('rotinas.montar');
     expect(SCREENS.professores.perm).toBe('carreira.equipe');

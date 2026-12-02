@@ -14,6 +14,7 @@ import {
   settingsRailGroups, settingsSection, filtrarTrilho,
 } from '../settingsRail.js';
 import { SETTINGS_GROUP_ICONS, SETTINGS_ITEM_ICONS, EXTERNAL_ICON } from '../../views/settings/settingsRailIcons.js';
+import { ACTIONS, PERMS_DE_CONFIG } from '../acesso.js';
 
 const T = 'stronix-crm-app';
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -196,5 +197,38 @@ describe('Perfis de acesso no trilho', () => {
     expect(equipe.items.map((i) => i.id)).toEqual(['team', 'carreira', 'perfis']);
     expect(equipe.items.find((i) => i.id === 'perfis').novoAte).toBe('2027-01-01');
     expect(SETTINGS_RAIL_GROUPS.flatMap((g) => g.items).some((i) => i.id === 'perfis')).toBe(false);
+  });
+});
+
+describe('o trilho segue a permissão (perfis de acesso, PR 4b)', () => {
+  const comPerfil = (permissoes) => ({ id: 'e', role: 'consultant', acesso: { perfilId: 'x', permissoes, alcance: {}, versao: 1 } });
+  const MOD = ['faltosos'];
+  const ids = (u) => settingsRailGroups(false, MOD, u).flatMap((g) => g.items.map((i) => i.id));
+
+  it('mostra só as seções da permissão de quem abre', () => {
+    expect(ids(comPerfil([ACTIONS.CFG_CRM]))).toEqual(['funnels', 'tags', 'sources', 'loss', 'dores']);
+    expect(ids(comPerfil([ACTIONS.CFG_METAS]))).toEqual(['metas', 'comissoes']);
+  });
+  it('o gestor e quem não passa usuário veem o trilho inteiro', () => {
+    for (const u of [{ role: 'admin' }, null]) {
+      expect(ids(u)).toContain('team');
+      expect(ids(u)).toContain('perfis');
+    }
+  });
+  it('a seção de entrada é a primeira que a pessoa pode abrir', () => {
+    const metas = comPerfil([ACTIONS.CFG_METAS]);
+    expect(settingsSection(undefined, false, MOD, metas)).toBe('metas');
+    expect(settingsSection('team', false, MOD, metas)).toBe('metas');
+    expect(settingsSection('billing', false, MOD, metas)).toBe('metas');
+    expect(settingsSection('comissoes', false, MOD, metas)).toBe('comissoes');
+    expect(settingsSection(undefined, false, MOD, comPerfil([ACTIONS.FALTOSOS_IMPORTAR]))).toBe('pace');
+  });
+  it('todo perm do trilho abre a tela de Configurações', () => {
+    const perms = [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2].flatMap((g) => g.items)
+      .flatMap((i) => [].concat(i.perm ?? [])).filter((p) => p !== ACTIONS.ROTINAS_MONTAR);
+    expect(perms.filter((p) => !PERMS_DE_CONFIG.includes(p))).toEqual([]);
+    for (const g of [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2]) {
+      for (const i of g.items) expect('perm' in i, i.id).toBe(true);
+    }
   });
 });

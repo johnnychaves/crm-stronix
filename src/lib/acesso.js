@@ -175,6 +175,16 @@ export function alcanceDe(user, areaId) {
   return user.acesso?.alcance?.[areaId] === 'meu' ? 'meu' : 'tudo';
 }
 
+// As permissões que abrem alguma seção de Configurações (spec 2026-12-01, PR
+// 4b). cfg.equipe e cfg.conexoes ainda não: as ações delas são do servidor,
+// que só aceita o gestor até o PR 4c. O settingsRail.test.js confere que todo
+// `perm` do trilho está aqui.
+export const PERMS_DE_CONFIG = Object.freeze([
+  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_DIAADIA, A.CFG_MANUTENCAO,
+  A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
+]);
+export const podeConfigurar = (user) => isGestor(user) || PERMS_DE_CONFIG.some((p) => can(user, p));
+
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
 // O que impede salvar um perfil, ou '' quando nada impede. A tela e o
