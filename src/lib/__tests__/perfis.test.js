@@ -152,7 +152,10 @@ describe('perfis: o rascunho', () => {
   });
 
   it('as ações que as regras ainda reservam ao gestor', () => {
-    expect(AINDA_SO_DO_GESTOR).toEqual(expect.arrayContaining([ACTIONS.LEAD_EXCLUIR, ACTIONS.FIN_CANCELAR, ACTIONS.FIN_DESFAZER]));
+    expect(AINDA_SO_DO_GESTOR).toEqual(expect.arrayContaining([ACTIONS.CFG_CRM, ACTIONS.FALTOSOS_IMPORTAR, ACTIONS.CARREIRA_EQUIPE]));
+    // As do PR 4 já valem pelas regras.
+    expect(AINDA_SO_DO_GESTOR).not.toContain(ACTIONS.LEAD_EXCLUIR);
+    expect(AINDA_SO_DO_GESTOR).not.toContain(ACTIONS.FIN_CANCELAR);
     expect(AINDA_SO_DO_GESTOR.every((p) => CATALOGO_IDS.includes(p))).toBe(true);
   });
 });

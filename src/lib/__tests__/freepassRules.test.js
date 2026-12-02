@@ -13,7 +13,7 @@ describe('regra de stronix_freepass', () => {
   it('existe', () => { expect(bloco).not.toBe(''); });
   it('lê quem é da academia, o professor não cria e ninguém apaga', () => {
     expect(bloco).toMatch(/allow read: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\);/);
-    expect(bloco).toMatch(/allow create: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\)\s*&& !isProfessor\(appId\);/);
+    expect(bloco).toMatch(/allow create: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\)\s*&& podePadrao\(appId, \['freepass\.lancar'\]\)\s*&& !isProfessor\(appId\);/);
     expect(bloco).toMatch(/allow delete: if false;/);
   });
   // O Agendar de aula dentro de um freepass grava no freepass só a recontagem

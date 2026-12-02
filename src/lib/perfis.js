@@ -117,12 +117,13 @@ export const nomesUsadosPor = (perfis, exceptoId) => [
 // O selo Novo do item do trilho (isNewFeatureOn).
 export const PERFIS_NOVO_ATE = '2027-01-01';
 
-// Ações que um perfil pode receber, mas que as regras do Firestore ainda só
-// deixam o gestor gravar até o PR 4 (decisão 2 do plano do PR 3). A tela avisa
-// embaixo delas.
+// Ações que um perfil pode receber, mas que ainda só funcionam para o gestor:
+// as Configurações, a carreira da equipe e a importação de faltosos, que
+// moram dentro das Configurações (PR 4b). A tela avisa embaixo delas. As do
+// PR 4 (excluir lead, cancelar parcela, desfazer recebimento, a venda para
+// outra pessoa e as rotinas) já valem pelas regras.
 export const AINDA_SO_DO_GESTOR = Object.freeze([
-  'lead.excluir', 'contrato.responsavel', 'fin.cancelar', 'fin.desfazer',
-  'rotinas.montar', 'carreira.equipe', 'faltosos.importar',
+  'carreira.equipe', 'faltosos.importar',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao',
 ]);
 

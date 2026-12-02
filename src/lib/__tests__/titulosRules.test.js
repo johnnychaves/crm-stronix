@@ -326,11 +326,15 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(funcao('contratoCancelado')).toContain("stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado'");
   });
 
-  it('o estorno e o cancelamento comum são só do gestor; o recebimento é de quem vende', () => {
+  // Desde o PR 4 dos perfis de acesso, o estorno e o cancelamento comum pedem
+  // a permissão (pode: o gestor ou o perfil que a tem) e o recebimento pede a
+  // de receber (podePadrao: sem perfil gravado, quem vende, como sempre).
+  it('o estorno e o cancelamento comum pedem a permissão; o recebimento é de quem vende', () => {
     const update = regraDe('update');
-    expect(update).toContain('(isAdmin(appId) && (tituloEstornado() || tituloCancelado()))');
-    expect(update).toMatch(/\(tituloRecebido\(\)\s*\n?\s*\|\|/);
-    expect(update.indexOf('tituloRecebido()')).toBeLessThan(update.indexOf('isAdmin(appId)'));
+    expect(update).toContain("(pode(appId, ['fin.desfazer']) && tituloEstornado())");
+    expect(update).toContain("(pode(appId, ['fin.cancelar']) && tituloCancelado())");
+    expect(update).toContain("(tituloRecebido() && podePadrao(appId, ['fin.receber']))");
+    expect(update).not.toContain('isAdmin(appId)');
   });
 });
 
