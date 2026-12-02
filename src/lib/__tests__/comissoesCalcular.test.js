@@ -134,6 +134,12 @@ describe('no recebimento', () => {
     expect(comissaoDaPessoa(r, 'ana').vendas.map((v) => [v.chave, v.base, v.valor])).toEqual([['titulo:t1', 30000, 2500]]);
   });
 
+  it('a taxa da maquininha não tira nada da base da comissão (Financeiro C, PR 3)', () => {
+    const comTaxa = titulos.map((t) => (t.id === 't1' ? { ...t, recebimento: { ...t.recebimento, taxaCentavos: 960 } } : t));
+    const r = conta([regra('start', { fixoCentavos: 4000, percentual: 5, contratos: ['start'] })], { config: RECEBIMENTO, titulos: comTaxa });
+    expect(comissaoDaPessoa(r, 'ana').vendas.map((v) => [v.chave, v.base, v.valor])).toEqual([['titulo:t1', 30000, 2500]]);
+  });
+
   it('o contrato cancelado não tira o recebido, e o gera comissão desligado não entra', () => {
     const cancelado = normalizeContracts([
       { id: 'c1', leadId: 'n1', consultantId: 'ana', planId: 'start', value: 1000, status: 'cancelado', cancelledAt: D(2026, 11, 10), createdAt: D(2026, 11, 2), startsAt: D(2026, 11, 2) },

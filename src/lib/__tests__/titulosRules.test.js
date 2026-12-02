@@ -72,7 +72,7 @@ const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
 const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
-const { JUROS_TETO_VEZES, LIMITES } = await import('../financeiro/config.js');
+const { JUROS_TETO_VEZES, LIMITES, TAXA_MAX } = await import('../financeiro/config.js');
 
 // O "hoje" padrão do receber (a data do recebimento não passa dele e o
 // vencimento do restante não fica antes dele).
@@ -171,6 +171,13 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
   });
 });
 
+// A taxa da maquininha (Financeiro C, PR 3) é a única chave opcional do
+// recebimento: com ela no hasAll, publicar a regra antes do código derrubava o
+// Receber das abas abertas com o app antigo, e o código antes da regra era
+// recusado. O app continua sempre gravando a chave, e a leitura trata a falta
+// como "sem taxa registrada" (taxaRegistrada).
+const OPCIONAIS_DO_RECEBIMENTO = ['taxaCentavos'];
+
 describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelamento (PR 2)', () => {
   const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
   const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
@@ -185,7 +192,8 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     const [w] = atualizacoes();
     expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
     expect(Object.keys(w.data.recebimento).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
-    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual([...chavesDe(corpo, 'hasAll'), ...OPCIONAIS_DO_RECEBIMENTO].sort());
+    for (const k of OPCIONAIS_DO_RECEBIMENTO) expect(chavesDe(corpo, 'hasAll'), k).not.toContain(k);
     for (const trecho of [
       "resource.data.status == 'aberto'",
       "request.resource.data.status == 'pago'",
@@ -203,7 +211,7 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), bandeira: 'Visa' } });
     const corpo = funcao('tituloRecebido');
     const gravadas = Object.keys(atualizacoes()[0].data.recebimento);
-    expect(gravadas).toHaveLength(18);
+    expect(gravadas).toHaveLength(19);
     // Bandeira com Pix não passa na regra: a gravação a descarta.
     expect(atualizacoes()[0].data.recebimento.bandeira).toBeNull();
     for (const k of ['bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf']) {
@@ -251,6 +259,36 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       'request.resource.data.recebimento.acrescimoDispensado.motivo.size() <= 200',
       '(request.resource.data.recebimento.multaCentavos == 0 && request.resource.data.recebimento.jurosCentavos == 0)',
     ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra confere a taxa da maquininha (Financeiro C, PR 3)', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900), config: { taxas: { Pix: 1 } } });
+    const corpo = funcao('tituloRecebido');
+    const r = atualizacoes()[0].data.recebimento;
+    expect(r.taxaCentavos).toBe(249);
+    expect(chavesDe(corpo, 'hasOnly')).toContain('taxaCentavos');
+    expect(chavesDe(corpo, 'hasAll')).not.toContain('taxaCentavos');
+    for (const trecho of [
+      "!('taxaCentavos' in request.resource.data.recebimento)",
+      'request.resource.data.recebimento.taxaCentavos is int',
+      'request.resource.data.recebimento.taxaCentavos >= 0',
+    ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra põe teto na taxa, o que o título recebeu, e o app cabe nele', async () => {
+    const corpo = funcao('tituloRecebido');
+    expect(corpo).toContain('request.resource.data.recebimento.taxaCentavos <= request.resource.data.recebimento.valorCentavos + request.resource.data.recebimento.multaCentavos + request.resource.data.recebimento.jurosCentavos');
+    // O app cabe no teto com a maior taxa da tela (TAXA_MAX), com multa e juros.
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900 + 498 + 249), data: '2026-10-05' },
+      config: { multaPercent: 2, jurosMesPercent: 1, taxas: { Pix: TAXA_MAX } }, agora: new Date(Date.UTC(2026, 9, 5, 15)),
+    });
+    const r2 = atualizacoes()[0].data.recebimento;
+    expect(r2.multaCentavos + r2.jurosCentavos).toBeGreaterThan(0);
+    expect(r2.taxaCentavos).toBeGreaterThan(0);
+    expect(r2.taxaCentavos).toBeLessThanOrEqual(r2.valorCentavos + r2.multaCentavos + r2.jurosCentavos);
   });
 
   it('a regra põe teto na multa e nos juros, sobre o valor original da parcela, e o app cabe nele', async () => {

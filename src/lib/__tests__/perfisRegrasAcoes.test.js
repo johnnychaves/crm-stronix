@@ -36,9 +36,37 @@ describe('as regras conferem as permissões do perfil', () => {
     ['stronix_freepass', ['freepass.lancar']],
     ['stronix_rotina_modelos', ['rotinas.montar']],
     ['stronix_rotina_versoes', ['rotinas.montar']],
+    // PR 4b: Configurações, Carreira e faltosos.
+    ['stronix_planos', ['cfg.contratos']],
+    ['stronix_modalities', ['cfg.contratos', 'cfg.diaadia']],
+    ['stronix_units', ['cfg.contratos', 'cfg.diaadia']],
+    ['stronix_funnels', ['cfg.crm']],
+    ['stronix_statuses', ['cfg.crm']],
+    ['stronix_tags', ['cfg.crm']],
+    ['stronix_sources', ['cfg.crm']],
+    ['stronix_loss_reasons', ['cfg.crm']],
+    ['stronix_dores', ['cfg.crm']],
+    ['stronix_metas', ['cfg.metas']],
+    ['stronix_comissao_regras', ['cfg.metas']],
+    ['stronix_comissao_fechamentos', ['cfg.metas']],
+    ['stronix_nps_pesquisas', ['carreira.equipe']],
+    ['stronix_nps_respostas', ['carreira.equipe']],
+    ['stronix_nps_totais', ['carreira.equipe']],
+    ['stronix_professores', ['carreira.equipe']],
+    ['stronix_faltosos', ['faltosos.importar']],
+    ['stronix_importacoes_nextfit', ['faltosos.importar']],
+    ['stronix_nextfit_alunos', ['faltosos.importar']],
+    ['stronix_presencas', ['faltosos.importar']],
+    ['stronix_users', ['cfg.diaadia', 'carreira.equipe']],
   ])('%s confere as permissões dele', (colecao, esperadas) => {
     const bloco = blocoDe(colecao);
     for (const p of esperadas) expect(chamadas(bloco), `${colecao}: ${p}`).toContain(p);
+  });
+
+  it('cada documento de configuração tem a permissão dele (podeConfig)', () => {
+    const fn = RULES.slice(RULES.indexOf('function podeConfig(appId, id)'), RULES.indexOf('match /artifacts/{appId}/public/data/stronix_config/{id}'));
+    for (const p of ['cfg.contratos', 'cfg.crm', 'cfg.diaadia', 'cfg.metas', 'carreira.equipe', 'faltosos.importar']) expect(chamadas(fn)).toContain(p);
+    expect(blocoDe('stronix_config')).toContain("podeConfig(appId, id)");
   });
 
   it('excluir lead não aceita mais o dono sem a permissão', () => {

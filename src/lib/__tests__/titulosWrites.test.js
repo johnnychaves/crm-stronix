@@ -121,7 +121,7 @@ describe('receberTitulo', () => {
 
 const CHAVES_DO_RECEBIMENTO = [
   'acrescimoDispensado', 'autorizacao', 'bandeira', 'data', 'detalhe', 'forma', 'jurosCentavos', 'multaCentavos', 'nsu', 'obs',
-  'porId', 'porNome', 'registradoEm', 'restanteId', 'titularCpf', 'titularNome', 'valorCentavos', 'vezesCartao',
+  'porId', 'porNome', 'registradoEm', 'restanteId', 'taxaCentavos', 'titularCpf', 'titularNome', 'valorCentavos', 'vezesCartao',
 ];
 
 describe('receberTitulos', () => {
@@ -333,6 +333,53 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
   it('recusado, não grava comprovante', async () => {
     await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(30000) })).rejects.toMatchObject({ code: 'valor' });
     expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+  });
+});
+
+describe('receberTitulos com a taxa da maquininha (Financeiro C, PR 3)', () => {
+  const TAXAS = { Pix: 1, 'Cartão de débito': 1.2, credito: { 1: 3.2, 2: 4.1 } };
+  const credito = (vezesCartao) => ({ valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao, bandeira: 'Visa', data: '2026-09-05', vencimentoRestante: null });
+
+  it('grava a taxa da forma sobre o valor recebido', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: { taxas: TAXAS }, recebimento: pix(24900) });
+    expect(m.store.get(T('t1')).recebimento.taxaCentavos).toBe(249);
+  });
+
+  it('no crédito, a taxa da vez; sem ela, a da vez anterior', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: { taxas: TAXAS }, recebimento: credito(3) });
+    // 4,1% de R$ 249,00 = R$ 10,209.
+    expect(m.store.get(T('t1')).recebimento.taxaCentavos).toBe(1021);
+  });
+
+  it('no débito, a taxa do débito', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: { taxas: TAXAS }, recebimento: { ...pix(24900), forma: 'Cartão de débito', vezesCartao: 1 } });
+    expect(m.store.get(T('t1')).recebimento.taxaCentavos).toBe(299);
+  });
+
+  it('a taxa incide sobre a parcela, a multa e os juros', async () => {
+    // t1 vence em 05/09; pago em 15/09: multa R$ 4,98 e juros R$ 0,83; total R$ 254,81; 1% = R$ 2,55.
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(25481, { data: '2026-09-15' }),
+      config: { multaPercent: 2, jurosMesPercent: 1, taxas: TAXAS }, agora: new Date(Date.UTC(2026, 8, 15, 15)),
+    });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, multaCentavos: 498, jurosCentavos: 83, taxaCentavos: 255 });
+  });
+
+  it('sem taxa configurada, grava zero', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    expect(m.store.get(T('t1')).recebimento.taxaCentavos).toBe(0);
+  });
+
+  it('o parcial cobra a taxa só do que entrou', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: { taxas: TAXAS }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
+    const pago = m.store.get(T('t1'));
+    expect(pago.recebimento.taxaCentavos).toBe(150);
+    expect(m.store.get(T(pago.recebimento.restanteId))).not.toHaveProperty('taxaCentavos');
+  });
+
+  it('a taxa não entra no comprovante, que fica no valor bruto', async () => {
+    const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: { taxas: TAXAS }, recebimento: pix(24900) });
+    expect(JSON.stringify(m.store.get(C(comprovante.id)))).not.toContain('taxa');
   });
 });
 

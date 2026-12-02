@@ -1149,5 +1149,5 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ## Antes do merge (quem coordena, não o subagente)
 
 1. Confirmar que os PRs 1 e 2 já estão na `main` e trazer a `origin/main` para o branch; rodar os testes de novo.
-2. Com o OK do Johnny, publicar a regra (a função `tituloRecebido()` mudou: `taxaCentavos` no `hasOnly` e no `hasAll`) e anotar o ruleset novo e o anterior. Sem a regra publicada, todo recebimento cai em permission-denied, porque o app passa a gravar a chave nova. A publicação vem antes do merge, porque a Vercel publica o app no merge.
+2. Com o OK do Johnny, publicar a regra (a função `tituloRecebido()` mudou: `taxaCentavos` no `hasOnly`, opcional, fora do `hasAll`) e anotar o ruleset novo e o anterior. Como a chave é opcional, a regra pode ser publicada antes do merge sem janela de erro: as abas com o app antigo continuam recebendo sem a chave, e o app novo a grava. Sem a regra publicada, o app novo é recusado, então ela vem antes do merge, porque a Vercel publica o app no merge.
 3. Só então pedir o merge.

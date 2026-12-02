@@ -13,6 +13,7 @@ import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ACTIONS, can } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
+import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
@@ -82,6 +83,10 @@ const CARTOES = ['Cartão de crédito', 'Cartão de débito'];
 // conta do acréscimo é refeita aqui com os títulos lidos e a data do recebimento. O
 // acréscimo é pago primeiro e por inteiro. Com `cobrarAcrescimo` desligado, cada
 // parcela com acréscimo grava zero e a dispensa, com `motivoDispensa`.
+// Taxa da maquininha (Financeiro C, PR 3): a % sai da mesma `config`, pela
+// forma e pelas vezes, e cada título grava `taxaCentavos` sobre o próprio total
+// recebido (parcela, multa e juros). Sempre gravada: 0 sem taxa. O comprovante
+// fica no bruto: a taxa é da academia, não do aluno.
 // O comprovante (Financeiro C, PR 2) nasce no fim da mesma transação, com uma
 // linha por título pago, e volta em `{ comprovante }`, com o id junto. `plano`
 // é o nome do plano do contrato, que quem chama já tem.
@@ -138,6 +143,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       titularNome,
       titularCpf: titularNome && cpf.length === 11 ? cpf : null,
     };
+    const pctTaxa = taxaDoRecebimento({ forma: comum.forma, vezesCartao: comum.vezesCartao, config });
     const itens = [];
     let dispensou = false;
     let primeiro = null;
@@ -159,6 +165,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
           multaCentavos: linha.multaCentavos,
           jurosCentavos: linha.jurosCentavos,
           acrescimoDispensado: dispensado,
+          taxaCentavos: taxaDaLinha(linha, pctTaxa),
           registradoEm: serverTimestamp(),
           restanteId: restanteRef ? restanteRef.id : null,
         },

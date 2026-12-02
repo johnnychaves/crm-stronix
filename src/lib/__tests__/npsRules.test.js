@@ -32,7 +32,7 @@ describe('regras da pesquisa de NPS', () => {
 
   it('a pesquisa: o membro lê, o gestor grava, o rascunho nasce rascunho e só ele se apaga', () => {
     expect(allow(pesquisas, 'read')).not.toContain('isAdmin');
-    ['create', 'update', 'delete'].forEach((op) => expect(allow(pesquisas, op)).toContain('isAdmin(appId)'));
+    ['create', 'update', 'delete'].forEach((op) => expect(allow(pesquisas, op)).toContain("pode(appId, ['carreira.equipe'])"));
     expect(allow(pesquisas, 'create')).toContain("request.resource.data.situacao == 'rascunho'");
     expect(allow(pesquisas, 'delete')).toContain("resource.data.situacao == 'rascunho'");
   });
@@ -49,13 +49,13 @@ describe('regras da pesquisa de NPS', () => {
   });
 
   it('respostas: só o gestor lê, ninguém grava pelo navegador', () => {
-    expect(allow(respostas, 'read')).toContain('isAdmin(appId)');
+    expect(allow(respostas, 'read')).toContain("pode(appId, ['carreira.equipe'])");
     expect(allow(respostas, 'write')).toBe('if false');
   });
 
   it('totais: o gestor lê todos, o professor só os dele, ninguém grava pelo navegador', () => {
     const read = allow(totais, 'read');
-    expect(read).toContain('isAdmin(appId)');
+    expect(read).toContain("pode(appId, ['carreira.equipe'])");
     expect(read).toContain("isProfessor(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)");
     expect(allow(totais, 'write')).toBe('if false');
   });

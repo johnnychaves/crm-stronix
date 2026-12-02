@@ -28,7 +28,7 @@ afterEach(async () => { await act(async () => { root?.unmount(); }); root = null
 
 const campo = (rotulo) => {
   const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim() === rotulo);
-  return document.getElementById(label.htmlFor);
+  return label ? document.getElementById(label.htmlFor) : undefined;
 };
 const digitar = async (input, texto) => {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -79,5 +79,36 @@ describe('Configurações → Financeiro', () => {
     await montar({ multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, pronta: true, erro: true });
     expect(document.body.textContent).toContain('Não deu para ler a configuração do Financeiro. Recarregue a página.');
     expect(document.body.querySelector('input')).toBe(null);
+  });
+});
+
+describe('Configurações → Financeiro: taxa da maquininha (PR 3)', () => {
+  const CFG = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { Pix: 0.99, credito: { 1: 3.2 } }, pronta: true, erro: false };
+
+  it('mostra a taxa de cada forma e de cada vez do crédito', async () => {
+    await montar(CFG);
+    expect(campo('Pix').value).toBe('0,99');
+    expect(campo('Dinheiro').value).toBe('');
+    expect(campo('Crédito 1x').value).toBe('3,2');
+    expect(campo('Crédito 12x').value).toBe('');
+    expect(campo('Crédito 13x')).toBe(undefined);
+  });
+
+  it('grava a taxa da forma e a da vez ao sair do campo', async () => {
+    await montar(CFG);
+    await digitar(campo('Cartão de débito'), '1,2');
+    await sair(campo('Cartão de débito'));
+    expect(gravarConfigFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ campo: 'taxas.Cartão de débito', valor: 1.2 }));
+    await digitar(campo('Crédito 3x'), '4,1');
+    await sair(campo('Crédito 3x'));
+    expect(gravarConfigFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ campo: 'taxas.credito.3', valor: 4.1 }));
+  });
+
+  it('não grava taxa acima de 30, e diz o problema', async () => {
+    await montar(CFG);
+    await digitar(campo('Pix'), '31');
+    await sair(campo('Pix'));
+    expect(gravarConfigFinanceiro).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="alert"]').textContent).toBe('Use um número de 0 a 30.');
   });
 });

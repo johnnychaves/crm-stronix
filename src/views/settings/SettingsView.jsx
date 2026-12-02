@@ -115,8 +115,8 @@ function SettingsView({
   const canImport = Boolean(appUser?.impersonating) || import.meta.env.DEV;
   // Seção que a tela realmente desenha e trilho desta sessão, os dois de
   // src/lib/settingsRail.js.
-  const secao = settingsSection(section, canImport, appUser?.tenantModules);
-  const groups = settingsRailGroups(canImport, appUser?.tenantModules);
+  const secao = settingsSection(section, canImport, appUser?.tenantModules, appUser);
+  const groups = settingsRailGroups(canImport, appUser?.tenantModules, appUser);
   const dois = temStronix2(appUser?.tenantModules);
 
   // O número de cada item do trilho é quanto dele pede ação, e o resumo de cada
