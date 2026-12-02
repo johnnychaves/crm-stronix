@@ -114,7 +114,7 @@ function ContactCell({ contact, contactText, studentPhone, onCopyPhone }) {
       onClick={() => onCopyPhone(phone)}
       title={label}
       aria-label={label}
-      className="grid size-5 shrink-0 place-items-center rounded text-slate-400 transition hover:text-brand-600 focus-visible:outline-none focus-visible:anel-foco dark:hover:text-brand-300"
+      className="grid size-5 shrink-0 place-items-center rounded text-slate-500 transition dark:text-slate-400 hover:text-brand-600 focus-visible:outline-none focus-visible:anel-foco dark:hover:text-brand-300"
     >
       <Copy size={12} aria-hidden="true" />
     </button>

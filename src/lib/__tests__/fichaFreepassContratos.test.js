@@ -2,7 +2,7 @@
 // A aba Contratos com as aulas do freepass (entrega 2 do Visitante, Tarefa 4):
 // o lançamento por aulas pelo gravador do Agendar, o cartão com as aulas, o
 // Remarcar de cada aula e o Agendar da vaga livre (modo 'new'). O Firestore é
-// falso: o recordNewAppointment e o logInteractions só anotam a chamada, o
+// falso: o registro do agendamento e o logInteractions só anotam a chamada, o
 // getDocs devolve os registros da pessoa e o writeBatch guarda o lote.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement as h, act, useState } from 'react';
@@ -44,8 +44,13 @@ vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }))
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
 const logInteractions = vi.fn(async () => []);
 vi.mock('../interactions.js', () => ({ logInteraction: vi.fn(async () => {}), logInteractions: (...a) => logInteractions(...a) }));
-const recordNewAppointment = vi.fn(async () => 'nova');
-vi.mock('../aulasWrites.js', () => ({ recordNewAppointment: (...a) => recordNewAppointment(...a), markConvertingAula: vi.fn() }));
+// O registro do agendamento vai no lote (rescheduleRecordWrites): o falso anota
+// os campos pedidos e devolve o id; os registros de depois são os do m.records.
+const recordNewAppointment = vi.fn(() => 'nova');
+vi.mock('../aulasWrites.js', () => ({
+  rescheduleRecordWrites: (a) => ({ currentAulaId: recordNewAppointment({ ...a, fields: a.aula || a.visita }), records: m.records, apply: () => {} }),
+  markConvertingAula: vi.fn(),
+}));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
 
@@ -105,7 +110,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
   logInteractions.mockClear();
   recordNewAppointment.mockReset();
-  recordNewAppointment.mockImplementation(async () => 'nova');
+  recordNewAppointment.mockImplementation(() => 'nova');
   for (const f of Object.values(toast)) f.mockClear();
   vi.useRealTimers();
 });
@@ -168,7 +173,7 @@ describe('aba Contratos com as aulas do freepass', () => {
   it('aula pendente da mesma modalidade, fora de freepass: nasce na linha 1 e vira a aula 1', async () => {
     m.aulas = [aulaRec('pend', new Date(2026, 9, 19, 18, 0), { freepassId: null })];
     m.records = [aulaRec('pend', new Date(2026, 9, 19, 18, 0), { freepassId: 'auto1' })];
-    recordNewAppointment.mockImplementation(async () => 'pend');
+    recordNewAppointment.mockImplementation(() => 'pend');
     await montar({ ...LEAD, currentAulaId: 'pend', appointmentType: 'aula_experimental', appointmentScheduledFor: new Date(2026, 9, 19, 18, 0) });
     await lancarPorAulas({ marcar: false });
     expect(recordNewAppointment.mock.calls[0][0].fields).toMatchObject({ freepassId: 'auto1', scheduledFor: new Date(2026, 9, 19, 18, 0), professorId: 'p1' });

@@ -165,7 +165,7 @@ describe('o compositor na ficha', () => {
     await ctrlEnter();
     expect(logInteraction).toHaveBeenCalledTimes(1);
     expect(caixa().readOnly).toBe(true);
-    expect(modo('Ligação').disabled).toBe(true);
+    expect(modo('Ligação').getAttribute('aria-disabled')).toBe('true');
     await act(async () => { terminar(); });
     expect(caixa().value).toBe('');
   });
