@@ -93,6 +93,15 @@ describe('TimelineEvent', () => {
     expect(out).toContain('Vem depois do trabalho.');
   });
 
+  it('mensagem agendada com "aula" na anotação: tipo Agenda e o cartão abre o balão', () => {
+    const i = { id: 'm', type: 'note', text: '🔔 Mensagem agendada p/ 03/12/2026, 09:00. Obs: Foi fornecido um freepass de 7 dias, acompanhar a resposta dela sobre a aula.', consultantName: 'Hosiel Couto', createdAt: D(12, 2, 9, 28) };
+    const out = html(i);
+    expect(out).toContain('>Agenda<');
+    expect(out).not.toContain('>Aula<');
+    expect(out).toContain('aria-haspopup="dialog"');
+    expect(out).toContain('ver detalhes');
+  });
+
   it('desfecho aponta para o agendamento de origem', () => {
     const i = { id: 'd', type: 'daily_goal_done', text: '✅ Compareceu', appointmentOutcome: 'attended', consultantName: 'Ana', createdAt: D(10, 21, 20) };
     const out = html(i, { outcomeOrigin: { d: { at: D(10, 15, 9), by: 'Ana Souza', via: null } } });
