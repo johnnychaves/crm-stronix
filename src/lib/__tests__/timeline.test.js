@@ -397,6 +397,22 @@ describe('contractEventOf: o tipo, o plano e o valor do próprio evento', () => 
     expect(contractEventOf(interactionText)).toEqual({ kind: 'correcao', planName: 'Anual', value: 1240 });
   });
 
+  // Financeiro B: a frase das parcelas vem no fim do texto da correção, com outro "R$".
+  it.each([
+    'As 2 parcelas em aberto passaram a somar R$ 2.760,00.',
+    'As parcelas em aberto foram canceladas. O cliente pagou R$ 40,00 a mais que o novo total.'
+  ])('correção com a frase das parcelas no fim: %s', (frase) => {
+    const { interactionText } = buildContractEdit({
+      contract: { planId: 'flow', planName: 'Flow', value: 2878.8, durationMonths: 12, startsAt: D(2026, 10, 11), endsAt: D(2027, 10, 11) },
+      plan: { id: 'flow', name: 'Flow', value: 2760, durationMonths: 12 },
+      value: 2760,
+      startsAt: D(2026, 10, 11)
+    });
+    const text = `${interactionText} ${frase}`;
+    expect(classifyInteraction({ type: 'status_change', text })).toBe('contract');
+    expect(contractEventOf(text)).toEqual({ kind: 'correcao', planName: 'Flow', value: 2760 });
+  });
+
   // Adicional de modalidade: a frase vem DEPOIS da vigência, então o plano (lido até o
   // primeiro " (R$") e o valor (o primeiro "(R$ ...)" fechado) continuam os do plano.
   const musc = { id: 'ad-musc', nome: 'Musculação', valorMensal: 9.9 };
