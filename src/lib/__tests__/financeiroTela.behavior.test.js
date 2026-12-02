@@ -11,12 +11,13 @@ import { MemoryRouter } from 'react-router';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
-const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null }));
+const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [] }));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTitulosVencidos: vi.fn(() => ({ titulos: s.vencidas, erro: s.erro })),
   useTitulosAbertosEntre: vi.fn(() => ({ titulos: s.periodo, erro: false })),
   useTitulosPagosNoDia: vi.fn(({ dia }) => ({ titulos: s.pagos[dia] ?? [], erro: false })),
   useTotaisAReceber: vi.fn(() => s.totais),
+  useTitulosCriadosEntre: vi.fn(() => ({ titulos: s.criados, erro: false })),
 }));
 // Só o getDoc do lead que a tela ainda não leu (AcoesFinanceiro) é dublê.
 vi.mock('firebase/firestore', async (orig) => ({ ...(await orig()), doc: vi.fn(() => ({})), getDoc: vi.fn(() => s.getDoc()) }));
@@ -77,7 +78,7 @@ async function montar(url = '/acad/financeiro', props = {}) {
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null; document.body.innerHTML = ''; vi.clearAllMocks();
-  Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 }, titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null });
+  Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 }, titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [] });
 });
 Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 } });
 s.leads = new Map([['l1', { id: 'l1', name: 'Carla Menezes', whatsapp: '51999990001' }], ['l2', { id: 'l2', name: 'Diego Ramos' }], ['l3', { id: 'l3', name: 'Paula Teixeira' }]]);
@@ -290,5 +291,18 @@ describe('tela Financeiro', () => {
     expect(document.body.querySelector('[data-modal]')).toBeNull();
     expect(toast.error).toHaveBeenCalledWith('Não deu para ler o cliente. Tente de novo.');
     erro.mockRestore();
+  });
+
+  it('a aba Vendas lê as parcelas criadas na semana e mostra a lista', async () => {
+    s.criados = [{ id: 'av1', leadId: 'l3', contratoId: null, origem: 'cobranca', descricao: 'Reavaliação física', status: 'pago', valorCentavos: 6900, criadoEm: new Date(Date.UTC(2026, 11, 1, 13, 0)), criadoPorId: 'u1', criadoPorNome: 'Ana Souza' }];
+    await montar('/acad/financeiro/vendas', { aba: 'vendas' });
+    expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ de: '2026-11-30', ate: '2026-12-01', active: true }));
+    expect(document.body.textContent).toContain('Reavaliação física');
+    expect(document.body.textContent).toContain('Vendido no período');
+  });
+
+  it('fora da aba Vendas, a leitura das parcelas criadas fica parada', async () => {
+    await montar('/acad/financeiro', {});
+    expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ active: false }));
   });
 });

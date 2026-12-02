@@ -24,7 +24,8 @@ import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
 import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
 import { periodoDe, periodoValido } from './carreira/periodo.js';
-import { PERIODOS_A_RECEBER, PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
+import { PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
+import { PERIODOS_VENDAS } from './financeiro/vendas.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -481,10 +482,12 @@ const abaComissoes = umDe('abaComissoes', ['mes']);
 // nunca passa de hoje (ctx.hoje), e hoje é o padrão. As regras do período são
 // as de telaFinanceiro.js, as mesmas do balão.
 const intervaloFinanceiro = (ja) => recusaDoIntervalo(ja?.de, ja?.ate) === null;
+// A aba Vendas (spec 2026-12-02-financeiro-vendas) usa o mesmo período e tem o
+// Mês passado, que o A receber trata como o padrão dele (janelaAReceber).
 const periodoAReceber = param(
   'periodoAReceber',
-  (raw) => (PERIODOS_A_RECEBER.includes(raw) ? raw : PERIODO_PADRAO),
-  (v, ctx, ja) => (PERIODOS_A_RECEBER.includes(v) && v !== PERIODO_PADRAO && !intervaloFinanceiro(ja) ? v : null),
+  (raw) => (PERIODOS_VENDAS.includes(raw) ? raw : PERIODO_PADRAO),
+  (v, ctx, ja) => (PERIODOS_VENDAS.includes(v) && v !== PERIODO_PADRAO && !intervaloFinanceiro(ja) ? v : null),
 );
 // A leitura guarda o valor cru: quem decide se o par vale é o ajuste.
 const dataDoFinanceiro = (campo) => param(campo, (raw) => raw, (v, ctx, ja) => (intervaloFinanceiro(ja) ? v : null));
