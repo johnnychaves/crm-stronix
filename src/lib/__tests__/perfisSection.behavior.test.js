@@ -91,7 +91,12 @@ describe('Perfis de acesso', () => {
     await clicar(botao('Ajustar ações'));
     await clicar(chave('Marcar perda'));
     expect(corpo()).toContain('3 de 5 ações');
+    // Excluir lead já vale pelas regras (PR 4): sem aviso.
     await clicar(chave('Excluir lead'));
+    expect(corpo()).not.toContain('Só passa a valer por completo numa próxima atualização.');
+    // As Configurações ainda são só do gestor (PR 4b): com aviso.
+    await clicar(nivel('Configurações', 'Pode'));
+    await clicar(document.body.querySelector('[aria-controls="ajuste-config"]'));
     expect(corpo()).toContain('Só passa a valer por completo numa próxima atualização.');
   });
 
