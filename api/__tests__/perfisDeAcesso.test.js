@@ -136,7 +136,6 @@ vi.mock('@sentry/node', () => ({
 const EQUIPE = `artifacts/${T}/public/data/stronix_users`;
 const CATALOGO = `artifacts/${T}/public/data/stronix_professores`;
 const cadastro = (id) => banco.docs.get(`${EQUIPE}/${id}`);
-const professorDe = (id, professorId) => ({ name: id, email: `${id}@academia.com`, authUid: id, role: 'professor', professorId });
 
 // Academia STRONIX de teste: módulo ligado, um gestor, as duas vagas de
 // consultor ocupadas (Ana e Bia) e três professores no cadastro.
