@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../interactions.js', () => ({
   logInteraction: vi.fn(async () => 'i1'),
@@ -171,7 +172,7 @@ describe('ContactOutcomeModal aberto pelo Reagendar do card', () => {
     await montar({ lead: visitaPerdida, appUser: ana, categorySlug: DAILY_GOAL_CATEGORIES.ATRASADO, initialOutcome: 'reagendar' });
     const confirmar = botoes('Reagendar').at(-1);
     expect(document.querySelector('textarea')).toBeTruthy();
-    expect(confirmar.disabled).toBe(true);
+    expect(desligado(confirmar)).toBe(true);
     await escreverMotivo('Não atendeu.');
     await clicar('Reagendar', -1);
     expect(marcasGravadas()).toHaveLength(1);
@@ -237,7 +238,7 @@ describe('ContactOutcomeModal na família de pop-ups', () => {
     await montar({ lead: delegado, initialOutcome: 'reagendar' });
     const status = document.querySelector('[role="status"]');
     expect(status.textContent).toBe('Escreva o motivo do reagendamento.');
-    expect(botoes('Reagendar').at(-1).disabled).toBe(true);
+    expect(desligado(botoes('Reagendar').at(-1))).toBe(true);
     await clicar('Não atendeu');
     expect(document.querySelector('textarea').value).toBe('Não atendeu');
     expect(status.textContent).toBe('');
@@ -262,7 +263,7 @@ describe('ContactOutcomeModal na família de pop-ups', () => {
     });
     expect(document.querySelector('[role="status"]').textContent).toBe('Escolha um dia a partir de amanhã.');
     expect(document.body.textContent).toContain('Reagende a partir de amanhã.');
-    expect(botoes('Reagendar').at(-1).disabled).toBe(true);
+    expect(desligado(botoes('Reagendar').at(-1))).toBe(true);
   });
 
   it('as setas trocam o desfecho', async () => {

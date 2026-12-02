@@ -17,14 +17,17 @@ const CAMPO = 'mt-1 h-9 w-full rounded-lg border border-border bg-background px-
 export function PeriodoAReceber({ janela, onPeriodo, onIntervalo }) {
   const [aberto, setAberto] = useState(false);
   const [rascunho, setRascunho] = useState({ de: '', ate: '' });
-  const recusa = rascunho.de || rascunho.ate ? recusaDoIntervalo(rascunho.de, rascunho.ate) : null;
+  // Depois de um Aplicar recusado, o aviso aparece mesmo com as datas vazias.
+  const [tentou, setTentou] = useState(false);
+  const recusa = rascunho.de || rascunho.ate || tentou ? recusaDoIntervalo(rascunho.de, rascunho.ate) : null;
   const abrir = (v) => {
     setAberto(v);
+    setTentou(false);
     if (v) setRascunho(janela.tipo === 'intervalo' ? { de: janela.de, ate: janela.ate } : { de: '', ate: '' });
   };
   const aplicar = (e) => {
     e.preventDefault();
-    if (recusaDoIntervalo(rascunho.de, rascunho.ate)) return;
+    if (recusaDoIntervalo(rascunho.de, rascunho.ate)) { setTentou(true); return; }
     setAberto(false);
     onIntervalo(rascunho.de, rascunho.ate);
   };

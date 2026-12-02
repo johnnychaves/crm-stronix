@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({
   trocarVencimento: vi.fn(async () => {}),
@@ -80,7 +81,7 @@ describe('Trocar vencimento', () => {
     expect(dialogo().textContent).toContain('Clube+ Flow · Parcela 3 de 10, R$ 273,90');
     expect(dialogo().textContent).toContain('10/11/2026');
     expect(status()).toBe('Escolha o novo vencimento.');
-    expect(botao('Trocar').disabled).toBe(true);
+    expect(desligado(botao('Trocar'))).toBe(true);
     await escrever(campo('Passa a vencer em'), '2026-11-28');
     expect(status()).toBe('O novo vencimento é hoje ou depois.');
     await escrever(campo('Passa a vencer em'), '2026-12-10');
@@ -103,7 +104,7 @@ describe('Trocar vencimento', () => {
     expect(alerta()).toBe('Essa parcela mudou. Feche e abra de novo.');
     expect(dialogo()).not.toBeNull();
     expect(onDone).not.toHaveBeenCalled();
-    expect(botao('Trocar').disabled).toBe(false);
+    expect(desligado(botao('Trocar'))).toBe(false);
   });
 
   it('o vencimento de hoje é a descrição do campo da data nova, sem rótulo solto', async () => {
@@ -170,7 +171,7 @@ describe('Renegociar', () => {
   it('sem nenhuma marcada, o botão fica desligado', async () => {
     await abrir({ marcados: [] });
     expect(status()).toBe('Marque ao menos uma parcela.');
-    expect(botao('Renegociar').disabled).toBe(true);
+    expect(desligado(botao('Renegociar'))).toBe(true);
   });
 });
 

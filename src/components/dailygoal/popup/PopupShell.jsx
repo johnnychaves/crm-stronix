@@ -65,17 +65,21 @@ export function PopupShell({ title, lead, context, chip = null, proof = null, bu
 }
 
 // O azul é o botão principal de todo pop-up, e só o "Registrar perda" é
-// vermelho (`danger`). O fantasma é o de sair.
-export function PopupButton({ kind = 'primary', className, ...props }) {
+// vermelho (`danger`). O fantasma é o de sair. Desligado é aria-disabled, e não
+// disabled: o botão continua no Tab e o foco não cai no body ao gravar. O
+// clique desligado não chama o onClick; o motivo fica no rodapé (role=status).
+export function PopupButton({ kind = 'primary', className, disabled = false, onClick, ...props }) {
   return (
     <button
       type="button"
+      aria-disabled={disabled || undefined}
+      onClick={(e) => { if (disabled) { e.preventDefault(); return; } onClick?.(e); }}
       className={cn(
-        'h-10 whitespace-nowrap rounded-xl px-4 text-[14px] font-semibold transition disabled:cursor-not-allowed',
+        'h-10 whitespace-nowrap rounded-xl px-4 text-[14px] font-semibold transition aria-disabled:cursor-not-allowed',
         'outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-        kind === 'primary' && 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/40 disabled:hover:bg-brand-600/40',
-        kind === 'danger' && 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-600/40 disabled:hover:bg-rose-600/40',
-        kind === 'ghost' && 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50',
+        kind === 'primary' && 'bg-brand-600 text-white hover:bg-brand-700 aria-disabled:bg-brand-600/40 aria-disabled:hover:bg-brand-600/40',
+        kind === 'danger' && 'bg-rose-600 text-white hover:bg-rose-700 aria-disabled:bg-rose-600/40 aria-disabled:hover:bg-rose-600/40',
+        kind === 'ghost' && 'text-muted-foreground hover:bg-muted hover:text-foreground aria-disabled:opacity-50',
         className
       )}
       {...props}

@@ -14,7 +14,7 @@
 // esperam por eles (contratosProntos), senão um título some por falta do
 // contrato que diz o dono. Os hooks não têm a academia nas dependências: o App
 // monta a tela com key pela academia, e o "Acessar como" remonta tudo.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
 import { FilterBar } from '../dashboard/DashFilterBar.jsx';
@@ -28,8 +28,8 @@ import { screenParamsQuery } from '../../lib/screenParams.js';
 import { isSeller } from '../../lib/acesso.js';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
-import { caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
-import { PERIODO_PADRAO, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
+import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
+import { LIMITE_LISTA, PERIODO_PADRAO, assinaturaDasListas, cortarGrupos, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
 import { FaixaFinanceiro } from './FaixaFinanceiro.jsx';
 import { CobrarAba } from './CobrarAba.jsx';
 import { AReceberAba } from './AReceberAba.jsx';
@@ -66,7 +66,12 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, active: listenersActive });
   const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, active: listenersActive && outroDia });
   const [versao, setVersao] = useState(0);
-  const totais = useTotaisAReceber({ db, active: listenersActive && !filtrado, versao });
+  const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
+  // A soma do servidor é relida também quando as listas ao vivo mudam (o que
+  // outra aba ou pessoa grava), e não só quando esta aba grava. Espera as
+  // listas chegarem, para a abertura não ler duas vezes.
+  const assinatura = erroLeitura ? 'erro' : assinaturaDasListas(vencidasQ.titulos, periodoQ.titulos, hojeQ.titulos);
+  const totais = useTotaisAReceber({ db, active: listenersActive && !filtrado && assinatura !== null, versao, assinatura: assinatura || '' });
 
   const vencidas = useMemo(() => (pronto ? doRecorte(vencidasQ.titulos, resp, contratosById) : null), [pronto, vencidasQ.titulos, resp, contratosById]);
   const doPeriodo = useMemo(() => (pronto ? doRecorte(periodoQ.titulos, resp, contratosById) : null), [pronto, periodoQ.titulos, resp, contratosById]);
@@ -81,13 +86,28 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const semana = doPeriodo && abaAtual !== 'a-receber'
     ? { centavos: doPeriodo.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0), qtd: doPeriodo.length }
     : null;
+  // A aba A receber mostra 50 parcelas por vez; o limite volta a 50 quando a
+  // janela muda.
+  const chaveJanela = `${janela.de}|${janela.ate}`;
+  const [limiteAReceber, setLimiteAReceber] = useState({ chave: chaveJanela, n: LIMITE_LISTA });
+  const limite = limiteAReceber.chave === chaveJanela ? limiteAReceber.n : LIMITE_LISTA;
+  const aReceber = useMemo(
+    () => (doPeriodo && abaAtual === 'a-receber' ? cortarGrupos(agruparPorVencimento(doPeriodo, hoje), limite) : null),
+    [doPeriodo, abaAtual, hoje, limite],
+  );
+  // Os leads só do que está desenhado: as vencidas (a fila e o Depois, que a
+  // Cobrar reordena com o Pular), as parcelas visíveis da A receber e os
+  // recebimentos do Caixa.
   const leadsById = useLeadsPorId({
     db,
     enabled: listenersActive,
-    ids: [...(vencidas || []), ...(doPeriodo || []), ...(pagosHoje || []), ...(outroDia ? pagosDia || [] : [])].map((t) => t.leadId),
+    ids: [
+      ...(vencidas || []),
+      ...(aReceber ? aReceber.grupos.flatMap((g) => g.titulos) : []),
+      ...(abaAtual === 'caixa' ? pagosDia || [] : []),
+    ].map((t) => t.leadId),
   });
   const numeros = numerosDaFaixa({ totais, vencidas, periodo: doPeriodo, pagosHoje, filtrado, rotuloPeriodo: janela.rotulo });
-  const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
 
   // A ação aberta. O `n` é a key do AcoesFinanceiro: cada abertura começa do zero.
   const [acao, setAcao] = useState(null);
@@ -99,15 +119,34 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     contador.current += 1;
     setAcao({ ...a, n: contador.current });
   };
+  // Depois de fechar, o foco volta a quem abriu. A linha pode sumir depois
+  // (a lista ao vivo só muda quando a gravação chega), e aí o foco cai no body:
+  // `vigiar` guarda quem abriu até isso se resolver, e o effect abaixo leva o
+  // foco ao painel da aba. É effect comum, e não de layout, para rodar depois
+  // do da Cobrar, que leva o foco ao Agora novo quando o item sai da fila.
+  const vigiar = useRef(null);
   const fecharAcao = (gravou) => {
     setAcao(null);
     if (gravou) setVersao((v) => v + 1);
     const alvo = voltarFoco.current;
+    vigiar.current = alvo;
     setTimeout(() => {
       if (alvo?.isConnected) alvo.focus();
       else painelRef.current?.focus();
     }, 0);
   };
+  useEffect(() => {
+    const alvo = vigiar.current;
+    if (!alvo) return;
+    const ativo = document.activeElement;
+    const perdido = !ativo || ativo === document.body;
+    if (!alvo.isConnected) {
+      vigiar.current = null;
+      if (perdido) painelRef.current?.focus();
+    } else if (!perdido && ativo !== alvo) {
+      vigiar.current = null; // a pessoa já foi para outro lugar
+    }
+  });
 
   const trocarAba = (id) => onAba?.(id === 'cobrar' ? null : id, screenParamsQuery('financeiro', params, ctx));
   const filaQtd = fila?.length || 0;
@@ -149,12 +188,15 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               para o Agora escolhido e os pulados sobreviverem à troca de aba;
               ela não lê nada sozinha, só recebe a fila da casca. */}
           <TabsContent value="cobrar" forceMount hidden={abaAtual !== 'cobrar'} ref={abaAtual === 'cobrar' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
-            <CobrarAba fila={fila} leadsById={leadsById} contratosById={contratosById} hoje={hoje} appUser={appUser} caixaHoje={caixaHoje} semana={semana} onAcao={abrirAcao} />
+            <CobrarAba fila={fila} erro={vencidasQ.erro} erroCaixa={hojeQ.erro} leadsById={leadsById} contratosById={contratosById} hoje={hoje} appUser={appUser} caixaHoje={caixaHoje} semana={semana} onAcao={abrirAcao} />
           </TabsContent>
           <TabsContent value="a-receber" ref={abaAtual === 'a-receber' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
             <AReceberAba
               titulos={doPeriodo}
-              hoje={hoje}
+              grupos={aReceber?.grupos ?? null}
+              ocultos={aReceber?.ocultos ?? 0}
+              onMais={() => setLimiteAReceber({ chave: chaveJanela, n: limite + LIMITE_LISTA })}
+              erro={periodoQ.erro}
               janela={janela}
               onPeriodo={(p) => setParams({ periodoAReceber: p, de: null, ate: null })}
               onIntervalo={(d, a) => setParams({ de: d, ate: a, periodoAReceber: PERIODO_PADRAO })}
@@ -165,7 +207,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             />
           </TabsContent>
           <TabsContent value="caixa" ref={abaAtual === 'caixa' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
-            <CaixaAba caixa={caixaDia} dia={diaCaixa} hoje={hoje} onDia={(d) => setParams({ diaCaixa: d })} leadsById={leadsById} contratosById={contratosById} />
+            <CaixaAba caixa={caixaDia} erro={outroDia ? diaQ.erro : hojeQ.erro} dia={diaCaixa} hoje={hoje} onDia={(d) => setParams({ diaCaixa: d })} leadsById={leadsById} contratosById={contratosById} />
           </TabsContent>
         </Tabs>
       </div>

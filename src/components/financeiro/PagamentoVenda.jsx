@@ -2,9 +2,9 @@
 // seção 2, mockup 2026-11-28-financeiro.html, tela 1). O ContractModal desenha
 // o título da seção e a chave Parcelar, guarda o estado e grava. A conta mora
 // em src/lib/financeiro/pagamentoVenda.js e titulos.js.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { cn } from '../../lib/utils.js';
-import { fmtBRL, parseValorBRL, valorToInput } from '../../lib/format.js';
+import { fmtBRL, lerValorMensal, valorToInput } from '../../lib/format.js';
 import { fromDateInputValue } from '../../lib/dates.js';
 import { editarParcela, refazerParcelas } from '../../lib/financeiro/pagamentoVenda.js';
 
@@ -14,26 +14,39 @@ const ddmmaaaa = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR') |
 
 // O valor de uma parcela: o rascunho mora no campo e grava no blur ou no Enter.
 // A key de quem desenha leva o valor, então o rascunho volta quando o valor
-// muda por fora (a entrada redistribui as outras).
+// muda por fora (a entrada redistribui as outras). O valor que não vale (mais
+// de duas casas, como "1,234", ou lixo) volta ao de antes com o aviso embaixo,
+// em vez de virar outro valor em silêncio.
 function ValorCampo({ centavos, rotulo, onValor }) {
   const [texto, setTexto] = useState(valorToInput(centavos / 100));
+  const [aviso, setAviso] = useState('');
+  const avisoId = useId();
   const gravar = () => {
-    const v = parseValorBRL(texto);
-    if (v == null || v < 0) { setTexto(valorToInput(centavos / 100)); return; }
+    const v = lerValorMensal(texto);
+    if (v == null) {
+      if (texto.trim() && texto !== valorToInput(centavos / 100)) setAviso('Valor não aceito: use reais com no máximo duas casas depois da vírgula.');
+      setTexto(valorToInput(centavos / 100));
+      return;
+    }
+    setAviso('');
     const novo = Math.round(v * 100);
     if (novo !== centavos) onValor(novo);
   };
   return (
-    <input
-      value={texto}
-      inputMode="decimal"
-      autoComplete="off"
-      aria-label={`Valor da parcela ${rotulo}`}
-      onChange={(e) => setTexto(e.target.value)}
-      onBlur={gravar}
-      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); gravar(); } }}
-      className={CAMPO}
-    />
+    <>
+      <input
+        value={texto}
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={`Valor da parcela ${rotulo}`}
+        aria-describedby={aviso ? avisoId : undefined}
+        onChange={(e) => { setAviso(''); setTexto(e.target.value); }}
+        onBlur={gravar}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); gravar(); } }}
+        className={CAMPO}
+      />
+      {aviso && <p id={avisoId} role="alert" className="mt-1 text-[12px] text-rose-700 dark:text-rose-300">{aviso}</p>}
+    </>
   );
 }
 
