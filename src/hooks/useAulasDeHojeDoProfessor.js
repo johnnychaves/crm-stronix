@@ -9,10 +9,12 @@ import { isAulaRecord, AULA_STATUS } from '../lib/aulas.js';
 
 const inicioDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-export function useAulasDeHojeDoProfessor({ db, professorId, now, listenersActive = true }) {
+// Com `comEstado`, devolve { aulas, carregando, erro } (o Início diz "Lendo" e
+// "Não deu para ler"); sem ele, a lista, como a Meta do professor usa.
+export function useAulasDeHojeDoProfessor({ db, professorId, now, listenersActive = true, comEstado = false }) {
   const dia = inicioDoDia(now || new Date());
   const chave = professorId ? `${appId}:${professorId}:${dia}` : null;
-  const [lido, setLido] = useState({ chave: null, aulas: [] });
+  const [lido, setLido] = useState({ chave: null, aulas: [], erro: false });
 
   useEffect(() => {
     if (!db || !professorId || !listenersActive) return undefined;
@@ -24,12 +26,15 @@ export function useAulasDeHojeDoProfessor({ db, professorId, now, listenersActiv
       ),
       (snap) => setLido({
         chave,
+        erro: false,
         aulas: snap.docs.map((d) => ({ id: d.id, ...d.data() }))
           .filter((a) => isAulaRecord(a) && a.professorId === professorId && a.status !== AULA_STATUS.CANCELLED),
       }),
-      () => setLido({ chave, aulas: [] }),
+      (e) => { console.error('useAulasDeHojeDoProfessor', e); setLido({ chave, aulas: [], erro: true }); },
     );
   }, [db, professorId, listenersActive, dia, chave]);
 
-  return lido.chave === chave ? lido.aulas : [];
+  const aulas = lido.chave === chave ? lido.aulas : [];
+  if (!comEstado) return aulas;
+  return { aulas, carregando: Boolean(chave) && lido.chave !== chave, erro: lido.chave === chave && lido.erro };
 }

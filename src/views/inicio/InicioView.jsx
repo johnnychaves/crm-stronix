@@ -21,7 +21,7 @@ import { faltaTexto, medirMetas, metasDaPessoa, nivelTexto } from '../../lib/met
 import { alunosAtivos, faturamento, novosClientes, turmaDoProfessor } from '../../lib/inicio/numeros.js';
 import { tituloDaMetaBatida } from '../../lib/inicio/avisosNovos.js';
 import { planosDoProfessor } from '../../lib/professor/carteira.js';
-import { ehPendente } from '../../lib/faltosos/metaProfessor.js';
+import { ehPendente, ehPendenteDeRisco } from '../../lib/faltosos/metaProfessor.js';
 import { ANNOUNCEMENTS } from '../../lib/announcements.js';
 import { buildNotificationFeed } from '../../lib/notifications.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
@@ -48,7 +48,7 @@ const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-
 const sinal = (v, fmt) => (v > 0 ? `+${fmt(v)}` : `−${fmt(Math.abs(v))}`);
 const noMes = (v) => (v === 0 ? { tom: 'flat', texto: 'igual ao início do mês' } : { tom: v > 0 ? 'up' : 'down', texto: `${sinal(v, contagem)} no mês` });
 const queOMes = (v, key, fmt = contagem) => (v === 0 ? { tom: 'flat', texto: `igual a ${mesDe(key)}` } : { tom: v > 0 ? 'up' : 'down', texto: `${sinal(v, fmt)} que ${mesDe(key)}` });
-const retornos = (n) => (n > 0 ? `e ${plural(n, 'retorno', 'retornos')}` : null);
+const retornos = (n) => (n > 0 ? `· ${plural(n, 'retorno', 'retornos')} à parte` : null);
 
 const relTime = (date, agora) => {
   if (!date) return '';
@@ -71,7 +71,7 @@ function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, meta
     ...metas.map((m) => ({ key: m.id, icon: <Trophy size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: tituloDaMetaBatida(m), subtitle: null, at: m.at, unread: m.unread, href: m.href })),
     ...aniversarios.map((a) => ({ key: a.id, icon: <Cake size={15} />, tone: 'bg-violet-50 text-violet-600 dark:bg-violet-500/12 dark:text-violet-300', title: `Aniversário hoje: ${a.nome}`, subtitle: a.idade ? `Faz ${a.idade} anos.` : null, at: a.at, unread: a.unread, href: a.href })),
     ...news.map((n) => ({ key: `n-${n.id}`, icon: <Sparkles size={15} />, tone: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/12 dark:text-indigo-300', title: n.title, subtitle: n.summary, at: n.at, unread: n.unread, articleId: n.articleId })),
-    ...cancelamentos.map((c) => ({ key: `qc-${c.id}`, icon: <UserX size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Quer cancelar: ${c.name}`, subtitle: c.por ? `Disse ao professor ${c.por}.` : null, at: c.at, unread: c.unread, leadId: c.id })),
+    ...cancelamentos.map((c) => ({ key: `qc-${c.id}`, icon: <UserX size={15} />, tone: 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300', title: `Quer cancelar: ${c.name}`, subtitle: c.por ? `Contou a ${c.por} que quer cancelar.` : null, at: c.at, unread: c.unread, leadId: c.id })),
     ...handoffs.map((h) => ({ key: `h-${h.id}`, icon: <UserRoundPlus size={15} />, tone: 'bg-brand-50 text-brand-600 dark:bg-brand-500/12 dark:text-brand-300', title: `Passou para você: ${h.name}`, subtitle: h.byName ? `Passado por ${h.byName}.` : null, at: h.at, unread: h.unread, leadId: h.id })),
     ...referrals.map((r) => ({ key: `r-${r.id}`, icon: <Handshake size={15} />, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/12 dark:text-emerald-300', title: `Indicação pelo link: ${r.name}`, subtitle: r.referredByName ? `Indicado por ${r.referredByName}.` : null, at: r.at, unread: r.unread, leadId: r.id })),
   ]
@@ -79,9 +79,31 @@ function avisosDoFeed({ news, referrals, handoffs, cancelamentos, parcelas, meta
     .map((a) => ({ ...a, tempo: relTime(a.at, agora) }));
 }
 
+// Enquanto a leitura não chega, ou quando ela falha, o número fica sem valor
+// ("—") e o detalhe diz o que houve: zero ali seria lido como verdade.
+const semNumero = (titulo, estado) => ({ titulo, valor: null, detalhe: estado === 'erro' ? 'Não deu para ler. Recarregue a página.' : 'Lendo…' });
+
+const tarefasCard = (tarefas) => {
+  const total = tarefas?.total ?? null;
+  const feitas = total == null ? 0 : Math.max(0, total - (tarefas?.pendentes || 0));
+  const detalhe = total == null ? 'Abrindo a sua Meta' : total === 0 ? 'Nenhuma tarefa hoje' : feitas === total ? 'Todas feitas' : `${plural(feitas, 'já feita', 'já feitas')}`;
+  return { titulo: 'Tarefas de hoje', valor: total, fmt: contagem, detalhe };
+};
+
+// O valor do card é o vendido cheio (o do Gerencial); a meta conta só o
+// percentual de cada contrato que entra nela e deixa de fora o que nunca valeu.
+// Quando os dois diferem, o texto diz quanto conta, para "R$ 9.000 · 30% da
+// meta" não parecer conta errada.
+const textoDaMetaDeFaturamento = (meta, vendido) => {
+  const pct = `${pctTexto(meta.pct)} da meta`;
+  const conta = Math.round((meta.feito || 0)) / 100;
+  return Math.abs(conta - (vendido || 0)) >= 0.01 ? `${pct}, que conta ${fmtMoney(conta)}` : pct;
+};
+
 // `tarefas` é o progresso da Meta que o App já calcula ({ total, pendentes }),
-// `avisos` são as entradas do sino e o "já li". `agora` só para teste.
-export function InicioView({ db, appUser, usersList = [], tenantId, listenersActive = true, tarefas = null, avisos = {}, agora = null }) {
+// `avisos` são as entradas do sino e o "já li". `contratosEstado` ('pronto',
+// 'carregando' ou 'erro') vem do App, como nos painéis. `agora` só para teste.
+export function InicioView({ db, appUser, usersList = [], tenantId, listenersActive = true, tarefas = null, avisos = {}, contratosEstado = 'pronto', agora = null }) {
   const relogio = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const instante = agora || relogio;
   const papel = isProfessor(appUser) ? 'professor' : isGestor(appUser) ? 'gestor' : 'consultor';
@@ -90,63 +112,95 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   const { contratos, planos, professores, modalities } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
 
-  // As metas do mês (o professor não tem).
-  const { metas } = useMetasDoMes({ db, mes, active: listenersActive && !prof });
+  // As metas do mês (o professor não tem). Com "Só os dele" no Financeiro, a
+  // pessoa só lê as parcelas dos próprios leads, e a Receita (da academia e pela
+  // venda) sairia errada: a meta de receita fica de fora, com um aviso.
+  const { metas: todasAsMetas, erro: erroMetas } = useMetasDoMes({ db, mes, active: listenersActive && !prof });
+  const soDele = Boolean(donoFiltro(appUser, 'financeiro'));
+  const receitaOculta = soDele && (todasAsMetas || []).some((m) => m.tipo === 'receita');
+  const metas = useMemo(() => (todasAsMetas && soDele ? todasAsMetas.filter((m) => m.tipo !== 'receita') : todasAsMetas), [todasAsMetas, soDele]);
   const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: listenersActive && !prof });
   // A prévia da comissão do consultor (spec 2026-11-29-comissoes, seção 3).
   const consultor = papel === 'consultor';
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
-  const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita')
-    || (consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO);
-  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
+  const metaDeReceita = (metas || []).some((m) => m.tipo === 'receita');
+  const precisaTitulos = metaDeReceita || (consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO);
+  // A comissão no recebimento é das parcelas da própria pessoa; a meta de
+  // receita só é medida sem o filtro (quem tem "Só os dele" não a vê).
+  const titulos = useTitulosPagosDoMes({ db, mes, dono: metaDeReceita ? null : donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
+  // null enquanto as metas, os contratos ou (com meta de receita) os títulos
+  // não chegaram: a Receita em 0% e "Nenhuma meta" seriam lidos como verdade.
   const medidas = useMemo(
-    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis }) : []),
-    [metas, mes, instante, normalizados, titulos, niveis]
+    () => (metas && contratosEstado === 'pronto' && !(metaDeReceita && titulos == null)
+      ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis })
+      : null),
+    [metas, contratosEstado, metaDeReceita, mes, instante, normalizados, titulos, niveis]
   );
 
   // O professor: a turma (leitura nova), os faltosos e as aulas de hoje.
   const professorId = prof ? appUser?.professorId || null : null;
-  const turmaLeads = useClientesDoProfessor({ db, professorId, active: listenersActive });
-  const { estados } = useFaltososDoProfessor({ db, professorId, listenersActive });
-  const aulasHoje = useAulasDeHojeDoProfessor({ db, professorId, now: instante, listenersActive });
+  const { leads: turmaLeads, erro: erroTurma } = useClientesDoProfessor({ db, professorId, active: listenersActive });
+  const { estados, carregando: lendoFaltosos, erro: erroFaltosos } = useFaltososDoProfessor({ db, professorId, listenersActive, comLeads: false });
+  const { aulas: aulasHoje, carregando: lendoAulas, erro: erroAulas } = useAulasDeHojeDoProfessor({ db, professorId, now: instante, listenersActive, comEstado: true });
   const professor = useMemo(() => (professores || []).find((p) => p.id === professorId) || null, [professores, professorId]);
   const planosProf = useMemo(() => planosDoProfessor(planos, modalities), [planos, modalities]);
 
   const numeros = useMemo(() => {
     const mesAnterior = addMonthsToKey(mes, -1);
     if (papel === 'professor') {
-      const turma = turmaLeads && professor
-        ? turmaDoProfessor({ leads: turmaLeads, contratos: normalizados, planos: planosProf, professor, agora: instante })
-        : null;
+      const turmaTitulo = 'Alunos na sua turma';
+      // Sem professor ligado (ou fora do cadastro), a turma nunca chega.
+      const turmaCard = !professorId || (professores?.length && !professor)
+        ? { titulo: turmaTitulo, valor: null, detalhe: 'Seu acesso ainda não está ligado a um professor.' }
+        : erroTurma || contratosEstado === 'erro' ? semNumero(turmaTitulo, 'erro')
+          : !turmaLeads || !professor || contratosEstado !== 'pronto' ? semNumero(turmaTitulo, 'lendo')
+            : (() => {
+              const turma = turmaDoProfessor({ leads: turmaLeads, contratos: normalizados, planos: planosProf, professor, agora: instante });
+              return { titulo: turmaTitulo, valor: turma.valor, fmt: contagem, variacao: noMes(turma.variacao), serie: turma.serie };
+            })();
       const pendentes = (estados || []).filter(ehPendente);
       const urgentes = pendentes.filter((e) => e.urgente).length;
+      const emRisco = (estados || []).filter(ehPendenteDeRisco).length;
+      const faltososCard = erroFaltosos ? semNumero('Faltosos para chamar', 'erro')
+        : lendoFaltosos ? semNumero('Faltosos para chamar', 'lendo')
+          : {
+            titulo: 'Faltosos para chamar', valor: pendentes.length, fmt: contagem,
+            detalhe: [urgentes ? plural(urgentes, 'urgente', 'urgentes') : null, emRisco ? `e ${contagem(emRisco)} em risco` : null].filter(Boolean).join(' ') || 'na sua Meta diária',
+          };
       const aulas = (aulasHoje || [])
         .map((a) => getSafeDateOrNull(a.scheduledFor))
         .filter(Boolean)
         .sort((a, b) => a - b);
       const proxima = aulas.find((d) => d >= instante);
+      const aulasCard = erroAulas ? semNumero('Aulas experimentais hoje', 'erro')
+        : lendoAulas ? semNumero('Aulas experimentais hoje', 'lendo')
+          : { titulo: 'Aulas experimentais hoje', valor: aulas.length, fmt: contagem, detalhe: proxima ? `a próxima às ${hora(proxima)}` : aulas.length === 1 ? 'já passou' : aulas.length ? 'todas já passaram' : 'nenhuma marcada' };
+      return [turmaCard, faltososCard, aulasCard];
+    }
+    if (contratosEstado !== 'pronto') {
+      const estado = contratosEstado === 'erro' ? 'erro' : 'lendo';
+      const consultorAqui = papel === 'consultor';
       return [
-        { titulo: 'Alunos na sua turma', valor: turma?.valor ?? null, fmt: contagem, variacao: turma ? noMes(turma.variacao) : null, serie: turma?.serie, detalhe: turma ? null : 'Lendo a sua turma' },
-        { titulo: 'Faltosos para chamar', valor: pendentes.length, fmt: contagem, detalhe: urgentes ? plural(urgentes, 'urgente', 'urgentes') : 'na sua Meta diária' },
-        { titulo: 'Aulas experimentais hoje', valor: aulas.length, fmt: contagem, detalhe: proxima ? `a próxima às ${hora(proxima)}` : aulas.length ? 'todas já passaram' : 'nenhuma marcada' },
-      ];
+        semNumero(consultorAqui ? 'Seus clientes ativos' : 'Alunos ativos', estado),
+        semNumero(consultorAqui ? 'Seus novos clientes' : `Novos clientes em ${mesDe(mes)}`, estado),
+        consultorAqui ? null : semNumero('Faturamento do mês', estado),
+      ].filter(Boolean).concat(consultorAqui ? [tarefasCard(tarefas)] : []);
     }
     const userId = papel === 'consultor' ? appUser?.id : null;
     const ativos = alunosAtivos(normalizados, instante, { userId });
     const novos = novosClientes(normalizados, instante, { userId });
     const primeiro = { titulo: userId ? 'Seus clientes ativos' : 'Alunos ativos', valor: ativos.valor, fmt: contagem, variacao: noMes(ativos.variacao), serie: ativos.serie };
     const segundo = { titulo: userId ? 'Seus novos clientes' : `Novos clientes em ${mesDe(mes)}`, valor: novos.valor, fmt: contagem, variacao: queOMes(novos.variacao, mesAnterior), lado: retornos(novos.retornos), serie: novos.serie };
-    if (userId) {
-      const total = tarefas?.total ?? null;
-      const feitas = total == null ? 0 : Math.max(0, total - (tarefas?.pendentes || 0));
-      const detalhe = total == null ? 'Abrindo a sua Meta' : total === 0 ? 'Nenhuma tarefa hoje' : feitas === total ? 'Todas feitas' : `${plural(feitas, 'já feita', 'já feitas')}`;
-      return [primeiro, segundo, { titulo: 'Tarefas de hoje', valor: total, fmt: contagem, detalhe }];
-    }
+    if (userId) return [primeiro, segundo, tarefasCard(tarefas)];
     const fat = faturamento(normalizados, instante);
-    const metaFat = medidas.find((m) => m.tipo === 'faturamento');
-    const variacao = metaFat ? { tom: metaFat.batida ? 'up' : 'flat', texto: `${pctTexto(metaFat.pct)} da meta` } : queOMes(fat.variacao, mesAnterior, fmtMoney);
+    // Enquanto as metas não chegaram, não há variação: a contra o mês anterior
+    // trocaria pela da meta um instante depois.
+    const metaFat = (medidas || []).find((m) => m.tipo === 'faturamento');
+    const variacao = metas && !medidas ? null
+      : metaFat ? { tom: metaFat.batida ? 'up' : 'flat', texto: textoDaMetaDeFaturamento(metaFat, fat.valor) }
+        : queOMes(fat.variacao, mesAnterior, fmtMoney);
     return [primeiro, segundo, { titulo: 'Faturamento do mês', valor: fat.valor, fmt: fmtMoney, variacao, serie: fat.serie }];
-  }, [papel, mes, turmaLeads, professor, normalizados, planosProf, instante, estados, aulasHoje, appUser?.id, tarefas, medidas]);
+  }, [papel, mes, turmaLeads, erroTurma, professor, professores, professorId, normalizados, planosProf, instante, estados, lendoFaltosos, erroFaltosos, aulasHoje, lendoAulas, erroAulas, appUser?.id, tarefas, medidas, metas, contratosEstado]);
 
   const nomeMes = mesDe(mes);
   const dataTexto = instante.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -176,9 +230,10 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
     id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: s.pctProximo, batida: s.todosBatidos, bateu: Boolean(s.nivelBatido),
     cor: corDoAnel({ ...s, tipo: m.tipo }, niveis), texto: m.trilha.length > 1 ? texto : null,
   });
-  const metasDoCard = papel === 'gestor'
+  const metasDoCard = !medidas ? null : papel === 'gestor'
     ? medidas.map((m) => doCard(m, m, faltaTexto(m)))
     : metasDaPessoa(medidas, appUser?.id).map((m) => doCard(m, m.parte, nivelTexto(m.parte, m.tipo)));
+  const estadoDasMetas = erroMetas || contratosEstado === 'erro' ? 'erro' : metasDoCard ? 'pronto' : 'lendo';
 
   // Os descontos: os documentos do consultor nos meses fechados das vendas
   // canceladas neste mês (as regras do Firestore deixam ler só o dele). O mês
@@ -192,7 +247,7 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   // A academia sem regra não mostra a prévia, e ela espera as regras, os
   // documentos dos descontos e, no recebimento, os títulos pagos.
   const comissao = useMemo(() => {
-    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || (precisaTitulos && titulos == null)) return null;
+    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || !medidas || (precisaTitulos && titulos == null)) return null;
     // Os nomes desempatam o centavo do prêmio da equipe, como na tabela do gestor.
     const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
     const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante, planos, nomes });
@@ -201,6 +256,9 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
 
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;
+  const textoDaTurma = erroFaltosos || erroAulas ? 'Não deu para ler os faltosos ou as aulas de hoje. Recarregue a página.'
+    : lendoFaltosos || lendoAulas ? 'Lendo os faltosos e as aulas de hoje…'
+      : `${pendentes ? `${plural(pendentes, 'aluno faltando', 'alunos faltando')} para chamar` : 'Nenhum faltoso para chamar'} e ${aulas ? plural(aulas, 'aula experimental', 'aulas experimentais') : 'nenhuma aula experimental'} hoje. A lista completa fica na Meta diária.`;
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
@@ -212,13 +270,15 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         {prof ? (
           <InicioTurma
-            texto={`${pendentes ? `${plural(pendentes, 'aluno faltando', 'alunos faltando')} para chamar` : 'Nenhum faltoso para chamar'} e ${aulas ? plural(aulas, 'aula experimental', 'aulas experimentais') : 'nenhuma aula experimental'} hoje. A lista completa fica na Meta diária.`}
+            texto={textoDaTurma}
             link={{ href: hrefFor(tenantId, 'dailyGoal'), texto: 'Abrir a Meta diária' }}
           />
         ) : (
           <InicioMetas
             titulo={papel === 'gestor' ? `Metas de ${nomeMes}` : `Suas metas de ${nomeMes}`}
-            metas={metasDoCard}
+            metas={metasDoCard || []}
+            estado={estadoDasMetas}
+            aviso={receitaOculta ? 'A meta de receita não aparece aqui: o seu perfil vê só as parcelas dos seus clientes.' : null}
             link={papel === 'gestor'
               ? { href: hrefFor(tenantId, 'settings', { sub: 'metas' }), texto: 'Ver metas' }
               : { href: hrefFor(tenantId, 'dailyGoal'), texto: 'Ver metas' }}
@@ -233,7 +293,14 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
           onOpenArticle={avisos.onOpenArticle}
         />
       </div>
-      {comissao && <InicioComissao comissao={comissao} nomeMes={nomeMes} />}
+      {comissao && (
+        <InicioComissao
+          comissao={comissao}
+          nomeMes={nomeMes}
+          recebimento={cfgComissao?.quando === QUANDO.RECEBIMENTO}
+          semReceita={receitaOculta}
+        />
+      )}
     </div>
   );
 }

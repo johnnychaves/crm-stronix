@@ -16,7 +16,9 @@ import { fmtBRL } from '../../lib/format.js';
 import { TIPOS_VENDA, formaDoPremioTexto, metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from '../../lib/comissoes/regras.js';
 import { monthText } from '../../lib/operacional/month.js';
 
-const TOM_DA_VARIACAO = { up: 'text-emerald-300', down: 'text-rose-300', flat: 'text-white/70' };
+// Tons mais claros que o 300: o canto do card fica azul (o centro do gradiente)
+// e o 300 não chegava a 4,5:1 ali.
+const TOM_DA_VARIACAO = { up: 'text-emerald-200', down: 'text-rose-200', flat: 'text-white/80' };
 const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
 
 // A linha dos últimos 6 meses, que se desenha.
@@ -46,9 +48,9 @@ function Numero({ n }) {
   const contado = useContagem(n.valor ?? 0);
   return (
     <div className="min-w-0 rounded-2xl border border-white/12 bg-white/[0.08] px-[18px] py-4">
-      <p className="text-[12.5px] font-semibold text-white/70">{n.titulo}</p>
+      <p className="text-[12.5px] font-semibold text-white/85">{n.titulo}</p>
       <p className="num mt-2 font-display text-[30px] font-bold leading-none tracking-[-0.02em] sm:text-[34px]">
-        {n.valor == null ? '—' : (
+        {n.valor == null ? <><span aria-hidden="true">—</span><span className="sr-only">sem número</span></> : (
           <>
             <span aria-hidden="true">{n.fmt(contado)}</span>
             <span className="sr-only">{n.fmt(n.valor)}</span>
@@ -57,8 +59,8 @@ function Numero({ n }) {
       </p>
       <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-[12.5px]">
         {n.variacao && <span className={cn('font-semibold', TOM_DA_VARIACAO[n.variacao.tom])}>{n.variacao.texto}</span>}
-        {n.lado && <span className="text-white/70">{n.lado}</span>}
-        {n.detalhe && <span className="text-white/75">{n.detalhe}</span>}
+        {n.lado && <span className="text-white/85">{n.lado}</span>}
+        {n.detalhe && <span className="text-white/85">{n.detalhe}</span>}
       </p>
       {n.serie && n.serie.length > 1 && <Tendencia serie={n.serie} fmt={n.fmt} />}
     </div>
@@ -95,12 +97,19 @@ function Cabecalho({ titulo, link }) {
 }
 
 // As metas do mês em anéis. `metas` é [{ id, nome, tipo, pct, batida, bateu,
-// cor, texto }]: `texto` é o do nível, na meta com mais de um nível.
-export function InicioMetas({ titulo, metas, link, vazio }) {
+// cor, texto }]: `texto` é o do nível, na meta com mais de um nível. `estado`
+// ('lendo', 'erro' ou 'pronto') troca o vazio enquanto as metas não chegaram:
+// "Nenhuma meta" ali mandaria montar o que já existe. `aviso` é a nota da meta
+// que o perfil não vê.
+export function InicioMetas({ titulo, metas, link, vazio, estado = 'pronto', aviso = null }) {
   return (
     <section className={BLOCO} style={{ animationDelay: '.25s' }}>
       <Cabecalho titulo={titulo} link={link} />
-      {metas.length === 0 ? (
+      {estado === 'erro' ? (
+        <p role="alert" className="text-[13.5px] text-rose-700 dark:text-rose-300">Não deu para ler as metas. Recarregue a página.</p>
+      ) : estado === 'lendo' ? (
+        <p className="text-[13.5px] text-muted-foreground">Lendo as metas…</p>
+      ) : metas.length === 0 ? (
         <p className="text-[13.5px] text-muted-foreground">{vazio}</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
@@ -116,13 +125,14 @@ export function InicioMetas({ titulo, metas, link, vazio }) {
                 <span className="num font-display text-[14px] font-bold">{pctTexto(m.pct)}</span>
               </Anel>
               <span className="text-[13.5px] font-semibold">{m.nome}</span>
-              <span className={cn('text-[12px]', m.batida || (m.texto && m.bateu) ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
-                {m.texto || (m.batida ? 'Batida' : `faltam ${Math.max(0, 100 - Math.floor(m.pct * 100))}%`)}
+              <span className={cn('text-[12px]', m.batida || (m.texto && m.bateu) ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-muted-foreground')}>
+                {m.texto || (m.batida ? 'Batida' : `Faltam ${Math.max(0, 100 - Math.floor(m.pct * 100))}%`)}
               </span>
             </li>
           ))}
         </ul>
       )}
+      {aviso && <p className="mt-3 text-[12.5px] text-muted-foreground">{aviso}</p>}
     </section>
   );
 }
@@ -143,11 +153,16 @@ export function InicioTurma({ texto, link }) {
 const AVISOS_NA_TELA = 6;
 export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOpenArticle }) {
   const mostrados = avisos.slice(0, AVISOS_NA_TELA);
+  // O botão some com o clique: o foco vai para o título, e não para o body.
+  const marcarTodas = () => {
+    document.getElementById('inicio-avisos')?.focus();
+    onMarkAllSeen?.();
+  };
   const resto = avisos.length - mostrados.length;
   return (
     <section className={BLOCO} style={{ animationDelay: '.35s' }} aria-labelledby="inicio-avisos">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 id="inicio-avisos" className="flex items-center gap-2 font-display text-[16px] font-bold">
+        <h2 id="inicio-avisos" tabIndex={-1} className="flex items-center gap-2 rounded font-display text-[16px] font-bold outline-none">
           Notificações
           {unreadCount > 0 && (
             <span className="num rounded-full bg-brand-600 px-2 py-0.5 font-sans text-[12px] font-bold text-white">
@@ -156,7 +171,7 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOp
           )}
         </h2>
         {unreadCount > 0 && (
-          <button type="button" onClick={onMarkAllSeen} className={LINK}>Marcar todas como lidas</button>
+          <button type="button" onClick={marcarTodas} className={LINK}>Marcar todas como lidas</button>
         )}
       </div>
       {avisos.length === 0 ? (
@@ -174,7 +189,7 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOp
                 unread={a.unread}
                 leadId={a.leadId || null}
                 href={a.href || null}
-                onClick={() => { if (a.articleId) onOpenArticle?.(a.articleId); }}
+                onClick={a.articleId ? () => onOpenArticle?.(a.articleId) : undefined}
               />
             </li>
           ))}
@@ -209,7 +224,7 @@ function Parte({ titulo, valor, detalhe, destaque = false }) {
   );
 }
 
-export function InicioComissao({ comissao, nomeMes }) {
+export function InicioComissao({ comissao, nomeMes, recebimento = false, semReceita = false }) {
   const contado = useContagem(comissao.total);
   const premios = comissao.premios || [];
   // O prêmio inteiro de cada regra que pagou, para "Sua parte de R$ 2.500".
@@ -254,7 +269,8 @@ export function InicioComissao({ comissao, nomeMes }) {
             <span aria-hidden="true">{reaisDe(contado)}</span>
             <span className="sr-only">{reaisDe(comissao.total)}</span>
           </p>
-          <p className="mt-2 text-[13px] text-white/75">Atualiza a cada venda. O valor final sai no fechamento do mês.</p>
+          <p className="mt-2 text-[13px] text-white/85">{recebimento ? 'Atualiza a cada parcela recebida.' : 'Atualiza a cada venda.'} O valor final sai no fechamento do mês.</p>
+          {semReceita && <p className="mt-1.5 text-[12.5px] text-white/85">Sem a meta de receita, que o seu perfil não vê.</p>}
           <div className="mt-4 flex flex-col gap-2.5">
             <Parte titulo="Por venda" valor={comissao.porVenda} detalhe={comissao.vendas.length ? plural(comissao.vendas.length, 'venda', 'vendas') : 'nenhuma venda ainda'} />
             <Parte titulo="Por meta batida" valor={comissao.porMeta} detalhe={comissao.metas.length ? plural(comissao.metas.length, 'meta batida', 'metas batidas') : 'nenhuma meta batida'} />

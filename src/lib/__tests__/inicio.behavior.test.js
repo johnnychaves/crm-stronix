@@ -8,15 +8,15 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null, niveis: null }));
-vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
+const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null, niveis: null, erroMetas: false }));
+vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.erroMetas ? [] : m.metas) : null, erro: Boolean(active && m.erroMetas) }) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 // A prévia da comissão tem teste próprio (inicioComissao.behavior.test.js).
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: null, erro: false }) }));
-vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: ({ professorId }) => (professorId ? m.turma : null) }));
+vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: ({ professorId }) => ({ leads: professorId ? m.turma : null, erro: false }) }));
 vi.mock('../../hooks/useFaltososDoProfessor.js', () => ({ useFaltososDoProfessor: ({ professorId }) => ({ estados: professorId ? m.faltosos : [], leadsById: new Map() }) }));
-vi.mock('../../hooks/useAulasDeHojeDoProfessor.js', () => ({ useAulasDeHojeDoProfessor: ({ professorId }) => (professorId ? m.aulas : []) }));
+vi.mock('../../hooks/useAulasDeHojeDoProfessor.js', () => ({ useAulasDeHojeDoProfessor: ({ professorId }) => ({ aulas: professorId ? m.aulas : [], carregando: false, erro: false }) }));
 const { InicioView } = await import('../../views/inicio/InicioView.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -33,13 +33,13 @@ const contratos = [
 const config = { contratos, planos, modalities: [{ id: 'pil', name: 'Pilates' }], professores: [{ id: 'prof1', name: 'Heloísa', modalidadeIds: ['pil'] }] };
 
 let root = null;
-async function montar(props) {
+async function montar(props, cfg = config) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [`/${T}/inicio`] },
-      h(GeneralConfigContext.Provider, { value: config },
+      h(GeneralConfigContext.Provider, { value: cfg },
         h(InicioView, { db: {}, tenantId: T, agora: AGORA, avisos: { leads: [], handoffLeads: [], cancelamentos: [], seenIds: [], lastSeenReferralsAt: 0 }, ...props }))));
   });
   return container;
@@ -49,7 +49,7 @@ afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null;
   document.body.innerHTML = '';
-  Object.assign(m, { metas: [], faltosos: [], aulas: [], turma: null });
+  Object.assign(m, { metas: [], faltosos: [], aulas: [], turma: null, erroMetas: false });
 });
 
 const texto = () => document.body.textContent;
@@ -66,7 +66,7 @@ describe('o Início de cada papel', () => {
     // R$ 1.200 de R$ 3.000: 40% da meta.
     expect(texto()).toContain('40% da meta');
     expect(texto()).toContain('Metas de novembro');
-    expect(texto()).toContain('faltam 60%');
+    expect(texto()).toContain('Faltam 60%');
     const ver = [...document.body.querySelectorAll('a')].find((a) => a.textContent === 'Ver metas');
     expect(ver.getAttribute('href')).toBe(`/${T}/configuracoes/metas`);
   });
@@ -111,6 +111,55 @@ describe('o Início de cada papel', () => {
   });
 });
 
+describe('enquanto carrega e quando falha', () => {
+  const gestor = { id: 'g1', name: 'Johnny Bittencourt', role: 'admin', tenantModules: MOD };
+
+  it('sem os contratos, os números ficam sem valor e dizem que estão lendo, nunca zero', async () => {
+    m.metas = [{ id: 'mf', tipo: 'faturamento', alvo: 300000, divisao: [] }];
+    await montar({ appUser: gestor, contratosEstado: 'carregando' });
+    expect(texto()).toContain('Lendo…');
+    expect(texto()).not.toContain('R$ 0');
+    expect(texto()).toContain('Lendo as metas…');
+    expect(texto()).not.toContain('Nenhuma meta');
+  });
+
+  it('com a leitura dos contratos falhando, avisa', async () => {
+    await montar({ appUser: gestor, contratosEstado: 'erro' });
+    expect(texto()).toContain('Não deu para ler. Recarregue a página.');
+  });
+
+  it('as metas que não carregaram não viram "Nenhuma meta"', async () => {
+    m.erroMetas = true;
+    await montar({ appUser: gestor });
+    expect(texto()).toContain('Não deu para ler as metas.');
+    expect(texto()).not.toContain('Monte as metas do mês');
+  });
+
+  it('o professor sem professor ligado não fica lendo para sempre', async () => {
+    await montar({ appUser: { id: 'u6', name: 'Heloísa', role: 'professor', tenantModules: MOD } });
+    expect(texto()).toContain('Seu acesso ainda não está ligado a um professor.');
+  });
+
+  it('o faturamento diz quanto conta para a meta quando difere do vendido', async () => {
+    m.metas = [{ id: 'mf', tipo: 'faturamento', alvo: 300000, divisao: [] }];
+    const comPercentual = contratos.map((c) => (c.id === 'k1' ? { ...c, comissaoRegra: { geraComissao: true, percentualMeta: 50 } } : c));
+    await montar({ appUser: gestor }, { ...config, contratos: comPercentual });
+    expect(texto()).toMatch(/20% da meta, que conta R\$\s?600/);
+  });
+});
+
+describe('a meta de receita com "Só os dele" no Financeiro', () => {
+  it('fica de fora, com o aviso, em vez de um número errado', async () => {
+    m.metas = [
+      { id: 'mf', tipo: 'faturamento', alvo: 300000, divisao: [{ userId: 'ana', alvo: 100000 }] },
+      { id: 'mr', tipo: 'receita', alvo: 300000, divisao: [{ userId: 'ana', alvo: 100000 }] },
+    ];
+    await montar({ appUser: { id: 'ana', name: 'Ana Souza', role: 'consultant', authUid: 'u-ana', tenantModules: MOD, acesso: { permissoes: [], alcance: { financeiro: 'meu' } } } });
+    expect(texto()).toContain('A meta de receita não aparece aqui');
+    expect(texto()).not.toContain('Receita');
+  });
+});
+
 describe('as notificações', () => {
   it('o "Marcar todas como lidas" chama o mesmo markAllSeen do sino', async () => {
     const onMarkAllSeen = vi.fn();
@@ -122,5 +171,7 @@ describe('as notificações', () => {
     expect(botao).toBeTruthy();
     await act(async () => { botao.click(); });
     expect(onMarkAllSeen).toHaveBeenCalledTimes(1);
+    // O botão some: o foco vai para o título das notificações, e não para o body.
+    expect(document.activeElement?.id).toBe('inicio-avisos');
   });
 });
