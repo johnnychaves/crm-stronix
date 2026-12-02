@@ -70,7 +70,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, desfazerRecebimento } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento } = await import('../financeiro/titulosWrites.js');
 const { gerarComprovante } = await import('../financeiro/comprovantesWrites.js');
 const { CHAVES_DO_COMPROVANTE } = await import('../financeiro/comprovante.js');
 
@@ -159,6 +159,26 @@ describe('regra de stronix_comprovantes', () => {
       't.leadId == request.resource.data.leadId',
       "t.get('contratoId', null) == request.resource.data.contratoId",
     ]) expect(bloco, trecho).toContain(trecho);
+  });
+
+  it('quem recebeu e o lead saem do primeiro título, e o Receber, o Gerar e o comprovante refeito gravam igual ao título', async () => {
+    expect(bloco).toContain("t.recebimento.get('porId', null) == request.resource.data.recebidoPorId");
+    expect(bloco).toContain('t.leadId == request.resource.data.leadId');
+    const confere = (w) => {
+      const t = m.store.get(T(w.data.tituloIds[0]));
+      expect(w.data.recebidoPorId).toBe(t.recebimento.porId);
+      expect(w.data.leadId).toBe(t.leadId);
+    };
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1 });
+    await receberTitulos({ db: {}, lead, appUser, titulos: [{ id: 't1' }, { id: 't2' }], recebimento: pix(49800) });
+    confere(comprovantes()[0]);
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser: { id: 'g1', name: 'Gestor' }, titulo: { id: 't1' }, motivo: 'engano' });
+    confere(comprovantes().find((w) => w.op === 'set'));
+    m.store.set(T('t3'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', porId: 'c5', porNome: 'Edu' } });
+    m.writes.length = 0;
+    await gerarComprovante({ db: {}, lead, titulo: { id: 't3' } });
+    confere(comprovantes()[0]);
   });
 
   it('a dispensa guarda só o motivo, e a regra confere', async () => {
