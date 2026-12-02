@@ -57,9 +57,13 @@ O catálogo mora em `src/lib/acesso.js`, puro e sem import, como hoje. Cada áre
 | Carreira | `carreira.equipe` (lista, metas e pesquisas), `faltosos.importar` | não |
 | Configurações | `cfg.contratos`, `cfg.crm`, `cfg.metas`, `cfg.equipe`, `cfg.diaadia`, `cfg.conexoes`, `cfg.manutencao` | não |
 
-Ficam fora do catálogo, sempre do Gestor: Perfis de acesso, Plano e faturas, Perfil da academia, a tela de academia bloqueada e a configuração inicial de funis no primeiro login. Ficam fora, sempre de todos: Início, a própria Meta diária, o Suporte e o sino das novidades.
+Ficam fora do catálogo, sempre do Gestor: Perfis de acesso, Plano e faturas, Perfil da academia, a tela de academia bloqueada e a configuração inicial de funis no primeiro login. Ficam fora, sempre de todos: Início, a própria Meta diária e o sino das novidades. Ficam fora e seguem o tipo, como hoje: o Suporte e o grupo da equipe no sino (indicações e "passaram para você"), de quem vende e não do professor.
 
-`leads.ver`, `sino.equipe` e `suporte.abrir` saem de `ACTIONS`: o primeiro vira `tela.leads`, o segundo passa a seguir o alcance de Pipeline e leads, e o terceiro é de todos. O `acessoActionsRef.test.js` acompanha.
+`leads.ver`, `sino.equipe` e `suporte.abrir` saem de `ACTIONS`: o primeiro vira `tela.leads`, e os outros dois passam a perguntar `isSeller`. O `acessoActionsRef.test.js` acompanha.
+
+Os avisos do sino e do Início que separam "da academia" e "da sua carteira" (indicações, parcelas vencidas, metas batidas, aniversários, a catraca) continuam: o Gestor recebe os da academia e os outros os da própria carteira. Isso decide o que é relevante para a pessoa, não o que ela pode ver, e fica fora do alcance.
+
+O perfil vale mesmo se a academia desligar o Stronix 2.0 depois: desligar o módulo esconde a tela de perfis, mas não apaga as cópias gravadas no cadastro.
 
 `cfg.equipe` cadastra, desliga e dá acesso, mas nunca troca o perfil de ninguém: isso é do Gestor, para ninguém se dar mais poder pela Equipe.
 
@@ -118,7 +122,7 @@ O convite e o cadastro de pessoa (`create`, `invite-create`) passam a receber o 
 
 `can(user, permissao)` lê `user.acesso.permissoes` e, sem `acesso`, o perfil de fábrica do papel. O Gestor sempre recebe `true`. O alcance sai de `alcanceDe(user, area)`, que devolve `'tudo'` ou `'meu'`.
 
-As cerca de 60 perguntas "é gestor?" do app são classificadas no PR 1 em três grupos: viram permissão do catálogo, viram alcance (o sino das indicações da academia, a carteira do Pipeline, os avisos do Início) ou continuam do Gestor (a lista acima). O `acessoSweep.test.js` passa a reprovar `isGestor` fora de uma lista de arquivos permitidos.
+As cerca de 60 perguntas "é gestor?" do app são classificadas no PR 1 em dois grupos: viram permissão do catálogo, ou continuam do Gestor (a lista acima, os avisos da academia e o filtro padrão do Pipeline, que abre na carteira de quem não é gestor). As ações que hoje são de quem vende (marcar perda, corrigir, trancar e cancelar contrato, receber, trocar vencimento, renegociar e nova cobrança) também passam a perguntar a própria permissão no PR 1, para o perfil ter efeito quando a tela chegar. O `acessoSweep.test.js` passa a reprovar `isGestor` fora de uma lista de arquivos permitidos.
 
 `SCREENS` troca a trava `gestor` por `perm` (a permissão de tela) e o `canAccess` pergunta ao `can`. As seções de Configurações seguem as `cfg.*`, e Perfis de acesso segue o `isGestor`.
 
