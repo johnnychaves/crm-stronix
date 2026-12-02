@@ -14,7 +14,10 @@ export const faltamColunas = (cabecalho) => COLUNAS_CONTAS_RECEBER.filter((c) =>
 
 export function isoDeData(texto) {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(texto ?? '').trim());
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  // Ida e volta pelo calendário: 31/02 vira 03/03 e é recusada.
+  return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])).toISOString().slice(0, 10) === iso ? iso : null;
 }
 
 export function lerLinha(row) {
@@ -28,10 +31,23 @@ export function lerLinha(row) {
     situacao: String(row['Situação'] ?? '').trim(),
     nameLower: normalizeName(row['Cliente']),
     phoneKey: zapMatchKey(`${row['DDD'] ?? ''}${row['Telefone'] ?? ''}`),
-    // A chave da linha vira o id do título (com o SHA-1 no script): rodar de novo não duplica.
-    chave: [row['Cliente'], row['Descrição'], row['Data de emissão'], row['Data de vencimento'], row['Valor']]
+    // Base do id do título (com o contador de chavesComOcorrencia e o SHA-1 no
+    // script). Sem o Valor: a Next Fit pode reexportar a parcela com juros.
+    chave: [row['Cliente'], row['Descrição'], row['Data de emissão'], row['Data de vencimento']]
       .map((v) => String(v ?? '')).join('|'),
   };
+}
+
+// A chave de cada linha com o número da ocorrência dela no arquivo ("#1",
+// "#2"...): duas parcelas iguais viram dois títulos, e rodar de novo com o
+// mesmo export dá os mesmos ids.
+export function chavesComOcorrencia(linhas) {
+  const vistas = new Map();
+  return (linhas || []).map((l) => {
+    const n = (vistas.get(l.chave) ?? 0) + 1;
+    vistas.set(l.chave, n);
+    return `${l.chave}#${n}`;
+  });
 }
 
 // Por que a linha não entra, ou null.
@@ -51,13 +67,14 @@ const contem = (k, iso) => {
 };
 
 // O contrato do cliente onde a parcela cai, ou null (avulsa). `contratos` são
-// os do lead, com startsAt e endsAt como Date.
+// os do lead, com startsAt e endsAt como Date. Vale só o único contrato do
+// plano, não cancelado, cuja vigência contém a emissão: a parcela de 2025 não
+// cai no contrato de 2026, mesmo que ele seja o único.
 export function contratoDaLinha(l, contratos, planMap) {
   const planId = planMap?.[normalizeName(l.descricao)];
   if (!planId || planId === PLAN_SKIP || planId === PLAN_AS_TEXT) return null;
-  const candidatos = (contratos || []).filter((k) => k.planId === planId && k.status !== 'cancelado');
-  if (candidatos.length === 1) return candidatos[0];
-  const naVigencia = candidatos.filter((k) => contem(k, l.emissao));
+  const naVigencia = (contratos || [])
+    .filter((k) => k.planId === planId && k.status !== 'cancelado' && contem(k, l.emissao));
   return naVigencia.length === 1 ? naVigencia[0] : null;
 }
 
