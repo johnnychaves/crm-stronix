@@ -1,0 +1,55 @@
+/* A página pública do comprovante (/c/<academia>/<id>, Financeiro C, PR 2):
+   o desenho A (recibo claro) e o C (cupom de 80 mm) do mockup
+   docs/superpowers/specs/mockups/2026-12-01-financeiro-c-comprovante.html.
+   Tudo dentro de .cpv, para não vazar para o app. Fontes do sistema, de
+   propósito: o recibo imprime igual em qualquer máquina. */
+.cpv { --ink: #0E1A40; --ink2: #334155; --muted: #64748b; --line: #e2e8f0; --rule: #eef2f7; min-height: 100dvh; background: #f6f7fb; color: var(--ink); font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding: 28px 16px 48px; }
+.cpv .num { font-variant-numeric: tabular-nums; }
+.cpv h1, .cpv p, .cpv dl, .cpv dd { margin: 0; }
+.cpv-msg { display: grid; place-content: center; gap: 6px; text-align: center; }
+.cpv-msg h1 { font-size: 20px; font-weight: 700; }
+
+/* A: o recibo claro. */
+.cpv-recibo { max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 26px 26px 22px; box-shadow: 0 10px 30px -18px rgba(14, 26, 64, .25); }
+.cpv-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cpv-logo img { display: block; max-height: 40px; max-width: 200px; object-fit: contain; }
+.cpv-logo b { font-size: 17px; font-weight: 800; letter-spacing: .02em; }
+.cpv-cod { text-align: right; font-size: 12px; color: var(--muted); }
+.cpv-cod b { display: block; font: 600 13px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
+.cpv-recibo h1 { font-size: 20px; font-weight: 700; line-height: 1.2; margin-top: 22px; }
+.cpv-quem { color: var(--ink2); margin-top: 4px; }
+.cpv-linhas { margin-top: 16px; border-top: 1px solid var(--rule); }
+.cpv .ln { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.cpv .ln span { color: var(--ink2); }
+.cpv .ln small { display: block; color: var(--muted); font-size: 12px; }
+.cpv .ln.ac span { color: #9a3412; }
+.cpv-total { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0 4px; }
+.cpv-total span { font-weight: 600; }
+.cpv-total b { font-size: 26px; font-weight: 700; line-height: 1; }
+.cpv-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 14px; font-size: 13px; }
+.cpv-meta dt { color: var(--muted); font-size: 12px; }
+.cpv-cancelado { margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fff1f2; color: #9f1239; font-weight: 600; }
+
+.cpv-acoes { display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; margin: 18px auto 0; }
+.cpv-acoes button { flex: 1; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink); font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
+.cpv-acoes button.pri { background: var(--ink); border-color: var(--ink); color: #fff; }
+.cpv-acoes button:focus-visible { outline: 2px solid #2B59FF; outline-offset: 2px; }
+.cpv-pe { margin-top: 14px; font-size: 11.5px; color: var(--muted); text-align: center; }
+
+/* C: o cupom da impressora térmica, 80 mm. */
+.cpv-cupom { width: 300px; max-width: 100%; margin: 0 auto; background: #fff; padding: 18px 16px 26px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #111; border-radius: 4px; box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .35); }
+.cpv-cupom .c { text-align: center; }
+.cpv-cupom .t { font-weight: 600; font-size: 14px; }
+.cpv-cupom hr { border: 0; border-top: 1px dashed #999; margin: 10px 0; }
+.cpv-cupom .l { display: flex; justify-content: space-between; gap: 8px; }
+.cpv-cupom .g { font-weight: 600; font-size: 15px; }
+.cpv-cupom .fim { margin-top: 8px; }
+.cpv-cupom .cpv-cancelado { margin-top: 8px; padding: 6px; border-radius: 0; }
+
+@media print {
+  .cpv { min-height: 0; padding: 0; background: #fff; }
+  .cpv-acoes { display: none; }
+  .cpv-recibo { max-width: none; padding: 0; border: 0; box-shadow: none; }
+  .cpv-cupom { width: auto; padding: 0; box-shadow: none; }
+  .cpv[data-formato='cupom'] .cpv-pe { display: none; }
+}
