@@ -7,8 +7,17 @@ export const PASSOS = Object.freeze(['funcao', 'quem', 'modalidades', 'vinculo',
 export const passosDe = (form) => PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor');
 
 export const formVazio = (agora = new Date()) => ({
-  funcao: '', nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
+  funcao: '', perfilId: '', nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
 });
+
+// A função na equipe que o perfil de acesso dá: o Gestor é gestor, perfil que
+// dá aula é professor e o resto é consultor. `perfis` é a lista da academia.
+export function funcaoDoPerfil(perfilId, perfis) {
+  if (perfilId === 'gestor') return 'gestor';
+  const p = (perfis || []).find((x) => x.id === perfilId);
+  if (!p) return '';
+  return p.tipo === 'aula' ? 'professor' : 'consultor';
+}
 
 // Gestor entra só por convite, para a senha ser dele desde o começo. Consultor
 // trabalha no app, então precisa de acesso. Professor pode ficar sem acesso, e
@@ -25,7 +34,12 @@ export function modosDeAcesso(funcao, professorEnabled) {
 // nascer um segundo professor com o mesmo nome; `logins`, os e-mails dos logins
 // da equipe, para o e-mail não ser o login de outra pessoa.
 export function faltaNoPasso(passo, form, { professorEnabled = false, agora = new Date(), professores = [], logins = [] } = {}) {
-  if (passo === 'funcao') return FUNCOES.includes(form.funcao) ? null : 'Escolha a função.';
+  // Com o Stronix 2.0 (professorEnabled), o passo escolhe o perfil de acesso, e
+  // a função vem dele (funcaoDoPerfil). Ninguém entra na equipe sem perfil.
+  if (passo === 'funcao') {
+    if (professorEnabled) return form.perfilId && FUNCOES.includes(form.funcao) ? null : 'Escolha o perfil.';
+    return FUNCOES.includes(form.funcao) ? null : 'Escolha a função.';
+  }
   if (passo === 'quem') {
     const nome = nomeLimpo(form.nome);
     if (!nome) return 'Escreva o nome completo.';

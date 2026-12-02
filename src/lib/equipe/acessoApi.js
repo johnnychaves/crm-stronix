@@ -21,7 +21,7 @@ async function enviar(url, body) {
 // do extra pago (o 409 com requiresExtraConfirmation, como no cadastro de
 // antes: a tela confirma e chama de novo com allowExtra), ou { erro }.
 // Nunca lança: o passo do acesso falha sem desfazer a ficha.
-export async function darAcesso({ fichaId, nome, email, funcao, professorId = null, modo, allowExtra = false }) {
+export async function darAcesso({ fichaId, nome, email, funcao, professorId = null, modo, allowExtra = false, perfilId = null }) {
   const role = PAPEL[funcao];
   // O create do servidor faz consultor de qualquer papel que não seja
   // professor: gestor com senha viraria consultor sem aviso.
@@ -29,18 +29,22 @@ export async function darAcesso({ fichaId, nome, email, funcao, professorId = nu
     return { erro: 'Esse acesso não vale para essa função.' };
   }
   const prof = role === ROLES.PROFESSOR ? { professorId } : {};
+  // O perfil de acesso (spec 2026-12-01). O servidor confere que ele combina
+  // com o papel, então o papel vai junto. O gestor não tem perfil.
+  const perfil = perfilId && role !== ROLES.GESTOR ? { perfilId } : {};
   try {
     if (modo === 'senha') {
       const password = generateTemporaryPassword();
       const { res, data } = await enviar('/api/admin-users', {
-        action: 'create', name: nome, email, password, allowExtra, fichaId, ...(role === ROLES.PROFESSOR ? { role, ...prof } : {}),
+        action: 'create', name: nome, email, password, allowExtra, fichaId,
+        ...(role === ROLES.PROFESSOR || perfil.perfilId ? { role, ...prof } : {}), ...perfil,
       });
       if (res.status === 409 && data?.requiresExtraConfirmation) return { extra: data.extraUserPrice };
       if (!res.ok) return { erro: data.error || 'Não deu para criar o acesso.' };
       // O servidor já ligou o login à ficha (fichaLigada); o app não grava o userId.
       return { ok: true, authUid: data.authUid, senha: password, isExtra: data.isExtra === true, fichaLigada: data.fichaLigada === true };
     }
-    const { res, data } = await enviar('/api/invite-create', { email, role, allowExtra, fichaId, ...prof });
+    const { res, data } = await enviar('/api/invite-create', { email, role, allowExtra, fichaId, ...prof, ...perfil });
     if (res.status === 409 && data?.requiresExtraConfirmation) return { extra: data.extraUserPrice };
     if (!res.ok) return { erro: data.error || 'Não deu para gerar o convite.' };
     return { ok: true, link: `${window.location.origin}/?invite=${encodeURIComponent(data.token)}&t=${encodeURIComponent(data.tenantId)}` };

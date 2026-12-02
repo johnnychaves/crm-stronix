@@ -20,6 +20,11 @@ vi.mock('../equipe/acessoApi.js', () => ({
     return args.modo === 'senha' ? { ok: true, authUid: 'uid-1', senha: 'Senha@2026x', fichaLigada: true } : { ok: true, link: 'https://app/?invite=t' };
   },
 }));
+// Com o Stronix 2.0 a gaveta lê os perfis de acesso; aqui, só os de fábrica.
+vi.mock('../../hooks/usePerfis.js', async () => {
+  const { listaDePerfis } = await import('../perfis.js');
+  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis([]) : null, erro: false }) };
+});
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {}, warning: () => {}, info: () => {} }) }));
 
 const { CadastrarPessoa } = await import('../../views/settings/equipe/CadastrarPessoa.jsx');
@@ -86,7 +91,7 @@ async function consultorAteOAcesso(email = 'bruna@x.com') {
 describe('Cadastrar pessoa', () => {
   it('o rodapé diz o que falta, e o foco abre na função', async () => {
     await montar();
-    expect(status()).toBe('Escolha a função.');
+    expect(status()).toBe('Escolha o perfil.');
     expect(document.activeElement.textContent).toContain('Consultor');
   });
 
@@ -149,7 +154,8 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('Criar com senha temporária'));
     expect(status()).toBe('Tudo certo para cadastrar.');
     await clicar(botao('Cadastrar'));
-    expect(feito.acessos[0]).toMatchObject({ fichaId: 'f-nova', funcao: 'consultor', modo: 'senha', email: 'bruna@x.com', allowExtra: false });
+    // Com o Stronix 2.0, o perfil escolhido vai junto (spec 2026-12-01).
+    expect(feito.acessos[0]).toMatchObject({ fichaId: 'f-nova', funcao: 'consultor', perfilId: 'consultor', modo: 'senha', email: 'bruna@x.com', allowExtra: false });
     expect(document.body.textContent).toContain('Senha@2026x');
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });
@@ -229,7 +235,7 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('Descartar'));
     await esperar();
     await abrirPeloBotao();
-    expect(status()).toBe('Escolha a função.');
+    expect(status()).toBe('Escolha o perfil.');
     expect(document.querySelector('input[name="nome"]')).toBeNull();
     expect(document.body.textContent).not.toContain('Bruna Lopes');
   });
@@ -273,6 +279,9 @@ describe('Cadastrar pessoa', () => {
     expect(botao('Mandar convite').getAttribute('aria-checked')).toBe('true');
     expect(botao('Criar com senha temporária')).toBeUndefined();
     expect(status()).toBe('Tudo certo para cadastrar.');
+    // O gestor fica no perfil Gestor, fixo: o convite não leva perfil.
+    await clicar(botao('Cadastrar'));
+    expect(feito.acessos[0]).toMatchObject({ funcao: 'gestor', perfilId: null });
   });
 
   it('sem o módulo, o professor só pode ficar sem acesso', async () => {
@@ -304,12 +313,12 @@ describe('Cadastrar pessoa', () => {
     const visivel = document.querySelector('footer [data-slot="cadastro-status"]');
     expect(visivel.getAttribute('aria-hidden')).toBe('true');
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
-    expect(anunciado()).toBe('Escolha a função.');
+    expect(anunciado()).toBe('Escolha o perfil.');
     await clicar(botao('Consultor'));
     await escrever('nome', 'B');
     await escrever('nome', 'Br');
     expect(status()).toBe('Escreva o e-mail, que vira o login.');
-    expect(anunciado()).toBe('Escolha a função.');
+    expect(anunciado()).toBe('Escolha o perfil.');
     await act(async () => { await new Promise((r) => setTimeout(r, 750)); });
     expect(anunciado()).toBe('Escreva o e-mail, que vira o login.');
   });
@@ -325,7 +334,7 @@ describe('Cadastrar pessoa', () => {
     await tecla('keyup', 'ArrowDown');
     expect(document.activeElement.textContent).toContain('Professor');
     expect(botao('Professor').getAttribute('aria-checked')).toBe('true');
-    expect(document.querySelector('[role="radiogroup"][aria-label="Função"]')).toBeTruthy();
+    expect(document.querySelector('[role="radiogroup"][aria-label="Perfil de acesso"]')).toBeTruthy();
     expect(document.querySelector('input[name="nome"]')).toBeNull();
     await tecla('keydown', 'Enter');
     expect(document.querySelector('input[name="nome"]')).toBeTruthy();
@@ -342,7 +351,7 @@ describe('Cadastrar pessoa', () => {
 
   it('função e vínculo são grupos de rádio do Radix, e clicar na função já escolhida confirma', async () => {
     await montar();
-    const grupo = document.querySelector('[role="radiogroup"][aria-label="Função"]');
+    const grupo = document.querySelector('[role="radiogroup"][aria-label="Perfil de acesso"]');
     expect(grupo.getAttribute('data-slot')).toBe('radio-group');
     const consultor = botao('Consultor');
     expect(consultor.getAttribute('role')).toBe('radio');
@@ -354,9 +363,9 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('PJ'));
     expect(botao('PJ').getAttribute('aria-checked')).toBe('true');
     // Volta à função e clica na já escolhida: confirma de novo.
-    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Função')));
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Perfil de acesso')));
     await clicar(botao('Consultor'));
-    expect(document.querySelector('[role="radiogroup"][aria-label="Função"]')).toBeNull();
+    expect(document.querySelector('[role="radiogroup"][aria-label="Perfil de acesso"]')).toBeNull();
   });
 
   it('o nome do login vai sem espaços repetidos', async () => {
@@ -408,11 +417,13 @@ describe('Dar acesso', () => {
   it('professor sem ficha: cria a ficha antes e manda o fichaId', async () => {
     await abrir(marina);
     expect(botao('Sem acesso por enquanto')).toBeUndefined();
+    // Só os perfis que dão aula, porque a ficha é de professor.
+    expect([...document.querySelector('select[name="perfil"]').options].map((o) => o.value)).toEqual(['professor']);
     await escrever('email', 'marina@x.com');
     await clicar(botao('Criar com senha temporária'));
     await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso'));
     expect(feito.blocos).toEqual([{ id: 'p-marina', campos: {} }]);
-    expect(feito.acessos[0]).toMatchObject({ fichaId: 'p-marina', funcao: 'professor', professorId: 'p-marina', modo: 'senha', email: 'marina@x.com' });
+    expect(feito.acessos[0]).toMatchObject({ fichaId: 'p-marina', funcao: 'professor', professorId: 'p-marina', modo: 'senha', email: 'marina@x.com', perfilId: 'professor' });
     expect(document.body.textContent).toContain('Senha@2026x');
   });
 

@@ -5,7 +5,8 @@ import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { FUNCAO_TEXTO, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
-import { faltaNoPasso, formVazio, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
+import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
+import { usePerfis } from '../../../hooks/usePerfis.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
 import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
@@ -72,6 +73,12 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     }
   }
 
+  const titulo = (p) => (p === 'funcao' && professorEnabled ? 'Perfil de acesso' : TITULOS[p]);
+  // Com o Stronix 2.0, o primeiro passo escolhe o perfil de acesso, e a função
+  // vem dele (spec 2026-12-01-perfis-de-acesso, PR 3).
+  const { perfis } = usePerfis({ db, enabled: professorEnabled && open });
+  const opcoesPerfil = [...(perfis || []).map((p) => [p.id, p.nome, p.tipo === 'aula' ? 'Dá aula.' : 'Vende.']),
+    ['gestor', 'Gestor', 'Pode tudo, inclusive mexer nos perfis. Entra por convite.']];
   const ctx = { professorEnabled, agora, professores, logins: (usersList || []).map((u) => u?.email) };
   const passos = passosDe(form);
   const feito = (p) => confirmados.has(p) && !faltaNoPasso(p, form, ctx);
@@ -97,6 +104,13 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   // Trocar a função zera o acesso, ou já marca a opção quando ela é a única.
   const acessoDe = (funcao) => { const m = modosDeAcesso(funcao, professorEnabled); return m.length === 1 ? m[0] : ''; };
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v, ...(k === 'funcao' && v !== f.funcao ? { acesso: acessoDe(v) } : {}) }));
+  const escolherPerfil = (id) => setForm((f) => {
+    const funcao = funcaoDoPerfil(id, perfis);
+    return { ...f, perfilId: id, funcao, ...(funcao !== f.funcao ? { acesso: acessoDe(funcao) } : {}) };
+  });
+  // O valor do primeiro passo: o perfil com o módulo, a função sem ele.
+  const escolhaPrimeiro = professorEnabled ? form.perfilId : form.funcao;
+  const escolherPrimeiro = professorEnabled ? escolherPerfil : (v) => set('funcao', v);
   const confirmar = (p) => { setConfirmados((s) => new Set(s).add(p)); setEditando(null); };
   const recomecar = () => {
     setForm(formVazio(agora)); setConfirmados(new Set()); setEditando(null); setCriada(null); setFim(null); setExtraAceito(false);
@@ -130,6 +144,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     const r = await pedirAcesso({
       fichaId: ids.fichaId, nome: nomeLimpo(form.nome), email: form.email.trim().toLowerCase(), funcao: form.funcao,
       professorId: ids.professorId, modo: form.acesso, allowExtra: extra != null || extraAceito,
+      perfilId: professorEnabled && form.perfilId !== 'gestor' ? form.perfilId : null,
     });
     if (r.extra != null) setExtraAceito(true);
     return r;
@@ -162,7 +177,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   };
 
   const resumo = (p) => ({
-    funcao: FUNCAO_TEXTO[form.funcao],
+    funcao: professorEnabled ? opcoesPerfil.find(([id]) => id === form.perfilId)?.[1] : FUNCAO_TEXTO[form.funcao],
     quem: [form.nome.trim(), form.celular, form.email].filter(Boolean).join(', '),
     modalidades: (modalities || []).filter((m) => form.modalidadeIds.includes(m.id)).map((m) => m.name).join(' e '),
     vinculo: `${vinculoTexto(form.vinculo)}, admissão em ${dataBR(form.admissao)}`,
@@ -172,22 +187,23 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const corpo = (p) => {
     if (p === 'funcao') {
       return (
-        <RadioGroup aria-label="Função" value={form.funcao} className="flex flex-col gap-2"
-          onValueChange={(v) => { set('funcao', v); if (!setaRef.current) confirmar('funcao'); }}
+        <RadioGroup aria-label={professorEnabled ? 'Perfil de acesso' : 'Função'} value={escolhaPrimeiro} className="flex flex-col gap-2"
+          onValueChange={(v) => { escolherPrimeiro(v); if (!setaRef.current) confirmar('funcao'); }}
           onKeyDownCapture={(e) => {
             if (SETAS.includes(e.key)) setaRef.current = true;
             // O Radix não marca no Enter; aqui ele escolhe e confirma, como antes.
-            if (e.key === 'Enter' && e.target.value) { e.preventDefault(); set('funcao', e.target.value); confirmar('funcao'); }
+            if (e.key === 'Enter' && e.target.value) { e.preventDefault(); escolherPrimeiro(e.target.value); confirmar('funcao'); }
           }}
           onKeyUpCapture={() => { setaRef.current = false; }}>
-          {FUNCOES.map(([id, desc]) => (
-            <RadioGroupOption key={id} value={id} className={CARTAO(form.funcao === id)}
+          {(professorEnabled ? opcoesPerfil : FUNCOES.map(([id, desc]) => [id, FUNCAO_TEXTO[id], desc])).map(([id, titulo, desc]) => (
+            <RadioGroupOption key={id} value={id} className={CARTAO(escolhaPrimeiro === id)}
               // Clicar na já escolhida não muda o valor, mas confirma o passo.
-              onClick={() => { if (form.funcao === id && !setaRef.current) confirmar('funcao'); }}>
-              <span className="text-[14px] font-semibold">{FUNCAO_TEXTO[id]}</span>
+              onClick={() => { if (escolhaPrimeiro === id && !setaRef.current) confirmar('funcao'); }}>
+              <span className="text-[14px] font-semibold">{titulo}</span>
               <span className="text-[12.5px] text-muted-foreground">{desc}</span>
             </RadioGroupOption>
           ))}
+          {professorEnabled && !perfis && <p className="text-[12.5px] text-muted-foreground">Carregando os perfis…</p>}
         </RadioGroup>
       );
     }
@@ -291,7 +307,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
                       className="group flex w-full items-center gap-2.5 rounded-lg text-left outline-none focus-visible:anel-foco">
                       {numero}
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[12.5px] text-muted-foreground">{TITULOS[p]}</span>
+                        <span className="block text-[12.5px] text-muted-foreground">{titulo(p)}</span>
                         <span className="block truncate text-[14px] font-semibold text-brand-700 dark:text-brand-300">{resumo(p)}</span>
                       </span>
                       <span className="text-[13px] font-semibold text-muted-foreground group-hover:text-foreground">Editar</span>
@@ -299,7 +315,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
                   ) : (
                     <div className="flex items-center gap-2.5">
                       {numero}
-                      <span className={cn('flex-1 text-[14px] font-semibold', estado === 'espera' && 'text-muted-foreground')}>{TITULOS[p]}</span>
+                      <span className={cn('flex-1 text-[14px] font-semibold', estado === 'espera' && 'text-muted-foreground')}>{titulo(p)}</span>
                     </div>
                   )}
                   {estado === 'aberto' && (

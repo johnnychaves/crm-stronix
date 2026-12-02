@@ -28,6 +28,11 @@ vi.mock('../firebase.js', () => ({
   EQUIPE_PATH: 'stronix_equipe',
   storage: {},
 }));
+// Com o módulo, o Editar acesso escolhe o perfil (spec 2026-12-01); aqui, os de fábrica.
+vi.mock('../../hooks/usePerfis.js', async () => {
+  const { listaDePerfis } = await import('../perfis.js');
+  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis([]) : null, erro: false }) };
+});
 vi.mock('../../hooks/useEquipeFichas.js', () => ({ useEquipeFichas: () => ({ fichas: [], pronto: true, erro: null }) }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db, ...caminho) => ({ caminho: caminho.join('/') }),
@@ -155,16 +160,16 @@ describe('Equipe & acessos sem o módulo', () => {
 });
 
 describe('Equipe & acessos com o módulo', () => {
-  it('editar: professor que volta a consultor passa pelo set-role antes de gravar o cadastro', async () => {
+  it('editar: professor que volta a consultor passa pela troca de perfil antes de gravar o cadastro', async () => {
     await editar(2);
-    expect(campo('Papel').value).toBe('professor');
+    expect(campo('Perfil de acesso').value).toBe('professor');
     expect(campo('Professor do cadastro').value).toBe('prof-rafa');
     expect(opcoes(campo('Professor do cadastro'))).toEqual(['Rafael Menezes', 'Luana Prado']);
-    await escrever(campo('Papel'), 'consultant');
+    await escrever(campo('Perfil de acesso'), 'consultor');
     await clicar(botao('Salvar alterações'));
 
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'set-role', userDocId: 'uid-rafa', role: 'consultant', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: false }],
     ]);
     expect(ordem.map(([tipo]) => tipo)).toEqual(['api', 'cadastro']);
     const [, dados] = updateDoc.mock.calls[0];
@@ -173,15 +178,15 @@ describe('Equipe & acessos com o módulo', () => {
     expect(toast.success).toHaveBeenCalledWith('Cadastro atualizado.');
   });
 
-  it('set-role recusado mostra o erro do servidor e não grava o cadastro', async () => {
+  it('troca de perfil recusada mostra o erro do servidor e não grava o cadastro', async () => {
     const erro = 'Ana ainda tem leads na carteira. Passe os leads em Configurações → Migrar leads antes de mudar o papel para Professor.';
     respostas = [{ status: 409, body: { error: erro } }];
     await editar(1);
-    await escrever(campo('Papel'), 'professor');
+    await escrever(campo('Perfil de acesso'), 'professor');
     await escrever(campo('Professor do cadastro'), 'prof-lu');
     await clicar(botao('Salvar alterações'));
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-ana', perfilId: 'professor', professorId: 'prof-lu', allowExtra: false }],
     ]);
     expect(toast.error).toHaveBeenCalledWith(erro);
     expect(updateDoc).not.toHaveBeenCalled();
@@ -195,13 +200,13 @@ describe('Equipe & acessos com o módulo', () => {
     respostas = [{ status: 409, body: { requiresExtraConfirmation: true, extraUserPrice: 50 } }];
     vi.stubGlobal('confirm', vi.fn(() => false));
     await editar(2);
-    await escrever(campo('Papel'), 'consultant');
+    await escrever(campo('Perfil de acesso'), 'consultor');
     await clicar(botao('Salvar alterações'));
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0][0]).toContain('+R$ 50/mês');
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'set-role', userDocId: 'uid-rafa', role: 'consultant', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: false }],
     ]);
     expect(updateDoc).not.toHaveBeenCalled();
     expect(fechar).not.toHaveBeenCalled();
@@ -209,37 +214,37 @@ describe('Equipe & acessos com o módulo', () => {
     expect(toast.info).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
     // O formulário continua aberto com o que foi escolhido.
-    expect(campo('Papel').value).toBe('consultant');
+    expect(campo('Perfil de acesso').value).toBe('consultor');
   });
 
-  it('vagas cheias: aceitar o extra repete o set-role com allowExtra antes de gravar o cadastro', async () => {
+  it('vagas cheias: aceitar o extra repete a troca de perfil com allowExtra antes de gravar o cadastro', async () => {
     respostas = [
       { status: 409, body: { requiresExtraConfirmation: true, extraUserPrice: 50 } },
       { status: 200, body: { ok: true, changed: true, isExtra: true } },
     ];
     await editar(2);
-    await escrever(campo('Papel'), 'consultant');
+    await escrever(campo('Perfil de acesso'), 'consultor');
     await clicar(botao('Salvar alterações'));
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0][0]).toContain('+R$ 50/mês');
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'set-role', userDocId: 'uid-rafa', role: 'consultant', allowExtra: false }],
-      ['api', '/api/admin-users', { action: 'set-role', userDocId: 'uid-rafa', role: 'consultant', allowExtra: true }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: true }],
     ]);
     expect(ordem.map(([tipo]) => tipo)).toEqual(['api', 'api', 'cadastro']);
     expect(toast.info).toHaveBeenCalledWith(
       'Este consultor entrou como extra. A mensalidade foi ajustada a partir da próxima fatura.',
       { duration: 8000 }
     );
-    expect(toast.success).toHaveBeenCalledWith('O papel de Rafa agora é Consultor. O acesso novo vale quando a pessoa entrar de novo.');
+    expect(toast.success).toHaveBeenCalledWith('O perfil de Rafa agora é Consultor. O acesso novo vale quando a pessoa entrar de novo.');
     expect(toast.success).toHaveBeenCalledWith('Cadastro atualizado.');
   });
 
-  it('editar: consultor que vira professor manda o professor ao set-role e apaga a meta de prospecção', async () => {
+  it('editar: consultor que vira professor manda o professor na troca de perfil e apaga a meta de prospecção', async () => {
     await editar(1);
     expect(campo('Meta de prospecção (ações/dia)').value).toBe('20');
-    await escrever(campo('Papel'), 'professor');
+    await escrever(campo('Perfil de acesso'), 'professor');
     // O professor não prospecta: o campo da meta some do diálogo.
     expect(campo('Meta de prospecção (ações/dia)')).toBeNull();
     // Rafael já tem login com o Rafa: sobra a Luana.
@@ -248,7 +253,7 @@ describe('Equipe & acessos com o módulo', () => {
     await clicar(botao('Salvar alterações'));
 
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-ana', perfilId: 'professor', professorId: 'prof-lu', allowExtra: false }],
     ]);
     expect(confirm).not.toHaveBeenCalled();
     expect(ordem.map(([tipo]) => tipo)).toEqual(['api', 'cadastro']);
@@ -257,12 +262,13 @@ describe('Equipe & acessos com o módulo', () => {
     expect(dados.dailyVolumeTarget).toBe('apagar');
     expect(dados).not.toHaveProperty('role');
     expect(dados).not.toHaveProperty('professorId');
-    expect(toast.success).toHaveBeenCalledWith('O papel de Ana agora é Professor. O acesso novo vale quando a pessoa entrar de novo.');
+    expect(toast.success).toHaveBeenCalledWith('O perfil de Ana agora é Professor. O acesso novo vale quando a pessoa entrar de novo.');
     expect(toast.success).toHaveBeenCalledWith('Cadastro atualizado.');
   });
 
   it('o gestor não tem campo de papel', async () => {
     await editar(0);
+    expect(campo('Perfil de acesso')).toBeNull();
     expect(campo('Papel')).toBeNull();
   });
 
