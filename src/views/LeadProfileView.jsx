@@ -1351,6 +1351,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         tone={profileState.tone}
         stateText={stateChipText(profileState.label)}
         onWhatsApp={handleWhatsApp}
+        onStronizap={appUser?.tenantZap ? handleStronizap : null}
         onCall={handleCall}
       />
       {/* ===== Voltar (a topbar é o shell do app; mantemos o Voltar acima do card) ===== */}

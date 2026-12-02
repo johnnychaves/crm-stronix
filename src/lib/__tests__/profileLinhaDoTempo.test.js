@@ -177,9 +177,10 @@ describe('Linha do tempo sem a aba CRM', () => {
       expect(ficha()).toContain('Sem próximo passo');
     });
 
-    it('WhatsApp e Ligar ficam à vista para todos, e o professor fica sem Venda e sem Mais ações', () => {
+    it('Conversar e Ligar ficam à vista para todos, e o professor fica sem Venda e sem Mais ações', () => {
       const prof = ficha({ appUser: PROFESSOR });
-      expect(prof).toContain('>WhatsApp<');
+      expect(prof).toContain('Conversar');
+      expect(prof).not.toContain('>WhatsApp<');
       expect(prof).toContain('>Ligar<');
       expect(prof).not.toContain('Marcar venda');
       expect(prof).not.toContain('aria-label="Mais ações"');
