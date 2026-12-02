@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import {
   FORMAS, STATUS_TITULO, hojeEmBrasilia, somarMeses, gerarParcelas, comEntrada, rotulosDasParcelas,
   conferirSoma, problemaDasParcelas, titulosDaVenda, situacaoDoTitulo, totaisDoCliente, diasDeAtraso,
-  limiteDoCartao, planoDoRecebimento, textoDoRecebimento, textoDoEstorno, restanteDe,
+  limiteDoCartao, planoDoRecebimento, textoDoRecebimento, textoDoEstorno, restanteDe, totalRecebidoCentavos,
 } from '../financeiro/titulos.js';
 
 describe('parcelas da venda', () => {
@@ -179,5 +179,27 @@ describe('recebimento', () => {
     expect(restanteDe({ recebimento: { restanteId: 't9' } }, [r])).toBe(r);
     expect(restanteDe({ recebimento: { restanteId: null } }, [r])).toBe(null);
     expect(restanteDe({}, [r])).toBe(null);
+  });
+});
+
+describe('o total recebido com o acréscimo (Financeiro C)', () => {
+  it('soma a parcela, a multa e os juros; o recebimento antigo é só a parcela', () => {
+    expect(totalRecebidoCentavos({ valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 })).toBe(13390);
+    expect(totalRecebidoCentavos({ valorCentavos: 13080 })).toBe(13080);
+    expect(totalRecebidoCentavos(null)).toBe(0);
+  });
+
+  it('o pago do cliente soma o acréscimo', () => {
+    const t = totaisDoCliente([{ status: 'pago', valorCentavos: 13080, recebimento: { valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 } }], '2026-12-01');
+    expect(t.pago.centavos).toBe(13390);
+  });
+
+  it('a linha do tempo diz a multa e os juros, ou a dispensa', () => {
+    const base = { rotulo: '2 de 10', valorCentavos: 13080, forma: 'Pix' };
+    expect(textoDoRecebimento(base)).toBe('Parcela 2 de 10 recebida: R$ 130,80 no Pix.');
+    expect(textoDoRecebimento({ ...base, acrescimoCentavos: 310 })).toBe('Parcela 2 de 10 recebida: R$ 130,80 no Pix, com multa e juros de R$ 3,10.');
+    expect(textoDoRecebimento({ ...base, dispensa: 'Atraso foi do banco.' })).toBe('Parcela 2 de 10 recebida: R$ 130,80 no Pix. Multa e juros dispensados: Atraso foi do banco.');
+    expect(textoDoRecebimento({ ...base, acrescimoCentavos: 310, restanteCentavos: 5000, vencimentoRestante: '2026-12-20' }))
+      .toBe('Parcela 2 de 10 recebida: R$ 130,80 no Pix, com multa e juros de R$ 3,10. Ficou um restante de R$ 50,00, vencendo em 20/12/2026.');
   });
 });

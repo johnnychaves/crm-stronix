@@ -9,6 +9,8 @@ import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
 import { withSentry } from './_sentry.js';
+import { lerPerfil, copiaPadraoDoPapel } from './_perfis.js';
+import { PERFIL_MESSAGES, roleDoTipo, copiaDoPerfil } from '../src/lib/perfis.js';
 
 // Aceita um convite e cria a conta do usuário no tenant. PÚBLICO (o token UUID
 // é o segredo). Vercel serverless function.
@@ -114,6 +116,19 @@ export default withSentry(async function handler(req, res) {
       if (refused) return res.status(409).json({ error: PROFESSOR_LINK_MESSAGES.inviteStale });
     }
 
+    // Ninguém entra na equipe sem perfil (decisão do Johnny, 02/12/2026). O
+    // convite guarda só o perfilId, e a cópia é a do perfil de agora: perfil
+    // que sumiu ou mudou de tipo derruba o convite. Sem perfil no convite,
+    // vale o padrão do papel, salvo ou de fábrica. O gestor fica sem cópia.
+    let acesso;
+    if (typeof invite.perfilId === 'string' && invite.perfilId) {
+      const escolhido = await lerPerfil(slug, invite.perfilId);
+      if (!escolhido || roleDoTipo(escolhido.tipo) !== role) return res.status(409).json({ error: PERFIL_MESSAGES.conviteVencido });
+      acesso = copiaDoPerfil(escolhido);
+    } else {
+      acesso = await copiaPadraoDoPapel(slug, role);
+    }
+
     // Vagas por PAPEL no momento do aceite (o time pode ter mudado desde o
     // convite). Consultor extra só passa se o admin aprovou o custo ao criar
     // o convite (extraApproved); senão, orienta a pedir um convite novo.
@@ -149,6 +164,7 @@ export default withSentry(async function handler(req, res) {
       authUid: userRecord.uid,
       role,
       ...(role === ROLES.PROFESSOR ? { professorId: invite.professorId } : {}),
+      ...(acesso ? { acesso } : {}),
       tenantId: slug,
       createdAt: admin.firestore.FieldValue.serverTimestamp()
     });

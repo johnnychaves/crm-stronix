@@ -183,6 +183,10 @@ export const CONFIG_METAS_ID = 'metas';
 // stronix_config/comissoes (CONFIG_COMISSOES_ID).
 export const COMISSAO_REGRAS_PATH = 'stronix_comissao_regras';
 export const CONFIG_COMISSOES_ID = 'comissoes';
+// A configuração do Financeiro (spec 2026-12-01-financeiro-c): multa, juros,
+// tolerância e, no PR 3, as taxas da maquininha. Mora em
+// stronix_config/financeiro, na regra geral de stronix_config.
+export const CONFIG_FINANCEIRO_ID = 'financeiro';
 // O fechamento do mês das Comissões: um documento por mês (AAAA-MM) e, dentro
 // dele, um por pessoa em pessoas/{userId}.
 export const COMISSAO_FECHAMENTOS_PATH = 'stronix_comissao_fechamentos';

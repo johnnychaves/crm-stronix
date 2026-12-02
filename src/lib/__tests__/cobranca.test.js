@@ -155,6 +155,13 @@ describe('o caixa do dia', () => {
   it('dia vazio', () => {
     expect(caixaDoDia([])).toEqual({ totalCentavos: 0, porForma: [], porPessoa: [], recebimentos: [] });
   });
+
+  it('o caixa soma a multa e os juros (Financeiro C)', () => {
+    const c = caixaDoDia([{ id: 'a', status: 'pago', recebimento: { valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48, forma: 'Pix', porId: 'c1', porNome: 'Bia', registradoEm: new Date(2026, 11, 1, 9) } }]);
+    expect(c.totalCentavos).toBe(13390);
+    expect(c.porForma).toEqual([{ forma: 'Pix', totalCentavos: 13390 }]);
+    expect(c.porPessoa[0].totalCentavos).toBe(13390);
+  });
 });
 
 describe('trocar vencimento', () => {

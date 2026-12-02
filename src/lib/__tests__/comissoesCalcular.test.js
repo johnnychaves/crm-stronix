@@ -110,6 +110,12 @@ describe('no recebimento', () => {
     expect(ana.porVenda).toBe(2500);
   });
 
+  it('a multa e os juros não entram na comissão: a base é só a parcela (Financeiro C)', () => {
+    const comAcrescimo = titulos.map((t) => (t.id === 't1' ? { ...t, recebimento: { ...t.recebimento, multaCentavos: 600, jurosCentavos: 90 } } : t));
+    const r = conta([regra('start', { fixoCentavos: 4000, percentual: 5, contratos: ['start'] })], { config: RECEBIMENTO, titulos: comAcrescimo });
+    expect(comissaoDaPessoa(r, 'ana').vendas.map((v) => [v.chave, v.base, v.valor])).toEqual([['titulo:t1', 30000, 2500]]);
+  });
+
   it('o contrato cancelado não tira o recebido, e o gera comissão desligado não entra', () => {
     const cancelado = normalizeContracts([
       { id: 'c1', leadId: 'n1', consultantId: 'ana', planId: 'start', value: 1000, status: 'cancelado', cancelledAt: D(2026, 11, 10), createdAt: D(2026, 11, 2), startsAt: D(2026, 11, 2) },

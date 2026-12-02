@@ -7,11 +7,14 @@ import { ROLES } from '../src/lib/acesso.js';
 import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
 import { FICHA_FORA, fichaDaAcademia, fichaRecusa, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
+import { lerPerfil } from './_perfis.js';
+import { PERFIL_GESTOR, PERFIL_MESSAGES, roleDoTipo } from '../src/lib/perfis.js';
+import { hasModule, MODULES } from '../src/lib/modules.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
 // ao tenant. ADMIN do tenant only. Vercel serverless function.
 //
-// POST body: { email, role, professorId?, allowExtra?, fichaId? }
+// POST body: { email, role, professorId?, allowExtra?, fichaId?, perfilId? }
 //   role: 'admin' | 'consultant' | 'professor' (outro valor vira consultor)
 //   professorId: obrigatório no professor, id em stronix_professores
 //   fichaId: a ficha da equipe (stronix_equipe) que o aceite liga ao login
@@ -44,10 +47,16 @@ export default withSentry(async function handler(req, res) {
       return res.status(403).json({ error: 'Apenas o master pode convidar usuários.' });
     }
 
-    const { email, role, allowExtra, professorId, fichaId } = req.body || {};
+    const { email, role, allowExtra, professorId, fichaId, perfilId } = req.body || {};
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const normalizedRole = INVITE_ROLES.includes(role) ? role : ROLES.CONSULTOR;
     const asProfessor = normalizedRole === ROLES.PROFESSOR;
+    // O perfil de acesso (spec 2026-12-01). O gestor não tem: o perfil dele é
+    // fixo. O convite guarda só o id, e a cópia é feita no aceite.
+    const comPerfil = perfilId !== undefined && perfilId !== null && perfilId !== '';
+    if (comPerfil && (!isDocId(perfilId) || perfilId === PERFIL_GESTOR || normalizedRole === ROLES.GESTOR)) {
+      return res.status(400).json({ error: PERFIL_MESSAGES.invalido });
+    }
 
     if (!normalizedEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)) {
       return res.status(400).json({ error: 'E-mail inválido.' });
@@ -74,6 +83,12 @@ export default withSentry(async function handler(req, res) {
     // não ocupa vaga, mas precisa do módulo e do professor do cadastro,
     // conferidos com a academia que o getSeatUsage já leu.
     const seats = await getSeatUsage(auth.tenantId);
+    if (comPerfil) {
+      if (!hasModule(seats.modules, MODULES.FALTOSOS)) return res.status(403).json({ error: PERFIL_MESSAGES.moduloDesligado });
+      const escolhido = await lerPerfil(auth.tenantId, perfilId);
+      if (!escolhido) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
+      if (roleDoTipo(escolhido.tipo) !== normalizedRole) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
+    }
     if (asProfessor) {
       const refused = await professorLinkRefusal({ tenantId: auth.tenantId, modules: seats.modules, professorId });
       if (refused) return res.status(refused.status).json({ error: refused.error });
@@ -106,6 +121,7 @@ export default withSentry(async function handler(req, res) {
       role: normalizedRole,
       ...(asProfessor ? { professorId } : {}),
       ...(comFicha ? { fichaId } : {}),
+      ...(comPerfil ? { perfilId } : {}),
       token,
       status: 'pending',
       expiresAt,

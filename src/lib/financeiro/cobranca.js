@@ -7,7 +7,7 @@
 // dia de Brasília. Puro: só importa ./titulos.js e ../format.js, que não
 // importam pacote (o cobranca.test.js confere).
 import { fmtBRL } from '../format.js';
-import { diasDeAtraso, FORMAS, gerarParcelas, STATUS_TITULO } from './titulos.js';
+import { diasDeAtraso, FORMAS, gerarParcelas, STATUS_TITULO, totalRecebidoCentavos } from './titulos.js';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -139,7 +139,7 @@ export function caixaDoDia(titulosPagos) {
   let totalCentavos = 0;
   for (const t of recebimentos) {
     const r = t.recebimento;
-    const v = Number(r.valorCentavos) || 0;
+    const v = totalRecebidoCentavos(r);
     totalCentavos += v;
     porForma.set(r.forma, (porForma.get(r.forma) || 0) + v);
     const chave = r.porId || '';

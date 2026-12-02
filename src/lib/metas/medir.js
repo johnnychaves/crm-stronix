@@ -8,7 +8,7 @@
 //     comissaoRegra (100% sem ela), pela data da venda, como no Gerencial, sem
 //     a importada e sem a que nunca valeu. Por pessoa, quem vendeu
 //     (consultantId do contrato).
-//   - Receita: o recebimento dos títulos pagos no mês, pelo vendedor do
+//   - Receita: o total recebido (com multa e juros) dos títulos pagos no mês, pelo vendedor do
 //     contrato do título. O título sem contrato (a cobrança avulsa) entra no
 //     total da academia e em nenhuma pessoa.
 //   - Alunos ativos: quem tem contrato vigente no instante (agora, ou o fim do
@@ -26,6 +26,7 @@ import { contractStateAt } from '../operacional/base.js';
 import { neverTookEffect } from '../contracts.js';
 import { saleMoment } from '../gerencial/scope.js';
 import { comissaoDoContrato } from '../contratosRegras.js';
+import { totalRecebidoCentavos } from '../financeiro/titulos.js';
 import { valorTexto } from './metas.js';
 import { niveisDaMeta, niveisDaPessoa, pessoasDosNiveis, situacaoDosNiveis } from './niveis.js';
 
@@ -93,7 +94,7 @@ function itensDaMeta(meta, j, { contratos, titulos }) {
     return (titulos || [])
       .filter((t) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${j.mes}-`)
         && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
-      .map((t) => ({ dia: Number(t.recebimento.data.slice(8, 10)), valor: Number(t.recebimento.valorCentavos) || 0, userId: porId.get(t.contratoId)?.consultantId }));
+      .map((t) => ({ dia: Number(t.recebimento.data.slice(8, 10)), valor: totalRecebidoCentavos(t.recebimento), userId: porId.get(t.contratoId)?.consultantId }));
   }
   if (meta.tipo === 'alunos') {
     if (!j.instante) return [];

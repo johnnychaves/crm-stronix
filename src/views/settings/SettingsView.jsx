@@ -17,6 +17,7 @@ import { SchedulingSection } from './SchedulingSection.jsx';
 import { ContratosSection } from './contratos/ContratosSection.jsx';
 import { MetasSection } from './metas/MetasSection.jsx';
 import { ComissoesSection } from './comissoes/ComissoesSection.jsx';
+import { FinanceiroSection } from './financeiro/FinanceiroSection.jsx';
 import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
@@ -220,6 +221,7 @@ function SettingsView({
         {secao === 'comissoes' && (
           <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} />
         )}
+        {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} />}
         {secao === 'modalidades' && (
           <SchedulingSection
             title="Modalidades e unidades" hint="As modalidades que a academia oferece e onde ela funciona."
