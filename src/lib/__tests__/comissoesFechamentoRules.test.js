@@ -160,17 +160,17 @@ describe('o prêmio da equipe no fechamento', () => {
 describe('as regras do Firestore', () => {
   it('só o gestor grava, ninguém apaga, e o mês só o gestor lê', () => {
     for (const bloco of [MES, PESSOA]) {
-      expect(regraDe(bloco, 'create, update')).toContain('isAdmin(appId)');
+      expect(regraDe(bloco, 'create, update')).toContain("pode(appId, ['cfg.metas'])");
       expect(regraDe(bloco, 'create, update')).toContain("hasModule(appId, 'faltosos')");
       expect(bloco).toMatch(/allow delete: if false;/);
     }
-    expect(regraDe(MES, 'read')).toContain('isAdmin(appId)');
+    expect(regraDe(MES, 'read')).toContain("pode(appId, ['cfg.metas'])");
     expect(regraDe(MES, 'read')).not.toContain('isProfessor');
   });
 
   it('a pessoa: o gestor ou o próprio consultor pelo authUid, nunca o professor', () => {
     const ler = regraDe(PESSOA, 'read');
-    expect(ler).toContain('isAdmin(appId)');
+    expect(ler).toContain("pode(appId, ['cfg.metas'])");
     expect(ler).toContain('!isProfessor(appId)');
     expect(ler).toContain("resource.data.get('authUid', null) == request.auth.uid");
   });
