@@ -33,4 +33,18 @@ describe('gravarConfigFinanceiro', () => {
     await expect(gravarConfigFinanceiro({ db: {}, campo: 'multaPercent', valor: 25, appUser: {} })).rejects.toMatchObject({ code: 'invalido', message: 'Use um número de 0 a 20.' });
     expect(m.sets).toHaveLength(0);
   });
+
+  it('a taxa vai aninhada, só a da forma ou a da vez (PR 3)', async () => {
+    await gravarConfigFinanceiro({ db: {}, campo: 'taxas.credito.3', valor: 4.1, appUser: { id: 'g1' } });
+    expect(m.sets).toEqual([{
+      path: 'artifacts/acad/public/data/stronix_config/financeiro',
+      data: { taxas: { credito: { 3: 4.1 } }, atualizadoPorId: 'g1', atualizadoEm: 'SERVIDOR' },
+      opts: { merge: true },
+    }]);
+  });
+
+  it('a taxa acima de 30 é recusada sem gravar', async () => {
+    await expect(gravarConfigFinanceiro({ db: {}, campo: 'taxas.Pix', valor: 31, appUser: {} })).rejects.toMatchObject({ code: 'invalido', message: 'Use um número de 0 a 30.' });
+    expect(m.sets).toHaveLength(0);
+  });
 });

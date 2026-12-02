@@ -18,6 +18,33 @@ const percentOk = (v, max) => typeof v === 'number' && Number.isFinite(v) && v >
   && Math.abs(Math.round(v * 100) - v * 100) < 1e-9;
 const lerPct = (v, max) => (percentOk(v, max) ? v : null);
 
+// Taxa da maquininha (PR 3): por forma e, no crédito, por número de vezes. A
+// lista é a FORMAS de titulos.js sem o crédito, escrita aqui para este arquivo
+// continuar sem dependência (o teste confere as duas).
+export const TAXA_MAX = 30;
+export const TAXA_FORMAS = Object.freeze(['Pix', 'Dinheiro', 'Cartão de débito', 'Boleto', 'Transferência']);
+export const CREDITO_MAX_VEZES = 24;
+export const CREDITO_VEZES_NA_TELA = 12;
+const CAMPO_TAXA_CREDITO_RE = /^taxas\.credito\.([1-9]|1\d|2[0-4])$/;
+const campoDeTaxa = (campo) => TAXA_FORMAS.some((f) => campo === `taxas.${f}`) || CAMPO_TAXA_CREDITO_RE.test(campo);
+
+// Só as taxas válidas ficam; a vez do crédito é a chave do mapa (texto no
+// Firestore). Ausente ou null é "sem taxa".
+function lerTaxas(t) {
+  const d = t && typeof t === 'object' ? t : {};
+  const out = { credito: {} };
+  for (const f of TAXA_FORMAS) {
+    const v = lerPct(d[f], TAXA_MAX);
+    if (v != null) out[f] = v;
+  }
+  const c = d.credito && typeof d.credito === 'object' ? d.credito : {};
+  for (let n = 1; n <= CREDITO_MAX_VEZES; n += 1) {
+    const v = lerPct(c[n], TAXA_MAX);
+    if (v != null) out.credito[n] = v;
+  }
+  return out;
+}
+
 export function configFinanceiro(data) {
   const d = data && typeof data === 'object' ? data : {};
   const tol = d.toleranciaDias;
@@ -25,6 +52,7 @@ export function configFinanceiro(data) {
     multaPercent: lerPct(d.multaPercent, LIMITES.multaPercent),
     jurosMesPercent: lerPct(d.jurosMesPercent, LIMITES.jurosMesPercent),
     toleranciaDias: Number.isInteger(tol) && tol >= 0 && tol <= TOLERANCIA_MAX ? tol : 0,
+    taxas: lerTaxas(d.taxas),
   };
 }
 
@@ -52,6 +80,12 @@ export function problemaDoCampo(campo, valor) {
   if (campo === 'toleranciaDias') {
     return Number.isInteger(valor) && valor >= 0 && valor <= TOLERANCIA_MAX ? '' : `Use um número inteiro de 0 a ${TOLERANCIA_MAX} dias.`;
   }
+  if (String(campo).startsWith('taxas.')) {
+    if (!campoDeTaxa(campo)) return 'Campo desconhecido.';
+    if (valor === null) return '';
+    if (Number.isNaN(valor)) return 'Use um número com até duas casas, como 2 ou 2,5.';
+    return percentOk(valor, TAXA_MAX) ? '' : `Use um número de 0 a ${TAXA_MAX}.`;
+  }
   const max = LIMITES[campo];
   if (max == null) return 'Campo desconhecido.';
   if (valor === null) return '';
@@ -59,5 +93,7 @@ export function problemaDoCampo(campo, valor) {
   return percentOk(valor, max) ? '' : `Use um número de 0 a ${max}.`;
 }
 
-// O que vai para o documento, com merge.
-export const patchDaConfig = (campo, valor) => ({ [campo]: valor });
+// O que vai para o documento, com merge. O campo da taxa é um caminho
+// ('taxas.credito.3') e vira o objeto aninhado: o merge do setDoc junta os
+// mapas sem apagar as outras taxas.
+export const patchDaConfig = (campo, valor) => String(campo).split('.').reduceRight((acc, k) => ({ [k]: acc }), valor);

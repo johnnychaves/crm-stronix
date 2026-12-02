@@ -189,6 +189,10 @@ describe('o total recebido com o acréscimo (Financeiro C)', () => {
     expect(totalRecebidoCentavos(null)).toBe(0);
   });
 
+  it('a taxa da maquininha não entra no total recebido (PR 3)', () => {
+    expect(totalRecebidoCentavos({ valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48, taxaCentavos: 428 })).toBe(13390);
+  });
+
   it('o pago do cliente soma o acréscimo', () => {
     const t = totaisDoCliente([{ status: 'pago', valorCentavos: 13080, recebimento: { valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 } }], '2026-12-01');
     expect(t.pago.centavos).toBe(13390);
