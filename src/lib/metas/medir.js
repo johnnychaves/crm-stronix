@@ -26,11 +26,9 @@ import { contractStateAt } from '../operacional/base.js';
 import { neverTookEffect } from '../contracts.js';
 import { saleMoment } from '../gerencial/scope.js';
 import { comissaoDoContrato } from '../contratosRegras.js';
-import { totalRecebidoCentavos } from '../financeiro/titulos.js';
+import { hojeEmBrasilia, totalRecebidoCentavos } from '../financeiro/titulos.js';
 import { valorTexto } from './metas.js';
 import { niveisDaMeta, niveisDaPessoa, pessoasDosNiveis, situacaoDosNiveis } from './niveis.js';
-
-const pad = (n) => String(n).padStart(2, '0');
 
 // O mês contra o instante: em andamento, fechado ou futuro, quantos dias tem e
 // em que dia está.
@@ -51,7 +49,8 @@ export function janelaDoMes(mes, agora = new Date()) {
     corte: corrente ? agora : fechado ? end : start,
     diaDeHoje: corrente ? agora.getDate() : fechado ? diasDoMes : 0,
     instante: corrente ? agora : fechado ? new Date(end.getTime() - 1) : null,
-    hojeIso: corrente ? `${mes}-${pad(agora.getDate())}` : null,
+    // O dia de Brasília: é o da data gravada no recebimento.
+    hojeIso: corrente ? hojeEmBrasilia(agora) : null,
   };
 }
 

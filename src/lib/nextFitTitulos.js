@@ -57,13 +57,17 @@ export function motivoFora(l) {
   if (/no\s*limit/i.test(l.descricao)) return 'No Limit (recorrência na Next Fit)';
   if (!Number.isInteger(l.valorCentavos) || l.valorCentavos <= 0) return 'Valor inválido';
   if (!l.vencimento) return 'Vencimento inválido';
+  // Sem descrição a linha não acha plano e viraria avulsa, que exige descrição.
+  if (!l.descricao) return 'Sem descrição';
   return null;
 }
 
+// Por dia de calendário: o fim do contrato é a meia-noite do último dia, e a
+// parcela emitida nesse dia ainda é dele.
+const diaDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const contem = (k, iso) => {
   if (!(k.startsAt instanceof Date) || !(k.endsAt instanceof Date) || !iso) return false;
-  const t = new Date(`${iso}T12:00:00`).getTime();
-  return t >= k.startsAt.getTime() && t <= k.endsAt.getTime();
+  return iso >= diaDe(k.startsAt) && iso <= diaDe(k.endsAt);
 };
 
 // O contrato do cliente onde a parcela cai, ou null (avulsa). `contratos` são
