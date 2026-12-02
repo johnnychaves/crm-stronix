@@ -61,6 +61,7 @@ const REVISADOS = {
   'src/lib/equipe/cadastro.js': 'ficha da equipe',
   'src/lib/equipe/equipeWrites.js': 'ficha da equipe',
   'src/lib/equipe/acessoApi.js': 'acesso da equipe (papel do login)',
+  'src/lib/perfisApi.js': 'troca de perfil de acesso (professor do login, pelo servidor)',
   'src/views/settings/equipe/CadastrarPessoa.jsx': 'acesso da equipe, pela gaveta',
   'src/views/settings/equipe/DarAcessoDialog.jsx': 'acesso da equipe, pela ficha',
   'api/_equipe.js': 'ficha da equipe (conferência do papel)',

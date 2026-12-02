@@ -102,6 +102,7 @@ export function ProfileComposer({
   // assíncrona usa a função para não regravar um rascunho velho.
   const setDraft = (value) => { onDrafts((d) => ({ ...d, [mode]: value })); setHint(''); };
   const tryClose = () => {
+    if (loading) return;
     if (dirty && !window.confirm('Descartar o texto digitado?')) return;
     onDrafts(EMPTY_DRAFTS);
     setHint('');
@@ -115,7 +116,9 @@ export function ProfileComposer({
     if (loading || sending.current) return;
     const sent = draft;
     const text = sent.trim();
-    if (!text) { setHint(textMode.empty); return; }
+    // O espaço invisível muda o texto, para o leitor de tela ler o aviso de novo
+    // na segunda tentativa vazia.
+    if (!text) { setHint(hint === textMode.empty ? `${textMode.empty}\u00a0` : textMode.empty); return; }
     sending.current = true;
     try {
       const ok = await (mode === 'whatsapp' ? onSubmitText(mode, text, { via }) : onSubmitText(mode, text));
@@ -172,12 +175,13 @@ export function ProfileComposer({
               key={m.id}
               type="button"
               aria-pressed={on}
-              disabled={loading}
-              onClick={() => onOpen(m.id)}
+              // aria-disabled, e não disabled: o botão desligado soltava o foco no body.
+              aria-disabled={loading || undefined}
+              onClick={() => { if (!loading) onOpen(m.id); }}
               className={cn(
                 alwaysOpen
-                  ? 'flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-2.5 pr-3 text-[13.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60'
-                  : 'flex h-[50px] items-center gap-2.5 whitespace-nowrap rounded-[15px] border px-3 text-[14.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
+                  ? 'flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-2.5 pr-3 text-[13.5px] font-semibold transition aria-disabled:cursor-not-allowed aria-disabled:opacity-60'
+                  : 'flex h-[50px] items-center gap-2.5 whitespace-nowrap rounded-[15px] border px-3 text-[14.5px] font-semibold transition aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
                 'focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 on ? cn(c.on, 'shadow-card') : cn('border-border bg-card text-slate-700 dark:text-slate-200', c.hover)
               )}
@@ -227,9 +231,10 @@ export function ProfileComposer({
                       key={o.id}
                       type="button"
                       aria-pressed={on}
-                      disabled={off || loading}
+                      disabled={off}
+                      aria-disabled={loading || undefined}
                       title={off ? 'A academia ainda não conectou o Stronizap' : undefined}
-                      onClick={() => setVia(o.id)}
+                      onClick={() => { if (!loading) setVia(o.id); }}
                       className={cn(
                         'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition focus-visible:outline-none focus-visible:anel-foco',
                         on ? 'border-emerald-600 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200' : 'border-border bg-card hover:border-emerald-500/45',
@@ -255,7 +260,7 @@ export function ProfileComposer({
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } }}
               placeholder={textMode.placeholder(firstName, whatsappName)}
-              className="block min-h-[112px] w-full resize-y rounded-[14px] border border-border bg-slate-50 px-[15px] py-[13px] text-[14.5px] leading-[1.55] outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:bg-card focus-visible:anel-foco dark:bg-white/[0.03]"
+              className="block min-h-[112px] w-full resize-y rounded-[14px] border border-border bg-slate-50 px-[15px] py-[13px] text-[14.5px] leading-[1.55] outline-none transition placeholder:text-slate-500 focus:border-brand-500 focus:bg-card focus-visible:anel-foco dark:bg-white/[0.03]"
             />
             {QUICK_TEXTS[mode] && (
               <div role="group" aria-label="Atalhos de texto" className="mt-2.5 flex flex-wrap gap-1.5">
@@ -263,9 +268,9 @@ export function ProfileComposer({
                   <button
                     key={q}
                     type="button"
-                    disabled={loading}
-                    onClick={() => setDraft(appendQuickText(draft, q))}
-                    className="h-7 rounded-full border border-border bg-card px-3 text-[12.5px] transition disabled:cursor-not-allowed disabled:opacity-60 hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:anel-foco dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+                    aria-disabled={loading || undefined}
+                    onClick={() => { if (!loading) setDraft(appendQuickText(draft, q)); }}
+                    className="h-7 rounded-full border border-border bg-card px-3 text-[12.5px] transition aria-disabled:cursor-not-allowed aria-disabled:opacity-60 hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:anel-foco dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
                   >
                     {q}
                   </button>
@@ -280,8 +285,8 @@ export function ProfileComposer({
               </span>
               <span className="hidden text-[12px] text-muted-foreground sm:inline">{textMode.keys}</span>
               {/* Sempre aberto, não há o que fechar: o botão só aparece com texto, para descartar. */}
-              {(!alwaysOpen || dirty) && <Btn kind="soft" onClick={tryClose} disabled={loading}>{alwaysOpen ? 'Descartar' : 'Cancelar'}</Btn>}
-              <Btn kind="brand" icon={<Check size={13} />} onClick={submit} disabled={loading}>{mode === 'whatsapp' && via === 'stronizap' ? 'Abrir no Stronizap' : textMode.submit}</Btn>
+              {(!alwaysOpen || dirty) && <Btn kind="soft" onClick={tryClose} aria-disabled={loading || undefined}>{alwaysOpen ? 'Descartar' : 'Cancelar'}</Btn>}
+              <Btn kind="brand" icon={<Check size={13} />} onClick={submit} aria-disabled={loading || undefined}>{mode === 'whatsapp' && via === 'stronizap' ? 'Abrir no Stronizap' : textMode.submit}</Btn>
             </div>
           </>
         )}

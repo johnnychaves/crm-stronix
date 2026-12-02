@@ -24,6 +24,7 @@ import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
 import { CatracaSection } from './CatracaSection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
+import { PerfisSection } from './perfis/PerfisSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
 import { PlanInvoicesTab } from './PlanInvoicesTab.jsx';
 import { SettingsRail } from './SettingsRail.jsx';
@@ -190,6 +191,9 @@ function SettingsView({
             db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive}
             tenantSlug={tenantSlug} trilhaId={trilhaId} trilhaAba={trilhaAba} onAba={onCarreiraAba}
           />
+        )}
+        {secao === 'perfis' && (
+          <PerfisSection db={db} usersList={usersList} listenersActive={listenersActive} />
         )}
         {secao === 'transfer' && (
           <TransferSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />

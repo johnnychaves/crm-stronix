@@ -10,8 +10,9 @@
 // O tipo e a data do compromisso saem de getLeadAppointmentType e
 // getLeadAppointmentDate, a leitura que a Meta Diária e a Agenda de hoje usam:
 // lead antigo, que só tem o tipo de contato "Visita" ou "Aula Experimental",
-// continua aparecendo. Lead perdido não tem a seguir (a Meta e a Agenda também
-// o ignoram).
+// continua aparecendo. Do lead perdido só aparece a visita ou a aula de hoje
+// sem desfecho, que a Meta e a Agenda de hoje cobram em qualquer fase (decisão
+// do Johnny, 21/10/2026); o contato e o atrasado continuam fora, como na Meta.
 //
 // O que passou segue a Meta, que é quem cobra. O compromisso de um dia que já
 // passou só continua enquanto é o eco do próximo contato (isAppointmentEcho):
@@ -77,16 +78,26 @@ function contactItem(lead, when, now, today, detail = join([taskOf(lead.nextFoll
     title: call ? 'Ligação' : 'Mensagem',
     detail,
     when,
-    overdue: when.getTime() < now.getTime(),
+    // Atrasado é o que venceu antes de hoje, como na Meta (isMetaOverdue): o
+    // contato de hoje cuja hora passou ainda é o Contato hoje.
+    overdue: when.getTime() < today.getTime(),
     canOutcome: false
   };
 }
 
 export function upNextOf(lead, now = new Date()) {
-  if (!lead || lead.status === 'Perda') return [];
+  if (!lead) return [];
   const items = [];
 
   const today = startOfDay(now);
+  if (lead.status === 'Perda') {
+    const type = getLeadAppointmentType(lead);
+    const when = getLeadAppointmentDate(lead);
+    const hoje = when && when >= today && when <= endOfDay(now);
+    return (type === 'visita' || type === 'aula_experimental') && hoje && !lead.appointmentOutcome
+      ? [appointmentItem(lead, type, when, now, today)]
+      : [];
+  }
   // Na Meta, Atrasados é só de lead (isMetaOverdue ignora Venda e Perda).
   const chased = !isClientLead(lead);
   const type = getLeadAppointmentType(lead);

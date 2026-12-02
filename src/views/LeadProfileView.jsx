@@ -19,9 +19,9 @@ import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
 import { FreepassAulaModal } from '../modals/FreepassAulaModal.jsx';
 import { FREEPASS_INTERACTION_TYPE, activeFreepassesOf, freepassChoiceFor, freepassPickMatches, freepassSummaryPatch, freepassTagOf, launchCheck, leadPointsTo } from '../lib/visitante.js';
 import { writeFreepassEnd, writeFreepassLaunch } from '../lib/freepassWrites.js';
-import { extraAulaRecords, freepassLaunchParts, freepassScheduleWrites, reusablePendingAula, writeFreepassAulaMove } from '../lib/freepassAgendaWrites.js';
+import { extraAulaRecords, freepassLaunchParts, freepassScheduleWrites, readLeadAulas, reusablePendingAula, writeFreepassAulaMove } from '../lib/freepassAgendaWrites.js';
 import { slotPatchFor } from '../lib/slotPatch.js';
-import { AULA_STATUS } from '../lib/aulas.js';
+import { AULA_STATUS, recordPlanFor } from '../lib/aulas.js';
 import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
@@ -40,7 +40,7 @@ import { getUpgradeFunnel, upgradeStageIdOf } from '../lib/upgradeFunnel.js';
 import { commitReferralLink, removeReferralLink } from '../lib/referralsWrites.js';
 import { deriveLeadState, getTone, phaseToneName } from '../lib/leadState.js';
 import { professorNameById } from '../lib/professores.js';
-import { recordNewAppointment, markConvertingAula } from '../lib/aulasWrites.js';
+import { rescheduleRecordWrites, markConvertingAula } from '../lib/aulasWrites.js';
 import { buildSchedulePatch, appointmentTaskOwnerFor, taskOwnerText } from '../lib/schedulePatch.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -93,6 +93,7 @@ import {
   TIMELINE_SYSTEM_KIND,
   originLastOnTies,
   isAppointmentReschedule,
+  parseAppointment,
   groupZapSignalDays
 } from '../lib/timeline.js';
 import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
@@ -117,6 +118,9 @@ function TabCount({ n, active }) {
 const CHIP_IDADE = 'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200';
 // O Conversar do cabeçalho, no desenho do Btn brand md que ele substitui.
 const CONVERSAR_FICHA = 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-[12.5px] font-semibold whitespace-nowrap text-white shadow-sm transition hover:bg-brand-700 active:scale-[.98] outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
+// Quantos registros a linha do tempo desenha de cada vez.
+const TIMELINE_MOSTRA = 50;
 
 function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFailed, listenersActive = true, appUser, statuses, tags, lossReasons, usersList, db, funnels, sources = [] }) {
   // Timeline por query própria (G2): histórico COMPLETO do lead (índice #10),
@@ -169,7 +173,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Última trava dos handlers. O botão já some, mas a ação não pode passar
   // por outro caminho.
   const negarAcesso = () => toast.warning('Essa ação não está liberada para o seu acesso.');
-  const safeFunnels = Array.isArray(funnels) ? funnels : [];
+  // useMemo: a lista de eventos é memoizada (TimelineEvent) e recebe os funis.
+  const safeFunnels = useMemo(() => (Array.isArray(funnels) ? funnels : []), [funnels]);
 
   // Só estado de interface. Nada aqui copia campo do lead: ele chega ao vivo
   // (useProfileLead) e muda com a ficha aberta quando outra pessoa mexe nele,
@@ -243,7 +248,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // que o "Ver no histórico" abriu fica em destaque por um instante.
   const registroRef = useRef(null);
   const [savingOutcomeId, setSavingOutcomeId] = useState(null);
+  // Trava do desfecho no mesmo instante: o estado só chega no render seguinte,
+  // e dois cliques antes dele gravavam duas marcas do dia.
+  const outcomeBusy = useRef(false);
   const [flashId, setFlashId] = useState(null);
+  // Quantos registros a lista desenha: um lead antigo tem centenas, e desenhar
+  // todos pesava a ficha (review de 02/12/2026). "Mostrar mais" aumenta.
+  const [timelineLimit, setTimelineLimit] = useState(TIMELINE_MOSTRA);
   const flashTimer = useRef(null);
 
   // Foto do cliente: menu (galeria/câmera) + gravação. No perfil não há botão
@@ -554,6 +565,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       // reescrevendo a conversão passada do professor. (Sair de Venda p/ fase de
       // lead ainda desfaz, ver handlePhaseConfirm/saveInteraction: venda por engano.)
       setLossModalOpen(false);
+      // A perda que veio do Mudar fase fecha o compositor que estava nele.
+      closeComposerIn('status');
     } catch (e) {
       console.error(e);
       toast.error('Erro ao registrar a perda. Tente novamente.');
@@ -870,13 +883,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       const delegado = apptOwner ? taskOwnerText(apptOwner.name) : contatoDelegado ? taskOwnerText(wizOwnerName) : '';
       const text = `🔔 ${typeLabel} agendada${extra} p/ ${dateStr}${delegado}.` + (noteStr ? ` Obs: ${noteStr}` : '');
 
-      // Dual-write best-effort no histórico de aulas (stronix_aulas), na regra
-      // do Remarcar da Meta Diária (recordNewAppointment, em
-      // lib/aulasWrites.js): o registro do agendamento que o lead tinha fecha
-      // quando ele não vai mais acontecer (com o "Compareceu" ou o "Não veio"
-      // que o lead tem, ou cancelado na troca de tipo), e o do tipo novo muda
-      // de data ou nasce. Falha ali não derruba o agendamento do lead.
-      // Mensagem e ligação não têm registro.
+      // O histórico de aulas (stronix_aulas) segue a regra do Remarcar da Meta
+      // Diária (recordPlanFor, em lib/aulas.js): o registro do agendamento que o
+      // lead tinha fecha quando ele não vai mais acontecer (com o "Compareceu" ou
+      // o "Não veio" que o lead tem, ou cancelado na troca de tipo), e o do tipo
+      // novo muda de data ou nasce. Mensagem e ligação não têm registro.
       // Freepass: o lançamento reserva o id do freepass antes, para a aula 1
       // nascer nele; as aulas 2..N vão no mesmo lote da interação. A aula a
       // mais (fresh) também vai no lote, com o id reservado.
@@ -902,9 +913,22 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           }
         : { unit: unidade || null, scheduledFor: date };
       const freshAula = fresh && !launch ? extraAulaRecords({ db, lead, freepassId: targetId, aulas: [recordFields] }) : [];
+      // O registro do agendamento novo (fechar o que não vai acontecer, mover ou
+      // abrir o do tipo novo) vai no mesmo lote do lead, como no Remarcar da
+      // Meta (rescheduleRecordWrites): antes eram gravações soltas, e uma falha
+      // no lote deixava o registro antigo fechado com o lead apontando para ele.
+      const recordSide = !fresh && (isAula || isVisita)
+        ? rescheduleRecordWrites({
+            db, lead,
+            plan: recordPlanFor(lead, { type: appointmentType, at: date }),
+            records: await readLeadAulas(db, lead.id),
+            aula: isAula ? recordFields : null,
+            visita: isVisita ? recordFields : null,
+          })
+        : null;
       const currentAulaId = fresh
         ? (launch ? launch.extras[0] : freshAula[0]).ref.id
-        : await recordNewAppointment({ db, lead, appointmentType, fields: recordFields });
+        : recordSide ? recordSide.currentAulaId : (lead.currentAulaId || null);
 
       // A aula pendente que saiu de um freepass (para outro, para avulsa, ou
       // cancelada pela troca por visita) devolve a vaga: o freepass recalcula.
@@ -927,7 +951,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       // texto da interação.
       const leadAfter = fresh ? lead : { ...lead, ...up };
       const fpSide = freepassOn && (isAula || isVisita)
-        ? await freepassScheduleWrites({ db, lead, leadAfter, freepasses, targetId, leftId, launch, extras: freshAula, currentAulaId })
+        ? await freepassScheduleWrites({ db, lead, leadAfter, freepasses, targetId, leftId, launch, extras: freshAula, currentAulaId, records: recordSide?.records })
         : null;
       // O lead que já aponta para o mais cedo não tem o agendamento mexido.
       const slot = fpSide?.slot;
@@ -939,7 +963,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       const freepassLead = fpSide ? fpSide.leadPatch : {};
 
       // Um lote só: a interação do agendamento (e a do lançamento), o patch do
-      // lead e, pelo gancho, o freepass e as aulas 2..N.
+      // lead e, pelo gancho, o registro da aula ou da visita, o freepass e as aulas 2..N.
       await logInteractions(db, lead, appUser,
         [
           {
@@ -952,7 +976,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           ...(fpSide?.notes || []),
         ],
         { ...leadAppt, ...freepassLead },
-        fpSide?.extra || null
+        recordSide || fpSide?.extra ? (batch) => {
+          recordSide?.apply(batch);
+          fpSide?.extra?.(batch);
+        } : null
       );
 
       toast.success(launch ? `Freepass lançado. ${launch.extras.length ? 'Primeira aula' : 'Aula'} em ${dateStr}.` : `Agendamento criado para ${dateStr}.`);
@@ -993,7 +1020,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       return true;
     } catch (e) {
       console.error(e);
-      toast.error('Não foi possível registrar o envio.');
+      // A janela abre antes de gravar (o navegador bloqueia a que abre depois de
+      // esperar a rede): enviar de novo abriria outra conversa.
+      toast.error('A conversa abriu, mas o envio não ficou registrado. Registre como anotação, sem abrir de novo.');
     }
     setLoading(false);
     return false;
@@ -1132,10 +1161,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // A origem é o destino da transição anterior (só o destino é gravado); a
   // duração sai da diferença entre transições, com o cadastro do lead como
   // régua da primeira. Ver buildStageTransitions em lib/timeline.js.
-  const stageTransitions = buildStageTransitions(
+  // useMemo, com a origem do desfecho abaixo: cada tecla no compositor
+  // redesenha a ficha, e sem isso todo evento da lista era redesenhado junto
+  // (review de 02/12/2026; o TimelineEvent é memo).
+  const leadCreatedMs = lead.createdAt?.getTime?.() ?? null;
+  const stageTransitions = useMemo(() => buildStageTransitions(
     interactionsWithClass.filter(i => i._kind === 'status'),
-    lead.createdAt
-  );
+    leadCreatedMs == null ? lead.createdAt : new Date(leadCreatedMs)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a data entra pelo valor, e não pelo objeto, que é novo a cada leitura
+  ), [interactionsWithClass, leadCreatedMs]);
 
   // O desfecho aponta de volta para o agendamento que o originou: o
   // agendamento mais recente ANTES dele. Dado real — não há campo ligando os
@@ -1146,7 +1180,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Remarcar de outro dia é as duas coisas na mesma linha, o desfecho
   // "reagendado" do agendamento de antes e o agendamento novo: por isso o
   // rodapé sai antes de ele virar a origem.
-  const outcomeOrigin = (() => {
+  const outcomeOrigin = useMemo(() => {
     const chrono = interactionsWithClass
       .filter(i => i.createdAt instanceof Date)
       .slice()
@@ -1158,10 +1192,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         map[i.id] = { at: lastScheduled.createdAt, by: lastScheduled.consultantName, via: lastScheduled.via ?? null, byAi: lastScheduled.byAi === true };
       }
       if (i.type === FREEPASS_INTERACTION_TYPE) return; // freepass cai em Agendamentos, mas não agenda visita nem aula
-      if (isAppointmentReschedule(i) || (!i.appointmentOutcome && i._kind === 'appointment')) lastScheduled = i;
+      // Só agendamento de visita ou aula: a mensagem agendada depois da visita
+      // não é a origem do desfecho dela (review de 02/12/2026).
+      const scheduled = !i.appointmentOutcome && i._kind === 'appointment' && ['visit', 'class'].includes(parseAppointment(i)?.kind);
+      if (isAppointmentReschedule(i) || scheduled) lastScheduled = i;
     });
     return map;
-  })();
+  }, [interactionsWithClass]);
 
   // O interruptor de Sistema é aplicado ANTES do filtro e da busca — assim os
   // cinco contadores saem da MESMA lista que o clique realmente exibe (o mockup
@@ -1191,7 +1228,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   const filteredInteractions = timelineShown.filter(i => matchesTimelineFilter(i._kind, timelineFilter));
 
-  const groupedEvents = groupTimeline(filteredInteractions);
+  const groupedEvents = groupTimeline(filteredInteractions.slice(0, timelineLimit));
+  // O "N registros" do mês conta o mês inteiro, mesmo com parte dele escondida.
+  const monthTotals = new Map(groupTimeline(filteredInteractions).map(([label, events]) => [label, events.length]));
+  const timelineHidden = Math.max(0, filteredInteractions.length - timelineLimit);
 
   // Lead cadastrado pelo Stronizap já fecha a linha do tempo com o marco de
   // início (ZapSignupMarker). Com ele, a linha genérica "Início da jornada" sai,
@@ -1227,13 +1267,14 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     if (!canMudarFase) { negarAcesso(); return; }
     // Só o compromisso de hoje tem desfecho (canOutcome, do upNextOf): a trava
     // vale aqui também, e não só no botão.
-    if (savingOutcomeId || !item?.canOutcome || (choice !== 'attended' && choice !== 'no_show')) return;
+    if (outcomeBusy.current || savingOutcomeId || !item?.canOutcome || (choice !== 'attended' && choice !== 'no_show')) return;
     const options = outcomeOptionsFor(item, { lead, interactions });
     if (!options) return;
     // O balão fecha e o botão dele fica desligado, e depois o item sai do A
     // seguir: o foco espera no registro, onde o desfecho aparece, e nunca cai
     // no body.
     registroRef.current?.focus({ preventScroll: true });
+    outcomeBusy.current = true;
     setSavingOutcomeId(item.id);
     try {
       await writeAppointmentOutcome({ db, lead, outcome: choice, appUser, statuses, ...options });
@@ -1243,6 +1284,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       console.error(e);
       toast.error('Não foi possível salvar o desfecho. Tente novamente.');
     } finally {
+      outcomeBusy.current = false;
       setSavingOutcomeId(null);
     }
   };
@@ -1252,6 +1294,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const goToEvent = (id) => {
     setTimelineFilter('all');
     setTimelineQuery('');
+    // Sem filtro nem busca, a lista é a do interruptor de Sistema: o registro
+    // além do que está desenhado faz a lista crescer até ele.
+    const pos = groupZapSignalDays(timelineVisible).findIndex((i) => i.id === id);
+    if (pos >= timelineLimit) setTimelineLimit(Math.ceil((pos + 1) / TIMELINE_MOSTRA) * TIMELINE_MOSTRA);
     setFlashId(id);
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlashId(null), 1600);
@@ -1669,7 +1715,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
              largura toda: com um deles aberto, o contexto sai da tela no
              computador e volta quando o modo fecha (pedido do Johnny, 28/11/2026). */}
          <div className={cn('grid items-start gap-4', !wizardOpen && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
-          <div data-slot="context-column" className={cn('min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1', wizardOpen && 'lg:hidden')}>
+          {/* Preso no topo, o cartão mais alto que a tela (observação longa, editor
+             aberto) escondia o fim, até o histórico acabar: a coluna tem a altura
+             da área que rola (os 4rem do cabeçalho do app, os 2rem do top-8 e 1rem
+             de folga) e rola por dentro (review de 02/12/2026). O p-1 com -m-1
+             guarda a sombra do cartão e o anel de foco, que a rolagem cortaria. */}
+          <div data-slot="context-column" className={cn('min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:-m-1 lg:p-1', wizardOpen && 'lg:hidden')}>
           <ContextCard
             canTrocarResponsavel={canTrocarResponsavel}
             lead={lead}
@@ -1814,7 +1865,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   <header className="sticky top-10 z-10 flex md:top-6 items-baseline gap-2.5 bg-card/95 py-2.5 backdrop-blur dark:bg-[color-mix(in_srgb,var(--page),white_2%)]">
                     <span className="font-display text-[15px] font-semibold tracking-tight">{label}</span>
                     <span className="num text-[12.5px] text-muted-foreground">
-                      {events.length} {events.length === 1 ? 'registro' : 'registros'}
+                      {monthTotals.get(label)} {monthTotals.get(label) === 1 ? 'registro' : 'registros'}
                     </span>
                   </header>
                   {events.map((i) => (
@@ -1831,8 +1882,20 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 </section>
               ))}
 
+              {timelineHidden > 0 && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setTimelineLimit((n) => n + TIMELINE_MOSTRA)}
+                    className="h-9 rounded-lg border border-border px-3.5 text-[13px] font-semibold hover:bg-muted/60 focus-visible:outline-none focus-visible:anel-foco"
+                  >
+                    Mostrar mais {Math.min(TIMELINE_MOSTRA, timelineHidden)} de {timelineHidden}
+                  </button>
+                </div>
+              )}
+
               {/* Marco de origem: fecha o registro com a data de cadastro. */}
-              {timelineFilter === 'all' && !timelineQuery && !hasOriginMarker && (
+              {timelineHidden === 0 && timelineFilter === 'all' && !timelineQuery && !hasOriginMarker && (
                 <p className="pl-[126px] pt-1 text-[12px] text-muted-foreground whitespace-nowrap">
                   Início da jornada · {lead.createdAt?.toLocaleDateString('pt-BR') || '—'}
                 </p>
@@ -2045,7 +2108,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           renewedFromId={matriculaMode === 'renovacao' ? lead.currentContractId : null}
           onClose={() => setMatriculaOpen(false)}
           // `stale`: o modal já foi fechado pelo X (gravação pendente sem internet) e pode ter sido reaberto; não fecha o de agora.
-          onDone={({ stale } = {}) => { if (!stale) setMatriculaOpen(false); }}
+          onDone={({ stale } = {}) => {
+            // A venda que veio do Mudar fase fecha o compositor que estava nele.
+            if (!stale) { setMatriculaOpen(false); closeComposerIn('status'); }
+          }}
         />
       )}
     </div>

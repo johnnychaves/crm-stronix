@@ -777,7 +777,7 @@ describe('período e trilha do plano de carreira (Carreira e perfil)', () => {
 
 describe('Equipe & acessos', () => {
   // Os filtros da tela Contratos dividem a tabela (screenParams.contratos.test.js).
-  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null, metaEscolhida: null, abaComissoes: null };
+  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null, metaEscolhida: null, abaComissoes: null, perfilEscolhido: null };
   it('ausente é ativos e todos; valor de fora cai no padrão', () => {
     expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
     expect(readScreenParams('settings', '?sit=xyz&funcao=dono&vinculo=nada&acesso=talvez'))

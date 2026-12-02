@@ -4,7 +4,7 @@ import { formVazio, passosDe, modosDeAcesso, faltaNoPasso, fichaNova } from '../
 
 const AGORA = new Date(2026, 10, 26, 10, 0);
 const ctx = { professorEnabled: true, agora: AGORA };
-const professor = { ...formVazio(AGORA), funcao: 'professor', nome: 'Paula Martins', celular: '(51) 99510-6624', email: 'paula@gmail.com', modalidadeIds: ['m-func'], vinculo: 'estagio', acesso: 'sem' };
+const professor = { ...formVazio(AGORA), funcao: 'professor', perfilId: 'professor', nome: 'Paula Martins', celular: '(51) 99510-6624', email: 'paula@gmail.com', modalidadeIds: ['m-func'], vinculo: 'estagio', acesso: 'sem' };
 
 describe('passos', () => {
   it('modalidades só para professor', () => {
@@ -27,7 +27,9 @@ describe('acesso', () => {
 
 describe('o que falta', () => {
   it('cada passo diz o que falta', () => {
-    expect(faltaNoPasso('funcao', formVazio(AGORA), ctx)).toBe('Escolha a função.');
+    expect(faltaNoPasso('funcao', formVazio(AGORA), ctx)).toBe('Escolha o perfil.');
+    expect(faltaNoPasso('funcao', formVazio(AGORA), { ...ctx, professorEnabled: false })).toBe('Escolha a função.');
+    expect(faltaNoPasso('funcao', { ...formVazio(AGORA), funcao: 'consultor' }, ctx)).toBe('Escolha o perfil.');
     expect(faltaNoPasso('quem', { ...professor, nome: ' ' }, ctx)).toBe('Escreva o nome completo.');
     expect(faltaNoPasso('quem', { ...professor, celular: '999' }, ctx)).toBe('Celular com DDD, 10 ou 11 números.');
     expect(faltaNoPasso('quem', { ...professor, funcao: 'consultor', email: '' }, ctx)).toBe('Escreva o e-mail, que vira o login.');
@@ -80,5 +82,16 @@ describe('a ficha nova', () => {
       vinculo: 'estagio', cref: null, status: 'ativo', userId: null, professorId: 'p-novo',
       movimentacoes: [{ tipo: 'admissao', data: '2026-11-26', vinculo: 'estagio', tipoDesligamento: null, motivo: '', registradoPor: { id: 'g1', nome: 'Johnny' }, registradoEm: AGORA.toISOString() }],
     });
+  });
+});
+
+describe('a função que o perfil dá', () => {
+  it('Gestor, quem dá aula e quem vende', async () => {
+    const { funcaoDoPerfil } = await import('../equipe/cadastro.js');
+    const perfis = [{ id: 'consultor', tipo: 'vende' }, { id: 'monitor', tipo: 'aula' }];
+    expect(funcaoDoPerfil('gestor', perfis)).toBe('gestor');
+    expect(funcaoDoPerfil('monitor', perfis)).toBe('professor');
+    expect(funcaoDoPerfil('consultor', perfis)).toBe('consultor');
+    expect(funcaoDoPerfil('sumiu', perfis)).toBe('');
   });
 });

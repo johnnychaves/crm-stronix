@@ -8,6 +8,7 @@ import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { PassoAcesso, ResultadoAcesso } from './PassoAcesso.jsx';
 import { SOME, pedirAcesso } from './pedirAcesso.js';
+import { usePerfis } from '../../../hooks/usePerfis.js';
 
 // "Dar acesso" da ficha: o passo de acesso da gaveta, para quem já está na
 // equipe. Com convite pendente é o "Gerar outro convite", já no convite. Sem ficha (o professor que só existe no catálogo), a ficha nasce
@@ -24,7 +25,14 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
   const [perguntando, setPerguntando] = useState(false);
   const abridorRef = useRef(null);
   const focoAntes = useRef(null);
-  const pronto = EMAIL_RE.test(email.trim()) && modos.includes(modo);
+  // Com o Stronix 2.0, ninguém entra sem perfil (spec 2026-12-01): a escolha
+  // fica entre os perfis do tipo da função da ficha. O gestor não tem perfil.
+  const comPerfil = professorEnabled && pessoa.funcao !== 'gestor';
+  const tipo = pessoa.funcao === 'professor' ? 'aula' : 'vende';
+  const { perfis } = usePerfis({ db, enabled: comPerfil && open });
+  const opcoes = (perfis || []).filter((p) => p.tipo === tipo);
+  const [perfilId, setPerfilId] = useState(tipo === 'aula' ? 'professor' : 'consultor');
+  const pronto = EMAIL_RE.test(email.trim()) && modos.includes(modo) && (!comPerfil || opcoes.some((p) => p.id === perfilId));
 
   const enviar = async () => {
     if (salvando || !pronto) return;
@@ -34,6 +42,7 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
       const r = await pedirAcesso({
         fichaId: pessoa.id, nome: nomeLimpo(pessoa.nome), email: email.trim().toLowerCase(), funcao: pessoa.funcao,
         professorId: pessoa.professor?.id ?? null, modo, allowExtra: extra != null || extraAceito,
+        perfilId: comPerfil ? perfilId : null,
       });
       if (r.extra != null) setExtraAceito(true);
       setFim(r);
@@ -81,6 +90,14 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
               <Fld label="E-mail de login">
                 <input name="email" type="email" className={FIELD_INPUT} autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
               </Fld>
+              {comPerfil && (
+                <Fld label="Perfil de acesso">
+                  <select name="perfil" className={FIELD_INPUT} value={perfilId} disabled={!perfis} onChange={(e) => setPerfilId(e.target.value)}>
+                    {!perfis && <option value={perfilId}>Carregando…</option>}
+                    {opcoes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                  </select>
+                </Fld>
+              )}
               <PassoAcesso funcao={pessoa.funcao} email={email.trim()} professorEnabled={professorEnabled} value={modo} onChange={setModo} extra={extra} modos={modos} />
             </div>
             {fim?.extra != null ? (
