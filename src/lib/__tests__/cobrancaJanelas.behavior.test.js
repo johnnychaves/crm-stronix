@@ -19,7 +19,7 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   receberTitulos: vi.fn(async () => {}),
 }));
 vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
-  ReferrerPicker: ({ onSelect }) => h('button', { type: 'button', onClick: () => onSelect({ id: 'l9', name: 'Paula Teixeira' }) }, 'Escolher Paula'),
+  ReferrerPicker: ({ onSelect, papel }) => h('button', { type: 'button', 'data-papel': papel, onClick: () => onSelect({ id: 'l9', name: 'Paula Teixeira' }) }, 'Escolher Paula'),
 }));
 
 const writes = await import('../financeiro/titulosWrites.js');
@@ -195,6 +195,11 @@ describe('Nova cobrança', () => {
     expect(opcao('Flex antigo')).toBeNull();
     expect(opcao('De outra pessoa')).toBeNull();
     expect(status()).toBe('Escolha de qual contrato é a cobrança.');
+  });
+
+  it('sem cliente, a busca trata quem foi escolhido como cliente, e não como indicador', async () => {
+    await abrir({ lead: null });
+    expect(dialogo().querySelector('[data-papel]')?.getAttribute('data-papel')).toBe('cliente');
   });
 
   it('com o cliente, o foco abre no primeiro contrato', async () => {
