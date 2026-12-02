@@ -52,8 +52,15 @@ describe('classes da fila', () => {
     expect(klassOf(contato('c91', 16, 3), NOW)).toBe(3);
   });
 
-  it('contato marcado para uma hora que já passou hoje continua na classe 1', () => {
-    expect(klassOf(contato('c', 9, 0), NOW)).toBe(1);
+  // Decisão de 02/12/2026: o contato que passou da hora ficava urgente o resto
+  // do dia, contando no título da aba e acendendo a faixa.
+  it('contato marcado para uma hora que já passou hoje sai da classe 1 e vem primeiro na classe 3', () => {
+    expect(klassOf(contato('c', 9, 0), NOW)).toBe(3);
+    expect(klassOf(contato('agora', 14, 32), NOW)).toBe(1);
+    expect(urgentCount([contato('c', 9, 0)], NOW)).toBe(0);
+    expect(ids(rank([contato('depois', 17, 0), contato('passou', 9, 0)]))).toEqual(['passou', 'depois']);
+    // A visita que passou continua urgente (classe 0): ela pede o desfecho.
+    expect(klassOf(visita('v', 9, 0), NOW)).toBe(0);
   });
 
   it('atrasado crítico (a partir do SLA) é a classe 2 e o resto dos atrasados é a 4', () => {

@@ -16,7 +16,10 @@ import { msDeExpediente } from './expediente.js';
 // A ordem da fila, do que vem primeiro para o que vem depois:
 //   1. visita ou aula que já passou do horário e está sem desfecho
 //   2. o que vence em até 90 minutos: visita, aula, contato marcado ou o fim da
-//      janela de 24h de um lead novo
+//      janela de 24h de um lead novo. O contato cuja hora já passou deixa de
+//      ser urgente e vai para a classe seguinte do que tem horário, na frente
+//      (decisão de 02/12/2026: urgente o resto do dia, ele enchia o título da
+//      aba e a faixa com algo que só espera ser feito)
 //   3. atrasado crítico, a partir do SLA da academia
 //   4. o resto do que tem horário, pela hora
 //   5. atrasado, do mais antigo
@@ -105,7 +108,7 @@ const slaValido = (sla) => (Number.isFinite(sla) && sla > 0 ? sla : DEFAULT_SLA_
 function classOf(slug, ms, days, sla) {
   if (slug === FOCO_ESPERA) return 5;
   if (isAppt(slug) && ms != null && ms < 0) return 0;
-  if (ms != null && ms <= URGENT_WINDOW_MIN * MIN_MS) return 1;
+  if (ms != null && ms <= URGENT_WINDOW_MIN * MIN_MS && (ms >= 0 || slug !== C.CONTATO_HOJE)) return 1;
   if (slug === C.ATRASADO && days >= sla) return 2;
   if (ms != null) return 3;
   if (slug === C.ATRASADO) return 4;
