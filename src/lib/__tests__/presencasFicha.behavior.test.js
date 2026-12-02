@@ -189,6 +189,14 @@ describe('a pílula do risco no cabeçalho', () => {
     await montar({ lead: { ...ALUNO, risco: RISCO_ALTO }, appUser: { ...CONSULTOR, tenantModules: [] } });
     expect(pilula()).toBeNull();
   });
+
+  it('sem o Stronix 2.0 o cliente também fica sem a dica que repetia o estado', async () => {
+    const { deriveLeadState } = await import('../leadState.js');
+    const { hint } = deriveLeadState(ALUNO, new Date());
+    expect(hint).toBeTruthy();
+    await montar({ appUser: { ...CONSULTOR, tenantModules: [] } });
+    expect(document.body.textContent).not.toContain(hint);
+  });
 });
 
 describe('a aba Presenças', () => {
