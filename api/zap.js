@@ -49,7 +49,8 @@ import {
   SCHEDULE_LIMIT, ZAP_SCHEDULE_MESSAGES, unitsView, readScheduleOptionsBody, buildScheduleOptions,
   readScheduleBody, readStatusBody, scheduleWithStoredNames, checkScheduleCatalog, checkFuture, leadBelongsToNumber,
   hasSameAppointment, sameOpenAula, aulaDetailOf,
-  scheduleRecordChanges, freepassPlan, buildScheduleWrites, appointmentDetailOf, alreadyScheduledBody, scheduleRefusal
+  scheduleRecordChanges, freepassPlan, buildScheduleWrites, appointmentDetailOf, alreadyScheduledBody, scheduleRefusal,
+  isContactType, contactOwnerFor, contactDetailOf, hasSameContact, buildContactWrites
 } from './_zapSchedule.js';
 import { lerPedido, resumoDaAcademia } from './_zapDailySummary.js';
 import { contactOf } from '../src/lib/guardian.js';
@@ -619,7 +620,7 @@ async function handleScheduleOptions(req, res) {
     if (barrado) return responder(res, barrado);
 
     return res.status(200).json(
-      buildScheduleOptions({ member, catalogs, owner: people.dono, wards: people.menores, now: agora })
+      buildScheduleOptions({ member, catalogs, owner: people.dono, wards: people.menores, team, now: agora })
     );
   } catch (e) {
     throw scrubbedError('schedule-options', e);
@@ -653,6 +654,9 @@ async function handleSchedule(req, res) {
     const actor = { ...member, name: member.name || actorName };
 
     const agora = new Date();
+    if (isContactType(read.value.schedule.type)) {
+      return scheduleContact(res, { tenantId, matchKey, at, channelName, actor, team, schedule: read.value.schedule, agora });
+    }
     // O Stronizap apara as pontas do texto; o registro guarda o nome gravado.
     const schedule = scheduleWithStoredNames(read.value.schedule, catalogs);
     const problem = checkScheduleCatalog(schedule, catalogs) || checkFuture(at, agora);
@@ -746,6 +750,42 @@ async function handleSchedule(req, res) {
   } catch (e) {
     throw scrubbedError('schedule', e);
   }
+}
+
+// Mensagem e ligação: o lembrete de contato da Meta Diária, como o Agendar da
+// ficha grava. Mexe só no próximo contato do lead, numa transação com a
+// conferência do lead e do pedido repetido. Responde 201 com o cartão e o
+// contato, ou 409 com o contato que já existia.
+async function scheduleContact(res, { tenantId, matchKey, at, channelName, actor, team, schedule, agora }) {
+  const problem = checkFuture(at, agora);
+  if (problem) return responder(res, problem);
+  const leadRef = leadsCollection(tenantId).doc(schedule.leadId);
+  const interactionRef = academyCollection(tenantId, INTERACTIONS_PATH).doc();
+  const serverTime = admin.firestore.FieldValue.serverTimestamp();
+  const outcome = await adminDb.runTransaction(async (tx) => {
+    const leadSnap = await tx.get(leadRef);
+    const lead = leadSnap.exists ? leadDoDoc(leadSnap) : null;
+    if (!leadBelongsToNumber(lead, matchKey, agora)) return { notTheLead: true };
+    const pick = contactOwnerFor({ schedule, team, lead });
+    if (pick.refusal) return { refusal: pick.refusal };
+    if (hasSameContact(lead, { type: schedule.type, at, schedule, ownerId: pick.owner?.id || null })) {
+      return { repeated: lead };
+    }
+    const writes = buildContactWrites({
+      lead, actor, schedule, at, owner: pick.owner, channelName, serverTime,
+      increment: admin.firestore.FieldValue.increment(1)
+    });
+    tx.create(interactionRef, writes.interaction);
+    tx.update(leadRef, writes.leadPatch);
+    return { scheduled: { ...lead, ...writes.leadPatch, nextFollowUp: at } };
+  });
+  if (outcome.notTheLead) return responder(res, refusal(422, 'lead_nao_confere', ZAP_SCHEDULE_MESSAGES.notTheLead));
+  if (outcome.refusal) return responder(res, outcome.refusal);
+  const card = await cardFor(tenantId, matchKey, { strictWards: true });
+  if (outcome.repeated) {
+    return res.status(409).json(alreadyScheduledBody({ card, contact: contactDetailOf(outcome.repeated, schedule.type) }));
+  }
+  return res.status(201).json({ card, contact: contactDetailOf(outcome.scheduled, schedule.type) });
 }
 
 // O agendamento de cada lead, como a ficha, o cartão e a Meta mostram hoje.

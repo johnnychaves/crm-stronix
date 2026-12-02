@@ -16,7 +16,7 @@ import {
   wardRelationship, appointmentDetailOf, scheduleTargets, readScheduleOptionsBody, buildScheduleOptions,
   isDocId, readScheduleBody, readStatusBody, scheduleWithStoredNames, checkScheduleCatalog, checkFuture, leadBelongsToNumber, hasSameAppointment,
   scheduleInteractionText, pickOpenVisitaId, isOpenAulaRecord, scheduleRecordChanges, freepassPlan, buildScheduleWrites,
-  alreadyScheduledBody
+  alreadyScheduledBody, contactTeamView, contactOwnerFor, hasSameContact
 } from '../_zapSchedule.js';
 import { invalidData, ZAP_LEAD_MESSAGES } from '../_zapLead.js';
 import { aulaRecordFields } from '../../src/lib/aulas.js';
@@ -346,9 +346,9 @@ describe('appointmentDetailOf: o agendamento que a ficha, o cartão e a Meta mos
 describe('scheduleTargets: os cadastros do número', () => {
   it('primeiro o do próprio número, depois os menores em ordem de nome, com o parentesco e o agendamento', () => {
     expect(scheduleTargets({ owner: MARIANA, wards: [PEDRO, LAURA] })).toEqual([
-      { leadId: 'L1', name: 'Mariana Lima', relationship: null, appointment: { type: 'visita', at: '2026-09-30T21:00:00.000Z', outcome: null } },
-      { leadId: 'L3', name: 'Laura Lima', relationship: 'Filha', appointment: null },
-      { leadId: 'L2', name: 'Pedro Lima', relationship: 'Filho', appointment: { type: 'aula_experimental', at: '2026-10-02T22:00:00.000Z', outcome: null } }
+      { leadId: 'L1', name: 'Mariana Lima', relationship: null, ownerId: 'u-ana', appointment: { type: 'visita', at: '2026-09-30T21:00:00.000Z', outcome: null } },
+      { leadId: 'L3', name: 'Laura Lima', relationship: 'Filha', ownerId: null, appointment: null },
+      { leadId: 'L2', name: 'Pedro Lima', relationship: 'Filho', ownerId: null, appointment: { type: 'aula_experimental', at: '2026-10-02T22:00:00.000Z', outcome: null } }
     ]);
   });
 
@@ -390,8 +390,8 @@ describe('buildScheduleOptions: a resposta do schedule-options', () => {
     expect(buildScheduleOptions({ member: ANA, catalogs: CATALOGOS, owner: MARIANA, wards: [PEDRO], now: AGORA })).toEqual({
       actor: { id: 'u-ana', name: 'Ana Souza', role: 'consultor', countsForMeta: true },
       targets: [
-        { leadId: 'L1', name: 'Mariana Lima', relationship: null, appointment: { type: 'visita', at: '2026-09-30T21:00:00.000Z', outcome: null } },
-        { leadId: 'L2', name: 'Pedro Lima', relationship: 'Filho', appointment: { type: 'aula_experimental', at: '2026-10-02T22:00:00.000Z', outcome: null } }
+        { leadId: 'L1', name: 'Mariana Lima', relationship: null, ownerId: 'u-ana', appointment: { type: 'visita', at: '2026-09-30T21:00:00.000Z', outcome: null } },
+        { leadId: 'L2', name: 'Pedro Lima', relationship: 'Filho', ownerId: null, appointment: { type: 'aula_experimental', at: '2026-10-02T22:00:00.000Z', outcome: null } }
       ],
       units: [{ name: 'Centro', address: 'Rua Garibaldi, 1200' }, { name: 'Zona Sul', address: null }],
       modalities: [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Pilates' }],
@@ -400,7 +400,8 @@ describe('buildScheduleOptions: a resposta do schedule-options', () => {
         { id: 'p2', name: 'Rafael Moura', modalityIds: ['m2', 'm1'] }
       ],
       trialClassOptions: [1, 2, 3],
-      accepts: ['byAi'],
+      team: [],
+      accepts: ['byAi', 'contato'],
       days: [
         { date: '2026-09-29', label: 'Hoje', defaultTime: '18:00' },
         { date: '2026-09-30', label: 'Amanhã', defaultTime: '09:00' },
@@ -491,7 +492,7 @@ describe('readScheduleBody: só o formato do pedido', () => {
     ['leadId', corpo({ leadId: 'a/b' })],
     ['leadId', corpo({ leadId: 5 })],
     ['leadId', corpo({ leadId: '__x__' })],
-    ['type', corpo({ type: 'ligacao' })],
+    ['type', corpo({ type: 'reuniao' })],
     ['unit', corpo({ unit: 3 })],
     ['note', corpo({ note: 3 })],
     ['quantity', corpo({ ...AULA, quantity: '2' })],
@@ -1485,5 +1486,73 @@ describe('alreadyScheduledBody: a resposta do ja_agendado', () => {
     expect(alreadyScheduledBody({ card: { found: true }, appointment: { leadId: 'L1' } })).toEqual({
       error: 'ja_agendado', message: 'Esse agendamento já estava no Stronilead.', card: { found: true }, appointment: { leadId: 'L1' }
     });
+  });
+});
+
+describe('mensagem e ligação (o contato)', () => {
+  const LIGACAO = {
+    leadId: 'L1', type: 'ligacao', unit: null, modality: null, professorId: null, soloTraining: false,
+    quantity: null, date: '2026-10-01', time: '10:00', note: null
+  };
+  const corpo = (schedule = {}, extra = {}) => ({
+    phone: '5551998124471', actor: { email: 'ana@stronix.com.br' }, schedule: { ...LIGACAO, ...schedule }, ...extra
+  });
+
+  it('readScheduleBody aceita os dois tipos, com o responsável só neles', () => {
+    expect(readScheduleBody(corpo({ contactOwnerId: 'u-bruno' })).value.schedule)
+      .toMatchObject({ type: 'ligacao', contactOwnerId: 'u-bruno', unit: null, modality: null, quantity: null });
+    expect(readScheduleBody(corpo({ type: 'mensagem' })).value.schedule.contactOwnerId).toBeNull();
+    expect(readScheduleBody(corpo({ type: 'visita', unit: 'Centro', contactOwnerId: 'u-bruno' })).refusal.body.field)
+      .toBe('contactOwnerId');
+  });
+
+  it.each([
+    ['unit', { unit: 'Centro' }],
+    ['modality', { modality: 'Pilates' }],
+    ['professorId', { professorId: 'p1' }],
+    ['professorId', { soloTraining: true }],
+    ['quantity', { quantity: 1 }],
+    ['contactOwnerId', { contactOwnerId: 'a/b' }]
+  ])('ligação com %s é recusada', (field, extra) => {
+    expect(readScheduleBody(corpo(extra)).refusal).toMatchObject({ status: 400, body: { field } });
+  });
+
+  it('a IA não agenda contato', () => {
+    expect(readScheduleBody(corpo({}, { byAi: true })).refusal.body.field).toBe('byAi');
+  });
+
+  it('contactTeamView: quem vende e está ativo, em ordem de nome', () => {
+    const team = [
+      { id: 'u-bruno', name: 'Bruno Lima', role: 'consultant' },
+      { id: 'u-ana', name: 'Ana Souza', role: 'consultant' },
+      { id: 'u-carla', name: 'Carla Dias', role: 'professor' },
+      { id: 'u-saiu', name: 'Saiu', role: 'consultant', active: false },
+      { id: 'u-sem', name: '', role: 'consultant' }
+    ];
+    expect(contactTeamView(team)).toEqual([{ id: 'u-ana', name: 'Ana Souza' }, { id: 'u-bruno', name: 'Bruno Lima' }]);
+  });
+
+  it('contactOwnerFor: o dono do lead vira null, e quem saiu é recusado', () => {
+    const team = [ANA, { id: 'u-bruno', name: 'Bruno Lima', role: 'consultant' }];
+    expect(contactOwnerFor({ schedule: { contactOwnerId: 'u-ana' }, team, lead: MARIANA })).toEqual({ owner: null });
+    expect(contactOwnerFor({ schedule: { contactOwnerId: null }, team, lead: MARIANA })).toEqual({ owner: null });
+    expect(contactOwnerFor({ schedule: { contactOwnerId: 'u-bruno' }, team, lead: MARIANA }))
+      .toEqual({ owner: { id: 'u-bruno', name: 'Bruno Lima' } });
+    expect(contactOwnerFor({ schedule: { contactOwnerId: 'u-saiu' }, team, lead: MARIANA }).refusal.status).toBe(422);
+  });
+
+  it('hasSameContact: mesmo tipo, instante e dono; anotação em branco não conta', () => {
+    const at = brt('2026-10-01T10:00');
+    const lead = { nextFollowUpType: 'Ligação', nextFollowUp: at, nextFollowUpOwnerId: null, nextFollowUpNote: 'Plano' };
+    expect(hasSameContact(lead, { type: 'ligacao', at, schedule: { note: null } })).toBe(true);
+    expect(hasSameContact(lead, { type: 'ligacao', at, schedule: { note: 'Plano' } })).toBe(true);
+    expect(hasSameContact(lead, { type: 'ligacao', at, schedule: { note: 'Outra' } })).toBe(false);
+    expect(hasSameContact(lead, { type: 'mensagem', at, schedule: {} })).toBe(false);
+    expect(hasSameContact(lead, { type: 'ligacao', at, schedule: {}, ownerId: 'u-bruno' })).toBe(false);
+    expect(hasSameContact(lead, { type: 'ligacao', at: brt('2026-10-01T11:00'), schedule: {} })).toBe(false);
+    // A ficha gravou o dono do lead com o id dele; o Stronizap manda null para o dono.
+    const donoGravado = { ...lead, consultantId: 'u-ana', nextFollowUpOwnerId: 'u-ana' };
+    expect(hasSameContact(donoGravado, { type: 'ligacao', at, schedule: {} })).toBe(true);
+    expect(hasSameContact({ ...lead, consultantId: 'u-ana' }, { type: 'ligacao', at, schedule: {}, ownerId: 'u-ana' })).toBe(true);
   });
 });
