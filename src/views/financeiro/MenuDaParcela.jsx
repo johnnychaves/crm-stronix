@@ -1,6 +1,6 @@
 // O menu ⋯ de uma parcela em aberto (spec 2026-12-01, "Aba A receber"):
-// Receber, Trocar vencimento, Renegociar (só em contrato), Abrir ficha e, só
-// para o gestor, Cancelar parcela. A ação roda depois de o menu fechar e
+// Receber, Trocar vencimento, Renegociar (só em contrato), Abrir ficha e
+// Cancelar parcela, cada ação pela permissão do perfil (acoesDoFinanceiro). A ação roda depois de o menu fechar e
 // devolver o foco ao botão, como no menu da aba Financeiro da ficha: assim a
 // janela que abre guarda o botão para devolver o foco.
 import { useRef } from 'react';
@@ -11,7 +11,7 @@ import {
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
 
-export function MenuDaParcela({ titulo, nome, gestor, onAcao }) {
+export function MenuDaParcela({ titulo, nome, pode, onAcao }) {
   const depois = useRef(null);
   const { leadHref, from } = useLeadProfile();
   const ficha = leadHref?.(titulo.leadId);
@@ -35,15 +35,15 @@ export function MenuDaParcela({ titulo, nome, gestor, onAcao }) {
           if (run) setTimeout(run, 0);
         }}
       >
-        <DropdownMenuItem onSelect={quando('receber')} className="cursor-pointer">Receber</DropdownMenuItem>
-        <DropdownMenuItem onSelect={quando('trocar')} className="cursor-pointer">Trocar vencimento</DropdownMenuItem>
-        {titulo.contratoId && <DropdownMenuItem onSelect={quando('renegociar')} className="cursor-pointer">Renegociar</DropdownMenuItem>}
+        {pode.receber && <DropdownMenuItem onSelect={quando('receber')} className="cursor-pointer">Receber</DropdownMenuItem>}
+        {pode.vencimento && <DropdownMenuItem onSelect={quando('trocar')} className="cursor-pointer">Trocar vencimento</DropdownMenuItem>}
+        {titulo.contratoId && pode.renegociar && <DropdownMenuItem onSelect={quando('renegociar')} className="cursor-pointer">Renegociar</DropdownMenuItem>}
         {ficha && (
           <DropdownMenuItem asChild className="cursor-pointer">
             <AppLink to={`${ficha}/financeiro`} state={{ from: from ?? null }}>Abrir ficha</AppLink>
           </DropdownMenuItem>
         )}
-        {gestor && (
+        {pode.cancelar && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={quando('cancelar')} className="cursor-pointer text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">

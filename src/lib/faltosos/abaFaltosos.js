@@ -5,7 +5,7 @@
 // Puro, testado em node. A aba (o PR 2B) acrescenta aqui os grupos, o
 // andamento e o filtro.
 
-import { isGestor } from '../acesso.js';
+import { ACTIONS, can } from '../acesso.js';
 import { hasModule, MODULES } from '../modules.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
@@ -15,7 +15,7 @@ import { normalizarMarcos } from './marcos.js';
 const comModulo = (appUser) => hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
 
 // Quem importa as planilhas: só o gestor, com o módulo ligado.
-export const importaFaltosos = (appUser) => comModulo(appUser) && isGestor(appUser);
+export const importaFaltosos = (appUser) => comModulo(appUser) && can(appUser, ACTIONS.FALTOSOS_IMPORTAR);
 
 // Os textos sobre a última importação. O dia e a hora são os de Brasília, como
 // o resto da importação.

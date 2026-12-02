@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { isGestor } from '../lib/acesso.js';
+import { ACTIONS, can } from '../lib/acesso.js';
 import {
   PROBLEMA_ORDEM, adicionaisAoTrocarPlano, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
   passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
@@ -89,7 +89,7 @@ function LancarContratoGaveta({
   const contratos = sent ? sent.contratos : liveContratos;
   const g = useGravarLancamento({ onDone, toast });
   const isRenewal = mode === 'renovacao';
-  const gestor = isGestor(appUser);
+  const gestor = can(appUser, ACTIONS.CONTRATO_RESPONSAVEL); // quem escolhe o responsável pela venda
   const passos = passosDe({ gestor }); // o `responsavel` só existe para o gestor
 
   const [est, setEst] = useState(ESTADO_INICIAL);

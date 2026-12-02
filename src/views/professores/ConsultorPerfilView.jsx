@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, USERS_PATH } from '../../lib/firebase.js';
-import { isGestor } from '../../lib/acesso.js';
+import { ACTIONS, can } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { foraDoPlano, trilhaDaPessoa, trilhaSugerida } from '../../lib/carreira/trilhas.js';
 import { placarDe, tempoNoNivel } from '../../lib/carreira/placar.js';
@@ -53,7 +53,7 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
     return { ...c, placar: placarDe(trilha, pessoa.nivel, c.resultados) };
   }, [carregando, carreira, pessoa, trilha, periodo, crm, usersList, funnels, contratos, clientesPorId, graceDays, metaWeekdays, history, agora]);
 
-  const pode = isGestor(appUser);
+  const pode = can(appUser, ACTIONS.CARREIRA_EQUIPE);
   const logado = appUser?.id === profId && !pode;
 
   const salvarTrilhaENivel = async ({ trilhaId, nivel, desde }) => {

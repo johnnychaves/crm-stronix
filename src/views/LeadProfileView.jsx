@@ -26,7 +26,7 @@ import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
-import { ACTIONS, can, isGestor, isSeller } from '../lib/acesso.js';
+import { ACTIONS, can, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { normalizeAppointmentType, getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
@@ -138,8 +138,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // PR #101) — mesmo não sendo o responsável. Edição do cadastro, Venda/Perda,
   // contrato e reatribuição de responsável: além do isReadOnly, que barra quem
   // está sem vínculo de authUid (ver canEditLead), cada ação pergunta à lista de
-  // permissões (can, de src/lib/acesso.js). A exclusão é a única coisa que
-  // continua no gestor (isGestor).
+  // permissões (can, de src/lib/acesso.js), excluir incluído (lead.excluir).
   const canTimeline = Boolean(appUser?.authUid);
   // O que o papel libera na ficha, pela lista única de src/lib/acesso.js. O
   // professor registra Anotação, WhatsApp, Ligação e Agendar e vê Contratos e
@@ -147,7 +146,20 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // authUid, do jeito de antes.
   const canEditCadastro = !isReadOnly && can(appUser, ACTIONS.CADASTRO_EDITAR);
   const canMudarFase = can(appUser, ACTIONS.FICHA_MUDAR_FASE);
+  // Marcar perda pede também a permissão dela, e trocar o consultor do lead, a
+  // troca de responsável (perfis de acesso).
+  const canPerda = canMudarFase && can(appUser, ACTIONS.LEAD_PERDA);
+  const canTrocarResponsavel = can(appUser, ACTIONS.LEAD_RESPONSAVEL);
   const canContrato = can(appUser, ACTIONS.CONTRATO_EDITAR);
+  // As ações de contrato, uma por permissão (perfis de acesso). Vender e
+  // renovar continuam no canContrato.
+  const podeContrato = {
+    vender: canContrato,
+    corrigir: can(appUser, ACTIONS.CONTRATO_CORRIGIR),
+    trancar: can(appUser, ACTIONS.CONTRATO_TRANCAR),
+    cancelar: can(appUser, ACTIONS.CONTRATO_CANCELAR),
+  };
+  const algumaDeContrato = Object.values(podeContrato).some(Boolean);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
   // Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente): a aba só
   // existe com o Stronix 2.0 e para quem vende.
@@ -315,7 +327,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   };
 
   const handleDelete = async () => {
-    if (!isGestor(appUser)) { negarAcesso(); return; }
+    if (!can(appUser, ACTIONS.LEAD_EXCLUIR)) { negarAcesso(); return; }
     if (!window.confirm(`Excluir este ${isClient ? 'cliente' : 'lead'} permanentemente? Não dá pra desfazer.`)) return;
     // A rota troca a ficha por "Excluindo a ficha…" até terminar. Sem isso, o
     // aviso de doc apagado chega antes do fim e a tela piscaria "excluída".
@@ -369,7 +381,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     if (!canFreepass) { negarAcesso(); return; }
     if (lead.status === 'Perda') { toast.warning('Reative o lead antes de lançar o freepass.'); return; }
     if (freepasses === null) return;
-    const check = launchCheck({ type, freepasses, modalidadeName, gestor: isGestor(appUser) });
+    const check = launchCheck({ type, freepasses, modalidadeName, gestor: can(appUser, ACTIONS.FREEPASS_REPETIR) });
     if (check?.block) { toast.warning(check.block); return; }
     // Por aulas, as aulas nascem marcadas pelo gravador do Agendar: o mesmo
     // payload do assistente, com a interação do agendamento e a aula da vez.
@@ -470,7 +482,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // agem: com renovação marcada, o card da aba é o contrato em uso.
   const openContractAction = (action, contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canContrato) { negarAcesso(); return; }
+    if (!(action === 'cancelar' ? podeContrato.cancelar : podeContrato.trancar)) { negarAcesso(); return; }
     if (!contract?.id) { toast.warning('Não há contrato vigente.'); return; }
     setContractAction({ action, contractId: contract.id });
   };
@@ -479,12 +491,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // contrato da aba. A trava de leitura fica aqui, como nas outras ações.
   const openContractEdit = (contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canContrato) { negarAcesso(); return; }
+    if (!podeContrato.corrigir) { negarAcesso(); return; }
     if (contract?.id) setEditingContractId(contract.id);
   };
   const openActivate = (contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canContrato) { negarAcesso(); return; }
+    if (!podeContrato.corrigir) { negarAcesso(); return; }
     if (contract?.id) setActivatingId(contract.id);
   };
   // O documento de um contrato da aba, vivo. Sem reserva: cair no último
@@ -494,7 +506,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   const confirmLoss = async (reason) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canMudarFase) { negarAcesso(); setLossModalOpen(false); return; }
+    if (!canPerda) { negarAcesso(); setLossModalOpen(false); return; }
     // Cliente não vira lead perdido (src/lib/stageMove.js). O botão e o
     // PhaseChanger já barram antes; aqui é a última trava.
     const loss = planLoss(lead);
@@ -738,6 +750,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const handleContextSave = async (field, value, from) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return false; }
     if (!canEditCadastro) { negarAcesso(); return false; }
+    if (field === 'consultantId' && !canTrocarResponsavel) { negarAcesso(); return false; }
     try {
       const { ok, change } = await saveContextField({ db, lead, appUser, field, value, from, usersList, professores });
       if (!ok) { toast.warning('Esse campo não pode ser salvo.'); return false; }
@@ -1535,10 +1548,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               )}
               <MoreActionsMenu
                 isClient={isClient}
-                canLoss={!isClient && lead.status !== 'Perda' && canMudarFase}
+                canLoss={!isClient && lead.status !== 'Perda' && canPerda}
                 lossDisabled={loading}
                 onLoss={() => setLossModalOpen(true)}
-                canDelete={isGestor(appUser)}
+                canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
                 onDelete={handleDelete}
               />
             </div>
@@ -1657,6 +1670,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
          <div className={cn('grid items-start gap-4', !wizardOpen && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
           <div data-slot="context-column" className={cn('min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1', wizardOpen && 'lg:hidden')}>
           <ContextCard
+            canTrocarResponsavel={canTrocarResponsavel}
             lead={lead}
             sources={sources}
             usersList={usersList}
@@ -1852,7 +1866,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             firstName={firstName}
             // Contratos ficam só para leitura para quem não mexe em contrato
             // (o professor): todo botão da aba já segue o isReadOnly.
-            isReadOnly={isReadOnly || !canContrato}
+            isReadOnly={isReadOnly || !algumaDeContrato}
+            pode={podeContrato}
             loading={loading}
             contractThresholdDays={contractThresholdDays}
             renewalCheckpoints={renewalCheckpoints}
@@ -2000,7 +2015,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           types={freepassTypes}
           modalities={modalities}
           freepasses={freepasses ?? []}
-          gestor={isGestor(appUser)}
+          gestor={can(appUser, ACTIONS.FREEPASS_REPETIR)}
           loading={loading}
           onConfirm={confirmFreepass}
           reusableFor={(modalidadeName) => reusablePendingAula({ lead, pendingAula, modalidadeName })}

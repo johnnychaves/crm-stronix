@@ -8,10 +8,10 @@
 // diária e Clientes (spec
 // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md). O Suporte
 // não é tela, é o chamado com a equipe do Stronilead, e segue a lista de
-// permissões (ACTIONS.SUPORTE_ABRIR). Configurações e Organizações continuam no
+// é de quem vende (isSeller). Configurações e Organizações continuam no
 // bloco Administração do App, com as travas de gestor e de super-admin.
 import { canAccess } from './routes.js';
-import { ACTIONS, can, isMetaParticipant, isProfessor } from './acesso.js';
+import { isMetaParticipant, isProfessor, isSeller } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
 export function sidebarNav(appUser) {
@@ -28,7 +28,7 @@ export function sidebarNav(appUser) {
     rotinas: tela('rotinas'),
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
-    suporte: can(appUser, ACTIONS.SUPORTE_ABRIR),
+    suporte: isSeller(appUser),
     // Carreira (lista e pesquisas) é do gestor com o módulo. O Minha carreira
     // é o perfil de quem está logado: o do professor, com o cadastro de
     // professor ligado (appUser.professorId), e o do consultor.

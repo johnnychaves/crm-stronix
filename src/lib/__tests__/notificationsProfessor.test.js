@@ -76,8 +76,8 @@ describe('texto do sino vazio', () => {
 // `!professorAccessOff(appUser)` da Task 7, que o professorShell.test.js
 // cobra na mesma chamada.
 describe('o App não busca os passados pra você de quem não os recebe', () => {
-  it('o useHandoffs liga só com ACTIONS.SINO_EQUIPE', () => {
+  it('o useHandoffs liga só para quem vende (isSeller)', () => {
     const app = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)), 'utf8');
-    expect(app).toMatch(/useHandoffs\(\{[^}]*enabled: [^}]*can\(appUser, ACTIONS\.SINO_EQUIPE\)[^}]*\}\)/);
+    expect(app).toMatch(/useHandoffs\(\{[^}]*enabled: [^}]*isSeller\(appUser\)[^}]*\}\)/);
   });
 });

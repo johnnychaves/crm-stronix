@@ -146,7 +146,7 @@ describe('casca do App para o professor', () => {
   });
 
   it('os chamados do Suporte só são assinados por quem pode abrir o Suporte', () => {
-    expect(app).toMatch(/const ticketsOn = [^;]*&& can\(appUser, ACTIONS\.SUPORTE_ABRIR\);/);
+    expect(app).toMatch(/const ticketsOn = [^;]*&& isSeller\(appUser\);/);
   });
 
   it('a Meta diária passa pela MetaDiariaRoute, que decide entre a do professor e a DailyGoalView', () => {

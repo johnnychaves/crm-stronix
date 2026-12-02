@@ -7,7 +7,7 @@ import { useId, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
-import { isGestor } from '../lib/acesso.js';
+import { ACTIONS, can } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
 import { cpfFinal } from '../lib/financeiro/recebimento.js';
 import { restanteDe, tituloLegivel } from '../lib/financeiro/titulos.js';
@@ -29,7 +29,7 @@ function Linha({ rotulo, children }) {
 
 export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contrato, onClose, onDone }) {
   const toast = useToast();
-  const gestor = isGestor(appUser);
+  const gestor = can(appUser, ACTIONS.FIN_DESFAZER); // quem desfaz o recebimento
   const r = titulo?.recebimento || {};
   const restante = restanteDe(titulo, titulos);
   const restantePago = restante?.status === 'pago';

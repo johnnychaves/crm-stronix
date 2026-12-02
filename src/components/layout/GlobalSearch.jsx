@@ -90,7 +90,7 @@ export function SearchResultRow({ row, active, onHover, onNavigate }) {
 // Barra de busca global fixa no header. Acha leads e clientes por nome,
 // sobrenome, CPF ou telefone e abre a ficha. Desktop = barra inline; mobile =
 // lupa que expande uma barra sobre o header. Com clientsOnly (quem não tem
-// ACTIONS.LEADS_VER, hoje o professor, decidido no App), acha só cliente.
+// ACTIONS.TELA_LEADS, hoje o professor, decidido no App), acha só cliente.
 export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
   const { openProfile } = useLeadProfile();
   const { contractThresholdDays } = useGeneralConfig();

@@ -47,7 +47,7 @@ function EmptyState({ firstName, isReadOnly, loading, onEnroll, isClient, freepa
             ? canFreepass && !lost && (experimenting
               ? <Btn kind="secondary" icon={<Ticket size={15} />} onClick={onLaunchFreepass} disabled={loading}>Lançar outro freepass</Btn>
               : <Btn kind="visit" icon={<Ticket size={15} />} onClick={onLaunchFreepass} disabled={loading}>Lançar freepass</Btn>)
-            : <Btn kind="enroll" icon={<UserPlus size={15} />} onClick={onEnroll} disabled={loading}>Matricular agora</Btn>}
+            : onEnroll && <Btn kind="enroll" icon={<UserPlus size={15} />} onClick={onEnroll} disabled={loading}>Matricular agora</Btn>}
         </div>
       )}
     </section>
@@ -86,7 +86,7 @@ function ClosedCard({ hero, facts, status, vigencia, isReadOnly, loading, freepa
         <span className={cn('h-full', cancelled ? 'bg-rose-500' : 'bg-slate-300 dark:bg-slate-600')} style={{ width: `${pct}%` }}></span>
       </div>
       <div className="flex items-center gap-2 flex-wrap px-5 py-3 bg-slate-50 dark:bg-white/[0.03]">
-        {!isReadOnly && <Btn kind="enroll" icon={<UserPlus size={14} />} onClick={onEnroll} disabled={loading}>Nova matrícula</Btn>}
+        {!isReadOnly && onEnroll && <Btn kind="enroll" icon={<UserPlus size={14} />} onClick={onEnroll} disabled={loading}>Nova matrícula</Btn>}
         {!isReadOnly && canFreepass && <Btn kind="visit" icon={<Ticket size={14} />} onClick={onLaunchFreepass} disabled={loading || freepassesLoading}>Lançar freepass</Btn>}
         <span className="text-[12.5px] text-muted-foreground">
           {cancelled ? `Interrompido a ${pct}% da vigência.` : 'O cliente conta como inativo até renovar.'}
@@ -98,7 +98,7 @@ function ClosedCard({ hero, facts, status, vigencia, isReadOnly, loading, freepa
 
 export function ContractsTab({
   lead, leadContracts, firstName, isReadOnly, loading, contractThresholdDays, renewalCheckpoints,
-  onEnroll, onRenew, onEditContract, onContractAction, onActivate,
+  onEnroll, onRenew, onEditContract, onContractAction, onActivate, pode = {},
   isClient, freepasses = [], freepassesLoading = false, freepassOn = false, canFreepass = false, onLaunchFreepass, onEndFreepass,
   leadAulas = [], canSchedule = false, onRemarcarAula, onAgendarAula
 }) {
@@ -153,9 +153,9 @@ export function ContractsTab({
         />
       ))}
       {!hasContract ? (
-        <EmptyState freepassOn={freepassOn} firstName={firstName} isReadOnly={isReadOnly} loading={loading || freepassesLoading} lost={lead.status === 'Perda'} experimenting={running.length > 0} onEnroll={onEnroll} isClient={isClient} canFreepass={canFreepass} onLaunchFreepass={onLaunchFreepass} />
+        <EmptyState freepassOn={freepassOn} firstName={firstName} isReadOnly={isReadOnly} loading={loading || freepassesLoading} lost={lead.status === 'Perda'} experimenting={running.length > 0} onEnroll={pode.vender === false ? null : onEnroll} isClient={isClient} canFreepass={canFreepass} onLaunchFreepass={onLaunchFreepass} />
       ) : closed ? (
-        <ClosedCard hero={hero} facts={heroFacts} status={status} vigencia={vigencia} isReadOnly={isReadOnly} loading={loading} freepassesLoading={freepassesLoading} onEnroll={onEnroll} canFreepass={freepassOn && canFreepass} onLaunchFreepass={onLaunchFreepass} />
+        <ClosedCard hero={hero} facts={heroFacts} status={status} vigencia={vigencia} isReadOnly={isReadOnly} loading={loading} freepassesLoading={freepassesLoading} onEnroll={pode.vender === false ? null : onEnroll} canFreepass={freepassOn && canFreepass} onLaunchFreepass={onLaunchFreepass} />
       ) : (
         <ContractHeroCard
           lead={lead}
@@ -165,7 +165,7 @@ export function ContractsTab({
           countdown={heroCountdownOf({ contract: hero, status: heroStatus, hasNext: likeNext, now })}
           facts={heroFacts}
           missed={missed}
-          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite })}
+          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, pode })}
           aviso={heroStatus === CONTRACT_STATUS.TRANCADO ? avisoDoTrancado(trancamentoDisponivel(hero, now)) : null}
           isReadOnly={isReadOnly}
           loading={loading}
@@ -182,6 +182,7 @@ export function ContractsTab({
           joinText={joinTextOf(join)}
           now={now}
           canUndo={isRenewalNotStarted(next, linked, now)}
+          pode={pode}
           isReadOnly={isReadOnly}
           loading={loading}
           onActivate={onActivate}

@@ -75,7 +75,7 @@ import { IDLE_RUN, runStatusFor, settleRun, EMPTY_SETUP_FLAGS, setupFlagsFromCon
 import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
 import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
-import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle } from './lib/routes.js';
+import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle, canAccess } from './lib/routes.js';
 import { funnelFromSearch } from './lib/screenParams.js';
 import {
   screenState, sessionKeyFor, loginTenantSlug,
@@ -267,10 +267,10 @@ function AppInner() {
   // de religar as assinaturas (src/lib/appUpdate.js).
   const reloadIfNewVersion = useReloadOnUpdate();
   const listenersActive = useActivityGate(undefined, { beforeResume: reloadIfNewVersion });
-  // O Suporte é do gestor e do consultor (ACTIONS.SUPORTE_ABRIR). O professor
+  // O Suporte é de quem vende (isSeller), gestor e consultor. O professor
   // não tem o item no menu, então os chamados que só alimentam o selo dele não
   // são assinados.
-  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && can(appUser, ACTIONS.SUPORTE_ABRIR);
+  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && isSeller(appUser);
   useEffect(() => {
     if (!ticketsOn || !listenersActive) return;
     const q = query(collection(db, 'tickets'), where('tenantId', '==', appUser.tenantId));
@@ -289,9 +289,9 @@ function AppInner() {
   // "Já li" do sino: ids das novidades vistas + carimbo das indicações.
   const { seenIds, lastSeenReferralsAt, markAllSeen } = useNotificationsSeen({ db, appUser });
   // Leads/clientes que passaram pra carteira desta pessoa (grupo do sino). O
-  // professor não tem carteira nem esse grupo (ACTIONS.SINO_EQUIPE), então a
+  // professor não tem carteira nem esse grupo (isSeller), então a
   // leitura nem sai.
-  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && can(appUser, ACTIONS.SINO_EQUIPE) });
+  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && isSeller(appUser) });
   const cancelamentos = useQuerCancelar({ db, enabled: !!appUser && !appUser.superAdminOnly && isGestor(appUser) && hasModule(appUser.tenantModules, MODULES.FALTOSOS) });
   // Menu do celular: aberto enquanto o endereço for o mesmo em que ele abriu
   // (location.key). Qualquer troca de endereço fecha o menu sozinha, inclusive
@@ -1872,7 +1872,7 @@ useEffect(() => {
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (isProfessor(appUser) ? 'Minha carreira' : 'Carreira')}
-              {activeTab === 'consultorPerfil' && (isGestor(appUser) ? 'Carreira' : 'Minha carreira')}
+              {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
               {activeTab === 'leads' && 'Todos os Leads'}
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
@@ -1891,7 +1891,7 @@ useEffect(() => {
             <SilentErrorBoundary>
               <GlobalSearch
                 onAddLead={can(appUser, ACTIONS.LEAD_CRIAR) ? () => setIsAddLeadModalOpen(true) : null}
-                clientsOnly={!can(appUser, ACTIONS.LEADS_VER)}
+                clientsOnly={!can(appUser, ACTIONS.TELA_LEADS)}
                 db={db}
               />
             </SilentErrorBoundary>
@@ -2075,7 +2075,7 @@ useEffect(() => {
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
               {activeTab === 'settings' && isGestor(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
-              {activeTab === 'rotinas' && isGestor(appUser) && (
+              {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView
                   db={db}
                   appUser={appUser}

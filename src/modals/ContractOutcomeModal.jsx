@@ -13,7 +13,9 @@ import {
 import { commitContractPatch } from '../lib/contractsWrites.js';
 import { inUseReplacementOf } from '../lib/contractsTab.js';
 import { passouDoLimiteNaReativacao, passouDoLimiteTexto, restaTrancamentoTexto, trancamentoDisponivel } from '../lib/contratosRegras.js';
-import { isGestor } from '../lib/acesso.js';
+// Este arquivo tem um ACTIONS próprio (as ações do contrato): o do perfil de
+// acesso vem pelo nome do módulo.
+import * as acesso from '../lib/acesso.js';
 import { calendarDaysBetween, daysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -155,7 +157,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   // bloqueia: quando a pausa passou do limite, o texto diz quanto.
   const trancamento = action === 'trancar' ? trancamentoDisponivel(contract, new Date()) : null;
   const restaTexto = trancamento?.pode ? restaTrancamentoTexto(trancamento) : null;
-  const podeLiberar = Boolean(trancamento && !trancamento.pode && trancamento.regra.permite && isGestor(appUser));
+  const podeLiberar = Boolean(trancamento && !trancamento.pode && trancamento.regra.permite && acesso.can(appUser, acesso.ACTIONS.CONTRATO_TRANCAR_ACIMA));
   const barrado = Boolean(trancamento && !trancamento.pode && !(podeLiberar && limitReason.trim()));
   const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
 

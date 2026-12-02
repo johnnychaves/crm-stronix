@@ -8,7 +8,7 @@
 //     carteira (campo consultantChangedAt), no MESMO carimbo das indicações:
 //     o "marcar tudo como lido" é um clique só, então um carimbo basta.
 // Indicações e passados pra você são avisos de carteira, e só chegam a quem
-// tem ACTIONS.SINO_EQUIPE (lib/acesso.js). O professor fica só com as
+// vende (isSeller, lib/acesso.js). O professor fica só com as
 // novidades.
 // Sem React, sem Firestore: os leads já vêm da assinatura que o app mantém em
 // memória, então o sino não custa nenhuma leitura nova.
@@ -18,7 +18,7 @@
 
 import { getSafeDateOrNull } from './dates.js';
 import { seenAnnouncementIds } from './announcements.js';
-import { ACTIONS, can, isGestor } from './acesso.js';
+import { isGestor, isSeller } from './acesso.js';
 
 // Janela do feed de indicações. Passou disso, o lead virou trabalho de
 // pipeline, não aviso.
@@ -48,7 +48,7 @@ export function buildNotificationFeed({
   const isAdmin = isGestor(appUser);
   // Os dois grupos de carteira (indicações e passados pra você). Quem não
   // vende, o professor, fica só com as novidades.
-  const teamFeed = can(appUser, ACTIONS.SINO_EQUIPE);
+  const teamFeed = isSeller(appUser);
   const seen = new Set(seenIds || []);
 
   const news = (announcements || [])
@@ -148,7 +148,7 @@ export function buildNotificationFeed({
 // não tem os grupos de carteira não ouve falar de indicação nem de lead
 // passado.
 export function emptyBellText(appUser) {
-  return can(appUser, ACTIONS.SINO_EQUIPE)
+  return isSeller(appUser)
     ? 'Nada por aqui ainda. Novidades do sistema, indicações pelo link e leads que passarem pra você aparecem neste espaço.'
     : 'Nada por aqui ainda. As novidades do Stronilead aparecem neste espaço.';
 }

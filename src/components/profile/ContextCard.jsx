@@ -62,7 +62,7 @@ const withCurrent = (list, current, label = current) =>
 // fecha o editor que a pediu, nunca um aberto depois, nem o mesmo campo reaberto.
 let openSeq = 0;
 
-export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = [], canEdit = false, onSave, edit: editProp, setEdit: setEditProp, lateral = false }) {
+export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = [], canEdit = false, canTrocarResponsavel = true, onSave, edit: editProp, setEdit: setEditProp, lateral = false }) {
   const { dores, modalities, professores } = useGeneralConfig();
   const [ownEdit, setOwnEdit] = useState(null);
   const edit = setEditProp ? editProp : ownEdit;
@@ -247,7 +247,8 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
           const plain = Boolean(cell.text);
           const box = lateral ? cn(ROW_BOX, ROW_BODY) : cn(CELL_BOX, CELL_BODY, cell.cls);
           const valor = (empty, pl) => cn(valueClass(empty, pl), lateral && 'mt-0 text-[13.5px]');
-          if (!canEdit) {
+          // O Consultor pede também a troca de responsável (perfis de acesso).
+          if (!canEdit || (key === 'consultantId' && !canTrocarResponsavel)) {
             return (
               <div key={key} className={box}>
                 <span className={LABEL}>{cell.label}</span>

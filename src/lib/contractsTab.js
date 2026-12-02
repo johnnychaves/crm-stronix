@@ -160,9 +160,21 @@ export function heroCountdownOf({ contract, status, hasNext = false, now = new D
 // spec). `primary` é o botão grande; `actions` são os pequenos, na ordem.
 // `podeTrancar` falso (o contrato vendido com a regra que não tranca, spec
 // 2026-11-28-contratos-e-configuracoes, seção 5) tira o Trancar.
-export function heroActionsOf({ status, hasNext = false, podeTrancar = true } = {}) {
+// A permissão de cada botão do card (perfis de acesso, spec 2026-12-01): a
+// matrícula e a renovação são vender; ativar agora é corrigir o início;
+// reativar é do trancamento.
+const PERMISSAO_DO_BOTAO = Object.freeze({
+  renovar: 'vender', matricula: 'vender', ativar: 'corrigir', corrigir: 'corrigir',
+  trancar: 'trancar', reativar: 'trancar', cancelar: 'cancelar',
+});
+
+export function heroActionsOf({ status, hasNext = false, podeTrancar = true, pode = {} } = {}) {
   const r = acoesDoCard({ status, hasNext });
-  return podeTrancar ? r : { ...r, actions: r.actions.filter((a) => a !== 'trancar') };
+  const deixa = (botao) => pode[PERMISSAO_DO_BOTAO[botao]] !== false;
+  return {
+    primary: r.primary && deixa(r.primary) ? r.primary : null,
+    actions: r.actions.filter((a) => (podeTrancar || a !== 'trancar') && deixa(a)),
+  };
 }
 
 function acoesDoCard({ status, hasNext }) {

@@ -10,7 +10,7 @@ import { useAulasDeHojeDoProfessor } from '../hooks/useAulasDeHojeDoProfessor.js
 import { registrarContatoDeFalta, marcarJaVoltou } from '../lib/faltosos/contatoDeFaltaWrites.js';
 import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';
 import { configDasTelas } from '../lib/faltosos/configFaltosos.js';
-import { isGestor, isMetaParticipant, isProfessor } from '../lib/acesso.js';
+import { ACTIONS, can, isMetaParticipant, isProfessor } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { firstName } from '../lib/guardian.js';
 import { DailyGoalView } from './DailyGoalView.jsx';
@@ -70,7 +70,7 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
 
 export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }) {
   const { professores = [] } = useGeneralConfig();
-  const gestor = isGestor(appUser);
+  const gestor = can(appUser, ACTIONS.META_VER_OUTROS); // quem vê a Meta de outra pessoa
   const podeVerProf = hasModule(appUser?.tenantModules, MODULES.FALTOSOS) && gestor;
   const ativos = useMemo(
     () => professores.filter((p) => p?.ativo !== false)

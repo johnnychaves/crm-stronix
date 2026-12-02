@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md, "O que ele
 // vê"). O recorte mora no searchPeople, pelo filtro `include`, para o total e o
 // limite contarem só quem pode aparecer. O componente recebe clientsOnly do App
-// (quem não tem ACTIONS.LEADS_VER) e diz isso no campo.
+// (quem não tem ACTIONS.TELA_LEADS) e diz isso no campo.
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -72,7 +72,7 @@ describe('o topo do App segue a lista de permissões', () => {
   const app = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)), 'utf8');
 
   it('a busca recebe clientsOnly de quem não vê leads, e o novo lead só de quem cria lead', () => {
-    expect(app).toContain('clientsOnly={!can(appUser, ACTIONS.LEADS_VER)}');
+    expect(app).toContain('clientsOnly={!can(appUser, ACTIONS.TELA_LEADS)}');
     expect(app).toContain('onAddLead={can(appUser, ACTIONS.LEAD_CRIAR) ? () => setIsAddLeadModalOpen(true) : null}');
   });
 

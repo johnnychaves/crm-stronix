@@ -7,7 +7,7 @@ import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInput
 import { fmtBRL, lerValorMensal, valorToInput } from '../lib/format.js';
 import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from '../lib/adicionais.js';
 import { MODULES, hasModule } from '../lib/modules.js';
-import { isGestor } from '../lib/acesso.js';
+import { ACTIONS, can } from '../lib/acesso.js';
 import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
@@ -240,7 +240,7 @@ function ContractModal({
   // gestor, o campo que troca o responsável, com motivo. O lead não muda de dono.
   const [responsavelId, setResponsavelId] = useState(null);
   const [motivoTroca, setMotivoTroca] = useState('');
-  const gestorEscolhe = stronix2 && isGestor(appUser);
+  const gestorEscolhe = stronix2 && can(appUser, ACTIONS.CONTRATO_RESPONSAVEL);
   const dono = donoDoLead(lead, appUser);
   const opcoesResponsavel = useMemo(() => {
     const lista = vendedoresParaResponsavel(usersList);
