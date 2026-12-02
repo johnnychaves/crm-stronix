@@ -54,7 +54,7 @@ afterEach(() => {
 const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', 'ficha', { leadId }), from: 'dailyGoal' };
 
 // A tela com o foco em estado, como o endereço faria.
-function Harness({ leads, now, totalSlots = 10, doneSlots = 2, startFoco = 'all', onFocoSpy, live = true, somenteLeitura = null }) {
+function Harness({ leads, now, totalSlots = 10, doneSlots = 2, startFoco = 'all', onFocoSpy, live = true, somenteLeitura = null, carregando = false }) {
   const [foco, setFoco] = useState(startFoco);
   return h(MetaFocoScreen, {
     strip: { greeting: 'Boa tarde', firstName: 'Júlia', todayLabel: 'sexta-feira, 16 de outubro', live, now, frozenDay: '', totalSlots, doneSlots, progress: 20, volume: { count: 0, target: 0 }, streak: 0 },
@@ -63,6 +63,7 @@ function Harness({ leads, now, totalSlots = 10, doneSlots = 2, startFoco = 'all'
     totalSlots, doneSlots, volume: { count: 0, target: 0 }, perfectDay: false, tomorrow: null, aside: null,
     ...handlers,
     somenteLeitura,
+    carregando,
   });
 }
 
@@ -725,5 +726,37 @@ describe('Meta nova: Concluir com Desfazer', () => {
     // A marca do dia não chegou (a gravação falhou): a tarefa volta para a fila.
     await act(async () => { terminar(); });
     expect(filaNames()).toContain('Nina Nova');
+  });
+});
+
+describe('review de 01/12/2026: foco, carregando e quem vê', () => {
+  it('Pular por agora leva o foco ao Agora novo, e não ao body', () => {
+    render({ leads: LEADS, now: NOW });
+    const pular = button('Pular');
+    act(() => { pular.focus(); });
+    act(() => { pular.click(); });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(agora().contains(document.activeElement) || agora() === document.activeElement).toBe(true);
+  });
+
+  it('enquanto a base carrega, nem "Tudo feito" nem "vazia"', () => {
+    render({ leads: [], now: NOW, totalSlots: 3, doneSlots: 3, carregando: true });
+    expect(host.textContent).toContain('Carregando a Meta de hoje');
+    expect(host.textContent).not.toMatch(/Tudo feito|está vazia/);
+    render({ leads: [], now: NOW, totalSlots: 0, doneSlots: 0, carregando: true });
+    expect(host.textContent).not.toContain('está vazia');
+  });
+
+  it('o gestor olhando uma Meta vazia lê o nome de quem tem a Meta', () => {
+    render({ leads: [], now: NOW, totalSlots: 0, doneSlots: 0, somenteLeitura: 'Júlia' });
+    expect(host.textContent).toContain('A meta de Júlia está vazia hoje');
+    expect(host.textContent).not.toContain('Aproveite o turno');
+  });
+
+  it('a fila põe o motivo também numa linha só do celular, e a coluna dele some lá', () => {
+    render({ leads: LEADS, now: NOW });
+    const linha = host.querySelector('section[aria-labelledby="meta-fila-titulo"] li button');
+    expect(linha.querySelector('.sm\\:hidden')).not.toBeNull();
+    expect([...linha.children].some((el) => el.className.includes('max-sm:hidden') && el.className.includes('whitespace-nowrap'))).toBe(true);
   });
 });

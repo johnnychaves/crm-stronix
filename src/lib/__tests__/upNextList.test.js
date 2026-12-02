@@ -5,6 +5,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UpNextList } from '../../components/profile/UpNextList.jsx';
+// Desligado de verdade ou com aria-disabled (o botão que guarda o foco do teclado enquanto grava).
+const desligado = (el) => Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true');
+
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O balão do desfecho é um Popover do Radix, que mede o gatilho; o jsdom não tem isso.
@@ -85,8 +88,8 @@ describe('UpNextList com ações', () => {
     const onReschedule = vi.fn();
     await montar({ items: [visitaHoje], canOutcome: true, onOutcome: vi.fn(), onReschedule, loading: true });
     const remarcar = botoes('Remarcar')[0];
-    expect(remarcar.disabled).toBe(true);
-    expect(gatilho().disabled).toBe(true);
+    expect(desligado(remarcar)).toBe(true);
+    expect(desligado(gatilho())).toBe(true);
     await clicar(remarcar);
     expect(onReschedule).not.toHaveBeenCalled();
   });
@@ -94,12 +97,12 @@ describe('UpNextList com ações', () => {
   it('com o desfecho de um item gravando, as ações dos outros também esperam', async () => {
     const aulaHoje = { ...visitaHoje, id: 'outro', type: 'aula_experimental', kind: 'class', title: 'Aula experimental' };
     await montar({ items: [visitaHoje, aulaHoje], canOutcome: true, onOutcome: vi.fn(), onReschedule: vi.fn(), savingId: 'appointment' });
-    expect(botoes('Remarcar').every((b) => b.disabled)).toBe(true);
-    expect(document.body.querySelector('[aria-label="Marcar desfecho: Aula experimental"]').disabled).toBe(true);
+    expect(botoes('Remarcar').every((b) => desligado(b))).toBe(true);
+    expect(desligado(document.body.querySelector('[aria-label="Marcar desfecho: Aula experimental"]'))).toBe(true);
   });
 
   it('salvando, o botão de desfecho fica desligado', async () => {
     await montar({ items: [visitaHoje], canOutcome: true, onOutcome: vi.fn(), savingId: 'appointment' });
-    expect(gatilho().disabled).toBe(true);
+    expect(desligado(gatilho())).toBe(true);
   });
 });

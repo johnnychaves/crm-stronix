@@ -10,7 +10,7 @@ import { TabsContent } from '../../ui/tabs.jsx';
 import { DiaStrip } from './DiaStrip.jsx';
 import { AgoraCard } from './AgoraCard.jsx';
 import { AvisoDesfazer, FaixaUrgente } from './FaixaUrgente.jsx';
-import { DiaFechado, FilaDepois, FocoBar, FocoVazio, MetaVazia } from './FocoParts.jsx';
+import { DiaFechado, FilaDepois, FocoBar, FocoVazio, MetaCarregando, MetaVazia } from './FocoParts.jsx';
 
 // A tela da Meta diária (Foco agora, mockup B, a tela padrão desde o PR 5 do
 // plano da Meta). A faixa do topo, a barra "Foco em", o bloco Agora com a
@@ -42,7 +42,7 @@ export function MetaFocoScreen({
   strip, processedLeads, esperas = NONE, now, sla, renewalCheckpoints, meId, foco, onFoco,
   totalSlots, doneSlots, volume, perfectDay, tomorrow, aside,
   onOutcome, onReschedule, onPostpone, onOutcomePopup, onConclude, onWhatsapp, onStronizap = null, onCall,
-  somenteLeitura = null,
+  somenteLeitura = null, carregando = false,
 }) {
   const aviso = useConcluirComDesfazer();
   const opts = useMemo(() => ({ sla, renewalCheckpoints }), [sla, renewalCheckpoints]);
@@ -168,6 +168,8 @@ export function MetaFocoScreen({
   };
   const skipAgora = () => {
     if (!agora) return;
+    // O cartão remonta com a troca, e o Pular sai com ele: sem isso o foco caía no body.
+    focusAgora.current = true;
     setSkip({ day: today, keys: [...skipped.filter((k) => k !== agora.key), agora.key] });
     // Pular a espera também dispensa a faixa dela, com o instante da marca:
     // sem isso, o Agora vira outra tarefa e a faixa avisa do mesmo lead na hora.
@@ -275,7 +277,9 @@ export function MetaFocoScreen({
 
   let body;
   // Sem tarefa da meta, a espera ainda precisa aparecer.
-  if (totalSlots === 0 && esperas.length === 0) body = <MetaVazia />;
+  // Enquanto a base não chegou inteira, o vazio e o "Tudo feito" seriam falsos.
+  if (carregando && entries.length === 0) body = <MetaCarregando />;
+  else if (totalSlots === 0 && esperas.length === 0) body = <MetaVazia quem={somenteLeitura} />;
   else if (entries.length === 0) body = <DiaFechado doneSlots={doneSlots} volume={volume} perfectDay={perfectDay} tomorrow={tomorrow} quem={somenteLeitura} />;
   else if (!agora) body = <FocoVazio label={FOCO_LABEL[foco]} onAll={showAll} />;
   else {
@@ -315,7 +319,7 @@ export function MetaFocoScreen({
           onRetornoSim={retornoSim}
           onRetornoNao={retornoNao}
         />
-        <FilaDepois items={fila} sla={sla} hojeDia={hojeEmBrasilia(now)} onPick={pick} voltouKey={trocaAtiva ? troca.saiu : null} whyOf={(e) => whyOf(e, now, opts)} comEspera={esperas.length > 0} />
+        <FilaDepois key={foco} items={fila} sla={sla} hojeDia={hojeEmBrasilia(now)} onPick={pick} voltouKey={trocaAtiva ? troca.saiu : null} whyOf={(e) => whyOf(e, now, opts)} comEspera={esperas.length > 0} />
       </>
     );
   }

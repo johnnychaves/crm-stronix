@@ -96,7 +96,7 @@ export function DoneCard({ lead, now = null, saving = false, onReschedule, onCor
       <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 grid place-items-center pop">
         <Check size={13} />
       </div>
-      <Avatar name={lead.name} size={28} />
+      <Avatar name={lead.name} size={28} photoUrl={lead.photoUrl || null} />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           {/* draggable={false}: a camada cobre o card inteiro, e sem isto o
@@ -157,7 +157,7 @@ export function TomorrowApptRow({ lead, when }) {
       draggable={false}
       className="w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-white dark:bg-white/[0.03] hover:border-slate-300 dark:hover:border-white/10 transition outline-none focus-visible:ring-inset focus-visible:anel-foco"
     >
-      <Avatar name={lead.name} size={38} />
+      <Avatar name={lead.name} size={38} photoUrl={lead.photoUrl || null} />
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-semibold text-slate-900 dark:text-white truncate">{lead.name}</div>
         <div className="text-[12px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5 flex-wrap">
@@ -181,7 +181,7 @@ export function TomorrowApptRow({ lead, when }) {
 
 const NO_ESPERAS = [];
 
-function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuses, db, usersList, listenersActive = true, seletor = null, vendo = null, paramsCtx = null }) {
+function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuses, db, usersList, listenersActive = true, seletor = null, vendo = null, paramsCtx = null, pronto = true }) {
   // `vendo` é o consultor que o gestor escolheu no "Ver a Meta de" (só para
   // olhar, pedido do Johnny em 27/11/2026). As contas da Meta passam a ser as
   // dele (`meta`), e nada se grava: as ações somem e o dia batido não é marcado.
@@ -243,13 +243,16 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
 
   // Histórico persistido: 1 doc por dia que o consultor zerou a meta.
   const [dailyHistory, setDailyHistory] = useState([]);
+  // De quem é o histórico lido e se a leitura falhou: antes de ler, ou com a
+  // leitura falhando, o Ritmo não diz "N dias abaixo do ritmo" com zero dias.
+  const [historyRead, setHistoryRead] = useState({ uid: null, erro: false });
   useEffect(() => {
     if (!metaAuthUid) return;
     const ref = collection(db, 'artifacts', appId, 'public', 'data', DAILY_GOAL_HISTORY_PATH);
     const unsub = onSnapshot(
       query(ref, where('consultantAuthUid', '==', metaAuthUid)),
-      (snap) => setDailyHistory(snap.docs.map(d => d.data())),
-      () => { /* regras ainda não publicadas → mantém vazio sem quebrar a UI */ }
+      (snap) => { setDailyHistory(snap.docs.map(d => d.data())); setHistoryRead({ uid: metaAuthUid, erro: false }); },
+      () => setHistoryRead({ uid: metaAuthUid, erro: true })
     );
     return () => unsub();
     // Pelo uid, e não pelo objeto: o `vendo` é recriado a cada atualização da
@@ -428,8 +431,10 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
 
 
   useEffect(() => {
-    // Olhando a Meta de um consultor, nada se grava e não há confete.
-    if (soOlhar) return;
+    // Olhando a Meta de um consultor, nada se grava e não há confete. Antes da
+    // base inteira (renovações, contato de hoje dos clientes, agenda do dia),
+    // o 100% pode ser falso: só as tarefas de lead chegaram.
+    if (soOlhar || !pronto) return;
     if (progress === 100 && total > 0) {
       // Confete SÓ em transição real durante a sessão (ex.: 90% → 100%).
       // prevProgress null = primeiro cálculo após montar — quem reabre a tela
@@ -445,7 +450,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       recordGoalHit(volumeCount, volumeTarget);
     }
     prevProgress.current = progress;
-  }, [soOlhar, progress, total, volumeCount, volumeTarget, recordGoalHit]);
+  }, [soOlhar, pronto, progress, total, volumeCount, volumeTarget, recordGoalHit]);
 
   // Abre o pop-up de desfecho da categoria, já no desfecho pedido (o Reagendar
   // do card passa 'reagendar'). Devolve false quando a categoria não tem
@@ -520,14 +525,24 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       // a interação no mesmo batch (withBucket porque pode promover para
       // Negociação, mudando o status resultante). A marca guarda quem tem a
       // tarefa agora (goalOwnerFields), e o crédito fica com essa pessoa.
-      await logInteraction(db, lead, appUser,
-        {
-          text: `${meta.icon} ${meta.label} — Meta Diária (${DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug})`,
-          type: 'daily_goal_done',
-          dailyGoalCategory: categorySlug,
-          ...goalOwnerFields(lead, categorySlug),
-          appointmentOutcome: outcome
-        },
+      // A troca de fase do Compareceu vai no mesmo lote: separada, uma falha
+      // nela deixava o lead já sem o eco e sem o "Quando voltar a falar?", e a
+      // passagem entre etapas do CRM perdia o movimento.
+      await logInteractions(db, lead, appUser,
+        [
+          {
+            text: `${meta.icon} ${meta.label} — Meta Diária (${DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug})`,
+            type: 'daily_goal_done',
+            dailyGoalCategory: categorySlug,
+            ...goalOwnerFields(lead, categorySlug),
+            appointmentOutcome: outcome
+          },
+          ...(promoteTo ? [{
+            text: `Fase alterada para [${promoteTo}] após comparecimento em ${DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug}.`,
+            type: 'status_change',
+            ...stageChangeFields(lead, promoteTo)
+          }] : []),
+        ],
         withBucket(leadUpdate, lead)
       );
       // Dual-write best-effort: só desfecho de AULA toca o histórico (guarda #1).
@@ -548,14 +563,6 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
           console.error('writeSlotAfterCancel falhou', err);
           toast.warning('O cancelamento foi salvo, mas o próximo compromisso não foi atualizado.');
         }
-      }
-      // Log adicional da mudança de fase para o feed do lead.
-      if (promoteTo) {
-        await logInteraction(db, lead, appUser, {
-          text: `Fase alterada para [${promoteTo}] após comparecimento em ${DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug}.`,
-          type: 'status_change',
-          ...stageChangeFields(lead, promoteTo)
-        });
       }
       if (promoteTo) {
         toast.success(`${meta.label} registrado. ${lead.name} → ${promoteTo}.`);
@@ -664,9 +671,14 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       // apagava a visita ou aula que o lead tinha marcada (mesmo bug do wizard
       // e do contactReschedule). A categoria "Contato Hoje" da Meta agora
       // compara a DATA do compromisso, então não há mais conflito a evitar.
+      // O contato novo é de quem tem o lead: sem limpar o dono, ele ia para o
+      // colega que tinha um contato delegado guardado no lead (o desfecho só
+      // tira o eco do agendamento, não o contato de verdade).
       const leadUpdate = {
         nextFollowUp: newDate,
-        nextFollowUpType: followUpTypeLabel
+        nextFollowUpType: followUpTypeLabel,
+        nextFollowUpOwnerId: null,
+        nextFollowUpOwnerName: null
       };
       // No fluxo 'complete' não há desfecho a preservar; em 'after_outcome' o
       // appointmentOutcome ('Compareceu'/'Cancelou') é mantido para o card.
@@ -1080,9 +1092,12 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         tomorrow={tomorrowAppts.length > 0 && (
           <div className="mt-6 border-t border-border pt-5">
             <h3 className="font-display text-[14px] font-bold">Amanhã, {amanha}</h3>
-            <div className="mt-2.5 flex flex-col gap-2">{tomorrowAppts.map(tomorrowRow)}</div>
+            {/* Até 4, como a lateral: a lista inteira está no "Amanhã" ao lado. */}
+            <div className="mt-2.5 flex flex-col gap-2">{tomorrowAppts.slice(0, 4).map(tomorrowRow)}</div>
+            {tomorrowAppts.length > 4 && <p className="mt-2 text-[12.5px] text-muted-foreground">E mais {tomorrowAppts.length - 4} no "Amanhã", ao lado.</p>}
           </div>
         )}
+        carregando={!pronto}
         onOutcome={handleOutcome}
         onReschedule={(l, s) => setRescheduleTarget({ lead: l, categorySlug: s })}
         onPostpone={handleRescheduleTask}
@@ -1094,7 +1109,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         aside={(
           <>
             <AgendaHoje rows={dayAgenda.rows} now={now} savingId={savingAgendaId} onMark={soOlhar ? null : markAgendaPresence} />
-            <RitmoCard ritmo={ritmoMes} expected={expectedHits} volumeMonth={volumeMonth} />
+            <RitmoCard ritmo={ritmoMes} expected={expectedHits} volumeMonth={volumeMonth} estado={historyRead.uid !== metaAuthUid ? 'carregando' : historyRead.erro ? 'erro' : 'ok'} />
             {freepassOn && !soOlhar && <SuasMetasCard db={db} appUser={appUser} enabled={listenersActive} now={now} />}
             {isMetaParticipant(appUser) && (
               <RoutineCard db={db} appUser={appUser} enabled={listenersActive} now={now} metaWeekdays={metaWeekdays} />

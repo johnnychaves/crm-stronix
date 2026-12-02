@@ -1623,7 +1623,10 @@ useEffect(() => {
   const goalHitPendingRef = useRef(null);
   useEffect(() => {
     if (!db || !appUser?.id) return;
-    const ready = listenersActive && !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading && dailyGoalTotal !== null;
+    // O dayKey vira 5 s depois da meia-noite: até lá, as listas do dia ainda são
+    // as de ontem, e o dia novo seria gravado como batido sobre a base velha.
+    const ready = listenersActive && !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading && dailyGoalTotal !== null
+      && dayKey === dgDateKey(new Date());
     const key = goalHitKeyToRecord({
       userId: appUser.id,
       dayKey: dgDateKey(new Date()),
@@ -2059,7 +2062,7 @@ useEffect(() => {
                   db={db}
                   appUser={appUser}
                   listenersActive={listenersActive}
-                  dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive }}
+                  dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive, pronto: !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading }}
                 />
               )}
               {activeTab === 'leads' && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}

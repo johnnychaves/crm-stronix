@@ -138,7 +138,7 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
                   <button
                     type="button"
                     onClick={() => onPick(e)}
-                    className={cn('group grid w-full grid-cols-[4px_34px_minmax(0,1fr)_auto_9.5rem_16px] max-sm:grid-cols-[4px_34px_minmax(0,1fr)_auto_16px] items-center gap-3.5 px-5 py-[9px] text-left transition focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-inset focus-visible:anel-foco dark:focus-visible:bg-white/[0.04]', ROW_HOVER)}
+                    className={cn('group grid w-full grid-cols-[4px_34px_minmax(0,1fr)_auto_9.5rem_16px] max-sm:grid-cols-[4px_34px_minmax(0,1fr)_16px] items-center gap-3.5 px-5 py-[9px] text-left transition focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-inset focus-visible:anel-foco dark:focus-visible:bg-white/[0.04]', ROW_HOVER)}
                   >
                     <span aria-hidden="true" className={cn('h-8 w-1 rounded-full', WHY_BAR[why.tone])} />
                     <Avatar name={e.lead.name} size={34} photoUrl={e.lead.photoUrl || null} />
@@ -151,8 +151,10 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
                         <span className="truncate">{CATEGORY_ONE[e.slug]}{sub ? ` · ${sub}` : ''}</span>
                         {e.lead.hasOtherActivityToday && <InteractedTag className="flex-none" />}
                       </span>
+                      {/* No celular o motivo desce para a linha de baixo: na coluna dele, "12 dias sem próximo passo, crítico" empurrava a seta para fora e o nome sumia. */}
+                      <span className={cn('block truncate text-[12.5px] font-semibold sm:hidden', WHY_TEXT[why.tone])}>{why.text}</span>
                     </span>
-                    <span className={cn('text-right text-[13px] font-semibold whitespace-nowrap', WHY_TEXT[why.tone])}>{why.text}</span>
+                    <span className={cn('text-right text-[13px] font-semibold whitespace-nowrap max-sm:hidden', WHY_TEXT[why.tone])}>{why.text}</span>
                     <span className="max-sm:hidden">{hojeDia && <PresencaSelo lead={e.lead} hojeDia={hojeDia} />}</span>
                     <ChevronRight size={16} aria-hidden="true" className="text-slate-300 transition group-hover:text-brand-600 dark:text-white/25" />
                   </button>
@@ -176,10 +178,20 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
 // O Ritmo do mês, compacto. A marca escura na barra é onde ela deveria estar:
 // os dias de meta do mês até ontem (`expected`). Os 14 quadradinhos são os
 // últimos dias, como no cartão de hoje.
-export function RitmoCard({ ritmo, expected, volumeMonth }) {
+// `estado`: 'carregando' ou 'erro' trocam a régua por um texto, para a leitura
+// que não chegou não virar "N dias abaixo do ritmo".
+export function RitmoCard({ ritmo, expected, volumeMonth, estado = 'ok' }) {
   const { history14, monthHits, monthTarget } = ritmo;
   const behind = expected - monthHits;
   const pct = (n) => (monthTarget > 0 ? Math.min(100, (n / monthTarget) * 100) : 0);
+  if (estado !== 'ok') {
+    return (
+      <section aria-labelledby="meta-ritmo-titulo" aria-busy={estado === 'carregando' || undefined} className={cn(CARD, 'px-4 py-3.5')}>
+        <h3 id="meta-ritmo-titulo" className="font-display text-[14px] font-bold tracking-[-0.01em]">Ritmo do mês</h3>
+        <p className="mt-1.5 text-[12.5px] text-muted-foreground">{estado === 'erro' ? 'Não deu para ler os dias batidos. Recarregue a página.' : 'Carregando os dias batidos…'}</p>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="meta-ritmo-titulo" className={cn(CARD, 'px-4 py-3.5')}>
       <div className="flex items-baseline justify-between gap-2.5">
@@ -269,12 +281,23 @@ export function SideCard({ children }) {
 // Os estados do dia no lugar do Agora e da fila.
 
 // A meta vazia (nenhuma tarefa hoje).
-export function MetaVazia() {
+// `quem`: o primeiro nome de quem tem a Meta quando o gestor só olha.
+export function MetaVazia({ quem = null }) {
   return (
     <div className={cn(CARD, 'mt-3.5 grid place-items-center px-6 py-14 text-center')}>
       <span className="mb-3 grid size-12 place-items-center rounded-full bg-emerald-50 dark:bg-emerald-500/10"><CheckCircle size={22} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" /></span>
-      <h2 className="text-[15px] font-semibold">Sua meta está vazia hoje</h2>
-      <p className="mt-1 text-[13px] text-muted-foreground">Aproveite o turno para prospectar novos leads.</p>
+      <h2 className="text-[15px] font-semibold">{quem ? `A meta de ${quem} está vazia hoje` : 'Sua meta está vazia hoje'}</h2>
+      {!quem && <p className="mt-1 text-[13px] text-muted-foreground">Aproveite o turno para prospectar novos leads.</p>}
+    </div>
+  );
+}
+
+// Enquanto as renovações, o contato de hoje dos clientes e a agenda do dia não
+// chegaram: no lugar do vazio e do "Tudo feito", que seriam falsos.
+export function MetaCarregando() {
+  return (
+    <div aria-busy="true" className={cn(CARD, 'mt-3.5 grid place-items-center px-6 py-14 text-center')}>
+      <p className="text-[13px] text-muted-foreground">Carregando a Meta de hoje…</p>
     </div>
   );
 }

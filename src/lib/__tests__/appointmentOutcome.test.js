@@ -3,15 +3,25 @@
 // que receberam.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const m = vi.hoisted(() => ({ updates: [], adds: [], logs: [], aula: [] }));
+const m = vi.hoisted(() => ({ updates: [], adds: [], logs: [], aula: [], falharLote: false }));
 
 vi.mock('../firebase.js', () => ({ appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter' }));
 vi.mock('firebase/firestore', () => ({
-  doc: (...p) => ({ path: p.slice(1).join('/') }),
+  // doc(colecao) gera o id: o caminho é o da coleção.
+  doc: (...p) => (p.length === 1 ? { path: p[0].path } : { path: p.slice(1).join('/') }),
   collection: (...p) => ({ path: p.slice(1).join('/') }),
   updateDoc: async (ref, data) => { m.updates.push({ path: ref.path, data }); },
   addDoc: async (ref, data) => { m.adds.push({ path: ref.path, data }); return { id: 'novo' }; },
   serverTimestamp: () => 'TS',
+  // O desfecho grava o lead, a marca e a troca de fase num lote só.
+  writeBatch: () => {
+    const ops = [];
+    return {
+      update: (ref, data) => { ops.push(() => m.updates.push({ path: ref.path, data })); },
+      set: (ref, data) => { ops.push(() => m.adds.push({ path: ref.path, data })); },
+      commit: async () => { if (m.falharLote) throw new Error('lote falhou'); ops.forEach((f) => f()); },
+    };
+  },
 }));
 vi.mock('../interactions.js', () => ({
   logInteraction: async (_db, lead, _user, payload, patch = null) => {
@@ -46,7 +56,7 @@ const PROMOVIDO = {
   appointmentPromotedFrom: { status: 'Novo', statusEnteredAt: entrou, funnelId: 'f1', toStatus: 'Negociação' },
 };
 
-beforeEach(() => { m.updates.length = 0; m.adds.length = 0; m.logs.length = 0; m.aula.length = 0; });
+beforeEach(() => { m.updates.length = 0; m.adds.length = 0; m.logs.length = 0; m.aula.length = 0; m.falharLote = false; });
 
 describe('writeAppointmentOutcome', () => {
   it('Compareceu promove e guarda de onde o lead saiu', async () => {
@@ -252,5 +262,21 @@ describe('correctAppointmentOutcome: só devolve o eco que o Compareceu tirou', 
       categorySlug: VISITA, appUser: USER, isClient: true,
     });
     expect(m.updates[0].data).not.toHaveProperty('nextFollowUp');
+  });
+});
+
+describe('writeAppointmentOutcome: tudo ou nada', () => {
+  it('o lote que falha não deixa o lead com o desfecho sem a marca do dia', async () => {
+    m.falharLote = true;
+    await expect(writeAppointmentOutcome({ db: {}, lead: NOVO, outcome: 'attended', categorySlug: AULA, appUser: USER, statuses: STATUSES })).rejects.toThrow();
+    expect(m.updates).toEqual([]);
+    expect(m.adds).toEqual([]);
+    // O histórico da aula só é tocado depois do lote.
+    expect(m.aula).toEqual([]);
+  });
+
+  it('a marca e a troca de fase saem no mesmo lote, na ordem', async () => {
+    await writeAppointmentOutcome({ db: {}, lead: NOVO, outcome: 'attended', categorySlug: VISITA, appUser: USER, statuses: STATUSES });
+    expect(m.adds.map((a) => [a.data.type, a.data.batchSeq])).toEqual([['daily_goal_done', 0], ['status_change', 1]]);
   });
 });

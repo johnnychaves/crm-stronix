@@ -16,6 +16,9 @@ vi.mock('../rotinasWrites.js', () => ({
 const { markDone, saveMarkNote, undoMark } = await import('../rotinasWrites.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { RoutineCard } = await import('../../components/dailygoal/RoutineCard.jsx');
+// Desligado de verdade ou com aria-disabled (o botão que guarda o foco do teclado enquanto grava).
+const desligado = (el) => Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true');
+
 
 const MODEL = {
   id: 'm1', name: 'Consultor da manhã', followerIds: ['carla'],
@@ -257,12 +260,12 @@ describe('cartão Rotina de hoje', () => {
     markDone.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(T4); }));
     await render();
     await click(button(CHECK_T4));
-    expect(button(CHECK_T4).disabled).toBe(true);
-    expect(button(CHECK_T3).disabled).toBe(false);
+    expect(desligado(button(CHECK_T4))).toBe(true);
+    expect(desligado(button(CHECK_T3))).toBe(false);
     await click(button(CHECK_T3));
     expect(markDone).toHaveBeenCalledTimes(2);
     await act(async () => { release(); });
-    expect(button(CHECK_T4).disabled).toBe(false);
+    expect(desligado(button(CHECK_T4))).toBe(false);
   });
 
   it('Desfazer da observação fica travado enquanto a tarefa grava, e dois cliques desfazem uma vez só', async () => {
@@ -271,10 +274,10 @@ describe('cartão Rotina de hoje', () => {
     await render();
     await click(button(CHECK_T4));
     await snapshot('t4', pending(T4));
-    expect(named('Desfazer').disabled).toBe(false);
+    expect(desligado(named('Desfazer'))).toBe(false);
 
     await click(named('Desfazer'));
-    expect(named('Desfazer').disabled).toBe(true);
+    expect(desligado(named('Desfazer'))).toBe(true);
     await click(named('Desfazer'));
     expect(undoMark).toHaveBeenCalledTimes(1);
 
@@ -288,12 +291,12 @@ describe('cartão Rotina de hoje', () => {
     await render();
     await click(button(CHECK_T4));
     await snapshot('t4', pending(T4));
-    expect(named('Desfazer').disabled).toBe(true);
+    expect(desligado(named('Desfazer'))).toBe(true);
     await click(named('Desfazer'));
     expect(undoMark).not.toHaveBeenCalled();
 
     await act(async () => { release(); });
-    expect(named('Desfazer').disabled).toBe(false);
+    expect(desligado(named('Desfazer'))).toBe(false);
   });
 
   // O `now` do cartão anda a cada minuto. Às 23:59:30 o cartão ainda é do dia
@@ -370,16 +373,16 @@ describe('cartão Rotina de hoje', () => {
     const circle = button(CHECK_T3);
     await act(async () => { circle.click(); circle.click(); });
     expect(undoMark).toHaveBeenCalledTimes(1);
-    expect(circle.disabled).toBe(true);
+    expect(desligado(circle)).toBe(true);
 
     await act(async () => { releaseUndo(); });
     expect(markDone).toHaveBeenCalledTimes(1);
-    expect(button(CHECK_T3).disabled).toBe(true);
+    expect(desligado(button(CHECK_T3))).toBe(true);
     await click(button(CHECK_T3));
     expect(undoMark).toHaveBeenCalledTimes(1);
 
     await act(async () => { releaseMark(); });
-    expect(button(CHECK_T3).disabled).toBe(false);
+    expect(desligado(button(CHECK_T3))).toBe(false);
     expect(undoMark).toHaveBeenCalledTimes(1);
     expect(markDone).toHaveBeenCalledTimes(1);
   });
@@ -393,7 +396,7 @@ describe('cartão Rotina de hoje', () => {
     expect(toast.error).toHaveBeenCalledWith('Não deu para refazer o check desta tarefa.');
     expect(markDone).not.toHaveBeenCalled();
     const circle = button(CHECK_T3);
-    expect(circle.disabled).toBe(false);
+    expect(desligado(circle)).toBe(false);
     expect(circle.getAttribute('aria-pressed')).toBe('false');
     expect(container.querySelector(NOTE_INPUT)).toBeNull();
     expect(container.textContent).toContain('1 de 4');

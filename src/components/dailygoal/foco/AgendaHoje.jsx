@@ -29,7 +29,7 @@ const DOT = {
   later: 'bg-slate-300 dark:bg-white/20',
 };
 
-const MARK = 'grid size-[30px] place-items-center rounded-[9px] border border-border bg-card text-slate-600 transition outline-none focus-visible:anel-foco disabled:opacity-60 dark:text-slate-300';
+const MARK = 'grid size-[30px] place-items-center rounded-[9px] border border-border bg-card text-slate-600 transition outline-none focus-visible:anel-foco aria-disabled:opacity-60 aria-disabled:cursor-default dark:text-slate-300';
 
 function stateOf(row, now, next) {
   if (row.outcome === 'attended') return 'ok';
@@ -68,10 +68,10 @@ export function AgendaHoje({ rows, now, savingId, onMark }) {
           } else {
             acao = (
               <span className="flex gap-1">
-                <button type="button" disabled={saving} aria-label={`Compareceu: ${row.name || 'sem nome'}`} title="Compareceu" onClick={() => onMark(row, 'attended')} className={cn(MARK, 'hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-300')}>
+                <button type="button" aria-disabled={saving || undefined} aria-label={`Compareceu: ${row.name || 'sem nome'}`} title="Compareceu" onClick={() => { if (!saving) onMark(row, 'attended'); }} className={cn(MARK, 'hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-300')}>
                   <Check size={14} aria-hidden="true" />
                 </button>
-                <button type="button" disabled={saving} aria-label={`Não compareceu: ${row.name || 'sem nome'}`} title="Não compareceu" onClick={() => onMark(row, 'no_show')} className={cn(MARK, 'hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-300')}>
+                <button type="button" aria-disabled={saving || undefined} aria-label={`Não compareceu: ${row.name || 'sem nome'}`} title="Não compareceu" onClick={() => { if (!saving) onMark(row, 'no_show'); }} className={cn(MARK, 'hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-300')}>
                   <X size={14} aria-hidden="true" />
                 </button>
               </span>

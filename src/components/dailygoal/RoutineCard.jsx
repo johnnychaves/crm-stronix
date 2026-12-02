@@ -43,13 +43,14 @@ function RoutineRow({ row, now, busy, editing, draft, onDraft, onToggle, onUndo,
       </span>
       {/* Botão de alternar: o nome fica fixo e o aria-pressed diz se a tarefa
           conta como feita, o mesmo estado do círculo. */}
+      {/* aria-disabled, e não disabled, enquanto grava: o botão desligado tirava o foco do teclado. */}
       <button
         type="button"
-        disabled={busy}
-        onClick={() => onToggle(row)}
+        aria-disabled={busy || undefined}
+        onClick={() => { if (!busy) onToggle(row); }}
         aria-pressed={done}
         aria-label={`Feita: ${task.title}`}
-        className={cn('relative z-10 grid size-[22px] place-items-center rounded-full border-2 transition disabled:opacity-60', CHECK_TONE[state])}
+        className={cn('relative z-10 grid size-[22px] place-items-center rounded-full border-2 transition aria-disabled:opacity-60', CHECK_TONE[state])}
       >
         {done && <Check size={12} strokeWidth={3.2} />}
       </button>
@@ -77,9 +78,9 @@ function RoutineRow({ row, now, busy, editing, draft, onDraft, onToggle, onUndo,
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => onUndo(row)}
-              className="px-1 text-[11.5px] text-muted-foreground underline underline-offset-2 disabled:opacity-60"
+              aria-disabled={busy || undefined}
+              onClick={() => { if (!busy) onUndo(row); }}
+              className="px-1 text-[11.5px] text-muted-foreground underline underline-offset-2 aria-disabled:opacity-60"
             >
               Desfazer
             </button>

@@ -65,15 +65,17 @@ export function OutcomePopover({
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // Gravando, o gatilho fica com aria-disabled e não abre: com `disabled`, o
+    // Radix devolvia o foco a um botão desligado e ele caía no body.
+    <Popover open={open} onOpenChange={(v) => { if (!(v && saving)) setOpen(v); }}>
       <PopoverTrigger
         type="button"
-        disabled={saving}
+        aria-disabled={saving || undefined}
         // Com o título, o leitor de tela diferencia um botão do outro na lista.
         aria-label={marked ? `${label}. Abrir para corrigir` : (title ? `Marcar desfecho: ${title}` : 'Marcar desfecho')}
         title={tag ? (marked ? label : 'Marcar desfecho') : undefined}
         className={cn(
-          'inline-flex items-center font-semibold whitespace-nowrap transition active:scale-[.98] disabled:opacity-60 disabled:cursor-default',
+          'inline-flex items-center font-semibold whitespace-nowrap transition active:scale-[.98] aria-disabled:opacity-60 aria-disabled:cursor-default',
           'focus:outline-none focus-visible:anel-foco',
           tag && cn('-m-1.5 rounded-md p-1.5 text-[11.5px] underline-offset-2 hover:underline', tagTone),
           !tag && 'gap-1.5 rounded-lg border',

@@ -199,7 +199,8 @@ export const isLeadResolvedToday = (lead, todayStart) => {
   // snapshot) — getSafeDateOrNull cobre Timestamp/Date/null sem o bug do
   // `instanceof Date` (que dava sempre false p/ Timestamp).
   const conv = getSafeDateOrNull(lead.convertedAt);
-  if (lead.status === 'Venda' && conv && conv >= todayStart) return true;
+  // A etapa com outro nome que matricula ("Matriculado") também resolve o dia.
+  if (isConvertedStatusName(lead.status) && conv && conv >= todayStart) return true;
   const lost = getSafeDateOrNull(lead.lostAt);
   if (lead.status === 'Perda' && lost && lost >= todayStart) return true;
   return false;
