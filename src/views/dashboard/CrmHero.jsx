@@ -19,7 +19,8 @@ import { DashHelpTip } from './DashPrimitives.jsx';
 
 export const SAFRA_HELP = 'Safra é a turma de leads cadastrados no mês, acompanhada até hoje. Cada passo é cumulativo e sobre a mesma turma, então a conta nunca passa de 100%. Um lead que agendou, faltou e matriculou depois conta em agendou e em matriculou, não em compareceu.';
 
-function Step({ name, count, width, hint }) {
+// Matrícula sai em verde, como no resto dos painéis; os outros passos, em azul.
+function Step({ name, count, width, hint, green = false }) {
   return (
     <>
       <div className="grid grid-cols-[104px_minmax(0,1fr)_44px] items-center gap-3.5 py-2 sm:grid-cols-[128px_minmax(0,1fr)_56px]">
@@ -28,7 +29,7 @@ function Step({ name, count, width, hint }) {
           tip={`${name}: ${fmtNum(count)} (${width}% da safra)`}
           className="block h-[30px] rounded-[9px] bg-white/10"
         >
-          <i className="block h-full min-w-[4px] rounded-[9px] bg-gradient-to-r from-[#4F74FF] to-[#7FA0FF]" style={{ width: `${Math.max(width, 2)}%` }} />
+          <i className={cn('block h-full min-w-[4px] rounded-[9px] bg-gradient-to-r', green ? 'from-[#10B981] to-[#34D399]' : 'from-[#4F74FF] to-[#7FA0FF]')} style={{ width: `${Math.max(width, 2)}%` }} />
         </ChartMark>
         <b className="num text-right font-display text-[20px] font-bold">{fmtNum(count)}</b>
       </div>
@@ -55,7 +56,7 @@ export function CrmHero({ cohort, monthName, delta, cmpName }) {
     { name: 'Cadastraram', count: leads, width: 100, hint: `${pct(cohort.sched, leads)}% dos cadastros agendaram` },
     { name: 'Agendaram', count: cohort.sched, width: pct(cohort.sched, leads), hint: `${pct(cohort.came, cohort.sched) ?? 0}% dos agendados compareceram` },
     { name: 'Compareceram', count: cohort.came, width: pct(cohort.came, leads), hint: `${pct(cohort.cameEnrolled ?? 0, cohort.came) ?? 0}% de quem veio matriculou` },
-    { name: 'Matricularam', count: cohort.enrolled, width: pct(cohort.enrolled, leads), hint: null }
+    { name: 'Matricularam', count: cohort.enrolled, width: pct(cohort.enrolled, leads), hint: null, green: true }
   ] : [];
 
   return (

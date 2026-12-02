@@ -155,7 +155,8 @@ function TrendChart({ points, running }) {
   const min = Math.min(...vals);
   const max = Math.max(...vals);
   const step = NICE.find((s) => (max - min) / s <= 4) || 10000;
-  const lo = Math.floor(min / step) * step - (min % step === 0 ? step : 0);
+  // A base nunca é negativa: com tudo zerado, o eixo começa em 0, e não em -1.
+  const lo = Math.max(0, Math.floor(min / step) * step - (min % step === 0 ? step : 0));
   const hi = Math.ceil(max / step) * step + (max % step === 0 ? step : 0);
   const y = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
   const x = (i) => L + (i * (R - L)) / Math.max(points.length - 1, 1);
@@ -177,7 +178,7 @@ function TrendChart({ points, running }) {
       {grid.map((g) => (
         <g key={g}>
           <line x1={L} x2={R} y1={y(g)} y2={y(g)} className="stroke-slate-100 dark:stroke-white/[0.07]" />
-          <text x={L - 8} y={y(g) + 4} textAnchor="end" className="fill-slate-400 text-[10.5px] dark:fill-slate-500">{fmtNum(g)}</text>
+          <text x={L - 8} y={y(g) + 4} textAnchor="end" className="fill-slate-500 text-[10.5px] dark:fill-slate-400">{fmtNum(g)}</text>
         </g>
       ))}
       <path d={`${path(pts)} L${last[0].toFixed(1)} ${B} L${pts[0][0].toFixed(1)} ${B} Z`} fill="url(#op-base-area)" />
@@ -191,13 +192,13 @@ function TrendChart({ points, running }) {
           <g key={p.key}>
             <circle
               cx={pts[i][0]} cy={pts[i][1]} r={isLast ? 6 : 4} strokeWidth="2.5"
-              className={isLast ? 'fill-brand-600 stroke-card dark:fill-brand-400' : 'fill-card stroke-brand-600 dark:stroke-brand-400'}
+              className={isLast ? 'fill-brand-600 stroke-card dark:fill-brand-400 dark:stroke-page' : 'fill-card stroke-brand-600 dark:fill-page dark:stroke-brand-400'}
             >
               <title>{`${shortOf(p.key)}: ${fmtNum(p.value)} clientes ativos${isLast && running ? ' hoje' : ' no fim do mês'}`}</title>
             </circle>
             <text
               x={isLast ? pts[i][0] + 10 : pts[i][0]} y={B + 18} textAnchor={isLast ? 'end' : 'middle'}
-              className={cn('text-[11.5px]', isLast ? 'fill-foreground font-bold' : 'fill-slate-400 dark:fill-slate-500')}
+              className={cn('text-[11.5px]', isLast ? 'fill-foreground font-bold' : 'fill-slate-500 dark:fill-slate-400')}
             >
               {isLast && running ? `${shortOf(p.key)} (hoje)` : shortOf(p.key)}
             </text>
@@ -294,10 +295,12 @@ export function BaseBand({ movement, known, series, running, monthName, person }
 }
 
 // ---------- Quem vence no mês: um quadrado por contrato ----------
+// Além da cor, um desenho por desfecho (listra e anel), para quem não separa
+// verde, âmbar e vermelho. A legenda usa as mesmas classes.
 const OUTCOMES = [
   { key: 'renew', label: 'renovaram', one: 'renovou', cls: 'bg-emerald-500' },
-  { key: 'wont', label: 'não vão renovar', one: 'não vai renovar', cls: 'bg-amber-500' },
-  { key: 'lapsed', label: 'venceram sem renovar', one: 'venceu sem renovar', cls: 'bg-rose-500' },
+  { key: 'wont', label: 'não vão renovar', one: 'não vai renovar', cls: 'bg-[repeating-linear-gradient(135deg,var(--color-amber-500)_0_3px,var(--color-amber-300)_3px_5px)]' },
+  { key: 'lapsed', label: 'venceram sem renovar', one: 'venceu sem renovar', cls: 'bg-rose-500 ring-2 ring-inset ring-rose-900/50' },
   { key: 'pending', label: 'ainda podem renovar', one: 'ainda pode renovar', cls: 'bg-slate-200 dark:bg-white/10' }
 ];
 const WHEN = [

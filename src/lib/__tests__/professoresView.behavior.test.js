@@ -139,7 +139,7 @@ describe('a lista Carreira', () => {
     await render('/acad/carreira');
     const pilula = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Trilha'));
     await click(pilula);
-    const opcao = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent.includes('Estagiário'));
+    const opcao = [...document.body.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.includes('Estagiário'));
     await click(opcao);
     expect(nav.location.search).toBe('?trilha=estagiario');
     expect(nav.type).toBe('REPLACE');
@@ -217,7 +217,7 @@ describe('os consultores na lista (PR 4)', () => {
     await render('/acad/carreira');
     const pilula = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Trilha'));
     await click(pilula);
-    const opcao = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent.startsWith('Consultor'));
+    const opcao = [...document.body.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.startsWith('Consultor'));
     expect(opcao.textContent).toContain('1');
     await click(opcao);
     expect(nav.location.search).toBe('?trilha=consultor');

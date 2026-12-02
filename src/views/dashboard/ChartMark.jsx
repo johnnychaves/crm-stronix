@@ -11,7 +11,7 @@ export function ChartMark({ tip, as: Comp = 'span', className, style, children, 
           tabIndex={0}
           role="img"
           aria-label={tip}
-          className={cn('cursor-help outline-none focus-visible:anel-foco', className)}
+          className={cn('cursor-help outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background', className)}
           style={style}
           {...rest}
         >

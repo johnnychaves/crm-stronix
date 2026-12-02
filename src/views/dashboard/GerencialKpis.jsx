@@ -18,7 +18,7 @@ export const CASH_WARNING = 'Valor de contrato vendido, não caixa recebido';
 
 const plural = (n, one, many) => `${fmtNum(n)} ${n === 1 ? one : many}`;
 const LABEL = 'text-[13px] font-medium text-muted-foreground';
-const VALUE = 'num whitespace-nowrap font-display text-[24px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[36px]';
+const VALUE = 'num whitespace-nowrap font-display text-[20px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[36px]';
 
 // Props:
 //   sold    { mix, delta } — o vendido e a contagem saem do mix
@@ -51,6 +51,7 @@ export function SoldHero({ sold, period, curve }) {
               )}
             >
               {delta.none ? delta.text : `${delta.up ? '▲' : '▼'} ${delta.text} sobre ${delta.name}`}
+              {delta.baseline && <span className="sr-only">{`, ${delta.baseline}`}</span>}
             </span>
           )}
           <span className="num text-white/80">{plural(count, 'contrato', 'contratos')}</span>

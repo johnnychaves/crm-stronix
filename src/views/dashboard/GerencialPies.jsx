@@ -49,6 +49,7 @@ export function SalesTypeCard({ mix, discount, clawback }) {
             title={discount?.prevPct != null ? `Mês comparado: ${fmtNum(discount.prevPct)}%` : undefined}
           >
             {`${fmtNum(pct)}%`}
+            {discount?.prevPct != null && <span className="sr-only">{` (mês comparado: ${fmtNum(discount.prevPct)}%)`}</span>}
           </b>
           {' sobre a tabela.'}
         </>

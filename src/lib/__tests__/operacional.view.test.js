@@ -118,7 +118,7 @@ describe('balanço da base', () => {
       steps: { entraram: 24, voltaram: 5, importados: 0, cancelaram: 7, venceram: 9, trancamentos: -2 }
     });
     expect(b.net).toBe(11);
-    expect(b.entries.map((e) => [e.label, e.n])).toEqual([['Matrículas', 24], ['Voltaram', 5]]);
+    expect(b.entries.map((e) => [e.label, e.n])).toEqual([['Novos alunos', 24], ['Voltaram', 5]]);
     expect(b.exits.map((e) => [e.label, e.n])).toEqual([['Cancelaram', 7], ['Venceram sem renovar', 9], ['Trancaram', 2]]);
     expect([b.entered, b.left]).toEqual([29, 18]);
   });

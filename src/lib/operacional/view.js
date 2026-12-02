@@ -85,7 +85,9 @@ export function baseBalance(movement) {
   const s = movement?.steps || {};
   const lock = s.trancamentos || 0;
   const entries = [
-    { key: 'entraram', label: 'Matrículas', n: s.entraram || 0 },
+    // Não é "Matrículas": aqui conta quem começou o primeiro contrato no mês
+    // (pelo início da vigência), e o CRM e o Gerencial contam pela venda.
+    { key: 'entraram', label: 'Novos alunos', n: s.entraram || 0 },
     { key: 'voltaram', label: 'Voltaram', n: s.voltaram || 0 },
     { key: 'importados', label: 'Importados', n: s.importados || 0 },
     { key: 'destrancaram', label: 'Destrancaram', n: lock > 0 ? lock : 0 }

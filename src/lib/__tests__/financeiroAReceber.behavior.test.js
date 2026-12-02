@@ -106,7 +106,7 @@ describe('aba A receber', () => {
   it('o período troca pelo atalho, e o intervalo só aplica quando vale', async () => {
     await montar();
     await clicar(document.body.querySelector('[aria-label="Vence"]'));
-    await clicar([...document.body.querySelectorAll('[role="menuitemradio"]')].find((b) => b.textContent.includes('Este mês')));
+    await clicar([...document.body.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes('Este mês')));
     expect(onPeriodo).toHaveBeenCalledWith('mes');
     await clicar(document.body.querySelector('[aria-label="Vence"]'));
     const [de, ate] = document.body.querySelectorAll('input[type="date"]');

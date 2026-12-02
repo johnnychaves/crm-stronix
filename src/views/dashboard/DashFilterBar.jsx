@@ -41,7 +41,8 @@ export function FilterBar({ title, subline, className, children }) {
 // é o texto pequeno à direita ("em andamento").
 export function OptionList({ options, value, onPick, radio = false, label }) {
   return (
-    <div role={radio ? 'menu' : undefined} aria-label={label}>
+    // Botões comuns, sem papel de menu: o menu promete setas, e aqui anda pelo Tab.
+    <div role="group" aria-label={label}>
       {(options || []).map((o) => {
         const on = o.key === value;
         return (
@@ -49,8 +50,7 @@ export function OptionList({ options, value, onPick, radio = false, label }) {
             {o.ruleBefore && <div className="mx-1.5 my-1 h-px bg-slate-100 dark:bg-white/[0.06]" />}
             <button
               type="button"
-              role={radio ? 'menuitemradio' : undefined}
-              aria-checked={radio ? on : undefined}
+              aria-pressed={radio ? on : undefined}
               aria-current={!radio && on ? 'true' : undefined}
               onClick={() => onPick(o.key)}
               className={cn(

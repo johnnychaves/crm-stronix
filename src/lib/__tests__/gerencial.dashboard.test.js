@@ -9,7 +9,7 @@ import { renderToString } from 'react-dom/server';
 import { TooltipProvider } from '../../components/ui/tooltip.jsx';
 import { normalizeContracts } from '../operacional/base.js';
 import { metricsOf } from '../gerencial/metrics.js';
-import { dashboardProps, ppDelta } from '../gerencial/viewModel.js';
+import { pctDelta, dashboardProps, ppDelta } from '../gerencial/viewModel.js';
 import { GerencialDashboard } from '../../views/dashboard/GerencialDashboard.jsx';
 
 const NOW = new Date(2026, 8, 17, 12, 0);
@@ -183,11 +183,17 @@ describe('comparativo por linha', () => {
     expect(p.sellers.rows[1].delta).toMatchObject({ tone: 'quiet', text: 'novo' });
   });
 
+  it('contagem com base pequena sai em número, e com 10 ou mais em porcentagem', () => {
+    expect(pctDelta(3, 1, { count: true, lowerBetter: true })).toMatchObject({ up: true, tone: 'bad', text: '+2' });
+    expect(pctDelta(15, 10, { count: true })).toMatchObject({ up: true, tone: 'good', text: '50%' });
+    expect(pctDelta(300, 100)).toMatchObject({ text: '200%' });
+  });
+
   it('plano igual, origem sem base e saída que cresce, que é ruim', () => {
     const p = dashboardProps({ cur, cmp, comparing: true });
     expect(p.plans.items[0].delta).toMatchObject({ tone: 'quiet', text: 'igual' });
     expect(p.sources.items[0].delta).toMatchObject({ tone: 'quiet', text: 'novo' });
-    expect(p.exits.items[0].delta).toMatchObject({ up: true, tone: 'bad', text: '75%', baseline: '4 contratos nos mesmos dias de agosto' });
+    expect(p.exits.items[0].delta).toMatchObject({ up: true, tone: 'bad', text: '+3', baseline: '4 contratos nos mesmos dias de agosto' });
   });
 
   it('dois planos com o mesmo nome comparam cada um com o seu, pelo id', () => {
