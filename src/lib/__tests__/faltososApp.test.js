@@ -39,7 +39,8 @@ describe('configuração dos faltosos no App', () => {
 
   it('a configuração só vale para a academia de onde veio, e vai no contexto', () => {
     expect(app).toContain('faltososLido.tenant !== null && faltososLido.tenant === faltososTenant');
-    expect(app).toMatch(/const generalConfigValue = useMemo\(\s*\(\) => \(\{[^}]*\bfaltosos \}\),\s*\[[^\]]*\bfaltosos\]/);
+    // O financeiro (Financeiro C) entrou depois do faltosos no mesmo objeto.
+    expect(app).toMatch(/const generalConfigValue = useMemo\(\s*\(\) => \(\{[^}]*\bfaltosos\b[^}]*\}\),\s*\[[^\]]*\bfaltosos\b[^\]]*\]/);
   });
 });
 
