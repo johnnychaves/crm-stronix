@@ -197,7 +197,7 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), bandeira: 'Visa' } });
     const corpo = funcao('tituloRecebido');
     const gravadas = Object.keys(atualizacoes()[0].data.recebimento);
-    expect(gravadas).toHaveLength(18);
+    expect(gravadas).toHaveLength(19);
     // Bandeira com Pix não passa na regra: a gravação a descarta.
     expect(atualizacoes()[0].data.recebimento.bandeira).toBeNull();
     for (const k of ['bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf']) {
@@ -244,6 +244,20 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       "request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])",
       'request.resource.data.recebimento.acrescimoDispensado.motivo.size() <= 200',
       '(request.resource.data.recebimento.multaCentavos == 0 && request.resource.data.recebimento.jurosCentavos == 0)',
+    ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra confere a taxa da maquininha (Financeiro C, PR 3)', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900), config: { taxas: { Pix: 1 } } });
+    const corpo = funcao('tituloRecebido');
+    const r = atualizacoes()[0].data.recebimento;
+    expect(r.taxaCentavos).toBe(249);
+    expect(chavesDe(corpo, 'hasOnly')).toContain('taxaCentavos');
+    expect(chavesDe(corpo, 'hasAll')).toContain('taxaCentavos');
+    for (const trecho of [
+      'request.resource.data.recebimento.taxaCentavos is int',
+      'request.resource.data.recebimento.taxaCentavos >= 0',
     ]) expect(corpo, trecho).toContain(trecho);
   });
 
