@@ -358,6 +358,14 @@ service cloud.firestore {
           // admin edita a equipe (nome, e-mail, turno, meta), menos a chave, o
           // papel e o professor ligado
           isAdmin(appId)
+          // ou quem tem a permissão mexe num campo só dela, no cadastro de
+          // outra pessoa (perfis de acesso, PR 4b): a meta de prospecção com
+          // cfg.diaadia, a trilha e o nível com carreira.equipe
+          || (request.auth.uid != userId
+              && ((pode(appId, ['cfg.diaadia'])
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dailyVolumeTarget']))
+                || (pode(appId, ['carreira.equipe'])
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trilhaId', 'nivel', 'nivelDesde']))))
           // ou o próprio usuário mexe no próprio doc (vínculo do login, "já li"
           // do sino), sem se autopromover nem trocar a própria trilha e o nível
           || (request.auth.uid == userId
@@ -376,47 +384,52 @@ service cloud.firestore {
 
     match /artifacts/{appId}/public/data/stronix_sources/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.crm']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_statuses/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.crm']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_tags/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.crm']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_loss_reasons/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.crm']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_dores/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.crm']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_funnels/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.crm']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_modalities/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.contratos', 'cfg.diaadia']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_units/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.contratos', 'cfg.diaadia']) && inTenant(appId) && tenantActive(appId);
     }
 
     match /artifacts/{appId}/public/data/stronix_professores/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      // Quem tem a carreira da equipe (PR 4b) troca trilha, nível, foto e link
+      // do NPS de um professor que já existe. Criar e apagar seguem do gestor.
+      allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['trilhaId', 'nivel', 'nivelDesde', 'photoUrl', 'photoPath', 'photoUpdatedAt', 'npsCode', 'npsCodeEm']);
     }
 
     // Ficha da equipe (spec 2026-11-26-cadastro-da-equipe): CPF, RG,
@@ -432,7 +445,7 @@ service cloud.firestore {
     // Mesmo padrão dos demais catálogos: lê quem é do tenant, escreve só admin.
     match /artifacts/{appId}/public/data/stronix_planos/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId);
     }
 
     // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com
@@ -445,7 +458,7 @@ service cloud.firestore {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId);
-      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
@@ -497,12 +510,12 @@ service cloud.firestore {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId);
-      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
         && regraDeComissaoOk(request.resource.data);
-      allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow delete: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
     }
 
@@ -514,9 +527,9 @@ service cloud.firestore {
     // mudada depois). Reabrir acrescenta uma reabertura com o motivo, e a lista
     // nunca encolhe.
     match /artifacts/{appId}/public/data/stronix_comissao_fechamentos/{mes} {
-      allow read: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow read: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
-      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'status', 'regras', 'config', 'fechadoPorId', 'fechadoPorNome', 'fechadoEm', 'reaberturas'])
         && request.resource.data.keys().hasAll(['tenantId', 'mes', 'status', 'regras', 'config', 'fechadoPorId', 'fechadoPorNome', 'fechadoEm', 'reaberturas'])
@@ -545,9 +558,9 @@ service cloud.firestore {
         return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_comissao_fechamentos/$(mes)).data;
       }
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (isAdmin(appId)
+        && (pode(appId, ['cfg.metas'])
           || (!isProfessor(appId) && (resource == null || resource.data.get('authUid', null) == request.auth.uid)));
-      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
@@ -570,13 +583,25 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Qual permissão grava cada documento de configuração (perfis de acesso,
+    // PR 4b). shortcut: 'general' é um documento só com campos de três seções e
+    // a regra não separa campos; separar o documento se isso virar problema.
+    function podeConfig(appId, id) {
+      return isAdmin(appId)
+        || (id == 'general' && pode(appId, ['cfg.contratos', 'cfg.crm', 'cfg.diaadia']))
+        || (id == 'metas' && pode(appId, ['cfg.metas']))
+        || (id == 'financeiro' && pode(appId, ['cfg.contratos']))
+        || (id == 'carreira' && pode(appId, ['carreira.equipe']))
+        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']));
+    }
+
     // Config geral da academia (doc único "general"). O id "comissoes" tem
     // regra própria, logo abaixo, e fica de fora daqui: as regras somam as
     // permissões de todo match que pega o caminho, então sem o `id !=` esta
     // regra deixaria qualquer membro ler e o gestor gravar sem as travas de lá.
     match /artifacts/{appId}/public/data/stronix_config/{id} {
       allow read: if id != 'comissoes' && inTenant(appId) && tenantActive(appId);
-      allow write: if id != 'comissoes' && isAdmin(appId) && inTenant(appId) && tenantActive(appId);
+      allow write: if id != 'comissoes' && podeConfig(appId, id) && inTenant(appId) && tenantActive(appId);
     }
 
     // A configuração das Comissões (spec 2026-11-29-comissoes): quando a venda
@@ -589,7 +614,7 @@ service cloud.firestore {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId);
-      allow create, update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId)
+      allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
@@ -1113,9 +1138,9 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_faltosos/{leadId} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow create: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['faltosos.importar']);
       allow update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (isAdmin(appId) || professorFaltosoOk(appId));
+        && (pode(appId, ['faltosos.importar']) || professorFaltosoOk(appId));
       allow delete: if false;
     }
 
@@ -1124,9 +1149,9 @@ service cloud.firestore {
     // registro traz o nome e o telefone dos alunos que a importação não achou.
     match /artifacts/{appId}/public/data/stronix_importacoes_nextfit/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['faltosos.importar']);
       allow create, update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['faltosos.importar']);
       allow delete: if false;
     }
 
@@ -1135,9 +1160,9 @@ service cloud.firestore {
     // ligar o Presenças, que não traz telefone. Só o gestor lê e grava.
     match /artifacts/{appId}/public/data/stronix_nextfit_alunos/{nomeChave} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['faltosos.importar']);
       allow create, update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['faltosos.importar']);
       allow delete: if false;
     }
     // Vínculo entre o código do cliente na Next Fit e o aluno
@@ -1184,9 +1209,9 @@ service cloud.firestore {
     // src/lib/__tests__/npsRules.test.js lê estes blocos.
     match /artifacts/{appId}/public/data/stronix_nps_pesquisas/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
-      allow create: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow create: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && request.resource.data.situacao == 'rascunho';
-      allow update: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (resource.data.situacao == 'rascunho'
           || (request.resource.data.situacao == 'encerrada'
             && request.resource.data.perguntas == resource.data.perguntas
@@ -1194,7 +1219,7 @@ service cloud.firestore {
             && request.resource.data.inicio == resource.data.inicio
             && request.resource.data.fim == resource.data.fim
             && request.resource.data.ciclo == resource.data.ciclo));
-      allow delete: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow delete: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && resource.data.situacao == 'rascunho';
     }
 
@@ -1202,7 +1227,7 @@ service cloud.firestore {
     // gestor lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
     // Admin SDK, que passa por cima destas regras.
     match /artifacts/{appId}/public/data/stronix_nps_respostas/{id} {
-      allow read: if isAdmin(appId) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow read: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow write: if false;
     }
 
@@ -1211,7 +1236,7 @@ service cloud.firestore {
     // por isso a tela dele consulta com where('professorId', '==', ...).
     match /artifacts/{appId}/public/data/stronix_nps_totais/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (isAdmin(appId)
+        && (pode(appId, ['carreira.equipe'])
           || (isProfessor(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
       allow write: if false;
     }
@@ -1226,7 +1251,7 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_presencas/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow create, update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && isAdmin(appId);
+        && pode(appId, ['faltosos.importar']);
       allow delete: if false;
     }
 

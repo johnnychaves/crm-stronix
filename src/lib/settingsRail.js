@@ -11,6 +11,9 @@
 
 import { SCREENS } from './routes.js';
 import { MODULES, hasModule } from './modules.js';
+import { ACTIONS, can, isGestor } from './acesso.js';
+
+const P = ACTIONS;
 
 // Grupos do trilho, na ordem da tela, no desenho do mockup A (17/10/2026). O
 // `id` do grupo é a chave do resumo (railSummaries) e do ícone. `soAssumida`
@@ -20,47 +23,47 @@ import { MODULES, hasModule } from './modules.js';
 // SETTINGS_RAIL_IDS, porque o contrato "todo destino é uma seção da tabela de
 // endereços" não vale para ele.
 export const SETTINGS_RAIL_GROUPS = Object.freeze([
-  { id: 'overview', label: null, items: [{ id: 'overview', label: 'Visão geral' }] },
+  { id: 'overview', label: null, items: [{ id: 'overview', label: 'Visão geral', perm: null }] },
   {
     id: 'academia',
     label: 'Academia',
     items: [
-      { id: 'profile', label: 'Perfil da academia' },
-      { id: 'billing', label: 'Plano & faturas' },
+      { id: 'profile', label: 'Perfil da academia', perm: null },
+      { id: 'billing', label: 'Plano & faturas', perm: null },
     ],
   },
   {
     id: 'equipe',
     label: 'Equipe',
     items: [
-      { id: 'team', label: 'Equipe & acessos' },
+      { id: 'team', label: 'Equipe & acessos', perm: null },
     ],
   },
   {
     id: 'dia',
     label: 'Dia a dia',
     items: [
-      { id: 'pace', label: 'Metas & ritmo' },
-      { id: 'sched', label: 'Agendamento' },
-      { id: 'rotinas', label: 'Rotinas', screen: 'rotinas' },
+      { id: 'pace', label: 'Metas & ritmo', perm: [P.CFG_DIAADIA, P.FALTOSOS_IMPORTAR] },
+      { id: 'sched', label: 'Agendamento', perm: P.CFG_DIAADIA },
+      { id: 'rotinas', label: 'Rotinas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
     ],
   },
   {
     id: 'funil',
     label: 'Funil',
     items: [
-      { id: 'funnels', label: 'Funis & etapas' },
-      { id: 'catalogs', label: 'Catálogos' },
+      { id: 'funnels', label: 'Funis & etapas', perm: P.CFG_CRM },
+      { id: 'catalogs', label: 'Catálogos', perm: P.CFG_CRM },
     ],
   },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap' }] },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: null }] },
   {
     id: 'base',
     label: 'Manutenção da base',
     items: [
-      { id: 'transfer', label: 'Migrar leads' },
-      { id: 'referral-owners', label: 'Indicações sem dono' },
-      { id: 'import', label: 'Importar clientes', soAssumida: true },
+      { id: 'transfer', label: 'Migrar leads', perm: P.CFG_MANUTENCAO },
+      { id: 'referral-owners', label: 'Indicações sem dono', perm: P.CFG_MANUTENCAO },
+      { id: 'import', label: 'Importar clientes', soAssumida: true, perm: P.CFG_MANUTENCAO },
     ],
   },
 ]);
@@ -71,54 +74,54 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
 // porque também é do módulo. Os ids dos catálogos são as chaves de CATALOGS da
 // CatalogsSection. `novoAte` é o último dia do selo Novo (isNewFeatureOn).
 export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
-  { id: 'academia', label: 'Academia', items: [{ id: 'profile', label: 'Perfil da academia' }] },
+  { id: 'academia', label: 'Academia', items: [{ id: 'profile', label: 'Perfil da academia', perm: null }] },
   {
     id: 'equipe',
     label: 'Equipe',
     items: [
-      { id: 'team', label: 'Equipe & acessos' },
-      { id: 'carreira', label: 'Plano de carreira' },
-      { id: 'perfis', label: 'Perfis de acesso', novoAte: '2027-01-01' },
+      { id: 'team', label: 'Equipe & acessos', perm: null },
+      { id: 'carreira', label: 'Plano de carreira', perm: P.CARREIRA_EQUIPE },
+      { id: 'perfis', label: 'Perfis de acesso', novoAte: '2027-01-01', perm: null },
     ],
   },
   {
     id: 'adm',
     label: 'Administrativo',
     items: [
-      { id: 'contratos', label: 'Contratos', novoAte: '2026-12-28' },
-      { id: 'modalidades', label: 'Modalidades e unidades' },
-      { id: 'metas', label: 'Metas da academia' },
-      { id: 'comissoes', label: 'Comissões' },
-      { id: 'financeiro', label: 'Financeiro' },
+      { id: 'contratos', label: 'Contratos', novoAte: '2026-12-28', perm: P.CFG_CONTRATOS },
+      { id: 'modalidades', label: 'Modalidades e unidades', perm: P.CFG_CONTRATOS },
+      { id: 'metas', label: 'Metas da academia', perm: P.CFG_METAS },
+      { id: 'comissoes', label: 'Comissões', perm: P.CFG_METAS },
+      { id: 'financeiro', label: 'Financeiro', perm: P.CFG_CONTRATOS },
     ],
   },
   {
     id: 'crm',
     label: 'CRM',
     items: [
-      { id: 'funnels', label: 'Funis & etapas' },
-      { id: 'tags', label: 'Etiquetas' },
-      { id: 'sources', label: 'Origens' },
-      { id: 'loss', label: 'Motivos de perda' },
-      { id: 'dores', label: 'Dores' },
+      { id: 'funnels', label: 'Funis & etapas', perm: P.CFG_CRM },
+      { id: 'tags', label: 'Etiquetas', perm: P.CFG_CRM },
+      { id: 'sources', label: 'Origens', perm: P.CFG_CRM },
+      { id: 'loss', label: 'Motivos de perda', perm: P.CFG_CRM },
+      { id: 'dores', label: 'Dores', perm: P.CFG_CRM },
     ],
   },
   {
     id: 'dia',
     label: 'Dia a dia',
     items: [
-      { id: 'pace', label: 'Metas & ritmo' },
-      { id: 'rotinas', label: 'Rotinas', screen: 'rotinas' },
+      { id: 'pace', label: 'Metas & ritmo', perm: [P.CFG_DIAADIA, P.FALTOSOS_IMPORTAR] },
+      { id: 'rotinas', label: 'Rotinas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
     ],
   },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap' }, { id: 'catraca', label: 'Catraca' }] },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: null }, { id: 'catraca', label: 'Catraca', perm: null }] },
   {
     id: 'base',
     label: 'Manutenção da base',
     items: [
-      { id: 'transfer', label: 'Migrar leads' },
-      { id: 'referral-owners', label: 'Indicações sem dono' },
-      { id: 'import', label: 'Importar clientes', soAssumida: true },
+      { id: 'transfer', label: 'Migrar leads', perm: P.CFG_MANUTENCAO },
+      { id: 'referral-owners', label: 'Indicações sem dono', perm: P.CFG_MANUTENCAO },
+      { id: 'import', label: 'Importar clientes', soAssumida: true, perm: P.CFG_MANUTENCAO },
     ],
   },
 ]);
@@ -145,17 +148,25 @@ export const SETTINGS_RAIL_IDS = Object.freeze([...new Set(
 export const SETTINGS_DEFAULT_SECTION = SCREENS.settings.subPadrao;
 
 // O item vale nesta sessão: Importar clientes só na sessão assumida do super
-// console (spec 2026-09-03), e o item com `modulo` só com o módulo.
-const itemVale = (item, canImport, modules) => (!item.soAssumida || canImport)
-  && (!item.modulo || hasModule(modules, item.modulo));
+// console (spec 2026-09-03), o item com `modulo` só com o módulo e, com
+// `appUser`, só o item da permissão de quem abre (perfis de acesso, PR 4b:
+// `perm` null é só do gestor). Sem `appUser` vale o trilho do gestor.
+export function itemPermitido(item, appUser) {
+  if (!appUser || isGestor(appUser)) return true;
+  if (!item.perm) return false;
+  return [].concat(item.perm).some((p) => can(appUser, p));
+}
+const itemVale = (item, canImport, modules, appUser) => (!item.soAssumida || canImport)
+  && (!item.modulo || hasModule(modules, item.modulo))
+  && itemPermitido(item, appUser);
 
 // Trilho desta sessão, com os itens que valem. `modules` é a lista da academia
 // (appUser.tenantModules): com o Stronix 2.0 vale a tabela nova.
-export function settingsRailGroups(canImport, modules = []) {
+export function settingsRailGroups(canImport, modules = [], appUser = null) {
   const base = temStronix2(modules) ? SETTINGS_RAIL_GROUPS_2 : SETTINGS_RAIL_GROUPS;
-  if (base.every((g) => g.items.every((it) => itemVale(it, canImport, modules)))) return base;
+  if (base.every((g) => g.items.every((it) => itemVale(it, canImport, modules, appUser)))) return base;
   return base
-    .map((g) => ({ ...g, items: g.items.filter((it) => itemVale(it, canImport, modules)) }))
+    .map((g) => ({ ...g, items: g.items.filter((it) => itemVale(it, canImport, modules, appUser)) }))
     .filter((g) => g.items.length > 0);
 }
 
@@ -166,12 +177,15 @@ export function settingsRailGroups(canImport, modules = []) {
 // desconhecida cai na tela-mãe. Com o módulo, os endereços antigos (LEGADO_2)
 // abrem a seção nova e o Plano & faturas abre fora do trilho. O endereço não é
 // reescrito: ele se acerta no primeiro clique do trilho.
-export function settingsSection(section, canImport, modules = []) {
+export function settingsSection(section, canImport, modules = [], appUser = null) {
   const dois = temStronix2(modules);
   const pedida = dois ? (LEGADO_2[section] || section) : section;
-  if (dois && FORA_DO_TRILHO_2.includes(pedida)) return pedida;
-  const ok = settingsRailGroups(canImport, modules).some((g) => g.items.some((it) => !it.screen && it.id === pedida));
-  return ok ? pedida : SETTINGS_DEFAULT_SECTION;
+  const gestor = !appUser || isGestor(appUser);
+  if (dois && gestor && FORA_DO_TRILHO_2.includes(pedida)) return pedida;
+  const secoes = settingsRailGroups(canImport, modules, appUser).flatMap((g) => g.items.filter((it) => !it.screen).map((it) => it.id));
+  if (secoes.includes(pedida)) return pedida;
+  // Quem não é gestor cai na primeira seção que pode abrir.
+  return gestor || secoes.includes(SETTINGS_DEFAULT_SECTION) ? SETTINGS_DEFAULT_SECTION : (secoes[0] ?? SETTINGS_DEFAULT_SECTION);
 }
 
 // Busca do trilho aberto: pelo nome do item ou do grupo (o grupo achado traz

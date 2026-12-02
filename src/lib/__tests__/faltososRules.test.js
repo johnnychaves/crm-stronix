@@ -85,7 +85,7 @@ describe.each([...DE_TODOS, ...DO_GESTOR])('%s', (colecao) => {
     for (const op of ['create', 'update']) {
       // O update de stronix_faltosos também é do professor do aluno (professorFaltosoOk).
       const ultimo = colecao === 'stronix_faltosos' && op === 'update'
-        ? '(isAdmin(appId) || professorFaltosoOk(appId))' : 'isAdmin(appId)';
+        ? "(pode(appId, ['faltosos.importar']) || professorFaltosoOk(appId))" : "pode(appId, ['faltosos.importar'])";
       expect(termosDoE(regraDe(blocoDe(colecao), op)), `${colecao}: ${op}`)
         .toEqual(['inTenant(appId)', 'tenantActive(appId)', MODULO, ultimo]);
     }
@@ -106,7 +106,7 @@ describe.each(DE_TODOS)('%s: leitura', (colecao) => {
 describe.each(DO_GESTOR)('%s: leitura', (colecao) => {
   it('só o gestor lê, na academia ativa e com o módulo ligado', () => {
     expect(termosDoE(regraDe(blocoDe(colecao), 'read')))
-      .toEqual(['inTenant(appId)', 'tenantActive(appId)', MODULO, 'isAdmin(appId)']);
+      .toEqual(['inTenant(appId)', 'tenantActive(appId)', MODULO, "pode(appId, ['faltosos.importar'])"]);
   });
 });
 
@@ -116,7 +116,7 @@ describe('stronix_config, onde mora stronix_config/faltosos', () => {
   it('todo membro lê e só o gestor grava, como antes do módulo', () => {
     const config = blocoDe('stronix_config');
     expect(regraDe(config, 'read').trim()).toBe("if id != 'comissoes' && inTenant(appId) && tenantActive(appId);");
-    expect(termosDoE(regraDe(config, 'write'))).toEqual(["id != 'comissoes'", 'isAdmin(appId)', 'inTenant(appId)', 'tenantActive(appId)']);
+    expect(termosDoE(regraDe(config, 'write'))).toEqual(["id != 'comissoes'", 'podeConfig(appId, id)', 'inTenant(appId)', 'tenantActive(appId)']);
   });
 });
 

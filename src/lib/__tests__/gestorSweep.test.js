@@ -12,8 +12,9 @@ const SRC = fileURLToPath(new URL('../..', import.meta.url));
 
 const PERMITIDOS = {
   'lib/acesso.js': 'define o isGestor e o Gestor que pode tudo',
-  'lib/routes.js': 'Configurações, Perfil da academia e Plano continuam do Gestor',
-  'App.jsx': 'configuração inicial, bloqueio da academia, Plano, Perfil, Configurações e avisos da academia',
+  'lib/routes.js': 'Perfil da academia e Plano continuam do Gestor',
+  'lib/settingsRail.js': 'o Gestor vê o trilho inteiro; Equipe, Conexões e Perfis de acesso são dele',
+  'App.jsx': 'configuração inicial, bloqueio da academia, Plano, Perfil e avisos da academia',
   'lib/kanban.js': 'o Pipeline do Gestor abre na academia; o dos outros, na carteira',
   'lib/notifications.js': 'o Gestor recebe as indicações da academia; os outros, as da carteira',
   'lib/announcements.js': 'novidades com público gestor',

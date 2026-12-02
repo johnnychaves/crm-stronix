@@ -86,7 +86,7 @@ describe('regra de stronix_metas contra o que as Metas gravam', () => {
   });
 
   it('só o gestor grava; quem lê é da academia com o módulo e sem ser professor; ninguém apaga', () => {
-    expect(regraDe('create, update')).toContain('isAdmin(appId)');
+    expect(regraDe('create, update')).toContain("pode(appId, ['cfg.metas'])");
     expect(regraDe('create, update')).toContain("hasModule(appId, 'faltosos')");
     expect(regraDe('read')).toContain("hasModule(appId, 'faltosos')");
     expect(regraDe('read')).toContain('!isProfessor(appId)');

@@ -5,7 +5,7 @@ import { appId, CONFIG_PATH, CONFIG_GENERAL_ID, USERS_PATH } from '../../lib/fir
 import { normalizeRenewalCheckpoints } from '../../lib/leadStatus.js';
 import { normalizeRenewalGraceDays, DEFAULT_RENEWAL_GRACE_DAYS } from '../../lib/renewalGoal.js';
 import { cn } from '../../lib/utils.js';
-import { isGestor, isSeller } from '../../lib/acesso.js';
+import { ACTIONS, can, isGestor, isSeller } from '../../lib/acesso.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
@@ -196,6 +196,9 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
         hint="As regras que decidem o que aparece na Meta Diária e quando um lead vira urgente."
       />
 
+      {/* As regras do dia a dia são do cfg.diaadia; o bloco Faltosos e o de
+          Risco seguem o faltosos.importar (perfis de acesso, PR 4b). */}
+      {can(appUser, ACTIONS.CFG_DIAADIA) && (<>
       <div className="grid gap-3.5 lg:grid-cols-2 items-start">
         <SettingsPanel
           icon={<CalendarDays size={16} />}
@@ -368,6 +371,7 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
           </div>
         </div>
       </SettingsPanel>
+      </>)}
 
       {/* Bloco Faltosos: só aparece para o gestor, com o módulo Professor e
           faltosos ligado e com a configuração dele já lida (FaltososPanel). */}
