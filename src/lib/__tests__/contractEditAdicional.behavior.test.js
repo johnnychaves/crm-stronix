@@ -8,6 +8,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { DISCOUNT_REASONS } from '../renewal.js';
 
 vi.mock('../contractsWrites.js', () => ({ commitContractPatch: vi.fn(async () => {}) }));
 const { commitContractPatch } = await import('../contractsWrites.js');
@@ -161,55 +162,68 @@ describe('o Corrigir com adicional', () => {
   });
 });
 
-// As parcelas já geradas (aba Financeiro) não são regeradas pelo Corrigir: o modal só
-// avisa, quando o valor total ou os adicionais mudam e o contrato tem parcela viva.
-describe('o Corrigir avisa das parcelas já geradas', () => {
-  const AVISO = 'As parcelas já geradas continuam com o valor de antes. Ajuste pela aba Financeiro.';
-  const parcela = (extra = {}) => ({ id: 't1', contratoId: 'k1', leadId: 'l1', valorCentavos: 239900, status: 'aberto', vencimento: '2026-11-11', ...extra });
-  const aviso = () => document.body.querySelector('[data-slot="titulos-aviso"]');
+// O Corrigir refaz as parcelas em aberto do Financeiro quando o total muda
+// (Financeiro B): mostra o antes e o depois e grava as parcelas no lote do contrato.
+describe('o Corrigir refaz as parcelas em aberto', () => {
+  const parcela = (id, extra = {}) => ({ id, contratoId: 'k1', leadId: 'l1', valorCentavos: 143940, status: 'aberto', vencimento: `2026-12-1${id.slice(1)}`, rotulo: `${id.slice(1)} de 2`, ordem: Number(id.slice(1)), ...extra });
+  const bloco = () => document.body.querySelector('[data-slot="parcelas-correcao"]');
   const tirar = () => clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+  // O Corrigir pede o motivo quando o preço muda; escolhe o primeiro se ele aparecer.
+  const salvar = async () => {
+    const motivo = botao(DISCOUNT_REASONS[0]);
+    if (motivo) await clicar(motivo);
+    await clicar(botao('Salvar correção'));
+  };
 
-  it('com parcela do contrato e o adicional tirado, o aviso aparece', async () => {
-    await montar({ titulos: [parcela()] });
-    expect(aviso()).toBe(null);
+  it('sem mudar o total, o bloco não aparece', async () => {
+    await montar({ titulos: [parcela('t1'), parcela('t2')] });
+    expect(bloco()).toBe(null);
+  });
+
+  it('tirando o adicional, mostra o antes e o depois e grava as parcelas no lote', async () => {
+    await montar({ titulos: [parcela('t1'), parcela('t2')] });
     await tirar();
-    expect(texto(aviso())).toContain(AVISO);
+    // O total cai R$ 118,80: em aberto 287880 - 11880 = 276000, R$ 1.380,00 cada.
+    expect(texto(bloco())).toContain('R$ 1.439,40');
+    expect(texto(bloco())).toContain('R$ 1.380,00');
+    await salvar();
+    const g = gravado();
+    expect(g.titulosCorrigidos.map((x) => [x.id, x.de, x.para])).toEqual([['t1', 143940, 138000], ['t2', 143940, 138000]]);
+    expect(g.interactionText).toContain('As 2 parcelas em aberto passaram a somar R$ 2.760,00.');
   });
 
-  it('com parcela paga também avisa, e a mudança de valor do plano conta', async () => {
-    await montar({ titulos: [parcela({ status: 'pago' })] });
-    await digitar(campoValor(), '2700');
-    expect(aviso()).not.toBe(null);
+  it('sem parcela em aberto e o total subindo, pede o vencimento e cria a diferença', async () => {
+    await montar({ titulos: [parcela('t1', { status: 'pago' })] });
+    // Plano de R$ 2.760 para R$ 2.880: o total sobe R$ 120,00.
+    await digitar(campoValor(), '2.880,00');
+    expect(texto(bloco())).toContain('Nova');
+    const venc = document.body.querySelector('input[aria-label="Vencimento da parcela nova"]');
+    expect(venc.value).toBe('2026-11-30');
+    await salvar();
+    expect(gravado().tituloNovo).toEqual({ contratoId: 'k1', leadId: 'l1', valorCentavos: 12000, ordem: 2, vencimento: '2026-11-30' });
   });
 
-  it('o preço do adicional trocado conta como mudança', async () => {
-    await montar({ titulos: [parcela()] });
-    await digitar(campoAdicional(), '5');
-    expect(aviso()).not.toBe(null);
-  });
-
-  it('sem mudar o valor nem os adicionais, não avisa (correção só de data)', async () => {
-    await montar({ titulos: [parcela()] });
-    const data = document.body.querySelector('input[type="date"]');
-    await digitar(data, '2026-10-12');
-    expect(aviso()).toBe(null);
-  });
-
-  it('sem parcela viva do contrato, não avisa', async () => {
-    await montar({ titulos: [parcela({ status: 'cancelado' }), parcela({ id: 't2', contratoId: 'outro' })] });
+  it('o total caindo mais que o aberto cancela as em aberto e avisa o pago a mais', async () => {
+    await montar({ titulos: [parcela('t1', { status: 'pago', valorCentavos: 280000 }), parcela('t2', { valorCentavos: 7880 })] });
     await tirar();
-    expect(aviso()).toBe(null);
+    // Em aberto R$ 78,80, o total cai R$ 118,80: sobra -R$ 40,00.
+    expect(texto(bloco())).toContain('Cancelada');
+    expect(texto(bloco())).toContain('O cliente já pagou R$ 40,00 a mais que o novo total. A devolução é feita por fora.');
+    await salvar();
+    expect(gravado().titulosCanceladosPorCorrecao).toEqual(['t2']);
   });
 
-  it('sem a lista de títulos, ou sem o módulo, não avisa', async () => {
-    await montar({ titulos: null });
+  it('sem o módulo, nada de parcelas', async () => {
+    await montar({ titulos: [parcela('t1')], user: { ...appUser, tenantModules: [] }, contract: { ...contrato, adicionais: undefined, value: 2760, listValue: 2760 } });
+    await digitar(campoValor(), '2.880,00');
+    expect(bloco()).toBe(null);
+  });
+
+  it('a regra recusando o lote vira o aviso das parcelas que mudaram', async () => {
+    commitContractPatch.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'permission-denied' }));
+    await montar({ titulos: [parcela('t1'), parcela('t2')] });
     await tirar();
-    expect(aviso()).toBe(null);
-    await act(async () => { root?.unmount(); });
-    document.body.innerHTML = '';
-    const simples = { ...contrato, adicionais: undefined, value: 2760, listValue: 2760 };
-    await montar({ titulos: [parcela()], user: { ...appUser, tenantModules: [] }, contract: simples });
-    await digitar(campoValor(), '2700');
-    expect(aviso()).toBe(null);
+    await salvar();
+    expect(toast.error).toHaveBeenCalledWith('As parcelas mudaram. Feche e abra de novo.');
   });
 });
