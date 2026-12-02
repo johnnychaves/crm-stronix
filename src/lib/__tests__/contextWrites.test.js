@@ -13,10 +13,11 @@ vi.mock('firebase/firestore', () => ({
   arrayRemove: vi.fn((...v) => ({ remove: v })),
 }));
 vi.mock('../firebase.js', () => ({ appId: 'acad', LEADS_PATH: 'leads' }));
-vi.mock('../interactions.js', () => ({ logInteraction: vi.fn(async () => {}) }));
+vi.mock('../interactions.js', () => ({ logInteractions: vi.fn(async () => []) }));
+vi.mock('../financeiro/titulosWrites.js', () => ({ parcelasParaTrocarDono: vi.fn(async () => []) }));
 
 const { updateDoc } = await import('firebase/firestore');
-const { logInteraction } = await import('../interactions.js');
+const { logInteractions: logInteraction } = await import('../interactions.js');
 const { saveContextField } = await import('../contextWrites.js');
 
 const appUser = { id: 'u9', name: 'Carla Gestora', authUid: 'auth-9' };
@@ -45,7 +46,7 @@ describe('saveContextField', () => {
     expect(r.change).toMatchObject({ fromName: 'Ana Souza', toName: 'Bruno Lima' });
     expect(updateDoc).not.toHaveBeenCalled();
     expect(logInteraction).toHaveBeenCalledTimes(1);
-    const [, leadArg, user, interacao, patch] = logInteraction.mock.calls[0];
+    const [, leadArg, user, [interacao], patch] = logInteraction.mock.calls[0];
     // A interação grava o dono do lead do dia do fato (o de antes da troca),
     // e não o novo: o logInteraction lê o dono do lead que recebe.
     expect(leadArg).toEqual(lead);
@@ -111,6 +112,6 @@ describe('saveContextField relê o lead antes de trocar o dono', () => {
   it('a nota diz o dono de agora, e não o da abertura', async () => {
     servidor.lead = { ...lead, consultantId: 'u2', consultantName: 'Bruno Lima' };
     await saveContextField({ ...base, field: 'consultantId', value: 'u1' });
-    expect(logInteraction.mock.calls[0][3].text).toBe('Responsável alterado de [Bruno Lima] para [Ana Souza].');
+    expect(logInteraction.mock.calls[0][3][0].text).toBe('Responsável alterado de [Bruno Lima] para [Ana Souza].');
   });
 });

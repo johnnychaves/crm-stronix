@@ -13,6 +13,7 @@
 // meta batida mostra o nível. O prêmio da equipe (spec
 // 2026-11-29-premio-da-equipe) é o terceiro tipo de regra, e a gaveta simula a
 // divisão com o que cada um fez no mês de agora.
+import { donoFiltro } from '../../../lib/acesso.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Info, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
@@ -211,7 +212,7 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
   // medido na hora, com os títulos pagos só com a gaveta aberta.
   const { contratos } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
-  const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && gaveta != null });
+  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && gaveta != null });
   const simular = useCallback(
     (tipo, planoId) => medirMetas({ metas: [{ id: 'simulacao', tipo, planoId, alvo: 1, divisao: [] }], mes, agora, contratos: normalizados, titulos: titulos || [] })[0],
     [mes, agora, normalizados, titulos]

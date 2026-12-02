@@ -107,7 +107,7 @@ describe('receberTitulo', () => {
     const restanteId = pago.recebimento.restanteId;
     expect(m.store.get(T(restanteId))).toEqual({
       tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Restante', ordem: 0, valorCentavos: 9900, vencimento: '2026-10-05',
-      status: 'aberto', restanteDe: 't1', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
+      status: 'aberto', restanteDe: 't1', donoAuthUid: 'u1', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
     });
     expect(escritasEm('stronix_interactions')[0].data.text).toBe('Entrada recebida: R$ 150,00 no Pix. Ficou um restante de R$ 99,00, vencendo em 05/10/2026.');
   });
@@ -161,7 +161,7 @@ describe('receberTitulos', () => {
     expect(parcial.recebimento).toMatchObject({ valorCentavos: 10000 });
     expect(m.store.get(T(parcial.recebimento.restanteId))).toEqual({
       tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Restante', ordem: 1, valorCentavos: 10000, vencimento: '2026-11-05',
-      status: 'aberto', restanteDe: 't2', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
+      status: 'aberto', restanteDe: 't2', donoAuthUid: 'u1', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
     });
     expect(escritasEm('stronix_interactions')[1].data.text).toContain('Ficou um restante de R$ 100,00, vencendo em 05/11/2026.');
   });
@@ -575,7 +575,7 @@ describe('renegociar', () => {
     expect(r).toEqual({ renegociacaoId: 'novo1', ids: ['novo2', 'novo3', 'novo4'] });
     expect(m.store.get(T('novo2'))).toEqual({
       tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Renegociação 1 de 3', ordem: 8, valorCentavos: 15000, vencimento: '2026-12-05',
-      status: 'aberto', renegociacaoId: 'novo1', renegociadoDe: ['t1', 't2'], criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
+      status: 'aberto', renegociacaoId: 'novo1', renegociadoDe: ['t1', 't2'], donoAuthUid: 'u1', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR',
     });
     expect(m.store.get(T('novo3'))).toMatchObject({ ordem: 9, vencimento: '2027-01-05', rotulo: 'Renegociação 2 de 3' });
     expect(m.store.get(T('novo4'))).toMatchObject({ ordem: 10, vencimento: '2027-02-05', rotulo: 'Renegociação 3 de 3' });
@@ -638,7 +638,7 @@ describe('lancarCobranca', () => {
     const r = await lancarCobranca({ db: {}, lead, appUser, contratoId: null, descricao: ' Reavaliação física ', rotulo: 'ignorado', valorCentavos: 6900, vencimento: '2026-12-01' });
     const gravado = {
       tenantId: 'acad', leadId: 'l1', contratoId: null, rotulo: 'Avulsa', ordem: 1, valorCentavos: 6900, vencimento: '2026-12-01',
-      status: 'aberto', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR', descricao: 'Reavaliação física',
+      status: 'aberto', donoAuthUid: 'u1', criadoPorId: 'c1', criadoPorNome: 'Bia', criadoEm: 'SERVIDOR', descricao: 'Reavaliação física',
       origem: 'cobranca',
     };
     expect(r).toEqual({ id: 'novo1', titulo: { id: 'novo1', ...gravado } });

@@ -131,11 +131,12 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
     const so = lista('hasOnly');
     const todas = lista('hasAll');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...todas, 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'].sort());
+    // donoAuthUid é opcional na regra (o app de antes do PR 5a não o grava), mas o app de agora sempre grava.
+    expect([...so].sort()).toEqual([...todas, 'donoAuthUid', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'].sort());
     const gravados = titulosGravados();
     expect(gravados).toHaveLength(3);
     for (const w of gravados) {
-      expect(Object.keys(w.data).sort()).toEqual([...todas].sort());
+      expect(Object.keys(w.data).sort()).toEqual([...todas, 'donoAuthUid'].sort());
       expect(w.data).toMatchObject({ tenantId: 'acad', leadId: 'l1', contratoId: contractId, status: 'aberto', criadoEm: 'SERVIDOR', criadoPorId: 'c1', criadoPorNome: 'Bia' });
       expect(Number.isInteger(w.data.valorCentavos) && w.data.valorCentavos > 0).toBe(true);
       expect(Number.isInteger(w.data.ordem)).toBe(true);
@@ -694,5 +695,13 @@ describe('regra de stronix_titulos contra o Corrigir do contrato (Financeiro B)'
     await commitContractPatch({ ...base });
     expect(atualizacoes()).toHaveLength(0);
     expect(criados()).toHaveLength(0);
+  });
+});
+
+describe('o dono da parcela (perfis de acesso, PR 5)', () => {
+  it('a parcela nasce com o dono de hoje do lead', () => {
+    const regra = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
+    expect(regra).toContain("request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(request.resource.data.leadId)).data.get('consultantAuthUid', null)");
+    expect(regra).toContain("!('donoAuthUid' in request.resource.data)");
   });
 });

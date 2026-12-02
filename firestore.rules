@@ -91,6 +91,15 @@ service cloud.firestore {
     // perfil de fábrica do consultor tem todas essas); com a cópia, uma das
     // permissões. O cadastro antigo, com id diferente do uid, que a regra não
     // lê, também passa como hoje.
+    // Toda a academia, ou só o que é da pessoa ("Só os dele", perfis de acesso,
+    // PR 5). Sem cópia de perfil, toda a academia, como sempre foi.
+    function alcanceTudo(appId, area) {
+      return isAdmin(appId)
+        || !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_users/$(request.auth.uid))
+        || userDoc(appId).data.get('acesso', null) == null
+        || userDoc(appId).data.acesso.get('alcance', {}).get(area, 'tudo') != 'meu';
+    }
+
     function podePadrao(appId, ps) {
       return !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_users/$(request.auth.uid))
         || userDoc(appId).data.get('acesso', null) == null
@@ -945,14 +954,23 @@ service cloud.firestore {
           && alvo.leadId == request.resource.data.leadId;
       }
 
+      // Com "Só os dele" no Financeiro, só as parcelas da pessoa (perfis de
+      // acesso, PR 5).
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId);
+        && !isProfessor(appId)
+        && (alcanceTudo(appId, 'financeiro') || resource.data.get('donoAuthUid', null) == request.auth.uid);
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'donoAuthUid', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        // O dono da parcela é o dono de hoje do lead (perfis de acesso, PR 5).
+        // Opcional: a aba aberta com o app de antes do PR 5a não grava o campo,
+        // e o script de acerto das parcelas cobre essas.
+        && (!('donoAuthUid' in request.resource.data)
+          || (request.resource.data.leadId is string
+            && request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(request.resource.data.leadId)).data.get('consultantAuthUid', null)))
         && (!('restanteDe' in request.resource.data) || restanteDoRecebimento())
         && (!('descricao' in request.resource.data) || descricaoOk())
         && (request.resource.data.contratoId is string
@@ -992,7 +1010,12 @@ service cloud.firestore {
           || (tituloCancelado()
             && request.resource.data.cancelamento.motivo == 'Contrato cancelado'
             && contratoCancelado()
-            && podePadrao(appId, ['contrato.cancelar'])));
+            && podePadrao(appId, ['contrato.cancelar']))
+          // A troca de dono do lead leva as parcelas junto (perfis de acesso,
+          // PR 5): muda só o donoAuthUid, para o dono de hoje do lead.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['donoAuthUid'])
+            && request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(resource.data.leadId)).data.get('consultantAuthUid', null)
+            && podePadrao(appId, ['lead.responsavel', 'cfg.manutencao'])));
       allow delete: if false;
     }
 

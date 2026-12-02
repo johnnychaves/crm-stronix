@@ -10,11 +10,12 @@ import { collection, deleteField, doc, getDocs, query, runTransaction, serverTim
 import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
-import { ACTIONS, can } from '../acesso.js';
+import { ACTIONS, can, donoFiltro } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
+import { atualizacoesDeDono } from './donoDasParcelas.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
   DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
@@ -181,6 +182,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
           vencimento: vencRestante,
           status: STATUS_TITULO.ABERTO,
           restanteDe: linha.id,
+          donoAuthUid: lead?.consultantAuthUid ?? null,
           // A avulsa vencida avisa quem a criou (criadoPorId), então o restante
           // dela continua com essa pessoa; o do contrato fica com quem recebeu.
           criadoPorId: (atual.contratoId ? appUser?.id : atual.criadoPorId ?? appUser?.id) ?? null,
@@ -361,8 +363,25 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
 // A ordem do próximo título do contrato: a maior ordem mais um. Sai de uma
 // consulta fora da transação (transação no navegador não faz consulta); duas
 // gravações no mesmo instante podem repetir a ordem, que só organiza a tabela.
-async function proximaOrdem(db, contratoId) {
-  const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId)));
+// As parcelas de um lead que precisam trocar de dono para `novoUid` (perfis de
+// acesso, PR 5), para entrar no lote da troca de dono do lead. Devolve [] se a
+// leitura for recusada (sem o Stronix 2.0, ou quem troca tem "Só os dele" no
+// Financeiro): a troca do lead segue, e as parcelas ficam com o dono antigo até
+// o script de acerto ou a próxima troca.
+export async function parcelasParaTrocarDono(db, leadId, novoUid) {
+  try {
+    const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('leadId', '==', leadId)));
+    return atualizacoesDeDono(snap.docs.map((d) => ({ id: d.id, ...d.data() })), novoUid).map((id) => tituloRef(db, id));
+  } catch (err) {
+    console.warn('parcelas-do-lead', err?.code || err);
+    return [];
+  }
+}
+
+// Com "Só os dele" no Financeiro, a consulta pede só as parcelas da pessoa,
+// que é o que a regra deixa ler; as de um contrato são todas do mesmo lead.
+async function proximaOrdem(db, contratoId, dono = null) {
+  const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId), ...(dono ? [where('donoAuthUid', '==', dono)] : [])));
   return snap.docs.reduce((max, d) => Math.max(max, Number(d.data().ordem) || 0), -1) + 1;
 }
 
@@ -381,7 +400,7 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
   const ids = titulos.map((t) => t.id);
   // A regra confere o motivo com matches('Renegociada: .+'), e o "." não pega quebra de linha.
   const m = String(motivo).trim().replace(/\s+/g, ' ');
-  const ordem0 = await proximaOrdem(db, contratoId);
+  const ordem0 = await proximaOrdem(db, contratoId, donoFiltro(appUser, 'financeiro'));
   const renegociacaoId = doc(colecao(db, TITULOS_PATH)).id;
   const parcelas = parcelasDaRenegociacao({ totalCentavos, vezes, primeiroVencimento });
   const novos = parcelas.map(() => doc(colecao(db, TITULOS_PATH)));
@@ -413,6 +432,7 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
         status: STATUS_TITULO.ABERTO,
         renegociacaoId,
         renegociadoDe: ids,
+        donoAuthUid: lead?.consultantAuthUid ?? null,
         criadoPorId: appUser?.id ?? null,
         criadoPorNome: appUser?.name ?? null,
         criadoEm: serverTimestamp(),
@@ -441,7 +461,7 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
 export async function lancarCobranca({ db, lead, appUser, contratoId, descricao, rotulo, valorCentavos, vencimento }) {
   const problema = problemaNovaCobranca({ leadId: lead?.id, contratoId, descricao, rotulo, valorCentavos, vencimento });
   if (problema) throw recusa('invalido', problema);
-  const ordem = contratoId ? await proximaOrdem(db, contratoId) : 1;
+  const ordem = contratoId ? await proximaOrdem(db, contratoId, donoFiltro(appUser, 'financeiro')) : 1;
   const ref = doc(colecao(db, TITULOS_PATH));
   const desc = String(descricao || '').trim();
   const titulo = {
@@ -453,6 +473,7 @@ export async function lancarCobranca({ db, lead, appUser, contratoId, descricao,
     valorCentavos,
     vencimento,
     status: STATUS_TITULO.ABERTO,
+    donoAuthUid: lead?.consultantAuthUid ?? null,
     criadoPorId: appUser?.id ?? null,
     criadoPorNome: appUser?.name ?? null,
     criadoEm: serverTimestamp(),

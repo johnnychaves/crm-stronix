@@ -10,7 +10,7 @@
 //     que mora no App: ler aqui vale lá, e o contrário também.
 import { useMemo } from 'react';
 import { ArrowLeftRight, Cake, Handshake, PlugZap, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
-import { isGestor, isProfessor } from '../../lib/acesso.js';
+import { donoFiltro, isGestor, isProfessor } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { fmtBRL, fmtMoney } from '../../lib/format.js';
 import { getSafeDateOrNull } from '../../lib/dates.js';
@@ -98,7 +98,7 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
   const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita')
     || (consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO);
-  const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && precisaTitulos });
+  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
   const medidas = useMemo(
     () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis }) : []),
     [metas, mes, instante, normalizados, titulos, niveis]

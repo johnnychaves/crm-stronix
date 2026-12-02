@@ -9,16 +9,18 @@ import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
 
-export function useLeadTitulos({ db, leadId, active = true }) {
+// `dono`: com "Só os dele" no Financeiro, só as parcelas da pessoa (perfis de
+// acesso, PR 5), que é o que a regra deixa ler.
+export function useLeadTitulos({ db, leadId, dono = null, active = true }) {
   const [estado, setEstado] = useState({ titulos: null, erro: false });
   useEffect(() => {
     if (!db || !leadId || !active) return undefined;
-    const q = query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), where('leadId', '==', leadId));
+    const q = query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), where('leadId', '==', leadId), ...(dono ? [where('donoAuthUid', '==', dono)] : []));
     return onSnapshot(
       q,
       (snap) => setEstado({ titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })), erro: false }),
       (e) => { console.error('useLeadTitulos', e); setEstado({ titulos: null, erro: true }); }
     );
-  }, [db, leadId, active]);
+  }, [db, leadId, dono, active]);
   return estado;
 }

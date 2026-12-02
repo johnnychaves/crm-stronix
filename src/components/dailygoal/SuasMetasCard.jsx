@@ -5,6 +5,7 @@
 // decide); sem meta para ela, o cartão não aparece. A medida é a mesma da tela
 // Metas da academia (medirMetas). Com níveis (spec 2026-11-29-niveis-de-meta),
 // a parte da pessoa diz o nível batido e o que falta para o próximo.
+import { donoFiltro } from '../../lib/acesso.js';
 import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { monthKeyOf, monthText } from '../../lib/operacional/month.js';
@@ -29,7 +30,7 @@ export function SuasMetasCard({ db, appUser, enabled = true, now }) {
     [metas, niveis, appUser?.id]
   );
   const precisaTitulos = daPessoa.some((m) => m.tipo === 'receita');
-  const titulos = useTitulosPagosDoMes({ db, mes, active: enabled && precisaTitulos });
+  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: enabled && precisaTitulos });
   // Os contratos só são normalizados com meta para a pessoa, e não a cada minuto do relógio.
   const temMeta = daPessoa.length > 0;
   const normalizados = useMemo(() => (temMeta ? normalizeContracts(contratos) : []), [temMeta, contratos]);

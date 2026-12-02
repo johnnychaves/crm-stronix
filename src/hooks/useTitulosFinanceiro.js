@@ -29,15 +29,20 @@ function useAoVivo(db, wheres, active) {
   return estado.chave === chave ? { titulos: estado.titulos, erro: estado.erro } : { titulos: null, erro: false };
 }
 
-export const useTitulosVencidos = ({ db, hoje, active = true }) =>
-  useAoVivo(db, hoje ? [['status', '==', 'aberto'], ['vencimento', '<', hoje]] : null, active);
+// `dono`: o uid de quem tem "Só os dele" no Financeiro (donoFiltro, em
+// acesso.js); com ele, a consulta pede só as parcelas da pessoa, que é o que a
+// regra deixa ler (perfis de acesso, PR 5). Sem ele, a academia inteira.
+const comDono = (dono, wheres) => (wheres && dono ? [['donoAuthUid', '==', dono], ...wheres] : wheres);
 
-export const useTitulosAbertosEntre = ({ db, de, ate, active = true }) =>
-  useAoVivo(db, de && ate ? [['status', '==', 'aberto'], ['vencimento', '>=', de], ['vencimento', '<=', ate]] : null, active);
+export const useTitulosVencidos = ({ db, hoje, dono = null, active = true }) =>
+  useAoVivo(db, comDono(dono, hoje ? [['status', '==', 'aberto'], ['vencimento', '<', hoje]] : null), active);
+
+export const useTitulosAbertosEntre = ({ db, de, ate, dono = null, active = true }) =>
+  useAoVivo(db, comDono(dono, de && ate ? [['status', '==', 'aberto'], ['vencimento', '>=', de], ['vencimento', '<=', ate]] : null), active);
 
 // O título desfeito volta a aberto e perde o recebimento, então sai daqui sozinho.
-export const useTitulosPagosNoDia = ({ db, dia, active = true }) =>
-  useAoVivo(db, dia ? [['recebimento.data', '==', dia]] : null, active);
+export const useTitulosPagosNoDia = ({ db, dia, dono = null, active = true }) =>
+  useAoVivo(db, comDono(dono, dia ? [['recebimento.data', '==', dia]] : null), active);
 
 // A soma e a contagem de tudo o que está em aberto na academia. Relê a cada
 // `versao` (a tela soma 1 a cada gravação), a cada `assinatura` nova (o texto
@@ -45,15 +50,16 @@ export const useTitulosPagosNoDia = ({ db, dia, active = true }) =>
 // e a cada volta do portão. Devolve
 // null enquanto a primeira resposta não chega, { erro: true } na falha e
 // { centavos, qtd } no resto.
-export function useTotaisAReceber({ db, active = true, versao = 0, assinatura = '' }) {
+export function useTotaisAReceber({ db, dono = null, active = true, versao = 0, assinatura = '' }) {
   const [estado, setEstado] = useState(null);
   useEffect(() => {
     if (!db || !active) return undefined;
     let vivo = true;
-    getAggregateFromServer(query(col(db), where('status', '==', 'aberto')), { centavos: sum('valorCentavos'), qtd: count() })
+    const filtros = [...(dono ? [where('donoAuthUid', '==', dono)] : []), where('status', '==', 'aberto')];
+    getAggregateFromServer(query(col(db), ...filtros), { centavos: sum('valorCentavos'), qtd: count() })
       .then((snap) => { if (vivo) setEstado(snap.data()); })
       .catch((e) => { console.error('financeiro: soma do que está em aberto', e); if (vivo) setEstado({ erro: true }); });
     return () => { vivo = false; };
-  }, [db, active, versao, assinatura]);
+  }, [db, dono, active, versao, assinatura]);
   return estado;
 }

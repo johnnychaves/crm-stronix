@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH, TITULOS_PATH } from '../lib/firebase.js';
 import { normalizeLeadDoc } from '../lib/leads.js';
-import { isGestor, isProfessor } from '../lib/acesso.js';
+import { donoFiltro, isGestor, isProfessor } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { hrefFor } from '../lib/routes.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
@@ -33,17 +33,17 @@ import { useNomesDosLeads } from './useNomesDosLeads.js';
 
 const NADA = Object.freeze([]);
 
-function useTitulosVencidos({ db, hoje, active }) {
-  const chave = active ? `${appId}:${hoje}` : null;
+function useTitulosVencidos({ db, hoje, dono, active }) {
+  const chave = active ? `${appId}:${hoje}:${dono || ''}` : null;
   const [lido, setLido] = useState({ chave: null, titulos: NADA });
   useEffect(() => {
     if (!db || !chave) return undefined;
     return onSnapshot(
-      query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), where('status', '==', 'aberto'), where('vencimento', '<', hoje)),
+      query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), ...(dono ? [where('donoAuthUid', '==', dono)] : []), where('status', '==', 'aberto'), where('vencimento', '<', hoje)),
       (snap) => setLido({ chave, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
       (e) => { console.error('useTitulosVencidos', e); setLido({ chave, titulos: NADA }); },
     );
-  }, [db, chave, hoje]);
+  }, [db, chave, hoje, dono]);
   return lido.chave === chave ? lido.titulos : NADA;
 }
 
@@ -101,11 +101,12 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   const hoje = hojeEmBrasilia();
   const mes = hoje.slice(0, 7);
 
-  const vencidos = useTitulosVencidos({ db, hoje, active: ativo });
+  const donoFin = donoFiltro(appUser, 'financeiro');
+  const vencidos = useTitulosVencidos({ db, hoje, dono: donoFin, active: ativo });
   const { metas } = useMetasDoMes({ db, mes, active: ativo });
   const { niveis } = useNiveisDaAcademia({ db, active: ativo });
   const precisaPagos = (metas || []).some((m) => m.tipo === 'receita');
-  const pagos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
+  const pagos = useTitulosPagosDoMes({ db, mes, dono: donoFin, active: ativo && precisaPagos });
   const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
   const doDia = useAniversariantesDoDia({ db, hoje, active: modulo && listenersActive });
   const ehGestor = isGestor(appUser);

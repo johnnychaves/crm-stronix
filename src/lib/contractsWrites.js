@@ -85,6 +85,8 @@ export async function commitContractPatch({
       valorCentavos: tituloNovo.valorCentavos,
       vencimento: tituloNovo.vencimento,
       status: STATUS_TITULO.ABERTO,
+      // O dono de hoje do lead, para o "Só os dele" (perfis de acesso, PR 5).
+      donoAuthUid: lead?.consultantAuthUid ?? null,
       criadoPorId: appUser?.id ?? null,
       criadoPorNome: appUser?.name ?? null,
       criadoEm: serverTimestamp(),
@@ -202,6 +204,8 @@ export async function commitMatricula({
       valorCentavos: t.valorCentavos,
       vencimento: t.vencimento,
       status: 'aberto',
+      // O dono de hoje do lead, para o "Só os dele" (perfis de acesso, PR 5).
+      donoAuthUid: lead?.consultantAuthUid ?? null,
       criadoPorId: appUser?.id ?? null,
       criadoPorNome: appUser?.name ?? null,
       criadoEm: serverTimestamp(),

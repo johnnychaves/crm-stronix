@@ -10,6 +10,8 @@ import { collection, doc, getDocs, query, where, serverTimestamp, writeBatch } f
 import { appId, LEADS_PATH, CONTRACTS_PATH, INTERACTIONS_PATH } from './firebase.js';
 import { normalizeLeadDoc } from './leads.js';
 import { normalizeName, isCandidateValid } from './clientImport.js';
+import { parcelasParaTrocarDono } from './financeiro/titulosWrites.js';
+import { commitOpsInChunks } from './funnels.js';
 
 // Limite do operador `in` (e do array-contains-any) do Firestore.
 const IN_LIMIT = 30;
@@ -136,6 +138,15 @@ export async function runImport({ db, appUser, items, importMeta, onProgress }) 
       await batch.commit();
     } catch (error) {
       return { done, failedFromRow: group[0].rowNumber, error };
+    }
+    // O lead que já existia e ganhou dono leva as parcelas dele (perfis de
+    // acesso, PR 5). Falhar aqui não desfaz a importação: o script de acerto
+    // das parcelas cobre o que ficar para trás.
+    for (const it of group) {
+      const novoUid = it.leadId ? it.leadData?.consultantAuthUid : undefined;
+      if (!novoUid) continue;
+      const parcelas = await parcelasParaTrocarDono(db, it.leadId, novoUid);
+      if (parcelas.length) await commitOpsInChunks(db, parcelas.map((ref) => ({ ref, data: { donoAuthUid: novoUid } }))).catch((err) => console.warn('parcelas-da-importacao', err?.code || err));
     }
     done += group.length;
     if (onProgress) onProgress(done, items.length);

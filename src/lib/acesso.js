@@ -183,6 +183,14 @@ export const PERMS_DE_CONFIG = Object.freeze([
 ]);
 export const podeConfigurar = (user) => isGestor(user) || PERMS_DE_CONFIG.some((p) => can(user, p));
 
+// O uid de quem está logado quando a área está em "Só os dele", senão null: as
+// consultas acrescentam where(<dono>, '==', uid) só quando há uid (perfis de
+// acesso, PR 5).
+export function donoFiltro(user, areaId) {
+  if (alcanceDe(user, areaId) !== 'meu') return null;
+  return user?.authUid || null;
+}
+
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
 // O que impede salvar um perfil, ou '' quando nada impede. A tela e o
