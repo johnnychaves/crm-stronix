@@ -47,10 +47,10 @@ O "Salvar correção" continua sendo um botão só.
 
 ### A gravação
 
-A função nova `corrigirContratoComParcelas`, em `src/lib/financeiro/titulosWrites.js`, roda uma transação com o contrato, o lead, a interação da correção e as parcelas juntos. Ela substitui a chamada ao `commitContractPatch` no Corrigir só quando há parcela para mexer. Sem isso, o Corrigir segue pelo caminho de hoje.
+As parcelas entram no mesmo lote do `commitContractPatch` que o Corrigir já usa, junto com o contrato, o lead e a interação da correção. O lote ganha três parâmetros: `titulosCorrigidos`, `titulosCanceladosPorCorrecao` e `tituloNovo`.
 
-- **Dentro da transação:** a função relê cada título em aberto que a conta usou. Se algum mudou de status ou de valor, ou se surgiu outro título em aberto no contrato, ela recusa com "As parcelas mudaram. Feche e abra de novo.". O título novo de outra pessoa não aparece na releitura por id. Para pegá-lo, a tela passa a lista que leu, e a transação confere a contagem com uma consulta por `contratoId` feita logo antes.
-- **Parcela que muda de valor:** grava `valorCentavos` e acrescenta um item ao fim de `correcoesValor`: `{ de, para, porId, porNome, em }`, com o `em` em texto ISO, porque o Firestore não aceita a hora do servidor dentro de lista.
+- **Parcela que mudou com o Corrigir aberto:** quem recusa é a regra. O item novo de `correcoesValor` leva o `de` lido pela tela, e a lista inteira é a lida mais um item. Se a parcela foi paga, cancelada ou corrigida em outra aba, o `de` ou a lista não batem com o documento, a regra recusa e o lote inteiro falha. A tela diz "As parcelas mudaram. Feche e abra de novo.". Uma parcela nova lançada em outra aba nesse meio-tempo fica de fora da conta, e esse risco é aceito.
+- **Parcela que muda de valor:** grava `valorCentavos` e a lista `correcoesValor`, com um item a mais no fim: `{ de, para, porId, porNome, em }`. O `em` vai em texto ISO, porque o Firestore não aceita a hora do servidor dentro de lista.
 - **Parcela cancelada:** `status: 'cancelado'` e `cancelamento` com o motivo "Contrato corrigido", como o `cancelamentoDoTitulo`.
 - **Parcela nova:** as chaves de sempre do título, com `rotulo: 'Diferença do contrato'` e `descricao: 'Correção do contrato'`.
 - **O contrato:** recebe o `updatedAt: serverTimestamp()` de sempre. A regra usa esse campo para saber que contrato e parcela foram gravados no mesmo lote.
@@ -77,7 +77,7 @@ O `titulosRules.test.js` ganha os dois casos, com as gravações de verdade. A r
 
 ### O script
 
-`scripts/import-titulos-next-fit.js <academia> <arquivo.xlsx> [--apply]`, no molde do `scripts/sync-clientes-next-fit.js`. As credenciais vêm do `.env.local` do checkout principal, pelo `node --env-file`. Sem `--apply` ele só monta o relatório. As regras puras moram em `src/lib/nextFitTitulos.js`, com teste.
+`scripts/import-titulos-next-fit.js <academia> --arquivo=<contas-receber.xlsx> --planos=<plano-next-fit.json> [--apply]`, no molde do `scripts/sync-clientes-next-fit.js`. As credenciais vêm do `.env.local` do checkout principal, pelo `node --env-file`. Sem `--apply` ele só monta o relatório. As regras puras moram em `src/lib/nextFitTitulos.js`, com teste.
 
 O arquivo é o export "Contas a receber" da Next Fit, com uma aba e estas colunas: Cliente, Descrição, Data de emissão, Data de vencimento, Data de recebimento, DDD, Telefone, Valor, Valor recebido, Situação, Consultor e as outras. O cabeçalho é conferido pelo nome das colunas, e o arquivo com outras colunas é recusado. As datas chegam como texto `dd/mm/aaaa`.
 
@@ -96,7 +96,7 @@ O export não traz CPF. O casamento usa o índice e o `matchOne` do `src/lib/nex
 
 ### Onde cada parcela cai
 
-- **No contrato:** quando a descrição é de um plano (por exemplo "Clube + Start (12 meses)") e o cliente tem exatamente um contrato que não foi cancelado com esse plano, comparando o nome sem acento, sem caixa, sem "+" e sem espaços repetidos. A data de emissão não pode ser anterior ao início do contrato menos 30 dias. Rótulo: "Next Fit, venc. MM/AAAA". A `ordem` vem depois da maior do contrato.
+- **No contrato:** quando a descrição da linha está na tabela de planos do acerto de 11/11 (`--planos=<plano-next-fit.json>`, que liga a descrição da Next Fit ao id do plano no Stronilead) e o cliente tem um contrato que não foi cancelado com esse plano. Com mais de um, vale o único cuja vigência contém a data de emissão; sem um único, a linha vira avulsa. Rótulo: "Next Fit, venc. MM/AAAA". A `ordem` vem depois da maior do contrato.
 - **Avulsa:** o resto, que é taxa de matrícula, produtos, "Conta a receber originada de renegociação" e o plano sem contrato único. Fica com `contratoId: null`, `rotulo: 'Avulsa'` e a descrição da Next Fit, cortada em 80 caracteres.
 
 ### O título gravado
