@@ -402,7 +402,13 @@ export const timelineTypeLabel = (i) => {
     case 'presence': return 'Presença';
     case 'conversation': return /^📞|ligaç/i.test(t) ? 'Ligação' : 'WhatsApp';
     case 'note': return i?.pinned ? 'Nota fixa' : 'Nota';
-    case 'appointment': return /aula/i.test(t) ? 'Aula' : 'Agenda';
+    // O tipo sai do começo do texto ("🔔 Mensagem agendada"), nunca da anotação:
+    // "aula" digitado no Obs de uma mensagem virava "Aula". O desfecho não tem
+    // o "agendada" e continua pelo texto.
+    case 'appointment': {
+      const appt = parseAppointment(i);
+      return (appt ? appt.kind === 'class' : /aula/i.test(t)) ? 'Aula' : 'Agenda';
+    }
     default: return 'Sistema';
   }
 };
@@ -446,7 +452,9 @@ export const buildStageTransitions = (statusInteractions, leadCreatedAt = null) 
 // Detecta metadados de agendamento embutidos no texto de uma interaction.
 // O composer atual grava "🔔 {Tipo} agendada (extra) p/ DD/MM, HH:MM. Obs: ..."
 // (ver handleWizardConfirm); legados podem usar "Retorno agendado (...)".
-// Retorna { kind, label, when, location, note, taskOwner } ou null. `location`
+// Retorna { kind, label, when, location, extra, professor, note, taskOwner }
+// ou null. `extra` é o "(...)" que não é unidade (modalidade e aulas da aula
+// experimental), e `professor` o " · <nome>" logo depois dele, na aula. `location`
 // sai do bloco "(...)" só quando traz "Unidade ..." (visita) — nunca é
 // fabricado. `taskOwner` é o nome do " · tarefa de <nome>" que o agendamento
 // grava quando a tarefa do dia ficou com outra pessoa (taskOwnerText, em
@@ -469,11 +477,14 @@ export const parseAppointment = (i) => {
   else if (lower.includes('mensagem')) { kind = 'message'; label = 'Mensagem'; }
   // Local: só o "(Unidade ...)" da visita vira local; o extra de aula
   // (modalidade/qtd) não é endereço, então fica fora do campo location.
-  let location = null;
+  let location = null, extra = null;
   if (extraMatch) {
     const ex = extraMatch[1].trim();
     if (/unidade/i.test(ex)) location = ex;
+    else extra = ex;
   }
+  const professorMatch = kind === 'class' ? t.match(/agendad[ao]\s*\([^)]*\)\s*·\s*([^·]+?)\s+p\//i) : null;
+  const professor = professorMatch ? professorMatch[1].trim() : null;
   let when = null;
   if (dateMatch) {
     const raw = dateMatch[1].trim();
@@ -500,5 +511,5 @@ export const parseAppointment = (i) => {
   const head = noteMatch ? t.slice(0, noteMatch.index) : t;
   const ownerMatch = head.match(/·\s*tarefa de\s+(.+?)\.?\s*$/i);
   const taskOwner = ownerMatch ? ownerMatch[1].trim() : null;
-  return { kind, label, when, location, note, taskOwner };
+  return { kind, label, when, location, extra, professor, note, taskOwner };
 };
