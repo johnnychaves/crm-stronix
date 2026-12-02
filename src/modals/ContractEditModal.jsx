@@ -208,6 +208,11 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulo
       toast.success('Contrato corrigido.');
       onDone && onDone();
     } catch (e) {
+      // A correção que baixa as parcelas em aberto é desconto: só quem tem a permissão (contractsWrites.js).
+      if (e?.code === 'desconto') {
+        toast.error(e.message);
+        return;
+      }
       if (e?.code === 'permission-denied' && mudaAlgo(correcao)) {
         toast.error('As parcelas mudaram. Feche e abra de novo.');
         return;

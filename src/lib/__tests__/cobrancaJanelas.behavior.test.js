@@ -134,9 +134,17 @@ describe('Renegociar', () => {
     expect(campo('Novo total').value).toBe('362,64');
   });
 
+  // Desconto é de quem cancela parcela (o gestor, no perfil de fábrica), desde o review de 02/12/2026.
+  it('quem vende não dá desconto: o rodapé avisa antes de gravar', async () => {
+    await abrir();
+    await escrever(campo('Motivo'), 'Ficou desempregado em novembro');
+    await escrever(campo('Novo total'), '200,00');
+    expect(status()).toBe('Só o gestor dá desconto na renegociação.');
+  });
+
   it('pede o motivo, mostra o desconto e grava', async () => {
     const onDone = vi.fn();
-    await abrir({ onDone });
+    await abrir({ onDone, appUser: { id: 'g1', name: 'Gil', role: 'admin' } });
     expect(status()).toBe('Escreva o motivo.');
     await escrever(campo('Motivo'), 'Ficou desempregado em novembro');
     expect(status()).toBe('');

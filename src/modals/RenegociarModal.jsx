@@ -15,6 +15,7 @@ import { hojeEmBrasilia, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { renegociar } from '../lib/financeiro/titulosWrites.js';
 import { diaCurto } from '../lib/financeiro/telaFinanceiro.js';
 import { cn } from '../lib/utils.js';
+import { ACTIONS, can } from '../lib/acesso.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
 
@@ -45,7 +46,8 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
   const soma = somaDosTitulos(escolhidos);
   const totalTexto = totalDigitado ?? maskReais(String(soma));
   const total = lerReais(totalTexto);
-  const problema = problemaRenegociacao({ titulos: escolhidos, totalCentavos: total, vezes, primeiroVencimento: primeiro, motivo, hoje });
+  // Desconto na renegociação é de quem cancela parcela (o gestor, no perfil de fábrica): o aviso vem antes de gravar.
+  const problema = problemaRenegociacao({ titulos: escolhidos, totalCentavos: total, vezes, primeiroVencimento: primeiro, motivo, hoje, podeDesconto: can(appUser, ACTIONS.FIN_CANCELAR) });
   const desconto = descontoDaRenegociacao(escolhidos, total ?? 0);
   const hint = problema || (desconto > 0 ? `Desconto de ${brl(desconto)} na renegociação.` : '');
 
