@@ -40,10 +40,12 @@ export const useTitulosPagosNoDia = ({ db, dia, active = true }) =>
   useAoVivo(db, dia ? [['recebimento.data', '==', dia]] : null, active);
 
 // A soma e a contagem de tudo o que está em aberto na academia. Relê a cada
-// `versao` (a tela soma 1 a cada gravação) e a cada volta do portão. Devolve
+// `versao` (a tela soma 1 a cada gravação), a cada `assinatura` nova (o texto
+// que muda quando as listas ao vivo mudam, por gravação de outra aba ou pessoa)
+// e a cada volta do portão. Devolve
 // null enquanto a primeira resposta não chega, { erro: true } na falha e
 // { centavos, qtd } no resto.
-export function useTotaisAReceber({ db, active = true, versao = 0 }) {
+export function useTotaisAReceber({ db, active = true, versao = 0, assinatura = '' }) {
   const [estado, setEstado] = useState(null);
   useEffect(() => {
     if (!db || !active) return undefined;
@@ -52,6 +54,6 @@ export function useTotaisAReceber({ db, active = true, versao = 0 }) {
       .then((snap) => { if (vivo) setEstado(snap.data()); })
       .catch((e) => { console.error('financeiro: soma do que está em aberto', e); if (vivo) setEstado({ erro: true }); });
     return () => { vivo = false; };
-  }, [db, active, versao]);
+  }, [db, active, versao, assinatura]);
   return estado;
 }

@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 const { NextContactModal } = await import('../../modals/NextContactModal.jsx');
 
@@ -76,7 +77,7 @@ describe('NextContactModal', () => {
       setter.call(dia, '2026-10-16');
       dia.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(botao('Agendar contato').disabled).toBe(true);
+    expect(desligado(botao('Agendar contato'))).toBe(true);
     expect(document.querySelector('[role="status"]').textContent).toBe('Escolha um dia a partir de amanhã.');
     await clicar('Agendar contato');
     expect(onPick).not.toHaveBeenCalled();

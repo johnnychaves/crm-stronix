@@ -3,7 +3,7 @@
 // data e quem recebeu. O gestor desfaz o recebimento com o motivo: o título
 // volta a aberto, e o restante ainda em aberto é cancelado junto. Com o
 // restante já pago, o desfazer espera o recebimento do restante ser desfeito.
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
@@ -40,6 +40,14 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const motivoId = useId();
+  const enviando = useRef(false);
+  // O Voltar some junto com o campo do motivo: o foco vai ao "Desfazer
+  // recebimento" que abriu o motivo, e não cai no body.
+  const abrirRef = useRef(null);
+  const voltou = useRef(false);
+  useEffect(() => {
+    if (!desfazendo && voltou.current) { voltou.current = false; abrirRef.current?.focus(); }
+  }, [desfazendo]);
 
   const contexto = [contrato?.planName, `${tituloLegivel(titulo?.rotulo)}, vence ${ddmmaaaa(titulo?.vencimento)}`].filter(Boolean).join(' · ');
   const hint = erro
@@ -47,7 +55,8 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     || (desfazendo && !motivo.trim() ? 'Escreva o motivo.' : '');
 
   const confirmar = async () => {
-    if (busy || restantePago || !motivo.trim()) return;
+    if (enviando.current || busy || restantePago || !motivo.trim()) return;
+    enviando.current = true;
     setBusy(true);
     setErro('');
     try {
@@ -57,6 +66,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     } catch (e) {
       if (!e?.code) console.error('Erro ao desfazer o recebimento:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
+      enviando.current = false;
       setBusy(false);
     }
   };
@@ -71,7 +81,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
       hint={hint}
       actions={desfazendo ? (
         <>
-          <PopupButton kind="ghost" onClick={() => { setDesfazendo(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
+          <PopupButton kind="ghost" onClick={() => { voltou.current = true; setDesfazendo(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
           <PopupButton kind="danger" onClick={confirmar} disabled={busy || restantePago || !motivo.trim()}>
             {busy ? 'Desfazendo...' : 'Desfazer recebimento'}
           </PopupButton>
@@ -80,7 +90,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
         <>
           <PopupButton kind="ghost" onClick={onClose}>Fechar</PopupButton>
           {gestor && (
-            <PopupButton kind="danger" onClick={() => setDesfazendo(true)} disabled={restantePago}>Desfazer recebimento</PopupButton>
+            <PopupButton ref={abrirRef} kind="danger" onClick={() => setDesfazendo(true)} disabled={restantePago}>Desfazer recebimento</PopupButton>
           )}
         </>
       )}

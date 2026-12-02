@@ -24,6 +24,8 @@ export const diaValido = (s) => typeof s === 'string' && DIA_RE.test(s) && Numbe
 export const somarDias = (dia, n) => doUtc(utc(dia) + n * DIA_MS);
 export const ddmm = (dia) => (diaValido(dia) ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : '');
 export const ddmmaaaa = (dia) => (diaValido(dia) ? `${ddmm(dia)}/${dia.slice(0, 4)}` : '');
+// dd/mm no ano de hoje, dd/mm/aaaa nos outros ("venceu 10/11" e "venceu 10/11/2025").
+export const diaCurto = (dia, hoje) => (diaValido(dia) && diaValido(hoje) && dia.slice(0, 4) !== hoje.slice(0, 4) ? ddmmaaaa(dia) : ddmm(dia));
 export const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
@@ -134,4 +136,32 @@ export function numerosDaFaixa({ totais, vencidas, periodo, pagosHoje, filtrado,
     { key: 'vencido', label: 'Vencido', ...vencido },
     { key: 'hoje', label: 'Entrou hoje', ...hoje },
   ];
+}
+
+// O texto que muda quando as listas ao vivo mudam (id, situação e valor de cada
+// título), para a soma do servidor ser relida quando outra aba ou pessoa grava.
+// null enquanto alguma lista não chegou.
+export function assinaturaDasListas(...listas) {
+  if (listas.some((l) => l == null)) return null;
+  return listas.map((l) => l.map((t) => `${t.id}:${t.status}:${t.valorCentavos}`).sort().join(',')).join('|');
+}
+
+// As listas longas mostram 50 linhas por vez, e o "Mostrar mais" soma outras 50.
+export const LIMITE_LISTA = 50;
+
+// Os grupos de dia da aba A receber cortados nas primeiras `limite` parcelas,
+// na ordem em que aparecem. O total do dia fica o do dia inteiro. `ocultos` é
+// quantas ficaram de fora.
+export function cortarGrupos(grupos, limite) {
+  let resta = limite;
+  let total = 0;
+  const out = [];
+  for (const g of grupos || []) {
+    total += g.titulos.length;
+    if (resta <= 0) continue;
+    const parte = g.titulos.slice(0, resta);
+    resta -= parte.length;
+    out.push(parte.length === g.titulos.length ? g : { ...g, titulos: parte });
+  }
+  return { grupos: out, ocultos: Math.max(0, total - limite) };
 }

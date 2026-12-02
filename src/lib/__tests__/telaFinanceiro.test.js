@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import {
   acaoDoTitulo, agoraDe, comPulados, descricaoDoItem, descricaoDoTitulo, doRecorte, donoDoTitulo,
   janelaAReceber, numerosDaFaixa, recusaDoIntervalo, somarDias,
+  assinaturaDasListas, cortarGrupos, diaCurto,
 } from '../financeiro/telaFinanceiro.js';
 
 const HOJE = '2026-12-01'; // terça-feira
@@ -104,5 +105,35 @@ describe('numerosDaFaixa', () => {
     expect(numerosDaFaixa({ ...base, totais: { erro: true } })[0]).toMatchObject({ valor: '—', sub: 'Não deu para somar agora' });
     expect(numerosDaFaixa({ ...base, vencidas: null })[1].valor).toBe('…');
     expect(numerosDaFaixa({ ...base, vencidas: [] })[1]).toMatchObject({ valor: 'R$ 0,00', sub: 'Nada vencido', tom: null });
+  });
+});
+
+describe('diaCurto', () => {
+  it('leva o ano só quando não é o de hoje', () => {
+    expect(diaCurto('2026-11-10', HOJE)).toBe('10/11');
+    expect(diaCurto('2025-11-10', HOJE)).toBe('10/11/2025');
+    expect(diaCurto('', HOJE)).toBe('');
+  });
+});
+
+describe('assinaturaDasListas', () => {
+  it('null enquanto alguma lista não chegou, e muda quando um título muda', () => {
+    const a = { id: 'a', status: 'aberto', valorCentavos: 100 };
+    expect(assinaturaDasListas([a], null)).toBeNull();
+    const base = assinaturaDasListas([a], []);
+    expect(assinaturaDasListas([{ ...a }], [])).toBe(base);
+    expect(assinaturaDasListas([], [])).not.toBe(base);
+    expect(assinaturaDasListas([{ ...a, valorCentavos: 50 }], [])).not.toBe(base);
+  });
+});
+
+describe('cortarGrupos', () => {
+  const g = (dia, n) => ({ dia, totalCentavos: n * 10, titulos: Array.from({ length: n }, (_, i) => ({ id: `${dia}-${i}` })) });
+  it('corta nas primeiras parcelas na ordem dos grupos, e diz quantas ficaram de fora', () => {
+    const { grupos, ocultos } = cortarGrupos([g('d1', 3), g('d2', 4), g('d3', 2)], 5);
+    expect(grupos.map((x) => x.titulos.length)).toEqual([3, 2]);
+    expect(grupos[1].totalCentavos).toBe(40);
+    expect(ocultos).toBe(4);
+    expect(cortarGrupos([g('d1', 2)], 50)).toEqual({ grupos: [g('d1', 2)], ocultos: 0 });
   });
 });

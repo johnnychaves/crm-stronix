@@ -25,7 +25,7 @@ import { AdicionalBloco } from './AdicionalBloco.jsx';
 // renovação e não recarimba a conversão. Só conserta o registro. O desconto é
 // recalculado junto, e valor abaixo da tabela pede o motivo, como na matrícula.
 
-function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulosCarregando = false, onClose, onDone }) {
+function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulosCarregando = false, titulosErro = false, onClose, onDone }) {
   const toast = useToast();
   const { planos, contratos, adicionais: catalogoAdicionais } = useGeneralConfig();
   // Os adicionais de modalidade só existem com o Stronix 2.0.
@@ -147,7 +147,8 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulo
   const carregandoParcelas = stronix2 && titulosCarregando;
   const hoje = hojeEmBrasilia();
   // O que impede o salvar, dito no rodapé.
-  const rodape = bloqueio || (carregandoParcelas ? 'Carregando as parcelas…' : null);
+  // A leitura que falhou também segura (titulos fica null), com o aviso certo.
+  const rodape = bloqueio || (carregandoParcelas ? (titulosErro ? 'Não deu para ler as parcelas. Recarregue a página.' : 'Carregando as parcelas…') : null);
   const novoFim = getSafeDateOrNull(preview?.contractPatch?.endsAt);
   const fimAtual = getSafeDateOrNull(contract?.endsAt);
   // O fim de antes ("era ...") só aparece quando o dia muda. O campo de data dá
