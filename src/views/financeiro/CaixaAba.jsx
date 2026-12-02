@@ -1,4 +1,4 @@
-// O caixa de um dia (spec 2026-12-01, "Aba Caixa do dia"): a barra e as linhas
+// O caixa de um dia (spec 2026-12-01, "Aba Caixa do dia"; a taxa e o líquido, spec 2026-12-01-financeiro-c, Parte 3): a barra e as linhas
 // por forma, o total, quanto cada pessoa recebeu e a lista dos recebimentos.
 // O dia anda pelas setas e nunca passa de hoje. O CaixaResumo é o cartão que
 // a aba Cobrar mostra ao lado da fila, compacto. Só relatório: não há
@@ -9,6 +9,7 @@ import { getSafeDateOrNull } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, ddmmaaaa, descricaoDoTitulo, plural, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from '../../lib/financeiro/titulos.js';
+import { taxaRegistrada } from '../../lib/financeiro/taxa.js';
 import { CARTAO, COR_DA_FORMA, SETA } from './estilos.js';
 
 const hora = (t) => getSafeDateOrNull(t.recebimento?.registradoEm)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
@@ -31,18 +32,34 @@ export function CaixaResumo({ caixa, titulo = 'Caixa do dia', compacto = false, 
           </div>
           <ul className="mt-3 flex flex-col">
             {caixa.porForma.map((f) => (
-              <li key={f.forma} className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
-                <span className="flex items-center gap-2"><span aria-hidden="true" className={cn('size-2 flex-none rounded-full', COR_DA_FORMA[f.forma] || 'bg-slate-400')} />{f.forma}</span>
-                <span className="num font-semibold">{brl(f.totalCentavos)}</span>
+              <li key={f.forma} className="flex flex-col py-1.5 text-[13px]">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2"><span aria-hidden="true" className={cn('size-2 flex-none rounded-full', COR_DA_FORMA[f.forma] || 'bg-slate-400')} />{f.forma}</span>
+                  <span className="num font-semibold">{brl(f.totalCentavos)}</span>
+                </span>
+                {!compacto && f.taxaCentavos > 0 && (
+                  <small className="num ml-4 text-[12px] text-muted-foreground">Taxa {brl(f.taxaCentavos)} · líquido {brl(f.liquidoCentavos)}</small>
+                )}
               </li>
             ))}
             <li className="mt-1 flex justify-between border-t border-border pt-2 text-[13.5px] font-semibold">
               <span>Total</span><span className="num">{brl(caixa.totalCentavos)}</span>
             </li>
+            {caixa.taxaCentavos > 0 && (
+              <>
+                <li className="flex justify-between pt-1 text-[13px] text-muted-foreground">
+                  <span>Taxa da maquininha</span><span className="num">{brl(caixa.taxaCentavos)}</span>
+                </li>
+                <li className="flex justify-between pt-1 text-[13.5px] font-semibold">
+                  <span>Líquido</span><span className="num">{brl(caixa.liquidoCentavos)}</span>
+                </li>
+              </>
+            )}
           </ul>
           <p className={cn('mt-2 text-[12.5px] text-muted-foreground', compacto && 'line-clamp-2')}>
             {plural(caixa.recebimentos.length, 'recebimento', 'recebimentos')}
             {caixa.porPessoa.map((p) => ` · ${p.porNome || 'Sem nome'} ${brl(p.totalCentavos)}`).join('')}
+            {caixa.semTaxa > 0 ? ` · ${caixa.semTaxa} sem taxa registrada` : ''}
           </p>
         </>
       )}
@@ -70,7 +87,7 @@ export function CaixaAba({ caixa, dia, hoje, onDia, leadsById, contratosById }) 
       {caixa && caixa.recebimentos.length > 0 && (
         <section className={cn(CARTAO, 'overflow-hidden')}>
           <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[720px] border-collapse text-[13.5px]">
+            <table className="w-full min-w-[820px] border-collapse text-[13.5px]">
               <caption className="sr-only">Recebimentos de {ddmmaaaa(dia)}</caption>
               <thead>
                 <tr className="text-left text-[12px] text-muted-foreground">
@@ -79,6 +96,7 @@ export function CaixaAba({ caixa, dia, hoje, onDia, leadsById, contratosById }) 
                   <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Parcela</th>
                   <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Forma</th>
                   <th scope="col" className="border-b border-border px-2.5 py-2 text-right font-semibold">Valor</th>
+                  <th scope="col" className="border-b border-border px-2.5 py-2 text-right font-semibold">Taxa</th>
                   <th scope="col" className="border-b border-border px-5 py-2 font-semibold">Recebeu</th>
                 </tr>
               </thead>
@@ -92,6 +110,9 @@ export function CaixaAba({ caixa, dia, hoje, onDia, leadsById, contratosById }) 
                     <td className="px-2.5 py-2.5 text-muted-foreground">{descricaoDoTitulo(t, contratosById)}</td>
                     <td className="px-2.5 py-2.5">{t.recebimento?.forma}</td>
                     <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(totalRecebidoCentavos(t.recebimento))}</td>
+                    <td className="num px-2.5 py-2.5 text-right text-muted-foreground">
+                      {taxaRegistrada(t.recebimento) ? brl(t.recebimento.taxaCentavos) : <span data-slot="sem-taxa" className="text-[12px]">sem taxa registrada</span>}
+                    </td>
                     <td className="px-5 py-2.5 text-muted-foreground">{t.recebimento?.porNome || '—'}</td>
                   </tr>
                 ))}

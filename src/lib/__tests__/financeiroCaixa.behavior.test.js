@@ -69,4 +69,28 @@ describe('Caixa do dia', () => {
     await montar({ caixa: null });
     expect(document.body.textContent).toContain('Carregando o caixa…');
   });
+
+  it('mostra o bruto, a taxa e o líquido, no total e por forma (Financeiro C, PR 3)', async () => {
+    const comTaxa = [
+      { ...p1, recebimento: { ...p1.recebimento, taxaCentavos: 274 } },
+      { ...p2, recebimento: { ...p2.recebimento, taxaCentavos: 192 } },
+    ];
+    await montar({ caixa: caixaDoDia(comTaxa) });
+    const t = document.body.textContent;
+    expect(t).toContain('Taxa da maquininha');
+    expect(t).toContain('R$ 4,66');
+    expect(t).toContain('Líquido');
+    expect(t).toContain('R$ 329,24');
+    expect(t).toContain('Taxa R$ 2,74 · líquido R$ 271,16');
+    expect(t).toContain('Taxa R$ 1,92 · líquido R$ 58,08');
+    expect(t).not.toContain('sem taxa registrada');
+  });
+
+  it('marca o recebimento de antes da taxa (Financeiro C, PR 3)', async () => {
+    await montar({ caixa: caixaDoDia([p1, { ...p2, recebimento: { ...p2.recebimento, taxaCentavos: 0 } }]) });
+    const t = document.body.textContent;
+    expect(t).toContain('1 sem taxa registrada');
+    expect(document.body.querySelectorAll('[data-slot="sem-taxa"]')).toHaveLength(1);
+    expect(t).not.toContain('Líquido');
+  });
 });
