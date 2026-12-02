@@ -719,7 +719,7 @@ service cloud.firestore {
       function contratoCorrigidoNoLote() {
         return resource.data.contratoId is string
           && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.updatedAt == request.time
-          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.value != get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.value;
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get('value', null) != get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get('value', null);
       }
       // A correção do valor, de aberto para aberto, por quem vende: só o valor
       // e a lista de correções mudam, e a lista cresce uma correção com o

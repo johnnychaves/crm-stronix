@@ -132,7 +132,9 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulo
   // O Corrigir refaz as parcelas em aberto quando o total muda (Financeiro B).
   const contratoId = contract?.id ?? lead?.currentContractId;
   const novoTotal = preview?.contractPatch?.value;
-  const correcao = stronix2 && Number.isFinite(novoTotal)
+  // Contrato sem valor gravado (importado da Next Fit) não tem total antigo para
+  // comparar: a conta jogaria o valor inteiro nas parcelas em aberto.
+  const correcao = stronix2 && Number.isFinite(novoTotal) && Number(contract?.value) > 0
     ? parcelasDaCorrecao({
       titulos,
       contratoId,

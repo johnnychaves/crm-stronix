@@ -183,6 +183,16 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
     expect(bloco()).toBe(null);
   });
 
+  it('contrato sem valor gravado (importado da Next Fit) não mexe nas parcelas', async () => {
+    const importado = { ...contrato, value: undefined, listValue: undefined };
+    await montar({ contract: importado, titulos: [parcela('t1'), parcela('t2')] });
+    await digitar(campoValor(), '2.880,00');
+    expect(bloco()).toBe(null);
+    await salvar();
+    expect(gravado().titulosCorrigidos).toEqual([]);
+    expect(gravado().tituloNovo).toBe(null);
+  });
+
   it('tirando o adicional, mostra o antes e o depois e grava as parcelas no lote', async () => {
     await montar({ titulos: [parcela('t1'), parcela('t2')] });
     await tirar();
