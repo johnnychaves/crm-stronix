@@ -1295,6 +1295,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     }, 0);
   };
 
+  // "Ver na Linha do tempo" do balão do dia (aba Presenças): troca de aba e,
+  // com ela montada, leva ao evento como o "Ver no histórico".
+  const verNaLinhaDoTempo = (id) => {
+    onTab('timeline');
+    setTimeout(() => goToEvent(id), 0);
+  };
+
   // "Ver presenças" da faixa: troca para a aba e leva o foco até ela.
   const goToPresencas = () => {
     onTab('presencas');
@@ -1878,7 +1885,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Presenças (2C: cliente, Stronix 2.0) ----- */}
         {presencasOn && (
           <TabsContent value="presencas" className="pt-2">
-            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} />
+            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} interacoes={interactionsWithClass} usuarios={usersList} onVerNaLinha={verNaLinhaDoTempo} />
           </TabsContent>
         )}
 

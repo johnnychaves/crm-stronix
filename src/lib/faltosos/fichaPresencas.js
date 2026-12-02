@@ -5,6 +5,11 @@ import { dataCurta, diaEmBrasilia, diaValido, diasEntre, maiorDia, numeroDoDia, 
 import { STATUS, TAREFA } from './planoImportacao.js';
 import { diasSemVir } from './metaProfessor.js';
 import { medidoTexto, motivoNaTela } from './risco.js';
+import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
+import { getSafeDateOrNull } from '../dates.js';
+import { roleLabel } from '../acesso.js';
+import { isZapSignalInteraction } from '../leads.js';
+import { TIMELINE_SYSTEM_KIND, timelineTypeLabel, zapSignalDayOf, zapSignalLabel } from '../timeline.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -144,19 +149,76 @@ export function rotuloDoDia(dia, info, hojeDia) {
   return `${data}: ${partes.join(' e ')}`;
 }
 
-// A linha do dia escolhido no calendário.
-export function detalheDoDia(dia, info, hojeDia) {
-  const cab = `${dataCurta(dia, hojeDia)}, ${SEMANA[diaDaSemana(dia)]}.`;
-  if (!info) return `${cab} Sem presença neste dia.`;
-  const hora = hhmm(info.hora);
-  const comCatraca = tipoDe(info) !== 'agenda';
-  const frases = [];
-  if (comCatraca) frases.push(`Passou na catraca${hora ? ` às ${hora}` : ''}.`);
-  if (info.origens.includes('agenda')) {
-    const qual = info.modalidades.length ? `Aula de ${info.modalidades.join(' e ')} pela agenda` : 'Aula pela agenda';
-    frases.push(`${qual}${!comCatraca && hora ? ` às ${hora}` : ''}.`);
+// O que a equipe fez com o aluno, por dia de Brasília: Map dia → linhas em
+// ordem de hora, { id, alvo, resumo, sub }. Recebe as interações da ficha já
+// classificadas (`_kind`, de classifyInteraction) e deixa de fora o que a
+// Linha do tempo esconde por padrão (sistema) e a fala do lead pelo Stronizap.
+// `alvo` é o id do evento na Linha do tempo (`ev-<alvo>`): a linha do
+// Stronizap vive no cartão do dia.
+const RESUMO_MAX = 110;
+const limpar = (t) => String(t || '')
+  .replace(/^📲\s*Mensagem WhatsApp enviada:\s*/i, '')
+  .replace(/^📞\s*Ligação:\s*/i, '')
+  .replace(/^OBSERVAÇÃO DO CADASTRO:\s*/i, '')
+  .replace(/^Obs:\s*/i, '')
+  .replace(/^[✅🔄🔔]\s*/u, '')
+  .trim();
+const cortar = (t) => (t.length > RESUMO_MAX ? `${t.slice(0, RESUMO_MAX).trimEnd()}…` : t);
+
+export function equipePorDia(interacoes, usuarios = []) {
+  const out = new Map();
+  const linhas = (interacoes || [])
+    .filter((i) => i && i._kind !== TIMELINE_SYSTEM_KIND && !(isZapSignalInteraction(i) && i.signal === 'lead_escreveu'))
+    .map((i) => ({ i, d: getSafeDateOrNull(i.createdAt) }))
+    .filter(({ d }) => d)
+    .sort((a, b) => a.d - b.d);
+  for (const { i, d } of linhas) {
+    const dia = diaEmBrasilia(d);
+    const zap = isZapSignalInteraction(i);
+    const user = (usuarios || []).find((u) => (i.actorId && u.id === i.actorId) || (i.actorAuthUid && u.authUid === i.actorAuthUid));
+    const nome = String(i.consultantName || user?.name || '').trim();
+    const papel = user ? roleLabel(user)?.toLowerCase() : null;
+    const quem = zap ? '' : nome ? `, por ${nome}${papel ? ` (${papel})` : ''}` : '';
+    const hora = horaDeBrasilia(d);
+    if (!out.has(dia)) out.set(dia, []);
+    out.get(dia).push({
+      id: i.id,
+      alvo: zap ? `zapdia-${zapSignalDayOf(i)}` : i.id,
+      resumo: cortar(zap ? zapSignalLabel(i) : limpar(i.text) || timelineTypeLabel(i)),
+      sub: `${timelineTypeLabel(i)}${quem}${hora ? `, às ${hora}` : ''}`,
+    });
   }
-  return `${cab} ${frases.join(' ')}`;
+  return out;
+}
+
+const SEMANA_LONGA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const AGENDA_SUB = 'Marcada pela agenda da Next Fit';
+const aulaDe = (info) => (info.modalidades.length ? `Aula de ${info.modalidades.join(' e ')}` : 'Aula pela agenda');
+
+// O balão do dia na aba Presenças: { titulo, linhas, alvo } ou null quando o
+// dia não tem nada a mostrar. As linhas são a presença (catraca, agenda ou as
+// duas), o "sem vir" do dia listrado e o que a equipe fez. A hora guardada é a
+// primeira entrada do dia: com catraca e agenda juntas não se sabe de qual veio,
+// então ela vai como "primeira presença". `alvo` é o evento mais novo da equipe.
+export function detalheDoDia({ dia, info = null, equipe = [], semVirDesde = null, hojeDia }) {
+  const linhas = [];
+  if (info) {
+    const hora = info.hora || null;
+    const as = hora ? ` às ${hora}` : '';
+    const tipo = tipoDe(info);
+    if (tipo === 'catraca') linhas.push({ tom: 'catraca', titulo: `Entrou pela catraca${as}`, sub: 'Primeira entrada do dia' });
+    else if (tipo === 'agenda') linhas.push({ tom: 'agenda', titulo: `${aulaDe(info)}${as}`, sub: AGENDA_SUB });
+    else {
+      linhas.push({ tom: 'catraca', titulo: 'Entrou pela catraca', sub: hora ? `Primeira presença do dia às ${hora}` : 'Primeira entrada do dia' });
+      linhas.push({ tom: 'agenda', titulo: aulaDe(info), sub: AGENDA_SUB });
+    }
+  } else if (diaValido(semVirDesde) && dia > semVirDesde && dia <= hojeDia) {
+    const n = diasEntre(semVirDesde, dia);
+    linhas.push({ tom: 'semvir', titulo: `Sem vir há ${plural(n, 'dia', 'dias')} neste dia`, sub: `A última presença antes dele foi em ${dataCurta(semVirDesde, hojeDia)}.` });
+  }
+  for (const e of equipe) linhas.push({ tom: 'equipe', titulo: e.resumo, sub: e.sub });
+  if (!linhas.length) return null;
+  return { titulo: `${SEMANA_LONGA[diaDaSemana(dia)]}, ${dataCurta(dia, hojeDia)}`, linhas, alvo: equipe.at(-1)?.alvo ?? null };
 }
 
 // Os dias da semana em que o aluno costuma vir: presença em pelo menos 40% das

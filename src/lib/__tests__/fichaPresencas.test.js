@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  celulasDoMes, costumaVir, detalheDoDia, estadoDaAba, faixaDe, idDoMes, juntarDias, mesAntes, mesesAte, presencasEm30, rotuloDoDia, ultimaPresenca,
+  celulasDoMes, costumaVir, detalheDoDia, equipePorDia, estadoDaAba, faixaDe, idDoMes, juntarDias, mesAntes, mesesAte, presencasEm30, rotuloDoDia, ultimaPresenca,
 } from '../faltosos/fichaPresencas.js';
 
 const HOJE = '2026-11-30';
@@ -121,9 +121,65 @@ describe('textos do dia', () => {
     expect(rotuloDoDia('2026-11-07', { hora: '09:15', origens: ['agenda'], modalidades: [] }, HOJE)).toBe('07/11: aula pela agenda às 09h15');
     expect(rotuloDoDia('2026-11-12', null, HOJE)).toBe('12/11: sem presença');
   });
-  it('detalhe do dia escolhido', () => {
-    expect(detalheDoDia('2026-11-11', info, HOJE)).toBe('11/11, qua. Passou na catraca às 07h00. Aula de Funcional pela agenda.');
-    expect(detalheDoDia('2026-11-12', null, HOJE)).toBe('12/11, qui. Sem presença neste dia.');
+});
+
+describe('o balão do dia', () => {
+  const at = (iso) => new Date(iso);
+  const USERS = [
+    { id: 'u1', name: 'Heloísa', role: 'professor' },
+    { id: 'u2', name: 'Ana', role: 'consultant' },
+  ];
+  const INTER = [
+    { id: 'a', type: 'absence_contact', _kind: 'conversation', actorId: 'u1', consultantName: 'Heloísa', text: 'Contato de falta (14 dias), WhatsApp: vai voltar.', createdAt: at('2026-11-27T17:20:00Z') },
+    { id: 'b', type: 'note', _kind: 'note', actorId: 'u2', consultantName: 'Ana', text: 'Obs: ligou para saber do horário', createdAt: at('2026-11-27T12:05:00Z') },
+    // Sistema fica de fora, como na Linha do tempo com o interruptor desligado.
+    { id: 'c', type: 'daily_goal_done', _kind: 'system', actorId: 'u2', text: '✅ Meta Diária', createdAt: at('2026-11-27T12:06:00Z') },
+    // 23h30 de Brasília do dia 27 é dia 28 em UTC: conta no 27.
+    { id: 'd', type: 'note', _kind: 'note', actorId: 'zz', consultantName: 'Bruno', text: 'x'.repeat(200), createdAt: at('2026-11-28T02:30:00Z') },
+    { id: 'zapdia', type: 'zap_signal', _kind: 'conversation', signal: 'lead_escreveu', text: 'Lead escreveu: “oi”', createdAt: at('2026-11-27T13:00:00Z') },
+    { id: 'z2', type: 'zap_signal', _kind: 'conversation', signal: 'pessoa_enviou', consultantName: 'Ana', createdAt: at('2026-11-27T13:10:00Z') },
+  ].map((i) => (i.id === 'z2' ? { ...i, id: 'zap-l1-2026-11-27-equipe' } : i));
+
+  it('junta o que a equipe fez por dia de Brasília, sem sistema e sem a fala do lead', () => {
+    const porDia = equipePorDia(INTER, USERS);
+    expect([...porDia.keys()]).toEqual(['2026-11-27']);
+    const l = porDia.get('2026-11-27');
+    expect(l.map((x) => x.id)).toEqual(['b', 'zap-l1-2026-11-27-equipe', 'a', 'd']);
+    expect(l[0]).toMatchObject({ resumo: 'ligou para saber do horário', sub: 'Nota, por Ana (consultor), às 09:05' });
+    expect(l[2]).toMatchObject({ resumo: 'Contato de falta (14 dias), WhatsApp: vai voltar.', sub: 'Contato de falta, por Heloísa (professor), às 14:20' });
+    // Quem não está na equipe fica só com o nome; o texto longo é cortado.
+    expect(l[3].sub).toBe('Nota, por Bruno, às 23:30');
+    expect(l[3].resumo.length).toBeLessThanOrEqual(111);
+    expect(l[3].resumo.endsWith('…')).toBe(true);
+    // A linha do Stronizap aponta para o cartão do dia na Linha do tempo.
+    expect(l[1]).toMatchObject({ alvo: 'zapdia-2026-11-27', resumo: 'Mensagem de Ana' });
+  });
+
+  it('presença pela catraca, pela agenda e pelas duas', () => {
+    const cat = detalheDoDia({ dia: '2026-11-28', info: { hora: '07:40', origens: ['catraca'], modalidades: [] }, hojeDia: HOJE });
+    expect(cat.titulo).toBe('Sábado, 28/11');
+    expect(cat.linhas).toEqual([{ tom: 'catraca', titulo: 'Entrou pela catraca às 07:40', sub: 'Primeira entrada do dia' }]);
+    const ag = detalheDoDia({ dia: '2026-11-13', info: { hora: '07:10', origens: ['agenda'], modalidades: ['Funcional'] }, hojeDia: HOJE });
+    expect(ag.linhas).toEqual([{ tom: 'agenda', titulo: 'Aula de Funcional às 07:10', sub: 'Marcada pela agenda da Next Fit' }]);
+    const ambas = detalheDoDia({ dia: '2026-11-11', info: { hora: '07:00', origens: ['catraca', 'agenda'], modalidades: ['Funcional'] }, hojeDia: HOJE });
+    expect(ambas.linhas.map((x) => x.titulo)).toEqual(['Entrou pela catraca', 'Aula de Funcional']);
+    expect(ambas.linhas[0].sub).toBe('Primeira presença do dia às 07:00');
+    expect(ambas.alvo).toBeNull();
+  });
+
+  it('dia listrado diz há quantos dias estava sem vir, e a equipe entra com o link', () => {
+    const equipe = equipePorDia(INTER, USERS).get('2026-11-27');
+    const d = detalheDoDia({ dia: '2026-11-27', info: null, equipe, semVirDesde: '2026-11-21', hojeDia: HOJE });
+    expect(d.titulo).toBe('Sexta, 27/11');
+    expect(d.linhas[0]).toEqual({ tom: 'semvir', titulo: 'Sem vir há 6 dias neste dia', sub: 'A última presença antes dele foi em 21/11.' });
+    expect(d.linhas.slice(1).every((x) => x.tom === 'equipe')).toBe(true);
+    // O link vai para o evento mais novo do dia, o primeiro da Linha do tempo.
+    expect(d.alvo).toBe('d');
+  });
+
+  it('dia sem presença, fora do listrado e sem a equipe, não abre', () => {
+    expect(detalheDoDia({ dia: '2026-11-12', info: null, hojeDia: HOJE })).toBeNull();
+    expect(detalheDoDia({ dia: '2026-11-12', info: null, semVirDesde: '2026-11-13', hojeDia: HOJE })).toBeNull();
   });
 });
 
