@@ -412,6 +412,11 @@ export function computeDailyGoalSlots(leads, interactionsByLead, consultantId, r
     }
   };
 
+  const renovacaoHoje = (lead) => lead.lifecycleStage === 'cliente' && (
+    shouldPromptRenewal(lead, nowRef, renewalCheckpoints)
+    || hasGoalDoneToday(lead, DAILY_GOAL_CATEGORIES.RENOVACAO, leadInteractions(lead.id), todayStart)
+  );
+
   myLeads.forEach(lead => {
     // 1. Novo Lead 24h
     // A regra entra em vigor APENAS no dia seguinte ao cadastro: leads
@@ -441,7 +446,11 @@ export function computeDailyGoalSlots(leads, interactionsByLead, consultantId, r
 
     // 5. Contato Hoje — regra em addContactTodayIfDue (acima), porque ela roda
     // também sobre os contatos delegados a este consultor por colegas.
-    addContactTodayIfDue(lead);
+    // O cliente com a Renovação de hoje (pendente ou feita) não ganha também o
+    // Contato: a renovação reagendada que cai no dia do marco seguinte virava
+    // duas tarefas do mesmo cliente (decisão de 02/12/2026). Fica a Renovação,
+    // porque é ela que trata o marco.
+    if (!renovacaoHoje(lead)) addContactTodayIfDue(lead);
 
     // 6. Renovação — CLIENTE com um MARCO configurável ativo (ex.: 90/60/30
     // dias antes de vencer) ainda não tratado neste ciclo, OU com um

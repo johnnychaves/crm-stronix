@@ -59,10 +59,11 @@ export function MetaFocoScreen({
   const today = dgDateKey(now);
   const [skip, setSkip] = useState({ day: today, keys: [] });
   const skipped = skip.day === today ? skip.keys : NONE;
-  const list = useMemo(
-    () => withSkipped(rankFoco(entries.filter((e) => inFoco(e.slug, foco)), now, opts), skipped),
-    [entries, foco, now, opts, skipped]
+  const ranked = useMemo(
+    () => rankFoco(entries.filter((e) => inFoco(e.slug, foco)), now, opts),
+    [entries, foco, now, opts]
   );
+  const list = useMemo(() => withSkipped(ranked, skipped), [ranked, skipped]);
 
   // A escolha do Agora. `foco` guarda em que foco ela foi feita: trocar de foco
   // é uma ação, e o Agora passa a ser o primeiro do foco novo.
@@ -104,8 +105,10 @@ export function MetaFocoScreen({
   }, [segurando]);
   // A faixa de sempre (classes 0 e 1) vem primeiro. Sem ela, a da espera com
   // 30 minutos de expediente (faixaEspera). As duas olham a lista já recortada
-  // pelo "Foco em".
-  const urgente = segurando ? null : (faixaFor(list, agora, dispensadas) || faixaEspera(list, agora, dispensadas, now));
+  // pelo "Foco em". A de sempre olha a ordem sem o Pular: com a tarefa pulada
+  // no fim da lista, a visita pulada nunca mais avisava, nem quando passava da
+  // hora. O Pular vale como o "Agora não" (skipAgora), e ela volta se a classe mudar.
+  const urgente = segurando ? null : (faixaFor(ranked, agora, dispensadas) || faixaEspera(list, agora, dispensadas, now));
 
   // A pergunta "Conversou com…?" na volta do contato. Depois do WhatsApp, ela
   // aparece quando a aba volta a ficar visível ou a janela volta a ter o foco
@@ -174,9 +177,12 @@ export function MetaFocoScreen({
     // Pular a espera também dispensa a faixa dela, com o instante da marca:
     // sem isso, o Agora vira outra tarefa e a faixa avisa do mesmo lead na hora.
     // Uma espera nova do mesmo lead tem outro instante e volta a avisar.
-    if (agora.slug === FOCO_ESPERA) {
-      setDispensa({ day: today, map: new Map(dispensadas || []).set(esperaDispensaKey(agora), 'espera') });
-    }
+    // As outras tarefas ficam dispensadas na classe de agora, como no "Agora
+    // não": a visita pulada volta a avisar quando passa da hora (classe 1 para 0).
+    setDispensa({
+      day: today,
+      map: new Map(dispensadas || []).set(...(agora.slug === FOCO_ESPERA ? [esperaDispensaKey(agora), 'espera'] : [agora.key, agora.klass])),
+    });
     // A chave nula deixa a ordem escolher; a troca vale se o Agora muda.
     marcarTroca(list.find((e) => e.key !== agora.key)?.key);
     setSel({ key: null, pinned: false, foco });

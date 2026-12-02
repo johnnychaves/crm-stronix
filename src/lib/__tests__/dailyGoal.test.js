@@ -292,6 +292,24 @@ describe('computeDailyGoalSlots — renovação (marcos configuráveis, renewalG
     expect(byId(slots([c]), c.id).categorySlugs).toEqual([DAILY_GOAL_CATEGORIES.RENOVACAO]);
   });
 
+  // Decisão de 02/12/2026: reagendou no marco 90 para um dia que já é o do
+  // marco 60. Eram duas tarefas do mesmo cliente no mesmo dia (Renovação e
+  // Contato); fica só a Renovação, que é quem trata o marco.
+  it('renovação reagendada que cai no dia do marco seguinte vira uma tarefa só, a Renovação', () => {
+    const c = cliente({
+      currentContractEndsAt: new Date(2026, 7, 29), // +45 dias → marco 60
+      renewalHandledCheckpoints: [90],
+      nextFollowUp: new Date(2026, 6, 15, 14, 0),
+      nextFollowUpType: 'Mensagem'
+    });
+    expect(byId(slots([c]), c.id).categorySlugs).toEqual([DAILY_GOAL_CATEGORIES.RENOVACAO]);
+    // Feita a Renovação ("Não vai renovar", que não apaga o contato de hoje), o
+    // Contato não volta como tarefa nova no mesmo dia.
+    const tratado = { ...c, renewalHandledCheckpoints: [90, 60], renewalDeclined: true };
+    expect(byId(slots([tratado], [goalDone(c.id, DAILY_GOAL_CATEGORIES.RENOVACAO)]), c.id).categorySlugs)
+      .toEqual([DAILY_GOAL_CATEGORIES.RENOVACAO]);
+  });
+
   it('contrato vencido não entra mais em Renovações — vira tarefa do funil Vencidos', () => {
     // Comportamento MUDOU de propósito: antes esse cliente ainda entrava aqui,
     // dentro da tolerância de 15 dias depois do vencimento. Agora a Renovação
