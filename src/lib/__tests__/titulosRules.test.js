@@ -30,6 +30,7 @@ vi.mock('../firebase.js', () => ({
   INTERACTIONS_PATH: 'stronix_interactions',
   CONTRACTS_PATH: 'stronix_contratos',
   TITULOS_PATH: 'stronix_titulos',
+  COMPROVANTES_PATH: 'stronix_comprovantes',
 }));
 vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
 vi.mock('firebase/firestore', () => ({
@@ -49,7 +50,7 @@ vi.mock('firebase/firestore', () => ({
   getDocs: async (q) => {
     const prefixo = `${q.col.path}/`;
     const docs = [...m.store.entries()]
-      .filter(([p, d]) => p.startsWith(prefixo) && q.condicoes.every((c) => d[c.campo] === c.valor))
+      .filter(([p, d]) => p.startsWith(prefixo) && q.condicoes.every((c) => (c.op === 'array-contains' ? (d[c.campo] || []).includes(c.valor) : d[c.campo] === c.valor)))
       .map(([p, d]) => ({ id: p.split('/').pop(), data: () => d }));
     return { docs };
   },

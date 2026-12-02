@@ -7,7 +7,8 @@
 // exemplo). As chaves gravadas são as que a regra de stronix_titulos aceita
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
 import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
-import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
+import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
+import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
@@ -61,12 +62,17 @@ const CARTOES = ['Cartão de crédito', 'Cartão de débito'];
 // conta do acréscimo é refeita aqui com os títulos lidos e a data do recebimento. O
 // acréscimo é pago primeiro e por inteiro. Com `cobrarAcrescimo` desligado, cada
 // parcela com acréscimo grava zero e a dispensa, com `motivoDispensa`.
-export async function receberTitulos({ db, lead, appUser, titulos, recebimento, config = null, cobrarAcrescimo = true, motivoDispensa = '', agora = new Date() }) {
+// O comprovante (Financeiro C, PR 2) nasce no fim da mesma transação, com uma
+// linha por título pago, e volta em `{ comprovante }`, com o id junto. `plano`
+// é o nome do plano do contrato, que quem chama já tem.
+export async function receberTitulos({ db, lead, appUser, titulos, recebimento, config = null, cobrarAcrescimo = true, motivoDispensa = '', agora = new Date(), plano = null }) {
   const ids = titulos.map((t) => t.id);
   // O mesmo título duas vezes faria o segundo update apagar o primeiro recebimento.
   if (new Set(ids).size !== ids.length) throw recusa('repetido', 'Um título foi marcado duas vezes.');
   const motivo = String(motivoDispensa ?? '').trim();
   if (motivo.length > MOTIVO_DISPENSA_MAX) throw recusa('invalido', `O motivo vai até ${MOTIVO_DISPENSA_MAX} caracteres.`);
+  // Fora da transação, porque o dublê de runTransaction dos testes não devolve o retorno.
+  let comprovante = null;
   await runTransaction(db, async (tx) => {
     const lidos = [];
     for (const { id } of titulos) {
@@ -104,6 +110,9 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       titularNome,
       titularCpf: titularNome && cpf.length === 11 ? cpf : null,
     };
+    const itens = [];
+    let dispensou = false;
+    let primeiro = null;
     for (const linha of linhas) {
       if (linha.pagoCentavos <= 0) continue;
       const atual = lidos.find((l) => l.id === linha.id);
@@ -112,6 +121,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       const dispensado = !cobrarAcrescimo && seria.multaCentavos + seria.jurosCentavos > 0
         ? { motivo, multaCentavos: seria.multaCentavos, jurosCentavos: seria.jurosCentavos }
         : null;
+      if (dispensado) dispensou = true;
+      if (!primeiro) primeiro = atual;
       tx.update(tituloRef(db, linha.id), {
         status: STATUS_TITULO.PAGO,
         recebimento: {
@@ -162,8 +173,31 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
           dispensa: dispensado ? motivo : null,
         }),
       }));
+      itens.push(itemDoComprovante(atual, linha));
     }
+    // O comprovante é o último documento criado, para não mudar os ids do
+    // restante e das interações. O id é a chave do link público.
+    const ref = doc(colecao(db, COMPROVANTES_PATH));
+    const dados = montarComprovante({
+      id: ref.id,
+      tenantId: appId,
+      leadId: primeiro.leadId,
+      contratoId: primeiro.contratoId ?? null,
+      aluno: lead?.name,
+      plano,
+      itens,
+      forma: comum.forma,
+      vezesCartao: comum.vezesCartao,
+      bandeira: comum.bandeira,
+      data: comum.data,
+      recebidoPorId: comum.porId,
+      recebidoPorNome: comum.porNome,
+      dispensaMotivo: dispensou ? motivo : null,
+    });
+    tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
+    comprovante = { id: ref.id, ...dados };
   });
+  return { comprovante };
 }
 
 // Um título só é o caso de uma lista de um.

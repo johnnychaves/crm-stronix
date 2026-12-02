@@ -14,6 +14,7 @@ vi.mock('../firebase.js', () => ({
   INTERACTIONS_PATH: 'stronix_interactions',
   CONTRACTS_PATH: 'stronix_contratos',
   TITULOS_PATH: 'stronix_titulos',
+  COMPROVANTES_PATH: 'stronix_comprovantes',
 }));
 vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
 vi.mock('firebase/firestore', () => {
@@ -42,7 +43,7 @@ vi.mock('firebase/firestore', () => {
     getDocs: async (q) => {
       const prefixo = `${q.col.path}/`;
       const docs = [...m.store.entries()]
-        .filter(([p, d]) => p.startsWith(prefixo) && !p.slice(prefixo.length).includes('/') && q.condicoes.every((c) => d[c.campo] === c.valor))
+        .filter(([p, d]) => p.startsWith(prefixo) && !p.slice(prefixo.length).includes('/') && q.condicoes.every((c) => (c.op === 'array-contains' ? (d[c.campo] || []).includes(c.valor) : d[c.campo] === c.valor)))
         .map(([p, d]) => ({ id: p.split('/').pop(), data: () => d }));
       return { docs };
     },
@@ -70,6 +71,7 @@ const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, troc
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+const C = (id) => `artifacts/acad/public/data/stronix_comprovantes/${id}`;
 const appUser = { id: 'c1', name: 'Bia', authUid: 'u1' };
 const lead = { id: 'l1', name: 'Mariana Souza', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u1' };
 const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
@@ -267,6 +269,66 @@ describe('receberTitulos com multa e juros (Financeiro C)', () => {
   it('sem configuração, grava zero e nenhuma dispensa', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
     expect(m.store.get(T('t1')).recebimento).toMatchObject({ multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: null });
+  });
+});
+
+describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
+  it('grava o comprovante na mesma transação e devolve a cópia com o id', async () => {
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900), plano: 'Clube+ Flow' });
+    // novo1 é a interação; novo2, o comprovante, criado por último.
+    expect(m.store.get(C('novo2'))).toEqual({
+      tenantId: 'acad', leadId: 'l1', contratoId: 'k1', codigo: 'REC-20260905-NOVO', status: 'valido',
+      aluno: 'Mariana Souza', plano: 'Clube+ Flow',
+      itens: [{ tituloId: 't1', rotulo: 'Entrada', descricao: null, vencimento: '2026-09-05', valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0 }],
+      acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, data: '2026-09-05',
+      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null,
+    });
+    expect(r.comprovante).toMatchObject({ id: 'novo2', codigo: 'REC-20260905-NOVO', totalCentavos: 24900 });
+    expect('criadoEm' in r.comprovante).toBe(false);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(1);
+  });
+
+  it('no parcial, a linha é o que foi pago, e o comprovante vem depois do restante', async () => {
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
+    // novo1 é o restante; novo2, a interação; novo3, o comprovante.
+    expect(r.comprovante.id).toBe('novo3');
+    expect(m.store.get(C('novo3'))).toMatchObject({ totalCentavos: 15000, plano: null, itens: [expect.objectContaining({ tituloId: 't1', valorCentavos: 15000 })] });
+  });
+
+  it('vários títulos viram um comprovante só, na ordem do pagamento', async () => {
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1, vencimento: '2026-10-05' });
+    const r = await receberTitulos({ db: {}, lead, appUser, titulos: [{ id: 't1' }, { id: 't2' }], recebimento: pix(49800), plano: 'Clube+ Flow' });
+    expect(r.comprovante).toMatchObject({ tituloIds: ['t1', 't2'], totalCentavos: 49800 });
+    expect(r.comprovante.itens.map((i) => i.rotulo)).toEqual(['Entrada', '1 de 10']);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(1);
+  });
+
+  it('com multa e juros, a linha guarda o acréscimo e o total soma tudo; a dispensa guarda o motivo', async () => {
+    // t1 vence em 05/09 e foi pago em 15/09: 10 dias. Multa R$ 4,98 e juros
+    // R$ 0,83 (plano 1: o atraso conta até a data do recebimento).
+    const AGORA = new Date(Date.UTC(2026, 8, 15, 15));
+    const CFG = { multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 };
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: CFG, agora: AGORA, recebimento: pix(25481, { data: '2026-09-15' }) });
+    expect(r.comprovante.itens[0]).toMatchObject({ valorCentavos: 24900, multaCentavos: 498, jurosCentavos: 83 });
+    expect(r.comprovante).toMatchObject({ totalCentavos: 25481, acrescimoDispensado: null });
+    m.store.set(T('t3'), { ...entrada });
+    const d = await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't3' }, config: CFG, agora: AGORA, cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', recebimento: pix(24900, { data: '2026-09-15' }),
+    });
+    expect(d.comprovante).toMatchObject({ totalCentavos: 24900, acrescimoDispensado: { motivo: 'Primeira vez' } });
+    expect(d.comprovante.itens[0]).toMatchObject({ multaCentavos: 0, jurosCentavos: 0 });
+  });
+
+  it('a avulsa vai sem contrato', async () => {
+    m.store.set(T('a1'), { ...entrada, contratoId: null, rotulo: 'Avulsa', descricao: 'Camiseta', ordem: 1 });
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'a1' }, recebimento: pix(24900) });
+    expect(r.comprovante).toMatchObject({ contratoId: null, plano: null });
+    expect(r.comprovante.itens[0]).toMatchObject({ rotulo: 'Avulsa', descricao: 'Camiseta' });
+  });
+
+  it('recusado, não grava comprovante', async () => {
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(30000) })).rejects.toMatchObject({ code: 'valor' });
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
   });
 });
 
