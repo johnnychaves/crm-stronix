@@ -138,6 +138,23 @@ describe('upNextOf', () => {
     expect(upNextOf(lead, AGORA)).toEqual([]);
   });
 
+  // Decisão do Johnny de 21/10/2026: a visita e a aula de hoje contam em
+  // qualquer fase. A ficha não mostrava (review de 02/12/2026).
+  it('lead perdido com visita hoje: mostra a visita com o Marcar desfecho, e nada mais', () => {
+    const lead = {
+      status: 'Perda', appointmentType: 'visita', appointmentScheduledFor: D(10, 16, 19), appointmentUnit: 'Centro',
+      nextFollowUp: D(10, 19, 9), nextFollowUpType: 'Ligação'
+    };
+    expect(upNextOf(lead, AGORA)).toMatchObject([{ id: 'appointment', canOutcome: true, detail: 'Unidade Centro' }]);
+    expect(upNextOf({ ...lead, appointmentOutcome: 'no_show' }, AGORA)).toEqual([]);
+  });
+
+  it('o contato de hoje cuja hora passou não é atrasado, como na Meta', () => {
+    const lead = { nextFollowUp: D(10, 16, 9), nextFollowUpType: 'Mensagem' };
+    expect(upNextOf(lead, AGORA)).toMatchObject([{ id: 'contact', overdue: false }]);
+    expect(upNextOf({ ...lead, nextFollowUp: D(10, 15, 9) }, AGORA)).toMatchObject([{ id: 'contact', overdue: true }]);
+  });
+
   it('cliente não mostra visita vencida, mas mantém o contato de renovação', () => {
     const lead = {
       status: 'Venda', lifecycleStage: 'cliente', appointmentType: 'visita', appointmentScheduledFor: D(10, 15, 19),

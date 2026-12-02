@@ -6,16 +6,23 @@
 // (tagsDiff): a lista inteira apagaria a etiqueta que outra aba gravou com o
 // editor aberto. As regras do Firestore não olham as etiquetas, e o professor
 // nunca chega aqui (a ficha pede CADASTRO_EDITAR).
-import { arrayRemove, arrayUnion, doc, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, doc, getDoc, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { appId, LEADS_PATH } from './firebase.js';
 import { logInteraction } from './interactions.js';
 import { buildContextPatch, tagsDiff } from './contextPatch.js';
 import { ownerChangeFor, ownerChangeNote } from './clientRegistration.js';
 
-export async function saveContextField({ db, lead, appUser, field, value, from, usersList = [], professores = [] }) {
+export async function saveContextField({ db, lead: aberto, appUser, field, value, from, usersList = [], professores = [] }) {
+  const ref = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, aberto.id);
+  // O histórico de professor e o "de A para B" da troca de dono saem do lead
+  // relido: com o da abertura, uma troca feita em outra aba sumia do histórico
+  // e a nota dizia o dono errado (review de 02/12/2026).
+  // shortcut: leitura logo antes de gravar, não transação; sobra uma janela de
+  // milissegundos. Se aparecer, trocar por runTransaction.
+  const lido = field === 'professorId' || field === 'consultantId' ? await getDoc(ref) : null;
+  const lead = lido?.exists() ? { ...aberto, ...lido.data(), id: aberto.id } : aberto;
   const patch = buildContextPatch(field, value, { usersList, professores, lead });
   if (!patch) return { ok: false, change: null };
-  const ref = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id);
 
   if (field === 'tags' && Array.isArray(from)) {
     const { added, removed } = tagsDiff(from, patch.tags);

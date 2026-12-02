@@ -3,7 +3,7 @@
 import { adminDb, adminAuth } from './_firebaseAdmin.js';
 import { dataCollection, usersCollection, resolveTargetVerdict, TARGET_OK, isTenantAdmin } from './_auth.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
-import { PERFIS_PATH, PERFIL_MESSAGES, perfilDe, perfilPadraoDoPapel, copiaDoPerfil } from '../src/lib/perfis.js';
+import { PERFIS_PATH, PERFIL_MESSAGES, perfilDe, perfilPadraoDoPapel, copiaDoPerfil, listaDePerfis } from '../src/lib/perfis.js';
 
 export const perfisCol = (tenantId) => dataCollection(tenantId, PERFIS_PATH);
 
@@ -13,12 +13,10 @@ export async function lerPerfil(tenantId, perfilId) {
   return perfilDe(perfilId, snap.exists ? snap.data() : null);
 }
 
-// Os perfis salvos mais os de fábrica que ainda não foram salvos.
+// Os perfis salvos mais os de fábrica que ainda não foram salvos, na ordem da tela.
 export async function perfisDaAcademia(tenantId) {
   const snap = await perfisCol(tenantId).get();
-  const salvos = new Map(snap.docs.map((d) => [d.id, d.data()]));
-  const ids = new Set([...salvos.keys(), 'consultor', 'professor']);
-  return [...ids].map((id) => perfilDe(id, salvos.get(id) ?? null)).filter(Boolean);
+  return listaDePerfis(snap.docs.map((d) => ({ id: d.id, data: d.data() })));
 }
 
 // A equipe inteira da academia, com a ref de cada cadastro.

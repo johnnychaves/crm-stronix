@@ -461,6 +461,14 @@ const metaEscolhida = param(
   (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
 );
 
+// O perfil escolhido em Perfis de acesso: só um id dos perfis lidos
+// (ctx.perfilIds). Sem ele, a tela mostra o primeiro.
+const perfilEscolhido = param(
+  'perfilEscolhido',
+  (raw, ctx) => ((ctx.perfilIds || []).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.perfilIds || []).includes(v) ? v : null),
+);
+
 // A aba de Comissões (spec 2026-11-29-comissoes, PR 2): ausente é Regras, e
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
@@ -512,6 +520,7 @@ const TABELA = {
     mes: mesDasMetas,
     meta: metaEscolhida,
     aba: abaComissoes,
+    perfil: perfilEscolhido,
   },
   relatorios: {
     mes: soNoModoMes(mes),

@@ -1910,7 +1910,7 @@ describe('POST /api/zap com action schedule-options', () => {
     expect(res.body).toEqual({
       actor: { id: 'u-ana', name: 'Ana Souza', role: 'consultor', countsForMeta: true },
       targets: [
-        { leadId: 'L1', name: 'Mariana Souza', relationship: null, appointment: { type: 'visita', at: '2026-09-30T21:00:00.000Z', outcome: null } }
+        { leadId: 'L1', name: 'Mariana Souza', relationship: null, ownerId: 'u-ana', appointment: { type: 'visita', at: '2026-09-30T21:00:00.000Z', outcome: null } }
       ],
       units: [{ name: 'Centro', address: 'Rua Garibaldi, 1200' }, { name: 'Zona Sul', address: null }],
       modalities: [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Pilates' }],
@@ -1919,7 +1919,11 @@ describe('POST /api/zap com action schedule-options', () => {
         { id: 'p2', name: 'Rafael Moura', modalityIds: ['m2', 'm1'] }
       ],
       trialClassOptions: [1, 2, 3],
-      accepts: ['byAi'],
+      team: [
+        { id: 'u-ana', name: 'Ana Souza' }, { id: 'u-bia', name: 'Bia Rocha' },
+        { id: 'u-bruno', name: 'Bruno Lima' }, { id: 'u-johnny', name: 'Johnny' }
+      ],
+      accepts: ['byAi', 'contato'],
       days: [
         { date: '2026-09-29', label: 'Hoje', defaultTime: '18:00' },
         { date: '2026-09-30', label: 'Amanhã', defaultTime: '09:00' },
@@ -1974,9 +1978,9 @@ describe('POST /api/zap com action schedule-options', () => {
     await handler(pedidoOpcoesAgenda({ phone: MAE }), res);
 
     expect(res.body.targets).toEqual([
-      { leadId: 'k2', name: 'Ana Souza', relationship: 'Filha', appointment: null },
-      { leadId: 'k3', name: 'Caio Souza', relationship: null, appointment: null },
-      { leadId: 'k1', name: 'Pedro Souza', relationship: 'Filho', appointment: { type: 'aula_experimental', at: '2026-10-02T22:00:00.000Z', outcome: null } }
+      { leadId: 'k2', name: 'Ana Souza', relationship: 'Filha', ownerId: null, appointment: null },
+      { leadId: 'k3', name: 'Caio Souza', relationship: null, ownerId: null, appointment: null },
+      { leadId: 'k1', name: 'Pedro Souza', relationship: 'Filho', ownerId: null, appointment: { type: 'aula_experimental', at: '2026-10-02T22:00:00.000Z', outcome: null } }
     ]);
   });
 
@@ -2131,6 +2135,108 @@ const AULA_DA_CARLA = {
 const aulasDaAcademia = () => banco.aulas[TENANT] ?? [];
 const interacoesDaAcademia = () => banco.interacoes[TENANT] ?? [];
 const leadDaAcademia = (id) => leadsDaAcademia().find((l) => l.id === id);
+
+// Lembrete de ligação para quinta, 01/10, às 10:00, sem campo de compromisso.
+const LIGACAO = {
+  type: 'ligacao', unit: null, modality: null, professorId: null, soloTraining: false,
+  quantity: null, date: '2026-10-01', time: '10:00', note: null
+};
+
+describe('POST /api/zap com action schedule: mensagem e ligação', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(AGORA);
+    zerarBanco();
+    academiaComEquipe();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const QUINTA_10H = new Date('2026-10-01T13:00:00.000Z');
+  const QUINTA_18H = new Date('2026-10-01T21:00:00.000Z');
+
+  it('ligação passada ao Bruno: só o próximo contato muda, a visita fica e nada entra em Aulas e Visitas', async () => {
+    banco.leads[TENANT] = [marianaLead({
+      appointmentType: 'visita', appointmentScheduledFor: ts(QUINTA_18H), appointmentUnit: 'Centro',
+      nextFollowUp: ts(QUINTA_18H), nextFollowUpType: 'Visita'
+    })];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...LIGACAO, contactOwnerId: 'u-bruno', note: 'Falar do plano.' } }), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(aulasDaAcademia()).toEqual([]);
+    expect(interacoesDaAcademia()).toEqual([expect.objectContaining({
+      leadId: 'L1', consultantName: 'Ana Souza', actorId: 'u-ana', type: 'note', volumeKind: 'ligacao',
+      text: '🔔 Ligação agendada p/ 01/10/2026, 10:00 · tarefa de Bruno Lima. Obs: Falar do plano.',
+      via: 'stronizap', zapChannelName: 'Recepção'
+    })]);
+    expect(leadDaAcademia('L1')).toMatchObject({
+      interactionsCount: 4,
+      nextFollowUp: QUINTA_10H,
+      nextFollowUpType: 'Ligação',
+      nextFollowUpNote: 'Falar do plano.',
+      nextFollowUpOwnerId: 'u-bruno',
+      nextFollowUpOwnerName: 'Bruno Lima',
+      appointmentType: 'visita',
+      appointmentUnit: 'Centro'
+    });
+    expect(res.body).toEqual({
+      card: expect.objectContaining({ found: true, leadId: 'L1' }),
+      contact: { leadId: 'L1', leadName: 'Mariana Souza', type: 'ligacao', at: '2026-10-01T13:00:00.000Z', ownerName: 'Bruno Lima' }
+    });
+  });
+
+  it('mensagem com o dono do lead: o delegado anterior sai e o texto não diz de quem é a tarefa', async () => {
+    banco.leads[TENANT] = [marianaLead({ nextFollowUpOwnerId: 'u-bruno', nextFollowUpOwnerName: 'Bruno Lima' })];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...LIGACAO, type: 'mensagem', contactOwnerId: 'u-ana' } }), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(interacoesDaAcademia()[0].text).toBe('🔔 Mensagem agendada p/ 01/10/2026, 10:00.');
+    expect(leadDaAcademia('L1')).toMatchObject({
+      nextFollowUpType: 'Mensagem', nextFollowUpOwnerId: null, nextFollowUpOwnerName: null
+    });
+    expect(res.body.contact.ownerName).toBe('Ana Souza');
+  });
+
+  it('o mesmo pedido duas vezes grava uma vez só', async () => {
+    banco.leads[TENANT] = [marianaLead()];
+    await handler(pedidoAgenda({ schedule: LIGACAO }), resposta());
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: LIGACAO }), res);
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ error: 'ja_agendado', contact: { type: 'ligacao', at: '2026-10-01T13:00:00.000Z' } });
+    expect(interacoesDaAcademia()).toHaveLength(1);
+    expect(leadDaAcademia('L1').interactionsCount).toBe(4);
+  });
+
+  it('responsável fora da equipe é recusado sem gravar', async () => {
+    banco.leads[TENANT] = [marianaLead()];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...LIGACAO, contactOwnerId: 'u-saiu' } }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toMatchObject({ error: 'catalogo_mudou', field: 'contactOwnerId' });
+    expect(interacoesDaAcademia()).toEqual([]);
+  });
+
+  it('horário que já passou é recusado', async () => {
+    banco.leads[TENANT] = [marianaLead()];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...LIGACAO, date: '2026-09-28' } }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body.error).toBe('horario_passado');
+  });
+});
 
 describe('POST /api/zap com action schedule', () => {
   beforeEach(() => {

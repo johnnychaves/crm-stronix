@@ -6,6 +6,11 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router';
 
 const estado = vi.hoisted(() => ({ leitura: { fichas: [], pronto: true, erro: null }, aulas: [], apagados: [] }));
+// Com o módulo, a gaveta e o Dar acesso escolhem o perfil (spec 2026-12-01); aqui, os de fábrica.
+vi.mock('../../hooks/usePerfis.js', async () => {
+  const { listaDePerfis } = await import('../perfis.js');
+  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis([]) : null, erro: false }) };
+});
 vi.mock('../../hooks/useEquipeFichas.js', () => ({ useEquipeFichas: () => estado.leitura }));
 vi.mock('../../hooks/useSeatLimits.js', () => ({ useSeatLimits: () => null }));
 vi.mock('../settingsLeads.js', () => ({ leadsWhere: async () => estado.aulas }));

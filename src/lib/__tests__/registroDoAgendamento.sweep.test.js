@@ -18,9 +18,12 @@ function corpoDe(fonte, nome) {
 }
 
 describe('o registro do agendamento passa pela regra única', () => {
-  it('o assistente da ficha grava pelo recordNewAppointment, e não chama os upserts direto', () => {
+  // Desde 02/12/2026 o registro vai no lote do lead (rescheduleRecordWrites), como no Remarcar.
+  it('o assistente da ficha grava pela regra única no lote do lead, e não chama os upserts direto', () => {
     const corpo = corpoDe(ler('../../views/LeadProfileView.jsx'), 'handleWizardConfirm');
-    expect(corpo).toContain('recordNewAppointment({');
+    expect(corpo).toContain('rescheduleRecordWrites({');
+    expect(corpo).toContain('plan: recordPlanFor(lead, { type: appointmentType, at: date })');
+    expect(corpo).toContain('recordSide?.apply(batch);');
     expect(corpo).not.toMatch(/upsertScheduledAula|upsertScheduledAppointment|closeOpenAppointment/);
   });
 

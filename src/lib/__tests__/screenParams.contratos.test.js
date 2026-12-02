@@ -23,3 +23,13 @@ describe('filtros de Contratos no endereço', () => {
     expect(screenParamsQuery('settings', { ...padrao, tipoContrato: 'adicionais' }, ctx)).toBe('?tipo=adicionais');
   });
 });
+
+describe('perfil escolhido em Perfis de acesso', () => {
+  it('só vale entre os perfis lidos, e escreve só o escolhido', () => {
+    const c = { perfilIds: ['consultor', 'estag'] };
+    expect(readScreenParams('settings', '?perfil=estag', c)).toMatchObject({ perfilEscolhido: 'estag' });
+    expect(readScreenParams('settings', '?perfil=sumiu', c)).toMatchObject({ perfilEscolhido: null });
+    const padrao = readScreenParams('settings', '', c);
+    expect(screenParamsQuery('settings', { ...padrao, perfilEscolhido: 'estag' }, c)).toBe('?perfil=estag');
+  });
+});

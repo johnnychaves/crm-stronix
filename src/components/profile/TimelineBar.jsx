@@ -58,14 +58,14 @@ export function TimelineBar({ filters, counts, filter, onFilter, showSystem, sys
 
       <label className="relative min-w-[150px] shrink basis-[220px]">
         <span className="sr-only">Buscar no histórico</span>
-        <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
         <input
           type="search"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           placeholder="Buscar no histórico"
           autoComplete="off"
-          className="h-[34px] w-full rounded-full border border-border bg-card pl-[34px] pr-3.5 text-[13px] outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus-visible:anel-foco"
+          className="h-[34px] w-full rounded-full border border-border bg-card pl-[34px] pr-3.5 text-[13px] outline-none transition placeholder:text-slate-500 focus:border-brand-500 focus-visible:anel-foco"
         />
       </label>
     </div>

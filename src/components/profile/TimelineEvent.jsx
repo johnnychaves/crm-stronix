@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ArrowRight, Ban, Calendar, CheckCircle, Circle, FileText, GraduationCap, Handshake, MessageCircle, Pencil, Phone, Route, Users } from 'lucide-react';
 import { fmtBRL } from '../../lib/format.js';
 import { ZAP_VIA, isAiInteraction } from '../../lib/leads.js';
@@ -77,6 +78,7 @@ function AppointmentBalloon({ id, title, when, outcome, appt, author, createdAt,
     appt?.location && ['Unidade', appt.location],
     appt?.extra && [appt.kind === 'class' ? 'Modalidade' : 'Detalhe', appt.extra],
     appt?.professor && ['Professor', appt.professor],
+    appt?.soloTraining && ['Treino', 'Sozinho, sem professor'],
     appt?.taskOwner && ['Tarefa de', appt.taskOwner],
     ['Registrado por', [author, createdAt instanceof Date && `em ${createdAt.toLocaleDateString('pt-BR')} às ${hora(createdAt)}`].filter(Boolean).join(' ')],
     zapTitle && ['Origem', zapTitle],
@@ -128,7 +130,7 @@ function PhaseChip({ name, destination, statuses }) {
   );
 }
 
-export function TimelineEvent({ i, statuses, funnels = [], stageTransitions, outcomeOrigin, flash = false }) {
+function TimelineEventBase({ i, statuses, funnels = [], stageTransitions, outcomeOrigin, flash = false }) {
   // Marco de início do cadastro pelo Stronizap: régua com a pílula, fora do
   // padrão do nó. É o registro mais antigo do lead e fecha a linha do tempo.
   if (i._kind === 'origin') return <ZapSignupMarker interaction={i} />;
@@ -362,9 +364,11 @@ export function TimelineEvent({ i, statuses, funnels = [], stageTransitions, out
     >
       {/* A régua, em dois trechos, que param 4 px antes do nó e emendam com
           os do vizinho. O primeiro evento do mês não tem o de cima, e o último
-          não tem o de baixo. */}
-      <span aria-hidden="true" className="absolute left-[96px] top-0 h-1.5 w-0.5 bg-border group-first-of-type/ev:hidden" />
-      <span aria-hidden="true" className="absolute bottom-0 left-[96px] top-11 w-0.5 bg-border group-last-of-type/ev:hidden" />
+          não tem o de baixo. Do lado de uma faixa de marco ou de um cartão
+          (que não são article), o trecho também sai: antes ficava uma ponta
+          solta apontando para a faixa. */}
+      <span aria-hidden="true" className="absolute left-[96px] top-0 h-1.5 w-0.5 bg-border group-first-of-type/ev:hidden [:not(article)+article>&]:hidden" />
+      <span aria-hidden="true" className="absolute bottom-0 left-[96px] top-11 w-0.5 bg-border group-last-of-type/ev:hidden [article:has(+:not(article))>&]:hidden" />
       <div className="num pt-px text-right text-[12.5px] leading-tight text-muted-foreground" title={i.createdAt?.toLocaleString('pt-BR')}>{stamp}</div>
       <div
         className={cn('relative grid size-[30px] place-items-center rounded-full border-[1.5px] bg-card', NODE[node.tone])}
@@ -386,3 +390,7 @@ export function TimelineEvent({ i, statuses, funnels = [], stageTransitions, out
     </article>
   );
 }
+
+// memo: a ficha redesenha a cada tecla no compositor, e o evento só muda com as
+// próprias props (review de 02/12/2026).
+export const TimelineEvent = memo(TimelineEventBase);
