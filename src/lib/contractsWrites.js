@@ -13,7 +13,8 @@ import { buildMatriculaWrites } from './contracts.js';
 import { markConvertingAula } from './aulasWrites.js';
 import { withBucket } from './leadDerived.js';
 import { matriculaStageChange } from './stageMove.js';
-import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO } from './financeiro/titulosWrites.js';
+import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO, MOTIVO_CONTRATO_CORRIGIDO } from './financeiro/titulosWrites.js';
+import { STATUS_TITULO } from './financeiro/titulos.js';
 
 // Grava um desfecho do contrato VIGENTE (cancelar, trancar, reativar,
 // corrigir). O patch vem pronto dos construtores puros de contracts.js —
@@ -28,7 +29,14 @@ export async function commitContractPatch({
   interactionText,
   linkedContractId = null,
   linkedContractPatch = null,
-  titulosCancelados = []
+  titulosCancelados = [],
+  // O Corrigir com parcelas (Financeiro B): o valor novo de cada parcela em
+  // aberto ({ id, de, para, correcoesValor }), as canceladas e a parcela da
+  // diferença. A regra confere o `de` e a lista contra o documento: parcela
+  // que mudou em outra aba derruba o lote inteiro.
+  titulosCorrigidos = [],
+  titulosCanceladosPorCorrecao = [],
+  tituloNovo = null
 }) {
   if (!contractId) throw new Error('Contrato não informado.');
   const batch = writeBatch(db);
@@ -42,6 +50,37 @@ export async function commitContractPatch({
       doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id),
       cancelamentoDoTitulo({ motivo: MOTIVO_CONTRATO_CANCELADO, appUser })
     );
+  }
+
+  const tituloDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id);
+  const agoraIso = new Date().toISOString();
+  for (const t of titulosCorrigidos || []) {
+    batch.update(tituloDoc(t.id), {
+      valorCentavos: t.para,
+      correcoesValor: [
+        ...(t.correcoesValor || []),
+        { de: t.de, para: t.para, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: agoraIso },
+      ],
+    });
+  }
+  for (const id of titulosCanceladosPorCorrecao || []) {
+    batch.update(tituloDoc(id), cancelamentoDoTitulo({ motivo: MOTIVO_CONTRATO_CORRIGIDO, appUser }));
+  }
+  if (tituloNovo) {
+    batch.set(doc(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH)), {
+      tenantId: appId,
+      leadId: tituloNovo.leadId,
+      contratoId: tituloNovo.contratoId,
+      rotulo: 'Diferença do contrato',
+      descricao: 'Correção do contrato',
+      ordem: tituloNovo.ordem,
+      valorCentavos: tituloNovo.valorCentavos,
+      vencimento: tituloNovo.vencimento,
+      status: STATUS_TITULO.ABERTO,
+      criadoPorId: appUser?.id ?? null,
+      criadoPorNome: appUser?.name ?? null,
+      criadoEm: serverTimestamp(),
+    });
   }
 
   batch.set(

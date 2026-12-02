@@ -712,6 +712,34 @@ service cloud.firestore {
       function contratoCancelado() {
         return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado';
       }
+      // O contrato do título é gravado no mesmo lote e com o total mudado: é o
+      // Corrigir do contrato (Financeiro B). O commitContractPatch grava o
+      // updatedAt do servidor. Exigir o total mudado impede que quem vende grave
+      // só o updatedAt num contrato para cancelar ou baixar uma parcela.
+      function contratoCorrigidoNoLote() {
+        return resource.data.contratoId is string
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get('value', null) != get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get('value', null);
+      }
+      // A correção do valor, de aberto para aberto, por quem vende: só o valor
+      // e a lista de correções mudam, e a lista cresce uma correção com o
+      // valor de antes e o novo. Parcela que mudou em outra aba não bate o `de`.
+      function valorCorrigido() {
+        return resource.data.status == 'aberto'
+          && request.resource.data.status == 'aberto'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['valorCentavos', 'correcoesValor'])
+          && request.resource.data.valorCentavos is int
+          && request.resource.data.valorCentavos > 0
+          && request.resource.data.correcoesValor is list
+          && request.resource.data.correcoesValor.size() == resource.data.get('correcoesValor', []).size() + 1
+          && request.resource.data.correcoesValor[0:resource.data.get('correcoesValor', []).size()] == resource.data.get('correcoesValor', [])
+          && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].keys().hasOnly(['de', 'para', 'porId', 'porNome', 'em'])
+          && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].keys().hasAll(['de', 'para', 'porId', 'porNome', 'em'])
+          && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].de == resource.data.valorCentavos
+          && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].para == request.resource.data.valorCentavos
+          && request.resource.data.correcoesValor[request.resource.data.correcoesValor.size() - 1].em is string
+          && contratoCorrigidoNoLote();
+      }
       // O restante do recebimento parcial: o título de origem aponta para ele.
       function restanteDoRecebimento() {
         return request.resource.data.restanteDe is string
@@ -790,13 +818,15 @@ service cloud.firestore {
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
         && (!('restanteDe' in request.resource.data) || restanteDoRecebimento())
         && (!('descricao' in request.resource.data) || descricaoOk())
         && (request.resource.data.contratoId is string
           || (request.resource.data.contratoId == null && 'descricao' in request.resource.data))
         && (!(('renegociacaoId' in request.resource.data) || ('renegociadoDe' in request.resource.data)) || novaDaRenegociacao())
+        // Título importado da Next Fit (Financeiro B) e o que nasce dele: fora da comissão.
+        && (!('origem' in request.resource.data) || request.resource.data.origem == 'nextfit')
         && request.resource.data.tenantId == appId
         && request.resource.data.status == 'aberto'
         && request.resource.data.valorCentavos is int
@@ -812,6 +842,10 @@ service cloud.firestore {
           || vencimentoTrocado()
           || tituloRenegociado()
           || (isAdmin(appId) && (tituloEstornado() || tituloCancelado()))
+          || valorCorrigido()
+          || (tituloCancelado()
+            && request.resource.data.cancelamento.motivo == 'Contrato corrigido'
+            && contratoCorrigidoNoLote())
           || (tituloCancelado()
             && request.resource.data.cancelamento.motivo == 'Contrato cancelado'
             && contratoCancelado()));

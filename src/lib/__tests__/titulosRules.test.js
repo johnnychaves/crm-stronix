@@ -124,7 +124,7 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
     const so = lista('hasOnly');
     const todas = lista('hasAll');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...todas, 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe'].sort());
+    expect([...so].sort()).toEqual([...todas, 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'].sort());
     const gravados = titulosGravados();
     expect(gravados).toHaveLength(3);
     for (const w of gravados) {
@@ -223,8 +223,9 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     m.store.set(T('t1'), { ...entrada });
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
     const [restante] = criados();
-    // A descrição só vai no restante da avulsa; renegociacaoId e renegociadoDe, só nas parcelas da renegociação.
-    const opcionais = ['descricao', 'renegociacaoId', 'renegociadoDe'];
+    // A descrição só vai no restante da avulsa; renegociacaoId e renegociadoDe, só nas parcelas da renegociação;
+    // origem, só no que nasce de um título importado da Next Fit.
+    const opcionais = ['descricao', 'renegociacaoId', 'renegociadoDe', 'origem'];
     expect(Object.keys(restante.data).sort()).toEqual(lista('hasOnly').filter((k) => !opcionais.includes(k)).sort());
     expect(restante.data).toMatchObject({ rotulo: 'Restante', restanteDe: 't1', status: 'aberto', tenantId: 'acad', criadoEm: 'SERVIDOR' });
     expect(atualizacoes()[0].data.recebimento.restanteId).toBe(restante.path.split('/').pop());
@@ -408,10 +409,128 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
     ]) expect(nova, trecho).toContain(trecho);
   });
 
+  it('o restante de um título importado da Next Fit leva a origem, dentro do hasOnly', async () => {
+    m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', origem: 'nextfit' });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'n1' }, recebimento: { valorCentavos: 10000, forma: 'Pix', vezesCartao: null, data: '2026-12-01', vencimentoRestante: '2026-12-10' } });
+    const [restante] = criados();
+    dentroDaRegra(restante);
+    expect(restante.data.origem).toBe('nextfit');
+  });
+
+  it('o restante de um título comum não ganha a chave origem', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { valorCentavos: 10000, forma: 'Pix', vezesCartao: null, data: '2026-12-01', vencimentoRestante: '2026-12-10' } });
+    expect('origem' in criados()[0].data).toBe(false);
+  });
+
+  it('a renegociação de um título importado faz as parcelas novas levarem a origem', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', ordem: 2, origem: 'nextfit' });
+    await renegociar({
+      db: {}, lead, appUser, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    const novas = criados();
+    expect(novas).toHaveLength(2);
+    for (const w of novas) {
+      dentroDaRegra(w);
+      expect(w.data.origem).toBe('nextfit');
+    }
+  });
+
+  it('a renegociação sem título importado não grava origem', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await renegociar({
+      db: {}, lead, appUser, agora: AGORA, totalCentavos: 24900, vezes: 1, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
+      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+    });
+    expect('origem' in criados()[0].data).toBe(false);
+  });
+
+  it("a regra de create aceita a origem só como 'nextfit' e não a exige", () => {
+    expect(lista('hasOnly')).toContain('origem');
+    expect(lista('hasAll')).not.toContain('origem');
+    expect(regraDe('create')).toContain("(!('origem' in request.resource.data) || request.resource.data.origem == 'nextfit')");
+  });
+
   it('trocar o vencimento e renegociar são de quem vende, sem o isAdmin', () => {
     const update = regraDe('update');
     const semAdmin = update.slice(0, update.indexOf('isAdmin(appId)'));
     expect(semAdmin).toContain('vencimentoTrocado()');
     expect(semAdmin).toContain('tituloRenegociado()');
+  });
+});
+
+describe('regra de stronix_titulos contra o Corrigir do contrato (Financeiro B)', () => {
+  const atualizacoes = () => m.writes.filter((w) => w.op === 'update' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+  const criados = () => m.writes.filter((w) => w.op === 'set' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+  const base = { db: {}, lead, appUser, contractId: 'k1', contractPatch: { value: 330 }, leadPatch: {}, interactionText: 'Contrato corrigido — x' };
+
+  it('a parcela corrigida grava só valorCentavos e correcoesValor, com as chaves da regra', async () => {
+    await commitContractPatch({ ...base, titulosCorrigidos: [{ id: 't1', de: 10000, para: 11500, correcoesValor: [] }] });
+    const corpo = funcao('valorCorrigido');
+    const [w] = atualizacoes();
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    expect(w.data.valorCentavos).toBe(11500);
+    const ultima = w.data.correcoesValor[w.data.correcoesValor.length - 1];
+    expect(Object.keys(ultima).sort()).toEqual(chavesDe(corpo, 'hasOnly'));
+    expect(chavesDe(corpo, 'hasOnly')).toEqual(chavesDe(corpo, 'hasAll'));
+    expect(ultima).toMatchObject({ de: 10000, para: 11500, porId: 'c1', porNome: 'Bia' });
+    expect(typeof ultima.em).toBe('string');
+    for (const trecho of [
+      "resource.data.status == 'aberto'",
+      "request.resource.data.status == 'aberto'",
+      'request.resource.data.valorCentavos is int',
+      'request.resource.data.valorCentavos > 0',
+      "request.resource.data.correcoesValor.size() == resource.data.get('correcoesValor', []).size() + 1",
+      "request.resource.data.correcoesValor[0:resource.data.get('correcoesValor', []).size()] == resource.data.get('correcoesValor', [])",
+      '.de == resource.data.valorCentavos',
+      '.para == request.resource.data.valorCentavos',
+      'contratoCorrigidoNoLote()',
+    ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a lista de correções vai inteira, com as de antes na frente', async () => {
+    const antiga = { de: 9000, para: 10000, porId: 'x', porNome: 'X', em: '2026-11-01T10:00:00.000Z' };
+    await commitContractPatch({ ...base, titulosCorrigidos: [{ id: 't1', de: 10000, para: 11500, correcoesValor: [antiga] }] });
+    const [w] = atualizacoes();
+    expect(w.data.correcoesValor[0]).toEqual(antiga);
+    expect(w.data.correcoesValor).toHaveLength(2);
+  });
+
+  it('o contrato vai no mesmo lote, com o updatedAt do servidor que a regra confere', async () => {
+    await commitContractPatch({ ...base, titulosCorrigidos: [{ id: 't1', de: 10000, para: 11500, correcoesValor: [] }] });
+    const contrato = m.writes.find((w) => w.path.endsWith('stronix_contratos/k1'));
+    expect(contrato.data.updatedAt).toBe('SERVIDOR');
+    const corpo = funcao('contratoCorrigidoNoLote');
+    expect(corpo).toContain('resource.data.contratoId is string');
+    expect(corpo).toContain('stronix_contratos/$(resource.data.contratoId)).data.updatedAt == request.time');
+    // O total do contrato muda no mesmo lote: só o updatedAt não libera a parcela.
+    expect(corpo).toContain('stronix_contratos/$(resource.data.contratoId)).data.get(\'value\', null) != get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get(\'value\', null)');
+    expect(contrato.data.value).toBe(330);
+  });
+
+  it('o cancelamento por correção usa o motivo que a regra libera a quem vende', async () => {
+    await commitContractPatch({ ...base, titulosCanceladosPorCorrecao: ['t2'] });
+    const [w] = atualizacoes();
+    expect(w.data.cancelamento.motivo).toBe('Contrato corrigido');
+    const update = regraDe('update');
+    expect(update).toContain('valorCorrigido()');
+    expect(update).toContain("request.resource.data.cancelamento.motivo == 'Contrato corrigido'");
+    expect(update).toContain('contratoCorrigidoNoLote()');
+  });
+
+  it('a parcela nova da diferença nasce com as chaves que a regra de criação aceita', async () => {
+    await commitContractPatch({ ...base, tituloNovo: { leadId: 'l1', contratoId: 'k1', valorCentavos: 8910, ordem: 4, vencimento: '2026-12-10' } });
+    const [novo] = criados();
+    expect(lista('hasOnly')).toEqual(expect.arrayContaining(Object.keys(novo.data)));
+    expect(Object.keys(novo.data)).toEqual(expect.arrayContaining(lista('hasAll')));
+    expect(novo.data).toMatchObject({ rotulo: 'Diferença do contrato', descricao: 'Correção do contrato', status: 'aberto', tenantId: 'acad', criadoEm: 'SERVIDOR', criadoPorId: 'c1', ordem: 4, valorCentavos: 8910 });
+  });
+
+  it('sem os parâmetros novos, o lote é o de antes', async () => {
+    await commitContractPatch({ ...base });
+    expect(atualizacoes()).toHaveLength(0);
+    expect(criados()).toHaveLength(0);
   });
 });

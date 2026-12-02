@@ -9,6 +9,8 @@ import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInput
 import { fmtBRL, lerValorMensal, parseValorBRL, valorToInput } from '../lib/format.js';
 import { DISCOUNT_REASONS } from '../lib/renewal.js';
 import { cn } from '../lib/utils.js';
+import { fraseDaCorrecao, mudaAlgo, parcelasDaCorrecao } from '../lib/financeiro/correcao.js';
+import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Field, StyledInput, StyledSelect } from '../components/ui/Field.jsx';
@@ -23,7 +25,7 @@ import { AdicionalBloco } from './AdicionalBloco.jsx';
 // renovação e não recarimba a conversão. Só conserta o registro. O desconto é
 // recalculado junto, e valor abaixo da tabela pede o motivo, como na matrícula.
 
-function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClose, onDone }) {
+function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulosCarregando = false, onClose, onDone }) {
   const toast = useToast();
   const { planos, contratos, adicionais: catalogoAdicionais } = useGeneralConfig();
   // Os adicionais de modalidade só existem com o Stronix 2.0.
@@ -63,6 +65,7 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
   const [startStr, setStartStr] = useState(toDateInputValue(getSafeDateOrNull(contract?.startsAt) || new Date()));
   const [reason, setReason] = useState(contract?.discountReason || null);
   const [submitting, setSubmitting] = useState(false);
+  const [vencNova, setVencNova] = useState(() => hojeEmBrasilia());
 
   const plan = options.find(p => p.id === planId) || null;
   const startsAt = fromDateInputValue(startStr);
@@ -126,14 +129,25 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
   const preview = plan && startsAt
     ? buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead, adicionais: lista })
     : null;
-  // O Corrigir não regera as parcelas do Financeiro: com parcela viva (qualquer uma que
-  // não foi cancelada) e o total ou os adicionais mudando, avisa que elas ficam como estão.
+  // O Corrigir refaz as parcelas em aberto quando o total muda (Financeiro B).
   const contratoId = contract?.id ?? lead?.currentContractId;
-  const temParcela = stronix2 && (titulos || []).some((t) => t.contratoId === contratoId && t.status !== 'cancelado');
-  const chaveAdicionais = (l) => JSON.stringify((l || []).map((x) => [x.id, x.valorMensal]));
   const novoTotal = preview?.contractPatch?.value;
-  const totalMudou = Number.isFinite(novoTotal) && Math.abs(novoTotal - (Number(contract?.value) || 0)) > 0.005;
-  const avisaParcelas = temParcela && (totalMudou || chaveAdicionais(linhasAdicional) !== chaveAdicionais(noContrato));
+  // Contrato sem valor gravado (importado da Next Fit) não tem total antigo para
+  // comparar: a conta jogaria o valor inteiro nas parcelas em aberto.
+  const correcao = stronix2 && Number.isFinite(novoTotal) && Number(contract?.value) > 0
+    ? parcelasDaCorrecao({
+      titulos,
+      contratoId,
+      totalAntigoCentavos: Math.round((Number(contract?.value) || 0) * 100),
+      totalNovoCentavos: Math.round(novoTotal * 100),
+    })
+    : null;
+  const mostraParcelas = Boolean(correcao && (mudaAlgo(correcao) || correcao.pagoAMaisCentavos > 0));
+  // Sem as parcelas carregadas, a correção gravaria o total novo sem refazê-las.
+  const carregandoParcelas = stronix2 && titulosCarregando;
+  const hoje = hojeEmBrasilia();
+  // O que impede o salvar, dito no rodapé.
+  const rodape = bloqueio || (carregandoParcelas ? 'Carregando as parcelas…' : null);
   const novoFim = getSafeDateOrNull(preview?.contractPatch?.endsAt);
   const fimAtual = getSafeDateOrNull(contract?.endsAt);
   // O fim de antes ("era ...") só aparece quando o dia muda. O campo de data dá
@@ -164,13 +178,16 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
     if (needsReason && !reason) { toast.warning(hasDiscount ? 'Escolha o motivo do desconto.' : 'Escolha o motivo do preço do adicional.'); return; }
     if (adicionalInvalido) { toast.warning('Informe o valor por mês do adicional.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
-    if (bloqueio) { toast.warning(bloqueio); return; }
+    if (rodape) { toast.warning(rodape); return; }
+    if (correcao?.criar && !/^\d{4}-\d{2}-\d{2}$/.test(vencNova)) { toast.warning('Informe o vencimento da parcela nova.'); return; }
+    if (correcao?.criar && vencNova < hoje) { toast.warning('O vencimento da parcela nova não pode ser antes de hoje.'); return; }
 
     setSubmitting(true);
     try {
       const built = buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead, adicionais: lista });
       // O fim novo do contrato anterior vai no mesmo batch. O id gravado é o do
       // contrato recebido; o do resumo do lead só vale sem contrato (legado).
+      const frase = correcao ? fraseDaCorrecao(correcao, { vencimento: vencNova }) : '';
       await commitContractPatch({
         db,
         lead,
@@ -178,13 +195,22 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
         contractId: contract ? contract.id : lead?.currentContractId,
         contractPatch: built.contractPatch,
         leadPatch: built.leadPatch,
-        interactionText: built.interactionText,
+        interactionText: frase ? `${built.interactionText} ${frase}` : built.interactionText,
         linkedContractId: built.previousPatch ? previous.id : null,
-        linkedContractPatch: built.previousPatch || null
+        linkedContractPatch: built.previousPatch || null,
+        titulosCorrigidos: correcao?.atualizar || [],
+        titulosCanceladosPorCorrecao: (correcao?.cancelar || []).map((t) => t.id),
+        tituloNovo: correcao?.criar
+          ? { contratoId, leadId: lead.id, valorCentavos: correcao.criar.valorCentavos, ordem: correcao.criar.ordem, vencimento: vencNova }
+          : null
       });
       toast.success('Contrato corrigido.');
       onDone && onDone();
     } catch (e) {
+      if (e?.code === 'permission-denied' && mudaAlgo(correcao)) {
+        toast.error('As parcelas mudaram. Feche e abra de novo.');
+        return;
+      }
       console.error('Erro ao corrigir contrato:', e);
       toast.error('Não foi possível salvar. Tente novamente.');
     } finally {
@@ -276,10 +302,43 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
             </Field>
           )}
 
-          {avisaParcelas && (
-            <p data-slot="titulos-aviso" className="rounded-[10px] border border-amber-300/60 bg-amber-500/[0.07] dark:border-amber-500/40 dark:bg-amber-500/10 px-3 py-2.5 text-[12px] font-semibold text-amber-800 dark:text-amber-300 text-pretty">
-              As parcelas já geradas continuam com o valor de antes. Ajuste pela aba Financeiro.
-            </p>
+          {mostraParcelas && (
+            <div data-slot="parcelas-correcao" className="rounded-[10px] border border-border px-3 py-2.5 flex flex-col gap-1.5">
+              <p className="text-[12px] font-semibold text-foreground">Parcelas em aberto</p>
+              {correcao.atualizar.map((t) => (
+                <div key={t.id} className="num flex items-baseline justify-between gap-3 text-[12px]">
+                  <span className="text-muted-foreground">{t.rotulo} · {t.vencimento.split('-').reverse().join('/')}</span>
+                  <span><s className="text-muted-foreground">{fmtBRL(t.de / 100)}</s> <b className="text-foreground">{fmtBRL(t.para / 100)}</b></span>
+                </div>
+              ))}
+              {correcao.cancelar.map((t) => (
+                <div key={t.id} className="num flex items-baseline justify-between gap-3 text-[12px]">
+                  <span className="text-muted-foreground">{t.rotulo} · {t.vencimento.split('-').reverse().join('/')}</span>
+                  <span><s className="text-muted-foreground">{fmtBRL(t.de / 100)}</s> <b className="text-rose-700 dark:text-rose-300">Cancelada</b></span>
+                </div>
+              ))}
+              {correcao.criar && (
+                <div className="num flex items-center justify-between gap-3 text-[12px]">
+                  <label className="flex items-center gap-2 text-muted-foreground">
+                    Nova, vence em
+                    <input
+                      type="date"
+                      aria-label="Vencimento da parcela nova"
+                      value={vencNova}
+                      min={hoje}
+                      onChange={(e) => setVencNova(e.target.value)}
+                      className="h-8 rounded-md border border-border bg-card px-2 text-foreground"
+                    />
+                  </label>
+                  <b className="text-foreground">{fmtBRL(correcao.criar.valorCentavos / 100)}</b>
+                </div>
+              )}
+              {correcao.pagoAMaisCentavos > 0 && (
+                <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-300 text-pretty">
+                  O cliente já pagou {fmtBRL(correcao.pagoAMaisCentavos / 100)} a mais que o novo total. A devolução é feita por fora.
+                </p>
+              )}
+            </div>
           )}
 
           {startProblem && (
@@ -308,8 +367,8 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
         </div>
 
         <div data-slot="edit-footer" className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
-          {bloqueio && (
-            <span role="status" className="mr-auto text-[12.5px] font-medium text-amber-700 dark:text-amber-300">{bloqueio}</span>
+          {rodape && (
+            <span role="status" className="mr-auto text-[12.5px] font-medium text-amber-700 dark:text-amber-300">{rodape}</span>
           )}
           <button
             type="button"
@@ -320,7 +379,7 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={submitting || Boolean(bloqueio)}
+            disabled={submitting || Boolean(rodape)}
             className="inline-flex items-center gap-2 h-[38px] px-4 rounded-[10px] bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50"
           >
             <Pencil size={14} />
