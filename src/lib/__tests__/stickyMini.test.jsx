@@ -25,6 +25,8 @@ afterEach(async () => {
 
 const barra = () => document.body.querySelector('[data-slot="ficha-mini"]');
 const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+// O menu do Conversar mede o tamanho do conteúdo, e o jsdom não tem o ResizeObserver.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 describe('StickyMini', () => {
   const props = (extra = {}) => ({
@@ -32,22 +34,43 @@ describe('StickyMini', () => {
     onWhatsApp: vi.fn(), onCall: vi.fn(), ...extra,
   });
 
-  it('visível: nome, estado, WhatsApp e Ligar funcionam', async () => {
+  const abrirConversar = async () => {
+    await act(async () => { botao('Conversar').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  };
+  const item = (texto) => [...document.body.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.includes(texto));
+
+  it('visível: nome, estado, Conversar (WhatsApp) e Ligar funcionam', async () => {
     const p = props();
     await render(<StickyMini {...p} />);
     expect(barra().textContent).toContain('Rafael Moreira');
     expect(barra().textContent).toContain('Lead');
     expect(barra().hasAttribute('inert')).toBe(false);
-    await act(async () => { botao('WhatsApp').click(); });
+    await abrirConversar();
+    await act(async () => { item('WhatsApp').click(); });
     await act(async () => { botao('Ligar').click(); });
     expect(p.onWhatsApp).toHaveBeenCalledTimes(1);
     expect(p.onCall).toHaveBeenCalledTimes(1);
   });
 
+  it('com o Stronizap conectado, o Conversar abre a conversa no Stronizap', async () => {
+    const p = props({ onStronizap: vi.fn() });
+    await render(<StickyMini {...p} />);
+    await abrirConversar();
+    await act(async () => { item('Stronizap').click(); });
+    expect(p.onStronizap).toHaveBeenCalledTimes(1);
+    expect(p.onWhatsApp).not.toHaveBeenCalled();
+  });
+
+  it('sem o Stronizap, a opção aparece apagada', async () => {
+    await render(<StickyMini {...props()} />);
+    await abrirConversar();
+    expect(item('Stronizap').getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('repete os botões do cabeçalho: fica fora do Tab e da leitura de tela', async () => {
     await render(<StickyMini {...props()} />);
     expect(barra().getAttribute('aria-hidden')).toBe('true');
-    expect(botao('WhatsApp').getAttribute('tabindex')).toBe('-1');
+    expect(botao('Conversar').getAttribute('tabindex')).toBe('-1');
     expect(botao('Ligar').getAttribute('tabindex')).toBe('-1');
   });
 
@@ -61,7 +84,7 @@ describe('StickyMini', () => {
     const campo = document.getElementById('campo');
     campo.focus();
     const ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    await act(async () => { botao('WhatsApp').dispatchEvent(ev); });
+    await act(async () => { botao('Conversar').dispatchEvent(ev); });
     expect(ev.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(campo);
   });
