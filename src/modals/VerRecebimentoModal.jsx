@@ -158,8 +158,9 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
 
       {!desfazendo && (
         <div data-slot="ver-comprovante" className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {/* A região de status existe desde a montagem, para o leitor de tela ler o código que o Gerar trouxe. */}
-          <p role="status" className="mr-auto text-[13px] text-muted-foreground empty:hidden">
+          {/* A região viva existe desde a montagem, para o leitor de tela ler o código que o Gerar trouxe.
+              É aria-live e não role="status": no PopupShell, o primeiro role="status" é o aviso do rodapé. */}
+          <p aria-live="polite" aria-atomic="true" className="mr-auto text-[13px] text-muted-foreground empty:hidden">
             {comp.carregando ? 'Procurando o comprovante…'
               : comp.doc ? <>Comprovante <b ref={codigoRef} tabIndex={-1} className="num font-semibold text-foreground">{comp.doc.codigo}</b></>
                 : comp.erro ? 'Não deu para achar o comprovante agora.' : null}

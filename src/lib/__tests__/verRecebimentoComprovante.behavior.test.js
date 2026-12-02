@@ -73,16 +73,18 @@ describe('Ver recebimento: o comprovante', () => {
     expect(toast.success).toHaveBeenCalledWith('Comprovante gerado.');
   });
 
-  it('depois do Gerar, o foco vai para o código, numa região de status que já existia', async () => {
+  it('depois do Gerar, o foco vai para o código, numa região viva que já existia', async () => {
     buscarComprovanteDoTitulo.mockResolvedValue(null);
     gerarComprovante.mockResolvedValue(COMPROVANTE);
     await montar();
-    const status = bloco().querySelector('[role="status"]');
+    const status = bloco().querySelector('[aria-live="polite"]');
     expect(status).not.toBeNull();
     const gerarBtn = botao('Gerar comprovante');
     gerarBtn.focus();
     await clicar(gerarBtn);
-    expect(bloco().querySelector('[role="status"]')).toBe(status);
+    expect(bloco().querySelector('[aria-live="polite"]')).toBe(status);
+    // O primeiro role="status" do pop-up continua sendo o aviso do rodapé.
+    expect(bloco().querySelector('[role="status"]')).toBeNull();
     expect(status.textContent).toContain('REC-20261130-X7K2');
     expect(document.activeElement.textContent).toBe('REC-20261130-X7K2');
     expect(document.activeElement.getAttribute('tabindex')).toBe('-1');
