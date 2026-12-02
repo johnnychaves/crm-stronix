@@ -110,8 +110,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
   const somaCentavos = marcados.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
-  // O acréscimo é pago primeiro e por inteiro (distribuirComAcrescimo).
-  const acr = acrescimosDosTitulos(marcados, { hoje, config: cfg });
+  // O acréscimo é pago primeiro e por inteiro (distribuirComAcrescimo). O atraso
+  // conta até a data do recebimento, como na gravação, e não até hoje.
+  const diaDoPagamento = ISO.test(data) && data <= hoje ? data : hoje;
+  const acr = acrescimosDosTitulos(marcados, { hoje: diaDoPagamento, config: cfg });
   const acrCobrado = cobrar ? acr.totalCentavos : 0;
   const devidoCentavos = somaCentavos + acrCobrado;
   const valorTexto = valorDigitado ?? (devidoCentavos > 0 ? maskReais(String(devidoCentavos)) : '');

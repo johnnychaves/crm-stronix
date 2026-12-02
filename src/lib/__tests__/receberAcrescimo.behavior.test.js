@@ -91,6 +91,25 @@ describe('Receber: multa e juros', () => {
     expect(corpo()).toContain('O valor não cobre a multa e os juros.');
   });
 
+  it('o acréscimo conta até a data do recebimento: pago dentro da tolerância, sem multa', async () => {
+    await receber({ ...CFG, toleranciaDias: 3 });
+    expect(campo('Valor a receber').value).toBe('281,66');
+    await digitar(campo('Data do recebimento'), '2026-11-07');
+    expect(bloco()).toBe(null);
+    expect(campo('Valor a receber').value).toBe('273,90');
+    await forma('Pix ou depósito');
+    await clicar(botao('Receber agora'));
+    expect(receberTitulos.mock.calls[0][0].recebimento).toMatchObject({ data: '2026-11-07', valorCentavos: 27390 });
+  });
+
+  it('a data do recebimento mais cedo diminui os juros e o valor acompanha', async () => {
+    await receber();
+    // Pago em 06/11: 1 dia. Juros 1% ao mês de R$ 273,90 por 1 dia = R$ 0,09.
+    await digitar(campo('Data do recebimento'), '2026-11-06');
+    expect(bloco().textContent).toContain('R$ 0,09');
+    expect(campo('Valor a receber').value).toBe('279,47');
+  });
+
   it('sem multa e juros configurados, fica o aviso de hoje e não há bloco', async () => {
     await receber(null);
     expect(bloco()).toBe(null);

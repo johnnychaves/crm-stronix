@@ -58,7 +58,7 @@ const CARTOES = ['Cartão de crédito', 'Cartão de débito'];
 // parte e gera o restante; o título aponta para ele (restanteId), para o
 // Desfazer achar o restante dentro da própria transação.
 // Multa e juros (Financeiro C): `config` é a configuração do Financeiro, e a
-// conta do acréscimo é refeita aqui com os títulos lidos e o dia de `agora`. O
+// conta do acréscimo é refeita aqui com os títulos lidos e a data do recebimento. O
 // acréscimo é pago primeiro e por inteiro. Com `cobrarAcrescimo` desligado, cada
 // parcela com acréscimo grava zero e a dispensa, com `motivoDispensa`.
 export async function receberTitulos({ db, lead, appUser, titulos, recebimento, config = null, cobrarAcrescimo = true, motivoDispensa = '', agora = new Date() }) {
@@ -76,7 +76,11 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       if (lead?.id && atual.leadId && atual.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
       lidos.push({ id, ...atual });
     }
-    const acr = acrescimosDosTitulos(lidos, { hoje: hojeEmBrasilia(agora), config });
+    // O atraso conta até o dia em que o aluno pagou (a data do recebimento, que
+    // nunca é futura), e não até o dia do lançamento.
+    const hoje = hojeEmBrasilia(agora);
+    const diaDoPagamento = /^\d{4}-\d{2}-\d{2}$/.test(recebimento.data || '') && recebimento.data <= hoje ? recebimento.data : hoje;
+    const acr = acrescimosDosTitulos(lidos, { hoje: diaDoPagamento, config });
     if (!cobrarAcrescimo && acr.totalCentavos > 0 && !motivo) throw recusa('invalido', FALTA_MOTIVO);
     const { linhas, problema } = distribuirComAcrescimo(lidos, recebimento.valorCentavos, cobrarAcrescimo ? acr.porId : {});
     if (problema) {

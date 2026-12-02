@@ -21,7 +21,7 @@
 3. **Os parâmetros novos do `receberTitulos` ficam fora do `recebimento`** (`config`, `cobrarAcrescimo`, `motivoDispensa`, `agora`), para o teste que confere o objeto `recebimento` exato continuar valendo e para o PR 3 reaproveitar o `config` na taxa.
 4. **O botão continua "Receber agora"**: o total com o acréscimo aparece no campo "Valor a receber" e no rodapé. Os testes de hoje acham o botão por esse texto.
 5. **A tela de Configurações grava cada campo ao sair dele** (blur ou Enter), com `merge`, e mostra o problema embaixo do campo, sem gravar.
-6. **A conta do dia usa `hoje`** (o dia de Brasília do Receber), como a spec diz, e não a data digitada no recebimento.
+6. **A conta do dia usa a data do recebimento** (corrigido na revisão, 02/12/2026). O Receber aceita data no passado, e o aluno que pagou dentro da tolerância e foi lançado dias depois não pode pagar multa. A tela recalcula quando a data muda (o valor padrão acompanha, se ninguém digitou), e a gravação usa a mesma `recebimento.data` (limitada a hoje), o que também tira a diferença da virada da meia-noite entre abrir o modal e confirmar.
 
 ---
 

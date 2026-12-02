@@ -227,7 +227,8 @@ describe('receberTitulos com multa e juros (Financeiro C)', () => {
   // t1 vence em 05/09; hoje é 15/09: 10 dias. 2% de R$ 249,00 = R$ 4,98; 1% ao mês por 10 dias = R$ 0,83.
   const AGORA = new Date(Date.UTC(2026, 8, 15, 15));
   const CFG = { multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 };
-  const receber = (extra = {}) => receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: CFG, agora: AGORA, recebimento: pix(25481), ...extra });
+  const hoje = (v) => pix(v, { data: '2026-09-15' });
+  const receber = (extra = {}) => receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: CFG, agora: AGORA, recebimento: hoje(25481), ...extra });
 
   it('cobra o acréscimo primeiro e grava a multa e os juros na parcela', async () => {
     await receber();
@@ -236,7 +237,7 @@ describe('receberTitulos com multa e juros (Financeiro C)', () => {
   });
 
   it('a dispensa grava zero e guarda o motivo com o que seria cobrado', async () => {
-    await receber({ cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', recebimento: pix(24900) });
+    await receber({ cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', recebimento: hoje(24900) });
     expect(m.store.get(T('t1')).recebimento).toMatchObject({
       valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: { motivo: 'Primeira vez', multaCentavos: 498, jurosCentavos: 83 },
     });
@@ -244,12 +245,23 @@ describe('receberTitulos com multa e juros (Financeiro C)', () => {
   });
 
   it('a dispensa sem motivo é recusada, sem gravar nada', async () => {
-    await expect(receber({ cobrarAcrescimo: false, motivoDispensa: '  ', recebimento: pix(24900) })).rejects.toMatchObject({ code: 'invalido' });
+    await expect(receber({ cobrarAcrescimo: false, motivoDispensa: '  ', recebimento: hoje(24900) })).rejects.toMatchObject({ code: 'invalido' });
     expect(m.writes).toHaveLength(0);
   });
 
   it('o valor que não cobre o acréscimo é recusado', async () => {
-    await expect(receber({ recebimento: pix(500) })).rejects.toMatchObject({ code: 'valor', message: 'O valor não cobre a multa e os juros.' });
+    await expect(receber({ recebimento: hoje(500) })).rejects.toMatchObject({ code: 'valor', message: 'O valor não cobre a multa e os juros.' });
+  });
+
+  it('o atraso conta até a data do recebimento, não até o dia do lançamento', async () => {
+    // Pagou em 07/09, dois dias depois do vencimento e dentro da tolerância de 3, e foi lançado em 15/09.
+    await receber({ config: { ...CFG, toleranciaDias: 3 }, recebimento: pix(24900, { data: '2026-09-07' }) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: null });
+  });
+
+  it('pago em 10/09 e lançado em 15/09: os juros contam os 5 dias até o pagamento', async () => {
+    await receber({ recebimento: pix(24900 + 498 + 42, { data: '2026-09-10' }) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ multaCentavos: 498, jurosCentavos: 42 });
   });
 
   it('sem configuração, grava zero e nenhuma dispensa', async () => {
