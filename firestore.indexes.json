@@ -245,6 +245,38 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "stronix_titulos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "valorCentavos",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "stronix_titulos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "valorCentavos",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
