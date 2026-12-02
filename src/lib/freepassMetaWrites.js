@@ -59,7 +59,7 @@ export async function metaFreepassPlan({ db, lead, appUser, types, modalities, a
     ? freepassLaunchParts({ db, lead, appUser, type: choice.type, modalidadeName: aula.modality, aulas: [aula], via: 'meta' })
     : null;
   const targetId = !aula ? null : choice.kind === 'use' ? choice.freepass.id : launch?.ref.id || null;
-  return { freepasses, targetId, launch, leftId: pendingFreepassId !== targetId ? pendingFreepassId : null };
+  return { freepasses, records, targetId, launch, leftId: pendingFreepassId !== targetId ? pendingFreepassId : null };
 }
 
 // Depois do Cancelou de uma visita ou aula, só com o módulo (o registro da aula

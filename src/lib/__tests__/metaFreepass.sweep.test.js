@@ -18,10 +18,10 @@ describe('a Meta segue o freepass', () => {
     expect(META).toContain('freepassOn={freepassOn}');
   });
 
-  it('o Remarcar decide antes do registro, grava o freepassId nele e grava o freepass no mesmo lote', () => {
+  it('o Remarcar decide antes do registro, grava o freepassId nele e grava o registro e o freepass no mesmo lote', () => {
     const corpo = corpoDe('handleReschedule');
     const plano = corpo.indexOf('await metaFreepassPlan(');
-    const registro = corpo.indexOf('upsertScheduledAula(');
+    const registro = corpo.indexOf('rescheduleRecordWrites(');
     const lado = corpo.indexOf('await freepassScheduleWrites(');
     expect(plano).toBeGreaterThan(-1);
     expect(plano).toBeLessThan(registro);
@@ -31,7 +31,13 @@ describe('a Meta segue o freepass', () => {
     // O lead aponta para o compromisso pendente mais cedo (leadSlotFor, pelo freepassScheduleWrites).
     expect(corpo).toContain('const leadAfter = { ...lead, ...leadUpdate };');
     expect(corpo).toContain('Object.assign(leadUpdate, fpSide?.leadPatch, fpSide?.slot && slotPatchFor({ lead: leadAfter, record: fpSide.slot }));');
-    expect(corpo).toContain('logInteractions(db, lead, appUser, [interactionPayload, ...(fpSide?.notes || [])], leadUpdate, fpSide?.extra || null)');
+    // O freepass reconta pelos registros como ficam depois do lote.
+    expect(corpo).toContain('currentAulaId, records: recordSide.records })');
+    expect(corpo).toContain('logInteractions(db, lead, appUser, [interactionPayload, ...(fpSide?.notes || [])], leadUpdate, (batch) => {');
+    expect(corpo).toContain('recordSide.apply(batch);');
+    expect(corpo).toContain('fpSide?.extra?.(batch);');
+    // O registro não é mais gravado à parte, antes do lote.
+    expect(corpo).not.toMatch(/await (upsertScheduledA|closeOpenAppointment)/);
   });
 
   it('o Cancelou de visita ou aula passa o lead adiante depois de fechar o registro', () => {

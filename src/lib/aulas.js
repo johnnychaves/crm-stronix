@@ -98,6 +98,19 @@ export function recordPlanFor(lead, { type, at, afterNoShow = false }) {
   });
 }
 
+// O pop-up de remarcar ficou aberto e o agendamento mudou em outra aba (outro
+// horário, outro tipo, outra aula, ou um desfecho marcado): gravar por cima
+// fecharia o registro errado e apagaria o que a outra pessoa fez. Compara o
+// lead que o pop-up viu com o relido na hora de gravar. Depois do "Não veio" o
+// desfecho mudou de propósito, e não conta.
+export function appointmentChangedSince(seen, fresh, { afterNoShow = false } = {}) {
+  const ms = (l) => getLeadAppointmentDate(l)?.getTime() ?? null;
+  return normalizeAppointmentType(getLeadAppointmentType(seen)) !== normalizeAppointmentType(getLeadAppointmentType(fresh))
+    || ms(seen) !== ms(fresh)
+    || (seen?.currentAulaId || null) !== (fresh?.currentAulaId || null)
+    || (!afterNoShow && (seen?.appointmentOutcome ?? null) !== (fresh?.appointmentOutcome ?? null));
+}
+
 // O registro em aberto é o do agendamento que o lead tem hoje: a guarda do
 // applyOutcomeToAula e do closeOpenAppointment. Registro com data diferente da
 // do agendamento do lead pode ser histórico antigo e não é fechado. Sem uma

@@ -16,9 +16,22 @@ const aulaDoc = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', AULAS_
 // caso de AULA o caller grava em lead.currentAulaId.
 export async function upsertScheduledAppointment({ db, lead, type = APPOINTMENT_RECORD_TYPES.AULA, fields }) {
   const isVisita = type === APPOINTMENT_RECORD_TYPES.VISITA;
-  // Visita sem `unit` no pedido (o Remarcar da Meta Diária, que não escolhe
-  // unidade) só troca a data e mantém a unidade do registro em aberto.
-  const patch = isVisita
+  const patch = appointmentPatch(type, fields);
+  const openId = isVisita
+    ? await findOpenVisitaId(db, lead.id)
+    : await findOpenAulaId(db, lead.currentAulaId);
+  if (openId) {
+    await updateDoc(aulaDoc(db, openId), patch);
+    return openId;
+  }
+  const ref = await addDoc(aulasCol(db), { ...newRecordData(lead, type, patch), createdAt: serverTimestamp() });
+  return ref.id;
+}
+
+// Visita sem `unit` no pedido (o Remarcar da Meta Diária, que não escolhe
+// unidade) só troca a data e mantém a unidade do registro em aberto.
+function appointmentPatch(type, fields) {
+  return type === APPOINTMENT_RECORD_TYPES.VISITA
     ? { ...(fields.unit !== undefined && { unit: fields.unit || null }), scheduledFor: fields.scheduledFor || null }
     : {
         professorId: fields.professorId || null,
@@ -29,16 +42,10 @@ export async function upsertScheduledAppointment({ db, lead, type = APPOINTMENT_
         // Sem a chave no pedido (Remarcar da Meta, ponte do Stronizap), o registro mantém o freepass.
         ...(fields.freepassId !== undefined && { freepassId: fields.freepassId || null }),
       };
+}
 
-  const openId = isVisita
-    ? await findOpenVisitaId(db, lead.id)
-    : await findOpenAulaId(db, lead.currentAulaId);
-  if (openId) {
-    await updateDoc(aulaDoc(db, openId), patch);
-    return openId;
-  }
-
-  const record = aulaRecordFields({
+function newRecordData(lead, type, patch) {
+  return aulaRecordFields({
     type,
     leadId: lead.id,
     leadName: lead.name || lead.nome || null,
@@ -48,8 +55,52 @@ export async function upsertScheduledAppointment({ db, lead, type = APPOINTMENT_
     status: AULA_STATUS.AGENDADA,
     ...patch,
   });
-  const ref = await addDoc(aulasCol(db), { ...record, createdAt: serverTimestamp() });
-  return ref.id;
+}
+
+// O registro do Remarcar da Meta Diária sem gravar: a mesma regra do
+// closeOpenAppointment e do upsertScheduledAppointment, mas sobre os registros
+// do lead já lidos (`records`), para tudo entrar no lote do lead
+// (logInteractions) e gravar junto ou nada. Antes eram gravações soltas antes
+// do lote, e uma falha no meio deixava um registro sem o lead apontar para ele.
+// `plan` é o recordPlanFor; `aula` e `visita` são os campos do registro do
+// tipo agendado (null quando não é o tipo). Devolve o currentAulaId que o lead
+// passa a guardar, os registros como ficam (o freepass reconta por eles) e
+// `apply(batch)`.
+export function rescheduleRecordWrites({ db, lead, plan, records, aula = null, visita = null }) {
+  const list = (records || []).map((r) => ({ ...r }));
+  const ops = [];
+  const openOf = (type) => (type === APPOINTMENT_RECORD_TYPES.VISITA
+    ? list.find((r) => !isAulaRecord(r) && r.status === AULA_STATUS.AGENDADA)
+    : list.find((r) => r.id === lead.currentAulaId && r.status === AULA_STATUS.AGENDADA)) || null;
+
+  if (plan?.close) {
+    const open = openOf(plan.close.type);
+    if (open && recordMatchesAppointment(open, lead)) {
+      const { status } = plan.close;
+      ops.push((b) => b.update(aulaDoc(db, open.id), { status, outcomeAt: serverTimestamp() }));
+      Object.assign(open, { status, outcomeAt: new Date() });
+    }
+  }
+
+  const upsert = (type, fields) => {
+    const patch = appointmentPatch(type, fields);
+    const open = openOf(type);
+    if (open) {
+      ops.push((b) => b.update(aulaDoc(db, open.id), patch));
+      Object.assign(open, patch);
+      return open.id;
+    }
+    const ref = doc(aulasCol(db));
+    const data = newRecordData(lead, type, patch);
+    ops.push((b) => b.set(ref, { ...data, createdAt: serverTimestamp() }));
+    list.push({ id: ref.id, ...data });
+    return ref.id;
+  };
+
+  let currentAulaId = lead.currentAulaId || null;
+  if (aula) currentAulaId = upsert(APPOINTMENT_RECORD_TYPES.AULA, aula);
+  if (visita && plan?.upsertVisita) upsert(APPOINTMENT_RECORD_TYPES.VISITA, visita);
+  return { currentAulaId, records: list, apply: (batch) => ops.forEach((op) => op(batch)) };
 }
 
 // Compatibilidade: os chamadores de aula seguem com a assinatura antiga.

@@ -361,3 +361,23 @@ describe('isSoloTrainingRecord', () => {
     expect(soloDoCrm).toBe(isSoloTrainingRecord);
   });
 });
+
+// Review de 01/12/2026 (G7): o Remarcar relê o lead e recusa quando o
+// agendamento mudou com a janela aberta.
+describe('appointmentChangedSince', async () => {
+  const { appointmentChangedSince } = await import('../aulas.js');
+  const AT = new Date(2026, 9, 13, 9, 0);
+  const visto = { appointmentType: 'aula_experimental', appointmentScheduledFor: AT, currentAulaId: 'A', appointmentOutcome: null };
+  it('o mesmo agendamento, com outra data no formato do Firestore, não mudou', () => {
+    expect(appointmentChangedSince(visto, { ...visto, appointmentScheduledFor: { toDate: () => new Date(AT) } })).toBe(false);
+  });
+  it('outro horário, outro tipo, outra aula ou um desfecho marcado é mudança', () => {
+    expect(appointmentChangedSince(visto, { ...visto, appointmentScheduledFor: new Date(2026, 9, 14, 9, 0) })).toBe(true);
+    expect(appointmentChangedSince(visto, { ...visto, appointmentType: 'visita' })).toBe(true);
+    expect(appointmentChangedSince(visto, { ...visto, currentAulaId: 'Z' })).toBe(true);
+    expect(appointmentChangedSince(visto, { ...visto, appointmentOutcome: 'attended' })).toBe(true);
+  });
+  it('depois do "Não veio" o desfecho gravado não conta', () => {
+    expect(appointmentChangedSince(visto, { ...visto, appointmentOutcome: 'no_show' }, { afterNoShow: true })).toBe(false);
+  });
+});
