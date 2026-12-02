@@ -79,12 +79,9 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const janelaV = useMemo(() => janelaVendas({ periodo: periodoAReceber, de, ate }, hoje), [periodoAReceber, de, ate, hoje]);
   const criadosQ = useTitulosCriadosEntre({ db, de: janelaV.de, ate: janelaV.ate, dono, active: listenersActive && naVendas });
   const contratosNorm = useMemo(() => normalizeContracts(contratos || []), [contratos]);
-  const vendas = useMemo(
-    () => (naVendas && contratosProntos
-      ? vendasDoPeriodo({ contratos: contratosNorm, titulos: criadosQ.erro ? null : criadosQ.titulos, janela: janelaV, resp, dono })
-      : null),
-    [naVendas, contratosProntos, contratosNorm, criadosQ.titulos, criadosQ.erro, janelaV, resp, dono],
-  );
+  const vendas = naVendas && contratosProntos
+    ? vendasDoPeriodo({ contratos: contratosNorm, titulos: criadosQ.erro ? null : criadosQ.titulos, janela: janelaV, resp, dono })
+    : null;
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
