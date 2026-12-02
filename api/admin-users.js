@@ -40,6 +40,8 @@ import {
 } from '../src/lib/loginEmail.js';
 import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin, fichaRef, NAO_EXISTE, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO, desfazerLogin, erroLimpo } from './_equipe.js';
 import { withSentry, captureError } from './_sentry.js';
+import { copiaPadraoDoPapel } from './_perfis.js';
+import { mudaParaAPessoa } from '../src/lib/perfis.js';
 
 // Leads da academia, para a troca de papel conferir se a pessoa ainda tem
 // carteira. O mesmo nome de coleção de src/lib/firebase.js.
@@ -419,101 +421,117 @@ async function handleSetRole(req, res) {
       return res.status(denied.status).json({ error: denied.error });
     }
 
-    const change = planRoleChange(member, { role, professorId });
-    if (!change) return res.status(200).json({ ok: true, changed: false });
-
-    // Quem passa a ser professor agora. Quem já é professor e só troca o
-    // professor ligado não tem carteira nem cadastro antigo para conferir.
-    const becomesProfessor = change.role === ROLES.PROFESSOR && from !== ROLES.PROFESSOR;
-
-    // As regras leem o papel em stronix_users/{uid}. No cadastro antigo, de
-    // id diferente do uid, elas não veriam o professor e deixariam a pessoa
-    // gravar como consultor. Não precisa de leitura, então vem primeiro.
-    if (becomesProfessor && (!member.authUid || member.authUid !== snap.id)) {
-      return res.status(422).json({ error: PROFESSOR_LINK_MESSAGES.legacyRecord(member.name) });
-    }
-
-    const seats = await getSeatUsage(auth.tenantId);
-    let decision = { ok: true };
-    if (change.role === ROLES.PROFESSOR) {
-      const refused = await professorLinkRefusal({
-        tenantId: auth.tenantId, modules: seats.modules, professorId: change.professorId, exceptUserId: snap.id,
-      });
-      if (refused) return res.status(refused.status).json({ error: refused.error });
-
-      // A carteira fica por último. A recusa dela manda o gestor passar os
-      // leads em Configurações → Migrar leads, e essa migração não tem volta:
-      // se outra recusa (módulo, professor ou cadastro antigo) viesse só
-      // depois, o gestor teria migrado a carteira à toa.
-      //
-      // Professor não é dono de lead: Migrar leads move pelo consultantId.
-      // Barra qualquer lead da pessoa, cliente e perda inclusive: o cliente
-      // que ficasse com ela passaria o consultantId para cada indicação nova
-      // pelo link público (api/tenant-resolve.js). O texto da recusa diz os
-      // três tipos que o gestor marca lá.
-      if (becomesProfessor) {
-        const owned = await dataCollection(auth.tenantId, LEADS_PATH)
-          .where('consultantId', '==', snap.id).limit(1).get();
-        if (!owned.empty) {
-          return res.status(409).json({ error: PROFESSOR_LINK_MESSAGES.ownsLeads(member.name) });
-        }
-      }
-    } else {
-      decision = canAddSeat(seats, ROLES.CONSULTOR, { allowExtra: allowExtra === true });
-      if (!decision.ok) {
-        if (decision.code === 'extra_confirm') {
-          return res.status(409).json({
-            error: decision.error,
-            requiresExtraConfirmation: true,
-            extraUserPrice: decision.extraUserPrice,
-          });
-        }
-        return res.status(403).json({ error: decision.error });
-      }
-    }
-
-    // Com todas as recusas para trás, as tarefas que ficaram com a pessoa em
-    // lead de outro consultor (contato, visita e aula) voltam para o dono de
-    // cada lead. Vem antes do papel: se a troca do papel falhar depois, a
-    // tarefa fica com o dono do lead, que a vê na Meta dele, e o gestor tenta
-    // de novo.
-    const returnedTasks = becomesProfessor ? await returnDelegatedTasks(auth.tenantId, snap.id) : 0;
-    // Professor não segue modelo de rotina, e quem volta a consultor começa sem
-    // modelo (spec 2026-10-06). Por isso roda para quem termina como professor
-    // e para quem era professor antes, não só para quem acaba de virar: um id
-    // que um navegador antigo deixou no modelo é limpo quando o papel ou o
-    // professor ligado muda de fato. Se o gestor salvar o mesmo papel com o
-    // mesmo professor, a resposta sai antes (changed: false) e nada disso roda.
-    // Sem a saída na volta, esse id faria a pessoa voltar a seguir o modelo
-    // antigo sem ninguém ter escolhido.
-    const leftRoutines = change.role === ROLES.PROFESSOR || from === ROLES.PROFESSOR
-      ? await leaveRoutineModels(auth.tenantId, snap.id, auth.uid)
-      : 0;
-
-    // O professor não prospecta: a meta de prospecção sai junto.
-    await ref.update(change.role === ROLES.PROFESSOR
-      ? { role: ROLES.PROFESSOR, professorId: change.professorId, dailyVolumeTarget: admin.firestore.FieldValue.delete() }
-      : { role: ROLES.CONSULTOR, professorId: admin.firestore.FieldValue.delete() });
-
-    // Professor que vira consultor extra sobe o preço; consultor que vira
-    // professor, com extras em uso, libera uma vaga paga.
-    const freedExtra = from === ROLES.CONSULTOR && seats.extraConsultants > 0;
-    if (decision.isExtra || freedExtra) await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
-
-    if (verdict === TARGET_OK && from !== change.role) {
-      try {
-        await adminAuth.revokeRefreshTokens(member.authUid);
-      } catch (err) {
-        console.error('admin-set-role: as sessões não foram revogadas.', { academia: auth.tenantId, conta: member.authUid, codigo: err?.code || null });
-      }
-    }
-
-    console.info('admin-set-role', { academia: auth.tenantId, cadastro: snap.id, de: from, para: change.role, por: auth.uid, tarefasDevolvidas: returnedTasks, rotinasDeixadas: leftRoutines });
-    return res.status(200).json({ ok: true, changed: true, role: change.role, isExtra: decision.isExtra === true });
+    const r = await aplicarPapel({ auth, ref, snap, member, from, verdict, role, professorId, allowExtra });
+    return res.status(r.status).json(r.body);
   } catch (error) {
     console.error('admin-set-role', error);
     return res.status(500).json({ error: 'Erro interno ao trocar o papel.' });
   }
+}
+
+// A troca de papel, com as recusas e os passos de sempre (vaga, professor
+// ligado, carteira, tarefas delegadas, rotinas). O set-role e o perfil-atribuir
+// chamam. `acesso` é a cópia do perfil que a pessoa passa a ter; sem ela
+// (set-role), vale a cópia do perfil padrão do papel novo, salvo ou de fábrica.
+async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, professorId, allowExtra, acesso }) {
+  if (role === ROLES.PROFESSOR) {
+    const bad = professorIdProblem(professorId);
+    if (bad) return { status: bad.status, body: { error: bad.error } };
+  }
+  const change = planRoleChange(member, { role, professorId });
+  if (!change) return { status: 200, body: { ok: true, changed: false } };
+
+  // Quem passa a ser professor agora. Quem já é professor e só troca o
+  // professor ligado não tem carteira nem cadastro antigo para conferir.
+  const becomesProfessor = change.role === ROLES.PROFESSOR && from !== ROLES.PROFESSOR;
+
+  // As regras leem o papel em stronix_users/{uid}. No cadastro antigo, de
+  // id diferente do uid, elas não veriam o professor e deixariam a pessoa
+  // gravar como consultor. Não precisa de leitura, então vem primeiro.
+  if (becomesProfessor && (!member.authUid || member.authUid !== snap.id)) {
+    return { status: 422, body: { error: PROFESSOR_LINK_MESSAGES.legacyRecord(member.name) } };
+  }
+
+  const seats = await getSeatUsage(auth.tenantId);
+  let decision = { ok: true };
+  if (change.role === ROLES.PROFESSOR) {
+    const refused = await professorLinkRefusal({
+      tenantId: auth.tenantId, modules: seats.modules, professorId: change.professorId, exceptUserId: snap.id,
+    });
+    if (refused) return { status: refused.status, body: { error: refused.error } };
+
+    // A carteira fica por último. A recusa dela manda o gestor passar os
+    // leads em Configurações → Migrar leads, e essa migração não tem volta:
+    // se outra recusa (módulo, professor ou cadastro antigo) viesse só
+    // depois, o gestor teria migrado a carteira à toa.
+    //
+    // Professor não é dono de lead: Migrar leads move pelo consultantId.
+    // Barra qualquer lead da pessoa, cliente e perda inclusive: o cliente
+    // que ficasse com ela passaria o consultantId para cada indicação nova
+    // pelo link público (api/tenant-resolve.js). O texto da recusa diz os
+    // três tipos que o gestor marca lá.
+    if (becomesProfessor) {
+      const owned = await dataCollection(auth.tenantId, LEADS_PATH)
+        .where('consultantId', '==', snap.id).limit(1).get();
+      if (!owned.empty) {
+        return { status: 409, body: { error: PROFESSOR_LINK_MESSAGES.ownsLeads(member.name) } };
+      }
+    }
+  } else {
+    decision = canAddSeat(seats, ROLES.CONSULTOR, { allowExtra: allowExtra === true });
+    if (!decision.ok) {
+      if (decision.code === 'extra_confirm') {
+        return { status: 409, body: {
+          error: decision.error,
+          requiresExtraConfirmation: true,
+          extraUserPrice: decision.extraUserPrice,
+        } };
+      }
+      return { status: 403, body: { error: decision.error } };
+    }
+  }
+
+  // Com todas as recusas para trás, as tarefas que ficaram com a pessoa em
+  // lead de outro consultor (contato, visita e aula) voltam para o dono de
+  // cada lead. Vem antes do papel: se a troca do papel falhar depois, a
+  // tarefa fica com o dono do lead, que a vê na Meta dele, e o gestor tenta
+  // de novo.
+  const returnedTasks = becomesProfessor ? await returnDelegatedTasks(auth.tenantId, snap.id) : 0;
+  // Professor não segue modelo de rotina, e quem volta a consultor começa sem
+  // modelo (spec 2026-10-06). Por isso roda para quem termina como professor
+  // e para quem era professor antes, não só para quem acaba de virar: um id
+  // que um navegador antigo deixou no modelo é limpo quando o papel ou o
+  // professor ligado muda de fato. Se o gestor salvar o mesmo papel com o
+  // mesmo professor, a resposta sai antes (changed: false) e nada disso roda.
+  // Sem a saída na volta, esse id faria a pessoa voltar a seguir o modelo
+  // antigo sem ninguém ter escolhido.
+  const leftRoutines = change.role === ROLES.PROFESSOR || from === ROLES.PROFESSOR
+    ? await leaveRoutineModels(auth.tenantId, snap.id, auth.uid)
+    : 0;
+
+  // A cópia do perfil vai junto com o papel: o can lê a cópia, e uma cópia de
+  // consultor num professor daria a ele as permissões de consultor.
+  const acessoNovo = acesso !== undefined ? acesso : await copiaPadraoDoPapel(auth.tenantId, change.role);
+  // O professor não prospecta: a meta de prospecção sai junto.
+  await ref.update(change.role === ROLES.PROFESSOR
+    ? { role: ROLES.PROFESSOR, professorId: change.professorId, dailyVolumeTarget: admin.firestore.FieldValue.delete(), acesso: acessoNovo }
+    : { role: ROLES.CONSULTOR, professorId: admin.firestore.FieldValue.delete(), acesso: acessoNovo });
+
+  // Professor que vira consultor extra sobe o preço; consultor que vira
+  // professor, com extras em uso, libera uma vaga paga.
+  const freedExtra = from === ROLES.CONSULTOR && seats.extraConsultants > 0;
+  if (decision.isExtra || freedExtra) await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
+
+  if (verdict === TARGET_OK && (from !== change.role || mudaParaAPessoa(member, acessoNovo))) {
+    try {
+      await adminAuth.revokeRefreshTokens(member.authUid);
+    } catch (err) {
+      console.error('admin-set-role: as sessões não foram revogadas.', { academia: auth.tenantId, conta: member.authUid, codigo: err?.code || null });
+    }
+  }
+
+  console.info('admin-set-role', { academia: auth.tenantId, cadastro: snap.id, de: from, para: change.role, por: auth.uid, tarefasDevolvidas: returnedTasks, rotinasDeixadas: leftRoutines });
+  return { status: 200, body: { ok: true, changed: true, role: change.role, isExtra: decision.isExtra === true } };
 }
 
 // ---- admin-set-email ----
