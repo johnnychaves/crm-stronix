@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comprovante e acréscimo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600&family=Saira:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Financeiro C (01/12/2026): a página pública do comprovante (três jeitos) e o
+   acréscimo de multa e juros no Receber (dois jeitos). Nomes e valores inventados. */
+:root{--ink:#0E1A40;--ink2:#334155;--muted:#64748b;--line:#e2e8f0;--rule:#eef2f7;--blue:#2B59FF;--page:#f6f7fb;--acc:#EA5636}
+*{box-sizing:border-box;margin:0}
+body{background:var(--page);color:var(--ink);font:14px/1.5 Geist,system-ui,sans-serif;padding:28px 20px 60px}
+h1{font:700 26px/1.1 'Space Grotesk',sans-serif}
+.intro{max-width:900px;margin:0 auto 22px}
+.intro p{color:var(--ink2);margin-top:8px;max-width:80ch}
+.sec{max-width:1100px;margin:34px auto 0}
+.sec>h2{font:700 19px/1.2 'Space Grotesk',sans-serif}
+.sec>p{color:var(--muted);margin:6px 0 16px;max-width:80ch}
+.opcoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;align-items:start}
+.op>h3{font:600 15px/1.2 'Space Grotesk',sans-serif;margin-bottom:4px}
+.op>small{display:block;color:var(--muted);margin-bottom:12px;min-height:40px}
+.num{font-variant-numeric:tabular-nums}
+
+/* A: recibo de papel */
+.recibo{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px 26px 22px;box-shadow:0 10px 30px -18px rgba(14,26,64,.25)}
+.recibo .topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.logo{display:flex;align-items:center;gap:9px;font:800 17px/1 Saira,sans-serif;letter-spacing:.02em}
+.logo i{width:30px;height:30px;border-radius:8px;background:var(--acc);display:block}
+.recibo .cod{text-align:right;font-size:12px;color:var(--muted)}
+.recibo .cod b{display:block;font:600 13px/1.3 'Geist Mono',monospace;color:var(--ink)}
+.recibo h4{font:700 20px/1.2 'Space Grotesk',sans-serif;margin-top:22px}
+.recibo .quem{color:var(--ink2);margin-top:4px}
+.linhas{margin-top:16px;border-top:1px solid var(--rule)}
+.ln{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}
+.ln span{color:var(--ink2)}.ln small{display:block;color:var(--muted);font-size:12px}
+.ln.ac span{color:#9a3412}
+.total{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0 4px}
+.total span{font-weight:600}.total b{font:700 26px/1 'Space Grotesk',sans-serif}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:14px;font-size:13px}
+.meta small{display:block;color:var(--muted);font-size:12px}
+.acoes{display:flex;gap:8px;margin-top:18px}
+.btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;border-radius:11px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13.5px}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.pe{margin-top:14px;font-size:11.5px;color:var(--muted);text-align:center}
+
+/* B: escuro, na cor da academia */
+.escuro{background:#0E0E0D;color:#fff;border-radius:22px;padding:24px 22px 20px;position:relative;overflow:hidden;font-family:Barlow,sans-serif}
+.escuro::before{content:"";position:absolute;left:50%;top:-160px;width:420px;height:420px;margin-left:-210px;border-radius:50%;background:var(--acc);opacity:.3;filter:blur(80px)}
+.escuro>*{position:relative}
+.ok{width:58px;height:58px;border-radius:50%;background:var(--acc);display:grid;place-items:center;margin:26px auto 0;font-size:28px;font-weight:800}
+.escuro h4{font:700 15px/1.2 Saira,sans-serif;text-align:center;margin-top:14px;color:#d6d6d0;letter-spacing:.04em}
+.escuro .valor{font:800 44px/1 Saira,sans-serif;text-align:center;margin-top:8px}
+.escuro .quem{text-align:center;color:#a9a9a4;margin-top:6px}
+.escuro .caixa{background:#1C1D1B;border:1px solid #34352F;border-radius:16px;padding:6px 16px;margin-top:20px}
+.escuro .ln{border-color:#2a2b28}.escuro .ln span{color:#c9c9c3}.escuro .ln small{color:#8d8d87}
+.escuro .ln.ac span{color:#fdba74}
+.escuro .ln:last-child{border-bottom:0}
+.escuro .btn{background:transparent;border-color:#34352F;color:#fff}
+.escuro .btn.pri{background:var(--acc);border-color:var(--acc)}
+.escuro .pe{color:#7d7d77}
+
+/* C: cupom de impressora térmica */
+.cupom{width:300px;margin:0 auto;background:#fff;padding:18px 16px 26px;font:12.5px/1.45 'Geist Mono',monospace;color:#111;box-shadow:0 10px 30px -18px rgba(0,0,0,.35);border-radius:4px}
+.cupom .c{text-align:center}
+.cupom .t{font-weight:600;font-size:14px}
+.cupom hr{border:0;border-top:1px dashed #999;margin:10px 0}
+.cupom .l{display:flex;justify-content:space-between;gap:8px}
+.cupom .g{font-weight:600;font-size:15px}
+
+/* A2: faixa da academia */
+.a2{background:#fff;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 16px 40px -24px rgba(14,26,64,.35)}
+.a2 .faixa{background:var(--acc);color:#fff;padding:18px 24px;display:flex;justify-content:space-between;align-items:center}
+.a2 .faixa .logo i{background:#fff}
+.a2 .faixa .logo{color:#fff}
+.a2 .faixa span{font:600 12px/1.3 'Geist Mono',monospace;opacity:.9;text-align:right}
+.a2 .corpo{padding:22px 24px 20px}
+.a2 .destaque{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:#fff6f3;border:1px solid #fbd5c9;border-radius:14px;padding:16px 18px}
+.a2 .destaque small{display:block;font-size:12px;font-weight:600;color:#9a3412;letter-spacing:.02em}
+.a2 .destaque b{font:700 32px/1 'Space Grotesk',sans-serif}
+.a2 .selo{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;background:#ecfdf5;color:#047857;font-size:12.5px;font-weight:700}
+.a2 .selo::before{content:"✓"}
+.a2 .pessoa{margin-top:18px;display:flex;justify-content:space-between;gap:12px}
+.a2 .pessoa small{display:block;font-size:12px;color:var(--muted)}
+.a2 .pessoa b{font-size:15px}
+.a2 table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13.5px}
+.a2 th{text-align:left;font-size:11.5px;font-weight:600;color:var(--muted);padding:0 0 6px;border-bottom:1.5px solid var(--ink)}
+.a2 th:last-child,.a2 td:last-child{text-align:right}
+.a2 td{padding:9px 0;border-bottom:1px dashed var(--line)}
+.a2 td small{display:block;color:var(--muted);font-size:12px}
+.a2 tr.ac td{color:#9a3412}
+.a2 tr.tot td{border-bottom:0;padding-top:12px;font-weight:700;font-size:15px}
+.a2 .info{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--rule);font-size:13px}
+.a2 .info small{display:block;color:var(--muted);font-size:11.5px}
+.a2 .pe{display:flex;justify-content:space-between;gap:10px;margin-top:16px;text-align:left}
+
+/* A3: carimbo */
+.a3{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px 26px 22px;position:relative;overflow:hidden;box-shadow:0 16px 40px -24px rgba(14,26,64,.35)}
+.a3::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--acc)}
+.a3 .topo{display:flex;justify-content:space-between;align-items:center}
+.a3 .carimbo{position:absolute;right:22px;top:92px;width:96px;height:96px;border-radius:50%;border:3px solid #059669;color:#059669;display:grid;place-items:center;font:800 18px/1 Saira,sans-serif;letter-spacing:.08em;transform:rotate(-12deg);opacity:.85}
+.a3 .carimbo span{display:block;text-align:center;font-size:10px;letter-spacing:.04em;margin-top:3px}
+.a3 h4{font:700 13px/1.2 'Geist',sans-serif;color:var(--muted);letter-spacing:.06em;margin-top:26px}
+.a3 .valor{font:700 40px/1.05 'Space Grotesk',sans-serif;margin-top:6px}
+.a3 .quem{color:var(--ink2);margin-top:6px}
+.a3 .cartao{background:#f8fafc;border-radius:14px;padding:4px 16px;margin-top:20px}
+.a3 .cartao .ln{border-color:#e7ecf3}
+.a3 .cartao .ln:last-child{border-bottom:0}
+.a3 .info{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-top:16px;font-size:13px}
+.a3 .info small{display:block;color:var(--muted);font-size:11.5px}
+.a3 .acoes .btn{flex:none;padding:0 16px}
+.a3 .pe{text-align:left}
+
+/* Receber */
+.modal{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 22px;box-shadow:0 10px 30px -18px rgba(14,26,64,.25)}
+.modal h4{font:700 18px/1.2 'Space Grotesk',sans-serif}
+.modal .sub{color:var(--muted);font-size:13px;margin-top:2px}
+.bloco{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:14px}
+.bloco .tt{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.tit{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13.5px}
+.tit .vc{color:#BE123C;font-size:12px;font-weight:600}
+.soma .ln{padding:6px 0}
+.chave{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid var(--rule)}
+.sw{width:40px;height:23px;border-radius:999px;background:var(--blue);position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff}
+.sw.off{background:#cbd5e1}.sw.off::after{right:auto;left:3px}
+.campo{margin-top:10px}
+.campo label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px}
+.campo input{width:100%;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 11px;font:inherit}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);font-size:12px;font-weight:600;display:inline-flex;align-items:center}
+.grand{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px}
+.grand b{font:700 24px/1 'Space Grotesk',sans-serif}
+.rod{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.rod .btn{flex:none;padding:0 16px}
+.rod .btn.pri{background:var(--blue);border-color:var(--blue)}
+.linha-ac{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px}
+.linha-ac b{color:#9a3412}
+.linha-ac a{font-size:12.5px;font-weight:600;color:var(--blue);text-decoration:none;white-space:nowrap}
+.aviso{font-size:12.5px;color:var(--muted);margin-top:8px}
+</style></head><body>
+
+<div class="intro">
+  <h1>Comprovante e acréscimo</h1>
+  <p>Projeto C do Financeiro. Em cima, três jeitos para a página do comprovante, que o aluno abre pelo link do WhatsApp e que a recepção imprime. Embaixo, dois jeitos para a multa e os juros no Receber. Escolhidos: o comprovante A com o cupom C, e o acréscimo 1. A cor laranja é a que a academia escolhe no Perfil, e a logo é a dela. Nomes e valores inventados.</p>
+</div>
+
+<section class="sec">
+  <h2>A página do comprovante</h2>
+  <p>Mesmo conteúdo nos três: a academia, o aluno, o que foi pago, o acréscimo, o total, a forma, a data, quem recebeu e o código. Sem CPF. <b>Escolhido pelo Johnny em 01/12/2026: o A, como está, e o C como segundo formato de impressão (botão "Cupom 80 mm").</b></p>
+  <div class="opcoes">
+
+    <div class="op">
+      <h3>A · Recibo claro</h3>
+      <small>Folha branca, que imprime bem em qualquer impressora e se lê como um recibo de loja. A cor da academia aparece só na logo.</small>
+      <div class="recibo">
+        <div class="topo">
+          <div class="logo"><i></i>ACADEMIA EXEMPLO</div>
+          <div class="cod">Comprovante<b>REC-20261201-X7K2</b></div>
+        </div>
+        <h4>Pagamento recebido</h4>
+        <div class="quem">Mariana Teste · Clube+ Start</div>
+        <div class="linhas">
+          <div class="ln"><span>Parcela 2 de 10<small>venceu em 20/11/2026</small></span><b class="num">R$ 130,80</b></div>
+          <div class="ln ac"><span>Multa (2%)</span><b class="num">R$ 2,62</b></div>
+          <div class="ln ac"><span>Juros (11 dias)</span><b class="num">R$ 0,48</b></div>
+        </div>
+        <div class="total"><span>Total pago</span><b class="num">R$ 133,90</b></div>
+        <div class="meta">
+          <div><small>Forma</small>Cartão de crédito, 1x</div>
+          <div><small>Data</small>01/12/2026</div>
+          <div><small>Recebido por</small>Ana Souza</div>
+          <div><small>Academia</small>Rua das Flores, 100</div>
+        </div>
+        <div class="acoes"><span class="btn pri">Imprimir ou salvar PDF</span></div>
+        <div class="pe">Comprovante gerado pelo Stronilead</div>
+      </div>
+    </div>
+
+    <div class="op">
+      <h3>B · Escuro, na cor da academia</h3>
+      <small>No desenho do link de indicação e da pesquisa de NPS: bonito no celular, com o valor em destaque. Na impressão, vira a versão clara do A.</small>
+      <div class="escuro">
+        <div class="logo"><i></i>ACADEMIA EXEMPLO</div>
+        <div class="ok">✓</div>
+        <h4>PAGAMENTO RECEBIDO</h4>
+        <div class="valor num">R$ 133,90</div>
+        <div class="quem">Mariana Teste · Clube+ Start</div>
+        <div class="caixa">
+          <div class="ln"><span>Parcela 2 de 10<small>venceu em 20/11/2026</small></span><b class="num">R$ 130,80</b></div>
+          <div class="ln ac"><span>Multa (2%)</span><b class="num">R$ 2,62</b></div>
+          <div class="ln ac"><span>Juros (11 dias)</span><b class="num">R$ 0,48</b></div>
+          <div class="ln"><span>Forma</span><b>Crédito, 1x</b></div>
+          <div class="ln"><span>Data</span><b class="num">01/12/2026</b></div>
+          <div class="ln"><span>Recebido por</span><b>Ana Souza</b></div>
+        </div>
+        <div class="acoes"><span class="btn pri">Salvar PDF</span><span class="btn">Imprimir</span></div>
+        <div class="pe num">REC-20261201-X7K2 · gerado pelo Stronilead</div>
+      </div>
+    </div>
+
+    <div class="op">
+      <h3>C · Cupom de impressora térmica</h3>
+      <small>Para a academia que imprime na impressora de cupom (80 mm) da recepção. No celular fica estreito, como um cupom.</small>
+      <div class="cupom">
+        <div class="c t">ACADEMIA EXEMPLO</div>
+        <div class="c">Rua das Flores, 100</div>
+        <hr>
+        <div class="c t">COMPROVANTE DE PAGAMENTO</div>
+        <div class="c">REC-20261201-X7K2</div>
+        <hr>
+        <div>Aluno: Mariana Teste</div>
+        <div>Plano: Clube+ Start</div>
+        <hr>
+        <div class="l"><span>Parcela 2 de 10</span><span>130,80</span></div>
+        <div class="l"><span>Multa 2%</span><span>2,62</span></div>
+        <div class="l"><span>Juros 11 dias</span><span>0,48</span></div>
+        <hr>
+        <div class="l g"><span>TOTAL</span><span>R$ 133,90</span></div>
+        <div class="l"><span>Crédito 1x</span><span>01/12/2026</span></div>
+        <hr>
+        <div>Recebido por: Ana Souza</div>
+        <div class="c" style="margin-top:8px">Obrigado!</div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section class="sec">
+  <h2>A multa e os juros no Receber</h2>
+  <p>A parcela venceu em 20/11 e hoje é 01/12. A academia cobra multa de 2% e juros de 1% ao mês, contados por dia.</p>
+  <div class="opcoes">
+
+    <div class="op">
+      <h3>1 · Uma chave para o acréscimo</h3>
+      <small>O acréscimo aparece somado embaixo dos títulos, com uma chave "Cobrar multa e juros" ligada. Desligar a chave pede o motivo, com atalhos.</small>
+      <div class="modal">
+        <h4>Receber</h4>
+        <div class="sub">Mariana Teste · Clube+ Start</div>
+        <div class="bloco">
+          <div class="tt">Títulos</div>
+          <div class="tit"><span>Parcela 2 de 10 <span class="vc">· venceu há 11 dias</span></span><b class="num">R$ 130,80</b></div>
+          <div class="soma">
+            <div class="ln ac"><span>Multa (2%)</span><b class="num">R$ 2,62</b></div>
+            <div class="ln ac"><span>Juros (1% ao mês, 11 dias)</span><b class="num">R$ 0,48</b></div>
+          </div>
+          <div class="chave"><span>Cobrar multa e juros</span><span class="sw"></span></div>
+        </div>
+        <div class="grand"><span>Total a receber</span><b class="num">R$ 133,90</b></div>
+        <div class="rod"><span class="btn">Cancelar</span><span class="btn pri">Receber R$ 133,90</span></div>
+      </div>
+      <div class="modal" style="margin-top:14px">
+        <div class="sub" style="font-weight:600;color:var(--ink2)">Com a chave desligada:</div>
+        <div class="bloco">
+          <div class="tit"><span>Parcela 2 de 10 <span class="vc">· venceu há 11 dias</span></span><b class="num">R$ 130,80</b></div>
+          <div class="chave"><span>Cobrar multa e juros</span><span class="sw off"></span></div>
+          <div class="campo"><label>Por que não cobrar?</label><input value="Atraso foi do banco">
+            <div class="chips"><span class="chip">Atraso foi do banco</span><span class="chip">Primeira vez</span><span class="chip">Combinado com o gestor</span></div>
+          </div>
+        </div>
+        <div class="grand"><span>Total a receber</span><b class="num">R$ 130,80</b></div>
+      </div>
+    </div>
+
+    <div class="op">
+      <h3>2 · Acréscimo em cada título</h3>
+      <small>Cada título vencido ganha uma faixa laranja com o acréscimo dele e um "Tirar". Melhor quando a pessoa recebe várias parcelas vencidas de uma vez e quer tirar só de uma.</small>
+      <div class="modal">
+        <h4>Receber</h4>
+        <div class="sub">Mariana Teste · Clube+ Start</div>
+        <div class="bloco">
+          <div class="tt">Títulos</div>
+          <div class="tit"><span>Parcela 1 de 10 <span class="vc">· venceu há 41 dias</span></span><b class="num">R$ 130,80</b></div>
+          <div class="linha-ac"><span>Multa R$ 2,62 + juros R$ 1,79 = <b class="num">R$ 4,41</b></span><a>Tirar</a></div>
+          <div class="tit" style="margin-top:8px"><span>Parcela 2 de 10 <span class="vc">· venceu há 11 dias</span></span><b class="num">R$ 130,80</b></div>
+          <div class="linha-ac"><span>Multa R$ 2,62 + juros R$ 0,48 = <b class="num">R$ 3,10</b></span><a>Tirar</a></div>
+          <div class="aviso">Tirar o acréscimo pede o motivo.</div>
+        </div>
+        <div class="grand"><span>Total a receber</span><b class="num">R$ 269,11</b></div>
+        <div class="rod"><span class="btn">Cancelar</span><span class="btn pri">Receber R$ 269,11</span></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+</body></html>
