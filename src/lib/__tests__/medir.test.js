@@ -6,7 +6,7 @@
 import process from 'node:process';
 import { describe, it, expect } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
-import { faltaTexto, janelaDoMes, medirMetas, metasDaPessoa, nivelTexto, pilulaDaMeta } from '../metas/medir.js';
+import { faltaTexto, janelaDoMes, medirMetas, metasDaPessoa, nivelTexto, pilulaDaMeta, vigentesMaisRecentesAt } from '../metas/medir.js';
 import { situacaoDosNiveis } from '../metas/niveis.js';
 
 const D = (y, m, d, h = 10) => new Date(y, m - 1, d, h);
@@ -241,5 +241,23 @@ describe('os textos do acompanhamento', () => {
       .toEqual({ tom: 'neutro', texto: 'O mês ainda não começou' });
     const niveis = [{ id: 'meta', nome: 'Meta', alvo: 100 }, { id: 's', nome: 'Supermeta', alvo: 120 }];
     expect(pilulaDaMeta(medida('vendas_contrato', niveis, 110, { batida: true, pct: 1.1 }), j)).toEqual({ tom: 'ok', texto: 'Meta batida · faltam 10 vendas para a Supermeta' });
+  });
+});
+
+describe('o aluno com dois contratos vigentes', () => {
+  it('fica com quem vendeu o que termina depois: o paralelo curto não tira o aluno', () => {
+    const contratos = normalizeContracts([
+      { id: 'start', leadId: 'p', consultantId: 'ana', status: 'ativo', startsAt: D(2026, 1, 5), endsAt: D(2027, 1, 5), createdAt: D(2026, 1, 5) },
+      { id: 'pilates', leadId: 'p', consultantId: 'bruno', status: 'ativo', startsAt: D(2026, 9, 1), endsAt: D(2027, 1, 1), createdAt: D(2026, 9, 1) },
+    ]);
+    expect(vigentesMaisRecentesAt(contratos, D(2026, 11, 15)).map((c) => c.consultantId)).toEqual(['ana']);
+  });
+
+  it('a troca para um plano que vai além continua com quem vendeu o novo', () => {
+    const contratos = normalizeContracts([
+      { id: 'start', leadId: 'p', consultantId: 'ana', status: 'ativo', startsAt: D(2026, 1, 5), endsAt: D(2027, 1, 5), createdAt: D(2026, 1, 5) },
+      { id: 'flow', leadId: 'p', consultantId: 'bruno', status: 'ativo', startsAt: D(2026, 11, 1), endsAt: D(2027, 11, 1), createdAt: D(2026, 11, 1) },
+    ]);
+    expect(vigentesMaisRecentesAt(contratos, D(2026, 11, 15)).map((c) => c.consultantId)).toEqual(['bruno']);
   });
 });

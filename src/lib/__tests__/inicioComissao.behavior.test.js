@@ -15,9 +15,9 @@ const m = vi.hoisted(() => ({ metas: [], anteriores: [], extras: [], comissoes: 
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
-vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: () => null }));
+vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: () => ({ leads: null, erro: false }) }));
 vi.mock('../../hooks/useFaltososDoProfessor.js', () => ({ useFaltososDoProfessor: () => ({ estados: [], leadsById: new Map() }) }));
-vi.mock('../../hooks/useAulasDeHojeDoProfessor.js', () => ({ useAulasDeHojeDoProfessor: () => [] }));
+vi.mock('../../hooks/useAulasDeHojeDoProfessor.js', () => ({ useAulasDeHojeDoProfessor: () => ({ aulas: [], carregando: false, erro: false }) }));
 vi.mock('../../hooks/usePessoasFechadas.js', () => ({ usePessoasFechadas: ({ meses, userId }) => (meses.length ? m.anteriores.filter((p) => p.userId === userId) : []) }));
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: ({ active }) => (active ? m.comissoes : { config: null, regras: null, erro: false }) }));
 const { InicioView } = await import('../../views/inicio/InicioView.jsx');

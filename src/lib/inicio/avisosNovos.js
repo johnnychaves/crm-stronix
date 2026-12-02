@@ -15,7 +15,7 @@
 //     gestor vê os de todos; o consultor, os da carteira dele (o consultor do
 //     contrato vigente mais recente); o professor, os da turma (o carteiraAt
 //     sobre os leads com o professorId dele). Só no dia.
-import { isGestor, isProfessor } from '../acesso.js';
+import { donoFiltro, isGestor, isProfessor } from '../acesso.js';
 import { nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
 import { vigentesMaisRecentesAt } from '../metas/medir.js';
@@ -67,14 +67,16 @@ const diaSeguinte = (iso) => {
 // o título não guarda o nome (a regra não aceita), e sem ele fica 'Cliente'.
 export function parcelasVencidas({ titulos, contratos, appUser, hoje, nomesDosLeads = {} }) {
   if (!appUser?.id || isProfessor(appUser)) return [];
-  const gestor = isGestor(appUser);
+  // Com "Só os dele" no Financeiro, a consulta já trouxe as parcelas dos leads
+  // da pessoa, a mesma regra da tela Financeiro: não filtra de novo pelo contrato.
+  const todas = isGestor(appUser) || Boolean(donoFiltro(appUser, 'financeiro'));
   const porId = new Map((contratos || []).map((c) => [c.id, c]));
   return (titulos || [])
     .filter((t) => t?.status === 'aberto' && t.vencimento && t.vencimento < hoje)
     .flatMap((t) => {
       const c = porId.get(t.contratoId);
       const dono = t.contratoId ? c?.consultantId : t.criadoPorId;
-      if (!gestor && dono !== appUser.id) return [];
+      if (!todas && dono !== appUser.id) return [];
       return [{
         id: idParcela(t.id),
         tituloId: t.id,

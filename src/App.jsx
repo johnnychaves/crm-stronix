@@ -2064,6 +2064,8 @@ useEffect(() => {
                   listenersActive={listenersActive}
                   tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}
                   avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
+                  contratosEstado={contratosEstado}
+                  key={sessionTenant}
                 />
               )}
               {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}

@@ -11,14 +11,16 @@ import { niveisDaAcademia } from '../lib/metas/niveis.js';
 const SO_A_META = niveisDaAcademia(null);
 
 export function useNiveisDaAcademia({ db, active = true }) {
-  const [estado, setEstado] = useState({ niveis: SO_A_META, carregado: false, erro: false });
+  // A academia vai junto do que foi lido: o "Acessar como" troca sem desmontar.
+  const tenant = appId;
+  const [estado, setEstado] = useState({ tenant: null, niveis: SO_A_META, carregado: false, erro: false });
   useEffect(() => {
     if (!db || !active) return undefined;
     return onSnapshot(
       doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_METAS_ID),
-      (snap) => setEstado({ niveis: niveisDaAcademia(snap.data()), carregado: true, erro: false }),
-      (e) => { console.error('useNiveisDaAcademia', e); setEstado({ niveis: SO_A_META, carregado: true, erro: true }); }
+      (snap) => setEstado({ tenant, niveis: niveisDaAcademia(snap.data()), carregado: true, erro: false }),
+      (e) => { console.error('useNiveisDaAcademia', e); setEstado({ tenant, niveis: SO_A_META, carregado: true, erro: true }); }
     );
-  }, [db, active]);
-  return estado;
+  }, [db, active, tenant]);
+  return estado.tenant === tenant ? estado : { niveis: SO_A_META, carregado: false, erro: false };
 }

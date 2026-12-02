@@ -25,12 +25,15 @@ export function SuasMetasCard({ db, appUser, enabled = true, now }) {
   const { metas } = useMetasDoMes({ db, mes, active: enabled });
   const { contratos, planos } = useGeneralConfig();
   const { niveis } = useNiveisDaAcademia({ db, active: enabled });
+  // Com "Só os dele" no Financeiro, a pessoa só lê as parcelas dos próprios
+  // leads, e a Receita (pela venda) sairia errada: essa meta fica de fora.
+  const soDele = Boolean(donoFiltro(appUser, 'financeiro'));
   const daPessoa = useMemo(
-    () => (metas || []).filter((m) => pessoasDosNiveis(niveisDaMeta(m, niveis)).includes(appUser?.id)),
-    [metas, niveis, appUser?.id]
+    () => (metas || []).filter((m) => pessoasDosNiveis(niveisDaMeta(m, niveis)).includes(appUser?.id) && !(soDele && m.tipo === 'receita')),
+    [metas, niveis, appUser?.id, soDele]
   );
   const precisaTitulos = daPessoa.some((m) => m.tipo === 'receita');
-  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: enabled && precisaTitulos });
+  const titulos = useTitulosPagosDoMes({ db, mes, active: enabled && precisaTitulos });
   // Os contratos só são normalizados com meta para a pessoa, e não a cada minuto do relógio.
   const temMeta = daPessoa.length > 0;
   const normalizados = useMemo(() => (temMeta ? normalizeContracts(contratos) : []), [temMeta, contratos]);

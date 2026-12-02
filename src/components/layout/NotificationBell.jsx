@@ -41,10 +41,10 @@ function GroupLabel({ children }) {
 // o endereço pronto (a aba Financeiro da ficha, as Metas). Sem nenhum dos dois
 // continua botão, que é o caso da novidade abrindo a Central de ajuda.
 export function NotificationRow({ icon, tone, title, subtitle, time, unread, action, onClick, leadId = null, href = null, onNavigate }) {
-  const classes = 'relative w-full flex items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-white/[0.04]';
+  const classes = 'relative w-full flex items-start gap-2.5 px-3.5 py-2.5 text-left outline-none transition hover:bg-slate-50 focus-visible:anel-foco focus-visible:ring-inset dark:hover:bg-white/[0.04]';
   const conteudo = (
     <>
-      {unread && <span className="absolute left-1 top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-600 dark:bg-brand-400" />}
+      {unread && <span className="absolute left-1 top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-600 dark:bg-brand-400"><span className="sr-only">Não lida.</span></span>}
       <span className={cn('size-8 rounded-[10px] grid place-items-center shrink-0', tone)}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[12.5px] font-semibold leading-snug text-slate-900 dark:text-white">{title}</span>
@@ -54,7 +54,7 @@ export function NotificationRow({ icon, tone, title, subtitle, time, unread, act
             {action} <ArrowRight size={11} />
           </span>
         )}
-        {time && <span className="block text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{time}</span>}
+        {time && <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{time}</span>}
       </span>
     </>
   );
@@ -75,6 +75,9 @@ export function NotificationRow({ icon, tone, title, subtitle, time, unread, act
     );
   }
 
+  // Sem destino nem ação (a novidade sem artigo, no Início), a linha é só
+  // texto: um botão que não faz nada confunde quem usa o teclado.
+  if (!onClick) return <div className={classes}>{conteudo}</div>;
   return (
     <button type="button" onClick={onClick} className={classes}>
       {conteudo}
@@ -243,7 +246,7 @@ export function NotificationBell({ appUser, leads, handoffLeads, cancelamentos, 
               icon={<UserX size={15} />}
               tone="bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-300"
               title={c.name}
-              subtitle={c.por ? `Disse ao professor ${c.por} que quer cancelar.` : 'Disse que quer cancelar.'}
+              subtitle={c.por ? `Contou a ${c.por} que quer cancelar.` : 'Disse que quer cancelar.'}
               time={relTime(c.at)}
               unread={c.unread}
               leadId={c.id}

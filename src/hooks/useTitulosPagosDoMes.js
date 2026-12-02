@@ -14,7 +14,8 @@ import { appId, TITULOS_PATH } from '../lib/firebase.js';
 // `dono`: com "Só os dele" no Financeiro, só as parcelas da pessoa (perfis de
 // acesso, PR 5; índice composto donoAuthUid + recebimento.data).
 export function useTitulosPagosDoMes({ db, mes, dono = null, active = true }) {
-  const [estado, setEstado] = useState({ mes: null, titulos: null });
+  const chave = `${appId}:${mes}:${dono || ''}`;
+  const [estado, setEstado] = useState({ chave: null, titulos: null });
   useEffect(() => {
     if (!db || !mes || !active) return undefined;
     const q = query(
@@ -25,9 +26,9 @@ export function useTitulosPagosDoMes({ db, mes, dono = null, active = true }) {
     );
     return onSnapshot(
       q,
-      (snap) => setEstado({ mes, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
-      (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ mes, titulos: null }); }
+      (snap) => setEstado({ chave, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
+      (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ chave, titulos: null }); }
     );
-  }, [db, mes, dono, active]);
-  return estado.mes === mes ? estado.titulos : null;
+  }, [db, mes, dono, active, chave]);
+  return estado.chave === chave ? estado.titulos : null;
 }

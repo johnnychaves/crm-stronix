@@ -54,18 +54,23 @@ export function janelaDoMes(mes, agora = new Date()) {
   };
 }
 
-// As pessoas com contrato vigente no instante, cada uma pelo contrato vigente
-// mais recente. O trancado não conta. O consultantId desse contrato é o dono do
-// aluno nas metas e no Início (regra do Johnny: a venda conta para o consultor
-// responsável pelo contrato, que por padrão é o dono do lead).
+// As pessoas com contrato vigente no instante, cada uma por um contrato só. O
+// trancado não conta. O consultantId desse contrato é o dono do aluno nas metas
+// e no Início (regra do Johnny: a venda conta para o consultor responsável pelo
+// contrato, que por padrão é o dono do lead). Com dois vigentes, vale o que
+// termina depois e, no empate, o mais recente: o plano paralelo curto (o
+// Pilates de março a agosto junto com o Start do ano) não tira o aluno de quem
+// vendeu o principal, a mesma regra do sucessor da renovação (endsAfter).
+const fimDe = (c) => (c.plannedEndsAt || c.endsAt)?.getTime?.() ?? Infinity;
 export function vigentesMaisRecentesAt(contratos, instante) {
-  const maisRecente = new Map();
+  const escolhido = new Map();
   (contratos || []).forEach((c) => {
     if (contractStateAt(c, instante) !== 'vigente') return;
-    const atual = maisRecente.get(c.personKey);
-    if (!atual || c.startsAt > atual.startsAt) maisRecente.set(c.personKey, c);
+    const atual = escolhido.get(c.personKey);
+    const vence = !atual || fimDe(c) > fimDe(atual) || (fimDe(c) === fimDe(atual) && c.startsAt > atual.startsAt);
+    if (vence) escolhido.set(c.personKey, c);
   });
-  return [...maisRecente.values()];
+  return [...escolhido.values()];
 }
 
 const vendasDoMes = (contratos, j) => (contratos || []).filter((c) => {

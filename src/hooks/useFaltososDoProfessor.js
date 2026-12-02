@@ -20,7 +20,9 @@ const col = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', p
 const sigDe = (e) => [e.status, e.tarefa?.tipo, e.tarefa?.criadaEm, e.tarefa?.status, e.atualizadoNaContaDe, e.atualizadoNaImportacao]
   .map((v) => String(v ?? '')).join('|');
 
-export function useFaltososDoProfessor({ db, professorId, listenersActive = true }) {
+// `comLeads: false` (o Início) lê só os estados: os leads de todo o histórico
+// do professor só servem à Meta dele.
+export function useFaltososDoProfessor({ db, professorId, listenersActive = true, comLeads = true }) {
   const [lido, setLido] = useState({ chave: null, estados: [], erro: false });
   const [lidos, setLidos] = useState({ chave: null, map: new Map(), sigs: new Map(), erro: false });
   const chave = professorId ? `${appId}:${professorId}` : null;
@@ -49,7 +51,7 @@ export function useFaltososDoProfessor({ db, professorId, listenersActive = true
     .map((e) => `${e.id}=${sigDe(e)}`).sort().join(',');
 
   useEffect(() => {
-    if (!db || !faltam) return undefined;
+    if (!db || !faltam || !comLeads) return undefined;
     let vivo = true;
     const pedidos = faltam.split(',').map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]);
     Promise.all(chunk(pedidos.map(([id]) => id), 30).map((ids) => getDocs(query(col(db, LEADS_PATH), where(documentId(), 'in', ids)))))
@@ -68,7 +70,7 @@ export function useFaltososDoProfessor({ db, professorId, listenersActive = true
         if (vivo) setLidos((antes) => ({ ...(antes.chave === chave ? antes : { map: new Map(), sigs: new Map() }), chave, erro: true }));
       });
     return () => { vivo = false; };
-  }, [db, faltam, chave]);
+  }, [db, faltam, chave, comLeads]);
 
   return {
     estados,
