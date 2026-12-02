@@ -730,8 +730,8 @@ service cloud.firestore {
           // Tetos em conta inteira, sobre o valor original da parcela (também no
           // parcial com restante). 20 é o LIMITES.multaPercent de config.js.
           && request.resource.data.recebimento.multaCentavos * 100 <= resource.data.valorCentavos * 20
-          // shortcut: juros limitado a 100% da parcela, cobre 10%/mês por até 10 meses; trocar por conta com os dias se aparecer atraso maior
-          && request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos
+          // shortcut: juros limitado a 3 vezes a parcela (JUROS_TETO_VEZES de config.js), cobre 10%/mês por até 30 meses; trocar por conta com os dias se aparecer atraso maior
+          && request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos * 3
           // Taxa da maquininha (Financeiro C, PR 3): só o tipo; a % depende da
           // configuração do momento, e quem confere a conta é a gravação.
           && request.resource.data.recebimento.taxaCentavos is int
@@ -747,7 +747,21 @@ service cloud.firestore {
               && request.resource.data.recebimento.restanteId == null)
             || (request.resource.data.recebimento.valorCentavos < resource.data.valorCentavos
               && request.resource.data.recebimento.restanteId is string
-              && existsAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.recebimento.restanteId))));
+              && restanteNovo()));
+      }
+      // O restante do recebimento parcial nasce neste lote (não existia antes),
+      // aponta para este título e é do mesmo lead e do mesmo contrato, com o
+      // valor da parcela menos o principal recebido (recebimento.valorCentavos;
+      // multa e juros ficam fora). Sem isso, o restanteId podia apontar para um
+      // título que já existia, e o que faltava receber sumia.
+      function restanteNovo() {
+        let caminho = /databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(request.resource.data.recebimento.restanteId);
+        let restante = getAfter(caminho).data;
+        return !exists(caminho)
+          && restante.restanteDe == id
+          && restante.leadId == resource.data.leadId
+          && restante.contratoId == resource.data.contratoId
+          && restante.valorCentavos == resource.data.valorCentavos - request.resource.data.recebimento.valorCentavos;
       }
       // Estorno, de pago para aberto, só pelo gestor: o recebimento sai e vai,
       // igual, para o fim de `estornos`, com o motivo.
@@ -776,10 +790,12 @@ service cloud.firestore {
           && request.resource.data.cancelamento.motivo.size() > 0
           && request.resource.data.cancelamento.em == request.time;
       }
-      // O contrato do título termina o lote cancelado: é o cancelamento do
-      // contrato, que quem vende também faz.
+      // O contrato do título é cancelado neste lote (não estava cancelado antes
+      // e termina o lote cancelado): é o cancelamento do contrato, que quem
+      // vende também faz. Contrato já cancelado não libera parcela nenhuma.
       function contratoCancelado() {
-        return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado';
+        return get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.get('status', null) != 'cancelado'
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado';
       }
       // O contrato do título é gravado no mesmo lote e com o total mudado: é o
       // Corrigir do contrato (Financeiro B). O commitContractPatch grava o
@@ -793,6 +809,9 @@ service cloud.firestore {
       // A correção do valor, de aberto para aberto, por quem vende: só o valor
       // e a lista de correções mudam, e a lista cresce uma correção com o
       // valor de antes e o novo. Parcela que mudou em outra aba não bate o `de`.
+      // shortcut: a regra não sabe se a correção baixa o total (desconto), que é
+      // só do gestor; quem barra o consultor é a gravação (commitContractPatch).
+      // Trocar por uma marca do gestor no lote se o desconto pelo SDK virar problema.
       function valorCorrigido() {
         return resource.data.status == 'aberto'
           && request.resource.data.status == 'aberto'
@@ -841,6 +860,10 @@ service cloud.firestore {
       // parcela nova (renegociadoPara), que termina o lote com o mesmo id, lista
       // esta parcela em renegociadoDe e é do mesmo contrato e do mesmo lead (sem
       // isso, a parcela podia apontar para si mesma e se cancelar sozinha).
+      // shortcut: a regra não soma listas, então não confere se o total novo
+      // cobre o que foi cancelado; o desconto, só do gestor, é barrado na
+      // gravação (renegociar). Trocar por um total gravado e conferido aqui se o
+      // desconto pelo SDK virar problema.
       function tituloRenegociado() {
         return resource.data.status == 'aberto'
           && resource.data.contratoId is string
@@ -901,8 +924,9 @@ service cloud.firestore {
           || ('renegociadoDe' in request.resource.data && podePadrao(appId, ['fin.renegociar']))
           || (!('restanteDe' in request.resource.data) && !('renegociadoDe' in request.resource.data)
             && podePadrao(appId, ['fin.cobranca', 'contrato.editar', 'contrato.corrigir'])))
-        // Título importado da Next Fit (Financeiro B) e o que nasce dele: fora da comissão.
-        && (!('origem' in request.resource.data) || request.resource.data.origem == 'nextfit')
+        // Título importado da Next Fit (Financeiro B), cobrança lançada à mão e o
+        // que nasce deles: fora da comissão por recebimento.
+        && (!('origem' in request.resource.data) || request.resource.data.origem in ['nextfit', 'cobranca'])
         && request.resource.data.tenantId == appId
         && request.resource.data.status == 'aberto'
         && request.resource.data.valorCentavos is int

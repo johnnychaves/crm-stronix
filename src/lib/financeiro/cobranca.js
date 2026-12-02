@@ -192,8 +192,13 @@ export function problemaTrocaVencimento({ titulo, para, motivo, hoje }) {
 }
 
 export const RENEGOCIACAO_MAX = 24;
+export const DESCONTO_SO_GESTOR = 'Só o gestor dá desconto na renegociação.';
 
-export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje }) {
+// `podeDesconto` falso (quem não tem o Cancelar parcela, só do gestor de
+// fábrica): o total novo não pode ficar abaixo do que é cancelado. O padrão é
+// true para a tela que ainda não passa a permissão; a gravação (renegociar)
+// sempre passa.
+export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje, podeDesconto = true }) {
   const lista = titulos || [];
   if (!lista.length) return 'Marque ao menos uma parcela.';
   if (new Set(lista.map((t) => t.id)).size !== lista.length) return 'Uma parcela foi marcada duas vezes.';
@@ -204,6 +209,7 @@ export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVe
   if (!Number.isInteger(totalCentavos) || totalCentavos <= 0) return 'Informe o novo total.';
   if (!(Number.isInteger(vezes) && vezes >= 1 && vezes <= RENEGOCIACAO_MAX)) return `Escolha de 1 a ${RENEGOCIACAO_MAX} parcelas.`;
   if (totalCentavos < vezes) return 'Cada parcela precisa de pelo menos R$ 0,01.';
+  if (!podeDesconto && totalCentavos < somaDosTitulos(lista)) return DESCONTO_SO_GESTOR;
   if (!ISO_RE.test(primeiroVencimento || '')) return 'Escolha o primeiro vencimento.';
   if (primeiroVencimento < hoje) return 'O primeiro vencimento é hoje ou depois.';
   return problemaDoMotivo(motivo);

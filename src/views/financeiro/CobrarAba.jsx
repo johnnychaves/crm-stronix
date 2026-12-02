@@ -15,20 +15,32 @@ import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { contactOf, firstName, stronizapHref, whatsappHref } from '../../lib/guardian.js';
 import { fraseDoItem, mensagemDeCobranca } from '../../lib/financeiro/cobranca.js';
-import { agoraDe, brl, comPulados, ddmm, descricaoDoItem, donoDoTitulo, plural, primeiroDoItem } from '../../lib/financeiro/telaFinanceiro.js';
+import { LIMITE_LISTA, agoraDe, brl, comPulados, descricaoDoItem, diaCurto, donoDoTitulo, plural, primeiroDoItem } from '../../lib/financeiro/telaFinanceiro.js';
 import { CaixaResumo } from './CaixaAba.jsx';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_CONVERSAR, BOTAO_FANTASMA, CARTAO } from './estilos.js';
 
 const GRADE = 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start';
 
-export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixaHoje, semana, onAcao }) {
+export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, contratosById, hoje, appUser, caixaHoje, semana, onAcao }) {
   const toast = useToast();
   const { leadHref, from } = useLeadProfile();
   const depoisId = useId();
   const [sel, setSel] = useState({ chave: null, dia: hoje, pulados: [] });
   const [troca, setTroca] = useState(0);
   const agoraRef = useRef(null);
+  // O Depois mostra 50 por vez; o "Mostrar mais" leva o foco ao primeiro novo.
+  const [limite, setLimite] = useState(LIMITE_LISTA);
+  const depoisRef = useRef(null);
+  const focarDepois = useRef(null);
+  useEffect(() => {
+    const n = focarDepois.current;
+    if (n == null) return;
+    const alvo = depoisRef.current?.querySelector(`[data-linha="${n}"]`);
+    if (!alvo) return;
+    focarDepois.current = null;
+    alvo.focus();
+  }, [limite]);
   // A troca do Agora (escolha, Pular ou o item que saiu) leva o foco a ele só
   // quando o foco se perdeu: a fila que muda por um filtro não rouba o lugar
   // de quem está noutro controle.
@@ -37,9 +49,16 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
     if (troca && (!ativo || ativo === document.body)) agoraRef.current?.focus();
   }, [troca]);
 
-  const lateral = <CaixaResumo caixa={caixaHoje} titulo="Caixa de hoje" compacto />;
+  const lateral = <CaixaResumo caixa={caixaHoje} erro={erroCaixa} titulo="Caixa de hoje" compacto />;
   if (fila == null) {
-    return <div className={GRADE}><p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando a fila…</p>{lateral}</div>;
+    return (
+      <div className={GRADE}>
+        {erro
+          ? <p className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler a fila. Recarregue a página.</p>
+          : <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando a fila…</p>}
+        {lateral}
+      </div>
+    );
   }
 
   const pulados = sel.dia === hoje ? sel.pulados : [];
@@ -96,6 +115,8 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
   const acao = (tipo) => onAcao({ tipo, leadId: agora.leadId, contratoId: agora.contratoId ?? null, tituloId: primeiro.id, marcados: agora.titulos.map((t) => t.id) });
   const ficha = leadHref?.(agora.leadId);
   const depois = ordem.filter((i) => i.chave !== agora.chave);
+  const depoisVisiveis = depois.slice(0, limite);
+  const depoisOcultos = depois.length - depoisVisiveis.length;
 
   return (
     <div className={GRADE}>
@@ -115,7 +136,7 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
           </h3>
           <p className="mt-2 text-[15px]">{fraseDoItem(agora)}</p>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            {descricaoDoItem(agora, contratosById)} · venceu {ddmm(primeiro.vencimento)}{dono.nome ? ` · vendida por ${dono.nome}` : ''}
+            {descricaoDoItem(agora, contratosById)} · venceu {diaCurto(primeiro.vencimento, hoje)}{dono.nome ? ` · vendida por ${dono.nome}` : ''}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <ConversarMenu
@@ -137,11 +158,12 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
               <h3 id={depoisId} className="text-[13px] font-semibold text-muted-foreground">Depois</h3>
               <span className="num text-[13px] font-semibold">{brl(depois.reduce((s, i) => s + i.totalCentavos, 0))}</span>
             </div>
-            <ul>
-              {depois.map((i) => (
+            <ul ref={depoisRef}>
+              {depoisVisiveis.map((i, n) => (
                 <li key={i.chave}>
                   <button
                     type="button"
+                    data-linha={n}
                     onClick={() => escolher(i.chave)}
                     className="flex w-full items-center justify-between gap-3 border-t border-border px-5 py-2.5 text-left text-[13.5px] outline-none hover:bg-muted focus-visible:anel-foco focus-visible:ring-inset"
                   >
@@ -154,6 +176,13 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
                 </li>
               ))}
             </ul>
+            {depoisOcultos > 0 && (
+              <div className="border-t border-border px-5 py-3">
+                <button type="button" onClick={() => { focarDepois.current = limite; setLimite((n) => n + LIMITE_LISTA); }} className={BOTAO_CONTORNO}>
+                  Mostrar mais {Math.min(depoisOcultos, LIMITE_LISTA)}<span className="sr-only"> de {plural(depoisOcultos, 'cliente', 'clientes')} que faltam</span>
+                </button>
+              </div>
+            )}
           </section>
         )}
       </div>

@@ -8,6 +8,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 // A leitura dos freepass e dos registros (só com o módulo); a regra é a de verdade.
 const fpRead = vi.hoisted(() => ({ data: null, calls: 0 }));
@@ -79,7 +80,7 @@ describe('RescheduleModal', () => {
     const { onConfirm } = await montar(new Date(2026, 9, 16, 16, 30));
     await clicar('Hoje');
     await digitarHora('09:00');
-    expect(botao('Remarcar').disabled).toBe(true);
+    expect(desligado(botao('Remarcar'))).toBe(true);
     expect(status()).toBe('Escolha um dia e horário futuros.');
     expect(document.body.textContent).toContain('Esse horário já passou.');
     await clicar('Remarcar');
@@ -90,7 +91,7 @@ describe('RescheduleModal', () => {
     const { onConfirm } = await montar(new Date(2026, 9, 16, 16, 30));
     await clicar('Hoje');
     await digitarHora('14:05');
-    expect(botao('Remarcar').disabled).toBe(false);
+    expect(desligado(botao('Remarcar'))).toBe(false);
     vi.setSystemTime(new Date(2026, 9, 16, 14, 10));
     try {
       await clicar('Remarcar');
@@ -108,7 +109,7 @@ describe('RescheduleModal', () => {
     await digitarHora('');
     expect(document.querySelector('input[type="time"]').value).toBe('');
     expect(document.body.textContent).toContain('Escolha o dia e o horário.');
-    expect(botao('Remarcar').disabled).toBe(true);
+    expect(desligado(botao('Remarcar'))).toBe(true);
     await digitarHora('10:00');
     await clicar('Remarcar');
     expect(onConfirm.mock.calls[0][0]).toEqual(new Date(2026, 9, 17, 10, 0));

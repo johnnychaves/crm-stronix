@@ -10,12 +10,14 @@ import { collection, deleteField, doc, getDocs, query, runTransaction, serverTim
 import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
+import { ACTIONS, can } from '../acesso.js';
+import { JUROS_TETO_VEZES, LIMITES } from './config.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
-  parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
+  DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
   textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
 } from './cobranca.js';
 
@@ -25,10 +27,19 @@ export const MOTIVO_CONTRATO_CORRIGIDO = 'Contrato corrigido';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 const tituloRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id);
+export { DESCONTO_SO_GESTOR };
 const recusa = (code, message) => Object.assign(new Error(message), { code });
 
 // A recusa do título que mudou com a janela aberta (spec, "Erros").
 export const MUDOU = 'Essa parcela mudou. Feche e abra de novo.';
+export const ACRESCIMO_PASSOU = 'Multa e juros passaram do limite. Fale com o gestor.';
+export const RESTANTE_RENEGOCIADO = 'O restante já foi renegociado. Cancele antes as parcelas da renegociação.';
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+// Os tetos da regra de stronix_titulos (titulosRules.test.js): passar deles dá
+// permission-denied, então a gravação recusa antes com uma frase clara.
+const acrescimoNoTeto = (valorCentavos, { multaCentavos, jurosCentavos }) =>
+  multaCentavos * 100 <= valorCentavos * LIMITES.multaPercent && jurosCentavos <= valorCentavos * JUROS_TETO_VEZES;
 
 // O que o cancelamento grava no título, pelo gestor ou junto com o contrato.
 export const cancelamentoDoTitulo = ({ motivo, appUser }) => ({
@@ -85,6 +96,12 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
   if (new Set(ids).size !== ids.length) throw recusa('repetido', 'Um título foi marcado duas vezes.');
   const motivo = String(motivoDispensa ?? '').trim();
   if (motivo.length > MOTIVO_DISPENSA_MAX) throw recusa('invalido', `O motivo vai até ${MOTIVO_DISPENSA_MAX} caracteres.`);
+  const hoje = hojeEmBrasilia(agora);
+  if (!ISO_RE.test(recebimento.data || '')) throw recusa('invalido', 'Escolha a data do recebimento.');
+  if (recebimento.data > hoje) throw recusa('invalido', 'A data do recebimento não pode ser depois de hoje.');
+  const vencRestante = recebimento.vencimentoRestante ?? null;
+  if (vencRestante != null && !ISO_RE.test(vencRestante)) throw recusa('invalido', 'Escolha o vencimento do restante.');
+  if (vencRestante != null && vencRestante < hoje) throw recusa('invalido', 'O vencimento do restante é hoje ou depois.');
   // Fora da transação, porque o dublê de runTransaction dos testes não devolve o retorno.
   let comprovante = null;
   await runTransaction(db, async (tx) => {
@@ -98,14 +115,16 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
     }
     // O atraso conta até o dia em que o aluno pagou (a data do recebimento, que
     // nunca é futura), e não até o dia do lançamento.
-    const hoje = hojeEmBrasilia(agora);
-    const diaDoPagamento = /^\d{4}-\d{2}-\d{2}$/.test(recebimento.data || '') && recebimento.data <= hoje ? recebimento.data : hoje;
-    const acr = acrescimosDosTitulos(lidos, { hoje: diaDoPagamento, config });
+    const acr = acrescimosDosTitulos(lidos, { hoje: recebimento.data, config });
     if (!cobrarAcrescimo && acr.totalCentavos > 0 && !motivo) throw recusa('invalido', FALTA_MOTIVO);
+    if (cobrarAcrescimo && lidos.some((t) => !acrescimoNoTeto(t.valorCentavos, acr.porId[t.id]))) throw recusa('acrescimo-limite', ACRESCIMO_PASSOU);
     const { linhas, problema } = distribuirComAcrescimo(lidos, recebimento.valorCentavos, cobrarAcrescimo ? acr.porId : {});
     if (problema) {
       const unico = lidos.length === 1 && problema === PASSA_DO_TOTAL;
       throw recusa('valor', unico ? 'O valor recebido passa do valor da parcela.' : problema);
+    }
+    if (linhas.some((l) => l.pagoCentavos > 0 && l.ficaCentavos > 0) && vencRestante == null) {
+      throw recusa('invalido', 'Escolha o vencimento do restante.');
     }
     const cpf = String(recebimento.titularCpf ?? '').replace(/\D/g, '');
     const titularNome = texto(recebimento.titularNome, 80);
@@ -159,7 +178,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
           rotulo: 'Restante',
           ordem: atual.ordem,
           valorCentavos: linha.ficaCentavos,
-          vencimento: recebimento.vencimentoRestante,
+          vencimento: vencRestante,
           status: STATUS_TITULO.ABERTO,
           restanteDe: linha.id,
           // A avulsa vencida avisa quem a criou (criadoPorId), então o restante
@@ -241,6 +260,9 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     const restanteSnap = restanteRef ? await tx.get(restanteRef) : null;
     const restante = restanteSnap?.exists() ? restanteSnap.data() : null;
     if (restante?.status === STATUS_TITULO.PAGO) throw recusa('restante-pago', 'Desfaça antes o recebimento do restante.');
+    // Reabrir a parcela pelo valor cheio com o restante já virado em parcelas
+    // novas faria o aluno dever duas vezes.
+    if (restante?.renegociacaoId || restante?.renegociadoPara) throw recusa('restante-renegociado', RESTANTE_RENEGOCIADO);
     const validos = [];
     for (const cref of comprovanteRefs) {
       const s = await tx.get(cref);
@@ -350,8 +372,11 @@ async function proximaOrdem(db, contratoId) {
 // primeira cancelada (renegociadoDe[0]) e a cancelada, para a primeira nova
 // (renegociadoPara). Tudo numa transação que relê as escolhidas.
 export async function renegociar({ db, lead, appUser, titulos, totalCentavos, vezes, primeiroVencimento, motivo, agora = new Date() }) {
-  const problema = problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje: hojeEmBrasilia(agora) });
-  if (problema) throw recusa('invalido', problema);
+  // Desconto é cancelar parte da dívida: a mesma permissão do Cancelar parcela,
+  // que é só do gestor no perfil de fábrica.
+  const podeDesconto = can(appUser, ACTIONS.FIN_CANCELAR);
+  const problema = problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje: hojeEmBrasilia(agora), podeDesconto });
+  if (problema) throw recusa(problema === DESCONTO_SO_GESTOR ? 'desconto' : 'invalido', problema);
   const contratoId = titulos[0].contratoId;
   const ids = titulos.map((t) => t.id);
   // A regra confere o motivo com matches('Renegociada: .+'), e o "." não pega quebra de linha.
@@ -370,8 +395,12 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
       }
       lidos.push({ id, ...atual });
     }
-    // Renegociar um importado da Next Fit não o traz de volta à comissão.
-    const origem = lidos.some((l) => l.origem === 'nextfit') ? { origem: 'nextfit' } : {};
+    // Com os valores lidos aqui: a parcela pode ter mudado de valor em outra aba.
+    if (!podeDesconto && totalCentavos < lidos.reduce((s, l) => s + (Number(l.valorCentavos) || 0), 0)) throw recusa('desconto', DESCONTO_SO_GESTOR);
+    // Renegociar um importado da Next Fit ou uma cobrança lançada à mão não os
+    // traz de volta à comissão por recebimento.
+    const origemLida = ['nextfit', 'cobranca'].find((o) => lidos.some((l) => l.origem === o));
+    const origem = origemLida ? { origem: origemLida } : {};
     parcelas.forEach((p, i) => {
       tx.set(novos[i], {
         tenantId: appId,
@@ -428,6 +457,8 @@ export async function lancarCobranca({ db, lead, appUser, contratoId, descricao,
     criadoPorNome: appUser?.name ?? null,
     criadoEm: serverTimestamp(),
     ...(desc ? { descricao: desc } : {}),
+    // Fora da comissão por recebimento: não é parcela da venda.
+    origem: 'cobranca',
   };
   const lote = writeBatch(db);
   lote.set(ref, titulo);

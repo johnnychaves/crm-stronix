@@ -74,7 +74,10 @@ const TONE_CLASS = {
 // `titulos` são os títulos do Financeiro do lead (Stronix 2.0), ou null sem o
 // módulo. No cancelamento, as parcelas em aberto do contrato aparecem com o
 // "Cancelar essas parcelas", já marcado, e vão no mesmo lote do contrato.
-function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar', titulos = null, onClose, onDone }) {
+// `titulosErro`: a leitura das parcelas falhou. O cancelamento fica barrado com
+// o aviso, porque a falha não é "sem parcelas": cancelar o contrato deixaria as
+// parcelas dele em aberto sem ninguém ver.
+function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar', titulos = null, titulosErro = false, onClose, onDone }) {
   const toast = useToast();
   const cfg = ACTIONS[action] || ACTIONS.cancelar;
   const tone = TONE_CLASS[cfg.tone];
@@ -158,7 +161,8 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   const trancamento = action === 'trancar' ? trancamentoDisponivel(contract, new Date()) : null;
   const restaTexto = trancamento?.pode ? restaTrancamentoTexto(trancamento) : null;
   const podeLiberar = Boolean(trancamento && !trancamento.pode && trancamento.regra.permite && acesso.can(appUser, acesso.ACTIONS.CONTRATO_TRANCAR_ACIMA));
-  const barrado = Boolean(trancamento && !trancamento.pode && !(podeLiberar && limitReason.trim()));
+  const parcelasIlegiveis = action === 'cancelar' && titulosErro && !parcelasEnviadas;
+  const barrado = parcelasIlegiveis || Boolean(trancamento && !trancamento.pode && !(podeLiberar && limitReason.trim()));
   const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
 
   const preview = (() => {
@@ -343,6 +347,12 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
                 className="w-full rounded-[10px] border border-border bg-card text-[13px] px-3 py-2 outline-none focus:border-brand-400 transition resize-none"
               />
             </div>
+          )}
+
+          {parcelasIlegiveis && (
+            <p role="status" className="rounded-[10px] bg-amber-50 px-3 py-2.5 text-[12.5px] leading-[1.5] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              Não deu para ler as parcelas deste contrato. Recarregue a página antes de cancelar.
+            </p>
           )}
 
           {parcelasAbertas.length > 0 && (

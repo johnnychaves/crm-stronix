@@ -35,6 +35,14 @@ describe('acrescimoDe', () => {
   it('juros simples: sem juros sobre juros, por dia', () => {
     expect(acrescimoDe({ valorCentavos: 10000, vencimento: '2026-01-01', hoje: '2026-03-02', config: { jurosMesPercent: 1 } }).jurosCentavos).toBe(200);
   });
+
+  it('o meio centavo arredonda para cima, sem perder o centavo do ponto flutuante', () => {
+    // 370000 × 1,15% × 45 / 30 = 6382,5 exatos; em ponto flutuante dava 6382.
+    expect(acrescimoDe({ valorCentavos: 370000, vencimento: '2026-01-01', hoje: '2026-02-15', config: { jurosMesPercent: 1.15 } }))
+      .toMatchObject({ dias: 45, jurosCentavos: 6383 });
+    // Multa: 12345 × 2,5% = 308,625, fica 309.
+    expect(acrescimoDe({ valorCentavos: 12345, vencimento: '2026-01-01', hoje: '2026-01-02', config: { multaPercent: 2.5 } }).multaCentavos).toBe(309);
+  });
 });
 
 describe('acrescimosDosTitulos', () => {

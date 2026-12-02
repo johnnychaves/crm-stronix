@@ -228,6 +228,10 @@ describe('renegociar', () => {
     expect(problemaRenegociacao(ok)).toBe('');
     // Juros e desconto valem: o total é livre.
     expect(problemaRenegociacao({ ...ok, totalCentavos: 99999 })).toBe('');
+    // Sem a permissão de cancelar parcela (quem vende), o desconto é recusado; os juros não.
+    expect(problemaRenegociacao({ ...ok, totalCentavos: 24175, podeDesconto: false })).toBe('Só o gestor dá desconto na renegociação.');
+    expect(problemaRenegociacao({ ...ok, totalCentavos: 24176, podeDesconto: false })).toBe('');
+    expect(problemaRenegociacao({ ...ok, totalCentavos: 99999, podeDesconto: false })).toBe('');
   });
 
   it('as parcelas novas dividem como a venda, com o rótulo da renegociação', () => {

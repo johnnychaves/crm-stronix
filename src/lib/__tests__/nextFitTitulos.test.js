@@ -67,6 +67,9 @@ describe('motivoFora', () => {
     expect(motivoFora(lerLinha(linhaCrua({ Valor: 0 })))).toBe('Valor inválido');
     expect(motivoFora(lerLinha(linhaCrua({ 'Data de vencimento': 'x' })))).toBe('Vencimento inválido');
   });
+  it('sem descrição a linha fica de fora: viraria avulsa sem descrição', () => {
+    expect(motivoFora(lerLinha(linhaCrua({ Descrição: '  ' })))).toBe('Sem descrição');
+  });
 });
 
 describe('contratoDaLinha', () => {
@@ -81,6 +84,14 @@ describe('contratoDaLinha', () => {
     const de2025 = lerLinha(linhaCrua({ 'Data de emissão': '10/04/2025', 'Data de vencimento': '10/05/2025' }));
     expect(contratoDaLinha(de2025, [k('a')], planMap)).toBe(null);
     expect(contratoDaLinha(lerLinha(linhaCrua({ 'Data de emissão': '' })), [k('a')], planMap)).toBe(null);
+  });
+  it('a emissão no último dia do contrato ainda é dele (o fim é a meia-noite desse dia)', () => {
+    const noFim = lerLinha(linhaCrua({ 'Data de emissão': '01/04/2027', 'Data de vencimento': '01/05/2027' }));
+    expect(contratoDaLinha(noFim, [k('a')], planMap)?.id).toBe('a');
+    const noInicio = lerLinha(linhaCrua({ 'Data de emissão': '01/04/2026' }));
+    expect(contratoDaLinha(noInicio, [k('a', { startsAt: new Date(2026, 3, 1, 15) })], planMap)?.id).toBe('a');
+    const depois = lerLinha(linhaCrua({ 'Data de emissão': '02/04/2027', 'Data de vencimento': '02/05/2027' }));
+    expect(contratoDaLinha(depois, [k('a')], planMap)).toBe(null);
   });
   it('dois do plano: vale o único cuja vigência contém a emissão', () => {
     expect(contratoDaLinha(l, [k('a'), k('b', { startsAt: new Date(2025, 3, 1), endsAt: new Date(2026, 2, 1) })], planMap)?.id).toBe('a');
