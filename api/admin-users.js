@@ -22,7 +22,7 @@ import { professorChangePatch } from '../src/lib/professorHistory.js';
 import { MOV, admissaoDe, dataBR, isDia, isTipoDesligamento, novaMovimentacao } from '../src/lib/equipe/ficha.js';
 import { problemaDosSubstitutos, substitutoDe, modalidadesComAluno } from '../src/lib/equipe/desligamento.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
-import { ROLES, roleOf, problemaDoPerfil, PERFIS_FABRICA } from '../src/lib/acesso.js';
+import { ACTIONS, ROLES, roleOf, problemaDoPerfil, PERFIS_FABRICA } from '../src/lib/acesso.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import {
   SET_ROLE_ACTION,
@@ -41,7 +41,7 @@ import {
 } from '../src/lib/loginEmail.js';
 import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin, fichaRef, NAO_EXISTE, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO, desfazerLogin, erroLimpo } from './_equipe.js';
 import { withSentry, captureError } from './_sentry.js';
-import { copiaPadraoDoPapel, perfisCol, lerPerfil, perfisDaAcademia, equipeDaAcademia, recusaDosPerfis, encerrarSessoes } from './_perfis.js';
+import { copiaPadraoDoPapel, perfisCol, lerPerfil, perfisDaAcademia, equipeDaAcademia, recusaDosPerfis, encerrarSessoes, podeNoServidor, recusaDoAlvo, EQUIPE_MSG } from './_perfis.js';
 import {
   PERFIL_SALVAR_ACTION, PERFIL_APAGAR_ACTION, PERFIL_ATRIBUIR_ACTION, PERFIL_GESTOR, PERFIL_MESSAGES,
   perfilDe, perfilIdDe, copiaDoPerfil, copiaIgual, perfilParaGravar, nomesUsadosPor, roleDoTipo, mudaParaAPessoa,
@@ -214,9 +214,17 @@ async function handleCreate(req, res) {
     const comPerfil = perfilId !== undefined && perfilId !== null && perfilId !== '';
     if (comPerfil && (!isDocId(perfilId) || perfilId === PERFIL_GESTOR)) return res.status(400).json({ error: PERFIL_MESSAGES.invalido });
 
-    const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
-    if (!isAdmin) {
+    const quem = await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_EQUIPE);
+    if (!quem.pode) {
       return res.status(403).json({ error: 'Apenas o gestor pode cadastrar pessoas na equipe.' });
+    }
+    // Quem cuida da equipe sem ser gestor só dá acesso no perfil Consultor e
+    // não gera vaga extra paga (PR 4c). Professor com login é troca de papel.
+    if (!quem.gestor) {
+      if (newRole === ROLES.PROFESSOR || (comPerfil && perfilId !== PERFIS_FABRICA.consultor.id)) {
+        return res.status(403).json({ error: EQUIPE_MSG.soConsultor });
+      }
+      if (allowExtra === true) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
     }
 
     // A ficha precisa ser desta academia, estar ativa, ser da função do papel e
@@ -250,6 +258,7 @@ async function handleCreate(req, res) {
     }
     const decision = canAddSeat(seats, newRole, { allowExtra: allowExtra === true });
     if (!decision.ok) {
+      if (decision.code === 'extra_confirm' && !quem.gestor) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
       if (decision.code === 'extra_confirm') {
         return res.status(409).json({
           error: decision.error,
@@ -341,8 +350,8 @@ async function handleSetPassword(req, res) {
       return res.status(400).json({ error: passwordProblem });
     }
 
-    const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
-    if (!isAdmin) {
+    const quem = await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_EQUIPE);
+    if (!quem.pode) {
       return res.status(403).json({ error: 'Apenas o master pode redefinir senhas.' });
     }
 
@@ -362,6 +371,8 @@ async function handleSetPassword(req, res) {
     if (targetSnap.empty) {
       return res.status(404).json({ error: 'Usuário não encontrado neste tenant.' });
     }
+    const alvoSenha = recusaDoAlvo(quem, { ...targetSnap.docs[0].data(), id: targetSnap.docs[0].id }, auth.uid);
+    if (alvoSenha) return res.status(alvoSenha.status).json({ error: alvoSenha.error });
 
     try {
       await adminAuth.updateUser(targetAuthUid, { password });
@@ -594,8 +605,8 @@ async function handleSetEmail(req, res) {
       return res.status(400).json({ error: emailProblem });
     }
 
-    const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
-    if (!isAdmin) {
+    const quem = await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_EQUIPE);
+    if (!quem.pode) {
       return res.status(403).json({ error: 'Apenas o master pode trocar o e-mail de login.' });
     }
 
@@ -615,6 +626,8 @@ async function handleSetEmail(req, res) {
       return res.status(404).json({ error: 'Usuário não encontrado neste tenant.' });
     }
     const member = memberSnap.docs[0];
+    const alvoEmail = recusaDoAlvo(quem, { ...member.data(), id: member.id }, auth.uid);
+    if (alvoEmail) return res.status(alvoEmail.status).json({ error: alvoEmail.error });
     const recordEmailBefore = member.data()?.email ?? null;
     who = { conta: targetAuthUid, academia: auth.tenantId };
 
@@ -809,7 +822,8 @@ async function handleDelete(req, res) {
       return res.status(400).json({ error: 'Não é possível excluir a própria conta.' });
     }
 
-    if (!(await isTenantAdmin(auth.tenantId, auth.uid))) {
+    const quem = await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_EQUIPE);
+    if (!quem.pode) {
       return res.status(403).json({ error: 'Apenas o master pode excluir consultores.' });
     }
 
@@ -819,6 +833,8 @@ async function handleDelete(req, res) {
     if (!docSnap.exists) {
       return res.status(404).json({ error: 'Usuário não encontrado neste tenant.' });
     }
+    const alvoExcluir = recusaDoAlvo(quem, { ...docSnap.data(), id: docSnap.id }, auth.uid);
+    if (alvoExcluir) return res.status(alvoExcluir.status).json({ error: alvoExcluir.error });
 
     const r = await excluirAcesso({ tenantId: auth.tenantId, actorUid: auth.uid, docRef, data: docSnap.data() });
     if (r.erro) return res.status(r.erro.status).json({ error: r.erro.error });
@@ -852,7 +868,7 @@ async function handleDesligar(req, res) {
       return res.status(400).json({ error: 'A data do desligamento precisa ser hoje ou antes.' });
     }
     if (!isTipoDesligamento(tipoDesligamento)) return res.status(400).json({ error: 'Escolha o tipo do desligamento.' });
-    if (!(await isTenantAdmin(auth.tenantId, auth.uid))) {
+    if (!(await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_EQUIPE)).pode) {
       return res.status(403).json({ error: 'Apenas o gestor desliga pessoas da equipe.' });
     }
 

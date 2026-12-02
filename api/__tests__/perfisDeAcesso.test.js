@@ -380,3 +380,71 @@ describe('perfil-atribuir', () => {
     expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'consultor' })).statusCode).toBe(403);
   });
 });
+
+describe('cfg.equipe sem ser gestor (PR 4c)', () => {
+  const PLANO_COM_EXTRA = { slug: 'starter', name: 'Starter', maxManagers: 1, maxConsultants: 2, extraUserPrice: 30, maxExtraUsers: 5 };
+  const COORD = { name: 'Carla', email: 'carla@academia.com', authUid: 'uid-coord', role: 'consultant', acesso: { perfilId: 'coord', permissoes: ['cfg.equipe'], alcance: {}, versao: 1 } };
+  const SENHA = 'Senha#Forte1';
+  const novo = (extra = {}) => chamar(adminUsers, { action: 'create', name: 'Nova', email: 'nova@academia.com', password: SENHA, ...extra });
+  beforeEach(() => {
+    // Só a Carla ocupa vaga de consultor: sobra uma.
+    semear({ plano: PLANO_COM_EXTRA, equipe: { 'uid-coord': COORD, 'uid-ana': null, 'uid-bia': null } });
+    banco.sessao = { uid: 'uid-coord', tenantId: T, superAdmin: false };
+  });
+
+  it('podeNoServidor: gestor sempre; os outros pela cópia do perfil', async () => {
+    const { podeNoServidor } = await import('../_perfis.js');
+    expect(await podeNoServidor(T, 'gestor-1', 'cfg.equipe')).toMatchObject({ pode: true, gestor: true });
+    expect(await podeNoServidor(T, 'uid-coord', 'cfg.equipe')).toMatchObject({ pode: true, gestor: false });
+    expect((await podeNoServidor(T, 'uid-coord', 'cfg.conexoes')).pode).toBe(false);
+    expect((await podeNoServidor(T, 'uid-ana', 'cfg.equipe')).pode).toBe(false);
+    expect((await podeNoServidor(T, 'uid-x', 'cfg.equipe')).pode).toBe(false);
+  });
+
+  it('cadastra no perfil Consultor', async () => {
+    const res = await novo();
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-nova').acesso.perfilId).toBe('consultor');
+  });
+
+  it('não cadastra em outro perfil, nem professor com acesso, nem vaga extra', async () => {
+    expect((await novo({ perfilId: 'estag' })).body.error).toBe('Com a permissão da equipe, o acesso novo entra no perfil Consultor.');
+    expect((await novo({ role: 'professor', professorId: 'prof-lu' })).statusCode).toBe(403);
+    expect((await novo({ allowExtra: true })).body.error).toBe('Fale com o gestor: o plano não tem vaga livre.');
+    // Carla e Bia ocupam as duas vagas: o próximo seria extra pago.
+    semear({ plano: PLANO_COM_EXTRA, equipe: { 'uid-coord': COORD, 'uid-ana': null } });
+    const cheio = await novo();
+    expect(cheio.statusCode).toBe(403);
+    expect(cheio.body.error).toBe('Fale com o gestor: o plano não tem vaga livre.');
+  });
+
+  it('troca a senha de um consultor, nunca a do gestor nem a própria', async () => {
+    semear({ equipe: { 'uid-coord': COORD } });
+    const senha = (targetAuthUid) => chamar(adminUsers, { action: 'set-password', targetAuthUid, password: SENHA });
+    expect((await senha('uid-ana')).statusCode).toBe(200);
+    for (const alvo of ['gestor-1', 'uid-coord']) {
+      const res = await senha(alvo);
+      expect(res.statusCode, alvo).toBe(403);
+      expect(res.body.error).toBe('Essa pessoa só o gestor muda.');
+    }
+  });
+
+  it('não troca o e-mail nem exclui o gestor', async () => {
+    expect((await chamar(adminUsers, { action: 'set-email', targetAuthUid: 'gestor-1', email: 'outro@academia.com' })).statusCode).toBe(403);
+    expect((await chamar(adminUsers, { action: 'delete', userDocId: 'gestor-1' })).statusCode).toBe(403);
+    expect(cadastro('gestor-1')).toBeTruthy();
+  });
+
+  it('não troca papel nem perfil', async () => {
+    semear({ equipe: { 'uid-coord': COORD } });
+    expect((await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' })).statusCode).toBe(403);
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'consultor' })).statusCode).toBe(403);
+  });
+
+  it('sem a permissão, nada', async () => {
+    semear({ equipe: { 'uid-coord': COORD } });
+    banco.sessao = { uid: 'uid-ana', tenantId: T, superAdmin: false };
+    expect((await novo()).statusCode).toBe(403);
+    expect((await chamar(adminUsers, { action: 'set-password', targetAuthUid: 'uid-coord', password: SENHA })).statusCode).toBe(403);
+  });
+});

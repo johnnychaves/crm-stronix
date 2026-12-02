@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { getSeatUsage, canAddSeat } from './_plans.js';
-import { isTenantAdmin } from './_auth.js';
 import { professorLinkRefusal } from './_professorLink.js';
-import { ROLES } from '../src/lib/acesso.js';
+import { ACTIONS, PERFIS_FABRICA, ROLES } from '../src/lib/acesso.js';
 import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
 import { FICHA_FORA, fichaDaAcademia, fichaRecusa, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
-import { lerPerfil } from './_perfis.js';
+import { EQUIPE_MSG, lerPerfil, podeNoServidor } from './_perfis.js';
 import { PERFIL_GESTOR, PERFIL_MESSAGES, roleDoTipo } from '../src/lib/perfis.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 
@@ -42,8 +41,8 @@ export default withSentry(async function handler(req, res) {
       return res.status(401).json({ error: 'Não autenticado.' });
     }
 
-    const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
-    if (!isAdmin) {
+    const quem = await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_EQUIPE);
+    if (!quem.pode) {
       return res.status(403).json({ error: 'Apenas o master pode convidar usuários.' });
     }
 
@@ -60,6 +59,14 @@ export default withSentry(async function handler(req, res) {
 
     if (!normalizedEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)) {
       return res.status(400).json({ error: 'E-mail inválido.' });
+    }
+    // Quem cuida da equipe sem ser gestor só convida no perfil Consultor e
+    // não aprova vaga extra paga (perfis de acesso, PR 4c).
+    if (!quem.gestor) {
+      if (normalizedRole !== ROLES.CONSULTOR || (comPerfil && perfilId !== PERFIS_FABRICA.consultor.id)) {
+        return res.status(403).json({ error: EQUIPE_MSG.soConsultor });
+      }
+      if (allowExtra === true) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
     }
 
     // Convite do "Cadastrar pessoa" ou do "Dar acesso": a ficha precisa ser
@@ -95,6 +102,7 @@ export default withSentry(async function handler(req, res) {
     }
     const decision = canAddSeat(seats, normalizedRole, { allowExtra: allowExtra === true });
     if (!decision.ok) {
+      if (decision.code === 'extra_confirm' && !quem.gestor) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
       if (decision.code === 'extra_confirm') {
         return res.status(409).json({
           error: decision.error,
