@@ -5,6 +5,7 @@ import {
   DAILY_GOAL_CATEGORY_LABEL,
   getLeadAppointmentType,
   getLeadAppointmentDate,
+  hasGoalDoneToday,
   hasGoalDoneTodayFor,
   isLeadResolvedToday,
   hasActiveInteractionToday,
@@ -218,11 +219,13 @@ export function renewedGoalDoneInteraction(categorySlug) {
 export const followUpDueOf = (lead) => lead?.nextFollowUp || newLeadDueOf(lead);
 
 // O lead está em Atrasados na Meta? O próximo contato venceu antes de hoje, ou a
-// janela de 24h do lead novo sem próximo passo já fechou. Venda e Perda nunca.
-// Regra única da categoria, do "Atrasados agora" do Operacional e do "Contato
-// atrasado" de Leads parados; os dias de atraso são os do overdueDaysOf.
+// janela de 24h do lead novo sem próximo passo já fechou. Cliente e Perda nunca:
+// o cliente numa etapa com outro nome ("Matriculado") também é cliente
+// (isClientLead), como no newLeadDueOf. Regra única da categoria, do
+// "Atrasados agora" do Operacional e do "Contato atrasado" de Leads parados;
+// os dias de atraso são os do overdueDaysOf.
 export function isMetaOverdue(lead, now = new Date()) {
-  if (!lead || lead.status === 'Venda' || lead.status === 'Perda') return false;
+  if (!lead || lead.status === 'Venda' || lead.status === 'Perda' || isClientLead(lead)) return false;
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
   if (lead.nextFollowUp) return lead.nextFollowUp < todayStart;
@@ -419,7 +422,8 @@ export function computeDailyGoalSlots(leads, interactionsByLead, consultantId, r
       lead.createdAt &&
       lead.createdAt < todayStart &&
       lead.createdAt >= oneDayAgo &&
-      lead.status !== 'Venda' && lead.status !== 'Perda'
+      // O matriculado por uma etapa com outro nome ("Matriculado") também sai.
+      lead.status !== 'Venda' && lead.status !== 'Perda' && !isClientLead(lead)
     ) {
       addTarget(lead, DAILY_GOAL_CATEGORY_LABEL.novo_24h, DAILY_GOAL_CATEGORIES.NOVO_24H);
     }
@@ -467,11 +471,15 @@ export function computeDailyGoalSlots(leads, interactionsByLead, consultantId, r
     // no mesmo dia, como tarefa nova e pendente (bug de 21/10/2026). Vale o
     // mesmo para a visita e a aula de hoje: o Cancelou apaga o agendamento, que
     // segurava a cobrança em shouldPromptExpired (bug de 22/10/2026).
+    // A marca de hoje vale de qualquer dono: o colega que recebeu o contato
+    // delegado, ou que agendou a aula, fecha a tarefa no nome dele, e o
+    // Vencidos voltava para o dono do lead no mesmo dia.
+    const feitoHojePorAlguem = (slug) => hasGoalDoneToday(lead, slug, leadInteractions(lead.id), todayStart);
     if (
       shouldPromptExpired(lead, nowRef, renewalGraceDays) &&
-      !isMarkedDoneToday(lead, DAILY_GOAL_CATEGORIES.CONTATO_HOJE) &&
-      !isMarkedDoneToday(lead, DAILY_GOAL_CATEGORIES.VISITA_HOJE) &&
-      !isMarkedDoneToday(lead, DAILY_GOAL_CATEGORIES.AULA_HOJE)
+      !feitoHojePorAlguem(DAILY_GOAL_CATEGORIES.CONTATO_HOJE) &&
+      !feitoHojePorAlguem(DAILY_GOAL_CATEGORIES.VISITA_HOJE) &&
+      !feitoHojePorAlguem(DAILY_GOAL_CATEGORIES.AULA_HOJE)
     ) {
       addTarget(lead, DAILY_GOAL_CATEGORY_LABEL.vencido, DAILY_GOAL_CATEGORIES.VENCIDO);
     }
@@ -540,13 +548,15 @@ export function computeDailyGoalSlots(leads, interactionsByLead, consultantId, r
 // visita e a aula vão para o dono da tarefa do agendamento
 // (appointmentTaskOwnerId) e o contato vai para quem tem o contato
 // (contactOwnerId), que pode ser o colega que o recebeu, como na Meta de hoje.
-// Lead em Venda ou Perda fica fora. Devolve [{ lead, when }] por horário.
+// A visita e a aula entram em qualquer fase, como na Meta (decisão de
+// 21/10/2026); o contato segue o Contato Hoje: Perda fica fora, e Venda só
+// quando é cliente. Devolve [{ lead, when }] por horário.
 export function tomorrowAppointmentsOf(leads, consultantId, refDate = new Date()) {
   const tStart = new Date(refDate); tStart.setHours(0, 0, 0, 0); tStart.setDate(tStart.getDate() + 1);
   const tEnd = new Date(tStart); tEnd.setHours(23, 59, 59, 999);
   const isTomorrow = (d) => d instanceof Date && !isNaN(d.getTime()) && d >= tStart && d <= tEnd;
+  const contatoValido = (l) => l.status !== 'Perda' && (l.status !== 'Venda' || l.lifecycleStage === 'cliente');
   return (leads || [])
-    .filter(l => l.status !== 'Venda' && l.status !== 'Perda')
     .map(l => {
       // O agendamento só vale quando cai amanhã. O de um dia que já passou (a
       // visita perdida que virou Atrasado e foi reagendada como contato) não
@@ -555,7 +565,7 @@ export function tomorrowAppointmentsOf(leads, consultantId, refDate = new Date()
       // contato: fica de fora, como no Contato Hoje da Meta.
       const appointmentAt = getLeadAppointmentDate(l);
       if (isTomorrow(appointmentAt)) return { lead: l, when: appointmentAt, owner: appointmentTaskOwnerId(l) };
-      if (isTomorrow(l.nextFollowUp) && !normalizeAppointmentType(l.nextFollowUpType)) {
+      if (contatoValido(l) && isTomorrow(l.nextFollowUp) && !normalizeAppointmentType(l.nextFollowUpType)) {
         return { lead: l, when: l.nextFollowUp, owner: contactOwnerId(l) };
       }
       return { lead: l, when: null, owner: null };

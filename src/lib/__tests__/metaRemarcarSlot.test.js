@@ -76,7 +76,7 @@ const CONFIG = {
 const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', 'ficha', { leadId }), from: 'dailyGoal' };
 
 let root = null;
-async function montar() {
+async function montar(lead = LEAD) {
   const c = document.createElement('div');
   document.body.appendChild(c);
   root = createRoot(c);
@@ -86,7 +86,7 @@ async function montar() {
         h(LeadProfileContext.Provider, { value: profile },
           h(GeneralConfigContext.Provider, { value: CONFIG },
             h(DailyGoalView, {
-              leads: [LEAD], agendaLeads: [LEAD], interactions: [], appUser: CONSULTOR, statuses: [], db: {},
+              leads: [lead], agendaLeads: [lead], interactions: [], appUser: CONSULTOR, statuses: [], db: {},
               usersList: [CONSULTOR], listenersActive: true,
             }))))));
   });
@@ -125,7 +125,8 @@ describe('o Remarcar da Meta aponta o lead para o compromisso pendente mais cedo
 
     // O registro da tentativa nasce avulso (fora do freepass).
     expect(upsertScheduledAula.mock.calls[0][0].fields).toMatchObject({ freepassId: null, scheduledFor: new Date(2026, 9, 20, 9, 0) });
-    const [, , , payloads, leadUpdate] = logInteractions.mock.calls[0];
+    // O Não compareceu também grava por logInteractions; o Remarcar é a última chamada.
+    const [, , , payloads, leadUpdate] = logInteractions.mock.calls.at(-1);
     // A interação fala da tentativa marcada; o lead aponta para a B.
     expect(payloads[0].text).toContain('20/10/2026');
     expect(leadUpdate).toMatchObject({
@@ -144,10 +145,26 @@ describe('o Remarcar da Meta aponta o lead para o compromisso pendente mais cedo
       await clicar([...agora.querySelectorAll('button')].find((b) => b.textContent.includes('Não compareceu')));
       await clicar(botao('Em 7 dias'));
       await clicar(botao('Agendar tentativa'));
-      const leadUpdate = logInteractions.mock.calls[0][4];
+      const leadUpdate = logInteractions.mock.calls.at(-1)[4];
       expect(leadUpdate).toMatchObject({ currentAulaId: 'C', appointmentScheduledFor: new Date(2026, 9, 20, 9, 0) });
     } finally {
       CONSULTOR.tenantModules = ['faltosos'];
     }
+  });
+});
+
+// Review de 01/12/2026: um contato de verdade delegado ao Bruno ficou guardado
+// no lead. O "Quando voltar a falar?" depois do Compareceu gravava a data nova
+// sem tirar o dono, e o contato que a Ana escolheu ia para a Meta do Bruno.
+describe('o "Quando voltar a falar?" depois do desfecho', () => {
+  it('grava o contato novo para o dono do lead, sem o dono do contato antigo', async () => {
+    const delegado = { ...LEAD, nextFollowUp: new Date(2026, 9, 14, 10, 0), nextFollowUpType: 'Mensagem', nextFollowUpOwnerId: 'bruno', nextFollowUpOwnerName: 'Bruno' };
+    await montar(delegado);
+    const agora = document.querySelector('article[aria-label^="Agora"]');
+    await clicar([...agora.querySelectorAll('button')].find((b) => b.textContent.includes('Compareceu')));
+    await clicar(botao('Em 7 dias'));
+    await clicar(botao('Agendar contato'));
+    const patch = logInteraction.mock.calls.at(-1)[4];
+    expect(patch).toMatchObject({ nextFollowUpOwnerId: null, nextFollowUpOwnerName: null });
   });
 });

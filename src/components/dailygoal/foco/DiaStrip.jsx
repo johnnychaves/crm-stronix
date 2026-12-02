@@ -23,7 +23,7 @@ function Bar({ value, max, className, label }) {
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
-      <i className={cn('block h-full rounded-full transition-[width] duration-500', className)} style={{ width: `${pct}%` }} />
+      <i className={cn('block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none', className)} style={{ width: `${pct}%` }} />
     </div>
   );
 }

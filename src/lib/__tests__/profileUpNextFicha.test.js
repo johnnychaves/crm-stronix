@@ -28,6 +28,9 @@ const logInteraction = vi.fn(async () => {});
 vi.mock('../interactions.js', () => ({ logInteraction: (...args) => logInteraction(...args) }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
+// Desligado de verdade ou com aria-disabled (o botão que guarda o foco do teclado enquanto grava).
+const desligado = (el) => Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true');
+
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O balão do desfecho é um Popover do Radix, que mede o gatilho; o jsdom não tem isso.
@@ -169,11 +172,11 @@ describe('A seguir na ficha', () => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
     await act(async () => { set.call(caixa, 'Vai pensar'); caixa.dispatchEvent(new Event('input', { bubbles: true })); });
     await clicar(botao('Registrar anotação'));
-    expect(botao('Remarcar').disabled).toBe(true);
-    expect(gatilho().disabled).toBe(true);
+    expect(desligado(botao('Remarcar'))).toBe(true);
+    expect(desligado(gatilho())).toBe(true);
     await act(async () => { terminar(); });
-    expect(botao('Remarcar').disabled).toBe(false);
-    expect(gatilho().disabled).toBe(false);
+    expect(desligado(botao('Remarcar'))).toBe(false);
+    expect(desligado(gatilho())).toBe(false);
   });
 
   it('Não compareceu não tira o foco de quem já foi digitar em outro lugar', async () => {
@@ -195,7 +198,7 @@ describe('A seguir na ficha', () => {
     await escolher('no_show');
     expect(toast.error).toHaveBeenCalledWith('Não foi possível salvar o desfecho. Tente novamente.');
     expect(agendarAberto()).toBe(false);
-    expect(gatilho().disabled).toBe(false);
+    expect(desligado(gatilho())).toBe(false);
   });
 });
 

@@ -10,6 +10,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 const { OutcomePopover } = await import('../../components/dailygoal/OutcomePopover.jsx');
+// Desligado de verdade ou com aria-disabled (o botão que guarda o foco do teclado enquanto grava).
+const desligado = (el) => Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true');
+
 
 let root = null;
 async function montar(props) {
@@ -55,6 +58,6 @@ describe('OutcomePopover', () => {
 
   it('gravando, o botão fica desligado', async () => {
     await montar({ saving: true, onPick: () => {} });
-    expect(gatilho().disabled).toBe(true);
+    expect(desligado(gatilho())).toBe(true);
   });
 });

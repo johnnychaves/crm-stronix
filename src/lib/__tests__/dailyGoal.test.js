@@ -789,6 +789,24 @@ describe('computeDailyGoalSlots — funil Vencidos', () => {
     expect(slotTotals(out)).toMatchObject({ totalSlots: 1, doneSlots: 1 });
   });
 
+  // Review de 01/12/2026: o contato de hoje do cliente vencido foi delegado ao
+  // Bruno. A marca do "Contato feito" é dele (goalOwnerId), e o Vencidos voltava
+  // para a Meta da dona do lead no mesmo dia.
+  it('o "Contato feito" do colega que recebeu o contato também segura o Vencidos da dona do lead', () => {
+    const hoje = new Date();
+    hoje.setHours(10, 0, 0, 0);
+    const lead = clienteVencido({ ...contactDone() });
+    const byLead = new Map([[lead.id, [{
+      leadId: lead.id,
+      type: 'daily_goal_done',
+      dailyGoalCategory: DAILY_GOAL_CATEGORIES.CONTATO_HOJE,
+      goalOwnerId: 'bruno',
+      createdAt: hoje
+    }]]]);
+    const out = computeDailyGoalSlots([lead], byLead, CONSULTOR, [90, 60, 30], 15);
+    expect(slugsOf(out, 'v1')).not.toContain(DAILY_GOAL_CATEGORIES.VENCIDO);
+  });
+
   // Bug de 22/10/2026: o Compareceu e o Cancelou apagam o eco da aula no
   // próximo contato, e o mesmo cliente voltava como "Contrato vencido" no
   // bloco Agora, como se o comparecimento não tivesse sido gravado.
@@ -1398,10 +1416,20 @@ describe('tomorrowAppointmentsOf', () => {
     expect(tomorrowAppointmentsOf([l], 'outro')).toEqual([]);
   });
 
-  it('lead em Venda ou em Perda fica de fora', () => {
-    const vendido = visitaDeAmanha({ consultantId: 'outro', appointmentOwnerId: 'u1', status: 'Venda' });
+  // A visita e a aula valem em qualquer fase, como na Meta (21/10/2026): a
+  // Meta de amanhã vai cobrar as duas.
+  it('a visita de amanhã aparece também em Venda e em Perda', () => {
+    const vendido = visitaDeAmanha({ consultantId: 'outro', appointmentOwnerId: 'u1', status: 'Venda', lifecycleStage: 'cliente' });
     const perdido = visitaDeAmanha({ consultantId: 'outro', appointmentOwnerId: 'u1', status: 'Perda' });
-    expect(tomorrowAppointmentsOf([vendido, perdido], 'u1')).toEqual([]);
+    expect(ids(tomorrowAppointmentsOf([vendido, perdido], 'u1'))).toEqual([vendido.id, perdido.id]);
+  });
+
+  it('o contato de amanhã segue o Contato Hoje: Perda e Venda que não é cliente ficam de fora', () => {
+    const contato = (over) => lead({ consultantId: 'u1', nextFollowUp: amanha16, nextFollowUpType: 'Mensagem', ...over });
+    const cliente = contato({ status: 'Venda', lifecycleStage: 'cliente' });
+    const perdido = contato({ status: 'Perda' });
+    const vendaSemCliente = contato({ status: 'Venda' });
+    expect(ids(tomorrowAppointmentsOf([cliente, perdido, vendaSemCliente], 'u1'))).toEqual([cliente.id]);
   });
 
   it('hoje e depois de amanhã ficam de fora, e a lista sai por horário', () => {
@@ -1680,5 +1708,24 @@ describe('clientTouchCount', () => {
     expect(clientTouchCount([...base, ...sinais], clientIds, liveIds, 'u1'))
       .toBe(clientTouchCount(base, clientIds, liveIds, 'u1'));
     expect(clientTouchCount(sinais, clientIds, liveIds, 'u1')).toBe(clientTouchCount([], clientIds, liveIds, 'u1'));
+  });
+});
+
+// Review de 01/12/2026: o cliente numa etapa com outro nome ("Matriculado")
+// também é cliente, como no newLeadDueOf.
+describe('cliente numa etapa com nome de matrícula', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 6, 15, 15, 0)); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('não cai em Atrasados com um contato vencido', () => {
+    const matriculado = lead({ status: 'Matriculado', lifecycleStage: 'cliente', nextFollowUp: new Date(2026, 6, 14, 9, 0) });
+    expect(isMetaOverdue(matriculado)).toBe(false);
+  });
+
+  it('o lead matriculado hoje por essa etapa sai do Novo 24h', () => {
+    const novo = lead({ status: 'Matriculado', createdAt: new Date(2026, 6, 14, 18, 0), convertedAt: new Date(2026, 6, 15, 10, 0) });
+    const out = computeDailyGoalSlots([novo], new Map(), 'u1', [90, 60, 30], 15);
+    const slugs = out.find((l) => l.id === novo.id)?.categorySlugs || [];
+    expect(slugs).not.toContain(DAILY_GOAL_CATEGORIES.NOVO_24H);
   });
 });

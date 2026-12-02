@@ -417,7 +417,9 @@
    acende na fila e apaga. */
 @keyframes meta-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes meta-borda { from { border-left-color: var(--color-brand-600); } }
-@keyframes meta-voltou { from { background-color: var(--color-brand-100); } }
+/* No escuro o brand-100 deixava a linha quase branca, com o nome claro por cima. */
+@keyframes meta-voltou { from { background-color: var(--meta-voltou-cor, var(--color-brand-100)); } }
+.dark { --meta-voltou-cor: color-mix(in oklab, var(--color-brand-500) 22%, transparent); }
 .meta-entra > * { animation: meta-entra .22s ease-out both; }
 .meta-entra { animation: meta-borda .6s ease-out; }
 .meta-voltou { animation: meta-voltou 1.1s ease-out; }

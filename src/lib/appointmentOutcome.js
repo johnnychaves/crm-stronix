@@ -32,7 +32,7 @@
 //
 // Correção (correctAppointmentOutcome): regras puras em outcomeCorrection.js.
 
-import { doc, collection, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { stageChangeFields } from './stageMove.js';
 import { appId, LEADS_PATH, INTERACTIONS_PATH } from './firebase.js';
 import {
@@ -105,15 +105,16 @@ export async function writeAppointmentOutcome({
   // Meta (regra do Johnny). Tira só o eco do agendamento no próximo contato.
   // Cancelamento remove o compromisso de vez.
   Object.assign(leadUpdate, consumedFields(outcome, lead));
-  await updateDoc(leadRef(db, lead.id), leadUpdate);
-  // Dual-write best-effort: SÓ desfecho de aula toca o histórico de aulas
-  // (guarda #1 — desfecho de visita não pode mexer numa aula antiga do lead).
-  if (outcomeAppliesToAula(categorySlug)) {
-    try { await applyOutcomeToAula({ db, lead, outcome }); } catch (e) { console.error('applyOutcomeToAula falhou', e); }
-  }
-
+  // O lead, a marca do dia e a troca de fase vão num lote só. Separados, a
+  // marca que falhava deixava o lead com "Compareceu" e a tarefa pendente, e a
+  // nova tentativa pela Agenda não gravava nada (o desfecho já era o mesmo).
+  const interactionsCol = collection(db, 'artifacts', appId, 'public', 'data', INTERACTIONS_PATH);
+  const both = writeGoalDone && Boolean(toStatus);
+  const batch = writeBatch(db);
+  batch.update(leadRef(db, lead.id), leadUpdate);
   if (writeGoalDone) {
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', INTERACTIONS_PATH), {
+    batch.set(doc(interactionsCol), {
+      ...(both ? { batchSeq: 0 } : {}),
       leadId: lead.id,
       consultantName: appUser.name,
       ...getInteractionSecurityFields(lead, appUser),
@@ -128,9 +129,9 @@ export async function writeAppointmentOutcome({
       createdAt: serverTimestamp()
     });
   }
-
   if (toStatus) {
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', INTERACTIONS_PATH), {
+    batch.set(doc(interactionsCol), {
+      ...(both ? { batchSeq: 1 } : {}),
       leadId: lead.id,
       consultantName: appUser.name,
       ...getInteractionSecurityFields(lead, appUser),
@@ -139,6 +140,12 @@ export async function writeAppointmentOutcome({
       ...stageChangeFields(lead, toStatus),
       createdAt: serverTimestamp()
     });
+  }
+  await batch.commit();
+  // Dual-write best-effort: SÓ desfecho de aula toca o histórico de aulas
+  // (guarda #1 — desfecho de visita não pode mexer numa aula antiga do lead).
+  if (outcomeAppliesToAula(categorySlug)) {
+    try { await applyOutcomeToAula({ db, lead, outcome }); } catch (e) { console.error('applyOutcomeToAula falhou', e); }
   }
 
   return { promoted: Boolean(toStatus), negStatusName: toStatus };

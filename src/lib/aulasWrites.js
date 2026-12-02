@@ -199,8 +199,21 @@ export async function applyOutcomeToAula({ db, lead, outcome }) {
 }
 
 // Ao desfazer o desfecho (atalho reversível das Aulas): volta pra 'agendada'.
+// A mesma conferência de data do applyOutcomeToAula: um currentAulaId que
+// ficou apontando para a aula de outro dia não pode ter o desfecho dela
+// apagado pelo desfazer de hoje.
 export async function clearAulaOutcome({ db, lead }) {
   if (!lead?.currentAulaId) return;
+  const snap = await getDoc(aulaDoc(db, lead.currentAulaId));
+  if (!snap.exists()) return;
+  const aulaMs = millisOf(snap.data().scheduledFor);
+  const compromissoMs = millisOf(lead.appointmentScheduledFor);
+  if (aulaMs !== null && compromissoMs !== null && aulaMs !== compromissoMs) {
+    console.warn('clearAulaOutcome: currentAulaId aponta para outra data; desfecho do histórico mantido', {
+      leadId: lead.id, aulaId: lead.currentAulaId
+    });
+    return;
+  }
   await updateDoc(aulaDoc(db, lead.currentAulaId), { status: AULA_STATUS.AGENDADA, outcomeAt: null });
 }
 

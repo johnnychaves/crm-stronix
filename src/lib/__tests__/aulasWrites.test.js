@@ -42,7 +42,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'TS',
 }));
 
-const { upsertScheduledAppointment, closeOpenAppointment, recordNewAppointment, markConvertingAula } = await import('../aulasWrites.js');
+const { upsertScheduledAppointment, closeOpenAppointment, recordNewAppointment, markConvertingAula, clearAulaOutcome } = await import('../aulasWrites.js');
 
 const DIA_VELHO = new Date('2026-10-01T21:00:00.000Z');
 const DIA_NOVO = new Date('2026-10-06T21:00:00.000Z');
@@ -344,5 +344,22 @@ describe('markConvertingAula grava o professor do lead pelo histórico', () => {
 
     expect(m.updates.find((u) => u.id === 'lead-1')).toBeUndefined();
     expect(m.updates.find((u) => u.id === 'aula-1').patch).toMatchObject({ converted: true });
+  });
+});
+
+// Review de 01/12/2026: o desfazer do desfecho voltava a aula do
+// currentAulaId para 'agendada' sem conferir a data, e apagava o desfecho de
+// uma aula antiga quando o currentAulaId tinha ficado para trás.
+describe('clearAulaOutcome confere a data, como o applyOutcomeToAula', () => {
+  it('a aula do mesmo horário volta para agendada', async () => {
+    m.docs.set('a1', { type: 'aula', leadId: 'lead-1', status: 'attended', scheduledFor: DIA_NOVO });
+    await clearAulaOutcome({ db: {}, lead: { ...lead, appointmentScheduledFor: DIA_NOVO } });
+    expect(m.updates).toEqual([{ id: 'a1', patch: { status: 'agendada', outcomeAt: null } }]);
+  });
+
+  it('a aula de outro dia fica com o desfecho dela', async () => {
+    m.docs.set('a1', { type: 'aula', leadId: 'lead-1', status: 'attended', scheduledFor: DIA_VELHO });
+    await clearAulaOutcome({ db: {}, lead: { ...lead, appointmentScheduledFor: DIA_NOVO } });
+    expect(m.updates).toEqual([]);
   });
 });
