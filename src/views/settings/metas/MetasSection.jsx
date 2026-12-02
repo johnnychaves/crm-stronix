@@ -12,6 +12,7 @@
 // editor leem.
 // O painel mostra também o prêmio da equipe de cada nível e como ele se divide
 // agora (premiosDaMeta, spec 2026-11-29-premio-da-equipe).
+import { donoFiltro } from '../../../lib/acesso.js';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Layers, Plus } from 'lucide-react';
 import { addMonthsToKey, monthKeyOf, monthLabel, monthText } from '../../../lib/operacional/month.js';
@@ -66,7 +67,7 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   const { contratos } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
   const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita');
-  const titulos = useTitulosPagosDoMes({ db, mes, active: listenersActive && precisaTitulos });
+  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
   const janela = useMemo(() => janelaDoMes(mes, instante), [mes, instante]);
   const medidas = useMemo(
     () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis }) : null),

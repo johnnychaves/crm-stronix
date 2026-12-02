@@ -7,6 +7,7 @@
 // precisa dele inteiro, senão a interação sai com o dono errado. Se as
 // parcelas chegaram e a da ação não existe mais (recebida ou cancelada em
 // outra aba), a ação fecha com aviso. A leitura que falha fecha com outro.
+import { donoFiltro } from '../../lib/acesso.js';
 import { useEffect, useRef, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -37,7 +38,7 @@ function useLeadDaAcao({ db, leadId, daTela }) {
 }
 
 export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, contratos, onFechar }) {
-  const { titulos: titulosDoLead, erro: erroTitulos } = useLeadTitulos({ db, leadId: acao.leadId || null, active: Boolean(acao.leadId) });
+  const { titulos: titulosDoLead, erro: erroTitulos } = useLeadTitulos({ db, leadId: acao.leadId || null, dono: donoFiltro(appUser, 'financeiro'), active: Boolean(acao.leadId) });
   const { lead, erro: erroLead } = useLeadDaAcao({ db, leadId: acao.leadId || null, daTela: acao.leadId ? leadsById.get(acao.leadId) || null : null });
   const fechar = () => onFechar(false);
   const feito = () => onFechar(true);

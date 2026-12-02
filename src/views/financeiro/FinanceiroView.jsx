@@ -25,7 +25,7 @@ import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
 import { useTitulosAbertosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { screenParamsQuery } from '../../lib/screenParams.js';
-import { isSeller } from '../../lib/acesso.js';
+import { donoFiltro, isSeller } from '../../lib/acesso.js';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
@@ -44,6 +44,8 @@ const PAINEL = 'outline-none';
 export function FinanceiroView({ db, appUser, usersList, listenersActive = true, contratosProntos = true, aba = null, onAba }) {
   const relogio = useMinuteClock();
   const hoje = hojeEmBrasilia(relogio);
+  // "Só os dele" no Financeiro: só as parcelas da pessoa (perfis de acesso, PR 5).
+  const dono = donoFiltro(appUser, 'financeiro');
   const abaAtual = ABAS.includes(aba) ? aba : 'cobrar';
   const { contratos } = useGeneralConfig();
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
@@ -61,17 +63,17 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // esta semana" da fila vazia e o A receber com Consultor escolhido.
   const janela = janelaAReceber(abaAtual === 'a-receber' ? { periodo: periodoAReceber, de, ate } : {}, hoje);
   const outroDia = abaAtual === 'caixa' && diaCaixa !== hoje;
-  const vencidasQ = useTitulosVencidos({ db, hoje, active: listenersActive });
-  const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, active: listenersActive });
-  const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, active: listenersActive });
-  const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, active: listenersActive && outroDia });
+  const vencidasQ = useTitulosVencidos({ db, hoje, dono, active: listenersActive });
+  const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, dono, active: listenersActive });
+  const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, dono, active: listenersActive });
+  const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, dono, active: listenersActive && outroDia });
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
   // outra aba ou pessoa grava), e não só quando esta aba grava. Espera as
   // listas chegarem, para a abertura não ler duas vezes.
   const assinatura = erroLeitura ? 'erro' : assinaturaDasListas(vencidasQ.titulos, periodoQ.titulos, hojeQ.titulos);
-  const totais = useTotaisAReceber({ db, active: listenersActive && !filtrado && assinatura !== null, versao, assinatura: assinatura || '' });
+  const totais = useTotaisAReceber({ db, dono, active: listenersActive && !filtrado && assinatura !== null, versao, assinatura: assinatura || '' });
 
   const vencidas = useMemo(() => (pronto ? doRecorte(vencidasQ.titulos, resp, contratosById) : null), [pronto, vencidasQ.titulos, resp, contratosById]);
   const doPeriodo = useMemo(() => (pronto ? doRecorte(periodoQ.titulos, resp, contratosById) : null), [pronto, periodoQ.titulos, resp, contratosById]);
@@ -153,8 +155,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
 
   return (
     <div className="-m-4 font-sans md:-m-8">
-      <FilterBar title="Financeiro" subline="Quem deve, o que vence e o que entrou.">
-        <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />
+      <FilterBar title="Financeiro" subline={dono ? 'Suas parcelas: quem deve, o que vence e o que entrou.' : 'Quem deve, o que vence e o que entrou.'}>
+        {!dono && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
         {acoesDoFinanceiro(appUser).cobranca && (
           <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
             <Plus size={15} aria-hidden="true" /> Nova cobrança

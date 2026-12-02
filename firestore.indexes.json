@@ -213,6 +213,38 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "stronix_titulos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "vencimento",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "stronix_titulos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "recebimento.data",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

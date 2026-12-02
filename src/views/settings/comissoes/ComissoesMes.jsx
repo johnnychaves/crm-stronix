@@ -12,6 +12,7 @@
 //     as regras e a configuração do momento (fecharMes).
 //   - Mês fechado: mostra o que foi gravado, com o Reabrir (com motivo) e o
 //     extrato em PDF de cada pessoa, pelo ReportPrint dos Relatórios.
+import { donoFiltro } from '../../../lib/acesso.js';
 import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, FileText, Lock, Unlock } from 'lucide-react';
@@ -73,7 +74,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   // Meta pagaria zero, e o fechamento congelaria isso.
   const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: aoVivo });
   const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
-  const titulos = useTitulosPagosDoMes({ db, mes, active: aoVivo && precisaTitulos });
+  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && precisaTitulos });
   const mesesDeDesconto = useMemo(
     () => (config ? mesesDosDescontos({ config, contratos: normalizados, mes, agora }) : []),
     [config, normalizados, mes, agora]

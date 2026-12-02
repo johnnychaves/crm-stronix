@@ -94,7 +94,8 @@ export function AreaNivel({ area, rascunho, onChange, somenteLeitura = false }) 
             <RadioGroupOption value="tudo" className={PILULA(alcance === 'tudo')}>Toda a academia</RadioGroupOption>
             <RadioGroupOption value="meu" className={PILULA(alcance === 'meu')}>Só os dele</RadioGroupOption>
           </RadioGroup>
-          {alcance === 'meu' && (
+          {/* O Financeiro já vale desde o PR 5a; as outras áreas, nos PRs 5b e 6. */}
+          {alcance === 'meu' && area.id !== 'financeiro' && (
             <span className="text-[12px] text-amber-700 dark:text-amber-300">Só os dele passa a valer numa próxima atualização.</span>
           )}
         </div>

@@ -35,3 +35,22 @@ describe('a regra aceita a troca de dono das parcelas', () => {
     expect(regra).toContain("podePadrao(appId, ['lead.responsavel', 'cfg.manutencao'])));");
   });
 });
+
+describe('donoFiltro', async () => {
+  const { donoFiltro } = await import('../acesso.js');
+  it('o uid só quando a área está em "Só os dele"', () => {
+    const meu = { role: 'consultant', authUid: 'u1', acesso: { perfilId: 'x', permissoes: [], alcance: { financeiro: 'meu' }, versao: 1 } };
+    expect(donoFiltro(meu, 'financeiro')).toBe('u1');
+    expect(donoFiltro(meu, 'leads')).toBeNull();
+    expect(donoFiltro({ role: 'admin', authUid: 'g1' }, 'financeiro')).toBeNull();
+    expect(donoFiltro({ role: 'consultant', authUid: 'c1' }, 'financeiro')).toBeNull();
+  });
+});
+
+describe('a regra de leitura das parcelas', () => {
+  it('lê toda a academia ou só as parcelas da pessoa', () => {
+    const regra = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
+    expect(regra).toContain('function alcanceTudo(appId, area)');
+    expect(regra).toContain("(alcanceTudo(appId, 'financeiro') || resource.data.get('donoAuthUid', null) == request.auth.uid)");
+  });
+});

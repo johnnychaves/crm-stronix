@@ -103,6 +103,16 @@ describe('tela Financeiro', () => {
     expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ active: true, versao: 0 });
   });
 
+  it('com "Só os dele" no Financeiro, as consultas pedem só as parcelas da pessoa e não há Consultor (PR 5)', async () => {
+    const meu = { id: 'c', name: 'Bia', role: 'consultant', authUid: 'u-bia', tenantId: 'acad', tenantModules: ['faltosos'],
+      acesso: { perfilId: 'x', permissoes: ['tela.financeiro', 'fin.receber'], alcance: { financeiro: 'meu' }, versao: 1 } };
+    await montar('/acad/financeiro', { appUser: meu });
+    expect(texto()).toContain('Suas parcelas: quem deve, o que vence e o que entrou.');
+    expect(hooks.useTitulosVencidos.mock.lastCall[0]).toMatchObject({ dono: 'u-bia' });
+    expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ dono: 'u-bia' });
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent.includes('Consultor'))).toBe(false);
+  });
+
   it('a soma que falhou mostra traço, e a lista que falhou avisa', async () => {
     s.totais = { erro: true };
     s.erro = true;

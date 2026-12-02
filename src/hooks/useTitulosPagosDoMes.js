@@ -11,12 +11,15 @@ import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
 
-export function useTitulosPagosDoMes({ db, mes, active = true }) {
+// `dono`: com "Só os dele" no Financeiro, só as parcelas da pessoa (perfis de
+// acesso, PR 5; índice composto donoAuthUid + recebimento.data).
+export function useTitulosPagosDoMes({ db, mes, dono = null, active = true }) {
   const [estado, setEstado] = useState({ mes: null, titulos: null });
   useEffect(() => {
     if (!db || !mes || !active) return undefined;
     const q = query(
       collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH),
+      ...(dono ? [where('donoAuthUid', '==', dono)] : []),
       where('recebimento.data', '>=', `${mes}-01`),
       where('recebimento.data', '<=', `${mes}-31`)
     );
@@ -25,6 +28,6 @@ export function useTitulosPagosDoMes({ db, mes, active = true }) {
       (snap) => setEstado({ mes, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
       (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ mes, titulos: null }); }
     );
-  }, [db, mes, active]);
+  }, [db, mes, dono, active]);
   return estado.mes === mes ? estado.titulos : null;
 }

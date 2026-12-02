@@ -10,7 +10,7 @@ import { collection, deleteField, doc, getDocs, query, runTransaction, serverTim
 import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
 import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
-import { ACTIONS, can } from '../acesso.js';
+import { ACTIONS, can, donoFiltro } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
 import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
@@ -378,8 +378,10 @@ export async function parcelasParaTrocarDono(db, leadId, novoUid) {
   }
 }
 
-async function proximaOrdem(db, contratoId) {
-  const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId)));
+// Com "Só os dele" no Financeiro, a consulta pede só as parcelas da pessoa,
+// que é o que a regra deixa ler; as de um contrato são todas do mesmo lead.
+async function proximaOrdem(db, contratoId, dono = null) {
+  const snap = await getDocs(query(colecao(db, TITULOS_PATH), where('contratoId', '==', contratoId), ...(dono ? [where('donoAuthUid', '==', dono)] : [])));
   return snap.docs.reduce((max, d) => Math.max(max, Number(d.data().ordem) || 0), -1) + 1;
 }
 
@@ -398,7 +400,7 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
   const ids = titulos.map((t) => t.id);
   // A regra confere o motivo com matches('Renegociada: .+'), e o "." não pega quebra de linha.
   const m = String(motivo).trim().replace(/\s+/g, ' ');
-  const ordem0 = await proximaOrdem(db, contratoId);
+  const ordem0 = await proximaOrdem(db, contratoId, donoFiltro(appUser, 'financeiro'));
   const renegociacaoId = doc(colecao(db, TITULOS_PATH)).id;
   const parcelas = parcelasDaRenegociacao({ totalCentavos, vezes, primeiroVencimento });
   const novos = parcelas.map(() => doc(colecao(db, TITULOS_PATH)));
@@ -459,7 +461,7 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
 export async function lancarCobranca({ db, lead, appUser, contratoId, descricao, rotulo, valorCentavos, vencimento }) {
   const problema = problemaNovaCobranca({ leadId: lead?.id, contratoId, descricao, rotulo, valorCentavos, vencimento });
   if (problema) throw recusa('invalido', problema);
-  const ordem = contratoId ? await proximaOrdem(db, contratoId) : 1;
+  const ordem = contratoId ? await proximaOrdem(db, contratoId, donoFiltro(appUser, 'financeiro')) : 1;
   const ref = doc(colecao(db, TITULOS_PATH));
   const desc = String(descricao || '').trim();
   const titulo = {

@@ -113,3 +113,23 @@ describe('soma do que está em aberto', () => {
     expect(agg.fn).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('"Só os dele" no Financeiro (perfis de acesso, PR 5)', () => {
+  it('com dono, as listas pedem só as parcelas da pessoa, na frente', async () => {
+    await montar(useTitulosVencidos, { db, hoje: '2026-12-01', dono: 'u1', active: true });
+    expect(listeners[0].q.wheres[0]).toEqual({ field: 'donoAuthUid', op: '==', value: 'u1' });
+    await act(async () => { root.unmount(); });
+    listeners.length = 0;
+    await montar(useTitulosPagosNoDia, { db, dia: '2026-12-01', dono: 'u1', active: true });
+    expect(listeners[0].q.wheres).toEqual([
+      { field: 'donoAuthUid', op: '==', value: 'u1' },
+      { field: 'recebimento.data', op: '==', value: '2026-12-01' },
+    ]);
+  });
+
+  it('com dono, a soma do que está em aberto é só da pessoa', async () => {
+    agg.fn = vi.fn(async () => ({ data: () => ({ centavos: 100, qtd: 1 }) }));
+    await montar(useTotaisAReceber, { db, dono: 'u1', active: true });
+    expect(agg.fn.mock.calls[0][0].wheres[0]).toEqual({ field: 'donoAuthUid', op: '==', value: 'u1' });
+  });
+});

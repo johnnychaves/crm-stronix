@@ -26,7 +26,7 @@ import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
-import { ACTIONS, can, isSeller } from '../lib/acesso.js';
+import { ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { normalizeAppointmentType, getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
@@ -1119,7 +1119,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // vende, presos ao portão de ociosidade.
   // Com a ficha aberta, e não só com a aba: o aviso "Parcela vencida" do
   // cabeçalho e o cancelamento do contrato também leem os títulos.
-  const { titulos, erro: titulosErro } = useLeadTitulos({ db, leadId: lead.id, active: listenersActive && financeiroOn });
+  const { titulos, erro: titulosErro } = useLeadTitulos({ db, leadId: lead.id, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && financeiroOn });
   // O estado de falta é lido com a ficha aberta (a faixa e o ponto da aba), e os
   // meses de presença só com a aba aberta.
   const hojeDia = hojeEmBrasilia();
