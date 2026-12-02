@@ -211,7 +211,10 @@ describe('ContextCard: observação', () => {
     const onSave = await montar();
     await clicar(campo('Observação'));
     await digitar(caixa(), 'Mudei de ideia');
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await clicar(botao('Cancelar'));
+    expect(confirmar).toHaveBeenCalledWith('Descartar a alteração em observação?');
+    confirmar.mockRestore();
     expect(onSave).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Casamento em dezembro.');
   });
@@ -299,7 +302,9 @@ describe('ContextCard: etiquetas', () => {
     const onSave = await montar();
     await clicar(campo('Etiquetas'));
     await digitar(campoEtiqueta(), 'vip');
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await tecla(campoEtiqueta(), 'Escape');
+    confirmar.mockRestore();
     expect(campoEtiqueta()).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(campo('Etiquetas'));
@@ -430,5 +435,30 @@ describe('ContextCard e a troca de responsável', () => {
   it('com a permissão (o padrão), o consultor é editável como antes', async () => {
     await montar({ canTrocarResponsavel: true });
     expect(campo('Consultor').getAttribute('role')).toBe('combobox');
+  });
+});
+
+// Review de 02/12/2026: o Esc jogava fora o texto digitado sem perguntar.
+describe('ContextCard: o Esc com o rascunho mudado', () => {
+  it('pergunta antes de descartar, e "não" deixa o editor aberto com o texto', async () => {
+    const onSave = await montar();
+    await clicar(campo('Observação'));
+    await digitar(caixa(), 'Um parágrafo inteiro');
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await tecla(caixa(), 'Escape');
+    expect(confirmar).toHaveBeenCalledWith('Descartar a alteração em observação?');
+    confirmar.mockRestore();
+    expect(caixa()?.value).toBe('Um parágrafo inteiro');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('sem mudança, fecha sem perguntar', async () => {
+    await montar();
+    await clicar(campo('Observação'));
+    const confirmar = vi.spyOn(window, 'confirm');
+    await tecla(caixa(), 'Escape');
+    expect(confirmar).not.toHaveBeenCalled();
+    confirmar.mockRestore();
+    expect(caixa()).toBeNull();
   });
 });

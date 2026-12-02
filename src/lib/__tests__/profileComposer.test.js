@@ -313,8 +313,11 @@ describe('ProfileComposer, gravação lenta', () => {
     await montar({ loading: true });
     await abrir();
     expect(caixa().readOnly).toBe(true);
-    ['Anotação', 'Conversar', 'Ligação', 'Mudar fase', 'Agendar'].forEach((m) => expect(botao(m).disabled, m).toBe(true));
-    expect(botao('Vai pensar').disabled).toBe(true);
+    // aria-disabled, e não disabled: o botão desligado soltava o foco no body (review de 02/12/2026).
+    const desligado = (b) => b.getAttribute('aria-disabled') === 'true' && !b.disabled;
+    ['Anotação', 'Conversar', 'Ligação', 'Mudar fase', 'Agendar'].forEach((m) => expect(desligado(botao(m)), m).toBe(true));
+    expect(desligado(botao('Vai pensar'))).toBe(true);
+    expect(desligado(botao('Registrar anotação'))).toBe(true);
   });
 });
 

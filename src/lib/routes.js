@@ -59,6 +59,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   comissoes: 'comissoes',
   // Perfis de acesso (spec 2026-12-01-perfis-de-acesso), só com o Stronix 2.0.
   perfis: 'perfis-de-acesso',
+  // Financeiro (spec 2026-12-01-financeiro-c): multa, juros e, no PR 3, as taxas.
+  financeiro: 'financeiro',
   tags: 'etiquetas',
   sources: 'origens',
   loss: 'perdas',

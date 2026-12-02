@@ -1,4 +1,6 @@
-function Btn({ kind = 'secondary', icon, children, onClick, type = 'button', disabled, size = 'sm', className = '' }) {
+// `aria-disabled` e outros atributos passam direto para o botão: quem grava usa
+// aria-disabled com a trava no handler, porque o disabled de verdade tira o foco.
+function Btn({ kind = 'secondary', icon, children, onClick, type = 'button', disabled, size = 'sm', className = '', ...rest }) {
   const styles = {
     primary:   'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 shadow-sm',
     brand:     'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
@@ -19,7 +21,8 @@ function Btn({ kind = 'secondary', icon, children, onClick, type = 'button', dis
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex items-center gap-1.5 ${sizing} rounded-lg font-semibold whitespace-nowrap transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed ${styles[kind] || styles.secondary} ${className}`}
+      {...rest}
+      className={`inline-flex items-center gap-1.5 ${sizing} rounded-lg font-semibold whitespace-nowrap transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed ${styles[kind] || styles.secondary} ${className}`}
     >
       {icon}
       {children}

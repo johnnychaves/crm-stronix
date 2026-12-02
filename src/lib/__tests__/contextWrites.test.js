@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const batch = { update: vi.fn(), commit: vi.fn(async () => {}) };
+// O lead como está no servidor: a gravação relê antes de trocar dono ou professor.
+const servidor = vi.hoisted(() => ({ lead: null }));
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((...partes) => ({ path: partes.slice(1).join('/') })),
   updateDoc: vi.fn(async () => {}),
+  getDoc: vi.fn(async () => ({ exists: () => Boolean(servidor.lead), data: () => servidor.lead })),
   serverTimestamp: vi.fn(() => 'TS'),
   writeBatch: vi.fn(() => batch),
   arrayUnion: vi.fn((...v) => ({ union: v })),
@@ -24,7 +27,7 @@ const usersList = [
 const lead = { id: 'l1', name: 'Rafael', consultantId: 'u1', consultantName: 'Ana Souza' };
 const base = { db: {}, lead, appUser, usersList, professores: [] };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); servidor.lead = { ...lead }; });
 
 describe('saveContextField', () => {
   it('campo comum grava só o campo, direto no lead', async () => {
@@ -45,7 +48,7 @@ describe('saveContextField', () => {
     const [, leadArg, user, interacao, patch] = logInteraction.mock.calls[0];
     // A interação grava o dono do lead do dia do fato (o de antes da troca),
     // e não o novo: o logInteraction lê o dono do lead que recebe.
-    expect(leadArg).toBe(lead);
+    expect(leadArg).toEqual(lead);
     expect(user).toBe(appUser);
     expect(interacao).toEqual({ text: 'Responsável alterado de [Ana Souza] para [Bruno Lima].', type: 'status_change' });
     expect(patch).toEqual({
@@ -93,5 +96,21 @@ describe('saveContextField', () => {
   it('só acrescentar etiqueta manda uma gravação só', async () => {
     await saveContextField({ ...base, field: 'tags', value: ['a', 'vip'], from: ['a'] });
     expect(batch.update.mock.calls.map(([, p]) => p)).toEqual([{ tags: { union: ['vip'] } }]);
+  });
+});
+
+// Review de 02/12/2026: a troca de dono usava o lead da abertura da ficha.
+describe('saveContextField relê o lead antes de trocar o dono', () => {
+  it('outra aba já passou o lead para o Bruno: escolher o Bruno não grava nada', async () => {
+    servidor.lead = { ...lead, consultantId: 'u2', consultantName: 'Bruno Lima' };
+    const r = await saveContextField({ ...base, field: 'consultantId', value: 'u2' });
+    expect(r).toEqual({ ok: true, change: null });
+    expect(logInteraction).not.toHaveBeenCalled();
+  });
+
+  it('a nota diz o dono de agora, e não o da abertura', async () => {
+    servidor.lead = { ...lead, consultantId: 'u2', consultantName: 'Bruno Lima' };
+    await saveContextField({ ...base, field: 'consultantId', value: 'u1' });
+    expect(logInteraction.mock.calls[0][3].text).toBe('Responsável alterado de [Bruno Lima] para [Ana Souza].');
   });
 });

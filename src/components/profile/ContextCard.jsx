@@ -150,6 +150,17 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
     returnFocusTo.current = latest.current?.key ?? null;
     setEdit(null);
   };
+  // Esc e Cancelar com o rascunho mudado perguntam antes de descartar, como a
+  // troca de campo: o Esc jogava fora um parágrafo digitado (review de 02/12/2026).
+  const cancel = () => {
+    const cur = latest.current;
+    // Durante a gravação o texto já está indo: fechar não descarta nada.
+    if (cur && !cur.saving && !sameAsOpened(cur, withPending(cur, cur.draft))) {
+      const label = CELLS.find((c) => c.key === cur.key)?.label.toLowerCase();
+      if (!window.confirm(`Descartar a alteração em ${label}?`)) { focusField(); return; }
+    }
+    close();
+  };
   const save = async (key) => {
     const cur = latest.current;
     if (!cur || cur.key !== key || cur.saving) return;
@@ -170,7 +181,7 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
     const footer = (hint) => (
       <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
         <span className="mr-auto text-[12px] text-muted-foreground">{hint}</span>
-        <Btn kind="soft" size="sm" onClick={close} disabled={edit.saving}>Cancelar</Btn>
+        <Btn kind="soft" size="sm" onClick={cancel} disabled={edit.saving}>Cancelar</Btn>
         <Btn kind="brand" size="sm" onClick={() => save(key)} disabled={edit.saving}>Salvar</Btn>
       </div>
     );
@@ -178,7 +189,7 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
       <div
         key={key}
         ref={areaRef}
-        onKeyDown={key === 'tags' ? (e) => { if (e.key === 'Escape') close(); } : undefined}
+        onKeyDown={key === 'tags' ? (e) => { if (e.key === 'Escape' && !e.defaultPrevented) cancel(); } : undefined}
         className={lateral ? ROW_BOX : cn(CELL_BOX, cell.cls)}
       >
         <span className={LABEL}>{cell.label}</span>
@@ -205,10 +216,10 @@ export function ContextCard({ lead, sources = [], usersList = [], tagsCatalog = 
                 placeholder="Contexto, preferências, histórico relevante."
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') close();
+                  if (e.key === 'Escape') cancel();
                   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(key); }
                 }}
-                className="w-full resize-none rounded-lg border border-border bg-card p-3 text-[13.5px] outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus-visible:anel-foco"
+                className="w-full resize-none rounded-lg border border-border bg-card p-3 text-[13.5px] outline-none transition placeholder:text-slate-500 focus:border-brand-500 focus-visible:anel-foco"
               />
               {footer('Ctrl e Enter salvam')}
             </>

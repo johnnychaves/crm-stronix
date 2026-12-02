@@ -114,8 +114,8 @@ describe('receberTitulo', () => {
 });
 
 const CHAVES_DO_RECEBIMENTO = [
-  'autorizacao', 'bandeira', 'data', 'detalhe', 'forma', 'nsu', 'obs', 'porId', 'porNome', 'registradoEm',
-  'restanteId', 'titularCpf', 'titularNome', 'valorCentavos', 'vezesCartao',
+  'acrescimoDispensado', 'autorizacao', 'bandeira', 'data', 'detalhe', 'forma', 'jurosCentavos', 'multaCentavos', 'nsu', 'obs',
+  'porId', 'porNome', 'registradoEm', 'restanteId', 'titularCpf', 'titularNome', 'valorCentavos', 'vezesCartao',
 ];
 
 describe('receberTitulos', () => {
@@ -223,6 +223,53 @@ describe('receberTitulos', () => {
   });
 });
 
+describe('receberTitulos com multa e juros (Financeiro C)', () => {
+  // t1 vence em 05/09; hoje é 15/09: 10 dias. 2% de R$ 249,00 = R$ 4,98; 1% ao mês por 10 dias = R$ 0,83.
+  const AGORA = new Date(Date.UTC(2026, 8, 15, 15));
+  const CFG = { multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 };
+  const hoje = (v) => pix(v, { data: '2026-09-15' });
+  const receber = (extra = {}) => receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: CFG, agora: AGORA, recebimento: hoje(25481), ...extra });
+
+  it('cobra o acréscimo primeiro e grava a multa e os juros na parcela', async () => {
+    await receber();
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, multaCentavos: 498, jurosCentavos: 83, acrescimoDispensado: null, restanteId: null });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Entrada recebida: R$ 249,00 no Pix, com multa e juros de R$ 5,81.');
+  });
+
+  it('a dispensa grava zero e guarda o motivo com o que seria cobrado', async () => {
+    await receber({ cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', recebimento: hoje(24900) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({
+      valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: { motivo: 'Primeira vez', multaCentavos: 498, jurosCentavos: 83 },
+    });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Entrada recebida: R$ 249,00 no Pix. Multa e juros dispensados: Primeira vez.');
+  });
+
+  it('a dispensa sem motivo é recusada, sem gravar nada', async () => {
+    await expect(receber({ cobrarAcrescimo: false, motivoDispensa: '  ', recebimento: hoje(24900) })).rejects.toMatchObject({ code: 'invalido' });
+    expect(m.writes).toHaveLength(0);
+  });
+
+  it('o valor que não cobre o acréscimo é recusado', async () => {
+    await expect(receber({ recebimento: hoje(500) })).rejects.toMatchObject({ code: 'valor', message: 'O valor não cobre a multa e os juros.' });
+  });
+
+  it('o atraso conta até a data do recebimento, não até o dia do lançamento', async () => {
+    // Pagou em 07/09, dois dias depois do vencimento e dentro da tolerância de 3, e foi lançado em 15/09.
+    await receber({ config: { ...CFG, toleranciaDias: 3 }, recebimento: pix(24900, { data: '2026-09-07' }) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: null });
+  });
+
+  it('pago em 10/09 e lançado em 15/09: os juros contam os 5 dias até o pagamento', async () => {
+    await receber({ recebimento: pix(24900 + 498 + 42, { data: '2026-09-10' }) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ multaCentavos: 498, jurosCentavos: 42 });
+  });
+
+  it('sem configuração, grava zero e nenhuma dispensa', async () => {
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    expect(m.store.get(T('t1')).recebimento).toMatchObject({ multaCentavos: 0, jurosCentavos: 0, acrescimoDispensado: null });
+  });
+});
+
 describe('desfazerRecebimento', () => {
   it('volta o título a aberto, guarda o estorno e cancela o restante em aberto', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
@@ -256,6 +303,16 @@ describe('desfazerRecebimento', () => {
     m.writes.length = 0;
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 'a1' }, motivo: 'engano' });
     expect(escritasEm('stronix_interactions')[0].data.text).toBe('Recebimento desfeito: Camiseta, R$ 249,00. Motivo: engano.');
+  });
+
+  it('com multa e juros, a linha do tempo diz o total que entrou', async () => {
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, config: { multaPercent: 2, jurosMesPercent: 1 },
+      agora: new Date(Date.UTC(2026, 8, 15, 15)), recebimento: pix(25481, { data: '2026-09-15' }),
+    });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(escritasEm('stronix_interactions')[0].data.text).toBe('Recebimento desfeito: Entrada, R$ 254,81. Motivo: engano.');
   });
 
   it('recusa o título que não está pago', async () => {
