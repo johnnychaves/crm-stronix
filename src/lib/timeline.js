@@ -260,6 +260,12 @@ export const originLastOnTies = (list) => {
 // fechada.
 const CONTRACT_RE = /matrícula|matricula|renova(ç|c)ão|contrato (cancelado|trancado|reativado|corrigido|ativado)|plano /i;
 
+// Texto de mudança de fase: a etapa entre colchetes ("Fase alterada para
+// [Plano enviado].") ou a perda ("Lead perdido. Motivo: Plano caro"). A etapa,
+// a nota e o motivo são digitados, e uma palavra como "plano" ou "matrícula"
+// neles fazia a mudança de fase cair em contrato (review de 02/12/2026).
+const STAGE_TEXT_RE = /^lead perdido|\[[^\]]+\]/i;
+
 // Prefixo dos eventos do funil Upgrade (src/lib/stageMove.js).
 const UPGRADE_EVENT_RE = /^Upgrade: /;
 
@@ -343,7 +349,8 @@ export const classifyInteraction = (i) => {
   // são marcos de status mesmo quando a etapa ou a nota cita plano/renovação:
   // sem este gate a ficha pintava uma "matrícula fechada" com valor no meio
   // da esteira de upgrade.
-  if (i.type === 'status_change' && !UPGRADE_EVENT_RE.test(t) && CONTRACT_RE.test(t)) return 'contract';
+  if (i.type === 'status_change' && !UPGRADE_EVENT_RE.test(t)
+    && (contractEventOf(t) || (CONTRACT_RE.test(t) && !STAGE_TEXT_RE.test(t)))) return 'contract';
   // Desfecho de agendamento (compareceu/faltou) é gravado com
   // type='daily_goal_done', mas carrega o campo appointmentOutcome. É evento de
   // AGENDAMENTO: sem esta regra ele cai no balde 'system' e some do feed padrão,
@@ -354,10 +361,13 @@ export const classifyInteraction = (i) => {
   if (/retorno agendado|🔔/i.test(t)) return 'appointment';
   // daily_goal_done ("✅ … — Meta Diária …" / "🔄 Remarcou …") é evento de
   // sistema, mesmo gravado com type='daily_goal_done'. CSAT idem.
-  if (i.type === 'daily_goal_done' || /meta diária|csat/i.test(t)) return 'system';
-  // Observação automática do cadastro é uma NOTA normal (type='note'), então
-  // cai no bucket 'note' logo abaixo — não é tratada como sistema.
+  if (i.type === 'daily_goal_done') return 'system';
+  // A nota digitada que cita "meta diária" continua nota: a regra do texto vale
+  // só para o que não é nota (o CSAT e o legado), senão a anotação do
+  // consultor ia para Sistema e ficava escondida (review de 02/12/2026).
+  // Observação automática do cadastro é uma NOTA normal (type='note').
   if (i.type === 'note') return 'note';
+  if (/meta diária|csat/i.test(t)) return 'system';
   return 'system';
 };
 
@@ -400,14 +410,16 @@ export const timelineTypeLabel = (i) => {
     case 'referral': return 'Indicação';
     case 'origin': return 'Início';
     case 'presence': return 'Presença';
-    case 'conversation': return /^📞|ligaç/i.test(t) ? 'Ligação' : 'WhatsApp';
+    // Só o 📞 do começo diz que é ligação: a mensagem que cita "ligação" é WhatsApp, como o ícone.
+    case 'conversation': return /^📞/.test(t) ? 'Ligação' : 'WhatsApp';
     case 'note': return i?.pinned ? 'Nota fixa' : 'Nota';
     // O tipo sai do começo do texto ("🔔 Mensagem agendada"), nunca da anotação:
     // "aula" digitado no Obs de uma mensagem virava "Aula". O desfecho não tem
     // o "agendada" e continua pelo texto.
     case 'appointment': {
       const appt = parseAppointment(i);
-      return (appt ? appt.kind === 'class' : /aula/i.test(t)) ? 'Aula' : 'Agenda';
+      // Sem o "agendada", o desfecho e o Remarcar leem o tipo só antes da anotação.
+      return (appt ? appt.kind === 'class' : /aula/i.test(t.split(/\bobs:/i)[0])) ? 'Aula' : 'Agenda';
     }
     default: return 'Sistema';
   }
@@ -452,7 +464,7 @@ export const buildStageTransitions = (statusInteractions, leadCreatedAt = null) 
 // Detecta metadados de agendamento embutidos no texto de uma interaction.
 // O composer atual grava "🔔 {Tipo} agendada (extra) p/ DD/MM, HH:MM. Obs: ..."
 // (ver handleWizardConfirm); legados podem usar "Retorno agendado (...)".
-// Retorna { kind, label, when, location, extra, professor, note, taskOwner }
+// Retorna { kind, label, when, location, extra, professor, soloTraining, note, taskOwner }
 // ou null. `extra` é o "(...)" que não é unidade (modalidade e aulas da aula
 // experimental), e `professor` o " · <nome>" logo depois dele, na aula. `location`
 // sai do bloco "(...)" só quando traz "Unidade ..." (visita) — nunca é
@@ -464,8 +476,10 @@ export const parseAppointment = (i) => {
   if (!/retorno agendado|agendad[ao]|🔔/i.test(t)) return null;
   // Tipo: tanto o formato novo ("🔔 Visita agendada (...)") quanto o legado
   // ("Retorno agendado (...)").
-  const typeMatch = t.match(/(?:🔔\s*)?([^()\n]*?)\s+agendad[ao]\b/i)
-    || t.match(/Retorno agendado \(([^)]+)\)/i);
+  // O legado vem primeiro: no "Retorno agendado (Aula Experimental)" o tipo é o
+  // do parêntese, e a regra do formato novo leria "Retorno".
+  const typeMatch = t.match(/Retorno agendado \(([^)]+)\)/i)
+    || t.match(/(?:🔔\s*)?([^()\n]*?)\s+agendad[ao]\b/i);
   const extraMatch = t.match(/agendad[ao]\s*\(([^)]+)\)/i);
   const dateMatch = t.match(/p\/\s*([\d/]+(?:[,\s]+[\d:]+)?)/i);
   const kindRaw = (typeMatch ? typeMatch[1] : '').replace(/^🔔\s*/, '').trim();
@@ -483,8 +497,13 @@ export const parseAppointment = (i) => {
     if (/unidade/i.test(ex)) location = ex;
     else extra = ex;
   }
-  const professorMatch = kind === 'class' ? t.match(/agendad[ao]\s*\([^)]*\)\s*·\s*([^·]+?)\s+p\//i) : null;
-  const professor = professorMatch ? professorMatch[1].trim() : null;
+  // O parêntese da modalidade é opcional: com o freepass e sem modalidade, o
+  // texto é "agendada · Carla p/ …". "Treina sozinho" ocupa o mesmo lugar e
+  // não é professor.
+  const professorMatch = kind === 'class' ? t.match(/agendad[ao](?:\s*\([^)]*\))?\s*·\s*([^·]+?)\s+p\//i) : null;
+  const professorRaw = professorMatch ? professorMatch[1].trim() : null;
+  const soloTraining = /^treina sozinho$/i.test(professorRaw || '');
+  const professor = soloTraining ? null : professorRaw;
   let when = null;
   if (dateMatch) {
     const raw = dateMatch[1].trim();
@@ -502,7 +521,8 @@ export const parseAppointment = (i) => {
     }
   }
   // Observação digitada no agendamento ("… Obs: <texto>") — exibida na timeline.
-  const noteMatch = t.match(/\bobs:\s*(.+)$/i);
+  // [\s\S]: a anotação vem de uma caixa de várias linhas.
+  const noteMatch = t.match(/\bobs:\s*([\s\S]+)$/i);
   const note = noteMatch ? noteMatch[1].trim() : null;
   // Dono da tarefa: o " · tarefa de <nome>." vem logo antes da anotação. Só o
   // trecho antes dela conta, para um "tarefa de" digitado na anotação não
@@ -511,5 +531,5 @@ export const parseAppointment = (i) => {
   const head = noteMatch ? t.slice(0, noteMatch.index) : t;
   const ownerMatch = head.match(/·\s*tarefa de\s+(.+?)\.?\s*$/i);
   const taskOwner = ownerMatch ? ownerMatch[1].trim() : null;
-  return { kind, label, when, location, extra, professor, note, taskOwner };
+  return { kind, label, when, location, extra, professor, soloTraining, note, taskOwner };
 };

@@ -148,3 +148,19 @@ describe('linha do tempo da ficha: de quem é a tarefa do agendamento', () => {
     expect(html).not.toContain('Tarefa de');
   });
 });
+
+// Review de 02/12/2026: o lead antigo desenhava centenas de eventos de uma vez.
+describe('linha do tempo da ficha: os registros aos poucos', () => {
+  it('mostra 50, com "Mostrar mais", e o mês conta todos os registros dele', () => {
+    const registros = Array.from({ length: 60 }, (_, k) => ({
+      id: `m${k}`, type: 'note', text: `Nota ${k}`, consultantName: 'Ana', createdAt: new Date(2026, 8, 25, 14, 0, 0, 0) - k * 60000,
+    })).map((r) => ({ ...r, createdAt: new Date(r.createdAt) }));
+    const html = ficha({ registros });
+    expect(html).toContain('id="ev-m49"');
+    expect(html).not.toContain('id="ev-m50"');
+    expect(html).toContain('Mostrar mais <!-- -->10<!-- --> de <!-- -->10');
+    expect(html).toMatch(/>60<!-- --> <!-- -->registros</);
+    // Com a lista cortada, o "Início da jornada" espera o fim dela.
+    expect(html).not.toContain('Início da jornada');
+  });
+});

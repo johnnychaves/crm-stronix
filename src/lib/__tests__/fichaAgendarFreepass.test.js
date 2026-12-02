@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // O Agendar da ficha com o freepass (entrega 2 do Visitante): o que a gravação
 // manda para o registro da aula, para o lead e para o lote. O Firestore é falso:
-// o recordNewAppointment e o logInteractions só anotam a chamada, e o getDocs
+// o registro do agendamento e o logInteractions só anotam a chamada, e o getDocs
 // devolve os registros da pessoa depois da aula gravada.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
@@ -37,8 +37,13 @@ vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }))
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
 const logInteractions = vi.fn(async () => []);
 vi.mock('../interactions.js', () => ({ logInteraction: vi.fn(async () => {}), logInteractions: (...a) => logInteractions(...a) }));
-const recordNewAppointment = vi.fn(async () => 'nova');
-vi.mock('../aulasWrites.js', () => ({ recordNewAppointment: (...a) => recordNewAppointment(...a), markConvertingAula: vi.fn() }));
+// O registro do agendamento vai no lote (rescheduleRecordWrites): o falso anota
+// os campos pedidos e devolve o id; os registros de depois são os do m.records.
+const recordNewAppointment = vi.fn(() => 'nova');
+vi.mock('../aulasWrites.js', () => ({
+  rescheduleRecordWrites: (a) => ({ currentAulaId: recordNewAppointment({ ...a, fields: a.aula || a.visita }), records: m.records, apply: () => {} }),
+  markConvertingAula: vi.fn(),
+}));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
 
@@ -93,7 +98,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
   logInteractions.mockClear();
   recordNewAppointment.mockReset();
-  recordNewAppointment.mockImplementation(async () => 'nova');
+  recordNewAppointment.mockImplementation(() => 'nova');
   for (const f of Object.values(toast)) f.mockClear();
   vi.useRealTimers();
 });
@@ -244,7 +249,7 @@ describe('Agendar da ficha com o freepass', () => {
 
   // O recordNewAppointment engole a falha e devolve o id antigo.
   it('a aula 1 não foi gravada: nada vai para o lote e a ficha avisa o erro', async () => {
-    recordNewAppointment.mockImplementation(async () => null);
+    recordNewAppointment.mockImplementation(() => null);
     await montar();
     await abrirAula();
     await clicar(comeca('Pilates 2 aulas'));
@@ -265,7 +270,7 @@ describe('Agendar da ficha com o freepass', () => {
   it('troca de modalidade: a aula pendente do Pilates nasce num freepass de Funcional e o do Pilates devolve a vaga', async () => {
     m.freepasses = [FP];
     m.aulas = [{ id: 'pend', leadId: 'l1', status: 'agendada', freepassId: 'f1' }];
-    recordNewAppointment.mockImplementation(async () => 'pend');
+    recordNewAppointment.mockImplementation(() => 'pend');
     m.records = [aulaRec('pend', new Date(2026, 9, 16, 18, 0), { freepassId: 'auto1', modality: 'Funcional', soloTraining: true })];
     await montar(PEND);
     await abrirAula('Funcional');
@@ -312,7 +317,7 @@ describe('Agendar da ficha com o freepass', () => {
   it('visita no lugar da aula pendente do freepass: a aula é cancelada e o freepass devolve a vaga', async () => {
     m.freepasses = [FP];
     m.aulas = [{ id: 'pend', leadId: 'l1', status: 'agendada', freepassId: 'f1' }];
-    recordNewAppointment.mockImplementation(async () => 'pend');
+    recordNewAppointment.mockImplementation(() => 'pend');
     m.records = [aulaRec('pend', new Date(2026, 9, 20, 18, 0), { freepassId: 'f1', status: 'cancelled' })];
     await montar(PEND);
     await abrirAgendar('Conhecer a unidade');
@@ -339,7 +344,10 @@ describe('Agendar da ficha com o freepass', () => {
     await clicar(comeca('Confirmar agendamento'));
     expect(recordNewAppointment.mock.calls[0][0].fields).toMatchObject({ freepassId: null });
     const [, , , , patch, extra] = logInteractions.mock.calls[0];
-    expect(extra).toBeNull();
+    // O gancho grava só o registro da aula (aqui falso, sem nada), e nada de freepass.
+    const b = fakeBatch();
+    extra(b);
+    expect(b.calls.filter(([, path]) => path.includes('stronix_freepass'))).toEqual([]);
     expect(Object.keys(patch).some((k) => k.startsWith('freepass'))).toBe(false);
   });
 

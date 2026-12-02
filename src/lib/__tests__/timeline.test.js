@@ -725,7 +725,7 @@ describe('parseAppointment: de quem é a tarefa', () => {
     const i = agendamento(`🔔 Visita agendada (Unidade Centro) p/ 01/10/2026, 18:00${taskOwnerText('Bruno Lima')}. Obs: Vem depois do trabalho.`);
     expect(parseAppointment(i)).toEqual({
       kind: 'visit', label: 'Visita à unidade', when: new Date(2026, 9, 1, 18, 0),
-      location: 'Unidade Centro', extra: null, professor: null, note: 'Vem depois do trabalho.', taskOwner: 'Bruno Lima'
+      location: 'Unidade Centro', extra: null, professor: null, soloTraining: false, note: 'Vem depois do trabalho.', taskOwner: 'Bruno Lima'
     });
   });
 
@@ -738,7 +738,7 @@ describe('parseAppointment: de quem é a tarefa', () => {
   it('aula do freepass, só com a modalidade', () => {
     const i = agendamento(`🔔 Aula Experimental agendada (Pilates) · Carla Dias p/ 02/10/2026, 19:00${taskOwnerText('Ana Souza')}.`);
     expect(parseAppointment(i)).toEqual({
-      kind: 'class', label: 'Aula experimental', when: new Date(2026, 9, 2, 19, 0), location: null, extra: 'Pilates', professor: 'Carla Dias', note: null, taskOwner: 'Ana Souza'
+      kind: 'class', label: 'Aula experimental', when: new Date(2026, 9, 2, 19, 0), location: null, extra: 'Pilates', professor: 'Carla Dias', soloTraining: false, note: null, taskOwner: 'Ana Souza'
     });
   });
 
@@ -943,5 +943,46 @@ describe('trancamento acima do limite na linha do tempo', () => {
     expect(classifyInteraction({ type: 'status_change', text: tranca })).toBe(classifyInteraction({ type: 'status_change', text: 'Contrato trancado a partir de 10/12/2026 — Plano Clube+ Start — Viagem.' }));
     const volta = 'Contrato reativado após 20 dias trancado. Vigência estendida até 30/01/2027. Passou 10 dias do limite de trancamento.';
     expect(contractEventOf(volta)).toMatchObject({ kind: 'reativacao', planName: null });
+  });
+});
+
+// Review de 02/12/2026 da linha do tempo.
+describe('review de 02/12/2026: classificação e leitura dos agendamentos', () => {
+  it('mudança de fase, perda e venda que citam plano ou matrícula continuam marcos de fase', () => {
+    for (const text of [
+      'Lead perdido. Motivo: Plano caro',
+      'Fase alterada para [Plano enviado].',
+      'Movido para a etapa [Matrícula pendente] via Kanban.',
+      'Fase alterada para [Venda] — plano anual.',
+    ]) expect(classifyInteraction({ type: 'status_change', text }), text).toBe('status');
+    // O contrato de verdade continua contrato.
+    expect(classifyInteraction({ type: 'status_change', text: 'Matrícula realizada — Plano Gold (R$ 249,00). Vigência até 01/01/2027.' })).toBe('contract');
+  });
+
+  it('a anotação com quebra de linha fica, e o dono da tarefa junto', () => {
+    const appt = parseAppointment({ text: '🔔 Visita agendada (Unidade Centro) p/ 12/12/2026, 10:00 · tarefa de Bruno. Obs: linha1\nlinha2' });
+    expect(appt).toMatchObject({ note: 'linha1\nlinha2', taskOwner: 'Bruno' });
+  });
+
+  it('"Treina sozinho" não é professor, e o professor sem modalidade é lido', () => {
+    expect(parseAppointment({ text: '🔔 Aula Experimental agendada (Pilates · 1 aula) · Treina sozinho p/ 12/12/2026, 10:00.' }))
+      .toMatchObject({ professor: null, soloTraining: true });
+    expect(parseAppointment({ text: '🔔 Aula Experimental agendada · Carla Dias p/ 12/12/2026, 10:00.' }))
+      .toMatchObject({ professor: 'Carla Dias', soloTraining: false });
+  });
+
+  it('o legado "Retorno agendado (Aula…)" é aula, e a anotação não muda o tipo do desfecho', () => {
+    expect(timelineTypeLabel({ _kind: 'appointment', text: 'Retorno agendado (Aula Experimental) p/ 12/12, 10:00' })).toBe('Aula');
+    expect(timelineTypeLabel({ _kind: 'appointment', appointmentOutcome: 'rescheduled', text: '🔄 Remarcou visita para 12/12/2026 às 10:00 — Meta Diária. Obs: cliente quer aula' })).toBe('Agenda');
+  });
+
+  it('mensagem que cita "ligação" continua WhatsApp', () => {
+    expect(timelineTypeLabel({ _kind: 'conversation', text: '📲 Mensagem WhatsApp enviada: Posso te fazer uma ligação?' })).toBe('WhatsApp');
+    expect(timelineTypeLabel({ _kind: 'conversation', text: '📞 Ligação: combinamos amanhã' })).toBe('Ligação');
+  });
+
+  it('a anotação que cita "meta diária" continua anotação', () => {
+    expect(classifyInteraction({ type: 'note', text: 'Falei da meta diária com ele' })).toBe('note');
+    expect(classifyInteraction({ type: 'daily_goal_done', text: '✅ Contato — Meta Diária concluída' })).toBe('system');
   });
 });
