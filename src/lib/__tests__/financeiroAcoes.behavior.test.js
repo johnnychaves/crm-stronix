@@ -8,6 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({
   receberTitulos: vi.fn(async () => {}),
@@ -17,6 +18,10 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   renegociar: vi.fn(async () => ({})),
   lancarCobranca: vi.fn(async () => ({})),
 }));
+vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
+// O relógio da aba (useMinuteClock) só vale sem o `agora` dos outros testes.
+const relogio = vi.hoisted(() => ({ agora: new Date(Date.UTC(2031, 2, 10, 15, 0)) }));
+vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => relogio.agora }));
 vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({ ReferrerPicker: () => null }));
 const { desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
 const { FinanceiroTab } = await import('../../components/profile/financeiro/FinanceiroTab.jsx');
@@ -111,7 +116,7 @@ describe('ações da aba Financeiro', () => {
     await clicar(botao('Desfazer recebimento', dialogo()));
     expect(dialogo().textContent).toContain('O restante de R$ 99,00, ainda em aberto, é cancelado junto.');
     const confirmar = botao('Desfazer recebimento', dialogo());
-    expect(confirmar.disabled).toBe(true);
+    expect(desligado(confirmar)).toBe(true);
     await escrever('Pix devolvido');
     await clicar(botao('Desfazer recebimento', dialogo()));
     expect(desfazerRecebimento).toHaveBeenCalledTimes(1);
@@ -124,7 +129,7 @@ describe('ações da aba Financeiro', () => {
   it('com o restante já pago, o Desfazer fica desligado e diz o que fazer antes', async () => {
     await montar(gestor, [pago, { ...restante, status: 'pago', recebimento: { valorCentavos: 9900, forma: 'Pix', data: '2026-11-20' } }, aberta]);
     await clicar(botao('Ver recebimento da parcela Entrada'));
-    expect(botao('Desfazer recebimento', dialogo()).disabled).toBe(true);
+    expect(desligado(botao('Desfazer recebimento', dialogo()))).toBe(true);
     expect(dialogo().querySelector('[role="status"]').textContent).toBe('Desfaça antes o recebimento do restante.');
   });
 
@@ -136,7 +141,7 @@ describe('ações da aba Financeiro', () => {
     await clicar(item);
     await esperar();
     expect(dialogo().textContent).toContain('Cancelar parcela');
-    expect(botao('Cancelar parcela', dialogo()).disabled).toBe(true);
+    expect(desligado(botao('Cancelar parcela', dialogo()))).toBe(true);
     await escrever('Lançada por engano');
     await clicar(botao('Cancelar parcela', dialogo()));
     expect(cancelarTitulo.mock.calls[0][0]).toMatchObject({ titulo: { id: 't2' }, motivo: 'Lançada por engano' });
@@ -215,5 +220,61 @@ describe('ações da aba Financeiro', () => {
     await clicar(botao('Cancelar', dialogo()));
     await esperar();
     expect(document.activeElement?.textContent.trim()).toBe('Nova cobrança');
+  });
+
+  it('o duplo clique no Desfazer grava uma vez só', async () => {
+    await montar(gestor);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    await clicar(botao('Desfazer recebimento', dialogo()));
+    await escrever('Pix devolvido');
+    const b = botao('Desfazer recebimento', dialogo());
+    await act(async () => { b.click(); b.click(); });
+    expect(desfazerRecebimento).toHaveBeenCalledTimes(1);
+  });
+
+  it('o Voltar do Desfazer leva o foco ao botão que abriu o motivo, e não ao body', async () => {
+    await montar(gestor);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    await clicar(botao('Desfazer recebimento', dialogo()));
+    const area = dialogo().querySelector('textarea');
+    expect(document.activeElement).toBe(area);
+    await clicar(botao('Voltar', dialogo()));
+    expect(area.isConnected).toBe(false);
+    expect(document.activeElement).toBe(botao('Desfazer recebimento', dialogo()));
+    await clicar(botao('Desfazer recebimento', dialogo()));
+    expect(document.activeElement).toBe(dialogo().querySelector('textarea'));
+  });
+
+  it('o duplo clique no Cancelar parcela grava uma vez só', async () => {
+    await montar(gestor);
+    const gatilho = document.body.querySelector('[aria-label="Mais ações da parcela 1 de 10"]');
+    await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await clicar([...document.body.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.includes('Cancelar parcela')));
+    await esperar();
+    await escrever('Lançada por engano');
+    const b = botao('Cancelar parcela', dialogo());
+    await act(async () => { b.click(); b.click(); });
+    expect(cancelarTitulo).toHaveBeenCalledTimes(1);
+  });
+
+  it('a leitura que falhou diz isso, e não "Nenhuma parcela lançada"', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+    await act(async () => { root.render(h(ToastContext.Provider, { value: toast }, h(FinanceiroTab, { titulos: null, erro: true, contratos, db: {}, lead, appUser: gestor }))); });
+    expect(document.body.textContent).toContain('Não deu para ler as parcelas. Recarregue a página.');
+    expect(document.body.textContent).not.toContain('Nenhuma parcela lançada');
+    expect(document.body.textContent).not.toContain('Carregando');
+  });
+
+  it('a parcela vira vencida com o relógio, sem precisar de outra mudança', async () => {
+    const vence = { ...aberta, vencimento: '2031-03-10' };
+    const arvore = () => h(ToastContext.Provider, { value: toast }, h(FinanceiroTab, { titulos: [vence], contratos, db: {}, lead, appUser: gestor }));
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    relogio.agora = new Date(Date.UTC(2031, 2, 10, 15, 0));
+    await act(async () => { root.render(arvore()); });
+    expect(document.body.querySelector('tr[data-situacao]').dataset.situacao).toBe('aberto');
+    relogio.agora = new Date(Date.UTC(2031, 2, 11, 15, 0));
+    await act(async () => { root.render(arvore()); });
+    expect(document.body.querySelector('tr[data-situacao]').dataset.situacao).toBe('vencido');
   });
 });

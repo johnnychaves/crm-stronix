@@ -111,6 +111,17 @@ describe('parte Pagamento da venda, com o Stronix 2.0', () => {
     expect(rodape().textContent).toContain('A soma das parcelas não bate com o valor do contrato.');
     expect(botao('Confirmar matrícula').disabled).toBe(true);
   });
+  it('valor com mais de duas casas não vira outro valor: volta ao de antes com o aviso', async () => {
+    await montar(comModulo);
+    await clicar(chave());
+    await escolher(vezesDe(), '2');
+    expect(valor('1 de 2').value).toBe('654,00');
+    await trocarValor(valor('1 de 2'), '1,234');
+    expect(valor('1 de 2').value).toBe('654,00');
+    expect(corpo()).toContain('bate com o contrato');
+    const aviso = document.getElementById(valor('1 de 2').getAttribute('aria-describedby'));
+    expect(aviso.textContent).toBe('Valor não aceito: use reais com no máximo duas casas depois da vírgula.');
+  });
 });
 
 describe('sem o módulo', () => {

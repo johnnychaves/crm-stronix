@@ -21,6 +21,7 @@ import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { receberTitulos } from '../lib/financeiro/titulosWrites.js';
+import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
 import { cn } from '../lib/utils.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -28,6 +29,7 @@ const ddmmaaaa = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const ddmm = (iso) => (iso ? iso.split('-').reverse().slice(0, 2).join('/') : '');
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const CREDITO = 'Cartão de crédito';
+const MUDOU_MARCADO = 'Uma parcela marcada mudou. Feche e abra de novo.';
 const DEBITO = 'Cartão de débito';
 const ontemDe = (hoje) => {
   const [y, m, d] = hoje.split('-').map(Number);
@@ -116,6 +118,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
 
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
+  // Um título marcado que saiu da lista (pago ou cancelado em outra aba) não
+  // some da seleção em silêncio: o total dá lugar ao aviso e o Receber trava.
+  // Enquanto grava (e depois), a própria gravação tira os títulos da lista.
+  const mudouMarcado = !busy && !fim && sel.some((id) => !lista.some((t) => t.id === id));
   const somaCentavos = marcados.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
   // O acréscimo é pago primeiro e por inteiro (distribuirComAcrescimo). O atraso
   // conta até a data do recebimento, como na gravação, e não até hoje.
@@ -136,7 +142,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const baseParcela = recebidoCentavos > 0 ? recebidoCentavos : somaCentavos;
 
   let falta = '';
-  if (cfgFalta) falta = cfgFalta;
+  if (mudouMarcado) falta = MUDOU_MARCADO;
+  else if (cfgFalta) falta = cfgFalta;
   else if (!marcados.length) falta = 'Marque ao menos um título.';
   else if (!forma) falta = 'Escolha a forma de pagamento.';
   else if (cartao && !bandeira) falta = 'Escolha a bandeira do cartão.';
@@ -199,9 +206,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
       vencimentoRestante: parte ? vencResto : null,
     };
     try {
-      await receberTitulos({
+      const feito = await receberTitulos({
         db, lead, appUser, titulos: marcados, recebimento,
         config: cfg, cobrarAcrescimo: cobrar, motivoDispensa: dispensando ? motivoAcr.trim() : '', agora: agora || new Date(),
+        plano: contrato?.planName ?? null,
       });
       toast.success('Recebimento registrado.');
       setFim({
@@ -218,6 +226,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         data,
         acrescimoCentavos: acrCobrado,
         dispensa: dispensando ? motivoAcr.trim() : null,
+        // O comprovante criado na mesma transação (Financeiro C, PR 2).
+        comprovante: feito?.comprovante ?? null,
       });
     } catch (e) {
       if (!e?.code) console.error('Erro ao receber os títulos:', e);
@@ -246,7 +256,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
               <b className="font-semibold text-foreground">{lead?.name}</b>{contrato?.planName ? ` · ${contrato.planName}` : ''}
             </DialogDescription>
           </div>
-          {!fim && (
+          {!fim && mudouMarcado && (
+            <p className="max-w-[220px] text-right text-[13px] font-medium text-amber-700 dark:text-amber-300">{MUDOU_MARCADO}</p>
+          )}
+          {!fim && !mudouMarcado && (
             <div className="text-right">
               <small className="block text-[12px] text-muted-foreground">{marcados.length === 1 ? '1 título marcado' : `${marcados.length} títulos marcados`}</small>
               <b className="num text-[18px] font-semibold">{brl(somaCentavos)}</b>
@@ -255,7 +268,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         </div>
 
         {fim ? (
-          <Resumo fim={fim} onConcluir={fechar} />
+          <Resumo fim={fim} lead={lead} appUser={appUser} onConcluir={fechar} />
         ) : (
           <>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
@@ -538,8 +551,9 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                 {falta || 'Pronto para receber.'}
               </div>
               <div className="flex items-center gap-2">
-                <Button type="button" variant="ghost" onClick={onClose} disabled={busy} className="focus-visible:anel-foco">Receber depois</Button>
-                <Button type="button" onClick={confirmar} disabled={busy || Boolean(falta)} className="focus-visible:anel-foco">
+                {/* aria-disabled, e não disabled: o foco não cai no body ao gravar nem quando falta algo. */}
+                <Button type="button" variant="ghost" onClick={() => { if (!busy) onClose?.(); }} aria-disabled={busy || undefined} className="focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50">Receber depois</Button>
+                <Button type="button" onClick={confirmar} aria-disabled={busy || Boolean(falta) || undefined} className="focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
                   {busy ? 'Recebendo...' : 'Receber agora'}
                 </Button>
               </div>
@@ -552,8 +566,9 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   );
 }
 
-// O que foi registrado, com o botão Concluir.
-function Resumo({ fim, onConcluir }) {
+// O que foi registrado, com o código do comprovante, Enviar, Imprimir e Fechar.
+// O modal não fecha sozinho: o Fechar, o Esc e o X (pelo `fechar`) chamam o onDone.
+function Resumo({ fim, lead, appUser, onConcluir }) {
   const parte = fim.restanteCentavos > 0;
   const varios = fim.linhas.filter((l) => l.pagoCentavos > 0).length > 1;
   const titulo = parte ? `Pago em parte, restante de ${brl(fim.restanteCentavos)} em ${ddmm(fim.vencResto)}` : varios ? 'Títulos pagos' : 'Título pago';
@@ -580,7 +595,13 @@ function Resumo({ fim, onConcluir }) {
           </div>
         ))}
       </dl>
-      <Button type="button" onClick={onConcluir} autoFocus className="w-full max-w-[460px] focus-visible:anel-foco">Concluir</Button>
+      {fim.comprovante && (
+        <div data-slot="recibo-comprovante" className="flex w-full max-w-[460px] flex-col items-center gap-2.5 rounded-xl border border-border px-3 py-3">
+          <p className="text-[13px] text-muted-foreground">Comprovante <b className="num font-semibold text-foreground">{fim.comprovante.codigo}</b></p>
+          <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={fim.comprovante} />
+        </div>
+      )}
+      <Button type="button" data-slot="recibo-fechar" onClick={onConcluir} autoFocus className="h-11 w-full max-w-[460px] focus-visible:anel-foco">Fechar</Button>
     </div>
   );
 }

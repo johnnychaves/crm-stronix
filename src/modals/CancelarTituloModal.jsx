@@ -2,7 +2,7 @@
 // seção 4): uma parcela em aberto, com o motivo, que aparece na aba ao lado
 // da parcela cancelada. O cancelamento junto com o contrato é outro caminho
 // (ContractOutcomeModal).
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
@@ -20,10 +20,12 @@ export function CancelarTituloModal({ db, lead, appUser, titulo, contrato, onClo
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const motivoId = useId();
+  const enviando = useRef(false);
   const contexto = [contrato?.planName, `${tituloLegivel(titulo?.rotulo)}, ${brl(titulo?.valorCentavos)}, vence ${ddmmaaaa(titulo?.vencimento)}`].filter(Boolean).join(' · ');
 
   const confirmar = async () => {
-    if (busy || !motivo.trim()) return;
+    if (enviando.current || busy || !motivo.trim()) return;
+    enviando.current = true;
     setBusy(true);
     setErro('');
     try {
@@ -33,6 +35,7 @@ export function CancelarTituloModal({ db, lead, appUser, titulo, contrato, onClo
     } catch (e) {
       if (!e?.code) console.error('Erro ao cancelar a parcela:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
+      enviando.current = false;
       setBusy(false);
     }
   };

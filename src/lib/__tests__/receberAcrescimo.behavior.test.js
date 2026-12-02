@@ -8,8 +8,10 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => ({})), desfazerRecebimento: vi.fn(async () => {}) }));
+vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
 const { receberTitulos } = await import('../financeiro/titulosWrites.js');
 const { ReceberTitulosModal } = await import('../../modals/ReceberTitulosModal.jsx');
 const { VerRecebimentoModal } = await import('../../modals/VerRecebimentoModal.jsx');
@@ -125,7 +127,7 @@ describe('Receber: configuração do Financeiro ainda não lida', () => {
     await comModulo({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: false, erro: false });
     await forma('Pix ou depósito');
     expect(status()).toBe('Carregando multa e juros…');
-    expect(botao('Receber agora').disabled).toBe(true);
+    expect(desligado(botao('Receber agora'))).toBe(true);
     await clicar(botao('Receber agora'));
     expect(receberTitulos).not.toHaveBeenCalled();
   });
@@ -134,7 +136,7 @@ describe('Receber: configuração do Financeiro ainda não lida', () => {
     await comModulo({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: true, erro: true });
     await forma('Pix ou depósito');
     expect(status()).toBe('Não deu para ler multa e juros. Recarregue a página.');
-    expect(botao('Receber agora').disabled).toBe(true);
+    expect(desligado(botao('Receber agora'))).toBe(true);
   });
 
   it('sem o módulo, a configuração não lida não trava o Receber', async () => {

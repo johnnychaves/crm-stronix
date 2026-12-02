@@ -11,15 +11,17 @@ import { MemoryRouter } from 'react-router';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
-const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erro: false, modal: null }));
+const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null }));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTitulosVencidos: vi.fn(() => ({ titulos: s.vencidas, erro: s.erro })),
   useTitulosAbertosEntre: vi.fn(() => ({ titulos: s.periodo, erro: false })),
   useTitulosPagosNoDia: vi.fn(({ dia }) => ({ titulos: s.pagos[dia] ?? [], erro: false })),
   useTotaisAReceber: vi.fn(() => s.totais),
 }));
+// Só o getDoc do lead que a tela ainda não leu (AcoesFinanceiro) é dublê.
+vi.mock('firebase/firestore', async (orig) => ({ ...(await orig()), doc: vi.fn(() => ({})), getDoc: vi.fn(() => s.getDoc()) }));
 vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: () => s.leads }));
-vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => s.titulosDoLead }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: s.titulosDoLead, erro: s.erroTitulos }) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2026, 11, 1, 15, 0)), useFrozenWhileIdle: (n) => n }));
 // O dublê de cada janela, no vi.hoisted: o vi.mock sobe para o topo do arquivo
 // e só enxerga o que também subiu.
@@ -75,7 +77,7 @@ async function montar(url = '/acad/financeiro', props = {}) {
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null; document.body.innerHTML = ''; vi.clearAllMocks();
-  Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 }, titulosDoLead: null, erro: false, modal: null });
+  Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 }, titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null });
 });
 Object.assign(s, { vencidas: [t1, t2, t3], periodo: [a1, a2], pagos: { [HOJE]: [pago] }, totais: { centavos: 489205, qtd: 412 } });
 s.leads = new Map([['l1', { id: 'l1', name: 'Carla Menezes', whatsapp: '51999990001' }], ['l2', { id: 'l2', name: 'Diego Ramos' }], ['l3', { id: 'l3', name: 'Paula Teixeira' }]]);
@@ -211,5 +213,72 @@ describe('tela Financeiro', () => {
     const chamadas = hooks.useTitulosPagosNoDia.mock.calls.map((c) => c[0]);
     expect(chamadas.some((c) => c.dia === '2026-11-30' && c.active === true)).toBe(true);
     expect(texto()).toContain('30/11/2026');
+  });
+
+  it('a linha da A receber que some depois de gravar leva o foco ao painel da aba, e não ao body', async () => {
+    s.titulosDoLead = [a2];
+    const rerender = await montar('/acad/financeiro/a-receber', { aba: 'a-receber' });
+    const painel = document.body.querySelector('[role="tabpanel"]:not([hidden])');
+    const receber = botao('Receber', painel);
+    receber.focus();
+    await clicar(receber);
+    expect(s.modal.nome).toBe('receber');
+    await clicar(botao('gravou'));
+    await esperar();
+    expect(document.activeElement).toBe(receber);
+    s.periodo = [a1];
+    await rerender();
+    expect(receber.isConnected).toBe(false);
+    expect(document.activeElement).toBe(document.body.querySelector('[role="tabpanel"]:not([hidden])'));
+  });
+
+  it('a leitura das parcelas do cliente que falha não diz que a parcela mudou', async () => {
+    s.erroTitulos = true;
+    await montar();
+    await clicar(botao('Receber', agora()));
+    expect(document.body.querySelector('[data-modal]')).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith('Não deu para ler as parcelas. Tente de novo.');
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('a soma do servidor é relida quando as listas ao vivo mudam, e não a cada render', async () => {
+    const rerender = await montar();
+    const assinatura = () => hooks.useTotaisAReceber.mock.lastCall[0].assinatura;
+    const antes = assinatura();
+    expect(antes).toBeTruthy();
+    await rerender();
+    expect(assinatura()).toBe(antes);
+    s.vencidas = [t2, t3];
+    await rerender();
+    expect(assinatura()).not.toBe(antes);
+  });
+
+  it('o lead que a tela ainda não leu é lido antes de abrir a janela', async () => {
+    const t9 = { ...t1, id: 't9', leadId: 'l9', vencimento: '2026-10-01' };
+    s.vencidas = [t9, t1];
+    s.titulosDoLead = [t9];
+    let resolver;
+    s.getDoc = () => new Promise((r) => { resolver = r; });
+    await montar();
+    await clicar(botao('Receber', agora()));
+    expect(document.body.querySelector('[data-modal]')).toBeNull();
+    expect(document.body.querySelector('[role="status"]').textContent).toBe('Carregando…');
+    await act(async () => { resolver({ id: 'l9', exists: () => true, data: () => ({ name: 'Nina Prado', consultantId: 'u2' }) }); });
+    expect(s.modal.nome).toBe('receber');
+    expect(s.modal.props.lead).toMatchObject({ id: 'l9', name: 'Nina Prado', consultantId: 'u2' });
+  });
+
+  it('o lead que não deu para ler não abre a janela e avisa', async () => {
+    const t9 = { ...t1, id: 't9', leadId: 'l9', vencimento: '2026-10-01' };
+    s.vencidas = [t9, t1];
+    s.titulosDoLead = [t9];
+    s.getDoc = () => Promise.reject(new Error('fora'));
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await montar();
+    await clicar(botao('Receber', agora()));
+    await esperar();
+    expect(document.body.querySelector('[data-modal]')).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith('Não deu para ler o cliente. Tente de novo.');
+    erro.mockRestore();
   });
 });

@@ -181,4 +181,30 @@ describe('aba Cobrar', () => {
     await renderizar({ fila: null });
     expect(document.body.textContent).toContain('Carregando a fila…');
   });
+
+  it('com erro de leitura, a fila e o caixa dizem que não deu para ler, em vez de carregar para sempre', async () => {
+    await montar({ fila: null, erro: true, erroCaixa: true });
+    expect(document.body.textContent).toContain('Não deu para ler a fila. Recarregue a página.');
+    expect(document.body.textContent).toContain('Não deu para ler o caixa. Recarregue a página.');
+    expect(document.body.textContent).not.toContain('Carregando');
+  });
+
+  it('o vencimento de outro ano leva o ano', async () => {
+    const velho = { ...t1, vencimento: '2025-11-10' };
+    await montar({ fila: [item(velho, 386)] });
+    expect(agora().textContent).toContain('venceu 10/11/2025');
+  });
+
+  it('o Depois mostra 50 por vez, e o Mostrar mais leva o foco ao primeiro novo', async () => {
+    const muitos = Array.from({ length: 61 }, (_, i) => item({ ...t1, id: `x${i}`, leadId: `x${i}`, contratoId: `c${i}` }, 100 - i));
+    await montar({ fila: muitos });
+    const linhas = () => document.body.querySelectorAll('[data-linha]');
+    expect(linhas().length).toBe(50);
+    const mais = botao('Mostrar mais');
+    expect(mais.textContent).toContain('Mostrar mais 10');
+    await clicar(mais);
+    expect(linhas().length).toBe(60);
+    expect(botao('Mostrar mais')).toBeNull();
+    expect(document.activeElement).toBe(document.body.querySelector('[data-linha="50"]'));
+  });
 });

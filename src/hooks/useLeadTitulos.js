@@ -3,21 +3,22 @@
 // "Parcela vencida" do cabeçalho e o cancelamento do contrato. `active` junta
 // o portão de ociosidade do App, o módulo e quem vende: fora disso, nada é
 // lido. A ficha remonta por lead, então o hook não reseta entre leads. Devolve
-// null até o primeiro retorno (e [] se a leitura falhar).
+// { titulos, erro }: titulos é null até o primeiro retorno e na falha, e erro
+// diz que a leitura falhou (a falha não pode parecer "sem parcelas").
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
 
 export function useLeadTitulos({ db, leadId, active = true }) {
-  const [titulos, setTitulos] = useState(null);
+  const [estado, setEstado] = useState({ titulos: null, erro: false });
   useEffect(() => {
     if (!db || !leadId || !active) return undefined;
     const q = query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), where('leadId', '==', leadId));
     return onSnapshot(
       q,
-      (snap) => setTitulos(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      (e) => { console.error('useLeadTitulos', e); setTitulos([]); }
+      (snap) => setEstado({ titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })), erro: false }),
+      (e) => { console.error('useLeadTitulos', e); setEstado({ titulos: null, erro: true }); }
     );
   }, [db, leadId, active]);
-  return titulos;
+  return estado;
 }

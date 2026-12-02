@@ -103,6 +103,8 @@ import { AcceptInviteScreen } from './views/auth/AcceptInviteScreen.jsx';
 import { ReferralLandingScreen } from './views/public/ReferralLandingScreen.jsx';
 import { AvaliarScreen } from './views/public/AvaliarScreen.jsx';
 import { avaliarRouteOf } from './lib/avaliarRoute.js';
+import { ComprovanteScreen } from './views/public/ComprovanteScreen.jsx';
+import { comprovanteRouteOf } from './lib/comprovanteRoute.js';
 import { LoginScreen } from './views/auth/LoginScreen.jsx';
 import { ForgotPasswordScreen } from './views/auth/ForgotPasswordScreen.jsx';
 import { isPasswordResetPath, clearResetMemory } from './lib/passwordReset.js';
@@ -180,12 +182,17 @@ export default function App() {
   // /avaliar/<academia>/<código> abre a pesquisa de NPS dos alunos (perfil do
   // professor, PR 5). "avaliar" também é palavra reservada.
   const [avaliarRoute] = useState(() => avaliarRouteOf(window.location.pathname));
+  // /c/<academia>/<id> abre o comprovante do recebimento (Financeiro C, PR 2).
+  // "c" também é palavra reservada.
+  const [comprovanteRoute] = useState(() => comprovanteRouteOf(window.location.pathname));
   // As telas públicas são desenhadas antes de qualquer outra proteção de erro,
   // então cada uma leva a sua ScreenErrorBoundary.
   return (
     <ToastProvider>
       {avaliarRoute
         ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
+        : comprovanteRoute
+        ? <ScreenErrorBoundary><ComprovanteScreen slug={comprovanteRoute.slug} id={comprovanteRoute.id} /></ScreenErrorBoundary>
         : referralRoute
         ? <ScreenErrorBoundary><ReferralLandingScreen slug={referralRoute.slug} refId={referralRoute.refId} /></ScreenErrorBoundary>
         : invite.token && invite.tenantId

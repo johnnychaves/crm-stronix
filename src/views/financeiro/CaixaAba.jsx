@@ -13,14 +13,15 @@ import { CARTAO, COR_DA_FORMA, SETA } from './estilos.js';
 
 const hora = (t) => getSafeDateOrNull(t.recebimento?.registradoEm)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
 
-export function CaixaResumo({ caixa, titulo = 'Caixa do dia', compacto = false, acoes = null }) {
+export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', compacto = false, acoes = null }) {
   return (
     <section aria-label={titulo} className={cn(CARTAO, 'p-5')}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-[15px] font-bold">{titulo}</h3>
         {acoes}
       </div>
-      {caixa == null && <p className="mt-3 text-[13px] text-muted-foreground">Carregando o caixa…</p>}
+      {caixa == null && erro && <p className="mt-3 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler o caixa. Recarregue a página.</p>}
+      {caixa == null && !erro && <p className="mt-3 text-[13px] text-muted-foreground">Carregando o caixa…</p>}
       {caixa && caixa.totalCentavos === 0 && <p className="mt-3 text-[13px] text-muted-foreground">Nenhum recebimento neste dia.</p>}
       {caixa && caixa.totalCentavos > 0 && (
         <>
@@ -50,7 +51,7 @@ export function CaixaResumo({ caixa, titulo = 'Caixa do dia', compacto = false, 
   );
 }
 
-export function CaixaAba({ caixa, dia, hoje, onDia, leadsById, contratosById }) {
+export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, contratosById }) {
   const ehHoje = dia >= hoje;
   const setas = (
     <div className="flex h-[38px] items-center gap-0.5 rounded-xl border border-border bg-card p-[3px]">
@@ -66,7 +67,7 @@ export function CaixaAba({ caixa, dia, hoje, onDia, leadsById, contratosById }) 
   );
   return (
     <div className="flex flex-col gap-4">
-      <CaixaResumo caixa={caixa} titulo="Caixa do dia" acoes={setas} />
+      <CaixaResumo caixa={caixa} erro={erro} titulo="Caixa do dia" acoes={setas} />
       {caixa && caixa.recebimentos.length > 0 && (
         <section className={cn(CARTAO, 'overflow-hidden')}>
           <div className="overflow-x-auto overscroll-x-contain">
