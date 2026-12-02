@@ -557,7 +557,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
 }
 
 // O que foi registrado, com o código do comprovante, Enviar, Imprimir e Fechar.
-// O modal não fecha sozinho: só o Fechar chama o onDone.
+// O modal não fecha sozinho: o Fechar, o Esc e o X (pelo `fechar`) chamam o onDone.
 function Resumo({ fim, lead, appUser, onConcluir }) {
   const parte = fim.restanteCentavos > 0;
   const varios = fim.linhas.filter((l) => l.pagoCentavos > 0).length > 1;

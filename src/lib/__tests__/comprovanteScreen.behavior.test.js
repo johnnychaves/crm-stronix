@@ -79,6 +79,17 @@ describe('a página do comprovante', () => {
     expect(metas()).toHaveLength(0);
   });
 
+  it('a parcela que vence no dia do pagamento diz "venceu em"; a de depois, "vence em"', async () => {
+    resposta = { status: 200, body: { ...RESPOSTA, comprovante: { ...COMP, itens: [
+      { ...COMP.itens[0], vencimento: '2026-12-01' },
+      { ...COMP.itens[0], rotulo: '3 de 10', vencimento: '2026-12-20' },
+    ] } } };
+    await montar();
+    expect(corpo()).toContain('venceu em 01/12/2026');
+    expect(corpo()).toContain('vence em 20/12/2026');
+    expect(corpo()).not.toContain('vence em 01/12/2026');
+  });
+
   it('com a logo, mostra a imagem com o nome da academia', async () => {
     resposta = { status: 200, body: { ...RESPOSTA, logoUrl: 'https://x/logo.png' } };
     await montar();

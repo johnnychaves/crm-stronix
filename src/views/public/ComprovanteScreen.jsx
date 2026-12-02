@@ -48,7 +48,7 @@ function Recibo({ info }) {
             <div className="ln">
               <span>
                 {nomeDoItem(i, c.comContrato)}
-                {i.vencimento && <small>{`${i.vencimento < c.data ? 'venceu' : 'vence'} em ${ddmmaaaa(i.vencimento)}`}</small>}
+                {i.vencimento && <small>{`${i.vencimento <= c.data ? 'venceu' : 'vence'} em ${ddmmaaaa(i.vencimento)}`}</small>}
               </span>
               <b className="num">{brl(i.valorCentavos)}</b>
             </div>
