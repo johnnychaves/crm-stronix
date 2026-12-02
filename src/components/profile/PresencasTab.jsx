@@ -10,7 +10,7 @@ import { CalendarCheck, ChevronLeft, ChevronRight, LogIn, MessageSquare, TimerOf
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.jsx';
 import { cn } from '@/lib/utils';
 import {
-  celulasDoMes, costumaVir, detalheDoDia, equipePorDia, estadoDaAba, juntarDias, mesAntes, presencasEm30, rotuloDoDia, ultimaPresenca,
+  celulasDoMes, costumaVir, detalheDoDia, equipePorDia, estadoDaAba, horarioQueCostuma, juntarDias, mesAntes, presencasEm30, rotuloDoDia, ultimaPresenca,
 } from '../../lib/faltosos/fichaPresencas.js';
 import { dataCurta, diaValido, diasEntre, maiorDia, mesDoDia } from '../../lib/faltosos/dias.js';
 
@@ -202,6 +202,7 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
   const ha = ult ? diasEntre(ult, hojeDia) : null;
   const em30 = presencasEm30(dias, hojeDia);
   const costuma = costumaVir(dias, hojeDia);
+  const horario = horarioQueCostuma(dias, hojeDia);
   // A seta para trás vale enquanto há mês mais velho com presença já lido (a
   // ficha lê três meses além do mostrado) ou presença conhecida (o estado do
   // faltoso e o resumo do lead) mais velha que a janela lida, que a seta
@@ -293,6 +294,12 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
               <dt className="text-[13.5px] text-slate-600 dark:text-slate-300">Dias que costuma vir</dt>
               <dd className="text-right text-[14px] font-semibold">{costuma.length ? costuma.map(capital).join(', ') : 'Sem um padrão'}</dd>
             </div>
+            {horario && (
+              <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
+                <dt className="text-[13.5px] text-slate-600 dark:text-slate-300">Horário que costuma vir</dt>
+                <dd className="text-right text-[14px] font-semibold">{horario}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>

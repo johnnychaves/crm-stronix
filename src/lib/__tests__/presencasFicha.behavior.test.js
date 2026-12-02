@@ -235,6 +235,17 @@ describe('a aba Presenças', () => {
     expect(abaPresencas().textContent).toContain('risco alto de abandono');
   });
 
+  it('o horário que costuma vir aparece com 4 presenças com hora, e fica oculto com menos', async () => {
+    await montar({ tab: 'presencas' });
+    expect(painel().textContent).not.toContain('Horário que costuma vir');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    fs.docs[`${BASE}/stronix_presencas/l1_2026-11`].dias['2026-11-09'] = { hora: '07:20', origens: ['catraca'], modalidades: [] };
+    await montar({ tab: 'presencas' });
+    expect(painel().textContent).toContain('Horário que costuma vir');
+    expect(painel().textContent).toContain('De manhã, por volta das 07:05');
+  });
+
   it('sem risco e sem falta é "Em dia", sem listrado', async () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
     await montar({ tab: 'presencas' });
@@ -251,6 +262,9 @@ describe('a aba Presenças', () => {
     expect(dia('2026-11-11').getAttribute('aria-haspopup')).toBe('dialog');
     await act(async () => { dia('2026-11-11').click(); });
     expect(balao().getAttribute('aria-label')).toBe('Quarta, 11/11');
+    // O foco vai para o próprio balão, que se lê pelo título e pela lista.
+    expect(document.activeElement).toBe(balao());
+    expect(document.getElementById(balao().getAttribute('aria-describedby'))).not.toBeNull();
     expect(balao().textContent).toContain('Entrou pela catraca');
     expect(balao().textContent).toContain('Primeira presença do dia às 07:00');
     expect(balao().textContent).toContain('Aula de Funcional');
@@ -258,6 +272,8 @@ describe('a aba Presenças', () => {
     expect(balao().textContent).not.toContain('Ver na Linha do tempo');
     expect(dia('2026-11-11').getAttribute('aria-expanded')).toBe('true');
     await tecla(document.activeElement, 'Escape');
+    // O Radix devolve o foco num setTimeout, depois de o balão sair.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(balao()).toBeNull();
     expect(document.activeElement).toBe(dia('2026-11-11'));
   });

@@ -237,6 +237,40 @@ export function costumaVir(dias, hojeDia) {
   return [1, 2, 3, 4, 5, 6, 0].filter((w) => veio[w] > 0 && veio[w] / caiu[w] >= COSTUMA).map((w) => SEMANA[w]);
 }
 
+// O horário que o aluno costuma vir, pela hora guardada em cada dia (a primeira
+// entrada), nos últimos 90 dias (hoje e os 89 antes). Turnos: manhã antes das
+// 12h, tarde das 12h às 18h e noite das 18h em diante. O turno entra com pelo
+// menos 40% das presenças com hora, a régua do costumaVir. Um turno só diz a
+// mediana das horas dele, arredondada a 5 minutos; dois ou mais dizem os turnos.
+// null com menos de 4 presenças com hora.
+const TURNOS = [
+  { ate: 12 * 60, nome: 'manhã', frase: 'De manhã' },
+  { ate: 18 * 60, nome: 'tarde', frase: 'À tarde' },
+  { ate: 24 * 60, nome: 'noite', frase: 'À noite' },
+];
+export function horarioQueCostuma(dias, hojeDia) {
+  const minutos = [];
+  for (const [dia, info] of dias) {
+    const n = diasEntre(dia, hojeDia);
+    const m = /^(\d{2}):(\d{2})$/.exec(info?.hora || '');
+    if (n === null || n < 0 || n >= 90 || !m || Number(m[1]) > 23 || Number(m[2]) > 59) continue;
+    minutos.push(Number(m[1]) * 60 + Number(m[2]));
+  }
+  if (minutos.length < 4) return null;
+  const porTurno = TURNOS.map((t, i) => minutos.filter((x) => x < t.ate && (i === 0 || x >= TURNOS[i - 1].ate)).sort((a, b) => a - b));
+  const fortes = TURNOS.map((t, i) => ({ ...t, horas: porTurno[i] })).filter((t) => t.horas.length / minutos.length >= COSTUMA);
+  if (!fortes.length) return 'Sem um padrão';
+  if (fortes.length > 1) {
+    const nomes = fortes.map((t) => t.nome);
+    return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`.replace(/^./, (c) => c.toUpperCase());
+  }
+  const h = fortes[0].horas;
+  const meio = h.length / 2;
+  const mediana = h.length % 2 ? h[Math.floor(meio)] : (h[meio - 1] + h[meio]) / 2;
+  const r = Math.min(Math.round(mediana / 5) * 5, 24 * 60 - 5);
+  return `${fortes[0].frase}, por volta das ${String(Math.floor(r / 60)).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`;
+}
+
 // O cartão do estado da aba Presenças (proposta B de 02/12/2026): falta, risco
 // de abandono, em dia ou sem presença. `semVirDesde` é de onde o calendário
 // lista os dias sem vir, até hoje (só na falta e no risco).

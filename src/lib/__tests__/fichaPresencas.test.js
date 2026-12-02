@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  celulasDoMes, costumaVir, detalheDoDia, equipePorDia, estadoDaAba, faixaDe, idDoMes, juntarDias, mesAntes, mesesAte, presencasEm30, rotuloDoDia, ultimaPresenca,
+  celulasDoMes, costumaVir, detalheDoDia, equipePorDia, estadoDaAba, horarioQueCostuma, faixaDe, idDoMes, juntarDias, mesAntes, mesesAte, presencasEm30, rotuloDoDia, ultimaPresenca,
 } from '../faltosos/fichaPresencas.js';
 
 const HOJE = '2026-11-30';
@@ -201,6 +201,35 @@ describe('costumaVir', () => {
 
   it('presença fora dos 90 dias não conta', () => {
     expect(costumaVir(new Map([['2026-08-01', {}]]), HOJE)).toEqual([]);
+  });
+});
+
+describe('horarioQueCostuma', () => {
+  const com = (horas, inicio = '2026-11-01') => new Map(horas.map((h, i) => [`2026-11-${String(Number(inicio.slice(8)) + i).padStart(2, '0')}`, { hora: h, origens: ['catraca'], modalidades: [] }]));
+
+  it('um turno: a mediana das horas dele, arredondada a 5 minutos', () => {
+    expect(horarioQueCostuma(com(['07:10', '07:20', '07:14', '07:40', '18:00']), HOJE)).toBe('De manhã, por volta das 07:15');
+    expect(horarioQueCostuma(com(['18:40', '18:38', '19:05', '18:20']), HOJE)).toBe('À noite, por volta das 18:40');
+    expect(horarioQueCostuma(com(['12:00', '14:30', '17:59', '15:02']), HOJE)).toBe('À tarde, por volta das 14:45');
+  });
+
+  it('com os turnos divididos mostra os dois', () => {
+    expect(horarioQueCostuma(com(['07:00', '07:10', '19:00', '19:30']), HOJE)).toBe('Manhã e noite');
+  });
+
+  it('sem turno com 40% não tem padrão', () => {
+    expect(horarioQueCostuma(com(['07:00', '07:10', '13:00', '13:20', '19:00', '19:30']), HOJE)).toBe('Sem um padrão');
+  });
+
+  it('com menos de 4 presenças com hora nos últimos 90 dias fica oculto', () => {
+    expect(horarioQueCostuma(com(['07:00', '07:10', '07:20']), HOJE)).toBeNull();
+    const semHora = com(['07:00', '07:10', '07:20']);
+    semHora.set('2026-11-20', { hora: null, origens: ['catraca'], modalidades: [] });
+    expect(horarioQueCostuma(semHora, HOJE)).toBeNull();
+    // Fora dos 90 dias não conta.
+    const antigas = com(['07:00', '07:10', '07:20']);
+    antigas.set('2026-08-01', { hora: '07:00', origens: ['catraca'], modalidades: [] });
+    expect(horarioQueCostuma(antigas, HOJE)).toBeNull();
   });
 });
 
