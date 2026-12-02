@@ -207,7 +207,9 @@ export function useOperacionalSources({ db, enabled = true, now, monthKeys, live
     ids.forEach((id) => askedRef.current.add(id));
     chunk(ids).forEach((part) => {
       const q = query(colRef(db, LEADS_PATH), where(documentId(), 'in', part));
-      serverDocs(q)
+      // Tenta de novo com espera crescente; se ainda falhar, os ids saem do
+      // pedido e voltam na próxima rodada, em vez de ficarem sem dono de vez.
+      retryWithBackoff(() => serverDocs(q))
         .then((snapDocs) => {
           const docs = snapDocs.map(normalizeLeadDoc);
           if (!leadsPorIdDaSessao.has(tenant)) leadsPorIdDaSessao.set(tenant, new Map());
@@ -218,7 +220,10 @@ export function useOperacionalSources({ db, enabled = true, now, monthKeys, live
             return next;
           });
         })
-        .catch((e) => console.error('operacional carteira', e));
+        .catch((e) => {
+          part.forEach((id) => askedRef.current.delete(id));
+          console.error('operacional carteira', e);
+        });
     });
     return undefined;
   }, [db, enabled, contracts, monthKeys, liveLeads, seed]);

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { documentId, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH } from '../lib/firebase.js';
 import { normalizeLeadDoc } from '../lib/leads.js';
-import { chunk } from '../lib/operacional/queries.js';
+import { chunk, retryWithBackoff } from '../lib/operacional/queries.js';
 import { leadIdsForSales } from '../lib/gerencial/queries.js';
 import { colRef, serverDocs, leadsPorIdDaSessao } from './monthSources.js';
 
@@ -29,7 +29,9 @@ export function useGerencialLeads({ db, enabled = true, contracts, monthKeys, li
     ids.forEach((id) => askedRef.current.add(id));
     chunk(ids).forEach((part) => {
       const q = query(colRef(db, LEADS_PATH), where(documentId(), 'in', part));
-      serverDocs(q)
+      // Tenta de novo com espera crescente; se ainda falhar, os ids saem do
+      // pedido e voltam na próxima rodada, em vez de ficarem sem dono de vez.
+      retryWithBackoff(() => serverDocs(q))
         .then((snapDocs) => {
           const docs = snapDocs.map(normalizeLeadDoc);
           if (!leadsPorIdDaSessao.has(tenant)) leadsPorIdDaSessao.set(tenant, new Map());
@@ -42,7 +44,10 @@ export function useGerencialLeads({ db, enabled = true, contracts, monthKeys, li
         })
         // A origem é o único número que depende disso: falhar aqui deixa as
         // vendas em "Sem origem", e o resto da tela segue inteiro.
-        .catch((e) => console.error('gerencial origem', e));
+        .catch((e) => {
+          part.forEach((id) => askedRef.current.delete(id));
+          console.error('gerencial origem', e);
+        });
     });
     return undefined;
   }, [db, enabled, contracts, monthKeys, liveLeads, seed]);
