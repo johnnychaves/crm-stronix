@@ -68,10 +68,12 @@ export function freepassLaunchParts({ db, lead, appUser, type, modalidadeName, a
 // `leadAfter` é o lead como fica com o patch de quem chama (o agendamento
 // pedido); sem ele, o lead de agora. `extras` são registros novos que vão no
 // lote (a aula a mais do modo 'new').
-export async function freepassScheduleWrites({ db, lead, leadAfter = lead, freepasses, targetId = null, leftId = null, launch = null, extras = [], currentAulaId, now = new Date() }) {
+export async function freepassScheduleWrites({ db, lead, leadAfter = lead, freepasses, targetId = null, leftId = null, launch = null, extras = [], currentAulaId, records: known = null, now = new Date() }) {
   const novos = [...(launch?.extras || []), ...extras];
   const pending = novos.map((e) => ({ id: e.ref.id, ...e.data }));
-  const records = [...(await readLeadAulas(db, lead.id)), ...pending];
+  // `known`: os registros como ficam depois do lote de quem chama (o Remarcar
+  // da Meta, que grava o registro no mesmo lote); sem eles, lê do servidor.
+  const records = [...(known || await readLeadAulas(db, lead.id)), ...pending];
   // O recordNewAppointment engole a falha e devolve o id antigo: sem a aula
   // gravada no freepass de destino, nada do lote pode seguir.
   if (targetId && !records.some((r) => r.id === currentAulaId && r.freepassId === targetId)) {

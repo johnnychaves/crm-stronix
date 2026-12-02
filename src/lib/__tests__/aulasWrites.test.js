@@ -13,7 +13,8 @@ const m = vi.hoisted(() => ({ docs: new Map(), updates: [], adds: [], recusar: f
 vi.mock('../firebase.js', () => ({ appId: 'acad', AULAS_PATH: 'stronix_aulas', LEADS_PATH: 'stronix_leads' }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db, ...p) => ({ path: p.join('/') }),
-  doc: (_db, ...p) => ({ path: p.join('/'), id: p[p.length - 1] }),
+  // doc(coleção), sem id, sorteia um: aqui é sempre 'gerado'.
+  doc: (a, ...p) => (p.length ? { path: p.join('/'), id: p[p.length - 1] } : { path: `${a.path}/gerado`, id: 'gerado' }),
   query: (col, ...filtros) => ({ col, filtros }),
   where: (campo, op, valor) => ({ campo, op, valor }),
   getDoc: async (ref) => {
@@ -42,7 +43,8 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'TS',
 }));
 
-const { upsertScheduledAppointment, closeOpenAppointment, recordNewAppointment, markConvertingAula, clearAulaOutcome } = await import('../aulasWrites.js');
+const { upsertScheduledAppointment, upsertScheduledAula, closeOpenAppointment, recordNewAppointment, markConvertingAula, clearAulaOutcome, rescheduleRecordWrites } = await import('../aulasWrites.js');
+const { recordPlanFor } = await import('../aulas.js');
 
 const DIA_VELHO = new Date('2026-10-01T21:00:00.000Z');
 const DIA_NOVO = new Date('2026-10-06T21:00:00.000Z');
@@ -361,5 +363,98 @@ describe('clearAulaOutcome confere a data, como o applyOutcomeToAula', () => {
     m.docs.set('a1', { type: 'aula', leadId: 'lead-1', status: 'attended', scheduledFor: DIA_VELHO });
     await clearAulaOutcome({ db: {}, lead: { ...lead, appointmentScheduledFor: DIA_NOVO } });
     expect(m.updates).toEqual([]);
+  });
+});
+
+// Review de 01/12/2026 (G3): o Remarcar da Meta gravava o registro em
+// gravações soltas antes do lote do lead, e uma falha no lote deixava um
+// registro a mais. O rescheduleRecordWrites planeja o mesmo sobre os registros
+// lidos, para o registro entrar no lote. Cada caso roda o caminho antigo
+// (closeOpenAppointment e os upserts) e o novo, e os registros têm de ficar iguais.
+describe('rescheduleRecordWrites faz o mesmo que as gravações soltas do Remarcar', () => {
+  const lidos = () => [...m.docs.entries()].filter(([, d]) => d.leadId === 'lead-1').map(([id, d]) => ({ id, ...d }));
+  const batchFalso = () => ({
+    set: (ref, data) => m.docs.set(ref.id, data),
+    update: (ref, patch) => m.docs.set(ref.id, { ...m.docs.get(ref.id), ...patch }),
+  });
+
+  async function caminhoAntigo(l, { type, at, afterNoShow = false, aula, visita }) {
+    const plan = recordPlanFor(l, { type, at, afterNoShow });
+    if (plan.close) await closeOpenAppointment({ db: {}, lead: l, ...plan.close });
+    let currentAulaId = l.currentAulaId || null;
+    if (aula) currentAulaId = await upsertScheduledAula({ db: {}, lead: l, fields: aula });
+    if (plan.upsertVisita) await upsertScheduledAppointment({ db: {}, lead: l, type: 'visita', fields: visita });
+    return currentAulaId;
+  }
+
+  function caminhoNovo(l, { type, at, afterNoShow = false, aula, visita }) {
+    const r = rescheduleRecordWrites({
+      db: {}, lead: l, plan: recordPlanFor(l, { type, at, afterNoShow }), records: lidos(),
+      aula: aula || null, visita: aula ? null : visita,
+    });
+    r.apply(batchFalso());
+    return r.currentAulaId;
+  }
+
+  async function comparar(inicio, l, pedido) {
+    m.docs.clear(); for (const [id, d] of inicio) m.docs.set(id, { ...d });
+    const idAntigo = await caminhoAntigo(l, pedido);
+    const antigo = new Map([...m.docs].map(([id, d]) => [id === 'novo' ? 'NOVO' : id, d]));
+    m.docs.clear(); for (const [id, d] of inicio) m.docs.set(id, { ...d });
+    const idNovo = caminhoNovo(l, pedido);
+    const novo = new Map([...m.docs].map(([id, d]) => [id === 'gerado' ? 'NOVO' : id, d]));
+    expect(novo).toEqual(antigo);
+    expect(idNovo === 'gerado' ? 'NOVO' : idNovo).toBe(idAntigo === 'novo' ? 'NOVO' : idAntigo);
+    return novo;
+  }
+
+  it('visita remarcada sem desfecho: move a visita aberta e mantém a unidade', async () => {
+    const l = { ...lead, currentAulaId: null, appointmentType: 'visita', appointmentScheduledFor: DIA_VELHO };
+    const docs = await comparar([['v1', { type: 'visita', leadId: 'lead-1', status: 'agendada', unit: 'Centro', scheduledFor: DIA_VELHO }]], l,
+      { type: 'visita', at: DIA_NOVO, visita: { scheduledFor: DIA_NOVO } });
+    expect(docs.get('v1')).toMatchObject({ status: 'agendada', unit: 'Centro', scheduledFor: DIA_NOVO });
+    expect(docs.size).toBe(1);
+  });
+
+  it('visita que teve "Compareceu" e ganha outra data: fecha a antiga e abre outra', async () => {
+    const l = { ...lead, currentAulaId: null, appointmentType: 'visita', appointmentScheduledFor: DIA_VELHO, appointmentOutcome: 'attended' };
+    const docs = await comparar([['v1', { type: 'visita', leadId: 'lead-1', status: 'agendada', scheduledFor: DIA_VELHO }]], l,
+      { type: 'visita', at: DIA_NOVO, visita: { scheduledFor: DIA_NOVO } });
+    expect(docs.get('v1').status).toBe('attended');
+    expect(docs.get('NOVO')).toMatchObject({ type: 'visita', status: 'agendada', scheduledFor: DIA_NOVO });
+  });
+
+  it('troca de visita para aula: a visita fecha como cancelada e a aula nasce', async () => {
+    const l = { ...lead, currentAulaId: null, appointmentType: 'visita', appointmentScheduledFor: DIA_VELHO };
+    const docs = await comparar([['v1', { type: 'visita', leadId: 'lead-1', status: 'agendada', scheduledFor: DIA_VELHO }]], l,
+      { type: 'aula_experimental', at: DIA_NOVO, aula: { modality: 'Pilates', professorId: 'p1', professorName: 'Leo', scheduledFor: DIA_NOVO } });
+    expect(docs.get('v1').status).toBe('cancelled');
+    expect(docs.get('NOVO')).toMatchObject({ status: 'agendada', modality: 'Pilates', scheduledFor: DIA_NOVO });
+  });
+
+  it('próxima tentativa depois do "Não veio": a aula aberta fecha como falta e a nova nasce', async () => {
+    const l = { ...lead, appointmentType: 'aula_experimental', appointmentScheduledFor: DIA_VELHO };
+    const docs = await comparar([['a1', { type: 'aula', leadId: 'lead-1', status: 'agendada', scheduledFor: DIA_VELHO }]], l,
+      { type: 'aula_experimental', at: DIA_NOVO, afterNoShow: true, aula: { modality: 'Pilates', scheduledFor: DIA_NOVO } });
+    expect(docs.get('a1').status).toBe('no_show');
+    expect(docs.get('NOVO')).toMatchObject({ status: 'agendada', scheduledFor: DIA_NOVO });
+  });
+
+  it('registro aberto de outra data não é fechado', async () => {
+    const l = { ...lead, currentAulaId: null, appointmentType: 'visita', appointmentScheduledFor: DIA_NOVO, appointmentOutcome: 'no_show' };
+    const docs = await comparar([['v1', { type: 'visita', leadId: 'lead-1', status: 'agendada', scheduledFor: DIA_VELHO }]], l,
+      { type: 'visita', at: new Date('2026-10-09T21:00:00.000Z'), visita: { scheduledFor: new Date('2026-10-09T21:00:00.000Z') } });
+    expect(docs.get('v1').status).toBe('agendada');
+  });
+
+  it('não grava nada até o apply: o registro só vai no lote de quem chama', () => {
+    m.docs.set('v1', { type: 'visita', leadId: 'lead-1', status: 'agendada', scheduledFor: DIA_VELHO });
+    const l = { ...lead, currentAulaId: null, appointmentType: 'visita', appointmentScheduledFor: DIA_VELHO };
+    const r = rescheduleRecordWrites({ db: {}, lead: l, plan: recordPlanFor(l, { type: 'visita', at: DIA_NOVO }), records: lidos(), visita: { scheduledFor: DIA_NOVO } });
+    expect(m.docs.get('v1').scheduledFor).toBe(DIA_VELHO);
+    expect(m.updates).toEqual([]);
+    expect(m.adds).toEqual([]);
+    // Os registros devolvidos já são os de depois, para o freepass recontar.
+    expect(r.records.find((x) => x.id === 'v1').scheduledFor).toBe(DIA_NOVO);
   });
 });

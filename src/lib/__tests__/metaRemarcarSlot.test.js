@@ -15,7 +15,7 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
 import { hrefFor } from '../routes.js';
 
-const m = vi.hoisted(() => ({ aulas: [], freepasses: [] }));
+const m = vi.hoisted(() => ({ aulas: [], freepasses: [], lead: null, novo: 0 }));
 vi.mock('../firebase.js', async (original) => ({
   ...(await original()),
   appId: 'acad', db: {}, auth: {}, storage: {},
@@ -23,7 +23,14 @@ vi.mock('../firebase.js', async (original) => ({
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original()),
   collection: (_db, ...p) => ({ path: p.join('/') }),
-  doc: (col, id) => ({ path: `${col.path}/${id}`, id }),
+  doc: (col, ...rest) => {
+    // doc(db, ...caminho) ou doc(coleção), que sorteia o id.
+    if (rest.length > 1) return { path: rest.join('/'), id: rest.at(-1) };
+    const id = rest[0] ?? `novo${++m.novo}`;
+    return { path: `${col.path}/${id}`, id };
+  },
+  // O Remarcar relê o lead antes de gravar.
+  getDoc: async (ref) => ({ exists: () => Boolean(m.lead), id: ref.id, data: () => m.lead }),
   query: (col) => ({ col }),
   where: () => ({}),
   onSnapshot: () => () => {},
@@ -36,11 +43,17 @@ vi.mock('firebase/firestore', async (original) => ({
 const logInteractions = vi.fn(async () => []);
 const logInteraction = vi.fn(async () => {});
 vi.mock('../interactions.js', () => ({ logInteraction: (...a) => logInteraction(...a), logInteractions: (...a) => logInteractions(...a) }));
-const upsertScheduledAula = vi.fn(async () => 'C');
-vi.mock('../aulasWrites.js', () => ({
-  applyOutcomeToAula: vi.fn(async () => {}), closeOpenAppointment: vi.fn(async () => null),
-  upsertScheduledAppointment: vi.fn(async () => null), upsertScheduledAula: (...a) => upsertScheduledAula(...a),
-}));
+// O registro do Remarcar vai no lote do lead (rescheduleRecordWrites, de verdade):
+// anota a aula nova que ele planeja.
+const rescheduleRecordWrites = vi.fn();
+vi.mock('../aulasWrites.js', async (original) => {
+  const real = await original();
+  return {
+    ...real,
+    applyOutcomeToAula: vi.fn(async () => {}),
+    rescheduleRecordWrites: (...a) => { const r = real.rescheduleRecordWrites(...a); rescheduleRecordWrites(a[0], r); return r; },
+  };
+});
 vi.mock('../dailyGoalHistory.js', () => ({ recordGoalHit: vi.fn(async () => true) }));
 vi.mock('canvas-confetti', () => ({ default: () => {} }));
 
@@ -77,6 +90,7 @@ const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', '
 
 let root = null;
 async function montar(lead = LEAD) {
+  m.lead = lead;
   const c = document.createElement('div');
   document.body.appendChild(c);
   root = createRoot(c);
@@ -107,7 +121,8 @@ afterEach(async () => {
   document.body.innerHTML = '';
   logInteractions.mockClear();
   logInteraction.mockClear();
-  upsertScheduledAula.mockClear();
+  rescheduleRecordWrites.mockClear();
+  toast.error.mockClear();
   vi.useRealTimers();
 });
 
@@ -124,7 +139,9 @@ describe('o Remarcar da Meta aponta o lead para o compromisso pendente mais cedo
     await clicar(botao('Agendar tentativa'));
 
     // O registro da tentativa nasce avulso (fora do freepass).
-    expect(upsertScheduledAula.mock.calls[0][0].fields).toMatchObject({ freepassId: null, scheduledFor: new Date(2026, 9, 20, 9, 0) });
+    const [pedido, planejado] = rescheduleRecordWrites.mock.calls[0];
+    expect(pedido.aula).toMatchObject({ freepassId: null, scheduledFor: new Date(2026, 9, 20, 9, 0) });
+    expect(planejado.records.find((r) => r.id === planejado.currentAulaId)).toMatchObject({ status: 'agendada', freepassId: null });
     // O Não compareceu também grava por logInteractions; o Remarcar é a última chamada.
     const [, , , payloads, leadUpdate] = logInteractions.mock.calls.at(-1);
     // A interação fala da tentativa marcada; o lead aponta para a B.
@@ -146,10 +163,51 @@ describe('o Remarcar da Meta aponta o lead para o compromisso pendente mais cedo
       await clicar(botao('Em 7 dias'));
       await clicar(botao('Agendar tentativa'));
       const leadUpdate = logInteractions.mock.calls.at(-1)[4];
-      expect(leadUpdate).toMatchObject({ currentAulaId: 'C', appointmentScheduledFor: new Date(2026, 9, 20, 9, 0) });
+      const { currentAulaId } = rescheduleRecordWrites.mock.calls[0][1];
+      expect(currentAulaId).not.toBe('A');
+      expect(leadUpdate).toMatchObject({ currentAulaId, appointmentScheduledFor: new Date(2026, 9, 20, 9, 0) });
     } finally {
       CONSULTOR.tenantModules = ['faltosos'];
     }
+  });
+});
+
+// Review de 01/12/2026 (G3 e G7). O registro da tentativa entra no mesmo lote
+// do lead: se o lote falhar, nada fica gravado. E a janela aberta enquanto
+// outra aba mudava o agendamento não grava por cima.
+describe('o Remarcar grava o registro no lote do lead e confere o lead antes', () => {
+  async function naoVeioEAgenda() {
+    await montar();
+    const agora = document.querySelector('article[aria-label^="Agora"]');
+    await clicar([...agora.querySelectorAll('button')].find((b) => b.textContent.includes('Não compareceu')));
+    await clicar(botao('Em 7 dias'));
+  }
+
+  it('o registro novo e o fechamento da aula vão no gancho do lote, e não em gravações soltas', async () => {
+    await naoVeioEAgenda();
+    await clicar(botao('Agendar tentativa'));
+    const extra = logInteractions.mock.calls.at(-1)[5];
+    const gravados = [];
+    extra({ set: (ref, data) => gravados.push(['set', ref.path, data]), update: (ref, data) => gravados.push(['update', ref.path, data]) });
+    const novaAula = gravados.find(([op, path]) => op === 'set' && path.includes('stronix_aulas'));
+    expect(novaAula[2]).toMatchObject({ leadId: 'l1', status: 'agendada', scheduledFor: new Date(2026, 9, 20, 9, 0), createdAt: 'TS' });
+  });
+
+  it('o agendamento mudou em outra aba com a janela aberta: recusa e não grava', async () => {
+    await naoVeioEAgenda();
+    const chamadas = logInteractions.mock.calls.length;
+    // Outra aba remarcou a aula para outro dia enquanto o pop-up estava aberto.
+    m.lead = { ...LEAD, appointmentScheduledFor: new Date(2026, 9, 16, 8, 0), nextFollowUp: new Date(2026, 9, 16, 8, 0), currentAulaId: 'Z' };
+    await clicar(botao('Agendar tentativa'));
+    expect(logInteractions.mock.calls.length).toBe(chamadas);
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('mudou enquanto a janela estava aberta'));
+  });
+
+  it('depois do "Não veio" o desfecho gravado não conta como mudança', async () => {
+    await naoVeioEAgenda();
+    m.lead = { ...LEAD, appointmentOutcome: 'no_show' };
+    await clicar(botao('Agendar tentativa'));
+    expect(logInteractions.mock.calls.at(-1)[3][0].text).toContain('Próxima tentativa');
   });
 });
 

@@ -1,14 +1,14 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
-import { collection, onSnapshot, query, where, serverTimestamp } from 'firebase/firestore';
-import { appId, DAILY_GOAL_HISTORY_PATH } from '../lib/firebase.js';
+import { collection, doc, getDoc, onSnapshot, query, where, serverTimestamp } from 'firebase/firestore';
+import { appId, DAILY_GOAL_HISTORY_PATH, LEADS_PATH } from '../lib/firebase.js';
 import { recordGoalHit as recordGoalHitDoc } from '../lib/dailyGoalHistory.js';
 import { DAILY_GOAL_CATEGORIES, DAILY_GOAL_CATEGORY_LABEL, APPOINTMENT_OUTCOMES, getAppointmentOutcomeMeta, getLeadAppointmentType, getLeadAppointmentDate, goalOwnerFields, isClientLead, outcomeAppliesToAula, APPOINTMENT_GOAL_CATEGORIES } from '../lib/leads.js';
 import { isMetaParticipant, isSeller } from '../lib/acesso.js';
 import { awaitingEntriesOf } from '../lib/metaEspera.js';
 import { logInteraction, logInteractions } from '../lib/interactions.js';
 import { hasModule, MODULES } from '../lib/modules.js';
-import { freepassScheduleWrites } from '../lib/freepassAgendaWrites.js';
+import { freepassScheduleWrites, readLeadAulas } from '../lib/freepassAgendaWrites.js';
 import { metaFreepassPlan, writeSlotAfterCancel } from '../lib/freepassMetaWrites.js';
 import { slotPatchFor } from '../lib/slotPatch.js';
 import { withBucket } from '../lib/leadDerived.js';
@@ -28,8 +28,8 @@ import { SuasMetasCard } from '../components/dailygoal/SuasMetasCard.jsx';
 import { OutcomePopover } from '../components/dailygoal/OutcomePopover.jsx';
 import { writeAppointmentOutcome, correctAppointmentOutcome } from '../lib/appointmentOutcome.js';
 import { planPromotion, correctableOutcome, consumedFields } from '../lib/outcomeCorrection.js';
-import { applyOutcomeToAula, closeOpenAppointment, upsertScheduledAppointment, upsertScheduledAula } from '../lib/aulasWrites.js';
-import { recordPlanFor } from '../lib/aulas.js';
+import { applyOutcomeToAula, rescheduleRecordWrites } from '../lib/aulasWrites.js';
+import { appointmentChangedSince, recordPlanFor } from '../lib/aulas.js';
 import { daysToExpiryOf, activeRenewalCheckpoint } from '../lib/renewalGoal.js';
 import { formatHourLabel } from '../lib/format.js';
 import { getSafeDateOrNull } from '../lib/dates.js';
@@ -755,7 +755,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // new appointment is fresh.
   const handleReschedule = async (newDate, note, newApptType, newModality, newQty, newProfessorId, newProfessorName, newSoloTraining) => {
     if (!rescheduleTarget) return;
-    const { lead, categorySlug, flow = 'manual' } = rescheduleTarget;
+    const { lead: seen, categorySlug, flow = 'manual' } = rescheduleTarget;
     const formattedDate = newDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const formattedTime = newDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const noteText = (note || '').trim();
@@ -768,7 +768,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
     const shouldCloseToday = !isAfterNoShow && !isStillToday;
 
     // Type may change during reschedule (decision 4): user can flip Visita ↔ Aula.
-    const finalApptType = newApptType || getLeadAppointmentType(lead) || 'visita';
+    const finalApptType = newApptType || getLeadAppointmentType(seen) || 'visita';
     const finalApptTypeLabel = finalApptType === 'aula_experimental' ? 'Aula Experimental' : 'Visita';
     const isAula = finalApptType === 'aula_experimental';
     const finalModality = isAula ? ((newModality || '').trim() || null) : null;
@@ -778,6 +778,24 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
     const finalSoloTraining = isAula ? Boolean(newSoloTraining) : false;
 
     try {
+      // O pop-up pode ter ficado aberto enquanto outra aba mexia no agendamento:
+      // relê o lead e recusa quando ele mudou (appointmentChangedSince), em vez
+      // de gravar por cima. O que se grava sai do lead relido.
+      // shortcut: leitura logo antes do lote, não transação; sobra uma janela de
+      // milissegundos. Se aparecer, trocar o lote por runTransaction.
+      const freshSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, seen.id));
+      if (!freshSnap.exists()) {
+        toast.error('Esse lead não existe mais. Nada foi gravado.');
+        setRescheduleTarget(null);
+        return;
+      }
+      const lead = { ...seen, ...freshSnap.data(), id: seen.id };
+      if (appointmentChangedSince(seen, lead, { afterNoShow: isAfterNoShow })) {
+        toast.error('Esse agendamento mudou enquanto a janela estava aberta. Nada foi gravado. Confira e remarque de novo.');
+        setRescheduleTarget(null);
+        return;
+      }
+
       // Freepass (só com o módulo Stronix 2.0): relê os freepass e os registros
       // na hora de gravar e decide pela regra automática (metaFreepassPlan). A
       // visita que tira a aula pendente do freepass devolve a vaga (leftId).
@@ -790,30 +808,19 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
           })
         : null;
 
-      // Dual-write best-effort no histórico de aulas (stronix_aulas): a regra
-      // do Firestore pode ainda não estar publicada, então falha aqui não
-      // pode quebrar o reagendamento do lead, por isso o try/catch isolado.
-      // O registro segue o agendamento do lead, como no assistente da ficha
-      // (recordPlanFor, em lib/aulas.js): o que não vai mais acontecer fecha
-      // (falta depois do "Não veio"; o "Compareceu" ou o "Não veio" que o lead
-      // já tem, quando o agendamento muda, como no "Remarcar agendamento" do
-      // "Feitos hoje"; cancelado na troca de tipo) e a visita nova move o
-      // registro aberto ou abre um.
-      const recordPlan = recordPlanFor(lead, { type: finalApptType, at: newDate, afterNoShow: isAfterNoShow });
-      if (recordPlan.close) {
-        try {
-          await closeOpenAppointment({ db, lead, ...recordPlan.close });
-        } catch (e) {
-          console.error('closeOpenAppointment falhou', e);
-        }
-      }
-
-      let currentAulaId = lead.currentAulaId || null;
-      if (isAula) {
-        try {
-          currentAulaId = await upsertScheduledAula({
-            db, lead,
-            fields: {
+      // O registro em stronix_aulas segue o agendamento do lead, como no
+      // assistente da ficha (recordPlanFor, em lib/aulas.js): o que não vai mais
+      // acontecer fecha (falta depois do "Não veio"; o "Compareceu" ou o "Não
+      // veio" que o lead já tem, quando o agendamento muda, como no "Remarcar
+      // agendamento" do "Feitos hoje"; cancelado na troca de tipo) e o
+      // agendamento novo move o registro aberto ou abre um. Grava no mesmo lote
+      // do lead (rescheduleRecordWrites): tudo ou nada.
+      const recordSide = rescheduleRecordWrites({
+        db, lead,
+        plan: recordPlanFor(lead, { type: finalApptType, at: newDate, afterNoShow: isAfterNoShow }),
+        records: fp?.records || await readLeadAulas(db, lead.id),
+        aula: isAula
+          ? {
               professorId: finalProfessorId,
               professorName: finalProfessorName,
               soloTraining: finalSoloTraining,
@@ -821,28 +828,13 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
               scheduledFor: newDate,
               // Com o módulo, a aula avulsa sai do freepass (null).
               ...(fp && { freepassId: fp.targetId }),
-            },
-          });
-        } catch (e) {
-          console.error('upsertScheduledAula falhou', e);
-        }
-      }
-
-      if (recordPlan.upsertVisita) {
-        try {
-          // O Remarcar não escolhe unidade: vai a do agendamento do lead, e
-          // sem ela o registro em aberto mantém a que tinha.
-          await upsertScheduledAppointment({
-            db, lead,
-            type: 'visita',
-            fields: lead.appointmentUnit
-              ? { unit: lead.appointmentUnit, scheduledFor: newDate }
-              : { scheduledFor: newDate },
-          });
-        } catch (e) {
-          console.error('upsertScheduledAppointment (visita) falhou', e);
-        }
-      }
+            }
+          : null,
+        // O Remarcar não escolhe unidade: vai a do agendamento do lead, e sem
+        // ela o registro em aberto mantém a que tinha.
+        visita: isAula ? null : (lead.appointmentUnit ? { unit: lead.appointmentUnit, scheduledFor: newDate } : { scheduledFor: newDate }),
+      });
+      const { currentAulaId } = recordSide;
 
       const leadUpdate = {
         appointmentScheduledFor: newDate,
@@ -868,7 +860,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       // erro se a aula não foi gravada no freepass de destino, e aí nada é gravado.
       const leadAfter = { ...lead, ...leadUpdate };
       const fpSide = fp
-        ? await freepassScheduleWrites({ db, lead, leadAfter, freepasses: fp.freepasses, targetId: fp.targetId, leftId: fp.leftId, launch: fp.launch, currentAulaId })
+        ? await freepassScheduleWrites({ db, lead, leadAfter, freepasses: fp.freepasses, targetId: fp.targetId, leftId: fp.leftId, launch: fp.launch, currentAulaId, records: recordSide.records })
         : null;
       Object.assign(leadUpdate, fpSide?.leadPatch, fpSide?.slot && slotPatchFor({ lead: leadAfter, record: fpSide.slot }));
 
@@ -898,8 +890,11 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         Object.assign(interactionPayload, goalOwnerFields(lead, categorySlug));
       }
 
-      // Um lote só: a interação, o lead e, pelo gancho, o freepass (o que nasce e os recontados).
-      await logInteractions(db, lead, appUser, [interactionPayload, ...(fpSide?.notes || [])], leadUpdate, fpSide?.extra || null);
+      // Um lote só: a interação, o lead e, pelo gancho, o registro da aula e o freepass (o que nasce e os recontados).
+      await logInteractions(db, lead, appUser, [interactionPayload, ...(fpSide?.notes || [])], leadUpdate, (batch) => {
+        recordSide.apply(batch);
+        fpSide?.extra?.(batch);
+      });
 
       if (isAfterNoShow) {
         toast.success(`Próxima tentativa em ${formattedDate} às ${formattedTime}.`);
