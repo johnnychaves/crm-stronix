@@ -361,6 +361,35 @@ describe('desfazerRecebimento', () => {
     expect(Object.keys(w.data).sort()).toEqual(['cancelamento', 'status']);
   });
 
+  it('no comprovante de vários títulos, desfazer um cancela o antigo e refaz o comprovante com os que continuam pagos', async () => {
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1, vencimento: '2026-10-05' });
+    const outroRecebedor = { id: 'c7', name: 'Ana', authUid: 'u7' };
+    const { comprovante } = await receberTitulos({
+      db: {}, lead, appUser: outroRecebedor, titulos: [{ id: 't1' }, { id: 't2' }],
+      recebimento: pix(49800, { forma: 'Cartão de crédito', vezesCartao: 2, bandeira: 'Visa' }), plano: 'Clube+ Flow',
+    });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'lançado errado' });
+    expect(m.store.get(C(comprovante.id))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'lançado errado' } });
+    const criados = escritasEm('stronix_comprovantes').filter((w) => w.op === 'set');
+    expect(criados).toHaveLength(1);
+    const novo = criados[0].data;
+    expect(novo).toMatchObject({
+      status: 'valido', tituloIds: ['t2'], totalCentavos: 24900, leadId: 'l1', contratoId: 'k1', plano: 'Clube+ Flow', aluno: 'Mariana Souza',
+      forma: 'Cartão de crédito', vezesCartao: 2, bandeira: 'Visa', data: '2026-09-05',
+      recebidoPorId: 'c7', recebidoPorNome: 'Ana', cancelamento: null, criadoEm: 'SERVIDOR',
+    });
+    expect(novo.itens).toEqual([comprovante.itens[1]]);
+    expect(novo.codigo).toMatch(/^REC-20260905-[A-Z0-9]{4}$/);
+    expect(Object.keys(novo).sort()).toEqual(Object.keys(m.store.get(C(comprovante.id))).sort());
+    // Desfazer o último título cancela o comprovante refeito, sem criar outro.
+    m.writes.length = 0;
+    const novoId = criados[0].path.split('/').pop();
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't2' }, motivo: 'também' });
+    expect(m.store.get(C(novoId)).status).toBe('cancelado');
+    expect(escritasEm('stronix_comprovantes').filter((w) => w.op === 'set')).toHaveLength(0);
+  });
+
   it('o comprovante já cancelado fica como está, e o recebimento sem comprovante desfaz como antes', async () => {
     m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', restanteId: null } });
     m.store.set(C('velho'), { status: 'cancelado', tituloIds: ['t1'], cancelamento: { motivo: 'x' } });

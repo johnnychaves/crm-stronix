@@ -220,8 +220,9 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
   const ref = tituloRef(db, titulo.id);
   // O comprovante do recebimento vira cancelado no mesmo lote. A busca fica
   // fora, porque transação no navegador não faz consulta; lá dentro ele é
-  // relido e só muda se ainda for válido. O de vários títulos é cancelado
-  // inteiro: deixou de dizer a verdade.
+  // relido e só muda se ainda for válido. O de vários títulos é cancelado e
+  // refeito, com código novo, só com os títulos que continuam pagos: o
+  // pagamento deles não deixou de valer.
   const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('tituloIds', 'array-contains', titulo.id)));
   const comprovanteRefs = achados.docs.map((d) => comprovanteRef(db, d.id));
   await runTransaction(db, async (tx) => {
@@ -236,7 +237,18 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     const validos = [];
     for (const cref of comprovanteRefs) {
       const s = await tx.get(cref);
-      if (s.exists() && s.data().status === 'valido') validos.push(cref);
+      if (s.exists() && s.data().status === 'valido') validos.push({ ref: cref, antigo: s.data() });
+    }
+    const refeitos = [];
+    for (const { antigo } of validos) {
+      const pagos = [];
+      for (const item of antigo.itens || []) {
+        if (item.tituloId === titulo.id) continue;
+        const s = await tx.get(tituloRef(db, item.tituloId));
+        const t = s.exists() ? s.data() : null;
+        if (t?.status === STATUS_TITULO.PAGO) pagos.push({ item, t });
+      }
+      if (pagos.length) refeitos.push({ antigo, pagos });
     }
     tx.update(ref, {
       status: STATUS_TITULO.ABERTO,
@@ -249,7 +261,29 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     if (restante?.status === STATUS_TITULO.ABERTO) {
       tx.update(restanteRef, cancelamentoDoTitulo({ motivo: MOTIVO_RECEBIMENTO_DESFEITO, appUser }));
     }
-    for (const cref of validos) tx.update(cref, cancelamentoDoComprovante({ motivo, appUser }));
+    for (const { ref: cref } of validos) tx.update(cref, cancelamentoDoComprovante({ motivo, appUser }));
+    for (const { antigo, pagos } of refeitos) {
+      const novoRef = doc(colecao(db, COMPROVANTES_PATH));
+      const primeiro = pagos[0].t;
+      const contratoId = primeiro.contratoId ?? null;
+      const dados = montarComprovante({
+        id: novoRef.id,
+        tenantId: appId,
+        leadId: primeiro.leadId,
+        contratoId,
+        aluno: antigo.aluno,
+        plano: contratoId === (antigo.contratoId ?? null) ? antigo.plano : null,
+        itens: pagos.map((p) => p.item),
+        forma: antigo.forma,
+        vezesCartao: antigo.vezesCartao,
+        bandeira: antigo.bandeira,
+        data: antigo.data,
+        recebidoPorId: antigo.recebidoPorId,
+        recebidoPorNome: antigo.recebidoPorNome,
+        dispensaMotivo: pagos.some((p) => p.t.recebimento?.acrescimoDispensado) ? antigo.acrescimoDispensado?.motivo : null,
+      });
+      tx.set(novoRef, { ...dados, criadoEm: serverTimestamp() });
+    }
     tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
       lead,
       appUser,
