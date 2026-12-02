@@ -1,6 +1,6 @@
 import {
   ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, DoorOpen, Dumbbell,
-  FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, Library, ListChecks, Megaphone,
+  FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, KeyRound, Library, ListChecks, Megaphone,
   PlugZap, Tag, Target, TrendingUp, Trophy, Users, Wallet, Wrench, XCircle,
 } from 'lucide-react';
 
@@ -15,6 +15,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   billing: CreditCard,
   team: Users,
   carreira: TrendingUp,
+  perfis: KeyRound,
   pace: Target,
   sched: CalendarClock,
   rotinas: ListChecks,
