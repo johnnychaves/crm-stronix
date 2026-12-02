@@ -332,7 +332,9 @@ export const classifyInteraction = (i) => {
   // Cadastro importado de outro sistema (clientImportWrites.js): evento de
   // sistema, atrás do interruptor. Vem antes do regex de contrato porque o
   // texto cita o plano e a vigência.
-  if (i.type === 'import') return 'system';
+  // Crase de propósito: o leitor de imports dos testes de pureza lê "import"
+  // seguido de aspas como import dinâmico.
+  if (i.type === `import`) return 'system';
   // Contrato vem ANTES das demais regras: matrícula/renovação são gravadas como
   // status_change, mas pertencem ao bucket de contrato. O gate por type evita
   // que o regex capture outros types cujo texto livre só por coincidência

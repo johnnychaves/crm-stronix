@@ -1295,6 +1295,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     }, 0);
   };
 
+  // "Ver na Linha do tempo" do balão do dia (aba Presenças): troca de aba e,
+  // com ela montada, leva ao evento como o "Ver no histórico".
+  const verNaLinhaDoTempo = (id) => {
+    onTab('timeline');
+    setTimeout(() => goToEvent(id), 0);
+  };
+
   // "Ver presenças" da faixa: troca para a aba e leva o foco até ela.
   const goToPresencas = () => {
     onTab('presencas');
@@ -1386,13 +1393,14 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                     <TrendingUp size={11} aria-hidden="true" /> Upgrade · {upgradeStage.name}
                   </span>
                 )}
-                {/* Com o Stronix 2.0, o cliente perde a dica que repetia o estado e
-                    ganha a pílula do risco de abandono, quando há risco. */}
+                {/* O cliente não tem a dica ao lado do estado, que só repetia a
+                    etiqueta (decisão do Johnny, 01/12/2026, para toda academia).
+                    Com o Stronix 2.0, ganha a pílula do risco de abandono. */}
                 {presencasOn ? (
                   <RiscoPilula risco={lead.risco} clienteSince={lead.clienteSince} hojeDia={hojeDia} onClick={goToPresencas} />
-                ) : (
+                ) : !isClient && (
                   <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
-                    {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
+                    {arrivedText(lead, bandNow) || profileState.hint}
                   </span>
                 )}
               </div>
@@ -1877,7 +1885,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Presenças (2C: cliente, Stronix 2.0) ----- */}
         {presencasOn && (
           <TabsContent value="presencas" className="pt-2">
-            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} />
+            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} interacoes={interactionsWithClass} usuarios={usersList} onVerNaLinha={verNaLinhaDoTempo} />
           </TabsContent>
         )}
 
