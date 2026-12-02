@@ -88,6 +88,11 @@ export function situacaoDoTitulo(titulo, hoje) {
   return (titulo?.vencimento || '') < hoje ? 'vencido' : 'aberto';
 }
 
+// O dinheiro que entrou num recebimento: a parte da parcela, a multa e os juros
+// (Financeiro C). É a única soma disso: a Receita, o caixa e as telas a usam. A
+// comissão por recebimento fica só com o valorCentavos.
+export const totalRecebidoCentavos = (r) => (Number(r?.valorCentavos) || 0) + (Number(r?.multaCentavos) || 0) + (Number(r?.jurosCentavos) || 0);
+
 // Os totais do alto da aba. O em aberto conta os vencidos; o pago soma o que
 // foi recebido; o cancelado fica fora.
 export function totaisDoCliente(titulos, hoje) {
@@ -95,7 +100,7 @@ export function totaisDoCliente(titulos, hoje) {
   for (const ti of titulos || []) {
     const s = situacaoDoTitulo(ti, hoje);
     if (s === 'pago') {
-      t.pago.centavos += Number(ti.recebimento?.valorCentavos ?? ti.valorCentavos) || 0;
+      t.pago.centavos += ti.recebimento ? totalRecebidoCentavos(ti.recebimento) : Number(ti.valorCentavos) || 0;
       t.pago.qtd += 1;
     } else if (s === 'aberto' || s === 'vencido') {
       t.aberto.centavos += Number(ti.valorCentavos) || 0;
@@ -168,14 +173,17 @@ const nomeDoTitulo = (rotulo) => (/^\d+ de \d+$/.test(String(rotulo || '')) ? `p
 export const tituloLegivel = (rotulo) => { const n = nomeDoTitulo(rotulo); return `${n.charAt(0).toUpperCase()}${n.slice(1)}`; };
 
 // A linha do tempo do recebimento: "Parcela 2 de 10 recebida: R$ 273,90 no
-// Pix." No parcial, diz o restante e o vencimento dele.
-export function textoDoRecebimento({ rotulo, valorCentavos, forma, vezesCartao, bandeira = null, restanteCentavos = 0, vencimentoRestante = null }) {
+// Pix." Com acréscimo: ", com multa e juros de R$ 3,10." Dispensado: ". Multa e
+// juros dispensados: <motivo>." No parcial, diz o restante e o vencimento dele.
+export function textoDoRecebimento({ rotulo, valorCentavos, forma, vezesCartao, bandeira = null, restanteCentavos = 0, vencimentoRestante = null, acrescimoCentavos = 0, dispensa = null }) {
   const sujeito = `${tituloLegivel(rotulo)} ${rotulo === 'Restante' ? 'recebido' : 'recebida'}`;
   const resto = restanteCentavos > 0 ? ` Ficou um restante de ${brl(restanteCentavos)}, vencendo em ${ddmmaaaa(vencimentoRestante)}.` : '';
   const parcelado = forma === CREDITO && vezesCartao > 1;
   // Com a bandeira: "no cartão de crédito Visa, 3x". Sem ela, o texto de sempre.
   const como = bandeira ? `${COMO[forma] || `em ${forma}`} ${bandeira}${parcelado ? `, ${vezesCartao}x` : ''}` : `${COMO[forma] || `em ${forma}`}${parcelado ? ` em ${vezesCartao}x` : ''}`;
-  return `${sujeito}: ${brl(valorCentavos)} ${como}.${resto}`;
+  const acr = acrescimoCentavos > 0 ? `, com multa e juros de ${brl(acrescimoCentavos)}` : '';
+  const dispensado = dispensa ? ` Multa e juros dispensados: ${String(dispensa).trim().replace(/\.+$/, '')}.` : '';
+  return `${sujeito}: ${brl(valorCentavos)} ${como}${acr}.${dispensado}${resto}`;
 }
 
 // A linha do tempo do recebimento desfeito pelo gestor.
