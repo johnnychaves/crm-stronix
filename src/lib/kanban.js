@@ -2,6 +2,9 @@ import { isClientLead } from './leads.js';
 import { isGestor } from './acesso.js';
 import { calendarDaysBetween } from './dates.js';
 import { addMonthsToKey, monthLabel } from './operacional/month.js';
+import { isItemInFunnel } from './funnels.js';
+import { isImportCreatedLead } from './operacional/routine.js';
+import { isImportedEnrollment } from './crm/cohort.js';
 
 // Carteira padrão do board por PAPEL.
 //
@@ -43,6 +46,39 @@ export const isOverdueLead = (lead, now = new Date()) =>
   lead?.status !== 'Venda' && lead?.status !== 'Perda' &&
   lead?.nextFollowUp instanceof Date && !isNaN(lead.nextFollowUp.getTime()) &&
   lead.nextFollowUp < now;
+
+// Venda e Perda do quadro, sobre as páginas lidas do servidor. O lead sem
+// funnelId conta no funil padrão (isItemInFunnel), como nas etapas. A Venda
+// deixa de fora o cliente que a importação criou ou promoveu, as mesmas duas
+// regras dos painéis. A carteira filtra; com o filtro de atraso as duas ficam
+// vazias, porque Venda e Perda não têm compromisso em aberto.
+function terminalColumn(docs, { funnelId = null, defaultFunnelId = null, respFilter = [], onlyOverdue = false, semImportados = false } = {}) {
+  if (onlyOverdue) return [];
+  return (docs || []).filter((l) => isItemInFunnel(l, funnelId, defaultFunnelId)
+    && !(semImportados && (isImportCreatedLead(l) || isImportedEnrollment(l)))
+    && (respFilter.length === 0 || respFilter.includes(l.consultantId)));
+}
+export const wonColumnLeads = (docs, opts) => terminalColumn(docs, { ...opts, semImportados: true });
+export const lostColumnLeads = (docs, opts) => terminalColumn(docs, opts);
+
+// Etapas de um funil de leads com quantos o quadro mostra em cada uma: só os
+// leads em aberto (cliente não entra no quadro) com o status de uma etapa do
+// funil, e a safra quando há mês. A soma é o número do menu de funis.
+export function funnelBoardParts(leads, stages, { funnelId, defaultFunnelId = null, safra = null }) {
+  const counts = new Map();
+  (leads || []).forEach((l) => {
+    if (!isItemInFunnel(l, funnelId, defaultFunnelId) || isClientLead(l)) return;
+    if (safra && !createdInWindow(l, safra.startMs, safra.endMs)) return;
+    counts.set(l.status, (counts.get(l.status) || 0) + 1);
+  });
+  return stageParts((stages || []).filter((st) => isItemInFunnel(st, funnelId, defaultFunnelId)), (name) => counts.get(name));
+}
+
+// O card do quadro é uma foto. Antes de gravar uma troca de etapa ou a perda, a
+// tela relê o lead: se ele sumiu, virou cliente ou mudou de etapa em outra aba,
+// a gravação não acontece.
+export const leadChangedOnServer = (card, fresh) =>
+  !fresh || fresh.status !== card?.status || (isClientLead(fresh) && !isClientLead(card));
 
 // --- KANBAN: mês de cadastro (a safra) ---
 // O período do Pipeline: "Todos os meses" primeiro, que é o quadro de sempre,

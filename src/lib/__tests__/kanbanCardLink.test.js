@@ -38,7 +38,7 @@ const LEAD = {
   consultantName: 'Bruno Souza',
 };
 
-function render(lead = LEAD) {
+function render(lead = LEAD, extra = {}) {
   return renderToString(
     createElement(MemoryRouter, { initialEntries: ['/acad/pipeline'] },
       createElement(LeadProfileContext.Provider, { value: profile },
@@ -50,6 +50,7 @@ function render(lead = LEAD) {
           onDragStart: () => {},
           onDragEnd: () => {},
           onMoveRequest: () => {},
+          ...extra,
         }))));
 }
 
@@ -151,8 +152,33 @@ describe('card do Pipeline', () => {
     // focus-within deixava o card travado no estado de hover depois do clique
     // de mouse, porque o foco fica no link.
     expect(html).not.toContain('group-focus-within');
-    expect(html).toContain('group-has-[:focus-visible]:flex');
+    expect(html).toContain('group-has-[:focus-visible]:not-sr-only');
     expect(html).toContain('group-has-[:focus-visible]:hidden');
+  });
+
+  it('fora do hover as ações ficam só para o leitor de tela, nunca em display:none', () => {
+    const html = render();
+    const i = html.indexOf('aria-label="Mover lead para outra etapa"');
+    const span = html.slice(html.lastIndexOf('<span', i), i);
+    expect(span).toContain('sr-only');
+    expect(span).not.toMatch(/(^|\s)hidden(\s|")/);
+  });
+
+  it('sem permissão de mudar fase, o card não arrasta e não tem o Mover', () => {
+    const html = render(LEAD, { canMove: false });
+    expect(html).toContain('draggable="false"');
+    expect(html).not.toContain('draggable="true"');
+    expect(html).not.toContain('aria-label="Mover lead para outra etapa"');
+  });
+
+  it('o card arrastado ganha anel, não borda de 2px, e a Perda não fica transparente', () => {
+    expect(render(LEAD, { isDragging: true })).not.toContain('border-2');
+    expect(render(LEAD, { isDragging: true })).toContain('ring-brand-600');
+    expect(render()).not.toContain('opacity-[.72]');
+  });
+
+  it('os dias sem contato usam um cinza legível no claro', () => {
+    expect(render()).not.toContain('text-slate-400 dark:text-neutral-500');
   });
 
   it('Mover continua botão', () => {

@@ -36,11 +36,12 @@ import { normalizeLeadDoc } from '../lib/leads.js';
 // certo exige ter os documentos na mão. A coluna continua revelando 10 por vez
 // na tela — quem pagina o RENDER é o KanbanColumn.
 //
-// Coluna que falha fica vazia e só loga: NÃO existe estado de erro exposto, e
-// isso é de propósito — para o consumidor, hoje, "vazio" e "falhou" são
-// indistinguíveis.
+// Coluna que falha fica vazia, loga e entra em `failed` (por marco), para o
+// quadro dizer que não carregou em vez de dizer que está vazia. A coluna que
+// ainda não tem página em `pages` está carregando.
 export function useRenewalBoard({ db, columns, cutoffMs, enabled = true }) {
   const [pages, setPages] = useState({});
+  const [failed, setFailed] = useState({});
   const [loading, setLoading] = useState(false);
   // Geração da carga. Toda troca do conjunto de colunas (ou saída da aba) sobe a
   // geração e transforma em lixo tudo que estava no ar: sem isso, uma query da
@@ -68,6 +69,10 @@ export function useRenewalBoard({ db, columns, cutoffMs, enabled = true }) {
       const snap = await getDocsWithAuthRetry(query(colRef, ...specToConstraints(spec)));
       if (gen !== generation.current) return;
       setPages((prev) => ({ ...prev, [col.days]: snap.docs.map(normalizeLeadDoc) }));
+      setFailed((prev) => (prev[col.days] ? { ...prev, [col.days]: false } : prev));
+    } catch (e) {
+      if (gen === generation.current) setFailed((prev) => ({ ...prev, [col.days]: true }));
+      throw e;
     } finally {
       // Só devolve a vaga se ela ainda é sua: uma carga velha terminando não pode
       // liberar a trava de uma carga nova da mesma coluna.
@@ -154,5 +159,5 @@ export function useRenewalBoard({ db, columns, cutoffMs, enabled = true }) {
   // (getDocs, não onSnapshot), então quem grava um desfecho que MUDA A FAIXA do
   // card (renovação fechada: a vigência nova tira o cliente da janela) precisa
   // pedir a foto nova. Para o que só muda um campo existe o patchLead.
-  return { pages, loading, reload: loadAllColumns, patchLead };
+  return { pages, loading, failed, reload: loadAllColumns, patchLead };
 }
