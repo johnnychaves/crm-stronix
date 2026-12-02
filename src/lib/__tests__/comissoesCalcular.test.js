@@ -102,6 +102,24 @@ describe('no recebimento', () => {
     expect(r.pessoas.flatMap((p) => p.vendas.map((v) => v.chave))).not.toContain('titulo:t8');
   });
 
+  it('a cobrança lançada à mão num contrato (uma reavaliação) não vira linha', () => {
+    const comCobranca = [...titulos, { id: 't7', contratoId: 'k1', rotulo: 'Reavaliação', origem: 'cobranca', status: 'pago', recebimento: { valorCentavos: 6900, data: '2026-11-06' } }];
+    const r = conta([regra('toda', { percentual: 10 })], { config: RECEBIMENTO, titulos: comCobranca });
+    expect(r.pessoas.flatMap((p) => p.vendas.map((v) => v.chave))).not.toContain('titulo:t7');
+  });
+
+  it('o fixo das parcelas pagas fecha no fixo da regra: 3005 em 10 parcelas soma 3005, não 3010', () => {
+    const dez = normalizeContracts([{ id: 'kd', leadId: 'ld', consultantId: 'ana', planId: 'start', value: 1000, status: 'ativo', createdAt: D(2026, 11, 1), startsAt: D(2026, 11, 1), endsAt: D(2027, 11, 1) }]);
+    // Em ordem trocada, para a conta seguir a data do recebimento e o id.
+    const pagas = Array.from({ length: 10 }, (_, i) => ({ id: `p${String(i).padStart(2, '0')}`, contratoId: 'kd', status: 'pago', recebimento: { valorCentavos: 10000, data: `2026-11-${String(10 - i).padStart(2, '0')}` } }));
+    const r = calcularComissoes({ regras: [regra('fixo', { fixoCentavos: 3005 })], config: RECEBIMENTO, contratos: dez, titulos: pagas, mes: '2026-11', agora: AGORA });
+    const ana = comissaoDaPessoa(r, 'ana');
+    expect(ana.vendas).toHaveLength(10);
+    expect(ana.porVenda).toBe(3005);
+    // Cada parcela leva 300 ou 301, pelo acumulado arredondado.
+    expect(ana.vendas.every((v) => v.valor === 300 || v.valor === 301)).toBe(true);
+  });
+
   it('cada título pago no mês, até hoje, paga proporcional ao que entrou', () => {
     const r = conta([regra('start', { fixoCentavos: 4000, percentual: 5, contratos: ['start'] })], { config: RECEBIMENTO, titulos });
     const ana = comissaoDaPessoa(r, 'ana');

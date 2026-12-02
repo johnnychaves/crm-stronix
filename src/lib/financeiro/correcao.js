@@ -41,6 +41,15 @@ export function parcelasDaCorrecao({ titulos, contratoId, totalAntigoCentavos, t
 
 export const mudaAlgo = (r) => Boolean(r && (r.atualizar.length || r.cancelar.length || r.criar));
 
+// Quem vende não dá desconto: a correção que baixa o total em aberto (soma dos
+// valores novos abaixo dos de antes, ou parcela cancelada) é só do gestor.
+// `atualizar` é a lista { de, para }; `cancelados`, quantas parcelas são
+// canceladas. Cancelar só acontece quando o total cai. Quem decide se pode é o
+// can(appUser, ACTIONS.FIN_CANCELAR), na gravação (commitContractPatch).
+export const DESCONTO_NA_CORRECAO = 'Só o gestor baixa o valor das parcelas. Fale com o gestor.';
+export const baixaOAberto = (atualizar, cancelados = 0) =>
+  cancelados > 0 || (atualizar || []).reduce((s, t) => s + (t.para - t.de), 0) < 0;
+
 const reais = (centavos) => fmtBRL(centavos / 100);
 const dia = (iso) => iso.split('-').reverse().join('/');
 

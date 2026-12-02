@@ -3,6 +3,7 @@
 // "Os tipos de meta" e "O acompanhamento"): cada tipo no mês, o percentual da
 // meta de cada contrato, a venda que nunca valeu e a importada, a divisão por
 // pessoa, o ritmo e o mês fechado.
+import process from 'node:process';
 import { describe, it, expect } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
 import { faltaTexto, janelaDoMes, medirMetas, metasDaPessoa, nivelTexto, pilulaDaMeta } from '../metas/medir.js';
@@ -38,6 +39,17 @@ describe('a janela do mês', () => {
     expect(janelaDoMes('2026-11', AGORA)).toMatchObject({ corrente: true, fechado: false, diasDoMes: 30, diaDeHoje: 20 });
     expect(janelaDoMes('2026-10', AGORA)).toMatchObject({ corrente: false, fechado: true, diasDoMes: 31, diaDeHoje: 31 });
     expect(janelaDoMes('2026-12', AGORA)).toMatchObject({ corrente: false, fechado: false, futuro: true, diaDeHoje: 0 });
+  });
+
+  it('o hoje dos recebimentos é o dia de Brasília, também com o servidor em UTC', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'UTC';
+    try {
+      // 21/11 01:00 em UTC é 20/11 22:00 em Brasília.
+      expect(janelaDoMes('2026-11', new Date(Date.UTC(2026, 10, 21, 1))).hojeIso).toBe('2026-11-20');
+    } finally {
+      if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+    }
   });
 });
 
