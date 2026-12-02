@@ -14,7 +14,7 @@
 //   (src/lib/tenantSlug.js). O tenantSlug.test.js quebra se faltar.
 
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from './tenantSlug.js';
-import { canOpenScreen, isGestor, isMetaParticipant, isProfessor } from './acesso.js';
+import { ACTIONS, can, canOpenScreen, isGestor, isMetaParticipant, isProfessor } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -142,34 +142,34 @@ export const FINANCEIRO_SUBS = Object.freeze({
 // depois da academia, o título da aba, a trava de acesso e, onde existe, a
 // tabela de sub-telas com o padrão de quem abre sem sub-tela no endereço.
 export const SCREENS = Object.freeze({
-  dashboard: tela([], 'Visão geral'),
+  dashboard: tela([], 'Visão geral', { perm: ACTIONS.TELA_OPERACIONAL }),
   // O Início (spec 2026-11-29-inicio): a primeira tela de todos com o Stronix 2.0.
   inicio: tela(['inicio'], 'Início', { modulo: MODULES.FALTOSOS }),
-  dashOperacional: tela(['visao-geral', 'operacional'], 'Operacional'),
-  dashCrm: tela(['visao-geral', 'crm'], 'CRM'),
-  dashGerencial: tela(['visao-geral', 'gerencial'], 'Gerencial'),
-  kanban: tela(['pipeline'], 'Pipeline'),
-  clientes: tela(['clientes'], 'Clientes'),
+  dashOperacional: tela(['visao-geral', 'operacional'], 'Operacional', { perm: ACTIONS.TELA_OPERACIONAL }),
+  dashCrm: tela(['visao-geral', 'crm'], 'CRM', { perm: ACTIONS.TELA_CRM }),
+  dashGerencial: tela(['visao-geral', 'gerencial'], 'Gerencial', { perm: ACTIONS.TELA_GERENCIAL }),
+  kanban: tela(['pipeline'], 'Pipeline', { perm: ACTIONS.TELA_LEADS }),
+  clientes: tela(['clientes'], 'Clientes', { perm: ACTIONS.TELA_CLIENTES }),
   // O Financeiro da academia, só com o Stronix 2.0. Gestor e consultor veem a
   // academia inteira; o professor não abre (não está em PROFESSOR_SCREENS).
-  financeiro: tela(['financeiro'], 'Financeiro', { modulo: MODULES.FALTOSOS, subs: FINANCEIRO_SUBS, subPadrao: 'cobrar' }),
+  financeiro: tela(['financeiro'], 'Financeiro', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_FINANCEIRO, subs: FINANCEIRO_SUBS, subPadrao: 'cobrar' }),
   dailyGoal: tela(['meta-diaria'], 'Meta diária'),
-  rotinas: tela(['rotinas'], 'Rotinas', { gestor: true, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
+  rotinas: tela(['rotinas'], 'Rotinas', { perm: ACTIONS.ROTINAS_MONTAR, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
   // As telas de Professores só existem com o módulo da STRONIX (modulo, lido
   // no canAccess). O perfil não tem a trava de gestor porque o professor abre
   // o dele: quem não é professor precisa ser gestor (canAccess).
   // O menu Carreira (plano de carreira, PR 3). Os ids continuam os de antes
   // (professores e professorPerfil) e só os endereços mudaram; o readScreen lê
   // /professores e o accessRedirect leva ao endereço novo (antigo).
-  professores: tela(['carreira'], 'Carreira', { gestor: true, modulo: MODULES.FALTOSOS, subs: PROFESSORES_SUBS, subPadrao: 'lista' }),
+  professores: tela(['carreira'], 'Carreira', { perm: ACTIONS.CARREIRA_EQUIPE, modulo: MODULES.FALTOSOS, subs: PROFESSORES_SUBS, subPadrao: 'lista' }),
   professorPerfil: tela(['carreira', 'professor'], 'Carreira', { modulo: MODULES.FALTOSOS, subs: PERFIL_TABS, subPadrao: 'carteira' }),
   // O perfil do consultor (PR 4): o gestor abre qualquer um, e o consultor
   // abre o dele (canAccess e accessRedirect).
   consultorPerfil: tela(['carreira', 'consultor'], 'Carreira', { modulo: MODULES.FALTOSOS, subs: CONSULTOR_TABS, subPadrao: 'vendas' }),
-  leads: tela(['leads'], 'Leads'),
-  aulas: tela(['leads', 'aulas'], 'Aulas'),
-  visitas: tela(['leads', 'visitas'], 'Visitas'),
-  relatorios: tela(['relatorios'], 'Relatórios', { subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
+  leads: tela(['leads'], 'Leads', { perm: ACTIONS.TELA_LEADS }),
+  aulas: tela(['leads', 'aulas'], 'Aulas', { perm: ACTIONS.TELA_LEADS }),
+  visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
+  relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
   settings: tela(['configuracoes'], 'Configurações', { gestor: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
   profile: tela(['perfil-da-academia'], 'Perfil da academia', { gestor: true }),
   billing: tela(['plano-e-faturas'], 'Plano e faturas', { gestor: true }),
@@ -486,19 +486,21 @@ export function canGoBackInApp(historyState) {
 }
 
 // Quem pode ver cada tela. Primeiro a lista do papel (canOpenScreen, em
-// acesso.js: o professor só abre a Meta diária, Clientes e a ficha), depois as
-// travas que o App já faz no render (isGestor nas telas de gestor,
-// appUser.superAdmin no super-admin). Tela sem trava, e id que não é tela,
+// acesso.js: o professor só abre a Meta diária, Clientes e a ficha), depois o
+// módulo, a permissão da tela (perm, can em acesso.js) e as travas de gestor e
+// de super-admin. Tela sem trava, e id que não é tela,
 // passam.
 export function canAccess(screen, appUser) {
   if (!own(SCREENS, screen)) return true;
   if (!canOpenScreen(appUser, screen)) return false;
   const def = SCREENS[screen];
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
-  if (screen === 'professorPerfil' && !isProfessor(appUser)) return isGestor(appUser);
-  // O consultor abre o próprio perfil (o accessRedirect leva ao dele); o
-  // gestor abre qualquer um.
-  if (screen === 'consultorPerfil') return isGestor(appUser) || isMetaParticipant(appUser);
+  if (screen === 'professorPerfil' && !isProfessor(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
+  // O consultor abre o próprio perfil (o accessRedirect leva ao dele); quem tem
+  // a carreira da equipe abre qualquer um.
+  if (screen === 'consultorPerfil') return can(appUser, ACTIONS.CARREIRA_EQUIPE) || isMetaParticipant(appUser);
+  // Sem usuário a trava não recusa: quem decide o login é o routeDecision.
+  if (def.perm && appUser && !can(appUser, def.perm)) return false;
   if (def.gestor) return isGestor(appUser);
   if (def.superAdmin) return appUser?.superAdmin === true;
   return true;
@@ -550,6 +552,9 @@ function blockedNotice(screen, appUser) {
   // Sem o módulo, a tela não existe para a academia (spec 2026-11-24): o aviso é
   // o de endereço desconhecido.
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return notFoundNotice(appUser);
+  // Com o perfil de acesso gravado, a tela é do perfil, não do gestor. Sem ele,
+  // quem esbarra numa tela do catálogo esbarrou no que era só do gestor.
+  if (def.perm && !can(appUser, def.perm)) return appUser?.acesso ? 'nao-liberada' : 'so-gestor';
   return def.gestor || screen === 'professorPerfil' || screen === 'consultorPerfil' ? 'so-gestor' : null;
 }
 
@@ -582,7 +587,7 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
     if (route.profId !== appUser.professorId) return redirectTo(dele, { search, notice: 'nao-liberada' });
   }
   // O consultor abre só o próprio perfil de carreira: o de outro leva ao dele.
-  if (route.screen === 'consultorPerfil' && !isGestor(appUser)) {
+  if (route.screen === 'consultorPerfil' && !can(appUser, ACTIONS.CARREIRA_EQUIPE)) {
     const dele = hrefFor(tenantId, 'consultorPerfil', { profId: appUser?.id, sub: route.sub });
     if (!dele) return redirectTo(home, { notice: 'nao-liberada' });
     if (route.profId !== appUser.id) return redirectTo(dele, { search, notice: 'nao-liberada' });
