@@ -22,7 +22,7 @@ describe('ficha e Visitante', () => {
   it('lead em Perda não recebe freepass e os gravadores conferem a leitura e a regra', () => {
     expect(src).toMatch(/canFreepass=\{canFreepass && lead\.status !== 'Perda'\}/);
     expect(src).toMatch(/Reative o lead antes de lançar o freepass\./);
-    expect(src).toMatch(/launchCheck\(\{ type, freepasses, modalidadeName, gestor: isGestor\(appUser\) \}\)/);
+    expect(src).toMatch(/launchCheck\(\{ type, freepasses, modalidadeName, gestor: can\(appUser, ACTIONS\.FREEPASS_REPETIR\) \}\)/);
     expect(src).toMatch(/freepassesLoading=\{freepasses === null\}/);
   });
   it('tudo depende do módulo Stronix 2.0', () => {

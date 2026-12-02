@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, PROFESSORS_PATH, storage } from '../../lib/firebase.js';
-import { isGestor, isProfessor } from '../../lib/acesso.js';
+import { ACTIONS, can, isProfessor } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { professorModalityNames } from '../../lib/professores.js';
 import { deleteProfessorPhoto, uploadProfessorPhoto } from '../../lib/professorPhoto.js';
@@ -62,7 +62,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
     listenersActive,
   });
 
-  const pode = isGestor(appUser);
+  const pode = can(appUser, ACTIONS.CARREIRA_EQUIPE);
   const professorLogado = isProfessor(appUser);
   // O professor só lê os próprios totais: a consulta dele vem filtrada, que é
   // o que a regra aceita.

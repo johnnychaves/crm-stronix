@@ -75,7 +75,7 @@ import { IDLE_RUN, runStatusFor, settleRun, EMPTY_SETUP_FLAGS, setupFlagsFromCon
 import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
 import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
-import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle } from './lib/routes.js';
+import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle, canAccess } from './lib/routes.js';
 import { funnelFromSearch } from './lib/screenParams.js';
 import {
   screenState, sessionKeyFor, loginTenantSlug,
@@ -1869,7 +1869,7 @@ useEffect(() => {
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (isProfessor(appUser) ? 'Minha carreira' : 'Carreira')}
-              {activeTab === 'consultorPerfil' && (isGestor(appUser) ? 'Carreira' : 'Minha carreira')}
+              {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
               {activeTab === 'leads' && 'Todos os Leads'}
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
@@ -2072,7 +2072,7 @@ useEffect(() => {
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
               {activeTab === 'settings' && isGestor(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
-              {activeTab === 'rotinas' && isGestor(appUser) && (
+              {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView
                   db={db}
                   appUser={appUser}

@@ -26,7 +26,7 @@ import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
-import { ACTIONS, can, isGestor, isSeller } from '../lib/acesso.js';
+import { ACTIONS, can, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { normalizeAppointmentType, getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
@@ -138,8 +138,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // PR #101) — mesmo não sendo o responsável. Edição do cadastro, Venda/Perda,
   // contrato e reatribuição de responsável: além do isReadOnly, que barra quem
   // está sem vínculo de authUid (ver canEditLead), cada ação pergunta à lista de
-  // permissões (can, de src/lib/acesso.js). A exclusão é a única coisa que
-  // continua no gestor (isGestor).
+  // permissões (can, de src/lib/acesso.js), excluir incluído (lead.excluir).
   const canTimeline = Boolean(appUser?.authUid);
   // O que o papel libera na ficha, pela lista única de src/lib/acesso.js. O
   // professor registra Anotação, WhatsApp, Ligação e Agendar e vê Contratos e
@@ -315,7 +314,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   };
 
   const handleDelete = async () => {
-    if (!isGestor(appUser)) { negarAcesso(); return; }
+    if (!can(appUser, ACTIONS.LEAD_EXCLUIR)) { negarAcesso(); return; }
     if (!window.confirm(`Excluir este ${isClient ? 'cliente' : 'lead'} permanentemente? Não dá pra desfazer.`)) return;
     // A rota troca a ficha por "Excluindo a ficha…" até terminar. Sem isso, o
     // aviso de doc apagado chega antes do fim e a tela piscaria "excluída".
@@ -369,7 +368,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     if (!canFreepass) { negarAcesso(); return; }
     if (lead.status === 'Perda') { toast.warning('Reative o lead antes de lançar o freepass.'); return; }
     if (freepasses === null) return;
-    const check = launchCheck({ type, freepasses, modalidadeName, gestor: isGestor(appUser) });
+    const check = launchCheck({ type, freepasses, modalidadeName, gestor: can(appUser, ACTIONS.FREEPASS_REPETIR) });
     if (check?.block) { toast.warning(check.block); return; }
     // Por aulas, as aulas nascem marcadas pelo gravador do Agendar: o mesmo
     // payload do assistente, com a interação do agendamento e a aula da vez.
@@ -1538,7 +1537,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 canLoss={!isClient && lead.status !== 'Perda' && canMudarFase}
                 lossDisabled={loading}
                 onLoss={() => setLossModalOpen(true)}
-                canDelete={isGestor(appUser)}
+                canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
                 onDelete={handleDelete}
               />
             </div>
@@ -2000,7 +1999,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           types={freepassTypes}
           modalities={modalities}
           freepasses={freepasses ?? []}
-          gestor={isGestor(appUser)}
+          gestor={can(appUser, ACTIONS.FREEPASS_REPETIR)}
           loading={loading}
           onConfirm={confirmFreepass}
           reusableFor={(modalidadeName) => reusablePendingAula({ lead, pendingAula, modalidadeName })}
