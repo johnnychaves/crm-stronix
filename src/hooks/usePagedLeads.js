@@ -61,33 +61,44 @@ export function usePagedLeads({ db, path, spec, specKey, mapDoc, enabled = true 
   // então no primeiro render (e na troca de consulta) ele não basta.
   const [doneKey, setDoneKey] = useState(null);
   const lastDocRef = useRef(null);
+  // Geração da leitura: cada recomeço (spec nova ou reload) sobe a geração, e
+  // a resposta de uma leitura de geração antiga é descartada. Sem isso, trocar
+  // de mês ou de funil rápido deixava a resposta velha cair na lista nova.
+  const genRef = useRef(0);
 
   const fetchPage = useCallback(async (reset) => {
     if (!enabled || !spec) return;
     const key = specKey;
+    const gen = reset ? ++genRef.current : genRef.current;
     setLoading(true);
     setError(null);
     try {
       const colRef = collection(db, 'artifacts', appId, 'public', 'data', path);
       const cursor = reset ? null : lastDocRef.current;
       const snap = await getDocsWithAuthRetry(query(colRef, ...specToConstraints(spec, cursor)));
+      if (gen !== genRef.current) return;
       const page = snap.docs.map((d) => (mapDoc ? mapDoc(d) : { id: d.id, ...d.data() }));
       lastDocRef.current = snap.docs[snap.docs.length - 1] || lastDocRef.current;
       // Página cheia ⇒ pode haver mais; menos que o limite ⇒ acabou.
       setHasMore(spec.limit ? snap.size === spec.limit : false);
       setItems((prev) => (reset ? page : [...prev, ...page]));
     } catch (e) {
+      if (gen !== genRef.current) return;
       console.error('usePagedLeads', path, e);
       setError(e);
     } finally {
-      setLoading(false);
-      if (reset) setDoneKey(key);
+      if (gen === genRef.current) {
+        setLoading(false);
+        if (reset) setDoneKey(key);
+      }
     }
   }, [db, path, spec, specKey, mapDoc, enabled]);
 
   // Reseta e recarrega a 1ª página quando a spec (por specKey) muda.
   useEffect(() => {
     lastDocRef.current = null;
+    // Também desligado: a leitura que estava no ar não cai mais na lista.
+    genRef.current += 1;
     setItems([]);
     setHasMore(true);
     fetchPage(true);

@@ -5,7 +5,7 @@
 // `now` é injetado onde a função aceita, e fake timers onde ela lê o relógio.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { expiredWindowOf, filterKanbanLeads, partitionLeadsByStatus, stageParts, funnelSummary, isOverdueLead, kanbanMonthOptions, createdInWindow, KANBAN_ALL_MONTHS, getKanbanInitials, fmtKanbanRelDate, kanbanSilence, silenceDaysOf, monthWindow, defaultRespFilterFor, isDefaultRespFilter, KANBAN_COLUMN_ACCENT } from '../kanban.js';
+import { expiredWindowOf, filterKanbanLeads, wonColumnLeads, lostColumnLeads, funnelBoardParts, leadChangedOnServer, partitionLeadsByStatus, stageParts, funnelSummary, isOverdueLead, kanbanMonthOptions, createdInWindow, KANBAN_ALL_MONTHS, getKanbanInitials, fmtKanbanRelDate, kanbanSilence, silenceDaysOf, monthWindow, defaultRespFilterFor, isDefaultRespFilter, KANBAN_COLUMN_ACCENT } from '../kanban.js';
 import { SETTINGS_COLOR_OPTIONS } from '../../components/ui/ColorPicker.jsx';
 
 // 15 de julho de 2026, 10:00 local — "agora" de referência dos testes.
@@ -444,5 +444,62 @@ describe('expiredWindowOf — mês de vencimento do funil Vencidos', () => {
   it('mês em andamento: para no corte, porque o que ainda não venceu não é Vencido', () => {
     const out = mes(2026, 9);
     expect(expiredWindowOf(out, CORTE)).toEqual({ afterMs: out.startMs, beforeMs: CORTE });
+  });
+});
+
+describe('Venda e Perda do quadro (wonColumnLeads e lostColumnLeads)', () => {
+  const venda = (over) => lead({ status: 'Venda', lifecycleStage: 'cliente', funnelId: 'f1', ...over });
+
+  it('a Venda não conta cliente criado nem promovido pela importação', () => {
+    const doCrm = venda({ convertedAt: new Date(2026, 6, 12) });
+    const criado = venda({ importBatchId: 'b1', source: 'Importação de clientes' });
+    const promovido = venda({
+      importBatchId: 'b1', source: 'Instagram', createdAt: new Date(2026, 6, 10),
+      convertedAt: new Date(2025, 1, 1), clienteSince: new Date(2025, 1, 1),
+    });
+    const out = wonColumnLeads([doCrm, criado, promovido], { funnelId: 'f1', defaultFunnelId: 'f1' });
+    expect(out.map((l) => l.id)).toEqual([doCrm.id]);
+  });
+
+  it('lead sem funnelId conta no funil padrão, e só nele', () => {
+    const semFunil = venda({ funnelId: undefined });
+    expect(wonColumnLeads([semFunil], { funnelId: 'f1', defaultFunnelId: 'f1' })).toHaveLength(1);
+    expect(wonColumnLeads([semFunil], { funnelId: 'f2', defaultFunnelId: 'f1' })).toHaveLength(0);
+    const perdido = lead({ status: 'Perda', funnelId: undefined });
+    expect(lostColumnLeads([perdido], { funnelId: 'f1', defaultFunnelId: 'f1' })).toHaveLength(1);
+  });
+
+  it('carteira filtra e o filtro de atraso esvazia', () => {
+    const a = venda({ consultantId: 'u1' });
+    const b = venda({ consultantId: 'u2' });
+    expect(wonColumnLeads([a, b], { funnelId: 'f1', respFilter: ['u2'] }).map((l) => l.id)).toEqual([b.id]);
+    expect(lostColumnLeads([a, b], { funnelId: 'f1', onlyOverdue: true })).toEqual([]);
+  });
+});
+
+describe('funnelBoardParts (o número do menu de funis)', () => {
+  const STAGES = [{ name: 'Contato', funnelId: 'f1', color: 'blue' }, { name: 'Agendado', funnelId: 'f1', color: 'green' }];
+  it('conta só o que o quadro mostra: sem cliente e com status de uma etapa do funil', () => {
+    const leads = [
+      lead({ status: 'Contato', funnelId: 'f1' }),
+      lead({ status: 'Agendado' }), // sem funnelId: funil padrão
+      lead({ status: 'Contato', funnelId: 'f1', lifecycleStage: 'cliente' }),
+      lead({ status: 'Etapa apagada', funnelId: 'f1' }),
+      lead({ status: 'Contato', funnelId: 'f2' }),
+    ];
+    const parts = funnelBoardParts(leads, STAGES, { funnelId: 'f1', defaultFunnelId: 'f1' });
+    expect(parts.map((p) => [p.name, p.count])).toEqual([['Contato', 1], ['Agendado', 1]]);
+  });
+});
+
+describe('leadChangedOnServer (releitura antes de gravar)', () => {
+  const card = lead({ status: 'Contato' });
+  it('mesmo status e ainda lead: pode gravar', () => {
+    expect(leadChangedOnServer(card, { ...card })).toBe(false);
+  });
+  it('sumiu, mudou de etapa ou virou cliente: não grava', () => {
+    expect(leadChangedOnServer(card, null)).toBe(true);
+    expect(leadChangedOnServer(card, { ...card, status: 'Agendado' })).toBe(true);
+    expect(leadChangedOnServer(card, { ...card, lifecycleStage: 'cliente' })).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
-import { serverTimestamp, doc, updateDoc } from 'firebase/firestore';
+import { serverTimestamp, doc, getDoc, updateDoc } from 'firebase/firestore';
 import { canEditLead, normalizeLeadDoc } from '../lib/leads.js';
 import { ACTIONS, can, isSeller } from '../lib/acesso.js';
 import { logInteraction } from '../lib/interactions.js';
@@ -23,9 +23,8 @@ import { useScreenParams } from '../hooks/useScreenParams.js';
 import { bucketByFunnelQuerySpec, bucketByFunnelInMonthQuerySpec, wonInMonthQuerySpec, LIFECYCLE_BUCKETS, expiredClientsQuerySpec, upgradeClientsQuerySpec } from '../lib/leadQueries.js';
 import { LEADS_PATH, appId } from '../lib/firebase.js';
 import { fmtBRL } from '../lib/format.js';
-import { filterKanbanLeads, partitionLeadsByStatus, getKanbanColumnAccent, getKanbanAvatarPalette, getKanbanInitials, fmtKanbanRelDate, KANBAN_PAGE_SIZE, stageParts, funnelSummary, kanbanSilence, monthWindow, defaultRespFilterFor, isDefaultRespFilter, isOverdueLead, kanbanMonthOptions, createdInWindow, expiredWindowOf, KANBAN_ALL_MONTHS } from '../lib/kanban.js';
+import { filterKanbanLeads, wonColumnLeads, lostColumnLeads, funnelBoardParts, leadChangedOnServer, partitionLeadsByStatus, getKanbanColumnAccent, getKanbanAvatarPalette, getKanbanInitials, fmtKanbanRelDate, KANBAN_PAGE_SIZE, stageParts, funnelSummary, kanbanSilence, monthWindow, defaultRespFilterFor, isDefaultRespFilter, isOverdueLead, kanbanMonthOptions, createdInWindow, expiredWindowOf, KANBAN_ALL_MONTHS } from '../lib/kanban.js';
 import { monthKeyOf, monthRange } from '../lib/operacional/month.js';
-import { isImportCreatedLead } from '../lib/operacional/routine.js';
 import { markConvertingAula } from '../lib/aulasWrites.js';
 import { cn } from '@/lib/utils';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -39,6 +38,7 @@ import { FunnelSwitcher, StageBar } from '../components/layout/FunnelSwitcher.js
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover.jsx';
 import { FOCUS_RING } from '../components/focusRing.js';
 import { FilterBar, FilterChip, PeriodControl } from './dashboard/DashFilterBar.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog.jsx';
 import { ConsultoresControl } from './relatorios/RelatoriosToolbar.jsx';
 
 // Avatar de iniciais compacto (card 22px / bubble 24px). O KanbanAvatar
@@ -65,7 +65,7 @@ function cardBadge({ isWon, isLost, isOverdue, isToday, hasFollowUp, renewalDays
   // follow-up. Quanto menos tempo sobra, mais quente a etiqueta.
   if (Number.isFinite(renewalDaysLeft)) {
     const tom = renewalDaysLeft <= 7
-      ? 'bg-rose-500/[0.07] text-[#E11D48] dark:text-rose-400'
+      ? 'bg-rose-500/[0.07] text-rose-700 dark:text-rose-400'
       : renewalDaysLeft <= 30
         ? 'bg-amber-500/10 text-[#B45309] dark:text-amber-300'
         : 'bg-[#EAF0FF] text-[#1C3FC4] dark:bg-brand-500/15 dark:text-brand-300';
@@ -77,7 +77,7 @@ function cardBadge({ isWon, isLost, isOverdue, isToday, hasFollowUp, renewalDays
   }
   if (isWon) return { label: 'Matriculado', className: 'bg-emerald-500/[0.08] text-[#0F9D6E] dark:text-emerald-300' };
   if (isLost) return { label: 'Perdido', className: 'bg-[#eef0f5] text-slate-500 dark:bg-white/[0.06] dark:text-neutral-400' };
-  if (isOverdue) return { label: 'Atrasado', className: 'bg-rose-500/[0.07] text-[#E11D48] dark:text-rose-400' };
+  if (isOverdue) return { label: 'Atrasado', className: 'bg-rose-500/[0.07] text-rose-700 dark:text-rose-400' };
   if (isToday) return { label: 'Hoje', className: 'bg-[#EAF0FF] text-[#1C3FC4] dark:bg-brand-500/15 dark:text-brand-300' };
   if (!hasFollowUp) return { label: 'Sem agenda', className: 'bg-amber-500/10 text-[#B45309] dark:text-amber-300' };
   return null;
@@ -99,7 +99,7 @@ const followUpLabel = (type) => {
 // Cor do bloco de compromisso e do rodapé — é o que faz uma coluna cheia de
 // atrasados aparecer como bloco, em vez de card a card.
 const COMMITMENT_TONE = {
-  overdue: 'text-[#E11D48] dark:text-rose-400',
+  overdue: 'text-rose-700 dark:text-rose-400',
   none: 'text-[#B45309] dark:text-amber-400',
   today: 'text-[#1C3FC4] dark:text-brand-300',
   won: 'text-[#0F9D6E] dark:text-emerald-300',
@@ -113,9 +113,10 @@ const EDGE_TONE = {
   won: 'bg-emerald-500',
 };
 const SILENCE_TONE = {
-  muted: 'text-slate-400 dark:text-neutral-500',
+  // slate-500 no branco dá 4,8:1 (o slate-400 de antes dava 2,6:1).
+  muted: 'text-slate-500 dark:text-neutral-400',
   warn: 'text-[#B45309] dark:text-amber-400',
-  cold: 'text-slate-500 dark:text-neutral-400'
+  cold: 'text-slate-600 dark:text-neutral-300'
 };
 
 // Prop estável para colunas sem leads (ver getLeadsByStatus).
@@ -128,12 +129,17 @@ const PERDA_BUCKETS = [LIFECYCLE_BUCKETS.PERDA];
 const SITUACAO_OPTIONS = [{ key: 'todos', label: 'Todos' }, { key: 'atraso', label: 'Em atraso' }];
 
 // O que soltar em Venda e em Perda faz em cada funil.
+// `moveWin` e `moveLoss` são o mesmo desfecho dito no menu Mover.
 const EXIT_LABELS = {
-  lead: { win: 'Soltar para matricular', loss: 'Soltar para marcar perda' },
-  renewal: { win: 'Soltar para renovar', loss: 'Soltar se não vai renovar' },
-  expired: { win: 'Soltar para matricular de novo', loss: 'Soltar se não volta' },
-  upgrade: { win: 'Soltar para fechar o upgrade', loss: 'Soltar e escolher o motivo' },
+  lead: { win: 'Soltar para matricular', loss: 'Soltar para marcar perda', moveWin: 'matrícula', moveLoss: 'lead perdido' },
+  renewal: { win: 'Soltar para renovar', loss: 'Soltar se não vai renovar', moveWin: 'renovar', moveLoss: 'não vai renovar' },
+  expired: { win: 'Soltar para matricular de novo', loss: 'Soltar se não volta', moveWin: 'matricular de novo', moveLoss: 'não volta' },
+  upgrade: { win: 'Soltar para fechar o upgrade', loss: 'Soltar e escolher o motivo', moveWin: 'fechar o upgrade', moveLoss: 'não quis o upgrade' },
 };
+
+// Id do título da coluna: a seção da coluna aponta para ele, e o menu Mover
+// leva o foco até ele depois de mover.
+const columnHeadingId = (name) => `kanban-col-${String(name).replace(/[^\w-]/g, '_')}`;
 
 // Faixa de saída do arrasto: Venda e Perda no pé do quadro, só enquanto um
 // card é arrastado. Fica fora da leitura de tela de propósito: quem usa teclado
@@ -189,7 +195,12 @@ function ExitDock({ visible, labels, hovered, onColumnDragOver, onColumnDragLeav
 // React.memo: durante o drag só o card arrastado muda de prop (isDragging);
 // os demais não re-renderizam. Handlers vêm estáveis (useCallback) do pai.
 // Exportado para o teste em node conferir os links do card sem montar a tela.
-export const KanbanCard = memo(function KanbanCard({ lead, isDragging, lastDate, onDragStart, onDragEnd, onMoveRequest }) {
+// `lastMs` e não um Date: o Date da última interação nasce de novo a cada
+// render (o toDate do Timestamp), e um objeto novo anularia o memo do card.
+// `canMove` vem da permissão de mudar fase: sem ela o card não arrasta e não
+// tem o Mover.
+export const KanbanCard = memo(function KanbanCard({ lead, isDragging, lastMs = null, canMove = true, onDragStart, onDragEnd, onMoveRequest }) {
+  const lastDate = lastMs == null ? null : new Date(lastMs);
   const isWon = lead.status === 'Venda';
   const isLost = lead.status === 'Perda';
   const hasFollowUp = lead.nextFollowUp instanceof Date && !isNaN(lead.nextFollowUp.getTime());
@@ -229,18 +240,20 @@ export const KanbanCard = memo(function KanbanCard({ lead, isDragging, lastDate,
   return (
     <article
       data-no-pan="true"
-      draggable
+      draggable={canMove}
       onDragStart={(e) => onDragStart(e, lead.id)}
       onDragEnd={onDragEnd}
       className={cn(
         // shrink-0: sem isto o card (filho flex do container flex-col da coluna)
         // encolhe verticalmente pra caber quando a lista cresce, em vez de a
         // coluna rolar — é o bug dos cards "espremidos".
-        'group relative shrink-0 rounded-[11px] bg-white dark:bg-neutral-900 border overflow-hidden cursor-grab active:cursor-grabbing transition-[border-color,box-shadow]',
+        'group relative shrink-0 rounded-[11px] bg-white dark:bg-neutral-900 border overflow-hidden transition-[border-color,box-shadow]',
+        canMove && 'cursor-grab active:cursor-grabbing',
+        // O anel por fora (ring) e não uma borda de 2px: o card não muda de
+        // tamanho ao arrastar, e a coluna não pula.
         isDragging
-          ? 'border-2 border-brand-600 shadow-[0_14px_30px_-12px_rgba(15,23,42,.35)] z-50'
-          : 'border-[#e6eaf2] shadow-[0_1px_2px_rgba(14,26,64,.05)] dark:border-neutral-800 dark:shadow-none hover:border-brand-200 dark:hover:border-brand-500/45 hover:shadow-[0_10px_24px_-12px_rgba(14,26,64,.28)]',
-        isLost && !isDragging && 'opacity-[.72]'
+          ? 'border-brand-600 ring-1 ring-brand-600 shadow-[0_14px_30px_-12px_rgba(15,23,42,.35)] z-50'
+          : 'border-[#e6eaf2] shadow-[0_1px_2px_rgba(14,26,64,.05)] dark:border-neutral-800 dark:shadow-none hover:border-brand-200 dark:hover:border-brand-500/45 hover:shadow-[0_10px_24px_-12px_rgba(14,26,64,.28)]'
       )}
     >
       {edge && <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-[3px]', edge)} />}
@@ -363,17 +376,19 @@ export const KanbanCard = memo(function KanbanCard({ lead, isDragging, lastDate,
             continuava mostrando as ações e escondendo o valor até a pessoa
             clicar em outro lugar. O teclado continua abrindo as ações, porque
             aí o foco é visível. */}
-        <span className="shrink-0 hidden group-hover:flex group-has-[:focus-visible]:flex pointer-coarse:flex items-center gap-0.5">
-          <button
+        {/* sr-only fora do hover e do foco, e não display:none: o leitor de
+            tela continua achando o Mover. */}
+        <span className="shrink-0 flex items-center gap-0.5 sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only pointer-coarse:not-sr-only">
+          {canMove && <button
             type="button"
             data-no-pan="true"
             onClick={() => onMoveRequest(lead)}
             title="Mover para outra etapa"
             aria-label="Mover lead para outra etapa"
-            className="size-6 grid place-items-center rounded-[7px] text-slate-400 hover:bg-[#EAF0FF] hover:text-brand-600 dark:hover:bg-brand-500/15 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:anel-foco transition-colors"
+            className="size-6 grid place-items-center rounded-[7px] text-slate-500 hover:bg-[#EAF0FF] hover:text-brand-600 dark:text-neutral-400 dark:hover:bg-brand-500/15 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:anel-foco transition-colors"
           >
             <ArrowRightLeft className="size-3" />
-          </button>
+          </button>}
           {/* Clique simples aqui abre a ficha em OUTRA GUIA e o Pipeline fica
               intacto nesta. É assim que o consultor abre vários cards sem sair
               do quadro. Ctrl+clique e botão do meio abrem a guia em segundo
@@ -423,6 +438,7 @@ export const KanbanCard = memo(function KanbanCard({ lead, isDragging, lastDate,
 // colunas afetadas via isHovered.
 const KanbanColumn = memo(function KanbanColumn({
   name, color, special, columnLeads, note = null, isHovered, totalCount = null, showLate = true,
+  state = null, canMove = true,
   draggingLeadId, interactionIndex, hasMore = false, onLoadMore = null, loadingMore = false,
   onColumnDragOver, onColumnDragLeave, onDropLead,
   onDragStart, onDragEnd, onMoveRequest,
@@ -448,7 +464,14 @@ const KanbanColumn = memo(function KanbanColumn({
       return l.currentContractValue != null && Number.isFinite(v) ? sum + v : sum;
     }, 0)
     : 0;
-  const emptyText = isHovered
+  // `state`: a primeira leitura da coluna ainda não chegou ('loading') ou
+  // falhou ('error'). Nos dois casos a coluna não diz que está vazia nem mostra
+  // um total, porque não sabe.
+  const emptyText = state === 'loading'
+    ? 'Carregando…'
+    : state === 'error'
+      ? 'Não deu para carregar esta coluna.'
+      : isHovered
     ? 'Soltar aqui'
     : isWinCol
       ? 'Nenhuma venda aqui'
@@ -458,6 +481,7 @@ const KanbanColumn = memo(function KanbanColumn({
 
   return (
     <section
+      aria-labelledby={columnHeadingId(name)}
       onDragOver={(e) => {
         e.preventDefault();
         onColumnDragOver(name);
@@ -476,12 +500,15 @@ const KanbanColumn = memo(function KanbanColumn({
     >
       <span aria-hidden="true" className="absolute inset-x-3 top-0 h-[3px] rounded-b-[3px]" style={{ background: accent.border }} />
       <header className="flex shrink-0 items-center gap-2 px-3.5 pt-3.5 pb-2.5">
-        <h3 className="min-w-0 truncate text-[13.5px] font-semibold text-gray-900 dark:text-white" title={name}>
+        {/* tabIndex -1: o menu Mover leva o foco até aqui depois de mover. */}
+        <h3 id={columnHeadingId(name)} tabIndex={-1} className="min-w-0 truncate rounded-sm text-[13.5px] font-semibold text-gray-900 outline-none focus-visible:anel-foco dark:text-white" title={name}>
           {name}
         </h3>
-        <span className="shrink-0 rounded-[7px] border border-paper-200 bg-white px-1.5 text-[11.5px] font-bold leading-[18px] text-slate-500 tabular-nums dark:border-white/[0.08] dark:bg-neutral-900 dark:text-neutral-400">
-          {totalCount != null ? totalCount : columnLeads.length}
-        </span>
+        {!state && (
+          <span className="shrink-0 rounded-[7px] border border-paper-200 bg-white px-1.5 text-[11.5px] font-bold leading-[18px] text-slate-500 tabular-nums dark:border-white/[0.08] dark:bg-neutral-900 dark:text-neutral-400">
+            {totalCount != null ? totalCount : columnLeads.length}
+          </span>
+        )}
         {note && (
           <span className="min-w-0 truncate text-[11.5px] text-slate-500 dark:text-neutral-400" title={note}>
             {note}
@@ -496,15 +523,18 @@ const KanbanColumn = memo(function KanbanColumn({
         ) : null}
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] flex flex-col gap-2 pl-2.5 pr-1 pt-0.5 pb-3 custom-scrollbar">
+      {/* data-no-pan: o pan do quadro não começa na lista nem na barra de
+          rolagem dela. */}
+      <div data-no-pan="true" className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] flex flex-col gap-2 pl-2.5 pr-1 pt-0.5 pb-3 custom-scrollbar">
         {columnLeads.length === 0 ? (
           <div
             className={cn(
               // A altura do card, pra não haver salto ao soltar.
               'min-h-[116px] rounded-[11px] border-[1.5px] border-dashed grid place-items-center text-[12.5px] text-center px-3 transition-colors',
-              isHovered
+              !state && isHovered
                 ? 'border-brand-300 text-brand-600 dark:border-brand-500/40 dark:text-brand-300'
-                : 'border-slate-300 text-slate-500 dark:border-neutral-700 dark:text-neutral-400'
+                : 'border-slate-300 text-slate-500 dark:border-neutral-700 dark:text-neutral-400',
+              state === 'error' && 'border-amber-300 text-amber-800 dark:border-amber-500/40 dark:text-amber-300'
             )}
           >
             {emptyText}
@@ -516,7 +546,8 @@ const KanbanColumn = memo(function KanbanColumn({
                 key={lead.id}
                 lead={lead}
                 isDragging={draggingLeadId === lead.id}
-                lastDate={lastInteractionDateOf(lead, interactionIndex)}
+                lastMs={lastInteractionDateOf(lead, interactionIndex)?.getTime() ?? null}
+                canMove={canMove}
                 onDragStart={onDragStart}
                 onDragEnd={onDragEnd}
                 onMoveRequest={onMoveRequest}
@@ -525,6 +556,7 @@ const KanbanColumn = memo(function KanbanColumn({
             {localHasMore ? (
               <button
                 type="button"
+                data-no-pan="true"
                 onClick={() => setVisibleCount(v => v + KANBAN_PAGE_SIZE)}
                 className="mt-0.5 py-2 text-center text-[12px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition-colors"
               >
@@ -533,7 +565,10 @@ const KanbanColumn = memo(function KanbanColumn({
             ) : onLoadMore && hasMore ? (
               <button
                 type="button"
-                onClick={onLoadMore}
+                data-no-pan="true"
+                // A página nova já aparece: sem somar aqui, ela ficava atrás de
+                // um segundo "Carregar mais".
+                onClick={() => { setVisibleCount((v) => v + KANBAN_PAGE_SIZE); onLoadMore(); }}
                 disabled={loadingMore}
                 className="mt-0.5 py-2 text-center text-[12px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 disabled:opacity-50 transition-colors"
               >
@@ -578,6 +613,27 @@ function KanbanView({ leads, interactions, appUser, statuses, usersList, lossRea
   const [matriculaLead, setMatriculaLead] = useState(null);
   const [draggingLeadId, setDraggingLeadId] = useState(null);
   const [draggedOverColumn, setDraggedOverColumn] = useState(null);
+
+  // Permissões do quadro, as mesmas da ficha (LeadProfileView): mudar de fase
+  // ou de funil pede o login vinculado e ficha.mudarFase; a perda pede também
+  // lead.perda; abrir a venda pede contrato.editar. Sem mudar fase, o card não
+  // arrasta e não tem o Mover. Cada handler confere de novo.
+  const canMudarFase = canEditLead(appUser) && can(appUser, ACTIONS.FICHA_MUDAR_FASE);
+  const canPerda = canMudarFase && can(appUser, ACTIONS.LEAD_PERDA);
+  const canContrato = canMudarFase && can(appUser, ACTIONS.CONTRATO_EDITAR);
+  const negarAcesso = useCallback(() => toast.warning('Essa ação não está liberada para o seu acesso.'), [toast]);
+  // Ids dos leads com gravação no ar: soltar o mesmo card duas vezes, ou
+  // confirmar a perda duas vezes, antes da resposta, grava uma vez só.
+  const savingRef = useRef(new Set());
+  // O que o último movimento fez, para o leitor de tela (região viva, sempre
+  // montada). Só o primeiro nome e a etapa.
+  const [aviso, setAviso] = useState('');
+  const avisarMovido = useCallback((lead, destino) => {
+    const nome = String(lead?.name || '').trim().split(/\s+/)[0] || 'O lead';
+    setAviso(`${nome} foi para ${destino}.`);
+  }, []);
+  // Depois de mover pelo menu, o foco vai para o título da coluna de destino.
+  const moveFocusRef = useRef(null);
 
   const kanbanScrollRef = useRef(null);
   // Lados do quadro com colunas escondidas: neles as colunas esfumam em vez
@@ -646,7 +702,7 @@ const [isPanning, setIsPanning] = useState(false);
   );
   const {
     items: expiredDocs, hasMore: expiredHasMore, loadMore: expiredLoadMore, patchItem: expiredPatchLead,
-    error: expiredError,
+    error: expiredError, ready: expiredReady,
   } = usePagedLeads({
     db, path: LEADS_PATH, spec: expiredSpec, specKey: `vencidos:${isExpiredView ? '1' : '0'}:${monthKey || ''}`,
     enabled: !!db && isExpiredView,
@@ -677,7 +733,7 @@ const [isPanning, setIsPanning] = useState(false);
   const upgradeSpec = useMemo(() => (isUpgradeView ? upgradeClientsQuerySpec() : null), [isUpgradeView]);
   // normalizeLeadDoc: nextFollowUp/createdAt viram Date, senão todo card sai "sem agendamento".
   const {
-    items: upgradeDocs, reload: upgradeReload, patchItem: upgradePatchLead, error: upgradeError,
+    items: upgradeDocs, reload: upgradeReload, patchItem: upgradePatchLead, error: upgradeError, ready: upgradeReady,
   } = usePagedLeads({
     db, path: LEADS_PATH, spec: upgradeSpec, specKey: `upgrade:${isUpgradeView ? '1' : '0'}`,
     enabled: !!db && isUpgradeView, mapDoc: normalizeLeadDoc,
@@ -708,7 +764,7 @@ const [isPanning, setIsPanning] = useState(false);
   // Mesmo corte do Vencidos, fixado uma vez na montagem: os dois boards partem o
   // eixo no MESMO ponto, senão um cliente aparece nos dois ou some dos dois.
   const {
-    pages: renewalPages,
+    pages: renewalPages, failed: renewalFailedRaw,
     reload: renewalReload, patchLead: renewalPatchLead,
   } = useRenewalBoard({
     db, columns: renewalColumns, cutoffMs: expiredCutoffMs,
@@ -758,19 +814,21 @@ const [isPanning, setIsPanning] = useState(false);
   );
   const {
     items: lostDocs, loading: lostLoading, hasMore: lostHasMore,
-    loadMore: lostLoadMore, reload: lostReload,
+    loadMore: lostLoadMore, reload: lostReload, ready: lostReady, error: lostError,
   } = usePagedLeads({
     db, path: LEADS_PATH, spec: lostSpec, specKey: `perda:${lostFunnelId || ''}:${safraKey}`,
-    enabled: !!db && !!lostFunnelId,
+    // normalizeLeadDoc: as datas viram Date, como nos leads ativos.
+    enabled: !!db && !!lostFunnelId, mapDoc: normalizeLeadDoc,
   });
   // Refino client-side sobre a página carregada, espelhando filterKanbanLeads
   // para perdas: respFilter por consultantId; onlyOverdue exclui perdas (elas
   // não têm follow-up ativo), então a coluna fica vazia com o filtro ligado.
-  const lostLeads = useMemo(() => {
-    if (onlyOverdue) return [];
-    const base = lostDocs || [];
-    return respFilter.length === 0 ? base : base.filter(l => respFilter.includes(l.consultantId));
-  }, [lostDocs, respFilter, onlyOverdue]);
+  // A consulta compara funnelId ==, então o lead antigo sem funnelId não
+  // chega aqui; o filtro só garante a mesma regra das etapas.
+  const lostLeads = useMemo(
+    () => lostColumnLeads(lostDocs, { funnelId: lostFunnelId, defaultFunnelId, respFilter, onlyOverdue }),
+    [lostDocs, lostFunnelId, defaultFunnelId, respFilter, onlyOverdue]
+  );
 
   // Coluna Venda: matrículas fechadas no MÊS CORRENTE, com fonte própria.
   // Pós-flip o prop `leads` é só o balde 'ativo', então o card sumia no instante
@@ -791,21 +849,21 @@ const [isPanning, setIsPanning] = useState(false);
     [boardSafra, lostFunnelId, month]
   );
   const {
-    items: wonDocs, loading: wonLoading, reload: wonReload,
+    items: wonDocs, loading: wonLoading, reload: wonReload, ready: wonReady, error: wonError,
   } = usePagedLeads({
     db, path: LEADS_PATH, spec: wonSpec,
     specKey: boardSafra ? `venda-safra:${lostFunnelId || ''}:${safraKey}` : `venda:${monthYear}-${monthIndex}`,
-    enabled: !!db,
+    enabled: !!db, mapDoc: normalizeLeadDoc,
   });
   // A query do mês corrente não escopa por funil (evita índice novo) — o
   // refino acontece aqui, sobre o MÊS INTEIRO, então a contagem da coluna é
-  // exata. Na safra, quem a importação de clientes criou fica de fora, como
-  // nos painéis: a data de cadastro dele é a da planilha.
-  const wonLeads = useMemo(() => {
-    if (onlyOverdue) return [];
-    const base = (wonDocs || []).filter(l => (!lostFunnelId || l.funnelId === lostFunnelId) && !(boardSafra && isImportCreatedLead(l)));
-    return respFilter.length === 0 ? base : base.filter(l => respFilter.includes(l.consultantId));
-  }, [wonDocs, respFilter, onlyOverdue, lostFunnelId, boardSafra]);
+  // exata, e o lead sem funnelId conta no funil padrão. Quem a importação de
+  // clientes criou ou promoveu fica de fora, com ou sem mês, como nos painéis.
+  // Na safra a consulta compara funnelId ==, e o lead sem funnelId não chega.
+  const wonLeads = useMemo(
+    () => wonColumnLeads(wonDocs, { funnelId: lostFunnelId, defaultFunnelId, respFilter, onlyOverdue }),
+    [wonDocs, respFilter, onlyOverdue, lostFunnelId, defaultFunnelId]
+  );
 
   // Lookup dos leads ARRASTÁVEIS por id: ativos (prop) + as páginas das colunas
   // terminais (Perda e Venda). Pós-flip o prop é só 'ativo', então sem incluir
@@ -883,7 +941,9 @@ const [isPanning, setIsPanning] = useState(false);
   //     do orderBy. É AUTO-DETECTÁVEL: se este total do servidor (que conta tudo)
   //     passar do total de cards carregáveis, é esse caso — aí rodar backfill de
   //     createdAt. Empiricamente 0 nos funis testados.
-  const perdaHeaderCount = (respFilter.length === 0 && !onlyOverdue)
+  // Nos funis de clientes a Perda não é do bucket 'perda' (é quem recusou), e a
+  // contagem do servidor daria 0 com cards na coluna: lá vale o tamanho da lista.
+  const perdaHeaderCount = (respFilter.length === 0 && !onlyOverdue && !isClientFunnelView)
     ? (boardSafra ? safraLostCount : funnelBucketCounts[LIFECYCLE_BUCKETS.PERDA])
     : undefined;
 
@@ -922,12 +982,20 @@ const [isPanning, setIsPanning] = useState(false);
     return n;
   }, [isRenewalView, renewalSplit]);
 
+  // Etapas de cada funil de leads, para a barrinha do menu de funis, e o
+  // número dele: o que o quadro mostra (sem cliente e com o status de uma etapa
+  // do funil), com a safra quando há mês escolhido.
+  const partsByFunnel = useMemo(() => {
+    const map = new Map();
+    (funnels || []).filter((f) => !isClientFunnel(f)).forEach((f) => {
+      map.set(f.id, funnelBoardParts(leads, statuses, { funnelId: f.id, defaultFunnelId, safra }));
+    });
+    return map;
+  }, [funnels, leads, statuses, defaultFunnelId, safra]);
+
   const funnelCounts = useMemo(() => {
     const map = new Map();
-    (funnels || []).forEach(f => {
-      map.set(f.id, (leads || []).filter(l => isItemInFunnel(l, f.id, defaultFunnelId)
-        && (!safra || createdInWindow(l, safra.startMs, safra.endMs))).length);
-    });
+    partsByFunnel.forEach((parts, id) => map.set(id, parts.reduce((sum, p) => sum + p.count, 0)));
     // Funil de SISTEMA projeta clientes: ninguém tem funnelId apontando para
     // ele, e o prop `leads` só traz o balde 'ativo' desde o flip da PR G. Contar
     // por funnelId dava ZERO num board cheio — era o bug. Cada um tem a fonte
@@ -939,25 +1007,7 @@ const [isPanning, setIsPanning] = useState(false);
     if (renewalFunnel) map.set(renewalFunnel.id, renewalTotal);
     if (upgradeFunnel) map.set(upgradeFunnel.id, upgradeCount);
     return map;
-  }, [funnels, leads, defaultFunnelId, safra, expiredFunnel, expiredCount, renewalFunnel, renewalTotal, upgradeFunnel, upgradeCount]);
-
-  // Etapas de cada funil de leads, para a barrinha do menu de funis. Mesma base
-  // do número de cada funil: todos os leads em aberto dele, com a safra quando
-  // há mês escolhido.
-  const partsByFunnel = useMemo(() => {
-    const map = new Map();
-    (funnels || []).filter((f) => !isClientFunnel(f)).forEach((f) => {
-      const counts = new Map();
-      (leads || []).forEach((l) => {
-        if (!isItemInFunnel(l, f.id, defaultFunnelId)) return;
-        if (safra && !createdInWindow(l, safra.startMs, safra.endMs)) return;
-        counts.set(l.status, (counts.get(l.status) || 0) + 1);
-      });
-      const stages = (statuses || []).filter((st) => isItemInFunnel(st, f.id, defaultFunnelId));
-      map.set(f.id, stageParts(stages, (name) => counts.get(name)));
-    });
-    return map;
-  }, [funnels, leads, statuses, defaultFunnelId, safra]);
+  }, [partsByFunnel, expiredFunnel, expiredCount, renewalFunnel, renewalTotal, upgradeFunnel, upgradeCount]);
 
   const stopKanbanPan = () => {
   dragScrollRef.current.isDown = false;
@@ -967,8 +1017,9 @@ const [isPanning, setIsPanning] = useState(false);
 const handleKanbanMouseDown = (e) => {
   if (e.button !== 0) return;
 
-  // Não iniciar pan se clicou em card draggable
-  if (e.target.closest('[data-no-pan="true"]')) return;
+  // Não iniciar pan em card, botão, link nem na lista de uma coluna (a barra
+  // de rolagem dela).
+  if (e.target.closest('[data-no-pan="true"], button, a')) return;
 
   const container = kanbanScrollRef.current;
   if (!container) return;
@@ -997,18 +1048,39 @@ const handleKanbanMouseMove = (e) => {
   // ── Lógica core de movimentação, compartilhada entre o drag (desktop)
   //    e o menu "Mover" (toque/teclado). ──────────────────────────────
 
+  // Relê o lead antes de gravar a troca de etapa ou a perda: o card é uma foto,
+  // e outra aba pode ter matriculado o lead ou mudado a etapa dele. Devolve o
+  // lead relido, ou null depois de avisar.
+  // shortcut: a leitura vem antes do lote, não numa transação; uma gravação
+  // entre a leitura e o lote ainda passa. Se isso acontecer, ler e gravar
+  // numa runTransaction.
+  const rereadLead = useCallback(async (card) => {
+    const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, card.id));
+    const fresh = snap.exists() ? normalizeLeadDoc(snap) : null;
+    if (leadChangedOnServer(card, fresh)) {
+      toast.warning('Esse lead mudou em outra aba. Confira o quadro.');
+      return null;
+    }
+    return fresh;
+  }, [db, toast]);
+
   // Move para uma etapa normal (não Venda/Perda). Mover só muda a FASE:
   // não inventa agendamento (ver P4). O que pode e o que gravar é regra de
   // src/lib/stageMove.js (a MESMA da ficha): cliente não volta a ser lead —
   // o card da coluna Venda do mês é arrastável, e antes isso "desfazia" a
   // conversão de um cliente com contrato.
-  const applyMoveToStage = useCallback(async (lead, newStatus) => {
-    const plan = planStageMove(lead, newStatus, { funnelId: lead.funnelId ? null : selectedFunnelId });
-    if (!plan.ok) {
-      toast.warning(stageMoveBlockMessage(lead, plan.reason));
-      return;
-    }
+  const applyMoveToStage = useCallback(async (card, newStatus) => {
+    if (!canMudarFase) { negarAcesso(); return; }
+    if (savingRef.current.has(card.id)) return;
+    savingRef.current.add(card.id);
     try {
+      const lead = await rereadLead(card);
+      if (!lead) return;
+      const plan = planStageMove(lead, newStatus, { funnelId: lead.funnelId ? null : selectedFunnelId });
+      if (!plan.ok) {
+        toast.warning(stageMoveBlockMessage(lead, plan.reason));
+        return;
+      }
       // Etapa customizada com nome de matrícula ("Matriculado", "Convertido"...)
       // conta como conversão nas métricas — então precisa do carimbo de data.
       // Sem ele, a matrícula caía no mês do CADASTRO do lead, não no do
@@ -1032,16 +1104,22 @@ const handleKanbanMouseMove = (e) => {
       // Saiu da Perda: refaz query+contagem. Pelo ref, porque a gravação acima pode terminar depois
       // de o quadro ter trocado de mês ou de funil (internet fora), e aí vale a consulta de agora.
       if (lead.status === 'Perda') reloadsRef.current.refreshLost();
+      avisarMovido(lead, newStatus);
     } catch (err) {
       console.error("Erro Kanban:", err);
       toast.error('Não foi possível mover o lead. Tente novamente.');
+    } finally {
+      savingRef.current.delete(card.id);
     }
-  }, [db, appUser, selectedFunnelId, toast, reloadsRef]);
+  }, [db, appUser, selectedFunnelId, toast, reloadsRef, canMudarFase, negarAcesso, rereadLead, avisarMovido]);
 
   // A Venda no Kanban agora abre o ContractModal (plano/valor/vigência) em vez
   // de gravar direto — mesmo fluxo da ficha. A escrita do contrato + resumo do
   // lead + timeline acontece dentro do modal (lib/contracts.js).
-  const openMatricula = useCallback((lead) => setMatriculaLead(lead), []);
+  const openMatricula = useCallback((lead) => {
+    if (!canContrato) { negarAcesso(); return; }
+    setMatriculaLead(lead);
+  }, [canContrato, negarAcesso]);
 
   // ── Desfechos do card projetado de Renovações, num lugar só ──────────
   // O arrasto e o menu "Mover" chamam os MESMOS dois helpers. Estavam escritos
@@ -1067,10 +1145,7 @@ const handleKanbanMouseMove = (e) => {
   // gravava sem checar nada. As rules deixam qualquer membro do tenant
   // atualizar qualquer lead, então canEditLead é a única política que existe.
   const moveExpiredToStage = useCallback((lead, statusName) => {
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para mover este lead.');
-      return;
-    }
+    if (!canMudarFase) { negarAcesso(); return; }
     const etapa = (statuses || []).find(
       st => st.funnelId === expiredFunnel?.id && st.name === statusName
     );
@@ -1079,38 +1154,34 @@ const handleKanbanMouseMove = (e) => {
     // card sumiria das etapas na próxima renderização. Data e motivo saem junto.
     const patch = { reactivationStageId: etapa.id, ...renewalUndoDecline() };
     updateDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id), patch)
-      .then(() => expiredPatchLead(lead.id, patch))
+      .then(() => { expiredPatchLead(lead.id, patch); avisarMovido(lead, statusName); })
       .catch(err => {
         console.error('Erro ao mover card do funil de vencidos', err);
         toast.error('Não foi possível mover o card.');
       });
-  }, [appUser, db, toast, statuses, expiredFunnel, expiredPatchLead]);
+  }, [db, toast, statuses, expiredFunnel, expiredPatchLead, canMudarFase, negarAcesso, avisarMovido]);
 
   const declineExpired = useCallback((lead) => {
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para alterar este lead.');
-      return;
-    }
+    if (!canPerda) { negarAcesso(); return; }
+    // Já recusado: recusar de novo não regrava a data da recusa.
+    if (lead.renewalDeclined) return;
     // Quando e por quê, como na Meta Diária. Nem o arrasto nem o menu Mover
     // perguntam o motivo, então vai 'Outro'.
     const patch = { ...renewalDeclineStamp(), reactivationStageId: null };
     updateDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id), patch)
-      .then(() => expiredPatchLead(lead.id, patch))
+      .then(() => { expiredPatchLead(lead.id, patch); avisarMovido(lead, 'Perda'); })
       .catch(err => {
         console.error('Erro ao marcar recusa no funil de vencidos', err);
         toast.error('Não foi possível mover o card.');
       });
-  }, [appUser, db, toast, expiredPatchLead]);
+  }, [db, toast, expiredPatchLead, canPerda, negarAcesso, avisarMovido]);
 
   // ── Desfechos do card projetado do funil UPGRADE ────────────────────────
   // Arrasto e menu "Mover" passam por aqui. A etapa mora em upgradeStageId; o
   // status real continua 'Venda' (regra em lib/stageMove.js). Cada movimento
   // deixa evento na linha do tempo, por isso logInteraction e não updateDoc.
   const moveUpgradeToStage = useCallback((lead, statusName) => {
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para mover este lead.');
-      return;
-    }
+    if (!canMudarFase) { negarAcesso(); return; }
     const etapa = (statuses || []).find(
       (st) => st.funnelId === upgradeFunnel?.id && st.name === statusName
     );
@@ -1118,20 +1189,17 @@ const handleKanbanMouseMove = (e) => {
     if (!plan.ok) { toast.warning(stageMoveBlockMessage(lead, plan.reason)); return; }
     const patch = plan.entering ? { ...plan.patch, upgradeEnteredAt: serverTimestamp() } : plan.patch;
     logInteraction(db, lead, appUser, { text: plan.interactionText, type: 'status_change' }, patch)
-      .then(() => upgradePatchLead(lead.id, plan.patch))
+      .then(() => { upgradePatchLead(lead.id, plan.patch); avisarMovido(lead, statusName); })
       .catch((err) => {
         console.error('Erro ao mover card do funil Upgrade', err);
         toast.error('Não foi possível mover o card.');
       });
-  }, [appUser, db, toast, statuses, upgradeFunnel, upgradePatchLead]);
+  }, [appUser, db, toast, statuses, upgradeFunnel, upgradePatchLead, canMudarFase, negarAcesso, avisarMovido]);
 
   // "Não quis o upgrade": sai do funil e mais nada — a pessoa segue cliente.
   // Recarrega o board porque o card precisa sumir de verdade.
   const declineUpgrade = useCallback(async (lead, reason) => {
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para alterar este lead.');
-      return;
-    }
+    if (!canPerda) { negarAcesso(); return; }
     const plan = planUpgradeDecline(lead, reason);
     try {
       await logInteraction(
@@ -1146,16 +1214,15 @@ const handleKanbanMouseMove = (e) => {
       console.error('Erro ao registrar recusa de upgrade', err);
       toast.error('Não foi possível registrar a recusa.');
     }
-  }, [appUser, db, toast, reloadsRef]);
+  }, [appUser, db, toast, reloadsRef, canPerda, negarAcesso]);
 
   // "Não vai renovar": a MESMA flag que a Meta Diária usa. A pessoa NÃO vira
   // lead perdido — segue cliente, com ficha e contratos, e continua na aba
   // Clientes. Perda de venda != perda de funil.
   const declineRenewal = useCallback((lead) => {
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para alterar este lead.');
-      return;
-    }
+    if (!canPerda) { negarAcesso(); return; }
+    // Já recusado: recusar de novo não regrava a data da recusa.
+    if (lead.renewalDeclined) return;
     // Marca o marco atual como tratado junto: sem isso o cliente continuaria
     // sendo cobrado hoje na Meta, no mesmo marco que ele acabou de recusar.
     // O MESMO objeto vai para o banco e para a cópia local — só assim o card já
@@ -1165,37 +1232,31 @@ const handleKanbanMouseMove = (e) => {
     updateDoc(
       doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id),
       patch
-    ).then(() => renewalPatchLead(lead.id, patch)).catch(err => {
+    ).then(() => { renewalPatchLead(lead.id, patch); avisarMovido(lead, 'Perda'); }).catch(err => {
       console.error('Erro ao marcar recusa de renovação', err);
       toast.error('Não foi possível marcar a recusa.');
     });
-  }, [appUser, db, toast, renewalPatchLead]);
+  }, [db, toast, renewalPatchLead, canPerda, negarAcesso, avisarMovido]);
 
   // Desfazer a recusa (sair da Perda de volta para um marco). NÃO tira o marco
   // de renewalHandledCheckpoints de propósito: o consultor conversou com o
   // cliente naquele marco, e quem pega ele de novo é o marco seguinte.
   const undoRenewalDecline = useCallback((lead) => {
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para mover este lead.');
-      return;
-    }
+    if (!canMudarFase) { negarAcesso(); return; }
     const patch = renewalUndoDecline();
     updateDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id), patch)
       .then(() => renewalPatchLead(lead.id, patch)).catch(err => {
         console.error('Erro ao desfazer a recusa de renovação', err);
         toast.error('Não foi possível mover o card.');
       });
-  }, [appUser, db, toast, renewalPatchLead]);
+  }, [db, toast, renewalPatchLead, canMudarFase, negarAcesso]);
 
   // Despacha um destino (etapa / Venda / Perda) com checagem de permissão.
   // Usada pelo menu "Mover" — funciona em toque, mouse e teclado, sem
   // depender do drag-and-drop nativo (que não dispara em telas de toque).
   const moveLeadToStatus = (lead, statusName) => {
     if (!lead || lead.status === statusName) return;
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para mover este lead.');
-      return;
-    }
+    if (!canMudarFase) { negarAcesso(); return; }
     // BIFURCAÇÃO do card projetado do funil Renovações. applyMoveToStage grava
     // `status` no documento, e o status real de um cliente é 'Venda' — gravar o
     // nome da coluna ali corromperia o estado de cliente e a aba Clientes.
@@ -1222,12 +1283,12 @@ const handleKanbanMouseMove = (e) => {
     // funil, etapa grava upgradeStageId.
     if (lead._upgradeCard) {
       if (statusName === 'Venda') return openMatricula(lead);
-      if (statusName === 'Perda') { setLossModalLeadId(lead.id); return; }
+      if (statusName === 'Perda') { if (!canPerda) { negarAcesso(); return; } setLossModalLeadId(lead.id); return; }
       return moveUpgradeToStage(lead, statusName);
     }
     if (statusName === 'Venda') return openMatricula(lead);
     if (statusName === 'Perda') {
-      if (!can(appUser, ACTIONS.LEAD_PERDA)) { toast.warning('Essa ação não está liberada para o seu acesso.'); return; }
+      if (!canPerda) { negarAcesso(); return; }
       // Cliente não vira lead perdido (src/lib/stageMove.js). O card cru da
       // coluna Venda do mês chega aqui sem flag de projeção — inclusive cliente
       // que está no funil Upgrade: recusar o upgrade é gesto da aba Upgrade
@@ -1249,10 +1310,7 @@ const handleKanbanMouseMove = (e) => {
     const leadId = e.dataTransfer.getData('leadId');
     const lead = leadId && draggableById.get(leadId);
     if (!lead || lead.status === newStatus) return;
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para mover este lead.');
-      return;
-    }
+    if (!canMudarFase) { negarAcesso(); return; }
     // FUNIL RENOVAÇÕES: as colunas são faixas de tempo, não etapas de conversa.
     // Mover à mão mentiria na tela — o card voltaria para a coluna do relógio na
     // próxima carga. A única volta permitida é sair da Perda (desfazer a recusa).
@@ -1272,19 +1330,16 @@ const handleKanbanMouseMove = (e) => {
     if (lead._expiredCard) return moveExpiredToStage(lead, newStatus);
     if (lead._upgradeCard) return moveUpgradeToStage(lead, newStatus);
     applyMoveToStage(lead, newStatus);
-  }, [draggableById, appUser, toast, applyMoveToStage, undoRenewalDecline, moveExpiredToStage, moveUpgradeToStage]);
+  }, [draggableById, toast, applyMoveToStage, undoRenewalDecline, moveExpiredToStage, moveUpgradeToStage, canMudarFase, negarAcesso]);
 
   const handleWinDrop = useCallback((e) => {
     e.preventDefault();
     const leadId = e.dataTransfer.getData('leadId');
     const lead = leadId && draggableById.get(leadId);
     if (!lead || lead.status === 'Venda') return;
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para alterar este lead.');
-      return;
-    }
+    if (!canMudarFase) { negarAcesso(); return; }
     openMatricula(lead);
-  }, [draggableById, appUser, toast, openMatricula]);
+  }, [draggableById, openMatricula, canMudarFase, negarAcesso]);
 
   const handleLossDrop = useCallback((e) => {
     e.preventDefault();
@@ -1305,18 +1360,12 @@ const handleKanbanMouseMove = (e) => {
     // Clientes. O que muda é só a flag que já existe e que a Meta também usa.
     if (alvo?._expiredCard) return declineExpired(alvo);
     if (!alvo || alvo.status === 'Perda') return;
-    if (!canEditLead(appUser)) {
-      toast.warning('Você não tem permissão para alterar este lead.');
-      return;
-    }
+    // Marcar perda pede mudar fase e a permissão dela (perfis de acesso, spec
+    // 2026-12-01), também a recusa do upgrade, antes de abrir o motivo.
+    if (!canPerda) { negarAcesso(); return; }
     // Funil UPGRADE: a Perda do card projetado é "não quis o upgrade" — abre o
     // modal de motivo e confirmKanbanLoss chama declineUpgrade.
     if (alvo._upgradeCard) { setLossModalLeadId(alvo.id); return; }
-    // Marcar perda pede a permissão dela (perfis de acesso, spec 2026-12-01).
-    if (!can(appUser, ACTIONS.LEAD_PERDA)) {
-      toast.warning('Essa ação não está liberada para o seu acesso.');
-      return;
-    }
     // Cliente não vira lead perdido (src/lib/stageMove.js). O card cru da
     // coluna Venda do mês é arrastável e chega aqui sem flag de projeção —
     // inclusive cliente que está no funil Upgrade: recusar o upgrade é gesto
@@ -1327,23 +1376,44 @@ const handleKanbanMouseMove = (e) => {
       return;
     }
     setLossModalLeadId(alvo.id);
-  }, [draggableById, appUser, toast, declineRenewal, declineExpired]);
+  }, [draggableById, toast, declineRenewal, declineExpired, canPerda, negarAcesso]);
 
   const confirmKanbanLoss = async (reason) => {
     if (!lossModalLeadId) return;
+    if (!canPerda) { setLossModalLeadId(null); negarAcesso(); return; }
     // draggableById e não `leads`: o card projetado do Upgrade e o doc cru da
     // coluna Venda do mês não estão no prop de leads ativos.
-    const lead = draggableById.get(lossModalLeadId);
-    if (!lead) return;
-    const loss = planLoss(lead);
-    if (!loss.ok) { setLossModalLeadId(null); toast.warning(stageMoveBlockMessage(lead, loss.reason)); return; }
+    const card = draggableById.get(lossModalLeadId);
+    if (!card || savingRef.current.has(card.id)) return;
+    savingRef.current.add(card.id);
+    try {
+      await gravarPerda(card, reason);
+    } finally {
+      savingRef.current.delete(card.id);
+    }
+  };
+
+  const gravarPerda = async (card, reason) => {
     // Cliente no funil Upgrade: a Perda é "não quis o upgrade". Só pelo card
     // projetado da aba Upgrade — o doc cru da coluna Venda é barrado antes.
-    if (lead._upgradeCard) {
+    if (card._upgradeCard) {
+      const upLoss = planLoss(card);
       setLossModalLeadId(null);
-      await declineUpgrade(lead, reason);
+      if (!upLoss.ok) { toast.warning(stageMoveBlockMessage(card, upLoss.reason)); return; }
+      await declineUpgrade(card, reason);
       return;
     }
+    let lead;
+    try {
+      lead = await rereadLead(card);
+    } catch (err) {
+      console.error(err);
+      toast.error('Não foi possível registrar a perda. Tente novamente.');
+      return;
+    }
+    if (!lead) { setLossModalLeadId(null); return; }
+    const loss = planLoss(lead);
+    if (!loss.ok) { setLossModalLeadId(null); toast.warning(stageMoveBlockMessage(lead, loss.reason)); return; }
     if (loss.kind === 'upgrade') {
       setLossModalLeadId(null);
       toast.warning(stageMoveBlockMessage(lead, STAGE_MOVE_BLOCK.CLIENTE_NAO_VIRA_PERDA));
@@ -1374,6 +1444,7 @@ const handleKanbanMouseMove = (e) => {
       // conversão histórica de aula a desfazer.
 
       setLossModalLeadId(null);
+      avisarMovido(lead, 'Perda');
       // A coluna Perda não é ao vivo: refaz fetch+contagem, pelo ref (a consulta de agora, se o
       // quadro mudou de mês ou de funil enquanto a gravação esperava a internet).
       reloadsRef.current.refreshLost();
@@ -1513,6 +1584,31 @@ const handleKanbanMouseMove = (e) => {
       : isUpgradeView ? EXIT_LABELS.upgrade
         : EXIT_LABELS.lead;
 
+  // Estado das colunas que dependem de uma leitura própria (ver KanbanColumn):
+  // sem nada na lista, a primeira leitura no ar é 'loading' e a que falhou é
+  // 'error'. Com cards na tela, a coluna segue com eles.
+  const pagedState = (ready, error, items) => {
+    if ((items || []).length > 0) return null;
+    if (error) return 'error';
+    return ready ? null : 'loading';
+  };
+  const renewalFailed = renewalFailedRaw || {};
+  const renewalColState = (col) => (renewalPages[col.days] ? null : renewalFailed[col.days] ? 'error' : 'loading');
+  const stageColumnState = (col) => {
+    if (isRenewalView) return renewalColState(col);
+    if (isExpiredView) return pagedState(expiredReady, expiredError, expiredDocs);
+    if (isUpgradeView) return pagedState(upgradeReady, upgradeError, upgradeDocs);
+    return null;
+  };
+  const perdaState = isRenewalView
+    ? (renewalSplit.declined.length > 0 ? null
+      : renewalColumns.some((c) => renewalFailed[c.days]) ? 'error'
+        : renewalColumns.some((c) => !renewalPages[c.days]) ? 'loading' : null)
+    : isExpiredView ? pagedState(expiredReady, expiredError, expiredDocs)
+      : isUpgradeView || onlyOverdue ? null
+        : pagedState(lostReady, lostError, lostDocs);
+  const vendaState = onlyOverdue ? null : pagedState(wonReady, wonError, wonDocs);
+
   // Trocar de funil guarda a escolha no navegador (é ela que vale quando o
   // link não traz funil) e escreve no endereço.
   const pickFunnel = (id) => { rememberFunnel(id); setParams({ funnel: id }); };
@@ -1633,6 +1729,8 @@ const handleKanbanMouseMove = (e) => {
                 // faixa inteira e o KanbanColumn revela de 10 em 10.
                 // Card do Renovações não tem "Atrasado": o relógio dele é o vencimento.
                 showLate={!isRenewalView}
+                state={stageColumnState(column)}
+                canMove={canMudarFase}
                 hasMore={isExpiredView && column.isEntry ? expiredHasMore : false}
                 onLoadMore={isExpiredView && column.isEntry ? expiredLoadMore : null}
                 isHovered={draggedOverColumn === column.name}
@@ -1647,11 +1745,15 @@ const handleKanbanMouseMove = (e) => {
               />
             ))}
 
+            {/* A key leva o funil e o mês: trocar um dos dois volta o "Carregar
+                mais" local da coluna ao começo. */}
             <KanbanColumn
-              key="__venda"
+              key={`__venda:${lostFunnelId || ''}:${safraKey}`}
               name="Venda"
               color="green"
               special="win"
+              state={vendaState}
+              canMove={canMudarFase}
               columnLeads={wonLeads}
               loadingMore={wonLoading}
               // Na safra o quadro inteiro já é do mês escolhido. Sem ela, a
@@ -1669,10 +1771,12 @@ const handleKanbanMouseMove = (e) => {
             />
 
             <KanbanColumn
-              key="__perda"
+              key={`__perda:${lostFunnelId || ''}:${safraKey}`}
               name="Perda"
               color="gray"
               special="loss"
+              state={perdaState}
+              canMove={canMudarFase}
               columnLeads={
                 isRenewalView ? renewalSplit.declined
                   : isExpiredView ? expiredSplit.declined
@@ -1768,43 +1872,63 @@ const handleKanbanMouseMove = (e) => {
         />
       )}
 
-      {moveLead && (
-        <MoveLeadModal
-          lead={moveLead}
-          columns={pipelineColumns}
-          onMove={(statusName) => { moveLeadToStatus(moveLead, statusName); setMoveLead(null); }}
-          onClose={() => setMoveLead(null)}
-        />
-      )}
+      <MoveLeadModal
+        lead={moveLead}
+        columns={pipelineColumns}
+        exitLabels={exitLabels}
+        onMove={(statusName) => {
+          // Venda e a Perda com motivo abrem outra janela, que fica com o foco.
+          const abreJanela = (statusName === 'Venda' && canContrato)
+            || (statusName === 'Perda' && canPerda && !moveLead._renewalCard && !moveLead._expiredCard);
+          moveFocusRef.current = { destino: abreJanela ? null : statusName };
+          moveLeadToStatus(moveLead, statusName);
+          setMoveLead(null);
+        }}
+        onClose={() => setMoveLead(null)}
+        onCloseAutoFocus={(e) => {
+          // Depois de mover, o foco vai ao título da coluna de destino (o card
+          // pode ainda não ter chegado nela, e o botão Mover do card de antes
+          // pode ter saído da tela). Venda e Perda que abrem outra janela
+          // ficam com o foco dela.
+          const escolha = moveFocusRef.current;
+          moveFocusRef.current = null;
+          if (!escolha) return; // cancelou: o foco volta ao botão Mover
+          e.preventDefault();
+          if (escolha.destino) document.getElementById(columnHeadingId(escolha.destino))?.focus();
+        }}
+      />
+
+      {/* Região viva, sempre montada: diz ao leitor de tela o que o último
+          movimento fez. */}
+      <p role="status" className="sr-only">{aviso}</p>
     </>
   );
 }
 
-// Seletor de etapa para mover um lead sem arrastar (toque/teclado).
-// Lista as etapas do funil + Venda + Perda, exceto a fase atual.
-function MoveLeadModal({ lead, columns, onMove, onClose }) {
-  const targets = [
+// Seletor de etapa para mover um lead sem arrastar (toque/teclado). Lista as
+// etapas do funil, Venda e Perda, menos a fase atual. É o Dialog do shadcn:
+// título, Esc, foco preso dentro e devolvido ao botão Mover ao cancelar.
+function MoveLeadModal({ lead, columns, exitLabels, onMove, onClose, onCloseAutoFocus }) {
+  const targets = lead ? [
     ...(columns || []).map(c => ({ name: c.name, color: c.color, kind: 'stage' })),
-    { name: 'Venda', color: 'green', kind: 'win' },
-    { name: 'Perda', color: 'gray', kind: 'loss' }
-  ].filter(t => t.name !== lead.status);
+    { name: 'Venda', color: 'green', kind: 'win', note: exitLabels?.moveWin },
+    { name: 'Perda', color: 'gray', kind: 'loss', note: exitLabels?.moveLoss }
+  ].filter(t => t.name !== lead.status) : [];
 
   return (
-    <div
-      className="fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[200] p-0 sm:p-4 animate-fade-in"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[80vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open={Boolean(lead)} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        className="z-[210] gap-0 p-0 sm:max-w-sm max-h-[80vh] flex flex-col overflow-hidden rounded-2xl"
+        overlayClassName="z-[210]"
+        onCloseAutoFocus={onCloseAutoFocus}
       >
-        <div className="px-5 py-4 border-b border-gray-100 dark:border-neutral-800">
-          <h3 className="text-[15px] font-semibold text-gray-900 dark:text-white">Mover lead</h3>
-          <p className="text-[12px] text-gray-500 dark:text-neutral-400 truncate mt-0.5">
-            <span className="font-medium text-gray-700 dark:text-neutral-200">{lead.name}</span> · de <span className="font-medium">{lead.status}</span>
-          </p>
+        <div className="px-5 py-4 pr-12 border-b border-border">
+          <DialogTitle className="text-[15px] font-semibold text-foreground">Mover lead</DialogTitle>
+          <DialogDescription className="text-[12px] text-muted-foreground truncate mt-0.5">
+            <span className="font-medium text-foreground">{lead?.name}</span> · de <span className="font-medium">{lead?.status}</span>
+          </DialogDescription>
         </div>
-        <div className="p-2 overflow-y-auto custom-scrollbar">
+        <div className="p-2 overflow-y-auto custom-scrollbar flex flex-col">
           {targets.map((t) => {
             const accent = getKanbanColumnAccent(t.color);
             return (
@@ -1812,32 +1936,27 @@ function MoveLeadModal({ lead, columns, onMove, onClose }) {
                 key={t.name}
                 type="button"
                 onClick={() => onMove(t.name)}
-                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left hover:bg-gray-50 dark:hover:bg-neutral-800 transition"
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left outline-none hover:bg-muted focus-visible:anel-foco transition-colors"
               >
                 {t.kind === 'win' ? (
-                  <span className="w-6 h-6 rounded-md grid place-items-center bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 shrink-0"><TrendingUp className="w-3.5 h-3.5" /></span>
+                  <span className="size-6 rounded-md grid place-items-center bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 shrink-0"><TrendingUp className="size-3.5" aria-hidden="true" /></span>
                 ) : t.kind === 'loss' ? (
-                  <span className="w-6 h-6 rounded-md grid place-items-center bg-gray-100 text-gray-500 dark:bg-neutral-800 dark:text-neutral-400 shrink-0"><Ban className="w-3.5 h-3.5" /></span>
+                  <span className="size-6 rounded-md grid place-items-center bg-gray-100 text-gray-600 dark:bg-neutral-800 dark:text-neutral-400 shrink-0"><Ban className="size-3.5" aria-hidden="true" /></span>
                 ) : (
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${accent.dot}`} />
+                  <span aria-hidden="true" className={`size-2.5 rounded-full shrink-0 ${accent.dot}`} />
                 )}
-                <span className="text-[13.5px] font-medium text-gray-900 dark:text-white truncate">{t.name}</span>
-                {t.kind === 'win' && <span className="ml-auto text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">matrícula</span>}
+                <span className="text-[13.5px] font-medium text-foreground truncate">{t.name}</span>
+                {t.note && (
+                  <span className={cn('ml-auto shrink-0 text-[11px] font-semibold', t.kind === 'win' ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>
+                    {t.note}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-        <div className="px-3 py-3 border-t border-gray-100 dark:border-neutral-800">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full py-2.5 rounded-xl text-[13px] font-semibold text-gray-600 dark:text-neutral-300 bg-gray-100 dark:bg-neutral-800 hover:bg-gray-200 dark:hover:bg-neutral-700 transition"
-          >
-            Cancelar
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 export { KanbanView };
