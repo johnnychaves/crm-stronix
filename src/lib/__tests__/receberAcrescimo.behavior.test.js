@@ -11,6 +11,7 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => ({})), desfazerRecebimento: vi.fn(async () => {}) }));
+vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
 const { receberTitulos } = await import('../financeiro/titulosWrites.js');
 const { ReceberTitulosModal } = await import('../../modals/ReceberTitulosModal.jsx');
 const { VerRecebimentoModal } = await import('../../modals/VerRecebimentoModal.jsx');

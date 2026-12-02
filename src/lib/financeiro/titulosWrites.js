@@ -7,7 +7,8 @@
 // exemplo). As chaves gravadas são as que a regra de stronix_titulos aceita
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
 import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
-import { appId, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
+import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
+import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ACTIONS, can } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
@@ -45,6 +46,15 @@ export const cancelamentoDoTitulo = ({ motivo, appUser }) => ({
   cancelamento: { motivo, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: serverTimestamp() },
 });
 
+// O cancelamento do comprovante (Financeiro C, PR 2), junto com o Desfazer
+// recebimento, que é só do gestor. A regra de stronix_comprovantes aceita só
+// estas duas chaves, de valido para cancelado.
+const comprovanteRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', COMPROVANTES_PATH, id);
+const cancelamentoDoComprovante = ({ motivo, appUser }) => ({
+  status: 'cancelado',
+  cancelamento: { motivo: String(motivo ?? '').trim().slice(0, 200), porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: serverTimestamp() },
+});
+
 // A linha do tempo do recebimento e do recebimento desfeito. Não mexe no lead:
 // pagar não é contato com a pessoa.
 const interacao = ({ lead, appUser, text, tituloId }) => ({
@@ -72,7 +82,10 @@ const CARTOES = ['Cartão de crédito', 'Cartão de débito'];
 // conta do acréscimo é refeita aqui com os títulos lidos e a data do recebimento. O
 // acréscimo é pago primeiro e por inteiro. Com `cobrarAcrescimo` desligado, cada
 // parcela com acréscimo grava zero e a dispensa, com `motivoDispensa`.
-export async function receberTitulos({ db, lead, appUser, titulos, recebimento, config = null, cobrarAcrescimo = true, motivoDispensa = '', agora = new Date() }) {
+// O comprovante (Financeiro C, PR 2) nasce no fim da mesma transação, com uma
+// linha por título pago, e volta em `{ comprovante }`, com o id junto. `plano`
+// é o nome do plano do contrato, que quem chama já tem.
+export async function receberTitulos({ db, lead, appUser, titulos, recebimento, config = null, cobrarAcrescimo = true, motivoDispensa = '', agora = new Date(), plano = null }) {
   const ids = titulos.map((t) => t.id);
   // O mesmo título duas vezes faria o segundo update apagar o primeiro recebimento.
   if (new Set(ids).size !== ids.length) throw recusa('repetido', 'Um título foi marcado duas vezes.');
@@ -84,6 +97,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
   const vencRestante = recebimento.vencimentoRestante ?? null;
   if (vencRestante != null && !ISO_RE.test(vencRestante)) throw recusa('invalido', 'Escolha o vencimento do restante.');
   if (vencRestante != null && vencRestante < hoje) throw recusa('invalido', 'O vencimento do restante é hoje ou depois.');
+  // Fora da transação, porque o dublê de runTransaction dos testes não devolve o retorno.
+  let comprovante = null;
   await runTransaction(db, async (tx) => {
     const lidos = [];
     for (const { id } of titulos) {
@@ -123,6 +138,9 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       titularNome,
       titularCpf: titularNome && cpf.length === 11 ? cpf : null,
     };
+    const itens = [];
+    let dispensou = false;
+    let primeiro = null;
     for (const linha of linhas) {
       if (linha.pagoCentavos <= 0) continue;
       const atual = lidos.find((l) => l.id === linha.id);
@@ -131,6 +149,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       const dispensado = !cobrarAcrescimo && seria.multaCentavos + seria.jurosCentavos > 0
         ? { motivo, multaCentavos: seria.multaCentavos, jurosCentavos: seria.jurosCentavos }
         : null;
+      if (dispensado) dispensou = true;
+      if (!primeiro) primeiro = atual;
       tx.update(tituloRef(db, linha.id), {
         status: STATUS_TITULO.PAGO,
         recebimento: {
@@ -181,8 +201,31 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
           dispensa: dispensado ? motivo : null,
         }),
       }));
+      itens.push(itemDoComprovante(atual, linha));
     }
+    // O comprovante é o último documento criado, para não mudar os ids do
+    // restante e das interações. O id é a chave do link público.
+    const ref = doc(colecao(db, COMPROVANTES_PATH));
+    const dados = montarComprovante({
+      id: ref.id,
+      tenantId: appId,
+      leadId: primeiro.leadId,
+      contratoId: primeiro.contratoId ?? null,
+      aluno: lead?.name,
+      plano,
+      itens,
+      forma: comum.forma,
+      vezesCartao: comum.vezesCartao,
+      bandeira: comum.bandeira,
+      data: comum.data,
+      recebidoPorId: comum.porId,
+      recebidoPorNome: comum.porNome,
+      dispensaMotivo: dispensou ? motivo : null,
+    });
+    tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
+    comprovante = { id: ref.id, ...dados };
   });
+  return { comprovante };
 }
 
 // Um título só é o caso de uma lista de um.
@@ -194,6 +237,13 @@ export const receberTitulo = ({ titulo, ...resto }) => receberTitulos({ ...resto
 // ainda em aberto é cancelado junto; o restante já pago recusa o desfazer.
 export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo }) {
   const ref = tituloRef(db, titulo.id);
+  // O comprovante do recebimento vira cancelado no mesmo lote. A busca fica
+  // fora, porque transação no navegador não faz consulta; lá dentro ele é
+  // relido e só muda se ainda for válido. O de vários títulos é cancelado e
+  // refeito, com código novo, só com os títulos que continuam pagos: o
+  // pagamento deles não deixou de valer.
+  const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('tituloIds', 'array-contains', titulo.id)));
+  const comprovanteRefs = achados.docs.map((d) => comprovanteRef(db, d.id));
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const atual = snap.exists() ? snap.data() : null;
@@ -206,6 +256,22 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     // Reabrir a parcela pelo valor cheio com o restante já virado em parcelas
     // novas faria o aluno dever duas vezes.
     if (restante?.renegociacaoId || restante?.renegociadoPara) throw recusa('restante-renegociado', RESTANTE_RENEGOCIADO);
+    const validos = [];
+    for (const cref of comprovanteRefs) {
+      const s = await tx.get(cref);
+      if (s.exists() && s.data().status === 'valido') validos.push({ ref: cref, antigo: s.data() });
+    }
+    const refeitos = [];
+    for (const { antigo } of validos) {
+      const pagos = [];
+      for (const item of antigo.itens || []) {
+        if (item.tituloId === titulo.id) continue;
+        const s = await tx.get(tituloRef(db, item.tituloId));
+        const t = s.exists() ? s.data() : null;
+        if (t?.status === STATUS_TITULO.PAGO) pagos.push({ item, t });
+      }
+      if (pagos.length) refeitos.push({ antigo, pagos });
+    }
     tx.update(ref, {
       status: STATUS_TITULO.ABERTO,
       recebimento: deleteField(),
@@ -216,6 +282,29 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     });
     if (restante?.status === STATUS_TITULO.ABERTO) {
       tx.update(restanteRef, cancelamentoDoTitulo({ motivo: MOTIVO_RECEBIMENTO_DESFEITO, appUser }));
+    }
+    for (const { ref: cref } of validos) tx.update(cref, cancelamentoDoComprovante({ motivo, appUser }));
+    for (const { antigo, pagos } of refeitos) {
+      const novoRef = doc(colecao(db, COMPROVANTES_PATH));
+      const primeiro = pagos[0].t;
+      const contratoId = primeiro.contratoId ?? null;
+      const dados = montarComprovante({
+        id: novoRef.id,
+        tenantId: appId,
+        leadId: primeiro.leadId,
+        contratoId,
+        aluno: antigo.aluno,
+        plano: contratoId === (antigo.contratoId ?? null) ? antigo.plano : null,
+        itens: pagos.map((p) => p.item),
+        forma: antigo.forma,
+        vezesCartao: antigo.vezesCartao,
+        bandeira: antigo.bandeira,
+        data: antigo.data,
+        recebidoPorId: antigo.recebidoPorId,
+        recebidoPorNome: antigo.recebidoPorNome,
+        dispensaMotivo: pagos.some((p) => p.t.recebimento?.acrescimoDispensado) ? antigo.acrescimoDispensado?.motivo : null,
+      });
+      tx.set(novoRef, { ...dados, criadoEm: serverTimestamp() });
     }
     tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
       lead,

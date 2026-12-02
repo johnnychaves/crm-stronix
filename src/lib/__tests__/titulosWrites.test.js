@@ -14,6 +14,7 @@ vi.mock('../firebase.js', () => ({
   INTERACTIONS_PATH: 'stronix_interactions',
   CONTRACTS_PATH: 'stronix_contratos',
   TITULOS_PATH: 'stronix_titulos',
+  COMPROVANTES_PATH: 'stronix_comprovantes',
 }));
 vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
 vi.mock('firebase/firestore', () => {
@@ -42,7 +43,7 @@ vi.mock('firebase/firestore', () => {
     getDocs: async (q) => {
       const prefixo = `${q.col.path}/`;
       const docs = [...m.store.entries()]
-        .filter(([p, d]) => p.startsWith(prefixo) && !p.slice(prefixo.length).includes('/') && q.condicoes.every((c) => d[c.campo] === c.valor))
+        .filter(([p, d]) => p.startsWith(prefixo) && !p.slice(prefixo.length).includes('/') && q.condicoes.every((c) => (c.op === 'array-contains' ? (d[c.campo] || []).includes(c.valor) : d[c.campo] === c.valor)))
         .map(([p, d]) => ({ id: p.split('/').pop(), data: () => d }));
       return { docs };
     },
@@ -70,6 +71,7 @@ const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, troc
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+const C = (id) => `artifacts/acad/public/data/stronix_comprovantes/${id}`;
 const appUser = { id: 'c1', name: 'Bia', authUid: 'u1' };
 const lead = { id: 'l1', name: 'Mariana Souza', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u1' };
 const entrada = { tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'aberto' };
@@ -274,6 +276,66 @@ describe('receberTitulos com multa e juros (Financeiro C)', () => {
   });
 });
 
+describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
+  it('grava o comprovante na mesma transação e devolve a cópia com o id', async () => {
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900), plano: 'Clube+ Flow' });
+    // novo1 é a interação; novo2, o comprovante, criado por último.
+    expect(m.store.get(C('novo2'))).toEqual({
+      tenantId: 'acad', leadId: 'l1', contratoId: 'k1', codigo: 'REC-20260905-NOVO', status: 'valido',
+      aluno: 'Mariana Souza', plano: 'Clube+ Flow',
+      itens: [{ tituloId: 't1', rotulo: 'Entrada', descricao: null, vencimento: '2026-09-05', valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0 }],
+      acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, data: '2026-09-05',
+      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null,
+    });
+    expect(r.comprovante).toMatchObject({ id: 'novo2', codigo: 'REC-20260905-NOVO', totalCentavos: 24900 });
+    expect('criadoEm' in r.comprovante).toBe(false);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(1);
+  });
+
+  it('no parcial, a linha é o que foi pago, e o comprovante vem depois do restante', async () => {
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
+    // novo1 é o restante; novo2, a interação; novo3, o comprovante.
+    expect(r.comprovante.id).toBe('novo3');
+    expect(m.store.get(C('novo3'))).toMatchObject({ totalCentavos: 15000, plano: null, itens: [expect.objectContaining({ tituloId: 't1', valorCentavos: 15000 })] });
+  });
+
+  it('vários títulos viram um comprovante só, na ordem do pagamento', async () => {
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1, vencimento: '2026-10-05' });
+    const r = await receberTitulos({ db: {}, lead, appUser, titulos: [{ id: 't1' }, { id: 't2' }], recebimento: pix(49800), plano: 'Clube+ Flow' });
+    expect(r.comprovante).toMatchObject({ tituloIds: ['t1', 't2'], totalCentavos: 49800 });
+    expect(r.comprovante.itens.map((i) => i.rotulo)).toEqual(['Entrada', '1 de 10']);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(1);
+  });
+
+  it('com multa e juros, a linha guarda o acréscimo e o total soma tudo; a dispensa guarda o motivo', async () => {
+    // t1 vence em 05/09 e foi pago em 15/09: 10 dias. Multa R$ 4,98 e juros
+    // R$ 0,83 (plano 1: o atraso conta até a data do recebimento).
+    const AGORA = new Date(Date.UTC(2026, 8, 15, 15));
+    const CFG = { multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 };
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config: CFG, agora: AGORA, recebimento: pix(25481, { data: '2026-09-15' }) });
+    expect(r.comprovante.itens[0]).toMatchObject({ valorCentavos: 24900, multaCentavos: 498, jurosCentavos: 83 });
+    expect(r.comprovante).toMatchObject({ totalCentavos: 25481, acrescimoDispensado: null });
+    m.store.set(T('t3'), { ...entrada });
+    const d = await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't3' }, config: CFG, agora: AGORA, cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', recebimento: pix(24900, { data: '2026-09-15' }),
+    });
+    expect(d.comprovante).toMatchObject({ totalCentavos: 24900, acrescimoDispensado: { motivo: 'Primeira vez' } });
+    expect(d.comprovante.itens[0]).toMatchObject({ multaCentavos: 0, jurosCentavos: 0 });
+  });
+
+  it('a avulsa vai sem contrato', async () => {
+    m.store.set(T('a1'), { ...entrada, contratoId: null, rotulo: 'Avulsa', descricao: 'Camiseta', ordem: 1 });
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 'a1' }, recebimento: pix(24900) });
+    expect(r.comprovante).toMatchObject({ contratoId: null, plano: null });
+    expect(r.comprovante.itens[0]).toMatchObject({ rotulo: 'Avulsa', descricao: 'Camiseta' });
+  });
+
+  it('recusado, não grava comprovante', async () => {
+    await expect(receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(30000) })).rejects.toMatchObject({ code: 'valor' });
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+  });
+});
+
 describe('desfazerRecebimento', () => {
   it('volta o título a aberto, guarda o estorno e cancela o restante em aberto', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000, { vencimentoRestante: '2026-10-05' }) });
@@ -290,6 +352,60 @@ describe('desfazerRecebimento', () => {
       status: 'cancelado', cancelamento: { motivo: 'Recebimento desfeito', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' },
     });
     expect(escritasEm('stronix_interactions')[0].data).toMatchObject({ type: 'financeiro', text: 'Recebimento desfeito: Entrada, R$ 150,00. Motivo: lançado no aluno errado.' });
+  });
+
+  it('cancela o comprovante válido do título, no mesmo lote (Financeiro C, PR 2)', async () => {
+    const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'lançado no aluno errado' });
+    expect(m.store.get(C(comprovante.id))).toMatchObject({
+      status: 'cancelado', cancelamento: { motivo: 'lançado no aluno errado', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' },
+    });
+    const [w] = escritasEm('stronix_comprovantes');
+    expect(Object.keys(w.data).sort()).toEqual(['cancelamento', 'status']);
+  });
+
+  it('no comprovante de vários títulos, desfazer um cancela o antigo e refaz o comprovante com os que continuam pagos', async () => {
+    m.store.set(T('t2'), { ...entrada, rotulo: '1 de 10', ordem: 1, vencimento: '2026-10-05' });
+    const outroRecebedor = { id: 'c7', name: 'Ana', authUid: 'u7' };
+    const { comprovante } = await receberTitulos({
+      db: {}, lead, appUser: outroRecebedor, titulos: [{ id: 't1' }, { id: 't2' }],
+      recebimento: pix(49800, { forma: 'Cartão de crédito', vezesCartao: 2, bandeira: 'Visa' }), plano: 'Clube+ Flow',
+    });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'lançado errado' });
+    expect(m.store.get(C(comprovante.id))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'lançado errado' } });
+    const criados = escritasEm('stronix_comprovantes').filter((w) => w.op === 'set');
+    expect(criados).toHaveLength(1);
+    const novo = criados[0].data;
+    expect(novo).toMatchObject({
+      status: 'valido', tituloIds: ['t2'], totalCentavos: 24900, leadId: 'l1', contratoId: 'k1', plano: 'Clube+ Flow', aluno: 'Mariana Souza',
+      forma: 'Cartão de crédito', vezesCartao: 2, bandeira: 'Visa', data: '2026-09-05',
+      recebidoPorId: 'c7', recebidoPorNome: 'Ana', cancelamento: null, criadoEm: 'SERVIDOR',
+    });
+    expect(novo.itens).toEqual([comprovante.itens[1]]);
+    expect(novo.codigo).toMatch(/^REC-20260905-[A-Z0-9]{4}$/);
+    expect(Object.keys(novo).sort()).toEqual(Object.keys(m.store.get(C(comprovante.id))).sort());
+    // Desfazer o último título cancela o comprovante refeito, sem criar outro.
+    m.writes.length = 0;
+    const novoId = criados[0].path.split('/').pop();
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't2' }, motivo: 'também' });
+    expect(m.store.get(C(novoId)).status).toBe('cancelado');
+    expect(escritasEm('stronix_comprovantes').filter((w) => w.op === 'set')).toHaveLength(0);
+  });
+
+  it('o comprovante já cancelado fica como está, e o recebimento sem comprovante desfaz como antes', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', restanteId: null } });
+    m.store.set(C('velho'), { status: 'cancelado', tituloIds: ['t1'], cancelamento: { motivo: 'x' } });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+    expect(m.store.get(T('t1')).status).toBe('aberto');
+  });
+
+  it('o motivo do cancelamento do comprovante vai até 200 caracteres', async () => {
+    const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x'.repeat(300) });
+    expect(m.store.get(C(comprovante.id)).cancelamento.motivo).toHaveLength(200);
   });
 
   it('recusa quando o restante já foi pago', async () => {

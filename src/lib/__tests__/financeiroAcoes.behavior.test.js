@@ -18,6 +18,7 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   renegociar: vi.fn(async () => ({})),
   lancarCobranca: vi.fn(async () => ({})),
 }));
+vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
 // O relógio da aba (useMinuteClock) só vale sem o `agora` dos outros testes.
 const relogio = vi.hoisted(() => ({ agora: new Date(Date.UTC(2031, 2, 10, 15, 0)) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => relogio.agora }));
