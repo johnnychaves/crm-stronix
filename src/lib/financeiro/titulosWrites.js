@@ -35,6 +35,15 @@ export const cancelamentoDoTitulo = ({ motivo, appUser }) => ({
   cancelamento: { motivo, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: serverTimestamp() },
 });
 
+// O cancelamento do comprovante (Financeiro C, PR 2), junto com o Desfazer
+// recebimento, que é só do gestor. A regra de stronix_comprovantes aceita só
+// estas duas chaves, de valido para cancelado.
+const comprovanteRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', COMPROVANTES_PATH, id);
+const cancelamentoDoComprovante = ({ motivo, appUser }) => ({
+  status: 'cancelado',
+  cancelamento: { motivo: String(motivo ?? '').trim().slice(0, 200), porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: serverTimestamp() },
+});
+
 // A linha do tempo do recebimento e do recebimento desfeito. Não mexe no lead:
 // pagar não é contato com a pessoa.
 const interacao = ({ lead, appUser, text, tituloId }) => ({
@@ -209,6 +218,12 @@ export const receberTitulo = ({ titulo, ...resto }) => receberTitulos({ ...resto
 // ainda em aberto é cancelado junto; o restante já pago recusa o desfazer.
 export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo }) {
   const ref = tituloRef(db, titulo.id);
+  // O comprovante do recebimento vira cancelado no mesmo lote. A busca fica
+  // fora, porque transação no navegador não faz consulta; lá dentro ele é
+  // relido e só muda se ainda for válido. O de vários títulos é cancelado
+  // inteiro: deixou de dizer a verdade.
+  const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('tituloIds', 'array-contains', titulo.id)));
+  const comprovanteRefs = achados.docs.map((d) => comprovanteRef(db, d.id));
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const atual = snap.exists() ? snap.data() : null;
@@ -218,6 +233,11 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     const restanteSnap = restanteRef ? await tx.get(restanteRef) : null;
     const restante = restanteSnap?.exists() ? restanteSnap.data() : null;
     if (restante?.status === STATUS_TITULO.PAGO) throw recusa('restante-pago', 'Desfaça antes o recebimento do restante.');
+    const validos = [];
+    for (const cref of comprovanteRefs) {
+      const s = await tx.get(cref);
+      if (s.exists() && s.data().status === 'valido') validos.push(cref);
+    }
     tx.update(ref, {
       status: STATUS_TITULO.ABERTO,
       recebimento: deleteField(),
@@ -229,6 +249,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     if (restante?.status === STATUS_TITULO.ABERTO) {
       tx.update(restanteRef, cancelamentoDoTitulo({ motivo: MOTIVO_RECEBIMENTO_DESFEITO, appUser }));
     }
+    for (const cref of validos) tx.update(cref, cancelamentoDoComprovante({ motivo, appUser }));
     tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
       lead,
       appUser,

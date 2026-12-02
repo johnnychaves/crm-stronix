@@ -350,6 +350,31 @@ describe('desfazerRecebimento', () => {
     expect(escritasEm('stronix_interactions')[0].data).toMatchObject({ type: 'financeiro', text: 'Recebimento desfeito: Entrada, R$ 150,00. Motivo: lançado no aluno errado.' });
   });
 
+  it('cancela o comprovante válido do título, no mesmo lote (Financeiro C, PR 2)', async () => {
+    const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'lançado no aluno errado' });
+    expect(m.store.get(C(comprovante.id))).toMatchObject({
+      status: 'cancelado', cancelamento: { motivo: 'lançado no aluno errado', porId: 'c1', porNome: 'Bia', em: 'SERVIDOR' },
+    });
+    const [w] = escritasEm('stronix_comprovantes');
+    expect(Object.keys(w.data).sort()).toEqual(['cancelamento', 'status']);
+  });
+
+  it('o comprovante já cancelado fica como está, e o recebimento sem comprovante desfaz como antes', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', restanteId: null } });
+    m.store.set(C('velho'), { status: 'cancelado', tituloIds: ['t1'], cancelamento: { motivo: 'x' } });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+    expect(m.store.get(T('t1')).status).toBe('aberto');
+  });
+
+  it('o motivo do cancelamento do comprovante vai até 200 caracteres', async () => {
+    const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x'.repeat(300) });
+    expect(m.store.get(C(comprovante.id)).cancelamento.motivo).toHaveLength(200);
+  });
+
   it('recusa quando o restante já foi pago', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(15000) });
     const restanteId = m.store.get(T('t1')).recebimento.restanteId;
