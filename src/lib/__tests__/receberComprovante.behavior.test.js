@@ -23,7 +23,7 @@ const lead = { id: 'l1', name: 'Mariana Souza', whatsapp: '51999990001' };
 const appUser = { id: 'c1', name: 'Bia', tenantId: 'acad' };
 const T4 = { leadId: 'l1', contratoId: 'k1', valorCentavos: 27390, status: 'aberto', id: 't4', rotulo: '4 de 10', ordem: 4, vencimento: '2026-12-05' };
 const COMPROVANTE = {
-  id: ID, codigo: 'REC-20261130-X7K2', contratoId: 'k1', plano: 'Clube+ Flow', totalCentavos: 27390,
+  id: ID, tenantId: 'acad', codigo: 'REC-20261130-X7K2', contratoId: 'k1', plano: 'Clube+ Flow', totalCentavos: 27390,
   itens: [{ tituloId: 't4', rotulo: '4 de 10', valorCentavos: 27390, multaCentavos: 0, jurosCentavos: 0 }],
 };
 

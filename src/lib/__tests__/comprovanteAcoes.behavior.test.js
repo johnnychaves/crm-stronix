@@ -15,7 +15,7 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 const ID = 'x7k2AbCdEfGhIjKlMnOp';
 const LINK = `https://stronilead.com.br/c/acad/${ID}`;
 const COMP = {
-  id: ID, codigo: 'REC-20261201-X7K2', contratoId: 'k1', plano: 'Clube+ Start', totalCentavos: 13390,
+  id: ID, tenantId: 'acad', codigo: 'REC-20261201-X7K2', contratoId: 'k1', plano: 'Clube+ Start', totalCentavos: 13390,
   itens: [{ tituloId: 't2', rotulo: '2 de 10', valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 }],
 };
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
@@ -46,6 +46,13 @@ describe('ComprovanteAcoes', () => {
   it('Imprimir abre a página pública em outra aba', async () => {
     const abrir = vi.spyOn(window, 'open').mockImplementation(() => null);
     await montar();
+    await clicar(botao('Imprimir'));
+    expect(abrir).toHaveBeenCalledWith(LINK, '_blank', 'noopener,noreferrer');
+  });
+
+  it('o link usa a academia gravada no comprovante, e não a do appUser', async () => {
+    const abrir = vi.spyOn(window, 'open').mockImplementation(() => null);
+    await montar({ appUser: { id: 'c1', tenantId: 'outra-academia' } });
     await clicar(botao('Imprimir'));
     expect(abrir).toHaveBeenCalledWith(LINK, '_blank', 'noopener,noreferrer');
   });
