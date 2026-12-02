@@ -88,6 +88,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
       { id: 'modalidades', label: 'Modalidades e unidades' },
       { id: 'metas', label: 'Metas da academia' },
       { id: 'comissoes', label: 'Comissões' },
+      { id: 'financeiro', label: 'Financeiro' },
     ],
   },
   {
