@@ -7,8 +7,8 @@
 // (cadastro e agendamento pelo Stronizap), e as regras do Firestore repetem
 // a trava do professor em firestore.rules.
 //
-// Quando os perfis editáveis vierem, a tabela PERMISSOES sai do código e
-// passa a ser lida da academia. As telas continuam perguntando do mesmo jeito.
+// Os perfis de acesso (spec 2026-12-01) moram aqui: o catálogo, os perfis de
+// fábrica e o can, que lê a cópia do perfil gravada no cadastro.
 // Spec: docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md
 
 // Valores gravados em stronix_users.role.
@@ -53,50 +53,147 @@ export const ROLE_LABELS = Object.freeze({
 });
 export const roleLabel = (user) => ROLE_LABELS[roleOf(user)];
 
-// Ações que dependem do papel. O nome é o que vai para a tabela de perfis
-// quando ela sair do código, então não muda.
+// O catálogo de permissões dos perfis de acesso (spec
+// docs/superpowers/specs/2026-12-01-perfis-de-acesso-design.md). O valor de
+// cada uma fica gravado nos perfis e no cadastro das pessoas, então nunca muda
+// depois de publicado; o nome da constante pode mudar.
 export const ACTIONS = Object.freeze({
+  TELA_OPERACIONAL: 'tela.operacional',
+  TELA_CRM: 'tela.crm',
+  TELA_GERENCIAL: 'tela.gerencial',
+  TELA_LEADS: 'tela.leads',
+  TELA_CLIENTES: 'tela.clientes',
+  TELA_FINANCEIRO: 'tela.financeiro',
+  TELA_RELATORIOS: 'tela.relatorios',
   LEAD_CRIAR: 'lead.criar',
-  CADASTRO_EDITAR: 'cadastro.editar',
   FICHA_MUDAR_FASE: 'ficha.mudarFase',
-  CONTRATO_EDITAR: 'contrato.editar',
-  // Lançar e encerrar freepass (spec 2026-11-26). Gestor e consultor; o
-  // professor não.
-  FREEPASS_LANCAR: 'freepass.lancar',
+  LEAD_PERDA: 'lead.perda',
+  LEAD_RESPONSAVEL: 'lead.responsavel',
+  LEAD_EXCLUIR: 'lead.excluir',
+  CADASTRO_EDITAR: 'cadastro.editar',
   INDICACAO_CADASTRAR: 'indicacao.cadastrar',
   CLIENTES_EXPORTAR: 'clientes.exportar',
-  LEADS_VER: 'leads.ver',
-  SINO_EQUIPE: 'sino.equipe',
-  SUPORTE_ABRIR: 'suporte.abrir',
-  // Exportar a lista dos Relatórios (decisão 2 de 28/09/2026: todos exportam).
+  // Vender e renovar. O nome antigo ficou, porque já era o da venda.
+  CONTRATO_EDITAR: 'contrato.editar',
+  CONTRATO_CORRIGIR: 'contrato.corrigir',
+  CONTRATO_TRANCAR: 'contrato.trancar',
+  CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+  CONTRATO_CANCELAR: 'contrato.cancelar',
+  CONTRATO_RESPONSAVEL: 'contrato.responsavel',
+  FREEPASS_LANCAR: 'freepass.lancar',
+  FREEPASS_REPETIR: 'freepass.repetir',
+  FIN_RECEBER: 'fin.receber',
+  FIN_VENCIMENTO: 'fin.vencimento',
+  FIN_RENEGOCIAR: 'fin.renegociar',
+  FIN_COBRANCA: 'fin.cobranca',
+  FIN_CANCELAR: 'fin.cancelar',
+  FIN_DESFAZER: 'fin.desfazer',
+  META_VER_OUTROS: 'meta.verOutros',
+  ROTINAS_MONTAR: 'rotinas.montar',
   RELATORIOS_EXPORTAR: 'relatorios.exportar',
+  CARREIRA_EQUIPE: 'carreira.equipe',
+  FALTOSOS_IMPORTAR: 'faltosos.importar',
+  CFG_CONTRATOS: 'cfg.contratos',
+  CFG_CRM: 'cfg.crm',
+  CFG_METAS: 'cfg.metas',
+  CFG_EQUIPE: 'cfg.equipe',
+  CFG_DIAADIA: 'cfg.diaadia',
+  CFG_CONEXOES: 'cfg.conexoes',
+  CFG_MANUTENCAO: 'cfg.manutencao',
 });
 
-const TODAS = Object.freeze(Object.values(ACTIONS));
+const A = ACTIONS;
 
-// O que cada papel faz. Gestor e consultor fazem tudo o que está aqui, porque
-// é assim hoje: desde a PR #193 o consultor edita cadastro e vende igual ao
-// gestor. O que é só do gestor (Configurações e excluir lead) continua no
-// isGestor e na trava `gestor` das telas (src/lib/routes.js). O filtro de
-// responsável das listas é de todo mundo desde 07/10/2026 e não passa por
-// aqui. O professor não faz nenhuma: na ficha ele registra
-// anotação, WhatsApp, ligação e agendamento, que não passam por esta lista.
+// As áreas da tela de perfis, na ordem da tela. `telas` são as permissões de
+// entrar (a área sem nenhuma é a que não tem tela própria); `alcance` diz se a
+// área tem "Toda a academia" ou "Só os dele".
+const area = (id, nome, telas, acoes, alcance = false) => Object.freeze({
+  id, nome, telas: Object.freeze(telas), acoes: Object.freeze(acoes), alcance,
+});
+export const AREAS = Object.freeze([
+  area('visao', 'Visão geral', [A.TELA_OPERACIONAL, A.TELA_CRM, A.TELA_GERENCIAL], [], true),
+  area('leads', 'Pipeline e leads', [A.TELA_LEADS], [A.LEAD_CRIAR, A.FICHA_MUDAR_FASE, A.LEAD_PERDA, A.LEAD_RESPONSAVEL, A.LEAD_EXCLUIR], true),
+  area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR], true),
+  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
+  area('financeiro', 'Financeiro', [A.TELA_FINANCEIRO], [A.FIN_RECEBER, A.FIN_VENCIMENTO, A.FIN_RENEGOCIAR, A.FIN_COBRANCA, A.FIN_CANCELAR, A.FIN_DESFAZER], true),
+  area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
+  area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
+  area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
+  area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
+]);
+
+export const CATALOGO_IDS = Object.freeze(AREAS.flatMap((a) => [...a.telas, ...a.acoes]));
+const AREAS_COM_ALCANCE = Object.freeze(AREAS.filter((a) => a.alcance).map((a) => a.id));
+
+// O que era só do gestor até 01/12/2026 (isGestor espalhado pelo app). O
+// consultor de fábrica tem todo o resto, que é o que ele podia.
+const SO_DO_GESTOR = Object.freeze([
+  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
+  A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
+  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
+]);
+
+const fabrica = (id, nome, tipo, permissoes) => Object.freeze({
+  id, nome, tipo, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
+});
+// Os perfis que já vêm prontos. O Gestor não está aqui: ele é o papel
+// 'admin' e pode tudo (can). O professor fica com Clientes; na ficha ele
+// registra anotação, WhatsApp, ligação e agendamento, que não passam pelo
+// catálogo, e as travas dele moram em firestore.rules.
+export const PERFIS_FABRICA = Object.freeze({
+  consultor: fabrica('consultor', 'Consultor', 'vende', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
+  professor: fabrica('professor', 'Professor', 'aula', [A.TELA_CLIENTES]),
+});
+
+// As permissões de quem não é gestor: a cópia do perfil gravada no cadastro
+// pelo servidor (acesso.permissoes) ou, sem ela, o perfil de fábrica do papel.
+export function permissoesDe(user) {
+  const salvas = user?.acesso?.permissoes;
+  if (Array.isArray(salvas)) return salvas;
+  return (isProfessor(user) ? PERFIS_FABRICA.professor : PERFIS_FABRICA.consultor).permissoes;
+}
+
+// Permissão que não está no catálogo é recusada em silêncio, para todos, para
+// nada quebrar em produção. Por isso um nome errado (ACTIONS.LEAD_CRAIR vira
+// undefined) esconderia o botão de todo mundo sem erro: o
+// acessoActionsRef.test.js confere que todo ACTIONS.NOME de src/ e api/ existe.
 //
-// `can` olha só o papel. Ter login (authUid, canEditLead em leads.js)
+// `can` olha só o perfil. Ter login (authUid, canEditLead em leads.js)
 // continua sendo conferido à parte.
-const PERMISSOES = Object.freeze({
-  [ROLES.GESTOR]: TODAS,
-  [ROLES.CONSULTOR]: TODAS,
-  [ROLES.PROFESSOR]: Object.freeze([]),
-});
-
-// Ação que não está na lista é recusada em silêncio, para nada quebrar em
-// produção. Por isso um nome errado (ACTIONS.LEAD_CRAIR vira undefined)
-// esconderia o botão de todo mundo sem erro: o acessoActionsRef.test.js
-// confere que todo ACTIONS.NOME de src/ e api/ existe aqui.
 export function can(user, action) {
-  if (!user) return false;
-  return PERMISSOES[roleOf(user)].includes(action);
+  if (!user || !CATALOGO_IDS.includes(action)) return false;
+  if (isGestor(user)) return true;
+  return permissoesDe(user).includes(action);
+}
+
+// "Toda a academia" ('tudo') ou "Só os dele" ('meu') numa área com alcance.
+// Sem a cópia gravada, toda a academia, como sempre foi.
+export function alcanceDe(user, areaId) {
+  if (!user) return 'meu';
+  if (isGestor(user)) return 'tudo';
+  return user.acesso?.alcance?.[areaId] === 'meu' ? 'meu' : 'tudo';
+}
+
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+// O que impede salvar um perfil, ou '' quando nada impede. A tela e o
+// servidor (api/admin-users.js, PR 2) usam a mesma conta. `nomesUsados` traz os
+// nomes dos outros perfis da academia, com o Gestor.
+export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false } = {}) {
+  const nome = String(perfil?.nome || '').trim();
+  if (!nome || nome.length > 40) return 'Dê um nome ao perfil, com até 40 caracteres.';
+  if (nomesUsados.some((n) => semAcento(n) === semAcento(nome))) return 'Já existe um perfil com esse nome.';
+  if (perfil.tipo !== 'vende' && perfil.tipo !== 'aula') return 'Escolha o que a pessoa faz.';
+  if (perfil.tipo === 'aula' && !comModulo) return 'O perfil que dá aula só existe com o Stronix 2.0.';
+  if (!Array.isArray(perfil.permissoes) || perfil.permissoes.some((p) => !CATALOGO_IDS.includes(p))) {
+    return 'Há uma permissão que não existe mais. Recarregue a página.';
+  }
+  const alcance = perfil.alcance || {};
+  if (typeof alcance !== 'object' || Object.entries(alcance).some(([k, v]) => !AREAS_COM_ALCANCE.includes(k) || (v !== 'tudo' && v !== 'meu'))) {
+    return 'Há um alcance que não existe. Recarregue a página.';
+  }
+  return '';
 }
 
 // Telas que o professor abre (ids de SCREENS, em src/lib/routes.js). As

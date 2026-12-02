@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ROLES, roleOf, isGestor, isProfessor, isSeller, isMetaParticipant, ROLE_LABELS, roleLabel,
   ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen,
+  AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, problemaDoPerfil,
 } from '../acesso.js';
 import { SCREENS } from '../routes.js';
 
@@ -100,20 +101,57 @@ describe('roleLabel', () => {
 });
 
 describe('tabelas', () => {
-  it('os nomes das ações não mudam', () => {
+  it('os nomes das ações não mudam depois de publicados', () => {
     expect(ACTIONS).toEqual({
+      TELA_OPERACIONAL: 'tela.operacional',
+      TELA_CRM: 'tela.crm',
+      TELA_GERENCIAL: 'tela.gerencial',
+      TELA_LEADS: 'tela.leads',
+      TELA_CLIENTES: 'tela.clientes',
+      TELA_FINANCEIRO: 'tela.financeiro',
+      TELA_RELATORIOS: 'tela.relatorios',
       LEAD_CRIAR: 'lead.criar',
-      CADASTRO_EDITAR: 'cadastro.editar',
       FICHA_MUDAR_FASE: 'ficha.mudarFase',
-      CONTRATO_EDITAR: 'contrato.editar',
-      FREEPASS_LANCAR: 'freepass.lancar',
+      LEAD_PERDA: 'lead.perda',
+      LEAD_RESPONSAVEL: 'lead.responsavel',
+      LEAD_EXCLUIR: 'lead.excluir',
+      CADASTRO_EDITAR: 'cadastro.editar',
       INDICACAO_CADASTRAR: 'indicacao.cadastrar',
       CLIENTES_EXPORTAR: 'clientes.exportar',
-      LEADS_VER: 'leads.ver',
-      SINO_EQUIPE: 'sino.equipe',
-      SUPORTE_ABRIR: 'suporte.abrir',
+      CONTRATO_EDITAR: 'contrato.editar',
+      CONTRATO_CORRIGIR: 'contrato.corrigir',
+      CONTRATO_TRANCAR: 'contrato.trancar',
+      CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+      CONTRATO_CANCELAR: 'contrato.cancelar',
+      CONTRATO_RESPONSAVEL: 'contrato.responsavel',
+      FREEPASS_LANCAR: 'freepass.lancar',
+      FREEPASS_REPETIR: 'freepass.repetir',
+      FIN_RECEBER: 'fin.receber',
+      FIN_VENCIMENTO: 'fin.vencimento',
+      FIN_RENEGOCIAR: 'fin.renegociar',
+      FIN_COBRANCA: 'fin.cobranca',
+      FIN_CANCELAR: 'fin.cancelar',
+      FIN_DESFAZER: 'fin.desfazer',
+      META_VER_OUTROS: 'meta.verOutros',
+      ROTINAS_MONTAR: 'rotinas.montar',
       RELATORIOS_EXPORTAR: 'relatorios.exportar',
+      CARREIRA_EQUIPE: 'carreira.equipe',
+      FALTOSOS_IMPORTAR: 'faltosos.importar',
+      CFG_CONTRATOS: 'cfg.contratos',
+      CFG_CRM: 'cfg.crm',
+      CFG_METAS: 'cfg.metas',
+      CFG_EQUIPE: 'cfg.equipe',
+      CFG_DIAADIA: 'cfg.diaadia',
+      CFG_CONEXOES: 'cfg.conexoes',
+      CFG_MANUTENCAO: 'cfg.manutencao',
     });
+  });
+
+  it('toda permissão está numa área só, e toda área é do catálogo', () => {
+    const daArea = AREAS.flatMap((a) => [...a.telas, ...a.acoes]);
+    expect(new Set(daArea).size).toBe(daArea.length);
+    expect([...daArea].sort()).toEqual([...CATALOGO_IDS].sort());
+    expect([...CATALOGO_IDS].sort()).toEqual(Object.values(ACTIONS).sort());
   });
 
   it('os papéis são os valores gravados no cadastro', () => {
@@ -121,50 +159,147 @@ describe('tabelas', () => {
   });
 
   it('nada muda em tempo de execução', () => {
-    for (const t of [ROLES, ACTIONS, PROFESSOR_SCREENS, ROLE_LABELS]) expect(Object.isFrozen(t)).toBe(true);
+    for (const t of [ROLES, ACTIONS, PROFESSOR_SCREENS, ROLE_LABELS, AREAS, CATALOGO_IDS, PERFIS_FABRICA]) expect(Object.isFrozen(t)).toBe(true);
   });
 });
 
-describe('can', () => {
-  const todas = Object.values(ACTIONS);
+// O que cada papel fazia antes dos perfis (a tabela PERMISSOES de 01/12/2026).
+// Gestor e consultor faziam todas estas; o professor, nenhuma.
+const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.editar',
+  'freepass.lancar', 'indicacao.cadastrar', 'clientes.exportar', 'relatorios.exportar'];
+// O que era isGestor e virou permissão: o consultor de fábrica não tem.
+const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'freepass.repetir',
+  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar',
+  'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
-  it('gestor e consultor fazem todas as ações da lista, como hoje', () => {
-    for (const action of todas) {
-      expect(can(gestor, action), action).toBe(true);
-      expect(can(consultor, action), action).toBe(true);
-      expect(can(semPapel, action), action).toBe(true);
+describe('can, sem perfil gravado: igual ao código de antes', () => {
+  it('gestor e consultor fazem tudo o que faziam', () => {
+    for (const p of ANTIGAS) {
+      expect(can(gestor, p), p).toBe(true);
+      expect(can(consultor, p), p).toBe(true);
+      expect(can(semPapel, p), p).toBe(true);
+      expect(can(legado, p), p).toBe(true);
     }
   });
 
-  it('professor não faz nenhuma, com ou sem professor ligado', () => {
+  it('o que era isGestor continua só do gestor', () => {
+    for (const p of SO_DO_GESTOR) {
+      expect(can(gestor, p), p).toBe(true);
+      expect(can(consultor, p), p).toBe(false);
+    }
+  });
+
+  it('as ações de quem vende, que ganharam nome agora, o consultor de fábrica tem', () => {
+    const deQuemVende = ['lead.perda', 'lead.responsavel', 'contrato.corrigir', 'contrato.trancar',
+      'contrato.cancelar', 'fin.receber', 'fin.vencimento', 'fin.renegociar', 'fin.cobranca'];
+    for (const p of deQuemVende) expect(can(consultor, p), p).toBe(true);
+  });
+
+  it('o consultor entra em todas as telas do catálogo', () => {
+    for (const p of CATALOGO_IDS.filter((x) => x.startsWith('tela.'))) expect(can(consultor, p), p).toBe(true);
+  });
+
+  it('o professor só tem a tela de Clientes, com ou sem professor ligado', () => {
     const solto = { id: 'u7', role: 'professor' };
-    for (const action of todas) {
-      expect(can(professor, action), action).toBe(false);
-      expect(can(solto, action), action).toBe(false);
+    for (const p of CATALOGO_IDS) {
+      expect(can(professor, p), p).toBe(p === 'tela.clientes');
+      expect(can(solto, p), p).toBe(p === 'tela.clientes');
     }
-  });
-
-  it('as decisões do professor ditas com o nome: sem Suporte, sem leads na busca, sino sem carteira', () => {
-    expect(can(professor, ACTIONS.SUPORTE_ABRIR)).toBe(false);
-    expect(can(professor, ACTIONS.LEADS_VER)).toBe(false);
-    expect(can(professor, ACTIONS.SINO_EQUIPE)).toBe(false);
-    expect(can(consultor, ACTIONS.SUPORTE_ABRIR)).toBe(true);
-    expect(can(gestor, ACTIONS.SUPORTE_ABRIR)).toBe(true);
   });
 
   it('sem usuário, nada', () => {
-    for (const action of todas) {
-      expect(can(null, action)).toBe(false);
-      expect(can(undefined, action)).toBe(false);
+    for (const p of CATALOGO_IDS) {
+      expect(can(null, p)).toBe(false);
+      expect(can(undefined, p)).toBe(false);
     }
   });
 
   // Em produção a recusa é silenciosa. O nome errado em ACTIONS.NOME, que
   // chegaria aqui como undefined, é barrado antes pelo acessoActionsRef.test.js.
-  it('ação fora da lista é recusada para todos (tela é canOpenScreen, não can)', () => {
+  it('permissão fora do catálogo é recusada para todos, gestor incluído', () => {
     expect(can(gestor, 'tela.pipeline')).toBe(false);
-    expect(can(consultor, 'lead.excluir')).toBe(false);
     expect(can(gestor, undefined)).toBe(false);
+    expect(can(consultor, 'sino.equipe')).toBe(false);
+  });
+});
+
+describe('can com o perfil gravado no cadastro (acesso)', () => {
+  const estagiario = { id: 'u8', role: 'consultant', acesso: { perfilId: 'p1', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' } } };
+
+  it('vale a cópia gravada, não o perfil de fábrica', () => {
+    expect(can(estagiario, 'lead.criar')).toBe(true);
+    expect(can(estagiario, 'tela.leads')).toBe(true);
+    expect(can(estagiario, 'contrato.editar')).toBe(false);
+    expect(can(estagiario, 'tela.financeiro')).toBe(false);
+  });
+
+  it('o gestor ignora a cópia: pode tudo do catálogo', () => {
+    const g = { ...gestor, acesso: { permissoes: [] } };
+    for (const p of CATALOGO_IDS) expect(can(g, p), p).toBe(true);
+  });
+
+  it('cópia sem lista de permissões vale o perfil de fábrica', () => {
+    expect(can({ ...consultor, acesso: { perfilId: 'x' } }, 'lead.criar')).toBe(true);
+  });
+
+  it('permissoesDe devolve a lista que o can usa', () => {
+    expect(permissoesDe(estagiario)).toEqual(['tela.leads', 'lead.criar']);
+    expect(permissoesDe(professor)).toEqual(PERFIS_FABRICA.professor.permissoes);
+    expect(permissoesDe(consultor)).toEqual(PERFIS_FABRICA.consultor.permissoes);
+  });
+});
+
+describe('alcanceDe', () => {
+  it('sem perfil gravado, toda a academia, como hoje', () => {
+    expect(alcanceDe(consultor, 'leads')).toBe('tudo');
+    expect(alcanceDe(professor, 'clientes')).toBe('tudo');
+  });
+
+  it('com a cópia, o alcance gravado; valor desconhecido vale tudo', () => {
+    const u = { ...consultor, acesso: { permissoes: [], alcance: { leads: 'meu', clientes: 'outro' } } };
+    expect(alcanceDe(u, 'leads')).toBe('meu');
+    expect(alcanceDe(u, 'clientes')).toBe('tudo');
+    expect(alcanceDe(u, 'financeiro')).toBe('tudo');
+  });
+
+  it('o gestor vê toda a academia, qualquer que seja a cópia', () => {
+    expect(alcanceDe({ ...gestor, acesso: { alcance: { leads: 'meu' } } }, 'leads')).toBe('tudo');
+  });
+
+  it('sem usuário, só o dele', () => {
+    expect(alcanceDe(null, 'leads')).toBe('meu');
+  });
+});
+
+describe('problemaDoPerfil', () => {
+  const ok = { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
+  const ctx = { nomesUsados: ['Gestor', 'Consultor'], comModulo: true };
+
+  it('perfil certo não tem problema', () => {
+    expect(problemaDoPerfil(ok, ctx)).toBe('');
+  });
+
+  it('nome vazio, longo demais ou repetido (sem contar acento e caixa)', () => {
+    expect(problemaDoPerfil({ ...ok, nome: '  ' }, ctx)).toBe('Dê um nome ao perfil, com até 40 caracteres.');
+    expect(problemaDoPerfil({ ...ok, nome: 'x'.repeat(41) }, ctx)).toBe('Dê um nome ao perfil, com até 40 caracteres.');
+    expect(problemaDoPerfil({ ...ok, nome: ' consultor ' }, ctx)).toBe('Já existe um perfil com esse nome.');
+    expect(problemaDoPerfil({ ...ok, nome: 'GESTÓR' }, ctx)).toBe('Já existe um perfil com esse nome.');
+  });
+
+  it('tipo fora da lista, ou Dá aula sem o Stronix 2.0', () => {
+    expect(problemaDoPerfil({ ...ok, tipo: 'gestao' }, ctx)).toBe('Escolha o que a pessoa faz.');
+    expect(problemaDoPerfil({ ...ok, tipo: 'aula' }, { ...ctx, comModulo: false })).toBe('O perfil que dá aula só existe com o Stronix 2.0.');
+    expect(problemaDoPerfil({ ...ok, tipo: 'aula' }, ctx)).toBe('');
+  });
+
+  it('permissão fora do catálogo ou lista que não é lista', () => {
+    expect(problemaDoPerfil({ ...ok, permissoes: ['sino.equipe'] }, ctx)).toBe('Há uma permissão que não existe mais. Recarregue a página.');
+    expect(problemaDoPerfil({ ...ok, permissoes: 'tela.leads' }, ctx)).toBe('Há uma permissão que não existe mais. Recarregue a página.');
+  });
+
+  it('alcance só nas áreas que têm, com tudo ou meu', () => {
+    expect(problemaDoPerfil({ ...ok, alcance: { contratos: 'meu' } }, ctx)).toBe('Há um alcance que não existe. Recarregue a página.');
+    expect(problemaDoPerfil({ ...ok, alcance: { leads: 'nenhum' } }, ctx)).toBe('Há um alcance que não existe. Recarregue a página.');
   });
 });
 
