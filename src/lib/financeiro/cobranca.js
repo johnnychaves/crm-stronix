@@ -4,10 +4,11 @@
 // fila de cobrança, a frase e a mensagem do Conversar, o A receber por dia, o
 // caixa do dia, a renegociação, a validação das três janelas e os textos da
 // linha do tempo. Valores em centavos inteiros, datas em texto AAAA-MM-DD do
-// dia de Brasília. Puro: só importa ./titulos.js e ../format.js, que não
+// dia de Brasília. Puro: só importa ./titulos.js, ./taxa.js e ../format.js, que não
 // importam pacote (o cobranca.test.js confere).
 import { fmtBRL } from '../format.js';
 import { diasDeAtraso, FORMAS, gerarParcelas, STATUS_TITULO, totalRecebidoCentavos } from './titulos.js';
+import { taxaRegistrada } from './taxa.js';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -130,6 +131,8 @@ const msDe = (v) => {
 
 // Os títulos pagos no dia (a consulta `recebimento.data == dia`). O desfeito
 // volta a aberto e fica fora. Só relatório: não há fechamento do dia.
+// `totalCentavos` é o bruto (com multa e juros); a taxa da maquininha (PR 3) é
+// a gravada em cada recebimento, e o de antes dela conta 0 e entra em `semTaxa`.
 export function caixaDoDia(titulosPagos) {
   const recebimentos = (titulosPagos || [])
     .filter((t) => t?.status === STATUS_TITULO.PAGO && t.recebimento)
@@ -137,11 +140,19 @@ export function caixaDoDia(titulosPagos) {
   const porForma = new Map();
   const porPessoa = new Map();
   let totalCentavos = 0;
+  let taxaCentavos = 0;
+  let semTaxa = 0;
   for (const t of recebimentos) {
     const r = t.recebimento;
     const v = totalRecebidoCentavos(r);
+    const tx = taxaRegistrada(r) ? r.taxaCentavos : 0;
+    if (!taxaRegistrada(r)) semTaxa += 1;
     totalCentavos += v;
-    porForma.set(r.forma, (porForma.get(r.forma) || 0) + v);
+    taxaCentavos += tx;
+    const f = porForma.get(r.forma) || { totalCentavos: 0, taxaCentavos: 0 };
+    f.totalCentavos += v;
+    f.taxaCentavos += tx;
+    porForma.set(r.forma, f);
     const chave = r.porId || '';
     const p = porPessoa.get(chave) || { porId: r.porId ?? null, porNome: r.porNome || 'Sem nome', totalCentavos: 0 };
     p.totalCentavos += v;
@@ -149,8 +160,11 @@ export function caixaDoDia(titulosPagos) {
   }
   return {
     totalCentavos,
+    taxaCentavos,
+    liquidoCentavos: totalCentavos - taxaCentavos,
+    semTaxa,
     porForma: [...porForma.entries()]
-      .map(([forma, c]) => ({ forma, totalCentavos: c }))
+      .map(([forma, f]) => ({ forma, totalCentavos: f.totalCentavos, taxaCentavos: f.taxaCentavos, liquidoCentavos: f.totalCentavos - f.taxaCentavos }))
       .sort((a, b) => b.totalCentavos - a.totalCentavos || FORMAS.indexOf(a.forma) - FORMAS.indexOf(b.forma)),
     porPessoa: [...porPessoa.values()].sort((a, b) => b.totalCentavos - a.totalCentavos || a.porNome.localeCompare(b.porNome)),
     recebimentos,

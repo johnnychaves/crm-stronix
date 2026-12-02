@@ -144,7 +144,11 @@ describe('o caixa do dia', () => {
   it('soma o total, por forma e por pessoa, e lista os recebimentos do mais novo para o mais antigo', () => {
     const c = caixaDoDia(pagos);
     expect(c.totalCentavos).toBe(42390);
-    expect(c.porForma).toEqual([{ forma: 'Pix', totalCentavos: 32390 }, { forma: 'Dinheiro', totalCentavos: 10000 }]);
+    expect(c.porForma).toEqual([
+      { forma: 'Pix', totalCentavos: 32390, taxaCentavos: 0, liquidoCentavos: 32390 },
+      { forma: 'Dinheiro', totalCentavos: 10000, taxaCentavos: 0, liquidoCentavos: 10000 },
+    ]);
+    expect(c).toMatchObject({ taxaCentavos: 0, liquidoCentavos: 42390, semTaxa: 3 });
     expect(c.porPessoa).toEqual([
       { porId: 'c1', porNome: 'Bia', totalCentavos: 27390 },
       { porId: 'g1', porNome: 'Johnny', totalCentavos: 15000 },
@@ -153,14 +157,25 @@ describe('o caixa do dia', () => {
   });
 
   it('dia vazio', () => {
-    expect(caixaDoDia([])).toEqual({ totalCentavos: 0, porForma: [], porPessoa: [], recebimentos: [] });
+    expect(caixaDoDia([])).toEqual({ totalCentavos: 0, taxaCentavos: 0, liquidoCentavos: 0, semTaxa: 0, porForma: [], porPessoa: [], recebimentos: [] });
   });
 
   it('o caixa soma a multa e os juros (Financeiro C)', () => {
     const c = caixaDoDia([{ id: 'a', status: 'pago', recebimento: { valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48, forma: 'Pix', porId: 'c1', porNome: 'Bia', registradoEm: new Date(2026, 11, 1, 9) } }]);
     expect(c.totalCentavos).toBe(13390);
-    expect(c.porForma).toEqual([{ forma: 'Pix', totalCentavos: 13390 }]);
+    expect(c.porForma).toEqual([{ forma: 'Pix', totalCentavos: 13390, taxaCentavos: 0, liquidoCentavos: 13390 }]);
     expect(c.porPessoa[0].totalCentavos).toBe(13390);
+  });
+
+  it('o caixa mostra a taxa e o líquido, no total e por forma (Financeiro C, PR 3)', () => {
+    const r = (id, valorCentavos, forma, taxaCentavos) => ({ id, status: 'pago', recebimento: { valorCentavos, forma, porId: 'c1', porNome: 'Bia', registradoEm: new Date(2026, 11, 1, 9), ...(taxaCentavos == null ? {} : { taxaCentavos }) } });
+    const c = caixaDoDia([r('a', 13390, 'Cartão de crédito', 428), r('b', 10000, 'Pix', 0), r('c', 5000, 'Cartão de crédito', 160), r('d', 2000, 'Dinheiro')]);
+    expect(c).toMatchObject({ totalCentavos: 30390, taxaCentavos: 588, liquidoCentavos: 29802, semTaxa: 1 });
+    expect(c.porForma).toEqual([
+      { forma: 'Cartão de crédito', totalCentavos: 18390, taxaCentavos: 588, liquidoCentavos: 17802 },
+      { forma: 'Pix', totalCentavos: 10000, taxaCentavos: 0, liquidoCentavos: 10000 },
+      { forma: 'Dinheiro', totalCentavos: 2000, taxaCentavos: 0, liquidoCentavos: 2000 },
+    ]);
   });
 });
 
