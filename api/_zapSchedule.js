@@ -900,7 +900,10 @@ export function hasSameContact(lead, { type, at, schedule, ownerId = null }) {
   if (!lead || lead.nextFollowUpType !== TYPE_LABEL[type]) return false;
   const current = getSafeDateOrNull(lead.nextFollowUp);
   if (!current || current.getTime() !== at.getTime()) return false;
-  if ((lead.nextFollowUpOwnerId || null) !== ownerId) return false;
+  // A ficha pode gravar o próprio dono do lead como responsável, e o Stronizap
+  // manda null para o dono: os dois querem dizer a mesma pessoa.
+  const owner = (id) => id || lead.consultantId || null;
+  if (owner(lead.nextFollowUpOwnerId) !== owner(ownerId)) return false;
   const note = schedule.note || null;
   return note === null || note === (lead.nextFollowUpNote || null);
 }

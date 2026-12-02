@@ -1550,5 +1550,9 @@ describe('mensagem e ligação (o contato)', () => {
     expect(hasSameContact(lead, { type: 'mensagem', at, schedule: {} })).toBe(false);
     expect(hasSameContact(lead, { type: 'ligacao', at, schedule: {}, ownerId: 'u-bruno' })).toBe(false);
     expect(hasSameContact(lead, { type: 'ligacao', at: brt('2026-10-01T11:00'), schedule: {} })).toBe(false);
+    // A ficha gravou o dono do lead com o id dele; o Stronizap manda null para o dono.
+    const donoGravado = { ...lead, consultantId: 'u-ana', nextFollowUpOwnerId: 'u-ana' };
+    expect(hasSameContact(donoGravado, { type: 'ligacao', at, schedule: {} })).toBe(true);
+    expect(hasSameContact({ ...lead, consultantId: 'u-ana' }, { type: 'ligacao', at, schedule: {}, ownerId: 'u-ana' })).toBe(true);
   });
 });
