@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { ROLES, ACTIONS, PERFIS_FABRICA, CATALOGO_IDS } from '../acesso.js';
+import { ROLES, ACTIONS, PERFIS_FABRICA, CATALOGO_IDS, AREAS } from '../acesso.js';
 import {
   PERFIL_GESTOR, roleDoTipo, perfilPadraoDoPapel, perfilIdDe, perfilDe,
   copiaDoPerfil, copiaIgual, perfilParaGravar, mudaParaAPessoa, nomesUsadosPor,
+  listaDePerfis, pessoasPorPerfil, nivelDaArea, aplicarNivel, rascunhoDe, perfilDoRascunho, mudouORascunho, AINDA_SO_DO_GESTOR,
 } from '../perfis.js';
 
 describe('perfis: quem está em qual perfil', () => {
@@ -87,5 +88,71 @@ describe('perfis: o que se grava', () => {
   it('os nomes usados contam os outros perfis e o Gestor', () => {
     const perfis = [perfilDe('consultor', null), perfilDe('estagiario', { nome: 'Estagiário', tipo: 'vende', permissoes: [] })];
     expect(nomesUsadosPor(perfis, 'estagiario')).toEqual(['Consultor', 'Gestor']);
+  });
+});
+
+describe('perfis: a lista e quem está em cada perfil', () => {
+  it('junta os salvos com os de fábrica que faltam, Consultor e Professor primeiro', () => {
+    const lista = listaDePerfis([{ id: 'estag', data: { nome: 'Estagiário', tipo: 'vende', permissoes: [] } }]);
+    expect(lista.map((p) => p.id)).toEqual(['consultor', 'professor', 'estag']);
+  });
+
+  it('conta as pessoas por perfil, com o gestor à parte', () => {
+    const conta = pessoasPorPerfil([
+      { id: 'g', role: 'admin' }, { id: 'a', role: 'consultant' },
+      { id: 'b', role: 'consultant', acesso: { perfilId: 'estag' } }, { id: 'c', role: 'professor' },
+    ]);
+    expect(conta.gestor.map((u) => u.id)).toEqual(['g']);
+    expect(conta.consultor.map((u) => u.id)).toEqual(['a']);
+    expect(conta.estag.map((u) => u.id)).toEqual(['b']);
+    expect(conta.professor.map((u) => u.id)).toEqual(['c']);
+  });
+});
+
+describe('perfis: o nível de cada área', () => {
+  const leads = AREAS.find((a) => a.id === 'leads');
+  const contratos = AREAS.find((a) => a.id === 'contratos');
+
+  it('sem a tela, não entra; com a tela e sem ação, só vê; com uma ação, vê e mexe', () => {
+    expect(nivelDaArea([], leads)).toBe('off');
+    expect(nivelDaArea([ACTIONS.TELA_LEADS], leads)).toBe('view');
+    expect(nivelDaArea([ACTIONS.TELA_LEADS, ACTIONS.LEAD_CRIAR], leads)).toBe('edit');
+  });
+
+  it('área sem tela própria: não pode ou pode', () => {
+    expect(nivelDaArea([], contratos)).toBe('off');
+    expect(nivelDaArea([ACTIONS.CONTRATO_EDITAR], contratos)).toBe('edit');
+  });
+
+  it('"Vê e mexe" liga todas as ações; "Só vê" desliga todas; "Não entra" tira a tela e as ações', () => {
+    const tudo = aplicarNivel([], leads, 'edit');
+    expect(tudo).toEqual(expect.arrayContaining([...leads.telas, ...leads.acoes]));
+    expect(aplicarNivel(tudo, leads, 'view')).toEqual([...leads.telas]);
+    expect(aplicarNivel([...tudo, ACTIONS.TELA_CLIENTES], leads, 'off')).toEqual([ACTIONS.TELA_CLIENTES]);
+  });
+
+  it('a lista sai na ordem do catálogo', () => {
+    const r = aplicarNivel([ACTIONS.TELA_CLIENTES], leads, 'view');
+    expect(r).toEqual(CATALOGO_IDS.filter((p) => r.includes(p)));
+  });
+});
+
+describe('perfis: o rascunho', () => {
+  it('nasce do perfil e volta a ele para salvar', () => {
+    const p = perfilDe('estag', { nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, versao: 2 });
+    const r = rascunhoDe(p);
+    expect(perfilDoRascunho(r)).toEqual({ id: 'estag', nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' } });
+    expect(mudouORascunho(r, p)).toBe(false);
+    expect(mudouORascunho({ ...r, nome: 'Estagiária' }, p)).toBe(true);
+  });
+
+  it('alcance "tudo" é o mesmo que nenhum alcance', () => {
+    const p = perfilDe('estag', { nome: 'E', tipo: 'vende', permissoes: [], alcance: {} });
+    expect(mudouORascunho({ ...rascunhoDe(p), alcance: { leads: 'tudo' } }, p)).toBe(false);
+  });
+
+  it('as ações que as regras ainda reservam ao gestor', () => {
+    expect(AINDA_SO_DO_GESTOR).toEqual(expect.arrayContaining([ACTIONS.LEAD_EXCLUIR, ACTIONS.FIN_CANCELAR, ACTIONS.FIN_DESFAZER]));
+    expect(AINDA_SO_DO_GESTOR.every((p) => CATALOGO_IDS.includes(p))).toBe(true);
   });
 });

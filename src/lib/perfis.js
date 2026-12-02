@@ -113,3 +113,75 @@ export const nomesUsadosPor = (perfis, exceptoId) => [
   ...perfis.filter((p) => p.id !== exceptoId).map((p) => p.nome),
   'Gestor',
 ];
+
+// O selo Novo do item do trilho (isNewFeatureOn).
+export const PERFIS_NOVO_ATE = '2027-01-01';
+
+// Ações que um perfil pode receber, mas que as regras do Firestore ainda só
+// deixam o gestor gravar até o PR 4 (decisão 2 do plano do PR 3). A tela avisa
+// embaixo delas.
+export const AINDA_SO_DO_GESTOR = Object.freeze([
+  'lead.excluir', 'contrato.responsavel', 'fin.cancelar', 'fin.desfazer',
+  'rotinas.montar', 'carreira.equipe', 'faltosos.importar',
+  'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao',
+]);
+
+// Os perfis da academia na ordem da tela: Consultor e Professor primeiro (o de
+// fábrica quando não foi salvo), depois os outros em ordem de nome. `salvos` é
+// [{ id, data }], o que o servidor e a tela leem de stronix_perfis.
+export function listaDePerfis(salvos) {
+  const porId = new Map((salvos || []).map((s) => [s.id, s.data]));
+  const fab = ['consultor', 'professor'].map((id) => perfilDe(id, porId.get(id) ?? null));
+  const outros = [...porId.keys()].filter((id) => !PERFIS_FABRICA[id])
+    .map((id) => perfilDe(id, porId.get(id)))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return [...fab, ...outros];
+}
+
+// Quem está em cada perfil, pelo perfilIdDe. O gestor fica em 'gestor'.
+export function pessoasPorPerfil(usuarios) {
+  const out = {};
+  for (const u of usuarios || []) {
+    const id = perfilIdDe(u);
+    (out[id] ||= []).push(u);
+  }
+  return out;
+}
+
+// O nível de uma área (spec "Os níveis da tela"): 'off' sem a tela (ou, na
+// área sem tela própria, sem nenhuma ação), 'view' com a tela e sem ação,
+// 'edit' com pelo menos uma ação.
+export function nivelDaArea(permissoes, area) {
+  const tem = (p) => permissoes.includes(p);
+  const acoes = area.acoes.filter(tem).length;
+  if (area.telas.length === 0) return acoes > 0 ? 'edit' : 'off';
+  if (!area.telas.some(tem)) return 'off';
+  return acoes > 0 ? 'edit' : 'view';
+}
+
+// Aplica um nível à área: 'off' tira a tela e as ações, 'view' deixa as telas
+// e tira as ações, 'edit' liga as telas e todas as ações. A Visão geral, que
+// tem três telas, liga as três.
+export function aplicarNivel(permissoes, area, nivel) {
+  const daArea = new Set([...area.telas, ...area.acoes]);
+  const fora = permissoes.filter((p) => !daArea.has(p));
+  const novas = nivel === 'off' ? [] : nivel === 'view' ? [...area.telas] : [...area.telas, ...area.acoes];
+  return permissoesLimpas([...fora, ...novas]);
+}
+
+// O rascunho do editor e o que vai para o perfil-salvar.
+export const rascunhoDe = (perfil) => ({
+  id: perfil.salvo || perfil.fabrica ? perfil.id : null,
+  nome: perfil.nome,
+  tipo: perfil.tipo,
+  permissoes: [...perfil.permissoes],
+  alcance: { ...perfil.alcance },
+});
+export const perfilDoRascunho = (r) => ({
+  id: r.id, nome: r.nome, tipo: r.tipo, permissoes: permissoesLimpas(r.permissoes), alcance: alcanceLimpo(r.alcance),
+});
+export function mudouORascunho(r, perfil) {
+  const a = perfilDoRascunho(r);
+  const b = perfilDoRascunho(rascunhoDe(perfil));
+  return JSON.stringify([a.nome.trim(), a.tipo, a.permissoes, a.alcance]) !== JSON.stringify([b.nome.trim(), b.tipo, b.permissoes, b.alcance]);
+}
