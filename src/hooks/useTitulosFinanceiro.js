@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { collection, count, getAggregateFromServer, onSnapshot, query, sum, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
+import { instantesDaJanela } from '../lib/financeiro/vendas.js';
 
 const col = (db) => collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH);
 
@@ -62,4 +63,26 @@ export function useTotaisAReceber({ db, dono = null, active = true, versao = 0, 
     return () => { vivo = false; };
   }, [db, dono, active, versao, assinatura]);
   return estado;
+}
+
+// As parcelas criadas entre dois dias de Brasília (aba Vendas, spec
+// 2026-12-02-financeiro-vendas): as avulsas do período e as parcelas das vendas,
+// para o pagamento. Fica fora do useAoVivo porque o JSON da chave viraria a
+// data em texto. Sem dono, a consulta é por um campo só (índice automático);
+// com dono, usa o índice (donoAuthUid, criadoEm).
+export function useTitulosCriadosEntre({ db, de, ate, dono = null, active = true }) {
+  const chave = de && ate ? `${de}|${ate}|${dono || ''}` : null;
+  const [estado, setEstado] = useState({ chave: null, titulos: null, erro: false });
+  useEffect(() => {
+    if (!db || !chave || !active) return undefined;
+    const [d, a, uid] = chave.split('|');
+    const { inicio, fim } = instantesDaJanela({ de: d, ate: a });
+    const q = query(col(db), ...(uid ? [where('donoAuthUid', '==', uid)] : []), where('criadoEm', '>=', inicio), where('criadoEm', '<', fim));
+    return onSnapshot(
+      q,
+      (snap) => setEstado({ chave, titulos: snap.docs.map((d2) => ({ ...d2.data(), id: d2.id })), erro: false }),
+      (e) => { console.error('financeiro: parcelas criadas no período', e); setEstado({ chave, titulos: null, erro: true }); },
+    );
+  }, [db, chave, active]);
+  return estado.chave === chave ? { titulos: estado.titulos, erro: estado.erro } : { titulos: null, erro: false };
 }

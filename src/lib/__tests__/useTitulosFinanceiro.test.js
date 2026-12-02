@@ -19,7 +19,7 @@ vi.mock('firebase/firestore', () => ({
   getAggregateFromServer: (...args) => agg.fn(...args),
 }));
 
-const { useTitulosVencidos, useTitulosAbertosEntre, useTitulosPagosNoDia, useTotaisAReceber } = await import('../../hooks/useTitulosFinanceiro.js');
+const { useTitulosVencidos, useTitulosAbertosEntre, useTitulosPagosNoDia, useTotaisAReceber, useTitulosCriadosEntre } = await import('../../hooks/useTitulosFinanceiro.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const db = {};
@@ -131,5 +131,33 @@ describe('"Só os dele" no Financeiro (perfis de acesso, PR 5)', () => {
     agg.fn = vi.fn(async () => ({ data: () => ({ centavos: 100, qtd: 1 }) }));
     await montar(useTotaisAReceber, { db, dono: 'u1', active: true });
     expect(agg.fn.mock.calls[0][0].wheres[0]).toEqual({ field: 'donoAuthUid', op: '==', value: 'u1' });
+  });
+});
+
+describe('parcelas criadas no período (aba Vendas)', () => {
+  it('consulta o criadoEm do começo do primeiro dia ao começo do dia seguinte ao último, em Brasília', async () => {
+    await montar(useTitulosCriadosEntre, { db, de: '2026-11-30', ate: '2026-12-03', active: true });
+    expect(listeners).toHaveLength(1);
+    expect(listeners[0].q.wheres).toEqual([
+      { field: 'criadoEm', op: '>=', value: new Date('2026-11-30T03:00:00Z') },
+      { field: 'criadoEm', op: '<', value: new Date('2026-12-04T03:00:00Z') },
+    ]);
+    await act(async () => { listeners[0].next(snap([{ id: 'av1', origem: 'cobranca' }])); });
+    expect(result).toEqual({ titulos: [{ id: 'av1', origem: 'cobranca' }], erro: false });
+  });
+
+  it('com "Só os dele", a consulta pede o dono primeiro', async () => {
+    await montar(useTitulosCriadosEntre, { db, de: '2026-12-01', ate: '2026-12-01', dono: 'auth-u1', active: true });
+    expect(listeners[0].q.wheres[0]).toEqual({ field: 'donoAuthUid', op: '==', value: 'auth-u1' });
+  });
+
+  it('não assina com o portão fechado nem sem período, e a falha é dita', async () => {
+    await montar(useTitulosCriadosEntre, { db, de: '2026-12-01', ate: '2026-12-01', active: false });
+    expect(listeners).toHaveLength(0);
+    await renderizar(useTitulosCriadosEntre, { db, de: null, ate: null, active: true });
+    expect(listeners).toHaveLength(0);
+    await renderizar(useTitulosCriadosEntre, { db, de: '2026-12-01', ate: '2026-12-01', active: true });
+    await act(async () => { listeners[0].err(new Error('x')); });
+    expect(result).toEqual({ titulos: null, erro: true });
   });
 });
