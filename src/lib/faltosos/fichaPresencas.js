@@ -5,6 +5,11 @@ import { dataCurta, diaEmBrasilia, diaValido, diasEntre, maiorDia, numeroDoDia, 
 import { STATUS, TAREFA } from './planoImportacao.js';
 import { diasSemVir } from './metaProfessor.js';
 import { medidoTexto, motivoNaTela } from './risco.js';
+import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
+import { getSafeDateOrNull } from '../dates.js';
+import { roleLabel } from '../acesso.js';
+import { isZapSignalInteraction } from '../leads.js';
+import { TIMELINE_SYSTEM_KIND, timelineTypeLabel, zapSignalDayOf, zapSignalLabel } from '../timeline.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -144,19 +149,76 @@ export function rotuloDoDia(dia, info, hojeDia) {
   return `${data}: ${partes.join(' e ')}`;
 }
 
-// A linha do dia escolhido no calendário.
-export function detalheDoDia(dia, info, hojeDia) {
-  const cab = `${dataCurta(dia, hojeDia)}, ${SEMANA[diaDaSemana(dia)]}.`;
-  if (!info) return `${cab} Sem presença neste dia.`;
-  const hora = hhmm(info.hora);
-  const comCatraca = tipoDe(info) !== 'agenda';
-  const frases = [];
-  if (comCatraca) frases.push(`Passou na catraca${hora ? ` às ${hora}` : ''}.`);
-  if (info.origens.includes('agenda')) {
-    const qual = info.modalidades.length ? `Aula de ${info.modalidades.join(' e ')} pela agenda` : 'Aula pela agenda';
-    frases.push(`${qual}${!comCatraca && hora ? ` às ${hora}` : ''}.`);
+// O que a equipe fez com o aluno, por dia de Brasília: Map dia → linhas em
+// ordem de hora, { id, alvo, resumo, sub }. Recebe as interações da ficha já
+// classificadas (`_kind`, de classifyInteraction) e deixa de fora o que a
+// Linha do tempo esconde por padrão (sistema) e a fala do lead pelo Stronizap.
+// `alvo` é o id do evento na Linha do tempo (`ev-<alvo>`): a linha do
+// Stronizap vive no cartão do dia.
+const RESUMO_MAX = 110;
+const limpar = (t) => String(t || '')
+  .replace(/^📲\s*Mensagem WhatsApp enviada:\s*/i, '')
+  .replace(/^📞\s*Ligação:\s*/i, '')
+  .replace(/^OBSERVAÇÃO DO CADASTRO:\s*/i, '')
+  .replace(/^Obs:\s*/i, '')
+  .replace(/^[✅🔄🔔]\s*/u, '')
+  .trim();
+const cortar = (t) => (t.length > RESUMO_MAX ? `${t.slice(0, RESUMO_MAX).trimEnd()}…` : t);
+
+export function equipePorDia(interacoes, usuarios = []) {
+  const out = new Map();
+  const linhas = (interacoes || [])
+    .filter((i) => i && i._kind !== TIMELINE_SYSTEM_KIND && !(isZapSignalInteraction(i) && i.signal === 'lead_escreveu'))
+    .map((i) => ({ i, d: getSafeDateOrNull(i.createdAt) }))
+    .filter(({ d }) => d)
+    .sort((a, b) => a.d - b.d);
+  for (const { i, d } of linhas) {
+    const dia = diaEmBrasilia(d);
+    const zap = isZapSignalInteraction(i);
+    const user = (usuarios || []).find((u) => (i.actorId && u.id === i.actorId) || (i.actorAuthUid && u.authUid === i.actorAuthUid));
+    const nome = String(i.consultantName || user?.name || '').trim();
+    const papel = user ? roleLabel(user)?.toLowerCase() : null;
+    const quem = zap ? '' : nome ? `, por ${nome}${papel ? ` (${papel})` : ''}` : '';
+    const hora = horaDeBrasilia(d);
+    if (!out.has(dia)) out.set(dia, []);
+    out.get(dia).push({
+      id: i.id,
+      alvo: zap ? `zapdia-${zapSignalDayOf(i)}` : i.id,
+      resumo: cortar(zap ? zapSignalLabel(i) : limpar(i.text) || timelineTypeLabel(i)),
+      sub: `${timelineTypeLabel(i)}${quem}${hora ? `, às ${hora}` : ''}`,
+    });
   }
-  return `${cab} ${frases.join(' ')}`;
+  return out;
+}
+
+const SEMANA_LONGA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const AGENDA_SUB = 'Marcada pela agenda da Next Fit';
+const aulaDe = (info) => (info.modalidades.length ? `Aula de ${info.modalidades.join(' e ')}` : 'Aula pela agenda');
+
+// O balão do dia na aba Presenças: { titulo, linhas, alvo } ou null quando o
+// dia não tem nada a mostrar. As linhas são a presença (catraca, agenda ou as
+// duas), o "sem vir" do dia listrado e o que a equipe fez. A hora guardada é a
+// primeira entrada do dia: com catraca e agenda juntas não se sabe de qual veio,
+// então ela vai como "primeira presença". `alvo` é o evento mais novo da equipe.
+export function detalheDoDia({ dia, info = null, equipe = [], semVirDesde = null, hojeDia }) {
+  const linhas = [];
+  if (info) {
+    const hora = info.hora || null;
+    const as = hora ? ` às ${hora}` : '';
+    const tipo = tipoDe(info);
+    if (tipo === 'catraca') linhas.push({ tom: 'catraca', titulo: `Entrou pela catraca${as}`, sub: 'Primeira entrada do dia' });
+    else if (tipo === 'agenda') linhas.push({ tom: 'agenda', titulo: `${aulaDe(info)}${as}`, sub: AGENDA_SUB });
+    else {
+      linhas.push({ tom: 'catraca', titulo: 'Entrou pela catraca', sub: hora ? `Primeira presença do dia às ${hora}` : 'Primeira entrada do dia' });
+      linhas.push({ tom: 'agenda', titulo: aulaDe(info), sub: AGENDA_SUB });
+    }
+  } else if (diaValido(semVirDesde) && dia > semVirDesde && dia <= hojeDia) {
+    const n = diasEntre(semVirDesde, dia);
+    linhas.push({ tom: 'semvir', titulo: `Sem vir há ${plural(n, 'dia', 'dias')} neste dia`, sub: `A última presença antes dele foi em ${dataCurta(semVirDesde, hojeDia)}.` });
+  }
+  for (const e of equipe) linhas.push({ tom: 'equipe', titulo: e.resumo, sub: e.sub });
+  if (!linhas.length) return null;
+  return { titulo: `${SEMANA_LONGA[diaDaSemana(dia)]}, ${dataCurta(dia, hojeDia)}`, linhas, alvo: equipe.at(-1)?.alvo ?? null };
 }
 
 // Os dias da semana em que o aluno costuma vir: presença em pelo menos 40% das
@@ -173,6 +235,40 @@ export function costumaVir(dias, hojeDia) {
     if (dias.has(d)) veio[w] += 1;
   }
   return [1, 2, 3, 4, 5, 6, 0].filter((w) => veio[w] > 0 && veio[w] / caiu[w] >= COSTUMA).map((w) => SEMANA[w]);
+}
+
+// O horário que o aluno costuma vir, pela hora guardada em cada dia (a primeira
+// entrada), nos últimos 90 dias (hoje e os 89 antes). Turnos: manhã antes das
+// 12h, tarde das 12h às 18h e noite das 18h em diante. O turno entra com pelo
+// menos 40% das presenças com hora, a régua do costumaVir. Um turno só diz a
+// mediana das horas dele, arredondada a 5 minutos; dois ou mais dizem os turnos.
+// null com menos de 4 presenças com hora.
+const TURNOS = [
+  { ate: 12 * 60, nome: 'manhã', frase: 'De manhã' },
+  { ate: 18 * 60, nome: 'tarde', frase: 'À tarde' },
+  { ate: 24 * 60, nome: 'noite', frase: 'À noite' },
+];
+export function horarioQueCostuma(dias, hojeDia) {
+  const minutos = [];
+  for (const [dia, info] of dias) {
+    const n = diasEntre(dia, hojeDia);
+    const m = /^(\d{2}):(\d{2})$/.exec(info?.hora || '');
+    if (n === null || n < 0 || n >= 90 || !m || Number(m[1]) > 23 || Number(m[2]) > 59) continue;
+    minutos.push(Number(m[1]) * 60 + Number(m[2]));
+  }
+  if (minutos.length < 4) return null;
+  const porTurno = TURNOS.map((t, i) => minutos.filter((x) => x < t.ate && (i === 0 || x >= TURNOS[i - 1].ate)).sort((a, b) => a - b));
+  const fortes = TURNOS.map((t, i) => ({ ...t, horas: porTurno[i] })).filter((t) => t.horas.length / minutos.length >= COSTUMA);
+  if (!fortes.length) return 'Sem um padrão';
+  if (fortes.length > 1) {
+    const nomes = fortes.map((t) => t.nome);
+    return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`.replace(/^./, (c) => c.toUpperCase());
+  }
+  const h = fortes[0].horas;
+  const meio = h.length / 2;
+  const mediana = h.length % 2 ? h[Math.floor(meio)] : (h[meio - 1] + h[meio]) / 2;
+  const r = Math.min(Math.round(mediana / 5) * 5, 24 * 60 - 5);
+  return `${fortes[0].frase}, por volta das ${String(Math.floor(r / 60)).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`;
 }
 
 // O cartão do estado da aba Presenças (proposta B de 02/12/2026): falta, risco

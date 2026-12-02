@@ -6,10 +6,11 @@
 // lib/faltosos/fichaPresencas.js, e o mês mostrado mora na ficha (`mes`), que
 // lê os meses sob demanda pelo usePresencasDoAluno.
 import { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarCheck, ChevronLeft, ChevronRight, LogIn, MessageSquare, TimerOff } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.jsx';
 import { cn } from '@/lib/utils';
 import {
-  celulasDoMes, costumaVir, detalheDoDia, estadoDaAba, juntarDias, mesAntes, presencasEm30, rotuloDoDia, ultimaPresenca,
+  celulasDoMes, costumaVir, detalheDoDia, equipePorDia, estadoDaAba, horarioQueCostuma, juntarDias, mesAntes, presencasEm30, rotuloDoDia, ultimaPresenca,
 } from '../../lib/faltosos/fichaPresencas.js';
 import { dataCurta, diaValido, diasEntre, maiorDia, mesDoDia } from '../../lib/faltosos/dias.js';
 
@@ -45,9 +46,56 @@ function diaDoTab(celulas, escolhido) {
     || [...passados].reverse().find((c) => c.info) || passados[0])?.dia || null;
 }
 
-function Mes({ mes, dias, hojeDia, semVirDesde, escolhido, onEscolher }) {
+// O balão do dia (mockup A de 02/12/2026): como o aluno veio, o "sem vir" do
+// dia listrado e o que a equipe fez naquele dia, com o link para a Linha do
+// tempo. Ao abrir, o foco vai para o próprio balão, que se lê pelo título e
+// pela lista (aria-describedby), uma vez só.
+const ICONE = {
+  catraca: { Icon: LogIn, cls: 'bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' },
+  agenda: { Icon: CalendarCheck, cls: 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300' },
+  semvir: { Icon: TimerOff, cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' },
+  equipe: { Icon: MessageSquare, cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' },
+};
+
+function BalaoDoDia({ dia, detalhe, onVer }) {
+  const titulo = `balao-${dia}-titulo`;
+  const corpo = `balao-${dia}-corpo`;
+  return (
+    <>
+      <h4 id={titulo} className="font-display text-[15px] font-bold text-slate-900 dark:text-white">{detalhe.titulo}</h4>
+      <ul id={corpo} className="mt-1.5">
+        {detalhe.linhas.map((l, i) => {
+          const { Icon, cls } = ICONE[l.tom];
+          return (
+            <li key={i} className="flex items-start gap-2.5 border-t border-border py-2 first:border-t-0">
+              <span aria-hidden="true" className={cn('grid size-[26px] flex-none place-items-center rounded-lg', cls)}><Icon className="size-3.5" /></span>
+              <div className="min-w-0">
+                <p className="line-clamp-2 text-[13px] font-semibold text-slate-900 dark:text-white">{l.titulo}</p>
+                <p className="text-[12px] text-muted-foreground">{l.sub}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {detalhe.alvo && onVer && (
+        <button
+          type="button"
+          onClick={() => onVer(detalhe.alvo)}
+          className="mt-1 h-8 rounded-lg px-1.5 -mx-1.5 text-[12.5px] font-semibold text-brand-700 hover:bg-slate-100 focus-visible:anel-foco dark:text-brand-300 dark:hover:bg-white/[0.06]"
+        >
+          Ver na Linha do tempo
+        </button>
+      )}
+    </>
+  );
+}
+
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+function Mes({ mes, dias, hojeDia, semVirDesde, equipe, escolhido, onEscolher, onVer }) {
   const { titulo, vazios, celulas } = celulasDoMes(mes, dias, { hojeDia, semVirDesde });
   const noTab = diaDoTab(celulas, escolhido);
+  const indoParaLinha = useRef(false);
   const passados = celulas.filter((c) => !c.futuro);
 
   const andar = (e, dia) => {
@@ -70,19 +118,20 @@ function Mes({ mes, dias, hojeDia, semVirDesde, escolhido, onEscolher }) {
       {Array.from({ length: vazios }, (_, i) => <span key={`v${i}`} aria-hidden="true" />)}
       {celulas.map((c) => {
         if (c.futuro) return <span key={c.dia} aria-hidden="true" className={cn(base, 'text-slate-300 dark:text-slate-600')}>{c.n}</span>;
-        return (
+        const daEquipe = equipe.get(c.dia) || [];
+        const detalhe = detalheDoDia({ dia: c.dia, info: c.info, equipe: daEquipe, semVirDesde, hojeDia });
+        const botao = (
           <button
             key={c.dia}
             type="button"
             data-dia={c.dia}
             tabIndex={c.dia === noTab ? 0 : -1}
-            aria-label={rotuloDoDia(c.dia, c.info, hojeDia) + (c.hoje ? ', hoje' : '')}
-            aria-pressed={escolhido === c.dia}
-            onClick={() => onEscolher(escolhido === c.dia ? null : c.dia)}
+            aria-label={rotuloDoDia(c.dia, c.info, hojeDia) + (c.hoje ? ', hoje' : '')
+              + (daEquipe.length ? `, ${plural(daEquipe.length, 'registro', 'registros')} da equipe` : '')}
             onKeyDown={(e) => andar(e, c.dia)}
             className={cn(
               base,
-              'focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+              'relative focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
               c.tipo ? DIA[c.tipo]
                 : c.semVir ? SEM_VIR
                   : 'bg-slate-100/80 text-muted-foreground hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]',
@@ -92,8 +141,32 @@ function Mes({ mes, dias, hojeDia, semVirDesde, escolhido, onEscolher }) {
             )}
           >
             <span>{c.n}</span>
+            {daEquipe.length > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-indigo-500 dark:bg-indigo-300" />}
             {c.info?.hora && <span className={cn('truncate font-display text-[12px] font-semibold sm:text-[13px]', HORA[c.tipo])}>{c.info.hora}</span>}
           </button>
+        );
+        if (!detalhe) return botao;
+        return (
+          <Popover key={c.dia} open={escolhido === c.dia} onOpenChange={(aberto) => onEscolher(aberto ? c.dia : null)}>
+            <PopoverTrigger asChild>{botao}</PopoverTrigger>
+            <PopoverContent
+              side="bottom"
+              sideOffset={6}
+              collisionPadding={16}
+              aria-label={detalhe.titulo}
+              aria-describedby={`balao-${c.dia}-corpo`}
+              onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget?.focus?.(); }}
+              onCloseAutoFocus={(e) => { if (indoParaLinha.current) { indoParaLinha.current = false; e.preventDefault(); } }}
+              tabIndex={-1}
+              className="w-[300px] max-w-[calc(100vw-32px)] rounded-2xl px-4 py-3.5 shadow-[0_18px_40px_-18px_rgba(14,26,64,.45)] focus-visible:outline-none"
+            >
+              <BalaoDoDia
+                dia={c.dia}
+                detalhe={detalhe}
+                onVer={onVer && ((alvo) => { indoParaLinha.current = true; onEscolher(null); onVer(alvo); })}
+              />
+            </PopoverContent>
+          </Popover>
         );
       })}
     </div>
@@ -116,10 +189,11 @@ const Seta = ({ rotulo, disabled, onClick, children }) => (
 );
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = null, onMes, clienteSince = null, ultimoDia = null }) {
+export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = null, onMes, clienteSince = null, ultimoDia = null, interacoes = [], usuarios = [], onVerNaLinha = null }) {
   const [escolhido, setEscolhido] = useState(null);
   const tituloRef = useRef(null);
   const dias = useMemo(() => juntarDias(presencas.docs), [presencas.docs]);
+  const equipe = useMemo(() => equipePorDia(interacoes, usuarios), [interacoes, usuarios]);
   const hojeMes = hojeDia.slice(0, 7);
   const visto = mes && mes < hojeMes ? mes : hojeMes;
   const cartao = estadoDaAba({ estado, risco, dias, hojeDia, clienteSince });
@@ -128,6 +202,7 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
   const ha = ult ? diasEntre(ult, hojeDia) : null;
   const em30 = presencasEm30(dias, hojeDia);
   const costuma = costumaVir(dias, hojeDia);
+  const horario = horarioQueCostuma(dias, hojeDia);
   // A seta para trás vale enquanto há mês mais velho com presença já lido (a
   // ficha lê três meses além do mostrado) ou presença conhecida (o estado do
   // faltoso e o resumo do lead) mais velha que a janela lida, que a seta
@@ -172,21 +247,18 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
             )}
           </div>
 
-          <Mes mes={visto} dias={dias} hojeDia={hojeDia} semVirDesde={cartao.semVirDesde} escolhido={escolhido} onEscolher={setEscolhido} />
+          <Mes mes={visto} dias={dias} hojeDia={hojeDia} semVirDesde={cartao.semVirDesde} equipe={equipe} escolhido={escolhido} onEscolher={setEscolhido} onVer={onVerNaLinha} />
 
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><Amostra className="bg-brand-100 dark:bg-brand-500/40" />Catraca, com a hora de chegada</span>
             <span className="inline-flex items-center gap-1.5"><Amostra className="bg-teal-100 dark:bg-teal-500/40" />Aula pela agenda</span>
             {cartao.semVirDesde && <span className="inline-flex items-center gap-1.5"><Amostra className={SEM_VIR} />Sem vir</span>}
+            {equipe.size > 0 && <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="inline-block size-1.5 rounded-full bg-indigo-500 dark:bg-indigo-300" />Registro da equipe</span>}
           </div>
 
           {nada && <p className="mt-3 text-[13.5px] text-muted-foreground">Nenhuma presença registrada nestes meses.</p>}
 
-          <p aria-live="polite" className="mt-3 flex min-h-11 items-center rounded-xl bg-slate-50 px-4 py-2.5 text-[13.5px] dark:bg-white/[0.04]">
-            {escolhido
-              ? detalheDoDia(escolhido, dias.get(escolhido) || null, hojeDia)
-              : <span className="text-muted-foreground">Escolha um dia para ver a hora e de onde veio a presença.</span>}
-          </p>
+          <p className="mt-3 text-[12.5px] text-muted-foreground">Escolha um dia para ver como o aluno veio e o que a equipe fez.</p>
         </div>
 
         <div className="grid content-start gap-5">
@@ -222,6 +294,12 @@ export function PresencasTab({ estado, risco = null, presencas, hojeDia, mes = n
               <dt className="text-[13.5px] text-slate-600 dark:text-slate-300">Dias que costuma vir</dt>
               <dd className="text-right text-[14px] font-semibold">{costuma.length ? costuma.map(capital).join(', ') : 'Sem um padrão'}</dd>
             </div>
+            {horario && (
+              <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
+                <dt className="text-[13.5px] text-slate-600 dark:text-slate-300">Horário que costuma vir</dt>
+                <dd className="text-right text-[14px] font-semibold">{horario}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>
