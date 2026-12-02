@@ -150,6 +150,38 @@ describe('intervalo dos marcos', () => {
   });
 });
 
+describe('contrato paralelo', () => {
+  // Start de março a 20/09 e um Pilates de abril a agosto, junto com ele.
+  const list = [
+    C('start', { leadId: 'P' }),
+    C('pilates', { leadId: 'P', startsAt: D(2026, 4, 1), endsAt: D(2026, 8, 31), createdAt: D(2026, 4, 1) })
+  ];
+
+  it('o paralelo que acaba antes não renova o contrato', () => {
+    const rows = renewalCohort(list, { ...SEP, asOf: D(2026, 10, 10), leadsById: new Map() });
+    expect(rows.find((r) => r.contract.id === 'start').outcome).toBe('lapsed');
+  });
+
+  it('o "não vai renovar" continua valendo para o contrato principal', () => {
+    const leads = new Map([['P', { id: 'P', renewalDeclined: true, renewalDeclineReason: 'Financeiro' }]]);
+    const rows = renewalCohort(list, { ...SEP, asOf: D(2026, 9, 26), leadsById: leads });
+    expect(rows.find((r) => r.contract.id === 'start')).toMatchObject({ outcome: 'wont', reason: 'Financeiro' });
+  });
+
+  it('o contrato que termina depois continua contando como renovação', () => {
+    const troca = [
+      C('start', { leadId: 'Q' }),
+      C('flow', { leadId: 'Q', startsAt: D(2026, 9, 1), endsAt: D(2027, 9, 1), createdAt: D(2026, 9, 1) })
+    ];
+    const rows = renewalCohort(troca, { ...SEP, asOf: D(2026, 9, 26), leadsById: new Map() });
+    expect(rows.find((r) => r.contract.id === 'start').outcome).toBe('renew');
+  });
+
+  it('vence nos próximos dias mesmo com o paralelo', () => {
+    expect(upcomingExpirations(list, { now: D(2026, 9, 1), leadsById: new Map() }).d30).toBe(1);
+  });
+});
+
 describe('upcomingExpirations', () => {
   it('faixas sem sobreposição a partir de agora, só o contrato mais recente da pessoa', () => {
     const now = D(2026, 9, 11);
