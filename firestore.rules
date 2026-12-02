@@ -964,10 +964,13 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'donoAuthUid', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'])
-        && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'donoAuthUid', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
         // O dono da parcela é o dono de hoje do lead (perfis de acesso, PR 5).
-        && request.resource.data.leadId is string
-        && request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(request.resource.data.leadId)).data.get('consultantAuthUid', null)
+        // Opcional: a aba aberta com o app de antes do PR 5a não grava o campo,
+        // e o script de acerto das parcelas cobre essas.
+        && (!('donoAuthUid' in request.resource.data)
+          || (request.resource.data.leadId is string
+            && request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(request.resource.data.leadId)).data.get('consultantAuthUid', null)))
         && (!('restanteDe' in request.resource.data) || restanteDoRecebimento())
         && (!('descricao' in request.resource.data) || descricaoOk())
         && (request.resource.data.contratoId is string
