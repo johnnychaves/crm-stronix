@@ -121,6 +121,19 @@ describe('a página do comprovante', () => {
     expect(corpo()).toContain('Este comprovante foi cancelado em 02/12/2026.');
   });
 
+  it('o cancelado não diz que o pagamento vale: título desfeito, total riscado e a faixa em role=status', async () => {
+    resposta = { status: 200, body: { ...RESPOSTA, comprovante: { ...COMP, status: 'cancelado', canceladoEm: '2026-12-02' } } };
+    await montar();
+    expect(document.querySelector('h1').textContent).toBe('Pagamento desfeito');
+    expect(corpo()).not.toContain('Pagamento recebido');
+    expect(corpo()).not.toContain('Total pago');
+    expect(document.querySelector('.cpv-total del').textContent).toBe('R$ 133,90');
+    expect(document.querySelector('.cpv-cancelado').getAttribute('role')).toBe('status');
+    await clicar(botao('Cupom 80 mm'));
+    expect(document.querySelector('.cpv-cupom del').textContent).toBe('R$ 133,90');
+    expect(document.querySelector('.cpv-cancelado').getAttribute('role')).toBe('status');
+  });
+
   it('não encontrado, limite e falha têm o próprio texto, sem botão', async () => {
     resposta = { status: 200, body: { found: false } };
     await montar();

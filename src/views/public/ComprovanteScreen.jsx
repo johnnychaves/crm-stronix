@@ -24,11 +24,15 @@ async function chamar(body) {
 
 function Cancelado({ c }) {
   if (c.status !== 'cancelado') return null;
-  return <p className="cpv-cancelado">{c.canceladoEm ? `Este comprovante foi cancelado em ${ddmmaaaa(c.canceladoEm)}.` : 'Este comprovante foi cancelado.'}</p>;
+  return <p className="cpv-cancelado" role="status">{c.canceladoEm ? `Este comprovante foi cancelado em ${ddmmaaaa(c.canceladoEm)}.` : 'Este comprovante foi cancelado.'}</p>;
 }
+
+// O total do cancelado vai riscado: o pagamento foi desfeito.
+const Total = ({ c }) => (c.status === 'cancelado' ? <del>{brl(c.totalCentavos)}</del> : brl(c.totalCentavos));
 
 function Recibo({ info }) {
   const c = info.comprovante;
+  const cancelado = c.status === 'cancelado';
   return (
     <article className="cpv-recibo">
       <header className="cpv-topo">
@@ -36,7 +40,7 @@ function Recibo({ info }) {
         <div className="cpv-cod">Comprovante<b>{c.codigo}</b></div>
       </header>
       <Cancelado c={c} />
-      <h1>Pagamento recebido</h1>
+      <h1>{cancelado ? 'Pagamento desfeito' : 'Pagamento recebido'}</h1>
       <p className="cpv-quem">{[c.aluno, c.plano].filter(Boolean).join(' · ')}</p>
       <div className="cpv-linhas">
         {c.itens.map((i, n) => (
@@ -54,7 +58,7 @@ function Recibo({ info }) {
         ))}
         {c.dispensado && <div className="ln"><span>Multa e juros dispensados</span></div>}
       </div>
-      <div className="cpv-total"><span>Total pago</span><b className="num">{brl(c.totalCentavos)}</b></div>
+      <div className="cpv-total"><span>{cancelado ? 'Total' : 'Total pago'}</span><b className="num"><Total c={c} /></b></div>
       <dl className="cpv-meta">
         <div><dt>Forma</dt><dd>{formaTexto(c)}</dd></div>
         <div><dt>Data</dt><dd>{ddmmaaaa(c.data)}</dd></div>
@@ -88,7 +92,7 @@ function Cupom({ info }) {
       ))}
       {c.dispensado && <p>Multa e juros dispensados</p>}
       <hr />
-      <p className="l g"><span>TOTAL</span><span>{brl(c.totalCentavos)}</span></p>
+      <p className="l g"><span>TOTAL</span><span><Total c={c} /></span></p>
       <p className="l"><span>{formaTexto(c)}</span><span>{ddmmaaaa(c.data)}</span></p>
       <hr />
       {c.recebidoPorNome && <p>Recebido por: {c.recebidoPorNome}</p>}
