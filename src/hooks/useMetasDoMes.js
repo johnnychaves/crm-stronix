@@ -8,14 +8,16 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { appId, METAS_PATH } from '../lib/firebase.js';
 
 export function useMetasDoMes({ db, mes, active = true }) {
-  const [estado, setEstado] = useState({ mes: null, metas: null, erro: false });
+  // A academia vai na chave: o "Acessar como" troca de academia sem desmontar.
+  const chave = `${appId}:${mes}`;
+  const [estado, setEstado] = useState({ chave: null, metas: null, erro: false });
   useEffect(() => {
     if (!db || !mes || !active) return undefined;
     return onSnapshot(
       doc(db, 'artifacts', appId, 'public', 'data', METAS_PATH, mes),
-      (snap) => setEstado({ mes, metas: snap.exists() ? snap.data().metas || [] : [], erro: false }),
-      (e) => { console.error('useMetasDoMes', e); setEstado({ mes, metas: [], erro: true }); }
+      (snap) => setEstado({ chave, metas: snap.exists() ? snap.data().metas || [] : [], erro: false }),
+      (e) => { console.error('useMetasDoMes', e); setEstado({ chave, metas: [], erro: true }); }
     );
-  }, [db, mes, active]);
-  return estado.mes === mes ? estado : { mes, metas: null, erro: false };
+  }, [db, mes, active, chave]);
+  return estado.chave === chave ? { mes, metas: estado.metas, erro: estado.erro } : { mes, metas: null, erro: false };
 }

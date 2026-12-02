@@ -34,7 +34,10 @@ import { useNomesDosLeads } from './useNomesDosLeads.js';
 const NADA = Object.freeze([]);
 
 function useTitulosVencidos({ db, hoje, dono, active }) {
-  const chave = active ? `${appId}:${hoje}:${dono || ''}` : null;
+  // Com o portão fechado, fica o último lido da mesma academia, dia e dono:
+  // senão as parcelas sumiam do sino e do Início durante a ociosidade.
+  const base = `${appId}:${hoje}:${dono || ''}`;
+  const chave = active ? base : null;
   const [lido, setLido] = useState({ chave: null, titulos: NADA });
   useEffect(() => {
     if (!db || !chave) return undefined;
@@ -44,7 +47,7 @@ function useTitulosVencidos({ db, hoje, dono, active }) {
       (e) => { console.error('useTitulosVencidos', e); setLido({ chave, titulos: NADA }); },
     );
   }, [db, chave, hoje, dono]);
-  return lido.chave === chave ? lido.titulos : NADA;
+  return lido.chave === base ? lido.titulos : NADA;
 }
 
 // Os aniversariantes do dia: uma leitura por dia, na abertura e com o portão
@@ -67,6 +70,7 @@ function useAniversariantesDoDia({ db, hoje, active }) {
 // A integração da catraca, ao vivo, só para o gestor. É o documento da academia
 // (tenants/{id}), que o programa atualiza a cada 5 minutos pelo catraca-status.
 function useCatracaIntegracao({ db, tenantId, active }) {
+  // Com o portão fechado, fica o último lido da mesma academia.
   const chave = active && tenantId ? tenantId : null;
   const [lido, setLido] = useState({ chave: null, integracao: null });
   useEffect(() => {
@@ -77,19 +81,34 @@ function useCatracaIntegracao({ db, tenantId, active }) {
       (e) => { console.error('useCatracaIntegracao', e); setLido({ chave, integracao: null }); },
     );
   }, [db, chave]);
-  return lido.chave === chave ? lido.integracao : null;
+  return tenantId && lido.chave === tenantId ? lido.integracao : null;
 }
 
 // O aviso de sem sinal depende da hora, e o documento só muda quando o programa
 // fala. Sem este relógio, o programa mudo nunca acenderia o aviso.
+// O relógio fica no App, então cada tique redesenha o App inteiro: anda de 10
+// em 10 minutos (o aviso conta horas sem sinal) e para na ociosidade.
+const TIQUE_DA_CATRACA_MS = 10 * 60000;
 function useAgoraPorMinuto(ativo) {
   const [agora, setAgora] = useState(() => new Date());
   useEffect(() => {
     if (!ativo) return undefined;
-    const id = setInterval(() => setAgora(new Date()), 60000);
+    const id = setInterval(() => setAgora(new Date()), TIQUE_DA_CATRACA_MS);
     return () => clearInterval(id);
   }, [ativo]);
   return agora;
+}
+
+// O dia de Brasília, que vira à meia-noite sem esperar outro redesenho do App.
+// O setState com o mesmo texto não redesenha nada.
+function useHojeEmBrasilia(ativo) {
+  const [hoje, setHoje] = useState(() => hojeEmBrasilia());
+  useEffect(() => {
+    if (!ativo) return undefined;
+    const id = setInterval(() => setHoje(hojeEmBrasilia()), 60000);
+    return () => clearInterval(id);
+  }, [ativo]);
+  return hoje;
 }
 
 export function useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId, listenersActive = true }) {
@@ -98,20 +117,24 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   const ativo = ligado && listenersActive;
   // O dia de Brasília, como o vencimento dos títulos. Muda na virada do dia,
   // e a consulta é refeita com ele.
-  const hoje = hojeEmBrasilia();
+  const hoje = useHojeEmBrasilia(modulo && listenersActive);
   const mes = hoje.slice(0, 7);
 
   const donoFin = donoFiltro(appUser, 'financeiro');
   const vencidos = useTitulosVencidos({ db, hoje, dono: donoFin, active: ativo });
-  const { metas } = useMetasDoMes({ db, mes, active: ativo });
+  const { metas: todasAsMetas } = useMetasDoMes({ db, mes, active: ativo });
+  // Com "Só os dele" no Financeiro, a pessoa só lê as parcelas dos próprios
+  // leads, e a meta de Receita (da academia e pela venda) sairia errada: ela
+  // fica de fora dos avisos.
+  const metas = useMemo(() => (todasAsMetas && donoFin ? todasAsMetas.filter((m) => m.tipo !== 'receita') : todasAsMetas), [todasAsMetas, donoFin]);
   const { niveis } = useNiveisDaAcademia({ db, active: ativo });
   const precisaPagos = (metas || []).some((m) => m.tipo === 'receita');
-  const pagos = useTitulosPagosDoMes({ db, mes, dono: donoFin, active: ativo && precisaPagos });
+  const pagos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
   const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
   const doDia = useAniversariantesDoDia({ db, hoje, active: modulo && listenersActive });
   const ehGestor = isGestor(appUser);
   const integracaoCatraca = useCatracaIntegracao({ db, tenantId, active: ligado && ehGestor && listenersActive });
-  const agoraCatraca = useAgoraPorMinuto(ligado && ehGestor);
+  const agoraCatraca = useAgoraPorMinuto(ligado && ehGestor && listenersActive);
   const catraca = useMemo(() => (ligado && ehGestor
     ? catracaSemSinal({ integracao: integracaoCatraca, appUser, agora: agoraCatraca })
       .map((a) => ({ ...a, href: hrefFor(tenantId, 'settings', { sub: 'catraca' }) }))

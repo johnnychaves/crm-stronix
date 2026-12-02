@@ -938,7 +938,7 @@ A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academi
     - Novos clientes no mês: as vendas `nova` do Gerencial, com os retornos ao lado e a variação contra o mês anterior até o mesmo ponto.
     - Faturamento do mês: o vendido do Gerencial. Com meta de faturamento no mês, "80% da meta", pelo `medirMetas`.
   - **Consultor:**
-    - Seus clientes ativos: pelo vendedor do contrato vigente mais recente (`vigentesMaisRecentesAt`, do `medir.js`, a mesma regra da parte de cada um na meta Alunos ativos; regra do Johnny: a venda conta para o consultor responsável pelo contrato, que por padrão é o dono do lead).
+    - Seus clientes ativos: pelo vendedor do contrato vigente que termina depois e, no empate, o mais recente (`vigentesMaisRecentesAt`, do `medir.js`, a mesma regra da parte de cada um na meta Alunos ativos; regra do Johnny: a venda conta para o consultor responsável pelo contrato, que por padrão é o dono do lead). Desde 02/12/2026 o plano paralelo curto não tira o aluno de quem vendeu o principal, como no sucessor da renovação.
     - Seus novos clientes: as vendas `nova` dele.
     - Tarefas de hoje: o total e as feitas do progresso da Meta que o App já calcula (`dailyGoalTotal` e `dailyGoalPending`).
   - **Professor:**
@@ -946,6 +946,8 @@ A primeira tela de quem entra com o Stronix 2.0 (módulo `faltosos`): `/<academi
     - Faltosos para chamar: os pendentes (`ehPendente`) do `useFaltososDoProfessor`, com os urgentes no detalhe.
     - Aulas experimentais hoje: o `useAulasDeHojeDoProfessor`, com a próxima no detalhe.
   - **Desvio da spec (decidido em 29/11/2026):** os três números "de hoje" (Tarefas de hoje, Faltosos para chamar e Aulas experimentais hoje) não têm a linha dos 6 meses, porque não existe histórico por mês dessas contas. O detalhe fica no lugar da linha.
+- **Carregando e erro (02/12/2026):** número sem leitura fica "—" com "Lendo…" ou "Não deu para ler", nunca zero. O Início recebe o `contratosEstado` do App, como os painéis; as metas, a Receita (com os títulos) e a prévia da comissão esperam as leituras; o professor usa o carregando e o erro da turma, dos faltosos e das aulas, e o sem professor ligado diz isso. O Início lê os faltosos sem os leads (`comLeads: false`). "Faltosos para chamar" cita também os alunos em risco.
+- **Receita com "Só os dele" no Financeiro:** a pessoa só lê as parcelas dos próprios leads (regra de `stronix_titulos`), e a Receita (da academia e pela venda) sairia errada. A meta de receita fica de fora do Início, de "Suas metas do mês" e dos avisos, com uma nota no Início e na prévia da comissão. A meta de receita sempre é medida com os títulos sem filtro de dono.
 - **A leitura nova:** a turma do professor lê os leads com `professorId` igual ao dele (`useClientesDoProfessor`, um `where` de um campo, no índice automático, ao vivo e preso ao portão de ociosidade). Quem já saiu da turma não vem, então a série dos meses antigos não conta essa pessoa. O resto vem do que o App já tem (os contratos, as metas do mês, o progresso da Meta e o sino). Nenhuma regra nem índice mudou.
 - **A tela** (`src/views/inicio/InicioView.jsx`, com as partes em `InicioPartes.jsx`):
   - o card escuro com a saudação, a data e os três números (o número conta pelo `useContagem` e a linha se desenha com `metas-desenha`);
