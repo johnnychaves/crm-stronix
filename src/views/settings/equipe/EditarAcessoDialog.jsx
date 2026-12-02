@@ -39,7 +39,8 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
   if (!open && abertoPara !== null) setAbertoPara(null);
   if (!user) return null;
 
-  const showRoleField = !isGestor(user) && (professorEnabled || isProfessor(user));
+  // Trocar papel ou perfil é só do gestor (perfis de acesso, PR 4c).
+  const showRoleField = isGestor(appUser) && !isGestor(user) && (professorEnabled || isProfessor(user));
   const memberProfessorOptions = availableProfessors(professores, usersList || [], {
     exceptUserId: user.id,
     keepId: user.professorId ?? null
@@ -139,7 +140,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
     try {
       // A troca de papel vai primeiro: é o único passo que pode pedir a
       // confirmação do extra, e recusada, nada mais é salvo.
-      const comPerfil = professorEnabled && !isGestor(target);
+      const comPerfil = professorEnabled && isGestor(appUser) && !isGestor(target);
       const perfilMudou = comPerfil && (form.perfilId !== perfilIdDe(target) || roleChange != null);
       if (perfilMudou) {
         if (!(await changePerfil(target))) return;

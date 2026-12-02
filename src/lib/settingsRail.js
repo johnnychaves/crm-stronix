@@ -36,7 +36,7 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
     id: 'equipe',
     label: 'Equipe',
     items: [
-      { id: 'team', label: 'Equipe & acessos', perm: null },
+      { id: 'team', label: 'Equipe & acessos', perm: P.CFG_EQUIPE },
     ],
   },
   {
@@ -56,7 +56,7 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
       { id: 'catalogs', label: 'Catálogos', perm: P.CFG_CRM },
     ],
   },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: null }] },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: P.CFG_CONEXOES }] },
   {
     id: 'base',
     label: 'Manutenção da base',
@@ -79,7 +79,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
     id: 'equipe',
     label: 'Equipe',
     items: [
-      { id: 'team', label: 'Equipe & acessos', perm: null },
+      { id: 'team', label: 'Equipe & acessos', perm: P.CFG_EQUIPE },
       { id: 'carreira', label: 'Plano de carreira', perm: P.CARREIRA_EQUIPE },
       { id: 'perfis', label: 'Perfis de acesso', novoAte: '2027-01-01', perm: null },
     ],
@@ -114,7 +114,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
       { id: 'rotinas', label: 'Rotinas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
     ],
   },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: null }, { id: 'catraca', label: 'Catraca', perm: null }] },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: P.CFG_CONEXOES }, { id: 'catraca', label: 'Catraca', perm: P.CFG_CONEXOES }] },
   {
     id: 'base',
     label: 'Manutenção da base',

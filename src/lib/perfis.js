@@ -117,11 +117,6 @@ export const nomesUsadosPor = (perfis, exceptoId) => [
 // O selo Novo do item do trilho (isNewFeatureOn).
 export const PERFIS_NOVO_ATE = '2027-01-01';
 
-// Ações que um perfil pode receber, mas que ainda só funcionam para o gestor:
-// Equipe & acessos e Conexões, que passam por ações do servidor (PR 4c). A
-// tela avisa embaixo delas. As outras já valem pelas regras (PRs 4 e 4b).
-export const AINDA_SO_DO_GESTOR = Object.freeze(['cfg.equipe', 'cfg.conexoes']);
-
 // Os perfis da academia na ordem da tela: Consultor e Professor primeiro (o de
 // fábrica quando não foi salvo), depois os outros em ordem de nome. `salvos` é
 // [{ id, data }], o que o servidor e a tela leem de stronix_perfis.

@@ -86,18 +86,14 @@ describe('Perfis de acesso', () => {
     expect(status()).toBe('Vale para 2 pessoas. Elas vão precisar entrar de novo.');
   });
 
-  it('o ajuste fino desliga uma ação e avisa da ação que ainda é só do gestor', async () => {
+  it('o ajuste fino desliga uma ação, e nenhuma ação avisa que ainda não vale (PR 4c)', async () => {
     await montar();
     await clicar(botao('Ajustar ações'));
     await clicar(chave('Marcar perda'));
     expect(corpo()).toContain('3 de 5 ações');
-    // Excluir lead já vale pelas regras (PR 4): sem aviso.
-    await clicar(chave('Excluir lead'));
-    expect(corpo()).not.toContain('Só passa a valer por completo numa próxima atualização.');
-    // As Configurações ainda são só do gestor (PR 4b): com aviso.
     await clicar(nivel('Configurações', 'Pode'));
     await clicar(document.body.querySelector('[aria-controls="ajuste-config"]'));
-    expect(corpo()).toContain('Só passa a valer por completo numa próxima atualização.');
+    expect(corpo()).not.toContain('Só passa a valer por completo numa próxima atualização.');
   });
 
   it('salvar manda o rascunho; a recusa aparece no alerta', async () => {

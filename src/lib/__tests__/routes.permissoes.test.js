@@ -53,8 +53,9 @@ describe('perm em SCREENS', () => {
     expect(canAccess('settings', comPerfil(['carreira.equipe']))).toBe(true);
     expect(canAccess('settings', comPerfil(['faltosos.importar']))).toBe(true);
     expect(canAccess('settings', comPerfil(['tela.leads']))).toBe(false);
-    // cfg.equipe e cfg.conexoes só no PR 4c.
-    expect(canAccess('settings', comPerfil(['cfg.equipe', 'cfg.conexoes']))).toBe(false);
+    // Desde o PR 4c, também Equipe e Conexões.
+    expect(canAccess('settings', comPerfil(['cfg.equipe']))).toBe(true);
+    expect(canAccess('settings', comPerfil(['cfg.conexoes']))).toBe(true);
     expect(canAccess('settings', gestor)).toBe(true);
   });
 

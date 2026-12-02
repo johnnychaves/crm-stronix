@@ -109,7 +109,7 @@ export function EquipeFicha({
         </TabsContent>
         <TabsContent value="movimentacoes" tabIndex={-1} className="mt-4"><FichaMovimentacoes pessoa={pessoa} acoes={acoesDasMovimentacoes} /></TabsContent>
         <TabsContent value="acesso" tabIndex={-1} className="mt-4">
-          <FichaAcesso pessoa={pessoa} professorEnabled={professorEnabled} onEditarAcesso={onEditarAcesso} onTirarAcesso={onTirarAcesso} onDarAcesso={onDarAcesso} />
+          <FichaAcesso appUser={appUser} pessoa={pessoa} professorEnabled={professorEnabled} onEditarAcesso={onEditarAcesso} onTirarAcesso={onTirarAcesso} onDarAcesso={onDarAcesso} />
         </TabsContent>
       </Tabs>
 

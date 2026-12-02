@@ -7,6 +7,7 @@ import { useToast } from '../../../contexts/ToastContext.jsx';
 import { FUNCAO_TEXTO, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
+import { isGestor } from '../../../lib/acesso.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
 import { Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
@@ -77,8 +78,13 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   // Com o Stronix 2.0, o primeiro passo escolhe o perfil de acesso, e a função
   // vem dele (spec 2026-12-01-perfis-de-acesso, PR 3).
   const { perfis } = usePerfis({ db, enabled: professorEnabled && open });
-  const opcoesPerfil = [...(perfis || []).map((p) => [p.id, p.nome, p.tipo === 'aula' ? 'Dá aula.' : 'Vende.']),
-    ['gestor', 'Gestor', 'Pode tudo, inclusive mexer nos perfis. Entra por convite.']];
+  // Quem cuida da equipe sem ser gestor dá acesso só no perfil Consultor, e o
+  // professor entra sem acesso (perfis de acesso, PR 4c). O servidor confere.
+  const gestorLogado = isGestor(appUser);
+  const opcoesPerfil = [
+    ...(perfis || []).filter((p) => gestorLogado || p.id === 'consultor' || p.tipo === 'aula')
+      .map((p) => [p.id, p.nome, p.tipo === 'aula' ? 'Dá aula.' : 'Vende.']),
+    ...(gestorLogado ? [['gestor', 'Gestor', 'Pode tudo, inclusive mexer nos perfis. Entra por convite.']] : [])];
   const ctx = { professorEnabled, agora, professores, logins: (usersList || []).map((u) => u?.email) };
   const passos = passosDe(form);
   const feito = (p) => confirmados.has(p) && !faltaNoPasso(p, form, ctx);

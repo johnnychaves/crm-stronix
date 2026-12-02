@@ -3,7 +3,7 @@ import { ROLES, ACTIONS, PERFIS_FABRICA, CATALOGO_IDS, AREAS } from '../acesso.j
 import {
   PERFIL_GESTOR, roleDoTipo, perfilPadraoDoPapel, perfilIdDe, perfilDe,
   copiaDoPerfil, copiaIgual, perfilParaGravar, mudaParaAPessoa, nomesUsadosPor,
-  listaDePerfis, pessoasPorPerfil, nivelDaArea, aplicarNivel, rascunhoDe, perfilDoRascunho, mudouORascunho, AINDA_SO_DO_GESTOR,
+  listaDePerfis, pessoasPorPerfil, nivelDaArea, aplicarNivel, rascunhoDe, perfilDoRascunho, mudouORascunho,
 } from '../perfis.js';
 
 describe('perfis: quem está em qual perfil', () => {
@@ -151,11 +151,4 @@ describe('perfis: o rascunho', () => {
     expect(mudouORascunho({ ...rascunhoDe(p), alcance: { leads: 'tudo' } }, p)).toBe(false);
   });
 
-  it('as ações que as regras ainda reservam ao gestor', () => {
-    expect(AINDA_SO_DO_GESTOR).toEqual([ACTIONS.CFG_EQUIPE, ACTIONS.CFG_CONEXOES]);
-    // As do PR 4 já valem pelas regras.
-    expect(AINDA_SO_DO_GESTOR).not.toContain(ACTIONS.LEAD_EXCLUIR);
-    expect(AINDA_SO_DO_GESTOR).not.toContain(ACTIONS.FIN_CANCELAR);
-    expect(AINDA_SO_DO_GESTOR.every((p) => CATALOGO_IDS.includes(p))).toBe(true);
-  });
 });

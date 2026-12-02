@@ -9,6 +9,7 @@ import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 import { PassoAcesso, ResultadoAcesso } from './PassoAcesso.jsx';
 import { SOME, pedirAcesso } from './pedirAcesso.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
+import { isGestor } from '../../../lib/acesso.js';
 
 // "Dar acesso" da ficha: o passo de acesso da gaveta, para quem já está na
 // equipe. Com convite pendente é o "Gerar outro convite", já no convite. Sem ficha (o professor que só existe no catálogo), a ficha nasce
@@ -30,7 +31,8 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
   const comPerfil = professorEnabled && pessoa.funcao !== 'gestor';
   const tipo = pessoa.funcao === 'professor' ? 'aula' : 'vende';
   const { perfis } = usePerfis({ db, enabled: comPerfil && open });
-  const opcoes = (perfis || []).filter((p) => p.tipo === tipo);
+  // Sem ser gestor, só o perfil Consultor (perfis de acesso, PR 4c).
+  const opcoes = (perfis || []).filter((p) => p.tipo === tipo && (isGestor(appUser) || p.id === 'consultor'));
   const [perfilId, setPerfilId] = useState(tipo === 'aula' ? 'professor' : 'consultor');
   const pronto = EMAIL_RE.test(email.trim()) && modos.includes(modo) && (!comPerfil || opcoes.some((p) => p.id === perfilId));
 
