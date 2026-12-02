@@ -1977,6 +1977,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           db={db}
           contract={contractById(editingContractId)}
           titulos={financeiroOn ? titulos : null}
+          titulosCarregando={financeiroOn && titulos === null}
           onClose={() => setEditingContractId(null)}
           onDone={() => setEditingContractId(null)}
         />

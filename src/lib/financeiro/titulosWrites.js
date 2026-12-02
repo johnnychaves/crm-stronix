@@ -18,6 +18,7 @@ import {
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
 export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
+export const MOTIVO_CONTRATO_CORRIGIDO = 'Contrato corrigido';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 const tituloRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH, id);
