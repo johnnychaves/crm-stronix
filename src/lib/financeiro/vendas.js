@@ -56,10 +56,11 @@ export function avulsasDoPeriodo(titulos) {
   return (titulos || []).filter((t) => t.origem === 'cobranca' && !t.restanteDe && !t.renegociadoDe && t.status !== 'cancelado');
 }
 
-// Como a venda do contrato foi organizada, pelas parcelas que ela gerou.
+// Como a venda do contrato foi organizada, pelas parcelas que ela gerou. A
+// parcela cancelada (pelo gestor ou na renegociação) não conta.
 export function pagamentoDaVenda(contratoId, titulos) {
   if (!titulos) return '—';
-  const parcelas = titulos.filter((t) => t.contratoId === contratoId && t.origem !== 'cobranca' && !t.restanteDe && !t.renegociadoDe);
+  const parcelas = titulos.filter((t) => t.contratoId === contratoId && t.origem !== 'cobranca' && !t.restanteDe && !t.renegociadoDe && t.status !== 'cancelado');
   if (parcelas.length === 0) return '—';
   if (parcelas.length === 1) return parcelas[0].status === 'pago' ? 'Paga' : 'À vista';
   return `${parcelas.length} parcelas`;

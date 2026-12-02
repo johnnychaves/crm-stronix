@@ -872,9 +872,10 @@ O menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor
 - **Vendas** (spec `docs/superpowers/specs/2026-12-02-financeiro-vendas-design.md`, mockup desenho A): o que foi vendido no período, pela `janelaVendas`, com os atalhos Hoje, Esta semana (segunda até hoje, o padrão), Este mês, Mês passado e Personalizado (até 92 dias, cortado em hoje).
   - **Contratos:** são os do `soldContracts` do Gerencial sobre os contratos do App normalizados, então o total bate com o "vendido" do Gerencial. A venda cancelada depois continua no total, riscada.
   - **Avulsas:** são os títulos com `origem: 'cobranca'`, sem restante, sem renegociação e sem cancelada, pelo `criadoEm`.
-  - **Pagamento:** sai das parcelas do contrato na mesma leitura: "À vista", "N parcelas", "Paga" ou traço.
+  - **Pagamento:** sai das parcelas do contrato na mesma leitura, sem as canceladas: "À vista", "N parcelas", "Paga" ou traço.
   - **Leitura:** é o `useTitulosCriadosEntre`, só com a aba aberta. Com "Só os dele" ela usa o índice (`donoAuthUid`, `criadoEm`).
   - **Conta:** mora em `src/lib/financeiro/vendas.js`.
+  - **Limites conhecidos:** com "Só os dele", o contrato entra por quem vendeu (`consultantAuthUid`) e as parcelas pelo dono do lead (`donoAuthUid`, que a regra exige na consulta). Por isso a venda num lead de outra pessoa mostra o pagamento em traço, e a avulsa lançada por outra pessoa num lead seu aparece com o nome de quem lançou. O pagamento só vê as parcelas criadas dentro da janela: a venda do último minuto cujas parcelas foram gravadas depois da meia-noite mostra traço.
 - **Foco:** fechar uma janela devolve o foco a quem a abriu; se ele saiu da tela (o item saiu da fila), vai ao painel da aba (`tabIndex={-1}`).
 - **Testes:** `telaFinanceiro.test.js`, `useTitulosFinanceiro.test.js`, `useLeadsPorId.test.js`, `financeiroCaixa.behavior.test.js`, `financeiroCobrar.behavior.test.js`, `financeiroAReceber.behavior.test.js` e `financeiroTela.behavior.test.js` (jsdom), mais as listas de `routes.test.js`, `sidebarNav.test.js`, `screenParams.test.js` e `professorShell.test.js`.
 

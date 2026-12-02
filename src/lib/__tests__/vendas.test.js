@@ -76,6 +76,7 @@ describe('pagamentoDaVenda', () => {
     expect(pagamentoDaVenda('k2', [parcela('x', 'k2')])).toBe('À vista');
     expect(pagamentoDaVenda('k3', TITULOS)).toBe('—');
     expect(pagamentoDaVenda('k1', null)).toBe('—');
+    expect(pagamentoDaVenda('k2', [parcela('a', 'k2'), parcela('b', 'k2', 'cancelado'), parcela('c', 'k2')])).toBe('2 parcelas');
   });
 });
 

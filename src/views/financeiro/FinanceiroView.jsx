@@ -79,9 +79,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const janelaV = useMemo(() => janelaVendas({ periodo: periodoAReceber, de, ate }, hoje), [periodoAReceber, de, ate, hoje]);
   const criadosQ = useTitulosCriadosEntre({ db, de: janelaV.de, ate: janelaV.ate, dono, active: listenersActive && naVendas });
   const contratosNorm = useMemo(() => normalizeContracts(contratos || []), [contratos]);
-  const vendas = naVendas && contratosProntos
-    ? vendasDoPeriodo({ contratos: contratosNorm, titulos: criadosQ.erro ? null : criadosQ.titulos, janela: janelaV, resp, dono })
-    : null;
+  const { titulos: criados, erro: erroCriados } = criadosQ;
+  // Uma cópia do dono só para a conta: o `dono` vai para os hooks, e o lint do
+  // compilador o trata como algo que pode mudar depois.
+  const donoDasVendas = donoFiltro(appUser, 'financeiro');
+  // O projeto não tem o React Compiler: sem o memo, a conta refaria a coleção
+  // de contratos a cada render (o relógio da tela anda por minuto).
+  const vendas = useMemo(
+    () => (naVendas && contratosProntos ? vendasDoPeriodo({ contratos: contratosNorm, titulos: erroCriados ? null : criados, janela: janelaV, resp, dono: donoDasVendas }) : null),
+    [naVendas, contratosProntos, contratosNorm, criados, erroCriados, janelaV, resp, donoDasVendas],
+  );
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que

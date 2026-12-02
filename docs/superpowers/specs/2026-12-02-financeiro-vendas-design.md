@@ -48,7 +48,7 @@ De cima para baixo, como no desenho A:
    - **Pagamento:** ver abaixo.
    - **Valor:** o valor do contrato ou da avulsa. A cancelada depois sai riscada e em cinza, e continua somando.
 
-**O pagamento** sai das parcelas que a venda gerou, lidas na mesma consulta das avulsas (seção 4):
+**O pagamento** sai das parcelas que a venda gerou, lidas na mesma consulta das avulsas (seção 4), sem as canceladas:
 - uma parcela já paga dá "Paga";
 - uma parcela em aberto dá "À vista";
 - duas ou mais dão "N parcelas";
