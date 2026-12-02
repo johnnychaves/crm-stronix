@@ -17,6 +17,7 @@ import { fmtBRL } from '../lib/format.js';
 import { BANDEIRAS, cpfFinal, cpfValido, lerReais, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
+import { taxaDasLinhas, taxaDoRecebimento, textoDaTaxa } from '../lib/financeiro/taxa.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
@@ -128,6 +129,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const recebidoCentavos = lerReais(valorTexto);
   const dist = distribuirComAcrescimo(marcados, recebidoCentavos, cobrar ? acr.porId : {});
   const dispensando = !cobrar && acr.totalCentavos > 0;
+  // A taxa da maquininha (Financeiro C, PR 3): só mostra, não muda o valor
+  // cobrado. É a soma das taxas de cada título, como a gravação guarda.
+  const pctTaxa = forma ? taxaDoRecebimento({ forma, vezesCartao: forma === CREDITO ? vezes : 1, config: cfg }) : 0;
+  const taxaCentavos = dist.problema ? 0 : taxaDasLinhas(dist.linhas, pctTaxa);
   const parte = dist.linhas.find((l) => l.pagoCentavos > 0 && l.ficaCentavos > 0) || null;
   const venceParte = parte ? marcados.find((t) => t.id === parte.id)?.vencimento : null;
   const vencResto = restoDigitado ?? (venceParte && venceParte > hoje ? venceParte : hoje);
@@ -536,6 +541,9 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                     <small className="block text-muted-foreground">{FORMAS_TELA.find((f) => f.valor === forma)?.rotulo}{bandeira ? ` ${bandeira}` : ''} · {ddmmaaaa(data)}</small>
                     <b className="num text-[16px] font-semibold">{brl(recebidoCentavos)}</b>
                   </>
+                )}
+                {taxaCentavos > 0 && (
+                  <small data-slot="taxa" className="num mt-0.5 block text-[12px] text-muted-foreground">{textoDaTaxa(taxaCentavos, pctTaxa)}</small>
                 )}
               </div>
               <div role="status" className={cn('text-[13px]', falta ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>
