@@ -614,6 +614,7 @@ describe('Financeiro no endereço', () => {
   it('lê a tela e as três abas, e a aba desconhecida abre a tela-mãe', () => {
     expect(parseAppPath(`/${T}/financeiro`)).toMatchObject({ screen: 'financeiro', sub: null, subUnknown: false });
     expect(parseAppPath(`/${T}/financeiro/a-receber`)).toMatchObject({ screen: 'financeiro', sub: 'a-receber' });
+    expect(parseAppPath(`/${T}/financeiro/vendas`)).toMatchObject({ screen: 'financeiro', sub: 'vendas' });
     expect(parseAppPath(`/${T}/financeiro/caixa`)).toMatchObject({ screen: 'financeiro', sub: 'caixa' });
     expect(parseAppPath(`/${T}/financeiro/cobrar`)).toMatchObject({ screen: 'financeiro', sub: 'cobrar' });
     expect(parseAppPath(`/${T}/financeiro/xyz`)).toMatchObject({ screen: 'financeiro', subUnknown: true });

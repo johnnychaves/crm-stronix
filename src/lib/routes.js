@@ -140,6 +140,7 @@ export const FINANCEIRO_SUBS = Object.freeze({
   cobrar: 'cobrar',
   'a-receber': 'a-receber',
   caixa: 'caixa',
+  vendas: 'vendas',
 });
 
 // id da tela (os mesmos valores de activeTab de sempre) para os segmentos

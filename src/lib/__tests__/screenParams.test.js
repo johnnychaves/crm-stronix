@@ -838,6 +838,12 @@ describe('dailyGoal: prof', () => {
 });
 
 describe('Financeiro', () => {
+  it('aceita o Mês passado da aba Vendas e o escreve no endereço', () => {
+    expect(ler('?periodo=mes-passado')).toMatchObject({ periodoAReceber: 'mes-passado' });
+    const q = screenParamsQuery('financeiro', { resp: [], periodoAReceber: 'mes-passado', de: null, ate: null, diaCaixa: '2026-12-01' }, ctx);
+    expect(q).toBe('?periodo=mes-passado');
+  });
+
   const ctx = { users, podeResp: true, respPadrao: [], hoje: '2026-12-01' };
   const ler = (q) => readScreenParams('financeiro', q, ctx);
 
