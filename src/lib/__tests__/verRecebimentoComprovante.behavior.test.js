@@ -73,6 +73,21 @@ describe('Ver recebimento: o comprovante', () => {
     expect(toast.success).toHaveBeenCalledWith('Comprovante gerado.');
   });
 
+  it('depois do Gerar, o foco vai para o código, numa região de status que já existia', async () => {
+    buscarComprovanteDoTitulo.mockResolvedValue(null);
+    gerarComprovante.mockResolvedValue(COMPROVANTE);
+    await montar();
+    const status = bloco().querySelector('[role="status"]');
+    expect(status).not.toBeNull();
+    const gerarBtn = botao('Gerar comprovante');
+    gerarBtn.focus();
+    await clicar(gerarBtn);
+    expect(bloco().querySelector('[role="status"]')).toBe(status);
+    expect(status.textContent).toContain('REC-20261130-X7K2');
+    expect(document.activeElement.textContent).toBe('REC-20261130-X7K2');
+    expect(document.activeElement.getAttribute('tabindex')).toBe('-1');
+  });
+
   it('a recusa do Gerar aparece na janela', async () => {
     buscarComprovanteDoTitulo.mockResolvedValue(null);
     gerarComprovante.mockRejectedValue(Object.assign(new Error('Essa parcela não está mais paga.'), { code: 'nao-pago' }));

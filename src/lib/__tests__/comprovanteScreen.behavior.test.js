@@ -98,6 +98,16 @@ describe('a página do comprovante', () => {
     expect(pagina().dataset.formato).toBe('a4');
   });
 
+  it('trocar entre o recibo e o cupom leva o foco ao botão que volta', async () => {
+    await montar();
+    const cupom = botao('Cupom 80 mm');
+    cupom.focus();
+    await clicar(cupom);
+    expect(document.activeElement).toBe(botao('Ver o recibo'));
+    await clicar(botao('Ver o recibo'));
+    expect(document.activeElement).toBe(botao('Cupom 80 mm'));
+  });
+
   it('a avulsa mostra a descrição, e a dispensa aparece sem o motivo', async () => {
     resposta = { status: 200, body: { ...RESPOSTA, comprovante: { ...COMP, comContrato: false, plano: null, dispensado: true, itens: [{ ...COMP.itens[0], rotulo: 'Avulsa', descricao: 'Camiseta', multaCentavos: 0, jurosCentavos: 0 }] } } };
     await montar();

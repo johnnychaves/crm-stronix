@@ -5,7 +5,7 @@
 // restante já pago, o desfazer espera o recebimento do restante ser desfeito.
 // O comprovante do recebimento (Financeiro C, PR 2) é achado pelo título, com
 // Enviar e Imprimir; o recebimento feito antes dele ganha "Gerar comprovante".
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
@@ -47,6 +47,15 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const motivoId = useId();
   const [comp, setComp] = useState({ carregando: true, doc: null, erro: false });
   const [gerando, setGerando] = useState(false);
+  // Depois do Gerar, o botão some: o foco vai para o código do comprovante.
+  const codigoRef = useRef(null);
+  const focarCodigo = useRef(false);
+  useEffect(() => {
+    if (focarCodigo.current && comp.doc) {
+      focarCodigo.current = false;
+      codigoRef.current?.focus();
+    }
+  }, [comp.doc]);
   const tituloId = titulo?.id;
   // Uma leitura por abertura (array-contains no campo tituloIds).
   useEffect(() => {
@@ -66,6 +75,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     setErro('');
     try {
       const doc = await gerarComprovante({ db, lead, titulo, plano: contrato?.planName ?? null });
+      focarCodigo.current = true;
       setComp({ carregando: false, doc, erro: false });
       toast.success('Comprovante gerado.');
     } catch (e) {
@@ -148,18 +158,17 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
 
       {!desfazendo && (
         <div data-slot="ver-comprovante" className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {comp.carregando ? (
-            <span className="text-[13px] text-muted-foreground">Procurando o comprovante…</span>
-          ) : comp.doc ? (
-            <>
-              <span className="mr-auto text-[13px] text-muted-foreground">Comprovante <b className="num font-semibold text-foreground">{comp.doc.codigo}</b></span>
-              <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={comp.doc} />
-            </>
-          ) : comp.erro ? (
-            <span className="text-[13px] text-muted-foreground">Não deu para achar o comprovante agora.</span>
-          ) : (
+          {/* A região de status existe desde a montagem, para o leitor de tela ler o código que o Gerar trouxe. */}
+          <p role="status" className="mr-auto text-[13px] text-muted-foreground empty:hidden">
+            {comp.carregando ? 'Procurando o comprovante…'
+              : comp.doc ? <>Comprovante <b ref={codigoRef} tabIndex={-1} className="num font-semibold text-foreground">{comp.doc.codigo}</b></>
+                : comp.erro ? 'Não deu para achar o comprovante agora.' : null}
+          </p>
+          {comp.doc ? (
+            <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={comp.doc} />
+          ) : !comp.carregando && !comp.erro ? (
             <button type="button" onClick={gerar} aria-disabled={gerando || undefined} className={cn(BOTAO_CONTORNO, 'h-11')}>{gerando ? 'Gerando…' : 'Gerar comprovante'}</button>
-          )}
+          ) : null}
         </div>
       )}
 
