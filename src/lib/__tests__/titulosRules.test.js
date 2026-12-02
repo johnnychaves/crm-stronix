@@ -460,6 +460,9 @@ describe('regra de stronix_titulos contra o Corrigir do contrato (Financeiro B)'
     const corpo = funcao('contratoCorrigidoNoLote');
     expect(corpo).toContain('resource.data.contratoId is string');
     expect(corpo).toContain('stronix_contratos/$(resource.data.contratoId)).data.updatedAt == request.time');
+    // O total do contrato muda no mesmo lote: só o updatedAt não libera a parcela.
+    expect(corpo).toContain('stronix_contratos/$(resource.data.contratoId)).data.value != get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.value');
+    expect(contrato.data.value).toBe(330);
   });
 
   it('o cancelamento por correção usa o motivo que a regra libera a quem vende', async () => {

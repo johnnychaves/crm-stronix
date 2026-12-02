@@ -712,11 +712,14 @@ service cloud.firestore {
       function contratoCancelado() {
         return getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.status == 'cancelado';
       }
-      // O contrato do título é gravado no mesmo lote: é o Corrigir do contrato
-      // (Financeiro B). O commitContractPatch grava o updatedAt do servidor.
+      // O contrato do título é gravado no mesmo lote e com o total mudado: é o
+      // Corrigir do contrato (Financeiro B). O commitContractPatch grava o
+      // updatedAt do servidor. Exigir o total mudado impede que quem vende grave
+      // só o updatedAt num contrato para cancelar ou baixar uma parcela.
       function contratoCorrigidoNoLote() {
         return resource.data.contratoId is string
-          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.updatedAt == request.time;
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.value != get(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contratos/$(resource.data.contratoId)).data.value;
       }
       // A correção do valor, de aberto para aberto, por quem vende: só o valor
       // e a lista de correções mudam, e a lista cresce uma correção com o
