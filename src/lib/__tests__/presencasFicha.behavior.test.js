@@ -10,7 +10,7 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
 import { hrefFor } from '../routes.js';
 
-const fs = vi.hoisted(() => ({ docs: {}, lidos: [], ouvidos: [] }));
+const fs = vi.hoisted(() => ({ docs: {}, lidos: [], ouvidos: [], inter: [] }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   const snap = (path) => {
@@ -32,7 +32,7 @@ vi.mock('../firebase.js', () => ({
 vi.mock('../../hooks/useReferrals.js', () => ({ useReferrals: () => ({ count: 0, items: [], loading: false, reload: () => {} }) }));
 vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => [] }));
 vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => [] }));
-vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
+vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => fs.inter }));
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => null }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
@@ -97,6 +97,7 @@ beforeEach(() => {
   };
   fs.lidos = [];
   fs.ouvidos = [];
+  fs.inter = [];
   onTab = vi.fn();
 });
 afterEach(async () => {
@@ -189,6 +190,14 @@ describe('a pílula do risco no cabeçalho', () => {
     await montar({ lead: { ...ALUNO, risco: RISCO_ALTO }, appUser: { ...CONSULTOR, tenantModules: [] } });
     expect(pilula()).toBeNull();
   });
+
+  it('sem o Stronix 2.0 o cliente também fica sem a dica que repetia o estado', async () => {
+    const { deriveLeadState } = await import('../leadState.js');
+    const { hint } = deriveLeadState(ALUNO, new Date());
+    expect(hint).toBeTruthy();
+    await montar({ appUser: { ...CONSULTOR, tenantModules: [] } });
+    expect(document.body.textContent).not.toContain(hint);
+  });
 });
 
 describe('a aba Presenças', () => {
@@ -226,6 +235,17 @@ describe('a aba Presenças', () => {
     expect(abaPresencas().textContent).toContain('risco alto de abandono');
   });
 
+  it('o horário que costuma vir aparece com 4 presenças com hora, e fica oculto com menos', async () => {
+    await montar({ tab: 'presencas' });
+    expect(painel().textContent).not.toContain('Horário que costuma vir');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    fs.docs[`${BASE}/stronix_presencas/l1_2026-11`].dias['2026-11-09'] = { hora: '07:20', origens: ['catraca'], modalidades: [] };
+    await montar({ tab: 'presencas' });
+    expect(painel().textContent).toContain('Horário que costuma vir');
+    expect(painel().textContent).toContain('De manhã, por volta das 07:05');
+  });
+
   it('sem risco e sem falta é "Em dia", sem listrado', async () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
     await montar({ tab: 'presencas' });
@@ -233,13 +253,55 @@ describe('a aba Presenças', () => {
     expect(document.querySelector('[data-dia="2026-11-20"]').className).not.toContain('repeating-linear-gradient');
   });
 
-  it('clicar num dia mostra o detalhe, e clicar de novo limpa', async () => {
+  const balao = () => document.querySelector('[role="dialog"]');
+  const dia = (d) => document.querySelector(`[data-dia="${d}"]`);
+  const tecla = async (el, key) => { await act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); }); };
+
+  it('o clique num dia com presença abre o balão colado ao dia, e Esc fecha devolvendo o foco', async () => {
     await montar({ tab: 'presencas' });
-    const vivo = document.querySelector('section[aria-label="Presenças"] p[aria-live="polite"]');
-    await act(async () => { document.querySelector('[data-dia="2026-11-11"]').click(); });
-    expect(vivo.textContent).toBe('11/11, qua. Passou na catraca às 07h00. Aula de Funcional pela agenda.');
-    await act(async () => { document.querySelector('[data-dia="2026-11-11"]').click(); });
-    expect(vivo.textContent).toContain('Escolha um dia');
+    expect(dia('2026-11-11').getAttribute('aria-haspopup')).toBe('dialog');
+    await act(async () => { dia('2026-11-11').click(); });
+    expect(balao().getAttribute('aria-label')).toBe('Quarta, 11/11');
+    // O foco vai para o próprio balão, que se lê pelo título e pela lista.
+    expect(document.activeElement).toBe(balao());
+    expect(document.getElementById(balao().getAttribute('aria-describedby'))).not.toBeNull();
+    expect(balao().textContent).toContain('Entrou pela catraca');
+    expect(balao().textContent).toContain('Primeira presença do dia às 07:00');
+    expect(balao().textContent).toContain('Aula de Funcional');
+    // Sem nada da equipe, sem o link.
+    expect(balao().textContent).not.toContain('Ver na Linha do tempo');
+    expect(dia('2026-11-11').getAttribute('aria-expanded')).toBe('true');
+    await tecla(document.activeElement, 'Escape');
+    // O Radix devolve o foco num setTimeout, depois de o balão sair.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(balao()).toBeNull();
+    expect(document.activeElement).toBe(dia('2026-11-11'));
+  });
+
+  it('o dia listrado diz há quantos dias estava sem vir e o que a equipe fez, com o link para a Linha do tempo', async () => {
+    fs.inter = [
+      { id: 'i1', type: 'absence_contact', actorId: 'u2', consultantName: 'Ana', text: 'Contato de falta (14 dias), WhatsApp: vai voltar.', createdAt: new Date('2026-11-27T17:20:00Z') },
+      { id: 'i2', type: 'daily_goal_done', text: '✅ Meta Diária', createdAt: new Date('2026-11-27T17:21:00Z') },
+    ];
+    await montar({ tab: 'presencas' });
+    expect(dia('2026-11-27').getAttribute('aria-label')).toContain('1 registro da equipe');
+    await act(async () => { dia('2026-11-27').click(); });
+    const b = balao();
+    expect(b.textContent).toContain('Sem vir há 14 dias neste dia');
+    expect(b.textContent).toContain('Contato de falta (14 dias), WhatsApp: vai voltar.');
+    expect(b.textContent).toContain('Contato de falta, por Ana (consultor), às 14:20');
+    expect(b.textContent).not.toContain('Meta Diária');
+    await act(async () => { botao('Ver na Linha do tempo').click(); });
+    expect(onTab).toHaveBeenCalledWith('timeline');
+    expect(balao()).toBeNull();
+  });
+
+  it('dia sem presença, fora do listrado e sem registro, não abre nada', async () => {
+    fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
+    await montar({ tab: 'presencas' });
+    expect(dia('2026-11-20').hasAttribute('aria-haspopup')).toBe(false);
+    await act(async () => { dia('2026-11-20').click(); });
+    expect(balao()).toBeNull();
   });
 
   it('as setas andam dentro do mês, com um dia só no Tab', async () => {
