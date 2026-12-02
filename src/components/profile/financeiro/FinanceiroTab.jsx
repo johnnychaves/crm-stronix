@@ -4,13 +4,13 @@
 // botão Nova cobrança, uma tabela por contrato que tem títulos, do mais novo
 // para o mais antigo, e as avulsas num bloco no fim. Receber na aberta e na
 // vencida, Ver recebimento na paga e o menu ⋯ na aberta, com Trocar vencimento,
-// Renegociar (só no contrato) e, para o gestor, Cancelar parcela. A conta mora
+// Renegociar (só no contrato) e Cancelar parcela, cada um pela permissão do perfil. A conta mora
 // em src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
 import { useRef, useState } from 'react';
 import { CalendarClock, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
-import { isGestor } from '../../../lib/acesso.js';
+import { acoesDoFinanceiro } from '../../../lib/financeiro/permissoes.js';
 import { getSafeDateOrNull, fromDateInputValue } from '../../../lib/dates.js';
 import { comNomeNaTela } from '../../../lib/financeiro/cobranca.js';
 import { diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
@@ -72,8 +72,10 @@ function Total({ titulo, valor, linha, tom }) {
 
 // O menu da linha em aberto, de quem vende. A janela abre depois de o menu
 // fechar e devolver o foco ao botão (o MoreActionsMenu explica por quê).
-function MenuDaParcela({ rotulo, gestor, podeRenegociar, onTrocar, onRenegociar, onCancelar }) {
+function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, onCancelar }) {
   const depois = useRef(null);
+  // Sem nenhuma ação liberada pelo perfil, o menu nem aparece.
+  if (!pode.vencimento && !(podeRenegociar && pode.renegociar) && !pode.cancelar) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -92,15 +94,17 @@ function MenuDaParcela({ rotulo, gestor, podeRenegociar, onTrocar, onRenegociar,
           if (run) setTimeout(run, 0);
         }}
       >
-        <DropdownMenuItem onSelect={() => { depois.current = onTrocar; }} className="cursor-pointer">
-          <CalendarClock className="size-4" aria-hidden="true" /> Trocar vencimento
-        </DropdownMenuItem>
-        {podeRenegociar && (
+        {pode.vencimento && (
+          <DropdownMenuItem onSelect={() => { depois.current = onTrocar; }} className="cursor-pointer">
+            <CalendarClock className="size-4" aria-hidden="true" /> Trocar vencimento
+          </DropdownMenuItem>
+        )}
+        {podeRenegociar && pode.renegociar && (
           <DropdownMenuItem onSelect={() => { depois.current = onRenegociar; }} className="cursor-pointer">
             <Repeat className="size-4" aria-hidden="true" /> Renegociar
           </DropdownMenuItem>
         )}
-        {gestor && (
+        {pode.cancelar && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => { depois.current = onCancelar; }} className="cursor-pointer text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">
@@ -113,7 +117,7 @@ function MenuDaParcela({ rotulo, gestor, podeRenegociar, onTrocar, onRenegociar,
   );
 }
 
-function TabelaDeTitulos({ lista, hoje, comAcoes, gestor, primeiraColuna, registrar, abrir }) {
+function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registrar, abrir }) {
   return (
     <div className="mt-2.5 overflow-x-auto overscroll-x-contain">
       <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
@@ -147,7 +151,7 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, gestor, primeiraColuna, regist
                 {comAcoes && (
                   <td className="px-2.5 py-[7px] text-right">
                     <div ref={registrar(t.id)} tabIndex={-1} data-acao-titulo={t.id} className="inline-flex items-center justify-end gap-1 rounded-lg outline-none">
-                      {devendo && (
+                      {devendo && pode.receber && (
                         <button type="button" onClick={() => abrir('receber', t.id)} className={s === 'vencido' ? BOTAO_CHEIO : BOTAO_CONTORNO}>
                           Receber<span className="sr-only"> a parcela {nome}</span>
                         </button>
@@ -155,7 +159,7 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, gestor, primeiraColuna, regist
                       {devendo && (
                         <MenuDaParcela
                           rotulo={nome}
-                          gestor={gestor}
+                          pode={pode}
                           podeRenegociar={Boolean(t.contratoId)}
                           onTrocar={() => abrir('trocar', t.id)}
                           onRenegociar={() => abrir('renegociar', t.id)}
@@ -191,7 +195,7 @@ export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appU
   if (titulos == null) return <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as parcelas…</p>;
 
   const hoje = hojeEmBrasilia(agora);
-  const gestor = isGestor(appUser);
+  const pode = acoesDoFinanceiro(appUser);
   const comAcoes = Boolean(db && lead);
   const contratoDe = (id) => (contratos || []).find((c) => c.id === id) || null;
   const abrir = (tipo, id = null) => setAcao({ tipo, id });
@@ -208,7 +212,7 @@ export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appU
   const props = aberto ? { ...base, titulo: aberto, contrato: contratoDe(aberto.contratoId) } : null;
   const emAbertoDoMesmo = aberto ? titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId) : [];
 
-  const botaoNova = comAcoes && (
+  const botaoNova = comAcoes && pode.cobranca && (
     <div className="flex justify-end">
       <button ref={novaRef} type="button" onClick={() => abrir('nova')} className={BOTAO_CONTORNO}>
         <Plus size={14} aria-hidden="true" className="mr-1" />Nova cobrança
@@ -252,7 +256,7 @@ export function FinanceiroTab({ titulos, contratos, db = null, lead = null, appU
   const grupos = [...porContrato.entries()]
     .map(([id, lista]) => ({ id, contrato: contratoDe(id), venda: vendaDe(id), lista: lista.slice().sort(emOrdem) }))
     .sort((a, b) => (b.venda?.getTime() || 0) - (a.venda?.getTime() || 0));
-  const tabela = { hoje, comAcoes, gestor, registrar, abrir };
+  const tabela = { hoje, comAcoes, pode, registrar, abrir };
 
   return (
     <div className="flex flex-col gap-3.5">

@@ -17,6 +17,7 @@ import { contactOf, firstName, stronizapHref, whatsappHref } from '../../lib/gua
 import { fraseDoItem, mensagemDeCobranca } from '../../lib/financeiro/cobranca.js';
 import { agoraDe, brl, comPulados, ddmm, descricaoDoItem, donoDoTitulo, plural, primeiroDoItem } from '../../lib/financeiro/telaFinanceiro.js';
 import { CaixaResumo } from './CaixaAba.jsx';
+import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_CONVERSAR, BOTAO_FANTASMA, CARTAO } from './estilos.js';
 
 const GRADE = 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start';
@@ -91,6 +92,7 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
     if (!href) { toast.warning(lead?.name ? `${lead.name} está sem WhatsApp cadastrado.` : 'Cliente sem WhatsApp cadastrado.'); return; }
     window.open(href, '_blank', 'noopener,noreferrer');
   };
+  const pode = acoesDoFinanceiro(appUser);
   const acao = (tipo) => onAcao({ tipo, leadId: agora.leadId, contratoId: agora.contratoId ?? null, tituloId: primeiro.id, marcados: agora.titulos.map((t) => t.id) });
   const ficha = leadHref?.(agora.leadId);
   const depois = ordem.filter((i) => i.chave !== agora.chave);
@@ -122,9 +124,9 @@ export function CobrarAba({ fila, leadsById, contratosById, hoje, appUser, caixa
               onWhatsapp={() => abrir(whatsappHref(contato.phone, mensagem))}
               onStronizap={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone, mensagem)) : null}
             />
-            <button type="button" onClick={() => acao('receber')} className={BOTAO_CHEIO}>Receber</button>
-            <button type="button" onClick={() => acao('trocar')} className={BOTAO_CONTORNO}>Trocar vencimento</button>
-            {agora.contratoId && <button type="button" onClick={() => acao('renegociar')} className={BOTAO_CONTORNO}>Renegociar</button>}
+            {pode.receber && <button type="button" onClick={() => acao('receber')} className={BOTAO_CHEIO}>Receber</button>}
+            {pode.vencimento && <button type="button" onClick={() => acao('trocar')} className={BOTAO_CONTORNO}>Trocar vencimento</button>}
+            {agora.contratoId && pode.renegociar && <button type="button" onClick={() => acao('renegociar')} className={BOTAO_CONTORNO}>Renegociar</button>}
             {ordem.length > 1 && <button type="button" onClick={pular} className={BOTAO_FANTASMA}>Pular</button>}
           </div>
         </section>

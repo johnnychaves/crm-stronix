@@ -26,6 +26,7 @@ import { useTitulosAbertosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTo
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { isSeller } from '../../lib/acesso.js';
+import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
 import { PERIODO_PADRAO, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
@@ -115,9 +116,11 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     <div className="-m-4 font-sans md:-m-8">
       <FilterBar title="Financeiro" subline="Quem deve, o que vence e o que entrou.">
         <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />
-        <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
-          <Plus size={15} aria-hidden="true" /> Nova cobrança
-        </button>
+        {acoesDoFinanceiro(appUser).cobranca && (
+          <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
+            <Plus size={15} aria-hidden="true" /> Nova cobrança
+          </button>
+        )}
       </FilterBar>
 
       <div className="flex flex-col gap-5 px-4 pb-10 md:px-8">

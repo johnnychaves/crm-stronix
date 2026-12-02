@@ -3,7 +3,7 @@
 // "Aba A receber"). Cada linha: cliente, contrato ou descrição, quem vendeu,
 // valor, Receber e o menu ⋯.
 import { cn } from '../../lib/utils.js';
-import { isGestor } from '../../lib/acesso.js';
+import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { agruparPorVencimento } from '../../lib/financeiro/cobranca.js';
 import { acaoDoTitulo, brl, descricaoDoTitulo, donoDoTitulo, plural } from '../../lib/financeiro/telaFinanceiro.js';
@@ -13,7 +13,7 @@ import { BOTAO_PEQUENO, CARTAO } from './estilos.js';
 
 export function AReceberAba({ titulos, hoje, janela, onPeriodo, onIntervalo, leadsById, contratosById, appUser, onAcao }) {
   const grupos = titulos ? agruparPorVencimento(titulos, hoje) : null;
-  const gestor = isGestor(appUser);
+  const pode = acoesDoFinanceiro(appUser);
   const total = (titulos || []).reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
   return (
     <div className="flex flex-col gap-4">
@@ -51,10 +51,12 @@ export function AReceberAba({ titulos, hoje, janela, onPeriodo, onIntervalo, lea
                           <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(t.valorCentavos)}</td>
                           <td className="px-5 py-2.5 text-right">
                             <div className="inline-flex items-center gap-1">
-                              <button type="button" onClick={() => onAcao(acaoDoTitulo('receber', t))} className={BOTAO_PEQUENO}>
-                                Receber<span className="sr-only"> {t.contratoId ? `a parcela ${t.rotulo}` : t.descricao ? `a cobrança ${t.descricao}` : 'a cobrança avulsa'} de {nome}</span>
-                              </button>
-                              <MenuDaParcela titulo={t} nome={nome} gestor={gestor} onAcao={(tipo) => onAcao(acaoDoTitulo(tipo, t))} />
+                              {pode.receber && (
+                                <button type="button" onClick={() => onAcao(acaoDoTitulo('receber', t))} className={BOTAO_PEQUENO}>
+                                  Receber<span className="sr-only"> {t.contratoId ? `a parcela ${t.rotulo}` : t.descricao ? `a cobrança ${t.descricao}` : 'a cobrança avulsa'} de {nome}</span>
+                                </button>
+                              )}
+                              <MenuDaParcela titulo={t} nome={nome} pode={pode} onAcao={(tipo) => onAcao(acaoDoTitulo(tipo, t))} />
                             </div>
                           </td>
                         </tr>
