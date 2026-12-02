@@ -4,6 +4,9 @@
 // dobro), mostra os adicionais do contrato e os que o plano aceita, avisa do que
 // o plano não aceita mais sem tirar sozinho e grava o que sobra.
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
@@ -30,14 +33,14 @@ const contrato = {
 const lead = { id: 'l1', name: 'Ana Lima', currentContractId: 'k1', currentPlanName: 'Flow', currentContractValue: 2878.8 };
 
 let root = null;
-async function montar({ planos = [flow], contract = contrato, adicionais = catalogo, user = appUser, titulos } = {}) {
+async function montar({ planos = [flow], contract = contrato, adicionais = catalogo, user = appUser, titulos, titulosCarregando } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
       h(GeneralConfigContext.Provider, { value: { planos, contratos: [contract], adicionais } },
-        h(ContractEditModal, { lead, appUser: user, db: {}, contract, titulos, onClose: () => {}, onDone: () => {} }))));
+        h(ContractEditModal, { lead, appUser: user, db: {}, contract, titulos, titulosCarregando, onClose: () => {}, onDone: () => {} }))));
   });
 }
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 30, 10, 0)); });
@@ -217,6 +220,35 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
     await montar({ titulos: [parcela('t1')], user: { ...appUser, tenantModules: [] }, contract: { ...contrato, adicionais: undefined, value: 2760, listValue: 2760 } });
     await digitar(campoValor(), '2.880,00');
     expect(bloco()).toBe(null);
+  });
+
+  it('o vencimento da parcela nova não pode ser antes de hoje', async () => {
+    await montar({ titulos: [parcela('t1', { status: 'pago' })] });
+    await digitar(campoValor(), '2.880,00');
+    const venc = document.body.querySelector('input[aria-label="Vencimento da parcela nova"]');
+    expect(venc.min).toBe('2026-11-30');
+    await digitar(venc, '2026-11-29');
+    await salvar();
+    expect(commitContractPatch).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith('O vencimento da parcela nova não pode ser antes de hoje.');
+  });
+
+  it('com as parcelas ainda carregando, o Salvar fica desligado e o rodapé diz por quê', async () => {
+    await montar({ titulos: null, titulosCarregando: true });
+    expect(botao('Salvar correção').disabled).toBe(true);
+    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain('Carregando as parcelas…');
+  });
+
+  it('sem o módulo, o carregamento das parcelas não trava o Salvar', async () => {
+    await montar({ titulos: null, titulosCarregando: true, user: { ...appUser, tenantModules: [] }, contract: { ...contrato, adicionais: undefined, value: 2760, listValue: 2760 } });
+    expect(botao('Salvar correção').disabled).toBe(false);
+    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).not.toContain('Carregando as parcelas');
+  });
+
+  it('a ficha avisa o modal enquanto as parcelas não chegaram, pela mesma condição com que as lê', () => {
+    const ficha = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../views/LeadProfileView.jsx'), 'utf8');
+    const modal = ficha.slice(ficha.indexOf('<ContractEditModal'), ficha.indexOf('/>', ficha.indexOf('<ContractEditModal')));
+    expect(modal).toContain('titulosCarregando={financeiroOn && titulos === null}');
   });
 
   it('a regra recusando o lote vira o aviso das parcelas que mudaram', async () => {

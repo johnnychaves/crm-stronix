@@ -25,7 +25,7 @@ import { AdicionalBloco } from './AdicionalBloco.jsx';
 // renovação e não recarimba a conversão. Só conserta o registro. O desconto é
 // recalculado junto, e valor abaixo da tabela pede o motivo, como na matrícula.
 
-function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClose, onDone }) {
+function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulosCarregando = false, onClose, onDone }) {
   const toast = useToast();
   const { planos, contratos, adicionais: catalogoAdicionais } = useGeneralConfig();
   // Os adicionais de modalidade só existem com o Stronix 2.0.
@@ -141,6 +141,11 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
     })
     : null;
   const mostraParcelas = Boolean(correcao && (mudaAlgo(correcao) || correcao.pagoAMaisCentavos > 0));
+  // Sem as parcelas carregadas, a correção gravaria o total novo sem refazê-las.
+  const carregandoParcelas = stronix2 && titulosCarregando;
+  const hoje = hojeEmBrasilia();
+  // O que impede o salvar, dito no rodapé.
+  const rodape = bloqueio || (carregandoParcelas ? 'Carregando as parcelas…' : null);
   const novoFim = getSafeDateOrNull(preview?.contractPatch?.endsAt);
   const fimAtual = getSafeDateOrNull(contract?.endsAt);
   // O fim de antes ("era ...") só aparece quando o dia muda. O campo de data dá
@@ -171,8 +176,9 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
     if (needsReason && !reason) { toast.warning(hasDiscount ? 'Escolha o motivo do desconto.' : 'Escolha o motivo do preço do adicional.'); return; }
     if (adicionalInvalido) { toast.warning('Informe o valor por mês do adicional.'); return; }
     if (startProblem) { toast.warning(startProblem); return; }
-    if (bloqueio) { toast.warning(bloqueio); return; }
+    if (rodape) { toast.warning(rodape); return; }
     if (correcao?.criar && !/^\d{4}-\d{2}-\d{2}$/.test(vencNova)) { toast.warning('Informe o vencimento da parcela nova.'); return; }
+    if (correcao?.criar && vencNova < hoje) { toast.warning('O vencimento da parcela nova não pode ser antes de hoje.'); return; }
 
     setSubmitting(true);
     try {
@@ -317,6 +323,7 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
                       type="date"
                       aria-label="Vencimento da parcela nova"
                       value={vencNova}
+                      min={hoje}
                       onChange={(e) => setVencNova(e.target.value)}
                       className="h-8 rounded-md border border-border bg-card px-2 text-foreground"
                     />
@@ -358,8 +365,8 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
         </div>
 
         <div data-slot="edit-footer" className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
-          {bloqueio && (
-            <span role="status" className="mr-auto text-[12.5px] font-medium text-amber-700 dark:text-amber-300">{bloqueio}</span>
+          {rodape && (
+            <span role="status" className="mr-auto text-[12.5px] font-medium text-amber-700 dark:text-amber-300">{rodape}</span>
           )}
           <button
             type="button"
@@ -370,7 +377,7 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, onClos
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={submitting || Boolean(bloqueio)}
+            disabled={submitting || Boolean(rodape)}
             className="inline-flex items-center gap-2 h-[38px] px-4 rounded-[10px] bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold whitespace-nowrap transition disabled:opacity-50"
           >
             <Pencil size={14} />
