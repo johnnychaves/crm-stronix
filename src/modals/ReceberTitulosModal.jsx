@@ -21,6 +21,7 @@ import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { receberTitulos } from '../lib/financeiro/titulosWrites.js';
+import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
 import { cn } from '../lib/utils.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -199,9 +200,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
       vencimentoRestante: parte ? vencResto : null,
     };
     try {
-      await receberTitulos({
+      const feito = await receberTitulos({
         db, lead, appUser, titulos: marcados, recebimento,
         config: cfg, cobrarAcrescimo: cobrar, motivoDispensa: dispensando ? motivoAcr.trim() : '', agora: agora || new Date(),
+        plano: contrato?.planName ?? null,
       });
       toast.success('Recebimento registrado.');
       setFim({
@@ -218,6 +220,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         data,
         acrescimoCentavos: acrCobrado,
         dispensa: dispensando ? motivoAcr.trim() : null,
+        // O comprovante criado na mesma transação (Financeiro C, PR 2).
+        comprovante: feito?.comprovante ?? null,
       });
     } catch (e) {
       if (!e?.code) console.error('Erro ao receber os títulos:', e);
@@ -255,7 +259,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         </div>
 
         {fim ? (
-          <Resumo fim={fim} onConcluir={fechar} />
+          <Resumo fim={fim} lead={lead} appUser={appUser} onConcluir={fechar} />
         ) : (
           <>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
@@ -552,8 +556,9 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   );
 }
 
-// O que foi registrado, com o botão Concluir.
-function Resumo({ fim, onConcluir }) {
+// O que foi registrado, com o código do comprovante, Enviar, Imprimir e Fechar.
+// O modal não fecha sozinho: só o Fechar chama o onDone.
+function Resumo({ fim, lead, appUser, onConcluir }) {
   const parte = fim.restanteCentavos > 0;
   const varios = fim.linhas.filter((l) => l.pagoCentavos > 0).length > 1;
   const titulo = parte ? `Pago em parte, restante de ${brl(fim.restanteCentavos)} em ${ddmm(fim.vencResto)}` : varios ? 'Títulos pagos' : 'Título pago';
@@ -580,7 +585,13 @@ function Resumo({ fim, onConcluir }) {
           </div>
         ))}
       </dl>
-      <Button type="button" onClick={onConcluir} autoFocus className="w-full max-w-[460px] focus-visible:anel-foco">Concluir</Button>
+      {fim.comprovante && (
+        <div data-slot="recibo-comprovante" className="flex w-full max-w-[460px] flex-col items-center gap-2.5 rounded-xl border border-border px-3 py-3">
+          <p className="text-[13px] text-muted-foreground">Comprovante <b className="num font-semibold text-foreground">{fim.comprovante.codigo}</b></p>
+          <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={fim.comprovante} />
+        </div>
+      )}
+      <Button type="button" data-slot="recibo-fechar" onClick={onConcluir} autoFocus className="h-11 w-full max-w-[460px] focus-visible:anel-foco">Fechar</Button>
     </div>
   );
 }

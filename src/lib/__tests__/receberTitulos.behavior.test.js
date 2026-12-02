@@ -368,7 +368,7 @@ describe('Receber títulos: data, valor e restante', () => {
 });
 
 describe('Receber títulos: gravar', () => {
-  it('manda os dados certos e mostra o resumo, e só o Concluir chama onDone', async () => {
+  it('manda os dados certos e mostra o resumo, e só o Fechar chama onDone', async () => {
     await montar();
     await forma('Cartão de crédito');
     await clicar(radio('Mastercard'));
@@ -397,7 +397,7 @@ describe('Receber títulos: gravar', () => {
     expect(toast.success).toHaveBeenCalled();
     expect(corpo()).toContain('Título pago');
     expect(onDone).not.toHaveBeenCalled();
-    await clicar(botao('Concluir'));
+    await clicar(document.body.querySelector('[data-slot="recibo-fechar"]'));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
