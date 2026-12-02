@@ -16,7 +16,7 @@ const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 const STRONG = 'font-semibold text-slate-900 dark:text-white';
 
-export function NextContractStrip({ next, facts, joinText, now, canUndo, isReadOnly, loading, onActivate, onEditContract, onContractAction }) {
+export function NextContractStrip({ next, facts, joinText, now, canUndo, isReadOnly, loading, onActivate, onEditContract, onContractAction, pode = {} }) {
   const start = getSafeDateOrNull(next.startsAt);
   const end = getSafeDateOrNull(next.endsAt);
   const daysToStart = start ? Math.max(0, calendarDaysBetween(now, start) || 0) : 0;
@@ -40,11 +40,13 @@ export function NextContractStrip({ next, facts, joinText, now, canUndo, isReadO
         </div>
         {!isReadOnly && (
           <div className="flex flex-none flex-wrap items-center gap-1">
-            <Btn kind="brand" icon={<Play size={12} />} onClick={() => onActivate(next)} disabled={loading}>Ativar agora</Btn>
-            <button type="button" onClick={() => onEditContract(next)} disabled={loading} className={LINK_BTN}>Corrigir</button>
-            <button type="button" onClick={() => onContractAction('cancelar', next)} disabled={loading} className={LINK_BTN_DANGER}>
-              {canUndo ? 'Cancelar renovação' : 'Cancelar'}
-            </button>
+            {pode.corrigir !== false && <Btn kind="brand" icon={<Play size={12} />} onClick={() => onActivate(next)} disabled={loading}>Ativar agora</Btn>}
+            {pode.corrigir !== false && <button type="button" onClick={() => onEditContract(next)} disabled={loading} className={LINK_BTN}>Corrigir</button>}
+            {pode.cancelar !== false && (
+              <button type="button" onClick={() => onContractAction('cancelar', next)} disabled={loading} className={LINK_BTN_DANGER}>
+                {canUndo ? 'Cancelar renovação' : 'Cancelar'}
+              </button>
+            )}
           </div>
         )}
       </div>

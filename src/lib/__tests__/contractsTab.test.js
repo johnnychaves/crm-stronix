@@ -545,3 +545,18 @@ describe('contractHeroOf: o destaque com o status que o card mostra', () => {
     expect(r.status).toBeNull();
   });
 });
+
+describe('heroActionsOf com as permissões do perfil', () => {
+  it('tira o botão de quem não tem a permissão dele', () => {
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, pode: { corrigir: false } }).actions).toEqual(['trancar', 'cancelar']);
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, pode: { vender: false } }).primary).toBe(null);
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, pode: { trancar: false } }).primary).toBe(null);
+    expect(heroActionsOf({ status: CONTRACT_STATUS.AGENDADO, pode: { corrigir: false } })).toEqual({ primary: null, actions: ['cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.VENCIDO, pode: { vender: false } })).toEqual({ primary: null, actions: [] });
+  });
+
+  it('a regra de trancamento do contrato continua tirando o Trancar', () => {
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, podeTrancar: false }).actions).toEqual(['corrigir', 'cancelar']);
+  });
+});

@@ -147,6 +147,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const canEditCadastro = !isReadOnly && can(appUser, ACTIONS.CADASTRO_EDITAR);
   const canMudarFase = can(appUser, ACTIONS.FICHA_MUDAR_FASE);
   const canContrato = can(appUser, ACTIONS.CONTRATO_EDITAR);
+  // As ações de contrato, uma por permissão (perfis de acesso). Vender e
+  // renovar continuam no canContrato.
+  const podeContrato = {
+    vender: canContrato,
+    corrigir: can(appUser, ACTIONS.CONTRATO_CORRIGIR),
+    trancar: can(appUser, ACTIONS.CONTRATO_TRANCAR),
+    cancelar: can(appUser, ACTIONS.CONTRATO_CANCELAR),
+  };
+  const algumaDeContrato = Object.values(podeContrato).some(Boolean);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
   // Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente): a aba só
   // existe com o Stronix 2.0 e para quem vende.
@@ -469,7 +478,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // agem: com renovação marcada, o card da aba é o contrato em uso.
   const openContractAction = (action, contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canContrato) { negarAcesso(); return; }
+    if (!(action === 'cancelar' ? podeContrato.cancelar : podeContrato.trancar)) { negarAcesso(); return; }
     if (!contract?.id) { toast.warning('Não há contrato vigente.'); return; }
     setContractAction({ action, contractId: contract.id });
   };
@@ -478,12 +487,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // contrato da aba. A trava de leitura fica aqui, como nas outras ações.
   const openContractEdit = (contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canContrato) { negarAcesso(); return; }
+    if (!podeContrato.corrigir) { negarAcesso(); return; }
     if (contract?.id) setEditingContractId(contract.id);
   };
   const openActivate = (contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canContrato) { negarAcesso(); return; }
+    if (!podeContrato.corrigir) { negarAcesso(); return; }
     if (contract?.id) setActivatingId(contract.id);
   };
   // O documento de um contrato da aba, vivo. Sem reserva: cair no último
@@ -1851,7 +1860,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             firstName={firstName}
             // Contratos ficam só para leitura para quem não mexe em contrato
             // (o professor): todo botão da aba já segue o isReadOnly.
-            isReadOnly={isReadOnly || !canContrato}
+            isReadOnly={isReadOnly || !algumaDeContrato}
+            pode={podeContrato}
             loading={loading}
             contractThresholdDays={contractThresholdDays}
             renewalCheckpoints={renewalCheckpoints}
