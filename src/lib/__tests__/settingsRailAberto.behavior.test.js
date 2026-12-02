@@ -84,7 +84,10 @@ describe('trilho aberto do Stronix 2.0', () => {
     expect(item('Contratos').getAttribute('aria-current')).toBe('page');
     expect(item('Contratos').textContent).toContain('Novo');
     expect(item('Origens').hasAttribute('aria-current')).toBe(false);
-    expect(links().filter((a) => a.textContent.includes('Novo'))).toHaveLength(1);
+    // Contratos e Perfis de acesso levam o selo agora.
+    expect(links().filter((a) => a.textContent.includes('Novo')).map((a) => a.textContent)).toEqual([
+      expect.stringContaining('Perfis de acesso'), expect.stringContaining('Contratos'),
+    ]);
   });
 
   it('depois de 28/12/2026 o selo some', async () => {

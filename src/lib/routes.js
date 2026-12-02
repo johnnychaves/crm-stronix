@@ -57,6 +57,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   metas: 'metas',
   // Comissões (spec 2026-11-29-comissoes).
   comissoes: 'comissoes',
+  // Perfis de acesso (spec 2026-12-01-perfis-de-acesso), só com o Stronix 2.0.
+  perfis: 'perfis-de-acesso',
   tags: 'etiquetas',
   sources: 'origens',
   loss: 'perdas',

@@ -103,7 +103,7 @@ describe('trilho das Configurações', () => {
   // faltosos), como as telas de professores.
   it('Plano de carreira só aparece com o módulo, logo depois de Equipe & acessos', () => {
     const equipe = (modulos) => settingsRailGroups(false, modulos).find((g) => g.id === 'equipe').items.map((i) => i.label);
-    expect(equipe(MOD)).toEqual(['Equipe & acessos', 'Plano de carreira']);
+    expect(equipe(MOD)).toEqual(['Equipe & acessos', 'Plano de carreira', 'Perfis de acesso']);
     expect(equipe([])).toEqual(['Equipe & acessos']);
     expect(equipe(undefined)).toEqual(['Equipe & acessos']);
     expect(idsDo(true, [])).not.toContain('carreira');
@@ -138,7 +138,7 @@ describe('trilho do Stronix 2.0', () => {
 
   it('com o módulo, os grupos do mockup A, sem a Visão geral nem o Plano & faturas', () => {
     expect(grupos2().map((g) => g.label)).toEqual(['Academia', 'Equipe', 'Administrativo', 'CRM', 'Dia a dia', 'Conexões', 'Manutenção da base']);
-    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'contratos', 'modalidades', 'metas', 'comissoes', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'transfer', 'referral-owners']);
+    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'perfis', 'contratos', 'modalidades', 'metas', 'comissoes', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'transfer', 'referral-owners']);
     expect(ids2(true)).toContain('import');
     expect(settingsRailGroups(true, MOD)).toBe(SETTINGS_RAIL_GROUPS_2);
   });
@@ -187,5 +187,14 @@ describe('trilho do Stronix 2.0', () => {
     expect(filtrarTrilho(g, 'ADMINISTRATIVO').flatMap((x) => x.items.map((i) => i.id))).toEqual(['contratos', 'modalidades', 'metas', 'comissoes']);
     expect(filtrarTrilho(g, 'conexoes').flatMap((x) => x.items.map((i) => i.id))).toEqual(['zap', 'catraca']);
     expect(filtrarTrilho(g, 'xyz')).toEqual([]);
+  });
+});
+
+describe('Perfis de acesso no trilho', () => {
+  it('fica no grupo Equipe do trilho do Stronix 2.0, depois do Plano de carreira', () => {
+    const equipe = SETTINGS_RAIL_GROUPS_2.find((g) => g.id === 'equipe');
+    expect(equipe.items.map((i) => i.id)).toEqual(['team', 'carreira', 'perfis']);
+    expect(equipe.items.find((i) => i.id === 'perfis').novoAte).toBe('2027-01-01');
+    expect(SETTINGS_RAIL_GROUPS.flatMap((g) => g.items).some((i) => i.id === 'perfis')).toBe(false);
   });
 });

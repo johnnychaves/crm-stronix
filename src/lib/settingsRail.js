@@ -78,6 +78,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
     items: [
       { id: 'team', label: 'Equipe & acessos' },
       { id: 'carreira', label: 'Plano de carreira' },
+      { id: 'perfis', label: 'Perfis de acesso', novoAte: '2027-01-01' },
     ],
   },
   {
