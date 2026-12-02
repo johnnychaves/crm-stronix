@@ -146,6 +146,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // authUid, do jeito de antes.
   const canEditCadastro = !isReadOnly && can(appUser, ACTIONS.CADASTRO_EDITAR);
   const canMudarFase = can(appUser, ACTIONS.FICHA_MUDAR_FASE);
+  // Marcar perda pede também a permissão dela, e trocar o consultor do lead, a
+  // troca de responsável (perfis de acesso).
+  const canPerda = canMudarFase && can(appUser, ACTIONS.LEAD_PERDA);
+  const canTrocarResponsavel = can(appUser, ACTIONS.LEAD_RESPONSAVEL);
   const canContrato = can(appUser, ACTIONS.CONTRATO_EDITAR);
   // As ações de contrato, uma por permissão (perfis de acesso). Vender e
   // renovar continuam no canContrato.
@@ -502,7 +506,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   const confirmLoss = async (reason) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!canMudarFase) { negarAcesso(); setLossModalOpen(false); return; }
+    if (!canPerda) { negarAcesso(); setLossModalOpen(false); return; }
     // Cliente não vira lead perdido (src/lib/stageMove.js). O botão e o
     // PhaseChanger já barram antes; aqui é a última trava.
     const loss = planLoss(lead);
@@ -746,6 +750,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const handleContextSave = async (field, value, from) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return false; }
     if (!canEditCadastro) { negarAcesso(); return false; }
+    if (field === 'consultantId' && !canTrocarResponsavel) { negarAcesso(); return false; }
     try {
       const { ok, change } = await saveContextField({ db, lead, appUser, field, value, from, usersList, professores });
       if (!ok) { toast.warning('Esse campo não pode ser salvo.'); return false; }
@@ -1543,7 +1548,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               )}
               <MoreActionsMenu
                 isClient={isClient}
-                canLoss={!isClient && lead.status !== 'Perda' && canMudarFase}
+                canLoss={!isClient && lead.status !== 'Perda' && canPerda}
                 lossDisabled={loading}
                 onLoss={() => setLossModalOpen(true)}
                 canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
@@ -1665,6 +1670,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
          <div className={cn('grid items-start gap-4', !wizardOpen && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
           <div data-slot="context-column" className={cn('min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-1', wizardOpen && 'lg:hidden')}>
           <ContextCard
+            canTrocarResponsavel={canTrocarResponsavel}
             lead={lead}
             sources={sources}
             usersList={usersList}

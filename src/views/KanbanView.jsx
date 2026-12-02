@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
 import { serverTimestamp, doc, updateDoc } from 'firebase/firestore';
 import { canEditLead, normalizeLeadDoc } from '../lib/leads.js';
-import { isSeller } from '../lib/acesso.js';
+import { ACTIONS, can, isSeller } from '../lib/acesso.js';
 import { logInteraction } from '../lib/interactions.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, STAGE_MOVE_BLOCK, withStageEntered } from '../lib/stageMove.js';
@@ -1227,6 +1227,7 @@ const handleKanbanMouseMove = (e) => {
     }
     if (statusName === 'Venda') return openMatricula(lead);
     if (statusName === 'Perda') {
+      if (!can(appUser, ACTIONS.LEAD_PERDA)) { toast.warning('Essa ação não está liberada para o seu acesso.'); return; }
       // Cliente não vira lead perdido (src/lib/stageMove.js). O card cru da
       // coluna Venda do mês chega aqui sem flag de projeção — inclusive cliente
       // que está no funil Upgrade: recusar o upgrade é gesto da aba Upgrade
@@ -1311,6 +1312,11 @@ const handleKanbanMouseMove = (e) => {
     // Funil UPGRADE: a Perda do card projetado é "não quis o upgrade" — abre o
     // modal de motivo e confirmKanbanLoss chama declineUpgrade.
     if (alvo._upgradeCard) { setLossModalLeadId(alvo.id); return; }
+    // Marcar perda pede a permissão dela (perfis de acesso, spec 2026-12-01).
+    if (!can(appUser, ACTIONS.LEAD_PERDA)) {
+      toast.warning('Essa ação não está liberada para o seu acesso.');
+      return;
+    }
     // Cliente não vira lead perdido (src/lib/stageMove.js). O card cru da
     // coluna Venda do mês é arrastável e chega aqui sem flag de projeção —
     // inclusive cliente que está no funil Upgrade: recusar o upgrade é gesto

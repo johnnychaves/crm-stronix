@@ -416,3 +416,19 @@ describe('o Contexto comercial na lateral', () => {
   });
 });
 
+
+// O Consultor só é editável com a troca de responsável (lead.responsavel, perfis
+// de acesso, spec 2026-12-01). Os outros campos seguem o canEdit.
+describe('ContextCard e a troca de responsável', () => {
+  it('sem a permissão, o consultor aparece só como texto, e os outros campos seguem editáveis', async () => {
+    await montar({ canTrocarResponsavel: false });
+    expect(campo('Consultor')).toBeNull();
+    expect(document.body.textContent).toContain('Júlia Andrade');
+    expect(campo('Dor').getAttribute('role')).toBe('combobox');
+  });
+
+  it('com a permissão (o padrão), o consultor é editável como antes', async () => {
+    await montar({ canTrocarResponsavel: true });
+    expect(campo('Consultor').getAttribute('role')).toBe('combobox');
+  });
+});
