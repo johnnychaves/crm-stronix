@@ -267,10 +267,10 @@ function AppInner() {
   // de religar as assinaturas (src/lib/appUpdate.js).
   const reloadIfNewVersion = useReloadOnUpdate();
   const listenersActive = useActivityGate(undefined, { beforeResume: reloadIfNewVersion });
-  // O Suporte é do gestor e do consultor (ACTIONS.SUPORTE_ABRIR). O professor
+  // O Suporte é de quem vende (isSeller), gestor e consultor. O professor
   // não tem o item no menu, então os chamados que só alimentam o selo dele não
   // são assinados.
-  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && can(appUser, ACTIONS.SUPORTE_ABRIR);
+  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && isSeller(appUser);
   useEffect(() => {
     if (!ticketsOn || !listenersActive) return;
     const q = query(collection(db, 'tickets'), where('tenantId', '==', appUser.tenantId));
@@ -289,9 +289,9 @@ function AppInner() {
   // "Já li" do sino: ids das novidades vistas + carimbo das indicações.
   const { seenIds, lastSeenReferralsAt, markAllSeen } = useNotificationsSeen({ db, appUser });
   // Leads/clientes que passaram pra carteira desta pessoa (grupo do sino). O
-  // professor não tem carteira nem esse grupo (ACTIONS.SINO_EQUIPE), então a
+  // professor não tem carteira nem esse grupo (isSeller), então a
   // leitura nem sai.
-  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && can(appUser, ACTIONS.SINO_EQUIPE) });
+  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && isSeller(appUser) });
   const cancelamentos = useQuerCancelar({ db, enabled: !!appUser && !appUser.superAdminOnly && isGestor(appUser) && hasModule(appUser.tenantModules, MODULES.FALTOSOS) });
   // Menu do celular: aberto enquanto o endereço for o mesmo em que ele abriu
   // (location.key). Qualquer troca de endereço fecha o menu sozinha, inclusive
@@ -1888,7 +1888,7 @@ useEffect(() => {
             <SilentErrorBoundary>
               <GlobalSearch
                 onAddLead={can(appUser, ACTIONS.LEAD_CRIAR) ? () => setIsAddLeadModalOpen(true) : null}
-                clientsOnly={!can(appUser, ACTIONS.LEADS_VER)}
+                clientsOnly={!can(appUser, ACTIONS.TELA_LEADS)}
                 db={db}
               />
             </SilentErrorBoundary>

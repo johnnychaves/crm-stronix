@@ -83,9 +83,9 @@ describe('ACTIONS.NOME aponta para uma ação que existe', () => {
 import { ACTIONS, can } from '../lib/acesso.js';
 const a = can(user, ACTIONS.LEAD_CRIAR);
 const b = can(user, ACTIONS.LEAD_CRAIR);
-const c = can(user, acesso.ACTIONS.SINO_EQUIPE);
-const d = can(user, ACTIONS?.LEADS_VER);
-const e = can(user, ACTIONS['SUPORTE_ABRIR']);
+const c = can(user, acesso.ACTIONS.TELA_LEADS);
+const d = can(user, ACTIONS?.LEAD_PERDA);
+const e = can(user, ACTIONS['FIN_RECEBER']);
 const f = can(user, ACTIONS
   .clientes_exportar);
 const g = KEY_ACTIONS.NAO_E_ESTA;
@@ -93,7 +93,7 @@ const g = KEY_ACTIONS.NAO_E_ESTA;
 /* Nem em bloco: ACTIONS.OUTRO_EXEMPLO. */
 const h = can(user, ACTIONS.CADASTRO_EDITAR); // ACTIONS.FIM_DE_LINHA também não
 `;
-    expect(nomesCitados(amostra)).toEqual(['LEAD_CRIAR', 'LEAD_CRAIR', 'SINO_EQUIPE', 'LEADS_VER', 'SUPORTE_ABRIR', 'clientes_exportar', 'CADASTRO_EDITAR']);
+    expect(nomesCitados(amostra)).toEqual(['LEAD_CRIAR', 'LEAD_CRAIR', 'TELA_LEADS', 'LEAD_PERDA', 'FIN_RECEBER', 'clientes_exportar', 'CADASTRO_EDITAR']);
     expect(desconhecidos(amostra)).toEqual(['LEAD_CRAIR', 'clientes_exportar']);
   });
 
