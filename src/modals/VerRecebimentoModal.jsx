@@ -3,7 +3,9 @@
 // data e quem recebeu. O gestor desfaz o recebimento com o motivo: o título
 // volta a aberto, e o restante ainda em aberto é cancelado junto. Com o
 // restante já pago, o desfazer espera o recebimento do restante ser desfeito.
-import { useId, useState } from 'react';
+// O comprovante do recebimento (Financeiro C, PR 2) é achado pelo título, com
+// Enviar e Imprimir; o recebimento feito antes dele ganha "Gerar comprovante".
+import { useEffect, useId, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
@@ -12,6 +14,9 @@ import { fmtBRL } from '../lib/format.js';
 import { cpfFinal } from '../lib/financeiro/recebimento.js';
 import { restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
 import { desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
+import { buscarComprovanteDoTitulo, gerarComprovante } from '../lib/financeiro/comprovantesWrites.js';
+import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
+import { BOTAO_CONTORNO } from '../views/financeiro/estilos.js';
 import { cn } from '../lib/utils.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -40,6 +45,35 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const motivoId = useId();
+  const [comp, setComp] = useState({ carregando: true, doc: null, erro: false });
+  const [gerando, setGerando] = useState(false);
+  const tituloId = titulo?.id;
+  // Uma leitura por abertura (array-contains no campo tituloIds).
+  useEffect(() => {
+    let vivo = true;
+    buscarComprovanteDoTitulo({ db, tituloId })
+      .then((doc) => { if (vivo) setComp({ carregando: false, doc, erro: false }); })
+      .catch((e) => {
+        console.error('Erro ao buscar o comprovante:', e);
+        if (vivo) setComp({ carregando: false, doc: null, erro: true });
+      });
+    return () => { vivo = false; };
+  }, [db, tituloId]);
+
+  const gerar = async () => {
+    if (gerando) return;
+    setGerando(true);
+    setErro('');
+    try {
+      const doc = await gerarComprovante({ db, lead, titulo, plano: contrato?.planName ?? null });
+      setComp({ carregando: false, doc, erro: false });
+      toast.success('Comprovante gerado.');
+    } catch (e) {
+      if (!e?.code) console.error('Erro ao gerar o comprovante:', e);
+      setErro(e?.code ? e.message : 'Não foi possível gerar o comprovante. Tente de novo.');
+    }
+    setGerando(false);
+  };
 
   const contexto = [contrato?.planName, `${tituloLegivel(titulo?.rotulo)}, vence ${ddmmaaaa(titulo?.vencimento)}`].filter(Boolean).join(' · ');
   const hint = erro
@@ -111,6 +145,23 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
           <Linha rotulo="Restante">{brl(restante.valorCentavos)}, vence {ddmmaaaa(restante.vencimento)}, {SITUACAO[restante.status] || restante.status}</Linha>
         )}
       </dl>
+
+      {!desfazendo && (
+        <div data-slot="ver-comprovante" className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {comp.carregando ? (
+            <span className="text-[13px] text-muted-foreground">Procurando o comprovante…</span>
+          ) : comp.doc ? (
+            <>
+              <span className="mr-auto text-[13px] text-muted-foreground">Comprovante <b className="num font-semibold text-foreground">{comp.doc.codigo}</b></span>
+              <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={comp.doc} />
+            </>
+          ) : comp.erro ? (
+            <span className="text-[13px] text-muted-foreground">Não deu para achar o comprovante agora.</span>
+          ) : (
+            <button type="button" onClick={gerar} aria-disabled={gerando || undefined} className={cn(BOTAO_CONTORNO, 'h-11')}>{gerando ? 'Gerando…' : 'Gerar comprovante'}</button>
+          )}
+        </div>
+      )}
 
       {desfazendo && (
         <>

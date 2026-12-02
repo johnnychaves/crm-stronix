@@ -17,6 +17,7 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   renegociar: vi.fn(async () => ({})),
   lancarCobranca: vi.fn(async () => ({})),
 }));
+vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
 vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({ ReferrerPicker: () => null }));
 const { desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
 const { FinanceiroTab } = await import('../../components/profile/financeiro/FinanceiroTab.jsx');

@@ -10,6 +10,7 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => ({})), desfazerRecebimento: vi.fn(async () => {}) }));
+vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
 const { receberTitulos } = await import('../financeiro/titulosWrites.js');
 const { ReceberTitulosModal } = await import('../../modals/ReceberTitulosModal.jsx');
 const { VerRecebimentoModal } = await import('../../modals/VerRecebimentoModal.jsx');
