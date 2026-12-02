@@ -12,7 +12,7 @@ import { CrmCard, DashedNote, ReadText, Swatch } from './CrmParts.jsx';
 const RULE = 'border-slate-100 dark:border-white/[0.06]';
 const GRID = 'grid grid-cols-[104px_minmax(0,1fr)_42px_42px_56px] items-center gap-3';
 const HEAD = 'text-[10px] font-bold uppercase tracking-[0.06em] text-muted-foreground';
-const VOLUME = 'bg-emerald-200 dark:bg-emerald-500/30';
+const VOLUME = 'bg-emerald-300 dark:bg-emerald-500/40';
 const ENROLLED = 'bg-success dark:bg-[#0E9F6E]';
 const GREEN_TEXT = 'text-emerald-700 dark:text-emerald-300';
 const widthOf = (v, max) => `${max > 0 ? Math.round((v / max) * 100) : 0}%`;

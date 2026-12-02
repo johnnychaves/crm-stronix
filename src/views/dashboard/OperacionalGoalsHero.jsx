@@ -104,7 +104,7 @@ function Axis({ axis }) {
             className={cn(
               'num self-start justify-self-center text-[10.5px]',
               d.state === 'today' ? 'font-bold text-white underline underline-offset-[3px]'
-                : d.weekStart ? cn('font-semibold text-white/80', nextToToday && 'max-sm:invisible') : 'text-white/40 max-sm:invisible'
+                : d.weekStart ? cn('font-semibold text-white/80', nextToToday && 'max-sm:invisible') : 'text-white/60 max-sm:invisible'
             )}
           >
             {d.day}

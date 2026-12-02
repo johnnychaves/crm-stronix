@@ -58,15 +58,16 @@ function Avatar({ name, others = false }) {
   );
 }
 
+// Só span: a linha da pessoa é um <button>, e div dentro de botão não vale.
 function Who({ name, sub, others = false }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <span className="flex min-w-0 items-center gap-2.5">
       <Avatar name={name} others={others} />
-      <div className="min-w-0">
-        <div className="truncate text-[13px] font-semibold">{name}</div>
-        <div className="truncate text-[11px] text-muted-foreground">{sub}</div>
-      </div>
-    </div>
+      <span className="block min-w-0">
+        <span className="block truncate text-[13px] font-semibold">{name}</span>
+        <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
+      </span>
+    </span>
   );
 }
 
@@ -77,12 +78,12 @@ function Cells({ v }) {
       <span className="num text-right text-[13px] text-muted-foreground">{numText(v.appts)}</span>
       <span className="num text-right text-[13px] text-muted-foreground">{pctText(v.attend)}</span>
       <span className={cn('num text-right text-[13px] font-semibold', greenIf(v.enroll))}>{numText(v.enroll)}</span>
-      <div className="flex items-center gap-[9px]">
+      <span className="flex items-center gap-[9px]">
         <span className="relative block h-2.5 flex-1 overflow-hidden rounded-[5px] bg-muted">
           <i className={cn('absolute inset-y-0 left-0 rounded-[5px]', GREEN_FILL)} style={{ width: `${Math.min(100, v.conv || 0)}%` }} />
         </span>
         <span className={cn('num w-[34px] text-right text-[13px] font-bold', greenIf(v.conv))}>{pctText(v.conv)}</span>
-      </div>
+      </span>
       <span className={cn('num text-right text-[12px]', v.fc != null && v.fc > 240 ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>
         {fmtDuration(v.fc)}
       </span>
@@ -179,10 +180,10 @@ export function PeopleConversionTable({ rows, others, person, personName, onPick
                 )}
               >
                 <Avatar name={user.name} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12.5px] font-semibold">{name}</div>
-                  <div className="num truncate text-[10.5px] text-muted-foreground">{mobileLine(v)}</div>
-                </div>
+                <span className="block min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] font-semibold">{name}</span>
+                  <span className="num block truncate text-[10.5px] text-muted-foreground">{mobileLine(v)}</span>
+                </span>
                 <span className={cn('num flex-none text-[15px] font-bold', greenIf(v.conv))}>{pctText(v.conv)}</span>
               </button>
             );

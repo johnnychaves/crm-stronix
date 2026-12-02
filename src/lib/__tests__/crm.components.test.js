@@ -168,7 +168,7 @@ describe('canais', () => {
       read: ''
     }));
     // Mesma escala: quem trouxe mais leads vai até o fim; 3 de 22 enche 14%.
-    expect(html).toMatch(/bg-emerald-200[^"]*" style="width:100%"/);
+    expect(html).toMatch(/bg-emerald-300[^"]*" style="width:100%"/);
     expect(html).toMatch(/bg-success[^"]*" style="width:14%"/);
     // Matrícula e conversão verdes, também abaixo da safra (Instagram, 14% contra 18%).
     expect(html).toMatch(/text-emerald-700[^"]*">3</);

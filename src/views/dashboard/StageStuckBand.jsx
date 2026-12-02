@@ -61,7 +61,7 @@ function StageRow({ r, maxEntered, isBottleneck, now }) {
     </ChartMark>
   );
   const badge = isBottleneck && (
-    <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10.5px] font-bold text-white">gargalo</span>
+    <span className="rounded-md bg-amber-400 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-950">gargalo</span>
   );
   return (
     <>
@@ -120,7 +120,7 @@ export function StageStuckBand({ passage, nowRows, needFunnel, hasBase, funnelNa
         <>
           {bn ? (
             <div className="mb-[18px] flex items-start gap-3.5 rounded-[14px] border border-amber-500/35 bg-amber-500/10 px-[18px] py-3.5">
-              <span className="grid size-[34px] flex-none place-items-center rounded-[10px] bg-amber-500 font-display text-[16px] font-bold text-white">!</span>
+              <span className="grid size-[34px] flex-none place-items-center rounded-[10px] bg-amber-400 font-display text-[16px] font-bold text-amber-950">!</span>
               <p className="m-0 text-pretty">
                 <b className="text-amber-700 dark:text-amber-300">{`O gargalo é ${bn.name}.`}</b>
                 {` ${bottleneckSentence(bn, nowIn)}`}
