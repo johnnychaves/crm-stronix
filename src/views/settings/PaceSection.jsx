@@ -12,6 +12,7 @@ import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/Settin
 import { DialogField, FIELD_INPUT, FormDialog, PanelNote, SettingsBtn } from './settingsBits.jsx';
 import { DG_WEEKDAY_NAMES } from '../DailyGoalView.jsx';
 import { FaltososPanel } from './FaltososPanel.jsx';
+import { RiscoPanel } from './RiscoPanel.jsx';
 
 // Metas & ritmo: as regras que decidem o que aparece na Meta Diária e quando
 // um lead vira urgente. Três blocos de configuração da academia (dias, SLA e
@@ -371,6 +372,8 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
       {/* Bloco Faltosos: só aparece para o gestor, com o módulo Professor e
           faltosos ligado e com a configuração dele já lida (FaltososPanel). */}
       <FaltososPanel db={db} appUser={appUser} />
+      {/* Bloco Risco de abandono: o mesmo público do Faltosos, só no modo catraca (RiscoPanel). */}
+      <RiscoPanel db={db} appUser={appUser} />
 
       <FormDialog
         open={checkpointOpen}

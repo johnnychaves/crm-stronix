@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { GraduationCap, Layers, SlidersHorizontal } from 'lucide-react';
+import { GraduationCap, Layers, SlidersHorizontal, TrendingDown } from 'lucide-react';
 import { isClientLead } from '../lib/leads.js';
 import { ACTIONS, can, isSeller } from '../lib/acesso.js';
 import { LIST_PAGE_SIZE } from '../lib/leadStatus.js';
 import { usePagedLeads } from '../hooks/usePagedLeads.js';
 import { useScreenParams } from '../hooks/useScreenParams.js';
-import { SEM_CONTRATO } from '../lib/screenParams.js';
+import { SEM_CONTRATO, RISCOS } from '../lib/screenParams.js';
+import { MODULES, hasModule } from '../lib/modules.js';
 import { clientsAllQuerySpec } from '../lib/leadQueries.js';
 import { LEADS_PATH } from '../lib/firebase.js';
 import { deriveLeadContractStatus, CONTRACT_STATUS, CONTRACT_STATUS_LABEL } from '../lib/contracts.js';
@@ -19,6 +20,7 @@ import { Btn } from '../components/ui/Btn.jsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover.jsx';
 import { FOCUS_RING } from '../components/focusRing.js';
 import { ContactPhone } from '../components/profile/ContactPhone.jsx';
+import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
 import { FilterBar } from './dashboard/DashFilterBar.jsx';
 import { ConsultoresControl, MultiControl } from './relatorios/RelatoriosToolbar.jsx';
 
@@ -73,6 +75,10 @@ const STATUS_OPTIONS = [
 // mínima de propósito: com o menu lateral aberto o conteúdo é estreito, e o
 // texto que não cabe é cortado em vez de estourar a linha.
 const GRID = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_112px_minmax(0,1.5fr)_100px]';
+// Com o Stronix 2.0 entra a coluna Risco, com a largura da pílula mais longa.
+const GRID_RISCO = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_112px_minmax(0,1.5fr)_100px_172px]';
+
+const RISCO_ITENS = Object.freeze(RISCOS.map((id) => ({ id, name: id === 'alto' ? 'Alto' : 'Médio' })));
 
 // Anel de situação do contrato em volta do avatar, mesmo padrão do perfil do
 // aluno (RingAvatar): verde = Ativo, metade âmbar e metade verde = A vencer,
@@ -178,7 +184,7 @@ function CarteiraCard({ counts, total, selected, onToggle, onClear }) {
   );
 }
 
-function ClientRow({ c, st, now }) {
+function ClientRow({ c, st, now, riscoOn }) {
   const consultantFirst = (c.consultantName || '').trim().split(/\s+/)[0] || '';
   const hasValue = Number.isFinite(Number(c.currentContractValue)) && c.currentContractValue != null;
   const vg = vigenciaOf(c, st, now);
@@ -188,7 +194,7 @@ function ClientRow({ c, st, now }) {
       draggable={false}
       className={cn(
         'grid grid-cols-1 gap-2 md:gap-4 md:items-center px-4 md:px-6 py-3 border-b border-slate-100 dark:border-neutral-800 last:border-b-0 cursor-pointer bg-white dark:bg-neutral-900 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors outline-none focus-visible:bg-slate-50 dark:focus-visible:bg-white/[0.03] focus-visible:ring-inset focus-visible:anel-foco',
-        GRID
+        riscoOn ? GRID_RISCO : GRID
       )}
     >
       {/* Cliente */}
@@ -233,6 +239,9 @@ function ClientRow({ c, st, now }) {
       <div className="md:text-right font-display text-[14px] font-semibold tabular-nums text-slate-800 dark:text-neutral-100">
         {hasValue ? fmtBRLValor(c.currentContractValue) : <span className="text-muted-foreground">—</span>}
       </div>
+
+      {/* Risco de abandono: a pílula é um span, porque a linha inteira é link. */}
+      {riscoOn && <div className="min-w-0">{c.risco && <RiscoPilula risco={c.risco} clienteSince={c.clienteSince} />}</div>}
     </LeadLink>
   );
 }
@@ -247,10 +256,12 @@ function ClientsView({ appUser, usersList, db }) {
   // a equipe, como o do gestor (decisão do Johnny, 07/10/2026), então o link
   // com responsável abre igual para quem receber. O filtro de plano fica fora
   // desta entrega, porque o dado guarda o nome do plano e não o id.
+  // O risco de abandono (coluna e filtro) é do Stronix 2.0.
+  const riscoOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   const paramsCtx = useMemo(() => ({
-    users: sellers, situacoes: STATUS_OPTIONS, podeResp: true, respPadrao: [],
-  }), [sellers]);
-  const [{ status: statusFilters, resp: consultantFilters }, setParams] = useScreenParams('clientes', paramsCtx);
+    users: sellers, situacoes: STATUS_OPTIONS, podeResp: true, respPadrao: [], riscoOn,
+  }), [sellers, riscoOn]);
+  const [{ status: statusFilters, resp: consultantFilters, risco: riscoFilters }, setParams] = useScreenParams('clientes', paramsCtx);
   const [planFilters, setPlanFilters] = useState([]);         // plano (multi)
   const [visibleCount, setVisibleCount] = useState(LIST_PAGE_SIZE);
 
@@ -298,7 +309,8 @@ function ClientsView({ appUser, usersList, db }) {
   const base = useMemo(() => withStatus.filter(({ c }) => (
     (consultantFilters.length === 0 || consultantFilters.includes(c.consultantId))
     && (planSel.length === 0 || planSel.includes(c.currentPlanName))
-  )), [withStatus, consultantFilters, planSel]);
+    && (riscoFilters.length === 0 || riscoFilters.includes(c.risco?.nivel))
+  )), [withStatus, consultantFilters, planSel, riscoFilters]);
 
   const counts = useMemo(() => {
     const out = {};
@@ -317,9 +329,9 @@ function ClientsView({ appUser, usersList, db }) {
   const visible = filtered.slice(0, visibleCount);
 
   const toggleStatus = (s) => setParams((v) => ({ status: v.status.includes(s) ? v.status.filter(x => x !== s) : [...v.status, s] }));
-  const hasActiveFilters = statusFilters.length + consultantFilters.length + planSel.length > 0;
+  const hasActiveFilters = statusFilters.length + consultantFilters.length + planSel.length + riscoFilters.length > 0;
   // O ponto do botão do celular só fala dos filtros que moram no balão.
-  const hasPillFilters = consultantFilters.length + planSel.length > 0;
+  const hasPillFilters = consultantFilters.length + planSel.length + riscoFilters.length > 0;
 
   // Pílulas da barra, as mesmas do Pipeline, dos painéis e dos Relatórios.
   // `compact` é o balão do celular, onde cada controle ocupa a largura toda.
@@ -336,6 +348,12 @@ function ClientsView({ appUser, usersList, db }) {
         <MultiControl
           label="Plano" icon={Layers} noun="planos" allText="Todos" allLabel="Todos os planos"
           items={planItems} value={planSel} onValue={setPlanFilters} compact={compact}
+        />
+      )}
+      {riscoOn && (
+        <MultiControl
+          label="Risco" icon={TrendingDown} noun="riscos" allText="Todos" allLabel="Todos os clientes"
+          items={RISCO_ITENS} value={riscoFilters} onValue={(ids) => setParams({ risco: ids })} compact={compact}
         />
       )}
     </>
@@ -395,8 +413,8 @@ function ClientsView({ appUser, usersList, db }) {
 
           {/* Lista em cartão */}
           <div className="bg-white dark:bg-neutral-900 border border-border rounded-[18px] overflow-hidden shadow-card">
-            <div className={cn('hidden md:grid md:gap-4 h-11 items-center px-6 border-b border-slate-100 dark:border-neutral-800 text-[12.5px] font-medium text-muted-foreground', GRID)}>
-              <span>Cliente</span><span>Plano</span><span>Situação</span><span>Vigência</span><span className="text-right">Valor</span>
+            <div className={cn('hidden md:grid md:gap-4 h-11 items-center px-6 border-b border-slate-100 dark:border-neutral-800 text-[12.5px] font-medium text-muted-foreground', riscoOn ? GRID_RISCO : GRID)}>
+              <span>Cliente</span><span>Plano</span><span>Situação</span><span>Vigência</span><span className="text-right">Valor</span>{riscoOn && <span>Risco</span>}
             </div>
 
             {loadingFirst ? (
@@ -414,7 +432,7 @@ function ClientsView({ appUser, usersList, db }) {
                 )}
               </div>
             ) : (
-              visible.map(({ c, st }) => <ClientRow key={c.id} c={c} st={st} now={now} />)
+              visible.map(({ c, st }) => <ClientRow key={c.id} c={c} st={st} now={now} riscoOn={riscoOn} />)
             )}
           </div>
 

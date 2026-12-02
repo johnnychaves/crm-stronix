@@ -3,11 +3,39 @@
 // (tarefaDoPeriodo, fecharComoVolta, fecharComoEncerrado). Puro: o servidor
 // lê, roda e grava.
 // Spec: docs/superpowers/specs/2026-12-01-faltosos-pela-catraca-design.md.
-import { STATUS, tarefaDoPeriodo, fecharComoVolta, fecharComoEncerrado, iguais } from './planoImportacao.js';
+//
+// A mesma conta mede o risco de abandono (risco.js) de cada cliente medido,
+// devolve o risco que muda no lead e, quando ele vira tarefa (alto; médio com
+// o tarefaMedio), abre o estado `risco` no mesmo documento dos faltosos. Faltoso
+// e risco nunca valem juntos, e o faltoso tem precedência.
+// Spec: docs/superpowers/specs/2026-12-01-risco-de-abandono-design.md.
+import { STATUS, TAREFA, tarefaDoPeriodo, tarefaParaFalta, fecharComoVolta, fecharComoEncerrado, iguais } from './planoImportacao.js';
 import { JANELA_DA_PRIMEIRA_IMPORTACAO, marcoAtravessado, marcoAlcancado } from './marcos.js';
 import { situacaoDoContrato, urgenteDe } from './urgente.js';
 import { normalizarConfigFaltosos } from './configFaltosos.js';
 import { diaEmBrasilia, diaValido, diasEntre, maiorDia, somarDias } from './dias.js';
+import { riscoDe } from './risco.js';
+
+const fecharTarefa = (tarefa, status) => (tarefa?.status === TAREFA.PENDENTE ? { ...tarefa, status } : (tarefa ?? null));
+const TIPO_RISCO = 'risco';
+// A tarefa de risco, no formato da tarefaDoPeriodo, sem marco.
+const tarefaDeRisco = (hojeDia, importacaoId) => ({
+  tipo: TIPO_RISCO, status: TAREFA.PENDENTE, marco: null, urgente: false, inicioFalta: hojeDia, criadaEm: hojeDia, importacaoId,
+  feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
+});
+// O que decide se o lead.risco é regravado. O motivo e as semanas mudam com a
+// janela todo dia e só vão junto quando um destes muda; o calculadoEm também
+// não força regravação.
+const CHAVES_DO_RISCO = ['nivel', 'tipo', 'antes', 'agora', 'queda'];
+const essencial = (r) => (r ? Object.fromEntries(CHAVES_DO_RISCO.map((k) => [k, r[k] ?? null])) : null);
+// Histerese: tarefa de risco nova só 14 dias depois da última que foi aberta,
+// feita ou fechada. O estado guarda o dia em ultimoRiscoEm (aberta ou fechada
+// pela conta); o feitaEm é o do professor.
+const HISTERESE_DIAS = 14;
+const ultimoRiscoDe = (doc) => maiorDia(
+  doc?.ultimoRiscoEm,
+  doc?.tarefa?.tipo === TIPO_RISCO ? maiorDia(doc.tarefa.criadaEm, diaEmBrasilia(doc.tarefa.feitaEm)) : null,
+);
 
 const primeiroDepois = (dias, dia) => (Array.isArray(dias) ? dias : []).filter((d) => diaValido(d) && d > dia).sort()[0] || null;
 
@@ -33,40 +61,59 @@ function ultimaPresencaDe(lead, atual, inicioHistorico) {
 // - inicioHistorico: o primeiro dia do histórico da catraca, ou null;
 // - ligados: Set dos leads ligados a um cliente da catraca, ou null (sem
 //   filtro). Quem não tem presença no resumo nem vínculo não tem como ser
-//   medido: fica de fora (semVinculo), e o período aberto dele fica como está.
+//   medido: fica de fora (semVinculo), e o período aberto dele fica como está;
+// - contratos: { [contractId]: doc de stronix_contratos }, com o contrato atual
+//   e o em uso de quem pode ter risco (os trancamentos seguram a queda), ou {};
+// - comRiscoFora: [{ id, ...lead }] dos leads com risco que não estão entre os
+//   clientes: o risco deles vai para null.
 // Devolve { estados: [{ leadId, doc }], voltas: [{ leadId, inicioFalta, voltouEm }],
-// resumo }, só com o que muda. Cada volta vira a linha "Voltou a treinar" da ficha.
+// riscos: [{ leadId, risco }], resumo }, só com o que muda. Cada volta vira a
+// linha "Voltou a treinar" da ficha; cada risco vira o lead.risco (null quando
+// some), com o `desde` do dia em que entrou no nível e o `calculadoEm` de hoje.
 export function planejarDia({
   clientes = [], estados = {}, professoresAtivos = new Set(), config, hojeDia, agora,
-  contaAnterior = null, inicioHistorico = null, ligados = null,
+  contaAnterior = null, inicioHistorico = null, ligados = null, contratos = {}, comRiscoFora = [],
 }) {
-  const { marcos, janelaUrgenteDias } = normalizarConfigFaltosos(config);
+  const { marcos, janelaUrgenteDias, risco: configRisco } = normalizarConfigFaltosos(config);
   const e0 = diaValido(contaAnterior) && contaAnterior < hojeDia
     ? contaAnterior
     : somarDias(hojeDia, contaAnterior === hojeDia ? -1 : -JANELA_DA_PRIMEIRA_IMPORTACAO);
   const contaId = `catraca-${hojeDia}`;
   const saida = [];
   const voltas = [];
-  const resumo = { abertos: 0, subiram: 0, urgentesNovos: 0, voltaram: 0, encerrados: 0, semProfessor: 0, semVinculo: 0 };
+  const riscos = [];
+  const resumo = {
+    abertos: 0, subiram: 0, urgentesNovos: 0, voltaram: 0, encerrados: 0, semProfessor: 0, semVinculo: 0, riscosAbertos: 0, riscosFechados: 0,
+  };
 
-  // Os clientes e os períodos abertos de quem não está mais entre eles (que
-  // fecham como encerrado, como na importação).
+  // Os clientes e os períodos abertos (falta ou risco) de quem não está mais
+  // entre eles (que fecham como encerrado, como na importação).
   const porId = new Map(clientes.map((l) => [l.id, l]));
-  const ids = new Set([...porId.keys(), ...Object.keys(estados).filter((k) => estados[k]?.status === STATUS.FALTANDO)]);
+  const abertos = [STATUS.FALTANDO, STATUS.RISCO];
+  const ids = new Set([...porId.keys(), ...Object.keys(estados).filter((k) => abertos.includes(estados[k]?.status))]);
 
   for (const leadId of [...ids].sort()) {
     const lead = porId.get(leadId) || null;
     const atual = estados[leadId] || null;
     const aberto = atual?.status === STATUS.FALTANDO && diaValido(atual.inicioFalta);
     let novo = atual;
+    // O risco medido hoje; undefined quando o aluno não foi medido (o lead.risco
+    // fica como está).
+    let risco;
 
     if ((lead ? situacaoDoContrato(lead, agora) : 'sem_contrato_ativo') !== 'ativo') {
       if (aberto) {
         novo = fecharComoEncerrado(atual, contaId);
         resumo.encerrados += 1;
+      } else if (atual?.status === STATUS.RISCO) {
+        novo = { ...fecharComoEncerrado(atual, contaId), ultimoRiscoEm: hojeDia };
+        resumo.riscosFechados += 1;
       }
+      risco = null;
     } else if (ligados && !diaValido(lead.presenca?.ultimoDia) && !ligados.has(leadId)) {
       resumo.semVinculo += 1;
+      // Sem medida, o risco de antes não vale mais.
+      risco = null;
     } else {
       const ultima = ultimaPresencaDe(lead, atual, inicioHistorico);
       let inicio = aberto ? atual.inicioFalta : null;
@@ -89,7 +136,9 @@ export function planejarDia({
       } else if (ultima && diasEntre(ultima, hojeDia) >= marcos[0]
         // A volta guardada sem presença nova não reabre: a linha da ficha dela
         // ficaria sem quem a apague.
-        && !(novo?.status === STATUS.VOLTOU && novo.inicioFalta === ultima)) {
+        // Vale também para o estado de risco (ou ok) que veio dessa volta e
+        // guarda o voltouEm dela.
+        && !(novo && novo.status !== STATUS.FALTANDO && (novo.voltouEm || novo.voltouEntre) && novo.inicioFalta === ultima)) {
         novo = {
           ...(novo || {}),
           ...campos,
@@ -99,7 +148,9 @@ export function planejarDia({
           voltouEm: null,
           voltouEntre: null,
           querCancelarEm: novo?.querCancelarEm ?? null,
-          tarefa: novo?.tarefa ?? null,
+          // A tarefa de risco aberta fecha: a de falta toma o lugar dela.
+          tarefa: tarefaParaFalta(novo?.tarefa),
+          ...(novo?.status === STATUS.RISCO ? { ultimoRiscoEm: hojeDia } : {}),
         };
         inicio = ultima;
         resumo.abertos += 1;
@@ -118,6 +169,35 @@ export function planejarDia({
         if (r.entrouNoMarco !== null) resumo.subiram += 1;
         if (r.urgenteNovo) resumo.urgentesNovos += 1;
       }
+
+      const doContrato = [lead.currentContractId, lead.inUseContractId].map((id) => id && contratos?.[id]).filter(Boolean);
+      risco = riscoDe({ lead, estado: novo, hojeDia, agora, config: configRisco, inicioHistorico, contratos: doContrato });
+      const viraTarefa = Boolean(risco) && (risco.nivel === 'alto' || configRisco.tarefaMedio);
+      if (novo?.status !== STATUS.FALTANDO) {
+        const recente = ultimoRiscoDe(novo);
+        const podeAbrir = !recente || diasEntre(recente, hojeDia) >= HISTERESE_DIAS;
+        if (viraTarefa && novo?.status !== STATUS.RISCO) {
+          if (podeAbrir) {
+            novo = { ...(novo || {}), ...campos, status: STATUS.RISCO, ultimoRiscoEm: hojeDia, tarefa: tarefaDeRisco(hojeDia, contaId) };
+            resumo.riscosAbertos += 1;
+          }
+        } else if (viraTarefa) {
+          novo = { ...novo, ...campos };
+        } else if (novo?.status === STATUS.RISCO) {
+          novo = { ...novo, ...campos, status: STATUS.OK, ultimoRiscoEm: hojeDia, tarefa: fecharTarefa(novo.tarefa, TAREFA.VOLTOU) };
+          resumo.riscosFechados += 1;
+        }
+      }
+    }
+
+    if (lead && risco !== undefined) {
+      const anterior = lead.risco || null;
+      const gravar = risco && {
+        ...risco,
+        desde: anterior?.nivel === risco.nivel && diaValido(anterior.desde) ? anterior.desde : hojeDia,
+        calculadoEm: hojeDia,
+      };
+      if (!iguais(essencial(gravar), essencial(anterior))) riscos.push({ leadId, risco: gravar || null });
     }
 
     if (novo?.status === STATUS.FALTANDO && !novo.professorId) resumo.semProfessor += 1;
@@ -132,5 +212,8 @@ export function planejarDia({
       saida.push({ leadId, doc: { ...novo, ...carimbos, fonte: 'catraca', atualizadoNaContaDe: hojeDia } });
     }
   }
-  return { estados: saida, voltas, resumo };
+  for (const l of comRiscoFora || []) {
+    if (l?.id && !porId.has(l.id) && l.risco) riscos.push({ leadId: l.id, risco: null });
+  }
+  return { estados: saida, voltas, riscos, resumo };
 }

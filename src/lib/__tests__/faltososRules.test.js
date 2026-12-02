@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PROFESSOR_INTERACTION_TYPES } from '../professorWrites.js';
 import { PRESENCE_RETURN_TYPE } from '../leads.js';
+import { montarContato, montarJaVoltou } from '../faltosos/contatoDeFalta.js';
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 
@@ -140,6 +141,38 @@ describe('professorFaltosoOk: o professor fecha a tarefa dos alunos dele', () =>
     expect(f).toContain('depois.tarefa.feitaPor == request.auth.uid');
     expect(f).toContain("!mudou.hasAny(['querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])");
     expect(f).toContain("depois.tarefa.resultado == 'quer_cancelar'");
+  });
+
+  it('vale para o estado faltando e para o de risco: o status do documento não é conferido nem muda', () => {
+    const f = corpoDaFuncao('professorFaltosoOk');
+    expect(f).not.toMatch(/antes\.status|depois\.status|resource\.data\.status/);
+    expect(f).not.toContain("'faltando'");
+    // O status fica fora do que o professor pode mudar.
+    expect(f).toContain(".hasOnly(['tarefa', 'querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])");
+  });
+
+  // O que o Registrar contato e o Já voltou gravam na tarefa de risco cabe nas
+  // listas da regra: só as chaves do estado e da tarefa que ela deixa mudar.
+  it('a gravação do professor na tarefa de risco cabe na regra', () => {
+    const f = corpoDaFuncao('professorFaltosoOk');
+    const lista = (re) => [...re.exec(f)[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
+    const doEstado = lista(/mudou\.hasOnly\(\[([^\]]*)\]\)/);
+    const daTarefa = lista(/affectedKeys\(\)\.hasOnly\(\[([^\]]*)\]\)\s*&& depois\.tarefa\.feitaEm/);
+    const tarefa = { tipo: 'risco', marco: null, urgente: false, status: 'pendente', inicioFalta: '2026-11-28', criadaEm: '2026-11-28', importacaoId: 'catraca-2026-11-28', feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null };
+    const estado = { leadId: 'l1', status: 'risco', professorId: 'p1', tarefa };
+    const lead = { id: 'l1', name: 'Ana' };
+    const quem = { id: 'u1', authUid: 'u1', name: 'Heloísa' };
+    const mudou = (antes, depois) => Object.keys({ ...antes, ...depois }).filter((k) => antes[k] !== depois[k]);
+    for (const resultado of ['vai_voltar', 'quer_cancelar']) {
+      const { estadoPatch } = montarContato({ lead, estado, quem, canal: 'whatsapp', resultado, agora: 'T' });
+      expect(Object.keys(estadoPatch).every((k) => doEstado.includes(k)), resultado).toBe(true);
+      expect(mudou(tarefa, estadoPatch.tarefa).every((k) => daTarefa.includes(k)), resultado).toBe(true);
+      expect(estadoPatch.status).toBeUndefined();
+    }
+    const voltou = montarJaVoltou({ estado, quem, agora: 'T' });
+    expect(Object.keys(voltou)).toEqual(['tarefa']);
+    expect(mudou(tarefa, voltou.tarefa).every((k) => daTarefa.includes(k))).toBe(true);
+    expect(voltou.tarefa.status).toBe('voltou');
   });
 
   it('o professor cria absence_contact, nas duas listas', () => {

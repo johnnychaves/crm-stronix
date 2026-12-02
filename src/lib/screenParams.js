@@ -176,6 +176,19 @@ const sit = param(
   },
 );
 
+// Risco de abandono em Clientes (spec 2026-12-01-risco-de-abandono): Alto e
+// Médio, na ordem da lista. Só com o Stronix 2.0 (ctx.riscoOn): sem o módulo a
+// tela não tem a pílula, e o link não pode prender um filtro sem como limpar.
+export const RISCOS = Object.freeze(['alto', 'medio']);
+const risco = param(
+  'risco',
+  (raw, ctx) => (ctx.riscoOn && raw ? RISCOS.filter((r) => lista(raw).includes(r)) : []),
+  (v, ctx) => {
+    const ids = ctx.riscoOn ? RISCOS.filter((r) => (Array.isArray(v) ? v : []).includes(r)) : [];
+    return ids.length ? ids.join(',') : null;
+  },
+);
+
 // Fase do funil. A tela guarda o NOME da etapa e o endereço leva o CÓDIGO (o id
 // do documento, ou venda e perda nas duas colunas terminais), então renomear a
 // etapa não quebra o link.
@@ -481,7 +494,7 @@ const TABELA = {
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
   dashGerencial: { mes, comparar, 'comparar-com': compararCom },
   kanban: { funil: funilDaTela, mes: mesDoQuadro, resp, atraso: ligado('overdue') },
-  clientes: { sit, resp },
+  clientes: { sit, resp, risco },
   leads: { funil: funilDaTela, fase, resp, origem, ordem: ordemDosLeads },
   aulas: { dia, de: dataDoPeriodo('de'), ate: dataDoPeriodo('ate'), resp, prof },
   visitas: { dia, de: dataDoPeriodo('de'), ate: dataDoPeriodo('ate'), resp },

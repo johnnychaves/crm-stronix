@@ -1,0 +1,196 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Risco de abandono</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-11-27-meta-professor.css">
+<style>
+/* Risco de abandono (01/12/2026). Quatro telas, trocadas pelos botões do topo:
+   ficha, Clientes, Meta do professor e Configurações. O selo tem duas
+   variações (A pílula com o motivo ao lado, B cartão com o motivo e os números).
+   Dados inventados. Nada daqui vai para o app. */
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:16px;font-size:12.5px;color:var(--muted)}
+.vers button{height:30px;padding:0 12px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:12.5px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.vers .sep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.r-alto{--rc:#be123c;--rb:rgba(244,63,94,.10);--rl:#F43F5E}
+.r-medio{--rc:#b45309;--rb:rgba(245,158,11,.15);--rl:#F59E0B}
+.selo{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;background:var(--rb);color:var(--rc);font-size:12.5px;font-weight:700;white-space:nowrap}
+.selo i{width:7px;height:7px;border-radius:50%;background:var(--rl)}
+.motivo{font-size:13px;color:var(--ink2)}
+.cartao-r{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;margin-top:14px;padding:12px 16px;border-radius:14px;background:var(--rb);border-left:4px solid var(--rl)}
+.cartao-r b.t{color:var(--rc);font-size:14px}
+.cartao-r .num-l{grid-column:2;display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2)}
+.ficha{padding:22px 24px}
+.ficha .top{display:flex;gap:16px;align-items:center}
+.ficha h2{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.ficha .linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.chip{height:24px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#1e3a8a;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center}
+.band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:18px;border-top:1px solid var(--rule)}
+.band div{padding:12px 14px;border-right:1px solid var(--rule)}
+.band div:last-child{border-right:0}
+.band span{display:block;font-size:12px;color:var(--muted)}
+.band b{font-size:14px}
+.tab{width:100%;border-collapse:collapse;font-size:13.5px}
+.tab th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--line)}
+.tab td{padding:11px 14px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tab td .nm{display:flex;gap:10px;align-items:center;font-weight:600}
+.pilulas{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.pil{height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.pil.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.foco{display:flex;gap:8px;margin:14px 0}
+.fe{height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600}
+.fe[aria-selected=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.agora{padding:20px 24px;border-radius:18px;background:#fff;border:1px solid var(--line);border-left:6px solid var(--rl)}
+.agora .frase{margin-top:6px;font-size:17px;color:var(--ink2)}
+.agora .frase b{color:var(--ink)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--rule)}
+.cfg{padding:20px 24px}
+.cfg h3{font-size:16px;font-weight:700}
+.cfg .hint{font-size:13px;color:var(--muted);margin-top:4px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;margin-top:16px}
+.campo label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.campo .in{display:flex;align-items:center;gap:8px}
+.campo input{width:80px;height:36px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:600 14px Geist,sans-serif}
+.campo small{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+.grupo{margin-top:18px;padding-top:16px;border-top:1px solid var(--rule)}
+.grupo h4{font-size:14px;font-weight:700}
+
+/* cartão do risco, três versões (02/12) */
+.rc{margin-top:16px;border-radius:16px;border:1px solid var(--line);background:#fff;overflow:hidden}
+.rc-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;background:var(--rb);border-bottom:1px solid var(--line)}
+.rc-h b{font-size:15px;color:var(--rc)}
+.rc-h .desde{margin-left:auto;font-size:12.5px;color:var(--ink2)}
+.rc-b{padding:16px 18px;display:grid;gap:16px}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cmp div{padding:12px 14px;border-radius:12px;background:var(--paper)}
+.cmp span{display:block;font-size:12px;color:var(--muted)}
+.cmp b{display:block;font:700 26px/1.1 'Space Grotesk',sans-serif;margin-top:4px}
+.cmp small{font-size:12px;color:var(--ink2)}
+.cmp .q b{color:var(--rc)}
+.sem{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end;height:96px}
+.sem div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+.sem i{display:block;width:100%;max-width:34px;border-radius:6px 6px 2px 2px;background:#cbd5e1}
+.sem i.ag{background:var(--rl)}
+.sem b{font-size:12px}
+.sem span{font-size:11px;color:var(--muted)}
+.leg{display:flex;gap:16px;font-size:12px;color:var(--ink2)}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.barras{display:grid;gap:10px}
+.barras .l{display:grid;grid-template-columns:110px minmax(0,1fr) 70px;gap:12px;align-items:center;font-size:13px}
+.barras .t{height:14px;border-radius:999px;background:#eef2f7;overflow:hidden}
+.barras .t i{display:block;height:100%;border-radius:999px;background:#94a3b8}
+.barras .t i.ag{background:var(--rl)}
+.barras .l b{text-align:right}
+.dica{font-size:13px;color:var(--ink2);padding:10px 14px;border-radius:12px;background:var(--paper)}
+.dica b{color:var(--ink)}
+
+/* sinal curto na ficha (02/12) */
+.spark{display:inline-flex;align-items:flex-end;gap:2px;height:16px}
+.spark i{width:5px;border-radius:2px;background:#cbd5e1}
+.spark i.ag{background:var(--rl)}
+.c1{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:8px 12px 8px 10px;border-radius:12px;background:var(--rb)}
+.c1 .tx{font-size:13px;color:var(--ink2)}
+.c1 .tx b{color:var(--rc)}
+.c1 a{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--rc);text-decoration:none}
+.c2{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px 0 8px;border-radius:999px;background:var(--rb);color:var(--rc);font-size:12.5px;font-weight:700;cursor:pointer;border:0}
+.band.b5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.band .fr{background:var(--rb)}
+.band .fr b{color:var(--rc);display:flex;align-items:center;gap:8px}
+.abas{display:flex;gap:18px;margin-top:18px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600}
+.abas span{padding:8px 0;color:var(--muted)}
+.abas span.on{color:var(--ink);border-bottom:2px solid var(--ink)}
+.abas span .pt{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--rl);margin-left:5px;vertical-align:1px}
+@media (max-width:700px){.band,.grid2,.cmp{grid-template-columns:1fr}}
+</style></head><body><div class="wrap" id="app"></div>
+<div class="tag">Mockup · risco de abandono · dados de exemplo</div>
+<script>
+const ini = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('');
+const av = (n, s) => `<span class="av" style="--s:${s}px">${ini(n)}</span>`;
+let tela = 'ficha';
+const SPARK = (n) => `<span class="spark" aria-hidden="true">${[3, 3, 2, 4, 2, 0].map((v, i) => `<i class="${i >= 4 ? 'ag' : ''}" style="height:${Math.max(2, v * 4)}px"></i>`).join('')}</span>`;
+let selo = 'C2';
+const SELO = (n) => `<span class="selo r-${n}"><i></i>Risco ${n === 'alto' ? 'alto' : 'médio'}</span>`;
+const ALUNOS = [
+  { nome: 'Diego Martins', n: 'alto', m: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.', plano: 'Clube+ Start', prof: 'Pedro Carlos', ult: 'Há 5 dias' },
+  { nome: 'Luana Prado', n: 'alto', m: 'Matriculou há 25 dias e não veio nas últimas 2 semanas.', plano: 'Clube+ Flow', prof: 'Leonardo', ult: 'Há 16 dias' },
+  { nome: 'Rafael Souza', n: 'medio', m: 'Vinha 8 vezes a cada 2 semanas, veio 5 nas últimas 2.', plano: 'No Limit', prof: 'Heloísa', ult: 'Ontem' },
+  { nome: 'Patrícia Lopes', n: 'medio', m: 'Matriculou há 40 dias e veio 1 vez nas últimas 2 semanas.', plano: 'Clube+ Move', prof: 'Gilson', ult: 'Há 9 dias' },
+];
+
+function ficha() {
+  const a = ALUNOS[0];
+  const SEM = [3, 3, 2, 4, 2, 0];
+  const ROT = ['20/10', '27/10', '03/11', '10/11', '17/11', '24/11'];
+  const max = Math.max(...SEM);
+  const cab = `<div class="rc-h">${SELO(a.n)}<b>Está vindo bem menos que antes</b><span class="desde">Em risco desde 28/11</span></div>`;
+  const semanas = `<div><div class="sem">${SEM.map((v, i) => `<div><b>${v}</b><i class="${i >= 4 ? 'ag' : ''}" style="height:${Math.max(4, (v / max) * 64)}px"></i><span>${ROT[i]}</span></div>`).join('')}</div>
+      <div class="leg" style="margin-top:8px"><span><i style="background:#cbd5e1"></i>Semanas antes (média de 6 a cada 2)</span><span><i style="background:var(--rl)"></i>Últimas 2 semanas (2 no total)</span></div></div>`;
+  const tiles = `<div class="cmp"><div><span>Antes</span><b>6</b><small>vezes a cada 2 semanas</small></div><div><span>Agora</span><b>2</b><small>vezes nas últimas 2 semanas</small></div><div class="q"><span>Queda</span><b>−67%</b><small>risco alto a partir de 50%</small></div></div>`;
+  const barras = `<div class="barras"><div class="l"><span>Antes (média)</span><span class="t"><i style="width:100%"></i></span><b>6 vezes</b></div><div class="l"><span>Últimas 2 semanas</span><span class="t"><i class="ag" style="width:33%"></i></span><b>2 vezes</b></div></div>`;
+  const dica = `<p class="dica">Última presença <b>há 5 dias</b> (sexta, 28/11 às 07:10). Costumava vir <b>segunda, quarta e sexta, de manhã</b>.</p>`;
+  const bloco = selo === 'A'
+    ? `<div class="linha" style="margin-top:10px">${SELO(a.n)}<span class="motivo">${a.m}</span></div>`
+    : selo === 'P' ? `<section class="rc r-${a.n}">${cab}<div class="rc-b">${semanas}<div class="cmp">${tiles.slice(17, -6)}</div>${dica}</div></section>`
+    : selo === 'B1' ? `<section class="rc r-${a.n}">${cab}<div class="rc-b">${tiles}${semanas}</div></section>`
+    : selo === 'B2' ? `<section class="rc r-${a.n}">${cab}<div class="rc-b">${barras}${dica}</div></section>`
+    : `<section class="rc r-${a.n}">${cab}<div class="rc-b">${semanas}<div class="cmp">${tiles.slice(17, -6)}</div>${dica}</div></section>`;
+  const c1 = `<div class="c1 r-alto">${SELO('alto')}${SPARK()}<span class="tx">Veio <b>2 vezes</b> nas últimas 2 semanas, antes eram 6</span><a href="#">Ver presenças →</a></div>`;
+  const c2 = `<button class="c2 r-alto" title="Veio 2 vezes nas últimas 2 semanas, antes eram 6. Ver presenças">${SPARK()}Risco alto · −67%</button>`;
+  const chips = `<div class="linha"><span class="chip">● Cliente ativo</span>${selo === 'SEM' ? '' : c2}</div>`;
+  const banda = `<div class="band"><div><span>Próximo passo</span><b>Nenhum marcado</b></div><div><span>Contrato</span><b>Restam 88 dias</b></div><div><span>Contato</span><b>(51) 98720-1409</b></div><div><span>Equipe</span><b>Ana · Pedro Carlos</b></div></div>`;
+  if (selo === 'P') return `<section class="card ficha"><div class="top">${av(a.nome, 48)}<div><h2 class="d" style="font-size:20px">${a.nome}</h2></div></div>
+    <div class="abas"><span>Linha do tempo</span><span>Cadastro</span><span>Contratos</span><span>Financeiro</span><span class="on">Presenças<i class="pt"></i></span></div>${bloco}
+    <p class="mut" style="margin-top:14px;font-size:12.5px">Embaixo do cartão continua o calendário de presenças que já existe.</p></section>`;
+  return `<section class="card ficha"><div class="top">${av(a.nome, 64)}<div>${chips}<h2 class="d" style="margin-top:4px">${a.nome} <span class="chip" style="background:#f1f5f9;color:var(--ink2);vertical-align:middle">42 anos</span></h2><div class="linha"><span class="chip">Aluno há 1 ano e 2 meses</span></div></div></div>
+    ${banda}
+    <div class="abas"><span class="on">Linha do tempo</span><span>Cadastro</span><span>Contratos</span><span>Financeiro</span><span>Presenças<i class="pt"></i></span></div></section>`;
+}
+
+function clientes() {
+  return `<section class="card" style="padding:18px 20px"><h2 class="d" style="font-size:22px;font-weight:700">Clientes</h2>
+    <div class="pilulas"><span class="pil">Consultor ▾</span><span class="pil">Plano ▾</span><span class="pil on">Risco: Alto e Médio ✕</span></div>
+    <table class="tab"><thead><tr><th>Aluno</th><th>Plano</th><th>Professor</th><th>Última presença</th><th>Risco</th></tr></thead><tbody>
+    ${ALUNOS.map((a) => `<tr><td><span class="nm">${av(a.nome, 30)}${a.nome}</span></td><td>${a.plano}</td><td>${a.prof}</td><td>${a.ult}</td><td>${true ? SELO(a.n) : `<div style="display:flex;flex-direction:column;gap:3px">${SELO(a.n)}<span class="motivo" style="font-size:12px">${a.m}</span></div>`}</td></tr>`).join('')}
+    </tbody></table><p class="mut" style="margin-top:12px;font-size:12.5px">4 alunos em risco de 580 ativos.</p></section>`;
+}
+
+function meta() {
+  const a = ALUNOS[0];
+  return `<header class="dia"><div><h1 class="d">Bom dia, Pedro</h1><p class="mut">Terça-feira, 2 de dezembro</p></div>
+    <div class="dia-r"><div class="prog"><b class="d num">2 de 7</b><span class="mut">contatos feitos</span><span class="pb"><i style="width:28%"></i></span></div></div></header>
+    <nav class="foco"><button class="fe">Faltosos 4</button><button class="fe" aria-selected="true">Em risco 3</button></nav>
+    <section class="agora r-alto"><div style="display:flex;gap:10px;align-items:center"><span style="font-size:13px;font-weight:600;color:var(--blue700)">Agora</span>${SELO('alto')}</div>
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;margin-top:14px">${av(a.nome, 64)}<div>
+      <h2 class="d" style="font-size:26px;font-weight:700">${a.nome}</h2>
+      <p class="frase">Ainda vem, mas <b>caiu de 6 para 2 vezes</b> a cada 2 semanas.</p>
+      <p class="mut" style="margin-top:10px;font-size:13px">Contato <b style="color:var(--ink)">(51) 98720-1409</b> · Última presença <b style="color:var(--ink)">há 5 dias</b> · Clube+ Start, vence em 88 dias</p></div></div>
+      <div class="acts"><a class="b2 wa" href="#">WhatsApp</a><button class="btn">✓ Registrar contato</button><button class="b2" style="margin-left:auto">Pular por agora</button></div></section>
+    <section class="card" style="margin-top:14px;padding:14px 20px"><h3 class="d" style="font-size:15px;font-weight:700">Depois</h3>
+      ${ALUNOS.slice(1, 3).map((x) => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)">${av(x.nome, 30)}<div style="flex:1"><b style="font-size:14px">${x.nome}</b><div class="motivo" style="font-size:12.5px">${x.m}</div></div>${SELO(x.n)}</div>`).join('')}</section>`;
+}
+
+function cfg() {
+  const c = (l, v, s, suf = '') => `<div class="campo"><label>${l}</label><div class="in"><input value="${v}">${suf}</div>${s ? `<small>${s}</small>` : ''}</div>`;
+  return `<section class="card cfg"><h3 class="d">Risco de abandono</h3>
+    <p class="hint">O risco é recalculado todo dia de manhã, junto com os faltosos, a partir das presenças da catraca. Quem já é faltoso não entra no risco. Vale a partir da próxima conta.</p>
+    <div class="grupo"><h4>Frequência caindo</h4><p class="hint">Compara as últimas 2 semanas com a média de 2 semanas nas 4 anteriores.</p>
+      <div class="grid2">${c('Risco alto a partir de uma queda de', 50, '', '%')}${c('Risco médio a partir de uma queda de', 30, '', '%')}${c('Só conta quem vinha pelo menos', 4, 'vezes a cada 2 semanas, para não marcar quem sempre veio pouco', 'vezes')}</div></div>
+    <div class="grupo"><h4>Aluno novo sem ritmo</h4>
+      <div class="grid2">${c('É aluno novo até', 60, 'dias depois da matrícula', 'dias')}${c('Risco alto com até', 0, 'vezes nas últimas 2 semanas', 'vezes')}${c('Risco médio com até', 1, 'vezes nas últimas 2 semanas', 'vezes')}</div></div>
+    <div class="grupo"><h4>Tarefa na Meta do professor</h4><p class="hint">O risco alto vira tarefa de contato na Meta do professor do aluno. <label style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;font-weight:600;color:var(--ink)"><input type="checkbox" style="width:auto;height:auto">Também o risco médio</label></p></div></section>`;
+}
+
+function render() {
+  const body = { ficha, clientes, meta, cfg }[tela]();
+  document.getElementById('app').innerHTML = `<div class="vers"><span>Tela:</span>
+    ${[['ficha', 'Ficha'], ['clientes', 'Clientes'], ['meta', 'Meta do professor'], ['cfg', 'Configurações']].map(([id, l]) => `<button data-t="${id}" aria-pressed="${tela === id}">${l}</button>`).join('')}
+    <span class="sep"></span><span>Selo:</span>
+    <button data-s="C2" aria-pressed="${selo === 'C2'}">Ficha com risco</button>
+    <button data-s="SEM" aria-pressed="${selo === 'SEM'}">Ficha sem risco</button>
+    <button data-s="P" aria-pressed="${selo === 'P'}">Aba Presenças (detalhe)</button></div>${body}`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-t]'); if (t) { tela = t.dataset.t; render(); return; }
+  const s = e.target.closest('[data-s]'); if (s) { selo = s.dataset.s; render(); }
+});
+render();
+</script></body></html>

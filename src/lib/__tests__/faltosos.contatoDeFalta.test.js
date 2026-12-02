@@ -54,3 +54,25 @@ describe('montarJaVoltou', () => {
 it('a observação vai até 500 caracteres', () => {
   expect(textoDoContato({ marco: 7, urgente: false, canal: 'whatsapp', resultado: 'respondeu', observacao: 'x'.repeat(600) }).length).toBeLessThanOrEqual(560);
 });
+
+// A tarefa de risco de abandono (status 'risco', da conta diária pela catraca)
+// usa o mesmo Registrar contato e o mesmo Já voltou, com a frase própria.
+describe('tarefa de risco de abandono', () => {
+  const risco = { leadId: 'l1', status: 'risco', professorId: 'p1', inicioFalta: '2026-08-01',
+    tarefa: { tipo: 'risco', marco: null, urgente: false, status: 'pendente', inicioFalta: '2026-11-28', criadaEm: '2026-11-28', importacaoId: 'catraca-2026-11-28', feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null } };
+
+  it('registra o contato com a frase do risco, sem marco', () => {
+    const r = montarContato({ lead, estado: risco, quem, canal: 'whatsapp', resultado: 'vai_voltar', observacao: '', agora: AGORA });
+    expect(r.interacao).toMatchObject({ marco: null, urgente: false, inicioFalta: '2026-11-28', professorId: 'p1', text: 'Contato de risco de abandono, WhatsApp: vai voltar.' });
+    expect(r.estadoPatch.tarefa).toMatchObject({ tipo: 'risco', status: 'feita', canal: 'whatsapp', resultado: 'vai_voltar' });
+  });
+
+  it('o Já voltou fecha como voltou', () => {
+    expect(montarJaVoltou({ estado: risco, quem, agora: AGORA }).tarefa).toMatchObject({ tipo: 'risco', status: 'voltou', feitaPor: 'u6' });
+  });
+
+  it('recusa a tarefa de risco já feita', () => {
+    const feita = { ...risco, tarefa: { ...risco.tarefa, status: 'feita' } };
+    expect(() => montarJaVoltou({ estado: feita, quem, agora: AGORA })).toThrow();
+  });
+});

@@ -1,5 +1,6 @@
 import { cn } from '../../lib/utils.js';
 import { resumoDaPresenca } from '../../lib/presencaResumo.js';
+import { RiscoPilula } from '../profile/RiscoPilula.jsx';
 
 // Cores do texto por tom, com 4,5:1 nos dois temas (as mesmas da Meta).
 const TOM_TEXTO = {
@@ -10,20 +11,27 @@ const TOM_TEXTO = {
 const TOM_SELO = { ok: 'bg-emerald-500/10', warn: 'bg-amber-500/15', late: 'bg-rose-500/10' };
 
 // A faixa do bloco Agora: "Última presença Ontem às 18:40 · 11 vezes nos
-// últimos 30 dias" e os 30 tracinhos (mockup B, 01/12/2026).
-export function PresencaFaixa({ lead, hojeDia, freepass = false, className }) {
+// últimos 30 dias" e os 30 tracinhos (mockup B, 01/12/2026). Com `risco` (o
+// lead.risco, na Meta do consultor), a pílula do risco de abandono vem antes,
+// mesmo sem presença (o aluno novo que não veio nenhuma vez).
+export function PresencaFaixa({ lead, hojeDia, freepass = false, risco = null, className }) {
   const r = resumoDaPresenca(lead, hojeDia);
-  if (!r) return null;
+  if (!r && !risco) return null;
   return (
     <div className={cn('mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl bg-muted px-3.5 py-2.5 text-[13.5px] text-slate-700 dark:text-slate-200', className)}>
-      <span>Última presença <b className={cn('num font-bold', TOM_TEXTO[r.tom])}>{r.longo}</b></span>
-      <span aria-hidden="true">·</span>
-      <span><b className="num font-bold text-foreground">{r.vezesTexto}</b> nos últimos 30 dias{freepass ? ', no freepass' : ''}</span>
-      <span data-slot="presenca-tracos" aria-hidden="true" className="ml-auto flex items-end gap-0.5 max-[560px]:ml-0 max-[560px]:basis-full">
-        {r.marcas.map((veio, i) => (
-          <i key={i} className={cn('h-3.5 w-[5px] rounded-sm', veio ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-white/10', i === 29 && 'ring-1 ring-inset ring-brand-600')} />
-        ))}
-      </span>
+      {risco && <RiscoPilula risco={risco} clienteSince={lead?.clienteSince} hojeDia={hojeDia} />}
+      {r && (
+        <>
+          <span>Última presença <b className={cn('num font-bold', TOM_TEXTO[r.tom])}>{r.longo}</b></span>
+          <span aria-hidden="true">·</span>
+          <span><b className="num font-bold text-foreground">{r.vezesTexto}</b> nos últimos 30 dias{freepass ? ', no freepass' : ''}</span>
+          <span data-slot="presenca-tracos" aria-hidden="true" className="ml-auto flex items-end gap-0.5 max-[560px]:ml-0 max-[560px]:basis-full">
+            {r.marcas.map((veio, i) => (
+              <i key={i} className={cn('h-3.5 w-[5px] rounded-sm', veio ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-white/10', i === 29 && 'ring-1 ring-inset ring-brand-600')} />
+            ))}
+          </span>
+        </>
+      )}
     </div>
   );
 }

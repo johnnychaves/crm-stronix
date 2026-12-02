@@ -81,3 +81,46 @@ describe('Clientes: a carteira e a barra de filtros', () => {
     expect(render()).not.toContain('Situação da carteira');
   });
 });
+
+describe('Clientes: o risco de abandono (Stronix 2.0)', () => {
+  const COM_MODULO = { ...GESTOR, tenantModules: ['faltosos'] };
+  const ALTO = { nivel: 'alto', tipo: 'queda', motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.', antes: 6, agora: 2, queda: 66, semanas: [3, 3, 2, 4, 2, 0] };
+  const MEDIO = { nivel: 'medio', tipo: 'novo', motivo: 'Matriculou há 40 dias e veio 1 vez nas últimas 2 semanas.', antes: null, agora: 1, queda: null, semanas: [0, 0, 0, 1, 1, 0] };
+  const comRisco = () => [
+    cliente('a', 'Ana Ativa', 200, { risco: ALTO }),
+    cliente('b', 'Bia Avencer', 10, { risco: MEDIO }),
+    cliente('c', 'Caio Calmo', 300),
+  ];
+  const renderCom = (url, appUser = COM_MODULO) => renderToString(
+    createElement(MemoryRouter, { initialEntries: [url] },
+      createElement(LeadProfileContext.Provider, { value: profile },
+        createElement(ClientsView, { appUser, usersList: [GESTOR], db: {} }))));
+
+  it('com o módulo, a coluna Risco mostra a pílula e a barra ganha a pílula Risco', () => {
+    h.items = comRisco();
+    const html = renderCom('/acad/clientes');
+    expect(html).toContain('aria-label="Risco"');
+    expect(html).toContain('>Risco</span>');
+    expect(html).toContain('Risco alto · −66%');
+    expect(html).toContain('Risco médio · aluno novo');
+    // A pílula na linha é span: a linha inteira já é link.
+    expect(html).not.toMatch(/<button[^>]*data-slot="risco-pilula"/);
+  });
+
+  it('o risco do endereço recorta a lista', () => {
+    h.items = comRisco();
+    const html = renderCom('/acad/clientes?risco=alto');
+    expect(html).toContain('Ana Ativa');
+    expect(html).not.toContain('Bia Avencer');
+    expect(html).not.toContain('Caio Calmo');
+    expect(html).toContain('1 de 3 clientes');
+  });
+
+  it('sem o módulo não há coluna, pílula nem recorte', () => {
+    h.items = comRisco();
+    const html = renderCom('/acad/clientes?risco=alto', GESTOR);
+    expect(html).not.toContain('aria-label="Risco"');
+    expect(html).not.toContain('Risco alto');
+    expect(html).toContain('Bia Avencer');
+  });
+});

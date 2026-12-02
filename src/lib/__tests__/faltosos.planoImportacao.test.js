@@ -827,3 +827,46 @@ describe('peças do plano', () => {
     expect(textoDaVolta({ voltouEntre: { de: '2026-09-26', ate: E1 } })).toBe('Voltou a treinar entre 26/09 e 06/10');
   });
 });
+
+// Os estados da conta diária pela catraca (risco de abandono): a importação
+// os trata como estado fechado e não leva a tarefa de risco para a falta.
+describe('estado de risco na importação', () => {
+  const tarefaDeRisco = (dia) => ({
+    tipo: 'risco', status: 'pendente', marco: null, urgente: false, inicioFalta: dia, criadaEm: dia, importacaoId: `catraca-${dia}`,
+    feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
+  });
+  const so = (linha) => arquivoF([linha]);
+
+  it('período novo: a tarefa de risco fecha, e a de falta nasce no lugar', () => {
+    const risco = { leadId: 'ana', status: 'risco', professorId: 'p-ana', tarefa: tarefaDeRisco('2026-09-29') };
+    const plano = planejar({ ...MUNDO_VAZIO, estados: { ana: risco } }, { faltantes: so(linhaF('Ana Teste', 1, E1, 7)), agora: AGORA1 });
+    expect(plano.recusa).toBeNull();
+    const d = estadoDe(plano, 'ana');
+    expect(d).toMatchObject({ status: 'faltando', inicioFalta: '2026-09-29' });
+    expect(d.tarefa).toMatchObject({ marco: 7, status: 'pendente', inicioFalta: '2026-09-29' });
+    expect(d.tarefa.tipo).toBeUndefined();
+  });
+
+  it('mesmo período de uma volta guardada no estado de risco: a volta sai e a tarefa de risco não vai para a falta', () => {
+    const risco = {
+      leadId: 'ana', status: 'risco', professorId: 'p-ana', inicioFalta: '2026-09-29', ultimaPresenca: '2026-09-29',
+      voltouEntre: { de: '2026-09-30', ate: '2026-10-02' }, tarefa: tarefaDeRisco('2026-10-03'),
+    };
+    const plano = planejar({ ...MUNDO_VAZIO, estados: { ana: risco } }, { faltantes: so(linhaF('Ana Teste', 1, E1, 7)), agora: AGORA1 });
+    const d = estadoDe(plano, 'ana');
+    expect(d.status).toBe('faltando');
+    expect(d.tarefa?.tipo).not.toBe('risco');
+    expect(plano.voltasDesfeitas).toEqual([idDaVolta('ana', '2026-09-29')]);
+  });
+
+  it('contradito pelas presenças: continua em risco', () => {
+    const risco = { leadId: 'ana', status: 'risco', professorId: 'p-ana', tarefa: tarefaDeRisco('2026-10-01') };
+    const plano = planejar({ ...MUNDO_VAZIO, estados: { ana: risco } }, {
+      faltantes: so(linhaF('Ana Teste', 1, E1, 7)), presencas: arquivoP([linhaP('Ana Teste', '2026-10-04', '07:00')]), agora: AGORA1,
+    });
+    expect(plano.recusa).toBeNull();
+    const d = estadoDe(plano, 'ana');
+    if (d) expect(d).toMatchObject({ status: 'risco', tarefa: { tipo: 'risco', status: 'pendente' } });
+  });
+});
+

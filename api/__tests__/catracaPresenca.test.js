@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta, mesclarResumo, resumoDosDocs } from '../_catracaPresenca.js';
+import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta, mesclarResumo, resumoDosDocs, JANELA_DO_RESUMO } from '../_catracaPresenca.js';
 
 const HOJE = '2026-11-30';
 const p = (extra = {}) => ({ idCliente: 7, dia: '2026-11-29', hora: '07:04', ...extra });
@@ -144,10 +144,11 @@ describe('mesclarResumo', () => {
       .toEqual({ ultimoDia: '2026-11-30', ultimaHora: '18:40', dias: ['2026-11-20', '2026-11-30'] });
   });
 
-  it('corta os dias com mais de 34 dias antes do último', () => {
+  it('corta os dias com mais de 48 dias antes do último (as 6 semanas do risco e um dia)', () => {
+    expect(JANELA_DO_RESUMO).toBe(49);
     const atual = { ultimoDia: '2026-11-01', ultimaHora: '07:00', dias: ['2026-10-01', '2026-11-01'] };
     expect(mesclarResumo(atual, [pas('2026-12-05')]).resumo.dias).toEqual(['2026-11-01', '2026-12-05']);
-    expect(mesclarResumo(null, [pas('2026-12-05'), pas('2026-10-31')]).resumo.dias).toEqual(['2026-12-05']);
+    expect(mesclarResumo(null, [pas('2026-12-05'), pas('2026-10-17'), pas('2026-10-18')]).resumo.dias).toEqual(['2026-10-18', '2026-12-05']);
   });
 
   it('reenviar as mesmas passagens não muda', () => {

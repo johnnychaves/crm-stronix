@@ -28,7 +28,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.dashCrm).toEqual(['mes', 'comparar', 'comparar-com', 'pessoa', 'funil']);
     expect(SCREEN_PARAM_NAMES.dashGerencial).toEqual(['mes', 'comparar', 'comparar-com']);
     expect(SCREEN_PARAM_NAMES.kanban).toEqual(['funil', 'mes', 'resp', 'atraso']);
-    expect(SCREEN_PARAM_NAMES.clientes).toEqual(['sit', 'resp']);
+    expect(SCREEN_PARAM_NAMES.clientes).toEqual(['sit', 'resp', 'risco']);
     expect(SCREEN_PARAM_NAMES.leads).toEqual(['funil', 'fase', 'resp', 'origem', 'ordem']);
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
@@ -54,7 +54,7 @@ describe('tabela de parâmetros', () => {
 
   it('endereço limpo devolve o padrão de cada tela', () => {
     expect(ler('dashOperacional', '', dash)).toEqual({ monthKey: HOJE, compareOn: true, compareKey: null, person: 'all' });
-    expect(ler('clientes', '', { users, situacoes, podeResp: true, respPadrao: [] })).toEqual({ status: [], resp: [] });
+    expect(ler('clientes', '', { users, situacoes, podeResp: true, respPadrao: [] })).toEqual({ status: [], resp: [], risco: [] });
     expect(ler('dailyGoal', '', {})).toEqual({ cat: 'all', prof: null , consultor: null });
   });
 
@@ -171,6 +171,16 @@ describe('listas de valor fechado', () => {
     expect(ler('clientes', '?sit=ativo,banana', cli).status).toEqual(['ativo']);
     expect(ler('clientes', '?sit=banana', cli).status).toEqual([]);
     expect(montar('clientes', { status: ['ativo', 'a_vencer'], resp: [] }, cli)).toBe('?sit=ativo,a_vencer');
+  });
+
+  it('risco aceita alto e médio, na ordem da lista, só com o Stronix 2.0', () => {
+    const on = { ...cli, riscoOn: true };
+    expect(ler('clientes', '?risco=medio,alto,banana', on).risco).toEqual(['alto', 'medio']);
+    expect(montar('clientes', { status: [], resp: [], risco: ['medio', 'alto'] }, on)).toBe('?risco=alto,medio');
+    expect(montar('clientes', { status: [], resp: [], risco: [] }, on)).toBe('');
+    // Sem o módulo a tela não tem a pílula: o endereço não recorta nem é escrito.
+    expect(ler('clientes', '?risco=alto', cli).risco).toEqual([]);
+    expect(montar('clientes', { status: [], resp: [], risco: ['alto'] }, cli)).toBe('');
   });
 
   it('fase viaja como código e a tela recebe o nome da etapa', () => {
@@ -469,7 +479,7 @@ describe('contrato do contexto do Pipeline e de Clientes', () => {
   it('link de gestor aberto por consultor mostra a lista inteira em Clientes', () => {
     const consultor = { users, situacoes, podeResp: false, respPadrao: [] };
     const v = ler('clientes', '?sit=ativo&resp=u1', consultor);
-    expect(v).toEqual({ status: ['ativo'], resp: [] });
+    expect(v).toEqual({ status: ['ativo'], resp: [], risco: [] });
     expect(montar('clientes', v, consultor)).toBe('?sit=ativo');
   });
 
@@ -480,7 +490,7 @@ describe('contrato do contexto do Pipeline e de Clientes', () => {
 
   it('o filtro de plano não existe no endereço nesta entrega', () => {
     const ctx = { users, situacoes, podeResp: true, respPadrao: [] };
-    expect(ler('clientes', '?plano=Clube%2B', ctx)).toEqual({ status: [], resp: [] });
+    expect(ler('clientes', '?plano=Clube%2B', ctx)).toEqual({ status: [], resp: [], risco: [] });
   });
 });
 

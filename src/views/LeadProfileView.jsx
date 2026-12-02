@@ -12,7 +12,8 @@ import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
 import { usePresencasDoAluno } from '../hooks/usePresencasDoAluno.js';
 import { FaltaBanner } from '../components/profile/FaltaBanner.jsx';
 import { PresencasTab } from '../components/profile/PresencasTab.jsx';
-import { faixaDe } from '../lib/faltosos/fichaPresencas.js';
+import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
+import { faixaDe, mesAntes } from '../lib/faltosos/fichaPresencas.js';
 import { hojeEmBrasilia, situacaoDoTitulo } from '../lib/financeiro/titulos.js';
 import { FreepassLaunchModal } from '../modals/FreepassLaunchModal.jsx';
 import { FreepassAulaModal } from '../modals/FreepassAulaModal.jsx';
@@ -1081,7 +1082,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // meses de presença só com a aba aberta.
   const hojeDia = hojeEmBrasilia();
   const faltoso = useFaltosoDoAluno({ db, leadId: lead.id, active: listenersActive && presencasOn });
-  const presencas = usePresencasDoAluno({ db, leadId: lead.id, active: presencasOn && activeProfileTab === 'presencas', hojeDia });
+  // O mês que a aba Presenças mostra (null é o de hoje). A leitura vai três
+  // meses além dele, para a seta do mês anterior saber se ainda há presença.
+  const [mesPresencas, setMesPresencas] = useState(null);
+  const presencas = usePresencasDoAluno({
+    db, leadId: lead.id, active: presencasOn && activeProfileTab === 'presencas', hojeDia,
+    ate: mesPresencas ? mesAntes(mesPresencas, 3) : null,
+  });
   const faixaFalta = presencasOn ? faixaDe(faltoso, hojeDia, professorNameById(professores, faltoso?.professorId)) : null;
   const parcelaVencida = financeiroOn && (titulos || []).some((t) => situacaoDoTitulo(t, hojeEmBrasilia()) === 'vencido');
   // Cadastro à mão de indicações (botão Indicações do cabeçalho e aba Indicações). Só existe
@@ -1379,9 +1386,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                     <TrendingUp size={11} aria-hidden="true" /> Upgrade · {upgradeStage.name}
                   </span>
                 )}
-                <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
-                  {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
-                </span>
+                {/* Com o Stronix 2.0, o cliente perde a dica que repetia o estado e
+                    ganha a pílula do risco de abandono, quando há risco. */}
+                {presencasOn ? (
+                  <RiscoPilula risco={lead.risco} clienteSince={lead.clienteSince} hojeDia={hojeDia} onClick={goToPresencas} />
+                ) : (
+                  <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
+                    {isClient ? profileState.hint : (arrivedText(lead, bandNow) || profileState.hint)}
+                  </span>
+                )}
               </div>
               {/* nome. Editar o cadastro é pela aba Cadastro. */}
               <div className="flex items-center flex-wrap gap-2 gap-y-1">
@@ -1610,6 +1623,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 <>
                   <span aria-hidden="true" className={cn('size-[7px] rounded-full', faixaFalta.urgente ? 'bg-rose-500' : 'bg-amber-500')} />
                   <span className="sr-only">{faixaFalta.dias > 0 ? `, sem vir há ${faixaFalta.dias} ${faixaFalta.dias === 1 ? 'dia' : 'dias'}` : ', sem vir'}</span>
+                </>
+              )}
+              {!faixaFalta && (lead.risco?.nivel === 'alto' || lead.risco?.nivel === 'medio') && (
+                <>
+                  <span aria-hidden="true" className={cn('size-[7px] rounded-full', lead.risco.nivel === 'alto' ? 'bg-rose-500' : 'bg-amber-500')} />
+                  <span className="sr-only">{`, risco ${lead.risco.nivel === 'alto' ? 'alto' : 'médio'} de abandono`}</span>
                 </>
               )}
             </TabsTrigger>
@@ -1858,7 +1877,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Presenças (2C: cliente, Stronix 2.0) ----- */}
         {presencasOn && (
           <TabsContent value="presencas" className="pt-2">
-            <PresencasTab estado={faltoso} presencas={presencas} hojeDia={hojeDia} />
+            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} />
           </TabsContent>
         )}
 

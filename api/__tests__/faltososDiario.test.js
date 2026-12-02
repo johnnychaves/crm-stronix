@@ -15,7 +15,7 @@ vi.mock('../_sentry.js', () => ({
   withSentry: (h) => h,
 }));
 
-const { handleFaltososDiario, CONFIG_FALTOSOS } = await import('../_faltososDiario.js');
+const { handleFaltososDiario, CONFIG_FALTOSOS, CONTRATOS } = await import('../_faltososDiario.js');
 const { default: zapHandler } = await import('../zap.js');
 
 const SEGREDO = 'segredo-de-teste-bem-longo';
@@ -249,8 +249,85 @@ describe('a conta do dia', () => {
   });
 });
 
+describe('o risco de abandono', () => {
+  // Vinha 6 vezes a cada 2 semanas (3 por semana) e veio 2 nas últimas 2.
+  const dias = [
+    '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-29', '2026-10-30', '2026-10-31',
+    '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-12', '2026-11-13', '2026-11-14',
+    '2026-11-30', '2026-12-01',
+  ];
+  const LEADS = A('acad', 'stronix_leads', 'l1');
+
+  it('grava o risco no lead (só o campo) e abre a tarefa de risco', async () => {
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)) });
+    await chamar();
+    const lead = ctx.banco.ler(LEADS);
+    expect(lead.risco).toMatchObject({
+      nivel: 'alto', tipo: 'queda', antes: 6, agora: 2, queda: 66, desde: '2026-12-02', calculadoEm: '2026-12-02',
+      semanas: [3, 3, 3, 3, 0, 2],
+    });
+    expect(lead.name).toBe('Aluno Teste');
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({
+      leadId: 'l1', status: 'risco', professorId: 'p1', tarefa: { tipo: 'risco', status: 'pendente', marco: null, inicioFalta: '2026-12-02' },
+    });
+  });
+
+  it('o trancamento do contrato dentro das 6 semanas segura a queda (o contrato é lido)', async () => {
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)) });
+    ctx.banco.semear(A('acad', 'stronix_contratos', 'k1'), {
+      status: 'ativo', pauseHistory: [{ pausedAt: brt('2026-11-10'), resumedAt: brt('2026-11-24') }],
+    });
+    await chamar();
+    expect(ctx.banco.ler(LEADS).risco).toBeUndefined();
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toBeUndefined();
+  });
+
+  it('quem saiu dos clientes perde o risco do lead', async () => {
+    const risco = { nivel: 'alto', tipo: 'queda', motivo: 'x', antes: 6, agora: 2, queda: 66, semanas: [3, 3, 3, 3, 0, 2], desde: '2026-11-20', calculadoEm: '2026-12-01' };
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', ['2026-11-28', '2026-12-01'])) });
+    ctx.banco.semear(A('acad', 'stronix_leads', 'l2'), { ...cliente(), lifecycleBucket: 'lead', risco });
+    ctx.banco.semear(A('acad', 'stronix_leads', 'l3'), { ...cliente(), lifecycleBucket: 'lead', risco: null });
+    await chamar();
+    expect(ctx.banco.ler(A('acad', 'stronix_leads', 'l2')).risco).toBeNull();
+    expect(ctx.banco.gravacoesEm(A('acad', 'stronix_leads', 'l3'))).toBe(0);
+  });
+
+  it('a segunda conta do dia não regrava o lead nem o estado', async () => {
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)) });
+    await chamar();
+    const antes = { lead: ctx.banco.gravacoesEm(LEADS), estado: ctx.banco.gravacoesEm(A('acad', 'stronix_faltosos', 'l1')) };
+    await chamar();
+    expect(ctx.banco.gravacoesEm(LEADS)).toBe(antes.lead);
+    expect(ctx.banco.gravacoesEm(A('acad', 'stronix_faltosos', 'l1'))).toBe(antes.estado);
+  });
+
+  it('o aluno que só mudou o risco também é gravado, e o risco que some vira null', async () => {
+    const antigo = { nivel: 'alto', tipo: 'queda', motivo: 'x', antes: 6, agora: 0, queda: 100, semanas: [3, 3, 3, 3, 0, 0], desde: '2026-11-20', calculadoEm: '2026-12-01' };
+    semearAcademia('acad', { lead: cliente({ ...presenca('2026-12-01', ['2026-11-28', '2026-12-01']), risco: antigo }) });
+    await chamar();
+    expect(ctx.banco.ler(LEADS).risco).toBeNull();
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toBeUndefined();
+  });
+
+  it('a tarefa de risco que o professor fecha no meio da conta continua feita', async () => {
+    const estado = {
+      leadId: 'l1', status: 'risco', professorId: 'p2', urgente: false, contratoTerminaEm: '2027-06-01',
+      tarefa: { tipo: 'risco', status: 'pendente', marco: null, urgente: false, inicioFalta: '2026-12-01', criadaEm: '2026-12-01' },
+    };
+    semearAcademia('acad', { lead: cliente(presenca('2026-12-01', dias)), estado });
+    ctx.banco.depoisDeLer('artifacts/acad/public/data/stronix_faltosos', () => {
+      ctx.banco.semear(A('acad', 'stronix_faltosos', 'l1'), { ...estado, tarefa: { ...estado.tarefa, status: 'feita', feitaPor: 'u-prof' } });
+    });
+    await chamar();
+    expect(ctx.banco.ler(A('acad', 'stronix_faltosos', 'l1'))).toMatchObject({
+      status: 'risco', professorId: 'p1', tarefa: { status: 'feita', feitaPor: 'u-prof' },
+    });
+  });
+});
+
 it('o id da configuração é o mesmo do app', () => {
   const fonte = readFileSync(new URL('../../src/lib/firebase.js', import.meta.url), 'utf8');
+  expect(fonte).toContain(`export const CONTRACTS_PATH = '${CONTRATOS}';`);
   expect(fonte).toContain(`export const CONFIG_PATH = '${CONFIG_FALTOSOS.colecao}';`);
   expect(fonte).toContain(`export const CONFIG_FALTOSOS_ID = '${CONFIG_FALTOSOS.id}';`);
   expect(fonte).toContain("export const PROFESSORS_PATH = 'stronix_professores';");

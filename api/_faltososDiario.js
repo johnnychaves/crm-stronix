@@ -13,7 +13,8 @@ import { linhaDaVolta } from './_catracaPresenca.js';
 import { scrubbedError } from './_zapLead.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { planejarDia } from '../src/lib/faltosos/planoDiario.js';
-import { normalizarUltimaImportacao } from '../src/lib/faltosos/configFaltosos.js';
+import { normalizarConfigFaltosos, normalizarUltimaImportacao } from '../src/lib/faltosos/configFaltosos.js';
+import { riscoDe } from '../src/lib/faltosos/risco.js';
 import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 
@@ -22,6 +23,10 @@ import { getSafeDateOrNull } from '../src/lib/dates.js';
 // teste compara.
 export const CONFIG_FALTOSOS = Object.freeze({ colecao: 'stronix_config', id: 'faltosos' });
 const PROFESSORES = 'stronix_professores';
+// O CONTRACTS_PATH de src/lib/firebase.js. O teste compara.
+export const CONTRATOS = 'stronix_contratos';
+// Documentos por getAll.
+const LOTE_DE_LEITURA = 100;
 // Transações de aluno que andam juntas, como as passagens da catraca.
 const GRUPO = 20;
 // Sem sinal do programa por mais que isso, a catraca está parada (PC desligado,
@@ -47,9 +52,10 @@ const comCatraca = (t) => Boolean(t?.integrations?.catraca?.keyHash) && !t.integ
 // O primeiro dia do histórico da catraca: a menor chave das contagens do dia.
 const inicioDoHistorico = (t) => Object.keys(t?.integrations?.catraca?.contagens || {}).filter(diaValido).sort()[0] || null;
 
-// Relê o estado e o lead, refaz a conta só deste aluno e grava o estado e,
-// quando ele voltou, a linha da ficha (mesmo id da catraca e da importação).
-// Não grava nada quando a conta, com o que está lá agora, não muda.
+// Relê o estado e o lead, refaz a conta só deste aluno e grava o estado,
+// quando ele voltou, a linha da ficha (mesmo id da catraca e da importação), e
+// o risco de abandono do lead, num update só desse campo. Não grava nada
+// quando a conta, com o que está lá agora, não muda.
 function gravarAluno(tenantId, leadId, contexto) {
   return adminDb.runTransaction(async (tx) => {
     const estadoRef = colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId);
@@ -57,49 +63,80 @@ function gravarAluno(tenantId, leadId, contexto) {
     const estadoSnap = await tx.get(estadoRef);
     const leadSnap = await tx.get(leadRef);
     const lead = leadSnap.exists && leadSnap.data().lifecycleBucket === 'cliente' ? { id: leadSnap.id, ...leadSnap.data() } : null;
+    const fora = leadSnap.exists && !lead && leadSnap.data().risco ? [{ id: leadSnap.id, ...leadSnap.data() }] : [];
     const p = planejarDia({
       ...contexto,
       clientes: lead ? [lead] : [],
+      comRiscoFora: fora,
       estados: estadoSnap.exists ? { [leadId]: estadoSnap.data() } : {},
     });
     const novo = p.estados.find((e) => e.leadId === leadId);
-    if (!novo) return;
-    tx.set(estadoRef, novo.doc);
-    const v = p.voltas.find((x) => x.leadId === leadId);
-    if (v && lead) {
-      const linha = linhaDaVolta({ lead, inicioFalta: v.inicioFalta, voltouEm: v.voltouEm, carimbo: admin.firestore.FieldValue.serverTimestamp() });
-      tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
+    if (novo) {
+      tx.set(estadoRef, novo.doc);
+      const v = p.voltas.find((x) => x.leadId === leadId);
+      if (v && lead) {
+        const linha = linhaDaVolta({ lead, inicioFalta: v.inicioFalta, voltouEm: v.voltouEm, carimbo: admin.firestore.FieldValue.serverTimestamp() });
+        tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
+      }
     }
+    const r = p.riscos.find((x) => x.leadId === leadId);
+    if (r && leadSnap.exists) tx.update(leadRef, { risco: r.risco });
   });
+}
+
+// Os contratos (atual e em uso) de quem pode ter risco: quem já tem lead.risco
+// e quem teria risco sem conferir os trancamentos, que só seguram a queda. Os
+// outros nunca dependem do contrato, e não são lidos.
+async function contratosDoRisco(tenantId, { clientes, estados, config, hojeDia, agora, inicioHistorico }) {
+  const configRisco = normalizarConfigFaltosos(config).risco;
+  const ids = [...new Set(clientes
+    .filter((l) => l.risco || riscoDe({ lead: l, estado: estados[l.id] || null, hojeDia, agora, config: configRisco, inicioHistorico }))
+    .flatMap((l) => [l.currentContractId, l.inUseContractId])
+    .filter((id) => typeof id === 'string' && id))];
+  const contratos = {};
+  for (let i = 0; i < ids.length; i += LOTE_DE_LEITURA) {
+    const refs = ids.slice(i, i + LOTE_DE_LEITURA).map((id) => colecaoDaAcademia(tenantId, CONTRATOS).doc(id));
+    for (const snap of await adminDb.getAll(...refs)) if (snap.exists) contratos[snap.id] = snap.data();
+  }
+  return contratos;
 }
 
 async function contarAcademia(tenantId, tenant, agora) {
   const hojeDia = hojeEmBrasilia(agora);
   const configRef = colecaoDaAcademia(tenantId, CONFIG_FALTOSOS.colecao).doc(CONFIG_FALTOSOS.id);
-  const [leadsSnap, estadosSnap, profsSnap, configSnap, vinculosSnap] = await Promise.all([
+  const [leadsSnap, estadosSnap, profsSnap, configSnap, vinculosSnap, comRiscoSnap] = await Promise.all([
     colecaoDaAcademia(tenantId, PATHS.LEADS).where('lifecycleBucket', '==', 'cliente').get(),
     colecaoDaAcademia(tenantId, PATHS.FALTOSOS).get(),
     colecaoDaAcademia(tenantId, PROFESSORES).get(),
     configRef.get(),
     colecaoDaAcademia(tenantId, PATHS.VINCULOS).get(),
+    // Os leads com risco, para quem saiu dos clientes perder o risco. Campo
+    // de mapa, no índice automático.
+    colecaoDaAcademia(tenantId, PATHS.LEADS).where('risco.nivel', 'in', ['alto', 'medio']).get(),
   ]);
   const config = configSnap.exists ? configSnap.data() : null;
   const clientes = leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  // Nenhum cliente com faltosos abertos é leitura errada, e encerraria todos.
-  if (clientes.length === 0 && estadosSnap.docs.some((d) => d.data().status === 'faltando')) return { pulada: 'sem-clientes' };
+  // Nenhum cliente com faltosos (ou riscos) abertos é leitura errada, e
+  // encerraria todos (ou apagaria todos os riscos).
+  if (clientes.length === 0 && (comRiscoSnap.size > 0 || estadosSnap.docs.some((d) => ['faltando', 'risco'].includes(d.data().status)))) {
+    return { pulada: 'sem-clientes' };
+  }
   // A passagem da importação para a catraca continua de onde o último
   // Faltantes parou.
   const contaAnterior = diaValido(config?.ultimaContaCatraca)
     ? config.ultimaContaCatraca
     : normalizarUltimaImportacao(config?.ultimaImportacao)?.dataFaltantes ?? null;
 
+  const estados = Object.fromEntries(estadosSnap.docs.map((d) => [d.id, d.data()]));
+  const inicioHistorico = inicioDoHistorico(tenant);
   const contexto = {
+    contratos: await contratosDoRisco(tenantId, { clientes, estados, config, hojeDia, agora, inicioHistorico }),
     professoresAtivos: new Set(profsSnap.docs.filter((d) => d.data().ativo !== false).map((d) => d.id)),
     config,
     hojeDia,
     agora,
     contaAnterior,
-    inicioHistorico: inicioDoHistorico(tenant),
+    inicioHistorico,
     // Quem está ligado a um cliente da catraca: sem vínculo e sem presença, o
     // aluno não tem como ser medido e fica de fora.
     ligados: new Set(vinculosSnap.docs.map((d) => d.data().leadId).filter(Boolean)),
@@ -107,14 +144,15 @@ async function contarAcademia(tenantId, tenant, agora) {
   const plano = planejarDia({
     ...contexto,
     clientes,
-    estados: Object.fromEntries(estadosSnap.docs.map((d) => [d.id, d.data()])),
+    estados,
+    comRiscoFora: comRiscoSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
   });
 
   // A leitura de cima é só para achar quem muda. Cada um desses grava numa
   // transação que relê o estado e o lead e refaz a conta dele: o contato que o
   // professor registrou ou a volta que a catraca gravou depois da leitura não
-  // são desfeitos.
-  const ids = plano.estados.map((e) => e.leadId);
+  // são desfeitos. Quem só mudou o risco também entra.
+  const ids = [...new Set([...plano.estados, ...plano.riscos].map((e) => e.leadId))];
   for (let i = 0; i < ids.length; i += GRUPO) {
     await Promise.all(ids.slice(i, i + GRUPO).map((leadId) => gravarAluno(tenantId, leadId, contexto)));
   }

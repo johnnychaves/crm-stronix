@@ -1,7 +1,7 @@
 // A regra da Meta diária do professor (src/lib/faltosos/metaProfessor.js).
 import { describe, it, expect } from 'vitest';
 import {
-  pendentesDe, feitosDaSemana, inicioDosFeitos, gruposDaSemana, diasSemVir, motivoDe, fraseDe, resultadoTexto,
+  pendentesDe, pendentesDeRisco, ehPendente, ehPendenteDeRisco, feitosDaSemana, inicioDosFeitos, gruposDaSemana, diasSemVir, motivoDe, fraseDe, resultadoTexto,
   RESULTADOS, CANAIS,
 } from '../faltosos/metaProfessor.js';
 
@@ -35,6 +35,53 @@ describe('pendentes', () => {
     ];
     const nomes = { x: 'Xavier', y: 'Yara', z: 'Zeca', w: 'Wagner' };
     expect(pendentesDe(docs, HOJE, (id) => nomes[id]).map((d) => d.id)).toEqual(['z', 'w', 'y', 'x']);
+  });
+});
+
+// A tarefa de risco de abandono (conta diária pela catraca): estado `risco`,
+// tarefa do tipo `risco`, no mesmo documento dos faltosos.
+const risco = (id, extra = {}) => ({
+  id, leadId: id, status: 'risco', professorId: 'p1', urgente: false,
+  tarefa: { tipo: 'risco', marco: null, urgente: false, status: 'pendente', inicioFalta: '2026-11-25', criadaEm: '2026-11-25', feitaEm: null },
+  ...extra,
+});
+
+describe('faltando e risco ficam separados', () => {
+  it('o pendente de falta não pega o risco, e o de risco não pega a falta', () => {
+    expect(ehPendente(risco('r'))).toBe(false);
+    expect(ehPendenteDeRisco(risco('r'))).toBe(true);
+    expect(ehPendenteDeRisco(est('a'))).toBe(false);
+    expect(pendentesDe([est('a'), risco('r')], HOJE).map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('risco pendente: só estado risco com a tarefa de risco aberta', () => {
+    const docs = [
+      risco('a'),
+      risco('b', { status: 'ok', tarefa: { ...risco('b').tarefa, status: 'voltou' } }),
+      risco('c', { tarefa: { ...risco('c').tarefa, status: 'feita' } }),
+      risco('d', { tarefa: { ...risco('d').tarefa, tipo: undefined } }),
+      risco('e', { tarefa: null }),
+    ];
+    expect(pendentesDeRisco(docs).map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('risco: a tarefa mais antiga primeiro, depois o nome', () => {
+    const docs = [
+      risco('x', { tarefa: { ...risco('x').tarefa, criadaEm: '2026-11-26' } }),
+      risco('y'),
+      risco('w'),
+    ];
+    const nomes = { x: 'Xavier', y: 'Yara', w: 'Wagner' };
+    expect(pendentesDeRisco(docs, (id) => nomes[id]).map((d) => d.id)).toEqual(['w', 'y', 'x']);
+  });
+
+  it('os feitos contam a falta e o risco', () => {
+    const desde = new Date('2026-11-23T12:00:00Z');
+    const docs = [
+      est('a', { tarefa: { ...est('a').tarefa, status: 'feita', feitaEm: ts('2026-11-24T10:00:00Z') } }),
+      risco('r', { tarefa: { ...risco('r').tarefa, status: 'feita', feitaEm: ts('2026-11-25T10:00:00Z') } }),
+    ];
+    expect(feitosDaSemana(docs, desde).map((d) => d.id)).toEqual(['r', 'a']);
   });
 });
 

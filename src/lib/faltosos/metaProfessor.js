@@ -30,6 +30,21 @@ export const ehPendente = (d) => d?.status === STATUS.FALTANDO
   && d?.tarefa?.status === TAREFA.PENDENTE
   && d.tarefa.inicioFalta === d.inicioFalta;
 
+// Pendente de risco de abandono: o estado `risco` (conta diária pela catraca,
+// planoDiario.js) com a tarefa de risco aberta. Fica separado do pendente de
+// falta: o mesmo documento nunca é os dois.
+export const ehPendenteDeRisco = (d) => d?.status === STATUS.RISCO
+  && d?.tarefa?.tipo === 'risco'
+  && d.tarefa.status === TAREFA.PENDENTE;
+
+// A tarefa de risco mais antiga primeiro, depois o nome.
+export function pendentesDeRisco(docs, nomeDe = () => '') {
+  return (docs || []).filter(ehPendenteDeRisco).sort((a, b) => (
+    String(a.tarefa.criadaEm || '').localeCompare(String(b.tarefa.criadaEm || ''))
+    || String(nomeDe(a.id) || '').localeCompare(String(nomeDe(b.id) || ''), 'pt-BR')
+  ));
+}
+
 export function pendentesDe(docs, hojeDia, nomeDe = () => '') {
   return (docs || []).filter(ehPendente).sort((a, b) => (
     (Number(Boolean(b.urgente)) - Number(Boolean(a.urgente)))
@@ -73,6 +88,20 @@ export function gruposDaSemana(pendentes, marcos) {
 export const motivoDe = (d) => (d?.urgente
   ? `Urgente: o contrato termina em ${ddmm(d.contratoTerminaEm)}`
   : `Marco dos ${d?.tarefa?.marco} dias sem vir`);
+
+// O motivo da tarefa de risco, pelo lead.risco (o estado não guarda o nível).
+export const motivoDeRisco = (risco) => (risco?.nivel === 'alto' ? 'Risco alto de abandono'
+  : risco?.nivel === 'medio' ? 'Risco médio de abandono' : 'Risco de abandono');
+
+// A frase do Agora na tarefa de risco: na queda, os dois números ("caiu de 6
+// para 2 vezes"); no aluno novo, o motivo que a conta escreveu.
+export function fraseDeRisco(risco) {
+  if (risco?.tipo === 'queda' && Number.isFinite(risco.antes) && Number.isFinite(risco.agora)) {
+    const n = (v) => String(v).replace('.', ',');
+    return { queda: { antes: n(risco.antes), agora: n(risco.agora) } };
+  }
+  return { texto: risco?.motivo || 'Em risco de abandono.' };
+}
 
 export const fraseDe = (d, hojeDia) => ({
   dias: diasSemVir(d, hojeDia),

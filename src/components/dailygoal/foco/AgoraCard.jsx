@@ -184,7 +184,7 @@ export const AgoraCard = forwardRef(function AgoraCard(
               {note}
             </p>
           )}
-          <PresencaFaixa lead={lead} hojeDia={hojeEmBrasilia(now)} freepass={!isClientLead(lead) && Boolean(visitorOf(lead, now))} />
+          <PresencaFaixa lead={lead} hojeDia={hojeEmBrasilia(now)} risco={lead.risco} freepass={!isClientLead(lead) && Boolean(visitorOf(lead, now))} />
         </div>
       </div>
 
