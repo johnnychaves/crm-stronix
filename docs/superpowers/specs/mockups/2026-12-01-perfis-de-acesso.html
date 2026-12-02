@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perfis de acesso, três propostas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="2026-10-16-clientes-base.css">
+<style>
+/* Perfis de acesso em Configurações (01/12/2026). Três jeitos de editar um perfil,
+   com os mesmos dados. Nada daqui vai para o app. */
+.wrap{max-width:1280px}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:86ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px}
+svg{flex:none}
+.layout{display:grid;grid-template-columns:232px minmax(0,1fr);gap:20px;align-items:start}
+.rail{padding:12px 10px;position:sticky;top:16px}
+.rail h4{padding:8px 12px 6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.rail .it{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:9px;font-size:13.5px;color:var(--ink2)}
+.rail .it.on{background:var(--blue50);color:var(--blue700);font-weight:600}
+.rail .it .sp{flex:1}
+.rail .g+.g{border-top:1px solid var(--rule);margin-top:6px;padding-top:4px}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:700}
+.b-novo{background:var(--blue50);color:var(--blue700)}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.sec-h{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 24px 16px}
+.sec-h h2{font:700 21px/1.2 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.sec-h p{font-size:13.5px;color:var(--muted);margin-top:4px;max-width:62ch}
+
+/* tipo do perfil */
+.tipo{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.t-gestao{background:#0E1A400f;color:var(--ink)}
+.t-vende{background:rgba(255,106,43,.12);color:#C2410C}
+.t-aula{background:rgba(20,184,166,.13);color:#0F766E}
+.t-apoio{background:#eef0f5;color:#475569}
+
+/* interruptor */
+.sw{position:relative;width:38px;height:22px;border-radius:999px;border:0;background:#cbd5e1;cursor:pointer;flex:none;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:transform .15s}
+.sw[aria-checked=true]{background:var(--blue)}
+.sw[aria-checked=true]::after{transform:translateX(16px)}
+.sw:disabled{cursor:not-allowed;opacity:.55}
+/* escolha em duas partes (tudo / só o meu) */
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--paper);gap:2px;flex:none}
+.seg button{height:28px;padding:0 11px;border:0;border-radius:8px;background:transparent;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px #0E1A401f}
+.seg.dis{opacity:.45;pointer-events:none}
+.lock{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+
+/* ===== A: matriz ===== */
+.mx{overflow-x:auto;overscroll-behavior-x:contain}
+.mx table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;min-width:860px}
+.mx th,.mx td{padding:9px 12px;border-bottom:1px solid var(--rule);text-align:center;vertical-align:middle}
+.mx thead th{position:sticky;top:0;background:#fff;z-index:2;padding-top:14px;vertical-align:bottom}
+.mx th:first-child,.mx td:first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:1;min-width:270px}
+.mx thead th:first-child{z-index:3}
+.mx .ph{display:flex;flex-direction:column;align-items:center;gap:5px}
+.mx .ph b{font:700 15px/1.1 'Space Grotesk',sans-serif}
+.mx .ph small{font-size:11.5px;color:var(--muted);font-weight:500}
+.mx tr.area td{background:var(--paper);font-weight:600;color:var(--ink);font-size:13px;padding-top:12px}
+.mx tr.area td:first-child{background:var(--paper)}
+.mx td small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.mx .ck{width:26px;height:26px;border-radius:8px;border:1.5px solid #cbd5e1;background:#fff;display:inline-grid;place-items:center;cursor:pointer;padding:0}
+.mx .ck[aria-checked=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.mx .ck:disabled{cursor:not-allowed;background:#eef0f5;border-color:#e2e8f0;color:#94a3b8}
+.mx .ck[aria-checked=true]:disabled{background:#c7d4f7;border-color:#c7d4f7;color:#fff}
+.mx .mini{height:26px;padding:0 6px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:12px;font-weight:600}
+.mx .gcol{background:#f8fafc}
+
+/* ===== B e C: lista de perfis + editor ===== */
+.two{display:grid;grid-template-columns:250px minmax(0,1fr);border-top:1px solid var(--rule)}
+.plist{border-right:1px solid var(--rule);padding:10px}
+.pi{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:0;background:none;cursor:pointer}
+.pi:hover{background:var(--paper)}
+.pi[aria-current=true]{background:var(--blue50)}
+.pi .r1{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.pi b{font:700 14.5px/1.2 'Space Grotesk',sans-serif}
+.pi small{font-size:12px;color:var(--muted)}
+.plist .add{margin:8px 2px 2px;width:calc(100% - 4px);justify-content:center}
+.ed{padding:18px 24px 24px;min-width:0}
+.ed-h{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.ed-h h3{font:700 22px/1.15 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.ed-h p{font-size:13px;color:var(--muted);margin-top:4px}
+.meta{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 4px;padding:12px 14px;border-radius:12px;background:var(--paper);font-size:13px}
+.meta label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:12px;font-weight:600}
+.meta select,.meta input{height:34px;border-radius:9px;border:1px solid var(--line);background:#fff;padding:0 10px;font:500 13.5px Geist,sans-serif;color:var(--ink);min-width:170px}
+.gest-note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:#0E1A400a;font-size:13px;color:var(--ink2);margin-top:12px}
+
+/* B: blocos por área */
+.areas{display:grid;gap:12px;margin-top:16px}
+.ar{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ar-h{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fff}
+.ar-h .ic{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--paper);color:var(--ink2)}
+.ar-h .tt{flex:1;min-width:0}
+.ar-h b{font:700 15px/1.2 'Space Grotesk',sans-serif}
+.ar-h small{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+.ar-b{border-top:1px solid var(--rule);padding:6px 16px 10px}
+.ar.off .ar-b{display:none}
+.scope{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 10px;border-bottom:1px dashed var(--rule);font-size:13px;color:var(--ink2);flex-wrap:wrap}
+.act{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 0;font-size:13.5px}
+.act+.act{border-top:1px solid var(--rule)}
+.act span small{display:block;font-size:12px;color:var(--muted)}
+.ar .count{font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* C: nível por área */
+.lv{margin-top:16px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.lvr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px 16px}
+.lvr .rt:not(:empty){grid-column:1/-1;justify-content:flex-start}
+.lvr+.lvr,.lvx+.lvr{border-top:1px solid var(--rule)}
+.lvr b{font:700 14.5px/1.2 'Space Grotesk',sans-serif}
+.lvr small{display:block;font-size:12.5px;color:var(--muted)}
+.lvr .rt{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap}
+.adj{border:0;background:none;color:var(--blue700);font-weight:600;font-size:12.5px;cursor:pointer;padding:4px 2px;white-space:nowrap}
+.lvx{background:#fbfcfe;border-top:1px solid var(--rule);padding:4px 16px 8px 16px}
+.lvx .act{padding:7px 0}
+.seg3 button[aria-pressed=true][data-v=edit]{background:var(--blue);color:#fff}
+.seg3 button[aria-pressed=true][data-v=off]{background:#fff;color:#BE123C}
+
+/* pessoas do perfil */
+.ppl{margin-top:18px}
+.ppl h4{font:700 15px/1.2 'Space Grotesk',sans-serif;margin-bottom:8px}
+.pr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--rule);font-size:13.5px}
+.pr .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--blue50);color:var(--blue700);font:700 12px 'Space Grotesk',sans-serif}
+.pr .sp{flex:1}
+.pr select{height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;font:500 12.5px Geist,sans-serif;padding:0 8px}
+
+.savebar{position:sticky;bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:12px 16px;border-radius:14px;background:var(--ink);color:#fff;font-size:13.5px;flex-wrap:wrap}
+.savebar .btn{border-color:#ffffff33;background:transparent;color:#fff}
+.savebar .btn.pri{background:var(--blue);border-color:var(--blue)}
+.savebar[hidden]{display:none}
+
+@media (max-width:900px){
+  .layout{grid-template-columns:1fr}.rail{display:none}
+  .two{grid-template-columns:1fr}.plist{border-right:0;border-bottom:1px solid var(--rule);display:flex;gap:6px;overflow-x:auto}
+  .pi{min-width:170px}.plist .add{display:none}
+  .lvr{grid-template-columns:1fr}.lvr .rt{justify-content:flex-start}
+  .wrap{padding:16px}
+}
+</style></head>
+<body>
+<div class="wrap">
+  <div class="vers" role="group" aria-label="Proposta">
+    <span>Proposta:</span>
+    <button data-v="a">A · Tabela de perfis</button>
+    <button data-v="b">B · Um perfil por vez, por área</button>
+    <button data-v="c">C · Nível por área, com ajuste fino</button>
+  </div>
+  <p class="expl" id="expl"></p>
+
+  <div class="layout">
+    <nav class="card rail" aria-label="Configurações">
+      <div class="g"><h4>Academia</h4><div class="it">Perfil da academia</div></div>
+      <div class="g"><h4>Equipe</h4>
+        <div class="it">Equipe &amp; acessos</div>
+        <div class="it on">Perfis de acesso<span class="sp"></span><span class="badge b-novo">Novo</span></div>
+        <div class="it">Plano de carreira</div>
+      </div>
+      <div class="g"><h4>Administrativo</h4><div class="it">Contratos</div><div class="it">Modalidades e unidades</div><div class="it">Metas da academia</div><div class="it">Comissões</div></div>
+      <div class="g"><h4>CRM</h4><div class="it">Funis &amp; etapas</div><div class="it">Etiquetas</div><div class="it">Origens</div></div>
+    </nav>
+    <main id="app"></main>
+  </div>
+</div>
+<div class="tag">Mockup · perfis de acesso</div>
+
+<script>
+// ---------- dados: o catálogo de permissões e os perfis (inventados) ----------
+const AREAS = [
+  {id:'visao', nome:'Visão geral', desc:'Operacional, CRM e Gerencial', ic:'▥', alcance:'Números de',
+   itens:[{id:'visao.operacional',n:'Operacional'},{id:'visao.crm',n:'CRM'},{id:'visao.gerencial',n:'Gerencial',h:'Dinheiro vendido e carteira'}]},
+  {id:'leads', nome:'Pipeline e leads', desc:'Pipeline, Leads, Aulas e Visitas', ic:'◫', alcance:'Vê os leads de',
+   itens:[{id:'lead.criar',n:'Cadastrar lead'},{id:'ficha.mudarFase',n:'Mudar a fase'},{id:'lead.perda',n:'Marcar perda'},{id:'lead.responsavel',n:'Trocar o responsável'},{id:'lead.excluir',n:'Excluir lead',h:'Não tem volta'}]},
+  {id:'clientes', nome:'Clientes e ficha', desc:'Lista de clientes e a ficha de cada um', ic:'☺', alcance:'Vê os clientes de',
+   itens:[{id:'cadastro.editar',n:'Editar o cadastro'},{id:'indicacao.cadastrar',n:'Cadastrar indicação'},{id:'clientes.exportar',n:'Exportar a lista'}]},
+  {id:'contratos', nome:'Contratos e freepass', desc:'Venda, renovação e o que muda depois', ic:'▤',
+   itens:[{id:'contrato.vender',n:'Vender e renovar'},{id:'contrato.corrigir',n:'Corrigir contrato'},{id:'contrato.trancar',n:'Trancar e reativar'},{id:'contrato.trancarAcima',n:'Trancar acima do limite',h:'Com motivo na linha do tempo'},{id:'contrato.cancelar',n:'Cancelar contrato'},{id:'contrato.responsavel',n:'Registrar a venda para outra pessoa'},{id:'freepass.lancar',n:'Lançar freepass'},{id:'freepass.repetir',n:'Lançar um segundo freepass na mesma modalidade'}]},
+  {id:'financeiro', nome:'Financeiro', desc:'Tela Financeiro e a aba Financeiro da ficha', ic:'$', alcance:'Vê as parcelas de',
+   itens:[{id:'fin.receber',n:'Receber'},{id:'fin.vencimento',n:'Trocar o vencimento'},{id:'fin.renegociar',n:'Renegociar parcelas'},{id:'fin.cobranca',n:'Lançar nova cobrança'},{id:'fin.cancelar',n:'Cancelar parcela'},{id:'fin.desfazer',n:'Desfazer recebimento'}]},
+  {id:'meta', nome:'Meta diária e rotinas', desc:'A Meta de cada um e as rotinas da equipe', ic:'◎',
+   itens:[{id:'meta.verOutros',n:'Ver a Meta de outra pessoa',h:'Só para olhar'},{id:'rotinas.montar',n:'Montar as rotinas da equipe'}]},
+  {id:'relatorios', nome:'Relatórios', desc:'Entrada, conversão, visitas, perdas e parados', ic:'▦', alcance:'Relatórios de',
+   itens:[{id:'relatorios.exportar',n:'Imprimir e exportar'}]},
+  {id:'config', nome:'Configurações', desc:'Cada grupo pode ser liberado à parte', ic:'⚙',
+   itens:[{id:'cfg.contratos',n:'Contratos, modalidades e unidades'},{id:'cfg.crm',n:'Funis, etiquetas, origens, perdas e dores'},{id:'cfg.metas',n:'Metas da academia e comissões'},{id:'cfg.equipe',n:'Equipe & acessos',h:'Cadastrar, desligar e dar acesso. Não muda perfil.'},{id:'cfg.diaadia',n:'Metas & ritmo e rotinas'}]},
+];
+const ALL = AREAS.flatMap(a=>a.itens.map(i=>i.id));
+const telaOn = (p,a)=>p.telas[a]!==false;
+
+function perfil(nome,tipo,pessoas,telas,alcance,sem){
+  const acoes={}; ALL.forEach(id=>acoes[id]=!sem.includes(id));
+  return {nome,tipo,pessoas,telas,alcance,acoes};
+}
+const gestorOnly=['lead.excluir','contrato.trancarAcima','contrato.responsavel','freepass.repetir','fin.cancelar','fin.desfazer','meta.verOutros','rotinas.montar','cfg.contratos','cfg.crm','cfg.metas','cfg.equipe','cfg.diaadia'];
+const PERFIS=[
+  {...perfil('Gestor','gestao',['Johnny B.'],{},{},[]),fixo:true},
+  perfil('Coordenador','vende',['Hosiel M.'],{},{},['lead.excluir','freepass.repetir','rotinas.montar','cfg.contratos','cfg.metas','cfg.equipe']),
+  perfil('Consultor','vende',['Ana Júlia K.','Vanessa R.','Fiama S.'],{config:false},{},gestorOnly),
+  perfil('Estagiário','vende',['Lucas P.'],{config:false,financeiro:false,relatorios:false},{leads:'meu',clientes:'meu',visao:'meu'},
+    [...gestorOnly,'visao.gerencial','contrato.corrigir','contrato.cancelar','fin.vencimento','fin.renegociar','fin.cobranca','clientes.exportar','relatorios.exportar','lead.responsavel']),
+  perfil('Professor','aula',['Heloísa C.','Gilson T.','Leonardo F.'],{visao:false,leads:false,financeiro:false,relatorios:false,config:false},{},ALL),
+];
+const TIPOS={gestao:['Gestão','t-gestao','Sempre pode tudo. Só ele mexe nos perfis.'],vende:['Vende','t-vende','Dono de lead, entra na Meta diária e ocupa vaga de consultor.'],aula:['Dá aula','t-aula','Tem alunos, faltosos e NPS. Não ocupa vaga de consultor.'],apoio:['Apoio','t-apoio','Não vende nem dá aula, como recepção ou financeiro. Não ocupa vaga de consultor.']};
+
+let V=(location.hash.slice(1)||'b'); if(!'abc'.includes(V)) V='b';
+let sel=3; let dirty=false; const openAdj={};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tipoTag=t=>`<span class="tipo ${TIPOS[t][1]}">${TIPOS[t][0]}</span>`;
+const sw=(on,attrs,dis,label)=>`<button class="sw" role="switch" aria-checked="${on}" aria-label="${esc(label)}" ${attrs} ${dis?'disabled':''}></button>`;
+const LOCK='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const CHECK='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg>';
+const pess=n=>`${n} ${n===1?'pessoa':'pessoas'}`;
+
+const EXPL={
+  a:'Todos os perfis lado a lado, uma coluna por perfil e uma linha por permissão. Bom para comparar e ver de cara o que o estagiário não pode. Com muitos perfis a tabela rola para o lado.',
+  b:'A lista de perfis à esquerda e o perfil escolhido à direita, em blocos por área. Cada área liga ou desliga a tela, escolhe se a pessoa vê a academia toda ou só o que é dela, e lista as ações uma por uma.',
+  c:'Cada área numa linha com três níveis: não entra, só vê ou vê e mexe. Quase sempre isso basta. Quem quer mudar uma ação abre o ajuste fino da área.'
+};
+
+function render(){
+  document.querySelectorAll('.vers button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===V));
+  $('#expl').textContent=EXPL[V];
+  $('#app').innerHTML = V==='a'?renderA():renderBC();
+}
+function head(title,sub,extra=''){return `<div class="sec-h"><div><h2>${title}</h2><p>${sub}</p></div>${extra}</div>`;}
+function savebar(){const p=PERFIS[sel];return `<div class="savebar" ${dirty?'':'hidden'}><span>Você mudou o perfil ${esc(p.nome)}. Vale para ${pess(p.pessoas.length)} assim que salvar.</span><span style="display:flex;gap:8px"><button class="btn" data-act="discard">Descartar</button><button class="btn pri" data-act="save">Salvar perfil</button></span></div>`;}
+
+// ---------- A ----------
+function renderA(){
+  const cols=PERFIS.map(p=>`<th class="${p.fixo?'gcol':''}"><div class="ph"><b>${esc(p.nome)}</b>${tipoTag(p.tipo)}<small>${pess(p.pessoas.length)}</small></div></th>`).join('');
+  let rows='';
+  AREAS.forEach(a=>{
+    rows+=`<tr class="area"><td>${a.nome}<small>${a.desc}</small></td>${PERFIS.map(p=>`<td class="${p.fixo?'gcol':''}">${cellTela(p,a)}</td>`).join('')}</tr>`;
+    if(a.alcance) rows+=`<tr><td>${a.alcance}…</td>${PERFIS.map((p,i)=>`<td class="${p.fixo?'gcol':''}">${p.fixo?'<span class="mut">Toda a academia</span>':`<select class="mini" data-scope="${i}:${a.id}" ${telaOn(p,a.id)?'':'disabled'} aria-label="${a.alcance}, perfil ${esc(p.nome)}"><option value="tudo" ${p.alcance[a.id]!=='meu'?'selected':''}>Toda a academia</option><option value="meu" ${p.alcance[a.id]==='meu'?'selected':''}>Só os dele</option></select>`}</td>`).join('')}</tr>`;
+    a.itens.forEach(it=>{
+      rows+=`<tr><td>${it.n}${it.h?`<small>${it.h}</small>`:''}</td>${PERFIS.map((p,i)=>{
+        const on=p.fixo||(p.acoes[it.id]&&telaOn(p,a.id));
+        return `<td class="${p.fixo?'gcol':''}"><button class="ck" role="checkbox" aria-checked="${on}" aria-label="${esc(it.n)}, perfil ${esc(p.nome)}" data-ck="${i}:${it.id}" ${p.fixo||!telaOn(p,a.id)?'disabled':''}>${on?CHECK:''}</button></td>`;}).join('')}</tr>`;
+    });
+  });
+  return `<section class="card">${head('Perfis de acesso','Marque o que cada perfil pode fazer. Cada pessoa da equipe tem um perfil, escolhido em Equipe &amp; acessos.','<button class="btn pri">+ Novo perfil</button>')}
+    <div class="mx"><table><thead><tr><th>Permissão</th>${cols}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="padding:14px 24px 20px"><div class="gest-note">${LOCK}<span>Perfis de acesso só o Gestor abre, e o perfil Gestor não se edita. Assim ninguém se dá mais poder sozinho.</span></div></div>
+  </section>`;
+}
+function cellTela(p,a){
+  if(p.fixo) return '<span class="lock" title="O Gestor entra em tudo">'+LOCK+'</span>';
+  const on=telaOn(p,a.id);
+  return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--muted)">${sw(on,`data-tela="${PERFIS.indexOf(p)}:${a.id}"`,false,`Entra em ${a.nome}, perfil ${p.nome}`)}${on?'Entra':'Não entra'}</span>`;
+}
+
+// ---------- B e C ----------
+function renderBC(){
+  const p=PERFIS[sel];
+  const list=PERFIS.map((q,i)=>`<button class="pi" aria-current="${i===sel}" data-pick="${i}"><span class="r1"><b>${esc(q.nome)}</b>${tipoTag(q.tipo)}</span><small>${pess(q.pessoas.length)}${q.fixo?', não se edita':''}</small></button>`).join('')+`<button class="btn add">+ Novo perfil</button>`;
+  const meta = p.fixo?`<div class="gest-note">${LOCK}<span>O Gestor sempre pode tudo, inclusive mexer nos perfis. Esse perfil não se edita nem se apaga. Para dar parte do poder a alguém, crie um perfil como o Coordenador.</span></div>`
+   :`<div class="meta"><label>Nome<input value="${esc(p.nome)}"></label><label>O que a pessoa faz<select data-tipo>${['vende','aula','apoio'].map(t=>`<option value="${t}" ${p.tipo===t?'selected':''}>${TIPOS[t][0]}</option>`).join('')}</select></label><span style="align-self:flex-end;max-width:46ch;color:var(--muted);font-size:12.5px;padding-bottom:7px">${TIPOS[p.tipo][2]}</span></div>`;
+  const body = p.fixo? '' : (V==='b'?renderB(p):renderC(p));
+  const ppl=`<div class="ppl"><h4>Pessoas com este perfil</h4>${p.pessoas.map(n=>`<div class="pr"><span class="av">${n.split(' ').map(s=>s[0]).join('').slice(0,2)}</span><span class="sp">${esc(n)}</span>${p.fixo?'':`<select aria-label="Perfil de ${esc(n)}">${PERFIS.map(q=>`<option ${q===p?'selected':''}>${esc(q.nome)}</option>`).join('')}</select>`}</div>`).join('')}</div>`;
+  return `<section class="card">${head('Perfis de acesso','Cada pessoa da equipe tem um perfil. O perfil decide quais telas ela abre, o que pode fazer e se vê a academia toda ou só o que é dela.')}
+    <div class="two"><div class="plist">${list}</div>
+    <div class="ed"><div class="ed-h"><div><h3>${esc(p.nome)}</h3><p>${p.fixo?'Perfil de fábrica':'Criado pela academia'}, ${pess(p.pessoas.length)}</p></div>${p.fixo?'':'<span style="display:flex;gap:8px"><button class="btn">Duplicar</button><button class="btn" '+(p.pessoas.length?'disabled title="Passe as pessoas para outro perfil antes de apagar"':'')+'>Apagar</button></span>'}</div>
+    ${meta}${body}${ppl}${savebar()}</div></div></section>`;
+}
+function scopeSeg(p,a){
+  const v=p.alcance[a.id]==='meu'?'meu':'tudo';
+  return `<div class="seg" role="group" aria-label="${a.alcance}"><button aria-pressed="${v==='tudo'}" data-sc="${a.id}:tudo">Toda a academia</button><button aria-pressed="${v==='meu'}" data-sc="${a.id}:meu">Só os dele</button></div>`;
+}
+function actRow(p,it){
+  return `<div class="act"><span>${it.n}${it.h?`<small>${it.h}</small>`:''}</span>${sw(p.acoes[it.id],`data-ac="${it.id}"`,false,it.n)}</div>`;
+}
+function renderB(p){
+  return `<div class="areas">${AREAS.map(a=>{
+    const on=telaOn(p,a.id); const n=a.itens.filter(i=>p.acoes[i.id]).length;
+    return `<div class="ar ${on?'':'off'}"><div class="ar-h"><span class="ic" aria-hidden="true">${a.ic}</span><span class="tt"><b>${a.nome}</b><small>${on?a.desc:'Não entra nesta área'}</small></span>${on?`<span class="count">${n} de ${a.itens.length}</span>`:''}${sw(on,`data-tela="${sel}:${a.id}"`,false,'Entra em '+a.nome)}</div>
+      <div class="ar-b">${a.alcance?`<div class="scope"><span>${a.alcance}</span>${scopeSeg(p,a)}</div>`:''}${a.itens.map(it=>actRow(p,it)).join('')}</div></div>`;}).join('')}</div>`;
+}
+function levelOf(p,a){
+  if(!telaOn(p,a.id)) return 'off';
+  return a.itens.some(i=>p.acoes[i.id])?'edit':'view';
+}
+function renderC(p){
+  return `<div class="lv">${AREAS.map(a=>{
+    const lvl=levelOf(p,a); const n=a.itens.filter(i=>p.acoes[i.id]).length; const open=openAdj[sel+':'+a.id];
+    const lvls=[['off','Não entra'],['view','Só vê'],['edit','Vê e mexe']];
+    const resumo= lvl==='off'?'Não aparece no menu':lvl==='view'?'Abre a tela, sem botões de ação':(n===a.itens.length?'Pode tudo nesta área':`${n} de ${a.itens.length} ações`);
+    return `<div class="lvr"><span><b>${a.nome}</b><small>${resumo}</small></span>
+      <div class="seg seg3" role="group" aria-label="Nível em ${a.nome}">${lvls.map(([v,t])=>`<button data-v="${v}" aria-pressed="${lvl===v}" data-lv="${a.id}:${v}">${t}</button>`).join('')}</div>
+      <span class="rt">${a.alcance&&lvl!=='off'?scopeSeg(p,a):''}${lvl==='edit'?`<button class="adj" aria-expanded="${!!open}" data-adj="${a.id}">${open?'Fechar ajuste':'Ajustar ações'}</button>`:''}</span></div>
+      ${open&&lvl==='edit'?`<div class="lvx">${a.itens.map(it=>actRow(p,it)).join('')}</div>`:''}`;}).join('')}</div>`;
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  const d=t.dataset;
+  if(t.closest('.vers')&&d.v){V=d.v;location.hash=V;dirty=false;render();return;}
+  if(d.pick){sel=+d.pick;dirty=false;render();return;}
+  if(d.act){dirty=false;render();return;}
+  const p=PERFIS[sel];
+  if(d.tela){const [i,a]=d.tela.split(':');const q=PERFIS[+i];q.telas[a]=!telaOn(q,a);dirty=V!=='a';render();return;}
+  if(d.ck){const [i,id]=d.ck.split(':');const q=PERFIS[+i];q.acoes[id]=!q.acoes[id];render();return;}
+  if(d.ac){p.acoes[d.ac]=!p.acoes[d.ac];dirty=true;render();return;}
+  if(d.sc){const [a,v]=d.sc.split(':');p.alcance[a]=v;dirty=true;render();return;}
+  if(d.adj){openAdj[sel+':'+d.adj]=!openAdj[sel+':'+d.adj];render();return;}
+  if(d.lv){const [aid,v]=d.lv.split(':');const a=AREAS.find(x=>x.id===aid);
+    if(v==='off'){p.telas[aid]=false;}
+    else {p.telas[aid]=true;a.itens.forEach(i=>p.acoes[i.id]=(v==='edit'));}
+    dirty=true;render();return;}
+});
+document.addEventListener('change',e=>{
+  const d=e.target.dataset;
+  if(d.scope){const [i,a]=d.scope.split(':');PERFIS[+i].alcance[a]=e.target.value;}
+  if('tipo' in d){PERFIS[sel].tipo=e.target.value;dirty=true;render();}
+});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&'abc'.includes(h)){V=h;render();}});
+render();
+</script>
+</body></html>
