@@ -1,10 +1,11 @@
 // As contas da tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber,
 // "A tela"): o período da aba A receber, o recorte por consultor, a ordem da
 // fila com o Pular, os textos de cada título e os três números da faixa.
-// Puro: só importa ../format.js, que não importa nada. As datas são texto
-// AAAA-MM-DD do calendário de Brasília (hojeEmBrasilia), e a conta entre dias
+// Puro: só importa ../format.js e ./titulos.js, que não importam pacote. As
+// datas são texto AAAA-MM-DD do calendário de Brasília (hojeEmBrasilia), e a conta entre dias
 // é feita em UTC sobre o texto, para o horário de verão não mexer nela.
 import { fmtBRL } from '../format.js';
+import { totalRecebidoCentavos } from './titulos.js';
 
 const DIA_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DIA_MS = 86400000;
@@ -126,7 +127,7 @@ export function numerosDaFaixa({ totais, vencidas, periodo, pagosHoje, filtrado,
     ? { valor: brl(soma(vencidas, (t) => t.valorCentavos)), sub: vencidas.length ? plural(clientes, 'cliente', 'clientes') : 'Nada vencido', tom: vencidas.length ? 'ruim' : null }
     : CARREGANDO;
   const hoje = pagosHoje
-    ? { valor: brl(soma(pagosHoje, (t) => t.recebimento?.valorCentavos)), sub: plural(pagosHoje.length, 'recebimento', 'recebimentos'), tom: pagosHoje.length ? 'bom' : null }
+    ? { valor: brl(soma(pagosHoje, (t) => totalRecebidoCentavos(t.recebimento))), sub: plural(pagosHoje.length, 'recebimento', 'recebimentos'), tom: pagosHoje.length ? 'bom' : null }
     : CARREGANDO;
   return [
     { key: 'receber', label: 'A receber', ...receber },

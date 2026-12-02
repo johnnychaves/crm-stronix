@@ -48,6 +48,7 @@ import {
   CONFIG_PATH,
   CONFIG_GENERAL_ID,
   CONFIG_FALTOSOS_ID,
+  CONFIG_FINANCEIRO_ID,
   DAILY_GOAL_HISTORY_PATH
 } from './lib/firebase.js';
 // Pure utilities — see src/lib/{constants,dates,auth,leads,funnels}.js
@@ -75,6 +76,7 @@ import { IDLE_RUN, runStatusFor, settleRun, EMPTY_SETUP_FLAGS, setupFlagsFromCon
 import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
 import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
+import { configFinanceiro } from './lib/financeiro/config.js';
 import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle, canAccess } from './lib/routes.js';
 import { funnelFromSearch } from './lib/screenParams.js';
 import {
@@ -404,11 +406,19 @@ function AppInner() {
       ? { ...faltososLido.config, pronta: true, erro: faltososLido.erro }
       : { ...CONFIG_FALTOSOS_PADRAO, pronta: false, erro: false }
   ), [faltososLido, faltososTenant]);
+  // Configuração do Financeiro (Financeiro C): multa, juros e tolerância. Só com
+  // o módulo, como a dos faltosos, e pela mesma razão a academia vai junto.
+  const [financeiroLido, setFinanceiroLido] = useState({ tenant: null, data: null, erro: false });
+  const financeiro = useMemo(() => (
+    financeiroLido.tenant !== null && financeiroLido.tenant === faltososTenant
+      ? { ...configFinanceiro(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
+      : { ...configFinanceiro(null), pronta: false, erro: false }
+  ), [financeiroLido, faltososTenant]);
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -950,6 +960,18 @@ useEffect(() => {
     );
   }
 
+  let unsubFinanceiro = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubFinanceiro = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_FINANCEIRO_ID),
+      (snap) => setFinanceiroLido({ tenant: configTenant, data: snap.exists() ? snap.data() : null, erro: false }),
+      (err) => {
+        console.error('onSnapshot financeiro falhou', err);
+        setFinanceiroLido({ tenant: configTenant, data: null, erro: true });
+      }
+    );
+  }
+
   let unsubUsers = () => {};
   if (isGestor(appUser)) {
     unsubUsers = onSnapshot(usersRef, (snapshot) => {
@@ -983,6 +1005,7 @@ useEffect(() => {
     unsubUnits();
     unsubConfig();
     unsubFaltosos();
+    unsubFinanceiro();
     unsubUsers();
   };
 }, [firebaseUser, appUser, tenantBlock, listenersActive]);

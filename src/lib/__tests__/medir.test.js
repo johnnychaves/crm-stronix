@@ -70,6 +70,13 @@ describe('os tipos de meta', () => {
     expect(m.pessoas).toMatchObject([{ userId: 'ana', feito: 60000 }]);
   });
 
+  it('receita: soma a multa e os juros recebidos (Financeiro C)', () => {
+    const comAcrescimo = [...titulos, { id: 't8', contratoId: 'k1', status: 'pago', valorCentavos: 10000, recebimento: { valorCentavos: 10000, multaCentavos: 200, jurosCentavos: 50, data: '2026-11-15' } }];
+    const [m] = medirMetas({ metas: [{ id: 'r', tipo: 'receita', alvo: 100000, divisao: [] }], mes: '2026-11', agora: AGORA, contratos, titulos: comAcrescimo });
+    expect(m.feito).toBe(80000 + 10250);
+    expect(m.feitoPorPessoa.ana).toBe(60000 + 10250);
+  });
+
   it('alunos ativos: os vigentes no instante, sem o trancado e sem a que nunca valeu', () => {
     // Em novembro: l1, l2, l3 (importado conta como aluno), l5. O l6 está trancado e o l4 nunca valeu.
     const m = um({ id: 'a', tipo: 'alunos', alvo: 4, divisao: [{ userId: 'ana', alvo: 2 }] });

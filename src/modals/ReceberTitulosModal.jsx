@@ -14,7 +14,11 @@ import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { fmtBRL } from '../lib/format.js';
-import { BANDEIRAS, cpfFinal, cpfValido, distribuirRecebimento, lerReais, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
+import { BANDEIRAS, cpfFinal, cpfValido, lerReais, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
+import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
+import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
+import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { receberTitulos } from '../lib/financeiro/titulosWrites.js';
 import { cn } from '../lib/utils.js';
@@ -66,6 +70,15 @@ function Campo({ id, rotulo, children, hint, className }) {
 // `agora` só para teste.
 export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contrato, marcados: marcadosIniciais = null, onClose, onDone, agora = null }) {
   const toast = useToast();
+  // Multa e juros (Financeiro C): a configuração chega pelo contexto. Fora do
+  // Provider é null, e o Receber fica como antes.
+  const financeiro = useGeneralConfig()?.financeiro;
+  const cfg = configFinanceiro(financeiro);
+  // Com o Stronix 2.0, o App entrega `pronta` e `erro`: sem a configuração lida,
+  // a conta do acréscimo sairia zerada, então o Receber espera.
+  const cfgFalta = !financeiro || !hasModule(appUser?.tenantModules, MODULES.FALTOSOS) ? ''
+    : financeiro.erro ? 'Não deu para ler multa e juros. Recarregue a página.'
+      : financeiro.pronta === false ? 'Carregando multa e juros…' : '';
   const hoje = hojeEmBrasilia(agora || new Date());
   // A ordem de pagamento é daqui, e não do chamador: ordem do título e, no empate, vencimento.
   const lista = useMemo(() => {
@@ -95,16 +108,25 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const [fim, setFim] = useState(null);
+  const [cobrar, setCobrar] = useState(true);
+  const [motivoAcr, setMotivoAcr] = useState('');
   const valorRef = useRef(null);
   const enviando = useRef(false);
-  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId() };
+  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId(), cobrar: useId(), motivoAcr: useId() };
 
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
   const somaCentavos = marcados.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
-  const valorTexto = valorDigitado ?? (somaCentavos > 0 ? maskReais(String(somaCentavos)) : '');
+  // O acréscimo é pago primeiro e por inteiro (distribuirComAcrescimo). O atraso
+  // conta até a data do recebimento, como na gravação, e não até hoje.
+  const diaDoPagamento = ISO.test(data) && data <= hoje ? data : hoje;
+  const acr = acrescimosDosTitulos(marcados, { hoje: diaDoPagamento, config: cfg });
+  const acrCobrado = cobrar ? acr.totalCentavos : 0;
+  const devidoCentavos = somaCentavos + acrCobrado;
+  const valorTexto = valorDigitado ?? (devidoCentavos > 0 ? maskReais(String(devidoCentavos)) : '');
   const recebidoCentavos = lerReais(valorTexto);
-  const dist = distribuirRecebimento(marcados, recebidoCentavos);
+  const dist = distribuirComAcrescimo(marcados, recebidoCentavos, cobrar ? acr.porId : {});
+  const dispensando = !cobrar && acr.totalCentavos > 0;
   const parte = dist.linhas.find((l) => l.pagoCentavos > 0 && l.ficaCentavos > 0) || null;
   const venceParte = parte ? marcados.find((t) => t.id === parte.id)?.vencimento : null;
   const vencResto = restoDigitado ?? (venceParte && venceParte > hoje ? venceParte : hoje);
@@ -114,11 +136,13 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const baseParcela = recebidoCentavos > 0 ? recebidoCentavos : somaCentavos;
 
   let falta = '';
-  if (!marcados.length) falta = 'Marque ao menos um título.';
+  if (cfgFalta) falta = cfgFalta;
+  else if (!marcados.length) falta = 'Marque ao menos um título.';
   else if (!forma) falta = 'Escolha a forma de pagamento.';
   else if (cartao && !bandeira) falta = 'Escolha a bandeira do cartão.';
   else if (cartao && terceiro && !tNome.trim()) falta = 'Informe o nome do titular do cartão.';
   else if (cartao && terceiro && !cpfValido(tCpf)) falta = 'Informe um CPF válido do titular do cartão.';
+  else if (dispensando && !motivoAcr.trim()) falta = FALTA_MOTIVO;
   else if (dist.problema) falta = dist.problema;
   else if (!ISO.test(data)) falta = 'Informe a data do recebimento.';
   else if (data > hoje) falta = 'A data do recebimento não pode ser futura.';
@@ -175,7 +199,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
       vencimentoRestante: parte ? vencResto : null,
     };
     try {
-      await receberTitulos({ db, lead, appUser, titulos: marcados, recebimento });
+      await receberTitulos({
+        db, lead, appUser, titulos: marcados, recebimento,
+        config: cfg, cobrarAcrescimo: cobrar, motivoDispensa: dispensando ? motivoAcr.trim() : '', agora: agora || new Date(),
+      });
       toast.success('Recebimento registrado.');
       setFim({
         linhas: dist.linhas.map((l) => ({ ...l, rotulo: marcados.find((t) => t.id === l.id)?.rotulo })),
@@ -189,6 +216,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         aut: cartao ? aut.trim() : '',
         nsu: cartao ? nsu.trim() : '',
         data,
+        acrescimoCentavos: acrCobrado,
+        dispensa: dispensando ? motivoAcr.trim() : null,
       });
     } catch (e) {
       if (!e?.code) console.error('Erro ao receber os títulos:', e);
@@ -262,8 +291,45 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                     );
                   })}
                 </div>
-                {vencidos.length > 0 && (
+                {vencidos.length > 0 && !cobraAcrescimo(cfg) && (
                   <div className={cn(AVISO, 'recebe-entra mt-3')}>Há título vencido na seleção. O sistema recebe o valor do título, sem juros nem multa por atraso.</div>
+                )}
+                {acr.totalCentavos > 0 && (
+                  <div data-slot="acrescimo" className="recebe-entra mt-3 rounded-xl border border-border p-3">
+                    {cobrar && (
+                      <div className="flex flex-col gap-1 text-[13.5px]">
+                        {acr.multaCentavos > 0 && (
+                          <div className="flex justify-between gap-3"><span className="text-orange-800 dark:text-orange-300">{rotuloDaMulta(cfg)}</span><b className="num font-semibold">{brl(acr.multaCentavos)}</b></div>
+                        )}
+                        {acr.jurosCentavos > 0 && (
+                          <div className="flex justify-between gap-3"><span className="text-orange-800 dark:text-orange-300">{rotuloDosJuros(cfg, acr)}</span><b className="num font-semibold">{brl(acr.jurosCentavos)}</b></div>
+                        )}
+                      </div>
+                    )}
+                    <div className={cn('flex items-center justify-between gap-3', cobrar && 'mt-2.5 border-t border-border pt-2.5')}>
+                      <label htmlFor={ids.cobrar} className="text-[14px] font-semibold">Cobrar multa e juros</label>
+                      <Switch id={ids.cobrar} checked={cobrar} onCheckedChange={(ligado) => { setErro(''); setCobrar(ligado); if (ligado) setMotivoAcr(''); }} />
+                    </div>
+                    {!cobrar && (
+                      <div className="recebe-entra mt-2.5">
+                        <label htmlFor={ids.motivoAcr} className={LABEL}>Por que não cobrar?</label>
+                        <input id={ids.motivoAcr} autoComplete="off" maxLength={MOTIVO_DISPENSA_MAX} value={motivoAcr} onChange={(e) => mudar(setMotivoAcr)(e.target.value)} className={cn(POPUP_FIELD, 'w-full')} />
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {MOTIVOS_DISPENSA.map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              aria-pressed={motivoAcr === m}
+                              onClick={() => mudar(setMotivoAcr)(m)}
+                              className={cn('h-7 rounded-full border px-3 text-[12.5px] outline-none transition focus-visible:anel-foco', motivoAcr === m ? ESCOLHA_ON : ESCOLHA_OFF)}
+                            >
+                              {m}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </section>
 
@@ -361,7 +427,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                       <span id={ids.valorAviso} className={cn(HINT, dist.problema && recebidoCentavos > 0 && 'font-medium text-rose-700 dark:text-rose-300')}>
                         {!(recebidoCentavos > 0) ? 'Digite o valor.'
                           : dist.problema ? dist.problema
-                            : recebidoCentavos < somaCentavos ? `Faltam ${brl(somaCentavos - recebidoCentavos)} dos marcados.`
+                            : recebidoCentavos < devidoCentavos ? `Faltam ${brl(devidoCentavos - recebidoCentavos)} dos marcados.`
                               : 'Paga tudo que está marcado.'}
                       </span>
                     )}
@@ -494,6 +560,8 @@ function Resumo({ fim, onConcluir }) {
   const detalhes = [
     ...fim.linhas.map((l) => [tituloLegivel(l.rotulo), l.pagoCentavos <= 0 ? 'Segue em aberto' : l.ficaCentavos > 0 ? `Paga em parte, ${brl(l.pagoCentavos)}` : `Paga, ${brl(l.pagoCentavos)}`]),
     ['Valor recebido', brl(fim.valorCentavos)],
+    ...(fim.acrescimoCentavos > 0 ? [['Multa e juros', `${brl(fim.acrescimoCentavos)}, já no valor recebido`]] : []),
+    ...(fim.dispensa ? [['Multa e juros', `Dispensados: ${fim.dispensa}`]] : []),
     ['Forma', `${fim.forma}${fim.bandeira ? `, ${fim.bandeira}` : ''}${fim.vezes ? `, ${fim.vezes}x` : ''}`],
     ...(fim.titular ? [['Titular do cartão', `${fim.titular.nome}, CPF ${fim.titular.cpf}`]] : []),
     ...(fim.aut ? [['Autorização', fim.aut]] : []),

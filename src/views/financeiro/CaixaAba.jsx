@@ -8,6 +8,7 @@ import { cn } from '../../lib/utils.js';
 import { getSafeDateOrNull } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, ddmmaaaa, descricaoDoTitulo, plural, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
+import { totalRecebidoCentavos } from '../../lib/financeiro/titulos.js';
 import { CARTAO, COR_DA_FORMA, SETA } from './estilos.js';
 
 const hora = (t) => getSafeDateOrNull(t.recebimento?.registradoEm)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
@@ -90,7 +91,7 @@ export function CaixaAba({ caixa, dia, hoje, onDia, leadsById, contratosById }) 
                     </td>
                     <td className="px-2.5 py-2.5 text-muted-foreground">{descricaoDoTitulo(t, contratosById)}</td>
                     <td className="px-2.5 py-2.5">{t.recebimento?.forma}</td>
-                    <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(t.recebimento?.valorCentavos)}</td>
+                    <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(totalRecebidoCentavos(t.recebimento))}</td>
                     <td className="px-5 py-2.5 text-muted-foreground">{t.recebimento?.porNome || '—'}</td>
                   </tr>
                 ))}

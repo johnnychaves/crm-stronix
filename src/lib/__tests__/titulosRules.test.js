@@ -71,6 +71,7 @@ const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
 const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
+const { LIMITES } = await import('../financeiro/config.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const bloco = (() => {
@@ -195,7 +196,7 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), bandeira: 'Visa' } });
     const corpo = funcao('tituloRecebido');
     const gravadas = Object.keys(atualizacoes()[0].data.recebimento);
-    expect(gravadas).toHaveLength(15);
+    expect(gravadas).toHaveLength(18);
     // Bandeira com Pix não passa na regra: a gravação a descarta.
     expect(atualizacoes()[0].data.recebimento.bandeira).toBeNull();
     for (const k of ['bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf']) {
@@ -217,6 +218,56 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       'obs.size() <= 300',
       'titularNome.size() <= 80',
     ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra confere a multa, os juros e a dispensa (Financeiro C)', async () => {
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900), data: '2026-09-15' },
+      config: { multaPercent: 2, jurosMesPercent: 1 }, cobrarAcrescimo: false, motivoDispensa: 'Primeira vez', agora: new Date(Date.UTC(2026, 8, 15, 15)),
+    });
+    const corpo = funcao('tituloRecebido');
+    const r = atualizacoes()[0].data.recebimento;
+    for (const k of ['multaCentavos', 'jurosCentavos', 'acrescimoDispensado']) {
+      expect(chavesDe(corpo, 'hasOnly'), k).toContain(k);
+      expect(chavesDe(corpo, 'hasAll'), k).toContain(k);
+    }
+    expect(Object.keys(r.acrescimoDispensado).sort()).toEqual(['jurosCentavos', 'motivo', 'multaCentavos']);
+    for (const trecho of [
+      'request.resource.data.recebimento.multaCentavos is int',
+      'request.resource.data.recebimento.multaCentavos >= 0',
+      'request.resource.data.recebimento.jurosCentavos is int',
+      'request.resource.data.recebimento.jurosCentavos >= 0',
+      'request.resource.data.recebimento.acrescimoDispensado == null',
+      "request.resource.data.recebimento.acrescimoDispensado.keys().hasOnly(['motivo', 'multaCentavos', 'jurosCentavos'])",
+      "request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])",
+      'request.resource.data.recebimento.acrescimoDispensado.motivo.size() <= 200',
+      '(request.resource.data.recebimento.multaCentavos == 0 && request.resource.data.recebimento.jurosCentavos == 0)',
+    ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra põe teto na multa e nos juros, sobre o valor original da parcela, e o app cabe nele', async () => {
+    const corpo = funcao('tituloRecebido');
+    for (const trecho of [
+      'request.resource.data.recebimento.multaCentavos * 100 <= resource.data.valorCentavos * 20',
+      'request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos',
+    ]) expect(corpo, trecho).toContain(trecho);
+    // O 20 da regra é o teto da multa da tela de Configurações.
+    expect(LIMITES.multaPercent).toBe(20);
+    // A configuração no máximo, 300 dias depois do vencimento (05/09/2026 a 02/07/2027),
+    // no recebimento inteiro e no parcial com restante.
+    const agora = new Date(Date.UTC(2027, 6, 2, 15));
+    const config = { multaPercent: 20, jurosMesPercent: 10 };
+    for (const valor of [24900 + 4980 + 24900, 4980 + 24900 + 10000]) {
+      m.store.clear(); m.writes.length = 0;
+      m.store.set(T('t1'), { ...entrada });
+      await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(valor), data: '2027-07-02', vencimentoRestante: '2027-07-10' }, config, agora });
+      const r = atualizacoes()[0].data.recebimento;
+      expect(r.multaCentavos * 100).toBeLessThanOrEqual(entrada.valorCentavos * 20);
+      expect(r.jurosCentavos).toBeLessThanOrEqual(entrada.valorCentavos);
+      expect(r.multaCentavos + r.jurosCentavos).toBe(4980 + 24900);
+    }
+    expect(atualizacoes()[0].data.recebimento.restanteId).toEqual(expect.any(String));
   });
 
   it('o restante nasce com as chaves do hasOnly e só se o título de origem aponta para ele', async () => {

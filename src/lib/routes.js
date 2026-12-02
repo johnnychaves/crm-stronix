@@ -57,6 +57,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   metas: 'metas',
   // Comissões (spec 2026-11-29-comissoes).
   comissoes: 'comissoes',
+  // Financeiro (spec 2026-12-01-financeiro-c): multa, juros e, no PR 3, as taxas.
+  financeiro: 'financeiro',
   tags: 'etiquetas',
   sources: 'origens',
   loss: 'perdas',

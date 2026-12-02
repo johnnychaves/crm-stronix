@@ -659,8 +659,8 @@ service cloud.firestore {
         return resource.data.status == 'aberto'
           && request.resource.data.status == 'pago'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento'])
-          && request.resource.data.recebimento.keys().hasOnly(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf'])
-          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf'])
+          && request.resource.data.recebimento.keys().hasOnly(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf', 'multaCentavos', 'jurosCentavos', 'acrescimoDispensado'])
+          && request.resource.data.recebimento.keys().hasAll(['valorCentavos', 'forma', 'vezesCartao', 'data', 'porId', 'porNome', 'registradoEm', 'restanteId', 'bandeira', 'autorizacao', 'nsu', 'detalhe', 'obs', 'titularNome', 'titularCpf', 'multaCentavos', 'jurosCentavos', 'acrescimoDispensado'])
           && request.resource.data.recebimento.valorCentavos is int
           && request.resource.data.recebimento.valorCentavos > 0
           && request.resource.data.recebimento.valorCentavos <= resource.data.valorCentavos
@@ -691,6 +691,24 @@ service cloud.firestore {
           && request.resource.data.recebimento.data is string
           && request.resource.data.recebimento.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
           && request.resource.data.recebimento.registradoEm == request.time
+          // Multa e juros (Financeiro C): a conta não é conferida aqui, porque
+          // depende da configuração e do dia; quem confere é a gravação.
+          && request.resource.data.recebimento.multaCentavos is int
+          && request.resource.data.recebimento.multaCentavos >= 0
+          && request.resource.data.recebimento.jurosCentavos is int
+          && request.resource.data.recebimento.jurosCentavos >= 0
+          // Tetos em conta inteira, sobre o valor original da parcela (também no
+          // parcial com restante). 20 é o LIMITES.multaPercent de config.js.
+          && request.resource.data.recebimento.multaCentavos * 100 <= resource.data.valorCentavos * 20
+          // shortcut: juros limitado a 100% da parcela, cobre 10%/mês por até 10 meses; trocar por conta com os dias se aparecer atraso maior
+          && request.resource.data.recebimento.jurosCentavos <= resource.data.valorCentavos
+          && (request.resource.data.recebimento.acrescimoDispensado == null
+            || (request.resource.data.recebimento.acrescimoDispensado.keys().hasOnly(['motivo', 'multaCentavos', 'jurosCentavos'])
+              && request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])
+              && request.resource.data.recebimento.acrescimoDispensado.motivo is string
+              && request.resource.data.recebimento.acrescimoDispensado.motivo.size() >= 1
+              && request.resource.data.recebimento.acrescimoDispensado.motivo.size() <= 200
+              && (request.resource.data.recebimento.multaCentavos == 0 && request.resource.data.recebimento.jurosCentavos == 0)))
           && ((request.resource.data.recebimento.valorCentavos == resource.data.valorCentavos
               && request.resource.data.recebimento.restanteId == null)
             || (request.resource.data.recebimento.valorCentavos < resource.data.valorCentavos

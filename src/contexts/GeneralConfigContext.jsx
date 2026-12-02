@@ -8,9 +8,12 @@ import { createContext, useContext } from 'react';
 // `faltosos` é a configuração de stronix_config/faltosos, que o App assina só
 // com o módulo ligado. Fora do Provider ela é null, e as telas usam o
 // configDasTelas (src/lib/faltosos/configFaltosos.js), que cai no padrão.
-const GeneralConfigContext = createContext({ modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null });
+// `financeiro` é a configuração de stronix_config/financeiro (Financeiro C),
+// também só com o módulo. Fora do Provider ela é null, e o configFinanceiro
+// (src/lib/financeiro/config.js) cai na configuração vazia.
+const GeneralConfigContext = createContext({ modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null });
 function useGeneralConfig() {
-  return useContext(GeneralConfigContext) || { modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null };
+  return useContext(GeneralConfigContext) || { modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null };
 }
 
 export { GeneralConfigContext, useGeneralConfig };
