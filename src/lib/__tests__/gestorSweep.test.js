@@ -26,6 +26,8 @@ const PERMITIDOS = {
   'lib/carreiraConsultor.js': 'o Gestor não tem perfil de consultor (é o tipo da pessoa)',
   'views/settings/PaceSection.jsx': 'rótulo "(gestor)" ao lado do nome',
   'views/settings/TeamAccessSection.jsx': 'o Gestor não é excluído por aqui',
+  'views/settings/equipe/CadastrarPessoa.jsx': 'quem não é gestor cadastra só no perfil Consultor (PR 4c)',
+  'views/settings/equipe/DarAcessoDialog.jsx': 'quem não é gestor dá acesso só no perfil Consultor (PR 4c)',
   'views/settings/equipe/EditarAcessoDialog.jsx': 'o papel do Gestor não se troca por aqui',
   'views/settings/equipe/FichaAcesso.jsx': 'o acesso do Gestor não se tira por aqui',
   'views/dashboard/DashboardGerencialView.jsx': 'rótulo "Gestor · também vende"',

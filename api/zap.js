@@ -28,7 +28,8 @@
 // misturam.
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { withSentry } from './_sentry.js';
-import { isTenantAdmin } from './_auth.js';
+import { podeNoServidor } from './_perfis.js';
+import { ACTIONS } from '../src/lib/acesso.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
 import { handleCatraca } from './_catraca.js';
@@ -267,8 +268,8 @@ async function handlePost(req, res) {
       return res.status(401).json({ error: 'Não autenticado.' });
     }
 
-    const isAdmin = await isTenantAdmin(auth.tenantId, auth.uid);
-    if (!isAdmin) {
+    // O gestor ou quem tem cfg.conexoes no perfil (perfis de acesso, PR 4c).
+    if (!(await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_CONEXOES)).pode) {
       return res.status(403).json({ error: 'Só o admin da academia pode alterar a integração' });
     }
 

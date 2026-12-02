@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
-import { nivelDaArea, aplicarNivel, AINDA_SO_DO_GESTOR, NOMES_DAS_PERMISSOES as NOMES } from '../../../lib/perfis.js';
+import { nivelDaArea, aplicarNivel, NOMES_DAS_PERMISSOES as NOMES } from '../../../lib/perfis.js';
 
 const PILULA = (on) => cn(
   'h-8 rounded-full border px-3 text-[12.5px] font-semibold whitespace-nowrap transition',
@@ -109,9 +109,6 @@ export function AreaNivel({ area, rascunho, onChange, somenteLeitura = false }) 
               <li key={p} className="flex items-start justify-between gap-3 rounded-lg px-2 py-1.5">
                 <label htmlFor={id} className="min-w-0 text-[13px]">
                   {NOMES[p] || p}
-                  {ligada && AINDA_SO_DO_GESTOR.includes(p) && (
-                    <span className="block text-[12px] text-amber-700 dark:text-amber-300">Só passa a valer por completo numa próxima atualização.</span>
-                  )}
                 </label>
                 <Switch id={id} checked={ligada} onCheckedChange={(v) => alternar(p, v)} className="mt-0.5 focus-visible:anel-foco" />
               </li>

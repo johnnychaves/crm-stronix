@@ -67,6 +67,12 @@ describe('Configurações por permissão', () => {
     }
   });
 
+  it('quem tem cfg.equipe vê Equipe & acessos e não Perfis de acesso (PR 4c)', () => {
+    const ids = settingsRailGroups(false, MOD, comPerfil(['cfg.equipe'])).flatMap((g) => g.items.map((i) => i.id));
+    expect(ids).toEqual(['team']);
+    expect(settingsSection(undefined, false, MOD, comPerfil(['cfg.conexoes']))).toBe('zap');
+  });
+
   it('Metas & ritmo: as regras do dia a dia só com cfg.diaadia; o Faltosos fica', async () => {
     const pace = (appUser) => h(GeneralConfigContext.Provider, { value: {} },
       h(PaceSection, { db: {}, usersList: [], metaWeekdays: [1, 2, 3, 4, 5], appUser }));

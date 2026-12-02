@@ -7,6 +7,36 @@ import { PERFIS_PATH, PERFIL_MESSAGES, perfilDe, perfilPadraoDoPapel, copiaDoPer
 
 export const perfisCol = (tenantId) => dataCollection(tenantId, PERFIS_PATH);
 
+// As recusas de quem cuida da equipe sem ser gestor (perfis de acesso, PR 4c).
+export const EQUIPE_MSG = Object.freeze({
+  soGestor: 'Essa pessoa só o gestor muda.',
+  soConsultor: 'Com a permissão da equipe, o acesso novo entra no perfil Consultor.',
+  semVaga: 'Fale com o gestor: o plano não tem vaga livre.',
+});
+
+// Quem chama pode a permissão: o gestor sempre; os outros só pela cópia do
+// perfil gravada pelo servidor (acesso.permissoes). Sem cópia, não: o que era
+// só do gestor continua só dele. O cadastro é achado como no isTenantAdmin.
+export async function podeNoServidor(tenantId, uid, permissao) {
+  if (!tenantId || !uid) return { pode: false, gestor: false, membro: null };
+  const col = usersCollection(tenantId);
+  const direto = await col.doc(uid).get();
+  const snap = direto.exists ? direto : (await col.where('authUid', '==', uid).limit(1).get()).docs[0];
+  const membro = snap?.exists ? { ...snap.data(), id: snap.id } : null;
+  if (!membro) return { pode: false, gestor: false, membro: null };
+  const gestor = membro.role === 'admin';
+  const pode = gestor || (Array.isArray(membro.acesso?.permissoes) && membro.acesso.permissoes.includes(permissao));
+  return { pode, gestor, membro };
+}
+
+// Quem não é gestor nunca mexe num gestor nem em si mesmo. null quando pode.
+export function recusaDoAlvo(quem, alvo, authUid) {
+  if (quem.gestor || !alvo) return null;
+  const proprio = alvo.id === quem.membro?.id || (alvo.authUid && alvo.authUid === authUid);
+  if (alvo.role === 'admin' || alvo.funcao === 'gestor' || proprio) return { status: 403, error: EQUIPE_MSG.soGestor };
+  return null;
+}
+
 // O perfil salvo ou, se ainda não foi salvo, o de fábrica. null quando não existe.
 export async function lerPerfil(tenantId, perfilId) {
   const snap = await perfisCol(tenantId).doc(perfilId).get();

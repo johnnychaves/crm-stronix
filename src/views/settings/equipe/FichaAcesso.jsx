@@ -11,8 +11,12 @@ function Linha({ rotulo, children }) {
 // O que era o diálogo de editar membro, em leitura. "Editar acesso" abre o
 // EditarAcessoDialog, com a regra de sempre. "Dar acesso" fica para quem pode
 // ter login: o professor só com o módulo Stronix 2.0.
-export function FichaAcesso({ pessoa, professorEnabled, onEditarAcesso, onTirarAcesso, onDarAcesso }) {
+export function FichaAcesso({ appUser, pessoa, professorEnabled, onEditarAcesso, onTirarAcesso, onDarAcesso }) {
   const u = pessoa.user;
+  // Quem cuida da equipe sem ser gestor não mexe no acesso de um gestor nem
+  // no próprio (perfis de acesso, PR 4c). Sem appUser, a tela de antes.
+  const proprio = u && appUser && (u.id === appUser.id || (u.authUid && u.authUid === appUser.authUid));
+  const mexe = !appUser || isGestor(appUser) || (!isGestor(u) && pessoa.funcao !== 'gestor' && !proprio);
   const convite = pessoa.acesso === 'convite' ? pessoa.ficha?.convite : null;
   // O servidor liga o login novo à ficha pelo fichaId (DarAcessoDialog).
   const podeDar = !pessoa.desligada && !u && !convite && (pessoa.funcao !== 'professor' || professorEnabled);
@@ -20,8 +24,8 @@ export function FichaAcesso({ pessoa, professorEnabled, onEditarAcesso, onTirarA
     <section aria-label="Acesso ao app" tabIndex={-1} className="outline-none rounded-2xl border border-border bg-card p-4 shadow-card">
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="flex-1 font-display text-[15px] font-bold">Acesso ao app</h3>
-        {u && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onEditarAcesso}>Editar acesso</SettingsBtn>}
-        {u && !isGestor(u) && <SettingsBtn size={34} onClick={onTirarAcesso}>Tirar acesso</SettingsBtn>}
+        {u && mexe && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onEditarAcesso}>Editar acesso</SettingsBtn>}
+        {u && mexe && !isGestor(u) && <SettingsBtn size={34} onClick={onTirarAcesso}>Tirar acesso</SettingsBtn>}
         {podeDar && <SettingsBtn size={34} kind="primary" icon={<KeyRound size={13} />} onClick={onDarAcesso}>Dar acesso</SettingsBtn>}
         {/* O invite-create aceita a ficha com convite pendente e o anterior deixa de valer. */}
         {convite && !pessoa.desligada && <SettingsBtn size={34} icon={<KeyRound size={13} />} onClick={onDarAcesso}>Gerar outro convite</SettingsBtn>}

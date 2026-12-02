@@ -11,6 +11,11 @@ vi.mock('../_firebaseAdmin.js', async () => {
 });
 vi.mock('../_sentry.js', () => ({ captureError: async (e) => { ctx.erros.push(e); } }));
 vi.mock('../_auth.js', () => ({ isTenantAdmin: async () => ctx.admin }));
+// Quem cuida das conexões: o gestor (ctx.admin) ou a cópia do perfil com a
+// permissão (ctx.permissoes, perfis de acesso, PR 4c).
+vi.mock('../_perfis.js', () => ({
+  podeNoServidor: async (_t, _uid, p) => ({ pode: ctx.admin || (ctx.permissoes || []).includes(p), gestor: ctx.admin, membro: null }),
+}));
 vi.mock('../_rateLimit.js', () => ({
   checkRateLimit: async (chave) => {
     ctx.limite.chamadas.push(chave);
@@ -63,6 +68,7 @@ beforeEach(() => {
   ctx.banco.limpar();
   ctx.auth = null;
   ctx.admin = false;
+  ctx.permissoes = [];
   ctx.limite = { ok: true, chamadas: [] };
   ctx.erros = [];
   ctx.banco.semear('tenants/acad', tenant());
@@ -504,6 +510,14 @@ describe('ações do gestor', () => {
   it('sem login ou sem ser admin: 401 e 403', async () => {
     expect((await gestor('catraca-generate')).status).toBe(401);
     ctx.auth = { uid: 'u1', tenantId: 'acad' };
+    expect((await gestor('catraca-generate')).status).toBe(403);
+  });
+
+  it('quem tem cfg.conexoes no perfil gera a chave sem ser gestor (PR 4c)', async () => {
+    ctx.auth = { uid: 'u-coord', tenantId: 'acad', superAdmin: false };
+    ctx.permissoes = ['cfg.conexoes'];
+    expect((await gestor('catraca-generate')).status).toBe(200);
+    ctx.permissoes = ['cfg.equipe'];
     expect((await gestor('catraca-generate')).status).toBe(403);
   });
 

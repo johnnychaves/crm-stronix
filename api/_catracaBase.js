@@ -3,7 +3,8 @@
 // resposta. Os handlers moram em _catraca.js (e, no PR de fotos, em
 // _catracaFotos.js).
 import { admin, adminDb, verifyRequest } from './_firebaseAdmin.js';
-import { isTenantAdmin } from './_auth.js';
+import { podeNoServidor } from './_perfis.js';
+import { ACTIONS } from '../src/lib/acesso.js';
 import { refusal, tenantBlocked, ZAP_LEAD_MESSAGES } from './_zapLead.js';
 import { verifyCatracaKey } from './_catracaKey.js';
 import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
@@ -59,12 +60,13 @@ export async function abrirPelaChave(req) {
   return { tenantId, tenant, catraca, chave };
 }
 
-// Autentica o gestor logado no CRM (ID token): admin da academia, com o Stronix
+// Autentica quem está logado no CRM (ID token) e cuida das conexões: o gestor
+// ou quem tem cfg.conexoes no perfil (perfis de acesso, PR 4c), com o Stronix
 // 2.0 ligado. Devolve { auth, tenantId, tenant } ou { refusal }.
 export async function abrirComoGestor(req) {
   const auth = await verifyRequest(req);
   if (!auth?.tenantId) return { refusal: { status: 401, body: { error: 'Não autenticado.' } } };
-  if (!(await isTenantAdmin(auth.tenantId, auth.uid))) {
+  if (!(await podeNoServidor(auth.tenantId, auth.uid, ACTIONS.CFG_CONEXOES)).pode) {
     return { refusal: { status: 403, body: { error: 'Só o admin da academia pode alterar a integração.' } } };
   }
   const snap = await tenantRef(auth.tenantId).get();

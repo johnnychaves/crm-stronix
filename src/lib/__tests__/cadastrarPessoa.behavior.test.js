@@ -46,7 +46,7 @@ async function render(el) {
   await act(async () => { root.render(el); });
 }
 const montar = (props = {}) => render(h(CadastrarPessoa, {
-  open: true, onOpenChange: () => {}, db: {}, appUser: { id: 'g1', name: 'Johnny' }, professorEnabled: true,
+  open: true, onOpenChange: () => {}, db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, professorEnabled: true,
   modalities: [{ id: 'm-func', name: 'Funcional' }], professores: [], seats: null, consultantCount: 0, onAbrirFicha: () => {},
   agora: new Date(2026, 10, 26, 10), ...props,
 }));
@@ -68,7 +68,7 @@ function TelaComGaveta(props) {
   return h('div', null,
     h('button', { type: 'button', onClick: () => setOpen(true) }, 'Cadastrar pessoa'),
     h(CadastrarPessoa, {
-      open, onOpenChange: setOpen, db: {}, appUser: { id: 'g1', name: 'Johnny' }, professorEnabled: true,
+      open, onOpenChange: setOpen, db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, professorEnabled: true,
       modalities: [], professores: [], seats: null, consultantCount: 0, onAbrirFicha: () => {}, agora: new Date(2026, 10, 26, 10), ...props,
     }));
 }
@@ -267,6 +267,12 @@ describe('Cadastrar pessoa', () => {
     expect(feito.acessos[0].allowExtra).toBe(true);
   });
 
+  it('quem cuida da equipe sem ser gestor não vê o perfil Gestor (PR 4c)', async () => {
+    await montar({ appUser: { id: 'c1', name: 'Carla', role: 'consultant', acesso: { perfilId: 'coord', permissoes: ['cfg.equipe'], alcance: {}, versao: 1 } } });
+    expect(botao('Consultor')).toBeTruthy();
+    expect(botao('Gestor')).toBeUndefined();
+  });
+
   it('gestor só entra por convite', async () => {
     await montar();
     await clicar(botao('Gestor'));
@@ -411,7 +417,7 @@ describe('Dar acesso', () => {
   const marina = { id: 'p-marina', nome: 'Marina Prado', funcao: 'professor', ficha: null, professor: { id: 'p-marina' } };
   const bruna = { id: 'f1', nome: 'Bruna', funcao: 'consultor', ficha: { id: 'f1', emailPessoal: 'bruna@x.com' }, professor: null };
   const abrir = (pessoa, props = {}) => render(h(DarAcessoDialog, {
-    open: true, onOpenChange: () => {}, db: {}, appUser: { id: 'g1' }, pessoa, professorEnabled: true, extra: null, ...props,
+    open: true, onOpenChange: () => {}, db: {}, appUser: { id: 'g1', role: 'admin' }, pessoa, professorEnabled: true, extra: null, ...props,
   }));
 
   it('professor sem ficha: cria a ficha antes e manda o fichaId', async () => {
@@ -445,7 +451,7 @@ describe('Dar acesso', () => {
       !dado && h('button', { type: 'button', onClick: () => setAberto(true) }, 'Abrir o acesso'),
       aberto && h(DarAcessoDialog, {
         open: true, onOpenChange: (v) => { setAberto(v); if (!v && someAoFechar) setDado(true); },
-        db: {}, appUser: { id: 'g1' }, pessoa: bruna, professorEnabled: true, extra: null,
+        db: {}, appUser: { id: 'g1', role: 'admin' }, pessoa: bruna, professorEnabled: true, extra: null,
       }));
   }
   const abrirAcesso = async () => { const b = botao('Abrir o acesso'); b.focus(); await clicar(b); return b; };

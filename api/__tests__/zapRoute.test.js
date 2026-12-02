@@ -271,6 +271,12 @@ vi.mock('../_auth.js', () => ({
   isTenantAdmin: async () => sessao.admin
 }));
 
+// Quem cuida das conexões: o gestor (sessao.admin) ou a cópia do perfil com a
+// permissão (sessao.permissoes, perfis de acesso, PR 4c).
+vi.mock('../_perfis.js', () => ({
+  podeNoServidor: async (_t, _uid, p) => ({ pode: sessao.admin === true || (sessao.permissoes || []).includes(p), gestor: sessao.admin === true, membro: null }),
+}));
+
 vi.mock('../_rateLimit.js', () => ({
   checkRateLimit: async (chave, opcoes) => {
     limitador.chamadas.push({ chave, opcoes });
@@ -378,6 +384,7 @@ function zerarBanco() {
   banco.ultimoId = 0;
   sessao.auth = null;
   sessao.admin = false;
+  sessao.permissoes = [];
   sessao.consultasDoLogin = 0;
   limitador.ok = true;
   limitador.chamadas = [];
@@ -1059,6 +1066,19 @@ describe('POST /api/zap com generate e revoke', () => {
     expect(res.statusCode).toBe(200);
     expect(banco.gravacoes).toHaveLength(1);
     expect(banco.gravacoes[0].caminho).toBe(`tenants/${TENANT}`);
+  });
+
+  it('quem tem cfg.conexoes no perfil gera a chave sem ser gestor (PR 4c)', async () => {
+    sessao.auth = { uid: 'coord-1', tenantId: TENANT };
+    sessao.admin = false;
+    sessao.permissoes = ['cfg.conexoes'];
+    const res = resposta();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer token' }, body: { action: 'generate' } }, res);
+    expect(res.statusCode).toBe(200);
+    sessao.permissoes = ['cfg.equipe'];
+    const nao = resposta();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer token' }, body: { action: 'revoke' } }, nao);
+    expect(nao.statusCode).toBe(403);
   });
 });
 

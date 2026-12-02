@@ -19,7 +19,7 @@ describe('regras de stronix_catraca_vinculos', () => {
 
   it('só o gestor lê, com o módulo ligado e a academia ativa', () => {
     const leitura = /allow read:([^;]*);/.exec(bloco)?.[1] ?? '';
-    for (const termo of ['inTenant(appId)', 'tenantActive(appId)', "hasModule(appId, 'faltosos')", 'isAdmin(appId)']) {
+    for (const termo of ['inTenant(appId)', 'tenantActive(appId)', "hasModule(appId, 'faltosos')", "pode(appId, ['cfg.conexoes'])"]) {
       expect(leitura, termo).toContain(termo);
     }
   });
