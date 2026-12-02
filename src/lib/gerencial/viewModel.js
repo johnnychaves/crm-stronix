@@ -8,6 +8,9 @@ import { fmtMoney } from '../format.js';
 import { monthLabel } from '../operacional/month.js';
 import { emptyMonth } from './texts.js';
 
+// A mesma régua do SMALL_BASE de src/lib/crm/metrics.js.
+const SMALL_BASE = 10;
+
 const textOf = ({ title, body }) => ({ title, text: body });
 
 // A pílula do herói mostra a variação em porcentagem e a linha de base diz de
@@ -27,9 +30,16 @@ export function soldDelta(cur, cmp, { comparing }) {
 // Variação de uma linha contra a mesma linha do mês comparado. `lowerBetter`
 // vira o tom: saída que cresce é ruim. Sem base no mês comparado, "novo" (e
 // nada, se também não vendeu agora). Sem comparação, null.
-export function pctDelta(cur, prev, { lowerBetter = false, baseline } = {}) {
+// Com `count`, a contagem comparada com menos de 10 (SMALL_BASE, a régua do
+// CRM e dos Relatórios) sai em número: de 1 para 3 é "+2", e não "200%".
+export function pctDelta(cur, prev, { lowerBetter = false, baseline, count = false } = {}) {
   if (prev == null) return null;
   if (!(prev > 0)) return cur > 0 ? { tone: 'quiet', text: 'novo', baseline } : null;
+  if (count && prev < SMALL_BASE) {
+    const d = cur - prev;
+    if (d === 0) return { tone: 'quiet', text: 'igual', baseline };
+    return { up: d > 0, tone: (d > 0) !== lowerBetter ? 'good' : 'bad', text: `${d > 0 ? '+' : '−'}${Math.abs(d)}`, baseline };
+  }
   const pct = Math.round(((cur - prev) / prev) * 100);
   if (pct === 0) return { tone: 'quiet', text: 'igual', baseline };
   const up = pct > 0;
@@ -120,7 +130,7 @@ export function dashboardProps({ cur, cmp, cmpFull = null, comparing, roleOf = (
         const prev = prevExits?.get(e.kind) ?? 0;
         return {
           ...e,
-          delta: on ? pctDelta(e.count, prev, { lowerBetter: true, baseline: `${prev} ${prev === 1 ? 'contrato' : 'contratos'} ${vs}` }) : null
+          delta: on ? pctDelta(e.count, prev, { lowerBetter: true, count: true, baseline: `${prev} ${prev === 1 ? 'contrato' : 'contratos'} ${vs}` }) : null
         };
       })
     },

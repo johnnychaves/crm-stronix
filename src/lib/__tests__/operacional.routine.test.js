@@ -101,16 +101,16 @@ describe('prospecção', () => {
   ];
   const summary = prospectionSummary({ users: USERS, interactions, leadsCreated, metaDays: DAYS });
 
-  it('conta ações por dia de meta, hoje entra parcial', () => {
+  it('conta ações por dia de meta; hoje soma as ações, mas o alvo é só dos dias fechados', () => {
     const ana = pickProspection(summary, 'ana');
-    expect(ana).toMatchObject({ on: true, done: 3, target: 90, dailyTarget: 10, pct: 3 });
+    expect(ana).toMatchObject({ on: true, done: 3, target: 80, dailyTarget: 10, pct: 4 });
     expect(ana.perDay.slice(0, 2)).toEqual([1, 1]);
     expect(ana.perDay[8]).toBe(1);
   });
 
   it('alvo 0 é prospecção desligada e fica fora da equipe', () => {
     expect(pickProspection(summary, 'marcos').on).toBe(false);
-    expect(pickProspection(summary, null)).toMatchObject({ done: 3, target: 90, dailyTarget: 10 });
+    expect(pickProspection(summary, null)).toMatchObject({ done: 3, target: 80, dailyTarget: 10 });
   });
 
   it('respeita o corte: lead e ação depois dele não contam, nem no dia do corte', () => {

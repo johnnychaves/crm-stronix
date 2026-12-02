@@ -24,7 +24,7 @@ import { fmtNum } from '../../lib/format.js';
 import { DashHelpTip } from './DashPrimitives.jsx';
 
 export const META_HELP = 'Dias com meta batida ÷ dias de meta do mês. O dia conta como batido quando a pessoa zera as tarefas da Meta Diária. No mês em andamento só entram os dias já fechados; hoje aparece com um anel.';
-export const PROSP_HELP = 'Ações de prospecção ÷ alvo do mês (o alvo diário de cada pessoa vezes os dias de meta até hoje). Contam os leads cadastrados e cada agendamento de visita, aula, mensagem ou ligação. A prospecção não trava o dia de meta.';
+export const PROSP_HELP = 'Ações de prospecção ÷ alvo do mês (o alvo diário de cada pessoa vezes os dias de meta que já fecharam; as ações de hoje somam, e o alvo de hoje entra amanhã). Contam os leads cadastrados e cada agendamento de visita, aula, mensagem ou ligação. A prospecção não trava o dia de meta.';
 
 const HIT = 'bg-[#8FB0FF]';
 const BAR_HIT = 'bg-[#FF8A5B]';
@@ -180,7 +180,7 @@ function ProspRows({ rows, axis, picked, onPick }) {
         const p = r.prosp;
         const said = !p ? `${r.name}: prospecção sem número`
           : !p.on ? `${r.name}: prospecção desligada`
-            : `${r.name}: ${p.pct ?? 0}% do alvo de prospecção`;
+            : p.pct == null ? `${r.name}: prospecção sem número` : `${r.name}: ${p.pct}% do alvo de prospecção`;
         return (
           <Fragment key={r.id}>
             <NameButton row={r} said={said} picked={picked} onPick={onPick} />
@@ -218,7 +218,10 @@ export function OperacionalGoalsHero({ meta, prosp, rows, axis, running, cmpName
   const prospOff = Boolean(prosp && !prosp.on);
   const prospValue = prospOff ? 'Desligada' : prosp?.pct != null ? `${prosp.pct}%` : '—';
   const prospSub = prospOff ? 'alvo 0 no cadastro'
-    : prosp ? `${fmtNum(prosp.done)} de ${fmtNum(prosp.target)} ações até ${running ? 'hoje' : 'o fim do mês'}` : null;
+    : !prosp ? null
+      : !running ? `${fmtNum(prosp.done)} de ${fmtNum(prosp.target)} ações até o fim do mês`
+        : prosp.target > 0 ? `${fmtNum(prosp.done)} ações até hoje, alvo de ${fmtNum(prosp.target)} até ontem`
+          : `${fmtNum(prosp.done)} ${prosp.done === 1 ? 'ação' : 'ações'} hoje`;
   const showRows = list.length > 0 && days.length > 0;
 
   return (

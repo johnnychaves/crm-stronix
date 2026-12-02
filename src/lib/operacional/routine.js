@@ -123,10 +123,14 @@ export function prospectionSummary({ users, interactions, leadsCreated, metaDays
     const row = byUser.get(userOfAuth.get(interactionOwnerAuthUid(it)));
     if (i != null && row) row.perDay[i] += 1;
   });
+  // O alvo conta só os dias fechados, como a meta ao lado: com o dia de hoje
+  // inteiro no alvo, a prospecção parecia despencar toda manhã. As ações de
+  // hoje continuam somando.
+  const closedCount = days.filter((d) => d.state === 'closed').length;
   byUser.forEach((row) => {
     row.on = row.target > 0;
     row.done = row.perDay.reduce((a, b) => a + b, 0);
-    row.targetTotal = row.target * days.length;
+    row.targetTotal = row.target * closedCount;
   });
   return { days, byUser };
 }
