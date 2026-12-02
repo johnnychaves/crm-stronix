@@ -24,6 +24,13 @@ export function parcelasDaCorrecao({ titulos, contratoId, totalAntigoCentavos, t
   }
   const novoAberto = abertas.reduce((s, t) => s + t.valorCentavos, 0) + diferenca;
   if (novoAberto <= 0) return { ...vazio, cancelar: abertas.map(linha), pagoAMaisCentavos: Math.max(0, -novoAberto) };
+  // Menos centavos que parcelas: a divisão daria parcela de 0, que a regra
+  // recusa. A primeira fica com tudo e as outras são canceladas. Ela vai na
+  // gravação mesmo sem mudar de valor, para a frase não dizer "todas canceladas".
+  if (novoAberto < abertas.length) {
+    const [primeira, ...outras] = abertas;
+    return { ...vazio, atualizar: [{ ...linha(primeira), para: novoAberto }], cancelar: outras.map(linha) };
+  }
   const base = Math.floor(novoAberto / abertas.length);
   const resto = novoAberto - base * abertas.length;
   const atualizar = abertas
@@ -45,7 +52,9 @@ export function fraseDaCorrecao(r, { vencimento = null } = {}) {
   if (r.atualizar.length === 1) partes.push(`A parcela em aberto passou para ${reais(r.atualizar[0].para)}.`);
   if (r.atualizar.length > 1) partes.push(`As ${r.atualizar.length} parcelas em aberto passaram a somar ${reais(r.atualizar.reduce((s, x) => s + x.para, 0))}.`);
   if (r.criar && vencimento) partes.push(`Nova parcela de ${reais(r.criar.valorCentavos)} para ${dia(vencimento)}.`);
-  if (r.cancelar.length) partes.push('As parcelas em aberto foram canceladas.');
+  if (r.cancelar.length && !r.atualizar.length) partes.push('As parcelas em aberto foram canceladas.');
+  if (r.cancelar.length === 1 && r.atualizar.length) partes.push('A outra parcela em aberto foi cancelada.');
+  if (r.cancelar.length > 1 && r.atualizar.length) partes.push(`As outras ${r.cancelar.length} parcelas em aberto foram canceladas.`);
   if (r.pagoAMaisCentavos > 0) partes.push(`O cliente pagou ${reais(r.pagoAMaisCentavos)} a mais que o novo total.`);
   return partes.join(' ');
 }

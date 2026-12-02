@@ -62,6 +62,23 @@ describe('parcelasDaCorrecao', () => {
     expect(r.pagoAMaisCentavos).toBe(0);
   });
 
+  it('novo total em aberto menor que o número de parcelas: a primeira fica com tudo e as outras são canceladas', () => {
+    // 3 parcelas de R$ 100 em aberto, o total cai R$ 299,98: sobram 2 centavos, que não dividem em 3.
+    const r = conta([t('t1', 10000), t('t2', 10000), t('t3', 10000)], 30000, 2);
+    expect(r.atualizar.map((x) => [x.id, x.de, x.para])).toEqual([['t1', 10000, 2]]);
+    expect(r.cancelar.map((x) => x.id)).toEqual(['t2', 't3']);
+    expect(r.pagoAMaisCentavos).toBe(0);
+    expect(r.criar).toBe(null);
+    expect(fraseDaCorrecao(r)).toBe('A parcela em aberto passou para R$ 0,02. As outras 2 parcelas em aberto foram canceladas.');
+  });
+
+  it('a primeira fica na gravação mesmo sem mudar de valor, e a frase diz a outra cancelada', () => {
+    const r = conta([t('t1', 1), t('t2', 10000)], 10001, 1);
+    expect(r.atualizar.map((x) => [x.id, x.para])).toEqual([['t1', 1]]);
+    expect(r.cancelar.map((x) => x.id)).toEqual(['t2']);
+    expect(fraseDaCorrecao(r)).toBe('A parcela em aberto passou para R$ 0,01. A outra parcela em aberto foi cancelada.');
+  });
+
   it('ignora a cancelada', () => {
     expect(conta([t('t2', 10000, { status: 'cancelado' }), t('t3', 10000)], 20000, 21000).atualizar.map((x) => [x.id, x.para])).toEqual([['t3', 11000]]);
   });
