@@ -15,6 +15,7 @@
 // pronto para a tela. Nada daqui vai para o log.
 //
 // Spec: docs/superpowers/specs/2026-09-29-agendamento-pelo-stronizap-design.md
+// Mensagem e ligação: docs/superpowers/specs/2026-12-02-agendar-mensagem-e-ligacao-pelo-stronizap-design.md
 import {
   ZAP_LEAD_MESSAGES, NAME_MAX, CHANNEL_MAX, NOTE_MAX, refusal, invalidData, nationalDigits, emailFromActor, teamRole,
   storedName
@@ -34,7 +35,7 @@ import {
 import { buildSchedulePatch, appointmentTaskOwnerFor, taskOwnerText } from '../src/lib/schedulePatch.js';
 import { slotPatchFor } from '../src/lib/slotPatch.js';
 import { contactOf } from '../src/lib/guardian.js';
-import { isMetaParticipant, isProfessor, can, ACTIONS } from '../src/lib/acesso.js';
+import { isMetaParticipant, isProfessor, isSeller, can, ACTIONS } from '../src/lib/acesso.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import {
   FREEPASS_KINDS, FREEPASS_INTERACTION_TYPE, activeFreepassesOf, autoFreepassFor, buildFreepassDoc,
@@ -65,7 +66,7 @@ export const ZAP_SCHEDULE_MESSAGES = Object.freeze({
   actor: 'Não deu para saber quem está agendando.',
   schedule: 'Faltaram os dados do agendamento.',
   leadId: 'Não deu para saber para quem é o agendamento.',
-  type: 'Escolha entre visita e aula experimental.',
+  type: 'Escolha o tipo do agendamento.',
   date: 'Escolha o dia.',
   time: 'Escolha o horário.',
   noteLong: `Anotação longa demais. Use até ${NOTE_MAX} caracteres.`,
@@ -80,7 +81,8 @@ export const ZAP_SCHEDULE_MESSAGES = Object.freeze({
     unit: 'Essa unidade não existe mais no Stronilead. Escolha de novo.',
     modality: 'Essa modalidade não existe mais no Stronilead. Escolha de novo.',
     professorId: 'Esse professor não está mais disponível para essa modalidade. Escolha de novo.',
-    quantity: 'Essa quantidade de aulas não existe mais no Stronilead. Escolha de novo.'
+    quantity: 'Essa quantidade de aulas não existe mais no Stronilead. Escolha de novo.',
+    contactOwnerId: 'Essa pessoa não está mais na equipe. Escolha outra.'
   }),
   pastTime: 'Esse horário já passou. Escolha outro.',
   notTheLead: 'Esse cadastro não é deste número no Stronilead.',
@@ -244,6 +246,7 @@ export function scheduleTargets({ owner = null, wards = [] } = {}) {
       leadId: lead.id,
       name: lead.name ?? null,
       relationship,
+      ownerId: lead.consultantId || null,
       appointment: detail ? { type: detail.type, at: detail.at, outcome: detail.outcome } : null
     };
   };
@@ -263,7 +266,7 @@ export function readScheduleOptionsBody(body) {
 }
 
 // Resposta do schedule-options.
-export function buildScheduleOptions({ member, catalogs, owner = null, wards = [], now = new Date() }) {
+export function buildScheduleOptions({ member, catalogs, owner = null, wards = [], team = [], now = new Date() }) {
   const view = scheduleCatalogView(catalogs);
   return {
     actor: {
@@ -277,9 +280,12 @@ export function buildScheduleOptions({ member, catalogs, owner = null, wards = [
     modalities: view.modalities,
     professors: view.professors,
     trialClassOptions: view.trialClassOptions,
+    // Quem pode ficar com a tarefa de mensagem ou ligação (passo Responsável).
+    team: contactTeamView(team),
     // O que esta versão da ponte aceita além do pedido de sempre. O smoke do
-    // Stronizap confere o byAi antes de a IA começar a gravar.
-    accepts: ['byAi'],
+    // Stronizap confere o byAi antes de a IA começar a gravar, e o balão só
+    // mostra mensagem e ligação com o 'contato'.
+    accepts: ['byAi', 'contato'],
     days: suggestedDays({ now, metaWeekdays: view.metaWeekdays })
   };
 }
@@ -288,7 +294,20 @@ export function buildScheduleOptions({ member, catalogs, owner = null, wards = [
 // Pedido de agendamento e conferências (schedule e appointment-status)
 // ---------------------------------------------------------------------------
 
-export const SCHEDULE_TYPES = Object.freeze(['visita', 'aula_experimental']);
+export const SCHEDULE_TYPES = Object.freeze(['visita', 'aula_experimental', 'mensagem', 'ligacao']);
+
+// Mensagem e ligação são contato: mexem só no próximo contato do lead, como no
+// Agendar da ficha (buildSchedulePatch), sem registro em Aulas e Visitas.
+export const isContactType = (type) => type === 'mensagem' || type === 'ligacao';
+
+// Quem pode ficar com a tarefa de contato: a lista do passo Responsável da
+// ficha (activeUsers, em LeadProfileView.jsx), ativo, com nome e que vende.
+export function contactTeamView(team) {
+  return (team || [])
+    .filter((u) => isDocId(u?.id) && hasText(u.name) && u.active !== false && isSeller(u))
+    .map((u) => ({ id: u.id, name: u.name }))
+    .sort(byName);
+}
 
 // Id de documento do Firestore: texto não vazio, sem barra, que não seja "."
 // nem "..", e que não comece e termine com "__" (o padrão __x__, que o
@@ -329,7 +348,16 @@ export function readScheduleBody(body) {
   // passo do professor.
   if (s.soloTraining != null && typeof s.soloTraining !== 'boolean') return wrong('professorId');
   const isAula = s.type === 'aula_experimental';
-  if (isAula) {
+  const isContact = isContactType(s.type);
+  if (s.contactOwnerId != null && !(isContact && isDocId(s.contactOwnerId))) return wrong('contactOwnerId');
+  if (isContact) {
+    // A IA só agenda aula experimental.
+    if (body.byAi === true) return wrong('byAi');
+    if (hasText(s.unit)) return wrong('unit');
+    if (hasText(s.modality)) return wrong('modality');
+    if (hasText(s.professorId) || s.soloTraining === true) return wrong('professorId');
+    if (s.quantity != null) return wrong('quantity');
+  } else if (isAula) {
     if (hasText(s.unit)) return wrong('unit');
     if (hasText(s.professorId) && s.soloTraining === true) return wrong('professorId');
   } else {
@@ -360,7 +388,8 @@ export function readScheduleBody(body) {
         professorId: isAula ? textOrNull(s.professorId) : null,
         soloTraining: isAula && s.soloTraining === true,
         quantity: isAula ? (s.quantity ?? null) : null,
-        note: note || null
+        note: note || null,
+        ...(isContact ? { contactOwnerId: s.contactOwnerId || null } : {})
       }
     }
   };
@@ -399,6 +428,7 @@ export function checkScheduleCatalog(schedule, catalogs) {
   const view = scheduleCatalogView(catalogs);
   const gone = (field) => refusal(422, 'catalogo_mudou', ZAP_SCHEDULE_MESSAGES.gone[field], { field });
   const pick = (field) => invalidData(field, ZAP_SCHEDULE_MESSAGES.pick[field]);
+  if (isContactType(schedule.type)) return null;
   if (schedule.type === 'visita') {
     if (view.units.length === 0) return schedule.unit ? gone('unit') : null;
     if (!schedule.unit) return pick('unit');
@@ -495,7 +525,9 @@ export function aulaDetailOf(lead, record) {
 
 // Rótulo do tipo, igual ao followUpLabel do ScheduleWizard: é o que vai no
 // texto da interação e em nextFollowUpType.
-const TYPE_LABEL = Object.freeze({ visita: 'Visita', aula_experimental: 'Aula Experimental' });
+const TYPE_LABEL = Object.freeze({
+  visita: 'Visita', aula_experimental: 'Aula Experimental', mensagem: 'Mensagem', ligacao: 'Ligação'
+});
 
 // O texto da interação, no formato do assistente (handleWizardConfirm), que a
 // linha do tempo lê com parseAppointment:
@@ -823,6 +855,85 @@ export function buildScheduleWrites({
 
 // Resposta 409: o cartão do número e o agendamento que já existia. O
 // Stronizap trata como sucesso, porque a gravação é a mesma.
-export function alreadyScheduledBody({ card, appointment }) {
-  return { error: 'ja_agendado', message: ZAP_SCHEDULE_MESSAGES.alreadyScheduled, card, appointment };
+export function alreadyScheduledBody({ card, appointment = null, contact = null }) {
+  return {
+    error: 'ja_agendado', message: ZAP_SCHEDULE_MESSAGES.alreadyScheduled, card,
+    ...(contact ? { contact } : { appointment })
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Mensagem e ligação (o contato). Spec 2026-12-02.
+// ---------------------------------------------------------------------------
+
+// Quem fica com a tarefa: a pessoa escolhida no passo Responsável, quando ela
+// ainda está na lista (contactTeamView) e não é o dono do lead. O dono do lead
+// e o pedido sem escolha dão null, que grava o null explícito do
+// buildSchedulePatch: o contato novo não herda o delegado do anterior. Pessoa
+// que saiu da lista é recusa.
+export function contactOwnerFor({ schedule, team = [], lead }) {
+  const id = schedule.contactOwnerId || null;
+  if (!id || id === (lead?.consultantId || null)) return { owner: null };
+  const owner = contactTeamView(team).find((u) => u.id === id);
+  return owner
+    ? { owner }
+    : { refusal: refusal(422, 'catalogo_mudou', ZAP_SCHEDULE_MESSAGES.gone.contactOwnerId, { field: 'contactOwnerId' }) };
+}
+
+// O contato que o lead tem agora, no formato da resposta: o tipo do pedido, o
+// instante e quem faz (o delegado ou o dono do lead).
+export function contactDetailOf(lead, type) {
+  const at = getSafeDateOrNull(lead?.nextFollowUp);
+  return {
+    leadId: lead?.id ?? null,
+    leadName: lead?.name ?? null,
+    type,
+    at: at ? at.toISOString() : null,
+    ownerName: lead?.nextFollowUpOwnerName || lead?.consultantName || null
+  };
+}
+
+// O mesmo contato já está no lead: mesmo tipo, mesmo instante e o mesmo dono.
+// A anotação segue a regra do hasSameAppointment: em branco não conta como
+// mudança, e escrita e diferente da do lead é edição.
+export function hasSameContact(lead, { type, at, schedule, ownerId = null }) {
+  if (!lead || lead.nextFollowUpType !== TYPE_LABEL[type]) return false;
+  const current = getSafeDateOrNull(lead.nextFollowUp);
+  if (!current || current.getTime() !== at.getTime()) return false;
+  if ((lead.nextFollowUpOwnerId || null) !== ownerId) return false;
+  const note = schedule.note || null;
+  return note === null || note === (lead.nextFollowUpNote || null);
+}
+
+// O que o contato grava: a nota da linha do tempo, no formato do Agendar da
+// ficha ("🔔 Ligação agendada p/ 04/12/2026, 10:00 · tarefa de Ana."), com o
+// volumeKind da Meta Diária de quem agendou, e o patch do lead, que mexe só no
+// próximo contato. Nada em Aulas e Visitas nem no freepass.
+export function buildContactWrites({ lead, actor, schedule, at, owner = null, channelName = null, serverTime, increment }) {
+  const interaction = {
+    leadId: lead.id,
+    leadName: lead.name || null,
+    consultantName: actor.name || null,
+    ...getInteractionSecurityFields(lead, actor),
+    actorId: actor.id || null,
+    actorAuthUid: actor.authUid || null,
+    createdAt: serverTime,
+    text: scheduleInteractionText({ type: schedule.type, at, note: schedule.note, taskOwner: owner }),
+    type: 'note',
+    volumeKind: schedule.type,
+    via: ZAP_VIA,
+    zapChannelName: channelName || null
+  };
+  const leadPatch = {
+    lastInteractionAt: serverTime,
+    interactionsCount: increment,
+    ...buildSchedulePatch({
+      typeLabel: TYPE_LABEL[schedule.type],
+      date: at,
+      note: schedule.note,
+      contactOwnerId: owner?.id || null,
+      contactOwnerName: owner?.name || null
+    })
+  };
+  return { interaction, leadPatch };
 }
