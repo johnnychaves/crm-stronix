@@ -18,6 +18,7 @@ import { BANDEIRAS, cpfFinal, cpfValido, lerReais, maskCpf, maskReais } from '..
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { receberTitulos } from '../lib/financeiro/titulosWrites.js';
 import { cn } from '../lib/utils.js';
@@ -71,7 +72,13 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const toast = useToast();
   // Multa e juros (Financeiro C): a configuração chega pelo contexto. Fora do
   // Provider é null, e o Receber fica como antes.
-  const cfg = configFinanceiro(useGeneralConfig()?.financeiro);
+  const financeiro = useGeneralConfig()?.financeiro;
+  const cfg = configFinanceiro(financeiro);
+  // Com o Stronix 2.0, o App entrega `pronta` e `erro`: sem a configuração lida,
+  // a conta do acréscimo sairia zerada, então o Receber espera.
+  const cfgFalta = !financeiro || !hasModule(appUser?.tenantModules, MODULES.FALTOSOS) ? ''
+    : financeiro.erro ? 'Não deu para ler multa e juros. Recarregue a página.'
+      : financeiro.pronta === false ? 'Carregando multa e juros…' : '';
   const hoje = hojeEmBrasilia(agora || new Date());
   // A ordem de pagamento é daqui, e não do chamador: ordem do título e, no empate, vencimento.
   const lista = useMemo(() => {
@@ -129,7 +136,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const baseParcela = recebidoCentavos > 0 ? recebidoCentavos : somaCentavos;
 
   let falta = '';
-  if (!marcados.length) falta = 'Marque ao menos um título.';
+  if (cfgFalta) falta = cfgFalta;
+  else if (!marcados.length) falta = 'Marque ao menos um título.';
   else if (!forma) falta = 'Escolha a forma de pagamento.';
   else if (cartao && !bandeira) falta = 'Escolha a bandeira do cartão.';
   else if (cartao && terceiro && !tNome.trim()) falta = 'Informe o nome do titular do cartão.';

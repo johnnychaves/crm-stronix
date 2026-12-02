@@ -118,6 +118,38 @@ describe('Receber: multa e juros', () => {
   });
 });
 
+describe('Receber: configuração do Financeiro ainda não lida', () => {
+  const comModulo = (financeiro) => montar(h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia', tenantModules: ['faltosos'] }, titulo: T3, titulos: [T3], contrato: { planName: 'Clube+ Flow' }, agora: AGORA, onClose: vi.fn(), onDone: vi.fn() }), financeiro);
+
+  it('carregando: o Receber fica desligado e o rodapé diz por quê', async () => {
+    await comModulo({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: false, erro: false });
+    await forma('Pix ou depósito');
+    expect(status()).toBe('Carregando multa e juros…');
+    expect(botao('Receber agora').disabled).toBe(true);
+    await clicar(botao('Receber agora'));
+    expect(receberTitulos).not.toHaveBeenCalled();
+  });
+
+  it('com erro de leitura: desligado e pede para recarregar', async () => {
+    await comModulo({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: true, erro: true });
+    await forma('Pix ou depósito');
+    expect(status()).toBe('Não deu para ler multa e juros. Recarregue a página.');
+    expect(botao('Receber agora').disabled).toBe(true);
+  });
+
+  it('sem o módulo, a configuração não lida não trava o Receber', async () => {
+    await receber({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: false, erro: false });
+    await forma('Pix ou depósito');
+    expect(status()).toBe('Pronto para receber.');
+  });
+
+  it('com o módulo e fora do Provider (financeiro null), recebe como hoje', async () => {
+    await comModulo(null);
+    await forma('Pix ou depósito');
+    expect(status()).toBe('Pronto para receber.');
+  });
+});
+
 describe('Ver recebimento: multa, juros e dispensa', () => {
   const pago = (recebimento) => ({ ...T3, status: 'pago', recebimento: { forma: 'Pix', data: '2026-11-30', porNome: 'Bia', valorCentavos: 27390, ...recebimento } });
   const ver = (titulo) => montar(h(VerRecebimentoModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo, titulos: [titulo], contrato: { planName: 'Clube+ Flow' }, onClose: vi.fn(), onDone: vi.fn() }));
