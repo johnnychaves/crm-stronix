@@ -222,6 +222,23 @@ describe('ações da aba Financeiro', () => {
     expect(document.activeElement?.textContent.trim()).toBe('Nova cobrança');
   });
 
+  it('a janela aberta sobrevive à chegada da primeira parcela do cliente', async () => {
+    // Sem parcela, a aba desenha o aviso vazio; o "Lançar e receber" grava a
+    // primeira, a lista chega e a aba passa a desenhar a tabela. A janela não
+    // pode ser montada de novo nessa troca, senão perde o Receber e o que foi digitado.
+    await montar(consultor, []);
+    await clicar(botao('Nova cobrança'));
+    const campo = dialogo().querySelector('input[inputmode="numeric"]');
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setInput.call(campo, '5000'); campo.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => {
+      root.render(h(ToastContext.Provider, { value: toast }, h(FinanceiroTab, { titulos: [aberta], contratos, db: {}, lead, appUser: consultor, agora: AGORA })));
+    });
+    expect(dialogo()).not.toBeNull();
+    expect(campo.isConnected).toBe(true);
+    expect(campo.value).toBe('50,00');
+  });
+
   it('o duplo clique no Desfazer grava uma vez só', async () => {
     await montar(gestor);
     await clicar(botao('Ver recebimento da parcela Entrada'));

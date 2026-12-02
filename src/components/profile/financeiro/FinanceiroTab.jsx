@@ -6,7 +6,7 @@
 // vencida, Ver recebimento na paga e o menu ⋯ na aberta, com Trocar vencimento,
 // Renegociar (só no contrato) e Cancelar parcela, cada um pela permissão do perfil. A conta mora
 // em src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { CalendarClock, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
@@ -224,8 +224,11 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
       </button>
     </div>
   );
+  // A key mantém a janela aberta quando a aba passa do aviso vazio para a tabela
+  // (a primeira parcela chegando): sem ela, a janela era montada de novo e o
+  // "Lançar e receber" perdia o Receber.
   const janelas = (
-    <>
+    <Fragment key="janelas">
       {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
       {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulo={comNomeNaTela(aberto)} titulos={titulos} />}
       {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} titulo={comNomeNaTela(aberto)} />}
@@ -234,7 +237,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
         <RenegociarModal {...base} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
       )}
       {acao?.tipo === 'nova' && <NovaCobrancaModal {...base} contratos={contratos} agora={agora} />}
-    </>
+    </Fragment>
   );
 
   if (titulos.length === 0) {
