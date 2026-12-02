@@ -72,7 +72,7 @@ const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
 const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
-const { JUROS_TETO_VEZES, LIMITES } = await import('../financeiro/config.js');
+const { JUROS_TETO_VEZES, LIMITES, TAXA_MAX } = await import('../financeiro/config.js');
 
 // O "hoje" padrão do receber (a data do recebimento não passa dele e o
 // vencimento do restante não fica antes dele).
@@ -274,6 +274,21 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
       'request.resource.data.recebimento.taxaCentavos is int',
       'request.resource.data.recebimento.taxaCentavos >= 0',
     ]) expect(corpo, trecho).toContain(trecho);
+  });
+
+  it('a regra põe teto na taxa, o que o título recebeu, e o app cabe nele', async () => {
+    const corpo = funcao('tituloRecebido');
+    expect(corpo).toContain('request.resource.data.recebimento.taxaCentavos <= request.resource.data.recebimento.valorCentavos + request.resource.data.recebimento.multaCentavos + request.resource.data.recebimento.jurosCentavos');
+    // O app cabe no teto com a maior taxa da tela (TAXA_MAX), com multa e juros.
+    m.store.set(T('t1'), { ...entrada });
+    await receberTitulo({
+      db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: { ...pix(24900 + 498 + 249), data: '2026-10-05' },
+      config: { multaPercent: 2, jurosMesPercent: 1, taxas: { Pix: TAXA_MAX } }, agora: new Date(Date.UTC(2026, 9, 5, 15)),
+    });
+    const r2 = atualizacoes()[0].data.recebimento;
+    expect(r2.multaCentavos + r2.jurosCentavos).toBeGreaterThan(0);
+    expect(r2.taxaCentavos).toBeGreaterThan(0);
+    expect(r2.taxaCentavos).toBeLessThanOrEqual(r2.valorCentavos + r2.multaCentavos + r2.jurosCentavos);
   });
 
   it('a regra põe teto na multa e nos juros, sobre o valor original da parcela, e o app cabe nele', async () => {

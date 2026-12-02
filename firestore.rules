@@ -738,7 +738,9 @@ service cloud.firestore {
           // ser publicados em qualquer ordem; o app sempre a grava.
           && (!('taxaCentavos' in request.resource.data.recebimento)
             || (request.resource.data.recebimento.taxaCentavos is int
-              && request.resource.data.recebimento.taxaCentavos >= 0))
+              && request.resource.data.recebimento.taxaCentavos >= 0
+              // Teto: não passa do que o título recebeu (parcela, multa e juros).
+              && request.resource.data.recebimento.taxaCentavos <= request.resource.data.recebimento.valorCentavos + request.resource.data.recebimento.multaCentavos + request.resource.data.recebimento.jurosCentavos))
           && (request.resource.data.recebimento.acrescimoDispensado == null
             || (request.resource.data.recebimento.acrescimoDispensado.keys().hasOnly(['motivo', 'multaCentavos', 'jurosCentavos'])
               && request.resource.data.recebimento.acrescimoDispensado.keys().hasAll(['motivo', 'multaCentavos', 'jurosCentavos'])
