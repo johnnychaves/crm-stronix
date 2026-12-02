@@ -20,7 +20,9 @@ export function taxaDoRecebimento({ forma, vezesCartao, config }) {
   return 0;
 }
 
-export const taxaCentavosDe = (totalCentavos, pct) => Math.round(((Number(totalCentavos) || 0) * (Number(pct) || 0)) / 100);
+// Conta inteira (a % tem no máximo duas casas): o float de 3000 × 1,15 / 100
+// dá 34,499… e arredondaria o meio centavo para baixo.
+export const taxaCentavosDe = (totalCentavos, pct) => Math.round(((Number(totalCentavos) || 0) * Math.round((Number(pct) || 0) * 100)) / 10000);
 
 // Uma linha da distribuição (distribuirComAcrescimo): o que o título recebeu.
 export const taxaDaLinha = (l, pct) => taxaCentavosDe((Number(l?.pagoCentavos) || 0) + (Number(l?.multaCentavos) || 0) + (Number(l?.jurosCentavos) || 0), pct);

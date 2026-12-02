@@ -47,6 +47,11 @@ describe('a taxa em centavos', () => {
     expect(taxaCentavosDe(100, 0.5)).toBe(1);
   });
 
+  it('o meio centavo sobe, em conta inteira (o float de 3000 × 1,15 dá 34,499…)', () => {
+    expect(taxaCentavosDe(3000, 1.15)).toBe(35);
+    expect(taxaCentavosDe(1500, 4.1)).toBe(62);
+  });
+
   it('a linha paga a taxa sobre a parcela, a multa e os juros', () => {
     expect(taxaDaLinha({ pagoCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 }, 3.2)).toBe(428);
     expect(taxaDaLinha({ pagoCentavos: 24900 }, 1)).toBe(249);
