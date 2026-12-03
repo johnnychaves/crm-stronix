@@ -178,6 +178,9 @@ export const COMPROVANTES_PATH = 'stronix_comprovantes';
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
 // Stronix 2.0. Um documento por mês, com o id AAAA-MM.
 export const METAS_PATH = 'stronix_metas';
+// Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
+// Um documento por grade.
+export const GRADES_PATH = 'stronix_grades';
 // Os níveis de meta da academia (spec 2026-11-29-niveis-de-meta) moram em
 // stronix_config/metas, na regra geral de stronix_config.
 export const CONFIG_METAS_ID = 'metas';
