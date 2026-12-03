@@ -160,6 +160,8 @@ export const SCREENS = Object.freeze({
   financeiro: tela(['financeiro'], 'Financeiro', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_FINANCEIRO, subs: FINANCEIRO_SUBS, subPadrao: 'cobrar' }),
   dailyGoal: tela(['meta-diaria'], 'Meta diária'),
   rotinas: tela(['rotinas'], 'Rotinas', { perm: ACTIONS.ROTINAS_MONTAR, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
+  // A grade de horários (spec 2026-12-03-agendas), só com o Stronix 2.0.
+  gradeHorarios: tela(['grade-de-horarios'], 'Grade de horários', { modulo: MODULES.FALTOSOS, perm: ACTIONS.AGENDA_GRADE }),
   // As telas de Professores só existem com o módulo da STRONIX (modulo, lido
   // no canAccess). O perfil não tem a trava de gestor porque o professor abre
   // o dele: quem não é professor precisa ser gestor (canAccess).

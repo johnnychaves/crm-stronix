@@ -137,6 +137,7 @@ describe('tabelas', () => {
       RELATORIOS_EXPORTAR: 'relatorios.exportar',
       CARREIRA_EQUIPE: 'carreira.equipe',
       FALTOSOS_IMPORTAR: 'faltosos.importar',
+      AGENDA_GRADE: 'agenda.grade',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',
@@ -169,7 +170,7 @@ const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.e
   'freepass.lancar', 'indicacao.cadastrar', 'clientes.exportar', 'relatorios.exportar'];
 // O que era isGestor e virou permissão: o consultor de fábrica não tem.
 const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'freepass.repetir',
-  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar',
+  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar', 'agenda.grade',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
 describe('can, sem perfil gravado: igual ao código de antes', () => {
