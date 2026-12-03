@@ -12,6 +12,8 @@ import {
   DIAS_DA_SEMANA, NOME_MAX, PRAZOS_PADRAO, gradeDoRascunho, ordenarHorarios, problemaDaGrade, problemaDeVagasComFixos, resumoDaGrade,
 } from '../../lib/agenda/grades.js';
 import { excluirGrade, salvarGrade } from '../../lib/agenda/gradesWrites.js';
+import { aulasGravadasDaGrade } from '../../lib/agenda/aulasGravadas.js';
+import { problemaDeVagasComAulas } from '../../lib/agenda/semana.js';
 import { conflitoDeProfessor, estiloDaModalidade, previaDaEdicao } from '../../lib/agenda/quadro.js';
 import { professorNameById, professorsForModality } from '../../lib/professores.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -118,6 +120,18 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     ocupada.current = true;
     setSalvando(true);
     try {
+      // A aula futura gravada segue as vagas da grade: não baixa abaixo dos já marcados.
+      if (dd.id) {
+        const pa = problemaDeVagasComAulas({ grade: dd, aulas: await aulasGravadasDaGrade({ db, gradeId: dd.id }), fixos, agora: new Date() });
+        if (pa) {
+          ocupada.current = false;
+          if (!montada.current) return;
+          setSalvando(false);
+          setProblema(pa);
+          if (pa.horarioId) escolher(pa.horarioId);
+          return;
+        }
+      }
       await salvarGrade({ db, id: dd.id, payload: gradeDoRascunho(dd, { professores }), grades, appUser });
       toast.success('Grade salva.');
       if (montada.current) onClose();
