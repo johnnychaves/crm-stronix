@@ -10,7 +10,9 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], falha: false }));
+const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], falha: false }));
+const grava = vi.hoisted(() => ({ marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn() }));
+vi.mock('../agenda/agendaWrites.js', () => grava);
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -18,6 +20,10 @@ vi.mock('firebase/firestore', async (original) => {
     collection: (_db, ...p) => ({ tipo: 'col', caminho: p.join('/') }),
     query: (col) => col,
     where: () => null,
+    getDocs: async (ref) => {
+      const lista = ref.caminho.endsWith('stronix_leads') ? fs.leads : fs.aulas;
+      return { docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) };
+    },
     onSnapshot: (ref, ok, erro) => {
       if (fs.falha) { erro(new Error('negado')); return () => {}; }
       const lista = ref.caminho.endsWith('stronix_grades') ? fs.grades
@@ -61,7 +67,7 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ appUser = GESTOR, entrada = '/acad/agenda' } = {}) {
+async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = [], planos = [] } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
@@ -70,7 +76,7 @@ async function montar({ appUser = GESTOR, entrada = '/acad/agenda' } = {}) {
       h(Espiao),
       h(AgendaView, {
         db: {}, appUser, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: PROFS,
-        contratos: [], planos: [], listenersActive: true,
+        contratos, planos, listenersActive: true,
       }))));
   });
 }
@@ -80,7 +86,9 @@ beforeEach(() => {
   fs.grades = [GRADE];
   fs.aulas = AULAS;
   fs.fixos = [{ id: 'g1_h1', gradeId: 'g1', horarioId: 'h1', alunos: [{ leadId: 'l1', nome: 'Ana Souza', desde: '2026-12-01' }] }];
+  fs.leads = [];
   fs.falha = false;
+  Object.values(grava).forEach((f) => { f.mockReset(); f.mockResolvedValue(undefined); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(async () => {
@@ -228,5 +236,173 @@ describe('Agenda da semana', () => {
   it('com o filtro sem aula, o quadro vazio não mostra a legenda', async () => {
     await montar({ entrada: '/acad/agenda?prof=p2' });
     expect(document.body.textContent).not.toContain('Cada bloco é uma aula');
+  });
+});
+
+describe('Gaveta da aula', () => {
+  const contrato = (leadId, agendaRegra = { m1: { aulasSemana: 3 } }) => ({
+    id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra,
+    startsAt: new Date('2026-11-01T12:00:00Z'), endsAt: new Date('2027-05-01T12:00:00Z'),
+  });
+  const CONTRATOS = [contrato('l9'), contrato('l8'), contrato('l7', {}), contrato('l2')];
+  const orfa = (dia) => ({
+    id: `g1_${dia}_0900`, gradeId: 'g1', horarioId: 'hx', modalidadeId: 'm1', dia, inicio: '09:00', vagas: 4, status: 'aberta',
+    reservas: [reserva('l8', 'Cauã Ferraz')],
+  });
+  beforeEach(() => {
+    fs.leads = [
+      { id: 'l9', name: 'Carla Bento', lifecycleStage: 'cliente' },
+      { id: 'l8', name: 'Cauã Ferraz', lifecycleStage: 'cliente' },
+      { id: 'l7', name: 'Carolina Dias', lifecycleStage: 'cliente' },
+      { id: 'l6', name: 'Caetano Lead', lifecycleStage: 'lead' },
+    ];
+    fs.aulas = [...AULAS, orfa('2026-12-09'), orfa('2026-12-11'), orfa('2026-12-12')];
+  });
+
+  const botao = (texto) => [...gaveta().querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+  const status = () => gaveta().querySelector('footer [role="status"]').textContent;
+  const esperar = (ms) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
+  async function digitar(el, valor) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, valor);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  async function abrirMarcar(opcoes = {}) {
+    await montar({ contratos: CONTRATOS, ...opcoes });
+    await clicar(bloco('18:00'));
+    await clicar(botao('Marcar aluno'));
+    await digitar(gaveta().querySelector('input#agenda-busca-aluno'), 'Ca');
+    await esperar(300);
+  }
+  const resultado = (nome) => [...gaveta().querySelectorAll('ul[aria-label="Resultados"] li')].find((li) => li.textContent.includes(nome));
+
+  it('mostra os assentos, a origem de cada marcado e os cancelados', async () => {
+    fs.aulas = [{ ...AULAS[0], reservas: [...AULAS[0].reservas, { ...reserva('l7', 'Carolina Dias'), status: 'cancelada', canceladaNoPrazo: false, canceladaEm: '2026-12-08T12:12:00Z' }] }, AULAS[1]];
+    await montar({ contratos: CONTRATOS });
+    await clicar(bloco('18:00'));
+    expect(gaveta().textContent).toContain('3de 4 vagas');
+    const cancelados = gaveta().querySelector('section[aria-label="Cancelados"]');
+    expect(cancelados.textContent).toContain('Carolina Dias');
+    expect(cancelados.textContent).toContain('Cancelou em 08/12 às 09:12, fora do prazo.');
+    expect(status()).toContain('1 vaga livre.');
+  });
+
+  it('a busca só mostra clientes, com a conta da semana, e marcar grava a reserva', async () => {
+    await abrirMarcar();
+    expect(resultado('Caetano')).toBeUndefined();
+    expect(resultado('Carla Bento').textContent).toContain('0 de 3 nesta semana');
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    await clicar(botao('Marcar Carla'));
+    expect(grava.marcarAluno).toHaveBeenCalledTimes(1);
+    const arg = grava.marcarAluno.mock.calls[0][0];
+    expect(arg.aluno).toEqual({ leadId: 'l9', nome: 'Carla Bento' });
+    expect(arg.contractId).toBe('c-l9');
+    expect(arg.aula.chave).toBe('g1_2026-12-08_1800');
+    expect(status()).toBe('Aula marcada para Carla.');
+  });
+
+  it('o aluno com 3 de 3 e o contrato sem a modalidade aparecem sem botão', async () => {
+    await abrirMarcar();
+    expect(resultado('Cauã Ferraz').textContent).toContain('Já fez 3 de 3 nesta semana');
+    expect(resultado('Cauã Ferraz').querySelector('button')).toBeNull();
+    expect(resultado('Carolina Dias').textContent).toContain('O contrato não tem Pilates');
+    expect(resultado('Carolina Dias').querySelector('button')).toBeNull();
+  });
+
+  it('depois do fechamento do check-in mostra o aviso e o botão continua', async () => {
+    fs.grades = [{ ...GRADE, prazos: { checkinAbreDias: 3, checkinFechaMin: 600, cancelaAteMin: 10 } }];
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    expect(gaveta().textContent).toContain('O check-in desta aula fechou às 08:00.');
+    const marcar = botao('Marcar Carla');
+    expect(marcar.getAttribute('aria-disabled')).toBeNull();
+    await clicar(marcar);
+    expect(grava.marcarAluno).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Toda terça" chama o porFixo com o desde no dia da aula e as aulas gravadas do horário', async () => {
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça às 18:00'));
+    await clicar(fixo);
+    await clicar(botao('Marcar Carla'));
+    expect(grava.porFixo).toHaveBeenCalledTimes(1);
+    const arg = grava.porFixo.mock.calls[0][0];
+    expect(arg.desde).toBe('2026-12-08');
+    expect(arg.horario.id).toBe('h1');
+    expect(arg.aulasGravadas).toEqual(['g1_2026-12-08_1800']);
+    expect(arg.modalidadeNome).toBe('Pilates');
+    expect(grava.marcarAluno).not.toHaveBeenCalled();
+  });
+
+  it('com a aula seguinte lotada, oferece a data seguinte para o horário fixo', async () => {
+    grava.porFixo.mockRejectedValueOnce(Object.assign(new Error('AULA_LOTADA'), { code: 'AULA_LOTADA', dia: '2026-12-08', proximoDia: '2026-12-15' }));
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    await clicar([...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça')));
+    await clicar(botao('Marcar Carla'));
+    expect(status()).toBe('A aula de 08/12 já está lotada. Comece o horário fixo em 15/12.');
+    expect(gaveta().textContent).toContain('Vira horário fixo a partir de 15/12');
+    await clicar(botao('Marcar Carla'));
+    expect(grava.porFixo.mock.calls[1][0].desde).toBe('2026-12-15');
+  });
+
+  it('sem agenda.fixo, o "Toda terça" fica desligado com o motivo', async () => {
+    const consultor = { id: 'u-c', tenantId: 'acad', role: 'consultant', tenantModules: ['faltosos'], acesso: { permissoes: ['tela.agenda', 'agenda.marcar'] } };
+    await abrirMarcar({ appUser: consultor });
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça'));
+    expect(fixo.disabled).toBe(true);
+    expect(fixo.textContent).toContain('Seu acesso não põe horário fixo.');
+  });
+
+  it('cancelar fora do prazo confirma no item e grava noPrazo false', async () => {
+    fs.grades = [{ ...GRADE, prazos: { checkinAbreDias: 3, checkinFechaMin: 5, cancelaAteMin: 600 } }];
+    await montar({ contratos: CONTRATOS });
+    await clicar(bloco('18:00'));
+    const linha = [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes('Bia Lima'));
+    await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar'));
+    expect(linha.textContent).toContain('Cancelar a aula de Bia?');
+    expect(linha.textContent).toContain('Fora do prazo de cancelamento (até 08:00).');
+    await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula'));
+    expect(grava.cancelarReserva).toHaveBeenCalledTimes(1);
+    expect(grava.cancelarReserva.mock.calls[0][0]).toMatchObject({ leadId: 'l2', noPrazo: false });
+    expect(status()).toBe('Aula de Bia cancelada.');
+  });
+
+  it('o erro LOTADA vira frase no status', async () => {
+    grava.marcarAluno.mockRejectedValueOnce(Object.assign(new Error('LOTADA'), { code: 'LOTADA' }));
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    await clicar(botao('Marcar Carla'));
+    expect(status()).toBe('A aula lotou enquanto a gaveta estava aberta.');
+  });
+
+  it('o erro sem código não mostra a mensagem crua', async () => {
+    grava.marcarAluno.mockRejectedValueOnce(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }));
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    await clicar(botao('Marcar Carla'));
+    expect(status()).toBe('Não deu para gravar. Tente de novo.');
+  });
+
+  it('sem agenda.marcar não há botão de ação', async () => {
+    const consultor = { id: 'u-c', tenantId: 'acad', role: 'consultant', tenantModules: ['faltosos'], acesso: { permissoes: ['tela.agenda'] } };
+    await montar({ appUser: consultor, contratos: CONTRATOS });
+    await clicar(bloco('18:00'));
+    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(botao('Cancelar')).toBeUndefined();
+  });
+
+  it('a aula que passou mostra só as listas', async () => {
+    fs.grades = [{ ...GRADE, horarios: [...GRADE.horarios, { id: 'h3', diaSemana: 1, inicio: '06:00', duracaoMin: 50, vagas: 4 }] }];
+    fs.aulas = [...AULAS, { id: 'g1_2026-12-07_0600', gradeId: 'g1', horarioId: 'h3', dia: '2026-12-07', inicio: '06:00', vagas: 4, status: 'aberta', reservas: [reserva('l9', 'Carla Bento')] }];
+    await montar({ contratos: CONTRATOS });
+    await clicar(bloco('06:00'));
+    expect(gaveta().textContent).toContain('As aulas que passaram ganham a presença numa próxima versão.');
+    expect(gaveta().textContent).toContain('Carla Bento');
+    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(botao('Cancelar')).toBeUndefined();
   });
 });

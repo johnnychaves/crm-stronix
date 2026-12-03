@@ -233,13 +233,14 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
       )}
 
       {aberta && (
-        // A Tarefa 9 completa a gaveta (marcar, cancelar e horário fixo).
         <AulaGaveta
           key={aberta.chave}
           db={db}
           appUser={appUser}
+          agora={agora}
           aula={aberta}
           grade={grades.find((g) => g.id === aberta.gradeId) ?? null}
+          grades={grades}
           aulas={todas}
           fixos={fixos}
           contratos={contratos}
