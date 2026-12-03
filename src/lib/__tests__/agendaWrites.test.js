@@ -34,6 +34,7 @@ vi.mock('firebase/firestore', () => ({
 const { marcarAluno, cancelarReserva, porFixo, tirarFixo } = await import('../agenda/agendaWrites.js');
 const { CHAVES_AULA, CHAVES_AULA_OBRIGATORIAS, CHAVES_FIXOS } = await import('../agenda/chavesDaAgenda.js');
 const { AGENDA_FIXO_TYPE } = await import('../leads.js');
+const { aulasDaSemana } = await import('../agenda/semana.js');
 
 const AULAS = 'artifacts/acad/public/data/stronix_agenda_aulas';
 const FIXOS = 'artifacts/acad/public/data/stronix_agenda_fixos';
@@ -192,6 +193,86 @@ describe('tirarFixo', () => {
   it('sem o aluno recusa NAO_FIXO', async () => {
     m.store.set(`${LEADS}/l1`, { name: 'Bia' });
     await expect(tirarFixo({ db: {}, appUser, grade, horario, leadId: 'l1' })).rejects.toMatchObject({ code: 'NAO_FIXO' });
+    expect(m.writes).toEqual([]);
+  });
+});
+
+describe('correções da revisão', () => {
+  const chave = `g1_${QUI}_1800`;
+  const fixaF1 = () => m.store.set(`${FIXOS}/g1_h1`, fixoDoc([{ leadId: 'f1', nome: 'Fixa', desde: '2026-12-01', porUid: 'u0' }]));
+
+  it('remarcar quem cancelou a fixa reativa a fixa, e cancelar de novo não traz o aluno de volta na leitura', async () => {
+    fixaF1();
+    await cancelarReserva({ db: {}, appUser, aula: aulaDe(QUI), grade, leadId: 'f1', noPrazo: true });
+    await marcarAluno({ db: {}, appUser, aula: aulaDe(QUI), grade, aluno: { leadId: 'f1', nome: 'Fixa' }, contractId: 'k1' });
+    let d = m.store.get(`${AULAS}/${chave}`);
+    expect(d.reservas).toEqual([{ leadId: 'f1', nome: 'Fixa', contractId: null, origem: 'fixo', status: 'marcada' }]);
+    expect(d.ocupadas).toBe(1);
+
+    await cancelarReserva({ db: {}, appUser, aula: aulaDe(QUI), grade, leadId: 'f1', noPrazo: true });
+    d = m.store.get(`${AULAS}/${chave}`);
+    expect(d.reservas.map((r) => `${r.leadId}:${r.origem}:${r.status}`)).toEqual(['f1:fixo:cancelada']);
+    expect(d.ocupadas).toBe(0);
+    const aula = aulasDaSemana({ grades: [grade], fixos: [m.store.get(`${FIXOS}/g1_h1`)], docs: [d], segunda: '2026-12-07' })
+      .find((a) => a.chave === chave);
+    expect(aula.reservas.some((r) => r.leadId === 'f1' && r.status === 'marcada')).toBe(false);
+    expect(aula.ocupadas).toBe(0);
+  });
+
+  it('quem deixou de ser fixo e tinha a fixa cancelada volta como check-in, com a fixa de histórico', async () => {
+    m.store.set(`${AULAS}/${chave}`, { ...aulaDe(QUI), reservas: [{ leadId: 'l1', nome: 'Bia', contractId: null, origem: 'fixo', status: 'cancelada', canceladaNoPrazo: true }], fila: [] });
+    await marcarAluno({ db: {}, appUser, aula: aulaDe(QUI), grade, aluno: { leadId: 'l1', nome: 'Bia' }, contractId: 'k1' });
+    expect(m.store.get(`${AULAS}/${chave}`).reservas.map((r) => `${r.origem}:${r.status}`)).toEqual(['fixo:cancelada', 'checkin:marcada']);
+  });
+
+  it('sem grade, a gravação não concilia com os fixos', async () => {
+    fixaF1();
+    await marcarAluno({ db: {}, appUser, aula: aulaDe(QUI), grade: null, aluno: { leadId: 'l1', nome: 'Bia' } });
+    expect(m.store.get(`${AULAS}/${chave}`).reservas.map((r) => r.leadId)).toEqual(['l1']);
+  });
+
+  it('o horário que mudou de 07:00 para 08:00 com o mesmo id não concilia a aula antiga das 07:00', async () => {
+    fixaF1();
+    const g = { ...grade, horarios: [{ ...horario, inicio: '08:00' }] };
+    const antiga = aulaDe(QUI, { chave: `g1_${QUI}_0700`, inicio: '07:00' });
+    await marcarAluno({ db: {}, appUser, aula: antiga, grade: g, aluno: { leadId: 'l1', nome: 'Bia' } });
+    expect(m.store.get(`${AULAS}/g1_${QUI}_0700`).reservas.map((r) => r.leadId)).toEqual(['l1']);
+  });
+
+  it('a aula fechada recusa AULA_FECHADA ao marcar e ao cancelar', async () => {
+    m.store.set(`${AULAS}/${chave}`, { ...aulaDe(QUI), status: 'cancelada', reservas: [reservaMarcada('l2')], fila: [] });
+    await expect(marcarAluno({ db: {}, appUser, aula: aulaDe(QUI), grade, aluno: { leadId: 'l1', nome: 'Bia' } }))
+      .rejects.toMatchObject({ code: 'AULA_FECHADA' });
+    await expect(cancelarReserva({ db: {}, appUser, aula: aulaDe(QUI), grade, leadId: 'l2', noPrazo: true }))
+      .rejects.toMatchObject({ code: 'AULA_FECHADA' });
+    expect(m.writes).toEqual([]);
+  });
+
+  it('a aula fechada fica fora da conferência de lotação do porFixo', async () => {
+    m.store.set(`${LEADS}/l1`, { name: 'Bia' });
+    m.store.set(`${AULAS}/${chave}`, { ...aulaDe(QUI), status: 'cancelada', reservas: Array.from({ length: 8 }, (_, i) => reservaMarcada(`a${i}`)), fila: [] });
+    await porFixo({ db: {}, appUser, grade, horario, aluno: { leadId: 'l1', nome: 'Bia' }, desde: QUI, aulasGravadas: [chave] });
+    expect(m.writes.map((w) => w.path)).toEqual([`${FIXOS}/g1_h1`, `${INTER}/novo1`]);
+  });
+
+  it('cancelar numa aula que segue acima das vagas recusa ACIMA_DAS_VAGAS sem gravar', async () => {
+    m.store.set(`${AULAS}/${chave}`, { ...aulaDe(QUI), vagas: 2, reservas: ['a', 'b', 'c', 'd'].map(reservaMarcada), fila: [] });
+    await expect(cancelarReserva({ db: {}, appUser, aula: aulaDe(QUI), grade, leadId: 'a', noPrazo: true }))
+      .rejects.toMatchObject({ code: 'ACIMA_DAS_VAGAS' });
+    expect(m.writes).toEqual([]);
+  });
+
+  it('usa o agora recebido na marcação e no cancelamento', async () => {
+    const agora = new Date('2026-12-10T12:00:00Z');
+    await marcarAluno({ db: {}, appUser, aula: aulaDe(QUI), grade, aluno: { leadId: 'l1', nome: 'Bia' }, agora });
+    expect(m.store.get(`${AULAS}/${chave}`).reservas[0].marcadaEm).toBe('2026-12-10T12:00:00.000Z');
+    await cancelarReserva({ db: {}, appUser, aula: aulaDe(QUI), grade, leadId: 'l1', noPrazo: true, agora });
+    expect(m.store.get(`${AULAS}/${chave}`).reservas[0].canceladaEm).toBe('2026-12-10T12:00:00.000Z');
+  });
+
+  it('porFixo recusa DESDE_INVALIDO sem ler nem gravar', async () => {
+    await expect(porFixo({ db: {}, appUser, grade, horario, aluno: { leadId: 'l1', nome: 'Bia' }, desde: '10/12' }))
+      .rejects.toMatchObject({ code: 'DESDE_INVALIDO' });
     expect(m.writes).toEqual([]);
   });
 });

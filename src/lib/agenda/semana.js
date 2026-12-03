@@ -34,6 +34,15 @@ export const instanteDaAula = (dia, inicio) => instanteDeBrasilia(dia, inicio);
 
 export const ehFixoNoDia = (aluno, dia) => diaValido(aluno?.desde) && aluno.desde <= dia;
 
+// O horário da grade ativa que dá esta aula (mesmo dia da semana e mesma chave),
+// ou null. Sem ele a aula é órfã e não se concilia com os fixos: é a regra da
+// tela e da gravação (agendaWrites.js).
+export function horarioDaAula(grade, dia, chave) {
+  if (!grade || grade.ativo === false) return null;
+  const ds = diaSemanaDe(dia);
+  return lista(grade.horarios).find((h) => Number(h?.diaSemana) === ds && chaveDaAula(grade.id, dia, h.inicio) === chave) ?? null;
+}
+
 export const ocupadasDe = (reservas) => lista(reservas).filter((r) => OCUPA.has(r?.status)).length;
 
 // O documento de fixos é a fonte do horário fixo (decisão 3 do plano): entra quem
@@ -116,8 +125,9 @@ export function aulasDaSemana({ grades, fixos, docs, segunda } = {}) {
   // Sobraram as gravadas sem aula na grade de hoje.
   for (const [chave, doc] of docsPor) {
     const g = gradesPor.get(doc.gradeId);
+    const h = horarioDaAula(g, doc.dia, chave);
     const base = { gradeId: doc.gradeId, horarioId: doc.horarioId, gradeName: g?.name, prazos: g?.prazos };
-    aulas.push(montarAula({ chave, dia: doc.dia, base, doc, conciliar: false }));
+    aulas.push(montarAula({ chave, dia: doc.dia, base, doc, fixosDoc: h && fixosPor.get(`${g.id}_${h.id}`), conciliar: Boolean(h) }));
   }
 
   return aulas.sort((a, b) => a.dia.localeCompare(b.dia) || String(a.inicio).localeCompare(String(b.inicio)));

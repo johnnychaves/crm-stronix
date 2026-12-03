@@ -14,7 +14,7 @@ const fusoDaMaquina = vi.hoisted(() => {
 
 import {
   segundaDe, diasDaSemana, chaveDaAula, instanteDaAula, ehFixoNoDia,
-  ocupadasDe, conciliarFixos, aulasDaSemana,
+  ocupadasDe, conciliarFixos, aulasDaSemana, horarioDaAula,
 } from '../agenda/semana.js';
 
 afterAll(() => {
@@ -231,5 +231,31 @@ describe('aulasDaSemana', () => {
     const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA });
     expect(terca).toMatchObject({ gradeId: 'g1', horarioId: 'h1', vagas: 7, gravada: true });
     expect(terca.reservas.map((r) => r.leadId)).toEqual(['a']);
+  });
+});
+
+describe('horarioDaAula', () => {
+  it('acha o horário da grade ativa pelo dia da semana e pela chave', () => {
+    expect(horarioDaAula(grade(), '2026-12-08', 'g1_2026-12-08_1800')).toMatchObject({ id: 'h1' });
+    expect(horarioDaAula(grade(), '2026-12-10', 'g1_2026-12-10_0730')).toMatchObject({ id: 'h2' });
+  });
+
+  it('sem grade, com a grade desligada ou com outro dia da semana, devolve null', () => {
+    expect(horarioDaAula(null, '2026-12-08', 'g1_2026-12-08_1800')).toBeNull();
+    expect(horarioDaAula(grade({ ativo: false }), '2026-12-08', 'g1_2026-12-08_1800')).toBeNull();
+    expect(horarioDaAula(grade(), '2026-12-09', 'g1_2026-12-09_1800')).toBeNull();
+  });
+
+  it('o horário que mudou de 07:00 para 08:00 com o mesmo id não acha a aula antiga das 07:00', () => {
+    const g = grade({ horarios: [{ id: 'h1', diaSemana: 2, inicio: '08:00', vagas: 5 }] });
+    expect(horarioDaAula(g, '2026-12-08', 'g1_2026-12-08_0700')).toBeNull();
+    expect(horarioDaAula(g, '2026-12-08', 'g1_2026-12-08_0800')).toMatchObject({ id: 'h1' });
+  });
+
+  it('a aula gravada de grade apagada não concilia com os fixos que sobraram', () => {
+    const reservas = [reserva('x', 'avulsa', 'marcada')];
+    const doc = { id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', dia: '2026-12-08', inicio: '18:00', vagas: 5, status: 'aberta', reservas };
+    const [aula] = aulasDaSemana({ grades: [], fixos: [fixos([fixo('a', '2026-12-01')])], docs: [doc], segunda: SEGUNDA });
+    expect(aula.reservas).toEqual(reservas);
   });
 });

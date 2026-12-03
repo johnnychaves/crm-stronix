@@ -6,10 +6,10 @@
 import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, AGENDA_AULAS_PATH, AGENDA_FIXOS_PATH, INTERACTIONS_PATH, LEADS_PATH } from '../firebase.js';
 import { AGENDA_FIXO_TYPE, getInteractionSecurityFields } from '../leads.js';
-import { ddmm, somarDias } from '../faltosos/dias.js';
+import { ddmm, diaValido, somarDias } from '../faltosos/dias.js';
 import { DIAS_DA_SEMANA } from './grades.js';
 import { CHAVES_AULA, CHAVES_FIXOS } from './chavesDaAgenda.js';
-import { conciliarFixos, ocupadasDe } from './semana.js';
+import { conciliarFixos, ehFixoNoDia, horarioDaAula, ocupadasDe } from './semana.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const ref = (db, path, id) => doc(db, 'artifacts', appId, 'public', 'data', path, id);
@@ -24,13 +24,17 @@ function erro(code, extra = {}) {
 const pegar = (obj, chaves) => Object.fromEntries(chaves.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
 // Lê a aula e os fixos do horário e devolve o documento montado e conciliado.
+// Concilia só quando a aula ainda é de um horário da grade ativa (horarioDaAula),
+// a mesma regra da tela: a aula órfã fica com o que está gravado.
 async function lerAula(tx, db, aula, grade) {
   const aulaRef = ref(db, AGENDA_AULAS_PATH, aula.chave);
+  const horario = horarioDaAula(grade, aula.dia, aula.chave);
   const [aSnap, fSnap] = await Promise.all([
     tx.get(aulaRef),
-    tx.get(ref(db, AGENDA_FIXOS_PATH, fixosId(aula.gradeId, aula.horarioId))),
+    horario ? tx.get(ref(db, AGENDA_FIXOS_PATH, fixosId(grade.id, horario.id))) : null,
   ]);
   const gravado = aSnap.exists() ? aSnap.data() : {};
+  if ((gravado.status ?? 'aberta') !== 'aberta') throw erro('AULA_FECHADA');
   const doc0 = {
     gradeId: aula.gradeId, horarioId: aula.horarioId,
     modalidadeId: aula.modalidadeId ?? grade?.modalidadeId ?? null,
@@ -41,11 +45,9 @@ async function lerAula(tx, db, aula, grade) {
     status: 'aberta', fila: [],
     ...gravado,
   };
-  // A aula órfã (horário fora da grade ou grade desligada) não ganha fixo, como em semana.js.
-  const noHorario = !grade || (grade.ativo !== false && lista(grade.horarios).some((h) => h.id === doc0.horarioId));
-  const reservas = noHorario ? conciliarFixos(gravado.reservas, fSnap.exists() ? fSnap.data() : null, doc0.dia)
-    : lista(gravado.reservas);
-  return { aulaRef, doc0, reservas };
+  const fixosDoc = fSnap?.exists() ? fSnap.data() : null;
+  const reservas = horario ? conciliarFixos(gravado.reservas, fixosDoc, doc0.dia) : lista(gravado.reservas);
+  return { aulaRef, doc0, reservas, fixosDoc };
 }
 
 function gravarAula(tx, { aulaRef, doc0 }, reservas, appUser) {
@@ -63,21 +65,32 @@ function gravarAula(tx, { aulaRef, doc0 }, reservas, appUser) {
 
 const valendo = (r, leadId) => r?.leadId === leadId && r.status !== 'cancelada';
 
-export function marcarAluno({ db, appUser, aula, grade, aluno, contractId }) {
+const iso = (agora) => new Date(agora ?? Date.now()).toISOString();
+const semCancelamento = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('cancelada')));
+
+export function marcarAluno({ db, appUser, aula, grade, aluno, contractId, agora }) {
   return runTransaction(db, async (tx) => {
     const lido = await lerAula(tx, db, aula, grade);
     if (lido.reservas.some((r) => valendo(r, aluno.leadId))) throw erro('JA_MARCADO');
     if (ocupadasDe(lido.reservas) >= lido.doc0.vagas) throw erro('LOTADA');
-    const reservas = lido.reservas.filter((r) => r?.leadId !== aluno.leadId);
-    reservas.push({
-      leadId: aluno.leadId, nome: aluno.nome ?? null, contractId: contractId ?? null,
-      origem: 'checkin', status: 'marcada', marcadaEm: new Date().toISOString(), porUid: uidDe(appUser),
-    });
+    const fixoHoje = lista(lido.fixosDoc?.alunos).some((a) => a?.leadId === aluno.leadId && ehFixoNoDia(a, lido.doc0.dia));
+    const fixa = fixoHoje && lido.reservas.find((r) => r?.leadId === aluno.leadId && r.origem === 'fixo');
+    // A fixa cancelada de quem ainda é fixo volta a valer. Um check-in no lugar
+    // dela, se cancelado depois, deixaria a conciliação pôr a fixa marcada de volta.
+    const reservas = lido.reservas
+      .filter((r) => !(r?.leadId === aluno.leadId && r.origem !== 'fixo'))
+      .map((r) => (r === fixa ? { ...semCancelamento(r), status: 'marcada' } : r));
+    if (!fixa) {
+      reservas.push({
+        leadId: aluno.leadId, nome: aluno.nome ?? null, contractId: contractId ?? null,
+        origem: 'checkin', status: 'marcada', marcadaEm: iso(agora), porUid: uidDe(appUser),
+      });
+    }
     gravarAula(tx, lido, reservas, appUser);
   });
 }
 
-export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo }) {
+export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, agora }) {
   return runTransaction(db, async (tx) => {
     const lido = await lerAula(tx, db, aula, grade);
     const i = lido.reservas.findIndex((r) => valendo(r, leadId));
@@ -85,8 +98,10 @@ export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo }) {
     const reservas = [...lido.reservas];
     reservas[i] = {
       ...reservas[i], status: 'cancelada', canceladaNoPrazo: noPrazo === true,
-      canceladaEm: new Date().toISOString(), canceladaPorUid: uidDe(appUser),
+      canceladaEm: iso(agora), canceladaPorUid: uidDe(appUser),
     };
+    // Vagas baixadas na grade: a regra recusaria com permission-denied.
+    if (ocupadasDe(reservas) > lido.doc0.vagas) throw erro('ACIMA_DAS_VAGAS');
     gravarAula(tx, lido, reservas, appUser);
   });
 }
@@ -129,6 +144,7 @@ function gravarFixos(tx, fixosRef, { grade, horario, alunos, appUser }) {
 // `aulasGravadas`: as chaves das aulas deste horário a partir de `desde`, que a
 // tela consultou antes (decisão 4). Aqui elas são relidas.
 export function porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravadas = [], modalidadeNome }) {
+  if (!diaValido(desde)) return Promise.reject(erro('DESDE_INVALIDO'));
   return runTransaction(db, async (tx) => {
     const fixosRef = ref(db, AGENDA_FIXOS_PATH, fixosId(grade.id, horario.id));
     const leadRef = ref(db, LEADS_PATH, aluno.leadId);
@@ -143,7 +159,7 @@ export function porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravad
     const lotada = aulas
       .filter((s) => s.exists())
       .map((s) => s.data())
-      .filter((d) => d.dia >= desde)
+      .filter((d) => d.dia >= desde && (d.status ?? 'aberta') === 'aberta')
       .sort((a, b) => a.dia.localeCompare(b.dia))
       .find((d) => ocupadasDe(conciliarFixos(d.reservas, { alunos }, d.dia)) > d.vagas);
     if (lotada) throw erro('AULA_LOTADA', { dia: lotada.dia, proximoDia: somarDias(lotada.dia, 7) });
