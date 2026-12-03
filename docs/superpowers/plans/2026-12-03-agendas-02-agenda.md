@@ -254,6 +254,13 @@ Casos de teste:
 - [ ] Testes: a porcentagem bate com a conta pura; o quadrinho leva à Agenda com a aula no endereço.
 - [ ] Commit: `feat: tela Ocupação`.
 
+### Tarefa 11b: a grade não baixa as vagas abaixo dos fixos
+
+A revisão da gravação achou que o gestor pode baixar as vagas de um horário para menos do que os alunos fixos dele. Aí a aula fica acima das vagas, a regra recusa toda gravação nela e nem a fixa dá para cancelar. A spec (seção 2) já pede a recusa.
+
+- [ ] A gaveta da grade (`GradeGaveta.jsx`, com a conta pura em `grades.js`) recebe os fixos (`useFixos`) e recusa salvar um horário com vagas menores que os alunos do documento de fixos dele, com a lista de quem está nele no aviso ("O horário de quinta às 18:00 tem 5 alunos fixos: Ana, Bruno… Tire algum antes de baixar as vagas."). Excluir grade e tirar horário com aluno fixo continuam para o PR 3.
+- [ ] Teste de comportamento na `gradeHorarios.behavior.test.js`. Commit: `feat: a grade não baixa as vagas abaixo dos fixos`.
+
 ### Tarefa 12: o horário fixo na linha do tempo
 
 **Arquivos:** `src/lib/leads.js`, `src/lib/timeline.js` e os testes de cada um.
