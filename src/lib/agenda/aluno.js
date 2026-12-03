@@ -178,7 +178,7 @@ export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, moda
   return { pode: true, motivo: null, texto: `${uso} de ${limite} nesta semana`, ...dados };
 }
 
-const prazoDe = (prazos, k) => (Number.isInteger(prazos?.[k]) && prazos[k] >= 0 ? prazos[k] : PRAZOS_PADRAO[k]);
+export const prazoDe = (prazos, k) => (Number.isInteger(prazos?.[k]) && prazos[k] >= 0 ? prazos[k] : PRAZOS_PADRAO[k]);
 
 // O prazo só avisa a equipe (decisão 1). O check-in abre à meia-noite de
 // Brasília do dia da aula menos N dias: "abre 3 dias antes" de uma aula na
