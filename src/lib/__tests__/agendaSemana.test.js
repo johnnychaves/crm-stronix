@@ -307,3 +307,47 @@ describe('revisão final do PR 2: fixo com fim e aula futura pela grade', () => 
     expect(problemaDeVagasComAulas({ grade: g, aulas: [{ ...doc, status: 'cancelada' }], fixos: [], agora })).toBeNull();
   });
 });
+
+describe('quem não ocupa vaga (PR 3, Tarefa 2)', () => {
+  const ANTES = instanteDaAula('2026-12-08', '12:00');
+  const quatro = ['a', 'b', 'c', 'd'].map((id) => reserva(id, 'checkin', 'marcada'));
+  const docTerca = (extra = {}) => ({ id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', dia: '2026-12-08', inicio: '18:00', vagas: 5, status: 'aberta', reservas: quatro, ...extra });
+  const foraDe = (leadId) => (leadId === 'b' ? 'trancado' : null);
+  const g4 = () => grade({ horarios: [{ id: 'h1', diaSemana: 2, inicio: '18:00', vagas: 4 }] });
+
+  it('aula futura com 4 marcados e um trancado: ocupadas 3 e a reserva com fora', () => {
+    const [terca] = aulasDaSemana({ grades: [g4()], fixos: [], docs: [docTerca()], segunda: SEGUNDA, agora: ANTES, foraDe });
+    expect(terca.ocupadas).toBe(3);
+    expect(terca.reservas.find((r) => r.leadId === 'b').fora).toBe('trancado');
+    expect(terca.reservas.filter((r) => r.fora)).toHaveLength(1);
+  });
+
+  it('sem foraDe, ninguém fica fora', () => {
+    const [terca] = aulasDaSemana({ grades: [g4()], fixos: [], docs: [docTerca()], segunda: SEGUNDA, agora: ANTES });
+    expect(terca.ocupadas).toBe(4);
+  });
+
+  it('aula que já começou: ninguém fica fora', () => {
+    const [terca] = aulasDaSemana({ grades: [g4()], fixos: [], docs: [docTerca()], segunda: SEGUNDA, agora: DEPOIS, foraDe });
+    expect(terca.ocupadas).toBe(4);
+    expect(terca.reservas.some((r) => r.fora)).toBe(false);
+  });
+
+  it('a reserva presente nunca fica fora', () => {
+    const doc = docTerca({ reservas: [reserva('b', 'checkin', 'presente')] });
+    const [terca] = aulasDaSemana({ grades: [g4()], fixos: [], docs: [doc], segunda: SEGUNDA, agora: ANTES, foraDe });
+    expect(terca.ocupadas).toBe(1);
+  });
+
+  it('ocupadasDe pula a reserva com fora', () => {
+    expect(ocupadasDe([reserva('a', 'checkin', 'marcada'), { ...reserva('b', 'checkin', 'marcada'), fora: 'sem-contrato' }])).toBe(1);
+  });
+
+  it('a aula cancelada não concilia: o fixo novo não entra', () => {
+    const doc = docTerca({ status: 'cancelada', reservas: [] });
+    const f = fixos([fixo('novo', '2026-12-08')]);
+    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA, agora: ANTES });
+    expect(terca.status).toBe('cancelada');
+    expect(terca.reservas).toEqual([]);
+  });
+});

@@ -463,3 +463,40 @@ describe('o contrato pela data do cancelamento e do trancamento (PR 3, decisão 
     expect(foraDe('a2', 'func', '2026-12-10')).toBe('sem-contrato');
   });
 });
+
+describe('fixo e próximas aulas com quem está fora (PR 3, Tarefa 2)', () => {
+  const al = (leadId) => ({ leadId, nome: `Aluno ${leadId}`, desde: '2026-12-01', porUid: 'u' });
+  const fixosDoc = { gradeId: 'gp', horarioId: 'p1', alunos: Array.from({ length: 8 }, (_, i) => al(`x${i}`)) };
+
+  it('vagasDeFixo não conta quem está em semContrato', () => {
+    expect(vagasDeFixo({ horario: { vagas: 8 }, fixosDoc })).toBe(0);
+    expect(vagasDeFixo({ horario: { vagas: 8 }, fixosDoc, semContrato: ['x3'] })).toBe(1);
+  });
+
+  it('situacaoParaFixo libera a vaga de fixo de quem está sem contrato, e não a do trancado', () => {
+    const grades = [{ id: 'gp', name: 'Pilates', modalidadeId: 'pil', ativo: true, horarios: [{ id: 'p1', diaSemana: 2, inicio: '08:00', vagas: 8 }] }];
+    const args = {
+      aluno: { leadId: 'a1' }, grade: grades[0], horario: grades[0].horarios[0], fixos: [{ ...fixosDoc, modalidadeId: 'pil' }], grades,
+      contratos: [flow()], planos, desde: '2026-12-08', modalities: MODS,
+    };
+    expect(situacaoParaFixo(args).motivo).toBe('sem-vaga');
+    expect(situacaoParaFixo({ ...args, foraDe: (id) => (id === 'x3' ? 'sem-contrato' : null) }).pode).toBe(true);
+    expect(situacaoParaFixo({ ...args, foraDe: (id) => (id === 'x3' ? 'trancado' : null) }).motivo).toBe('sem-vaga');
+  });
+
+  it('proximasAulasDoAluno mostra a aula cancelada pela academia e não a que o aluno cancelou', () => {
+    const grades = [{ id: 'gf', name: 'Funcional', modalidadeId: 'func', ativo: true, horarios: [
+      { id: 'f1', diaSemana: 2, inicio: '18:00', vagas: 8 },
+      { id: 'f2', diaSemana: 4, inicio: '07:00', vagas: 8 },
+    ] }];
+    const docs = [
+      { id: 'gf_2026-12-08_1800', gradeId: 'gf', horarioId: 'f1', modalidadeId: 'func', dia: '2026-12-08', inicio: '18:00', vagas: 8, status: 'cancelada',
+        reservas: [reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: null, creditoDaAcademia: true, canceladaComo: 'academia' })] },
+      { id: 'gf_2026-12-10_0700', gradeId: 'gf', horarioId: 'f2', modalidadeId: 'func', dia: '2026-12-10', inicio: '07:00', vagas: 8, status: 'aberta',
+        reservas: [reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: true })] },
+    ];
+    const r = proximasAulasDoAluno({ leadId: 'a1', fixos: [], grades, docs, hoje: '2026-12-07' });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ dia: '2026-12-08', cancelada: true });
+  });
+});

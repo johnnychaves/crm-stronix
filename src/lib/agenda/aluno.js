@@ -207,7 +207,10 @@ export function fixosDoAluno({ fixos, grades, leadId } = {}) {
   return porMod;
 }
 
-export const vagasDeFixo = ({ horario, fixosDoc } = {}) => Math.max(0, (Number(horario?.vagas) || 0) - fixosVigentes(fixosDoc).length);
+// O fixo sem contrato valendo (`semContrato`, os leadId) não segura a vaga de
+// fixo; o trancado segura (decisão 10 do plano do PR 3).
+export const vagasDeFixo = ({ horario, fixosDoc, semContrato = [] } = {}) =>
+  Math.max(0, (Number(horario?.vagas) || 0) - fixosVigentes(fixosDoc).filter((a) => !semContrato.includes(a.leadId)).length);
 
 // O primeiro dia a partir de `desde` que cai no dia da semana do horário.
 function primeiroDia(desde, diaSemana) {
@@ -215,7 +218,7 @@ function primeiroDia(desde, diaSemana) {
   return ds == null ? null : somarDias(desde, (Number(diaSemana) - 1 - ds + 7) % 7);
 }
 
-export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contratos, planos, desde, modalities } = {}) {
+export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contratos, planos, desde, modalities, foraDe = null } = {}) {
   const leadId = aluno?.leadId;
   const nao = (motivo, texto) => ({ pode: false, motivo, texto });
   const doc = lista(fixos).find((f) => f?.gradeId === grade?.id && f?.horarioId === horario?.id);
@@ -232,14 +235,16 @@ export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contrat
     const nome = nomeDaModalidade(modalities, modalidadeId);
     return nao('limite-fixos', `Já tem ${tem} de ${c.regra.aulasSemana} horários fixos ${nome ? `de ${nome}` : 'nesta modalidade'}`);
   }
-  if (vagasDeFixo({ horario, fixosDoc: doc }) <= 0) return nao('sem-vaga', 'Sem vaga de fixo');
+  const semContrato = foraDe ? fixosVigentes(doc).filter((a) => foraDe(a.leadId, modalidadeId, dia) === 'sem-contrato').map((a) => a.leadId) : [];
+  if (vagasDeFixo({ horario, fixosDoc: doc, semContrato }) <= 0) return nao('sem-vaga', 'Sem vaga de fixo');
   return { pode: true, motivo: null, texto: null };
 }
 
 // As aulas do aluno de `hoje` até `hoje + dias - 1`, pela conta da semana:
 // ela já junta as fixas (só grade ativa e a partir do desde) e as gravadas, com
 // a gravada vencendo a fixa da mesma chave. Com `agora`, sai a aula de hoje que
-// já começou.
+// já começou. A aula cancelada pela academia em que o aluno tinha reserva fica,
+// com `cancelada: true`, para a ficha mostrar "Cancelada pela academia".
 export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias = 14, agora = null } = {}) {
   const fim = somarDias(hoje, dias - 1);
   const t = getSafeDateOrNull(agora)?.getTime() ?? null;
@@ -247,13 +252,15 @@ export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias =
   if (!fim) return saida;
   for (let segunda = segundaDe(hoje); segunda && segunda <= fim; segunda = somarDias(segunda, 7)) {
     for (const a of aulasDaSemana({ grades, fixos, docs, segunda, agora })) {
-      if (a.dia < hoje || a.dia > fim || a.status === 'cancelada') continue;
+      if (a.dia < hoje || a.dia > fim) continue;
       if (t != null && a.dia === hoje && (instanteDaAula(a.dia, a.inicio)?.getTime() ?? Infinity) <= t) continue;
-      const r = reservaDe(a, leadId);
-      if (!r || r.status === 'cancelada') continue;
+      const cancelada = a.status === 'cancelada';
+      const r = cancelada ? reservasDe(a, leadId).find((x) => x.creditoDaAcademia === true) : reservaDe(a, leadId);
+      if (!r || (!cancelada && r.status === 'cancelada')) continue;
       saida.push({
         chave: a.chave, gradeId: a.gradeId, horarioId: a.horarioId, modalidadeId: a.modalidadeId,
         dia: a.dia, inicio: a.inicio, origem: r.origem ?? null, gradeName: a.gradeName,
+        ...(cancelada ? { cancelada: true } : {}),
       });
     }
   }
