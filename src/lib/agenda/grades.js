@@ -154,7 +154,8 @@ export function problemaDeVagasComFixos({ grade, fixos } = {}) {
   if (!grade?.id) return null;
   for (const h of ordenarHorarios(grade.horarios)) {
     const doc = lista(fixos).find((f) => f.gradeId === grade.id && f.horarioId === h.id);
-    const alunos = lista(doc?.alunos);
+    // Só quem ainda é fixo: o retirado (com `ate`) fica no documento como histórico.
+    const alunos = lista(doc?.alunos).filter((a) => !a?.ate);
     const vagas = inteiroEntre(h.vagas, 0, Infinity);
     if (vagas == null || vagas >= alunos.length) continue;
     const nomes = alunos.map(primeiroNome);

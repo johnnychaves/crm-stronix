@@ -9,7 +9,7 @@ import { getSafeDateOrNull } from '../dates.js';
 import { ddmm, diaEmBrasilia, diasEntre, somarDias } from '../faltosos/dias.js';
 import { PRAZOS_PADRAO } from './grades.js';
 import { agendaDoContrato } from './regra.js';
-import { aulasDaSemana, instanteDaAula, segundaDe } from './semana.js';
+import { aulasDaSemana, fixosVigentes, instanteDaAula, segundaDe } from './semana.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const CONTA = new Set(['marcada', 'presente', 'faltou']);
@@ -18,7 +18,9 @@ const AVISO_EQUIPE = 'A equipe pode marcar mesmo assim, o prazo só barra quem m
 
 const fimMs = (c) => getSafeDateOrNull(c?.endsAt)?.getTime() ?? -Infinity;
 const nomeDaModalidade = (modalities, id) => lista(modalities).find((m) => m?.id === id)?.name ?? null;
-const reservaDe = (aula, leadId) => lista(aula?.reservas).find((r) => r?.leadId === leadId) ?? null;
+const reservasDe = (aula, leadId) => lista(aula?.reservas).filter((r) => r?.leadId === leadId);
+// A que vale primeiro: a fixa cancelada antes e a avulsa marcada depois são a avulsa.
+const reservaDe = (aula, leadId) => { const rs = reservasDe(aula, leadId); return rs.find((r) => r.status !== 'cancelada') ?? rs[0] ?? null; };
 
 function regraDoContrato(c, planos, modalidadeId) {
   const plano = lista(planos).find((p) => p?.id === c?.planId);
@@ -80,8 +82,7 @@ function contratoOuMotivo({ contratos, planos, leadId, modalidadeId, dia, modali
 export function usoNaSemana({ aulas, leadId, modalidadeId } = {}) {
   return lista(aulas).filter((a) => {
     if (a?.modalidadeId !== modalidadeId || a.status === 'cancelada') return false;
-    const r = reservaDe(a, leadId);
-    return Boolean(r) && (CONTA.has(r.status) || (r.status === 'cancelada' && r.canceladaNoPrazo === false));
+    return reservasDe(a, leadId).some((r) => CONTA.has(r.status) || (r.status === 'cancelada' && r.canceladaNoPrazo === false));
   }).length;
 }
 
@@ -139,7 +140,7 @@ export function fixosDoAluno({ fixos, grades, leadId } = {}) {
   const gradesPor = new Map(lista(grades).map((g) => [g?.id, g]));
   const porMod = {};
   for (const f of lista(fixos)) {
-    const aluno = lista(f?.alunos).find((a) => a?.leadId === leadId);
+    const aluno = fixosVigentes(f).find((a) => a.leadId === leadId);
     const g = gradesPor.get(f?.gradeId);
     const h = lista(g?.horarios).find((x) => x?.id === f?.horarioId);
     if (!aluno || !h) continue;
@@ -154,7 +155,7 @@ export function fixosDoAluno({ fixos, grades, leadId } = {}) {
   return porMod;
 }
 
-export const vagasDeFixo = ({ horario, fixosDoc } = {}) => Math.max(0, (Number(horario?.vagas) || 0) - lista(fixosDoc?.alunos).length);
+export const vagasDeFixo = ({ horario, fixosDoc } = {}) => Math.max(0, (Number(horario?.vagas) || 0) - fixosVigentes(fixosDoc).length);
 
 // O primeiro dia a partir de `desde` que cai no dia da semana do horário.
 function primeiroDia(desde, diaSemana) {
@@ -166,7 +167,7 @@ export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contrat
   const leadId = aluno?.leadId;
   const nao = (motivo, texto) => ({ pode: false, motivo, texto });
   const doc = lista(fixos).find((f) => f?.gradeId === grade?.id && f?.horarioId === horario?.id);
-  if (lista(doc?.alunos).some((a) => a?.leadId === leadId)) return nao('ja-fixo', 'Já é fixo neste horário');
+  if (fixosVigentes(doc).some((a) => a.leadId === leadId)) return nao('ja-fixo', 'Já é fixo neste horário');
 
   const modalidadeId = grade?.modalidadeId;
   const dia = primeiroDia(desde, horario?.diaSemana);
@@ -193,7 +194,7 @@ export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias =
   const saida = [];
   if (!fim) return saida;
   for (let segunda = segundaDe(hoje); segunda && segunda <= fim; segunda = somarDias(segunda, 7)) {
-    for (const a of aulasDaSemana({ grades, fixos, docs, segunda })) {
+    for (const a of aulasDaSemana({ grades, fixos, docs, segunda, agora })) {
       if (a.dia < hoje || a.dia > fim || a.status === 'cancelada') continue;
       if (t != null && a.dia === hoje && (instanteDaAula(a.dia, a.inicio)?.getTime() ?? Infinity) <= t) continue;
       const r = reservaDe(a, leadId);

@@ -14,7 +14,7 @@ const fusoDaMaquina = vi.hoisted(() => {
 
 import {
   segundaDe, diasDaSemana, chaveDaAula, instanteDaAula, ehFixoNoDia,
-  ocupadasDe, conciliarFixos, aulasDaSemana, horarioDaAula,
+  ocupadasDe, conciliarFixos, aulasDaSemana, horarioDaAula, problemaDeVagasComAulas,
 } from '../agenda/semana.js';
 
 afterAll(() => {
@@ -23,6 +23,8 @@ afterAll(() => {
 });
 
 const SEGUNDA = '2026-12-07';
+// Depois da semana: a aula gravada fica com o que foi gravado (a futura segue a grade).
+const DEPOIS = new Date('2026-12-20T12:00:00Z');
 
 const grade = (extra = {}) => ({
   id: 'g1', name: 'Funcional manhã', modalidadeId: 'func', unitId: 'u1',
@@ -198,7 +200,7 @@ describe('aulasDaSemana', () => {
       fila: [{ leadId: 'f' }],
     };
     const f = fixos([fixo('novo', '2026-12-01')]);
-    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA });
+    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA, agora: DEPOIS });
     expect(terca.reservas.map((r) => `${r.leadId}:${r.status}`)).toEqual(['novo:marcada', 'cancelou:cancelada', 'ck:marcada']);
     expect(terca).toMatchObject({ gravada: true, vagas: 6, professorId: 'p2', professorName: 'Gilson', duracaoMin: 45, ocupadas: 2, fila: [{ leadId: 'f' }] });
   });
@@ -228,7 +230,7 @@ describe('aulasDaSemana', () => {
   it('a aula gravada de um horário da grade usa o gradeId e o horarioId da grade', () => {
     const doc = { id: 'g1_2026-12-08_1800', gradeId: 'outra', horarioId: 'velho', dia: '2026-12-08', inicio: '18:00', vagas: 7, status: 'aberta', reservas: [] };
     const f = fixos([fixo('a', '2026-12-01')]);
-    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA });
+    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA, agora: DEPOIS });
     expect(terca).toMatchObject({ gradeId: 'g1', horarioId: 'h1', vagas: 7, gravada: true });
     expect(terca.reservas.map((r) => r.leadId)).toEqual(['a']);
   });
@@ -257,5 +259,51 @@ describe('horarioDaAula', () => {
     const doc = { id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', dia: '2026-12-08', inicio: '18:00', vagas: 5, status: 'aberta', reservas };
     const [aula] = aulasDaSemana({ grades: [], fixos: [fixos([fixo('a', '2026-12-01')])], docs: [doc], segunda: SEGUNDA });
     expect(aula.reservas).toEqual(reservas);
+  });
+});
+
+describe('revisão final do PR 2: fixo com fim e aula futura pela grade', () => {
+  it('ehFixoNoDia vale de desde até o dia antes de ate', () => {
+    const a = { ...fixo('a', '2026-12-01'), ate: '2026-12-14' };
+    expect(ehFixoNoDia(a, '2026-11-30')).toBe(false);
+    expect(ehFixoNoDia(a, '2026-12-07')).toBe(true);
+    expect(ehFixoNoDia(a, '2026-12-13')).toBe(true);
+    expect(ehFixoNoDia(a, '2026-12-14')).toBe(false);
+  });
+
+  it('o fixo retirado continua na aula que passou e sai da aula futura', () => {
+    const f = fixos([{ ...fixo('a', '2026-12-01'), ate: '2026-12-15' }]);
+    const passada = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [], segunda: SEGUNDA, agora: instanteDaAula('2026-12-09', '12:00') })[0];
+    expect(passada.reservas.map((r) => r.leadId)).toEqual(['a']);
+    const futura = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [], segunda: '2026-12-14', agora: instanteDaAula('2026-12-09', '12:00') })[0];
+    expect(futura.reservas).toEqual([]);
+  });
+
+  it('a aula gravada que ainda não começou segue o professor, as vagas e a duração da grade de agora', () => {
+    const doc = {
+      id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', unitId: 'u1',
+      professorId: 'p2', professorName: 'Gilson', dia: '2026-12-08', inicio: '18:00', duracaoMin: 45, vagas: 6, status: 'aberta', reservas: [],
+    };
+    const g = grade({ professorId: 'p3', professorName: 'Leonardo' });
+    const antes = aulasDaSemana({ grades: [g], fixos: [], docs: [doc], segunda: SEGUNDA, agora: instanteDaAula('2026-12-08', '17:59') })[0];
+    expect(antes).toMatchObject({ gravada: true, professorId: 'p3', professorName: 'Leonardo', vagas: 5, duracaoMin: 50 });
+    const depois = aulasDaSemana({ grades: [g], fixos: [], docs: [doc], segunda: SEGUNDA, agora: instanteDaAula('2026-12-08', '18:00') })[0];
+    expect(depois).toMatchObject({ professorId: 'p2', professorName: 'Gilson', vagas: 6, duracaoMin: 45 });
+    // O filtro de professor da Agenda (a.professorId) acha a aula futura pelo professor novo.
+    expect([antes].filter((a) => a.professorId === 'p3')).toHaveLength(1);
+  });
+
+  it('problemaDeVagasComAulas recusa baixar as vagas abaixo dos marcados de uma aula futura gravada', () => {
+    const doc = { id: 'g1_2026-12-10_0730', gradeId: 'g1', horarioId: 'h2', dia: '2026-12-10', inicio: '07:30', vagas: 8, status: 'aberta', reservas: ['a', 'b', 'c', 'd', 'e'].map((l) => reserva(l, 'checkin', 'marcada')) };
+    const passada = { ...doc, id: 'g1_2026-12-03_0730', dia: '2026-12-03' };
+    const g = grade({ horarios: [grade().horarios[0], { ...grade().horarios[1], vagas: 4 }] });
+    const agora = instanteDaAula('2026-12-08', '12:00');
+    expect(problemaDeVagasComAulas({ grade: g, aulas: [passada, doc], fixos: [], agora })).toEqual({
+      field: 'horarios', horarioId: 'h2',
+      message: 'A aula de quinta, 10/12 às 07:30 já tem 5 alunos marcados. Baixe as vagas depois dessa aula, ou cancele algum aluno.',
+    });
+    expect(problemaDeVagasComAulas({ grade: g, aulas: [passada], fixos: [], agora })).toBeNull();
+    expect(problemaDeVagasComAulas({ grade: grade(), aulas: [doc], fixos: [], agora })).toBeNull();
+    expect(problemaDeVagasComAulas({ grade: g, aulas: [{ ...doc, status: 'cancelada' }], fixos: [], agora })).toBeNull();
   });
 });

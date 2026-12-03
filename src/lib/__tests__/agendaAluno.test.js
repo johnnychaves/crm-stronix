@@ -392,3 +392,31 @@ describe('aba Aulas da ficha', () => {
     expect(proximoDiaDoHorario({ horario: { diaSemana: 4, inicio: '07:00' }, hoje: '2026-12-02', agora, aPartirDe: '2026-12-10' })).toBe('2026-12-10');
   });
 });
+
+describe('revisão final do PR 2', () => {
+  // A fixa cancelada antes e a avulsa marcada depois, na mesma aula.
+  const comAs2 = aula({ reservas: [reserva('a1', 'fixo', 'cancelada', { canceladaNoPrazo: true }), reserva('a1', 'checkin', 'marcada')], ocupadas: 1 });
+
+  it('reservaDe prefere a reserva que vale: conta na semana, já está marcado e aparece nas próximas', () => {
+    expect(usoNaSemana({ aulas: [comAs2], leadId: 'a1', modalidadeId: 'func' })).toBe(1);
+    expect(situacaoParaMarcar({ aula: comAs2, aluno: { leadId: 'a1' }, contratos: [contrato()], planos, aulas: [comAs2], modalities: MODS }))
+      .toMatchObject({ pode: false, motivo: 'ja-marcado' });
+    const g = { id: 'g1', name: 'Funcional', modalidadeId: 'func', ativo: true, horarios: [{ id: 'h1', diaSemana: 4, inicio: '18:00', vagas: 8 }] };
+    const docs = [{ id: comAs2.chave, ...comAs2 }];
+    expect(proximasAulasDoAluno({ leadId: 'a1', fixos: [], grades: [g], docs, hoje: '2026-12-07' }).map((a) => a.chave)).toEqual([comAs2.chave]);
+  });
+
+  it('a cancelada fora do prazo conta mesmo com outra cancelada no prazo depois', () => {
+    const a = aula({ reservas: [reserva('a1', 'fixo', 'cancelada', { canceladaNoPrazo: false }), reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: true })] });
+    expect(usoNaSemana({ aulas: [a], leadId: 'a1', modalidadeId: 'func' })).toBe(1);
+  });
+
+  it('o fixo retirado (com ate) sai de fixosDoAluno, das vagas de fixo e do limite de fixos', () => {
+    const g = { id: 'g1', name: 'Funcional', modalidadeId: 'func', ativo: true, horarios: [{ id: 'h1', diaSemana: 4, inicio: '18:00', vagas: 1 }] };
+    const doc = { gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', alunos: [{ leadId: 'a1', desde: '2026-11-05', ate: '2026-12-10' }] };
+    expect(fixosDoAluno({ fixos: [doc], grades: [g], leadId: 'a1' })).toEqual({});
+    expect(vagasDeFixo({ horario: g.horarios[0], fixosDoc: doc })).toBe(1);
+    expect(situacaoParaFixo({ aluno: { leadId: 'a1' }, grade: g, horario: g.horarios[0], fixos: [doc], grades: [g], contratos: [contrato()], planos, desde: '2026-12-10', modalities: MODS }))
+      .toMatchObject({ pode: true });
+  });
+});

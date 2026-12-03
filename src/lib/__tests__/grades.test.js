@@ -220,6 +220,11 @@ describe('problemaDeVagasComFixos', () => {
       message: 'O horário de quinta às 18:00 tem 5 alunos fixos: Ana, Bruno, Carla, Davi e Eva. Tire algum antes de baixar as vagas.',
     });
   });
+  it('o fixo retirado (com ate) não conta', () => {
+    const f = fixos('Ana', 'Bruno', 'Carla', 'Davi', 'Eva');
+    f[0].alunos[0].ate = '2026-12-10';
+    expect(problemaDeVagasComFixos({ grade: grade(4), fixos: f })).toBeNull();
+  });
   it('com mais de 5, três nomes e "e mais N"', () => {
     const p = problemaDeVagasComFixos({ grade: grade(2), fixos: fixos('Ana', 'Bruno', 'Carla', 'Davi', 'Eva', 'Fábio') });
     expect(p.message).toBe('O horário de quinta às 18:00 tem 6 alunos fixos: Ana, Bruno, Carla e mais 3. Tire algum antes de baixar as vagas.');

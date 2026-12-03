@@ -6,10 +6,11 @@
 import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, AGENDA_AULAS_PATH, AGENDA_FIXOS_PATH, INTERACTIONS_PATH, LEADS_PATH } from '../firebase.js';
 import { AGENDA_FIXO_TYPE, getInteractionSecurityFields } from '../leads.js';
-import { ddmm, diaValido, somarDias } from '../faltosos/dias.js';
+import { ddmm, diaValido, hojeEmBrasilia, somarDias } from '../faltosos/dias.js';
+import { proximoDiaDoHorario } from './aluno.js';
 import { DIAS_DA_SEMANA } from './grades.js';
 import { CHAVES_AULA, CHAVES_FIXOS } from './chavesDaAgenda.js';
-import { conciliarFixos, ehFixoNoDia, horarioDaAula, ocupadasDe } from './semana.js';
+import { aulaFutura, camposDaGrade, conciliarFixos, ehFixoNoDia, fixosVigentes, horarioDaAula, ocupadasDe } from './semana.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const ref = (db, path, id) => doc(db, 'artifacts', appId, 'public', 'data', path, id);
@@ -25,8 +26,9 @@ const pegar = (obj, chaves) => Object.fromEntries(chaves.filter((k) => obj[k] !=
 
 // Lê a aula e os fixos do horário e devolve o documento montado e conciliado.
 // Concilia só quando a aula ainda é de um horário da grade ativa (horarioDaAula),
-// a mesma regra da tela: a aula órfã fica com o que está gravado.
-async function lerAula(tx, db, aula, grade) {
+// a mesma regra da tela: a aula órfã fica com o que está gravado. A aula da
+// grade que ainda não começou grava professor, vagas e duração da grade de agora.
+async function lerAula(tx, db, aula, grade, agora) {
   const aulaRef = ref(db, AGENDA_AULAS_PATH, aula.chave);
   const horario = horarioDaAula(grade, aula.dia, aula.chave);
   const [aSnap, fSnap] = await Promise.all([
@@ -44,6 +46,7 @@ async function lerAula(tx, db, aula, grade) {
     dia: aula.dia, inicio: aula.inicio, duracaoMin: aula.duracaoMin ?? null, vagas: aula.vagas,
     status: 'aberta', fila: [],
     ...gravado,
+    ...(horario && aulaFutura(aula.dia, aula.inicio, agora) ? camposDaGrade(grade, horario) : {}),
   };
   const fixosDoc = fSnap?.exists() ? fSnap.data() : null;
   const reservas = horario ? conciliarFixos(gravado.reservas, fixosDoc, doc0.dia) : lista(gravado.reservas);
@@ -66,11 +69,12 @@ function gravarAula(tx, { aulaRef, doc0 }, reservas, appUser) {
 const valendo = (r, leadId) => r?.leadId === leadId && r.status !== 'cancelada';
 
 const iso = (agora) => new Date(agora ?? Date.now()).toISOString();
+const instanteDe = (agora) => new Date(agora ?? Date.now());
 const semCancelamento = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('cancelada')));
 
 export function marcarAluno({ db, appUser, aula, grade, aluno, contractId, agora }) {
   return runTransaction(db, async (tx) => {
-    const lido = await lerAula(tx, db, aula, grade);
+    const lido = await lerAula(tx, db, aula, grade, instanteDe(agora));
     if (lido.reservas.some((r) => valendo(r, aluno.leadId))) throw erro('JA_MARCADO');
     if (ocupadasDe(lido.reservas) >= lido.doc0.vagas) throw erro('LOTADA');
     const fixoHoje = lista(lido.fixosDoc?.alunos).some((a) => a?.leadId === aluno.leadId && ehFixoNoDia(a, lido.doc0.dia));
@@ -92,12 +96,15 @@ export function marcarAluno({ db, appUser, aula, grade, aluno, contractId, agora
 
 export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, agora }) {
   return runTransaction(db, async (tx) => {
-    const lido = await lerAula(tx, db, aula, grade);
+    const lido = await lerAula(tx, db, aula, grade, instanteDe(agora));
     const i = lido.reservas.findIndex((r) => valendo(r, leadId));
     if (i < 0) throw erro('NAO_MARCADO');
     const reservas = [...lido.reservas];
+    // O avulso de quem virou fixo no mesmo dia é a reserva do fixo: cancelado como
+    // fixa, a conciliação não põe a fixa marcada de volta.
+    const fixoHoje = lista(lido.fixosDoc?.alunos).some((a) => a?.leadId === leadId && ehFixoNoDia(a, lido.doc0.dia));
     reservas[i] = {
-      ...reservas[i], status: 'cancelada', canceladaNoPrazo: noPrazo === true,
+      ...reservas[i], ...(fixoHoje ? { origem: 'fixo' } : {}), status: 'cancelada', canceladaNoPrazo: noPrazo === true,
       canceladaEm: iso(agora), canceladaPorUid: uidDe(appUser),
     };
     // Vagas baixadas na grade: a regra recusaria com permission-denied.
@@ -128,6 +135,19 @@ function gravarInteracao(tx, db, { leadId, lead, appUser, text, grade, horario }
   });
 }
 
+// A regra aceita até 50 entradas: passando disso, sai o retirado mais antigo.
+// shortcut: a aula passada não gravada perde esse fixo antigo na tela; guardar fora do documento se pesar.
+const LIMITE_FIXOS = 50;
+function semPassarDoLimite(alunos) {
+  const saida = [...alunos];
+  while (saida.length > LIMITE_FIXOS) {
+    const velhos = saida.filter((a) => a?.ate).sort((a, b) => a.ate.localeCompare(b.ate));
+    if (!velhos.length) break;
+    saida.splice(saida.indexOf(velhos[0]), 1);
+  }
+  return saida;
+}
+
 function gravarFixos(tx, fixosRef, { grade, horario, alunos, appUser }) {
   tx.set(fixosRef, pegar({
     tenantId: appId,
@@ -151,17 +171,20 @@ export function porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravad
     const [fSnap, lSnap, ...aulas] = await Promise.all([
       tx.get(fixosRef), tx.get(leadRef), ...aulasGravadas.map((c) => tx.get(ref(db, AGENDA_AULAS_PATH, c))),
     ]);
-    const atuais = lista(fSnap.exists() ? fSnap.data().alunos : []);
-    if (atuais.some((a) => a?.leadId === aluno.leadId)) throw erro('JA_FIXO');
-    if (atuais.length >= Number(horario.vagas)) throw erro('SEM_VAGA_DE_FIXO');
+    const fDoc = fSnap.exists() ? fSnap.data() : null;
+    const vigentes = fixosVigentes(fDoc);
+    if (vigentes.some((a) => a.leadId === aluno.leadId)) throw erro('JA_FIXO');
+    if (vigentes.length >= Number(horario.vagas)) throw erro('SEM_VAGA_DE_FIXO');
 
-    const alunos = [...atuais, { leadId: aluno.leadId, nome: aluno.nome ?? null, desde, porUid: uidDe(appUser) }];
+    // O retirado fica como histórico; pôr de novo cria outra entrada.
+    const alunos = semPassarDoLimite([...lista(fDoc?.alunos), { leadId: aluno.leadId, nome: aluno.nome ?? null, desde, porUid: uidDe(appUser) }]);
+    // As aulas daqui para a frente seguem as vagas da grade de agora.
     const lotada = aulas
       .filter((s) => s.exists())
       .map((s) => s.data())
       .filter((d) => d.dia >= desde && (d.status ?? 'aberta') === 'aberta')
       .sort((a, b) => a.dia.localeCompare(b.dia))
-      .find((d) => ocupadasDe(conciliarFixos(d.reservas, { alunos }, d.dia)) > d.vagas);
+      .find((d) => ocupadasDe(conciliarFixos(d.reservas, { alunos }, d.dia)) > Number(horario.vagas));
     if (lotada) throw erro('AULA_LOTADA', { dia: lotada.dia, proximoDia: somarDias(lotada.dia, 7) });
     if (!lSnap.exists()) throw erro('LEAD_SUMIU');
 
@@ -173,14 +196,22 @@ export function porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravad
   });
 }
 
-export function tirarFixo({ db, appUser, grade, horario, leadId, modalidadeNome }) {
+// Tirar fixo não apaga o aluno: grava `ate`, a primeira aula do horário que
+// ainda não começou (o mesmo critério do `desde` do Pôr, proximoDiaDoHorario).
+// As aulas de antes continuam com ele e a vaga de fixo libera na hora (spec §12).
+// O fixo que ainda nem tinha começado sai do documento.
+export function tirarFixo({ db, appUser, grade, horario, leadId, modalidadeNome, agora }) {
+  const instante = instanteDe(agora);
+  const ate = proximoDiaDoHorario({ horario, hoje: hojeEmBrasilia(instante), agora: instante });
   return runTransaction(db, async (tx) => {
     const fixosRef = ref(db, AGENDA_FIXOS_PATH, fixosId(grade.id, horario.id));
     const [fSnap, lSnap] = await Promise.all([tx.get(fixosRef), tx.get(ref(db, LEADS_PATH, leadId))]);
     const atuais = lista(fSnap.exists() ? fSnap.data().alunos : []);
-    if (!atuais.some((a) => a?.leadId === leadId)) throw erro('NAO_FIXO');
+    const alvo = atuais.find((a) => a?.leadId === leadId && !a.ate);
+    if (!alvo) throw erro('NAO_FIXO');
+    const alunos = atuais.flatMap((a) => (a !== alvo ? [a] : alvo.desde < ate ? [{ ...alvo, ate }] : []));
 
-    gravarFixos(tx, fixosRef, { grade, horario, alunos: atuais.filter((a) => a?.leadId !== leadId), appUser });
+    gravarFixos(tx, fixosRef, { grade, horario, alunos, appUser });
     // Lead apagado: tira o fixo mesmo assim, sem linha do tempo para ninguém ler.
     if (lSnap.exists()) {
       gravarInteracao(tx, db, {

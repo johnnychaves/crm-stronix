@@ -98,7 +98,7 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
   const mods = [...regras.keys(), ...Object.keys(meusFixos).filter((id) => !regras.has(id))];
 
   const segunda = segundaDe(hoje);
-  const semanas = [0, 7, 14].flatMap((n) => aulasDaSemana({ grades, fixos, docs, segunda: somarDias(segunda, n) }));
+  const semanas = [0, 7, 14].flatMap((n) => aulasDaSemana({ grades, fixos, docs, segunda: somarDias(segunda, n), agora }));
   const porChave = new Map(semanas.map((a) => [a.chave, a]));
   const daSemana = semanas.filter((a) => segundaDe(a.dia) === segunda);
   const proximas = proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias: 14, agora });

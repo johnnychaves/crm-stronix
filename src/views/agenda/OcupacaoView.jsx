@@ -68,8 +68,9 @@ function Tela({ db, appUser, modalities = SEM_MODALIDADES, listenersActive, onTe
   const semanaRef = useRef(null);
 
   const todas = useMemo(
-    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda }) : []),
-    [grades, fixos, docs, segunda],
+    // O relógio decide se a aula gravada já começou (a futura segue a grade de agora).
+    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora }) : []),
+    [grades, fixos, docs, segunda, agora],
   );
 
   if (erroGrades || erroFixos || erroAulas) {
