@@ -23,6 +23,7 @@ import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
 import { CatracaSection } from './CatracaSection.jsx';
+import { CoachSection } from './CoachSection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { PerfisSection } from './perfis/PerfisSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
@@ -260,6 +261,9 @@ function SettingsView({
         )}
         {secao === 'catraca' && (
           <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={listenersActive !== false} />
+        )}
+        {secao === 'coach' && (
+          <CoachSection db={db} appUser={appUser} listenersActive={listenersActive !== false} />
         )}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">

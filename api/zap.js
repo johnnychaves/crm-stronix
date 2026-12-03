@@ -33,6 +33,7 @@ import { ACTIONS } from '../src/lib/acesso.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
 import { handleCatraca } from './_catraca.js';
+import { handleCoach } from './_coach.js';
 import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
@@ -253,6 +254,9 @@ async function handlePost(req, res) {
   // As ações catraca-* são do programa da catraca (chave própria, ctk_) e do
   // gestor da tela de Conexões. Quem as atende é o api/_catraca.js.
   if (typeof action === 'string' && action.startsWith('catraca-')) return handleCatraca(req, res);
+  // As ações coach-* são da ponte com o STRONIX Coach (chave própria, sck_) e do
+  // gestor da tela de Conexões. Quem as atende é o api/_coach.js.
+  if (typeof action === 'string' && action.startsWith('coach-')) return handleCoach(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);

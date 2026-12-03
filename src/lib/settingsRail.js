@@ -114,7 +114,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
       { id: 'rotinas', label: 'Rotinas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
     ],
   },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: P.CFG_CONEXOES }, { id: 'catraca', label: 'Catraca', perm: P.CFG_CONEXOES }] },
+  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: P.CFG_CONEXOES }, { id: 'catraca', label: 'Catraca', perm: P.CFG_CONEXOES }, { id: 'coach', label: 'STRONIX Coach', perm: P.CFG_CONEXOES }] },
   {
     id: 'base',
     label: 'Manutenção da base',

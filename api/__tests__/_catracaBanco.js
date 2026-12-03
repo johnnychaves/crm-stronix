@@ -81,16 +81,23 @@ export function criarBanco() {
     };
   }
 
-  function consulta(partes, filtros = [], campos = null, limite = null) {
+  // extra: { ordenado, depoisDe } para o orderBy('__name__') e o startAfter(id)
+  // da paginação por id (ponte com o Coach).
+  function consulta(partes, filtros = [], campos = null, limite = null, extra = {}) {
     return {
       id: partes.at(-1),
       doc: (id) => ref([...partes, id]),
       where: (campo, op, valor) => {
         if (op !== '==' && op !== 'in') throw new Error(`operador ${op} fora do banco falso`);
-        return consulta(partes, [...filtros, [campo, op, valor]], campos, limite);
+        return consulta(partes, [...filtros, [campo, op, valor]], campos, limite, extra);
       },
-      select: (...c) => consulta(partes, filtros, c, limite),
-      limit: (n) => consulta(partes, filtros, campos, n),
+      select: (...c) => consulta(partes, filtros, c, limite, extra),
+      limit: (n) => consulta(partes, filtros, campos, n, extra),
+      orderBy: (campo) => {
+        if (campo !== '__name__') throw new Error(`orderBy ${campo} fora do banco falso`);
+        return consulta(partes, filtros, campos, limite, { ...extra, ordenado: true });
+      },
+      startAfter: (id) => consulta(partes, filtros, campos, limite, { ...extra, depoisDe: id }),
       get: async () => {
         const prefixo = `${chave(partes)}/`;
         let linhas = [...docs.entries()]
@@ -107,6 +114,8 @@ export function criarBanco() {
             }
             return op === 'in' ? v.includes(atual) : atual === v;
           }));
+        if (extra.ordenado) linhas.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        if (extra.depoisDe != null) linhas = linhas.filter((l) => l.id > extra.depoisDe);
         if (limite != null) linhas = linhas.slice(0, limite);
         const documentos = linhas.map(({ id, dados }) => ({
           id,
