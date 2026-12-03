@@ -16,7 +16,7 @@ import { canAccess, hrefFor } from '../../lib/routes.js';
 import { useGrades } from '../../hooks/useGrades.js';
 import { useFixos } from '../../hooks/useFixos.js';
 import { useAulasDaSemana } from '../../hooks/useAulasDaSemana.js';
-import { useMinuteClock } from '../../hooks/useMinuteClock.js';
+import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
@@ -48,7 +48,8 @@ export function AgendaView(props) {
 }
 
 function Tela({ db, appUser, modalities = [], professores = [], contratos = [], planos = [], listenersActive, onTentar }) {
-  const agora = useMinuteClock();
+  // Com a pausa por inatividade, o relógio para no instante da pausa (como a Meta).
+  const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const hoje = hojeEmBrasilia(agora);
   const { grades, erro: erroGrades } = useGrades({ db, active: listenersActive });
   const { fixos, erro: erroFixos } = useFixos({ db, active: listenersActive });
@@ -91,11 +92,12 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
   const irPara = (s) => setF({ semana: s, aula: null });
 
   const semGrade = !grades.some((g) => g.ativo !== false) && docs.length === 0;
-  const comGrade = modalities.filter((m) => grades.some((g) => g.modalidadeId === m.id));
+  const comGrade = modalities.filter((m) => m.id === f.mod || grades.some((g) => g.modalidadeId === m.id));
   const nomeMod = (id) => modalities.find((m) => m.id === id)?.name || 'Sem modalidade';
   const doFiltro = todas.filter((a) => (!f.mod || a.modalidadeId === f.mod) && (!f.grade || a.gradeId === f.grade) && (!f.prof || a.professorId === f.prof));
-  const opcoesGrade = grades.filter((g) => (!f.mod || g.modalidadeId === f.mod) && (g.ativo !== false || todas.some((a) => a.gradeId === g.id)));
-  const opcoesProf = professores.filter((p) => todas.some((a) => a.professorId === p.id));
+  // O escolhido sempre fica nas opções, para o Select nunca ficar sem texto.
+  const opcoesGrade = grades.filter((g) => g.id === f.grade || ((!f.mod || g.modalidadeId === f.mod) && (g.ativo !== false || todas.some((a) => a.gradeId === g.id))));
+  const opcoesProf = professores.filter((p) => p.id === f.prof || todas.some((a) => a.professorId === p.id));
   const ocupadas = doFiltro.reduce((s, a) => s + a.ocupadas, 0);
   const vagas = doFiltro.reduce((s, a) => s + (Number(a.vagas) || 0), 0);
 
@@ -107,6 +109,8 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
     let g = gradesDaSemana.find((x) => x.id === a.gradeId);
     if (!g) {
       const gr = grades.find((x) => x.id === a.gradeId);
+      // shortcut: a modalidade da grade da semana vem da primeira aula dela; se uma aula gravada
+      // trouxer outra modalidade, ela cai na faixa da primeira. Trocar quando isso aparecer de verdade.
       g = { id: a.gradeId, name: gr?.name || a.gradeName || 'Grade', modalidadeId: a.modalidadeId, ativo: true, horarios: [] };
       gradesDaSemana.push(g);
     }
@@ -177,7 +181,7 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
           {!naSemanaDeHoje && (
             <button type="button" onClick={() => irPara(semanaDeHoje)} className={cn(PILL, 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}>Hoje</button>
           )}
-          {comGrade.length > 1 && (
+          {(comGrade.length > 1 || f.mod) && (
             <div role="group" aria-label="Modalidade" className="flex flex-wrap gap-1.5">
               {[{ id: '', name: 'Todas' }, ...comGrade].map((m) => {
                 const on = (f.mod || '') === m.id;

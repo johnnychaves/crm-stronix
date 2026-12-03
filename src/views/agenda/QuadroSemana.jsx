@@ -50,7 +50,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
               <div key={d.id} className="px-1 text-center">
                 <b className={cn('block font-display text-[14px] font-bold', !vazio && !temAula(d.id) && 'font-semibold text-muted-foreground', hoje && 'text-brand-600 dark:text-brand-400')}>{d.curto}</b>
                 {datas
-                  ? <span className={cn('num text-[12px] text-muted-foreground', hoje && 'font-semibold text-brand-700 dark:text-brand-300')}>{hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])}</span>
+                  ? <span title={hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])} className={cn('num block truncate text-[12px] text-muted-foreground', hoje && 'font-semibold text-brand-700 dark:text-brand-300')}>{hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])}</span>
                   : <span className="num text-[12px] text-muted-foreground">{v ? plural(v, 'vaga', 'vagas') : (vazio ? '' : '–')}</span>}
               </div>
             );
@@ -133,7 +133,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
             </div>
           ))}
         </div>
-        {infoDaAula && (
+        {infoDaAula && !vazio && (
           <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
             <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
             <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>

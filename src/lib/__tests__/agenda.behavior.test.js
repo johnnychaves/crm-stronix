@@ -37,7 +37,7 @@ Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
 const MODS = [{ id: 'm1', name: 'Pilates' }];
-const PROFS = [{ id: 'p1', nome: 'Rafael', modalidadeIds: ['m1'], ativo: true }];
+const PROFS = [{ id: 'p1', nome: 'Rafael', modalidadeIds: ['m1'], ativo: true }, { id: 'p2', nome: 'Camila', modalidadeIds: ['m1'], ativo: true }];
 const GRADE = {
   id: 'g1', name: 'Pilates', modalidadeId: 'm1', professorId: 'p1', professorName: 'Rafael', unitId: 'u1', ativo: true, order: 1,
   horarios: [
@@ -162,5 +162,71 @@ describe('Agenda da semana', () => {
     fs.falha = true;
     await montar();
     expect(document.body.textContent).toContain('Não deu para carregar a agenda.');
+  });
+
+  it('na virada do ano, a semana por extenso e as datas das colunas', async () => {
+    await montar({ entrada: '/acad/agenda?semana=2026-12-28' });
+    const texto = document.body.textContent;
+    expect(texto).toContain('28 de dezembro a 3 de janeiro');
+    expect(texto).toContain('28/12');
+    expect(texto).toContain('01/01');
+    expect(texto).toContain('03/01');
+  });
+
+  it('na virada do mês, a semana por extenso', async () => {
+    await montar({ entrada: '/acad/agenda?semana=2026-11-30' });
+    expect(document.body.textContent).toContain('30 de novembro a 6 de dezembro');
+    expect(document.body.textContent).toContain('06/12');
+  });
+
+  it.each([
+    ['de outra semana', 'g1_2026-12-15_1800'],
+    ['com a chave inválida', 'lixo'],
+    ['sem aula com essa chave', 'g1_2026-12-09_0900'],
+  ])('aula %s no endereço não abre a gaveta', async (_c, chave) => {
+    await montar({ entrada: `/acad/agenda?aula=${chave}` });
+    expect(gaveta()).toBeNull();
+    expect(bloco('18:00')).toBeTruthy();
+  });
+
+  it('o Tentar de novo lê de novo depois de um erro', async () => {
+    fs.falha = true;
+    await montar();
+    expect(document.body.textContent).toContain('Não deu para carregar a agenda.');
+    fs.falha = false;
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tentar de novo'));
+    expect(document.body.textContent).not.toContain('Não deu para carregar a agenda.');
+    expect(bloco('18:00')).toBeTruthy();
+  });
+
+  it('o professor abre a gaveta e só tem o Fechar', async () => {
+    await montar({ appUser: { id: 'u-prof', tenantId: 'acad', role: 'professor', professorId: 'p1', tenantModules: ['faltosos'] } });
+    await clicar(bloco('18:00'));
+    const botoes = [...gaveta().querySelectorAll('button')];
+    expect(botoes.length).toBeGreaterThan(0);
+    for (const b of botoes) expect(b.textContent.trim() === 'Fechar' || b.getAttribute('aria-label') === 'Fechar').toBe(true);
+  });
+
+  it('o Select de professor mostra o escolhido numa semana em que ele não tem aula', async () => {
+    await montar({ entrada: '/acad/agenda?prof=p2' });
+    expect(document.querySelector('[aria-label="Professor"]').textContent).toContain('Camila');
+  });
+
+  it('o Select de grade mostra a escolhida mesmo sendo a única', async () => {
+    await montar({ entrada: '/acad/agenda?grade=g1' });
+    expect(document.querySelector('[aria-label="Grade"]').textContent).toContain('Pilates');
+  });
+
+  it('com a modalidade no endereço, as pílulas aparecem com o Todas para limpar', async () => {
+    await montar({ entrada: '/acad/agenda?mod=m1' });
+    const grupo = document.querySelector('[role="group"][aria-label="Modalidade"]');
+    expect(grupo).toBeTruthy();
+    await clicar([...grupo.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Todas'));
+    expect(new URLSearchParams(rota.search).get('mod')).toBeNull();
+  });
+
+  it('com o filtro sem aula, o quadro vazio não mostra a legenda', async () => {
+    await montar({ entrada: '/acad/agenda?prof=p2' });
+    expect(document.body.textContent).not.toContain('Cada bloco é uma aula');
   });
 });

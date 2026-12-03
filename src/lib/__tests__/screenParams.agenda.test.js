@@ -45,6 +45,10 @@ describe('Agenda no endereço', () => {
     expect(ler('?aula=g1_2026-12-07_0700').aula).toBe(null);
     expect(ler('?semana=2026-12-07&aula=g1_2026-12-07_0700').aula).toBe('g1_2026-12-07_0700');
     expect(ler('?aula=lixo').aula).toBe(null);
+    // O id da grade não pode ter "_": a chave é partida por ele.
+    expect(ler('?aula=g_1_2026-12-02_0700').aula).toBe(null);
+    // O id automático do Firestore (20 letras e números) vale.
+    expect(ler('?aula=AbCdEfGhIjKlMnOpQr12_2026-12-02_0700').aula).toBe('AbCdEfGhIjKlMnOpQr12_2026-12-02_0700');
     const v = ler('?aula=g1_2026-12-02_0700');
     expect(screenParamsQuery('agenda', v, ctx)).toBe('?aula=g1_2026-12-02_0700');
     expect(screenParamsQuery('agenda', { ...v, semana: '2026-12-07' }, ctx)).toBe('?semana=2026-12-07');
