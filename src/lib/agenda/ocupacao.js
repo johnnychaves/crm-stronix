@@ -56,3 +56,14 @@ export function ocupacaoDaSemana({ aulas, modalities } = {}) {
     .filter(([, as]) => as.length)
     .map(([id, as]) => entradaDe(id, as));
 }
+
+// As cores dos três níveis no mapa da tela Ocupação. `mistura` é quanto da cor
+// cheia da modalidade (--m) entra no fundo, sobre o cartão; `fundo: 'mt'` é o
+// tom escuro da modalidade sólido. `texto` diz a cor do número: 'mt' (o tom
+// escuro no claro e o --mtd no escuro), 'foreground' ou 'branco'. O
+// ocupacaoContraste.test.js refaz a conta de 4,5:1 com estes valores.
+export const CORES_DA_OCUPACAO = Object.freeze({
+  livre: Object.freeze({ mistura: 12, texto: 'mt' }),
+  quase: Object.freeze({ mistura: 30, texto: 'foreground' }),
+  lotada: Object.freeze({ fundo: 'mt', texto: 'branco' }),
+});

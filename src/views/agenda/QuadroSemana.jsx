@@ -10,6 +10,11 @@ import { duracaoDoHorario, estiloDaModalidade, faixaDoQuadro, inicioEmMinutos } 
 const H = 32; // altura de uma hora, em px
 const SEM_MODALIDADE = '';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+// As cores dos blocos da Agenda (com infoDaAula): o ocupacaoContraste.test.js
+// lê estas três linhas e confere 4,5:1 em cada modalidade, no claro e no escuro.
+const AULA_LIVRE = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';
+const AULA_CHEIA = 'bg-[var(--mt)] text-white';
+const AULA_PASSOU = 'border border-[var(--mbg2)] bg-card text-muted-foreground';
 
 // `grades` já vem com o rascunho no lugar da grade aberta. `editId` acende só
 // ela e apaga as outras; `hoverId` faz o mesmo sem a gaveta. `previa` são as
@@ -98,19 +103,20 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                           className={cn(
                             'absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] px-1.5 font-display text-[11.5px] font-semibold',
                             'outline-none focus-visible:anel-foco motion-safe:transition-opacity hover:brightness-95 disabled:cursor-default',
+                            // Na Agenda, as cores dos blocos passam no ocupacaoContraste.test.js.
+                            info && 'focus-visible:ring-offset-1 focus-visible:ring-offset-card',
                             info
-                              ? (info.estado === 'cheia' ? 'bg-[var(--m)] text-white' : 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]')
+                              ? (info.estado === 'passou' ? AULA_PASSOU : info.estado === 'cheia' ? AULA_CHEIA : AULA_LIVRE)
                               : inativa
                                 ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
                                 : cn('text-[var(--mt)] dark:text-[var(--mtd)]', vagas >= 8 ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]'),
                             apagada && 'opacity-20',
-                            info?.estado === 'passou' && 'opacity-45',
                             ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id)) && 'ring-2 ring-foreground'
                           )}
                           style={pos(x)}
                         >
                           <span className="num">{x.inicio}</span>
-                          <i className="num font-medium not-italic opacity-85">{info ? info.texto : vagas}</i>
+                          <i className={cn('num font-medium not-italic', !info && 'opacity-85')}>{info ? info.texto : vagas}</i>
                           {info && info.estado !== 'cheia' && info.fracao > 0 && (
                             <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] rounded-tr bg-[var(--m)]" style={{ width: `${Math.min(1, info.fracao) * 100}%` }} />
                           )}
@@ -137,10 +143,10 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
           <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
             <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
             <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-              <i className="h-3 w-[18px] rounded bg-[var(--m)]" />Lotada
+              <i className={cn('h-3 w-[18px] rounded', AULA_CHEIA)} />Lotada
             </span>
             <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-              <i className="h-3 w-[18px] rounded bg-[var(--mbg)] opacity-45" />Já passou
+              <i className={cn('h-3 w-[18px] rounded', AULA_PASSOU)} />Já passou
             </span>
             {agora && (
               <span className="inline-flex items-center gap-1.5">

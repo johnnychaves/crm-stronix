@@ -127,6 +127,9 @@ describe('Ocupação', () => {
     const hoje = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Hoje');
     await clicar(hoje);
     expect(new URLSearchParams(rota.search).get('semana')).toBeNull();
+    // O Hoje some com o clique, e o foco vai para a semana.
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(document.activeElement.textContent).toBe('07/12 a 13/12');
   });
 
   it('sem grade ativa mostra o vazio com o link da Grade para o gestor', async () => {

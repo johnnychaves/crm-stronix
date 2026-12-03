@@ -2,12 +2,12 @@
 // quanto das vagas da semana está tomado em cada modalidade, por dia e hora.
 // A semana e a modalidade moram no endereço (screenParams `ocupacao`). Cada
 // quadrinho do mapa abre a aula na Agenda.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { aulasDaSemana, segundaDe } from '../../lib/agenda/semana.js';
-import { ocupacaoDaSemana } from '../../lib/agenda/ocupacao.js';
+import { CORES_DA_OCUPACAO, ocupacaoDaSemana } from '../../lib/agenda/ocupacao.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
 import { hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
 import { canAccess, hrefFor } from '../../lib/routes.js';
@@ -30,12 +30,17 @@ const ddmm = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 const curto = (ds) => DIAS_DA_SEMANA.find((d) => d.id === ds)?.curto ?? '';
 const nome = (ds) => DIAS_DA_SEMANA.find((d) => d.id === ds)?.nome ?? '';
 
-// A cor do quadrinho sobe com o nível, sempre sobre a cor da modalidade.
-const NIVEL = {
-  livre: { texto: 'com vaga', fundo: 'color-mix(in srgb, var(--m) 16%, transparent)', cor: 'text-[var(--mt)] dark:text-[var(--mtd)]' },
-  quase: { texto: 'quase cheio', fundo: 'color-mix(in srgb, var(--m) 50%, transparent)', cor: 'text-[var(--mt)] dark:text-[var(--mtd)]' },
-  lotada: { texto: 'lotado', fundo: 'var(--m)', cor: 'text-white' },
-};
+const SEM_MODALIDADES = [];
+
+// A cor do quadrinho sobe com o nível, sempre sobre a cor da modalidade. Os
+// valores moram em CORES_DA_OCUPACAO, que o teste de contraste confere.
+const TEXTO_DO_NIVEL = { livre: 'com vaga', quase: 'quase cheio', lotada: 'lotado' };
+const COR_DO_TEXTO = { mt: 'text-[var(--mt)] dark:text-[var(--mtd)]', foreground: 'text-foreground', branco: 'text-white' };
+const NIVEL = Object.fromEntries(Object.entries(CORES_DA_OCUPACAO).map(([k, c]) => [k, {
+  texto: TEXTO_DO_NIVEL[k],
+  fundo: c.fundo === 'mt' ? 'var(--mt)' : `color-mix(in srgb, var(--m) ${c.mistura}%, transparent)`,
+  cor: COR_DO_TEXTO[c.texto],
+}]));
 
 // Igual à da Agenda: "7 a 13 de dezembro", ou "29 de dezembro a 4 de janeiro".
 function semanaPorExtenso(segunda) {
@@ -51,7 +56,7 @@ export function OcupacaoView(props) {
   return <Tela key={tentativa} {...props} onTentar={() => setTentativa((n) => n + 1)} />;
 }
 
-function Tela({ db, appUser, modalities = [], listenersActive, onTentar }) {
+function Tela({ db, appUser, modalities = SEM_MODALIDADES, listenersActive, onTentar }) {
   const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const hoje = hojeEmBrasilia(agora);
   const { grades, erro: erroGrades } = useGrades({ db, active: listenersActive });
@@ -60,6 +65,7 @@ function Tela({ db, appUser, modalities = [], listenersActive, onTentar }) {
   const [f, setF] = useScreenParams('ocupacao', ctx);
   const segunda = f.semana || segundaDe(hoje);
   const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive });
+  const semanaRef = useRef(null);
 
   const todas = useMemo(
     () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda }) : []),
@@ -109,13 +115,23 @@ function Tela({ db, appUser, modalities = [], listenersActive, onTentar }) {
             <button type="button" aria-label="Semana anterior" className={SETA} disabled={!podeIr(somarDias(segunda, -7))} onClick={() => irPara(somarDias(segunda, -7))}>
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <b className="num px-2 font-display text-[14px] font-semibold">{`${ddmm(segunda)} a ${ddmm(somarDias(segunda, 6))}`}</b>
+            <b ref={semanaRef} tabIndex={-1} className="num px-2 font-display text-[14px] font-semibold outline-none">{`${ddmm(segunda)} a ${ddmm(somarDias(segunda, 6))}`}</b>
             <button type="button" aria-label="Próxima semana" className={SETA} disabled={!podeIr(somarDias(segunda, 7))} onClick={() => irPara(somarDias(segunda, 7))}>
               <ChevronRight size={16} aria-hidden="true" />
             </button>
           </span>
           {segunda !== semanaDeHoje && (
-            <button type="button" onClick={() => irPara(semanaDeHoje)} className={cn(PILL, 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}>Hoje</button>
+            <button
+              type="button"
+              onClick={() => {
+                // O Hoje some com o clique; o foco vai para a semana.
+                irPara(semanaDeHoje);
+                setTimeout(() => semanaRef.current?.focus(), 0);
+              }}
+              className={cn(PILL, 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}
+            >
+              Hoje
+            </button>
           )}
           {(comGrade.length > 1 || f.mod) && (
             <div role="group" aria-label="Modalidade" className="flex flex-wrap gap-1.5">
@@ -223,9 +239,8 @@ function CartaoModalidade({ e, nomeMod, modalities, todas, porChave, linkDaAula 
                       <AppLink
                         to={linkDaAula(c.chave)}
                         aria-label={rotulo}
-                        title={rotulo}
                         style={{ background: n.fundo }}
-                        className={cn('num grid h-[26px] place-items-center rounded-md font-display text-[11px] font-semibold outline-none hover:opacity-85 focus-visible:anel-foco', n.cor)}
+                        className={cn('num grid h-[26px] place-items-center rounded-md font-display text-[11px] font-semibold outline-none focus-visible:anel-foco focus-visible:ring-offset-1 focus-visible:ring-offset-card', n.cor)}
                       >
                         {pct}%
                       </AppLink>
