@@ -362,7 +362,7 @@ describe('proximasAulasDoAluno', () => {
 });
 
 describe('aba Aulas da ficha', () => {
-  it('contratosDaAgenda: só os que valem ou vão valer, o agendado por último', () => {
+  it('contratosDaAgenda: todos os do aluno, os que valem primeiro e os que acabaram no fim', () => {
     const agora = new Date('2026-12-02T13:00:00Z');
     const r = contratosDaAgenda({
       leadId: 'a1', agora, planos: [{ id: 'pl', modalityIds: ['fun'], agenda: { fun: { aulasSemana: 3 } } }],
@@ -374,7 +374,8 @@ describe('aba Aulas da ficha', () => {
         { id: 'outro', leadId: 'b2', status: 'ativo', endsAt: new Date('2027-12-31') },
       ],
     });
-    expect(r.map((x) => x.contrato.id)).toEqual(['vale', 'futuro']);
+    expect(r.map((x) => x.contrato.id)).toEqual(['vale', 'futuro', 'velho', 'cancelado']);
+    expect(r.map((x) => x.situacao)).toEqual(['a_vencer', 'agendado', 'vencido', 'cancelado']);
     expect(r[0].regras.fun.aulasSemana).toBe(3);
     expect(r[1].regras.pil.aulasSemana).toBe(2);
   });
@@ -386,5 +387,8 @@ describe('aba Aulas da ficha', () => {
     expect(proximoDiaDoHorario({ horario: { diaSemana: 3, inicio: '07:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-09');
     expect(proximoDiaDoHorario({ horario: { diaSemana: 1, inicio: '07:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-07');
     expect(proximoDiaDoHorario({ horario: { diaSemana: 7, inicio: '09:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-06');
+    // Contrato agendado para 10/12 (quinta): a primeira aula a partir dele.
+    expect(proximoDiaDoHorario({ horario: { diaSemana: 1, inicio: '07:00' }, hoje: '2026-12-02', agora, aPartirDe: '2026-12-10' })).toBe('2026-12-14');
+    expect(proximoDiaDoHorario({ horario: { diaSemana: 4, inicio: '07:00' }, hoje: '2026-12-02', agora, aPartirDe: '2026-12-10' })).toBe('2026-12-10');
   });
 });

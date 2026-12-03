@@ -418,7 +418,7 @@ describe('Gaveta da aula', () => {
     await abrirMarcar();
     await clicar(resultado('Carla Bento').querySelector('button'));
     await clicar(botao('Marcar Carla'));
-    expect(status()).toBe('A aula lotou enquanto a gaveta estava aberta.');
+    expect(status()).toBe('A aula lotou enquanto a tela estava aberta.');
   });
 
   it('o erro sem código não mostra a mensagem crua', async () => {

@@ -15,13 +15,14 @@ import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
 import { aulasDaSemana, instanteDaAula, segundaDe } from '../../lib/agenda/semana.js';
 import {
-  avisoDePrazo, contratosDaAgenda, fixosDoAluno, proximasAulasDoAluno, proximoDiaDoHorario,
+  avisoDePrazo, contratoDoDia, contratosDaAgenda, fixosDoAluno, PERMITE_POR_FIXO, proximasAulasDoAluno, proximoDiaDoHorario,
   situacaoParaFixo, usoNaSemana, vagasDeFixo,
 } from '../../lib/agenda/aluno.js';
+import { CONTRACT_STATUS } from '../../lib/contracts.js';
 import { cancelarReserva, porFixo, tirarFixo } from '../../lib/agenda/agendaWrites.js';
 import { aulasGravadasDoHorario } from '../../lib/agenda/aulasGravadas.js';
 import { erroConhecido, fraseDoErro } from '../../lib/agenda/errosDaAgenda.js';
-import { ddmm, diasEntre, hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
+import { ddmm, diaEmBrasilia, diasEntre, hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
 import { useGrades } from '../../hooks/useGrades.js';
 import { useFixos } from '../../hooks/useFixos.js';
 import { useAulasDoAluno } from '../../hooks/useAulasDoAluno.js';
@@ -85,12 +86,14 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
   }
 
   // A regra de cada modalidade vem do primeiro contrato que a tem (o que vale
-  // antes do agendado). O fixo de uma modalidade que saiu do contrato também
-  // aparece, para poder ser tirado.
+  // hoje, depois o trancado, o agendado e os que acabaram). O fixo de uma
+  // modalidade que saiu do contrato também aparece, para poder ser tirado.
   const doContrato = contratosDaAgenda({ contratos, planos, leadId, agora });
   const regras = new Map();
-  doContrato.forEach(({ contrato, regras: r }) => Object.entries(r).forEach(([id, regra]) => { if (!regras.has(id)) regras.set(id, { regra, contrato }); }));
-  const semRegra = doContrato.filter((x) => Object.keys(x.regras).length === 0).map((x) => x.contrato);
+  doContrato.forEach(({ contrato, situacao, regras: r }) => Object.entries(r).forEach(([id, regra]) => { if (!regras.has(id)) regras.set(id, { regra, contrato, situacao }); }));
+  const semRegra = doContrato
+    .filter((x) => Object.keys(x.regras).length === 0 && (PERMITE_POR_FIXO.has(x.situacao) || x.situacao === CONTRACT_STATUS.TRANCADO))
+    .map((x) => x.contrato);
   const meusFixos = fixosDoAluno({ fixos, grades, leadId });
   const mods = [...regras.keys(), ...Object.keys(meusFixos).filter((id) => !regras.has(id))];
 
@@ -125,6 +128,15 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
     }
   }
 
+  // O `desde` do Pôr: a próxima aula do horário a partir de hoje ou, com o
+  // contrato agendado, a partir do início dele.
+  const desdeDe = (mod, h, instante) => {
+    const r = regras.get(mod);
+    const aPartirDe = r?.situacao === CONTRACT_STATUS.AGENDADO ? diaEmBrasilia(r.contrato.startsAt) : null;
+    return proximoDiaDoHorario({ horario: h, hoje: hojeEmBrasilia(instante), agora: instante, aPartirDe });
+  };
+  const maior = (a, b) => (a && b && a > b ? a : b || a);
+
   const fecharEscolha = () => { setPorEm(null); setDiaEsc(null); setHoraEsc(null); setDesdeLotada({}); };
 
   function opcoesDe(mod, dia) {
@@ -132,7 +144,7 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
       .filter((g) => g.ativo !== false && g.modalidadeId === mod)
       .flatMap((g, _i, todas) => lista(g.horarios).filter((h) => Number(h?.diaSemana) === dia).map((h) => {
         const key = `${g.id}|${h.id}`;
-        const desde = desdeLotada[key] ?? proximoDiaDoHorario({ horario: h, hoje, agora });
+        const desde = maior(desdeLotada[key], desdeDe(mod, h, agora));
         const sit = situacaoParaFixo({ aluno: { leadId }, grade: g, horario: h, fixos, grades, contratos, planos, desde, modalities });
         const vagas = vagasDeFixo({ horario: h, fixosDoc: fixos.find((f) => f.gradeId === g.id && f.horarioId === h.id) });
         const texto = sit.pode ? plural(vagas, 'vaga de fixo', 'vagas de fixo') : sit.motivo === 'sem-vaga' ? 'Sem vaga de fixo' : sit.texto;
@@ -142,13 +154,20 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
   }
 
   function por(mod, o) {
-    if (!o?.sit.pode) return;
+    if (!o?.sit.pode || gravando) return;
+    // O `desde` e a situação são refeitos no clique: a tela pode ter ficado
+    // aberta até a aula do horário começar.
+    const desde = maior(desdeLotada[o.key], desdeDe(mod, o.h, new Date()));
+    if (desde !== o.desde) {
+      const sit = situacaoParaFixo({ aluno: { leadId }, grade: o.g, horario: o.h, fixos, grades, contratos, planos, desde, modalities });
+      if (!sit.pode) { setMsg({ texto: `${sit.texto}.`, erro: true }); return; }
+    }
     gravar(async () => {
-      const aulasGravadas = await aulasGravadasDoHorario({ db, gradeId: o.g.id, horarioId: o.h.id, desde: o.desde });
-      await porFixo({ db, appUser, grade: o.g, horario: o.h, aluno: { leadId, nome: lead.name ?? null }, desde: o.desde, aulasGravadas, modalidadeNome: nomeMod(mod) });
+      const aulasGravadas = await aulasGravadasDoHorario({ db, gradeId: o.g.id, horarioId: o.h.id, desde });
+      await porFixo({ db, appUser, grade: o.g, horario: o.h, aluno: { leadId, nome: lead.name ?? null }, desde, aulasGravadas, modalidadeNome: nomeMod(mod) });
     }, () => {
       fecharEscolha();
-      setMsg({ texto: `Horário fixo posto: ${DIA_NOME(o.h.diaSemana).toLowerCase()} às ${o.h.inicio}, a partir de ${ddmm(o.desde)}.` });
+      setMsg({ texto: `Horário fixo posto: ${DIA_NOME(o.h.diaSemana).toLowerCase()} às ${o.h.inicio}, a partir de ${ddmm(desde)}.` });
       focar('[data-foco="fixos"]');
     }, (err) => {
       if (err?.code === 'AULA_LOTADA') setDesdeLotada((m) => ({ ...m, [o.key]: err.proximoDia }));
@@ -169,11 +188,14 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
     );
   }
 
-  function cancelar(p, noPrazo) {
+  function cancelar(p) {
     const aula = porChave.get(p.chave);
-    if (!aula) return;
+    if (!aula || gravando) return;
+    // O prazo é conferido no instante do clique; o relógio do minuto só exibe.
+    const instante = new Date();
+    const { noPrazo } = avisoDePrazo({ aula, agora: instante, acao: 'cancelar' });
     gravar(
-      () => cancelarReserva({ db, appUser, aula, grade: gradeDe(aula.gradeId), leadId, noPrazo, agora: agoraT }),
+      () => cancelarReserva({ db, appUser, aula, grade: gradeDe(aula.gradeId), leadId, noPrazo, agora: instante }),
       () => {
         setCancelando(null);
         setMsg({ texto: `Aula de ${quando(p.dia, p.inicio)} cancelada.` });
@@ -197,7 +219,8 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
             const meus = lista(meusFixos[mod]);
             const ativos = meus.filter((f) => f.ativa).length;
             const falta = r ? r.regra.aulasSemana - ativos : 0;
-            const aberto = porEm === mod;
+            const podePor = podeFixo && PERMITE_POR_FIXO.has(r?.situacao);
+            const aberto = podePor && porEm === mod;
             const opcoes = aberto && diaEsc ? opcoesDe(mod, diaEsc) : [];
             const escolhida = opcoes.find((o) => o.key === horaEsc && o.sit.pode) ?? null;
             const diasComHorario = aberto
@@ -247,7 +270,20 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
                   })}
                 </ul>
 
-                {r && podeFixo && !aberto && (
+                {r?.situacao === CONTRACT_STATUS.TRANCADO && (
+                  <p className="mt-2 text-[12.5px] text-muted-foreground">Contrato trancado. O horário fixo volta a ser possível quando ele for reativado.</p>
+                )}
+                {r?.situacao === CONTRACT_STATUS.VENCIDO && (
+                  <p className="mt-2 text-[12.5px] text-muted-foreground">{`Contrato vencido em ${ddmm(diaEmBrasilia(r.contrato.endsAt))}.`}</p>
+                )}
+                {r?.situacao === CONTRACT_STATUS.CANCELADO && (
+                  <p className="mt-2 text-[12.5px] text-muted-foreground">Contrato cancelado.</p>
+                )}
+                {r?.situacao === CONTRACT_STATUS.AGENDADO && (
+                  <p className="mt-2 text-[12.5px] text-muted-foreground">{`O contrato começa em ${ddmm(diaEmBrasilia(r.contrato.startsAt))}.`}</p>
+                )}
+
+                {podePor && !aberto && (
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <small className="text-[12.5px] text-muted-foreground">
                       {falta > 0 ? `Falta ${plural(falta, 'horário fixo', 'horários fixos')} para chegar às ${plural(r.regra.aulasSemana, 'aula', 'aulas')} do contrato.` : ''}
@@ -339,14 +375,19 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
           <section className={CARD} aria-label="Esta semana">
             <h3 className={H3}>Esta semana</h3>
             <ul className="mt-2 flex flex-col">
-              {[...regras.entries()].map(([mod, { regra }]) => (
-                <li key={mod} className={LINHA}>
-                  <span className="text-[13.5px] text-foreground">{nomeMod(mod)}</span>
-                  <span className="font-display text-[20px] font-bold text-foreground">
-                    {`${usoNaSemana({ aulas: daSemana, leadId, modalidadeId: mod })} de ${regra.aulasSemana}`}
-                  </span>
-                </li>
-              ))}
+              {mods.map((mod) => {
+                // A regra é a do contrato que vale hoje na modalidade, como no marcar.
+                const limite = contratoDoDia({ contratos, planos, leadId, modalidadeId: mod, dia: hoje })?.regra.aulasSemana;
+                const uso = usoNaSemana({ aulas: daSemana, leadId, modalidadeId: mod });
+                return (
+                  <li key={mod} className={LINHA}>
+                    <span className="text-[13.5px] text-foreground">{nomeMod(mod)}</span>
+                    <span className="font-display text-[20px] font-bold text-foreground">
+                      {limite ? `${uso} de ${limite}` : plural(uso, 'aula', 'aulas')}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
             <p className="mt-2 text-[12.5px] text-muted-foreground">De segunda a domingo. Conta o horário fixo e a aula avulsa. Aula cancelada no prazo não conta.</p>
           </section>
@@ -380,7 +421,7 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
                           )}
                           <span className="mt-2 flex gap-2">
                             <SettingsBtn autoFocus onClick={() => { setCancelando(null); focar(`[data-cancelar="${p.chave}"]`); }}>Manter</SettingsBtn>
-                            <SettingsBtn kind="soft" aria-disabled={ocupado} onClick={() => cancelar(p, aviso.noPrazo)} className="text-rose-700 dark:text-rose-300">
+                            <SettingsBtn kind="soft" aria-disabled={ocupado} onClick={() => cancelar(p)} className="text-rose-700 dark:text-rose-300">
                               {gravando ? 'Cancelando…' : 'Cancelar a aula'}
                             </SettingsBtn>
                           </span>

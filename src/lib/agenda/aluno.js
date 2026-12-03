@@ -207,25 +207,31 @@ export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias =
   return saida;
 }
 
-// A aba Aulas da ficha (Tarefa 10): os contratos do aluno que valem hoje ou vão
-// valer (ativo, a vencer, trancado ou agendado), com as modalidades de agenda de
-// cada um. Primeiro os que valem, depois o de fim mais distante.
-const SERVEM_NA_ABA = new Set([CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.TRANCADO, CONTRACT_STATUS.AGENDADO]);
+// A aba Aulas da ficha (Tarefa 10): todos os contratos do aluno, com a situação
+// e as modalidades de agenda de cada um. O vencido e o cancelado entram para o
+// fixo preso a eles poder ser tirado. Ordem: os que valem hoje, o trancado, o
+// agendado e depois os que acabaram; em cada grupo, o de fim mais distante.
+const ORDEM_NA_ABA = [CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.TRANCADO, CONTRACT_STATUS.AGENDADO, CONTRACT_STATUS.VENCIDO, CONTRACT_STATUS.CANCELADO];
+const ordemNaAba = (st) => { const i = ORDEM_NA_ABA.indexOf(st); return i === 1 ? 0 : i < 0 ? ORDEM_NA_ABA.length : i; };
+// Só com contrato que vale hoje ou vai valer dá para pôr horário fixo.
+export const PERMITE_POR_FIXO = new Set([CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.AGENDADO]);
 export function contratosDaAgenda({ contratos, planos, leadId, agora } = {}) {
   return lista(contratos)
-    .map((c) => ({ c, st: c?.leadId === leadId ? deriveContractStatus(c, agora) : null }))
-    .filter(({ st }) => SERVEM_NA_ABA.has(st))
-    .sort((a, b) => (a.st === CONTRACT_STATUS.AGENDADO) - (b.st === CONTRACT_STATUS.AGENDADO) || fimMs(b.c) - fimMs(a.c))
-    .map(({ c }) => ({ contrato: c, regras: agendaDoContrato(c, lista(planos).find((p) => p?.id === c.planId)) }));
+    .filter((c) => c?.leadId === leadId)
+    .map((c) => ({ c, st: deriveContractStatus(c, agora) }))
+    .sort((a, b) => ordemNaAba(a.st) - ordemNaAba(b.st) || fimMs(b.c) - fimMs(a.c))
+    .map(({ c, st }) => ({ contrato: c, situacao: st, regras: agendaDoContrato(c, lista(planos).find((p) => p?.id === c.planId)) }));
 }
 
 // A próxima aula do horário a partir de `hoje` (o `desde` do Pôr horário fixo):
-// a de hoje só se ainda não começou.
-export function proximoDiaDoHorario({ horario, hoje, agora } = {}) {
-  const segunda = segundaDe(hoje);
+// a de hoje só se ainda não começou. `aPartirDe` (o início do contrato agendado)
+// empurra a busca para depois de hoje.
+export function proximoDiaDoHorario({ horario, hoje, agora, aPartirDe = null } = {}) {
+  const base = aPartirDe && aPartirDe > hoje ? aPartirDe : hoje;
+  const segunda = segundaDe(base);
   if (!segunda) return null;
   const dia = somarDias(segunda, Number(horario?.diaSemana) - 1);
   const inicio = instanteDaAula(dia, horario?.inicio)?.getTime() ?? -Infinity;
   const t = getSafeDateOrNull(agora)?.getTime() ?? Date.now();
-  return dia < hoje || inicio <= t ? somarDias(dia, 7) : dia;
+  return dia < base || inicio <= t ? somarDias(dia, 7) : dia;
 }

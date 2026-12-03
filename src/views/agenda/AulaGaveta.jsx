@@ -7,9 +7,7 @@
 // Plano: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md, Tarefa 9.
 import { useRef, useState } from 'react';
 import { ChevronLeft, Plus, TriangleAlert, X } from 'lucide-react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
 import { cn } from '../../lib/utils.js';
-import { appId, AGENDA_AULAS_PATH } from '../../lib/firebase.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
 import { isClientLead } from '../../lib/leads.js';
 import { searchPeople } from '../../lib/globalSearch.js';
@@ -20,6 +18,8 @@ import { avisoDePrazo, situacaoParaFixo, situacaoParaMarcar } from '../../lib/ag
 import { cancelarReserva, marcarAluno, porFixo } from '../../lib/agenda/agendaWrites.js';
 import { ddmm, diaEmBrasilia } from '../../lib/faltosos/dias.js';
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
+import { aulasGravadasDoHorario } from '../../lib/agenda/aulasGravadas.js';
+import { erroConhecido, fraseDoErro } from '../../lib/agenda/errosDaAgenda.js';
 import { useLeadSearch } from '../../hooks/useLeadSearch.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { RadioGroup, RadioGroupOption } from '../../components/ui/radio-group.jsx';
@@ -34,24 +34,6 @@ const H4 = 'mb-2.5 flex items-center justify-between font-display text-[14px] fo
 const SECAO = 'border-b border-border py-4 last:border-b-0';
 const CHIP = 'ml-1.5 inline-flex h-5 items-center rounded-md px-1.5 align-[1px] text-[11.5px] font-semibold text-[var(--mt)] dark:text-[var(--mtd)]';
 const AVISO = 'mt-3 flex gap-2.5 rounded-xl bg-amber-500/12 px-3.5 py-2.5 text-[12.5px] text-amber-800 dark:text-amber-300';
-
-// Os erros da gravação viram frase. Nunca a mensagem crua do Firestore.
-const FRASES = {
-  JA_MARCADO: 'Este aluno já está nesta aula.',
-  LOTADA: 'A aula lotou enquanto a gaveta estava aberta.',
-  NAO_MARCADO: 'Este aluno já não estava marcado nesta aula.',
-  JA_FIXO: 'Este aluno já é fixo neste horário.',
-  SEM_VAGA_DE_FIXO: 'As vagas de horário fixo acabaram enquanto a gaveta estava aberta.',
-  LEAD_SUMIU: 'O cadastro deste aluno foi excluído.',
-  NAO_FIXO: 'Este aluno já não era fixo neste horário.',
-  AULA_FECHADA: 'Esta aula foi fechada e não aceita mais mudanças.',
-  ACIMA_DAS_VAGAS: 'A aula tem mais alunos que vagas. Ajuste as vagas na Grade de horários.',
-  DESDE_INVALIDO: 'A data de início do horário fixo não vale.',
-};
-function fraseDoErro(err) {
-  if (err?.code === 'AULA_LOTADA') return `A aula de ${ddmm(err.dia)} já está lotada. Comece o horário fixo em ${ddmm(err.proximoDia)}.`;
-  return FRASES[err?.code] ?? 'Não deu para gravar. Tente de novo.';
-}
 
 function quandoCancelou(r) {
   const t = r.canceladaEm ? new Date(r.canceladaEm) : null;
@@ -159,7 +141,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
       await fn();
       ok();
     } catch (err) {
-      if (!FRASES[err?.code] && err?.code !== 'AULA_LOTADA') console.error(err);
+      if (!erroConhecido(err)) console.error(err);
       if (err?.code === 'AULA_LOTADA') setDesdeFixo(err.proximoDia);
       setMsg({ texto: fraseDoErro(err), erro: true });
     } finally {
@@ -175,10 +157,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
       gravar(async () => {
         // Decisão 4 do plano: as aulas já gravadas deste horário a partir do início,
         // que o porFixo relê na transação para conferir a vaga.
-        const snap = await getDocs(query(collection(db, 'artifacts', appId, 'public', 'data', AGENDA_AULAS_PATH), where('gradeId', '==', grade.id)));
-        const aulasGravadas = snap.docs
-          .filter((d) => { const x = d.data(); return x.horarioId === horario.id && x.dia >= desde; })
-          .map((d) => d.id);
+        const aulasGravadas = await aulasGravadasDoHorario({ db, gradeId: grade.id, horarioId: horario.id, desde });
         await porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravadas, modalidadeNome: modalidade });
       }, () => voltarParaAula(`Horário fixo de ${nomeEsc}: ${toda.toLowerCase()}${desde !== aula.dia ? `, a partir de ${ddmm(desde)}` : ''}.`));
     } else {

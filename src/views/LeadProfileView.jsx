@@ -1065,8 +1065,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const isClient = lead.lifecycleStage === 'cliente' || isLeadConverted(lead);
   // Presenças e a faixa "Sem vir" (2C): só cliente e só com o Stronix 2.0.
   const presencasOn = freepassOn && isClient;
-  // Aulas (Agendas, PR 2): cliente com o Stronix 2.0 e algum contrato vigente
-  // ou agendado com regra de agenda por modalidade.
+  // Aulas (Agendas, PR 2): cliente com o Stronix 2.0 e algum contrato com regra
+  // de agenda, em qualquer situação: com o contrato vencido ou cancelado a aba
+  // fica, para o horário fixo preso a ele poder ser tirado.
   const aulasOn = presencasOn
     && contratosDaAgenda({ contratos, planos, leadId: lead.id, agora: new Date() }).some((x) => Object.keys(x.regras).length > 0);
   // Aba ativa da ficha, vinda do endereço. A aba Indicações só existe para

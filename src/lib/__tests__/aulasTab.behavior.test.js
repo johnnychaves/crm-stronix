@@ -75,6 +75,9 @@ const GRADE = {
     { id: 'h3', diaSemana: 4, inicio: '19:00', vagas: 1 },
   ],
 };
+// Uma segunda grade de pilates, com o prazo padrão, só nos testes do relógio.
+const G2 = { id: 'g2', modalidadeId: 'pilates', name: 'Pilates tarde', professorName: 'Leo', ativo: true, horarios: [{ id: 'h9', diaSemana: 3, inicio: '17:10', vagas: 4 }] };
+const HOJE_1710 = chaveDaAula('g2', '2026-12-02', '17:10');
 const QUI = chaveDaAula('g1', '2026-12-03', '18:00');
 const SEG = chaveDaAula('g1', '2026-11-30', '07:00');
 const SEG_PASSADA = chaveDaAula('g1', '2026-11-23', '07:00');
@@ -241,6 +244,88 @@ describe('a aba Aulas', () => {
     expect(status()).toContain('Não deu para gravar. Tente de novo.');
     expect(status()).not.toContain('denied');
     erro.mockRestore();
+  });
+
+  it('cancelar confere o prazo no clique, não no relógio da tela', async () => {
+    // Aula às 17:10, com o cancelamento até 17:00 (padrão de 10 min).
+    fs.grades = [GRADE, G2];
+    fs.aulas = [...fs.aulas, { id: HOJE_1710, gradeId: 'g2', horarioId: 'h9', modalidadeId: 'pilates', dia: '2026-12-02', inicio: '17:10',
+      status: 'aberta', reservas: [{ leadId: 'l1', origem: 'avulsa', status: 'marcada' }] }];
+    vi.setSystemTime(new Date('2026-12-02T19:59:50Z')); // 16:59:50 em Brasília
+    await montar();
+    await clicar(document.querySelector(`[data-cancelar="${HOJE_1710}"]`));
+    expect(document.body.textContent).not.toContain('Fora do prazo de cancelamento');
+    vi.setSystemTime(new Date('2026-12-02T20:00:40Z')); // 17:00:40
+    await clicar(botao('Cancelar a aula'));
+    const chamada = escritas.cancelarReserva.mock.calls[0][0];
+    expect(chamada.noPrazo).toBe(false);
+    expect(chamada.agora.getTime()).toBe(new Date('2026-12-02T20:00:40Z').getTime());
+  });
+
+  it('pôr fixo refaz o início no clique quando a aula do horário já começou', async () => {
+    fs.grades = [GRADE, G2];
+    vi.setSystemTime(new Date('2026-12-02T19:59:50Z')); // 16:59:50
+    await montar();
+    await clicar(botao('Pôr horário fixo'));
+    await clicar(botao('Qua'));
+    await clicar([...document.querySelectorAll('[aria-label="Horário"] button')].find((b) => b.textContent.startsWith('17:10')));
+    expect(document.body.textContent).toContain('a partir de 02/12');
+    vi.setSystemTime(new Date('2026-12-02T20:20:00Z')); // 17:20, a aula de hoje já começou
+    await clicar(botao('Pôr horário fixo'));
+    expect(escritas.porFixo.mock.calls[0][0].desde).toBe('2026-12-09');
+  });
+
+  it('pôr fixo não grava quando o início novo cai fora do contrato', async () => {
+    fs.grades = [GRADE, G2];
+    vi.setSystemTime(new Date('2026-12-02T19:59:50Z'));
+    await montar({ config: { ...CONFIG, contratos: [{ ...CONTRATO, endsAt: new Date('2026-12-08T15:00:00Z') }] } });
+    await clicar(botao('Pôr horário fixo'));
+    await clicar(botao('Qua'));
+    await clicar([...document.querySelectorAll('[aria-label="Horário"] button')].find((b) => b.textContent.startsWith('17:10')));
+    vi.setSystemTime(new Date('2026-12-02T20:20:00Z'));
+    await clicar(botao('Pôr horário fixo'));
+    expect(escritas.porFixo).not.toHaveBeenCalled();
+    expect(status()).toContain('Contrato vencido em 08/12.');
+  });
+
+  it('com o contrato agendado, o fixo começa na primeira aula a partir do início dele', async () => {
+    await montar({ config: { ...CONFIG, contratos: [{ ...CONTRATO, startsAt: new Date('2026-12-10T12:00:00Z'), endsAt: new Date('2027-12-10T12:00:00Z') }] } });
+    expect(document.body.textContent).toContain('O contrato começa em 10/12.');
+    await clicar(botao('Pôr horário fixo'));
+    await clicar(botao('Seg'));
+    await clicar([...document.querySelectorAll('[aria-label="Horário"] button')].find((b) => b.textContent.startsWith('07:00')));
+    await clicar(botao('Pôr horário fixo'));
+    // h1 já é fixo do aluno; o Seg 07:00 vem desligado. Vai pela quinta.
+    expect(escritas.porFixo).not.toHaveBeenCalled();
+    await clicar(botao('Qui'));
+    await clicar([...document.querySelectorAll('[aria-label="Horário"] button')].find((b) => b.textContent.startsWith('18:00')));
+    await clicar(botao('Pôr horário fixo'));
+    expect(escritas.porFixo.mock.calls[0][0].desde).toBe('2026-12-10');
+  });
+
+  it('só com o contrato trancado não oferece o Pôr, e o Tirar continua', async () => {
+    await montar({ config: { ...CONFIG, contratos: [{ ...CONTRATO, status: 'trancado' }] } });
+    expect(document.body.textContent).toContain('Contrato trancado. O horário fixo volta a ser possível quando ele for reativado.');
+    expect(botao('Pôr horário fixo')).toBeUndefined();
+    expect(botao('Tirar')).toBeTruthy();
+  });
+
+  it('Move vencido com fixo no funcional: a aba fica, com o Tirar e sem o Pôr', async () => {
+    fs.grades = [{ id: 'gf', modalidadeId: 'funcional', name: 'Funcional', ativo: true, horarios: [{ id: 'hf', diaSemana: 2, inicio: '07:00', vagas: 5 }] }];
+    fs.fixos = [{ id: 'gf_hf', gradeId: 'gf', horarioId: 'hf', modalidadeId: 'funcional', alunos: [{ leadId: 'l1', nome: 'Carla Mendes', desde: '2026-06-02' }] }];
+    fs.aulas = [];
+    await montar({ config: {
+      ...CONFIG, modalities: [{ id: 'funcional', name: 'Funcional' }],
+      contratos: [{ id: 'm1', leadId: 'l1', status: 'ativo', planName: 'Move', startsAt: new Date('2025-11-20T12:00:00Z'), endsAt: new Date('2026-11-20T12:00:00Z'), agendaRegra: { funcional: { aulasSemana: 3 } } }],
+    } });
+    expect(abaAtiva()).toBe('aulas');
+    expect(document.body.textContent).toContain('Contrato vencido em 20/11.');
+    expect(botao('Tirar')).toBeTruthy();
+    expect(botao('Pôr horário fixo')).toBeUndefined();
+    // Sem contrato valendo hoje, a semana mostra só o que foi usado (o fixo
+    // de terça continua gerando a aula até ser tirado).
+    expect(document.querySelector('[aria-label="Esta semana"]').textContent).toContain('1 aula');
+    expect(document.querySelector('[aria-label="Esta semana"]').textContent).not.toContain(' de ');
   });
 
   it('o professor vê tudo, sem botões de gravar', async () => {
