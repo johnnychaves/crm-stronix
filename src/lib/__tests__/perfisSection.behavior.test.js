@@ -147,6 +147,9 @@ describe('Perfis de acesso', () => {
   it('a área Agenda traz a permissão da grade com o texto da tela', () => {
     expect(NOMES_DAS_PERMISSOES['agenda.grade']).toBe('Montar a grade de horários');
     expect(AREAS.find((a) => a.id === 'agenda').acoes).toContain('agenda.grade');
+    expect(NOMES_DAS_PERMISSOES['agenda.excecao']).toBe('Marcar aula acima do limite, com exceção');
+    expect(NOMES_DAS_PERMISSOES['agenda.cancelarAula']).toBe('Cancelar aula ou dia inteiro');
+    expect(AREAS.find((a) => a.id === 'agenda').acoes).toEqual(['agenda.marcar', 'agenda.fixo', 'agenda.grade', 'agenda.excecao', 'agenda.cancelarAula']);
   });
 
   it('os nomes cobrem o catálogo inteiro', () => {

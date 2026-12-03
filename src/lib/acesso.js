@@ -98,6 +98,8 @@ export const ACTIONS = Object.freeze({
   AGENDA_MARCAR: 'agenda.marcar',
   AGENDA_FIXO: 'agenda.fixo',
   AGENDA_GRADE: 'agenda.grade',
+  AGENDA_EXCECAO: 'agenda.excecao',
+  AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
   CFG_CONTRATOS: 'cfg.contratos',
   CFG_CRM: 'cfg.crm',
   CFG_METAS: 'cfg.metas',
@@ -124,7 +126,7 @@ export const AREAS = Object.freeze([
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
   area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
-  area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE]),
+  area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA]),
   area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
 ]);
 
@@ -137,6 +139,7 @@ const SO_DO_GESTOR = Object.freeze([
   A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
+  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA,
   A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
 ]);
 

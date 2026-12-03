@@ -142,6 +142,8 @@ describe('tabelas', () => {
       AGENDA_MARCAR: 'agenda.marcar',
       AGENDA_FIXO: 'agenda.fixo',
       AGENDA_GRADE: 'agenda.grade',
+      AGENDA_EXCECAO: 'agenda.excecao',
+      AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',
@@ -175,6 +177,7 @@ const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.e
 // O que era isGestor e virou permissão: o consultor de fábrica não tem.
 const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'freepass.repetir',
   'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar', 'agenda.grade',
+  'agenda.excecao', 'agenda.cancelarAula',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
 describe('can, sem perfil gravado: igual ao código de antes', () => {
@@ -215,9 +218,18 @@ describe('can, sem perfil gravado: igual ao código de antes', () => {
 
   it('a Agenda: o consultor de fábrica tem as quatro novas e não a grade; o professor só a tela', () => {
     for (const p of ['tela.agenda', 'tela.ocupacao', 'agenda.marcar', 'agenda.fixo']) expect(can(consultor, p), p).toBe(true);
-    expect(can(consultor, 'agenda.grade')).toBe(false);
+    for (const p of ['agenda.grade', 'agenda.excecao', 'agenda.cancelarAula']) expect(can(consultor, p), p).toBe(false);
     expect(can(professor, 'tela.agenda')).toBe(true);
-    for (const p of ['tela.ocupacao', 'agenda.marcar', 'agenda.fixo', 'agenda.grade']) expect(can(professor, p), p).toBe(false);
+    for (const p of ['tela.ocupacao', 'agenda.marcar', 'agenda.fixo', 'agenda.grade', 'agenda.excecao', 'agenda.cancelarAula']) {
+      expect(can(professor, p), p).toBe(false);
+    }
+  });
+
+  it('a exceção e o cancelar aula vêm do perfil salvo', () => {
+    const u = { ...consultor, acesso: { permissoes: ['agenda.excecao', 'agenda.cancelarAula'] } };
+    expect(can(u, 'agenda.excecao')).toBe(true);
+    expect(can(u, 'agenda.cancelarAula')).toBe(true);
+    expect(can({ ...consultor, acesso: { permissoes: [] } }, 'agenda.excecao')).toBe(false);
   });
 
   it('sem usuário, nada', () => {
