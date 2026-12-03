@@ -137,6 +137,10 @@ describe('tabelas', () => {
       RELATORIOS_EXPORTAR: 'relatorios.exportar',
       CARREIRA_EQUIPE: 'carreira.equipe',
       FALTOSOS_IMPORTAR: 'faltosos.importar',
+      TELA_AGENDA: 'tela.agenda',
+      TELA_OCUPACAO: 'tela.ocupacao',
+      AGENDA_MARCAR: 'agenda.marcar',
+      AGENDA_FIXO: 'agenda.fixo',
       AGENDA_GRADE: 'agenda.grade',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
@@ -200,12 +204,20 @@ describe('can, sem perfil gravado: igual ao código de antes', () => {
     for (const p of CATALOGO_IDS.filter((x) => x.startsWith('tela.'))) expect(can(consultor, p), p).toBe(true);
   });
 
-  it('o professor só tem a tela de Clientes, com ou sem professor ligado', () => {
+  it('o professor só tem as telas de Clientes e da Agenda, com ou sem professor ligado', () => {
     const solto = { id: 'u7', role: 'professor' };
     for (const p of CATALOGO_IDS) {
-      expect(can(professor, p), p).toBe(p === 'tela.clientes');
-      expect(can(solto, p), p).toBe(p === 'tela.clientes');
+      const tem = p === 'tela.clientes' || p === 'tela.agenda';
+      expect(can(professor, p), p).toBe(tem);
+      expect(can(solto, p), p).toBe(tem);
     }
+  });
+
+  it('a Agenda: o consultor de fábrica tem as quatro novas e não a grade; o professor só a tela', () => {
+    for (const p of ['tela.agenda', 'tela.ocupacao', 'agenda.marcar', 'agenda.fixo']) expect(can(consultor, p), p).toBe(true);
+    expect(can(consultor, 'agenda.grade')).toBe(false);
+    expect(can(professor, 'tela.agenda')).toBe(true);
+    for (const p of ['tela.ocupacao', 'agenda.marcar', 'agenda.fixo', 'agenda.grade']) expect(can(professor, p), p).toBe(false);
   });
 
   it('sem usuário, nada', () => {
@@ -311,8 +323,8 @@ describe('canOpenScreen', () => {
     for (const id of PROFESSOR_SCREENS) expect(telas).toContain(id);
   });
 
-  it('professor abre só o Início, a Meta diária, Clientes, a ficha e o perfil de professor', () => {
-    expect(telas.filter((id) => canOpenScreen(professor, id)).sort()).toEqual(['clientes', 'dailyGoal', 'ficha', 'inicio', 'professorPerfil']);
+  it('professor abre só o Início, a Meta diária, Clientes, a Agenda, a ficha e o perfil de professor', () => {
+    expect(telas.filter((id) => canOpenScreen(professor, id)).sort()).toEqual(['agenda', 'clientes', 'dailyGoal', 'ficha', 'inicio', 'professorPerfil']);
   });
 
   it('a tela inicial, os painéis, o Pipeline, Leads e as telas do gestor ficam fora para o professor', () => {

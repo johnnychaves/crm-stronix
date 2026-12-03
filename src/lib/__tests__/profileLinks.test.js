@@ -6,6 +6,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
+import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { hrefFor, FICHA_TABS } from '../routes.js';
 
 // CONTRACTS_PATH entra porque a ficha o importa. Hoje ela não o usa no render,
@@ -37,21 +38,30 @@ const LEAD = {
   createdAt: new Date('2026-09-01'), referredById: 'zzz999', referredByName: 'Carla Dias',
 };
 
-function render(element) {
+function render(element, config = null) {
+  const conteudo = config ? createElement(GeneralConfigContext.Provider, { value: config }, element) : element;
   return renderToString(
     createElement(MemoryRouter, { initialEntries: ['/acad/ficha/abc123'] },
-      createElement(LeadProfileContext.Provider, { value: profile }, element)));
+      createElement(LeadProfileContext.Provider, { value: profile }, conteudo)));
 }
+
+// Um contrato vigente com regra de agenda: é o que acende a aba Aulas.
+const COM_AGENDA = {
+  modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5],
+  slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30],
+  renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null,
+  contratos: [{ id: 'k1', leadId: 'abc123', status: 'ativo', startsAt: new Date('2026-01-01'), endsAt: new Date('2099-01-01'), agendaRegra: { pilates: { aulasSemana: 2 } } }],
+};
 
 // authUid é o que faz a ficha renderizar em modo de edição (canEditLead). Sem
 // ele o lápis do vínculo nem aparece no HTML.
 // O Stronix 2.0 (tenantModules) liga a aba Financeiro, que só existe com o
 // módulo e para quem vende: com ele, toda aba de FICHA_TABS é desenhada.
-const ficha = (lead = LEAD, tab = undefined) => render(createElement(LeadProfileView, {
+const ficha = (lead = LEAD, tab = undefined, config = null) => render(createElement(LeadProfileView, {
   lead, tab, onTab: () => {},
   onBack: () => {}, appUser: { id: 'u1', name: 'Bruno', role: 'admin', tenantId: 'acad', authUid: 'auth-1', tenantModules: ['faltosos'] },
   statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
-}));
+}), config);
 
 describe('ficha', () => {
   // "Indicado por {nome}" são dois filhos de texto, e o renderToString os
@@ -107,13 +117,14 @@ describe('abas da ficha no endereço', () => {
 
   it('cada aba da tabela de endereços acende a aba de mesmo nome', () => {
     for (const aba of Object.keys(FICHA_TABS)) {
-      // Indicações e Presenças só existem na ficha de cliente.
-      expect(abaAtiva(ficha(['referrals', 'presencas'].includes(aba) ? CLIENTE : LEAD, aba)), aba).toBe(aba);
+      // Indicações, Presenças e Aulas só existem na ficha de cliente, e Aulas
+      // só com contrato que tem regra de agenda.
+      expect(abaAtiva(ficha(['referrals', 'presencas', 'aulas'].includes(aba) ? CLIENTE : LEAD, aba, COM_AGENDA)), aba).toBe(aba);
     }
   });
 
   it('toda aba desenhada na ficha é uma aba da tabela de endereços', () => {
-    const desenhadas = abasDaFicha(ficha(CLIENTE, 'timeline')).map((t) => t.aba);
+    const desenhadas = abasDaFicha(ficha(CLIENTE, 'timeline', COM_AGENDA)).map((t) => t.aba);
     expect(desenhadas.length).toBe(Object.keys(FICHA_TABS).length);
     for (const aba of desenhadas) {
       expect(Object.prototype.hasOwnProperty.call(FICHA_TABS, aba), aba).toBe(true);

@@ -139,7 +139,22 @@ describe('casca do App para o professor', () => {
     const item = app.slice(app.lastIndexOf('{nav.gradeHorarios && ', grade), app.indexOf('/>}', grade));
     expect(item).toContain("href={menuHref('gradeHorarios')}");
     expect(item).toContain("active={activeTab === 'gradeHorarios'}");
-    expect(app).toContain('nav.professores || nav.gradeHorarios || nav.rotinas');
+    expect(app).toContain('nav.professores || nav.gradeHorarios || nav.ocupacao || nav.rotinas');
+  });
+
+  // A Agenda fica logo depois da Meta diária, e a Ocupação logo depois da
+  // Grade de horários, em Administração (agendas, PR 2).
+  it('Agenda vem depois da Meta diária e Ocupação depois da Grade de horários', () => {
+    const meta = app.indexOf('label="Meta diária"');
+    const agenda = app.indexOf('label="Agenda"');
+    expect(agenda).toBeGreaterThan(meta);
+    expect(app.slice(meta, agenda).match(/label="/g)).toEqual(['label="']);
+    expect(app.slice(app.lastIndexOf('{nav.agenda && ', agenda), app.indexOf('/>}', agenda))).toContain("href={menuHref('agenda')}");
+    const grade = app.indexOf('label="Grade de horários"');
+    const ocupacao = app.indexOf('label="Ocupação"');
+    expect(ocupacao).toBeGreaterThan(grade);
+    expect(app.slice(grade, ocupacao).match(/label="/g)).toEqual(['label="']);
+    expect(app.slice(app.lastIndexOf('{nav.ocupacao && ', ocupacao), app.indexOf('/>}', ocupacao))).toContain("href={menuHref('ocupacao')}");
   });
 
   // O balão "Novo" vermelho fica no item Rotinas do menu até o último dia

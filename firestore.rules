@@ -491,6 +491,63 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos');
     }
 
+    // Alunos de horário fixo (spec 2026-12-03-agendas), um documento por horário
+    // da grade, só com o Stronix 2.0. Lê quem é da academia. Grava quem vende,
+    // menos o professor, sempre o documento inteiro, com exatamente as chaves de
+    // src/lib/agenda/chavesDaAgenda.js (o agendaRules.test.js compara).
+    // Ninguém apaga: tirar o último aluno grava a lista vazia.
+    match /artifacts/{appId}/public/data/stronix_agenda_fixos/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if podePadrao(appId, ['agenda.fixo']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId)
+        && request.resource.data.keys().hasOnly(['tenantId', 'gradeId', 'horarioId', 'modalidadeId', 'alunos', 'alunoIds', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'gradeId', 'horarioId', 'modalidadeId', 'alunos', 'alunoIds', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.gradeId is string
+        && request.resource.data.horarioId is string
+        && request.resource.data.alunos is list
+        && request.resource.data.alunos.size() <= 50
+        && request.resource.data.alunoIds is list
+        && request.resource.data.alunoIds.size() == request.resource.data.alunos.size()
+        && request.resource.data.atualizadoPorId == request.auth.uid
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // Aula de um dia (spec 2026-12-03-agendas), com as reservas e a fila, só com
+    // o Stronix 2.0. Lê quem é da academia. Grava quem marca aluno, o professor
+    // também (a presença do PR 4 passa por aqui), sempre o documento inteiro,
+    // com as chaves de src/lib/agenda/chavesDaAgenda.js. Por enquanto só a aula
+    // aberta: o PR 3 abre 'cancelada' para o gestor e o PR 4, 'concluida'.
+    // Ninguém apaga.
+    match /artifacts/{appId}/public/data/stronix_agenda_aulas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if podePadrao(appId, ['agenda.marcar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'gradeId', 'horarioId', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'dia', 'inicio', 'duracaoMin', 'vagas', 'status', 'ocupadas', 'reservas', 'fila', 'alunoIds', 'atualizadoPorId', 'atualizadoEm', 'canceladaPor', 'canceladaMotivo', 'concluidaPor', 'concluidaEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'gradeId', 'horarioId', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'dia', 'inicio', 'duracaoMin', 'vagas', 'status', 'ocupadas', 'reservas', 'fila', 'alunoIds', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.vagas is int
+        && request.resource.data.vagas >= 1 && request.resource.data.vagas <= 50
+        && request.resource.data.ocupadas is int
+        && request.resource.data.ocupadas >= 0 && request.resource.data.ocupadas <= request.resource.data.vagas
+        && request.resource.data.status == 'aberta'
+        && request.resource.data.dia is string
+        && request.resource.data.dia.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.inicio is string
+        && request.resource.data.inicio.matches('^[0-9]{2}:[0-9]{2}$')
+        && request.resource.data.reservas is list
+        && request.resource.data.reservas.size() <= 100
+        && request.resource.data.fila is list
+        && request.resource.data.alunoIds is list
+        && request.resource.data.atualizadoPorId == request.auth.uid
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
     // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com
     // o Stronix 2.0. Um documento por mês, com o id AAAA-MM. Quem lê é da
     // academia (o consultor vê a parte dele na Meta diária), menos o professor.

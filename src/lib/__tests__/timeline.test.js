@@ -25,7 +25,7 @@ import {
   TIMELINE_SYSTEM_KIND
 } from '../timeline.js';
 import { taskOwnerText } from '../schedulePatch.js';
-import { ZAP_SIGNAL_TYPE, ABSENCE_CONTACT_TYPE, isAiInteraction } from '../leads.js';
+import { ZAP_SIGNAL_TYPE, ABSENCE_CONTACT_TYPE, AGENDA_FIXO_TYPE, isAiInteraction } from '../leads.js';
 import { ownerChangeNote } from '../clientRegistration.js';
 import {
   buildContractActivate,
@@ -922,6 +922,23 @@ describe('volta a treinar (type presence_return)', () => {
 
   it("rótulo da coluna: 'Presença'", () => {
     expect(timelineTypeLabel({ ...VOLTA, _kind: 'presence' })).toBe('Presença');
+  });
+});
+
+describe('horário fixo da Agenda (type agenda_fixo)', () => {
+  const FIXO = { type: AGENDA_FIXO_TYPE, text: 'Horário fixo: quinta às 18:00, Funcional, a partir de 10/12.' };
+  const RETIRADO = { type: AGENDA_FIXO_TYPE, text: 'Horário fixo retirado: quinta às 18:00, Funcional.' };
+
+  it('é agendamento, com o rótulo Agenda, pelo type', () => {
+    expect(classifyInteraction(FIXO)).toBe('appointment');
+    expect(classifyInteraction(RETIRADO)).toBe('appointment');
+    expect(timelineTypeLabel({ ...FIXO, _kind: 'appointment' })).toBe('Agenda');
+    expect(timelineTypeLabel({ type: AGENDA_FIXO_TYPE, text: 'Horário fixo: quinta às 18:00, Aula de Pilates.', _kind: 'appointment' })).toBe('Agenda');
+  });
+
+  it('não é sistema: aparece com o interruptor desligado', () => {
+    expect(classifyInteraction(FIXO)).not.toBe(TIMELINE_SYSTEM_KIND);
+    expect(matchesTimelineFilter('appointment', 'appointment')).toBe(true);
   });
 });
 

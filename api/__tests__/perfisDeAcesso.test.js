@@ -211,7 +211,7 @@ describe('set-role com perfis', () => {
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
     const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes'], alcance: {}, versao: 0 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'tela.agenda'], alcance: {}, versao: 0 });
     expect(cadastro('uid-ana').role).toBe('professor');
   });
 });

@@ -143,6 +143,34 @@ export function problemaDaGrade(d, { grades = [], modalities = [], professores =
   return prazosOk ? null : erro('prazos', 'Confira os prazos da grade.');
 }
 
+const primeiroNome = (a) => texto(a?.nome).trim().split(/\s+/)[0] || 'Aluno';
+const juntarNomes = (nomes) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0]);
+
+// O horário com menos vagas que os alunos fixos dele, ou null: { field, message, horarioId }.
+// Com vagas abaixo dos fixos, a regra de stronix_agenda_aulas (ocupadas <= vagas)
+// recusa toda gravação na aula, até o cancelamento da fixa. `fixos` é a lista de
+// stronix_agenda_fixos (um documento por horário, com `alunos`).
+export function problemaDeVagasComFixos({ grade, fixos } = {}) {
+  if (!grade?.id) return null;
+  for (const h of ordenarHorarios(grade.horarios)) {
+    const doc = lista(fixos).find((f) => f.gradeId === grade.id && f.horarioId === h.id);
+    // Só quem ainda é fixo: o retirado (com `ate`) fica no documento como histórico.
+    const alunos = lista(doc?.alunos).filter((a) => !a?.ate);
+    const vagas = inteiroEntre(h.vagas, 0, Infinity);
+    if (vagas == null || vagas >= alunos.length) continue;
+    const nomes = alunos.map(primeiroNome);
+    const quem = nomes.length > 5 ? `${nomes.slice(0, 3).join(', ')} e mais ${nomes.length - 3}` : juntarNomes(nomes);
+    const dia = DIAS_DA_SEMANA.find((x) => x.id === Number(h.diaSemana))?.nome.toLowerCase() ?? 'um dia';
+    const n = alunos.length === 1 ? '1 aluno fixo' : `${alunos.length} alunos fixos`;
+    return {
+      field: 'horarios',
+      message: `O horário de ${dia} às ${h.inicio} tem ${n}: ${quem}. Tire algum antes de baixar as vagas.`,
+      horarioId: h.id,
+    };
+  }
+  return null;
+}
+
 // O que vai para stronix_grades, sem tenantId e sem os campos de quem gravou.
 // Só chamar depois do problemaDaGrade.
 export function gradeDoRascunho(d, { professores = [] } = {}) {

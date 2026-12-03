@@ -78,4 +78,20 @@ describe('perm em SCREENS', () => {
       expect(canAccess(id, gestor), id).toBe(true);
     }
   });
+
+  it('Agenda e Ocupação: só com o módulo, e a Ocupação não é do professor', () => {
+    expect(SCREENS.agenda.perm).toBe('tela.agenda');
+    expect(SCREENS.ocupacao.perm).toBe('tela.ocupacao');
+    for (const u of [gestor, consultor, professor]) {
+      expect(canAccess('agenda', { ...u, tenantModules: [] }), u.id).toBe(false);
+      expect(canAccess('ocupacao', { ...u, tenantModules: [] }), u.id).toBe(false);
+    }
+    for (const u of [gestor, consultor]) {
+      expect(canAccess('agenda', u), u.id).toBe(true);
+      expect(canAccess('ocupacao', u), u.id).toBe(true);
+    }
+    expect(canAccess('agenda', professor)).toBe(true);
+    expect(canAccess('ocupacao', professor)).toBe(false);
+    expect(parseAppPath('/acad/ficha/abc/aulas').sub).toBe('aulas');
+  });
 });

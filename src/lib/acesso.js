@@ -93,6 +93,10 @@ export const ACTIONS = Object.freeze({
   RELATORIOS_EXPORTAR: 'relatorios.exportar',
   CARREIRA_EQUIPE: 'carreira.equipe',
   FALTOSOS_IMPORTAR: 'faltosos.importar',
+  TELA_AGENDA: 'tela.agenda',
+  TELA_OCUPACAO: 'tela.ocupacao',
+  AGENDA_MARCAR: 'agenda.marcar',
+  AGENDA_FIXO: 'agenda.fixo',
   AGENDA_GRADE: 'agenda.grade',
   CFG_CONTRATOS: 'cfg.contratos',
   CFG_CRM: 'cfg.crm',
@@ -120,7 +124,7 @@ export const AREAS = Object.freeze([
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
   area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
-  area('agenda', 'Agenda', [], [A.AGENDA_GRADE]),
+  area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE]),
   area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
 ]);
 
@@ -140,12 +144,12 @@ const fabrica = (id, nome, tipo, permissoes) => Object.freeze({
   id, nome, tipo, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
 });
 // Os perfis que já vêm prontos. O Gestor não está aqui: ele é o papel
-// 'admin' e pode tudo (can). O professor fica com Clientes; na ficha ele
+// 'admin' e pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
 // registra anotação, WhatsApp, ligação e agendamento, que não passam pelo
 // catálogo, e as travas dele moram em firestore.rules.
 export const PERFIS_FABRICA = Object.freeze({
   consultor: fabrica('consultor', 'Consultor', 'vende', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
-  professor: fabrica('professor', 'Professor', 'aula', [A.TELA_CLIENTES]),
+  professor: fabrica('professor', 'Professor', 'aula', [A.TELA_CLIENTES, A.TELA_AGENDA]),
 });
 
 // As permissões de quem não é gestor: a cópia do perfil gravada no cadastro
@@ -218,7 +222,7 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
 // outras mostram "Essa tela não está liberada para o seu acesso." e levam à
 // Meta diária. O perfil de professor ele abre só no dele, com o módulo
 // (canAccess e a decisão de rota, em routes.js).
-export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'ficha', 'professorPerfil']);
+export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'agenda', 'ficha', 'professorPerfil']);
 
 // Gestor e consultor passam aqui em toda tela: as travas de gestor e de
 // super-admin da tabela SCREENS continuam valendo no canAccess, como hoje.
