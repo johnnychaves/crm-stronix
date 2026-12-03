@@ -13,10 +13,10 @@ import { isClientLead } from '../../lib/leads.js';
 import { searchPeople } from '../../lib/globalSearch.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
-import { horarioDaAula, instanteDaAula } from '../../lib/agenda/semana.js';
-import { avisoDePrazo, situacaoParaFixo, situacaoParaMarcar } from '../../lib/agenda/aluno.js';
+import { aulaFutura, horarioDaAula, instanteDaAula } from '../../lib/agenda/semana.js';
+import { avisoDePrazo, proximoDiaDoHorario, situacaoParaFixo, situacaoParaMarcar } from '../../lib/agenda/aluno.js';
 import { cancelarReserva, marcarAluno, porFixo } from '../../lib/agenda/agendaWrites.js';
-import { ddmm, diaEmBrasilia } from '../../lib/faltosos/dias.js';
+import { ddmm, diaEmBrasilia, hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
 import { aulasGravadasDoHorario } from '../../lib/agenda/aulasGravadas.js';
 import { erroConhecido, fraseDoErro } from '../../lib/agenda/errosDaAgenda.js';
@@ -94,6 +94,13 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const fechada = Boolean(aula.status) && aula.status !== 'aberta';
   const podeMarcar = can(appUser, ACTIONS.AGENDA_MARCAR) && !passou && !fechada;
   const horario = horarioDaAula(grade, aula.dia, aula.chave);
+  // A aula em andamento guarda as vagas gravadas, e a conferência de lotação usa
+  // as da grade: o fixo começa no próximo dia do horário, pelo critério do aulaFutura.
+  const desdeDoFixo = (instante) => (horario && !aulaFutura(aula.dia, aula.inicio, instante)
+    ? proximoDiaDoHorario({ horario, hoje: hojeEmBrasilia(new Date(instante)), agora: instante, aPartirDe: desdeFixo })
+    : desdeFixo);
+  const desdeNaTela = desdeDoFixo(agoraT);
+  const aulaComecou = desdeNaTela !== desdeFixo;
 
   const situacao = (leadId) => situacaoParaMarcar({ aula, aluno: { leadId }, contratos, planos, aulas, modalities });
   // Quem já fez todas as aulas da semana não entra nem como fixo, de propósito:
@@ -106,7 +113,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     : [];
   const sitEsc = escolhido ? situacao(escolhido.id) : null;
   const sitFixo = escolhido && horario
-    ? situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde: desdeFixo, modalities })
+    ? situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde: desdeNaTela, modalities })
     : null;
   const fixoMotivo = !can(appUser, ACTIONS.AGENDA_FIXO) ? 'Seu acesso não põe horário fixo.'
     : !horario ? 'Este horário não está mais na grade.'
@@ -153,7 +160,12 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     if (gravando || !prontoParaMarcar) return;
     const aluno = { leadId: escolhido.id, nome: escolhido.name ?? null };
     if (como === 'fixo') {
-      const desde = desdeFixo;
+      // Refeito no clique: a aula pode ter começado com a gaveta aberta.
+      const desde = desdeDoFixo(new Date());
+      if (desde !== desdeNaTela) {
+        const sit = situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde, modalities });
+        if (!sit.pode) { setMsg({ texto: `${sit.texto}.`, erro: true }); return; }
+      }
       gravar(async () => {
         // Decisão 4 do plano: as aulas já gravadas deste horário a partir do início,
         // que o porFixo relê na transação para conferir a vaga.
@@ -361,7 +373,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                   <RadioGroup value={como} onValueChange={setComo} aria-label={`Como ${nomeEsc} entra`} className="gap-2">
                     {[
                       { v: 'uma', titulo: 'Só nesta aula', texto: `${quando}. Fica com ${sitEsc.uso + 1} de ${sitEsc.limite} aulas de ${modalidade} nesta semana.` },
-                      { v: 'fixo', titulo: toda, texto: fixoMotivo ?? `Vira horário fixo a partir de ${ddmm(desdeFixo)}, sem precisar marcar toda semana.`, off: Boolean(fixoMotivo) && como !== 'fixo' },
+                      { v: 'fixo', titulo: aulaComecou ? `${toda}, a partir de ${ddmm(desdeNaTela)}` : toda, texto: fixoMotivo ?? `Vira horário fixo a partir de ${ddmm(desdeNaTela)}, sem precisar marcar toda semana.`, off: Boolean(fixoMotivo) && como !== 'fixo' },
                     ].map((o) => (
                       <RadioGroupOption
                         key={o.v}

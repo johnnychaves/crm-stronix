@@ -354,6 +354,30 @@ describe('Gaveta da aula', () => {
     expect(grava.marcarAluno).not.toHaveBeenCalled();
   });
 
+  it('na aula em andamento, o fixo começa no próximo dia do horário', async () => {
+    vi.setSystemTime(new Date('2026-12-08T21:10:00Z')); // terça, 18:10 em Brasília
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça'));
+    expect(fixo.textContent).toContain('Toda terça às 18:00, a partir de 15/12');
+    expect(fixo.textContent).toContain('Vira horário fixo a partir de 15/12');
+    await clicar(fixo);
+    await clicar(botao('Marcar Carla'));
+    const arg = grava.porFixo.mock.calls[0][0];
+    expect(arg.desde).toBe('2026-12-15');
+    expect(arg.aulasGravadas).toEqual([]);
+  });
+
+  it('a aula que começa com a gaveta aberta leva o fixo para a semana seguinte no clique', async () => {
+    vi.setSystemTime(new Date('2026-12-08T20:59:30Z')); // 17:59:30
+    await abrirMarcar();
+    await clicar(resultado('Carla Bento').querySelector('button'));
+    await clicar([...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça')));
+    vi.setSystemTime(new Date('2026-12-08T21:00:30Z')); // 18:00:30
+    await clicar(botao('Marcar Carla'));
+    expect(grava.porFixo.mock.calls[0][0].desde).toBe('2026-12-15');
+  });
+
   it('com a aula seguinte lotada, oferece a data seguinte para o horário fixo', async () => {
     grava.porFixo.mockRejectedValueOnce(Object.assign(new Error('AULA_LOTADA'), { code: 'AULA_LOTADA', dia: '2026-12-08', proximoDia: '2026-12-15' }));
     await abrirMarcar();
