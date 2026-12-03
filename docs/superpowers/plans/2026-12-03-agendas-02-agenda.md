@@ -180,6 +180,7 @@ As regras são publicadas à mão, com o OK do Johnny, antes do merge (ver "Ante
 Contrato (todas recebem `db` e `appUser`, e a academia vem do `appId` congelado de quem chama, como no `gradesWrites`):
 
 - `marcarAluno({ aula, grade, aluno: { leadId, nome }, contractId, agora })`: transação que lê a aula e o documento de fixos do horário. Sem a aula, monta o documento pela grade e pelos fixos (`conciliarFixos`). Concilia, recusa `JA_MARCADO` e `LOTADA` (com o código no erro, para a gaveta mostrar a frase), põe a reserva `{ leadId, nome, contractId, origem: 'checkin', status: 'marcada', marcadaEm: agora ISO, porUid }`, recalcula `ocupadas` e `alunoIds` e grava o documento inteiro com `status: 'aberta'`, `fila: []` quando não havia, `atualizadoPorId` e `atualizadoEm: serverTimestamp()`.
+- `alunoIds` da aula leva todo `leadId` das reservas, inclusive as canceladas. Sem isso, o `useAulasDoAluno` (`array-contains`) não acha a aula em que o aluno cancelou a fixa, e a conciliação faz a fixa cancelada voltar nas próximas aulas da ficha.
 - `cancelarReserva({ aula, grade, leadId, noPrazo, agora })`: mesma leitura e montagem. Acha a reserva do aluno (a fixa que só existia na conciliação também), troca para `cancelada` com `canceladaNoPrazo: noPrazo`, `canceladaEm` e `canceladaPorUid`, recalcula e grava. Sem reserva, recusa `NAO_MARCADO`.
 - `porFixo({ grade, horario, aluno, desde, aulasGravadas })`: `aulasGravadas` são as chaves das aulas do horário a partir de `desde`, da consulta da tela (decisão 4). Transação que lê o documento de fixos, essas aulas e o lead. Recusa `JA_FIXO`, `SEM_VAGA_DE_FIXO` (alunos do documento iguais às vagas) e `AULA_LOTADA` (com o dia, numa aula gravada sem vaga). Grava o documento de fixos com o aluno (`{ leadId, nome, desde, porUid }`) e a interação `agenda_fixo`, com `getInteractionSecurityFields` sobre o lead lido.
 - `tirarFixo({ grade, horario, leadId })`: transação que tira o aluno do documento de fixos e grava a interação de retirada. Sem o aluno, recusa `NAO_FIXO`.
@@ -265,7 +266,7 @@ Casos de teste:
 ### Tarefa 13: documentação e conferência
 
 - [ ] O comentário de `src/lib/tenantSlug.js` que chama `agenda` e `ocupacao` de "telas da próxima entrega" passa a dizer que são telas.
-- [ ] A seção "Agendas" do `CLAUDE.md` ganha o PR 2: as telas, as permissões e o aviso do perfil salvo (decisão 10), a fonte do fixo (decisão 3), o prazo que só avisa, o limite que barra, a conta da semana e as coleções com as regras.
+- [ ] A seção "Agendas" do `CLAUDE.md` ganha o PR 2: as telas, as permissões e o aviso do perfil salvo (decisão 10), a fonte do fixo (decisão 3), o prazo que só avisa, o limite que barra, a conta da semana, o contrato que vale do dia do início ao dia do fim inclusive em Brasília (a Meta trata "vence hoje" como vencido; a Agenda deixa o aluno treinar no último dia), o fixo de grade inativa fora do limite e as coleções com as regras.
 - [ ] Rodar `npm run lint && npm test && npm run verificar:sentry && npm run build`.
 - [ ] Abrir a Agenda, a gaveta, a aba Aulas e a Ocupação num ambiente local com dados inventados (nunca contra o Firebase de produção com conta real), no claro, no escuro e a 375 px.
 - [ ] Commit: `docs: Agenda da semana no CLAUDE.md`.
