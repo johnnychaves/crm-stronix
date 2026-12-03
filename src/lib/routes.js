@@ -84,6 +84,8 @@ export const FICHA_TABS = Object.freeze({
   // Presenças (2C): só cliente e com o Stronix 2.0. Para os outros, o link
   // abre a Linha do tempo (activeProfileTab, no LeadProfileView).
   presencas: 'presencas',
+  // Aulas do aluno na agenda (spec 2026-12-03-agendas): só com o Stronix 2.0.
+  aulas: 'aulas',
 });
 // Abas da tela Rotinas (spec 2026-10-06): Modelos e Hoje. O modelo aberto mora
 // em /rotinas/modelos/<id>, lido à parte em readScreen. A aba Modelos é o
@@ -162,6 +164,9 @@ export const SCREENS = Object.freeze({
   rotinas: tela(['rotinas'], 'Rotinas', { perm: ACTIONS.ROTINAS_MONTAR, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
   // A grade de horários (spec 2026-12-03-agendas), só com o Stronix 2.0.
   gradeHorarios: tela(['grade-de-horarios'], 'Grade de horários', { modulo: MODULES.FALTOSOS, perm: ACTIONS.AGENDA_GRADE }),
+  // A Agenda da semana e a Ocupação (spec 2026-12-03-agendas), só com o Stronix 2.0.
+  agenda: tela(['agenda'], 'Agenda', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_AGENDA }),
+  ocupacao: tela(['ocupacao'], 'Ocupação', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_OCUPACAO }),
   // As telas de Professores só existem com o módulo da STRONIX (modulo, lido
   // no canAccess). O perfil não tem a trava de gestor porque o professor abre
   // o dele: quem não é professor precisa ser gestor (canAccess).

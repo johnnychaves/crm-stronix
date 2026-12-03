@@ -28,6 +28,9 @@ export function sidebarNav(appUser) {
     rotinas: tela('rotinas'),
     // A grade de horários: gestor com o módulo, ou quem tem a permissão no perfil.
     gradeHorarios: tela('gradeHorarios'),
+    // Agenda da semana e Ocupação: só com o Stronix 2.0, pela permissão do perfil.
+    agenda: tela('agenda'),
+    ocupacao: tela('ocupacao'),
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
     suporte: isSeller(appUser),

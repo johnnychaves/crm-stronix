@@ -106,7 +106,8 @@ describe('abas da ficha no endereço', () => {
   const CLIENTE = { ...LEAD, lifecycleStage: 'cliente' };
 
   it('cada aba da tabela de endereços acende a aba de mesmo nome', () => {
-    for (const aba of Object.keys(FICHA_TABS)) {
+    // A aba Aulas entra na ficha na Tarefa 10 do plano do PR 2 das Agendas.
+    for (const aba of Object.keys(FICHA_TABS).filter((a) => a !== 'aulas')) {
       // Indicações e Presenças só existem na ficha de cliente.
       expect(abaAtiva(ficha(['referrals', 'presencas'].includes(aba) ? CLIENTE : LEAD, aba)), aba).toBe(aba);
     }
@@ -114,7 +115,7 @@ describe('abas da ficha no endereço', () => {
 
   it('toda aba desenhada na ficha é uma aba da tabela de endereços', () => {
     const desenhadas = abasDaFicha(ficha(CLIENTE, 'timeline')).map((t) => t.aba);
-    expect(desenhadas.length).toBe(Object.keys(FICHA_TABS).length);
+    expect(desenhadas.length).toBe(Object.keys(FICHA_TABS).filter((a) => a !== 'aulas').length);
     for (const aba of desenhadas) {
       expect(Object.prototype.hasOwnProperty.call(FICHA_TABS, aba), aba).toBe(true);
     }
