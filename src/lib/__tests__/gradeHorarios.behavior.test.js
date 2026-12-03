@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], falha: false, setDoc: null, deleteDoc: null, ok: null }));
+const fs = vi.hoisted(() => ({ grades: [], fixos: [], fixosAoVivo: true, falha: false, setDoc: null, deleteDoc: null, ok: null }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   fs.setDoc = vi.fn(async () => {});
@@ -22,7 +22,11 @@ vi.mock('firebase/firestore', async (original) => {
     serverTimestamp: () => 'agora',
     setDoc: (...a) => fs.setDoc(...a),
     deleteDoc: (...a) => fs.deleteDoc(...a),
-    onSnapshot: (_ref, ok, erro) => {
+    onSnapshot: (ref, ok, erro) => {
+      if (ref.caminho.endsWith('stronix_agenda_fixos')) {
+        if (fs.fixosAoVivo) ok({ docs: fs.fixos.map((f) => ({ id: f.id, data: () => ({ ...f }) })) });
+        return () => {};
+      }
       fs.ok = ok;
       if (fs.falha) erro(new Error('negado'));
       else ok({ docs: fs.grades.map((g) => ({ id: g.id, data: () => ({ ...g }) })) });
@@ -75,6 +79,8 @@ async function montar(props = {}) {
 beforeEach(() => {
   fs.grades = GRADES.map((g) => ({ ...g, horarios: g.horarios.map((x) => ({ ...x })) }));
   fs.falha = false;
+  fs.fixos = [];
+  fs.fixosAoVivo = true;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(async () => {
@@ -371,5 +377,43 @@ describe('revisão', () => {
     expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tabIndex).toBe(0);
     await clicar(linhaDaGrade('Pilates manhã'));
     expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tabIndex).toBe(-1);
+  });
+});
+
+describe('vagas e alunos fixos', () => {
+  const FIXOS = [{
+    id: 'g1_h1', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'm1',
+    alunos: ['Ana Lima', 'Bruno', 'Carla'].map((nome, i) => ({ leadId: `l${i}`, nome, desde: '2026-12-01', porUid: 'u' })),
+  }];
+  const baixarVagas = async (n) => {
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await clicar(rotulado('Segunda 06:00, 4 vagas'));
+    await digitar(rotulado('Vagas do horário'), n);
+    await clicar(botao('Salvar', gaveta()));
+  };
+
+  it('baixar as vagas abaixo dos fixos avisa com os nomes e não grava', async () => {
+    fs.fixos = FIXOS;
+    await montar();
+    await baixarVagas('2');
+    expect(fs.setDoc).not.toHaveBeenCalled();
+    expect(estados()).toContain('O horário de segunda às 06:00 tem 3 alunos fixos: Ana, Bruno e Carla. Tire algum antes de baixar as vagas.');
+  });
+
+  it('com vagas suficientes para os fixos grava', async () => {
+    fs.fixos = FIXOS;
+    await montar();
+    await baixarVagas('3');
+    expect(fs.setDoc).toHaveBeenCalledTimes(1);
+    expect(fs.setDoc.mock.calls[0][1].horarios.find((x) => x.id === 'h1')).toMatchObject({ vagas: 3 });
+  });
+
+  it('antes de ler os fixos, o Salvar espera e não grava', async () => {
+    fs.fixosAoVivo = false;
+    await montar();
+    await baixarVagas('2');
+    expect(fs.setDoc).not.toHaveBeenCalled();
+    expect(botao('Salvar', gaveta()).getAttribute('aria-disabled')).toBe('true');
+    expect(estados()).toContain('Carregando os horários fixos…');
   });
 });

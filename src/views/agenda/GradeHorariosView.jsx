@@ -10,6 +10,7 @@ import { gradesPorModalidade, rascunhoDaGrade, resumoDaGrade } from '../../lib/a
 import { professorNameById } from '../../lib/professores.js';
 import { hrefFor } from '../../lib/routes.js';
 import { useGrades } from '../../hooks/useGrades.js';
+import { useFixos } from '../../hooks/useFixos.js';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
@@ -30,6 +31,7 @@ export function GradeHorariosView(props) {
 
 function Tela({ db, appUser, modalities = [], units = [], professores = [], listenersActive, onTentar }) {
   const { grades, erro } = useGrades({ db, active: listenersActive });
+  const { fixos, erro: erroFixos } = useFixos({ db, active: listenersActive });
   const [filtro, setFiltro] = useState('');
   const [hover, setHover] = useState(null);
   const [edicao, setEdicao] = useState(null);
@@ -219,6 +221,8 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
           modalities={modalities}
           units={units}
           professores={professores}
+          fixos={fixos}
+          erroFixos={erroFixos}
           onClose={fechar}
         />
       )}

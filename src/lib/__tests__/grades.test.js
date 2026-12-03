@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PRAZOS_PADRAO, NOME_MAX, rascunhoDaGrade, gerarHorarios, ordenarHorarios, problemaDaGrade,
-  gradeDoRascunho, resumoDaGrade, gradesPorModalidade,
+  gradeDoRascunho, resumoDaGrade, gradesPorModalidade, problemaDeVagasComFixos,
 } from '../agenda/grades.js';
 
 const modalities = [{ id: 'm1', name: 'Pilates' }, { id: 'm2', name: 'Funcional' }, { id: 'm3', name: 'Musculação' }];
@@ -206,5 +206,33 @@ describe('gradesPorModalidade', () => {
     ], modalities);
     expect(o[0].grades.map((g) => g.id)).toEqual(['c', 'b', 'a']);
     expect(gradesPorModalidade('x', null)).toEqual([]);
+  });
+});
+
+describe('problemaDeVagasComFixos', () => {
+  const alunos = (...nomes) => nomes.map((nome, i) => ({ leadId: `l${i}`, nome, desde: '2026-12-01', porUid: 'u' }));
+  const grade = (vagas) => ({ id: 'g1', horarios: [h({ id: 'h1', diaSemana: 4, inicio: '18:00', vagas: String(vagas) })] });
+  const fixos = (...nomes) => [{ id: 'g1_h1', gradeId: 'g1', horarioId: 'h1', alunos: alunos(...nomes) }];
+
+  it('vagas menores que os fixos recusa, com os primeiros nomes', () => {
+    expect(problemaDeVagasComFixos({ grade: grade(4), fixos: fixos('Ana Lima', 'Bruno', 'Carla', 'Davi', 'Eva') })).toEqual({
+      field: 'horarios', horarioId: 'h1',
+      message: 'O horário de quinta às 18:00 tem 5 alunos fixos: Ana, Bruno, Carla, Davi e Eva. Tire algum antes de baixar as vagas.',
+    });
+  });
+  it('com mais de 5, três nomes e "e mais N"', () => {
+    const p = problemaDeVagasComFixos({ grade: grade(2), fixos: fixos('Ana', 'Bruno', 'Carla', 'Davi', 'Eva', 'Fábio') });
+    expect(p.message).toBe('O horário de quinta às 18:00 tem 6 alunos fixos: Ana, Bruno, Carla e mais 3. Tire algum antes de baixar as vagas.');
+  });
+  it('um aluno só fala no singular', () => {
+    expect(problemaDeVagasComFixos({ grade: grade(0), fixos: fixos('Ana') }).message).toContain('tem 1 aluno fixo: Ana.');
+  });
+  it('vagas iguais aos fixos passam', () => {
+    expect(problemaDeVagasComFixos({ grade: grade(2), fixos: fixos('Ana', 'Bruno') })).toBeNull();
+  });
+  it('sem documento de fixos, de outra grade ou grade nova, passa', () => {
+    expect(problemaDeVagasComFixos({ grade: grade(1), fixos: [] })).toBeNull();
+    expect(problemaDeVagasComFixos({ grade: grade(1), fixos: [{ gradeId: 'g2', horarioId: 'h1', alunos: alunos('A', 'B') }] })).toBeNull();
+    expect(problemaDeVagasComFixos({ grade: { ...grade(1), id: null }, fixos: fixos('A', 'B') })).toBeNull();
   });
 });

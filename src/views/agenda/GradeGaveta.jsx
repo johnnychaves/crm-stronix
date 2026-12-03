@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
 import { Copy, Plus, TriangleAlert } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import {
-  DIAS_DA_SEMANA, NOME_MAX, PRAZOS_PADRAO, gradeDoRascunho, ordenarHorarios, problemaDaGrade, resumoDaGrade,
+  DIAS_DA_SEMANA, NOME_MAX, PRAZOS_PADRAO, gradeDoRascunho, ordenarHorarios, problemaDaGrade, problemaDeVagasComFixos, resumoDaGrade,
 } from '../../lib/agenda/grades.js';
 import { excluirGrade, salvarGrade } from '../../lib/agenda/gradesWrites.js';
 import { conflitoDeProfessor, estiloDaModalidade, previaDaEdicao } from '../../lib/agenda/quadro.js';
@@ -43,7 +43,7 @@ function frasePrazos(p) {
     + `Quem cancela até ${plural(n('cancelaAteMin'), 'minuto', 'minutos')} antes ganha a reposição.`;
 }
 
-export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, units, professores, onClose }) {
+export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, units, professores, fixos, erroFixos, onClose }) {
   const toast = useToast();
   const [problema, setProblema] = useState(null);
   const [aviso, setAviso] = useState('');
@@ -59,6 +59,9 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
   const original = d.id ? (grades || []).find((g) => g.id === d.id) : null;
   // A grade aberta sumiu da lista (excluída em outra aba): salvar a recriaria.
   const sumiu = Boolean(d.id) && !original && !salvando;
+  // A grade gravada pode ter aluno fixo: sem a leitura dos fixos, salvar não confere as vagas.
+  const esperaFixos = Boolean(d.id) && !fixos;
+  const avisoFixos = !esperaFixos ? '' : (erroFixos ? 'Não deu para ler os horários fixos. Recarregue a página.' : 'Carregando os horários fixos…');
   const alterado = JSON.stringify(d) !== edicao.inicial;
   const previa = previaDaEdicao(edicao);
   const horario = sel ? d.horarios.find((h) => h.id === sel) : null;
@@ -103,10 +106,10 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
   };
 
   const salvar = async () => {
-    if (ocupada.current || sumiu) return;
+    if (ocupada.current || sumiu || esperaFixos) return;
     // Com uma unidade só, a grade é dela, sem perguntar.
     const dd = !d.unitId && units.length === 1 ? { ...d, unitId: units[0].id } : d;
-    const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores });
+    const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores }) || problemaDeVagasComFixos({ grade: dd, fixos });
     if (p) {
       setProblema(p);
       if (p.horarioId) escolher(p.horarioId);
@@ -340,7 +343,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
             </Bloco>
           </div>
           <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
-            <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || (sumiu ? 'Esta grade foi excluída em outro lugar.' : '')}</p>
+            <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || (sumiu ? 'Esta grade foi excluída em outro lugar.' : avisoFixos)}</p>
             <div className="flex items-center gap-2">
               {original && (
                 <button type="button" onClick={excluir} disabled={salvando} className="h-9 rounded-[10px] px-3 text-[13px] font-semibold text-rose-700 outline-none hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-300 dark:hover:bg-rose-500/10">
@@ -349,7 +352,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
               )}
               <span className="flex-1" />
               <SettingsBtn onClick={requestClose}>Cancelar</SettingsBtn>
-              <SettingsBtn kind="primary" onClick={salvar} disabled={salvando || sumiu}>{salvando ? 'Salvando…' : 'Salvar'}</SettingsBtn>
+              <SettingsBtn kind="primary" onClick={salvar} disabled={salvando || sumiu} aria-disabled={esperaFixos || undefined} className={cn(esperaFixos && 'cursor-not-allowed opacity-50')}>{salvando ? 'Salvando…' : 'Salvar'}</SettingsBtn>
             </div>
           </footer>
         </div>
