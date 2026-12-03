@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PRAZOS_PADRAO, rascunhoDaGrade, gerarHorarios, ordenarHorarios, problemaDaGrade,
+  PRAZOS_PADRAO, NOME_MAX, rascunhoDaGrade, gerarHorarios, ordenarHorarios, problemaDaGrade,
   gradeDoRascunho, resumoDaGrade, gradesPorModalidade,
 } from '../agenda/grades.js';
 
@@ -106,6 +106,11 @@ describe('problemaDaGrade', () => {
       [valido({ prazos: { ...valido().prazos, cancelaAteMin: '' } }), 'prazos', 'Confira os prazos da grade.'],
     ];
     casos.forEach(([d, field, message]) => expect(problemaDaGrade(d, ctx)).toMatchObject({ field, message }));
+  });
+  it('o nome vai até 80 caracteres, contado depois de aparar', () => {
+    expect(NOME_MAX).toBe(80);
+    expect(problemaDaGrade(valido({ name: ` ${'a'.repeat(80)} ` }), ctx)).toBeNull();
+    expect(problemaDaGrade(valido({ name: 'a'.repeat(81) }), ctx)).toEqual({ field: 'name', message: 'O nome vai até 80 caracteres.' });
   });
   it('o problema do horário leva o horarioId', () => {
     const p = problemaDaGrade(valido({ horarios: [h(), h({ id: 'h_b', vagas: '99' })] }), ctx);

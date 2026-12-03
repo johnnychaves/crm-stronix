@@ -8,7 +8,8 @@ const colecao = (db) => collection(db, 'artifacts', appId, 'public', 'data', GRA
 const maiorOrder = (grades) => grades.reduce((mx, g) => Math.max(mx, Number(g.order) || 0), 0);
 
 // `payload` vem do gradeDoRascunho. Devolve o id da grade.
-export async function salvarGrade({ db, id = null, payload, grades = [], appUser }) {
+export async function salvarGrade({ db, id = null, payload, grades: gradesOuNull = [], appUser }) {
+  const grades = gradesOuNull ?? []; // useGrades devolve null enquanto carrega
   const ref = id ? doc(colecao(db), id) : doc(colecao(db));
   const atual = id ? grades.find((g) => g.id === id) : null;
   const order = atual && typeof atual.order === 'number' ? atual.order

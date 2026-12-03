@@ -23,6 +23,9 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { salvarGrade, excluirGrade } = await import('../agenda/gradesWrites.js');
+const {
+  NOME_MAX, HORARIOS_MAX, rascunhoDaGrade, gerarHorarios, problemaDaGrade, gradeDoRascunho,
+} = await import('../agenda/grades.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const bloco = (() => {
@@ -77,6 +80,44 @@ describe('regra de stronix_grades contra o que a grade grava', () => {
     expect(regraDe('delete')).toContain("pode(appId, ['agenda.grade'])");
     for (const a of ['read', 'create, update', 'delete']) expect(regraDe(a), a).toContain("hasModule(appId, 'faltosos')");
     expect(regraDe('read')).not.toContain('isProfessor');
+  });
+
+  it('os limites da regra são os da conta pura', () => {
+    expect(Number(bloco.match(/name\.size\(\) <= (\d+)/)?.[1])).toBe(NOME_MAX);
+    expect(Number(bloco.match(/horarios\.size\(\) <= (\d+)/)?.[1])).toBe(HORARIOS_MAX);
+  });
+
+  it('cada permissão exige a academia e o plano ativo, sem alternativa por ||', () => {
+    for (const a of ['read', 'create, update', 'delete']) {
+      expect(regraDe(a), a).toContain('inTenant(appId) && tenantActive(appId)');
+      expect(regraDe(a), a).not.toContain('||');
+    }
+    const gravar = regraDe('create, update');
+    for (const t of [
+      'request.resource.data.tenantId == appId', 'request.resource.data.atualizadoEm == request.time',
+      'request.resource.data.ativo is bool', 'request.resource.data.prazos is map', 'request.resource.data.horarios is list',
+    ]) expect(gravar).toContain(t);
+  });
+
+  it('salvarGrade com a lista ainda carregando (null) grava order 1', async () => {
+    await expect(salvarGrade({ db: {}, payload, grades: null, appUser })).resolves.toBe('novo1');
+    expect(m.sets[0].data.order).toBe(1);
+  });
+
+  it('o payload real do gradeDoRascunho não leva undefined e tem as chaves da regra', async () => {
+    const professores = [{ id: 'p1', nome: 'Leo', modalidadeIds: ['m1'] }];
+    const ctx = { grades: [], modalities: [{ id: 'm1', name: 'Pilates' }], professores };
+    const r = rascunhoDaGrade(null);
+    r.name = 'Pilates manhã'; r.modalidadeId = 'm1'; r.professorId = 'p1';
+    r.horarios = gerarHorarios({ dias: [1, 3], de: '08:00', ate: '10:00', intervaloMin: 60, duracaoMin: 50, vagas: 4 });
+    expect(r.horarios.length).toBeGreaterThan(0);
+    expect(problemaDaGrade(r, ctx)).toBeNull();
+    await salvarGrade({ db: {}, payload: gradeDoRascunho(r, { professores }), appUser });
+    const { data } = m.sets[0];
+    expect(Object.keys(data).sort()).toEqual(lista('hasOnly'));
+    expect(Object.keys(data)).toHaveLength(12);
+    expect(Object.values(data).every((v) => v !== undefined)).toBe(true);
+    for (const h of data.horarios) expect(Object.values(h).every((v) => v !== undefined)).toBe(true);
   });
 
   it('excluir apaga o documento certo', async () => {

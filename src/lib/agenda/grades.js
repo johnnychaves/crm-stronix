@@ -14,6 +14,7 @@ export const VAGAS_MAX = 50;
 export const DURACAO_MIN = 10;
 export const DURACAO_MAX = 240;
 export const HORARIOS_MAX = 200;
+export const NOME_MAX = 80;
 export const ABRE_DIAS_MAX = 60;
 export const MINUTOS_MAX = 1440;
 
@@ -113,6 +114,8 @@ export function problemaDaGrade(d, { grades = [], modalities = [], professores =
   const erro = (field, message, horarioId) => (horarioId ? { field, message, horarioId } : { field, message });
   const nome = norm(d?.name);
   if (!nome) return erro('name', 'Dê um nome à grade.');
+  // A regra do Firestore recusa nome acima disso (permission-denied sem explicação).
+  if (String(d.name).trim().length > NOME_MAX) return erro('name', `O nome vai até ${NOME_MAX} caracteres.`);
   if (lista(grades).some((g) => g.id !== d.id && norm(g.name) === nome)) return erro('name', 'Já existe uma grade com esse nome.');
   if (!d.modalidadeId || !lista(modalities).some((m) => m.id === d.modalidadeId)) return erro('modalidadeId', 'Escolha a modalidade.');
   if (!professorServe(d, professores)) return erro('professorId', 'Escolha um professor dessa modalidade.');
