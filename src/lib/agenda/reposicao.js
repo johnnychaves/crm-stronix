@@ -1,0 +1,117 @@
+// src/lib/agenda/reposicao.js
+// O saldo de reposição do aluno numa modalidade (spec 2026-12-03-agendas, seções
+// 7 e 9; plano do PR 3, decisões 2 e 11 a 14). Calculado na leitura, a partir das
+// aulas gravadas do aluno, dos fixos e da grade: não existe campo de saldo.
+// Só importa conta pura.
+import { ddmm } from '../faltosos/dias.js';
+import { contratoDoDia } from './aluno.js';
+import { nomeDoPeriodo, textoDoPeriodo } from './periodo.js';
+import { aulasDaSemana, segundaDe } from './semana.js';
+
+const lista = (v) => (Array.isArray(v) ? v : []);
+const CONTA = new Set(['marcada', 'presente', 'faltou']);
+const porDia = (a, b) => a.dia.localeCompare(b.dia) || String(a.inicio).localeCompare(String(b.inicio));
+
+// A reserva que conta na semana: a mesma regra do usoNaSemana.
+export const contaNaSemana = (r) => CONTA.has(r?.status) || (r?.status === 'cancelada' && r.canceladaNoPrazo === false);
+
+// 'academia', 'aluno' ou null. A reposição cancelada no prazo não gera crédito:
+// ela devolve o que gastou, porque deixa de contar nos gastos.
+export function creditoNascido(r) {
+  if (r?.status !== 'cancelada') return null;
+  if (r.creditoDaAcademia === true) return 'academia';
+  if (r.canceladaNoPrazo === true && r.origem !== 'reposicao') return 'aluno';
+  return null;
+}
+
+const reservasDe = (aula, leadId) => lista(aula?.reservas).filter((r) => r?.leadId === leadId);
+
+// O saldo para uma aula da modalidade no `dia`, ou null sem contrato valendo.
+// `docs` são as aulas gravadas do aluno (aulasDoAluno).
+export function saldoDeReposicao({ leadId, modalidadeId, dia, contratos, planos, docs, grades, fixos } = {}) {
+  const meus = lista(contratos).filter((c) => c?.leadId === leadId);
+  const alvo = contratoDoDia({ contratos: meus, planos, leadId, modalidadeId, dia });
+  if (!alvo) return null;
+  const { contrato, regra } = alvo;
+  const { quantidade, periodo } = regra.reposicoes;
+  // O crédito vale só no contrato em que nasceu (decisão 2).
+  const doContrato = (d) => contratoDoDia({ contratos: meus, planos, leadId, modalidadeId, dia: d })?.contrato?.id === contrato.id;
+  const daMod = lista(docs).filter((a) => a?.modalidadeId === modalidadeId && doContrato(a.dia));
+
+  // Os nascidos, por semana. Com quantidade zero, o do aluno nem entra (decisão 14).
+  const porSemana = new Map();
+  for (const a of daMod) {
+    for (const r of reservasDe(a, leadId)) {
+      const tipo = creditoNascido(r);
+      if (!tipo || (tipo === 'aluno' && !(quantidade > 0))) continue;
+      const s = segundaDe(a.dia);
+      if (!porSemana.has(s)) porSemana.set(s, []);
+      porSemana.get(s).push({ tipo, dia: a.dia, inicio: a.inicio, chave: a.id ?? a.chave });
+    }
+  }
+
+  // Quantos ficam em cada semana (decisão 12): o que cabe abaixo do limite, com
+  // as aulas da semana que contam e não são reposição (inclusive o fixo nunca
+  // gravado). Os da academia primeiro, depois os do aluno, os mais antigos antes.
+  const ficaram = [];
+  const perdidos = [];
+  for (const [segunda, nascidos] of porSemana) {
+    const daSemana = aulasDaSemana({ grades, fixos, docs: lista(docs).filter((d) => segundaDe(d?.dia) === segunda), segunda });
+    const usadas = daSemana.filter((a) => a.modalidadeId === modalidadeId && a.status !== 'cancelada'
+      && reservasDe(a, leadId).some((r) => r.origem !== 'reposicao' && contaNaSemana(r))).length;
+    let cabe = Math.max(0, regra.aulasSemana - usadas);
+    const ordem = [...nascidos.filter((c) => c.tipo === 'academia').sort(porDia), ...nascidos.filter((c) => c.tipo === 'aluno').sort(porDia)];
+    for (const c of ordem) {
+      if (cabe > 0) { ficaram.push(c); cabe -= 1; } else perdidos.push(c);
+    }
+  }
+
+  // Os gastos consomem os que ficaram, do mais antigo para o mais novo, cada tipo no seu.
+  const gastos = daMod
+    .filter((a) => a.status !== 'cancelada')
+    .flatMap((a) => reservasDe(a, leadId)
+      .filter((r) => r.origem === 'reposicao' && contaNaSemana(r))
+      .map((r) => ({ dia: a.dia, credito: r.creditoUsado === 'academia' ? 'academia' : 'aluno' })));
+  const gastosAcademia = gastos.filter((g) => g.credito === 'academia').length;
+  const livresAcademia = ficaram.filter((c) => c.tipo === 'academia').sort(porDia).slice(gastosAcademia);
+  const livresAluno = ficaram.filter((c) => c.tipo === 'aluno').sort(porDia).slice(gastos.length - gastosAcademia);
+
+  // A quantidade do período: a semana, o mês do calendário ou o contrato inteiro.
+  const noPeriodo = (d) => (periodo === 'semana' ? segundaDe(d) === segundaDe(dia) : periodo === 'mes' ? d.slice(0, 7) === dia.slice(0, 7) : true);
+  const usadasNoPeriodo = gastos.filter((g) => g.credito === 'aluno' && noPeriodo(g.dia)).length;
+
+  // O próximo crédito: o da academia antes, porque não gasta a quantidade (decisão 13).
+  const proximo = livresAcademia.length ? 'academia'
+    : livresAluno.length && usadasNoPeriodo < quantidade ? 'aluno' : null;
+  const livres = [...livresAcademia, ...livresAluno];
+  return {
+    contrato, regra, dia, livres, perdidos, total: livres.length,
+    usadasNoPeriodo, quantidade, periodo, proximo,
+    motivo: proximo ? null : livres.length ? 'reposicoes-usadas' : 'sem-credito',
+  };
+}
+
+const creditos = (n) => (n === 1 ? '1 crédito' : `${n} créditos`);
+const usadas = (u, q) => `${u} de ${q} ${q === 1 ? 'reposição usada' : 'reposições usadas'}`;
+
+// "2 créditos · 1 de 2 reposições usadas em dezembro".
+export function textoDoSaldo(s) {
+  if (!s) return null;
+  if (!s.quantidade) return s.total ? creditos(s.total) : 'O contrato não tem reposição.';
+  return `${creditos(s.total)} · ${usadas(s.usadasNoPeriodo, s.quantidade)} ${textoDoPeriodo(s.periodo, s.dia)}`;
+}
+
+// "Créditos 2 → 1 · Reposições de dezembro 1 de 2 → 2 de 2" (da proposta B).
+export function textoAntesDepois(s) {
+  if (!s?.proximo) return null;
+  const cred = `Créditos ${s.total} → ${s.total - 1}`;
+  if (s.proximo === 'academia') return `${cred} · crédito da academia, não conta nas reposições`;
+  return `${cred} · Reposições ${nomeDoPeriodo(s.periodo, s.dia)} ${s.usadasNoPeriodo} de ${s.quantidade} → ${s.usadasNoPeriodo + 1} de ${s.quantidade}`;
+}
+
+// A origem de um crédito, para a ficha.
+export function textoDoCredito(c) {
+  return c.tipo === 'academia'
+    ? `Aula de ${ddmm(c.dia)} cancelada pela academia`
+    : `Cancelou a aula de ${ddmm(c.dia)} no prazo`;
+}
