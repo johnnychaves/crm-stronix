@@ -198,3 +198,43 @@ describe('saldoDeReposicao (limite 2 por semana, 2 reposições por mês)', () =
     expect(textoAntesDepois({ ...s, proximo: null })).toBeNull();
   });
 });
+
+describe('revisão das Tarefas 1 a 5 do PR 3', () => {
+  const limite1 = () => ({ contratos: [contrato({ agendaRegra: regra(1) })], planos: [{ ...planos[0], agenda: regra(1) }] });
+
+  it('a reposição cancelada pela academia devolve o crédito e não gera crédito da academia', () => {
+    const docs = [
+      doc('2026-11-30', [noPrazo()]), // X
+      doc('2026-12-07', [noPrazo()]), // M
+      doc('2026-12-09', [r('reposicao', 'cancelada', { canceladaNoPrazo: null, creditoDaAcademia: true, creditoUsado: 'aluno' })], { status: 'cancelada' }),
+    ];
+    const s = saldo({ ...limite1(), docs });
+    expect(s.perdidos).toEqual([]);
+    expect(s.livres.map((c) => [c.tipo, c.dia])).toEqual([['aluno', '2026-11-30'], ['aluno', '2026-12-07']]);
+  });
+
+  it('o gasto sem crédito anterior não consome o crédito que nasce depois', () => {
+    const docs = [
+      doc('2026-12-02', [noPrazo()]), // K, perdido pela sexta
+      doc('2026-12-04', [r('checkin', 'presente')]),
+      doc('2026-12-09', [r('reposicao', 'presente', { creditoUsado: 'aluno' })]),
+      doc('2026-12-14', [noPrazo()]), // K2
+    ];
+    const s = saldo({ ...limite1(), docs });
+    expect(s.total).toBe(1);
+    expect(s.livres[0].dia).toBe('2026-12-14');
+    expect(s.perdidos.map((c) => c.dia)).toEqual(['2026-12-02']);
+  });
+
+  it('o fixo do período trancado não conta no teto da semana', () => {
+    const contratos = [contrato({ status: 'trancado', pausedAt: br('2026-12-10') })];
+    const fixos = [fixo('qua'), fixo('sex')];
+    const docs = [
+      doc('2026-12-07', [r('checkin', 'presente')]),
+      doc('2026-12-09', [noPrazo('fixo')]),
+    ];
+    const s = saldo({ contratos, fixos, docs, dia: '2026-12-09' });
+    expect(s.livres.map((c) => c.dia)).toEqual(['2026-12-09']);
+    expect(s.perdidos).toEqual([]);
+  });
+});

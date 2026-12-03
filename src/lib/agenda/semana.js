@@ -88,7 +88,7 @@ export function conciliarFixos(reservas, fixosDoc, dia) {
 // que está gravado, porque o fixo daquele horário não vale mais para ela. A
 // aula cancelada também não concilia: o fixo posto depois não entra numa aula
 // que não acontece.
-function montarAula({ chave, dia, base, doc, fixosDoc, conciliar: concilia = true, agora, foraDe = null }) {
+function montarAula({ chave, dia, base, doc, fixosDoc, conciliar: concilia = true, agora, foraDe = null, foraNoPassado = false }) {
   const conciliar = concilia && doc?.status !== 'cancelada';
   // A aula gravada que ainda não começou fica com professor, vagas e duração da grade.
   const d = doc && conciliar && base.vagas != null && aulaFutura(dia, doc.inicio ?? base.inicio, agora)
@@ -96,7 +96,7 @@ function montarAula({ chave, dia, base, doc, fixosDoc, conciliar: concilia = tru
     : (doc ?? {});
   let reservas = conciliar ? conciliarFixos(d.reservas, fixosDoc, dia) : lista(d.reservas);
   const modalidadeId = d.modalidadeId ?? base.modalidadeId ?? null;
-  if (foraDe && (d.status ?? 'aberta') === 'aberta' && aulaFutura(dia, d.inicio ?? base.inicio, agora)) {
+  if (foraDe && (d.status ?? 'aberta') === 'aberta' && (foraNoPassado || aulaFutura(dia, d.inicio ?? base.inicio, agora))) {
     reservas = reservas.map((r) => {
       const fora = r?.status === 'marcada' ? foraDe(r.leadId, modalidadeId, dia) : null;
       return fora ? { ...r, fora } : r;
@@ -129,8 +129,9 @@ function montarAula({ chave, dia, base, doc, fixosDoc, conciliar: concilia = tru
 // gravadas cuja grade ficou inativa ou sumiu, ou cujo horário saiu da grade, para
 // não esconder aluno marcado. Ordem: dia, depois a hora de início.
 // `foraDe(leadId, modalidadeId, dia)` (foraDaAgenda, em aluno.js) marca quem não
-// ocupa vaga; sem ele, como no PR 2, ninguém fica fora.
-export function aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe = null } = {}) {
+// ocupa vaga; sem ele, como no PR 2, ninguém fica fora. A tela marca só a aula
+// futura; o saldo de reposição pede `foraNoPassado` para marcar também a que passou.
+export function aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe = null, foraNoPassado = false } = {}) {
   const dias = diasDaSemana(segunda);
   const naSemana = new Set(dias.map((d) => d.dia));
   const fixosPor = new Map(lista(fixos).map((f) => [`${f.gradeId}_${f.horarioId}`, f]));
@@ -152,7 +153,7 @@ export function aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe = nu
           professorId: g.professorId, professorName: g.professorName, gradeName: g.name,
           inicio: h.inicio, duracaoMin: duracaoDoHorario(h), vagas: h.vagas, prazos: g.prazos,
         };
-        aulas.push(montarAula({ chave, dia, base, doc, fixosDoc: fixosPor.get(`${g.id}_${h.id}`), agora, foraDe }));
+        aulas.push(montarAula({ chave, dia, base, doc, fixosDoc: fixosPor.get(`${g.id}_${h.id}`), agora, foraDe, foraNoPassado }));
       }
     }
   }
@@ -162,7 +163,7 @@ export function aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe = nu
     const g = gradesPor.get(doc.gradeId);
     const h = horarioDaAula(g, doc.dia, chave);
     const base = { gradeId: doc.gradeId, horarioId: doc.horarioId, gradeName: g?.name, prazos: g?.prazos };
-    aulas.push(montarAula({ chave, dia: doc.dia, base, doc, fixosDoc: h && fixosPor.get(`${g.id}_${h.id}`), conciliar: Boolean(h), agora, foraDe }));
+    aulas.push(montarAula({ chave, dia: doc.dia, base, doc, fixosDoc: h && fixosPor.get(`${g.id}_${h.id}`), conciliar: Boolean(h), agora, foraDe, foraNoPassado }));
   }
 
   return aulas.sort((a, b) => a.dia.localeCompare(b.dia) || String(a.inicio).localeCompare(String(b.inicio)));

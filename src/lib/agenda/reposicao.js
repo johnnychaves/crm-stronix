@@ -4,7 +4,7 @@
 // aulas gravadas do aluno, dos fixos e da grade: não existe campo de saldo.
 // Só importa conta pura.
 import { ddmm } from '../faltosos/dias.js';
-import { contratoDoDia } from './aluno.js';
+import { contratoDoDia, foraDaAgenda } from './aluno.js';
 import { nomeDoPeriodo, textoDoPeriodo } from './periodo.js';
 import { aulasDaSemana, segundaDe } from './semana.js';
 
@@ -16,10 +16,11 @@ const porDia = (a, b) => a.dia.localeCompare(b.dia) || String(a.inicio).localeCo
 export const contaNaSemana = (r) => CONTA.has(r?.status) || (r?.status === 'cancelada' && r.canceladaNoPrazo === false);
 
 // 'academia', 'aluno' ou null. A reposição cancelada no prazo não gera crédito:
-// ela devolve o que gastou, porque deixa de contar nos gastos.
+// ela devolve o que gastou, porque deixa de contar nos gastos. Pelo mesmo motivo,
+// a reposição que a academia cancelou não gera crédito da academia.
 export function creditoNascido(r) {
   if (r?.status !== 'cancelada') return null;
-  if (r.creditoDaAcademia === true) return 'academia';
+  if (r.creditoDaAcademia === true) return r.origem === 'reposicao' ? null : 'academia';
   if (r.canceladaNoPrazo === true && r.origem !== 'reposicao') return 'aluno';
   return null;
 }
@@ -53,12 +54,14 @@ export function saldoDeReposicao({ leadId, modalidadeId, dia, contratos, planos,
   // Quantos ficam em cada semana (decisão 12): o que cabe abaixo do limite, com
   // as aulas da semana que contam e não são reposição (inclusive o fixo nunca
   // gravado). Os da academia primeiro, depois os do aluno, os mais antigos antes.
+  // O fixo de período trancado ou sem contrato não conta, nem na aula que passou.
+  const foraDe = foraDaAgenda({ contratos: meus, planos });
   const ficaram = [];
   const perdidos = [];
   for (const [segunda, nascidos] of porSemana) {
-    const daSemana = aulasDaSemana({ grades, fixos, docs: lista(docs).filter((d) => segundaDe(d?.dia) === segunda), segunda });
+    const daSemana = aulasDaSemana({ grades, fixos, docs: lista(docs).filter((d) => segundaDe(d?.dia) === segunda), segunda, foraDe, foraNoPassado: true });
     const usadas = daSemana.filter((a) => a.modalidadeId === modalidadeId && a.status !== 'cancelada'
-      && reservasDe(a, leadId).some((r) => r.origem !== 'reposicao' && contaNaSemana(r))).length;
+      && reservasDe(a, leadId).some((r) => !r.fora && r.origem !== 'reposicao' && contaNaSemana(r))).length;
     let cabe = Math.max(0, regra.aulasSemana - usadas);
     const ordem = [...nascidos.filter((c) => c.tipo === 'academia').sort(porDia), ...nascidos.filter((c) => c.tipo === 'aluno').sort(porDia)];
     for (const c of ordem) {
@@ -66,15 +69,26 @@ export function saldoDeReposicao({ leadId, modalidadeId, dia, contratos, planos,
     }
   }
 
-  // Os gastos consomem os que ficaram, do mais antigo para o mais novo, cada tipo no seu.
+  // Cada gasto consome, do mais antigo para o mais novo e cada tipo no seu, um
+  // crédito nascido até o dia da reposição. O gasto sem crédito anterior não
+  // consome crédito futuro.
   const gastos = daMod
     .filter((a) => a.status !== 'cancelada')
     .flatMap((a) => reservasDe(a, leadId)
       .filter((r) => r.origem === 'reposicao' && contaNaSemana(r))
-      .map((r) => ({ dia: a.dia, credito: r.creditoUsado === 'academia' ? 'academia' : 'aluno' })));
-  const gastosAcademia = gastos.filter((g) => g.credito === 'academia').length;
-  const livresAcademia = ficaram.filter((c) => c.tipo === 'academia').sort(porDia).slice(gastosAcademia);
-  const livresAluno = ficaram.filter((c) => c.tipo === 'aluno').sort(porDia).slice(gastos.length - gastosAcademia);
+      .map((r) => ({ dia: a.dia, inicio: a.inicio, credito: r.creditoUsado === 'academia' ? 'academia' : 'aluno' })))
+    .sort(porDia);
+  const consumir = (tipo) => {
+    const sobra = ficaram.filter((c) => c.tipo === tipo).sort(porDia);
+    for (const g of gastos) {
+      if (g.credito !== tipo) continue;
+      const i = sobra.findIndex((c) => c.dia <= g.dia);
+      if (i >= 0) sobra.splice(i, 1);
+    }
+    return sobra;
+  };
+  const livresAcademia = consumir('academia');
+  const livresAluno = consumir('aluno');
 
   // A quantidade do período: a semana, o mês do calendário ou o contrato inteiro.
   const noPeriodo = (d) => (periodo === 'semana' ? segundaDe(d) === segundaDe(dia) : periodo === 'mes' ? d.slice(0, 7) === dia.slice(0, 7) : true);
