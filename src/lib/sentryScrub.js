@@ -17,6 +17,9 @@ const PATTERNS = [
   // Chave da catraca: ctk_ + 48 hex (api/_catracaKey.js). Mesmo raciocínio da
   // chave do Zap: prefixo próprio, alfabeto de 16 símbolos e antes do CPF.
   [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
+  // Chave da STRONIX TV: tvk_ + 48 hex (api/_tvKey.js). Mesmo raciocínio das
+  // chaves do Zap e da catraca.
+  [/\btvk_[0-9a-f]{48}\b/g, '[chave]'],
   // Chave do Resend: re_ mais 16 ou mais letras, números ou sublinhados. O envio
   // (api/_mail.js) já corta a chave na origem, e este padrão é a segunda camada,
   // como o da chave do Zap. O \b na frente deixa de fora o re_ que só termina
