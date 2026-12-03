@@ -8,6 +8,7 @@ import { CONTRACT_STATUS, deriveContractStatus } from '../contracts.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { ddmm, diaEmBrasilia, diasEntre, somarDias } from '../faltosos/dias.js';
 import { PRAZOS_PADRAO } from './grades.js';
+import { nomeDoPeriodo } from './periodo.js';
 import { agendaDoContrato } from './regra.js';
 import { aulasDaSemana, fixosVigentes, instanteDaAula, segundaDe } from './semana.js';
 
@@ -138,7 +139,10 @@ export function usoNaSemana({ aulas, leadId, modalidadeId } = {}) {
   }).length;
 }
 
-export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, modalities } = {}) {
+// `saldo` é o saldoDeReposicao para a aula (reposicao.js), null sem contrato, ou
+// undefined enquanto a tela não leu as aulas do aluno: aí o limite não decide
+// entre reposição e exceção.
+export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, modalities, saldo } = {}) {
   const leadId = aluno?.leadId;
   const nao = (motivo, texto, extra = {}) => ({ pode: false, motivo, texto, contrato: null, uso: null, limite: null, ...extra });
   const r = reservaDe(aula, leadId);
@@ -154,8 +158,23 @@ export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, moda
   const uso = usoNaSemana({ aulas: daSemana, leadId, modalidadeId: aula.modalidadeId });
   const limite = c.regra.aulasSemana;
   const dados = { contrato: c.contrato, uso, limite };
-  if (uso >= limite) return nao('limite', `Já fez ${uso} de ${limite} nesta semana`, dados);
-  if (Number(aula.ocupadas) >= Number(aula.vagas)) return nao('lotada', 'Aula lotada', dados);
+  const lotada = Number(aula.ocupadas) >= Number(aula.vagas);
+  if (uso >= limite) {
+    const base = `Já fez ${uso} de ${limite} nesta semana`;
+    // A exceção nunca passa por cima da vaga (decisão 4).
+    const extra = { ...dados, saldo: saldo ?? null, podeExcecao: !lotada };
+    if (saldo === undefined) return nao('limite', base, extra);
+    if (lotada) return nao('lotada', 'Aula lotada', extra);
+    if (saldo?.proximo) {
+      return { pode: true, motivo: 'reposicao', origem: 'reposicao', creditoUsado: saldo.proximo, texto: 'Passa do limite da semana. Entra como reposição.', ...extra };
+    }
+    if (saldo?.motivo === 'reposicoes-usadas') {
+      const quais = saldo.quantidade === 1 ? 'a reposição' : `as ${saldo.quantidade} reposições`;
+      return nao('reposicoes-usadas', `${base} e usou ${quais} ${nomeDoPeriodo(saldo.periodo, saldo.dia)}.`, extra);
+    }
+    return nao('sem-credito', `${base} e não tem crédito de reposição.`, extra);
+  }
+  if (lotada) return nao('lotada', 'Aula lotada', dados);
   return { pode: true, motivo: null, texto: `${uso} de ${limite} nesta semana`, ...dados };
 }
 

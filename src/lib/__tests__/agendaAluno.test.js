@@ -500,3 +500,47 @@ describe('fixo e próximas aulas com quem está fora (PR 3, Tarefa 2)', () => {
     expect(r[0]).toMatchObject({ dia: '2026-12-08', cancelada: true });
   });
 });
+
+describe('situacaoParaMarcar no limite, com o saldo (PR 3, Tarefa 4)', () => {
+  const tres = Array.from({ length: 3 }, (_, i) => aula({ chave: `z${i}`, dia: '2026-12-08', reservas: [reserva('a1', 'fixo', 'marcada')] }));
+  const base = (extra = {}) => ({ aula: aula(), aluno: { leadId: 'a1' }, contratos: [contrato()], planos, aulas: tres, modalities: MODS, ...extra });
+  const comCredito = { proximo: 'aluno', motivo: null, total: 1, usadasNoPeriodo: 0, quantidade: 2, periodo: 'mes', dia: '2026-12-10' };
+
+  it('3 de 3 com crédito: entra como reposição', () => {
+    const s = situacaoParaMarcar(base({ saldo: comCredito }));
+    expect(s).toMatchObject({ pode: true, motivo: 'reposicao', origem: 'reposicao', creditoUsado: 'aluno', texto: 'Passa do limite da semana. Entra como reposição.', uso: 3, limite: 3 });
+    expect(situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: 'academia' } })).creditoUsado).toBe('academia');
+  });
+
+  it('3 de 3 sem crédito: sem-credito, com a exceção', () => {
+    const s = situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: null, motivo: 'sem-credito', total: 0 } }));
+    expect(s).toMatchObject({ pode: false, motivo: 'sem-credito', podeExcecao: true, texto: 'Já fez 3 de 3 nesta semana e não tem crédito de reposição.' });
+  });
+
+  it('3 de 3 com as reposições do período usadas', () => {
+    const s = situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: null, motivo: 'reposicoes-usadas', usadasNoPeriodo: 2 } }));
+    expect(s).toMatchObject({ pode: false, motivo: 'reposicoes-usadas', podeExcecao: true, texto: 'Já fez 3 de 3 nesta semana e usou as 2 reposições de dezembro.' });
+    const uma = situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: null, motivo: 'reposicoes-usadas', quantidade: 1, usadasNoPeriodo: 1 } }));
+    expect(uma.texto).toBe('Já fez 3 de 3 nesta semana e usou a reposição de dezembro.');
+  });
+
+  it('3 de 3, sem crédito e a aula lotada: lotada, sem exceção', () => {
+    const s = situacaoParaMarcar(base({ aula: aula({ ocupadas: 8 }), saldo: { ...comCredito, proximo: null, motivo: 'sem-credito' } }));
+    expect(s).toMatchObject({ pode: false, motivo: 'lotada', podeExcecao: false });
+  });
+
+  it('3 de 3 com o saldo ainda não lido: limite, sem decidir', () => {
+    expect(situacaoParaMarcar(base())).toMatchObject({ pode: false, motivo: 'limite', texto: 'Já fez 3 de 3 nesta semana', podeExcecao: true, saldo: null });
+  });
+
+  it('contrato trancado: sem exceção', () => {
+    const s = situacaoParaMarcar(base({ contratos: [contrato({ status: 'trancado', pausedAt: br('2026-12-01') })], saldo: comCredito }));
+    expect(s.motivo).toBe('trancado');
+    expect(s.podeExcecao).toBeFalsy();
+  });
+
+  it('abaixo do limite nada muda', () => {
+    const s = situacaoParaMarcar(base({ aulas: tres.slice(0, 2), saldo: comCredito }));
+    expect(s).toMatchObject({ pode: true, motivo: null, texto: '2 de 3 nesta semana' });
+  });
+});
