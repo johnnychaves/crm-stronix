@@ -1,0 +1,191 @@
+// A conta da semana da Agenda (src/lib/agenda/semana.js). O instante da aula
+// sai no horário de Brasília, seja qual for o fuso do processo, então este
+// arquivo põe o processo em UTC antes de importar e confere de novo num fuso
+// do outro lado do mundo.
+
+/* global process -- o lint de src/ é o do navegador, e este teste troca o fuso do processo do Node */
+import { describe, it, expect, vi, afterAll } from 'vitest';
+
+const fusoDaMaquina = vi.hoisted(() => {
+  const antes = process.env.TZ;
+  process.env.TZ = 'UTC';
+  return antes;
+});
+
+import {
+  segundaDe, diasDaSemana, chaveDaAula, instanteDaAula, ehFixoNoDia,
+  ocupadasDe, conciliarFixos, aulasDaSemana,
+} from '../agenda/semana.js';
+
+afterAll(() => {
+  if (fusoDaMaquina === undefined) delete process.env.TZ;
+  else process.env.TZ = fusoDaMaquina;
+});
+
+const SEGUNDA = '2026-12-07';
+
+const grade = (extra = {}) => ({
+  id: 'g1', name: 'Funcional manhã', modalidadeId: 'func', unitId: 'u1',
+  professorId: 'p1', professorName: 'Heloísa', ativo: true, prazos: { cancelaAteMin: 10 },
+  horarios: [
+    { id: 'h1', diaSemana: 2, inicio: '18:00', duracaoMin: 50, vagas: 5, vagasExperimental: 1 },
+    { id: 'h2', diaSemana: 4, inicio: '07:30', vagas: 8, vagasExperimental: 0 },
+  ],
+  ...extra,
+});
+
+const fixos = (alunos, extra = {}) => ({ id: 'g1_h1', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', alunos, alunoIds: alunos.map((a) => a.leadId), ...extra });
+const fixo = (leadId, desde) => ({ leadId, nome: `Aluno ${leadId}`, desde, porUid: 'u' });
+const reserva = (leadId, origem, status) => ({ leadId, nome: `Aluno ${leadId}`, contractId: null, origem, status });
+
+describe('dias da semana', () => {
+  it('a troca de fuso pegou', () => {
+    expect(new Date(0).getTimezoneOffset()).toBe(0);
+  });
+
+  it('segundaDe acha a segunda da semana, de segunda a domingo', () => {
+    expect(segundaDe('2026-12-06')).toBe('2026-11-30');
+    expect(segundaDe('2026-12-07')).toBe('2026-12-07');
+    expect(segundaDe('2026-12-10')).toBe('2026-12-07');
+    expect(segundaDe('2026-12-13')).toBe('2026-12-07');
+    expect(segundaDe('2026-02-31')).toBeNull();
+  });
+
+  it('diasDaSemana dá os sete dias com o número do DIAS_DA_SEMANA', () => {
+    const dias = diasDaSemana(SEGUNDA);
+    expect(dias).toHaveLength(7);
+    expect(dias[0]).toEqual({ dia: '2026-12-07', diaSemana: 1 });
+    expect(dias[6]).toEqual({ dia: '2026-12-13', diaSemana: 7 });
+  });
+
+  it('chaveDaAula tira os dois-pontos da hora', () => {
+    expect(chaveDaAula('g1', '2026-12-08', '07:30')).toBe('g1_2026-12-08_0730');
+  });
+
+  it('instanteDaAula é a hora de Brasília em UTC', () => {
+    expect(instanteDaAula('2026-12-08', '18:00').toISOString()).toBe('2026-12-08T21:00:00.000Z');
+  });
+
+  it('instanteDaAula não muda com o processo em outro fuso', () => {
+    const antes = process.env.TZ;
+    process.env.TZ = 'Asia/Tokyo';
+    try {
+      expect(new Date(0).getTimezoneOffset()).toBe(-540);
+      expect(instanteDaAula('2026-12-08', '18:00').toISOString()).toBe('2026-12-08T21:00:00.000Z');
+    } finally {
+      process.env.TZ = antes;
+    }
+  });
+
+  it('ehFixoNoDia compara o desde com o dia', () => {
+    expect(ehFixoNoDia({ desde: '2026-12-08' }, '2026-12-08')).toBe(true);
+    expect(ehFixoNoDia({ desde: '2026-12-01' }, '2026-12-08')).toBe(true);
+    expect(ehFixoNoDia({ desde: '2026-12-09' }, '2026-12-08')).toBe(false);
+  });
+});
+
+describe('ocupadasDe', () => {
+  it('conta marcada, presente e faltou e não conta cancelada', () => {
+    expect(ocupadasDe([
+      reserva('a', 'avulsa', 'marcada'), reserva('b', 'fixo', 'presente'),
+      reserva('c', 'fixo', 'faltou'), reserva('d', 'fixo', 'cancelada'),
+    ])).toBe(3);
+    expect(ocupadasDe(undefined)).toBe(0);
+  });
+});
+
+describe('conciliarFixos', () => {
+  it('põe no começo o fixo do dia sem reserva, na ordem do documento', () => {
+    const existentes = [reserva('x', 'avulsa', 'marcada')];
+    const r = conciliarFixos(existentes, fixos([fixo('b', '2026-12-01'), fixo('a', '2026-12-08'), fixo('z', '2026-12-09')]), '2026-12-08');
+    expect(r.map((x) => x.leadId)).toEqual(['b', 'a', 'x']);
+    expect(r[0]).toEqual({ leadId: 'b', nome: 'Aluno b', contractId: null, origem: 'fixo', status: 'marcada' });
+    expect(existentes).toHaveLength(1);
+  });
+
+  it('não põe o fixo que já tem reserva, de qualquer origem e estado', () => {
+    const r = conciliarFixos([reserva('a', 'fixo', 'cancelada'), reserva('b', 'avulsa', 'marcada')], fixos([fixo('a', '2026-12-01'), fixo('b', '2026-12-01')]), '2026-12-08');
+    expect(r.map((x) => `${x.leadId}:${x.status}`)).toEqual(['a:cancelada', 'b:marcada']);
+  });
+
+  it('tira a fixa marcada de quem saiu dos fixos e deixa a cancelada e a presente', () => {
+    const r = conciliarFixos([
+      reserva('saiu', 'fixo', 'marcada'), reserva('cancelou', 'fixo', 'cancelada'),
+      reserva('veio', 'fixo', 'presente'), reserva('avulso', 'avulsa', 'marcada'),
+    ], fixos([]), '2026-12-08');
+    expect(r.map((x) => x.leadId)).toEqual(['cancelou', 'veio', 'avulso']);
+  });
+
+  it('tira a fixa marcada de quem só é fixo depois do dia', () => {
+    const r = conciliarFixos([reserva('a', 'fixo', 'marcada')], fixos([fixo('a', '2026-12-15')]), '2026-12-08');
+    expect(r).toEqual([]);
+  });
+
+  it('nunca toca na reserva de check-in', () => {
+    const checkin = reserva('c', 'checkin', 'marcada');
+    const r = conciliarFixos([checkin], null, '2026-12-08');
+    expect(r).toEqual([checkin]);
+  });
+});
+
+describe('aulasDaSemana', () => {
+  it('a grade com um horário na terça e um na quinta dá as duas aulas nas datas certas', () => {
+    const aulas = aulasDaSemana({ grades: [grade()], fixos: [], docs: [], segunda: SEGUNDA });
+    expect(aulas.map((a) => a.chave)).toEqual(['g1_2026-12-08_1800', 'g1_2026-12-10_0730']);
+    expect(aulas[0]).toEqual({
+      chave: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', unitId: 'u1',
+      professorId: 'p1', professorName: 'Heloísa', gradeName: 'Funcional manhã',
+      dia: '2026-12-08', diaSemana: 2, inicio: '18:00', duracaoMin: 50, vagas: 5, status: 'aberta',
+      reservas: [], ocupadas: 0, fila: [], gravada: false, prazos: { cancelaAteMin: 10 },
+    });
+    expect(aulas[1].duracaoMin).toBe(60);
+  });
+
+  it('ordena por dia e depois pela hora', () => {
+    const g = grade({ horarios: [
+      { id: 'a', diaSemana: 3, inicio: '19:00', vagas: 5 },
+      { id: 'b', diaSemana: 3, inicio: '06:00', vagas: 5 },
+      { id: 'c', diaSemana: 1, inicio: '20:00', vagas: 5 },
+    ] });
+    const aulas = aulasDaSemana({ grades: [g], fixos: [], docs: [], segunda: SEGUNDA });
+    expect(aulas.map((a) => `${a.dia} ${a.inicio}`)).toEqual(['2026-12-07 20:00', '2026-12-09 06:00', '2026-12-09 19:00']);
+  });
+
+  it('grade inativa não gera aula, mas a aula gravada dela aparece', () => {
+    const doc = { id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', unitId: 'u1', professorId: 'p1', professorName: 'Heloísa', dia: '2026-12-08', inicio: '18:00', duracaoMin: 50, vagas: 5, status: 'aberta', reservas: [reserva('a', 'avulsa', 'marcada')], fila: [] };
+    expect(aulasDaSemana({ grades: [grade({ ativo: false })], fixos: [], docs: [], segunda: SEGUNDA })).toEqual([]);
+    const aulas = aulasDaSemana({ grades: [grade({ ativo: false })], fixos: [], docs: [doc], segunda: SEGUNDA });
+    expect(aulas).toHaveLength(1);
+    expect(aulas[0]).toMatchObject({ chave: doc.id, gravada: true, ocupadas: 1, diaSemana: 2, gradeName: 'Funcional manhã' });
+  });
+
+  it('a aula gravada de horário que saiu da grade ou de grade que sumiu aparece', () => {
+    const doc = (gradeId, horarioId, inicio) => ({ id: `${gradeId}_2026-12-09_${inicio.replace(':', '')}`, gradeId, horarioId, modalidadeId: 'func', dia: '2026-12-09', inicio, vagas: 5, status: 'aberta', reservas: [reserva('a', 'avulsa', 'marcada')] });
+    const aulas = aulasDaSemana({ grades: [grade()], fixos: [], docs: [doc('g1', 'velho', '12:00'), doc('sumiu', 'h9', '13:00')], segunda: SEGUNDA });
+    expect(aulas.map((a) => a.chave)).toEqual(['g1_2026-12-08_1800', 'g1_2026-12-09_1200', 'sumiu_2026-12-09_1300', 'g1_2026-12-10_0730']);
+    expect(aulas[2]).toMatchObject({ gradeName: null, prazos: null, duracaoMin: 60, fila: [] });
+  });
+
+  it('sem documento, entra o fixo com desde antes ou no dia, e não o de depois', () => {
+    const f = fixos([fixo('a', '2026-12-01'), fixo('b', '2026-12-08'), fixo('c', '2026-12-09')]);
+    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [], segunda: SEGUNDA });
+    expect(terca.reservas.map((r) => r.leadId)).toEqual(['a', 'b']);
+    expect(terca.reservas.every((r) => r.origem === 'fixo' && r.status === 'marcada')).toBe(true);
+    expect(terca.ocupadas).toBe(2);
+    expect(terca.gravada).toBe(false);
+  });
+
+  it('com documento, o fixo novo entra, a fixa marcada de quem saiu some e a cancelada fica', () => {
+    const doc = {
+      id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', modalidadeId: 'func', unitId: 'u1',
+      professorId: 'p2', professorName: 'Gilson', dia: '2026-12-08', inicio: '18:00', duracaoMin: 45, vagas: 6, status: 'aberta',
+      ocupadas: 99,
+      reservas: [reserva('saiu', 'fixo', 'marcada'), reserva('cancelou', 'fixo', 'cancelada'), reserva('ck', 'checkin', 'marcada')],
+      fila: [{ leadId: 'f' }],
+    };
+    const f = fixos([fixo('novo', '2026-12-01')]);
+    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA });
+    expect(terca.reservas.map((r) => `${r.leadId}:${r.status}`)).toEqual(['novo:marcada', 'cancelou:cancelada', 'ck:marcada']);
+    expect(terca).toMatchObject({ gravada: true, vagas: 6, professorId: 'p2', professorName: 'Gilson', duracaoMin: 45, ocupadas: 2, fila: [{ leadId: 'f' }] });
+  });
+});

@@ -57,6 +57,7 @@ const REVISADOS = {
   // Grade de horários da agenda (stronix_grades), não o lead.
   'src/lib/agenda/grades.js': 'professor da grade de horários, não o professor do lead',
   'src/lib/agenda/gradesWrites.js': 'professor da grade de horários, não o professor do lead',
+  'src/lib/agenda/semana.js': 'professor da aula da Agenda (grade ou aula gravada), não o professor do lead',
   'src/views/agenda/GradeGaveta.jsx': 'rascunho da grade de horários, não o professor do lead',
   // Cadastro da equipe (stronix_users), não o lead.
   'src/lib/teamRoles.js': 'papel da equipe',
