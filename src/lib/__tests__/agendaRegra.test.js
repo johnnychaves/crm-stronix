@@ -85,9 +85,9 @@ describe('problemaDaAgenda', () => {
 
   it('diz o primeiro problema na ordem das modalidades', () => {
     const agenda = { m1: { ...VAZIO, aulasSemana: '2', reposicoes: '100' }, m2: { ...VAZIO, aulasSemana: '15' } };
-    expect(problemaDaAgenda(agenda, ids)).toEqual({ field: 'agenda', modalidadeId: 'm1', message: 'As reposições vão de 0 a 99.' });
+    expect(problemaDaAgenda(agenda, ids)).toEqual({ field: 'agenda', campo: 'reposicoes', modalidadeId: 'm1', message: 'As reposições vão de 0 a 99.' });
     expect(problemaDaAgenda({ m2: { ...VAZIO, aulasSemana: '15' } }, ids)).toEqual({
-      field: 'agenda', modalidadeId: 'm2', message: 'As aulas por semana vão de 1 a 14. Em branco é livre, sem agenda.',
+      field: 'agenda', campo: 'aulasSemana', modalidadeId: 'm2', message: 'As aulas por semana vão de 1 a 14. Em branco é livre, sem agenda.',
     });
     ['0', '2.5', 'x'].forEach((n) => expect(problemaDaAgenda({ m1: { ...VAZIO, aulasSemana: n } }, ids)?.modalidadeId).toBe('m1'));
   });

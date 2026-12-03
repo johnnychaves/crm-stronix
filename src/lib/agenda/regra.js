@@ -82,10 +82,10 @@ export function problemaDaAgenda(agenda, modalityIds) {
     const e = agenda?.[modalidadeId];
     if (!e || vazio(e.aulasSemana)) continue;
     if (inteiroEntre(e.aulasSemana, 1, AULAS_SEMANA_MAX) == null) {
-      return { field: 'agenda', modalidadeId, message: `As aulas por semana vão de 1 a ${AULAS_SEMANA_MAX}. Em branco é livre, sem agenda.` };
+      return { field: 'agenda', campo: 'aulasSemana', modalidadeId, message: `As aulas por semana vão de 1 a ${AULAS_SEMANA_MAX}. Em branco é livre, sem agenda.` };
     }
     if (!vazio(e.reposicoes) && inteiroEntre(e.reposicoes, 0, REPOSICOES_MAX) == null) {
-      return { field: 'agenda', modalidadeId, message: `As reposições vão de 0 a ${REPOSICOES_MAX}.` };
+      return { field: 'agenda', campo: 'reposicoes', modalidadeId, message: `As reposições vão de 0 a ${REPOSICOES_MAX}.` };
     }
   }
   return null;

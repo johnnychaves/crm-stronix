@@ -85,7 +85,7 @@ describe('rascunho, validação e gravação', () => {
     const plano = rascunhoDoPlano({ name: 'Flow', value: 100, modalityIds: ['m1'], agenda: { m1: { aulasSemana: 2, reposicoes: { quantidade: 1, periodo: 'semana' } } } });
     expect(plano.agenda.m1).toEqual({ aulasSemana: '2', noApp: true, reposicoes: '1', periodo: 'semana' });
     const ruim = { m1: { aulasSemana: '20', noApp: true, reposicoes: '0', periodo: 'mes' } };
-    expect(problemaDoContrato(planoNovo({ modalityIds: ['m1'], agenda: ruim }), [])).toMatchObject({ field: 'agenda', modalidadeId: 'm1' });
+    expect(problemaDoContrato(planoNovo({ modalityIds: ['m1'], agenda: ruim }), [])).toMatchObject({ field: 'agenda', campo: 'aulasSemana', modalidadeId: 'm1' });
     expect(problemaDoContrato(planoNovo({ modalityIds: ['m1'], agenda: ruim, percentualMeta: '101' }), [])).toMatchObject({ field: 'percentualMeta' });
   });
 

@@ -130,7 +130,7 @@ const PERIODOS = [
 // Uma linha do bloco Agenda. Em branco, a modalidade é livre e o resto some.
 function LinhaAgenda({ nome, e, mudar, problema }) {
   const temAulas = String(e.aulasSemana).trim() !== '';
-  const erroRep = problema?.message.startsWith('As reposições');
+  const erroRep = problema?.campo === 'reposicoes';
   return (
     <div role="group" aria-label={`Agenda de ${nome}`} className="flex flex-col gap-2.5 rounded-xl border border-border px-3 py-2.5">
       <div className={INLINE}>
