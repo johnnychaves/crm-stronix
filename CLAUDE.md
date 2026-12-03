@@ -435,6 +435,16 @@ O programa da catraca lê o log diário do Controle de acesso da Next Fit e mand
 
   O Admin SDK conhece o bucket pela variável `FIREBASE_STORAGE_BUCKET`, e sem ela o `catraca-fotos` e a remoção respondem 503. O gestor desliga a foto facial e apaga as que entraram por ela na tela da catraca (`catraca-remover-fotos-faciais`): a chave é desligada antes, cada lead é limpo numa transação que confere `photoSource === 'nextfit-facial'`, e o objeto só é apagado quando é o `avatar-nextfit.jpg` do próprio lead. A foto do cadastro facial é a mesma do reconhecimento, que a LGPD trata como dado biométrico. O Johnny decidiu ligá-la em 30/11/2026, e a remoção em massa é a saída.
 
+## STRONIX TV (ponte do reconhecimento)
+
+A TV da academia (`06-sistemas/stronix-tv`) busca aqui os acessos da catraca e os aniversariantes para as telas de reconhecimento, no lugar dos relatórios da Next Fit. Só com o Stronix 2.0. Spec em `06-sistemas/stronix-tv/docs/superpowers/specs/2026-12-03-reconhecimento-pelo-stronilead-design.md`.
+
+- **A ação é `tv-reconhecimento`**, em `api/_tv.js`, e o `api/zap.js` só delega as `tv-*`, logo depois das `catraca-*` e antes do caminho do login. Nenhuma função nova na Vercel.
+- **A chave é `tvk_` mais 48 hexadecimais** (`api/_tvKey.js`), guardada só como hash em `tenants/{id}.integrations.tv` e enviada no cabeçalho `x-tv-key`. O gestor gera e revoga em Configurações → Conexões → STRONIX TV (`src/views/settings/TvSection.jsx`, ações `tv-generate` e `tv-revoke`). O Sentry a mascara, e o `verificar:sentry` a planta.
+- **Só lê.** A única gravação é `integrations.tv.lastSeenAt`. Limite de 30 pedidos por hora por academia.
+- **A resposta** (conversão pura em `api/_tvReconhecimento.js`): `acessos` com `{ cliente, contrato, quando }`, uma linha por aluno e dia com hora, de `stronix_presencas` do mês de 4 meses atrás até hoje; `aniversariantes` com `{ nome, dia }` (DD/MM) de quem tem `birthMonthDay` e contrato ativo, a vencer ou trancado hoje; e `catraca` com `{ ultimoSinal, ultimaPassagem }` em ISO. O `contrato` é o plano do contrato em uso hoje: o do `inUseContractId` quando a renovação ainda não começou, senão o `currentPlanName`. Nunca sai CPF, telefone, e-mail nem id.
+- **Regras do Firestore:** nenhuma mudança. A ação usa o Admin SDK, e o cartão lê `tenants/{id}` como o da catraca.
+
 ## Rotinas dos consultores
 
 O gestor monta modelos de rotina (tarefas recorrentes sem lead) e escolhe quem segue cada um, o consultor dá check na Meta diária, e o gestor acompanha o dia da equipe na aba Hoje. Spec em `docs/superpowers/specs/2026-10-06-rotinas-dos-consultores-design.md`, mockups em `docs/superpowers/specs/mockups/2026-10-06-*` e `2026-10-08-*`, plano da parte 1 em `docs/superpowers/plans/2026-10-06-rotinas-parte-1.md` e da parte 2 (apresentação em passos, Página B e aba Hoje) em `docs/superpowers/plans/2026-10-08-rotinas-intro-pagina-b-e-hoje.md`. A parte 3 (histórico no Operacional) vem depois.
