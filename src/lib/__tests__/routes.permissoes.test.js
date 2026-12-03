@@ -1,7 +1,7 @@
 // A trava `perm` de SCREENS: a tela do catálogo de perfis abre para quem tem a
 // permissão. Sem perfil gravado, o resultado é o de antes (spec 2026-12-01).
 import { describe, it, expect } from 'vitest';
-import { SCREENS, canAccess } from '../routes.js';
+import { SCREENS, canAccess, hrefFor, parseAppPath, routeDecision } from '../routes.js';
 
 const mod = { tenantModules: ['faltosos'] };
 const gestor = { id: 'g', role: 'admin', ...mod };
@@ -46,6 +46,18 @@ describe('perm em SCREENS', () => {
     expect(canAccess('professores', coordenador)).toBe(true);
     expect(canAccess('professorPerfil', coordenador)).toBe(true);
     expect(canAccess('consultorPerfil', coordenador)).toBe(true);
+  });
+
+  it('a grade de horários pede o módulo e a permissão', () => {
+    expect(SCREENS.gradeHorarios.perm).toBe('agenda.grade');
+    expect(canAccess('gradeHorarios', { ...gestor, tenantModules: [] })).toBe(false);
+    expect(canAccess('gradeHorarios', gestor)).toBe(true);
+    expect(canAccess('gradeHorarios', consultor)).toBe(false);
+    expect(canAccess('gradeHorarios', comPerfil(['agenda.grade']))).toBe(true);
+    expect(canAccess('gradeHorarios', professor)).toBe(false);
+    expect(hrefFor('acad', 'gradeHorarios')).toBe('/acad/grade-de-horarios');
+    expect(parseAppPath('/acad/grade-de-horarios').screen).toBe('gradeHorarios');
+    expect(routeDecision(parseAppPath('/acad/grade-de-horarios'), { ...consultor, tenantId: 'acad' }).kind).toBe('redirect');
   });
 
   it('Configurações abre com qualquer permissão de configuração (PR 4b)', () => {

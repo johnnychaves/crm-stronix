@@ -7,10 +7,11 @@
 // limite, à vista, gera comissão sem valor por venda e 100% na meta. Aqui também mora o que a tela Contratos lê e
 // grava (rascunho, validação e linhas da tabela), e a conta do trancamento do
 // contrato vendido (PR 3: regraDoContrato e trancamentoDisponivel). Puro: só
-// importa format.js, planos.js e dates.js, que não importam nada.
+// importa format.js, planos.js, dates.js e agenda/regra.js, que não importam nada.
 import { daysBetween, getSafeDateOrNull, startOfLocalDay } from './dates.js';
 import { parseValorBRL, valorToInput } from './format.js';
 import { planModalityIds } from './planos.js';
+import { agendaDoRascunho, problemaDaAgenda, rascunhoDaAgenda } from './agenda/regra.js';
 
 export const TIPOS_CONTRATO = Object.freeze({ SEM_RECORRENCIA: 'sem_recorrencia', COM_RECORRENCIA: 'com_recorrencia' });
 export const TIPO_TEXTO = Object.freeze({ sem_recorrencia: 'Sem recorrência', com_recorrencia: 'Com recorrência' });
@@ -101,6 +102,7 @@ export function rascunhoDoPlano(plano) {
     geraComissao: comissao.geraComissao,
     percentualMeta: String(comissao.percentualMeta),
     adicionaisAceitos: Array.isArray(plano?.adicionaisAceitos) ? plano.adicionaisAceitos.filter((id) => typeof id === 'string') : [],
+    agenda: rascunhoDaAgenda(plano, plano ? planModalityIds(plano) : []),
   };
 }
 
@@ -141,7 +143,7 @@ export function problemaDoContrato(d, planos) {
     return { field: 'parcelas', message: `O parcelamento vai de ${PARCELAS_MIN}x a ${PARCELAS_MAX}x.` };
   }
   if (inteiroEntre(d.percentualMeta, 0, 100) == null) return { field: 'percentualMeta', message: 'O percentual da meta vai de 0 a 100.' };
-  return null;
+  return problemaDaAgenda(d.agenda, d.modalityIds);
 }
 
 // O que vai para stronix_planos. Só chamar depois do problemaDoContrato. O
@@ -167,6 +169,7 @@ export function planoDoRascunho(d, catalogo = []) {
     // fica no plano até a migração das Comissões levá-lo para uma regra.
     geraComissao: d.geraComissao !== false,
     percentualMeta: Number(d.percentualMeta),
+    agenda: agendaDoRascunho(d.agenda, d.modalityIds),
     adicionaisAceitos: [...new Set((d.adicionaisAceitos || []).filter((id) => {
       const a = conhecidos.get(id);
       return !a || !tem.has(a.modalidadeId);

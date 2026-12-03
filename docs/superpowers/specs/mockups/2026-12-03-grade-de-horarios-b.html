@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grade de horários, proposta B: uma grade por vez</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Grade de horários, proposta B (03/12/2026). Base: cópia de 2026-10-16-clientes-base.css
+   e peças do mockup aprovado de Contratos (2026-11-28-contratos.html), copiadas aqui
+   para o arquivo abrir sozinho. Dados de exemplo, sem nenhum aluno. Nada daqui vai para o app. */
+:root{--ink:#0E1A40;--ink2:#334155;--muted:#64748b;--faint:#94a3b8;--paper:#F5F7FB;--line:#e2e8f0;--rule:#eef2f7;
+--blue:#2B59FF;--blue50:#EAF0FF;--blue200:#B8CCFF;--blue700:#1C3FC4;--orange:#FF6A2B;--amber700:#B45309;--rose700:#BE123C}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 Geist,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+.d{font-family:'Space Grotesk',sans-serif}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding:24px 32px 64px}
+.tag{position:fixed;left:12px;bottom:12px;z-index:99;background:var(--ink);color:#fff;border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:600;opacity:.92}
+.vers{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
+.vers button{height:32px;padding:0 14px;border-radius:999px;border:1px dashed var(--faint);background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.vers button[aria-pressed=true]{border-style:solid;border-color:var(--ink);background:var(--ink);color:#fff}
+.expl{margin:6px 0 18px;font-size:13.5px;color:var(--ink2);max-width:86ch}
+.card{background:#fff;border-radius:18px}
+svg{flex:none}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.btn.del{border-color:transparent;background:transparent;color:var(--rose700)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border-radius:18px;padding:18px 24px}
+.head h1{font:700 24px/1.15 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+.head .sub{margin-top:3px;color:var(--muted);font-size:13.5px}
+.head .sub b{color:var(--ink);font-weight:600}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fp{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:500;cursor:pointer}
+.fp:hover{border-color:var(--blue200)}
+.fp[aria-checked=true]{background:var(--blue50);border-color:var(--blue200);color:var(--blue700)}
+.fp .n{font-size:12px;color:var(--muted)}
+.fp[aria-checked=true] .n{color:var(--blue700)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--m);flex:none}
+.m-pil{--m:#14B8A6;--mt:#0F766E;--mbg:rgba(20,184,166,.13);--mbg2:rgba(20,184,166,.30)}
+.m-fun{--m:#F43F5E;--mt:#BE123C;--mbg:rgba(244,63,94,.11);--mbg2:rgba(244,63,94,.27)}
+.m-mus{--m:#8B5CF6;--mt:#6D28D9;--mbg:rgba(139,92,246,.12);--mbg2:rgba(139,92,246,.28)}
+
+/* área: quadro + lista */
+.area{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px;align-items:start}
+
+/* quadro da semana */
+.board{padding:14px 16px 12px 8px}
+.bh,.bb{display:grid;grid-template-columns:52px var(--cols)}
+.bh{padding-bottom:10px;border-bottom:1px solid var(--rule)}
+.dh{text-align:center;padding:0 4px}
+.dh b{display:block;font:700 14px 'Space Grotesk',sans-serif}
+.dh span{font-size:12px;color:var(--muted)}
+.dh.vz b{color:var(--faint);font-weight:600}
+.bb{position:relative;--h:32px;height:calc(16.6 * var(--h));margin-top:8px;
+  background:repeating-linear-gradient(to bottom,var(--rule) 0 1px,transparent 1px var(--h))}
+.hr{position:relative}
+.hr span{position:absolute;right:10px;transform:translateY(-50%);font:500 11.5px 'Space Grotesk',sans-serif;color:var(--faint);font-variant-numeric:tabular-nums}
+.col{display:flex;gap:3px;padding:0 3px;border-left:1px solid var(--rule)}
+.lane{position:relative;flex:1;min-width:0}
+.blk{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 6px;border:0;border-radius:7px;
+  background:var(--mbg);color:var(--mt);font:600 11.5px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;overflow:hidden;white-space:nowrap;transition:opacity .15s}
+.blk i{font-style:normal;font-weight:500;opacity:.85}
+.blk.mx{background:var(--mbg2)}
+.blk.ina{background:repeating-linear-gradient(135deg,var(--mbg) 0 5px,transparent 5px 10px);color:var(--muted)}
+.blk.dim{opacity:.18}
+.blk.prev{background:#fff;outline:1.5px dashed var(--m);outline-offset:-1.5px;cursor:default}
+.blk.sel{box-shadow:0 0 0 2px var(--ink)}
+.blk:hover:not(.prev){filter:brightness(.96)}
+.bfoot{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0 0 52px;font-size:12.5px;color:var(--muted)}
+.lg{display:inline-flex;align-items:center;gap:7px}
+.lg i{width:18px;height:12px;border-radius:4px;background:var(--mbg)}
+.lg i.mx{background:var(--mbg2)}
+.lg i.ina{background:repeating-linear-gradient(135deg,var(--mbg) 0 3px,transparent 3px 6px)}
+
+/* lista das grades */
+.list{padding:8px}
+.list h2{font:700 16px 'Space Grotesk',sans-serif;padding:10px 12px 6px}
+.gi{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:11px 12px;border:0;background:none;border-radius:12px;text-align:left;cursor:pointer}
+.gi:hover,.gi:focus-visible{background:var(--paper)}
+.gi>i{align-self:stretch;border-radius:4px;background:var(--m)}
+.gi b{display:block;font-weight:600}
+.gi small{display:block;font-size:12.5px;color:var(--muted)}
+.gi .q{text-align:right;font:700 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.gi .q small{font:500 12px Geist,sans-serif}
+.gi.ina b{color:var(--muted)}
+.soon{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#eef0f5;color:#475569;margin-left:6px;vertical-align:1px}
+.free{margin:6px 12px 10px;padding:12px 14px;border-radius:12px;border:1.5px dashed var(--line);font-size:12.5px;color:var(--muted)}
+.free b{color:var(--ink2)}
+
+/* gaveta */
+.scrim{position:fixed;inset:0;background:rgba(14,26,64,.16);z-index:50}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);background:#fff;z-index:51;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(14,26,64,.14)}
+.drawer header{padding:20px 24px 14px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;gap:12px}
+.drawer header h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.drawer header p{font-size:13px;color:var(--muted);margin-top:3px}
+.x{width:32px;height:32px;border-radius:9px;border:0;background:none;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+.drawer .body{flex:1;overflow:auto;padding:6px 24px 24px}
+.drawer footer{display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--rule)}
+.drawer footer .st{flex:1;font-size:12.5px;color:var(--muted)}
+.with-drawer{margin-right:536px}
+
+/* campos (iguais aos do editor de Contratos) */
+.fs{padding:16px 0;border-bottom:1px solid var(--rule)}
+.fs:last-child{border-bottom:0}
+.fs h4{font:700 14px/1.2 'Space Grotesk',sans-serif;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fs h4 small{font:500 12.5px Geist,sans-serif;color:var(--muted)}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.inp{display:block;width:100%;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:14px;background:#fff}
+.inp.xs{width:58px;height:34px;text-align:center;padding:0 4px;font-family:'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+select.inp{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center}
+.mods{display:flex;gap:6px;flex-wrap:wrap}
+.mod{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.mod[aria-checked=true]{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.days{display:flex;gap:5px;flex-wrap:wrap}
+.days button{width:44px;height:34px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.days button[aria-pressed=true]{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
+.grid5 .inp{text-align:center;font-family:'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;padding:0 6px}
+.unit{font-size:11.5px;color:var(--muted);margin-top:4px;text-align:center}
+.addbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.addbar span{font-size:12.5px;color:var(--muted)}
+.slot{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;padding:14px;border-radius:14px;background:var(--paper);margin-bottom:14px}
+.slot .when{font:700 18px 'Space Grotesk',sans-serif;color:var(--mt)}
+.slot .when small{display:block;font:500 12px Geist,sans-serif;color:var(--muted)}
+.slot .vals{display:flex;gap:14px;flex-wrap:wrap}
+.slot .vals label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.slot .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.warn{display:flex;gap:10px;padding:11px 14px;border-radius:12px;background:rgba(245,158,11,.12);color:var(--amber700);font-size:12.5px;margin-top:12px}
+
+/* régua dos prazos */
+.ruler{position:relative;display:grid;grid-template-columns:repeat(5,1fr);margin-top:6px}
+.ruler::before{content:"";position:absolute;left:10%;right:10%;top:7px;height:2px;background:linear-gradient(90deg,var(--blue200),var(--blue))}
+.stop{position:relative;text-align:center;font-size:12px;color:var(--muted);padding:0 2px}
+.stop::before{content:"";display:block;width:14px;height:14px;margin:0 auto 8px;border-radius:50%;background:#fff;border:2px solid var(--blue);position:relative}
+.stop.end::before{background:var(--blue)}
+.stop b{display:block;color:var(--ink);font-weight:600;font-size:12.5px;line-height:1.25;min-height:2.5em}
+.stop .inp.xs{margin:6px auto 3px}
+.say{margin-top:12px;padding:11px 14px;border-radius:12px;background:var(--blue50);color:var(--blue700);font-size:13px}
+
+/* contrato */
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 14px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.tbl td{padding:13px 14px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr.sel td{background:var(--blue50)}
+.tbl .sub{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:7px;background:var(--paper);font-size:12px;color:var(--ink2);white-space:nowrap}
+.at{width:100%;border-collapse:collapse;font-size:13px}
+.at th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:0 8px 8px}
+.at td{padding:10px 8px;border-top:1px solid var(--rule);vertical-align:middle}
+.at td:first-child{font-weight:600;white-space:nowrap}
+.at td:first-child .dot{display:inline-block;margin-right:7px;vertical-align:1px}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--paper);gap:3px}
+.seg button{height:30px;display:inline-flex;align-items:center;padding:0 10px;border:0;border-radius:8px;background:none;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+.seg button[aria-checked=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(14,26,64,.12)}
+.sw{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;cursor:pointer;border:0;background:none;padding:0}
+.sw i{width:36px;height:21px;border-radius:999px;background:#cbd5e1;position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true] i{background:var(--blue)}
+.sw[aria-checked=true] i::after{transform:translateX(15px)}
+.livre{font-size:12.5px;color:var(--muted)}
+.aluno{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--paper);font-size:13px;color:var(--ink2);display:flex;flex-direction:column;gap:6px}
+.aluno b{color:var(--ink);font-weight:600}
+
+/* vazio */
+.empty{position:relative}
+.empty .bb{opacity:.6}
+.cta{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:min(440px,90%);padding:24px 26px;text-align:center;background:#fff;border-radius:18px;box-shadow:0 20px 50px rgba(14,26,64,.12)}
+.cta .ico{width:44px;height:44px;border-radius:12px;background:var(--blue50);color:var(--blue);display:grid;place-items:center;margin:0 auto 12px}
+.cta h2{font:700 20px 'Space Grotesk',sans-serif;margin-bottom:6px}
+.cta p{color:var(--muted);font-size:13.5px;margin-bottom:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:1180px){.area{grid-template-columns:1fr}.with-drawer{margin-right:0}}
+/* B: uma grade por vez, horários escritos em frases */
+.grp{margin-top:22px}
+.grp h2{display:flex;align-items:center;gap:10px;font:700 16px/1.2 'Space Grotesk',sans-serif;margin:0 4px 10px}
+.grp h2 small{font:500 12.5px Geist,sans-serif;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+.gc{display:flex;flex-direction:column;gap:14px;padding:16px 18px 14px;border:1px solid transparent;border-top:3px solid var(--m);text-align:left;cursor:pointer;width:100%}
+.gc:hover{border-color:var(--blue200);border-top-color:var(--m)}
+.gc.ina{border-top-style:dashed}
+.gc .t{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.gc .t b{font:700 16px/1.25 'Space Grotesk',sans-serif;display:block}
+.gc .t small{font-size:12.5px;color:var(--muted)}
+.gc .q{text-align:right;font:700 20px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.gc .q small{display:block;font:500 12px Geist,sans-serif;color:var(--muted);margin-top:3px}
+.rules{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--ink2)}
+.rules span{display:flex;gap:8px;align-items:baseline}
+.rules span::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--m);flex:none;transform:translateY(-2px)}
+.strip{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;align-items:center}
+.strip .dl{font:600 11px 'Space Grotesk',sans-serif;color:var(--faint)}
+.strip .dl.on{color:var(--ink2)}
+.track{position:relative;height:9px;border-radius:999px;background:var(--rule)}
+.track i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--m);opacity:.8}
+.track i.mx{opacity:1}
+.gc.ina .track i{background:repeating-linear-gradient(135deg,var(--m) 0 3px,transparent 3px 6px)}
+.ticks{grid-column:2;display:flex;justify-content:space-between;font:500 10.5px 'Space Grotesk',sans-serif;color:var(--faint)}
+.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:180px;border:1.5px dashed var(--line);background:transparent;color:var(--muted);font-weight:600;border-radius:18px;cursor:pointer}
+.add:hover{border-color:var(--blue200);color:var(--blue700)}
+.semgrade{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:18px;background:#fff;font-size:13px;color:var(--muted);margin-top:22px}
+.semgrade b{color:var(--ink);font-weight:600}
+.drawer.b{width:min(600px,100%)}
+.with-drawer.b{margin-right:616px}
+.rule{position:relative;padding:12px 44px 12px 16px;border-radius:14px;background:var(--paper);margin-bottom:10px;font-size:14px;line-height:2.6;color:var(--ink2)}
+.rule .del{position:absolute;top:10px;right:8px;width:30px;height:30px;border-radius:8px;border:0;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.rule .del:hover{background:#fff;color:var(--rose700)}
+.rule .res{display:block;line-height:1.4;font-size:12.5px;color:var(--muted);margin-top:2px}
+.tok{display:inline-block;height:34px;padding:0 10px;margin:0 2px;border-radius:9px;border:1px solid var(--line);background:#fff;font:600 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);text-align:center;vertical-align:middle}
+input.tok{width:68px}
+input.tok.n{width:48px}
+select.tok{appearance:none;padding-right:28px;text-align:left;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;font-family:Geist,sans-serif}
+.tok:hover{border-color:var(--blue200)}
+.addrule{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.week{width:100%;border-collapse:separate;border-spacing:3px;margin-top:4px;table-layout:fixed}
+.week th{font:600 11.5px 'Space Grotesk',sans-serif;color:var(--muted);padding:0 0 4px}
+.week th:first-child{width:46px}
+.week td{height:24px;border-radius:6px;text-align:center;font:600 11.5px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.week td.h{color:var(--faint);text-align:right;padding-right:6px;font-weight:500}
+.week td.v{background:var(--mbg);color:var(--mt)}
+.week td.v.mx{background:var(--mbg2)}
+.week td.e{background:var(--rule)}
+.sentence{font-size:14px;line-height:2.6;color:var(--ink2)}
+.ct-rule{padding:10px 14px;border-radius:14px;background:var(--paper);margin-bottom:10px;font-size:14px;line-height:2.6;color:var(--ink2)}
+.ct-rule>b{display:inline-flex;align-items:center;gap:7px;font:700 14px 'Space Grotesk',sans-serif;color:var(--ink);margin-right:4px}
+.ct-rule .sw{vertical-align:middle;margin-left:2px;font-size:13.5px;line-height:1.4}
+</style></head>
+<body><div class="wrap" id="app"></div><div class="tag">Mockup · Grade de horários · B</div>
+<script>
+const ic = {
+  plus:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  x:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  trash:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  cal:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h2M14 14h2M8 18h2"/></svg>',
+  free:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
+const DAYS=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'], FULL=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+const MODS=[{id:'pil',n:'Pilates'},{id:'fun',n:'Funcional'},{id:'mus',n:'Musculação'}];
+const PROFS={pil:['Rafael Antunes','Lívia Prado'],fun:['Camila Rocha','Bruno Lima'],mus:['Diego Faria']};
+const DIAS={'0,1,2,3,4':'Segunda a sexta','0,1,2,3,4,5':'Segunda a sábado','0,2,4':'Segunda, quarta e sexta','1,3':'Terça e quinta','5':'Sábado','0,1,2,3,4,5,6':'Todos os dias'};
+const mm=s=>{const[a,b]=String(s).split(':');return a*60+ +(b||0)}, hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const R=(days,from,to,step,dur,v)=>({days,from,to,step,dur,v});
+const GRADES=[
+ {id:'g1',n:'Pilates manhã',mod:'pil',prof:'Rafael Antunes',ativo:true,r:[R('0,1,2,3,4','06:00','11:00',60,50,4)]},
+ {id:'g2',n:'Pilates tarde',mod:'pil',prof:'Lívia Prado',ativo:true,r:[R('0,1,2,3,4','14:00','19:00',60,50,4)]},
+ {id:'g3',n:'Funcional',mod:'fun',prof:'Camila Rocha',ativo:true,r:[R('0,1,2,3,4','06:00','11:00',60,50,5),R('0,1,2,3,4','14:00','17:00',60,50,5),R('0,1,2,3,4','18:00','19:00',60,50,8)]},
+ {id:'g4',n:'Funcional noite',mod:'fun',prof:'Bruno Lima',ativo:true,r:[R('1,3','20:30','21:30',60,50,8)]},
+ {id:'g5',n:'Pilates sábado',mod:'pil',prof:'Lívia Prado',ativo:false,r:[R('5','08:00','10:00',60,50,4)]},
+];
+const NOVA={id:'novo',n:'',mod:'',prof:'',ativo:true,r:[]};
+let view='lista', edit=null;
+const P={abre:3,fila:30,cancela:10,fecha:5};
+const CT={pil:{n:'2',rep:'2',per:'mês',app:true},mus:{n:'',rep:'0',per:'mês',app:false}};
+const G=id=>id==='novo'?NOVA:GRADES.find(g=>g.id===id), M=id=>MODS.find(m=>m.id===id), cur=()=>G(view==='nova'?'novo':edit);
+const nf=n=>n.toLocaleString('pt-BR');
+const aulas=r=>{const ds=r.days.split(',').map(Number),o=[];const st=+r.step||60;for(let t=mm(r.from);t<=mm(r.to);t+=st)ds.forEach(d=>o.push({d,t,dur:+r.dur||50,v:+r.v||0}));return o};
+const slots=g=>g.r.flatMap(aulas);
+const nA=g=>slots(g).length, nV=g=>slots(g).reduce((a,s)=>a+s.v,0);
+const passo=s=>+s===60?'de hora em hora':+s===30?'de meia em meia hora':`a cada ${s} min`;
+const frase=r=>`${DIAS[r.days]||r.days}, das ${r.from} às ${hm(mm(r.to)+(+r.dur||50))}, ${passo(r.step)}, com ${r.v} vagas`;
+
+/* ---------- lista ---------- */
+function faixa(g){
+  const ss=slots(g), x=t=>((t-360)/(22*60-360))*100;
+  let h='<div class="strip">';
+  DAYS.forEach((n,d)=>{const day=ss.filter(s=>s.d===d);if(d>4&&!day.length)return;
+    h+=`<span class="dl ${day.length?'on':''}">${n}</span><span class="track">${day.map(s=>`<i class="${s.v>=8?'mx':''}" style="left:${x(s.t)}%;width:${(s.dur/960)*100}%"></i>`).join('')}</span>`});
+  return h+'<span></span><span class="ticks"><span>06h</span><span>10h</span><span>14h</span><span>18h</span><span>22h</span></span></div>';
+}
+function cartao(g){
+  return `<button class="card gc m-${g.mod} ${g.ativo?'':'ina'}" data-grade="${g.id}"><span class="t"><span><b>${g.n}${g.ativo?'':'<span class="soon">Inativa</span>'}</b><small>com ${g.prof}</small></span>
+   <span class="q">${nA(g)}<small>aulas, ${nV(g)} vagas</small></span></span>
+   ${faixa(g)}<span class="rules">${g.r.map(r=>`<span>${frase(r)}</span>`).join('')}</span></button>`;
+}
+function lista(){
+  const at=GRADES.filter(g=>g.ativo);
+  let h=`<div class="head"><div><h1>Grade de horários</h1><p class="sub">Os horários de aula que se repetem toda semana. Hoje são <b>${at.reduce((a,g)=>a+nA(g),0)} aulas</b> e <b>${nf(at.reduce((a,g)=>a+nV(g),0))} vagas</b> por semana.</p></div>
+   <button class="btn pri" data-view="nova">${ic.plus}Nova grade</button></div>`;
+  MODS.filter(m=>GRADES.some(g=>g.mod===m.id)).forEach(m=>{const gs=GRADES.filter(g=>g.mod===m.id);
+    h+=`<section class="grp m-${m.id}"><h2><span class="dot"></span>${m.n}<small>${gs.length} grade${gs.length===1?'':'s'}, ${gs.filter(g=>g.ativo).reduce((a,g)=>a+nA(g),0)} aulas por semana</small></h2>
+     <div class="cards">${gs.map(cartao).join('')}<button class="add" data-view="nova">${ic.plus}Nova grade de ${m.n}</button></div></section>`});
+  return h+`<div class="semgrade">${ic.free}<span><b>Musculação</b> não tem grade: o aluno vem quando quiser, sem marcar aula.</span></div>`;
+}
+
+/* ---------- editor ---------- */
+function regra(r,i){
+  const sel=(k,opts,lab)=>`<select class="tok" data-r="${i}.${k}" aria-label="${lab}">${opts.map(([v,l])=>`<option value="${v}" ${String(r[k])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
+  const inp=(k,cls,lab)=>`<input class="tok ${cls}" data-r="${i}.${k}" value="${r[k]}" aria-label="${lab}">`;
+  const n=aulas(r).length;
+  return `<div class="rule">${sel('days',Object.entries(DIAS),'Dias')}, das ${inp('from','','Primeira aula')} até ${inp('to','','Última aula')},
+   ${sel('step',[[60,'de hora em hora'],[30,'de meia em meia hora'],[90,'a cada 1h30']],'Intervalo')}, aulas de ${inp('dur','n','Duração em minutos')} min com ${inp('v','n','Vagas por aula')} vagas.
+   <span class="res">${n} aula${n===1?'':'s'} por semana.</span>
+   <button class="del" data-act="tirar" data-i="${i}" aria-label="Tirar esta regra">${ic.trash}</button></div>`;
+}
+function semanaMini(g){
+  const ss=slots(g);if(!ss.length)return '<p class="hint">A semana aparece aqui assim que houver uma regra.</p>';
+  const ts=[...new Set(ss.map(s=>s.t))].sort((a,b)=>a-b), ds=DAYS.map((_,d)=>d).filter(d=>d<5||ss.some(s=>s.d===d));
+  let h=`<table class="week"><thead><tr><th></th>${ds.map(d=>`<th>${DAYS[d]}</th>`).join('')}</tr></thead><tbody>`;
+  ts.forEach(t=>{h+=`<tr><td class="h">${hm(t)}</td>${ds.map(d=>{const s=ss.find(x=>x.d===d&&x.t===t);return s?`<td class="v ${s.v>=8?'mx':''}" title="${FULL[d]} às ${hm(t)}, ${s.v} vagas">${s.v}</td>`:'<td class="e"></td>'}).join('')}</tr>`});
+  return h+'</tbody></table><p class="hint">O número é quantas vagas cada aula tem.</p>';
+}
+function gaveta(id){
+  const g=G(id), novo=id==='novo';
+  const falta=!g.n.trim()?'Falta o nome.':!g.mod?'Falta a modalidade.':!g.prof?'Falta o professor.':!g.r.length?'Falta escrever os horários.':'';
+  const tk=(k,u)=>`<input class="tok n" data-p="${k}" value="${P[k]}" aria-label="${u}">`;
+  return `<div class="scrim" data-close></div><aside class="drawer b m-${g.mod||'pil'}" role="dialog" aria-label="${novo?'Nova grade':g.n}">
+  <header><div><h3>${novo?'Nova grade':g.n}</h3><p>${g.r.length?`${nA(g)} aulas e ${nV(g)} vagas por semana. O que mudar vale daqui para a frente.`:'Escreva os horários como você falaria para a recepção.'}</p></div><button class="x" data-close aria-label="Fechar">${ic.x}</button></header>
+  <div class="body">
+   <div class="fs"><label class="lab" for="nm">Nome</label><input class="inp" id="nm" data-f="n" value="${g.n}" placeholder="Ex.: Pilates manhã" maxlength="80"></div>
+   <div class="fs"><span class="lab">Modalidade</span><div class="mods" role="radiogroup" aria-label="Modalidade">${MODS.map(m=>`<button class="mod m-${m.id}" role="radio" aria-checked="${g.mod===m.id}" data-mod="${m.id}"><span class="dot"></span>${m.n}</button>`).join('')}</div>
+    <label class="lab" for="pf" style="margin-top:14px">Professor</label><select class="inp" id="pf" data-f="prof" ${g.mod?'':'disabled'}><option value="">${g.mod?'Escolha o professor':'Escolha a modalidade antes'}</option>${(PROFS[g.mod]||[]).map(p=>`<option ${p===g.prof?'selected':''}>${p}</option>`).join('')}</select>
+    <p class="hint">Só aparecem os professores dessa modalidade. Outro professor em outro turno é outra grade.</p></div>
+   <div class="fs"><h4>Horários <small>${nA(g)} aulas</small></h4>${g.r.map(regra).join('')}
+    <div class="addrule"><button class="btn" data-act="add">${ic.plus}${g.r.length?'Outra regra':'Escrever os horários'}</button></div></div>
+   <div class="fs"><h4>A semana que sai dessas regras</h4>${semanaMini(g)}</div>
+   <div class="fs"><h4>Prazos</h4><p class="sentence">O aluno marca a partir de ${tk('abre','Dias antes que o check-in abre')} dias antes e até ${tk('fecha','Minutos antes que o check-in fecha')} minutos antes da aula.
+    Quem cancela até ${tk('cancela','Minutos antes para cancelar e repor')} minutos antes ganha a reposição. A fila de espera fecha ${tk('fila','Minutos antes que a fila fecha')} minutos antes.</p></div>
+   <div class="fs"><button class="sw" role="switch" aria-checked="${g.ativo}" data-act="ativo"><i></i>Grade ativa</button><p class="hint">Desligada, sai da agenda. As aulas já marcadas continuam.</p></div></div>
+  <footer>${novo?'':'<button class="btn del">Excluir</button>'}<span class="st" role="status">${falta}</span><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" ${falta?'disabled':''}>Salvar</button></footer></aside>`;
+}
+function editando(id){return `<div class="with-drawer b">${lista()}</div>${gaveta(id)}`}
+function vazio(){
+  return `<div class="head"><div><h1>Grade de horários</h1><p class="sub">Os horários de aula que se repetem toda semana.</p></div></div>
+  <div class="card" style="margin-top:16px;padding:44px 28px;text-align:center">
+   <div style="width:44px;height:44px;border-radius:12px;background:var(--blue50);color:var(--blue);display:grid;place-items:center;margin:0 auto 12px">${ic.cal}</div>
+   <h2 class="d" style="font-size:20px;margin-bottom:6px">Monte a primeira grade</h2>
+   <p class="muted" style="max-width:54ch;margin:0 auto 8px">Uma grade junta a modalidade, o professor e os horários da semana. Os horários se escrevem como frase, por exemplo:</p>
+   <p style="font-weight:600;margin:0 auto 18px">Segunda a sexta, das 06:00 até 11:00, de hora em hora, com 4 vagas.</p>
+   <button class="btn pri" data-view="nova">${ic.plus}Nova grade</button></div>`;
+}
+function contrato(){
+  const linha=k=>{const c=CT[k],m=M(k);
+    if(c.n==='')return `<div class="ct-rule m-${k}"><b><span class="dot"></span>${m.n}</b> é livre, sem marcar aula. <button class="btn ghost" style="height:30px;padding:0 8px" data-ct="${k}">Pôr limite</button></div>`;
+    return `<div class="ct-rule m-${k}"><b><span class="dot"></span>${m.n}</b> com <input class="tok n" value="${c.n}" aria-label="Aulas por semana de ${m.n}"> aulas por semana. Quem cancela no prazo repõe até <input class="tok n" value="${c.rep}" aria-label="Reposições de ${m.n}"> por
+     <select class="tok" aria-label="Período das reposições de ${m.n}">${['semana','mês','contrato'].map(p=>`<option ${c.per===p?'selected':''}>${p}</option>`).join('')}</select>.
+     <button class="sw" role="switch" aria-checked="${c.app}" data-app="${k}"><i></i>Marca pelo app</button></div>`};
+  return `<div class="with-drawer b"><div class="head"><div><h1>Contratos</h1><p class="sub">O que a academia vende. Mudar um valor aqui não muda os contratos já vendidos.</p></div></div>
+  <section class="card" style="margin-top:16px"><table class="tbl"><thead><tr><th>Contrato</th><th>Duração</th><th>Valor</th></tr></thead><tbody>
+   <tr class="sel"><td><b>Clube+ Flow</b><div class="sub"><span class="chip">Pilates</span><span class="chip">Musculação</span></div></td><td>12 meses</td><td class="num"><b>R$ 2.988,00</b></td></tr>
+   <tr><td><b>Clube+ Move</b><div class="sub"><span class="chip">Funcional</span><span class="chip">Musculação</span></div></td><td>12 meses</td><td class="num"><b>R$ 2.388,00</b></td></tr>
+   <tr><td><b>Clube+ Start</b><div class="sub"><span class="chip">Musculação</span></div></td><td>12 meses</td><td class="num"><b>R$ 1.307,88</b></td></tr></tbody></table></section></div>
+  <div class="scrim"></div><aside class="drawer b" role="dialog" aria-label="Clube+ Flow"><header><div><h3>Clube+ Flow</h3><p>As mudanças valem para as próximas vendas.</p></div><button class="x" aria-label="Fechar">${ic.x}</button></header>
+  <div class="body"><div class="fs"><h4>Modalidades</h4><div class="mods"><span class="mod" aria-checked="true">Pilates</span><span class="mod">Funcional</span><span class="mod" aria-checked="true">Musculação</span></div></div>
+   <div class="fs"><h4>Agenda</h4>${linha('pil')}${linha('mus')}<p class="hint">Cada modalidade do contrato tem a sua frase. Sem limite, a modalidade é livre.</p></div>
+   <div class="fs"><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><span class="lab">Duração</span><div class="inp" style="display:flex;align-items:center">12 meses</div></div><div><span class="lab">Valor total</span><div class="inp num" style="display:flex;align-items:center">R$ 2.988,00</div></div></div></div></div>
+  <footer><span class="st"></span><button class="btn ghost">Cancelar</button><button class="btn pri">Salvar</button></footer></aside>`;
+}
+
+const VIEWS=[['lista','As grades'],['editar','Editando uma grade'],['nova','Nova grade'],['vazio','Antes da primeira grade'],['contrato','Agenda no contrato']];
+const NOTA={lista:'Uma grade por cartão, agrupadas por modalidade. Cada cartão mostra a faixa do dia (das 6h às 22h, uma linha por dia) e os horários escritos em frase.',
+ editar:'Os horários são regras escritas em frase: dias, das, até, de quanto em quanto tempo, duração e vagas. Embaixo, a semana que sai dessas regras. O Funcional tem três regras, porque às 18h e às 19h são 8 vagas.',
+ nova:'A grade nova começa vazia. "Escrever os horários" cria a primeira frase já preenchida, para ajustar.',
+ vazio:'Antes da primeira grade, a tela mostra o jeito de escrever os horários.',
+ contrato:'No contrato, a agenda também vira frase, uma por modalidade. Sem limite, a modalidade é livre.'};
+function render(){
+  const body=view==='lista'?lista():view==='editar'?editando(edit||'g3'):view==='nova'?editando('novo'):view==='vazio'?vazio():contrato();
+  document.getElementById('app').innerHTML=`<div class="vers">Proposta B, uma grade por vez. Ver:${VIEWS.map(([k,l])=>`<button aria-pressed="${view===k}" data-view="${k}">${l}</button>`).join('')}</div><p class="expl">${NOTA[view]}</p>${body}`;
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-close]');if(!t)return;const d=t.dataset;
+  if(d.view!==undefined){view=d.view;if(view==='nova')Object.assign(NOVA,{n:'',mod:'',prof:'',r:[]});if(view==='editar'&&!edit)edit='g3'}
+  else if(d.close!==undefined)view='lista';
+  else if(d.grade){edit=d.grade;view='editar'}
+  else if(d.mod){const g=cur();g.mod=d.mod;g.prof=''}
+  else if(d.app){CT[d.app].app=!CT[d.app].app}
+  else if(d.ct){CT[d.ct].n='2'}
+  else if(d.act){const g=cur();
+    if(d.act==='add')g.r.push(g.r.length?R('5','08:00','10:00',60,50,4):R('0,1,2,3,4','06:00','11:00',60,50,4));
+    if(d.act==='tirar')g.r.splice(+d.i,1);
+    if(d.act==='ativo')g.ativo=!g.ativo}
+  else return;
+  render();
+});
+document.addEventListener('change',e=>{const d=e.target.dataset,v=e.target.value;
+  if(d.f)cur()[d.f]=v;else if(d.p)P[d.p]=v;else if(d.r){const[i,k]=d.r.split('.');cur().r[+i][k]=v}else return;render();
+});
+render();
+</script></body></html>

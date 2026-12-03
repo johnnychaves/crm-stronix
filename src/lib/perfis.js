@@ -214,6 +214,7 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'relatorios.exportar': 'Exportar e imprimir relatórios',
   'carreira.equipe': 'Ver a carreira da equipe',
   'faltosos.importar': 'Importar planilhas de faltosos',
+  'agenda.grade': 'Montar a grade de horários',
   'cfg.contratos': 'Contratos, modalidades e unidades',
   'cfg.crm': 'Funis, etiquetas, origens, perdas e dores',
   'cfg.metas': 'Metas da academia e comissões',

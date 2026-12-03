@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarClock } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -121,6 +121,7 @@ import { DailyGoalView } from './views/DailyGoalView.jsx';
 import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
 import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
+import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -1827,13 +1828,14 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser)))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.gradeHorarios || nav.rotinas || podeConfigurar(appUser)))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
                 )}
+                {nav.gradeHorarios && <SidebarItem icon={<CalendarClock className="w-[18px] h-[18px]" />} label="Grade de horários" href={menuHref('gradeHorarios')} onNavigate={closeDrawer} active={activeTab === 'gradeHorarios'} />}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
                     O clique nele abre a explicação, e no resto do item abre
@@ -1902,6 +1904,7 @@ useEffect(() => {
               {activeTab === 'clientes' && 'Clientes'}
               {activeTab === 'financeiro' && 'Financeiro'}
               {activeTab === 'dailyGoal' && 'Sua Meta Diária'}
+              {activeTab === 'gradeHorarios' && 'Grade de horários'}
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (isProfessor(appUser) ? 'Minha carreira' : 'Carreira')}
@@ -2089,6 +2092,8 @@ useEffect(() => {
                   da academia da sessão (contratosProntos). A key fica numa
                   linha própria por causa da varredura do filtrosNoEndereco. */}
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
+                key={sessionTenant} />}
+              {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria

@@ -207,6 +207,85 @@ describe('gaveta', () => {
     expect(draft).toMatchObject({ name: 'Musculação 7 dias', modalidadeId: 'm1', kind: 'dias', quantity: '7', ativo: true });
   });
 
+  describe('bloco Agenda', () => {
+    const linhaAgenda = (nome) => gaveta().querySelector(`[role="group"][aria-label="Agenda de ${nome}"]`);
+    const abrirFlow = async () => {
+      planos.push({ id: 'p3', name: 'Clube+ Flow', value: 2988, durationMonths: 12, modalityIds: ['m2', 'm1'] });
+      await montar();
+      await clicar(botao('Clube+ Flow'));
+    };
+    afterEach(() => { if (planos.at(-1)?.id === 'p3') planos.pop(); });
+
+    it('mostra uma linha por modalidade marcada, na ordem do cadastro', async () => {
+      await abrirFlow();
+      const nomes = [...gaveta().querySelectorAll('[role="group"][aria-label^="Agenda de "]')].map((g) => g.getAttribute('aria-label'));
+      expect(nomes).toEqual(['Agenda de Musculação', 'Agenda de Pilates']);
+      expect(linhaAgenda('Pilates').textContent).toContain('Em branco é livre, sem agenda.');
+      expect(campo('Reposições de Pilates')).toBeNull();
+    });
+
+    it('com aulas por semana, mostra reposições e período e grava a agenda', async () => {
+      await abrirFlow();
+      await digitar(campo('Aulas por semana de Pilates'), '2');
+      expect(campo('Reposições de Pilates')).toBeTruthy();
+      expect(gaveta().querySelector('[role="radiogroup"][aria-label="Período das reposições de Pilates"]')).toBeTruthy();
+      expect(gaveta().querySelector('[role="switch"][aria-label="O aluno agenda Pilates pelo app"]')).toBeTruthy();
+      expect(linhaAgenda('Pilates').textContent).toContain('Vale quando o app do aluno tiver a aba Aulas.');
+      await digitar(campo('Reposições de Pilates'), '3');
+      await clicar([...linhaAgenda('Pilates').querySelectorAll('[role="radio"]')].find((r) => r.textContent === 'Por semana'));
+      await clicar(botao('Salvar'));
+      const { payload } = grava.gravarContrato.mock.calls[0][1];
+      expect(payload.agenda).toEqual({
+        m2: { aulasSemana: 2, noApp: true, reposicoes: { quantidade: 3, periodo: 'semana' } },
+        m1: { aulasSemana: null, noApp: true, reposicoes: { quantidade: 0, periodo: 'mes' } },
+      });
+    });
+
+    it('15 aulas mostra o problema na linha do pilates e não grava', async () => {
+      await abrirFlow();
+      await digitar(campo('Aulas por semana de Pilates'), '15');
+      await clicar(botao('Salvar'));
+      expect(grava.gravarContrato).not.toHaveBeenCalled();
+      expect(linhaAgenda('Pilates').textContent).toContain('As aulas por semana vão de 1 a 14.');
+      expect(linhaAgenda('Musculação').textContent).not.toContain('vão de 1 a 14');
+      expect(campo('Aulas por semana de Pilates').getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('marcar uma modalidade cria a linha dela, e o número volta ao desmarcar e marcar', async () => {
+      await montar();
+      await clicar(botao('Clube+ Start'));
+      expect(linhaAgenda('Pilates')).toBeNull();
+      const pilates = [...gaveta().querySelectorAll('button[aria-pressed]')].find((b) => b.textContent === 'Pilates');
+      await clicar(pilates);
+      expect(linhaAgenda('Pilates')).toBeTruthy();
+      await digitar(campo('Aulas por semana de Pilates'), '2');
+      await clicar(pilates);
+      expect(linhaAgenda('Pilates')).toBeNull();
+      await clicar(pilates);
+      expect(campo('Aulas por semana de Pilates').value).toBe('2');
+    });
+
+    it('sem modalidade marcada, pede uma', async () => {
+      await montar();
+      await clicar(botao('Novo contrato'));
+      expect(gaveta().textContent).toContain('Marque uma modalidade para definir a agenda.');
+    });
+
+    it('o contrato gravado com agenda abre com os valores', async () => {
+      planos.push({
+        id: 'p3', name: 'Clube+ Flow', value: 2988, durationMonths: 12, modalityIds: ['m2'],
+        agenda: { m2: { aulasSemana: 2, noApp: false, reposicoes: { quantidade: 4, periodo: 'contrato' } } },
+      });
+      await montar();
+      await clicar(botao('Clube+ Flow'));
+      expect(campo('Aulas por semana de Pilates').value).toBe('2');
+      expect(campo('Reposições de Pilates').value).toBe('4');
+      const marcado = linhaAgenda('Pilates').querySelector('[role="radio"][aria-checked="true"]');
+      expect(marcado.textContent).toBe('No contrato inteiro');
+      expect(gaveta().querySelector('[role="switch"][aria-label="O aluno agenda Pilates pelo app"]').getAttribute('aria-checked')).toBe('false');
+    });
+  });
+
   it('o contrato em uso não se exclui, e o motivo aparece na gaveta', async () => {
     grava.motivoParaNaoExcluir.mockResolvedValueOnce('"Clube+ Start" está em uso por 3 leads. Tire da venda em vez de excluir.');
     await montar();

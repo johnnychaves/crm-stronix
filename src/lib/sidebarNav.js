@@ -26,6 +26,8 @@ export function sidebarNav(appUser) {
     financeiro: tela('financeiro'),
     dailyGoal: tela('dailyGoal'),
     rotinas: tela('rotinas'),
+    // A grade de horários: gestor com o módulo, ou quem tem a permissão no perfil.
+    gradeHorarios: tela('gradeHorarios'),
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
     suporte: isSeller(appUser),

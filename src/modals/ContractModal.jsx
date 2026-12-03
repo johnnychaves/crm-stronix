@@ -10,6 +10,7 @@ import { MODULES, hasModule } from '../lib/modules.js';
 import { ACTIONS, can } from '../lib/acesso.js';
 import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { parcelasAvisoTexto, parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { regraDeAgenda } from '../lib/agenda/regra.js';
 import { PAGAMENTO_INICIAL, pagamentoDaVenda } from '../lib/financeiro/pagamentoVenda.js';
 import { PagamentoVenda } from '../components/financeiro/PagamentoVenda.jsx';
 import { AdicionalBloco } from './AdicionalBloco.jsx';
@@ -447,7 +448,7 @@ function ContractModal({
           // A cópia das regras do plano no contrato vendido: mudar o plano depois
           // não muda as vendas antigas. comissaoRegra é a comissão e o percentual
           // da meta (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
-          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan), comissaoRegra: regraDeComissao(plan) } : {})
+          ...(stronix2 && plan ? { trancamentoRegra: regraDeTrancamento(plan), parcelasRegra: parcelasNoCartao(plan), comissaoRegra: regraDeComissao(plan), agendaRegra: regraDeAgenda(plan) } : {})
         },
         adicionais: linhasAdicional,
         titulos: pagamentoVenda ? pagamentoVenda.titulos : null,

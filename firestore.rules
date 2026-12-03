@@ -468,6 +468,29 @@ service cloud.firestore {
       allow write: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId);
     }
 
+    // Grades de horários (spec 2026-12-03-agendas), só com o Stronix 2.0. Quem lê
+    // é da academia, o professor também, porque a Agenda é de todos. Só quem tem
+    // a grade grava, sempre o documento inteiro (src/lib/agenda/gradesWrites.js),
+    // com exatamente as chaves que o gradesRules.test.js compara.
+    match /artifacts/{appId}/public/data/stronix_grades/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.ativo is bool
+        && request.resource.data.prazos is map
+        && request.resource.data.horarios is list
+        && request.resource.data.horarios.size() <= 200
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
     // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com
     // o Stronix 2.0. Um documento por mês, com o id AAAA-MM. Quem lê é da
     // academia (o consultor vê a parte dele na Meta diária), menos o professor.

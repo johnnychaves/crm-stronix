@@ -12,6 +12,7 @@ import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
 import { DISCOUNT_MODES, plansWithSales } from '../lib/renewal.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
 import { parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { regraDeAgenda } from '../lib/agenda/regra.js';
 import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { useGravarLancamento } from '../hooks/useGravarLancamento.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -275,6 +276,7 @@ function LancarContratoGaveta({
         trancamentoRegra: regraDeTrancamento(plano),
         parcelasRegra: parcelasNoCartao(plano),
         comissaoRegra: regraDeComissao(plano),
+        agendaRegra: regraDeAgenda(plano),
       },
       adicionais: valores.linhas,
       titulos,

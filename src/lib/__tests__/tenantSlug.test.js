@@ -87,6 +87,10 @@ describe('tenantSlugProblem', () => {
   });
 });
 
+it('os endereços da grade e da próxima entrega estão reservados', () => {
+  for (const w of ['grade-de-horarios', 'agenda', 'ocupacao']) expect(isReservedTenantSlug(w), w).toBe(true);
+});
+
 describe('guarda das telas', () => {
   it('todo primeiro segmento de tela está reservado (tela nova sem reserva quebra aqui)', () => {
     expect(FIRST_LEVEL_SEGMENTS.length).toBeGreaterThan(0);

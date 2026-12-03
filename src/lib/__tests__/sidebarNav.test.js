@@ -16,9 +16,9 @@ const semPapel = { id: 'u3', tenantId: T };
 const professor = { id: 'u4', role: 'professor', professorId: 'p1', tenantId: T, tenantModules: COM_MODULO };
 const semLigacao = { id: 'u5', role: 'professor', tenantId: T, tenantModules: COM_MODULO };
 
-const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, meuPerfil: false };
+const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: false, meuPerfil: false };
 const DO_CONSULTOR = { ...DO_GESTOR, rotinas: false };
-const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, financeiro: false, dailyGoal: true, rotinas: false, leads: false, relatorios: false, suporte: false, professores: false, meuPerfil: true };
+const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, financeiro: false, dailyGoal: true, rotinas: false, leads: false, relatorios: false, suporte: false, professores: false, gradeHorarios: false, meuPerfil: true };
 
 // As telas que cada item do menu abre (App.jsx, bloco Workspace).
 const TELAS = {
@@ -32,6 +32,7 @@ const TELAS = {
   leads: ['leads', 'aulas', 'visitas'],
   relatorios: ['relatorios'],
   professores: ['professores'],
+  gradeHorarios: ['gradeHorarios'],
 };
 
 describe('sidebarNav', () => {
@@ -49,7 +50,7 @@ describe('sidebarNav', () => {
   });
 
   it('Carreira é do gestor com o módulo, e a Minha carreira do professor e do consultor com o módulo', () => {
-    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, financeiro: true });
+    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, financeiro: true });
     expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true });
     expect(sidebarNav({ ...professor, tenantModules: [] }).meuPerfil).toBe(false);
   });
