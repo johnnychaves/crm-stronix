@@ -100,12 +100,12 @@ export function gerarHorarios({ dias, de, ate, intervaloMin, duracaoMin, vagas, 
 
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 
-function problemaDoProfessor(d, modalities, professores) {
+function professorServe(d, professores) {
   const p = lista(professores).find((x) => x.id === d.professorId);
   const mantido = !!d.professorId && d.professorId === d.professorIdOriginal;
-  if (!p) return mantido ? null : 'x';
+  if (!p) return mantido;
   const daModalidade = Array.isArray(p.modalidadeIds) && p.modalidadeIds.includes(d.modalidadeId);
-  return daModalidade && (mantido || p.ativo !== false) ? null : 'x';
+  return daModalidade && (mantido || p.ativo !== false);
 }
 
 // O primeiro problema, ou null: { field, message, horarioId? }.
@@ -115,7 +115,7 @@ export function problemaDaGrade(d, { grades = [], modalities = [], professores =
   if (!nome) return erro('name', 'Dê um nome à grade.');
   if (lista(grades).some((g) => g.id !== d.id && norm(g.name) === nome)) return erro('name', 'Já existe uma grade com esse nome.');
   if (!d.modalidadeId || !lista(modalities).some((m) => m.id === d.modalidadeId)) return erro('modalidadeId', 'Escolha a modalidade.');
-  if (problemaDoProfessor(d, modalities, professores)) return erro('professorId', 'Escolha um professor dessa modalidade.');
+  if (!professorServe(d, professores)) return erro('professorId', 'Escolha um professor dessa modalidade.');
 
   const horarios = Array.isArray(d.horarios) ? d.horarios : [];
   if (!horarios.length) return erro('horarios', 'Adicione ao menos um horário.');

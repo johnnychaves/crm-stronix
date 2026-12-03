@@ -66,6 +66,11 @@ describe('gerarHorarios', () => {
     expect(gerarHorarios({ ...base, dias: [] })).toEqual([]);
     expect(gerarHorarios({ ...base, de: '25:00' })).toEqual([]);
   });
+  it('vira a noite sem passar de 23:59', () => {
+    const l = gerarHorarios({ ...base, dias: [1], de: '22:00', ate: '23:59' });
+    expect(l.map((x) => x.inicio)).toEqual(['22:00', '23:00']);
+    expect(gerarHorarios({ ...base, dias: [1], de: '22:00', ate: '00:00' })).toEqual([]);
+  });
   it('cada linha tem id próprio', () => {
     const l = gerarHorarios(base);
     l.forEach((x) => expect(x.id).toMatch(/^h_[a-z0-9]{1,8}$/));
@@ -118,6 +123,26 @@ describe('problemaDaGrade', () => {
     expect(problemaDaGrade(valido(), { ...ctx, grades })).toMatchObject({ field: 'name', message: 'Já existe uma grade com esse nome.' });
     expect(problemaDaGrade(valido({ id: 'g1' }), { ...ctx, grades })).toBeNull();
   });
+  it('com dois problemas, ganha o primeiro da ordem', () => {
+    const grades = [{ id: 'g1', name: 'Pilates manhã' }];
+    const c = { ...ctx, grades };
+    expect(problemaDaGrade(valido({ modalidadeId: 'zz' }), c).field).toBe('name');
+    expect(problemaDaGrade(valido({ modalidadeId: 'zz', horarios: [] }), ctx).field).toBe('modalidadeId');
+    expect(problemaDaGrade(valido({ horarios: [h({ duracaoMin: '5', vagas: '0' })] }), ctx).message).toBe('A duração vai de 10 a 240 minutos.');
+    const ruim = problemaDaGrade(valido({ horarios: [h(), h({ id: 'h_b' }), h({ id: 'h_c', diaSemana: 2, vagas: '0' })] }), ctx);
+    expect(ruim).toMatchObject({ message: 'As vagas vão de 1 a 50.', horarioId: 'h_c' });
+    const p = problemaDaGrade(valido({ horarios: [h({ vagas: '0' })], prazos: { ...valido().prazos, checkinAbreDias: '99' } }), ctx);
+    expect(p.field).toBe('horarios');
+  });
+  it('bordas de hora e de número', () => {
+    ['6:00', '06:60'].forEach((inicio) => expect(problemaDaGrade(valido({ horarios: [h({ inicio })] }), ctx))
+      .toMatchObject({ message: 'Confira o dia e a hora do horário.' }));
+    expect(problemaDaGrade(valido({ horarios: [h({ vagas: '4 ' })] }), ctx)).toBeNull();
+  });
+  it('professor original na lista com a modalidade errada é recusado', () => {
+    const d = valido({ modalidadeId: 'm2', professorId: 'p1', professorIdOriginal: 'p1' });
+    expect(problemaDaGrade(d, ctx)).toMatchObject({ field: 'professorId' });
+  });
   it('professor de outra modalidade é recusado', () => {
     expect(problemaDaGrade(valido({ modalidadeId: 'm2' }), ctx)).toMatchObject({ field: 'professorId' });
   });
@@ -169,6 +194,12 @@ describe('gradesPorModalidade', () => {
     expect(r.map((x) => x.modalidadeId)).toEqual(['m1', 'm2', null]);
     expect(r[1].grades.map((g) => g.id)).toEqual(['b', 'a']);
     expect(r[2].grades.map((g) => g.id)).toEqual(['d']);
+    const o = gradesPorModalidade([
+      { id: 'a', name: 'A', modalidadeId: 'm1' },
+      { id: 'b', name: 'B', modalidadeId: 'm1', order: 2 },
+      { id: 'c', name: 'Z', modalidadeId: 'm1', order: 1 },
+    ], modalities);
+    expect(o[0].grades.map((g) => g.id)).toEqual(['c', 'b', 'a']);
     expect(gradesPorModalidade('x', null)).toEqual([]);
   });
 });

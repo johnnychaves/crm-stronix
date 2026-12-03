@@ -54,6 +54,8 @@ const REVISADOS = {
   'src/lib/professor/conversao.js': 'conversão do perfil do professor, só conta',
   'src/lib/professor/pesquisas.js': 'pesquisa de NPS do perfil do professor, só conta',
   'src/views/professores/ProfessorPerfilView.jsx': 'perfil do professor, só conta (grava foto e nível no professor, nunca no lead)',
+  // Grade de horários da agenda (stronix_grades), não o lead.
+  'src/lib/agenda/grades.js': 'professor da grade de horários, não o professor do lead',
   // Cadastro da equipe (stronix_users), não o lead.
   'src/lib/teamRoles.js': 'papel da equipe',
   'src/views/settings/equipe/EditarAcessoDialog.jsx': 'papel da equipe',
