@@ -12,7 +12,7 @@ const fusoDaMaquina = vi.hoisted(() => {
 
 import {
   contratoDoDia, usoNaSemana, situacaoParaMarcar, avisoDePrazo,
-  fixosDoAluno, vagasDeFixo, situacaoParaFixo, proximasAulasDoAluno,
+  fixosDoAluno, vagasDeFixo, situacaoParaFixo, proximasAulasDoAluno, contratosDaAgenda, proximoDiaDoHorario,
 } from '../agenda/aluno.js';
 import { instanteDaAula } from '../agenda/semana.js';
 
@@ -358,5 +358,33 @@ describe('proximasAulasDoAluno', () => {
     const r = proximasAulasDoAluno({ leadId: 'a1', fixos, grades, docs, hoje: '2026-12-01', dias: 21 });
     // De 01/12 a 21/12: terças 01 (antes do desde), 08 (cancelada), 15.
     expect(r.map((a) => a.dia)).toEqual(['2026-12-15']);
+  });
+});
+
+describe('aba Aulas da ficha', () => {
+  it('contratosDaAgenda: só os que valem ou vão valer, o agendado por último', () => {
+    const agora = new Date('2026-12-02T13:00:00Z');
+    const r = contratosDaAgenda({
+      leadId: 'a1', agora, planos: [{ id: 'pl', modalityIds: ['fun'], agenda: { fun: { aulasSemana: 3 } } }],
+      contratos: [
+        { id: 'futuro', leadId: 'a1', status: 'ativo', startsAt: new Date('2027-01-01'), endsAt: new Date('2027-12-31'), agendaRegra: { pil: { aulasSemana: 2 } } },
+        { id: 'vale', leadId: 'a1', status: 'ativo', planId: 'pl', startsAt: new Date('2026-01-01'), endsAt: new Date('2026-12-31') },
+        { id: 'velho', leadId: 'a1', status: 'ativo', startsAt: new Date('2025-01-01'), endsAt: new Date('2025-12-31') },
+        { id: 'cancelado', leadId: 'a1', status: 'cancelado', endsAt: new Date('2027-12-31') },
+        { id: 'outro', leadId: 'b2', status: 'ativo', endsAt: new Date('2027-12-31') },
+      ],
+    });
+    expect(r.map((x) => x.contrato.id)).toEqual(['vale', 'futuro']);
+    expect(r[0].regras.fun.aulasSemana).toBe(3);
+    expect(r[1].regras.pil.aulasSemana).toBe(2);
+  });
+
+  it('proximoDiaDoHorario: hoje só se ainda não começou', () => {
+    // Quarta, 02/12/2026, 10h em Brasília.
+    const agora = new Date('2026-12-02T13:00:00Z');
+    expect(proximoDiaDoHorario({ horario: { diaSemana: 3, inicio: '18:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-02');
+    expect(proximoDiaDoHorario({ horario: { diaSemana: 3, inicio: '07:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-09');
+    expect(proximoDiaDoHorario({ horario: { diaSemana: 1, inicio: '07:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-07');
+    expect(proximoDiaDoHorario({ horario: { diaSemana: 7, inicio: '09:00' }, hoje: '2026-12-02', agora })).toBe('2026-12-06');
   });
 });

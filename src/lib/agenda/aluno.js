@@ -4,7 +4,7 @@
 // Plano: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md (decisões 1, 2, 6, 7 e 8).
 // Só importa conta pura: contracts.js chega só a arquivos de src/lib, sem pacote.
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
-import { CONTRACT_STATUS } from '../contracts.js';
+import { CONTRACT_STATUS, deriveContractStatus } from '../contracts.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { ddmm, diaEmBrasilia, diasEntre, somarDias } from '../faltosos/dias.js';
 import { PRAZOS_PADRAO } from './grades.js';
@@ -205,4 +205,27 @@ export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias =
     }
   }
   return saida;
+}
+
+// A aba Aulas da ficha (Tarefa 10): os contratos do aluno que valem hoje ou vão
+// valer (ativo, a vencer, trancado ou agendado), com as modalidades de agenda de
+// cada um. Primeiro os que valem, depois o de fim mais distante.
+const SERVEM_NA_ABA = new Set([CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.TRANCADO, CONTRACT_STATUS.AGENDADO]);
+export function contratosDaAgenda({ contratos, planos, leadId, agora } = {}) {
+  return lista(contratos)
+    .map((c) => ({ c, st: c?.leadId === leadId ? deriveContractStatus(c, agora) : null }))
+    .filter(({ st }) => SERVEM_NA_ABA.has(st))
+    .sort((a, b) => (a.st === CONTRACT_STATUS.AGENDADO) - (b.st === CONTRACT_STATUS.AGENDADO) || fimMs(b.c) - fimMs(a.c))
+    .map(({ c }) => ({ contrato: c, regras: agendaDoContrato(c, lista(planos).find((p) => p?.id === c.planId)) }));
+}
+
+// A próxima aula do horário a partir de `hoje` (o `desde` do Pôr horário fixo):
+// a de hoje só se ainda não começou.
+export function proximoDiaDoHorario({ horario, hoje, agora } = {}) {
+  const segunda = segundaDe(hoje);
+  if (!segunda) return null;
+  const dia = somarDias(segunda, Number(horario?.diaSemana) - 1);
+  const inicio = instanteDaAula(dia, horario?.inicio)?.getTime() ?? -Infinity;
+  const t = getSafeDateOrNull(agora)?.getTime() ?? Date.now();
+  return dia < hoje || inicio <= t ? somarDias(dia, 7) : dia;
 }

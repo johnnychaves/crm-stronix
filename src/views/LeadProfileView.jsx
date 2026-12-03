@@ -12,6 +12,8 @@ import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
 import { usePresencasDoAluno } from '../hooks/usePresencasDoAluno.js';
 import { FaltaBanner } from '../components/profile/FaltaBanner.jsx';
 import { PresencasTab } from '../components/profile/PresencasTab.jsx';
+import { AulasTab } from '../components/profile/AulasTab.jsx';
+import { contratosDaAgenda } from '../lib/agenda/aluno.js';
 import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
 import { faixaDe, mesAntes } from '../lib/faltosos/fichaPresencas.js';
 import { hojeEmBrasilia, situacaoDoTitulo } from '../lib/financeiro/titulos.js';
@@ -96,7 +98,7 @@ import {
   parseAppointment,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowLeft, Award, CalendarCheck, CalendarDays, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
 function TabCount({ n, active }) {
@@ -199,7 +201,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const [editingContractId, setEditingContractId] = useState(null);
   const [activatingId, setActivatingId] = useState(null);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, professores, renewalCheckpoints, freepassTypes, modalities } = useGeneralConfig();
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities } = useGeneralConfig();
   // O passo Freepass do Agendar: o que a aula da modalidade faz com o freepass
   // (visitante.js). Enquanto os freepass, ou o registro da aula pendente, não
   // chegaram, o passo espera. `freshId` (o "Agendar" do cartão do freepass)
@@ -1063,6 +1065,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const isClient = lead.lifecycleStage === 'cliente' || isLeadConverted(lead);
   // Presenças e a faixa "Sem vir" (2C): só cliente e só com o Stronix 2.0.
   const presencasOn = freepassOn && isClient;
+  // Aulas (Agendas, PR 2): cliente com o Stronix 2.0 e algum contrato vigente
+  // ou agendado com regra de agenda por modalidade.
+  const aulasOn = presencasOn
+    && contratosDaAgenda({ contratos, planos, leadId: lead.id, agora: new Date() }).some((x) => Object.keys(x.regras).length > 0);
   // Aba ativa da ficha, vinda do endereço. A aba Indicações só existe para
   // cliente, e a aba Cadastro só para quem edita cadastro (o professor e quem
   // está sem login não a veem). Um link de uma aba que a pessoa não tem abre a
@@ -1076,8 +1082,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     || (tab === 'cadastro' && !canEditCadastro)
     || (tab === 'financeiro' && !financeiroOn)
     || (tab === 'presencas' && !presencasOn)
-    // A aba Aulas ainda não é desenhada (Tarefa 10 do PR 2 das Agendas).
-    || tab === 'aulas'
+    || (tab === 'aulas' && !aulasOn)
     ? 'timeline'
     : tab;
   // Funil UPGRADE (lib/upgradeFunnel.js): é o único funil que um cliente pode
@@ -1703,6 +1708,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               )}
             </TabsTrigger>
           )}
+          {aulasOn && (
+            <TabsTrigger
+              value="aulas"
+              className="flex-none h-11 px-4 text-[13.5px] font-medium rounded-t-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] data-[state=active]:font-semibold data-[state=active]:bg-transparent data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:[&_svg]:text-brand-600 dark:data-[state=active]:[&_svg]:text-brand-300 after:h-[3px] after:rounded-full after:bg-brand-600"
+            >
+              <CalendarDays className="size-[15px]" />
+              Aulas
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* ----- Aba: Linha do tempo ----- */}
@@ -1967,6 +1981,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {presencasOn && (
           <TabsContent value="presencas" className="pt-2">
             <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} interacoes={interactionsWithClass} usuarios={usersList} onVerNaLinha={verNaLinhaDoTempo} />
+          </TabsContent>
+        )}
+
+        {/* ----- Aba: Aulas (Agendas, PR 2) ----- */}
+        {aulasOn && (
+          <TabsContent value="aulas" className="pt-2">
+            <AulasTab db={db} appUser={appUser} lead={lead} contratos={contratos} planos={planos} modalities={modalities} listenersActive={listenersActive} />
           </TabsContent>
         )}
 
