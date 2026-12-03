@@ -138,7 +138,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                             ) : (
                               <>
                                 <span className="num">{x.inicio}</span>
-                                <i className={cn('num font-medium not-italic', !info && 'opacity-85')}>{vagas}</i>
+                                <i className="num font-medium not-italic">{vagas}</i>
                               </>
                             )}
                             {info && info.estado !== 'cheia' && info.fracao > 0 && (

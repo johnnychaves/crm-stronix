@@ -175,8 +175,8 @@ describe('contraste das cores de ocupação', () => {
     }
   });
 
-  it('nenhum texto dos blocos da Agenda perde contraste por opacidade', () => {
+  it('nenhum texto dos blocos da Agenda e da Grade perde contraste por opacidade', () => {
     expect(quadro).not.toMatch(/estado === 'passou' && 'opacity/);
-    expect(quadro).toMatch(/!info && 'opacity-85'/);
+    expect(quadro).not.toMatch(/opacity-85/);
   });
 });
