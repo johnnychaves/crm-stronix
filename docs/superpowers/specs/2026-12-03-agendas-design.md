@@ -238,7 +238,7 @@ Um documento por aula, com a lista de quem está nela. Uma aula tem no máximo 8
 
 **Grade de agora ou o que foi gravado.** A aula gravada que ainda não começou segue o professor, as vagas e a duração da grade de agora, então mudar a grade vale para ela. A aula que já começou fica com o que foi gravado. Por isso o horário fixo posto numa aula em andamento começa na aula seguinte do horário, na semana que vem.
 
-**A aula só é gravada quando alguém mexe nela.** Sem documento, a tela monta a aula pela grade e pelos horários fixos. Na primeira gravação (marcar, cancelar, pôr na fila, cancelar a aula ou concluir), a transação lê o documento dos fixos daquele horário e cria a aula já com eles como reservas de origem `fixo`. Daí em diante, pôr ou tirar um horário fixo atualiza também as aulas futuras daquele horário que já foram gravadas.
+**A aula só é gravada quando alguém mexe nela.** Sem documento, a tela monta a aula pela grade e pelos horários fixos. Na primeira gravação (marcar, cancelar, pôr na fila, cancelar a aula ou concluir), a transação lê o documento dos fixos daquele horário e cria a aula já com eles como reservas de origem `fixo`. Daí em diante, pôr ou tirar um horário fixo grava só o documento dos fixos: as aulas já gravadas daquele horário se acertam na leitura e na próxima gravação (`conciliarFixos`), e só nas aulas a partir do `desde` e antes do `ate`.
 
 **Aluno que deixa de ter contrato.** A conta de vaga ignora a reserva e o horário fixo de quem não tem contrato valendo no dia, ou está trancado nele. A próxima gravação naquela aula tira a reserva e acerta o `ocupadas`.
 
