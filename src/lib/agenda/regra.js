@@ -9,12 +9,15 @@ export const PERIODOS_REPOSICAO = Object.freeze({ SEMANA: 'semana', MES: 'mes', 
 
 const PERIODOS = Object.values(PERIODOS_REPOSICAO);
 const vazio = (v) => v === null || v === undefined || String(v).trim() === '';
+// Só número inteiro ou texto de dígitos (o que a gaveta guarda). Lixo do banco
+// (true, [2], '0x2', '1e1') não vira número.
 const inteiroEntre = (v, min, max) => {
-  if (vazio(v)) return null;
-  const n = Number(v);
+  let n = null;
+  if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && /^\s*\d+\s*$/.test(v)) n = Number(v);
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 };
-const ehObjeto = (v) => !!v && typeof v === 'object';
+const ehObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // A regra de uma modalidade, normalizada, ou null quando ela não tem agenda.
 export function regraDaModalidade(bruta) {

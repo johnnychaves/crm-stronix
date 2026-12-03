@@ -24,8 +24,26 @@ describe('leitura', () => {
   });
 
   it('número fora da faixa ou quebrado é sem agenda', () => {
-    [0, 15, 2.5, 'x', null, undefined].forEach((n) => expect(regraDaModalidade({ aulasSemana: n })).toBeNull());
+    [0, 15, 2.5, 'x', null, undefined, true, [2], ' ', '0x2', '1e1', {}].forEach((n) => expect(regraDaModalidade({ aulasSemana: n })).toBeNull());
     expect(regraDeAgenda({ modalityIds: ['m1'], agenda: { m1: { aulasSemana: 15 } } })).toEqual({});
+  });
+
+  it('quantidade de reposições com tipo errado vira 0, e texto com espaços vale', () => {
+    expect(regraDaModalidade({ aulasSemana: ' 3 ', reposicoes: { quantidade: true } }).reposicoes.quantidade).toBe(0);
+    expect(regraDaModalidade({ aulasSemana: '3', reposicoes: { quantidade: '1e1' } }).reposicoes.quantidade).toBe(0);
+    expect(regraDaModalidade({ aulasSemana: 3, reposicoes: { quantidade: ' 4' } }).reposicoes.quantidade).toBe(4);
+  });
+
+  it('só noApp false desliga', () => {
+    [undefined, null, 0, 'false', true].forEach((v) => expect(regraDaModalidade({ aulasSemana: 1, noApp: v }).noApp).toBe(true));
+    expect(regraDaModalidade({ aulasSemana: 1, noApp: false }).noApp).toBe(false);
+  });
+
+  it('agenda com tipo errado não lança', () => {
+    [[], 'x', 5, null, { m1: [] }, { m1: 'x' }, { m1: { aulasSemana: 2, reposicoes: 'x' } }, { m1: { aulasSemana: 2, reposicoes: [] } }].forEach((agenda) => {
+      const plano = { modalityIds: ['m1'], agenda };
+      expect(() => { regraDeAgenda(plano); rascunhoDaAgenda(plano); agendaDoRascunho(agenda, ['m1']); problemaDaAgenda(agenda, ['m1']); }).not.toThrow();
+    });
   });
 
   it('ignora a chave de modalidade que saiu do plano', () => {
@@ -66,7 +84,7 @@ describe('problemaDaAgenda', () => {
   });
 
   it('diz o primeiro problema na ordem das modalidades', () => {
-    const agenda = { m1: { ...VAZIO, aulasSemana: '2' , reposicoes: '100' }, m2: { ...VAZIO, aulasSemana: '15' } };
+    const agenda = { m1: { ...VAZIO, aulasSemana: '2', reposicoes: '100' }, m2: { ...VAZIO, aulasSemana: '15' } };
     expect(problemaDaAgenda(agenda, ids)).toEqual({ field: 'agenda', modalidadeId: 'm1', message: 'As reposições vão de 0 a 99.' });
     expect(problemaDaAgenda({ m2: { ...VAZIO, aulasSemana: '15' } }, ids)).toEqual({
       field: 'agenda', modalidadeId: 'm2', message: 'As aulas por semana vão de 1 a 14. Em branco é livre, sem agenda.',
@@ -86,6 +104,11 @@ describe('agendaDoContrato', () => {
   });
   it('com a cópia {}, sem agenda mesmo que o plano tenha', () => {
     expect(agendaDoContrato({ agendaRegra: {} }, plano)).toEqual({});
+  });
+  it('cópia ou agenda em array é como se não existisse', () => {
+    expect(agendaDoContrato({ agendaRegra: [REG] }, plano).m1.aulasSemana).toBe(5);
+    expect(regraDeAgenda({ modalityIds: ['0'], agenda: [REG] })).toEqual({});
+    expect(rascunhoDaAgenda({ modalityIds: ['0'], agenda: [REG] })['0']).toEqual(VAZIO);
   });
   it('sem a chave, vale o plano de hoje; sem plano, {}', () => {
     expect(agendaDoContrato({}, plano).m1.aulasSemana).toBe(5);
