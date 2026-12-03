@@ -1,0 +1,249 @@
+// A tela Agenda (proposta A, "a semana"; mockup em
+// docs/superpowers/specs/mockups/2026-12-03-agenda-da-semana.html): o quadro da
+// semana com as aulas de todas as grades e quantos estão marcados em cada uma.
+// A semana, os filtros e a aula aberta moram no endereço (screenParams `agenda`).
+// Com a aula aberta, o quadro encolhe ao lado da gaveta, como na Grade de horários.
+import { useMemo, useRef, useState } from 'react';
+import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '../../lib/utils.js';
+import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
+import { aulasDaSemana, diasDaSemana, instanteDaAula, segundaDe } from '../../lib/agenda/semana.js';
+import { estiloDaModalidade, inicioEmMinutos } from '../../lib/agenda/quadro.js';
+import { hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
+import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
+import { professorNameById } from '../../lib/professores.js';
+import { canAccess, hrefFor } from '../../lib/routes.js';
+import { useGrades } from '../../hooks/useGrades.js';
+import { useFixos } from '../../hooks/useFixos.js';
+import { useAulasDaSemana } from '../../hooks/useAulasDaSemana.js';
+import { useMinuteClock } from '../../hooks/useMinuteClock.js';
+import { useScreenParams } from '../../hooks/useScreenParams.js';
+import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { AppLink } from '../../components/nav/AppLink.jsx';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select.jsx';
+import { SettingsBtn } from '../settings/settingsBits.jsx';
+import { QuadroSemana } from './QuadroSemana.jsx';
+import { AulaGaveta } from './AulaGaveta.jsx';
+
+const CARD = 'rounded-2xl border border-border bg-card';
+const PILL = 'h-8 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
+const SETA = 'grid size-8 place-items-center rounded-[10px] border border-border bg-card text-foreground outline-none hover:bg-muted focus-visible:anel-foco disabled:cursor-not-allowed disabled:opacity-40';
+const TODOS = '__todos__';
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const ddmm = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+
+// "7 a 13 de dezembro", ou "29 de dezembro a 4 de janeiro" quando a semana vira o mês.
+function semanaPorExtenso(segunda) {
+  const fim = somarDias(segunda, 6);
+  const d = (s) => Number(s.slice(8, 10));
+  const m = (s) => MESES[Number(s.slice(5, 7)) - 1];
+  return m(segunda) === m(fim) ? `${d(segunda)} a ${d(fim)} de ${m(fim)}` : `${d(segunda)} de ${m(segunda)} a ${d(fim)} de ${m(fim)}`;
+}
+
+// A falha na leitura remonta a tela pela chave, e os hooks assinam de novo.
+export function AgendaView(props) {
+  const [tentativa, setTentativa] = useState(0);
+  return <Tela key={tentativa} {...props} onTentar={() => setTentativa((n) => n + 1)} />;
+}
+
+function Tela({ db, appUser, modalities = [], professores = [], contratos = [], planos = [], listenersActive, onTentar }) {
+  const agora = useMinuteClock();
+  const hoje = hojeEmBrasilia(agora);
+  const { grades, erro: erroGrades } = useGrades({ db, active: listenersActive });
+  const { fixos, erro: erroFixos } = useFixos({ db, active: listenersActive });
+  const ctx = useMemo(() => ({ hoje, modalidades: modalities, grades: grades || [], professores }), [hoje, modalities, grades, professores]);
+  const [f, setF] = useScreenParams('agenda', ctx);
+  const segunda = f.semana || segundaDe(hoje);
+  const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive });
+  const origem = useRef(null);
+  const tituloRef = useRef(null);
+
+  const todas = useMemo(
+    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda }) : []),
+    [grades, fixos, docs, segunda],
+  );
+
+  if (erroGrades || erroFixos || erroAulas) {
+    return (
+      <div className={cn(CARD, 'flex flex-col items-start gap-3 p-6')}>
+        <p className="text-[14px] font-semibold text-foreground">Não deu para carregar a agenda.</p>
+        <SettingsBtn onClick={onTentar}>Tentar de novo</SettingsBtn>
+      </div>
+    );
+  }
+  if (grades === null || fixos === null || docs === null) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true">
+        <Skeleton className="h-28 w-full" rounded="rounded-2xl" />
+        <Skeleton className="h-[520px] w-full" rounded="rounded-2xl" />
+      </div>
+    );
+  }
+
+  const semanaDeHoje = segundaDe(hoje);
+  const dias = diasDaSemana(segunda).map((x) => x.dia);
+  const naSemanaDeHoje = segunda === semanaDeHoje;
+  const linhaAgora = naSemanaDeHoje
+    ? { diaSemana: dias.indexOf(hoje) + 1, minutos: inicioEmMinutos(horaDeBrasilia(agora)) ?? 0 }
+    : null;
+  const podeIr = (s) => s >= somarDias(hoje, -366) && s <= somarDias(hoje, 366);
+  const irPara = (s) => setF({ semana: s, aula: null });
+
+  const semGrade = !grades.some((g) => g.ativo !== false) && docs.length === 0;
+  const comGrade = modalities.filter((m) => grades.some((g) => g.modalidadeId === m.id));
+  const nomeMod = (id) => modalities.find((m) => m.id === id)?.name || 'Sem modalidade';
+  const doFiltro = todas.filter((a) => (!f.mod || a.modalidadeId === f.mod) && (!f.grade || a.gradeId === f.grade) && (!f.prof || a.professorId === f.prof));
+  const opcoesGrade = grades.filter((g) => (!f.mod || g.modalidadeId === f.mod) && (g.ativo !== false || todas.some((a) => a.gradeId === g.id)));
+  const opcoesProf = professores.filter((p) => todas.some((a) => a.professorId === p.id));
+  const ocupadas = doFiltro.reduce((s, a) => s + a.ocupadas, 0);
+  const vagas = doFiltro.reduce((s, a) => s + (Number(a.vagas) || 0), 0);
+
+  // O quadro desenha por grade: cada grade "da semana" leva as aulas dela, e o id
+  // de cada horário é a chave da aula. A aula órfã entra pela grade gravada nela.
+  const porChave = new Map(todas.map((a) => [a.chave, a]));
+  const gradesDaSemana = [];
+  for (const a of doFiltro) {
+    let g = gradesDaSemana.find((x) => x.id === a.gradeId);
+    if (!g) {
+      const gr = grades.find((x) => x.id === a.gradeId);
+      g = { id: a.gradeId, name: gr?.name || a.gradeName || 'Grade', modalidadeId: a.modalidadeId, ativo: true, horarios: [] };
+      gradesDaSemana.push(g);
+    }
+    g.horarios.push({ id: a.chave, diaSemana: a.diaSemana, inicio: a.inicio, duracaoMin: a.duracaoMin, vagas: a.vagas });
+  }
+  const infoDaAula = (g, x) => {
+    const a = porChave.get(x.id);
+    const v = Number(a.vagas) || 0;
+    const cheia = a.ocupadas >= v;
+    const inicio = instanteDaAula(a.dia, a.inicio);
+    const passou = inicio ? inicio.getTime() + (Number(a.duracaoMin) || 60) * 60_000 <= agora.getTime() : false;
+    const nomeDia = DIAS_DA_SEMANA.find((d) => d.id === a.diaSemana)?.nome.toLowerCase();
+    return {
+      texto: cheia ? 'Lotada' : `${a.ocupadas}/${v}`,
+      estado: passou ? 'passou' : (cheia ? 'cheia' : 'livre'),
+      fracao: v ? a.ocupadas / v : 0,
+      rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, ${a.ocupadas} de ${plural(v, 'vaga', 'vagas')}${cheia ? ', lotada' : ''}${passou ? ', já passou' : ''}`,
+    };
+  };
+
+  const aberta = f.aula ? porChave.get(f.aula) ?? null : null;
+  const abrir = (g, x) => {
+    origem.current = document.activeElement;
+    setF({ aula: x.id });
+  };
+  const fechar = () => {
+    // Sem effect: o fechar navega e devolve o foco ao bloco (ou ao título).
+    const el = origem.current;
+    setF({ aula: null });
+    setTimeout(() => {
+      const alvo = [el, tituloRef.current].find((x) => x?.isConnected && x !== document.body);
+      alvo?.focus();
+    }, 0);
+  };
+
+  const filtroSelect = (rotulo, valor, opcoes, todosTexto, onChange) => (
+    <Select value={valor || TODOS} onValueChange={(v) => onChange(v === TODOS ? null : v)}>
+      <SelectTrigger aria-label={rotulo} className="h-8 rounded-full text-[13px] font-semibold data-[size=default]:h-8">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" className="border-border">
+        <SelectItem value={TODOS}>{todosTexto}</SelectItem>
+        {opcoes.map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+
+  return (
+    <div className={cn('flex flex-col gap-4 motion-safe:transition-[margin]', aberta && 'xl:mr-[536px]')}>
+      <header className={cn(CARD, 'flex flex-col gap-3 p-5')}>
+        <div>
+          <h1 ref={tituloRef} tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Agenda</h1>
+          <p className="mt-0.5 text-[13.5px] text-muted-foreground">
+            <b className="font-semibold text-foreground">{semanaPorExtenso(segunda)}</b>
+            {doFiltro.length > 0 && `. ${plural(doFiltro.length, 'aula', 'aulas')} nesta semana, com ${ocupadas} de ${plural(vagas, 'vaga ocupada', 'vagas ocupadas')}.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1">
+            <button type="button" aria-label="Semana anterior" className={SETA} disabled={!podeIr(somarDias(segunda, -7))} onClick={() => irPara(somarDias(segunda, -7))}>
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <b className="num px-2 font-display text-[14px] font-semibold">{`${ddmm(segunda)} a ${ddmm(somarDias(segunda, 6))}`}</b>
+            <button type="button" aria-label="Próxima semana" className={SETA} disabled={!podeIr(somarDias(segunda, 7))} onClick={() => irPara(somarDias(segunda, 7))}>
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </span>
+          {!naSemanaDeHoje && (
+            <button type="button" onClick={() => irPara(semanaDeHoje)} className={cn(PILL, 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}>Hoje</button>
+          )}
+          {comGrade.length > 1 && (
+            <div role="group" aria-label="Modalidade" className="flex flex-wrap gap-1.5">
+              {[{ id: '', name: 'Todas' }, ...comGrade].map((m) => {
+                const on = (f.mod || '') === m.id;
+                const gradeServe = !m.id || grades.find((g) => g.id === f.grade)?.modalidadeId === m.id;
+                return (
+                  <button
+                    key={m.id || 'todas'}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setF({ mod: m.id || null, grade: gradeServe ? f.grade : null })}
+                    style={m.id ? estiloDaModalidade(m.id, modalities) : undefined}
+                    className={cn(PILL, 'inline-flex items-center gap-1.5', on ? 'border-foreground bg-foreground text-background focus-visible:ring-offset-2 focus-visible:ring-offset-background' : 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}
+                  >
+                    {m.id && <span className="size-2 rounded-full bg-[var(--m)]" aria-hidden="true" />}
+                    {m.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {(opcoesGrade.length > 1 || f.grade) && filtroSelect('Grade', f.grade, opcoesGrade.map((g) => ({ id: g.id, nome: g.name })), 'Todas as grades', (v) => setF({ grade: v }))}
+          {(opcoesProf.length > 1 || f.prof) && filtroSelect('Professor', f.prof, opcoesProf.map((p) => ({ id: p.id, nome: professorNameById(professores, p.id) })), 'Todos os professores', (v) => setF({ prof: v }))}
+        </div>
+      </header>
+
+      {semGrade ? (
+        <div className={cn(CARD, 'flex flex-col items-start gap-3 p-6')}>
+          <CalendarPlus className="size-6 text-muted-foreground" aria-hidden="true" />
+          <p className="text-[14px] text-foreground">Nenhuma grade ativa. Monte a grade de horários para a agenda aparecer.</p>
+          {canAccess('gradeHorarios', appUser) && (
+            <AppLink to={hrefFor(appUser?.tenantId, 'gradeHorarios')} className="rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+              Abrir a Grade de horários
+            </AppLink>
+          )}
+        </div>
+      ) : (
+        <section aria-label="Agenda da semana" className={cn(CARD, 'p-4')}>
+          <QuadroSemana
+            grades={gradesDaSemana}
+            modalities={modalities}
+            datas={dias}
+            infoDaAula={infoDaAula}
+            agora={linhaAgora}
+            chaveSel={aberta?.chave ?? null}
+            onAula={abrir}
+            vazio={doFiltro.length === 0}
+          />
+        </section>
+      )}
+
+      {aberta && (
+        // A Tarefa 9 completa a gaveta (marcar, cancelar e horário fixo).
+        <AulaGaveta
+          key={aberta.chave}
+          db={db}
+          appUser={appUser}
+          aula={aberta}
+          grade={grades.find((g) => g.id === aberta.gradeId) ?? null}
+          aulas={todas}
+          fixos={fixos}
+          contratos={contratos}
+          planos={planos}
+          modalities={modalities}
+          onClose={fechar}
+        />
+      )}
+    </div>
+  );
+}

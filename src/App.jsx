@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarClock } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarClock, CalendarDays } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -122,6 +122,8 @@ import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
 import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
+import { AgendaView } from './views/agenda/AgendaView.jsx';
+import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -1805,6 +1807,7 @@ useEffect(() => {
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {nav.financeiro && <SidebarItem icon={<Wallet className="w-[18px] h-[18px]" />} label="Financeiro" href={menuHref('financeiro')} onNavigate={closeDrawer} active={activeTab === 'financeiro'} />}
                 {nav.dailyGoal && <SidebarItem icon={<Target className="w-[18px] h-[18px]" />} label="Meta diária" badge={dailyGoalPending > 0 ? dailyGoalPending : null} href={menuHref('dailyGoal')} onNavigate={closeDrawer} active={activeTab === 'dailyGoal'} />}
+                {nav.agenda && <SidebarItem icon={<CalendarDays className="w-[18px] h-[18px]" />} label="Agenda" href={menuHref('agenda')} onNavigate={closeDrawer} active={activeTab === 'agenda'} />}
                 {nav.meuPerfil && <SidebarItem icon={<IdCard className="w-[18px] h-[18px]" />} label="Minha carreira" href={isProfessor(appUser) ? menuHref('professorPerfil', { profId: appUser.professorId }) : menuHref('consultorPerfil', { profId: appUser.id })} onNavigate={closeDrawer} active={activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />}
                 {nav.leads && (
                   <SidebarGroup
@@ -1828,7 +1831,7 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.gradeHorarios || nav.rotinas || podeConfigurar(appUser)))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.gradeHorarios || nav.ocupacao || nav.rotinas || podeConfigurar(appUser)))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
@@ -1836,6 +1839,7 @@ useEffect(() => {
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
                 )}
                 {nav.gradeHorarios && <SidebarItem icon={<CalendarClock className="w-[18px] h-[18px]" />} label="Grade de horários" href={menuHref('gradeHorarios')} onNavigate={closeDrawer} active={activeTab === 'gradeHorarios'} />}
+                {nav.ocupacao && <SidebarItem icon={<ChartColumn className="w-[18px] h-[18px]" />} label="Ocupação" href={menuHref('ocupacao')} onNavigate={closeDrawer} active={activeTab === 'ocupacao'} />}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
                     O clique nele abre a explicação, e no resto do item abre
@@ -1905,6 +1909,8 @@ useEffect(() => {
               {activeTab === 'financeiro' && 'Financeiro'}
               {activeTab === 'dailyGoal' && 'Sua Meta Diária'}
               {activeTab === 'gradeHorarios' && 'Grade de horários'}
+              {activeTab === 'agenda' && 'Agenda'}
+              {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (isProfessor(appUser) ? 'Minha carreira' : 'Carreira')}
@@ -2094,6 +2100,10 @@ useEffect(() => {
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
                 key={sessionTenant} />}
               {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'ocupacao' && <OcupacaoView
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria
