@@ -150,7 +150,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
           </SettingsBtn>
         </div>
       ) : (
-        <div className={cn('grid items-start gap-4', !edicao && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
+        <div className={cn('grid grid-cols-[minmax(0,1fr)] items-start gap-4', !edicao && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
           <section aria-label="Quadro da semana" className={cn(CARD, 'p-4')}>
             <QuadroSemana
               grades={doQuadro}
