@@ -227,6 +227,8 @@ export const ZAP_VIA = 'stronizap';
 // linha "Voltou a treinar em 03/10" da linha do tempo, no filtro Marcos. É
 // registro da presença, e não contato com a pessoa.
 export const PRESENCE_RETURN_TYPE = 'presence_return';
+// Pôr e tirar horário fixo da Agenda (src/lib/agenda/agendaWrites.js). Não toca o lead.
+export const AGENDA_FIXO_TYPE = 'agenda_fixo';
 // O contato que o professor registra com o aluno faltoso (Meta diária do
 // professor). Não toca o lead e não fecha tarefa da Meta de ninguém.
 export const ABSENCE_CONTACT_TYPE = 'absence_contact';
