@@ -676,6 +676,13 @@ describe('volta a treinar da importação da Next Fit (type presence_return)', (
   });
 });
 
+describe('horário fixo da Agenda (type agenda_fixo)', () => {
+  it('não acende o "Já interagido hoje"', () => {
+    const fixo = { leadId: 'l1', type: 'agenda_fixo', text: 'Horário fixo: quinta às 18:00, Funcional.', createdAt: TODAY_10H };
+    expect(hasActiveInteractionToday({ id: 'l1' }, [fixo], TODAY_START)).toBe(false);
+  });
+});
+
 describe('contato de falta do professor (type absence_contact)', () => {
   it('não acende o "Já interagido hoje"', () => {
     const c = { leadId: 'l1', type: ABSENCE_CONTACT_TYPE, text: 'Contato de falta', createdAt: TODAY_10H };

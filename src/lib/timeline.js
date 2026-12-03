@@ -4,7 +4,7 @@
 
 import { dayKeyOf, monthKeyOf, monthLabel } from './operacional/month.js';
 import { parseValorBRL } from './format.js';
-import { PRESENCE_RETURN_TYPE, ABSENCE_CONTACT_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE, ZAP_SIGNAL_TYPE, ZAP_VIA, isAiInteraction, isZapSignalInteraction } from './leads.js';
+import { PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE, ZAP_SIGNAL_TYPE, ZAP_VIA, isAiInteraction, isZapSignalInteraction } from './leads.js';
 
 // Troca de responsável feita pelo cadastro completo da ficha: status_change
 // com dois colchetes, "Responsável alterado de [Ana] para [Bruno]."
@@ -332,6 +332,8 @@ export const classifyInteraction = (i) => {
   // Lançamento e encerramento do freepass: bucket de Agendamentos, decidido
   // pelo type, porque o texto cita "aulas" e o nome do tipo é livre.
   if (i.type === 'freepass') return 'appointment';
+  // Pôr e tirar horário fixo da Agenda: agendamento pelo type, fora do Sistema.
+  if (i.type === AGENDA_FIXO_TYPE) return 'appointment';
   // Recebimento do Financeiro do cliente e o recebimento desfeito: balde de
   // Contrato (filtro Marcos), decidido pelo type, com o rótulo Financeiro.
   if (i.type === FINANCEIRO_TYPE) return 'contract';
@@ -402,6 +404,7 @@ export const timelineTypeLabel = (i) => {
   // texto livre, e uma palavra como "ligação" não pode mudar o rótulo.
   if (i?.type === ZAP_SIGNAL_TYPE) return 'WhatsApp';
   if (i?.type === 'freepass') return 'Freepass';
+  if (i?.type === AGENDA_FIXO_TYPE) return 'Agenda';
   if (i?.type === ABSENCE_CONTACT_TYPE) return 'Contato de falta';
   if (i?.type === FINANCEIRO_TYPE) return 'Financeiro';
   switch (i?._kind) {

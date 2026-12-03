@@ -3,7 +3,7 @@ import { isContactInteraction, contactTimesByLead, firstContactOf, firstContactM
 
 const T = (d, h = 10, min = 0) => new Date(2026, 8, d, h, min);
 
-import { ABSENCE_CONTACT_TYPE } from '../leads.js';
+import { ABSENCE_CONTACT_TYPE, AGENDA_FIXO_TYPE } from '../leads.js';
 
 describe('interação que conta como contato', () => {
   it('o contato de falta do professor não é primeiro contato', () => {
@@ -142,5 +142,14 @@ describe('volta a treinar da importação da Next Fit', () => {
 
   it('não vira o primeiro contato do lead', () => {
     expect(contactTimesByLead([VOLTA]).has('a')).toBe(false);
+  });
+});
+
+describe('horário fixo da Agenda (type agenda_fixo)', () => {
+  const FIXO = { id: 'f1', leadId: 'a', type: AGENDA_FIXO_TYPE, text: 'Horário fixo: quinta às 18:00, Funcional, a partir de 10/12.', createdAt: T(3, 9) };
+
+  it('não conta como contato nem como primeiro contato', () => {
+    expect(isContactInteraction(FIXO)).toBe(false);
+    expect(contactTimesByLead([FIXO]).has('a')).toBe(false);
   });
 });

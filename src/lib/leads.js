@@ -297,6 +297,7 @@ export const hasActiveInteractionToday = (lead, interactions, todayStart) => {
     // do cliente na Meta da renovação e dos vencidos.
     if (i.type === PRESENCE_RETURN_TYPE) return false;
     if (i.type === ABSENCE_CONTACT_TYPE) return false;
+    if (i.type === AGENDA_FIXO_TYPE) return false;
     if (i.type === FINANCEIRO_TYPE) return false;
     if (isRegistrationInteraction(i)) return false;
     if (isZapSignalInteraction(i)) return false;
