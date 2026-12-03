@@ -213,11 +213,11 @@ O `id` do horário é fixo. Editar a hora ou as vagas não muda o id, para o hor
 
 ```
 gradeId, horarioId, modalidadeId
-alunos: [ { leadId, nome, desde: "2026-12-07", porUid } ]
+alunos: [ { leadId, nome, desde: "2026-12-07", ate?: "2026-12-21", porUid } ]
 alunoIds: [ leadId ]
 ```
 
-Um documento por horário, com no máximo o número de vagas. O `alunoIds` serve para achar os horários fixos de um aluno. O documento não guarda contrato: o contrato que vale é resolvido para o dia da aula.
+Um documento por horário. Quem saiu do horário fixo não é apagado: a entrada ganha `ate`, o dia da primeira aula que ainda não tinha começado quando o fixo foi tirado, e fica como histórico. O aluno é fixo de `desde` até a véspera de `ate`, então a aula passada continua com ele. Vigente é só quem não tem `ate`, e é só ele que conta nas vagas de fixo, que nunca passam das vagas do horário, e no limite de fixos do aluno. Pôr de novo cria outra entrada. Acima de 50 entradas, sai o retirado de `ate` mais antigo, e ele perde também as aulas passadas em que a reserva fixa dele ainda estava marcada, sem presença lançada. O `alunoIds` leva todas as entradas e serve para achar os horários fixos de um aluno. O documento não guarda contrato: o contrato que vale é resolvido para o dia da aula.
 
 **`stronix_agenda_aulas/{gradeId}_{AAAA-MM-DD}_{HHMM}`**
 
@@ -235,6 +235,8 @@ canceladaPor, canceladaMotivo, concluidaPor, concluidaEm
 ```
 
 Um documento por aula, com a lista de quem está nela. Uma aula tem no máximo 8 vagas, então o documento fica pequeno, e conferir a vaga e gravar acontece numa transação só, em cima de um documento. A semana inteira da STRONIX tem cerca de 115 aulas.
+
+**Grade de agora ou o que foi gravado.** A aula gravada que ainda não começou segue o professor, as vagas e a duração da grade de agora, então mudar a grade vale para ela. A aula que já começou fica com o que foi gravado. Por isso o horário fixo posto numa aula em andamento começa na aula seguinte do horário, na semana que vem.
 
 **A aula só é gravada quando alguém mexe nela.** Sem documento, a tela monta a aula pela grade e pelos horários fixos. Na primeira gravação (marcar, cancelar, pôr na fila, cancelar a aula ou concluir), a transação lê o documento dos fixos daquele horário e cria a aula já com eles como reservas de origem `fixo`. Daí em diante, pôr ou tirar um horário fixo atualiza também as aulas futuras daquele horário que já foram gravadas.
 

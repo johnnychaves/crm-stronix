@@ -136,7 +136,10 @@ function gravarInteracao(tx, db, { leadId, lead, appUser, text, grade, horario }
 }
 
 // A regra aceita até 50 entradas: passando disso, sai o retirado mais antigo.
-// shortcut: a aula passada não gravada perde esse fixo antigo na tela; guardar fora do documento se pesar.
+// shortcut: o cortado perde também as aulas passadas em que a reserva fixa dele
+// ainda estava `marcada` (sem presença lançada), gravadas ou não, porque a leitura
+// concilia toda aula de horário da grade. Só com mais de 50 entradas no mesmo
+// horário; guardar o histórico fora do documento se isso acontecer.
 const LIMITE_FIXOS = 50;
 function semPassarDoLimite(alunos) {
   const saida = [...alunos];
