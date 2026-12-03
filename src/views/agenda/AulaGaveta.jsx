@@ -93,7 +93,9 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const [confirmando, setConfirmando] = useState(null);
   const [gravando, setGravando] = useState(false);
   const [msg, setMsg] = useState(null);
-  const { candidates, loading } = useLeadSearch({ db, query: tela === 'marcar' ? busca : '' });
+  const { candidates, loading } = useLeadSearch({ db, query: tela === 'marcar' ? busca : '', candidatePageSize: 60 });
+  // 60 porque a busca recorta só clientes depois da leitura: com 20, um cliente
+  // de nome comum podia ficar de fora entre os leads.
 
   const agoraT = (agora ?? new Date()).getTime();
   const modalidade = modalities.find((m) => m.id === aula.modalidadeId)?.name || 'Sem modalidade';
@@ -107,10 +109,16 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const livres = Math.max(0, vagas - marcados.length);
   const inicio = instanteDaAula(aula.dia, aula.inicio);
   const passou = inicio ? inicio.getTime() + (Number(aula.duracaoMin) || 60) * 60_000 <= agoraT : false;
-  const podeMarcar = can(appUser, ACTIONS.AGENDA_MARCAR) && !passou;
+  const fechada = Boolean(aula.status) && aula.status !== 'aberta';
+  const podeMarcar = can(appUser, ACTIONS.AGENDA_MARCAR) && !passou && !fechada;
   const horario = horarioDaAula(grade, aula.dia, aula.chave);
 
   const situacao = (leadId) => situacaoParaMarcar({ aula, aluno: { leadId }, contratos, planos, aulas, modalities });
+  // Quem já fez todas as aulas da semana não entra nem como fixo, de propósito:
+  // o fixo começa nesta aula e passaria do limite. A frase diz o caminho.
+  const textoDaSituacao = (sit) => (sit.motivo === 'limite'
+    ? `Já fez ${sit.uso} de ${sit.limite} nesta semana. Comece o fixo numa aula da semana que vem.`
+    : sit.texto);
   const resultados = tela === 'marcar'
     ? searchPeople(candidates, busca, { limit: 8, include: isClientLead }).results.map(({ lead }) => ({ lead, sit: situacao(lead.id) }))
     : [];
@@ -121,11 +129,16 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const fixoMotivo = !can(appUser, ACTIONS.AGENDA_FIXO) ? 'Seu acesso não põe horário fixo.'
     : !horario ? 'Este horário não está mais na grade.'
       : sitFixo && !sitFixo.pode ? sitFixo.texto : null;
-  const comoEfetivo = como === 'fixo' && !fixoMotivo ? 'fixo' : 'uma';
+  // A escolha não muda sozinha: se o fixo deixou de valer com ela marcada, ela
+  // fica, o motivo aparece e o botão de gravar recusa.
+  const fixoBarrado = como === 'fixo' && Boolean(fixoMotivo);
+  // O relógio da tela anda por minuto: só serve para mostrar. Quem grava
+  // recalcula o prazo no instante do clique.
   const avisoMarcar = avisoDePrazo({ aula, agora: agoraT, acao: 'marcar' }).texto;
   const avisoCancelar = avisoDePrazo({ aula, agora: agoraT, acao: 'cancelar' });
   const nomeEsc = primeiroNome(escolhido?.name);
-  const prontoParaMarcar = Boolean(escolhido && sitEsc?.pode);
+  const alunoPode = Boolean(escolhido && sitEsc?.pode);
+  const prontoParaMarcar = alunoPode && !fixoBarrado;
 
   const focarTitulo = () => setTimeout(() => tituloRef.current?.focus(), 0);
   const voltarParaAula = (texto = null) => {
@@ -157,7 +170,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   function marcar() {
     if (gravando || !prontoParaMarcar) return;
     const aluno = { leadId: escolhido.id, nome: escolhido.name ?? null };
-    if (comoEfetivo === 'fixo') {
+    if (como === 'fixo') {
       const desde = desdeFixo;
       gravar(async () => {
         // Decisão 4 do plano: as aulas já gravadas deste horário a partir do início,
@@ -170,7 +183,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
       }, () => voltarParaAula(`Horário fixo de ${nomeEsc}: ${toda.toLowerCase()}${desde !== aula.dia ? `, a partir de ${ddmm(desde)}` : ''}.`));
     } else {
       gravar(
-        () => marcarAluno({ db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: agoraT }),
+        () => marcarAluno({ db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: new Date() }),
         () => voltarParaAula(`Aula marcada para ${nomeEsc}.`),
       );
     }
@@ -178,8 +191,10 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
 
   function cancelar(r) {
     if (gravando) return;
+    const instante = new Date();
+    const { noPrazo } = avisoDePrazo({ aula, agora: instante, acao: 'cancelar' });
     gravar(
-      () => cancelarReserva({ db, appUser, aula, grade, leadId: r.leadId, noPrazo: avisoCancelar.noPrazo, agora: agoraT }),
+      () => cancelarReserva({ db, appUser, aula, grade, leadId: r.leadId, noPrazo, agora: instante }),
       () => { setConfirmando(null); setMsg({ texto: `Aula de ${primeiroNome(r.nome)} cancelada.` }); focarTitulo(); },
     );
   }
@@ -192,9 +207,10 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const status = msg?.texto
     ?? (tela === 'marcar'
       ? (!escolhido ? 'Escolha um aluno para marcar.'
-        : !sitEsc?.pode ? sitEsc?.texto
-          : comoEfetivo === 'fixo' ? `Horário fixo para ${nomeEsc}: ${toda.toLowerCase()}.` : `${nomeEsc} entra só nesta aula.`)
-      : (passou ? '' : livres ? `${plural(livres, 'vaga livre', 'vagas livres')}.` : 'Aula lotada.'));
+        : !sitEsc?.pode ? textoDaSituacao(sitEsc)
+          : fixoBarrado ? fixoMotivo
+            : como === 'fixo' ? `Horário fixo para ${nomeEsc}: ${toda.toLowerCase()}.` : `${nomeEsc} entra só nesta aula.`)
+      : (passou || fechada ? '' : livres ? `${plural(livres, 'vaga livre', 'vagas livres')}.` : 'Aula lotada.'));
 
   return (
     <Sheet open modal={false} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -241,7 +257,9 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                   <span className="inline-flex items-center gap-1.5"><i className="size-[11px] rounded-[3px] border-[1.5px] border-[var(--m)] bg-[var(--mbg2)]" />Aula avulsa</span>
                   <span className="inline-flex items-center gap-1.5"><i className="size-[11px] rounded-[3px] border-[1.5px] border-[var(--m)] bg-card" />Livre</span>
                 </div>
-                {passou && (
+                {fechada ? (
+                  <p className="mt-3 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">Esta aula foi fechada.</p>
+                ) : passou && (
                   <p className="mt-3 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">As aulas que passaram ganham a presença numa próxima versão.</p>
                 )}
               </div>
@@ -293,8 +311,8 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 <section className={SECAO} aria-label="Cancelados">
                   <h4 className={H4}>Cancelados <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{cancelados.length}</small></h4>
                   <ul className="flex flex-col">
-                    {cancelados.map((r) => (
-                      <Pessoa key={r.leadId} nome={r.nome}>
+                    {cancelados.map((r, i) => (
+                      <Pessoa key={`${r.leadId}_${i}`} nome={r.nome}>
                         <LeadLink leadId={r.leadId} className="rounded font-semibold text-foreground outline-none hover:underline focus-visible:anel-foco">{r.nome || 'Aluno'}</LeadLink>
                         <span className={cn(CHIP, r.origem === 'fixo' ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]')}>{r.origem === 'fixo' ? 'Fixo' : 'Avulso'}</span>
                         <small className="block text-[12px] text-muted-foreground">{quandoCancelou(r)}</small>
@@ -330,7 +348,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                           <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
                           <span className="min-w-0">
                             <b className={cn('block font-semibold', sit.pode ? 'text-foreground' : 'text-muted-foreground')}>{lead.name || 'Sem nome'}</b>
-                            <small className="block text-[12px] text-muted-foreground">{sit.texto}</small>
+                            <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit)}</small>
                           </span>
                         </>
                       );
@@ -358,21 +376,21 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 ) : null}
               </div>
 
-              {prontoParaMarcar && (
+              {alunoPode && (
                 <div className={SECAO}>
                   <h4 className={H4}>{`Como ${nomeEsc} entra`}</h4>
-                  <RadioGroup value={comoEfetivo} onValueChange={setComo} aria-label={`Como ${nomeEsc} entra`} className="gap-2">
+                  <RadioGroup value={como} onValueChange={setComo} aria-label={`Como ${nomeEsc} entra`} className="gap-2">
                     {[
                       { v: 'uma', titulo: 'Só nesta aula', texto: `${quando}. Fica com ${sitEsc.uso + 1} de ${sitEsc.limite} aulas de ${modalidade} nesta semana.` },
-                      { v: 'fixo', titulo: toda, texto: fixoMotivo ?? `Vira horário fixo a partir de ${ddmm(desdeFixo)}, sem precisar marcar toda semana.`, off: Boolean(fixoMotivo) },
+                      { v: 'fixo', titulo: toda, texto: fixoMotivo ?? `Vira horário fixo a partir de ${ddmm(desdeFixo)}, sem precisar marcar toda semana.`, off: Boolean(fixoMotivo) && como !== 'fixo' },
                     ].map((o) => (
                       <RadioGroupOption
                         key={o.v}
                         value={o.v}
                         disabled={o.off}
-                        className={cn('flex w-full items-start gap-3 rounded-xl border-[1.5px] px-3.5 py-3 text-left', comoEfetivo === o.v ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-border bg-card')}
+                        className={cn('flex w-full items-start gap-3 rounded-xl border-[1.5px] px-3.5 py-3 text-left', como === o.v ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-border bg-card')}
                       >
-                        <i className={cn('mt-px size-[18px] shrink-0 rounded-full', comoEfetivo === o.v ? 'border-[5px] border-brand-600' : 'border-2 border-slate-400')} aria-hidden="true" />
+                        <i className={cn('mt-px size-[18px] shrink-0 rounded-full', como === o.v ? 'border-[5px] border-brand-600' : 'border-2 border-slate-400')} aria-hidden="true" />
                         <span>
                           <b className="block text-[13.5px] font-semibold text-foreground">{o.titulo}</b>
                           <small className="block text-[12.5px] text-muted-foreground">{o.texto}</small>
