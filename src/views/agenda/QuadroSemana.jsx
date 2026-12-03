@@ -77,6 +77,8 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                           key={`${g.id}-${x.id}`}
                           type="button"
                           disabled={Boolean(editId) && g.id !== editId}
+                          // Com a gaveta aberta, o caminho do teclado é a lista de horários dela.
+                          tabIndex={editId ? -1 : undefined}
                           aria-pressed={editId === g.id ? selId === x.id : undefined}
                           aria-label={`${g.name || 'Grade nova'}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
                           onClick={() => onAula?.(g, x)}
@@ -85,7 +87,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                             'outline-none focus-visible:anel-foco motion-safe:transition-opacity hover:brightness-95 disabled:cursor-default',
                             inativa
                               ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
-                              : cn('text-[var(--mt)] dark:text-[var(--m)]', vagas >= 8 ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]'),
+                              : cn('text-[var(--mt)] dark:text-[var(--mtd)]', vagas >= 8 ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]'),
                             apagada && 'opacity-20',
                             editId === g.id && selId === x.id && 'ring-2 ring-foreground'
                           )}
@@ -100,7 +102,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                     <span
                       key={`p${i}`}
                       aria-hidden="true"
-                      className="absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-card px-1.5 font-display text-[11.5px] font-semibold text-[var(--mt)] dark:text-[var(--m)]"
+                      className="absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-card px-1.5 font-display text-[11.5px] font-semibold text-[var(--mt)] dark:text-[var(--mtd)]"
                       style={{ ...pos(x), outline: '1.5px dashed var(--m)', outlineOffset: '-1.5px' }}
                     >
                       <span className="num">{x.inicio}</span>

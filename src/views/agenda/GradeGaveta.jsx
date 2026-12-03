@@ -4,7 +4,8 @@
 // horário. O rascunho (`edicao.d`), o horário escolhido e o "Adicionar vários"
 // moram na tela, porque o quadro também os desenha. A conta da grade é a de
 // src/lib/agenda/grades.js e a gravação, a de gradesWrites.js.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Copy, Plus, TriangleAlert } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import {
@@ -48,8 +49,16 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
   const [aviso, setAviso] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [descartar, setDescartar] = useState(false);
+  // A gravação pode ficar na fila (sem rede) depois de a gaveta fechar: a
+  // resposta só mexe na gaveta que ainda está aberta, e o ref barra o duplo clique.
+  const montada = useRef(false);
+  const ocupada = useRef(false);
+  const nomeRef = useRef(null);
+  useEffect(() => { montada.current = true; return () => { montada.current = false; }; }, []);
   const { d, add, sel } = edicao;
   const original = d.id ? (grades || []).find((g) => g.id === d.id) : null;
+  // A grade aberta sumiu da lista (excluída em outra aba): salvar a recriaria.
+  const sumiu = Boolean(d.id) && !original && !salvando;
   const alterado = JSON.stringify(d) !== edicao.inicial;
   const previa = previaDaEdicao(edicao);
   const horario = sel ? d.horarios.find((h) => h.id === sel) : null;
@@ -87,14 +96,14 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
   }));
   const tirar = () => { setD((x) => ({ ...x, horarios: x.horarios.filter((h) => h.id !== sel) })); escolher(null); };
 
+  // Durante a gravação o fechar não pergunta: a gravação segue na fila.
   const requestClose = () => {
-    if (salvando) return;
-    if (alterado) setDescartar(true);
+    if (!salvando && alterado) setDescartar(true);
     else onClose();
   };
 
   const salvar = async () => {
-    if (salvando) return;
+    if (ocupada.current || sumiu) return;
     // Com uma unidade só, a grade é dela, sem perguntar.
     const dd = !d.unitId && units.length === 1 ? { ...d, unitId: units[0].id } : d;
     const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores });
@@ -103,28 +112,36 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
       if (p.horarioId) escolher(p.horarioId);
       return;
     }
+    ocupada.current = true;
     setSalvando(true);
     try {
       await salvarGrade({ db, id: dd.id, payload: gradeDoRascunho(dd, { professores }), grades, appUser });
       toast.success('Grade salva.');
-      onClose();
+      if (montada.current) onClose();
     } catch (err) {
       console.error(err);
+      toast.error('Não deu para salvar. Tente de novo.');
+      ocupada.current = false;
+      if (!montada.current) return;
       setProblema({ field: null, message: 'Não deu para salvar. Tente de novo.' });
       setSalvando(false);
     }
   };
 
   const excluir = async () => {
-    if (salvando || !original) return;
+    if (ocupada.current || !original) return;
     if (!window.confirm(`Excluir a grade "${original.name}"?`)) return;
+    ocupada.current = true;
     setSalvando(true);
     try {
       await excluirGrade(db, original.id);
       toast.success('Grade excluída.');
-      onClose();
+      if (montada.current) onClose();
     } catch (err) {
       console.error(err);
+      toast.error('Não deu para excluir. Tente de novo.');
+      ocupada.current = false;
+      if (!montada.current) return;
       setProblema({ field: null, message: 'Não deu para excluir. Tente de novo.' });
       setSalvando(false);
     }
@@ -160,7 +177,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
           <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
             <Bloco>
               <Campo id="gr-nome" rotulo="Nome">
-                <input id="gr-nome" className={FIELD_INPUT} value={d.name} maxLength={NOME_MAX} onChange={(e) => setCampo('name', e.target.value)} placeholder="Ex.: Pilates manhã" autoComplete="off" aria-invalid={errado('name')} />
+                <input ref={nomeRef} id="gr-nome" className={FIELD_INPUT} value={d.name} maxLength={NOME_MAX} onChange={(e) => setCampo('name', e.target.value)} placeholder="Ex.: Pilates manhã" autoComplete="off" aria-invalid={errado('name')} />
               </Campo>
             </Bloco>
             <Bloco titulo="Modalidade">
@@ -194,7 +211,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
             <Bloco titulo="Horários" chave={<span className="text-[12.5px] text-muted-foreground">{plural(d.horarios.length, 'aula', 'aulas')}</span>}>
               {horario ? (
                 <div className="mb-3.5 grid grid-cols-[auto_1fr] items-start gap-4 rounded-[14px] bg-muted p-3.5">
-                  <div className="num font-display text-[18px] font-bold text-[var(--mt)] dark:text-[var(--m)]">
+                  <div className="num font-display text-[18px] font-bold text-[var(--mt)] dark:text-[var(--mtd)]">
                     {horario.inicio}
                     <small className="block font-sans text-[12px] font-medium text-muted-foreground">{diaDe(horario.diaSemana)?.nome}</small>
                   </div>
@@ -323,7 +340,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
             </Bloco>
           </div>
           <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
-            <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>
+            <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || (sumiu ? 'Esta grade foi excluída em outro lugar.' : '')}</p>
             <div className="flex items-center gap-2">
               {original && (
                 <button type="button" onClick={excluir} disabled={salvando} className="h-9 rounded-[10px] px-3 text-[13px] font-semibold text-rose-700 outline-none hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-300 dark:hover:bg-rose-500/10">
@@ -332,7 +349,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
               )}
               <span className="flex-1" />
               <SettingsBtn onClick={requestClose}>Cancelar</SettingsBtn>
-              <SettingsBtn kind="primary" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</SettingsBtn>
+              <SettingsBtn kind="primary" onClick={salvar} disabled={salvando || sumiu}>{salvando ? 'Salvando…' : 'Salvar'}</SettingsBtn>
             </div>
           </footer>
         </div>
@@ -342,7 +359,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
               <h3 id="gr-descartar" className="font-display text-[18px] font-bold tracking-tight">Descartar as alterações?</h3>
               <p id="gr-descartar-texto" className="mt-1 text-[13.5px] text-muted-foreground">O que você mudou nesta grade vai ser perdido.</p>
               <div className="mt-5 flex flex-wrap justify-end gap-2">
-                <SettingsBtn kind="primary" size={38} autoFocus onClick={() => setDescartar(false)}>Continuar editando</SettingsBtn>
+                <SettingsBtn kind="primary" size={38} autoFocus onClick={() => { flushSync(() => setDescartar(false)); nomeRef.current?.focus(); }}>Continuar editando</SettingsBtn>
                 <button type="button" onClick={onClose} className="h-[38px] rounded-[10px] px-4 text-[13px] font-semibold text-rose-600 outline-none hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-400 dark:hover:bg-rose-500/10">
                   Descartar
                 </button>

@@ -34,6 +34,8 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
   const [hover, setHover] = useState(null);
   const [edicao, setEdicao] = useState(null);
   const origem = useRef(null);
+  const novaRef = useRef(null);
+  const tituloRef = useRef(null);
 
   const abrir = (grade, sel = null) => {
     origem.current = document.activeElement;
@@ -45,8 +47,13 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
   const fechar = () => {
     setEdicao(null);
     const el = origem.current;
-    // A gaveta sem modal não devolve o foco sozinha (o gatilho dela é nulo).
-    setTimeout(() => { if (el?.isConnected) el.focus(); }, 0);
+    // A gaveta sem modal não devolve o foco sozinha (o gatilho dela é nulo). O
+    // botão de origem pode ter saído da tela (o Nova grade do estado vazio), e o
+    // Safari não foca o botão no clique (a origem fica sendo o body).
+    setTimeout(() => {
+      const alvo = [el, novaRef.current, tituloRef.current].find((x) => x?.isConnected && x !== document.body);
+      alvo?.focus();
+    }, 0);
   };
 
   if (grades === null) {
@@ -92,7 +99,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
       <header className={cn(CARD, 'flex flex-col gap-3 p-5')}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-[22px] font-bold tracking-tight text-foreground">Grade de horários</h1>
+            <h1 ref={tituloRef} tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Grade de horários</h1>
             <p className="mt-0.5 text-[13.5px] text-muted-foreground">
               {total.aulas
                 ? `Hoje são ${plural(total.aulas, 'aula', 'aulas')} e ${plural(total.vagas, 'vaga', 'vagas')} por semana.`
@@ -100,7 +107,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
             </p>
           </div>
           {!semModalidade && (
-            <SettingsBtn kind="primary" size={36} icon={<Plus size={15} aria-hidden="true" />} onClick={() => abrir(null)} disabled={Boolean(edicao)} className="focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <SettingsBtn ref={novaRef} kind="primary" size={36} icon={<Plus size={15} aria-hidden="true" />} onClick={() => abrir(null)} disabled={Boolean(edicao)} className="focus-visible:ring-offset-2 focus-visible:ring-offset-background">
               Nova grade
             </SettingsBtn>
           )}

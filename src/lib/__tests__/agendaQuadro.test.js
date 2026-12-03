@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conflitoDeProfessor, corDaModalidade, faixaDoQuadro } from '../agenda/quadro.js';
+import { conflitoDeProfessor, corDaModalidade, estiloDaModalidade, faixaDoQuadro } from '../agenda/quadro.js';
 
 describe('corDaModalidade', () => {
   it('as três da STRONIX pelo nome, sem acento nem caixa', () => {
@@ -11,6 +11,15 @@ describe('corDaModalidade', () => {
     expect(corDaModalidade('Natação', 0)).not.toEqual(corDaModalidade('Natação', 1));
     expect(corDaModalidade('Natação', 3)).toEqual(corDaModalidade('Natação', 0));
     expect(corDaModalidade(null).cor).toMatch(/^#/);
+  });
+});
+
+describe('estiloDaModalidade', () => {
+  it('o texto do escuro é o tom 300 de cada cor, e sem modalidade é o slate-300', () => {
+    const mods = [{ id: 'a', name: 'Pilates' }, { id: 'b', name: 'Funcional' }, { id: 'c', name: 'Musculação' }];
+    expect(['a', 'b', 'c'].map((id) => estiloDaModalidade(id, mods)['--mtd'])).toEqual(['#5EEAD4', '#FDA4AF', '#C4B5FD']);
+    expect(estiloDaModalidade('x', mods)['--mtd']).toBe('#CBD5E1');
+    expect(corDaModalidade('Natação', 2).escuro).toBe('#CBD5E1');
   });
 });
 

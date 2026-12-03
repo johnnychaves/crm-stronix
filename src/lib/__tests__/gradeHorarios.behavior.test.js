@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], falha: false, setDoc: null, deleteDoc: null }));
+const fs = vi.hoisted(() => ({ grades: [], falha: false, setDoc: null, deleteDoc: null, ok: null }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   fs.setDoc = vi.fn(async () => {});
@@ -23,6 +23,7 @@ vi.mock('firebase/firestore', async (original) => {
     setDoc: (...a) => fs.setDoc(...a),
     deleteDoc: (...a) => fs.deleteDoc(...a),
     onSnapshot: (_ref, ok, erro) => {
+      fs.ok = ok;
       if (fs.falha) erro(new Error('negado'));
       else ok({ docs: fs.grades.map((g) => ({ id: g.id, data: () => ({ ...g }) })) });
       return () => {};
@@ -82,9 +83,11 @@ afterEach(async () => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  fs.setDoc.mockClear();
+  fs.setDoc.mockReset();
+  fs.setDoc.mockImplementation(async () => {});
   fs.deleteDoc.mockClear();
   toast.success.mockClear();
+  toast.error.mockClear();
 });
 
 const botao = (texto, raiz = document) => [...raiz.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
@@ -292,9 +295,81 @@ describe('gaveta', () => {
     expect(gaveta().textContent).toContain('Descartar as alterações?');
     await clicar(botao('Continuar editando', gaveta()));
     expect(campo('Nome').value).toBe('Pilates cedo');
+    expect(document.activeElement).toBe(campo('Nome'));
     await clicar(botao('Cancelar', gaveta()));
     await clicar(botao('Descartar', gaveta()));
     expect(gaveta()).toBeNull();
     expect(fs.setDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('revisão', () => {
+  const pendente = () => { let fim; const p = new Promise((r) => { fim = r; }); return { p, fim }; };
+  const esperarFoco = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+
+  it('sem rede, o Cancelar fecha durante a gravação, e a resposta não mexe na gaveta aberta depois', async () => {
+    const g = pendente();
+    fs.setDoc.mockImplementationOnce(() => g.p);
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await digitar(campo('Nome'), 'Pilates cedo');
+    await clicar(botao('Salvar', gaveta()));
+    await clicar(botao('Cancelar', gaveta()));
+    expect(gaveta()).toBeNull();
+    await clicar(linhaDaGrade('Funcional noite'));
+    await act(async () => { g.fim(); await g.p; });
+    expect(gaveta()).toBeTruthy();
+    expect(campo('Nome').value).toBe('Funcional noite');
+    expect(toast.success).toHaveBeenCalledWith('Grade salva.');
+  });
+
+  it('a falha ao salvar avisa no rodapé e no toast', async () => {
+    fs.setDoc.mockImplementationOnce(async () => { throw new Error('negado'); });
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await clicar(botao('Salvar', gaveta()));
+    expect(estados()).toContain('Não deu para salvar. Tente de novo.');
+    expect(toast.error).toHaveBeenCalledWith('Não deu para salvar. Tente de novo.');
+    expect(gaveta()).toBeTruthy();
+  });
+
+  it('o duplo clique no Salvar grava uma vez só', async () => {
+    const g = pendente();
+    fs.setDoc.mockImplementationOnce(() => g.p);
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    const salvar = botao('Salvar', gaveta());
+    await act(async () => { salvar.click(); salvar.click(); });
+    expect(fs.setDoc).toHaveBeenCalledTimes(1);
+    await act(async () => { g.fim(); await g.p; });
+  });
+
+  it('a grade excluída em outra aba avisa e desliga o Salvar', async () => {
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await act(async () => { fs.ok({ docs: fs.grades.filter((x) => x.id !== 'g1').map((x) => ({ id: x.id, data: () => ({ ...x }) })) }); });
+    expect(estados()).toContain('Esta grade foi excluída em outro lugar.');
+    expect(botao('Salvar', gaveta()).disabled).toBe(true);
+    await clicar(botao('Salvar', gaveta()));
+    expect(fs.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('fechar a gaveta aberta pelo estado vazio devolve o foco ao Nova grade do cabeçalho', async () => {
+    fs.grades = [];
+    await montar();
+    const botoes = [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Nova grade');
+    expect(botoes).toHaveLength(2);
+    await clicar(botoes[1]);
+    await clicar(botao('Cancelar', gaveta()));
+    await esperarFoco();
+    expect(document.activeElement).toBe(botao('Nova grade'));
+  });
+
+  it('com a gaveta aberta, as aulas do quadro saem do Tab', async () => {
+    await montar();
+    const quadro = () => document.querySelector('[aria-label="Quadro da semana"]');
+    expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tabIndex).toBe(0);
+    await clicar(linhaDaGrade('Pilates manhã'));
+    expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tabIndex).toBe(-1);
   });
 });

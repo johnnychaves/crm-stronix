@@ -7,17 +7,20 @@ import { gerarHorarios } from './grades.js';
 
 // Decisão do PR da tela (03/12/2026): Pilates verde-água, Funcional rosa,
 // Musculação violeta. Modalidade é cadastro livre, então o nome é procurado
-// sem acento e sem caixa, e as outras pegam a reserva pela ordem.
+// sem acento e sem caixa, e as outras pegam a reserva pela ordem. `texto` é o
+// texto no claro e `escuro`, o tom 300 para o texto no escuro, porque a cor
+// cheia fica abaixo de 4,5:1 sobre o fundo escuro.
 const CORES = [
-  ['pilates', { cor: '#14B8A6', texto: '#0F766E' }],
-  ['funcional', { cor: '#F43F5E', texto: '#BE123C' }],
-  ['musculacao', { cor: '#8B5CF6', texto: '#6D28D9' }],
+  ['pilates', { cor: '#14B8A6', texto: '#0F766E', escuro: '#5EEAD4' }],
+  ['funcional', { cor: '#F43F5E', texto: '#BE123C', escuro: '#FDA4AF' }],
+  ['musculacao', { cor: '#8B5CF6', texto: '#6D28D9', escuro: '#C4B5FD' }],
 ];
 const RESERVA = [
-  { cor: '#0EA5E9', texto: '#0369A1' },
-  { cor: '#F59E0B', texto: '#B45309' },
-  { cor: '#64748B', texto: '#334155' },
+  { cor: '#0EA5E9', texto: '#0369A1', escuro: '#7DD3FC' },
+  { cor: '#F59E0B', texto: '#B45309', escuro: '#FCD34D' },
+  { cor: '#64748B', texto: '#334155', escuro: '#CBD5E1' },
 ];
+const SEM_MODALIDADE = { cor: '#64748B', texto: '#334155', escuro: '#CBD5E1' };
 
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
@@ -76,12 +79,13 @@ export function conflitoDeProfessor(rascunho, grades) {
   return null;
 }
 
-// As variáveis de cor da faixa: --m (a cor), --mt (o texto no claro) e os fundos.
+// As variáveis de cor da faixa: --m (a cor), --mt e --mtd (o texto no claro e
+// no escuro) e os fundos.
 export function estiloDaModalidade(modalidadeId, modalities) {
   const lista = Array.isArray(modalities) ? modalities : [];
   const i = lista.findIndex((m) => m.id === modalidadeId);
-  const { cor, texto } = i >= 0 ? corDaModalidade(lista[i].name, i) : { cor: '#64748B', texto: '#334155' };
-  return { '--m': cor, '--mt': texto, '--mbg': `${cor}24`, '--mbg2': `${cor}4D` };
+  const { cor, texto, escuro } = i >= 0 ? corDaModalidade(lista[i].name, i) : SEM_MODALIDADE;
+  return { '--m': cor, '--mt': texto, '--mtd': escuro, '--mbg': `${cor}24`, '--mbg2': `${cor}4D` };
 }
 
 // O padrão do "Adicionar vários" da gaveta.
