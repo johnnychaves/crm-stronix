@@ -60,7 +60,7 @@ describe('rascunho, validação e gravação', () => {
     expect(rascunhoDoPlano(null)).toEqual({
       id: null, name: '', value: '', durationMonths: '1', modalityIds: [], active: true,
       trancaPermite: true, trancaDias: '', trancaVezes: '', parcelaPermite: false, parcelas: '',
-      geraComissao: true, percentualMeta: '100', adicionaisAceitos: [],
+      geraComissao: true, percentualMeta: '100', adicionaisAceitos: [], agenda: {},
     });
   });
 
@@ -78,11 +78,23 @@ describe('rascunho, validação e gravação', () => {
     expect(problemaDoContrato(planoNovo({ parcelaPermite: true, parcelas: '12' }), [])).toBeNull();
   });
 
+  it('a agenda entra no rascunho, grava null na modalidade nova e vem por último na validação', () => {
+    expect(rascunhoDoPlano(null).agenda).toEqual({});
+    const d = planoNovo({ modalityIds: ['m1'], agenda: {} });
+    expect(planoDoRascunho(d).agenda).toEqual({ m1: { aulasSemana: null, noApp: true, reposicoes: { quantidade: 0, periodo: 'mes' } } });
+    const plano = rascunhoDoPlano({ name: 'Flow', value: 100, modalityIds: ['m1'], agenda: { m1: { aulasSemana: 2, reposicoes: { quantidade: 1, periodo: 'semana' } } } });
+    expect(plano.agenda.m1).toEqual({ aulasSemana: '2', noApp: true, reposicoes: '1', periodo: 'semana' });
+    const ruim = { m1: { aulasSemana: '20', noApp: true, reposicoes: '0', periodo: 'mes' } };
+    expect(problemaDoContrato(planoNovo({ modalityIds: ['m1'], agenda: ruim }), [])).toMatchObject({ field: 'agenda', modalidadeId: 'm1' });
+    expect(problemaDoContrato(planoNovo({ modalityIds: ['m1'], agenda: ruim, percentualMeta: '101' }), [])).toMatchObject({ field: 'percentualMeta' });
+  });
+
   it('grava o tipo, a regra de trancamento e o parcelamento', () => {
     expect(planoDoRascunho(planoNovo({ modalityIds: ['m1'], trancaDias: '90', trancaVezes: '2', parcelaPermite: true, parcelas: '12' }))).toEqual({
       name: 'Clube+ Start', value: 1308, durationMonths: 12, modalityIds: ['m1'], active: true,
       tipo: 'sem_recorrencia', trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12,
       geraComissao: true, percentualMeta: 100, adicionaisAceitos: [],
+      agenda: { m1: { aulasSemana: null, noApp: true, reposicoes: { quantidade: 0, periodo: 'mes' } } },
     });
     expect(planoDoRascunho(planoNovo({ trancaPermite: false, trancaDias: '90' }))).toMatchObject({
       trancamento: { permite: false, maxDias: null, maxVezes: null }, parcelasCartao: 1,
