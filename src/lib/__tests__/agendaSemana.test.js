@@ -82,6 +82,14 @@ describe('dias da semana', () => {
     expect(ehFixoNoDia({ desde: '2026-12-01' }, '2026-12-08')).toBe(true);
     expect(ehFixoNoDia({ desde: '2026-12-09' }, '2026-12-08')).toBe(false);
   });
+
+  it('ehFixoNoDia com desde vazio ou inválido é false', () => {
+    expect(ehFixoNoDia({ desde: '' }, '2026-12-08')).toBe(false);
+    expect(ehFixoNoDia({ desde: '2026-02-31' }, '2026-12-08')).toBe(false);
+    expect(ehFixoNoDia({ desde: '0' }, '2026-12-08')).toBe(false);
+    expect(ehFixoNoDia({}, '2026-12-08')).toBe(false);
+    expect(ehFixoNoDia(null, '2026-12-08')).toBe(false);
+  });
 });
 
 describe('ocupadasDe', () => {
@@ -103,9 +111,15 @@ describe('conciliarFixos', () => {
     expect(existentes).toHaveLength(1);
   });
 
-  it('não põe o fixo que já tem reserva, de qualquer origem e estado', () => {
+  it('não põe o fixo que já tem reserva valendo ou fixa cancelada', () => {
     const r = conciliarFixos([reserva('a', 'fixo', 'cancelada'), reserva('b', 'avulsa', 'marcada')], fixos([fixo('a', '2026-12-01'), fixo('b', '2026-12-01')]), '2026-12-08');
     expect(r.map((x) => `${x.leadId}:${x.status}`)).toEqual(['a:cancelada', 'b:marcada']);
+  });
+
+  it('a avulsa cancelada não segura o fixo, e continua lá', () => {
+    const avulsa = reserva('a', 'avulsa', 'cancelada');
+    const r = conciliarFixos([avulsa], fixos([fixo('a', '2026-12-08')]), '2026-12-08');
+    expect(r.map((x) => `${x.leadId}:${x.origem}:${x.status}`)).toEqual(['a:fixo:marcada', 'a:avulsa:cancelada']);
   });
 
   it('tira a fixa marcada de quem saiu dos fixos e deixa a cancelada e a presente', () => {
@@ -187,5 +201,35 @@ describe('aulasDaSemana', () => {
     const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA });
     expect(terca.reservas.map((r) => `${r.leadId}:${r.status}`)).toEqual(['novo:marcada', 'cancelou:cancelada', 'ck:marcada']);
     expect(terca).toMatchObject({ gravada: true, vagas: 6, professorId: 'p2', professorName: 'Gilson', duracaoMin: 45, ocupadas: 2, fila: [{ leadId: 'f' }] });
+  });
+
+  it('a aula órfã mostra só o que está gravado, sem conciliar com os fixos', () => {
+    const reservas = [reserva('saiu', 'fixo', 'marcada'), reserva('x', 'avulsa', 'marcada')];
+    const doc = { id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', dia: '2026-12-08', inicio: '18:00', vagas: 5, status: 'aberta', reservas };
+    const f = fixos([fixo('novo', '2026-12-01')]);
+    const aulas = aulasDaSemana({ grades: [grade({ ativo: false })], fixos: [f], docs: [doc], segunda: SEGUNDA });
+    expect(aulas).toHaveLength(1);
+    expect(aulas[0].reservas).toEqual(reservas);
+    expect(aulas[0].ocupadas).toBe(2);
+  });
+
+  it('o horário que mudou de hora leva o fixo só para a hora nova, e a aula antiga fica como gravada', () => {
+    const g = grade({ horarios: [{ id: 'h1', diaSemana: 2, inicio: '19:00', vagas: 5 }] });
+    const gravadas = [reserva('x', 'avulsa', 'marcada')];
+    const doc = { id: 'g1_2026-12-08_1800', gradeId: 'g1', horarioId: 'h1', dia: '2026-12-08', inicio: '18:00', vagas: 5, status: 'aberta', reservas: gravadas };
+    const f = fixos([fixo('a', '2026-12-01')]);
+    const aulas = aulasDaSemana({ grades: [g], fixos: [f], docs: [doc], segunda: SEGUNDA });
+    expect(aulas.map((a) => a.chave)).toEqual(['g1_2026-12-08_1800', 'g1_2026-12-08_1900']);
+    expect(aulas[0]).toMatchObject({ gravada: true, reservas: gravadas });
+    expect(aulas[1]).toMatchObject({ gravada: false });
+    expect(aulas[1].reservas.map((r) => r.leadId)).toEqual(['a']);
+  });
+
+  it('a aula gravada de um horário da grade usa o gradeId e o horarioId da grade', () => {
+    const doc = { id: 'g1_2026-12-08_1800', gradeId: 'outra', horarioId: 'velho', dia: '2026-12-08', inicio: '18:00', vagas: 7, status: 'aberta', reservas: [] };
+    const f = fixos([fixo('a', '2026-12-01')]);
+    const [terca] = aulasDaSemana({ grades: [grade()], fixos: [f], docs: [doc], segunda: SEGUNDA });
+    expect(terca).toMatchObject({ gradeId: 'g1', horarioId: 'h1', vagas: 7, gravada: true });
+    expect(terca.reservas.map((r) => r.leadId)).toEqual(['a']);
   });
 });

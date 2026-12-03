@@ -4,7 +4,7 @@
 // Spec: docs/superpowers/specs/2026-12-03-agendas-design.md (seções 4, 5 e 12).
 // Só importa conta pura: nada de Firestore nem de tela.
 import { instanteDeBrasilia, diaDaSemanaDoDia } from '../../../api/_horarioDeBrasilia.js';
-import { numeroDoDia, somarDias } from '../faltosos/dias.js';
+import { numeroDoDia, somarDias, diaValido } from '../faltosos/dias.js';
 import { duracaoDoHorario } from './quadro.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -32,18 +32,19 @@ export const chaveDaAula = (gradeId, dia, inicio) => `${gradeId}_${dia}_${String
 // O instante do início da aula no horário de Brasília, ou null.
 export const instanteDaAula = (dia, inicio) => instanteDeBrasilia(dia, inicio);
 
-export const ehFixoNoDia = (aluno, dia) => typeof aluno?.desde === 'string' && aluno.desde <= dia;
+export const ehFixoNoDia = (aluno, dia) => diaValido(aluno?.desde) && aluno.desde <= dia;
 
 export const ocupadasDe = (reservas) => lista(reservas).filter((r) => OCUPA.has(r?.status)).length;
 
 // O documento de fixos é a fonte do horário fixo (decisão 3 do plano): entra quem
-// é fixo no dia e não tem reserva nenhuma, sai a fixa marcada de quem deixou de
-// ser fixo, e o resto (cancelada, presente, check-in, avulsa) fica como está.
+// é fixo no dia e não tem reserva valendo (a avulsa cancelada não segura, só a
+// fixa cancelada, que é o histórico de quem cancelou o fixo naquele dia), sai a
+// fixa marcada de quem deixou de ser fixo, e o resto fica como está.
 export function conciliarFixos(reservas, fixosDoc, dia) {
   const atuais = lista(reservas);
   const fixosNoDia = lista(fixosDoc?.alunos).filter((a) => a?.leadId && ehFixoNoDia(a, dia));
   const fixos = new Set(fixosNoDia.map((a) => a.leadId));
-  const comReserva = new Set(atuais.map((r) => r?.leadId));
+  const comReserva = new Set(atuais.filter((r) => r?.status !== 'cancelada' || r.origem === 'fixo').map((r) => r?.leadId));
   const novas = [];
   for (const a of fixosNoDia) {
     if (comReserva.has(a.leadId)) continue;
@@ -54,13 +55,15 @@ export function conciliarFixos(reservas, fixosDoc, dia) {
   return [...novas, ...mantidas];
 }
 
-function montarAula({ chave, dia, base, doc, fixosDoc }) {
+// `conciliar: false` é a aula órfã (sem horário na grade de hoje): mostra só o
+// que está gravado, porque o fixo daquele horário não vale mais para ela.
+function montarAula({ chave, dia, base, doc, fixosDoc, conciliar = true }) {
   const d = doc ?? {};
-  const reservas = conciliarFixos(d.reservas, fixosDoc, dia);
+  const reservas = conciliar ? conciliarFixos(d.reservas, fixosDoc, dia) : lista(d.reservas);
   return {
     chave,
-    gradeId: d.gradeId ?? base.gradeId,
-    horarioId: d.horarioId ?? base.horarioId,
+    gradeId: base.gradeId ?? d.gradeId,
+    horarioId: base.horarioId ?? d.horarioId,
     modalidadeId: d.modalidadeId ?? base.modalidadeId ?? null,
     unitId: d.unitId ?? base.unitId ?? null,
     professorId: d.professorId ?? base.professorId ?? null,
@@ -114,7 +117,7 @@ export function aulasDaSemana({ grades, fixos, docs, segunda } = {}) {
   for (const [chave, doc] of docsPor) {
     const g = gradesPor.get(doc.gradeId);
     const base = { gradeId: doc.gradeId, horarioId: doc.horarioId, gradeName: g?.name, prazos: g?.prazos };
-    aulas.push(montarAula({ chave, dia: doc.dia, base, doc, fixosDoc: fixosPor.get(`${doc.gradeId}_${doc.horarioId}`) }));
+    aulas.push(montarAula({ chave, dia: doc.dia, base, doc, conciliar: false }));
   }
 
   return aulas.sort((a, b) => a.dia.localeCompare(b.dia) || String(a.inicio).localeCompare(String(b.inicio)));
