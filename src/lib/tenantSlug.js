@@ -26,7 +26,7 @@ export const RESERVED_TENANT_SLUGS = Object.freeze([
   'api', 'assets', 'static', 'public', 'index', 'favicon', 'robots', 'sitemap', 'manifest', 'service-worker',
   'i', 'avaliar', 'c', 'convite', 'invite', 'indicacao', 'login', 'entrar', 'sair', 'logout', 'cadastro', 'ativar', 'recuperar-senha',
   'visao-geral', 'pipeline', 'clientes', 'meta-diaria', 'rotinas', 'leads', 'relatorios', 'configuracoes', 'perfil-da-academia', 'plano-e-faturas', 'ficha', 'super-admin', 'professores', 'carreira', 'inicio', 'financeiro',
-  // grade-de-horarios é a tela de agora; agenda e ocupacao são telas da próxima entrega, reservadas antes.
+  // As três telas das Agendas: Grade de horários, Agenda da semana e Ocupação.
   'grade-de-horarios', 'agenda', 'ocupacao',
   'console', 'admin', 'superadmin', 'painel', 'app', 'www', 'suporte', 'ajuda', 'status', 'stronilead',
 ]);
