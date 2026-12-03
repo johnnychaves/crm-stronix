@@ -27,7 +27,7 @@ As decisões 1 a 10 vieram prontas do Johnny e não se reabrem. As outras são d
 4. **Aula lotada nunca aceita exceção.** Só fila.
 5. **Desfazer a aula ou o dia cancelado pela academia fica fora do PR 3** (limite conhecido). A confirmação na tela diz quantos alunos são afetados.
 6. **O consultor barrado vê o motivo e um aviso de que a exceção é de quem tem a permissão.** Sem botão de "pedir ao gestor".
-7. **A promoção da fila acontece na mesma gravação do cancelamento**, antes de a fila fechar. Quem não cabe no limite da semana é pulado e continua na fila. Ninguém é avisado.
+7. **A promoção da fila acontece na mesma gravação do cancelamento**, antes de a fila fechar. O primeiro da fila que ainda cabe entra: abaixo do limite da semana como aula comum, no limite e com crédito como reposição. Quem não cabe mais (no limite e sem crédito na hora) é pulado e continua na fila. Ninguém é avisado.
 8. **Vencido: nenhuma gravação no vencimento.** A conta ignora o aluno sem contrato valendo. O horário fixo dele sai quando a equipe o tira ou quando outro aluno ocupa a vaga de fixo.
 9. **Contrato cancelado:** o cancelamento da aba Contratos cancela na hora as aulas gravadas depois do fim, sem crédito (Tarefa 12).
 10. **Trancado:** as aulas dele abrem para os outros, ele não pode ser marcado, o horário fixo fica guardado e continua contando como vaga de fixo.
@@ -37,7 +37,7 @@ As decisões 1 a 10 vieram prontas do Johnny e não se reabrem. As outras são d
 14. **Quantidade zero no contrato:** o aluno não tem crédito próprio (a ficha diz "O contrato não tem reposição."). O crédito da academia continua valendo.
 15. **Quem não ocupa vaga** (`fora`): numa aula que ainda não começou, a reserva `marcada` de um aluno trancado ou sem contrato valendo para a modalidade naquele dia. A tela não conta essa reserva nas vagas e mostra o aluno na seção "Não ocupam vaga". A reserva só é gravada como cancelada quando outro aluno precisa da vaga (marcar, exceção ou promoção da fila), e só o quanto precisar. Assim o trancado que reativa antes de alguém pegar a vaga continua na aula. Com a vaga já dada, a aula fica cancelada para ele (limite conhecido).
 16. **O contrato cancelado vale até o dia do cancelamento, e o trancado até a véspera do trancamento.** Hoje o `valeNoDia` recusa o cancelado e o trancado em qualquer dia, o que tira da conta as aulas passadas e as do aviso prévio de 30 dias da recorrência. Este PR corrige isso, porque a regra de "a partir do fim do contrato" depende da data (Tarefa 1).
-17. **Na fila só entra quem cabe no limite da semana.** Reposição e exceção não valem para a fila. Assim a promoção só precisa saber quem cabe, e nunca gasta crédito sozinha.
+17. **Entrar na fila pede o mesmo que marcar, menos a vaga** (decisão do Johnny, 03/12/2026, como diz a spec): quem está abaixo do limite da semana, ou no limite com crédito e reposição disponível no período, entra. A exceção não vale para a fila: quem é barrado no marcar é barrado na fila. Entrar não gasta crédito. O crédito só é gasto na promoção, pela mesma regra do marcar (o da academia primeiro), e a situação é conferida de novo nessa hora.
 18. **A fila fecha para entrada quando fecha para promoção** (`filaFechaMin` antes do início): "A fila desta aula fechou às 18:30.".
 19. **A exceção vai para a linha do tempo com o tipo `agenda_fixo`** (`AGENDA_FIXO_TYPE`), o mesmo de pôr e tirar fixo: o rótulo "Agenda" e a saída do "Já interagido hoje", do primeiro contato e do último registro já valem para ele. O texto: "Aula com exceção: quinta, 10/12 às 18:00, Funcional. Motivo: aluna vai viajar na semana que vem.". O nome da constante fica, e um comentário diz que ela cobre a Agenda inteira.
 20. **A regra das aulas cobra a exceção por uma lista no topo do documento** (`excecoes`, os `leadId` que entraram com exceção). A regra não lê os itens de `reservas`, então não tem como conferir a `excecao` dentro de cada reserva. Ela confere que `excecoes` só muda com `agenda.excecao`. A `excecao` da reserva (`{ porUid, motivo }`) fica para a tela.
@@ -59,7 +59,7 @@ As decisões 1 a 10 vieram prontas do Johnny e não se reabrem. As outras são d
 | `src/lib/agenda/semana.js` | `aulasDaSemana` com `foraDe`, `ocupadasDe` sem quem está fora, a aula cancelada sem conciliação |
 | `src/lib/agenda/reposicao.js` (novo) | `contaNaSemana`, `creditoNascido`, `saldoDeReposicao`, `textoDoSaldo`, `textoAntesDepois`, `textoDoCredito` |
 | `src/lib/agenda/periodo.js` (novo) | `textoDoPeriodo` e `nomeDoPeriodo`, usados pelo `reposicao.js` e pelo `aluno.js` |
-| `src/lib/agenda/fila.js` (novo) | `filaFechaEm`, `filaAberta`, `situacaoParaFila`, `filaComSituacao`, `quemSobe` |
+| `src/lib/agenda/fila.js` (novo) | `filaFechaEm`, `filaAberta`, `cabeNaAula`, `situacaoParaFila`, `filaComSituacao`, `quemSobe` (assíncrona, com o `lerSaldo` recebido) |
 | `src/lib/agenda/chavesDaAgenda.js` | `excecoes` em `CHAVES_AULA` |
 | `src/lib/agenda/agendaWrites.js` | `abrirVaga`, `marcarAluno` e `cancelarReserva` ampliados, `porFixo` com `semContrato`, e `entrarNaFila`, `sairDaFila`, `cancelarAulasDaAcademia`, `cancelarAulasDoContrato` |
 | `src/lib/agenda/aulasGravadas.js` | `aulasDoAluno` |
@@ -385,21 +385,33 @@ Contrato:
 
 - `filaFechaEm({ aula, prazos })`: o instante do início menos `filaFechaMin` (o padrão de `PRAZOS_PADRAO`, 30), ou null.
 - `filaAberta({ aula, prazos, agora })`: `agora` antes de `filaFechaEm`.
-- `situacaoParaFila({ aula, aluno, contratos, planos, aulas, modalities, agora })`, nesta ordem:
+- `cabeNaAula({ aula, aluno, contratos, planos, aulas, modalities, saldo })` (interna, exportada para os testes): o `situacaoParaMarcar` com a aula vista como se tivesse vaga (`{ ...aula, ocupadas: 0 }`) e o `saldo`, com `podeExcecao: false` sempre, porque a fila não tem exceção (decisão 17). É a mesma conta do marcar, menos a vaga: abaixo do limite volta `pode: true` com a origem `checkin`; no limite com crédito, `motivo: 'reposicao'` com o `creditoUsado`; no limite com `saldo` ainda `undefined`, `limite` (a conferir); sem crédito, `sem-credito` ou `reposicoes-usadas`; e os motivos de contrato como vêm.
+- `situacaoParaFila({ aula, aluno, contratos, planos, aulas, modalities, agora, saldo })`, nesta ordem:
   - já está na fila: `{ pode: false, motivo: 'na-fila', texto: 'Já está na fila' }`;
-  - roda o `situacaoParaMarcar` sem saldo. `pode: true` quer dizer que há vaga: `{ pode: false, motivo: 'tem-vaga', texto: 'A aula tem vaga. Marque direto.' }`. Motivo diferente de `lotada` devolve a situação como veio (limite, contrato, já marcado), porque na fila só entra quem cabe no limite (decisão 17);
+  - o `situacaoParaMarcar` com a aula de verdade dá `pode: true`: há vaga, `{ pode: false, motivo: 'tem-vaga', texto: 'A aula tem vaga. Marque direto.' }`;
+  - o `cabeNaAula` não pode: devolve a situação dele (o `limite` a conferir, o sem crédito, o contrato, o já marcado), sem exceção;
   - fila fechada: `{ pode: false, motivo: 'fila-fechada', texto: 'A fila desta aula fechou às 18:30.' }`;
-  - senão `{ pode: true, texto: '1 de 3 nesta semana', contrato }`.
-- `filaComSituacao({ aula, contratos, planos, aulas, modalities })`: cada entrada da fila, na ordem gravada, com `{ ...entrada, cabe, texto, contractId }`. `cabe` sai do `situacaoParaMarcar` com a aula vista como se tivesse vaga (`{ ...aula, ocupadas: 0 }`). O texto do que não cabe é o do mockup: "Está em 3 de 3 e é pulado se a vaga abrir".
-- `quemSobe({ aula, contratos, planos, aulas, modalities, sai })`: as entradas que cabem, sem o `leadId` de quem está cancelando, como `[{ leadId, contractId }]`. É isso que a tela manda para a transação.
+  - senão `{ pode: true, contrato, comoReposicao }`, com o texto "1 de 3 nesta semana" ou, no limite com crédito, "Entra na fila como reposição. O crédito só é gasto se a vaga abrir.".
+- `filaComSituacao({ aula, contratos, planos, aulas, modalities })`: cada entrada da fila, na ordem gravada, com `{ ...entrada, cabe, texto, contractId }`, sem saldo e sem leitura. Abaixo do limite, `cabe: true` e "1 de 3 nesta semana". No limite, `cabe: null` (a conferir na hora) e "Está em 3 de 3. Entra como reposição se tiver crédito quando a vaga abrir.". Contrato que deixou de valer, `cabe: false` com o motivo dele e ", é pulado se a vaga abrir".
+- `quemSobe({ aula, contratos, planos, aulas, modalities, sai, lerSaldo })`, assíncrona: anda a fila na ordem gravada, sem o `leadId` de quem está cancelando, e para no primeiro que cabe. Quem está abaixo do limite cabe sem leitura. Quem está no limite custa um `await lerSaldo(leadId)` (a tela passa uma função que lê `aulasDoAluno` e devolve o `saldoDeReposicao` da aula; a falha da leitura conta como sem crédito, porque é melhor pular do que gastar crédito que não existe) e cabe só com `saldo.proximo`. Quem não cabe é pulado. Devolve `[]` ou `[{ leadId, contractId, origem, creditoUsado }]`, com `origem` `'checkin'` ou `'reposicao'` e o `creditoUsado` do saldo (o da academia primeiro, pelo `proximo`). É isso que a tela manda para a transação como `promover`. O `fila.js` continua puro: o `lerSaldo` é recebido, não importado.
+
+**Custo de leitura da promoção.** Só no cancelamento de uma reserva com a fila aberta e não vazia: uma consulta `aulasDoAluno` por aluno da fila que está no limite da semana, na ordem, até o primeiro que cabe. No pior caso, a fila inteira no limite e sem crédito, são 50 consultas (o limite da fila); no caso comum, 0 (o primeiro está abaixo do limite) ou 1. Cada consulta traz as aulas que o aluno já tocou, como na gaveta. As aulas da semana, de onde sai o limite, a tela já tem em memória. A gaveta aberta não lê saldo de ninguém da fila.
 
 Casos de teste:
-- aula lotada, aluno em 1 de 3: pode entrar;
+- aula lotada, aluno em 1 de 3: pode entrar, sem `comoReposicao`;
+- aula lotada, aluno em 3 de 3 com saldo com crédito: pode entrar, `comoReposicao: true` e o texto da reposição;
+- aula lotada, aluno em 3 de 3 com saldo sem crédito: `sem-credito`, `podeExcecao: false`;
+- aula lotada, aluno em 3 de 3 com reposições do período usadas: `reposicoes-usadas`, `podeExcecao: false`;
+- aula lotada, aluno em 3 de 3 e `saldo` `undefined`: `limite`, sem decidir;
 - aula com vaga: `tem-vaga`;
-- aluno em 3 de 3: volta o `limite` do `situacaoParaMarcar`;
+- contrato trancado: o motivo do contrato;
 - 29 minutos antes do início com `filaFechaMin` 30: `fila-fechada`, com a hora certa em Brasília;
-- `filaComSituacao` marca `cabe: false` para quem está no limite e mantém a ordem;
-- `quemSobe` não devolve quem está cancelando nem quem não cabe.
+- `filaComSituacao` mantém a ordem, marca `cabe: true` abaixo do limite, `cabe: null` no limite e `cabe: false` sem contrato;
+- `quemSobe` com a fila [Bia em 3 de 3 com crédito da academia, Caio em 1 de 3]: devolve a Bia como `reposicao` com `creditoUsado: 'academia'` e chama o `lerSaldo` uma vez;
+- `quemSobe` com a fila [Bia em 3 de 3 sem crédito, Caio em 1 de 3]: pula a Bia e devolve o Caio como `checkin`;
+- `quemSobe` com a fila [Caio em 1 de 3, Bia em 3 de 3]: devolve o Caio sem chamar o `lerSaldo`;
+- `quemSobe` com o `lerSaldo` que falha para a Bia: pula a Bia;
+- `quemSobe` não devolve quem está cancelando nem quem está sem contrato, e devolve `[]` com ninguém que caiba.
 
 - [ ] Escrever os testes, ver falhar, implementar, ver passar. Commit: `feat: fila de espera da Agenda (contas)`.
 
@@ -476,7 +488,7 @@ function abrirVaga(reservas, vagas, fora, agora, appUser) {
   - `excecao` (`{ motivo }`, de 1 a 200 caracteres depois do `trim`; vazio recusa `MOTIVO_VAZIO`) grava na reserva `excecao: { porUid, motivo }`, soma o `leadId` em `excecoes`, lê o lead na transação (`LEAD_SUMIU` se não existe) e grava a interação "Aula com exceção: quinta, 10/12 às 18:00, Funcional. Motivo: ...." (decisão 19);
   - quem estava na fila desta aula sai dela;
   - a reativação da fixa cancelada do PR 2 continua igual (o `semCancelamento` agora limpa também `canceladaComo`).
-- **`cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, agora, promover = [], fora = {} })`**: depois de cancelar, se `filaAberta({ aula: lido.doc0, prazos: grade?.prazos, agora })`, procura na fila gravada a primeira entrada cujo `leadId` está em `promover` e que não está marcada, abre a vaga com `abrirVaga` e põe a entrada como reserva `{ leadId, nome, contractId, origem: 'checkin', status: 'marcada', marcadaEm, porUid, daFila: true }`, tirando-a da fila. Sem ninguém em `promover`, ninguém sobe, e a fila fica como está (decisão 7). A trava `ACIMA_DAS_VAGAS` do PR 2 fica.
+- **`cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, agora, promover = [], fora = {} })`**: depois de cancelar, se `filaAberta({ aula: lido.doc0, prazos: grade?.prazos, agora })`, procura na fila gravada a primeira entrada cujo `leadId` está em `promover` (`[{ leadId, contractId, origem, creditoUsado }]`, do `quemSobe`) e que não está marcada, abre a vaga com `abrirVaga` e põe a entrada como reserva `{ leadId, nome, contractId, origem, status: 'marcada', marcadaEm, porUid, daFila: true }`, mais `creditoUsado` quando `origem` é `'reposicao'`, tirando-a da fila. A origem é a que a tela decidiu antes da transação; a transação não refaz a conta do limite nem do saldo (limite conhecido). Sem ninguém em `promover`, ou com a entrada de `promover` que já saiu da fila, ninguém sobe, e a fila fica como está (decisão 7). A trava `ACIMA_DAS_VAGAS` do PR 2 fica.
 - **`entrarNaFila({ db, appUser, aula, grade, aluno, agora, fora = {} })`**: `JA_MARCADO` se ele já está na aula, `JA_NA_FILA` se já está na fila, `TEM_VAGA` se `abrirVaga` acharia vaga (aí a tela marca direto), `FILA_CHEIA` com 50 na fila (o limite da regra). Grava `{ leadId, nome, entrouEm, porUid }` no fim da fila.
 - **`sairDaFila({ db, appUser, aula, grade, leadId })`**: `NAO_NA_FILA` se ele não está lá.
 - **`cancelarAulasDaAcademia({ db, appUser, aulas, grades, motivo, agora, foraPorAula = {} })`**: `aulas` são as aulas da tela (uma, ou as de um dia). Recusa `MOTIVO_VAZIO`. Numa transação só (decisão 22): lê todas; pula a que já não está aberta ou já começou; em cada uma, a reserva `marcada` de quem está fora vira `liberada(r, fora)`, a dos outros vira `{ ...liberada(r, 'academia'), creditoDaAcademia: true }`, a fila fica vazia, `status: 'cancelada'`, `canceladaPor: { uid, nome }` e `canceladaMotivo: motivo.trim()`. Devolve `{ aulas, alunos }` (quantas aulas e quantos alunos ganharam crédito).
@@ -492,15 +504,17 @@ Casos de teste, no Firestore falso do `agendaWrites.test.js`:
 - **reposição**: grava `origem: 'reposicao'` e `creditoUsado`;
 - **exceção**: grava `excecao` na reserva, o `leadId` em `excecoes` e a interação `agenda_fixo` com o motivo; motivo em branco recusa `MOTIVO_VAZIO` sem gravar; lead apagado recusa `LEAD_SUMIU`;
 - **exceção em aula lotada**: recusa `LOTADA`;
-- **promoção da fila**: aula 2 de 2 com Bia e Caio na fila, Bia em `promover`; cancelar a Ana põe a Bia na aula com `daFila: true`, tira a Bia da fila e deixa o Caio;
-- **fila que pula**: só o Caio em `promover`; a Bia fica na fila e o Caio sobe;
+- **promoção da fila**: aula 2 de 2 com Bia e Caio na fila, Bia em `promover` como `checkin`; cancelar a Ana põe a Bia na aula com `origem: 'checkin'` e `daFila: true`, sem `creditoUsado`, tira a Bia da fila e deixa o Caio;
+- **promoção como reposição**: a mesma aula, Bia em `promover` com `origem: 'reposicao'` e `creditoUsado: 'academia'`; a reserva dela grava os dois e `daFila: true`;
+- **fila que pula** (a Bia no limite e sem crédito, que o `quemSobe` deixou de fora): só o Caio em `promover`; a Bia fica na fila, na mesma posição, e o Caio sobe;
+- **quem saiu da fila**: a Bia em `promover`, mas fora da fila gravada (saiu entre a leitura e a gravação); ninguém sobe e a vaga fica aberta;
 - **fila fechada**: o mesmo cancelamento 20 minutos antes do início (`filaFechaMin` 30) não promove ninguém;
 - **entrar e sair da fila**: `JA_NA_FILA`, `TEM_VAGA`, `NAO_NA_FILA`;
 - **cancelar a aula**: a aula fica `cancelada` com `canceladaPor` e `canceladaMotivo`, os marcados com `creditoDaAcademia: true`, o fora sem crédito, a fila vazia, `ocupadas` 0; cancelar de novo pula a aula; marcar nela recusa `AULA_FECHADA`;
 - **cancelar o dia**: três aulas de sexta numa transação, uma que já começou fica como estava; devolve `{ aulas: 2, alunos: N }`;
 - **contrato cancelado**: aluno com reservas em 12/12 e 19/12, `aPartirDe` 15/12: só a de 19/12 é liberada com `canceladaComo: 'contrato'`; com outro contrato valendo para a modalidade, nada muda;
 - **fixo sem contrato**: horário de 2 vagas com 2 vigentes, um sem contrato; `porFixo` de um aluno novo grava o sem contrato com `ate` e a interação dele, e o novo como vigente; sem ninguém em `semContrato`, recusa `SEM_VAGA_DE_FIXO`;
-- **saldo depois das gravações**: o `saldoDeReposicao` sobre o `store` depois de um cancelamento no prazo dá 1 crédito, e depois de marcar a reposição dá 0.
+- **saldo depois das gravações**: o `saldoDeReposicao` sobre o `store` depois de um cancelamento no prazo dá 1 crédito, e depois de marcar a reposição dá 0; o mesmo depois de a Bia subir da fila como reposição.
 
 - [ ] Escrever os testes, ver falhar, implementar, ver passar. Rodar `npx vitest run src/lib/__tests__/agendaWrites.test.js`. Commit: `feat: gravação da reposição, da fila, da exceção e do cancelamento na Agenda`.
 
@@ -515,10 +529,10 @@ Casos de teste, no Firestore falso do `agendaWrites.test.js`:
   - **sem crédito e sem a permissão**: o motivo e "A exceção é de quem tem a permissão.", sem botão (decisão 6);
   - **trancado ou sem contrato**: o motivo do contrato ("Contrato trancado", "Contrato vencido em 28/11"), sem exceção.
 - [ ] **Fila.** Com a aula lotada:
-  - a seção "Fila de espera" (do `filaComSituacao`), na ordem, com "Entrou em 03/12 às 09:14 · 1 de 3 nesta semana", a linha apagada de quem não cabe ("Está em 3 de 3 e é pulado se a vaga abrir") e "Tirar da fila" (`sairDaFila`) para quem tem `agenda.marcar`;
-  - a frase "Se uma vaga abrir até as 18:30, o primeiro da fila entra sozinho." (o `filaFechaEm`), ou "A fila fechou às 18:30. A vaga que abrir fica para quem marcar." depois disso;
-  - o rodapé "Aula lotada. 3 na fila." com o "Pôr na fila", que abre a busca de aluno com o `situacaoParaFila` em cada linha e a frase "Entrar na fila pede o mesmo que marcar, menos a vaga. Estar na fila não conta nas aulas da semana.";
-  - o Cancelar de cada reserva passa `promover` (o `quemSobe` com as aulas da semana) e `fora`. Depois de gravar, se alguém subiu, a gaveta diz "Bia saiu da fila e entrou na aula.".
+  - a seção "Fila de espera" (do `filaComSituacao`), na ordem, com "Entrou em 03/12 às 09:14 · 1 de 3 nesta semana", a linha de quem está no limite ("Está em 3 de 3. Entra como reposição se tiver crédito quando a vaga abrir."), a linha apagada de quem não cabe (sem contrato) e "Tirar da fila" (`sairDaFila`) para quem tem `agenda.marcar`;
+  - a frase "Se uma vaga abrir até as 18:30, o primeiro da fila que ainda couber entra sozinho." (o `filaFechaEm`), ou "A fila fechou às 18:30. A vaga que abrir fica para quem marcar." depois disso;
+  - o rodapé "Aula lotada. 3 na fila." com o "Pôr na fila", que abre a busca de aluno com o `situacaoParaFila` em cada linha e a frase "Entrar na fila pede o mesmo que marcar, menos a vaga. Estar na fila não conta nas aulas da semana.". Escolhido um aluno com `motivo: 'limite'`, a gaveta lê `aulasDoAluno` como no Marcar ("Conferindo os créditos…") e chama o `situacaoParaFila` com o saldo: com crédito, "Entra na fila como reposição. O crédito só é gasto se a vaga abrir." e o botão "Pôr na fila"; sem crédito, o motivo do `sem-credito` ou do `reposicoes-usadas`, sem botão e sem exceção, para qualquer perfil;
+  - o Cancelar de cada reserva, com a fila aberta e não vazia, mostra "Conferindo a fila…", roda o `quemSobe` com as aulas da semana e o `lerSaldo` (que lê `aulasDoAluno` e monta o `saldoDeReposicao` da aula) e passa o resultado em `promover`, junto com `fora`. Depois de gravar, se alguém subiu, a gaveta diz "Bia saiu da fila e entrou na aula." ou, como reposição, "Bia saiu da fila e entrou na aula como reposição.".
 - [ ] **Não ocupam vaga.** As reservas com `fora` saem de Marcados e vão para a seção "Não ocupam vaga": "Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno." e "Horário fixo sem contrato desde 28/11. Sai do horário quando outro aluno ocupar a vaga ou a equipe tirar.". O Marcar e a exceção passam `fora` (o mapa das reservas da aula).
 - [ ] **Horário fixo**: o `situacaoParaFixo` recebe o `foraDe`, e o `porFixo` recebe `semContrato` (os vigentes do horário com `foraDe(leadId, modalidadeId, desde) === 'sem-contrato'`), para o fixo sem contrato não segurar a vaga (decisão 8). A aba Aulas faz o mesmo (Tarefa 11).
 - [ ] **Chips de origem em Marcados**: Fixo, Avulso, Reposição ("4ª aula da semana, com o crédito de 24/11") e Exceção.
@@ -529,8 +543,9 @@ Casos de teste, no Firestore falso do `agendaWrites.test.js`:
   - o gestor vê "Marcar com exceção" para o aluno sem crédito, e o motivo vazio não grava; o consultor vê "A exceção é de quem tem a permissão." e nenhum botão;
   - um consultor com perfil salvo que tem `agenda.excecao` vê o botão;
   - o aluno com crédito grava `marcarAluno` com `origem: 'reposicao'`, e a linha "Créditos 2 → 1 · ..." aparece;
-  - na aula lotada, o "Pôr na fila" grava `entrarNaFila`; o aluno no limite aparece sem o botão;
-  - o Cancelar de uma reserva manda `promover` só com quem cabe;
+  - na aula lotada, o "Pôr na fila" grava `entrarNaFila` para o aluno abaixo do limite;
+  - o aluno no limite com crédito mostra "Entra na fila como reposição" e grava `entrarNaFila`; o aluno no limite sem crédito aparece sem o botão, também para o gestor;
+  - o Cancelar de uma reserva manda em `promover` o primeiro da fila que cabe: com a Bia no limite e com crédito na frente, a Bia como `reposicao`; com a Bia sem crédito, o Caio como `checkin`;
   - o trancado aparece em "Não ocupam vaga", e a ocupação do bloco conta sem ele;
   - "Cancelar esta aula" só aparece com `agenda.cancelarAula`, mostra os números da confirmação e grava com o motivo;
   - a aula cancelada mostra o motivo e não tem Marcar.
@@ -555,7 +570,7 @@ Casos de teste, no Firestore falso do `agendaWrites.test.js`:
 - [ ] **Trancado**: o fixo da modalidade trancada ganha o selo "Trancado", e "Esta semana" mostra "Trancado" no lugar de "1 de 2". Sai do `foraDaAgenda` de hoje.
 - [ ] **Próximas aulas**: a aula cancelada pela academia aparece com "Cancelada pela academia".
 - [ ] **Histórico** (`estadoDoHistorico`): `canceladaComo` `'academia'` dá "Cancelada pela academia"; `'trancado'`, "Contrato trancado"; `'sem-contrato'` e `'contrato'`, "Sem contrato". A reserva de reposição ganha o chip "Reposição" e a de exceção, "Exceção". O "Cancelada no prazo" só aparece com `canceladaNoPrazo === true` (antes, qualquer valor que não fosse `false`).
-- [ ] O Cancelar da aba passa `promover` e `fora`, como a gaveta, e o Pôr horário fixo passa `foraDe` ao `situacaoParaFixo` e `semContrato` ao `porFixo`.
+- [ ] O Cancelar da aba passa `promover` (o mesmo `quemSobe` com o `lerSaldo`, sobre as aulas da semana da aula cancelada) e `fora`, como a gaveta, e o Pôr horário fixo passa `foraDe` ao `situacaoParaFixo` e `semContrato` ao `porFixo`.
 - [ ] **Ocupação**: `App.jsx` passa `contratos`, `planos` e `contratosProntos` à `OcupacaoView`, que monta o `foraDe` como a Agenda. A aula cancelada já sai da conta (`ocupacaoDaSemana` filtra `status !== 'cancelada'` desde o PR 2); o trancado deixa de contar como vaga tomada.
 - [ ] Testes: o saldo e um crédito perdido com a explicação; o selo Trancado; "Cancelada pela academia" nas próximas e no histórico; a Ocupação sem o trancado.
 - [ ] Commit: `feat: reposição e trancamento na aba Aulas e na Ocupação`.
@@ -604,7 +619,7 @@ Casos de teste (jsdom, com `commitContractPatch`, `aulasDoAluno` e `cancelarAula
 
 **Arquivos:** `CLAUDE.md`.
 
-- [ ] A seção "Agendas" ganha "### PR 3: reposição, fila, aula cancelada e exceção", com: o saldo calculado na leitura (onde mora, a conta por semana e o custo); o crédito da academia primeiro; a fila só para quem cabe e a promoção na gravação do cancelamento; quem está fora e a liberação só quando precisa; o `valeNoDia` pelas datas de cancelamento e trancamento; as duas permissões e o que a regra confere e não confere; a cascata do contrato e o aviso quando ela falha; a exceção com o tipo `agenda_fixo`; e os limites conhecidos (abaixo).
+- [ ] A seção "Agendas" ganha "### PR 3: reposição, fila, aula cancelada e exceção", com: o saldo calculado na leitura (onde mora, a conta por semana e o custo); o crédito da academia primeiro; a fila com as mesmas condições do marcar, menos a vaga e sem exceção, e a promoção na gravação do cancelamento, como aula comum ou como reposição, com o custo de leitura dela; quem está fora e a liberação só quando precisa; o `valeNoDia` pelas datas de cancelamento e trancamento; as duas permissões e o que a regra confere e não confere; a cascata do contrato e o aviso quando ela falha; a exceção com o tipo `agenda_fixo`; e os limites conhecidos (abaixo).
 - [ ] A tabela de sistemas do `CLAUDE.md` da raiz da STRONIX-FIRMA e a tabela "Últimas Atualizações" ganham a linha do PR 3 no merge, como nos PRs 1 e 2 (isso é do coordenador, porque a pasta não é repositório git).
 - [ ] Rodar a base inteira: `npm run lint && npm test && npm run verificar:sentry && npm run build`.
 - [ ] Commit: `docs: PR 3 das Agendas no CLAUDE.md`.
@@ -622,7 +637,9 @@ Casos de teste (jsdom, com `commitContractPatch`, `aulasDoAluno` e `cancelarAula
 - **Desfazer a aula ou o dia cancelado pela academia** não existe (decisão 5). A regra recusa a aula cancelada voltar a aberta.
 - **O trancado que reativa** perde a aula em que a vaga dele já foi dada a outro aluno. Nas outras, ele continua marcado.
 - **A regra não lê os itens das listas**: a `excecao` e o `creditoDaAcademia` de cada reserva, a `canceladaComo`, o limite da semana e o saldo são garantidos pela tela e pela transação. A regra só cobra a lista `excecoes`, o status e a fila.
-- **O limite da semana, o saldo e quem sobe da fila** são calculados antes da transação, com o que a tela leu (como o limite do PR 2). Duas marcações do mesmo aluno no mesmo segundo podem gastar o mesmo crédito.
+- **O limite da semana, o saldo e quem sobe da fila** são calculados antes da transação, com o que a tela leu (como o limite do PR 2), porque a transação do navegador não faz consulta. Duas gravações no mesmo segundo podem passar: o mesmo crédito gasto duas vezes, ou um aluno da fila subindo acima do limite porque marcou outra aula entre a leitura e a gravação.
+- **A promoção avalia a fila só até o primeiro que cabe.** Se ele sair da fila entre a leitura e a gravação, ninguém sobe e a vaga fica aberta para quem marcar.
+- **A promoção custa leitura**: uma consulta `aulasDoAluno` por aluno da fila no limite da semana, até o primeiro que cabe, no máximo 50 por cancelamento (Tarefa 5).
 - **O crédito que não ficou depois de usado** (o aluno usa o crédito e depois marca outra aula na semana em que ele nasceu) deixa o saldo em zero, sem ficar negativo.
 - **As semanas antigas são montadas com a grade de hoje**: um horário fixo de uma grade que mudou de dia pode contar diferente na conta do crédito daquela semana.
 - **A consulta do saldo cresce com o histórico do aluno**, sem filtro de data (só as aulas que alguém tocou).
