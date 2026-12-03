@@ -29,13 +29,33 @@ function regraDoContrato(c, planos, modalidadeId) {
 
 // Vale do dia do início ao dia do fim, inclusive, em Brasília, seja qual for a
 // hora gravada. Pelo instante da aula, o último dia do contrato dava vencido e o
-// contrato que começa à tarde não servia na aula da manhã do mesmo dia.
+// contrato que começa à tarde não servia na aula da manhã do mesmo dia. O
+// cancelado vale até o dia do cancelamento (o aviso prévio da recorrência é aula
+// de verdade), e o trancado até a véspera do trancamento. Sem a data, nenhum dos
+// dois vale.
 function valeNoDia(c, dia) {
-  if (!dia || c?.status === CONTRACT_STATUS.CANCELADO || c?.status === CONTRACT_STATUS.TRANCADO) return false;
+  if (!dia) return false;
   const fim = diaEmBrasilia(c?.endsAt);
   const ini = diaEmBrasilia(c?.startsAt);
-  return Boolean(fim) && dia <= fim && (!ini || ini <= dia);
+  if (!fim || dia > fim || (ini && dia < ini)) return false;
+  if (c?.status === CONTRACT_STATUS.CANCELADO) {
+    const ate = diaEmBrasilia(c.cancelledAt);
+    return Boolean(ate) && dia <= ate;
+  }
+  if (c?.status === CONTRACT_STATUS.TRANCADO) {
+    const desde = diaEmBrasilia(c.pausedAt);
+    return Boolean(desde) && dia < desde;
+  }
+  return true;
 }
+
+// O trancamento não tem fim marcado: do dia do trancamento em diante, até
+// reativar. O fim do contrato não conta, porque anda na reativação.
+const trancadoNoDia = (c, dia) => {
+  if (c?.status !== CONTRACT_STATUS.TRANCADO) return false;
+  const desde = diaEmBrasilia(c.pausedAt);
+  return !desde || desde <= dia;
+};
 
 const venceuAntes = (c, dia) => {
   if (c?.status === CONTRACT_STATUS.CANCELADO || c?.status === CONTRACT_STATUS.TRANCADO) return false;
@@ -60,12 +80,15 @@ export function contratoDoDia({ contratos, planos, leadId, modalidadeId, instant
 
 // Por que o aluno não tem contrato para a modalidade no dia, ou o contrato.
 // O vencido que tinha a modalidade vem antes do "não tem": com o Flow valendo e
-// o Move vencido, a aula de funcional pede renovar o Move. O cancelado e o
-// trancado ficam na frase geral.
+// o Move vencido, a aula de funcional pede renovar o Move. O trancado no dia
+// vem antes do vencido; o cancelado fica na frase geral.
 function contratoOuMotivo({ contratos, planos, leadId, modalidadeId, dia, modalities }) {
   const achado = contratoDoDia({ contratos, planos, leadId, modalidadeId, dia });
   if (achado) return achado;
   const doAluno = lista(contratos).filter((c) => c?.leadId === leadId);
+  if (doAluno.some((c) => trancadoNoDia(c, dia) && regraDoContrato(c, planos, modalidadeId))) {
+    return { motivo: 'trancado', texto: 'Contrato trancado' };
+  }
   const vencido = doAluno
     .filter((c) => venceuAntes(c, dia) && regraDoContrato(c, planos, modalidadeId))
     .sort((a, b) => fimMs(b) - fimMs(a))[0];
@@ -75,6 +98,35 @@ function contratoOuMotivo({ contratos, planos, leadId, modalidadeId, dia, modali
     return { motivo: 'sem-modalidade', texto: nome ? `O contrato não tem ${nome}` : 'O contrato não tem esta modalidade' };
   }
   return { motivo: 'sem-contrato', texto: `Sem contrato valendo em ${ddmm(dia)}` };
+}
+
+// A situação do aluno na modalidade no dia: 'vale', 'trancado' (um contrato
+// trancado no dia tem a modalidade) ou 'sem-contrato'.
+export function situacaoNoDia({ contratos, planos, leadId, modalidadeId, dia } = {}) {
+  if (contratoDoDia({ contratos, planos, leadId, modalidadeId, dia })) return 'vale';
+  const trancado = lista(contratos).some((c) => c?.leadId === leadId && trancadoNoDia(c, dia) && regraDoContrato(c, planos, modalidadeId));
+  return trancado ? 'trancado' : 'sem-contrato';
+}
+
+// `foraDe(leadId, modalidadeId, dia)`: null para quem vale e 'trancado' ou
+// 'sem-contrato' para quem não ocupa vaga. Guarda cada resposta, porque a
+// semana pergunta a mesma coisa várias vezes.
+export function foraDaAgenda({ contratos, planos } = {}) {
+  const porLead = new Map();
+  for (const c of lista(contratos)) {
+    if (!c?.leadId) continue;
+    if (!porLead.has(c.leadId)) porLead.set(c.leadId, []);
+    porLead.get(c.leadId).push(c);
+  }
+  const memo = new Map();
+  return (leadId, modalidadeId, dia) => {
+    const k = `${leadId}|${modalidadeId}|${dia}`;
+    if (!memo.has(k)) {
+      const s = situacaoNoDia({ contratos: porLead.get(leadId) ?? [], planos, leadId, modalidadeId, dia });
+      memo.set(k, s === 'vale' ? null : s);
+    }
+    return memo.get(k);
+  };
 }
 
 // Quantas aulas da semana contam para o aluno na modalidade (decisão 8). A

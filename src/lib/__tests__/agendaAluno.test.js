@@ -11,7 +11,7 @@ const fusoDaMaquina = vi.hoisted(() => {
 });
 
 import {
-  contratoDoDia, usoNaSemana, situacaoParaMarcar, avisoDePrazo,
+  contratoDoDia, usoNaSemana, situacaoParaMarcar, avisoDePrazo, situacaoNoDia, foraDaAgenda,
   fixosDoAluno, vagasDeFixo, situacaoParaFixo, proximasAulasDoAluno, contratosDaAgenda, proximoDiaDoHorario,
 } from '../agenda/aluno.js';
 import { instanteDaAula } from '../agenda/semana.js';
@@ -418,5 +418,48 @@ describe('revisão final do PR 2', () => {
     expect(vagasDeFixo({ horario: g.horarios[0], fixosDoc: doc })).toBe(1);
     expect(situacaoParaFixo({ aluno: { leadId: 'a1' }, grade: g, horario: g.horarios[0], fixos: [doc], grades: [g], contratos: [contrato()], planos, desde: '2026-12-10', modalities: MODS }))
       .toMatchObject({ pode: true });
+  });
+});
+
+describe('o contrato pela data do cancelamento e do trancamento (PR 3, decisão 16)', () => {
+  const doDia = (contratos, dia, modalidadeId = 'func') =>
+    contratoDoDia({ contratos, planos, leadId: 'a1', modalidadeId, dia });
+
+  it('cancelado em 10/12 vale em 10/12 e não vale em 11/12', () => {
+    const c = contrato({ status: 'cancelado', cancelledAt: br('2026-12-10', '15:00') });
+    expect(doDia([c], '2026-12-10')?.contrato.id).toBe('c1');
+    expect(doDia([c], '2026-12-11')).toBeNull();
+  });
+
+  it('trancado em 10/12 vale em 09/12 e não vale em 10/12 nem em 20/12', () => {
+    const c = contrato({ status: 'trancado', pausedAt: br('2026-12-10', '09:00'), endsAt: br('2026-12-15') });
+    expect(doDia([c], '2026-12-09')?.contrato.id).toBe('c1');
+    expect(doDia([c], '2026-12-10')).toBeNull();
+    expect(doDia([c], '2026-12-20')).toBeNull();
+  });
+
+  it('situacaoParaMarcar com contrato trancado diz "Contrato trancado"', () => {
+    const s = situacaoParaMarcar({
+      aula: aula(), aluno: { leadId: 'a1' }, planos, aulas: [], modalities: MODS,
+      contratos: [contrato({ status: 'trancado', pausedAt: br('2026-12-01') })],
+    });
+    expect(s).toMatchObject({ pode: false, motivo: 'trancado', texto: 'Contrato trancado' });
+  });
+
+  it('situacaoNoDia: vale, trancado ou sem-contrato', () => {
+    const base = { planos, leadId: 'a1', dia: '2026-12-10' };
+    expect(situacaoNoDia({ ...base, contratos: [contrato()], modalidadeId: 'func' })).toBe('vale');
+    expect(situacaoNoDia({ ...base, contratos: [contrato({ status: 'trancado', pausedAt: br('2026-12-01') })], modalidadeId: 'func' })).toBe('trancado');
+    expect(situacaoNoDia({ ...base, contratos: [], modalidadeId: 'func' })).toBe('sem-contrato');
+  });
+
+  it('foraDe: Flow ativo e Move trancado; aluno sem contrato', () => {
+    const foraDe = foraDaAgenda({
+      contratos: [flow(), contrato({ status: 'trancado', pausedAt: br('2026-12-01') })],
+      planos,
+    });
+    expect(foraDe('a1', 'pil', '2026-12-10')).toBeNull();
+    expect(foraDe('a1', 'func', '2026-12-10')).toBe('trancado');
+    expect(foraDe('a2', 'func', '2026-12-10')).toBe('sem-contrato');
   });
 });
