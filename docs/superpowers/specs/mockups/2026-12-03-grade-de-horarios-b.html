@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grade de horários, mockup B: quadro da semana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Grade de horários, direção B: quadro da semana (03/12/2026). Lista em cartões
+   com a semana em miniatura, editor com o quadro de segunda a domingo e o bloco
+   Agenda da gaveta do contrato. Nomes e números inventados. Nada daqui vai para
+   o app. Abre direto numa vista com ?v=lista|vazio|editor|contrato e ?tema=escuro. */
+:root{--barh:96px;
+--page:#F5F7FB;--surf:#fff;--solid:#fff;--side:#fff;--top:#fff;--pop:#fff;--inp:#fff;--inpb:#cbd5e1;--soft:#F8FAFD;--segon:#fff;
+--ink:#0E1A40;--ink2:#334155;--muted:#64748b;--faint:#94a3b8;--line:#e2e8f0;--rule:#eef2f7;--fill:#eef0f5;
+--blue:#2B59FF;--blue50:#EAF0FF;--blue200:#B8CCFF;--blue700:#1C3FC4;--ring:#2B59FF;--orange:#FF6A2B;--wordb:#2B59FF;
+--danger:#BE123C;--warn:#B45309;--ok:#047857;
+--cell:#5A7FFF;--cellhi:#1C3FC4;--celloff:#e9edf5;--blk:#EAF0FF;--blkt:#1C3FC4;--blkhi:#B8CCFF;--blkhit:#1A3AA0;
+--scrim:rgba(14,26,64,.28);--shadow:0 20px 50px rgba(14,26,64,.16)}
+html[data-theme=dark]{
+--page:#0a0a0a;--surf:rgba(255,255,255,.03);--solid:#080D22;--side:#0E1A40;--top:#141414;--pop:#122142;--inp:rgba(255,255,255,.04);--inpb:rgba(255,255,255,.18);--soft:rgba(255,255,255,.03);--segon:rgba(255,255,255,.14);
+--ink:#EAEEF9;--ink2:#C3CADE;--muted:#8A93B0;--faint:#5d6788;--line:rgba(255,255,255,.1);--rule:rgba(255,255,255,.07);--fill:rgba(255,255,255,.06);
+--blue50:rgba(90,127,255,.16);--blue200:rgba(110,146,255,.5);--blue700:#B8CCFF;--ring:#5A7FFF;--wordb:#9FBCFF;
+--danger:#FB7185;--warn:#FBBF24;--ok:#34D399;
+--cell:#5A7FFF;--cellhi:#C9D8FF;--celloff:rgba(255,255,255,.07);--blk:rgba(90,127,255,.16);--blkt:#C9D8FF;--blkhi:rgba(90,127,255,.42);--blkhit:#fff;
+--scrim:rgba(0,0,0,.6);--shadow:0 20px 50px rgba(0,0,0,.55)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 Geist,Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+svg{flex:none}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.grow{flex:1}
+
+/* barra do mockup (não é do app) */
+.mock{position:sticky;top:0;z-index:100;background:#1b2a52;color:#fff;padding:9px 16px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:12.5px}
+.mock>b{font:700 13.5px 'Space Grotesk',sans-serif;margin-right:4px}
+.mock .mv{display:flex;gap:6px;flex-wrap:wrap}
+.mb{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px dashed rgba(255,255,255,.5);background:transparent;color:#fff;font-size:13px;font-weight:600}
+.mb[aria-pressed=true]{border-style:solid;border-color:#fff;background:#fff;color:#0E1A40}
+.mock :focus-visible{outline-color:#fff}
+.nota{flex-basis:100%;max-width:118ch;color:#EAF0FF;font-size:13px;line-height:1.5}
+
+/* casca do app */
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:calc(100vh - var(--barh))}
+.side{position:sticky;top:var(--barh);height:calc(100vh - var(--barh));background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.brand{height:64px;padding:0 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);flex:none}
+.mark{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--blue50);color:var(--blue)}
+.word{font:700 16px 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.word em{font-style:normal;color:var(--wordb)}
+.nav{flex:1;overflow:auto;padding:20px 12px 16px}
+.nl{padding:0 10px;margin-bottom:6px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.si+.nl{margin-top:24px}
+.si{position:relative;display:flex;align-items:center;gap:12px;height:44px;padding:0 12px 0 14px;border-radius:12px;font-size:13.5px;font-weight:500;color:var(--ink2);letter-spacing:-.01em}
+.si+.si{margin-top:4px}
+.si svg{color:var(--faint)}
+.si:hover{background:var(--fill)}
+.si.on{background:var(--blue);color:#fff}
+.si.on svg{color:#fff}
+.si.on::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);height:20px;width:4px;border-radius:0 999px 999px 0;background:var(--orange)}
+.si .chev{margin-left:auto;display:flex}
+.top{position:sticky;top:var(--barh);z-index:30;height:64px;background:var(--top);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 32px}
+.top h1{font:600 18px 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.srch{display:flex;align-items:center;gap:8px;height:38px;width:230px;padding:0 12px;border-radius:11px;background:var(--fill);color:var(--muted);font-size:13.5px}
+.ib{width:40px;height:40px;border-radius:11px;border:0;background:transparent;display:grid;place-items:center;color:var(--ink2);flex:none}
+.ib:hover{background:var(--fill)}
+.ib.sm{width:32px;height:32px;border-radius:9px}
+.ib.menu{display:none}
+.acct{display:flex;align-items:center;gap:10px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--blue50);color:var(--blue700);display:grid;place-items:center;font:700 12px 'Space Grotesk',sans-serif}
+.acct b{display:block;font-size:13px;font-weight:600;line-height:1.25}
+.acct small{display:block;font-size:12px;color:var(--muted)}
+.content{padding:24px 32px 64px;max-width:1180px}
+
+/* botões */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 16px;border-radius:11px;border:1px solid var(--inpb);background:var(--inp);font-size:13.5px;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:var(--blue200)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:var(--danger)}
+.btn.sm{height:36px;padding:0 12px;font-size:13px}
+
+/* lista de grades */
+.ph{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.ph p{font-size:13.5px;color:var(--ink2);max-width:64ch}
+.grp{margin-top:24px}
+.grp h2{display:flex;align-items:baseline;gap:10px;font:700 16px 'Space Grotesk',sans-serif;margin:0 4px 10px}
+.grp h2 small{font:500 12.5px Geist,sans-serif;color:var(--ink2)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.gc{display:flex;flex-direction:column;gap:12px;text-align:left;padding:16px 18px 18px;border-radius:18px;border:1px solid var(--line);background:var(--surf)}
+.gc:hover{border-color:var(--blue200)}
+.gct{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.gct b{display:block;font:700 15.5px/1.25 'Space Grotesk',sans-serif}
+.gct .prof{display:block;font-size:13px;color:var(--ink2);margin-top:2px}
+.tagoff{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--fill);color:var(--ink2);font-size:11.5px;font-weight:600;white-space:nowrap}
+.gcf{display:flex;flex-direction:column;gap:3px}
+.resu{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.turno{font-size:12.5px;color:var(--ink2)}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin-top:3px}
+.leg i{display:inline-block;width:10px;height:8px;border-radius:2px;margin-right:5px;background:var(--cell)}
+.leg i.hi{background:var(--cellhi)}
+
+/* a semana em miniatura: 7 dias por 16 horas, a mesma escala em todo cartão */
+.mini{display:grid;grid-template-columns:20px repeat(7,minmax(0,1fr));gap:2px;align-items:center}
+.mini i{font-style:normal;display:block;height:8px;border-radius:2px;background:var(--celloff)}
+.mini i.on{background:var(--cell)}
+.mini i.hi{background:var(--cellhi)}
+.gc.off .mini i.on{background:var(--faint)}
+.mini i.dl,.mini i.hl{background:none;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mini i.dl{height:auto;line-height:1;text-align:center;padding-bottom:3px}
+.mini i.hl{line-height:8px;overflow:visible}
+
+.vazio{border:1.5px dashed var(--inpb);border-radius:18px;padding:48px 24px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px}
+.vazio .mini{width:min(260px,100%)}
+.vazio p{max-width:44ch;font-size:15px;color:var(--ink2)}
+.vazio p b{color:var(--ink);font-weight:600}
+
+/* gaveta */
+.scrim{position:fixed;inset:var(--barh) 0 0 0;background:var(--scrim);z-index:50}
+.drawer{position:fixed;top:var(--barh);right:0;bottom:0;width:min(520px,100%);background:var(--solid);z-index:51;display:flex;flex-direction:column;box-shadow:var(--shadow);border-left:1px solid var(--line)}
+.drawer.wide{width:min(1040px,100%)}
+.drawer>header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 24px 14px;border-bottom:1px solid var(--rule)}
+.drawer h3{font:700 20px/1.2 'Space Grotesk',sans-serif}
+.drawer>header p{font-size:13px;color:var(--muted);margin-top:3px}
+.drawer .body{flex:1;overflow:auto;padding:4px 24px 24px;overscroll-behavior:contain}
+.drawer>footer{display:flex;justify-content:space-between;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:12px 24px;border-top:1px solid var(--rule)}
+.fr{display:flex;align-items:center;gap:14px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.falta{font-size:13px;font-weight:600;color:var(--warn)}
+
+/* campos */
+.fs{padding:16px 0;border-bottom:1px solid var(--rule)}
+.fs:last-child{border-bottom:0}
+.fsh{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}
+.fs h4{font:700 14.5px/1.2 'Space Grotesk',sans-serif}
+.fsh .res{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.lab{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:6px}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.inp{display:block;width:100%;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--inpb);background:var(--inp);font-size:14px}
+.inp::placeholder{color:var(--muted)}
+.inp[aria-invalid=true]{border-color:var(--warn)}
+.inp.n{width:76px;font-variant-numeric:tabular-nums}
+.inp.fake{display:flex;align-items:center}
+html[data-theme=dark] select.inp option{background:#122142;color:#EAEEF9}
+.g3{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1fr);gap:16px;align-items:start}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--inpb);background:transparent;font-size:13px;font-weight:600;color:var(--ink2)}
+.chip[aria-pressed=true]{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+.chip.sq{width:48px;padding:0;justify-content:center;border-radius:10px}
+.sw{display:inline-flex;align-items:center;gap:10px;min-height:40px;border:0;background:transparent;padding:0;font-size:13.5px;font-weight:500;text-align:left}
+.sw i{width:36px;height:21px;border-radius:999px;background:var(--faint);position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true] i{background:var(--blue)}
+.sw[aria-checked=true] i::after{transform:translateX(15px)}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--fill);gap:3px;flex-wrap:wrap}
+.seg button{height:34px;padding:0 12px;border-radius:8px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--segon);color:var(--ink);box-shadow:0 1px 2px rgba(14,26,64,.14)}
+.suf{display:flex;align-items:center;gap:6px}
+.suf i{font-style:normal;font-size:13px;color:var(--ink2)}
+
+/* adicionar vários */
+.varios{border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.vrow{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-start;margin-top:12px}
+.vf input[type=time]{width:116px}
+.vf.exp{max-width:214px}
+.vrow>.btn{margin-top:24px}
+.status{min-height:20px;margin-top:10px;font-size:13px;font-weight:600;color:var(--ok)}
+
+/* o quadro da semana */
+.diasel{display:none}
+.qwrap{position:relative}
+.q{display:grid;grid-template-columns:52px repeat(7,minmax(0,1fr));grid-template-rows:34px;grid-auto-rows:40px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surf)}
+.qr,.gw{display:contents}
+.q0,.dh{background:var(--soft)}
+.dh{display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;color:var(--ink2);border-left:1px solid var(--rule)}
+.hh{display:flex;align-items:flex-start;justify-content:flex-end;padding:5px 8px 0 0;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;border-top:1px solid var(--rule)}
+.c{position:relative;display:flex;min-width:0;border:0;border-top:1px solid var(--rule);border-left:1px solid var(--rule);background:transparent;padding:2px}
+.c:focus-visible{outline-offset:-2px;z-index:1}
+.c .pl{margin:auto;display:flex;color:var(--muted);opacity:0}
+.c:not(.on):hover,.c:not(.on):focus-visible{background:var(--fill)}
+.c:hover .pl,.c:focus-visible .pl{opacity:1}
+.c .lb{flex:1;min-width:0;display:flex;align-items:center;padding:0 8px;border-radius:7px;border-left:3px solid var(--cell);background:var(--blk);color:var(--blkt);font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.c.hi .lb{background:var(--blkhi);color:var(--blkhit);border-left-color:var(--cellhi)}
+.c.sel .lb{background:var(--blue);color:#fff;border-left-color:var(--blue)}
+.balao{position:absolute;z-index:5;width:268px;padding:12px 14px 14px;border-radius:14px;border:1px solid var(--line);background:var(--pop);box-shadow:var(--shadow)}
+.bh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.bh b{font:700 14.5px 'Space Grotesk',sans-serif}
+.bf{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
+.bf label{font-size:13px;font-weight:500;color:var(--ink2)}
+.bf .inp{width:72px}
+.balao .btn{margin-top:12px;width:100%}
+
+/* prazos */
+.prazos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.exemplo{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--blue50);color:var(--blue700);font-size:13px}
+
+/* bloco Agenda do contrato: um cartão por modalidade */
+.agc{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:10px}
+.agin{padding:14px 16px}
+.agin>b{display:block;font:700 14.5px 'Space Grotesk',sans-serif;margin-bottom:10px}
+.agl{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.agl .lab{margin:0}
+.ag2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin-top:8px;align-items:start}
+.agmais{margin-top:6px}
+.agerr{font-size:12.5px;font-weight:600;color:var(--warn);margin-top:6px}
+.agsum{padding:9px 16px;font-size:13px;font-weight:600;background:var(--blue50);color:var(--blue700);border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.agc.livre .agsum{background:var(--fill);color:var(--ink2)}
+.tipos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tp{display:flex;flex-direction:column;gap:3px;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);font-size:13.5px;font-weight:600}
+.tp small{font-size:12px;font-weight:400;color:var(--muted);line-height:1.3}
+.tp.on{border-color:var(--blue);background:var(--blue50)}
+.inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13.5px;color:var(--ink2)}
+
+/* tela Contratos, por trás da gaveta */
+.card{background:var(--surf);border:1px solid var(--line);border-radius:18px}
+.card .ph{padding:20px 24px}
+.card h2{font:700 22px/1.15 'Space Grotesk',sans-serif}
+.card .ph p{margin-top:4px}
+.tw{overflow-x:auto;overscroll-behavior-x:contain}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 24px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.tbl td{padding:13px 24px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl small{display:block;color:var(--muted);font-size:12px}
+.lk{border:0;background:transparent;padding:6px 0;font-weight:600;text-align:left;color:var(--blue700);text-decoration:underline;text-underline-offset:3px}
+.tg{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:7px;background:var(--fill);font-size:12px;color:var(--ink2);margin:4px 4px 0 0}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:120;background:var(--ink);color:var(--page);padding:10px 16px;border-radius:12px;font-size:13.5px;font-weight:600}
+
+@media (max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{display:none;position:fixed;left:0;z-index:60;width:272px;box-shadow:var(--shadow)}
+  .shell.aberto .side{display:flex}
+  .ib.menu{display:grid}
+  .top{padding:0 16px}
+  .content{padding:20px 16px 56px}
+  .srch,.acct>span:last-child{display:none}
+}
+/* abaixo de 860 px o quadro mostra um dia por vez */
+@media (max-width:860px){
+  .g3{grid-template-columns:minmax(0,1fr)}
+  .prazos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .diasel{display:flex;gap:4px;margin-bottom:10px}
+  .diasel button{flex:1;min-width:0;height:48px;border-radius:10px;border:1px solid var(--inpb);background:transparent;font-size:12.5px;font-weight:600;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+  .diasel button small{font-size:11px;font-weight:500;color:var(--muted)}
+  .diasel button[aria-pressed=true]{border-color:var(--blue);background:var(--blue50);color:var(--blue700)}
+  .q{grid-template-columns:56px minmax(0,1fr);grid-auto-rows:48px}
+  .dh:not(.cur),.c:not(.cur){display:none}
+  .c .lb{font-size:13.5px;padding:0 12px}
+  .balao{left:0!important;width:100%}
+}
+@media (max-width:480px){
+  .drawer>header,.drawer>footer{padding-left:16px;padding-right:16px}
+  .drawer .body{padding:4px 16px 24px}
+  .ag2{grid-template-columns:minmax(0,1fr)}
+  .tipos{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body>
+<div class="mock" id="mock"></div>
+<div id="app"></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ic = (p, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const P = {
+  house: '<path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>',
+  dash: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  kanban: '<path d="M6 5v11M12 5v6M18 5v14"/>',
+  cap: '<path d="M2 9l10-5 10 5-10 5zM6 11.5V16c2 2 10 2 12 0v-4.5M22 9v6"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 010 6.4M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/>',
+  chart: '<path d="M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-8"/>',
+  buoy: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/>',
+  award: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14l-1.5 7 5-3 5 3-1.5-7"/>',
+  calclock: '<path d="M8 2v4M16 2v4M3 10h18M21 11V6a2 2 0 00-2-2H5a2 2 0 00-2 2v13a2 2 0 002 2h6"/><circle cx="17" cy="17" r="4.5"/><path d="M17 15v2.2l1.4.9"/>',
+  checks: '<path d="M3 7l2 2 3.5-3.5M3 16l2 2 3.5-3.5M12 7h9M12 17h9"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+};
+const BOLT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L5 13h6l-1 9 9-12h-6z"/></svg>';
+
+/* ---------- dados de exemplo ---------- */
+const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+const DIA3 = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const HORAS = Array.from({ length: 16 }, (_, i) => i + 6); // 06:00 a 21:00
+const hh = (h) => String(h).padStart(2, '0') + ':00';
+const MODS = ['Pilates', 'Funcional', 'Musculação'];
+const PROFS = { Pilates: ['Rafael Antunes', 'Lívia Prado'], Funcional: ['Camila Rocha', 'Diego Farias'], 'Musculação': ['Bruno Teixeira'] };
+const SEMANA = [1, 2, 3, 4, 5];
+const gen = (dias, de, ate, vagas, exp, dur = 50) => dias.flatMap((d) => Array.from({ length: ate - de }, (_, i) => ({ d, h: de + i, dur, vagas, exp })));
+const GRADES = [
+  { id: 'pm', nome: 'Pilates manhã', mod: 'Pilates', prof: 'Rafael Antunes', ativa: true, turno: 'Segunda a sexta, das 06:00 às 12:00', hs: gen(SEMANA, 6, 12, 4, 1) },
+  { id: 'pt', nome: 'Pilates tarde', mod: 'Pilates', prof: 'Lívia Prado', ativa: true, turno: 'Segunda a sexta, das 14:00 às 20:00', hs: gen(SEMANA, 14, 20, 4, 1) },
+  { id: 'ps', nome: 'Pilates sábado', mod: 'Pilates', prof: 'Lívia Prado', ativa: false, turno: 'Sábado, das 08:00 às 12:00', hs: gen([6], 8, 12, 4, 1) },
+  { id: 'fu', nome: 'Funcional', mod: 'Funcional', prof: 'Camila Rocha', ativa: true, turno: 'Segunda a sexta, das 06:00 às 12:00 e das 14:00 às 20:00', hs: [...gen(SEMANA, 6, 12, 5, 1), ...gen(SEMANA, 14, 20, 5, 1)].map((x) => (x.h >= 18 ? { ...x, vagas: 8 } : x)) },
+];
+const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
+const vagasDe = (hs) => hs.reduce((s, x) => s + (+x.vagas || 0), 0);
+const resumo = (hs) => `${plural(hs.length, 'horário', 'horários')}, ${plural(vagasDe(hs), 'vaga', 'vagas')} por semana`;
+
+/* ---------- estado ---------- */
+const q = new URLSearchParams(location.search);
+let vista = ['lista', 'vazio', 'editor', 'contrato'].includes(q.get('v')) ? q.get('v') : 'lista';
+let tema = q.get('tema') === 'escuro' ? 'dark' : 'light';
+let nota = q.get('nota') !== '0', menu = false;
+let ed = null, balao = null, foco = { d: 1, h: 6 }, dia = 1;
+let ctAberto = false, abridor = null, focar = null, centrar = false;
+const ctMods = ['Pilates', 'Musculação'];
+const ct = {
+  Pilates: { aulas: '2', app: true, rep: '2', per: 'mes' },
+  Funcional: { aulas: '', app: false, rep: '0', per: 'mes' },
+  'Musculação': { aulas: '', app: false, rep: '0', per: 'mes' },
+};
+
+function abrir(g) {
+  ed = {
+    id: g ? g.id : null, titulo: g ? g.nome : 'Nova grade', nome: g ? g.nome : '', mod: g ? g.mod : '', prof: g ? g.prof : '', ativa: g ? g.ativa : true,
+    hs: g ? g.hs.map((x) => ({ ...x })) : [],
+    prazos: { abre: 3, fecha: 5, cancela: 10, fila: 30 },
+    varios: { open: !g, dias: [...SEMANA], de: '06:00', ate: '12:00', cada: 60, dur: 50, vagas: 4, exp: 1, msg: '' },
+  };
+  balao = null;
+  foco = ed.hs[0] ? { d: ed.hs[0].d, h: ed.hs[0].h } : { d: 1, h: 6 };
+  dia = foco.d;
+}
+function fechar() { ed = null; balao = null; focar = abridor; abridor = null; }
+function ir(v) {
+  vista = v; ed = null; balao = null; ctAberto = false; menu = false; abridor = null;
+  if (v === 'editor') {
+    // O Funcional já gravado, com a tarde recém-gerada e o balão aberto às 18:00.
+    // O nome está em branco para o rodapé mostrar a linha do que falta.
+    abrir(GRADES[3]); ed.nome = '';
+    ed.varios = { open: true, dias: [...SEMANA], de: '14:00', ate: '20:00', cada: 60, dur: 50, vagas: 5, exp: 1, msg: '30 horários gerados.' };
+    balao = { d: 4, h: 18 }; foco = { d: 4, h: 18 }; dia = 4; centrar = true;
+  }
+  if (v === 'contrato') ctAberto = true;
+}
+function falta() {
+  if (!ed.nome.trim()) return 'Dê um nome à grade.';
+  if (!ed.mod) return 'Escolha a modalidade.';
+  if (!ed.prof) return 'Escolha um professor dessa modalidade.';
+  if (!ed.hs.length) return 'Adicione ao menos um horário.';
+  return '';
+}
+function exemplo() {
+  const p = ed.prazos;
+  return `O aluno marca a partir de ${plural(+p.abre || 0, 'dia', 'dias')} antes e até ${plural(+p.fecha || 0, 'minuto', 'minutos')} antes da aula. Cancela até ${plural(+p.cancela || 0, 'minuto', 'minutos')} antes, e a fila de espera fecha ${plural(+p.fila || 0, 'minuto', 'minutos')} antes.`;
+}
+// shortcut: o mockup só desenha hora cheia, das 06:00 às 21:00. O app gera pelo gerarHorarios, com o intervalo em minutos.
+function gerar() {
+  const v = ed.varios, de = parseInt(v.de, 10), ate = parseInt(v.ate, 10), passo = Math.max(1, Math.round((+v.cada || 60) / 60));
+  let n = 0;
+  for (const d of v.dias) for (let h = de; h < ate; h += passo) {
+    if (h < 6 || h > 21 || ed.hs.some((x) => x.d === d && x.h === h)) continue;
+    ed.hs.push({ d, h, dur: +v.dur || 50, vagas: +v.vagas || 1, exp: +v.exp || 0 }); n++;
+  }
+  v.msg = n ? `${n} ${n === 1 ? 'horário gerado' : 'horários gerados'}.` : 'Nenhum horário novo. Esses dias e horas já estão no quadro.';
+}
+function tirar(d, h) { ed.hs = ed.hs.filter((x) => !(x.d === d && x.h === h)); balao = null; foco = { d, h }; focar = `[data-c="${d}-${h}"]`; }
+const agTexto = (a) => {
+  const n = +a.aulas; if (!a.aulas || !n) return 'Livre, sem agenda';
+  const r = +a.rep || 0, per = { semana: 'por semana', mes: 'por mês', contrato: 'no contrato inteiro' }[a.per];
+  return `${plural(n, 'aula', 'aulas')} por semana, ${r ? `${plural(r, 'reposição', 'reposições')} ${per}` : 'sem reposição'}`;
+};
+const agProblema = (a) => (a.aulas !== '' && (!Number.isInteger(+a.aulas) || +a.aulas < 1 || +a.aulas > 14) ? 'As aulas por semana vão de 1 a 14. Em branco é livre, sem agenda.' : '');
+
+/* ---------- barra do mockup ---------- */
+const NOTAS = {
+  lista: 'Cada grade é um cartão com a semana em miniatura: sete colunas, de segunda a domingo, e uma linha por hora, das 06:00 às 22:00. A escala é a mesma em todos os cartões, então turno e buraco caem sempre no mesmo lugar. Horário com mais vagas tem a cor mais forte. O cartão inteiro é um botão que abre o editor. A miniatura é só desenho: o leitor de tela ouve o nome, o professor, os dias e as horas e o resumo, que também estão escritos embaixo.',
+  vazio: 'O estado vazio mostra a mesma semana, em branco, e um botão só.',
+  editor: 'Os horários são um quadro da semana. Clicar num bloco abre o balão com duração, vagas, vagas de aula experimental e Tirar. Clicar num espaço vazio cria o horário com os valores do Adicionar vários. Sem mouse: o quadro é uma parada só no Tab, as setas andam entre as células, Enter ou espaço abre o balão ou cria o horário, Delete tira e Esc fecha o balão e devolve o foco ao bloco. Para o leitor de tela o quadro é uma grade, e cada célula diz o dia, a hora e as vagas. Abaixo de 860 px o quadro mostra um dia por vez. O nome está em branco de propósito, para o rodapé mostrar o que falta. Role para cima para ver o Adicionar vários e para baixo para ver os prazos.',
+  contrato: 'O bloco Agenda vem depois de Modalidades, com um cartão por modalidade marcada e a frase-resumo no pé do cartão. Com as aulas por semana em branco, o cartão encolhe e só diz que a modalidade é livre. Marcar Funcional em Modalidades cria o cartão dela.',
+};
+function mock() {
+  const V = [['lista', 'Lista de grades'], ['vazio', 'Estado vazio'], ['editor', 'Editor da grade'], ['contrato', 'Agenda no contrato']];
+  return `<b>Mockup B, quadro da semana</b>
+    <div class="mv" role="group" aria-label="Vista">${V.map(([k, n]) => `<button type="button" class="mb" data-v="${k}" aria-pressed="${vista === k}">${n}</button>`).join('')}</div>
+    <span class="grow"></span>
+    <button type="button" class="mb" data-nota aria-expanded="${nota}" aria-controls="nota">Nota de desenho</button>
+    <div class="mv" role="group" aria-label="Tema"><button type="button" class="mb" data-tema="light" aria-pressed="${tema === 'light'}">Claro</button><button type="button" class="mb" data-tema="dark" aria-pressed="${tema === 'dark'}">Escuro</button></div>
+    <p class="nota" id="nota" ${nota ? '' : 'hidden'}>${NOTAS[vista]}</p>`;
+}
+
+/* ---------- casca do app ---------- */
+const NAV = [['Início', 'house'], ['Visão geral', 'dash', '', 1], ['Pipeline', 'kanban'], ['Clientes', 'cap'], ['Financeiro', 'wallet'], ['Meta diária', 'target'], ['Leads', 'users', '', 1], ['Relatórios', 'chart'], ['Suporte', 'buoy']];
+const ADM = [['Carreira', 'award'], ['Grade de horários', 'calclock', 'grade'], ['Rotinas', 'checks'], ['Configurações', 'sliders', 'config']];
+function sidebar(ativo) {
+  const item = ([n, i, k, g]) => `<a href="#" class="si ${k && k === ativo ? 'on' : ''}" ${k && k === ativo ? 'aria-current="page"' : ''}>${ic(P[i])}<span>${n}</span>${g ? `<span class="chev">${ic(P.chev, 16)}</span>` : ''}</a>`;
+  return `<aside class="side"><div class="brand"><span class="mark">${BOLT}</span><span class="word">STRONI<em>LEAD</em></span></div>
+    <nav class="nav" aria-label="Menu"><p class="nl">Workspace</p>${NAV.map(item).join('')}<p class="nl">Administração</p>${ADM.map(item).join('')}</nav></aside>`;
+}
+const topo = (titulo) => `<header class="top"><button type="button" class="ib menu" data-menu aria-label="Menu" aria-expanded="${menu}">${ic(P.menu, 20)}</button><h1>${titulo}</h1><span class="grow"></span>
+  <span class="srch">${ic(P.search, 16)} Buscar lead ou cliente</span><button type="button" class="ib" aria-label="Avisos">${ic(P.bell)}</button>
+  <span class="acct"><span class="av" aria-hidden="true">MS</span><span><b>Marina Sales</b><small>Academia Exemplo</small></span></span></header>`;
+
+/* ---------- lista e estado vazio ---------- */
+function mini(hs) {
+  const m = new Map(hs.map((x) => [x.d + '-' + x.h, x.vagas])), min = hs.length ? Math.min(...hs.map((x) => x.vagas)) : 0;
+  const linhas = HORAS.map((h) => `<i class="hl">${h % 6 === 0 ? String(h).padStart(2, '0') : ''}</i>` + DIAS.map((_, i) => { const v = m.get((i + 1) + '-' + h); return `<i class="${v ? (v > min ? 'on hi' : 'on') : ''}"></i>`; }).join('')).join('');
+  return `<span class="mini" aria-hidden="true"><i class="hl"></i>${DIA3.map((n) => `<i class="dl">${n.toLowerCase()}</i>`).join('')}${linhas}</span>`;
+}
+function cartao(g) {
+  const vs = [...new Set(g.hs.map((x) => x.vagas))].sort((a, b) => a - b);
+  return `<button type="button" class="gc ${g.ativa ? '' : 'off'}" data-ed="${g.id}" aria-label="${esc(g.nome)}${g.ativa ? '' : ', inativa'}, com ${esc(g.prof)}. ${g.turno}. ${resumo(g.hs)}. Abrir a grade.">
+    <span class="gct"><span><b>${esc(g.nome)}</b><span class="prof">com ${esc(g.prof)}</span></span>${g.ativa ? '' : '<span class="tagoff">Inativa</span>'}</span>
+    ${mini(g.hs)}
+    <span class="gcf"><span class="resu">${resumo(g.hs)}</span><span class="turno">${g.turno}</span>
+    ${vs.length > 1 ? `<span class="leg"><span><i></i>${vs[0]} vagas</span><span><i class="hi"></i>${vs[vs.length - 1]} vagas</span></span>` : ''}</span>
+  </button>`;
+}
+function lista() {
+  const grupos = MODS.map((m) => [m, GRADES.filter((g) => g.mod === m)]).filter(([, l]) => l.length);
+  return `<div class="ph"><p>Os horários que se repetem toda semana. Um professor diferente em outro turno é outra grade.</p><button type="button" class="btn pri" data-nova>${ic(P.plus, 15)} Nova grade</button></div>
+    ${grupos.map(([m, l], i) => `<section class="grp" aria-labelledby="grp-${i}"><h2 id="grp-${i}">${m} <small>${plural(l.length, 'grade', 'grades')}</small></h2><div class="cards">${l.map(cartao).join('')}</div></section>`).join('')}`;
+}
+const vazio = () => `<div class="vazio">${mini([])}<p><b>Nenhuma grade ainda.</b> Monte a primeira para definir os horários das aulas.</p><button type="button" class="btn pri" data-nova>${ic(P.plus, 15)} Nova grade</button></div>`;
+
+/* ---------- editor da grade ---------- */
+const lb = (x) => `${hh(x.h)} · ${plural(+x.vagas || 0, 'vaga', 'vagas')}`;
+function quadro() {
+  const m = new Map(ed.hs.map((x) => [x.d + '-' + x.h, x])), min = ed.hs.length ? Math.min(...ed.hs.map((x) => +x.vagas || 0)) : 0;
+  const cab = `<div role="row" class="qr"><span class="q0" role="presentation"></span>${DIAS.map((n, i) => `<span role="columnheader" class="dh ${dia === i + 1 ? 'cur' : ''}" data-d="${i + 1}">${n}</span>`).join('')}</div>`;
+  const linhas = HORAS.map((h) => `<div role="row" class="qr"><span role="rowheader" class="hh">${hh(h)}</span>${DIAS.map((n, i) => {
+    const d = i + 1, k = d + '-' + h, x = m.get(k), tab = foco.d === d && foco.h === h ? 0 : -1, s = !!balao && balao.d === d && balao.h === h, cur = dia === d ? 'cur' : '';
+    return `<span role="gridcell" class="gw">${x
+      ? `<button type="button" class="c on ${+x.vagas > min ? 'hi' : ''} ${s ? 'sel' : ''} ${cur}" data-c="${k}" data-d="${d}" tabindex="${tab}" aria-haspopup="dialog" aria-expanded="${s}" aria-label="${n}, ${hh(h)}, ${plural(+x.vagas || 0, 'vaga', 'vagas')}, ${x.dur} minutos. Abrir o horário."><span class="lb">${lb(x)}</span></button>`
+      : `<button type="button" class="c ${cur}" data-c="${k}" data-d="${d}" tabindex="${tab}" aria-label="${n}, ${hh(h)}, sem horário. Criar horário."><span class="pl" aria-hidden="true">${ic(P.plus, 14)}</span></button>`}</span>`;
+  }).join('')}</div>`).join('');
+  return `<div class="q" role="grid" aria-label="Quadro da semana" aria-describedby="q-help">${cab}${linhas}</div>`;
+}
+function balaoHtml() {
+  const x = ed.hs.find((y) => y.d === balao.d && y.h === balao.h); if (!x) return '';
+  return `<div class="balao" role="dialog" aria-label="Horário de ${DIAS[x.d - 1].toLowerCase()}, ${hh(x.h)}">
+    <div class="bh"><b>${DIAS[x.d - 1]}, ${hh(x.h)}</b><button type="button" class="ib sm" data-balao-x aria-label="Fechar">${ic(P.x, 15)}</button></div>
+    <div class="bf"><label for="b-dur">Duração</label><span class="suf"><input id="b-dur" class="inp n" type="number" inputmode="numeric" min="10" max="240" value="${x.dur}" data-h="dur"><i>min</i></span></div>
+    <div class="bf"><label for="b-vagas">Vagas</label><input id="b-vagas" class="inp n" type="number" inputmode="numeric" min="1" max="50" value="${x.vagas}" data-h="vagas"></div>
+    <div class="bf"><label for="b-exp">Vagas de aula experimental</label><input id="b-exp" class="inp n" type="number" inputmode="numeric" min="0" max="50" value="${x.exp}" data-h="exp" aria-describedby="b-exp-h"></div>
+    <p class="hint" id="b-exp-h">Vale quando a aula experimental passar a usar a grade.</p>
+    <button type="button" class="btn sm danger" data-tirar>${ic(P.trash, 15)} Tirar</button></div>`;
+}
+const campoN = (rotulo, id, valor, bind, suf, extra = '') => `<div class="vf ${extra}"><label class="lab" for="${id}">${rotulo}</label><span class="suf"><input id="${id}" class="inp n" type="number" inputmode="numeric" min="0" value="${valor}" data-b="${bind}">${suf ? `<i>${suf}</i>` : ''}</span></div>`;
+function gavetaGrade() {
+  const d = ed, v = d.varios, profs = PROFS[d.mod] || [], semNome = !d.nome.trim();
+  return `<div class="scrim" data-fechar></div>
+  <aside class="drawer wide" role="dialog" aria-modal="true" aria-labelledby="dg-t">
+    <header><div><h3 id="dg-t">${esc(d.titulo)}</h3><p>${d.id ? 'O que mudar aqui vale dali para a frente.' : 'Um professor diferente em outro turno é outra grade.'}</p></div><button type="button" class="ib" data-fechar aria-label="Fechar">${ic(P.x)}</button></header>
+    <div class="body">
+      <section class="fs"><div class="g3">
+        <div><label class="lab" for="g-nome">Nome</label><input id="g-nome" class="inp" data-b="nome" value="${esc(d.nome)}" placeholder="Ex.: Pilates manhã" autocomplete="off" aria-invalid="${semNome}" aria-describedby="dg-falta"></div>
+        <div><span class="lab" id="g-mod-l">Modalidade</span><div class="chips" role="group" aria-labelledby="g-mod-l">${MODS.map((m) => `<button type="button" class="chip" aria-pressed="${m === d.mod}" data-mod="${m}">${m === d.mod ? ic(P.check, 13) : ''}${m}</button>`).join('')}</div></div>
+        <div><label class="lab" for="g-prof">Professor</label><select id="g-prof" class="inp" data-b="prof" ${profs.length ? '' : 'disabled'}><option value="">${d.mod ? 'Escolha o professor' : 'Escolha a modalidade primeiro'}</option>${profs.map((p) => `<option ${p === d.prof ? 'selected' : ''}>${p}</option>`).join('')}</select><p class="hint">Só aparece quem tem a modalidade no cadastro.</p></div>
+      </div></section>
+
+      <section class="fs">
+        <div class="fsh"><h4>Horários</h4><span class="res" id="dg-res">${resumo(d.hs)}</span><span class="grow"></span><button type="button" class="btn sm" data-varios aria-expanded="${v.open}" aria-controls="dg-varios">${ic(P.plus, 15)} Adicionar vários</button></div>
+        ${v.open ? `<div class="varios" id="dg-varios">
+          <span class="lab" id="v-dias">Dias da semana</span>
+          <div class="chips" role="group" aria-labelledby="v-dias">${DIA3.map((n, i) => `<button type="button" class="chip sq" aria-pressed="${v.dias.includes(i + 1)}" aria-label="${DIAS[i]}" data-vdia="${i + 1}">${n}</button>`).join('')}</div>
+          <div class="vrow">
+            <div class="vf"><label class="lab" for="v-de">Das</label><input id="v-de" class="inp" type="time" step="3600" value="${v.de}" data-b="varios.de"></div>
+            <div class="vf"><label class="lab" for="v-ate">Até</label><input id="v-ate" class="inp" type="time" step="3600" value="${v.ate}" data-b="varios.ate"></div>
+            ${campoN('A cada', 'v-cada', v.cada, 'varios.cada', 'min')}${campoN('Duração', 'v-dur', v.dur, 'varios.dur', 'min')}${campoN('Vagas', 'v-vagas', v.vagas, 'varios.vagas')}
+            <div class="vf exp"><label class="lab" for="v-exp">Vagas de aula experimental</label><input id="v-exp" class="inp n" type="number" inputmode="numeric" min="0" value="${v.exp}" data-b="varios.exp" aria-describedby="v-exp-h"><p class="hint" id="v-exp-h">Vale quando a aula experimental passar a usar a grade.</p></div>
+            <button type="button" class="btn pri" data-gerar>Gerar</button>
+          </div>
+          <p class="status" role="status">${v.msg}</p>
+        </div>` : ''}
+        <div class="diasel" role="group" aria-label="Dia mostrado no quadro">${DIA3.map((n, i) => `<button type="button" data-dia="${i + 1}" data-d="${i + 1}" aria-pressed="${dia === i + 1}" aria-label="${DIAS[i]}, ${plural(d.hs.filter((x) => x.d === i + 1).length, 'horário', 'horários')}">${n}<small>${d.hs.filter((x) => x.d === i + 1).length}</small></button>`).join('')}</div>
+        <div class="qwrap">${quadro()}${balao ? balaoHtml() : ''}</div>
+        <p class="hint" id="q-help">Clique num espaço vazio para criar um horário, ou num bloco para mudar as vagas. No teclado, as setas andam pelo quadro, Enter abre ou cria o horário e Delete tira.</p>
+      </section>
+
+      <section class="fs">
+        <div class="fsh"><h4>Prazos</h4><span class="res">Valem para todos os horários da grade.</span></div>
+        <div class="prazos">
+          ${campoN('Check-in abre', 'p-abre', d.prazos.abre, 'prazos.abre', 'dias antes')}${campoN('Check-in fecha', 'p-fecha', d.prazos.fecha, 'prazos.fecha', 'minutos antes')}
+          ${campoN('O aluno cancela até', 'p-cancela', d.prazos.cancela, 'prazos.cancela', 'minutos antes')}${campoN('A fila de espera fecha', 'p-fila', d.prazos.fila, 'prazos.fila', 'minutos antes')}
+        </div>
+        <p class="exemplo" id="dg-ex">${exemplo()}</p>
+      </section>
+
+      <section class="fs"><button type="button" class="sw" role="switch" aria-checked="${d.ativa}" data-ativa><i></i>Ativa</button><p class="hint">Desativar a grade é o mesmo que tirar todos os horários.</p></section>
+    </div>
+    <footer>${d.id ? `<button type="button" class="btn ghost danger" data-excluir>${ic(P.trash, 15)} Excluir</button>` : ''}
+      <div class="fr"><p class="falta" id="dg-falta" role="status">${falta()}</p><button type="button" class="btn pri" data-salvar>Salvar</button></div></footer>
+  </aside>`;
+}
+
+/* ---------- bloco Agenda na gaveta do contrato ---------- */
+function agCartao(m, i) {
+  const a = ct[m], tem = !!+a.aulas, per = [['semana', 'Por semana'], ['mes', 'Por mês'], ['contrato', 'No contrato inteiro']];
+  return `<div class="agc ${tem ? '' : 'livre'}"><div class="agin"><b>${m}</b>
+      <div class="agl"><label class="lab" for="ag-a-${i}">Aulas por semana</label><input id="ag-a-${i}" class="inp n" type="number" inputmode="numeric" min="1" max="14" value="${a.aulas}" data-k="${m}|aulas" aria-label="Aulas por semana de ${m}" aria-describedby="ag-e-${i}"></div>
+      <p class="agerr" id="ag-e-${i}" role="status">${agProblema(a)}</p>
+      <p class="hint aglivre" ${tem ? 'hidden' : ''}>Em branco é livre, sem agenda.</p>
+      <div class="agmais" ${tem ? '' : 'hidden'}>
+        <button type="button" class="sw" role="switch" aria-checked="${a.app}" data-kapp="${m}" aria-label="O aluno agenda ${m} pelo app"><i></i>O aluno agenda pelo app</button>
+        <p class="hint" style="margin-top:0">Vale quando o app do aluno tiver a aba Aulas.</p>
+        <div class="ag2">
+          <div><label class="lab" for="ag-r-${i}">Reposições</label><input id="ag-r-${i}" class="inp n" type="number" inputmode="numeric" min="0" max="99" value="${a.rep}" data-k="${m}|rep" aria-label="Reposições de ${m}"></div>
+          <div><span class="lab">Período</span><div class="seg" role="group" aria-label="Período das reposições de ${m}">${per.map(([k, n]) => `<button type="button" aria-pressed="${a.per === k}" data-kper="${m}|${k}">${n}</button>`).join('')}</div></div>
+        </div>
+      </div>
+    </div><p class="agsum">${agTexto(a)}</p></div>`;
+}
+function gavetaContrato() {
+  const marcadas = MODS.filter((m) => ctMods.includes(m));
+  return `<div class="scrim" data-ctfechar></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dc-t">
+    <header><div><h3 id="dc-t">Pilates 2x</h3><p>As mudanças valem para as próximas vendas.</p></div><button type="button" class="ib" data-ctfechar aria-label="Fechar">${ic(P.x)}</button></header>
+    <div class="body">
+      <section class="fs"><h4 style="margin-bottom:10px">Tipo</h4><div class="tipos"><span class="tp on">Sem recorrência<small>Pago à vista ou parcelado</small></span><span class="tp">Com recorrência<small>Em breve</small></span><span class="tp">Freepass<small>Experiência por dias ou aulas</small></span></div><p class="hint">O tipo não muda depois de criado.</p></section>
+      <section class="fs"><span class="lab">Nome</span><div class="inp fake">Pilates 2x</div></section>
+      <section class="fs"><h4 style="margin-bottom:10px" id="dc-mods">Modalidades</h4><div class="chips" role="group" aria-labelledby="dc-mods">${MODS.map((m) => `<button type="button" class="chip" aria-pressed="${ctMods.includes(m)}" data-ctmod="${m}">${ctMods.includes(m) ? ic(P.check, 13) : ''}${m}</button>`).join('')}</div><p class="hint">O que o aluno pode fazer com este contrato.</p></section>
+      <section class="fs"><h4>Agenda</h4>
+        ${marcadas.length ? marcadas.map((m) => agCartao(m, MODS.indexOf(m))).join('') : '<p class="hint">Marque uma modalidade para definir a agenda.</p>'}
+      </section>
+      <section class="fs"><div class="two"><div><span class="lab">Duração</span><div class="inp fake">12 meses</div></div><div><span class="lab">Valor total</span><div class="inp fake num">R$ 2.988,00</div></div></div><p class="hint" style="color:var(--ink2)">Dá <b class="num">R$ 249,00</b> por mês.</p></section>
+      <section class="fs"><h4 style="margin-bottom:10px">Trancamento</h4><div class="inline">Até <span class="inp fake n">90</span> dias no total, em até <span class="inp fake n">2</span> vezes</div></section>
+      <section class="fs"><h4 style="margin-bottom:10px">Parcelamento</h4><div class="inline">Em até <span class="inp fake n">12x</span></div></section>
+    </div>
+    <footer><button type="button" class="btn ghost" data-ctfechar>Cancelar</button><button type="button" class="btn pri" data-ctfechar>Salvar</button></footer>
+  </aside>`;
+}
+const contratosFundo = () => `<div class="card"><div class="ph"><div><h2>Contratos</h2><p>O que a academia vende. Mudar um valor aqui não muda os contratos já vendidos.</p></div></div>
+  <div class="tw"><table class="tbl"><thead><tr><th>Contrato</th><th>Duração</th><th>Valor</th></tr></thead><tbody>
+    <tr><td><button type="button" class="lk" data-ct>Pilates 2x</button><div><span class="tg">Pilates</span><span class="tg">Musculação</span></div></td><td>12 meses</td><td class="num"><b>R$ 2.988,00</b><small>R$ 249,00 por mês</small></td></tr>
+    <tr><td><b>Funcional 3x</b><div><span class="tg">Funcional</span><span class="tg">Musculação</span></div></td><td>12 meses</td><td class="num"><b>R$ 2.388,00</b><small>R$ 199,00 por mês</small></td></tr>
+    <tr><td><b>Musculação anual</b><div><span class="tg">Musculação</span></div></td><td>12 meses</td><td class="num"><b>R$ 1.308,00</b><small>R$ 109,00 por mês</small></td></tr>
+  </tbody></table></div></div>`;
+
+/* ---------- desenho ---------- */
+function app() {
+  const c = vista === 'contrato';
+  return `<div class="shell ${menu ? 'aberto' : ''}">${sidebar(c ? 'config' : 'grade')}
+    <div>${topo(c ? 'Configurações' : 'Grade de horários')}<main class="content">${c ? contratosFundo() : vista === 'vazio' ? vazio() : lista()}</main></div></div>
+    ${ed ? gavetaGrade() : ''}${c && ctAberto ? gavetaContrato() : ''}`;
+}
+function medir() { document.documentElement.style.setProperty('--barh', $('#mock').offsetHeight + 'px'); }
+function posBalao() {
+  const b = $('.balao'), s = $('.c.sel'); if (!b || !s) return;
+  const w = b.parentElement;
+  let top = s.offsetTop + s.offsetHeight + 6;
+  if (top + b.offsetHeight > w.clientHeight) top = s.offsetTop - b.offsetHeight - 6;
+  b.style.top = Math.max(0, top) + 'px';
+  b.style.left = Math.max(0, Math.min(s.offsetLeft, w.clientWidth - b.offsetWidth)) + 'px';
+}
+function render() {
+  const antes = $('.drawer .body'), st = antes ? antes.scrollTop : 0;
+  document.documentElement.dataset.theme = tema;
+  $('#mock').innerHTML = mock();
+  $('#app').innerHTML = app();
+  medir();
+  const corpo = $('.drawer .body');
+  if (corpo) corpo.scrollTop = st;
+  posBalao();
+  if (centrar && corpo) { centrar = false; const b = $('.balao') || $('.c.sel'); if (b) corpo.scrollTop += b.getBoundingClientRect().top - corpo.getBoundingClientRect().top - 90; }
+  if (focar) { const el = $(focar); focar = null; if (el) el.focus(); }
+}
+const chave = (el) => { const a = [...el.attributes].find((x) => x.name.startsWith('data-')); return a ? `[${a.name}="${a.value}"]` : null; };
+function aviso(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => { t.hidden = true; }, 2600); }
+function aplicarFoco() {
+  $$('.c').forEach((el) => { el.tabIndex = el.dataset.c === foco.d + '-' + foco.h ? 0 : -1; });
+  $$('[data-d]').forEach((el) => { const on = +el.dataset.d === dia; el.classList.toggle('cur', on); if (el.dataset.dia) el.setAttribute('aria-pressed', on); });
+  const alvo = $(`[data-c="${foco.d}-${foco.h}"]`); if (alvo) alvo.focus();
+}
+
+document.addEventListener('click', (e) => {
+  const t = (s) => e.target.closest(s); let el;
+  if (t('a[href="#"]')) e.preventDefault();
+  if ((el = t('[data-v]'))) ir(el.dataset.v);
+  else if ((el = t('[data-tema]'))) tema = el.dataset.tema;
+  else if ((el = t('[data-nota]'))) nota = !nota;
+  else if ((el = t('[data-menu]'))) menu = !menu;
+  else if ((el = t('[data-nova]'))) { abridor = '[data-nova]'; abrir(null); focar = '#g-nome'; }
+  else if ((el = t('[data-ed]'))) { abridor = chave(el); abrir(GRADES.find((g) => g.id === el.dataset.ed)); focar = '#g-nome'; }
+  else if ((el = t('[data-excluir]'))) { if (!window.confirm(`Excluir a grade "${ed.titulo}"?`)) return; fechar(); }
+  else if ((el = t('[data-salvar]'))) { if (falta()) { focar = !ed.nome.trim() ? '#g-nome' : '[data-salvar]'; } else { fechar(); aviso('Grade salva.'); } }
+  else if ((el = t('[data-fechar]'))) fechar();
+  else if ((el = t('[data-mod]'))) { ed.mod = el.dataset.mod; if (!(PROFS[ed.mod] || []).includes(ed.prof)) ed.prof = ''; }
+  else if ((el = t('[data-varios]'))) ed.varios.open = !ed.varios.open;
+  else if ((el = t('[data-vdia]'))) { const d = +el.dataset.vdia, a = ed.varios.dias; ed.varios.dias = a.includes(d) ? a.filter((x) => x !== d) : [...a, d].sort(); }
+  else if ((el = t('[data-gerar]'))) gerar();
+  else if ((el = t('[data-dia]'))) { dia = +el.dataset.dia; balao = null; foco = { d: dia, h: foco.h }; }
+  else if ((el = t('[data-balao-x]'))) { focar = `[data-c="${balao.d}-${balao.h}"]`; balao = null; }
+  else if ((el = t('[data-tirar]'))) tirar(balao.d, balao.h);
+  else if ((el = t('[data-c]'))) {
+    const [d, h] = el.dataset.c.split('-').map(Number); foco = { d, h }; dia = d;
+    if (!ed.hs.some((x) => x.d === d && x.h === h)) { const v = ed.varios; ed.hs.push({ d, h, dur: +v.dur || 50, vagas: +v.vagas || 4, exp: +v.exp || 0 }); }
+    balao = balao && balao.d === d && balao.h === h ? null : { d, h };
+    focar = balao ? '#b-vagas' : `[data-c="${d}-${h}"]`;
+  }
+  else if ((el = t('[data-ativa]'))) ed.ativa = !ed.ativa;
+  else if ((el = t('[data-ctfechar]'))) { ctAberto = false; focar = '[data-ct]'; }
+  else if ((el = t('[data-ct]'))) ctAberto = true;
+  else if ((el = t('[data-ctmod]'))) { const m = el.dataset.ctmod, i = ctMods.indexOf(m); if (i < 0) ctMods.push(m); else ctMods.splice(i, 1); }
+  else if ((el = t('[data-kapp]'))) ct[el.dataset.kapp].app = !ct[el.dataset.kapp].app;
+  else if ((el = t('[data-kper]'))) { const [m, p] = el.dataset.kper.split('|'); ct[m].per = p; }
+  else return;
+  if (!focar) focar = chave(el);
+  render();
+});
+
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.b && ed) {
+    const p = t.dataset.b.split('.'); let o = ed; while (p.length > 1) o = o[p.shift()]; o[p[0]] = t.value;
+    if (t.id === 'g-nome') t.setAttribute('aria-invalid', !t.value.trim());
+    $('#dg-falta').textContent = falta(); $('#dg-ex').textContent = exemplo();
+  } else if (t.dataset.h && ed && balao) {
+    const x = ed.hs.find((y) => y.d === balao.d && y.h === balao.h); x[t.dataset.h] = +t.value || 0;
+    const l = $('.c.sel .lb'); if (l) l.textContent = lb(x);
+    $('#dg-res').textContent = resumo(ed.hs);
+  } else if (t.dataset.k) {
+    const [m, campo] = t.dataset.k.split('|'), a = ct[m], card = t.closest('.agc'); a[campo] = t.value;
+    const tem = !!+a.aulas, prob = agProblema(a);
+    card.classList.toggle('livre', !tem); $('.agmais', card).hidden = !tem; $('.aglivre', card).hidden = tem;
+    $('.agerr', card).textContent = prob; if (campo === 'aulas') t.setAttribute('aria-invalid', !!prob);
+    $('.agsum', card).textContent = agTexto(a);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  const c = e.target.closest && e.target.closest('.c');
+  if (c && ed) {
+    const [d, h] = c.dataset.c.split('-').map(Number); let nd = d, nh = h;
+    if (e.key === 'ArrowRight') nd = Math.min(7, d + 1);
+    else if (e.key === 'ArrowLeft') nd = Math.max(1, d - 1);
+    else if (e.key === 'ArrowDown') nh = Math.min(21, h + 1);
+    else if (e.key === 'ArrowUp') nh = Math.max(6, h - 1);
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && c.classList.contains('on')) { e.preventDefault(); tirar(d, h); render(); return; }
+    else nd = null;
+    if (nd !== null) {
+      e.preventDefault(); foco = { d: nd, h: nh }; dia = nd;
+      if (balao) { balao = null; focar = `[data-c="${nd}-${nh}"]`; render(); } else aplicarFoco();
+      return;
+    }
+  }
+  if (e.key !== 'Escape') return;
+  if (balao) { focar = `[data-c="${balao.d}-${balao.h}"]`; balao = null; render(); }
+  else if (ed) { fechar(); render(); }
+  else if (ctAberto) { ctAberto = false; focar = '[data-ct]'; render(); }
+});
+window.addEventListener('resize', () => { medir(); posBalao(); });
+
+ir(vista);
+render();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medir(); posBalao(); });
+</script></body></html>
