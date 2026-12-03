@@ -238,7 +238,7 @@ Casos de teste:
 
 **Arquivos:** `src/views/profile/AulasTab.jsx`, `src/views/LeadProfileView.jsx`, `src/lib/__tests__/aulasTab.behavior.test.js`.
 
-- [ ] A aba aparece só com o módulo, para cliente com algum contrato (vigente ou agendado) cuja regra tenha modalidade com aulas por semana. Senão o link `/ficha/<id>/aulas` abre a Linha do tempo, como a aba Presenças. As leituras (`useFixos`, `useAulasDoAluno`, `useGrades`) só rodam com a aba aberta.
+- [ ] A aba aparece só com o módulo, para cliente com algum contrato (vigente ou agendado) cuja regra tenha modalidade com aulas por semana. Senão o link `/ficha/<id>/aulas` abre a Linha do tempo, como a aba Presenças. A Tarefa 1 deixou no `activeProfileTab` a guarda provisória `|| tab === 'aulas'`, que vira `|| (tab === 'aulas' && !aulasOn)`, e os dois filtros `a !== 'aulas'` do `profileLinks.test.js` ("cada aba acende" e "toda aba desenhada") saem. As leituras (`useFixos`, `useAulasDoAluno`, `useGrades`) só rodam com a aba aberta.
 - [ ] À esquerda, por modalidade: a regra ("Pilates · 2 aulas por semana"), os horários fixos com o Tirar e o "Pôr horário fixo", que abre a escolha de dia (chips) e de horário, com "3 vagas de fixo" ou "Sem vaga de fixo" (desligado) e o motivo do `situacaoParaFixo`. Contrato sem regra mostra "Este contrato não tem regra de agenda" com o link para Configurações → Contratos para quem as abre.
 - [ ] À direita: "Esta semana" com "2 de 3" por modalidade, as próximas aulas (14 dias) com o Cancelar e o aviso de prazo, e o histórico das aulas gravadas que passaram, com o estado.
 - [ ] Sem `agenda.fixo`, sem Pôr e sem Tirar. Sem `agenda.marcar`, sem Cancelar. O professor vê tudo sem botão.
@@ -264,6 +264,7 @@ Casos de teste:
 
 ### Tarefa 13: documentação e conferência
 
+- [ ] O comentário de `src/lib/tenantSlug.js` que chama `agenda` e `ocupacao` de "telas da próxima entrega" passa a dizer que são telas.
 - [ ] A seção "Agendas" do `CLAUDE.md` ganha o PR 2: as telas, as permissões e o aviso do perfil salvo (decisão 10), a fonte do fixo (decisão 3), o prazo que só avisa, o limite que barra, a conta da semana e as coleções com as regras.
 - [ ] Rodar `npm run lint && npm test && npm run verificar:sentry && npm run build`.
 - [ ] Abrir a Agenda, a gaveta, a aba Aulas e a Ocupação num ambiente local com dados inventados (nunca contra o Firebase de produção com conta real), no claro, no escuro e a 375 px.
@@ -274,7 +275,7 @@ Casos de teste:
 ## Antes do merge
 
 1. Publicar as regras de `stronix_agenda_fixos` e `stronix_agenda_aulas` com o OK do Johnny, depois de conferir que a regra no ar é a da `main`. Guardar o id do ruleset novo e o anterior para voltar.
-2. Conferir quem na STRONIX tem perfil salvo (`acesso.permissoes`) e avisar o Johnny para ligar a Agenda no perfil (decisão 10).
+2. Conferir quem na STRONIX tem perfil salvo (`acesso.permissoes`), consultores e professores, e avisar o Johnny para ligar a Agenda no perfil (decisão 10). Desde o PR 2 dos perfis, o professor criado ou trocado de papel grava a cópia `['tela.clientes']` e fica sem a Agenda. Conferir também se algum perfil de `stronix_perfis` tem `agenda.grade` sem `tela.agenda`: a área Agenda ganhou telas, e a tela de Perfis passaria a mostrar esse perfil como "Não entra" e tiraria a grade num "Só vê".
 3. Lembrar que, até a virada (spec, seção 16), a Agenda não vale para os alunos: serve para conferir as regras com cadastros de teste.
 
 ## Fora deste PR

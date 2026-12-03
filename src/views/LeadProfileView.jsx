@@ -1076,6 +1076,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     || (tab === 'cadastro' && !canEditCadastro)
     || (tab === 'financeiro' && !financeiroOn)
     || (tab === 'presencas' && !presencasOn)
+    // A aba Aulas ainda não é desenhada (Tarefa 10 do PR 2 das Agendas).
+    || tab === 'aulas'
     ? 'timeline'
     : tab;
   // Funil UPGRADE (lib/upgradeFunnel.js): é o único funil que um cliente pode

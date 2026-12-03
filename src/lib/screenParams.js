@@ -511,7 +511,7 @@ const segundaDe = (s) => { const d = new Date(emUTC(s)).getUTCDay(); return diaM
 const semanaPadrao = (ctx) => (DIA_RE.test(ctx.hoje || '') && Number.isFinite(emUTC(ctx.hoje)) ? segundaDe(ctx.hoje) : null);
 const semanaVale = (v, ctx) => {
   if (!ehSegunda(v)) return false;
-  if (!ctx.hoje || !Number.isFinite(emUTC(ctx.hoje))) return true;
+  if (!DIA_RE.test(ctx.hoje || '') || !Number.isFinite(emUTC(ctx.hoje))) return true;
   return v >= diaMais(ctx.hoje, -366) && v <= diaMais(ctx.hoje, 366);
 };
 const semanaDaAgenda = param(
@@ -534,7 +534,7 @@ const profDaAgenda = param(
   (raw, ctx) => (existe(ctx.professores, raw) ? raw : null),
   (v, ctx) => (existe(ctx.professores, v) ? v : null),
 );
-const AULA_RE = /^[A-Za-z0-9_-]+_(\d{4}-\d{2}-\d{2})_\d{4}$/;
+const AULA_RE = /^[A-Za-z0-9-]+_(\d{4}-\d{2}-\d{2})_\d{4}$/;
 const aulaDaSemana = (v, semana) => {
   const dia = AULA_RE.exec(v || '')?.[1];
   return Boolean(dia && ehSegunda(semana) && Number.isFinite(emUTC(dia)) && dia >= semana && dia <= diaMais(semana, 6));
