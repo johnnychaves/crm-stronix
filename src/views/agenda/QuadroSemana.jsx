@@ -15,12 +15,16 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const AULA_LIVRE = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';
 const AULA_CHEIA = 'bg-[var(--mt)] text-white';
 const AULA_PASSOU = 'border border-[var(--mbg2)] bg-card text-muted-foreground';
+// As da Grade de horários, conferidas no mesmo teste: menos de 8 vagas e 8 ou mais.
+const GRADE_POUCAS = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';
+// No claro, o fundo de 30% da cor deixa o texto da modalidade abaixo de 4,5:1 (3,98 no âmbar): o texto é o da página.
+const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 
 // `grades` já vem com o rascunho no lugar da grade aberta. `editId` acende só
 // ela e apaga as outras; `hoverId` faz o mesmo sem a gaveta. `previa` são as
 // aulas do "Adicionar vários", tracejadas, na faixa da grade aberta.
 // A Agenda passa também `datas` (o dia de cada coluna, AAAA-MM-DD),
-// `infoDaAula(g, x, dia)` ({ texto, estado, rotulo, fracao }, com estado livre,
+// `infoDaAula(g, x, dia)` ({ texto, curto, estado, rotulo, fracao }, com estado livre,
 // cheia ou passou), `agora` ({ diaSemana, minutos }, a linha azul) e `chaveSel`
 // (o `id` do horário aberto). Sem elas, o quadro é o da Grade de horários.
 export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null }) {
@@ -44,134 +48,155 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
   const grade = { gridTemplateColumns: `52px ${colunas}` };
 
   return (
-    <div className="overflow-x-auto overscroll-x-contain">
-      <div className="min-w-[640px]">
-        <div className="grid border-b border-border pb-2.5" style={grade}>
-          <span />
-          {DIAS_DA_SEMANA.map((d) => {
-            const v = vagasDoDia(d.id);
-            const hoje = agora?.diaSemana === d.id;
-            return (
-              <div key={d.id} className="px-1 text-center">
-                <b className={cn('block font-display text-[14px] font-bold', !vazio && !temAula(d.id) && 'font-semibold text-muted-foreground', hoje && 'text-brand-600 dark:text-brand-400')}>{d.curto}</b>
-                {datas
-                  ? <span title={hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])} className={cn('num block truncate text-[12px] text-muted-foreground', hoje && 'font-semibold text-brand-700 dark:text-brand-300')}>{hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])}</span>
-                  : <span className="num text-[12px] text-muted-foreground">{v ? plural(v, 'vaga', 'vagas') : (vazio ? '' : '–')}</span>}
-              </div>
-            );
-          })}
-        </div>
-        <div
-          className="relative mt-2 grid"
-          style={{
-            ...grade,
-            height: (ate - de) * H + 8,
-            backgroundImage: `repeating-linear-gradient(to bottom, var(--color-border) 0 1px, transparent 1px ${H}px)`,
-          }}
-        >
-          <div className="relative" aria-hidden="true">
-            {horas.map((hr) => (
-              <span key={hr} className="num absolute right-2.5 -translate-y-1/2 font-display text-[11.5px] font-medium text-muted-foreground" style={{ top: (hr - de) * H }}>
-                {`${String(hr).padStart(2, '0')}:00`}
-              </span>
-            ))}
-          </div>
-          {DIAS_DA_SEMANA.map((d) => (
-            <div key={d.id} className={cn('relative flex gap-[3px] border-l border-border px-[3px]', agora?.diaSemana === d.id && 'bg-brand-500/[0.04]')}>
-              {linhaAgora !== null && agora.diaSemana === d.id && (
-                <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-[2] h-0.5 bg-brand-600 before:absolute before:-left-1 before:-top-[3px] before:size-2 before:rounded-full before:bg-brand-600" style={{ top: linhaAgora }} />
-              )}
-              {lanes.map((lane) => (
-                <div key={lane || 'sem'} className="relative min-w-0 flex-1" style={estiloDaModalidade(lane, modalities)}>
-                  {grades.filter((g) => faixaDe(g) === lane).flatMap((g) => (g.horarios || [])
-                    .filter((x) => Number(x.diaSemana) === d.id)
-                    .map((x) => {
-                      const inativa = g.ativo === false;
-                      const apagada = (editId && g.id !== editId) || (!editId && hoverId && g.id !== hoverId);
-                      const vagas = Number(x.vagas) || 0;
-                      const info = infoDaAula ? infoDaAula(g, x, d.id) : null;
-                      return (
-                        <button
-                          key={`${g.id}-${x.id}`}
-                          type="button"
-                          disabled={Boolean(editId) && g.id !== editId}
-                          // Com a gaveta aberta, o caminho do teclado é a lista de horários dela.
-                          tabIndex={editId ? -1 : undefined}
-                          aria-pressed={editId === g.id ? selId === x.id : undefined}
-                          aria-label={info?.rotulo ?? `${g.name || 'Grade nova'}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
-                          onClick={() => onAula?.(g, x)}
-                          className={cn(
-                            'absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] px-1.5 font-display text-[11.5px] font-semibold',
-                            'outline-none focus-visible:anel-foco motion-safe:transition-opacity hover:brightness-95 disabled:cursor-default',
-                            // Na Agenda, as cores dos blocos passam no ocupacaoContraste.test.js.
-                            info && 'focus-visible:ring-offset-1 focus-visible:ring-offset-card',
-                            info
-                              ? (info.estado === 'passou' ? AULA_PASSOU : info.estado === 'cheia' ? AULA_CHEIA : AULA_LIVRE)
-                              : inativa
-                                ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
-                                : cn('text-[var(--mt)] dark:text-[var(--mtd)]', vagas >= 8 ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]'),
-                            apagada && 'opacity-20',
-                            ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id)) && 'ring-2 ring-foreground'
-                          )}
-                          style={pos(x)}
-                        >
-                          <span className="num">{x.inicio}</span>
-                          <i className={cn('num font-medium not-italic', !info && 'opacity-85')}>{info ? info.texto : vagas}</i>
-                          {info && info.estado !== 'cheia' && info.fracao > 0 && (
-                            <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] rounded-tr bg-[var(--m)]" style={{ width: `${Math.min(1, info.fracao) * 100}%` }} />
-                          )}
-                        </button>
-                      );
-                    }))}
-                  {editada && faixaDe(editada) === lane && previa.filter((x) => Number(x.diaSemana) === d.id).map((x, i) => (
-                    <span
-                      key={`p${i}`}
-                      aria-hidden="true"
-                      className="absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-card px-1.5 font-display text-[11.5px] font-semibold text-[var(--mt)] dark:text-[var(--mtd)]"
-                      style={{ ...pos(x), outline: '1.5px dashed var(--m)', outlineOffset: '-1.5px' }}
-                    >
-                      <span className="num">{x.inicio}</span>
-                      <i className="num font-medium not-italic">{x.vagas}</i>
-                    </span>
-                  ))}
+    <div>
+      <div className="overflow-x-auto overscroll-x-contain">
+        <div className="min-w-[640px]">
+          <div className="grid border-b border-border pb-2.5" style={grade}>
+            <span />
+            {DIAS_DA_SEMANA.map((d) => {
+              const v = vagasDoDia(d.id);
+              const hoje = agora?.diaSemana === d.id;
+              return (
+                <div key={d.id} className="px-1 text-center">
+                  <b className={cn('block font-display text-[14px] font-bold', !vazio && !temAula(d.id) && 'font-semibold text-muted-foreground', hoje && 'text-brand-600 dark:text-brand-400')}>{d.curto}</b>
+                  {datas
+                    ? <span title={hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])} className={cn('num block truncate text-[12px] text-muted-foreground', hoje && 'font-semibold text-brand-700 dark:text-brand-300')}>{hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])}</span>
+                    : <span className="num text-[12px] text-muted-foreground">{v ? plural(v, 'vaga', 'vagas') : (vazio ? '' : '–')}</span>}
                 </div>
+              );
+            })}
+          </div>
+          <div
+            className="relative mt-2 grid"
+            style={{
+              ...grade,
+              height: (ate - de) * H + 8,
+              backgroundImage: `repeating-linear-gradient(to bottom, var(--color-border) 0 1px, transparent 1px ${H}px)`,
+            }}
+          >
+            <div className="relative" aria-hidden="true">
+              {horas.map((hr) => (
+                <span key={hr} className="num absolute right-2.5 -translate-y-1/2 font-display text-[11.5px] font-medium text-muted-foreground" style={{ top: (hr - de) * H }}>
+                  {`${String(hr).padStart(2, '0')}:00`}
+                </span>
               ))}
             </div>
-          ))}
+            {DIAS_DA_SEMANA.map((d) => (
+              <div key={d.id} className={cn('relative flex gap-[3px] border-l border-border px-[3px]', agora?.diaSemana === d.id && 'bg-brand-500/[0.04]')}>
+                {/* A linha fica atrás dos blocos (cada bloco tem um fundo opaco por baixo) e só a bolinha fica por cima. */}
+                {linhaAgora !== null && agora.diaSemana === d.id && (
+                  <>
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 h-0.5 bg-brand-600" style={{ top: linhaAgora }} />
+                    <span aria-hidden="true" className="pointer-events-none absolute -left-1 z-[1] size-2 rounded-full bg-brand-600" style={{ top: linhaAgora - 3 }} />
+                  </>
+                )}
+                {lanes.map((lane) => (
+                  <div key={lane || 'sem'} className="relative min-w-0 flex-1" style={estiloDaModalidade(lane, modalities)}>
+                    {grades.filter((g) => faixaDe(g) === lane).flatMap((g) => (g.horarios || [])
+                      .filter((x) => Number(x.diaSemana) === d.id)
+                      .flatMap((x) => {
+                        const inativa = g.ativo === false;
+                        const apagada = (editId && g.id !== editId) || (!editId && hoverId && g.id !== hoverId);
+                        const vagas = Number(x.vagas) || 0;
+                        const info = infoDaAula ? infoDaAula(g, x, d.id) : null;
+                        const curto = info?.curto ?? info?.texto;
+                        return [
+                          // O fundo do cartão por baixo do bloco da Agenda, que é translúcido: a linha de agora não aparece através dele.
+                          info && <span key={`f-${g.id}-${x.id}`} aria-hidden="true" className="pointer-events-none absolute inset-x-0 rounded-[7px] bg-page before:absolute before:inset-0 before:rounded-[inherit] before:bg-card" style={pos(x)} />,
+                          <button
+                            key={`${g.id}-${x.id}`}
+                            type="button"
+                            disabled={Boolean(editId) && g.id !== editId}
+                            // Com a gaveta aberta, o caminho do teclado é a lista de horários dela.
+                            tabIndex={editId ? -1 : undefined}
+                            aria-pressed={editId === g.id ? selId === x.id : undefined}
+                            aria-label={info?.rotulo ?? `${g.name || 'Grade nova'}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
+                            onClick={() => onAula?.(g, x)}
+                            className={cn(
+                              'absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] px-1.5 font-display text-[11.5px] font-semibold',
+                              info && '@container',
+                              'outline-none focus-visible:anel-foco motion-safe:transition-opacity hover:brightness-95 disabled:cursor-default',
+                              // Na Agenda, as cores dos blocos passam no ocupacaoContraste.test.js.
+                              info && 'focus-visible:ring-offset-1 focus-visible:ring-offset-card',
+                              info
+                                ? (info.estado === 'passou' ? AULA_PASSOU : info.estado === 'cheia' ? AULA_CHEIA : AULA_LIVRE)
+                                : inativa
+                                  ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
+                                  : vagas >= 8 ? GRADE_MUITAS : GRADE_POUCAS,
+                              apagada && 'opacity-20',
+                              ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id)) && 'ring-2 ring-foreground'
+                            )}
+                            style={pos(x)}
+                          >
+                            {info ? (
+                              // Estreito, só a ocupação; mais estreito, só "3/4". A hora já está no eixo.
+                              <>
+                                <span className={cn('num hidden', info.texto === curto ? '@[70px]:inline' : '@[92px]:inline')}>{x.inicio}</span>
+                                {info.texto !== curto && <i className="num hidden font-medium not-italic @[58px]:inline">{info.texto}</i>}
+                                <i className={cn('num font-medium not-italic', info.texto !== curto && '@[58px]:hidden')}>{curto}</i>
+                              </>
+                            ) : (
+                              <>
+                                <span className="num">{x.inicio}</span>
+                                <i className={cn('num font-medium not-italic', !info && 'opacity-85')}>{vagas}</i>
+                              </>
+                            )}
+                            {info && info.estado !== 'cheia' && info.fracao > 0 && (
+                              <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] rounded-tr bg-[var(--m)]" style={{ width: `${Math.min(1, info.fracao) * 100}%` }} />
+                            )}
+                          </button>,
+                        ];
+                      }))}
+                    {editada && faixaDe(editada) === lane && previa.filter((x) => Number(x.diaSemana) === d.id).map((x, i) => (
+                      <span
+                        key={`p${i}`}
+                        aria-hidden="true"
+                        className="absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-card px-1.5 font-display text-[11.5px] font-semibold text-[var(--mt)] dark:text-[var(--mtd)]"
+                        style={{ ...pos(x), outline: '1.5px dashed var(--m)', outlineOffset: '-1.5px' }}
+                      >
+                        <span className="num">{x.inicio}</span>
+                        <i className="num font-medium not-italic">{x.vagas}</i>
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          {!vazio && !infoDaAula && (
+            <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
+              <span>Cada bloco é uma aula. O número é quantas vagas ela tem.</span>
+              <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
+                <i className="h-3 w-[18px] rounded bg-[var(--mbg2)]" />Aula com 8 vagas ou mais
+              </span>
+              <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
+                <i className="h-3 w-[18px] rounded bg-[repeating-linear-gradient(135deg,var(--mbg)_0_3px,transparent_3px_6px)]" />Grade inativa, fora da agenda
+              </span>
+              {editId && (
+                <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(editada?.modalidadeId, modalities)}>
+                  <i className="h-3 w-[18px] rounded bg-card" style={{ outline: '1.5px dashed var(--m)', outlineOffset: '-1.5px' }} />Aula nova, ainda não salva
+                </span>
+              )}
+            </div>
+          )}
         </div>
-        {infoDaAula && !vazio && (
-          <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
-            <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
-            <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-              <i className={cn('h-3 w-[18px] rounded', AULA_CHEIA)} />Lotada
-            </span>
-            <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-              <i className={cn('h-3 w-[18px] rounded', AULA_PASSOU)} />Já passou
-            </span>
-            {agora && (
-              <span className="inline-flex items-center gap-1.5">
-                <i className="h-0.5 w-[18px] bg-brand-600" />Agora
-              </span>
-            )}
-          </div>
-        )}
-        {!vazio && !infoDaAula && (
-          <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
-            <span>Cada bloco é uma aula. O número é quantas vagas ela tem.</span>
-            <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-              <i className="h-3 w-[18px] rounded bg-[var(--mbg2)]" />Aula com 8 vagas ou mais
-            </span>
-            <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-              <i className="h-3 w-[18px] rounded bg-[repeating-linear-gradient(135deg,var(--mbg)_0_3px,transparent_3px_6px)]" />Grade inativa, fora da agenda
-            </span>
-            {editId && (
-              <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(editada?.modalidadeId, modalities)}>
-                <i className="h-3 w-[18px] rounded bg-card" style={{ outline: '1.5px dashed var(--m)', outlineOffset: '-1.5px' }} />Aula nova, ainda não salva
-              </span>
-            )}
-          </div>
-        )}
       </div>
+      {infoDaAula && !vazio && (
+        <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
+          <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
+          <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
+            <i className={cn('h-3 w-[18px] rounded', AULA_CHEIA)} />Lotada
+          </span>
+          <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
+            <i className={cn('h-3 w-[18px] rounded', AULA_PASSOU)} />Já passou
+          </span>
+          {agora && (
+            <span className="inline-flex items-center gap-1.5">
+              <i className="h-0.5 w-[18px] bg-brand-600" />Agora
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

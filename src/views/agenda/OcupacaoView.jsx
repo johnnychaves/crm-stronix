@@ -95,7 +95,7 @@ function Tela({ db, appUser, modalities = SEM_MODALIDADES, listenersActive, onTe
   const semGrade = !grades.some((g) => g.ativo !== false) && docs.length === 0;
   const comGrade = modalities.filter((m) => m.id === f.mod || grades.some((g) => g.modalidadeId === m.id));
   const nomeMod = (id) => modalities.find((m) => m.id === id)?.name || 'Sem modalidade';
-  const entradas = ocupacaoDaSemana({ aulas: todas, modalities }).filter((e) => !f.mod || e.modalidadeId === f.mod);
+  const entradas = ocupacaoDaSemana({ aulas: todas, modalities, agora }).filter((e) => !f.mod || e.modalidadeId === f.mod);
   const porChave = new Map(todas.map((a) => [a.chave, a]));
   const agendaBase = hrefFor(appUser?.tenantId, 'agenda');
   // Sem `hoje` no ctx, a semana sempre vai escrita: o link vale igual amanhã.

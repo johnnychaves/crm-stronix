@@ -121,6 +121,24 @@ describe('Agenda da semana', () => {
     expect(bloco('07:00').getAttribute('aria-label')).toContain(', lotada');
   });
 
+  it('no bloco estreito a ocupação nunca some: a fração fica sempre visível, e a hora e o "Lotada" só aparecem com largura', async () => {
+    await montar();
+    // O jsdom não mede contêiner: o que se confere são as classes da consulta.
+    const visiveis = (b) => [...b.querySelectorAll('span, i')].filter((el) => !el.className.split(/\s+/).includes('hidden') && el.textContent);
+    for (const [hora, fracao] of [['18:00', '3/4'], ['07:00', '2/2']]) {
+      const b = bloco(hora);
+      expect(b.className.split(/\s+/)).toContain('@container');
+      expect(visiveis(b).map((el) => el.textContent)).toEqual([fracao]);
+      const horaEl = [...b.querySelectorAll('span')].find((el) => el.textContent === hora);
+      expect(horaEl.className).toMatch(/\bhidden\b/);
+      expect(horaEl.className).toMatch(/@\[\d+px\]:inline/);
+    }
+    const lotada = [...bloco('07:00').querySelectorAll('i')].find((el) => el.textContent === 'Lotada');
+    expect(lotada.className).toMatch(/\bhidden\b.*@\[58px\]:inline/);
+    expect(bloco('18:00').getAttribute('aria-label')).toBe('Pilates, terça 08/12 às 18:00, 3 de 4 vagas');
+    expect(bloco('07:00').getAttribute('aria-label')).toContain(', lotada');
+  });
+
   it('o clique na aula abre a gaveta e põe a aula no endereço', async () => {
     await montar();
     await clicar(bloco('18:00'));

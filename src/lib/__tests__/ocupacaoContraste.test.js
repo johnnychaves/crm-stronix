@@ -1,6 +1,7 @@
 // Contraste das cores de ocupação: os três níveis do mapa da tela Ocupação
 // (CORES_DA_OCUPACAO) e os três estados dos blocos da Agenda (AULA_LIVRE,
-// AULA_CHEIA e AULA_PASSOU, no QuadroSemana.jsx). O texto precisa de 4,5:1
+// AULA_CHEIA e AULA_PASSOU, no QuadroSemana.jsx), mais os dois blocos da Grade
+// de horários (GRADE_POUCAS e GRADE_MUITAS, no mesmo arquivo). O texto precisa de 4,5:1
 // sobre o fundo em todas as cores de modalidade do quadro.js, no claro e no
 // escuro, e o anel de foco, que fica 1 px para fora (ring-offset-card), 3:1
 // contra o cartão. Molde do anelDeFoco.test.js: as cores saem do index.css e
@@ -157,6 +158,12 @@ describe('contraste das cores de ocupação', () => {
   it('os blocos da Agenda (livre, lotada e já passou) dão 4,5:1 em todas as modalidades', () => {
     const linhas = tabela(parDaAgenda, ['AULA_LIVRE', 'AULA_CHEIA', 'AULA_PASSOU']);
     expect(linhas).toHaveLength(36);
+    expect(linhas.filter((l) => l.contraste < 4.5)).toEqual([]);
+  });
+
+  it('os blocos da Grade de horários (menos de 8 vagas e 8 ou mais) dão 4,5:1 em todas as modalidades', () => {
+    const linhas = tabela(parDaAgenda, ['GRADE_POUCAS', 'GRADE_MUITAS']);
+    expect(linhas).toHaveLength(24);
     expect(linhas.filter((l) => l.contraste < 4.5)).toEqual([]);
   });
 

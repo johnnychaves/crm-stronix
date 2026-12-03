@@ -125,6 +125,7 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
     const nomeDia = DIAS_DA_SEMANA.find((d) => d.id === a.diaSemana)?.nome.toLowerCase();
     return {
       texto: cheia ? 'Lotada' : `${a.ocupadas}/${v}`,
+      curto: `${a.ocupadas}/${v}`,
       estado: passou ? 'passou' : (cheia ? 'cheia' : 'livre'),
       fracao: v ? a.ocupadas / v : 0,
       rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, ${a.ocupadas} de ${plural(v, 'vaga', 'vagas')}${cheia ? ', lotada' : ''}${passou ? ', já passou' : ''}`,

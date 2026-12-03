@@ -73,6 +73,18 @@ describe('ocupacaoDaSemana', () => {
     expect(e.maisCheios[0]).toEqual({ chave: 'd', dia: '2026-12-08', diaSemana: 1, inicio: '09:00', vagas: 10, tomadas: 10, pct: 100 });
   });
 
+  it('com agora, comMaisVaga deixa de fora a aula que já terminou; sem nenhuma pela frente, fica vazio', () => {
+    const cedo = aula({ inicio: '07:00', duracaoMin: 50, vagas: 10, reservas: n(1) });
+    const noite = aula({ inicio: '19:00', duracaoMin: 60, vagas: 10, reservas: n(2) });
+    const entre = (agora) => ocupacaoDaSemana({ aulas: [cedo, noite], modalities: MODS, agora }).find((e) => e.modalidadeId === 'func').comMaisVaga.map((a) => a.inicio);
+    expect(entre(null)).toEqual(['07:00', '19:00']);
+    // 07:50 em Brasília é o fim da aula das 07:00 (duração de 50 min).
+    expect(entre(new Date('2026-12-07T10:50:00Z'))).toEqual(['19:00']);
+    // Em andamento ainda tem vaga.
+    expect(entre(new Date('2026-12-07T22:30:00Z'))).toEqual(['19:00']);
+    expect(entre(new Date('2026-12-07T23:00:00Z'))).toEqual([]);
+  });
+
   it('aula sem tomadas não entra em maisCheios; pct 0 sem vagas', () => {
     const e = so([aula({ vagas: 10 }), aula({ vagas: 0 })]);
     expect(e.maisCheios).toEqual([]);
