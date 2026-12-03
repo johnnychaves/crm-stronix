@@ -127,6 +127,21 @@ describe('casca do App para o professor', () => {
     expect(app.slice(rotinas, config).match(/label="/g) ?? []).toEqual(['label="']);
   });
 
+  // A Grade de horários (agendas, 03/12/2026) fica em Administração, logo
+  // acima das Rotinas, e aparece pelo sidebarNav.
+  it('Grade de horários fica em Administração, acima das Rotinas', () => {
+    const inicio = app.indexOf('>Administração</div>');
+    const grade = app.indexOf('label="Grade de horários"', inicio);
+    const rotinas = app.indexOf('label="Rotinas"', inicio);
+    expect(app.indexOf('label="Grade de horários"')).toBe(grade);
+    expect(grade).toBeGreaterThan(inicio);
+    expect(grade).toBeLessThan(rotinas);
+    const item = app.slice(app.lastIndexOf('{nav.gradeHorarios && ', grade), app.indexOf('/>}', grade));
+    expect(item).toContain("href={menuHref('gradeHorarios')}");
+    expect(item).toContain("active={activeTab === 'gradeHorarios'}");
+    expect(app).toContain('nav.professores || nav.gradeHorarios || nav.rotinas');
+  });
+
   // O balão "Novo" vermelho fica no item Rotinas do menu até o último dia
   // (mockup 2026-10-08-balao-novo-rotinas.html, opção C), sob a mesma guarda
   // do item, e não na tela.
