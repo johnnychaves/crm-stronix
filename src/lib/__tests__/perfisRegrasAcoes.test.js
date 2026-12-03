@@ -49,7 +49,7 @@ describe('as regras conferem as permissões do perfil', () => {
     ['stronix_metas', ['cfg.metas']],
     ['stronix_grades', ['agenda.grade']],
     ['stronix_agenda_fixos', ['agenda.fixo']],
-    ['stronix_agenda_aulas', ['agenda.marcar']],
+    ['stronix_agenda_aulas', ['agenda.marcar', 'agenda.cancelarAula', 'agenda.excecao']],
     ['stronix_comissao_regras', ['cfg.metas']],
     ['stronix_comissao_fechamentos', ['cfg.metas']],
     ['stronix_nps_pesquisas', ['carreira.equipe']],
