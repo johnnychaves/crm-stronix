@@ -74,6 +74,40 @@ describe('contratoDoDia', () => {
     expect(contratoDoDia({ contratos: [copia], planos, leadId: 'a1', modalidadeId: 'func', instante }).regra.aulasSemana).toBe(1);
   });
 
+  const doDia = (contratos, dia, hora, modalidadeId = 'func') =>
+    contratoDoDia({ contratos, planos, leadId: 'a1', modalidadeId, instante: br(dia, hora) });
+
+  it('vale do dia do início ao dia do fim, inclusive, pelo dia de Brasília', () => {
+    // Fim gravado à meia-noite de 10/12: a aula de 10/12 às 18:00 ainda serve.
+    expect(doDia([contrato({ endsAt: br('2026-12-10') })], '2026-12-10', '18:00')).not.toBeNull();
+    expect(doDia([contrato({ endsAt: br('2026-12-10') })], '2026-12-11', '07:00')).toBeNull();
+    // Fim às 14:30 de 10/12 serve a aula das 18:00 do mesmo dia.
+    expect(doDia([contrato({ endsAt: br('2026-12-10', '14:30') })], '2026-12-10', '18:00')).not.toBeNull();
+    // Início às 14:30 de 03/12 serve a aula das 08:00 do mesmo dia, e não a de 02/12.
+    expect(doDia([contrato({ startsAt: br('2026-12-03', '14:30') })], '2026-12-03', '08:00')).not.toBeNull();
+    expect(doDia([contrato({ startsAt: br('2026-12-03', '14:30') })], '2026-12-02', '18:00')).toBeNull();
+  });
+
+  it('renovação sobreposta: até a véspera vale o antigo, depois o novo', () => {
+    const contratos = [
+      contrato({ id: 'antigo', endsAt: br('2026-12-09') }),
+      contrato({ id: 'novo', startsAt: br('2026-12-10'), endsAt: br('2027-12-10') }),
+    ];
+    expect(doDia(contratos, '2026-12-09', '18:00').contrato.id).toBe('antigo');
+    expect(doDia(contratos, '2026-12-10', '07:00').contrato.id).toBe('novo');
+  });
+
+  it('a renovação emendada não vale antes de começar', () => {
+    const contratos = [
+      contrato({ id: 'antigo', endsAt: br('2026-12-10') }),
+      contrato({ id: 'novo', seamless: true, startsAt: br('2026-12-11'), endsAt: br('2027-12-11'), agendaRegra: { func: { aulasSemana: 5 } } }),
+    ];
+    const r = doDia(contratos, '2026-12-10', '18:00');
+    expect(r.contrato.id).toBe('antigo');
+    expect(r.regra.aulasSemana).toBe(3);
+    expect(doDia(contratos, '2026-12-11', '07:00').regra.aulasSemana).toBe(5);
+  });
+
   it('com dois válidos, vence o de fim mais distante', () => {
     const contratos = [contrato({ id: 'curto', endsAt: br('2027-01-01') }), contrato({ id: 'longo' }), contrato({ id: 'outro', leadId: 'a2', endsAt: br('2028-01-01') })];
     expect(contratoDoDia({ contratos, planos, leadId: 'a1', modalidadeId: 'func', instante }).contrato.id).toBe('longo');
@@ -141,6 +175,28 @@ describe('situacaoParaMarcar', () => {
     expect(situacaoParaMarcar(base({ contratos: [flow()], modalities: undefined })).texto).toBe('O contrato não tem esta modalidade');
   });
 
+  it('com o Flow valendo e o Move vencido, a aula de funcional diz que o Move venceu', () => {
+    const s = situacaoParaMarcar(base({ contratos: [flow(), contrato({ endsAt: br('2026-11-28') })] }));
+    expect(s).toMatchObject({ pode: false, motivo: 'sem-contrato', texto: 'Contrato vencido em 28/11' });
+  });
+
+  it('a aula do dia seguinte ao fim diz quando venceu', () => {
+    const s = situacaoParaMarcar(base({ aula: aula({ dia: '2026-12-11', inicio: '07:00' }), contratos: [contrato({ endsAt: br('2026-12-10') })] }));
+    expect(s.texto).toBe('Contrato vencido em 10/12');
+  });
+
+  it('remarcar a própria aula cancelada fora do prazo não soma no limite', () => {
+    const cancelada = reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: false });
+    const a = aula({ reservas: [cancelada] });
+    const s = situacaoParaMarcar(base({ aula: a, aulas: [...marcadas(2), a] }));
+    expect(s).toMatchObject({ pode: true, texto: '2 de 3 nesta semana' });
+  });
+
+  it('conta só as aulas da semana da aula', () => {
+    const outra = Array.from({ length: 3 }, (_, i) => aula({ chave: `y${i}`, dia: '2026-12-15', reservas: [reserva('a1', 'fixo', 'marcada')] }));
+    expect(situacaoParaMarcar(base({ aulas: outra }))).toMatchObject({ pode: true, texto: '0 de 3 nesta semana' });
+  });
+
   it('aula lotada', () => {
     expect(situacaoParaMarcar(base({ aula: aula({ ocupadas: 8 }) }))).toMatchObject({ pode: false, motivo: 'lotada', texto: 'Aula lotada' });
   });
@@ -202,7 +258,7 @@ describe('horário fixo', () => {
     const r = fixosDoAluno({ fixos, grades, leadId: 'a1' });
     expect(Object.keys(r).sort()).toEqual(['func', 'pil']);
     expect(r.pil.map((f) => f.horarioId)).toEqual(['p1', 'p2']);
-    expect(r.pil[0]).toEqual({ gradeId: 'gp', horarioId: 'p1', modalidadeId: 'pil', gradeName: 'Pilates', diaSemana: 2, inicio: '08:00', desde: '2026-12-08' });
+    expect(r.pil[0]).toEqual({ gradeId: 'gp', horarioId: 'p1', modalidadeId: 'pil', gradeName: 'Pilates', diaSemana: 2, inicio: '08:00', desde: '2026-12-08', ativa: true });
   });
 
   it('vagasDeFixo nunca fica negativo', () => {
@@ -235,6 +291,21 @@ describe('horário fixo', () => {
     // desde é quinta 10/12; a primeira segunda às 19:00 é 14/12.
     expect(situacaoParaFixo(base({ contratos: [] }))).toEqual({ pode: false, motivo: 'sem-contrato', texto: 'Sem contrato valendo em 14/12' });
     expect(situacaoParaFixo(base({ contratos: [contrato()] }))).toEqual({ pode: false, motivo: 'sem-modalidade', texto: 'O contrato não tem Pilates' });
+  });
+
+  it('o fixo de grade inativa não conta no limite', () => {
+    const inativa = { id: 'gi', name: 'Pilates antigo', modalidadeId: 'pil', ativo: false, horarios: [
+      { id: 'i1', diaSemana: 2, inicio: '10:00', vagas: 4 }, { id: 'i2', diaSemana: 4, inicio: '10:00', vagas: 4 },
+    ] };
+    const gs = [...grades, inativa];
+    const fixos = [fx('gi', 'i1', [al('a1')]), fx('gi', 'i2', [al('a1')])];
+    expect(fixosDoAluno({ fixos, grades: gs, leadId: 'a1' }).pil.map((f) => f.ativa)).toEqual([false, false]);
+    expect(situacaoParaFixo(base({ fixos, grades: gs })).pode).toBe(true);
+  });
+
+  it('contrato que começa às 14:30 do primeiro dia deixa pôr o fixo das 08:00', () => {
+    // desde 10/12 (quinta) e horário p2 de quinta às 08:00.
+    expect(situacaoParaFixo(base({ horario: grades[0].horarios[1], contratos: [flow({ startsAt: br('2026-12-10', '14:30') })] })).pode).toBe(true);
   });
 
   it('o contrato é conferido no primeiro dia do horário, não no desde', () => {
@@ -272,6 +343,14 @@ describe('proximasAulasDoAluno', () => {
     expect(r[0]).toEqual({
       chave: 'gf_2026-12-08_1800', gradeId: 'gf', horarioId: 'f1', modalidadeId: 'func', dia: '2026-12-08', inicio: '18:00', origem: 'fixo', gradeName: 'Funcional',
     });
+  });
+
+  it('com agora, sai a aula de hoje que já começou', () => {
+    const docs = [doc('2026-12-08', '07:00', 'f2', [reserva('a1', 'checkin', 'marcada')])];
+    const args = { leadId: 'a1', fixos, grades, docs, hoje: '2026-12-08', dias: 1 };
+    expect(proximasAulasDoAluno(args).map((a) => a.inicio)).toEqual(['07:00', '18:00']);
+    expect(proximasAulasDoAluno({ ...args, agora: br('2026-12-08', '07:00') }).map((a) => a.inicio)).toEqual(['18:00']);
+    expect(proximasAulasDoAluno({ ...args, agora: br('2026-12-08', '06:59') }).map((a) => a.inicio)).toEqual(['07:00', '18:00']);
   });
 
   it('a fixa conta a partir do desde e até o fim da janela; aula cancelada pela academia sai', () => {
