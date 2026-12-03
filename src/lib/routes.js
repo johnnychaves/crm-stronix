@@ -49,6 +49,9 @@ export const SETTINGS_SECTIONS = Object.freeze({
   zap: 'stronizap',
   // Só no trilho do Stronix 2.0 (settingsRail.js). Spec 2026-11-30-catraca.
   catraca: 'catraca',
+  // Ponte com o STRONIX Coach, só no trilho do Stronix 2.0
+  // (coach-app docs/superpowers/specs/2026-12-03-ponte-stronilead-design.md).
+  coach: 'stronix-coach',
   // Só no trilho do Stronix 2.0 (settingsRail.js). Os ids dos catálogos são as
   // chaves de CATALOGS da CatalogsSection.
   contratos: 'contratos',
