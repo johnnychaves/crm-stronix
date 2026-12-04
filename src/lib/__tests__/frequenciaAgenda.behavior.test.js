@@ -252,9 +252,18 @@ describe('pôr horário fixo pelo quadro de vagas', () => {
     expect(document.querySelector('[data-mes]')).toBeNull();
     expect(document.body.textContent).toContain('Escolher horário fixo de Pilates');
     expect(bloco('Segunda às 07:00, com Leo: já é horário fixo do aluno')).toBeTruthy();
-    expect(document.querySelector('[data-escolha="pilates"]').textContent).toContain('Escolha uma aula no quadro.');
+    // Faltam 2 dos 3 horários do contrato: dá para escolher até 2 de uma vez.
+    expect(document.querySelector('[data-escolha="pilates"]').textContent).toContain('Escolha até 2 aulas no quadro.');
+    // A troca entra com efeito: o quadro vem da direita, o calendário volta da esquerda.
+    expect(document.querySelector('[data-foco="quadro"]').closest('.animate-in.slide-in-from-right-6')).toBeTruthy();
     await clicar(botao('Voltar ao calendário'));
     expect(document.querySelector('[data-mes]')).toBeTruthy();
+    expect(document.querySelector('[data-mes]').closest('.animate-in.slide-in-from-left-6')).toBeTruthy();
+    // O mês desliza do lado para onde a seta andou.
+    await mesAnterior();
+    expect(document.querySelector('[data-mes]').closest('.animate-in.slide-in-from-left-8')).toBeTruthy();
+    await clicar(document.querySelector('button[aria-label="Próximo mês"]'));
+    expect(document.querySelector('[data-mes]').closest('.animate-in.slide-in-from-right-8')).toBeTruthy();
   });
 
   it('grava com a próxima aula do horário como início', async () => {
@@ -344,6 +353,58 @@ describe('pôr horário fixo pelo quadro de vagas', () => {
     await clicar(botao('Leo'));
     expect(bloco('Quarta às 17:10, com Bia: 4 vagas de fixo')).toBeNull();
     expect(bloco('Quinta às 18:00, com Leo: 4 vagas de fixo')).toBeTruthy();
+  });
+
+  it('escolhe dois horários e põe os dois de uma vez', async () => {
+    await montar();
+    await escolherNoQuadro('Quinta às 18:00, com Leo: 4 vagas de fixo');
+    await clicar(bloco('Quinta às 19:00, com Leo: 1 vaga de fixo'));
+    expect(bloco('Quinta às 18:00, com Leo: 4 vagas de fixo').getAttribute('aria-pressed')).toBe('true');
+    expect(bloco('Quinta às 19:00, com Leo: 1 vaga de fixo').getAttribute('aria-pressed')).toBe('true');
+    const escolha = document.querySelector('[data-escolha="pilates"]').textContent;
+    expect(escolha).toContain('2 de 2');
+    expect(escolha).toContain('Quinta, 18:00');
+    expect(escolha).toContain('Quinta, 19:00');
+    expect(escolha).toContain('Com eles, o contrato fecha as 3 aulas por semana.');
+    await clicar(botao('Pôr 2 horários fixos'));
+    expect(escritas.porFixo).toHaveBeenCalledTimes(2);
+    expect(escritas.porFixo.mock.calls.map((c) => c[0].horario.id)).toEqual(['h2', 'h3']);
+    expect(status()).toContain('Horários fixos postos: quinta às 18:00, a partir de 03/12 e quinta às 19:00, a partir de 03/12.');
+    expect(document.querySelector('[data-mes]')).toBeTruthy();
+  });
+
+  it('não passa do que falta para o contrato, e o segundo clique tira da escolha', async () => {
+    fs.grades = [GRADE, G2];
+    await montar();
+    await escolherNoQuadro('Quinta às 18:00, com Leo: 4 vagas de fixo');
+    await clicar(bloco('Quinta às 19:00, com Leo: 1 vaga de fixo'));
+    await clicar(bloco('Quarta às 17:10, com Leo: 4 vagas de fixo'));
+    expect(status()).toContain('Já escolheu 2 horários, o que falta para o contrato. Tire um para escolher outro.');
+    expect(bloco('Quarta às 17:10, com Leo: 4 vagas de fixo').getAttribute('aria-pressed')).toBe('false');
+    await clicar(bloco('Quinta às 18:00, com Leo: 4 vagas de fixo'));
+    expect(bloco('Quinta às 18:00, com Leo: 4 vagas de fixo').getAttribute('aria-pressed')).toBe('false');
+    await clicar(bloco('Quarta às 17:10, com Leo: 4 vagas de fixo'));
+    expect(bloco('Quarta às 17:10, com Leo: 4 vagas de fixo').getAttribute('aria-pressed')).toBe('true');
+    // O X da lateral também tira.
+    await clicar(document.querySelector('button[aria-label="Tirar da escolha: quinta às 19:00"]'));
+    const escolha = document.querySelector('[data-escolha="pilates"]').textContent;
+    expect(escolha).toContain('1 de 2');
+    expect(escolha).not.toContain('Quinta, 19:00');
+    expect(botao('Pôr horário fixo')).toBeTruthy();
+  });
+
+  it('se o segundo falha, o primeiro fica posto e o que falhou continua escolhido', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    escritas.porFixo.mockResolvedValueOnce(undefined).mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'permission-denied' }));
+    await montar();
+    await escolherNoQuadro('Quinta às 18:00, com Leo: 4 vagas de fixo');
+    await clicar(bloco('Quinta às 19:00, com Leo: 1 vaga de fixo'));
+    await clicar(botao('Pôr 2 horários fixos'));
+    expect(status()).toContain('Horário fixo posto: quinta às 18:00, a partir de 03/12. Não deu para pôr quinta às 19:00. Não deu para gravar. Tente de novo.');
+    const escolha = document.querySelector('[data-escolha="pilates"]').textContent;
+    expect(escolha).toContain('Quinta, 19:00');
+    expect(escolha).not.toContain('Quinta, 18:00');
+    erro.mockRestore();
   });
 });
 
