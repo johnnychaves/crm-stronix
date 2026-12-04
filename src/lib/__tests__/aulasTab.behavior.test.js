@@ -313,6 +313,8 @@ describe('a aba Aulas', () => {
     expect(document.querySelector('[aria-label="Esta semana"]').textContent).toContain('PilatesTrancado');
     expect(botao('Pôr horário fixo')).toBeUndefined();
     expect(botao('Tirar')).toBeTruthy();
+    // O fixo trancado não vira próxima aula com Cancelar.
+    expect(document.querySelector('[aria-label="Próximas aulas"]').textContent).toContain('Nenhuma aula marcada nos próximos 14 dias.');
   });
 
   it('Move vencido com fixo no funcional: a aba fica, com o Tirar e sem o Pôr', async () => {

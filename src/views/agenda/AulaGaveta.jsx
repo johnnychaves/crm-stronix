@@ -9,7 +9,7 @@
 // 2026-12-03-agendas-03-reposicao-e-fila.md, Tarefa 9 (mockup
 // 2026-12-03-agenda-reposicao-e-fila.html, proposta A, com o antes e depois da B).
 import { useRef, useState } from 'react';
-import { Ban, ChevronLeft, ListPlus, Plus, TriangleAlert, X } from 'lucide-react';
+import { Ban, ChevronLeft, ListPlus, Lock, Plus, TriangleAlert, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
 import { isClientLead } from '../../lib/leads.js';
@@ -73,11 +73,12 @@ function Assentos({ vagas, fixas, avulsas }) {
   );
 }
 
+// `apagada` apaga só o avatar; o nome a chamada apaga, e a explicação e o botão ficam inteiros.
 function Pessoa({ nome, children, acao, pos = null, apagada = false }) {
   return (
-    <li className={cn('grid items-center gap-2.5 border-t border-border py-2 first:border-t-0', pos != null ? 'grid-cols-[18px_32px_minmax(0,1fr)_auto]' : 'grid-cols-[32px_minmax(0,1fr)_auto]', apagada && 'opacity-60')}>
+    <li className={cn('grid items-center gap-2.5 border-t border-border py-2 first:border-t-0', pos != null ? 'grid-cols-[18px_32px_minmax(0,1fr)_auto]' : 'grid-cols-[32px_minmax(0,1fr)_auto]')}>
       {pos != null && <span className="num text-center font-display text-[13px] font-bold text-muted-foreground">{pos}</span>}
-      <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(nome)}</span>
+      <span className={cn('grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground', apagada && 'opacity-60')} aria-hidden="true">{iniciais(nome)}</span>
       <span className="min-w-0 text-[13.5px]">{children}</span>
       {acao ?? <span />}
     </li>
@@ -99,6 +100,12 @@ function Chips({ r }) {
       {r.excecao && <span className={cn(CHIP_BASE, 'bg-amber-500/15 text-amber-800 dark:text-amber-300')}>Exceção</span>}
     </>
   );
+}
+
+const SELO_FORA = cn(CHIP_BASE, 'gap-1');
+function SeloFora({ fora, vencido }) {
+  if (fora === 'trancado') return <span className={cn(SELO_FORA, 'bg-amber-500/15 text-amber-800 dark:text-amber-300')}><Lock className="size-3" aria-hidden="true" />Trancado</span>;
+  return <span className={cn(SELO_FORA, 'bg-rose-500/10 text-rose-800 dark:text-rose-300')}>{vencido ? 'Contrato vencido' : 'Sem contrato'}</span>;
 }
 
 const detalheDaReserva = (r) => [
@@ -174,8 +181,8 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const situacao = (leadId, saldo) => (tela === 'fila'
     ? situacaoParaFila({ aula, aluno: { leadId }, contratos, planos, aulas, modalities, agora: agoraT, saldo })
     : situacaoParaMarcar({ aula, aluno: { leadId }, contratos, planos, aulas, modalities, saldo }));
-  const textoDaSituacao = (sit) => (sit.motivo === 'limite'
-    ? `Já fez ${sit.uso} de ${sit.limite} nesta semana. Escolha para conferir os créditos.`
+  const textoDaSituacao = (sit, ja = false) => (sit.motivo === 'limite'
+    ? `Já fez ${sit.uso} de ${sit.limite} nesta semana.${ja ? '' : ' Escolha para conferir os créditos.'}`
     : sit.texto);
   const resultados = buscando
     ? searchPeople(candidates, busca, { limit: 8, include: isClientLead }).results.map(({ lead }) => ({ lead, sit: situacao(lead.id) }))
@@ -359,16 +366,13 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     setTimeout(() => corpoRef.current?.querySelector(`[data-cancelar="${leadId}"]`)?.focus(), 0);
   };
 
-  // O fim do último contrato do aluno antes da aula: "sem contrato desde 28/11".
-  const semContratoDesde = (leadId) => {
-    const fim = (contratos ?? []).filter((c) => c?.leadId === leadId).map((c) => diaEmBrasilia(c.endsAt)).filter((d) => d && d < aula.dia).sort().pop();
-    return fim ? somarDias(fim, 1) : null;
-  };
+  // O fim do último contrato do aluno antes da aula: "venceu em 27/11".
+  const venceuEm = (leadId) => (contratos ?? []).filter((c) => c?.leadId === leadId).map((c) => diaEmBrasilia(c.endsAt)).filter((d) => d && d < aula.dia).sort().pop() ?? null;
   const textoFora = (r) => {
-    if (r.fora === 'trancado') return 'Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno.';
-    if (r.origem !== 'fixo') return 'Sem contrato valendo nesta aula. A vaga abriu para outro aluno.';
-    const desde = semContratoDesde(r.leadId);
-    return `Horário fixo sem contrato${desde ? ` desde ${ddmm(desde)}` : ''}. Sai do horário quando outro aluno ocupar a vaga ou a equipe tirar.`;
+    if (r.fora === 'trancado') return r.origem === 'fixo' ? 'Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno.' : 'Contrato trancado. A vaga abriu para outro aluno.';
+    const venceu = venceuEm(r.leadId);
+    if (r.origem !== 'fixo') return venceu ? `Contrato venceu em ${ddmm(venceu)}. A vaga abriu para outro aluno.` : 'Sem contrato valendo nesta aula. A vaga abriu para outro aluno.';
+    return `Horário fixo sem contrato${venceu ? ` desde ${ddmm(somarDias(venceu, 1))}` : ''}. Sai do horário quando outro aluno ocupar a vaga ou a equipe tirar.`;
   };
 
   const statusAula = cancelada ? 'Esta aula não aceita marcação.'
@@ -433,19 +437,19 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                   {`${aula.canceladaPor?.nome || 'A equipe'} cancelou${quandoFoi(aula.atualizadoEm) ? ` em ${quandoFoi(aula.atualizadoEm)}` : ''}.${aula.canceladaMotivo ? ` Motivo: ${comPonto(aula.canceladaMotivo)}` : ''}`}
                 </p>
               </div>
-              <section className={SECAO} aria-label="Ganharam crédito da academia">
+              <section className={SECAO} aria-label="Estavam marcados">
                 {(() => {
                   const ganharam = reservas.filter((r) => r?.creditoDaAcademia && r.origem !== 'reposicao');
                   return (
                     <>
-                      <h4 className={H4}>Ganharam crédito da academia <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{ganharam.length}</small></h4>
-                      <p className="mb-2 text-[12.5px] text-muted-foreground">O crédito da academia não conta nas reposições do período. Vale enquanto o contrato de cada um valer.</p>
+                      <h4 className={H4}>Estavam marcados <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{ganharam.length}</small></h4>
+                      {/* A regra do saldoDeReposicao: o crédito cai se a semana fica completa com outras aulas. */}
+                      <p className="mb-2 text-[12.5px] text-muted-foreground">Cada um ganha 1 crédito da academia, que só fica se as outras aulas da semana não completarem as aulas do contrato. Ele não conta nas reposições do período.</p>
                       {ganharam.length ? (
                         <ul className="flex flex-col">
                           {ganharam.map((r) => (
                             <Pessoa key={r.leadId} nome={r.nome}>
                               <Nome r={r} /><Chips r={r} />
-                              <small className="block text-[12px] text-muted-foreground">1 crédito da academia</small>
                             </Pessoa>
                           ))}
                         </ul>
@@ -487,7 +491,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                         key={r.leadId}
                         nome={r.nome}
                         acao={podeMarcar && confirmando !== r.leadId ? (
-                          <SettingsBtn kind="soft" data-cancelar={r.leadId} onClick={() => { setMsg(null); setConfirmando(r.leadId); }}>Cancelar</SettingsBtn>
+                          <SettingsBtn kind="soft" data-cancelar={r.leadId} aria-label={`Cancelar ${r.nome || 'Aluno'}`} onClick={() => { setMsg(null); setConfirmando(r.leadId); }}>Cancelar</SettingsBtn>
                         ) : null}
                       >
                         <Nome r={r} /><Chips r={r} />
@@ -538,9 +542,9 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                           nome={e.nome}
                           pos={i + 1}
                           apagada={e.cabe === false}
-                          acao={podeMarcar ? <SettingsBtn kind="soft" aria-disabled={gravando || undefined} onClick={() => tirarDaFila(e)}>Tirar da fila</SettingsBtn> : null}
+                          acao={podeMarcar ? <SettingsBtn kind="soft" aria-label={`Tirar ${e.nome || 'Aluno'} da fila`} aria-disabled={gravando || undefined} onClick={() => tirarDaFila(e)}>Tirar da fila</SettingsBtn> : null}
                         >
-                          <Nome r={e} />
+                          <span className={cn(e.cabe === false && 'opacity-60')}><Nome r={e} /></span>
                           <small className={cn('block text-[12px]', e.cabe === true ? 'text-muted-foreground' : 'text-amber-800 dark:text-amber-300')}>
                             {e.cabe === true && quandoFoi(e.entrouEm) ? `Entrou em ${quandoFoi(e.entrouEm)} · ${e.texto}` : e.texto}
                           </small>
@@ -557,7 +561,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                   <ul className="flex flex-col">
                     {naoOcupam.map((r) => (
                       <Pessoa key={r.leadId} nome={r.nome}>
-                        <Nome r={r} /><Chips r={r} />
+                        <Nome r={r} /><Chips r={r} /><SeloFora fora={r.fora} vencido={Boolean(venceuEm(r.leadId))} />
                         <small className="block text-[12px] text-muted-foreground">{textoFora(r)}</small>
                       </Pessoa>
                     ))}
@@ -651,7 +655,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                           <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
                           <span className="min-w-0">
                             <b className={cn('block font-semibold', escolhivel ? 'text-foreground' : 'text-muted-foreground')}>{lead.name || 'Sem nome'}</b>
-                            <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit)}</small>
+                            <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit, escolhido?.id === lead.id)}</small>
                           </span>
                         </>
                       );

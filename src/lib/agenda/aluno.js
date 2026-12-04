@@ -270,18 +270,19 @@ export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contrat
 // a gravada vencendo a fixa da mesma chave. Com `agora`, sai a aula de hoje que
 // já começou. A aula cancelada pela academia em que o aluno tinha reserva fica,
 // com `cancelada: true`, para a ficha mostrar "Cancelada pela academia".
-export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias = 14, agora = null } = {}) {
+// `foraDe` (o da aba) tira a aula em que o aluno está trancado ou sem contrato.
+export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias = 14, agora = null, foraDe = null } = {}) {
   const fim = somarDias(hoje, dias - 1);
   const t = getSafeDateOrNull(agora)?.getTime() ?? null;
   const saida = [];
   if (!fim) return saida;
   for (let segunda = segundaDe(hoje); segunda && segunda <= fim; segunda = somarDias(segunda, 7)) {
-    for (const a of aulasDaSemana({ grades, fixos, docs, segunda, agora })) {
+    for (const a of aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe })) {
       if (a.dia < hoje || a.dia > fim) continue;
       if (t != null && a.dia === hoje && (instanteDaAula(a.dia, a.inicio)?.getTime() ?? Infinity) <= t) continue;
       const cancelada = a.status === 'cancelada';
       const r = cancelada ? reservasDe(a, leadId).find((x) => x.creditoDaAcademia === true) : reservaDe(a, leadId);
-      if (!r || (!cancelada && r.status === 'cancelada')) continue;
+      if (!r || r.fora || (!cancelada && r.status === 'cancelada')) continue;
       saida.push({
         chave: a.chave, gradeId: a.gradeId, horarioId: a.horarioId, modalidadeId: a.modalidadeId,
         dia: a.dia, inicio: a.inicio, origem: r.origem ?? null, gradeName: a.gradeName,

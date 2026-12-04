@@ -124,7 +124,7 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
   const semanas = [0, 7, 14].flatMap((n) => aulasDaSemana({ grades, fixos, docs, segunda: somarDias(segunda, n), agora, foraDe }));
   const porChave = new Map(semanas.map((a) => [a.chave, a]));
   const daSemana = semanas.filter((a) => segundaDe(a.dia) === segunda);
-  const proximas = proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias: 14, agora });
+  const proximas = proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias: 14, agora, foraDe });
   // Decisão 17: o histórico só mostra aulas gravadas.
   const historico = docs
     .filter((d) => (instanteDaAula(d.dia, d.inicio)?.getTime() ?? Infinity) <= agoraT)

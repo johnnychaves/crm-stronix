@@ -345,6 +345,13 @@ describe('proximasAulasDoAluno', () => {
     });
   });
 
+  it('com foraDe, sai a aula em que o aluno está fora (trancado ou sem contrato)', () => {
+    const docs = [doc('2026-12-10', '07:00', 'f2', [reserva('a1', 'checkin', 'marcada')])];
+    const foraDe = (leadId, mod, dia) => (dia === '2026-12-08' || dia === '2026-12-10' ? 'trancado' : null);
+    const r = proximasAulasDoAluno({ leadId: 'a1', fixos, grades, docs, hoje: '2026-12-07', agora: br('2026-12-07', '09:00'), foraDe });
+    expect(r.map((a) => a.dia)).toEqual(['2026-12-15']);
+  });
+
   it('com agora, sai a aula de hoje que já começou', () => {
     const docs = [doc('2026-12-08', '07:00', 'f2', [reserva('a1', 'checkin', 'marcada')])];
     const args = { leadId: 'a1', fixos, grades, docs, hoje: '2026-12-08', dias: 1 };
