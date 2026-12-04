@@ -39,7 +39,7 @@ export default defineConfig([
     // process, Buffer, fetch, console, etc. Sem isto o no-undef (modo browser)
     // acusava esses globais falsamente e o lint não servia de portão real p/ o
     // backend (ex.: o código de cobrança Asaas).
-    files: ['api/**/*.js', 'scripts/**/*.js', 'catraca/**/*.js'],
+    files: ['api/**/*.js', 'scripts/**/*.js', 'catraca/**/*.js', 'supabase/tests/**/*.{js,mjs}'],
     languageOptions: { globals: { ...globals.node } },
   },
 ])

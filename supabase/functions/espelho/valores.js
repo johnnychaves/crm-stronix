@@ -9,7 +9,7 @@ const RAIZ = /^projects\/[^/]+\/databases\/[^/]+\/documents\/?/;
 
 // O Postgres recusa \u0000 em jsonb; a carga inicial tirava do mesmo jeito.
 function texto(s) {
-  let t = s.includes('\u0000') ? s.replace(/\u0000/g, '') : s;
+  let t = s.includes('\u0000') ? s.split('\u0000').join('') : s;
   if (typeof t.isWellFormed === 'function' && !t.isWellFormed()) t = t.toWellFormed();
   return t;
 }
