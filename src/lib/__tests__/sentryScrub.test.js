@@ -59,6 +59,12 @@ describe('maskSensitive', () => {
       .toBe('erro com a chave [chave] invalida');
   });
 
+  it('mascara a chave do STRONIX Coach', () => {
+    const chave = `sck_${'c3d4'.repeat(12)}`; // 48 hex, formato de generateCoachKey
+    expect(maskSensitive(`erro com a chave ${chave} invalida`))
+      .toBe('erro com a chave [chave] invalida');
+  });
+
   it('mascara a chave do zap', () => {
     const chave = `szk_${'a1b2'.repeat(12)}`; // 48 hex, formato de generateZapKey
     expect(maskSensitive(`erro com a chave ${chave} invalida`))
