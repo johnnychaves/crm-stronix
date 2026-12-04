@@ -230,8 +230,9 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
 
   // O "…" de cada dia com aula aberta e futura, para quem pode cancelar aula.
   // Cancela o dia inteiro, de todas as grades e modalidades, sem o filtro da
-  // tela: é para feriado (spec de Agendas).
-  const podeCancelar = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA);
+  // tela: é para feriado (spec de Agendas). Só com os contratos lidos, porque a
+  // contagem de alunos e o mapa de quem está fora (foraPorAula) saem deles.
+  const podeCancelar = contratosProntos && can(appUser, ACTIONS.AGENDA_CANCELAR_AULA);
   const acaoDoDia = podeCancelar ? (diaSemana) => {
     const doDia = todas.filter((a) => a.diaSemana === diaSemana && a.status === 'aberta' && aulaFutura(a.dia, a.inicio, agora));
     if (!doDia.length) return null;

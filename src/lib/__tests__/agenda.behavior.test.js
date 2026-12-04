@@ -263,6 +263,11 @@ describe('Agenda da semana', () => {
 });
 
 describe('Quadro: fila, aula e dia cancelados', () => {
+  // Todos com contrato valendo nas duas modalidades, para ninguém ficar "fora".
+  const comContrato = { contratosProntos: true, contratos: ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8', 'l9'].map((leadId) => ({
+    id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra: { m1: { aulasSemana: 3 }, m2: { aulasSemana: 3 } },
+    startsAt: new Date('2026-11-01T12:00:00Z'), endsAt: new Date('2027-05-01T12:00:00Z'),
+  })) };
   const acoes = () => [...document.querySelectorAll('button[aria-label^="Ações de"]')].map((b) => b.getAttribute('aria-label'));
   const naTela = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
   async function digitar(el, valor) {
@@ -291,8 +296,13 @@ describe('Quadro: fila, aula e dia cancelados', () => {
 
   it('o "…" só aparece para quem pode cancelar aula e só nos dias com aula aberta e futura', async () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], status: 'cancelada' }];
-    await montar();
+    await montar(comContrato);
     expect(acoes()).toEqual(['Ações de terça, 08/12']);
+  });
+
+  it('antes de os contratos chegarem não há "…", porque a conta de quem está fora ainda não existe', async () => {
+    await montar();
+    expect(acoes()).toEqual([]);
   });
 
   it('sem agenda.cancelarAula não há "…"', async () => {
@@ -302,7 +312,7 @@ describe('Quadro: fila, aula e dia cancelados', () => {
 
   it('a confirmação do dia diz as aulas e os alunos, e o motivo vazio não grava', async () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla', entrouEm: '2026-12-08T12:00:00Z' }] }];
-    await montar();
+    await montar(comContrato);
     await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
     const balao = document.querySelector('[data-slot="popover-content"]');
     expect(balao.textContent).toContain('Cancelar as aulas de quinta, 10/12');
@@ -325,7 +335,7 @@ describe('Quadro: fila, aula e dia cancelados', () => {
       horarios: [{ id: 'h9', diaSemana: 4, inicio: '19:00', duracaoMin: 50, vagas: 5 }] }];
     fs.aulas = [AULAS[0], AULAS[1], { id: 'g2_2026-12-10_1900', gradeId: 'g2', horarioId: 'h9', modalidadeId: 'm2', dia: '2026-12-10', inicio: '19:00', vagas: 5, status: 'aberta',
       reservas: [reserva('l6', 'Gui Dias'), reserva('l7', 'Ivo Sá'), reserva('l8', 'Jo Luz')] }];
-    await montar({ entrada: '/acad/agenda?grade=g1' });
+    await montar({ entrada: '/acad/agenda?grade=g1', ...comContrato });
     expect(bloco('19:00')).toBeNull();
     await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
     const balao = document.querySelector('[data-slot="popover-content"]');
