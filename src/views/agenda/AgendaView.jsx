@@ -9,6 +9,7 @@ import { cn } from '../../lib/utils.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { aulasDaSemana, diasDaSemana, instanteDaAula, segundaDe } from '../../lib/agenda/semana.js';
 import { estiloDaModalidade, inicioEmMinutos } from '../../lib/agenda/quadro.js';
+import { foraDaAgenda } from '../../lib/agenda/aluno.js';
 import { hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
 import { professorNameById } from '../../lib/professores.js';
@@ -47,7 +48,7 @@ export function AgendaView(props) {
   return <Tela key={tentativa} {...props} onTentar={() => setTentativa((n) => n + 1)} />;
 }
 
-function Tela({ db, appUser, modalities = [], professores = [], contratos = [], planos = [], listenersActive, onTentar }) {
+function Tela({ db, appUser, modalities = [], professores = [], contratos = [], planos = [], contratosProntos = false, listenersActive, onTentar }) {
   // Com a pausa por inatividade, o relógio para no instante da pausa (como a Meta).
   const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const hoje = hojeEmBrasilia(agora);
@@ -60,10 +61,13 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
   const origem = useRef(null);
   const tituloRef = useRef(null);
 
+  // Sem os contratos da academia, ninguém fica fora: uma lista vazia de
+  // contratos nunca pode tirar todo mundo da aula (decisão 15 do plano do PR 3).
+  const foraDe = useMemo(() => (contratosProntos ? foraDaAgenda({ contratos, planos }) : null), [contratosProntos, contratos, planos]);
   const todas = useMemo(
     // O relógio decide se a aula gravada já começou (a futura segue a grade de agora).
-    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora }) : []),
-    [grades, fixos, docs, segunda, agora],
+    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe }) : []),
+    [grades, fixos, docs, segunda, agora, foraDe],
   );
 
   if (erroGrades || erroFixos || erroAulas) {
@@ -248,6 +252,7 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
           contratos={contratos}
           planos={planos}
           modalities={modalities}
+          foraDe={foraDe}
           onClose={fechar}
         />
       )}

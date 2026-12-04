@@ -122,6 +122,8 @@ function montarAula({ chave, dia, base, doc, fixosDoc, conciliar: concilia = tru
     fila: lista(d.fila),
     gravada: Boolean(doc),
     prazos: base.prazos ?? null,
+    // Para a gaveta da aula cancelada dizer quem, quando e por quê (decisão 21).
+    ...(d.status === 'cancelada' ? { canceladaPor: d.canceladaPor ?? null, canceladaMotivo: d.canceladaMotivo ?? null, atualizadoEm: d.atualizadoEm ?? null } : {}),
   };
 }
 

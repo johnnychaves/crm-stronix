@@ -2101,7 +2101,7 @@ useEffect(() => {
                 key={sessionTenant} />}
               {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} listenersActive={listenersActive}
+              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {activeTab === 'ocupacao' && <OcupacaoView db={db} appUser={appUser} modalities={modalities} listenersActive={listenersActive}
                 key={sessionTenant} />}
