@@ -1,0 +1,83 @@
+// A camada de dados da agenda do aluno pelo app do STRONIX Coach. Como o
+// _coachDados.js, é o único arquivo dessas ações que conhece o Firestore: o
+// _coachAgenda.js (rotas) e o _coachAgendaRegras.js (o que o aluno pode) só
+// recebem objetos simples. Na migração para o Supabase, troca-se este arquivo.
+// A gravação passa pela mesma conta do navegador (src/lib/agenda/reservas.js).
+import { adminDb, admin } from './_firebaseAdmin.js';
+import { colecaoDaAcademia } from './_catracaBase.js';
+import { somarDias } from '../src/lib/faltosos/dias.js';
+import { docDaAula, horarioParaLer, montarLido } from '../src/lib/agenda/reservas.js';
+
+const COL = Object.freeze({
+  LEADS: 'stronix_leads',
+  GRADES: 'stronix_grades',
+  FIXOS: 'stronix_agenda_fixos',
+  AULAS: 'stronix_agenda_aulas',
+  CONTRATOS: 'stronix_contratos',
+  PLANOS: 'stronix_planos',
+  MODALIDADES: 'stronix_modalities',
+});
+const IN_MAX = 30;
+
+const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+const col = (tenantId, nome) => colecaoDaAcademia(tenantId, nome);
+
+// O aluno ({ id, name }) ou null.
+export async function lerAluno(tenantId, leadId) {
+  const snap = await col(tenantId, COL.LEADS).doc(leadId).get();
+  return snap.exists ? { id: snap.id, name: snap.data()?.name ?? null } : null;
+}
+
+// As aulas gravadas em que o aluno tem reserva (o alunoIds guarda também as
+// canceladas): o saldo de reposição e as próximas aulas saem daqui.
+export async function lerAulasDoAluno(tenantId, leadId) {
+  return docs(await col(tenantId, COL.AULAS).where('alunoIds', 'array-contains', leadId).get());
+}
+
+// Os contratos de vários alunos, em consultas de 30 (o limite do `in`).
+export async function lerContratosDe(tenantId, leadIds) {
+  const ids = [...new Set(leadIds.filter(Boolean))];
+  const partes = [];
+  for (let i = 0; i < ids.length; i += IN_MAX) partes.push(ids.slice(i, i + IN_MAX));
+  const snaps = await Promise.all(partes.map((p) => col(tenantId, COL.CONTRATOS).where('leadId', 'in', p).get()));
+  return snaps.flatMap(docs);
+}
+
+// O que a semana precisa: grades, fixos, planos, modalidades, as aulas gravadas
+// da semana, os contratos do aluno e as aulas dele.
+export async function lerSemana(tenantId, leadId, segunda) {
+  const [grades, fixos, planos, modalidades, docsDaSemana, contratos, docsDoAluno] = await Promise.all([
+    col(tenantId, COL.GRADES).get().then(docs),
+    col(tenantId, COL.FIXOS).get().then(docs),
+    col(tenantId, COL.PLANOS).get().then(docs),
+    col(tenantId, COL.MODALIDADES).get().then(docs),
+    col(tenantId, COL.AULAS).where('dia', '>=', segunda).where('dia', '<=', somarDias(segunda, 6)).get().then(docs),
+    col(tenantId, COL.CONTRATOS).where('leadId', '==', leadId).get().then(docs),
+    lerAulasDoAluno(tenantId, leadId),
+  ]);
+  return { grades, fixos, planos, modalidades, docsDaSemana, contratos, docsDoAluno };
+}
+
+// Relê a aula e os fixos do horário numa transação, monta o documento como o
+// navegador (montarLido), chama `mudar(lido)` e grava o documento inteiro.
+// `mudar` devolve { reservas, extra, resultado } ou lança o erro da agenda.
+// `porId` vai em atualizadoPorId: aqui não há usuário do CRM.
+export async function gravarNaAula({ tenantId, aula, grade, agora, porId, mudar }) {
+  const aulasCol = col(tenantId, COL.AULAS);
+  const horario = horarioParaLer(aula, grade);
+  const aulaRef = aulasCol.doc(aula.chave);
+  return adminDb.runTransaction(async (tx) => {
+    const [aSnap, fSnap] = await Promise.all([
+      tx.get(aulaRef),
+      horario ? tx.get(col(tenantId, COL.FIXOS).doc(`${grade.id}_${horario.id}`)) : null,
+    ]);
+    const lido = montarLido({
+      aula, grade, gravado: aSnap.exists ? aSnap.data() : null, fixosDoc: fSnap?.exists ? fSnap.data() : null, agora,
+    });
+    const { reservas, extra = {}, resultado = null } = mudar(lido);
+    tx.set(aulaRef, docDaAula(lido, reservas, {
+      tenantId, porId, carimbo: admin.firestore.FieldValue.serverTimestamp(),
+    }, extra));
+    return resultado;
+  });
+}
