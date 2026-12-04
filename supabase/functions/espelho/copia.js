@@ -57,6 +57,7 @@ async function andarCopia({ fs, db, p, cur, lim, acabou }) {
       cur.depois = docs[docs.length - 1].name.replace(/^projects\/[^/]+\/databases\/[^/]+\/documents\//, '');
     }
     if (ruins) cur.ruins = (cur.ruins || 0) + ruins;
+    cur.erros = 0; // conta só erros seguidos
     await db.salvar(p.id, cur, { lidos: docs.length, gravados, apagados });
   }
 }
@@ -69,17 +70,21 @@ export async function rodar({ fs, db, agora = () => new Date(), limites = {} }) 
   if (!p) return { feito: 'nada', motivo: 'a passada de hoje já terminou' };
   const travaAte = new Date(t0 + lim.trava * 1000).toISOString();
   if (!(await db.travar(p.id, travaAte))) return { feito: 'nada', motivo: 'outra chamada está rodando' };
-  const cur = { ...p.cursor };
-  delete cur.trava_ate;
+  const cur = { ...p.cursor, trava_ate: travaAte };
   try {
     await andarCopia({ fs, db, p, cur, lim, acabou });
     if (cur.fase === 'conferencia' && !acabou()) {
       cur.conferencia = await conferir({ fs, db, agora });
       cur.fase = 'feita';
+      delete cur.trava_ate;
       await db.fechar(p.id, cur);
+    } else {
+      delete cur.trava_ate; // solta para a próxima chamada
+      await db.salvar(p.id, cur);
     }
     return { feito: cur.fase, passada: p.id, colecao: cur.colecoes[cur.i] ?? null };
   } catch (e) {
+    delete cur.trava_ate;
     cur.erros = (cur.erros || 0) + 1;
     cur.ultimoErro = String(e?.message || e).slice(0, 200);
     if (cur.erros >= lim.errosMax) await db.fechar(p.id, cur, cur.ultimoErro);
