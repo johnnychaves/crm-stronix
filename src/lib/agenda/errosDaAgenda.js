@@ -18,6 +18,7 @@ export const FRASES_DA_AGENDA = Object.freeze({
   NAO_NA_FILA: 'Este aluno já não estava na fila.',
   TEM_VAGA: 'Abriu uma vaga nesta aula. Marque o aluno direto.',
   FILA_CHEIA: 'A fila desta aula está cheia.',
+  FILA_FECHADA: 'A fila desta aula já fechou.',
   MOTIVO_VAZIO: 'Escreva o motivo.',
 });
 

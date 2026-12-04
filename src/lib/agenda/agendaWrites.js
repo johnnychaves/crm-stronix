@@ -8,6 +8,7 @@ import { appId, AGENDA_AULAS_PATH, AGENDA_FIXOS_PATH, INTERACTIONS_PATH, LEADS_P
 import { AGENDA_FIXO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ddmm, diaValido, diasEntre, hojeEmBrasilia, somarDias } from '../faltosos/dias.js';
 import { contratoDoDia, proximoDiaDoHorario } from './aluno.js';
+import { agendaDoContrato } from './regra.js';
 import { filaAberta } from './fila.js';
 import { DIAS_DA_SEMANA } from './grades.js';
 import { CHAVES_AULA, CHAVES_FIXOS } from './chavesDaAgenda.js';
@@ -101,6 +102,21 @@ function abrirVaga(reservas, vagas, fora, agora, appUser) {
 const nomeDoDia = (dia) => (DIAS_DA_SEMANA.find((d) => d.id === (diasEntre(segundaDe(dia), dia) ?? -2) + 1)?.nome ?? '').toLowerCase();
 const semFila = (fila, leadId) => lista(fila).filter((e) => e?.leadId !== leadId);
 
+// A fixa cancelada de quem ainda é fixo no dia volta a valer, sem o crédito que
+// o cancelamento deu. Um check-in no lugar dela, se cancelado depois, deixaria a
+// conciliação pôr a fixa marcada de volta. null quando não há fixa a reativar.
+// O avulso do aluno sai; a fixa (que vale ou é histórico) fica.
+const semAvulsoDe = (leadId) => (r) => !(r?.leadId === leadId && r.origem !== 'fixo');
+
+function comFixaReativada(reservas, { fixosDoc, doc0 }, leadId, extra = {}) {
+  const fixoHoje = lista(fixosDoc?.alunos).some((a) => a?.leadId === leadId && ehFixoNoDia(a, doc0.dia));
+  const fixa = fixoHoje && reservas.find((r) => r?.leadId === leadId && r.origem === 'fixo');
+  if (!fixa) return null;
+  return reservas
+    .filter(semAvulsoDe(leadId))
+    .map((r) => (r === fixa ? { ...semCancelamento(r), status: 'marcada', ...extra } : r));
+}
+
 // `origem: 'reposicao'` com o `creditoUsado` ('academia' ou 'aluno') e `excecao`
 // ({ motivo }) vêm da tela (situacaoParaMarcar); a transação não refaz o limite
 // nem o saldo. A exceção vai para a lista `excecoes` (a regra só deixa mudar com
@@ -120,14 +136,9 @@ export function marcarAluno({
     if (!aberta) throw erro('LOTADA');
     if (excecao && !lSnap.exists()) throw erro('LEAD_SUMIU');
     const marcaExcecao = excecao ? { excecao: { porUid: uidDe(appUser), motivo } } : {};
-    const fixoHoje = lista(lido.fixosDoc?.alunos).some((a) => a?.leadId === aluno.leadId && ehFixoNoDia(a, lido.doc0.dia));
-    const fixa = fixoHoje && aberta.find((r) => r?.leadId === aluno.leadId && r.origem === 'fixo');
-    // A fixa cancelada de quem ainda é fixo volta a valer. Um check-in no lugar
-    // dela, se cancelado depois, deixaria a conciliação pôr a fixa marcada de volta.
-    const reservas = aberta
-      .filter((r) => !(r?.leadId === aluno.leadId && r.origem !== 'fixo'))
-      .map((r) => (r === fixa ? { ...semCancelamento(r), status: 'marcada', ...marcaExcecao } : r));
-    if (!fixa) {
+    const reativada = comFixaReativada(aberta, lido, aluno.leadId, marcaExcecao);
+    const reservas = reativada ?? aberta.filter(semAvulsoDe(aluno.leadId));
+    if (!reativada) {
       const reposicao = origem === 'reposicao';
       reservas.push({
         leadId: aluno.leadId, nome: aluno.nome ?? null, contractId: contractId ?? null,
@@ -178,15 +189,16 @@ export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, ago
     const comVaga = entrada ? abrirVaga(reservas, lido.doc0.vagas, fora, agora, appUser) : null;
     if (comVaga) {
       const p = lista(promover).find((x) => x?.leadId === entrada.leadId);
-      const reposicao = p.origem === 'reposicao';
-      reservas = comVaga.filter((r) => !(r?.leadId === entrada.leadId && r.origem !== 'fixo'));
-      reservas.push({
+      const reativada = comFixaReativada(comVaga, lido, entrada.leadId, { daFila: true });
+      const reposicao = !reativada && p.origem === 'reposicao';
+      const origem = reativada ? 'fixo' : reposicao ? 'reposicao' : 'checkin';
+      reservas = reativada ?? [...comVaga.filter(semAvulsoDe(entrada.leadId)), {
         leadId: entrada.leadId, nome: entrada.nome ?? null, contractId: p.contractId ?? null,
-        origem: reposicao ? 'reposicao' : 'checkin', status: 'marcada', marcadaEm: iso(agora), porUid: uidDe(appUser),
+        origem, status: 'marcada', marcadaEm: iso(agora), porUid: uidDe(appUser),
         daFila: true, ...(reposicao ? { creditoUsado: p.creditoUsado ?? null } : {}),
-      });
+      }];
       fila = semFila(fila, entrada.leadId);
-      subiu = { leadId: entrada.leadId, nome: entrada.nome ?? null, origem: reposicao ? 'reposicao' : 'checkin' };
+      subiu = { leadId: entrada.leadId, nome: entrada.nome ?? null, origem };
     }
     gravarAula(tx, lido, reservas, appUser, { fila });
     return { subiu };
@@ -196,10 +208,13 @@ export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, ago
 // Entrar na fila não gasta crédito: a tela confere a situação (situacaoParaFila).
 export function entrarNaFila({ db, appUser, aula, grade, aluno, agora, fora = {} }) {
   return runTransaction(db, async (tx) => {
-    const lido = await lerAula(tx, db, aula, grade, instanteDe(agora));
+    const instante = instanteDe(agora);
+    const lido = await lerAula(tx, db, aula, grade, instante);
     if (lido.reservas.some((r) => valendo(r, aluno.leadId))) throw erro('JA_MARCADO');
     const fila = lista(lido.doc0.fila);
     if (fila.some((e) => e?.leadId === aluno.leadId)) throw erro('JA_NA_FILA');
+    // Fecha antes do início (filaFechaMin), então cobre também a aula que já começou.
+    if (!filaAberta({ aula: lido.doc0, prazos: grade?.prazos ?? aula?.prazos, agora: instante })) throw erro('FILA_FECHADA');
     if (abrirVaga(lido.reservas, lido.doc0.vagas, fora, agora, appUser)) throw erro('TEM_VAGA');
     if (fila.length >= LIMITE_FILA) throw erro('FILA_CHEIA');
     gravarAula(tx, lido, lido.reservas, appUser, {
@@ -251,9 +266,11 @@ export function cancelarAulasDaAcademia({ db, appUser, aulas, grades, motivo, ag
 
 // A cascata do contrato cancelado (decisão 24): relê cada aula de `chaves` e
 // libera a reserva marcada do aluno a partir de `aPartirDe`, quando nenhum dos
-// `contratosQueFicam` cobre a modalidade no dia. Sem crédito. Grava só as que mudaram.
-export function cancelarAulasDoContrato({ db, appUser, leadId, chaves, aPartirDe, contratosQueFicam, planos, agora }) {
+// `contratosQueFicam` cobre a modalidade no dia. A aula de modalidade que o
+// `contratoCancelado` não cobria fica como está. Sem crédito. Grava só as que mudaram.
+export function cancelarAulasDoContrato({ db, appUser, leadId, contratoCancelado, chaves, aPartirDe, contratosQueFicam, planos, agora }) {
   const instante = instanteDe(agora);
+  const doCancelado = agendaDoContrato(contratoCancelado, lista(planos).find((p) => p?.id === contratoCancelado?.planId));
   return runTransaction(db, async (tx) => {
     const refs = lista(chaves).map((c) => ref(db, AGENDA_AULAS_PATH, c));
     const snaps = await Promise.all(refs.map((r) => tx.get(r)));
@@ -261,6 +278,7 @@ export function cancelarAulasDoContrato({ db, appUser, leadId, chaves, aPartirDe
     snaps.forEach((snap, i) => {
       const d = snap.exists() ? snap.data() : null;
       if (!d || (d.status ?? 'aberta') !== 'aberta' || !(d.dia >= aPartirDe) || !aulaFutura(d.dia, d.inicio, instante)) return;
+      if (!doCancelado[d.modalidadeId]) return;
       if (contratoDoDia({ contratos: contratosQueFicam, planos, leadId, modalidadeId: d.modalidadeId, dia: d.dia })) return;
       let mudou = false;
       const reservas = lista(d.reservas).map((r) => {
