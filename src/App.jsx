@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarClock, CalendarDays } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -83,7 +83,7 @@ import {
   screenState, sessionKeyFor, loginTenantSlug,
   loginBrand, logoutDestination, returnToFrom, savedFunnelKey, readSavedFunnel,
 } from './lib/appShell.js';
-import { sidebarNav, professorAccessOff } from './lib/sidebarNav.js';
+import { sidebarNav, professorAccessOff, suporteOn } from './lib/sidebarNav.js';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
@@ -279,10 +279,10 @@ function AppInner() {
   // de religar as assinaturas (src/lib/appUpdate.js).
   const reloadIfNewVersion = useReloadOnUpdate();
   const listenersActive = useActivityGate(undefined, { beforeResume: reloadIfNewVersion });
-  // O Suporte é de quem vende (isSeller), gestor e consultor. O professor
-  // não tem o item no menu, então os chamados que só alimentam o selo dele não
-  // são assinados.
-  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && isSeller(appUser);
+  // O Suporte é de quem vende (isSeller), gestor e consultor, fora do Stronix
+  // 2.0 (suporteOn). Quem não tem o item no menu não assina os chamados que só
+  // alimentam o selo dele.
+  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && suporteOn(appUser);
   useEffect(() => {
     if (!ticketsOn || !listenersActive) return;
     const q = query(collection(db, 'tickets'), where('tenantId', '==', appUser.tenantId));
@@ -317,6 +317,11 @@ function AppInner() {
   const [leadsMenuOpen, setLeadsMenuOpen] = useState(false);
   // Accordion "Visão geral" (Operacional / Gerencial) — split do dashboard.
   const [overviewMenuOpen, setOverviewMenuOpen] = useState(false);
+  // Accordion "Agenda" (Agenda diária / Grade de horários / Ocupação). Abre
+  // sozinho quando uma das três telas acende (ajuste no render, sem effect), e
+  // a pessoa ainda pode recolher. `tela` guarda se a última leitura estava numa
+  // delas.
+  const [agendaMenu, setAgendaMenu] = useState({ open: false, tela: false });
   
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
@@ -1690,6 +1695,9 @@ useEffect(() => {
     return scope.filter(l => l.lifecycleStage === 'cliente').length;
   }, [renewalClients, appUser]);
 
+  const isAgendaTab = activeTab === 'agenda' || activeTab === 'gradeHorarios' || activeTab === 'ocupacao';
+  if (agendaMenu.tela !== isAgendaTab) setAgendaMenu({ open: agendaMenu.open || isAgendaTab, tela: isAgendaTab });
+
   // Mantém o grupo "Leads" aberto quando uma de suas sub-abas está ativa.
   const isLeadsTab = activeTab === 'leads' || activeTab === 'aulas' || activeTab === 'visitas';
   useEffect(() => {
@@ -1783,7 +1791,7 @@ useEffect(() => {
         {/* Navegação. Cada tela é um link de verdade: Ctrl+clique, botão do
             meio e "Abrir em nova aba" funcionam. onNavigate fecha o menu do
             celular quando o clique troca de tela nesta aba. Os acordeões
-            (Visão geral, Leads, Organizações) e o Suporte continuam botão. */}
+            (Visão geral, Agenda, Leads, Organizações) e o Suporte continuam botão. */}
         <nav className="flex-1 px-3 pt-5 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar">
           {!appUser.superAdminOnly && (
             <>
@@ -1807,7 +1815,22 @@ useEffect(() => {
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {nav.financeiro && <SidebarItem icon={<Wallet className="w-[18px] h-[18px]" />} label="Financeiro" href={menuHref('financeiro')} onNavigate={closeDrawer} active={activeTab === 'financeiro'} />}
                 {nav.dailyGoal && <SidebarItem icon={<Target className="w-[18px] h-[18px]" />} label="Meta diária" badge={dailyGoalPending > 0 ? dailyGoalPending : null} href={menuHref('dailyGoal')} onNavigate={closeDrawer} active={activeTab === 'dailyGoal'} />}
-                {nav.agenda && <SidebarItem icon={<CalendarDays className="w-[18px] h-[18px]" />} label="Agenda" href={menuHref('agenda')} onNavigate={closeDrawer} active={activeTab === 'agenda'} />}
+                {/* A Agenda é um grupo com as três telas da agenda, nesta
+                    ordem (Johnny, 04/12/2026). Cada sub-item segue a trava da
+                    própria tela; o grupo aparece com qualquer uma delas. */}
+                {(nav.agenda || nav.gradeHorarios || nav.ocupacao) && (
+                  <SidebarGroup
+                    icon={<CalendarDays className="w-[18px] h-[18px]" />}
+                    label="Agenda"
+                    active={isAgendaTab}
+                    open={agendaMenu.open}
+                    onToggle={() => setAgendaMenu(m => ({ ...m, open: !m.open }))}
+                  >
+                    {nav.agenda && <SidebarSubItem label="Agenda diária" href={menuHref('agenda')} onNavigate={closeDrawer} active={activeTab === 'agenda'} />}
+                    {nav.gradeHorarios && <SidebarSubItem label="Grade de horários" href={menuHref('gradeHorarios')} onNavigate={closeDrawer} active={activeTab === 'gradeHorarios'} />}
+                    {nav.ocupacao && <SidebarSubItem label="Ocupação" href={menuHref('ocupacao')} onNavigate={closeDrawer} active={activeTab === 'ocupacao'} />}
+                  </SidebarGroup>
+                )}
                 {nav.meuPerfil && <SidebarItem icon={<IdCard className="w-[18px] h-[18px]" />} label="Minha carreira" href={isProfessor(appUser) ? menuHref('professorPerfil', { profId: appUser.professorId }) : menuHref('consultorPerfil', { profId: appUser.id })} onNavigate={closeDrawer} active={activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />}
                 {nav.leads && (
                   <SidebarGroup
@@ -1831,15 +1854,13 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.gradeHorarios || nav.ocupacao || nav.rotinas || podeConfigurar(appUser)))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser)))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
                 )}
-                {nav.gradeHorarios && <SidebarItem icon={<CalendarClock className="w-[18px] h-[18px]" />} label="Grade de horários" href={menuHref('gradeHorarios')} onNavigate={closeDrawer} active={activeTab === 'gradeHorarios'} />}
-                {nav.ocupacao && <SidebarItem icon={<ChartColumn className="w-[18px] h-[18px]" />} label="Ocupação" href={menuHref('ocupacao')} onNavigate={closeDrawer} active={activeTab === 'ocupacao'} />}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
                     O clique nele abre a explicação, e no resto do item abre
