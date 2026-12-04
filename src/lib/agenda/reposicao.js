@@ -87,8 +87,14 @@ export function saldoDeReposicao({ leadId, modalidadeId, dia, contratos, planos,
     }
     return sobra;
   };
-  const livresAcademia = consumir('academia');
-  const livresAluno = consumir('aluno');
+  // Só se oferece o crédito nascido até o dia da aula, a mesma régua do consumir:
+  // o que nasce depois fica em `futuros` e não entra no total nem no próximo.
+  const ate = (c) => c.dia <= dia;
+  const sobraAcademia = consumir('academia');
+  const sobraAluno = consumir('aluno');
+  const livresAcademia = sobraAcademia.filter(ate);
+  const livresAluno = sobraAluno.filter(ate);
+  const futuros = [...sobraAcademia, ...sobraAluno].filter((c) => !ate(c)).sort(porDia);
 
   // A quantidade do período: a semana, o mês do calendário ou o contrato inteiro.
   const noPeriodo = (d) => (periodo === 'semana' ? segundaDe(d) === segundaDe(dia) : periodo === 'mes' ? d.slice(0, 7) === dia.slice(0, 7) : true);
@@ -99,7 +105,7 @@ export function saldoDeReposicao({ leadId, modalidadeId, dia, contratos, planos,
     : livresAluno.length && usadasNoPeriodo < quantidade ? 'aluno' : null;
   const livres = [...livresAcademia, ...livresAluno];
   return {
-    contrato, regra, dia, livres, perdidos, total: livres.length,
+    contrato, regra, dia, livres, perdidos, futuros, total: livres.length,
     usadasNoPeriodo, quantidade, periodo, proximo,
     motivo: proximo ? null : livres.length ? 'reposicoes-usadas' : 'sem-credito',
   };

@@ -365,6 +365,17 @@ describe('a aba Aulas', () => {
     expect(repo).toContain('O crédito de segunda, 09/11 não ficou: marcou a quinta, 12/11 na mesma semana, então só usou as aulas que tinha.');
   });
 
+  it('o crédito de uma aula futura cancelada não aparece como disponível hoje', async () => {
+    const regra = { pilates: { aulasSemana: 2, reposicoes: { quantidade: 1, periodo: 'mes' } } };
+    fs.aulas = [{ id: chaveDaAula('g1', '2026-12-10', '18:00'), gradeId: 'g1', horarioId: 'h2', modalidadeId: 'pilates', dia: '2026-12-10', inicio: '18:00',
+      status: 'aberta', reservas: [{ leadId: 'l1', origem: 'checkin', status: 'cancelada', canceladaNoPrazo: true }] }];
+    await montar({ config: { ...CONFIG, contratos: [{ ...CONTRATO, agendaRegra: regra }] } });
+    const repo = document.querySelector('[aria-label="Reposição"]').textContent;
+    expect(repo).toContain('0 créditos · 0 de 1 reposição usada em dezembro');
+    expect(repo).toContain('Mais 1 crédito a partir de 10/12.');
+    expect(repo).not.toContain('Cancelou a aula de 10/12 no prazo');
+  });
+
   it('a aula cancelada pela academia aparece nas próximas e no histórico, com os chips', async () => {
     fs.aulas = [
       { ...fs.aulas[0], reservas: [{ leadId: 'l1', origem: 'reposicao', status: 'presente', creditoUsado: 'aluno', excecao: { motivo: 'x' } }] },

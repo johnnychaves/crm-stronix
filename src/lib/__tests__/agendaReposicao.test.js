@@ -238,3 +238,26 @@ describe('revisão das Tarefas 1 a 5 do PR 3', () => {
     expect(s.perdidos).toEqual([]);
   });
 });
+
+describe('revisão final do PR 3: o crédito que ainda não nasceu', () => {
+  // Hoje é segunda, 07/12. A aluna cancela no prazo a quarta da semana que vem (16/12).
+  const docs = [doc('2026-12-16', [noPrazo()])];
+
+  it('o saldo de uma aula desta sexta não oferece o crédito da quarta que vem', () => {
+    const s = saldo({ docs, dia: '2026-12-11' });
+    expect(s).toMatchObject({ total: 0, livres: [], proximo: null, motivo: 'sem-credito' });
+    expect(s.futuros.map((c) => c.dia)).toEqual(['2026-12-16']);
+  });
+
+  it('o saldo de uma aula de quinta da semana que vem oferece', () => {
+    const s = saldo({ docs, dia: '2026-12-17' });
+    expect(s).toMatchObject({ total: 1, proximo: 'aluno', futuros: [] });
+    expect(s.livres.map((c) => c.dia)).toEqual(['2026-12-16']);
+  });
+
+  it('a reposição marcada antes do crédito nascer não o consome, e ele não é oferecido de novo antes da hora', () => {
+    const comGasto = [...docs, doc('2026-12-11', [r('reposicao', 'marcada', { creditoUsado: 'aluno' })])];
+    expect(saldo({ docs: comGasto, dia: '2026-12-11' })).toMatchObject({ total: 0, proximo: null });
+    expect(saldo({ docs: comGasto, dia: '2026-12-17' })).toMatchObject({ total: 1, proximo: 'aluno' });
+  });
+});

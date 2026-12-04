@@ -458,6 +458,11 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
                       ))}
                     </ul>
                   )}
+                  {s.futuros.length > 0 && (
+                    <p className="mt-1.5 text-[12.5px] text-muted-foreground">
+                      {`Mais ${s.futuros.length === 1 ? '1 crédito' : `${s.futuros.length} créditos`} a partir de ${ddmm(s.futuros[0].dia)}.`}
+                    </p>
+                  )}
                   {s.perdidos.map((c) => {
                     const a = quemOcupou({ c, leadId, modalidadeId: mod, grades, fixos, docs, foraDe });
                     return (
