@@ -16,3 +16,11 @@ export async function aulasGravadasDoHorario({ db, gradeId, horarioId, desde }) 
   const aulas = await aulasGravadasDaGrade({ db, gradeId });
   return aulas.filter((x) => x.horarioId === horarioId && x.dia >= desde).map((x) => x.id);
 }
+
+// As aulas gravadas em que o aluno tem reserva (o alunoIds guarda também as
+// canceladas), com o id. A gaveta usa para o saldo de reposição, e o
+// cancelamento do contrato para as chaves da cascata.
+export async function aulasDoAluno({ db, leadId }) {
+  const snap = await getDocs(query(collection(db, 'artifacts', appId, 'public', 'data', AGENDA_AULAS_PATH), where('alunoIds', 'array-contains', leadId)));
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+}

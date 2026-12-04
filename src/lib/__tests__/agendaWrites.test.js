@@ -31,7 +31,11 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-const { marcarAluno, cancelarReserva, porFixo, tirarFixo } = await import('../agenda/agendaWrites.js');
+const {
+  marcarAluno, cancelarReserva, porFixo, tirarFixo, entrarNaFila, sairDaFila, cancelarAulasDaAcademia, cancelarAulasDoContrato,
+} = await import('../agenda/agendaWrites.js');
+const { saldoDeReposicao } = await import('../agenda/reposicao.js');
+const { instanteDaAula } = await import('../agenda/semana.js');
 const { CHAVES_AULA, CHAVES_AULA_OBRIGATORIAS, CHAVES_FIXOS } = await import('../agenda/chavesDaAgenda.js');
 const { AGENDA_FIXO_TYPE } = await import('../leads.js');
 const { aulasDaSemana } = await import('../agenda/semana.js');
@@ -380,5 +384,302 @@ describe('revisão final do PR 2', () => {
     const [quinta] = aulasDaSemana({ grades: [grade], fixos: [m.store.get(`${FIXOS}/g1_h1`)], docs: [{ id: `g1_${QUI}_1800`, ...d }], segunda: '2026-12-07', agora });
     expect(quinta.ocupadas).toBe(0);
     expect(quinta.reservas.filter((r) => r.leadId === 'l1').map((r) => r.status)).toEqual(['cancelada']);
+  });
+});
+
+describe('PR 3: reposição, fila, exceção e cancelamento', () => {
+  // Terça, 08/12, ao meio-dia de Brasília; a aula é na quinta, 10/12, às 18:00.
+  const AGORA = new Date('2026-12-08T15:00:00Z');
+  const chave = `g1_${QUI}_1800`;
+  const g2 = { ...grade, horarios: [{ ...horario, vagas: 2 }] };
+  const aula2 = (dia = QUI) => aulaDe(dia, { chave: `g1_${dia}_1800`, vagas: 2 });
+  const comAula = (reservas, extra = {}, dia = QUI) => m.store.set(`${AULAS}/g1_${dia}_1800`, { ...aula2(dia), reservas, fila: [], ...extra });
+  const lida = (dia = QUI) => m.store.get(`${AULAS}/g1_${dia}_1800`);
+  const marcar = (leadId, extra = {}) => marcarAluno({ db: {}, appUser, aula: aula2(), grade: g2, aluno: { leadId, nome: leadId }, contractId: `k-${leadId}`, agora: AGORA, ...extra });
+  const naFila = (leadId) => ({ leadId, nome: leadId, entrouEm: 'x', porUid: 'u0' });
+
+  describe('marcarAluno', () => {
+    it('vaga disputada: a segunda marcação na última vaga recusa LOTADA e não grava', async () => {
+      comAula([reservaMarcada('a')]);
+      await marcar('l1');
+      const escritas = m.writes.length;
+      await expect(marcar('l2')).rejects.toMatchObject({ code: 'LOTADA' });
+      expect(m.writes).toHaveLength(escritas);
+      expect(lida().reservas.map((r) => r.leadId)).toEqual(['a', 'l1']);
+    });
+
+    it('com a aula cheia, libera só quem está fora, com a chave do motivo', async () => {
+      comAula([reservaMarcada('t1'), reservaMarcada('a')]);
+      await marcar('l3', { fora: { t1: 'trancado' } });
+      const d = lida();
+      expect(d.reservas[0]).toMatchObject({ leadId: 't1', status: 'cancelada', canceladaNoPrazo: null, canceladaComo: 'trancado', canceladaPorUid: 'u1' });
+      expect(d.reservas.at(-1)).toMatchObject({ leadId: 'l3', status: 'marcada', origem: 'checkin' });
+      expect(d.ocupadas).toBe(2);
+      expect(d.alunoIds).toEqual(['t1', 'a', 'l3']);
+    });
+
+    it('com vaga sobrando, ninguém de fora é liberado', async () => {
+      comAula([reservaMarcada('t1')]);
+      await marcar('l3', { fora: { t1: 'trancado' } });
+      expect(lida().reservas[0]).toMatchObject({ leadId: 't1', status: 'marcada' });
+    });
+
+    it('reposição grava a origem e o crédito usado', async () => {
+      await marcar('l1', { origem: 'reposicao', creditoUsado: 'academia' });
+      expect(lida().reservas[0]).toMatchObject({ leadId: 'l1', origem: 'reposicao', creditoUsado: 'academia' });
+    });
+
+    it('a marcação comum não grava creditoUsado', async () => {
+      await marcar('l1', { creditoUsado: 'aluno' });
+      expect(lida().reservas[0]).not.toHaveProperty('creditoUsado');
+    });
+
+    it('exceção grava na reserva, na lista excecoes e na linha do tempo', async () => {
+      m.store.set(`${LEADS}/l1`, { name: 'Bia', consultantId: 'c1', consultantAuthUid: 'ac1' });
+      await marcar('l1', { excecao: { motivo: '  aluna vai viajar na semana que vem  ' }, modalidadeNome: 'Funcional' });
+      const d = lida();
+      expect(d.reservas[0]).toMatchObject({ leadId: 'l1', origem: 'checkin', excecao: { porUid: 'u1', motivo: 'aluna vai viajar na semana que vem' } });
+      expect(d.excecoes).toEqual(['l1']);
+      const inter = m.writes.find((w) => w.path.startsWith(INTER)).data;
+      expect(inter).toMatchObject({
+        leadId: 'l1', type: AGENDA_FIXO_TYPE, gradeId: 'g1', horarioId: 'h1', leadConsultantId: 'c1',
+        text: 'Aula com exceção: quinta, 10/12 às 18:00, Funcional. Motivo: aluna vai viajar na semana que vem.',
+      });
+      expect(m.writes.some((w) => w.path.startsWith(LEADS))).toBe(false);
+    });
+
+    it('a marcação sem exceção mantém a lista excecoes como estava', async () => {
+      comAula([], { excecoes: ['x'] });
+      await marcar('l1');
+      expect(lida().excecoes).toEqual(['x']);
+    });
+
+    it('exceção sem motivo recusa MOTIVO_VAZIO, e com o lead apagado recusa LEAD_SUMIU, sem gravar', async () => {
+      await expect(marcar('l1', { excecao: { motivo: '   ' } })).rejects.toMatchObject({ code: 'MOTIVO_VAZIO' });
+      await expect(marcar('l1', { excecao: { motivo: 'viagem' } })).rejects.toMatchObject({ code: 'LEAD_SUMIU' });
+      expect(m.writes).toEqual([]);
+    });
+
+    it('exceção na aula lotada recusa LOTADA', async () => {
+      m.store.set(`${LEADS}/l1`, { name: 'Bia' });
+      comAula([reservaMarcada('a'), reservaMarcada('b')]);
+      await expect(marcar('l1', { excecao: { motivo: 'viagem' } })).rejects.toMatchObject({ code: 'LOTADA' });
+      expect(m.writes).toEqual([]);
+    });
+
+    it('quem estava na fila sai dela ao ser marcado', async () => {
+      comAula([], { fila: [naFila('l1'), naFila('l2')] });
+      await marcar('l1');
+      expect(lida().fila.map((e) => e.leadId)).toEqual(['l2']);
+    });
+  });
+
+  describe('promoção da fila no cancelamento', () => {
+    const cheia = () => comAula([reservaMarcada('ana'), reservaMarcada('dan')], { fila: [naFila('bia'), naFila('caio')] });
+    const cancelarAna = (promover, agora = AGORA) => cancelarReserva({ db: {}, appUser, aula: aula2(), grade: g2, leadId: 'ana', noPrazo: true, agora, promover });
+
+    it('a Bia sobe como aula comum, sai da fila e o Caio fica', async () => {
+      cheia();
+      const r = await cancelarAna([{ leadId: 'bia', contractId: 'kb', origem: 'checkin', creditoUsado: null }]);
+      const d = lida();
+      expect(r).toEqual({ subiu: { leadId: 'bia', nome: 'bia', origem: 'checkin' } });
+      const bia = d.reservas.find((x) => x.leadId === 'bia');
+      expect(bia).toMatchObject({ origem: 'checkin', status: 'marcada', daFila: true, contractId: 'kb' });
+      expect(bia).not.toHaveProperty('creditoUsado');
+      expect(d.fila.map((e) => e.leadId)).toEqual(['caio']);
+      expect(d.ocupadas).toBe(2);
+    });
+
+    it('a Bia sobe como reposição, com o crédito da academia', async () => {
+      cheia();
+      await cancelarAna([{ leadId: 'bia', contractId: 'kb', origem: 'reposicao', creditoUsado: 'academia' }]);
+      expect(lida().reservas.find((x) => x.leadId === 'bia')).toMatchObject({ origem: 'reposicao', creditoUsado: 'academia', daFila: true });
+    });
+
+    it('a Bia pulada fica na fila, na mesma posição, e o Caio sobe', async () => {
+      cheia();
+      await cancelarAna([{ leadId: 'caio', contractId: 'kc', origem: 'checkin', creditoUsado: null }]);
+      const d = lida();
+      expect(d.reservas.find((x) => x.leadId === 'caio')).toMatchObject({ status: 'marcada', daFila: true });
+      expect(d.fila.map((e) => e.leadId)).toEqual(['bia']);
+    });
+
+    it('quem saiu da fila antes da gravação não sobe, e a vaga fica aberta', async () => {
+      comAula([reservaMarcada('ana'), reservaMarcada('dan')], { fila: [naFila('caio')] });
+      const r = await cancelarAna([{ leadId: 'bia', contractId: 'kb', origem: 'checkin', creditoUsado: null }]);
+      const d = lida();
+      expect(r).toEqual({ subiu: null });
+      expect(d.ocupadas).toBe(1);
+      expect(d.fila.map((e) => e.leadId)).toEqual(['caio']);
+    });
+
+    it('com a fila fechada (20 min antes, fecha 30 min antes) ninguém sobe', async () => {
+      cheia();
+      await cancelarAna([{ leadId: 'bia', contractId: 'kb', origem: 'checkin', creditoUsado: null }], new Date('2026-12-10T20:40:00Z'));
+      const d = lida();
+      expect(d.ocupadas).toBe(1);
+      expect(d.fila.map((e) => e.leadId)).toEqual(['bia', 'caio']);
+    });
+  });
+
+  describe('entrar e sair da fila', () => {
+    const entrar = (leadId, extra = {}) => entrarNaFila({ db: {}, appUser, aula: aula2(), grade: g2, aluno: { leadId, nome: leadId }, agora: AGORA, ...extra });
+
+    it('entra no fim da fila, sem gastar vaga', async () => {
+      comAula([reservaMarcada('a'), reservaMarcada('b')], { fila: [naFila('x')] });
+      await entrar('l1');
+      const d = lida();
+      expect(d.fila.at(-1)).toEqual({ leadId: 'l1', nome: 'l1', entrouEm: AGORA.toISOString(), porUid: 'u1' });
+      expect(d.ocupadas).toBe(2);
+    });
+
+    it('recusa JA_MARCADO, JA_NA_FILA, TEM_VAGA e FILA_CHEIA sem gravar', async () => {
+      comAula([reservaMarcada('a'), reservaMarcada('b')], { fila: [naFila('l1')] });
+      await expect(entrar('a')).rejects.toMatchObject({ code: 'JA_MARCADO' });
+      await expect(entrar('l1')).rejects.toMatchObject({ code: 'JA_NA_FILA' });
+      await expect(entrar('l2', { fora: { b: 'trancado' } })).rejects.toMatchObject({ code: 'TEM_VAGA' });
+      comAula([reservaMarcada('a')]);
+      await expect(entrar('l2')).rejects.toMatchObject({ code: 'TEM_VAGA' });
+      comAula([reservaMarcada('a'), reservaMarcada('b')], { fila: Array.from({ length: 50 }, (_, i) => naFila(`f${i}`)) });
+      await expect(entrar('l2')).rejects.toMatchObject({ code: 'FILA_CHEIA' });
+      expect(m.writes).toEqual([]);
+    });
+
+    it('sair tira só ele; quem não está recusa NAO_NA_FILA', async () => {
+      comAula([reservaMarcada('a'), reservaMarcada('b')], { fila: [naFila('l1'), naFila('l2')] });
+      await sairDaFila({ db: {}, appUser, aula: aula2(), grade: g2, leadId: 'l1', agora: AGORA });
+      expect(lida().fila.map((e) => e.leadId)).toEqual(['l2']);
+      await expect(sairDaFila({ db: {}, appUser, aula: aula2(), grade: g2, leadId: 'l1', agora: AGORA })).rejects.toMatchObject({ code: 'NAO_NA_FILA' });
+    });
+  });
+
+  describe('cancelarAulasDaAcademia', () => {
+    const cancelar = (aulas, extra = {}) => cancelarAulasDaAcademia({ db: {}, appUser, aulas, grades: [g2], motivo: 'feriado', agora: AGORA, ...extra });
+
+    it('cancela a aula: crédito da academia aos marcados, o de fora só liberado, fila vazia', async () => {
+      comAula([reservaMarcada('a'), reservaMarcada('t1'), { ...reservaMarcada('c'), status: 'cancelada', canceladaNoPrazo: true }], { vagas: 3, fila: [naFila('f')] });
+      const r = await cancelar([aula2()], { foraPorAula: { [chave]: { t1: 'sem-contrato' } } });
+      expect(r).toEqual({ aulas: 1, alunos: 1 });
+      const d = lida();
+      expect(d).toMatchObject({ status: 'cancelada', canceladaPor: { uid: 'u1', nome: 'Ana' }, canceladaMotivo: 'feriado', fila: [], ocupadas: 0 });
+      expect(d.reservas[0]).toMatchObject({ leadId: 'a', status: 'cancelada', canceladaComo: 'academia', canceladaNoPrazo: null, creditoDaAcademia: true });
+      expect(d.reservas[1]).toMatchObject({ leadId: 't1', canceladaComo: 'sem-contrato' });
+      expect(d.reservas[1]).not.toHaveProperty('creditoDaAcademia');
+      expect(d.reservas[2]).toMatchObject({ leadId: 'c', canceladaNoPrazo: true });
+      for (const k of Object.keys(d)) expect(CHAVES_AULA).toContain(k);
+    });
+
+    it('a fixa nunca gravada também ganha o crédito', async () => {
+      m.store.set(`${FIXOS}/g1_h1`, fixoDoc([{ leadId: 'f1', nome: 'Fixa', desde: '2026-12-01', porUid: 'u0' }]));
+      await cancelar([aula2()]);
+      expect(lida().reservas).toEqual([expect.objectContaining({ leadId: 'f1', origem: 'fixo', creditoDaAcademia: true })]);
+    });
+
+    it('cancelar de novo pula a aula, e marcar nela recusa AULA_FECHADA', async () => {
+      comAula([reservaMarcada('a')]);
+      await cancelar([aula2()]);
+      const escritas = m.writes.length;
+      expect(await cancelar([aula2()])).toEqual({ aulas: 0, alunos: 0 });
+      expect(m.writes).toHaveLength(escritas);
+      await expect(marcar('l1')).rejects.toMatchObject({ code: 'AULA_FECHADA' });
+    });
+
+    it('sem motivo recusa MOTIVO_VAZIO', async () => {
+      await expect(cancelar([aula2()], { motivo: ' ' })).rejects.toMatchObject({ code: 'MOTIVO_VAZIO' });
+      expect(m.writes).toEqual([]);
+    });
+
+    it('cancela o dia numa transação, sem tocar a aula que já começou', async () => {
+      const SEX = '2026-12-11';
+      const hs = ['07:00', '19:00', '20:00'].map((inicio, i) => ({ id: `s${i}`, diaSemana: 5, inicio, vagas: 4 }));
+      const gs = { id: 'gs', modalidadeId: 'mod-func', ativo: true, horarios: hs };
+      const aulas = hs.map((h) => ({ chave: `gs_${SEX}_${h.inicio.replace(':', '')}`, gradeId: 'gs', horarioId: h.id, dia: SEX, inicio: h.inicio, vagas: 4, modalidadeId: 'mod-func' }));
+      aulas.forEach((a, i) => m.store.set(`${AULAS}/${a.chave}`, { ...a, reservas: [reservaMarcada(`x${i}`), reservaMarcada(`y${i}`)], fila: [] }));
+      const r = await cancelarAulasDaAcademia({ db: {}, appUser, aulas, grades: [gs], motivo: 'chuva', agora: new Date('2026-12-11T13:00:00Z') });
+      expect(r).toEqual({ aulas: 2, alunos: 4 });
+      expect(m.writes.map((w) => w.path)).toEqual(aulas.slice(1).map((a) => `${AULAS}/${a.chave}`));
+      expect(m.store.get(`${AULAS}/${aulas[0].chave}`).status).toBeUndefined();
+    });
+  });
+
+  describe('cancelarAulasDoContrato', () => {
+    const SAB = '2026-12-17';
+    const regra = { 'mod-func': { aulasSemana: 2, reposicoes: { quantidade: 2, periodo: 'mes' } } };
+    const outro = { id: 'k9', leadId: 'l1', status: 'ativo', agendaRegra: regra, startsAt: instanteDaAula('2026-11-01', '00:00'), endsAt: instanteDaAula('2027-11-01', '00:00') };
+    const chamar = (contratosQueFicam = []) => cancelarAulasDoContrato({
+      db: {}, appUser, leadId: 'l1', chaves: [chave, `g1_${SAB}_1800`], aPartirDe: '2026-12-15', contratosQueFicam, planos: [], agora: AGORA,
+    });
+
+    it('libera só a reserva marcada depois do fim, sem crédito', async () => {
+      comAula([reservaMarcada('l1'), reservaMarcada('a')]);
+      comAula([reservaMarcada('l1'), reservaMarcada('a')], {}, SAB);
+      expect(await chamar()).toEqual({ aulas: 1 });
+      expect(m.writes.map((w) => w.path)).toEqual([`${AULAS}/g1_${SAB}_1800`]);
+      const d = lida(SAB);
+      expect(d.reservas[0]).toMatchObject({ leadId: 'l1', status: 'cancelada', canceladaComo: 'contrato', canceladaNoPrazo: null });
+      expect(d.reservas[0]).not.toHaveProperty('creditoDaAcademia');
+      expect(d.ocupadas).toBe(1);
+      expect(lida().reservas[0].status).toBe('marcada');
+    });
+
+    it('com outro contrato valendo para a modalidade, nada muda', async () => {
+      comAula([reservaMarcada('l1')], {}, SAB);
+      expect(await chamar([outro])).toEqual({ aulas: 0 });
+      expect(m.writes).toEqual([]);
+    });
+  });
+
+  describe('porFixo com fixo sem contrato', () => {
+    const fixos2 = () => m.store.set(`${FIXOS}/g1_h1`, fixoDoc([
+      { leadId: 'sc', nome: 'Sem', desde: '2026-11-05', porUid: 'u0' },
+      { leadId: 'ok', nome: 'Ok', desde: '2026-11-01', porUid: 'u0' },
+    ]));
+    const chamar = (semContrato) => porFixo({ db: {}, appUser, grade: g2, horario: g2.horarios[0], aluno: { leadId: 'l1', nome: 'Bia' }, desde: QUI, modalidadeNome: 'Funcional', semContrato });
+
+    it('o sem contrato sai do horário, com a linha na ficha dele, e o novo entra', async () => {
+      m.store.set(`${LEADS}/l1`, { name: 'Bia' });
+      m.store.set(`${LEADS}/sc`, { name: 'Sem' });
+      fixos2();
+      await chamar(['sc']);
+      const f = m.store.get(`${FIXOS}/g1_h1`);
+      expect(f.alunos.map((a) => [a.leadId, a.ate ?? null])).toEqual([['sc', QUI], ['ok', null], ['l1', null]]);
+      const inters = m.writes.filter((w) => w.path.startsWith(INTER)).map((w) => [w.data.leadId, w.data.text]);
+      expect(inters).toEqual([
+        ['l1', 'Horário fixo: quinta às 18:00, Funcional, a partir de 10/12.'],
+        ['sc', 'Horário fixo retirado: quinta às 18:00, Funcional, sem contrato valendo.'],
+      ]);
+    });
+
+    it('sem ninguém em semContrato, recusa SEM_VAGA_DE_FIXO', async () => {
+      m.store.set(`${LEADS}/l1`, { name: 'Bia' });
+      fixos2();
+      await expect(chamar([])).rejects.toMatchObject({ code: 'SEM_VAGA_DE_FIXO' });
+      expect(m.writes).toEqual([]);
+    });
+  });
+
+  describe('o saldo depois das gravações', () => {
+    const regra = { 'mod-func': { aulasSemana: 1, reposicoes: { quantidade: 2, periodo: 'mes' } } };
+    const contrato = (leadId) => ({ id: `k-${leadId}`, leadId, status: 'ativo', agendaRegra: regra, startsAt: instanteDaAula('2026-11-01', '00:00'), endsAt: instanteDaAula('2027-11-01', '00:00') });
+    const docs = () => [...m.store].filter(([p]) => p.startsWith(AULAS)).map(([p, d]) => ({ ...d, id: p.split('/').pop() }));
+    const saldo = (leadId, dia) => saldoDeReposicao({ leadId, modalidadeId: 'mod-func', dia, contratos: [contrato(leadId)], planos: [], docs: docs(), grades: [g2], fixos: [] });
+
+    it('cancelar no prazo dá 1 crédito, e marcar a reposição o gasta', async () => {
+      await marcar('l1');
+      await cancelarReserva({ db: {}, appUser, aula: aula2(), grade: g2, leadId: 'l1', noPrazo: true, agora: AGORA });
+      expect(saldo('l1', '2026-12-17')).toMatchObject({ total: 1, proximo: 'aluno' });
+      await marcarAluno({ db: {}, appUser, aula: aula2('2026-12-17'), grade: g2, aluno: { leadId: 'l1', nome: 'l1' }, origem: 'reposicao', creditoUsado: 'aluno', agora: AGORA });
+      expect(saldo('l1', '2026-12-24')).toMatchObject({ total: 0, proximo: null });
+    });
+
+    it('a aula cancelada pela academia dá o crédito, e subir da fila como reposição o gasta', async () => {
+      const QUI0 = '2026-12-03';
+      comAula([reservaMarcada('bia')], {}, QUI0);
+      await cancelarAulasDaAcademia({ db: {}, appUser, aulas: [aula2(QUI0)], grades: [g2], motivo: 'feriado', agora: new Date('2026-12-01T12:00:00Z') });
+      expect(saldo('bia', QUI)).toMatchObject({ total: 1, proximo: 'academia' });
+      comAula([reservaMarcada('ana'), reservaMarcada('dan')], { fila: [naFila('bia')] });
+      await cancelarReserva({ db: {}, appUser, aula: aula2(), grade: g2, leadId: 'ana', noPrazo: true, agora: AGORA, promover: [{ leadId: 'bia', contractId: 'k-bia', origem: 'reposicao', creditoUsado: 'academia' }] });
+      expect(saldo('bia', '2026-12-17')).toMatchObject({ total: 0, proximo: null });
+    });
   });
 });
