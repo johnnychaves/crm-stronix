@@ -6,7 +6,7 @@ import { colecoesDaPassada } from './regras.js';
 import { linhaDoDocumento } from './valores.js';
 import { conferir, diaDeBrasilia } from './conferencia.js';
 
-export const LIMITES = { tamanho: 500, paginas: 12, segundos: 100, trava: 170, horasMax: 20, errosMax: 3 };
+export const LIMITES = { tamanho: 500, paginas: 8, segundos: 100, trava: 170, horasMax: 20, errosMax: 3 };
 
 async function descobrir(fs, db) {
   const academias = await db.academias();
