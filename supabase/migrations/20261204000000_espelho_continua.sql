@@ -1,5 +1,5 @@
 -- Espelho contínuo, parte 1: a cópia da noite e a conferência.
--- NÃO APLICADA. Aplicar só com o OK escrito do Johnny.
+-- Aplicada no stronix-2-0 em 04/12/2026, com o OK do Johnny. Os agendamentos continuam desligados.
 
 -- Os tipos de cópia novos.
 alter table espelho.copias drop constraint if exists copias_tipo_check;
@@ -10,6 +10,9 @@ alter table espelho.copias add constraint copias_tipo_check
 -- da noite de abrirem duas cópias ao mesmo tempo.
 create unique index if not exists copias_uma_aberta_por_tipo
   on espelho.copias (tipo) where fim is null;
+
+-- pg_net: a chamada HTTP que a cópia e a conferência usam, à mão ou pelo pg_cron.
+create extension if not exists pg_net;
 
 -- Agendamentos (pg_cron + pg_net). Ficam como comentário: só entram com o OK do Johnny.
 -- O segredo vai no Vault, nunca neste arquivo.
