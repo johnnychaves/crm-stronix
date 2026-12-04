@@ -5,7 +5,7 @@ const UPSERT = `
 with u as (
   insert into espelho.documentos (caminho, colecao, tenant_id, doc_id, pai, dados, criado_em, atualizado_em, copiado_em, apagado_em)
   select r.caminho, r.colecao, r.tenant_id, r.doc_id, r.pai, r.dados, r.criado_em, r.atualizado_em, $2::timestamptz, null
-  from jsonb_to_recordset($1::jsonb) as r(caminho text, colecao text, tenant_id text, doc_id text, pai text,
+  from jsonb_to_recordset($1::text::jsonb) as r(caminho text, colecao text, tenant_id text, doc_id text, pai text,
                                           dados jsonb, criado_em timestamptz, atualizado_em timestamptz)
   on conflict (caminho) do update set
     colecao = excluded.colecao, tenant_id = excluded.tenant_id, doc_id = excluded.doc_id, pai = excluded.pai,
@@ -44,7 +44,7 @@ export function criarBanco(consulta) {
 
     async novaCopia(tipo, cursor) {
       const r = await um(
-        `insert into espelho.copias (tipo, cursor) values ($1, $2::jsonb) returning id, inicio`,
+        `insert into espelho.copias (tipo, cursor) values ($1, $2::text::jsonb) returning id, inicio`,
         [tipo, JSON.stringify(cursor)]);
       return { id: Number(r.id), inicio: iso(r.inicio) };
     },
@@ -63,14 +63,14 @@ export function criarBanco(consulta) {
 
     async salvar(id, cursor, { lidos = 0, gravados = 0, apagados = 0 } = {}) {
       await consulta(
-        `update espelho.copias set cursor = $2::jsonb,
+        `update espelho.copias set cursor = $2::text::jsonb,
            lidos = lidos + $3, gravados = gravados + $4, apagados = apagados + $5 where id = $1`,
         [id, JSON.stringify(cursor), lidos, gravados, apagados]);
     },
 
     async terminar(id, cursor) {
       await consulta(
-        `update espelho.copias set fim = now(), erro = null, cursor = $2::jsonb where id = $1`,
+        `update espelho.copias set fim = now(), erro = null, cursor = $2::text::jsonb where id = $1`,
         [id, JSON.stringify(cursor)]);
     },
 
@@ -129,7 +129,7 @@ export function criarBanco(consulta) {
       await consulta(
         `insert into espelho.conferencias (dia, tenant_id, colecao, medida, firestore, espelho)
          select $1::date, r.tenant_id, r.colecao, r.medida, r.firestore, r.espelho
-           from jsonb_to_recordset($2::jsonb)
+           from jsonb_to_recordset($2::text::jsonb)
              as r(tenant_id text, colecao text, medida text, firestore numeric, espelho numeric)`,
         [dia, JSON.stringify(linhas)]);
     },
