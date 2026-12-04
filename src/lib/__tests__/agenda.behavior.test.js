@@ -10,8 +10,11 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], falha: false }));
-const grava = vi.hoisted(() => ({ marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn() }));
+const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], falha: false, falhaGetDocs: false }));
+const grava = vi.hoisted(() => ({
+  marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn(),
+  entrarNaFila: vi.fn(), sairDaFila: vi.fn(), cancelarAulasDaAcademia: vi.fn(),
+}));
 vi.mock('../agenda/agendaWrites.js', () => grava);
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
@@ -21,6 +24,7 @@ vi.mock('firebase/firestore', async (original) => {
     query: (col) => col,
     where: () => null,
     getDocs: async (ref) => {
+      if (fs.falhaGetDocs) throw new Error('rede');
       const lista = ref.caminho.endsWith('stronix_leads') ? fs.leads : fs.aulas;
       return { docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) };
     },
@@ -67,7 +71,7 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = [], planos = [] } = {}) {
+async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = [], planos = [], contratosProntos = false } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
@@ -76,7 +80,7 @@ async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = 
       h(Espiao),
       h(AgendaView, {
         db: {}, appUser, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: PROFS,
-        contratos, planos, listenersActive: true,
+        contratos, planos, contratosProntos, listenersActive: true,
       }))));
   });
 }
@@ -88,6 +92,7 @@ beforeEach(() => {
   fs.fixos = [{ id: 'g1_h1', gradeId: 'g1', horarioId: 'h1', alunos: [{ leadId: 'l1', nome: 'Ana Souza', desde: '2026-12-01' }] }];
   fs.leads = [];
   fs.falha = false;
+  fs.falhaGetDocs = false;
   Object.values(grava).forEach((f) => { f.mockReset(); f.mockResolvedValue(undefined); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -257,6 +262,104 @@ describe('Agenda da semana', () => {
   });
 });
 
+describe('Quadro: fila, aula e dia cancelados', () => {
+  // Todos com contrato valendo nas duas modalidades, para ninguém ficar "fora".
+  const comContrato = { contratosProntos: true, contratos: ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8', 'l9'].map((leadId) => ({
+    id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra: { m1: { aulasSemana: 3 }, m2: { aulasSemana: 3 } },
+    startsAt: new Date('2026-11-01T12:00:00Z'), endsAt: new Date('2027-05-01T12:00:00Z'),
+  })) };
+  const acoes = () => [...document.querySelectorAll('button[aria-label^="Ações de"]')].map((b) => b.getAttribute('aria-label'));
+  const naTela = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+  async function digitar(el, valor) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, valor);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  it('a aula lotada mostra o selo da fila e diz no rótulo quantos esperam', async () => {
+    const fila = ['l7', 'l8', 'l9'].map((leadId) => ({ leadId, nome: leadId, entrouEm: '2026-12-08T12:00:00Z' }));
+    fs.aulas = [AULAS[0], { ...AULAS[1], fila }];
+    await montar();
+    expect(bloco('07:00').getAttribute('aria-label')).toContain(', lotada, 3 na fila');
+    expect(bloco('07:00').textContent).toContain('+3');
+  });
+
+  it('o bloco cancelado diz "Cancelada", e o dia todo cancelado ganha "Cancelado" no cabeçalho', async () => {
+    fs.aulas = [AULAS[0], { ...AULAS[1], status: 'cancelada', canceladaMotivo: 'feriado' }];
+    await montar();
+    expect(bloco('07:00').getAttribute('aria-label')).toContain('cancelada pela academia');
+    expect(bloco('07:00').textContent).toContain('Cancelada');
+    expect(document.body.textContent).toContain('10/12 · Cancelado');
+    expect(document.body.textContent).not.toContain('08/12 · Cancelado');
+  });
+
+  it('o "…" só aparece para quem pode cancelar aula e só nos dias com aula aberta e futura', async () => {
+    fs.aulas = [AULAS[0], { ...AULAS[1], status: 'cancelada' }];
+    await montar(comContrato);
+    expect(acoes()).toEqual(['Ações de terça, 08/12']);
+  });
+
+  it('antes de os contratos chegarem não há "…", porque a conta de quem está fora ainda não existe', async () => {
+    await montar();
+    expect(acoes()).toEqual([]);
+  });
+
+  it('sem agenda.cancelarAula não há "…"', async () => {
+    await montar({ appUser: { id: 'u-c', tenantId: 'acad', role: 'consultant', tenantModules: ['faltosos'], acesso: { permissoes: ['tela.agenda', 'agenda.marcar'] } } });
+    expect(acoes()).toEqual([]);
+  });
+
+  it('a confirmação do dia diz as aulas e os alunos, e o motivo vazio não grava', async () => {
+    fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla', entrouEm: '2026-12-08T12:00:00Z' }] }];
+    await montar(comContrato);
+    await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
+    const balao = document.querySelector('[data-slot="popover-content"]');
+    expect(balao.textContent).toContain('Cancelar as aulas de quinta, 10/12');
+    expect(balao.textContent).toContain('Cancela a aula de quinta, 10/12. 2 alunos ganham crédito da academia, que não conta nas reposições do período. Quem estava na fila sai dela.');
+    await clicar(naTela('Cancelar 1 aula'));
+    expect(grava.cancelarAulasDaAcademia).not.toHaveBeenCalled();
+    expect(balao.querySelector('[role="status"]').textContent).toBe('Escreva o motivo.');
+    grava.cancelarAulasDaAcademia.mockResolvedValue({ aulas: 1, alunos: 2 });
+    await digitar(balao.querySelector('input'), 'feriado');
+    await clicar(naTela('Cancelar 1 aula'));
+    const arg = grava.cancelarAulasDaAcademia.mock.calls[0][0];
+    expect(arg.motivo).toBe('feriado');
+    expect(arg.aulas.map((a) => a.chave)).toEqual(['g1_2026-12-10_0700']);
+    expect(arg.foraPorAula).toEqual({ 'g1_2026-12-10_0700': {} });
+    expect(toast.success).toHaveBeenCalledWith('1 aula cancelada em quinta, 10/12.');
+  });
+
+  it('com um filtro ativo, o "…" cancela o dia inteiro, de todas as modalidades', async () => {
+    fs.grades = [GRADE, { id: 'g2', name: 'Funcional', modalidadeId: 'm2', professorId: 'p2', ativo: true, order: 2,
+      horarios: [{ id: 'h9', diaSemana: 4, inicio: '19:00', duracaoMin: 50, vagas: 5 }] }];
+    fs.aulas = [AULAS[0], AULAS[1], { id: 'g2_2026-12-10_1900', gradeId: 'g2', horarioId: 'h9', modalidadeId: 'm2', dia: '2026-12-10', inicio: '19:00', vagas: 5, status: 'aberta',
+      reservas: [reserva('l6', 'Gui Dias'), reserva('l7', 'Ivo Sá'), reserva('l8', 'Jo Luz')] }];
+    await montar({ entrada: '/acad/agenda?grade=g1', ...comContrato });
+    expect(bloco('19:00')).toBeNull();
+    await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
+    const balao = document.querySelector('[data-slot="popover-content"]');
+    expect(balao.textContent).toContain('Cancela as 2 aulas de quinta, 10/12, de todas as modalidades. 5 alunos ganham crédito da academia');
+    await digitar(balao.querySelector('input'), 'feriado');
+    await clicar(naTela('Cancelar 2 aulas'));
+    expect(grava.cancelarAulasDaAcademia.mock.calls[0][0].aulas.map((a) => a.chave)).toEqual(['g1_2026-12-10_0700', 'g2_2026-12-10_1900']);
+  });
+
+  it('o trancado do dia não conta como aluno marcado e vai no mapa de quem só é liberado', async () => {
+    const INI = new Date('2026-11-01T12:00:00Z');
+    const FIM = new Date('2027-05-01T12:00:00Z');
+    const c = (leadId, extra = {}) => ({ id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra: { m1: { aulasSemana: 3 } }, startsAt: INI, endsAt: FIM, ...extra });
+    const trancado = c('l1', { status: 'trancado', pausedAt: new Date('2026-12-01T12:00:00Z') });
+    await montar({ contratos: [trancado, c('l2'), c('l3'), c('l4'), c('l5')], contratosProntos: true });
+    await clicar(document.querySelector('button[aria-label="Ações de terça, 08/12"]'));
+    const balao = document.querySelector('[data-slot="popover-content"]');
+    expect(balao.textContent).toContain('Cancela a aula de terça, 08/12. 2 alunos ganham crédito');
+    await digitar(balao.querySelector('input'), 'feriado');
+    await clicar(naTela('Cancelar 1 aula'));
+    expect(grava.cancelarAulasDaAcademia.mock.calls[0][0].foraPorAula).toEqual({ 'g1_2026-12-08_1800': { l1: 'trancado' } });
+  });
+});
+
 describe('Gaveta da aula', () => {
   const contrato = (leadId, agendaRegra = { m1: { aulasSemana: 3 } }) => ({
     id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra,
@@ -320,10 +423,10 @@ describe('Gaveta da aula', () => {
     expect(status()).toBe('Aula marcada para Carla.');
   });
 
-  it('o aluno com 3 de 3 e o contrato sem a modalidade aparecem sem botão', async () => {
+  it('o aluno com 3 de 3 pode ser escolhido para conferir os créditos, e o contrato sem a modalidade aparece sem botão', async () => {
     await abrirMarcar();
-    expect(resultado('Cauã Ferraz').textContent).toContain('Já fez 3 de 3 nesta semana. Comece o fixo numa aula da semana que vem.');
-    expect(resultado('Cauã Ferraz').querySelector('button')).toBeNull();
+    expect(resultado('Cauã Ferraz').textContent).toContain('Já fez 3 de 3 nesta semana. Escolha para conferir os créditos.');
+    expect(resultado('Cauã Ferraz').querySelector('button')).toBeTruthy();
     expect(resultado('Carolina Dias').textContent).toContain('O contrato não tem Pilates');
     expect(resultado('Carolina Dias').querySelector('button')).toBeNull();
   });
@@ -488,5 +591,281 @@ describe('Gaveta da aula', () => {
     expect(gaveta().textContent).toContain('Carla Bento');
     expect(botao('Marcar aluno')).toBeUndefined();
     expect(botao('Cancelar')).toBeUndefined();
+  });
+});
+
+describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
+  const INI = new Date('2026-11-01T12:00:00Z');
+  const FIM = new Date('2027-05-01T12:00:00Z');
+  const contrato = (leadId, agendaRegra = { m1: { aulasSemana: 3 } }, extra = {}) => ({ id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra, startsAt: INI, endsAt: FIM, ...extra });
+  const COM_REPO = { m1: { aulasSemana: 3, reposicoes: { quantidade: 2, periodo: 'mes' } } };
+  const orfa = (dia, leadId = 'l8', nome = 'Cauã Ferraz') => ({
+    id: `g1_${dia}_0900`, gradeId: 'g1', horarioId: 'hx', modalidadeId: 'm1', dia, inicio: '09:00', vagas: 4, status: 'aberta',
+    reservas: [reserva(leadId, nome)],
+  });
+  // Uma aula da semana passada que o aluno cancelou no prazo: um crédito.
+  const credito = (dia, leadId = 'l8', nome = 'Cauã Ferraz') => ({
+    id: `g1_${dia}_1000`, gradeId: 'g1', horarioId: 'hy', modalidadeId: 'm1', dia, inicio: '10:00', vagas: 4, status: 'aberta',
+    reservas: [{ ...reserva(leadId, nome), status: 'cancelada', canceladaNoPrazo: true }],
+  });
+  const LIMITE_CAUA = [orfa('2026-12-09'), orfa('2026-12-11'), orfa('2026-12-12')];
+  const CONSULTOR = (permissoes) => ({ id: 'u-c', tenantId: 'acad', role: 'consultant', tenantModules: ['faltosos'], acesso: { permissoes } });
+
+  beforeEach(() => {
+    fs.leads = [
+      { id: 'l9', name: 'Carla Bento', lifecycleStage: 'cliente' },
+      { id: 'l8', name: 'Cauã Ferraz', lifecycleStage: 'cliente' },
+    ];
+  });
+
+  const botao = (texto) => [...gaveta().querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+  const status = () => gaveta().querySelector('footer [role="status"]').textContent;
+  const esperar = (ms = 0) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
+  async function digitar(el, valor) {
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, valor);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  const resultado = (nome) => [...gaveta().querySelectorAll('ul[aria-label="Resultados"] li')].find((li) => li.textContent.includes(nome));
+  async function escolher(hora, acao, nome, opcoes = {}) {
+    await montar(opcoes);
+    await clicar(bloco(hora));
+    await clicar(botao(acao));
+    await digitar(gaveta().querySelector('input#agenda-busca-aluno'), 'Ca');
+    await esperar(300);
+    await clicar(resultado(nome).querySelector('button'));
+    await esperar();
+  }
+
+  it('o aluno no limite com crédito entra como reposição, com o saldo antes e depois', async () => {
+    fs.aulas = [...AULAS, ...LIMITE_CAUA, credito('2026-12-01'), credito('2026-12-02')];
+    await escolher('18:00', 'Marcar aluno', 'Cauã Ferraz', { contratos: [contrato('l8', COM_REPO)] });
+    const texto = gaveta().textContent;
+    expect(texto).toContain('2 créditos · 0 de 2 reposições usadas em dezembro');
+    expect(resultado('Cauã Ferraz').textContent).toContain('Já fez 3 de 3 nesta semana.');
+    expect(resultado('Cauã Ferraz').textContent).not.toContain('Escolha para conferir os créditos');
+    expect(texto).toContain('Só nesta aula, como reposição');
+    expect(texto).toContain('Créditos 2 → 1 · Reposições de dezembro 0 de 2 → 1 de 2');
+    expect(status()).toBe('Cauã entra como reposição e usa 1 crédito.');
+    await clicar(botao('Marcar Cauã'));
+    expect(grava.marcarAluno).toHaveBeenCalledTimes(1);
+    expect(grava.marcarAluno.mock.calls[0][0]).toMatchObject({ origem: 'reposicao', creditoUsado: 'aluno', contractId: 'c-l8', excecao: null });
+  });
+
+  it('o gestor marca com exceção o aluno sem crédito, e o motivo vazio não grava', async () => {
+    fs.aulas = [...AULAS, ...LIMITE_CAUA];
+    await escolher('18:00', 'Marcar aluno', 'Cauã Ferraz', { contratos: [contrato('l8')] });
+    expect(gaveta().textContent).toContain('Já fez 3 de 3 nesta semana e não tem crédito de reposição.');
+    expect(gaveta().textContent).toContain('Dá para marcar com exceção.');
+    await clicar(botao('Marcar com exceção'));
+    expect(gaveta().textContent).toContain('Fica na linha do tempo da ficha de Cauã, com o seu nome e o motivo. Não gasta crédito de reposição.');
+    const gravarExc = gaveta().querySelector('footer').querySelector('button[data-exc="gravar"]');
+    await clicar(gravarExc);
+    expect(grava.marcarAluno).not.toHaveBeenCalled();
+    expect(status()).toBe('Escreva o motivo.');
+    await digitar(gaveta().querySelector('textarea#agenda-motivo-excecao'), 'Faltou na terça por consulta médica');
+    expect(status()).toBe('Cauã entra com exceção. O motivo vai para a ficha.');
+    await clicar(gravarExc);
+    expect(grava.marcarAluno).toHaveBeenCalledTimes(1);
+    expect(grava.marcarAluno.mock.calls[0][0]).toMatchObject({ origem: 'checkin', excecao: { motivo: 'Faltou na terça por consulta médica' }, modalidadeNome: 'Pilates' });
+  });
+
+  it('o consultor sem a permissão vê o aviso e nenhum botão de exceção', async () => {
+    fs.aulas = [...AULAS, ...LIMITE_CAUA];
+    await escolher('18:00', 'Marcar aluno', 'Cauã Ferraz', { contratos: [contrato('l8')], appUser: CONSULTOR(['tela.agenda', 'agenda.marcar']) });
+    expect(gaveta().textContent).toContain('A exceção é de quem tem a permissão.');
+    expect(botao('Marcar com exceção')).toBeUndefined();
+  });
+
+  it('o consultor com perfil que tem agenda.excecao vê o botão', async () => {
+    fs.aulas = [...AULAS, ...LIMITE_CAUA];
+    await escolher('18:00', 'Marcar aluno', 'Cauã Ferraz', { contratos: [contrato('l8')], appUser: CONSULTOR(['tela.agenda', 'agenda.marcar', 'agenda.excecao']) });
+    expect(botao('Marcar com exceção')).toBeTruthy();
+  });
+
+  it('na aula lotada, o "Pôr na fila" grava entrarNaFila para o aluno abaixo do limite', async () => {
+    await escolher('07:00', 'Pôr na fila', 'Carla Bento', { contratos: [contrato('l9')] });
+    expect(gaveta().textContent).toContain('Entrar na fila pede o mesmo que marcar, menos a vaga.');
+    expect(status()).toBe('Carla entra na fila em 1º lugar.');
+    await clicar(botao('Pôr Carla na fila'));
+    expect(grava.entrarNaFila).toHaveBeenCalledTimes(1);
+    expect(grava.entrarNaFila.mock.calls[0][0].aluno).toEqual({ leadId: 'l9', nome: 'Carla Bento' });
+  });
+
+  it('o aluno no limite com crédito entra na fila como reposição', async () => {
+    fs.aulas = [...AULAS, ...LIMITE_CAUA, credito('2026-12-01')];
+    await escolher('07:00', 'Pôr na fila', 'Cauã Ferraz', { contratos: [contrato('l8', COM_REPO)] });
+    expect(gaveta().textContent).toContain('Entra na fila como reposição. O crédito só é gasto se a vaga abrir.');
+    await clicar(botao('Pôr Cauã na fila'));
+    expect(grava.entrarNaFila).toHaveBeenCalledTimes(1);
+  });
+
+  it('o aluno no limite sem crédito não entra na fila, nem pelo gestor', async () => {
+    fs.aulas = [...AULAS, ...LIMITE_CAUA];
+    await escolher('07:00', 'Pôr na fila', 'Cauã Ferraz', { contratos: [contrato('l8')] });
+    expect(gaveta().textContent).toContain('Já fez 3 de 3 nesta semana e não tem crédito de reposição.');
+    expect(botao('Pôr Cauã na fila').getAttribute('aria-disabled')).toBe('true');
+    expect(botao('Marcar com exceção')).toBeUndefined();
+    await clicar(botao('Pôr Cauã na fila'));
+    expect(grava.entrarNaFila).not.toHaveBeenCalled();
+  });
+
+  describe('o Cancelar com fila promove o primeiro que cabe', () => {
+    const FILA = [
+      { leadId: 'l2', nome: 'Bia Lima', entrouEm: '2026-12-08T12:14:00Z' },
+      { leadId: 'l3', nome: 'Caio Melo', entrouEm: '2026-12-08T12:20:00Z' },
+    ];
+    // Bia tem 1 aula por semana e já fez a das 18:00; Caio tem 3 e fez 1.
+    const BIA = contrato('l2', { m1: { aulasSemana: 1, reposicoes: { quantidade: 1, periodo: 'mes' } } });
+    async function cancelarDuda(extraAulas = []) {
+      fs.aulas = [AULAS[0], { ...AULAS[1], fila: FILA }, ...extraAulas];
+      await montar({ contratos: [BIA, contrato('l3'), contrato('l4'), contrato('l5')] });
+      await clicar(bloco('07:00'));
+      expect(gaveta().textContent).toContain('Fila de espera');
+      expect(gaveta().textContent).toContain('Se uma vaga abrir até as 06:30, o primeiro da fila que ainda couber entra sozinho.');
+      expect(status()).toBe('Aula lotada. 2 na fila.');
+      const linha = [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes('Duda Reis'));
+      await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar'));
+      await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula'));
+      await esperar();
+      return grava.cancelarReserva.mock.calls[0][0];
+    }
+
+    it('com a Bia no limite e com crédito, ela sobe como reposição', async () => {
+      grava.cancelarReserva.mockResolvedValue({ subiu: { leadId: 'l2', nome: 'Bia Lima', origem: 'reposicao' } });
+      const arg = await cancelarDuda([credito('2026-12-01', 'l2', 'Bia Lima')]);
+      expect(arg.leadId).toBe('l4');
+      expect(arg.promover).toEqual([
+        { leadId: 'l2', contractId: 'c-l2', origem: 'reposicao', creditoUsado: 'aluno' },
+        { leadId: 'l3', contractId: 'c-l3', origem: 'checkin', creditoUsado: null },
+      ]);
+      expect(status()).toBe('Aula de Duda cancelada. Bia saiu da fila e entrou na aula como reposição.');
+    });
+
+    it('com a leitura do saldo da Bia falhando, ninguém sobe e a tela avisa', async () => {
+      grava.cancelarReserva.mockResolvedValue({ subiu: null });
+      fs.falhaGetDocs = true;
+      const arg = await cancelarDuda();
+      expect(arg.promover).toEqual([]);
+      expect(status()).toBe('Aula de Duda cancelada. Não deu para conferir a fila. A vaga ficou aberta.');
+    });
+
+    it('com a Bia sem crédito, o Caio sobe como aula comum', async () => {
+      const arg = await cancelarDuda();
+      expect(arg.promover).toEqual([{ leadId: 'l3', contractId: 'c-l3', origem: 'checkin', creditoUsado: null }]);
+    });
+  });
+
+  it('o "Tirar da fila" grava sairDaFila', async () => {
+    fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla Bento', entrouEm: '2026-12-08T12:14:00Z' }] }];
+    await montar({ contratos: [contrato('l9')] });
+    await clicar(bloco('07:00'));
+    expect(gaveta().textContent).toContain('Entrou em 08/12 às 09:14 · 0 de 3 nesta semana');
+    await clicar(botao('Tirar da fila'));
+    expect(grava.sairDaFila.mock.calls[0][0]).toMatchObject({ leadId: 'l9' });
+  });
+
+  it('o trancado vai para "Não ocupam vaga", e a ocupação do bloco conta sem ele', async () => {
+    const trancado = contrato('l1', { m1: { aulasSemana: 2 } }, { status: 'trancado', pausedAt: new Date('2026-12-01T12:00:00Z') });
+    await montar({ contratos: [trancado, contrato('l2'), contrato('l3'), contrato('l4'), contrato('l5')], contratosProntos: true });
+    expect(bloco('18:00').getAttribute('aria-label')).toContain('2 de 4 vagas');
+    await clicar(bloco('18:00'));
+    const fora = gaveta().querySelector('section[aria-label="Não ocupam vaga"]');
+    expect(fora.textContent).toContain('Ana Souza');
+    expect(fora.textContent).toContain('Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno.');
+    expect(gaveta().querySelector('section[aria-label="Marcados"]').textContent).not.toContain('Ana Souza');
+  });
+
+  it('trancado e vencido avulsos em "Não ocupam vaga": selos e frase sem horário fixo', async () => {
+    const trancado = contrato('l3', { m1: { aulasSemana: 3 } }, { status: 'trancado', pausedAt: new Date('2026-12-01T12:00:00Z') });
+    const vencido = contrato('l2', { m1: { aulasSemana: 3 } }, { endsAt: new Date('2026-12-05T12:00:00Z') });
+    await montar({ contratos: [contrato('l1'), vencido, trancado], contratosProntos: true });
+    await clicar(bloco('18:00'));
+    const linhas = [...gaveta().querySelectorAll('section[aria-label="Não ocupam vaga"] li')];
+    const bia = linhas.find((li) => li.textContent.includes('Bia Lima')).textContent;
+    const caio = linhas.find((li) => li.textContent.includes('Caio Melo'));
+    expect(bia).toContain('Contrato vencido');
+    expect(bia).toContain('Contrato venceu em 05/12. A vaga abriu para outro aluno.');
+    expect(bia).not.toContain('Sem contrato valendo');
+    expect(caio.textContent).toContain('Trancado');
+    expect(caio.textContent).toContain('Contrato trancado. A vaga abriu para outro aluno.');
+    expect(caio.textContent).not.toContain('horário');
+    expect(caio.querySelector('svg.lucide-lock')).toBeTruthy();
+  });
+
+  it('o fixo trancado ganha o selo Trancado e a frase do horário guardado', async () => {
+    const trancado = contrato('l1', { m1: { aulasSemana: 3 } }, { status: 'trancado', pausedAt: new Date('2026-12-01T12:00:00Z') });
+    await montar({ contratos: [trancado, contrato('l2'), contrato('l3')], contratosProntos: true });
+    await clicar(bloco('18:00'));
+    const ana = gaveta().querySelector('section[aria-label="Não ocupam vaga"] li').textContent;
+    expect(ana).toContain('Trancado');
+    expect(ana).toContain('Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno.');
+  });
+
+  it('na fila, quem vai ser pulado tem só o avatar e o nome apagados', async () => {
+    fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla Bento', entrouEm: '2026-12-08T12:14:00Z' }] }];
+    await montar({ contratos: [] });
+    await clicar(bloco('07:00'));
+    const li = gaveta().querySelector('section[aria-label="Fila de espera"] li');
+    expect(li.className).not.toContain('opacity-60');
+    expect(li.querySelector('.opacity-60')).toBeTruthy();
+    expect(li.querySelector('.opacity-60').textContent).not.toContain('Tirar da fila');
+    const tirar = [...li.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tirar da fila');
+    expect(tirar.closest('.opacity-60')).toBeNull();
+    expect(tirar.getAttribute('aria-label')).toBe('Tirar Carla Bento da fila');
+  });
+
+  it('o Cancelar de cada marcado diz o nome no aria-label', async () => {
+    await montar({ contratos: [contrato('l1'), contrato('l2'), contrato('l3')], contratosProntos: true });
+    await clicar(bloco('18:00'));
+    const cancelar = [...gaveta().querySelectorAll('section[aria-label="Marcados"] button')].filter((b) => b.textContent.trim() === 'Cancelar');
+    expect(cancelar.map((b) => b.getAttribute('aria-label'))).toEqual(['Cancelar Ana Souza', 'Cancelar Bia Lima', 'Cancelar Caio Melo']);
+  });
+
+  it('"Cancelar esta aula" só com a permissão, com os números e o motivo', async () => {
+    fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla Bento', entrouEm: '2026-12-08T12:14:00Z' }] }];
+    await montar();
+    await clicar(bloco('07:00'));
+    await clicar(botao('Cancelar esta aula'));
+    expect(gaveta().textContent).toContain('Cancelar a aula de quinta, 10/12 às 07:00?');
+    expect(gaveta().textContent).toContain('Os 2 marcados ganham 1 crédito da academia, que não conta nas reposições do período. O 1 da fila sai dela.');
+    await clicar(botao('Cancelar a aula'));
+    expect(grava.cancelarAulasDaAcademia).not.toHaveBeenCalled();
+    expect(status()).toBe('Escreva o motivo.');
+    await digitar(gaveta().querySelector('input#agenda-motivo-aula'), 'professora doente');
+    await clicar(botao('Cancelar a aula'));
+    const arg = grava.cancelarAulasDaAcademia.mock.calls[0][0];
+    expect(arg.motivo).toBe('professora doente');
+    expect(arg.aulas.map((a) => a.chave)).toEqual(['g1_2026-12-10_0700']);
+  });
+
+  it('sem agenda.cancelarAula não há "Cancelar esta aula"', async () => {
+    await montar({ appUser: CONSULTOR(['tela.agenda', 'agenda.marcar']) });
+    await clicar(bloco('18:00'));
+    expect(botao('Cancelar esta aula')).toBeUndefined();
+  });
+
+  it('a aula cancelada mostra quem cancelou, o motivo e quem ganhou crédito, sem Marcar', async () => {
+    const r = (leadId, nome, origem) => ({ ...reserva(leadId, nome, origem), status: 'cancelada', canceladaNoPrazo: null, canceladaComo: 'academia', creditoDaAcademia: true });
+    fs.aulas = [{
+      ...AULAS[0], status: 'cancelada', canceladaPor: { uid: 'u1', nome: 'Johnny' }, canceladaMotivo: 'feriado',
+      atualizadoEm: { toDate: () => new Date('2026-12-02T19:40:00Z') },
+      reservas: [r('l1', 'Ana Souza', 'fixo'), r('l2', 'Bia Lima'), r('l3', 'Caio Melo')],
+    }, AULAS[1]];
+    await montar();
+    await clicar(bloco('18:00'));
+    const texto = gaveta().textContent;
+    expect(texto).toContain('Aula cancelada');
+    expect(texto).toContain('Johnny cancelou em 02/12 às 16:40. Motivo: feriado.');
+    expect(texto).not.toContain('Ganharam crédito da academia');
+    const marcados = gaveta().querySelector('section[aria-label="Estavam marcados"]').textContent;
+    expect(marcados).toContain('Estavam marcados');
+    expect(marcados).toContain('Cada um ganha 1 crédito da academia, que só fica se as outras aulas da semana não completarem as aulas do contrato.');
+    expect(texto).toContain('Bia Lima');
+    expect(status()).toBe('Esta aula não aceita marcação.');
+    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(botao('Cancelar esta aula')).toBeUndefined();
   });
 });

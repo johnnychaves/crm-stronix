@@ -12,7 +12,9 @@ export const CHAVES_AULA_OBRIGATORIAS = [
   'atualizadoPorId', 'atualizadoEm',
 ];
 
-// As quatro de fora só entram quando o PR 3 (cancelada) e o PR 4 (concluida) abrirem o status.
+// Opcionais: as de cancelar valem desde o PR 3 (aula cancelada pela academia),
+// as de concluir no PR 4, e `excecoes` (os leadId que entraram acima do limite,
+// que a regra só deixa mudar com agenda.excecao) desde o PR 3.
 export const CHAVES_AULA = [
-  ...CHAVES_AULA_OBRIGATORIAS, 'canceladaPor', 'canceladaMotivo', 'concluidaPor', 'concluidaEm',
+  ...CHAVES_AULA_OBRIGATORIAS, 'canceladaPor', 'canceladaMotivo', 'concluidaPor', 'concluidaEm', 'excecoes',
 ];

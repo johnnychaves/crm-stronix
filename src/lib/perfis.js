@@ -219,6 +219,8 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'agenda.marcar': 'Marcar e cancelar aula',
   'agenda.fixo': 'Pôr e tirar horário fixo',
   'agenda.grade': 'Montar a grade de horários',
+  'agenda.excecao': 'Marcar aula acima do limite, com exceção',
+  'agenda.cancelarAula': 'Cancelar aula ou dia inteiro',
   'cfg.contratos': 'Contratos, modalidades e unidades',
   'cfg.crm': 'Funis, etiquetas, origens, perdas e dores',
   'cfg.metas': 'Metas da academia e comissões',

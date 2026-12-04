@@ -171,6 +171,35 @@ export function problemaDeVagasComFixos({ grade, fixos } = {}) {
   return null;
 }
 
+// Quem ainda é fixo no horário (o retirado, com `ate`, fica como histórico).
+const fixosNoHorario = (fixos, gradeId, horarioId) => lista(
+  lista(fixos).find((f) => f.gradeId === gradeId && f.horarioId === horarioId)?.alunos,
+).filter((a) => !a?.ate).length;
+const SAIR_ANTES = 'pela aba Aulas da ficha ou pela gaveta da aula.';
+const quantosFixos = (n) => (n === 1 ? '1 aluno fixo, que precisa sair antes' : `${n} alunos fixos, que precisam sair antes`);
+
+// O horário que saiu da grade (de `antes` para `depois`) com aluno fixo, ou null.
+// Sem o horário, a reserva fixa ficaria apontando para uma aula que não existe mais.
+export function problemaDeHorarioTirado({ antes, depois, fixos } = {}) {
+  if (!antes?.id) return null;
+  const ficam = new Set(lista(depois?.horarios).map((h) => h.id));
+  for (const h of ordenarHorarios(antes.horarios)) {
+    if (ficam.has(h.id)) continue;
+    const n = fixosNoHorario(fixos, antes.id, h.id);
+    if (!n) continue;
+    const dia = DIAS_DA_SEMANA.find((x) => x.id === Number(h.diaSemana))?.nome.toLowerCase() ?? 'um dia';
+    return { field: 'horarios', message: `O horário de ${dia} às ${h.inicio} tem ${quantosFixos(n)}, ${SAIR_ANTES}`, horarioId: h.id };
+  }
+  return null;
+}
+
+// A grade com aluno fixo em algum horário não se exclui, ou null.
+export function problemaDeExcluirComFixos({ grade, fixos } = {}) {
+  if (!grade?.id) return null;
+  const n = lista(grade.horarios).reduce((s, h) => s + fixosNoHorario(fixos, grade.id, h.id), 0);
+  return n ? { field: null, message: `A grade tem ${quantosFixos(n)}, ${SAIR_ANTES}` } : null;
+}
+
 // O que vai para stronix_grades, sem tenantId e sem os campos de quem gravou.
 // Só chamar depois do problemaDaGrade.
 export function gradeDoRascunho(d, { professores = [] } = {}) {

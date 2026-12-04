@@ -28,7 +28,7 @@ function entradaDe(modalidadeId, aulas, agora) {
   const itens = aulas.map(resumoDaAula);
   const vagas = itens.reduce((s, a) => s + a.vagas, 0);
   const tomadas = itens.reduce((s, a) => s + a.tomadas, 0);
-  const reservas = aulas.flatMap((a) => lista(a.reservas)).filter((r) => OCUPA.has(r?.status));
+  const reservas = aulas.flatMap((a) => lista(a.reservas)).filter((r) => OCUPA.has(r?.status) && !r.fora);
   const fixas = reservas.filter((r) => r.origem === 'fixo').length;
 
   // O quadro é por hora cheia: "18:30" cai na célula das 18. As aulas chegam

@@ -434,6 +434,52 @@ describe('vagas e alunos fixos', () => {
     expect(fs.setDoc).toHaveBeenCalledTimes(1);
   });
 
+  it('tirar um horário com aluno fixo recusa e o horário fica', async () => {
+    fs.fixos = FIXOS;
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await clicar(rotulado('Segunda 06:00, 4 vagas'));
+    await clicar(botao('Tirar este horário', gaveta()));
+    expect(rotulado('Segunda 06:00, 4 vagas')).toBeTruthy();
+    expect(estados()).toContain('O horário de segunda às 06:00 tem 3 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+  });
+
+  it('tirar um horário sem aluno fixo continua livre', async () => {
+    fs.fixos = FIXOS;
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await clicar(rotulado('Terça 06:00, 4 vagas'));
+    await clicar(botao('Tirar este horário', gaveta()));
+    expect(rotulado('Terça 06:00, 4 vagas')).toBeNull();
+  });
+
+  it('excluir a grade com aluno fixo recusa sem perguntar e sem apagar', async () => {
+    const confirmar = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirmar);
+    fs.fixos = FIXOS;
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await clicar(botao('Excluir', gaveta()));
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(fs.deleteDoc).not.toHaveBeenCalled();
+    expect(estados()).toContain('A grade tem 3 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+  });
+
+  it('antes de ler os fixos, tirar horário e excluir esperam', async () => {
+    const confirmar = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirmar);
+    fs.fixosAoVivo = false;
+    await montar();
+    await clicar(linhaDaGrade('Pilates manhã'));
+    await clicar(rotulado('Terça 06:00, 4 vagas'));
+    await clicar(botao('Tirar este horário', gaveta()));
+    expect(rotulado('Terça 06:00, 4 vagas')).toBeTruthy();
+    await clicar(botao('Excluir', gaveta()));
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(fs.deleteDoc).not.toHaveBeenCalled();
+    expect(estados()).toContain('Carregando os horários fixos…');
+  });
+
   it('antes de ler os fixos, o Salvar espera e não grava', async () => {
     fs.fixosAoVivo = false;
     await montar();

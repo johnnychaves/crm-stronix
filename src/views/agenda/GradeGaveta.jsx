@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
 import { Copy, Plus, TriangleAlert } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import {
-  DIAS_DA_SEMANA, NOME_MAX, PRAZOS_PADRAO, gradeDoRascunho, ordenarHorarios, problemaDaGrade, problemaDeVagasComFixos, resumoDaGrade,
+  DIAS_DA_SEMANA, NOME_MAX, PRAZOS_PADRAO, gradeDoRascunho, ordenarHorarios, problemaDaGrade, problemaDeExcluirComFixos, problemaDeHorarioTirado, problemaDeVagasComFixos, resumoDaGrade,
 } from '../../lib/agenda/grades.js';
 import { excluirGrade, salvarGrade } from '../../lib/agenda/gradesWrites.js';
 import { aulasGravadasDaGrade } from '../../lib/agenda/aulasGravadas.js';
@@ -99,7 +99,14 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     horarios: x.horarios.map((h) => (h.inicio === horario.inicio
       ? { ...h, duracaoMin: horario.duracaoMin, vagas: horario.vagas, vagasExperimental: horario.vagasExperimental } : h)),
   }));
-  const tirar = () => { setD((x) => ({ ...x, horarios: x.horarios.filter((h) => h.id !== sel) })); escolher(null); };
+  // Horário com aluno fixo não sai: o aluno sai antes (sem os fixos lidos, o aviso de carga já aparece).
+  const tirar = () => {
+    if (esperaFixos) return;
+    const p = problemaDeHorarioTirado({ antes: original, depois: { ...d, horarios: d.horarios.filter((h) => h.id !== sel) }, fixos });
+    if (p) { setProblema(p); return; }
+    setD((x) => ({ ...x, horarios: x.horarios.filter((h) => h.id !== sel) }));
+    escolher(null);
+  };
 
   // Durante a gravação o fechar não pergunta: a gravação segue na fila.
   const requestClose = () => {
@@ -111,7 +118,8 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     if (ocupada.current || sumiu || esperaFixos) return;
     // Com uma unidade só, a grade é dela, sem perguntar.
     const dd = !d.unitId && units.length === 1 ? { ...d, unitId: units[0].id } : d;
-    const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores }) || problemaDeVagasComFixos({ grade: dd, fixos });
+    const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores })
+      || problemaDeHorarioTirado({ antes: original, depois: dd, fixos }) || problemaDeVagasComFixos({ grade: dd, fixos });
     if (p) {
       setProblema(p);
       if (p.horarioId) escolher(p.horarioId);
@@ -146,7 +154,9 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
   };
 
   const excluir = async () => {
-    if (ocupada.current || !original) return;
+    if (ocupada.current || !original || esperaFixos) return;
+    const pf = problemaDeExcluirComFixos({ grade: original, fixos });
+    if (pf) { setProblema(pf); return; }
     if (!window.confirm(`Excluir a grade "${original.name}"?`)) return;
     ocupada.current = true;
     setSalvando(true);

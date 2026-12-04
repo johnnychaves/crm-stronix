@@ -160,13 +160,13 @@ Nesta spec ninguém é avisado da promoção, porque quem opera é a equipe. O a
 
 ## 9. Casos
 
-**A academia cancela a aula.** Só o gestor, com motivo. Pode cancelar uma aula ou todas as de um dia, para feriado. Todos os marcados ganham um crédito de reposição, e usar esse crédito não conta na quantidade do período. A aula aparece como Cancelada na Agenda e não aceita marcação.
+**A academia cancela a aula.** Só quem tem a permissão `agenda.cancelarAula` (de fábrica, só o gestor), com motivo. Pode cancelar uma aula ou todas as de um dia, para feriado. Todos os marcados ganham um crédito de reposição, e usar esse crédito não conta na quantidade do período. A aula aparece como Cancelada na Agenda e não aceita marcação.
 
 **Contrato trancado.** Durante o trancamento, as aulas do aluno abrem para os outros e ele não pode ser marcado. O horário fixo fica guardado, continua contando como vaga de aluno fixo e volta a valer quando o contrato é reativado.
 
 **Contrato cancelado ou vencido.** A partir do fim do contrato, o aluno deixa de ocupar vaga: as aulas marcadas depois dessa data são canceladas, sem crédito, e o horário fixo dele não conta mais, nem para a aula do dia nem para o limite de alunos fixos do horário. O cancelamento do contrato faz isso na hora. No vencimento não há gravação: a conta ignora o aluno sem contrato valendo, a tela mostra "contrato vencido" ao lado do nome, e o horário fixo é apagado quando outro aluno ocupa a vaga ou quando a equipe o tira. Se o aluno renova antes disso, o horário volta a valer sozinho. Se renova depois, a equipe escolhe outro horário.
 
-**Exceção.** O consultor é barrado pelo limite da semana, pelo prazo e pela falta de crédito. O gestor passa por cima, com motivo, e isso gera um registro na linha do tempo da ficha. Vaga não tem exceção: aula lotada só aceita fila.
+**Exceção.** O consultor é barrado pelo limite da semana e pela falta de crédito. O prazo só avisa a equipe (decisão do Johnny, 03/12/2026). Quem tem a permissão `agenda.excecao` (de fábrica, só o gestor) passa por cima do limite e da falta de crédito, com motivo, e isso gera um registro na linha do tempo da ficha. As duas permissões do PR 3 entram no catálogo dos perfis de acesso e podem ser dadas a outro perfil (decisão do Johnny, 03/12/2026). Vaga não tem exceção: aula lotada só aceita fila.
 
 **Aluno menor de idade.** Vale tudo igual. O contato das mensagens é o do responsável, como no resto do sistema.
 
@@ -294,8 +294,8 @@ A virada depende também do app do aluno, porque hoje o aluno marca sozinho. Sem
 
 ## 17. Em aberto
 
-1. **O prazo barra a equipe?** Aprovado como está: o consultor é barrado pelo prazo e só o gestor passa. Na prática, a recepção pode precisar encaixar às 18:02 um aluno que chegou sem marcar. Vale conferir com a operação antes do PR 2 se o prazo deve valer só para o app.
+1. **O prazo barra a equipe?** Decidido pelo Johnny em 03/12/2026: o prazo vale só para o app. A equipe marca e cancela fora do prazo, só com um aviso, e o cancelamento fora do prazo conta a aula como usada.
 2. **Adicional de modalidade com agenda.** Hoje o adicional é a musculação por R$ 9,90, que não tem agenda. Se um dia houver adicional de pilates ou de funcional, ele precisa da mesma regra de frequência.
 3. **Experience**, que faz as três modalidades. Cabe na regra por modalidade, mas falta o Johnny dizer quantas aulas por semana de cada uma.
-4. **Reposição na renovação.** Proposto: o crédito não passa para o contrato novo. Falta confirmar.
+4. **Reposição na renovação.** Decidido pelo Johnny em 03/12/2026: o crédito não passa para o contrato novo, nem quando a renovação emenda no anterior.
 5. **Nome da origem da presença.** A planilha da Next Fit já traz uma origem de agenda. Conferir no PR 4 se a presença gravada aqui usa o mesmo nome ou um novo, para a aba Presenças não mostrar duas origens para a mesma coisa.

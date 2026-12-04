@@ -17,6 +17,10 @@ import { passouDoLimiteNaReativacao, passouDoLimiteTexto, restaTrancamentoTexto,
 // acesso vem pelo nome do módulo.
 import * as acesso from '../lib/acesso.js';
 import { calendarDaysBetween, daysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
+import { hasModule, MODULES } from '../lib/modules.js';
+import { aulasDoAluno } from '../lib/agenda/aulasGravadas.js';
+import { cancelarAulasDoContrato } from '../lib/agenda/agendaWrites.js';
+import { somarDias } from '../lib/faltosos/dias.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
@@ -110,7 +114,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   // Cancelar uma renovação que ainda não começou desfaz a renovação: o cliente
   // volta ao contrato que ela renovava (buildRenewalCancel). A data decide: até
   // o dia do início, desfaz; depois dele, é o cancelamento comum.
-  const { contratos } = useGeneralConfig();
+  const { contratos, planos } = useGeneralConfig();
   const previous = contract?.renewedFromId
     ? (contratos || []).find(c => c.id === contract.renewedFromId) || null
     : null;
@@ -259,6 +263,33 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
             : action === 'trancar' ? 'Contrato trancado.'
               : 'Contrato reativado.'
       );
+      // A cascata da Agenda (PR 3 das Agendas, decisão 24): as aulas marcadas
+      // depois do fim liberam a vaga, sem crédito. Desfazer a renovação não
+      // entra, porque o contrato anterior volta e a leitura acerta sozinha.
+      if (action === 'cancelar' && !undo && hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
+        // O contrato já está cancelado: a falha da Agenda só avisa, nunca desfaz.
+        try {
+          const contratoId = contract ? contract.id : lead?.currentContractId;
+          const doAluno = (contratos || []).filter((c) => c?.leadId === lead?.id);
+          const base = contract || doAluno.find((c) => c.id === contratoId);
+          if (base) {
+            const aPartirDe = somarDias(dateStr, 1);
+            const aulas = await aulasDoAluno({ db, leadId: lead.id });
+            const chaves = aulas.filter((a) => a.dia >= aPartirDe && (a.status ?? 'aberta') === 'aberta').map((a) => a.id);
+            if (chaves.length) {
+              await cancelarAulasDoContrato({
+                db, appUser, leadId: lead.id, chaves, aPartirDe, agora: new Date(), planos,
+                contratoCancelado: { ...base, ...built.contractPatch },
+                contratosQueFicam: doAluno.filter((c) => c.id !== contratoId),
+              });
+            }
+          }
+        } catch (e) {
+          // Sem nome de aluno: só o código do erro.
+          console.error('Agenda depois do cancelamento do contrato:', e?.code || e?.message || 'erro');
+          toast.warning('O contrato foi cancelado, mas as aulas marcadas depois do fim continuam na Agenda. Cancele pela aba Aulas.');
+        }
+      }
       onDone && onDone();
     } catch (e) {
       console.error('Erro no desfecho do contrato:', e);

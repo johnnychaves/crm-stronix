@@ -29,6 +29,12 @@ describe('ocupacaoDaSemana', () => {
     expect(e).toMatchObject({ fixas: 2, avulsas: 2, tomadas: 4 });
   });
 
+  it('quem está fora (trancado ou vencido) não conta em fixas nem em avulsas, como nas tomadas', () => {
+    const reservas = [res('fixo'), { ...res('fixo'), fora: 'trancado' }, res('checkin'), { ...res('checkin'), fora: 'sem-contrato' }];
+    const e = so([aula({ reservas, ocupadas: 2 })]);
+    expect(e).toMatchObject({ tomadas: 2, fixas: 1, avulsas: 1 });
+  });
+
   it('níveis nas bordas', () => {
     const nivel = (t) => so([aula({ vagas: 100, reservas: n(t) })]).celulas[0].nivel;
     expect(nivel(69)).toBe('livre');

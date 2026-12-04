@@ -7,6 +7,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { aulasDaSemana, segundaDe } from '../../lib/agenda/semana.js';
+import { foraDaAgenda } from '../../lib/agenda/aluno.js';
 import { CORES_DA_OCUPACAO, ocupacaoDaSemana } from '../../lib/agenda/ocupacao.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
 import { hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
@@ -56,7 +57,7 @@ export function OcupacaoView(props) {
   return <Tela key={tentativa} {...props} onTentar={() => setTentativa((n) => n + 1)} />;
 }
 
-function Tela({ db, appUser, modalities = SEM_MODALIDADES, listenersActive, onTentar }) {
+function Tela({ db, appUser, modalities = SEM_MODALIDADES, contratos = SEM_MODALIDADES, planos = SEM_MODALIDADES, contratosProntos = false, listenersActive, onTentar }) {
   const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const hoje = hojeEmBrasilia(agora);
   const { grades, erro: erroGrades } = useGrades({ db, active: listenersActive });
@@ -67,10 +68,13 @@ function Tela({ db, appUser, modalities = SEM_MODALIDADES, listenersActive, onTe
   const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive });
   const semanaRef = useRef(null);
 
+  // Como na Agenda: o trancado e o sem contrato não tomam vaga, e sem os
+  // contratos carregados ninguém fica fora.
+  const foraDe = useMemo(() => (contratosProntos ? foraDaAgenda({ contratos, planos }) : null), [contratosProntos, contratos, planos]);
   const todas = useMemo(
     // O relógio decide se a aula gravada já começou (a futura segue a grade de agora).
-    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora }) : []),
-    [grades, fixos, docs, segunda, agora],
+    () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe }) : []),
+    [grades, fixos, docs, segunda, agora, foraDe],
   );
 
   if (erroGrades || erroFixos || erroAulas) {
