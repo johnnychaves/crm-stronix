@@ -3,7 +3,7 @@
 // só lê antes de gravar, o batch aceita até 500 operações e campo undefined
 // numa gravação é recusado (o adminDb do projeto não liga
 // ignoreUndefinedProperties). FieldValue.delete() vale no set com merge e no
-// update, e é recusado no set sem merge. O where aceita ==, in, <, <=, > e >=,
+// update, e é recusado no set sem merge. O where aceita ==, in, array-contains, <, <=, > e >=,
 // com campo pontilhado ('risco.nivel'); a comparação de ordem casa só valores
 // do mesmo tipo, como no Firestore. doc() sem id dá um id novo. O que NÃO
 // imita: update com caminho pontilhado, contenção e repetição da transação.
@@ -90,7 +90,7 @@ export function criarBanco() {
       id: partes.at(-1),
       doc: (id) => ref([...partes, id ?? `auto${(proximoId += 1)}`]),
       where: (campo, op, valor) => {
-        if (!['==', 'in', '<', '<=', '>', '>='].includes(op)) throw new Error(`operador ${op} fora do banco falso`);
+        if (!['==', 'in', 'array-contains', '<', '<=', '>', '>='].includes(op)) throw new Error(`operador ${op} fora do banco falso`);
         return consulta(partes, [...filtros, [campo, op, valor]], campos, limite, extra);
       },
       select: (...c) => consulta(partes, filtros, c, limite, extra),
@@ -115,6 +115,7 @@ export function criarBanco() {
               atual = atual[p];
             }
             if (op === 'in') return v.includes(atual);
+            if (op === 'array-contains') return Array.isArray(atual) && atual.includes(v);
             if (op === '==') return atual === v;
             if (typeof atual !== typeof v || atual === null) return false;
             return op === '<' ? atual < v : op === '<=' ? atual <= v : op === '>' ? atual > v : atual >= v;
