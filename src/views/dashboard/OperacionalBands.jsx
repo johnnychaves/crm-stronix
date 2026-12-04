@@ -211,8 +211,8 @@ function TrendChart({ points, running }) {
   );
 }
 
-const ENTRY_COLOR = { entraram: 'bg-brand-600', voltaram: 'bg-[#8FB0FF]', importados: 'bg-[#C9D8FF] dark:bg-[#5A7FFF]', destrancaram: 'bg-yellow-500' };
-const EXIT_COLOR = { cancelaram: 'bg-rose-500', venceram: 'bg-rose-300 dark:bg-rose-400/70', trancaram: 'bg-yellow-500' };
+const ENTRY_COLOR = { entraram: 'bg-brand-600', voltaram: 'bg-[#8FB0FF]', importados: 'bg-[#C9D8FF] dark:bg-[#5A7FFF]', recebidos: 'bg-teal-500', destrancaram: 'bg-yellow-500' };
+const EXIT_COLOR = { cancelaram: 'bg-rose-500', transferiram: 'bg-slate-400 dark:bg-slate-500', venceram: 'bg-rose-300 dark:bg-rose-400/70', trancaram: 'bg-yellow-500' };
 
 function FlowBar({ items, colors, max }) {
   return (

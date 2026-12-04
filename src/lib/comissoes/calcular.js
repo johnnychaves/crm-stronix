@@ -116,7 +116,9 @@ function linhasPorVenda({ regras, config, contratos, titulos, j }) {
   }
   return (contratos || [])
     .filter((c) => {
-      if (c.imported || neverTookEffect(c) || c.status === 'cancelado' || !entra(c)) return false;
+      // O que passou todos os dias por transferência continua vendido: o
+      // dinheiro ficou. O que recebeu não é venda.
+      if (c.imported || c.transferidoEntrada || neverTookEffect(c) || (c.status === 'cancelado' && !c.transferidoSaida) || !entra(c)) return false;
       const q = saleMoment(c);
       return Boolean(q) && q >= j.start && q < j.corte;
     })
@@ -290,7 +292,7 @@ export function premiosDaMeta({ regras, config, medida, nomes, planos }) {
 // O desconto da venda cancelada depois do fechamento só existe na venda, com
 // "Descontar no mês seguinte".
 const descontaNoMesSeguinte = (config) => config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== CANCELADA.MANTER;
-const canceladoNoMes = (c, j) => c.status === 'cancelado' && c.cancelledAt instanceof Date && !c.imported && !c.cancelFromImport
+const canceladoNoMes = (c, j) => c.status === 'cancelado' && c.cancelledAt instanceof Date && !c.imported && !c.cancelFromImport && !c.transferidoSaida
   && c.cancelledAt >= j.start && c.cancelledAt < j.corte;
 const mesDaVenda = (c) => {
   const q = saleMoment(c);

@@ -691,6 +691,14 @@ export const buildContractPause = ({ planName, pausedAt, reason, role = 'current
 // mas nunca conta como venda, cancelamento ou trancamento feito no sistema.
 export const isImportedContract = (c) => Boolean(c?.importBatchId || c?.importSource || c?.importedBy);
 
+// Transferência de contrato (Registro geral, fase 2; src/lib/transferencia.js).
+// O contrato que passou TODOS os dias termina cancelado com `transferidoPara`:
+// sai da base, mas não é cancelamento nos motivos de saída nem desconto de
+// comissão. O que recebeu nasce sem valor com `transferidoDe`: entra na base,
+// mas não é venda (faturamento, metas de venda, comissão, matrícula nova).
+export const saiuPorTransferencia = (c) => c?.status === CONTRACT_STATUS.CANCELADO && Boolean(c?.transferidoPara);
+export const recebidoPorTransferencia = (c) => Boolean(c?.transferidoDe);
+
 const HALF_DAY_MS = 43200000;
 
 // `at` cai no dia civil (horário local) de `day`, com folga opcional.
@@ -875,6 +883,9 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
   const isLatest = !lead?.currentContractId || lead.currentContractId === contract?.id;
   const durationMonths = Number(plan?.durationMonths) || Number(contract?.durationMonths) || 0;
   const pausedDaysTotal = Number(contract?.pausedDaysTotal) || 0;
+  // Os dias dados (Dar dias) e os passados a outra pessoa (transferência de uma
+  // parte): o saldo fica no contrato, para a correção não apagar.
+  const diasAjustados = Number.isInteger(contract?.diasAjustados) ? contract.diasAjustados : 0;
   // Fim: início mais a duração vendida, mais os dias já trancados. Sem duração
   // gravada (importado), o fim anda o mesmo tanto que o início; sem início
   // gravado, fica como está (revisão de 30/09/2026).
@@ -882,7 +893,7 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
   const recordedEnd = getSafeDateOrNull(contract?.endsAt);
   const base = durationMonths > 0 ? computeEndsAt(start, durationMonths) : null;
   const endsAt = base
-    ? (pausedDaysTotal > 0 ? addDays(base, pausedDaysTotal) : base)
+    ? (pausedDaysTotal + diasAjustados !== 0 ? addDays(base, pausedDaysTotal + diasAjustados) : base)
     : (recordedStart && recordedEnd ? new Date(recordedEnd.getTime() + (start.getTime() - recordedStart.getTime())) : recordedEnd);
   // O contrato que uma renovação encurtou (shortenedById) continua terminando
   // na véspera dela: o fim vendido recalculado vai para originalEndsAt. Se o

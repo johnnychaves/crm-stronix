@@ -27,6 +27,7 @@ import { Checkbox } from '../components/ui/checkbox.jsx';
 import { fmtBRL } from '../lib/format.js';
 import { montarReativacao } from '../lib/trancamento.js';
 import { TrancamentoModal } from './TrancamentoModal.jsx';
+import { DarDiasModal, TransferirContratoModal } from './TransferenciaModal.jsx';
 
 // Desfechos do contrato VIGENTE, ou do contrato em uso quando há renovação
 // marcada: cancelar e reativar, com uma data, às vezes um motivo, e a
@@ -75,6 +76,8 @@ const TONE_CLASS = {
 const ACOES_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer', 'desmarcar']);
 
 function ContractOutcomeModal(props) {
+  if (props.action === 'transferir') return <TransferirContratoModal {...props} />;
+  if (props.action === 'darDias') return <DarDiasModal {...props} />;
   return ACOES_DO_TRANCAMENTO.has(props.action) ? <TrancamentoModal {...props} /> : <DesfechoModal {...props} />;
 }
 

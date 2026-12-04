@@ -75,6 +75,8 @@ const { saveContextField } = await import('../contextWrites.js');
 const { commitOpsInChunks } = await import('../funnels.js');
 const { opDoRegistro } = await import('../registroWrites.js');
 const { registroDoConsultor } = await import('../registro.js');
+const { gravarTransferencia } = await import('../transferenciaWrites.js');
+const { planoDaTransferencia, montarDarDias } = await import('../transferencia.js');
 
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(Date.UTC(2026, 11, 2, 15)));
@@ -231,6 +233,68 @@ describe('cada caminho grava a sua linha', () => {
     expect(rs).toHaveLength(3);
     rs.forEach(dentroDaRegra);
     expect(rs[0].data.tipo).toBe('consultor_migrado');
+  });
+});
+
+// A transferência (fase 2) grava as duas fichas num lote: cada linha do
+// Registro geral cabe na regra, e cada parcela nova tem só as chaves que a
+// regra de create de stronix_titulos aceita, com o dono do lead de quem fica
+// com ela. Nenhuma regra nova é precisa.
+describe('a transferência e o Dar dias', () => {
+  const titulosBloco = (() => {
+    const i = RULES.indexOf('match /artifacts/{appId}/public/data/stronix_titulos/{id}');
+    const j = RULES.indexOf('allow create:', i);
+    return RULES.slice(j, RULES.indexOf('allow update:', j));
+  })();
+  const chavesDoTitulo = titulosBloco.match(/request\.resource\.data\.keys\(\)\.hasOnly\(\[([^\]]*)\]\)/)[1].split(',').map((x) => x.trim().replace(/'/g, ''));
+  const obrigatorias = titulosBloco.match(/request\.resource\.data\.keys\(\)\.hasAll\(\[([^\]]*)\]\)/)[1].split(',').map((x) => x.trim().replace(/'/g, ''));
+  const contrato = { id: 'k1', leadId: 'l1', planId: 'p1', planName: 'Anual', status: 'ativo', startsAt: D(2026, 4, 26), endsAt: D(2027, 4, 26), consultantAuthUid: 'u1' };
+  const origem = { ...lead, currentContractId: 'k1', status: 'Venda', lifecycleBucket: 'cliente' };
+  const pedro = { id: 'l2', name: 'Pedro', status: 'Agendado', consultantId: 'c2', consultantName: 'Rui', consultantAuthUid: 'u2' };
+  const agora = new Date(Date.UTC(2026, 11, 4, 15));
+  const titulos = [{ ...entrada, id: 't1', vencimento: '2026-12-10' }, { ...entrada, id: 't2', ordem: 1, vencimento: '2027-01-10' }];
+
+  it('todos os dias, com as parcelas passando e a taxa: um lote que cabe nas regras', async () => {
+    const taxa = { ligada: true, centavos: 5000, quem: 'destino' };
+    const entradaDoPlano = { contrato, lead: origem, destinoLead: pedro, modo: 'todos', parcelas: 'passam', taxa, motivo: 'Mudou.', titulos, podePassarParcelas: true, agora };
+    const plano = planoDaTransferencia(entradaDoPlano);
+    expect(plano.problema).toBeNull();
+    const r = await gravarTransferencia({ db: {}, appUser: gestor, plano, contrato, lead: origem, destinoLead: pedro, modo: 'todos', parcelas: 'passam', taxa, motivo: 'Mudou.', agora });
+    const rs = registros();
+    rs.forEach(dentroDaRegra);
+    expect(rs.map((w) => [w.data.tipo, w.data.leadId, w.data.dias])).toEqual([
+      ['contrato_transferido', 'l1', -143], ['contrato_recebido', 'l2', 143], ['cobranca_lancada', 'l2', null],
+    ]);
+    const novos = m.writes.filter((w) => w.op === 'set' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+    expect(novos).toHaveLength(3);
+    for (const w of novos) {
+      for (const k of Object.keys(w.data)) expect(chavesDoTitulo, k).toContain(k);
+      for (const k of obrigatorias) expect(w.data, k).toHaveProperty(k);
+      expect(w.data.leadId).toBe('l2');
+      expect(w.data.donoAuthUid).toBe('u2');
+      expect(w.data.criadoEm).toBe('SERVIDOR');
+    }
+    expect(novos.filter((w) => w.data.contratoId === r.contratoId)).toHaveLength(2);
+    expect(novos.find((w) => w.data.contratoId === null).data).toMatchObject({ origem: 'cobranca', descricao: 'Taxa de transferência', valorCentavos: 5000 });
+    const canceladas = m.writes.filter((w) => w.op === 'update' && w.path.startsWith('artifacts/acad/public/data/stronix_titulos/'));
+    expect(canceladas.map((w) => w.path.split('/').pop())).toEqual(['t1', 't2']);
+    expect(canceladas[0].data.status).toBe('cancelado');
+    // O contrato novo é sem valor e do dono de quem recebe.
+    const novo = m.writes.find((w) => w.path === `artifacts/acad/public/data/stronix_contratos/${r.contratoId}`);
+    expect(novo.data).toMatchObject({ leadId: 'l2', value: 0, consultantId: 'c2', consultantAuthUid: 'u2' });
+  });
+
+  it('o Dar dias grava a linha Dias de bônus', async () => {
+    const built = montarDarDias({ contrato, lead: origem, dias: 15, motivo: 'Cortesia', appUser: gestor, agora });
+    await commitContractPatch({
+      db: {}, lead: origem, appUser: gestor, contractId: 'k1', contractPatch: built.contractPatch, leadPatch: built.leadPatch,
+      interactionText: built.interactionText, registro: { acao: 'darDias', contract: contrato, motivo: built.motivoDoRegistro, parcelas: [] },
+    });
+    const [linha, ...resto] = registros();
+    expect(resto).toHaveLength(0);
+    dentroDaRegra(linha);
+    expect(linha.data).toMatchObject({ tipo: 'dias_dados', dias: 15, motivo: 'Cortesia', contratoId: 'k1' });
+    expect(linha.data.mudancas).toEqual([{ rotulo: 'Fim do contrato', antes: '26/04/2027', depois: '11/05/2027' }]);
   });
 });
 

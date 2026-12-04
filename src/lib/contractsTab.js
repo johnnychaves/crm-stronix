@@ -167,7 +167,11 @@ const PERMISSAO_DO_BOTAO = Object.freeze({
   renovar: 'vender', matricula: 'vender', ativar: 'corrigir', corrigir: 'corrigir',
   trancar: 'trancar', reativar: 'trancar', cancelar: 'cancelar',
   mudarVolta: 'trancar', desfazer: 'desfazerTrancamento',
+  transferir: 'transferir', darDias: 'darDias',
 });
+// Os botões que só aparecem com a permissão dada em `pode` (a que o consultor
+// de fábrica não tem): sem ela, somem.
+const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
 
 // `marcado` (o trancamento marcado para uma data futura, com a faixa no card)
 // tira o Trancar. No trancado entram o Mudar a volta e o Desfazer trancamento
@@ -175,7 +179,7 @@ const PERMISSAO_DO_BOTAO = Object.freeze({
 // gestor tem de fábrica, e some quando ela não vem em `pode`.
 export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, pode = {} } = {}) {
   const r = acoesDoCard({ status, hasNext });
-  const deixa = (botao) => (botao === 'desfazer' ? pode.desfazerTrancamento === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
+  const deixa = (botao) => (SO_COM_PERMISSAO.has(botao) ? pode[PERMISSAO_DO_BOTAO[botao]] === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
   return {
     primary: r.primary && deixa(r.primary) ? r.primary : null,
     actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a)),
@@ -191,9 +195,11 @@ function acoesDoCard({ status, hasNext }) {
   if (!hasNext && (status === CONTRACT_STATUS.VENCIDO || status === CONTRACT_STATUS.CANCELADO)) return { primary: 'matricula', actions: [] };
   const paused = status === CONTRACT_STATUS.TRANCADO;
   if (hasNext) return { primary: null, actions: paused ? ['reativar', 'mudarVolta', 'desfazer', 'cancelar'] : ['trancar', 'cancelar'] };
-  if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'cancelar'] };
-  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'cancelar'] };
-  return { primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] };
+  // Transferir e Dar dias (transferencia.js) só no último contrato: com
+  // próximo, mexer no fim dele cruzaria a renovação marcada.
+  if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'darDias', 'cancelar'] };
+  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'darDias', 'cancelar'] };
+  return { primary: 'renovar', actions: ['corrigir', 'trancar', 'transferir', 'darDias', 'cancelar'] };
 }
 
 // Os períodos de trancamento: os encerrados (pauseHistory, ou um refeito pelo
@@ -255,6 +261,7 @@ export function originTextOf(origin) {
   if (origin?.kind === CONTRACT_ORIGIN.RENOVACAO) return origin.ordinal ? `${origin.ordinal}ª renovação` : 'renovação';
   if (origin?.kind === CONTRACT_ORIGIN.UPGRADE) return `upgrade${gap}`;
   if (origin?.kind === CONTRACT_ORIGIN.RETORNO) return `retorno${gap}`;
+  if (origin?.kind === CONTRACT_ORIGIN.TRANSFERENCIA) return origin.de ? `transferido de ${origin.de}` : 'transferência';
   return 'primeira matrícula';
 }
 

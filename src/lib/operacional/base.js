@@ -14,7 +14,8 @@ import { calendarDaysBetween, getSafeDateOrNull } from '../dates.js';
 // cancelamento. A venda do mês continua contando (gerencial/sales.js). A regra
 // mora em contracts.js, a mesma da ficha e dos modais.
 import {
-  buildContractResume, isImportedContract, isImportCancel, isImportPause, neverTookEffect, pauseSuccessorStartOf, reconstructedPauseOf
+  buildContractResume, isImportedContract, isImportCancel, isImportPause, neverTookEffect, pauseSuccessorStartOf, reconstructedPauseOf,
+  recebidoPorTransferencia, saiuPorTransferencia
 } from '../contracts.js';
 
 const DAY_MS = 86400000;
@@ -80,6 +81,10 @@ export function normalizeContract(c) {
     imported,
     // O cancelamento que a própria importação gravou não é cancelamento feito aqui.
     cancelFromImport: isImportCancel(c),
+    // Transferência de contrato (transferencia.js): o que recebeu não é venda,
+    // e o que passou todos os dias não é cancelamento nos motivos de saída.
+    transferidoEntrada: recebidoPorTransferencia(c),
+    transferidoSaida: saiuPorTransferencia(c),
     // Legado cancelado sem data: só encerra no fim (acima). As contagens de
     // cancelamento o ignoram; o churn não, porque o trancado sem data só sai por aí.
     cancelUndated: c.status === 'cancelado' && !d(c.cancelledAt),
@@ -251,7 +256,7 @@ export function computeBaseMovement(contracts, { start, end }) {
   const vA = vigentSet(A);
   const vB = vigentSet(B);
   const people = indexContracts(contracts).byPerson;
-  const n = { entraram: 0, voltaram: 0, importados: 0, cancelaram: 0, venceram: 0, trancaram: 0, destrancaram: 0 };
+  const n = { entraram: 0, voltaram: 0, importados: 0, recebidos: 0, cancelaram: 0, transferiram: 0, venceram: 0, trancaram: 0, destrancaram: 0 };
 
   vB.forEach((key) => {
     if (vA.has(key)) return;
@@ -261,6 +266,7 @@ export function computeBaseMovement(contracts, { start, end }) {
     // Com mais de um vigente, vale o feito no sistema.
     const current = vig.find((c) => !c.imported) || vig[0];
     if (current?.imported) { n.importados += 1; return; }
+    if (current?.transferidoEntrada) { n.recebidos += 1; return; }
     const hadBefore = list.some((c) => c !== current && c.startsAt && current?.startsAt && c.startsAt < current.startsAt);
     if (hadBefore) n.voltaram += 1; else n.entraram += 1;
   });
@@ -270,6 +276,8 @@ export function computeBaseMovement(contracts, { start, end }) {
     if (B.get(key) === 'trancado') { n.trancaram += 1; return; }
     const list = people.get(key) || [];
     // Desistir da renovação que nunca valeu não é cancelar: quem sai assim venceu.
+    const inWin = (c) => c.cancelledAt && c.cancelledAt >= start && c.cancelledAt < end;
+    if (list.some((c) => c.transferidoSaida && inWin(c))) { n.transferiram += 1; return; }
     const cancelledHere = list.some((c) => !c.cancelFromImport && !c.cancelUndated && !neverTookEffect(c) && c.cancelledAt && c.cancelledAt >= start && c.cancelledAt < end);
     if (cancelledHere) n.cancelaram += 1; else n.venceram += 1;
   });
@@ -281,7 +289,9 @@ export function computeBaseMovement(contracts, { start, end }) {
       entraram: n.entraram,
       voltaram: n.voltaram,
       importados: n.importados,
+      recebidos: n.recebidos,
       cancelaram: n.cancelaram,
+      transferiram: n.transferiram,
       venceram: n.venceram,
       trancamentos: n.destrancaram - n.trancaram
     },
@@ -352,7 +362,7 @@ const sortItems = (map) => [...map].map(([name, count]) => ({ name, count }))
 export function cancellationsByReason(contracts, { start, end }) {
   const map = new Map();
   (contracts || []).forEach((c) => {
-    if (c.cancelFromImport || c.cancelUndated || neverTookEffect(c) || !c.cancelledAt || c.cancelledAt < start || c.cancelledAt >= end) return;
+    if (c.cancelFromImport || c.transferidoSaida || c.cancelUndated || neverTookEffect(c) || !c.cancelledAt || c.cancelledAt < start || c.cancelledAt >= end) return;
     const name = c.cancelReason || 'Outro';
     map.set(name, (map.get(name) || 0) + 1);
   });
@@ -369,7 +379,7 @@ export function salesInWindow(contracts, { start, end }) {
   const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
   (contracts || []).forEach((c) => {
     const t = firstMoment(c);
-    if (c.imported || !t || t < start || t >= end) return;
+    if (c.imported || c.transferidoEntrada || !t || t < start || t >= end) return;
     const seller = c.consultantId || 'sem-consultor';
     if (c.closedFromUpgrade) bump(upgrades, seller);
     if (!c.renewedFromId) {

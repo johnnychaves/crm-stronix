@@ -74,7 +74,7 @@ export function vigentesMaisRecentesAt(contratos, instante) {
 }
 
 const vendasDoMes = (contratos, j) => (contratos || []).filter((c) => {
-  if (c.imported || neverTookEffect(c)) return false;
+  if (c.imported || c.transferidoEntrada || neverTookEffect(c)) return false;
   const quando = saleMoment(c);
   return Boolean(quando) && quando >= j.start && quando < j.corte;
 });

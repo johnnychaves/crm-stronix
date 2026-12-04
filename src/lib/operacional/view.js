@@ -90,10 +90,12 @@ export function baseBalance(movement) {
     { key: 'entraram', label: 'Novos alunos', n: s.entraram || 0 },
     { key: 'voltaram', label: 'Voltaram', n: s.voltaram || 0 },
     { key: 'importados', label: 'Importados', n: s.importados || 0 },
+    { key: 'recebidos', label: 'Receberam por transferência', n: s.recebidos || 0 },
     { key: 'destrancaram', label: 'Destrancaram', n: lock > 0 ? lock : 0 }
   ].filter((e) => e.n > 0);
   const exits = [
     { key: 'cancelaram', label: 'Cancelaram', n: s.cancelaram || 0 },
+    { key: 'transferiram', label: 'Transferiram o contrato', n: s.transferiram || 0 },
     { key: 'venceram', label: 'Venceram sem renovar', n: s.venceram || 0 },
     { key: 'trancaram', label: 'Trancaram', n: lock < 0 ? -lock : 0 }
   ].filter((e) => e.n > 0);

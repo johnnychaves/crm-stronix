@@ -70,7 +70,7 @@ export function exitsInWindow(contracts, { start, end }) {
     // O que nunca valeu não esteve na carteira, então não sai dela: nem o
     // cancelamento nem o trancamento dele contam.
     if (neverTookEffect(c)) return;
-    const cancelled = c.cancelledAt && !c.cancelFromImport && !c.cancelUndated && inWindow(c.cancelledAt, start, end);
+    const cancelled = c.cancelledAt && !c.cancelFromImport && !c.transferidoSaida && !c.cancelUndated && inWindow(c.cancelledAt, start, end);
     if (cancelled) cancels.push(c);
     // Trancado e cancelado no mesmo mês saiu pelo cancelamento: contar nos
     // dois somava o contrato duas vezes no total do cartão.
