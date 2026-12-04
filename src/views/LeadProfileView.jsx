@@ -164,6 +164,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     corrigir: can(appUser, ACTIONS.CONTRATO_CORRIGIR),
     trancar: can(appUser, ACTIONS.CONTRATO_TRANCAR),
     cancelar: can(appUser, ACTIONS.CONTRATO_CANCELAR),
+    desfazerTrancamento: can(appUser, ACTIONS.CONTRATO_DESFAZER_TRANCAMENTO),
   };
   const algumaDeContrato = Object.values(podeContrato).some(Boolean);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
@@ -495,12 +496,16 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     setMatriculaOpen(true);
   };
 
-  // Cancelar, trancar e reativar passam pelo ContractOutcomeModal: os três
-  // pedem data e os dois primeiros pedem motivo. Recebem o CONTRATO em que
-  // agem: com renovação marcada, o card da aba é o contrato em uso.
+  // Cancelar, trancar, reativar e as ações do trancamento (mudar a volta,
+  // desfazer, desmarcar) passam pelo ContractOutcomeModal, que leva as do
+  // trancamento ao TrancamentoModal. Recebem o CONTRATO em que agem: com
+  // renovação marcada, o card da aba é o contrato em uso. Desfazer pede a
+  // permissão própria; as outras do trancamento seguem a do Trancar.
   const openContractAction = (action, contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!(action === 'cancelar' ? podeContrato.cancelar : podeContrato.trancar)) { negarAcesso(); return; }
+    const permitido = action === 'cancelar' ? podeContrato.cancelar
+      : action === 'desfazer' ? podeContrato.desfazerTrancamento : podeContrato.trancar;
+    if (!permitido) { negarAcesso(); return; }
     if (!contract?.id) { toast.warning('Não há contrato vigente.'); return; }
     setContractAction({ action, contractId: contract.id });
   };
@@ -2082,6 +2087,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           action={contractAction.action}
           titulos={financeiroOn ? titulos : null}
           titulosErro={financeiroOn && titulosErro}
+          titulosCarregando={financeiroOn && !titulosErro && titulos === null}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />

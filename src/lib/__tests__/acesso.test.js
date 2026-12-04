@@ -123,6 +123,7 @@ describe('tabelas', () => {
       CONTRATO_CORRIGIR: 'contrato.corrigir',
       CONTRATO_TRANCAR: 'contrato.trancar',
       CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+      CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
       CONTRATO_CANCELAR: 'contrato.cancelar',
       CONTRATO_RESPONSAVEL: 'contrato.responsavel',
       FREEPASS_LANCAR: 'freepass.lancar',

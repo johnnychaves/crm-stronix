@@ -17,7 +17,8 @@ import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO, MOTIVO_CONTRATO_CORRIG
 import { STATUS_TITULO } from './financeiro/titulos.js';
 import { baixaOAberto, DESCONTO_NA_CORRECAO } from './financeiro/correcao.js';
 import { ACTIONS, can } from './acesso.js';
-import { registroDasParcelasDoContrato, registroDaVenda, registroDoContrato } from './registro.js';
+import { registroDasParcelasAdiadas, registroDasParcelasDoContrato, registroDaVenda, registroDoContrato } from './registro.js';
+import { MOTIVO_ADIAMENTO } from './trancamento.js';
 import { gravarRegistro } from './registroWrites.js';
 
 // Grava um desfecho do contrato VIGENTE (cancelar, trancar, reativar,
@@ -41,6 +42,10 @@ export async function commitContractPatch({
   titulosCorrigidos = [],
   titulosCanceladosPorCorrecao = [],
   tituloNovo = null,
+  // As parcelas que o trancamento adia (ou devolve), de trancamento.js:
+  // [{ id, de, para, trocasVencimento }]. Cada uma é a troca de vencimento de
+  // sempre (vencimentoTrocado, na regra), com o motivo do trancamento.
+  titulosAdiados = [],
   // O Registro geral (Stronix 2.0): { acao, contract, linkedContract, motivo,
   // parcelas }. `acao` é uma chave de ACOES_DE_CONTRATO (registro.js);
   // `contract` e `linkedContract` são os documentos de antes, para o antes e o
@@ -101,6 +106,16 @@ export async function commitContractPatch({
     });
   }
 
+  for (const t of titulosAdiados || []) {
+    batch.update(tituloDoc(t.id), {
+      vencimento: t.para,
+      trocasVencimento: [
+        ...(t.trocasVencimento || []),
+        { de: t.de, para: t.para, motivo: MOTIVO_ADIAMENTO, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: agoraIso },
+      ],
+    });
+  }
+
   batch.set(
     doc(db, 'artifacts', appId, 'public', 'data', CONTRACTS_PATH, contractId),
     { ...contractPatch, updatedAt: serverTimestamp() },
@@ -156,6 +171,10 @@ export async function commitContractPatch({
         canceladas: [...(titulosCancelados || []), ...(titulosCanceladosPorCorrecao || [])],
         nova: tituloNovo,
         parcelas: registro.parcelas || [],
+      }),
+      registroDasParcelasAdiadas({
+        lead, appUser, contratoId: contractId, alvo: contract.planName || lead?.currentPlanName || null,
+        adiadas: titulosAdiados, parcelas: registro.parcelas || [],
       }),
     ]);
   }

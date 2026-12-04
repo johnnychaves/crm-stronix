@@ -80,6 +80,8 @@ export const ACTIONS = Object.freeze({
   CONTRATO_CORRIGIR: 'contrato.corrigir',
   CONTRATO_TRANCAR: 'contrato.trancar',
   CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+  // Desfazer o trancamento lançado por engano: como se não tivesse trancado.
+  CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
   CONTRATO_CANCELAR: 'contrato.cancelar',
   CONTRATO_RESPONSAVEL: 'contrato.responsavel',
   FREEPASS_LANCAR: 'freepass.lancar',
@@ -123,7 +125,7 @@ export const AREAS = Object.freeze([
   area('visao', 'Visão geral', [A.TELA_OPERACIONAL, A.TELA_CRM, A.TELA_GERENCIAL], [], true),
   area('leads', 'Pipeline e leads', [A.TELA_LEADS], [A.LEAD_CRIAR, A.FICHA_MUDAR_FASE, A.LEAD_PERDA, A.LEAD_RESPONSAVEL, A.LEAD_EXCLUIR], true),
   area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR, A.FICHA_REGISTRO], true),
-  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
+  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
   area('financeiro', 'Financeiro', [A.TELA_FINANCEIRO], [A.FIN_RECEBER, A.FIN_VENCIMENTO, A.FIN_RENEGOCIAR, A.FIN_COBRANCA, A.FIN_CANCELAR, A.FIN_DESFAZER], true),
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
@@ -138,7 +140,7 @@ const AREAS_COM_ALCANCE = Object.freeze(AREAS.filter((a) => a.alcance).map((a) =
 // O que era só do gestor até 01/12/2026 (isGestor espalhado pelo app). O
 // consultor de fábrica tem todo o resto, que é o que ele podia.
 const SO_DO_GESTOR = Object.freeze([
-  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
   A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA,

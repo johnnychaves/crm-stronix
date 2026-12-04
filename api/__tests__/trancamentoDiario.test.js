@@ -1,0 +1,156 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+// A volta automática do trancamento (api/_trancamentoDiario.js), com o
+// Firestore trocado pelo banco em memória (ver _catracaBanco.js): o marcado que
+// começa, a volta que reativa e ajusta as parcelas, o contato que fica, e o que
+// vai para a linha do tempo e o Registro geral no nome "Sistema".
+const ctx = vi.hoisted(() => ({ banco: null }));
+
+vi.mock('../_firebaseAdmin.js', async () => {
+  const { criarBanco } = await import('./_catracaBanco.js');
+  ctx.banco = criarBanco();
+  return { adminDb: ctx.banco.adminDb, admin: ctx.banco.admin, verifyRequest: async () => null };
+});
+
+const { trancamentosDaAcademia, comTrancamento, papelNoLead, COLECOES } = await import('../_trancamentoDiario.js');
+
+const ACAD = 'acad1';
+const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
+const brt = (s) => new Date(`${s}T00:00:00-03:00`);
+const AGORA = new Date('2026-12-10T08:10:00Z'); // 05:10 em Brasília
+
+const contrato = (extra = {}) => ({
+  leadId: 'l1', planName: 'Clube+ Start', status: 'ativo', value: 1308, durationMonths: 12,
+  trancamentoRegra: { permite: true, maxDias: 90, maxVezes: 2 },
+  startsAt: brt('2026-01-10'), endsAt: brt('2027-01-10'), ...extra,
+});
+const lead = (extra = {}) => ({
+  name: 'Ana Lima', consultantId: 'c1', consultantAuthUid: 'u1',
+  currentContractId: 'k1', currentPlanName: 'Clube+ Start', currentContractStatus: 'ativo', ...extra,
+});
+const linhas = (nome) => ctx.banco.listar(`artifacts/${ACAD}/public/data/${nome}`).map((c) => ctx.banco.ler(c));
+
+beforeEach(() => { ctx.banco.limpar(); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe('trancamentosDaAcademia', () => {
+  it('o trancamento marcado para hoje começa, com a volta e o adiamento guardados', async () => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({
+      trancaMarcadaDia: '2026-12-10',
+      trancaMarcada: { voltaDia: '2027-01-09', voltaTipo: 'data', motivo: 'Viagem', obs: null },
+      adiamento: { dias: 30, ids: ['t1'] },
+    }));
+    ctx.banco.semear(A('stronix_leads', 'l1'), lead());
+
+    const conta = await trancamentosDaAcademia(ACAD, AGORA);
+    expect(conta).toEqual({ trancados: 1, reativados: 0, desmarcados: 0 });
+
+    const c = ctx.banco.ler(A(COLECOES.contratos, 'k1'));
+    expect(c).toMatchObject({ status: 'trancado', pauseReason: 'Viagem', voltaDia: '2027-01-09', voltaTipo: 'data', trancaMarcadaDia: null, trancaMarcada: null, adiamento: { dias: 30, ids: ['t1'] } });
+    expect(c.pausedAt.toISOString()).toBe('2026-12-10T03:00:00.000Z');
+    expect(ctx.banco.ler(A('stronix_leads', 'l1')).currentContractStatus).toBe('trancado');
+
+    const [inter] = linhas('stronix_interactions');
+    expect(inter).toMatchObject({ consultantName: 'Sistema', via: 'sistema', actorAuthUid: null, type: 'status_change' });
+    expect(inter.text).toMatch(/^Contrato trancado a partir de 10\/12\/2026 — Plano Clube\+ Start/);
+    expect(inter.text).toContain('Trancamento marcado antes, começou na data.');
+    const [reg] = linhas(COLECOES.registro);
+    expect(reg).toMatchObject({ origem: 'sistema', porNome: 'Sistema', porAuthUid: null, porId: null, tenantId: ACAD });
+  });
+
+  it('o marcado de contrato que deixou de estar ativo só perde a marca', async () => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({ status: 'cancelado', trancaMarcadaDia: '2026-12-09', trancaMarcada: {} }));
+    ctx.banco.semear(A('stronix_leads', 'l1'), lead());
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 0, desmarcados: 1 });
+    expect(ctx.banco.ler(A(COLECOES.contratos, 'k1'))).toMatchObject({ status: 'cancelado', trancaMarcadaDia: null });
+    expect(linhas('stronix_interactions')).toEqual([]);
+  });
+
+  it('o marcado para depois de hoje fica', async () => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({ trancaMarcadaDia: '2026-12-11', trancaMarcada: {} }));
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 0, desmarcados: 0 });
+    expect(ctx.banco.ler(A(COLECOES.contratos, 'k1')).status).toBe('ativo');
+  });
+
+  it('a volta de hoje reativa, anda o fim e acerta as parcelas adiadas pelos dias reais', async () => {
+    // Trancou em 20/11 com 30 dias adiados; a volta foi antecipada para hoje (20 dias).
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({
+      status: 'trancado', pausedAt: brt('2026-11-20'), pauseReason: 'Viagem',
+      voltaDia: '2026-12-10', voltaTipo: 'data', adiamento: { dias: 30, ids: ['t1', 't2'] },
+    }));
+    ctx.banco.semear(A('stronix_leads', 'l1'), lead({
+      currentContractStatus: 'trancado', nextFollowUp: new Date('2026-12-10T12:00:00Z'),
+      nextFollowUpType: 'Mensagem', nextFollowUpNote: 'Volta do trancamento',
+    }));
+    ctx.banco.semear(A(COLECOES.titulos, 't1'), { contratoId: 'k1', leadId: 'l1', status: 'aberto', vencimento: '2026-12-20', valorCentavos: 10900 });
+    ctx.banco.semear(A(COLECOES.titulos, 't2'), { contratoId: 'k1', leadId: 'l1', status: 'pago', vencimento: '2027-01-20', valorCentavos: 10900 });
+
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 1, desmarcados: 0 });
+
+    const c = ctx.banco.ler(A(COLECOES.contratos, 'k1'));
+    expect(c).toMatchObject({ status: 'ativo', pausedAt: null, pausedDaysTotal: 20, voltaDia: null, voltaTipo: null, adiamento: null });
+    expect(c.endsAt.toISOString()).toBe(brt('2027-01-30').toISOString());
+    expect(c.pauseHistory).toHaveLength(1);
+
+    const l = ctx.banco.ler(A('stronix_leads', 'l1'));
+    expect(l.currentContractStatus).toBe('ativo');
+    // O contato da volta fica: é a tarefa da Meta de hoje.
+    expect(l.nextFollowUpNote).toBe('Volta do trancamento');
+
+    const t1 = ctx.banco.ler(A(COLECOES.titulos, 't1'));
+    expect(t1.vencimento).toBe('2026-12-10');
+    expect(t1.trocasVencimento).toEqual([{ de: '2026-12-20', para: '2026-12-10', motivo: 'Trancamento do contrato', porId: null, porNome: 'Sistema', em: AGORA.toISOString() }]);
+    expect(ctx.banco.ler(A(COLECOES.titulos, 't2')).vencimento).toBe('2027-01-20');
+
+    const [inter] = linhas('stronix_interactions');
+    expect(inter.text).toMatch(/^Contrato reativado após 20 dias trancado\./);
+    expect(inter.text).toContain('Voltou sozinho na data marcada. 1 parcela adiada ajustada aos dias trancados.');
+    const regs = linhas(COLECOES.registro);
+    expect(regs.map((r) => r.tipo).sort()).toEqual(['contrato_reativado', 'parcelas_adiadas'].sort());
+    expect(regs.every((r) => r.origem === 'sistema' && r.porNome === 'Sistema')).toBe(true);
+  });
+
+  it('a volta que passa do limite diz quanto passou', async () => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({
+      status: 'trancado', pausedAt: brt('2026-11-10'), pausedDaysTotal: 70, pauseHistory: [{ pausedAt: brt('2026-03-01'), resumedAt: brt('2026-05-10') }],
+      voltaDia: '2026-12-10', voltaTipo: 'data',
+    }));
+    ctx.banco.semear(A('stronix_leads', 'l1'), lead({ currentContractStatus: 'trancado' }));
+    await trancamentosDaAcademia(ACAD, AGORA);
+    const [inter] = linhas('stronix_interactions');
+    expect(inter.text).toContain('Passou 10 dias do limite de trancamento.');
+  });
+
+  it('a volta do contrato que já não está trancado não faz nada', async () => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({ status: 'ativo', voltaDia: '2026-12-01', voltaTipo: 'data' }));
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 0, desmarcados: 0 });
+    expect(linhas('stronix_interactions')).toEqual([]);
+  });
+
+  it('o contrato em uso mexe só no bloco em uso do lead', async () => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato({ status: 'trancado', pausedAt: brt('2026-11-30'), voltaDia: '2026-12-10', voltaTipo: 'data' }));
+    ctx.banco.semear(A('stronix_leads', 'l1'), lead({ currentContractId: 'k2', currentContractStatus: 'agendado', inUseContractId: 'k1', inUseContractStatus: 'trancado' }));
+    await trancamentosDaAcademia(ACAD, AGORA);
+    const l = ctx.banco.ler(A('stronix_leads', 'l1'));
+    expect(l).toMatchObject({ currentContractStatus: 'agendado', inUseContractStatus: 'ativo' });
+  });
+});
+
+describe('peças', () => {
+  it('o papel do contrato no lead', () => {
+    expect(papelNoLead({ currentContractId: 'k1' }, 'k1')).toBe('current');
+    expect(papelNoLead({ currentContractId: 'k2', inUseContractId: 'k1' }, 'k1')).toBe('inUse');
+    expect(papelNoLead({ currentContractId: 'k2' }, 'k1')).toBeNull();
+  });
+  it('só academia com o Stronix 2.0 e não arquivada', () => {
+    expect(comTrancamento({ modules: ['faltosos'], status: 'active' })).toBe(true);
+    expect(comTrancamento({ modules: ['faltosos'], status: 'archived' })).toBe(false);
+    expect(comTrancamento({ modules: [] })).toBe(false);
+  });
+  it('os nomes das coleções são os de src/lib/firebase.js', () => {
+    const fonte = readFileSync(new URL('../../src/lib/firebase.js', import.meta.url), 'utf8');
+    const valor = (nome) => fonte.match(new RegExp(`export const ${nome} = '([^']+)'`))?.[1];
+    expect(COLECOES).toEqual({ contratos: valor('CONTRACTS_PATH'), titulos: valor('TITULOS_PATH'), registro: valor('REGISTRO_PATH') });
+  });
+});
