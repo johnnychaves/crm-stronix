@@ -41,6 +41,9 @@ export const TIPOS_REGISTRO = Object.freeze({
   trancamento_desmarcado: { categoria: 'contrato', titulo: 'Trancamento desmarcado' },
   trancamento_desfeito: { categoria: 'contrato', titulo: 'Trancamento desfeito' },
   volta_mudada: { categoria: 'contrato', titulo: 'Volta do trancamento mudada' },
+  contrato_transferido: { categoria: 'contrato', titulo: 'Contrato transferido' },
+  contrato_recebido: { categoria: 'contrato', titulo: 'Contrato recebido por transferência' },
+  dias_dados: { categoria: 'contrato', titulo: 'Dias de bônus' },
   parcela_recebida: { categoria: 'financeiro', titulo: 'Parcela recebida' },
   recebimento_desfeito: { categoria: 'financeiro', titulo: 'Recebimento desfeito' },
   parcela_cancelada: { categoria: 'financeiro', titulo: 'Parcela cancelada' },
@@ -163,6 +166,7 @@ export const ACOES_DE_CONTRATO = Object.freeze({
   desmarcarTrancamento: 'trancamento_desmarcado',
   desfazerTrancamento: 'trancamento_desfeito',
   mudarVolta: 'volta_mudada',
+  darDias: 'dias_dados',
 });
 
 // A linha de um desfecho de contrato: as mudanças do contrato e as do contrato

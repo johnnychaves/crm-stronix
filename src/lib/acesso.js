@@ -84,6 +84,10 @@ export const ACTIONS = Object.freeze({
   CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
   CONTRATO_CANCELAR: 'contrato.cancelar',
   CONTRATO_RESPONSAVEL: 'contrato.responsavel',
+  // Passar os dias do contrato a outra pessoa e dar dias de bônus (Registro
+  // geral, fase 2, transferencia.js).
+  CONTRATO_TRANSFERIR: 'contrato.transferir',
+  CONTRATO_DAR_DIAS: 'contrato.darDias',
   FREEPASS_LANCAR: 'freepass.lancar',
   FREEPASS_REPETIR: 'freepass.repetir',
   FIN_RECEBER: 'fin.receber',
@@ -125,7 +129,7 @@ export const AREAS = Object.freeze([
   area('visao', 'Visão geral', [A.TELA_OPERACIONAL, A.TELA_CRM, A.TELA_GERENCIAL], [], true),
   area('leads', 'Pipeline e leads', [A.TELA_LEADS], [A.LEAD_CRIAR, A.FICHA_MUDAR_FASE, A.LEAD_PERDA, A.LEAD_RESPONSAVEL, A.LEAD_EXCLUIR], true),
   area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR, A.FICHA_REGISTRO], true),
-  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
+  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
   area('financeiro', 'Financeiro', [A.TELA_FINANCEIRO], [A.FIN_RECEBER, A.FIN_VENCIMENTO, A.FIN_RENEGOCIAR, A.FIN_COBRANCA, A.FIN_CANCELAR, A.FIN_DESFAZER], true),
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
@@ -141,6 +145,7 @@ const AREAS_COM_ALCANCE = Object.freeze(AREAS.filter((a) => a.alcance).map((a) =
 // consultor de fábrica tem todo o resto, que é o que ele podia.
 const SO_DO_GESTOR = Object.freeze([
   A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
   A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA,

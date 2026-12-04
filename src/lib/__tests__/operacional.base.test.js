@@ -172,14 +172,14 @@ describe('computeBaseMovement (ponte do mês)', () => {
 
   it('classifica cada pessoa que mudou de lado', () => {
     const r = computeBaseMovement(contracts, SEP);
-    expect(r.steps).toEqual({ entraram: 1, voltaram: 1, importados: 0, cancelaram: 1, venceram: 1, trancamentos: 0 });
+    expect(r.steps).toEqual({ entraram: 1, voltaram: 1, importados: 0, recebidos: 0, cancelaram: 1, transferiram: 0, venceram: 1, trancamentos: 0 });
     expect(r.trancaram).toBe(1);
     expect(r.destrancaram).toBe(1);
   });
 
   const closes = (r) => {
     const s = r.steps;
-    return r.startCount + s.entraram + s.voltaram + s.importados - s.cancelaram - s.venceram + s.trancamentos;
+    return r.startCount + s.entraram + s.voltaram + s.importados + s.recebidos - s.cancelaram - s.transferiram - s.venceram + s.trancamentos;
   };
 
   it('a conta fecha: início + passos = fim', () => {
@@ -208,6 +208,22 @@ describe('computeBaseMovement (ponte do mês)', () => {
     expect(r.endCount).toBe(countActiveAt(list, new Date(SEP.end.getTime() - 1)));
   });
 
+  // Transferência de contrato (Registro geral, fase 2): quem passa sai como
+  // "Transferiram", fora dos cancelamentos e dos motivos; quem recebe entra
+  // como "Receberam por transferência", nunca como matrícula.
+  it('transferência: quem passa sai e quem recebe entra, cada um no seu passo', () => {
+    const list = [
+      ...contracts,
+      C('passa', { leadId: 'P', status: 'cancelado', cancelledAt: D(2026, 9, 18), cancelReason: 'Transferência', transferidoPara: { leadId: 'R' } }),
+      C('recebe', { leadId: 'R', startsAt: D(2026, 9, 18), createdAt: D(2026, 9, 18), value: 0, transferidoDe: { leadId: 'P' } }),
+    ];
+    const r = computeBaseMovement(list, SEP);
+    expect(r.steps).toMatchObject({ entraram: 1, voltaram: 1, recebidos: 1, cancelaram: 1, transferiram: 1 });
+    expect(closes(r)).toBe(r.endCount);
+    expect(r.endCount).toBe(countActiveAt(list, new Date(SEP.end.getTime() - 1)));
+    expect(cancellationsByReason(list, SEP).items.some((x) => x.name === 'Transferência')).toBe(false);
+  });
+
   // A importação grava o cancelado da planilha com cancelledAt = endsAt e sem motivo.
   it('cancelamento gravado pela importação sai como vencido, nunca como cancelamento', () => {
     const list = [C('imp', { status: 'cancelado', endsAt: D(2026, 9, 15), cancelledAt: D(2026, 9, 15), importBatchId: 'lote-1' })];
@@ -229,7 +245,7 @@ describe('computeBaseMovement (ponte do mês)', () => {
 describe('computeBaseMovement (trancaram e destrancaram no mês)', () => {
   const closes = (r) => {
     const s = r.steps;
-    return r.startCount + s.entraram + s.voltaram + s.importados - s.cancelaram - s.venceram + s.trancamentos;
+    return r.startCount + s.entraram + s.voltaram + s.importados + s.recebidos - s.cancelaram - s.transferiram - s.venceram + s.trancamentos;
   };
 
   it('tranca um de dois contratos vigentes: conta o trancamento, a pessoa segue na base', () => {

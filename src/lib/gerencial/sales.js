@@ -8,7 +8,7 @@ import { SALE_TYPES, saleMoment, monthlyTicket, saleTypeOf, inWindow } from './s
 const ORDER = [SALE_TYPES.NOVA, SALE_TYPES.RENOVACAO, SALE_TYPES.UPGRADE, SALE_TYPES.RETORNO];
 
 export function soldContracts(contracts, { start, end }) {
-  return (contracts || []).filter((c) => !c.imported && inWindow(saleMoment(c), start, end));
+  return (contracts || []).filter((c) => !c.imported && !c.transferidoEntrada && inWindow(saleMoment(c), start, end));
 }
 
 export function salesOf(contracts, { start, end }) {

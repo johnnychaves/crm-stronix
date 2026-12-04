@@ -165,6 +165,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     trancar: can(appUser, ACTIONS.CONTRATO_TRANCAR),
     cancelar: can(appUser, ACTIONS.CONTRATO_CANCELAR),
     desfazerTrancamento: can(appUser, ACTIONS.CONTRATO_DESFAZER_TRANCAMENTO),
+    // Transferir e Dar dias (Registro geral, fase 2) só com o Stronix 2.0.
+    transferir: freepassOn && can(appUser, ACTIONS.CONTRATO_TRANSFERIR),
+    darDias: freepassOn && can(appUser, ACTIONS.CONTRATO_DAR_DIAS),
   };
   const algumaDeContrato = Object.values(podeContrato).some(Boolean);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
@@ -504,7 +507,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const openContractAction = (action, contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
     const permitido = action === 'cancelar' ? podeContrato.cancelar
-      : action === 'desfazer' ? podeContrato.desfazerTrancamento : podeContrato.trancar;
+      : action === 'desfazer' ? podeContrato.desfazerTrancamento
+        : action === 'transferir' ? podeContrato.transferir
+          : action === 'darDias' ? podeContrato.darDias : podeContrato.trancar;
     if (!permitido) { negarAcesso(); return; }
     if (!contract?.id) { toast.warning('Não há contrato vigente.'); return; }
     setContractAction({ action, contractId: contract.id });

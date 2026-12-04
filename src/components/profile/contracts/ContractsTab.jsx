@@ -7,6 +7,7 @@
 import { Ban, FileText, Ticket, UserPlus } from 'lucide-react';
 import { CONTRACT_STATUS, CONTRACT_STATUS_LABEL, isRenewalNotStarted } from '../../../lib/contracts.js';
 import { contractFactsOf, contractHeroOf, contractTimelineOf, heroActionsOf, heroCountdownOf, joinTextOf } from '../../../lib/contractsTab.js';
+import { HISTORY_STATUS } from '../../../lib/contractHistory.js';
 import { contractVigencia, missedCheckpointsLabel, vigenciaRefDate } from '../../../lib/renewal.js';
 import { getSafeDateOrNull, toDateInputValue } from '../../../lib/dates.js';
 import { activeFreepassesOf } from '../../../lib/visitante.js';
@@ -58,7 +59,8 @@ function EmptyState({ firstName, isReadOnly, loading, onEnroll, isClient, freepa
 // Vencido ou cancelado, sem próximo: o card encolhe e a ação vira nova matrícula.
 function ClosedCard({ hero, facts, status, vigencia, isReadOnly, loading, freepassesLoading, onEnroll, canFreepass, onLaunchFreepass }) {
   const cancelled = status === CONTRACT_STATUS.CANCELADO;
-  const tone = CONTRACT_TONE[status];
+  const transferido = cancelled && Boolean(hero?.transferidoPara);
+  const tone = CONTRACT_TONE[transferido ? HISTORY_STATUS.TRANSFERIDO : status];
   const pct = vigencia ? vigencia.elapsedPct : 100;
   return (
     <section className="rounded-2xl border border-border bg-card shadow-card overflow-hidden">
@@ -70,27 +72,29 @@ function ClosedCard({ hero, facts, status, vigencia, isReadOnly, loading, freepa
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-display text-[17px] font-bold tracking-tight">{facts.planName || 'Plano'}</h3>
             <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', tone.block, tone.fg)}>
-              {CONTRACT_STATUS_LABEL[status]}
+              {transferido ? 'Transferido' : CONTRACT_STATUS_LABEL[status]}
             </span>
           </div>
           <div className="num text-[12.5px] text-muted-foreground mt-1">
-            {cancelled
+            {transferido
+              ? `Transferido${hero.transferidoPara.leadNome ? ` para ${hero.transferidoPara.leadNome}` : ''}${facts.cancelledAt ? ` em ${fmtDia(facts.cancelledAt)}` : ''}${Number.isInteger(hero.transferidoPara.dias) ? ` · ${hero.transferidoPara.dias} ${hero.transferidoPara.dias === 1 ? 'dia' : 'dias'}` : ''}`
+              : cancelled
               ? `Cancelado${facts.cancelledAt ? ` em ${fmtDia(facts.cancelledAt)}` : ''}${facts.cancelReason ? ` · ${facts.cancelReason}` : ''}`
               : `Venceu há ${Math.abs(vigencia?.daysLeft ?? 0)} dias · ${fmtDia(getSafeDateOrNull(hero.endsAt))}`}
           </div>
         </div>
-        <span className={cn('num flex-none font-display text-[19px] font-bold text-muted-foreground', cancelled && 'line-through')}>
+        <span className={cn('num flex-none font-display text-[19px] font-bold text-muted-foreground', cancelled && !transferido && 'line-through')}>
           {facts.value != null ? fmtBRL(facts.value) : '—'}
         </span>
       </div>
       <div className="flex h-1 bg-slate-100 dark:bg-white/[0.06]">
-        <span className={cn('h-full', cancelled ? 'bg-rose-500' : 'bg-slate-300 dark:bg-slate-600')} style={{ width: `${pct}%` }}></span>
+        <span className={cn('h-full', cancelled && !transferido ? 'bg-rose-500' : 'bg-slate-300 dark:bg-slate-600')} style={{ width: `${pct}%` }}></span>
       </div>
       <div className="flex items-center gap-2 flex-wrap px-5 py-3 bg-slate-50 dark:bg-white/[0.03]">
         {!isReadOnly && onEnroll && <Btn kind="enroll" icon={<UserPlus size={14} />} onClick={onEnroll} disabled={loading}>Nova matrícula</Btn>}
         {!isReadOnly && canFreepass && <Btn kind="visit" icon={<Ticket size={14} />} onClick={onLaunchFreepass} disabled={loading || freepassesLoading}>Lançar freepass</Btn>}
         <span className="text-[12.5px] text-muted-foreground">
-          {cancelled ? `Interrompido a ${pct}% da vigência.` : 'O cliente conta como inativo até renovar.'}
+          {transferido ? 'Os dias que restavam foram para outra pessoa.' : cancelled ? `Interrompido a ${pct}% da vigência.` : 'O cliente conta como inativo até renovar.'}
         </span>
       </div>
     </section>

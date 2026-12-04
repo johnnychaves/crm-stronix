@@ -15,7 +15,8 @@ export const CONTRACT_TONE = {
   [CONTRACT_STATUS.CANCELADO]: { block: 'bg-rose-500/10 dark:bg-rose-500/15', fg: 'text-rose-700 dark:text-rose-400', fill: 'bg-rose-500' },
   // Selos do Histórico (lib/contractHistory.js).
   [HISTORY_STATUS.EM_USO]: { block: 'bg-emerald-500/10 dark:bg-emerald-500/15', fg: 'text-emerald-700 dark:text-emerald-400', fill: 'bg-emerald-500' },
-  [HISTORY_STATUS.RENOVADO]: { block: 'bg-slate-500/10 dark:bg-slate-400/15', fg: 'text-slate-600 dark:text-slate-300', fill: 'bg-slate-400' }
+  [HISTORY_STATUS.RENOVADO]: { block: 'bg-slate-500/10 dark:bg-slate-400/15', fg: 'text-slate-600 dark:text-slate-300', fill: 'bg-slate-400' },
+  [HISTORY_STATUS.TRANSFERIDO]: { block: 'bg-slate-500/10 dark:bg-slate-400/15', fg: 'text-slate-600 dark:text-slate-300', fill: 'bg-slate-400' }
 };
 
 // Nome da origem, para o title e o leitor de tela do ícone.
@@ -23,7 +24,8 @@ export const ORIGIN_LABEL = {
   [CONTRACT_ORIGIN.RENOVACAO]: 'Renovação',
   [CONTRACT_ORIGIN.UPGRADE]: 'Upgrade',
   [CONTRACT_ORIGIN.RETORNO]: 'Retorno',
-  [CONTRACT_ORIGIN.PRIMEIRA]: 'Primeira matrícula'
+  [CONTRACT_ORIGIN.PRIMEIRA]: 'Primeira matrícula',
+  [CONTRACT_ORIGIN.TRANSFERENCIA]: 'Transferência'
 };
 
 // Botões pequenos do card e da faixa do próximo (o mockup chama de lnk e
