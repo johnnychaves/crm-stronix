@@ -13,7 +13,7 @@ export const NUNCA_LER = new Set([...EXCLUI_SEGMENTO, 'private', 'invites']);
 // Devolve o motivo da exclusão, ou null quando o documento entra.
 export function motivoDeExclusao(seg) {
   for (let i = 0; i < seg.length; i += 2) {
-    if (NUNCA_LER.has(seg[i]) && EXCLUI_SEGMENTO.has(seg[i])) return seg[i];
+    if (EXCLUI_SEGMENTO.has(seg[i])) return seg[i];
   }
   if (EXCLUI_TOPO.has(seg[0])) return `${seg[0]} (raiz, legado)`;
   if (seg[0] === 'tenants' && (seg[2] === 'private' || seg[2] === 'invites')) return `tenants/*/${seg[2]}`;
