@@ -109,6 +109,31 @@ export function criarBanco(consulta) {
       return { ativos: Number(r?.ativos || 0), candidatos: Number(r?.candidatos || 0) };
     },
 
+    async contarAtivos(pai, colecao) {
+      const r = await um(
+        `select count(*)::int as n from espelho.documentos
+          where pai is not distinct from $1 and colecao = $2 and apagado_em is null`, [pai, colecao]);
+      return Number(r?.n || 0);
+    },
+
+    // Amostra ao acaso do espelho, para a conferência ler de novo no Firestore.
+    async amostra(n) {
+      const linhas = await consulta(
+        `select caminho, dados, copiado_em from espelho.documentos
+          where apagado_em is null order by random() limit $1`, [n]);
+      return linhas.map((l) => ({ caminho: l.caminho, dados: l.dados, copiado_em: iso(l.copiado_em) }));
+    },
+
+    async gravarConferencias(dia, linhas) {
+      if (!linhas.length) return;
+      await consulta(
+        `insert into espelho.conferencias (dia, tenant_id, colecao, medida, firestore, espelho)
+         select $1::date, r.tenant_id, r.colecao, r.medida, r.firestore, r.espelho
+           from jsonb_to_recordset($2::jsonb)
+             as r(tenant_id text, colecao text, medida text, firestore numeric, espelho numeric)`,
+        [dia, JSON.stringify(linhas)]);
+    },
+
     async marcarApagados(pai, colecao, antesIso) {
       const r = await um(
         `with u as (

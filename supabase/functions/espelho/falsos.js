@@ -101,6 +101,17 @@ export function bancoFalso() {
       const ativos = [...linhas.values()].filter((l) => l.pai === pai && l.colecao === colecao && !l.apagado_em);
       return { ativos: ativos.length, candidatos: ativos.filter((l) => l.copiado_em < antes).length };
     },
+    conferencias: [],
+    async contarAtivos(pai, colecao) {
+      return [...linhas.values()].filter((l) => l.pai === pai && l.colecao === colecao && !l.apagado_em).length;
+    },
+    async amostra(n) {
+      return [...linhas.values()].filter((l) => !l.apagado_em).slice(0, n)
+        .map((l) => ({ caminho: l.caminho, dados: l.dados, copiado_em: l.copiado_em }));
+    },
+    async gravarConferencias(dia, ls) {
+      for (const l of ls) this.conferencias.push({ dia, ...l });
+    },
     async marcarApagados(pai, colecao, antes) {
       let n = 0;
       for (const l of linhas.values()) {
