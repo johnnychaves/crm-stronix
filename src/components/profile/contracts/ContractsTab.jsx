@@ -8,7 +8,7 @@ import { Ban, FileText, Ticket, UserPlus } from 'lucide-react';
 import { CONTRACT_STATUS, CONTRACT_STATUS_LABEL, isRenewalNotStarted } from '../../../lib/contracts.js';
 import { contractFactsOf, contractHeroOf, contractTimelineOf, heroActionsOf, heroCountdownOf, joinTextOf } from '../../../lib/contractsTab.js';
 import { contractVigencia, missedCheckpointsLabel, vigenciaRefDate } from '../../../lib/renewal.js';
-import { getSafeDateOrNull } from '../../../lib/dates.js';
+import { getSafeDateOrNull, toDateInputValue } from '../../../lib/dates.js';
 import { activeFreepassesOf } from '../../../lib/visitante.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { cn } from '../../../lib/utils.js';
@@ -20,6 +20,7 @@ import { ContractHeroCard } from './ContractHeroCard.jsx';
 import { NextContractStrip } from './NextContractStrip.jsx';
 import { ContractHistoryTable } from './ContractHistoryTable.jsx';
 import { avisoDoTrancado, regraDoContrato, trancamentoDisponivel } from '../../../lib/contratosRegras.js';
+import { contagemDaVolta, faixaDoMarcado } from '../../../lib/trancamento.js';
 
 const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 
@@ -162,11 +163,14 @@ export function ContractsTab({
           hero={hero}
           status={heroStatus}
           hasNext={likeNext}
-          countdown={heroCountdownOf({ contract: hero, status: heroStatus, hasNext: likeNext, now })}
+          countdown={(heroStatus === CONTRACT_STATUS.TRANCADO && contagemDaVolta(hero, toDateInputValue(now)))
+            || heroCountdownOf({ contract: hero, status: heroStatus, hasNext: likeNext, now })}
           facts={heroFacts}
           missed={missed}
-          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, pode })}
+          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, marcado: Boolean(faixaDoMarcado(hero)), pode })}
           aviso={heroStatus === CONTRACT_STATUS.TRANCADO ? avisoDoTrancado(trancamentoDisponivel(hero, now)) : null}
+          marcado={heroStatus !== CONTRACT_STATUS.TRANCADO ? faixaDoMarcado(hero) : null}
+          podeDesmarcar={pode.trancar !== false}
           isReadOnly={isReadOnly}
           loading={loading}
           onRenew={onRenew}

@@ -182,18 +182,25 @@ describe('heroActionsOf: os botões em cada situação', () => {
   it('sem poder trancar, o Trancar some', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, podeTrancar: false })).toEqual({ primary: 'renovar', actions: ['corrigir', 'cancelar'] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['cancelar'] });
-    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['reativar', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['reativar', 'mudarVolta', 'cancelar'] });
   });
   it('em uso sem próximo: Renovar, e Corrigir, Trancar, Cancelar', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.A_VENCER })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });
   });
-  it('em uso trancado sem próximo: Reativar, e Corrigir, Cancelar', () => {
-    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO })).toEqual({ primary: 'reativar', actions: ['corrigir', 'cancelar'] });
+  // Spec 2026-12-04-trancamento: o trancado ganha o Mudar a volta e, com a
+  // permissão própria (só o gestor de fábrica), o Desfazer trancamento.
+  it('em uso trancado sem próximo: Reativar, e Mudar a volta, Corrigir, Cancelar', () => {
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO })).toEqual({ primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, pode: { desfazerTrancamento: true } }))
+      .toEqual({ primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'cancelar'] });
+  });
+  it('com trancamento marcado, o Trancar some', () => {
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, marcado: true })).toEqual({ primary: 'renovar', actions: ['corrigir', 'cancelar'] });
   });
   it('em uso com próximo: só Trancar (ou Reativar) e Cancelar', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, hasNext: true })).toEqual({ primary: null, actions: ['trancar', 'cancelar'] });
-    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true })).toEqual({ primary: null, actions: ['reativar', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true })).toEqual({ primary: null, actions: ['reativar', 'mudarVolta', 'cancelar'] });
   });
   it('agendado sem contrato em uso: Ativar agora, e Corrigir, Cancelar, sem Trancar', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.AGENDADO })).toEqual({ primary: 'ativar', actions: ['corrigir', 'cancelar'] });

@@ -70,7 +70,9 @@ const ACTION = {
   corrigir: { label: 'Corrigir', danger: false },
   trancar: { label: 'Trancar', danger: false },
   reativar: { label: 'Reativar', danger: false },
-  cancelar: { label: 'Cancelar', danger: true }
+  cancelar: { label: 'Cancelar', danger: true },
+  mudarVolta: { label: 'Mudar a volta', danger: false },
+  desfazer: { label: 'Desfazer trancamento', danger: false }
 };
 
 function ActionButton({ action, hero, loading, onEditContract, onContractAction, className }) {
@@ -84,7 +86,7 @@ function ActionButton({ action, hero, loading, onEditContract, onContractAction,
 }
 
 export function ContractHeroCard({
-  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading, aviso = null,
+  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading, aviso = null, marcado = null, podeDesmarcar = true,
   onRenew, onEditContract, onContractAction, onActivate
 }) {
   const tone = CONTRACT_TONE[status] || CONTRACT_TONE[CONTRACT_STATUS.ATIVO];
@@ -180,7 +182,7 @@ export function ContractHeroCard({
               <Btn kind="brand" icon={<RefreshCw size={14} />} onClick={onRenew} disabled={loading}>Renovar contrato</Btn>
             )}
             {actions.primary === 'reativar' && (
-              <Btn kind="success" icon={<PlayCircle size={14} />} onClick={() => onContractAction('reativar', hero)} disabled={loading}>Reativar contrato</Btn>
+              <Btn kind="success" icon={<PlayCircle size={14} />} onClick={() => onContractAction('reativar', hero)} disabled={loading}>{hero?.voltaDia ? 'Reativar agora' : 'Reativar contrato'}</Btn>
             )}
             {actions.primary === 'ativar' && (
               <Btn kind="brand" icon={<Play size={13} />} onClick={() => onActivate(hero)} disabled={loading}>Ativar agora</Btn>
@@ -203,6 +205,17 @@ export function ContractHeroCard({
           </div>
         )}
       </div>
+
+      {/* O trancamento marcado para uma data futura (spec 2026-12-04-trancamento). */}
+      {marcado && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-yellow-500/10 px-7 py-[11px]">
+          <PauseCircle size={14} className="flex-none text-yellow-800 dark:text-yellow-300" aria-hidden="true" />
+          <span className="num min-w-0 flex-1 text-[13px] text-yellow-900 dark:text-yellow-200">{marcado.texto}</span>
+          {!isReadOnly && podeDesmarcar && (
+            <button type="button" onClick={() => onContractAction('desmarcar', hero)} disabled={loading} className={LINK_BTN_DANGER}>Desmarcar</button>
+          )}
+        </div>
+      )}
 
       {missed && (
         <div className="flex items-center gap-2.5 border-t border-border bg-slate-50 px-7 py-[11px] dark:bg-white/[0.03]">

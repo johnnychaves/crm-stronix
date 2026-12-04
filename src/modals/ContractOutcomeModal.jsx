@@ -1,18 +1,16 @@
 import { useState } from 'react';
-import { Ban, PauseCircle, PlayCircle } from 'lucide-react';
+import { Ban, PlayCircle } from 'lucide-react';
 import {
   CONTRACT_CANCEL_REASONS,
-  CONTRACT_PAUSE_REASONS,
   CONTRACT_STATUS,
   buildContractCancel,
-  buildContractPause,
   buildContractResume,
   buildRenewalCancel,
   isRenewalNotStarted
 } from '../lib/contracts.js';
 import { commitContractPatch } from '../lib/contractsWrites.js';
 import { inUseReplacementOf } from '../lib/contractsTab.js';
-import { passouDoLimiteNaReativacao, passouDoLimiteTexto, restaTrancamentoTexto, trancamentoDisponivel } from '../lib/contratosRegras.js';
+import { passouDoLimiteNaReativacao, passouDoLimiteTexto } from '../lib/contratosRegras.js';
 // Este arquivo tem um ACTIONS próprio (as ações do contrato): o do perfil de
 // acesso vem pelo nome do módulo.
 import * as acesso from '../lib/acesso.js';
@@ -27,12 +25,14 @@ import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx';
 import { Checkbox } from '../components/ui/checkbox.jsx';
 import { fmtBRL } from '../lib/format.js';
+import { montarReativacao } from '../lib/trancamento.js';
+import { TrancamentoModal } from './TrancamentoModal.jsx';
 
 // Desfechos do contrato VIGENTE, ou do contrato em uso quando há renovação
-// marcada: cancelar, trancar e reativar. Os três têm a mesma forma — uma data,
-// às vezes um motivo, e a consequência escrita antes de confirmar. O
-// cancelamento era um window.confirm que gravava motivo null; o trancamento
-// não existia.
+// marcada: cancelar e reativar, com uma data, às vezes um motivo, e a
+// consequência escrita antes de confirmar. O trancamento tem janela própria
+// (TrancamentoModal), aberta pelo mesmo nome. O Reativar ajusta as parcelas
+// adiadas pelo trancamento aos dias parados (montarReativacao).
 //
 // O que gravar vive em lib/contracts.js; o como, em lib/contractsWrites.js.
 
@@ -48,15 +48,6 @@ const ACTIONS = {
     confirm: 'Confirmar cancelamento',
     saving: 'Cancelando...'
   },
-  trancar: {
-    title: 'Trancar contrato',
-    icon: PauseCircle,
-    tone: 'yellow',
-    reasons: CONTRACT_PAUSE_REASONS,
-    dateLabel: 'Trancar a partir de',
-    confirm: 'Confirmar trancamento',
-    saving: 'Trancando...'
-  },
   reativar: {
     title: 'Reativar contrato',
     icon: PlayCircle,
@@ -70,8 +61,6 @@ const ACTIONS = {
 
 const TONE_CLASS = {
   rose: { chip: 'bg-rose-500/10 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400', btn: 'bg-rose-600 hover:bg-rose-700' },
-  // Só o ícone fica amarelo. O botão segue azul: texto branco em amarelo não tem contraste.
-  yellow: { chip: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', btn: 'bg-brand-600 hover:bg-brand-700' },
   emerald: { chip: 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400', btn: 'bg-emerald-600 hover:bg-emerald-500' }
 };
 
@@ -81,7 +70,15 @@ const TONE_CLASS = {
 // `titulosErro`: a leitura das parcelas falhou. O cancelamento fica barrado com
 // o aviso, porque a falha não é "sem parcelas": cancelar o contrato deixaria as
 // parcelas dele em aberto sem ninguém ver.
-function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar', titulos = null, titulosErro = false, onClose, onDone }) {
+// O trancamento (trancar, mudar a volta, desfazer, desmarcar) tem a janela
+// própria, com a data de volta e as parcelas (TrancamentoModal).
+const ACOES_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer', 'desmarcar']);
+
+function ContractOutcomeModal(props) {
+  return ACOES_DO_TRANCAMENTO.has(props.action) ? <TrancamentoModal {...props} /> : <DesfechoModal {...props} />;
+}
+
+function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titulos = null, titulosErro = false, onClose, onDone }) {
   const toast = useToast();
   const cfg = ACTIONS[action] || ACTIONS.cancelar;
   const tone = TONE_CLASS[cfg.tone];
@@ -90,8 +87,6 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
   const [dateStr, setDateStr] = useState(toDateInputValue(new Date()));
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState('');
-  // Motivo do gestor para trancar acima do limite do contrato.
-  const [limitReason, setLimitReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // A renovação desfeita que foi confirmada. Enquanto grava, a escrita local já
   // chega à ficha, que passa ao modal o contrato de volta: sem isto, o título e
@@ -157,16 +152,10 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
     ? Math.max(0, daysBetween(pausedAt, when) || 0)
     : 0;
 
-  // A regra de trancamento do contrato vendido (spec 2026-11-28, seção 5). No
-  // limite (sem dia ou sem vez sobrando), o consultor fica barrado e o gestor
-  // passa só com o motivo, que vai para a linha do tempo. O contrato que não
-  // tranca é recusado para todos. Sem regra, nada muda. O Reativar nunca
-  // bloqueia: quando a pausa passou do limite, o texto diz quanto.
-  const trancamento = action === 'trancar' ? trancamentoDisponivel(contract, new Date()) : null;
-  const restaTexto = trancamento?.pode ? restaTrancamentoTexto(trancamento) : null;
-  const podeLiberar = Boolean(trancamento && !trancamento.pode && trancamento.regra.permite && acesso.can(appUser, acesso.ACTIONS.CONTRATO_TRANCAR_ACIMA));
+  // O Reativar nunca bloqueia: quando a pausa passou do limite do contrato,
+  // o texto diz quanto.
   const parcelasIlegiveis = action === 'cancelar' && titulosErro && !parcelasEnviadas;
-  const barrado = parcelasIlegiveis || Boolean(trancamento && !trancamento.pode && !(podeLiberar && limitReason.trim()));
+  const barrado = parcelasIlegiveis;
   const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
 
   const preview = (() => {
@@ -191,14 +180,6 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
       // O fim novo passa do início da renovação: os dois valem juntos nesse trecho.
       const cruza = nextStart && novo.newEndsAt && novo.newEndsAt.getTime() >= nextStart.getTime();
       return cruza ? `${base} ${renovacao} começa em ${fmtDate(nextStart)} do mesmo jeito, e os dois contratos valem juntos até ${fmtDate(novo.newEndsAt)}.${limite}` : `${base}${limite}`;
-    }
-    if (action === 'trancar') {
-      const base = 'A vigência congela nesta data. Quando reativar, o término anda para frente pelos dias parados, e o cliente não perde o que pagou.';
-      // Ainda trancado no dia em que a renovação começa, os dias que sobram
-      // correm junto com ela (decisão do Johnny, 30/09/2026).
-      return nextStart
-        ? `${base} ${renovacao} continua marcada para ${fmtDate(nextStart)}. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.`
-        : base;
     }
     if (nextStart) {
       return `O contrato é encerrado${when ? ` em ${fmtDate(when)}` : ''}. ${renovacao} continua marcada para ${fmtDate(nextStart)}, e até lá ${primeiro} fica sem contrato.`;
@@ -230,20 +211,18 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
       const planName = contract?.planName || lead?.currentPlanName;
       const built = undo || (action === 'cancelar'
         ? buildContractCancel({ planName, cancelledAt: when, reason, note: note.trim() || null, role, contract, next, replacement })
-        : action === 'trancar'
-          ? buildContractPause({ planName, pausedAt: when, reason, role, contract })
-          : buildContractResume({ contract, resumedAt: when, role }));
+        : montarReativacao({
+            contrato: contract, lead, quando: when, role, titulos: titulos || [],
+            ajustarParcelas: Boolean(titulos) && acesso.can(appUser, acesso.ACTIONS.FIN_VENCIMENTO),
+          }));
 
       // O contrato gravado é o recebido; só sem ele vale o último do resumo. O
       // contrato ligado do batch: desfeita a renovação que encurtou o contrato
       // renovado, o fim de antes volta a ele; cancelado o contrato em uso, a
       // renovação marcada perde a marca de emendada (nextPatch).
-      // O motivo do gestor e o quanto a pausa passou do limite vão depois do
-      // texto de sempre: o contractEventOf lê o plano até o " — " e não muda.
+      // O quanto a pausa passou do limite vai depois do texto de sempre: o contractEventOf lê o plano até o " — " e não muda.
       const passouAoReativar = action === 'reativar' && !undo ? passouDoLimiteNaReativacao(contract, built.pausedDays) : 0;
-      const limiteTexto = action === 'trancar' && trancamento && !trancamento.pode
-        ? ` Acima do limite de trancamento: ${limitReason.trim()}.`
-        : passouAoReativar > 0 ? ` ${passouDoLimiteTexto(passouAoReativar)}` : '';
+      const limiteTexto = passouAoReativar > 0 ? ` ${passouDoLimiteTexto(passouAoReativar)}` : '';
       await commitContractPatch({
         db,
         lead,
@@ -255,20 +234,20 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
         linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? next.id : null),
         linkedContractPatch: undo?.previousPatch || built.nextPatch || null,
         titulosCancelados: action === 'cancelar' && cancelarParcelas ? parcelasAbertas.map((t) => t.id) : [],
+        titulosAdiados: built.titulosAdiados || [],
         registro: {
           acao: undo ? 'cancelarRenovacao' : action,
           contract: contract || null,
           linkedContract: undo?.previousPatch ? previous : (built.nextPatch ? next : null),
           motivo: action === 'reativar' && !undo ? (passouAoReativar > 0 ? passouDoLimiteTexto(passouAoReativar) : null)
             : [reason, note.trim() || null, limiteTexto.trim() || null].filter(Boolean).join(' · ') || null,
-          parcelas: parcelasAbertas
+          parcelas: action === 'reativar' ? (titulos || []) : parcelasAbertas
         }
       });
 
       toast.success(
         undo ? 'Renovação cancelada.'
           : action === 'cancelar' ? 'Contrato cancelado.'
-            : action === 'trancar' ? 'Contrato trancado.'
               : 'Contrato reativado.'
       );
       // A cascata da Agenda (PR 3 das Agendas, decisão 24): as aulas marcadas
@@ -409,31 +388,6 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
                 </span>
               </span>
             </label>
-          )}
-
-          {trancamento && !trancamento.pode && (
-            <div className="rounded-[10px] bg-amber-50 px-3 py-2.5 text-[12.5px] leading-[1.5] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-              <p className="font-semibold">{trancamento.motivo}</p>
-              {podeLiberar && <p className="mt-0.5">Como gestor, você pode passar do limite explicando o motivo.</p>}
-            </div>
-          )}
-          {podeLiberar && (
-            <div>
-              <label htmlFor="contract-limit-reason" className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 block mb-2">
-                Motivo para passar do limite
-              </label>
-              <input
-                id="contract-limit-reason"
-                value={limitReason}
-                onChange={e => setLimitReason(e.target.value)}
-                placeholder="Vai para a linha do tempo da ficha."
-                autoComplete="off"
-                className="h-10 w-full rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition"
-              />
-            </div>
-          )}
-          {restaTexto && (
-            <p className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">{restaTexto}</p>
           )}
 
           <p className="text-[12px] leading-[1.5] text-slate-600 dark:text-slate-300 text-pretty rounded-[10px] bg-slate-50 dark:bg-white/[0.03] px-3 py-2.5">

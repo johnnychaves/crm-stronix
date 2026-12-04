@@ -166,14 +166,19 @@ export function heroCountdownOf({ contract, status, hasNext = false, now = new D
 const PERMISSAO_DO_BOTAO = Object.freeze({
   renovar: 'vender', matricula: 'vender', ativar: 'corrigir', corrigir: 'corrigir',
   trancar: 'trancar', reativar: 'trancar', cancelar: 'cancelar',
+  mudarVolta: 'trancar', desfazer: 'desfazerTrancamento',
 });
 
-export function heroActionsOf({ status, hasNext = false, podeTrancar = true, pode = {} } = {}) {
+// `marcado` (o trancamento marcado para uma data futura, com a faixa no card)
+// tira o Trancar. No trancado entram o Mudar a volta e o Desfazer trancamento
+// (spec 2026-12-04-trancamento); o Desfazer pede a permissão própria, que só o
+// gestor tem de fábrica, e some quando ela não vem em `pode`.
+export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, pode = {} } = {}) {
   const r = acoesDoCard({ status, hasNext });
-  const deixa = (botao) => pode[PERMISSAO_DO_BOTAO[botao]] !== false;
+  const deixa = (botao) => (botao === 'desfazer' ? pode.desfazerTrancamento === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
   return {
     primary: r.primary && deixa(r.primary) ? r.primary : null,
-    actions: r.actions.filter((a) => (podeTrancar || a !== 'trancar') && deixa(a)),
+    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a)),
   };
 }
 
@@ -185,9 +190,9 @@ function acoesDoCard({ status, hasNext }) {
   // com Trancar e Cancelar, nunca a matrícula nova (revisão final).
   if (!hasNext && (status === CONTRACT_STATUS.VENCIDO || status === CONTRACT_STATUS.CANCELADO)) return { primary: 'matricula', actions: [] };
   const paused = status === CONTRACT_STATUS.TRANCADO;
-  if (hasNext) return { primary: null, actions: [paused ? 'reativar' : 'trancar', 'cancelar'] };
+  if (hasNext) return { primary: null, actions: paused ? ['reativar', 'mudarVolta', 'desfazer', 'cancelar'] : ['trancar', 'cancelar'] };
   if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'cancelar'] };
-  if (paused) return { primary: 'reativar', actions: ['corrigir', 'cancelar'] };
+  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'cancelar'] };
   return { primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] };
 }
 

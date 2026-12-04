@@ -200,6 +200,7 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'contrato.corrigir': 'Corrigir contrato',
   'contrato.trancar': 'Trancar e reativar contrato',
   'contrato.trancarAcima': 'Trancar acima do limite do contrato',
+  'contrato.desfazerTrancamento': 'Desfazer trancamento lançado por engano',
   'contrato.cancelar': 'Cancelar contrato',
   'contrato.responsavel': 'Registrar a venda para outra pessoa',
   'freepass.lancar': 'Lançar freepass',

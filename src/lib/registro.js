@@ -37,6 +37,10 @@ export const TIPOS_REGISTRO = Object.freeze({
   contrato_cancelado: { categoria: 'contrato', titulo: 'Contrato cancelado' },
   renovacao_cancelada: { categoria: 'contrato', titulo: 'Renovação cancelada' },
   contrato_ativado: { categoria: 'contrato', titulo: 'Contrato ativado antes da data' },
+  trancamento_marcado: { categoria: 'contrato', titulo: 'Trancamento marcado' },
+  trancamento_desmarcado: { categoria: 'contrato', titulo: 'Trancamento desmarcado' },
+  trancamento_desfeito: { categoria: 'contrato', titulo: 'Trancamento desfeito' },
+  volta_mudada: { categoria: 'contrato', titulo: 'Volta do trancamento mudada' },
   parcela_recebida: { categoria: 'financeiro', titulo: 'Parcela recebida' },
   recebimento_desfeito: { categoria: 'financeiro', titulo: 'Recebimento desfeito' },
   parcela_cancelada: { categoria: 'financeiro', titulo: 'Parcela cancelada' },
@@ -45,6 +49,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   cobranca_lancada: { categoria: 'financeiro', titulo: 'Cobrança lançada' },
   parcelas_corrigidas: { categoria: 'financeiro', titulo: 'Parcelas refeitas pela correção do contrato' },
   parcelas_canceladas_contrato: { categoria: 'financeiro', titulo: 'Parcelas canceladas com o contrato' },
+  parcelas_adiadas: { categoria: 'financeiro', titulo: 'Vencimentos mudados pelo trancamento' },
 });
 
 const corta = (v, max) => {
@@ -100,6 +105,8 @@ const CAMPOS_DO_CONTRATO = [
   ['endsAt', 'Fim do contrato', dataTexto],
   ['value', 'Valor', reaisTexto],
   ['status', 'Situação', statusTexto],
+  ['voltaDia', 'Volta do trancamento', dataTexto],
+  ['trancaMarcadaDia', 'Trancamento marcado para', dataTexto],
 ];
 
 export function mudancasDoContrato(antes = {}, patch = {}, sufixo = '') {
@@ -152,6 +159,10 @@ export const ACOES_DE_CONTRATO = Object.freeze({
   cancelar: 'contrato_cancelado',
   cancelarRenovacao: 'renovacao_cancelada',
   ativar: 'contrato_ativado',
+  marcarTrancamento: 'trancamento_marcado',
+  desmarcarTrancamento: 'trancamento_desmarcado',
+  desfazerTrancamento: 'trancamento_desfeito',
+  mudarVolta: 'volta_mudada',
 });
 
 // A linha de um desfecho de contrato: as mudanças do contrato e as do contrato
@@ -204,6 +215,19 @@ export function registroDasParcelasDoContrato({
     tipo, leadId: lead?.id, leadNome: lead?.name, appUser, alvo,
     mudancas, linhas, contratoId,
     tituloIds: [...(corrigidas || []).map((t) => t.id), ...(canceladas || [])],
+  });
+}
+
+// As parcelas que o trancamento adiou ou devolveu no mesmo lote: o vencimento
+// de antes e o novo de cada uma.
+export function registroDasParcelasAdiadas({ lead, appUser, contratoId = null, alvo = null, adiadas = [], parcelas = [] }) {
+  if (!(adiadas || []).length) return null;
+  const porId = new Map((parcelas || []).filter(Boolean).map((t) => [t.id, t]));
+  return montarRegistro({
+    tipo: 'parcelas_adiadas', leadId: lead?.id, leadNome: lead?.name, appUser, alvo,
+    mudancas: adiadas.map((t) => mudanca(`Vencimento: ${porId.get(t.id)?.rotulo || 'Parcela'}`, dataTexto(t.de), dataTexto(t.para))),
+    contratoId,
+    tituloIds: adiadas.map((t) => t.id),
   });
 }
 
