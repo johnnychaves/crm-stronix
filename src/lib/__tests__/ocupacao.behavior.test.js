@@ -60,13 +60,13 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ appUser = GESTOR, entrada = '/acad/ocupacao' } = {}) {
+async function montar({ appUser = GESTOR, entrada = '/acad/ocupacao', contratos = [], planos = [], contratosProntos = false } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [entrada] }, h(Espiao),
-      h(OcupacaoView, { db: {}, appUser, modalities: MODS, listenersActive: true })));
+      h(OcupacaoView, { db: {}, appUser, modalities: MODS, contratos, planos, contratosProntos, listenersActive: true })));
   });
 }
 beforeEach(() => {
@@ -99,6 +99,20 @@ describe('Ocupação', () => {
     expect(cartao.textContent).toContain(`${e.tomadas} de ${e.vagas} vagas da semana`);
     expect(cartao.textContent).toContain('1 fixa e 8 avulsas');
     expect(document.body.textContent).toContain('7 a 13 de dezembro');
+  });
+
+  it('o aluno de contrato trancado não toma vaga', async () => {
+    const INI = new Date('2026-11-01T12:00:00Z');
+    const FIM = new Date('2027-05-01T12:00:00Z');
+    const c = (leadId, extra = {}) => ({ id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra: { m1: { aulasSemana: 3 } }, startsAt: INI, endsAt: FIM, ...extra });
+    const contratos = [c('l8', { status: 'trancado', pausedAt: new Date('2026-12-01T12:00:00Z') }), ...['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l9'].map((id) => c(id))];
+    await montar({ contratos, contratosProntos: true });
+    expect(quadrinho('Quinta 7h').getAttribute('aria-label')).toBe('Quinta 7h, 1 de 2 vagas, com vaga');
+  });
+
+  it('sem os contratos carregados, ninguém fica fora', async () => {
+    await montar({ contratos: [], contratosProntos: false });
+    expect(quadrinho('Quinta 7h').getAttribute('aria-label')).toBe('Quinta 7h, 2 de 2 vagas, lotado');
   });
 
   it('o texto acessível diz o nível, e a célula que junta aulas diz quantas são', async () => {
