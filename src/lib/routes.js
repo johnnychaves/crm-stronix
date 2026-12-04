@@ -84,10 +84,12 @@ export const FICHA_TABS = Object.freeze({
   // Financeiro do cliente: só com o Stronix 2.0 e para quem vende. Para os
   // outros, o link abre a Linha do tempo (activeProfileTab, no LeadProfileView).
   financeiro: 'financeiro',
-  // Presenças (2C): só cliente e com o Stronix 2.0. Para os outros, o link
-  // abre a Linha do tempo (activeProfileTab, no LeadProfileView).
+  // Frequência (presenças e aulas numa aba, 03/12/2026): só cliente e com o
+  // Stronix 2.0. Para os outros, o link abre a Linha do tempo.
+  frequencia: 'frequencia',
+  // Endereços antigos das abas Presenças e Aulas: abrem a Frequência sem
+  // trocar o endereço (activeProfileTab, no LeadProfileView).
   presencas: 'presencas',
-  // Aulas do aluno na agenda (spec 2026-12-03-agendas): só com o Stronix 2.0.
   aulas: 'aulas',
 });
 // Abas da tela Rotinas (spec 2026-10-06): Modelos e Hoje. O modelo aberto mora

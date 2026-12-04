@@ -256,13 +256,13 @@ describe('fixos travam tirar horário e excluir a grade', () => {
   it('tirar o horário com aluno fixo vigente recusa, com quantos e por onde sair', () => {
     expect(problemaDeHorarioTirado({ antes, depois: sem('h1'), fixos })).toEqual({
       field: 'horarios', horarioId: 'h1',
-      message: 'O horário de terça às 18:00 tem 2 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.',
+      message: 'O horário de terça às 18:00 tem 2 alunos fixos, que precisam sair antes, pela aba Frequência da ficha ou pela gaveta da aula.',
     });
   });
   it('um aluno fala no singular', () => {
     const f = [{ gradeId: 'g1', horarioId: 'h1', alunos: alunos('Ana') }];
     expect(problemaDeHorarioTirado({ antes, depois: sem('h1'), fixos: f }).message)
-      .toBe('O horário de terça às 18:00 tem 1 aluno fixo, que precisa sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+      .toBe('O horário de terça às 18:00 tem 1 aluno fixo, que precisa sair antes, pela aba Frequência da ficha ou pela gaveta da aula.');
   });
   it('o horário só com fixo retirado (com ate) sai, e o que continua na grade não conta', () => {
     expect(problemaDeHorarioTirado({ antes, depois: sem('h2'), fixos })).toBeNull();
@@ -276,10 +276,10 @@ describe('fixos travam tirar horário e excluir a grade', () => {
     const f = [fixos[0], { ...fixos[1], alunos: [...fixos[1].alunos, { leadId: 'l9', nome: 'Eva' }] }];
     expect(problemaDeExcluirComFixos({ grade: antes, fixos: f })).toEqual({
       field: null,
-      message: 'A grade tem 3 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.',
+      message: 'A grade tem 3 alunos fixos, que precisam sair antes, pela aba Frequência da ficha ou pela gaveta da aula.',
     });
     expect(problemaDeExcluirComFixos({ grade: antes, fixos: [fixos[0]].map((x) => ({ ...x, alunos: alunos('Ana') })) }).message)
-      .toBe('A grade tem 1 aluno fixo, que precisa sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+      .toBe('A grade tem 1 aluno fixo, que precisa sair antes, pela aba Frequência da ficha ou pela gaveta da aula.');
   });
   it('excluir a grade sem fixo vigente passa', () => {
     expect(problemaDeExcluirComFixos({ grade: antes, fixos: fixos.slice(1) })).toBeNull();

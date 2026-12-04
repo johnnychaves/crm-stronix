@@ -80,7 +80,7 @@ async function montar({ lead = ALUNO, tab = 'timeline', appUser = CONSULTOR } = 
   });
 }
 const faixa = () => document.querySelector('[data-slot="falta-banner"]');
-const abaPresencas = () => [...document.querySelectorAll('[role="tab"]')].find((t) => t.id.endsWith('-trigger-presencas'));
+const abaFrequencia = () => [...document.querySelectorAll('[role="tab"]')].find((t) => t.id.endsWith('-trigger-frequencia'));
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
 
 beforeEach(() => {
@@ -113,7 +113,7 @@ describe('a faixa "Sem vir"', () => {
     expect(faixa().textContent).toContain('Sem vir há 17 dias, desde 13/11.');
     expect(faixa().textContent).toContain('O contato está na Meta de Heloísa.');
     expect(faixa().className).toContain('amber');
-    expect(abaPresencas().textContent).toContain('sem vir há 17 dias');
+    expect(abaFrequencia().textContent).toContain('sem vir há 17 dias');
     // A aba fechada não lê os meses.
     expect(fs.lidos).toEqual([]);
   });
@@ -128,28 +128,28 @@ describe('a faixa "Sem vir"', () => {
   it('"Ver presenças" troca para a aba', async () => {
     await montar();
     await act(async () => { botao('Ver presenças').click(); });
-    expect(onTab).toHaveBeenCalledWith('presencas');
+    expect(onTab).toHaveBeenCalledWith('frequencia');
   });
 
   it('o aluno que voltou não tem faixa, mas tem a aba', async () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'voltou' };
     await montar();
     expect(faixa()).toBeNull();
-    expect(abaPresencas()).toBeTruthy();
+    expect(abaFrequencia()).toBeTruthy();
   });
 
   it('lead não tem faixa, nem aba, nem leitura', async () => {
-    await montar({ lead: LEAD, tab: 'presencas' });
+    await montar({ lead: LEAD, tab: 'frequencia' });
     expect(faixa()).toBeNull();
-    expect(abaPresencas()).toBeUndefined();
+    expect(abaFrequencia()).toBeUndefined();
     expect(fs.ouvidos).toEqual([]);
     expect(fs.lidos).toEqual([]);
   });
 
   it('sem o Stronix 2.0, nada é lido nem desenhado', async () => {
-    await montar({ appUser: { ...CONSULTOR, tenantModules: [] }, tab: 'presencas' });
+    await montar({ appUser: { ...CONSULTOR, tenantModules: [] }, tab: 'frequencia' });
     expect(faixa()).toBeNull();
-    expect(abaPresencas()).toBeUndefined();
+    expect(abaFrequencia()).toBeUndefined();
     expect(fs.ouvidos).toEqual([]);
     expect(fs.lidos).toEqual([]);
   });
@@ -172,7 +172,7 @@ describe('a pílula do risco no cabeçalho', () => {
     expect(p.getAttribute('aria-label')).toContain(RISCO_ALTO.motivo);
     expect(p.querySelectorAll('[aria-hidden="true"] i')).toHaveLength(6);
     await act(async () => { p.click(); });
-    expect(onTab).toHaveBeenCalledWith('presencas');
+    expect(onTab).toHaveBeenCalledWith('frequencia');
   });
 
   it('no aluno novo diz "aluno novo"', async () => {
@@ -200,13 +200,13 @@ describe('a pílula do risco no cabeçalho', () => {
   });
 });
 
-describe('a aba Presenças', () => {
-  const painel = () => document.querySelector('section[aria-label="Presenças"]');
+describe('a aba Frequência: presenças', () => {
+  const painel = () => document.querySelector('section[aria-label="Frequência"]');
   const estadoCard = () => document.querySelector('[data-slot="presencas-estado"]');
   const seta = (rotulo) => document.querySelector(`button[aria-label="${rotulo}"]`);
 
   it('lê quatro meses pelo id e abre no mês de hoje, com a hora de chegada', async () => {
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(fs.lidos).toEqual(['2026-11', '2026-10', '2026-09', '2026-08'].map((m) => `${BASE}/stronix_presencas/l1_${m}`));
     expect(painel().querySelector('h3').textContent).toBe('Novembro de 2026');
     const dia13 = document.querySelector('[data-dia="2026-11-13"]');
@@ -218,7 +218,7 @@ describe('a aba Presenças', () => {
   });
 
   it('o faltoso vê "Sem vir há N dias" e os três fatos', async () => {
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(estadoCard().textContent).toContain('Sem vir há 17 dias');
     expect(painel().textContent).toContain('Última presença13/11');
     expect(painel().textContent).toContain('Nos últimos 30 dias2 vezes');
@@ -227,28 +227,28 @@ describe('a aba Presenças', () => {
 
   it('com risco mostra o nível, o motivo, desde quando e os três números', async () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
-    await montar({ tab: 'presencas', lead: { ...ALUNO, risco: RISCO_ALTO } });
+    await montar({ tab: 'frequencia', lead: { ...ALUNO, risco: RISCO_ALTO } });
     expect(estadoCard().textContent).toContain('Risco alto de abandono');
     expect(estadoCard().textContent).toContain(`${RISCO_ALTO.motivo} Em risco desde 28/11.`);
     expect(estadoCard().textContent).toContain('Queda66%');
     expect(estadoCard().textContent).toContain('Medido hoje de manhã');
-    expect(abaPresencas().textContent).toContain('risco alto de abandono');
+    expect(abaFrequencia().textContent).toContain('risco alto de abandono');
   });
 
   it('o horário que costuma vir aparece com 4 presenças com hora, e fica oculto com menos', async () => {
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(painel().textContent).not.toContain('Horário que costuma vir');
     await act(async () => { root.unmount(); });
     document.body.innerHTML = '';
     fs.docs[`${BASE}/stronix_presencas/l1_2026-11`].dias['2026-11-09'] = { hora: '07:20', origens: ['catraca'], modalidades: [] };
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(painel().textContent).toContain('Horário que costuma vir');
     expect(painel().textContent).toContain('De manhã, por volta das 07:05');
   });
 
   it('sem risco e sem falta é "Em dia", sem listrado', async () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(estadoCard().textContent).toContain('Em dia');
     expect(document.querySelector('[data-dia="2026-11-20"]').className).not.toContain('repeating-linear-gradient');
   });
@@ -258,7 +258,7 @@ describe('a aba Presenças', () => {
   const tecla = async (el, key) => { await act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); }); };
 
   it('o clique num dia com presença abre o balão colado ao dia, e Esc fecha devolvendo o foco', async () => {
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(dia('2026-11-11').getAttribute('aria-haspopup')).toBe('dialog');
     await act(async () => { dia('2026-11-11').click(); });
     expect(balao().getAttribute('aria-label')).toBe('Quarta, 11/11');
@@ -283,7 +283,7 @@ describe('a aba Presenças', () => {
       { id: 'i1', type: 'absence_contact', actorId: 'u2', consultantName: 'Ana', text: 'Contato de falta (14 dias), WhatsApp: vai voltar.', createdAt: new Date('2026-11-27T17:20:00Z') },
       { id: 'i2', type: 'daily_goal_done', text: '✅ Meta Diária', createdAt: new Date('2026-11-27T17:21:00Z') },
     ];
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(dia('2026-11-27').getAttribute('aria-label')).toContain('1 registro da equipe');
     await act(async () => { dia('2026-11-27').click(); });
     const b = balao();
@@ -298,14 +298,14 @@ describe('a aba Presenças', () => {
 
   it('dia sem presença, fora do listrado e sem registro, não abre nada', async () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     expect(dia('2026-11-20').hasAttribute('aria-haspopup')).toBe(false);
     await act(async () => { dia('2026-11-20').click(); });
     expect(balao()).toBeNull();
   });
 
   it('as setas andam dentro do mês, com um dia só no Tab', async () => {
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     const mes = document.querySelector('[data-mes="2026-11"]');
     const noTab = [...mes.querySelectorAll('button[data-dia]')].filter((b) => b.tabIndex === 0);
     expect(noTab.map((b) => b.dataset.dia)).toEqual(['2026-11-30']);
@@ -315,7 +315,7 @@ describe('a aba Presenças', () => {
   });
 
   it('a seta volta até o mês mais antigo com presença, lendo os meses sob demanda', async () => {
-    await montar({ tab: 'presencas' });
+    await montar({ tab: 'frequencia' });
     const titulo = () => painel().querySelector('h3').textContent;
     expect(seta('Próximo mês').getAttribute('aria-disabled')).toBe('true');
     await act(async () => { seta('Mês anterior').click(); });
@@ -336,7 +336,7 @@ describe('a aba Presenças', () => {
       [`${BASE}/stronix_faltosos/l1`]: { status: 'ok', professorId: 'p1' },
       [`${BASE}/stronix_presencas/l1_2026-03`]: { leadId: 'l1', mes: '2026-03', dias: { '2026-03-10': { hora: '19:15', origens: ['catraca'], modalidades: [] } } },
     };
-    await montar({ tab: 'presencas', lead: { ...ALUNO, presenca: { ultimoDia: '2026-03-10', dias: [] } } });
+    await montar({ tab: 'frequencia', lead: { ...ALUNO, presenca: { ultimoDia: '2026-03-10', dias: [] } } });
     const titulo = () => painel().querySelector('h3').textContent;
     // Nenhum mês lido tem presença, mas a última conhecida é de março: a seta continua ligada.
     expect(seta('Mês anterior').getAttribute('aria-disabled')).toBe('false');

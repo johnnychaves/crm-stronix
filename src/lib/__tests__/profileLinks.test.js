@@ -113,19 +113,22 @@ const abaAtiva = (html) => abasDaFicha(html).find((t) => t.ativa)?.aba ?? null;
 // cada chave da tabela e a aba que acende tem que ser aquela. Aba nova na ficha
 // sem entrada na tabela, ou o contrário, cai aqui.
 describe('abas da ficha no endereço', () => {
+  // Endereços antigos que abrem outra aba (a Frequência), sem botão próprio.
+  const LEGADAS = ['presencas', 'aulas'];
   const CLIENTE = { ...LEAD, lifecycleStage: 'cliente' };
 
   it('cada aba da tabela de endereços acende a aba de mesmo nome', () => {
     for (const aba of Object.keys(FICHA_TABS)) {
-      // Indicações, Presenças e Aulas só existem na ficha de cliente, e Aulas
-      // só com contrato que tem regra de agenda.
-      expect(abaAtiva(ficha(['referrals', 'presencas', 'aulas'].includes(aba) ? CLIENTE : LEAD, aba, COM_AGENDA)), aba).toBe(aba);
+      // Indicações e Frequência só existem na ficha de cliente. Os endereços
+      // antigos de Presenças e Aulas acendem a Frequência.
+      const esperada = LEGADAS.includes(aba) ? 'frequencia' : aba;
+      expect(abaAtiva(ficha(['referrals', 'frequencia', ...LEGADAS].includes(aba) ? CLIENTE : LEAD, aba, COM_AGENDA)), aba).toBe(esperada);
     }
   });
 
   it('toda aba desenhada na ficha é uma aba da tabela de endereços', () => {
     const desenhadas = abasDaFicha(ficha(CLIENTE, 'timeline', COM_AGENDA)).map((t) => t.aba);
-    expect(desenhadas.length).toBe(Object.keys(FICHA_TABS).length);
+    expect(desenhadas.length).toBe(Object.keys(FICHA_TABS).length - LEGADAS.length);
     for (const aba of desenhadas) {
       expect(Object.prototype.hasOwnProperty.call(FICHA_TABS, aba), aba).toBe(true);
     }

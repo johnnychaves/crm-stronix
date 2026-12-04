@@ -27,7 +27,7 @@ export async function aulasDoAluno({ db, leadId }) {
 }
 
 // As aulas gravadas da semana que começa na `segunda` (a mesma consulta do
-// useAulasDaSemana, uma vez só). A aba Aulas da ficha usa no Cancelar com fila,
+// useAulasDaSemana, uma vez só). A aba Frequência da ficha usa no Cancelar com fila,
 // para saber quem da fila cabe na semana.
 export async function aulasGravadasDaSemana({ db, segunda }) {
   const snap = await getDocs(query(collection(db, 'artifacts', appId, 'public', 'data', AGENDA_AULAS_PATH), where('dia', '>=', segunda), where('dia', '<=', somarDias(segunda, 6))));

@@ -175,7 +175,7 @@ export function problemaDeVagasComFixos({ grade, fixos } = {}) {
 const fixosNoHorario = (fixos, gradeId, horarioId) => lista(
   lista(fixos).find((f) => f.gradeId === gradeId && f.horarioId === horarioId)?.alunos,
 ).filter((a) => !a?.ate).length;
-const SAIR_ANTES = 'pela aba Aulas da ficha ou pela gaveta da aula.';
+const SAIR_ANTES = 'pela aba Frequência da ficha ou pela gaveta da aula.';
 const quantosFixos = (n) => (n === 1 ? '1 aluno fixo, que precisa sair antes' : `${n} alunos fixos, que precisam sair antes`);
 
 // O horário que saiu da grade (de `antes` para `depois`) com aluno fixo, ou null.
