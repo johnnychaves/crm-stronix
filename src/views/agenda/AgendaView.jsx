@@ -230,7 +230,7 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
   const acaoDoDia = podeCancelar ? (diaSemana) => {
     const doDia = doFiltro.filter((a) => a.diaSemana === diaSemana && a.status === 'aberta' && aulaFutura(a.dia, a.inicio, agora));
     if (!doDia.length) return null;
-    return <CancelarDia key={dias[diaSemana - 1]} db={db} appUser={appUser} grades={grades} aulas={doDia} dia={dias[diaSemana - 1]} diaSemana={diaSemana} />;
+    return <CancelarDia db={db} appUser={appUser} grades={grades} aulas={doDia} dia={dias[diaSemana - 1]} diaSemana={diaSemana} />;
   } : null;
 
   const aberta = f.aula ? porChave.get(f.aula) ?? null : null;
