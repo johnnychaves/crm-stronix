@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], falha: false }));
+const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], falha: false, falhaGetDocs: false }));
 const grava = vi.hoisted(() => ({
   marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn(),
   entrarNaFila: vi.fn(), sairDaFila: vi.fn(), cancelarAulasDaAcademia: vi.fn(),
@@ -24,6 +24,7 @@ vi.mock('firebase/firestore', async (original) => {
     query: (col) => col,
     where: () => null,
     getDocs: async (ref) => {
+      if (fs.falhaGetDocs) throw new Error('rede');
       const lista = ref.caminho.endsWith('stronix_leads') ? fs.leads : fs.aulas;
       return { docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) };
     },
@@ -91,6 +92,7 @@ beforeEach(() => {
   fs.fixos = [{ id: 'g1_h1', gradeId: 'g1', horarioId: 'h1', alunos: [{ leadId: 'l1', nome: 'Ana Souza', desde: '2026-12-01' }] }];
   fs.leads = [];
   fs.falha = false;
+  fs.falhaGetDocs = false;
   Object.values(grava).forEach((f) => { f.mockReset(); f.mockResolvedValue(undefined); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -723,8 +725,19 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
       grava.cancelarReserva.mockResolvedValue({ subiu: { leadId: 'l2', nome: 'Bia Lima', origem: 'reposicao' } });
       const arg = await cancelarDuda([credito('2026-12-01', 'l2', 'Bia Lima')]);
       expect(arg.leadId).toBe('l4');
-      expect(arg.promover).toEqual([{ leadId: 'l2', contractId: 'c-l2', origem: 'reposicao', creditoUsado: 'aluno' }]);
+      expect(arg.promover).toEqual([
+        { leadId: 'l2', contractId: 'c-l2', origem: 'reposicao', creditoUsado: 'aluno' },
+        { leadId: 'l3', contractId: 'c-l3', origem: 'checkin', creditoUsado: null },
+      ]);
       expect(status()).toBe('Aula de Duda cancelada. Bia saiu da fila e entrou na aula como reposição.');
+    });
+
+    it('com a leitura do saldo da Bia falhando, ninguém sobe e a tela avisa', async () => {
+      grava.cancelarReserva.mockResolvedValue({ subiu: null });
+      fs.falhaGetDocs = true;
+      const arg = await cancelarDuda();
+      expect(arg.promover).toEqual([]);
+      expect(status()).toBe('Aula de Duda cancelada. Não deu para conferir a fila. A vaga ficou aberta.');
     });
 
     it('com a Bia sem crédito, o Caio sobe como aula comum', async () => {

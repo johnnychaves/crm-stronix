@@ -159,10 +159,11 @@ export function marcarAluno({
   });
 }
 
-// `promover` ([{ leadId, contractId, origem, creditoUsado }], do quemSobe) é o
-// primeiro da fila que cabe, conferido pela tela antes da transação (a
-// transação do navegador não faz consulta). Aqui não se refaz a conta do limite
-// nem do saldo (limite conhecido). Devolve { subiu: { leadId, nome, origem } | null }.
+// `promover` ([{ leadId, contractId, origem, creditoUsado }], o `promover` do
+// quemSobe) é quem da fila cabe, na ordem da fila, conferido pela tela antes da
+// transação (a transação do navegador não faz consulta). Sobe o primeiro dessa
+// lista que ainda está na fila. Aqui não se refaz a conta do limite nem do saldo
+// (limite conhecido). Devolve { subiu: { leadId, nome, origem } | null }.
 export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, agora, promover = [], fora = {} }) {
   return runTransaction(db, async (tx) => {
     const instante = instanteDe(agora);

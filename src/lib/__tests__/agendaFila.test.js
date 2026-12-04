@@ -121,15 +121,19 @@ describe('filaComSituacao', () => {
 });
 
 describe('quemSobe', () => {
-  const sobe = (fila, extra = {}) => quemSobe({
+  const sobe = async (fila, extra = {}) => (await quemSobeTudo(fila, extra)).promover;
+  const quemSobeTudo = (fila, extra = {}) => quemSobe({
     aula: aula({ fila: fila.map((leadId) => ({ leadId })) }),
     contratos: [contrato('bia'), contrato('caio')], planos,
     aulas: [...usadas('bia', 3), ...usadas('caio', 1)], modalities: MODS, sai: 'x1', ...extra,
   });
 
-  it('a Bia no limite com crédito da academia sobe como reposição, com uma leitura', async () => {
+  it('a Bia no limite com crédito da academia sobe como reposição, com uma leitura, e o Caio vem atrás sem leitura', async () => {
     const lerSaldo = vi.fn(async () => comCredito('academia'));
-    expect(await sobe(['bia', 'caio'], { lerSaldo })).toEqual([{ leadId: 'bia', contractId: 'c-bia', origem: 'reposicao', creditoUsado: 'academia' }]);
+    expect(await sobe(['bia', 'caio'], { lerSaldo })).toEqual([
+      { leadId: 'bia', contractId: 'c-bia', origem: 'reposicao', creditoUsado: 'academia' },
+      { leadId: 'caio', contractId: 'c-caio', origem: 'checkin', creditoUsado: null },
+    ]);
     expect(lerSaldo).toHaveBeenCalledTimes(1);
     expect(lerSaldo).toHaveBeenCalledWith('bia');
   });
@@ -139,15 +143,25 @@ describe('quemSobe', () => {
     expect(await sobe(['bia', 'caio'], { lerSaldo })).toEqual([{ leadId: 'caio', contractId: 'c-caio', origem: 'checkin', creditoUsado: null }]);
   });
 
-  it('o Caio primeiro sobe sem ler saldo', async () => {
+  it('o Caio primeiro sobe sem ler saldo, e a Bia no limite atrás dele não é lida', async () => {
     const lerSaldo = vi.fn(async () => comCredito());
     expect(await sobe(['caio', 'bia'], { lerSaldo })).toEqual([{ leadId: 'caio', contractId: 'c-caio', origem: 'checkin', creditoUsado: null }]);
     expect(lerSaldo).not.toHaveBeenCalled();
   });
 
-  it('a leitura que falha conta como sem crédito', async () => {
+  it('quem cabe abaixo do limite vem na lista, na ordem da fila, para a transação achar o próximo', async () => {
+    const r = await quemSobeTudo(['caio', 'dani', 'edu'], {
+      contratos: [contrato('caio'), contrato('edu')], aulas: usadas('caio', 1),
+    });
+    expect(r).toEqual({ falhou: false, promover: [
+      { leadId: 'caio', contractId: 'c-caio', origem: 'checkin', creditoUsado: null },
+      { leadId: 'edu', contractId: 'c-edu', origem: 'checkin', creditoUsado: null },
+    ] });
+  });
+
+  it('a leitura que falha não promove ninguém dali para trás e avisa', async () => {
     const lerSaldo = vi.fn(async () => { throw new Error('rede'); });
-    expect((await sobe(['bia', 'caio'], { lerSaldo }))[0].leadId).toBe('caio');
+    expect(await quemSobeTudo(['bia', 'caio'], { lerSaldo })).toEqual({ promover: [], falhou: true });
   });
 
   it('não devolve quem está cancelando nem quem está sem contrato; ninguém cabe é []', async () => {

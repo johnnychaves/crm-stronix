@@ -18,7 +18,7 @@ import {
   avisoDePrazo, contratoDoDia, contratosDaAgenda, fixosDoAluno, foraDaAgenda, PERMITE_POR_FIXO, proximasAulasDoAluno, proximoDiaDoHorario,
   situacaoParaFixo, usoNaSemana, vagasDeFixo,
 } from '../../lib/agenda/aluno.js';
-import { filaAberta, quemSobe } from '../../lib/agenda/fila.js';
+import { FILA_FALHOU, filaAberta, quemSobe } from '../../lib/agenda/fila.js';
 import { contaNaSemana, saldoDeReposicao, textoDoCredito, textoDoSaldo } from '../../lib/agenda/reposicao.js';
 import { CONTRACT_STATUS } from '../../lib/contracts.js';
 import { cancelarReserva, porFixo, tirarFixo } from '../../lib/agenda/agendaWrites.js';
@@ -227,6 +227,7 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
     const instante = new Date();
     const { noPrazo } = avisoDePrazo({ aula, agora: instante, acao: 'cancelar' });
     let subiu = null;
+    let filaFalhou = false;
     gravar(
       async () => {
         // Com fila, quem sobe sai da mesma conta da gaveta, sobre as aulas da
@@ -234,16 +235,17 @@ export function AulasTab({ db, appUser, lead, contratos, planos, modalities = []
         let promover = [];
         if (aula.fila.length > 0 && filaAberta({ aula, agora: instante })) {
           const daSemana = aulasDaSemana({ grades, fixos, docs: await aulasGravadasDaSemana({ db, segunda: segundaDe(aula.dia) }), segunda: segundaDe(aula.dia), agora: instante, foraDe });
-          promover = await quemSobe({
+          ({ promover, falhou: filaFalhou } = await quemSobe({
             aula, contratos, planos, aulas: daSemana, modalities, sai: leadId,
             lerSaldo: async (id) => saldoDeReposicao({ leadId: id, modalidadeId: aula.modalidadeId, dia: aula.dia, contratos, planos, docs: await aulasDoAluno({ db, leadId: id }), grades, fixos }),
-          });
+          }));
         }
         subiu = (await cancelarReserva({ db, appUser, aula, grade: gradeDe(aula.gradeId), leadId, noPrazo, agora: instante, promover, fora: foraDaAula(aula) }))?.subiu ?? null;
       },
       () => {
         setCancelando(null);
-        const daFila = subiu ? ` ${String(subiu.nome || 'Um aluno').trim().split(/\s+/)[0]} saiu da fila e entrou na aula.` : '';
+        const daFila = subiu ? ` ${String(subiu.nome || 'Um aluno').trim().split(/\s+/)[0]} saiu da fila e entrou na aula.`
+          : filaFalhou ? ` ${FILA_FALHOU}` : '';
         setMsg({ texto: `Aula de ${quando(p.dia, p.inicio)} cancelada.${daFila}` });
         focar('[data-foco="proximas"]');
       },

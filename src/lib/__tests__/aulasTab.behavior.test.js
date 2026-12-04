@@ -12,7 +12,7 @@ import { hrefFor } from '../routes.js';
 import { chaveDaAula } from '../agenda/semana.js';
 
 const fs = vi.hoisted(() => ({ grades: [], fixos: [], aulas: [], ativos: [] }));
-const escritas = vi.hoisted(() => ({ porFixo: vi.fn(), tirarFixo: vi.fn(), cancelarReserva: vi.fn(), gravadas: vi.fn() }));
+const escritas = vi.hoisted(() => ({ porFixo: vi.fn(), tirarFixo: vi.fn(), cancelarReserva: vi.fn(), gravadas: vi.fn(), doAluno: vi.fn() }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -39,7 +39,7 @@ vi.mock('../../hooks/useAulasDoAluno.js', () => ({ useAulasDoAluno: () => ({ aul
 vi.mock('../agenda/agendaWrites.js', () => ({
   porFixo: escritas.porFixo, tirarFixo: escritas.tirarFixo, cancelarReserva: escritas.cancelarReserva,
 }));
-vi.mock('../agenda/aulasGravadas.js', () => ({ aulasGravadasDoHorario: escritas.gravadas, aulasDoAluno: async () => [], aulasGravadasDaSemana: async () => fs.aulas }));
+vi.mock('../agenda/aulasGravadas.js', () => ({ aulasGravadasDoHorario: escritas.gravadas, aulasDoAluno: (...a) => escritas.doAluno(...a), aulasGravadasDaSemana: async () => fs.aulas }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
 
@@ -126,6 +126,7 @@ beforeEach(() => {
   fs.ativos = [];
   Object.values(escritas).forEach((f) => { f.mockReset(); f.mockResolvedValue(undefined); });
   escritas.gravadas.mockResolvedValue(['ja-gravada']);
+  escritas.doAluno.mockResolvedValue([]);
 });
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
@@ -418,6 +419,22 @@ describe('a aba Aulas', () => {
     expect(arg.promover).toEqual([{ leadId: 'f1', contractId: 'c-f1', origem: 'checkin', creditoUsado: null }]);
     expect(arg.fora).toEqual({});
     expect(status()).toContain('Fabi saiu da fila e entrou na aula.');
+  });
+
+  it('cancelar com a leitura do saldo da fila falhando não promove ninguém e avisa', async () => {
+    const fila = [{ leadId: 'f1', nome: 'Fabi Rios', entrouEm: '2026-12-01T12:00:00Z' }];
+    // A Fabi tem 1 aula por semana e já fez a de segunda: está no limite e precisa do saldo.
+    fs.aulas = [{ ...fs.aulas[0], reservas: [...fs.aulas[0].reservas, { leadId: 'f1', origem: 'checkin', status: 'presente' }] },
+      { ...fs.aulas[1], vagas: 1, fila }, fs.aulas[2]];
+    escritas.doAluno.mockRejectedValue(new Error('rede'));
+    escritas.cancelarReserva.mockResolvedValue({ subiu: null });
+    const fabi = { ...CONTRATO, id: 'c-f1', leadId: 'f1', agendaRegra: { pilates: { aulasSemana: 1, reposicoes: { quantidade: 1, periodo: 'mes' } } } };
+    await montar({ config: { ...CONFIG, contratos: [CONTRATO, fabi] } });
+    await clicar(document.querySelector(`[data-cancelar="${QUI}"]`));
+    await clicar(botao('Cancelar a aula'));
+    expect(escritas.doAluno).toHaveBeenCalled();
+    expect(escritas.cancelarReserva.mock.calls[0][0].promover).toEqual([]);
+    expect(status()).toContain('Não deu para conferir a fila. A vaga ficou aberta.');
   });
 
   it('o professor vê tudo, sem botões de gravar', async () => {

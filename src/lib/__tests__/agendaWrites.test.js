@@ -514,6 +514,16 @@ describe('PR 3: reposição, fila, exceção e cancelamento', () => {
       expect(d.fila.map((e) => e.leadId)).toEqual(['caio']);
     });
 
+    it('a Bia saiu da fila no meio: sobe o Caio, o seguinte da lista do quemSobe', async () => {
+      comAula([reservaMarcada('ana'), reservaMarcada('dan')], { fila: [naFila('caio')] });
+      const r = await cancelarAna([
+        { leadId: 'bia', contractId: 'kb', origem: 'reposicao', creditoUsado: 'aluno' },
+        { leadId: 'caio', contractId: 'kc', origem: 'checkin', creditoUsado: null },
+      ]);
+      expect(r).toEqual({ subiu: { leadId: 'caio', nome: 'caio', origem: 'checkin' } });
+      expect(lida().fila).toEqual([]);
+    });
+
     it('com a fila fechada (20 min antes, fecha 30 min antes) ninguém sobe', async () => {
       cheia();
       await cancelarAna([{ leadId: 'bia', contractId: 'kb', origem: 'checkin', creditoUsado: null }], new Date('2026-12-10T20:40:00Z'));

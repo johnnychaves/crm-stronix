@@ -64,22 +64,28 @@ export function filaComSituacao({ aula, contratos, planos, aulas, modalities } =
   });
 }
 
-// O primeiro da fila que cabe, sem quem está cancelando (`sai`): [] ou
-// [{ leadId, contractId, origem, creditoUsado }]. Quem está no limite custa um
-// `await lerSaldo(leadId)`, e a leitura que falha conta como sem crédito: é
-// melhor pular do que gastar crédito que não existe.
+export const FILA_FALHOU = 'Não deu para conferir a fila. A vaga ficou aberta.';
+
+// Quem da fila cabe, sem quem está cancelando (`sai`), na ordem da fila:
+// { promover: [{ leadId, contractId, origem, creditoUsado }], falhou }. Quem está
+// no limite custa um `await lerSaldo(leadId)`, só até o primeiro que cabe; depois
+// dele entram só os que cabem abaixo do limite, sem leitura, para a transação
+// achar o próximo se o primeiro sair da fila no meio. A leitura que falha para a
+// conta sem promover ninguém (`falhou: true`): pular por erro de rede passaria
+// alguém na frente.
 export async function quemSobe({ aula, contratos, planos, aulas, modalities, sai, lerSaldo } = {}) {
+  const promover = [];
   for (const entrada of lista(aula?.fila)) {
     const leadId = entrada?.leadId;
     if (!leadId || leadId === sai) continue;
     const args = { aula, aluno: { leadId }, contratos, planos, aulas, modalities };
     let c = cabeNaAula(args);
-    if (!c.pode && c.motivo === 'limite') {
-      let saldo = null;
-      try { saldo = (await lerSaldo?.(leadId)) ?? null; } catch { saldo = null; }
+    if (!c.pode && c.motivo === 'limite' && promover.length === 0) {
+      let saldo;
+      try { saldo = (await lerSaldo?.(leadId)) ?? null; } catch { return { promover: [], falhou: true }; }
       c = cabeNaAula({ ...args, saldo });
     }
-    if (c.pode) return [{ leadId, contractId: c.contrato?.id ?? null, origem: c.origem, creditoUsado: c.creditoUsado ?? null }];
+    if (c.pode) promover.push({ leadId, contractId: c.contrato?.id ?? null, origem: c.origem, creditoUsado: c.creditoUsado ?? null });
   }
-  return [];
+  return { promover, falhou: false };
 }

@@ -18,7 +18,7 @@ import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
 import { aulaFutura, fixosVigentes, horarioDaAula, instanteDaAula } from '../../lib/agenda/semana.js';
 import { avisoDePrazo, proximoDiaDoHorario, situacaoParaFixo, situacaoParaMarcar } from '../../lib/agenda/aluno.js';
-import { filaAberta, filaComSituacao, filaFechaEm, quemSobe, situacaoParaFila } from '../../lib/agenda/fila.js';
+import { FILA_FALHOU, filaAberta, filaComSituacao, filaFechaEm, quemSobe, situacaoParaFila } from '../../lib/agenda/fila.js';
 import { saldoDeReposicao, textoAntesDepois, textoDoSaldo } from '../../lib/agenda/reposicao.js';
 import {
   cancelarAulasDaAcademia, cancelarReserva, entrarNaFila, marcarAluno, porFixo, sairDaFila,
@@ -313,18 +313,20 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     const { noPrazo } = avisoDePrazo({ aula, agora: instante, acao: 'cancelar' });
     const comFila = fila.length > 0 && filaAberta({ aula, agora: instante });
     gravar(async () => {
-      let promover = [];
+      let conta = { promover: [], falhou: false };
       if (comFila) {
         setMsg({ texto: 'Conferindo a fila…' });
-        promover = await quemSobe({
+        conta = await quemSobe({
           aula, contratos, planos, aulas, modalities, sai: r.leadId,
           lerSaldo: async (leadId) => saldoDo(leadId, await aulasDoAluno({ db, leadId })),
         });
       }
-      return cancelarReserva({ db, appUser, aula, grade, leadId: r.leadId, noPrazo, agora: instante, promover, fora });
+      const res = await cancelarReserva({ db, appUser, aula, grade, leadId: r.leadId, noPrazo, agora: instante, promover: conta.promover, fora });
+      return { ...res, filaFalhou: conta.falhou };
     }, (res) => {
       const subiu = res?.subiu;
-      const daFila = subiu ? ` ${primeiroNome(subiu.nome)} saiu da fila e entrou na aula${subiu.origem === 'reposicao' ? ' como reposição' : ''}.` : '';
+      const daFila = subiu ? ` ${primeiroNome(subiu.nome)} saiu da fila e entrou na aula${subiu.origem === 'reposicao' ? ' como reposição' : ''}.`
+        : res?.filaFalhou ? ` ${FILA_FALHOU}` : '';
       setConfirmando(null);
       setMsg({ texto: `Aula de ${primeiroNome(r.nome)} cancelada.${daFila}` });
       focarTitulo();
