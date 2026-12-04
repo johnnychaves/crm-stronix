@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   PRAZOS_PADRAO, NOME_MAX, rascunhoDaGrade, gerarHorarios, ordenarHorarios, problemaDaGrade,
   gradeDoRascunho, resumoDaGrade, gradesPorModalidade, problemaDeVagasComFixos,
+  problemaDeHorarioTirado, problemaDeExcluirComFixos,
 } from '../agenda/grades.js';
 
 const modalities = [{ id: 'm1', name: 'Pilates' }, { id: 'm2', name: 'Funcional' }, { id: 'm3', name: 'Musculação' }];
@@ -239,5 +240,49 @@ describe('problemaDeVagasComFixos', () => {
     expect(problemaDeVagasComFixos({ grade: grade(1), fixos: [] })).toBeNull();
     expect(problemaDeVagasComFixos({ grade: grade(1), fixos: [{ gradeId: 'g2', horarioId: 'h1', alunos: alunos('A', 'B') }] })).toBeNull();
     expect(problemaDeVagasComFixos({ grade: { ...grade(1), id: null }, fixos: fixos('A', 'B') })).toBeNull();
+  });
+});
+
+describe('fixos travam tirar horário e excluir a grade', () => {
+  const alunos = (...nomes) => nomes.map((nome, i) => ({ leadId: `l${i}`, nome, desde: '2026-12-01' }));
+  const antes = { id: 'g1', horarios: [h({ id: 'h1', diaSemana: 2, inicio: '18:00' }), h({ id: 'h2', diaSemana: 4, inicio: '07:00' })] };
+  const fixos = [
+    { gradeId: 'g1', horarioId: 'h1', alunos: alunos('Ana', 'Bruno') },
+    { gradeId: 'g1', horarioId: 'h2', alunos: [{ ...alunos('Carla')[0], ate: '2026-12-02' }] },
+    { gradeId: 'g2', horarioId: 'h9', alunos: alunos('Davi') },
+  ];
+  const sem = (id) => ({ ...antes, horarios: antes.horarios.filter((x) => x.id !== id) });
+
+  it('tirar o horário com aluno fixo vigente recusa, com quantos e por onde sair', () => {
+    expect(problemaDeHorarioTirado({ antes, depois: sem('h1'), fixos })).toEqual({
+      field: 'horarios', horarioId: 'h1',
+      message: 'O horário de terça às 18:00 tem 2 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.',
+    });
+  });
+  it('um aluno fala no singular', () => {
+    const f = [{ gradeId: 'g1', horarioId: 'h1', alunos: alunos('Ana') }];
+    expect(problemaDeHorarioTirado({ antes, depois: sem('h1'), fixos: f }).message)
+      .toBe('O horário de terça às 18:00 tem 1 aluno fixo, que precisa sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+  });
+  it('o horário só com fixo retirado (com ate) sai, e o que continua na grade não conta', () => {
+    expect(problemaDeHorarioTirado({ antes, depois: sem('h2'), fixos })).toBeNull();
+    expect(problemaDeHorarioTirado({ antes, depois: antes, fixos })).toBeNull();
+  });
+  it('grade nova ou sem fixos passa', () => {
+    expect(problemaDeHorarioTirado({ antes: { ...antes, id: null }, depois: sem('h1'), fixos })).toBeNull();
+    expect(problemaDeHorarioTirado({ antes, depois: sem('h1'), fixos: [] })).toBeNull();
+  });
+  it('excluir a grade com aluno fixo vigente recusa, somando os horários', () => {
+    const f = [fixos[0], { ...fixos[1], alunos: [...fixos[1].alunos, { leadId: 'l9', nome: 'Eva' }] }];
+    expect(problemaDeExcluirComFixos({ grade: antes, fixos: f })).toEqual({
+      field: null,
+      message: 'A grade tem 3 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.',
+    });
+    expect(problemaDeExcluirComFixos({ grade: antes, fixos: [fixos[0]].map((x) => ({ ...x, alunos: alunos('Ana') })) }).message)
+      .toBe('A grade tem 1 aluno fixo, que precisa sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+  });
+  it('excluir a grade sem fixo vigente passa', () => {
+    expect(problemaDeExcluirComFixos({ grade: antes, fixos: fixos.slice(1) })).toBeNull();
+    expect(problemaDeExcluirComFixos({ grade: antes, fixos: [] })).toBeNull();
   });
 });

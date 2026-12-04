@@ -11,10 +11,14 @@ const H = 32; // altura de uma hora, em px
 const SEM_MODALIDADE = '';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 // As cores dos blocos da Agenda (com infoDaAula): o ocupacaoContraste.test.js
-// lê estas três linhas e confere 4,5:1 em cada modalidade, no claro e no escuro.
+// lê estas linhas e confere 4,5:1 em cada modalidade, no claro e no escuro.
 const AULA_LIVRE = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';
 const AULA_CHEIA = 'bg-[var(--mt)] text-white';
 const AULA_PASSOU = 'border border-[var(--mbg2)] bg-card text-muted-foreground';
+// A cancelada pela academia: listrada, com a hora riscada. No claro, o texto apagado
+// sobre a listra fica abaixo de 4,5:1 (3,95 no Funcional): o texto é o da página.
+const AULA_CANCELADA = 'border border-border bg-[repeating-linear-gradient(135deg,var(--mbg)_0_6px,transparent_6px_10px)] text-foreground dark:text-muted-foreground';
+const DIA_CANCELADO = 'bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_6px,transparent_6px_12px)]';
 // As da Grade de horários, conferidas no mesmo teste: menos de 8 vagas e 8 ou mais.
 const GRADE_POUCAS = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';
 // No claro, o fundo de 30% da cor deixa o texto da modalidade abaixo de 4,5:1 (3,98 no âmbar): o texto é o da página.
@@ -27,7 +31,9 @@ const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 // `infoDaAula(g, x, dia)` ({ texto, curto, estado, rotulo, fracao }, com estado livre,
 // cheia ou passou), `agora` ({ diaSemana, minutos }, a linha azul) e `chaveSel`
 // (o `id` do horário aberto). Sem elas, o quadro é o da Grade de horários.
-export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null }) {
+// `info.estado` pode ser também `cancelada`, e `info.fila` é o selo "+N" da lotada.
+// `acaoDoDia(diaSemana)` devolve o botão do cabeçalho do dia, ou null.
+export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null }) {
   const editada = editId ? grades.find((g) => g.id === editId) : null;
   const ids = new Set(modalities.map((m) => m.id));
   const faixaDe = (g) => (ids.has(g.modalidadeId) ? g.modalidadeId : SEM_MODALIDADE);
@@ -46,6 +52,12 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
   const linhaAgora = agora && agora.minutos >= de * 60 && agora.minutos <= ate * 60 ? ((agora.minutos - de * 60) / 60) * H : null;
   const ddmm = (dia) => (dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : '');
   const grade = { gridTemplateColumns: `52px ${colunas}` };
+  // O dia em que toda aula foi cancelada pela academia ganha a coluna listrada.
+  const diaCancelado = (dia) => {
+    if (!infoDaAula) return false;
+    const doDia = grades.flatMap((g) => (g.horarios || []).filter((x) => Number(x.diaSemana) === dia).map((x) => infoDaAula(g, x, dia)));
+    return doDia.length > 0 && doDia.every((i) => i?.estado === 'cancelada');
+  };
 
   return (
     <div>
@@ -56,12 +68,15 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
             {DIAS_DA_SEMANA.map((d) => {
               const v = vagasDoDia(d.id);
               const hoje = agora?.diaSemana === d.id;
+              const acao = acaoDoDia?.(d.id) ?? null;
+              const dataTexto = datas ? `${hoje ? 'Hoje · ' : ''}${ddmm(datas[d.id - 1])}${diaCancelado(d.id) ? ' · Cancelado' : ''}` : '';
               return (
-                <div key={d.id} className="px-1 text-center">
+                <div key={d.id} className={cn('relative px-1 text-center', acao && 'pr-7')}>
                   <b className={cn('block font-display text-[14px] font-bold', !vazio && !temAula(d.id) && 'font-semibold text-muted-foreground', hoje && 'text-brand-600 dark:text-brand-400')}>{d.curto}</b>
                   {datas
-                    ? <span title={hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])} className={cn('num block truncate text-[12px] text-muted-foreground', hoje && 'font-semibold text-brand-700 dark:text-brand-300')}>{hoje ? `Hoje · ${ddmm(datas[d.id - 1])}` : ddmm(datas[d.id - 1])}</span>
+                    ? <span title={dataTexto} className={cn('num block truncate text-[12px] text-muted-foreground', hoje && 'font-semibold text-brand-700 dark:text-brand-300')}>{dataTexto}</span>
                     : <span className="num text-[12px] text-muted-foreground">{v ? plural(v, 'vaga', 'vagas') : (vazio ? '' : '–')}</span>}
+                  {acao && <span className="absolute right-0 top-1/2 -translate-y-1/2">{acao}</span>}
                 </div>
               );
             })}
@@ -82,7 +97,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
               ))}
             </div>
             {DIAS_DA_SEMANA.map((d) => (
-              <div key={d.id} className={cn('relative flex gap-[3px] border-l border-border px-[3px]', agora?.diaSemana === d.id && 'bg-brand-500/[0.04]')}>
+              <div key={d.id} className={cn('relative flex gap-[3px] border-l border-border px-[3px]', agora?.diaSemana === d.id && 'bg-brand-500/[0.04]', diaCancelado(d.id) && DIA_CANCELADO)}>
                 {/* A linha fica atrás dos blocos (cada bloco tem um fundo opaco por baixo) e só a bolinha fica por cima. */}
                 {linhaAgora !== null && agora.diaSemana === d.id && (
                   <>
@@ -119,7 +134,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                               // Na Agenda, as cores dos blocos passam no ocupacaoContraste.test.js.
                               info && 'focus-visible:ring-offset-1 focus-visible:ring-offset-card',
                               info
-                                ? (info.estado === 'passou' ? AULA_PASSOU : info.estado === 'cheia' ? AULA_CHEIA : AULA_LIVRE)
+                                ? (info.estado === 'cancelada' ? AULA_CANCELADA : info.estado === 'passou' ? AULA_PASSOU : info.estado === 'cheia' ? AULA_CHEIA : AULA_LIVRE)
                                 : inativa
                                   ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
                                   : vagas >= 8 ? GRADE_MUITAS : GRADE_POUCAS,
@@ -131,9 +146,10 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                             {info ? (
                               // Estreito, só a ocupação; mais estreito, só "3/4". A hora já está no eixo.
                               <>
-                                <span className={cn('num hidden', info.texto === curto ? '@[70px]:inline' : '@[92px]:inline')}>{x.inicio}</span>
+                                <span className={cn('num hidden', info.texto === curto ? '@[70px]:inline' : '@[92px]:inline', info.estado === 'cancelada' && 'line-through')}>{x.inicio}</span>
                                 {info.texto !== curto && <i className="num hidden font-medium not-italic @[58px]:inline">{info.texto}</i>}
                                 <i className={cn('num font-medium not-italic', info.texto !== curto && '@[58px]:hidden')}>{curto}</i>
+                                {info.fila > 0 && <span aria-hidden="true" className="num ml-auto shrink-0 rounded bg-white/25 px-1 text-[10.5px] font-bold">{`+${info.fila}`}</span>}
                               </>
                             ) : (
                               <>
@@ -141,7 +157,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                                 <i className="num font-medium not-italic">{vagas}</i>
                               </>
                             )}
-                            {info && info.estado !== 'cheia' && info.fracao > 0 && (
+                            {info && info.estado !== 'cheia' && info.estado !== 'cancelada' && info.fracao > 0 && (
                               <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] rounded-tr bg-[var(--m)]" style={{ width: `${Math.min(1, info.fracao) * 100}%` }} />
                             )}
                           </button>,
@@ -185,7 +201,10 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
         <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
           <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
           <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
-            <i className={cn('h-3 w-[18px] rounded', AULA_CHEIA)} />Lotada
+            <i className={cn('h-3 w-[18px] rounded', AULA_CHEIA)} />Lotada, +N é a fila
+          </span>
+          <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
+            <i className={cn('h-3 w-[18px] rounded', AULA_CANCELADA)} />Cancelada pela academia
           </span>
           <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>
             <i className={cn('h-3 w-[18px] rounded', AULA_PASSOU)} />Já passou

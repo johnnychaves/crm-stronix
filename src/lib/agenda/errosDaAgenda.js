@@ -14,6 +14,12 @@ export const FRASES_DA_AGENDA = Object.freeze({
   AULA_FECHADA: 'Esta aula foi fechada e não aceita mais mudanças.',
   ACIMA_DAS_VAGAS: 'A aula tem mais alunos que vagas. Ajuste as vagas na Grade de horários.',
   DESDE_INVALIDO: 'A data de início do horário fixo não vale.',
+  JA_NA_FILA: 'Este aluno já está na fila.',
+  NAO_NA_FILA: 'Este aluno já não estava na fila.',
+  TEM_VAGA: 'Abriu uma vaga nesta aula. Marque o aluno direto.',
+  FILA_CHEIA: 'A fila desta aula está cheia.',
+  FILA_FECHADA: 'A fila desta aula já fechou.',
+  MOTIVO_VAZIO: 'Escreva o motivo.',
 });
 
 // true quando o erro é um dos esperados (sem console.error).

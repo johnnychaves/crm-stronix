@@ -4,10 +4,11 @@
 // Plano: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md (decisões 1, 2, 6, 7 e 8).
 // Só importa conta pura: contracts.js chega só a arquivos de src/lib, sem pacote.
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
-import { CONTRACT_STATUS, deriveContractStatus } from '../contracts.js';
+import { CONTRACT_STATUS, deriveContractStatus, neverTookEffect, pauseSuccessorStartOf } from '../contracts.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { ddmm, diaEmBrasilia, diasEntre, somarDias } from '../faltosos/dias.js';
 import { PRAZOS_PADRAO } from './grades.js';
+import { nomeDoPeriodo } from './periodo.js';
 import { agendaDoContrato } from './regra.js';
 import { aulasDaSemana, fixosVigentes, instanteDaAula, segundaDe } from './semana.js';
 
@@ -29,13 +30,37 @@ function regraDoContrato(c, planos, modalidadeId) {
 
 // Vale do dia do início ao dia do fim, inclusive, em Brasília, seja qual for a
 // hora gravada. Pelo instante da aula, o último dia do contrato dava vencido e o
-// contrato que começa à tarde não servia na aula da manhã do mesmo dia.
+// contrato que começa à tarde não servia na aula da manhã do mesmo dia. O
+// cancelado vale até o dia do cancelamento (o aviso prévio da recorrência é aula
+// de verdade), e o trancado até a véspera do trancamento. Sem a data, nenhum dos
+// dois vale. A renovação cancelada antes de começar nunca valeu (neverTookEffect).
 function valeNoDia(c, dia) {
-  if (!dia || c?.status === CONTRACT_STATUS.CANCELADO || c?.status === CONTRACT_STATUS.TRANCADO) return false;
+  if (!dia || neverTookEffect(c)) return false;
   const fim = diaEmBrasilia(c?.endsAt);
   const ini = diaEmBrasilia(c?.startsAt);
-  return Boolean(fim) && dia <= fim && (!ini || ini <= dia);
+  if (!fim || dia > fim || (ini && dia < ini)) return false;
+  if (c?.status === CONTRACT_STATUS.CANCELADO) {
+    const ate = diaEmBrasilia(c.cancelledAt);
+    return Boolean(ate) && dia <= ate;
+  }
+  if (c?.status === CONTRACT_STATUS.TRANCADO) {
+    const desde = diaEmBrasilia(c.pausedAt);
+    return Boolean(desde) && dia < desde;
+  }
+  return true;
 }
+
+// O trancamento não tem fim marcado: do dia do trancamento em diante, até
+// reativar ou até o início do sucessor (pauseSuccessorStartOf, a regra do
+// Operacional e da aba Contratos). O fim do contrato não conta, porque anda na
+// reativação. `doAluno` são os contratos do aluno.
+const trancadoNoDia = (c, dia, doAluno) => {
+  if (c?.status !== CONTRACT_STATUS.TRANCADO) return false;
+  const desde = diaEmBrasilia(c.pausedAt);
+  if (desde && desde > dia) return false;
+  const sucessor = diaEmBrasilia(pauseSuccessorStartOf(c, c.pausedAt, doAluno));
+  return !sucessor || sucessor > dia;
+};
 
 const venceuAntes = (c, dia) => {
   if (c?.status === CONTRACT_STATUS.CANCELADO || c?.status === CONTRACT_STATUS.TRANCADO) return false;
@@ -60,12 +85,15 @@ export function contratoDoDia({ contratos, planos, leadId, modalidadeId, instant
 
 // Por que o aluno não tem contrato para a modalidade no dia, ou o contrato.
 // O vencido que tinha a modalidade vem antes do "não tem": com o Flow valendo e
-// o Move vencido, a aula de funcional pede renovar o Move. O cancelado e o
-// trancado ficam na frase geral.
+// o Move vencido, a aula de funcional pede renovar o Move. O trancado no dia
+// vem antes do vencido; o cancelado fica na frase geral.
 function contratoOuMotivo({ contratos, planos, leadId, modalidadeId, dia, modalities }) {
   const achado = contratoDoDia({ contratos, planos, leadId, modalidadeId, dia });
   if (achado) return achado;
   const doAluno = lista(contratos).filter((c) => c?.leadId === leadId);
+  if (doAluno.some((c) => trancadoNoDia(c, dia, doAluno) && regraDoContrato(c, planos, modalidadeId))) {
+    return { motivo: 'trancado', texto: 'Contrato trancado' };
+  }
   const vencido = doAluno
     .filter((c) => venceuAntes(c, dia) && regraDoContrato(c, planos, modalidadeId))
     .sort((a, b) => fimMs(b) - fimMs(a))[0];
@@ -77,16 +105,50 @@ function contratoOuMotivo({ contratos, planos, leadId, modalidadeId, dia, modali
   return { motivo: 'sem-contrato', texto: `Sem contrato valendo em ${ddmm(dia)}` };
 }
 
+// A situação do aluno na modalidade no dia: 'vale', 'trancado' (um contrato
+// trancado no dia tem a modalidade) ou 'sem-contrato'.
+export function situacaoNoDia({ contratos, planos, leadId, modalidadeId, dia } = {}) {
+  if (contratoDoDia({ contratos, planos, leadId, modalidadeId, dia })) return 'vale';
+  const doAluno = lista(contratos).filter((c) => c?.leadId === leadId);
+  const trancado = doAluno.some((c) => trancadoNoDia(c, dia, doAluno) && regraDoContrato(c, planos, modalidadeId));
+  return trancado ? 'trancado' : 'sem-contrato';
+}
+
+// `foraDe(leadId, modalidadeId, dia)`: null para quem vale e 'trancado' ou
+// 'sem-contrato' para quem não ocupa vaga. Guarda cada resposta, porque a
+// semana pergunta a mesma coisa várias vezes.
+export function foraDaAgenda({ contratos, planos } = {}) {
+  const porLead = new Map();
+  for (const c of lista(contratos)) {
+    if (!c?.leadId) continue;
+    if (!porLead.has(c.leadId)) porLead.set(c.leadId, []);
+    porLead.get(c.leadId).push(c);
+  }
+  const memo = new Map();
+  return (leadId, modalidadeId, dia) => {
+    const k = `${leadId}|${modalidadeId}|${dia}`;
+    if (!memo.has(k)) {
+      const s = situacaoNoDia({ contratos: porLead.get(leadId) ?? [], planos, leadId, modalidadeId, dia });
+      memo.set(k, s === 'vale' ? null : s);
+    }
+    return memo.get(k);
+  };
+}
+
 // Quantas aulas da semana contam para o aluno na modalidade (decisão 8). A
-// cancelada fora do prazo conta; a aula cancelada pela academia, não.
+// cancelada fora do prazo conta; a aula cancelada pela academia, não. A reserva
+// com `fora` (trancado ou sem contrato no dia) também não.
 export function usoNaSemana({ aulas, leadId, modalidadeId } = {}) {
   return lista(aulas).filter((a) => {
     if (a?.modalidadeId !== modalidadeId || a.status === 'cancelada') return false;
-    return reservasDe(a, leadId).some((r) => CONTA.has(r.status) || (r.status === 'cancelada' && r.canceladaNoPrazo === false));
+    return reservasDe(a, leadId).some((r) => !r.fora && (CONTA.has(r.status) || (r.status === 'cancelada' && r.canceladaNoPrazo === false)));
   }).length;
 }
 
-export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, modalities } = {}) {
+// `saldo` é o saldoDeReposicao para a aula (reposicao.js), null sem contrato, ou
+// undefined enquanto a tela não leu as aulas do aluno: aí o limite não decide
+// entre reposição e exceção.
+export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, modalities, saldo } = {}) {
   const leadId = aluno?.leadId;
   const nao = (motivo, texto, extra = {}) => ({ pode: false, motivo, texto, contrato: null, uso: null, limite: null, ...extra });
   const r = reservaDe(aula, leadId);
@@ -102,12 +164,27 @@ export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, moda
   const uso = usoNaSemana({ aulas: daSemana, leadId, modalidadeId: aula.modalidadeId });
   const limite = c.regra.aulasSemana;
   const dados = { contrato: c.contrato, uso, limite };
-  if (uso >= limite) return nao('limite', `Já fez ${uso} de ${limite} nesta semana`, dados);
-  if (Number(aula.ocupadas) >= Number(aula.vagas)) return nao('lotada', 'Aula lotada', dados);
+  const lotada = Number(aula.ocupadas) >= Number(aula.vagas);
+  if (uso >= limite) {
+    const base = `Já fez ${uso} de ${limite} nesta semana`;
+    // A exceção nunca passa por cima da vaga (decisão 4).
+    const extra = { ...dados, saldo: saldo ?? null, podeExcecao: !lotada };
+    if (saldo === undefined) return nao('limite', base, extra);
+    if (lotada) return nao('lotada', 'Aula lotada', extra);
+    if (saldo?.proximo) {
+      return { pode: true, motivo: 'reposicao', origem: 'reposicao', creditoUsado: saldo.proximo, texto: 'Passa do limite da semana. Entra como reposição.', ...extra };
+    }
+    if (saldo?.motivo === 'reposicoes-usadas') {
+      const quais = saldo.quantidade === 1 ? 'a reposição' : `as ${saldo.quantidade} reposições`;
+      return nao('reposicoes-usadas', `${base} e usou ${quais} ${nomeDoPeriodo(saldo.periodo, saldo.dia)}.`, extra);
+    }
+    return nao('sem-credito', `${base} e não tem crédito de reposição.`, extra);
+  }
+  if (lotada) return nao('lotada', 'Aula lotada', dados);
   return { pode: true, motivo: null, texto: `${uso} de ${limite} nesta semana`, ...dados };
 }
 
-const prazoDe = (prazos, k) => (Number.isInteger(prazos?.[k]) && prazos[k] >= 0 ? prazos[k] : PRAZOS_PADRAO[k]);
+export const prazoDe = (prazos, k) => (Number.isInteger(prazos?.[k]) && prazos[k] >= 0 ? prazos[k] : PRAZOS_PADRAO[k]);
 
 // O prazo só avisa a equipe (decisão 1). O check-in abre à meia-noite de
 // Brasília do dia da aula menos N dias: "abre 3 dias antes" de uma aula na
@@ -155,7 +232,10 @@ export function fixosDoAluno({ fixos, grades, leadId } = {}) {
   return porMod;
 }
 
-export const vagasDeFixo = ({ horario, fixosDoc } = {}) => Math.max(0, (Number(horario?.vagas) || 0) - fixosVigentes(fixosDoc).length);
+// O fixo sem contrato valendo (`semContrato`, os leadId) não segura a vaga de
+// fixo; o trancado segura (decisão 10 do plano do PR 3).
+export const vagasDeFixo = ({ horario, fixosDoc, semContrato = [] } = {}) =>
+  Math.max(0, (Number(horario?.vagas) || 0) - fixosVigentes(fixosDoc).filter((a) => !semContrato.includes(a.leadId)).length);
 
 // O primeiro dia a partir de `desde` que cai no dia da semana do horário.
 function primeiroDia(desde, diaSemana) {
@@ -163,7 +243,7 @@ function primeiroDia(desde, diaSemana) {
   return ds == null ? null : somarDias(desde, (Number(diaSemana) - 1 - ds + 7) % 7);
 }
 
-export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contratos, planos, desde, modalities } = {}) {
+export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contratos, planos, desde, modalities, foraDe = null } = {}) {
   const leadId = aluno?.leadId;
   const nao = (motivo, texto) => ({ pode: false, motivo, texto });
   const doc = lista(fixos).find((f) => f?.gradeId === grade?.id && f?.horarioId === horario?.id);
@@ -180,28 +260,33 @@ export function situacaoParaFixo({ aluno, grade, horario, fixos, grades, contrat
     const nome = nomeDaModalidade(modalities, modalidadeId);
     return nao('limite-fixos', `Já tem ${tem} de ${c.regra.aulasSemana} horários fixos ${nome ? `de ${nome}` : 'nesta modalidade'}`);
   }
-  if (vagasDeFixo({ horario, fixosDoc: doc }) <= 0) return nao('sem-vaga', 'Sem vaga de fixo');
+  const semContrato = foraDe ? fixosVigentes(doc).filter((a) => foraDe(a.leadId, modalidadeId, dia) === 'sem-contrato').map((a) => a.leadId) : [];
+  if (vagasDeFixo({ horario, fixosDoc: doc, semContrato }) <= 0) return nao('sem-vaga', 'Sem vaga de fixo');
   return { pode: true, motivo: null, texto: null };
 }
 
 // As aulas do aluno de `hoje` até `hoje + dias - 1`, pela conta da semana:
 // ela já junta as fixas (só grade ativa e a partir do desde) e as gravadas, com
 // a gravada vencendo a fixa da mesma chave. Com `agora`, sai a aula de hoje que
-// já começou.
-export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias = 14, agora = null } = {}) {
+// já começou. A aula cancelada pela academia em que o aluno tinha reserva fica,
+// com `cancelada: true`, para a ficha mostrar "Cancelada pela academia".
+// `foraDe` (o da aba) tira a aula em que o aluno está trancado ou sem contrato.
+export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias = 14, agora = null, foraDe = null } = {}) {
   const fim = somarDias(hoje, dias - 1);
   const t = getSafeDateOrNull(agora)?.getTime() ?? null;
   const saida = [];
   if (!fim) return saida;
   for (let segunda = segundaDe(hoje); segunda && segunda <= fim; segunda = somarDias(segunda, 7)) {
-    for (const a of aulasDaSemana({ grades, fixos, docs, segunda, agora })) {
-      if (a.dia < hoje || a.dia > fim || a.status === 'cancelada') continue;
+    for (const a of aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe })) {
+      if (a.dia < hoje || a.dia > fim) continue;
       if (t != null && a.dia === hoje && (instanteDaAula(a.dia, a.inicio)?.getTime() ?? Infinity) <= t) continue;
-      const r = reservaDe(a, leadId);
-      if (!r || r.status === 'cancelada') continue;
+      const cancelada = a.status === 'cancelada';
+      const r = cancelada ? reservasDe(a, leadId).find((x) => x.creditoDaAcademia === true) : reservaDe(a, leadId);
+      if (!r || r.fora || (!cancelada && r.status === 'cancelada')) continue;
       saida.push({
         chave: a.chave, gradeId: a.gradeId, horarioId: a.horarioId, modalidadeId: a.modalidadeId,
         dia: a.dia, inicio: a.inicio, origem: r.origem ?? null, gradeName: a.gradeName,
+        ...(cancelada ? { cancelada: true } : {}),
       });
     }
   }

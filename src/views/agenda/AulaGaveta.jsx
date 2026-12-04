@@ -1,24 +1,31 @@
 // A gaveta de uma aula da Agenda (proposta A do mockup
 // docs/superpowers/specs/mockups/2026-12-03-agenda-da-semana.html), pela direita
 // (o Sheet, como a da Grade de horários), sem fundo escuro e sem prender o foco:
-// o quadro continua ao lado. Mostra os assentos, os marcados e os cancelados, e
-// tem duas telas: a da aula e a do "Marcar aluno". O que ela grava volta pela
-// leitura ao vivo da Agenda (useAulasDaSemana e useFixos), sem cópia local.
-// Plano: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md, Tarefa 9.
+// o quadro continua ao lado. Mostra os assentos, os marcados, a fila, quem não
+// ocupa vaga e os cancelados, e tem três telas: a da aula, a do "Marcar aluno" e
+// a do "Pôr na fila". O que ela grava volta pela leitura ao vivo da Agenda
+// (useAulasDaSemana e useFixos), sem cópia local.
+// Planos: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md, Tarefa 9, e
+// 2026-12-03-agendas-03-reposicao-e-fila.md, Tarefa 9 (mockup
+// 2026-12-03-agenda-reposicao-e-fila.html, proposta A, com o antes e depois da B).
 import { useRef, useState } from 'react';
-import { ChevronLeft, Plus, TriangleAlert, X } from 'lucide-react';
+import { Ban, ChevronLeft, ListPlus, Lock, Plus, TriangleAlert, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
 import { isClientLead } from '../../lib/leads.js';
 import { searchPeople } from '../../lib/globalSearch.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
-import { aulaFutura, horarioDaAula, instanteDaAula } from '../../lib/agenda/semana.js';
+import { aulaFutura, fixosVigentes, horarioDaAula, instanteDaAula } from '../../lib/agenda/semana.js';
 import { avisoDePrazo, proximoDiaDoHorario, situacaoParaFixo, situacaoParaMarcar } from '../../lib/agenda/aluno.js';
-import { cancelarReserva, marcarAluno, porFixo } from '../../lib/agenda/agendaWrites.js';
-import { ddmm, diaEmBrasilia, hojeEmBrasilia } from '../../lib/faltosos/dias.js';
+import { FILA_FALHOU, filaAberta, filaComSituacao, filaFechaEm, quemSobe, situacaoParaFila } from '../../lib/agenda/fila.js';
+import { saldoDeReposicao, textoAntesDepois, textoDoSaldo } from '../../lib/agenda/reposicao.js';
+import {
+  cancelarAulasDaAcademia, cancelarReserva, entrarNaFila, marcarAluno, porFixo, sairDaFila,
+} from '../../lib/agenda/agendaWrites.js';
+import { ddmm, diaEmBrasilia, hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
-import { aulasGravadasDoHorario } from '../../lib/agenda/aulasGravadas.js';
+import { aulasDoAluno, aulasGravadasDoHorario } from '../../lib/agenda/aulasGravadas.js';
 import { erroConhecido, fraseDoErro } from '../../lib/agenda/errosDaAgenda.js';
 import { useLeadSearch } from '../../hooks/useLeadSearch.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
@@ -30,16 +37,30 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const OCUPA = new Set(['marcada', 'presente', 'faltou']);
 const primeiroNome = (nome) => String(nome || 'Aluno').trim().split(/\s+/)[0];
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+const comPonto = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
+const MOTIVO_MAX = 200;
 const H4 = 'mb-2.5 flex items-center justify-between font-display text-[14px] font-bold text-foreground';
 const SECAO = 'border-b border-border py-4 last:border-b-0';
-const CHIP = 'ml-1.5 inline-flex h-5 items-center rounded-md px-1.5 align-[1px] text-[11.5px] font-semibold text-[var(--mt)] dark:text-[var(--mtd)]';
+const CHIP_BASE = 'ml-1.5 inline-flex h-5 items-center rounded-md px-1.5 align-[1px] text-[11.5px] font-semibold';
+const CHIP = cn(CHIP_BASE, 'text-[var(--mt)] dark:text-[var(--mtd)]');
 const AVISO = 'mt-3 flex gap-2.5 rounded-xl bg-amber-500/12 px-3.5 py-2.5 text-[12.5px] text-amber-800 dark:text-amber-300';
+const BARRADO = 'flex gap-2.5 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-[12.5px] text-rose-800 dark:text-rose-300';
+const CAMPO = 'block w-full rounded-[10px] border border-border bg-card px-3 text-[14px] text-foreground outline-none focus-visible:anel-foco';
+const LINK_ACAO = 'inline-flex items-center gap-1.5 rounded text-[13px] font-semibold outline-none hover:underline focus-visible:anel-foco';
+// Os limites de semana que passam pelo saldo (situacaoParaMarcar com `saldo`).
+const SEM_SALDO = new Set(['sem-credito', 'reposicoes-usadas']);
+
+const instanteDe = (v) => {
+  const t = typeof v?.toDate === 'function' ? v.toDate() : v ? new Date(v) : null;
+  return t && Number.isFinite(t.getTime()) ? t : null;
+};
+const quandoFoi = (v) => { const t = instanteDe(v); return t ? `${ddmm(diaEmBrasilia(t))} às ${horaDeBrasilia(t)}` : null; };
 
 function quandoCancelou(r) {
-  const t = r.canceladaEm ? new Date(r.canceladaEm) : null;
-  const ok = t && Number.isFinite(t.getTime());
-  const quando = ok ? `Cancelou em ${ddmm(diaEmBrasilia(t))} às ${horaDeBrasilia(t)}` : 'Cancelou';
-  return `${quando}, ${r.canceladaNoPrazo === false ? 'fora do prazo' : 'no prazo'}.`;
+  const quando = quandoFoi(r.canceladaEm);
+  if (r.canceladaComo === 'trancado') return `${quando ? `Saiu em ${quando}` : 'Saiu'}: contrato trancado.`;
+  if (r.canceladaComo === 'sem-contrato' || r.canceladaComo === 'contrato') return `${quando ? `Saiu em ${quando}` : 'Saiu'}: sem contrato.`;
+  return `${quando ? `Cancelou em ${quando}` : 'Cancelou'}, ${r.canceladaNoPrazo === false ? 'fora do prazo' : 'no prazo'}.`;
 }
 
 function Assentos({ vagas, fixas, avulsas }) {
@@ -52,19 +73,51 @@ function Assentos({ vagas, fixas, avulsas }) {
   );
 }
 
-function Pessoa({ nome, children, acao }) {
+// `apagada` apaga só o avatar; o nome a chamada apaga, e a explicação e o botão ficam inteiros.
+function Pessoa({ nome, children, acao, pos = null, apagada = false }) {
   return (
-    <li className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2.5 border-t border-border py-2 first:border-t-0">
-      <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(nome)}</span>
+    <li className={cn('grid items-center gap-2.5 border-t border-border py-2 first:border-t-0', pos != null ? 'grid-cols-[18px_32px_minmax(0,1fr)_auto]' : 'grid-cols-[32px_minmax(0,1fr)_auto]')}>
+      {pos != null && <span className="num text-center font-display text-[13px] font-bold text-muted-foreground">{pos}</span>}
+      <span className={cn('grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground', apagada && 'opacity-60')} aria-hidden="true">{iniciais(nome)}</span>
       <span className="min-w-0 text-[13.5px]">{children}</span>
       {acao ?? <span />}
     </li>
   );
 }
 
+const Nome = ({ r }) => (
+  <LeadLink leadId={r.leadId} className="rounded font-semibold text-foreground outline-none hover:underline focus-visible:anel-foco">{r.nome || 'Aluno'}</LeadLink>
+);
+
+// Fixo, Avulso ou Reposição, e Exceção.
+function Chips({ r }) {
+  const [texto, fundo] = r.origem === 'fixo' ? ['Fixo', 'bg-[var(--mbg2)]']
+    : r.origem === 'reposicao' ? ['Reposição', 'bg-[var(--mbg)] ring-1 ring-inset ring-[var(--m)]']
+      : ['Avulso', 'bg-[var(--mbg)]'];
+  return (
+    <>
+      <span className={cn(CHIP, fundo)}>{texto}</span>
+      {r.excecao && <span className={cn(CHIP_BASE, 'bg-amber-500/15 text-amber-800 dark:text-amber-300')}>Exceção</span>}
+    </>
+  );
+}
+
+const SELO_FORA = cn(CHIP_BASE, 'gap-1');
+function SeloFora({ fora, vencido }) {
+  if (fora === 'trancado') return <span className={cn(SELO_FORA, 'bg-amber-500/15 text-amber-800 dark:text-amber-300')}><Lock className="size-3" aria-hidden="true" />Trancado</span>;
+  return <span className={cn(SELO_FORA, 'bg-rose-500/10 text-rose-800 dark:text-rose-300')}>{vencido ? 'Contrato vencido' : 'Sem contrato'}</span>;
+}
+
+const detalheDaReserva = (r) => [
+  r.origem === 'reposicao' ? (r.creditoUsado === 'academia' ? 'Com crédito da academia.' : 'Com crédito de reposição.') : null,
+  r.excecao?.motivo ? `Exceção: ${comPonto(r.excecao.motivo)}` : null,
+  r.daFila ? 'Entrou pela fila.' : null,
+].filter(Boolean).join(' ');
+
 // `grades` e `agora` vêm da AgendaView: as grades para o limite de horários fixos
-// e o relógio dela, que para com a pausa por inatividade.
-export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, planos, modalities, appUser, db, agora, onClose }) {
+// e o saldo, e o relógio dela, que para com a pausa por inatividade. `foraDe` é o
+// da AgendaView (null enquanto os contratos não chegaram).
+export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, planos, modalities, appUser, db, agora, foraDe = null, onClose }) {
   const tituloRef = useRef(null);
   const corpoRef = useRef(null);
   const [tela, setTela] = useState('aula');
@@ -75,7 +128,14 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const [confirmando, setConfirmando] = useState(null);
   const [gravando, setGravando] = useState(false);
   const [msg, setMsg] = useState(null);
-  const { candidates, loading } = useLeadSearch({ db, query: tela === 'marcar' ? busca : '', candidatePageSize: 60 });
+  // As aulas gravadas do aluno escolhido, lidas uma vez para o saldo de reposição.
+  const [creditos, setCreditos] = useState(null);
+  const [excecaoAberta, setExcecaoAberta] = useState(false);
+  const [motivoExc, setMotivoExc] = useState('');
+  const [cancelandoAula, setCancelandoAula] = useState(false);
+  const [motivoAula, setMotivoAula] = useState('');
+  const buscando = tela === 'marcar' || tela === 'fila';
+  const { candidates, loading } = useLeadSearch({ db, query: buscando ? busca : '', candidatePageSize: 60 });
   // 60 porque a busca recorta só clientes depois da leitura: com 20, um cliente
   // de nome comum podia ficar de fora entre os leads.
 
@@ -84,15 +144,25 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const diaNome = DIAS_DA_SEMANA.find((d) => d.id === aula.diaSemana)?.nome || '';
   const quando = `${diaNome}, ${ddmm(aula.dia)} às ${aula.inicio}`;
   const toda = `${aula.diaSemana >= 6 ? 'Todo' : 'Toda'} ${diaNome.toLowerCase()} às ${aula.inicio}`;
-  const marcados = aula.reservas.filter((r) => OCUPA.has(r?.status));
-  const cancelados = aula.reservas.filter((r) => r?.status === 'cancelada');
+  const reservas = aula.reservas;
+  const marcados = reservas.filter((r) => OCUPA.has(r?.status) && !r.fora);
+  const naoOcupam = reservas.filter((r) => r?.status === 'marcada' && r.fora);
+  const cancelados = reservas.filter((r) => r?.status === 'cancelada');
+  const fila = Array.isArray(aula.fila) ? aula.fila : [];
+  // O mapa de quem não ocupa vaga, para a gravação liberar só o quanto precisar.
+  const fora = Object.fromEntries(naoOcupam.map((r) => [r.leadId, r.fora]));
   const fixas = marcados.filter((r) => r.origem === 'fixo').length;
   const vagas = Number(aula.vagas) || 0;
   const livres = Math.max(0, vagas - marcados.length);
   const inicio = instanteDaAula(aula.dia, aula.inicio);
   const passou = inicio ? inicio.getTime() + (Number(aula.duracaoMin) || 60) * 60_000 <= agoraT : false;
+  const cancelada = aula.status === 'cancelada';
   const fechada = Boolean(aula.status) && aula.status !== 'aberta';
   const podeMarcar = can(appUser, ACTIONS.AGENDA_MARCAR) && !passou && !fechada;
+  const podeExcecao = can(appUser, ACTIONS.AGENDA_EXCECAO);
+  const podeCancelarAula = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA) && aula.status === 'aberta' && aulaFutura(aula.dia, aula.inicio, agoraT);
+  const filaAbre = filaAberta({ aula, agora: agoraT });
+  const filaFecha = filaFechaEm({ aula });
   const horario = horarioDaAula(grade, aula.dia, aula.chave);
   // A aula em andamento guarda as vagas gravadas, e a conferência de lotação usa
   // as da grade: o fixo começa no próximo dia do horário, pelo critério do aulaFutura.
@@ -101,23 +171,39 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     : desdeFixo);
   const desdeNaTela = desdeDoFixo(agoraT);
   const aulaComecou = desdeNaTela !== desdeFixo;
+  // O fixo sem contrato no início não segura a vaga de fixo (decisão 8).
+  const semContratoNoHorario = (desde) => {
+    const doc = fixos?.find((f) => f?.gradeId === grade?.id && f?.horarioId === horario?.id);
+    return foraDe ? fixosVigentes(doc).filter((a) => foraDe(a.leadId, grade?.modalidadeId, desde) === 'sem-contrato').map((a) => a.leadId) : [];
+  };
 
-  const situacao = (leadId) => situacaoParaMarcar({ aula, aluno: { leadId }, contratos, planos, aulas, modalities });
-  // Quem já fez todas as aulas da semana não entra nem como fixo, de propósito:
-  // o fixo começa nesta aula e passaria do limite. A frase diz o caminho.
-  const textoDaSituacao = (sit) => (sit.motivo === 'limite'
-    ? `Já fez ${sit.uso} de ${sit.limite} nesta semana. Comece o fixo numa aula da semana que vem.`
+  const saldoDo = (leadId, docs) => saldoDeReposicao({ leadId, modalidadeId: aula.modalidadeId, dia: aula.dia, contratos, planos, docs, grades, fixos });
+  const situacao = (leadId, saldo) => (tela === 'fila'
+    ? situacaoParaFila({ aula, aluno: { leadId }, contratos, planos, aulas, modalities, agora: agoraT, saldo })
+    : situacaoParaMarcar({ aula, aluno: { leadId }, contratos, planos, aulas, modalities, saldo }));
+  const textoDaSituacao = (sit, ja = false) => (sit.motivo === 'limite'
+    ? `Já fez ${sit.uso} de ${sit.limite} nesta semana.${ja ? '' : ' Escolha para conferir os créditos.'}`
     : sit.texto);
-  const resultados = tela === 'marcar'
+  const resultados = buscando
     ? searchPeople(candidates, busca, { limit: 8, include: isClientLead }).results.map(({ lead }) => ({ lead, sit: situacao(lead.id) }))
     : [];
-  const sitEsc = escolhido ? situacao(escolhido.id) : null;
-  const sitFixo = escolhido && horario
-    ? situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde: desdeNaTela, modalities })
+  const lidos = escolhido && creditos?.leadId === escolhido.id ? creditos : null;
+  const saldoEsc = lidos?.docs ? saldoDo(escolhido.id, lidos.docs) : undefined;
+  const sitEsc = escolhido ? situacao(escolhido.id, saldoEsc) : null;
+  const conferindo = sitEsc?.motivo === 'limite' && !lidos?.erro;
+  const erroCreditos = sitEsc?.motivo === 'limite' && Boolean(lidos?.erro);
+  const reposicao = tela === 'marcar' && sitEsc?.pode && sitEsc.motivo === 'reposicao';
+  const barradoNoLimite = tela === 'marcar' && sitEsc && !sitEsc.pode && SEM_SALDO.has(sitEsc.motivo);
+  const comExcecao = barradoNoLimite && sitEsc.podeExcecao && podeExcecao && excecaoAberta;
+  const sitFixo = escolhido && horario && tela === 'marcar'
+    ? situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde: desdeNaTela, modalities, foraDe })
     : null;
+  // Quem já fez todas as aulas da semana não entra nem como fixo, de propósito:
+  // o fixo começa nesta aula e passaria do limite.
   const fixoMotivo = !can(appUser, ACTIONS.AGENDA_FIXO) ? 'Seu acesso não põe horário fixo.'
     : !horario ? 'Este horário não está mais na grade.'
-      : sitFixo && !sitFixo.pode ? sitFixo.texto : null;
+      : reposicao ? `Já fez ${sitEsc.uso} de ${sitEsc.limite} nesta semana. Comece o fixo numa aula da semana que vem.`
+        : sitFixo && !sitFixo.pode ? sitFixo.texto : null;
   // A escolha não muda sozinha: se o fixo deixou de valer com ela marcada, ela
   // fica, o motivo aparece e o botão de gravar recusa.
   const fixoBarrado = como === 'fixo' && Boolean(fixoMotivo);
@@ -127,26 +213,48 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const avisoCancelar = avisoDePrazo({ aula, agora: agoraT, acao: 'cancelar' });
   const nomeEsc = primeiroNome(escolhido?.name);
   const alunoPode = Boolean(escolhido && sitEsc?.pode);
-  const prontoParaMarcar = alunoPode && !fixoBarrado;
+  const prontoParaGravar = alunoPode && !fixoBarrado;
 
   const focarTitulo = () => setTimeout(() => tituloRef.current?.focus(), 0);
-  const voltarParaAula = (texto = null) => {
-    setTela('aula');
-    setBusca('');
+  const limparEscolha = () => {
     setEscolhido(null);
     setComo('uma');
     setDesdeFixo(aula.dia);
+    setExcecaoAberta(false);
+    setMotivoExc('');
+  };
+  const voltarParaAula = (texto = null) => {
+    setTela('aula');
+    setBusca('');
+    limparEscolha();
     setMsg(texto ? { texto } : null);
     focarTitulo();
   };
+  const abrirBusca = (qual) => { setMsg(null); setConfirmando(null); setCancelandoAula(false); setTela(qual); };
+
+  function lerCreditos(leadId) {
+    setCreditos({ leadId, docs: null, erro: false });
+    aulasDoAluno({ db, leadId })
+      .then((docs) => setCreditos((c) => (c?.leadId === leadId ? { leadId, docs, erro: false } : c)))
+      .catch((err) => {
+        console.error(err);
+        setCreditos((c) => (c?.leadId === leadId ? { leadId, docs: null, erro: true } : c));
+      });
+  }
+
+  function escolher(lead, sit) {
+    limparEscolha();
+    setEscolhido(lead);
+    setMsg(null);
+    if (sit.motivo === 'limite' && (creditos?.leadId !== lead.id || creditos.erro)) lerCreditos(lead.id);
+  }
 
   async function gravar(fn, ok) {
     if (gravando) return;
     setGravando(true);
     setMsg(null);
     try {
-      await fn();
-      ok();
+      ok(await fn());
     } catch (err) {
       if (!erroConhecido(err)) console.error(err);
       if (err?.code === 'AULA_LOTADA') setDesdeFixo(err.proximoDia);
@@ -157,36 +265,99 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   }
 
   function marcar() {
-    if (gravando || !prontoParaMarcar) return;
-    const aluno = { leadId: escolhido.id, nome: escolhido.name ?? null };
+    if (gravando) return;
+    const aluno = { leadId: escolhido?.id, nome: escolhido?.name ?? null };
+    if (comExcecao) {
+      const motivo = motivoExc.trim();
+      if (!motivo) { setMsg({ texto: 'Escreva o motivo.', erro: true }); return; }
+      gravar(
+        () => marcarAluno({
+          db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: new Date(),
+          origem: 'checkin', excecao: { motivo }, fora, modalidadeNome: modalidade,
+        }),
+        () => voltarParaAula(`Aula marcada para ${nomeEsc}, com exceção.`),
+      );
+      return;
+    }
+    if (!prontoParaGravar) return;
     if (como === 'fixo') {
       // Refeito no clique: a aula pode ter começado com a gaveta aberta.
       const desde = desdeDoFixo(new Date());
       if (desde !== desdeNaTela) {
-        const sit = situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde, modalities });
+        const sit = situacaoParaFixo({ aluno: { leadId: escolhido.id }, grade, horario, fixos, grades, contratos, planos, desde, modalities, foraDe });
         if (!sit.pode) { setMsg({ texto: `${sit.texto}.`, erro: true }); return; }
       }
       gravar(async () => {
-        // Decisão 4 do plano: as aulas já gravadas deste horário a partir do início,
-        // que o porFixo relê na transação para conferir a vaga.
+        // Decisão 4 do plano do PR 2: as aulas já gravadas deste horário a partir
+        // do início, que o porFixo relê na transação para conferir a vaga.
         const aulasGravadas = await aulasGravadasDoHorario({ db, gradeId: grade.id, horarioId: horario.id, desde });
-        await porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravadas, modalidadeNome: modalidade });
+        await porFixo({ db, appUser, grade, horario, aluno, desde, aulasGravadas, modalidadeNome: modalidade, semContrato: semContratoNoHorario(desde) });
       }, () => voltarParaAula(`Horário fixo de ${nomeEsc}: ${toda.toLowerCase()}${desde !== aula.dia ? `, a partir de ${ddmm(desde)}` : ''}.`));
     } else {
       gravar(
-        () => marcarAluno({ db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: new Date() }),
-        () => voltarParaAula(`Aula marcada para ${nomeEsc}.`),
+        () => marcarAluno({
+          db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: new Date(),
+          origem: reposicao ? 'reposicao' : 'checkin', creditoUsado: reposicao ? sitEsc.creditoUsado : null,
+          excecao: null, fora, modalidadeNome: modalidade,
+        }),
+        () => voltarParaAula(reposicao ? `Aula marcada para ${nomeEsc}, como reposição.` : `Aula marcada para ${nomeEsc}.`),
       );
     }
+  }
+
+  function porNaFila() {
+    if (gravando || !alunoPode) return;
+    const aluno = { leadId: escolhido.id, nome: escolhido.name ?? null };
+    gravar(
+      () => entrarNaFila({ db, appUser, aula, grade, aluno, agora: new Date(), fora }),
+      () => voltarParaAula(`${nomeEsc} entrou na fila.`),
+    );
   }
 
   function cancelar(r) {
     if (gravando) return;
     const instante = new Date();
     const { noPrazo } = avisoDePrazo({ aula, agora: instante, acao: 'cancelar' });
+    const comFila = fila.length > 0 && filaAberta({ aula, agora: instante });
+    gravar(async () => {
+      let conta = { promover: [], falhou: false };
+      if (comFila) {
+        setMsg({ texto: 'Conferindo a fila…' });
+        conta = await quemSobe({
+          aula, contratos, planos, aulas, modalities, sai: r.leadId,
+          lerSaldo: async (leadId) => saldoDo(leadId, await aulasDoAluno({ db, leadId })),
+        });
+      }
+      const res = await cancelarReserva({ db, appUser, aula, grade, leadId: r.leadId, noPrazo, agora: instante, promover: conta.promover, fora });
+      return { ...res, filaFalhou: conta.falhou };
+    }, (res) => {
+      const subiu = res?.subiu;
+      const daFila = subiu ? ` ${primeiroNome(subiu.nome)} saiu da fila e entrou na aula${subiu.origem === 'reposicao' ? ' como reposição' : ''}.`
+        : res?.filaFalhou ? ` ${FILA_FALHOU}` : '';
+      setConfirmando(null);
+      setMsg({ texto: `Aula de ${primeiroNome(r.nome)} cancelada.${daFila}` });
+      focarTitulo();
+    });
+  }
+
+  function tirarDaFila(e) {
     gravar(
-      () => cancelarReserva({ db, appUser, aula, grade, leadId: r.leadId, noPrazo, agora: instante }),
-      () => { setConfirmando(null); setMsg({ texto: `Aula de ${primeiroNome(r.nome)} cancelada.` }); focarTitulo(); },
+      () => sairDaFila({ db, appUser, aula, grade, leadId: e.leadId, agora: new Date() }),
+      () => { setMsg({ texto: `${primeiroNome(e.nome)} saiu da fila.` }); focarTitulo(); },
+    );
+  }
+
+  function cancelarEstaAula() {
+    if (gravando) return;
+    if (!motivoAula.trim()) { setMsg({ texto: 'Escreva o motivo.', erro: true }); return; }
+    gravar(
+      () => cancelarAulasDaAcademia({ db, appUser, aulas: [aula], grades, motivo: motivoAula, agora: new Date(), foraPorAula: { [aula.chave]: fora } }),
+      (res) => {
+        setCancelandoAula(false);
+        setMotivoAula('');
+        setMsg({ texto: `Aula cancelada.${res?.alunos ? ` ${plural(res.alunos, 'aluno ganhou', 'alunos ganharam')} crédito da academia.` : ''}` });
+        focarTitulo();
+      },
     );
   }
 
@@ -195,13 +366,36 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     setTimeout(() => corpoRef.current?.querySelector(`[data-cancelar="${leadId}"]`)?.focus(), 0);
   };
 
-  const status = msg?.texto
-    ?? (tela === 'marcar'
-      ? (!escolhido ? 'Escolha um aluno para marcar.'
-        : !sitEsc?.pode ? textoDaSituacao(sitEsc)
-          : fixoBarrado ? fixoMotivo
-            : como === 'fixo' ? `Horário fixo para ${nomeEsc}: ${toda.toLowerCase()}.` : `${nomeEsc} entra só nesta aula.`)
-      : (passou || fechada ? '' : livres ? `${plural(livres, 'vaga livre', 'vagas livres')}.` : 'Aula lotada.'));
+  // O fim do último contrato do aluno antes da aula: "venceu em 27/11".
+  const venceuEm = (leadId) => (contratos ?? []).filter((c) => c?.leadId === leadId).map((c) => diaEmBrasilia(c.endsAt)).filter((d) => d && d < aula.dia).sort().pop() ?? null;
+  const textoFora = (r) => {
+    if (r.fora === 'trancado') return r.origem === 'fixo' ? 'Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno.' : 'Contrato trancado. A vaga abriu para outro aluno.';
+    const venceu = venceuEm(r.leadId);
+    if (r.origem !== 'fixo') return venceu ? `Contrato venceu em ${ddmm(venceu)}. A vaga abriu para outro aluno.` : 'Sem contrato valendo nesta aula. A vaga abriu para outro aluno.';
+    return `Horário fixo sem contrato${venceu ? ` desde ${ddmm(somarDias(venceu, 1))}` : ''}. Sai do horário quando outro aluno ocupar a vaga ou a equipe tirar.`;
+  };
+
+  const statusAula = cancelada ? 'Esta aula não aceita marcação.'
+    : passou || fechada ? ''
+      : livres ? `${plural(livres, 'vaga livre', 'vagas livres')}.`
+        : fila.length ? `Aula lotada. ${fila.length} na fila.` : 'Aula lotada.';
+  const statusMarcar = !escolhido ? 'Escolha um aluno para marcar.'
+    : conferindo ? 'Conferindo os créditos…'
+      : erroCreditos ? `Não deu para conferir os créditos de ${nomeEsc}. Escolha de novo para tentar.`
+        : comExcecao ? (motivoExc.trim() ? `${nomeEsc} entra com exceção. O motivo vai para a ficha.` : 'Escreva o motivo.')
+          : !sitEsc.pode ? textoDaSituacao(sitEsc)
+            : fixoBarrado ? fixoMotivo
+              : como === 'fixo' ? `Horário fixo para ${nomeEsc}: ${toda.toLowerCase()}.`
+                : reposicao ? `${nomeEsc} entra como reposição e usa 1 crédito.` : `${nomeEsc} entra só nesta aula.`;
+  const statusFila = !escolhido ? 'Escolha um aluno para pôr na fila.'
+    : conferindo ? 'Conferindo os créditos…'
+      : erroCreditos ? `Não deu para conferir os créditos de ${nomeEsc}. Escolha de novo para tentar.`
+        : !sitEsc.pode ? sitEsc.texto
+          : sitEsc.comoReposicao ? sitEsc.texto : `${nomeEsc} entra na fila em ${fila.length + 1}º lugar.`;
+  const status = msg?.texto ?? (tela === 'marcar' ? statusMarcar : tela === 'fila' ? statusFila : statusAula);
+
+  // O saldo depois de usar 1 crédito, para a frase da opção.
+  const depois = reposicao && saldoEsc ? { ...saldoEsc, total: saldoEsc.total - 1, usadasNoPeriodo: saldoEsc.usadasNoPeriodo + (saldoEsc.proximo === 'aluno' ? 1 : 0) } : null;
 
   return (
     <Sheet open modal={false} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -220,12 +414,13 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
               {[modalidade, aula.professorName, aula.gradeName && aula.gradeName !== modalidade ? aula.gradeName : null].filter(Boolean).join(' · ')}
             </span>
             <SheetTitle ref={tituloRef} tabIndex={-1} className="mt-1 font-display text-[20px] font-bold leading-tight text-foreground outline-none">
-              {tela === 'marcar' ? 'Marcar aluno' : quando}
+              {tela === 'marcar' ? 'Marcar aluno' : tela === 'fila' ? 'Pôr na fila' : quando}
             </SheetTitle>
             <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
-              {tela === 'marcar'
-                ? `${quando} · ${plural(livres, 'vaga livre', 'vagas livres')}`
-                : `${marcados.length} de ${plural(vagas, 'vaga', 'vagas')}. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`}
+              {tela === 'marcar' ? `${quando} · ${plural(livres, 'vaga livre', 'vagas livres')}`
+                : tela === 'fila' ? `${quando} · lotada, ${fila.length} na fila`
+                  : cancelada ? `Cancelada pela academia. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`
+                    : `${marcados.length} de ${plural(vagas, 'vaga', 'vagas')}. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`}
             </SheetDescription>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} className="grid size-8 place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco">
@@ -234,7 +429,39 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
         </header>
 
         <div ref={corpoRef} className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
-          {tela === 'aula' ? (
+          {tela === 'aula' && cancelada && (
+            <>
+              <div className={SECAO}>
+                <p className="rounded-xl bg-rose-500/10 px-3.5 py-3 text-[13px] text-rose-800 dark:text-rose-300">
+                  <b className="mb-0.5 block font-semibold">Aula cancelada</b>
+                  {`${aula.canceladaPor?.nome || 'A equipe'} cancelou${quandoFoi(aula.atualizadoEm) ? ` em ${quandoFoi(aula.atualizadoEm)}` : ''}.${aula.canceladaMotivo ? ` Motivo: ${comPonto(aula.canceladaMotivo)}` : ''}`}
+                </p>
+              </div>
+              <section className={SECAO} aria-label="Estavam marcados">
+                {(() => {
+                  const ganharam = reservas.filter((r) => r?.creditoDaAcademia && r.origem !== 'reposicao');
+                  return (
+                    <>
+                      <h4 className={H4}>Estavam marcados <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{ganharam.length}</small></h4>
+                      {/* A regra do saldoDeReposicao: o crédito cai se a semana fica completa com outras aulas. */}
+                      <p className="mb-2 text-[12.5px] text-muted-foreground">Cada um ganha 1 crédito da academia, que só fica se as outras aulas da semana não completarem as aulas do contrato. Ele não conta nas reposições do período.</p>
+                      {ganharam.length ? (
+                        <ul className="flex flex-col">
+                          {ganharam.map((r) => (
+                            <Pessoa key={r.leadId} nome={r.nome}>
+                              <Nome r={r} /><Chips r={r} />
+                            </Pessoa>
+                          ))}
+                        </ul>
+                      ) : <p className="text-[12.5px] text-muted-foreground">Ninguém estava marcado.</p>}
+                    </>
+                  );
+                })()}
+              </section>
+            </>
+          )}
+
+          {tela === 'aula' && !cancelada && (
             <>
               <div className={SECAO}>
                 <div className="flex items-center justify-between gap-3">
@@ -245,7 +472,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 </div>
                 <div className="mt-2 flex flex-wrap gap-3.5 text-[12px] text-muted-foreground" aria-hidden="true">
                   <span className="inline-flex items-center gap-1.5"><i className="size-[11px] rounded-[3px] border-[1.5px] border-[var(--m)] bg-[var(--m)]" />Horário fixo</span>
-                  <span className="inline-flex items-center gap-1.5"><i className="size-[11px] rounded-[3px] border-[1.5px] border-[var(--m)] bg-[var(--mbg2)]" />Aula avulsa</span>
+                  <span className="inline-flex items-center gap-1.5"><i className="size-[11px] rounded-[3px] border-[1.5px] border-[var(--m)] bg-[var(--mbg2)]" />Aula avulsa ou reposição</span>
                   <span className="inline-flex items-center gap-1.5"><i className="size-[11px] rounded-[3px] border-[1.5px] border-[var(--m)] bg-card" />Livre</span>
                 </div>
                 {fechada ? (
@@ -264,11 +491,11 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                         key={r.leadId}
                         nome={r.nome}
                         acao={podeMarcar && confirmando !== r.leadId ? (
-                          <SettingsBtn kind="soft" data-cancelar={r.leadId} onClick={() => { setMsg(null); setConfirmando(r.leadId); }}>Cancelar</SettingsBtn>
+                          <SettingsBtn kind="soft" data-cancelar={r.leadId} aria-label={`Cancelar ${r.nome || 'Aluno'}`} onClick={() => { setMsg(null); setConfirmando(r.leadId); }}>Cancelar</SettingsBtn>
                         ) : null}
                       >
-                        <LeadLink leadId={r.leadId} className="rounded font-semibold text-foreground outline-none hover:underline focus-visible:anel-foco">{r.nome || 'Aluno'}</LeadLink>
-                        <span className={cn(CHIP, r.origem === 'fixo' ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]')}>{r.origem === 'fixo' ? 'Fixo' : 'Avulso'}</span>
+                        <Nome r={r} /><Chips r={r} />
+                        {detalheDaReserva(r) && <small className="block text-[12px] text-muted-foreground">{detalheDaReserva(r)}</small>}
                         {podeMarcar && confirmando === r.leadId && (
                           <span className="mt-2 block">
                             <b className="block font-semibold text-foreground">{`Cancelar a aula de ${primeiroNome(r.nome)}?`}</b>
@@ -280,7 +507,6 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                               <SettingsBtn autoFocus onClick={() => manter(r.leadId)}>Manter</SettingsBtn>
                               <SettingsBtn
                                 kind="soft"
-                               
                                 aria-disabled={gravando || undefined}
                                 onClick={() => cancelar(r)}
                                 className="text-rose-700 dark:text-rose-300"
@@ -298,24 +524,109 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 )}
               </section>
 
+              {(fila.length > 0 || (livres === 0 && !passou && !fechada)) && (
+                <section className={SECAO} aria-label="Fila de espera">
+                  <h4 className={H4}>Fila de espera <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{fila.length}</small></h4>
+                  {!passou && filaFecha && (
+                    <p className="mb-2 text-[12.5px] text-muted-foreground">
+                      {filaAbre
+                        ? `Se uma vaga abrir até as ${horaDeBrasilia(filaFecha)}, o primeiro da fila que ainda couber entra sozinho.`
+                        : `A fila fechou às ${horaDeBrasilia(filaFecha)}. A vaga que abrir fica para quem marcar.`}
+                    </p>
+                  )}
+                  {fila.length ? (
+                    <ul className="flex flex-col">
+                      {filaComSituacao({ aula, contratos, planos, aulas, modalities }).map((e, i) => (
+                        <Pessoa
+                          key={e.leadId}
+                          nome={e.nome}
+                          pos={i + 1}
+                          apagada={e.cabe === false}
+                          acao={podeMarcar ? <SettingsBtn kind="soft" aria-label={`Tirar ${e.nome || 'Aluno'} da fila`} aria-disabled={gravando || undefined} onClick={() => tirarDaFila(e)}>Tirar da fila</SettingsBtn> : null}
+                        >
+                          <span className={cn(e.cabe === false && 'opacity-60')}><Nome r={e} /></span>
+                          <small className={cn('block text-[12px]', e.cabe === true ? 'text-muted-foreground' : 'text-amber-800 dark:text-amber-300')}>
+                            {e.cabe === true && quandoFoi(e.entrouEm) ? `Entrou em ${quandoFoi(e.entrouEm)} · ${e.texto}` : e.texto}
+                          </small>
+                        </Pessoa>
+                      ))}
+                    </ul>
+                  ) : <p className="text-[12.5px] text-muted-foreground">Ninguém na fila.</p>}
+                </section>
+              )}
+
+              {naoOcupam.length > 0 && (
+                <section className={SECAO} aria-label="Não ocupam vaga">
+                  <h4 className={H4}>Não ocupam vaga <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{naoOcupam.length}</small></h4>
+                  <ul className="flex flex-col">
+                    {naoOcupam.map((r) => (
+                      <Pessoa key={r.leadId} nome={r.nome}>
+                        <Nome r={r} /><Chips r={r} /><SeloFora fora={r.fora} vencido={Boolean(venceuEm(r.leadId))} />
+                        <small className="block text-[12px] text-muted-foreground">{textoFora(r)}</small>
+                      </Pessoa>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {cancelados.length > 0 && (
                 <section className={SECAO} aria-label="Cancelados">
                   <h4 className={H4}>Cancelados <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{cancelados.length}</small></h4>
                   <ul className="flex flex-col">
                     {cancelados.map((r, i) => (
                       <Pessoa key={`${r.leadId}_${i}`} nome={r.nome}>
-                        <LeadLink leadId={r.leadId} className="rounded font-semibold text-foreground outline-none hover:underline focus-visible:anel-foco">{r.nome || 'Aluno'}</LeadLink>
-                        <span className={cn(CHIP, r.origem === 'fixo' ? 'bg-[var(--mbg2)]' : 'bg-[var(--mbg)]')}>{r.origem === 'fixo' ? 'Fixo' : 'Avulso'}</span>
+                        <Nome r={r} /><Chips r={r} />
                         <small className="block text-[12px] text-muted-foreground">{quandoCancelou(r)}</small>
                       </Pessoa>
                     ))}
                   </ul>
                 </section>
               )}
+
+              {podeCancelarAula && (
+                <div className={SECAO}>
+                  {cancelandoAula ? (
+                    <div role="group" aria-label="Cancelar esta aula" className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-3.5 py-3">
+                      <b className="block text-[13.5px] font-semibold text-foreground">{`Cancelar a aula de ${diaNome.toLowerCase()}, ${ddmm(aula.dia)} às ${aula.inicio}?`}</b>
+                      <p className="mt-1 text-[12.5px] text-muted-foreground">
+                        {marcados.length === 0 ? 'Ninguém está marcado.'
+                          : `${marcados.length === 1 ? 'O aluno marcado ganha' : `Os ${marcados.length} marcados ganham`} 1 crédito da academia, que não conta nas reposições do período.`}
+                        {fila.length > 0 && ` ${fila.length === 1 ? 'O 1 da fila sai dela.' : `Os ${fila.length} da fila saem dela.`}`}
+                      </p>
+                      <label htmlFor="agenda-motivo-aula" className="mb-1.5 mt-3 block text-[12.5px] font-semibold text-foreground">Motivo</label>
+                      <input
+                        id="agenda-motivo-aula"
+                        type="text"
+                        autoFocus
+                        maxLength={MOTIVO_MAX}
+                        value={motivoAula}
+                        placeholder="Por exemplo: professora doente"
+                        onChange={(e) => { setMotivoAula(e.target.value); setMsg(null); }}
+                        className={cn(CAMPO, 'h-10')}
+                      />
+                      <span className="mt-3 flex justify-end gap-2">
+                        <SettingsBtn onClick={() => { setCancelandoAula(false); setMotivoAula(''); setMsg(null); }}>Manter a aula</SettingsBtn>
+                        <SettingsBtn kind="soft" aria-disabled={gravando || undefined} onClick={cancelarEstaAula} className="text-rose-700 dark:text-rose-300">
+                          {gravando ? 'Cancelando…' : 'Cancelar a aula'}
+                        </SettingsBtn>
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => { setMsg(null); setConfirmando(null); setCancelandoAula(true); }} className={cn(LINK_ACAO, 'text-rose-700 dark:text-rose-300')}>
+                        <Ban size={15} aria-hidden="true" />Cancelar esta aula
+                      </button>
+                      <p className="mt-1 text-[12px] text-muted-foreground">Para toda a turma. Quem está marcado ganha crédito da academia.</p>
+                    </>
+                  )}
+                </div>
+              )}
             </>
-          ) : (
+          )}
+
+          {buscando && (
             <>
-              <button type="button" onClick={() => voltarParaAula()} className="mt-3 inline-flex items-center gap-1.5 rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+              <button type="button" onClick={() => voltarParaAula()} className={cn(LINK_ACAO, 'mt-3 text-brand-700 dark:text-brand-300')}>
                 <ChevronLeft size={16} aria-hidden="true" />Voltar para a aula
               </button>
               <div className={SECAO}>
@@ -326,31 +637,36 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                   autoFocus
                   autoComplete="off"
                   value={busca}
-                  onChange={(e) => { setBusca(e.target.value); setEscolhido(null); setMsg(null); }}
+                  onChange={(e) => { setBusca(e.target.value); limparEscolha(); setMsg(null); }}
                   aria-describedby="agenda-busca-dica"
-                  className="block h-10 w-full rounded-[10px] border border-border bg-card px-3 text-[14px] text-foreground outline-none focus-visible:anel-foco"
+                  className={cn(CAMPO, 'h-10')}
                 />
-                <p id="agenda-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">Só aparecem clientes. Digite ao menos duas letras do nome.</p>
+                <p id="agenda-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">
+                  {tela === 'fila'
+                    ? 'Entrar na fila pede o mesmo que marcar, menos a vaga. Estar na fila não conta nas aulas da semana.'
+                    : 'Só aparecem clientes. Digite ao menos duas letras do nome.'}
+                </p>
                 {resultados.length > 0 ? (
                   <ul aria-label="Resultados" className="flex flex-col gap-1">
                     {resultados.map(({ lead, sit }) => {
+                      const escolhivel = sit.pode || sit.motivo === 'limite';
                       const conteudo = (
                         <>
                           <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
                           <span className="min-w-0">
-                            <b className={cn('block font-semibold', sit.pode ? 'text-foreground' : 'text-muted-foreground')}>{lead.name || 'Sem nome'}</b>
-                            <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit)}</small>
+                            <b className={cn('block font-semibold', escolhivel ? 'text-foreground' : 'text-muted-foreground')}>{lead.name || 'Sem nome'}</b>
+                            <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit, escolhido?.id === lead.id)}</small>
                           </span>
                         </>
                       );
                       const caixa = 'grid w-full grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left text-[13.5px]';
                       return (
                         <li key={lead.id}>
-                          {sit.pode ? (
+                          {escolhivel ? (
                             <button
                               type="button"
                               aria-pressed={escolhido?.id === lead.id}
-                              onClick={() => { setEscolhido(lead); setComo('uma'); setDesdeFixo(aula.dia); setMsg(null); }}
+                              onClick={() => escolher(lead, sit)}
                               className={cn(caixa, 'outline-none focus-visible:anel-foco', escolhido?.id === lead.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-transparent hover:bg-muted')}
                             >
                               {conteudo}
@@ -367,12 +683,20 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 ) : null}
               </div>
 
-              {alunoPode && (
+              {tela === 'marcar' && alunoPode && (
                 <div className={SECAO}>
                   <h4 className={H4}>{`Como ${nomeEsc} entra`}</h4>
+                  {reposicao && saldoEsc && (
+                    <p className="mb-2.5 rounded-xl bg-[var(--mbg)] px-3.5 py-2.5 text-[12.5px] text-foreground">
+                      <b className="font-semibold">{textoDoSaldo(saldoEsc)}</b>
+                      <small className="block text-[12px] text-muted-foreground">{textoAntesDepois(saldoEsc)}</small>
+                    </p>
+                  )}
                   <RadioGroup value={como} onValueChange={setComo} aria-label={`Como ${nomeEsc} entra`} className="gap-2">
                     {[
-                      { v: 'uma', titulo: 'Só nesta aula', texto: `${quando}. Fica com ${sitEsc.uso + 1} de ${sitEsc.limite} aulas de ${modalidade} nesta semana.` },
+                      reposicao
+                        ? { v: 'uma', titulo: 'Só nesta aula, como reposição', texto: `${quando}. Usa 1 crédito: fica com ${textoDoSaldo(depois)}.` }
+                        : { v: 'uma', titulo: 'Só nesta aula', texto: `${quando}. Fica com ${sitEsc.uso + 1} de ${sitEsc.limite} aulas de ${modalidade} nesta semana.` },
                       { v: 'fixo', titulo: aulaComecou ? `${toda}, a partir de ${ddmm(desdeNaTela)}` : toda, texto: fixoMotivo ?? `Vira horário fixo a partir de ${ddmm(desdeNaTela)}, sem precisar marcar toda semana.`, off: Boolean(fixoMotivo) && como !== 'fixo' },
                     ].map((o) => (
                       <RadioGroupOption
@@ -394,6 +718,50 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                   )}
                 </div>
               )}
+
+              {barradoNoLimite && (
+                <div className={SECAO}>
+                  <h4 className={H4}>{`${nomeEsc} não cabe nesta semana`}</h4>
+                  <p className={BARRADO}><TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />{sitEsc.texto}</p>
+                  {sitEsc.podeExcecao && (podeExcecao ? (
+                    excecaoAberta ? (
+                      <div className="mt-3">
+                        <label htmlFor="agenda-motivo-excecao" className="mb-1.5 block text-[12.5px] font-semibold text-foreground">Motivo</label>
+                        <textarea
+                          id="agenda-motivo-excecao"
+                          autoFocus
+                          rows={3}
+                          maxLength={MOTIVO_MAX}
+                          value={motivoExc}
+                          onChange={(e) => { setMotivoExc(e.target.value); setMsg(null); }}
+                          aria-describedby="agenda-motivo-excecao-dica"
+                          className={cn(CAMPO, 'py-2')}
+                        />
+                        <p id="agenda-motivo-excecao-dica" className="mt-1.5 text-[12px] text-muted-foreground">{`Fica na linha do tempo da ficha de ${nomeEsc}, com o seu nome e o motivo. Não gasta crédito de reposição.`}</p>
+                      </div>
+                    ) : (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[12.5px] text-muted-foreground">Dá para marcar com exceção.</p>
+                        <SettingsBtn kind="soft" onClick={() => { setExcecaoAberta(true); setMsg(null); }}>Marcar com exceção</SettingsBtn>
+                      </div>
+                    )
+                  ) : (
+                    <p className="mt-3 text-[12.5px] text-muted-foreground">A exceção é de quem tem a permissão.</p>
+                  ))}
+                  {avisoMarcar && excecaoAberta && (
+                    <p className={AVISO}><TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />{avisoMarcar}</p>
+                  )}
+                </div>
+              )}
+
+              {tela === 'fila' && alunoPode && sitEsc.comoReposicao && saldoEsc && (
+                <div className={SECAO}>
+                  <p className="rounded-xl bg-[var(--mbg)] px-3.5 py-2.5 text-[12.5px] text-foreground">
+                    <b className="font-semibold">{textoDoSaldo(saldoEsc)}</b>
+                    <small className="block text-[12px] text-muted-foreground">Entra na fila como reposição. O crédito só é gasto se a vaga abrir.</small>
+                  </p>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -403,14 +771,32 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
           {tela === 'marcar' ? (
             <>
               <SettingsBtn kind="soft" onClick={() => voltarParaAula()}>Cancelar</SettingsBtn>
-              <SettingsBtn kind="primary" aria-disabled={gravando || !prontoParaMarcar || undefined} onClick={marcar} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
-                {gravando ? 'Marcando…' : escolhido ? `Marcar ${nomeEsc}` : 'Marcar'}
+              {comExcecao ? (
+                <SettingsBtn kind="primary" data-exc="gravar" aria-disabled={gravando || undefined} onClick={marcar} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
+                  {gravando ? 'Marcando…' : 'Marcar com exceção'}
+                </SettingsBtn>
+              ) : (
+                <SettingsBtn kind="primary" aria-disabled={gravando || !prontoParaGravar || undefined} onClick={marcar} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
+                  {gravando ? 'Marcando…' : escolhido ? `Marcar ${nomeEsc}` : 'Marcar'}
+                </SettingsBtn>
+              )}
+            </>
+          ) : tela === 'fila' ? (
+            <>
+              <SettingsBtn kind="soft" onClick={() => voltarParaAula()}>Cancelar</SettingsBtn>
+              <SettingsBtn kind="primary" aria-disabled={gravando || !alunoPode || undefined} onClick={porNaFila} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
+                {gravando ? 'Gravando…' : escolhido ? `Pôr ${nomeEsc} na fila` : 'Pôr na fila'}
               </SettingsBtn>
             </>
           ) : podeMarcar && livres > 0 ? (
             <>
               <SettingsBtn onClick={onClose}>Fechar</SettingsBtn>
-              <SettingsBtn kind="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={() => { setMsg(null); setConfirmando(null); setTela('marcar'); }}>Marcar aluno</SettingsBtn>
+              <SettingsBtn kind="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={() => abrirBusca('marcar')}>Marcar aluno</SettingsBtn>
+            </>
+          ) : podeMarcar && filaAbre ? (
+            <>
+              <SettingsBtn onClick={onClose}>Fechar</SettingsBtn>
+              <SettingsBtn kind="primary" icon={<ListPlus size={16} aria-hidden="true" />} onClick={() => abrirBusca('fila')}>Pôr na fila</SettingsBtn>
             </>
           ) : (
             <SettingsBtn onClick={onClose}>Fechar</SettingsBtn>

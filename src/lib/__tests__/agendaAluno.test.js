@@ -11,10 +11,10 @@ const fusoDaMaquina = vi.hoisted(() => {
 });
 
 import {
-  contratoDoDia, usoNaSemana, situacaoParaMarcar, avisoDePrazo,
+  contratoDoDia, usoNaSemana, situacaoParaMarcar, avisoDePrazo, situacaoNoDia, foraDaAgenda,
   fixosDoAluno, vagasDeFixo, situacaoParaFixo, proximasAulasDoAluno, contratosDaAgenda, proximoDiaDoHorario,
 } from '../agenda/aluno.js';
-import { instanteDaAula } from '../agenda/semana.js';
+import { aulasDaSemana, instanteDaAula } from '../agenda/semana.js';
 
 afterAll(() => {
   if (fusoDaMaquina === undefined) delete process.env.TZ;
@@ -345,6 +345,13 @@ describe('proximasAulasDoAluno', () => {
     });
   });
 
+  it('com foraDe, sai a aula em que o aluno está fora (trancado ou sem contrato)', () => {
+    const docs = [doc('2026-12-10', '07:00', 'f2', [reserva('a1', 'checkin', 'marcada')])];
+    const foraDe = (leadId, mod, dia) => (dia === '2026-12-08' || dia === '2026-12-10' ? 'trancado' : null);
+    const r = proximasAulasDoAluno({ leadId: 'a1', fixos, grades, docs, hoje: '2026-12-07', agora: br('2026-12-07', '09:00'), foraDe });
+    expect(r.map((a) => a.dia)).toEqual(['2026-12-15']);
+  });
+
   it('com agora, sai a aula de hoje que já começou', () => {
     const docs = [doc('2026-12-08', '07:00', 'f2', [reserva('a1', 'checkin', 'marcada')])];
     const args = { leadId: 'a1', fixos, grades, docs, hoje: '2026-12-08', dias: 1 };
@@ -418,5 +425,164 @@ describe('revisão final do PR 2', () => {
     expect(vagasDeFixo({ horario: g.horarios[0], fixosDoc: doc })).toBe(1);
     expect(situacaoParaFixo({ aluno: { leadId: 'a1' }, grade: g, horario: g.horarios[0], fixos: [doc], grades: [g], contratos: [contrato()], planos, desde: '2026-12-10', modalities: MODS }))
       .toMatchObject({ pode: true });
+  });
+});
+
+describe('o contrato pela data do cancelamento e do trancamento (PR 3, decisão 16)', () => {
+  const doDia = (contratos, dia, modalidadeId = 'func') =>
+    contratoDoDia({ contratos, planos, leadId: 'a1', modalidadeId, dia });
+
+  it('cancelado em 10/12 vale em 10/12 e não vale em 11/12', () => {
+    const c = contrato({ status: 'cancelado', cancelledAt: br('2026-12-10', '15:00') });
+    expect(doDia([c], '2026-12-10')?.contrato.id).toBe('c1');
+    expect(doDia([c], '2026-12-11')).toBeNull();
+  });
+
+  it('trancado em 10/12 vale em 09/12 e não vale em 10/12 nem em 20/12', () => {
+    const c = contrato({ status: 'trancado', pausedAt: br('2026-12-10', '09:00'), endsAt: br('2026-12-15') });
+    expect(doDia([c], '2026-12-09')?.contrato.id).toBe('c1');
+    expect(doDia([c], '2026-12-10')).toBeNull();
+    expect(doDia([c], '2026-12-20')).toBeNull();
+  });
+
+  it('situacaoParaMarcar com contrato trancado diz "Contrato trancado"', () => {
+    const s = situacaoParaMarcar({
+      aula: aula(), aluno: { leadId: 'a1' }, planos, aulas: [], modalities: MODS,
+      contratos: [contrato({ status: 'trancado', pausedAt: br('2026-12-01') })],
+    });
+    expect(s).toMatchObject({ pode: false, motivo: 'trancado', texto: 'Contrato trancado' });
+  });
+
+  it('situacaoNoDia: vale, trancado ou sem-contrato', () => {
+    const base = { planos, leadId: 'a1', dia: '2026-12-10' };
+    expect(situacaoNoDia({ ...base, contratos: [contrato()], modalidadeId: 'func' })).toBe('vale');
+    expect(situacaoNoDia({ ...base, contratos: [contrato({ status: 'trancado', pausedAt: br('2026-12-01') })], modalidadeId: 'func' })).toBe('trancado');
+    expect(situacaoNoDia({ ...base, contratos: [], modalidadeId: 'func' })).toBe('sem-contrato');
+  });
+
+  it('foraDe: Flow ativo e Move trancado; aluno sem contrato', () => {
+    const foraDe = foraDaAgenda({
+      contratos: [flow(), contrato({ status: 'trancado', pausedAt: br('2026-12-01') })],
+      planos,
+    });
+    expect(foraDe('a1', 'pil', '2026-12-10')).toBeNull();
+    expect(foraDe('a1', 'func', '2026-12-10')).toBe('trancado');
+    expect(foraDe('a2', 'func', '2026-12-10')).toBe('sem-contrato');
+  });
+});
+
+describe('fixo e próximas aulas com quem está fora (PR 3, Tarefa 2)', () => {
+  const al = (leadId) => ({ leadId, nome: `Aluno ${leadId}`, desde: '2026-12-01', porUid: 'u' });
+  const fixosDoc = { gradeId: 'gp', horarioId: 'p1', alunos: Array.from({ length: 8 }, (_, i) => al(`x${i}`)) };
+
+  it('vagasDeFixo não conta quem está em semContrato', () => {
+    expect(vagasDeFixo({ horario: { vagas: 8 }, fixosDoc })).toBe(0);
+    expect(vagasDeFixo({ horario: { vagas: 8 }, fixosDoc, semContrato: ['x3'] })).toBe(1);
+  });
+
+  it('situacaoParaFixo libera a vaga de fixo de quem está sem contrato, e não a do trancado', () => {
+    const grades = [{ id: 'gp', name: 'Pilates', modalidadeId: 'pil', ativo: true, horarios: [{ id: 'p1', diaSemana: 2, inicio: '08:00', vagas: 8 }] }];
+    const args = {
+      aluno: { leadId: 'a1' }, grade: grades[0], horario: grades[0].horarios[0], fixos: [{ ...fixosDoc, modalidadeId: 'pil' }], grades,
+      contratos: [flow()], planos, desde: '2026-12-08', modalities: MODS,
+    };
+    expect(situacaoParaFixo(args).motivo).toBe('sem-vaga');
+    expect(situacaoParaFixo({ ...args, foraDe: (id) => (id === 'x3' ? 'sem-contrato' : null) }).pode).toBe(true);
+    expect(situacaoParaFixo({ ...args, foraDe: (id) => (id === 'x3' ? 'trancado' : null) }).motivo).toBe('sem-vaga');
+  });
+
+  it('proximasAulasDoAluno mostra a aula cancelada pela academia e não a que o aluno cancelou', () => {
+    const grades = [{ id: 'gf', name: 'Funcional', modalidadeId: 'func', ativo: true, horarios: [
+      { id: 'f1', diaSemana: 2, inicio: '18:00', vagas: 8 },
+      { id: 'f2', diaSemana: 4, inicio: '07:00', vagas: 8 },
+    ] }];
+    const docs = [
+      { id: 'gf_2026-12-08_1800', gradeId: 'gf', horarioId: 'f1', modalidadeId: 'func', dia: '2026-12-08', inicio: '18:00', vagas: 8, status: 'cancelada',
+        reservas: [reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: null, creditoDaAcademia: true, canceladaComo: 'academia' })] },
+      { id: 'gf_2026-12-10_0700', gradeId: 'gf', horarioId: 'f2', modalidadeId: 'func', dia: '2026-12-10', inicio: '07:00', vagas: 8, status: 'aberta',
+        reservas: [reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: true })] },
+    ];
+    const r = proximasAulasDoAluno({ leadId: 'a1', fixos: [], grades, docs, hoje: '2026-12-07' });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ dia: '2026-12-08', cancelada: true });
+  });
+});
+
+describe('situacaoParaMarcar no limite, com o saldo (PR 3, Tarefa 4)', () => {
+  const tres = Array.from({ length: 3 }, (_, i) => aula({ chave: `z${i}`, dia: '2026-12-08', reservas: [reserva('a1', 'fixo', 'marcada')] }));
+  const base = (extra = {}) => ({ aula: aula(), aluno: { leadId: 'a1' }, contratos: [contrato()], planos, aulas: tres, modalities: MODS, ...extra });
+  const comCredito = { proximo: 'aluno', motivo: null, total: 1, usadasNoPeriodo: 0, quantidade: 2, periodo: 'mes', dia: '2026-12-10' };
+
+  it('3 de 3 com crédito: entra como reposição', () => {
+    const s = situacaoParaMarcar(base({ saldo: comCredito }));
+    expect(s).toMatchObject({ pode: true, motivo: 'reposicao', origem: 'reposicao', creditoUsado: 'aluno', texto: 'Passa do limite da semana. Entra como reposição.', uso: 3, limite: 3 });
+    expect(situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: 'academia' } })).creditoUsado).toBe('academia');
+  });
+
+  it('3 de 3 sem crédito: sem-credito, com a exceção', () => {
+    const s = situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: null, motivo: 'sem-credito', total: 0 } }));
+    expect(s).toMatchObject({ pode: false, motivo: 'sem-credito', podeExcecao: true, texto: 'Já fez 3 de 3 nesta semana e não tem crédito de reposição.' });
+  });
+
+  it('3 de 3 com as reposições do período usadas', () => {
+    const s = situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: null, motivo: 'reposicoes-usadas', usadasNoPeriodo: 2 } }));
+    expect(s).toMatchObject({ pode: false, motivo: 'reposicoes-usadas', podeExcecao: true, texto: 'Já fez 3 de 3 nesta semana e usou as 2 reposições de dezembro.' });
+    const uma = situacaoParaMarcar(base({ saldo: { ...comCredito, proximo: null, motivo: 'reposicoes-usadas', quantidade: 1, usadasNoPeriodo: 1 } }));
+    expect(uma.texto).toBe('Já fez 3 de 3 nesta semana e usou a reposição de dezembro.');
+  });
+
+  it('3 de 3, sem crédito e a aula lotada: lotada, sem exceção', () => {
+    const s = situacaoParaMarcar(base({ aula: aula({ ocupadas: 8 }), saldo: { ...comCredito, proximo: null, motivo: 'sem-credito' } }));
+    expect(s).toMatchObject({ pode: false, motivo: 'lotada', podeExcecao: false });
+  });
+
+  it('3 de 3 com o saldo ainda não lido: limite, sem decidir', () => {
+    expect(situacaoParaMarcar(base())).toMatchObject({ pode: false, motivo: 'limite', texto: 'Já fez 3 de 3 nesta semana', podeExcecao: true, saldo: null });
+  });
+
+  it('contrato trancado: sem exceção', () => {
+    const s = situacaoParaMarcar(base({ contratos: [contrato({ status: 'trancado', pausedAt: br('2026-12-01') })], saldo: comCredito }));
+    expect(s.motivo).toBe('trancado');
+    expect(s.podeExcecao).toBeFalsy();
+  });
+
+  it('abaixo do limite nada muda', () => {
+    const s = situacaoParaMarcar(base({ aulas: tres.slice(0, 2), saldo: comCredito }));
+    expect(s).toMatchObject({ pode: true, motivo: null, texto: '2 de 3 nesta semana' });
+  });
+});
+
+describe('revisão das Tarefas 1 a 5 do PR 3', () => {
+  it('a renovação cancelada antes de começar não vale no dia do início', () => {
+    const a = contrato({ id: 'A', endsAt: br('2026-12-09') });
+    const b = contrato({
+      id: 'B', renewedFromId: 'A', status: 'cancelado',
+      startsAt: br('2026-12-10'), endsAt: br('2027-12-10'), cancelledAt: br('2026-12-10'),
+    });
+    expect(contratoDoDia({ contratos: [a, b], planos, leadId: 'a1', modalidadeId: 'func', dia: '2026-12-10' })).toBeNull();
+  });
+
+  it('trancou e renovou sem reativar: depois da renovação não está mais trancado', () => {
+    const a2 = contrato({ id: 'A2', status: 'trancado', startsAt: br('2026-01-01'), endsAt: br('2026-06-30'), pausedAt: br('2026-06-01') });
+    const b2 = contrato({ id: 'B2', renewedFromId: 'A2', startsAt: br('2026-07-01'), endsAt: br('2026-12-31') });
+    const base = { contratos: [a2, b2], planos, leadId: 'a1', modalidadeId: 'func' };
+    expect(situacaoNoDia({ ...base, dia: '2026-06-15' })).toBe('trancado');
+    expect(situacaoNoDia({ ...base, dia: '2027-01-10' })).toBe('sem-contrato');
+    const s = situacaoParaMarcar({ aula: aula({ dia: '2027-01-10' }), aluno: { leadId: 'a1' }, contratos: [a2, b2], planos, aulas: [], modalities: MODS });
+    expect(s).toMatchObject({ pode: false, motivo: 'sem-contrato', texto: 'Contrato vencido em 31/12' });
+  });
+
+  it('o fixo depois do fim do contrato não conta no uso da semana', () => {
+    const grades = [{ id: 'gf', name: 'Funcional', modalidadeId: 'func', ativo: true, horarios: [
+      { id: 'seg', diaSemana: 1, inicio: '18:00', vagas: 8 },
+      { id: 'qui', diaSemana: 4, inicio: '18:00', vagas: 8 },
+    ] }];
+    const fixos = [{ gradeId: 'gf', horarioId: 'qui', modalidadeId: 'func', alunos: [{ leadId: 'a1', nome: 'Ana', desde: '2026-11-02' }] }];
+    const contratos = [contrato({ endsAt: br('2026-12-09'), agendaRegra: { func: { aulasSemana: 1 } } })];
+    const foraDe = foraDaAgenda({ contratos, planos });
+    const aulas = aulasDaSemana({ grades, fixos, docs: [], segunda: '2026-12-07', agora: br('2026-12-05'), foraDe });
+    const segunda = aulas.find((a) => a.dia === '2026-12-07');
+    const s = situacaoParaMarcar({ aula: segunda, aluno: { leadId: 'a1' }, contratos, planos, aulas, modalities: MODS });
+    expect(s).toMatchObject({ pode: true, uso: 0, limite: 1 });
   });
 });

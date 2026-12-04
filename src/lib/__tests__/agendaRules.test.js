@@ -32,11 +32,11 @@ describe('as chaves da regra são as de chavesDaAgenda.js', () => {
     expect(lista(FIXOS, 'hasAll')).toEqual(ordenada(CHAVES_FIXOS));
   });
 
-  it('aulas: hasOnly é CHAVES_AULA e hasAll é CHAVES_AULA_OBRIGATORIAS (sem as quatro de cancelar e concluir)', () => {
+  it('aulas: hasOnly é CHAVES_AULA e hasAll é CHAVES_AULA_OBRIGATORIAS (sem as de cancelar, concluir e a lista de exceções)', () => {
     expect(lista(AULAS, 'hasOnly')).toEqual(ordenada(CHAVES_AULA));
     expect(lista(AULAS, 'hasAll')).toEqual(ordenada(CHAVES_AULA_OBRIGATORIAS));
     expect(ordenada(CHAVES_AULA.filter((k) => !CHAVES_AULA_OBRIGATORIAS.includes(k))))
-      .toEqual(['canceladaMotivo', 'canceladaPor', 'concluidaEm', 'concluidaPor']);
+      .toEqual(['canceladaMotivo', 'canceladaPor', 'concluidaEm', 'concluidaPor', 'excecoes']);
   });
 });
 
@@ -46,8 +46,9 @@ describe.each([['fixos', FIXOS], ['aulas', AULAS]])('stronix_agenda_%s', (_nome,
       const r = regraDe(bloco, a);
       expect(r, a).toContain('inTenant(appId) && tenantActive(appId)');
       expect(r, a).toContain("hasModule(appId, 'faltosos')");
-      expect(r, a).not.toContain('||');
     }
+    // Na gravação das aulas há alternativas (cancelar e exceção), sempre entre parênteses.
+    expect(regraDe(bloco, 'read')).not.toContain('||');
     expect(regraDe(bloco, 'read')).not.toContain('isProfessor');
   });
 
@@ -76,6 +77,10 @@ describe.each([['fixos', FIXOS], ['aulas', AULAS]])('stronix_agenda_%s', (_nome,
 describe('stronix_agenda_fixos: quem grava e o formato', () => {
   const r = regraDe(FIXOS, 'create, update');
 
+  it('sem alternativas na gravação', () => {
+    expect(r).not.toContain('||');
+  });
+
   it('consultor sem cópia grava (podePadrao); com cópia sem agenda.fixo não; professor não', () => {
     expect(r).toContain("podePadrao(appId, ['agenda.fixo'])");
     expect(r).not.toMatch(/\bpode\(appId/);
@@ -98,9 +103,25 @@ describe('stronix_agenda_aulas: quem grava e o formato', () => {
   const r = regraDe(AULAS, 'create, update');
 
   it('consultor sem cópia grava; com cópia sem agenda.marcar não; o professor grava (sem trava de professor)', () => {
-    expect(r).toContain("podePadrao(appId, ['agenda.marcar'])");
-    expect(r).not.toMatch(/\bpode\(appId/);
+    expect(r).toMatch(/^podePadrao\(appId, \['agenda\.marcar'\]\) && /);
     expect(r).not.toContain('isProfessor');
+  });
+
+  it('as alternativas ficam entre parênteses, nunca soltas na regra', () => {
+    // Cada || precisa estar dentro de um parêntese aberto, senão ele anularia o resto da regra.
+    let fundo = 0;
+    for (let i = 0; i < r.length; i++) {
+      if (r[i] === '(') fundo++;
+      else if (r[i] === ')') fundo--;
+      else if (r.startsWith('||', i)) expect(fundo, `|| na posição ${i}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('as permissões só pelo pode e pelo podePadrao: cancelarAula e excecao pedem a cópia ou o gestor', () => {
+    expect(r.match(/\bpode\(appId, \[[^\]]*\]\)/g)).toEqual([
+      "pode(appId, ['agenda.cancelarAula'])",
+      "pode(appId, ['agenda.excecao'])",
+    ]);
   });
 
   it('vagas e ocupadas inteiras, com ocupadas entre 0 e vagas', () => {
@@ -112,9 +133,27 @@ describe('stronix_agenda_aulas: quem grava e o formato', () => {
     ]) expect(r).toContain(t);
   });
 
-  it("só status 'aberta': cancelada e concluida são recusadas", () => {
-    expect(r).toContain("request.resource.data.status == 'aberta'");
-    expect(r).not.toMatch(/'cancelada'|'concluida'/);
+  it("status 'aberta' ou 'cancelada', nunca 'concluida'; cancelada pede agenda.cancelarAula", () => {
+    expect(r).toContain("request.resource.data.status in ['aberta', 'cancelada']");
+    expect(r).not.toContain("'concluida'");
+    expect(r).toContain("(request.resource.data.status == 'aberta' || pode(appId, ['agenda.cancelarAula']))");
+  });
+
+  it('a aula cancelada não volta a aberta', () => {
+    expect(r).toContain("(resource == null || resource.data.status == 'aberta' || request.resource.data.status == resource.data.status)");
+  });
+
+  it('a lista de exceções só muda com agenda.excecao; criar sem a permissão pede a lista vazia', () => {
+    expect(r).toContain("request.resource.data.get('excecoes', []) is list");
+    expect(r).toContain(
+      "((resource == null && request.resource.data.get('excecoes', []).size() == 0)"
+      + "\n          || (resource != null && request.resource.data.get('excecoes', []) == resource.data.get('excecoes', []))"
+      + "\n          || pode(appId, ['agenda.excecao']))",
+    );
+  });
+
+  it('a fila tem no máximo 50', () => {
+    expect(r).toContain('request.resource.data.fila.size() <= 50');
   });
 
   it('dia e início no formato, e as listas', () => {
