@@ -1,5 +1,5 @@
 // Os erros da gravação da Agenda (agendaWrites.js) em frase de tela. Nunca a
-// mensagem crua do Firestore. Usado pela aba Aulas da ficha; a gaveta da aula
+// mensagem crua do Firestore. Usado pela aba Frequência da ficha; a gaveta da aula
 // ainda tem a cópia dela e pode passar a importar daqui.
 import { ddmm } from '../faltosos/dias.js';
 

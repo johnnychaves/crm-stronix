@@ -222,7 +222,7 @@ export function fixosDoAluno({ fixos, grades, leadId } = {}) {
     const h = lista(g?.horarios).find((x) => x?.id === f?.horarioId);
     if (!aluno || !h) continue;
     const modalidadeId = f.modalidadeId ?? g.modalidadeId ?? null;
-    // O fixo de grade inativa fica na lista, para a aba Aulas poder tirá-lo.
+    // O fixo de grade inativa fica na lista, para a aba Frequência poder tirá-lo.
     (porMod[modalidadeId] ??= []).push({
       gradeId: g.id, horarioId: h.id, modalidadeId, gradeName: g.name ?? null,
       diaSemana: Number(h.diaSemana), inicio: h.inicio, desde: aluno.desde ?? null, ativa: g.ativo !== false,
@@ -293,7 +293,7 @@ export function proximasAulasDoAluno({ leadId, fixos, grades, docs, hoje, dias =
   return saida;
 }
 
-// A aba Aulas da ficha (Tarefa 10): todos os contratos do aluno, com a situação
+// A aba Frequência da ficha (antes Aulas) (Tarefa 10): todos os contratos do aluno, com a situação
 // e as modalidades de agenda de cada um. O vencido e o cancelado entram para o
 // fixo preso a eles poder ser tirado. Ordem: os que valem hoje, o trancado, o
 // agendado e depois os que acabaram; em cada grupo, o de fim mais distante.

@@ -117,7 +117,7 @@ describe('ContractOutcomeModal: cancelar o contrato tira o aluno das aulas da Ag
     await cancelar();
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith('Contrato cancelado.');
-    expect(toast.warning).toHaveBeenCalledWith('O contrato foi cancelado, mas as aulas marcadas depois do fim continuam na Agenda. Cancele pela aba Aulas.');
+    expect(toast.warning).toHaveBeenCalledWith('O contrato foi cancelado, mas as aulas marcadas depois do fim continuam na Agenda. Cancele pela aba Frequência da ficha.');
     expect(toast.error).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalledTimes(1);
     // O registro do erro não leva o nome do aluno.

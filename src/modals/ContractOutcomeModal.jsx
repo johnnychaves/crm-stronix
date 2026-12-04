@@ -287,7 +287,7 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
         } catch (e) {
           // Sem nome de aluno: só o código do erro.
           console.error('Agenda depois do cancelamento do contrato:', e?.code || e?.message || 'erro');
-          toast.warning('O contrato foi cancelado, mas as aulas marcadas depois do fim continuam na Agenda. Cancele pela aba Aulas.');
+          toast.warning('O contrato foi cancelado, mas as aulas marcadas depois do fim continuam na Agenda. Cancele pela aba Frequência da ficha.');
         }
       }
       onDone && onDone();
