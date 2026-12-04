@@ -6,7 +6,7 @@
 const PREFIXO_REF = /^projects\/[^/]+\/databases\/[^/]+\/documents\//;
 
 export function texto(s) {
-  let t = s.includes('\u0000') ? s.replace(/\u0000/g, '') : s;
+  let t = s.includes('\u0000') ? s.replaceAll('\u0000', '') : s;
   if (typeof t.isWellFormed === 'function' && !t.isWellFormed()) t = t.toWellFormed();
   return t;
 }

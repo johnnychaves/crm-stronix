@@ -8,7 +8,11 @@ import { linhaDoDoc } from './linha.js';
 const VINTE_HORAS = 20 * 3600_000;
 const FOLGA_DO_CORTE = 10 * 60_000;
 
-const semOcupado = ({ ocupado_ate, ...resto }) => resto;
+const semOcupado = (cursor) => {
+  const resto = { ...cursor };
+  delete resto.ocupado_ate;
+  return resto;
+};
 
 export async function copiaDaNoite({
   fs,

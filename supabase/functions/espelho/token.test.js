@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { Buffer } from 'node:buffer';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
 import { assinarJwt, criarObterToken } from './token.js';
 
