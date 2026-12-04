@@ -4,10 +4,15 @@
 // A semana, os filtros e a aula aberta moram no endereço (screenParams `agenda`).
 // Com a aula aberta, o quadro encolhe ao lado da gaveta, como na Grade de horários.
 import { useMemo, useRef, useState } from 'react';
-import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
+import { ACTIONS, can } from '../../lib/acesso.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
-import { aulasDaSemana, diasDaSemana, instanteDaAula, segundaDe } from '../../lib/agenda/semana.js';
+import { aulaFutura, aulasDaSemana, diasDaSemana, instanteDaAula, segundaDe } from '../../lib/agenda/semana.js';
+import { cancelarAulasDaAcademia } from '../../lib/agenda/agendaWrites.js';
+import { erroConhecido, fraseDoErro } from '../../lib/agenda/errosDaAgenda.js';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover.jsx';
 import { estiloDaModalidade, inicioEmMinutos } from '../../lib/agenda/quadro.js';
 import { foraDaAgenda } from '../../lib/agenda/aluno.js';
 import { hojeEmBrasilia, somarDias } from '../../lib/faltosos/dias.js';
@@ -40,6 +45,80 @@ function semanaPorExtenso(segunda) {
   const d = (s) => Number(s.slice(8, 10));
   const m = (s) => MESES[Number(s.slice(5, 7)) - 1];
   return m(segunda) === m(fim) ? `${d(segunda)} a ${d(fim)} de ${m(fim)}` : `${d(segunda)} de ${m(segunda)} a ${d(fim)} de ${m(fim)}`;
+}
+
+const MARCADO_OCUPA = (r) => r?.status === 'marcada' && !r.fora;
+
+// O "…" do cabeçalho do dia: confirma e cancela as aulas abertas e futuras do
+// dia, com o motivo. Quem tem horário fixo e está fora (trancado, sem contrato)
+// só é liberado; o marcado ganha o crédito da academia (cancelarAulasDaAcademia).
+function CancelarDia({ db, appUser, grades, aulas, dia, diaSemana }) {
+  const toast = useToast();
+  const [aberto, setAberto] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [gravando, setGravando] = useState(false);
+  const nomeDia = DIAS_DA_SEMANA.find((d) => d.id === diaSemana)?.nome.toLowerCase();
+  const quando = `${nomeDia}, ${ddmm(dia)}`;
+  const alunos = aulas.reduce((s, a) => s + a.reservas.filter(MARCADO_OCUPA).length, 0);
+  const naFila = aulas.reduce((s, a) => s + a.fila.length, 0);
+  const trocar = (v) => { setAberto(v); if (!v) { setMotivo(''); setMsg(null); } };
+
+  async function confirmar() {
+    if (gravando) return;
+    if (!motivo.trim()) { setMsg({ texto: 'Escreva o motivo.', erro: true }); return; }
+    setGravando(true);
+    setMsg(null);
+    try {
+      const foraPorAula = Object.fromEntries(aulas.map((a) => [a.chave, Object.fromEntries(a.reservas.filter((r) => r?.status === 'marcada' && r.fora).map((r) => [r.leadId, r.fora]))]));
+      const res = await cancelarAulasDaAcademia({ db, appUser, aulas, grades, motivo, agora: new Date(), foraPorAula });
+      trocar(false);
+      toast.success(`${plural(res?.aulas ?? aulas.length, 'aula cancelada', 'aulas canceladas')} em ${quando}.`);
+    } catch (err) {
+      if (!erroConhecido(err)) console.error(err);
+      setMsg({ texto: fraseDoErro(err), erro: true });
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  return (
+    <Popover open={aberto} onOpenChange={trocar}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`Ações de ${quando}`} className="grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco">
+          <MoreHorizontal size={16} aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" collisionPadding={16} className="w-[320px] max-w-[calc(100vw-32px)]">
+        <div role="group" aria-label={`Cancelar as aulas de ${quando}`}>
+          <b className="block text-[14px] font-semibold text-foreground">{`Cancelar as aulas de ${quando}`}</b>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
+            {`São ${plural(aulas.length, 'aula', 'aulas')}, com ${plural(alunos, 'aluno marcado', 'alunos marcados')}.`}
+            {alunos > 0 && ` ${alunos === 1 ? 'Ele ganha' : 'Cada um ganha'} 1 crédito da academia, que não conta nas reposições do período.`}
+            {naFila > 0 && ' Quem estava na fila sai dela.'}
+          </p>
+          <label htmlFor={`agenda-motivo-dia-${dia}`} className="mb-1.5 mt-3 block text-[12.5px] font-semibold text-foreground">Motivo</label>
+          <input
+            id={`agenda-motivo-dia-${dia}`}
+            type="text"
+            autoFocus
+            maxLength={200}
+            value={motivo}
+            placeholder="Por exemplo: feriado"
+            onChange={(e) => { setMotivo(e.target.value); setMsg(null); }}
+            className="h-10 w-full rounded-[10px] border border-border bg-background px-3 text-[13.5px] text-foreground outline-none focus-visible:anel-foco"
+          />
+          <p role="status" className={cn('mt-2 min-h-[1.2em] text-[12.5px]', msg?.erro ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>{msg?.texto ?? ''}</p>
+          <span className="mt-2 flex justify-end gap-2">
+            <SettingsBtn onClick={() => trocar(false)}>Manter as aulas</SettingsBtn>
+            <SettingsBtn kind="soft" aria-disabled={gravando || undefined} onClick={confirmar} className="text-rose-700 dark:text-rose-300">
+              {gravando ? 'Cancelando…' : `Cancelar ${plural(aulas.length, 'aula', 'aulas')}`}
+            </SettingsBtn>
+          </span>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 // A falha na leitura remonta a tela pela chave, e os hooks assinam de novo.
@@ -128,14 +207,31 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
     const inicio = instanteDaAula(a.dia, a.inicio);
     const passou = inicio ? inicio.getTime() + (Number(a.duracaoMin) || 60) * 60_000 <= agora.getTime() : false;
     const nomeDia = DIAS_DA_SEMANA.find((d) => d.id === a.diaSemana)?.nome.toLowerCase();
+    if (a.status === 'cancelada') {
+      return {
+        texto: 'Cancelada', curto: 'Cancelada', estado: 'cancelada', fracao: 0,
+        rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, cancelada pela academia`,
+      };
+    }
+    const naFila = cheia && !passou ? a.fila.length : 0;
     return {
+      fila: naFila,
       texto: cheia ? 'Lotada' : `${a.ocupadas}/${v}`,
       curto: `${a.ocupadas}/${v}`,
       estado: passou ? 'passou' : (cheia ? 'cheia' : 'livre'),
       fracao: v ? a.ocupadas / v : 0,
-      rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, ${a.ocupadas} de ${plural(v, 'vaga', 'vagas')}${cheia ? ', lotada' : ''}${passou ? ', já passou' : ''}`,
+      rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, ${a.ocupadas} de ${plural(v, 'vaga', 'vagas')}${cheia ? ', lotada' : ''}${naFila ? `, ${naFila} na fila` : ''}${passou ? ', já passou' : ''}`,
     };
   };
+
+  // O "…" de cada dia com aula aberta e futura, para quem pode cancelar aula.
+  // Vale para as aulas que estão no quadro (com o filtro de agora).
+  const podeCancelar = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA);
+  const acaoDoDia = podeCancelar ? (diaSemana) => {
+    const doDia = doFiltro.filter((a) => a.diaSemana === diaSemana && a.status === 'aberta' && aulaFutura(a.dia, a.inicio, agora));
+    if (!doDia.length) return null;
+    return <CancelarDia key={dias[diaSemana - 1]} db={db} appUser={appUser} grades={grades} aulas={doDia} dia={dias[diaSemana - 1]} diaSemana={diaSemana} />;
+  } : null;
 
   const aberta = f.aula ? porChave.get(f.aula) ?? null : null;
   const abrir = (g, x) => {
@@ -233,6 +329,7 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
             agora={linhaAgora}
             chaveSel={aberta?.chave ?? null}
             onAula={abrir}
+            acaoDoDia={acaoDoDia}
             vazio={doFiltro.length === 0}
           />
         </section>
