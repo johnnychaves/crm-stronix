@@ -143,8 +143,10 @@ describe('ficha do professor: cabeçalho', () => {
     const consultor = ficha({ lead: perdido, tab: 'timeline', appUser: CONSULTOR });
     expect(consultor).toContain('>Reativar lead<');
     expect(consultor).not.toContain('Marcar venda');
-    // Sem a perda e sem a exclusão (só do gestor), o menu nem existe.
-    expect(consultor).not.toContain('aria-label="Mais ações"');
+    // Com o Stronix 2.0, o menu fica só com o Registro geral. Sem o módulo, sem
+    // a perda e sem a exclusão (só do gestor), o menu nem existe.
+    expect(consultor).toContain('aria-label="Mais ações"');
+    expect(ficha({ lead: perdido, tab: 'timeline', appUser: { ...CONSULTOR, tenantModules: [] } })).not.toContain('aria-label="Mais ações"');
     expect(ficha({ lead: perdido, tab: 'timeline', appUser: GESTOR })).toContain('aria-label="Mais ações"');
     const prof = ficha({ lead: perdido, tab: 'timeline', appUser: PROFESSOR });
     expect(prof).not.toContain('Reativar lead');

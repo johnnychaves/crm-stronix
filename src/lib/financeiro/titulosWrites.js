@@ -21,6 +21,8 @@ import {
   DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
   textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
 } from './cobranca.js';
+import { centavosTexto, dataTexto, mudanca, nomeDaParcela, registroDaParcela, registroDoRecebimento } from '../registro.js';
+import { gravarRegistro } from '../registroWrites.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
 export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
@@ -146,6 +148,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
     };
     const pctTaxa = taxaDoRecebimento({ forma: comum.forma, vezesCartao: comum.vezesCartao, config });
     const itens = [];
+    const registrados = [];
     let dispensou = false;
     let primeiro = null;
     for (const linha of linhas) {
@@ -211,6 +214,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
         }),
       }));
       itens.push(itemDoComprovante(atual, linha));
+      registrados.push({ titulo: atual, pagoCentavos: linha.pagoCentavos, acrescimoCentavos: linha.multaCentavos + linha.jurosCentavos, restanteCentavos: linha.ficaCentavos });
     }
     // O comprovante é o último documento criado, para não mudar os ids do
     // restante e das interações. O id é a chave do link público.
@@ -233,6 +237,11 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
     });
     tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
     comprovante = { id: ref.id, ...dados };
+    // Registro geral (Stronix 2.0), depois do comprovante para não mudar os ids.
+    gravarRegistro(tx, db, appUser, registroDoRecebimento({
+      lead, appUser, itens: registrados, forma: comum.forma, vezesCartao: comum.vezesCartao, data: comum.data,
+      vencimentoRestante: vencRestante, dispensa: dispensou ? motivo : null, comprovante: dados.codigo || null,
+    }));
   });
   return { comprovante };
 }
@@ -321,16 +330,37 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       tituloId: titulo.id,
       text: textoDoEstorno({ rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo, valorCentavos: atual.recebimento ? totalRecebidoCentavos(atual.recebimento) : atual.valorCentavos, motivo }),
     }));
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'recebimento_desfeito', lead, appUser, titulo: { id: titulo.id, ...atual },
+      mudancas: [mudanca('Situação', 'Paga', 'Em aberto')],
+      linhas: [
+        { rotulo: 'Valor desfeito', valor: centavosTexto(atual.recebimento ? totalRecebidoCentavos(atual.recebimento) : atual.valorCentavos) },
+        { rotulo: 'Pago em', valor: dataTexto(atual.recebimento?.data) },
+        { rotulo: 'Restante cancelado', valor: restante?.status === STATUS_TITULO.ABERTO ? centavosTexto(restante.valorCentavos) : null },
+      ],
+      motivo,
+      tituloIds: [titulo.id, ...(restante?.status === STATUS_TITULO.ABERTO ? [restanteId] : [])],
+    }));
   });
 }
 
 // Cancela uma parcela em aberto (só o gestor), com o motivo.
-export async function cancelarTitulo({ db, appUser, titulo, motivo }) {
+export async function cancelarTitulo({ db, lead = null, appUser, titulo, motivo }) {
   const ref = tituloRef(db, titulo.id);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists() || snap.data().status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
     tx.update(ref, cancelamentoDoTitulo({ motivo, appUser }));
+    const atual = snap.data();
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'parcela_cancelada', lead, appUser, titulo: { id: titulo.id, ...atual },
+      mudancas: [mudanca('Situação', 'Em aberto', 'Cancelada')],
+      linhas: [
+        { rotulo: 'Valor', valor: centavosTexto(atual.valorCentavos) },
+        { rotulo: 'Vencimento', valor: dataTexto(atual.vencimento) },
+      ],
+      motivo,
+    }));
   });
 }
 
@@ -356,6 +386,12 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
     });
     tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
       lead, appUser, tituloId: titulo.id, text: textoDaTrocaDeVencimento({ titulo: atual, de: atual.vencimento, para, motivo: m }),
+    }));
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'vencimento_trocado', lead, appUser, titulo: { id: titulo.id, ...atual },
+      mudancas: [mudanca('Vencimento', dataTexto(atual.vencimento), dataTexto(para))],
+      linhas: [{ rotulo: 'Valor', valor: centavosTexto(atual.valorCentavos) }],
+      motivo: m,
     }));
   });
 }
@@ -450,6 +486,18 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
       lead, appUser, tituloId: novos[0].id,
       text: textoDaRenegociacao({ titulos: lidos, totalCentavos, vezes, primeiroVencimento, motivo: m }),
     }));
+    const antes = lidos.reduce((t, l) => t + (Number(l.valorCentavos) || 0), 0);
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'parcelas_renegociadas', lead, appUser, titulo: lidos[0],
+      alvo: lidos.map(nomeDaParcela).join(', '),
+      mudancas: [
+        mudanca('Total', centavosTexto(antes), centavosTexto(totalCentavos)),
+        mudanca('Parcelas', `${lidos.length} em aberto`, `${vezes} novas`),
+      ],
+      linhas: parcelas.map((p) => ({ rotulo: p.rotulo, valor: `${centavosTexto(p.valorCentavos)}, vence ${dataTexto(p.vencimento)}` })),
+      motivo: m,
+      tituloIds: [...ids, ...novos.map((r) => r.id)],
+    }));
   });
   return { renegociacaoId, ids: novos.map((r) => r.id) };
 }
@@ -484,6 +532,13 @@ export async function lancarCobranca({ db, lead, appUser, contratoId, descricao,
   const lote = writeBatch(db);
   lote.set(ref, titulo);
   lote.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({ lead, appUser, tituloId: ref.id, text: textoDaCobranca(titulo) }));
+  gravarRegistro(lote, db, appUser, registroDaParcela({
+    tipo: 'cobranca_lancada', lead, appUser, titulo: { id: ref.id, ...titulo },
+    linhas: [
+      { rotulo: 'Valor', valor: centavosTexto(valorCentavos) },
+      { rotulo: 'Vencimento', valor: dataTexto(vencimento) },
+    ],
+  }));
   await lote.commit();
   return { id: ref.id, titulo: { id: ref.id, ...titulo } };
 }

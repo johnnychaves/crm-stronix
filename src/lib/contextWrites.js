@@ -13,6 +13,8 @@ import { parcelasParaTrocarDono } from './financeiro/titulosWrites.js';
 import { hasModule, MODULES } from './modules.js';
 import { buildContextPatch, tagsDiff } from './contextPatch.js';
 import { ownerChangeFor, ownerChangeNote } from './clientRegistration.js';
+import { registroDoConsultor } from './registro.js';
+import { gravarRegistro } from './registroWrites.js';
 
 export async function saveContextField({ db, lead: aberto, appUser, field, value, from, usersList = [], professores = [] }) {
   const ref = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, aberto.id);
@@ -53,7 +55,13 @@ export async function saveContextField({ db, lead: aberto, appUser, field, value
         consultantChangedByName: appUser?.name || null,
         consultantChangedByAuthUid: appUser?.authUid || null,
       },
-      parcelas.length ? (batch) => { for (const ref of parcelas) batch.update(ref, { donoAuthUid: patch.consultantAuthUid ?? null }); } : null,
+      (batch) => {
+        for (const ref of parcelas) batch.update(ref, { donoAuthUid: patch.consultantAuthUid ?? null });
+        // Registro geral (Stronix 2.0): a troca, com o de antes e o de depois.
+        gravarRegistro(batch, db, appUser, registroDoConsultor({
+          lead, appUser, deNome: lead.consultantName, paraNome: change.toName, parcelas: parcelas.length,
+        }));
+      },
     );
     return { ok: true, change };
   }

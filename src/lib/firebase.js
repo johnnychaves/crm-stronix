@@ -175,6 +175,10 @@ export const TITULOS_PATH = 'stronix_titulos';
 // Os comprovantes do recebimento (Financeiro C, PR 2; spec
 // 2026-12-01-financeiro-c, Parte 2): a cópia que não muda de cada Receber.
 export const COMPROVANTES_PATH = 'stronix_comprovantes';
+// Registro geral da ficha (Stronix 2.0): uma linha por mudança importante, com
+// quem, quando e o antes e o depois. Só se cria, no lote da mudança; ninguém
+// edita nem apaga (src/lib/registro.js).
+export const REGISTRO_PATH = 'stronix_registro';
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
 // Stronix 2.0. Um documento por mês, com o id AAAA-MM.
 export const METAS_PATH = 'stronix_metas';

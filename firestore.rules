@@ -566,6 +566,40 @@ service cloud.firestore {
     // Só o gestor grava, sempre o documento inteiro (src/lib/metas/
     // metasWrites.js), com exatamente as chaves que o metasRules.test.js
     // compara. Ninguém apaga.
+    // Registro geral da ficha (Stronix 2.0): uma linha por mudança importante,
+    // com quem, quando e o antes e o depois (src/lib/registro.js). Só se cria,
+    // no mesmo lote da mudança, no nome de quem grava e com a hora do
+    // servidor. Ninguém edita nem apaga, nem o gestor; a linha fica mesmo com
+    // o lead excluído. Quem lê precisa de "Ver o Registro geral" (o consultor
+    // de fábrica tem; quem tem cópia de perfil, só quando o gestor ligar). O
+    // registroRules.test.js amarra as chaves ao que o app grava.
+    match /artifacts/{appId}/public/data/stronix_registro/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId)
+        && podePadrao(appId, ['ficha.registro']);
+      allow create: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && !isProfessor(appId)
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
+        && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.porAuthUid == request.auth.uid
+        && request.resource.data.em == request.time
+        && request.resource.data.leadId is string
+        && request.resource.data.categoria in ['contrato', 'financeiro', 'responsaveis']
+        && request.resource.data.tipo is string && request.resource.data.tipo.size() <= 40
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120
+        && request.resource.data.mudancas is list && request.resource.data.mudancas.size() <= 20
+        && request.resource.data.linhas is list && request.resource.data.linhas.size() <= 20
+        && request.resource.data.tituloIds is list && request.resource.data.tituloIds.size() <= 30
+        && (request.resource.data.motivo == null
+          || (request.resource.data.motivo is string && request.resource.data.motivo.size() <= 500))
+        && (request.resource.data.dias == null || request.resource.data.dias is int)
+        && request.resource.data.origem == 'tela';
+      allow update, delete: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
