@@ -33,6 +33,7 @@ export const apareceDaGrade = (grade) => (grade?.apareceNoApp === APARECE.TODOS 
 export const TEXTOS = Object.freeze({
   soRecepcao: 'Esta aula é marcada pela recepção.',
   comecou: 'Esta aula já começou.',
+  passou: 'Esta aula já aconteceu.',
   cancelada: 'Aula cancelada pela academia.',
   lotadaFila: 'Aula lotada. Entre na fila: se abrir uma vaga, você entra sozinho e recebe um aviso.',
 });
@@ -60,7 +61,8 @@ export function prazosDoAluno(aula, agora) {
   const cancelaAte = new Date(inicio.getTime() - prazoDe(p, 'cancelaAteMin') * MIN_MS);
   const filaFecha = filaFechaEm({ aula });
   const t = new Date(agora).getTime();
-  return { inicio, abre, fecha, cancelaAte, filaFecha, comecou: t >= inicio.getTime() };
+  const fim = inicio.getTime() + (Number(aula?.duracaoMin) || 0) * MIN_MS;
+  return { inicio, abre, fecha, cancelaAte, filaFecha, comecou: t >= inicio.getTime(), terminou: t >= fim };
 }
 
 // A aula aparece para o aluno? A que ele está marcado ou na fila sempre
@@ -72,6 +74,7 @@ export function aulaVisivel({ aula, grade, leadId, contratos, planos }) {
 }
 
 const nao = (motivo, texto) => ({ tipo: null, pode: false, motivo, texto });
+const jaComecou = (prazos) => nao('comecou', prazos.terminou ? TEXTOS.passou : TEXTOS.comecou);
 
 // O que o aluno pode fazer na aula: { tipo, pode, motivo, texto, ...}. `tipo`:
 // 'marcar', 'fila', 'cancelar', 'sair-da-fila' ou null. Com `pode` e tipo
@@ -86,7 +89,7 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
 
   const minha = reservaValendo(aula, leadId);
   if (minha) {
-    if (prazos.comecou) return nao('comecou', TEXTOS.comecou);
+    if (prazos.comecou) return jaComecou(prazos);
     const noPrazo = t <= prazos.cancelaAte.getTime();
     const ate = horaDeBrasilia(prazos.cancelaAte);
     return {
@@ -101,7 +104,7 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
     return { tipo: 'sair-da-fila', pode: true, motivo: null, posicao: posicao + 1, texto: `Sua posição na fila: ${posicao + 1}.` };
   }
 
-  if (prazos.comecou) return nao('comecou', TEXTOS.comecou);
+  if (prazos.comecou) return jaComecou(prazos);
   const dia = aula.dia;
   const contrato = contratoDoDia({ contratos, planos, leadId, modalidadeId: aula.modalidadeId, dia });
   const aluno = { leadId };

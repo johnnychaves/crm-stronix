@@ -140,7 +140,7 @@ describe('coach-agenda: a semana do aluno', () => {
     });
     expect(qui.prazos.cancelaAte).toBe(br(QUI, '17:50').toISOString());
     // A aula de hoje às 7h já passou.
-    expect(r.corpo.aulas[0].acao).toMatchObject({ tipo: null, motivo: 'comecou' });
+    expect(r.corpo.aulas[0].acao).toMatchObject({ tipo: null, motivo: 'comecou', texto: 'Esta aula já aconteceu.' });
     expect(r.corpo.modalidades).toEqual([{
       id: 'func', nome: 'Funcional', aulasPorSemana: 2, usadasNaSemana: 0, marcaPeloApp: true,
       reposicao: { creditos: 0, proximo: null, texto: expect.stringContaining('0 créditos') },
@@ -300,7 +300,7 @@ describe('coach-agenda-cancelar', () => {
   it('a aula que começou não cancela pelo app', async () => {
     await marcar('ana');
     vi.setSystemTime(br(QUI, '18:01'));
-    expect((await cancelar('ana', K_QUI, { foraDoPrazo: true })).corpo.error).toBe('comecou');
+    expect((await cancelar('ana', K_QUI, { foraDoPrazo: true })).corpo).toMatchObject({ error: 'comecou', message: 'Esta aula já começou.' });
   });
 
   it('quem não está na aula recebe a recusa', async () => {
