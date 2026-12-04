@@ -195,6 +195,7 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'cadastro.editar': 'Editar o cadastro do cliente',
   'indicacao.cadastrar': 'Cadastrar indicação',
   'clientes.exportar': 'Exportar a lista de clientes',
+  'ficha.registro': 'Ver o Registro geral da ficha',
   'contrato.editar': 'Vender e renovar contrato',
   'contrato.corrigir': 'Corrigir contrato',
   'contrato.trancar': 'Trancar e reativar contrato',

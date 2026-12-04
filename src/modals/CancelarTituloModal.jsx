@@ -29,7 +29,7 @@ export function CancelarTituloModal({ db, lead, appUser, titulo, contrato, onClo
     setBusy(true);
     setErro('');
     try {
-      await cancelarTitulo({ db, appUser, titulo, motivo: motivo.trim() });
+      await cancelarTitulo({ db, lead, appUser, titulo, motivo: motivo.trim() });
       toast.success('Parcela cancelada.');
       onDone?.();
     } catch (e) {

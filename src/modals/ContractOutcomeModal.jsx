@@ -254,7 +254,15 @@ function ContractOutcomeModal({ lead, appUser, db, contract, action = 'cancelar'
         interactionText: `${built.interactionText}${limiteTexto}`,
         linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? next.id : null),
         linkedContractPatch: undo?.previousPatch || built.nextPatch || null,
-        titulosCancelados: action === 'cancelar' && cancelarParcelas ? parcelasAbertas.map((t) => t.id) : []
+        titulosCancelados: action === 'cancelar' && cancelarParcelas ? parcelasAbertas.map((t) => t.id) : [],
+        registro: {
+          acao: undo ? 'cancelarRenovacao' : action,
+          contract: contract || null,
+          linkedContract: undo?.previousPatch ? previous : (built.nextPatch ? next : null),
+          motivo: action === 'reativar' && !undo ? (passouAoReativar > 0 ? passouDoLimiteTexto(passouAoReativar) : null)
+            : [reason, note.trim() || null, limiteTexto.trim() || null].filter(Boolean).join(' · ') || null,
+          parcelas: parcelasAbertas
+        }
       });
 
       toast.success(

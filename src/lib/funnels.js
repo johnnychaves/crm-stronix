@@ -57,7 +57,9 @@ export const commitOpsInChunks = async (dbInstance, ops, chunkSize = 400) => {
     const chunk = ops.slice(i, i + chunkSize);
     const batch = writeBatch(dbInstance);
     chunk.forEach(op => {
-      batch.update(op.ref, op.data);
+      // `set`: documento novo (a linha do Registro geral do Migrar leads).
+      if (op.set) batch.set(op.ref, op.data);
+      else batch.update(op.ref, op.data);
     });
     await batch.commit();
   }

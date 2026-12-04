@@ -64,7 +64,8 @@ function ContractActivateModal({ lead, appUser, db, contract, onClose, onDone })
         leadPatch: built.leadPatch,
         interactionText: built.interactionText,
         linkedContractId: built.previousPatch ? previous.id : null,
-        linkedContractPatch: built.previousPatch || null
+        linkedContractPatch: built.previousPatch || null,
+        registro: { acao: 'ativar', contract, linkedContract: previous || null }
       });
       toast.success('Contrato ativado.');
       onDone && onDone();

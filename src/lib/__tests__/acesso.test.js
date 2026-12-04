@@ -118,6 +118,7 @@ describe('tabelas', () => {
       CADASTRO_EDITAR: 'cadastro.editar',
       INDICACAO_CADASTRAR: 'indicacao.cadastrar',
       CLIENTES_EXPORTAR: 'clientes.exportar',
+      FICHA_REGISTRO: 'ficha.registro',
       CONTRATO_EDITAR: 'contrato.editar',
       CONTRATO_CORRIGIR: 'contrato.corrigir',
       CONTRATO_TRANCAR: 'contrato.trancar',

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Ban, MoreHorizontal, Trash } from 'lucide-react';
+import { Ban, History, MoreHorizontal, Trash } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../ui/dropdown-menu.jsx';
@@ -14,12 +14,17 @@ import {
 // para a lista de motivos. Ela só abre depois de o menu fechar (a lista do menu
 // prende o foco enquanto existe), e o menu não devolve o foco ao botão nesse
 // caso, senão ele ficaria atrás do fundo escuro da janela.
-export function MoreActionsMenu({ isClient, canLoss, lossDisabled, onLoss, canDelete, onDelete }) {
+//
+// O Registro geral (Stronix 2.0, quem tem "Ver o Registro geral") vem primeiro
+// e abre a gaveta do mesmo jeito, depois de o menu fechar. `triggerRef` deixa a
+// ficha devolver o foco ao botão quando a gaveta fecha.
+export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, canLoss, lossDisabled, onLoss, canDelete, onDelete, triggerRef }) {
   const afterClose = useRef(null);
-  if (!canLoss && !canDelete) return null;
+  if (!canRegistro && !canLoss && !canDelete) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        ref={triggerRef}
         aria-label="Mais ações"
         title="Mais ações"
         className="grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:anel-foco data-[state=open]:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white dark:data-[state=open]:bg-white/[0.06]"
@@ -36,6 +41,12 @@ export function MoreActionsMenu({ isClient, canLoss, lossDisabled, onLoss, canDe
           if (run) { e.preventDefault(); run(); }
         }}
       >
+        {canRegistro && (
+          <DropdownMenuItem onSelect={() => { afterClose.current = onRegistro; }} className="cursor-pointer">
+            <History className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Registro geral
+          </DropdownMenuItem>
+        )}
+        {canRegistro && (canLoss || canDelete) && <DropdownMenuSeparator />}
         {canLoss && (
           <DropdownMenuItem disabled={lossDisabled} onSelect={() => { afterClose.current = onLoss; }} className="cursor-pointer">
             <Ban className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Marcar perda

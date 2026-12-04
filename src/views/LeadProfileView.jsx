@@ -27,7 +27,7 @@ import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
-import { ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
+import { ACTIONS, can, donoFiltro, isProfessor, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { normalizeAppointmentType, getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
@@ -73,6 +73,7 @@ import { CadastroTab } from '../components/profile/cadastro/CadastroTab.jsx';
 import { saveCadastroSection } from '../lib/cadastroWrites.js';
 import { UpNextList } from '../components/profile/UpNextList.jsx';
 import { MoreActionsMenu } from '../components/profile/MoreActionsMenu.jsx';
+import { RegistroGaveta } from '../components/profile/registro/RegistroGaveta.jsx';
 import { ProfileHeaderBand } from '../components/profile/ProfileHeaderBand.jsx';
 import { ReferralsMenu } from '../components/profile/ReferralsMenu.jsx';
 import { StickyMini } from '../components/profile/StickyMini.jsx';
@@ -242,6 +243,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // fase, só fecham o compositor que estava no Mudar fase.
   const closeComposerIn = (mode) => setComposer((c) => (c.mode === mode ? { open: true, mode: 'note' } : c));
   const composerRef = useRef(null);
+  // Registro geral (Stronix 2.0): a gaveta do Mais ações e o botão que a abriu.
+  const [registroAberto, setRegistroAberto] = useState(false);
+  const maisAcoesRef = useRef(null);
+  // O professor nunca lê o registro (a regra recusa), mesmo com a permissão marcada no perfil.
+  const podeRegistro = freepassOn && !isProfessor(appUser) && can(appUser, ACTIONS.FICHA_REGISTRO);
   // O cabeçalho que sai por cima da área que rola liga a barra fina.
   const headerRef = useRef(null);
   const headerGone = useHeaderGone(headerRef);
@@ -1604,12 +1610,26 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               )}
               <MoreActionsMenu
                 isClient={isClient}
+                triggerRef={maisAcoesRef}
+                canRegistro={podeRegistro}
+                onRegistro={() => setRegistroAberto(true)}
                 canLoss={!isClient && lead.status !== 'Perda' && canPerda}
                 lossDisabled={loading}
                 onLoss={() => setLossModalOpen(true)}
                 canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
                 onDelete={handleDelete}
               />
+              {podeRegistro && (
+                <RegistroGaveta
+                  open={registroAberto}
+                  onOpenChange={setRegistroAberto}
+                  db={db}
+                  lead={lead}
+                  interactions={interactions}
+                  podeExportar={can(appUser, ACTIONS.CLIENTES_EXPORTAR)}
+                  onCloseFocus={() => maisAcoesRef.current?.focus()}
+                />
+              )}
             </div>
           </div>
 
