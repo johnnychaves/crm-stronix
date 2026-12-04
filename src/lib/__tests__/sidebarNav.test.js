@@ -4,7 +4,7 @@
 // vê"), e o resto da equipe vê o menu de sempre. Com o módulo desligado na
 // academia, o professor não tem tela nenhuma e o App mostra só o aviso.
 import { describe, it, expect } from 'vitest';
-import { sidebarNav, professorAccessOff } from '../sidebarNav.js';
+import { sidebarNav, professorAccessOff, suporteOn } from '../sidebarNav.js';
 import { hrefFor, parseAppPath, routeDecision } from '../routes.js';
 
 const T = 'stronix-crm-app';
@@ -52,8 +52,8 @@ describe('sidebarNav', () => {
   });
 
   it('Carreira é do gestor com o módulo, e a Minha carreira do professor e do consultor com o módulo', () => {
-    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true });
-    expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true, agenda: true, ocupacao: true });
+    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, suporte: false });
+    expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true, agenda: true, ocupacao: true, suporte: false });
     expect(sidebarNav({ ...professor, tenantModules: [] }).meuPerfil).toBe(false);
   });
 
@@ -83,6 +83,17 @@ describe('sidebarNav', () => {
 
   it('sem sessão não mostra o Suporte', () => {
     expect(sidebarNav(null).suporte).toBe(false);
+  });
+
+  // O Suporte não existe no Stronix 2.0 (Johnny, 04/12/2026): com o módulo,
+  // nem gestor nem consultor veem o item, e o App não assina os chamados.
+  it('com o Stronix 2.0 ninguém vê o Suporte; sem ele, quem vende vê', () => {
+    for (const u of [gestor, consultor, semPapel]) {
+      expect(suporteOn(u), u.id).toBe(true);
+      expect(suporteOn({ ...u, tenantModules: COM_MODULO }), u.id).toBe(false);
+    }
+    expect(suporteOn(professor)).toBe(false);
+    expect(suporteOn(null)).toBe(false);
   });
 });
 
