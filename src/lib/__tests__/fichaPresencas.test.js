@@ -177,6 +177,15 @@ describe('o balão do dia', () => {
     expect(d.alvo).toBe('d');
   });
 
+  it('as aulas da agenda entram depois da presença e antes da equipe, e sozinhas abrem o dia', () => {
+    const equipe = equipePorDia(INTER, USERS).get('2026-11-27');
+    const aula = { tom: 'marcada', titulo: 'Aula marcada: Pilates às 18:00', sub: 'Horário fixo.' };
+    const d = detalheDoDia({ dia: '2026-11-27', info: null, equipe, semVirDesde: '2026-11-21', hojeDia: HOJE, aulas: [aula] });
+    expect(d.linhas.map((x) => x.tom).slice(0, 3)).toEqual(['semvir', 'marcada', 'equipe']);
+    // Dia futuro, só com a aula marcada.
+    expect(detalheDoDia({ dia: '2026-12-03', info: null, hojeDia: HOJE, aulas: [aula] }).linhas).toEqual([aula]);
+  });
+
   it('dia sem presença, fora do listrado e sem a equipe, não abre', () => {
     expect(detalheDoDia({ dia: '2026-11-12', info: null, hojeDia: HOJE })).toBeNull();
     expect(detalheDoDia({ dia: '2026-11-12', info: null, semVirDesde: '2026-11-13', hojeDia: HOJE })).toBeNull();

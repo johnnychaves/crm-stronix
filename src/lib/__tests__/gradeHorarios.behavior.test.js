@@ -441,7 +441,7 @@ describe('vagas e alunos fixos', () => {
     await clicar(rotulado('Segunda 06:00, 4 vagas'));
     await clicar(botao('Tirar este horário', gaveta()));
     expect(rotulado('Segunda 06:00, 4 vagas')).toBeTruthy();
-    expect(estados()).toContain('O horário de segunda às 06:00 tem 3 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+    expect(estados()).toContain('O horário de segunda às 06:00 tem 3 alunos fixos, que precisam sair antes, pela aba Frequência da ficha ou pela gaveta da aula.');
   });
 
   it('tirar um horário sem aluno fixo continua livre', async () => {
@@ -462,7 +462,7 @@ describe('vagas e alunos fixos', () => {
     await clicar(botao('Excluir', gaveta()));
     expect(confirmar).not.toHaveBeenCalled();
     expect(fs.deleteDoc).not.toHaveBeenCalled();
-    expect(estados()).toContain('A grade tem 3 alunos fixos, que precisam sair antes, pela aba Aulas da ficha ou pela gaveta da aula.');
+    expect(estados()).toContain('A grade tem 3 alunos fixos, que precisam sair antes, pela aba Frequência da ficha ou pela gaveta da aula.');
   });
 
   it('antes de ler os fixos, tirar horário e excluir esperam', async () => {

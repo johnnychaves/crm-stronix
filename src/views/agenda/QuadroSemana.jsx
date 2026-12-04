@@ -33,7 +33,9 @@ const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 // (o `id` do horário aberto). Sem elas, o quadro é o da Grade de horários.
 // `info.estado` pode ser também `cancelada`, e `info.fila` é o selo "+N" da lotada.
 // `acaoDoDia(diaSemana)` devolve o botão do cabeçalho do dia, ou null.
-export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null }) {
+// `legenda={false}` tira a legenda da Agenda (a Frequência da ficha usa o quadro
+// para o horário fixo e desenha a dela).
+export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true }) {
   const editada = editId ? grades.find((g) => g.id === editId) : null;
   const ids = new Set(modalities.map((m) => m.id));
   const faixaDe = (g) => (ids.has(g.modalidadeId) ? g.modalidadeId : SEM_MODALIDADE);
@@ -197,7 +199,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
           )}
         </div>
       </div>
-      {infoDaAula && !vazio && (
+      {infoDaAula && !vazio && legenda && (
         <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
           <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
           <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>

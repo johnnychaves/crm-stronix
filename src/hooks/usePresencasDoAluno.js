@@ -1,5 +1,5 @@
 // Os meses de presença de um aluno (stronix_presencas/{leadId}_{AAAA-MM}), para
-// a aba Presenças da ficha. Lê pelo id, um mês por documento e sem consulta:
+// a aba Frequência da ficha. Lê pelo id, um mês por documento e sem consulta:
 // não precisa de índice, e os documentos semanais antigos do script da
 // aderência, de outro id, ficam de fora. Lê do mês de hoje até `ate` (no
 // mínimo quatro meses, os 90 dias dos fatos da aba), e só o que ainda não leu:
