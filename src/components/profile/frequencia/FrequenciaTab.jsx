@@ -5,7 +5,10 @@
 // balão. À direita, o estado (falta, risco ou em dia), o plano do aluno (a
 // semana contra o contrato, os horários fixos com Tirar e Pôr horário, e a
 // reposição) e os fatos. O "Pôr horário" troca o calendário pelo quadro da
-// semana da Agenda, com as vagas de fixo de cada aula.
+// semana da Agenda, com as vagas de fixo de cada aula; dá para escolher várias
+// aulas de uma vez, até os horários que faltam para o contrato, e confirmar uma
+// vez só. A troca entre o calendário e o quadro, e a de mês, entram com efeito
+// (tw-animate, desligado no movimento reduzido pelo bloco do index.css).
 //
 // Só muda a tela: as regras e as gravações são as da Agenda (lib/agenda/) e as
 // contas da presença são as de lib/faltosos/fichaPresencas.js. O plano do aluno
@@ -13,7 +16,7 @@
 // três leituras da Agenda rodam só com a aba aberta e param com a pausa por
 // inatividade.
 import { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ACTIONS, can } from '../../../lib/acesso.js';
 import { canAccess, hrefFor } from '../../../lib/routes.js';
@@ -54,6 +57,15 @@ const diaCurto = (dia) => `${DIA_NOME(diaSemanaDe(dia)).toLowerCase()}, ${ddmm(d
 const comArtigo = (dia) => `${diaSemanaDe(dia) >= 6 ? 'o' : 'a'} ${diaCurto(dia)}`;
 const ehDoAluno = (leadId) => (r) => r?.leadId === leadId;
 const maior = (a, b) => (a && b && a > b ? a : b || a);
+// "segunda às 07:00, quarta às 07:00 e sexta às 07:00".
+const emLista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
+const horaTexto = (h) => `${DIA_NOME(h.diaSemana).toLowerCase()} às ${h.inicio}`;
+// A entrada de cada vista. O quadro vem do lado da lateral, que o abre; o mês
+// desliza do lado para onde a seta andou.
+const ENTRA = 'animate-in fade-in-0 duration-300 ease-out';
+const ENTRA_QUADRO = `${ENTRA} slide-in-from-right-6`;
+const ENTRA_CALENDARIO = `${ENTRA} slide-in-from-left-6`;
+const ENTRA_MES = { frente: `${ENTRA} slide-in-from-right-8`, tras: `${ENTRA} slide-in-from-left-8` };
 const BLOCO = 'border-t border-border pt-3.5 mt-3.5';
 const ROTULO = 'text-[12.5px] font-semibold text-slate-600 dark:text-slate-300';
 
@@ -109,7 +121,8 @@ export function FrequenciaTab({
   const [msg, setMsg] = useState(null);
   const [gravando, setGravando] = useState(false);
   const [porEm, setPorEm] = useState(null); // a modalidade com o quadro de vagas aberto
-  const [horaEsc, setHoraEsc] = useState(null); // `${gradeId}|${horarioId}`
+  const [selecionadas, setSelecionadas] = useState([]); // `${gradeId}|${horarioId}`, na ordem do clique
+  const [entrada, setEntrada] = useState(null); // o efeito da próxima troca: 'quadro', 'calendario', 'frente' ou 'tras'
   const [professorEsc, setProfessorEsc] = useState(null);
   const [desdeLotada, setDesdeLotada] = useState({}); // a data seguinte depois do AULA_LOTADA
   const [tirando, setTirando] = useState(null);
@@ -146,6 +159,7 @@ export function FrequenciaTab({
 
   const irPara = (m) => {
     setEscolhido(null);
+    setEntrada(m > visto ? 'frente' : 'tras');
     onMes?.(m === hojeMes ? null : m);
   };
   const irParaAlvo = () => {
@@ -178,8 +192,8 @@ export function FrequenciaTab({
       ok();
     } catch (err) {
       if (!erroConhecido(err)) console.error(err);
-      onErr?.(err);
-      setMsg({ texto: fraseDoErro(err), erro: true });
+      const texto = onErr?.(err);
+      setMsg({ texto: texto || fraseDoErro(err), erro: true });
     } finally {
       setGravando(false);
     }
@@ -212,16 +226,18 @@ export function FrequenciaTab({
     return proximoDiaDoHorario({ horario: h, hoje: hojeEmBrasilia(instante), agora: instante, aPartirDe });
   };
 
-  const fecharEscolha = () => { setPorEm(null); setHoraEsc(null); setProfessorEsc(null); setDesdeLotada({}); };
+  const fecharEscolha = () => { setPorEm(null); setSelecionadas([]); setProfessorEsc(null); setDesdeLotada({}); };
   const abrirEscolha = (mod) => {
     setMsg(null);
     fecharEscolha();
     setEscolhido(null);
+    setEntrada('quadro');
     setPorEm(mod);
     focar('[data-foco="quadro"]');
   };
   const voltarAoCalendario = (mod) => {
     fecharEscolha();
+    setEntrada('calendario');
     focar(`[data-por="${mod}"]`);
   };
 
@@ -239,24 +255,46 @@ export function FrequenciaTab({
       }));
   }
 
-  function por(mod, o) {
-    if (!o?.sit.pode || gravando) return;
-    // O `desde` e a situação são refeitos no clique: a tela pode ter ficado
-    // aberta até a aula do horário começar.
-    const desde = maior(desdeLotada[o.key], desdeDe(mod, o.h, new Date()));
-    if (desde !== o.desde) {
-      const sit = situacaoParaFixo({ aluno: { leadId }, grade: o.g, horario: o.h, fixos, grades, contratos, planos, desde, modalities, foraDe });
-      if (!sit.pode) { setMsg({ texto: `${sit.texto}.`, erro: true }); return; }
+  // Põe os horários escolhidos, um por vez (cada um é uma transação, como na
+  // Agenda). O `desde` e a situação são refeitos no clique: a tela pode ter
+  // ficado aberta até a aula de um horário começar. Se um falha, os que já
+  // entraram saem da escolha e o resto fica escolhido para tentar de novo.
+  function por(mod, escolhidas) {
+    if (!escolhidas.length || gravando) return;
+    const instante = new Date();
+    const itens = [];
+    for (const o of escolhidas) {
+      const desde = maior(desdeLotada[o.key], desdeDe(mod, o.h, instante));
+      if (desde !== o.desde) {
+        const sit = situacaoParaFixo({ aluno: { leadId }, grade: o.g, horario: o.h, fixos, grades, contratos, planos, desde, modalities, foraDe });
+        if (!sit.pode) {
+          setMsg({ texto: escolhidas.length > 1 ? `${capital(horaTexto(o.h))}: ${sit.texto.charAt(0).toLowerCase()}${sit.texto.slice(1)}.` : `${sit.texto}.`, erro: true });
+          return;
+        }
+      }
+      itens.push({ o, desde });
     }
+    const postos = [];
+    const comInicio = (x) => `${horaTexto(x.o.h)}, a partir de ${ddmm(x.desde)}`;
     gravar(async () => {
-      const aulasGravadas = await aulasGravadasDoHorario({ db, gradeId: o.g.id, horarioId: o.h.id, desde });
-      await porFixo({ db, appUser, grade: o.g, horario: o.h, aluno: { leadId, nome: lead.name ?? null }, desde, aulasGravadas, modalidadeNome: nomeMod(mod), semContrato: semContratoNo(o.g, o.h, desde) });
+      for (const x of itens) {
+        const aulasGravadas = await aulasGravadasDoHorario({ db, gradeId: x.o.g.id, horarioId: x.o.h.id, desde: x.desde });
+        await porFixo({ db, appUser, grade: x.o.g, horario: x.o.h, aluno: { leadId, nome: lead.name ?? null }, desde: x.desde, aulasGravadas, modalidadeNome: nomeMod(mod), semContrato: semContratoNo(x.o.g, x.o.h, x.desde) });
+        postos.push(x);
+      }
     }, () => {
       fecharEscolha();
-      setMsg({ texto: `Horário fixo posto: ${DIA_NOME(o.h.diaSemana).toLowerCase()} às ${o.h.inicio}, a partir de ${ddmm(desde)}.` });
+      setEntrada('calendario');
+      setMsg({ texto: postos.length === 1 ? `Horário fixo posto: ${comInicio(postos[0])}.` : `Horários fixos postos: ${emLista(postos.map(comInicio))}.` });
       focar(`[data-por="${mod}"]`);
     }, (err) => {
-      if (err?.code === 'AULA_LOTADA') setDesdeLotada((m) => ({ ...m, [o.key]: err.proximoDia }));
+      const falhou = itens[postos.length];
+      if (err?.code === 'AULA_LOTADA' && falhou) setDesdeLotada((m) => ({ ...m, [falhou.o.key]: err.proximoDia }));
+      if (itens.length === 1) return null;
+      const feitas = new Set(postos.map((x) => x.o.key));
+      setSelecionadas((ks) => ks.filter((k) => !feitas.has(k)));
+      const antes = postos.length ? `${postos.length === 1 ? 'Horário fixo posto' : 'Horários fixos postos'}: ${emLista(postos.map(comInicio))}. ` : '';
+      return `${antes}Não deu para pôr ${horaTexto(falhou.o.h)}. ${fraseDoErro(err)}`;
     });
   }
 
@@ -322,7 +360,34 @@ export function FrequenciaTab({
   const faltas = agendaPronta ? faltasEm30({ docs, leadId, hojeDia }) : null;
   const ocupado = gravando || undefined;
   const opcoes = porEm ? opcoesDe(porEm) : [];
-  const escolhida = opcoes.find((o) => o.key === horaEsc && o.sit.pode) ?? null;
+  // Na ordem da semana, para a lateral ler como a semana do aluno.
+  const escolhidas = selecionadas.map((k) => opcoes.find((o) => o.key === k && o.sit.pode)).filter(Boolean)
+    .sort((a, b) => Number(a.h.diaSemana) - Number(b.h.diaSemana) || String(a.h.inicio).localeCompare(String(b.h.inicio)));
+  // Quantos horários fixos faltam para o contrato: é quanto dá para escolher de
+  // uma vez. A aula que passaria do limite já não é escolhível (situacaoParaFixo).
+  const faltaDe = (mod) => {
+    const r = regras.get(mod);
+    const n = Number(r?.regra.aulasSemana) - lista(meusFixos[mod]).filter((f) => f.ativa).length;
+    return Number.isFinite(n) ? n : 0;
+  };
+  const limiteDaEscolha = porEm ? Math.max(1, faltaDe(porEm)) : 1;
+  function escolher(o) {
+    if (!o.sit.pode) {
+      setMsg({ texto: `${DIA_NOME(o.h.diaSemana)} ${o.h.inicio}: ${o.sit.motivo === 'sem-vaga' ? 'sem vaga de fixo' : o.sit.texto.charAt(0).toLowerCase() + o.sit.texto.slice(1)}.`, erro: true });
+      return;
+    }
+    const atuais = escolhidas.map((x) => x.key);
+    setMsg(null);
+    if (atuais.includes(o.key)) { setSelecionadas(atuais.filter((k) => k !== o.key)); return; }
+    if (atuais.length < limiteDaEscolha) { setSelecionadas([...atuais, o.key]); return; }
+    // Com um só, o clique troca; com vários, pede para tirar um antes.
+    if (limiteDaEscolha === 1) { setSelecionadas([o.key]); return; }
+    setMsg({ texto: `Já escolheu ${limiteDaEscolha} horários, o que falta para o contrato. Tire um para escolher outro.`, erro: true });
+  }
+  const tirarDaEscolha = (mod, key) => {
+    setSelecionadas((ks) => ks.filter((k) => k !== key));
+    focar(`[data-escolhidos="${mod}"]`);
+  };
 
   return (
     <section ref={raiz} className="rounded-2xl border border-border bg-card shadow-card" aria-label="Frequência">
@@ -330,6 +395,7 @@ export function FrequenciaTab({
       <div className="grid gap-8 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {porEm ? (
+            <div key={`quadro-${porEm}`} className={cn(entrada === 'quadro' && ENTRA_QUADRO)}>
             <QuadroDeFixos
               mod={porEm}
               nome={nomeMod(porEm)}
@@ -337,17 +403,16 @@ export function FrequenciaTab({
               opcoes={opcoes}
               modalities={modalities}
               hoje={hoje}
-              escolhida={escolhida}
+              escolhidas={escolhidas}
+              limite={limiteDaEscolha}
               professor={professorEsc}
               onProfessor={setProfessorEsc}
-              onEscolher={(o) => {
-                if (o.sit.pode) { setHoraEsc(o.key); setMsg(null); return; }
-                setMsg({ texto: `${DIA_NOME(o.h.diaSemana)} ${o.h.inicio}: ${o.sit.motivo === 'sem-vaga' ? 'sem vaga de fixo' : o.sit.texto.charAt(0).toLowerCase() + o.sit.texto.slice(1)}.`, erro: true });
-              }}
+              onEscolher={escolher}
               onVoltar={() => voltarAoCalendario(porEm)}
             />
+            </div>
           ) : (
-            <>
+            <div key="calendario" className={cn(entrada === 'calendario' && ENTRA_CALENDARIO)}>
               <div className="mb-3.5 flex flex-wrap items-center gap-3">
                 <Seta rotulo="Mês anterior" disabled={!temAntes && visto <= hojeMes} onClick={() => irPara(mesAntes(visto, 1))}>
                   <ChevronLeft className="size-4" aria-hidden="true" />
@@ -367,6 +432,7 @@ export function FrequenciaTab({
                 )}
               </div>
 
+              <div key={visto} className={cn((entrada === 'frente' || entrada === 'tras') && ENTRA_MES[entrada])}>
               <CalendarioFrequencia
                 mes={visto}
                 dias={dias}
@@ -380,6 +446,7 @@ export function FrequenciaTab({
                 onVer={onVerNaLinha}
                 cancelar={controleDoCancelar}
               />
+              </div>
 
               <LegendaDaFrequencia comAgenda={agendaOn} semVir={Boolean(cartao.semVirDesde)} comEquipe={equipe.size > 0} />
 
@@ -388,7 +455,7 @@ export function FrequenciaTab({
               <p className="mt-3 text-[12.5px] text-muted-foreground">
                 {agendaOn ? 'Escolha um dia para ver como o aluno veio, as aulas e o que a equipe fez.' : 'Escolha um dia para ver como o aluno veio e o que a equipe fez.'}
               </p>
-            </>
+            </div>
           )}
         </div>
 
@@ -422,8 +489,7 @@ export function FrequenciaTab({
                   const limite = contratoDoDia({ contratos, planos, leadId, modalidadeId: mod, dia: hoje })?.regra.aulasSemana;
                   const uso = usoNaSemana({ aulas: daSemana, leadId, modalidadeId: mod });
                   const meus = lista(meusFixos[mod]);
-                  const ativos = meus.filter((f) => f.ativa).length;
-                  const falta = r ? r.regra.aulasSemana - ativos : 0;
+                  const falta = faltaDe(mod);
                   const podePor = podeFixo && PERMITE_POR_FIXO.has(r?.situacao);
                   const aberto = podePor && porEm === mod;
                   const saldo = saldoDeReposicao({ leadId, modalidadeId: mod, dia: hoje, contratos, planos, docs, grades, fixos });
@@ -442,7 +508,8 @@ export function FrequenciaTab({
                       podeFixo={podeFixo}
                       podePor={podePor}
                       aberto={aberto}
-                      escolhida={aberto ? escolhida : null}
+                      escolhidas={aberto ? escolhidas : []}
+                      limiteDaEscolha={aberto ? limiteDaEscolha : 1}
                       tirando={tirando}
                       gravando={gravando}
                       ocupado={ocupado}
@@ -453,7 +520,8 @@ export function FrequenciaTab({
                       onTirar={tirar}
                       onPorAbrir={() => abrirEscolha(mod)}
                       onPorCancelar={() => voltarAoCalendario(mod)}
-                      onPor={() => por(mod, escolhida)}
+                      onTirarDaEscolha={(key) => tirarDaEscolha(mod, key)}
+                      onPor={() => por(mod, escolhidas)}
                     />
                   );
                 })}
@@ -523,8 +591,8 @@ export function FrequenciaTab({
 // O plano do aluno numa modalidade: a semana contra o contrato, os horários
 // fixos (com Tirar e Pôr horário) e a reposição.
 function PlanoDaModalidade({
-  mod, nome, r, limite, uso, trancado, meus, gradeDe, falta, podeFixo, podePor, aberto, escolhida, tirando, gravando, ocupado, saldo, explicarPerdido,
-  onTirarAbrir, onTirarManter, onTirar, onPorAbrir, onPorCancelar, onPor,
+  mod, nome, r, limite, uso, trancado, meus, gradeDe, falta, podeFixo, podePor, aberto, escolhidas, limiteDaEscolha, tirando, gravando, ocupado, saldo, explicarPerdido,
+  onTirarAbrir, onTirarManter, onTirar, onPorAbrir, onPorCancelar, onTirarDaEscolha, onPor,
 }) {
   const conta = trancado ? 'Trancado' : limite ? `${uso} de ${limite}` : plural(uso, 'aula', 'aulas');
   return (
@@ -617,32 +685,61 @@ function PlanoDaModalidade({
         )}
 
         {aberto && (
-          <div data-escolha={mod} className={cn('mt-2.5 rounded-xl border-[1.5px] px-3 py-3', escolhida ? 'border-brand-600 bg-brand-50/60 dark:bg-brand-500/10' : 'border-dashed border-border')}>
-            {escolhida ? (
+          <div data-escolha={mod} className={cn('mt-2.5 rounded-xl border-[1.5px] px-3 py-3 motion-safe:transition-colors', escolhidas.length ? 'border-brand-600 bg-brand-50/60 dark:bg-brand-500/10' : 'border-dashed border-border')}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p data-escolhidos={mod} tabIndex={-1} className="rounded text-[12px] font-semibold text-brand-700 outline-none focus-visible:anel-foco dark:text-brand-300">
+                {limiteDaEscolha > 1 ? 'Novos horários fixos' : 'Novo horário fixo'}
+              </p>
+              {limiteDaEscolha > 1 && (
+                <span className="text-[12px] font-semibold tabular-nums text-muted-foreground">{`${escolhidas.length} de ${limiteDaEscolha}`}</span>
+              )}
+            </div>
+            {escolhidas.length > 0 ? (
               <>
-                <p className="text-[12px] font-semibold text-brand-700 dark:text-brand-300">Novo horário fixo</p>
-                <p className="mt-0.5 font-display text-[17px] font-bold text-foreground">{`${DIA_NOME(escolhida.h.diaSemana)}, ${escolhida.h.inicio}`}</p>
-                <p className="text-[12.5px] text-muted-foreground">
-                  {[escolhida.g.name, escolhida.g.professorName, plural(escolhida.vagas, 'vaga de fixo', 'vagas de fixo')].filter(Boolean).join(' · ')}
-                </p>
-                <p className="mt-2 text-[12px] text-slate-700 dark:text-slate-300">
-                  {`Fica com ${DIA_NOME(escolhida.h.diaSemana).toLowerCase()} às ${escolhida.h.inicio} toda semana, a partir de ${ddmm(escolhida.desde)}.`}
-                  {falta === 1 && r ? ` Com ele, o contrato fecha as ${plural(r.regra.aulasSemana, 'aula', 'aulas')} por semana.` : ''}
-                </p>
+                <ul className="mt-1 flex flex-col gap-1.5">
+                  {escolhidas.map((o) => (
+                    <li key={o.key} className="flex items-start justify-between gap-2 rounded-lg bg-card/70 px-2.5 py-2 animate-in fade-in-0 slide-in-from-top-1 duration-200 dark:bg-white/[0.04]">
+                      <span className="min-w-0">
+                        <b className="block font-display text-[15.5px] font-bold text-foreground">{`${DIA_NOME(o.h.diaSemana)}, ${o.h.inicio}`}</b>
+                        <small className="block text-[12px] text-muted-foreground">
+                          {[o.g.name, o.g.professorName, plural(o.vagas, 'vaga de fixo', 'vagas de fixo')].filter(Boolean).join(' · ')}
+                        </small>
+                        <small className="block text-[12px] text-slate-700 dark:text-slate-300">{`Toda semana, a partir de ${ddmm(o.desde)}`}</small>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Tirar da escolha: ${DIA_NOME(o.h.diaSemana).toLowerCase()} às ${o.h.inicio}`}
+                        onClick={() => onTirarDaEscolha(o.key)}
+                        className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-slate-100 hover:text-foreground focus-visible:anel-foco dark:hover:bg-white/[0.08]"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {r && escolhidas.length === falta && (
+                  <p className="mt-2 text-[12px] text-slate-700 dark:text-slate-300">
+                    {`Com ${escolhidas.length === 1 ? 'ele' : 'eles'}, o contrato fecha as ${plural(r.regra.aulasSemana, 'aula', 'aulas')} por semana.`}
+                  </p>
+                )}
               </>
             ) : (
-              <p className="text-[12.5px] text-muted-foreground">Escolha uma aula no quadro. O número de cada aula é quantas vagas de fixo sobram.</p>
+              <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+                {limiteDaEscolha > 1
+                  ? `Escolha até ${limiteDaEscolha} aulas no quadro. O número de cada aula é quantas vagas de fixo sobram.`
+                  : 'Escolha uma aula no quadro. O número de cada aula é quantas vagas de fixo sobram.'}
+              </p>
             )}
             <div className="mt-2.5 flex justify-end gap-2">
               <SettingsBtn kind="soft" size={30} onClick={onPorCancelar}>Cancelar</SettingsBtn>
               <SettingsBtn
                 kind="primary"
                 size={30}
-                aria-disabled={gravando || !escolhida || undefined}
+                aria-disabled={gravando || !escolhidas.length || undefined}
                 onClick={onPor}
                 className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               >
-                {gravando ? 'Gravando…' : 'Pôr horário fixo'}
+                {gravando ? 'Gravando…' : escolhidas.length > 1 ? `Pôr ${escolhidas.length} horários fixos` : 'Pôr horário fixo'}
               </SettingsBtn>
             </div>
           </div>
@@ -687,8 +784,10 @@ function PlanoDaModalidade({
 // O quadro de vagas do Pôr horário fixo: o quadro da semana da Agenda com as
 // aulas da modalidade, e em cada uma as vagas de fixo que sobram. A aula que já
 // é fixa do aluno fica vazada, a sem vaga fica escura, a escolhida ganha o
-// contorno. O clique escolhe; a confirmação fica na lateral.
-function QuadroDeFixos({ mod, nome, grades, opcoes, modalities, hoje, escolhida, professor, onProfessor, onEscolher, onVoltar }) {
+// contorno. O clique escolhe (até `limite`) e o segundo clique tira; a
+// confirmação fica na lateral.
+function QuadroDeFixos({ mod, nome, grades, opcoes, modalities, hoje, escolhidas, limite, professor, onProfessor, onEscolher, onVoltar }) {
+  const marcadas = new Set(escolhidas.map((o) => o.key));
   const porKey = new Map(opcoes.map((o) => [o.key, o]));
   const professores = [...new Set(grades.map((g) => g.professorName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const vistas = professor ? grades.filter((g) => g.professorName === professor) : grades;
@@ -702,6 +801,7 @@ function QuadroDeFixos({ mod, nome, grades, opcoes, modalities, hoje, escolhida,
       return {
         texto: `${o.vagas} ${o.vagas === 1 ? 'livre' : 'livres'}`, curto: String(o.vagas), estado: 'livre',
         fracao: total > 0 ? (total - o.vagas) / total : 0, rotulo: `${capital(quem)}: ${plural(o.vagas, 'vaga de fixo', 'vagas de fixo')}`,
+        selecionada: marcadas.has(o.key),
       };
     }
     if (o.sit.motivo === 'ja-fixo') return { texto: 'Já é fixo', curto: 'Fixo', estado: 'passou', fracao: 0, rotulo: `${capital(quem)}: já é horário fixo do aluno` };
@@ -712,7 +812,10 @@ function QuadroDeFixos({ mod, nome, grades, opcoes, modalities, hoje, escolhida,
     <div>
       <div className="mb-3">
         <h3 data-foco="quadro" tabIndex={-1} className="rounded font-display text-[20px] font-bold tracking-tight outline-none focus-visible:anel-foco">{`Escolher horário fixo de ${nome}`}</h3>
-        <p className="text-[13px] text-muted-foreground">{`As aulas de ${nome} da semana, com as vagas de horário fixo que sobram. Clique numa aula para escolher.`}</p>
+        <p className="text-[13px] text-muted-foreground">
+          {`As aulas de ${nome} da semana, com as vagas de horário fixo que sobram. `}
+          {limite > 1 ? `Clique nas aulas para escolher até ${limite}, e de novo para tirar.` : 'Clique numa aula para escolher.'}
+        </p>
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold">
         {professores.length > 1 && (
@@ -740,7 +843,6 @@ function QuadroDeFixos({ mod, nome, grades, opcoes, modalities, hoje, escolhida,
           modalities={modalities}
           datas={datas}
           infoDaAula={infoDaAula}
-          chaveSel={escolhida?.h.id ?? null}
           onAula={(g, x) => { const o = porKey.get(`${g.id}|${x.id}`); if (o) onEscolher(o); }}
           legenda={false}
         />
