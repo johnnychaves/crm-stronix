@@ -1,6 +1,6 @@
 // Contraste das cores de ocupação: os três níveis do mapa da tela Ocupação
 // (CORES_DA_OCUPACAO) e os três estados dos blocos da Agenda (AULA_LIVRE,
-// AULA_CHEIA e AULA_PASSOU, no QuadroSemana.jsx), mais os dois blocos da Grade
+// AULA_CHEIA, AULA_PASSOU e AULA_CANCELADA, no QuadroSemana.jsx), mais os dois blocos da Grade
 // de horários (GRADE_POUCAS e GRADE_MUITAS, no mesmo arquivo). O texto precisa de 4,5:1
 // sobre o fundo em todas as cores de modalidade do quadro.js, no claro e no
 // escuro, e o anel de foco, que fica 1 px para fora (ring-offset-card), 3:1
@@ -122,6 +122,9 @@ function parDaAgenda(nome, mod, tema, cartao) {
     const valor = k.slice(prefixo.length);
     const variavelDaMod = /^\[var\(--(\w+)\)\]$/.exec(valor)?.[1];
     if (variavelDaMod) return mod[variavelDaMod];
+    // A listra da aula cancelada: o texto é conferido sobre a faixa pintada, a mais escura.
+    const listra = /^\[repeating-linear-gradient\(135deg,var\(--(\w+)\)/.exec(valor)?.[1];
+    if (listra) return mod[listra];
     if (valor === 'card') return null;
     if (valor === 'white') return BRANCO;
     return tema.v(`--${valor}`);
@@ -158,6 +161,12 @@ describe('contraste das cores de ocupação', () => {
   it('os blocos da Agenda (livre, lotada e já passou) dão 4,5:1 em todas as modalidades', () => {
     const linhas = tabela(parDaAgenda, ['AULA_LIVRE', 'AULA_CHEIA', 'AULA_PASSOU']);
     expect(linhas).toHaveLength(36);
+    expect(linhas.filter((l) => l.contraste < 4.5)).toEqual([]);
+  });
+
+  it('o bloco da aula cancelada pela academia dá 4,5:1 em todas as modalidades', () => {
+    const linhas = tabela(parDaAgenda, ['AULA_CANCELADA']);
+    expect(linhas).toHaveLength(12);
     expect(linhas.filter((l) => l.contraste < 4.5)).toEqual([]);
   });
 

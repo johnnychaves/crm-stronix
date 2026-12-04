@@ -11,12 +11,13 @@ const H = 32; // altura de uma hora, em px
 const SEM_MODALIDADE = '';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 // As cores dos blocos da Agenda (com infoDaAula): o ocupacaoContraste.test.js
-// lê estas três linhas e confere 4,5:1 em cada modalidade, no claro e no escuro.
+// lê estas linhas e confere 4,5:1 em cada modalidade, no claro e no escuro.
 const AULA_LIVRE = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';
 const AULA_CHEIA = 'bg-[var(--mt)] text-white';
 const AULA_PASSOU = 'border border-[var(--mbg2)] bg-card text-muted-foreground';
-// A cancelada pela academia: listrada, com o texto da página apagado e a hora riscada.
-const AULA_CANCELADA = 'border border-border bg-[repeating-linear-gradient(135deg,var(--mbg)_0_6px,transparent_6px_10px)] text-muted-foreground';
+// A cancelada pela academia: listrada, com a hora riscada. No claro, o texto apagado
+// sobre a listra fica abaixo de 4,5:1 (3,95 no Funcional): o texto é o da página.
+const AULA_CANCELADA = 'border border-border bg-[repeating-linear-gradient(135deg,var(--mbg)_0_6px,transparent_6px_10px)] text-foreground dark:text-muted-foreground';
 const DIA_CANCELADO = 'bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_6px,transparent_6px_12px)]';
 // As da Grade de horários, conferidas no mesmo teste: menos de 8 vagas e 8 ou mais.
 const GRADE_POUCAS = 'bg-[var(--mbg)] text-[var(--mt)] dark:text-[var(--mtd)]';

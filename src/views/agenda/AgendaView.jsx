@@ -62,6 +62,8 @@ function CancelarDia({ db, appUser, grades, aulas, dia, diaSemana }) {
   const quando = `${nomeDia}, ${ddmm(dia)}`;
   const alunos = aulas.reduce((s, a) => s + a.reservas.filter(MARCADO_OCUPA).length, 0);
   const naFila = aulas.reduce((s, a) => s + a.fila.length, 0);
+  const variasModalidades = new Set(aulas.map((a) => a.modalidadeId)).size > 1;
+  const quais = aulas.length === 1 ? `a aula de ${quando}` : `as ${aulas.length} aulas de ${quando}${variasModalidades ? ', de todas as modalidades' : ''}`;
   const trocar = (v) => { setAberto(v); if (!v) { setMotivo(''); setMsg(null); } };
 
   async function confirmar() {
@@ -93,8 +95,10 @@ function CancelarDia({ db, appUser, grades, aulas, dia, diaSemana }) {
         <div role="group" aria-label={`Cancelar as aulas de ${quando}`}>
           <b className="block text-[14px] font-semibold text-foreground">{`Cancelar as aulas de ${quando}`}</b>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
-            {`São ${plural(aulas.length, 'aula', 'aulas')}, com ${plural(alunos, 'aluno marcado', 'alunos marcados')}.`}
-            {alunos > 0 && ` ${alunos === 1 ? 'Ele ganha' : 'Cada um ganha'} 1 crédito da academia, que não conta nas reposições do período.`}
+            {`Cancela ${quais}. `}
+            {alunos > 0
+              ? `${alunos === 1 ? '1 aluno ganha' : `${alunos} alunos ganham`} crédito da academia, que não conta nas reposições do período.`
+              : 'Ninguém está marcado.'}
             {naFila > 0 && ' Quem estava na fila sai dela.'}
           </p>
           <label htmlFor={`agenda-motivo-dia-${dia}`} className="mb-1.5 mt-3 block text-[12.5px] font-semibold text-foreground">Motivo</label>
@@ -225,10 +229,11 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
   };
 
   // O "…" de cada dia com aula aberta e futura, para quem pode cancelar aula.
-  // Vale para as aulas que estão no quadro (com o filtro de agora).
+  // Cancela o dia inteiro, de todas as grades e modalidades, sem o filtro da
+  // tela: é para feriado (spec de Agendas).
   const podeCancelar = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA);
   const acaoDoDia = podeCancelar ? (diaSemana) => {
-    const doDia = doFiltro.filter((a) => a.diaSemana === diaSemana && a.status === 'aberta' && aulaFutura(a.dia, a.inicio, agora));
+    const doDia = todas.filter((a) => a.diaSemana === diaSemana && a.status === 'aberta' && aulaFutura(a.dia, a.inicio, agora));
     if (!doDia.length) return null;
     return <CancelarDia db={db} appUser={appUser} grades={grades} aulas={doDia} dia={dias[diaSemana - 1]} diaSemana={diaSemana} />;
   } : null;

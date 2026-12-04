@@ -304,7 +304,7 @@ describe('Quadro: fila, aula e dia cancelados', () => {
     await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
     const balao = document.querySelector('[data-slot="popover-content"]');
     expect(balao.textContent).toContain('Cancelar as aulas de quinta, 10/12');
-    expect(balao.textContent).toContain('São 1 aula, com 2 alunos marcados. Cada um ganha 1 crédito da academia, que não conta nas reposições do período. Quem estava na fila sai dela.');
+    expect(balao.textContent).toContain('Cancela a aula de quinta, 10/12. 2 alunos ganham crédito da academia, que não conta nas reposições do período. Quem estava na fila sai dela.');
     await clicar(naTela('Cancelar 1 aula'));
     expect(grava.cancelarAulasDaAcademia).not.toHaveBeenCalled();
     expect(balao.querySelector('[role="status"]').textContent).toBe('Escreva o motivo.');
@@ -318,6 +318,21 @@ describe('Quadro: fila, aula e dia cancelados', () => {
     expect(toast.success).toHaveBeenCalledWith('1 aula cancelada em quinta, 10/12.');
   });
 
+  it('com um filtro ativo, o "…" cancela o dia inteiro, de todas as modalidades', async () => {
+    fs.grades = [GRADE, { id: 'g2', name: 'Funcional', modalidadeId: 'm2', professorId: 'p2', ativo: true, order: 2,
+      horarios: [{ id: 'h9', diaSemana: 4, inicio: '19:00', duracaoMin: 50, vagas: 5 }] }];
+    fs.aulas = [AULAS[0], AULAS[1], { id: 'g2_2026-12-10_1900', gradeId: 'g2', horarioId: 'h9', modalidadeId: 'm2', dia: '2026-12-10', inicio: '19:00', vagas: 5, status: 'aberta',
+      reservas: [reserva('l6', 'Gui Dias'), reserva('l7', 'Ivo Sá'), reserva('l8', 'Jo Luz')] }];
+    await montar({ entrada: '/acad/agenda?grade=g1' });
+    expect(bloco('19:00')).toBeNull();
+    await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
+    const balao = document.querySelector('[data-slot="popover-content"]');
+    expect(balao.textContent).toContain('Cancela as 2 aulas de quinta, 10/12, de todas as modalidades. 5 alunos ganham crédito da academia');
+    await digitar(balao.querySelector('input'), 'feriado');
+    await clicar(naTela('Cancelar 2 aulas'));
+    expect(grava.cancelarAulasDaAcademia.mock.calls[0][0].aulas.map((a) => a.chave)).toEqual(['g1_2026-12-10_0700', 'g2_2026-12-10_1900']);
+  });
+
   it('o trancado do dia não conta como aluno marcado e vai no mapa de quem só é liberado', async () => {
     const INI = new Date('2026-11-01T12:00:00Z');
     const FIM = new Date('2027-05-01T12:00:00Z');
@@ -326,7 +341,7 @@ describe('Quadro: fila, aula e dia cancelados', () => {
     await montar({ contratos: [trancado, c('l2'), c('l3'), c('l4'), c('l5')], contratosProntos: true });
     await clicar(document.querySelector('button[aria-label="Ações de terça, 08/12"]'));
     const balao = document.querySelector('[data-slot="popover-content"]');
-    expect(balao.textContent).toContain('São 1 aula, com 2 alunos marcados.');
+    expect(balao.textContent).toContain('Cancela a aula de terça, 08/12. 2 alunos ganham crédito');
     await digitar(balao.querySelector('input'), 'feriado');
     await clicar(naTela('Cancelar 1 aula'));
     expect(grava.cancelarAulasDaAcademia.mock.calls[0][0].foraPorAula).toEqual({ 'g1_2026-12-08_1800': { l1: 'trancado' } });
