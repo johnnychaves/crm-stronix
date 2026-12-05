@@ -18,7 +18,7 @@ import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISP
 import { atualizacoesDeDono } from './donoDasParcelas.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
-  DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
+  DESCONTO_SO_GESTOR, ORIGENS_MISTURADAS, origensMisturadas, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
   textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
 } from './cobranca.js';
 import { centavosTexto, dataTexto, mudanca, nomeDaParcela, registroDaParcela, registroDoRecebimento } from '../registro.js';
@@ -523,6 +523,8 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
     }
     // Com os valores lidos aqui: a parcela pode ter mudado de valor em outra aba.
     if (!podeDesconto && totalCentavos < lidos.reduce((s, l) => s + (Number(l.valorCentavos) || 0), 0)) throw recusa('desconto', DESCONTO_SO_GESTOR);
+    // Com a origem lida aqui: a tela pode ter lido antes de outra aba mudar.
+    if (origensMisturadas(lidos)) throw recusa('invalido', ORIGENS_MISTURADAS);
     // Renegociar um importado da Next Fit ou uma cobrança lançada à mão não os
     // traz de volta à comissão por recebimento.
     const origemLida = ['nextfit', 'cobranca'].find((o) => lidos.some((l) => l.origem === o));

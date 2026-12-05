@@ -619,11 +619,13 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
   });
 
   it('a renegociação de um título importado faz as parcelas novas levarem a origem', async () => {
-    m.store.set(T('t1'), { ...entrada });
+    // Só importados: com uma parcela da venda junto, a renegociação é recusada
+    // (ORIGENS_MISTURADAS), porque as novas levam uma origem só.
+    m.store.set(T('n0'), { ...entrada, rotulo: 'Next Fit, venc. 08/2026', ordem: 1, origem: 'nextfit' });
     m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', ordem: 2, origem: 'nextfit' });
     await renegociar({
       db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
-      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+      titulos: [{ id: 'n0', contratoId: 'k1', status: 'aberto', valorCentavos: 24900, origem: 'nextfit' }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900, origem: 'nextfit' }],
     });
     const novas = criados();
     expect(novas).toHaveLength(2);

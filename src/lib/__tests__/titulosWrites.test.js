@@ -72,6 +72,7 @@ vi.mock('firebase/firestore', () => {
 
 const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca, completarCartao } = await import('../financeiro/titulosWrites.js');
 const { idDoComprovanteGerado } = await import('../financeiro/comprovante.js');
+const { ORIGENS_MISTURADAS } = await import('../financeiro/cobranca.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -611,6 +612,22 @@ describe('renegociar', () => {
       type: 'financeiro', tituloId: 'novo2',
       text: 'Renegociação de 2 parcelas (R$ 522,90) em 3x de R$ 150,00, a primeira em 05/12. Motivo: Ficou desempregado.',
     });
+  });
+
+  it('recusa juntar parcela da venda e cobrança lançada à mão, com a origem lida na hora, sem gravar nada', async () => {
+    // A tela leu as duas como da venda; outra aba não muda origem, mas a
+    // conferência é feita com o que a transação leu.
+    m.store.set(T('t2'), { ...t2, origem: 'cobranca' });
+    await expect(pedido()).rejects.toMatchObject({ code: 'invalido', message: ORIGENS_MISTURADAS });
+    expect(m.writes).toHaveLength(0);
+    await expect(pedido({ titulos: [escolhidos[0], { ...escolhidos[1], origem: 'cobranca' }] })).rejects.toMatchObject({ code: 'invalido', message: ORIGENS_MISTURADAS });
+  });
+
+  it('a renegociação só de cobranças lançadas à mão continua fora da comissão', async () => {
+    m.store.set(T('t1'), { ...entrada, origem: 'cobranca' });
+    m.store.set(T('t2'), { ...t2, origem: 'cobranca' });
+    await pedido({ titulos: escolhidos.map((t) => ({ ...t, origem: 'cobranca' })) });
+    expect(m.store.get(T('novo2')).origem).toBe('cobranca');
   });
 
   it('o motivo com quebra de linha vira uma linha só no cancelamento', async () => {
