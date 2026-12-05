@@ -67,3 +67,14 @@ export function lerReais(texto) {
   const n = Number(d);
   return Number.isSafeInteger(n) ? n : null;
 }
+
+// O código de autorização e o NSU do cartão, que vêm no comprovante da
+// maquininha e servem para conferir o recebimento com o extrato. Cada
+// adquirente usa um tamanho, então a conta é leve: só letras e números, em
+// maiúscula, até CODIGO_CARTAO_MAX (o teto da regra de stronix_titulos).
+export const FORMAS_CARTAO = Object.freeze(['Cartão de crédito', 'Cartão de débito']);
+export const CODIGO_CARTAO_MAX = 40;
+export const ehCartao = (forma) => FORMAS_CARTAO.includes(forma);
+export const limparCodigoCartao = (texto) => String(texto ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODIGO_CARTAO_MAX);
+// O que se grava: o código limpo, ou null quando vazio.
+export const codigoCartao = (texto) => limparCodigoCartao(texto) || null;
