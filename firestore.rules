@@ -1080,6 +1080,35 @@ service cloud.firestore {
           && alvo.leadId == request.resource.data.leadId;
       }
 
+      // O código de autorização e o NSU do cartão completados ou corrigidos
+      // depois do Receber (completarCartao): só essas duas chaves do
+      // recebimento mudam, num título pago no cartão. O valor novo é só letras
+      // maiúsculas e números (recebimento.js); o que não muda não é conferido,
+      // porque o recebimento antigo pode ter outro formato.
+      function codigoDoCartao(campo) {
+        let novo = request.resource.data.recebimento.get(campo, null);
+        return novo == resource.data.recebimento.get(campo, null)
+          || novo == null
+          || (novo is string && novo.matches('[A-Z0-9]{1,40}'));
+      }
+      function cartaoCompletado() {
+        return resource.data.status == 'pago'
+          && request.resource.data.status == 'pago'
+          && resource.data.recebimento.forma in ['Cartão de crédito', 'Cartão de débito']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recebimento'])
+          && request.resource.data.recebimento.diff(resource.data.recebimento).affectedKeys().hasOnly(['autorizacao', 'nsu'])
+          && codigoDoCartao('autorizacao')
+          && codigoDoCartao('nsu');
+      }
+      // Quem recebe só preenche o que estava vazio; corrigir o que já tinha é
+      // do gestor (fin.desfazer).
+      function cartaoSoPreencheVazio() {
+        return (resource.data.recebimento.get('autorizacao', null) == null
+            || request.resource.data.recebimento.get('autorizacao', null) == resource.data.recebimento.get('autorizacao', null))
+          && (resource.data.recebimento.get('nsu', null) == null
+            || request.resource.data.recebimento.get('nsu', null) == resource.data.recebimento.get('nsu', null));
+      }
+
       // Com "Só os dele" no Financeiro, só as parcelas da pessoa (perfis de
       // acesso, PR 5).
       allow read: if inTenant(appId) && tenantActive(appId)
@@ -1127,6 +1156,8 @@ service cloud.firestore {
           || (vencimentoTrocado() && podePadrao(appId, ['fin.vencimento']))
           || (tituloRenegociado() && podePadrao(appId, ['fin.renegociar']))
           || (pode(appId, ['fin.desfazer']) && tituloEstornado())
+          || (cartaoCompletado()
+            && (pode(appId, ['fin.desfazer']) || (podePadrao(appId, ['fin.receber']) && cartaoSoPreencheVazio())))
           || (pode(appId, ['fin.cancelar']) && tituloCancelado())
           || (valorCorrigido() && podePadrao(appId, ['contrato.corrigir']))
           || (tituloCancelado()
@@ -1176,13 +1207,27 @@ service cloud.firestore {
           && request.resource.data.cancelamento.em == request.time;
       }
 
+      // Autorização e NSU completados depois do Receber: só essas duas chaves
+      // mudam, no comprovante válido do cartão, e ficam iguais às do primeiro
+      // título, que muda no mesmo lote (e é onde a permissão é conferida).
+      function comprovanteCartaoCompletado() {
+        let t = getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_titulos/$(resource.data.tituloIds[0])).data;
+        return resource.data.status == 'valido'
+          && request.resource.data.status == 'valido'
+          && resource.data.forma in ['Cartão de crédito', 'Cartão de débito']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['autorizacao', 'nsu'])
+          && t.status == 'pago'
+          && t.recebimento.get('autorizacao', null) == request.resource.data.get('autorizacao', null)
+          && t.recebimento.get('nsu', null) == request.resource.data.get('nsu', null);
+      }
+
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'autorizacao', 'nsu', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento'])
         && request.resource.data.tenantId == appId
         && request.resource.data.status == 'valido'
@@ -1204,6 +1249,12 @@ service cloud.firestore {
         && request.resource.data.totalCentavos is int
         && request.resource.data.totalCentavos > 0
         && request.resource.data.forma in ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência']
+        // Autorização e NSU do cartão: fora do hasAll, para a regra poder ser
+        // publicada antes do app; o app de agora sempre grava as duas.
+        && (request.resource.data.get('autorizacao', null) == null
+          || (request.resource.data.autorizacao is string && request.resource.data.autorizacao.size() <= 40))
+        && (request.resource.data.get('nsu', null) == null
+          || (request.resource.data.nsu is string && request.resource.data.nsu.size() <= 40))
         && request.resource.data.data is string
         && request.resource.data.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && (request.resource.data.acrescimoDispensado == null
@@ -1215,8 +1266,8 @@ service cloud.firestore {
       allow update: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && isAdmin(appId)
-        && comprovanteCancelado();
+        && ((isAdmin(appId) && comprovanteCancelado())
+          || comprovanteCartaoCompletado());
       allow delete: if false;
     }
 
