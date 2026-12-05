@@ -138,6 +138,24 @@ describe('ações da aba Financeiro', () => {
     expect(completarCartao).toHaveBeenCalledWith(expect.objectContaining({ tituloIds: ['t1', 't7'], comprovanteId: 'cp1', autorizacao: 'AB12', nsu: '7721045' }));
   });
 
+  it('sem conseguir ler o comprovante, o Salvar da autorização e do NSU fica travado e diz por quê', async () => {
+    const { buscarComprovanteDoTitulo } = await import('../financeiro/comprovantesWrites.js');
+    buscarComprovanteDoTitulo.mockRejectedValueOnce(new Error('unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: null, nsu: null } };
+    await montar({ ...consultor, authUid: 'u1' }, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    await esperar();
+    await clicar(botao('Completar autorização e NSU', dialogo()));
+    const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim() === 'NSU');
+    const el = document.getElementById(l.htmlFor);
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setInput.call(el, '123'); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(dialogo().textContent).toContain('Não deu para ler o comprovante. Feche e abra de novo para salvar.');
+    await clicar(botao('Salvar', dialogo()));
+    expect(completarCartao).not.toHaveBeenCalled();
+  });
+
   it('com os dois preenchidos, só o gestor tem o Corrigir', async () => {
     const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', bandeira: 'Visa', autorizacao: '123456', nsu: '987654' } };
     await montar(consultor, [cartao, restante, aberta]);

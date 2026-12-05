@@ -381,21 +381,23 @@ export async function completarCartao({ db, lead, appUser, titulo, tituloIds = n
     const r0 = base.recebimento;
     const mesmos = lidos.filter(({ atual }) => atual?.status === STATUS_TITULO.PAGO && atual.leadId === base.leadId
       && atual.recebimento?.forma === r0.forma && atual.recebimento?.data === r0.data && (atual.recebimento?.porId ?? null) === (r0.porId ?? null));
-    for (const { id, atual } of mesmos) {
-      if (!corrige && ((atual.recebimento.autorizacao && atual.recebimento.autorizacao !== aut) || (atual.recebimento.nsu && atual.recebimento.nsu !== n))) continue;
+    // Quem não é gestor pula a parcela que já tem outro código.
+    const gravados = mesmos.filter(({ atual }) => corrige
+      || !((atual.recebimento.autorizacao && atual.recebimento.autorizacao !== aut) || (atual.recebimento.nsu && atual.recebimento.nsu !== n)));
+    for (const { id } of gravados) {
       tx.update(tituloRef(db, id), { 'recebimento.autorizacao': aut, 'recebimento.nsu': n });
     }
-    // O comprovante só acompanha se o primeiro título dele mudou junto, que é
-    // o que a regra confere.
+    // O comprovante só acompanha se o primeiro título dele foi gravado junto,
+    // que é o que a regra confere.
     const c = comp?.exists() ? comp.data() : null;
-    if (c && c.status === 'valido' && mesmos.some(({ id }) => id === c.tituloIds?.[0])) {
+    if (c && c.status === 'valido' && gravados.some(({ id }) => id === c.tituloIds?.[0])) {
       tx.update(comprovanteRef(db, comprovanteId), { autorizacao: aut, nsu: n });
     }
     gravarRegistro(tx, db, appUser, registroDaParcela({
       tipo: 'cartao_completado', lead, appUser, titulo: { id: titulo.id, ...base },
-      alvo: mesmos.map(({ atual }) => nomeDaParcela(atual)).join(', '),
+      alvo: gravados.map(({ atual }) => nomeDaParcela(atual)).join(', '),
       mudancas: [mudanca('Autorização', antes.aut, aut), mudanca('NSU', antes.nsu, n)],
-      tituloIds: mesmos.map(({ id }) => id),
+      tituloIds: gravados.map(({ id }) => id),
     }));
     mudou = true;
   });

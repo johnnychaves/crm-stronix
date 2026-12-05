@@ -113,10 +113,12 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const hint = erro
     || (gestor && restantePago ? 'Desfaça antes o recebimento do restante.' : '')
     || (desfazendo && !motivo.trim() ? 'Escreva o motivo.' : '')
+    || (completando && comp.erro ? 'Não deu para ler o comprovante. Feche e abra de novo para salvar.' : '')
     || (completando && semMudanca ? 'Preencha a autorização ou o NSU.' : '');
 
   const salvarCartao = async () => {
-    if (enviando.current || busy || semMudanca) return;
+    // Sem o comprovante lido, salvar deixaria o comprovante sem os códigos.
+    if (enviando.current || busy || semMudanca || comp.erro) return;
     enviando.current = true;
     setBusy(true);
     setErro('');
@@ -166,7 +168,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
       actions={completando ? (
         <>
           <PopupButton kind="ghost" onClick={() => { voltouDoCartao.current = true; setCompletando(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={salvarCartao} disabled={busy || semMudanca}>{busy ? 'Salvando...' : 'Salvar'}</PopupButton>
+          <PopupButton onClick={salvarCartao} disabled={busy || semMudanca || comp.erro}>{busy ? 'Salvando...' : 'Salvar'}</PopupButton>
         </>
       ) : desfazendo ? (
         <>

@@ -788,6 +788,16 @@ describe('completarCartao (autorização e NSU depois do Receber)', () => {
     expect(escritasEm('stronix_titulos')[0].data).toEqual({ 'recebimento.autorizacao': 'Y2', 'recebimento.nsu': null });
   });
 
+  it('quem recebe pula a parcela com outro código, e o comprovante só muda se a primeira parcela dele foi gravada', async () => {
+    m.store.set(T('t1'), pago());
+    m.store.set(T('t2'), { ...t2, status: 'pago', recebimento: { ...recebimento, autorizacao: 'OUTRA' } });
+    m.store.set(C, { status: 'valido', forma: 'Cartão de crédito', tituloIds: ['t2', 't1'] });
+    await completar({ tituloIds: ['t1', 't2'], comprovanteId: 'cp1' });
+    expect(escritasEm('stronix_titulos').map((w) => w.path)).toEqual([T('t1')]);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+    expect(escritasEm('stronix_registro')[0].data.tituloIds).toEqual(['t1']);
+  });
+
   it('recusa o que não é cartão ou não está pago, e não grava sem mudança', async () => {
     m.store.set(T('t1'), { ...pago(), recebimento: { ...recebimento, forma: 'Pix', bandeira: null } });
     await expect(completar()).rejects.toMatchObject({ code: 'invalido' });
