@@ -1,0 +1,4 @@
+# Só o que o projeto precisa declarar das funções. A espelho autentica pelo
+# cabeçalho x-espelho-segredo, então não pede o JWT do Supabase.
+[functions.espelho]
+verify_jwt = false
