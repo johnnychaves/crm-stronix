@@ -5,7 +5,8 @@
 // do recebimento.js (distribuição, CPF e máscara de reais); a gravação, uma
 // transação (receberTitulos).
 import { useId, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Banknote, Barcode, Check, Coins, CreditCard, Diamond, Wallet } from 'lucide-react';
+import { Check, Coins } from 'lucide-react';
+import { BandeiraMarca, FormaIcone } from '../components/financeiro/MarcasDePagamento.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { Button } from '../components/ui/button.jsx';
 import { Checkbox } from '../components/ui/checkbox.jsx';
@@ -39,12 +40,12 @@ const ontemDe = (hoje) => {
 
 // valor: o que se grava. rotulo: o que o botão diz (o Pix também cobre depósito).
 const FORMAS_TELA = [
-  { valor: CREDITO, rotulo: CREDITO, Icone: CreditCard },
-  { valor: DEBITO, rotulo: DEBITO, Icone: Wallet },
-  { valor: 'Dinheiro', rotulo: 'Dinheiro', Icone: Banknote },
-  { valor: 'Pix', rotulo: 'Pix ou depósito', Icone: Diamond },
-  { valor: 'Boleto', rotulo: 'Boleto', Icone: Barcode },
-  { valor: 'Transferência', rotulo: 'Transferência', Icone: ArrowLeftRight },
+  { valor: CREDITO, rotulo: CREDITO },
+  { valor: DEBITO, rotulo: DEBITO },
+  { valor: 'Dinheiro', rotulo: 'Dinheiro' },
+  { valor: 'Pix', rotulo: 'Pix ou depósito' },
+  { valor: 'Boleto', rotulo: 'Boleto' },
+  { valor: 'Transferência', rotulo: 'Transferência' },
 ];
 // O campo opcional de cada forma sem cartão, que vai em `detalhe`.
 const DETALHE = { Pix: 'ID da transação (opcional)', Boleto: 'Nº do documento (opcional)', Transferência: 'Banco de origem (opcional)' };
@@ -357,13 +358,13 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   <span className={SUBTITULO}>Escolha uma forma. O que aparece embaixo muda com ela.</span>
                 </h3>
                 <RadioGroup value={forma ?? ''} onValueChange={escolherForma} aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {FORMAS_TELA.map(({ valor, rotulo, Icone }) => (
+                  {FORMAS_TELA.map(({ valor, rotulo }) => (
                     <RadioGroupOption
                       key={valor}
                       value={valor}
-                      className={cn('flex h-14 items-center gap-3 rounded-xl border px-4 text-left text-[14px] transition', forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}
+                      className={cn('flex h-14 items-center gap-3 rounded-xl border px-3 text-left text-[14px] transition', forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}
                     >
-                      <Icone className="size-5 shrink-0" aria-hidden="true" />
+                      <FormaIcone forma={valor} />
                       {rotulo}
                     </RadioGroupOption>
                   ))}
@@ -375,7 +376,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   <h3 className={TITULO_CARTAO}>Bandeira do cartão<span className={SUBTITULO}>Obrigatória.</span></h3>
                   <RadioGroup value={bandeira ?? ''} onValueChange={mudar(setBandeira)} aria-label="Bandeira do cartão" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {BANDEIRAS.map((b) => (
-                      <RadioGroupOption key={b} value={b} className={cn('flex h-12 items-center justify-center rounded-xl border px-3 text-[14px] transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                      <RadioGroupOption key={b} value={b} className={cn('flex h-14 items-center gap-3 rounded-xl border px-3 text-left text-[14px] transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                        <BandeiraMarca bandeira={b} />
                         {b}
                       </RadioGroupOption>
                     ))}

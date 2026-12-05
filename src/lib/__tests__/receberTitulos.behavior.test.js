@@ -145,6 +145,24 @@ describe('Receber títulos: a lista', () => {
 });
 
 describe('Receber títulos: as formas de pagamento', () => {
+  it('cada forma e cada bandeira tem o desenho escondido, e o nome é só o texto', async () => {
+    await montar();
+    for (const nome of ['Cartão de crédito', 'Cartão de débito', 'Dinheiro', 'Pix ou depósito', 'Boleto', 'Transferência']) {
+      const opcao = radio(nome);
+      expect(opcao, nome).toBeTruthy();
+      expect(opcao.querySelector('[data-slot="forma-icone"]').getAttribute('aria-hidden')).toBe('true');
+    }
+    await forma('Cartão de crédito');
+    for (const nome of ['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express', 'Outra']) {
+      const opcao = radio(nome);
+      expect(opcao, nome).toBeTruthy();
+      const marca = opcao.querySelector('[data-slot="bandeira-marca"]');
+      expect(marca.getAttribute('aria-hidden')).toBe('true');
+      expect(marca.dataset.bandeira).toBe(nome);
+      expect(marca.textContent).toBe('');
+    }
+  });
+
   it('sem forma, o rodapé pede a forma e o botão fica desligado', async () => {
     await montar();
     expect(status()).toBe('Escolha a forma de pagamento.');
