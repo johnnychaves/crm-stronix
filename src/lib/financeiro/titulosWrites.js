@@ -8,7 +8,7 @@
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
 import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
-import { itemDoComprovante, montarComprovante } from './comprovante.js';
+import { idDoComprovanteGerado, itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ACTIONS, can, donoFiltro } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
@@ -262,6 +262,11 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
   // pagamento deles não deixou de valer.
   const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('tituloIds', 'array-contains', titulo.id)));
   const comprovanteRefs = achados.docs.map((d) => comprovanteRef(db, d.id));
+  // O "Gerar comprovante" de outra aba entre a busca e a transação cai sempre
+  // no id fixo do título: ele é relido lá dentro e cancelado se for válido,
+  // para não sobrar um comprovante válido de uma parcela que voltou a aberto.
+  const fixo = idDoComprovanteGerado(titulo.id);
+  if (!comprovanteRefs.some((r) => r.id === fixo)) comprovanteRefs.push(comprovanteRef(db, fixo));
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const atual = snap.exists() ? snap.data() : null;

@@ -48,6 +48,8 @@ vi.mock('firebase/firestore', () => {
       return { docs };
     },
     runTransaction: async (_db, fn) => {
+      // Simula outra aba gravando entre uma consulta e a transação.
+      if (m.antesDaTx) { const f = m.antesDaTx; m.antesDaTx = null; f(); }
       const pend = [];
       await fn({
         get: async (ref) => snap(ref.path),
@@ -68,6 +70,7 @@ vi.mock('firebase/firestore', () => {
 });
 
 const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
+const { idDoComprovanteGerado } = await import('../financeiro/comprovante.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -83,7 +86,7 @@ vi.setSystemTime(new Date(Date.UTC(2026, 8, 5, 15)));
 const escritasEm = (prefixo) => m.writes.filter((w) => w.path.startsWith(`artifacts/acad/public/data/${prefixo}/`));
 
 beforeEach(() => {
-  m.store.clear(); m.writes.length = 0; m.seq = 0;
+  m.store.clear(); m.writes.length = 0; m.seq = 0; m.antesDaTx = null;
   m.store.set(T('t1'), { ...entrada });
 });
 
@@ -447,6 +450,15 @@ describe('desfazerRecebimento', () => {
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
     expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
     expect(m.store.get(T('t1')).status).toBe('aberto');
+  });
+
+  it('cancela também o comprovante gerado em outra aba entre a busca e a transação', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', restanteId: null } });
+    const fixo = idDoComprovanteGerado('t1');
+    m.antesDaTx = () => m.store.set(C(fixo), { status: 'valido', tituloIds: ['t1'], itens: [{ tituloId: 't1' }], cancelamento: null });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(m.store.get(C(fixo))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'engano' } });
+    expect(escritasEm('stronix_comprovantes').filter((w) => w.op === 'set')).toHaveLength(0);
   });
 
   it('o motivo do cancelamento do comprovante vai até 200 caracteres', async () => {
