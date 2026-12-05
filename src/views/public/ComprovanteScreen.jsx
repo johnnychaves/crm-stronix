@@ -62,6 +62,8 @@ function Recibo({ info }) {
       <dl className="cpv-meta">
         <div><dt>Forma</dt><dd>{formaTexto(c)}</dd></div>
         <div><dt>Data</dt><dd>{ddmmaaaa(c.data)}</dd></div>
+        {c.autorizacao && <div><dt>Autorização</dt><dd className="num">{c.autorizacao}</dd></div>}
+        {c.nsu && <div><dt>NSU</dt><dd className="num">{c.nsu}</dd></div>}
         {c.recebidoPorNome && <div><dt>Recebido por</dt><dd>{c.recebidoPorNome}</dd></div>}
         {info.local && <div><dt>Academia</dt><dd>{info.local}</dd></div>}
       </dl>
@@ -94,6 +96,9 @@ function Cupom({ info }) {
       <hr />
       <p className="l g"><span>TOTAL</span><span><Total c={c} /></span></p>
       <p className="l"><span>{formaTexto(c)}</span><span>{ddmmaaaa(c.data)}</span></p>
+      {(c.autorizacao || c.nsu) && (
+        <p className="l"><span>{c.autorizacao ? `AUT ${c.autorizacao}` : ''}</span><span>{c.nsu ? `NSU ${c.nsu}` : ''}</span></p>
+      )}
       <hr />
       {c.recebidoPorNome && <p>Recebido por: {c.recebidoPorNome}</p>}
       <p className="c fim">Obrigado!</p>

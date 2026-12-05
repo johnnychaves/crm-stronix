@@ -10,6 +10,7 @@ import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, ddmmaaaa, descricaoDoTitulo, plural, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from '../../lib/financeiro/titulos.js';
 import { taxaRegistrada } from '../../lib/financeiro/taxa.js';
+import { ehCartao } from '../../lib/financeiro/recebimento.js';
 import { CARTAO, COR_DA_FORMA, SETA } from './estilos.js';
 
 const hora = (t) => getSafeDateOrNull(t.recebimento?.registradoEm)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
@@ -72,6 +73,24 @@ export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', comp
   );
 }
 
+// Na conferência com a maquininha: a bandeira, o código de autorização e o
+// NSU embaixo da forma. Sem os dois, o aviso de que faltam (completa na ficha).
+function CodigosDoCartao({ r }) {
+  if (!ehCartao(r?.forma)) return null;
+  const partes = [r.bandeira, r.autorizacao && `Aut. ${r.autorizacao}`, r.nsu && `NSU ${r.nsu}`].filter(Boolean);
+  const falta = !r.autorizacao || !r.nsu;
+  return (
+    <small data-slot="codigos-cartao" className="mt-0.5 block text-[12px] text-muted-foreground">
+      {partes.length > 0 && <span className="num">{partes.join(' · ')}</span>}
+      {falta && (
+        <span className="block text-amber-700 dark:text-amber-300">
+          {!r.autorizacao && !r.nsu ? 'Sem autorização e NSU' : !r.autorizacao ? 'Sem autorização' : 'Sem NSU'}
+        </span>
+      )}
+    </small>
+  );
+}
+
 export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, contratosById }) {
   const ehHoje = dia >= hoje;
   const setas = (
@@ -113,7 +132,10 @@ export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, con
                       <LeadLink leadId={t.leadId} className="rounded-md font-semibold outline-none hover:underline focus-visible:anel-foco">{leadsById.get(t.leadId)?.name || 'Cliente'}</LeadLink>
                     </td>
                     <td className="px-2.5 py-2.5 text-muted-foreground">{descricaoDoTitulo(t, contratosById)}</td>
-                    <td className="px-2.5 py-2.5">{t.recebimento?.forma}</td>
+                    <td className="px-2.5 py-2.5">
+                      {t.recebimento?.forma}
+                      <CodigosDoCartao r={t.recebimento} />
+                    </td>
                     <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(totalRecebidoCentavos(t.recebimento))}</td>
                     <td className="num px-2.5 py-2.5 text-right text-muted-foreground">
                       {taxaRegistrada(t.recebimento) ? brl(t.recebimento.taxaCentavos) : <span data-slot="sem-taxa" className="text-[12px]">sem taxa registrada</span>}

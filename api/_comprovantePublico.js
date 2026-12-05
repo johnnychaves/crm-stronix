@@ -46,6 +46,9 @@ export function copiaPublica(c) {
     forma: c.forma || null,
     vezesCartao: c.vezesCartao ?? null,
     bandeira: c.bandeira ?? null,
+    // O código de autorização e o NSU do cartão, como no papel da maquininha.
+    autorizacao: c.autorizacao || null,
+    nsu: c.nsu || null,
     data: c.data || null,
     recebidoPorNome: c.recebidoPorNome || null,
     canceladoEm: c.status === 'cancelado' ? diaDe(c.cancelamento?.em) : null,

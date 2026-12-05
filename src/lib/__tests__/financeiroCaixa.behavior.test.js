@@ -47,6 +47,18 @@ describe('Caixa do dia', () => {
     expect(document.body.querySelector('a[href="/acad/ficha/l1"]').textContent).toBe('Carla Menezes');
   });
 
+  it('no cartão mostra a bandeira, a autorização e o NSU, e avisa o que falta', async () => {
+    const p3 = { ...p2, id: 'p3', recebimento: { ...p2.recebimento, bandeira: 'Visa', autorizacao: 'AB12', nsu: '7721045' } };
+    const p4 = { ...p2, id: 'p4', recebimento: { ...p2.recebimento, bandeira: 'Elo', autorizacao: 'X9', nsu: null } };
+    await montar({ caixa: caixaDoDia([p1, p2, p3, p4]) });
+    const linhas = [...document.body.querySelectorAll('[data-slot="codigos-cartao"]')].map((e) => e.textContent);
+    // O Pix não ganha a linha; os três no cartão, na ordem da hora.
+    expect(linhas).toHaveLength(3);
+    expect(linhas).toContain('Sem autorização e NSU');
+    expect(linhas).toContain('Visa · Aut. AB12 · NSU 7721045');
+    expect(linhas).toContain('Elo · Aut. X9Sem NSU');
+  });
+
   it('o próximo dia fica travado em hoje; o anterior volta um dia', async () => {
     await montar();
     expect(botao('Próximo dia').getAttribute('aria-disabled')).toBe('true');

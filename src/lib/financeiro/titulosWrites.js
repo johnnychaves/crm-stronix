@@ -12,7 +12,7 @@ import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ACTIONS, can, donoFiltro } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
-import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
+import { BANDEIRAS, codigoCartao, ehCartao, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
 import { atualizacoesDeDono } from './donoDasParcelas.js';
@@ -139,8 +139,9 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       porId: appUser?.id ?? null,
       porNome: appUser?.name ?? null,
       bandeira: CARTOES.includes(recebimento.forma) && BANDEIRAS.includes(recebimento.bandeira) ? recebimento.bandeira : null,
-      autorizacao: texto(recebimento.autorizacao),
-      nsu: texto(recebimento.nsu),
+      // Só no cartão, só letras e números (recebimento.js).
+      autorizacao: ehCartao(recebimento.forma) ? codigoCartao(recebimento.autorizacao) : null,
+      nsu: ehCartao(recebimento.forma) ? codigoCartao(recebimento.nsu) : null,
       detalhe: texto(recebimento.detalhe),
       obs: texto(recebimento.obs, 300),
       titularNome,
@@ -230,6 +231,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       forma: comum.forma,
       vezesCartao: comum.vezesCartao,
       bandeira: comum.bandeira,
+      autorizacao: comum.autorizacao,
+      nsu: comum.nsu,
       data: comum.data,
       recebidoPorId: comum.porId,
       recebidoPorNome: comum.porNome,
@@ -240,6 +243,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
     // Registro geral (Stronix 2.0), depois do comprovante para não mudar os ids.
     gravarRegistro(tx, db, appUser, registroDoRecebimento({
       lead, appUser, itens: registrados, forma: comum.forma, vezesCartao: comum.vezesCartao, data: comum.data,
+      bandeira: comum.bandeira, autorizacao: comum.autorizacao, nsu: comum.nsu,
       vencimentoRestante: vencRestante, dispensa: dispensou ? motivo : null, comprovante: dados.codigo || null,
     }));
   });
@@ -317,6 +321,8 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
         forma: antigo.forma,
         vezesCartao: antigo.vezesCartao,
         bandeira: antigo.bandeira,
+        autorizacao: antigo.autorizacao ?? null,
+        nsu: antigo.nsu ?? null,
         data: antigo.data,
         recebidoPorId: antigo.recebidoPorId,
         recebidoPorNome: antigo.recebidoPorNome,
@@ -342,6 +348,58 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       tituloIds: [titulo.id, ...(restante?.status === STATUS_TITULO.ABERTO ? [restanteId] : [])],
     }));
   });
+}
+
+// O código de autorização e o NSU do cartão completados ou corrigidos depois
+// do Receber. Vale para todos os títulos pagos no mesmo recebimento (os do
+// comprovante válido, `tituloIds`) e para o comprovante. Quem recebe só
+// preenche o que está vazio; o gestor (fin.desfazer) também corrige. A regra
+// de stronix_titulos (cartaoCompletado) confere o mesmo.
+export const CARTAO_SO_GESTOR = 'Só o gestor corrige o que já foi preenchido.';
+export async function completarCartao({ db, lead, appUser, titulo, tituloIds = null, comprovanteId = null, autorizacao, nsu }) {
+  const corrige = can(appUser, ACTIONS.FIN_DESFAZER);
+  const aut = codigoCartao(autorizacao);
+  const n = codigoCartao(nsu);
+  const ids = [titulo.id, ...(tituloIds || []).filter((id) => id !== titulo.id)];
+  let mudou = false;
+  await runTransaction(db, async (tx) => {
+    const lidos = [];
+    for (const id of ids) {
+      const snap = await tx.get(tituloRef(db, id));
+      lidos.push({ id, atual: snap.exists() ? snap.data() : null });
+    }
+    const comp = comprovanteId ? await tx.get(comprovanteRef(db, comprovanteId)) : null;
+    const base = lidos[0].atual;
+    if (!base || base.status !== STATUS_TITULO.PAGO || !base.recebimento) throw recusa('nao-pago', 'Essa parcela não está mais paga.');
+    if (lead?.id && base.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
+    if (!ehCartao(base.recebimento.forma)) throw recusa('invalido', 'Esse recebimento não foi no cartão.');
+    const antes = { aut: base.recebimento.autorizacao ?? null, nsu: base.recebimento.nsu ?? null };
+    if (!corrige && ((antes.aut && antes.aut !== aut) || (antes.nsu && antes.nsu !== n))) throw recusa('so-gestor', CARTAO_SO_GESTOR);
+    if (antes.aut === aut && antes.nsu === n) return;
+    // Os outros títulos do mesmo recebimento: pagos, do mesmo cliente, na
+    // mesma forma, data e pessoa. Os que não batem ficam como estão.
+    const r0 = base.recebimento;
+    const mesmos = lidos.filter(({ atual }) => atual?.status === STATUS_TITULO.PAGO && atual.leadId === base.leadId
+      && atual.recebimento?.forma === r0.forma && atual.recebimento?.data === r0.data && (atual.recebimento?.porId ?? null) === (r0.porId ?? null));
+    for (const { id, atual } of mesmos) {
+      if (!corrige && ((atual.recebimento.autorizacao && atual.recebimento.autorizacao !== aut) || (atual.recebimento.nsu && atual.recebimento.nsu !== n))) continue;
+      tx.update(tituloRef(db, id), { 'recebimento.autorizacao': aut, 'recebimento.nsu': n });
+    }
+    // O comprovante só acompanha se o primeiro título dele mudou junto, que é
+    // o que a regra confere.
+    const c = comp?.exists() ? comp.data() : null;
+    if (c && c.status === 'valido' && mesmos.some(({ id }) => id === c.tituloIds?.[0])) {
+      tx.update(comprovanteRef(db, comprovanteId), { autorizacao: aut, nsu: n });
+    }
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'cartao_completado', lead, appUser, titulo: { id: titulo.id, ...base },
+      alvo: mesmos.map(({ atual }) => nomeDaParcela(atual)).join(', '),
+      mudancas: [mudanca('Autorização', antes.aut, aut), mudanca('NSU', antes.nsu, n)],
+      tituloIds: mesmos.map(({ id }) => id),
+    }));
+    mudou = true;
+  });
+  return { mudou };
 }
 
 // Cancela uma parcela em aberto (só o gestor), com o motivo.

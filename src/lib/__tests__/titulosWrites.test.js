@@ -15,6 +15,7 @@ vi.mock('../firebase.js', () => ({
   CONTRACTS_PATH: 'stronix_contratos',
   TITULOS_PATH: 'stronix_titulos',
   COMPROVANTES_PATH: 'stronix_comprovantes',
+  REGISTRO_PATH: 'stronix_registro',
 }));
 vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
 vi.mock('firebase/firestore', () => {
@@ -67,7 +68,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca, completarCartao } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -201,14 +202,20 @@ describe('receberTitulos', () => {
   });
 
   it('descarta a bandeira fora do cartão, a que não é da lista e corta os textos nos tamanhos da regra', async () => {
-    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), bandeira: 'Visa', nsu: 'x'.repeat(60), obs: 'y'.repeat(400) } }));
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), bandeira: 'Visa', autorizacao: '123', nsu: '456', obs: 'y'.repeat(400) } }));
     const r = m.store.get(T('t1')).recebimento;
     expect(r.bandeira).toBeNull();
-    expect(r.nsu).toHaveLength(40);
+    // Autorização e NSU só no cartão.
+    expect(r.autorizacao).toBeNull();
+    expect(r.nsu).toBeNull();
     expect(r.obs).toHaveLength(300);
     m.store.set(T('t1'), { ...entrada });
-    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: cartao(24900, { bandeira: 'Diners' }) }));
-    expect(m.store.get(T('t1')).recebimento.bandeira).toBeNull();
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: cartao(24900, { bandeira: 'Diners', autorizacao: ' ab-12 3c ', nsu: `nsu ${'9'.repeat(60)}` }) }));
+    const c = m.store.get(T('t1')).recebimento;
+    expect(c.bandeira).toBeNull();
+    // Só letras e números, em maiúscula, até 40 (a regra de stronix_titulos).
+    expect(c.autorizacao).toBe('AB123C');
+    expect(c.nsu).toBe(`NSU${'9'.repeat(37)}`);
   });
 
   it('recusa o mesmo título marcado duas vezes, sem gravar nada', async () => {
@@ -284,7 +291,7 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
       tenantId: 'acad', leadId: 'l1', contratoId: 'k1', codigo: 'REC-20260905-NOVO', status: 'valido',
       aluno: 'Mariana Souza', plano: 'Clube+ Flow',
       itens: [{ tituloId: 't1', rotulo: 'Entrada', descricao: null, vencimento: '2026-09-05', valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0 }],
-      acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, data: '2026-09-05',
+      acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, autorizacao: null, nsu: null, data: '2026-09-05',
       recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null,
     });
     expect(r.comprovante).toMatchObject({ id: 'novo2', codigo: 'REC-20260905-NOVO', totalCentavos: 24900 });
@@ -733,5 +740,61 @@ describe('receberTitulos: as datas e o teto de multa e juros', () => {
     const depois = new Date(Date.UTC(2027, 9, 10, 15));
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config, agora: depois, recebimento: pix(24900 + 33200, { data: '2027-10-10' }) });
     expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, jurosCentavos: 33200 });
+  });
+});
+
+describe('completarCartao (autorização e NSU depois do Receber)', () => {
+  const appUser = { id: 'c1', name: 'Bia', authUid: 'u1', tenantModules: ['faltosos'] };
+  const gestor = { id: 'g1', name: 'Gestor', authUid: 'ug', role: 'admin', tenantModules: ['faltosos'] };
+  const t2 = { ...entrada, rotulo: '1 de 2', ordem: 1, valorCentavos: 20000, vencimento: '2026-10-05' };
+  const recebimento = { valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: null, nsu: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia' };
+  const pago = (extra = {}) => ({ ...entrada, status: 'pago', recebimento: { ...recebimento, ...extra } });
+  const C = 'artifacts/acad/public/data/stronix_comprovantes/cp1';
+  const completar = (extra = {}) => completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, autorizacao: 'a1b2', nsu: '9988', ...extra });
+
+  it('preenche os títulos do mesmo recebimento e o comprovante, e grava o Registro geral', async () => {
+    m.store.set(T('t1'), pago());
+    m.store.set(T('t2'), { ...t2, status: 'pago', recebimento: { ...recebimento } });
+    m.store.set(C, { status: 'valido', forma: 'Cartão de crédito', tituloIds: ['t1', 't2'] });
+    await completar({ tituloIds: ['t1', 't2'], comprovanteId: 'cp1' });
+    const ts = escritasEm('stronix_titulos');
+    expect(ts.map((w) => w.path)).toEqual([T('t1'), T('t2')]);
+    for (const w of ts) expect(w.data).toEqual({ 'recebimento.autorizacao': 'A1B2', 'recebimento.nsu': '9988' });
+    expect(escritasEm('stronix_comprovantes')[0].data).toEqual({ autorizacao: 'A1B2', nsu: '9988' });
+    const [reg] = escritasEm('stronix_registro');
+    expect(reg.data).toMatchObject({ tipo: 'cartao_completado', tituloIds: ['t1', 't2'] });
+    expect(reg.data.mudancas).toEqual([{ rotulo: 'Autorização', antes: '—', depois: 'A1B2' }, { rotulo: 'NSU', antes: '—', depois: '9988' }]);
+  });
+
+  it('deixa de fora o título de outro recebimento e o comprovante cancelado', async () => {
+    m.store.set(T('t1'), pago());
+    m.store.set(T('t2'), { ...t2, status: 'pago', recebimento: { ...recebimento, data: '2026-09-06' } });
+    m.store.set(C, { status: 'cancelado', forma: 'Cartão de crédito', tituloIds: ['t1', 't2'] });
+    await completar({ tituloIds: ['t1', 't2'], comprovanteId: 'cp1' });
+    expect(escritasEm('stronix_titulos').map((w) => w.path)).toEqual([T('t1')]);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+  });
+
+  it('quem recebe não troca o que já foi preenchido; o gestor troca', async () => {
+    m.store.set(T('t1'), pago({ autorizacao: 'X1', nsu: null }));
+    await expect(completar()).rejects.toMatchObject({ code: 'so-gestor' });
+    expect(m.writes).toHaveLength(0);
+    // Mantendo a autorização, completa o NSU.
+    await completar({ autorizacao: 'X1' });
+    expect(escritasEm('stronix_titulos')[0].data).toEqual({ 'recebimento.autorizacao': 'X1', 'recebimento.nsu': '9988' });
+    m.writes.length = 0;
+    m.store.set(T('t1'), pago({ autorizacao: 'X1', nsu: null }));
+    await completarCartao({ db: {}, lead, appUser: gestor, titulo: { id: 't1' }, autorizacao: 'y2', nsu: '' });
+    expect(escritasEm('stronix_titulos')[0].data).toEqual({ 'recebimento.autorizacao': 'Y2', 'recebimento.nsu': null });
+  });
+
+  it('recusa o que não é cartão ou não está pago, e não grava sem mudança', async () => {
+    m.store.set(T('t1'), { ...pago(), recebimento: { ...recebimento, forma: 'Pix', bandeira: null } });
+    await expect(completar()).rejects.toMatchObject({ code: 'invalido' });
+    m.store.set(T('t1'), { ...entrada });
+    await expect(completar()).rejects.toMatchObject({ code: 'nao-pago' });
+    m.store.set(T('t1'), pago({ autorizacao: 'A1B2', nsu: '9988' }));
+    await expect(completar()).resolves.toEqual({ mudou: false });
+    expect(m.writes).toHaveLength(0);
   });
 });

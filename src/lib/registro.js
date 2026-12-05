@@ -53,6 +53,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   parcelas_corrigidas: { categoria: 'financeiro', titulo: 'Parcelas refeitas pela correção do contrato' },
   parcelas_canceladas_contrato: { categoria: 'financeiro', titulo: 'Parcelas canceladas com o contrato' },
   parcelas_adiadas: { categoria: 'financeiro', titulo: 'Vencimentos mudados pelo trancamento' },
+  cartao_completado: { categoria: 'financeiro', titulo: 'Autorização e NSU do cartão' },
 });
 
 const corta = (v, max) => {
@@ -309,6 +310,7 @@ const formaTexto = (forma, vezes) => (forma ? (vezes > 1 ? `${forma} em ${vezes}
 // rótulo, o pago, o acréscimo e o que ficou de restante.
 export function registroDoRecebimento({
   lead, appUser, itens = [], forma, vezesCartao = null, data, vencimentoRestante = null, dispensa = null, comprovante = null,
+  bandeira = null, autorizacao = null, nsu = null,
 }) {
   if (!itens.length) return null;
   const pago = itens.reduce((s, i) => s + (i.pagoCentavos || 0), 0);
@@ -324,6 +326,9 @@ export function registroDoRecebimento({
       { rotulo: 'Valor', valor: centavosTexto(pago) },
       { rotulo: 'Multa e juros', valor: acrescimo > 0 ? centavosTexto(acrescimo) : null },
       { rotulo: 'Forma', valor: formaTexto(forma, vezesCartao) },
+      { rotulo: 'Bandeira', valor: bandeira || null },
+      { rotulo: 'Autorização', valor: autorizacao || null },
+      { rotulo: 'NSU', valor: nsu || null },
       { rotulo: 'Data do pagamento', valor: dataTexto(data) },
       { rotulo: 'Restante', valor: restante > 0 ? [centavosTexto(restante), vencimentoRestante ? `vence ${dataTexto(vencimentoRestante)}` : null].filter(Boolean).join(', ') : null },
       { rotulo: 'Comprovante', valor: comprovante || null },

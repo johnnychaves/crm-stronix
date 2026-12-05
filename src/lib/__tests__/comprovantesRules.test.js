@@ -70,7 +70,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, receberTitulos, desfazerRecebimento } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento, completarCartao } = await import('../financeiro/titulosWrites.js');
 const { gerarComprovante } = await import('../financeiro/comprovantesWrites.js');
 const { CHAVES_DO_COMPROVANTE } = await import('../financeiro/comprovante.js');
 
@@ -122,13 +122,14 @@ const comprovantes = () => m.writes.filter((w) => w.path.startsWith('artifacts/a
 beforeEach(() => { m.store.clear(); m.writes.length = 0; m.seq = 0; m.store.set(T('t1'), { ...entrada }); });
 
 describe('regra de stronix_comprovantes', () => {
-  it('o hasOnly e o hasAll são a mesma lista, e são as chaves que o Receber grava', async () => {
+  it('o hasOnly são as chaves que o Receber grava, e o hasAll as mesmas sem a autorização e o NSU', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900), plano: 'Clube+ Flow' });
     const [w] = comprovantes();
     expect(w.op).toBe('set');
     const so = lista('hasOnly');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...lista('hasAll')].sort());
+    // A autorização e o NSU ficam fora do hasAll, para a regra poder ir antes do app.
+    expect([...so].filter((k) => !['autorizacao', 'nsu'].includes(k)).sort()).toEqual([...lista('hasAll')].sort());
     expect(Object.keys(w.data).sort()).toEqual([...so].sort());
     expect([...so].sort()).toEqual([...CHAVES_DO_COMPROVANTE].sort());
     expect(w.data).toMatchObject({ tenantId: 'acad', status: 'valido', cancelamento: null, criadoEm: 'SERVIDOR' });
@@ -214,6 +215,29 @@ describe('regra de stronix_comprovantes', () => {
     ]) expect(corpo, trecho).toContain(trecho);
     expect(regraDe('update')).toContain('isAdmin(appId)');
     expect(regraDe('update')).toContain('comprovanteCancelado()');
+  });
+
+  it('completar a autorização e o NSU grava só as duas chaves no comprovante, iguais às do primeiro título', async () => {
+    const cartao = { valorCentavos: 24900, forma: 'Cartão de débito', vezesCartao: 1, bandeira: 'Visa', data: '2026-09-05', vencimentoRestante: null };
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: cartao });
+    const [criado] = comprovantes();
+    expect(criado.data).toMatchObject({ autorizacao: null, nsu: null });
+    // O mock não aplica caminho com ponto: o título lido continua sem os dois.
+    m.writes.length = 0;
+    await completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, tituloIds: ['t1'], comprovanteId: criado.path.split('/').pop(), autorizacao: 'a1b2', nsu: '998877' });
+    const [w] = comprovantes();
+    expect(w.op).toBe('update');
+    expect(w.data).toEqual({ autorizacao: 'A1B2', nsu: '998877' });
+    const i = bloco.indexOf('function comprovanteCartaoCompletado()');
+    const corpo = bloco.slice(i, bloco.indexOf('\n      }\n', i));
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    for (const trecho of [
+      "resource.data.status == 'valido'",
+      "resource.data.forma in ['Cartão de crédito', 'Cartão de débito']",
+      "t.recebimento.get('autorizacao', null) == request.resource.data.get('autorizacao', null)",
+      "t.recebimento.get('nsu', null) == request.resource.data.get('nsu', null)",
+    ]) expect(corpo, trecho).toContain(trecho);
+    expect(regraDe('update')).toContain('comprovanteCartaoCompletado()');
   });
 
   it('a leitura pede o módulo e barra o professor, e ninguém apaga', () => {

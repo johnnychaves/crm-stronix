@@ -14,7 +14,7 @@ import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { fmtBRL } from '../lib/format.js';
-import { BANDEIRAS, cpfFinal, cpfValido, lerReais, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
+import { BANDEIRAS, CODIGO_CARTAO_MAX, cpfFinal, cpfValido, lerReais, limparCodigoCartao, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
 import { taxaDasLinhas, taxaDoRecebimento, textoDaTaxa } from '../lib/financeiro/taxa.js';
@@ -115,7 +115,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const [motivoAcr, setMotivoAcr] = useState('');
   const valorRef = useRef(null);
   const enviando = useRef(false);
-  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId(), cobrar: useId(), motivoAcr: useId() };
+  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), codigosAviso: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId(), cobrar: useId(), motivoAcr: useId() };
 
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
@@ -380,6 +380,24 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                       </RadioGroupOption>
                     ))}
                   </RadioGroup>
+                  {/* Autorização e NSU (conciliação com a maquininha): só letras e
+                      números, em maiúscula. Opcionais, com o aviso quando vazios. */}
+                  <div data-slot="codigos-cartao" className="mt-4 border-t border-border pt-4">
+                    <h4 className={TITULO_CARTAO}>Comprovante da maquininha<span className={SUBTITULO}>Para conferir com o extrato.</span></h4>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Campo id={ids.aut} rotulo="Código de autorização">
+                        <input id={ids.aut} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} aria-describedby={ids.codigosAviso} value={aut} onChange={(e) => mudar(setAut)(limparCodigoCartao(e.target.value))} className={cn(POPUP_FIELD, 'num w-full uppercase')} />
+                      </Campo>
+                      <Campo id={ids.nsu} rotulo="NSU">
+                        <input id={ids.nsu} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} aria-describedby={ids.codigosAviso} value={nsu} onChange={(e) => mudar(setNsu)(limparCodigoCartao(e.target.value))} className={cn(POPUP_FIELD, 'num w-full uppercase')} />
+                      </Campo>
+                    </div>
+                    <p id={ids.codigosAviso} className={HINT}>
+                      {!aut || !nsu
+                        ? 'Estão no papel da maquininha. Se não tiver agora, dá para completar depois na ficha.'
+                        : 'Só letras e números.'}
+                    </p>
+                  </div>
                 </section>
               )}
 
@@ -388,12 +406,6 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {cartao && (
                     <>
-                      <Campo id={ids.aut} rotulo="Nº da autorização" className="recebe-entra">
-                        <input id={ids.aut} inputMode="numeric" autoComplete="off" maxLength={40} value={aut} onChange={(e) => mudar(setAut)(e.target.value)} className={cn(POPUP_FIELD, 'num w-full')} />
-                      </Campo>
-                      <Campo id={ids.nsu} rotulo="NSU" className="recebe-entra">
-                        <input id={ids.nsu} inputMode="numeric" autoComplete="off" maxLength={40} value={nsu} onChange={(e) => mudar(setNsu)(e.target.value)} className={cn(POPUP_FIELD, 'num w-full')} />
-                      </Campo>
                       <Campo
                         id={ids.vezes}
                         rotulo="Nº de cobranças"

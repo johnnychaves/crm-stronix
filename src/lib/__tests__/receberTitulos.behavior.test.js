@@ -157,14 +157,18 @@ describe('Receber títulos: as formas de pagamento', () => {
     await forma('Cartão de crédito');
     expect(status()).toBe('Escolha a bandeira do cartão.');
     expect(radio('Mastercard')).toBeTruthy();
-    expect(campo('Nº da autorização')).not.toBeNull();
+    expect(campo('Código de autorização')).not.toBeNull();
     expect(campo('NSU')).not.toBeNull();
     const vezes = campo('Nº de cobranças');
     expect([...vezes.options].map((o) => o.textContent)).toHaveLength(10);
     expect(vezes.options[0].textContent).toBe('1x de R$ 273,90');
     expect(vezes.options[2].textContent).toBe('3x de R$ 91,30');
     await clicar(radio('Mastercard'));
+    // Autorização e NSU são opcionais, com o aviso; o código aceita letras.
     expect(status()).toBe('Pronto para receber.');
+    expect(document.body.textContent).toContain('dá para completar depois na ficha');
+    await digitar(campo('Código de autorização'), 'ab-12 c');
+    expect(campo('Código de autorização').value).toBe('AB12C');
   });
 
   it('sem regra no contrato, o crédito vai a 12x', async () => {
@@ -190,7 +194,7 @@ describe('Receber títulos: as formas de pagamento', () => {
     await forma('Pix ou depósito');
     expect(status()).toBe('Pronto para receber.');
     await digitar(campo('ID da transação (opcional)'), 'E123');
-    expect(campo('Nº da autorização')).toBeNull();
+    expect(campo('Código de autorização')).toBeNull();
     await clicar(receber());
     expect(recebimento().forma).toBe('Pix');
     expect(recebimento().detalhe).toBe('E123');
@@ -206,7 +210,7 @@ describe('Receber títulos: as formas de pagamento', () => {
     expect(campo('Nº do documento (opcional)')).toBeNull();
     expect(campo('Banco de origem (opcional)')).toBeNull();
     expect(campo('ID da transação (opcional)')).toBeNull();
-    expect(campo('Nº da autorização')).toBeNull();
+    expect(campo('Código de autorização')).toBeNull();
   });
 
   it('trocar o detalhe de forma apaga o que estava digitado', async () => {
@@ -373,7 +377,7 @@ describe('Receber títulos: gravar', () => {
     await montar();
     await forma('Cartão de crédito');
     await clicar(radio('Mastercard'));
-    await digitar(campo('Nº da autorização'), '048213');
+    await digitar(campo('Código de autorização'), '048213');
     await digitar(campo('NSU'), '7721045');
     await digitar(campo('Observação (opcional)'), 'Cliente pagou na recepção');
     await act(async () => { campo('Nº de cobranças').value = '3'; campo('Nº de cobranças').dispatchEvent(new Event('change', { bubbles: true })); });
