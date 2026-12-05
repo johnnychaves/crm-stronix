@@ -944,8 +944,13 @@ service cloud.firestore {
       function tituloEstornado() {
         return resource.data.status == 'pago'
           && request.resource.data.status == 'aberto'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento', 'estornos'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recebimento', 'estornos', 'estornadoMeses'])
           && !('recebimento' in request.resource.data)
+          // O mês do Desfazer, para a comissão no recebimento achar a parcela:
+          // a lista só cresce, de um em um.
+          && request.resource.data.get('estornadoMeses', []) is list
+          && request.resource.data.get('estornadoMeses', []).hasAll(resource.data.get('estornadoMeses', []))
+          && request.resource.data.get('estornadoMeses', []).size() <= resource.data.get('estornadoMeses', []).size() + 1
           && request.resource.data.estornos is list
           && request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1
           && request.resource.data.estornos[request.resource.data.estornos.size() - 1].keys().hasOnly(['motivo', 'porId', 'porNome', 'em', 'recebimento'])
@@ -1266,7 +1271,9 @@ service cloud.firestore {
       allow update: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && ((isAdmin(appId) && comprovanteCancelado())
+        // Cancela quem desfaz o recebimento: a mesma permissão que a regra do
+        // título pede no estorno (fin.desfazer), para o perfil que a ganhou.
+        && ((pode(appId, ['fin.desfazer']) && comprovanteCancelado())
           || comprovanteCartaoCompletado());
       allow delete: if false;
     }

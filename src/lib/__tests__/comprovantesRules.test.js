@@ -197,7 +197,7 @@ describe('regra de stronix_comprovantes', () => {
     expect(regraDe('create')).toContain('request.resource.data.acrescimoDispensado.motivo.size() <= 200');
   });
 
-  it('o Desfazer grava só o status e o cancelamento, e só o gestor', async () => {
+  it('o Desfazer grava só o status e o cancelamento, e com a permissão do estorno do título', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
     m.writes.length = 0;
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
@@ -213,8 +213,11 @@ describe('regra de stronix_comprovantes', () => {
       'request.resource.data.cancelamento.em == request.time',
       'request.resource.data.cancelamento.motivo.size() <= 200',
     ]) expect(corpo, trecho).toContain(trecho);
-    expect(regraDe('update')).toContain('isAdmin(appId)');
-    expect(regraDe('update')).toContain('comprovanteCancelado()');
+    // A mesma permissão do estorno do título (fin.desfazer), senão o perfil
+    // que ganhou o Desfazer tem a transação inteira recusada pelo comprovante.
+    expect(regraDe('update')).toContain("(pode(appId, ['fin.desfazer']) && comprovanteCancelado())");
+    expect(RULES).toContain("(pode(appId, ['fin.desfazer']) && tituloEstornado())");
+    expect(regraDe('update')).not.toContain('isAdmin(appId)');
   });
 
   it('completar a autorização e o NSU grava só as duas chaves no comprovante, iguais às do primeiro título', async () => {

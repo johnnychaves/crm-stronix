@@ -299,9 +299,15 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       }
       if (pagos.length) refeitos.push({ antigo, pagos });
     }
+    // O mês do Desfazer (Brasília) entra em `estornadoMeses`, o índice que a
+    // comissão no recebimento consulta para descontar o recebimento de um mês já
+    // fechado (calcular.js). A verdade continua nos `estornos`.
+    const mesDoEstorno = hojeEmBrasilia().slice(0, 7);
+    const estornadoMeses = atual.estornadoMeses || [];
     tx.update(ref, {
       status: STATUS_TITULO.ABERTO,
       recebimento: deleteField(),
+      ...(estornadoMeses.includes(mesDoEstorno) ? {} : { estornadoMeses: [...estornadoMeses, mesDoEstorno] }),
       estornos: [
         ...(atual.estornos || []),
         { motivo, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: new Date().toISOString(), recebimento: atual.recebimento },
