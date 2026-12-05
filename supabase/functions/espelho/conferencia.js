@@ -6,8 +6,8 @@ import { caminhoDaColecao, colunasDoCaminho } from './caminhos.js';
 import { descobrir } from './descobrir.js';
 import { linhaDoDoc } from './linha.js';
 import { canonico } from './valores.js';
+import { diaDeBrasilia } from './alerta.js';
 
-const diaDeBrasilia = (d) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
 
 const tenantDoPar = ({ pai, colecao }) =>
   colunasDoCaminho([...caminhoDaColecao(pai, colecao).split('/'), 'x']).tenant_id;
@@ -50,6 +50,7 @@ export async function conferir({ fs, banco, agora = () => new Date(), amostra = 
     dia,
     conferidas: linhas.length - 1,
     contagensErradas: contagensErradas.map((l) => l.colecao),
+    diferencas: contagensErradas.map(({ colecao, firestore, espelho }) => ({ colecao, firestore, espelho })),
     amostra: { conferidos, iguais, mudaram, divergentes },
   };
 }
