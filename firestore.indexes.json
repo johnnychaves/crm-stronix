@@ -251,6 +251,20 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "estornadoMeses",
+          "arrayConfig": "CONTAINS"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "stronix_titulos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
           "fieldPath": "status",
           "order": "ASCENDING"
         },
@@ -289,6 +303,20 @@
         {
           "fieldPath": "criadoEm",
           "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "stronix_comprovantes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tituloIds",
+          "arrayConfig": "CONTAINS"
         }
       ]
     }

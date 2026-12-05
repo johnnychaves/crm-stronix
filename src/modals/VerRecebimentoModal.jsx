@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
-import { ACTIONS, can } from '../lib/acesso.js';
+import { ACTIONS, can, donoFiltro } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
 import { CODIGO_CARTAO_MAX, codigoCartao, cpfFinal, ehCartao, limparCodigoCartao } from '../lib/financeiro/recebimento.js';
 import { restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
@@ -73,17 +73,18 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     }
   }, [comp.doc]);
   const tituloId = titulo?.id;
+  const donoDoFinanceiro = donoFiltro(appUser, 'financeiro');
   // Uma leitura por abertura (array-contains no campo tituloIds).
   useEffect(() => {
     let vivo = true;
-    buscarComprovanteDoTitulo({ db, tituloId })
+    buscarComprovanteDoTitulo({ db, tituloId, dono: donoDoFinanceiro })
       .then((doc) => { if (vivo) setComp({ carregando: false, doc, erro: false }); })
       .catch((e) => {
         console.error('Erro ao buscar o comprovante:', e);
         if (vivo) setComp({ carregando: false, doc: null, erro: true });
       });
     return () => { vivo = false; };
-  }, [db, tituloId]);
+  }, [db, tituloId, donoDoFinanceiro]);
 
   const gerar = async () => {
     if (gerando) return;

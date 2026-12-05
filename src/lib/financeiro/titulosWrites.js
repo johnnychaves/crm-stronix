@@ -8,7 +8,7 @@
 // (titulosRules.test.js): mudou aqui, muda a regra e publica no console.
 import { collection, deleteField, doc, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { appId, COMPROVANTES_PATH, INTERACTIONS_PATH, TITULOS_PATH } from '../firebase.js';
-import { itemDoComprovante, montarComprovante } from './comprovante.js';
+import { idDoComprovanteGerado, itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ACTIONS, can, donoFiltro } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
@@ -18,7 +18,7 @@ import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISP
 import { atualizacoesDeDono } from './donoDasParcelas.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
-  DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
+  DESCONTO_SO_GESTOR, ORIGENS_MISTURADAS, origensMisturadas, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
   textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
 } from './cobranca.js';
 import { centavosTexto, dataTexto, mudanca, nomeDaParcela, registroDaParcela, registroDoRecebimento } from '../registro.js';
@@ -237,6 +237,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       recebidoPorId: comum.porId,
       recebidoPorNome: comum.porNome,
       dispensaMotivo: dispensou ? motivo : null,
+      donoAuthUid: primeiro.donoAuthUid ?? null,
     });
     tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
     comprovante = { id: ref.id, ...dados };
@@ -264,8 +265,15 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
   // relido e só muda se ainda for válido. O de vários títulos é cancelado e
   // refeito, com código novo, só com os títulos que continuam pagos: o
   // pagamento deles não deixou de valer.
-  const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('tituloIds', 'array-contains', titulo.id)));
+  // Com "Só os dele" no Financeiro, a regra só deixa ler os comprovantes da pessoa.
+  const dono = donoFiltro(appUser, 'financeiro');
+  const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), ...(dono ? [where('donoAuthUid', '==', dono)] : []), where('tituloIds', 'array-contains', titulo.id)));
   const comprovanteRefs = achados.docs.map((d) => comprovanteRef(db, d.id));
+  // O "Gerar comprovante" de outra aba entre a busca e a transação cai sempre
+  // no id fixo do título: ele é relido lá dentro e cancelado se for válido,
+  // para não sobrar um comprovante válido de uma parcela que voltou a aberto.
+  const fixo = idDoComprovanteGerado(titulo.id);
+  if (!comprovanteRefs.some((r) => r.id === fixo)) comprovanteRefs.push(comprovanteRef(db, fixo));
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const atual = snap.exists() ? snap.data() : null;
@@ -294,9 +302,15 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       }
       if (pagos.length) refeitos.push({ antigo, pagos });
     }
+    // O mês do Desfazer (Brasília) entra em `estornadoMeses`, o índice que a
+    // comissão no recebimento consulta para descontar o recebimento de um mês já
+    // fechado (calcular.js). A verdade continua nos `estornos`.
+    const mesDoEstorno = hojeEmBrasilia().slice(0, 7);
+    const estornadoMeses = atual.estornadoMeses || [];
     tx.update(ref, {
       status: STATUS_TITULO.ABERTO,
       recebimento: deleteField(),
+      ...(estornadoMeses.includes(mesDoEstorno) ? {} : { estornadoMeses: [...estornadoMeses, mesDoEstorno] }),
       estornos: [
         ...(atual.estornos || []),
         { motivo, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: new Date().toISOString(), recebimento: atual.recebimento },
@@ -327,6 +341,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
         recebidoPorId: antigo.recebidoPorId,
         recebidoPorNome: antigo.recebidoPorNome,
         dispensaMotivo: pagos.some((p) => p.t.recebimento?.acrescimoDispensado) ? antigo.acrescimoDispensado?.motivo : null,
+        donoAuthUid: primeiro.donoAuthUid ?? null,
       });
       tx.set(novoRef, { ...dados, criadoEm: serverTimestamp() });
     }
@@ -456,6 +471,19 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
   });
 }
 
+// Os comprovantes de um lead que precisam trocar de dono junto com as parcelas,
+// no mesmo lote (a regra confere o dono novo pelo getAfter do lead). Devolve []
+// se a leitura for recusada, como as parcelas: o script de acerto cobre.
+export async function comprovantesParaTrocarDono(db, leadId, novoUid) {
+  try {
+    const snap = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('leadId', '==', leadId)));
+    return atualizacoesDeDono(snap.docs.map((d) => ({ id: d.id, ...d.data() })), novoUid).map((id) => comprovanteRef(db, id));
+  } catch (err) {
+    console.warn('comprovantes-do-lead', err?.code || err);
+    return [];
+  }
+}
+
 // A ordem do próximo título do contrato: a maior ordem mais um. Sai de uma
 // consulta fora da transação (transação no navegador não faz consulta); duas
 // gravações no mesmo instante podem repetir a ordem, que só organiza a tabela.
@@ -512,6 +540,8 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
     }
     // Com os valores lidos aqui: a parcela pode ter mudado de valor em outra aba.
     if (!podeDesconto && totalCentavos < lidos.reduce((s, l) => s + (Number(l.valorCentavos) || 0), 0)) throw recusa('desconto', DESCONTO_SO_GESTOR);
+    // Com a origem lida aqui: a tela pode ter lido antes de outra aba mudar.
+    if (origensMisturadas(lidos)) throw recusa('invalido', ORIGENS_MISTURADAS);
     // Renegociar um importado da Next Fit ou uma cobrança lançada à mão não os
     // traz de volta à comissão por recebimento.
     const origemLida = ['nextfit', 'cobranca'].find((o) => lidos.some((l) => l.origem === o));

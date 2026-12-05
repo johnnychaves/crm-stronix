@@ -123,7 +123,7 @@ function ComoContaDialog({ config, niveis, onCampo, onClose }) {
             <p className={HINT}>
               {naVenda
                 ? 'A comissão nasce no mês da venda, pela data da venda. Cancelada antes do fechamento, sai sozinha.'
-                : 'A comissão nasce a cada parcela recebida, proporcional ao que entrou. O que não foi recebido não paga, e o cancelamento não gera desconto.'}
+                : 'A comissão nasce a cada parcela recebida, proporcional ao que entrou. O que não foi recebido não paga, e o cancelamento não gera desconto. O recebimento desfeito depois do fechamento vira desconto no mês em que foi desfeito.'}
             </p>
           </section>
           {naVenda && (
