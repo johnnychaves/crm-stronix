@@ -296,7 +296,7 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
       aluno: 'Mariana Souza', plano: 'Clube+ Flow',
       itens: [{ tituloId: 't1', rotulo: 'Entrada', descricao: null, vencimento: '2026-09-05', valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0 }],
       acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, autorizacao: null, nsu: null, data: '2026-09-05',
-      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null,
+      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null, donoAuthUid: null,
     });
     expect(r.comprovante).toMatchObject({ id: 'novo2', codigo: 'REC-20260905-NOVO', totalCentavos: 24900 });
     expect('criadoEm' in r.comprovante).toBe(false);
@@ -308,6 +308,12 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
     // novo1 é o restante; novo2, a interação; novo3, o comprovante.
     expect(r.comprovante.id).toBe('novo3');
     expect(m.store.get(C('novo3'))).toMatchObject({ totalCentavos: 15000, plano: null, itens: [expect.objectContaining({ tituloId: 't1', valorCentavos: 15000 })] });
+  });
+
+  it('o comprovante leva o dono da parcela, para o "Só os dele" no Financeiro', async () => {
+    m.store.set(T('t1'), { ...entrada, donoAuthUid: 'u1' });
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    expect(r.comprovante.donoAuthUid).toBe('u1');
   });
 
   it('vários títulos viram um comprovante só, na ordem do pagamento', async () => {

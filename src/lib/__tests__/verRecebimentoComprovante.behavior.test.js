@@ -56,7 +56,7 @@ describe('Ver recebimento: o comprovante', () => {
   it('acha o comprovante pelo título e mostra o código, Enviar e Imprimir', async () => {
     buscarComprovanteDoTitulo.mockResolvedValue(COMPROVANTE);
     await montar();
-    expect(buscarComprovanteDoTitulo).toHaveBeenCalledWith({ db: {}, tituloId: 't3' });
+    expect(buscarComprovanteDoTitulo).toHaveBeenCalledWith({ db: {}, tituloId: 't3', dono: null });
     expect(bloco().textContent).toContain('REC-20261130-X7K2');
     expect(botao('Enviar')).not.toBeNull();
     expect(botao('Imprimir')).not.toBeNull();

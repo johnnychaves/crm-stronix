@@ -237,6 +237,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       recebidoPorId: comum.porId,
       recebidoPorNome: comum.porNome,
       dispensaMotivo: dispensou ? motivo : null,
+      donoAuthUid: primeiro.donoAuthUid ?? null,
     });
     tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
     comprovante = { id: ref.id, ...dados };
@@ -264,7 +265,9 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
   // relido e só muda se ainda for válido. O de vários títulos é cancelado e
   // refeito, com código novo, só com os títulos que continuam pagos: o
   // pagamento deles não deixou de valer.
-  const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('tituloIds', 'array-contains', titulo.id)));
+  // Com "Só os dele" no Financeiro, a regra só deixa ler os comprovantes da pessoa.
+  const dono = donoFiltro(appUser, 'financeiro');
+  const achados = await getDocs(query(colecao(db, COMPROVANTES_PATH), ...(dono ? [where('donoAuthUid', '==', dono)] : []), where('tituloIds', 'array-contains', titulo.id)));
   const comprovanteRefs = achados.docs.map((d) => comprovanteRef(db, d.id));
   // O "Gerar comprovante" de outra aba entre a busca e a transação cai sempre
   // no id fixo do título: ele é relido lá dentro e cancelado se for válido,
@@ -338,6 +341,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
         recebidoPorId: antigo.recebidoPorId,
         recebidoPorNome: antigo.recebidoPorNome,
         dispensaMotivo: pagos.some((p) => p.t.recebimento?.acrescimoDispensado) ? antigo.acrescimoDispensado?.motivo : null,
+        donoAuthUid: primeiro.donoAuthUid ?? null,
       });
       tx.set(novoRef, { ...dados, criadoEm: serverTimestamp() });
     }
@@ -465,6 +469,19 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
       motivo: m,
     }));
   });
+}
+
+// Os comprovantes de um lead que precisam trocar de dono junto com as parcelas,
+// no mesmo lote (a regra confere o dono novo pelo getAfter do lead). Devolve []
+// se a leitura for recusada, como as parcelas: o script de acerto cobre.
+export async function comprovantesParaTrocarDono(db, leadId, novoUid) {
+  try {
+    const snap = await getDocs(query(colecao(db, COMPROVANTES_PATH), where('leadId', '==', leadId)));
+    return atualizacoesDeDono(snap.docs.map((d) => ({ id: d.id, ...d.data() })), novoUid).map((id) => comprovanteRef(db, id));
+  } catch (err) {
+    console.warn('comprovantes-do-lead', err?.code || err);
+    return [];
+  }
 }
 
 // A ordem do próximo título do contrato: a maior ordem mais um. Sai de uma

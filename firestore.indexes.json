@@ -305,6 +305,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "stronix_comprovantes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tituloIds",
+          "arrayConfig": "CONTAINS"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

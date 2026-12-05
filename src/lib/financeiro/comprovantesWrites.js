@@ -15,9 +15,10 @@ const recusa = (code, message) => Object.assign(new Error(message), { code });
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // O comprovante válido do título, com o id, ou null. É um array-contains num
-// campo só, que o índice automático do Firestore cobre.
-export async function buscarComprovanteDoTitulo({ db, tituloId }) {
-  const snap = await getDocs(query(colecao(db), where('tituloIds', 'array-contains', tituloId)));
+// campo só, que o índice automático do Firestore cobre; com "Só os dele" no
+// Financeiro (`dono`), vai junto o donoAuthUid (índice composto).
+export async function buscarComprovanteDoTitulo({ db, tituloId, dono = null }) {
+  const snap = await getDocs(query(colecao(db), ...(dono ? [where('donoAuthUid', '==', dono)] : []), where('tituloIds', 'array-contains', tituloId)));
   const validos = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.status === STATUS_COMPROVANTE.VALIDO);
   return validos[0] ?? null;
 }

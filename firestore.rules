@@ -1197,7 +1197,9 @@ service cloud.firestore {
         return t.status == 'pago'
           && t.leadId == request.resource.data.leadId
           && t.get('contratoId', null) == request.resource.data.contratoId
-          && t.recebimento.get('porId', null) == request.resource.data.recebidoPorId;
+          && t.recebimento.get('porId', null) == request.resource.data.recebidoPorId
+          // O dono é o da parcela. Fora do hasAll, para a regra poder ir antes do app.
+          && (!('donoAuthUid' in request.resource.data) || request.resource.data.donoAuthUid == t.get('donoAuthUid', null));
       }
       // De valido para cancelado, com o motivo, pelo Desfazer recebimento.
       function comprovanteCancelado() {
@@ -1226,13 +1228,17 @@ service cloud.firestore {
           && t.recebimento.get('nsu', null) == request.resource.data.get('nsu', null);
       }
 
+      // Com "Só os dele" no Financeiro, só os comprovantes da pessoa, como as
+      // parcelas. O documento que não existe passa: o Desfazer e o "Gerar
+      // comprovante" leem na transação o comprovante de id fixo do título.
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId);
+        && !isProfessor(appId)
+        && (alcanceTudo(appId, 'financeiro') || resource == null || resource.data.get('donoAuthUid', null) == request.auth.uid);
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && !isProfessor(appId)
-        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'autorizacao', 'nsu', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'autorizacao', 'nsu', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento', 'donoAuthUid'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento'])
         && request.resource.data.tenantId == appId
         && request.resource.data.status == 'valido'
@@ -1274,7 +1280,12 @@ service cloud.firestore {
         // Cancela quem desfaz o recebimento: a mesma permissão que a regra do
         // título pede no estorno (fin.desfazer), para o perfil que a ganhou.
         && ((pode(appId, ['fin.desfazer']) && comprovanteCancelado())
-          || comprovanteCartaoCompletado());
+          || comprovanteCartaoCompletado()
+          // A troca de dono do lead leva os comprovantes junto, como as
+          // parcelas: muda só o donoAuthUid, para o dono de hoje do lead.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['donoAuthUid'])
+            && request.resource.data.donoAuthUid == getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_leads/$(resource.data.leadId)).data.get('consultantAuthUid', null)
+            && podePadrao(appId, ['lead.responsavel', 'cfg.manutencao'])));
       allow delete: if false;
     }
 
