@@ -53,13 +53,16 @@ describe('perfis: o perfil salvo', () => {
 describe('perfis: a cópia', () => {
   const estagiario = perfilDe('estagiario', { nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, versao: 2 });
 
-  it('leva o id, as permissões, o alcance e a versão', () => {
-    expect(copiaDoPerfil(estagiario)).toEqual({ perfilId: 'estagiario', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, versao: 2 });
+  it('leva o id, as permissões, o alcance, o Atende leads e a versão', () => {
+    expect(copiaDoPerfil(estagiario)).toEqual({ perfilId: 'estagiario', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, atende: true, versao: 2 });
+    expect(copiaDoPerfil(perfilDe('prof2', { nome: 'Prof 2', tipo: 'aula', permissoes: [], alcance: {}, versao: 1 })).atende).toBe(false);
   });
 
   it('compara cópias sem depender da ordem das chaves', () => {
     const a = copiaDoPerfil(estagiario);
-    expect(copiaIgual(a, { versao: 2, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(true);
+    expect(copiaIgual(a, { versao: 2, atende: true, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(true);
+    // A cópia gravada antes do Atende leads é regravada com ele.
+    expect(copiaIgual(a, { versao: 2, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(false);
     expect(copiaIgual(a, { ...a, versao: 3 })).toBe(false);
     expect(copiaIgual(a, undefined)).toBe(false);
     expect(copiaIgual(undefined, null)).toBe(true);

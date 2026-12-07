@@ -4,7 +4,7 @@
 // pessoa. Só importa acesso.js, porque a api/ lê este arquivo
 // (perfisImports.test.js).
 import {
-  ROLES, roleOf, AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe,
+  ROLES, roleOf, AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, atendeLeads,
 } from './acesso.js';
 
 export const PERFIS_PATH = 'stronix_perfis';
@@ -75,15 +75,18 @@ export function perfilDe(id, dados) {
 }
 
 // O que vai para stronix_users.acesso.
+// `atende` é o Atende leads da pessoa (atendeLeads, em acesso.js). Até a tela
+// nova (perfis livres, PR 2) ele sai do tipo do perfil.
 export const copiaDoPerfil = (perfil) => ({
   perfilId: perfil.id,
   permissoes: [...perfil.permissoes],
   alcance: { ...perfil.alcance },
+  atende: perfil.tipo !== 'aula',
   versao: perfil.versao,
 });
 
 const chaveDaCopia = (c) => (c
-  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), c.versao ?? null])
+  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), typeof c.atende === 'boolean' ? c.atende : null, c.versao ?? null])
   : null);
 export const copiaIgual = (a, b) => chaveDaCopia(a) === chaveDaCopia(b);
 
@@ -104,7 +107,7 @@ export function perfilParaGravar(entrada, { id, anterior }) {
 // que decide se a sessão dela é encerrada. `copia` null quer dizer sem cópia.
 export function mudaParaAPessoa(user, copia) {
   const depois = { ...user, acesso: copia ?? undefined };
-  const efeito = (u) => JSON.stringify([[...permissoesDe(u)].sort(), AREAS_COM_ALCANCE.map((k) => alcanceDe(u, k))]);
+  const efeito = (u) => JSON.stringify([[...permissoesDe(u)].sort(), AREAS_COM_ALCANCE.map((k) => alcanceDe(u, k)), atendeLeads(u)]);
   return efeito(user) !== efeito(depois);
 }
 

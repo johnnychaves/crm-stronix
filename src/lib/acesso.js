@@ -30,13 +30,36 @@ export function roleOf(user) {
 }
 
 export const isGestor = (user) => roleOf(user) === ROLES.GESTOR;
+// O papel professor do cadastro. Decide só o que ainda é do papel: as vagas e
+// a cobrança e o campo Papel do Editar acesso. As telas perguntam ao
+// soDaAula, e quem atende leads ao isSeller (perfis livres, PR 1).
 export const isProfessor = (user) => roleOf(user) === ROLES.PROFESSOR;
 
-// Quem vende: gestor e consultor. Decide quem aparece na escolha de consultor
-// responsável, nos rankings e nos painéis por pessoa. O
-// professor não é dono de lead, não conta em venda e não ocupa vaga de
-// consultor.
-export const isSeller = (user) => !!user && !isProfessor(user);
+// Atende leads (perfis livres, plano
+// docs/superpowers/plans/2026-12-07-perfis-livres-01-decisoes-pelo-perfil.md):
+// o gestor sempre; com a cópia do perfil, o `acesso.atende`; sem o campo (a
+// cópia gravada antes dele) ou sem cópia, quem não tem o papel professor. A
+// regra `atende` do firestore.rules faz a mesma conta.
+export function atendeLeads(user) {
+  if (!user) return false;
+  if (isGestor(user)) return true;
+  const marca = user.acesso?.atende;
+  if (typeof marca === 'boolean') return marca;
+  return !isProfessor(user);
+}
+
+// Quem vende é quem atende leads. Decide quem aparece na escolha de consultor
+// responsável, nos rankings e nos painéis por pessoa. Quem não atende não é
+// dono de lead e não conta em venda.
+export const isSeller = (user) => atendeLeads(user);
+
+// Dá aula: a pessoa ligada a um professor do cadastro, ou o papel professor
+// ainda sem a ligação.
+export const daAula = (user) => !!user && (Boolean(user.professorId) || isProfessor(user));
+
+// Só dá aula: dá aula e não atende leads. É a experiência do professor (Meta
+// dos faltosos, Minha carreira de professor, Início da turma).
+export const soDaAula = (user) => daAula(user) && !atendeLeads(user);
 
 // Quem participa da Meta Diária pelo papel: só o consultor. O gestor fica fora
 // da régua (acompanha a equipe pela Visão geral) e o professor não vende. Decide quem
@@ -236,9 +259,13 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
 // (canAccess e a decisão de rota, em routes.js).
 export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'agenda', 'ficha', 'professorPerfil']);
 
-// Gestor e consultor passam aqui em toda tela: as travas de gestor e de
-// super-admin da tabela SCREENS continuam valendo no canAccess, como hoje.
-export function canOpenScreen(user, screenId) {
-  if (!isProfessor(user)) return true;
-  return PROFESSOR_SCREENS.includes(screenId);
+// Quem atende leads passa aqui em toda tela: as travas de gestor, de
+// super-admin e de permissão da tabela SCREENS continuam valendo no canAccess.
+// Quem não atende abre as telas do professor e as que têm permissão própria
+// (`def` é a entrada da tela em SCREENS: `perm` ou `cfg`), que o canAccess
+// confere em seguida.
+export function canOpenScreen(user, screenId, def = null) {
+  if (!user || atendeLeads(user)) return true;
+  if (PROFESSOR_SCREENS.includes(screenId)) return true;
+  return Boolean(def?.perm || def?.cfg);
 }

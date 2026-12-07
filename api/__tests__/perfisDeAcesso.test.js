@@ -204,14 +204,14 @@ describe('set-role com perfis', () => {
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
     const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, versao: 2 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, atende: false, versao: 2 });
   });
 
   it('sem perfil salvo, recebe a cópia do Professor de fábrica', async () => {
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
     const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'tela.agenda'], alcance: {}, versao: 0 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'tela.agenda'], alcance: {}, atende: false, versao: 0 });
     expect(cadastro('uid-ana').role).toBe('professor');
   });
 });
@@ -252,7 +252,7 @@ describe('perfil-salvar', () => {
   it('salvar o Consultor copia para quem está nele e encerra só a sessão de quem mudou', async () => {
     const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, atende: true, versao: 1 });
     expect(cadastro('uid-bia').acesso.perfilId).toBe('consultor');
     expect(cadastro('gestor-1').acesso).toBeUndefined();
     expect(contas.revokeRefreshTokens.mock.calls.map((c) => c[0]).sort()).toEqual(['uid-ana', 'uid-bia']);
@@ -332,7 +332,7 @@ describe('perfil-atribuir', () => {
   it('mesmo tipo: grava a cópia e encerra a sessão', async () => {
     const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, versao: 3 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, versao: 3 });
     expect(cadastro('uid-ana').role).toBe('consultant');
     expect(contas.revokeRefreshTokens).toHaveBeenCalledWith('uid-ana');
   });

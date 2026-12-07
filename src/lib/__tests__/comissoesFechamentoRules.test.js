@@ -171,7 +171,7 @@ describe('as regras do Firestore', () => {
   it('a pessoa: o gestor ou o próprio consultor pelo authUid, nunca o professor', () => {
     const ler = regraDe(PESSOA, 'read');
     expect(ler).toContain("pode(appId, ['cfg.metas'])");
-    expect(ler).toContain('!isProfessor(appId)');
+    expect(ler).toContain('(atende(appId) &&');
     expect(ler).toContain("resource.data.get('authUid', null) == request.auth.uid");
   });
 

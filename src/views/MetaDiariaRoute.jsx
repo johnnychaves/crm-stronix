@@ -10,7 +10,7 @@ import { useAulasDeHojeDoProfessor } from '../hooks/useAulasDeHojeDoProfessor.js
 import { registrarContatoDeFalta, marcarJaVoltou } from '../lib/faltosos/contatoDeFaltaWrites.js';
 import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';
 import { configDasTelas } from '../lib/faltosos/configFaltosos.js';
-import { ACTIONS, can, isMetaParticipant, isProfessor } from '../lib/acesso.js';
+import { ACTIONS, can, isMetaParticipant, soDaAula } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { firstName } from '../lib/guardian.js';
 import { DailyGoalView } from './DailyGoalView.jsx';
@@ -94,7 +94,7 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   );
   const [{ prof, consultor }, setParams] = useScreenParams('dailyGoal', ctx);
 
-  if (isProfessor(appUser)) {
+  if (soDaAula(appUser)) {
     const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
     return <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} />;
   }

@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH, TITULOS_PATH } from '../lib/firebase.js';
 import { normalizeLeadDoc } from '../lib/leads.js';
-import { donoFiltro, isGestor, isProfessor } from '../lib/acesso.js';
+import { donoFiltro, isGestor, soDaAula } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { hrefFor } from '../lib/routes.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
@@ -113,7 +113,7 @@ function useHojeEmBrasilia(ativo) {
 
 export function useAvisosNovos({ db, appUser, contratos, planos, professores, modalities, tenantId, listenersActive = true }) {
   const modulo = Boolean(appUser?.id) && !appUser.superAdminOnly && hasModule(appUser.tenantModules, MODULES.FALTOSOS);
-  const ligado = modulo && !isProfessor(appUser);
+  const ligado = modulo && !soDaAula(appUser);
   const ativo = ligado && listenersActive;
   // O dia de Brasília, como o vencimento dos títulos. Muda na virada do dia,
   // e a consulta é refeita com ele.
@@ -164,7 +164,7 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   }, [ligado, metas, precisaPagos, pagos, mes, hoje, normalizados, niveis, appUser, tenantId, planos]);
 
   const professor = useMemo(
-    () => (isProfessor(appUser) ? (professores || []).find((p) => p.id === appUser?.professorId) || null : null),
+    () => (soDaAula(appUser) ? (professores || []).find((p) => p.id === appUser?.professorId) || null : null),
     [appUser, professores]
   );
   const planosProf = useMemo(() => planosDoProfessor(planos, modalities), [planos, modalities]);

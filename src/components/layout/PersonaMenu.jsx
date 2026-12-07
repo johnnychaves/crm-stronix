@@ -5,7 +5,7 @@ import {
   DropdownMenuItem, DropdownMenuSeparator,
 } from '../ui/dropdown-menu.jsx';
 import { AppLink } from '../nav/AppLink.jsx';
-import { isProfessor } from '../../lib/acesso.js';
+import { soDaAula } from '../../lib/acesso.js';
 
 // Menu da conta no canto superior direito (ícone de persona). Reúne o perfil da
 // academia + Plano & faturas (só para o admin) e o logout. Consultor e
@@ -17,7 +17,7 @@ import { isProfessor } from '../../lib/acesso.js';
 // clique. Enter pelo teclado abre na mesma aba.
 function PersonaMenu({ appUser, isAdmin, profileHref, billingHref, onLogout, onHelp, onToggleTheme, isDarkMode }) {
   const superOnly = !!appUser?.superAdminOnly;
-  const professor = !superOnly && !isAdmin && isProfessor(appUser);
+  const professor = !superOnly && !isAdmin && soDaAula(appUser);
   const role = superOnly ? 'Super-admin' : isAdmin ? 'Acesso Master' : professor ? 'Professor' : 'Consultor';
   const RoleIcon = superOnly ? Shield : isAdmin ? Shield : professor ? GraduationCap : User;
   return (

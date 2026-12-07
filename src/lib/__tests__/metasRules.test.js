@@ -89,7 +89,7 @@ describe('regra de stronix_metas contra o que as Metas gravam', () => {
     expect(regraDe('create, update')).toContain("pode(appId, ['cfg.metas'])");
     expect(regraDe('create, update')).toContain("hasModule(appId, 'faltosos')");
     expect(regraDe('read')).toContain("hasModule(appId, 'faltosos')");
-    expect(regraDe('read')).toContain('!isProfessor(appId)');
+    expect(regraDe('read')).toContain("(atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']))");
     expect(bloco).toMatch(/allow delete: if false;/);
   });
 });

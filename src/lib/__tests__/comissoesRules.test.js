@@ -156,7 +156,7 @@ describe('regra de stronix_comissao_regras contra o que as Comissões gravam', (
     expect(regraDe(REGRAS, 'create, update')).toContain("hasModule(appId, 'faltosos')");
     expect(regraDe(REGRAS, 'delete')).toContain("pode(appId, ['cfg.metas'])");
     expect(regraDe(REGRAS, 'read')).toContain("hasModule(appId, 'faltosos')");
-    expect(regraDe(REGRAS, 'read')).toContain('!isProfessor(appId)');
+    expect(regraDe(REGRAS, 'read')).toContain("(atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']))");
   });
 });
 
@@ -181,7 +181,7 @@ describe('regra de stronix_config/comissoes contra o que as Comissões gravam', 
   it('só o gestor grava, o professor não lê e ninguém apaga', () => {
     expect(regraDe(CONFIG, 'create, update')).toContain("pode(appId, ['cfg.metas'])");
     expect(regraDe(CONFIG, 'create, update')).toContain("hasModule(appId, 'faltosos')");
-    expect(regraDe(CONFIG, 'read')).toContain('!isProfessor(appId)');
+    expect(regraDe(CONFIG, 'read')).toContain("(atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']))");
     expect(CONFIG).toMatch(/allow delete: if false;/);
   });
 

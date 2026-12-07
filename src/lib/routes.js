@@ -14,7 +14,7 @@
 //   (src/lib/tenantSlug.js). O tenantSlug.test.js quebra se faltar.
 
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from './tenantSlug.js';
-import { ACTIONS, can, canOpenScreen, isGestor, isMetaParticipant, isProfessor, podeConfigurar } from './acesso.js';
+import { ACTIONS, atendeLeads, can, canOpenScreen, isGestor, isMetaParticipant, podeConfigurar, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -511,10 +511,10 @@ export function canGoBackInApp(historyState) {
 // passam.
 export function canAccess(screen, appUser) {
   if (!own(SCREENS, screen)) return true;
-  if (!canOpenScreen(appUser, screen)) return false;
   const def = SCREENS[screen];
+  if (!canOpenScreen(appUser, screen, def)) return false;
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
-  if (screen === 'professorPerfil' && !isProfessor(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
+  if (screen === 'professorPerfil' && !soDaAula(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
   // O consultor abre o próprio perfil (o accessRedirect leva ao dele); quem tem
   // a carreira da equipe abre qualquer um.
   if (screen === 'consultorPerfil') return can(appUser, ACTIONS.CARREIRA_EQUIPE) || isMetaParticipant(appUser);
@@ -570,14 +570,16 @@ const joinPath = (base, raw) => (raw.length ? `${base}/${raw.join('/')}` : base)
 function blockedNotice(screen, appUser) {
   const def = SCREENS[screen];
   if (def.superAdmin) return null;
-  if (!canOpenScreen(appUser, screen)) return 'nao-liberada';
+  if (!canOpenScreen(appUser, screen, def)) return 'nao-liberada';
   // Sem o módulo, a tela não existe para a academia (spec 2026-11-24): o aviso é
   // o de endereço desconhecido.
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return notFoundNotice(appUser);
   // Com o perfil de acesso gravado, a tela é do perfil, não do gestor. Sem ele,
-  // quem esbarra numa tela do catálogo esbarrou no que era só do gestor.
-  if (def.perm && !can(appUser, def.perm)) return appUser?.acesso ? 'nao-liberada' : 'so-gestor';
-  if (def.cfg && !podeConfigurar(appUser)) return appUser?.acesso ? 'nao-liberada' : 'so-gestor';
+  // quem esbarra numa tela do catálogo esbarrou no que era só do gestor. Quem
+  // não atende leads nunca teve essas telas: não estão liberadas.
+  const doPerfil = Boolean(appUser?.acesso) || (Boolean(appUser) && !atendeLeads(appUser));
+  if (def.perm && !can(appUser, def.perm)) return doPerfil ? 'nao-liberada' : 'so-gestor';
+  if (def.cfg && !podeConfigurar(appUser)) return doPerfil ? 'nao-liberada' : 'so-gestor';
   return def.gestor || screen === 'professorPerfil' || screen === 'consultorPerfil' ? 'so-gestor' : null;
 }
 
@@ -604,7 +606,7 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
   // O professor abre só o próprio perfil: o de outro leva ao dele, na mesma
   // aba, com o aviso de tela não liberada (spec 2026-11-24); sem cadastro de
   // professor ligado, não há perfil para abrir.
-  if (route.screen === 'professorPerfil' && isProfessor(appUser)) {
+  if (route.screen === 'professorPerfil' && soDaAula(appUser)) {
     const dele = hrefFor(tenantId, 'professorPerfil', { profId: appUser.professorId, sub: route.sub });
     if (!dele) return redirectTo(home, { notice: 'nao-liberada' });
     if (route.profId !== appUser.professorId) return redirectTo(dele, { search, notice: 'nao-liberada' });

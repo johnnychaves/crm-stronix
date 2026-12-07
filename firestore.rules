@@ -121,6 +121,58 @@ service cloud.firestore {
         && userDoc(appId).data.get('role', null) == 'professor';
     }
 
+    // Perfis livres, PR 1 (plano
+    // docs/superpowers/plans/2026-12-07-perfis-livres-01-decisoes-pelo-perfil.md).
+    // As travas que eram do papel professor passam a ser do perfil: quem tem a
+    // cópia é decidido pelas permissões dela e pelo Atende leads; quem não tem
+    // cópia, pelo papel, como sempre. Com os dados de hoje, atende(appId) é
+    // exatamente !isProfessor(appId), e a cópia do professor não tem nenhuma
+    // permissão das listas abaixo, então nada muda até a tela nova (PR 2).
+    //
+    // A cópia do perfil no cadastro, gravada só pelo servidor (acessoKept).
+    function temCopia(appId) {
+      return exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_users/$(request.auth.uid))
+        && userDoc(appId).data.get('acesso', null) != null;
+    }
+    // O professor sem cópia: vale o perfil de fábrica dele, que não tem
+    // nenhuma das permissões de gravar. Quem passa pelo podePadrao sem cópia e
+    // não é professor é o consultor de fábrica, como sempre.
+    function professorDeFabrica(appId) {
+      return isProfessor(appId) && !temCopia(appId);
+    }
+    // Atende leads, a mesma conta do atendeLeads (src/lib/acesso.js): o
+    // gestor; o cadastro que a regra não enxerga (conta antiga, como hoje); e
+    // senão o acesso.atende da cópia, com o papel na falta dele.
+    function atende(appId) {
+      return !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_users/$(request.auth.uid))
+        || userDoc(appId).data.get('role', null) == 'admin'
+        || (userDoc(appId).data.get('acesso', null) == null
+          ? userDoc(appId).data.get('role', null) != 'professor'
+          : userDoc(appId).data.acesso.get('atende', userDoc(appId).data.get('role', null) != 'professor'));
+    }
+    // Grava no lead além do Agendar: atende leads, ou tem na cópia uma
+    // permissão que mexe no lead (fase, perda, responsável, cadastro,
+    // indicação, contrato, freepass, manutenção). Quem não passa fica com as
+    // travas do professor (professorLeadUpdateOk e professorInteractionOk).
+    function escreveNoLead(appId) {
+      return atende(appId)
+        || pode(appId, ['ficha.mudarFase', 'lead.perda', 'lead.responsavel', 'cadastro.editar', 'indicacao.cadastrar',
+          'contrato.editar', 'contrato.corrigir', 'contrato.trancar', 'contrato.cancelar', 'contrato.transferir', 'contrato.darDias',
+          'freepass.lancar', 'cfg.manutencao']);
+    }
+    // Mexe nas parcelas, nos comprovantes e no Registro geral: escreve no lead
+    // ou tem uma permissão do Financeiro.
+    function mexeNoFinanceiro(appId) {
+      return escreveNoLead(appId)
+        || pode(appId, ['tela.financeiro', 'fin.receber', 'fin.vencimento', 'fin.renegociar', 'fin.cobranca', 'fin.cancelar', 'fin.desfazer']);
+    }
+    // Dá aula: o cadastro ligado a um professor (professorId, que só o
+    // servidor grava, roleAndProfessorKept), com qualquer perfil.
+    function daAula(appId) {
+      return exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_users/$(request.auth.uid))
+        && userDoc(appId).data.get('professorId', null) != null;
+    }
+
     // O que o professor altera no lead: as chaves do buildSchedulePatch
     // (src/lib/schedulePatch.js, o Agendar), mais o que o logInteraction
     // (src/lib/interactions.js) soma em toda interação: lastInteractionAt e
@@ -262,36 +314,38 @@ service cloud.firestore {
     //
     // Professor (spec 2026-10-02): não cria nem exclui lead, e só altera os
     // campos de professorLeadFields(), com o desfecho vazio e o módulo ligado.
-    // O isProfessor vem depois do isAdmin para reaproveitar o get() do cadastro
-    // que o isAdmin já fez.
+    // Desde os perfis livres (PR 1), essas travas valem para quem não
+    // escreveNoLead: o professor de hoje e o perfil sem Atende leads e sem
+    // permissão que grave no lead. O get() do cadastro é o que o isAdmin já fez.
     match /artifacts/{appId}/public/data/stronix_leads/{leadId} {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
         && (isAdmin(appId) || request.resource.data.consultantAuthUid == request.auth.uid)
         && podePadrao(appId, ['lead.criar', 'indicacao.cadastrar'])
-        && !isProfessor(appId);
+        && !professorDeFabrica(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && (isAdmin(appId) || ownerFieldsMoveTogether())
         && (request.resource.data.get('consultantId', null) == resource.data.get('consultantId', null)
           || podePadrao(appId, ['lead.responsavel', 'cfg.manutencao']))
-        && (!isProfessor(appId) || professorLeadUpdateOk(appId));
+        && (escreveNoLead(appId) || professorLeadUpdateOk(appId));
       allow delete: if inTenant(appId) && tenantActive(appId) && pode(appId, ['lead.excluir'])
-        && !isProfessor(appId);
+        && !professorDeFabrica(appId);
     }
 
     // Interações compartilhadas: qualquer membro lê e registra (ex.: agendar num
     // lead de outro consultor). Editar/remover: o autor da interação ou admin.
     // O professor (spec 2026-10-02) cria só os tipos de
     // professorInteractionTypes(), no próprio nome e com o módulo ligado, e não
-    // edita nem remove. O isProfessor faz a interação gravada sozinha, fora do
-    // lote do logInteraction, pagar o get() do cadastro: uma leitura a mais.
+    // edita nem remove (escreveNoLead, perfis livres). A conta faz a interação
+    // gravada sozinha, fora do lote do logInteraction, pagar o get() do
+    // cadastro: uma leitura a mais.
     match /artifacts/{appId}/public/data/stronix_interactions/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
-        && (!isProfessor(appId) || professorInteractionOk(appId));
+        && (escreveNoLead(appId) || professorInteractionOk(appId));
       allow update, delete: if inTenant(appId) && tenantActive(appId)
         && (isAdmin(appId) || resource.data.consultantAuthUid == request.auth.uid)
-        && !isProfessor(appId);
+        && escreveNoLead(appId);
     }
 
     // authUid é a CHAVE DE PERMISSÃO do cadastro: é ele que diz de qual conta do
@@ -501,7 +555,7 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos');
       allow create, update: if podePadrao(appId, ['agenda.fixo']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && !professorDeFabrica(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'gradeId', 'horarioId', 'modalidadeId', 'alunos', 'alunoIds', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'gradeId', 'horarioId', 'modalidadeId', 'alunos', 'alunoIds', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
@@ -576,11 +630,11 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_registro/{id} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && !professorDeFabrica(appId)
         && podePadrao(appId, ['ficha.registro']);
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
         && request.resource.data.tenantId == appId
@@ -603,7 +657,7 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId);
+        && (atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']));
       allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'metas', 'atualizadoPorId', 'atualizadoEm'])
@@ -655,7 +709,7 @@ service cloud.firestore {
       }
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId);
+        && (atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']));
       allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'nome', 'fixoCentavos', 'percentual', 'tiposVenda', 'contratos', 'pessoas', 'metaTipo', 'metaPlanoId', 'metaNivelId', 'rateio', 'percentualBase', 'origemPlanoId', 'atualizadoPorId', 'atualizadoEm'])
@@ -705,7 +759,7 @@ service cloud.firestore {
       }
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (pode(appId, ['cfg.metas'])
-          || (!isProfessor(appId) && (resource == null || resource.data.get('authUid', null) == request.auth.uid)));
+          || (atende(appId) && (resource == null || resource.data.get('authUid', null) == request.auth.uid)));
       allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'mes', 'userId', 'nome', 'authUid', 'status', 'vendas', 'metas', 'premios', 'descontos', 'porVenda', 'porMeta', 'porPremio', 'descontoTotal', 'total', 'fechadoEm'])
@@ -759,7 +813,7 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_config/comissoes {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId);
+        && (atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']));
       allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
@@ -796,13 +850,13 @@ service cloud.firestore {
       allow create: if inTenant(appId) && tenantActive(appId)
         && request.resource.data.consultantAuthUid == request.auth.uid
         && id == request.resource.data.consultantId + '_' + request.resource.data.date
-        && !isProfessor(appId);
+        && atende(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && resource.data.consultantAuthUid == request.auth.uid
         && request.resource.data.consultantAuthUid == request.auth.uid
         && request.resource.data.consultantId == resource.data.consultantId
         && request.resource.data.date == resource.data.date
-        && !isProfessor(appId);
+        && atende(appId);
       allow delete: if false;
     }
 
@@ -832,13 +886,13 @@ service cloud.firestore {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar'])
-        && !isProfessor(appId);
+        && !professorDeFabrica(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar', 'contrato.corrigir', 'contrato.trancar', 'contrato.cancelar'])
         && (request.resource.data.get('consultantAuthUid', null)
               == resource.data.get('consultantAuthUid', null)
             || pode(appId, ['contrato.responsavel']))
-        && !isProfessor(appId);
+        && !professorDeFabrica(appId);
       allow delete: if false;
     }
 
@@ -1118,11 +1172,11 @@ service cloud.firestore {
       // acesso, PR 5).
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         && (alcanceTudo(appId, 'financeiro') || resource.data.get('donoAuthUid', null) == request.auth.uid);
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'donoAuthUid', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'restanteDe', 'descricao', 'renegociacaoId', 'renegociadoDe', 'origem'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'rotulo', 'ordem', 'valorCentavos', 'vencimento', 'status', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
         // O dono da parcela é o dono de hoje do lead (perfis de acesso, PR 5).
@@ -1156,7 +1210,7 @@ service cloud.firestore {
         && request.resource.data.criadoEm == request.time;
       allow update: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         && ((tituloRecebido() && podePadrao(appId, ['fin.receber']))
           || (vencimentoTrocado() && podePadrao(appId, ['fin.vencimento']))
           || (tituloRenegociado() && podePadrao(appId, ['fin.renegociar']))
@@ -1233,11 +1287,11 @@ service cloud.firestore {
       // comprovante" leem na transação o comprovante de id fixo do título.
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         && (alcanceTudo(appId, 'financeiro') || resource == null || resource.data.get('donoAuthUid', null) == request.auth.uid);
       allow create: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'autorizacao', 'nsu', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento', 'donoAuthUid'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado', 'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds', 'criadoEm', 'cancelamento'])
         && request.resource.data.tenantId == appId
@@ -1276,7 +1330,7 @@ service cloud.firestore {
         && primeiroTituloPago();
       allow update: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && !isProfessor(appId)
+        && mexeNoFinanceiro(appId)
         // Cancela quem desfaz o recebimento: a mesma permissão que a regra do
         // título pede no estorno (fin.desfazer), para o perfil que a ganhou.
         && ((pode(appId, ['fin.desfazer']) && comprovanteCancelado())
@@ -1354,7 +1408,7 @@ service cloud.firestore {
       let antes = resource.data;
       let depois = request.resource.data;
       let mudou = depois.diff(antes).affectedKeys();
-      return isProfessor(appId)
+      return daAula(appId)
         && antes.get('professorId', null) != null
         && antes.get('professorId', null) == userDoc(appId).data.get('professorId', null)
         && mudou.hasOnly(['tarefa', 'querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])
@@ -1427,9 +1481,9 @@ service cloud.firestore {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow create: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && podePadrao(appId, ['freepass.lancar'])
-        && !isProfessor(appId);
+        && !professorDeFabrica(appId);
       allow update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (!isProfessor(appId) || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aulas', 'endsAt']))
+        && (escreveNoLead(appId) || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aulas', 'endsAt']))
         && request.resource.data.leadId == resource.data.leadId
         && request.resource.data.get('createdByAuthUid', null) == resource.data.get('createdByAuthUid', null);
       allow delete: if false;
@@ -1475,7 +1529,7 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_nps_totais/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (pode(appId, ['carreira.equipe'])
-          || (isProfessor(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
+          || (daAula(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
       allow write: if false;
     }
 
@@ -1556,7 +1610,7 @@ service cloud.firestore {
         && routineMarkDayOk(request.resource.data.date)
         && request.resource.data.keys().hasOnly(['consultantId', 'consultantAuthUid', 'date', 'modelId', 'taskId', 'taskTitle', 'taskTime', 'doneAt', 'note'])
         && request.resource.data.keys().hasAll(['consultantId', 'consultantAuthUid', 'date', 'modelId', 'taskId', 'taskTitle', 'taskTime', 'doneAt', 'note'])
-        && !isProfessor(appId);
+        && atende(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && resource.data.consultantAuthUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])
