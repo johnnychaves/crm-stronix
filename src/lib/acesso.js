@@ -175,16 +175,18 @@ const SO_DO_GESTOR = Object.freeze([
   A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
 ]);
 
-const fabrica = (id, nome, tipo, permissoes) => Object.freeze({
-  id, nome, tipo, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
+// `atende` é o Atende leads do perfil e `coach`, o papel no STRONIX Coach
+// (perfis livres, PR 2). Nos de fábrica o Atende leads não muda.
+const fabrica = (id, nome, atende, coach, permissoes) => Object.freeze({
+  id, nome, atende, coach, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
 });
 // Os perfis que já vêm prontos. O Gestor não está aqui: ele é o papel
 // 'admin' e pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
 // registra anotação, WhatsApp, ligação e agendamento, que não passam pelo
 // catálogo, e as travas dele moram em firestore.rules.
 export const PERFIS_FABRICA = Object.freeze({
-  consultor: fabrica('consultor', 'Consultor', 'vende', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
-  professor: fabrica('professor', 'Professor', 'aula', [A.TELA_CLIENTES, A.TELA_AGENDA]),
+  consultor: fabrica('consultor', 'Consultor', true, 'off', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
+  professor: fabrica('professor', 'Professor', false, 'professor', [A.TELA_CLIENTES, A.TELA_AGENDA]),
 });
 
 // As permissões de quem não é gestor: a cópia do perfil gravada no cadastro
@@ -232,6 +234,10 @@ export function donoFiltro(user, areaId) {
   return user?.authUid || null;
 }
 
+// O papel no STRONIX Coach que o perfil dá (perfis livres, PR 2): sem acesso,
+// professor ou coordenação. O gestor é sempre o dono, fora daqui.
+export const COACH_PAPEIS = Object.freeze(['off', 'professor', 'coordenacao']);
+
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
 // O que impede salvar um perfil, ou '' quando nada impede. A tela e o
@@ -241,8 +247,9 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
   const nome = String(perfil?.nome || '').trim();
   if (!nome || nome.length > 40) return 'Dê um nome ao perfil, com até 40 caracteres.';
   if (nomesUsados.some((n) => semAcento(n) === semAcento(nome))) return 'Já existe um perfil com esse nome.';
-  if (perfil.tipo !== 'vende' && perfil.tipo !== 'aula') return 'Escolha o que a pessoa faz.';
-  if (perfil.tipo === 'aula' && !comModulo) return 'O perfil que dá aula só existe com o Stronix 2.0.';
+  if (typeof perfil.atende !== 'boolean') return 'Diga se quem está no perfil atende leads.';
+  if (!perfil.atende && !comModulo) return 'O perfil que não atende leads só existe com o Stronix 2.0.';
+  if (!COACH_PAPEIS.includes(perfil.coach)) return 'Escolha o papel no STRONIX Coach.';
   if (!Array.isArray(perfil.permissoes) || perfil.permissoes.some((p) => !CATALOGO_IDS.includes(p))) {
     return 'Há uma permissão que não existe mais. Recarregue a página.';
   }

@@ -23,7 +23,7 @@ vi.mock('../equipe/acessoApi.js', () => ({
 // Com o Stronix 2.0 a gaveta lê os perfis de acesso; aqui, só os de fábrica.
 vi.mock('../../hooks/usePerfis.js', async () => {
   const { listaDePerfis } = await import('../perfis.js');
-  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis([]) : null, erro: false }) };
+  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis(globalThis.__perfisSalvos || []) : null, erro: false }) };
 });
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {}, warning: () => {}, info: () => {} }) }));
 
@@ -89,6 +89,26 @@ async function consultorAteOAcesso(email = 'bruna@x.com') {
 }
 
 describe('Cadastrar pessoa', () => {
+  it('no perfil que não atende leads, a pergunta "dá aula?" decide a função', async () => {
+    globalThis.__perfisSalvos = [{ id: 'coord', data: { nome: 'Coordenação', atende: false, coach: 'coordenacao', permissoes: [], alcance: {}, versao: 1 } }];
+    try {
+      await montar();
+      const coord = [...document.querySelectorAll('[aria-label="Perfil de acesso"] [role="radio"]')].find((r) => r.textContent.startsWith('Coordenação'));
+      expect(coord.textContent).toContain('Não atende leads.');
+      await clicar(coord);
+      expect(document.body.textContent).toContain('Essa pessoa dá aula?');
+      expect(status()).toContain('Diga se a pessoa dá aula.');
+      await clicar(botao('Não'));
+      expect(document.body.textContent).toContain('Coordenação, não dá aula');
+      expect(document.body.textContent).not.toContain('Modalidades');
+      await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Coordenação, não dá aula')));
+      await clicar(botao('Sim, tem alunos'));
+      expect(document.body.textContent).toContain('Coordenação, dá aula');
+    } finally {
+      globalThis.__perfisSalvos = undefined;
+    }
+  });
+
   it('o rodapé diz o que falta, e o foco abre na função', async () => {
     await montar();
     expect(status()).toBe('Escolha o perfil.');

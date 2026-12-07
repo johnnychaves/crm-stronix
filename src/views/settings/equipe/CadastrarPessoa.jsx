@@ -5,7 +5,7 @@ import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { FUNCAO_TEXTO, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
-import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
+import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe, perguntaDaAula } from '../../../lib/equipe/cadastro.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { isGestor } from '../../../lib/acesso.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
@@ -82,8 +82,8 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   // professor entra sem acesso (perfis de acesso, PR 4c). O servidor confere.
   const gestorLogado = isGestor(appUser);
   const opcoesPerfil = [
-    ...(perfis || []).filter((p) => gestorLogado || p.id === 'consultor' || p.tipo === 'aula')
-      .map((p) => [p.id, p.nome, p.tipo === 'aula' ? 'Dá aula.' : 'Vende.']),
+    ...(perfis || []).filter((p) => gestorLogado || p.id === 'consultor' || p.atende === false)
+      .map((p) => [p.id, p.nome, p.atende === false ? 'Não atende leads.' : 'Atende leads e tem Meta diária.']),
     ...(gestorLogado ? [['gestor', 'Gestor', 'Pode tudo, inclusive mexer nos perfis. Entra por convite.']] : [])];
   const ctx = { professorEnabled, agora, professores, logins: (usersList || []).map((u) => u?.email) };
   const passos = passosDe(form);
@@ -110,9 +110,14 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   // Trocar a função zera o acesso, ou já marca a opção quando ela é a única.
   const acessoDe = (funcao) => { const m = modosDeAcesso(funcao, professorEnabled); return m.length === 1 ? m[0] : ''; };
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v, ...(k === 'funcao' && v !== f.funcao ? { acesso: acessoDe(v) } : {}) }));
-  const escolherPerfil = (id) => setForm((f) => {
-    const funcao = funcaoDoPerfil(id, perfis);
-    return { ...f, perfilId: id, funcao, ...(funcao !== f.funcao ? { acesso: acessoDe(funcao) } : {}) };
+  // No perfil que não atende leads, a pergunta "Dá aula?" decide a função.
+  // Quem cuida da equipe sem ser gestor só põe nesse perfil quem dá aula (o
+  // servidor recusa o resto), então para ele a resposta já vem marcada.
+  const pergunta = (id) => gestorLogado && perguntaDaAula(id, perfis);
+  const escolherPerfil = (id, daAula = null) => setForm((f) => {
+    const aula = daAula ?? (perguntaDaAula(id, perfis) && !gestorLogado ? true : null);
+    const funcao = funcaoDoPerfil(id, perfis, aula);
+    return { ...f, perfilId: id, daAula: aula, funcao, ...(funcao !== f.funcao ? { acesso: acessoDe(funcao) } : {}) };
   });
   // O valor do primeiro passo: o perfil com o módulo, a função sem ele.
   const escolhaPrimeiro = professorEnabled ? form.perfilId : form.funcao;
@@ -183,7 +188,9 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   };
 
   const resumo = (p) => ({
-    funcao: professorEnabled ? opcoesPerfil.find(([id]) => id === form.perfilId)?.[1] : FUNCAO_TEXTO[form.funcao],
+    funcao: professorEnabled
+      ? [opcoesPerfil.find(([id]) => id === form.perfilId)?.[1], pergunta(form.perfilId) && (form.daAula ? 'dá aula' : 'não dá aula')].filter(Boolean).join(', ')
+      : FUNCAO_TEXTO[form.funcao],
     quem: [form.nome.trim(), form.celular, form.email].filter(Boolean).join(', '),
     modalidades: (modalities || []).filter((m) => form.modalidadeIds.includes(m.id)).map((m) => m.name).join(' e '),
     vinculo: `${vinculoTexto(form.vinculo)}, admissão em ${dataBR(form.admissao)}`,
@@ -193,6 +200,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const corpo = (p) => {
     if (p === 'funcao') {
       return (
+        <>
         <RadioGroup aria-label={professorEnabled ? 'Perfil de acesso' : 'Função'} value={escolhaPrimeiro} className="flex flex-col gap-2"
           onValueChange={(v) => { escolherPrimeiro(v); if (!setaRef.current) confirmar('funcao'); }}
           onKeyDownCapture={(e) => {
@@ -211,6 +219,17 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
           ))}
           {professorEnabled && !perfis && <p className="text-[12.5px] text-muted-foreground">Carregando os perfis…</p>}
         </RadioGroup>
+        {pergunta(form.perfilId) && (
+          <div className="mt-3 flex flex-col gap-1.5">
+            <span id="da-aula-rotulo" className="text-[13px] font-medium">Essa pessoa dá aula?</span>
+            <RadioGroup aria-labelledby="da-aula-rotulo" value={form.daAula === null ? '' : form.daAula ? 'sim' : 'nao'} className="flex flex-wrap gap-2"
+              onValueChange={(v) => { escolherPerfil(form.perfilId, v === 'sim'); confirmar('funcao'); }}>
+              <RadioGroupOption value="sim" className={PILULA(form.daAula === true)}>Sim, tem alunos</RadioGroupOption>
+              <RadioGroupOption value="nao" className={PILULA(form.daAula === false)}>Não</RadioGroupOption>
+            </RadioGroup>
+          </div>
+        )}
+        </>
       );
     }
     if (p === 'quem') {

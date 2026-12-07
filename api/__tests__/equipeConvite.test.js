@@ -513,10 +513,17 @@ describe('perfil de acesso no cadastro e no convite', () => {
   it('create com perfil grava a cópia', async () => {
     const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA, role: 'consultant', perfilId: 'estag' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, versao: 2 });
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, coach: 'off', versao: 2 });
   });
 
-  it('create com perfil de outro tipo é recusado', async () => {
+  it('consultor num perfil que não atende leads entra sem atender', async () => {
+    banco.docs.set(`${PERFIS}/recep`, { nome: 'Recepção', atende: false, coach: 'off', tipo: 'aula', permissoes: ['tela.clientes'], alcance: {}, fabrica: false, versao: 1 });
+    const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA, perfilId: 'recep' });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro(res.body.authUid)).toMatchObject({ role: 'consultant', acesso: { perfilId: 'recep', atende: false, coach: 'off' } });
+  });
+
+  it('professor num perfil que atende leads é recusado', async () => {
     const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA, role: 'professor', professorId: 'prof-lu', perfilId: 'estag' });
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toBe('O perfil escolhido não combina com o papel.');
@@ -531,7 +538,7 @@ describe('perfil de acesso no cadastro e no convite', () => {
   it('ninguém entra sem perfil: create sem perfil e sem o Consultor salvo grava o de fábrica', async () => {
     const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
     const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA });
-    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'consultor', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {}, atende: true, versao: 0 });
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'consultor', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {}, atende: true, coach: 'off', versao: 0 });
   });
 
   it('ninguém entra sem perfil: convite sem perfil grava o padrão do papel no aceite', async () => {

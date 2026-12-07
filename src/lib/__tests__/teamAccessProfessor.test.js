@@ -169,7 +169,7 @@ describe('Equipe & acessos com o módulo', () => {
     await clicar(botao('Salvar alterações'));
 
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', daAula: false, allowExtra: false }],
     ]);
     expect(ordem.map(([tipo]) => tipo)).toEqual(['api', 'cadastro']);
     const [, dados] = updateDoc.mock.calls[0];
@@ -186,7 +186,7 @@ describe('Equipe & acessos com o módulo', () => {
     await escrever(campo('Professor do cadastro'), 'prof-lu');
     await clicar(botao('Salvar alterações'));
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-ana', perfilId: 'professor', professorId: 'prof-lu', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-ana', perfilId: 'professor', professorId: 'prof-lu', daAula: true, allowExtra: false }],
     ]);
     expect(toast.error).toHaveBeenCalledWith(erro);
     expect(updateDoc).not.toHaveBeenCalled();
@@ -206,7 +206,7 @@ describe('Equipe & acessos com o módulo', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0][0]).toContain('+R$ 50/mês');
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', daAula: false, allowExtra: false }],
     ]);
     expect(updateDoc).not.toHaveBeenCalled();
     expect(fechar).not.toHaveBeenCalled();
@@ -229,8 +229,8 @@ describe('Equipe & acessos com o módulo', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0][0]).toContain('+R$ 50/mês');
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: false }],
-      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', allowExtra: true }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', daAula: false, allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-rafa', perfilId: 'consultor', daAula: false, allowExtra: true }],
     ]);
     expect(ordem.map(([tipo]) => tipo)).toEqual(['api', 'api', 'cadastro']);
     expect(toast.info).toHaveBeenCalledWith(
@@ -253,7 +253,7 @@ describe('Equipe & acessos com o módulo', () => {
     await clicar(botao('Salvar alterações'));
 
     expect(chamadasDaApi()).toEqual([
-      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-ana', perfilId: 'professor', professorId: 'prof-lu', allowExtra: false }],
+      ['api', '/api/admin-users', { action: 'perfil-atribuir', userDocId: 'uid-ana', perfilId: 'professor', professorId: 'prof-lu', daAula: true, allowExtra: false }],
     ]);
     expect(confirm).not.toHaveBeenCalled();
     expect(ordem.map(([tipo]) => tipo)).toEqual(['api', 'cadastro']);

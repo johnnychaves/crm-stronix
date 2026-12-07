@@ -77,6 +77,19 @@ describe('papel no Coach', () => {
     expect(papelNoCoach(null)).toBeNull();
   });
 
+  it('com a cópia do perfil, vale o papel no STRONIX Coach do perfil; o Gestor continua Dono', () => {
+    expect(papelNoCoach({ role: 'consultant', acesso: { coach: 'coordenacao' } })).toBe('coordenacao');
+    expect(papelNoCoach({ role: 'consultant', acesso: { coach: 'professor' } })).toBe('professor');
+    expect(papelNoCoach({ role: 'professor', acesso: { coach: 'off' } })).toBeNull();
+    expect(papelNoCoach({ role: 'professor', acesso: { perfilId: 'professor' } })).toBe('professor');
+    expect(papelNoCoach({ role: 'admin', acesso: { coach: 'off' } })).toBe('dono');
+  });
+
+  it('a coordenação que dá aula leva o professor ligado', () => {
+    const p = pessoaDoCoach({ role: 'professor', name: 'Rui', professorId: 'prof-rui', acesso: { coach: 'coordenacao' } }, 'r1', 'rui@x.com');
+    expect(p).toMatchObject({ papel: 'coordenacao', professorId: 'prof-rui' });
+  });
+
   it('a pessoa leva só a lista fechada, e o professor ligado só no papel de professor', () => {
     const p = pessoaDoCoach({ role: 'admin', name: ' Gil ', professorId: 'x', cpf: '1', phone: '2' }, 'g1', 'G@X.com');
     expect(p).toEqual({ uid: 'g1', email: 'g@x.com', nome: 'Gil', papel: 'dono', professorId: null });

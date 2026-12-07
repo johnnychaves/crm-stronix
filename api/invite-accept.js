@@ -10,7 +10,7 @@ import { normalizeModules } from '../src/lib/modules.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
 import { withSentry } from './_sentry.js';
 import { lerPerfil, copiaPadraoDoPapel } from './_perfis.js';
-import { PERFIL_MESSAGES, roleDoTipo, copiaDoPerfil } from '../src/lib/perfis.js';
+import { PERFIL_MESSAGES, perfilCombina, copiaDoPerfil } from '../src/lib/perfis.js';
 
 // Aceita um convite e cria a conta do usuário no tenant. PÚBLICO (o token UUID
 // é o segredo). Vercel serverless function.
@@ -123,7 +123,7 @@ export default withSentry(async function handler(req, res) {
     let acesso;
     if (typeof invite.perfilId === 'string' && invite.perfilId) {
       const escolhido = await lerPerfil(slug, invite.perfilId);
-      if (!escolhido || roleDoTipo(escolhido.tipo) !== role) return res.status(409).json({ error: PERFIL_MESSAGES.conviteVencido });
+      if (!escolhido || !perfilCombina(escolhido, role)) return res.status(409).json({ error: PERFIL_MESSAGES.conviteVencido });
       acesso = copiaDoPerfil(escolhido);
     } else {
       acesso = await copiaPadraoDoPapel(slug, role);

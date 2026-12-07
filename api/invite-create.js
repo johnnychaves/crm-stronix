@@ -7,7 +7,7 @@ import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
 import { FICHA_FORA, fichaDaAcademia, fichaRecusa, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 import { EQUIPE_MSG, lerPerfil, podeNoServidor } from './_perfis.js';
-import { PERFIL_GESTOR, PERFIL_MESSAGES, roleDoTipo } from '../src/lib/perfis.js';
+import { PERFIL_GESTOR, PERFIL_MESSAGES, perfilCombina } from '../src/lib/perfis.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
@@ -94,7 +94,7 @@ export default withSentry(async function handler(req, res) {
       if (!hasModule(seats.modules, MODULES.FALTOSOS)) return res.status(403).json({ error: PERFIL_MESSAGES.moduloDesligado });
       const escolhido = await lerPerfil(auth.tenantId, perfilId);
       if (!escolhido) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
-      if (roleDoTipo(escolhido.tipo) !== normalizedRole) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
+      if (!perfilCombina(escolhido, normalizedRole)) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
     }
     if (asProfessor) {
       const refused = await professorLinkRefusal({ tenantId: auth.tenantId, modules: seats.modules, professorId });

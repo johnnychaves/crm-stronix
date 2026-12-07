@@ -196,7 +196,7 @@ const perfil = (id) => banco.docs.get(`${PERFIS}/${id}`);
 const salvar = (p) => chamar(adminUsers, { action: 'perfil-salvar', perfil: p });
 const apagar = (perfilId) => chamar(adminUsers, { action: 'perfil-apagar', perfilId });
 const atribuir = (extra) => chamar(adminUsers, { action: 'perfil-atribuir', ...extra });
-const estagiario = { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' } };
+const estagiario = { nome: 'Estagiário', atende: true, coach: 'off', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' } };
 
 describe('set-role com perfis', () => {
   it('quem vira professor recebe a cópia do perfil Professor salvo', async () => {
@@ -204,14 +204,14 @@ describe('set-role com perfis', () => {
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
     const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, atende: false, versao: 2 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'cadastro.editar'], alcance: {}, atende: false, coach: 'professor', versao: 2 });
   });
 
   it('sem perfil salvo, recebe a cópia do Professor de fábrica', async () => {
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
     const res = await chamar(adminUsers, { action: 'set-role', userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'tela.agenda'], alcance: {}, atende: false, versao: 0 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'professor', permissoes: ['tela.clientes', 'tela.agenda'], alcance: {}, atende: false, coach: 'professor', versao: 0 });
     expect(cadastro('uid-ana').role).toBe('professor');
   });
 });
@@ -234,8 +234,22 @@ describe('perfil-salvar', () => {
   it('perfil novo nasce com a versão 1 e ninguém dentro', async () => {
     const res = await salvar(estagiario);
     expect(res.statusCode).toBe(200);
-    expect(perfil(res.body.perfilId)).toMatchObject({ nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' }, fabrica: false, versao: 1, atualizadoPorId: 'gestor-1' });
+    expect(perfil(res.body.perfilId)).toMatchObject({ nome: 'Estagiário', atende: true, coach: 'off', tipo: 'vende', permissoes: ['tela.leads', 'lead.criar'], alcance: { leads: 'meu' }, fabrica: false, versao: 1, atualizadoPorId: 'gestor-1' });
     expect(res.body.pessoas).toBe(0);
+  });
+
+  it('a aba aberta antes da tela nova manda o tipo: vale o tipo, e o papel no Coach fica o de antes', async () => {
+    banco.docs.set(`${PERFIS}/coord`, { nome: 'Coordenação', atende: false, coach: 'coordenacao', tipo: 'aula', permissoes: [], alcance: {}, fabrica: false, versao: 1 });
+    const res = await salvar({ id: 'coord', nome: 'Coordenação', tipo: 'aula', permissoes: ['tela.clientes'], alcance: {} });
+    expect(res.statusCode).toBe(200);
+    expect(perfil('coord')).toMatchObject({ atende: false, coach: 'coordenacao', tipo: 'aula', versao: 2 });
+    const novo = await salvar({ nome: 'Antigo', tipo: 'vende', permissoes: [], alcance: {} });
+    expect(perfil(novo.body.perfilId)).toMatchObject({ atende: true, coach: 'off', tipo: 'vende' });
+  });
+
+  it('sem dizer se atende leads, ou com um papel no Coach que não existe, recusa', async () => {
+    expect((await salvar({ ...estagiario, atende: undefined })).statusCode).toBe(400);
+    expect((await salvar({ ...estagiario, coach: 'chefe' })).body.error).toBe('Escolha o papel no STRONIX Coach.');
   });
 
   it('nome repetido, sem contar acento e caixa, e o nome Gestor são recusados', async () => {
@@ -250,9 +264,9 @@ describe('perfil-salvar', () => {
   });
 
   it('salvar o Consultor copia para quem está nele e encerra só a sessão de quem mudou', async () => {
-    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', atende: true, coach: 'off', permissoes: ['tela.leads'], alcance: {} });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, atende: true, versao: 1 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'consultor', permissoes: ['tela.leads'], alcance: {}, atende: true, coach: 'off', versao: 1 });
     expect(cadastro('uid-bia').acesso.perfilId).toBe('consultor');
     expect(cadastro('gestor-1').acesso).toBeUndefined();
     expect(contas.revokeRefreshTokens.mock.calls.map((c) => c[0]).sort()).toEqual(['uid-ana', 'uid-bia']);
@@ -260,24 +274,24 @@ describe('perfil-salvar', () => {
 
   it('salvar o Consultor igual ao de fábrica não encerra sessão', async () => {
     const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
-    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {} });
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', atende: true, coach: 'off', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {} });
     expect(res.statusCode).toBe(200);
     expect(cadastro('uid-ana').acesso.versao).toBe(1);
     expect(contas.revokeRefreshTokens).not.toHaveBeenCalled();
   });
 
-  it('o tipo dos perfis de fábrica não muda', async () => {
-    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'aula', permissoes: [] });
+  it('o Atende leads dos perfis de fábrica não muda', async () => {
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', atende: false, coach: 'off', permissoes: [] });
     expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe('O que a pessoa faz não muda nos perfis Consultor e Professor.');
+    expect(res.body.error).toBe('O Atende leads não muda nos perfis Consultor e Professor.');
   });
 
-  it('mudar o tipo de um perfil com gente dentro é recusado', async () => {
+  it('mudar o Atende leads de um perfil com gente dentro é recusado', async () => {
     banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: {}, fabrica: false, versao: 1 });
     banco.docs.set(`${EQUIPE}/uid-ana`, { ...cadastro('uid-ana'), acesso: { perfilId: 'estag', permissoes: ['tela.leads'], alcance: {}, versao: 1 } });
-    const res = await salvar({ id: 'estag', ...estagiario, tipo: 'aula' });
+    const res = await salvar({ id: 'estag', ...estagiario, atende: false });
     expect(res.statusCode).toBe(409);
-    expect(res.body.error).toBe('Esse perfil tem 1 pessoa. Passe todas para outro perfil antes de mudar o que ele faz.');
+    expect(res.body.error).toBe('Esse perfil tem 1 pessoa. Passe todas para outro perfil antes de mudar o Atende leads.');
   });
 
   it('id que não existe dá 404, e o id gestor é inválido', async () => {
@@ -287,7 +301,7 @@ describe('perfil-salvar', () => {
 
   it('copia em grupos de até 400 pessoas', async () => {
     for (let i = 0; i < 401; i += 1) banco.docs.set(`${EQUIPE}/c-${i}`, { name: `C${i}`, role: 'consultant' });
-    const res = await salvar({ id: 'consultor', nome: 'Consultor', tipo: 'vende', permissoes: ['tela.leads'], alcance: {} });
+    const res = await salvar({ id: 'consultor', nome: 'Consultor', atende: true, coach: 'off', permissoes: ['tela.leads'], alcance: {} });
     expect(res.statusCode).toBe(200);
     expect(res.body.pessoas).toBe(403);
     expect(cadastro('c-400').acesso.perfilId).toBe('consultor');
@@ -329,10 +343,10 @@ describe('perfil-atribuir', () => {
     banco.docs.set(`${PERFIS}/monitor`, { nome: 'Monitor', tipo: 'aula', permissoes: ['tela.clientes'], alcance: {}, fabrica: false, versao: 1 });
   });
 
-  it('mesmo tipo: grava a cópia e encerra a sessão', async () => {
+  it('mesmo Atende leads: grava a cópia e encerra a sessão', async () => {
     const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'estag' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, versao: 3 });
+    expect(cadastro('uid-ana').acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, coach: 'off', versao: 3 });
     expect(cadastro('uid-ana').role).toBe('consultant');
     expect(contas.revokeRefreshTokens).toHaveBeenCalledWith('uid-ana');
   });
@@ -351,10 +365,28 @@ describe('perfil-atribuir', () => {
     expect(cadastro('uid-ana')).toMatchObject({ role: 'professor', professorId: 'prof-lu', acesso: { perfilId: 'monitor', versao: 1 } });
   });
 
-  it('de vende para aula sem professor do cadastro é recusado', async () => {
-    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor' });
+  it('para um perfil que não atende, dando aula sem professor do cadastro é recusado', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', daAula: true });
     expect(res.statusCode).toBe(400);
     expect(cadastro('uid-ana').role).toBe('consultant');
+  });
+
+  it('para um perfil que não atende, sem dar aula, continua consultor com a cópia que não atende', async () => {
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', daAula: false });
+    expect(res.statusCode).toBe(200);
+    expect(cadastro('uid-ana')).toMatchObject({ role: 'consultant', acesso: { perfilId: 'monitor', atende: false, coach: 'professor', versao: 1 } });
+  });
+
+  it('para um perfil que não atende, sem dar aula e com carteira, é recusado', async () => {
+    banco.docs.set(`${LEADS}/l1`, { name: 'Lead', consultantId: 'uid-ana' });
+    const res = await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', daAula: false });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toMatch(/antes de pôr a pessoa num perfil que não atende leads/);
+    expect(cadastro('uid-ana').acesso).toBeUndefined();
+  });
+
+  it('daAula que não é sim ou não é inválido', async () => {
+    expect((await atribuir({ userDocId: 'uid-ana', perfilId: 'monitor', daAula: 'sim' })).statusCode).toBe(400);
   });
 
   it('de vende para aula com carteira é recusado, como no set-role', async () => {
