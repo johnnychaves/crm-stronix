@@ -1,5 +1,6 @@
 // A ponte com o STRONIX Coach. Três ações, todas pelo POST do api/zap.js (e as
-// coach-agenda*, da agenda do aluno pelo app, no _coachAgenda.js):
+// coach-agenda*, da agenda do aluno pelo app, no _coachAgenda.js, e a
+// coach-aulas-do-dia, do modo turma no tablet, no _coachTurma.js):
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
 //   campos fechada do _coachAlunos.js. Só lê.
@@ -17,6 +18,7 @@ import { generateCoachKey, verifyCoachKey } from './_coachKey.js';
 import { COACH_PAGINA, alunoDe, cursorValido } from './_coachAlunos.js';
 import { AGORA, emailDoLogin, gravarIntegracao, lerAcademia, lerPaginaDeAlunos } from './_coachDados.js';
 import { handleAgenda } from './_coachAgenda.js';
+import { handleTurma } from './_coachTurma.js';
 
 const HORA = 60 * 60 * 1000;
 export const COACH_LIMITE = Object.freeze({ limit: 120, windowMs: HORA });
@@ -37,6 +39,7 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-ligar') return handleLigar(req, res);
   if (acao === 'coach-desligar') return handleDesligar(req, res);
   if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
+  if (acao === 'coach-aulas-do-dia') return handleTurma(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 

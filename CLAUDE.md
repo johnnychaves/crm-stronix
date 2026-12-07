@@ -341,6 +341,14 @@ O Coach (repositório coach-app) lê os alunos da academia por aqui. Só com o S
 - `coach-alunos` devolve páginas de 500 clientes (`lifecycleBucket == 'cliente'`, por `__name__`, com `proximo`), com os campos fechados de `_coachAlunos.js`. Toda falha de credencial é o mesmo 401; 120 pedidos por hora por academia. Só lê.
 - A tela é Configurações → Conexões → STRONIX Coach (`/configuracoes/stronix-coach`, `CoachSection.jsx`, estado em `src/lib/coachIntegration.js`). Não mostra a chave. Ligar não manda convite nem código a aluno: o acesso dos alunos é liberado no Coach.
 
+### Modo turma no tablet (`coach-aulas-do-dia`)
+
+Proposta aprovada pelo Johnny em 07/12/2026: https://claude.ai/artifact/PZxHR5J2n1uEPy6fBsoCJB (PR 2 de 4). O tablet da academia no Coach abre as aulas do dia por aqui.
+
+- Ação `coach-aulas-do-dia` em `api/_coachTurma.js`, pela chave `sck_` (`abrirPeloCoach`). Só lê. `dia` opcional (padrão hoje em Brasília), de ontem a amanhã (`TURMA_DIAS`); 600 pedidos por hora por academia.
+- Cada aula: chave, grade, modalidade, início, duração, vagas, status, professor (`{ id, nome }` do `stronix_professores`, que o Coach acha pelo `stronilead_professor_id` do membro), os alunos na aula (marcada, presente ou faltou; a cancelada sai) com `leadId`, nome, origem e status, e a fila com `leadId` e nome. Nada de telefone, contrato ou ficha (`aulaParaATurma`).
+- As aulas saem do `aulasDaSemana`, com os fixos conciliados, sem a conta de quem não ocupa vaga. Leitura em `lerDiaDaTurma` (`_coachAgendaDados.js`). Teste: `api/__tests__/coachTurma.test.js`.
+
 ### Agenda do aluno pelo app (PR 1 da agenda do aluno)
 
 Plano: https://claude.ai/artifact/QRspDTP7FjtWMmAw46uC6f. O STRONIX 2.0 é o dono da agenda: o app pergunta a cada abertura e grava aqui, e o Coach não guarda turma, vaga nem regra.
