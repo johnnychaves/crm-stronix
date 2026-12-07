@@ -5,7 +5,7 @@ import { appId, INTERACTIONS_PATH, LEADS_PATH } from '../../lib/firebase.js';
 import { commitOpsInChunks } from '../../lib/funnels.js';
 import { registroDoConsultor } from '../../lib/registro.js';
 import { opDoRegistro } from '../../lib/registroWrites.js';
-import { parcelasParaTrocarDono } from '../../lib/financeiro/titulosWrites.js';
+import { comprovantesParaTrocarDono, parcelasParaTrocarDono } from '../../lib/financeiro/titulosWrites.js';
 import { hasModule, MODULES } from '../../lib/modules.js';
 import { isClientLead } from '../../lib/leads.js';
 import { isSeller } from '../../lib/acesso.js';
@@ -165,7 +165,10 @@ function TransferSection({ db, usersList, appUser, leads, onLeadsChanged }) {
       // As parcelas dos leads migrados acompanham o dono (perfis de acesso, PR
       // 5), depois dos leads: a regra confere o dono novo pelo lead já gravado.
       if (hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
-        const parcelas = (await Promise.all(movedIds.map((id) => parcelasParaTrocarDono(db, id, toObj?.authUid || null)))).flat();
+        const parcelas = (await Promise.all(movedIds.flatMap((id) => [
+          parcelasParaTrocarDono(db, id, toObj?.authUid || null),
+          comprovantesParaTrocarDono(db, id, toObj?.authUid || null),
+        ]))).flat();
         if (parcelas.length) await commitOpsInChunks(db, parcelas.map((ref) => ({ ref, data: { donoAuthUid: toObj?.authUid || null } })));
       }
 

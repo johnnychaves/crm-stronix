@@ -15,7 +15,7 @@ export const STATUS_COMPROVANTE = Object.freeze({ VALIDO: 'valido', CANCELADO: '
 export const CHAVES_DO_COMPROVANTE = Object.freeze([
   'tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado',
   'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'autorizacao', 'nsu', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds',
-  'criadoEm', 'cancelamento',
+  'criadoEm', 'cancelamento', 'donoAuthUid',
 ]);
 
 // O id automático do Firestore: 20 letras e números. É a chave do link público.
@@ -56,7 +56,7 @@ export const totalDosItens = (itens) => (itens || []).reduce((s, i) => s + num(i
 // O documento, sem o criadoEm: a hora do servidor fica com quem grava.
 export function montarComprovante({
   id, tenantId, leadId, contratoId = null, aluno, plano = null, itens, forma, vezesCartao = null, bandeira = null,
-  autorizacao = null, nsu = null, data, recebidoPorId = null, recebidoPorNome = null, dispensaMotivo = null,
+  autorizacao = null, nsu = null, data, recebidoPorId = null, recebidoPorNome = null, dispensaMotivo = null, donoAuthUid = null,
 }) {
   return {
     tenantId,
@@ -80,6 +80,9 @@ export function montarComprovante({
     recebidoPorNome: recebidoPorNome ?? null,
     tituloIds: itens.map((i) => i.tituloId),
     cancelamento: null,
+    // O dono das parcelas (o do lead), para o "Só os dele" no Financeiro ler só
+    // os comprovantes da pessoa, como as parcelas. Nunca vai à página pública.
+    donoAuthUid: donoAuthUid ?? null,
   };
 }
 
@@ -105,6 +108,7 @@ export function comprovanteDoRecebimento({ id, tenantId, lead, plano = null, tit
     recebidoPorId: r.porId,
     recebidoPorNome: r.porNome,
     dispensaMotivo: r.acrescimoDispensado?.motivo || null,
+    donoAuthUid: titulo.donoAuthUid ?? null,
   });
 }
 

@@ -29,12 +29,18 @@
 //     cancelado com a data do cancelamento no mês, vendido num mês anterior que
 //     está fechado, desconta o valor da linha congelada daquele fechamento, de
 //     quem a recebeu. O valor nunca é recalculado.
+//   - No recebimento, o recebimento desfeito no mês (o `em` do estorno, em
+//     Brasília) que era de um mês anterior já fechado desconta a linha congelada
+//     da parcela naquele fechamento, de quem a recebeu: sem isso, receber de
+//     novo pagaria duas vezes. As parcelas vêm em `estornados` (as que têm o mês
+//     em `estornadoMeses`). Um desconto por parcela e mês fechado em cada mês.
 import { neverTookEffect } from '../contracts.js';
 import { comissaoDoContrato } from '../contratosRegras.js';
 import { indexContracts } from '../operacional/base.js';
 import { saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { janelaDoMes } from '../metas/medir.js';
 import { monthKeyOf } from '../operacional/month.js';
+import { hojeEmBrasilia } from '../financeiro/titulos.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
 import { CANCELADA, NIVEIS_META, PERCENTUAL_BASE, QUANDO, RATEIO, TIPOS_REGRA } from './regras.js';
@@ -299,22 +305,64 @@ const mesDaVenda = (c) => {
   return q ? monthKeyOf(q) : null;
 };
 
-// Os meses fechados que a conta do mês precisa ler para os descontos: os meses
-// de venda dos contratos cancelados no mês, antes dele.
-export function mesesDosDescontos({ config, contratos, mes, agora = new Date() }) {
-  if (!descontaNoMesSeguinte(config)) return [];
+// No recebimento: os estornos feitos no mês (até agora no mês corrente) de um
+// recebimento com data num mês anterior, um por parcela e mês do recebimento.
+const ehRecebimento = (config) => config?.quando === QUANDO.RECEBIMENTO;
+function estornosDoMes(estornados, j) {
+  const vistos = new Set();
+  const lista = [];
+  for (const t of estornados || []) {
+    for (const e of t.estornos || []) {
+      const quando = new Date(e?.em);
+      const data = e?.recebimento?.data;
+      if (Number.isNaN(quando.getTime()) || typeof data !== 'string' || quando >= j.corte) continue;
+      if (hojeEmBrasilia(quando).slice(0, 7) !== j.mes) continue;
+      const mes = data.slice(0, 7);
+      if (mes >= j.mes || vistos.has(`${t.id}|${mes}`)) continue;
+      vistos.add(`${t.id}|${mes}`);
+      lista.push({ t, e, mes, quando });
+    }
+  }
+  return lista;
+}
+
+// Os meses fechados que a conta do mês precisa ler para os descontos: na venda,
+// os meses de venda dos contratos cancelados no mês; no recebimento, os meses
+// dos recebimentos desfeitos no mês. Sempre antes dele.
+export function mesesDosDescontos({ config, contratos, estornados = [], mes, agora = new Date() }) {
   const j = janelaDoMes(mes, agora);
   if (j.futuro) return [];
+  if (ehRecebimento(config)) return [...new Set(estornosDoMes(estornados, j).map((x) => x.mes))].sort();
+  if (!descontaNoMesSeguinte(config)) return [];
   const meses = (contratos || []).filter((c) => canceladoNoMes(c, j)).map(mesDaVenda).filter((m) => m && m < mes);
   return [...new Set(meses)].sort();
 }
 
-function linhasDeDesconto({ config, contratos, anteriores, j }) {
-  if (!descontaNoMesSeguinte(config)) return [];
+const congeladasDe = (anteriores) => {
   const congeladas = new Map();
   (anteriores || []).filter((p) => p.status === 'fechado').forEach((p) => {
     (p.vendas || []).forEach((l) => congeladas.set(`${p.mes}|${l.chave}`, { userId: p.userId, valor: Number(l.valor) || 0 }));
   });
+  return congeladas;
+};
+
+function linhasDeDesconto({ config, contratos, estornados, anteriores, j }) {
+  if (ehRecebimento(config)) {
+    const congeladas = congeladasDe(anteriores);
+    const porId = new Map((contratos || []).map((c) => [c.id, c]));
+    return estornosDoMes(estornados, j).map(({ t, mes, quando }) => {
+      const f = congeladas.get(`${mes}|titulo:${t.id}`);
+      if (!f || f.valor <= 0) return null;
+      const c = porId.get(t.contratoId) || null;
+      return {
+        chave: `estorno:${t.id}:${mes}`, tipo: 'estorno', userId: f.userId, contratoId: t.contratoId || null, tituloId: t.id,
+        leadId: t.leadId || c?.leadId || null, cliente: c?.leadName || null, plano: c?.planName || null, parcela: t.rotulo || null,
+        mesDaVenda: mes, quando: quando.toISOString(), valor: f.valor,
+      };
+    }).filter(Boolean);
+  }
+  if (!descontaNoMesSeguinte(config)) return [];
+  const congeladas = congeladasDe(anteriores);
   return (contratos || []).filter((c) => canceladoNoMes(c, j)).map((c) => {
     const venda = mesDaVenda(c);
     const f = venda && venda < j.mes ? congeladas.get(`${venda}|contrato:${c.id}`) : null;
@@ -328,7 +376,7 @@ function linhasDeDesconto({ config, contratos, anteriores, j }) {
 
 // `planos` dá o nome da meta de Vendas de um contrato na linha por meta, e
 // `nomes` ({ userId: nome }) desempata o centavo do prêmio da equipe.
-export function calcularComissoes({ regras, config, contratos, titulos = [], medidas = [], anteriores = [], mes, agora = new Date(), planos = [], nomes = {} }) {
+export function calcularComissoes({ regras, config, contratos, titulos = [], estornados = [], medidas = [], anteriores = [], mes, agora = new Date(), planos = [], nomes = {} }) {
   const j = janelaDoMes(mes, agora);
   const lista = regras || [];
   const porPessoa = new Map();
@@ -353,7 +401,7 @@ export function calcularComissoes({ regras, config, contratos, titulos = [], med
       p.premios.push(l);
       p.porPremio += l.valor;
     });
-    linhasDeDesconto({ config, contratos, anteriores, j }).forEach((l) => {
+    linhasDeDesconto({ config, contratos, estornados, anteriores, j }).forEach((l) => {
       const p = daPessoa(l.userId);
       p.descontos.push(l);
       p.descontoTotal += l.valor;

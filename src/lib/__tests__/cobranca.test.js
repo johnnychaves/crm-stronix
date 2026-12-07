@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { textoDoRecebimento, textoDoEstorno, tituloLegivel } from '../financeiro/titulos.js';
 import {
   agruparPorVencimento, caixaDoDia, comNomeNaTela, descontoDaRenegociacao, fraseDoItem, itensDaFila, mensagemDeCobranca,
-  parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento, textoDaCobranca,
+  ORIGENS_MISTURADAS, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento, textoDaCobranca,
   textoDaRenegociacao, textoDaTrocaDeVencimento, vezesTexto,
 } from '../financeiro/cobranca.js';
 
@@ -215,6 +215,10 @@ describe('renegociar', () => {
     expect(problemaRenegociacao({ ...ok, titulos: [r5, { ...r6, status: 'pago' }] })).toBe('Só parcelas em aberto entram na renegociação.');
     expect(problemaRenegociacao({ ...ok, titulos: [r5, { ...r6, contratoId: 'k2' }] })).toBe('As parcelas precisam ser do mesmo contrato.');
     expect(problemaRenegociacao({ ...ok, titulos: [{ ...r5, contratoId: null }] })).toBe('As parcelas precisam ser do mesmo contrato.');
+    // Venda, cobrança à mão e Next Fit contam diferente na comissão: uma origem só.
+    expect(problemaRenegociacao({ ...ok, titulos: [r5, { ...r6, origem: 'cobranca' }] })).toBe(ORIGENS_MISTURADAS);
+    expect(problemaRenegociacao({ ...ok, titulos: [{ ...r5, origem: 'nextfit' }, { ...r6, origem: 'cobranca' }] })).toBe(ORIGENS_MISTURADAS);
+    expect(problemaRenegociacao({ ...ok, titulos: [{ ...r5, origem: 'cobranca' }, { ...r6, origem: 'cobranca' }] })).toBe('');
     const muitas = Array.from({ length: 25 }, (_, i) => ({ ...r5, id: `m${i}` }));
     expect(problemaRenegociacao({ ...ok, titulos: muitas })).toBe('Marque no máximo 24 parcelas.');
     expect(problemaRenegociacao({ ...ok, totalCentavos: null })).toBe('Informe o novo total.');
