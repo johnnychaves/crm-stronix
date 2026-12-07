@@ -51,6 +51,7 @@ import { Btn } from '../components/ui/Btn.jsx';
 import { TagBadge } from '../components/ui/Badges.jsx';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../components/ui/dialog.jsx';
+import { lerPendenciasDaExclusao } from '../lib/exclusaoDoLeadLeitura.js';
 import { RingAvatar } from '../components/profile/RingAvatar.jsx';
 import { PhotoCaptureMenu } from '../components/profile/PhotoCaptureMenu.jsx';
 import { PhaseChanger } from '../components/profile/PhaseChanger.jsx';
@@ -318,6 +319,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   // Vínculo de indicação: dialog de vincular/editar/remover + escolha do picker.
   const [referrerDialogOpen, setReferrerDialogOpen] = useState(false);
+  // O que impede o Excluir agora (lista do exclusaoDoLead.js), ou null.
+  const [exclusaoBarrada, setExclusaoBarrada] = useState(null);
   const [referrerPick, setReferrerPick] = useState(null);
 
   // Timeline filter + search
@@ -350,6 +353,19 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   const handleDelete = async () => {
     if (!can(appUser, ACTIONS.LEAD_EXCLUIR)) { negarAcesso(); return; }
+    // A exclusão é permanente: só sem nada em aberto (Johnny, 07/12/2026).
+    let pendencias;
+    try {
+      pendencias = await lerPendenciasDaExclusao({
+        db, lead, contratos: leadContracts, modulo: freepassOn, dono: donoFiltro(appUser, 'financeiro'),
+        freepassesCorrendo: activeFreepassesOf(lead, freepasses || [], new Date()),
+      });
+    } catch (e) {
+      console.error(e);
+      toast.error(`Não deu para conferir se o ${isClient ? 'cliente' : 'lead'} tem algo em aberto. Tente de novo.`);
+      return;
+    }
+    if (pendencias.length) { setExclusaoBarrada(pendencias); return; }
     if (!window.confirm(`Excluir este ${isClient ? 'cliente' : 'lead'} permanentemente? Não dá pra desfazer.`)) return;
     // A rota troca a ficha por "Excluindo a ficha…" até terminar. Sem isso, o
     // aviso de doc apagado chega antes do fim e a tela piscaria "excluída".
@@ -2055,6 +2071,28 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           onClose={() => setQuickReferralOpen(false)}
           onCreated={reloadReferrals}
         />
+      )}
+      {exclusaoBarrada && (
+        <Dialog open onOpenChange={(o) => { if (!o) setExclusaoBarrada(null); }}>
+          <DialogContent className="max-w-[440px] rounded-2xl p-5 gap-0">
+            <DialogTitle className="text-[16px] font-bold tracking-tight">
+              Não dá para excluir {isClient ? 'este cliente' : 'este lead'}
+            </DialogTitle>
+            <DialogDescription className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-1">
+              A exclusão é permanente, então só pode ser feita sem nada em aberto. Resolva antes:
+            </DialogDescription>
+            <ul className="mt-3 flex flex-col gap-1.5 text-[13.5px] text-foreground" data-slot="exclusao-pendencias">
+              {exclusaoBarrada.map((p) => (
+                <li key={p} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rose-500" />{p}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 flex justify-end">
+              <Btn onClick={() => setExclusaoBarrada(null)}>Entendi</Btn>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
       {referrerDialogOpen && (
         <Dialog open onOpenChange={(o) => { if (!o) setReferrerDialogOpen(false); }}>
