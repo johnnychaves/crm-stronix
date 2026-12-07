@@ -191,16 +191,6 @@
       ]
     },
     {
-      "collectionGroup": "stronix_leads",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "zapMatchKey",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "stronix_titulos",
       "queryScope": "COLLECTION",
       "fields": [
