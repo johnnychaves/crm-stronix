@@ -58,6 +58,17 @@ export async function lerSemana(tenantId, leadId, segunda) {
   return { grades, fixos, planos, modalidades, docsDaSemana, contratos, docsDoAluno };
 }
 
+// O dia do modo turma: grades, fixos, modalidades e as aulas gravadas do dia.
+export async function lerDiaDaTurma(tenantId, dia) {
+  const [grades, fixos, modalidades, docsDoDia] = await Promise.all([
+    col(tenantId, COL.GRADES).get().then(docs),
+    col(tenantId, COL.FIXOS).get().then(docs),
+    col(tenantId, COL.MODALIDADES).get().then(docs),
+    col(tenantId, COL.AULAS).where('dia', '==', dia).get().then(docs),
+  ]);
+  return { grades, fixos, modalidades, docsDoDia };
+}
+
 // Relê a aula e os fixos do horário numa transação, monta o documento como o
 // navegador (montarLido), chama `mudar(lido)` e grava o documento inteiro.
 // `mudar` devolve { reservas, extra, resultado } ou lança o erro da agenda.

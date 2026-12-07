@@ -343,6 +343,14 @@ O Coach (repositório coach-app) lê os alunos da academia por aqui. Só com o S
 - **A equipe entra no Coach com o login do STRONIX 2.0** (Johnny, 07/12/2026). O Coach confere e-mail e senha no Firebase e manda o ID token em `coach-equipe-entrar`, pela chave `sck_`. Aqui o token é conferido com revogação (`contaDoToken`), o claim `tenantId` tem de ser o da academia (super-admin e "Acessar como" não entram, `recusaDoToken`), o cadastro é achado como no login do app (`membroDoLogin`) e a academia suspensa ou arquivada é recusada (`academiaAtiva`). Papel em `api/_coachEquipe.js` (`papelNoCoach`): Gestor é Dono, Professor é Professor (com o `professorId`), Consultor fica sem acesso (403 `sem_acesso`). A Coordenação entra quando os perfis de acesso ganharem a área STRONIX Coach. Token ruim, de outra academia ou de quem não está na equipe dão o mesmo 401. 300 logins por hora por academia.
 - `coach-equipe` devolve a equipe com login que entra no Coach (`{ uid, email, nome, papel, professorId }`, lista fechada do `pessoaDoCoach`), para o Coach tirar de hora em hora quem saiu ou mudou de papel; com a academia bloqueada, a lista vem vazia. Conta no mesmo limite do `coach-alunos`.
 
+### Modo turma no tablet (`coach-aulas-do-dia`)
+
+Proposta aprovada pelo Johnny em 07/12/2026: https://claude.ai/artifact/PZxHR5J2n1uEPy6fBsoCJB (PR 2 de 4). O tablet da academia no Coach abre as aulas do dia por aqui.
+
+- Ação `coach-aulas-do-dia` em `api/_coachTurma.js`, pela chave `sck_` (`abrirPeloCoach`). Só lê. `dia` opcional (padrão hoje em Brasília), de ontem a amanhã (`TURMA_DIAS`); 600 pedidos por hora por academia.
+- Cada aula: chave, grade, modalidade, início, duração, vagas, status, professor (`{ id, nome }` do `stronix_professores`, que o Coach acha pelo `stronilead_professor_id` do membro), os alunos na aula (marcada, presente ou faltou; a cancelada sai) com `leadId`, nome, origem e status, e a fila com `leadId` e nome. Nada de telefone, contrato ou ficha (`aulaParaATurma`).
+- As aulas saem do `aulasDaSemana`, com os fixos conciliados, sem a conta de quem não ocupa vaga. Leitura em `lerDiaDaTurma` (`_coachAgendaDados.js`). Teste: `api/__tests__/coachTurma.test.js`.
+
 ### Agenda do aluno pelo app (PR 1 da agenda do aluno)
 
 Plano: https://claude.ai/artifact/QRspDTP7FjtWMmAw46uC6f. O STRONIX 2.0 é o dono da agenda: o app pergunta a cada abertura e grava aqui, e o Coach não guarda turma, vaga nem regra.
