@@ -129,9 +129,9 @@ export async function trocarProfessorDoAluno(tenantId, leadId, professorId, agor
     const profSnap = profRef ? await tx.get(profRef) : null;
     const prof = profSnap?.exists ? profSnap.data() || {} : null;
     if (profRef && !professorServe(prof)) return { erro: 'professor' };
-    const patch = professorChangePatch(lead, professorId, prof?.name ?? null, agora);
+    const patch = professorChangePatch(lead, professorId, prof?.nome ?? null, agora);
     if (patch) tx.update(leadRef, patch);
-    return { mudou: !!patch, nome: prof?.name ?? null };
+    return { mudou: !!patch, nome: prof?.nome ?? null };
   });
   if (resultado.erro) return resultado;
   if (!professorId) return { mudou: resultado.mudou, professor: null };
