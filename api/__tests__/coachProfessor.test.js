@@ -44,9 +44,9 @@ beforeEach(() => {
   ctx.banco.limpar();
   ctx.limite = { ok: true, chamadas: [] };
   ctx.banco.semear('tenants/acad', tenant());
-  ctx.banco.semear(PROF('prof-a'), { name: 'Ana Prof' });
-  ctx.banco.semear(PROF('prof-b'), { name: 'Bruno Prof' });
-  ctx.banco.semear(PROF('prof-x'), { name: 'Xavier', ativo: false });
+  ctx.banco.semear(PROF('prof-a'), { nome: 'Ana Prof' });
+  ctx.banco.semear(PROF('prof-b'), { nome: 'Bruno Prof' });
+  ctx.banco.semear(PROF('prof-x'), { nome: 'Xavier', ativo: false });
   ctx.banco.semear(`${DATA}/stronix_users/u-b`, { authUid: 'u-b', email: 'Bruno@Academia.com', role: 'professor', professorId: 'prof-b' });
   ctx.banco.semear(LEAD('l1'), { name: 'Aluno', lifecycleBucket: 'cliente', professorId: 'prof-a', professorName: 'Ana Prof' });
   ctx.banco.semear(LEAD('lead'), { name: 'Lead', lifecycleBucket: 'lead' });

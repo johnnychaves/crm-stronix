@@ -91,7 +91,7 @@ export function alunoDe(lead, { agora, contratos, planos, modalidades, professor
       ? { plano: nomePlano, modalidades: mods, fim: diaIso(emUso.fim) }
       : null,
     professor: prof
-      ? { id: lead.professorId, nome: texto(prof.name) || '', email: emailDoProfessor.get(lead.professorId) || null }
+      ? { id: lead.professorId, nome: texto(prof.nome) || '', email: emailDoProfessor.get(lead.professorId) || null }
       : null,
   };
 }
