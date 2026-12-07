@@ -56,6 +56,8 @@ function semearAluno() {
     currentContractId: 'c1', currentContractStatus: 'ativo', currentContractValue: 1200,
     currentContractStartsAt: new Date('2026-06-01T03:00:00Z'), currentContractEndsAt: new Date('2027-06-01T03:00:00Z'),
     professorId: 'p1',
+    photoUrl: 'https://firebasestorage.googleapis.com/v0/b/b/o/tenants%2Ft%2Fleads%2Flead1%2Favatar.jpg?alt=media&token=t',
+    photoPath: 'tenants/t/leads/lead1/avatar.jpg', photoSource: 'nextfit-facial', photoSourceUrl: 'https://nextfit/x.jpg',
   });
   ctx.banco.semear(A('stronix_contratos', 'c1'), { planId: 'pl1', value: 1200 });
   ctx.banco.semear(A('stronix_planos', 'pl1'), { name: 'Clube+ Start', modalityIds: ['m1'] });
@@ -134,12 +136,14 @@ describe('coach-alunos: a lista', () => {
     expect(r.corpo.proximo).toBeNull();
     expect(r.corpo.alunos).toEqual([{
       id: 'lead1', nome: 'Ana Souza', cpf: CPF, email: 'ana@x.com', telefone: '41998765432',
-      nascimento: '1990-05-10', sexo: 'Feminino', situacao: 'ativo',
+      nascimento: '1990-05-10', sexo: 'Feminino',
+      foto: 'https://firebasestorage.googleapis.com/v0/b/b/o/tenants%2Ft%2Fleads%2Flead1%2Favatar.jpg?alt=media&token=t',
+      situacao: 'ativo',
       contrato: { plano: 'Clube+ Start', modalidades: ['Musculação'], fim: '2027-06-01' },
       professor: { id: 'p1', nome: 'Heloísa', email: 'helo@academia.com' },
     }]);
     const texto = JSON.stringify(r.corpo);
-    expect(texto).not.toMatch(/1200|Rua X|endereco/);
+    expect(texto).not.toMatch(/1200|Rua X|endereco|nextfit|photoPath/);
   });
 
   it('só clientes, e sem contrato não chama o getAll', async () => {
@@ -148,7 +152,7 @@ describe('coach-alunos: a lista', () => {
     const r = await chamar('coach-alunos');
     expect(r.status).toBe(200);
     expect(r.corpo.alunos.map((a) => a.id)).toEqual(['l1']);
-    expect(r.corpo.alunos[0]).toMatchObject({ situacao: 'inativo', contrato: null, professor: null, cpf: null });
+    expect(r.corpo.alunos[0]).toMatchObject({ situacao: 'inativo', contrato: null, professor: null, cpf: null, foto: null });
   });
 
   it('pagina pelo id, com o cursor', async () => {
@@ -237,5 +241,16 @@ describe('coach-ligar e coach-desligar', () => {
     expect(coach.estado).toBe('desligado');
     expect(coach.revokedAt).not.toBeNull();
     expect((await chamar('coach-alunos')).status).toBe(401);
+  });
+});
+
+describe('coach-alunos: a foto', () => {
+  it('vai só o link do Storage do Firebase', async () => {
+    const { fotoDe } = await import('../_coachAlunos.js');
+    expect(fotoDe({ photoUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/y?alt=media&token=1' })).toMatch(/^https:\/\/firebasestorage/);
+    expect(fotoDe({ photoUrl: 'http://firebasestorage.googleapis.com/v0/b/x' })).toBeNull();
+    expect(fotoDe({ photoUrl: 'https://outro.com/foto.jpg' })).toBeNull();
+    expect(fotoDe({ photoUrl: 'https://firebasestorage.googleapis.com.evil.com/x' })).toBeNull();
+    expect(fotoDe({})).toBeNull();
   });
 });
