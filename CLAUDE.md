@@ -344,6 +344,14 @@ O Coach (repositório coach-app) lê os alunos da academia por aqui. Só com o S
 - `coach-equipe` devolve a equipe com login que entra no Coach (`{ uid, email, nome, papel, professorId }`, lista fechada do `pessoaDoCoach`), para o Coach tirar de hora em hora quem saiu ou mudou de papel; com a academia bloqueada, a lista vem vazia. Conta no mesmo limite do `coach-alunos`.
 - **O professor do aluno se troca também no Coach** (Johnny, 07/12/2026): `coach-aluno-professor`, pela chave `sck_`, recebe `leadId` e `professorId` (ou null) e grava no lead numa transação que relê lead e professor, pelo `professorChangePatch` (`trocarProfessorDoAluno`, no `_coachDados.js`; pedido e recusas em `api/_coachProfessor.js`). Só cliente (`aluno_nao_achado`, 404) e professor ativo (`professor_inativo`, 409); academia suspensa, 403. Devolve o professor que ficou (`{ id, nome, email }` ou null) para o Coach gravar o mesmo retrato da sincronização. Quem pode trocar (dono e coordenação) o Coach confere antes. 300 por hora por academia. Não grava linha do tempo, como a troca pelo Contexto comercial.
 
+### Modo turma no tablet (`coach-aulas-do-dia`)
+
+Proposta aprovada pelo Johnny em 07/12/2026: https://claude.ai/artifact/PZxHR5J2n1uEPy6fBsoCJB (PR 2 de 4). O tablet da academia no Coach abre as aulas do dia por aqui.
+
+- Ação `coach-aulas-do-dia` em `api/_coachTurma.js`, pela chave `sck_` (`abrirPeloCoach`). Só lê. `dia` opcional (padrão hoje em Brasília), de ontem a amanhã (`TURMA_DIAS`); 600 pedidos por hora por academia.
+- Cada aula: chave, grade, modalidade, início, duração, vagas, status, professor (`{ id, nome }` do `stronix_professores`, que o Coach acha pelo `stronilead_professor_id` do membro), os alunos na aula (marcada, presente ou faltou; a cancelada sai) com `leadId`, nome, origem e status, e a fila com `leadId` e nome. Nada de telefone, contrato ou ficha (`aulaParaATurma`).
+- As aulas saem do `aulasDaSemana`, com os fixos conciliados, sem a conta de quem não ocupa vaga. Leitura em `lerDiaDaTurma` (`_coachAgendaDados.js`). Teste: `api/__tests__/coachTurma.test.js`.
+
 ### Agenda do aluno pelo app (PR 1 da agenda do aluno)
 
 Plano: https://claude.ai/artifact/QRspDTP7FjtWMmAw46uC6f. O STRONIX 2.0 é o dono da agenda: o app pergunta a cada abertura e grava aqui, e o Coach não guarda turma, vaga nem regra.
