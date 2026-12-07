@@ -354,6 +354,16 @@ Plano: https://claude.ai/artifact/QRspDTP7FjtWMmAw46uC6f. O STRONIX 2.0 é o don
 - Limites por hora: 150 por aluno, 40 gravações por aluno e 6.000 por academia. A semana pedida vai de uma atrás a 10 à frente.
 - Limites conhecidos: os mesmos da Agenda (limite e saldo conferidos antes da transação); o cancelamento da equipe que sobe alguém da fila não avisa o Coach; cada leitura da semana custa as grades, os fixos, as aulas da semana e as do aluno. `api/__tests__/coachAgenda.test.js` e `coachAgendaImports.test.js` cobram.
 
+## STRONIX TV (ponte do reconhecimento)
+
+A TV da academia (`06-sistemas/stronix-tv`) busca aqui os acessos da catraca e os aniversariantes para as telas de reconhecimento, no lugar dos relatórios da Next Fit. Só com o Stronix 2.0. Spec em `06-sistemas/stronix-tv/docs/superpowers/specs/2026-12-03-reconhecimento-pelo-stronilead-design.md`.
+
+- **A ação é `tv-reconhecimento`**, em `api/_tv.js`, e o `api/zap.js` só delega as `tv-*`, logo depois das `catraca-*` e antes do caminho do login. Nenhuma função nova na Vercel.
+- **A chave é `tvk_` mais 48 hexadecimais** (`api/_tvKey.js`), guardada só como hash em `tenants/{id}.integrations.tv` e enviada no cabeçalho `x-tv-key`. O gestor gera e revoga em Configurações → Conexões → STRONIX TV (`src/views/settings/TvSection.jsx`, ações `tv-generate` e `tv-revoke`). O Sentry a mascara, e o `verificar:sentry` a planta.
+- **Só lê.** A única gravação é `integrations.tv.lastSeenAt`. Limite de 30 pedidos por hora por academia.
+- **A resposta** (conversão pura em `api/_tvReconhecimento.js`): `acessos` com `{ cliente, contrato, quando }`, uma linha por aluno e dia com hora, de `stronix_presencas` do mês de 4 meses atrás até hoje; `aniversariantes` com `{ nome, dia }` (DD/MM) de quem tem `birthMonthDay` e contrato ativo, a vencer ou trancado hoje; e `catraca` com `{ ultimoSinal, ultimaPassagem }` em ISO. O `contrato` é o plano do contrato em uso hoje: o do `inUseContractId` quando a renovação ainda não começou, senão o `currentPlanName`. Nunca sai CPF, telefone, e-mail nem id.
+- **Regras do Firestore:** nenhuma mudança. A ação usa o Admin SDK, e o cartão lê `tenants/{id}` como o da catraca.
+
 ## Rotinas dos consultores
 
 O gestor monta modelos de rotina (tarefas recorrentes sem lead), escolhe quem segue cada um, o consultor dá check na Meta diária e o gestor acompanha na aba Hoje. Spec `docs/superpowers/specs/2026-10-06-rotinas-dos-consultores-design.md`.
