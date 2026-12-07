@@ -50,7 +50,7 @@ export function DashboardGerencialView({ usersList, liveLeads, db, listenersActi
   const saleMonths = useMemo(() => {
     const set = new Set();
     contracts.forEach((c) => {
-      if (c.imported) return;
+      if (c.imported || c.transferidoEntrada) return;
       const t = saleMoment(c);
       if (t) set.add(monthKeyOf(t));
     });

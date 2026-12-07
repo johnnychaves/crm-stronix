@@ -1,5 +1,5 @@
 // As aulas da agenda em que o aluno está marcado (`alunoIds` array-contains),
-// ao vivo, para a aba Aulas da ficha. Estado chaveado pela academia e pelo
+// ao vivo, para a aba Frequência da ficha. Estado chaveado pela academia e pelo
 // lead: trocar de ficha nunca mostra as aulas da anterior.
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';

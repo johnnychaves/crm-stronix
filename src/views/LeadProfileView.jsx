@@ -11,8 +11,7 @@ import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.js
 import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
 import { usePresencasDoAluno } from '../hooks/usePresencasDoAluno.js';
 import { FaltaBanner } from '../components/profile/FaltaBanner.jsx';
-import { PresencasTab } from '../components/profile/PresencasTab.jsx';
-import { AulasTab } from '../components/profile/AulasTab.jsx';
+import { FrequenciaTab } from '../components/profile/frequencia/FrequenciaTab.jsx';
 import { contratosDaAgenda } from '../lib/agenda/aluno.js';
 import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
 import { faixaDe, mesAntes } from '../lib/faltosos/fichaPresencas.js';
@@ -52,6 +51,7 @@ import { Btn } from '../components/ui/Btn.jsx';
 import { TagBadge } from '../components/ui/Badges.jsx';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../components/ui/dialog.jsx';
+import { lerPendenciasDaExclusao } from '../lib/exclusaoDoLeadLeitura.js';
 import { RingAvatar } from '../components/profile/RingAvatar.jsx';
 import { PhotoCaptureMenu } from '../components/profile/PhotoCaptureMenu.jsx';
 import { PhaseChanger } from '../components/profile/PhaseChanger.jsx';
@@ -74,6 +74,7 @@ import { CadastroTab } from '../components/profile/cadastro/CadastroTab.jsx';
 import { saveCadastroSection } from '../lib/cadastroWrites.js';
 import { UpNextList } from '../components/profile/UpNextList.jsx';
 import { MoreActionsMenu } from '../components/profile/MoreActionsMenu.jsx';
+import { RegistroGaveta } from '../components/profile/registro/RegistroGaveta.jsx';
 import { ProfileHeaderBand } from '../components/profile/ProfileHeaderBand.jsx';
 import { ReferralsMenu } from '../components/profile/ReferralsMenu.jsx';
 import { StickyMini } from '../components/profile/StickyMini.jsx';
@@ -98,7 +99,7 @@ import {
   parseAppointment,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, CalendarCheck, CalendarDays, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
 function TabCount({ n, active }) {
@@ -164,6 +165,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     corrigir: can(appUser, ACTIONS.CONTRATO_CORRIGIR),
     trancar: can(appUser, ACTIONS.CONTRATO_TRANCAR),
     cancelar: can(appUser, ACTIONS.CONTRATO_CANCELAR),
+    desfazerTrancamento: can(appUser, ACTIONS.CONTRATO_DESFAZER_TRANCAMENTO),
+    // Transferir e Dar dias (Registro geral, fase 2) só com o Stronix 2.0.
+    transferir: freepassOn && can(appUser, ACTIONS.CONTRATO_TRANSFERIR),
+    darDias: freepassOn && can(appUser, ACTIONS.CONTRATO_DAR_DIAS),
   };
   const algumaDeContrato = Object.values(podeContrato).some(Boolean);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
@@ -243,6 +248,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // fase, só fecham o compositor que estava no Mudar fase.
   const closeComposerIn = (mode) => setComposer((c) => (c.mode === mode ? { open: true, mode: 'note' } : c));
   const composerRef = useRef(null);
+  // Registro geral (Stronix 2.0): a gaveta do Mais ações e o botão que a abriu.
+  const [registroAberto, setRegistroAberto] = useState(false);
+  const maisAcoesRef = useRef(null);
+  // O professor nunca lê o registro (a regra recusa), mesmo com a permissão marcada no perfil.
+  const podeRegistro = freepassOn && can(appUser, ACTIONS.FICHA_REGISTRO);
   // O cabeçalho que sai por cima da área que rola liga a barra fina.
   const headerRef = useRef(null);
   const headerGone = useHeaderGone(headerRef);
@@ -309,6 +319,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   // Vínculo de indicação: dialog de vincular/editar/remover + escolha do picker.
   const [referrerDialogOpen, setReferrerDialogOpen] = useState(false);
+  // O que impede o Excluir agora (lista do exclusaoDoLead.js), ou null.
+  const [exclusaoBarrada, setExclusaoBarrada] = useState(null);
   const [referrerPick, setReferrerPick] = useState(null);
 
   // Timeline filter + search
@@ -341,6 +353,19 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   const handleDelete = async () => {
     if (!can(appUser, ACTIONS.LEAD_EXCLUIR)) { negarAcesso(); return; }
+    // A exclusão é permanente: só sem nada em aberto (Johnny, 07/12/2026).
+    let pendencias;
+    try {
+      pendencias = await lerPendenciasDaExclusao({
+        db, lead, contratos: leadContracts, modulo: freepassOn, dono: donoFiltro(appUser, 'financeiro'),
+        freepassesCorrendo: activeFreepassesOf(lead, freepasses || [], new Date()),
+      });
+    } catch (e) {
+      console.error(e);
+      toast.error(`Não deu para conferir se o ${isClient ? 'cliente' : 'lead'} tem algo em aberto. Tente de novo.`);
+      return;
+    }
+    if (pendencias.length) { setExclusaoBarrada(pendencias); return; }
     if (!window.confirm(`Excluir este ${isClient ? 'cliente' : 'lead'} permanentemente? Não dá pra desfazer.`)) return;
     // A rota troca a ficha por "Excluindo a ficha…" até terminar. Sem isso, o
     // aviso de doc apagado chega antes do fim e a tela piscaria "excluída".
@@ -490,12 +515,18 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     setMatriculaOpen(true);
   };
 
-  // Cancelar, trancar e reativar passam pelo ContractOutcomeModal: os três
-  // pedem data e os dois primeiros pedem motivo. Recebem o CONTRATO em que
-  // agem: com renovação marcada, o card da aba é o contrato em uso.
+  // Cancelar, trancar, reativar e as ações do trancamento (mudar a volta,
+  // desfazer, desmarcar) passam pelo ContractOutcomeModal, que leva as do
+  // trancamento ao TrancamentoModal. Recebem o CONTRATO em que agem: com
+  // renovação marcada, o card da aba é o contrato em uso. Desfazer pede a
+  // permissão própria; as outras do trancamento seguem a do Trancar.
   const openContractAction = (action, contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    if (!(action === 'cancelar' ? podeContrato.cancelar : podeContrato.trancar)) { negarAcesso(); return; }
+    const permitido = action === 'cancelar' ? podeContrato.cancelar
+      : action === 'desfazer' ? podeContrato.desfazerTrancamento
+        : action === 'transferir' ? podeContrato.transferir
+          : action === 'darDias' ? podeContrato.darDias : podeContrato.trancar;
+    if (!permitido) { negarAcesso(); return; }
     if (!contract?.id) { toast.warning('Não há contrato vigente.'); return; }
     setContractAction({ action, contractId: contract.id });
   };
@@ -1065,9 +1096,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const isClient = lead.lifecycleStage === 'cliente' || isLeadConverted(lead);
   // Presenças e a faixa "Sem vir" (2C): só cliente e só com o Stronix 2.0.
   const presencasOn = freepassOn && isClient;
-  // Aulas (Agendas, PR 2): cliente com o Stronix 2.0 e algum contrato com regra
-  // de agenda, em qualquer situação: com o contrato vencido ou cancelado a aba
-  // fica, para o horário fixo preso a ele poder ser tirado.
+  // A agenda na Frequência (Agendas, PR 2): cliente com o Stronix 2.0 e algum
+  // contrato com regra de agenda, em qualquer situação: com o contrato vencido
+  // ou cancelado o plano do aluno fica, para o horário fixo preso a ele poder
+  // ser tirado.
   const aulasOn = presencasOn
     && contratosDaAgenda({ contratos, planos, leadId: lead.id, agora: new Date() }).some((x) => Object.keys(x.regras).length > 0);
   // Aba ativa da ficha, vinda do endereço. A aba Indicações só existe para
@@ -1078,14 +1110,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // toda vez que a ficha demora.
   // Chave que não é aba (a antiga 'crm', por exemplo) também abre a Linha do
   // tempo, para a ficha nunca ficar sem conteúdo.
-  const activeProfileTab = !Object.hasOwn(FICHA_TABS, tab || '')
-    || (tab === 'referrals' && !isClient)
-    || (tab === 'cadastro' && !canEditCadastro)
-    || (tab === 'financeiro' && !financeiroOn)
-    || (tab === 'presencas' && !presencasOn)
-    || (tab === 'aulas' && !aulasOn)
+  // As abas antigas Presenças e Aulas abrem a Frequência, sem trocar o endereço.
+  const abaPedida = tab === 'presencas' || tab === 'aulas' ? 'frequencia' : tab;
+  const activeProfileTab = !Object.hasOwn(FICHA_TABS, abaPedida || '')
+    || (abaPedida === 'referrals' && !isClient)
+    || (abaPedida === 'cadastro' && !canEditCadastro)
+    || (abaPedida === 'financeiro' && !financeiroOn)
+    || (abaPedida === 'frequencia' && !presencasOn)
     ? 'timeline'
-    : tab;
+    : abaPedida;
   // Funil UPGRADE (lib/upgradeFunnel.js): é o único funil que um cliente pode
   // ocupar, e a etapa dele mora em upgradeStageId, não em status.
   const upgradeFunnel = getUpgradeFunnel(safeFunnels);
@@ -1132,11 +1165,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // meses de presença só com a aba aberta.
   const hojeDia = hojeEmBrasilia();
   const faltoso = useFaltosoDoAluno({ db, leadId: lead.id, active: listenersActive && presencasOn });
-  // O mês que a aba Presenças mostra (null é o de hoje). A leitura vai três
+  // O mês que a aba Frequência mostra (null é o de hoje). A leitura vai três
   // meses além dele, para a seta do mês anterior saber se ainda há presença.
   const [mesPresencas, setMesPresencas] = useState(null);
   const presencas = usePresencasDoAluno({
-    db, leadId: lead.id, active: presencasOn && activeProfileTab === 'presencas', hojeDia,
+    db, leadId: lead.id, active: presencasOn && activeProfileTab === 'frequencia', hojeDia,
     ate: mesPresencas ? mesAntes(mesPresencas, 3) : null,
   });
   const faixaFalta = presencasOn ? faixaDe(faltoso, hojeDia, professorNameById(professores, faltoso?.professorId)) : null;
@@ -1362,17 +1395,17 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     }, 0);
   };
 
-  // "Ver na Linha do tempo" do balão do dia (aba Presenças): troca de aba e,
+  // "Ver na Linha do tempo" do balão do dia (aba Frequência): troca de aba e,
   // com ela montada, leva ao evento como o "Ver no histórico".
   const verNaLinhaDoTempo = (id) => {
     onTab('timeline');
     setTimeout(() => goToEvent(id), 0);
   };
 
-  // "Ver presenças" da faixa: troca para a aba e leva o foco até ela.
+  // "Ver presenças" da faixa: troca para a aba Frequência e leva o foco até ela.
   const goToPresencas = () => {
-    onTab('presencas');
-    setTimeout(() => document.querySelector('[role="tab"][id$="-trigger-presencas"]')?.focus?.(), 0);
+    onTab('frequencia');
+    setTimeout(() => document.querySelector('[role="tab"][id$="-trigger-frequencia"]')?.focus?.(), 0);
   };
 
   // ----- Render helpers -----
@@ -1603,12 +1636,26 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               )}
               <MoreActionsMenu
                 isClient={isClient}
+                triggerRef={maisAcoesRef}
+                canRegistro={podeRegistro}
+                onRegistro={() => setRegistroAberto(true)}
                 canLoss={!isClient && lead.status !== 'Perda' && canPerda}
                 lossDisabled={loading}
                 onLoss={() => setLossModalOpen(true)}
                 canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
                 onDelete={handleDelete}
               />
+              {podeRegistro && (
+                <RegistroGaveta
+                  open={registroAberto}
+                  onOpenChange={setRegistroAberto}
+                  db={db}
+                  lead={lead}
+                  interactions={interactions}
+                  podeExportar={can(appUser, ACTIONS.CLIENTES_EXPORTAR)}
+                  onCloseFocus={() => maisAcoesRef.current?.focus()}
+                />
+              )}
             </div>
           </div>
 
@@ -1690,11 +1737,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           )}
           {presencasOn && (
             <TabsTrigger
-              value="presencas"
+              value="frequencia"
               className="flex-none h-11 px-4 text-[13.5px] font-medium rounded-t-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] data-[state=active]:font-semibold data-[state=active]:bg-transparent data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:[&_svg]:text-brand-600 dark:data-[state=active]:[&_svg]:text-brand-300 after:h-[3px] after:rounded-full after:bg-brand-600"
             >
               <CalendarCheck className="size-[15px]" />
-              Presenças
+              Frequência
               {faixaFalta && (
                 <>
                   <span aria-hidden="true" className={cn('size-[7px] rounded-full', faixaFalta.urgente ? 'bg-rose-500' : 'bg-amber-500')} />
@@ -1707,15 +1754,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   <span className="sr-only">{`, risco ${lead.risco.nivel === 'alto' ? 'alto' : 'médio'} de abandono`}</span>
                 </>
               )}
-            </TabsTrigger>
-          )}
-          {aulasOn && (
-            <TabsTrigger
-              value="aulas"
-              className="flex-none h-11 px-4 text-[13.5px] font-medium rounded-t-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] data-[state=active]:font-semibold data-[state=active]:bg-transparent data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:[&_svg]:text-brand-600 dark:data-[state=active]:[&_svg]:text-brand-300 after:h-[3px] after:rounded-full after:bg-brand-600"
-            >
-              <CalendarDays className="size-[15px]" />
-              Aulas
             </TabsTrigger>
           )}
         </TabsList>
@@ -1978,17 +2016,17 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           </TabsContent>
         )}
 
-        {/* ----- Aba: Presenças (2C: cliente, Stronix 2.0) ----- */}
+        {/* ----- Aba: Frequência (presenças e aulas; cliente, Stronix 2.0) ----- */}
         {presencasOn && (
-          <TabsContent value="presencas" className="pt-2">
-            <PresencasTab estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} interacoes={interactionsWithClass} usuarios={usersList} onVerNaLinha={verNaLinhaDoTempo} />
-          </TabsContent>
-        )}
-
-        {/* ----- Aba: Aulas (Agendas, PR 2) ----- */}
-        {aulasOn && (
-          <TabsContent value="aulas" className="pt-2">
-            <AulasTab db={db} appUser={appUser} lead={lead} contratos={contratos} planos={planos} modalities={modalities} listenersActive={listenersActive} />
+          <TabsContent value="frequencia" className="pt-2">
+            <FrequenciaTab
+              estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia}
+              mes={mesPresencas} onMes={setMesPresencas} clienteSince={lead.clienteSince}
+              ultimoDia={lead.presenca?.ultimoDia || null} interacoes={interactionsWithClass}
+              usuarios={usersList} onVerNaLinha={verNaLinhaDoTempo}
+              agendaOn={aulasOn} db={db} appUser={appUser} lead={lead} contratos={contratos}
+              planos={planos} modalities={modalities} listenersActive={listenersActive}
+            />
           </TabsContent>
         )}
 
@@ -2034,6 +2072,28 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           onCreated={reloadReferrals}
         />
       )}
+      {exclusaoBarrada && (
+        <Dialog open onOpenChange={(o) => { if (!o) setExclusaoBarrada(null); }}>
+          <DialogContent className="max-w-[440px] rounded-2xl p-5 gap-0">
+            <DialogTitle className="text-[16px] font-bold tracking-tight">
+              Não dá para excluir {isClient ? 'este cliente' : 'este lead'}
+            </DialogTitle>
+            <DialogDescription className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-1">
+              A exclusão é permanente, então só pode ser feita sem nada em aberto. Resolva antes:
+            </DialogDescription>
+            <ul className="mt-3 flex flex-col gap-1.5 text-[13.5px] text-foreground" data-slot="exclusao-pendencias">
+              {exclusaoBarrada.map((p) => (
+                <li key={p} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rose-500" />{p}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 flex justify-end">
+              <Btn onClick={() => setExclusaoBarrada(null)}>Entendi</Btn>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {referrerDialogOpen && (
         <Dialog open onOpenChange={(o) => { if (!o) setReferrerDialogOpen(false); }}>
           <DialogContent className="max-w-[440px] rounded-2xl p-5 gap-0">
@@ -2070,6 +2130,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           action={contractAction.action}
           titulos={financeiroOn ? titulos : null}
           titulosErro={financeiroOn && titulosErro}
+          titulosCarregando={financeiroOn && !titulosErro && titulos === null}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />

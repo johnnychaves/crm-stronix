@@ -1,7 +1,7 @@
 // A pílula do risco de abandono (spec 2026-12-01-risco-de-abandono, seção 4):
 // as 6 semanas em barrinhas, as 2 últimas na cor cheia do nível, e o texto
 // "Risco alto · −67%" ou "Risco médio · aluno novo". O motivo vai no title e no
-// nome lido. Com onClick é um botão (a ficha leva à aba Presenças); sem ele é
+// nome lido. Com onClick é um botão (a ficha leva à aba Frequência); sem ele é
 // um span, para caber dentro do link da linha de Clientes. O title termina com
 // quando o risco foi medido. `lerMotivo` falso deixa o motivo só no title, para
 // quem já escreve o motivo ao lado (a fila do professor) não ser lido duas vezes.

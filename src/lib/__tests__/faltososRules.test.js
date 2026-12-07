@@ -131,7 +131,7 @@ function corpoDaFuncao(nome) {
 describe('professorFaltosoOk: o professor fecha a tarefa dos alunos dele', () => {
   it('só o aluno dele, só a tarefa e o Quer cancelar, de pendente para feita ou voltou', () => {
     const f = corpoDaFuncao('professorFaltosoOk');
-    expect(f).toContain('isProfessor(appId)');
+    expect(f).toContain('daAula(appId)');
     expect(f).toContain("userDoc(appId).data.get('professorId', null)");
     expect(f).toContain(".hasOnly(['tarefa', 'querCancelarEm', 'querCancelarPorNome', 'querCancelarAluno'])");
     expect(f).toContain("antes.tarefa.status == 'pendente'");
@@ -190,7 +190,7 @@ describe('a linha "Voltou a treinar" (presence_return)', () => {
   it('o gestor cria como qualquer membro: a criação de interação só trava o professor', () => {
     const interacoes = blocoDe('stronix_interactions');
     expect(termosDoE(regraDe(interacoes, 'create')))
-      .toEqual(['inTenant(appId)', 'tenantActive(appId)', '(!isProfessor(appId) || professorInteractionOk(appId))']);
+      .toEqual(['inTenant(appId)', 'tenantActive(appId)', '(escreveNoLead(appId) || professorInteractionOk(appId))']);
   });
 
   // A importação refeita regrava a linha no mesmo id (update), e a volta que
@@ -200,7 +200,7 @@ describe('a linha "Voltou a treinar" (presence_return)', () => {
     for (const op of ['update', 'delete']) {
       const termos = termosDoE(regraDe(interacoes, op));
       expect(termos, op).toContain('(isAdmin(appId) || resource.data.consultantAuthUid == request.auth.uid)');
-      expect(termos, op).toContain('!isProfessor(appId)');
+      expect(termos, op).toContain('escreveNoLead(appId)');
     }
   });
 });

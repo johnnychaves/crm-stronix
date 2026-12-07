@@ -33,7 +33,10 @@ const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 // (o `id` do horário aberto). Sem elas, o quadro é o da Grade de horários.
 // `info.estado` pode ser também `cancelada`, e `info.fila` é o selo "+N" da lotada.
 // `acaoDoDia(diaSemana)` devolve o botão do cabeçalho do dia, ou null.
-export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null }) {
+// `legenda={false}` tira a legenda da Agenda (a Frequência da ficha usa o quadro
+// para o horário fixo e desenha a dela). `info.selecionada` marca a aula como
+// escolhida (contorno e aria-pressed), para a escolha de várias de uma vez.
+export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true }) {
   const editada = editId ? grades.find((g) => g.id === editId) : null;
   const ids = new Set(modalities.map((m) => m.id));
   const faixaDe = (g) => (ids.has(g.modalidadeId) ? g.modalidadeId : SEM_MODALIDADE);
@@ -124,7 +127,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                             disabled={Boolean(editId) && g.id !== editId}
                             // Com a gaveta aberta, o caminho do teclado é a lista de horários dela.
                             tabIndex={editId ? -1 : undefined}
-                            aria-pressed={editId === g.id ? selId === x.id : undefined}
+                            aria-pressed={editId === g.id ? selId === x.id : info && 'selecionada' in info ? Boolean(info.selecionada) : undefined}
                             aria-label={info?.rotulo ?? `${g.name || 'Grade nova'}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
                             onClick={() => onAula?.(g, x)}
                             className={cn(
@@ -139,7 +142,8 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                                   ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
                                   : vagas >= 8 ? GRADE_MUITAS : GRADE_POUCAS,
                               apagada && 'opacity-20',
-                              ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id)) && 'ring-2 ring-foreground'
+                              ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id) || info?.selecionada) && 'ring-2 ring-foreground',
+                              info?.selecionada && 'animate-in zoom-in-95 duration-150'
                             )}
                             style={pos(x)}
                           >
@@ -197,7 +201,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
           )}
         </div>
       </div>
-      {infoDaAula && !vazio && (
+      {infoDaAula && !vazio && legenda && (
         <div className="ml-[52px] mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-muted-foreground">
           <span>Cada bloco é uma aula, com quantos estão marcados e as vagas.</span>
           <span className="inline-flex items-center gap-1.5" style={estiloDaModalidade(lanes[0], modalities)}>

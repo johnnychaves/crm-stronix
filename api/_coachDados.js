@@ -6,6 +6,8 @@
 import { adminDb, adminAuth, admin } from './_firebaseAdmin.js';
 import { colecaoDaAcademia, tenantRef } from './_catracaBase.js';
 import { COACH_PAGINA, contratoEmUsoDe } from './_coachAlunos.js';
+import { alunoDoCoach, professorServe } from './_coachProfessor.js';
+import { professorChangePatch } from '../src/lib/professorHistory.js';
 
 const SERVER_TS = () => admin.firestore.FieldValue.serverTimestamp();
 const porId = (snap) => new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
@@ -70,4 +72,77 @@ export async function emailDoLogin(uid) {
   } catch {
     return null;
   }
+}
+
+// A conta de um ID token do Firebase, ou null quando o token não vale
+// (assinatura, validade ou sessão revogada). Só os campos que a ponte usa.
+export async function contaDoToken(idToken) {
+  if (typeof idToken !== 'string' || !idToken || idToken.length > 8192) return null;
+  try {
+    const t = await adminAuth.verifyIdToken(idToken, true);
+    return {
+      uid: t.uid,
+      email: typeof t.email === 'string' ? t.email.toLowerCase() : null,
+      tenantId: typeof t.tenantId === 'string' ? t.tenantId : null,
+      superAdmin: t.superAdmin === true,
+      impersonatedTenant: t.impersonatedTenant || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// O cadastro da equipe de um login, pelos caminhos do login do app: o authUid
+// e, no legado, o cadastro achado pelo e-mail cujo id é o próprio uid (ver
+// findMember em _passwordResetRepo.js).
+export async function membroDoLogin(tenantId, uid, email) {
+  const col = colecaoDaAcademia(tenantId, 'stronix_users');
+  const porUid = await col.where('authUid', '==', uid).limit(1).get();
+  if (!porUid.empty) return porUid.docs[0].data() || {};
+  if (!email) return null;
+  const porEmail = await col.where('email', '==', email).limit(1).get();
+  if (porEmail.empty) return null;
+  const legado = porEmail.docs[0];
+  return legado.id === uid ? legado.data() || {} : null;
+}
+
+// A equipe com login: cada cadastro com authUid, com o uid ao lado.
+export async function equipeComLogin(tenantId) {
+  const snap = await colecaoDaAcademia(tenantId, 'stronix_users').get();
+  return snap.docs
+    .map((d) => d.data() || {})
+    .filter((u) => typeof u.authUid === 'string' && u.authUid)
+    .map((u) => ({ uid: u.authUid, membro: u }));
+}
+
+// Troca o professor de um aluno a pedido do Coach, numa transação que relê o
+// lead e o professor. O histórico de professor sai do professorChangePatch, como
+// em toda troca. Devolve { erro } quando o aluno ou o professor não servem, ou
+// { mudou, professor } com o professor que ficou ({ id, nome, email } ou null).
+export async function trocarProfessorDoAluno(tenantId, leadId, professorId, agora) {
+  const leadRef = colecaoDaAcademia(tenantId, 'stronix_leads').doc(leadId);
+  const profRef = professorId ? colecaoDaAcademia(tenantId, 'stronix_professores').doc(professorId) : null;
+  const resultado = await adminDb.runTransaction(async (tx) => {
+    const leadSnap = await tx.get(leadRef);
+    const lead = leadSnap.exists ? { id: leadId, ...leadSnap.data() } : null;
+    if (!alunoDoCoach(lead)) return { erro: 'aluno' };
+    const profSnap = profRef ? await tx.get(profRef) : null;
+    const prof = profSnap?.exists ? profSnap.data() || {} : null;
+    if (profRef && !professorServe(prof)) return { erro: 'professor' };
+    const patch = professorChangePatch(lead, professorId, prof?.nome ?? null, agora);
+    if (patch) tx.update(leadRef, patch);
+    return { mudou: !!patch, nome: prof?.nome ?? null };
+  });
+  if (resultado.erro) return resultado;
+  if (!professorId) return { mudou: resultado.mudou, professor: null };
+  const login = await colecaoDaAcademia(tenantId, 'stronix_users').where('professorId', '==', professorId).limit(1).get();
+  const email = login.empty ? null : login.docs[0].data()?.email;
+  return {
+    mudou: resultado.mudou,
+    professor: {
+      id: professorId,
+      nome: typeof resultado.nome === 'string' ? resultado.nome.trim() : '',
+      email: typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null,
+    },
+  };
 }

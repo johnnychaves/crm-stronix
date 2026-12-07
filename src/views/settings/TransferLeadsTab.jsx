@@ -3,7 +3,9 @@ import { ArrowRight, ChevronDown, Info } from 'lucide-react';
 import { collection, doc, addDoc, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
 import { appId, INTERACTIONS_PATH, LEADS_PATH } from '../../lib/firebase.js';
 import { commitOpsInChunks } from '../../lib/funnels.js';
-import { parcelasParaTrocarDono } from '../../lib/financeiro/titulosWrites.js';
+import { registroDoConsultor } from '../../lib/registro.js';
+import { opDoRegistro } from '../../lib/registroWrites.js';
+import { comprovantesParaTrocarDono, parcelasParaTrocarDono } from '../../lib/financeiro/titulosWrites.js';
 import { hasModule, MODULES } from '../../lib/modules.js';
 import { isClientLead } from '../../lib/leads.js';
 import { isSeller } from '../../lib/acesso.js';
@@ -146,19 +148,27 @@ function TransferSection({ db, usersList, appUser, leads, onLeadsChanged }) {
         return;
       }
 
-      await commitOpsInChunks(db, movedIds.map(id => ({
+      // Cada lead vai no mesmo lote da linha dele no Registro geral (Stronix
+      // 2.0): os dois ficam lado a lado, e o lote par nunca os separa.
+      const nomes = new Map(snap.docs.map(d => [d.id, d.data()?.name || null]));
+      await commitOpsInChunks(db, movedIds.flatMap(id => [{
         ref: doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, id),
         data: {
           consultantId: toUser,
           consultantName: toObj?.name || 'Consultor',
           consultantAuthUid: toObj?.authUid || null
         }
-      })));
+      }, opDoRegistro(db, appUser, registroDoConsultor({
+        lead: { id, name: nomes.get(id) }, appUser, deNome: fromObj?.name, paraNome: toObj?.name || 'Consultor', via: 'migrar',
+      }))].filter(Boolean)));
 
       // As parcelas dos leads migrados acompanham o dono (perfis de acesso, PR
       // 5), depois dos leads: a regra confere o dono novo pelo lead já gravado.
       if (hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
-        const parcelas = (await Promise.all(movedIds.map((id) => parcelasParaTrocarDono(db, id, toObj?.authUid || null)))).flat();
+        const parcelas = (await Promise.all(movedIds.flatMap((id) => [
+          parcelasParaTrocarDono(db, id, toObj?.authUid || null),
+          comprovantesParaTrocarDono(db, id, toObj?.authUid || null),
+        ]))).flat();
         if (parcelas.length) await commitOpsInChunks(db, parcelas.map((ref) => ({ ref, data: { donoAuthUid: toObj?.authUid || null } })));
       }
 

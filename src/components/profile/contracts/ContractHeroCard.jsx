@@ -27,6 +27,16 @@ const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 function OriginCell({ origin }) {
   const kind = origin?.kind || CONTRACT_ORIGIN.PRIMEIRA;
   const prev = origin?.previous || null;
+  if (kind === CONTRACT_ORIGIN.TRANSFERENCIA) {
+    const detalhe = [origin.deContratoId ? `#${shortContractId(origin.deContratoId)}` : null, origin.dias ? `${origin.dias} ${origin.dias === 1 ? 'dia' : 'dias'}` : null].filter(Boolean).join(' · ');
+    return (
+      <>
+        <FieldLabel>Transferido de</FieldLabel>
+        <div className="mt-1 text-[15.5px] font-semibold leading-tight [overflow-wrap:anywhere]">{origin.de || '—'}</div>
+        {detalhe && <div className="num mt-[3px] text-[12.5px] text-muted-foreground">{detalhe}</div>}
+      </>
+    );
+  }
   if (kind === CONTRACT_ORIGIN.RENOVACAO) {
     return (
       <>
@@ -70,7 +80,11 @@ const ACTION = {
   corrigir: { label: 'Corrigir', danger: false },
   trancar: { label: 'Trancar', danger: false },
   reativar: { label: 'Reativar', danger: false },
-  cancelar: { label: 'Cancelar', danger: true }
+  cancelar: { label: 'Cancelar', danger: true },
+  mudarVolta: { label: 'Mudar a volta', danger: false },
+  desfazer: { label: 'Desfazer trancamento', danger: false },
+  transferir: { label: 'Transferir', danger: false },
+  darDias: { label: 'Dar dias', danger: false }
 };
 
 function ActionButton({ action, hero, loading, onEditContract, onContractAction, className }) {
@@ -84,7 +98,7 @@ function ActionButton({ action, hero, loading, onEditContract, onContractAction,
 }
 
 export function ContractHeroCard({
-  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading, aviso = null,
+  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading, aviso = null, marcado = null, podeDesmarcar = true,
   onRenew, onEditContract, onContractAction, onActivate
 }) {
   const tone = CONTRACT_TONE[status] || CONTRACT_TONE[CONTRACT_STATUS.ATIVO];
@@ -125,7 +139,7 @@ export function ContractHeroCard({
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="min-w-0 font-display text-[20px] font-bold tracking-tight [overflow-wrap:anywhere]">{facts.planName || 'Plano'}</span>
             <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', chipTone.block, chipTone.fg)}>
-              {hasNext ? 'Em uso' : CONTRACT_STATUS_LABEL[status]}
+              {hasNext ? 'Em uso' : hero?.transferidoPara && status === CONTRACT_STATUS.CANCELADO ? 'Transferido' : CONTRACT_STATUS_LABEL[status]}
             </span>
             <span className="num text-[13px] text-muted-foreground">
               {`#${facts.shortId}${facts.months ? `, ${facts.months === 1 ? '1 mês' : `${facts.months} meses`}` : ''}`}
@@ -136,7 +150,7 @@ export function ContractHeroCard({
           <div className="mt-5 grid grid-cols-1 gap-[22px] @md:grid-cols-3">
             <div className="min-w-0">
               <FieldLabel>Valor</FieldLabel>
-              <div className="num mt-1 font-display text-[18px] font-bold leading-tight tracking-tight">{facts.value != null ? fmtBRL(facts.value) : '—'}</div>
+              <div className="num mt-1 font-display text-[18px] font-bold leading-tight tracking-tight">{facts.origin?.kind === CONTRACT_ORIGIN.TRANSFERENCIA ? 'Sem valor' : facts.value != null ? fmtBRL(facts.value) : '—'}</div>
               <div className="num mt-[3px] text-[12.5px] text-muted-foreground">
                 {facts.monthly != null ? `${fmtBRL(facts.monthly)} por mês` : '—'}
               </div>
@@ -180,7 +194,7 @@ export function ContractHeroCard({
               <Btn kind="brand" icon={<RefreshCw size={14} />} onClick={onRenew} disabled={loading}>Renovar contrato</Btn>
             )}
             {actions.primary === 'reativar' && (
-              <Btn kind="success" icon={<PlayCircle size={14} />} onClick={() => onContractAction('reativar', hero)} disabled={loading}>Reativar contrato</Btn>
+              <Btn kind="success" icon={<PlayCircle size={14} />} onClick={() => onContractAction('reativar', hero)} disabled={loading}>{hero?.voltaDia ? 'Reativar agora' : 'Reativar contrato'}</Btn>
             )}
             {actions.primary === 'ativar' && (
               <Btn kind="brand" icon={<Play size={13} />} onClick={() => onActivate(hero)} disabled={loading}>Ativar agora</Btn>
@@ -203,6 +217,17 @@ export function ContractHeroCard({
           </div>
         )}
       </div>
+
+      {/* O trancamento marcado para uma data futura (spec 2026-12-04-trancamento). */}
+      {marcado && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-yellow-500/10 px-7 py-[11px]">
+          <PauseCircle size={14} className="flex-none text-yellow-800 dark:text-yellow-300" aria-hidden="true" />
+          <span className="num min-w-0 flex-1 text-[13px] text-yellow-900 dark:text-yellow-200">{marcado.texto}</span>
+          {!isReadOnly && podeDesmarcar && (
+            <button type="button" onClick={() => onContractAction('desmarcar', hero)} disabled={loading} className={LINK_BTN_DANGER}>Desmarcar</button>
+          )}
+        </div>
+      )}
 
       {missed && (
         <div className="flex items-center gap-2.5 border-t border-border bg-slate-50 px-7 py-[11px] dark:bg-white/[0.03]">

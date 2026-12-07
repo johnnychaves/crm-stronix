@@ -3,7 +3,7 @@
 // ../acesso.js e ./ficha.js, porque a api/ também lê. Spec
 // docs/superpowers/specs/2026-11-26-cadastro-da-equipe-design.md, "Quem é quem
 // na lista".
-import { ROLES, isProfessor, roleOf } from '../acesso.js';
+import { ROLES, daAula, roleOf } from '../acesso.js';
 import { FUNCOES } from './ficha.js';
 
 export const ACESSOS = Object.freeze(['com', 'convite', 'sem']);
@@ -43,7 +43,7 @@ export function montarEquipe({ fichas = [], users = [], professores = [], agora 
   const ps = validos(professores);
   const userPorId = new Map(us.map((u) => [u.id, u]));
   const profPorId = new Map(ps.map((p) => [p.id, p]));
-  const loginDoProfessor = new Map(us.filter((u) => isProfessor(u) && u.professorId).map((u) => [u.professorId, u]));
+  const loginDoProfessor = new Map(us.filter((u) => daAula(u) && u.professorId).map((u) => [u.professorId, u]));
   const usadosU = new Set();
   const usadosP = new Set();
   const out = [];
@@ -54,7 +54,7 @@ export function montarEquipe({ fichas = [], users = [], professores = [], agora 
       || livre(ficha.professorId && loginDoProfessor.get(ficha.professorId))
       || null;
     // Com login de professor, vale o professor do login: a troca passa pelo set-role, no servidor.
-    const profId = (user && isProfessor(user) && user.professorId) || ficha.professorId || null;
+    const profId = (user && daAula(user) && user.professorId) || ficha.professorId || null;
     const achado = (profId && profPorId.get(profId)) || null;
     const professor = achado && !usadosP.has(achado.id) ? achado : null;
     if (user) usadosU.add(user.id);
@@ -63,7 +63,7 @@ export function montarEquipe({ fichas = [], users = [], professores = [], agora 
   }
   for (const user of us) {
     if (usadosU.has(user.id)) continue;
-    const prof = isProfessor(user) && user.professorId && !usadosP.has(user.professorId) ? profPorId.get(user.professorId) : null;
+    const prof = daAula(user) && user.professorId && !usadosP.has(user.professorId) ? profPorId.get(user.professorId) : null;
     if (prof) usadosP.add(prof.id);
     out.push(pessoa({ id: user.id, ficha: null, user, professor: prof || null, agora }));
   }

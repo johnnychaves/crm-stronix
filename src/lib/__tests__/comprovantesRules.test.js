@@ -70,7 +70,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, receberTitulos, desfazerRecebimento } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento, completarCartao, comprovantesParaTrocarDono } = await import('../financeiro/titulosWrites.js');
 const { gerarComprovante } = await import('../financeiro/comprovantesWrites.js');
 const { CHAVES_DO_COMPROVANTE } = await import('../financeiro/comprovante.js');
 
@@ -122,13 +122,14 @@ const comprovantes = () => m.writes.filter((w) => w.path.startsWith('artifacts/a
 beforeEach(() => { m.store.clear(); m.writes.length = 0; m.seq = 0; m.store.set(T('t1'), { ...entrada }); });
 
 describe('regra de stronix_comprovantes', () => {
-  it('o hasOnly e o hasAll são a mesma lista, e são as chaves que o Receber grava', async () => {
+  it('o hasOnly são as chaves que o Receber grava, e o hasAll as mesmas sem a autorização e o NSU', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900), plano: 'Clube+ Flow' });
     const [w] = comprovantes();
     expect(w.op).toBe('set');
     const so = lista('hasOnly');
     expect(new Set(so).size).toBe(so.length);
-    expect([...so].sort()).toEqual([...lista('hasAll')].sort());
+    // A autorização, o NSU e o dono ficam fora do hasAll, para a regra poder ir antes do app.
+    expect([...so].filter((k) => !['autorizacao', 'nsu', 'donoAuthUid'].includes(k)).sort()).toEqual([...lista('hasAll')].sort());
     expect(Object.keys(w.data).sort()).toEqual([...so].sort());
     expect([...so].sort()).toEqual([...CHAVES_DO_COMPROVANTE].sort());
     expect(w.data).toMatchObject({ tenantId: 'acad', status: 'valido', cancelamento: null, criadoEm: 'SERVIDOR' });
@@ -146,7 +147,7 @@ describe('regra de stronix_comprovantes', () => {
     const r = regraDe('create');
     for (const trecho of [
       "hasModule(appId, 'faltosos')",
-      '!isProfessor(appId)',
+      'mexeNoFinanceiro(appId)',
       'request.resource.data.tenantId == appId',
       "request.resource.data.status == 'valido'",
       'request.resource.data.cancelamento == null',
@@ -196,7 +197,7 @@ describe('regra de stronix_comprovantes', () => {
     expect(regraDe('create')).toContain('request.resource.data.acrescimoDispensado.motivo.size() <= 200');
   });
 
-  it('o Desfazer grava só o status e o cancelamento, e só o gestor', async () => {
+  it('o Desfazer grava só o status e o cancelamento, e com a permissão do estorno do título', async () => {
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
     m.writes.length = 0;
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
@@ -212,15 +213,76 @@ describe('regra de stronix_comprovantes', () => {
       'request.resource.data.cancelamento.em == request.time',
       'request.resource.data.cancelamento.motivo.size() <= 200',
     ]) expect(corpo, trecho).toContain(trecho);
-    expect(regraDe('update')).toContain('isAdmin(appId)');
-    expect(regraDe('update')).toContain('comprovanteCancelado()');
+    // A mesma permissão do estorno do título (fin.desfazer), senão o perfil
+    // que ganhou o Desfazer tem a transação inteira recusada pelo comprovante.
+    expect(regraDe('update')).toContain("(pode(appId, ['fin.desfazer']) && comprovanteCancelado())");
+    expect(RULES).toContain("(pode(appId, ['fin.desfazer']) && tituloEstornado())");
+    expect(regraDe('update')).not.toContain('isAdmin(appId)');
+  });
+
+  it('completar a autorização e o NSU grava só as duas chaves no comprovante, iguais às do primeiro título', async () => {
+    const cartao = { valorCentavos: 24900, forma: 'Cartão de débito', vezesCartao: 1, bandeira: 'Visa', data: '2026-09-05', vencimentoRestante: null };
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: cartao });
+    const [criado] = comprovantes();
+    expect(criado.data).toMatchObject({ autorizacao: null, nsu: null });
+    // O mock não aplica caminho com ponto: o título lido continua sem os dois.
+    m.writes.length = 0;
+    await completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, tituloIds: ['t1'], comprovanteId: criado.path.split('/').pop(), autorizacao: 'a1b2', nsu: '998877' });
+    const [w] = comprovantes();
+    expect(w.op).toBe('update');
+    expect(w.data).toEqual({ autorizacao: 'A1B2', nsu: '998877' });
+    const i = bloco.indexOf('function comprovanteCartaoCompletado()');
+    const corpo = bloco.slice(i, bloco.indexOf('\n      }\n', i));
+    expect(Object.keys(w.data).sort()).toEqual(afetadas(corpo));
+    for (const trecho of [
+      "resource.data.status == 'valido'",
+      "resource.data.forma in ['Cartão de crédito', 'Cartão de débito']",
+      "t.recebimento.get('autorizacao', null) == request.resource.data.get('autorizacao', null)",
+      "t.recebimento.get('nsu', null) == request.resource.data.get('nsu', null)",
+    ]) expect(corpo, trecho).toContain(trecho);
+    expect(regraDe('update')).toContain('comprovanteCartaoCompletado()');
   });
 
   it('a leitura pede o módulo e barra o professor, e ninguém apaga', () => {
     const r = regraDe('read');
     expect(r).toContain("hasModule(appId, 'faltosos')");
-    expect(r).toContain('!isProfessor(appId)');
+    expect(r).toContain('mexeNoFinanceiro(appId)');
     expect(bloco).toContain('allow delete: if false;');
+  });
+
+  it('com "Só os dele", a leitura é só do dono, como nas parcelas, e o documento que não existe passa', () => {
+    const r = regraDe('read');
+    expect(r).toContain("(alcanceTudo(appId, 'financeiro') || resource == null || resource.data.get('donoAuthUid', null) == request.auth.uid)");
+    // O dono gravado é o da parcela.
+    expect(bloco).toContain("(!('donoAuthUid' in request.resource.data) || request.resource.data.donoAuthUid == t.get('donoAuthUid', null))");
+  });
+
+  it('com "Só os dele", o Desfazer procura o comprovante só entre os da pessoa e o cancela', async () => {
+    const soDele = { ...appUser, acesso: { permissoes: ['fin.desfazer'], alcance: { financeiro: 'meu' } } };
+    m.store.set(T('t1'), { ...entrada, donoAuthUid: 'u1' });
+    await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    const [criado] = comprovantes();
+    expect(criado.data.donoAuthUid).toBe('u1');
+    m.writes.length = 0;
+    await desfazerRecebimento({ db: {}, lead, appUser: soDele, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(comprovantes().map((w) => [w.path, w.data.status])).toEqual([[criado.path, 'cancelado']]);
+  });
+
+  it('a troca de dono acha os comprovantes do lead que ainda não são do dono novo', async () => {
+    const C = (id) => `artifacts/acad/public/data/stronix_comprovantes/${id}`;
+    m.store.set(C('a'), { leadId: 'l1', donoAuthUid: 'u1' });
+    m.store.set(C('b'), { leadId: 'l1', donoAuthUid: 'u2' });
+    m.store.set(C('c'), { leadId: 'l1' });
+    m.store.set(C('d'), { leadId: 'l9', donoAuthUid: 'u1' });
+    const refs = await comprovantesParaTrocarDono({}, 'l1', 'u2');
+    expect(refs.map((r) => r.id).sort()).toEqual(['a', 'c']);
+  });
+
+  it('a troca de dono do lead leva os comprovantes junto: só o donoAuthUid, para o dono de hoje do lead', () => {
+    const r = regraDe('update');
+    expect(r).toContain("request.resource.data.diff(resource.data).affectedKeys().hasOnly(['donoAuthUid'])");
+    expect(r).toContain(".data.get('consultantAuthUid', null)");
+    expect(r).toContain("podePadrao(appId, ['lead.responsavel', 'cfg.manutencao'])");
   });
 
   it('o comprovante gravado não leva o CPF nem o telefone de ninguém', async () => {

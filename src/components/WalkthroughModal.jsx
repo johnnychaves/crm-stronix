@@ -7,7 +7,7 @@ import { cn } from '../lib/utils.js';
 import {
   WALKTHROUGH_STEPS, walkthroughSeen, markWalkthroughSeen,
 } from '../lib/walkthrough.js';
-import { isProfessor } from '../lib/acesso.js';
+import { soDaAula } from '../lib/acesso.js';
 import {
   GraduationCap, ArrowRight, ArrowLeft, Check, HeartPulse, AlertTriangle, Sparkles,
 } from 'lucide-react';
@@ -137,7 +137,7 @@ function WalkthroughModal({ appUser }) {
   // O tutorial é a jornada de venda (Kanban, matrícula, renovação). O
   // professor não abre essas telas, então não recebe o pop-up.
   const autoShow = useMemo(() => {
-    if (!appUser?.id || appUser.superAdminOnly || isProfessor(appUser)) return false;
+    if (!appUser?.id || appUser.superAdminOnly || soDaAula(appUser)) return false;
     return !walkthroughSeen(appUser);
   }, [appUser]);
 

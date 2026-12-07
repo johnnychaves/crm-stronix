@@ -1,6 +1,6 @@
 // Componentes pequenos que a aba Contratos divide entre o card, a faixa do
 // próximo e a tabela do Histórico.
-import { GraduationCap, LogIn, RefreshCw, TrendingUp } from 'lucide-react';
+import { ArrowRightLeft, GraduationCap, LogIn, RefreshCw, TrendingUp } from 'lucide-react';
 import { CONTRACT_STATUS, CONTRACT_STATUS_LABEL } from '../../../lib/contracts.js';
 import { CONTRACT_ORIGIN, HISTORY_STATUS_LABEL } from '../../../lib/contractHistory.js';
 import { adicionalTexto } from '../../../lib/adicionais.js';
@@ -31,6 +31,7 @@ export function OriginIcon({ kind, size = 14 }) {
   if (kind === CONTRACT_ORIGIN.RETORNO) return <LogIn size={size} aria-hidden="true" />;
   if (kind === CONTRACT_ORIGIN.UPGRADE) return <TrendingUp size={size} aria-hidden="true" />;
   if (kind === CONTRACT_ORIGIN.RENOVACAO) return <RefreshCw size={size} aria-hidden="true" />;
+  if (kind === CONTRACT_ORIGIN.TRANSFERENCIA) return <ArrowRightLeft size={size} aria-hidden="true" />;
   return <GraduationCap size={size} aria-hidden="true" />;
 }
 

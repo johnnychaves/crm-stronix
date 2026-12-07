@@ -30,13 +30,36 @@ export function roleOf(user) {
 }
 
 export const isGestor = (user) => roleOf(user) === ROLES.GESTOR;
+// O papel professor do cadastro. Decide só o que ainda é do papel: as vagas e
+// a cobrança e o campo Papel do Editar acesso. As telas perguntam ao
+// soDaAula, e quem atende leads ao isSeller (perfis livres, PR 1).
 export const isProfessor = (user) => roleOf(user) === ROLES.PROFESSOR;
 
-// Quem vende: gestor e consultor. Decide quem aparece na escolha de consultor
-// responsável, nos rankings e nos painéis por pessoa. O
-// professor não é dono de lead, não conta em venda e não ocupa vaga de
-// consultor.
-export const isSeller = (user) => !!user && !isProfessor(user);
+// Atende leads (perfis livres, plano
+// docs/superpowers/plans/2026-12-07-perfis-livres-01-decisoes-pelo-perfil.md):
+// o gestor sempre; com a cópia do perfil, o `acesso.atende`; sem o campo (a
+// cópia gravada antes dele) ou sem cópia, quem não tem o papel professor. A
+// regra `atende` do firestore.rules faz a mesma conta.
+export function atendeLeads(user) {
+  if (!user) return false;
+  if (isGestor(user)) return true;
+  const marca = user.acesso?.atende;
+  if (typeof marca === 'boolean') return marca;
+  return !isProfessor(user);
+}
+
+// Quem vende é quem atende leads. Decide quem aparece na escolha de consultor
+// responsável, nos rankings e nos painéis por pessoa. Quem não atende não é
+// dono de lead e não conta em venda.
+export const isSeller = (user) => atendeLeads(user);
+
+// Dá aula: a pessoa ligada a um professor do cadastro, ou o papel professor
+// ainda sem a ligação.
+export const daAula = (user) => !!user && (Boolean(user.professorId) || isProfessor(user));
+
+// Só dá aula: dá aula e não atende leads. É a experiência do professor (Meta
+// dos faltosos, Minha carreira de professor, Início da turma).
+export const soDaAula = (user) => daAula(user) && !atendeLeads(user);
 
 // Quem participa da Meta Diária pelo papel: só o consultor. O gestor fica fora
 // da régua (acompanha a equipe pela Visão geral) e o professor não vende. Decide quem
@@ -73,13 +96,21 @@ export const ACTIONS = Object.freeze({
   CADASTRO_EDITAR: 'cadastro.editar',
   INDICACAO_CADASTRAR: 'indicacao.cadastrar',
   CLIENTES_EXPORTAR: 'clientes.exportar',
+  // Ver o Registro geral da ficha (quem mudou o quê, com o antes e o depois).
+  FICHA_REGISTRO: 'ficha.registro',
   // Vender e renovar. O nome antigo ficou, porque já era o da venda.
   CONTRATO_EDITAR: 'contrato.editar',
   CONTRATO_CORRIGIR: 'contrato.corrigir',
   CONTRATO_TRANCAR: 'contrato.trancar',
   CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+  // Desfazer o trancamento lançado por engano: como se não tivesse trancado.
+  CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
   CONTRATO_CANCELAR: 'contrato.cancelar',
   CONTRATO_RESPONSAVEL: 'contrato.responsavel',
+  // Passar os dias do contrato a outra pessoa e dar dias de bônus (Registro
+  // geral, fase 2, transferencia.js).
+  CONTRATO_TRANSFERIR: 'contrato.transferir',
+  CONTRATO_DAR_DIAS: 'contrato.darDias',
   FREEPASS_LANCAR: 'freepass.lancar',
   FREEPASS_REPETIR: 'freepass.repetir',
   FIN_RECEBER: 'fin.receber',
@@ -120,8 +151,8 @@ const area = (id, nome, telas, acoes, alcance = false) => Object.freeze({
 export const AREAS = Object.freeze([
   area('visao', 'Visão geral', [A.TELA_OPERACIONAL, A.TELA_CRM, A.TELA_GERENCIAL], [], true),
   area('leads', 'Pipeline e leads', [A.TELA_LEADS], [A.LEAD_CRIAR, A.FICHA_MUDAR_FASE, A.LEAD_PERDA, A.LEAD_RESPONSAVEL, A.LEAD_EXCLUIR], true),
-  area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR], true),
-  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
+  area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR, A.FICHA_REGISTRO], true),
+  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
   area('financeiro', 'Financeiro', [A.TELA_FINANCEIRO], [A.FIN_RECEBER, A.FIN_VENCIMENTO, A.FIN_RENEGOCIAR, A.FIN_COBRANCA, A.FIN_CANCELAR, A.FIN_DESFAZER], true),
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
@@ -136,7 +167,8 @@ const AREAS_COM_ALCANCE = Object.freeze(AREAS.filter((a) => a.alcance).map((a) =
 // O que era só do gestor até 01/12/2026 (isGestor espalhado pelo app). O
 // consultor de fábrica tem todo o resto, que é o que ele podia.
 const SO_DO_GESTOR = Object.freeze([
-  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
   A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA,
@@ -227,9 +259,13 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
 // (canAccess e a decisão de rota, em routes.js).
 export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'agenda', 'ficha', 'professorPerfil']);
 
-// Gestor e consultor passam aqui em toda tela: as travas de gestor e de
-// super-admin da tabela SCREENS continuam valendo no canAccess, como hoje.
-export function canOpenScreen(user, screenId) {
-  if (!isProfessor(user)) return true;
-  return PROFESSOR_SCREENS.includes(screenId);
+// Quem atende leads passa aqui em toda tela: as travas de gestor, de
+// super-admin e de permissão da tabela SCREENS continuam valendo no canAccess.
+// Quem não atende abre as telas do professor e as que têm permissão própria
+// (`def` é a entrada da tela em SCREENS: `perm` ou `cfg`), que o canAccess
+// confere em seguida.
+export function canOpenScreen(user, screenId, def = null) {
+  if (!user || atendeLeads(user)) return true;
+  if (PROFESSOR_SCREENS.includes(screenId)) return true;
+  return Boolean(def?.perm || def?.cfg);
 }

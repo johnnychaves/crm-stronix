@@ -198,6 +198,13 @@ export const DESCONTO_SO_GESTOR = 'Só o gestor dá desconto na renegociação.'
 // fábrica): o total novo não pode ficar abaixo do que é cancelado. O padrão é
 // true para a tela que ainda não passa a permissão; a gravação (renegociar)
 // sempre passa.
+// A parcela da venda, a cobrança lançada à mão e a importada da Next Fit contam
+// diferente na comissão por recebimento (as duas últimas ficam fora). As novas
+// parcelas levam uma origem só, então a renegociação junta só parcelas da mesma.
+export const ORIGENS_MISTURADAS = 'Renegocie em separado as parcelas da venda, as cobranças lançadas à mão e as trazidas da Next Fit: elas contam diferente na comissão.';
+export const origemDaParcela = (t) => (t?.origem === 'nextfit' || t?.origem === 'cobranca' ? t.origem : 'venda');
+export const origensMisturadas = (titulos) => new Set((titulos || []).map(origemDaParcela)).size > 1;
+
 export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVencimento, motivo, hoje, podeDesconto = true }) {
   const lista = titulos || [];
   if (!lista.length) return 'Marque ao menos uma parcela.';
@@ -205,6 +212,7 @@ export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVe
   if (lista.some((t) => t.status !== STATUS_TITULO.ABERTO)) return 'Só parcelas em aberto entram na renegociação.';
   const contratoId = lista[0].contratoId;
   if (!contratoId || lista.some((t) => t.contratoId !== contratoId)) return 'As parcelas precisam ser do mesmo contrato.';
+  if (origensMisturadas(lista)) return ORIGENS_MISTURADAS;
   if (lista.length > RENEGOCIACAO_MAX) return `Marque no máximo ${RENEGOCIACAO_MAX} parcelas.`;
   if (!Number.isInteger(totalCentavos) || totalCentavos <= 0) return 'Informe o novo total.';
   if (!(Number.isInteger(vezes) && vezes >= 1 && vezes <= RENEGOCIACAO_MAX)) return `Escolha de 1 a ${RENEGOCIACAO_MAX} parcelas.`;

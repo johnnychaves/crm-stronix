@@ -24,6 +24,7 @@ import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
 import { CatracaSection } from './CatracaSection.jsx';
 import { CoachSection } from './CoachSection.jsx';
+import { TvSection } from './TvSection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { PerfisSection } from './perfis/PerfisSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
@@ -264,6 +265,9 @@ function SettingsView({
         )}
         {secao === 'coach' && (
           <CoachSection db={db} appUser={appUser} listenersActive={listenersActive !== false} />
+        )}
+        {secao === 'tv' && (
+          <TvSection db={db} appUser={appUser} listenersActive={listenersActive !== false} />
         )}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">

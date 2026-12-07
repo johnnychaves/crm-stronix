@@ -84,7 +84,7 @@ describe('stronix_agenda_fixos: quem grava e o formato', () => {
   it('consultor sem cópia grava (podePadrao); com cópia sem agenda.fixo não; professor não', () => {
     expect(r).toContain("podePadrao(appId, ['agenda.fixo'])");
     expect(r).not.toMatch(/\bpode\(appId/);
-    expect(r).toContain('!isProfessor(appId)');
+    expect(r).toContain('!professorDeFabrica(appId)');
   });
 
   it('alunos até 50 e alunoIds do mesmo tamanho', () => {

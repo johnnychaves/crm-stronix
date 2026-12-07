@@ -43,6 +43,9 @@ const REVISADOS = {
   'src/lib/slotPatch.js': 'o lead aponta para um registro de aula ou visita (appointmentProfessorId, pelo buildSchedulePatch)',
   'src/components/profile/ScheduleWizard.jsx': 'escolha do professor da aula',
   'src/views/LeadProfileView.jsx': 'registro da aula do assistente',
+  'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
+  'api/_coachProfessor.js': 'pedido de troca de professor do STRONIX Coach, não grava o lead',
+  'api/_coachDados.js': 'troca de professor pedida pelo STRONIX Coach (pelo professorChangePatch)',
   'src/views/MetaDiariaRoute.jsx': 'Meta do professor, só lê os faltosos dele (professorId na consulta, nunca grava no lead)',
   'src/views/DailyGoalView.jsx': 'registro da aula do Remarcar',
   'api/_zapSchedule.js': 'registro da aula do agendamento pelo Stronizap',
@@ -57,7 +60,7 @@ const REVISADOS = {
   // Grade de horários da agenda (stronix_grades), não o lead.
   'src/lib/agenda/grades.js': 'professor da grade de horários, não o professor do lead',
   'src/lib/agenda/gradesWrites.js': 'professor da grade de horários, não o professor do lead',
-  'src/lib/agenda/agendaWrites.js': 'professor da aula gravada da Agenda, não o professor do lead',
+  'src/lib/agenda/reservas.js': 'professor da aula gravada da Agenda (montarLido), não o professor do lead',
   'src/lib/agenda/semana.js':'professor da aula da Agenda (grade ou aula gravada), não o professor do lead',
   'src/views/agenda/GradeGaveta.jsx': 'rascunho da grade de horários, não o professor do lead',
   // Cadastro da equipe (stronix_users), não o lead.

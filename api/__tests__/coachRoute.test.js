@@ -60,7 +60,7 @@ function semearAluno() {
   ctx.banco.semear(A('stronix_contratos', 'c1'), { planId: 'pl1', value: 1200 });
   ctx.banco.semear(A('stronix_planos', 'pl1'), { name: 'Clube+ Start', modalityIds: ['m1'] });
   ctx.banco.semear(A('stronix_modalities', 'm1'), { name: 'Musculação' });
-  ctx.banco.semear(A('stronix_professores', 'p1'), { name: 'Heloísa', ativo: true });
+  ctx.banco.semear(A('stronix_professores', 'p1'), { nome: 'Heloísa', ativo: true });
   ctx.banco.semear(A('stronix_users', 'u1'), { professorId: 'p1', email: 'Helo@Academia.com', role: 'professor' });
 }
 

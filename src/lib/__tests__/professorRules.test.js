@@ -338,9 +338,9 @@ describe('as travas do professor continuam no firestore.rules', () => {
 
   it('lead: o professor não cria, não exclui e altera só os campos da lista, com o desfecho vazio', () => {
     const leads = blocoDe('stronix_leads');
-    expect(regraDe(leads, 'create')).toContain('!isProfessor(appId)');
-    expect(regraDe(leads, 'delete')).toContain('!isProfessor(appId)');
-    expect(regraDe(leads, 'update')).toContain('(!isProfessor(appId) || professorLeadUpdateOk(appId))');
+    expect(regraDe(leads, 'create')).toContain('!professorDeFabrica(appId)');
+    expect(regraDe(leads, 'delete')).toContain('!professorDeFabrica(appId)');
+    expect(regraDe(leads, 'update')).toContain('(escreveNoLead(appId) || professorLeadUpdateOk(appId))');
     const ok = funcaoDaRegra('professorLeadUpdateOk(appId)');
     expect(ok).toMatch(/let changed = request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\);/);
     expect(ok).toContain('changed.hasOnly(professorLeadFields())');
@@ -386,15 +386,15 @@ describe('as travas do professor continuam no firestore.rules', () => {
 
   it('contrato: o professor não cria nem altera', () => {
     const contratos = blocoDe('stronix_contratos');
-    expect(regraDe(contratos, 'create')).toContain('!isProfessor(appId)');
-    expect(regraDe(contratos, 'update')).toContain('!isProfessor(appId)');
+    expect(regraDe(contratos, 'create')).toContain('!professorDeFabrica(appId)');
+    expect(regraDe(contratos, 'update')).toContain('!professorDeFabrica(appId)');
   });
 
   it('interação: o professor cria só os tipos da lista, no próprio nome, e não edita nem apaga', () => {
     const interacoes = blocoDe('stronix_interactions');
-    expect(regraDe(interacoes, 'create')).toContain('(!isProfessor(appId) || professorInteractionOk(appId))');
-    expect(regraDe(interacoes, 'update')).toContain('!isProfessor(appId)');
-    expect(regraDe(interacoes, 'delete')).toContain('!isProfessor(appId)');
+    expect(regraDe(interacoes, 'create')).toContain('(escreveNoLead(appId) || professorInteractionOk(appId))');
+    expect(regraDe(interacoes, 'update')).toContain('escreveNoLead(appId)');
+    expect(regraDe(interacoes, 'delete')).toContain('escreveNoLead(appId)');
     const ok = funcaoDaRegra('professorInteractionOk(appId)');
     expect(ok).toContain("request.resource.data.get('type', null) in professorInteractionTypes()");
     expect(ok).toContain("request.resource.data.get('actorAuthUid', null) == request.auth.uid");
@@ -457,8 +457,8 @@ describe('as travas do professor continuam no firestore.rules', () => {
   // um consultor com números inventados, e o dia de verdade nunca seria gravado.
   it('dia batido da Meta: o professor não cria nem altera', () => {
     const historico = blocoDe('stronix_daily_goal_history');
-    expect(termosDoE(regraDe(historico, 'create'))).toContain('!isProfessor(appId)');
-    expect(termosDoE(regraDe(historico, 'update'))).toContain('!isProfessor(appId)');
+    expect(termosDoE(regraDe(historico, 'create'))).toContain('atende(appId)');
+    expect(termosDoE(regraDe(historico, 'update'))).toContain('atende(appId)');
     expect(regraDe(historico, 'delete').trim()).toBe('if false;');
   });
 

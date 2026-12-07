@@ -9,11 +9,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
-import { ACTIONS, can } from '../lib/acesso.js';
+import { ACTIONS, can, donoFiltro } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
-import { cpfFinal } from '../lib/financeiro/recebimento.js';
+import { CODIGO_CARTAO_MAX, codigoCartao, cpfFinal, ehCartao, limparCodigoCartao } from '../lib/financeiro/recebimento.js';
 import { restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
-import { desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
+import { completarCartao, desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
 import { buscarComprovanteDoTitulo, gerarComprovante } from '../lib/financeiro/comprovantesWrites.js';
 import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
 import { BOTAO_CONTORNO } from '../views/financeiro/estilos.js';
@@ -36,6 +36,22 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const toast = useToast();
   const gestor = can(appUser, ACTIONS.FIN_DESFAZER); // quem desfaz o recebimento
   const r = titulo?.recebimento || {};
+  // Autorização e NSU do cartão: quem recebe completa o que falta; o gestor
+  // também corrige o que já tem (completarCartao).
+  const noCartao = ehCartao(r.forma);
+  const faltaCodigo = !r.autorizacao || !r.nsu;
+  const mexeNoCartao = noCartao && (gestor || (faltaCodigo && can(appUser, ACTIONS.FIN_RECEBER)));
+  const [completando, setCompletando] = useState(false);
+  const [aut, setAut] = useState(r.autorizacao || '');
+  const [nsu, setNsu] = useState(r.nsu || '');
+  const autId = useId();
+  const nsuId = useId();
+  const cartaoRef = useRef(null);
+  const voltouDoCartao = useRef(false);
+  useEffect(() => {
+    if (!completando && voltouDoCartao.current) { voltouDoCartao.current = false; cartaoRef.current?.focus(); }
+  }, [completando]);
+  const semMudanca = codigoCartao(aut) === (r.autorizacao || null) && codigoCartao(nsu) === (r.nsu || null);
   const acrescimo = (Number(r.multaCentavos) || 0) + (Number(r.jurosCentavos) || 0);
   const dispensa = r.acrescimoDispensado || null;
   const restante = restanteDe(titulo, titulos);
@@ -57,17 +73,18 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     }
   }, [comp.doc]);
   const tituloId = titulo?.id;
+  const donoDoFinanceiro = donoFiltro(appUser, 'financeiro');
   // Uma leitura por abertura (array-contains no campo tituloIds).
   useEffect(() => {
     let vivo = true;
-    buscarComprovanteDoTitulo({ db, tituloId })
+    buscarComprovanteDoTitulo({ db, tituloId, dono: donoDoFinanceiro })
       .then((doc) => { if (vivo) setComp({ carregando: false, doc, erro: false }); })
       .catch((e) => {
         console.error('Erro ao buscar o comprovante:', e);
         if (vivo) setComp({ carregando: false, doc: null, erro: true });
       });
     return () => { vivo = false; };
-  }, [db, tituloId]);
+  }, [db, tituloId, donoDoFinanceiro]);
 
   const gerar = async () => {
     if (gerando) return;
@@ -96,7 +113,33 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const contexto = [contrato?.planName, `${tituloLegivel(titulo?.rotulo)}, vence ${ddmmaaaa(titulo?.vencimento)}`].filter(Boolean).join(' · ');
   const hint = erro
     || (gestor && restantePago ? 'Desfaça antes o recebimento do restante.' : '')
-    || (desfazendo && !motivo.trim() ? 'Escreva o motivo.' : '');
+    || (desfazendo && !motivo.trim() ? 'Escreva o motivo.' : '')
+    || (completando && comp.erro ? 'Não deu para ler o comprovante. Feche e abra de novo para salvar.' : '')
+    || (completando && semMudanca ? 'Preencha a autorização ou o NSU.' : '');
+
+  const salvarCartao = async () => {
+    // Sem o comprovante lido, salvar deixaria o comprovante sem os códigos.
+    if (enviando.current || busy || semMudanca || comp.erro) return;
+    enviando.current = true;
+    setBusy(true);
+    setErro('');
+    try {
+      await completarCartao({
+        db, lead, appUser, titulo,
+        tituloIds: comp.doc?.tituloIds ?? null,
+        comprovanteId: comp.doc?.id ?? null,
+        autorizacao: aut,
+        nsu,
+      });
+      toast.success('Autorização e NSU salvos.');
+      onDone?.();
+    } catch (e) {
+      if (!e?.code) console.error('Erro ao salvar a autorização e o NSU:', e);
+      setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
+      enviando.current = false;
+      setBusy(false);
+    }
+  };
 
   const confirmar = async () => {
     if (enviando.current || busy || restantePago || !motivo.trim()) return;
@@ -117,13 +160,18 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
 
   return (
     <PopupShell
-      title={desfazendo ? 'Desfazer recebimento' : 'Recebimento'}
+      title={desfazendo ? 'Desfazer recebimento' : completando ? 'Autorização e NSU' : 'Recebimento'}
       lead={lead}
       context={contexto}
       busy={busy}
       onClose={onClose}
       hint={hint}
-      actions={desfazendo ? (
+      actions={completando ? (
+        <>
+          <PopupButton kind="ghost" onClick={() => { voltouDoCartao.current = true; setCompletando(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
+          <PopupButton onClick={salvarCartao} disabled={busy || semMudanca || comp.erro}>{busy ? 'Salvando...' : 'Salvar'}</PopupButton>
+        </>
+      ) : desfazendo ? (
         <>
           <PopupButton kind="ghost" onClick={() => { voltou.current = true; setDesfazendo(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
           <PopupButton kind="danger" onClick={confirmar} disabled={busy || restantePago || !motivo.trim()}>
@@ -153,8 +201,17 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
         <Linha rotulo="Forma">{[r.forma, r.vezesCartao > 1 ? `em ${r.vezesCartao}x` : null].filter(Boolean).join(' ') || 'Não informada'}</Linha>
         <Linha rotulo="Data do recebimento">{ddmmaaaa(r.data) || 'Não informada'}</Linha>
         {r.bandeira && <Linha rotulo="Bandeira">{r.bandeira}</Linha>}
-        {r.autorizacao && <Linha rotulo="Autorização">{r.autorizacao}</Linha>}
-        {r.nsu && <Linha rotulo="NSU">{r.nsu}</Linha>}
+        {noCartao ? (
+          <>
+            <Linha rotulo="Autorização">{r.autorizacao || <span className="font-normal text-amber-700 dark:text-amber-300">Não informada</span>}</Linha>
+            <Linha rotulo="NSU">{r.nsu || <span className="font-normal text-amber-700 dark:text-amber-300">Não informado</span>}</Linha>
+          </>
+        ) : (
+          <>
+            {r.autorizacao && <Linha rotulo="Autorização">{r.autorizacao}</Linha>}
+            {r.nsu && <Linha rotulo="NSU">{r.nsu}</Linha>}
+          </>
+        )}
         {r.detalhe && <Linha rotulo="Detalhe">{r.detalhe}</Linha>}
         {r.titularNome && (
           <Linha rotulo="Cartão de">{[r.titularNome, cpfFinal(r.titularCpf) && `CPF ${cpfFinal(r.titularCpf)}`].filter(Boolean).join(', ')}</Linha>
@@ -166,7 +223,66 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
         )}
       </dl>
 
-      {!desfazendo && (
+      {mexeNoCartao && !desfazendo && !completando && (
+        <div className="mt-2 flex justify-end">
+          <button
+            ref={cartaoRef}
+            type="button"
+            onClick={() => { if (!comp.carregando) { setErro(''); setCompletando(true); } }}
+            aria-disabled={comp.carregando || undefined}
+            className={cn(BOTAO_CONTORNO, 'h-11')}
+          >
+            {faltaCodigo ? 'Completar autorização e NSU' : 'Corrigir autorização e NSU'}
+          </button>
+        </div>
+      )}
+
+      {completando && (
+        <div data-slot="completar-cartao" className="mt-3 grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
+          <div>
+            <PopupLabel htmlFor={autId}>Código de autorização</PopupLabel>
+            <input
+              id={autId}
+              autoFocus={!r.autorizacao || gestor}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={CODIGO_CARTAO_MAX}
+              readOnly={!gestor && Boolean(r.autorizacao)}
+              value={aut}
+              onChange={(e) => { setErro(''); setAut(limparCodigoCartao(e.target.value)); }}
+              className={cn(POPUP_FIELD, 'num w-full uppercase read-only:text-muted-foreground')}
+            />
+          </div>
+          <div>
+            <PopupLabel htmlFor={nsuId}>NSU</PopupLabel>
+            <input
+              id={nsuId}
+              autoFocus={!gestor && Boolean(r.autorizacao)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={CODIGO_CARTAO_MAX}
+              readOnly={!gestor && Boolean(r.nsu)}
+              value={nsu}
+              onChange={(e) => { setErro(''); setNsu(limparCodigoCartao(e.target.value)); }}
+              className={cn(POPUP_FIELD, 'num w-full uppercase read-only:text-muted-foreground')}
+            />
+          </div>
+          {(comp.doc || !gestor) && (
+            <div className="sm:col-span-2">
+              <PopupNote>
+                {[
+                  comp.doc ? ((comp.doc.tituloIds?.length ?? 1) > 1 ? 'Vale para todas as parcelas deste recebimento e para o comprovante.' : 'Vale também para o comprovante.') : null,
+                  !gestor ? 'O que já foi preenchido só o gestor corrige.' : null,
+                ].filter(Boolean).join(' ')}
+              </PopupNote>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!desfazendo && !completando && (
         <div data-slot="ver-comprovante" className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {/* A região viva existe desde a montagem, para o leitor de tela ler o código que o Gerar trouxe.
               É aria-live e não role="status": no PopupShell, o primeiro role="status" é o aviso do rodapé. */}

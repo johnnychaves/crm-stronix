@@ -17,13 +17,14 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   trocarVencimento: vi.fn(async () => {}),
   renegociar: vi.fn(async () => ({})),
   lancarCobranca: vi.fn(async () => ({})),
+  completarCartao: vi.fn(async () => ({ mudou: true })),
 }));
 vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
 // O relógio da aba (useMinuteClock) só vale sem o `agora` dos outros testes.
 const relogio = vi.hoisted(() => ({ agora: new Date(Date.UTC(2031, 2, 10, 15, 0)) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => relogio.agora }));
 vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({ ReferrerPicker: () => null }));
-const { desfazerRecebimento, cancelarTitulo } = await import('../financeiro/titulosWrites.js');
+const { desfazerRecebimento, cancelarTitulo, completarCartao } = await import('../financeiro/titulosWrites.js');
 const { FinanceiroTab } = await import('../../components/profile/financeiro/FinanceiroTab.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -108,6 +109,63 @@ describe('ações da aba Financeiro', () => {
     await clicar(botao('Ver recebimento da parcela Entrada'));
     const t = dialogo().textContent;
     for (const r of ['Bandeira', 'Autorização', 'NSU', 'Detalhe', 'Cartão de', 'Observação']) expect(t).not.toContain(r);
+  });
+
+  it('no cartão sem autorização e NSU, avisa e deixa o consultor completar, para todas as parcelas do comprovante', async () => {
+    const { buscarComprovanteDoTitulo } = await import('../financeiro/comprovantesWrites.js');
+    buscarComprovanteDoTitulo.mockResolvedValueOnce({ id: 'cp1', codigo: 'REC-20260905-ABCD', tenantId: 'acad', tituloIds: ['t1', 't7'] });
+    const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de débito', vezesCartao: 1, bandeira: 'Elo', autorizacao: null, nsu: null } };
+    await montar({ ...consultor, authUid: 'u1' }, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    await esperar();
+    const t = dialogo().textContent;
+    expect(t).toContain('AutorizaçãoNão informada');
+    expect(t).toContain('NSUNão informado');
+    await clicar(botao('Completar autorização e NSU', dialogo()));
+    expect(dialogo().textContent).toContain('Vale para todas as parcelas deste recebimento e para o comprovante.');
+    const campo = (rotulo) => {
+      const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim() === rotulo);
+      return document.getElementById(l.htmlFor);
+    };
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    for (const [rotulo, v] of [['Código de autorização', 'ab-12'], ['NSU', '7721 045']]) {
+      const el = campo(rotulo);
+      await act(async () => { setInput.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    }
+    expect(campo('Código de autorização').value).toBe('AB12');
+    expect(campo('NSU').value).toBe('7721045');
+    await clicar(botao('Salvar', dialogo()));
+    expect(completarCartao).toHaveBeenCalledWith(expect.objectContaining({ tituloIds: ['t1', 't7'], comprovanteId: 'cp1', autorizacao: 'AB12', nsu: '7721045' }));
+  });
+
+  it('sem conseguir ler o comprovante, o Salvar da autorização e do NSU fica travado e diz por quê', async () => {
+    const { buscarComprovanteDoTitulo } = await import('../financeiro/comprovantesWrites.js');
+    buscarComprovanteDoTitulo.mockRejectedValueOnce(new Error('unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: null, nsu: null } };
+    await montar({ ...consultor, authUid: 'u1' }, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    await esperar();
+    await clicar(botao('Completar autorização e NSU', dialogo()));
+    const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim() === 'NSU');
+    const el = document.getElementById(l.htmlFor);
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setInput.call(el, '123'); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(dialogo().textContent).toContain('Não deu para ler o comprovante. Feche e abra de novo para salvar.');
+    await clicar(botao('Salvar', dialogo()));
+    expect(completarCartao).not.toHaveBeenCalled();
+  });
+
+  it('com os dois preenchidos, só o gestor tem o Corrigir', async () => {
+    const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', bandeira: 'Visa', autorizacao: '123456', nsu: '987654' } };
+    await montar(consultor, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    expect(botao('Corrigir autorização e NSU', dialogo())).toBeNull();
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar(gestor, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    expect(botao('Corrigir autorização e NSU', dialogo())).not.toBeNull();
   });
 
   it('o gestor desfaz o recebimento com o motivo, e o restante em aberto é cancelado junto', async () => {

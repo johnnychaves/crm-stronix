@@ -7,12 +7,20 @@
 // recusaria com aviso. Hoje só o professor perde itens: ele fica com Meta
 // diária e Clientes (spec
 // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md). O Suporte
-// não é tela, é o chamado com a equipe do Stronilead, e segue a lista de
-// é de quem vende (isSeller). Configurações e Organizações continuam no
-// bloco Administração do App, com as travas de gestor e de super-admin.
+// não é tela, é o chamado com a equipe do Stronilead (suporteOn). Configurações
+// e Organizações continuam no bloco Administração do App, com as travas de
+// gestor e de super-admin.
 import { canAccess } from './routes.js';
-import { isMetaParticipant, isProfessor, isSeller } from './acesso.js';
+import { isMetaParticipant, isSeller, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
+
+// O Suporte é de quem vende (isSeller) e não existe no Stronix 2.0: com o
+// módulo, o item sai do menu e os chamados não são assinados (pedido do
+// Johnny, 04/12/2026). A Central de Suporte e os chamados continuam no código
+// e no banco; para trazer de volta, tire a trava do módulo daqui.
+export function suporteOn(appUser) {
+  return isSeller(appUser) && !hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+}
 
 export function sidebarNav(appUser) {
   const tela = (id) => canAccess(id, appUser);
@@ -33,12 +41,12 @@ export function sidebarNav(appUser) {
     ocupacao: tela('ocupacao'),
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
-    suporte: isSeller(appUser),
+    suporte: suporteOn(appUser),
     // Carreira (lista e pesquisas) é do gestor com o módulo. O Minha carreira
     // é o perfil de quem está logado: o do professor, com o cadastro de
     // professor ligado (appUser.professorId), e o do consultor.
     professores: tela('professores'),
-    meuPerfil: (isProfessor(appUser) && Boolean(appUser?.professorId) && tela('professorPerfil'))
+    meuPerfil: (soDaAula(appUser) && Boolean(appUser?.professorId) && tela('professorPerfil'))
       || (isMetaParticipant(appUser) && tela('consultorPerfil')),
   });
 }
@@ -49,5 +57,5 @@ export function sidebarNav(appUser) {
 // interações (no registro da aula, não: ver stronix_aulas). A lista vem
 // do appUser.tenantModules, lida no login; sem ela, vale desligado.
 export function professorAccessOff(appUser) {
-  return isProfessor(appUser) && !hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  return soDaAula(appUser) && !hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
 }

@@ -13,7 +13,7 @@ export function leadIdsForSales(contracts, { monthKeys, known = new Set() }) {
   const to = monthRange(sorted[sorted.length - 1]).end.getTime();
   const ids = new Set();
   (contracts || []).forEach((c) => {
-    if (c.imported || !c.leadId || known.has(c.leadId)) return;
+    if (c.imported || c.transferidoEntrada || !c.leadId || known.has(c.leadId)) return;
     const t = saleMoment(c);
     if (t && t.getTime() >= from && t.getTime() < to) ids.add(c.leadId);
   });

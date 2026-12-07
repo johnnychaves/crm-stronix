@@ -13,13 +13,13 @@ describe('regra de stronix_freepass', () => {
   it('existe', () => { expect(bloco).not.toBe(''); });
   it('lê quem é da academia, o professor não cria e ninguém apaga', () => {
     expect(bloco).toMatch(/allow read: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\);/);
-    expect(bloco).toMatch(/allow create: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\)\s*&& podePadrao\(appId, \['freepass\.lancar'\]\)\s*&& !isProfessor\(appId\);/);
+    expect(bloco).toMatch(/allow create: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\)\s*&& podePadrao\(appId, \['freepass\.lancar'\]\)\s*&& !professorDeFabrica\(appId\);/);
     expect(bloco).toMatch(/allow delete: if false;/);
   });
   // O Agendar de aula dentro de um freepass grava no freepass só a recontagem
   // (freepassAulasPatch: aulas e endsAt). É só isso que o professor altera.
   it('o professor atualiza só aulas e endsAt, com o módulo ligado', () => {
-    expect(bloco).toMatch(/allow update: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\)\s*&& \(!isProfessor\(appId\) \|\| request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\['aulas', 'endsAt'\]\)\)/);
+    expect(bloco).toMatch(/allow update: if inTenant\(appId\) && tenantActive\(appId\) && hasModule\(appId, 'faltosos'\)\s*&& \(escreveNoLead\(appId\) \|\| request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\['aulas', 'endsAt'\]\)\)/);
     expect(bloco.match(/allow [\w, ]*\b(create|update|delete|write)\b/g)).toEqual(['allow create', 'allow update', 'allow delete']);
   });
   it('a recontagem do freepass só traz aulas e endsAt', () => {

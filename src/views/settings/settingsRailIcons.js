@@ -1,7 +1,7 @@
 import {
   ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, DoorOpen, Dumbbell,
   FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, KeyRound, Library, ListChecks, Megaphone,
-  PlugZap, Tag, Target, TrendingUp, Trophy, Users, Wallet, Wrench, XCircle,
+  PlugZap, Tag, Target, TrendingUp, Trophy, Tv, Users, Wallet, Wrench, XCircle,
 } from 'lucide-react';
 
 // O ícone de cada destino do trilho das Configurações, pelo id do item, e o de
@@ -34,6 +34,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   zap: PlugZap,
   catraca: DoorOpen,
   coach: Dumbbell,
+  tv: Tv,
   transfer: ArrowRightLeft,
   'referral-owners': Handshake,
   import: FileSpreadsheet,

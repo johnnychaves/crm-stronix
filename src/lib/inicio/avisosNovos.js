@@ -15,7 +15,7 @@
 //     gestor vê os de todos; o consultor, os da carteira dele (o consultor do
 //     contrato vigente mais recente); o professor, os da turma (o carteiraAt
 //     sobre os leads com o professorId dele). Só no dia.
-import { donoFiltro, isGestor, isProfessor } from '../acesso.js';
+import { donoFiltro, isGestor, soDaAula } from '../acesso.js';
 import { nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
 import { vigentesMaisRecentesAt } from '../metas/medir.js';
@@ -66,7 +66,7 @@ const diaSeguinte = (iso) => {
 // `nomesDosLeads` ({ leadId: nome }) dá o nome da avulsa, que não tem contrato;
 // o título não guarda o nome (a regra não aceita), e sem ele fica 'Cliente'.
 export function parcelasVencidas({ titulos, contratos, appUser, hoje, nomesDosLeads = {} }) {
-  if (!appUser?.id || isProfessor(appUser)) return [];
+  if (!appUser?.id || soDaAula(appUser)) return [];
   // Com "Só os dele" no Financeiro, a consulta já trouxe as parcelas dos leads
   // da pessoa, a mesma regra da tela Financeiro: não filtra de novo pelo contrato.
   const todas = isGestor(appUser) || Boolean(donoFiltro(appUser, 'financeiro'));
@@ -103,7 +103,7 @@ function diaQueBateu(feitoPorDia, alvo, mes) {
 const batidosDe = (x) => trilhaDe(x).filter((n) => n.batido);
 
 export function metasBatidas({ medidas, mes, appUser, planos }) {
-  if (!appUser?.id || isProfessor(appUser)) return [];
+  if (!appUser?.id || soDaAula(appUser)) return [];
   const aviso = (m, n, parte, at) => ({
     id: idMeta(mes, m.id, parte, n.id), metaId: m.id, nome: nomeDaMeta(m, planos), nivelId: n.id, nivelNome: n.nome, parte, at,
   });
@@ -125,7 +125,7 @@ export function aniversarios({ leads, contratos, appUser, hoje, planos, professo
   const agora = new Date(y, m - 1, d, 12);
   const doDia = (leads || []).filter((l) => l?.id && l.birthMonthDay === hoje.slice(5));
   let alvo;
-  if (isProfessor(appUser)) {
+  if (soDaAula(appUser)) {
     if (!professor) return [];
     const daTurma = doDia.filter((l) => l.professorId === professor.id);
     alvo = carteiraAt({ leads: daTurma, contratos, planos, professor, data: agora })

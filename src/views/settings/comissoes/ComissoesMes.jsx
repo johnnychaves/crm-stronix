@@ -32,6 +32,7 @@ import { useToast } from '../../../contexts/ToastContext.jsx';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
+import { useTitulosEstornadosDoMes } from '../../../hooks/useTitulosEstornadosDoMes.js';
 import { useFechamentoDoMes } from '../../../hooks/useFechamentoDoMes.js';
 import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
 import { ReportPrint } from '../../relatorios/ReportPrint.jsx';
@@ -75,19 +76,22 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: aoVivo });
   const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
   const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && precisaTitulos });
+  // No recebimento, as parcelas desfeitas no mês: as de um mês fechado viram desconto.
+  const noRecebimento = config?.quando === QUANDO.RECEBIMENTO;
+  const estornados = useTitulosEstornadosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && noRecebimento });
   const mesesDeDesconto = useMemo(
-    () => (config ? mesesDosDescontos({ config, contratos: normalizados, mes, agora }) : []),
-    [config, normalizados, mes, agora]
+    () => (config ? mesesDosDescontos({ config, contratos: normalizados, estornados: estornados || [], mes, agora }) : []),
+    [config, normalizados, estornados, mes, agora]
   );
   const anteriores = usePessoasFechadas({ db, meses: mesesDeDesconto, active: aoVivo });
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
 
   const resultado = useMemo(() => {
-    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || anteriores == null) return null;
+    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || (noRecebimento && estornados == null) || anteriores == null) return null;
     const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], niveis });
     const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
-    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora, planos, nomes });
-  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, anteriores, mes, agora, normalizados, planos, usersList]);
+    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], estornados: estornados || [], medidas, anteriores, mes, agora, planos, nomes });
+  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, noRecebimento, estornados, anteriores, mes, agora, normalizados, planos, usersList]);
 
   // As linhas da tabela: no mês fechado, o que foi gravado; no aberto, a conta
   // de hoje, com quem vende e está ativo mesmo sem comissão.
@@ -258,7 +262,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
             </table>
           )}
           {!fechado && config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== 'manter' && (
-            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.</p>
+            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">{noRecebimento ? 'Recebimento desfeito depois do fechamento do mês em que entrou vira desconto no mês em que foi desfeito.' : 'Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.'}</p>
           )}
         </div>
       </section>

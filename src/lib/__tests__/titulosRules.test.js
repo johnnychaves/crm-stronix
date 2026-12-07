@@ -70,7 +70,7 @@ vi.mock('firebase/firestore', () => ({
 
 const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
-const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca, completarCartao } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 const { JUROS_TETO_VEZES, LIMITES, TAXA_MAX } = await import('../financeiro/config.js');
 
@@ -161,7 +161,7 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
   it('ler, criar e alterar pedem o módulo e barram o professor, e ninguém apaga', () => {
     for (const acao of ['read', 'create', 'update']) {
       expect(regraDe(acao), acao).toContain("hasModule(appId, 'faltosos')");
-      expect(regraDe(acao), acao).toContain('!isProfessor(appId)');
+      expect(regraDe(acao), acao).toContain('mexeNoFinanceiro(appId)');
     }
     expect(bloco).toMatch(/allow delete: if false;/);
   });
@@ -383,6 +383,20 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(typeof ultimo.em).toBe('string');
     expect(corpo).toContain("!('recebimento' in request.resource.data)");
     expect(corpo).toContain("request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1");
+    // O mês do Desfazer (comissão no recebimento): a lista só cresce, de um em um.
+    expect(w.data.estornadoMeses).toHaveLength(1);
+    expect(w.data.estornadoMeses[0]).toMatch(/^\d{4}-\d{2}$/);
+    expect(corpo).toContain("request.resource.data.get('estornadoMeses', []).hasAll(resource.data.get('estornadoMeses', []))");
+    expect(corpo).toContain("request.resource.data.get('estornadoMeses', []).size() <= resource.data.get('estornadoMeses', []).size() + 1");
+  });
+
+  it('o segundo Desfazer no mesmo mês não repete o mês na lista', async () => {
+    const recebimento = { valorCentavos: 24900, forma: 'Pix', vezesCartao: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia', registradoEm: 'TS', restanteId: null };
+    const { hojeEmBrasilia } = await import('../financeiro/titulos.js');
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento, estornadoMeses: [hojeEmBrasilia().slice(0, 7)] });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    const [w] = atualizacoes();
+    expect('estornadoMeses' in w.data).toBe(false);
   });
 
   it('o cancelamento grava o status e o cancelamento com as chaves da regra', async () => {
@@ -422,6 +436,43 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(update).toContain("(pode(appId, ['fin.cancelar']) && tituloCancelado())");
     expect(update).toContain("(tituloRecebido() && podePadrao(appId, ['fin.receber']))");
     expect(update).not.toContain('isAdmin(appId)');
+  });
+});
+
+describe('regra de stronix_titulos contra o completar da autorização e do NSU do cartão', () => {
+  const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+  const pago = {
+    tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'pago',
+    recebimento: { valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: null, nsu: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia' },
+  };
+
+  it('grava só a autorização e o NSU do recebimento, que é o que a regra deixa mudar', async () => {
+    m.store.set(T('t1'), { ...pago });
+    await completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, autorizacao: '0482-13', nsu: '7721045' });
+    const ws = m.writes.filter((w) => w.op === 'update' && w.path === T('t1'));
+    expect(ws).toHaveLength(1);
+    expect(ws[0].data).toEqual({ 'recebimento.autorizacao': '048213', 'recebimento.nsu': '7721045' });
+    const corpo = funcao('cartaoCompletado');
+    expect(afetadas(corpo)).toEqual(['recebimento']);
+    const doRecebimento = corpo.match(/recebimento\.diff\(resource\.data\.recebimento\)\.affectedKeys\(\)\.hasOnly\(\[([^\]]*)\]\)/);
+    expect(doRecebimento).toBeTruthy();
+    expect(doRecebimento[1].split(',').map((x) => x.trim().replace(/'/g, '')).sort())
+      .toEqual(Object.keys(ws[0].data).map((k) => k.replace('recebimento.', '')).sort());
+    for (const trecho of [
+      "resource.data.status == 'pago'",
+      "resource.data.recebimento.forma in ['Cartão de crédito', 'Cartão de débito']",
+      "codigoDoCartao('autorizacao')",
+      "codigoDoCartao('nsu')",
+    ]) expect(corpo, trecho).toContain(trecho);
+    expect(RULES).toContain("novo.matches('[A-Z0-9]{1,40}')");
+  });
+
+  it('quem recebe só preenche o vazio; corrigir é de quem desfaz recebimento', () => {
+    const update = regraDe('update');
+    expect(update).toContain("(cartaoCompletado()\n            && (pode(appId, ['fin.desfazer']) || (podePadrao(appId, ['fin.receber']) && cartaoSoPreencheVazio())))");
+    const vazio = funcao('cartaoSoPreencheVazio');
+    expect(vazio).toContain("resource.data.recebimento.get('autorizacao', null) == null");
+    expect(vazio).toContain("resource.data.recebimento.get('nsu', null) == null");
   });
 });
 
@@ -568,11 +619,13 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
   });
 
   it('a renegociação de um título importado faz as parcelas novas levarem a origem', async () => {
-    m.store.set(T('t1'), { ...entrada });
+    // Só importados: com uma parcela da venda junto, a renegociação é recusada
+    // (ORIGENS_MISTURADAS), porque as novas levam uma origem só.
+    m.store.set(T('n0'), { ...entrada, rotulo: 'Next Fit, venc. 08/2026', ordem: 1, origem: 'nextfit' });
     m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', ordem: 2, origem: 'nextfit' });
     await renegociar({
       db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
-      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+      titulos: [{ id: 'n0', contratoId: 'k1', status: 'aberto', valorCentavos: 24900, origem: 'nextfit' }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900, origem: 'nextfit' }],
     });
     const novas = criados();
     expect(novas).toHaveLength(2);

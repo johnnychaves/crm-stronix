@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null, n
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.erroMetas ? [] : m.metas) : null, erro: Boolean(active && m.erroMetas) }) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
+vi.mock('../../hooks/useTitulosEstornadosDoMes.js', () => ({ useTitulosEstornadosDoMes: () => [] }));
 // A prévia da comissão tem teste próprio (inicioComissao.behavior.test.js).
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: null, erro: false }) }));
 vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: ({ professorId }) => ({ leads: professorId ? m.turma : null, erro: false }) }));

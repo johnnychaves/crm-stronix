@@ -1,5 +1,5 @@
 // O estado de falta de um aluno (stronix_faltosos/{leadId}), ao vivo, para a
-// faixa "Sem vir" e o ponto da aba Presenças da ficha (2C). `active` junta o
+// faixa "Sem vir" e o ponto da aba Frequência da ficha (2C). `active` junta o
 // portão de ociosidade, o módulo e o cliente: fora disso, nada é lido. A ficha
 // remonta por lead, então o hook não reseta entre leads. Devolve null sem
 // documento, até o primeiro retorno e se a leitura falhar.

@@ -15,6 +15,7 @@ vi.mock('../firebase.js', () => ({
   CONTRACTS_PATH: 'stronix_contratos',
   TITULOS_PATH: 'stronix_titulos',
   COMPROVANTES_PATH: 'stronix_comprovantes',
+  REGISTRO_PATH: 'stronix_registro',
 }));
 vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
 vi.mock('firebase/firestore', () => {
@@ -48,6 +49,8 @@ vi.mock('firebase/firestore', () => {
       return { docs };
     },
     runTransaction: async (_db, fn) => {
+      // Simula outra aba gravando entre uma consulta e a transação.
+      if (m.antesDaTx) { const f = m.antesDaTx; m.antesDaTx = null; f(); }
       const pend = [];
       await fn({
         get: async (ref) => snap(ref.path),
@@ -67,7 +70,9 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca, completarCartao } = await import('../financeiro/titulosWrites.js');
+const { idDoComprovanteGerado } = await import('../financeiro/comprovante.js');
+const { ORIGENS_MISTURADAS } = await import('../financeiro/cobranca.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -83,7 +88,7 @@ vi.setSystemTime(new Date(Date.UTC(2026, 8, 5, 15)));
 const escritasEm = (prefixo) => m.writes.filter((w) => w.path.startsWith(`artifacts/acad/public/data/${prefixo}/`));
 
 beforeEach(() => {
-  m.store.clear(); m.writes.length = 0; m.seq = 0;
+  m.store.clear(); m.writes.length = 0; m.seq = 0; m.antesDaTx = null;
   m.store.set(T('t1'), { ...entrada });
 });
 
@@ -201,14 +206,20 @@ describe('receberTitulos', () => {
   });
 
   it('descarta a bandeira fora do cartão, a que não é da lista e corta os textos nos tamanhos da regra', async () => {
-    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), bandeira: 'Visa', nsu: 'x'.repeat(60), obs: 'y'.repeat(400) } }));
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: { ...pix(24900), bandeira: 'Visa', autorizacao: '123', nsu: '456', obs: 'y'.repeat(400) } }));
     const r = m.store.get(T('t1')).recebimento;
     expect(r.bandeira).toBeNull();
-    expect(r.nsu).toHaveLength(40);
+    // Autorização e NSU só no cartão.
+    expect(r.autorizacao).toBeNull();
+    expect(r.nsu).toBeNull();
     expect(r.obs).toHaveLength(300);
     m.store.set(T('t1'), { ...entrada });
-    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: cartao(24900, { bandeira: 'Diners' }) }));
-    expect(m.store.get(T('t1')).recebimento.bandeira).toBeNull();
+    await receberTitulos(lote({ titulos: [{ id: 't1' }], recebimento: cartao(24900, { bandeira: 'Diners', autorizacao: ' ab-12 3c ', nsu: `nsu ${'9'.repeat(60)}` }) }));
+    const c = m.store.get(T('t1')).recebimento;
+    expect(c.bandeira).toBeNull();
+    // Só letras e números, em maiúscula, até 40 (a regra de stronix_titulos).
+    expect(c.autorizacao).toBe('AB123C');
+    expect(c.nsu).toBe(`NSU${'9'.repeat(37)}`);
   });
 
   it('recusa o mesmo título marcado duas vezes, sem gravar nada', async () => {
@@ -284,8 +295,8 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
       tenantId: 'acad', leadId: 'l1', contratoId: 'k1', codigo: 'REC-20260905-NOVO', status: 'valido',
       aluno: 'Mariana Souza', plano: 'Clube+ Flow',
       itens: [{ tituloId: 't1', rotulo: 'Entrada', descricao: null, vencimento: '2026-09-05', valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0 }],
-      acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, data: '2026-09-05',
-      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null,
+      acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, autorizacao: null, nsu: null, data: '2026-09-05',
+      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null, donoAuthUid: null,
     });
     expect(r.comprovante).toMatchObject({ id: 'novo2', codigo: 'REC-20260905-NOVO', totalCentavos: 24900 });
     expect('criadoEm' in r.comprovante).toBe(false);
@@ -297,6 +308,12 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
     // novo1 é o restante; novo2, a interação; novo3, o comprovante.
     expect(r.comprovante.id).toBe('novo3');
     expect(m.store.get(C('novo3'))).toMatchObject({ totalCentavos: 15000, plano: null, itens: [expect.objectContaining({ tituloId: 't1', valorCentavos: 15000 })] });
+  });
+
+  it('o comprovante leva o dono da parcela, para o "Só os dele" no Financeiro', async () => {
+    m.store.set(T('t1'), { ...entrada, donoAuthUid: 'u1' });
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    expect(r.comprovante.donoAuthUid).toBe('u1');
   });
 
   it('vários títulos viram um comprovante só, na ordem do pagamento', async () => {
@@ -449,6 +466,15 @@ describe('desfazerRecebimento', () => {
     expect(m.store.get(T('t1')).status).toBe('aberto');
   });
 
+  it('cancela também o comprovante gerado em outra aba entre a busca e a transação', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', restanteId: null } });
+    const fixo = idDoComprovanteGerado('t1');
+    m.antesDaTx = () => m.store.set(C(fixo), { status: 'valido', tituloIds: ['t1'], itens: [{ tituloId: 't1' }], cancelamento: null });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(m.store.get(C(fixo))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'engano' } });
+    expect(escritasEm('stronix_comprovantes').filter((w) => w.op === 'set')).toHaveLength(0);
+  });
+
   it('o motivo do cancelamento do comprovante vai até 200 caracteres', async () => {
     const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x'.repeat(300) });
@@ -594,6 +620,22 @@ describe('renegociar', () => {
     });
   });
 
+  it('recusa juntar parcela da venda e cobrança lançada à mão, com a origem lida na hora, sem gravar nada', async () => {
+    // A tela leu as duas como da venda; outra aba não muda origem, mas a
+    // conferência é feita com o que a transação leu.
+    m.store.set(T('t2'), { ...t2, origem: 'cobranca' });
+    await expect(pedido()).rejects.toMatchObject({ code: 'invalido', message: ORIGENS_MISTURADAS });
+    expect(m.writes).toHaveLength(0);
+    await expect(pedido({ titulos: [escolhidos[0], { ...escolhidos[1], origem: 'cobranca' }] })).rejects.toMatchObject({ code: 'invalido', message: ORIGENS_MISTURADAS });
+  });
+
+  it('a renegociação só de cobranças lançadas à mão continua fora da comissão', async () => {
+    m.store.set(T('t1'), { ...entrada, origem: 'cobranca' });
+    m.store.set(T('t2'), { ...t2, origem: 'cobranca' });
+    await pedido({ titulos: escolhidos.map((t) => ({ ...t, origem: 'cobranca' })) });
+    expect(m.store.get(T('novo2')).origem).toBe('cobranca');
+  });
+
   it('o motivo com quebra de linha vira uma linha só no cancelamento', async () => {
     await pedido({ motivo: 'linha 1\nlinha 2' });
     expect(m.store.get(T('t1')).cancelamento.motivo).toBe('Renegociada: linha 1 linha 2');
@@ -733,5 +775,71 @@ describe('receberTitulos: as datas e o teto de multa e juros', () => {
     const depois = new Date(Date.UTC(2027, 9, 10, 15));
     await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, config, agora: depois, recebimento: pix(24900 + 33200, { data: '2027-10-10' }) });
     expect(m.store.get(T('t1')).recebimento).toMatchObject({ valorCentavos: 24900, jurosCentavos: 33200 });
+  });
+});
+
+describe('completarCartao (autorização e NSU depois do Receber)', () => {
+  const appUser = { id: 'c1', name: 'Bia', authUid: 'u1', tenantModules: ['faltosos'] };
+  const gestor = { id: 'g1', name: 'Gestor', authUid: 'ug', role: 'admin', tenantModules: ['faltosos'] };
+  const t2 = { ...entrada, rotulo: '1 de 2', ordem: 1, valorCentavos: 20000, vencimento: '2026-10-05' };
+  const recebimento = { valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: null, nsu: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia' };
+  const pago = (extra = {}) => ({ ...entrada, status: 'pago', recebimento: { ...recebimento, ...extra } });
+  const C = 'artifacts/acad/public/data/stronix_comprovantes/cp1';
+  const completar = (extra = {}) => completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, autorizacao: 'a1b2', nsu: '9988', ...extra });
+
+  it('preenche os títulos do mesmo recebimento e o comprovante, e grava o Registro geral', async () => {
+    m.store.set(T('t1'), pago());
+    m.store.set(T('t2'), { ...t2, status: 'pago', recebimento: { ...recebimento } });
+    m.store.set(C, { status: 'valido', forma: 'Cartão de crédito', tituloIds: ['t1', 't2'] });
+    await completar({ tituloIds: ['t1', 't2'], comprovanteId: 'cp1' });
+    const ts = escritasEm('stronix_titulos');
+    expect(ts.map((w) => w.path)).toEqual([T('t1'), T('t2')]);
+    for (const w of ts) expect(w.data).toEqual({ 'recebimento.autorizacao': 'A1B2', 'recebimento.nsu': '9988' });
+    expect(escritasEm('stronix_comprovantes')[0].data).toEqual({ autorizacao: 'A1B2', nsu: '9988' });
+    const [reg] = escritasEm('stronix_registro');
+    expect(reg.data).toMatchObject({ tipo: 'cartao_completado', tituloIds: ['t1', 't2'] });
+    expect(reg.data.mudancas).toEqual([{ rotulo: 'Autorização', antes: '—', depois: 'A1B2' }, { rotulo: 'NSU', antes: '—', depois: '9988' }]);
+  });
+
+  it('deixa de fora o título de outro recebimento e o comprovante cancelado', async () => {
+    m.store.set(T('t1'), pago());
+    m.store.set(T('t2'), { ...t2, status: 'pago', recebimento: { ...recebimento, data: '2026-09-06' } });
+    m.store.set(C, { status: 'cancelado', forma: 'Cartão de crédito', tituloIds: ['t1', 't2'] });
+    await completar({ tituloIds: ['t1', 't2'], comprovanteId: 'cp1' });
+    expect(escritasEm('stronix_titulos').map((w) => w.path)).toEqual([T('t1')]);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+  });
+
+  it('quem recebe não troca o que já foi preenchido; o gestor troca', async () => {
+    m.store.set(T('t1'), pago({ autorizacao: 'X1', nsu: null }));
+    await expect(completar()).rejects.toMatchObject({ code: 'so-gestor' });
+    expect(m.writes).toHaveLength(0);
+    // Mantendo a autorização, completa o NSU.
+    await completar({ autorizacao: 'X1' });
+    expect(escritasEm('stronix_titulos')[0].data).toEqual({ 'recebimento.autorizacao': 'X1', 'recebimento.nsu': '9988' });
+    m.writes.length = 0;
+    m.store.set(T('t1'), pago({ autorizacao: 'X1', nsu: null }));
+    await completarCartao({ db: {}, lead, appUser: gestor, titulo: { id: 't1' }, autorizacao: 'y2', nsu: '' });
+    expect(escritasEm('stronix_titulos')[0].data).toEqual({ 'recebimento.autorizacao': 'Y2', 'recebimento.nsu': null });
+  });
+
+  it('quem recebe pula a parcela com outro código, e o comprovante só muda se a primeira parcela dele foi gravada', async () => {
+    m.store.set(T('t1'), pago());
+    m.store.set(T('t2'), { ...t2, status: 'pago', recebimento: { ...recebimento, autorizacao: 'OUTRA' } });
+    m.store.set(C, { status: 'valido', forma: 'Cartão de crédito', tituloIds: ['t2', 't1'] });
+    await completar({ tituloIds: ['t1', 't2'], comprovanteId: 'cp1' });
+    expect(escritasEm('stronix_titulos').map((w) => w.path)).toEqual([T('t1')]);
+    expect(escritasEm('stronix_comprovantes')).toHaveLength(0);
+    expect(escritasEm('stronix_registro')[0].data.tituloIds).toEqual(['t1']);
+  });
+
+  it('recusa o que não é cartão ou não está pago, e não grava sem mudança', async () => {
+    m.store.set(T('t1'), { ...pago(), recebimento: { ...recebimento, forma: 'Pix', bandeira: null } });
+    await expect(completar()).rejects.toMatchObject({ code: 'invalido' });
+    m.store.set(T('t1'), { ...entrada });
+    await expect(completar()).rejects.toMatchObject({ code: 'nao-pago' });
+    m.store.set(T('t1'), pago({ autorizacao: 'A1B2', nsu: '9988' }));
+    await expect(completar()).resolves.toEqual({ mudou: false });
+    expect(m.writes).toHaveLength(0);
   });
 });

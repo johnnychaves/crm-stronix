@@ -35,7 +35,7 @@ import {
 import { buildSchedulePatch, appointmentTaskOwnerFor, taskOwnerText } from '../src/lib/schedulePatch.js';
 import { slotPatchFor } from '../src/lib/slotPatch.js';
 import { contactOf } from '../src/lib/guardian.js';
-import { isMetaParticipant, isProfessor, isSeller, can, ACTIONS } from '../src/lib/acesso.js';
+import { isMetaParticipant, isSeller, soDaAula, can, ACTIONS } from '../src/lib/acesso.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import {
   FREEPASS_KINDS, FREEPASS_INTERACTION_TYPE, activeFreepassesOf, autoFreepassFor, buildFreepassDoc,
@@ -178,7 +178,7 @@ export function countsForMeta({ member, metaWeekdays, now = new Date() }) {
 // já mostra com o texto que vai.
 export function scheduleRefusal(member, email, tenant) {
   if (!member) return refusal(403, 'fora_da_equipe', ZAP_LEAD_MESSAGES.notInTeam(email));
-  if (isProfessor(member) && !hasModule(tenant, MODULES.FALTOSOS)) {
+  if (soDaAula(member) && !hasModule(tenant, MODULES.FALTOSOS)) {
     return refusal(403, 'fora_da_equipe', ZAP_SCHEDULE_MESSAGES.professorOff);
   }
   return null;

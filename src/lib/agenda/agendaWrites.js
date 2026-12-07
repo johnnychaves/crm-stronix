@@ -3,119 +3,54 @@
 // chaves de chavesDaAgenda.js, que são as que a regra aceita. O documento de
 // fixos é a fonte do fixo (decisão 3 do plano): pôr e tirar fixo não toca aula,
 // e a aula se acerta pela conciliação na leitura e na próxima gravação.
+// A conta de marcar, cancelar e da fila mora em reservas.js, a mesma do
+// servidor que atende o app do aluno (api/_coachAgendaDados.js).
 import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { appId, AGENDA_AULAS_PATH, AGENDA_FIXOS_PATH, INTERACTIONS_PATH, LEADS_PATH } from '../firebase.js';
 import { AGENDA_FIXO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ddmm, diaValido, diasEntre, hojeEmBrasilia, somarDias } from '../faltosos/dias.js';
 import { contratoDoDia, proximoDiaDoHorario } from './aluno.js';
 import { agendaDoContrato } from './regra.js';
-import { filaAberta } from './fila.js';
 import { DIAS_DA_SEMANA } from './grades.js';
-import { CHAVES_AULA, CHAVES_FIXOS } from './chavesDaAgenda.js';
-import { aulaFutura, camposDaGrade, conciliarFixos, ehFixoNoDia, fixosVigentes, horarioDaAula, ocupadasDe, segundaDe } from './semana.js';
+import { CHAVES_FIXOS } from './chavesDaAgenda.js';
+import { aulaFutura, conciliarFixos, fixosVigentes, ocupadasDe, segundaDe } from './semana.js';
+import {
+  cancelarNoLido, docDaAula, entrarNaFilaDoLido, erroDaAgenda as erro, horarioParaLer, instanteDe, liberada as liberadaPor,
+  marcarNoLido, montarLido, pegar, sairDaFilaDoLido,
+} from './reservas.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const ref = (db, path, id) => doc(db, 'artifacts', appId, 'public', 'data', path, id);
 const fixosId = (gradeId, horarioId) => `${gradeId}_${horarioId}`;
 // A regra confere atualizadoPorId com request.auth.uid, e o id do cadastro pode não ser o uid.
 const uidDe = (appUser) => appUser?.authUid ?? null;
+const liberada = (r, como, agora, appUser) => liberadaPor(r, como, agora, uidDe(appUser));
 
-function erro(code, extra = {}) {
-  return Object.assign(new Error(code), { code }, extra);
-}
-
-const pegar = (obj, chaves) => Object.fromEntries(chaves.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
-
-// Lê a aula e os fixos do horário e devolve o documento montado e conciliado.
-// Concilia só quando a aula ainda é de um horário da grade ativa (horarioDaAula),
-// a mesma regra da tela: a aula órfã fica com o que está gravado. A aula da
-// grade que ainda não começou grava professor, vagas e duração da grade de agora.
+// Lê a aula e os fixos do horário e devolve o documento montado e conciliado
+// (montarLido, em reservas.js).
 async function lerAula(tx, db, aula, grade, agora) {
   const aulaRef = ref(db, AGENDA_AULAS_PATH, aula.chave);
-  const horario = horarioDaAula(grade, aula.dia, aula.chave);
+  const horario = horarioParaLer(aula, grade);
   const [aSnap, fSnap] = await Promise.all([
     tx.get(aulaRef),
     horario ? tx.get(ref(db, AGENDA_FIXOS_PATH, fixosId(grade.id, horario.id))) : null,
   ]);
-  const gravado = aSnap.exists() ? aSnap.data() : {};
-  if ((gravado.status ?? 'aberta') !== 'aberta') throw erro('AULA_FECHADA');
-  const doc0 = {
-    gradeId: aula.gradeId, horarioId: aula.horarioId,
-    modalidadeId: aula.modalidadeId ?? grade?.modalidadeId ?? null,
-    unitId: aula.unitId ?? grade?.unitId ?? null,
-    professorId: aula.professorId ?? grade?.professorId ?? null,
-    professorName: aula.professorName ?? grade?.professorName ?? null,
-    dia: aula.dia, inicio: aula.inicio, duracaoMin: aula.duracaoMin ?? null, vagas: aula.vagas,
-    status: 'aberta', fila: [],
-    ...gravado,
-    ...(horario && aulaFutura(aula.dia, aula.inicio, agora) ? camposDaGrade(grade, horario) : {}),
-  };
-  const fixosDoc = fSnap?.exists() ? fSnap.data() : null;
-  const reservas = horario ? conciliarFixos(gravado.reservas, fixosDoc, doc0.dia) : lista(gravado.reservas);
-  return { aulaRef, doc0, reservas, fixosDoc };
+  const lido = montarLido({
+    aula, grade, gravado: aSnap.exists() ? aSnap.data() : null, fixosDoc: fSnap?.exists() ? fSnap.data() : null, agora,
+  });
+  return { aulaRef, ...lido };
 }
 
 // `extra`: fila, exceções e os campos do cancelamento pela academia.
-function gravarAula(tx, { aulaRef, doc0 }, reservas, appUser, extra = {}) {
-  tx.set(aulaRef, pegar({
-    ...doc0,
-    ...extra,
-    reservas,
-    ocupadas: ocupadasDe(reservas),
-    // Com as canceladas: sem elas o array-contains da ficha não acha a fixa cancelada.
-    alunoIds: [...new Set(reservas.map((r) => r?.leadId).filter(Boolean))],
-    tenantId: appId,
-    atualizadoPorId: uidDe(appUser),
-    atualizadoEm: serverTimestamp(),
-  }, CHAVES_AULA));
+function gravarAula(tx, lido, reservas, appUser, extra = {}) {
+  tx.set(lido.aulaRef, docDaAula(lido, reservas, { tenantId: appId, porId: uidDe(appUser), carimbo: serverTimestamp() }, extra));
 }
 
-const valendo = (r, leadId) => r?.leadId === leadId && r.status !== 'cancelada';
-
-const iso = (agora) => new Date(agora ?? Date.now()).toISOString();
-const instanteDe = (agora) => new Date(agora ?? Date.now());
-const semCancelamento = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('cancelada')));
-
-const LIMITE_FILA = 50;
 const MOTIVO_MAX = 200;
 const motivoDe = (m) => String(m ?? '').trim().slice(0, MOTIVO_MAX);
 const comPonto = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
-// A reserva que o sistema libera (decisão 23 do plano do PR 3): `canceladaNoPrazo`
-// null não conta na semana nem gera crédito do aluno.
-const liberada = (r, como, agora, appUser) => ({
-  ...r, status: 'cancelada', canceladaNoPrazo: null, canceladaComo: como, canceladaEm: iso(agora), canceladaPorUid: uidDe(appUser),
-});
-
-// As reservas com uma vaga livre para mais um aluno, liberando quem não ocupa
-// vaga (`fora`, o mapa leadId → 'trancado' | 'sem-contrato' que a tela calculou
-// para esta aula) só o quanto precisar, na ordem da lista. null se não há vaga.
-function abrirVaga(reservas, vagas, fora, agora, appUser) {
-  const saida = [...reservas];
-  for (let i = 0; i < saida.length && ocupadasDe(saida) >= vagas; i += 1) {
-    const como = saida[i]?.status === 'marcada' ? fora?.[saida[i].leadId] : null;
-    if (como) saida[i] = liberada(saida[i], como, agora, appUser);
-  }
-  return ocupadasDe(saida) < vagas ? saida : null;
-}
-
 const nomeDoDia = (dia) => (DIAS_DA_SEMANA.find((d) => d.id === (diasEntre(segundaDe(dia), dia) ?? -2) + 1)?.nome ?? '').toLowerCase();
-const semFila = (fila, leadId) => lista(fila).filter((e) => e?.leadId !== leadId);
-
-// A fixa cancelada de quem ainda é fixo no dia volta a valer, sem o crédito que
-// o cancelamento deu. Um check-in no lugar dela, se cancelado depois, deixaria a
-// conciliação pôr a fixa marcada de volta. null quando não há fixa a reativar.
-// O avulso do aluno sai; a fixa (que vale ou é histórico) fica.
-const semAvulsoDe = (leadId) => (r) => !(r?.leadId === leadId && r.origem !== 'fixo');
-
-function comFixaReativada(reservas, { fixosDoc, doc0 }, leadId, extra = {}) {
-  const fixoHoje = lista(fixosDoc?.alunos).some((a) => a?.leadId === leadId && ehFixoNoDia(a, doc0.dia));
-  const fixa = fixoHoje && reservas.find((r) => r?.leadId === leadId && r.origem === 'fixo');
-  if (!fixa) return null;
-  return reservas
-    .filter(semAvulsoDe(leadId))
-    .map((r) => (r === fixa ? { ...semCancelamento(r), status: 'marcada', ...extra } : r));
-}
 
 // `origem: 'reposicao'` com o `creditoUsado` ('academia' ou 'aluno') e `excecao`
 // ({ motivo }) vêm da tela (situacaoParaMarcar); a transação não refaz o limite
@@ -131,22 +66,12 @@ export function marcarAluno({
       lerAula(tx, db, aula, grade, instanteDe(agora)),
       excecao ? tx.get(ref(db, LEADS_PATH, aluno.leadId)) : null,
     ]);
-    if (lido.reservas.some((r) => valendo(r, aluno.leadId))) throw erro('JA_MARCADO');
-    const aberta = abrirVaga(lido.reservas, lido.doc0.vagas, fora, agora, appUser);
-    if (!aberta) throw erro('LOTADA');
+    const marca = excecao ? { excecao: { porUid: uidDe(appUser), motivo } } : {};
+    const { reservas, fila } = marcarNoLido(lido, {
+      aluno, contractId, agora, porUid: uidDe(appUser), origem, creditoUsado, fora, marca,
+    });
     if (excecao && !lSnap.exists()) throw erro('LEAD_SUMIU');
-    const marcaExcecao = excecao ? { excecao: { porUid: uidDe(appUser), motivo } } : {};
-    const reativada = comFixaReativada(aberta, lido, aluno.leadId, marcaExcecao);
-    const reservas = reativada ?? aberta.filter(semAvulsoDe(aluno.leadId));
-    if (!reativada) {
-      const reposicao = origem === 'reposicao';
-      reservas.push({
-        leadId: aluno.leadId, nome: aluno.nome ?? null, contractId: contractId ?? null,
-        origem: reposicao ? 'reposicao' : 'checkin', status: 'marcada', marcadaEm: iso(agora), porUid: uidDe(appUser),
-        ...(reposicao ? { creditoUsado: creditoUsado ?? null } : {}), ...marcaExcecao,
-      });
-    }
-    const extra = { fila: semFila(lido.doc0.fila, aluno.leadId) };
+    const extra = { fila };
     if (excecao) extra.excecoes = [...new Set([...lista(lido.doc0.excecoes), aluno.leadId])];
     gravarAula(tx, lido, reservas, appUser, extra);
     if (excecao) {
@@ -166,41 +91,10 @@ export function marcarAluno({
 // (limite conhecido). Devolve { subiu: { leadId, nome, origem } | null }.
 export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, agora, promover = [], fora = {} }) {
   return runTransaction(db, async (tx) => {
-    const instante = instanteDe(agora);
-    const lido = await lerAula(tx, db, aula, grade, instante);
-    const i = lido.reservas.findIndex((r) => valendo(r, leadId));
-    if (i < 0) throw erro('NAO_MARCADO');
-    let reservas = [...lido.reservas];
-    // O avulso de quem virou fixo no mesmo dia é a reserva do fixo: cancelado como
-    // fixa, a conciliação não põe a fixa marcada de volta.
-    const fixoHoje = lista(lido.fixosDoc?.alunos).some((a) => a?.leadId === leadId && ehFixoNoDia(a, lido.doc0.dia));
-    reservas[i] = {
-      ...reservas[i], ...(fixoHoje ? { origem: 'fixo' } : {}), status: 'cancelada', canceladaNoPrazo: noPrazo === true,
-      canceladaEm: iso(agora), canceladaPorUid: uidDe(appUser),
-    };
-    // Vagas baixadas na grade: a regra recusaria com permission-denied.
-    if (ocupadasDe(reservas) > lido.doc0.vagas) throw erro('ACIMA_DAS_VAGAS');
-
-    // A promoção acontece na mesma gravação, antes de a fila fechar (decisão 7).
-    let fila = lista(lido.doc0.fila);
-    let subiu = null;
-    const aberta = filaAberta({ aula: lido.doc0, prazos: grade?.prazos ?? aula?.prazos, agora: instante });
-    const entrada = aberta ? fila.find((e) => e?.leadId && e.leadId !== leadId && lista(promover).some((p) => p?.leadId === e.leadId)
-      && !reservas.some((r) => valendo(r, e.leadId))) : null;
-    const comVaga = entrada ? abrirVaga(reservas, lido.doc0.vagas, fora, agora, appUser) : null;
-    if (comVaga) {
-      const p = lista(promover).find((x) => x?.leadId === entrada.leadId);
-      const reativada = comFixaReativada(comVaga, lido, entrada.leadId, { daFila: true });
-      const reposicao = !reativada && p.origem === 'reposicao';
-      const origem = reativada ? 'fixo' : reposicao ? 'reposicao' : 'checkin';
-      reservas = reativada ?? [...comVaga.filter(semAvulsoDe(entrada.leadId)), {
-        leadId: entrada.leadId, nome: entrada.nome ?? null, contractId: p.contractId ?? null,
-        origem, status: 'marcada', marcadaEm: iso(agora), porUid: uidDe(appUser),
-        daFila: true, ...(reposicao ? { creditoUsado: p.creditoUsado ?? null } : {}),
-      }];
-      fila = semFila(fila, entrada.leadId);
-      subiu = { leadId: entrada.leadId, nome: entrada.nome ?? null, origem };
-    }
+    const lido = await lerAula(tx, db, aula, grade, instanteDe(agora));
+    const { reservas, fila, subiu } = cancelarNoLido(lido, {
+      leadId, noPrazo, agora, porUid: uidDe(appUser), promover, fora, prazos: grade?.prazos ?? aula?.prazos,
+    });
     gravarAula(tx, lido, reservas, appUser, { fila });
     return { subiu };
   });
@@ -209,27 +103,16 @@ export function cancelarReserva({ db, appUser, aula, grade, leadId, noPrazo, ago
 // Entrar na fila não gasta crédito: a tela confere a situação (situacaoParaFila).
 export function entrarNaFila({ db, appUser, aula, grade, aluno, agora, fora = {} }) {
   return runTransaction(db, async (tx) => {
-    const instante = instanteDe(agora);
-    const lido = await lerAula(tx, db, aula, grade, instante);
-    if (lido.reservas.some((r) => valendo(r, aluno.leadId))) throw erro('JA_MARCADO');
-    const fila = lista(lido.doc0.fila);
-    if (fila.some((e) => e?.leadId === aluno.leadId)) throw erro('JA_NA_FILA');
-    // Fecha antes do início (filaFechaMin), então cobre também a aula que já começou.
-    if (!filaAberta({ aula: lido.doc0, prazos: grade?.prazos ?? aula?.prazos, agora: instante })) throw erro('FILA_FECHADA');
-    if (abrirVaga(lido.reservas, lido.doc0.vagas, fora, agora, appUser)) throw erro('TEM_VAGA');
-    if (fila.length >= LIMITE_FILA) throw erro('FILA_CHEIA');
-    gravarAula(tx, lido, lido.reservas, appUser, {
-      fila: [...fila, { leadId: aluno.leadId, nome: aluno.nome ?? null, entrouEm: iso(agora), porUid: uidDe(appUser) }],
-    });
+    const lido = await lerAula(tx, db, aula, grade, instanteDe(agora));
+    const fila = entrarNaFilaDoLido(lido, { aluno, agora, porUid: uidDe(appUser), fora, prazos: grade?.prazos ?? aula?.prazos });
+    gravarAula(tx, lido, lido.reservas, appUser, { fila });
   });
 }
 
 export function sairDaFila({ db, appUser, aula, grade, leadId, agora }) {
   return runTransaction(db, async (tx) => {
     const lido = await lerAula(tx, db, aula, grade, instanteDe(agora));
-    const fila = lista(lido.doc0.fila);
-    if (!fila.some((e) => e?.leadId === leadId)) throw erro('NAO_NA_FILA');
-    gravarAula(tx, lido, lido.reservas, appUser, { fila: semFila(fila, leadId) });
+    gravarAula(tx, lido, lido.reservas, appUser, { fila: sairDaFilaDoLido(lido, leadId) });
   });
 }
 

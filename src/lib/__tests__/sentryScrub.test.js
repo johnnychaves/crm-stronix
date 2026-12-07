@@ -59,6 +59,12 @@ describe('maskSensitive', () => {
       .toBe('erro com a chave [chave] invalida');
   });
 
+  it('mascara a chave da STRONIX TV', () => {
+    const chave = `tvk_${'c3d4'.repeat(12)}`; // 48 hex, formato de generateTvKey
+    expect(maskSensitive(`erro com a chave ${chave} invalida`))
+      .toBe('erro com a chave [chave] invalida');
+  });
+
   it('mascara a chave do STRONIX Coach', () => {
     const chave = `sck_${'c3d4'.repeat(12)}`; // 48 hex, formato de generateCoachKey
     expect(maskSensitive(`erro com a chave ${chave} invalida`))
@@ -119,6 +125,7 @@ const EMAIL_QUADRATICO = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g;
 const PATTERNS_ANTES = [
   [/\bszk_[0-9a-f]{48}\b/g, '[chave]'],
   [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
+  [/\btvk_[0-9a-f]{48}\b/g, '[chave]'],
   [/\bre_[A-Za-z0-9_]{16,}/g, '[chave]'],
   [/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[cpf]'],
   [EMAIL_QUADRATICO, '[email]'],

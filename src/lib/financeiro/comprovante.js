@@ -14,8 +14,8 @@ export const STATUS_COMPROVANTE = Object.freeze({ VALIDO: 'valido', CANCELADO: '
 // aceita exatamente estas (comprovantesRules.test.js).
 export const CHAVES_DO_COMPROVANTE = Object.freeze([
   'tenantId', 'leadId', 'contratoId', 'codigo', 'status', 'aluno', 'plano', 'itens', 'acrescimoDispensado',
-  'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds',
-  'criadoEm', 'cancelamento',
+  'totalCentavos', 'forma', 'vezesCartao', 'bandeira', 'autorizacao', 'nsu', 'data', 'recebidoPorId', 'recebidoPorNome', 'tituloIds',
+  'criadoEm', 'cancelamento', 'donoAuthUid',
 ]);
 
 // O id automático do Firestore: 20 letras e números. É a chave do link público.
@@ -55,8 +55,8 @@ export const totalDosItens = (itens) => (itens || []).reduce((s, i) => s + num(i
 
 // O documento, sem o criadoEm: a hora do servidor fica com quem grava.
 export function montarComprovante({
-  id, tenantId, leadId, contratoId = null, aluno, plano = null, itens, forma, vezesCartao = null, bandeira = null, data,
-  recebidoPorId = null, recebidoPorNome = null, dispensaMotivo = null,
+  id, tenantId, leadId, contratoId = null, aluno, plano = null, itens, forma, vezesCartao = null, bandeira = null,
+  autorizacao = null, nsu = null, data, recebidoPorId = null, recebidoPorNome = null, dispensaMotivo = null, donoAuthUid = null,
 }) {
   return {
     tenantId,
@@ -72,11 +72,17 @@ export function montarComprovante({
     forma,
     vezesCartao: vezesCartao ?? null,
     bandeira: bandeira ?? null,
+    // O código de autorização e o NSU do cartão, para conferir com a maquininha.
+    autorizacao: autorizacao || null,
+    nsu: nsu || null,
     data,
     recebidoPorId: recebidoPorId ?? null,
     recebidoPorNome: recebidoPorNome ?? null,
     tituloIds: itens.map((i) => i.tituloId),
     cancelamento: null,
+    // O dono das parcelas (o do lead), para o "Só os dele" no Financeiro ler só
+    // os comprovantes da pessoa, como as parcelas. Nunca vai à página pública.
+    donoAuthUid: donoAuthUid ?? null,
   };
 }
 
@@ -96,10 +102,13 @@ export function comprovanteDoRecebimento({ id, tenantId, lead, plano = null, tit
     forma: r.forma,
     vezesCartao: r.vezesCartao,
     bandeira: r.bandeira,
+    autorizacao: r.autorizacao ?? null,
+    nsu: r.nsu ?? null,
     data: r.data,
     recebidoPorId: r.porId,
     recebidoPorNome: r.porNome,
     dispensaMotivo: r.acrescimoDispensado?.motivo || null,
+    donoAuthUid: titulo.donoAuthUid ?? null,
   });
 }
 
