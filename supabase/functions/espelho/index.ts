@@ -1,5 +1,7 @@
 // Entrada da função espelho no Supabase (Deno).
-// Modos: ?modo=noite (cópia completa, retomável) e ?modo=conferir (conferência do dia).
+// Modos: ?modo=noite (cópia completa, retomável), ?modo=hora (as coleções que mudam)
+// ?modo=conferir (conferência do dia) e ?modo=teste (manda um e-mail de teste, sem ler o Firestore). Os avisos por e-mail saem pelo Resend
+// (segredos RESEND_API_KEY e ESPELHO_ALERTA_PARA; ESPELHO_ALERTA_DE é opcional).
 // Quem chama é o pg_cron, com o cabeçalho x-espelho-segredo. Não há JWT (verify_jwt = false).
 // O segredo esperado mora só no Vault ('espelho_segredo'): a função o lê pelo banco,
 // então o valor nunca passa por variável de ambiente nem por quem publica.
@@ -9,10 +11,11 @@ import postgres from 'npm:postgres@3.4.5';
 import { criarBanco } from './banco.js';
 import { criarFirestore } from './firestore.js';
 import { criarObterToken } from './token.js';
-import { copiaDaNoite } from './copia.js';
-import { conferir } from './conferencia.js';
+import { rodar } from './rodar.js';
+import { criarAlerta, criarEnvioResend } from './alerta.js';
 
-const MODOS = new Set(['noite', 'conferir']);
+const MODOS = new Set(['noite', 'hora', 'conferir', 'teste']);
+const REMETENTE = 'Espelho STRONIX <nao-responda@stronilead.com.br>';
 
 function mesmoTexto(a: string, b: string) {
   const ea = new TextEncoder().encode(a);
@@ -54,17 +57,36 @@ Deno.serve(async (req) => {
   const modo = new URL(req.url).searchParams.get('modo') || '';
   if (!MODOS.has(modo)) return json({ erro: 'modo_invalido' }, 400);
 
+  const consulta = (t: string, p?: unknown[]) => sql!.unsafe(t, p as never);
+  const banco = criarBanco(consulta);
+  const alerta = criarAlerta({
+    banco,
+    enviar: criarEnvioResend({
+      chave: Deno.env.get('RESEND_API_KEY') || '',
+      para: Deno.env.get('ESPELHO_ALERTA_PARA') || '',
+      de: Deno.env.get('ESPELHO_ALERTA_DE') || REMETENTE,
+    }),
+  });
+
+  if (modo === 'teste') {
+    const r = await alerta.avisar('teste', 'Teste do aviso por e-mail', [
+      'Este é um teste do aviso do espelho. Se ele chegou, os alertas estão funcionando.',
+    ]);
+    return json({ modo, ...r }, r.enviado || r.motivo === 'ja_avisado' ? 200 : 500);
+  }
+
   try {
     obterToken ??= criarObterToken({ contaJson: Deno.env.get('FIREBASE_LEITURA_JSON') || '' });
-    const consulta = (t: string, p?: unknown[]) => sql!.unsafe(t, p as never);
-    const banco = criarBanco(consulta);
     const fs = criarFirestore({ projectId: obterToken.projectId, obterToken });
-
-    const r = modo === 'noite' ? await copiaDaNoite({ fs, banco }) : await conferir({ fs, banco });
+    const r = await rodar({ modo, fs, banco, alerta });
     return json({ modo, ...r });
   } catch (e) {
     // A mensagem não leva dado de aluno: vem do token, do banco ou do Firestore.
-    console.error(`espelho ${modo} falhou: ${String((e as Error)?.message || e).slice(0, 300)}`);
+    const msg = String((e as Error)?.message || e).slice(0, 300);
+    console.error(`espelho ${modo} falhou: ${msg}`);
+    await alerta.avisar(`${modo}_falhou`, `A chamada ${modo} do espelho falhou`, [
+      `A função espelho (modo ${modo}) parou com: ${msg}`,
+    ]);
     return json({ erro: 'falhou' }, 500);
   }
 });
