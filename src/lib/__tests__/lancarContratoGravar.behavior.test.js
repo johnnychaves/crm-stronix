@@ -33,7 +33,8 @@ const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), 
 const appUser = { id: 'ana', name: 'Ana Souza', authUid: 'uid-ana', role: 'consultant', tenantModules: ['faltosos'] };
 const catalogo = [{ id: 'ad-musc', name: 'Musculação', modalidadeId: 'm-musc', valorMensal: 9.9, ativo: true }];
 const planos = [
-  { id: 'flow', name: 'Flow', value: 2760, durationMonths: 12, active: true, order: 1, modalityIds: ['m-pil'], adicionaisAceitos: ['ad-musc'], parcelasCartao: 3 },
+  { id: 'flow', name: 'Flow', value: 2760, durationMonths: 12, active: true, order: 1, modalityIds: ['m-pil'], adicionaisAceitos: ['ad-musc'], parcelasCartao: 3, agenda: { 'm-pil': { aulasSemana: 2, reposicoes: { quantidade: 1, periodo: 'semana' } } } },
+  { id: 'livre', name: 'Livre', value: 1200, durationMonths: 12, active: true, order: 2, modalityIds: ['m-pil', 'm-mus'], agenda: { 'm-pil': { aulasSemana: null } } },
 ];
 const lead = { id: 'l1', name: 'Rafael Moreira', status: 'Negociação', consultantId: 'ana', consultantName: 'Ana Souza', consultantAuthUid: 'uid-ana' };
 
@@ -118,6 +119,25 @@ describe('Lançar e receber depois', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith({ stale: false });
     expect(hoisted.receber).toBeNull();
+  });
+
+  it('grava agendaRegra só com as modalidades com agenda, normalizada; plano sem agenda grava {}', async () => {
+    await montar();
+    await irAParcelas();
+    await clicar(depois());
+    expect(argumentos().contractExtra.agendaRegra).toEqual({ 'm-pil': { aulasSemana: 2, noApp: true, reposicoes: { quantidade: 1, periodo: 'semana' } } });
+  });
+
+  it('plano sem agenda em nenhuma modalidade grava agendaRegra {}', async () => {
+    await montar();
+    await clicar(campo());
+    await digitar(campo(), 'Livre');
+    await clicar(opcoes()[0]);
+    await clicar(botao('Continuar'));
+    await clicar(botao('Continuar'));
+    await clicar(botao('Configurar parcelas'));
+    await clicar(depois());
+    expect(argumentos().contractExtra.agendaRegra).toEqual({});
   });
 
   it('sem desconto e com o preço da tabela, não grava motivo', async () => {
@@ -264,7 +284,7 @@ describe('a renovação', () => {
   const inicio = D(2026, 9, 12);
   const fim = D(2027, 3, 12);
   const adicional = { id: 'ad-musc', nome: 'Musculação', modalidadeId: 'm-musc', valorMensal: 8, valorMensalTabela: 9.9, meses: 12, total: 96, totalTabela: 118.8 };
-  const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'flow', planName: 'Flow', value: 2760, durationMonths: 12, status: 'ativo', startsAt: inicio, endsAt: fim, createdAt: inicio, adicionais: [adicional] };
+  const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'flow', planName: 'Flow', value: 2760, durationMonths: 12, status: 'ativo', startsAt: inicio, endsAt: fim, createdAt: inicio, adicionais: [adicional], agendaRegra: { 'm-pil': { aulasSemana: 7, noApp: false, reposicoes: { quantidade: 9, periodo: 'mes' } } } };
   const leadCliente = {
     id: 'l2', name: 'Camila Rezende', lifecycleStage: 'cliente', currentContractId: 'c1abcdef', currentPlanName: 'Flow',
     currentContractValue: 2856, currentContractStartsAt: inicio, currentContractEndsAt: fim, currentContractStatus: 'ativo',
@@ -280,6 +300,7 @@ describe('a renovação', () => {
     expect(a.renewedFromId).toBe('c1abcdef');
     expect(a.previousContract).toBe(atual);
     expect(a.adicionais[0]).toMatchObject({ id: 'ad-musc', valorMensal: 8 });
+    expect(a.contractExtra.agendaRegra).toEqual({ 'm-pil': { aulasSemana: 2, noApp: true, reposicoes: { quantidade: 1, periodo: 'semana' } } }); // a do plano de hoje
     expect(a.contractExtra.discountReason).toBe('Outro'); // o preço do adicional (8) está fora da tabela (9,90)
     expect(toast.success).toHaveBeenCalledWith('Renovação registrada!');
     expect(onDone).toHaveBeenCalledWith({ stale: false });

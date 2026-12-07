@@ -1,0 +1,147 @@
+// A ponte com o STRONIX Coach. Três ações, todas pelo POST do api/zap.js (e as
+// coach-agenda*, da agenda do aluno pelo app, no _coachAgenda.js):
+// - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
+//   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
+//   campos fechada do _coachAlunos.js. Só lê.
+// - coach-ligar e coach-desligar: do gestor (ou de quem tem cfg.conexoes), pela
+//   tela de Conexões. Ligar gera a chave e a entrega ao Coach de servidor para
+//   servidor. A chave nunca volta ao navegador.
+// Spec: coach-app docs/superpowers/specs/2026-12-03-ponte-stronilead-design.md.
+// Este arquivo não toca o banco: a leitura e a gravação moram no _coachDados.js,
+// que é o que muda na migração para o Supabase.
+import { checkRateLimit } from './_rateLimit.js';
+import { invalidData, refusal, scrubbedError } from './_zapLead.js';
+import { MODULES, hasModule } from '../src/lib/modules.js';
+import { TENANT_RE, abrirComoGestor, responder } from './_catracaBase.js';
+import { generateCoachKey, verifyCoachKey } from './_coachKey.js';
+import { COACH_PAGINA, alunoDe, cursorValido } from './_coachAlunos.js';
+import { AGORA, emailDoLogin, gravarIntegracao, lerAcademia, lerPaginaDeAlunos } from './_coachDados.js';
+import { handleAgenda } from './_coachAgenda.js';
+
+const HORA = 60 * 60 * 1000;
+export const COACH_LIMITE = Object.freeze({ limit: 120, windowMs: HORA });
+export const COACH_TEMPO_MS = 15000;
+
+export const COACH_MENSAGENS = Object.freeze({
+  limite: 'Muitos pedidos. Tente de novo mais tarde.',
+  cursor: 'Cursor inválido.',
+  naoLigou: 'Não deu para ligar. Tente de novo.',
+  semConfig: 'A ponte com o STRONIX Coach não está configurada.',
+});
+
+const credencialInvalida = () => refusal(401, 'credencial_invalida', 'Credencial inválida.');
+
+export async function handleCoach(req, res) {
+  const acao = req.body?.action;
+  if (acao === 'coach-alunos') return handleAlunos(req, res);
+  if (acao === 'coach-ligar') return handleLigar(req, res);
+  if (acao === 'coach-desligar') return handleDesligar(req, res);
+  if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
+  return res.status(400).json({ error: 'Ação inválida' });
+}
+
+// Autentica o Coach. Toda falha (academia que não existe, chave errada ou
+// revogada, Stronix 2.0 desligado) responde igual, para não dizer o que existe.
+// A academia bloqueada não é recusada: o aluno que já entra no app segue
+// entrando, só sem atualização quando a ponte é desligada.
+async function abrirPeloCoach(req) {
+  const chave = req.headers?.['x-coach-key'];
+  const tenantId = req.body?.tenant;
+  if (!chave || !tenantId) return { refusal: refusal(401, 'credencial_ausente', 'Credencial ausente.') };
+  if (typeof tenantId !== 'string' || !TENANT_RE.test(tenantId)) return { refusal: credencialInvalida() };
+  const tenant = await lerAcademia(tenantId);
+  const coach = tenant?.integrations?.coach;
+  if (!coach?.keyHash || coach.revokedAt || !verifyCoachKey(chave, coach.keyHash)) return { refusal: credencialInvalida() };
+  if (!hasModule(tenant, MODULES.FALTOSOS)) return { refusal: credencialInvalida() };
+  return { tenantId, tenant };
+}
+
+async function handleAlunos(req, res) {
+  try {
+    const acesso = await abrirPeloCoach(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { tenantId } = acesso;
+    const limite = await checkRateLimit(`coach-alunos:${tenantId}`, COACH_LIMITE);
+    if (!limite.ok) return responder(res, refusal(429, 'limite', COACH_MENSAGENS.limite));
+    const cursor = req.body?.cursor ?? null;
+    if (!cursorValido(cursor)) return responder(res, invalidData('cursor', COACH_MENSAGENS.cursor));
+
+    const agora = new Date();
+    const { leads, ...dados } = await lerPaginaDeAlunos(tenantId, cursor, agora);
+    const ctx = { agora, ...dados };
+    const alunos = leads.map((lead) => alunoDe(lead, ctx));
+    const proximo = leads.length === COACH_PAGINA ? leads[leads.length - 1].id : null;
+    return res.status(200).json({ geradoEm: agora.toISOString(), alunos, proximo });
+  } catch (e) {
+    throw scrubbedError('coach-alunos', e);
+  }
+}
+
+// Chama a função ponte-stronilead do Coach. O endereço e o segredo moram nas
+// variáveis da Vercel, nunca no código. Devolve true quando o Coach confirmou.
+async function chamarCoach(corpo) {
+  const url = process.env.COACH_PONTE_URL;
+  const segredo = process.env.COACH_PONTE_SEGREDO;
+  if (!url || !segredo) return false;
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), COACH_TEMPO_MS);
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ponte-segredo': segredo },
+      body: JSON.stringify(corpo),
+      signal: controle.signal,
+    });
+    return r.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function handleLigar(req, res) {
+  try {
+    const acesso = await abrirComoGestor(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { auth, tenantId, tenant } = acesso;
+    if (!process.env.COACH_PONTE_URL || !process.env.COACH_PONTE_SEGREDO) {
+      return responder(res, refusal(503, 'ponte_desligada', COACH_MENSAGENS.semConfig));
+    }
+    const { key, keyHash, keyPrefix } = generateCoachKey();
+    await gravarIntegracao(tenantId, {
+      keyHash, keyPrefix, revokedAt: null, createdAt: AGORA, createdBy: auth.uid, estado: 'ligando',
+    });
+
+    const ok = await chamarCoach({
+      acao: 'ligar',
+      tenant: tenantId,
+      nome: tenant?.displayName || tenantId,
+      gestorEmail: await emailDoLogin(auth.uid),
+      chave: key,
+    });
+    if (!ok) {
+      await gravarIntegracao(tenantId, { estado: 'erro', revokedAt: AGORA });
+      return responder(res, refusal(502, 'coach_fora', COACH_MENSAGENS.naoLigou));
+    }
+    await gravarIntegracao(tenantId, { estado: 'ligado', ligadoEm: AGORA });
+    return res.status(200).json({ ok: true, estado: 'ligado' });
+  } catch (e) {
+    throw scrubbedError('coach-ligar', e);
+  }
+}
+
+// Desligar revoga a chave primeiro: o Coach para de ler na hora, mesmo que o
+// aviso não chegue. Os alunos continuam no app, só sem atualização.
+async function handleDesligar(req, res) {
+  try {
+    const acesso = await abrirComoGestor(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { tenantId } = acesso;
+    await gravarIntegracao(tenantId, { estado: 'desligado', revokedAt: AGORA });
+    await chamarCoach({ acao: 'desligar', tenant: tenantId });
+    return res.status(200).json({ ok: true, estado: 'desligado' });
+  } catch (e) {
+    throw scrubbedError('coach-desligar', e);
+  }
+}

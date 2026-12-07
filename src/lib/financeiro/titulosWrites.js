@@ -12,7 +12,7 @@ import { itemDoComprovante, montarComprovante } from './comprovante.js';
 import { FINANCEIRO_TYPE, getInteractionSecurityFields } from '../leads.js';
 import { ACTIONS, can, donoFiltro } from '../acesso.js';
 import { JUROS_TETO_VEZES, LIMITES } from './config.js';
-import { BANDEIRAS, PASSA_DO_TOTAL } from './recebimento.js';
+import { BANDEIRAS, codigoCartao, ehCartao, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
 import { atualizacoesDeDono } from './donoDasParcelas.js';
@@ -21,6 +21,8 @@ import {
   DESCONTO_SO_GESTOR, parcelasDaRenegociacao, problemaNovaCobranca, problemaRenegociacao, problemaTrocaVencimento,
   textoDaCobranca, textoDaRenegociacao, textoDaTrocaDeVencimento,
 } from './cobranca.js';
+import { centavosTexto, dataTexto, mudanca, nomeDaParcela, registroDaParcela, registroDoRecebimento } from '../registro.js';
+import { gravarRegistro } from '../registroWrites.js';
 
 export const MOTIVO_CONTRATO_CANCELADO = 'Contrato cancelado';
 export const MOTIVO_RECEBIMENTO_DESFEITO = 'Recebimento desfeito';
@@ -137,8 +139,9 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       porId: appUser?.id ?? null,
       porNome: appUser?.name ?? null,
       bandeira: CARTOES.includes(recebimento.forma) && BANDEIRAS.includes(recebimento.bandeira) ? recebimento.bandeira : null,
-      autorizacao: texto(recebimento.autorizacao),
-      nsu: texto(recebimento.nsu),
+      // Só no cartão, só letras e números (recebimento.js).
+      autorizacao: ehCartao(recebimento.forma) ? codigoCartao(recebimento.autorizacao) : null,
+      nsu: ehCartao(recebimento.forma) ? codigoCartao(recebimento.nsu) : null,
       detalhe: texto(recebimento.detalhe),
       obs: texto(recebimento.obs, 300),
       titularNome,
@@ -146,6 +149,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
     };
     const pctTaxa = taxaDoRecebimento({ forma: comum.forma, vezesCartao: comum.vezesCartao, config });
     const itens = [];
+    const registrados = [];
     let dispensou = false;
     let primeiro = null;
     for (const linha of linhas) {
@@ -211,6 +215,7 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
         }),
       }));
       itens.push(itemDoComprovante(atual, linha));
+      registrados.push({ titulo: atual, pagoCentavos: linha.pagoCentavos, acrescimoCentavos: linha.multaCentavos + linha.jurosCentavos, restanteCentavos: linha.ficaCentavos });
     }
     // O comprovante é o último documento criado, para não mudar os ids do
     // restante e das interações. O id é a chave do link público.
@@ -226,6 +231,8 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
       forma: comum.forma,
       vezesCartao: comum.vezesCartao,
       bandeira: comum.bandeira,
+      autorizacao: comum.autorizacao,
+      nsu: comum.nsu,
       data: comum.data,
       recebidoPorId: comum.porId,
       recebidoPorNome: comum.porNome,
@@ -233,6 +240,12 @@ export async function receberTitulos({ db, lead, appUser, titulos, recebimento, 
     });
     tx.set(ref, { ...dados, criadoEm: serverTimestamp() });
     comprovante = { id: ref.id, ...dados };
+    // Registro geral (Stronix 2.0), depois do comprovante para não mudar os ids.
+    gravarRegistro(tx, db, appUser, registroDoRecebimento({
+      lead, appUser, itens: registrados, forma: comum.forma, vezesCartao: comum.vezesCartao, data: comum.data,
+      bandeira: comum.bandeira, autorizacao: comum.autorizacao, nsu: comum.nsu,
+      vencimentoRestante: vencRestante, dispensa: dispensou ? motivo : null, comprovante: dados.codigo || null,
+    }));
   });
   return { comprovante };
 }
@@ -308,6 +321,8 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
         forma: antigo.forma,
         vezesCartao: antigo.vezesCartao,
         bandeira: antigo.bandeira,
+        autorizacao: antigo.autorizacao ?? null,
+        nsu: antigo.nsu ?? null,
         data: antigo.data,
         recebidoPorId: antigo.recebidoPorId,
         recebidoPorNome: antigo.recebidoPorNome,
@@ -321,16 +336,91 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
       tituloId: titulo.id,
       text: textoDoEstorno({ rotulo: atual.contratoId ? atual.rotulo : atual.descricao || atual.rotulo, valorCentavos: atual.recebimento ? totalRecebidoCentavos(atual.recebimento) : atual.valorCentavos, motivo }),
     }));
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'recebimento_desfeito', lead, appUser, titulo: { id: titulo.id, ...atual },
+      mudancas: [mudanca('Situação', 'Paga', 'Em aberto')],
+      linhas: [
+        { rotulo: 'Valor desfeito', valor: centavosTexto(atual.recebimento ? totalRecebidoCentavos(atual.recebimento) : atual.valorCentavos) },
+        { rotulo: 'Pago em', valor: dataTexto(atual.recebimento?.data) },
+        { rotulo: 'Restante cancelado', valor: restante?.status === STATUS_TITULO.ABERTO ? centavosTexto(restante.valorCentavos) : null },
+      ],
+      motivo,
+      tituloIds: [titulo.id, ...(restante?.status === STATUS_TITULO.ABERTO ? [restanteId] : [])],
+    }));
   });
 }
 
+// O código de autorização e o NSU do cartão completados ou corrigidos depois
+// do Receber. Vale para todos os títulos pagos no mesmo recebimento (os do
+// comprovante válido, `tituloIds`) e para o comprovante. Quem recebe só
+// preenche o que está vazio; o gestor (fin.desfazer) também corrige. A regra
+// de stronix_titulos (cartaoCompletado) confere o mesmo.
+export const CARTAO_SO_GESTOR = 'Só o gestor corrige o que já foi preenchido.';
+export async function completarCartao({ db, lead, appUser, titulo, tituloIds = null, comprovanteId = null, autorizacao, nsu }) {
+  const corrige = can(appUser, ACTIONS.FIN_DESFAZER);
+  const aut = codigoCartao(autorizacao);
+  const n = codigoCartao(nsu);
+  const ids = [titulo.id, ...(tituloIds || []).filter((id) => id !== titulo.id)];
+  let mudou = false;
+  await runTransaction(db, async (tx) => {
+    const lidos = [];
+    for (const id of ids) {
+      const snap = await tx.get(tituloRef(db, id));
+      lidos.push({ id, atual: snap.exists() ? snap.data() : null });
+    }
+    const comp = comprovanteId ? await tx.get(comprovanteRef(db, comprovanteId)) : null;
+    const base = lidos[0].atual;
+    if (!base || base.status !== STATUS_TITULO.PAGO || !base.recebimento) throw recusa('nao-pago', 'Essa parcela não está mais paga.');
+    if (lead?.id && base.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
+    if (!ehCartao(base.recebimento.forma)) throw recusa('invalido', 'Esse recebimento não foi no cartão.');
+    const antes = { aut: base.recebimento.autorizacao ?? null, nsu: base.recebimento.nsu ?? null };
+    if (!corrige && ((antes.aut && antes.aut !== aut) || (antes.nsu && antes.nsu !== n))) throw recusa('so-gestor', CARTAO_SO_GESTOR);
+    if (antes.aut === aut && antes.nsu === n) return;
+    // Os outros títulos do mesmo recebimento: pagos, do mesmo cliente, na
+    // mesma forma, data e pessoa. Os que não batem ficam como estão.
+    const r0 = base.recebimento;
+    const mesmos = lidos.filter(({ atual }) => atual?.status === STATUS_TITULO.PAGO && atual.leadId === base.leadId
+      && atual.recebimento?.forma === r0.forma && atual.recebimento?.data === r0.data && (atual.recebimento?.porId ?? null) === (r0.porId ?? null));
+    // Quem não é gestor pula a parcela que já tem outro código.
+    const gravados = mesmos.filter(({ atual }) => corrige
+      || !((atual.recebimento.autorizacao && atual.recebimento.autorizacao !== aut) || (atual.recebimento.nsu && atual.recebimento.nsu !== n)));
+    for (const { id } of gravados) {
+      tx.update(tituloRef(db, id), { 'recebimento.autorizacao': aut, 'recebimento.nsu': n });
+    }
+    // O comprovante só acompanha se o primeiro título dele foi gravado junto,
+    // que é o que a regra confere.
+    const c = comp?.exists() ? comp.data() : null;
+    if (c && c.status === 'valido' && gravados.some(({ id }) => id === c.tituloIds?.[0])) {
+      tx.update(comprovanteRef(db, comprovanteId), { autorizacao: aut, nsu: n });
+    }
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'cartao_completado', lead, appUser, titulo: { id: titulo.id, ...base },
+      alvo: gravados.map(({ atual }) => nomeDaParcela(atual)).join(', '),
+      mudancas: [mudanca('Autorização', antes.aut, aut), mudanca('NSU', antes.nsu, n)],
+      tituloIds: gravados.map(({ id }) => id),
+    }));
+    mudou = true;
+  });
+  return { mudou };
+}
+
 // Cancela uma parcela em aberto (só o gestor), com o motivo.
-export async function cancelarTitulo({ db, appUser, titulo, motivo }) {
+export async function cancelarTitulo({ db, lead = null, appUser, titulo, motivo }) {
   const ref = tituloRef(db, titulo.id);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists() || snap.data().status !== STATUS_TITULO.ABERTO) throw recusa('nao-aberto', 'Essa parcela não está mais em aberto.');
     tx.update(ref, cancelamentoDoTitulo({ motivo, appUser }));
+    const atual = snap.data();
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'parcela_cancelada', lead, appUser, titulo: { id: titulo.id, ...atual },
+      mudancas: [mudanca('Situação', 'Em aberto', 'Cancelada')],
+      linhas: [
+        { rotulo: 'Valor', valor: centavosTexto(atual.valorCentavos) },
+        { rotulo: 'Vencimento', valor: dataTexto(atual.vencimento) },
+      ],
+      motivo,
+    }));
   });
 }
 
@@ -356,6 +446,12 @@ export async function trocarVencimento({ db, lead, appUser, titulo, para, motivo
     });
     tx.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({
       lead, appUser, tituloId: titulo.id, text: textoDaTrocaDeVencimento({ titulo: atual, de: atual.vencimento, para, motivo: m }),
+    }));
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'vencimento_trocado', lead, appUser, titulo: { id: titulo.id, ...atual },
+      mudancas: [mudanca('Vencimento', dataTexto(atual.vencimento), dataTexto(para))],
+      linhas: [{ rotulo: 'Valor', valor: centavosTexto(atual.valorCentavos) }],
+      motivo: m,
     }));
   });
 }
@@ -450,6 +546,18 @@ export async function renegociar({ db, lead, appUser, titulos, totalCentavos, ve
       lead, appUser, tituloId: novos[0].id,
       text: textoDaRenegociacao({ titulos: lidos, totalCentavos, vezes, primeiroVencimento, motivo: m }),
     }));
+    const antes = lidos.reduce((t, l) => t + (Number(l.valorCentavos) || 0), 0);
+    gravarRegistro(tx, db, appUser, registroDaParcela({
+      tipo: 'parcelas_renegociadas', lead, appUser, titulo: lidos[0],
+      alvo: lidos.map(nomeDaParcela).join(', '),
+      mudancas: [
+        mudanca('Total', centavosTexto(antes), centavosTexto(totalCentavos)),
+        mudanca('Parcelas', `${lidos.length} em aberto`, `${vezes} novas`),
+      ],
+      linhas: parcelas.map((p) => ({ rotulo: p.rotulo, valor: `${centavosTexto(p.valorCentavos)}, vence ${dataTexto(p.vencimento)}` })),
+      motivo: m,
+      tituloIds: [...ids, ...novos.map((r) => r.id)],
+    }));
   });
   return { renegociacaoId, ids: novos.map((r) => r.id) };
 }
@@ -484,6 +592,13 @@ export async function lancarCobranca({ db, lead, appUser, contratoId, descricao,
   const lote = writeBatch(db);
   lote.set(ref, titulo);
   lote.set(doc(colecao(db, INTERACTIONS_PATH)), interacao({ lead, appUser, tituloId: ref.id, text: textoDaCobranca(titulo) }));
+  gravarRegistro(lote, db, appUser, registroDaParcela({
+    tipo: 'cobranca_lancada', lead, appUser, titulo: { id: ref.id, ...titulo },
+    linhas: [
+      { rotulo: 'Valor', valor: centavosTexto(valorCentavos) },
+      { rotulo: 'Vencimento', valor: dataTexto(vencimento) },
+    ],
+  }));
   await lote.commit();
   return { id: ref.id, titulo: { id: ref.id, ...titulo } };
 }

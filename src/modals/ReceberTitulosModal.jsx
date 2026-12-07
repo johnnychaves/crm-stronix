@@ -5,7 +5,8 @@
 // do recebimento.js (distribuição, CPF e máscara de reais); a gravação, uma
 // transação (receberTitulos).
 import { useId, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Banknote, Barcode, Check, Coins, CreditCard, Diamond, Wallet } from 'lucide-react';
+import { Check, Coins } from 'lucide-react';
+import { BandeiraMarca, FormaIcone } from '../components/financeiro/MarcasDePagamento.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { Button } from '../components/ui/button.jsx';
 import { Checkbox } from '../components/ui/checkbox.jsx';
@@ -14,7 +15,7 @@ import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { fmtBRL } from '../lib/format.js';
-import { BANDEIRAS, cpfFinal, cpfValido, lerReais, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
+import { BANDEIRAS, CODIGO_CARTAO_MAX, cpfFinal, cpfValido, lerReais, limparCodigoCartao, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
 import { taxaDasLinhas, taxaDoRecebimento, textoDaTaxa } from '../lib/financeiro/taxa.js';
@@ -39,12 +40,12 @@ const ontemDe = (hoje) => {
 
 // valor: o que se grava. rotulo: o que o botão diz (o Pix também cobre depósito).
 const FORMAS_TELA = [
-  { valor: CREDITO, rotulo: CREDITO, Icone: CreditCard },
-  { valor: DEBITO, rotulo: DEBITO, Icone: Wallet },
-  { valor: 'Dinheiro', rotulo: 'Dinheiro', Icone: Banknote },
-  { valor: 'Pix', rotulo: 'Pix ou depósito', Icone: Diamond },
-  { valor: 'Boleto', rotulo: 'Boleto', Icone: Barcode },
-  { valor: 'Transferência', rotulo: 'Transferência', Icone: ArrowLeftRight },
+  { valor: CREDITO, rotulo: CREDITO },
+  { valor: DEBITO, rotulo: DEBITO },
+  { valor: 'Dinheiro', rotulo: 'Dinheiro' },
+  { valor: 'Pix', rotulo: 'Pix ou depósito' },
+  { valor: 'Boleto', rotulo: 'Boleto' },
+  { valor: 'Transferência', rotulo: 'Transferência' },
 ];
 // O campo opcional de cada forma sem cartão, que vai em `detalhe`.
 const DETALHE = { Pix: 'ID da transação (opcional)', Boleto: 'Nº do documento (opcional)', Transferência: 'Banco de origem (opcional)' };
@@ -115,7 +116,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const [motivoAcr, setMotivoAcr] = useState('');
   const valorRef = useRef(null);
   const enviando = useRef(false);
-  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId(), cobrar: useId(), motivoAcr: useId() };
+  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), codigosAviso: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId(), cobrar: useId(), motivoAcr: useId() };
 
   const cartao = forma === CREDITO || forma === DEBITO;
   const marcados = lista.filter((t) => sel.includes(t.id));
@@ -357,13 +358,13 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   <span className={SUBTITULO}>Escolha uma forma. O que aparece embaixo muda com ela.</span>
                 </h3>
                 <RadioGroup value={forma ?? ''} onValueChange={escolherForma} aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {FORMAS_TELA.map(({ valor, rotulo, Icone }) => (
+                  {FORMAS_TELA.map(({ valor, rotulo }) => (
                     <RadioGroupOption
                       key={valor}
                       value={valor}
-                      className={cn('flex h-14 items-center gap-3 rounded-xl border px-4 text-left text-[14px] transition', forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}
+                      className={cn('flex h-14 items-center gap-3 rounded-xl border px-3 text-left text-[14px] transition', forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}
                     >
-                      <Icone className="size-5 shrink-0" aria-hidden="true" />
+                      <FormaIcone forma={valor} />
                       {rotulo}
                     </RadioGroupOption>
                   ))}
@@ -375,11 +376,30 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   <h3 className={TITULO_CARTAO}>Bandeira do cartão<span className={SUBTITULO}>Obrigatória.</span></h3>
                   <RadioGroup value={bandeira ?? ''} onValueChange={mudar(setBandeira)} aria-label="Bandeira do cartão" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {BANDEIRAS.map((b) => (
-                      <RadioGroupOption key={b} value={b} className={cn('flex h-12 items-center justify-center rounded-xl border px-3 text-[14px] transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                      <RadioGroupOption key={b} value={b} className={cn('flex h-14 items-center gap-3 rounded-xl border px-3 text-left text-[14px] transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                        <BandeiraMarca bandeira={b} />
                         {b}
                       </RadioGroupOption>
                     ))}
                   </RadioGroup>
+                  {/* Autorização e NSU (conciliação com a maquininha): só letras e
+                      números, em maiúscula. Opcionais, com o aviso quando vazios. */}
+                  <div data-slot="codigos-cartao" className="mt-4 border-t border-border pt-4">
+                    <h4 className={TITULO_CARTAO}>Comprovante da maquininha<span className={SUBTITULO}>Para conferir com o extrato.</span></h4>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Campo id={ids.aut} rotulo="Código de autorização">
+                        <input id={ids.aut} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} aria-describedby={ids.codigosAviso} value={aut} onChange={(e) => mudar(setAut)(limparCodigoCartao(e.target.value))} className={cn(POPUP_FIELD, 'num w-full uppercase')} />
+                      </Campo>
+                      <Campo id={ids.nsu} rotulo="NSU">
+                        <input id={ids.nsu} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} aria-describedby={ids.codigosAviso} value={nsu} onChange={(e) => mudar(setNsu)(limparCodigoCartao(e.target.value))} className={cn(POPUP_FIELD, 'num w-full uppercase')} />
+                      </Campo>
+                    </div>
+                    <p id={ids.codigosAviso} className={HINT}>
+                      {!aut || !nsu
+                        ? 'Estão no papel da maquininha. Se não tiver agora, dá para completar depois na ficha.'
+                        : 'Só letras e números.'}
+                    </p>
+                  </div>
                 </section>
               )}
 
@@ -388,12 +408,6 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {cartao && (
                     <>
-                      <Campo id={ids.aut} rotulo="Nº da autorização" className="recebe-entra">
-                        <input id={ids.aut} inputMode="numeric" autoComplete="off" maxLength={40} value={aut} onChange={(e) => mudar(setAut)(e.target.value)} className={cn(POPUP_FIELD, 'num w-full')} />
-                      </Campo>
-                      <Campo id={ids.nsu} rotulo="NSU" className="recebe-entra">
-                        <input id={ids.nsu} inputMode="numeric" autoComplete="off" maxLength={40} value={nsu} onChange={(e) => mudar(setNsu)(e.target.value)} className={cn(POPUP_FIELD, 'num w-full')} />
-                      </Campo>
                       <Campo
                         id={ids.vezes}
                         rotulo="Nº de cobranças"

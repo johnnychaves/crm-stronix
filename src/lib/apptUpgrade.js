@@ -4,7 +4,7 @@
 
 import { firstEnrolledAtOf } from './crm/cohort.js';
 import { saleMomentOf } from './contractHistory.js';
-import { isImportedContract, neverTookEffect } from './contracts.js';
+import { isImportedContract, neverTookEffect, recebidoPorTransferencia } from './contracts.js';
 import { getLeadAppointmentDate } from './leads.js';
 
 // Cliente sem data de matrícula (legado) não tem como ser julgado e segue como
@@ -22,7 +22,7 @@ export function upgradeClosed(lead, contracts) {
   const at = getLeadAppointmentDate(lead);
   if (!at) return false;
   return (contracts || []).some((c) => {
-    if (c?.leadId !== lead?.id || neverTookEffect(c) || isImportedContract(c)) return false;
+    if (c?.leadId !== lead?.id || neverTookEffect(c) || isImportedContract(c) || recebidoPorTransferencia(c)) return false;
     const sold = saleMomentOf(c);
     return Boolean(sold && sold >= at);
   });

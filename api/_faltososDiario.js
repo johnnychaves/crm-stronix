@@ -17,6 +17,7 @@ import { normalizarConfigFaltosos, normalizarUltimaImportacao } from '../src/lib
 import { riscoDe } from '../src/lib/faltosos/risco.js';
 import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
+import { comTrancamento, trancamentosDaAcademia } from './_trancamentoDiario.js';
 
 // Os mesmos valores de src/lib/firebase.js (CONFIG_PATH, CONFIG_FALTOSOS_ID e
 // PROFESSORS_PATH), que a api não importa por trazer o SDK do navegador. O
@@ -165,16 +166,31 @@ export async function handleFaltososDiario(req, res) {
   if (!autorizado(req)) return res.status(401).json({ error: 'Credencial inválida' });
 
   const agora = new Date();
-  const tenants = (await adminDb.collection('tenants').get()).docs
-    .map((d) => ({ id: d.id, dados: d.data() }))
-    .filter((t) => comCatraca(t.dados));
+  // O prazo conta desde o começo, com o trancamento junto.
+  const inicio = Date.now();
+  const todas = (await adminDb.collection('tenants').get()).docs.map((d) => ({ id: d.id, dados: d.data() }));
+
+  // Primeiro o trancamento (spec 2026-12-04-trancamento): quem volta hoje já
+  // conta como ativo na conta dos faltosos, e quem tranca hoje sai dela.
+  let trancamentoFalhou = 0;
+  for (const t of todas.filter((x) => comTrancamento(x.dados))) {
+    try {
+      const r = await trancamentosDaAcademia(t.id, agora);
+      if (r.trancados || r.reativados || r.desmarcados) console.info('trancamento-diario', t.id, r);
+    } catch (err) {
+      trancamentoFalhou += 1;
+      await captureError(scrubbedError('trancamento-diario', err), req);
+      console.error('trancamento-diario falhou', t.id, err?.code ?? err?.name);
+    }
+  }
+
+  const tenants = todas.filter((t) => comCatraca(t.dados));
   let falharam = 0;
   const puladas = [];
   const pular = (academia, motivo) => {
     puladas.push({ academia, motivo });
     console.warn('faltosos-diario pulou', academia, motivo);
   };
-  const inicio = Date.now();
   for (const t of tenants) {
     if (Date.now() - inicio > PRAZO_MS) { pular(t.id, 'prazo'); continue; }
     if (catracaParada(t.dados, agora)) { pular(t.id, 'catraca-parada'); continue; }
@@ -189,5 +205,5 @@ export async function handleFaltososDiario(req, res) {
       console.error('faltosos-diario falhou', t.id, err?.code ?? err?.name);
     }
   }
-  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas });
+  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas, ...(trancamentoFalhou ? { trancamentoFalhou } : {}) });
 }

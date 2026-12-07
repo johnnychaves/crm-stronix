@@ -197,10 +197,11 @@ const aulaDe = (info) => (info.modalidades.length ? `Aula de ${info.modalidades.
 
 // O balão do dia na aba Presenças: { titulo, linhas, alvo } ou null quando o
 // dia não tem nada a mostrar. As linhas são a presença (catraca, agenda ou as
-// duas), o "sem vir" do dia listrado e o que a equipe fez. A hora guardada é a
+// duas), as aulas da agenda do STRONIX (`aulas`, linhas prontas do linhaDaAula,
+// na aba Frequência), o "sem vir" do dia listrado e o que a equipe fez. A hora guardada é a
 // primeira entrada do dia: com catraca e agenda juntas não se sabe de qual veio,
 // então ela vai como "primeira presença". `alvo` é o evento mais novo da equipe.
-export function detalheDoDia({ dia, info = null, equipe = [], semVirDesde = null, hojeDia }) {
+export function detalheDoDia({ dia, info = null, equipe = [], semVirDesde = null, hojeDia, aulas = [] }) {
   const linhas = [];
   if (info) {
     const hora = info.hora || null;
@@ -216,6 +217,7 @@ export function detalheDoDia({ dia, info = null, equipe = [], semVirDesde = null
     const n = diasEntre(semVirDesde, dia);
     linhas.push({ tom: 'semvir', titulo: `Sem vir há ${plural(n, 'dia', 'dias')} neste dia`, sub: `A última presença antes dele foi em ${dataCurta(semVirDesde, hojeDia)}.` });
   }
+  linhas.push(...aulas);
   for (const e of equipe) linhas.push({ tom: 'equipe', titulo: e.resumo, sub: e.sub });
   if (!linhas.length) return null;
   return { titulo: `${SEMANA_LONGA[diaDaSemana(dia)]}, ${dataCurta(dia, hojeDia)}`, linhas, alvo: equipe.at(-1)?.alvo ?? null };

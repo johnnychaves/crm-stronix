@@ -49,6 +49,9 @@ export const SETTINGS_SECTIONS = Object.freeze({
   zap: 'stronizap',
   // Só no trilho do Stronix 2.0 (settingsRail.js). Spec 2026-11-30-catraca.
   catraca: 'catraca',
+  // Ponte com o STRONIX Coach, só no trilho do Stronix 2.0
+  // (coach-app docs/superpowers/specs/2026-12-03-ponte-stronilead-design.md).
+  coach: 'stronix-coach',
   // Só no trilho do Stronix 2.0. Spec stronix-tv 2026-12-03-reconhecimento-pelo-stronilead.
   tv: 'stronix-tv',
   // Só no trilho do Stronix 2.0 (settingsRail.js). Os ids dos catálogos são as
@@ -83,9 +86,13 @@ export const FICHA_TABS = Object.freeze({
   // Financeiro do cliente: só com o Stronix 2.0 e para quem vende. Para os
   // outros, o link abre a Linha do tempo (activeProfileTab, no LeadProfileView).
   financeiro: 'financeiro',
-  // Presenças (2C): só cliente e com o Stronix 2.0. Para os outros, o link
-  // abre a Linha do tempo (activeProfileTab, no LeadProfileView).
+  // Frequência (presenças e aulas numa aba, 03/12/2026): só cliente e com o
+  // Stronix 2.0. Para os outros, o link abre a Linha do tempo.
+  frequencia: 'frequencia',
+  // Endereços antigos das abas Presenças e Aulas: abrem a Frequência sem
+  // trocar o endereço (activeProfileTab, no LeadProfileView).
   presencas: 'presencas',
+  aulas: 'aulas',
 });
 // Abas da tela Rotinas (spec 2026-10-06): Modelos e Hoje. O modelo aberto mora
 // em /rotinas/modelos/<id>, lido à parte em readScreen. A aba Modelos é o
@@ -162,6 +169,11 @@ export const SCREENS = Object.freeze({
   financeiro: tela(['financeiro'], 'Financeiro', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_FINANCEIRO, subs: FINANCEIRO_SUBS, subPadrao: 'cobrar' }),
   dailyGoal: tela(['meta-diaria'], 'Meta diária'),
   rotinas: tela(['rotinas'], 'Rotinas', { perm: ACTIONS.ROTINAS_MONTAR, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
+  // A grade de horários (spec 2026-12-03-agendas), só com o Stronix 2.0.
+  gradeHorarios: tela(['grade-de-horarios'], 'Grade de horários', { modulo: MODULES.FALTOSOS, perm: ACTIONS.AGENDA_GRADE }),
+  // A Agenda da semana e a Ocupação (spec 2026-12-03-agendas), só com o Stronix 2.0.
+  agenda: tela(['agenda'], 'Agenda', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_AGENDA }),
+  ocupacao: tela(['ocupacao'], 'Ocupação', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_OCUPACAO }),
   // As telas de Professores só existem com o módulo da STRONIX (modulo, lido
   // no canAccess). O perfil não tem a trava de gestor porque o professor abre
   // o dele: quem não é professor precisa ser gestor (canAccess).

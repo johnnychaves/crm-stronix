@@ -70,7 +70,7 @@ vi.mock('firebase/firestore', () => ({
 
 const { commitMatricula } = await import('../contractsWrites.js');
 const { titulosDaVenda, gerarParcelas } = await import('../financeiro/titulos.js');
-const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca } = await import('../financeiro/titulosWrites.js');
+const { receberTitulo, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca, completarCartao } = await import('../financeiro/titulosWrites.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 const { JUROS_TETO_VEZES, LIMITES, TAXA_MAX } = await import('../financeiro/config.js');
 
@@ -422,6 +422,43 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(update).toContain("(pode(appId, ['fin.cancelar']) && tituloCancelado())");
     expect(update).toContain("(tituloRecebido() && podePadrao(appId, ['fin.receber']))");
     expect(update).not.toContain('isAdmin(appId)');
+  });
+});
+
+describe('regra de stronix_titulos contra o completar da autorização e do NSU do cartão', () => {
+  const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
+  const pago = {
+    tenantId: 'acad', leadId: 'l1', contratoId: 'k1', rotulo: 'Entrada', ordem: 0, valorCentavos: 24900, vencimento: '2026-09-05', status: 'pago',
+    recebimento: { valorCentavos: 24900, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: null, nsu: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia' },
+  };
+
+  it('grava só a autorização e o NSU do recebimento, que é o que a regra deixa mudar', async () => {
+    m.store.set(T('t1'), { ...pago });
+    await completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, autorizacao: '0482-13', nsu: '7721045' });
+    const ws = m.writes.filter((w) => w.op === 'update' && w.path === T('t1'));
+    expect(ws).toHaveLength(1);
+    expect(ws[0].data).toEqual({ 'recebimento.autorizacao': '048213', 'recebimento.nsu': '7721045' });
+    const corpo = funcao('cartaoCompletado');
+    expect(afetadas(corpo)).toEqual(['recebimento']);
+    const doRecebimento = corpo.match(/recebimento\.diff\(resource\.data\.recebimento\)\.affectedKeys\(\)\.hasOnly\(\[([^\]]*)\]\)/);
+    expect(doRecebimento).toBeTruthy();
+    expect(doRecebimento[1].split(',').map((x) => x.trim().replace(/'/g, '')).sort())
+      .toEqual(Object.keys(ws[0].data).map((k) => k.replace('recebimento.', '')).sort());
+    for (const trecho of [
+      "resource.data.status == 'pago'",
+      "resource.data.recebimento.forma in ['Cartão de crédito', 'Cartão de débito']",
+      "codigoDoCartao('autorizacao')",
+      "codigoDoCartao('nsu')",
+    ]) expect(corpo, trecho).toContain(trecho);
+    expect(RULES).toContain("novo.matches('[A-Z0-9]{1,40}')");
+  });
+
+  it('quem recebe só preenche o vazio; corrigir é de quem desfaz recebimento', () => {
+    const update = regraDe('update');
+    expect(update).toContain("(cartaoCompletado()\n            && (pode(appId, ['fin.desfazer']) || (podePadrao(appId, ['fin.receber']) && cartaoSoPreencheVazio())))");
+    const vazio = funcao('cartaoSoPreencheVazio');
+    expect(vazio).toContain("resource.data.recebimento.get('autorizacao', null) == null");
+    expect(vazio).toContain("resource.data.recebimento.get('nsu', null) == null");
   });
 });
 

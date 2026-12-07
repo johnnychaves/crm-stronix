@@ -17,6 +17,9 @@ import { cancelamentoDoTitulo, MOTIVO_CONTRATO_CANCELADO, MOTIVO_CONTRATO_CORRIG
 import { STATUS_TITULO } from './financeiro/titulos.js';
 import { baixaOAberto, DESCONTO_NA_CORRECAO } from './financeiro/correcao.js';
 import { ACTIONS, can } from './acesso.js';
+import { registroDasParcelasAdiadas, registroDasParcelasDoContrato, registroDaVenda, registroDoContrato } from './registro.js';
+import { MOTIVO_ADIAMENTO } from './trancamento.js';
+import { gravarRegistro } from './registroWrites.js';
 
 // Grava um desfecho do contrato VIGENTE (cancelar, trancar, reativar,
 // corrigir). O patch vem pronto dos construtores puros de contracts.js —
@@ -38,7 +41,17 @@ export async function commitContractPatch({
   // que mudou em outra aba derruba o lote inteiro.
   titulosCorrigidos = [],
   titulosCanceladosPorCorrecao = [],
-  tituloNovo = null
+  tituloNovo = null,
+  // As parcelas que o trancamento adia (ou devolve), de trancamento.js:
+  // [{ id, de, para, trocasVencimento }]. Cada uma é a troca de vencimento de
+  // sempre (vencimentoTrocado, na regra), com o motivo do trancamento.
+  titulosAdiados = [],
+  // O Registro geral (Stronix 2.0): { acao, contract, linkedContract, motivo,
+  // parcelas }. `acao` é uma chave de ACOES_DE_CONTRATO (registro.js);
+  // `contract` e `linkedContract` são os documentos de antes, para o antes e o
+  // depois; `parcelas`, os títulos que a tela tinha, para descrever as
+  // canceladas. Sem ele, nada vai para o registro.
+  registro = null
 }) {
   if (!contractId) throw new Error('Contrato não informado.');
   // A regra não sabe se a correção baixa o total (valorCorrigido, no
@@ -93,6 +106,16 @@ export async function commitContractPatch({
     });
   }
 
+  for (const t of titulosAdiados || []) {
+    batch.update(tituloDoc(t.id), {
+      vencimento: t.para,
+      trocasVencimento: [
+        ...(t.trocasVencimento || []),
+        { de: t.de, para: t.para, motivo: MOTIVO_ADIAMENTO, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: agoraIso },
+      ],
+    });
+  }
+
   batch.set(
     doc(db, 'artifacts', appId, 'public', 'data', CONTRACTS_PATH, contractId),
     { ...contractPatch, updatedAt: serverTimestamp() },
@@ -131,6 +154,30 @@ export async function commitContractPatch({
       createdAt: serverTimestamp()
     }
   );
+
+  if (registro) {
+    const contract = { ...(registro.contract || {}), id: contractId };
+    gravarRegistro(batch, db, appUser, [
+      registroDoContrato({
+        acao: registro.acao, lead, appUser, contract, contractPatch,
+        linkedContract: registro.linkedContract || null,
+        linkedContractPatch: linkedContractId ? linkedContractPatch : null,
+        motivo: registro.motivo || null,
+      }),
+      registroDasParcelasDoContrato({
+        tipo: registro.acao === 'corrigir' ? 'parcelas_corrigidas' : 'parcelas_canceladas_contrato',
+        lead, appUser, contratoId: contractId, alvo: contract.planName || lead?.currentPlanName || null,
+        corrigidas: titulosCorrigidos,
+        canceladas: [...(titulosCancelados || []), ...(titulosCanceladosPorCorrecao || [])],
+        nova: tituloNovo,
+        parcelas: registro.parcelas || [],
+      }),
+      registroDasParcelasAdiadas({
+        lead, appUser, contratoId: contractId, alvo: contract.planName || lead?.currentPlanName || null,
+        adiadas: titulosAdiados, parcelas: registro.parcelas || [],
+      }),
+    ]);
+  }
 
   await batch.commit();
 }
@@ -280,6 +327,14 @@ export async function commitMatricula({
       createdAt: serverTimestamp()
     });
   }
+
+  // (5) Registro geral (Stronix 2.0): a venda, as parcelas e o fim do
+  //     contrato renovado, com o antes e o depois.
+  gravarRegistro(batch, db, appUser, registroDaVenda({
+    lead, appUser, contract: { ...contract, ...(contractExtra || {}) }, contratoId: contractRef.id,
+    renovacao: Boolean(renewedFromId), previousContract, previousPatch: previousContractId ? previousPatch : null,
+    titulos: titulos || [],
+  }));
 
   await batch.commit();
 

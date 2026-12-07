@@ -118,12 +118,16 @@ describe('tabelas', () => {
       CADASTRO_EDITAR: 'cadastro.editar',
       INDICACAO_CADASTRAR: 'indicacao.cadastrar',
       CLIENTES_EXPORTAR: 'clientes.exportar',
+      FICHA_REGISTRO: 'ficha.registro',
       CONTRATO_EDITAR: 'contrato.editar',
       CONTRATO_CORRIGIR: 'contrato.corrigir',
       CONTRATO_TRANCAR: 'contrato.trancar',
       CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+      CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
       CONTRATO_CANCELAR: 'contrato.cancelar',
       CONTRATO_RESPONSAVEL: 'contrato.responsavel',
+      CONTRATO_TRANSFERIR: 'contrato.transferir',
+      CONTRATO_DAR_DIAS: 'contrato.darDias',
       FREEPASS_LANCAR: 'freepass.lancar',
       FREEPASS_REPETIR: 'freepass.repetir',
       FIN_RECEBER: 'fin.receber',
@@ -137,6 +141,13 @@ describe('tabelas', () => {
       RELATORIOS_EXPORTAR: 'relatorios.exportar',
       CARREIRA_EQUIPE: 'carreira.equipe',
       FALTOSOS_IMPORTAR: 'faltosos.importar',
+      TELA_AGENDA: 'tela.agenda',
+      TELA_OCUPACAO: 'tela.ocupacao',
+      AGENDA_MARCAR: 'agenda.marcar',
+      AGENDA_FIXO: 'agenda.fixo',
+      AGENDA_GRADE: 'agenda.grade',
+      AGENDA_EXCECAO: 'agenda.excecao',
+      AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',
@@ -168,8 +179,9 @@ describe('tabelas', () => {
 const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.editar',
   'freepass.lancar', 'indicacao.cadastrar', 'clientes.exportar', 'relatorios.exportar'];
 // O que era isGestor e virou permissão: o consultor de fábrica não tem.
-const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'freepass.repetir',
-  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar',
+const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'contrato.transferir', 'contrato.darDias', 'freepass.repetir',
+  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar', 'agenda.grade',
+  'agenda.excecao', 'agenda.cancelarAula',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
 describe('can, sem perfil gravado: igual ao código de antes', () => {
@@ -199,12 +211,29 @@ describe('can, sem perfil gravado: igual ao código de antes', () => {
     for (const p of CATALOGO_IDS.filter((x) => x.startsWith('tela.'))) expect(can(consultor, p), p).toBe(true);
   });
 
-  it('o professor só tem a tela de Clientes, com ou sem professor ligado', () => {
+  it('o professor só tem as telas de Clientes e da Agenda, com ou sem professor ligado', () => {
     const solto = { id: 'u7', role: 'professor' };
     for (const p of CATALOGO_IDS) {
-      expect(can(professor, p), p).toBe(p === 'tela.clientes');
-      expect(can(solto, p), p).toBe(p === 'tela.clientes');
+      const tem = p === 'tela.clientes' || p === 'tela.agenda';
+      expect(can(professor, p), p).toBe(tem);
+      expect(can(solto, p), p).toBe(tem);
     }
+  });
+
+  it('a Agenda: o consultor de fábrica tem as quatro novas e não a grade; o professor só a tela', () => {
+    for (const p of ['tela.agenda', 'tela.ocupacao', 'agenda.marcar', 'agenda.fixo']) expect(can(consultor, p), p).toBe(true);
+    for (const p of ['agenda.grade', 'agenda.excecao', 'agenda.cancelarAula']) expect(can(consultor, p), p).toBe(false);
+    expect(can(professor, 'tela.agenda')).toBe(true);
+    for (const p of ['tela.ocupacao', 'agenda.marcar', 'agenda.fixo', 'agenda.grade', 'agenda.excecao', 'agenda.cancelarAula']) {
+      expect(can(professor, p), p).toBe(false);
+    }
+  });
+
+  it('a exceção e o cancelar aula vêm do perfil salvo', () => {
+    const u = { ...consultor, acesso: { permissoes: ['agenda.excecao', 'agenda.cancelarAula'] } };
+    expect(can(u, 'agenda.excecao')).toBe(true);
+    expect(can(u, 'agenda.cancelarAula')).toBe(true);
+    expect(can({ ...consultor, acesso: { permissoes: [] } }, 'agenda.excecao')).toBe(false);
   });
 
   it('sem usuário, nada', () => {
@@ -310,8 +339,8 @@ describe('canOpenScreen', () => {
     for (const id of PROFESSOR_SCREENS) expect(telas).toContain(id);
   });
 
-  it('professor abre só o Início, a Meta diária, Clientes, a ficha e o perfil de professor', () => {
-    expect(telas.filter((id) => canOpenScreen(professor, id)).sort()).toEqual(['clientes', 'dailyGoal', 'ficha', 'inicio', 'professorPerfil']);
+  it('professor abre só o Início, a Meta diária, Clientes, a Agenda, a ficha e o perfil de professor', () => {
+    expect(telas.filter((id) => canOpenScreen(professor, id)).sort()).toEqual(['agenda', 'clientes', 'dailyGoal', 'ficha', 'inicio', 'professorPerfil']);
   });
 
   it('a tela inicial, os painéis, o Pipeline, Leads e as telas do gestor ficam fora para o professor', () => {

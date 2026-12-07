@@ -33,6 +33,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   dores: Frown,
   zap: PlugZap,
   catraca: DoorOpen,
+  coach: Dumbbell,
   tv: Tv,
   transfer: ArrowRightLeft,
   'referral-owners': Handshake,

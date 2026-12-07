@@ -3,9 +3,10 @@
 // só lê antes de gravar, o batch aceita até 500 operações e campo undefined
 // numa gravação é recusado (o adminDb do projeto não liga
 // ignoreUndefinedProperties). FieldValue.delete() vale no set com merge e no
-// update, e é recusado no set sem merge. O where aceita == e in, com campo
-// pontilhado ('risco.nivel'). O que NÃO imita: where com outro operador, update
-// com caminho pontilhado, contenção e repetição da transação.
+// update, e é recusado no set sem merge. O where aceita ==, in, array-contains, <, <=, > e >=,
+// com campo pontilhado ('risco.nivel'); a comparação de ordem casa só valores
+// do mesmo tipo, como no Firestore. doc() sem id dá um id novo. O que NÃO
+// imita: update com caminho pontilhado, contenção e repetição da transação.
 const HORA = Object.freeze({ horaDoServidor: true });
 const DELETAR = Object.freeze({ apagarCampo: true });
 const incremento = (n) => Object.freeze({ incremento: n });
@@ -38,6 +39,7 @@ function recusarUndefined(valor, onde = 'documento') {
 
 export function criarBanco() {
   const docs = new Map();
+  let proximoId = 0;
   const gravacoes = [];
   // Transações abertas agora e o máximo visto, para conferir a concorrência.
   const transacoes = { abertas: 0, maximo: 0 };
@@ -81,16 +83,23 @@ export function criarBanco() {
     };
   }
 
-  function consulta(partes, filtros = [], campos = null, limite = null) {
+  // extra: { ordenado, depoisDe } para o orderBy('__name__') e o startAfter(id)
+  // da paginação por id (ponte com o Coach).
+  function consulta(partes, filtros = [], campos = null, limite = null, extra = {}) {
     return {
       id: partes.at(-1),
-      doc: (id) => ref([...partes, id]),
+      doc: (id) => ref([...partes, id ?? `auto${(proximoId += 1)}`]),
       where: (campo, op, valor) => {
-        if (op !== '==' && op !== 'in') throw new Error(`operador ${op} fora do banco falso`);
-        return consulta(partes, [...filtros, [campo, op, valor]], campos, limite);
+        if (!['==', 'in', 'array-contains', '<', '<=', '>', '>='].includes(op)) throw new Error(`operador ${op} fora do banco falso`);
+        return consulta(partes, [...filtros, [campo, op, valor]], campos, limite, extra);
       },
-      select: (...c) => consulta(partes, filtros, c, limite),
-      limit: (n) => consulta(partes, filtros, campos, n),
+      select: (...c) => consulta(partes, filtros, c, limite, extra),
+      limit: (n) => consulta(partes, filtros, campos, n, extra),
+      orderBy: (campo) => {
+        if (campo !== '__name__') throw new Error(`orderBy ${campo} fora do banco falso`);
+        return consulta(partes, filtros, campos, limite, { ...extra, ordenado: true });
+      },
+      startAfter: (id) => consulta(partes, filtros, campos, limite, { ...extra, depoisDe: id }),
       get: async () => {
         const prefixo = `${chave(partes)}/`;
         let linhas = [...docs.entries()]
@@ -105,8 +114,14 @@ export function criarBanco() {
               if (!atual || typeof atual !== 'object' || !Object.hasOwn(atual, p)) return false;
               atual = atual[p];
             }
-            return op === 'in' ? v.includes(atual) : atual === v;
+            if (op === 'in') return v.includes(atual);
+            if (op === 'array-contains') return Array.isArray(atual) && atual.includes(v);
+            if (op === '==') return atual === v;
+            if (typeof atual !== typeof v || atual === null) return false;
+            return op === '<' ? atual < v : op === '<=' ? atual <= v : op === '>' ? atual > v : atual >= v;
           }));
+        if (extra.ordenado) linhas.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        if (extra.depoisDe != null) linhas = linhas.filter((l) => l.id > extra.depoisDe);
         if (limite != null) linhas = linhas.slice(0, limite);
         const documentos = linhas.map(({ id, dados }) => ({
           id,
@@ -165,6 +180,12 @@ export function criarBanco() {
         // Cede a vez, como a leitura de rede: outras transações andam no meio.
         await Promise.resolve();
         return r.get();
+      },
+      getAll: async (...refs) => {
+        if (escreveu) throw new Error('leitura depois de escrita dentro da transação');
+        if (refs.length === 0) throw new Error('getAll() requires at least 1 argument');
+        await Promise.resolve();
+        return Promise.all(refs.map((r) => r.get()));
       },
       set: (r, d, o) => { escreveu = true; escritas.push(() => r.set(d, o)); },
       update: (r, d) => { escreveu = true; escritas.push(() => r.update(d)); },

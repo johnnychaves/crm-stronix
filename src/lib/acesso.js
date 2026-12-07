@@ -73,13 +73,21 @@ export const ACTIONS = Object.freeze({
   CADASTRO_EDITAR: 'cadastro.editar',
   INDICACAO_CADASTRAR: 'indicacao.cadastrar',
   CLIENTES_EXPORTAR: 'clientes.exportar',
+  // Ver o Registro geral da ficha (quem mudou o quê, com o antes e o depois).
+  FICHA_REGISTRO: 'ficha.registro',
   // Vender e renovar. O nome antigo ficou, porque já era o da venda.
   CONTRATO_EDITAR: 'contrato.editar',
   CONTRATO_CORRIGIR: 'contrato.corrigir',
   CONTRATO_TRANCAR: 'contrato.trancar',
   CONTRATO_TRANCAR_ACIMA: 'contrato.trancarAcima',
+  // Desfazer o trancamento lançado por engano: como se não tivesse trancado.
+  CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
   CONTRATO_CANCELAR: 'contrato.cancelar',
   CONTRATO_RESPONSAVEL: 'contrato.responsavel',
+  // Passar os dias do contrato a outra pessoa e dar dias de bônus (Registro
+  // geral, fase 2, transferencia.js).
+  CONTRATO_TRANSFERIR: 'contrato.transferir',
+  CONTRATO_DAR_DIAS: 'contrato.darDias',
   FREEPASS_LANCAR: 'freepass.lancar',
   FREEPASS_REPETIR: 'freepass.repetir',
   FIN_RECEBER: 'fin.receber',
@@ -93,6 +101,13 @@ export const ACTIONS = Object.freeze({
   RELATORIOS_EXPORTAR: 'relatorios.exportar',
   CARREIRA_EQUIPE: 'carreira.equipe',
   FALTOSOS_IMPORTAR: 'faltosos.importar',
+  TELA_AGENDA: 'tela.agenda',
+  TELA_OCUPACAO: 'tela.ocupacao',
+  AGENDA_MARCAR: 'agenda.marcar',
+  AGENDA_FIXO: 'agenda.fixo',
+  AGENDA_GRADE: 'agenda.grade',
+  AGENDA_EXCECAO: 'agenda.excecao',
+  AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
   CFG_CONTRATOS: 'cfg.contratos',
   CFG_CRM: 'cfg.crm',
   CFG_METAS: 'cfg.metas',
@@ -113,12 +128,13 @@ const area = (id, nome, telas, acoes, alcance = false) => Object.freeze({
 export const AREAS = Object.freeze([
   area('visao', 'Visão geral', [A.TELA_OPERACIONAL, A.TELA_CRM, A.TELA_GERENCIAL], [], true),
   area('leads', 'Pipeline e leads', [A.TELA_LEADS], [A.LEAD_CRIAR, A.FICHA_MUDAR_FASE, A.LEAD_PERDA, A.LEAD_RESPONSAVEL, A.LEAD_EXCLUIR], true),
-  area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR], true),
-  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
+  area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR, A.FICHA_REGISTRO], true),
+  area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
   area('financeiro', 'Financeiro', [A.TELA_FINANCEIRO], [A.FIN_RECEBER, A.FIN_VENCIMENTO, A.FIN_RENEGOCIAR, A.FIN_COBRANCA, A.FIN_CANCELAR, A.FIN_DESFAZER], true),
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
   area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
+  area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA]),
   area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
 ]);
 
@@ -128,9 +144,11 @@ const AREAS_COM_ALCANCE = Object.freeze(AREAS.filter((a) => a.alcance).map((a) =
 // O que era só do gestor até 01/12/2026 (isGestor espalhado pelo app). O
 // consultor de fábrica tem todo o resto, que é o que ele podia.
 const SO_DO_GESTOR = Object.freeze([
-  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
+  A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
-  A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
+  A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
+  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA,
   A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
 ]);
 
@@ -138,12 +156,12 @@ const fabrica = (id, nome, tipo, permissoes) => Object.freeze({
   id, nome, tipo, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
 });
 // Os perfis que já vêm prontos. O Gestor não está aqui: ele é o papel
-// 'admin' e pode tudo (can). O professor fica com Clientes; na ficha ele
+// 'admin' e pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
 // registra anotação, WhatsApp, ligação e agendamento, que não passam pelo
 // catálogo, e as travas dele moram em firestore.rules.
 export const PERFIS_FABRICA = Object.freeze({
   consultor: fabrica('consultor', 'Consultor', 'vende', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
-  professor: fabrica('professor', 'Professor', 'aula', [A.TELA_CLIENTES]),
+  professor: fabrica('professor', 'Professor', 'aula', [A.TELA_CLIENTES, A.TELA_AGENDA]),
 });
 
 // As permissões de quem não é gestor: a cópia do perfil gravada no cadastro
@@ -216,7 +234,7 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
 // outras mostram "Essa tela não está liberada para o seu acesso." e levam à
 // Meta diária. O perfil de professor ele abre só no dele, com o módulo
 // (canAccess e a decisão de rota, em routes.js).
-export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'ficha', 'professorPerfil']);
+export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes', 'agenda', 'ficha', 'professorPerfil']);
 
 // Gestor e consultor passam aqui em toda tela: as travas de gestor e de
 // super-admin da tabela SCREENS continuam valendo no canAccess, como hoje.

@@ -21,6 +21,7 @@ const comModulo = { id: 'u1', name: 'Bruno', authUid: 'auth-1', tenantModules: [
 const semModulo = { id: 'u1', name: 'Bruno', authUid: 'auth-1' };
 const planos = [
   { id: 'p1', name: 'Clube+ Start', value: 1308, durationMonths: 12, active: true, order: 1, trancamento: { permite: true, maxDias: 90, maxVezes: 2 }, parcelasCartao: 12, comissaoPorVendaCentavos: 3000, percentualMeta: 50 },
+  { id: 'p3', name: 'Pilates 2x', value: 500, durationMonths: 6, active: true, order: 3, modalityIds: ['pil', 'mus'], agenda: { pil: { aulasSemana: '2', noApp: true, reposicoes: { quantidade: 2, periodo: 'mes' } }, mus: { aulasSemana: null } } },
   { id: 'p2', name: 'Flex', value: 199, durationMonths: 1, active: true, order: 2 },
 ];
 
@@ -82,6 +83,28 @@ describe('a venda com o Stronix 2.0', () => {
     expect(commitMatricula.mock.calls[0][0].contractExtra.comissaoRegra).toEqual({ geraComissao: true, comissaoPorVendaCentavos: 3000, percentualMeta: 50 });
   });
 
+  it('a matrícula copia só as modalidades com agenda, normalizadas; plano sem agenda grava {}', async () => {
+    await montar(comModulo, { lead: leadNovo, mode: 'matricula' });
+    await clicar(plano('Pilates 2x'));
+    await clicar(botao('Confirmar matrícula'));
+    expect(commitMatricula.mock.calls[0][0].contractExtra.agendaRegra).toEqual({ pil: { aulasSemana: 2, noApp: true, reposicoes: { quantidade: 2, periodo: 'mes' } } });
+    commitMatricula.mockClear();
+    await clicar(plano('Flex'));
+    await clicar(botao('Confirmar matrícula'));
+    expect(commitMatricula.mock.calls[0][0].contractExtra.agendaRegra).toEqual({});
+  });
+
+  it('a renovação copia a agenda do plano de hoje, não a do contrato anterior', async () => {
+    const inicio = D(2026, 1, 12);
+    const fim = D(2027, 1, 12);
+    const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'p2', planName: 'Flex', value: 199, durationMonths: 1, status: 'ativo', startsAt: inicio, endsAt: fim, createdAt: inicio, agendaRegra: { mus: { aulasSemana: 5, noApp: true, reposicoes: { quantidade: 0, periodo: 'mes' } } } };
+    const lead = { id: 'l2', name: 'Camila Rezende', lifecycleStage: 'cliente', currentContractId: 'c1abcdef', currentPlanName: 'Flex', currentContractValue: 199, currentContractStartsAt: inicio, currentContractEndsAt: fim, currentContractStatus: 'ativo' };
+    await montar(comModulo, { lead, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, [atual]);
+    await clicar(plano('Pilates 2x'));
+    await clicar(botao('Confirmar renovação'));
+    expect(commitMatricula.mock.calls[0][0].contractExtra.agendaRegra).toEqual({ pil: { aulasSemana: 2, noApp: true, reposicoes: { quantidade: 2, periodo: 'mes' } } });
+  });
+
   it('sem o módulo, o contrato não leva a regra e a frase é a de antes', async () => {
     await montar(semModulo, { lead: leadNovo, mode: 'matricula' });
     expect(document.body.textContent).toContain('Dê um desconto se foi combinado.');
@@ -89,5 +112,6 @@ describe('a venda com o Stronix 2.0', () => {
     await clicar(botao('Confirmar matrícula'));
     expect(commitMatricula.mock.calls[0][0].contractExtra).not.toHaveProperty('trancamentoRegra');
     expect(commitMatricula.mock.calls[0][0].contractExtra).not.toHaveProperty('comissaoRegra');
+    expect(commitMatricula.mock.calls[0][0].contractExtra).not.toHaveProperty('agendaRegra');
   });
 });

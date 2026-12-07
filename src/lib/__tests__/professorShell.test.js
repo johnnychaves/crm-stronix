@@ -51,6 +51,7 @@ describe('casca do App para o professor', () => {
     const itens = [
       ['overview', 'Visão geral'], ['kanban', 'Pipeline'], ['clientes', 'Clientes'], ['financeiro', 'Financeiro'],
       ['dailyGoal', 'Meta diária'], ['meuPerfil', 'Minha carreira'], ['leads', 'Leads'], ['relatorios', 'Relatórios'], ['suporte', 'Suporte'],
+      ['agenda', 'Agenda diária'], ['gradeHorarios', 'Grade de horários'], ['ocupacao', 'Ocupação'],
     ];
     for (const [chave, rotulo] of itens) {
       const idx = menu.indexOf(`label="${rotulo}"`);
@@ -127,6 +128,29 @@ describe('casca do App para o professor', () => {
     expect(app.slice(rotinas, config).match(/label="/g) ?? []).toEqual(['label="']);
   });
 
+  // A Agenda é um grupo logo depois da Meta diária, com Agenda diária, Grade de
+  // horários e Ocupação nesta ordem (Johnny, 04/12/2026). O grupo aparece com
+  // qualquer uma das três, e a Grade e a Ocupação saem de Administração.
+  it('a Agenda é um grupo depois da Meta diária, com Agenda diária, Grade de horários e Ocupação', () => {
+    const meta = app.indexOf('label="Meta diária"');
+    const agenda = app.indexOf('label="Agenda"');
+    expect(agenda).toBeGreaterThan(meta);
+    expect(app.slice(meta, agenda).match(/label="/g)).toEqual(['label="']);
+    expect(app.slice(app.lastIndexOf('{(nav.agenda || nav.gradeHorarios || nav.ocupacao) && (', agenda), agenda)).toContain('<SidebarGroup');
+    const fim = app.indexOf('</SidebarGroup>', agenda);
+    const grupo = app.slice(agenda + 'label="Agenda"'.length, fim);
+    expect(grupo.match(/label="[^"]*"/g)).toEqual(['label="Agenda diária"', 'label="Grade de horários"', 'label="Ocupação"']);
+    for (const [chave, rotulo] of [['agenda', 'Agenda diária'], ['gradeHorarios', 'Grade de horários'], ['ocupacao', 'Ocupação']]) {
+      const idx = grupo.indexOf(`label="${rotulo}"`);
+      const item = grupo.slice(grupo.lastIndexOf(`{nav.${chave} && <SidebarSubItem `, idx), grupo.indexOf('/>}', idx));
+      expect(item, rotulo).toContain(`href={menuHref('${chave}')}`);
+      expect(item, rotulo).toContain(`active={activeTab === '${chave}'}`);
+    }
+    expect(app.indexOf('label="Grade de horários"', fim)).toBe(-1);
+    expect(app.indexOf('label="Ocupação"', fim)).toBe(-1);
+    expect(app).toContain('nav.professores || nav.rotinas || podeConfigurar(appUser)');
+  });
+
   // O balão "Novo" vermelho fica no item Rotinas do menu até o último dia
   // (mockup 2026-10-08-balao-novo-rotinas.html, opção C), sob a mesma guarda
   // do item, e não na tela.
@@ -146,7 +170,7 @@ describe('casca do App para o professor', () => {
   });
 
   it('os chamados do Suporte só são assinados por quem pode abrir o Suporte', () => {
-    expect(app).toMatch(/const ticketsOn = [^;]*&& isSeller\(appUser\);/);
+    expect(app).toMatch(/const ticketsOn = [^;]*&& suporteOn\(appUser\);/);
   });
 
   it('a Meta diária passa pela MetaDiariaRoute, que decide entre a do professor e a DailyGoalView', () => {

@@ -17,6 +17,9 @@ const PATTERNS = [
   // Chave da catraca: ctk_ + 48 hex (api/_catracaKey.js). Mesmo raciocínio da
   // chave do Zap: prefixo próprio, alfabeto de 16 símbolos e antes do CPF.
   [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
+  // Chave do STRONIX Coach: sck_ + 48 hex (api/_coachKey.js). Vai no header
+  // x-coach-key e no corpo do aviso de ligar enviado ao Coach.
+  [/\bsck_[0-9a-f]{48}\b/g, '[chave]'],
   // Chave da STRONIX TV: tvk_ + 48 hex (api/_tvKey.js). Mesmo raciocínio das
   // chaves do Zap e da catraca.
   [/\btvk_[0-9a-f]{48}\b/g, '[chave]'],

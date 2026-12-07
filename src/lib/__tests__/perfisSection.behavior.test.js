@@ -8,7 +8,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
-import { CATALOGO_IDS } from '../acesso.js';
+import { CATALOGO_IDS, AREAS } from '../acesso.js';
 import { listaDePerfis, NOMES_DAS_PERMISSOES } from '../perfis.js';
 
 const m = vi.hoisted(() => ({ salvos: [] }));
@@ -142,6 +142,14 @@ describe('Perfis de acesso', () => {
     expect(status()).toBe('Dê um nome ao perfil, com até 40 caracteres.');
     await clicar(botao('Salvar'));
     expect(salvarPerfil).not.toHaveBeenCalled();
+  });
+
+  it('a área Agenda traz a permissão da grade com o texto da tela', () => {
+    expect(NOMES_DAS_PERMISSOES['agenda.grade']).toBe('Montar a grade de horários');
+    expect(AREAS.find((a) => a.id === 'agenda').acoes).toContain('agenda.grade');
+    expect(NOMES_DAS_PERMISSOES['agenda.excecao']).toBe('Marcar aula acima do limite, com exceção');
+    expect(NOMES_DAS_PERMISSOES['agenda.cancelarAula']).toBe('Cancelar aula ou dia inteiro');
+    expect(AREAS.find((a) => a.id === 'agenda').acoes).toEqual(['agenda.marcar', 'agenda.fixo', 'agenda.grade', 'agenda.excecao', 'agenda.cancelarAula']);
   });
 
   it('os nomes cobrem o catálogo inteiro', () => {

@@ -17,6 +17,7 @@ import {
   DURACAO_MAX, PARCELAS_MAX, PARCELAS_MIN, TIPOS_CONTRATO, TRANCA_MAX_DIAS, TRANCA_MAX_VEZES,
   adicionaisParaPlano, planoDoRascunho, planosQueAceitam, problemaDoContrato, rascunhoDoPlano,
 } from '../../../lib/contratosRegras.js';
+import { AULAS_SEMANA_MAX, PERIODOS_REPOSICAO, REPOSICOES_MAX, rascunhoDaAgenda } from '../../../lib/agenda/regra.js';
 import {
   excluirContrato, gravarAdicional, gravarContrato, gravarFreepass, motivoParaNaoExcluir,
 } from '../../../lib/contratosWrites.js';
@@ -120,12 +121,65 @@ function exemploMeta(valor, percentual) {
   return `Com ${pct}%, uma venda de ${fmtBRL(valor)} soma ${fmtBRL((valor * pct) / 100)} para a meta de faturamento.`;
 }
 
+const PERIODOS = [
+  [PERIODOS_REPOSICAO.SEMANA, 'Por semana'],
+  [PERIODOS_REPOSICAO.MES, 'Por mês'],
+  [PERIODOS_REPOSICAO.CONTRATO, 'No contrato inteiro'],
+];
+
+// Uma linha do bloco Agenda. Em branco, a modalidade é livre e o resto some.
+function LinhaAgenda({ nome, e, mudar, problema }) {
+  const temAulas = String(e.aulasSemana).trim() !== '';
+  const erroRep = problema?.campo === 'reposicoes';
+  return (
+    <div role="group" aria-label={`Agenda de ${nome}`} className="flex flex-col gap-2.5 rounded-xl border border-border px-3 py-2.5">
+      <div className={INLINE}>
+        <span className="min-w-[96px] font-semibold text-foreground">{nome}</span>
+        <Numero rotulo={`Aulas por semana de ${nome}`} value={e.aulasSemana} onChange={(v) => mudar({ aulasSemana: v })} min={1} max={AULAS_SEMANA_MAX} invalido={(problema && !erroRep) || undefined} />
+        aulas por semana
+      </div>
+      {temAulas ? (
+        <>
+          <div className={INLINE}>
+            Até <Numero rotulo={`Reposições de ${nome}`} value={e.reposicoes} onChange={(v) => mudar({ reposicoes: v })} min={0} max={REPOSICOES_MAX} invalido={erroRep || undefined} /> reposições
+            <RadioGroup value={e.periodo} onValueChange={(v) => mudar({ periodo: v })} aria-label={`Período das reposições de ${nome}`} className="inline-flex gap-[3px] rounded-[11px] bg-muted p-[3px]">
+              {PERIODOS.map(([p, rotulo]) => (
+                <RadioGroupOption
+                  key={p}
+                  value={p}
+                  className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold', e.periodo === p ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
+                >
+                  {rotulo}
+                </RadioGroupOption>
+              ))}
+            </RadioGroup>
+          </div>
+          <div>
+            <Chave checked={e.noApp} onChange={(v) => mudar({ noApp: v })} rotulo="O aluno agenda pelo app" nome={`O aluno agenda ${nome} pelo app`} />
+            <p className={HINT}>Vale quando o app do aluno tiver a aba Aulas.</p>
+          </div>
+        </>
+      ) : (
+        <p className="text-[12.5px] leading-snug text-muted-foreground">Em branco é livre, sem agenda.</p>
+      )}
+      {problema && <p className="text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema.message}</p>}
+    </div>
+  );
+}
+
 function CamposContrato({ d, set, modalities, adicionais, problema }) {
   const errado = (campo) => problema?.field === campo || undefined;
   const valor = parseValorBRL(d.value);
   const meses = Number(d.durationMonths);
   const porMes = valor != null && valor >= 0 && Number.isInteger(meses) && meses >= 1 && meses <= DURACAO_MAX ? valor / meses : null;
-  const alternar = (id) => set('modalityIds', d.modalityIds.includes(id) ? d.modalityIds.filter((x) => x !== id) : [...d.modalityIds, id]);
+  const alternar = (id) => {
+    const marcar = !d.modalityIds.includes(id);
+    set('modalityIds', marcar ? [...d.modalityIds, id] : d.modalityIds.filter((x) => x !== id));
+    // Desmarcar não apaga a entrada, para o número voltar se marcar de novo.
+    if (marcar && !d.agenda[id]) set('agenda', { ...d.agenda, ...rascunhoDaAgenda(null, [id]) });
+  };
+  const mudarAgenda = (id, parte) => set('agenda', { ...d.agenda, [id]: { ...d.agenda[id], ...parte } });
+  const comAgenda = modalities.filter((m) => d.modalityIds.includes(m.id));
   const oferecidos = adicionaisParaPlano(adicionais, d.modalityIds);
   const marcarAdicional = (id, on) => set('adicionaisAceitos', on ? [...d.adicionaisAceitos, id] : d.adicionaisAceitos.filter((x) => x !== id));
   return (
@@ -158,6 +212,23 @@ function CamposContrato({ d, set, modalities, adicionais, problema }) {
           </div>
         )}
         <p className={HINT}>O que o aluno pode fazer com este contrato.</p>
+      </Bloco>
+      <Bloco titulo="Agenda">
+        {comAgenda.length === 0 ? (
+          <p className={HINT}>Marque uma modalidade para definir a agenda.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {comAgenda.map((m) => (
+              <LinhaAgenda
+                key={m.id}
+                nome={m.name}
+                e={d.agenda[m.id] || rascunhoDaAgenda(null, [m.id])[m.id]}
+                mudar={(parte) => mudarAgenda(m.id, parte)}
+                problema={problema?.field === 'agenda' && problema.modalidadeId === m.id ? problema : null}
+              />
+            ))}
+          </div>
+        )}
       </Bloco>
       {/* Só os adicionais ativos cuja modalidade o plano ainda não tem. */}
       <Bloco titulo="Adicionais aceitos">

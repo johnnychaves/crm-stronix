@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -83,7 +83,7 @@ import {
   screenState, sessionKeyFor, loginTenantSlug,
   loginBrand, logoutDestination, returnToFrom, savedFunnelKey, readSavedFunnel,
 } from './lib/appShell.js';
-import { sidebarNav, professorAccessOff } from './lib/sidebarNav.js';
+import { sidebarNav, professorAccessOff, suporteOn } from './lib/sidebarNav.js';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
@@ -121,6 +121,9 @@ import { DailyGoalView } from './views/DailyGoalView.jsx';
 import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
 import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
+import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
+import { AgendaView } from './views/agenda/AgendaView.jsx';
+import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -276,10 +279,10 @@ function AppInner() {
   // de religar as assinaturas (src/lib/appUpdate.js).
   const reloadIfNewVersion = useReloadOnUpdate();
   const listenersActive = useActivityGate(undefined, { beforeResume: reloadIfNewVersion });
-  // O Suporte é de quem vende (isSeller), gestor e consultor. O professor
-  // não tem o item no menu, então os chamados que só alimentam o selo dele não
-  // são assinados.
-  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && isSeller(appUser);
+  // O Suporte é de quem vende (isSeller), gestor e consultor, fora do Stronix
+  // 2.0 (suporteOn). Quem não tem o item no menu não assina os chamados que só
+  // alimentam o selo dele.
+  const ticketsOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) && suporteOn(appUser);
   useEffect(() => {
     if (!ticketsOn || !listenersActive) return;
     const q = query(collection(db, 'tickets'), where('tenantId', '==', appUser.tenantId));
@@ -314,6 +317,11 @@ function AppInner() {
   const [leadsMenuOpen, setLeadsMenuOpen] = useState(false);
   // Accordion "Visão geral" (Operacional / Gerencial) — split do dashboard.
   const [overviewMenuOpen, setOverviewMenuOpen] = useState(false);
+  // Accordion "Agenda" (Agenda diária / Grade de horários / Ocupação). Abre
+  // sozinho quando uma das três telas acende (ajuste no render, sem effect), e
+  // a pessoa ainda pode recolher. `tela` guarda se a última leitura estava numa
+  // delas.
+  const [agendaMenu, setAgendaMenu] = useState({ open: false, tela: false });
   
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
@@ -1687,6 +1695,9 @@ useEffect(() => {
     return scope.filter(l => l.lifecycleStage === 'cliente').length;
   }, [renewalClients, appUser]);
 
+  const isAgendaTab = activeTab === 'agenda' || activeTab === 'gradeHorarios' || activeTab === 'ocupacao';
+  if (agendaMenu.tela !== isAgendaTab) setAgendaMenu({ open: agendaMenu.open || isAgendaTab, tela: isAgendaTab });
+
   // Mantém o grupo "Leads" aberto quando uma de suas sub-abas está ativa.
   const isLeadsTab = activeTab === 'leads' || activeTab === 'aulas' || activeTab === 'visitas';
   useEffect(() => {
@@ -1780,7 +1791,7 @@ useEffect(() => {
         {/* Navegação. Cada tela é um link de verdade: Ctrl+clique, botão do
             meio e "Abrir em nova aba" funcionam. onNavigate fecha o menu do
             celular quando o clique troca de tela nesta aba. Os acordeões
-            (Visão geral, Leads, Organizações) e o Suporte continuam botão. */}
+            (Visão geral, Agenda, Leads, Organizações) e o Suporte continuam botão. */}
         <nav className="flex-1 px-3 pt-5 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar">
           {!appUser.superAdminOnly && (
             <>
@@ -1804,6 +1815,22 @@ useEffect(() => {
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {nav.financeiro && <SidebarItem icon={<Wallet className="w-[18px] h-[18px]" />} label="Financeiro" href={menuHref('financeiro')} onNavigate={closeDrawer} active={activeTab === 'financeiro'} />}
                 {nav.dailyGoal && <SidebarItem icon={<Target className="w-[18px] h-[18px]" />} label="Meta diária" badge={dailyGoalPending > 0 ? dailyGoalPending : null} href={menuHref('dailyGoal')} onNavigate={closeDrawer} active={activeTab === 'dailyGoal'} />}
+                {/* A Agenda é um grupo com as três telas da agenda, nesta
+                    ordem (Johnny, 04/12/2026). Cada sub-item segue a trava da
+                    própria tela; o grupo aparece com qualquer uma delas. */}
+                {(nav.agenda || nav.gradeHorarios || nav.ocupacao) && (
+                  <SidebarGroup
+                    icon={<CalendarDays className="w-[18px] h-[18px]" />}
+                    label="Agenda"
+                    active={isAgendaTab}
+                    open={agendaMenu.open}
+                    onToggle={() => setAgendaMenu(m => ({ ...m, open: !m.open }))}
+                  >
+                    {nav.agenda && <SidebarSubItem label="Agenda diária" href={menuHref('agenda')} onNavigate={closeDrawer} active={activeTab === 'agenda'} />}
+                    {nav.gradeHorarios && <SidebarSubItem label="Grade de horários" href={menuHref('gradeHorarios')} onNavigate={closeDrawer} active={activeTab === 'gradeHorarios'} />}
+                    {nav.ocupacao && <SidebarSubItem label="Ocupação" href={menuHref('ocupacao')} onNavigate={closeDrawer} active={activeTab === 'ocupacao'} />}
+                  </SidebarGroup>
+                )}
                 {nav.meuPerfil && <SidebarItem icon={<IdCard className="w-[18px] h-[18px]" />} label="Minha carreira" href={isProfessor(appUser) ? menuHref('professorPerfil', { profId: appUser.professorId }) : menuHref('consultorPerfil', { profId: appUser.id })} onNavigate={closeDrawer} active={activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />}
                 {nav.leads && (
                   <SidebarGroup
@@ -1902,6 +1929,9 @@ useEffect(() => {
               {activeTab === 'clientes' && 'Clientes'}
               {activeTab === 'financeiro' && 'Financeiro'}
               {activeTab === 'dailyGoal' && 'Sua Meta Diária'}
+              {activeTab === 'gradeHorarios' && 'Grade de horários'}
+              {activeTab === 'agenda' && 'Agenda'}
+              {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (isProfessor(appUser) ? 'Minha carreira' : 'Carreira')}
@@ -2089,6 +2119,12 @@ useEffect(() => {
                   da academia da sessão (contratosProntos). A key fica numa
                   linha própria por causa da varredura do filtrosNoEndereco. */}
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
+                key={sessionTenant} />}
+              {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'ocupacao' && <OcupacaoView db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria

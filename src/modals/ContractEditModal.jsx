@@ -203,7 +203,8 @@ function ContractEditModal({ lead, appUser, db, contract, titulos = null, titulo
         titulosCanceladosPorCorrecao: (correcao?.cancelar || []).map((t) => t.id),
         tituloNovo: correcao?.criar
           ? { contratoId, leadId: lead.id, valorCentavos: correcao.criar.valorCentavos, ordem: correcao.criar.ordem, vencimento: vencNova }
-          : null
+          : null,
+        registro: { acao: 'corrigir', contract: contract || null, linkedContract: previous || null, motivo: discountReason || null, parcelas: correcao?.cancelar || [] }
       });
       toast.success('Contrato corrigido.');
       onDone && onDone();

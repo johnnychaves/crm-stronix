@@ -88,7 +88,7 @@ describe('comprovante-info', () => {
       comprovante: {
         codigo: 'REC-20261201-AB12', status: 'valido', aluno: 'Mariana Teste', plano: 'Clube+ Start', comContrato: true,
         itens: [{ rotulo: '2 de 10', descricao: null, vencimento: '2026-11-20', valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 }],
-        dispensado: false, totalCentavos: 13390, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: null, data: '2026-12-01',
+        dispensado: false, totalCentavos: 13390, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: null, autorizacao: null, nsu: null, data: '2026-12-01',
         recebidoPorNome: 'Ana Souza', canceladoEm: null,
       },
     });

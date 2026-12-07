@@ -175,9 +175,19 @@ export const TITULOS_PATH = 'stronix_titulos';
 // Os comprovantes do recebimento (Financeiro C, PR 2; spec
 // 2026-12-01-financeiro-c, Parte 2): a cópia que não muda de cada Receber.
 export const COMPROVANTES_PATH = 'stronix_comprovantes';
+// Registro geral da ficha (Stronix 2.0): uma linha por mudança importante, com
+// quem, quando e o antes e o depois. Só se cria, no lote da mudança; ninguém
+// edita nem apaga (src/lib/registro.js).
+export const REGISTRO_PATH = 'stronix_registro';
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
 // Stronix 2.0. Um documento por mês, com o id AAAA-MM.
 export const METAS_PATH = 'stronix_metas';
+// Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
+// Um documento por grade.
+export const GRADES_PATH = 'stronix_grades';
+// Horários fixos e aulas marcadas da agenda (spec 2026-12-03-agendas).
+export const AGENDA_FIXOS_PATH = 'stronix_agenda_fixos';
+export const AGENDA_AULAS_PATH = 'stronix_agenda_aulas';
 // Os níveis de meta da academia (spec 2026-11-29-niveis-de-meta) moram em
 // stronix_config/metas, na regra geral de stronix_config.
 export const CONFIG_METAS_ID = 'metas';

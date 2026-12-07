@@ -18,7 +18,7 @@ const IDS_DIFICEIS = ['Ab12', 'João Silva', 'ação', '100%', '%41', 'a%2Fb', '
 const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios',
-  'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro',
+  'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro', 'gradeHorarios', 'agenda', 'ocupacao',
 ];
 
 describe('SCREENS', () => {
@@ -51,7 +51,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'inicio', 'leads', 'meta-diaria', 'perfil-da-academia',
+      'agenda', 'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);

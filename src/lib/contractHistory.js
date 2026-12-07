@@ -15,7 +15,9 @@ export const CONTRACT_ORIGIN = {
   RENOVACAO: 'renovacao',
   UPGRADE: 'upgrade',
   RETORNO: 'retorno',
-  PRIMEIRA: 'primeira'
+  PRIMEIRA: 'primeira',
+  // Recebido de outra pessoa (transferencia.js): sem venda, com quem passou.
+  TRANSFERENCIA: 'transferencia'
 };
 
 // O instante da venda, com a mesma troca do Gerencial (saleMoment): sem
@@ -94,6 +96,18 @@ export function contractOriginOf(contract, leadContracts) {
 
   let kind;
   let previous;
+  if (contract?.transferidoDe) {
+    return {
+      kind: CONTRACT_ORIGIN.TRANSFERENCIA,
+      previous: null,
+      ordinal: 0,
+      gapDays: null,
+      coverageEnd: coverage.end,
+      de: contract.transferidoDe.leadNome || null,
+      deContratoId: contract.transferidoDe.contratoId || null,
+      dias: Number.isInteger(contract.transferidoDe.dias) ? contract.transferidoDe.dias : null,
+    };
+  }
   if (contract?.renewedFromId) {
     kind = CONTRACT_ORIGIN.RENOVACAO;
     previous = linked;
@@ -125,8 +139,8 @@ export function contractOriginOf(contract, leadContracts) {
 
 // Selos do Histórico que não são status do contrato: dizem que ele já tem
 // renovação ligada.
-export const HISTORY_STATUS = { EM_USO: 'em_uso', RENOVADO: 'renovado' };
-export const HISTORY_STATUS_LABEL = { em_uso: 'Em uso', renovado: 'Renovado' };
+export const HISTORY_STATUS = { EM_USO: 'em_uso', RENOVADO: 'renovado', TRANSFERIDO: 'transferido' };
+export const HISTORY_STATUS_LABEL = { em_uso: 'Em uso', renovado: 'Renovado', transferido: 'Transferido' };
 
 // A pausa aberta de um trancado que um sucessor já encerrou, em `now`
 // (pauseSuccessorStartOf, a regra do Operacional): de quando (`from`) até
@@ -168,6 +182,8 @@ export function closedPauseOf(contract, leadContracts, now = new Date()) {
 // 30/09/2026).
 export function historyStatusOf(contract, leadContracts, now = new Date(), thresholdDays) {
   const base = deriveContractStatus(contract, now, thresholdDays) || CONTRACT_STATUS.VENCIDO;
+  // O que passou todos os dias a outra pessoa (transferencia.js).
+  if (base === CONTRACT_STATUS.CANCELADO && contract?.transferidoPara) return HISTORY_STATUS.TRANSFERIDO;
   if (base === CONTRACT_STATUS.CANCELADO || base === CONTRACT_STATUS.AGENDADO) return base;
   const ref = getSafeDateOrNull(now) || new Date();
   const list = Array.isArray(leadContracts) ? leadContracts : [];

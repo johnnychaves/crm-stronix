@@ -500,6 +500,51 @@ function ajustaFinanceiro(valores) {
   return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
 }
 
+// Agenda e Ocupação (spec 2026-12-03-agendas). `semana` é a segunda-feira
+// (AAAA-MM-DD) dentro de um ano para cada lado de hoje (ctx.hoje); ausente é a
+// semana de hoje e não se escreve. Sem ctx.hoje, vale qualquer segunda e o
+// padrão é null. `aula` é a chave {gradeId}_{AAAA-MM-DD}_{HHMM} e só vale com o
+// dia dentro da semana escolhida, que a leitura já resolveu antes (ordem da tabela).
+const diaMais = (s, n) => new Date(emUTC(s) + n * DIA_MS).toISOString().slice(0, 10);
+const ehSegunda = (s) => DIA_RE.test(s || '') && Number.isFinite(emUTC(s)) && new Date(emUTC(s)).getUTCDay() === 1;
+const segundaDe = (s) => { const d = new Date(emUTC(s)).getUTCDay(); return diaMais(s, d === 0 ? -6 : 1 - d); };
+const semanaPadrao = (ctx) => (DIA_RE.test(ctx.hoje || '') && Number.isFinite(emUTC(ctx.hoje)) ? segundaDe(ctx.hoje) : null);
+const semanaVale = (v, ctx) => {
+  if (!ehSegunda(v)) return false;
+  if (!DIA_RE.test(ctx.hoje || '') || !Number.isFinite(emUTC(ctx.hoje))) return true;
+  return v >= diaMais(ctx.hoje, -366) && v <= diaMais(ctx.hoje, 366);
+};
+const semanaDaAgenda = param(
+  'semana',
+  (raw, ctx) => (semanaVale(raw, ctx) ? raw : semanaPadrao(ctx)),
+  (v, ctx) => (semanaVale(v, ctx) && v !== semanaPadrao(ctx) ? v : null),
+);
+const modDaAgenda = param(
+  'mod',
+  (raw, ctx) => (existe(ctx.modalidades, raw) ? raw : null),
+  (v, ctx) => (existe(ctx.modalidades, v) ? v : null),
+);
+const gradeDaAgenda = param(
+  'grade',
+  (raw, ctx) => (existe(ctx.grades, raw) ? raw : null),
+  (v, ctx) => (existe(ctx.grades, v) ? v : null),
+);
+const profDaAgenda = param(
+  'prof',
+  (raw, ctx) => (existe(ctx.professores, raw) ? raw : null),
+  (v, ctx) => (existe(ctx.professores, v) ? v : null),
+);
+const AULA_RE = /^[A-Za-z0-9-]+_(\d{4}-\d{2}-\d{2})_\d{4}$/;
+const aulaDaSemana = (v, semana) => {
+  const dia = AULA_RE.exec(v || '')?.[1];
+  return Boolean(dia && ehSegunda(semana) && Number.isFinite(emUTC(dia)) && dia >= semana && dia <= diaMais(semana, 6));
+};
+const aulaAberta = param(
+  'aula',
+  (raw, ctx, ja) => (aulaDaSemana(raw, ja.semana) ? raw : null),
+  (v, ctx, ja) => (aulaDaSemana(v, ja?.semana) ? v : null),
+);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -536,6 +581,8 @@ const TABELA = {
     funil: funilRecorte,
     recorte,
   },
+  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta },
+  ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
   financeiro: {
     resp,
     periodo: periodoAReceber,
