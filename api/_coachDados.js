@@ -71,3 +71,44 @@ export async function emailDoLogin(uid) {
     return null;
   }
 }
+
+// A conta de um ID token do Firebase, ou null quando o token não vale
+// (assinatura, validade ou sessão revogada). Só os campos que a ponte usa.
+export async function contaDoToken(idToken) {
+  if (typeof idToken !== 'string' || !idToken || idToken.length > 8192) return null;
+  try {
+    const t = await adminAuth.verifyIdToken(idToken, true);
+    return {
+      uid: t.uid,
+      email: typeof t.email === 'string' ? t.email.toLowerCase() : null,
+      tenantId: typeof t.tenantId === 'string' ? t.tenantId : null,
+      superAdmin: t.superAdmin === true,
+      impersonatedTenant: t.impersonatedTenant || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// O cadastro da equipe de um login, pelos caminhos do login do app: o authUid
+// e, no legado, o cadastro achado pelo e-mail cujo id é o próprio uid (ver
+// findMember em _passwordResetRepo.js).
+export async function membroDoLogin(tenantId, uid, email) {
+  const col = colecaoDaAcademia(tenantId, 'stronix_users');
+  const porUid = await col.where('authUid', '==', uid).limit(1).get();
+  if (!porUid.empty) return porUid.docs[0].data() || {};
+  if (!email) return null;
+  const porEmail = await col.where('email', '==', email).limit(1).get();
+  if (porEmail.empty) return null;
+  const legado = porEmail.docs[0];
+  return legado.id === uid ? legado.data() || {} : null;
+}
+
+// A equipe com login: cada cadastro com authUid, com o uid ao lado.
+export async function equipeComLogin(tenantId) {
+  const snap = await colecaoDaAcademia(tenantId, 'stronix_users').get();
+  return snap.docs
+    .map((d) => d.data() || {})
+    .filter((u) => typeof u.authUid === 'string' && u.authUid)
+    .map((u) => ({ uid: u.authUid, membro: u }));
+}
