@@ -1,6 +1,6 @@
 // Entrada da função espelho no Supabase (Deno).
 // Modos: ?modo=noite (cópia completa, retomável), ?modo=hora (as coleções que mudam)
-// e ?modo=conferir (conferência do dia). Os avisos por e-mail saem pelo Resend
+// ?modo=conferir (conferência do dia) e ?modo=teste (manda um e-mail de teste, sem ler o Firestore). Os avisos por e-mail saem pelo Resend
 // (segredos RESEND_API_KEY e ESPELHO_ALERTA_PARA; ESPELHO_ALERTA_DE é opcional).
 // Quem chama é o pg_cron, com o cabeçalho x-espelho-segredo. Não há JWT (verify_jwt = false).
 // O segredo esperado mora só no Vault ('espelho_segredo'): a função o lê pelo banco,
@@ -14,7 +14,7 @@ import { criarObterToken } from './token.js';
 import { rodar } from './rodar.js';
 import { criarAlerta, criarEnvioResend } from './alerta.js';
 
-const MODOS = new Set(['noite', 'hora', 'conferir']);
+const MODOS = new Set(['noite', 'hora', 'conferir', 'teste']);
 const REMETENTE = 'Espelho STRONIX <nao-responda@stronilead.com.br>';
 
 function mesmoTexto(a: string, b: string) {
@@ -67,6 +67,13 @@ Deno.serve(async (req) => {
       de: Deno.env.get('ESPELHO_ALERTA_DE') || REMETENTE,
     }),
   });
+
+  if (modo === 'teste') {
+    const r = await alerta.avisar('teste', 'Teste do aviso por e-mail', [
+      'Este é um teste do aviso do espelho. Se ele chegou, os alertas estão funcionando.',
+    ]);
+    return json({ modo, ...r }, r.enviado || r.motivo === 'ja_avisado' ? 200 : 500);
+  }
 
   try {
     obterToken ??= criarObterToken({ contaJson: Deno.env.get('FIREBASE_LEITURA_JSON') || '' });
