@@ -41,7 +41,7 @@ function grafoDe(entrada) {
 const PROIBIDOS = ['src/lib/firebase.js', 'src/lib/dailyGoal.js', 'src/lib/agenda/agendaWrites.js', 'src/lib/agenda/aulasGravadas.js'];
 
 describe('imports da agenda do aluno', () => {
-  for (const entrada of ['api/_coachAgenda.js', 'src/lib/agenda/reservas.js']) {
+  for (const entrada of ['api/_coachAgenda.js', 'api/_coachTurma.js', 'src/lib/agenda/reservas.js']) {
     it(`${entrada} não chega a pacote nem ao SDK do navegador`, () => {
       const { arquivos, pacotes } = grafoDe(entrada);
       expect(pacotes).toEqual([]);

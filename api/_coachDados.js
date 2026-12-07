@@ -6,6 +6,8 @@
 import { adminDb, adminAuth, admin } from './_firebaseAdmin.js';
 import { colecaoDaAcademia, tenantRef } from './_catracaBase.js';
 import { COACH_PAGINA, contratoEmUsoDe } from './_coachAlunos.js';
+import { alunoDoCoach, professorServe } from './_coachProfessor.js';
+import { professorChangePatch } from '../src/lib/professorHistory.js';
 
 const SERVER_TS = () => admin.firestore.FieldValue.serverTimestamp();
 const porId = (snap) => new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
@@ -111,4 +113,36 @@ export async function equipeComLogin(tenantId) {
     .map((d) => d.data() || {})
     .filter((u) => typeof u.authUid === 'string' && u.authUid)
     .map((u) => ({ uid: u.authUid, membro: u }));
+}
+
+// Troca o professor de um aluno a pedido do Coach, numa transação que relê o
+// lead e o professor. O histórico de professor sai do professorChangePatch, como
+// em toda troca. Devolve { erro } quando o aluno ou o professor não servem, ou
+// { mudou, professor } com o professor que ficou ({ id, nome, email } ou null).
+export async function trocarProfessorDoAluno(tenantId, leadId, professorId, agora) {
+  const leadRef = colecaoDaAcademia(tenantId, 'stronix_leads').doc(leadId);
+  const profRef = professorId ? colecaoDaAcademia(tenantId, 'stronix_professores').doc(professorId) : null;
+  const resultado = await adminDb.runTransaction(async (tx) => {
+    const leadSnap = await tx.get(leadRef);
+    const lead = leadSnap.exists ? { id: leadId, ...leadSnap.data() } : null;
+    if (!alunoDoCoach(lead)) return { erro: 'aluno' };
+    const profSnap = profRef ? await tx.get(profRef) : null;
+    const prof = profSnap?.exists ? profSnap.data() || {} : null;
+    if (profRef && !professorServe(prof)) return { erro: 'professor' };
+    const patch = professorChangePatch(lead, professorId, prof?.name ?? null, agora);
+    if (patch) tx.update(leadRef, patch);
+    return { mudou: !!patch, nome: prof?.name ?? null };
+  });
+  if (resultado.erro) return resultado;
+  if (!professorId) return { mudou: resultado.mudou, professor: null };
+  const login = await colecaoDaAcademia(tenantId, 'stronix_users').where('professorId', '==', professorId).limit(1).get();
+  const email = login.empty ? null : login.docs[0].data()?.email;
+  return {
+    mudou: resultado.mudou,
+    professor: {
+      id: professorId,
+      nome: typeof resultado.nome === 'string' ? resultado.nome.trim() : '',
+      email: typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null,
+    },
+  };
 }
