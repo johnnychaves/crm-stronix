@@ -10,7 +10,7 @@ import { collection, doc, getDocs, query, where, serverTimestamp, writeBatch } f
 import { appId, LEADS_PATH, CONTRACTS_PATH, INTERACTIONS_PATH } from './firebase.js';
 import { normalizeLeadDoc } from './leads.js';
 import { normalizeName, isCandidateValid } from './clientImport.js';
-import { parcelasParaTrocarDono } from './financeiro/titulosWrites.js';
+import { comprovantesParaTrocarDono, parcelasParaTrocarDono } from './financeiro/titulosWrites.js';
 import { commitOpsInChunks } from './funnels.js';
 
 // Limite do operador `in` (e do array-contains-any) do Firestore.
@@ -145,7 +145,7 @@ export async function runImport({ db, appUser, items, importMeta, onProgress }) 
     for (const it of group) {
       const novoUid = it.leadId ? it.leadData?.consultantAuthUid : undefined;
       if (!novoUid) continue;
-      const parcelas = await parcelasParaTrocarDono(db, it.leadId, novoUid);
+      const parcelas = [...await parcelasParaTrocarDono(db, it.leadId, novoUid), ...await comprovantesParaTrocarDono(db, it.leadId, novoUid)];
       if (parcelas.length) await commitOpsInChunks(db, parcelas.map((ref) => ({ ref, data: { donoAuthUid: novoUid } }))).catch((err) => console.warn('parcelas-da-importacao', err?.code || err));
     }
     done += group.length;

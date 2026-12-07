@@ -14,7 +14,7 @@ import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual
 import { emptyBellText } from '../../lib/notifications.js';
 import { fmtBRL } from '../../lib/format.js';
 import { TIPOS_VENDA, formaDoPremioTexto, metaDaLinhaTexto, parteDaEquipeTexto, regraDaLinhaDeMetaTexto } from '../../lib/comissoes/regras.js';
-import { monthText } from '../../lib/operacional/month.js';
+import { descontoTexto } from '../../lib/comissoes/fechamento.js';
 
 // Tons mais claros que o 300: o canto do card fica azul (o centro do gradiente)
 // e o 300 não chegava a 4,5:1 ali.
@@ -248,7 +248,7 @@ export function InicioComissao({ comissao, nomeMes, recebimento = false, semRece
     ...comissao.descontos.map((l) => ({
       chave: l.chave,
       titulo: l.cliente || 'Cliente',
-      sub: `Cancelada, vendida em ${monthText(l.mesDaVenda, { capitalized: false })}`,
+      sub: descontoTexto(l),
       regras: 'Desconto',
       valor: -l.valor,
     })),
@@ -278,7 +278,7 @@ export function InicioComissao({ comissao, nomeMes, recebimento = false, semRece
               <Parte titulo="Prêmio da equipe" valor={comissao.porPremio} detalhe={`Sua parte de ${fmtBRL(premioInteiro / 100)}`} destaque />
             )}
             {comissao.descontoTotal > 0 && (
-              <Parte titulo="Descontos" valor={-comissao.descontoTotal} detalhe={plural(comissao.descontos.length, 'cancelamento', 'cancelamentos')} />
+              <Parte titulo="Descontos" valor={-comissao.descontoTotal} detalhe={comissao.descontos.every((l) => l.tipo === 'estorno') ? plural(comissao.descontos.length, 'recebimento desfeito', 'recebimentos desfeitos') : plural(comissao.descontos.length, 'cancelamento', 'cancelamentos')} />
             )}
           </div>
         </div>

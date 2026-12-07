@@ -383,6 +383,20 @@ describe('regra de stronix_titulos contra o recebimento, o estorno e o cancelame
     expect(typeof ultimo.em).toBe('string');
     expect(corpo).toContain("!('recebimento' in request.resource.data)");
     expect(corpo).toContain("request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1");
+    // O mês do Desfazer (comissão no recebimento): a lista só cresce, de um em um.
+    expect(w.data.estornadoMeses).toHaveLength(1);
+    expect(w.data.estornadoMeses[0]).toMatch(/^\d{4}-\d{2}$/);
+    expect(corpo).toContain("request.resource.data.get('estornadoMeses', []).hasAll(resource.data.get('estornadoMeses', []))");
+    expect(corpo).toContain("request.resource.data.get('estornadoMeses', []).size() <= resource.data.get('estornadoMeses', []).size() + 1");
+  });
+
+  it('o segundo Desfazer no mesmo mês não repete o mês na lista', async () => {
+    const recebimento = { valorCentavos: 24900, forma: 'Pix', vezesCartao: null, data: '2026-09-05', porId: 'c1', porNome: 'Bia', registradoEm: 'TS', restanteId: null };
+    const { hojeEmBrasilia } = await import('../financeiro/titulos.js');
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento, estornadoMeses: [hojeEmBrasilia().slice(0, 7)] });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    const [w] = atualizacoes();
+    expect('estornadoMeses' in w.data).toBe(false);
   });
 
   it('o cancelamento grava o status e o cancelamento com as chaves da regra', async () => {
@@ -605,11 +619,13 @@ describe('regra de stronix_titulos contra a cobrança, a troca de vencimento e a
   });
 
   it('a renegociação de um título importado faz as parcelas novas levarem a origem', async () => {
-    m.store.set(T('t1'), { ...entrada });
+    // Só importados: com uma parcela da venda junto, a renegociação é recusada
+    // (ORIGENS_MISTURADAS), porque as novas levam uma origem só.
+    m.store.set(T('n0'), { ...entrada, rotulo: 'Next Fit, venc. 08/2026', ordem: 1, origem: 'nextfit' });
     m.store.set(T('n1'), { ...entrada, rotulo: 'Next Fit, venc. 09/2026', ordem: 2, origem: 'nextfit' });
     await renegociar({
       db: {}, lead, appUser: gestor, agora: AGORA, totalCentavos: 40000, vezes: 2, primeiroVencimento: '2026-12-05', motivo: 'Desemprego',
-      titulos: [{ id: 't1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900 }],
+      titulos: [{ id: 'n0', contratoId: 'k1', status: 'aberto', valorCentavos: 24900, origem: 'nextfit' }, { id: 'n1', contratoId: 'k1', status: 'aberto', valorCentavos: 24900, origem: 'nextfit' }],
     });
     const novas = criados();
     expect(novas).toHaveLength(2);

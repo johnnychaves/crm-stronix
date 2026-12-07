@@ -124,12 +124,18 @@ export function linhasDoExtrato(pessoa, tipoDe) {
     ...pessoa.descontos.map((l) => ({
       id: l.chave,
       origem: l.cliente || 'Cliente',
-      detalhe: `Cancelada, vendida em ${monthText(l.mesDaVenda, { capitalized: false })}`,
+      detalhe: descontoTexto(l),
       regras: 'Desconto',
       valor: -l.valor,
     })),
   ];
 }
+
+// O que diz a linha de desconto: a venda cancelada (na venda) ou o recebimento
+// desfeito (no recebimento), com o mês que fechou com ela.
+export const descontoTexto = (l) => (l.tipo === 'estorno'
+  ? `Recebimento desfeito, recebido em ${monthText(l.mesDaVenda, { capitalized: false })}`
+  : `Cancelada, vendida em ${monthText(l.mesDaVenda, { capitalized: false })}`);
 
 // A ficha da folha do extrato (o ReportPrint dos Relatórios).
 export function fichaDoExtrato({ pessoa, mes, fechamento, academy, author, at }) {

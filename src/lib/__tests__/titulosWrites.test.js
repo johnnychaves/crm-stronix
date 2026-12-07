@@ -49,6 +49,8 @@ vi.mock('firebase/firestore', () => {
       return { docs };
     },
     runTransaction: async (_db, fn) => {
+      // Simula outra aba gravando entre uma consulta e a transação.
+      if (m.antesDaTx) { const f = m.antesDaTx; m.antesDaTx = null; f(); }
       const pend = [];
       await fn({
         get: async (ref) => snap(ref.path),
@@ -69,6 +71,8 @@ vi.mock('firebase/firestore', () => {
 });
 
 const { receberTitulo, receberTitulos, desfazerRecebimento, cancelarTitulo, trocarVencimento, renegociar, lancarCobranca, completarCartao } = await import('../financeiro/titulosWrites.js');
+const { idDoComprovanteGerado } = await import('../financeiro/comprovante.js');
+const { ORIGENS_MISTURADAS } = await import('../financeiro/cobranca.js');
 const { commitContractPatch } = await import('../contractsWrites.js');
 
 const T = (id) => `artifacts/acad/public/data/stronix_titulos/${id}`;
@@ -84,7 +88,7 @@ vi.setSystemTime(new Date(Date.UTC(2026, 8, 5, 15)));
 const escritasEm = (prefixo) => m.writes.filter((w) => w.path.startsWith(`artifacts/acad/public/data/${prefixo}/`));
 
 beforeEach(() => {
-  m.store.clear(); m.writes.length = 0; m.seq = 0;
+  m.store.clear(); m.writes.length = 0; m.seq = 0; m.antesDaTx = null;
   m.store.set(T('t1'), { ...entrada });
 });
 
@@ -292,7 +296,7 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
       aluno: 'Mariana Souza', plano: 'Clube+ Flow',
       itens: [{ tituloId: 't1', rotulo: 'Entrada', descricao: null, vencimento: '2026-09-05', valorCentavos: 24900, multaCentavos: 0, jurosCentavos: 0 }],
       acrescimoDispensado: null, totalCentavos: 24900, forma: 'Pix', vezesCartao: null, bandeira: null, autorizacao: null, nsu: null, data: '2026-09-05',
-      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null,
+      recebidoPorId: 'c1', recebidoPorNome: 'Bia', tituloIds: ['t1'], criadoEm: 'SERVIDOR', cancelamento: null, donoAuthUid: null,
     });
     expect(r.comprovante).toMatchObject({ id: 'novo2', codigo: 'REC-20260905-NOVO', totalCentavos: 24900 });
     expect('criadoEm' in r.comprovante).toBe(false);
@@ -304,6 +308,12 @@ describe('receberTitulos cria o comprovante (Financeiro C, PR 2)', () => {
     // novo1 é o restante; novo2, a interação; novo3, o comprovante.
     expect(r.comprovante.id).toBe('novo3');
     expect(m.store.get(C('novo3'))).toMatchObject({ totalCentavos: 15000, plano: null, itens: [expect.objectContaining({ tituloId: 't1', valorCentavos: 15000 })] });
+  });
+
+  it('o comprovante leva o dono da parcela, para o "Só os dele" no Financeiro', async () => {
+    m.store.set(T('t1'), { ...entrada, donoAuthUid: 'u1' });
+    const r = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
+    expect(r.comprovante.donoAuthUid).toBe('u1');
   });
 
   it('vários títulos viram um comprovante só, na ordem do pagamento', async () => {
@@ -456,6 +466,15 @@ describe('desfazerRecebimento', () => {
     expect(m.store.get(T('t1')).status).toBe('aberto');
   });
 
+  it('cancela também o comprovante gerado em outra aba entre a busca e a transação', async () => {
+    m.store.set(T('t1'), { ...entrada, status: 'pago', recebimento: { valorCentavos: 24900, forma: 'Pix', data: '2026-09-05', restanteId: null } });
+    const fixo = idDoComprovanteGerado('t1');
+    m.antesDaTx = () => m.store.set(C(fixo), { status: 'valido', tituloIds: ['t1'], itens: [{ tituloId: 't1' }], cancelamento: null });
+    await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' });
+    expect(m.store.get(C(fixo))).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'engano' } });
+    expect(escritasEm('stronix_comprovantes').filter((w) => w.op === 'set')).toHaveLength(0);
+  });
+
   it('o motivo do cancelamento do comprovante vai até 200 caracteres', async () => {
     const { comprovante } = await receberTitulo({ db: {}, lead, appUser, titulo: { id: 't1' }, recebimento: pix(24900) });
     await desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'x'.repeat(300) });
@@ -599,6 +618,22 @@ describe('renegociar', () => {
       type: 'financeiro', tituloId: 'novo2',
       text: 'Renegociação de 2 parcelas (R$ 522,90) em 3x de R$ 150,00, a primeira em 05/12. Motivo: Ficou desempregado.',
     });
+  });
+
+  it('recusa juntar parcela da venda e cobrança lançada à mão, com a origem lida na hora, sem gravar nada', async () => {
+    // A tela leu as duas como da venda; outra aba não muda origem, mas a
+    // conferência é feita com o que a transação leu.
+    m.store.set(T('t2'), { ...t2, origem: 'cobranca' });
+    await expect(pedido()).rejects.toMatchObject({ code: 'invalido', message: ORIGENS_MISTURADAS });
+    expect(m.writes).toHaveLength(0);
+    await expect(pedido({ titulos: [escolhidos[0], { ...escolhidos[1], origem: 'cobranca' }] })).rejects.toMatchObject({ code: 'invalido', message: ORIGENS_MISTURADAS });
+  });
+
+  it('a renegociação só de cobranças lançadas à mão continua fora da comissão', async () => {
+    m.store.set(T('t1'), { ...entrada, origem: 'cobranca' });
+    m.store.set(T('t2'), { ...t2, origem: 'cobranca' });
+    await pedido({ titulos: escolhidos.map((t) => ({ ...t, origem: 'cobranca' })) });
+    expect(m.store.get(T('novo2')).origem).toBe('cobranca');
   });
 
   it('o motivo com quebra de linha vira uma linha só no cancelamento', async () => {

@@ -501,3 +501,57 @@ describe('o desconto da venda cancelada depois do fechamento', () => {
     expect(comissaoDaPessoa(nov(), 'ana').descontoTotal).toBe(6000);
   });
 });
+
+describe('o desconto do recebimento desfeito depois do fechamento (no recebimento)', () => {
+  // A parcela t9 do k1 foi recebida em 15/10, outubro fechou com a linha dela
+  // congelada em R$ 12 para a Ana; em 10/11 o recebimento foi desfeito e a
+  // parcela recebida de novo em 12/11.
+  const estorno = { motivo: 'Pix devolvido', porId: 'g1', porNome: 'Gestor', em: D(2026, 11, 10).toISOString(), recebimento: { valorCentavos: 24000, data: '2026-10-15' } };
+  const t9 = { id: 't9', leadId: 'l1', contratoId: 'k1', rotulo: 'Parcela 2', valorCentavos: 24000, status: 'pago', recebimento: { valorCentavos: 24000, data: '2026-11-12' }, estornos: [estorno], estornadoMeses: ['2026-11'] };
+  const outubro = (status = 'fechado') => [{ mes: '2026-10', userId: 'ana', status, vendas: [{ chave: 'titulo:t9', valor: 1200 }] }];
+  const nov = (x = {}) => calcularComissoes({ regras: [regra('toda', { percentual: 5 })], config: RECEBIMENTO, contratos: CONTRATOS, titulos: [t9], estornados: [t9], anteriores: outubro(), mes: '2026-11', agora: AGORA, ...x });
+
+  it('desconta no mês do Desfazer o valor congelado, e o novo recebimento paga de novo só uma vez', () => {
+    const ana = comissaoDaPessoa(nov(), 'ana');
+    expect(ana.vendas.map((v) => [v.chave, v.valor])).toEqual([['titulo:t9', 1200]]);
+    expect(ana.descontos).toEqual([{
+      chave: 'estorno:t9:2026-10', tipo: 'estorno', userId: 'ana', contratoId: 'k1', tituloId: 't9', leadId: 'l1', cliente: 'Lucas', plano: 'Clube+ Start',
+      parcela: 'Parcela 2', mesDaVenda: '2026-10', quando: D(2026, 11, 10).toISOString(), valor: 1200,
+    }]);
+    // Outubro pagou 12, novembro paga 12 e desconta 12: no fim, um pagamento só.
+    expect(ana).toMatchObject({ porVenda: 1200, descontoTotal: 1200, total: 0 });
+  });
+
+  it('sem o mês fechado, reaberto, sem a linha congelada ou com o recebimento do próprio mês, não há desconto', () => {
+    expect(comissaoDaPessoa(nov({ anteriores: [] }), 'ana').descontos).toEqual([]);
+    expect(comissaoDaPessoa(nov({ anteriores: outubro('reaberto') }), 'ana').descontos).toEqual([]);
+    expect(comissaoDaPessoa(nov({ anteriores: [{ mes: '2026-10', userId: 'ana', status: 'fechado', vendas: [] }] }), 'ana').descontos).toEqual([]);
+    const doMes = { ...t9, estornos: [{ ...estorno, recebimento: { valorCentavos: 24000, data: '2026-11-02' } }] };
+    expect(comissaoDaPessoa(nov({ estornados: [doMes] }), 'ana').descontos).toEqual([]);
+  });
+
+  it('o Desfazer de outro mês, ou depois de agora, não desconta aqui; na venda também não', () => {
+    expect(calcularComissoes({ regras: [regra('toda', { percentual: 5 })], config: RECEBIMENTO, contratos: CONTRATOS, estornados: [t9], anteriores: outubro(), mes: '2026-12', agora: D(2026, 12, 20) }).pessoas).toEqual([]);
+    const futuro = { ...t9, estornos: [{ ...estorno, em: D(2026, 11, 25).toISOString() }] };
+    expect(comissaoDaPessoa(nov({ estornados: [futuro] }), 'ana').descontos).toEqual([]);
+    expect(comissaoDaPessoa(nov({ config: VENDA }), 'ana').descontos).toEqual([]);
+  });
+
+  it('dois Desfazer da mesma parcela no mês descontam uma vez só', () => {
+    const duas = { ...t9, estornos: [estorno, { ...estorno, em: D(2026, 11, 11).toISOString() }] };
+    expect(comissaoDaPessoa(nov({ estornados: [duas] }), 'ana').descontoTotal).toBe(1200);
+  });
+
+  it('os meses fechados que a conta precisa ler vêm dos recebimentos desfeitos', async () => {
+    const { mesesDosDescontos } = await import('../comissoes/calcular.js');
+    expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: CONTRATOS, estornados: [t9], mes: '2026-11', agora: AGORA })).toEqual(['2026-10']);
+    expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: CONTRATOS, mes: '2026-11', agora: AGORA })).toEqual([]);
+    expect(mesesDosDescontos({ config: VENDA, contratos: CONTRATOS, estornados: [t9], mes: '2026-11', agora: AGORA })).toEqual([]);
+  });
+
+  it('o extrato diz que o recebimento foi desfeito', () => {
+    const ana = comissaoDaPessoa(nov(), 'ana');
+    const linha = linhasDoExtrato(ana, (t) => t).find((l) => l.id === 'estorno:t9:2026-10');
+    expect(linha).toMatchObject({ origem: 'Lucas', detalhe: 'Recebimento desfeito, recebido em outubro de 2026', regras: 'Desconto', valor: -1200 });
+  });
+});

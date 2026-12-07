@@ -28,6 +28,7 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
+import { useTitulosEstornadosDoMes } from '../../hooks/useTitulosEstornadosDoMes.js';
 import { useComissoes } from '../../hooks/useComissoes.js';
 import { calcularComissoes, comissaoDaPessoa, mesesDosDescontos } from '../../lib/comissoes/calcular.js';
 import { usePessoasFechadas } from '../../hooks/usePessoasFechadas.js';
@@ -238,21 +239,25 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   // Os descontos: os documentos do consultor nos meses fechados das vendas
   // canceladas neste mês (as regras do Firestore deixam ler só o dele). O mês
   // em andamento nunca está fechado, porque só fecha o mês que acabou.
+  // No recebimento, as parcelas da pessoa desfeitas no mês: as de um mês fechado
+  // viram desconto.
+  const noRecebimento = consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO;
+  const estornados = useTitulosEstornadosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && noRecebimento });
   const mesesDeDesconto = useMemo(
-    () => (consultor && cfgComissao ? mesesDosDescontos({ config: cfgComissao, contratos: normalizados, mes, agora: instante }) : []),
-    [consultor, cfgComissao, normalizados, mes, instante]
+    () => (consultor && cfgComissao ? mesesDosDescontos({ config: cfgComissao, contratos: normalizados, estornados: estornados || [], mes, agora: instante }) : []),
+    [consultor, cfgComissao, normalizados, estornados, mes, instante]
   );
   const anteriores = usePessoasFechadas({ db, meses: mesesDeDesconto, userId: appUser?.id, active: listenersActive && consultor });
 
   // A academia sem regra não mostra a prévia, e ela espera as regras, os
   // documentos dos descontos e, no recebimento, os títulos pagos.
   const comissao = useMemo(() => {
-    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || !medidas || (precisaTitulos && titulos == null)) return null;
+    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || !medidas || (precisaTitulos && titulos == null) || (noRecebimento && estornados == null)) return null;
     // Os nomes desempatam o centavo do prêmio da equipe, como na tabela do gestor.
     const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
-    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], medidas, anteriores, mes, agora: instante, planos, nomes });
+    const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], estornados: estornados || [], medidas, anteriores, mes, agora: instante, planos, nomes });
     return comissaoDaPessoa(conta, appUser?.id);
-  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, anteriores, precisaTitulos, titulos, normalizados, medidas, mes, instante, appUser?.id, planos, usersList]);
+  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, anteriores, precisaTitulos, titulos, noRecebimento, estornados, normalizados, medidas, mes, instante, appUser?.id, planos, usersList]);
 
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;
