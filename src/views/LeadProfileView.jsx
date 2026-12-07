@@ -27,7 +27,7 @@ import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
-import { ACTIONS, can, donoFiltro, isProfessor, isSeller } from '../lib/acesso.js';
+import { ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { normalizeAppointmentType, getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
@@ -251,7 +251,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const [registroAberto, setRegistroAberto] = useState(false);
   const maisAcoesRef = useRef(null);
   // O professor nunca lê o registro (a regra recusa), mesmo com a permissão marcada no perfil.
-  const podeRegistro = freepassOn && !isProfessor(appUser) && can(appUser, ACTIONS.FICHA_REGISTRO);
+  const podeRegistro = freepassOn && can(appUser, ACTIONS.FICHA_REGISTRO);
   // O cabeçalho que sai por cima da área que rola liga a barra fina.
   const headerRef = useRef(null);
   const headerGone = useHeaderGone(headerRef);

@@ -56,7 +56,7 @@ describe('regras da pesquisa de NPS', () => {
   it('totais: o gestor lê todos, o professor só os dele, ninguém grava pelo navegador', () => {
     const read = allow(totais, 'read');
     expect(read).toContain("pode(appId, ['carreira.equipe'])");
-    expect(read).toContain("isProfessor(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)");
+    expect(read).toContain("daAula(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)");
     expect(allow(totais, 'write')).toBe('if false');
   });
 

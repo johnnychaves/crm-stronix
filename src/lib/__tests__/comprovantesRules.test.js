@@ -147,7 +147,7 @@ describe('regra de stronix_comprovantes', () => {
     const r = regraDe('create');
     for (const trecho of [
       "hasModule(appId, 'faltosos')",
-      '!isProfessor(appId)',
+      'mexeNoFinanceiro(appId)',
       'request.resource.data.tenantId == appId',
       "request.resource.data.status == 'valido'",
       'request.resource.data.cancelamento == null',
@@ -243,7 +243,7 @@ describe('regra de stronix_comprovantes', () => {
   it('a leitura pede o módulo e barra o professor, e ninguém apaga', () => {
     const r = regraDe('read');
     expect(r).toContain("hasModule(appId, 'faltosos')");
-    expect(r).toContain('!isProfessor(appId)');
+    expect(r).toContain('mexeNoFinanceiro(appId)');
     expect(bloco).toContain('allow delete: if false;');
   });
 

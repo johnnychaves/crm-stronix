@@ -138,13 +138,13 @@ describe('a regra de stronix_registro', () => {
 
   it('cria só no nome de quem grava, com a hora do servidor e o módulo; ninguém edita nem apaga', () => {
     const criar = regraDe('create');
-    for (const t of ['inTenant(appId)', "hasModule(appId, 'faltosos')", '!isProfessor(appId)', 'request.resource.data.porAuthUid == request.auth.uid', 'request.resource.data.em == request.time', 'request.resource.data.tenantId == appId']) {
+    for (const t of ['inTenant(appId)', "hasModule(appId, 'faltosos')", 'mexeNoFinanceiro(appId)', 'request.resource.data.porAuthUid == request.auth.uid', 'request.resource.data.em == request.time', 'request.resource.data.tenantId == appId']) {
       expect(criar, t).toContain(t);
     }
     expect(bloco).toMatch(/allow update, delete: if false;$/);
     const ler = regraDe('read');
     expect(ler).toContain("podePadrao(appId, ['ficha.registro'])");
-    expect(ler).toContain('!isProfessor(appId)');
+    expect(ler).toContain('!professorDeFabrica(appId)');
   });
 });
 

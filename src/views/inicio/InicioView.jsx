@@ -10,7 +10,7 @@
 //     que mora no App: ler aqui vale lá, e o contrário também.
 import { useMemo } from 'react';
 import { ArrowLeftRight, Cake, Handshake, PlugZap, Sparkles, Trophy, UserRoundPlus, UserX, Wallet } from 'lucide-react';
-import { donoFiltro, isGestor, isProfessor } from '../../lib/acesso.js';
+import { donoFiltro, isGestor, soDaAula } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { fmtBRL, fmtMoney } from '../../lib/format.js';
 import { getSafeDateOrNull } from '../../lib/dates.js';
@@ -106,7 +106,7 @@ const textoDaMetaDeFaturamento = (meta, vendido) => {
 export function InicioView({ db, appUser, usersList = [], tenantId, listenersActive = true, tarefas = null, avisos = {}, contratosEstado = 'pronto', agora = null }) {
   const relogio = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const instante = agora || relogio;
-  const papel = isProfessor(appUser) ? 'professor' : isGestor(appUser) ? 'gestor' : 'consultor';
+  const papel = soDaAula(appUser) ? 'professor' : isGestor(appUser) ? 'gestor' : 'consultor';
   const prof = papel === 'professor';
   const mes = monthKeyOf(instante);
   const { contratos, planos, professores, modalities } = useGeneralConfig();

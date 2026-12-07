@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ROLES, roleOf, isGestor, isProfessor, isSeller, isMetaParticipant, ROLE_LABELS, roleLabel,
-  ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen,
+  ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen, atendeLeads, daAula, soDaAula,
   AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, problemaDoPerfil,
 } from '../acesso.js';
 import { SCREENS } from '../routes.js';
@@ -363,5 +363,60 @@ describe('canOpenScreen', () => {
   it('id que não é tela fica fora para o professor', () => {
     expect(canOpenScreen(professor, 'constructor')).toBe(false);
     expect(canOpenScreen(professor, undefined)).toBe(false);
+  });
+});
+
+// Perfis livres, PR 1: as decisões saem do perfil (Atende leads) e da ligação
+// com o professor (Dá aula), não do papel. Com os dados de hoje, dá o mesmo.
+describe('atendeLeads, daAula e soDaAula', () => {
+  const copia = (extra) => ({ perfilId: 'x', permissoes: [], alcance: {}, versao: 1, ...extra });
+
+  it('sem a marca na cópia, ou sem cópia, vale o papel: igual ao isSeller de antes', () => {
+    for (const u of [gestor, consultor, semPapel, legado, superPuro]) expect(atendeLeads(u)).toBe(true);
+    expect(atendeLeads(professor)).toBe(false);
+    expect(atendeLeads({ ...consultor, acesso: copia({}) })).toBe(true);
+    expect(atendeLeads({ ...professor, acesso: copia({}) })).toBe(false);
+    expect(atendeLeads(null)).toBe(false);
+  });
+
+  it('com a marca, vale a marca; o gestor sempre atende', () => {
+    expect(atendeLeads({ ...consultor, acesso: copia({ atende: false }) })).toBe(false);
+    expect(atendeLeads({ ...professor, acesso: copia({ atende: true }) })).toBe(true);
+    expect(atendeLeads({ ...gestor, acesso: copia({ atende: false }) })).toBe(true);
+    expect(isSeller({ ...consultor, acesso: copia({ atende: false }) })).toBe(false);
+    expect(isMetaParticipant({ ...professor, acesso: copia({ atende: true }) })).toBe(true);
+  });
+
+  it('dá aula quem está ligado a um professor, com qualquer perfil, e o papel professor sem ligação', () => {
+    expect(daAula(professor)).toBe(true);
+    expect(daAula({ ...professor, professorId: null })).toBe(true);
+    expect(daAula({ ...consultor, professorId: 'p2' })).toBe(true);
+    expect(daAula(consultor)).toBe(false);
+    expect(daAula(null)).toBe(false);
+  });
+
+  it('só dá aula quem dá aula e não atende leads: o professor de hoje', () => {
+    expect(soDaAula(professor)).toBe(true);
+    expect(soDaAula(consultor)).toBe(false);
+    expect(soDaAula(gestor)).toBe(false);
+    expect(soDaAula({ ...consultor, professorId: 'p2' })).toBe(false);
+    expect(soDaAula({ ...consultor, professorId: 'p2', acesso: copia({ atende: false }) })).toBe(true);
+    expect(soDaAula({ ...professor, acesso: copia({ atende: true }) })).toBe(false);
+  });
+});
+
+describe('canOpenScreen de quem não atende leads', () => {
+  const recepcao = { id: 'u9', role: 'consultant', authUid: 'uid-9', acesso: { perfilId: 'recepcao', permissoes: [ACTIONS.TELA_FINANCEIRO, ACTIONS.TELA_CLIENTES], alcance: {}, atende: false, versao: 1 } };
+
+  it('abre as telas do professor e as que têm permissão ou configuração; a permissão o canAccess confere depois', () => {
+    expect(canOpenScreen(recepcao, 'clientes', SCREENS.clientes)).toBe(true);
+    expect(canOpenScreen(recepcao, 'financeiro', SCREENS.financeiro)).toBe(true);
+    expect(canOpenScreen(recepcao, 'settings', SCREENS.settings)).toBe(true);
+    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(false);
+  });
+
+  it('quem atende leads, com o papel professor, abre tudo', () => {
+    const vende = { ...professor, acesso: { perfilId: 'p', permissoes: [], alcance: {}, atende: true, versao: 1 } };
+    expect(canOpenScreen(vende, 'kanban', SCREENS.kanban)).toBe(true);
   });
 });

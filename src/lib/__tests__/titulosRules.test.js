@@ -161,7 +161,7 @@ describe('regra de stronix_titulos contra o que a venda grava', () => {
   it('ler, criar e alterar pedem o módulo e barram o professor, e ninguém apaga', () => {
     for (const acao of ['read', 'create', 'update']) {
       expect(regraDe(acao), acao).toContain("hasModule(appId, 'faltosos')");
-      expect(regraDe(acao), acao).toContain('!isProfessor(appId)');
+      expect(regraDe(acao), acao).toContain('mexeNoFinanceiro(appId)');
     }
     expect(bloco).toMatch(/allow delete: if false;/);
   });
