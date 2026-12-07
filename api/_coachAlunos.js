@@ -2,7 +2,7 @@
 // está e o que vai na resposta do coach-alunos. Sem leitura de banco, para o
 // teste rodar direto. A lista de campos é FECHADA de propósito, como o cartão
 // do Stronizap: nada de endereço, valor de contrato, parcela, anotação, risco
-// ou presença.
+// ou presença. A foto vai só como o link de download do Storage do Firebase.
 // Spec: coach-app docs/superpowers/specs/2026-12-03-ponte-stronilead-design.md.
 import { CONTRACT_STATUS, deriveLeadContractStatus } from '../src/lib/contracts.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
@@ -30,6 +30,13 @@ export const emailDe = (lead) => {
 export const telefoneDe = (lead, agora) => {
   const t = digitos(contactOf(lead, agora).phone);
   return t.length >= 10 ? t : null;
+};
+
+// A foto do aluno (posta à mão ou vinda da Next Fit), só o link de download do
+// Storage do Firebase. Qualquer outro endereço fica de fora.
+export const fotoDe = (lead) => {
+  const u = typeof lead?.photoUrl === 'string' ? lead.photoUrl.trim() : '';
+  return u.startsWith('https://firebasestorage.googleapis.com/') && u.length <= 2000 ? u : null;
 };
 
 // O nascimento é lido em UTC, como no link de indicação: o app e a importação
@@ -86,6 +93,7 @@ export function alunoDe(lead, { agora, contratos, planos, modalidades, professor
     telefone: telefoneDe(lead, agora),
     nascimento: nascimentoDe(lead),
     sexo: texto(lead.sexo),
+    foto: fotoDe(lead),
     situacao: situacaoDe(lead, agora),
     contrato: nomePlano || emUso.fim
       ? { plano: nomePlano, modalidades: mods, fim: diaIso(emUso.fim) }
