@@ -10,18 +10,20 @@ const banco = vi.hoisted(() => ({ tenants: {}, equipe: {} }));
 const precos = vi.hoisted(() => ({ effectivePrice: vi.fn() }));
 
 vi.mock('../_firebaseAdmin.js', () => {
-  const ref = (caminho, filtro = null) => ({
+  // Os filtros somam (where encadeado), e o campo aceita caminho com ponto.
+  const ler = (obj, campo) => campo.split('.').reduce((v, k) => v?.[k], obj);
+  const ref = (caminho, filtros = []) => ({
     collection: (nome) => ref([...caminho, nome]),
     doc: (id) => ref([...caminho, id]),
-    where: (campo, _op, valor) => ref(caminho, { campo, valor }),
-    orderBy: () => ref(caminho, filtro),
-    limit: () => ref(caminho, filtro),
+    where: (campo, _op, valor) => ref(caminho, [...filtros, { campo, valor }]),
+    orderBy: () => ref(caminho, filtros),
+    limit: () => ref(caminho, filtros),
     count: () => ({
       get: async () => {
         // artifacts/{academia}/public/data/{coleção}
         const [, academia, , , colecao] = caminho;
         const lista = colecao === 'stronix_users' ? (banco.equipe[academia] || []) : [];
-        const n = filtro ? lista.filter((u) => u[filtro.campo] === filtro.valor).length : lista.length;
+        const n = lista.filter((u) => filtros.every((f) => ler(u, f.campo) === f.valor)).length;
         return { data: () => ({ count: n }) };
       },
     }),
@@ -34,7 +36,11 @@ vi.mock('../_firebaseAdmin.js', () => {
   });
   return { adminDb: ref([]), verifyRequest: async () => ({ uid: 'super-1', superAdmin: true }) };
 });
-vi.mock('../_plans.js', () => ({ loadPlans: async () => new Map(), effectivePrice: precos.effectivePrice }));
+vi.mock('../_plans.js', () => ({
+  loadPlans: async () => new Map(), effectivePrice: precos.effectivePrice,
+  // A consulta de verdade (api/_plans.js): consultor com a cópia que não atende.
+  consultoresSemVaga: (col) => col.where('role', '==', 'consultant').where('acesso.atende', '==', false),
+}));
 vi.mock('../_asaas.js', () => ({ isAsaasConfigured: () => false }));
 vi.mock('../_tenantPrivate.js', () => ({ readTenantPrivate: async () => ({ profile: null, responsiblePhone: '' }) }));
 
@@ -73,6 +79,18 @@ describe('GET /api/super-overview: professores e módulos', () => {
       userCount: 6, managerCount: 1, professorCount: 2, consultantCount: 3, price: 130,
     });
     expect(precos.effectivePrice).toHaveBeenCalledWith(expect.objectContaining({ consultantCount: 3 }), expect.any(Map));
+  });
+
+  it('consultor num perfil que não atende leads fica fora dos consultores e do preço dos extras (perfis livres, PR 3)', async () => {
+    banco.tenants['stronix-crm-app'] = { displayName: 'STRONIX', status: 'active', plan: 'starter', modules: ['faltosos'] };
+    // Gestor, consultor sem cópia, consultor com cópia que atende, um na
+    // Recepção (não atende) e um professor.
+    banco.equipe['stronix-crm-app'] = [
+      { role: 'admin' }, { role: 'consultant' }, { role: 'consultant', acesso: { atende: true } },
+      { role: 'consultant', acesso: { atende: false } }, { role: 'professor', acesso: { atende: false } },
+    ];
+    const res = await consultar();
+    expect(academia(res, 'stronix-crm-app')).toMatchObject({ userCount: 5, managerCount: 1, professorCount: 1, consultantCount: 2, price: 120 });
   });
 
   it('academia sem professor: a conta de antes', async () => {

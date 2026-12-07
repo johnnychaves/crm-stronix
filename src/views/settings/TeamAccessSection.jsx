@@ -4,7 +4,7 @@ import { Plus, Shield } from 'lucide-react';
 import { doc, writeBatch } from 'firebase/firestore';
 import { auth, appId, EQUIPE_PATH, PROFESSORS_PATH } from '../../lib/firebase.js';
 import { leadsWhere } from '../../lib/settingsLeads.js';
-import { isGestor, isProfessor, roleOf, ROLES } from '../../lib/acesso.js';
+import { atendeLeads, isGestor, isProfessor, roleOf, ROLES } from '../../lib/acesso.js';
 import { hasModule, MODULES } from '../../lib/modules.js';
 import { montarEquipe } from '../../lib/equipe/equipe.js';
 import { hrefFor } from '../../lib/routes.js';
@@ -36,19 +36,22 @@ import { ReadmitirDialog } from './equipe/ReadmitirDialog.jsx';
 // professor, a ficha e o acesso. O papel e o professor ligado só mudam pelo
 // servidor (set-role), nunca pelo cliente.
 
-// A faixa das vagas de consultor do plano, mais a linha dos professores com
-// acesso, que não ocupam vaga. As vagas só aparecem com o limite de consultor
+// A faixa das vagas de consultor do plano, mais as linhas dos professores com
+// acesso e de quem está num perfil que não atende leads, que não ocupam vaga. As vagas só aparecem com o limite de consultor
 // do plano (sem limite, ou com a /api/asaas fora do ar, o useSeatLimits não
 // traz). A linha dos professores não depende do plano: com professor e sem
 // limite, a faixa mostra só ela. Sem professor e sem limite, não há faixa.
-function SeatBand({ seats, consultantCount, professorCount = 0 }) {
+function SeatBand({ seats, consultantCount, professorCount = 0, semVagaCount = 0 }) {
   const limited = seats != null && seats.maxConsultants != null;
-  if (!limited && professorCount === 0) return null;
+  if (!limited && professorCount === 0 && semVagaCount === 0) return null;
   const used = limited ? Math.min(consultantCount, seats.maxConsultants) : 0;
   const extra = limited ? Math.max(0, consultantCount - seats.maxConsultants) : 0;
   const dashes = limited ? Array.from({ length: seats.maxConsultants }, (_, i) => i < used) : [];
   const professorLine = professorCount > 0
     ? `${professorCount === 1 ? '1 professor com acesso' : `${professorCount} professores com acesso`}, fora das vagas de consultor.`
+    : null;
+  const semVagaLine = semVagaCount > 0
+    ? `${semVagaCount === 1 ? '1 pessoa' : `${semVagaCount} pessoas`} num perfil que não atende leads, fora das vagas de consultor.`
     : null;
 
   return (
@@ -71,6 +74,11 @@ function SeatBand({ seats, consultantCount, professorCount = 0 }) {
         {professorLine && (
           <div className={cn(limited ? 'text-[12px] text-muted-foreground mt-0.5' : 'text-[13px] font-semibold')}>
             {professorLine}
+          </div>
+        )}
+        {semVagaLine && (
+          <div className={cn(limited || professorLine ? 'text-[12px] text-muted-foreground mt-0.5' : 'text-[13px] font-semibold')}>
+            {semVagaLine}
           </div>
         )}
       </div>
@@ -129,9 +137,11 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
     ?? pessoas.find((p) => p.professor?.id === id || p.user?.id === id) ?? null;
   const pessoa = pessoaId ? acharPessoa(pessoaId) : null;
 
-  // Só consultor ocupa vaga de consultor do plano: o gestor tem a vaga dele e
-  // o professor não ocupa nenhuma (a mesma conta do api/_plans.js).
-  const consultantCount = users.filter(u => roleOf(u) === ROLES.CONSULTOR).length;
+  // Só quem atende leads ocupa vaga de consultor do plano: o gestor tem a vaga
+  // dele, e o professor e quem está num perfil que não atende não ocupam
+  // nenhuma (a mesma conta do api/_plans.js).
+  const consultantCount = users.filter(u => roleOf(u) === ROLES.CONSULTOR && atendeLeads(u)).length;
+  const semVagaCount = users.filter(u => roleOf(u) === ROLES.CONSULTOR && !atendeLeads(u)).length;
   const professorCount = users.filter(u => isProfessor(u)).length;
 
   // Abrir a ficha não remonta a tela (a chave continua `settings`): a rolagem
@@ -325,7 +335,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
         </SettingsBtn>
       </SettingsSectionHeader>
 
-      <SeatBand seats={seats} consultantCount={consultantCount} professorCount={professorCount} />
+      <SeatBand seats={seats} consultantCount={consultantCount} professorCount={professorCount} semVagaCount={semVagaCount} />
 
       {erro && <p role="alert" className="rounded-xl border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground">Não deu para ler as fichas da equipe.</p>}
 

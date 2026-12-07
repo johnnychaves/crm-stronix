@@ -35,7 +35,11 @@ vi.mock('../_firebaseAdmin.js', () => {
     const chave = caminho.join('/');
     const filhos = () => [...banco.docs.entries()]
       .filter(([k]) => k.startsWith(`${chave}/`) && !k.slice(chave.length + 1).includes('/'))
-      .filter(([, d]) => filtros.every(({ campo, op, valor }) => (op === 'array-contains' ? Array.isArray(d[campo]) && d[campo].includes(valor) : d[campo] === valor)))
+      // O campo aceita caminho com ponto (acesso.atende), como no Firestore.
+      .filter(([, d]) => filtros.every(({ campo, op, valor }) => {
+        const v = campo.split('.').reduce((o, k) => o?.[k], d);
+        return op === 'array-contains' ? Array.isArray(v) && v.includes(valor) : v === valor;
+      }))
       .map(([k, d]) => {
         const id = k.slice(chave.length + 1);
         return { id, exists: true, data: () => ({ ...d }), ref: ref([...caminho, id]) };
@@ -383,6 +387,61 @@ describe('perfil-atribuir', () => {
     expect(res.statusCode).toBe(409);
     expect(res.body.error).toMatch(/antes de pôr a pessoa num perfil que não atende leads/);
     expect(cadastro('uid-ana').acesso).toBeUndefined();
+  });
+
+  describe('vagas pelo Atende leads (perfis livres, PR 3)', () => {
+    const PLANO_COM_EXTRA = { slug: 'starter', name: 'Starter', maxManagers: 1, maxConsultants: 2, extraUserPrice: 30, maxExtraUsers: 5 };
+    const RECEPCAO = { name: 'Rita', email: 'rita@academia.com', authUid: 'uid-rita', role: 'consultant', acesso: { perfilId: 'monitor', permissoes: [], alcance: {}, atende: false, coach: 'off', versao: 1 } };
+    beforeEach(() => {
+      semear({ plano: PLANO_COM_EXTRA, equipe: { 'uid-rita': RECEPCAO } });
+      banco.docs.set(`${PERFIS}/estag`, { nome: 'Estagiário', atende: true, coach: 'off', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, fabrica: false, versao: 3 });
+      banco.docs.set(`${PERFIS}/monitor`, { nome: 'Monitor', atende: false, coach: 'off', permissoes: ['tela.clientes'], alcance: {}, fabrica: false, versao: 1 });
+    });
+
+    it('passar a atender leads com as vagas cheias pede a confirmação do extra', async () => {
+      const res = await atribuir({ userDocId: 'uid-rita', perfilId: 'estag' });
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({ requiresExtraConfirmation: true, extraUserPrice: 30 });
+      expect(cadastro('uid-rita').acesso.perfilId).toBe('monitor');
+      expect(cobranca.sincronizar).not.toHaveBeenCalled();
+    });
+
+    it('confirmado o extra, grava a cópia e sincroniza a assinatura', async () => {
+      const res = await atribuir({ userDocId: 'uid-rita', perfilId: 'estag', allowExtra: true });
+      expect(res.statusCode).toBe(200);
+      expect(res.body.isExtra).toBe(true);
+      expect(cadastro('uid-rita').acesso).toMatchObject({ perfilId: 'estag', atende: true });
+      expect(cobranca.sincronizar).toHaveBeenCalledTimes(1);
+    });
+
+    it('deixar de atender com extras em uso libera a vaga paga e sincroniza', async () => {
+      semear({ plano: PLANO_COM_EXTRA, equipe: { 'uid-rita': RECEPCAO, 'uid-caio': { name: 'Caio', authUid: 'uid-caio', role: 'consultant' } } });
+      banco.docs.set(`${PERFIS}/monitor`, { nome: 'Monitor', atende: false, coach: 'off', permissoes: [], alcance: {}, fabrica: false, versao: 1 });
+      const res = await atribuir({ userDocId: 'uid-caio', perfilId: 'monitor', daAula: false });
+      expect(res.statusCode).toBe(200);
+      expect(cadastro('uid-caio').acesso.atende).toBe(false);
+      expect(cobranca.sincronizar).toHaveBeenCalledTimes(1);
+    });
+
+    it('trocar entre perfis que não atendem não mexe na vaga', async () => {
+      banco.docs.set(`${PERFIS}/recep2`, { nome: 'Recepção 2', atende: false, coach: 'off', permissoes: [], alcance: {}, fabrica: false, versao: 1 });
+      const res = await atribuir({ userDocId: 'uid-rita', perfilId: 'recep2', daAula: false });
+      expect(res.statusCode).toBe(200);
+      expect(cobranca.sincronizar).not.toHaveBeenCalled();
+    });
+
+    it('cadastrar com senha num perfil que não atende não ocupa vaga, mesmo com as vagas cheias', async () => {
+      const res = await chamar(adminUsers, { action: 'create', name: 'Nova', email: 'nova@academia.com', password: 'Senha#Forte1', perfilId: 'monitor' });
+      expect(res.statusCode).toBe(200);
+      expect(cadastro('uid-nova')).toMatchObject({ role: 'consultant', acesso: { perfilId: 'monitor', atende: false } });
+      expect(cobranca.sincronizar).not.toHaveBeenCalled();
+    });
+
+    it('cadastrar num perfil que atende, com as vagas cheias, pede a confirmação do extra', async () => {
+      const res = await chamar(adminUsers, { action: 'create', name: 'Nova', email: 'nova@academia.com', password: 'Senha#Forte1', perfilId: 'estag' });
+      expect(res.statusCode).toBe(409);
+      expect(res.body.requiresExtraConfirmation).toBe(true);
+    });
   });
 
   it('daAula que não é sim ou não é inválido', async () => {

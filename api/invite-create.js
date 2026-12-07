@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
-import { getSeatUsage, canAddSeat } from './_plans.js';
+import { getSeatUsage, canAddSeat, papelDaVaga } from './_plans.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { ACTIONS, PERFIS_FABRICA, ROLES } from '../src/lib/acesso.js';
 import { isDocId, professorIdProblem } from '../src/lib/teamRoles.js';
 import { FICHA_FORA, fichaDaAcademia, fichaRecusa, fichaRef, NAO_EXISTE } from './_equipe.js';
 import { withSentry } from './_sentry.js';
 import { EQUIPE_MSG, lerPerfil, podeNoServidor } from './_perfis.js';
-import { PERFIL_GESTOR, PERFIL_MESSAGES, perfilCombina } from '../src/lib/perfis.js';
+import { PERFIL_GESTOR, PERFIL_MESSAGES, perfilCombina, copiaDoPerfil } from '../src/lib/perfis.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 
 // Cria um convite para adicionar um usuário (gestor, consultor ou professor)
@@ -90,17 +90,21 @@ export default withSentry(async function handler(req, res) {
     // não ocupa vaga, mas precisa do módulo e do professor do cadastro,
     // conferidos com a academia que o getSeatUsage já leu.
     const seats = await getSeatUsage(auth.tenantId);
+    // Quem entra num perfil que não atende leads não ocupa vaga (PR 3). Sem
+    // perfil, vale o padrão do papel, e o do consultor atende.
+    let copiaDoEscolhido = null;
     if (comPerfil) {
       if (!hasModule(seats.modules, MODULES.FALTOSOS)) return res.status(403).json({ error: PERFIL_MESSAGES.moduloDesligado });
       const escolhido = await lerPerfil(auth.tenantId, perfilId);
       if (!escolhido) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
       if (!perfilCombina(escolhido, normalizedRole)) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
+      copiaDoEscolhido = copiaDoPerfil(escolhido);
     }
     if (asProfessor) {
       const refused = await professorLinkRefusal({ tenantId: auth.tenantId, modules: seats.modules, professorId });
       if (refused) return res.status(refused.status).json({ error: refused.error });
     }
-    const decision = canAddSeat(seats, normalizedRole, { allowExtra: allowExtra === true });
+    const decision = canAddSeat(seats, papelDaVaga(normalizedRole, copiaDoEscolhido), { allowExtra: allowExtra === true });
     if (!decision.ok) {
       if (decision.code === 'extra_confirm' && !quem.gestor) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
       if (decision.code === 'extra_confirm') {

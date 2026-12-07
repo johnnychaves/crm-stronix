@@ -15,7 +15,7 @@ import { perfilCombina } from '../../../lib/perfis.js';
 // "Dar acesso" da ficha: o passo de acesso da gaveta, para quem já está na
 // equipe. Com convite pendente é o "Gerar outro convite", já no convite. Sem ficha (o professor que só existe no catálogo), a ficha nasce
 // antes, com o id da pessoa, porque o servidor liga o login novo a ela.
-export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, professorEnabled, extra = null }) {
+export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, professorEnabled, extra: extraDaVaga = null }) {
   const toast = useToast();
   const convite = pessoa.ficha?.convite || null;
   const modos = modosDeAcesso(pessoa.funcao, professorEnabled).filter((m) => m !== 'sem');
@@ -36,6 +36,9 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
   // Sem ser gestor, só o perfil Consultor (perfis de acesso, PR 4c).
   const opcoes = (perfis || []).filter((p) => perfilCombina(p, role) && (isGestor(appUser) || p.id === 'consultor'));
   const [perfilId, setPerfilId] = useState(role === ROLES.PROFESSOR ? 'professor' : 'consultor');
+  // O perfil que não atende leads não ocupa vaga, então não há extra a pagar
+  // (perfis livres, PR 3).
+  const extra = comPerfil && opcoes.find((p) => p.id === perfilId)?.atende === false ? null : extraDaVaga;
   const pronto = EMAIL_RE.test(email.trim()) && modos.includes(modo) && (!comPerfil || opcoes.some((p) => p.id === perfilId));
 
   const enviar = async () => {

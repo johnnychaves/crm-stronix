@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { canAddSeat, getSeatUsage } from '../_plans.js';
+import { canAddSeat, getSeatUsage, papelDaVaga, NAO_OCUPA } from '../_plans.js';
 import { hasModule, MODULES } from '../../src/lib/modules.js';
 
 // Vagas do plano: só o consultor ocupa vaga de consultor, só o gestor ocupa
@@ -12,13 +12,15 @@ import { hasModule, MODULES } from '../../src/lib/modules.js';
 const banco = vi.hoisted(() => ({ tenants: {}, usuarios: [], planos: [], leituras: [] }));
 
 vi.mock('../_firebaseAdmin.js', () => {
-  const ref = (caminho, filtro = null) => ({
+  // Os filtros somam (where encadeado), e o campo aceita caminho com ponto.
+  const ler = (obj, campo) => campo.split('.').reduce((v, k) => v?.[k], obj);
+  const ref = (caminho, filtros = []) => ({
     collection: (nome) => ref([...caminho, nome]),
     doc: (id) => ref([...caminho, id]),
-    where: (campo, _op, valor) => ref(caminho, { campo, valor }),
+    where: (campo, _op, valor) => ref(caminho, [...filtros, { campo, valor }]),
     count: () => ({
       get: async () => ({
-        data: () => ({ count: banco.usuarios.filter((u) => !filtro || u[filtro.campo] === filtro.valor).length }),
+        data: () => ({ count: banco.usuarios.filter((u) => filtros.every((f) => ler(u, f.campo) === f.valor)).length }),
       }),
     }),
     get: async () => {
@@ -45,6 +47,36 @@ beforeEach(() => {
   banco.usuarios = [];
   banco.planos = [];
   banco.leituras = [];
+});
+
+describe('vagas por quem atende leads (perfis livres, PR 3)', () => {
+  const RECEPCAO = { role: 'consultant', acesso: { atende: false } };
+  const ATENDE = { role: 'consultant', acesso: { atende: true } };
+
+  it('consultor num perfil que não atende fica fora das vagas e dos extras', async () => {
+    banco.usuarios = [GESTOR, CONSULTOR, ATENDE, RECEPCAO, RECEPCAO, PROFESSOR];
+    expect(await getSeatUsage(T)).toMatchObject({ managers: 1, consultants: 2, professors: 1, semVaga: 2, currentUsers: 6 });
+  });
+
+  it('a cópia sem o campo atende, como no atendeLeads', async () => {
+    banco.usuarios = [GESTOR, { role: 'consultant', acesso: { permissoes: [] } }];
+    expect(await getSeatUsage(T)).toMatchObject({ consultants: 1, semVaga: 0 });
+  });
+
+  it('papelDaVaga: só o consultor com cópia que não atende sai da vaga', () => {
+    expect(papelDaVaga('consultant', { atende: false })).toBe(NAO_OCUPA);
+    expect(papelDaVaga('consultant', { atende: true })).toBe('consultant');
+    expect(papelDaVaga('consultant', undefined)).toBe('consultant');
+    expect(papelDaVaga('consultant', {})).toBe('consultant');
+    expect(papelDaVaga('admin', { atende: false })).toBe('admin');
+    expect(papelDaVaga('professor', { atende: false })).toBe('professor');
+  });
+
+  it('quem não ocupa vaga sempre cabe, mesmo com as vagas cheias', () => {
+    const cheio = { plan: 'starter', managers: 1, consultants: 2, maxManagers: 1, maxConsultants: 2, extraUserPrice: null, maxExtraUsers: null };
+    expect(canAddSeat(cheio, NAO_OCUPA)).toEqual({ ok: true });
+    expect(canAddSeat(cheio, 'consultant').ok).toBe(false);
+  });
 });
 
 describe('getSeatUsage: vagas por papel', () => {

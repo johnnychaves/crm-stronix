@@ -1,5 +1,5 @@
 import { adminAuth, adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
-import { getSeatUsage, canAddSeat } from './_plans.js';
+import { getSeatUsage, canAddSeat, papelDaVaga } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import {
   dataCollection,
@@ -256,7 +256,8 @@ async function handleCreate(req, res) {
       const refused = await professorLinkRefusal({ tenantId: auth.tenantId, modules: seats.modules, professorId });
       if (refused) return res.status(refused.status).json({ error: refused.error });
     }
-    const decision = canAddSeat(seats, newRole, { allowExtra: allowExtra === true });
+    // Quem entra num perfil que não atende leads não ocupa vaga (PR 3).
+    const decision = canAddSeat(seats, papelDaVaga(newRole, acesso), { allowExtra: allowExtra === true });
     if (!decision.ok) {
       if (decision.code === 'extra_confirm' && !quem.gestor) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
       if (decision.code === 'extra_confirm') {
@@ -488,6 +489,10 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
   }
 
   const seats = await getSeatUsage(auth.tenantId);
+  // A cópia do perfil vai junto com o papel: o can lê a cópia, e uma cópia de
+  // consultor num professor daria a ele as permissões de consultor. Vem antes
+  // da vaga, porque quem não atende leads não ocupa uma.
+  const acessoNovo = acesso !== undefined ? acesso : await copiaPadraoDoPapel(auth.tenantId, change.role);
   let decision = { ok: true };
   if (change.role === ROLES.PROFESSOR) {
     const refused = await professorLinkRefusal({
@@ -513,7 +518,7 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
       }
     }
   } else {
-    decision = canAddSeat(seats, ROLES.CONSULTOR, { allowExtra: allowExtra === true });
+    decision = canAddSeat(seats, papelDaVaga(ROLES.CONSULTOR, acessoNovo), { allowExtra: allowExtra === true });
     if (!decision.ok) {
       if (decision.code === 'extra_confirm') {
         return { status: 409, body: {
@@ -544,17 +549,15 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
     ? await leaveRoutineModels(auth.tenantId, snap.id, auth.uid)
     : 0;
 
-  // A cópia do perfil vai junto com o papel: o can lê a cópia, e uma cópia de
-  // consultor num professor daria a ele as permissões de consultor.
-  const acessoNovo = acesso !== undefined ? acesso : await copiaPadraoDoPapel(auth.tenantId, change.role);
   // O professor não prospecta: a meta de prospecção sai junto.
   await ref.update(change.role === ROLES.PROFESSOR
     ? { role: ROLES.PROFESSOR, professorId: change.professorId, dailyVolumeTarget: admin.firestore.FieldValue.delete(), acesso: acessoNovo }
     : { role: ROLES.CONSULTOR, professorId: admin.firestore.FieldValue.delete(), acesso: acessoNovo });
 
-  // Professor que vira consultor extra sobe o preço; consultor que vira
-  // professor, com extras em uso, libera uma vaga paga.
-  const freedExtra = from === ROLES.CONSULTOR && seats.extraConsultants > 0;
+  // Professor que vira consultor extra sobe o preço; quem ocupava vaga de
+  // consultor (atendia leads) e vira professor, com extras em uso, libera
+  // uma vaga paga.
+  const freedExtra = from === ROLES.CONSULTOR && atendeLeads(member) && seats.extraConsultants > 0;
   if (decision.isExtra || freedExtra) await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
 
   if (verdict === TARGET_OK && (from !== change.role || mudaParaAPessoa(member, acessoNovo))) {
@@ -772,10 +775,10 @@ async function excluirAcesso({ tenantId, actorUid, docRef, data }) {
   const leftRoutines = await leaveRoutineModels(tenantId, docRef.id, actorUid);
 
   // Excluir consultor com extras faturáveis em uso muda o preço → sync depois.
-  // Só consultor ocupa vaga paga: excluir gestor ou professor não muda o
-  // preço, então não há o que sincronizar.
+  // Só consultor que atende leads ocupa vaga paga: excluir gestor, professor
+  // ou quem não atende não muda o preço, então não há o que sincronizar.
   let hadExtras = false;
-  if (deletedRole === ROLES.CONSULTOR) {
+  if (deletedRole === ROLES.CONSULTOR && atendeLeads(data)) {
     try { hadExtras = (await getSeatUsage(tenantId)).extraConsultants > 0; }
     catch (e) { console.error('seat check (delete)', e?.message || e); }
   }
@@ -1165,6 +1168,21 @@ async function handlePerfilAtribuir(req, res) {
     // move pelo consultantId) e as tarefas delegadas de volta ao dono de cada
     // lead, antes de a cópia nova valer.
     const deixaDeAtender = role === ROLES.CONSULTOR && role === from && copia.atende === false && atendeLeads(member);
+    // Quem passa a atender leads sem trocar de papel passa a ocupar vaga de
+    // consultor (PR 3), com a mesma confirmação do extra pago.
+    const passaAAtender = role === ROLES.CONSULTOR && role === from && copia.atende !== false && !atendeLeads(member);
+    let vaga = null;
+    if (deixaDeAtender || passaAAtender) vaga = await getSeatUsage(auth.tenantId);
+    let decisaoDaVaga = { ok: true };
+    if (passaAAtender) {
+      decisaoDaVaga = canAddSeat(vaga, ROLES.CONSULTOR, { allowExtra: allowExtra === true });
+      if (!decisaoDaVaga.ok) {
+        if (decisaoDaVaga.code === 'extra_confirm') {
+          return res.status(409).json({ error: decisaoDaVaga.error, requiresExtraConfirmation: true, extraUserPrice: decisaoDaVaga.extraUserPrice });
+        }
+        return res.status(403).json({ error: decisaoDaVaga.error });
+      }
+    }
     if (deixaDeAtender) {
       const owned = await dataCollection(auth.tenantId, LEADS_PATH).where('consultantId', '==', snap.id).limit(1).get();
       if (!owned.empty) return res.status(409).json({ error: PROFESSOR_LINK_MESSAGES.ownsLeadsSemAtender(member.name) });
@@ -1182,11 +1200,16 @@ async function handlePerfilAtribuir(req, res) {
 
     if (copiaIgual(member.acesso, copia)) return res.status(200).json({ ok: true, changed: false });
     await ref.update({ acesso: copia });
+    // Entrou como extra pago, ou saiu de uma vaga com extras em uso: o preço
+    // da assinatura muda.
+    if (decisaoDaVaga.isExtra || (deixaDeAtender && vaga?.extraConsultants > 0)) {
+      await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
+    }
     const encerradas = verdict === TARGET_OK && member.authUid && mudaParaAPessoa(member, copia)
       ? await encerrarSessoes(auth.tenantId, [member.authUid])
       : 0;
     console.info('perfil-atribuir', { academia: auth.tenantId, cadastro: snap.id, perfil: perfilId, por: auth.uid, sessoesEncerradas: encerradas });
-    return res.status(200).json({ ok: true, changed: true, role });
+    return res.status(200).json({ ok: true, changed: true, role, isExtra: decisaoDaVaga.isExtra === true });
   } catch (error) {
     console.error('perfil-atribuir', error);
     return res.status(500).json({ error: 'Erro interno ao trocar o perfil.' });

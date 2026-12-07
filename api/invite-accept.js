@@ -1,7 +1,7 @@
 import { adminAuth, adminDb, admin } from './_firebaseAdmin.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
 import { passwordPolicyError, passwordRejection } from './_auth.js';
-import { getSeatUsage, canAddSeat } from './_plans.js';
+import { getSeatUsage, canAddSeat, papelDaVaga } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { fichaDaAcademia, ligarFichaAoLogin, desfazerLogin, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO } from './_equipe.js';
@@ -133,7 +133,7 @@ export default withSentry(async function handler(req, res) {
     // convite). Consultor extra só passa se o admin aprovou o custo ao criar
     // o convite (extraApproved); senão, orienta a pedir um convite novo.
     const seats = await getSeatUsage(slug);
-    const decision = canAddSeat(seats, role, { allowExtra: invite.extraApproved === true });
+    const decision = canAddSeat(seats, papelDaVaga(role, acesso), { allowExtra: invite.extraApproved === true });
     if (!decision.ok) {
       const msg = decision.code === 'extra_confirm'
         ? 'As vagas do plano mudaram desde o convite. Peça um novo convite ao administrador.'

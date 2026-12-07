@@ -42,3 +42,14 @@ O `role` deixa de vir do perfil e passa a ser da pessoa (`papelNoPerfil`):
 ## Regras do Firestore
 
 Nenhuma mudança: o PR 1 já lê o `acesso.atende` e as permissões da cópia.
+
+## PR 3: vagas pelo Atende leads (no mesmo PR, a pedido do Johnny)
+
+Johnny seguiu a recomendação de juntar o PR 3 ao PR 2, para o modelo novo nunca ir ao ar com o consultor de um perfil que não atende pagando vaga.
+
+- `api/_plans.js`: `consultoresSemVaga(col)` (role consultor e `acesso.atende` false, só igualdades, sem índice composto); `getSeatUsage` devolve `semVaga` e tira esse número dos `consultants`. `papelDaVaga(role, acesso)` devolve `NAO_OCUPA` para o consultor cuja cópia não atende, e o `canAddSeat` deixa passar.
+- `api/super-overview.js`: a mesma conta no `consultantCount` (MRR do console).
+- `api/admin-users.js`: `create` e a troca de papel (`aplicarPapel`) pedem vaga pelo `papelDaVaga`; o `perfil-atribuir` sem troca de papel pede vaga a quem passa a atender (409 do extra, sincroniza quando é extra) e sincroniza quando alguém deixa de atender com extras em uso; o professor que era consultor sem vaga não libera vaga paga; excluir quem não atende não sincroniza.
+- `api/invite-create.js` e `api/invite-accept.js`: vaga pelo `papelDaVaga` com a cópia do perfil escolhido.
+- Tela: a faixa de vagas conta só quem atende e ganha a linha de quem não atende; o Cadastrar pessoa e o Dar acesso não avisam extra num perfil que não atende.
+- Testes: `plansSeats`, `superOverviewProfessores`, `perfisDeAcesso` (vagas no perfil-atribuir e no create) e `cadastrarPessoa.behavior`.

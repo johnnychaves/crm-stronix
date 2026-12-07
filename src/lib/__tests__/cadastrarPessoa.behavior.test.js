@@ -287,6 +287,25 @@ describe('Cadastrar pessoa', () => {
     expect(feito.acessos[0].allowExtra).toBe(true);
   });
 
+  it('com as vagas cheias, o perfil que não atende leads não é extra (perfis livres, PR 3)', async () => {
+    globalThis.__perfisSalvos = [{ id: 'coord', data: { nome: 'Coordenação', atende: false, coach: 'coordenacao', permissoes: [], alcance: {}, versao: 1 } }];
+    try {
+      await montar({ seats: { maxConsultants: 2, extraUserPrice: 79 }, consultantCount: 2 });
+      await clicar([...document.querySelectorAll('[aria-label="Perfil de acesso"] [role="radio"]')].find((r) => r.textContent.startsWith('Coordenação')));
+      await clicar(botao('Não'));
+      await escrever('nome', 'Bruna Lopes');
+      await escrever('email', 'bruna@x.com');
+      await clicar(botao('Continuar'));
+      await clicar(botao('PJ'));
+      await clicar(botao('Continuar'));
+      await clicar(botao('Mandar convite'));
+      expect(document.body.textContent).not.toContain('R$ 79');
+      expect(botao('Cadastrar como extra')).toBeUndefined();
+    } finally {
+      globalThis.__perfisSalvos = undefined;
+    }
+  });
+
   it('quem cuida da equipe sem ser gestor não vê o perfil Gestor (PR 4c)', async () => {
     await montar({ appUser: { id: 'c1', name: 'Carla', role: 'consultant', acesso: { perfilId: 'coord', permissoes: ['cfg.equipe'], alcance: {}, versao: 1 } } });
     expect(botao('Consultor')).toBeTruthy();

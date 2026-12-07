@@ -91,7 +91,11 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const aberto = editando && passos.includes(editando) ? editando : (passos.find((p) => p !== 'acesso' && !feito(p)) ?? 'acesso');
   const falta = faltaNoPasso(aberto, form, ctx);
   const vagasCheias = seats?.maxConsultants != null && consultantCount >= seats.maxConsultants;
-  const extra = form.funcao === 'consultor' && vagasCheias ? seats.extraUserPrice ?? null : null;
+  // Só ocupa vaga quem atende leads: o consultor num perfil que não atende
+  // (Coordenação, Recepção) entra sem vaga (perfis livres, PR 3).
+  const perfilEscolhido = (perfis || []).find((p) => p.id === form.perfilId);
+  const ocupaVaga = form.funcao === 'consultor' && !(professorEnabled && perfilEscolhido?.atende === false);
+  const extra = ocupaVaga && vagasCheias ? seats.extraUserPrice ?? null : null;
   const sujo = Boolean(form.funcao || form.nome.trim() || form.celular || form.email || form.modalidadeIds.length || form.vinculo || form.acesso);
 
   // O passo que abre leva o foco, senão ele cai no body quando o botão clicado
