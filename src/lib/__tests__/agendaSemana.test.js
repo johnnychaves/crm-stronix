@@ -145,6 +145,14 @@ describe('conciliarFixos', () => {
 });
 
 describe('aulasDaSemana', () => {
+  // A grade de aula experimental e a de visita (o "Para que é" da Grade) só dão
+  // os horários do Agendar: nunca viram aula da Agenda, da ficha nem do app.
+  it('ignora as grades de aula experimental e de visita', () => {
+    const grades = [grade(), grade({ id: 'g2', tipo: 'experimental', professorId: '' }), grade({ id: 'g3', tipo: 'visita', modalidadeId: '' })];
+    const aulas = aulasDaSemana({ grades, fixos: [], docs: [], segunda: SEGUNDA });
+    expect(aulas.map((a) => a.gradeId)).toEqual(['g1', 'g1']);
+  });
+
   it('a grade com um horário na terça e um na quinta dá as duas aulas nas datas certas', () => {
     const aulas = aulasDaSemana({ grades: [grade()], fixos: [], docs: [], segunda: SEGUNDA });
     expect(aulas.map((a) => a.chave)).toEqual(['g1_2026-12-08_1800', 'g1_2026-12-10_0730']);

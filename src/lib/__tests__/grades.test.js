@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PRAZOS_PADRAO, NOME_MAX, rascunhoDaGrade, gerarHorarios, ordenarHorarios, problemaDaGrade,
+  PRAZOS_PADRAO, NOME_MAX, TIPOS_DE_GRADE, tipoDaGrade, ehGradeDeAula, rascunhoDaGrade, gerarHorarios, ordenarHorarios, problemaDaGrade,
   gradeDoRascunho, resumoDaGrade, gradesPorModalidade, problemaDeVagasComFixos,
   problemaDeHorarioTirado, problemaDeExcluirComFixos,
 } from '../agenda/grades.js';
@@ -101,7 +101,6 @@ describe('problemaDaGrade', () => {
       [valido({ horarios: [h({ inicio: '24:00' })] }), 'horarios', 'Confira o dia e a hora do horário.'],
       [valido({ horarios: [h({ duracaoMin: '5' })] }), 'horarios', 'A duração vai de 10 a 240 minutos.'],
       [valido({ horarios: [h({ vagas: '0' })] }), 'horarios', 'As vagas vão de 1 a 50.'],
-      [valido({ horarios: [h({ vagasExperimental: '5' })] }), 'horarios', 'As vagas de aula experimental não passam das vagas do horário.'],
       [valido({ prazos: { ...valido().prazos, checkinAbreDias: '61' } }), 'prazos', 'Confira os prazos da grade.'],
       [valido({ prazos: { ...valido().prazos, filaFechaMin: '1441' } }), 'prazos', 'Confira os prazos da grade.'],
       [valido({ prazos: { ...valido().prazos, cancelaAteMin: '' } }), 'prazos', 'Confira os prazos da grade.'],
@@ -166,7 +165,7 @@ describe('gradeDoRascunho', () => {
       name: ' Pilates ', unitId: '', order: 3,
       horarios: [h({ id: 'h_z', diaSemana: 2, inicio: '07:00', vagasExperimental: '' }), h({ id: 'h_y' })],
     }), { professores });
-    expect(Object.keys(g)).toEqual(['name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios']);
+    expect(Object.keys(g)).toEqual(['tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios']);
     expect(g).toMatchObject({ name: 'Pilates', unitId: null, professorName: 'Leo', ativo: true, order: 3 });
     expect(g.prazos).toEqual(PRAZOS_PADRAO);
     expect(g.horarios).toEqual([
@@ -284,5 +283,82 @@ describe('fixos travam tirar horário e excluir a grade', () => {
   it('excluir a grade sem fixo vigente passa', () => {
     expect(problemaDeExcluirComFixos({ grade: antes, fixos: fixos.slice(1) })).toBeNull();
     expect(problemaDeExcluirComFixos({ grade: antes, fixos: [] })).toBeNull();
+  });
+});
+
+// Os horários da aula experimental e da visita moram na Grade (Johnny, 10/12/2026:
+// "Deixa tudo dentro da grade de horários"), numa grade própria, sem professor.
+describe('grade de aula experimental e de visita', () => {
+  const units = [{ id: 'u1', name: 'Centro' }, { id: 'u2', name: 'Zona Sul' }];
+  const exp = (o = {}) => valido({ tipo: TIPOS_DE_GRADE.EXPERIMENTAL, professorId: '', name: 'Experimental pilates', horarios: [h({ vagas: '2' })], ...o });
+  const vis = (o = {}) => valido({ tipo: TIPOS_DE_GRADE.VISITA, modalidadeId: '', professorId: '', unitId: 'u1', name: 'Visitas', horarios: [h({ vagas: '2' })], ...o });
+  const c = { ...ctx, units };
+
+  it('a grade sem tipo é de aulas; tipo desconhecido também', () => {
+    expect(tipoDaGrade({})).toBe('aula');
+    expect(tipoDaGrade({ tipo: 'outro' })).toBe('aula');
+    expect(ehGradeDeAula({ tipo: 'experimental' })).toBe(false);
+    expect(rascunhoDaGrade({ tipo: 'visita', horarios: [] }).tipo).toBe('visita');
+    expect(rascunhoDaGrade(null).tipo).toBe('aula');
+  });
+
+  it('experimental pede a modalidade e não pede professor (o erro do Johnny)', () => {
+    expect(problemaDaGrade(exp(), c)).toBeNull();
+    expect(problemaDaGrade(exp({ modalidadeId: '' }), c)).toMatchObject({ field: 'modalidadeId' });
+    expect(problemaDaGrade(valido({ professorId: '' }), c)).toMatchObject({ field: 'professorId' });
+  });
+
+  it('visita pede a unidade, não a modalidade', () => {
+    expect(problemaDaGrade(vis(), c)).toBeNull();
+    expect(problemaDaGrade(vis({ unitId: '' }), c)).toEqual({ field: 'unitId', message: 'Escolha a unidade.' });
+    expect(problemaDaGrade(vis({ unitId: 'sumiu' }), c)).toMatchObject({ field: 'unitId' });
+  });
+
+  it('as vagas vão até 20, o limite da vaga gravada, e não há prazos a conferir', () => {
+    expect(problemaDaGrade(exp({ horarios: [h({ vagas: '21' })] }), c)).toMatchObject({ message: 'As vagas vão de 1 a 20.' });
+    expect(problemaDaGrade(exp({ prazos: { checkinAbreDias: 'lixo' } }), c)).toBeNull();
+  });
+
+  it('o horário termina no mesmo dia', () => {
+    expect(problemaDaGrade(exp({ horarios: [h({ inicio: '23:30', duracaoMin: '60' })] }), c))
+      .toMatchObject({ message: 'O horário precisa terminar no mesmo dia.' });
+  });
+
+  it('dois horários da mesma modalidade não se cruzam, na grade ou com outra grade ativa', () => {
+    const dentro = exp({ horarios: [h({ id: 'a', inicio: '14:00', duracaoMin: '60' }), h({ id: 'b', inicio: '14:30', duracaoMin: '60' })] });
+    expect(problemaDaGrade(dentro, c)).toMatchObject({ horarioId: 'b', message: 'Os horários de segunda às 14:00 e às 14:30 se cruzam.' });
+    const outra = { id: 'g2', tipo: 'experimental', name: 'Outra', modalidadeId: 'm1', ativo: true, horarios: [{ id: 'x', diaSemana: 1, inicio: '18:30', duracaoMin: 60 }] };
+    expect(problemaDaGrade(exp(), { ...c, grades: [outra] })).toMatchObject({ horarioId: 'h_a', message: 'O horário de segunda às 18:00 cruza com o das 18:30 da grade Outra.' });
+    // Outra modalidade, outra grade inativa ou uma grade de aulas não contam.
+    expect(problemaDaGrade(exp(), { ...c, grades: [{ ...outra, modalidadeId: 'm2' }] })).toBeNull();
+    expect(problemaDaGrade(exp(), { ...c, grades: [{ ...outra, ativo: false }] })).toBeNull();
+    expect(problemaDaGrade(exp(), { ...c, grades: [{ ...outra, tipo: undefined }] })).toBeNull();
+    // A visita cruza só na mesma unidade.
+    const visOutra = { ...outra, tipo: 'visita', modalidadeId: '', unitId: 'u1' };
+    expect(problemaDaGrade(vis(), { ...c, grades: [visOutra] })).toMatchObject({ horarioId: 'h_a' });
+    expect(problemaDaGrade(vis({ unitId: 'u2' }), { ...c, grades: [visOutra] })).toBeNull();
+  });
+
+  it('o que se grava: sem professor, sem vaga experimental e com os prazos padrão', () => {
+    const g = gradeDoRascunho(exp({ professorId: 'p1', prazos: { checkinAbreDias: '9' } }), { professores });
+    expect(g).toMatchObject({ tipo: 'experimental', modalidadeId: 'm1', professorId: '', professorName: '', prazos: PRAZOS_PADRAO });
+    expect(g.horarios[0].vagasExperimental).toBe(0);
+    expect(gradeDoRascunho(vis({ modalidadeId: 'm1' }), { professores })).toMatchObject({ tipo: 'visita', modalidadeId: '', unitId: 'u1' });
+  });
+
+  it('a vaga experimental gravada numa turma não passa das vagas do horário', () => {
+    const g = gradeDoRascunho(valido({ horarios: [h({ vagas: '3', vagasExperimental: '5' })] }), { professores });
+    expect(g.horarios[0].vagasExperimental).toBe(3);
+  });
+
+  it('a lista põe as grades de visita num grupo próprio, no fim', () => {
+    const r = gradesPorModalidade([
+      { id: 'v', tipo: 'visita', name: 'Visitas', modalidadeId: '', unitId: 'u1' },
+      { id: 'e', tipo: 'experimental', name: 'Exp', modalidadeId: 'm1' },
+      { id: 'a', name: 'Pilates', modalidadeId: 'm1' },
+    ], modalities);
+    expect(r.map((x) => [x.modalidadeId, x.visita ?? false, x.grades.map((g) => g.id)])).toEqual([
+      ['m1', false, ['e', 'a']], [null, true, ['v']],
+    ]);
   });
 });

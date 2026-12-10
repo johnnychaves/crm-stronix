@@ -19,7 +19,7 @@ const units = [{ id: 'u1', name: 'Centro' }];
 // Sexta às 21:30 de Brasília: já é sábado em UTC.
 const NOITE = { id: 'he_noite', diaSemana: 5, inicio: '21:30', duracaoMin: 60, vagas: 2, modalidadeIds: ['m1'] };
 const MANHA = { id: 'he_manha', diaSemana: 5, inicio: '07:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] };
-const config = { horariosExperimental: [NOITE, MANHA], horariosVisita: [] };
+const listas = { horariosExperimental: [NOITE, MANHA], horariosVisita: [] };
 // Sexta, 02/10/2026, às 10:00 de Brasília.
 const AGORA = new Date('2026-10-02T13:00:00.000Z');
 const SEXTA_NOITE = new Date('2026-10-03T00:30:00.000Z');
@@ -29,7 +29,7 @@ const aula = (id, at, extra = {}) => ({ id, type: 'aula', modality: 'Pilates', s
 describe('horariosDaPonte', () => {
   it('conta o dia de Brasília: a aula das 21:30 de sexta fica na sexta, e a das 7:00 que passou sai', () => {
     const { aula: porModalidade, visita } = horariosDaPonte({
-      config, modalities, units, registros: [aula('r1', SEXTA_NOITE)], now: AGORA
+      listas, modalities, units, registros: [aula('r1', SEXTA_NOITE)], now: AGORA
     });
     expect(visita).toEqual([]);
     expect(porModalidade).toHaveLength(1);
@@ -47,14 +47,14 @@ describe('horariosDaPonte', () => {
     const registros = [
       aula('r1', SEXTA_NOITE), aula('r2', SEXTA_NOITE), aula('r3', SEXTA_NOITE, { status: 'cancelled' })
     ];
-    const [{ days }] = horariosDaPonte({ config, modalities, units, registros, now: AGORA }).aula;
+    const [{ days }] = horariosDaPonte({ listas, modalities, units, registros, now: AGORA }).aula;
     expect(days[0].times[0]).toMatchObject({ time: '21:30', livres: 0 });
   });
 
   it('sem horário cadastrado, as listas vêm vazias', () => {
     expect(temHorarios({})).toBe(false);
-    expect(temHorarios(config)).toBe(true);
-    expect(horariosDaPonte({ config: {}, modalities, units, now: AGORA })).toEqual({ aula: [], visita: [] });
+    expect(temHorarios(listas)).toBe(true);
+    expect(horariosDaPonte({ listas: {}, modalities, units, now: AGORA })).toEqual({ aula: [], visita: [] });
   });
 });
 
@@ -62,7 +62,7 @@ describe('horarioDoPedido', () => {
   const pedido = (extra) => ({ type: 'aula_experimental', modality: 'Pilates', unit: null, ...extra });
 
   it('acha o horário pelo dia e pela hora de Brasília', () => {
-    const r = horarioDoPedido({ config, schedule: pedido(), at: SEXTA_NOITE, modalities, units });
+    const r = horarioDoPedido({ listas, schedule: pedido(), at: SEXTA_NOITE, modalities, units });
     expect(r.horario.id).toBe('he_noite');
     expect(r.dia).toBe(diaDeBrasilia(SEXTA_NOITE));
     expect(idsDasVagas(r)).toEqual(['he_noite_2026-10-02_1', 'he_noite_2026-10-02_2']);
@@ -70,7 +70,7 @@ describe('horarioDoPedido', () => {
   });
 
   it('fora da lista é recusado no campo do horário', () => {
-    const r = horarioDoPedido({ config, schedule: pedido(), at: new Date('2026-10-02T23:00:00.000Z'), modalities, units });
+    const r = horarioDoPedido({ listas, schedule: pedido(), at: new Date('2026-10-02T23:00:00.000Z'), modalities, units });
     expect(r.refusal).toEqual({
       status: 422,
       body: { error: 'fora_dos_horarios', field: 'time', message: expect.stringContaining('não está na lista') }
@@ -78,14 +78,14 @@ describe('horarioDoPedido', () => {
   });
 
   it('modalidade sem horário segue livre', () => {
-    expect(horarioDoPedido({ config, schedule: pedido({ modality: 'Funcional' }), at: SEXTA_NOITE, modalities, units }))
+    expect(horarioDoPedido({ listas, schedule: pedido({ modality: 'Funcional' }), at: SEXTA_NOITE, modalities, units }))
       .toEqual({ horario: null });
   });
 });
 
 describe('vagaDoPedido', () => {
   const slot = horarioDoPedido({
-    config, schedule: { type: 'aula_experimental', modality: 'Pilates' }, at: SEXTA_NOITE, modalities, units
+    listas, schedule: { type: 'aula_experimental', modality: 'Pilates' }, at: SEXTA_NOITE, modalities, units
   });
   const base = { tenantId: 't1', horario: slot.horario, tipo: slot.tipo, dia: slot.dia, at: SEXTA_NOITE, porUid: 'auth-ana', em: 'agora' };
 

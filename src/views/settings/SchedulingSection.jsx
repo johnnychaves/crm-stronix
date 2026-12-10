@@ -14,8 +14,6 @@ import {
   DashedTile, DialogField, EmptyState, FIELD_INPUT, FormDialog,
   RowAction, SettingsAddBtn
 } from './settingsBits.jsx';
-import { HorariosExpPanel } from './HorariosExpPanel.jsx';
-import { TIPOS_DE_HORARIO } from '../../lib/agenda/horariosExp.js';
 
 // Agendamento — o que o consultor escolhe ao marcar uma visita ou aula
 // experimental: modalidade, unidade e o pacote de aulas combinado com o aluno.
@@ -370,9 +368,13 @@ function SchedulingSection({
         </SettingsPanel>
       </div>
 
-      {/* Com o Stronix 2.0, os horários de aula experimental e de visita. */}
-      {freepassOn && <HorariosExpPanel db={db} tipo={TIPOS_DE_HORARIO.AULA} />}
-      {freepassOn && <HorariosExpPanel db={db} tipo={TIPOS_DE_HORARIO.VISITA} />}
+      {/* Com o Stronix 2.0, os horários de aula experimental e de visita moram na
+          Grade de horários (Johnny, 10/12/2026), numa grade de cada tipo. */}
+      {freepassOn && (
+        <p className="rounded-xl bg-muted px-4 py-3 text-[13px] text-muted-foreground">
+          Os horários da aula experimental e da visita ficam na Grade de horários: crie uma grade e escolha para que ela é.
+        </p>
+      )}
 
       {!freepassOn && <SettingsPanel
         icon={<BookOpen size={16} />}

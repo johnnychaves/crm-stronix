@@ -99,7 +99,7 @@ vi.mock('../_firebaseAdmin.js', async () => {
   };
   const CATALOGOS = [
     'stronix_sources', 'stronix_dores', 'stronix_modalities', 'stronix_funnels', 'stronix_statuses',
-    'stronix_units', 'stronix_professores'
+    'stronix_units', 'stronix_professores', 'stronix_grades'
   ];
   const listaDe = (caminho, criar = false) => {
     const [raiz, academia, , , nome] = caminho;
@@ -3949,8 +3949,22 @@ describe('POST /api/zap com action conversation-signal', () => {
 // ---------------------------------------------------------------------------
 
 // Pilates às sextas, 19:00, com uma vaga; visita no Centro às quintas, 18:00, com duas.
-const HORARIO_PILATES = { id: 'he_pil19', diaSemana: 5, inicio: '19:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m2'] };
-const HORARIO_VISITA = { id: 'hv_cen18', diaSemana: 4, inicio: '18:00', duracaoMin: 60, vagas: 2, unidadeId: 'un1' };
+// Moram na Grade de horários, numa grade de aula experimental e numa de visita.
+const HORARIO_PILATES = { id: 'he_pil19', diaSemana: 5, inicio: '19:00', duracaoMin: 60, vagas: 1, vagasExperimental: 0 };
+const HORARIO_VISITA = { id: 'hv_cen18', diaSemana: 4, inicio: '18:00', duracaoMin: 60, vagas: 2, vagasExperimental: 0 };
+const GRADE_EXP = {
+  id: 'g-exp', tipo: 'experimental', name: 'Experimental de pilates', modalidadeId: 'm2', unitId: null,
+  professorId: '', professorName: '', ativo: true, horarios: [HORARIO_PILATES]
+};
+const GRADE_VISITA = {
+  id: 'g-vis', tipo: 'visita', name: 'Visitas do Centro', modalidadeId: '', unitId: 'un1',
+  professorId: '', professorName: '', ativo: true, horarios: [HORARIO_VISITA]
+};
+// Uma grade de aulas no mesmo horário não vira horário de experimental.
+const GRADE_DE_AULA = {
+  id: 'g-aula', name: 'Pilates noite', modalidadeId: 'm2', unitId: null, professorId: 'p1', professorName: 'Leo',
+  ativo: true, horarios: [{ id: 'h_aula', diaSemana: 3, inicio: '19:00', duracaoMin: 60, vagas: 8, vagasExperimental: 2 }]
+};
 const vagasDaAcademia = () => banco.vagas[TENANT] ?? [];
 // Outro lead já marcado na sexta às 19:00, no pilates.
 const aulaDoOutro = (extra = {}) => registro('a-outro', {
@@ -3964,7 +3978,7 @@ describe('POST /api/zap: horários de aula experimental e de visita', () => {
     zerarBanco();
     academiaComEquipe();
     banco.tenants[TENANT].modules = ['faltosos'];
-    banco.config[TENANT] = { horariosExperimental: [HORARIO_PILATES], horariosVisita: [HORARIO_VISITA] };
+    banco.catalogos[TENANT].stronix_grades = [GRADE_EXP, GRADE_VISITA, GRADE_DE_AULA];
     banco.leads[TENANT] = [marianaLead()];
   });
 

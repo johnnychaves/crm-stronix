@@ -17,6 +17,7 @@ export async function salvarGrade({ db, id = null, payload, grades: gradesOuNull
     : maiorOrder(grades) + 1;
   await setDoc(ref, {
     tenantId: appId,
+    tipo: payload.tipo ?? 'aula',
     name: payload.name,
     modalidadeId: payload.modalidadeId,
     unitId: payload.unitId,

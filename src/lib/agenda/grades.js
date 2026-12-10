@@ -18,6 +18,19 @@ export const NOME_MAX = 80;
 export const ABRE_DIAS_MAX = 60;
 export const MINUTOS_MAX = 1440;
 
+// Para que é a grade (Johnny, 10/12/2026: os horários da aula experimental e da
+// visita moram na Grade de horários, sem professor). A grade sem `tipo` é de aulas.
+// Só a de aulas vira aula da Agenda, da Ocupação, da ficha e do app do aluno; as
+// outras dão os horários do Agendar (src/lib/agenda/horariosExp.js).
+export const TIPOS_DE_GRADE = Object.freeze({ AULA: 'aula', EXPERIMENTAL: 'experimental', VISITA: 'visita' });
+export const NOMES_DOS_TIPOS = Object.freeze({ aula: 'Aulas', experimental: 'Aula experimental', visita: 'Visita' });
+const TIPOS_VALIDOS = new Set(Object.values(TIPOS_DE_GRADE));
+export const tipoDaGrade = (g) => (TIPOS_VALIDOS.has(g?.tipo) ? g.tipo : TIPOS_DE_GRADE.AULA);
+export const ehGradeDeAula = (g) => tipoDaGrade(g) === TIPOS_DE_GRADE.AULA;
+// As vagas do horário de experimental e de visita vão até o n da regra de stronix_exp_vagas.
+export const VAGAS_MAX_DO_HORARIO_EXP = 20;
+export const vagasMaxDoTipo = (tipo) => (tipo === TIPOS_DE_GRADE.AULA ? VAGAS_MAX : VAGAS_MAX_DO_HORARIO_EXP);
+
 export const novoIdDeHorario = () => `h_${Math.random().toString(36).slice(2, 10)}`;
 
 const LIMITES_PRAZO = {
@@ -65,6 +78,7 @@ export function rascunhoDaGrade(grade) {
   })));
   return {
     id: g?.id ?? null,
+    tipo: tipoDaGrade(g),
     name: texto(g?.name),
     modalidadeId: texto(g?.modalidadeId),
     professorId: texto(g?.professorId),
@@ -109,16 +123,49 @@ function professorServe(d, professores) {
   return daModalidade && (mantido || p.ativo !== false);
 }
 
+const DIA_MINUSCULO = (diaSemana) => DIAS_DA_SEMANA.find((x) => x.id === Number(diaSemana))?.nome.toLowerCase() ?? 'um dia';
+const mesmoDono = (a, b) => (tipoDaGrade(a) === TIPOS_DE_GRADE.VISITA ? a.unitId === b.unitId : a.modalidadeId === b.modalidadeId);
+
+// Na experimental e na visita, dois horários da mesma modalidade (ou da mesma
+// unidade) não se cruzam no dia, nem dentro da grade nem com outra grade ativa
+// do mesmo tipo: o registro de um encaixe contaria nos dois. Devolve
+// { message, horarioId } ou null.
+function horarioQueCruza(d, grades) {
+  const tipo = tipoDaGrade(d);
+  const meus = lista(d.horarios).map((h) => ({ h, i: minutosDe(h.inicio), f: minutosDe(h.inicio) + Number(h.duracaoMin) }));
+  const outros = d.ativo === false ? [] : lista(grades)
+    .filter((g) => g.id !== d.id && g.ativo !== false && tipoDaGrade(g) === tipo && mesmoDono(d, g))
+    .flatMap((g) => lista(g.horarios).map((h) => ({ g, h, i: minutosDe(h.inicio), f: minutosDe(h.inicio) + Number(h.duracaoMin) })));
+  for (let a = 0; a < meus.length; a += 1) {
+    const x = meus[a];
+    for (let b = a + 1; b < meus.length; b += 1) {
+      const y = meus[b];
+      if (Number(x.h.diaSemana) === Number(y.h.diaSemana) && x.i < y.f && y.i < x.f) {
+        return { message: `Os horários de ${DIA_MINUSCULO(x.h.diaSemana)} às ${x.h.inicio} e às ${y.h.inicio} se cruzam.`, horarioId: y.h.id };
+      }
+    }
+    const o = outros.find((y) => Number(y.h.diaSemana) === Number(x.h.diaSemana) && x.i < y.f && y.i < x.f);
+    if (o) return { message: `O horário de ${DIA_MINUSCULO(x.h.diaSemana)} às ${x.h.inicio} cruza com o das ${o.h.inicio} da grade ${texto(o.g.name)}.`, horarioId: x.h.id };
+  }
+  return null;
+}
+
 // O primeiro problema, ou null: { field, message, horarioId? }.
-export function problemaDaGrade(d, { grades = [], modalities = [], professores = [] } = {}) {
+export function problemaDaGrade(d, { grades = [], modalities = [], professores = [], units = [] } = {}) {
   const erro = (field, message, horarioId) => (horarioId ? { field, message, horarioId } : { field, message });
+  const tipo = tipoDaGrade(d);
   const nome = norm(d?.name);
   if (!nome) return erro('name', 'Dê um nome à grade.');
   // A regra do Firestore recusa nome acima disso (permission-denied sem explicação).
   if (String(d.name).trim().length > NOME_MAX) return erro('name', `O nome vai até ${NOME_MAX} caracteres.`);
   if (lista(grades).some((g) => g.id !== d.id && norm(g.name) === nome)) return erro('name', 'Já existe uma grade com esse nome.');
-  if (!d.modalidadeId || !lista(modalities).some((m) => m.id === d.modalidadeId)) return erro('modalidadeId', 'Escolha a modalidade.');
-  if (!professorServe(d, professores)) return erro('professorId', 'Escolha um professor dessa modalidade.');
+  if (tipo === TIPOS_DE_GRADE.VISITA) {
+    if (!d.unitId || !lista(units).some((u) => u.id === d.unitId)) return erro('unitId', 'Escolha a unidade.');
+  } else if (!d.modalidadeId || !lista(modalities).some((m) => m.id === d.modalidadeId)) {
+    return erro('modalidadeId', 'Escolha a modalidade.');
+  }
+  if (tipo === TIPOS_DE_GRADE.AULA && !professorServe(d, professores)) return erro('professorId', 'Escolha um professor dessa modalidade.');
+  const vagasMax = vagasMaxDoTipo(tipo);
 
   const horarios = Array.isArray(d.horarios) ? d.horarios : [];
   if (!horarios.length) return erro('horarios', 'Adicione ao menos um horário.');
@@ -127,10 +174,12 @@ export function problemaDaGrade(d, { grades = [], modalities = [], professores =
     const id = h?.id;
     if (inteiroEntre(h?.diaSemana, 1, 7) == null || minutosDe(h?.inicio) == null) return erro('horarios', 'Confira o dia e a hora do horário.', id);
     if (inteiroEntre(h.duracaoMin, DURACAO_MIN, DURACAO_MAX) == null) return erro('horarios', `A duração vai de ${DURACAO_MIN} a ${DURACAO_MAX} minutos.`, id);
-    const vagas = inteiroEntre(h.vagas, 1, VAGAS_MAX);
-    if (vagas == null) return erro('horarios', `As vagas vão de 1 a ${VAGAS_MAX}.`, id);
-    if (!vazio(h.vagasExperimental) && inteiroEntre(h.vagasExperimental, 0, vagas) == null) {
-      return erro('horarios', 'As vagas de aula experimental não passam das vagas do horário.', id);
+    const vagas = inteiroEntre(h.vagas, 1, vagasMax);
+    if (vagas == null) return erro('horarios', `As vagas vão de 1 a ${vagasMax}.`, id);
+    if (tipo !== TIPOS_DE_GRADE.AULA) {
+      // O horário da experimental e da visita termina no mesmo dia (a vaga é do dia).
+      if (minutosDe(h.inicio) + Number(h.duracaoMin) > MINUTOS_MAX) return erro('horarios', 'O horário precisa terminar no mesmo dia.', id);
+      continue;
     }
   }
   const vistos = new Set();
@@ -138,6 +187,11 @@ export function problemaDaGrade(d, { grades = [], modalities = [], professores =
     const k = chave(h);
     if (vistos.has(k)) return erro('horarios', 'Há dois horários no mesmo dia e hora.', h.id);
     vistos.add(k);
+  }
+  if (tipo !== TIPOS_DE_GRADE.AULA) {
+    const cruzado = horarioQueCruza(d, grades);
+    if (cruzado) return erro('horarios', cruzado.message, cruzado.horarioId);
+    return null;
   }
   const prazosOk = Object.keys(LIMITES_PRAZO).every((k) => inteiroEntre(d.prazos?.[k], 0, LIMITES_PRAZO[k]) != null);
   return prazosOk ? null : erro('prazos', 'Confira os prazos da grade.');
@@ -203,15 +257,19 @@ export function problemaDeExcluirComFixos({ grade, fixos } = {}) {
 // O que vai para stronix_grades, sem tenantId e sem os campos de quem gravou.
 // Só chamar depois do problemaDaGrade.
 export function gradeDoRascunho(d, { professores = [] } = {}) {
-  const prof = lista(professores).find((p) => p.id === d.professorId);
+  const tipo = tipoDaGrade(d);
+  const deAula = tipo === TIPOS_DE_GRADE.AULA;
+  const prof = deAula ? lista(professores).find((p) => p.id === d.professorId) : null;
   const prazos = {};
-  Object.keys(LIMITES_PRAZO).forEach((k) => { prazos[k] = Number(d.prazos[k]); });
+  // A experimental e a visita não têm check-in nem fila: os prazos ficam os padrões.
+  Object.keys(LIMITES_PRAZO).forEach((k) => { prazos[k] = deAula ? Number(d.prazos[k]) : PRAZOS_PADRAO[k]; });
   return {
+    tipo,
     name: String(d.name).trim(),
-    modalidadeId: d.modalidadeId,
+    modalidadeId: tipo === TIPOS_DE_GRADE.VISITA ? '' : d.modalidadeId,
     unitId: d.unitId || null,
-    professorId: d.professorId,
-    professorName: prof?.nome ?? d.professorName ?? '',
+    professorId: deAula ? d.professorId : '',
+    professorName: deAula ? (prof?.nome ?? d.professorName ?? '') : '',
     ativo: !!d.ativo,
     order: d.order ?? null,
     prazos,
@@ -221,7 +279,9 @@ export function gradeDoRascunho(d, { professores = [] } = {}) {
       inicio: h.inicio,
       duracaoMin: Number(h.duracaoMin),
       vagas: Number(h.vagas),
-      vagasExperimental: vazio(h.vagasExperimental) ? 0 : Number(h.vagasExperimental),
+      // A vaga experimental da turma saiu da tela (a experimental tem a grade
+      // própria): a gravada fica, sem passar das vagas do horário.
+      vagasExperimental: deAula ? Math.min(inteiroEntre(h.vagasExperimental, 0, Infinity) ?? 0, Number(h.vagas)) : 0,
     })),
   };
 }
@@ -232,17 +292,24 @@ export function resumoDaGrade(grade) {
   return { horarios: hs.length, vagas: hs.reduce((s, h) => s + (inteiroEntre(h.vagas, 0, Infinity) ?? 0), 0) };
 }
 
-// [{ modalidadeId, grades }], na ordem de `modalities`; ativas antes das inativas, depois `order` e nome.
+// [{ modalidadeId, visita?, grades }], na ordem de `modalities`; ativas antes das inativas, depois `order` e nome.
 export function gradesPorModalidade(grades, modalities) {
   const ordem = (a, b) =>
     (a.ativo === false) - (b.ativo === false)
     || (typeof a.order === 'number' ? a.order : Infinity) - (typeof b.order === 'number' ? b.order : Infinity) || 0;
   const porNome = (a, b) => texto(a.name).localeCompare(texto(b.name), 'pt-BR');
-  const todas = lista(grades).slice().sort((a, b) => ordem(a, b) || porNome(a, b));
+  const ordenadas = lista(grades).slice().sort((a, b) => ordem(a, b) || porNome(a, b));
+  // As de visita não têm modalidade: vão num grupo próprio, no fim.
+  const visitas = ordenadas.filter((g) => tipoDaGrade(g) === TIPOS_DE_GRADE.VISITA);
+  const todas = ordenadas.filter((g) => tipoDaGrade(g) !== TIPOS_DE_GRADE.VISITA);
   const mods = lista(modalities);
   const grupos = mods
     .map((m) => ({ modalidadeId: m.id, grades: todas.filter((g) => g.modalidadeId === m.id) }))
     .filter((g) => g.grades.length);
   const orfas = todas.filter((g) => !mods.some((m) => m.id === g.modalidadeId));
-  return orfas.length ? [...grupos, { modalidadeId: null, grades: orfas }] : grupos;
+  return [
+    ...grupos,
+    ...(orfas.length ? [{ modalidadeId: null, grades: orfas }] : []),
+    ...(visitas.length ? [{ modalidadeId: null, visita: true, grades: visitas }] : []),
+  ];
 }

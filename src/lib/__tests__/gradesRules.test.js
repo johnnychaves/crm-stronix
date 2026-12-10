@@ -96,7 +96,18 @@ describe('regra de stronix_grades contra o que a grade grava', () => {
     for (const t of [
       'request.resource.data.tenantId == appId', 'request.resource.data.atualizadoEm == request.time',
       'request.resource.data.ativo is bool', 'request.resource.data.prazos is map', 'request.resource.data.horarios is list',
+      "request.resource.data.tipo in ['aula', 'experimental', 'visita']",
     ]) expect(gravar).toContain(t);
+  });
+
+  it('o tipo da regra é o da conta pura, e a grade sem tipo grava como de aulas', async () => {
+    const { TIPOS_DE_GRADE } = await import('../agenda/grades.js');
+    const naRegra = bloco.match(/request\.resource\.data\.tipo in \[([^\]]*)\]/)[1].split(',').map((x) => x.trim().replace(/'/g, ''));
+    expect(naRegra.sort()).toEqual(Object.values(TIPOS_DE_GRADE).sort());
+    await salvarGrade({ db: {}, payload, appUser });
+    expect(m.sets[0].data.tipo).toBe('aula');
+    await salvarGrade({ db: {}, payload: { ...payload, tipo: 'visita' }, appUser });
+    expect(m.sets[1].data.tipo).toBe('visita');
   });
 
   it('salvarGrade com a lista ainda carregando (null) grava order 1', async () => {
@@ -115,7 +126,7 @@ describe('regra de stronix_grades contra o que a grade grava', () => {
     await salvarGrade({ db: {}, payload: gradeDoRascunho(r, { professores }), appUser });
     const { data } = m.sets[0];
     expect(Object.keys(data).sort()).toEqual(lista('hasOnly'));
-    expect(Object.keys(data)).toHaveLength(12);
+    expect(Object.keys(data)).toHaveLength(13);
     expect(Object.values(data).every((v) => v !== undefined)).toBe(true);
     for (const h of data.horarios) expect(Object.values(h).every((v) => v !== undefined)).toBe(true);
   });

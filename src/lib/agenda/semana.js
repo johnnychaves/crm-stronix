@@ -5,7 +5,7 @@
 // Só importa conta pura: nada de Firestore nem de tela.
 import { instanteDeBrasilia, diaDaSemanaDoDia } from '../../../api/_horarioDeBrasilia.js';
 import { ddmm, numeroDoDia, somarDias, diaValido } from '../faltosos/dias.js';
-import { DIAS_DA_SEMANA } from './grades.js';
+import { DIAS_DA_SEMANA, ehGradeDeAula } from './grades.js';
 import { duracaoDoHorario } from './quadro.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -143,7 +143,8 @@ export function aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe = nu
   const aulas = [];
 
   for (const g of lista(grades)) {
-    if (!g || g.ativo === false) continue;
+    // A grade de aula experimental e a de visita dão só os horários do Agendar.
+    if (!g || g.ativo === false || !ehGradeDeAula(g)) continue;
     for (const h of lista(g.horarios)) {
       for (const { dia, diaSemana } of dias) {
         if (Number(h.diaSemana) !== diaSemana) continue;

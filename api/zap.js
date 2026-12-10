@@ -58,7 +58,7 @@ import {
   isContactType, contactOwnerFor, contactDetailOf, hasSameContact, buildContactWrites
 } from './_zapSchedule.js';
 import {
-  horariosDaPonte, temHorarios, janelaDosHorarios, horarioDoPedido, horarioCheio, idsDasVagas, janelaDoDia, vagaDoPedido
+  horariosDaPonte, temHorarios, listasDasGrades, janelaDosHorarios, horarioDoPedido, horarioCheio, idsDasVagas, janelaDoDia, vagaDoPedido
 } from './_zapHorarios.js';
 import { lerPedido, resumoDaAcademia } from './_zapDailySummary.js';
 import { contactOf } from '../src/lib/guardian.js';
@@ -79,6 +79,7 @@ const UNITS_PATH = 'stronix_units';
 const MODALITIES_PATH = 'stronix_modalities';
 const PROFESSORS_PATH = 'stronix_professores';
 const AULAS_PATH = 'stronix_aulas';
+const GRADES_PATH = 'stronix_grades';
 // O freepass (entrega 2 do Visitante), só com o módulo Stronix 2.0.
 const FREEPASS_PATH = 'stronix_freepass';
 const EXP_VAGAS_PATH = 'stronix_exp_vagas';
@@ -615,14 +616,22 @@ async function handleDailySummary(req, res) {
 // Os horários de aula experimental e de visita, com as vagas de cada um nos
 // próximos dias (api/_zapHorarios.js). Só com o módulo Stronix 2.0 e só com
 // horário cadastrado: sem isso, as listas vão vazias e nada é lido.
+// Os horários moram na Grade de horários (as grades de aula experimental e de
+// visita): sem o módulo, nem lê.
+async function lerListasDosHorarios(tenantId, tenant) {
+  if (!hasModule(tenant, MODULES.FALTOSOS)) return null;
+  return listasDasGrades(docsOf(await academyCollection(tenantId, GRADES_PATH).get()));
+}
+
 async function horariosDasOpcoes(tenantId, tenant, catalogs, agora) {
   const vazio = { aula: [], visita: [] };
-  if (!hasModule(tenant, MODULES.FALTOSOS) || !temHorarios(catalogs.config)) return vazio;
+  const listas = await lerListasDosHorarios(tenantId, tenant);
+  if (!listas || !temHorarios(listas)) return vazio;
   const { de, ate } = janelaDosHorarios(agora);
   const registros = docsOf(await academyCollection(tenantId, AULAS_PATH)
     .where('scheduledFor', '>=', de).where('scheduledFor', '<', ate).get());
   return horariosDaPonte({
-    config: catalogs.config, modalities: catalogs.modalities, units: catalogs.units, registros, now: agora
+    listas, modalities: catalogs.modalities, units: catalogs.units, registros, now: agora
   });
 }
 
@@ -693,8 +702,9 @@ async function handleSchedule(req, res) {
     if (problem) return responder(res, problem);
     // Com o módulo Stronix 2.0, a modalidade (ou a unidade) com horários só
     // aceita um horário da lista, e a vaga vai na mesma transação.
-    const slot = hasModule(tenant, MODULES.FALTOSOS)
-      ? horarioDoPedido({ config: catalogs.config, schedule, at, modalities: catalogs.modalities, units: catalogs.units })
+    const listas = await lerListasDosHorarios(tenantId, tenant);
+    const slot = listas
+      ? horarioDoPedido({ listas, schedule, at, modalities: catalogs.modalities, units: catalogs.units })
       : { horario: null };
     if (slot.refusal) return responder(res, slot.refusal);
 

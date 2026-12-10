@@ -1,29 +1,12 @@
 // src/lib/agenda/horariosExpWrites.js
-// Gravação dos horários de aula experimental e de visita: o cadastro (em
-// stronix_config/general) e a vaga do agendamento (stronix_exp_vagas). As
-// contas moram em horariosExp.js.
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
-import { appId, AULAS_PATH, CONFIG_GENERAL_ID, CONFIG_PATH, EXP_VAGAS_PATH } from '../firebase.js';
-import { TIPOS_DE_HORARIO, chaveDoDia, idDaVaga, normalizarHorariosExp, vagaParaGravar, vagaParaGravarDoc } from './horariosExp.js';
+// Gravação da vaga do agendamento num horário de aula experimental ou de
+// visita (stronix_exp_vagas). Os horários moram na Grade de horários; as contas,
+// em horariosExp.js.
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, where } from 'firebase/firestore';
+import { appId, AULAS_PATH, EXP_VAGAS_PATH } from '../firebase.js';
+import { chaveDoDia, idDaVaga, vagaParaGravar, vagaParaGravarDoc } from './horariosExp.js';
 
 const base = (db, ...p) => ['artifacts', appId, 'public', 'data', ...p];
-
-// O campo de cada tipo em stronix_config/general.
-export const CAMPO_DOS_HORARIOS = Object.freeze({
-  [TIPOS_DE_HORARIO.AULA]: 'horariosExperimental',
-  [TIPOS_DE_HORARIO.VISITA]: 'horariosVisita',
-});
-
-// Grava a lista inteira do tipo (o merge troca a lista toda).
-export async function salvarHorariosExp(db, tipo, horarios) {
-  const campo = CAMPO_DOS_HORARIOS[tipo];
-  if (!campo) throw new Error('tipo de horário desconhecido');
-  await setDoc(
-    doc(db, ...base(db, CONFIG_PATH, CONFIG_GENERAL_ID)),
-    { [campo]: normalizarHorariosExp(horarios, tipo), updatedAt: serverTimestamp() },
-    { merge: true },
-  );
-}
 
 const fimDoDia = (d) => { const f = new Date(d); f.setHours(23, 59, 59, 999); return f; };
 const comecoDoDia = (d) => { const f = new Date(d); f.setHours(0, 0, 0, 0); return f; };

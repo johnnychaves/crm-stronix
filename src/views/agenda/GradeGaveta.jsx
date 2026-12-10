@@ -4,12 +4,15 @@
 // horário. O rascunho (`edicao.d`), o horário escolhido e o "Adicionar vários"
 // moram na tela, porque o quadro também os desenha. A conta da grade é a de
 // src/lib/agenda/grades.js e a gravação, a de gradesWrites.js.
+// A grade de aula experimental e a de visita (o "Para que é") não têm professor
+// nem prazos: o professor se escolhe no Agendar, e os horários delas são a lista
+// que o Agendar e o Stronizap oferecem (src/lib/agenda/horariosExp.js).
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Copy, Plus, TriangleAlert } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import {
-  DIAS_DA_SEMANA, NOME_MAX, PRAZOS_PADRAO, gradeDoRascunho, ordenarHorarios, problemaDaGrade, problemaDeExcluirComFixos, problemaDeHorarioTirado, problemaDeVagasComFixos, resumoDaGrade,
+  DIAS_DA_SEMANA, NOME_MAX, NOMES_DOS_TIPOS, PRAZOS_PADRAO, TIPOS_DE_GRADE, VAGAS_MAX_DO_HORARIO_EXP, gradeDoRascunho, ordenarHorarios, problemaDaGrade, problemaDeExcluirComFixos, problemaDeHorarioTirado, problemaDeVagasComFixos, resumoDaGrade,
 } from '../../lib/agenda/grades.js';
 import { excluirGrade, salvarGrade } from '../../lib/agenda/gradesWrites.js';
 import { aulasGravadasDaGrade } from '../../lib/agenda/aulasGravadas.js';
@@ -30,6 +33,12 @@ const OPCAO_OFF = 'border-border bg-card text-slate-700 hover:bg-muted dark:text
 const NUM = cn(FIELD_INPUT, 'num h-[34px] w-[64px] px-1 text-center');
 const inteiro = (v) => /^\s*\d+\s*$/.test(String(v ?? ''));
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+const TIPOS = [
+  [TIPOS_DE_GRADE.AULA, 'Turmas com professor, que os alunos marcam.'],
+  [TIPOS_DE_GRADE.EXPERIMENTAL, 'Os horários que o Agendar oferece, por modalidade. O professor se escolhe ao agendar.'],
+  [TIPOS_DE_GRADE.VISITA, 'Os horários de visita, por unidade.'],
+];
 
 const PRAZOS = [
   ['checkinAbreDias', 'Check-in abre', 'dias antes'],
@@ -69,6 +78,11 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
   const horario = sel ? d.horarios.find((h) => h.id === sel) : null;
   const modalidade = modalities.find((m) => m.id === d.modalidadeId);
   const resumo = resumoDaGrade(d);
+  const deAula = d.tipo === TIPOS_DE_GRADE.AULA;
+  const visita = d.tipo === TIPOS_DE_GRADE.VISITA;
+  // Na grade de aulas cada horário é uma aula; nas outras, um horário da lista do Agendar.
+  const um = deAula ? 'aula' : 'horário';
+  const varios = deAula ? 'aulas' : 'horários';
 
   const setD = (fn) => { setProblema(null); mudar((e) => ({ ...e, d: fn(e.d) })); };
   const setCampo = (campo, v) => setD((x) => ({ ...x, [campo]: v }));
@@ -82,6 +96,12 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     const serve = p && Array.isArray(p.modalidadeIds) && p.modalidadeIds.includes(id);
     return { ...x, modalidadeId: id, professorId: serve ? x.professorId : '' };
   });
+  // O tipo só se escolhe na grade nova: a grade de aulas pode ter aluno fixo e aula marcada.
+  const trocarTipo = (tipo) => setD((x) => ({
+    ...x, tipo, professorId: tipo === TIPOS_DE_GRADE.AULA ? x.professorId : '',
+    modalidadeId: tipo === TIPOS_DE_GRADE.VISITA ? '' : x.modalidadeId,
+    unitId: tipo === TIPOS_DE_GRADE.VISITA && !x.unitId && units.length === 1 ? units[0].id : x.unitId,
+  }));
   const profs = modalidade ? professorsForModality(professores, modalities, modalidade.name) : [];
   // O professor gravado que saiu da lista (desligado) continua como opção, para a grade não mudar sozinha.
   const opcoesProf = d.professorId && !profs.some((p) => p.id === d.professorId)
@@ -118,7 +138,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     if (ocupada.current || sumiu || esperaFixos) return;
     // Com uma unidade só, a grade é dela, sem perguntar.
     const dd = !d.unitId && units.length === 1 ? { ...d, unitId: units[0].id } : d;
-    const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores })
+    const p = problemaDaGrade(dd, { grades: grades || [], modalities, professores, units })
       || problemaDeHorarioTirado({ antes: original, depois: dd, fixos }) || problemaDeVagasComFixos({ grade: dd, fixos });
     if (p) {
       setProblema(p);
@@ -174,12 +194,16 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     }
   };
 
-  const conflito = conflitoDeProfessor(d, grades);
+  const conflito = deAula ? conflitoDeProfessor(d, grades) : null;
   const diaDe = (id) => DIAS_DA_SEMANA.find((x) => x.id === Number(id));
   const errado = (campo) => problema?.field === campo || undefined;
   const addTexto = !add.dias.length ? 'Escolha os dias.'
-    : (!inteiro(add.duracaoMin) || !inteiro(add.vagas) ? 'Diga a duração e as vagas de cada aula.'
-      : (previa.length ? 'As aulas novas aparecem tracejadas no quadro.' : 'Esses horários já estão na grade.'));
+    : (!inteiro(add.duracaoMin) || !inteiro(add.vagas) ? `Diga a duração e as vagas de cada ${um}.`
+      : (previa.length ? `Os ${varios} novos aparecem tracejados no quadro.` : 'Esses horários já estão na grade.'));
+  // A vaga experimental da turma saiu da tela: a aula experimental tem a grade
+  // própria (o "Para que é"). O que já estava gravado fica como está.
+  const camposDoHorario = [['duracaoMin', 'Duração', 'Duração do horário'], ['vagas', 'Vagas', 'Vagas do horário']];
+  const camposDoAdd = [['de', 'Das', 'time'], ['ate', 'Até', 'time'], ['intervaloMin', 'A cada (min)'], ['duracaoMin', 'Duração (min)'], ['vagas', 'Vagas']];
 
   return (
     <Sheet open modal={false} onOpenChange={(o) => { if (!o) requestClose(); }}>
@@ -197,7 +221,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
             <SheetTitle className="font-display text-[20px] font-bold leading-tight text-foreground">{original ? original.name : 'Nova grade'}</SheetTitle>
             <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
               {resumo.horarios
-                ? `${plural(resumo.horarios, 'aula', 'aulas')} e ${plural(resumo.vagas, 'vaga', 'vagas')} por semana. O que mudar vale daqui para a frente.`
+                ? `${plural(resumo.horarios, um, varios)} e ${plural(resumo.vagas, 'vaga', 'vagas')} por semana. O que mudar vale daqui para a frente.`
                 : 'Monte os horários e confira no quadro antes de salvar.'}
             </SheetDescription>
           </header>
@@ -207,6 +231,31 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                 <input ref={nomeRef} id="gr-nome" className={FIELD_INPUT} value={d.name} maxLength={NOME_MAX} onChange={(e) => setCampo('name', e.target.value)} placeholder="Ex.: Pilates manhã" autoComplete="off" aria-invalid={errado('name')} />
               </Campo>
             </Bloco>
+            <Bloco titulo="Para que é">
+              {original ? (
+                <p className="text-[13.5px] font-medium text-foreground">
+                  {NOMES_DOS_TIPOS[d.tipo]}
+                  <span className="mt-0.5 block text-[12.5px] font-normal text-muted-foreground">Para mudar, crie outra grade.</span>
+                </p>
+              ) : (
+                <RadioGroup value={d.tipo} onValueChange={trocarTipo} aria-label="Para que é a grade" className="flex flex-col gap-1.5">
+                  {TIPOS.map(([id, texto]) => (
+                    <RadioGroupOption key={id} value={id} className={cn('flex flex-col items-start rounded-xl border px-3.5 py-2.5 text-left', d.tipo === id ? OPCAO_ON : OPCAO_OFF)}>
+                      <span className="text-[13.5px] font-semibold">{NOMES_DOS_TIPOS[id]}</span>
+                      <span className="text-[12.5px] font-normal text-muted-foreground">{texto}</span>
+                    </RadioGroupOption>
+                  ))}
+                </RadioGroup>
+              )}
+              {!deAula && (
+                <p className={HINT}>
+                  {visita
+                    ? `Sem professor. Cada horário aceita até ${VAGAS_MAX_DO_HORARIO_EXP} visitas e fecha quando enche.`
+                    : `Sem professor: quem agenda escolhe um ou mais professores. Cada horário aceita até ${VAGAS_MAX_DO_HORARIO_EXP} pessoas e fecha quando enche.`}
+                </p>
+              )}
+            </Bloco>
+            {!visita && (
             <Bloco titulo="Modalidade">
               <RadioGroup value={d.modalidadeId} onValueChange={trocarModalidade} aria-label="Modalidade" aria-invalid={errado('modalidadeId')} className="flex flex-wrap gap-1.5">
                 {modalities.map((m) => (
@@ -217,6 +266,8 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                 ))}
               </RadioGroup>
             </Bloco>
+            )}
+            {deAula && (
             <Bloco>
               <Campo id="gr-prof" rotulo="Professor">
                 <select id="gr-prof" className={FIELD_INPUT} value={d.professorId} disabled={!modalidade} onChange={(e) => setCampo('professorId', e.target.value)} aria-invalid={errado('professorId')}>
@@ -226,16 +277,17 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
               </Campo>
               <p className={HINT}>Só aparecem os professores dessa modalidade. Outro professor em outro turno é outra grade.</p>
             </Bloco>
-            {units.length > 1 && (
+            )}
+            {(units.length > 1 || visita) && (
               <Bloco titulo="Unidade">
-                <RadioGroup value={d.unitId} onValueChange={(v) => setCampo('unitId', v)} aria-label="Unidade" className="flex flex-wrap gap-1.5">
+                <RadioGroup value={d.unitId} onValueChange={(v) => setCampo('unitId', v)} aria-label="Unidade" aria-invalid={errado('unitId')} className="flex flex-wrap gap-1.5">
                   {units.map((u) => (
                     <RadioGroupOption key={u.id} value={u.id} className={cn(OPCAO, d.unitId === u.id ? OPCAO_ON : OPCAO_OFF)}>{u.name}</RadioGroupOption>
                   ))}
                 </RadioGroup>
               </Bloco>
             )}
-            <Bloco titulo="Horários" chave={<span className="text-[12.5px] text-muted-foreground">{plural(d.horarios.length, 'aula', 'aulas')}</span>}>
+            <Bloco titulo="Horários" chave={<span className="text-[12.5px] text-muted-foreground">{plural(d.horarios.length, um, varios)}</span>}>
               {horario ? (
                 <div className="mb-3.5 grid grid-cols-[auto_1fr] items-start gap-4 rounded-[14px] bg-muted p-3.5">
                   <div className="num font-display text-[18px] font-bold text-[var(--mt)] dark:text-[var(--mtd)]">
@@ -243,7 +295,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                     <small className="block font-sans text-[12px] font-medium text-muted-foreground">{diaDe(horario.diaSemana)?.nome}</small>
                   </div>
                   <div className="flex flex-wrap gap-3.5">
-                    {[['duracaoMin', 'Duração', 'Duração do horário'], ['vagas', 'Vagas', 'Vagas do horário'], ['vagasExperimental', 'Experimental', 'Vagas experimentais do horário']].map(([k, rot, nome]) => (
+                    {camposDoHorario.map(([k, rot, nome]) => (
                       <label key={k} className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                         {rot}
                         <input type="number" inputMode="numeric" min={0} step={1} aria-label={nome} className={NUM} value={horario[k]} onChange={(e) => mudarHorario(k, e.target.value)} aria-invalid={(problema?.horarioId === horario.id) || undefined} />
@@ -256,10 +308,9 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                       Tirar este horário
                     </button>
                   </div>
-                  <p className="col-span-2 text-[12px] leading-snug text-muted-foreground">A vaga experimental vale quando a aula experimental passar a usar a grade.</p>
                 </div>
               ) : d.horarios.length > 0 && (
-                <p className="mb-3 text-[12.5px] leading-snug text-muted-foreground">Clique numa aula do quadro ou da lista para mudar as vagas ou tirar o horário.</p>
+                <p className="mb-3 text-[12.5px] leading-snug text-muted-foreground">{`Clique num${deAula ? 'a aula' : ' horário'} do quadro ou da lista para mudar as vagas ou tirar o horário.`}</p>
               )}
               {d.horarios.length > 0 && (
                 <div className="mb-4 flex flex-col gap-1.5">
@@ -309,8 +360,8 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                   );
                 })}
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-                {[['de', 'Das', 'time'], ['ate', 'Até', 'time'], ['intervaloMin', 'A cada (min)'], ['duracaoMin', 'Duração (min)'], ['vagas', 'Vagas'], ['vagasExperimental', 'Vagas experimentais']].map(([k, rot, tipo]) => (
+              <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                {camposDoAdd.map(([k, rot, tipo]) => (
                   <Campo key={k} id={`gr-add-${k}`} rotulo={rot}>
                     <input
                       id={`gr-add-${k}`}
@@ -325,11 +376,10 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                   </Campo>
                 ))}
               </div>
-              <p className={HINT}>As vagas experimentais valem quando a aula experimental passar a usar a grade.</p>
               <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-dashed border-border pt-3">
                 <span className="text-[12.5px] text-muted-foreground">{addTexto}</span>
                 <SettingsBtn kind="primary" icon={<Plus size={15} aria-hidden="true" />} disabled={!previa.length} onClick={adicionar}>
-                  {previa.length ? `Adicionar ${plural(previa.length, 'aula', 'aulas')}` : 'Adicionar aulas'}
+                  {previa.length ? `Adicionar ${plural(previa.length, um, varios)}` : `Adicionar ${varios}`}
                 </SettingsBtn>
               </div>
               <p role="status" className="sr-only">{aviso}</p>
@@ -342,6 +392,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                 </div>
               )}
             </Bloco>
+            {deAula && (
             <Bloco titulo="Prazos">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                 {PRAZOS.map(([k, rot, unidade]) => (
@@ -358,12 +409,13 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
               </div>
               <p className="mt-3 rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{frasePrazos(d.prazos)}</p>
             </Bloco>
+            )}
             <Bloco>
               <label className="inline-flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-foreground">
                 <Switch checked={d.ativo} onCheckedChange={(v) => setCampo('ativo', v)} aria-label="Grade ativa" />
                 Grade ativa
               </label>
-              <p className={HINT}>Desligada, a grade sai da agenda e fica listrada no quadro.</p>
+              <p className={HINT}>{deAula ? 'Desligada, a grade sai da agenda e fica listrada no quadro.' : 'Desligada, os horários dela saem do Agendar e ficam listrados no quadro.'}</p>
             </Bloco>
           </div>
           <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">

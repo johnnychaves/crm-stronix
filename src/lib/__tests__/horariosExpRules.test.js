@@ -26,8 +26,8 @@ vi.mock('../firebase.js', () => ({
   EXP_VAGAS_PATH: 'stronix_exp_vagas',
 }));
 
-const { CHAVES_DA_VAGA, TIPOS_DE_HORARIO, idDaVaga } = await import('../agenda/horariosExp.js');
-const { CAMPO_DOS_HORARIOS, gravarVagaNoLote, salvarHorariosExp } = await import('../agenda/horariosExpWrites.js');
+const { CHAVES_DA_VAGA, idDaVaga } = await import('../agenda/horariosExp.js');
+const { gravarVagaNoLote } = await import('../agenda/horariosExpWrites.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const inicioDoBloco = RULES.indexOf('match /artifacts/{appId}/public/data/stronix_exp_vagas/{id}');
@@ -98,15 +98,5 @@ describe('gravação', () => {
     expect(ref.caminho.endsWith('he_aaaa1111_2026-12-14_2')).toBe(true);
     expect(Object.keys(dados).sort()).toEqual([...CHAVES_DA_VAGA].sort());
     expect(dados).toMatchObject({ tenantId: 'acad', horarioId: 'he_aaaa1111', dia: '2026-12-14', n: 2, inicio, aulaId: 'aula1', porUid: 'u1', em: 'AGORA' });
-  });
-
-  it('o cadastro grava a lista inteira do tipo em stronix_config/general, com merge', async () => {
-    await salvarHorariosExp({}, TIPOS_DE_HORARIO.AULA, [{ id: 'he_aaaa1111', diaSemana: 1, inicio: '14:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] }]);
-    const [ref, dados, opcoes] = chamadas.setDoc.at(-1);
-    expect(ref.caminho).toBe('artifacts/acad/public/data/stronix_config/general');
-    expect(Object.keys(dados).sort()).toEqual([CAMPO_DOS_HORARIOS.aula, 'updatedAt'].sort());
-    expect(dados.horariosExperimental).toHaveLength(1);
-    expect(opcoes).toEqual({ merge: true });
-    await expect(salvarHorariosExp({}, 'outro', [])).rejects.toThrow();
   });
 });
