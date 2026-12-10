@@ -28,7 +28,9 @@ export function papelNoCoach(membro) {
 const texto = (v) => (typeof v === 'string' ? v.trim() : '');
 
 // O que vai ao Coach sobre uma pessoa, ou null quando ela não entra. Lista
-// fechada: nada de telefone, CPF nem permissão.
+// fechada: nada de telefone, CPF nem permissão. O professor ligado vai em qualquer
+// papel: o Gestor que dá aula (professorId no cadastro) precisa dele no Coach para
+// a troca de professor e a carteira acharem os alunos dele.
 export function pessoaDoCoach(membro, uid, emailDaConta) {
   const papel = papelNoCoach(membro);
   const email = texto(emailDaConta || membro?.email).toLowerCase();
@@ -38,7 +40,7 @@ export function pessoaDoCoach(membro, uid, emailDaConta) {
     email,
     nome: texto(membro.name) || email,
     papel,
-    professorId: papel === PAPEIS_COACH.PROFESSOR && texto(membro.professorId) ? texto(membro.professorId) : null,
+    professorId: texto(membro.professorId) || null,
   };
 }
 
