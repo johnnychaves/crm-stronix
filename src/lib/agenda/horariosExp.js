@@ -4,8 +4,12 @@
 // mostra só os horários livres, e a aula aceita um ou mais professores. Quando
 // as vagas do horário acabam, ele fecha.
 //
-// A conta é pura: o cadastro (normalização, validação, o que se grava), os
-// horários de um dia, quem ocupa cada um (pelos registros de stronix_aulas) e
+// Os horários moram na Grade de horários (Johnny, 10/12/2026: "Deixa tudo
+// dentro da grade de horários"), numa grade de tipo Aula experimental (por
+// modalidade) ou Visita (por unidade), sem professor. `horariosDasGrades` tira
+// deles a lista que o resto lê; o id do horário é o da grade (h_…).
+//
+// A conta é pura: a lista dos horários, os horários de um dia, quem ocupa cada um (pelos registros de stronix_aulas) e
 // a vaga a gravar. A vaga gravada (stronix_exp_vagas) é a trava contra dois
 // agendamentos ao mesmo tempo: o id é fixo por horário, dia e número, e a regra
 // do Firestore só deixa regravar a vaga cujo registro já saiu dali (cancelado,
@@ -13,7 +17,8 @@
 // sozinha quando o registro muda.
 //
 // As horas são as do relógio do navegador, como o resto do Agendar.
-// Sem import: nada de Firestore nem de tela.
+// Só importa grades.js, que também é puro: nada de Firestore nem de tela.
+import { TIPOS_DE_GRADE, tipoDaGrade } from './grades.js';
 
 export const TIPOS_DE_HORARIO = Object.freeze({ AULA: 'aula', VISITA: 'visita' });
 export const VAGAS_MAX = 20;
@@ -46,8 +51,6 @@ const minutosDe = (hhmm) => {
 };
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 const tempo = (d) => (d instanceof Date ? d.getTime() : d && typeof d.toDate === 'function' ? d.toDate().getTime() : NaN);
-
-export const novoIdDeHorarioExp = (tipo) => `${tipo === TIPOS_DE_HORARIO.VISITA ? 'hv' : 'he'}_${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}`;
 
 // Segunda é 1 e domingo é 7, como na Grade de horários.
 export const diaSemanaDe = (data) => ((data.getDay() + 6) % 7) + 1;
@@ -92,76 +95,26 @@ export function normalizarHorariosExp(v, tipo = TIPOS_DE_HORARIO.AULA) {
   return ordenar(out);
 }
 
-// O rascunho da janela de cadastro. Na edição, um dia só (o do horário).
-export function rascunhoDoHorario(h = null, tipo = TIPOS_DE_HORARIO.AULA, { units = [] } = {}) {
-  const unicaUnidade = lista(units).length === 1 ? units[0].id : '';
+// As listas dos horários a partir das grades de experimental e de visita
+// ativas, no formato do normalizarHorariosExp: { horariosExperimental, horariosVisita }.
+export function horariosDasGrades(grades) {
+  const experimental = [];
+  const visita = [];
+  lista(grades).forEach((g) => {
+    if (g.ativo === false) return;
+    const tipo = tipoDaGrade(g);
+    if (tipo === TIPOS_DE_GRADE.AULA) return;
+    lista(g.horarios).forEach((h) => {
+      const base = { id: h.id, diaSemana: h.diaSemana, inicio: h.inicio, duracaoMin: h.duracaoMin, vagas: h.vagas };
+      if (tipo === TIPOS_DE_GRADE.VISITA) visita.push({ ...base, unidadeId: g.unitId });
+      else experimental.push({ ...base, modalidadeIds: [g.modalidadeId] });
+    });
+  });
   return {
-    id: h?.id || null,
-    tipo,
-    dias: h ? [h.diaSemana] : [1, 2, 3, 4, 5],
-    inicio: h?.inicio || '',
-    duracaoMin: String(h?.duracaoMin ?? DURACAO_PADRAO),
-    vagas: String(h?.vagas ?? 1),
-    modalidadeIds: h?.modalidadeIds ? [...h.modalidadeIds] : [],
-    unidadeId: h?.unidadeId || unicaUnidade,
+    horariosExperimental: normalizarHorariosExp(experimental, TIPOS_DE_HORARIO.AULA),
+    horariosVisita: normalizarHorariosExp(visita, TIPOS_DE_HORARIO.VISITA),
   };
 }
-
-const sobrepoe = (a, b) => a.some((x) => b.includes(x));
-const intervalo = (h) => { const i = minutosDe(h.inicio); return [i, i + h.duracaoMin]; };
-const cruza = ([a1, a2], [b1, b2]) => a1 < b2 && b1 < a2;
-
-// O primeiro problema do rascunho, ou null: { campo, mensagem }.
-// `existentes` são os horários gravados do mesmo tipo.
-export function problemaDoHorarioExp(d, { existentes = [], modalities = [], units = [] } = {}) {
-  const erro = (campo, mensagem) => ({ campo, mensagem });
-  const visita = d?.tipo === TIPOS_DE_HORARIO.VISITA;
-  const dias = [...new Set((Array.isArray(d?.dias) ? d.dias : []).filter((x) => Number.isInteger(x) && x >= 1 && x <= 7))];
-  if (!dias.length) return erro('dias', 'Escolha ao menos um dia da semana.');
-  if (minutosDe(d.inicio) == null) return erro('inicio', 'Informe o horário, como 14:00.');
-  const dur = inteiroEntre(d.duracaoMin, DURACAO_MIN, DURACAO_MAX);
-  if (dur == null) return erro('duracaoMin', `A duração vai de ${DURACAO_MIN} a ${DURACAO_MAX} minutos.`);
-  if (minutosDe(d.inicio) + dur > 24 * 60) return erro('duracaoMin', 'O horário precisa terminar no mesmo dia.');
-  if (inteiroEntre(d.vagas, 1, VAGAS_MAX) == null) return erro('vagas', `As vagas vão de 1 a ${VAGAS_MAX}.`);
-  if (visita) {
-    if (!lista(units).some((u) => u.id === d.unidadeId)) return erro('unidadeId', 'Escolha a unidade.');
-  } else {
-    const ids = Array.isArray(d.modalidadeIds) ? d.modalidadeIds : [];
-    if (!ids.length) return erro('modalidadeIds', 'Escolha a modalidade.');
-    if (ids.some((id) => !lista(modalities).some((m) => m.id === id))) return erro('modalidadeIds', 'Uma das modalidades não existe mais. Escolha de novo.');
-  }
-  // Dois horários que se cruzam no mesmo dia, para a mesma modalidade ou
-  // unidade, dividiriam a mesma aula em duas listas de vagas.
-  const novo = [minutosDe(d.inicio), minutosDe(d.inicio) + dur];
-  const choque = normalizarHorariosExp(existentes, d.tipo).find((h) => h.id !== d.id
-    && dias.includes(h.diaSemana)
-    && cruza(intervalo(h), novo)
-    && (visita ? h.unidadeId === d.unidadeId : sobrepoe(h.modalidadeIds, d.modalidadeIds)));
-  if (choque) return erro('inicio', `Já existe um horário às ${choque.inicio} que cruza com esse, no mesmo dia.`);
-  return null;
-}
-
-// Os horários do rascunho, um por dia. A edição mantém o id.
-export function horariosDoRascunho(d) {
-  const visita = d.tipo === TIPOS_DE_HORARIO.VISITA;
-  const dias = [...new Set(d.dias)].sort();
-  return dias.map((diaSemana, i) => ({
-    id: d.id && i === 0 ? d.id : novoIdDeHorarioExp(d.tipo),
-    diaSemana,
-    inicio: String(d.inicio).trim(),
-    duracaoMin: Number(d.duracaoMin),
-    vagas: Number(d.vagas),
-    ...(visita ? { unidadeId: d.unidadeId } : { modalidadeIds: [...new Set(d.modalidadeIds)] }),
-  }));
-}
-
-// A lista nova depois de salvar o rascunho (troca o horário editado).
-export function listaComRascunho(existentes, d) {
-  const resto = normalizarHorariosExp(existentes, d.tipo).filter((h) => h.id !== d.id);
-  return ordenar([...resto, ...horariosDoRascunho(d)]);
-}
-
-export const listaSemHorario = (existentes, tipo, id) => normalizarHorariosExp(existentes, tipo).filter((h) => h.id !== id);
 
 // Os horários de uma modalidade (pelo nome, que é como o Agendar a guarda) ou de uma unidade.
 export function horariosPara({ horarios, tipo, modalidade = null, unidade = null, modalities = [], units = [] }) {

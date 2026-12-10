@@ -89,7 +89,8 @@ import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
 import { normalizeFreepassTypes } from './lib/visitante.js';
 import { normalizeAdicionais } from './lib/adicionais.js';
-import { normalizarHorariosExp, TIPOS_DE_HORARIO } from './lib/agenda/horariosExp.js';
+import { horariosDasGrades } from './lib/agenda/horariosExp.js';
+import { useGrades } from './hooks/useGrades.js';
 import { normalizeTrialClassOptions, normalizeMetaWeekdays, normalizeSlaOverdueDays, normalizeDailyVolumeTarget, normalizeRenewalCheckpoints } from './lib/leadStatus.js';
 import { normalizeRenewalGraceDays } from './lib/renewalGoal.js';
 import { IMPERSONATION_KEY, readImpersonation } from './lib/superadmin.js';
@@ -390,9 +391,6 @@ function AppInner() {
   // Adicionais de modalidade (spec 2026-11-30), em stronix_config/general.adicionais.
   const [adicionais, setAdicionais] = useState([]);
   const [units, setUnits] = useState([]);
-  // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js).
-  const [horariosExperimental, setHorariosExperimental] = useState([]);
-  const [horariosVisita, setHorariosVisita] = useState([]);
   const [professores, setProfessores] = useState([]);
   // Dias da semana em que a Meta Diária vale para a equipe (0=dom..6=sáb).
   // Política da ACADEMIA — definida pelo admin nas Configurações Gerais.
@@ -433,6 +431,15 @@ function AppInner() {
       ? { ...configFinanceiro(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
       : { ...configFinanceiro(null), pronta: false, erro: false }
   ), [financeiroLido, faltososTenant]);
+  // Horários de aula experimental e de visita: moram na Grade de horários, nas
+  // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Só com
+  // o Stronix 2.0; sem ele, as listas ficam vazias e o Agendar é o de antes.
+  const gradesOn = !!appUser && !tenantBlock && hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const { grades: gradesDosHorarios } = useGrades({ db, active: listenersActive && gradesOn, soAulas: false });
+  const { horariosExperimental, horariosVisita } = useMemo(
+    () => horariosDasGrades(gradesOn ? gradesDosHorarios : []),
+    [gradesOn, gradesDosHorarios]
+  );
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
@@ -944,8 +951,6 @@ useEffect(() => {
       setTrialClassOptions(normalizeTrialClassOptions(data?.trialClassOptions, data?.maxTrialClasses));
       setFreepassTypes(normalizeFreepassTypes(data?.freepassTypes));
       setAdicionais(normalizeAdicionais(data?.adicionais));
-      setHorariosExperimental(normalizarHorariosExp(data?.horariosExperimental, TIPOS_DE_HORARIO.AULA));
-      setHorariosVisita(normalizarHorariosExp(data?.horariosVisita, TIPOS_DE_HORARIO.VISITA));
       setMetaWeekdays(normalizeMetaWeekdays(data?.metaWeekdays));
       setSlaOverdueDays(normalizeSlaOverdueDays(data?.slaOverdueDays));
       setDailyVolumeTarget(normalizeDailyVolumeTarget(data?.dailyVolumeTarget));
@@ -960,7 +965,7 @@ useEffect(() => {
       // pela tela.
       setSetupFlags(setupFlagsFromConfig(configTenant, data));
     },
-    () => { setTrialClassOptions([1, 2, 3]); setFreepassTypes([]); setAdicionais([]); setHorariosExperimental([]); setHorariosVisita([]); setMetaWeekdays([1, 2, 3, 4, 5]); setSlaOverdueDays(3); setDailyVolumeTarget(0); setContractThresholdDays(30); setRenewalCheckpoints([90, 60, 30]); }
+    () => { setTrialClassOptions([1, 2, 3]); setFreepassTypes([]); setAdicionais([]); setMetaWeekdays([1, 2, 3, 4, 5]); setSlaOverdueDays(3); setDailyVolumeTarget(0); setContractThresholdDays(30); setRenewalCheckpoints([90, 60, 30]); }
   );
 
   // Configuração dos faltosos: marcos, janela do urgente, professores da Next

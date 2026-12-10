@@ -15,11 +15,12 @@ A academia trabalha com horários fixos de aula experimental (por exemplo, 14:00
 - Fora da lista só se marca pela Agenda diária, arrastando para um horário quebrado. O Agendar da ficha mostra só a lista.
 - O encaixe ocupa uma vaga de todo horário que ele cruza pela duração (opção A). Arrastar sobre um horário cheio é aceito, com aviso e confirmação.
 - Em aberto: com dois professores, quem escolhe o da conversão (recomendado: no Compareceu).
+- Depois da entrega 4: "Deixa tudo dentro da grade de horários." Os horários saem de Modalidades e unidades e moram na Grade de horários, numa grade própria sem professor ("Para que é": Aulas, Aula experimental ou Visita). O professor continua escolhido no Agendar.
 
 ## Dados
 
-- `stronix_config/general.horariosExperimental`: `{ id: 'he_xxxxxxxx', diaSemana: 1..7, inicio: 'HH:MM', duracaoMin, vagas, modalidadeIds: [] }`.
-- `stronix_config/general.horariosVisita`: `{ id: 'hv_xxxxxxxx', diaSemana, inicio, duracaoMin, vagas, unidadeId }`.
+- `stronix_grades` com `tipo: 'experimental'` (modalidade, sem professor) ou `tipo: 'visita'` (unidade, sem modalidade nem professor). Cada horário da grade é um horário da lista, com o id dele (`h_xxxxxxxx`), vagas de 1 a 20. A lista que o resto lê sai do `horariosDasGrades`: `{ id, diaSemana, inicio, duracaoMin, vagas, modalidadeIds: [modalidade] }` e `{ …, unidadeId }`.
+- Antes (entregas 1 a 4) as listas moravam em `stronix_config/general.horariosExperimental` e `horariosVisita`; ninguém mais lê esses campos.
 - Registro de `stronix_aulas`: ganha `professorIds` e `professorNames` (opcionais). O primeiro continua em `professorId`/`professorName`.
 - `stronix_exp_vagas/{horarioId}_{AAAA-MM-DD}_{n}`: `tenantId`, `horarioId`, `dia`, `n`, `inicio`, `aulaId`, `porUid`, `em`.
 

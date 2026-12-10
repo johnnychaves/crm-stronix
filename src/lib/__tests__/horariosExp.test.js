@@ -1,10 +1,10 @@
 // A conta dos horários de aula experimental e de visita (pedido do Johnny,
-// 10/12/2026): cadastro, horários do dia, quem ocupa e qual vaga gravar.
+// 10/12/2026): a lista tirada das grades, horários do dia, quem ocupa e qual vaga gravar.
 import { describe, expect, it } from 'vitest';
 import {
-  TIPOS_DE_HORARIO, normalizarHorariosExp, problemaDoHorarioExp, horariosDoRascunho, listaComRascunho,
+  TIPOS_DE_HORARIO, normalizarHorariosExp, horariosDasGrades,
   horariosPara, registroOcupa, horariosDoDia, diasComHorario, textoDoHorario, vagaParaGravar, idDaVaga,
-  vagaParaGravarDoc, nomeCurto, nomesJuntos, rascunhoDoHorario, CHAVES_DA_VAGA,
+  vagaParaGravarDoc, nomeCurto, nomesJuntos, CHAVES_DA_VAGA,
 } from '../agenda/horariosExp.js';
 
 const AULA = TIPOS_DE_HORARIO.AULA;
@@ -38,47 +38,28 @@ describe('normalizarHorariosExp', () => {
   });
 });
 
-describe('problemaDoHorarioExp', () => {
-  const base = { tipo: AULA, dias: [4], inicio: '17:00', duracaoMin: '60', vagas: '1', modalidadeIds: ['m1'] };
-  it('exige dia, hora, duração, vagas e modalidade', () => {
-    expect(problemaDoHorarioExp({ ...base, dias: [] }, { modalities })?.campo).toBe('dias');
-    expect(problemaDoHorarioExp({ ...base, inicio: '' }, { modalities })?.campo).toBe('inicio');
-    expect(problemaDoHorarioExp({ ...base, duracaoMin: '5' }, { modalities })?.campo).toBe('duracaoMin');
-    expect(problemaDoHorarioExp({ ...base, inicio: '23:30' }, { modalities })?.campo).toBe('duracaoMin');
-    expect(problemaDoHorarioExp({ ...base, vagas: '0' }, { modalities })?.campo).toBe('vagas');
-    expect(problemaDoHorarioExp({ ...base, modalidadeIds: [] }, { modalities })?.campo).toBe('modalidadeIds');
-    expect(problemaDoHorarioExp({ ...base, modalidadeIds: ['sumiu'] }, { modalities })?.campo).toBe('modalidadeIds');
-    expect(problemaDoHorarioExp(base, { modalities })).toBeNull();
+// Os horários moram na Grade de horários (Johnny, 10/12/2026: "Deixa tudo
+// dentro da grade de horários"): a lista sai das grades de experimental e de visita.
+describe('horariosDasGrades', () => {
+  const hs = (id, diaSemana, inicio, vagas = 2) => ({ id, diaSemana, inicio, duracaoMin: 60, vagas, vagasExperimental: 0 });
+  const grades = [
+    { id: 'g1', tipo: 'experimental', modalidadeId: 'm1', professorId: '', ativo: true, horarios: [hs('h_b', 4, '15:00'), hs('h_a', 4, '14:00', 1)] },
+    { id: 'g2', tipo: 'visita', modalidadeId: '', unitId: 'u2', professorId: '', ativo: true, horarios: [hs('h_v', 1, '10:00')] },
+    // Turma (com ou sem tipo) e grade desligada não dão horário ao Agendar.
+    { id: 'g3', modalidadeId: 'm1', professorId: 'p1', ativo: true, horarios: [hs('h_t', 4, '18:00', 8)] },
+    { id: 'g4', tipo: 'aula', modalidadeId: 'm1', professorId: 'p1', horarios: [hs('h_u', 4, '19:00', 8)] },
+    { id: 'g5', tipo: 'experimental', modalidadeId: 'm2', ativo: false, horarios: [hs('h_off', 4, '09:00')] },
+  ];
+  it('tira a lista de cada tipo, com o id do horário da grade', () => {
+    const { horariosExperimental, horariosVisita } = horariosDasGrades(grades);
+    expect(horariosExperimental).toEqual([
+      { id: 'h_a', diaSemana: 4, inicio: '14:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] },
+      { id: 'h_b', diaSemana: 4, inicio: '15:00', duracaoMin: 60, vagas: 2, modalidadeIds: ['m1'] },
+    ]);
+    expect(horariosVisita).toEqual([{ id: 'h_v', diaSemana: 1, inicio: '10:00', duracaoMin: 60, vagas: 2, unidadeId: 'u2' }]);
   });
-  it('recusa horário que cruza com outro da mesma modalidade no mesmo dia', () => {
-    const p = problemaDoHorarioExp({ ...base, inicio: '14:30' }, { existentes: [h14], modalities });
-    expect(p).toEqual({ campo: 'inicio', mensagem: 'Já existe um horário às 14:00 que cruza com esse, no mesmo dia.' });
-    expect(problemaDoHorarioExp({ ...base, inicio: '14:30', modalidadeIds: ['m2'] }, { existentes: [h14], modalities })).toBeNull();
-    expect(problemaDoHorarioExp({ ...base, inicio: '15:00' }, { existentes: [h14], modalities })).toBeNull();
-    // A edição não cruza com ela mesma.
-    expect(problemaDoHorarioExp({ ...base, id: 'he_14', inicio: '14:30' }, { existentes: [h14], modalities })).toBeNull();
-  });
-  it('visita exige a unidade e cruza só na mesma unidade', () => {
-    const v = { tipo: VISITA, dias: [1], inicio: '10:00', duracaoMin: '60', vagas: '2', unidadeId: '' };
-    expect(problemaDoHorarioExp(v, { units })?.campo).toBe('unidadeId');
-    const existentes = [{ id: 'hv1', diaSemana: 1, inicio: '10:00', duracaoMin: 60, vagas: 1, unidadeId: 'u1' }];
-    expect(problemaDoHorarioExp({ ...v, unidadeId: 'u1' }, { units, existentes })?.campo).toBe('inicio');
-    expect(problemaDoHorarioExp({ ...v, unidadeId: 'u2' }, { units, existentes })).toBeNull();
-  });
-});
-
-describe('rascunho e gravação', () => {
-  it('cria um horário por dia marcado; a edição mantém o id', () => {
-    const novos = horariosDoRascunho({ tipo: AULA, dias: [3, 1], inicio: '07:00', duracaoMin: '60', vagas: '2', modalidadeIds: ['m1', 'm1'] });
-    expect(novos.map((h) => h.diaSemana)).toEqual([1, 3]);
-    expect(novos[0]).toMatchObject({ inicio: '07:00', duracaoMin: 60, vagas: 2, modalidadeIds: ['m1'] });
-    expect(novos[0].id).toMatch(/^he_[a-z0-9]{8}$/);
-    const editado = listaComRascunho([h14, h15], { ...rascunhoDoHorario(h14), inicio: '13:00' });
-    expect(editado.map((h) => [h.id, h.inicio])).toEqual([['he_14', '13:00'], ['he_15', '15:00']]);
-  });
-  it('a visita nasce na única unidade, quando só tem uma', () => {
-    expect(rascunhoDoHorario(null, VISITA, { units: [units[0]] }).unidadeId).toBe('u1');
-    expect(rascunhoDoHorario(null, VISITA, { units }).unidadeId).toBe('');
+  it('sem grade, as listas vêm vazias', () => {
+    expect(horariosDasGrades(null)).toEqual({ horariosExperimental: [], horariosVisita: [] });
   });
 });
 

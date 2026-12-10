@@ -14,9 +14,14 @@
 // do registro) é refeito aqui, pelo vagaParaGravar, com os registros do dia e
 // as vagas lidos na transação do agendamento.
 //
+// Os horários moram na Grade de horários, nas grades de aula experimental e de
+// visita (src/lib/agenda/grades.js). `listas` é o que o horariosDasGrades tira
+// delas: { horariosExperimental, horariosVisita }.
+//
 // Spec: docs/superpowers/specs/2026-12-10-horarios-experimental-design.md
 import {
-  TIPOS_DE_HORARIO, DIAS_NO_AGENDAR, normalizarHorariosExp, horariosPara, registroOcupa, vagaParaGravar, idDaVaga
+  TIPOS_DE_HORARIO, DIAS_NO_AGENDAR, normalizarHorariosExp, horariosPara, registroOcupa, vagaParaGravar, idDaVaga,
+  horariosDasGrades
 } from '../src/lib/agenda/horariosExp.js';
 import { diaDeBrasilia, diaDaSemanaDoDia, isoDoDia, instanteDeBrasilia, meiaNoiteDoDia } from './_horarioDeBrasilia.js';
 import { refusal } from './_zapLead.js';
@@ -88,10 +93,13 @@ export function janelaDosHorarios(now = new Date()) {
   return { de: meiaNoiteDoDia(hoje), ate: meiaNoiteDoDia(hoje + DIAS_PROCURADOS) };
 }
 
+// As listas a partir das grades lidas de stronix_grades.
+export const listasDasGrades = (grades) => horariosDasGrades(grades);
+
 // Há horário cadastrado? Sem nenhum, a rota nem lê os registros.
-export function temHorarios(config) {
-  return normalizarHorariosExp(config?.horariosExperimental, TIPOS_DE_HORARIO.AULA).length > 0
-    || normalizarHorariosExp(config?.horariosVisita, TIPOS_DE_HORARIO.VISITA).length > 0;
+export function temHorarios(listas) {
+  return normalizarHorariosExp(listas?.horariosExperimental, TIPOS_DE_HORARIO.AULA).length > 0
+    || normalizarHorariosExp(listas?.horariosVisita, TIPOS_DE_HORARIO.VISITA).length > 0;
 }
 
 const nome = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null);
@@ -100,9 +108,9 @@ const nome = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null);
 // têm horário, com os próximos dias. Modalidade ou unidade fora da lista
 // continua com o dia e a hora livres de antes. `modalities` e `units` são os
 // documentos dos catálogos; `registros`, os de stronix_aulas da janela.
-export function horariosDaPonte({ config, modalities = [], units = [], registros = [], now = new Date() }) {
-  const aula = normalizarHorariosExp(config?.horariosExperimental, TIPOS_DE_HORARIO.AULA);
-  const visita = normalizarHorariosExp(config?.horariosVisita, TIPOS_DE_HORARIO.VISITA);
+export function horariosDaPonte({ listas, modalities = [], units = [], registros = [], now = new Date() }) {
+  const aula = normalizarHorariosExp(listas?.horariosExperimental, TIPOS_DE_HORARIO.AULA);
+  const visita = normalizarHorariosExp(listas?.horariosVisita, TIPOS_DE_HORARIO.VISITA);
   const porModalidade = modalities
     .filter((m) => nome(m.name))
     .map((m) => ({ m, hs: aula.filter((h) => h.modalidadeIds.includes(m.id)) }))
@@ -128,10 +136,10 @@ export function horariosDaPonte({ config, modalities = [], units = [], registros
 //   - { horario, tipo, dia } quando o dia e a hora batem com um horário;
 //   - { refusal } quando a modalidade tem horários e o pedido está fora deles.
 // Só a visita e a aula experimental passam aqui.
-export function horarioDoPedido({ config, schedule, at, modalities = [], units = [] }) {
+export function horarioDoPedido({ listas, schedule, at, modalities = [], units = [] }) {
   const tipo = tipoDoHorario(schedule.type);
   const lista = horariosPara({
-    horarios: tipo === TIPOS_DE_HORARIO.VISITA ? config?.horariosVisita : config?.horariosExperimental,
+    horarios: tipo === TIPOS_DE_HORARIO.VISITA ? listas?.horariosVisita : listas?.horariosExperimental,
     tipo, modalidade: schedule.modality, unidade: schedule.unit, modalities, units
   });
   if (!lista.length) return { horario: null };

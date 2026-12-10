@@ -525,15 +525,18 @@ service cloud.firestore {
     // Grades de horários (spec 2026-12-03-agendas), só com o Stronix 2.0. Quem lê
     // é da academia, o professor também, porque a Agenda é de todos. Só quem tem
     // a grade grava, sempre o documento inteiro (src/lib/agenda/gradesWrites.js),
-    // com exatamente as chaves que o gradesRules.test.js compara.
+    // com exatamente as chaves que o gradesRules.test.js compara. O `tipo` (Aulas,
+    // Aula experimental ou Visita, pedido do Johnny de 10/12/2026) vai em toda
+    // gravação; a grade gravada antes dele, sem o campo, é lida como de aulas.
     match /artifacts/{appId}/public/data/stronix_grades/{id} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
       allow create, update: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
+        && request.resource.data.tipo in ['aula', 'experimental', 'visita']
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
         && request.resource.data.ativo is bool
