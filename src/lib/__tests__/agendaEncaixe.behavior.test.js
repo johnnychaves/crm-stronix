@@ -54,12 +54,12 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ state = { encaixe: PEDIDO } } = {}) {
+async function montar({ state = { encaixe: PEDIDO }, search = '?vista=exp' } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search: '?vista=exp', state }] },
+    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search, state }] },
       h(ToastContext.Provider, { value: toast },
         h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: [] } },
           h(Espiao),
@@ -93,6 +93,26 @@ const preencher = async (el, valor) => {
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
 
 describe('Agenda diária, Experimentais e visitas', () => {
+  it('o clique no horário leva a lista de quem está marcado para a tela', async () => {
+    // Bug do Johnny (10/12/2026): o quadro é alto e a lista nasce embaixo dele;
+    // o clique parecia não abrir nada.
+    const rolar = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await montar({ state: null });
+    await clicar(document.querySelector('button[aria-label*="15:00"]'));
+    const painel = document.querySelector('section[aria-label="Experimental de Pilates"]');
+    expect(painel.textContent).toContain('Ana');
+    expect(rolar).toHaveBeenCalledTimes(1);
+    expect(rolar.mock.contexts[0]).toBe(painel);
+    expect(document.activeElement).toBe(painel.querySelector('h2'));
+  });
+
+  it('o horário aberto pelo endereço não rola a tela', async () => {
+    const rolar = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await montar({ state: null, search: '?vista=exp&bloco=he_aaaaaaaa' });
+    expect(document.querySelector('section[aria-label="Experimental de Pilates"]')).not.toBeNull();
+    expect(rolar).not.toHaveBeenCalled();
+  });
+
   it('mostra os horários da semana e a bandeja do lead que veio da ficha', async () => {
     await montar();
     expect(document.querySelector('button[aria-label*="15:00"]')).not.toBeNull();

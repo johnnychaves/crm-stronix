@@ -10,7 +10,7 @@
 // formulário (teclado e toque). Soltar abre a confirmação, com o aviso quando
 // o encaixe cruza um horário cheio, e confirmar volta para a ficha com o
 // Agendar aberto no encaixe: a gravação é a do Agendar (handleWizardConfirm).
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, MapPin, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
@@ -66,6 +66,14 @@ export function VistaDaAgenda({ vista, onTrocar }) {
   );
 }
 
+// Leva a lista do horário aberto para a tela e o foco ao título dela.
+function mostrarPainel(el) {
+  if (!el?.isConnected) return;
+  const calmo = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView?.({ behavior: calmo ? 'auto' : 'smooth', block: 'nearest' });
+  el.querySelector('[data-painel-titulo]')?.focus({ preventScroll: true });
+}
+
 export function AgendaExperimentais({ appUser, db, modalities = [], units = [], agora, hoje, f, setF, listenersActive }) {
   const { horariosExperimental, horariosVisita } = useGeneralConfig();
   const location = useLocation();
@@ -76,6 +84,16 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const [sobre, setSobre] = useState(null); // { dia, minuto } enquanto arrasta
   const [soltou, setSoltou] = useState(null); // { dia, minuto } da confirmação
   const formId = useId();
+  const painelRef = useRef(null);
+  // O quadro é alto e a lista de quem está marcado nasce embaixo dele: sem
+  // levar a lista para a tela, o clique parecia não fazer nada (Johnny,
+  // 10/12/2026). Só depois de um clique, nunca na abertura pelo endereço.
+  const mostrarAoAbrir = useRef(false);
+  useEffect(() => {
+    if (!f.bloco || !mostrarAoAbrir.current) return;
+    mostrarAoAbrir.current = false;
+    mostrarPainel(painelRef.current);
+  }, [f.bloco]);
   const [formDia, setFormDia] = useState('');
   const [formHora, setFormHora] = useState('');
 
@@ -254,7 +272,11 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
           infoDaAula={infoDaAula}
           agora={linhaAgora}
           chaveSel={f.bloco}
-          onAula={(g, x) => setF({ bloco: f.bloco === x.id ? null : x.id })}
+          onAula={(g, x) => {
+            const abre = f.bloco !== x.id;
+            mostrarAoAbrir.current = abre;
+            setF({ bloco: abre ? x.id : null });
+          }}
           legenda={false}
           soltar={encaixe ? {
             duracaoMin: DURACAO_DO_REGISTRO,
@@ -276,10 +298,10 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
       </section>
 
       {aberto && (
-        <section aria-label={aberto.titulo} className={cn(CARD, 'flex flex-col gap-3 p-4')}>
+        <section ref={painelRef} aria-label={aberto.titulo} className={cn(CARD, 'flex scroll-mt-24 flex-col gap-3 p-4')}>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-[15px] font-bold text-foreground">{aberto.titulo}</h2>
+              <h2 tabIndex={-1} data-painel-titulo className="font-display text-[15px] font-bold text-foreground outline-none">{aberto.titulo}</h2>
               <p className="text-[12.5px] text-muted-foreground">
                 {`${diaPorExtenso(aberto.inicio, agora)}, ${horaDe(aberto.inicio)}`}
                 {!aberto.encaixe && ` · ${aberto.ocupantes.length} de ${plural(aberto.vagas, 'vaga', 'vagas')}`}
