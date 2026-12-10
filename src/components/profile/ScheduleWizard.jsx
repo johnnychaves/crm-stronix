@@ -9,6 +9,8 @@ import { WizardFrame, WizardStepper, StageHead, WizardSummary, WizardProgress, W
 import { AulasPlanner } from './AulasPlanner.jsx';
 import { FreepassStep } from './FreepassStep.jsx';
 import { WZ_TONES } from './wizardTones.js';
+import { HorarioStep, ProfessoresStep } from './HorarioStep.jsx';
+import { TIPOS_DE_HORARIO, horariosPara, nomesJuntos } from '../../lib/agenda/horariosExp.js';
 import { aulasCountText, aulasForConfirm, aulasProblem, aulasRangeText, dayOptions as wzDayOptions, emptyAulaRows, resolveAulaRows } from '../../lib/aulasPlan.js';
 
 // ScheduleWizard: o Agendar da ficha. Tipos Mensagem, Ligação, Visita e Aula,
@@ -36,6 +38,17 @@ import { aulasCountText, aulasForConfirm, aulasProblem, aulasRangeText, dayOptio
 // 'launch', freepassId?, moving?, typeId?, aulas?, fresh? }; no lançamento por aulas,
 // `aulas` são [{ date, professorId, soloTraining }] em ordem de data, e date,
 // professorId e soloTraining são os da primeira.
+//
+// Horários de experimental e de visita (`horariosOn`, com o Stronix 2.0;
+// src/lib/agenda/horariosExp.js): quando a modalidade (ou a unidade) tem
+// horário cadastrado, a aula troca Professor e Dia e horário por "Dia e
+// horário" (só os horários, ocupado e passado fechados) e "Professores" (um ou
+// mais), e a visita troca o dia livre pelos horários da unidade. O onConfirm
+// leva também `professorIds` (a lista, o primeiro igual ao professorId) e
+// `horario` ({ id, diaSemana, inicio, duracaoMin, vagas, tipo }). Sem horário
+// cadastrado, nada muda. `registrosDosHorarios` são os registros de
+// stronix_aulas dos próximos dias (null carregando), e `ignorarIds` os que este
+// agendamento move.
 
 
 // followUpLabel = rótulo do tipo p/ follow-up (espelha o contrato).
@@ -53,6 +66,7 @@ const isContactType = (typeId) => typeId === 'mensagem' || typeId === 'ligacao';
 // ser um valor NÃO VAZIO, senão o wizard trata a etapa como não cumprida
 // (firstIncomplete testa null e string vazia).
 const WZ_OWNER_LEAD = '__lead__';
+const SEM_HORARIOS = [];
 
 const WZ_STEP_INFO = {
   modalidade: { title:'Modalidade',       hint:'Qual treino o lead vai experimentar?' },
@@ -61,6 +75,8 @@ const WZ_STEP_INFO = {
   unidade:    { title:'Unidade',          hint:'Onde a visita vai acontecer?' },
   responsavel:{ title:'Responsável',      hint:'Quem vai fazer esse contato?' },
   datahora:   { title:'Dia e horário',    hint:'Quando vai ser?' },
+  horario:    { title:'Dia e horário',    hint:'Escolha um horário livre. O ocupado fica fechado.' },
+  professores:{ title:'Professores',      hint:'Quem vai acompanhar a aula? Pode marcar mais de um.' },
   freepass:   { title:'Freepass',         hint:'' },
   aulas:      { title:'Marcar as aulas',  hint:'' },
 };
@@ -143,7 +159,7 @@ const WzPill = ({ label, hint, selected, color = 'brand', badge, onClick, index 
   );
 };
 
-const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions, professores, ownerOptions, leadOwnerName, firstName }) => {
+const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions, professores, ownerOptions, leadOwnerName, firstName, horarios, horarioTipo, registrosDosHorarios, erroDosHorarios, ignorarIds }) => {
   // Dias da Meta Diária (ex.: [1,2,3,4,5] = seg–sex) filtram os cards rápidos de dia.
   const { metaWeekdays } = useGeneralConfig();
   // Horário por-card do passo "Dia e horário" (off → 'HH:MM'); fallback no default.
@@ -187,6 +203,18 @@ const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions,
         </div>
       );
     }
+    case 'horario':
+      return (
+        <HorarioStep horarios={horarios} registros={registrosDosHorarios} erro={erroDosHorarios} ignorarIds={ignorarIds}
+          tipo={horarioTipo} modalities={modalities} units={units} valor={values.horario}
+          onEscolher={(v) => set('horario', v)} tone={WZ_TONES[color] || WZ_TONES.brand}
+          rodape={horarioTipo === TIPOS_DE_HORARIO.VISITA ? `Só aparecem os horários de visita da unidade ${values.unidade}.` : `Só aparecem os horários de aula experimental de ${values.modalidade}.`} />
+      );
+    case 'professores':
+      return (
+        <ProfessoresStep lista={professorsForModality(professores, modalities, values.modalidade)} valor={values.professores}
+          onMudar={(v) => set('professores', v.length ? v : null, { manter: true })} tone={WZ_TONES[color] || WZ_TONES.brand} modalidade={values.modalidade} />
+      );
     case 'aulas':
       return (
         <AulasPlanner rows={aulasRowsOf(values)} onChange={(rows) => set('aulas', rows)} days={wzDayOptions(5, metaWeekdays)}
@@ -300,6 +328,13 @@ const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions,
   }
 };
 
+// "Carlos Lima e Bia Rocha", ou "Treina sozinho".
+function nomesDosProfessores(ids, professores) {
+  if (!Array.isArray(ids) || !ids.length) return '';
+  if (ids.includes(SOLO_TRAINING)) return SOLO_TRAINING_LABEL;
+  return nomesJuntos(ids.map((id) => professorNameById(professores, id) || 'Professor'));
+}
+
 function wzSummary(stepId, values, professores, ownerOptions, planned) {
   switch (stepId) {
     case 'modalidade': return values.modalidade || null;
@@ -309,6 +344,8 @@ function wzSummary(stepId, values, professores, ownerOptions, planned) {
       if (values.professor === SOLO_TRAINING) return SOLO_TRAINING_LABEL;
       return values.professor ? (professorNameById(professores, values.professor) || 'Professor selecionado') : null;
     case 'quantidade': return values.quantidade ? `${values.quantidade} ${values.quantidade === 1 ? 'aula' : 'aulas'}` : null;
+    case 'professores': return nomesDosProfessores(values.professores, professores) || null;
+    case 'horario':    return values.horario?.at ? `${values.horario.at.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' })} · ${values.horario.at.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}` : null;
     // Só o nome: o título "Unidade" já aparece em cima, na linha de passos.
     case 'unidade':    return values.unidade || null;
     case 'responsavel':
@@ -333,8 +370,10 @@ const WzSummaryCard = ({ type, values, complete, professores, aulasStep, planned
     const p = (professores || []).find((x) => x.id === values.professor);
     if (p) parts.push(p.nome);
   }
+  if (values.professores?.length) parts.push(nomesDosProfessores(values.professores, professores));
   if (values.quantidade) parts.push(`${values.quantidade} ${values.quantidade === 1 ? 'aula' : 'aulas'}`);
   if (values.unidade) parts.push(`Unidade ${values.unidade}`);
+  const quando = values.horario?.at || values.datahora || null;
   return (
     <WizardSummary tone={t} Icon={type.Icon} label="Resumo do agendamento" title={type.label} complete={complete}>
       {parts.length > 0 && <p className="mt-px text-[13px] text-slate-600 dark:text-slate-300">{parts.join(', ')}</p>}
@@ -348,9 +387,9 @@ const WzSummaryCard = ({ type, values, complete, professores, aulasStep, planned
             <Clock size={12} aria-hidden="true" /> Falta marcar as aulas
           </span>
         )
-      ) : values.datahora ? (
+      ) : quando ? (
         <span className={cn('mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold', t.text, t.darkText)}>
-          <Calendar size={13} aria-hidden="true" /> {wzFmtDateTime(values.datahora)}
+          <Calendar size={13} aria-hidden="true" /> {wzFmtDateTime(quando)}
         </span>
       ) : (
         <span className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -361,8 +400,8 @@ const WzSummaryCard = ({ type, values, complete, professores, aulasStep, planned
   );
 };
 
-function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [], leadOwnerName = null, leadOwnerId = null, initialTypeId = null, initialModalidade = null, freshFreepassId = null, freepassOn = false, freepassChoice = null, leadFirstName = '' }) {
-  const { modalities, trialClassOptions, units, professores } = useGeneralConfig();
+function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [], leadOwnerName = null, leadOwnerId = null, initialTypeId = null, initialModalidade = null, freshFreepassId = null, freepassOn = false, freepassChoice = null, leadFirstName = '', horariosOn = false, registrosDosHorarios = null, erroDosHorarios = null, ignorarIds = [] }) {
+  const { modalities, trialClassOptions, units, professores, horariosExperimental, horariosVisita } = useGeneralConfig();
   // O tipo pode vir escolhido (o Remarcar do A seguir abre já na visita ou na aula).
   const [typeId, setTypeId] = useState(WZ_TYPES.some((tp) => tp.id === initialTypeId) ? initialTypeId : null);
   const [values, setValues] = useState(() => (
@@ -391,15 +430,29 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
   // Com o freepass, a aula não tem "Quantas aulas"; o tipo por aulas marca
   // todas as aulas de uma vez, no lugar de professor e dia.
   const launchAulas = values.freepass?.kind === 'launch' && values.freepass.typeKind === FREEPASS_KINDS.AULAS;
+  // Os horários da modalidade (ou da unidade) escolhida. Antes da escolha, a
+  // academia que tem algum horário já mostra os passos novos na linha.
+  const horarioTipo = typeId === 'visita' ? TIPOS_DE_HORARIO.VISITA : TIPOS_DE_HORARIO.AULA;
+  const todosOsHorarios = (horarioTipo === TIPOS_DE_HORARIO.VISITA ? horariosVisita : horariosExperimental) ?? SEM_HORARIOS;
+  const horarios = useMemo(() => (
+    horariosOn && (typeId === 'aula' || typeId === 'visita')
+      ? horariosPara({ horarios: todosOsHorarios, tipo: horarioTipo, modalidade: values.modalidade, unidade: values.unidade, modalities, units })
+      : []
+  ), [horariosOn, typeId, todosOsHorarios, horarioTipo, values.modalidade, values.unidade, modalities, units]);
+  const escolhaFeita = typeId === 'visita' ? values.unidade : values.modalidade;
+  const usaHorarios = horariosOn && (escolhaFeita ? horarios.length > 0 : todosOsHorarios.length > 0);
   const flow = useMemo(() => {
     if (!type) return [];
     if (isContactType(type.id) && ownerOptions.length > 0) return ['responsavel', ...type.flow];
+    if (type.id === 'visita' && usaHorarios) return ['unidade', 'horario'];
     if (type.id === 'aula' && freepassOn) {
-      if (!freepassChoice) return ['modalidade', 'professor', 'datahora'];
-      return launchAulas ? ['modalidade', 'freepass', 'aulas'] : ['modalidade', 'freepass', 'professor', 'datahora'];
+      const fim = usaHorarios ? ['horario', 'professores'] : ['professor', 'datahora'];
+      if (!freepassChoice) return ['modalidade', ...fim];
+      return launchAulas ? ['modalidade', 'freepass', 'aulas'] : ['modalidade', 'freepass', ...fim];
     }
+    if (type.id === 'aula' && usaHorarios) return ['modalidade', 'horario', 'professores'];
     return type.flow;
-  }, [type, ownerOptions, freepassOn, freepassChoice, launchAulas]);
+  }, [type, ownerOptions, freepassOn, freepassChoice, launchAulas, usaHorarios]);
   const color = type ? type.color : 'brand';
   const qtyOptions = (trialClassOptions && trialClassOptions.length ? trialClassOptions : [1]);
   const choice = flow.includes('freepass') && values.modalidade ? freepassChoice(values.modalidade, freshId) : null;
@@ -408,7 +461,7 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
   const aulasIssue = aulasStep ? aulasProblem(resolvedAulas) : null;
   const planned = aulasStep && !aulasIssue ? aulasForConfirm(resolvedAulas) : null;
 
-  const firstIncomplete = flow.find((s) => (s === 'aulas' ? Boolean(aulasIssue) : values[s] == null || values[s] === '')) ?? null;
+  const firstIncomplete = flow.find((s) => (s === 'aulas' ? Boolean(aulasIssue) : values[s] == null || values[s] === '' || (Array.isArray(values[s]) && !values[s].length))) ?? null;
 
   // O passo aberto embaixo. O último (dia e horário, ou as aulas) nunca fecha:
   // com tudo preenchido ele continua aberto, para a pessoa ajustar.
@@ -416,14 +469,15 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
   const complete = Boolean(type) && firstIncomplete === null;
   const head = active === 'aulas' ? aulasHead(values, leadFirstName) : WZ_STEP_INFO[active];
 
-  const setVal = (key, val) => {
+  // `manter`: a escolha de vários (Professores) não fecha o passo a cada clique.
+  const setVal = (key, val, { manter = false } = {}) => {
     setValues(v => {
       const next = { ...v, [key]: val };
       const idx = flow.indexOf(key);
-      if (idx !== -1 && editing) flow.slice(idx+1).forEach(s => { delete next[s]; });
+      if (idx !== -1 && editing && !manter) flow.slice(idx+1).forEach(s => { delete next[s]; });
       return next;
     });
-    setEditing(null);
+    if (!manter) setEditing(null);
   };
 
   const pickType = (id) => { setTypeId(id); setValues({}); setEditing(null); };
@@ -442,6 +496,15 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
     // O horário das aulas é conferido de novo no relógio de agora: a tela pode
     // ter ficado aberta até a aula passar. O redesenho mostra o aviso no passo.
     if (aulasStep && aulasProblem(resolvedAulas, new Date())) { setRecheck((n) => n + 1); return; }
+    // O horário pode ter passado com a tela aberta: volta ao passo, sem ele.
+    const horarioEscolhido = flow.includes('horario') ? horarios.find((h) => h.id === values.horario?.horarioId) : null;
+    if (flow.includes('horario') && (!horarioEscolhido || values.horario.at.getTime() <= Date.now())) {
+      setValues((v) => { const next = { ...v }; delete next.horario; return next; });
+      setEditing('horario');
+      return;
+    }
+    const profsDoHorario = flow.includes('professores') ? (values.professores || []) : null;
+    const comProfessores = profsDoHorario ? profsDoHorario.filter((id) => id !== SOLO_TRAINING) : null;
     const escolhido = values.responsavel && values.responsavel !== WZ_OWNER_LEAD ? values.responsavel : null;
     const isAula = type.id === 'aula';
     // Sem o passo (lead em Perda), a aula do módulo é avulsa.
@@ -452,10 +515,14 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
     const ok = await onConfirm({
       typeId: type.id,
       typeLabel: type.followUpLabel,
-      date: first ? first.date : values.datahora,
+      date: first ? first.date : horarioEscolhido ? values.horario.at : values.datahora,
       modalidade: isAula ? (values.modalidade || null) : null,
-      professorId: first ? first.professorId : (isAula && values.professor !== SOLO_TRAINING ? (values.professor || null) : null),
-      soloTraining: first ? first.soloTraining : (isAula && values.professor === SOLO_TRAINING),
+      professorId: first ? first.professorId
+        : comProfessores ? (comProfessores[0] || null)
+          : (isAula && values.professor !== SOLO_TRAINING ? (values.professor || null) : null),
+      soloTraining: first ? first.soloTraining : comProfessores ? profsDoHorario.includes(SOLO_TRAINING) : (isAula && values.professor === SOLO_TRAINING),
+      professorIds: isAula && comProfessores ? comProfessores : null,
+      horario: horarioEscolhido ? { ...horarioEscolhido, tipo: horarioTipo } : null,
       quantidade: isAula && !freepassOn ? (values.quantidade || null) : null,
       freepass: fp && {
         kind: fp.kind,
@@ -495,7 +562,8 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
           <StageHead key={`head-${active}`} title={head.title} hint={head.hint} />
           <WzStepBody key={active} stepId={active} values={values} set={setVal} color={color}
             modalities={modalities} units={units} qtyOptions={qtyOptions} professores={professores}
-            ownerOptions={ownerOptions} leadOwnerName={leadOwnerName} firstName={leadFirstName}/>
+            ownerOptions={ownerOptions} leadOwnerName={leadOwnerName} firstName={leadFirstName}
+            horarios={horarios} horarioTipo={horarioTipo} registrosDosHorarios={registrosDosHorarios} erroDosHorarios={erroDosHorarios} ignorarIds={ignorarIds}/>
         </>
       )}
       aside={(

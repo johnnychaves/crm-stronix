@@ -296,8 +296,9 @@ describe('as ações do professor na ficha passam pelo logInteraction', () => {
     expect(corpo).toContain('const up = buildSchedulePatch({');
     expect(corpo).toMatch(/const leadAppt = !slot \? \(fresh \? \{\} : up\)\s*: slot\.id === currentAulaId && isAula \? up\s*: leadPointsTo\(lead, slot\) \? \{\}\s*: slotPatchFor\(\{/);
     // O gancho do lote grava só o registro da aula ou da visita (stronix_aulas,
-    // que o professor grava como qualquer membro) e o freepass.
-    expect(corpo).toMatch(/\{ \.\.\.leadAppt, \.\.\.freepassLead \},\s*recordSide \|\| fpSide\?\.extra \? \(batch\) => \{\s*recordSide\?\.apply\(batch\);\s*fpSide\?\.extra\?\.\(batch\);\s*\} : null\s*\);/);
+    // que o professor grava como qualquer membro), o freepass e a vaga do
+    // horário de experimental (stronix_exp_vagas, também de qualquer membro).
+    expect(corpo).toMatch(/\{ \.\.\.leadAppt, \.\.\.freepassLead \},\s*recordSide \|\| fpSide\?\.extra \|\| vaga \? \(batch\) => \{\s*recordSide\?\.apply\(batch\);\s*fpSide\?\.extra\?\.\(batch\);\s*if \(vaga\) gravarVagaNoLote\(batch, \{[^}]*\}\);\s*\} : null\s*\);/);
     expect(corpo).toContain('const freepassLead = fpSide ? fpSide.leadPatch : {};');
   });
 
