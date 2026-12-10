@@ -263,7 +263,9 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
           chaveSel={f.bloco}
           onAula={(g, x) => {
             if (f.bloco !== x.id) origem.current = document.activeElement;
-            setF({ bloco: f.bloco === x.id ? null : x.id });
+            // Sem o módulo a vista vem sem `vista=exp` no endereço, e o `bloco`
+            // só vale com ela (screenParams): o clique grava as duas.
+            setF({ ...(soExp ? { vista: 'exp' } : {}), bloco: f.bloco === x.id ? null : x.id });
           }}
           legenda={false}
           soltar={encaixe ? {

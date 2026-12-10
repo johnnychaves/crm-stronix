@@ -261,4 +261,15 @@ describe('sem o Stronix 2.0', () => {
     expect(fs.lidas.every((c) => c === 'stronix_aulas')).toBe(true);
     expect(fs.lidas).toContain('stronix_aulas');
   });
+  it('o clique no horário abre a gaveta mesmo sem vista no endereço, com a barra para marcar pessoa', async () => {
+    // Johnny (10/12/2026): "Na agenda diária agora não consigo clicar para
+    // adicionar um lead". Sem o módulo a Agenda abre na vista dos horários sem
+    // o `vista=exp` no endereço, e o `bloco` sem ele era jogado fora.
+    await montar({ state: null, appUser: { ...GESTOR, tenantModules: [] }, search: '' });
+    await clicar(document.querySelector('button[aria-label*="16:00"]'));
+    const gaveta = document.querySelector('[role="dialog"]');
+    expect(gaveta).not.toBeNull();
+    expect(gaveta.querySelector('#exp-busca-pessoa')).not.toBeNull();
+  });
 });
+
