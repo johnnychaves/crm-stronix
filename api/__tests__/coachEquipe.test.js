@@ -77,10 +77,17 @@ describe('papel no Coach', () => {
     expect(papelNoCoach(null)).toBeNull();
   });
 
-  it('a pessoa leva só a lista fechada, e o professor ligado só no papel de professor', () => {
-    const p = pessoaDoCoach({ role: 'admin', name: ' Gil ', professorId: 'x', cpf: '1', phone: '2' }, 'g1', 'G@X.com');
+  it('a pessoa leva só a lista fechada', () => {
+    const p = pessoaDoCoach({ role: 'admin', name: ' Gil ', cpf: '1', phone: '2' }, 'g1', 'G@X.com');
     expect(p).toEqual({ uid: 'g1', email: 'g@x.com', nome: 'Gil', papel: 'dono', professorId: null });
     expect(pessoaDoCoach({ role: 'professor' }, 'p1', '')).toBeNull();
+  });
+
+  // Regressão do review de 10/12/2026: o Gestor que dá aula entrava no Coach
+  // sem o professor ligado, e a troca de professor não achava os alunos dele.
+  it('o Gestor que dá aula leva o professor ligado', () => {
+    const p = pessoaDoCoach({ role: 'admin', name: 'Gil', professorId: ' prof-g ' }, 'g1', 'g@x.com');
+    expect(p).toEqual({ uid: 'g1', email: 'g@x.com', nome: 'Gil', papel: 'dono', professorId: 'prof-g' });
   });
 
   it('o token de outra academia, do super-admin ou do Acessar como não entra', () => {
