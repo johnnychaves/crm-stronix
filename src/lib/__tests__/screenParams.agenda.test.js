@@ -59,6 +59,9 @@ describe('Agenda no endereço', () => {
     expect(ler('?vista=outra').vista).toBe(null);
     expect(ler('?vista=exp&bloco=he_abcd1234').bloco).toBe('he_abcd1234');
     expect(ler('?vista=exp&bloco=r_AbC123').bloco).toBe('r_AbC123');
+    // O id do horário da grade (h_ mais 8): sem ele, o clique no bloco não abria nada.
+    expect(ler('?vista=exp&bloco=h_k3j9x0aa').bloco).toBe('h_k3j9x0aa');
+    expect(ler('?vista=exp&bloco=h_k3j9x0').bloco).toBe('h_k3j9x0');
     // Sem a vista, ou com lixo, o bloco cai.
     expect(ler('?bloco=he_abcd1234').bloco).toBe(null);
     expect(ler('?vista=exp&bloco=../x').bloco).toBe(null);
