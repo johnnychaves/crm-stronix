@@ -33,7 +33,9 @@ const comecoDoDia = (d) => { const f = new Date(d); f.setHours(0, 0, 0, 0); retu
 // encheu (null). Os registros do dia pegam também o que encosta no horário
 // vindo da véspera, porque a janela é o dia inteiro e os horários terminam no
 // mesmo dia.
-export async function conferirVaga({ db, horario, inicio, aulaId, tipo, modalities, units }) {
+// No encaixe, `inicio` é o começo do horário cruzado e `inicioDoRegistro`, o do
+// agendamento (encaixe.js).
+export async function conferirVaga({ db, horario, inicio, inicioDoRegistro = inicio, aulaId, tipo, modalities, units }) {
   const snap = await getDocs(query(
     collection(db, ...base(db, AULAS_PATH)),
     where('scheduledFor', '>=', comecoDoDia(inicio)),
@@ -47,11 +49,13 @@ export async function conferirVaga({ db, horario, inicio, aulaId, tipo, modaliti
   }));
   // A vaga gravada pode apontar para um registro de outro dia (movido): ele
   // não está na leitura do dia, e a conta o trata como vencido.
-  return vagaParaGravar({ horario, inicio, registros, vagas, aulaId, tipo, modalities, units });
+  return vagaParaGravar({ horario, inicio, inicioDoRegistro, registros, vagas, aulaId, tipo, modalities, units });
 }
 
 // A vaga no mesmo lote do agendamento. Se outra pessoa gravou a mesma vaga
 // antes, a regra recusa o lote inteiro.
+// `inicio` é o instante do agendamento (o encaixe grava a vaga de cada horário
+// que cruza com o instante dele, no mesmo dia).
 export function gravarVagaNoLote(batch, { db, horario, inicio, n, aulaId, appUser }) {
   batch.set(
     doc(db, ...base(db, EXP_VAGAS_PATH, idDaVaga(horario.id, chaveDoDia(inicio), n))),

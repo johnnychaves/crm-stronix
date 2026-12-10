@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, GraduationCap, Lock, UserRound } from 'lucide-react';
+import { ArrowUpRight, Check, GraduationCap, Lock, MoveDiagonal, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SOLO_TRAINING, SOLO_TRAINING_LABEL } from '../../lib/professores.js';
 import {
@@ -21,8 +21,13 @@ const rotuloDoDia = (o) => {
 const BASE = 'bg-white border-slate-200 hover:border-slate-300 dark:bg-white/[0.02] dark:border-white/[0.07] dark:hover:border-white/15';
 const escolhidoCls = (t) => cn(t.soft, t.darkSoft, 'border-transparent ring-2', t.ring, t.darkRing);
 
-// `valor` é { horarioId, at }. `registros` null enquanto a leitura não chegou.
-export function HorarioStep({ horarios, registros, erro = null, ignorarIds = [], tipo, modalities, units, valor, onEscolher, tone: t, rodape, agora = new Date() }) {
+// `valor` é { horarioId, at }, ou { encaixe: true, at, aceitos } quando voltou
+// do encaixe da Agenda diária. `registros` null enquanto a leitura não chegou.
+// `onEncaixar` leva o lead à Agenda para encaixar fora da lista.
+const p2 = (n) => String(n).padStart(2, '0');
+const quandoDoEncaixe = (at) => `${at.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })}, ${p2(at.getHours())}:${p2(at.getMinutes())}`;
+
+export function HorarioStep({ horarios, registros, erro = null, ignorarIds = [], tipo, modalities, units, valor, onEscolher, onEncaixar = null, tone: t, rodape, agora = new Date() }) {
   const dias = diasComHorario(horarios, agora);
   const linhasDe = (date) => horariosDoDia({ horarios, dia: date, registros: registros || [], agora, tipo, modalities, units, ignorarIds });
   const inicial = Math.max(0, valor?.at ? dias.findIndex((o) => mesmoDia(o.date, valor.at)) : registros ? dias.findIndex((o) => livresNoDia(linhasDe(o.date)) > 0) : 0);
@@ -35,8 +40,20 @@ export function HorarioStep({ horarios, registros, erro = null, ignorarIds = [],
 
   const atual = dias[Math.min(dia, dias.length - 1)];
   const linhas = linhasDe(atual.date);
+  const encaixe = valor?.encaixe && valor.at instanceof Date ? valor : null;
   return (
     <div className="flex flex-col gap-3">
+      {encaixe && (
+        <div role="status" className={cn('flex items-center gap-2.5 rounded-xl px-3 py-2.5', escolhidoCls(t))}>
+          <MoveDiagonal size={16} className={cn('shrink-0', t.text, t.darkText)} aria-hidden="true" />
+          <div className="min-w-0 text-[13px] leading-snug">
+            <div className={cn('font-semibold', t.text, t.darkText)}>{`Encaixe pela Agenda: ${quandoDoEncaixe(encaixe.at)}`}</div>
+            <div className="text-[12px] text-slate-600 dark:text-slate-300">
+              {encaixe.aceitos?.length ? 'Passa da vaga de um horário cheio, como você confirmou.' : 'Ocupa uma vaga de cada horário que cruza.'} Para trocar, escolha um horário abaixo.
+            </div>
+          </div>
+        </div>
+      )}
       <div role="group" aria-label="Dia" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {dias.map((o, i) => {
           const livres = livresNoDia(linhasDe(o.date));
@@ -75,6 +92,14 @@ export function HorarioStep({ horarios, registros, erro = null, ignorarIds = [],
         })}
       </div>
       {rodape && <p className="text-[12px] text-muted-foreground">{rodape}</p>}
+      {onEncaixar && (
+        <p className="text-[12px] text-muted-foreground">
+          Fora da lista?{' '}
+          <button type="button" onClick={onEncaixar} className="inline-flex items-center gap-0.5 rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+            Encaixar pela Agenda diária<ArrowUpRight size={12} aria-hidden="true" />
+          </button>
+        </p>
+      )}
     </div>
   );
 }

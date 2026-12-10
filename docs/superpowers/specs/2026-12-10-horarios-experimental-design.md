@@ -29,7 +29,16 @@ A tela conta a ocupação pelos registros que cruzam o horário. Na gravação, 
 
 ## Entregas
 
-1. Cadastro dos horários e Agendar da ficha com horário e vários professores (este PR).
-2. Agenda diária com a vista "Experimentais e visitas" e o encaixe por arrasto.
+1. Cadastro dos horários e Agendar da ficha com horário e vários professores (PR 444).
+2. Agenda diária com a vista "Experimentais e visitas" e o encaixe por arrasto (ver abaixo).
 3. Meta, freepass do cartão e Agenda de hoje de cada professor.
 4. Stronizap e IA agendando pelos horários.
+
+## Encaixe pela Agenda diária (entrega 2)
+
+- O Agendar da ficha, no passo Dia e horário, tem "Fora da lista? Encaixar pela Agenda diária". O link leva o lead para a Agenda (`vista=exp`) no state da navegação, nunca no endereço.
+- A Agenda mostra a semana com uma faixa por modalidade com horário, a Visita e os encaixes que não começam num horário. A bandeja "Para encaixar" arrasta o lead para o dia e a hora, de 15 em 15 minutos; sem arrastar, um formulário com dia e hora faz o mesmo.
+- O registro dura 60 minutos. O encaixe tira uma vaga de cada horário que ele cruza. Se algum está cheio, a confirmação avisa e o botão vira "Encaixar assim mesmo".
+- Confirmar volta para a ficha com o tipo, a modalidade ou a unidade, o instante e os horários cheios aceitos. A ficha abre o Agendar com o Dia e horário feito; os professores se escolhem ali, como na lista.
+- Ao gravar, a ficha relê cada horário cruzado e grava uma vaga em cada um que tem lugar, com `inicio` igual ao instante do registro (a regra publicada já aceita, sem mudança). O cheio aceito fica sem vaga. O que encheu depois da confirmação barra a gravação.
+- Diferença do mockup: a escolha do professor ficou no Agendar da ficha, e não na janela da Agenda, para não repetir o passo Professores em dois lugares.

@@ -136,3 +136,45 @@ describe('visita com horários', () => {
     expect(onConfirm.mock.calls[0][0]).toMatchObject({ date: new Date(2026, 9, 16, 16, 0), horario: { id: 'hv_10', tipo: 'visita' } });
   });
 });
+
+describe('encaixe pela Agenda diária (PR 2)', () => {
+  it('"Fora da lista?" leva o tipo e a modalidade para a Agenda', async () => {
+    const onEncaixar = vi.fn();
+    await montar({ onEncaixar });
+    await clicar(botao('Pilates'));
+    await clicar(botao('Encaixar pela Agenda diária'));
+    expect(onEncaixar).toHaveBeenCalledWith({ tipo: 'aula', modalidade: 'Pilates', unidade: null });
+  });
+
+  it('sem quem possa abrir a Agenda, o link não aparece', async () => {
+    await montar();
+    await clicar(botao('Pilates'));
+    expect(botao('Encaixar pela Agenda diária')).toBeNull();
+  });
+
+  it('a volta da Agenda abre no encaixe e confirma no instante dele, com os horários aceitos', async () => {
+    const onConfirm = await montar({
+      initialModalidade: 'Pilates',
+      initialEncaixe: { at: new Date(2026, 9, 16, 14, 30), aceitos: ['he_14'], unidade: null },
+    });
+    // O passo Dia e horário nasce feito, e o assistente abre em Professores.
+    expect(passos()[2]).toBe('Dia e horárioEncaixe 16/10 · 14:30');
+    expect(document.body.textContent).toContain('Quem vai acompanhar a aula?');
+    await clicar(botao('Leonardo'));
+    await clicar(botao('Confirmar agendamento'));
+    const dados = onConfirm.mock.calls[0][0];
+    expect(dados.date).toEqual(new Date(2026, 9, 16, 14, 30));
+    expect(dados.encaixe).toEqual({ tipo: 'aula', aceitos: ['he_14'] });
+    expect(dados.professorIds).toEqual(['p1']);
+  });
+
+  it('o encaixe que passou da hora enquanto a ficha esperava não confirma', async () => {
+    const onConfirm = await montar({
+      initialModalidade: 'Pilates',
+      initialEncaixe: { at: new Date(2026, 9, 16, 9, 30), aceitos: [], unidade: null },
+    });
+    await clicar(botao('Leonardo'));
+    await clicar(botao('Confirmar agendamento'));
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+});

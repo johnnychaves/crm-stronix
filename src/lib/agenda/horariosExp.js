@@ -263,9 +263,11 @@ export function vagaValida(vaga, registrosPorId) {
 //   uma vaga do horário; null quando o horário encheu.
 // `vagas` são as vagas gravadas do horário no dia (índice n-1, ou null);
 // `registros` são os registros do dia; `aulaId` o registro deste agendamento.
-export function vagaParaGravar({ horario, inicio, registros, vagas = [], aulaId, tipo, modalities = [], units = [] }) {
+// `inicio` é o começo do horário; `inicioDoRegistro`, o do agendamento, que só
+// é outro no encaixe (a vaga guarda o instante do registro, como a regra confere).
+export function vagaParaGravar({ horario, inicio, inicioDoRegistro = inicio, registros, vagas = [], aulaId, tipo, modalities = [], units = [] }) {
   const porId = new Map(lista(registros).map((r) => [r.id, r]));
-  const doRegistro = (v) => v && v.aulaId === aulaId && tempo(v.inicio) === inicio.getTime();
+  const doRegistro = (v) => v && v.aulaId === aulaId && tempo(v.inicio) === inicioDoRegistro.getTime();
   if (vagas.some((v) => doRegistro(v))) return { jaTem: true };
   const ocupantes = lista(registros).filter((r) => r.id !== aulaId && registroOcupa(r, { horario, inicio, tipo, modalities, units }));
   if (ocupantes.length >= horario.vagas) return null;

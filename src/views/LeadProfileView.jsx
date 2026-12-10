@@ -8,6 +8,7 @@ import { useLeadFreepasses } from '../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../hooks/useLeadAulas.js';
 import { useRegistrosDosHorarios } from '../hooks/useRegistrosDosHorarios.js';
 import { conferirVaga, gravarVagaNoLote } from '../lib/agenda/horariosExpWrites.js';
+import { planoDoEncaixe, vagasDoEncaixe, semEncaixe } from '../lib/agenda/encaixe.js';
 import { TIPOS_DE_HORARIO, nomesJuntos } from '../lib/agenda/horariosExp.js';
 import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
 import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
@@ -89,7 +90,8 @@ import { upNextOf } from '../lib/upNext.js';
 import { writeAppointmentOutcome } from '../lib/appointmentOutcome.js';
 import { outcomeOptionsFor, schedulePresetOf } from '../lib/fichaOutcome.js';
 import { saveContextField } from '../lib/contextWrites.js';
-import { FICHA_TABS } from '../lib/routes.js';
+import { FICHA_TABS, canAccess, hrefFor } from '../lib/routes.js';
+import { useLocation, useNavigate } from 'react-router';
 import {
   groupTimeline,
   classifyInteraction,
@@ -250,10 +252,50 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Agendar nascer em branco.
   const [scheduleStart, setScheduleStart] = useState({ type: null, modalidade: null, freepassId: null, n: 0 });
   const openComposer = (mode = 'note') => {
-    setScheduleStart((s) => (s.type || s.freepassId ? { ...s, type: null, modalidade: null, freepassId: null } : s));
+    setScheduleStart((s) => (s.type || s.freepassId || s.encaixe ? { ...s, type: null, modalidade: null, freepassId: null, encaixe: null } : s));
     setComposer({ open: true, mode });
   };
   const closeComposer = () => setComposer({ open: true, mode: 'note' });
+
+  // O encaixe fora da lista (encaixe.js, decisão do Johnny de 10/12/2026): o
+  // "Encaixar pela Agenda diária" do Agendar leva o lead à Agenda, e a
+  // confirmação de lá volta para cá com o state `encaixe` ({ tipo, modalidade,
+  // unidade, at em ISO, aceitos }). Cada volta (location.key) abre o Agendar
+  // uma vez, já no encaixe; o ajuste é no render, sem effect.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const encaixeVolta = canTimeline && freepassOn && location.state?.encaixe && typeof location.state.encaixe.at === 'string' && !location.state.encaixe.leadId
+    ? location.state.encaixe : null;
+  const [encaixeVisto, setEncaixeVisto] = useState(null);
+  if (encaixeVolta && encaixeVisto !== location.key) {
+    setEncaixeVisto(location.key);
+    const at = new Date(encaixeVolta.at);
+    if (!Number.isNaN(at.getTime())) {
+      setScheduleStart((st) => ({
+        type: encaixeVolta.tipo === 'visita' ? 'visita' : 'aula',
+        modalidade: typeof encaixeVolta.modalidade === 'string' ? encaixeVolta.modalidade : null,
+        freepassId: null,
+        encaixe: { at, aceitos: Array.isArray(encaixeVolta.aceitos) ? encaixeVolta.aceitos.filter((x) => typeof x === 'string') : [], unidade: typeof encaixeVolta.unidade === 'string' ? encaixeVolta.unidade : null },
+        n: st.n + 1,
+      }));
+      setComposer({ open: true, mode: 'schedule' });
+    }
+  }
+  // O state da volta sai do histórico quando o Agendar grava ou é fechado, para
+  // o F5 não abrir o encaixe de novo.
+  const esquecerEncaixe = () => {
+    if (!location.state?.encaixe) return;
+    // A entrada de agora (caminho e query) com o state sem o encaixe.
+    navigate(location, { replace: true, state: semEncaixe(location.state) });
+  };
+  const podeEncaixar = horariosOn && canAccess('agenda', appUser);
+  const irEncaixar = ({ tipo, modalidade, unidade }) => {
+    const destino = hrefFor(appUser?.tenantId, 'agenda');
+    if (!destino) return;
+    navigate(`${destino}?vista=exp`, {
+      state: { encaixe: { leadId: lead.id, nome: lead.name || '', tipo, modalidade, unidade, ignorarIds: agendamentosDoLead } },
+    });
+  };
   // Quem grava fecha o compositor só se ele ainda está no modo que gravou: a
   // gravação lenta não fecha o compositor que a pessoa já levou a outro modo, e
   // o Reativar lead e o Marcar perda do cabeçalho, que passam pela mudança de
@@ -866,7 +908,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // os outros na Agenda no dia deles. Com `via: 'contratos'`, é o lançamento por aulas da aba Contratos,
   // que já conferiu o launchCheck. Devolve false quando não grava, para o
   // assistente ficar como está, e true quando grava.
-  const handleWizardConfirm = async ({ typeLabel, date, modalidade, professorId, soloTraining, quantidade, unidade, note: wizNote, contactOwnerId: wizOwnerId, contactOwnerName: wizOwnerName, freepass: fpPick = null, professorIds = null, horario = null }) => {
+  const handleWizardConfirm = async ({ typeLabel, date, modalidade, professorId, soloTraining, quantidade, unidade, note: wizNote, contactOwnerId: wizOwnerId, contactOwnerName: wizOwnerName, freepass: fpPick = null, professorIds = null, horario = null, encaixe = null }) => {
     if (!canTimeline) { toast.warning('Você não tem permissão para agendar neste lead.'); return false; }
     if (!(date instanceof Date) || isNaN(date.getTime())) { toast.warning('Selecione o dia e o horário.'); return false; }
     const appointmentType = normalizeAppointmentType(typeLabel); // 'visita' | 'aula_experimental' | null
@@ -983,20 +1025,45 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       // Horário de experimental ou de visita: a vaga é conferida de novo com os
       // dados de agora e gravada no mesmo lote. Se outra pessoa levou a vaga
       // no meio, a regra recusa o lote e nada é gravado.
-      const registroDoHorario = !horario ? null
+      const comVaga = Boolean(horario || encaixe);
+      const registroDoHorario = !comVaga ? null
         : isAula ? currentAulaId
           : recordSide?.visitaId || recordSide?.records?.find((r) => r.type === 'visita' && r.status === AULA_STATUS.AGENDADA)?.id || null;
-      let vaga = null;
+      const tipoDoHorario = isAula ? TIPOS_DE_HORARIO.AULA : TIPOS_DE_HORARIO.VISITA;
+      const vagas = [];
       if (horario) {
         const conferida = registroDoHorario
-          ? await conferirVaga({ db, horario, inicio: date, aulaId: registroDoHorario, tipo: isAula ? TIPOS_DE_HORARIO.AULA : TIPOS_DE_HORARIO.VISITA, modalities, units })
+          ? await conferirVaga({ db, horario, inicio: date, aulaId: registroDoHorario, tipo: tipoDoHorario, modalities, units })
           : null;
         if (!conferida) {
           toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
           setLoading(false);
           return false;
         }
-        if (conferida.n) vaga = { n: conferida.n };
+        if (conferida.n) vagas.push({ horario, n: conferida.n });
+      } else if (encaixe && registroDoHorario) {
+        // O encaixe da Agenda (encaixe.js, opção A): uma vaga de cada horário
+        // que ele cruza. O horário cheio que a pessoa confirmou fica sem vaga;
+        // o que encheu depois da confirmação barra tudo.
+        const plano = planoDoEncaixe({
+          horarios: isAula ? horariosExperimental : horariosVisita, tipo: tipoDoHorario, at: date,
+          modalidade, unidade, modalities, units,
+        });
+        const conferencias = await Promise.all((plano?.cruzados || []).map(async (c) => ({
+          horario: c.horario, inicio: c.inicio,
+          conferida: await conferirVaga({ db, horario: c.horario, inicio: c.inicio, inicioDoRegistro: date, aulaId: registroDoHorario, tipo: tipoDoHorario, modalities, units }),
+        })));
+        const { vagas: doEncaixe, encheu } = vagasDoEncaixe(conferencias, encaixe.aceitos);
+        if (encheu.length) {
+          toast.warning(`O horário das ${encheu[0].inicio} encheu enquanto você encaixava. Volte à Agenda e confira.`);
+          setLoading(false);
+          return false;
+        }
+        vagas.push(...doEncaixe);
+      } else if (encaixe) {
+        toast.warning('Não deu para conferir as vagas do encaixe. Tente de novo.');
+        setLoading(false);
+        return false;
       }
 
       // A aula pendente que saiu de um freepass (para outro, para avulsa, ou
@@ -1045,22 +1112,23 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           ...(fpSide?.notes || []),
         ],
         { ...leadAppt, ...freepassLead },
-        recordSide || fpSide?.extra || vaga ? (batch) => {
+        recordSide || fpSide?.extra || vagas.length ? (batch) => {
           recordSide?.apply(batch);
           fpSide?.extra?.(batch);
-          if (vaga) gravarVagaNoLote(batch, { db, horario, inicio: date, n: vaga.n, aulaId: registroDoHorario, appUser });
+          for (const v of vagas) gravarVagaNoLote(batch, { db, horario: v.horario, inicio: date, n: v.n, aulaId: registroDoHorario, appUser });
         } : null
       );
 
       toast.success(launch ? `Freepass lançado. ${launch.extras.length ? 'Primeira aula' : 'Aula'} em ${dateStr}.` : `Agendamento criado para ${dateStr}.`);
       // O lançamento pela aba Contratos não fecha o Agendar que ficou aberto na Linha do tempo.
       if (fpPick?.via !== 'contratos') closeComposerIn('schedule');
+      if (encaixe) esquecerEncaixe();
       setLoading(false);
       return true;
     } catch (e) {
       console.error(e);
       // Com o horário, a recusa da regra quase sempre é a vaga que outra pessoa levou.
-      if (horario && e?.code === 'permission-denied') toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
+      if ((horario || encaixe) && e?.code === 'permission-denied') toast.warning(encaixe ? 'Um horário que o encaixe cruza acabou de ser ocupado. Volte à Agenda e confira.' : 'Esse horário acabou de ser ocupado. Escolha outro.');
       else toast.error('Não foi possível salvar o agendamento.');
       setLoading(false);
       return false;
@@ -1880,7 +1948,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 initialModalidade={scheduleStart.modalidade}
                 freshFreepassId={scheduleStart.freepassId}
                 onConfirm={handleWizardConfirm}
-                onCancel={closeComposer}
+                onCancel={() => { esquecerEncaixe(); closeComposer(); }}
                 submitting={loading}
                 usersList={activeUsers}
                 leadOwnerName={lead.consultantName || null}
@@ -1893,6 +1961,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 registrosDosHorarios={registrosDosHorarios}
                 erroDosHorarios={erroDosHorarios}
                 ignorarIds={scheduleStart.freepassId ? [] : agendamentosDoLead}
+                initialEncaixe={scheduleStart.encaixe || null}
+                onEncaixar={podeEncaixar && !scheduleStart.freepassId ? irEncaixar : null}
               />
             )}
           />

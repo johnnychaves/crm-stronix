@@ -10,7 +10,7 @@ const ler = (q, c = ctx) => readScreenParams('agenda', q, c);
 
 describe('Agenda no endereço', () => {
   it('os nomes, na ordem', () => {
-    expect(SCREEN_PARAM_NAMES.agenda).toEqual(['semana', 'mod', 'grade', 'prof', 'aula']);
+    expect(SCREEN_PARAM_NAMES.agenda).toEqual(['semana', 'mod', 'grade', 'prof', 'aula', 'vista', 'bloco']);
     expect(SCREEN_PARAM_NAMES.ocupacao).toEqual(['semana', 'mod']);
   });
 
@@ -52,5 +52,16 @@ describe('Agenda no endereço', () => {
     const v = ler('?aula=g1_2026-12-02_0700');
     expect(screenParamsQuery('agenda', v, ctx)).toBe('?aula=g1_2026-12-02_0700');
     expect(screenParamsQuery('agenda', { ...v, semana: '2026-12-07' }, ctx)).toBe('?semana=2026-12-07');
+  });
+
+  it('a vista dos horários de experimental e o bloco aberto nela', () => {
+    expect(ler('?vista=exp').vista).toBe('exp');
+    expect(ler('?vista=outra').vista).toBe(null);
+    expect(ler('?vista=exp&bloco=he_abcd1234').bloco).toBe('he_abcd1234');
+    expect(ler('?vista=exp&bloco=r_AbC123').bloco).toBe('r_AbC123');
+    // Sem a vista, ou com lixo, o bloco cai.
+    expect(ler('?bloco=he_abcd1234').bloco).toBe(null);
+    expect(ler('?vista=exp&bloco=../x').bloco).toBe(null);
+    expect(screenParamsQuery('agenda', ler('?vista=exp&bloco=hv_abcd1234'), ctx)).toBe('?vista=exp&bloco=hv_abcd1234');
   });
 });
