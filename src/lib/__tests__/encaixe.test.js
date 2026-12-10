@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FAIXA_ENCAIXE, FAIXA_VISITA, diaPorExtenso, encaixeDoState, horaDoMinuto, instanteDoEncaixe, minutoDoPonto,
-  planoDoEncaixe, quadroDosHorarios, textoDoEncaixe, vagasDoEncaixe,
+  pedidoDoHorario, planoDoEncaixe, quadroDosHorarios, textoDoEncaixe, vagasDoEncaixe,
 } from '../agenda/encaixe.js';
 import { TIPOS_DE_HORARIO, vagaParaGravar } from '../agenda/horariosExp.js';
 
@@ -161,5 +161,25 @@ describe('encaixeDoState', () => {
     expect(encaixeDoState({ encaixe: { tipo: 'aula', modalidade: 'Musculação' } })).toBeNull();
     expect(encaixeDoState({ encaixe: { leadId: 'L1', tipo: 'outro', modalidade: 'x' } })).toBeNull();
     expect(encaixeDoState(null)).toBeNull();
+  });
+});
+
+describe('pedidoDoHorario (o "Marcar pessoa" da gaveta)', () => {
+  const inicio = new Date(2026, 11, 10, 16, 0);
+  const base = { estado: 'livre', tipo: 'aula', modalidade: 'Pilates', unidade: null, inicio, horario: { id: 'h_abc12345' } };
+  it('leva o tipo, a modalidade, o instante e o horário', () => {
+    expect(pedidoDoHorario(base, new Date(2026, 11, 10, 10, 0))).toEqual({
+      tipo: 'aula', modalidade: 'Pilates', unidade: null, at: inicio.toISOString(), horarioId: 'h_abc12345',
+    });
+  });
+  it('a visita leva a unidade', () => {
+    expect(pedidoDoHorario({ ...base, tipo: 'visita', modalidade: null, unidade: 'Sede' }, new Date(2026, 11, 10, 10, 0)))
+      .toMatchObject({ tipo: 'visita', modalidade: null, unidade: 'Sede' });
+  });
+  it('não sai do horário cheio, do que passou nem do que já começou', () => {
+    expect(pedidoDoHorario({ ...base, estado: 'cheia' }, new Date(2026, 11, 10, 10, 0))).toBeNull();
+    expect(pedidoDoHorario({ ...base, estado: 'passou' }, new Date(2026, 11, 10, 18, 0))).toBeNull();
+    expect(pedidoDoHorario(base, new Date(2026, 11, 10, 16, 10))).toBeNull();
+    expect(pedidoDoHorario(null)).toBeNull();
   });
 });

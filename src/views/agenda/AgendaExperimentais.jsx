@@ -12,14 +12,18 @@
 // Agendar aberto no encaixe: a gravação é a do Agendar (handleWizardConfirm).
 import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, MapPin, X } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, MapPin, Plus, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { canAccess, hrefFor } from '../../lib/routes.js';
+import { ACTIONS, can } from '../../lib/acesso.js';
+import { isClientLead } from '../../lib/leads.js';
+import { searchPeople } from '../../lib/globalSearch.js';
+import { useLeadSearch } from '../../hooks/useLeadSearch.js';
 import { diasDaSemana, segundaDe } from '../../lib/agenda/semana.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
 import { DURACAO_DO_REGISTRO, horaDe, nomeCurto, TIPOS_DE_HORARIO } from '../../lib/agenda/horariosExp.js';
 import {
-  ENCAIXE_PASSO_MIN, FAIXA_ENCAIXE, diaPorExtenso, encaixeDoState, instanteDoEncaixe, planoDoEncaixe,
+  ENCAIXE_PASSO_MIN, FAIXA_ENCAIXE, diaPorExtenso, encaixeDoState, instanteDoEncaixe, pedidoDoHorario, planoDoEncaixe,
   quadroDosHorarios, semEncaixe, textoDoEncaixe,
 } from '../../lib/agenda/encaixe.js';
 import { somarDias } from '../../lib/faltosos/dias.js';
@@ -42,6 +46,10 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const ddmm = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 const dataLocal = (dia) => new Date(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)) - 1, Number(dia.slice(8, 10)));
 const STATUS = { agendada: 'Marcado', attended: 'Compareceu', no_show: 'Não veio' };
+const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+const primeiroNome = (nome) => String(nome || 'Lead').trim().split(/\s+/)[0];
+const LINK_ACAO = 'inline-flex items-center gap-1.5 rounded text-[13px] font-semibold outline-none hover:underline focus-visible:anel-foco';
+const BUSCA = 'block h-10 w-full rounded-[10px] border border-border bg-card px-3 text-[14px] text-foreground outline-none focus-visible:anel-foco';
 
 function semanaPorExtenso(segunda) {
   const fim = somarDias(segunda, 6);
@@ -81,6 +89,15 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const tituloRef = useRef(null);
   const [formDia, setFormDia] = useState('');
   const [formHora, setFormHora] = useState('');
+  // O "Marcar pessoa" da gaveta, como o "Marcar aluno" da aula (AulaGaveta):
+  // `marcarEm` é o bloco em que a busca abriu; trocar de bloco volta à lista.
+  const [marcarEm, setMarcarEm] = useState(null);
+  const [busca, setBusca] = useState('');
+  const [escolhido, setEscolhido] = useState(null);
+  const marcando = Boolean(f.bloco) && marcarEm === f.bloco;
+  const { candidates, loading: buscandoPessoas } = useLeadSearch({ db, query: marcando ? busca : '', candidatePageSize: 60 });
+  // Quem não abre Leads (o professor) acha só clientes, como na busca do topo.
+  const soClientes = !can(appUser, ACTIONS.TELA_LEADS);
 
   const dias = diasDaSemana(segunda).map((x) => x.dia);
   const datas = dias.map(dataLocal);
@@ -192,8 +209,22 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const fecharBloco = () => {
     // Sem effect: o fechar navega e devolve o foco ao bloco de onde veio.
     const el = origem.current;
+    setMarcarEm(null);
     setF({ bloco: null });
     setTimeout(() => { if (el?.isConnected) el.focus(); }, 0);
+  };
+  // O pedido sai só do horário livre que não começou, para quem agenda (login vinculado).
+  const pedido = aberto && appUser?.authUid ? pedidoDoHorario(aberto, agora) : null;
+  const abrirMarcar = () => { setMarcarEm(f.bloco); setBusca(''); setEscolhido(null); };
+  const voltarParaLista = () => { setMarcarEm(null); setTimeout(() => tituloRef.current?.focus(), 0); };
+  const resultados = marcando
+    ? searchPeople(candidates, busca, { limit: 8, include: soClientes ? isClientLead : null }).results.map(({ lead }) => lead)
+    : [];
+  const levarParaAgendar = () => {
+    if (!pedido || !escolhido) return;
+    const destino = hrefFor(appUser?.tenantId, 'ficha', { leadId: escolhido.id });
+    if (!destino) return;
+    navigate(destino, { state: { encaixe: pedido } });
   };
   const nomeDoLead = encaixe?.nome ? nomeCurto(encaixe.nome) : 'Lead';
   const oQue = encaixe?.tipo === TIPOS_DE_HORARIO.VISITA ? `Visita · ${encaixe.unidade}` : `Aula experimental · ${encaixe?.modalidade}`;
@@ -302,9 +333,10 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
             <header className="flex items-start justify-between gap-3 border-b border-border px-6 pb-3.5 pt-5">
               <div>
                 <SheetTitle ref={tituloRef} tabIndex={-1} className="font-display text-[20px] font-bold leading-tight text-foreground outline-none">
-                  {aberto.titulo}
+                  {marcando ? 'Marcar pessoa' : aberto.titulo}
                 </SheetTitle>
                 <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
+                  {marcando && `${aberto.titulo} · `}
                   {`${diaPorExtenso(aberto.inicio, agora)}, ${horaDe(aberto.inicio)}`}
                   {!aberto.encaixe && ` · ${aberto.ocupantes.length} de ${plural(aberto.vagas, 'vaga', 'vagas')}`}
                 </SheetDescription>
@@ -314,7 +346,59 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
               </button>
             </header>
             <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 py-4">
-              {aberto.ocupantes.length === 0 ? (
+              {marcando ? (
+                <>
+                  <button type="button" onClick={voltarParaLista} className={cn(LINK_ACAO, 'text-brand-700 dark:text-brand-300')}>
+                    <ChevronLeft size={16} aria-hidden="true" />Voltar para o horário
+                  </button>
+                  <label htmlFor="exp-busca-pessoa" className="mb-1.5 mt-4 block text-[12.5px] font-semibold text-foreground">Pessoa</label>
+                  <input
+                    id="exp-busca-pessoa"
+                    type="search"
+                    autoFocus
+                    autoComplete="off"
+                    value={busca}
+                    onChange={(e) => { setBusca(e.target.value); setEscolhido(null); }}
+                    aria-describedby="exp-busca-dica"
+                    className={BUSCA}
+                  />
+                  <p id="exp-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">
+                    {soClientes ? 'Só aparecem clientes. ' : ''}Digite ao menos duas letras do nome ou o telefone.
+                  </p>
+                  {resultados.length > 0 ? (
+                    <ul aria-label="Resultados" className="flex flex-col gap-1">
+                      {resultados.map((lead) => (
+                        <li key={lead.id}>
+                          <button
+                            type="button"
+                            aria-pressed={escolhido?.id === lead.id}
+                            onClick={() => setEscolhido(lead)}
+                            className={cn(
+                              'grid w-full grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left text-[13.5px] outline-none focus-visible:anel-foco',
+                              escolhido?.id === lead.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-transparent hover:bg-muted',
+                            )}
+                          >
+                            <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
+                            <span className="min-w-0">
+                              <b className="block truncate font-semibold text-foreground">{lead.name || 'Sem nome'}</b>
+                              <small className="block text-[12px] text-muted-foreground">{isClientLead(lead) ? 'Cliente' : lead.status === 'Perda' ? 'Lead perdido' : 'Lead'}</small>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : busca.trim().length >= 2 && !buscandoPessoas ? (
+                    <p className="text-[12.5px] text-muted-foreground">Ninguém encontrado.</p>
+                  ) : null}
+                  {escolhido && (
+                    <p className="mt-4 rounded-xl bg-muted px-3.5 py-2.5 text-[12.5px] text-foreground">
+                      {aberto.tipo === TIPOS_DE_HORARIO.VISITA
+                        ? `Abre a ficha de ${primeiroNome(escolhido.name)} com o Agendar já neste horário. Lá é só confirmar.`
+                        : `Abre a ficha de ${primeiroNome(escolhido.name)} com o Agendar já neste horário. Lá você escolhe o professor e confirma.`}
+                    </p>
+                  )}
+                </>
+              ) : aberto.ocupantes.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">Ninguém marcado.</p>
               ) : (
                 <ul className="flex flex-col divide-y divide-border">
@@ -337,6 +421,23 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
                 </ul>
               )}
             </div>
+            {(marcando || pedido) && (
+              <footer className="flex items-center justify-end gap-2.5 border-t border-border px-6 py-3.5">
+                {marcando ? (
+                  <>
+                    <SettingsBtn kind="soft" onClick={voltarParaLista}>Cancelar</SettingsBtn>
+                    <SettingsBtn kind="primary" aria-disabled={!escolhido || !pedido || undefined} onClick={levarParaAgendar} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
+                      {escolhido ? `Agendar ${primeiroNome(escolhido.name)}` : 'Agendar'}
+                    </SettingsBtn>
+                  </>
+                ) : (
+                  <>
+                    <SettingsBtn onClick={fecharBloco}>Fechar</SettingsBtn>
+                    <SettingsBtn kind="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={abrirMarcar}>Marcar pessoa</SettingsBtn>
+                  </>
+                )}
+              </footer>
+            )}
           </SheetContent>
         </Sheet>
       )}

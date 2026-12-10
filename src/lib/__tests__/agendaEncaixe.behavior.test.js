@@ -12,7 +12,7 @@ import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const fs = vi.hoisted(() => ({ registros: [] }));
+const fs = vi.hoisted(() => ({ registros: [], leads: [] }));
 vi.mock('../agenda/agendaWrites.js', () => ({}));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
@@ -21,7 +21,7 @@ vi.mock('firebase/firestore', async (original) => {
     collection: (_db, ...p) => ({ tipo: 'col', caminho: p.join('/') }),
     query: (col) => col,
     where: () => null,
-    getDocs: async () => ({ docs: [] }),
+    getDocs: async () => ({ docs: fs.leads.map((d) => ({ id: d.id, data: () => ({ ...d }) })) }),
     onSnapshot: (ref, ok) => {
       const lista = ref.caminho.endsWith('stronix_aulas') ? fs.registros : [];
       ok({ docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) });
@@ -53,7 +53,7 @@ function Espiao() {
   rota = { pathname: loc.pathname, search: loc.search, state: loc.state, tipo: useNavigationType() };
   return null;
 }
-const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
+const GESTOR = { id: 'u-gestor', authUid: 'uid-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
 async function montar({ state = { encaixe: PEDIDO } } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
@@ -71,6 +71,7 @@ async function montar({ state = { encaixe: PEDIDO } } = {}) {
 }
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 10, 0) });
+  fs.leads = [];
   fs.registros = [{ id: 'r1', leadId: 'l1', leadName: 'Ana Souza', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: quinta(15, 0) }];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -110,6 +111,39 @@ describe('Agenda diária, Experimentais e visitas', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(document.querySelector('button[aria-label*="15:00"]'));
+  });
+
+  it('o "Marcar pessoa" da gaveta leva quem foi escolhido ao Agendar da ficha, já no horário', async () => {
+    // Johnny (10/12/2026): "precisa dar a possibilidade de colocar alguém direto por ali também."
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    await montar({ state: null });
+    await clicar(document.querySelector('button[aria-label*="16:00"]'));
+    await clicar(botao('Marcar pessoa'));
+    const gaveta = document.querySelector('[role="dialog"]');
+    expect(gaveta.textContent).toContain('Marcar pessoa');
+    expect(gaveta.textContent).toContain('Experimental de Pilates');
+    vi.useRealTimers();
+    await preencher(gaveta.querySelector('input[type="search"]'), 'Lucas');
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    const pessoa = [...gaveta.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes('Lucas Martins'));
+    expect(pessoa).toBeDefined();
+    await clicar(pessoa);
+    expect(pessoa.getAttribute('aria-pressed')).toBe('true');
+    expect(gaveta.textContent).toContain('Lá você escolhe o professor e confirma.');
+    await clicar(botao('Agendar Lucas'));
+    expect(rota.pathname).toBe('/acad/ficha/l9');
+    expect(rota.tipo).toBe('PUSH');
+    expect(rota.state.encaixe).toEqual({
+      tipo: 'aula', modalidade: 'Pilates', unidade: null,
+      at: quinta(16, 0).toISOString(), horarioId: 'he_bbbbbbbb',
+    });
+  });
+
+  it('o horário cheio não oferece o "Marcar pessoa"', async () => {
+    await montar({ state: null });
+    await clicar(document.querySelector('button[aria-label*="15:00"]'));
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(botao('Marcar pessoa')).toBeUndefined();
   });
 
   it('mostra os horários da semana e a bandeja do lead que veio da ficha', async () => {
