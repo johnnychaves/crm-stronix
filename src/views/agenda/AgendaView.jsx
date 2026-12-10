@@ -24,12 +24,14 @@ import { useFixos } from '../../hooks/useFixos.js';
 import { useAulasDaSemana } from '../../hooks/useAulasDaSemana.js';
 import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select.jsx';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
 import { QuadroSemana } from './QuadroSemana.jsx';
 import { AulaGaveta } from './AulaGaveta.jsx';
+import { AgendaExperimentais, VistaDaAgenda } from './AgendaExperimentais.jsx';
 
 const CARD = 'rounded-2xl border border-border bg-card';
 const PILL = 'h-8 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
@@ -131,7 +133,7 @@ export function AgendaView(props) {
   return <Tela key={tentativa} {...props} onTentar={() => setTentativa((n) => n + 1)} />;
 }
 
-function Tela({ db, appUser, modalities = [], professores = [], contratos = [], planos = [], contratosProntos = false, listenersActive, onTentar }) {
+function Tela({ db, appUser, modalities = [], units = [], professores = [], contratos = [], planos = [], contratosProntos = false, listenersActive, onTentar }) {
   // Com a pausa por inatividade, o relógio para no instante da pausa (como a Meta).
   const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const hoje = hojeEmBrasilia(agora);
@@ -140,7 +142,9 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
   const ctx = useMemo(() => ({ hoje, modalidades: modalities, grades: grades || [], professores }), [hoje, modalities, grades, professores]);
   const [f, setF] = useScreenParams('agenda', ctx);
   const segunda = f.semana || segundaDe(hoje);
-  const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive });
+  const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive && f.vista !== 'exp' });
+  const { horariosExperimental, horariosVisita } = useGeneralConfig();
+  const temHorarios = (horariosExperimental || []).length > 0 || (horariosVisita || []).length > 0;
   const origem = useRef(null);
   const tituloRef = useRef(null);
 
@@ -152,6 +156,11 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
     () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe }) : []),
     [grades, fixos, docs, segunda, agora, foraDe],
   );
+
+  // A vista dos horários de aula experimental e de visita (screenParams `vista`).
+  if (f.vista === 'exp') {
+    return <AgendaExperimentais db={db} appUser={appUser} modalities={modalities} units={units} agora={agora} hoje={hoje} f={f} setF={setF} listenersActive={listenersActive} />;
+  }
 
   if (erroGrades || erroFixos || erroAulas) {
     return (
@@ -310,6 +319,7 @@ function Tela({ db, appUser, modalities = [], professores = [], contratos = [], 
               })}
             </div>
           )}
+          {temHorarios && <VistaDaAgenda vista={f.vista} onTrocar={(v) => setF({ vista: v, aula: null, mod: null, grade: null, prof: null })} />}
           {(opcoesGrade.length > 1 || f.grade) && filtroSelect('Grade', f.grade, opcoesGrade.map((g) => ({ id: g.id, nome: g.name })), 'Todas as grades', (v) => setF({ grade: v }))}
           {(opcoesProf.length > 1 || f.prof) && filtroSelect('Professor', f.prof, opcoesProf.map((p) => ({ id: p.id, nome: professorNameById(professores, p.id) })), 'Todos os professores', (v) => setF({ prof: v }))}
         </div>

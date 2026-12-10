@@ -49,6 +49,12 @@ import { aulasCountText, aulasForConfirm, aulasProblem, aulasRangeText, dayOptio
 // cadastrado, nada muda. `registrosDosHorarios` são os registros de
 // stronix_aulas dos próximos dias (null carregando), e `ignorarIds` os que este
 // agendamento move.
+//
+// O encaixe fora da lista (decisão do Johnny, 10/12/2026) é só pela Agenda
+// diária: `onEncaixar({ tipo, modalidade, unidade })` leva o lead para lá, e
+// `initialEncaixe` ({ at, aceitos, unidade }) é o que volta. O passo Dia e
+// horário nasce no encaixe, e o onConfirm leva `encaixe` ({ tipo, aceitos }),
+// com `horario` null.
 
 
 // followUpLabel = rótulo do tipo p/ follow-up (espelha o contrato).
@@ -159,7 +165,7 @@ const WzPill = ({ label, hint, selected, color = 'brand', badge, onClick, index 
   );
 };
 
-const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions, professores, ownerOptions, leadOwnerName, firstName, horarios, horarioTipo, registrosDosHorarios, erroDosHorarios, ignorarIds }) => {
+const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions, professores, ownerOptions, leadOwnerName, firstName, horarios, horarioTipo, registrosDosHorarios, erroDosHorarios, ignorarIds, onEncaixar }) => {
   // Dias da Meta Diária (ex.: [1,2,3,4,5] = seg–sex) filtram os cards rápidos de dia.
   const { metaWeekdays } = useGeneralConfig();
   // Horário por-card do passo "Dia e horário" (off → 'HH:MM'); fallback no default.
@@ -208,6 +214,7 @@ const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions,
         <HorarioStep horarios={horarios} registros={registrosDosHorarios} erro={erroDosHorarios} ignorarIds={ignorarIds}
           tipo={horarioTipo} modalities={modalities} units={units} valor={values.horario}
           onEscolher={(v) => set('horario', v)} tone={WZ_TONES[color] || WZ_TONES.brand}
+          onEncaixar={onEncaixar ? () => onEncaixar({ tipo: horarioTipo, modalidade: values.modalidade || null, unidade: values.unidade || null }) : null}
           rodape={horarioTipo === TIPOS_DE_HORARIO.VISITA ? `Só aparecem os horários de visita da unidade ${values.unidade}.` : `Só aparecem os horários de aula experimental de ${values.modalidade}.`} />
       );
     case 'professores':
@@ -345,7 +352,7 @@ function wzSummary(stepId, values, professores, ownerOptions, planned) {
       return values.professor ? (professorNameById(professores, values.professor) || 'Professor selecionado') : null;
     case 'quantidade': return values.quantidade ? `${values.quantidade} ${values.quantidade === 1 ? 'aula' : 'aulas'}` : null;
     case 'professores': return nomesDosProfessores(values.professores, professores) || null;
-    case 'horario':    return values.horario?.at ? `${values.horario.at.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' })} · ${values.horario.at.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}` : null;
+    case 'horario':    return values.horario?.at ? `${values.horario.encaixe ? 'Encaixe ' : ''}${values.horario.at.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' })} · ${values.horario.at.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}` : null;
     // Só o nome: o título "Unidade" já aparece em cima, na linha de passos.
     case 'unidade':    return values.unidade || null;
     case 'responsavel':
@@ -400,13 +407,20 @@ const WzSummaryCard = ({ type, values, complete, professores, aulasStep, planned
   );
 };
 
-function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [], leadOwnerName = null, leadOwnerId = null, initialTypeId = null, initialModalidade = null, freshFreepassId = null, freepassOn = false, freepassChoice = null, leadFirstName = '', horariosOn = false, registrosDosHorarios = null, erroDosHorarios = null, ignorarIds = [] }) {
+function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [], leadOwnerName = null, leadOwnerId = null, initialTypeId = null, initialModalidade = null, freshFreepassId = null, freepassOn = false, freepassChoice = null, leadFirstName = '', horariosOn = false, registrosDosHorarios = null, erroDosHorarios = null, ignorarIds = [], initialEncaixe = null, onEncaixar = null }) {
   const { modalities, trialClassOptions, units, professores, horariosExperimental, horariosVisita } = useGeneralConfig();
   // O tipo pode vir escolhido (o Remarcar do A seguir abre já na visita ou na aula).
   const [typeId, setTypeId] = useState(WZ_TYPES.some((tp) => tp.id === initialTypeId) ? initialTypeId : null);
-  const [values, setValues] = useState(() => (
-    initialTypeId === 'aula' && (modalities || []).some((m) => m.name === initialModalidade) ? { modalidade: initialModalidade } : {}
-  ));
+  // O encaixe que voltou da Agenda diária (encaixe.js) chega com o tipo, a
+  // modalidade ou a unidade e o instante: o passo Dia e horário nasce nele.
+  const [values, setValues] = useState(() => {
+    const enc = initialEncaixe && initialEncaixe.at instanceof Date ? initialEncaixe : null;
+    if (initialTypeId === 'visita' && enc && (units || []).some((u) => u.name === enc.unidade)) {
+      return { unidade: enc.unidade, horario: { encaixe: true, at: enc.at, aceitos: enc.aceitos || [] } };
+    }
+    if (initialTypeId !== 'aula' || !(modalities || []).some((m) => m.name === initialModalidade)) return {};
+    return enc ? { modalidade: initialModalidade, horario: { encaixe: true, at: enc.at, aceitos: enc.aceitos || [] } } : { modalidade: initialModalidade };
+  });
   // O modo vale para o assistente montado: a ficha remonta a cada abertura (key).
   const [freshId] = useState(freshFreepassId);
   const fresh = Boolean(freshId);
@@ -497,8 +511,9 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
     // ter ficado aberta até a aula passar. O redesenho mostra o aviso no passo.
     if (aulasStep && aulasProblem(resolvedAulas, new Date())) { setRecheck((n) => n + 1); return; }
     // O horário pode ter passado com a tela aberta: volta ao passo, sem ele.
-    const horarioEscolhido = flow.includes('horario') ? horarios.find((h) => h.id === values.horario?.horarioId) : null;
-    if (flow.includes('horario') && (!horarioEscolhido || values.horario.at.getTime() <= Date.now())) {
+    const encaixe = flow.includes('horario') && values.horario?.encaixe ? values.horario : null;
+    const horarioEscolhido = flow.includes('horario') && !encaixe ? horarios.find((h) => h.id === values.horario?.horarioId) : null;
+    if (flow.includes('horario') && ((!horarioEscolhido && !encaixe) || values.horario.at.getTime() <= Date.now())) {
       setValues((v) => { const next = { ...v }; delete next.horario; return next; });
       setEditing('horario');
       return;
@@ -515,7 +530,7 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
     const ok = await onConfirm({
       typeId: type.id,
       typeLabel: type.followUpLabel,
-      date: first ? first.date : horarioEscolhido ? values.horario.at : values.datahora,
+      date: first ? first.date : (horarioEscolhido || encaixe) ? values.horario.at : values.datahora,
       modalidade: isAula ? (values.modalidade || null) : null,
       professorId: first ? first.professorId
         : comProfessores ? (comProfessores[0] || null)
@@ -523,6 +538,8 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
       soloTraining: first ? first.soloTraining : comProfessores ? profsDoHorario.includes(SOLO_TRAINING) : (isAula && values.professor === SOLO_TRAINING),
       professorIds: isAula && comProfessores ? comProfessores : null,
       horario: horarioEscolhido ? { ...horarioEscolhido, tipo: horarioTipo } : null,
+      // O encaixe da Agenda: a ficha grava a vaga de cada horário que ele cruza.
+      encaixe: encaixe ? { tipo: horarioTipo, aceitos: encaixe.aceitos || [] } : null,
       quantidade: isAula && !freepassOn ? (values.quantidade || null) : null,
       freepass: fp && {
         kind: fp.kind,
@@ -563,7 +580,7 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
           <WzStepBody key={active} stepId={active} values={values} set={setVal} color={color}
             modalities={modalities} units={units} qtyOptions={qtyOptions} professores={professores}
             ownerOptions={ownerOptions} leadOwnerName={leadOwnerName} firstName={leadFirstName}
-            horarios={horarios} horarioTipo={horarioTipo} registrosDosHorarios={registrosDosHorarios} erroDosHorarios={erroDosHorarios} ignorarIds={ignorarIds}/>
+            horarios={horarios} horarioTipo={horarioTipo} registrosDosHorarios={registrosDosHorarios} erroDosHorarios={erroDosHorarios} ignorarIds={ignorarIds} onEncaixar={onEncaixar}/>
         </>
       )}
       aside={(

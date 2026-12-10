@@ -545,6 +545,18 @@ const aulaAberta = param(
   (v, ctx, ja) => (aulaDaSemana(v, ja?.semana) ? v : null),
 );
 
+// A vista "Experimentais e visitas" da Agenda (horários de aula experimental
+// e de visita, decisão do Johnny de 10/12/2026). Ausente é a das aulas da grade.
+// `bloco` é o horário aberto nela (he_/hv_ mais 8, ou r_ mais o id do
+// agendamento fora da lista) e só vale com a vista.
+const vistaDaAgenda = umDe('vista', ['exp']);
+const BLOCO_RE = /^(?:h[ev]_[a-z0-9]{8}|r_[A-Za-z0-9]{1,40})$/;
+const blocoAberto = param(
+  'bloco',
+  (raw, ctx, ja) => (ja.vista === 'exp' && BLOCO_RE.test(raw || '') ? raw : null),
+  (v, ctx, ja) => (ja?.vista === 'exp' && BLOCO_RE.test(v || '') ? v : null),
+);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -581,7 +593,7 @@ const TABELA = {
     funil: funilRecorte,
     recorte,
   },
-  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta },
+  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
   financeiro: {
     resp,
