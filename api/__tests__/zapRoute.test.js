@@ -51,7 +51,7 @@ import { getSafeDateOrNull } from '../../src/lib/dates.js';
 //   - não há contenção nem repetição do callback: cada transação roda uma vez,
 //     em fila.
 const banco = vi.hoisted(() => ({
-  tenants: {}, leads: {}, config: {}, users: {}, catalogos: {}, interacoes: {}, aulas: {}, freepass: {},
+  tenants: {}, leads: {}, config: {}, users: {}, catalogos: {}, interacoes: {}, aulas: {}, freepass: {}, vagas: {},
   gravacoes: [], falhaEm: null, ultimoId: 0
 }));
 // Quem está logado no CRM (verifyRequest), se é admin (isTenantAdmin) e
@@ -95,7 +95,7 @@ vi.mock('../_firebaseAdmin.js', async () => {
   // (artifacts/{academia}/public/data/{coleção}).
   const LISTAS = {
     stronix_leads: 'leads', stronix_users: 'users', stronix_interactions: 'interacoes', stronix_aulas: 'aulas',
-    stronix_freepass: 'freepass'
+    stronix_freepass: 'freepass', stronix_exp_vagas: 'vagas'
   };
   const CATALOGOS = [
     'stronix_sources', 'stronix_dores', 'stronix_modalities', 'stronix_funnels', 'stronix_statuses',
@@ -158,6 +158,45 @@ vi.mock('../_firebaseAdmin.js', async () => {
     banco.gravacoes.push({ caminho: caminho.join('/'), dados, tipo });
   };
 
+  // As consultas com where, encadeáveis. Igualdade, `in` e as faixas (>=, <)
+  // que os horários de aula experimental usam; o Timestamp falso vira Date.
+  const valorDe = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : v);
+  const passa = (l, { campo, op, valor }) => {
+    const v = valorDe(l[campo]);
+    if (op === 'in') return valor.includes(v);
+    if (op === '==') return v === valor;
+    if (v == null) return false;
+    const a = v instanceof Date ? v.getTime() : v;
+    const b = valor instanceof Date ? valor.getTime() : valor;
+    if (op === '>=') return a >= b;
+    if (op === '<') return a < b;
+    throw new Error(`operador sem fixture no teste: ${op}`);
+  };
+  const consultaCom = (caminho, filtros) => {
+    const linhas = () => {
+      for (const { campo, op, valor } of filtros) {
+        // Simula a consulta recusada pelo Firestore (índice desligado no
+        // console, por exemplo) só no campo que o teste pediu. Igual ao SDK de
+        // servidor: código gRPC numérico (9 é FAILED_PRECONDITION) e o valor
+        // da consulta dentro da mensagem.
+        if (banco.falhaEm === campo) {
+          throw Object.assign(new Error(`9 FAILED_PRECONDITION: consulta em ${campo} == ${valor} recusada`), { code: 9 });
+        }
+        if (op === 'in' && (!Array.isArray(valor) || valor.length === 0 || valor.length > 30)) {
+          throw new Error(`consulta in com ${Array.isArray(valor) ? valor.length : 0} valores`);
+        }
+      }
+      return listaDe(caminho).filter((l) => filtros.every((f) => passa(l, f)));
+    };
+    return {
+      caminho,
+      where: (campo, op, valor) => consultaCom(caminho, [...filtros, { campo, op, valor }]),
+      limit: (n) => ({ get: async (opc) => { foraDaTx(opc, caminho); return consulta(linhas().slice(0, n)); } }),
+      select: (...campos) => ({ get: async (opc) => { foraDaTx(opc, caminho); return consulta(linhas(), campos); } }),
+      get: async (opc) => { foraDaTx(opc, caminho); return consulta(linhas()); }
+    };
+  };
+
   const ref = (caminho) => ({
     id: caminho.at(-1),
     caminho,
@@ -172,26 +211,7 @@ vi.mock('../_firebaseAdmin.js', async () => {
       if (!idValido(id)) throw new Error(`id de documento inválido: ${String(id)}`);
       return ref([...caminho, id]);
     },
-    where: (campo, op, valor) => {
-      const linhas = () => {
-        // Simula a consulta recusada pelo Firestore (índice desligado no
-        // console, por exemplo) só no campo que o teste pediu. Igual ao SDK de
-        // servidor: código gRPC numérico (9 é FAILED_PRECONDITION) e o valor
-        // da consulta dentro da mensagem.
-        if (banco.falhaEm === campo) {
-          throw Object.assign(new Error(`9 FAILED_PRECONDITION: consulta em ${campo} == ${valor} recusada`), { code: 9 });
-        }
-        if (op === 'in' && (!Array.isArray(valor) || valor.length === 0 || valor.length > 30)) {
-          throw new Error(`consulta in com ${Array.isArray(valor) ? valor.length : 0} valores`);
-        }
-        return listaDe(caminho).filter((l) => (op === 'in' ? valor.includes(l[campo]) : l[campo] === valor));
-      };
-      return {
-        limit: (n) => ({ get: async (opc) => { foraDaTx(opc, caminho); return consulta(linhas().slice(0, n)); } }),
-        select: (...campos) => ({ get: async (opc) => { foraDaTx(opc, caminho); return consulta(linhas(), campos); } }),
-        get: async (opc) => { foraDaTx(opc, caminho); return consulta(linhas()); }
-      };
-    },
+    where: (campo, op, valor) => consultaCom(caminho, [{ campo, op, valor }]),
     // select() direto na coleção, sem where (o preenchimento da chave do
     // telefone no generate lê assim).
     select: (...campos) => ({ get: async (opc) => { foraDaTx(opc, caminho); return consulta(listaDe(caminho), campos); } }),
@@ -379,6 +399,7 @@ function zerarBanco() {
   banco.interacoes = {};
   banco.aulas = {};
   banco.freepass = {};
+  banco.vagas = {};
   banco.gravacoes = [];
   banco.falhaEm = null;
   banco.ultimoId = 0;
@@ -1943,14 +1964,15 @@ describe('POST /api/zap com action schedule-options', () => {
         { id: 'u-ana', name: 'Ana Souza' }, { id: 'u-bia', name: 'Bia Rocha' },
         { id: 'u-bruno', name: 'Bruno Lima' }, { id: 'u-johnny', name: 'Johnny' }
       ],
-      accepts: ['byAi', 'contato'],
+      accepts: ['byAi', 'contato', 'horarios'],
       days: [
         { date: '2026-09-29', label: 'Hoje', defaultTime: '18:00' },
         { date: '2026-09-30', label: 'Amanhã', defaultTime: '09:00' },
         { date: '2026-10-01', label: 'Quinta', defaultTime: '09:00' },
         { date: '2026-10-02', label: 'Sexta', defaultTime: '09:00' },
         { date: '2026-10-05', label: 'Segunda', defaultTime: '09:00' }
-      ]
+      ],
+      horarios: { aula: [], visita: [] }
     });
     // Opções só leem: não gastam o limite nem gravam nada.
     expect(limitador.chamadas).toEqual([]);
@@ -3918,5 +3940,169 @@ describe('POST /api/zap com action conversation-signal', () => {
       expect(erro.message).toBe('zap conversation-signal falhou (9)');
       expect(String(erro.stack)).not.toContain(zapMatchKey(MARIANA));
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Horários de aula experimental e de visita (parte 4): o balão e a IA só
+// oferecem os horários da lista, e o agendamento grava a vaga.
+// ---------------------------------------------------------------------------
+
+// Pilates às sextas, 19:00, com uma vaga; visita no Centro às quintas, 18:00, com duas.
+const HORARIO_PILATES = { id: 'he_pil19', diaSemana: 5, inicio: '19:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m2'] };
+const HORARIO_VISITA = { id: 'hv_cen18', diaSemana: 4, inicio: '18:00', duracaoMin: 60, vagas: 2, unidadeId: 'un1' };
+const vagasDaAcademia = () => banco.vagas[TENANT] ?? [];
+// Outro lead já marcado na sexta às 19:00, no pilates.
+const aulaDoOutro = (extra = {}) => registro('a-outro', {
+  type: 'aula', unit: null, modality: 'Pilates', leadId: 'L9', leadName: 'Paula Lima', scheduledFor: ts(AULA_DA_CARLA_AT), ...extra
+});
+
+describe('POST /api/zap: horários de aula experimental e de visita', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(AGORA);
+    zerarBanco();
+    academiaComEquipe();
+    banco.tenants[TENANT].modules = ['faltosos'];
+    banco.config[TENANT] = { horariosExperimental: [HORARIO_PILATES], horariosVisita: [HORARIO_VISITA] };
+    banco.leads[TENANT] = [marianaLead()];
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('schedule-options traz os horários por modalidade e por unidade, com as vagas que sobram', async () => {
+    banco.aulas[TENANT] = [registro('v-outro', { leadId: 'L9', leadName: 'Paula Lima', scheduledFor: ts(new Date('2026-10-01T21:00:00.000Z')) })];
+    const res = resposta();
+
+    await handler(pedidoOpcoesAgenda(), res);
+
+    expect(res.statusCode).toBe(200);
+    const { aula, visita } = res.body.horarios;
+    expect(aula).toHaveLength(1);
+    expect(aula[0].modality).toBe('Pilates');
+    // Três sextas nos 21 dias procurados, como o Agendar da ficha.
+    expect(aula[0].days.map((d) => d.date)).toEqual(['2026-10-02', '2026-10-09', '2026-10-16']);
+    expect(aula[0].days[0]).toEqual({
+      date: '2026-10-02', label: 'Sexta', times: [{ time: '19:00', durationMin: 60, vagas: 1, livres: 1 }]
+    });
+    expect(visita).toHaveLength(1);
+    expect(visita[0].unit).toBe('Centro');
+    expect(visita[0].days[0]).toEqual({
+      date: '2026-10-01', label: 'Quinta', times: [{ time: '18:00', durationMin: 60, vagas: 2, livres: 1 }]
+    });
+  });
+
+  it('schedule-options sem o módulo Stronix 2.0 não manda horário nem lê os registros', async () => {
+    banco.tenants[TENANT].modules = [];
+    banco.falhaEm = 'scheduledFor';
+    const res = resposta();
+
+    await handler(pedidoOpcoesAgenda(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.horarios).toEqual({ aula: [], visita: [] });
+  });
+
+  it('aula fora da lista é recusada no campo do horário, sem gravar nada', async () => {
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...AULA_DA_CARLA, time: '18:00' } }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toMatchObject({ error: 'fora_dos_horarios', field: 'time' });
+    expect(banco.gravacoes).toEqual([]);
+  });
+
+  it('aula no horário da lista grava a vaga junto, com o instante e o registro da aula', async () => {
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: AULA_DA_CARLA }), res);
+
+    expect(res.statusCode).toBe(201);
+    const [aula] = aulasDaAcademia();
+    expect(vagasDaAcademia()).toEqual([{
+      id: 'he_pil19_2026-10-02_1', tenantId: TENANT, horarioId: 'he_pil19', dia: '2026-10-02', n: 1,
+      inicio: AULA_DA_CARLA_AT, aulaId: aula.id, porUid: 'auth-ana', em: HORA
+    }]);
+  });
+
+  it('horário que já encheu é recusado, sem gravar nada', async () => {
+    banco.aulas[TENANT] = [aulaDoOutro()];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: AULA_DA_CARLA }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toMatchObject({ error: 'horario_cheio', field: 'time' });
+    expect(banco.gravacoes).toEqual([]);
+  });
+
+  it('a vaga vencida (registro cancelado) é regravada para o agendamento novo', async () => {
+    banco.aulas[TENANT] = [aulaDoOutro({ status: 'cancelled' })];
+    banco.vagas[TENANT] = [{
+      id: 'he_pil19_2026-10-02_1', tenantId: TENANT, horarioId: 'he_pil19', dia: '2026-10-02', n: 1,
+      inicio: ts(AULA_DA_CARLA_AT), aulaId: 'a-outro', porUid: 'auth-x', em: ts(AGORA)
+    }];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: AULA_DA_CARLA }), res);
+
+    expect(res.statusCode).toBe(201);
+    const nova = aulasDaAcademia().find((a) => a.id !== 'a-outro');
+    expect(vagasDaAcademia()).toEqual([expect.objectContaining({ id: 'he_pil19_2026-10-02_1', aulaId: nova.id, porUid: 'auth-ana' })]);
+  });
+
+  it('remarcar a própria aula no mesmo horário não se conta como ocupante e não grava outra vaga', async () => {
+    banco.aulas[TENANT] = [aulaDoOutro({ id: 'a-mari', leadId: 'L1', leadName: 'Mariana Souza', professorId: 'p2', professorName: 'Rafael Moura' })];
+    banco.vagas[TENANT] = [{
+      id: 'he_pil19_2026-10-02_1', tenantId: TENANT, horarioId: 'he_pil19', dia: '2026-10-02', n: 1,
+      inicio: ts(AULA_DA_CARLA_AT), aulaId: 'a-mari', porUid: 'auth-ana', em: ts(AGORA)
+    }];
+    banco.leads[TENANT] = [marianaLead({
+      appointmentType: 'aula_experimental', appointmentScheduledFor: ts(AULA_DA_CARLA_AT), appointmentModality: 'Pilates',
+      appointmentProfessorId: 'p2', appointmentProfessorName: 'Rafael Moura', currentAulaId: 'a-mari'
+    })];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: AULA_DA_CARLA }), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(aulasDaAcademia()).toEqual([expect.objectContaining({ id: 'a-mari', professorId: 'p1' })]);
+    expect(banco.gravacoes.filter((g) => g.caminho.includes('stronix_exp_vagas'))).toEqual([]);
+  });
+
+  it('visita na unidade com horários segue a mesma regra', async () => {
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { time: '19:00' } }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toMatchObject({ error: 'fora_dos_horarios' });
+
+    const ok = resposta();
+    await handler(pedidoAgenda(), ok);
+    expect(ok.statusCode).toBe(201);
+    expect(vagasDaAcademia()).toEqual([expect.objectContaining({ id: 'hv_cen18_2026-10-01_1', dia: '2026-10-01' })]);
+  });
+
+  it('modalidade sem horário continua com o dia e a hora livres', async () => {
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...AULA_DA_CARLA, modality: 'Musculação', professorId: 'p2', time: '07:15' } }), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(vagasDaAcademia()).toEqual([]);
+  });
+
+  it('sem o módulo Stronix 2.0, o horário fora da lista passa como antes', async () => {
+    banco.tenants[TENANT].modules = [];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...AULA_DA_CARLA, time: '18:00' } }), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(vagasDaAcademia()).toEqual([]);
   });
 });

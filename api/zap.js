@@ -57,6 +57,9 @@ import {
   scheduleRecordChanges, freepassPlan, buildScheduleWrites, appointmentDetailOf, alreadyScheduledBody, scheduleRefusal,
   isContactType, contactOwnerFor, contactDetailOf, hasSameContact, buildContactWrites
 } from './_zapSchedule.js';
+import {
+  horariosDaPonte, temHorarios, janelaDosHorarios, horarioDoPedido, horarioCheio, idsDasVagas, janelaDoDia, vagaDoPedido
+} from './_zapHorarios.js';
 import { lerPedido, resumoDaAcademia } from './_zapDailySummary.js';
 import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
@@ -78,6 +81,7 @@ const PROFESSORS_PATH = 'stronix_professores';
 const AULAS_PATH = 'stronix_aulas';
 // O freepass (entrega 2 do Visitante), só com o módulo Stronix 2.0.
 const FREEPASS_PATH = 'stronix_freepass';
+const EXP_VAGAS_PATH = 'stronix_exp_vagas';
 // Catálogos do formulário do cadastro, na ordem em que readCatalogs devolve.
 const CATALOG_PATHS = ['stronix_sources', 'stronix_dores', 'stronix_modalities', 'stronix_funnels', 'stronix_statuses'];
 
@@ -608,6 +612,20 @@ async function handleDailySummary(req, res) {
   }
 }
 
+// Os horários de aula experimental e de visita, com as vagas de cada um nos
+// próximos dias (api/_zapHorarios.js). Só com o módulo Stronix 2.0 e só com
+// horário cadastrado: sem isso, as listas vão vazias e nada é lido.
+async function horariosDasOpcoes(tenantId, tenant, catalogs, agora) {
+  const vazio = { aula: [], visita: [] };
+  if (!hasModule(tenant, MODULES.FALTOSOS) || !temHorarios(catalogs.config)) return vazio;
+  const { de, ate } = janelaDosHorarios(agora);
+  const registros = docsOf(await academyCollection(tenantId, AULAS_PATH)
+    .where('scheduledFor', '>=', de).where('scheduledFor', '<', ate).get());
+  return horariosDaPonte({
+    config: catalogs.config, modalities: catalogs.modalities, units: catalogs.units, registros, now: agora
+  });
+}
+
 // Opções do balão: quem pede (achado pelo e-mail da sessão do Stronizap), os
 // cadastros do número, as listas e os dias sugeridos. Só lê. A falha na busca
 // dos menores sobe como erro: o balão não abre com o "Para quem?" incompleto.
@@ -630,8 +648,9 @@ async function handleScheduleOptions(req, res) {
     const barrado = scheduleRefusal(member, email, tenant);
     if (barrado) return responder(res, barrado);
 
+    const horarios = await horariosDasOpcoes(tenantId, tenant, catalogs, agora);
     return res.status(200).json(
-      buildScheduleOptions({ member, catalogs, owner: people.dono, wards: people.menores, team, now: agora })
+      buildScheduleOptions({ member, catalogs, owner: people.dono, wards: people.menores, team, horarios, now: agora })
     );
   } catch (e) {
     throw scrubbedError('schedule-options', e);
@@ -672,6 +691,12 @@ async function handleSchedule(req, res) {
     const schedule = scheduleWithStoredNames(read.value.schedule, catalogs);
     const problem = checkScheduleCatalog(schedule, catalogs) || checkFuture(at, agora);
     if (problem) return responder(res, problem);
+    // Com o módulo Stronix 2.0, a modalidade (ou a unidade) com horários só
+    // aceita um horário da lista, e a vaga vai na mesma transação.
+    const slot = hasModule(tenant, MODULES.FALTOSOS)
+      ? horarioDoPedido({ config: catalogs.config, schedule, at, modalities: catalogs.modalities, units: catalogs.units })
+      : { horario: null };
+    if (slot.refusal) return responder(res, slot.refusal);
 
     const serverTime = admin.firestore.FieldValue.serverTimestamp();
     const leadRef = leadsCollection(tenantId).doc(schedule.leadId);
@@ -719,6 +744,26 @@ async function handleSchedule(req, res) {
       const { close, openRecordId } = scheduleRecordChanges({ lead, schedule, at, records });
       const newRecordRef = openRecordId ? null : aulas.doc();
       const newRecordId = newRecordRef ? newRecordRef.id : null;
+      // O horário da lista: os registros do dia e as vagas do horário, lidos
+      // antes de qualquer gravação, decidem qual vaga gravar (a mesma conta da
+      // regra de stronix_exp_vagas, que o firebase-admin não passa).
+      let vaga = null;
+      if (slot.horario) {
+        const { de, ate } = janelaDoDia(slot.dia);
+        const doDia = docsOf(await tx.get(aulas.where('scheduledFor', '>=', de).where('scheduledFor', '<', ate)));
+        const vagasCol = academyCollection(tenantId, EXP_VAGAS_PATH);
+        const vagaSnaps = await tx.getAll(...idsDasVagas(slot).map((id) => vagasCol.doc(id)));
+        const escolha = vagaDoPedido({
+          tenantId, horario: slot.horario, tipo: slot.tipo, dia: slot.dia, at,
+          // O registro que fecha deixa de ocupar com o status novo.
+          registros: doDia.map((r) => (r.id === close?.id ? { ...r, status: close.status } : r)),
+          vagas: vagaSnaps.map((v) => (v.exists ? v.data() : null)),
+          aulaId: openRecordId || newRecordId, porUid: actor.authUid || null, em: serverTime,
+          modalities: catalogs.modalities, units: catalogs.units
+        });
+        if (!escolha) return { cheio: true };
+        if (escolha.doc) vaga = { ref: vagasCol.doc(escolha.id), doc: escolha.doc };
+      }
       const freepass = freepasses && freepassPlan({
         lead, actor, schedule, at, records, freepasses, close, openRecordId, newRecordId, byAi, now: agora,
         types: normalizeFreepassTypes(catalogs.config?.freepassTypes), modalities: catalogs.modalities,
@@ -740,6 +785,7 @@ async function handleSchedule(req, res) {
       tx.create(interactionRef, writes.interaction);
       if (writes.launchInteraction) tx.create(interactions.doc(), writes.launchInteraction);
       tx.update(leadRef, writes.leadPatch);
+      if (vaga) tx.set(vaga.ref, vaga.doc);
       // Quando o lead aponta para outro compromisso (o pendente mais cedo), a
       // resposta descreve o pedido, porque é dele que o Stronizap monta a confirmação.
       return { scheduled: { ...lead, ...writes.leadPatch }, requested: writes.requestedLead };
@@ -748,6 +794,7 @@ async function handleSchedule(req, res) {
     if (outcome.notTheLead) {
       return responder(res, refusal(422, 'lead_nao_confere', ZAP_SCHEDULE_MESSAGES.notTheLead));
     }
+    if (outcome.cheio) return responder(res, horarioCheio());
     const units = unitsView(catalogs.units);
     const card = await cardFor(tenantId, matchKey, { strictWards: true });
     if (outcome.repeated) {
