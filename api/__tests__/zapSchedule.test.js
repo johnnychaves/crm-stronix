@@ -401,14 +401,15 @@ describe('buildScheduleOptions: a resposta do schedule-options', () => {
       ],
       trialClassOptions: [1, 2, 3],
       team: [],
-      accepts: ['byAi', 'contato'],
+      accepts: ['byAi', 'contato', 'horarios'],
       days: [
         { date: '2026-09-29', label: 'Hoje', defaultTime: '18:00' },
         { date: '2026-09-30', label: 'Amanhã', defaultTime: '09:00' },
         { date: '2026-10-01', label: 'Quinta', defaultTime: '09:00' },
         { date: '2026-10-02', label: 'Sexta', defaultTime: '09:00' },
         { date: '2026-10-05', label: 'Segunda', defaultTime: '09:00' }
-      ]
+      ],
+      horarios: { aula: [], visita: [] }
     });
   });
 

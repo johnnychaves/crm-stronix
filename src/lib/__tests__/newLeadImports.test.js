@@ -81,4 +81,14 @@ describe('o cartão do Stronizap cabe na api/', () => {
       expect(arquivos.filter((f) => PROIBIDOS.includes(f) || f.endsWith('.jsx'))).toEqual([]);
     });
   }
+
+  // Os horários de aula experimental na ponte usam a conta pura do
+  // horariosExp.js; o horariosExpWrites.js, que puxa o SDK do navegador, nunca.
+  it('os horários da ponte (api/_zapHorarios.js) também não', () => {
+    const { arquivos, pacotes } = grafoDe(doRepo('api/_zapHorarios.js'));
+    expect(arquivos).toContain('src/lib/agenda/horariosExp.js');
+    expect(pacotes).toEqual([]);
+    expect(arquivos.filter((f) => PROIBIDOS.includes(f) || f.endsWith('.jsx'))).toEqual([]);
+    expect(arquivos).not.toContain('src/lib/agenda/horariosExpWrites.js');
+  });
 });

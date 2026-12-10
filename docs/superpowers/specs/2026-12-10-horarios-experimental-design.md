@@ -50,3 +50,12 @@ A tela conta a ocupação pelos registros que cruzam o horário. Na gravação, 
 - O lançamento do freepass por aulas (pelo Agendar, pelo cartão e pela janela de lançar) e o Remarcar de uma aula do cartão usam a mesma lista: cada aula escolhe o dia entre os que têm horário e o horário numa lista com as vagas. Cada aula ganha a própria vaga no lote.
 - A Agenda de hoje do professor mostra a aula de que ele participa, mesmo quando não é o primeiro da lista, e diz com quem divide ("Pilates · com Carlos").
 - Sem regra nova: a regra publicada na entrega 1 já aceita essas gravações.
+
+## Stronizap e IA pelos horários (entrega 4)
+
+- O `schedule-options` da ponte manda os horários da lista (`horarios.aula` por modalidade e `horarios.visita` por unidade), com os próximos 5 dias com horário em 21 e as vagas que sobram em cada um. O horário cheio vai com nenhuma vaga, para o balão mostrar fechado; o que já passou não vai. O `accepts` ganha `'horarios'`.
+- O `schedule` só aceita, na modalidade ou unidade com horário, o dia e a hora de um horário da lista. Fora dela, a recusa é `fora_dos_horarios`; o horário que encheu entre o balão e a gravação é `horario_cheio`. As duas apontam o campo `time`, e o balão volta ao passo do dia.
+- A vaga é gravada na mesma transação do agendamento, pela mesma conta da ficha. Como a ponte grava com o firebase-admin, que passa por cima das regras, a transação lê os registros do dia e as vagas do horário e só regrava a vaga vencida.
+- A IA agenda pelo mesmo `schedule`, então segue a mesma regra. O cartão em que o consultor dá o horário à IA mostra só os horários da lista (no Stronizap).
+- Sem o módulo Stronix 2.0, ou na modalidade sem horário, nada muda.
+- Sem regra nova do Firestore.

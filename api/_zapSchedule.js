@@ -266,7 +266,12 @@ export function readScheduleOptionsBody(body) {
 }
 
 // Resposta do schedule-options.
-export function buildScheduleOptions({ member, catalogs, owner = null, wards = [], team = [], now = new Date() }) {
+// `horarios` é o horariosDaPonte (api/_zapHorarios.js): os horários da lista
+// por modalidade e por unidade, com as vagas. Sem o módulo Stronix 2.0 ou sem
+// horário cadastrado, as duas listas vêm vazias.
+export function buildScheduleOptions({
+  member, catalogs, owner = null, wards = [], team = [], horarios = { aula: [], visita: [] }, now = new Date()
+}) {
   const view = scheduleCatalogView(catalogs);
   return {
     actor: {
@@ -283,10 +288,12 @@ export function buildScheduleOptions({ member, catalogs, owner = null, wards = [
     // Quem pode ficar com a tarefa de mensagem ou ligação (passo Responsável).
     team: contactTeamView(team),
     // O que esta versão da ponte aceita além do pedido de sempre. O smoke do
-    // Stronizap confere o byAi antes de a IA começar a gravar, e o balão só
-    // mostra mensagem e ligação com o 'contato'.
-    accepts: ['byAi', 'contato'],
-    days: suggestedDays({ now, metaWeekdays: view.metaWeekdays })
+    // Stronizap confere o byAi antes de a IA começar a gravar, o balão só
+    // mostra mensagem e ligação com o 'contato', e com o 'horarios' a ponte
+    // só aceita, na modalidade ou unidade com horários, um horário da lista.
+    accepts: ['byAi', 'contato', 'horarios'],
+    days: suggestedDays({ now, metaWeekdays: view.metaWeekdays }),
+    horarios
   };
 }
 
