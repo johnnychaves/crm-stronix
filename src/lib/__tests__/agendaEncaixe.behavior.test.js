@@ -14,6 +14,8 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 const fs = vi.hoisted(() => ({ registros: [], leads: [] }));
 vi.mock('../agenda/agendaWrites.js', () => ({}));
+const tira = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock('../agenda/tirarDoHorarioWrites.js', () => ({ REGISTRO_MUDOU: 'REGISTRO_MUDOU', tirarDoHorario: (...a) => tira.fn(...a) }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -113,14 +115,15 @@ describe('Agenda diária, Experimentais e visitas', () => {
     expect(document.activeElement).toBe(document.querySelector('button[aria-label*="15:00"]'));
   });
 
-  it('o "Marcar pessoa" da gaveta leva quem foi escolhido ao Agendar da ficha, já no horário', async () => {
-    // Johnny (10/12/2026): "precisa dar a possibilidade de colocar alguém direto por ali também."
+  it('a barra de pesquisa da gaveta leva quem foi escolhido ao Agendar da ficha, já no horário', async () => {
+    // Johnny (10/12/2026): "precisa dar a possibilidade de colocar alguém direto
+    // por ali também" e "retire o botão debaixo e deixe uma barra de pesquisa".
     fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
     await montar({ state: null });
     await clicar(document.querySelector('button[aria-label*="16:00"]'));
-    await clicar(botao('Marcar pessoa'));
     const gaveta = document.querySelector('[role="dialog"]');
-    expect(gaveta.textContent).toContain('Marcar pessoa');
+    expect(botao('Marcar pessoa')).toBeUndefined();
+    expect(gaveta.querySelector('label[for="exp-busca-pessoa"]').textContent).toBe('Marcar pessoa');
     expect(gaveta.textContent).toContain('Experimental de Pilates');
     vi.useRealTimers();
     await preencher(gaveta.querySelector('input[type="search"]'), 'Lucas');
@@ -139,11 +142,53 @@ describe('Agenda diária, Experimentais e visitas', () => {
     });
   });
 
-  it('o horário cheio não oferece o "Marcar pessoa"', async () => {
+  it('o horário cheio não oferece a busca', async () => {
     await montar({ state: null });
     await clicar(document.querySelector('button[aria-label*="15:00"]'));
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(botao('Marcar pessoa')).toBeUndefined();
+    expect(document.querySelector('#exp-busca-pessoa')).toBeNull();
+  });
+
+  it('cada pessoa tem o círculo das iniciais e sai do horário pelo Cancelar, com confirmação', async () => {
+    // Johnny (10/12/2026): "Não consigo remover a pessoa pela agenda diária" e
+    // "quero que deixe o circulo também com as iniciais".
+    tira.fn.mockResolvedValue({ slot: null });
+    await montar({ state: null });
+    await clicar(document.querySelector('button[aria-label*="15:00"]'));
+    const gaveta = document.querySelector('[role="dialog"]');
+    const linha = gaveta.querySelector('section[aria-label="Marcados"] li');
+    expect(linha.querySelector('span[aria-hidden="true"]').textContent).toBe('AS');
+    await clicar(gaveta.querySelector('button[aria-label="Cancelar Ana Souza"]'));
+    expect(linha.textContent).toContain('Cancelar a aula experimental de Ana?');
+    expect(tira.fn).not.toHaveBeenCalled();
+    await clicar(botao('Manter'));
+    expect(tira.fn).not.toHaveBeenCalled();
+    await clicar(gaveta.querySelector('button[aria-label="Cancelar Ana Souza"]'));
+    await clicar(botao('Cancelar a aula'));
+    expect(tira.fn).toHaveBeenCalledTimes(1);
+    expect(tira.fn.mock.calls[0][0]).toMatchObject({ registro: { id: 'r1', leadId: 'l1' }, freepassOn: true });
+    expect(gaveta.querySelector('footer [role="status"]').textContent).toBe('Aula de Ana cancelada. A vaga ficou livre.');
+  });
+
+  it('o agendamento que mudou em outra tela não é tirado, e a gaveta avisa', async () => {
+    tira.fn.mockRejectedValue(Object.assign(new Error('mudou'), { code: 'REGISTRO_MUDOU' }));
+    await montar({ state: null });
+    await clicar(document.querySelector('button[aria-label*="15:00"]'));
+    const gaveta = document.querySelector('[role="dialog"]');
+    await clicar(gaveta.querySelector('button[aria-label="Cancelar Ana Souza"]'));
+    await clicar(botao('Cancelar a aula'));
+    expect(gaveta.querySelector('footer [role="status"]').textContent).toBe('Esse agendamento mudou em outra tela. Confira a ficha.');
+  });
+
+  it('o compromisso que já passou não sai pelo Cancelar', async () => {
+    fs.registros = [
+      { id: 'r1', leadId: 'l1', leadName: 'Ana Souza', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: quinta(15, 0) },
+    ];
+    vi.setSystemTime(quinta(16, 30));
+    await montar({ state: null });
+    await clicar(document.querySelector('button[aria-label*="15:00"]'));
+    expect(document.querySelector('button[aria-label="Cancelar Ana Souza"]')).toBeNull();
+    expect(document.querySelector('section[aria-label="Marcados"]').textContent).toContain('Marcado');
   });
 
   it('mostra os horários da semana e a bandeja do lead que veio da ficha', async () => {
