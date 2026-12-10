@@ -6,6 +6,7 @@ import { AULA_STATUS, APPOINTMENT_RECORD_TYPES, aulaRecordFields } from './aulas
 import { getSafeDateOrNull } from './dates.js';
 import { appointmentTaskOwnerFor } from './schedulePatch.js';
 import { slotPatchFor } from './slotPatch.js';
+import { gravarVagaNoLote } from './agenda/horariosExpWrites.js';
 import {
   activeFreepassesOf, buildFreepassDoc, freepassAulasPatch, freepassLaunchText,
   freepassSummaryPatch, leadSlotFor, FREEPASS_INTERACTION_TYPE
@@ -107,9 +108,11 @@ export async function freepassScheduleWrites({ db, lead, leadAfter = lead, freep
 // só o dia e o professor do registro, reconta o freepass (o fim do por aulas
 // é o dia da última aula) e o agendamento do lead segue o leadSlotFor. Um lote
 // só, sem interação. `fields` são os campos do registro: scheduledFor,
-// professorId, professorName, soloTraining. Devolve { refused } sem gravar
-// quando a aula mudou em outra aba.
-export async function writeFreepassAulaMove({ db, lead, appUser, freepasses, aula, fields, now = new Date() }) {
+// professorId, professorName, soloTraining (e a lista de professores do
+// horário). Devolve { refused } sem gravar quando a aula mudou em outra aba.
+// `vaga` ({ horario, n }, conferida por quem chama) é a vaga do horário de
+// experimental, gravada no mesmo lote.
+export async function writeFreepassAulaMove({ db, lead, appUser, freepasses, aula, fields, vaga = null, now = new Date() }) {
   const freepass = (freepasses || []).find((fp) => fp.id === aula.freepassId);
   if (!freepass) throw new Error('writeFreepassAulaMove: freepass da aula não encontrado');
   const lidos = await readLeadAulas(db, lead.id);
@@ -134,6 +137,7 @@ export async function writeFreepassAulaMove({ db, lead, appUser, freepasses, aul
   batch.update(doc(aulasCol(db), aula.id), fields);
   batch.update(doc(freepassCol(db), freepass.id), after.patch);
   batch.update(doc(collection(db, 'artifacts', appId, 'public', 'data', LEADS_PATH), lead.id), leadPatch);
+  if (vaga) gravarVagaNoLote(batch, { db, horario: vaga.horario, inicio: fields.scheduledFor, n: vaga.n, aulaId: aula.id, appUser });
   await batch.commit();
   return { refused: null };
 }

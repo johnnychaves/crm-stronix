@@ -3,6 +3,8 @@
 // o horário e o professor da aula. Não repete o dia de outra aula do freepass
 // nem aceita horário que já passou. A aula da vez remarca pelo Agendar da
 // ficha. Quem grava é a ficha (writeFreepassAulaMove).
+// `plannerDe(modalidade)` dá os horários de aula experimental da modalidade
+// (aulasPlan.js): com eles, o horário sai da lista e a ficha grava a vaga.
 import { useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,15 +17,16 @@ import { aulaRowOf, aulasForConfirm, aulasProblem, dayOptions, resolveAulaRows, 
 const hhmm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 // number: o número da aula no cartão. taken: os dias das outras aulas do freepass.
-export function FreepassAulaModal({ open, onOpenChange, aula, number, taken, firstName, loading, onConfirm }) {
+export function FreepassAulaModal({ open, onOpenChange, aula, number, taken, firstName, loading, onConfirm, plannerDe = null }) {
   const { professores, modalities, metaWeekdays } = useGeneralConfig();
   const [rows, setRows] = useState(() => [aulaRowOf(aula)]);
   // Só redesenha: o Remarcar que achou a aula no passado mostra o aviso.
   const [, setRecheck] = useState(0);
   const resolved = resolveAulaRows(rows);
-  const opts = { first: number, taken };
+  const hs = plannerDe ? plannerDe(aula.modality) : null;
+  const opts = { first: number, taken, hs };
   const issue = aulasProblem(resolved, new Date(), opts);
-  const planned = issue ? null : aulasForConfirm(resolved)[0];
+  const planned = issue ? null : aulasForConfirm(resolved, hs)[0];
 
   const submit = () => {
     if (loading) return;
@@ -41,7 +44,7 @@ export function FreepassAulaModal({ open, onOpenChange, aula, number, taken, fir
         <AulasPlanner
           rows={rows} onChange={setRows} days={dayOptions(5, metaWeekdays)}
           professors={professorsForModality(professores, modalities, aula.modality)} firstName={firstName}
-          first={number} taken={taken}
+          first={number} taken={taken} hs={hs}
           doneText={planned ? `A aula ${number} passa para ${shortDay(planned.date)} às ${hhmm(planned.date)}.` : null}
         />
         <DialogFooter className="gap-2">

@@ -165,7 +165,7 @@ const WzPill = ({ label, hint, selected, color = 'brand', badge, onClick, index 
   );
 };
 
-const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions, professores, ownerOptions, leadOwnerName, firstName, horarios, horarioTipo, registrosDosHorarios, erroDosHorarios, ignorarIds, onEncaixar }) => {
+const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions, professores, ownerOptions, leadOwnerName, firstName, horarios, horarioTipo, registrosDosHorarios, erroDosHorarios, ignorarIds, onEncaixar, hs = null }) => {
   // Dias da Meta Diária (ex.: [1,2,3,4,5] = seg–sex) filtram os cards rápidos de dia.
   const { metaWeekdays } = useGeneralConfig();
   // Horário por-card do passo "Dia e horário" (off → 'HH:MM'); fallback no default.
@@ -225,7 +225,7 @@ const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions,
     case 'aulas':
       return (
         <AulasPlanner rows={aulasRowsOf(values)} onChange={(rows) => set('aulas', rows)} days={wzDayOptions(5, metaWeekdays)}
-          professors={professorsForModality(professores, modalities, values.modalidade)} tone={WZ_TONES[color] || WZ_TONES.brand} firstName={firstName} />
+          professors={professorsForModality(professores, modalities, values.modalidade)} tone={WZ_TONES[color] || WZ_TONES.brand} firstName={firstName} hs={hs} />
       );
     case 'quantidade':
       return (
@@ -472,8 +472,11 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
   const choice = flow.includes('freepass') && values.modalidade ? freepassChoice(values.modalidade, freshId) : null;
   const aulasStep = flow.includes('aulas');
   const resolvedAulas = aulasStep ? resolveAulaRows(aulasRowsOf(values)) : null;
-  const aulasIssue = aulasStep ? aulasProblem(resolvedAulas) : null;
-  const planned = aulasStep && !aulasIssue ? aulasForConfirm(resolvedAulas) : null;
+  // O freepass por aulas com horários da modalidade: cada aula escolhe da lista
+  // do dia (aulasPlan.js), e a ficha grava a vaga de cada uma.
+  const hs = aulasStep && horarios.length ? { horarios, registros: registrosDosHorarios, erro: erroDosHorarios, ignorarIds, modalities, units } : null;
+  const aulasIssue = aulasStep ? aulasProblem(resolvedAulas, new Date(), { hs }) : null;
+  const planned = aulasStep && !aulasIssue ? aulasForConfirm(resolvedAulas, hs) : null;
 
   const firstIncomplete = flow.find((s) => (s === 'aulas' ? Boolean(aulasIssue) : values[s] == null || values[s] === '' || (Array.isArray(values[s]) && !values[s].length))) ?? null;
 
@@ -509,7 +512,7 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
     if (!complete || !type) return;
     // O horário das aulas é conferido de novo no relógio de agora: a tela pode
     // ter ficado aberta até a aula passar. O redesenho mostra o aviso no passo.
-    if (aulasStep && aulasProblem(resolvedAulas, new Date())) { setRecheck((n) => n + 1); return; }
+    if (aulasStep && aulasProblem(resolvedAulas, new Date(), { hs })) { setRecheck((n) => n + 1); return; }
     // O horário pode ter passado com a tela aberta: volta ao passo, sem ele.
     const encaixe = flow.includes('horario') && values.horario?.encaixe ? values.horario : null;
     const horarioEscolhido = flow.includes('horario') && !encaixe ? horarios.find((h) => h.id === values.horario?.horarioId) : null;
@@ -580,7 +583,7 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
           <WzStepBody key={active} stepId={active} values={values} set={setVal} color={color}
             modalities={modalities} units={units} qtyOptions={qtyOptions} professores={professores}
             ownerOptions={ownerOptions} leadOwnerName={leadOwnerName} firstName={leadFirstName}
-            horarios={horarios} horarioTipo={horarioTipo} registrosDosHorarios={registrosDosHorarios} erroDosHorarios={erroDosHorarios} ignorarIds={ignorarIds} onEncaixar={onEncaixar}/>
+            horarios={horarios} horarioTipo={horarioTipo} registrosDosHorarios={registrosDosHorarios} erroDosHorarios={erroDosHorarios} ignorarIds={ignorarIds} onEncaixar={onEncaixar} hs={hs}/>
         </>
       )}
       aside={(
