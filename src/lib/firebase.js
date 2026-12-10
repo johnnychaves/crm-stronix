@@ -188,6 +188,9 @@ export const GRADES_PATH = 'stronix_grades';
 // Horários fixos e aulas marcadas da agenda (spec 2026-12-03-agendas).
 export const AGENDA_FIXOS_PATH = 'stronix_agenda_fixos';
 export const AGENDA_AULAS_PATH = 'stronix_agenda_aulas';
+// A vaga de um horário de aula experimental ou de visita num dia
+// (src/lib/agenda/horariosExp.js): trava contra dois agendamentos ao mesmo tempo.
+export const EXP_VAGAS_PATH = 'stronix_exp_vagas';
 // Os níveis de meta da academia (spec 2026-11-29-niveis-de-meta) moram em
 // stronix_config/metas, na regra geral de stronix_config.
 export const CONFIG_METAS_ID = 'metas';

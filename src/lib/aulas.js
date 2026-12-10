@@ -192,6 +192,7 @@ export function aulaRecordFields({
   converted = false, convertedAt = null,
   consultantId = null, consultantAuthUid = null, consultantName = null,
   type = APPOINTMENT_RECORD_TYPES.AULA, unit = null, freepassId = null,
+  professorIds = null, professorNames = null,
 } = {}) {
   return {
     // Qualquer valor fora de 'visita' vira 'aula': registro nasce aula por
@@ -215,5 +216,13 @@ export function aulaRecordFields({
     consultantAuthUid: consultantAuthUid || null,
     consultantName: consultantName || null,
     freepassId: freepassId || null,
+    // A aula marcada num horário de experimental pode ter mais de um professor
+    // (src/lib/agenda/horariosExp.js). O primeiro continua em professorId, que
+    // é o que a conversão, a carreira e os relatórios leem. Só existe quando o
+    // Agendar mandou a lista.
+    ...(Array.isArray(professorIds) && {
+      professorIds: professorIds.filter(Boolean),
+      professorNames: (Array.isArray(professorNames) ? professorNames : []).map((n) => n || null),
+    }),
   };
 }

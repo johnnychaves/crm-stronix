@@ -1374,6 +1374,54 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // A vaga de um horário de aula experimental ou de visita num dia (pedido do
+    // Johnny, 10/12/2026; src/lib/agenda/horariosExp.js), só com o Stronix 2.0.
+    // O id é fixo (horário, dia e número da vaga): dois agendamentos no mesmo
+    // horário ao mesmo tempo escolhem a mesma vaga, e o segundo lote cai aqui.
+    // A vaga nasce no mesmo lote do registro da aula (getAfter) e aponta para
+    // ele. Ela vence sozinha quando o registro sai dali (cancelado, movido para
+    // outro instante ou apagado), e só então outro agendamento a regrava.
+    // Ninguém apaga. Limite conhecido: a regra não confere o número da vaga
+    // contra as vagas do horário (a tela confere).
+    function vagaExpAula(appId, aulaId) {
+      return /databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_aulas/$(aulaId);
+    }
+    function vagaExpOk(appId) {
+      return request.resource.data.keys().hasOnly(['tenantId', 'horarioId', 'dia', 'n', 'inicio', 'aulaId', 'porUid', 'em'])
+        && request.resource.data.keys().hasAll(['tenantId', 'horarioId', 'dia', 'n', 'inicio', 'aulaId', 'porUid', 'em'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.horarioId is string
+        && request.resource.data.dia is string
+        && request.resource.data.n is int
+        && request.resource.data.n >= 1
+        && request.resource.data.n <= 20
+        && request.resource.data.inicio is timestamp
+        && request.resource.data.aulaId is string
+        && request.resource.data.porUid == request.auth.uid
+        && request.resource.data.em == request.time
+        && existsAfter(vagaExpAula(appId, request.resource.data.aulaId))
+        && getAfter(vagaExpAula(appId, request.resource.data.aulaId)).data.scheduledFor == request.resource.data.inicio
+        && getAfter(vagaExpAula(appId, request.resource.data.aulaId)).data.status == 'agendada';
+    }
+    function vagaExpVencida(appId) {
+      return !existsAfter(vagaExpAula(appId, resource.data.aulaId))
+        || getAfter(vagaExpAula(appId, resource.data.aulaId)).data.status == 'cancelled'
+        || getAfter(vagaExpAula(appId, resource.data.aulaId)).data.scheduledFor != resource.data.inicio;
+    }
+    match /artifacts/{appId}/public/data/stronix_exp_vagas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && id == request.resource.data.horarioId + '_' + request.resource.data.dia + '_' + string(request.resource.data.n)
+        && vagaExpOk(appId);
+      allow update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && request.resource.data.horarioId == resource.data.horarioId
+        && request.resource.data.dia == resource.data.dia
+        && request.resource.data.n == resource.data.n
+        && vagaExpOk(appId)
+        && vagaExpVencida(appId);
+      allow delete: if false;
+    }
+
     // Módulo Professor e faltosos, PR 2 (spec
     // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md, "As
     // regras do Firestore"). As três coleções abaixo, e a de presenças, mais embaixo, só existem com o

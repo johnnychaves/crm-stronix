@@ -230,7 +230,7 @@ function SettingsView({
         {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} />}
         {secao === 'modalidades' && (
           <SchedulingSection
-            title="Modalidades e unidades" hint="As modalidades que a academia oferece e onde ela funciona."
+            title="Modalidades e unidades" hint="As modalidades que a academia oferece, onde ela funciona e os horários de aula experimental e de visita."
             db={db} modalities={modalities} units={units}
             trialClassOptions={trialClassOptions} freepassOn leads={leads} onLeadsChanged={reloadLeads}
           />

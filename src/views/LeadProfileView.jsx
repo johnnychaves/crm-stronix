@@ -6,6 +6,9 @@ import { logInteraction, logInteractions } from '../lib/interactions.js';
 import { useLeadTimeline } from '../hooks/useLeadTimeline.js';
 import { useLeadFreepasses } from '../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../hooks/useLeadAulas.js';
+import { useRegistrosDosHorarios } from '../hooks/useRegistrosDosHorarios.js';
+import { conferirVaga, gravarVagaNoLote } from '../lib/agenda/horariosExpWrites.js';
+import { TIPOS_DE_HORARIO, nomesJuntos } from '../lib/agenda/horariosExp.js';
 import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
 import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
 import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
@@ -206,7 +209,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const [editingContractId, setEditingContractId] = useState(null);
   const [activatingId, setActivatingId] = useState(null);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities } = useGeneralConfig();
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita } = useGeneralConfig();
   // O passo Freepass do Agendar: o que a aula da modalidade faz com o freepass
   // (visitante.js). Enquanto os freepass, ou o registro da aula pendente, não
   // chegaram, o passo espera. `freshId` (o "Agendar" do cartão do freepass)
@@ -230,6 +233,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Anotação, em vez de esconder a caixa.
   const [composer, setComposer] = useState({ open: true, mode: 'note' });
   const [composerDrafts, setComposerDrafts] = useState(EMPTY_DRAFTS);
+  // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
+  // com o Stronix 2.0 e algum horário cadastrado, o Agendar aberto lê ao vivo
+  // os agendamentos dos próximos dias para fechar o horário ocupado.
+  const horariosOn = freepassOn && ((horariosExperimental || []).length > 0 || (horariosVisita || []).length > 0);
+  const { registros: registrosDosHorarios, erro: erroDosHorarios } = useRegistrosDosHorarios({
+    db, enabled: listenersActive && horariosOn && composer.open && composer.mode === 'schedule',
+  });
+  // Os agendamentos pendentes do próprio lead: o Agendar os move, então não ocupam o horário.
+  const agendamentosDoLead = (leadAulas || []).filter((r) => r.status === AULA_STATUS.AGENDADA).map((r) => r.id);
   const wizardOpen = composer.mode === 'schedule' || composer.mode === 'status';
   // O Remarcar do "A seguir" abre o Agendar já no tipo do item, e `n` remonta o
   // assistente a cada Remarcar. O cartão do freepass abre também na modalidade
@@ -854,7 +866,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // os outros na Agenda no dia deles. Com `via: 'contratos'`, é o lançamento por aulas da aba Contratos,
   // que já conferiu o launchCheck. Devolve false quando não grava, para o
   // assistente ficar como está, e true quando grava.
-  const handleWizardConfirm = async ({ typeLabel, date, modalidade, professorId, soloTraining, quantidade, unidade, note: wizNote, contactOwnerId: wizOwnerId, contactOwnerName: wizOwnerName, freepass: fpPick = null }) => {
+  const handleWizardConfirm = async ({ typeLabel, date, modalidade, professorId, soloTraining, quantidade, unidade, note: wizNote, contactOwnerId: wizOwnerId, contactOwnerName: wizOwnerName, freepass: fpPick = null, professorIds = null, horario = null }) => {
     if (!canTimeline) { toast.warning('Você não tem permissão para agendar neste lead.'); return false; }
     if (!(date instanceof Date) || isNaN(date.getTime())) { toast.warning('Selecione o dia e o horário.'); return false; }
     const appointmentType = normalizeAppointmentType(typeLabel); // 'visita' | 'aula_experimental' | null
@@ -894,7 +906,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         extra = fpPick
           ? (modalidade ? ` (${modalidade})` : '')
           : ` (${modalidade ? modalidade + ' · ' : ''}${q} ${q === 1 ? 'aula' : 'aulas'})`;
-        if (professorId) extra += ` · ${professorNameById(professores, professorId)}`;
+        // Com mais de um professor (horário de experimental), o texto leva todos.
+        if (professorIds?.length > 1) extra += ` · ${nomesJuntos(professorIds.map((id) => professorNameById(professores, id)))}`;
+        else if (professorId) extra += ` · ${professorNameById(professores, professorId)}`;
         else if (soloTraining) extra += ' · Treina sozinho';
       } else if (isVisita && unidade) {
         extra = ` (Unidade ${unidade})`;
@@ -927,9 +941,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       const launch = launchType
         ? freepassLaunchParts({
             db, lead, appUser, type: launchType, modalidadeName: modalidade, via: fpPick.via, fresh,
-            aulas: (fpPick.aulas || [{ date, professorId, soloTraining }]).map((a) => ({
+            aulas: (fpPick.aulas || [{ date, professorId, soloTraining, professorIds }]).map((a) => ({
               scheduledFor: a.date, professorId: a.professorId || null, professorName: profName(a.professorId),
               soloTraining: Boolean(a.soloTraining), modality: modalidade || null,
+              ...(Array.isArray(a.professorIds) && { professorIds: a.professorIds, professorNames: a.professorIds.map(profName) }),
             })),
           })
         : null;
@@ -943,6 +958,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             scheduledFor: date,
             // Com o módulo, a aula avulsa movida sai do freepass (null).
             ...(fpPick && { freepassId: targetId }),
+            // A lista vem do passo Professores (horário de experimental).
+            ...(Array.isArray(professorIds) && { professorIds, professorNames: professorIds.map(profName) }),
           }
         : { unit: unidade || null, scheduledFor: date };
       const freshAula = fresh && !launch ? extraAulaRecords({ db, lead, freepassId: targetId, aulas: [recordFields] }) : [];
@@ -962,6 +979,25 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       const currentAulaId = fresh
         ? (launch ? launch.extras[0] : freshAula[0]).ref.id
         : recordSide ? recordSide.currentAulaId : (lead.currentAulaId || null);
+
+      // Horário de experimental ou de visita: a vaga é conferida de novo com os
+      // dados de agora e gravada no mesmo lote. Se outra pessoa levou a vaga
+      // no meio, a regra recusa o lote e nada é gravado.
+      const registroDoHorario = !horario ? null
+        : isAula ? currentAulaId
+          : recordSide?.visitaId || recordSide?.records?.find((r) => r.type === 'visita' && r.status === AULA_STATUS.AGENDADA)?.id || null;
+      let vaga = null;
+      if (horario) {
+        const conferida = registroDoHorario
+          ? await conferirVaga({ db, horario, inicio: date, aulaId: registroDoHorario, tipo: isAula ? TIPOS_DE_HORARIO.AULA : TIPOS_DE_HORARIO.VISITA, modalities, units })
+          : null;
+        if (!conferida) {
+          toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
+          setLoading(false);
+          return false;
+        }
+        if (conferida.n) vaga = { n: conferida.n };
+      }
 
       // A aula pendente que saiu de um freepass (para outro, para avulsa, ou
       // cancelada pela troca por visita) devolve a vaga: o freepass recalcula.
@@ -1009,9 +1045,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           ...(fpSide?.notes || []),
         ],
         { ...leadAppt, ...freepassLead },
-        recordSide || fpSide?.extra ? (batch) => {
+        recordSide || fpSide?.extra || vaga ? (batch) => {
           recordSide?.apply(batch);
           fpSide?.extra?.(batch);
+          if (vaga) gravarVagaNoLote(batch, { db, horario, inicio: date, n: vaga.n, aulaId: registroDoHorario, appUser });
         } : null
       );
 
@@ -1022,7 +1059,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       return true;
     } catch (e) {
       console.error(e);
-      toast.error('Não foi possível salvar o agendamento.');
+      // Com o horário, a recusa da regra quase sempre é a vaga que outra pessoa levou.
+      if (horario && e?.code === 'permission-denied') toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
+      else toast.error('Não foi possível salvar o agendamento.');
       setLoading(false);
       return false;
     }
@@ -1850,6 +1889,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 freepassOn={freepassOn}
                 freepassChoice={freepassOn && lead.status !== 'Perda' ? freepassChoice : null}
                 leadFirstName={(lead.name || '').split(' ')[0]}
+                horariosOn={horariosOn}
+                registrosDosHorarios={registrosDosHorarios}
+                erroDosHorarios={erroDosHorarios}
+                ignorarIds={scheduleStart.freepassId ? [] : agendamentosDoLead}
               />
             )}
           />
