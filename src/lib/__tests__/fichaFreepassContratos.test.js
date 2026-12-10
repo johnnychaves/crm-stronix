@@ -17,12 +17,15 @@ import { PROFESSOR_LEAD_FIELDS } from '../professorWrites.js';
 const m = vi.hoisted(() => ({ freepasses: [], aulas: [], records: [], n: 0, lotes: [] }));
 vi.mock('../firebase.js', () => ({
   appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', CONTRACTS_PATH: 'contratos',
-  AULAS_PATH: 'stronix_aulas', FREEPASS_PATH: 'stronix_freepass', db: {}, auth: {}, storage: {},
+  AULAS_PATH: 'stronix_aulas', FREEPASS_PATH: 'stronix_freepass', EXP_VAGAS_PATH: 'stronix_exp_vagas',
+  CONFIG_PATH: 'stronix_config', CONFIG_GENERAL_ID: 'general', db: {}, auth: {}, storage: {},
 }));
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original()),
   collection: (_db, ...p) => ({ path: p.join('/') }),
-  doc: (col, id) => {
+  doc: (col, id, ...resto) => {
+    // doc(db, ...caminho), como o gravarVagaNoLote chama.
+    if (resto.length) { const p = [id, ...resto]; return { path: p.join('/'), id: p.at(-1) }; }
     if (id) return { path: `${col.path}/${id}`, id };
     m.n += 1;
     return { path: `${col.path}/auto${m.n}`, id: `auto${m.n}` };
@@ -30,6 +33,8 @@ vi.mock('firebase/firestore', async (original) => ({
   query: (col, ...filtros) => ({ col, filtros }),
   where: (campo, op, valor) => ({ campo, op, valor }),
   getDocs: async () => ({ docs: m.records.map((r) => ({ id: r.id, data: () => r })) }),
+  // As vagas gravadas do horário (conferirVaga): nenhuma.
+  getDoc: async (ref) => ({ exists: () => false, id: ref.id, data: () => null }),
   serverTimestamp: () => 'TS',
   writeBatch: () => {
     const calls = [];
@@ -39,6 +44,7 @@ vi.mock('firebase/firestore', async (original) => ({
 }));
 vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => m.freepasses }));
 vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => m.aulas }));
+vi.mock('../../hooks/useRegistrosDosHorarios.js', () => ({ useRegistrosDosHorarios: ({ enabled }) => ({ registros: enabled ? [] : null, erro: null }) }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
 // A ficha com o Stronix 2.0 lê os títulos do Financeiro ao abrir.
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: null, erro: false }) }));
@@ -88,15 +94,15 @@ function Ficha({ lead, appUser }) {
   });
 }
 let root = null;
-const tela = (lead, appUser) => h(MemoryRouter, { initialEntries: ['/acad/ficha/l1'] },
+const tela = (lead, appUser, config = CONFIG) => h(MemoryRouter, { initialEntries: ['/acad/ficha/l1'] },
   h(ToastContext.Provider, { value: toast },
     h(LeadProfileContext.Provider, { value: profile },
-      h(GeneralConfigContext.Provider, { value: CONFIG }, h(Ficha, { lead, appUser })))));
-async function montar(lead = LEAD, appUser = CONSULTOR) {
+      h(GeneralConfigContext.Provider, { value: config }, h(Ficha, { lead, appUser })))));
+async function montar(lead = LEAD, appUser = CONSULTOR, config = CONFIG) {
   const c = document.createElement('div');
   document.body.appendChild(c);
   root = createRoot(c);
-  await act(async () => { root.render(tela(lead, appUser)); });
+  await act(async () => { root.render(tela(lead, appUser, config)); });
 }
 beforeEach(() => {
   // Sexta, 16/10/2026, 10h.
@@ -474,5 +480,41 @@ describe('aba Contratos com as aulas do freepass', () => {
     expect(comeca('Lançar freepass')).toBeNull();
     expect(document.querySelector('button[aria-label^="Remarcar a aula"]')).toBeNull();
     expect(document.body.textContent).not.toContain('a agendar');
+  });
+});
+
+// Horários de aula experimental, entrega 3 (10/12/2026): o freepass por aulas
+// escolhe o horário da lista do dia, e cada aula grava a vaga dela no lote.
+describe('lançar freepass por aulas com horário de experimental', () => {
+  // Sextas às 18h, 1 vaga.
+  const COM_HORARIOS = { ...CONFIG, horariosExperimental: [{ id: 'he_sexta18', diaSemana: 5, inicio: '18:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] }] };
+  const escolher = async (select, valor) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, valor);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  };
+
+  it('as duas sextas às 18h ganham a vaga 1, cada uma no registro dela', async () => {
+    await montar(LEAD, CONSULTOR, COM_HORARIOS);
+    await clicar(comeca('Lançar freepass'));
+    await clicar(dialogo().querySelector('[role="radio"][aria-label^="Pilates 2 aulas"]'));
+    const aula1 = dialogo().querySelector('fieldset');
+    // Sem campo de hora livre: o horário é a lista do dia.
+    expect(aula1.querySelector('input[type="time"]')).toBeNull();
+    await clicar([...aula1.querySelectorAll('button')].find((b) => b.textContent === 'Hoje'));
+    const [horario, professor] = aula1.querySelectorAll('select');
+    await escolher(horario, '18:00');
+    await escolher(professor, 'p1');
+    await clicar(comeca('Lançar freepass', dialogo().querySelector('[data-slot="dialog-footer"]')));
+
+    const extra = logInteractions.mock.calls[0][5];
+    const b = fakeBatch();
+    extra(b);
+    const vagas = b.calls.filter(([, path]) => path.includes('stronix_exp_vagas'));
+    expect(vagas.map(([op, path, data]) => [op, path.split('/').at(-1), data.aulaId, data.inicio])).toEqual([
+      ['set', 'he_sexta18_2026-10-16_1', 'auto2', new Date(2026, 9, 16, 18, 0)],
+      ['set', 'he_sexta18_2026-10-23_1', 'auto3', new Date(2026, 9, 23, 18, 0)],
+    ]);
   });
 });

@@ -42,3 +42,11 @@ A tela conta a ocupação pelos registros que cruzam o horário. Na gravação, 
 - Confirmar volta para a ficha com o tipo, a modalidade ou a unidade, o instante e os horários cheios aceitos. A ficha abre o Agendar com o Dia e horário feito; os professores se escolhem ali, como na lista.
 - Ao gravar, a ficha relê cada horário cruzado e grava uma vaga em cada um que tem lugar, com `inicio` igual ao instante do registro (a regra publicada já aceita, sem mudança). O cheio aceito fica sem vaga. O que encheu depois da confirmação barra a gravação.
 - Diferença do mockup: a escolha do professor ficou no Agendar da ficha, e não na janela da Agenda, para não repetir o passo Professores em dois lugares.
+
+## Meta, freepass e Agenda de hoje do professor (entrega 3)
+
+- O Remarcar da Meta (`RescheduleModal`) troca o "Quando" pela lista de horários quando a modalidade da aula, ou a unidade da visita, tem horário. Passado e ocupado ficam fechados, e o próprio agendamento do lead não conta como ocupado. Fora da lista, o caminho é o encaixe pela Agenda diária.
+- Ao gravar, a Meta relê a vaga (`conferirVaga`) e manda a vaga no mesmo lote da remarcação. Se o horário encheu, o aviso "Esse horário acabou de ser ocupado. Escolha outro." mantém o pop-up aberto e nada é gravado. Trocar o professor da aula zera a lista de professores e deixa só o novo.
+- O lançamento do freepass por aulas (pelo Agendar, pelo cartão e pela janela de lançar) e o Remarcar de uma aula do cartão usam a mesma lista: cada aula escolhe o dia entre os que têm horário e o horário numa lista com as vagas. Cada aula ganha a própria vaga no lote.
+- A Agenda de hoje do professor mostra a aula de que ele participa, mesmo quando não é o primeiro da lista, e diz com quem divide ("Pilates · com Carlos").
+- Sem regra nova: a regra publicada na entrega 1 já aceita essas gravações.

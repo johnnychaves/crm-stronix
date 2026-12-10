@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const m = vi.hoisted(() => ({ docs: [], filtros: [], n: 0 }));
-vi.mock('../firebase.js', () => ({ appId: 'acad', AULAS_PATH: 'stronix_aulas', FREEPASS_PATH: 'stronix_freepass' }));
+const m = vi.hoisted(() => ({ docs: [], filtros: [], n: 0, lote: [] }));
+vi.mock('../firebase.js', () => ({ appId: 'acad', AULAS_PATH: 'stronix_aulas', FREEPASS_PATH: 'stronix_freepass', LEADS_PATH: 'stronix_leads', EXP_VAGAS_PATH: 'stronix_exp_vagas', CONFIG_PATH: 'stronix_config', CONFIG_GENERAL_ID: 'general' }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db, ...p) => ({ path: p.join('/') }),
   // doc(col) reserva um id novo; doc(col, id) aponta para um documento.
-  doc: (col, id) => {
+  doc: (col, id, ...resto) => {
+    // doc(db, ...caminho), como o gravarVagaNoLote chama.
+    if (resto.length) { const p = [id, ...resto]; return { path: p.join('/'), id: p.at(-1) }; }
     if (id) return { path: `${col.path}/${id}`, id };
     m.n += 1;
     return { path: `${col.path}/auto${m.n}`, id: `auto${m.n}` };
@@ -14,12 +16,17 @@ vi.mock('firebase/firestore', () => ({
   where: (campo, op, valor) => ({ campo, op, valor }),
   getDocs: async (q) => { m.filtros = q.filtros; return { docs: m.docs.map(([id, d]) => ({ id, data: () => d })) }; },
   serverTimestamp: () => 'TS',
+  writeBatch: () => ({
+    update: (ref, data) => m.lote.push(['update', ref.path, data]),
+    set: (ref, data) => m.lote.push(['set', ref.path, data]),
+    commit: async () => {},
+  }),
 }));
 
-const { readLeadAulas, extraAulaRecords, freepassAfterAulas, freepassLaunchParts, freepassScheduleWrites, reusablePendingAula } = await import('../freepassAgendaWrites.js');
+const { readLeadAulas, extraAulaRecords, freepassAfterAulas, freepassLaunchParts, freepassScheduleWrites, reusablePendingAula, writeFreepassAulaMove } = await import('../freepassAgendaWrites.js');
 
 const lead = { id: 'L1', name: 'Rafa', consultantId: 'u1', consultantAuthUid: 'a1', consultantName: 'Ana' };
-beforeEach(() => { m.docs = []; m.n = 0; });
+beforeEach(() => { m.docs = []; m.n = 0; m.lote = []; });
 
 describe('freepassAgendaWrites', () => {
   it('readLeadAulas consulta por leadId e junta o id', async () => {
@@ -190,5 +197,38 @@ describe('reusablePendingAula: a pendente que o lançamento da aba Contratos rea
     expect(reusablePendingAula({ lead: {}, pendingAula: { ...pend, type: 'visita' }, modalidadeName: 'Pilates' })).toBeNull();
     expect(reusablePendingAula({ lead: { appointmentOutcome: 'no_show' }, pendingAula: pend, modalidadeName: 'Pilates' })).toBeNull();
     expect(reusablePendingAula({ lead: {}, pendingAula: null, modalidadeName: 'Pilates' })).toBeNull();
+  });
+});
+
+// Horários de aula experimental, entrega 3 (10/12/2026): o Remarcar de uma
+// aula do freepass grava a vaga do horário no mesmo lote do registro.
+describe('writeFreepassAulaMove com o horário de experimental', () => {
+  const fp = { id: 'fp1', kind: 'aulas', total: 2, aulas: 2, status: 'correndo', leadId: 'L1', modalidadeName: 'Pilates' };
+  const aula = { id: 'a2', leadId: 'L1', type: 'aula', status: 'agendada', freepassId: 'fp1', scheduledFor: new Date(2026, 11, 8, 9, 0) };
+  const horario = { id: 'he_terca09', diaSemana: 2, inicio: '10:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] };
+
+  it('a vaga aponta para a aula, com o instante novo', async () => {
+    m.docs = [['a2', aula]];
+    const novo = new Date(2026, 11, 15, 10, 0);
+    const r = await writeFreepassAulaMove({
+      db: {}, lead: { ...lead, currentAulaId: 'a1' }, appUser: { authUid: 'auth-1' }, freepasses: [fp], aula,
+      fields: { scheduledFor: novo, professorId: 'p1', professorName: 'Carla', soloTraining: false }, vaga: { horario, n: 1 },
+      now: new Date(2026, 11, 7, 10, 0),
+    });
+    expect(r.refused).toBeNull();
+    expect(m.lote.find(([, p]) => p.includes('stronix_aulas/a2'))[2]).toMatchObject({ scheduledFor: novo });
+    const vaga = m.lote.find(([, p]) => p.includes('stronix_exp_vagas'));
+    expect(vaga[1]).toContain('he_terca09_2026-12-15_1');
+    expect(vaga[2]).toMatchObject({ aulaId: 'a2', inicio: novo, n: 1, porUid: 'auth-1' });
+  });
+
+  it('sem horário, nada de vaga', async () => {
+    m.docs = [['a2', aula]];
+    await writeFreepassAulaMove({
+      db: {}, lead: { ...lead, currentAulaId: 'a1' }, appUser: { authUid: 'auth-1' }, freepasses: [fp], aula,
+      fields: { scheduledFor: new Date(2026, 11, 15, 18, 0), professorId: 'p1', professorName: 'Carla', soloTraining: false },
+      now: new Date(2026, 11, 7, 10, 0),
+    });
+    expect(m.lote.some(([, p]) => p.includes('stronix_exp_vagas'))).toBe(false);
   });
 });

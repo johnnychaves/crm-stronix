@@ -21,6 +21,26 @@ export const isAulaRecord = (rec) =>
 // da conversão do perfil do professor.
 export const isSoloTrainingRecord = (r) => Boolean(r?.soloTraining || !r?.professorId);
 
+// Os professores do registro: a lista do horário de experimental
+// (professorIds, desde 10/12/2026) ou, sem ela, o professorId de sempre.
+export const professoresDoRegistro = (r) => {
+  const ids = Array.isArray(r?.professorIds) ? r.professorIds.filter(Boolean) : [];
+  return ids.length ? ids : (r?.professorId ? [r.professorId] : []);
+};
+
+// A aula é de quem está em qualquer lugar da lista, não só do primeiro (que
+// fica no professorId e leva a conversão). É a Agenda de hoje do professor.
+export const registroDoProfessor = (r, professorId) => Boolean(professorId) && professoresDoRegistro(r).includes(professorId);
+
+// Os outros professores da aula, pelo nome, para quem a vê na própria agenda.
+export function outrosProfessoresDoRegistro(r, professorId) {
+  const ids = professoresDoRegistro(r);
+  const nomes = Array.isArray(r?.professorNames) ? r.professorNames : [];
+  return ids
+    .map((id, i) => (id === professorId ? null : nomes[i] || (id === r?.professorId ? r?.professorName : null)))
+    .filter(Boolean);
+}
+
 // Desfecho do agendamento (appointmentOutcome) -> status da aula. 'rescheduled'
 // não resolve a aula (o reagendamento move a aula, não a fecha).
 export function outcomeToAulaStatus(outcome) {

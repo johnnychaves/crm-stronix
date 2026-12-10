@@ -1,11 +1,13 @@
 // As aulas experimentais de hoje de um professor, para a Agenda da Meta dele.
 // Só leitura (decisão do Johnny, 27/11/2026). O filtro de tipo, professor e
 // cancelada é no navegador: a consulta só pede o dia, no índice automático.
+// A aula com vários professores (horário de experimental) entra na agenda de
+// cada um deles (registroDoProfessor).
 // O scheduledFor é gravado como Date (Timestamp), e a consulta usa Date, como o useAulasInWindow.
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, AULAS_PATH } from '../lib/firebase.js';
-import { isAulaRecord, AULA_STATUS } from '../lib/aulas.js';
+import { isAulaRecord, registroDoProfessor, AULA_STATUS } from '../lib/aulas.js';
 
 const inicioDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -28,7 +30,7 @@ export function useAulasDeHojeDoProfessor({ db, professorId, now, listenersActiv
         chave,
         erro: false,
         aulas: snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-          .filter((a) => isAulaRecord(a) && a.professorId === professorId && a.status !== AULA_STATUS.CANCELLED),
+          .filter((a) => isAulaRecord(a) && registroDoProfessor(a, professorId) && a.status !== AULA_STATUS.CANCELLED),
       }),
       (e) => { console.error('useAulasDeHojeDoProfessor', e); setLido({ chave, aulas: [], erro: true }); },
     );

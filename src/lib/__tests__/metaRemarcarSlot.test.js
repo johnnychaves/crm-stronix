@@ -15,7 +15,7 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
 import { hrefFor } from '../routes.js';
 
-const m = vi.hoisted(() => ({ aulas: [], freepasses: [], lead: null, novo: 0 }));
+const m = vi.hoisted(() => ({ aulas: [], freepasses: [], lead: null, novo: 0, vagas: {} }));
 vi.mock('../firebase.js', async (original) => ({
   ...(await original()),
   appId: 'acad', db: {}, auth: {}, storage: {},
@@ -30,7 +30,10 @@ vi.mock('firebase/firestore', async (original) => ({
     return { path: `${col.path}/${id}`, id };
   },
   // O Remarcar relê o lead antes de gravar.
-  getDoc: async (ref) => ({ exists: () => Boolean(m.lead), id: ref.id, data: () => m.lead }),
+  // A vaga do horário de experimental (stronix_exp_vagas) sai de m.vagas.
+  getDoc: async (ref) => (ref.path.includes('stronix_exp_vagas')
+    ? { exists: () => Boolean(m.vagas[ref.id]), id: ref.id, data: () => m.vagas[ref.id] }
+    : { exists: () => Boolean(m.lead), id: ref.id, data: () => m.lead }),
   query: (col) => ({ col }),
   where: () => ({}),
   onSnapshot: () => () => {},
@@ -54,6 +57,10 @@ vi.mock('../aulasWrites.js', async (original) => {
     rescheduleRecordWrites: (...a) => { const r = real.rescheduleRecordWrites(...a); rescheduleRecordWrites(a[0], r); return r; },
   };
 });
+// Os registros dos horários (ao vivo na tela) são os mesmos da leitura do lead.
+vi.mock('../../hooks/useRegistrosDosHorarios.js', () => ({
+  useRegistrosDosHorarios: ({ enabled }) => ({ registros: enabled ? m.aulas : null, erro: null }),
+}));
 vi.mock('../dailyGoalHistory.js', () => ({ recordGoalHit: vi.fn(async () => true) }));
 vi.mock('canvas-confetti', () => ({ default: () => {} }));
 
@@ -89,7 +96,7 @@ const CONFIG = {
 const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', 'ficha', { leadId }), from: 'dailyGoal' };
 
 let root = null;
-async function montar(lead = LEAD) {
+async function montar(lead = LEAD, config = CONFIG) {
   m.lead = lead;
   const c = document.createElement('div');
   document.body.appendChild(c);
@@ -98,7 +105,7 @@ async function montar(lead = LEAD) {
     root.render(h(MemoryRouter, { initialEntries: ['/acad/meta-diaria'] },
       h(ToastContext.Provider, { value: toast },
         h(LeadProfileContext.Provider, { value: profile },
-          h(GeneralConfigContext.Provider, { value: CONFIG },
+          h(GeneralConfigContext.Provider, { value: config },
             h(DailyGoalView, {
               leads: [lead], agendaLeads: [lead], interactions: [], appUser: CONSULTOR, statuses: [], db: {},
               usersList: [CONSULTOR], listenersActive: true,
@@ -224,5 +231,51 @@ describe('o "Quando voltar a falar?" depois do desfecho', () => {
     await clicar(botao('Agendar contato'));
     const patch = logInteraction.mock.calls.at(-1)[4];
     expect(patch).toMatchObject({ nextFollowUpOwnerId: null, nextFollowUpOwnerName: null });
+  });
+});
+
+// Horários de aula experimental, entrega 3 (10/12/2026): com horário da
+// modalidade, a próxima tentativa escolhe da lista, e a vaga vai no lote, com
+// o id fixo do horário, do dia e do número, apontando para o registro novo.
+describe('o Remarcar com horário de aula experimental', () => {
+  // Terças às 9h (a de hoje já passou).
+  const HORARIOS = [{ id: 'he_terca09', diaSemana: 2, inicio: '09:00', duracaoMin: 60, vagas: 2, modalidadeIds: ['m1'] }];
+  const COM_HORARIOS = { ...CONFIG, horariosExperimental: HORARIOS };
+
+  async function naoVeio() {
+    await montar(LEAD, COM_HORARIOS);
+    const agora = document.querySelector('article[aria-label^="Agora"]');
+    await clicar([...agora.querySelectorAll('button')].find((b) => b.textContent.includes('Não compareceu')));
+    await act(async () => { await Promise.resolve(); });
+  }
+
+  it('escolhe a terça seguinte às 9h e grava a vaga 1 no mesmo lote', async () => {
+    m.vagas = {};
+    await naoVeio();
+    expect(document.querySelector('[data-slot="horarios"]')).not.toBeNull();
+    const as9 = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '09:00, 2 vagas');
+    await clicar(as9);
+    await clicar(botao('Agendar tentativa'));
+    const [, planejado] = rescheduleRecordWrites.mock.calls[0];
+    const extra = logInteractions.mock.calls.at(-1)[5];
+    const gravados = [];
+    extra({ set: (ref, data) => gravados.push(['set', ref.path, data]), update: (ref, data) => gravados.push(['update', ref.path, data]) });
+    const vaga = gravados.find(([, path]) => path.includes('stronix_exp_vagas'));
+    expect(vaga[1]).toContain('he_terca09_2026-10-20_1');
+    expect(vaga[2]).toMatchObject({ horarioId: 'he_terca09', dia: '2026-10-20', n: 1, aulaId: planejado.currentAulaId, inicio: new Date(2026, 9, 20, 9, 0), porUid: 'auth-2' });
+  });
+
+  it('o horário que encheu enquanto a janela estava aberta não grava', async () => {
+    await naoVeio();
+    const as9 = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '09:00, 2 vagas');
+    await clicar(as9);
+    const chamadas = logInteractions.mock.calls.length;
+    // Duas pessoas levaram as duas vagas no meio.
+    const outra = (id) => ({ id, leadId: 'x', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: new Date(2026, 9, 20, 9, 0) });
+    m.aulas = [...m.aulas, outra('X1'), outra('X2')];
+    await clicar(botao('Agendar tentativa'));
+    expect(logInteractions.mock.calls.length).toBe(chamadas);
+    expect(toast.warning).toHaveBeenCalledWith('Esse horário acabou de ser ocupado. Escolha outro.');
+    m.aulas = m.aulas.filter((r) => !r.id.startsWith('X'));
   });
 });
