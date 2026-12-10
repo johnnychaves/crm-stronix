@@ -10,7 +10,7 @@
 // formulário (teclado e toque). Soltar abre a confirmação, com o aviso quando
 // o encaixe cruza um horário cheio, e confirmar volta para a ficha com o
 // Agendar aberto no encaixe: a gravação é a do Agendar (handleWizardConfirm).
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, MapPin, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
@@ -27,6 +27,7 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useRegistrosDosHorarios } from '../../hooks/useRegistrosDosHorarios.js';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { AppLink, LeadLink } from '../../components/nav/AppLink.jsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../components/ui/sheet.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog.jsx';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
 import { QuadroSemana } from './QuadroSemana.jsx';
@@ -66,14 +67,6 @@ export function VistaDaAgenda({ vista, onTrocar }) {
   );
 }
 
-// Leva a lista do horário aberto para a tela e o foco ao título dela.
-function mostrarPainel(el) {
-  if (!el?.isConnected) return;
-  const calmo = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView?.({ behavior: calmo ? 'auto' : 'smooth', block: 'nearest' });
-  el.querySelector('[data-painel-titulo]')?.focus({ preventScroll: true });
-}
-
 export function AgendaExperimentais({ appUser, db, modalities = [], units = [], agora, hoje, f, setF, listenersActive }) {
   const { horariosExperimental, horariosVisita } = useGeneralConfig();
   const location = useLocation();
@@ -84,16 +77,8 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const [sobre, setSobre] = useState(null); // { dia, minuto } enquanto arrasta
   const [soltou, setSoltou] = useState(null); // { dia, minuto } da confirmação
   const formId = useId();
-  const painelRef = useRef(null);
-  // O quadro é alto e a lista de quem está marcado nasce embaixo dele: sem
-  // levar a lista para a tela, o clique parecia não fazer nada (Johnny,
-  // 10/12/2026). Só depois de um clique, nunca na abertura pelo endereço.
-  const mostrarAoAbrir = useRef(false);
-  useEffect(() => {
-    if (!f.bloco || !mostrarAoAbrir.current) return;
-    mostrarAoAbrir.current = false;
-    mostrarPainel(painelRef.current);
-  }, [f.bloco]);
+  const origem = useRef(null);
+  const tituloRef = useRef(null);
   const [formDia, setFormDia] = useState('');
   const [formHora, setFormHora] = useState('');
 
@@ -204,6 +189,12 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
     return realce.has(x.id) ? { ...i, realce: realce.get(x.id) } : i;
   };
   const aberto = f.bloco ? quadro.info.get(f.bloco) ?? null : null;
+  const fecharBloco = () => {
+    // Sem effect: o fechar navega e devolve o foco ao bloco de onde veio.
+    const el = origem.current;
+    setF({ bloco: null });
+    setTimeout(() => { if (el?.isConnected) el.focus(); }, 0);
+  };
   const nomeDoLead = encaixe?.nome ? nomeCurto(encaixe.nome) : 'Lead';
   const oQue = encaixe?.tipo === TIPOS_DE_HORARIO.VISITA ? `Visita · ${encaixe.unidade}` : `Aula experimental · ${encaixe?.modalidade}`;
   const diasFuturos = dias.map((d, i) => ({ dia: d, i })).filter(({ dia }) => dia >= hoje);
@@ -273,9 +264,8 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
           agora={linhaAgora}
           chaveSel={f.bloco}
           onAula={(g, x) => {
-            const abre = f.bloco !== x.id;
-            mostrarAoAbrir.current = abre;
-            setF({ bloco: abre ? x.id : null });
+            if (f.bloco !== x.id) origem.current = document.activeElement;
+            setF({ bloco: f.bloco === x.id ? null : x.id });
           }}
           legenda={false}
           soltar={encaixe ? {
@@ -298,42 +288,57 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
       </section>
 
       {aberto && (
-        <section ref={painelRef} aria-label={aberto.titulo} className={cn(CARD, 'flex scroll-mt-24 flex-col gap-3 p-4')}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 tabIndex={-1} data-painel-titulo className="font-display text-[15px] font-bold text-foreground outline-none">{aberto.titulo}</h2>
-              <p className="text-[12.5px] text-muted-foreground">
-                {`${diaPorExtenso(aberto.inicio, agora)}, ${horaDe(aberto.inicio)}`}
-                {!aberto.encaixe && ` · ${aberto.ocupantes.length} de ${plural(aberto.vagas, 'vaga', 'vagas')}`}
-              </p>
+        // A gaveta ao lado, como a das aulas (AulaGaveta): sem fundo escuro e
+        // sem prender o foco, para o quadro continuar clicável (Johnny, 10/12/2026).
+        <Sheet open modal={false} onOpenChange={(o) => { if (!o) fecharBloco(); }}>
+          <SheetContent
+            key={f.bloco}
+            side="right"
+            showCloseButton={false}
+            onInteractOutside={(e) => e.preventDefault()}
+            onOpenAutoFocus={(e) => { e.preventDefault(); tituloRef.current?.focus(); }}
+            className="z-[130] w-full gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
+          >
+            <header className="flex items-start justify-between gap-3 border-b border-border px-6 pb-3.5 pt-5">
+              <div>
+                <SheetTitle ref={tituloRef} tabIndex={-1} className="font-display text-[20px] font-bold leading-tight text-foreground outline-none">
+                  {aberto.titulo}
+                </SheetTitle>
+                <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
+                  {`${diaPorExtenso(aberto.inicio, agora)}, ${horaDe(aberto.inicio)}`}
+                  {!aberto.encaixe && ` · ${aberto.ocupantes.length} de ${plural(aberto.vagas, 'vaga', 'vagas')}`}
+                </SheetDescription>
+              </div>
+              <button type="button" onClick={fecharBloco} aria-label="Fechar" className="grid size-8 place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco">
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+            <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 py-4">
+              {aberto.ocupantes.length === 0 ? (
+                <p className="text-[13px] text-muted-foreground">Ninguém marcado.</p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-border">
+                  {aberto.ocupantes.map((r) => {
+                    const at = r.scheduledFor?.toDate ? r.scheduledFor.toDate() : r.scheduledFor;
+                    const profs = Array.isArray(r.professorNames) && r.professorNames.length ? r.professorNames.filter(Boolean) : [r.professorName].filter(Boolean);
+                    const fora = aberto.horario && at instanceof Date && at.getTime() !== aberto.inicio.getTime();
+                    return (
+                      <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-[13px]">
+                        {r.leadId
+                          ? <LeadLink leadId={r.leadId} className="rounded font-semibold text-foreground outline-none hover:underline focus-visible:anel-foco">{r.leadName || 'Lead'}</LeadLink>
+                          : <span className="font-semibold text-foreground">{r.leadName || 'Lead'}</span>}
+                        {at instanceof Date && <span className="num text-muted-foreground">{fora ? `Encaixe às ${horaDe(at)}` : horaDe(at)}</span>}
+                        {profs.length > 0 && <span className="text-muted-foreground">{profs.join(', ')}</span>}
+                        {r.soloTraining && !profs.length && <span className="text-muted-foreground">Treina sozinho</span>}
+                        <span className="ml-auto text-[12px] font-semibold text-muted-foreground">{STATUS[r.status] || ''}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
-            <button type="button" onClick={() => setF({ bloco: null })} aria-label="Fechar" className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco">
-              <X size={15} aria-hidden="true" />
-            </button>
-          </div>
-          {aberto.ocupantes.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">Ninguém marcado.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-border">
-              {aberto.ocupantes.map((r) => {
-                const at = r.scheduledFor?.toDate ? r.scheduledFor.toDate() : r.scheduledFor;
-                const profs = Array.isArray(r.professorNames) && r.professorNames.length ? r.professorNames.filter(Boolean) : [r.professorName].filter(Boolean);
-                const fora = aberto.horario && at instanceof Date && at.getTime() !== aberto.inicio.getTime();
-                return (
-                  <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[13px]">
-                    {r.leadId
-                      ? <LeadLink leadId={r.leadId} className="rounded font-semibold text-foreground outline-none hover:underline focus-visible:anel-foco">{r.leadName || 'Lead'}</LeadLink>
-                      : <span className="font-semibold text-foreground">{r.leadName || 'Lead'}</span>}
-                    {at instanceof Date && <span className="num text-muted-foreground">{fora ? `Encaixe às ${horaDe(at)}` : horaDe(at)}</span>}
-                    {profs.length > 0 && <span className="text-muted-foreground">{profs.join(', ')}</span>}
-                    {r.soloTraining && !profs.length && <span className="text-muted-foreground">Treina sozinho</span>}
-                    <span className="ml-auto text-[12px] font-semibold text-muted-foreground">{STATUS[r.status] || ''}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+          </SheetContent>
+        </Sheet>
       )}
 
       <Dialog open={Boolean(soltou && encaixe)} onOpenChange={(v) => { if (!v) setSoltou(null); }}>

@@ -54,12 +54,12 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ state = { encaixe: PEDIDO }, search = '?vista=exp' } = {}) {
+async function montar({ state = { encaixe: PEDIDO } } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search, state }] },
+    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search: '?vista=exp', state }] },
       h(ToastContext.Provider, { value: toast },
         h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: [] } },
           h(Espiao),
@@ -93,24 +93,23 @@ const preencher = async (el, valor) => {
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
 
 describe('Agenda diária, Experimentais e visitas', () => {
-  it('o clique no horário leva a lista de quem está marcado para a tela', async () => {
-    // Bug do Johnny (10/12/2026): o quadro é alto e a lista nasce embaixo dele;
-    // o clique parecia não abrir nada.
-    const rolar = vi.spyOn(Element.prototype, 'scrollIntoView');
+  it('o clique no horário abre a gaveta ao lado, como a das aulas, e o Fechar devolve o foco ao bloco', async () => {
+    // Johnny (10/12/2026): a lista nascia embaixo do quadro, fora da tela, e o
+    // clique parecia não abrir nada. "Abre ao lado, como é os outros."
     await montar({ state: null });
-    await clicar(document.querySelector('button[aria-label*="15:00"]'));
-    const painel = document.querySelector('section[aria-label="Experimental de Pilates"]');
-    expect(painel.textContent).toContain('Ana');
-    expect(rolar).toHaveBeenCalledTimes(1);
-    expect(rolar.mock.contexts[0]).toBe(painel);
-    expect(document.activeElement).toBe(painel.querySelector('h2'));
-  });
-
-  it('o horário aberto pelo endereço não rola a tela', async () => {
-    const rolar = vi.spyOn(Element.prototype, 'scrollIntoView');
-    await montar({ state: null, search: '?vista=exp&bloco=he_aaaaaaaa' });
-    expect(document.querySelector('section[aria-label="Experimental de Pilates"]')).not.toBeNull();
-    expect(rolar).not.toHaveBeenCalled();
+    const bloco = document.querySelector('button[aria-label*="15:00"]');
+    bloco.focus();
+    await clicar(bloco);
+    const gaveta = document.querySelector('[role="dialog"]');
+    expect(gaveta).not.toBeNull();
+    expect(gaveta.textContent).toContain('Experimental de Pilates');
+    expect(gaveta.textContent).toContain('Ana Souza');
+    expect(document.activeElement.textContent).toBe('Experimental de Pilates');
+    vi.useRealTimers();
+    await clicar(gaveta.querySelector('button[aria-label="Fechar"]'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('button[aria-label*="15:00"]'));
   });
 
   it('mostra os horários da semana e a bandeja do lead que veio da ficha', async () => {
