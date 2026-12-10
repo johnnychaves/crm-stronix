@@ -12,7 +12,7 @@ import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const fs = vi.hoisted(() => ({ registros: [], leads: [] }));
+const fs = vi.hoisted(() => ({ registros: [], leads: [], lidas: [] }));
 vi.mock('../agenda/agendaWrites.js', () => ({}));
 const tira = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../agenda/tirarDoHorarioWrites.js', () => ({ REGISTRO_MUDOU: 'REGISTRO_MUDOU', tirarDoHorario: (...a) => tira.fn(...a) }));
@@ -25,6 +25,7 @@ vi.mock('firebase/firestore', async (original) => {
     where: () => null,
     getDocs: async () => ({ docs: fs.leads.map((d) => ({ id: d.id, data: () => ({ ...d }) })) }),
     onSnapshot: (ref, ok) => {
+      fs.lidas.push(ref.caminho.split('/').pop());
       const lista = ref.caminho.endsWith('stronix_aulas') ? fs.registros : [];
       ok({ docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) });
       return () => {};
@@ -56,17 +57,17 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', authUid: 'uid-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ state = { encaixe: PEDIDO } } = {}) {
+async function montar({ state = { encaixe: PEDIDO }, appUser = GESTOR, search = '?vista=exp' } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search: '?vista=exp', state }] },
+    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search, state }] },
       h(ToastContext.Provider, { value: toast },
         h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: [] } },
           h(Espiao),
           h(AgendaView, {
-            db: {}, appUser: GESTOR, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: [],
+            db: {}, appUser, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: [],
             contratos: [], planos: [], contratosProntos: true, listenersActive: true,
           })))));
   });
@@ -74,6 +75,7 @@ async function montar({ state = { encaixe: PEDIDO } } = {}) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 10, 0) });
   fs.leads = [];
+  fs.lidas = [];
   fs.registros = [{ id: 'r1', leadId: 'l1', leadName: 'Ana Souza', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: quinta(15, 0) }];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -245,5 +247,18 @@ describe('Agenda diária, Experimentais e visitas', () => {
     expect(rota.search).toBe('?vista=exp');
     expect(rota.state).toEqual({ from: 'pipeline' });
     expect(document.querySelector('section[aria-label="Para encaixar"]')).toBeNull();
+  });
+});
+
+// Sem o Stronix 2.0 (Johnny, 10/12/2026: a Agenda vale para todas as academias),
+// a Agenda abre direto nos horários de aula experimental e de visita, sem a
+// troca de vista e sem ler grades de aulas, fixos e aulas gravadas.
+describe('sem o Stronix 2.0', () => {
+  it('abre nas experimentais e visitas, sem a troca de vista, e só lê os agendamentos', async () => {
+    await montar({ state: null, appUser: { ...GESTOR, tenantModules: [] }, search: '' });
+    expect(document.querySelector('[aria-label="O que a agenda mostra"]')).toBeNull();
+    expect(document.body.textContent).toContain('Pilates');
+    expect(fs.lidas.every((c) => c === 'stronix_aulas')).toBe(true);
+    expect(fs.lidas).toContain('stronix_aulas');
   });
 });

@@ -54,12 +54,13 @@ describe('regra de stronix_exp_vagas', () => {
     expect(lista(OK, 'hasAll')).toEqual([...CHAVES_DA_VAGA].sort());
   });
 
-  it('lê e cria só quem é da academia ativa com o Stronix 2.0', () => {
+  // Os horários valem para todas as academias (Johnny, 10/12/2026).
+  it('lê e cria só quem é da academia ativa, com ou sem o Stronix 2.0', () => {
     for (const acao of ['read', 'create', 'update']) {
       const r = regraDe(acao);
       expect(r, acao).toContain('inTenant(appId)');
       expect(r, acao).toContain('tenantActive(appId)');
-      expect(r, acao).toContain("hasModule(appId, 'faltosos')");
+      expect(r, acao).not.toContain('hasModule');
     }
   });
 

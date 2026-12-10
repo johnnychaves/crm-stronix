@@ -522,17 +522,23 @@ service cloud.firestore {
       allow write: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId);
     }
 
-    // Grades de horários (spec 2026-12-03-agendas), só com o Stronix 2.0. Quem lê
-    // é da academia, o professor também, porque a Agenda é de todos. Só quem tem
-    // a grade grava, sempre o documento inteiro (src/lib/agenda/gradesWrites.js),
-    // com exatamente as chaves que o gradesRules.test.js compara. O `tipo` (Aulas,
+    // Grades de horários (spec 2026-12-03-agendas). Quem lê é da academia, o
+    // professor também, porque a Agenda é de todos. Só quem tem a grade grava,
+    // sempre o documento inteiro (src/lib/agenda/gradesWrites.js), com
+    // exatamente as chaves que o gradesRules.test.js compara. O `tipo` (Aulas,
     // Aula experimental ou Visita, pedido do Johnny de 10/12/2026) vai em toda
     // gravação; a grade gravada antes dele, sem o campo, é lida como de aulas.
+    // A grade de aulas é do Stronix 2.0. A de aula experimental e a de visita
+    // valem para todas as academias (Johnny, 10/12/2026): sem o módulo, só elas
+    // se criam, mudam e apagam, e nunca viram grade de aulas.
+    function gradeSoExp(data) {
+      return data.get('tipo', 'aula') in ['experimental', 'visita'];
+    }
     match /artifacts/{appId}/public/data/stronix_grades/{id} {
-      allow read: if inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos');
+      allow read: if inTenant(appId) && tenantActive(appId);
       allow create, update: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos')
+        && (hasModule(appId, 'faltosos')
+          || (gradeSoExp(request.resource.data) && (resource == null || gradeSoExp(resource.data))))
         && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
@@ -545,7 +551,7 @@ service cloud.firestore {
         && request.resource.data.horarios.size() <= 200
         && request.resource.data.atualizadoEm == request.time;
       allow delete: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos');
+        && (hasModule(appId, 'faltosos') || gradeSoExp(resource.data));
     }
 
     // Alunos de horário fixo (spec 2026-12-03-agendas), um documento por horário
@@ -1378,7 +1384,7 @@ service cloud.firestore {
     }
 
     // A vaga de um horário de aula experimental ou de visita num dia (pedido do
-    // Johnny, 10/12/2026; src/lib/agenda/horariosExp.js), só com o Stronix 2.0.
+    // Johnny, 10/12/2026; src/lib/agenda/horariosExp.js), em todas as academias.
     // O id é fixo (horário, dia e número da vaga): dois agendamentos no mesmo
     // horário ao mesmo tempo escolhem a mesma vaga, e o segundo lote cai aqui.
     // A vaga nasce no mesmo lote do registro da aula (getAfter) e aponta para
@@ -1412,11 +1418,11 @@ service cloud.firestore {
         || getAfter(vagaExpAula(appId, resource.data.aulaId)).data.scheduledFor != resource.data.inicio;
     }
     match /artifacts/{appId}/public/data/stronix_exp_vagas/{id} {
-      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
-      allow create: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow read: if inTenant(appId) && tenantActive(appId);
+      allow create: if inTenant(appId) && tenantActive(appId)
         && id == request.resource.data.horarioId + '_' + request.resource.data.dia + '_' + string(request.resource.data.n)
         && vagaExpOk(appId);
-      allow update: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow update: if inTenant(appId) && tenantActive(appId)
         && request.resource.data.horarioId == resource.data.horarioId
         && request.resource.data.dia == resource.data.dia
         && request.resource.data.n == resource.data.n

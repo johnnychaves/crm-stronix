@@ -16,8 +16,10 @@ const semPapel = { id: 'u3', tenantId: T };
 const professor = { id: 'u4', role: 'professor', professorId: 'p1', tenantId: T, tenantModules: COM_MODULO };
 const semLigacao = { id: 'u5', role: 'professor', tenantId: T, tenantModules: COM_MODULO };
 
-const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: false, agenda: false, ocupacao: false, meuPerfil: false };
-const DO_CONSULTOR = { ...DO_GESTOR, rotinas: false };
+// A Agenda e a Grade de horários valem para todas as academias (Johnny,
+// 10/12/2026); sem o módulo, só com os horários de aula experimental e de visita.
+const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false };
+const DO_CONSULTOR = { ...DO_GESTOR, rotinas: false, gradeHorarios: false };
 const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, financeiro: false, dailyGoal: true, rotinas: false, leads: false, relatorios: false, suporte: false, professores: false, gradeHorarios: false, agenda: true, ocupacao: false, meuPerfil: true };
 
 // As telas que cada item do menu abre (App.jsx, bloco Workspace).

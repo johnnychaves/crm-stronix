@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
+import { MODULES, hasModule } from '../../lib/modules.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
 import { aulaFutura, aulasDaSemana, diasDaSemana, instanteDaAula, segundaDe } from '../../lib/agenda/semana.js';
 import { cancelarAulasDaAcademia } from '../../lib/agenda/agendaWrites.js';
@@ -137,12 +138,15 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
   // Com a pausa por inatividade, o relógio para no instante da pausa (como a Meta).
   const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
   const hoje = hojeEmBrasilia(agora);
-  const { grades, erro: erroGrades } = useGrades({ db, active: listenersActive });
-  const { fixos, erro: erroFixos } = useFixos({ db, active: listenersActive });
+  // Sem o Stronix 2.0, a Agenda só tem a vista dos horários de aula
+  // experimental e de visita: nada de grade de aulas, fixos nem aulas gravadas.
+  const soExp = !hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const { grades, erro: erroGrades } = useGrades({ db, active: listenersActive && !soExp });
+  const { fixos, erro: erroFixos } = useFixos({ db, active: listenersActive && !soExp });
   const ctx = useMemo(() => ({ hoje, modalidades: modalities, grades: grades || [], professores }), [hoje, modalities, grades, professores]);
   const [f, setF] = useScreenParams('agenda', ctx);
   const segunda = f.semana || segundaDe(hoje);
-  const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive && f.vista !== 'exp' });
+  const { aulas: docs, erro: erroAulas } = useAulasDaSemana({ db, segunda, active: listenersActive && !soExp && f.vista !== 'exp' });
   const { horariosExperimental, horariosVisita } = useGeneralConfig();
   const temHorarios = (horariosExperimental || []).length > 0 || (horariosVisita || []).length > 0;
   const origem = useRef(null);
@@ -158,8 +162,8 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
   );
 
   // A vista dos horários de aula experimental e de visita (screenParams `vista`).
-  if (f.vista === 'exp') {
-    return <AgendaExperimentais db={db} appUser={appUser} modalities={modalities} units={units} agora={agora} hoje={hoje} f={f} setF={setF} listenersActive={listenersActive} />;
+  if (soExp || f.vista === 'exp') {
+    return <AgendaExperimentais db={db} appUser={appUser} modalities={modalities} units={units} agora={agora} hoje={hoje} f={f} setF={setF} listenersActive={listenersActive} soExp={soExp} />;
   }
 
   if (erroGrades || erroFixos || erroAulas) {

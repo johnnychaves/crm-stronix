@@ -66,7 +66,7 @@ export function VistaDaAgenda({ vista, onTrocar }) {
   );
 }
 
-export function AgendaExperimentais({ appUser, db, modalities = [], units = [], agora, hoje, f, setF, listenersActive }) {
+export function AgendaExperimentais({ appUser, db, modalities = [], units = [], agora, hoje, f, setF, listenersActive, soExp = false }) {
   const { horariosExperimental, horariosVisita } = useGeneralConfig();
   const location = useLocation();
   const navigate = useNavigate();
@@ -141,7 +141,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         {!naSemanaDeHoje && (
           <button type="button" onClick={() => irPara(segundaDe(hoje))} className={cn(PILL, 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}>Hoje</button>
         )}
-        <VistaDaAgenda vista="exp" onTrocar={(v) => setF({ vista: v, bloco: null })} />
+        {!soExp && <VistaDaAgenda vista="exp" onTrocar={(v) => setF({ vista: v, bloco: null })} />}
       </div>
     </header>
   );
@@ -152,10 +152,10 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         {titulo}
         <div className={cn(CARD, 'flex flex-col items-start gap-3 p-6')}>
           <CalendarPlus className="size-6 text-muted-foreground" aria-hidden="true" />
-          <p className="text-[14px] text-foreground">Nenhum horário de aula experimental ou de visita. Cadastre em Configurações, Modalidades e unidades.</p>
-          {canAccess('settings', appUser) && (
-            <AppLink to={hrefFor(appUser?.tenantId, 'settings', { sub: 'modalidades' })} className="rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
-              Abrir Modalidades e unidades
+          <p className="text-[14px] text-foreground">Nenhum horário de aula experimental ou de visita. Cadastre na Grade de horários.</p>
+          {canAccess('gradeHorarios', appUser) && (
+            <AppLink to={hrefFor(appUser?.tenantId, 'gradeHorarios')} className="rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+              Abrir a Grade de horários
             </AppLink>
           )}
         </div>

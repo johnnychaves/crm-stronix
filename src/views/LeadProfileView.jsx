@@ -137,10 +137,18 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const interactions = useLeadTimeline({ db, leadId: lead?.id, active: listenersActive });
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a ficha é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita } = useGeneralConfig();
+  // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
+  // valem para todas as academias (Johnny, 10/12/2026). Com algum horário
+  // cadastrado, o Agendar aberto lê ao vivo os agendamentos dos próximos dias
+  // para fechar o horário ocupado.
+  const horariosOn = (horariosExperimental || []).length > 0 || (horariosVisita || []).length > 0;
   const freepasses = useLeadFreepasses({ db, leadId: lead?.id, active: listenersActive && freepassOn });
   // Os registros de aula da pessoa: o Agendar de aula move a aula pendente
-  // (currentAulaId 'agendada'), e o freepass dela é o movingFreepassId.
-  const leadAulas = useLeadAulas({ db, leadId: lead?.id, active: listenersActive && freepassOn });
+  // (currentAulaId 'agendada'), e o freepass dela é o movingFreepassId. Com os
+  // horários, os agendamentos do próprio lead não ocupam o horário que ele remarca.
+  const leadAulas = useLeadAulas({ db, leadId: lead?.id, active: listenersActive && (freepassOn || horariosOn) });
   const pendingAula = (lead?.currentAulaId && (leadAulas || []).find((r) => r.id === lead.currentAulaId && r.status === AULA_STATUS.AGENDADA)) || null;
   const movingFreepassId = pendingAula?.freepassId || null;
   const toast = useToast();
@@ -210,8 +218,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // vem vivo da coleção assinada (contractById), como antes.
   const [editingContractId, setEditingContractId] = useState(null);
   const [activatingId, setActivatingId] = useState(null);
-  // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita } = useGeneralConfig();
   // O passo Freepass do Agendar: o que a aula da modalidade faz com o freepass
   // (visitante.js). Enquanto os freepass, ou o registro da aula pendente, não
   // chegaram, o passo espera. `freshId` (o "Agendar" do cartão do freepass)
@@ -235,10 +241,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Anotação, em vez de esconder a caixa.
   const [composer, setComposer] = useState({ open: true, mode: 'note' });
   const [composerDrafts, setComposerDrafts] = useState(EMPTY_DRAFTS);
-  // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
-  // com o Stronix 2.0 e algum horário cadastrado, o Agendar aberto lê ao vivo
-  // os agendamentos dos próximos dias para fechar o horário ocupado.
-  const horariosOn = freepassOn && ((horariosExperimental || []).length > 0 || (horariosVisita || []).length > 0);
   // O Remarcar de uma aula do freepass (o diálogo do cartão).
   const [aulaMove, setAulaMove] = useState(null);
   // O Agendar, o lançamento do freepass e o Remarcar de uma aula dele leem 60
@@ -277,7 +279,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // uma vez, já no encaixe; o ajuste é no render, sem effect.
   const location = useLocation();
   const navigate = useNavigate();
-  const encaixeVolta = canTimeline && freepassOn && location.state?.encaixe && typeof location.state.encaixe.at === 'string' && !location.state.encaixe.leadId
+  const encaixeVolta = canTimeline && horariosOn && location.state?.encaixe && typeof location.state.encaixe.at === 'string' && !location.state.encaixe.leadId
     ? location.state.encaixe : null;
   const [encaixeVisto, setEncaixeVisto] = useState(null);
   if (encaixeVolta && encaixeVisto !== location.key) {
