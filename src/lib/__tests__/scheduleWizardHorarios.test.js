@@ -168,6 +168,33 @@ describe('encaixe pela Agenda diária (PR 2)', () => {
     expect(dados.professorIds).toEqual(['p1']);
   });
 
+  it('o "Marcar pessoa" da Agenda abre no horário da lista e confirma como horário, sem encaixe', async () => {
+    const onConfirm = await montar({
+      initialModalidade: 'Pilates',
+      initialEncaixe: { at: new Date(2026, 9, 16, 15, 0), aceitos: [], unidade: null, horarioId: 'he_15' },
+    });
+    expect(passos()[2]).toBe('Dia e horário16/10 · 15:00');
+    expect(document.body.textContent).toContain('Quem vai acompanhar a aula?');
+    await clicar(botao('Leonardo'));
+    await clicar(botao('Confirmar agendamento'));
+    const dados = onConfirm.mock.calls[0][0];
+    expect(dados.date).toEqual(new Date(2026, 9, 16, 15, 0));
+    expect(dados.encaixe).toBeNull();
+    expect(dados.horario.id).toBe('he_15');
+  });
+
+  it('a visita do "Marcar pessoa" nasce na unidade e no horário', async () => {
+    const onConfirm = await montar({
+      initialTypeId: 'visita',
+      initialEncaixe: { at: new Date(2026, 9, 16, 16, 0), aceitos: [], unidade: 'Centro', horarioId: 'hv_10' },
+    });
+    await clicar(botao('Confirmar agendamento'));
+    const dados = onConfirm.mock.calls[0][0];
+    expect(dados.unidade).toBe('Centro');
+    expect(dados.horario.id).toBe('hv_10');
+    expect(dados.encaixe).toBeNull();
+  });
+
   it('o encaixe que passou da hora enquanto a ficha esperava não confirma', async () => {
     const onConfirm = await montar({
       initialModalidade: 'Pilates',

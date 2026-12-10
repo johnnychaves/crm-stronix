@@ -272,7 +272,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // O encaixe fora da lista (encaixe.js, decisão do Johnny de 10/12/2026): o
   // "Encaixar pela Agenda diária" do Agendar leva o lead à Agenda, e a
   // confirmação de lá volta para cá com o state `encaixe` ({ tipo, modalidade,
-  // unidade, at em ISO, aceitos }). Cada volta (location.key) abre o Agendar
+  // unidade, at em ISO, aceitos }). O "Marcar pessoa" da gaveta do horário
+  // chega pelo mesmo state, com `horarioId` (pedidoDoHorario). Cada volta (location.key) abre o Agendar
   // uma vez, já no encaixe; o ajuste é no render, sem effect.
   const location = useLocation();
   const navigate = useNavigate();
@@ -287,7 +288,13 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         type: encaixeVolta.tipo === 'visita' ? 'visita' : 'aula',
         modalidade: typeof encaixeVolta.modalidade === 'string' ? encaixeVolta.modalidade : null,
         freepassId: null,
-        encaixe: { at, aceitos: Array.isArray(encaixeVolta.aceitos) ? encaixeVolta.aceitos.filter((x) => typeof x === 'string') : [], unidade: typeof encaixeVolta.unidade === 'string' ? encaixeVolta.unidade : null },
+        encaixe: {
+          at, aceitos: Array.isArray(encaixeVolta.aceitos) ? encaixeVolta.aceitos.filter((x) => typeof x === 'string') : [],
+          unidade: typeof encaixeVolta.unidade === 'string' ? encaixeVolta.unidade : null,
+          // O "Marcar pessoa" da gaveta do horário (pedidoDoHorario) manda o
+          // horário da lista: o Agendar nasce nele, sem encaixe.
+          horarioId: typeof encaixeVolta.horarioId === 'string' && encaixeVolta.horarioId ? encaixeVolta.horarioId : null,
+        },
         n: st.n + 1,
       }));
       setComposer({ open: true, mode: 'schedule' });
@@ -1173,7 +1180,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
       toast.success(launch ? `Freepass lançado. ${launch.extras.length ? 'Primeira aula' : 'Aula'} em ${dateStr}.` : `Agendamento criado para ${dateStr}.`);
       // O lançamento pela aba Contratos não fecha o Agendar que ficou aberto na Linha do tempo.
       if (fpPick?.via !== 'contratos') closeComposerIn('schedule');
-      if (encaixe) esquecerEncaixe();
+      // Também o pedido do "Marcar pessoa" da Agenda, que chega sem encaixe.
+      esquecerEncaixe();
       setLoading(false);
       return true;
     } catch (e) {

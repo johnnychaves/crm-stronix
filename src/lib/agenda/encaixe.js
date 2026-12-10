@@ -156,7 +156,9 @@ export function quadroDosHorarios({ horariosExperimental, horariosVisita, datas,
   const nomeDaModalidade = (id) => lista(modalities).find((m) => m.id === id)?.name || '';
   const nomeDaUnidade = (id) => lista(units).find((u) => u.id === id)?.name || '';
   const nomeDoDia = (d) => `${NOMES_DIA[diaSemanaDe(d)]} ${ddmm(d)}`;
-  const infoDoHorario = (h, tipo, titulo) => {
+  // `escolha` é o nome da modalidade (aula) ou da unidade (visita): o "Marcar
+  // pessoa" da gaveta leva o Agendar da ficha já nela.
+  const infoDoHorario = (h, tipo, titulo, escolha = '') => {
     const dia = dias[h.diaSemana - 1];
     if (!(dia instanceof Date)) return null;
     const inicio = inicioDoHorario(dia, h);
@@ -189,6 +191,8 @@ export function quadroDosHorarios({ horariosExperimental, horariosVisita, datas,
     return {
       texto: textoB, curto, estado, rotulo: `${base}, ${fala}`, fracao: vagas ? Math.min(1, n / vagas) : 0,
       tipo, titulo, horario: h, inicio, ocupantes, vagas,
+      modalidade: tipo === TIPOS_DE_HORARIO.AULA ? escolha : null,
+      unidade: tipo === TIPOS_DE_HORARIO.VISITA ? escolha : null,
     };
   };
 
@@ -199,7 +203,7 @@ export function quadroDosHorarios({ horariosExperimental, horariosVisita, datas,
     const titulo = `Experimental de ${m.name}`;
     const hs = [];
     for (const h of doM) {
-      const i = info.get(h.id) || infoDoHorario(h, TIPOS_DE_HORARIO.AULA, titulo);
+      const i = info.get(h.id) || infoDoHorario(h, TIPOS_DE_HORARIO.AULA, titulo, m.name);
       if (!i) continue;
       // O horário de várias modalidades guarda o título da primeira.
       if (!info.has(h.id)) info.set(h.id, i);
@@ -212,7 +216,7 @@ export function quadroDosHorarios({ horariosExperimental, horariosVisita, datas,
     const hs = [];
     for (const h of visitas) {
       const un = nomeDaUnidade(h.unidadeId);
-      const i = infoDoHorario(h, TIPOS_DE_HORARIO.VISITA, un ? `Visita na unidade ${un}` : 'Visita');
+      const i = infoDoHorario(h, TIPOS_DE_HORARIO.VISITA, un ? `Visita na unidade ${un}` : 'Visita', un);
       if (!i) continue;
       info.set(h.id, i);
       hs.push({ id: h.id, diaSemana: h.diaSemana, inicio: h.inicio, duracaoMin: h.duracaoMin, vagas: h.vagas });
@@ -289,5 +293,25 @@ export function encaixeDoState(state) {
     modalidade: tipo === TIPOS_DE_HORARIO.AULA ? escolha : null,
     unidade: tipo === TIPOS_DE_HORARIO.VISITA ? escolha : null,
     ignorarIds: Array.isArray(e.ignorarIds) ? e.ignorarIds.filter((x) => typeof x === 'string') : [],
+  };
+}
+
+// O "Marcar pessoa" da gaveta do horário (Johnny, 10/12/2026: "colocar alguém
+// direto por ali"): leva a pessoa escolhida para a ficha com o Agendar aberto
+// neste horário da lista, pelo mesmo state da volta do encaixe, com o
+// `horarioId` no lugar dos `aceitos`. Só o horário livre que ainda não começou
+// (o Agendar recusa o que já começou). `info` é um bloco do quadroDosHorarios.
+export function pedidoDoHorario(info, agora = new Date()) {
+  if (!info || info.estado !== 'livre' || !info.horario?.id || !(info.inicio instanceof Date)) return null;
+  if (info.inicio.getTime() <= tempo(agora)) return null;
+  const visita = info.tipo === TIPOS_DE_HORARIO.VISITA;
+  const escolha = visita ? info.unidade : info.modalidade;
+  if (typeof escolha !== 'string' || !escolha) return null;
+  return {
+    tipo: info.tipo,
+    modalidade: visita ? null : escolha,
+    unidade: visita ? escolha : null,
+    at: info.inicio.toISOString(),
+    horarioId: info.horario.id,
   };
 }

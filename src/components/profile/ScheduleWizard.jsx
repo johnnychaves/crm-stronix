@@ -54,7 +54,8 @@ import { aulasCountText, aulasForConfirm, aulasProblem, aulasRangeText, dayOptio
 // diária: `onEncaixar({ tipo, modalidade, unidade })` leva o lead para lá, e
 // `initialEncaixe` ({ at, aceitos, unidade }) é o que volta. O passo Dia e
 // horário nasce no encaixe, e o onConfirm leva `encaixe` ({ tipo, aceitos }),
-// com `horario` null.
+// com `horario` null. Com `horarioId` no `initialEncaixe` (o "Marcar pessoa"
+// da gaveta do horário), o passo nasce nesse horário da lista, sem encaixe.
 
 
 // followUpLabel = rótulo do tipo p/ follow-up (espelha o contrato).
@@ -415,11 +416,13 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
   // modalidade ou a unidade e o instante: o passo Dia e horário nasce nele.
   const [values, setValues] = useState(() => {
     const enc = initialEncaixe && initialEncaixe.at instanceof Date ? initialEncaixe : null;
+    // Com `horarioId`, é o horário da lista escolhido na gaveta da Agenda.
+    const horario = enc && (enc.horarioId ? { horarioId: enc.horarioId, at: enc.at } : { encaixe: true, at: enc.at, aceitos: enc.aceitos || [] });
     if (initialTypeId === 'visita' && enc && (units || []).some((u) => u.name === enc.unidade)) {
-      return { unidade: enc.unidade, horario: { encaixe: true, at: enc.at, aceitos: enc.aceitos || [] } };
+      return { unidade: enc.unidade, horario };
     }
     if (initialTypeId !== 'aula' || !(modalities || []).some((m) => m.name === initialModalidade)) return {};
-    return enc ? { modalidade: initialModalidade, horario: { encaixe: true, at: enc.at, aceitos: enc.aceitos || [] } } : { modalidade: initialModalidade };
+    return enc ? { modalidade: initialModalidade, horario } : { modalidade: initialModalidade };
   });
   // O modo vale para o assistente montado: a ficha remonta a cada abertura (key).
   const [freshId] = useState(freshFreepassId);
