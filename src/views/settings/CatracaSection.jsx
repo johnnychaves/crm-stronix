@@ -9,7 +9,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
 import { Switch } from '../../components/ui/switch.jsx';
 import { PanelNote, SettingsBtn } from './settingsBits.jsx';
-import { ESTADO_CATRACA, ESTADO_CATRACA_TEXTO, catracaEstado, contagemDoDia, funcionamentoDe } from '../../lib/catracaIntegration.js';
+import { ESTADO_CATRACA, ESTADO_CATRACA_TEXTO, catracaEstado, contagemDoDia, funcionamentoDe, textoDoConflito } from '../../lib/catracaIntegration.js';
 
 // A integração com a catraca da Next Fit (spec
 // docs/superpowers/specs/2026-11-30-catraca-presencas-e-fotos-design.md): o
@@ -58,7 +58,7 @@ function LinhaSemVinculo({ cliente, leads, ocupado, onLigar }) {
       <div className="min-w-0">
         <p className="text-[13px] font-semibold truncate">{nome}</p>
         <p className="text-[11.5px] text-muted-foreground num">
-          Código {cliente.id}.{cliente.conflito ? ' Mais de um aluno combina.' : ''}
+          Código {cliente.id}.{cliente.conflito ? ` ${textoDoConflito(cliente.motivo)}` : ''}
         </p>
       </div>
       <input

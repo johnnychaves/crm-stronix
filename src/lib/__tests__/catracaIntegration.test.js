@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ESTADO_CATRACA, FUNCIONAMENTO_PADRAO, lerConfigDaCatraca, funcionamentoDe, dentroDoFuncionamento,
-  catracaEstado, avisoDaCatraca, contagemDoDia,
+  catracaEstado, avisoDaCatraca, contagemDoDia, textoDoConflito, MOTIVO_CONFLITO,
 } from '../catracaIntegration.js';
 
 // Segunda 30/11/2026, meio-dia em Brasília, é 15h em UTC.
@@ -86,5 +86,14 @@ describe('contagemDoDia', () => {
     expect(contagemDoDia(integracao, '2026-11-30')).toEqual({ pessoas: 12, semVinculo: 3, fotosGravadas: 0, fotosPuladas: 0 });
     expect(contagemDoDia(integracao, '2026-11-29')).toEqual({ pessoas: 0, semVinculo: 0, fotosGravadas: 0, fotosPuladas: 0 });
     expect(contagemDoDia(null, '2026-11-30').pessoas).toBe(0);
+  });
+});
+
+describe('textoDoConflito', () => {
+  it('diz onde acertar cada conflito, e sem motivo não aponta lado nenhum', () => {
+    expect(textoDoConflito(MOTIVO_CONFLITO.CPF_NA_NEXTFIT)).toBe('Há mais de um cadastro na Next Fit com este CPF.');
+    expect(textoDoConflito(MOTIVO_CONFLITO.CPF_NOS_ALUNOS)).toBe('Há mais de um aluno aqui com este CPF.');
+    expect(textoDoConflito(MOTIVO_CONFLITO.NOME)).toBe('O nome combina com mais de um cadastro.');
+    expect(textoDoConflito(undefined)).toBe('Mais de um cadastro combina.');
   });
 });

@@ -7,6 +7,7 @@
 import { createHmac } from 'node:crypto';
 import { nomeChave } from '../src/lib/faltosos/nextfitArquivos.js';
 import { MAXIMOS } from './_catracaMensagens.js';
+import { MOTIVO_CONFLITO } from '../src/lib/catracaIntegration.js';
 
 export const HMAC_RE = /^[0-9a-f]{64}$/;
 
@@ -36,8 +37,12 @@ const contar = (lista) => lista.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), 
 // clientes: [{ idCliente, cpf (hmac|null), nome (hmac|null), ativo }]
 // leads: [{ id, name, cpfDigits }]
 // Devolve { vinculos: [{ idCliente, leadId, por }], conflitos: [idCliente],
-// semVinculo: [idCliente] }. Cliente que não casa só entra em semVinculo
-// quando tem contrato valendo.
+// motivos: { [idCliente]: MOTIVO_CONFLITO (src/lib/catracaIntegration.js) }, semVinculo: [idCliente] }.
+// Cliente que não casa só entra em semVinculo quando tem contrato valendo.
+//
+// CPF repetido na Next Fit (cadastro duplicado) liga o único cadastro com
+// contrato valendo, porque a catraca só libera quem tem contrato: é por ele que
+// o aluno passa. Os outros cadastros do CPF continuam em conflito.
 export function casarClientes({ clientes, leads, chave }) {
   const leadsPorCpf = new Map();
   const leadsPorNome = new Map();
@@ -50,19 +55,26 @@ export function casarClientes({ clientes, leads, chave }) {
     if (hn) juntar(leadsPorNome, hn, l.id);
   }
   const clientesPorCpf = contar(clientes.map((c) => c.cpf).filter(Boolean));
+  const ativosPorCpf = contar(clientes.filter((c) => c.ativo).map((c) => c.cpf).filter(Boolean));
   const clientesPorNome = contar(clientes.map((c) => c.nome).filter(Boolean));
 
   const vinculos = [];
   const conflitos = [];
+  const motivos = {};
+  const emConflito = (idCliente, motivo) => {
+    conflitos.push(idCliente);
+    motivos[idCliente] = motivo;
+  };
   const semVinculo = [];
   for (const c of clientes) {
     const doCpf = c.cpf ? leadsPorCpf.get(c.cpf) || [] : [];
-    if (doCpf.length === 1 && clientesPorCpf.get(c.cpf) === 1) {
+    const unicoDoCpf = clientesPorCpf.get(c.cpf) === 1 || (c.ativo && ativosPorCpf.get(c.cpf) === 1);
+    if (doCpf.length === 1 && unicoDoCpf) {
       vinculos.push({ idCliente: c.idCliente, leadId: doCpf[0], por: 'cpf' });
       continue;
     }
     if (doCpf.length > 0) {
-      conflitos.push(c.idCliente);
+      emConflito(c.idCliente, doCpf.length > 1 ? MOTIVO_CONFLITO.CPF_NOS_ALUNOS : MOTIVO_CONFLITO.CPF_NA_NEXTFIT);
       continue;
     }
     // Pelo nome, só quando um dos lados não tem CPF: o cliente sem CPF casa com
@@ -74,12 +86,12 @@ export function casarClientes({ clientes, leads, chave }) {
       continue;
     }
     if (doNome.length > 1 || (doNome.length === 1 && nomesIguais > 1)) {
-      conflitos.push(c.idCliente);
+      emConflito(c.idCliente, MOTIVO_CONFLITO.NOME);
       continue;
     }
     if (c.ativo) semVinculo.push(c.idCliente);
   }
-  return { vinculos, conflitos, semVinculo };
+  return { vinculos, conflitos, motivos, semVinculo };
 }
 
 const idValido = (n) => Number.isInteger(n) && n >= 1 && n <= 2147483647;

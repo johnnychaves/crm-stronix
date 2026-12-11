@@ -153,12 +153,20 @@ describe('quem ficou sem vínculo', () => {
     expect(document.body.textContent).toContain('Quem estiver com contrato valendo e não tiver aluno aparece aqui');
   });
 
-  it('cliente em conflito diz que mais de um aluno combina', async () => {
+  it('cliente em conflito sem motivo gravado diz que mais de um cadastro combina', async () => {
     fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
     fs.vinculos = [{ id: 11, semVinculo: true, conflito: true }];
     await montar();
-    expect(document.body.textContent).toContain('Mais de um aluno combina');
+    expect(document.body.textContent).toContain('Mais de um cadastro combina.');
     expect(document.body.textContent).toContain('Cliente 11');
+  });
+
+  it('cliente em conflito pelo CPF repetido na Next Fit diz onde acertar', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
+    fs.vinculos = [{ id: 12, semVinculo: true, conflito: true, motivo: 'cpf-nextfit' }];
+    await montar();
+    expect(document.body.textContent).toContain('Há mais de um cadastro na Next Fit com este CPF.');
+    expect(document.body.textContent).not.toContain('Mais de um aluno combina');
   });
 });
 
