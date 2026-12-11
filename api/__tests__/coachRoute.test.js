@@ -168,6 +168,53 @@ describe('coach-alunos: a lista', () => {
   });
 });
 
+describe('coach-aluno: um aluno só, depois do aviso', () => {
+  it('devolve o mesmo aluno da lista inteira, com a hora do dado', async () => {
+    semearAluno();
+    const lista = await chamar('coach-alunos');
+    const r = await chamar('coach-aluno', { leadId: 'lead1' });
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual({ geradoEm: '2026-11-30T15:00:00.000Z', aluno: lista.corpo.alunos[0] });
+    expect(JSON.stringify(r.corpo)).not.toMatch(/1200|Rua X|endereco|nextfit|photoPath/);
+  });
+
+  it('lead que não é cliente ou não existe mais: aluno null, para o Coach inativar', async () => {
+    ctx.banco.semear(A('stronix_leads', 'l2'), { lifecycleBucket: 'lead', name: 'Lead' });
+    expect((await chamar('coach-aluno', { leadId: 'l2' })).corpo.aluno).toBeNull();
+    const r = await chamar('coach-aluno', { leadId: 'sumiu' });
+    expect(r.status).toBe(200);
+    expect(r.corpo.aluno).toBeNull();
+  });
+
+  it('cliente sem contrato nem professor também vem', async () => {
+    ctx.banco.semear(A('stronix_leads', 'l1'), { lifecycleBucket: 'cliente', name: 'Sem Contrato' });
+    const r = await chamar('coach-aluno', { leadId: 'l1' });
+    expect(r.corpo.aluno).toMatchObject({ id: 'l1', situacao: 'inativo', contrato: null, professor: null });
+  });
+
+  it('pela mesma chave: chave errada responde igual ao coach-alunos', async () => {
+    const outra = generateCoachKey().key;
+    const r = await chamar('coach-aluno', { leadId: 'lead1' }, { chave: outra });
+    expect(r.status).toBe(401);
+    expect(r.corpo.error).toBe('credencial_invalida');
+  });
+
+  it('id que não é de documento: 400 no campo leadId', async () => {
+    for (const leadId of [undefined, '', 'a/b', 7]) {
+      const r = await chamar('coach-aluno', { leadId });
+      expect(r.status).toBe(400);
+      expect(r.corpo.field).toBe('leadId');
+    }
+  });
+
+  it('limite próprio por academia', async () => {
+    ctx.limite.ok = false;
+    const r = await chamar('coach-aluno', { leadId: 'lead1' });
+    expect(r.status).toBe(429);
+    expect(ctx.limite.chamadas).toEqual(['coach-aluno:acad']);
+  });
+});
+
 describe('coach-ligar e coach-desligar', () => {
   const ligarComo = (gestor = true) => {
     ctx.auth = { uid: 'g1', tenantId: ACAD };

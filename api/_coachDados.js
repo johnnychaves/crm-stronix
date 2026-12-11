@@ -64,6 +64,43 @@ export async function lerPaginaDeAlunos(tenantId, cursor, agora) {
   };
 }
 
+// Um aluno só, para o aviso de que ele mudou (coach-aluno): o lead e o que a
+// montagem dele precisa, lendo só o necessário (o contrato em uso, o plano dele,
+// as modalidades, o professor e o login do professor). Devolve { lead: null }
+// quando o lead não existe mais ou deixou de ser cliente.
+export async function lerUmAluno(tenantId, leadId, agora) {
+  const snap = await colecaoDaAcademia(tenantId, 'stronix_leads').doc(leadId).get();
+  const lead = snap.exists ? { id: snap.id, ...snap.data() } : null;
+  const vazio = { contratos: new Map(), planos: new Map(), modalidades: new Map(), professores: new Map(), emailDoProfessor: new Map() };
+  if (!lead || lead.lifecycleBucket !== 'cliente') return { lead: null, ...vazio };
+
+  const contratoId = contratoEmUsoDe(lead, agora).id;
+  const professorId = typeof lead.professorId === 'string' && lead.professorId ? lead.professorId : null;
+  const [contratoSnap, modalidadesSnap, professorSnap, usuariosSnap] = await Promise.all([
+    contratoId ? colecaoDaAcademia(tenantId, 'stronix_contratos').doc(contratoId).get() : Promise.resolve(null),
+    colecaoDaAcademia(tenantId, 'stronix_modalities').get(),
+    professorId ? colecaoDaAcademia(tenantId, 'stronix_professores').doc(professorId).get() : Promise.resolve(null),
+    professorId
+      ? colecaoDaAcademia(tenantId, 'stronix_users').where('professorId', '==', professorId).get()
+      : Promise.resolve(null),
+  ]);
+  const contrato = contratoSnap?.exists ? { id: contratoSnap.id, ...contratoSnap.data() } : null;
+  const planoSnap = contrato?.planId ? await colecaoDaAcademia(tenantId, 'stronix_planos').doc(contrato.planId).get() : null;
+  const emailDoProfessor = new Map();
+  for (const d of usuariosSnap?.docs ?? []) {
+    const email = typeof d.data().email === 'string' ? d.data().email.trim().toLowerCase() : '';
+    if (email) { emailDoProfessor.set(professorId, email); break; }
+  }
+  return {
+    lead,
+    contratos: contrato ? new Map([[contrato.id, contrato]]) : new Map(),
+    planos: planoSnap?.exists ? new Map([[planoSnap.id, { id: planoSnap.id, ...planoSnap.data() }]]) : new Map(),
+    modalidades: porId(modalidadesSnap),
+    professores: professorSnap?.exists ? new Map([[professorSnap.id, { id: professorSnap.id, ...professorSnap.data() }]]) : new Map(),
+    emailDoProfessor,
+  };
+}
+
 // O e-mail da conta de login, em minúsculas, ou null.
 export async function emailDoLogin(uid) {
   try {
