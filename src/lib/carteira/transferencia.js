@@ -3,7 +3,7 @@
 // passa a carteira de um professor ou de um consultor para outra pessoa, em três
 // modos: total, por porcentagem e por turno. Os três só marcam a lista; a
 // pessoa ajusta à mão e confirma. Puro e sem import: a api/ lê as recusas e os
-// limites daqui (transferenciaImports.test.js trava).
+// limites daqui (transferenciaCarteira.test.js trava).
 
 export const TIPO = Object.freeze({ PROFESSOR: 'professor', CONSULTOR: 'consultor' });
 export const MODO = Object.freeze({ TOTAL: 'total', PORCENTAGEM: 'porcentagem', TURNO: 'turno' });
@@ -22,7 +22,7 @@ export const ehId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 
 
 // ---- Turno ----
 // A mesma régua do "Horário que costuma vir" da ficha (horarioQueCostuma, em
-// faltosos/fichaPresencas.js; o transferencia.test.js confere as duas): a
+// faltosos/fichaPresencas.js; o transferenciaCarteira.test.js confere as duas): a
 // primeira entrada de cada dia nos últimos 90 dias (hoje e os 89 antes),
 // manhã antes das 12h, tarde das 12h às 18h, noite das 18h em diante, e o
 // turno entra com pelo menos 40% das presenças com hora. null com menos de 4.

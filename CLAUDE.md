@@ -503,7 +503,7 @@ Configurações → Manutenção da base → Transferir carteira (`/configuracoe
 - **Servidor:** ações `carteira-transferir`, `carteira-desfazer` e `carteira-recentes` do `api/admin-users.js` (`api/_transferencia.js`, sem função nova; `maxDuration` 60 s no `vercel.json`). Até 2.000 por pedido (`TRANSFERENCIA_MAX`), conferido pelo `problemaDoPedido`. Pula o lead que sumiu ou já não é de quem sai (`pulados` com o motivo). Professor pelo `professorChangePatch`; consultor troca `consultantId/Name/AuthUid`, grava a linha `consultor_migrado` do Registro geral e, com o Stronix 2.0, leva as parcelas e os comprovantes (`atualizacoesDeDono`), mais a nota geral "TRANSFERÊNCIA DE CARTEIRA: …". O dono gravado nas interações antigas não muda. Cada gravação do lead avisa o Coach pelo gatilho `avisarCoach`.
 - **Desfazer por 24 horas** (`DESFAZER_MS`, `podeDesfazer`): a transferência fica em `stronix_transferencias` (`tipo`, `de`, `deNome`, `deAuthUid`, `itens [{ leadId, para }]`, `nomes`, `total`, `em`, `por*`, `desfeitaEm`), que não tem regra no `firestore.rules`: só o servidor lê e grava. O Desfazer devolve só quem continua com quem recebeu e vale uma vez.
 - **Coach em lote:** `coach-alunos-professor` (pela chave `sck_`) recebe até 500 `trocas` (`lerTrocasDeProfessor`) e devolve o resultado de cada uma (`trocarProfessoresDosAlunos`), 30 pedidos por hora por academia.
-- Testes: `transferencia.test.js`, `telaTransferencia.test.js`, `api/__tests__/transferenciaCarteira.test.js` e o bloco em lote do `coachProfessor.test.js`.
+- Testes: `src/lib/__tests__/transferenciaCarteira.test.js`, `telaTransferencia.test.js`, `api/__tests__/transferenciaCarteira.test.js` e o bloco em lote do `coachProfessor.test.js`.
 
 ## Responsável do menor de idade
 
