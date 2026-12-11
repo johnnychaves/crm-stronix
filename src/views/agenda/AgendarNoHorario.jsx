@@ -7,7 +7,7 @@
 // Remonta por pessoa (key), porque os hooks do lead, dos freepass e dos
 // registros não resetam. O freepass por aulas com mais de uma aula marca todas
 // juntas, o que só o Agendar da ficha faz: aí o caminho é "Continuar na ficha".
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, UserRound } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { isClientLead } from '../../lib/leads.js';
@@ -23,7 +23,7 @@ import { useLeadFreepasses } from '../../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../../hooks/useLeadAulas.js';
 import { FreepassStep } from '../../components/profile/FreepassStep.jsx';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
-import { faltaParaAgendar, freepassJaMarcado } from '../../lib/agenda/agendarNoHorario.js';
+import { agendamentoQueTroca, faltaParaAgendar, freepassJaMarcado } from '../../lib/agenda/agendarNoHorario.js';
 
 // O tom dos passos na cor do horário (a da modalidade no quadro, pelas
 // variáveis que a gaveta põe), no formato dos tons do Agendar (wizardTones.js).
@@ -34,19 +34,25 @@ const TOM_DO_HORARIO = {
 const primeiroNome = (nome) => String(nome || 'Lead').trim().split(/\s+/)[0];
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
-export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, onFeito, onCancelar, onTrocar, onIrParaFicha }) {
+// `fechado`: o horário encheu ('cheio') ou começou ('comecou') depois que a
+// pessoa foi escolhida; o painel fica, com o motivo, e não agenda.
+// `ativo`: o portão de ociosidade (listenersActive), para as leituras pararem na pausa.
+export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, fechado = null, ativo = true, agora, onFeito, onCancelar, onTrocar, onIrParaFicha }) {
   const { professores, modalities, units, freepassTypes, horariosExperimental, horariosVisita } = useGeneralConfig();
   const visita = aberto.tipo === TIPOS_DE_HORARIO.VISITA;
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
-  const lead = useLeadAoVivo({ db, leadId: pessoa.id });
-  const freepasses = useLeadFreepasses({ db, leadId: pessoa.id, active: freepassOn });
-  const leadAulas = useLeadAulas({ db, leadId: pessoa.id, active: freepassOn });
+  const lead = useLeadAoVivo({ db, leadId: pessoa.id, active: ativo });
+  const freepasses = useLeadFreepasses({ db, leadId: pessoa.id, active: freepassOn && ativo });
+  const leadAulas = useLeadAulas({ db, leadId: pessoa.id, active: freepassOn && ativo });
   const [fpEscolhido, setFp] = useState(null);
   const [profs, setProfs] = useState([]);
   const [gravando, setGravando] = useState(false);
   const [msg, setMsg] = useState(null);
   const gravandoRef = useRef(false);
+  const painelRef = useRef(null);
+  // A pessoa escolhida na busca: o botão dela some, e o foco vem para o painel.
+  useEffect(() => { painelRef.current?.focus(); }, []);
 
   const nome = primeiroNome(pessoa.name);
   const modalidade = pedido.modalidade;
@@ -56,18 +62,26 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, onFeito,
     modalidade, unidade: pedido.unidade, modalities, units,
   }).find((h) => h.id === pedido.horarioId) || null;
   const carregando = lead === undefined || (freepassOn && (freepasses === null || leadAulas === null));
-  const semLead = lead === null || !horario;
+  const semLead = lead === null;
+  const semHorario = !horario;
   // Lead em Perda não vira Visitante: sem o passo Freepass, a aula é avulsa.
   const ctxEscolha = lead ? { lead, freepasses, leadAulas, freepassTypes, modalities, canLaunch: canFreepass } : null;
   const escolha = !visita && freepassOn && lead && lead.status !== 'Perda' && !carregando
     ? escolhaDoFreepass(ctxEscolha, modalidade) : null;
   const fp = fpEscolhido ?? freepassJaMarcado(escolha);
   const porAulas = fp?.kind === 'launch' && fp.typeKind === FREEPASS_KINDS.AULAS && (fp.quantity || 1) > 1;
-  const falta = faltaParaAgendar({ visita, carregando, semLead, escolha, fp, profs, porAulas });
+  const falta = faltaParaAgendar({ visita, carregando, semLead, semHorario, fechado, escolha, fp, profs, porAulas });
+  const troca = lead && !carregando ? agendamentoQueTroca(lead, { visita, inicio: aberto.inicio, nome, agora }) : null;
   const tone = TOM_DO_HORARIO;
 
   async function agendar() {
     if (falta || gravandoRef.current) return;
+    // O relógio da tela anda por minuto e para na pausa: confere a hora no
+    // clique, como o Agendar da ficha (ScheduleWizard).
+    if (aberto.inicio.getTime() <= Date.now()) {
+      setMsg('Esse horário já começou. Escolha outro.');
+      return;
+    }
     gravandoRef.current = true;
     setGravando(true);
     setMsg(null);
@@ -105,7 +119,8 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, onFeito,
     gravandoRef.current = false;
     setGravando(false);
     if (r.ok) {
-      onFeito(`${visita ? 'Visita' : 'Aula'} de ${nome} marcada.`);
+      const lancou = fpDoPedido?.kind === 'launch' ? ` Freepass ${fpDoPedido.label} lançado.` : '';
+      onFeito(`${visita ? 'Visita' : 'Aula'} de ${nome} marcada.${lancou}`);
       return;
     }
     setMsg(r.negado ? 'Essa ação não está liberada para o seu acesso.' : r.aviso || r.erro);
@@ -114,7 +129,7 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, onFeito,
   const status = msg || falta || (visita ? `Marca a visita de ${nome} neste horário.` : `Marca a aula de ${nome} neste horário.`);
 
   return (
-    <section aria-label={`Agendar ${pessoa.name || 'Lead'}`} className="overflow-hidden rounded-2xl border border-border bg-card">
+    <section ref={painelRef} tabIndex={-1} aria-label={`Agendar ${pessoa.name || 'Lead'}`} className="overflow-hidden rounded-2xl border border-border bg-card outline-none focus-visible:anel-foco">
       <div className="flex items-center gap-2.5 border-b border-border bg-[var(--mbg)] px-4 py-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card font-display text-[12.5px] font-semibold text-[var(--mt)] dark:text-[var(--mtd)]" aria-hidden="true">{iniciais(pessoa.name)}</span>
         <span className="min-w-0 flex-1">
@@ -135,7 +150,7 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, onFeito,
             )}
           </div>
         )}
-        {!visita && !carregando && !semLead && !porAulas && (
+        {!visita && !carregando && !semLead && !semHorario && !porAulas && (
           <div>
             <h3 className="text-[15px] font-semibold">Professores</h3>
             <p className="mb-3 mt-px text-[13px] text-muted-foreground">Quem vai acompanhar a aula? Pode marcar mais de um.</p>
@@ -143,19 +158,22 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, onFeito,
               onMudar={(v) => { setProfs(v); setMsg(null); }} modalidade={modalidade} />
           </div>
         )}
-        {visita && !carregando && !semLead && (
+        {troca && !fechado && (
+          <p className="rounded-xl border border-border bg-muted px-3 py-2.5 text-[12.5px] text-foreground">{troca.texto}</p>
+        )}
+        {visita && !carregando && !semLead && !semHorario && (
           <p className="text-[13px] text-muted-foreground">{`A visita de ${nome} fica marcada na unidade ${pedido.unidade}.`}</p>
         )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 border-t border-border px-4 py-3">
-        <p role="status" className={cn('min-h-[18px] flex-1 text-[12.5px]', msg ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>{status}</p>
+        <p role="status" className={cn('min-h-[18px] flex-1 text-[12.5px]', msg || fechado ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-muted-foreground')}>{status}</p>
         <SettingsBtn kind="soft" onClick={onCancelar}>Cancelar</SettingsBtn>
         {porAulas ? (
           <SettingsBtn kind="primary" onClick={onIrParaFicha}>Continuar na ficha</SettingsBtn>
         ) : (
           <SettingsBtn kind="primary" aria-disabled={Boolean(falta) || gravando || undefined} onClick={agendar}>
-            {gravando ? 'Agendando…' : `Agendar ${nome}`}
+            {gravando ? 'Agendando…' : troca ? `Remarcar ${nome}` : `Agendar ${nome}`}
           </SettingsBtn>
         )}
       </div>

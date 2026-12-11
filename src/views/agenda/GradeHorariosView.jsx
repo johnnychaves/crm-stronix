@@ -241,7 +241,10 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
           appUser={appUser}
           edicao={edicao}
           mudar={(fn) => setEdicao((e) => (e ? fn(e) : e))}
-          grades={grades}
+          // Todas as grades lidas, também as de aulas que ficaram de quando a
+          // academia tinha o Stronix 2.0: o nome não repete e a ordem segue a
+          // maior (code review de 11/12/2026).
+          grades={lidas}
           modalities={modalities}
           units={units}
           professores={professores}

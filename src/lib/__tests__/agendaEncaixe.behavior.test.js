@@ -149,6 +149,8 @@ describe('Agenda diária, Experimentais e visitas', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
     const pessoa = [...gaveta.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes(nome));
     expect(pessoa).toBeDefined();
+    // De volta ao relógio da semana do teste: o Agendar confere a hora no clique.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 10, 0) });
     await clicar(pessoa);
     return gaveta;
   };
@@ -235,6 +237,54 @@ describe('Agenda diária, Experimentais e visitas', () => {
       horario: { id: 'hv_cccccccc', tipo: 'visita' }, freepass: null,
     });
     expect(gaveta.textContent).toContain('Visita de Lucas marcada.');
+  });
+
+  // Code review de 11/12/2026: na gaveta não há o "A seguir" da ficha, e o
+  // agendamento que a pessoa já tinha era trocado sem aviso.
+  it('avisa o agendamento que a pessoa já tem e que este troca', async () => {
+    fs.leads = [{
+      id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Agendado', lifecycleBucket: 'ativo',
+      appointmentType: 'visita', appointmentScheduledFor: quinta(9, 0),
+    }];
+    const gaveta = await escolher('Lucas');
+    expect(gaveta.textContent).toContain('Lucas já tem visita marcada para quinta 10/12 às 09:00. Agendar aqui cancela a visita.');
+    expect(botao('Agendar Lucas')).toBeUndefined();
+    await clicar(marcar(gaveta, 'Carla Dias'));
+    await clicar(botao('Remarcar Lucas'));
+    expect(agenda.fn).toHaveBeenCalledTimes(1);
+  });
+
+  // Code review de 11/12/2026: o relógio da tela anda por minuto e para na
+  // pausa, e a gaveta agendava num horário que já tinha começado.
+  it('não agenda num horário que começou depois de a pessoa ser escolhida', async () => {
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    const gaveta = await escolher('Lucas');
+    await clicar(marcar(gaveta, 'Carla Dias'));
+    vi.setSystemTime(quinta(16, 0));
+    await clicar(botao('Agendar Lucas'));
+    expect(agenda.fn).not.toHaveBeenCalled();
+    expect(gaveta.textContent).toContain('Esse horário já começou. Escolha outro.');
+  });
+
+  it('quem já está no horário aparece na busca, mas não se marca de novo', async () => {
+    HORARIOS[1].vagas = 2;
+    try {
+      fs.registros.push({ id: 'r2', leadId: 'l1', leadName: 'Ana Souza', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: quinta(16, 0) });
+      fs.leads = [{ id: 'l1', name: 'Ana Souza', nameLower: 'ana souza', status: 'Agendado', lifecycleBucket: 'ativo' }];
+      await montar({ state: null });
+      await clicar(document.querySelector('button[aria-label*="16:00"]'));
+      const gaveta = document.querySelector('[role="dialog"]');
+      vi.useRealTimers();
+      await preencher(gaveta.querySelector('input[type="search"]'), 'Ana');
+      await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+      const ana = [...gaveta.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes('Ana'));
+      expect(ana.textContent).toContain('Já está neste horário');
+      expect(ana.getAttribute('aria-disabled')).toBe('true');
+      await clicar(ana);
+      expect(gaveta.textContent).not.toContain('Professores');
+    } finally {
+      HORARIOS[1].vagas = 1;
+    }
   });
 
   it('o horário cheio não oferece a busca', async () => {

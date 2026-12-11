@@ -288,7 +288,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
       </section>
 
       {aberto && (
-        <HorarioGaveta key={f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} onClose={fecharBloco} />
+        <HorarioGaveta key={f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} listenersActive={listenersActive} onClose={fecharBloco} />
       )}
 
       <Dialog open={Boolean(soltou && encaixe)} onOpenChange={(v) => { if (!v) setSoltou(null); }}>

@@ -202,6 +202,9 @@ export function textoDoHorario(linha) {
 }
 
 export const idDaVaga = (horarioId, dia, n) => `${horarioId}_${dia}_${n}`;
+// Quantas vagas se leem antes de gravar: todas as que a regra aceita (n até 20),
+// para achar lugar quando uma vaga antiga ficou presa (vagaParaGravar).
+export const VAGAS_LIDAS = VAGAS_MAX;
 
 // A vaga ainda é de alguém quando o registro dela continua naquele instante e
 // não foi cancelado (a mesma conta da regra do Firestore).
@@ -224,7 +227,12 @@ export function vagaParaGravar({ horario, inicio, inicioDoRegistro = inicio, reg
   if (vagas.some((v) => doRegistro(v))) return { jaTem: true };
   const ocupantes = lista(registros).filter((r) => r.id !== aulaId && registroOcupa(r, { horario, inicio, tipo, modalities, units }));
   if (ocupantes.length >= horario.vagas) return null;
-  for (let n = 1; n <= horario.vagas; n++) {
+  // A vaga gravada pode continuar válida sem ocupar o horário (a grade trocou de
+  // modalidade ou de unidade com gente marcada): a regra não deixa regravá-la,
+  // e o número segue para a próxima livre, até VAGAS_MAX. Quem chama lê as
+  // VAGAS_MAX vagas (VAGAS_LIDAS); a lotação é a dos ocupantes, acima.
+  const ate = Math.min(VAGAS_MAX, Math.max(horario.vagas, vagas.length));
+  for (let n = 1; n <= ate; n++) {
     if (!vagaValida(vagas[n - 1], porId)) return { n };
   }
   return null;

@@ -39,12 +39,15 @@ const INICIAIS = 'grid size-8 shrink-0 place-items-center rounded-full bg-[var(-
 const H4 = 'mb-2 font-display text-[14px] font-semibold text-foreground';
 const dataDe = (v) => (v?.toDate ? v.toDate() : v instanceof Date ? v : null);
 
-export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
+export function HorarioGaveta({ aberto, appUser, db, agora, listenersActive = true, onClose }) {
   const navigate = useNavigate();
   const tituloRef = useRef(null);
   const corpoRef = useRef(null);
   const [busca, setBusca] = useState('');
-  const [escolhido, setEscolhido] = useState(null);
+  // A pessoa escolhida e o pedido do horário naquele instante: o painel do
+  // Agendar fica aberto mesmo que o horário encha ou comece depois, e diz por quê.
+  const [escolha, setEscolha] = useState(null);
+  const escolhido = escolha?.lead || null;
   const [confirmando, setConfirmando] = useState(null);
   const [gravando, setGravando] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -55,12 +58,17 @@ export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
   const livres = Math.max(0, aberto.vagas - aberto.ocupantes.length);
   // O pedido sai só do horário livre que não começou, para quem agenda (login vinculado).
   const pedido = appUser?.authUid ? pedidoDoHorario(aberto, agora) : null;
+  const setEscolhido = (lead) => setEscolha(lead ? { lead, pedido } : null);
   const { candidates, loading } = useLeadSearch({ db, query: pedido ? busca : '', candidatePageSize: 60 });
   // Quem não abre Leads (o professor) acha só clientes, como na busca do topo.
   const soClientes = !can(appUser, ACTIONS.TELA_LEADS);
   const resultados = pedido && busca.trim()
     ? searchPeople(candidates, busca, { limit: 8, include: soClientes ? isClientLead : null }).results.map(({ lead }) => lead)
     : [];
+  // Quem já está neste horário aparece, mas não se marca de novo (duplicaria
+  // a anotação e o volume na Meta).
+  const jaMarcados = new Set(aberto.ocupantes.filter((r) => r.status !== 'cancelled').map((r) => r.leadId).filter(Boolean));
+  const fechado = escolha && !pedido ? (aberto.inicio.getTime() <= agora.getTime() ? 'comecou' : 'cheio') : null;
   // Tirar é de quem marca na agenda, como o Cancelar da aula, enquanto o
   // compromisso não passou e não tem desfecho.
   const podeTirar = Boolean(appUser?.authUid) && can(appUser, ACTIONS.AGENDA_MARCAR);
@@ -104,6 +112,8 @@ export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
   const status = msg?.texto ?? '';
   const desistir = () => {
     setEscolhido(null);
+    // Com o horário fechado a busca some: o foco volta ao título.
+    if (!pedido) { focarTitulo(); return; }
     setTimeout(() => document.getElementById('exp-busca-pessoa')?.focus(), 0);
   };
   const agendou = (texto) => {
@@ -156,7 +166,7 @@ export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
         </header>
 
         <div ref={corpoRef} className="flex flex-1 flex-col gap-5 overflow-y-auto overscroll-y-contain px-6 py-4">
-          {pedido && (
+          {(pedido || escolha) && (
             <div>
               <label htmlFor="exp-busca-pessoa" className="mb-1.5 block text-[12.5px] font-semibold text-foreground">Marcar pessoa</label>
               <div className="relative">
@@ -184,7 +194,10 @@ export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
                     appUser={appUser}
                     pessoa={escolhido}
                     aberto={aberto}
-                    pedido={pedido}
+                    pedido={escolha.pedido}
+                    fechado={fechado}
+                    ativo={listenersActive}
+                    agora={agora}
                     onFeito={agendou}
                     onCancelar={desistir}
                     onTrocar={desistir}
@@ -192,25 +205,29 @@ export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
                   />
               ) : resultados.length > 0 ? (
                 <ul aria-label="Resultados" className="flex flex-col gap-1">
-                  {resultados.map((lead) => (
+                  {resultados.map((lead) => {
+                    const ja = jaMarcados.has(lead.id);
+                    return (
                     <li key={lead.id}>
                       <button
                         type="button"
                         aria-pressed={escolhido?.id === lead.id}
-                        onClick={() => { setEscolhido(lead); setMsg(null); }}
+                        aria-disabled={ja || undefined}
+                        onClick={() => { if (ja) return; setEscolhido(lead); setMsg(null); }}
                         className={cn(
                           'grid w-full grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left text-[13.5px] outline-none focus-visible:anel-foco',
-                          escolhido?.id === lead.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-transparent hover:bg-muted',
+                          escolhido?.id === lead.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : ja ? 'cursor-default border-transparent opacity-60' : 'border-transparent hover:bg-muted',
                         )}
                       >
                         <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
                         <span className="min-w-0">
                           <b className="block truncate font-semibold text-foreground">{lead.name || 'Sem nome'}</b>
-                          <small className="block text-[12px] text-muted-foreground">{isClientLead(lead) ? 'Cliente' : lead.status === 'Perda' ? 'Lead perdido' : 'Lead'}</small>
+                          <small className="block text-[12px] text-muted-foreground">{ja ? 'Já está neste horário' : isClientLead(lead) ? 'Cliente' : lead.status === 'Perda' ? 'Lead perdido' : 'Lead'}</small>
                         </span>
                       </button>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               ) : busca.trim().length >= 2 && !loading ? (
                 <p className="text-[12.5px] text-muted-foreground">Ninguém encontrado.</p>

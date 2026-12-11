@@ -20,7 +20,7 @@
 //
 // Spec: docs/superpowers/specs/2026-12-10-horarios-experimental-design.md
 import {
-  TIPOS_DE_HORARIO, DIAS_NO_AGENDAR, normalizarHorariosExp, horariosPara, registroOcupa, vagaParaGravar, idDaVaga,
+  TIPOS_DE_HORARIO, DIAS_NO_AGENDAR, normalizarHorariosExp, horariosPara, registroOcupa, vagaParaGravar, idDaVaga, VAGAS_LIDAS,
   horariosDasGrades
 } from '../src/lib/agenda/horariosExp.js';
 import { diaDeBrasilia, diaDaSemanaDoDia, isoDoDia, instanteDeBrasilia, meiaNoiteDoDia } from './_horarioDeBrasilia.js';
@@ -152,9 +152,10 @@ export function horarioDoPedido({ listas, schedule, at, modalities = [], units =
 // A recusa do horário que encheu entre o balão e a gravação.
 export const horarioCheio = () => refusal(422, 'horario_cheio', ZAP_HORARIOS_MESSAGES.cheio, { field: 'time' });
 
-// Os ids das vagas do horário no dia (n de 1 às vagas), para a transação ler.
+// Os ids das vagas do horário no dia (n de 1 a VAGAS_LIDAS, e não só às vagas
+// do horário: uma vaga antiga pode ter ficado presa), para a transação ler.
 export function idsDasVagas({ horario, dia }) {
-  return Array.from({ length: horario.vagas }, (_, i) => idDaVaga(horario.id, isoDoDia(dia), i + 1));
+  return Array.from({ length: VAGAS_LIDAS }, (_, i) => idDaVaga(horario.id, isoDoDia(dia), i + 1));
 }
 
 // A janela dos registros do dia, para a transação ler.
