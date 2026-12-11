@@ -91,7 +91,7 @@ describe('contagemDoDia', () => {
 
 describe('textoDoConflito', () => {
   it('diz onde acertar cada conflito, e sem motivo não aponta lado nenhum', () => {
-    expect(textoDoConflito(MOTIVO_CONFLITO.CPF_NA_NEXTFIT)).toBe('Há mais de um cadastro na Next Fit com este CPF.');
+    expect(textoDoConflito(MOTIVO_CONFLITO.CPF_NA_NEXTFIT)).toBe('Este CPF está em mais de um cadastro com contrato na Next Fit.');
     expect(textoDoConflito(MOTIVO_CONFLITO.CPF_NOS_ALUNOS)).toBe('Há mais de um aluno aqui com este CPF.');
     expect(textoDoConflito(MOTIVO_CONFLITO.NOME)).toBe('O nome combina com mais de um cadastro.');
     expect(textoDoConflito(undefined)).toBe('Mais de um cadastro combina.');

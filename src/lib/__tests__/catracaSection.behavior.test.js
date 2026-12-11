@@ -165,7 +165,7 @@ describe('quem ficou sem vínculo', () => {
     fs.tenant = { integrations: { catraca: { keyHash: 'h', lastSeenAt: minutosAtras(1) } } };
     fs.vinculos = [{ id: 12, semVinculo: true, conflito: true, motivo: 'cpf-nextfit' }];
     await montar();
-    expect(document.body.textContent).toContain('Há mais de um cadastro na Next Fit com este CPF.');
+    expect(document.body.textContent).toContain('Este CPF está em mais de um cadastro com contrato na Next Fit.');
     expect(document.body.textContent).not.toContain('Mais de um aluno combina');
   });
 });

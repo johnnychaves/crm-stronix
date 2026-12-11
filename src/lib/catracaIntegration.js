@@ -126,13 +126,15 @@ export const MOTIVO_CONFLITO = Object.freeze({
 });
 
 const TEXTO_DO_CONFLITO = Object.freeze({
-  [MOTIVO_CONFLITO.CPF_NA_NEXTFIT]: 'Há mais de um cadastro na Next Fit com este CPF.',
+  [MOTIVO_CONFLITO.CPF_NA_NEXTFIT]: 'Este CPF está em mais de um cadastro com contrato na Next Fit.',
   [MOTIVO_CONFLITO.CPF_NOS_ALUNOS]: 'Há mais de um aluno aqui com este CPF.',
   [MOTIVO_CONFLITO.NOME]: 'O nome combina com mais de um cadastro.',
 });
 
-// O texto do conflito na lista dos sem vínculo. Sem motivo gravado (vínculo de
-// antes do campo), uma frase que não aponta lado nenhum.
+// O texto do conflito na lista dos sem vínculo. A lista só mostra quem tem
+// contrato valendo, então o CPF repetido na Next Fit que aparece nela está em
+// dois ou mais cadastros com contrato (com um só, ele é ligado). Sem motivo
+// gravado (vínculo de antes do campo), uma frase que não aponta lado nenhum.
 export function textoDoConflito(motivo) {
   return TEXTO_DO_CONFLITO[motivo] || 'Mais de um cadastro combina.';
 }
