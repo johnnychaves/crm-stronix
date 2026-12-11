@@ -28,6 +28,8 @@ export const RESERVED_TENANT_SLUGS = Object.freeze([
   'visao-geral', 'pipeline', 'clientes', 'meta-diaria', 'rotinas', 'leads', 'relatorios', 'configuracoes', 'perfil-da-academia', 'plano-e-faturas', 'ficha', 'super-admin', 'professores', 'carreira', 'inicio', 'financeiro',
   // As três telas das Agendas: Grade de horários, Agenda da semana e Ocupação.
   'grade-de-horarios', 'agenda', 'ocupacao',
+  // A Loja do Stronilead.
+  'loja',
   'console', 'admin', 'superadmin', 'painel', 'app', 'www', 'suporte', 'ajuda', 'status', 'stronilead',
 ]);
 

@@ -963,6 +963,19 @@ O CRM é dono da identidade; o Stronizap só desenha o que recebe. Tudo numa fun
 - **Resumo diário** (`daily-summary`, contas em `api/_resumoDiario.js` e leitura em `api/_zapDailySummary.js`): recebe `dia`, `ate` e até 2.000 `conversas`, só lê, e devolve `totais`, `metas`, `experimentais7d` e `pessoas` com o celular da ficha de `stronix_equipe`. Sem nome de lead, CPF nem telefone de cliente. Usa `salesOf`, `appointmentsOf` e `medirMetas`.
 - O `api/` tem 11 das 12 funções da Vercel; a que sobra continua livre.
 
+## Loja do Stronilead
+
+Menu Loja (`/<academia>/loja`, sub-telas `vitrine` e `stronizap`), em Administração abaixo de Configurações, com o selo Novo até `LOJA_NOVO_ATE`. Mockup aprovado pelo Johnny em 11/12/2026: https://claude.ai/artifact/DQGXm7vYccoNXfLAHZ72SG; plano da ponte: https://claude.ai/artifact/UKVfY9JPZ2XU3UwSz37EY6. Hoje a vitrine tem só o Stronizap.
+
+- **Quem vê:** `lojaLiberada(appUser)` (`src/lib/loja.js`), a trava `loja` de `SCREENS`. Nunca na Gestão (o Stronilead é o dono da Loja) nem no super-admin puro. Até o teste ponta a ponta, só as academias de `LOJA_ACADEMIAS_DE_TESTE`; abrir para todas é trocar `LOJA_PARA_TODOS`. Toda a equipe vê; só o gestor ativa (decisão 1 do Johnny).
+- **Servidor:** ações `loja-*` do `api/zap.js`, em `api/_loja.js` (sem função nova), pelo ID token de quem é da equipe (`podeNoServidor`), recusando a Gestão (`so_stronilead`), 240 pedidos por hora por academia. `loja-situacao` (oferta e conta), `loja-testar` (só `cfg.conexoes`), `loja-abrir` (gestor entra como admin, consultor como atendente; professor não), `loja-ligar` e `loja-desligar` (só `cfg.conexoes`).
+- **Ponte servidor a servidor** com o Stronizap (`POST <STRONIZAP_PONTE_URL>/<oferta|situacao|criar|entrar|religar|desligar>`, cabeçalho `x-ponte-segredo` com `STRONIZAP_PONTE_SEGREDO`, só https, 20 s). Sem as variáveis, a Loja diz que ainda não abriu (`aberta: false`, 503 `loja_fechada`). O outro lado é a rota `/api/stronilead-loja` do whatsapp-stronix (segredo `STRONILEAD_PONTE_SEGREDO` lá).
+- **A chave `szk_` nunca aparece:** o Testar e o Ligar geram a chave, mandam ao Stronizap e guardam o hash em `integrations.zap` (com `origem: 'loja'`) só quando o Stronizap confirmou ou não respondeu; recusa (`ja_existe`, `email_em_uso`, suspensa) não troca a chave que já existe. A academia que já tem Stronizap vê "Abrir o Stronizap" (decisão 5).
+- **Entrar no Stronizap** é por link de uso único que o Stronizap devolve (`/entrar#t=`, 2 min); a aba abre no clique (`abrirStronizap`, `src/hooks/useLoja.js`) e só recebe endereço https. A resposta leva `Cache-Control: no-store`.
+- **Tela:** `src/views/loja/` (`LojaView`, `StronizapPagina`, `StronizapAcao`), estados em `estadoDaLoja`; imagens em `public/loja/stronizap/` (PNG em 2x). Preço e dias de teste vêm do plano do Stronizap (`oferta`), padrão 7 dias.
+- **Configurações → Stronizap** com a Loja liberada é a `ZapLojaSection` (Conectado, Abrir, Ligar, Desligar; sem chave, decisão 6). A Gestão continua na `ZapIntegrationSection` com a chave.
+- Testes: `api/__tests__/loja.test.js`, `loja.test.js` e `loja.behavior.test.js`.
+
 ## Pipeline
 
 - **O mês é a safra.** A pílula de período (`PeriodControl` da barra dos painéis) começa por "Todos os meses" e traz os últimos 12 (`kanbanMonthOptions`). Todos os meses é o quadro de sempre: etapas com os leads em aberto, Venda com as matrículas do mês corrente e Perda com todas as perdas do funil. Com um mês, o quadro mostra só os leads cadastrados nele (`createdInWindow`, sem o `createdAtMissing`); Venda e Perda leem pela `bucketByFunnelInMonthQuerySpec` (índice #2), e a Venda tira o `isImportCreatedLead`. Endereço: `mes=AAAA-MM` (`mesDoQuadro`), escrito também no mês atual.

@@ -22,6 +22,8 @@ import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
+import { ZapLojaSection } from './ZapLojaSection.jsx';
+import { lojaLiberada } from '../../lib/loja.js';
 import { CatracaSection } from './CatracaSection.jsx';
 import { CoachSection } from './CoachSection.jsx';
 import { TvSection } from './TvSection.jsx';
@@ -257,9 +259,11 @@ function SettingsView({
             onLeadsChanged={reloadLeads}
           />
         )}
-        {secao === 'zap' && (
-          <ZapIntegrationSection db={db} appUser={appUser} />
-        )}
+        {/* Com a Loja aberta, o Stronilead liga o Stronizap sem chave na tela
+            (Johnny, 11/12/2026). A Gestão segue com a chave. */}
+        {secao === 'zap' && (lojaLiberada(appUser)
+          ? <ZapLojaSection appUser={appUser} />
+          : <ZapIntegrationSection db={db} appUser={appUser} />)}
         {secao === 'catraca' && (
           <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={listenersActive !== false} />
         )}
