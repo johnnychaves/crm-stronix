@@ -1,7 +1,8 @@
 // O Agendar dentro da gaveta do horário (HorarioGaveta), na Agenda diária
 // (Johnny, 11/12/2026: "a escolha do prof fica na mesma tela sem ir pra tela do
 // perfil do cliente"). Depois de escolher a pessoa na busca, a aula pede o
-// freepass (quando há o que escolher) e os professores, e a visita só a
+// freepass (quando há o que escolher), os professores e, sem o Stronix 2.0, a
+// quantidade de aulas (o passe livre do lead); a visita só a
 // confirmação. Grava pelo gravarAgendamento, o mesmo do Agendar da ficha.
 //
 // Remonta por pessoa (key), porque os hooks do lead, dos freepass e dos
@@ -23,7 +24,7 @@ import { useLeadFreepasses } from '../../hooks/useLeadFreepasses.js';
 import { useLeadAulas } from '../../hooks/useLeadAulas.js';
 import { FreepassStep } from '../../components/profile/FreepassStep.jsx';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
-import { agendamentoQueTroca, faltaParaAgendar, freepassJaMarcado } from '../../lib/agenda/agendarNoHorario.js';
+import { agendamentoQueTroca, faltaParaAgendar, freepassJaMarcado, opcoesDeQuantidade, quantidadeInicial } from '../../lib/agenda/agendarNoHorario.js';
 
 // O tom dos passos na cor do horário (a da modalidade no quadro, pelas
 // variáveis que a gaveta põe), no formato dos tons do Agendar (wizardTones.js).
@@ -38,7 +39,7 @@ const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).map((p) => p[
 // pessoa foi escolhida; o painel fica, com o motivo, e não agenda.
 // `ativo`: o portão de ociosidade (listenersActive), para as leituras pararem na pausa.
 export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, fechado = null, ativo = true, agora, onFeito, onCancelar, onTrocar, onIrParaFicha }) {
-  const { professores, modalities, units, freepassTypes, horariosExperimental, horariosVisita } = useGeneralConfig();
+  const { professores, modalities, units, freepassTypes, horariosExperimental, horariosVisita, trialClassOptions } = useGeneralConfig();
   const visita = aberto.tipo === TIPOS_DE_HORARIO.VISITA;
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);
@@ -47,6 +48,7 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, fechado 
   const leadAulas = useLeadAulas({ db, leadId: pessoa.id, active: freepassOn && ativo });
   const [fpEscolhido, setFp] = useState(null);
   const [profs, setProfs] = useState([]);
+  const [qtdEscolhida, setQtd] = useState(null);
   const [gravando, setGravando] = useState(false);
   const [msg, setMsg] = useState(null);
   const gravandoRef = useRef(false);
@@ -73,6 +75,10 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, fechado 
   const falta = faltaParaAgendar({ visita, carregando, semLead, semHorario, fechado, escolha, fp, profs, porAulas });
   const troca = lead && !carregando ? agendamentoQueTroca(lead, { visita, inicio: aberto.inicio, nome, agora }) : null;
   const tone = TOM_DO_HORARIO;
+  // Sem o módulo, a aula leva a quantidade (o passe livre do lead).
+  const pedeQuantidade = !visita && !freepassOn;
+  const qtdOpcoes = opcoesDeQuantidade(trialClassOptions, lead);
+  const quantidade = pedeQuantidade ? (qtdEscolhida ?? quantidadeInicial(lead, trialClassOptions)) : null;
 
   async function agendar() {
     if (falta || gravandoRef.current) return;
@@ -101,7 +107,7 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, fechado 
       professorIds: visita ? null : comProfs,
       horario: { ...horario, tipo: aberto.tipo },
       encaixe: null,
-      quantidade: null,
+      quantidade,
       unidade: visita ? pedido.unidade : null,
       note: '',
       contactOwnerId: null,
@@ -156,6 +162,26 @@ export function AgendarNoHorario({ db, appUser, pessoa, aberto, pedido, fechado 
             <p className="mb-3 mt-px text-[13px] text-muted-foreground">Quem vai acompanhar a aula? Pode marcar mais de um.</p>
             <EscolhaDeProfessores lista={professorsForModality(professores, modalities, modalidade)} valor={profs}
               onMudar={(v) => { setProfs(v); setMsg(null); }} modalidade={modalidade} />
+          </div>
+        )}
+        {pedeQuantidade && !carregando && !semLead && !semHorario && (
+          <div>
+            <h3 className="text-[15px] font-semibold">Quantas aulas</h3>
+            <p className="mb-3 mt-px text-[13px] text-muted-foreground">O que foi combinado com o aluno.</p>
+            <div role="group" aria-label="Quantas aulas" className="flex flex-wrap gap-2">
+              {qtdOpcoes.map((n) => {
+                const on = quantidade === n;
+                return (
+                  <button key={n} type="button" aria-pressed={on} onClick={() => { setQtd(n); setMsg(null); }}
+                    className={cn(
+                      'inline-flex h-10 items-center rounded-full border-[1.5px] px-4 text-[13.5px] font-semibold outline-none transition-colors focus-visible:anel-foco',
+                      on ? 'border-[var(--mt)] bg-[var(--mbg)] text-foreground dark:border-[var(--mtd)]' : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}>
+                    {`${n} ${n === 1 ? 'aula' : 'aulas'}`}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
         {troca && !fechado && (

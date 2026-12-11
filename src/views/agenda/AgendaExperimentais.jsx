@@ -145,7 +145,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
       <div>
         <div className="flex items-center gap-2">
           <h1 ref={tituloRef} tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Agenda</h1>
-          {comQuadro && <ComoUsar onClick={tutorial.abrir} />}
+          {comQuadro && !f.bloco && <ComoUsar onClick={tutorial.abrir} />}
         </div>
         <p className="mt-0.5 text-[13.5px] text-muted-foreground">
           <b className="font-semibold text-foreground">{semanaPorExtenso(segunda)}</b>

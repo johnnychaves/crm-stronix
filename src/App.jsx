@@ -434,7 +434,7 @@ function AppInner() {
   // Horários de aula experimental e de visita: moram na Grade de horários, nas
   // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
   // para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
-  const gradesOn = !!appUser?.tenantId && !tenantBlock;
+  const gradesOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser);
   const { grades: gradesDosHorarios } = useGrades({ db, active: listenersActive && gradesOn, soAulas: false });
   const { horariosExperimental, horariosVisita } = useMemo(
     () => horariosDasGrades(gradesOn ? gradesDosHorarios : []),

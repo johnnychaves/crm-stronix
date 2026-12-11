@@ -108,8 +108,10 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
     modalidade: modalityName, unidade: lead?.appointmentUnit || null, modalities, units,
   });
   const usaHorarios = horarios.length > 0;
-  // A quantidade de aulas é a de antes do freepass; o horário da lista é uma aula só.
-  const showQty = !freepassOn && !usaHorarios;
+  // Sem o Stronix 2.0, a quantidade é o passe livre do lead (trialClassesPlanned),
+  // com ou sem horário: sem ela o lead perde o passe e o Visitante (code review
+  // de 11/12/2026).
+  const showQty = !freepassOn;
   const { registros, erro: erroDosRegistros } = useRegistrosDosHorarios({ db, enabled: usaHorarios });
   const ignorarIds = (registros || []).filter((r) => r.leadId === leadId && r.status === AULA_STATUS.AGENDADA).map((r) => r.id);
   const [slot, setSlot] = useState(null);

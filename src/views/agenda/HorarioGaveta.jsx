@@ -80,10 +80,12 @@ export function HorarioGaveta({ aberto, appUser, db, agora, listenersActive = tr
 
   const focarTitulo = () => setTimeout(() => tituloRef.current?.focus(), 0);
   const levarParaAgendar = () => {
-    if (!pedido || !escolhido) return;
+    if (!escolhido) return;
     const destino = hrefFor(appUser?.tenantId, 'ficha', { leadId: escolhido.id });
     if (!destino) return;
-    navigate(destino, { state: { encaixe: pedido } });
+    // O horário que começou ou encheu depois da escolha não vai junto: a ficha
+    // abre sem ele, e lá se escolhe outro (code review de 11/12/2026).
+    navigate(destino, pedido ? { state: { encaixe: pedido } } : undefined);
   };
   const manter = (id) => {
     setConfirmando(null);

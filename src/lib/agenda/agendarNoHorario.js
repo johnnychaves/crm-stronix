@@ -20,6 +20,25 @@ export function freepassJaMarcado(escolha) {
   return { key: 'avulsa', kind: 'avulsa', label: 'Avulsa' };
 }
 
+// Sem o Stronix 2.0, a aula leva a quantidade de aulas, que é o passe livre do
+// lead (trialClassesPlanned) e faz dele Visitante. Já vem marcada com a do lead,
+// que entra na lista mesmo fora das opções da academia (como no Remarcar da
+// Meta), senão com a primeira opção (code review de 11/12/2026: sem ela o lead
+// ficava sem passe).
+const quantidadeDoLead = (lead) => {
+  const n = Number(lead?.trialClassesPlanned);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+export function opcoesDeQuantidade(trialClassOptions, lead = null) {
+  const lista = (trialClassOptions || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const base = lista.length ? lista : [1];
+  const doLead = quantidadeDoLead(lead);
+  return doLead && !base.includes(doLead) ? [...base, doLead].sort((a, b) => a - b) : base;
+}
+export function quantidadeInicial(lead, trialClassOptions) {
+  return quantidadeDoLead(lead) ?? opcoesDeQuantidade(trialClassOptions)[0];
+}
+
 // O que falta para confirmar, ou null quando dá. `porAulas`: o freepass
 // escolhido marca mais de uma aula, que só o Agendar da ficha faz.
 export function faltaParaAgendar({ visita, carregando, semLead, semHorario = false, fechado = null, escolha, fp, profs, porAulas }) {

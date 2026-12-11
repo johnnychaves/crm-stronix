@@ -2,7 +2,7 @@
 // falta para confirmar e o agendamento que a pessoa já tem e que este troca
 // (code review de 11/12/2026).
 import { describe, it, expect } from 'vitest';
-import { agendamentoQueTroca, faltaParaAgendar } from '../agenda/agendarNoHorario.js';
+import { agendamentoQueTroca, faltaParaAgendar, opcoesDeQuantidade, quantidadeInicial } from '../agenda/agendarNoHorario.js';
 
 const quinta = (hh) => new Date(2026, 11, 10, hh, 0);
 const agora = new Date(2026, 11, 8, 10, 0);
@@ -35,5 +35,26 @@ describe('agendamentoQueTroca', () => {
     expect(agendamentoQueTroca({ id: 'l1' }, { visita: false, inicio: quinta(16), nome: 'Ana', agora })).toBeNull();
     expect(agendamentoQueTroca(lead({ appointmentOutcome: 'attended' }), { visita: false, inicio: quinta(16), nome: 'Ana', agora })).toBeNull();
     expect(agendamentoQueTroca(lead(), { visita: false, inicio: quinta(15), nome: 'Ana', agora })).toBeNull();
+  });
+});
+
+// Code review de 11/12/2026: sem o Stronix 2.0, a gaveta gravava a aula sem a
+// quantidade, e o lead ficava sem o passe livre e sem o Visitante.
+describe('quantidade de aulas sem o Stronix 2.0', () => {
+  it('vem marcada com a do lead, quando ainda está na lista da academia', () => {
+    expect(quantidadeInicial({ trialClassesPlanned: 7 }, [1, 7, 15])).toBe(7);
+  });
+  it('a do lead que saiu da lista fica marcada e volta à lista', () => {
+    expect(quantidadeInicial({ trialClassesPlanned: 3 }, [1, 7])).toBe(3);
+    expect(opcoesDeQuantidade([1, 7], { trialClassesPlanned: 3 })).toEqual([1, 3, 7]);
+  });
+  it('sem a do lead, a primeira opção', () => {
+    expect(quantidadeInicial(null, [2, 7])).toBe(2);
+    expect(quantidadeInicial({ trialClassesPlanned: 0 }, [2, 7])).toBe(2);
+  });
+  it('sem opção cadastrada, vale 1', () => {
+    expect(opcoesDeQuantidade([])).toEqual([1]);
+    expect(opcoesDeQuantidade(undefined)).toEqual([1]);
+    expect(quantidadeInicial({}, [])).toBe(1);
   });
 });

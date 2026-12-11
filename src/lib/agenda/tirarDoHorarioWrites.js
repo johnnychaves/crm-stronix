@@ -13,9 +13,8 @@ import { AULA_STATUS, isAulaRecord } from '../aulas.js';
 import { consumedFields } from '../outcomeCorrection.js';
 import { slotPatchFor } from '../slotPatch.js';
 import { logInteractions } from '../interactions.js';
-import { freepassAfterAulas } from '../freepassAgendaWrites.js';
+import { freepassAfterAulas, readLeadAulas } from '../freepassAgendaWrites.js';
 import { readLeadFreepasses } from '../freepassMetaWrites.js';
-import { readLeadAulas } from '../freepassAgendaWrites.js';
 import { activeFreepassesOf, freepassSummaryPatch, leadPointsTo, leadSlotFor } from '../visitante.js';
 
 const ref = (db, path, id) => doc(db, 'artifacts', appId, 'public', 'data', path, id);
