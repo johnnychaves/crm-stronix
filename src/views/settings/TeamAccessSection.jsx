@@ -7,6 +7,7 @@ import { leadsWhere } from '../../lib/settingsLeads.js';
 import { isGestor, isProfessor, roleOf, ROLES } from '../../lib/acesso.js';
 import { hasModule, MODULES } from '../../lib/modules.js';
 import { montarEquipe } from '../../lib/equipe/equipe.js';
+import { soCadastroDaPessoa } from '../../lib/equipe/ficha.js';
 import { hrefFor } from '../../lib/routes.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { cn } from '../../lib/utils.js';
@@ -266,7 +267,8 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
     } else {
       // O gestor não é desligado por aqui, e ninguém desliga a si mesmo.
       const souEu = !!pessoa.user && (pessoa.user.id === appUser?.id || (!!appUser?.authUid && pessoa.user.authUid === appUser.authUid));
-      const podeDesligar = !pessoa.desligada && pessoa.funcao !== 'gestor' && !souEu;
+      // O professor sem o Stronix 2.0 que nunca ganhou ficha não tem o que desligar: sai pelo Excluir cadastro.
+      const podeDesligar = !pessoa.desligada && pessoa.funcao !== 'gestor' && !souEu && !(soCadastroDaPessoa(pessoa, professorEnabled) && !pessoa.ficha);
       const botaoMov = pessoa.desligada
         ? <SettingsBtn size={36} onClick={() => setReadmitindo(true)}>Readmitir</SettingsBtn>
         : podeDesligar ? <SettingsBtn size={36} kind="danger" onClick={() => setDesligando(true)}>Desligar</SettingsBtn> : null;
@@ -330,7 +332,7 @@ function TeamAccessSection({ db, appUser, usersList, leads, focusId, onFocusHand
       {erro && <p role="alert" className="rounded-xl border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground">Não deu para ler as fichas da equipe.</p>}
 
       <EquipeLista pessoas={pessoas} filtros={filtros} setFiltros={setFiltros} busca={busca} setBusca={setBusca}
-        hrefDe={(id) => hrefDe(id)} modalities={modalities} leads={leads} agora={agora} />
+        hrefDe={(id) => hrefDe(id)} modalities={modalities} leads={leads} professorEnabled={professorEnabled} agora={agora} />
       {dialogos}
     </div>
   );

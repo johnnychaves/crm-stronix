@@ -16,10 +16,10 @@ import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 
 // Siglas ficam em maiúsculas na linha "Falta".
 const baixa = (t) => (/^[A-Z]{2,}$/.test(t) ? t : t.toLowerCase());
-const SUCESSO = { identidade: 'Identidade salva.', contato: 'Contato salvo.', trabalho: 'Trabalho salvo.' };
+const SUCESSO = { identidade: 'Identidade salva.', contato: 'Contato salvo.', trabalho: 'Trabalho salvo.', cadastro: 'Cadastro salvo.' };
 const PRIMEIRO = 'input:not([aria-hidden]), select, textarea, [role="radio"]';
-const TITULOS = { identidade: 'Identidade', contato: 'Contato', trabalho: 'Trabalho' };
-const ITENS = { identidade: ['foto', 'cpf', 'rg', 'nascimento'], contato: ['celular', 'emailPessoal', 'endereco'], trabalho: ['vinculo', 'admissao', 'cref'] };
+const TITULOS = { identidade: 'Identidade', contato: 'Contato', trabalho: 'Trabalho', cadastro: 'Cadastro' };
+const ITENS = { identidade: ['foto', 'cpf', 'rg', 'nascimento'], contato: ['celular', 'emailPessoal', 'endereco'], trabalho: ['vinculo', 'admissao', 'cref'], cadastro: [] };
 const LINK = 'rounded font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco disabled:opacity-50 dark:text-brand-300';
 const PILULA = 'h-9 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
 const pilula = (on) => cn(PILULA, on ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'border-border bg-card text-muted-foreground');
@@ -35,8 +35,9 @@ function Linha({ rotulo, children }) {
 
 // Os três blocos que editam no lugar, um por vez, como o Cadastro da ficha do
 // lead. Cada bloco grava só as chaves dele (patchDoBloco). A linha "Falta:"
-// abre o bloco do item com o cursor no campo.
-export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalities, professorEnabled, leads, agora, onLeadsChanged, onFoto }) {
+// abre o bloco do item com o cursor no campo. Com `simples` (professor sem o
+// Stronix 2.0) é um bloco só, Cadastro, com o nome e as modalidades.
+export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalities, professorEnabled, leads, agora, onLeadsChanged, onFoto, simples = false }) {
   const toast = useToast();
   const uid = useId();
   const raiz = useRef(null);
@@ -77,7 +78,7 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
     setSalvando(true);
     let renomeando = false;
     try {
-      if (aberto.bloco === 'identidade') {
+      if (aberto.bloco === 'identidade' || aberto.bloco === 'cadastro') {
         // Sempre: o renomearPessoa compara cada cópia e acerta o login ou o
         // professor que ficou com outro nome, inclusive depois de uma falha.
         const nome = r.ficha.nome;
@@ -107,16 +108,34 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
     </Fld>
   );
 
+  const escolherModalidades = () => (
+    <div className="flex flex-col gap-1.5">
+      <span id={`${uid}-mods`} className="text-[12.5px] font-medium text-muted-foreground">Modalidades em que dá aula</span>
+      <div role="group" aria-labelledby={`${uid}-mods`} aria-describedby={aberto.erro && aberto.campo === 'modalidadeIds' ? erroId : undefined} className="flex flex-wrap gap-2">
+        {(modalities || []).map((m) => {
+          const on = aberto.form.modalidadeIds.includes(m.id);
+          return (
+            <button key={m.id} type="button" aria-pressed={on} className={pilula(on)}
+              onClick={() => set('modalidadeIds', on ? aberto.form.modalidadeIds.filter((x) => x !== m.id) : [...aberto.form.modalidadeIds, m.id])}>
+              {m.name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   const bloco = (id, leitura, formulario) => {
     const editando = aberto?.bloco === id;
     const pend = faltam.filter((x) => ITENS[id].includes(x.id)).map((x) => baixa(x.label));
+    const status = id === 'cadastro' ? null : pend.length
+      ? <span className="text-[12px] font-semibold text-amber-700 dark:text-amber-300">Falta {pend.join(', ')}</span>
+      : <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">Completo</span>;
     return (
       <section data-bloco={id} aria-label={TITULOS[id]} className={cn('rounded-2xl border bg-card p-4 shadow-card', editando ? 'border-brand-300 dark:border-brand-500/50' : 'border-border')}>
         <header className="flex items-center gap-3">
           <h3 className="flex-1 font-display text-[15px] font-bold">{TITULOS[id]}</h3>
-          {!editando && (pend.length
-            ? <span className="text-[12px] font-semibold text-amber-700 dark:text-amber-300">Falta {pend.join(', ')}</span>
-            : <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">Completo</span>)}
+          {!editando && status}
           {!editando && <SettingsBtn size={34} data-editar="" disabled={!!aberto} onClick={() => abrir(id)}>Editar</SettingsBtn>}
         </header>
         {editando ? (
@@ -141,6 +160,31 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
   const alunos = prof && pessoa.professor ? (leads || []).filter((l) => l.professorId === pessoa.professor.id && isClientLead(l)).length : 0;
   const carteira = pessoa.funcao === 'consultor' && pessoa.user ? (leads || []).filter((l) => l.consultantId === pessoa.user.id).length : null;
   const fotoAtual = fotoDe(pessoa);
+  const linhaDaFoto = (
+    <div className="min-w-0">
+      <dt className="text-[12px] text-muted-foreground">Foto</dt>
+      <dd className="mt-0.5"><button type="button" onClick={onFoto} className={cn(LINK, 'inline-flex items-center gap-1.5 text-[13px]')}><Camera size={14} aria-hidden="true" />{fotoAtual ? 'Trocar foto' : 'Adicionar foto'}</button></dd>
+    </div>
+  );
+
+  if (simples) {
+    return (
+      <div ref={raiz} className="flex flex-col gap-4">
+        {bloco('cadastro', (
+          <>
+            <Linha rotulo="Nome">{f.nome || pessoa.nome}</Linha>
+            <Linha rotulo="Modalidades">{professorModalityNames(pessoa.professor, modalities).join(' e ')}</Linha>
+            {linhaDaFoto}
+          </>
+        ), aberto?.bloco === 'cadastro' && (
+          <>
+            {campo('Nome', 'nome')}
+            {escolherModalidades()}
+          </>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div ref={raiz} className="flex flex-col gap-4">
@@ -162,10 +206,7 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
             <Linha rotulo="CPF">{f.cpf && formatCPF(f.cpf)}</Linha>
             <Linha rotulo="RG">{f.rg}</Linha>
             <Linha rotulo="Nascimento">{f.nascimento && dataBR(f.nascimento)}</Linha>
-            <div className="min-w-0">
-              <dt className="text-[12px] text-muted-foreground">Foto</dt>
-              <dd className="mt-0.5"><button type="button" onClick={onFoto} className={cn(LINK, 'inline-flex items-center gap-1.5 text-[13px]')}><Camera size={14} aria-hidden="true" />{fotoAtual ? 'Trocar foto' : 'Adicionar foto'}</button></dd>
-            </div>
+            {linhaDaFoto}
           </>
         ), aberto?.bloco === 'identidade' && (
           <>
@@ -214,22 +255,7 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
                 {campo('Admissão', 'admissao', { type: 'date' })}
                 {prof && aberto.form.vinculo !== 'estagio' && campo('CREF', 'cref', { placeholder: '000000-G/RS' })}
               </div>
-              {prof && (
-                <div className="flex flex-col gap-1.5">
-                  <span id={`${uid}-mods`} className="text-[12.5px] font-medium text-muted-foreground">Modalidades em que dá aula</span>
-                  <div role="group" aria-labelledby={`${uid}-mods`} className="flex flex-wrap gap-2">
-                    {(modalities || []).map((m) => {
-                      const on = aberto.form.modalidadeIds.includes(m.id);
-                      return (
-                        <button key={m.id} type="button" aria-pressed={on} className={pilula(on)}
-                          onClick={() => set('modalidadeIds', on ? aberto.form.modalidadeIds.filter((x) => x !== m.id) : [...aberto.form.modalidadeIds, m.id])}>
-                          {m.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              {prof && escolherModalidades()}
             </>
           ))}
         </div>

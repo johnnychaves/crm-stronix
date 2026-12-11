@@ -5,7 +5,7 @@ import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { FilterChip } from '../../dashboard/DashFilterBar.jsx';
 import { isClientLead } from '../../../lib/leads.js';
 import { professorModalityNames } from '../../../lib/professores.js';
-import { FUNCAO_TEXTO, VINCULOS, admissaoDe, dataBR, desligadoEmTexto, faltasDaFicha, periodoNaEquipe, tempoDeCasa } from '../../../lib/equipe/ficha.js';
+import { FUNCAO_TEXTO, VINCULOS, admissaoDe, dataBR, desligadoEmTexto, faltasDaFicha, periodoNaEquipe, soCadastroDaPessoa, tempoDeCasa } from '../../../lib/equipe/ficha.js';
 import { filtrarEquipe } from '../../../lib/equipe/equipe.js';
 import { AcessoSelo, FichaAnel, FuncaoSelo, PessoaAvatar, VinculoSelo } from './equipeVisual.jsx';
 
@@ -19,11 +19,14 @@ const SEG = 'h-7 rounded-full px-3 text-[13px] font-semibold outline-none focus-
 // A lista do mockup A: filtros em pílulas (no endereço, pelo useScreenParams
 // da tela), a busca pelo nome no estado da tela e uma linha por pessoa, toda
 // ela um link para a ficha.
-export function EquipeLista({ pessoas, filtros, setFiltros, busca, setBusca, hrefDe, modalities, leads, agora = new Date() }) {
+// O professor sem o Stronix 2.0 é só o cadastro: a linha dele não tem vínculo,
+// tempo na equipe nem anel da ficha.
+export function EquipeLista({ pessoas, filtros, setFiltros, busca, setBusca, hrefDe, modalities, leads, professorEnabled = true, agora = new Date() }) {
   const visiveis = useMemo(() => filtrarEquipe(pessoas, filtros, busca), [pessoas, filtros, busca]);
   const ativos = (pessoas || []).filter((p) => !p.desligada).length;
   const desligados = (pessoas || []).length - ativos;
-  const completas = visiveis.filter((p) => faltasDaFicha(p).faltam.length === 0).length;
+  const comFicha = visiveis.filter((p) => !soCadastroDaPessoa(p, professorEnabled));
+  const completas = comFicha.filter((p) => faltasDaFicha(p).faltam.length === 0).length;
   const porConsultor = useMemo(() => {
     const m = new Map();
     for (const l of leads || []) if (l.consultantId) m.set(l.consultantId, (m.get(l.consultantId) || 0) + 1);
@@ -88,6 +91,8 @@ export function EquipeLista({ pessoas, filtros, setFiltros, busca, setBusca, hre
             const saiu = p.desligada ? periodoNaEquipe(p.ficha)?.ate : null;
             const tempo = admissao ? tempoDeCasa(admissao, saiu ? new Date(`${saiu}T12:00:00`) : agora) : '';
             const sub = subDe(p);
+            const simples = soCadastroDaPessoa(p, professorEnabled);
+            const traco = <span className="text-muted-foreground">—</span>;
             return (
               <div key={p.id} className={cn('relative grid items-center gap-3 px-5 py-3 transition hover:bg-muted/50', i < visiveis.length - 1 && 'border-b border-border')}
                 style={{ gridTemplateColumns: GRADE }}>
@@ -100,16 +105,16 @@ export function EquipeLista({ pessoas, filtros, setFiltros, busca, setBusca, hre
                   </div>
                 </div>
                 <div className="min-w-0"><FuncaoSelo funcao={p.funcao} />{sub && <div className="mt-1 truncate text-[11.5px] text-muted-foreground">{sub}</div>}</div>
-                <div><VinculoSelo vinculo={p.ficha?.vinculo} /></div>
+                <div>{simples ? traco : <VinculoSelo vinculo={p.ficha?.vinculo} />}</div>
                 <div><AcessoSelo acesso={p.acesso} textoDesligado={p.desligada ? desligadoEmTexto(p.ficha) : null} /></div>
                 <div className="text-[12.5px]">
-                  {!admissao ? <span className="text-muted-foreground">Sem admissão</span>
+                  {simples ? traco : !admissao ? <span className="text-muted-foreground">Sem admissão</span>
                     : tempo === 'desde hoje' && !saiu ? <div className="font-semibold">Na equipe desde hoje</div>
                       : (<><div className="font-semibold">{tempo}</div><div className="text-[11.5px] text-muted-foreground">
                         {saiu ? `${dataBR(admissao).slice(3)} a ${dataBR(saiu).slice(3)}` : `desde ${dataBR(admissao).slice(3)}`}
                       </div></>)}
                 </div>
-                <FichaAnel ok={total - faltam.length} total={total} />
+                {simples ? <span aria-hidden="true" /> : <FichaAnel ok={total - faltam.length} total={total} />}
               </div>
             );
           })}

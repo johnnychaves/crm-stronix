@@ -48,9 +48,11 @@ describe('perm em SCREENS', () => {
     expect(canAccess('consultorPerfil', coordenador)).toBe(true);
   });
 
-  it('a grade de horários pede o módulo e a permissão', () => {
+  // A Grade e a Agenda valem para todas as academias (Johnny, 10/12/2026).
+  it('a grade de horários pede a permissão, com ou sem o módulo', () => {
     expect(SCREENS.gradeHorarios.perm).toBe('agenda.grade');
-    expect(canAccess('gradeHorarios', { ...gestor, tenantModules: [] })).toBe(false);
+    expect(canAccess('gradeHorarios', { ...gestor, tenantModules: [] })).toBe(true);
+    expect(canAccess('gradeHorarios', { ...consultor, tenantModules: [] })).toBe(false);
     expect(canAccess('gradeHorarios', gestor)).toBe(true);
     expect(canAccess('gradeHorarios', consultor)).toBe(false);
     expect(canAccess('gradeHorarios', comPerfil(['agenda.grade']))).toBe(true);
@@ -79,11 +81,13 @@ describe('perm em SCREENS', () => {
     }
   });
 
-  it('Agenda e Ocupação: só com o módulo, e a Ocupação não é do professor', () => {
+  it('Agenda para todas as academias, Ocupação só com o módulo, e a Ocupação não é do professor', () => {
     expect(SCREENS.agenda.perm).toBe('tela.agenda');
     expect(SCREENS.ocupacao.perm).toBe('tela.ocupacao');
+    for (const u of [gestor, consultor]) expect(canAccess('agenda', { ...u, tenantModules: [] }), u.id).toBe(true);
+    // Sem o módulo não existe professor com acesso: a Agenda fica fechada para ele.
+    expect(canAccess('agenda', { ...professor, tenantModules: [] })).toBe(false);
     for (const u of [gestor, consultor, professor]) {
-      expect(canAccess('agenda', { ...u, tenantModules: [] }), u.id).toBe(false);
       expect(canAccess('ocupacao', { ...u, tenantModules: [] }), u.id).toBe(false);
     }
     for (const u of [gestor, consultor]) {

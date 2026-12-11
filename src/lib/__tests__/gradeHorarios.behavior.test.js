@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], fixos: [], aulas: [], fixosAoVivo: true, falha: false, setDoc: null, deleteDoc: null, ok: null }));
+const fs = vi.hoisted(() => ({ grades: [], fixos: [], aulas: [], leuFixos: false, fixosAoVivo: true, falha: false, setDoc: null, deleteDoc: null, ok: null }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   fs.setDoc = vi.fn(async () => {});
@@ -29,6 +29,7 @@ vi.mock('firebase/firestore', async (original) => {
     }),
     onSnapshot: (ref, ok, erro) => {
       if (ref.caminho.endsWith('stronix_agenda_fixos')) {
+        fs.leuFixos = true;
         if (fs.fixosAoVivo) ok({ docs: fs.fixos.map((f) => ({ id: f.id, data: () => ({ ...f }) })) });
         return () => {};
       }
@@ -76,7 +77,7 @@ async function montar(props = {}) {
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/acad/grade-de-horarios'] }, h(ToastContext.Provider, { value: toast },
       h(GradeHorariosView, {
-        db: {}, appUser: { id: 'u-gestor', tenantId: 'acad', role: 'admin' },
+        db: {}, appUser: { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] },
         modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: PROFS, listenersActive: true, ...props,
       }))));
   });
@@ -87,6 +88,7 @@ beforeEach(() => {
   fs.fixos = [];
   fs.aulas = [];
   fs.fixosAoVivo = true;
+  fs.leuFixos = false;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(async () => {
@@ -525,5 +527,43 @@ describe('vagas e alunos fixos', () => {
     expect(fs.setDoc).not.toHaveBeenCalled();
     expect(botao('Salvar', gaveta()).getAttribute('aria-disabled')).toBe('true');
     expect(estados()).toContain('Carregando os horários fixos…');
+  });
+});
+
+// Sem o Stronix 2.0 (Johnny, 10/12/2026: a Agenda e a Grade valem para todas as
+// academias), a Grade só tem os horários de aula experimental e de visita.
+describe('sem o Stronix 2.0', () => {
+  const semModulo = { appUser: { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: [] } };
+
+  it('esconde as grades de aulas e não lê os horários fixos', async () => {
+    fs.grades.push({ id: 'g9', tipo: 'experimental', name: 'Experimental de pilates', modalidadeId: 'm1', unitId: 'u1', professorId: '', professorName: '', ativo: true, order: 3, prazos: PRAZOS,
+      horarios: [{ id: 'h9', diaSemana: 4, inicio: '14:00', duracaoMin: 60, vagas: 2, vagasExperimental: 0 }] });
+    await montar(semModulo);
+    expect(lista().textContent).toContain('Experimental de pilates');
+    expect(lista().textContent).not.toContain('Pilates manhã');
+    expect(lista().textContent).not.toContain('Funcional noite');
+    expect(document.body.textContent).toContain('Os horários de aula experimental e de visita, com as vagas.');
+    expect(fs.leuFixos).toBe(false);
+  });
+
+  it('a grade nova nasce de aula experimental e não oferece Aulas', async () => {
+    fs.grades = [];
+    await montar(semModulo);
+    expect(document.body.textContent).toContain('Nenhuma grade ainda. Monte a primeira para definir os horários da aula experimental ou da visita.');
+    await clicar(botao('Nova grade'));
+    const tipos = gaveta().querySelector('[role="radiogroup"][aria-label="Para que é a grade"]');
+    const nomes = [...tipos.querySelectorAll('[role="radio"]')].map((r) => r.textContent);
+    expect(nomes.some((n) => n.includes('Aula experimental'))).toBe(true);
+    expect(nomes.some((n) => n.includes('Visita'))).toBe(true);
+    expect(nomes.some((n) => /^Aulas/.test(n))).toBe(false);
+    expect(gaveta().querySelector('#gr-prof')).toBeNull();
+    expect(fs.leuFixos).toBe(false);
+  });
+
+  it('só com a unidade, sem modalidade, deixa montar a grade da visita', async () => {
+    fs.grades = [];
+    await montar({ ...semModulo, modalities: [] });
+    expect(document.body.textContent).not.toContain('Cadastre uma');
+    expect(botao('Nova grade')).toBeTruthy();
   });
 });

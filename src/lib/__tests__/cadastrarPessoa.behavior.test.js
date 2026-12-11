@@ -290,18 +290,31 @@ describe('Cadastrar pessoa', () => {
     expect(feito.acessos[0]).toMatchObject({ funcao: 'gestor', perfilId: null });
   });
 
-  it('sem o módulo, o professor só pode ficar sem acesso', async () => {
+  it('sem o módulo, o professor é só o nome e as modalidades', async () => {
     await montar({ professorEnabled: false });
     await clicar(botao('Professor'));
+    expect(document.querySelector('input[name="email"]')).toBeNull();
+    expect(document.querySelector('input[name="celular"]')).toBeNull();
     await escrever('nome', 'Paula');
     await clicar(botao('Continuar'));
     await clicar(botao('Funcional'));
     await clicar(botao('Continuar'));
-    await clicar(botao('CLT'));
-    await clicar(botao('Continuar'));
+    expect(botao('CLT')).toBeUndefined();
     expect(botao('Mandar convite')).toBeUndefined();
-    expect(botao('Sem acesso por enquanto').getAttribute('aria-checked')).toBe('true');
+    expect(botao('Sem acesso por enquanto')).toBeUndefined();
     expect(status()).toBe('Tudo certo para cadastrar.');
+    expect(document.activeElement).toBe(botao('Cadastrar'));
+    await clicar(botao('Cadastrar'));
+    expect(feito.criadas[0]).toMatchObject({ funcao: 'professor', nome: 'Paula', modalidadeIds: ['m-func'], vinculo: '', acesso: 'sem' });
+    expect(feito.acessos).toEqual([]);
+    expect(document.body.textContent).toContain('Paula entrou na equipe');
+    expect(botao('Completar a ficha')).toBeUndefined();
+  });
+
+  it('sem o módulo, o consultor continua com vínculo e acesso', async () => {
+    await montar({ professorEnabled: false });
+    await consultorAteOAcesso();
+    expect(botao('Mandar convite')).toBeTruthy();
   });
 
   it('a falha ao gravar não perde o formulário', async () => {

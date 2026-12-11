@@ -4,7 +4,13 @@
 import { EMAIL_RE, FUNCOES, MOV, digitos, hojeIso, isDia, isVinculo, nomeLimpo, novaMovimentacao, so } from './ficha.js';
 
 export const PASSOS = Object.freeze(['funcao', 'quem', 'modalidades', 'vinculo', 'acesso']);
-export const passosDe = (form) => PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor');
+// Sem o Stronix 2.0, o professor não entra no app e não tem vínculo: é só o
+// cadastro com o nome e as modalidades, para aparecer no Agendar (Johnny,
+// 10/12/2026: "É apenas cadastro normal sem vínculo").
+export const soCadastro = (form, professorEnabled) => !professorEnabled && form?.funcao === 'professor';
+export const passosDe = (form, professorEnabled = true) => (soCadastro(form, professorEnabled)
+  ? ['funcao', 'quem', 'modalidades']
+  : PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor'));
 
 export const formVazio = (agora = new Date()) => ({
   funcao: '', perfilId: '', nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
@@ -47,6 +53,8 @@ export function faltaNoPasso(passo, form, { professorEnabled = false, agora = ne
     if (form.funcao === 'professor' && (professores || []).some((p) => nomeLimpo(p?.nome).toLowerCase() === nome.toLowerCase())) {
       return `Já existe um professor com o nome "${nome}".`;
     }
+    // Sem o Stronix 2.0 o professor é só o nome: celular e e-mail nem aparecem.
+    if (soCadastro(form, professorEnabled)) return null;
     const cel = digitos(form.celular);
     if (cel && (cel.length < 10 || cel.length > 11)) return 'Celular com DDD, 10 ou 11 números.';
     const email = so(form.email);
@@ -71,18 +79,20 @@ export function faltaNoPasso(passo, form, { professorEnabled = false, agora = ne
 }
 
 // O documento da ficha nova, sem os carimbos, que ficam com quem grava. O
-// e-mail digitado é o pessoal e também o do login.
+// e-mail digitado é o pessoal e também o do login. Sem vínculo (o professor
+// sem o Stronix 2.0), a ficha nasce sem vínculo e sem admissão.
 export function fichaNova(form, { autor = null, agora = new Date(), professorId = null } = {}) {
+  const comVinculo = isVinculo(form.vinculo);
   return {
     nome: nomeLimpo(form.nome),
     celular: digitos(form.celular),
     emailPessoal: so(form.email).toLowerCase(),
     funcao: form.funcao,
-    vinculo: form.vinculo,
+    vinculo: comVinculo ? form.vinculo : null,
     cref: null,
     status: 'ativo',
     userId: null,
     professorId: professorId ?? null,
-    movimentacoes: [novaMovimentacao({ tipo: MOV.ADMISSAO, data: form.admissao, vinculo: form.vinculo, autor, agora })],
+    movimentacoes: comVinculo ? [novaMovimentacao({ tipo: MOV.ADMISSAO, data: form.admissao, vinculo: form.vinculo, autor, agora })] : [],
   };
 }

@@ -4008,8 +4008,21 @@ describe('POST /api/zap: horários de aula experimental e de visita', () => {
     });
   });
 
-  it('schedule-options sem o módulo Stronix 2.0 não manda horário nem lê os registros', async () => {
+  // Os horários valem para todas as academias (Johnny, 10/12/2026).
+  it('schedule-options sem o módulo Stronix 2.0 também manda os horários', async () => {
     banco.tenants[TENANT].modules = [];
+    const res = resposta();
+
+    await handler(pedidoOpcoesAgenda(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.horarios.aula.map((a) => a.modality)).toEqual(['Pilates']);
+    expect(res.body.horarios.visita.map((v) => v.unit)).toEqual(['Centro']);
+  });
+
+  it('schedule-options sem horário cadastrado não lê os registros', async () => {
+    banco.tenants[TENANT].modules = [];
+    banco.catalogos[TENANT].stronix_grades = [GRADE_DE_AULA];
     banco.falhaEm = 'scheduledFor';
     const res = resposta();
 
@@ -4110,8 +4123,31 @@ describe('POST /api/zap: horários de aula experimental e de visita', () => {
     expect(vagasDaAcademia()).toEqual([]);
   });
 
-  it('sem o módulo Stronix 2.0, o horário fora da lista passa como antes', async () => {
+  it('sem o módulo Stronix 2.0, o horário fora da lista também é recusado', async () => {
     banco.tenants[TENANT].modules = [];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: { ...AULA_DA_CARLA, time: '18:00' } }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toMatchObject({ error: 'fora_dos_horarios', field: 'time' });
+    expect(banco.gravacoes).toEqual([]);
+  });
+
+  it('sem o módulo Stronix 2.0, a aula no horário da lista grava a vaga', async () => {
+    banco.tenants[TENANT].modules = [];
+    const res = resposta();
+
+    await handler(pedidoAgenda({ schedule: AULA_DA_CARLA }), res);
+
+    expect(res.statusCode).toBe(201);
+    const [aula] = aulasDaAcademia();
+    expect(vagasDaAcademia()).toEqual([expect.objectContaining({ id: 'he_pil19_2026-10-02_1', aulaId: aula.id })]);
+  });
+
+  it('sem horário para a modalidade, a aula passa como antes', async () => {
+    banco.tenants[TENANT].modules = [];
+    banco.catalogos[TENANT].stronix_grades = [GRADE_DE_AULA];
     const res = resposta();
 
     await handler(pedidoAgenda({ schedule: { ...AULA_DA_CARLA, time: '18:00' } }), res);

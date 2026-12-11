@@ -12,7 +12,7 @@ import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const fs = vi.hoisted(() => ({ registros: [], leads: [], freepasses: [] }));
+const fs = vi.hoisted(() => ({ registros: [], leads: [], freepasses: [], lidas: [] }));
 vi.mock('../agenda/agendaWrites.js', () => ({}));
 const tira = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../agenda/tirarDoHorarioWrites.js', () => ({ REGISTRO_MUDOU: 'REGISTRO_MUDOU', tirarDoHorario: (...a) => tira.fn(...a) }));
@@ -34,6 +34,7 @@ vi.mock('firebase/firestore', async (original) => {
         ok({ id: ref.id, exists: () => Boolean(d), data: () => ({ ...d }) });
         return () => {};
       }
+      fs.lidas.push(ref.caminho.split('/').pop());
       const lista = ref.caminho.endsWith('stronix_aulas') ? fs.registros
         : ref.caminho.endsWith('stronix_freepass') ? fs.freepasses : [];
       ok({ docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) });
@@ -72,17 +73,17 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', authUid: 'uid-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ state = { encaixe: PEDIDO } } = {}) {
+async function montar({ state = { encaixe: PEDIDO }, appUser = GESTOR, search = '?vista=exp' } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search: '?vista=exp', state }] },
+    root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search, state }] },
       h(ToastContext.Provider, { value: toast },
         h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: VISITAS, modalities: MODS, units: UNIDADES, professores: PROFS, freepassTypes: fs.tipos } },
           h(Espiao),
           h(AgendaView, {
-            db: {}, appUser: GESTOR, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: [],
+            db: {}, appUser, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: [],
             contratos: [], planos: [], contratosProntos: true, listenersActive: true,
           })))));
   });
@@ -91,6 +92,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 10, 0) });
   fs.leads = [];
   fs.freepasses = [];
+  fs.lidas = [];
   fs.tipos = [];
   agenda.fn = vi.fn(async () => ({ ok: true, mensagem: 'ok' }));
   fs.registros = [{ id: 'r1', leadId: 'l1', leadName: 'Ana Souza', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: quinta(15, 0) }];
@@ -340,3 +342,27 @@ describe('Agenda diária, Experimentais e visitas', () => {
     expect(document.querySelector('section[aria-label="Para encaixar"]')).toBeNull();
   });
 });
+
+// Sem o Stronix 2.0 (Johnny, 10/12/2026: a Agenda vale para todas as academias),
+// a Agenda abre direto nos horários de aula experimental e de visita, sem a
+// troca de vista e sem ler grades de aulas, fixos e aulas gravadas.
+describe('sem o Stronix 2.0', () => {
+  it('abre nas experimentais e visitas, sem a troca de vista, e só lê os agendamentos', async () => {
+    await montar({ state: null, appUser: { ...GESTOR, tenantModules: [] }, search: '' });
+    expect(document.querySelector('[aria-label="O que a agenda mostra"]')).toBeNull();
+    expect(document.body.textContent).toContain('Pilates');
+    expect(fs.lidas.every((c) => c === 'stronix_aulas')).toBe(true);
+    expect(fs.lidas).toContain('stronix_aulas');
+  });
+  it('o clique no horário abre a gaveta mesmo sem vista no endereço, com a barra para marcar pessoa', async () => {
+    // Johnny (10/12/2026): "Na agenda diária agora não consigo clicar para
+    // adicionar um lead". Sem o módulo a Agenda abre na vista dos horários sem
+    // o `vista=exp` no endereço, e o `bloco` sem ele era jogado fora.
+    await montar({ state: null, appUser: { ...GESTOR, tenantModules: [] }, search: '' });
+    await clicar(document.querySelector('button[aria-label*="16:00"]'));
+    const gaveta = document.querySelector('[role="dialog"]');
+    expect(gaveta).not.toBeNull();
+    expect(gaveta.querySelector('#exp-busca-pessoa')).not.toBeNull();
+  });
+});
+
