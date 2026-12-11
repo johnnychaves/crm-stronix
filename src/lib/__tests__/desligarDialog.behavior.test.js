@@ -89,11 +89,11 @@ async function escolher(select, valor) {
 }
 
 describe('Desligar', () => {
-  it('consultor com leads: não deixa desligar e leva a Migrar leads', async () => {
+  it('consultor com leads: não deixa desligar e leva a Transferir carteira', async () => {
     feito.leads.consultantId = [{ id: 'l1' }, { id: 'l2' }];
     await desligar(ana);
     expect(dialogo().textContent).toContain('2 leads');
-    const link = [...dialogo().querySelectorAll('a')].find((a) => a.textContent.includes('Migrar leads'));
+    const link = [...dialogo().querySelectorAll('a')].find((a) => a.textContent.includes('Transferir carteira'));
     expect(link.getAttribute('href')).toBe('/acad/configuracoes/transferencia');
     expect(botao('Desligar Ana').disabled).toBe(true);
   });

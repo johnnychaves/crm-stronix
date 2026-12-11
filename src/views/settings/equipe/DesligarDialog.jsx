@@ -119,7 +119,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
             <p className="rounded-xl bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">
               {primeiro} ainda é dono de {plural(contagem.leads, 'lead', 'leads')}, contando clientes e perdas. Passe a carteira em{' '}
               <AppLink to={hrefFor(tenantId, 'settings', { sub: 'transfer' })} onNavigate={() => onOpenChange(false)}
-                className="rounded font-semibold underline outline-none focus-visible:anel-foco">Migrar leads</AppLink>
+                className="rounded font-semibold underline outline-none focus-visible:anel-foco">Transferir carteira</AppLink>
               , marcando Leads em aberto, Clientes ativos e Perdas, e volte aqui.
             </p>
           )}

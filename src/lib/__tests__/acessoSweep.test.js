@@ -61,7 +61,7 @@ const LISTAS_DE_QUEM_VENDE = [
   'views/AppointmentTrackingView.jsx',
   'views/dashboard/DashboardOperacionalView.jsx',
   'views/dashboard/DashboardCrmView.jsx',
-  'views/settings/TransferLeadsTab.jsx',
+  'views/settings/transferir/TransferirCarteiraSection.jsx',
   'views/settings/ImportClientsSection.jsx',
   // Já passam pelo isSeller desde as Tasks 6 e 8.
   'views/ClientsView.jsx',

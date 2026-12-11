@@ -29,9 +29,9 @@ export const PROFESSOR_LINK_MESSAGES = Object.freeze({
   // "Leads em aberto" marcado, então o texto diz os três tipos com os nomes da
   // tela, senão o gestor migra o padrão e recebe a mesma recusa. O
   // teamRoles.test.js confere os nomes na tela.
-  ownsLeads: (name) => `${nameOrSomeone(name)} ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Migrar leads, marcando Leads em aberto, Clientes ativos e Perdas, antes de mudar o papel para Professor.`,
+  ownsLeads: (name) => `${nameOrSomeone(name)} ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Transferir carteira, marcando Leads em aberto, Clientes ativos e Perdas, antes de mudar o papel para Professor.`,
   // A mesma regra no desligamento da equipe (ação desligar do admin-users).
-  ownsLeadsAoDesligar: (name) => `${nameOrSomeone(name)} ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Migrar leads, marcando Leads em aberto, Clientes ativos e Perdas, antes de desligar.`,
+  ownsLeadsAoDesligar: (name) => `${nameOrSomeone(name)} ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Transferir carteira, marcando Leads em aberto, Clientes ativos e Perdas, antes de desligar.`,
   // As regras do Firestore leem o papel no cadastro de id igual ao uid da
   // conta. Cadastro antigo, de id diferente, não enxergaria a trava do
   // professor.

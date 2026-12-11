@@ -340,7 +340,7 @@ describe('troca de papel (set-role)', () => {
     const res = await trocarPapel({ userDocId: 'uid-ana', role: 'professor', professorId: 'prof-lu' });
     expect(res.statusCode).toBe(409);
     expect(res.body.error).toBe(PROFESSOR_LINK_MESSAGES.ownsLeads('Ana'));
-    expect(res.body.error).toContain('Configurações → Migrar leads');
+    expect(res.body.error).toContain('Configurações → Transferir carteira');
     expect(cadastro('uid-ana').role).toBe('consultant');
     expect(contas.revokeRefreshTokens).not.toHaveBeenCalled();
   });

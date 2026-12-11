@@ -458,7 +458,7 @@ export const WIKI_ARTICLES = [
 
       { t: 'h', text: 'Ferramentas que resolvem bagunça' },
       { t: 'steps', items: [
-        'Migrar leads: passa a carteira inteira de um consultor para outro, útil quando alguém sai ou entra no time.',
+        'Transferir carteira (só o gestor): passa a carteira de um consultor ou professor para outra pessoa, inteira, por porcentagem ou pelo turno que o aluno costuma vir, com Desfazer por 24 horas.',
         'Indicações sem dono: mostra os leads que vieram por indicação e ficaram sem vínculo, para você dizer quem indicou cada um.',
       ] },
       { t: 'demo', name: 'backfill', caption: 'Cada linha tem a busca do aluno que indicou.' },

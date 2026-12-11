@@ -29,3 +29,15 @@ export const alunoDoCoach = (lead) => !!lead && lead.lifecycleBucket === 'client
 
 // O professor que pode receber aluno: cadastrado e ativo.
 export const professorServe = (prof) => !!prof && prof.ativo !== false;
+
+// O lote de trocas do Coach (coach-alunos-professor), da transferência de
+// carteira feita lá (proposta de 11/12/2026). Até TROCAS_MAX por pedido.
+export const TROCAS_MAX = 500;
+export function lerTrocasDeProfessor(corpo) {
+  const trocas = corpo?.trocas;
+  if (!Array.isArray(trocas) || !trocas.length || trocas.length > TROCAS_MAX) return null;
+  const lidas = trocas.map(lerTrocaDeProfessor);
+  if (lidas.some((t) => !t)) return null;
+  if (new Set(lidas.map((t) => t.leadId)).size !== lidas.length) return null;
+  return lidas;
+}

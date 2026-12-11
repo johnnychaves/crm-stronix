@@ -11,7 +11,7 @@ import {
   planRoleChange, professorIdProblem, professorModuleProblem, professorLinkProblem,
 } from '../teamRoles.js';
 
-const TRANSFER_TAB_PATH = fileURLToPath(new URL('../../views/settings/TransferLeadsTab.jsx', import.meta.url));
+const TRANSFER_TAB_PATH = fileURLToPath(new URL('../carteira/telaTransferencia.js', import.meta.url));
 
 const RAFA = { id: 'prof-rafa', nome: 'Rafael Menezes', ativo: true };
 // Professor cadastrado antes do campo ativo existir.
@@ -129,7 +129,7 @@ describe('conferências do servidor', () => {
 describe('textos das recusas', () => {
   it('dizem o nome de quem não pode virar professor e para onde ir', () => {
     expect(PROFESSOR_LINK_MESSAGES.ownsLeads('Ana Souza'))
-      .toBe('Ana Souza ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Migrar leads, marcando Leads em aberto, Clientes ativos e Perdas, antes de mudar o papel para Professor.');
+      .toBe('Ana Souza ainda tem leads na carteira, contando clientes e perdas. Passe os leads em Configurações → Transferir carteira, marcando Leads em aberto, Clientes ativos e Perdas, antes de mudar o papel para Professor.');
     expect(PROFESSOR_LINK_MESSAGES.ownsLeads('')).toMatch(/^Essa pessoa ainda tem leads na carteira,/);
     expect(PROFESSOR_LINK_MESSAGES.legacyRecord('Beto')).toMatch(/^Beto tem um cadastro antigo/);
   });
@@ -137,7 +137,7 @@ describe('textos das recusas', () => {
   // O set-role barra qualquer lead da pessoa, e o Migrar leads abre só com
   // "Leads em aberto" marcado. O texto da recusa diz o nome da tela e os três
   // tipos como a tela escreve: se um deles mudar lá, o gestor não acharia.
-  it('a recusa da carteira usa os nomes da tela Migrar leads', () => {
+  it('a recusa da carteira usa os nomes da tela Transferir carteira', () => {
     const texto = PROFESSOR_LINK_MESSAGES.ownsLeads('Ana');
     const telaMigrar = SETTINGS_RAIL_GROUPS.flatMap((g) => g.items).find((i) => i.id === 'transfer');
     expect(texto).toContain(`Configurações → ${telaMigrar.label}`);

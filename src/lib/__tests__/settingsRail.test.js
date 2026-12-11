@@ -82,8 +82,8 @@ describe('trilho das Configurações', () => {
     }
   });
 
-  it('o item de Migrar leads mantém o rótulo que a recusa de carteira do professor cita', () => {
-    expect(todosOsItens.find((i) => i.id === 'transfer').label).toBe('Migrar leads');
+  it('o item de Transferir carteira mantém o rótulo que a recusa de carteira do professor cita', () => {
+    expect(todosOsItens.find((i) => i.id === 'transfer').label).toBe('Transferir carteira');
   });
 
   // O ícone de cada destino é a TERCEIRA tabela ligada pelo mesmo id (a segunda

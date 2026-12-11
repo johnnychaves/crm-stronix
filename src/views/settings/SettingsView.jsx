@@ -9,7 +9,7 @@ import { normalizeLeadDoc } from '../../lib/leads.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { OverviewSection } from './OverviewSection.jsx';
 import { TeamAccessSection } from './TeamAccessSection.jsx';
-import { TransferSection } from './TransferLeadsTab.jsx';
+import { TransferirCarteiraSection } from './transferir/TransferirCarteiraSection.jsx';
 import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
 import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
@@ -200,7 +200,7 @@ function SettingsView({
           <PerfisSection db={db} usersList={usersList} listenersActive={listenersActive} />
         )}
         {secao === 'transfer' && (
-          <TransferSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />
+          <TransferirCarteiraSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />
         )}
         {secao === 'referral-owners' && (
           <ReferralOwnersSection

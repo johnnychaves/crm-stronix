@@ -4,6 +4,7 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
+    "api/admin-users.js": { "maxDuration": 60 },
     "api/tenant-resolve.js": { "maxDuration": 30 },
     "api/zap.js": { "maxDuration": 30 }
   }
