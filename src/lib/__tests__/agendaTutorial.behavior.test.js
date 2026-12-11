@@ -99,25 +99,25 @@ describe('Agenda diária no Stronilead', () => {
   it('abre sozinho na primeira vez, acende o primeiro horário que não passou, e fechar grava a marca', async () => {
     const user = novo(STRONILEAD);
     await montar({ appUser: user });
-    expect(document.body.textContent).not.toContain('1 de 1');
+    expect(document.querySelector('[data-slot="passeio"]')).toBeNull();
     await passar(700);
-    expect(document.body.textContent).toContain('1 de 1');
+    expect(document.querySelector('[data-slot="passeio"]')).not.toBeNull();
     expect(document.body.textContent).toContain('agendar alguém ali mesmo');
     expect(document.querySelector('[data-tutorial="agenda-bloco"]').getAttribute('aria-label')).toContain('15:00');
     await clicar(botao('Entendi'));
-    expect(document.body.textContent).not.toContain('1 de 1');
+    expect(document.querySelector('[data-slot="passeio"]')).toBeNull();
     expect(dispensas).toEqual([{ db: {}, userId: user.id, introId: 'agenda-diaria' }]);
   });
 
   it('quem já viu não vê de novo sozinho, mas o "Como usar" mostra, e o Esc fecha sem gravar outra vez', async () => {
     await montar({ appUser: { ...novo(STRONILEAD), introsDismissed: { 'agenda-diaria': true } } });
     await passar(1000);
-    expect(document.body.textContent).not.toContain('1 de 1');
+    expect(document.querySelector('[data-slot="passeio"]')).toBeNull();
     await clicar(botao('Como usar'));
     await passar(200);
-    expect(document.body.textContent).toContain('1 de 1');
+    expect(document.querySelector('[data-slot="passeio"]')).not.toBeNull();
     await teclar('Escape');
-    expect(document.body.textContent).not.toContain('1 de 1');
+    expect(document.querySelector('[data-slot="passeio"]')).toBeNull();
     expect(dispensas).toEqual([]);
   });
 });

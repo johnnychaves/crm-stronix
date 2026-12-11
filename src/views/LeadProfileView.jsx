@@ -79,6 +79,7 @@ import { saveCadastroSection } from '../lib/cadastroWrites.js';
 import { UpNextList } from '../components/profile/UpNextList.jsx';
 import { MoreActionsMenu } from '../components/profile/MoreActionsMenu.jsx';
 import { RegistroGaveta } from '../components/profile/registro/RegistroGaveta.jsx';
+import { NovidadeDoRegistro } from '../components/profile/registro/NovidadeDoRegistro.jsx';
 import { ProfileHeaderBand } from '../components/profile/ProfileHeaderBand.jsx';
 import { ReferralsMenu } from '../components/profile/ReferralsMenu.jsx';
 import { StickyMini } from '../components/profile/StickyMini.jsx';
@@ -1593,6 +1594,17 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   onCloseFocus={() => maisAcoesRef.current?.focus()}
                   gestao={freepassOn}
                   appUser={appUser}
+                />
+              )}
+              {podeRegistro && (
+                <NovidadeDoRegistro
+                  db={db}
+                  appUser={appUser}
+                  pode={podeRegistro}
+                  gestao={freepassOn}
+                  registroAberto={registroAberto}
+                  onAbrirRegistro={() => setRegistroAberto(true)}
+                  botaoRef={maisAcoesRef}
                 />
               )}
             </div>
