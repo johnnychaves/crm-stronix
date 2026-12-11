@@ -186,9 +186,9 @@ function TestarDialog({ loja, onOpenChange, onAbrir, abrindo }) {
               <Item>Você entra como administrador, com o mesmo e-mail do Stronilead, pelo botão "Abrir o Stronizap".</Item>
               <Item>
                 São {dias} dias grátis, sem cartão.
-                {preco && <> Depois, o plano {plano.nome} custa {preco} por mês{usuariosTexto(plano) ? ` ${usuariosTexto(plano)}` : ''}, se quiser continuar.</>}
+                {preco && <> Depois, o plano {plano.nome} custa {preco} por mês{usuariosTexto(plano) ? ` ${usuariosTexto(plano)}` : ''}.</>}
               </Item>
-              <Item>Se não escolher um plano até o fim do teste, o Stronizap pausa. Nada é cobrado.</Item>
+              <Item>No fim do teste, o Stronizap entra sozinho na mensalidade do Stronilead, no mesmo boleto. Se não quiser continuar, cancele aqui na Loja antes do fim do teste e nada é cobrado.</Item>
             </ul>
             {erro && <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{erro}</p>}
             <div className="flex flex-wrap gap-2 pt-1">

@@ -58,7 +58,7 @@ function Vitrine({ loja, stronizapHref }) {
             </span>
             <div>
               <h2 className="font-display text-[22px] font-bold tracking-tight">Stronizap</h2>
-              <p className="text-[13px] text-muted-foreground">Atendimento por WhatsApp e Instagram</p>
+              <p className="text-[13px] text-muted-foreground">Atendimento por WhatsApp</p>
             </div>
             {estado !== ESTADO_DA_LOJA.CARREGANDO && estado !== ESTADO_DA_LOJA.FECHADA && estado !== ESTADO_DA_LOJA.ERRO && (
               <span className={cn('ml-auto whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold', (canceladoAte(estado, loja.dados) ? SELO_TOM[ESTADO_DA_LOJA.TESTE] : SELO_TOM[estado]) || 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300')}>
@@ -70,14 +70,14 @@ function Vitrine({ loja, stronizapHref }) {
             Toda a equipe atendendo no mesmo número, com a ficha do Stronilead ao lado de cada conversa. Agende aula experimental sem sair do WhatsApp.
           </p>
           <ul className="flex flex-col gap-2 text-[13.5px]">
-            {['Vários números e o Instagram num lugar só', 'Cartão do lead e do cliente em cada conversa', 'Agenda a aula e já cai na Meta diária'].map((t) => (
+            {['Toda a equipe no mesmo número de WhatsApp', 'Cartão do lead e do cliente em cada conversa', 'Agenda a aula e já cai na Meta diária'].map((t) => (
               <li key={t} className="flex items-center gap-2"><Check className="size-4 text-emerald-600 dark:text-emerald-400" />{t}</li>
             ))}
           </ul>
           {preco && !temConta && (
             <p className="text-[13.5px] text-muted-foreground">
               Depois do teste, <strong className="text-foreground">{preco} por mês</strong> no plano {plano.nome}
-              {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}.
+              {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}, no mesmo boleto do Stronilead.
             </p>
           )}
           <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">

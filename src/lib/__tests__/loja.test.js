@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, LOJA_ACADEMIAS_DE_TESTE, diasDeTesteDe, estadoDaLoja, fimDoTesteTexto, lojaLiberada,
   notaDoEstado, precoTexto, seloDoEstado, usuariosTexto, podeCancelarNaLoja, textoDaPrevia, diaTexto,
+  podeDesfazerNaLoja, canceladoAte,
 } from '../loja.js';
 
 const TESTE = LOJA_ACADEMIAS_DE_TESTE[0];
@@ -128,3 +129,42 @@ describe('cancelamento na Loja', () => {
     expect(textoDaPrevia(null)).toBeNull();
   });
 });
+
+describe('Stronizap no boleto do Stronilead', () => {
+  const boleto = (conta) => ({ podeCancelar: true, conta: { ponteLigada: true, assinante: false, cobranca: 'stronilead', ...conta } });
+
+  it('o gestor cancela também no teste, e nunca duas vezes', () => {
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.TESTE, boleto({ situacao: 'teste' }))).toBe(true);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.ATIVA, boleto({ situacao: 'ativa' }))).toBe(true);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.TESTE, boleto({ situacao: 'teste', acessoAte: '2026-12-18' }))).toBe(false);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.TESTE, { ...boleto({ situacao: 'teste' }), podeCancelar: false })).toBe(false);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.BLOQUEADA, boleto({ situacao: 'bloqueada' }))).toBe(false);
+  });
+
+  it('o teste cancelado mostra até quando, e o cancelado que terminou ainda desfaz', () => {
+    const d = boleto({ situacao: 'teste', acessoAte: '2026-12-18' });
+    expect(canceladoAte(ESTADO_DA_LOJA.TESTE, d)).toBe('18/12');
+    expect(seloDoEstado(ESTADO_DA_LOJA.TESTE, d)).toBe('Cancelado · acesso até 18/12');
+    expect(podeDesfazerNaLoja(ESTADO_DA_LOJA.TESTE, d)).toBe(true);
+    expect(podeDesfazerNaLoja(ESTADO_DA_LOJA.BLOQUEADA, boleto({ situacao: 'bloqueada', bloqueio: 'SUBSCRIPTION_ENDED' }))).toBe(true);
+    expect(podeDesfazerNaLoja(ESTADO_DA_LOJA.BLOQUEADA, boleto({ situacao: 'bloqueada', bloqueio: 'PAYMENT_OVERDUE' }))).toBe(false);
+    // A conta cobrada pelo Stronizap desfaz lá depois do fim, como antes.
+    expect(podeDesfazerNaLoja(ESTADO_DA_LOJA.BLOQUEADA, { podeCancelar: true, conta: { situacao: 'bloqueada', bloqueio: 'SUBSCRIPTION_ENDED' } })).toBe(false);
+  });
+
+  it('as notas falam do boleto do Stronilead', () => {
+    expect(notaDoEstado(ESTADO_DA_LOJA.TESTE, boleto({ situacao: 'teste' }))).toContain('entra sozinho na mensalidade do Stronilead');
+    expect(notaDoEstado(ESTADO_DA_LOJA.ATIVA, boleto({ situacao: 'ativa', acessoAte: '2027-01-09' }))).toContain('sai da mensalidade do Stronilead');
+    expect(notaDoEstado(ESTADO_DA_LOJA.BLOQUEADA, boleto({ situacao: 'bloqueada', bloqueio: 'PAYMENT_OVERDUE' }))).toContain('Plano e faturas');
+    // Sem o boleto, o teste segue como antes.
+    expect(notaDoEstado(ESTADO_DA_LOJA.TESTE, { conta: { situacao: 'teste' } })).toContain('Escolha um plano');
+  });
+
+  it('a prévia do boleto em palavras', () => {
+    expect(textoDaPrevia({ tipo: 'boleto', ultimoDia: '2026-12-18', noTeste: true, saiDe: null })).toContain('nada é cobrado');
+    expect(textoDaPrevia({ tipo: 'boleto', ultimoDia: '2027-01-09', noTeste: false, saiDe: '2027-01-10' })).toContain('a partir do boleto de 10/01');
+    expect(textoDaPrevia({ tipo: 'boleto', ultimoDia: '2026-12-28', noTeste: false, saiDe: null })).toContain('para hoje, 28/12');
+    expect(textoDaPrevia({ tipo: 'boleto', ultimoDia: null })).toBeNull();
+  });
+});
+

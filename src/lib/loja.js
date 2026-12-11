@@ -93,13 +93,17 @@ export function diaTexto(dia) {
   return m ? `${m[3]}/${m[2]}` : null;
 }
 
-// Assinatura cancelada que ainda dá acesso: o último dia, ou null.
-export function canceladoAte(estado, dados) {
-  return estado === ESTADO_DA_LOJA.ATIVA ? diaTexto(dados?.conta?.acessoAte) : null;
-}
+// A conta criada pela Loja é cobrada no mesmo boleto do Stronilead (Johnny,
+// 11/12/2026): entra sozinha na mensalidade depois do teste, sai quando o
+// gestor cancela aqui e pausa junto com o boleto atrasado.
+export const noBoleto = (dados) => dados?.conta?.cobranca === 'stronilead';
 
-// Onde mais a academia cancela ou desfaz o cancelamento, além da Loja.
-export const ONDE_CANCELAR = 'aqui na Loja, na página do Stronizap, ou no próprio Stronizap, em Configurações → Plano e pagamento';
+// Cancelado que ainda dá acesso: o último dia, ou null. Na conta do boleto,
+// também o teste cancelado.
+export function canceladoAte(estado, dados) {
+  const vale = estado === ESTADO_DA_LOJA.ATIVA || (estado === ESTADO_DA_LOJA.TESTE && noBoleto(dados));
+  return vale ? diaTexto(dados?.conta?.acessoAte) : null;
+}
 
 // A frase curta de cada estado, para o selo do cartão e do topo da página.
 export function seloDoEstado(estado, dados) {
@@ -124,19 +128,41 @@ const NOTA_DO_BLOQUEIO = Object.freeze({
   PAYMENT_OVERDUE: 'Há uma mensalidade em aberto. Entre no Stronizap para regularizar.',
 });
 
+// Na conta do boleto, a pausa vem da mensalidade do Stronilead ou do
+// cancelamento feito aqui.
+const NOTA_DO_BLOQUEIO_NO_BOLETO = Object.freeze({
+  PAYMENT_OVERDUE: 'A mensalidade do Stronilead está em aberto. Pague em Plano e faturas, e o Stronizap volta sozinho.',
+  SUBSCRIPTION_ENDED: 'O Stronizap foi cancelado e terminou. Para voltar, desfaça o cancelamento aqui.',
+});
+
 // O texto que explica o estado, embaixo do botão.
 export function notaDoEstado(estado, dados) {
   switch (estado) {
     case ESTADO_DA_LOJA.FECHADA: return 'A Loja ainda não abriu. Volte em breve.';
     case ESTADO_DA_LOJA.ERRO: return 'Não deu para falar com o Stronizap agora. Tente de novo em alguns minutos.';
     case ESTADO_DA_LOJA.PEDIR_AO_GESTOR: return 'Quem ativa o teste é o gestor da academia.';
-    case ESTADO_DA_LOJA.TESTE: return 'Escolha um plano dentro do Stronizap quando quiser.';
+    case ESTADO_DA_LOJA.TESTE: {
+      if (!noBoleto(dados)) return 'Escolha um plano dentro do Stronizap quando quiser.';
+      const ate = canceladoAte(estado, dados);
+      return ate
+        ? `O teste foi cancelado. O Stronizap funciona até ${ate} e nada é cobrado. Dá para desfazer até lá.`
+        : 'Depois do teste, o Stronizap entra sozinho na mensalidade do Stronilead, no mesmo boleto.';
+    }
     case ESTADO_DA_LOJA.DESLIGADA: return 'A conta existe, mas a ligação com o Stronilead está desligada.';
     case ESTADO_DA_LOJA.ATIVA: {
       const ate = canceladoAte(estado, dados);
+      if (noBoleto(dados)) {
+        return ate
+          ? `O Stronizap foi cancelado e funciona até ${ate}. Ele sai da mensalidade do Stronilead, e dá para desfazer até lá.`
+          : 'Cobrado na mensalidade do Stronilead, no mesmo boleto.';
+      }
       return ate ? `A assinatura foi cancelada e o Stronizap funciona até ${ate}. Dá para desfazer até lá.` : null;
     }
-    case ESTADO_DA_LOJA.BLOQUEADA: return NOTA_DO_BLOQUEIO[dados?.conta?.bloqueio] || NOTA_DO_BLOQUEIO.PAYMENT_OVERDUE;
+    case ESTADO_DA_LOJA.BLOQUEADA: {
+      const bloqueio = dados?.conta?.bloqueio;
+      if (noBoleto(dados) && NOTA_DO_BLOQUEIO_NO_BOLETO[bloqueio]) return NOTA_DO_BLOQUEIO_NO_BOLETO[bloqueio];
+      return NOTA_DO_BLOQUEIO[bloqueio] || NOTA_DO_BLOQUEIO.PAYMENT_OVERDUE;
+    }
     case ESTADO_DA_LOJA.SUSPENSA: return 'A conta do Stronizap está suspensa. Fale com o suporte.';
     case ESTADO_DA_LOJA.TESTAR: return `Sem cartão. ${diasDeTesteDe(dados)} dias para testar com a equipe.`;
     default: return null;
@@ -157,14 +183,34 @@ export const MOTIVOS_DO_CANCELAMENTO = Object.freeze([
 export const MOTIVO_IDS = Object.freeze(new Set(MOTIVOS_DO_CANCELAMENTO.map((m) => m.id)));
 export const DETALHES_MAX = 1000;
 
-// Quem vê o Cancelar: o gestor, com assinatura, sem cancelamento marcado.
+// Quem vê o Cancelar: o gestor, sem cancelamento marcado. Na conta cobrada
+// pelo Stronizap, só com assinatura; na do boleto, também no teste.
 export function podeCancelarNaLoja(estado, dados) {
-  return estado === ESTADO_DA_LOJA.ATIVA && dados?.podeCancelar === true
-    && dados?.conta?.assinante === true && !dados?.conta?.acessoAte;
+  if (dados?.podeCancelar !== true || dados?.conta?.acessoAte) return false;
+  if (noBoleto(dados)) return estado === ESTADO_DA_LOJA.ATIVA || estado === ESTADO_DA_LOJA.TESTE;
+  return estado === ESTADO_DA_LOJA.ATIVA && dados?.conta?.assinante === true;
 }
 
-// O que o cancelamento faz agora, pela prévia do Stronizap.
+// Quem vê o Desfazer: o gestor, com o cancelamento marcado e ainda valendo
+// ou, na conta do boleto, também depois do fim (a linha volta ao boleto).
+export function podeDesfazerNaLoja(estado, dados) {
+  if (dados?.podeCancelar !== true) return false;
+  if (canceladoAte(estado, dados)) return true;
+  return noBoleto(dados) && estado === ESTADO_DA_LOJA.BLOQUEADA && dados?.conta?.bloqueio === 'SUBSCRIPTION_ENDED';
+}
+
+// O que o cancelamento faz agora, pela prévia do Stronizap (ou, na conta do
+// boleto, do Stronilead).
 export function textoDaPrevia(previa) {
+  if (previa?.tipo === 'boleto') {
+    const ate = diaTexto(previa.ultimoDia);
+    if (!ate) return null;
+    if (previa.noTeste) return `O teste termina em ${ate} e nada é cobrado. Depois disso o Stronizap pausa, e dá para desfazer até lá.`;
+    const sai = diaTexto(previa.saiDe);
+    return sai
+      ? `O Stronizap continua funcionando até ${ate} e sai da mensalidade do Stronilead a partir do boleto de ${sai}. Dá para desfazer até lá.`
+      : `O Stronizap para hoje, ${ate}, e sai da mensalidade do Stronilead.`;
+  }
   if (previa?.tipo === 'desfazer_ativacao') {
     return 'A primeira mensalidade ainda não foi paga. A assinatura é desfeita na hora, nada é cobrado, e o Stronizap volta ao que era antes.';
   }

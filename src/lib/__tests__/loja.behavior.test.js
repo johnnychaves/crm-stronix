@@ -88,7 +88,8 @@ describe('a página do Stronizap', () => {
     await clicar(botao('Testar 7 dias grátis'));
     const janela = document.querySelector('[role="dialog"]');
     expect(janela.textContent).toContain('o plano Essencial custa R$ 197 por mês');
-    expect(janela.textContent).toContain('Nada é cobrado');
+    expect(janela.textContent).toContain('nada é cobrado');
+    expect(janela.textContent).toContain('no mesmo boleto');
     await clicar(botao('Ativar o teste'));
     expect(pedidos.map((p) => p.acao)).toContain('loja-testar');
     expect(document.querySelector('[role="dialog"]').textContent).toContain('Pronto. O Stronizap da sua academia está criado.');
@@ -171,8 +172,57 @@ describe('cancelar pela Loja', () => {
     await montar();
     expect(texto()).toContain('Cancelado · acesso até 15/01');
     await clicar(botao('Desfazer o cancelamento'));
-    expect(toast.success).toHaveBeenCalledWith('Pronto. A assinatura do Stronizap continua.');
+    expect(toast.success).toHaveBeenCalledWith('Pronto. O Stronizap continua.');
     expect(texto()).toContain('Ativo');
     expect(texto()).not.toContain('Cancelado');
   });
 });
+
+describe('Stronizap no boleto do Stronilead', () => {
+  const TESTE = { situacao: 'teste', ponteLigada: true, assinante: false, testeAte: '2026-12-18T16:00:00.000Z', cobranca: 'stronilead' };
+  const situacao = (conta, extra = {}) => [200, { aberta: true, podeAtivar: true, podeCancelar: true, conectado: true, oferta: OFERTA, conta, ...extra }];
+
+  it('a página diz que entra sozinho no boleto, e o gestor cancela ainda no teste sem cobrar nada', async () => {
+    respostas = {
+      'loja-situacao': situacao(TESTE),
+      'loja-cancelamento': [200, { assinante: false, cobranca: 'stronilead', previa: { tipo: 'boleto', ultimoDia: '2026-12-18', noTeste: true, saiDe: null } }],
+      'loja-cancelar': [200, { resultado: { tipo: 'boleto', ultimoDia: '2026-12-18', noTeste: true, saiDe: null }, conta: { ...TESTE, acessoAte: '2026-12-18' } }],
+    };
+    await montar('stronizap');
+    expect(texto()).toContain('entra sozinho na mensalidade do Stronilead');
+    expect(texto()).toContain('no mesmo boleto do Stronilead');
+    await clicar(botao('Cancelar o Stronizap'));
+    expect(texto()).toContain('O teste termina em 18/12 e nada é cobrado.');
+    expect(texto()).not.toContain('No teste não há assinatura');
+    await clicar(document.querySelector('[role="dialog"] [role="radio"][value="uso_baixo"]'));
+    await clicar([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.includes('Cancelar o Stronizap')));
+    expect(toast.success).toHaveBeenCalledWith('Teste cancelado. Nada será cobrado, e o Stronizap funciona até 18/12.');
+    expect(texto()).toContain('O teste foi cancelado. O Stronizap funciona até 18/12 e nada é cobrado.');
+    expect(botao('Desfazer o cancelamento')).toBeTruthy();
+  });
+
+  it('depois do teste: a prévia diz de qual boleto ele sai', async () => {
+    respostas = {
+      'loja-situacao': situacao({ ...TESTE, situacao: 'ativa', testeAte: null }),
+      'loja-cancelamento': [200, { assinante: false, cobranca: 'stronilead', previa: { tipo: 'boleto', ultimoDia: '2027-01-09', noTeste: false, saiDe: '2027-01-10' } }],
+    };
+    await montar('stronizap');
+    expect(texto()).toContain('Cobrado na mensalidade do Stronilead, no mesmo boleto.');
+    await clicar(botao('Cancelar o Stronizap'));
+    expect(texto()).toContain('até 09/01 e sai da mensalidade do Stronilead a partir do boleto de 10/01');
+  });
+
+  it('pausado pelo boleto atrasado do Stronilead, e o cancelado que terminou pode voltar', async () => {
+    const pausada = { ...TESTE, situacao: 'bloqueada', testeAte: null };
+    respostas = { 'loja-situacao': situacao({ ...pausada, bloqueio: 'PAYMENT_OVERDUE' }) };
+    await montar('stronizap');
+    expect(texto()).toContain('A mensalidade do Stronilead está em aberto.');
+    expect(botao('Desfazer o cancelamento')).toBeUndefined();
+    await act(async () => { root.unmount(); });
+    respostas = { 'loja-situacao': situacao({ ...pausada, bloqueio: 'SUBSCRIPTION_ENDED' }) };
+    await montar('stronizap');
+    expect(texto()).toContain('desfaça o cancelamento aqui');
+    expect(botao('Desfazer o cancelamento')).toBeTruthy();
+  });
+});
+

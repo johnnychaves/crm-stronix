@@ -6,17 +6,24 @@ import { cn } from '@/lib/utils';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { chamarLoja } from '../../hooks/useLoja.js';
 import {
-  DETALHES_MAX, MOTIVOS_DO_CANCELAMENTO, canceladoAte, diaTexto, podeCancelarNaLoja, textoDaPrevia,
+  DETALHES_MAX, MOTIVOS_DO_CANCELAMENTO, diaTexto, noBoleto, podeCancelarNaLoja, podeDesfazerNaLoja, textoDaPrevia,
 } from '../../lib/loja.js';
 
 // Cancelar e desfazer o cancelamento do Stronizap pela Loja (Johnny,
 // 11/12/2026: "Cancelar direto pela Loja"). Só o gestor vê. As regras são as
 // do Plano e pagamento do Stronizap: o servidor de lá decide até quando vai o
-// acesso, e a janela mostra isso antes de confirmar.
+// acesso, e a janela mostra isso antes de confirmar. A conta da Loja é paga no
+// boleto do Stronilead: aí quem decide o último dia é o Stronilead, e o
+// cancelamento tira o Stronizap da mensalidade.
 
 const BOTAO = 'inline-flex items-center gap-2 rounded-xl font-semibold transition focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-not-allowed aria-disabled:opacity-60';
 
 function resultadoTexto(resultado) {
+  if (resultado?.tipo === 'boleto') {
+    const ate = diaTexto(resultado.ultimoDia);
+    if (resultado.noTeste) return ate ? `Teste cancelado. Nada será cobrado, e o Stronizap funciona até ${ate}.` : 'Teste cancelado. Nada será cobrado.';
+    return ate ? `Stronizap cancelado. Ele funciona até ${ate} e sai da mensalidade do Stronilead.` : 'Stronizap cancelado.';
+  }
   if (resultado?.tipo === 'desfazer_ativacao') return 'Assinatura desfeita. Nada foi cobrado.';
   if (resultado?.tipo === 'atrasada') return 'Assinatura cancelada. O acesso ao Stronizap acabou.';
   const ate = diaTexto(resultado?.ultimoDia);
@@ -38,7 +45,7 @@ export function GerenciarAssinatura({ loja, estado, clara = false }) {
     try {
       const { conta } = await chamarLoja('loja-desfazer-cancelamento');
       loja.comConta(conta);
-      toast.success('Pronto. A assinatura do Stronizap continua.');
+      toast.success('Pronto. O Stronizap continua.');
     } catch (e) {
       toast.error(e.message);
       loja.recarregar();
@@ -47,7 +54,7 @@ export function GerenciarAssinatura({ loja, estado, clara = false }) {
     }
   };
 
-  if (canceladoAte(estado, loja.dados) && loja.dados?.podeCancelar) {
+  if (podeDesfazerNaLoja(estado, loja.dados)) {
     return (
       <button type="button" className={cn(link, 'inline-flex items-center gap-1.5')} aria-disabled={desfazendo || undefined} onClick={desfazer}>
         {desfazendo ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
@@ -58,11 +65,13 @@ export function GerenciarAssinatura({ loja, estado, clara = false }) {
   if (!podeCancelarNaLoja(estado, loja.dados)) return null;
   return (
     <>
-      <button type="button" className={link} onClick={() => setAberto(true)}>Cancelar a assinatura</button>
+      <button type="button" className={link} onClick={() => setAberto(true)}>{rotuloDoCancelar(loja.dados)}</button>
       {aberto && <CancelarDialog loja={loja} onOpenChange={setAberto} />}
     </>
   );
 }
+
+const rotuloDoCancelar = (dados) => (noBoleto(dados) ? 'Cancelar o Stronizap' : 'Cancelar a assinatura');
 
 function CancelarDialog({ loja, onOpenChange }) {
   const toast = useToast();
@@ -81,7 +90,7 @@ function CancelarDialog({ loja, onOpenChange }) {
   }, []);
 
   const textoPrevia = textoDaPrevia(previa.dados?.previa);
-  const semAssinatura = previa.dados && !previa.dados.assinante;
+  const semAssinatura = previa.dados && !previa.dados.assinante && !previa.dados.previa;
   const pronto = Boolean(textoPrevia) && Boolean(motivo);
 
   const fechar = (abrir) => {
@@ -156,7 +165,7 @@ function CancelarDialog({ loja, onOpenChange }) {
                 onClick={confirmar}
               >
                 {enviando && <Loader2 className="size-4 animate-spin" />}
-                {enviando ? 'Cancelando…' : 'Cancelar a assinatura'}
+                {enviando ? 'Cancelando…' : rotuloDoCancelar(loja.dados)}
               </button>
             )}
             <button

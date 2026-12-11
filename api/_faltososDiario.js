@@ -18,6 +18,8 @@ import { riscoDe } from '../src/lib/faltosos/risco.js';
 import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { comTrancamento, trancamentosDaAcademia } from './_trancamentoDiario.js';
+import { stronizapDoDia } from './_loja.js';
+import { stronizapNoBoleto } from '../src/lib/stronizapNoBoleto.js';
 
 // Os mesmos valores de src/lib/firebase.js (CONFIG_PATH, CONFIG_FALTOSOS_ID e
 // PROFESSORS_PATH), que a api não importa por trazer o SDK do navegador. O
@@ -184,6 +186,21 @@ export async function handleFaltososDiario(req, res) {
     }
   }
 
+  // O Stronizap da Loja no boleto do Stronilead: a linha entra na mensalidade
+  // quando o teste acaba e sai com o cancelamento, e a situação da mensalidade
+  // vai de novo ao Stronizap (api/_loja.js).
+  let stronizapFalhou = 0;
+  for (const t of todas.filter((x) => stronizapNoBoleto(x.dados))) {
+    try {
+      const r = await stronizapDoDia(t.id, t.dados, agora);
+      if (r.sincronizou) console.info('stronizap-diario', t.id, r);
+    } catch (err) {
+      stronizapFalhou += 1;
+      await captureError(scrubbedError('stronizap-diario', err), req);
+      console.error('stronizap-diario falhou', t.id, err?.code ?? err?.name);
+    }
+  }
+
   const tenants = todas.filter((t) => comCatraca(t.dados));
   let falharam = 0;
   const puladas = [];
@@ -205,5 +222,5 @@ export async function handleFaltososDiario(req, res) {
       console.error('faltosos-diario falhou', t.id, err?.code ?? err?.name);
     }
   }
-  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas, ...(trancamentoFalhou ? { trancamentoFalhou } : {}) });
+  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas, ...(trancamentoFalhou ? { trancamentoFalhou } : {}), ...(stronizapFalhou ? { stronizapFalhou } : {}) });
 }

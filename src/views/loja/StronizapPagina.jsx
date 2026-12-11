@@ -1,12 +1,12 @@
 import {
   ArrowLeft, ArrowRight, AudioLines, BellRing, CalendarCheck, CalendarClock, Check, ChevronDown, Clock, FileSearch,
-  Camera, KeyRound, Link2, MessageSquareQuote, MessagesSquare, NotebookPen, QrCode, Repeat, ShieldCheck,
+  KeyRound, Paperclip, Link2, MessageSquareQuote, MessagesSquare, NotebookPen, QrCode, Repeat, ShieldCheck,
   Smartphone, Sparkles, Tags, Target, Timer, UserPlus, Users, Wand2, X,
 } from 'lucide-react';
 import { StronizapMark } from '@/components/brand/StronizapMark.jsx';
 import { SurgeMark } from '@/components/brand/SurgeMark.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
-import { ONDE_CANCELAR, diasDeTesteDe, precoTexto, usuariosTexto } from '../../lib/loja.js';
+import { diasDeTesteDe, precoTexto, usuariosTexto } from '../../lib/loja.js';
 import { StronizapAcao } from './StronizapAcao.jsx';
 
 // A página de venda do Stronizap dentro da Loja (mockup aprovado pelo Johnny em
@@ -64,7 +64,9 @@ function PrecoDoPlano({ loja, claro = false }) {
   return (
     <p className={claro ? 'text-[14px] text-white/80' : 'text-[14px] text-muted-foreground'}>
       {loja.dados?.conta?.assinante ? 'Seu plano: ' : 'Depois do teste, '}<strong className={claro ? 'text-white' : 'text-foreground'}>{preco} por mês</strong> no plano {plano.nome}
-      {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}.
+      {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}
+      {/* A conta antiga, cobrada pelo próprio Stronizap, não vai no boleto. */}
+      {loja.dados?.conta?.cobranca === 'stronizap' ? '' : ', no mesmo boleto do Stronilead'}.
     </p>
   );
 }
@@ -188,7 +190,7 @@ export function StronizapPagina({ loja, vitrineHref }) {
         titulo="Pendentes, em atendimento e finalizadas. Nada fica para trás."
         texto="A conversa nova cai em Pendentes até alguém assumir. Cada atendente vê a sua carteira, o gestor vê tudo, e as etiquetas mostram o assunto de cada conversa."
         itens={[
-          'Vários números de WhatsApp e o Direct do Instagram na mesma tela',
+          'Cada atendente entra com o próprio login, no mesmo número',
           'Transferência com nota para o colega, sem repetir a história ao aluno',
           'Nota interna que o aluno não vê',
         ]}
@@ -241,7 +243,7 @@ export function StronizapPagina({ loja, vitrineHref }) {
           <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">Ferramentas pensadas para a rotina de quem atende aluno o dia inteiro.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Recurso icon={<Camera className="size-5" />} titulo="Direct do Instagram">Responda o Direct na mesma tela do WhatsApp.</Recurso>
+          <Recurso icon={<Paperclip className="size-5" />} titulo="Fotos, áudios e arquivos">Receba e envie foto, áudio e PDF como no celular.</Recurso>
           <Recurso icon={<MessageSquareQuote className="size-5" />} titulo="Respostas rápidas">Valores, horários e endereço com uma barra e duas letras.</Recurso>
           <Recurso icon={<CalendarClock className="size-5" />} titulo="Mensagem agendada">Escreva agora e deixe para enviar amanhã às 8h.</Recurso>
           <Recurso icon={<Wand2 className="size-5" />} titulo="Reescrever com IA">Deixa a mensagem mais simpática, curta ou formal em um clique.</Recurso>
@@ -272,7 +274,7 @@ export function StronizapPagina({ loja, vitrineHref }) {
             </div>
           ))}
         </div>
-        <p className="flex items-center gap-2 text-[13.5px] text-muted-foreground"><Clock className="size-4" /> São {dias} dias grátis. No fim, você escolhe um plano dentro do Stronizap ou ele pausa, e nada é cobrado.</p>
+        <p className="flex items-center gap-2 text-[13.5px] text-muted-foreground"><Clock className="size-4" /> São {dias} dias grátis. No fim, o Stronizap entra sozinho na mensalidade do Stronilead, no mesmo boleto. Se não quiser continuar, cancele aqui na Loja antes do fim do teste e nada é cobrado.</p>
       </section>
 
       {/* Perguntas */}
@@ -285,7 +287,8 @@ export function StronizapPagina({ loja, vitrineHref }) {
             ['Quantas pessoas podem atender?', 'Depende do plano. No teste valem os limites do plano mostrado aqui.'],
             ['Cada pessoa da equipe precisa de senha nova?', 'Não. Quem é da equipe no Stronilead entra pelo botão "Abrir o Stronizap", aqui na Loja.'],
             ['E as conversas antigas?', 'Entram as conversas a partir da conexão. O que já estava no celular continua lá.'],
-            ['Como cancelo?', `Sem assinar, não há o que cancelar: no fim do teste o Stronizap pausa e nada é cobrado. Depois de assinar, o gestor cancela ${ONDE_CANCELAR}. O acesso continua até o fim do mês pago, e dá para desfazer até lá.`],
+            ['Como é a cobrança?', 'Junto com a mensalidade do Stronilead, no mesmo boleto, a partir do primeiro boleto depois do teste. Se o boleto do Stronilead atrasar, o Stronizap pausa junto e volta sozinho quando for pago.'],
+            ['Como cancelo?', 'O gestor cancela aqui na Loja, na página do Stronizap. No teste, nada é cobrado. Depois do teste, o Stronizap funciona até a véspera da próxima mensalidade do Stronilead, que já vem sem ele. Dá para desfazer até lá.'],
             ['Se eu desligar, perco alguma coisa?', 'Não. O histórico fica guardado, e os agendamentos feitos pelo Stronizap continuam no Stronilead.'],
           ].map(([p, r], i) => (
             <details key={p} open={i === 0} className="group px-6 py-4">

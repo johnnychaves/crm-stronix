@@ -8,6 +8,8 @@
 
 import { adminDb, admin } from './_firebaseAdmin.js';
 import { getSeatUsage, loadPlans } from './_plans.js';
+import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
+import { comStronizap, linhaDoStronizap, stronizapNoBoleto } from '../src/lib/stronizapNoBoleto.js';
 
 const BASE_URL = (process.env.ASAAS_BASE_URL || 'https://api-sandbox.asaas.com/v3').replace(/\/+$/, '');
 const API_KEY = process.env.ASAAS_API_KEY || '';
@@ -132,35 +134,44 @@ export async function syncSubscriptionValue(tenantId, { actorUid } = {}) {
     if (!snap.exists) return null;
     const tenant = snap.data() || {};
     if (!tenant.asaasSubscriptionId) return null;
-    // Preço negociado (> 0) é valor FINAL fechado à mão — não mexe na assinatura.
+    const hoje = hojeEmBrasilia();
+    const noBoleto = stronizapNoBoleto(tenant);
+    const linha = linhaDoStronizap(tenant, hoje);
+    // Preço negociado (> 0) é valor FINAL fechado à mão — não mexe na assinatura,
+    // a não ser pela linha do Stronizap da Loja, que soma por cima dele.
     // monthlyPrice 0/ausente = sem negociação → segue o valor do catálogo.
-    if (Number(tenant.monthlyPrice) > 0) return null;
+    const negociado = Number(tenant.monthlyPrice) > 0;
+    if (negociado && (!noBoleto || tenant.billingCycle === 'annual')) return null;
 
     const [seats, plansMap] = await Promise.all([getSeatUsage(tenantId), loadPlans()]);
     const planDoc = plansMap.get(tenant.plan);
-    if (!planDoc) return null;
+    if (!planDoc && !negociado) return null;
 
-    const extraMonthly = (seats.extraConsultants || 0) * (Number(planDoc.extraUserPrice) || 0);
+    const extraMonthly = (seats.extraConsultants || 0) * (Number(planDoc?.extraUserPrice) || 0);
     let value;
-    if (tenant.billingCycle === 'annual') {
+    if (negociado) {
+      value = comStronizap(Number(tenant.monthlyPrice), tenant, hoje);
+    } else if (tenant.billingCycle === 'annual') {
       const base = Number(planDoc.priceAnnual);
       if (!Number.isFinite(base) || base <= 0) return null;
       value = base + extraMonthly * 12;
     } else {
       const base = Number(planDoc.priceMonthly);
       if (!Number.isFinite(base) || base <= 0) return null;
-      value = base + extraMonthly;
+      value = comStronizap(base + extraMonthly, tenant, hoje);
     }
 
     await updateSubscription(tenant.asaasSubscriptionId, { value });
+    // A linha que a assinatura já leva: a conta diária só mexe quando ela muda.
+    if (noBoleto) await snap.ref.update({ 'stronizap.linhaCobrada': linha });
     try {
       await adminDb.collection('superadmin_audit').add({
         action: 'asaas.subscription.sync', tenantId, actorUid: actorUid || null,
-        details: { value, extraConsultants: seats.extraConsultants || 0, cycle: tenant.billingCycle || 'monthly' },
+        details: { value, extraConsultants: seats.extraConsultants || 0, cycle: tenant.billingCycle || 'monthly', ...(noBoleto ? { stronizapCentavos: linha } : {}) },
         at: admin.firestore.FieldValue.serverTimestamp(),
       });
     } catch (e) { console.error('sync audit', e?.message || e); }
-    return { value, extraConsultants: seats.extraConsultants || 0 };
+    return { value, extraConsultants: seats.extraConsultants || 0, stronizapCentavos: linha };
   } catch (e) {
     console.error('syncSubscriptionValue', tenantId, e?.message || e);
     return { error: e?.message || 'sync falhou' };

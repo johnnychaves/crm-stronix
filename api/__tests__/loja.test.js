@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // A Loja do Stronilead inteira, com o Firestore trocado pelo banco em memória
 // da catraca (ver _catracaBanco.js) e o Stronizap trocado por um fetch falso.
 const ctx = vi.hoisted(() => ({
-  banco: null, auth: null, quem: null, email: 'Gestor@Academia.com', limite: { ok: true }, preenchidos: 0,
+  banco: null, auth: null, quem: null, email: 'Gestor@Academia.com', limite: { ok: true }, preenchidos: 0, sincronizadas: [],
 }));
 
 vi.mock('../_firebaseAdmin.js', async () => {
@@ -19,11 +19,16 @@ vi.mock('../_firebaseAdmin.js', async () => {
 vi.mock('../_sentry.js', () => ({ captureError: async () => {} }));
 vi.mock('../_perfis.js', () => ({ podeNoServidor: async () => ctx.quem }));
 vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => (ctx.limite.ok ? { ok: true } : { ok: false }) }));
+vi.mock('../_asaas.js', () => ({
+  syncSubscriptionValue: async (tenantId) => { ctx.sincronizadas.push(tenantId); return { value: 1 }; },
+}));
 vi.mock('../_zapMatchKeyFill.js', () => ({
   fillZapMatchKeys: async () => { ctx.preenchidos += 1; return { read: 0, updated: 0 }; },
 }));
 
-const { handleLoja, LOJA_MENSAGENS, contaParaATela } = await import('../_loja.js');
+const {
+  handleLoja, LOJA_MENSAGENS, contaParaATela, cobrancaParaAPonte, stronizapDoDia, avisarCobrancaAoStronizap,
+} = await import('../_loja.js');
 const { verifyZapKey } = await import('../_zapAuth.js');
 
 const ACAD = 'academia-teste';
@@ -77,6 +82,7 @@ beforeEach(() => {
   ctx.email = 'Gestor@Academia.com';
   ctx.limite = { ok: true };
   ctx.preenchidos = 0;
+  ctx.sincronizadas = [];
   ctx.banco.semear(`tenants/${ACAD}`, { status: 'active', modules: [], displayName: 'Academia Teste' });
 });
 afterEach(() => {
@@ -140,7 +146,7 @@ describe('loja-situacao', () => {
       conectado: false,
       aberta: true,
       oferta: { plano: { nome: 'Essencial', precoMensalCentavos: 19700, usuarios: 3 }, diasDeTeste: 7 },
-      conta: { situacao: 'teste', testeAte: TESTE.testeAte, bloqueio: null, acessoAte: null, nomeDaConta: 'Academia Teste', ponteLigada: true, assinante: false },
+      conta: { situacao: 'teste', testeAte: TESTE.testeAte, bloqueio: null, acessoAte: null, nomeDaConta: 'Academia Teste', ponteLigada: true, assinante: false, cobranca: null },
     });
     expect(pedidos.map((p) => p.acao).sort()).toEqual(['oferta', 'situacao']);
     expect(pedidos.every((p) => p.headers['x-ponte-segredo'] === 'segredo-de-teste-com-mais-de-32-caracteres')).toBe(true);
@@ -175,10 +181,10 @@ describe('loja-testar', () => {
 
   it('cria a conta: entrega a chave ao Stronizap, guarda só o resumo e nunca a devolve', async () => {
     ligarPonte();
-    const pedidos = stronizap({ situacao: [200, NENHUMA], criar: [201, TESTE] });
+    const pedidos = stronizap({ situacao: [200, NENHUMA], oferta: [200, OFERTA], criar: [201, { ...TESTE, cobranca: 'stronilead' }] });
     const r = await chamar('loja-testar');
     expect(r.status).toBe(201);
-    expect(r.corpo).toEqual({ conta: contaParaATela(TESTE) });
+    expect(r.corpo).toEqual({ conta: contaParaATela({ ...TESTE, cobranca: 'stronilead' }) });
     const criar = pedidos.find((p) => p.acao === 'criar').corpo;
     expect(criar).toMatchObject({
       tenantId: ACAD,
@@ -194,6 +200,9 @@ describe('loja-testar', () => {
     expect(zap.origem).toBe('loja');
     expect(JSON.stringify(zap)).not.toContain(criar.crm.apiKey);
     expect(ctx.preenchidos).toBe(1);
+    // Vai no boleto do Stronilead a partir do dia seguinte ao fim do teste.
+    const bloco = ctx.banco.ler(`tenants/${ACAD}`).stronizap;
+    expect(bloco).toMatchObject({ cobranca: 'boleto', valorCentavos: 19700, testeAte: '2026-12-18', canceladoAte: null, linhaCobrada: 0 });
   });
 
   it('a academia que já tem conta não ganha chave nova (a de antes continua valendo)', async () => {
@@ -212,6 +221,7 @@ describe('loja-testar', () => {
     ligarPonte();
     stronizap({
       situacao: [200, NENHUMA],
+      oferta: [200, OFERTA],
       criar: [409, { error: 'Este e-mail já é usado por outra conta do Stronizap.', code: 'email_em_uso' }],
     });
     const r = await chamar('loja-testar');
@@ -222,10 +232,21 @@ describe('loja-testar', () => {
 
   it('sem resposta do Stronizap na criação: guarda a chave (ele pode ter gravado) e responde 502', async () => {
     ligarPonte();
-    stronizap({ situacao: [200, NENHUMA], criar: new Error('tempo esgotado') });
+    stronizap({ situacao: [200, NENHUMA], oferta: [200, OFERTA], criar: new Error('tempo esgotado') });
     const r = await chamar('loja-testar');
     expect(r.status).toBe(502);
     expect(zapGravado().keyHash).toBeTruthy();
+    // Sem saber se a conta nasceu, o boleto não ganha nada.
+    expect(ctx.banco.ler(`tenants/${ACAD}`).stronizap).toBeUndefined();
+  });
+
+  it('sem o plano do Stronizap não cria (o preço do boleto vem dele)', async () => {
+    ligarPonte();
+    const pedidos = stronizap({ situacao: [200, NENHUMA], oferta: [503, {}] });
+    const r = await chamar('loja-testar');
+    expect(r.status).toBe(502);
+    expect(pedidos.map((p) => p.acao)).not.toContain('criar');
+    expect(zapGravado()).toBeNull();
   });
 
   it('academia do Stronilead pausada não ativa o teste', async () => {
@@ -378,5 +399,134 @@ describe('cancelar pela Loja', () => {
     const r = await chamar('loja-desfazer-cancelamento');
     expect(r.status).toBe(200);
     expect(r.corpo.conta).toEqual(contaParaATela(ATIVA));
+  });
+});
+
+describe('Stronizap no boleto do Stronilead', () => {
+  const NO_BOLETO = { cobranca: 'boleto', valorCentavos: 19700, testeAte: '2026-12-18', canceladoAte: null, linhaCobrada: 0 };
+  const ATIVA = { situacao: 'ativa', testeAte: null, bloqueio: null, acessoAte: null, nomeDaConta: 'Academia Teste', ponteLigada: true, assinante: false, cobranca: 'stronilead' };
+  const semear = (extra = {}) => ctx.banco.semear(`tenants/${ACAD}`, {
+    status: 'active', modules: [], displayName: 'Academia Teste', asaasSubscriptionId: 'sub_1',
+    nextBillingAt: new Date('2027-01-10T15:00:00Z'), stronizap: NO_BOLETO, ...extra,
+  });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('prévia: depois do teste, o último dia é a véspera da próxima mensalidade, sem chamar o Stronizap', async () => {
+    ligarPonte();
+    semear();
+    const pedidos = stronizap({});
+    const r = await chamar('loja-cancelamento');
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual({
+      assinante: false, cobranca: 'stronilead',
+      previa: { tipo: 'boleto', ultimoDia: '2027-01-09', noTeste: false, saiDe: '2027-01-10' },
+    });
+    expect(pedidos).toHaveLength(0);
+  });
+
+  it('prévia no teste: termina no último dia do teste e nada é cobrado', async () => {
+    ligarPonte();
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'));
+    semear();
+    const r = await chamar('loja-cancelamento');
+    expect(r.corpo.previa).toEqual({ tipo: 'boleto', ultimoDia: '2026-12-18', noTeste: true, saiDe: null });
+  });
+
+  it('cancelar: manda o último dia, grava o cancelamento e tira a linha da mensalidade', async () => {
+    ligarPonte();
+    semear({ stronizap: { ...NO_BOLETO, linhaCobrada: 19700 } });
+    const pedidos = stronizap({
+      cancelar: [200, { resultado: { tipo: 'boleto_stronilead', ultimoDia: '2027-01-09' }, ...ATIVA, acessoAte: '2027-01-09' }],
+    });
+    const r = await chamar('loja-cancelar', { motivo: 'preco' });
+    expect(r.status).toBe(200);
+    expect(pedidos[0].corpo).toEqual({ tenantId: ACAD, motivo: 'preco', ate: '2027-01-09', pessoa: { email: 'gestor@academia.com' } });
+    expect(r.corpo.resultado).toEqual({ tipo: 'boleto', ultimoDia: '2027-01-09', noTeste: false, saiDe: '2027-01-10' });
+    expect(r.corpo.conta.acessoAte).toBe('2027-01-09');
+    const bloco = ctx.banco.ler(`tenants/${ACAD}`).stronizap;
+    expect(bloco.canceladoAte).toBe('2027-01-09');
+    expect(bloco.motivo).toBe('preco');
+    expect(ctx.sincronizadas).toEqual([ACAD]);
+  });
+
+  it('cancelar de novo: recusado sem chamar o Stronizap', async () => {
+    ligarPonte();
+    semear({ stronizap: { ...NO_BOLETO, canceladoAte: '2027-01-09' } });
+    const pedidos = stronizap({});
+    expect((await chamar('loja-cancelar', { motivo: 'preco' })).corpo.error).toBe('ja_cancelada');
+    expect((await chamar('loja-cancelamento')).corpo.error).toBe('ja_cancelada');
+    expect(pedidos).toHaveLength(0);
+  });
+
+  it('a recusa do Stronizap não cancela nada aqui', async () => {
+    ligarPonte();
+    semear();
+    stronizap({ cancelar: [409, { error: 'O cancelamento já está agendado.', code: 'ja_cancelada' }] });
+    expect((await chamar('loja-cancelar', { motivo: 'preco' })).status).toBe(409);
+    expect(ctx.banco.ler(`tenants/${ACAD}`).stronizap.canceladoAte).toBeNull();
+    expect(ctx.sincronizadas).toEqual([]);
+  });
+
+  it('desfazer: a linha volta para a mensalidade', async () => {
+    ligarPonte();
+    semear({ stronizap: { ...NO_BOLETO, canceladoAte: '2027-01-09', motivo: 'preco' } });
+    stronizap({ 'desfazer-cancelamento': [200, { proximaFatura: null, ...ATIVA }] });
+    const r = await chamar('loja-desfazer-cancelamento');
+    expect(r.status).toBe(200);
+    const bloco = ctx.banco.ler(`tenants/${ACAD}`).stronizap;
+    expect(bloco.canceladoAte).toBeNull();
+    expect(bloco.motivo).toBeUndefined();
+    expect(ctx.sincronizadas).toEqual([ACAD]);
+  });
+
+  it('a situação refaz o bloco do boleto que ficou faltando (criação sem resposta)', async () => {
+    ligarPonte();
+    stronizap({ oferta: [200, OFERTA], situacao: [200, { ...TESTE, cobranca: 'stronilead' }] });
+    const r = await chamar('loja-situacao');
+    expect(r.corpo.conta.cobranca).toBe('stronilead');
+    expect(ctx.banco.ler(`tenants/${ACAD}`).stronizap).toMatchObject({ cobranca: 'boleto', valorCentavos: 19700, testeAte: '2026-12-18' });
+  });
+
+  it('a mensalidade atrasada vai ao Stronizap com o dia do atraso', () => {
+    expect(cobrancaParaAPonte({ paymentStatus: 'paid' })).toEqual({ situacao: 'em_dia' });
+    expect(cobrancaParaAPonte({ paymentStatus: 'pending' })).toEqual({ situacao: 'em_dia' });
+    expect(cobrancaParaAPonte({ paymentStatus: 'overdue', paymentOverdueSince: new Date('2027-01-11T02:00:00Z') }))
+      .toEqual({ situacao: 'atrasada', atrasadaDesde: '2027-01-10' });
+  });
+
+  it('aviso só para a conta no boleto e com a ponte', async () => {
+    const pedidos = stronizap({ cobranca: [200, ATIVA] });
+    expect(await avisarCobrancaAoStronizap(ACAD, { stronizap: NO_BOLETO, paymentStatus: 'overdue' })).toBeNull();
+    ligarPonte();
+    expect(await avisarCobrancaAoStronizap(ACAD, { paymentStatus: 'overdue' })).toBeNull();
+    await avisarCobrancaAoStronizap(ACAD, { stronizap: NO_BOLETO, paymentStatus: 'paid' });
+    expect(pedidos).toEqual([expect.objectContaining({ acao: 'cobranca', corpo: { tenantId: ACAD, situacao: 'em_dia' } })]);
+  });
+
+  it('a tarefa da manhã põe a linha quando o teste acaba, e só uma vez', async () => {
+    ligarPonte();
+    const pedidos = stronizap({ cobranca: [200, ATIVA] });
+    const tenant = { asaasSubscriptionId: 'sub_1', paymentStatus: 'paid', stronizap: NO_BOLETO };
+    // No último dia do teste, nada muda no boleto.
+    expect(await stronizapDoDia(ACAD, tenant, new Date('2026-12-18T20:00:00Z'))).toEqual({ sincronizou: false, avisou: true });
+    expect(ctx.sincronizadas).toEqual([]);
+    // No dia seguinte, a linha entra.
+    expect((await stronizapDoDia(ACAD, tenant, new Date('2026-12-19T12:00:00Z'))).sincronizou).toBe(true);
+    // Já cobrada, não mexe de novo.
+    await stronizapDoDia(ACAD, { ...tenant, stronizap: { ...NO_BOLETO, linhaCobrada: 19700 } }, new Date('2026-12-20T12:00:00Z'));
+    expect(ctx.sincronizadas).toEqual([ACAD]);
+    expect(pedidos).toHaveLength(3);
+  });
+
+  it('a tarefa da manhã tira a linha com o cancelamento e reclama quando o Stronizap recusa', async () => {
+    ligarPonte();
+    stronizap({ cobranca: [500, { error: 'x' }] });
+    const tenant = { asaasSubscriptionId: 'sub_1', stronizap: { ...NO_BOLETO, linhaCobrada: 19700, canceladoAte: '2027-01-09' } };
+    await expect(stronizapDoDia(ACAD, tenant, new Date('2026-12-28T12:00:00Z'))).rejects.toThrow('cobranca 500');
+    expect(ctx.sincronizadas).toEqual([ACAD]);
   });
 });

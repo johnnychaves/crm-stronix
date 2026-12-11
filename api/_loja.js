@@ -19,6 +19,13 @@
 //
 // A Loja é só do Stronilead (Johnny, 11/12/2026): a academia da STRONIX
 // Gestão é recusada em todas as ações.
+//
+// A conta criada pela Loja é paga no mesmo boleto do Stronilead (Johnny,
+// 11/12/2026, "Entra sozinho"): o Testar grava `stronizap` no tenant
+// (src/lib/stronizapNoBoleto.js), a mensalidade ganha a linha depois do teste
+// (syncSubscriptionValue), o cancelamento tira a linha, e a situação da
+// mensalidade vai ao Stronizap pela ação `cobranca` (webhook do Asaas e a
+// tarefa da manhã), para ele pausar junto quando o boleto atrasar.
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { podeNoServidor } from './_perfis.js';
 import { checkRateLimit } from './_rateLimit.js';
@@ -31,6 +38,10 @@ import { ACTIONS, isGestor, soDaAula } from '../src/lib/acesso.js';
 import { ehGestao } from '../src/lib/produto.js';
 import { STRONILEAD_URL } from '../src/lib/zapIntegration.js';
 import { DETALHES_MAX, MOTIVO_IDS } from '../src/lib/loja.js';
+import { syncSubscriptionValue } from './_asaas.js';
+import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
+import { getSafeDateOrNull } from '../src/lib/dates.js';
+import { COBRANCA_NO_BOLETO, linhaDoStronizap, stronizapNoBoleto, ultimoDiaNoBoleto } from '../src/lib/stronizapNoBoleto.js';
 
 const HORA = 60 * 60 * 1000;
 export const LOJA_LIMITE = Object.freeze({ limit: 240, windowMs: HORA });
@@ -52,6 +63,7 @@ export const LOJA_MENSAGENS = Object.freeze({
   semVaga: 'Todos os acessos do plano do Stronizap já estão em uso. Peça ao gestor para liberar um.',
   soGestorCancela: 'Só o gestor da academia cancela a assinatura.',
   semMotivo: 'Escolha o motivo do cancelamento.',
+  jaCancelado: 'O Stronizap já está cancelado. Para voltar, desfaça o cancelamento.',
 });
 
 const PAPEL_DE_ENTRADA = Object.freeze({ gestor: 'gestor', consultor: 'consultor' });
@@ -141,6 +153,8 @@ export function contaParaATela(dados) {
     nomeDaConta: typeof dados?.nomeDaConta === 'string' ? dados.nomeDaConta : null,
     ponteLigada: dados?.ponteLigada === true,
     assinante: dados?.assinante === true,
+    // Quem cobra: 'stronilead' é a conta da Loja, no boleto do Stronilead.
+    cobranca: dados?.cobranca === 'stronilead' || dados?.cobranca === 'stronizap' ? dados.cobranca : null,
   };
 }
 
@@ -177,12 +191,10 @@ async function handleSituacao(req, res) {
       chamarStronizap('situacao', { tenantId }),
     ]);
     if (!situacao.ok) return responder(res, recusaDoStronizap(situacao));
-    return res.status(200).json({
-      ...base,
-      aberta: true,
-      oferta: oferta.ok ? ofertaParaATela(oferta.dados) : null,
-      conta: contaParaATela(situacao.dados),
-    });
+    const conta = contaParaATela(situacao.dados);
+    const ofertaDaTela = oferta.ok ? ofertaParaATela(oferta.dados) : null;
+    await repararBoleto(tenantId, tenant, ofertaDaTela, conta);
+    return res.status(200).json({ ...base, aberta: true, oferta: ofertaDaTela, conta });
   } catch (e) {
     throw scrubbedError('loja-situacao', e);
   }
@@ -243,6 +255,9 @@ async function handleTestar(req, res) {
     const email = await emailDoLogin(auth.uid);
     if (!email) return responder(res, refusal(409, 'sem_email', LOJA_MENSAGENS.semEmail));
     const nome = nomeDe(quem.membro, email);
+    // O preço que vai para o boleto é o do plano de agora, guardado na criação.
+    const oferta = ofertaParaATela((await chamarStronizap('oferta', {})).dados);
+    if (!oferta) return responder(res, refusal(502, 'stronizap_fora', LOJA_MENSAGENS.fora));
 
     const r = await entregarChave('criar', {
       tenantId,
@@ -250,10 +265,35 @@ async function handleTestar(req, res) {
       gestor: { nome, email },
     }, tenantId, auth.uid);
     if (!r.ok) return responder(res, recusaDoStronizap(r));
-    return res.status(201).json({ conta: contaParaATela(r.dados) });
+    const conta = contaParaATela(r.dados);
+    await tenantRef(tenantId).set({ stronizap: blocoDoBoleto(oferta, conta) }, { merge: true });
+    return res.status(201).json({ conta });
   } catch (e) {
     throw scrubbedError('loja-testar', e);
   }
+}
+
+// O bloco `stronizap` do tenant na criação pela Loja: entra no boleto no dia
+// seguinte ao último dia do teste.
+export function blocoDoBoleto(oferta, conta, agora = new Date()) {
+  const fimDoTeste = getSafeDateOrNull(conta?.testeAte);
+  return {
+    cobranca: COBRANCA_NO_BOLETO,
+    valorCentavos: oferta.plano.precoMensalCentavos,
+    testeAte: fimDoTeste ? hojeEmBrasilia(fimDoTeste) : hojeEmBrasilia(agora),
+    canceladoAte: null,
+    linhaCobrada: 0,
+    desde: admin.firestore.FieldValue.serverTimestamp(),
+  };
+}
+
+// A criação que ficou sem resposta pode ter acontecido no Stronizap sem o
+// bloco do boleto aqui. Quando o Stronizap diz que a conta é cobrada pelo
+// Stronilead e o bloco falta, ele é gravado na próxima abertura da Loja.
+async function repararBoleto(tenantId, tenant, oferta, conta) {
+  if (conta?.cobranca !== 'stronilead' || stronizapNoBoleto(tenant) || !oferta) return;
+  await tenantRef(tenantId).set({ stronizap: blocoDoBoleto(oferta, conta) }, { merge: true });
+  console.info('loja: bloco do boleto refeito', { tenant: tenantId });
 }
 
 const nomeDe = (membro, email) => String(membro?.name || membro?.nome || email.split('@')[0]).trim().slice(0, 120) || email;
@@ -331,20 +371,75 @@ async function abrirParaCancelar(req) {
   if (!ponteConfigurada()) return { refusal: refusal(503, 'loja_fechada', LOJA_MENSAGENS.fechada) };
   const email = await emailDoLogin(auth.uid);
   if (!email) return { refusal: refusal(409, 'sem_email', LOJA_MENSAGENS.semEmail) };
-  return { tenantId, email };
+  return { tenantId, tenant: acesso.tenant, email };
 }
 
 function previaParaATela(previa) {
-  const tipos = new Set(['desfazer_ativacao', 'fim_do_periodo', 'atrasada']);
+  const tipos = new Set(['desfazer_ativacao', 'fim_do_periodo', 'atrasada', 'boleto']);
   if (!previa || !tipos.has(previa.tipo)) return null;
-  const dia = typeof previa.ultimoDia === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(previa.ultimoDia) ? previa.ultimoDia : null;
-  return { tipo: previa.tipo, ultimoDia: dia };
+  const dia = typeof previa.ultimoDia === 'string' && DIA.test(previa.ultimoDia) ? previa.ultimoDia : null;
+  if (previa.tipo !== 'boleto') return { tipo: previa.tipo, ultimoDia: dia };
+  const saiDe = typeof previa.saiDe === 'string' && DIA.test(previa.saiDe) ? previa.saiDe : null;
+  return { tipo: 'boleto', ultimoDia: dia, noTeste: previa.noTeste === true, saiDe };
+}
+
+// A conta da Loja paga pelo boleto do Stronilead: o último dia é decidido
+// aqui (o último do teste ou a véspera da próxima mensalidade), porque é aqui
+// que a linha sai da mensalidade.
+function previaDoBoleto(tenant, agora = new Date()) {
+  const proxima = getSafeDateOrNull(tenant?.nextBillingAt);
+  return { tipo: 'boleto', ...ultimoDiaNoBoleto(tenant, hojeEmBrasilia(agora), proxima ? hojeEmBrasilia(proxima) : null) };
+}
+
+// Refaz o valor da assinatura do Stronilead com ou sem a linha do Stronizap.
+// Falha aqui não desfaz o cancelamento: a tarefa da manhã confere de novo.
+async function acertarMensalidade(tenantId, tenant) {
+  if (!tenant?.asaasSubscriptionId) return;
+  const r = await syncSubscriptionValue(tenantId);
+  if (r?.error) console.error('loja: mensalidade não acertada', { tenant: tenantId });
+}
+
+// A situação da mensalidade do Stronilead, no formato da ação `cobranca` da
+// ponte. Atrasada desde o dia em que a fatura venceu sem pagamento.
+export function cobrancaParaAPonte(tenant, agora = new Date()) {
+  if (tenant?.paymentStatus !== 'overdue') return { situacao: 'em_dia' };
+  const desde = getSafeDateOrNull(tenant.paymentOverdueSince) || agora;
+  return { situacao: 'atrasada', atrasadaDesde: hojeEmBrasilia(desde) };
+}
+
+// Conta a situação da mensalidade ao Stronizap, só da conta paga pelo boleto.
+export async function avisarCobrancaAoStronizap(tenantId, tenant) {
+  if (!stronizapNoBoleto(tenant) || !ponteConfigurada()) return null;
+  return chamarStronizap('cobranca', { tenantId, ...cobrancaParaAPonte(tenant) });
+}
+
+// A tarefa da manhã: põe ou tira a linha do Stronizap da mensalidade quando o
+// teste acaba ou o cancelamento chega, e repete a situação da mensalidade ao
+// Stronizap (o webhook pode ter perdido o aviso).
+export async function stronizapDoDia(tenantId, tenant, agora = new Date()) {
+  const s = stronizapNoBoleto(tenant);
+  if (!s) return { sincronizou: false, avisou: false };
+  const linha = linhaDoStronizap(tenant, hojeEmBrasilia(agora));
+  let sincronizou = false;
+  if (tenant.asaasSubscriptionId && linha !== (s.linhaCobrada ?? 0)) {
+    const r = await syncSubscriptionValue(tenantId);
+    if (r?.error) throw new Error('stronizap: mensalidade não acertada');
+    sincronizou = Boolean(r);
+  }
+  const aviso = await avisarCobrancaAoStronizap(tenantId, tenant);
+  if (aviso && !aviso.ok && aviso.dados?.code !== 'sem_conta') throw new Error(`stronizap: cobranca ${aviso.status}`);
+  return { sincronizou, avisou: Boolean(aviso?.ok) };
 }
 
 async function handleCancelamento(req, res) {
   try {
     const pronto = await abrirParaCancelar(req);
     if (pronto.refusal) return responder(res, pronto.refusal);
+    const noBoleto = stronizapNoBoleto(pronto.tenant);
+    if (noBoleto) {
+      if (noBoleto.canceladoAte) return responder(res, refusal(409, 'ja_cancelada', LOJA_MENSAGENS.jaCancelado));
+      return res.status(200).json({ assinante: false, cobranca: 'stronilead', previa: previaDoBoleto(pronto.tenant) });
+    }
     const r = await chamarStronizap('cancelamento', { tenantId: pronto.tenantId });
     if (!r.ok) return responder(res, recusaDoStronizap(r));
     return res.status(200).json({ assinante: r.dados.assinante === true, previa: previaParaATela(r.dados.previa) });
@@ -360,14 +455,24 @@ async function handleCancelar(req, res) {
     const pronto = await abrirParaCancelar(req);
     if (pronto.refusal) return responder(res, pronto.refusal);
     if (!MOTIVO_IDS.has(motivo)) return responder(res, refusal(400, 'sem_motivo', LOJA_MENSAGENS.semMotivo));
+    const noBoleto = stronizapNoBoleto(pronto.tenant);
+    if (noBoleto?.canceladoAte) return responder(res, refusal(409, 'ja_cancelada', LOJA_MENSAGENS.jaCancelado));
+    const previa = noBoleto ? previaDoBoleto(pronto.tenant) : null;
     const r = await chamarStronizap('cancelar', {
       tenantId: pronto.tenantId,
       motivo,
       ...(detalhes ? { detalhes } : {}),
+      ...(previa ? { ate: previa.ultimoDia } : {}),
       pessoa: { email: pronto.email },
     });
     if (!r.ok) return responder(res, recusaDoStronizap(r));
-    return res.status(200).json({ resultado: previaParaATela(r.dados.resultado), conta: contaParaATela(r.dados) });
+    if (previa) {
+      await tenantRef(pronto.tenantId).set({
+        stronizap: { canceladoAte: previa.ultimoDia, canceladoEm: admin.firestore.FieldValue.serverTimestamp(), motivo },
+      }, { merge: true });
+      await acertarMensalidade(pronto.tenantId, pronto.tenant);
+    }
+    return res.status(200).json({ resultado: previa || previaParaATela(r.dados.resultado), conta: contaParaATela(r.dados) });
   } catch (e) {
     throw scrubbedError('loja-cancelar', e);
   }
@@ -379,6 +484,13 @@ async function handleDesfazer(req, res) {
     if (pronto.refusal) return responder(res, pronto.refusal);
     const r = await chamarStronizap('desfazer-cancelamento', { tenantId: pronto.tenantId, pessoa: { email: pronto.email } });
     if (!r.ok) return responder(res, recusaDoStronizap(r));
+    if (stronizapNoBoleto(pronto.tenant)) {
+      const apagar = admin.firestore.FieldValue.delete();
+      await tenantRef(pronto.tenantId).set({
+        stronizap: { canceladoAte: null, canceladoEm: apagar, motivo: apagar },
+      }, { merge: true });
+      await acertarMensalidade(pronto.tenantId, pronto.tenant);
+    }
     return res.status(200).json({ conta: contaParaATela(r.dados) });
   } catch (e) {
     throw scrubbedError('loja-desfazer-cancelamento', e);
