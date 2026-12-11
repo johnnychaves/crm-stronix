@@ -32,7 +32,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { SettingsBtn } from '../settings/settingsBits.jsx';
 import { QuadroSemana } from './QuadroSemana.jsx';
 import { AulaGaveta } from './AulaGaveta.jsx';
-import { AgendaExperimentais, VistaDaAgenda } from './AgendaExperimentais.jsx';
+import { AgendaExperimentais, ComoUsar, VistaDaAgenda } from './AgendaExperimentais.jsx';
+import { Passeio } from '../../components/tutorial/Passeio.jsx';
+import { blocoDoTutorial, passosDaAgenda } from '../../lib/agendaTutorial.js';
+import { useTutorialDaAgenda } from '../../hooks/useTutorialDaAgenda.js';
 
 const CARD = 'rounded-2xl border border-border bg-card';
 const PILL = 'h-8 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
@@ -90,7 +93,7 @@ function CancelarDia({ db, appUser, grades, aulas, dia, diaSemana }) {
   return (
     <Popover open={aberto} onOpenChange={trocar}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`Ações de ${quando}`} className="grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco">
+        <button type="button" aria-label={`Ações de ${quando}`} data-tutorial="agenda-dia" className="grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco">
           <MoreHorizontal size={16} aria-hidden="true" />
         </button>
       </PopoverTrigger>
@@ -160,6 +163,12 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
     () => (grades && fixos && docs ? aulasDaSemana({ grades, fixos, docs, segunda, agora, foraDe }) : []),
     [grades, fixos, docs, segunda, agora, foraDe],
   );
+
+  // O passeio das aulas da grade (agendaTutorial.js); o da vista dos horários
+  // mora na AgendaExperimentais. Não abre com a gaveta de uma aula aberta.
+  const comQuadro = !soExp && f.vista !== 'exp' && !erroGrades && !erroFixos && !erroAulas
+    && Boolean(grades && fixos && docs) && (grades.some((g) => g.ativo !== false) || docs.length > 0);
+  const tutorial = useTutorialDaAgenda({ db, appUser, pronta: comQuadro && !f.aula, tituloRef });
 
   // A vista dos horários de aula experimental e de visita (screenParams `vista`).
   if (soExp || f.vista === 'exp') {
@@ -252,6 +261,12 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
     return <CancelarDia db={db} appUser={appUser} grades={grades} aulas={doDia} dia={dias[diaSemana - 1]} diaSemana={diaSemana} />;
   } : null;
 
+  const passos = passosDaAgenda({
+    vista: 'aulas',
+    trocaVista: temHorarios,
+    cancelaDia: Boolean(acaoDoDia) && todas.some((a) => a.status === 'aberta' && aulaFutura(a.dia, a.inicio, agora)),
+  });
+
   const aberta = f.aula ? porChave.get(f.aula) ?? null : null;
   const abrir = (g, x) => {
     origem.current = document.activeElement;
@@ -283,7 +298,10 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
     <div className={cn('flex flex-col gap-4 motion-safe:transition-[margin]', aberta && 'xl:mr-[536px]')}>
       <header className={cn(CARD, 'flex flex-col gap-3 p-5')}>
         <div>
-          <h1 ref={tituloRef} tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Agenda</h1>
+          <div className="flex items-center gap-2">
+            <h1 ref={tituloRef} tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Agenda</h1>
+            {comQuadro && <ComoUsar onClick={tutorial.abrir} />}
+          </div>
           <p className="mt-0.5 text-[13.5px] text-muted-foreground">
             <b className="font-semibold text-foreground">{semanaPorExtenso(segunda)}</b>
             {doFiltro.length > 0 && `. ${plural(doFiltro.length, 'aula', 'aulas')} nesta semana, com ${ocupadas} de ${plural(vagas, 'vaga ocupada', 'vagas ocupadas')}.`}
@@ -340,7 +358,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
           )}
         </div>
       ) : (
-        <section aria-label="Agenda da semana" className={cn(CARD, 'p-4')}>
+        <section aria-label="Agenda da semana" data-tutorial="agenda-quadro" className={cn(CARD, 'p-4')}>
           <QuadroSemana
             grades={gradesDaSemana}
             modalities={modalities}
@@ -351,8 +369,13 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
             onAula={abrir}
             acaoDoDia={acaoDoDia}
             vazio={doFiltro.length === 0}
+            tutorial={blocoDoTutorial}
           />
         </section>
+      )}
+
+      {tutorial.passo != null && passos[tutorial.passo] && (
+        <Passeio passos={passos} i={tutorial.passo} onIr={tutorial.setPasso} onFechar={tutorial.fechar} />
       )}
 
       {aberta && (

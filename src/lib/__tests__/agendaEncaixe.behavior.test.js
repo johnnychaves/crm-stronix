@@ -13,6 +13,9 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 const fs = vi.hoisted(() => ({ registros: [], leads: [], freepasses: [], lidas: [] }));
+// O passeio da Agenda (agendaTutorial.behavior.test.js) abriria sozinho 600 ms
+// depois de o quadro carregar, por cima do que estes testes clicam.
+vi.mock('../agendaTutorial.js', async (original) => ({ ...(await original()), agendaTutorialVisto: () => true }));
 vi.mock('../agenda/agendaWrites.js', () => ({}));
 const tira = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../agenda/tirarDoHorarioWrites.js', () => ({ REGISTRO_MUDOU: 'REGISTRO_MUDOU', tirarDoHorario: (...a) => tira.fn(...a) }));
