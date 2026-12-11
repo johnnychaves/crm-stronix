@@ -143,10 +143,10 @@ describe('ficha do professor: cabeçalho', () => {
     const consultor = ficha({ lead: perdido, tab: 'timeline', appUser: CONSULTOR });
     expect(consultor).toContain('>Reativar lead<');
     expect(consultor).not.toContain('Marcar venda');
-    // Com o Stronix 2.0, o menu fica só com o Registro geral. Sem o módulo, sem
-    // a perda e sem a exclusão (só do gestor), o menu nem existe.
+    // Sem a perda e sem a exclusão (só do gestor), o menu fica só com o
+    // Registro geral, com e sem o Stronix 2.0 (Johnny, 11/12/2026).
     expect(consultor).toContain('aria-label="Mais ações"');
-    expect(ficha({ lead: perdido, tab: 'timeline', appUser: { ...CONSULTOR, tenantModules: [] } })).not.toContain('aria-label="Mais ações"');
+    expect(ficha({ lead: perdido, tab: 'timeline', appUser: { ...CONSULTOR, tenantModules: [] } })).toContain('aria-label="Mais ações"');
     expect(ficha({ lead: perdido, tab: 'timeline', appUser: GESTOR })).toContain('aria-label="Mais ações"');
     const prof = ficha({ lead: perdido, tab: 'timeline', appUser: PROFESSOR });
     expect(prof).not.toContain('Reativar lead');
@@ -172,7 +172,8 @@ describe('ficha do professor: cabeçalho', () => {
 describe('ficha do professor: Contratos só para leitura', () => {
   it('contrato em uso com o próximo marcado: o professor vê os dois, sem botão', () => {
     const BOTOES = ['>Trancar<', '>Cancelar<', 'Ativar agora', '>Corrigir<', '>Cancelar renovação<'];
-    const gestor = ficha({ lead: cliente(flow), tab: 'contratos', appUser: GESTOR, contratos: [start, flow] });
+    // O Trancar é só do Stronix 2.0 (Johnny, 11/12/2026).
+    const gestor = ficha({ lead: cliente(flow), tab: 'contratos', appUser: { ...GESTOR, tenantModules: ['faltosos'] }, contratos: [start, flow] });
     BOTOES.forEach((b) => expect(gestor).toContain(b));
     const prof = ficha({ lead: cliente(flow), tab: 'contratos', appUser: PROFESSOR, contratos: [start, flow] });
     BOTOES.forEach((b) => expect(prof).not.toContain(b));

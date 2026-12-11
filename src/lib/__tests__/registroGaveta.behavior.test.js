@@ -10,6 +10,8 @@ import { createRoot } from 'react-dom/client';
 
 const leitura = vi.hoisted(() => ({ estado: { linhas: null, erro: false } }));
 vi.mock('../../hooks/useRegistroDaFicha.js', () => ({ useRegistroDaFicha: () => leitura.estado }));
+const dispensas = vi.hoisted(() => []);
+vi.mock('../rotinasWrites.js', () => ({ dismissIntro: (args) => { dispensas.push(args); return Promise.resolve(); } }));
 const { RegistroGaveta } = await import('../../components/profile/registro/RegistroGaveta.jsx');
 const { legadoDaInteracao, legadoDaLinhaDoTempo, filtrarRegistro, linhasDoRegistro, pessoasDoRegistro, linhasParaCsv } = await import('../registroLeitura.js');
 
@@ -136,5 +138,47 @@ describe('no Stronilead (sem o Stronix 2.0)', () => {
     leitura.estado = { linhas: [gravada, trancada], erro: false };
     montar();
     expect(document.body.textContent).toContain('Contrato trancado');
+  });
+});
+
+// O tutorial em balões (Johnny, 11/12/2026: "igual como é feito no STRONIX
+// Coach"): abre sozinho na primeira vez, Esc fecha só ele e grava o "já viu";
+// quem já viu abre pelo "Como usar".
+describe('o tutorial do Registro geral', () => {
+  afterEach(() => { vi.useRealTimers(); dispensas.length = 0; });
+  const passeio = () => document.querySelector('[data-slot="passeio"]');
+  const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+
+  it('abre sozinho na primeira vez, anda pelos passos, e o Esc fecha só ele e grava a marca', () => {
+    vi.useFakeTimers();
+    leitura.estado = { linhas: [gravada], erro: false };
+    montar({ appUser: { id: 'u-novo' }, gestao: false });
+    expect(passeio()).toBeNull();
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(passeio()).not.toBeNull();
+    expect(passeio().textContent).toContain('1 de 5');
+    expect(passeio().textContent).toContain('Registro geral');
+    act(() => botao('Começar').click());
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(passeio().textContent).toContain('2 de 5');
+    expect(passeio().textContent).toContain('Busque o que procura');
+    act(() => { passeio().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(passeio()).toBeNull();
+    expect(document.body.textContent).toContain('Mariana Couto');
+    expect(dispensas).toEqual([{ db: {}, userId: 'u-novo', introId: 'registro-geral' }]);
+  });
+
+  it('quem já viu não vê de novo sozinho, mas abre pelo "Como usar"', () => {
+    vi.useFakeTimers();
+    leitura.estado = { linhas: [gravada], erro: false };
+    montar({ appUser: { id: 'u-visto', introsDismissed: { 'registro-geral': true } } });
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(passeio()).toBeNull();
+    act(() => botao('Como usar').click());
+    expect(passeio()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(3000); });
+    act(() => botao('Pular').click());
+    expect(passeio()).toBeNull();
+    expect(dispensas).toEqual([]);
   });
 });

@@ -1832,6 +1832,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   podeExportar={can(appUser, ACTIONS.CLIENTES_EXPORTAR)}
                   onCloseFocus={() => maisAcoesRef.current?.focus()}
                   gestao={freepassOn}
+                  appUser={appUser}
                 />
               )}
             </div>
