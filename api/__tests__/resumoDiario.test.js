@@ -168,7 +168,7 @@ describe('montarResumo', () => {
   it('junta tudo, dá o bloco vazio a quem não fez nada e tira o e-mail', () => {
     const r = montarResumo({
       dia: '2026-11-30',
-      academia: { nome: 'STRONIX', slug: 'stronix-crm-app' },
+      academia: { nome: 'STRONIX', slug: 'stronix-crm-app', modulos: { modules: ['faltosos'] } },
       pessoas: [{ userId: 'u-c', nome: 'Ana Souza', primeiroNome: 'Ana', email: 'ana@x.com', papel: 'consultor', telefone: '5551999990000' }],
       conversas: { total: contagemVazia(), porUserId: new Map() },
       vendas: { total: 0, porUserId: new Map() },
@@ -176,7 +176,9 @@ describe('montarResumo', () => {
       experimentais7d: { marcadas: 0, vieram: 0, aguardando: 0, faltaram: 0, viraramAlunos: 0, comparecimento: null },
       metas: { academia: [], porUserId: new Map() },
     });
-    expect(r.academia.linkDashboard).toBe('https://stronilead.com.br/stronix-crm-app/visao-geral/crm');
+    // A academia da Gestão abre no endereço dela, com o apelido; o slug segue o id.
+    expect(r.academia.linkDashboard).toBe('https://gestaostronix.com.br/stronix-academia/visao-geral/crm');
+    expect(r.academia.slug).toBe('stronix-crm-app');
     expect(r.pessoas[0].bloco).toEqual({ conversas: contagemVazia(), experimentais: 0, vendas: 0 });
     expect(r.pessoas[0].metas).toEqual([]);
     expect(r.pessoas[0]).not.toHaveProperty('email');

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   PRODUTOS, NOME_DO_PRODUTO, ENDERECO_DO_PRODUTO,
-  produtoDe, ehGestao, produtoDoHost, enderecoDoProduto,
+  produtoDe, ehGestao, produtoDoHost, enderecoDoProduto, enderecoDoProdutoDe, origemDosLinks,
 } from '../produto.js';
 import { MODULES } from '../modules.js';
 
@@ -59,6 +59,32 @@ describe('nome e endereço', () => {
     expect(enderecoDoProduto(PRODUTOS.GESTAO)).toBe('https://gestaostronix.com.br');
     expect(enderecoDoProduto('outro')).toBe('https://stronilead.com.br');
     expect(enderecoDoProduto(undefined)).toBe('https://stronilead.com.br');
+  });
+});
+
+describe('endereço dos links', () => {
+  it('enderecoDoProdutoDe: Gestão com o módulo, Stronilead sem ele ou sem lista', () => {
+    expect(enderecoDoProdutoDe([MODULES.FALTOSOS])).toBe('https://gestaostronix.com.br');
+    expect(enderecoDoProdutoDe({ modules: [MODULES.FALTOSOS] })).toBe('https://gestaostronix.com.br');
+    expect(enderecoDoProdutoDe([])).toBe('https://stronilead.com.br');
+    expect(enderecoDoProdutoDe(undefined)).toBe('https://stronilead.com.br');
+  });
+
+  it('origemDosLinks: em produção, o produto da academia, de qualquer um dos domínios', () => {
+    expect(origemDosLinks([MODULES.FALTOSOS], 'https://stronilead.com.br')).toBe('https://gestaostronix.com.br');
+    expect(origemDosLinks([MODULES.FALTOSOS], 'https://gestaostronix.com.br')).toBe('https://gestaostronix.com.br');
+    expect(origemDosLinks([], 'https://gestaostronix.com.br')).toBe('https://stronilead.com.br');
+    expect(origemDosLinks([], 'https://www.crmstronix.com.br')).toBe('https://stronilead.com.br');
+  });
+
+  it('origemDosLinks: preview e localhost ficam na origem aberta', () => {
+    expect(origemDosLinks([MODULES.FALTOSOS], 'http://localhost:5173')).toBe('http://localhost:5173');
+    expect(origemDosLinks([MODULES.FALTOSOS], 'https://crm-stronix-git-x.vercel.app')).toBe('https://crm-stronix-git-x.vercel.app');
+  });
+
+  it('origemDosLinks: sem origem válida, o endereço do produto', () => {
+    expect(origemDosLinks([MODULES.FALTOSOS], undefined)).toBe('https://gestaostronix.com.br');
+    expect(origemDosLinks([], 'não é endereço')).toBe('https://stronilead.com.br');
   });
 });
 

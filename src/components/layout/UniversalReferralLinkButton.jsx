@@ -25,7 +25,7 @@ function UniversalReferralLinkButton({ appUser, db }) {
   const [aberto, setAberto] = useState(false);
   const [jaViu, setJaViu] = useState(() => linkIndicacaoIntroSeen(appUser));
   if (!appUser?.tenantId || !hasModule(appUser.tenantModules, MODULES.INDICACAO_UNIVERSAL)) return null;
-  const link = buildUniversalReferralLink(appUser.tenantId);
+  const link = buildUniversalReferralLink(appUser.tenantId, appUser.tenantModules);
 
   const copiar = async () => {
     try {

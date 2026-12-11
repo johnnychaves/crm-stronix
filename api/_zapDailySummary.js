@@ -65,7 +65,7 @@ export async function resumoDaAcademia({ tenantId, tenant, pedido, ler, lerDoc }
 
   return montarResumo({
     dia: pedido.dia,
-    academia: { nome: tenant?.displayName ?? tenantId, slug: tenantId },
+    academia: { nome: tenant?.displayName ?? tenantId, slug: tenantId, modulos: tenant },
     pessoas,
     conversas: contarConversas({ conversas: pedido.conversas, leads, estadoDe: (l) => deriveLeadState(l, fim, 30)?.key, userIdPorEmail }),
     vendas: vendasDoDia(contratos, janela),

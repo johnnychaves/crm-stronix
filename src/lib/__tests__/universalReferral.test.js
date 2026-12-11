@@ -22,6 +22,10 @@ describe('buildUniversalReferralLink', () => {
   it('é o endereço oficial mais /i/<academia>, sem ref', () => {
     expect(buildUniversalReferralLink('academia-alpha')).toBe('https://stronilead.com.br/i/academia-alpha');
   });
+
+  it('na STRONIX Gestão, sai do gestaostronix.com.br', () => {
+    expect(buildUniversalReferralLink('academia-alpha', ['faltosos', 'indicacao_universal'])).toBe('https://gestaostronix.com.br/i/academia-alpha');
+  });
 });
 
 describe('máscaras e datas', () => {

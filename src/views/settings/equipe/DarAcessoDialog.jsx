@@ -45,6 +45,7 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
         fichaId: pessoa.id, nome: nomeLimpo(pessoa.nome), email: email.trim().toLowerCase(), funcao: pessoa.funcao,
         professorId: pessoa.professor?.id ?? null, modo, allowExtra: extra != null || extraAceito,
         perfilId: comPerfil ? perfilId : null,
+        tenantModules: appUser?.tenantModules,
       });
       if (r.extra != null) setExtraAceito(true);
       setFim(r);
