@@ -12,20 +12,30 @@ import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
-const fs = vi.hoisted(() => ({ registros: [], leads: [] }));
+const fs = vi.hoisted(() => ({ registros: [], leads: [], freepasses: [] }));
 vi.mock('../agenda/agendaWrites.js', () => ({}));
 const tira = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../agenda/tirarDoHorarioWrites.js', () => ({ REGISTRO_MUDOU: 'REGISTRO_MUDOU', tirarDoHorario: (...a) => tira.fn(...a) }));
+const agenda = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock('../agendamentoWrites.js', async (original) => ({ ...(await original()), gravarAgendamento: (...a) => agenda.fn(...a) }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
     ...real,
     collection: (_db, ...p) => ({ tipo: 'col', caminho: p.join('/') }),
+    doc: (_db, ...p) => ({ tipo: 'doc', caminho: p.join('/'), id: p[p.length - 1] }),
     query: (col) => col,
     where: () => null,
     getDocs: async () => ({ docs: fs.leads.map((d) => ({ id: d.id, data: () => ({ ...d }) })) }),
     onSnapshot: (ref, ok) => {
-      const lista = ref.caminho.endsWith('stronix_aulas') ? fs.registros : [];
+      // O lead escolhido na gaveta, ao vivo (useLeadAoVivo).
+      if (ref.tipo === 'doc') {
+        const d = fs.leads.find((x) => x.id === ref.id);
+        ok({ id: ref.id, exists: () => Boolean(d), data: () => ({ ...d }) });
+        return () => {};
+      }
+      const lista = ref.caminho.endsWith('stronix_aulas') ? fs.registros
+        : ref.caminho.endsWith('stronix_freepass') ? fs.freepasses : [];
       ok({ docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) });
       return () => {};
     },
@@ -46,6 +56,12 @@ const HORARIOS = [
   { id: 'he_bbbbbbbb', diaSemana: 4, inicio: '16:00', duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] },
 ];
 const quinta = (hh, mm) => new Date(2026, 11, 10, hh, mm);
+const UNIDADES = [{ id: 'u1', name: 'Sede' }];
+const VISITAS = [{ id: 'hv_cccccccc', diaSemana: 4, inicio: '17:00', duracaoMin: 60, vagas: 1, unidadeId: 'u1' }];
+const PROFS = [
+  { id: 'p1', nome: 'Carla Dias', modalidadeIds: ['m1'] },
+  { id: 'p2', nome: 'Bruno Lima', modalidadeIds: ['m1'] },
+];
 const PEDIDO = { leadId: 'l9', nome: 'Lucas Martins', tipo: 'aula', modalidade: 'Pilates', unidade: '', ignorarIds: [] };
 
 let root = null;
@@ -63,7 +79,7 @@ async function montar({ state = { encaixe: PEDIDO } } = {}) {
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search: '?vista=exp', state }] },
       h(ToastContext.Provider, { value: toast },
-        h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: [] } },
+        h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: VISITAS, modalities: MODS, units: UNIDADES, professores: PROFS, freepassTypes: fs.tipos } },
           h(Espiao),
           h(AgendaView, {
             db: {}, appUser: GESTOR, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: [],
@@ -74,6 +90,9 @@ async function montar({ state = { encaixe: PEDIDO } } = {}) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 8, 10, 0) });
   fs.leads = [];
+  fs.freepasses = [];
+  fs.tipos = [];
+  agenda.fn = vi.fn(async () => ({ ok: true, mensagem: 'ok' }));
   fs.registros = [{ id: 'r1', leadId: 'l1', leadName: 'Ana Souza', type: 'aula', status: 'agendada', modality: 'Pilates', scheduledFor: quinta(15, 0) }];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -115,31 +134,105 @@ describe('Agenda diária, Experimentais e visitas', () => {
     expect(document.activeElement).toBe(document.querySelector('button[aria-label*="15:00"]'));
   });
 
-  it('a barra de pesquisa da gaveta leva quem foi escolhido ao Agendar da ficha, já no horário', async () => {
-    // Johnny (10/12/2026): "precisa dar a possibilidade de colocar alguém direto
-    // por ali também" e "retire o botão debaixo e deixe uma barra de pesquisa".
-    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+  // Johnny (10/12/2026): "precisa dar a possibilidade de colocar alguém direto
+  // por ali também" e "retire o botão debaixo e deixe uma barra de pesquisa".
+  // Bug (11/12/2026): o "Agendar" da gaveta ia para a ficha da pessoa. "A
+  // escolha do prof fica na mesma tela sem ir pra tela do perfil do cliente."
+  const escolher = async (nome, bloco = '16:00') => {
     await montar({ state: null });
-    await clicar(document.querySelector('button[aria-label*="16:00"]'));
+    await clicar(document.querySelector(`button[aria-label*="${bloco}"]`));
     const gaveta = document.querySelector('[role="dialog"]');
-    expect(botao('Marcar pessoa')).toBeUndefined();
-    expect(gaveta.querySelector('label[for="exp-busca-pessoa"]').textContent).toBe('Marcar pessoa');
-    expect(gaveta.textContent).toContain('Experimental de Pilates');
     vi.useRealTimers();
-    await preencher(gaveta.querySelector('input[type="search"]'), 'Lucas');
+    await preencher(gaveta.querySelector('input[type="search"]'), nome);
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
-    const pessoa = [...gaveta.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes('Lucas Martins'));
+    const pessoa = [...gaveta.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes(nome));
     expect(pessoa).toBeDefined();
     await clicar(pessoa);
-    expect(pessoa.getAttribute('aria-pressed')).toBe('true');
-    expect(gaveta.textContent).toContain('Lá você escolhe o professor e confirma.');
+    return gaveta;
+  };
+  const marcar = (gaveta, nome) => [...gaveta.querySelectorAll('[role="checkbox"]')].find((b) => b.textContent.includes(nome));
+
+  it('a barra de pesquisa da gaveta agenda ali mesmo: escolhe o professor e confirma sem abrir a ficha', async () => {
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    const gaveta = await escolher('Lucas');
+    expect(gaveta.querySelector('label[for="exp-busca-pessoa"]').textContent).toBe('Marcar pessoa');
+    // A escolha do professor fica na gaveta, e nada leva à ficha.
+    expect(gaveta.textContent).toContain('Professores');
+    expect(marcar(gaveta, 'Carla Dias')).toBeDefined();
+    const agendar = botao('Agendar Lucas');
+    expect(agendar.getAttribute('aria-disabled')).toBe('true');
+    await clicar(agendar);
+    expect(agenda.fn).not.toHaveBeenCalled();
+    expect(rota.pathname).toBe('/acad/agenda');
+
+    await clicar(marcar(gaveta, 'Carla Dias'));
+    await clicar(marcar(gaveta, 'Bruno Lima'));
+    expect(botao('Agendar Lucas').getAttribute('aria-disabled')).toBeNull();
     await clicar(botao('Agendar Lucas'));
+
+    expect(agenda.fn).toHaveBeenCalledTimes(1);
+    const [ctx, pedido] = agenda.fn.mock.calls[0];
+    expect(ctx.lead).toMatchObject({ id: 'l9', name: 'Lucas Martins' });
+    expect(ctx).toMatchObject({ canTimeline: true, freepassOn: true, freepasses: [] });
+    expect(pedido).toMatchObject({
+      typeLabel: 'Aula Experimental', date: quinta(16, 0), modalidade: 'Pilates',
+      professorId: 'p1', professorIds: ['p1', 'p2'], soloTraining: false,
+      horario: { id: 'he_bbbbbbbb', tipo: 'aula' }, encaixe: null, unidade: null,
+      // Sem freepass para a modalidade, a aula é avulsa, como no Agendar da ficha.
+      freepass: { kind: 'avulsa' },
+    });
+    // Fica na Agenda, a busca limpa e a gaveta diz o que foi feito.
+    expect(rota.pathname).toBe('/acad/agenda');
+    expect(gaveta.querySelector('input[type="search"]').value).toBe('');
+    expect(gaveta.textContent).toContain('Aula de Lucas marcada.');
+  });
+
+  it('a recusa da gravação fica na gaveta, com a pessoa ainda escolhida', async () => {
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    agenda.fn = vi.fn(async () => ({ ok: false, aviso: 'Esse horário acabou de ser ocupado. Escolha outro.' }));
+    const gaveta = await escolher('Lucas');
+    await clicar(marcar(gaveta, 'Treina sozinho'));
+    await clicar(botao('Agendar Lucas'));
+    expect(agenda.fn.mock.calls[0][1]).toMatchObject({ professorId: null, professorIds: [], soloTraining: true });
+    expect(gaveta.textContent).toContain('Esse horário acabou de ser ocupado. Escolha outro.');
+    expect(botao('Agendar Lucas')).toBeDefined();
+  });
+
+  it('com o freepass padrão da modalidade, a gaveta já o deixa marcado e ele nasce com a aula', async () => {
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    fs.tipos = [{ id: 't1', name: '7 dias', kind: 'dias', quantity: 7, modalidadeId: 'm1', padrao: true }];
+    const gaveta = await escolher('Lucas');
+    expect(gaveta.textContent).toContain('Qual freepass de Pilates?');
+    await clicar(marcar(gaveta, 'Carla Dias'));
+    await clicar(botao('Agendar Lucas'));
+    expect(agenda.fn.mock.calls[0][1].freepass).toEqual({ kind: 'launch', typeId: 't1' });
+  });
+
+  it('o freepass de várias aulas continua pela ficha, já no horário', async () => {
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    fs.tipos = [{ id: 't2', name: '3 aulas', kind: 'aulas', quantity: 3, modalidadeId: 'm1', padrao: true }];
+    const gaveta = await escolher('Lucas');
+    expect(gaveta.textContent).toContain('que se marcam juntas na ficha');
+    expect(botao('Agendar Lucas')).toBeUndefined();
+    await clicar(botao('Continuar na ficha'));
+    expect(agenda.fn).not.toHaveBeenCalled();
     expect(rota.pathname).toBe('/acad/ficha/l9');
-    expect(rota.tipo).toBe('PUSH');
     expect(rota.state.encaixe).toEqual({
       tipo: 'aula', modalidade: 'Pilates', unidade: null,
       at: quinta(16, 0).toISOString(), horarioId: 'he_bbbbbbbb',
     });
+  });
+
+  it('a visita só pede a confirmação', async () => {
+    fs.leads = [{ id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' }];
+    const gaveta = await escolher('Lucas', '17:00');
+    expect(gaveta.textContent).not.toContain('Professores');
+    await clicar(botao('Agendar Lucas'));
+    expect(agenda.fn.mock.calls[0][1]).toMatchObject({
+      typeLabel: 'Visita', date: quinta(17, 0), unidade: 'Sede', modalidade: null,
+      horario: { id: 'hv_cccccccc', tipo: 'visita' }, freepass: null,
+    });
+    expect(gaveta.textContent).toContain('Visita de Lucas marcada.');
   });
 
   it('o horário cheio não oferece a busca', async () => {

@@ -253,15 +253,32 @@ describe('as listas do professorWrites saem dos montadores de verdade', () => {
   });
 });
 
+// A gravação do Agendar mora em src/lib/agendamentoWrites.js (gravarAgendamento),
+// usada pela ficha e pela gaveta do horário da Agenda diária.
+function corpoDoAgendar(ler) {
+  const fonte = ler('../agendamentoWrites.js');
+  const inicio = fonte.indexOf('export async function gravarAgendamento');
+  expect(inicio).toBeGreaterThan(-1);
+  return fonte.slice(inicio, fonte.indexOf('\n}\n', inicio));
+}
+
 describe('as ações do professor na ficha passam pelo logInteraction', () => {
   const ficha = ler('../../views/LeadProfileView.jsx');
   const HANDLERS = ['saveInteraction', 'handleSendWhatsAppMessage', 'handleLogCall', 'handleWizardConfirm'];
+  // O handler do Agendar só chama o gravarAgendamento; a varredura lê a função.
+  const corpoDaAcao = (nome) => (nome === 'handleWizardConfirm' ? corpoDoAgendar(ler) : corpoDe(ficha, nome));
+
+  it('o Agendar da ficha grava pelo gravarAgendamento, sem gravar por conta própria', () => {
+    const corpo = corpoDe(ficha, 'handleWizardConfirm');
+    expect(corpo).toContain('await gravarAgendamento({');
+    expect(corpo).not.toMatch(/logInteractions?\(|\b(updateDoc|setDoc|addDoc|writeBatch|runTransaction|commit[A-Z]\w*)\(/);
+  });
 
   // O Agendar grava pelo logInteractions (plural), porque o lançamento do
   // freepass leva uma segunda interação e o freepass no mesmo lote. É uma
   // chamada só, e o resto da proibição vale igual.
   it.each(HANDLERS)('%s grava só pelo logInteraction, com tipo da lista', (nome) => {
-    const corpo = corpoDe(ficha, nome);
+    const corpo = corpoDaAcao(nome);
     expect(corpo).toMatch(/logInteractions?\(db, lead, appUser/);
     expect(corpo.match(/logInteractions?\(/g)).toHaveLength(1);
     expect(corpo).not.toMatch(/\b(updateDoc|setDoc|addDoc|writeBatch|runTransaction|commit[A-Z]\w*)\(/);
@@ -292,7 +309,7 @@ describe('as ações do professor na ficha passam pelo logInteraction', () => {
   // dele (leadSlotFor devolve null). Quando o mais cedo é outro, o patch é o do
   // slotPatchFor, que também sai do buildSchedulePatch.
   it('o Agendar manda para o lead só o patch do buildSchedulePatch e o resumo do freepass', () => {
-    const corpo = corpoDe(ficha, 'handleWizardConfirm');
+    const corpo = corpoDoAgendar(ler);
     expect(corpo).toContain('const up = buildSchedulePatch({');
     expect(corpo).toMatch(/const leadAppt = !slot \? \(fresh \? \{\} : up\)\s*: slot\.id === currentAulaId && isAula \? up\s*: leadPointsTo\(lead, slot\) \? \{\}\s*: slotPatchFor\(\{/);
     // O gancho do lote grava só o registro da aula ou da visita (stronix_aulas,
@@ -325,8 +342,9 @@ describe('as ações do professor na ficha passam pelo logInteraction', () => {
   // A segunda interação (o lançamento) soma dois no lead, o que a regra do
   // professor recusa. O lançamento só passa com canFreepass, que o professor não tem.
   it('o Agendar só lança freepass com canFreepass', () => {
-    const corpo = corpoDe(ficha, 'handleWizardConfirm');
-    expect(corpo).toMatch(/if \(fpPick\?\.kind === 'launch' && \(!canFreepass \|\| lead\.status === 'Perda'\)\) \{ negarAcesso\(\); return false; \}/);
+    const corpo = corpoDoAgendar(ler);
+    expect(corpo).toMatch(/if \(fpPick\?\.kind === 'launch' && \(!canFreepass \|\| lead\.status === 'Perda'\)\) return \{ ok: false, negado: true \};/);
+    expect(ficha).toContain('if (r.negado) negarAcesso();');
     expect(ficha).toContain('const canFreepass = freepassOn && can(appUser, ACTIONS.FREEPASS_LANCAR);');
   });
 });

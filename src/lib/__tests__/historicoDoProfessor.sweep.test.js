@@ -43,6 +43,8 @@ const REVISADOS = {
   'src/lib/slotPatch.js': 'o lead aponta para um registro de aula ou visita (appointmentProfessorId, pelo buildSchedulePatch)',
   'src/components/profile/ScheduleWizard.jsx': 'escolha do professor da aula',
   'src/views/LeadProfileView.jsx': 'registro da aula do assistente',
+  'src/lib/agendamentoWrites.js': 'registro da aula do Agendar (ficha e gaveta do horário da Agenda)',
+  'src/views/agenda/AgendarNoHorario.jsx': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
   'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
   'api/_coachProfessor.js': 'pedido de troca de professor do STRONIX Coach, não grava o lead',
   'api/_coachDados.js': 'troca de professor pedida pelo STRONIX Coach (pelo professorChangePatch)',
