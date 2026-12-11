@@ -20,7 +20,7 @@ const corpoEnviado = (fn) => JSON.parse(fn.mock.calls[0][1].body);
 
 describe('buildUniversalReferralLink', () => {
   it('é o endereço oficial mais /i/<academia>, sem ref', () => {
-    expect(buildUniversalReferralLink('stronix-crm-app')).toBe('https://stronilead.com.br/i/stronix-crm-app');
+    expect(buildUniversalReferralLink('academia-alpha')).toBe('https://stronilead.com.br/i/academia-alpha');
   });
 });
 

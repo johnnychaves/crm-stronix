@@ -4,7 +4,7 @@ import {
   backTarget, screenKey, documentTitle, routeTemplate, scrollActionFor,
 } from '../routes.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const admin = { id: 'u1', role: 'admin', tenantId: T };
 const consultor = { id: 'u2', role: 'consultor', tenantId: T };
 const superMembro = { id: 'u3', role: 'admin', tenantId: T, superAdmin: true };
@@ -130,10 +130,10 @@ describe('routeDecision 5: endereço sem a academia da sessão', () => {
   });
 
   it('mesma academia com outra caixa: troca só o slug e mantém o resto', () => {
-    expect(decide('/STRONIX-CRM-APP/ficha/AbC', consultor, { search: '?x=1' })).toEqual(
+    expect(decide('/ACADEMIA-ALPHA/ficha/AbC', consultor, { search: '?x=1' })).toEqual(
       casa(`/${T}/ficha/AbC?x=1`, { screen: 'ficha', leadId: 'AbC' }),
     );
-    expect(decide('/Stronix-Crm-App', consultor)).toEqual(casa(`/${T}`, { screen: 'dashboard' }));
+    expect(decide('/Academia-Alpha', consultor)).toEqual(casa(`/${T}`, { screen: 'dashboard' }));
   });
 
   it('tela sem academia ganha a academia na frente', () => {
@@ -217,7 +217,7 @@ describe('routeDecision: trava contra laço', () => {
     const caminhos = [
       '/', '/outra', `/${T}/xyz`, `/${T}/configuracoes`, `/${T}/super-admin/planos`, `/${T}/ficha/a%2Fb`,
       '/Foo_Bar/pipeline', '/outra/ficha/Ab12', `/${T}/leads/visita`, '/pipeline', '/configuracoes',
-      '/STRONIX-CRM-APP/leads/aulas', '/academia-teste/pipeline', '/api', '/%E0%A4%A', `//${T}//pipeline`,
+      '/ACADEMIA-ALPHA/leads/aulas', '/academia-teste/pipeline', '/api', '/%E0%A4%A', `//${T}//pipeline`,
     ];
     const retornos = [null, { fromTenant: 'academia-teste', path: `/${T}/super-admin/clientes` }];
     for (const user of [admin, consultor, superMembro, superPuro, assumida, legado]) {
@@ -324,7 +324,7 @@ describe('routeTemplate', () => {
     expect(routeTemplate(`/${T}/xyz/11999990000`)).toBe('/:tenant/*');
     expect(routeTemplate('/ficha/Ab12')).toBe('/ficha/:leadId');
     expect(routeTemplate('/pipeline')).toBe('/pipeline');
-    expect(routeTemplate('/i/stronix-crm-app')).toBe('/*');
+    expect(routeTemplate('/i/academia-alpha')).toBe('/*');
   });
 
   it('nunca devolve dado real', () => {

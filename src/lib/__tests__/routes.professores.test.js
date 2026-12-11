@@ -6,7 +6,7 @@ import { parseAppPath, hrefFor, canAccess, routeDecision, screenKey } from '../r
 import { screenState } from '../appShell.js';
 import { scrubLeadPath } from '../sentryScrub.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const MOD = ['faltosos'];
 const gestor = { id: 'u1', role: 'admin', tenantId: T, tenantModules: MOD };
 const gestorSemModulo = { id: 'u1', role: 'admin', tenantId: T, tenantModules: [] };

@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { parseAppPath, routeDecision, homeScreenFor, backTarget, canAccess, hrefFor, ROUTE_NOTICES } from '../routes.js';
 import { sidebarNav } from '../sidebarNav.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const MOD = ['faltosos'];
 const gestor = { id: 'u1', role: 'admin', tenantId: T, tenantModules: MOD };
 const consultor = { id: 'u2', role: 'consultant', tenantId: T, tenantModules: MOD };

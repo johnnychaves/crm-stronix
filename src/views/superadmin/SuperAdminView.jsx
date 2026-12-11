@@ -4,6 +4,7 @@ import { auth } from '../../lib/firebase.js';
 import { passwordPolicyError, PASSWORD_RULE_TEXT } from '../../lib/passwordPolicy.js';
 import { IMPERSONATION_KEY, slugify, planLabel, tenantSeatLabel, tenantHealth, lastActivityLabel, auditActionLabel } from '../../lib/superadmin.js';
 import { timeAgo } from '../../lib/format.js';
+import { enderecoDaAcademia } from '../../lib/tenantSlug.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Btn } from '../../components/ui/Btn.jsx';
 import { Field, StyledInput, StyledSelect } from '../../components/ui/Field.jsx';
@@ -33,9 +34,10 @@ function SuperAdminView({ tab, onOpenConsole }) {
   const [plans, setPlans] = useState(null);            // planos (GET /api/plans) — null = carregando
   const [paymentFilter, setPaymentFilter] = useState('all'); // all | paid | pending | overdue
 
-  // Copia o link de acesso da academia (stronilead.com.br/<slug>).
+  // Copia o link de acesso da academia (stronilead.com.br/<slug>), com o
+  // apelido do endereço quando ela tem um.
   const copyTenantLink = async (slug) => {
-    const url = `${window.location.origin}/${slug}`;
+    const url = `${window.location.origin}/${enderecoDaAcademia(slug)}`;
     try {
       await navigator.clipboard.writeText(url);
       toast.success(`Link copiado: ${url}`);

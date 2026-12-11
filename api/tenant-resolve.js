@@ -2,7 +2,7 @@ import { adminDb, admin } from './_firebaseAdmin.js';
 import { dataCollection } from './_auth.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
 import { withSentry } from './_sentry.js';
-import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from '../src/lib/tenantSlug.js';
+import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia } from '../src/lib/tenantSlug.js';
 import {
   onlyDigits,
   buildLeadSearchFields,
@@ -96,7 +96,8 @@ export default withSentry(async function handler(req, res) {
     return res.status(405).json({ error: 'Método não permitido' });
   }
 
-  const slug = String(req.query?.slug || '').trim().toLowerCase();
+  // O apelido do endereço (stronix-academia) vira o id da academia.
+  const slug = idDaAcademia(String(req.query?.slug || '').trim().toLowerCase());
 
   // Palavra reservada (pipeline, api, console...) nunca é academia: é alguém
   // que abriu /pipeline sem o nome da academia. Responde na hora, sem gastar
@@ -154,7 +155,7 @@ const fmtCpf = (d) => `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.sl
 // Tenant público: existe e não está suspenso/arquivado (mesmo par de checagens
 // do invite-accept/impersonate).
 async function loadPublicTenant(slugRaw) {
-  const slug = String(slugRaw || '').trim().toLowerCase();
+  const slug = idDaAcademia(String(slugRaw || '').trim().toLowerCase());
   if (!slug || !SLUG_RE.test(slug)) return { error: [400, 'Link inválido.'] };
   const snap = await adminDb.collection('tenants').doc(slug).get();
   if (!snap.exists) return { error: [404, 'Academia não encontrada — confira o link.'] };
@@ -306,7 +307,7 @@ async function referralIdentify(req, res) {
 
 async function referralSignup(req, res) {
   // Duas chaves: por IP (spam de formulário) e por academia (flood distribuído).
-  const slugKey = String(req.body?.slug || '').trim().toLowerCase().slice(0, 64);
+  const slugKey = idDaAcademia(String(req.body?.slug || '').trim().toLowerCase()).slice(0, 64);
   const [rlIp, rlSlug] = await Promise.all([
     checkRateLimit(`referral-signup:${clientIp(req)}`, { limit: 8, windowMs: 10 * 60 * 1000 }),
     checkRateLimit(`referral-signup:slug:${slugKey}`, { limit: 120, windowMs: 60 * 60 * 1000 })

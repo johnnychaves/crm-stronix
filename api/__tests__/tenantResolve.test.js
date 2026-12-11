@@ -81,6 +81,14 @@ describe('GET /api/tenant-resolve', () => {
     expect(res.body).toEqual({ found: true, tenantId: 'academia-teste', displayName: 'Academia Teste', produto: 'gestao' });
   });
 
+  it('o apelido do endereço lê a academia pelo id (stronix-academia é a stronix-crm-app)', async () => {
+    banco.tenants = { 'stronix-crm-app': { displayName: 'STRONIX', modules: ['faltosos'] } };
+    const res = resposta();
+    await handler(pedido('stronix-academia'), res);
+    expect(res.body).toEqual({ found: true, tenantId: 'stronix-crm-app', displayName: 'STRONIX', produto: 'gestao' });
+    expect(banco.leituras).toEqual(['tenants/stronix-crm-app']);
+  });
+
   it('academia que não existe lê o banco e responde found false', async () => {
     const res = resposta();
     await handler(pedido('nao-existe'), res);
