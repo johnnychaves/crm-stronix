@@ -19,13 +19,15 @@ import { isNpsAction, handleNps } from './_npsPublico.js';
 import { isComprovanteAction, handleComprovante } from './_comprovantePublico.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
+import { produtoDe } from '../src/lib/produto.js';
 import { normalizeAccent } from '../src/lib/accentColor.js';
 import { signReferralPass, verifyReferralPass, PASS_TTL_SEC } from './_referralPass.js';
 import { parseIdentifyInput, matchStudent, isEligibleStudent, cpfRateKey } from './_referralIdentify.js';
 
 // Resolve PÚBLICO de organização por slug (?slug=ironfit).
 // GET (intacto): usado pela tela de login (App.jsx) para mostrar a MARCA da
-// academia identificada pela URL. Retorna apenas dados públicos (nome).
+// academia identificada pela URL. Retorna apenas dados públicos (nome e
+// produto: Stronilead ou STRONIX Gestão).
 //
 // FASE 2 das INDICAÇÕES (docs/indicacoes.md): este é o único endpoint 100%
 // público do app e a Vercel está no limite de 12 funções, então a página
@@ -123,7 +125,10 @@ export default withSentry(async function handler(req, res) {
     return res.status(200).json({
       found: true,
       tenantId: snap.id,
-      displayName: data.displayName || snap.id
+      displayName: data.displayName || snap.id,
+      // Stronilead ou STRONIX Gestão (src/lib/produto.js). Público como o
+      // nome: a tela de entrada vai usar para a marca e o endereço.
+      produto: produtoDe(data)
     });
   } catch (err) {
     console.error('tenant-resolve:', err?.message || err);

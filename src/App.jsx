@@ -223,7 +223,7 @@ function AppInner() {
   const [trialEndsAtMs, setTrialEndsAtMs] = useState(null);
   const [billingDue, setBillingDue] = useState(null); // { dueAtMs, overdue, invoiceUrl } | null
   // Resposta do /api/tenant-resolve para a MARCA da academia na tela de login:
-  // { slug, found, displayName? }. NÃO controla acesso (isso continua sendo o
+  // { slug, found, displayName?, produto? } (produto: src/lib/produto.js). NÃO controla acesso (isso continua sendo o
   // claim tenantId + as rules). A marca mostrada (urlTenant) é derivada abaixo.
   const [resolvedBrand, setResolvedBrand] = useState(null);
   // Volta do "Sair da visualização": { fromTenant, path, key }. routeDecision
@@ -350,7 +350,7 @@ function AppInner() {
     let alive = true;
     fetch(`/api/tenant-resolve?slug=${encodeURIComponent(loginSlug)}`)
       .then(r => r.json())
-      .then(d => { if (alive) setResolvedBrand(d?.found ? { slug: loginSlug, found: true, displayName: d.displayName } : { slug: loginSlug, found: false }); })
+      .then(d => { if (alive) setResolvedBrand(d?.found ? { slug: loginSlug, found: true, displayName: d.displayName, produto: d.produto } : { slug: loginSlug, found: false }); })
       .catch(() => { if (alive) setResolvedBrand({ slug: loginSlug, found: false }); });
     return () => { alive = false; };
   }, [loginSlug]);
