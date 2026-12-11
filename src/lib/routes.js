@@ -13,7 +13,7 @@
 // - Tela nova com primeiro segmento novo entra também em RESERVED_TENANT_SLUGS
 //   (src/lib/tenantSlug.js). O tenantSlug.test.js quebra se faltar.
 
-import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from './tenantSlug.js';
+import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia, enderecoDaAcademia } from './tenantSlug.js';
 import { ACTIONS, atendeLeads, can, canOpenScreen, isGestor, isMetaParticipant, podeConfigurar, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 
@@ -422,7 +422,8 @@ export function parseAppPath(pathname) {
   if (segs.length === 0) return out;
   const first = lower(segs[0]);
   if (first !== null && TENANT_SLUG_READ_RE.test(first) && !isReservedTenantSlug(first)) {
-    out.tenantSlug = first;
+    // O apelido do endereço vira o id: daqui para dentro só existe o id.
+    out.tenantSlug = idDaAcademia(first);
     if (segs.length === 1) {
       out.screen = HOME_SCREEN;
       return out;
@@ -448,7 +449,7 @@ const encode = (s) => {
 export function hrefFor(tenantId, screen, opts = {}) {
   const { leadId, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba } = opts || {};
   if (typeof tenantId !== 'string' || tenantId === '') return null;
-  const t = encode(tenantId);
+  const t = encode(enderecoDaAcademia(tenantId));
   if (t === null) return null;
   const base = `/${t}`;
   // O Operacional tem dois endereços. O link dele é o explícito, porque com o
@@ -661,8 +662,9 @@ function sessionPathFor(route, tenantId, base, home) {
   const raw = rawSegments(route.pathname);
   if (raw.length === 0) return home;
   if (route.tenantSlug === tenantId) {
-    // Mesma academia com outra caixa (/STRONIX/...): troca só o slug.
-    return decodeSegment(raw[0]) === tenantId ? null : joinPath(base, raw.slice(1));
+    // Mesma academia com outra caixa (/STRONIX/...) ou pelo id quando ela tem
+    // apelido (/stronix-crm-app/...): troca só o slug.
+    return decodeSegment(raw[0]) === enderecoDaAcademia(tenantId) ? null : joinPath(base, raw.slice(1));
   }
   // Tela sem academia (/pipeline, /ficha/<id>): põe a academia na frente.
   if (route.tenantSlug === null) return route.unknown ? home : joinPath(base, raw);

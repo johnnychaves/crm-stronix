@@ -18,8 +18,8 @@ describe('gerarNpsCode', () => {
 
 describe('npsLinkDe', () => {
   it('monta o endereço da página pública, e sem código não há link', () => {
-    expect(npsLinkDe('https://stronilead.com.br', 'stronix-crm-app', 'k7q2mx9pla')).toBe('https://stronilead.com.br/avaliar/stronix-crm-app/k7q2mx9pla');
-    expect(npsLinkDe('https://stronilead.com.br', 'stronix-crm-app', null)).toBeNull();
+    expect(npsLinkDe('https://stronilead.com.br', 'academia-alpha', 'k7q2mx9pla')).toBe('https://stronilead.com.br/avaliar/academia-alpha/k7q2mx9pla');
+    expect(npsLinkDe('https://stronilead.com.br', 'academia-alpha', null)).toBeNull();
     expect(npsLinkDe('https://stronilead.com.br', null, 'abc')).toBeNull();
   });
 });

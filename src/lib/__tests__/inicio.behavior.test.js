@@ -24,7 +24,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const AGORA = new Date(2026, 10, 20, 15, 0);
 const D = (y, mes, d, hh = 10) => new Date(y, mes - 1, d, hh);
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const MOD = ['faltosos'];
 const planos = [{ id: 'p1', name: 'Clube+ Start', modalityIds: ['pil'] }];
 const contratos = [

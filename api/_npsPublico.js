@@ -14,7 +14,7 @@ import { dataCollection } from './_auth.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
 import { captureError } from './_sentry.js';
 import { diaDeBrasilia, isoDoDia } from './_horarioDeBrasilia.js';
-import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from '../src/lib/tenantSlug.js';
+import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia } from '../src/lib/tenantSlug.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { isValidCpf } from '../src/lib/brazilLookups.js';
 import { normalizeContracts } from '../src/lib/operacional/base.js';
@@ -48,7 +48,7 @@ const hojeEmBrasilia = (agora) => isoDoDia(diaDeBrasilia(agora));
 
 // Academia ativa com o módulo e um único professor ativo com o código, ou null.
 export async function resolverLink(slugRaw, codeRaw) {
-  const slug = String(slugRaw || '').trim().toLowerCase();
+  const slug = idDaAcademia(String(slugRaw || '').trim().toLowerCase());
   const code = String(codeRaw || '').trim();
   if (!TENANT_SLUG_READ_RE.test(slug) || isReservedTenantSlug(slug) || !CODE_RE.test(code)) return null;
   const tSnap = await adminDb.collection('tenants').doc(slug).get();

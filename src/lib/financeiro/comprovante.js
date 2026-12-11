@@ -6,6 +6,7 @@
 // endereço do aluno. Puro e sem pacote: a gravação, as telas e a api/ leem daqui.
 import { STRONILEAD_URL } from '../zapIntegration.js';
 import { fmtBRL } from '../format.js';
+import { enderecoDaAcademia } from '../tenantSlug.js';
 import { tituloLegivel } from './titulos.js';
 
 export const STATUS_COMPROVANTE = Object.freeze({ VALIDO: 'valido', CANCELADO: 'cancelado' });
@@ -38,7 +39,7 @@ const corta = (v, max = NOME_MAX) => String(v ?? '').trim().slice(0, max) || nul
 export const codigoDoComprovante = (data, id) => `REC-${String(data || '').replace(/-/g, '')}-${String(id || '').slice(0, 4).toUpperCase()}`;
 
 // O endereço oficial, igual para todas as academias (ver zapIntegration.js).
-export const linkDoComprovante = (tenantId, id) => `${STRONILEAD_URL}/c/${tenantId}/${id}`;
+export const linkDoComprovante = (tenantId, id) => `${STRONILEAD_URL}/c/${enderecoDaAcademia(tenantId)}/${id}`;
 
 // Uma linha do comprovante: o título lido e o que a distribuição pagou nele.
 export const itemDoComprovante = (titulo, { pagoCentavos, multaCentavos = 0, jurosCentavos = 0 }) => ({
