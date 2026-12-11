@@ -93,6 +93,7 @@ Spec `docs/superpowers/specs/2026-12-01-perfis-de-acesso-design.md`.
 - A `api/` lê os módulos pelo `getSeatUsage`, que devolve `modules` (o convite, o cadastro de professor e a troca de papel passam isso ao `professorLinkRefusal`).
 - O console conta o professor à parte: `professorCount` no `api/super-overview.js`; o `consultantCount` (preço dos extras e MRR) não conta professor.
 - A tela "Feature flags" do console grava chaves globais em `flags/` que nenhuma parte do app lê.
+- **Produto da academia** (divisão Stronilead e STRONIX Gestão, plano https://claude.ai/artifact/1LgyLPWsJGMCXkFoqRwRih): `src/lib/produto.js`, puro (só importa `modules.js`). Com `faltosos` é a Gestão, sem é o Stronilead, e a falha nunca dá a Gestão (`produtoDe`). Também guarda o nome e o endereço de cada produto (`gestaostronix.com.br`, decisão do Johnny em 11/12/2026) e o produto de cada domínio (`produtoDoHost`; preview e localhost são null). O GET do `api/tenant-resolve.js` devolve o `produto`. Código novo que precise saber o produto pergunta aqui, nunca ao módulo direto.
 
 ## Endereço de cada tela
 

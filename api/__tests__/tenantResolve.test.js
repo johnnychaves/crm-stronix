@@ -69,9 +69,16 @@ describe('GET /api/tenant-resolve', () => {
   it('academia que existe continua devolvendo a marca', async () => {
     const res = resposta();
     await handler(pedido('academia-teste'), res);
-    expect(res.body).toEqual({ found: true, tenantId: 'academia-teste', displayName: 'Academia Teste' });
+    expect(res.body).toEqual({ found: true, tenantId: 'academia-teste', displayName: 'Academia Teste', produto: 'stronilead' });
     expect(limitador.chamadas).toBe(1);
     expect(banco.leituras).toEqual(['tenants/academia-teste']);
+  });
+
+  it('academia com o módulo faltosos responde que é da STRONIX Gestão', async () => {
+    banco.tenants = { 'academia-teste': { displayName: 'Academia Teste', modules: ['faltosos'] } };
+    const res = resposta();
+    await handler(pedido('academia-teste'), res);
+    expect(res.body).toEqual({ found: true, tenantId: 'academia-teste', displayName: 'Academia Teste', produto: 'gestao' });
   });
 
   it('academia que não existe lê o banco e responde found false', async () => {
