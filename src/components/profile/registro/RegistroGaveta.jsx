@@ -16,7 +16,7 @@ import {
   CATEGORIA, CATEGORIAS_DA_GAVETA, COLUNAS_DO_CSV, PERIODOS_REGISTRO, diaMes, filtrarRegistro, horaMin,
   juntarRegistro, legadoDaLinhaDoTempo, linhasDoRegistro, linhasParaCsv, pessoasDoRegistro, porMes,
 } from '../../../lib/registroLeitura.js';
-import { diasTexto } from '../../../lib/registro.js';
+import { diasTexto, ehDoTrancamento } from '../../../lib/registro.js';
 import { downloadCsv, toCsv } from '../../../lib/csvExport.js';
 
 const ON = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/50 dark:bg-brand-500/15 dark:text-brand-300';
@@ -41,7 +41,7 @@ function Pilula({ label, icon: Icon, active, text, ...rest }) {
   );
 }
 
-function Filtros({ f, pessoas }) {
+function Filtros({ f, pessoas, categorias }) {
   const catTexto = f.cats.length === 1 ? CATEGORIA[f.cats[0]].nome : `${f.cats.length} tipos`;
   const pessoaNome = pessoas.find((p) => p.id === f.pessoa)?.nome || 'Todos';
   return (
@@ -63,7 +63,7 @@ function Filtros({ f, pessoas }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className={cn('w-56', MENU)}>
           <DropdownMenuLabel>Mostrar</DropdownMenuLabel>
-          {CATEGORIAS_DA_GAVETA.map((c) => (
+          {categorias.map((c) => (
             <DropdownMenuCheckboxItem
               key={c.id}
               checked={f.cats.includes(c.id)}
@@ -182,7 +182,10 @@ function useFiltros() {
 
 // `onCloseFocus` devolve o foco a quem abriu (o botão Mais ações): o item do
 // menu que abriu a gaveta já não existe quando ela fecha.
-export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, podeExportar = false, onCloseFocus }) {
+// `gestao`: a academia tem o Stronix 2.0. Sem ele (o Stronilead) não há
+// Financeiro nem trancamento: a categoria some do filtro e as linhas de
+// trancamento, gravadas antes ou lidas da Linha do tempo, não aparecem.
+export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, podeExportar = false, onCloseFocus, gestao = true }) {
   const { linhas, erro } = useRegistroDaFicha({ db, leadId: lead?.id, active: open });
   const f = useFiltros();
   const [aberto, setAberto] = useState(null);
@@ -192,8 +195,10 @@ export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, pod
   const todas = useMemo(() => {
     if (!linhas) return null;
     const gravadas = linhasDoRegistro(linhas);
-    return juntarRegistro(gravadas, legadoDaLinhaDoTempo(interactions || [], gravadas));
-  }, [linhas, interactions]);
+    const tudo = juntarRegistro(gravadas, legadoDaLinhaDoTempo(interactions || [], gravadas));
+    return gestao ? tudo : tudo.filter((r) => !ehDoTrancamento(r.tipo) && r.categoria !== 'financeiro');
+  }, [linhas, interactions, gestao]);
+  const categorias = useMemo(() => (gestao ? CATEGORIAS_DA_GAVETA : CATEGORIAS_DA_GAVETA.filter((c) => c.id !== 'financeiro')), [gestao]);
   const { cats, periodo, pessoa, busca } = f;
   const lista = useMemo(() => (todas ? filtrarRegistro(todas, { cats, periodo, pessoa, busca }) : []), [todas, cats, periodo, pessoa, busca]);
   const pessoas = useMemo(() => pessoasDoRegistro(todas || []), [todas]);
@@ -219,13 +224,13 @@ export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, pod
             <SheetTitle ref={tituloRef} tabIndex={-1} className="font-display text-[17px] font-bold tracking-tight outline-none">Registro geral</SheetTitle>
             <SheetDescription className="text-[12.5px] text-muted-foreground">{descricao}</SheetDescription>
           </div>
-          {todas && todas.length > 0 && <Filtros f={f} pessoas={pessoas} />}
+          {todas && todas.length > 0 && <Filtros f={f} pessoas={pessoas} categorias={categorias} />}
         </header>
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-2">
           {erro && <p role="alert" className="py-10 text-center text-[13px] text-muted-foreground">Não deu para ler o registro. Feche e abra de novo.</p>}
           {!erro && !todas && <p className="py-10 text-center text-[13px] text-muted-foreground">Lendo o registro…</p>}
           {todas && todas.length === 0 && (
-            <p className="py-10 text-center text-[13px] text-muted-foreground">Nenhum registro ainda. As próximas mudanças de contrato, parcelas e consultor aparecem aqui.</p>
+            <p className="py-10 text-center text-[13px] text-muted-foreground">{gestao ? 'Nenhum registro ainda. As próximas mudanças de contrato, parcelas e consultor aparecem aqui.' : 'Nenhum registro ainda. As próximas mudanças de contrato e de consultor aparecem aqui.'}</p>
           )}
           {todas && todas.length > 0 && lista.length === 0 && (
             <p className="py-10 text-center text-[13px] text-muted-foreground">

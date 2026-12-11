@@ -113,3 +113,28 @@ describe('a gaveta', () => {
     expect([...document.querySelectorAll('button')].some((b) => b.textContent.includes('Exportar'))).toBe(true);
   });
 });
+
+describe('no Stronilead (sem o Stronix 2.0)', () => {
+  it('esconde o trancamento e o Financeiro, gravados ou lidos da Linha do tempo', () => {
+    const trancada = { ...gravada, id: 'r0', tipo: 'contrato_trancado', titulo: 'Contrato trancado', mudancas: [], dias: null, motivo: 'Viagem', em: new Date('2026-12-01T13:00:00Z') };
+    const antigas = [
+      ...interacoes,
+      { id: 'i5', text: 'Contrato trancado — Plano Musculação Anual (R$ 2.279,00).', type: 'status_change', createdAt: new Date('2026-05-02T12:00:00Z'), consultantName: 'Carlos Mendes', actorId: 'c1' },
+    ];
+    leitura.estado = { linhas: [gravada, trancada], erro: false };
+    montar({ gestao: false, interactions: antigas });
+    const texto = document.body.textContent;
+    expect(texto).toContain('Mariana Couto · 2 registros');
+    expect(texto).toContain('Contrato corrigido');
+    expect(texto).toContain('Consultor');
+    expect(texto).not.toContain('trancado');
+    expect(texto).not.toContain('Vencimento');
+  });
+
+  it('com o Stronix 2.0 continua tudo', () => {
+    const trancada = { ...gravada, id: 'r0', tipo: 'contrato_trancado', titulo: 'Contrato trancado', mudancas: [], dias: null, em: new Date('2026-12-01T13:00:00Z') };
+    leitura.estado = { linhas: [gravada, trancada], erro: false };
+    montar();
+    expect(document.body.textContent).toContain('Contrato trancado');
+  });
+});
