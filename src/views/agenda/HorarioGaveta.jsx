@@ -168,13 +168,15 @@ export function HorarioGaveta({ aberto, appUser, db, agora, onClose }) {
                 placeholder={soClientes ? 'Buscar cliente' : 'Buscar lead ou cliente'}
                 value={busca}
                 onChange={(e) => { setBusca(e.target.value); setEscolhido(null); setMsg(null); }}
-                aria-describedby="exp-busca-dica"
+                aria-describedby={escolhido ? undefined : 'exp-busca-dica'}
                 className={BUSCA}
               />
               </div>
-              <p id="exp-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">
-                {soClientes ? 'Só aparecem clientes. ' : ''}Digite ao menos duas letras do nome ou o telefone.
-              </p>
+              {escolhido ? <div className="h-3" /> : (
+                <p id="exp-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">
+                  {soClientes ? 'Só aparecem clientes. ' : ''}Digite ao menos duas letras do nome ou o telefone.
+                </p>
+              )}
               {escolhido ? (
                   <AgendarNoHorario
                     key={escolhido.id}

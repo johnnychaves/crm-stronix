@@ -174,8 +174,9 @@ export function quadroDosHorarios({ horariosExperimental, horariosVisita, datas,
     let estado; let textoB; let curto; let fala;
     if (passou) {
       estado = 'passou';
-      textoB = n === 1 ? primeiro : n > 1 ? `${n}/${vagas}` : 'Passou';
-      curto = n === 1 ? curtoNome : n > 1 ? `${n}/${vagas}` : '–';
+      // O horário que passou vazio fica só com o contorno apagado, sem texto.
+      textoB = n === 1 ? primeiro : n > 1 ? `${n}/${vagas}` : '';
+      curto = n === 1 ? curtoNome : n > 1 ? `${n}/${vagas}` : '';
       fala = n ? `${n} de ${vagas}, já passou` : 'ninguém marcado, já passou';
     } else if (cheia) {
       estado = 'cheia';
