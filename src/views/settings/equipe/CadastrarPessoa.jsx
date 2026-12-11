@@ -159,6 +159,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
       fichaId: ids.fichaId, nome: nomeLimpo(form.nome), email: form.email.trim().toLowerCase(), funcao: form.funcao,
       professorId: ids.professorId, modo: form.acesso, allowExtra: extra != null || extraAceito,
       perfilId: professorEnabled && form.perfilId !== 'gestor' ? form.perfilId : null,
+      tenantModules: appUser?.tenantModules,
     });
     if (r.extra != null) setExtraAceito(true);
     return r;

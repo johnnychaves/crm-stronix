@@ -105,6 +105,7 @@ import {
   groupZapSignalDays
 } from '../lib/timeline.js';
 import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
+import { origemDosLinks } from '../lib/produto.js';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
 function TabCount({ n, active }) {
@@ -800,7 +801,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Link público de indicação deste cliente. O menu do cabeçalho oferece as
   // duas saídas: copiar, ou abrir o WhatsApp DELE com a mensagem pronta para
   // ele repassar aos amigos.
-  const referralLink = buildReferralShareLink(window.location.origin, appId, lead.id);
+  const referralLink = buildReferralShareLink(origemDosLinks(appUser?.tenantModules, window.location.origin), appId, lead.id);
   const referralWaHref = whatsappHref(
     contact.phone,
     buildReferralWhatsAppText({ firstName: contactFirstName(contact.name), link: referralLink })

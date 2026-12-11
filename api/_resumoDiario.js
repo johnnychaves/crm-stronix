@@ -6,6 +6,8 @@ import { AULA_STATUS } from '../src/lib/aulas.js';
 import { appointmentsOf, appointmentRowsOf } from '../src/lib/crm/appointments.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { valorTexto } from '../src/lib/metas/metas.js';
+import { enderecoDoProdutoDe } from '../src/lib/produto.js';
+import { enderecoDaAcademia } from '../src/lib/tenantSlug.js';
 
 const BALDES = ['leads', 'clientesAtivos', 'exClientes', 'perdidos', 'semCadastro'];
 const ORDEM = { clientesAtivos: 4, exClientes: 3, leads: 2, perdidos: 1, semCadastro: 0 };
@@ -109,7 +111,6 @@ export function experimentaisDos7Dias(aulas, { fim, leadOf }) {
 }
 
 const PAPEL = { [ROLES.GESTOR]: 'gestor', [ROLES.CONSULTOR]: 'consultor' };
-const STRONILEAD_URL = 'https://stronilead.com.br';
 
 export function pessoasDoResumo(users, fichas) {
   const fichaPorUser = new Map(fichas.filter((f) => f.status !== 'desligado' && f.userId).map((f) => [f.userId, f]));
@@ -158,7 +159,9 @@ export function metasDoResumo(medidas, tituloDe) {
 export function montarResumo({ dia, academia, pessoas, conversas, vendas, experimentais, experimentais7d, metas }) {
   return {
     dia,
-    academia: { nome: academia.nome, slug: academia.slug, linkDashboard: `${STRONILEAD_URL}/${academia.slug}/visao-geral/crm` },
+    // O link abre no endereço do produto da academia (academia.modulos, o que o
+    // produtoDe aceita) e com o apelido do endereço; o slug segue o id.
+    academia: { nome: academia.nome, slug: academia.slug, linkDashboard: `${enderecoDoProdutoDe(academia.modulos)}/${enderecoDaAcademia(academia.slug)}/visao-geral/crm` },
     totais: { conversas: conversas.total, experimentais: experimentais.total, vendas: vendas.total },
     metas: metas.academia,
     experimentais7d,

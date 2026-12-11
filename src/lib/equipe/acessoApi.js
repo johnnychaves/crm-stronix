@@ -5,6 +5,7 @@
 import { auth } from '../firebase.js';
 import { ROLES } from '../acesso.js';
 import { generateTemporaryPassword } from '../passwordPolicy.js';
+import { origemDosLinks } from '../produto.js';
 
 const PAPEL = Object.freeze({ consultor: ROLES.CONSULTOR, gestor: ROLES.GESTOR, professor: ROLES.PROFESSOR });
 
@@ -21,7 +22,9 @@ async function enviar(url, body) {
 // do extra pago (o 409 com requiresExtraConfirmation, como no cadastro de
 // antes: a tela confirma e chama de novo com allowExtra), ou { erro }.
 // Nunca lança: o passo do acesso falha sem desfazer a ficha.
-export async function darAcesso({ fichaId, nome, email, funcao, professorId = null, modo, allowExtra = false, perfilId = null }) {
+// tenantModules (appUser.tenantModules) dá o endereço do link do convite: o do
+// produto da academia (origemDosLinks, em produto.js).
+export async function darAcesso({ fichaId, nome, email, funcao, professorId = null, modo, allowExtra = false, perfilId = null, tenantModules }) {
   const role = PAPEL[funcao];
   // O create do servidor faz consultor de qualquer papel que não seja
   // professor: gestor com senha viraria consultor sem aviso.
@@ -47,7 +50,7 @@ export async function darAcesso({ fichaId, nome, email, funcao, professorId = nu
     const { res, data } = await enviar('/api/invite-create', { email, role, allowExtra, fichaId, ...prof, ...perfil });
     if (res.status === 409 && data?.requiresExtraConfirmation) return { extra: data.extraUserPrice };
     if (!res.ok) return { erro: data.error || 'Não deu para gerar o convite.' };
-    return { ok: true, link: `${window.location.origin}/?invite=${encodeURIComponent(data.token)}&t=${encodeURIComponent(data.tenantId)}` };
+    return { ok: true, link: `${origemDosLinks(tenantModules, window.location.origin)}/?invite=${encodeURIComponent(data.token)}&t=${encodeURIComponent(data.tenantId)}` };
   } catch (e) {
     console.error('Erro ao dar acesso:', e?.code || e?.name);
     return { erro: 'Não deu para falar com o servidor. Tente de novo.' };

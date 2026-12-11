@@ -10,6 +10,7 @@ import { abreAPartirDe, estadoDaPesquisa, fimPassou, novaPesquisa, pesquisaEmCur
 import { BOTAO, BOTAO_PRI, Confirmacao } from './Confirmacao.jsx';
 import { PesquisaForm } from './PesquisaForm.jsx';
 import { diaTexto, periodoTexto, prazoTexto } from './pesquisasTexto.js';
+import { origemDosLinks } from '../../lib/produto.js';
 
 // A sub-tela Pesquisas do gestor (mockup B de 25/11/2026, pesquisa em
 // destaque): a pesquisa aberta num cartão escuro, com o andamento de cada
@@ -310,7 +311,7 @@ export function PesquisasTab({ db, appUser, tenantId, pesquisas, totais, profess
   const copiarLink = async (prof) => {
     const primeiro = String(prof.nome || '').trim().split(/\s+/)[0];
     try {
-      await navigator.clipboard.writeText(npsLinkDe(window.location.origin, tenantId, prof.npsCode));
+      await navigator.clipboard.writeText(npsLinkDe(origemDosLinks(appUser?.tenantModules, window.location.origin), tenantId, prof.npsCode));
       toast.success(`Link de ${primeiro} copiado.`);
     } catch {
       toast.error('Não deu para copiar. Abra o perfil do professor e copie de lá.');

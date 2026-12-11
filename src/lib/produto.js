@@ -69,3 +69,23 @@ export function produtoDoHost(host) {
 export function enderecoDoProduto(produto) {
   return ENDERECO_DO_PRODUTO[produto] || ENDERECO_DO_PRODUTO[PRODUTOS.STRONILEAD];
 }
+
+// O endereço do produto da academia (o documento ou a lista de módulos, como
+// no produtoDe). É o endereço fixo dos links que saem para fora e precisam
+// valer em qualquer lugar: o do Stronizap, o da TV, o link universal de
+// indicação, o comprovante e o resumo diário.
+export function enderecoDoProdutoDe(tenantOrModules) {
+  return enderecoDoProduto(produtoDe(tenantOrModules));
+}
+
+// A origem dos links que a pessoa copia na tela (indicação do cliente, NPS,
+// convite da equipe). Em produção, o endereço do produto da academia, mesmo
+// quando a pessoa entrou pelo domínio do outro produto. Fora dos domínios dos
+// produtos (preview da Vercel, localhost), a origem aberta, para o teste não
+// mandar ninguém para a produção.
+export function origemDosLinks(tenantOrModules, origemAtual) {
+  let host = null;
+  try { host = new URL(origemAtual).host; } catch { host = null; }
+  if (host && !produtoDoHost(host)) return origemAtual;
+  return enderecoDoProdutoDe(tenantOrModules);
+}
