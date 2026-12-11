@@ -5,7 +5,7 @@ import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { FUNCAO_TEXTO, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
-import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe } from '../../../lib/equipe/cadastro.js';
+import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe, soCadastro } from '../../../lib/equipe/cadastro.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { isGestor } from '../../../lib/acesso.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
@@ -20,6 +20,8 @@ const FUNCOES = [
   ['professor', 'Dá aula e tem carteira de alunos. Não ocupa vaga do plano.'],
   ['gestor', 'Configura a academia e vê a equipe toda. Entra por convite.'],
 ];
+// Sem o Stronix 2.0 o professor não entra no app: é só o nome e as modalidades.
+const PROFESSOR_SEM_2 = 'Dá as aulas experimentais. Só o nome e as modalidades, sem acesso ao app.';
 const ACESSO_TEXTO = { convite: 'Convite por link', senha: 'Senha temporária', sem: 'Sem acesso por enquanto' };
 const CARTAO = (on) => cn('flex w-full flex-col rounded-xl border p-3 text-left',
   on ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/15' : 'border-border bg-card hover:bg-muted/60');
@@ -86,10 +88,15 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
       .map((p) => [p.id, p.nome, p.tipo === 'aula' ? 'Dá aula.' : 'Vende.']),
     ...(gestorLogado ? [['gestor', 'Gestor', 'Pode tudo, inclusive mexer nos perfis. Entra por convite.']] : [])];
   const ctx = { professorEnabled, agora, professores, logins: (usersList || []).map((u) => u?.email) };
-  const passos = passosDe(form);
+  const simples = soCadastro(form, professorEnabled);
+  const passos = passosDe(form, professorEnabled);
   const feito = (p) => confirmados.has(p) && !faltaNoPasso(p, form, ctx);
-  const aberto = editando && passos.includes(editando) ? editando : (passos.find((p) => p !== 'acesso' && !feito(p)) ?? 'acesso');
-  const falta = faltaNoPasso(aberto, form, ctx);
+  // Sem o passo do acesso (o professor sem o Stronix 2.0), com tudo feito não
+  // fica passo aberto: só o Cadastrar.
+  const aberto = editando && passos.includes(editando) ? editando
+    : (passos.find((p) => p !== 'acesso' && !feito(p)) ?? (passos.includes('acesso') ? 'acesso' : null));
+  const prontoParaCadastrar = aberto === 'acesso' || aberto === null;
+  const falta = aberto ? faltaNoPasso(aberto, form, ctx) : null;
   const vagasCheias = seats?.maxConsultants != null && consultantCount >= seats.maxConsultants;
   const extra = form.funcao === 'consultor' && vagasCheias ? seats.extraUserPrice ?? null : null;
   const sujo = Boolean(form.funcao || form.nome.trim() || form.celular || form.email || form.modalidadeIds.length || form.vinculo || form.acesso);
@@ -98,10 +105,11 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   // some: o escolhido, ou o primeiro campo. No fim, o título do comprovante.
   // O comprovante foca o título depois do redesenho, com o corpo já sem o
   // inert: o Tentar de novo some quando dá certo e o foco cairia no body.
-  const focoKey = open && !fim ? aberto : null;
+  const focoKey = open && !fim ? (aberto ?? 'pronto') : null;
   useEffect(() => { if (fim) tituloFimRef.current?.focus(); }, [fim]);
   // O passo aberto recebe o foco: a opção marcada ou o primeiro campo.
   const focarPassoAberto = () => {
+    if (!corpoRef.current?.querySelector('[data-passo-aberto]')) { cadastrarRef.current?.focus(); return; }
     const el = corpoRef.current?.querySelector('[data-passo-aberto]');
     (el?.querySelector('[aria-checked="true"]') || el?.querySelector('input, button'))?.focus();
   };
@@ -201,7 +209,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
             if (e.key === 'Enter' && e.target.value) { e.preventDefault(); escolherPrimeiro(e.target.value); confirmar('funcao'); }
           }}
           onKeyUpCapture={() => { setaRef.current = false; }}>
-          {(professorEnabled ? opcoesPerfil : FUNCOES.map(([id, desc]) => [id, FUNCAO_TEXTO[id], desc])).map(([id, titulo, desc]) => (
+          {(professorEnabled ? opcoesPerfil : FUNCOES.map(([id, desc]) => [id, FUNCAO_TEXTO[id], id === 'professor' ? PROFESSOR_SEM_2 : desc])).map(([id, titulo, desc]) => (
             <RadioGroupOption key={id} value={id} className={CARTAO(escolhaPrimeiro === id)}
               // Clicar na já escolhida não muda o valor, mas confirma o passo.
               onClick={() => { if (escolhaPrimeiro === id && !setaRef.current) confirmar('funcao'); }}>
@@ -212,6 +220,9 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
           {professorEnabled && !perfis && <p className="text-[12.5px] text-muted-foreground">Carregando os perfis…</p>}
         </RadioGroup>
       );
+    }
+    if (p === 'quem' && simples) {
+      return <Fld label="Nome"><input name="nome" className={FIELD_INPUT} autoComplete="off" value={form.nome} onChange={(e) => set('nome', e.target.value)} /></Fld>;
     }
     if (p === 'quem') {
       return (
@@ -265,7 +276,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   };
 
   const statusTexto = fim ? (fim.extra != null ? 'Falta confirmar o extra.' : fim.erroAcesso ? 'O acesso ainda não foi criado.' : 'Salvo.')
-    : falta || (aberto === 'acesso' ? 'Tudo certo para cadastrar.' : '');
+    : falta || (prontoParaCadastrar ? 'Tudo certo para cadastrar.' : '');
 
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) pedirFechar(); }}>
@@ -280,7 +291,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
             <div className="min-w-0">
               <SheetTitle className="font-display text-[19px] font-bold">Cadastrar pessoa</SheetTitle>
-              <SheetDescription className="mt-1 text-[13px] text-muted-foreground">O resto da ficha (CPF, endereço, foto) fica para depois.</SheetDescription>
+              <SheetDescription className="mt-1 text-[13px] text-muted-foreground">{simples ? 'Só o nome e as modalidades em que dá aula.' : 'O resto da ficha (CPF, endereço, foto) fica para depois.'}</SheetDescription>
             </div>
             <button type="button" aria-label="Fechar" onClick={pedirFechar}
               className="-mr-2 grid size-9 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco">
@@ -296,7 +307,9 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
                 {fim.extra != null ? (
                   <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso até confirmar.</p>
                 ) : fim.erroAcesso && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso.</p>}
-                <p className="text-[13px] text-muted-foreground">Falta completar na ficha: foto, CPF, RG, nascimento e endereço.</p>
+                <p className="text-[13px] text-muted-foreground">{simples
+                  ? 'Já dá para escolher no Agendar da ficha do lead.'
+                  : 'Falta completar na ficha: foto, CPF, RG, nascimento e endereço.'}</p>
               </div>
             ) : passos.map((p, i) => {
               const estado = p === aberto ? 'aberto' : feito(p) ? 'feito' : 'espera';
@@ -344,12 +357,14 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
               <>
                 {fim.erroAcesso && <SettingsBtn size={38} onClick={tentarDeNovo}>{salvando ? 'Tentando…' : fim.extra != null ? 'Confirmar o extra' : 'Tentar de novo'}</SettingsBtn>}
                 <SettingsBtn size={38} onClick={() => sair(recomecar)}>Cadastrar outra pessoa</SettingsBtn>
-                <SettingsBtn size={38} kind="primary" onClick={() => sair(() => { onAbrirFicha(criada.fichaId); fechar(); })}>Completar a ficha</SettingsBtn>
+                {simples
+                  ? <SettingsBtn size={38} kind="primary" onClick={fechar}>Fechar</SettingsBtn>
+                  : <SettingsBtn size={38} kind="primary" onClick={() => sair(() => { onAbrirFicha(criada.fichaId); fechar(); })}>Completar a ficha</SettingsBtn>}
               </>
             ) : (
               <>
                 <SettingsBtn size={38} onClick={pedirFechar}>Cancelar</SettingsBtn>
-                {aberto === 'acesso' && (
+                {prontoParaCadastrar && (
                   <SettingsBtn ref={cadastrarRef} size={38} kind="primary" disabled={!!falta} onClick={cadastrar}>
                     {salvando ? 'Cadastrando…' : extra != null && form.acesso !== 'sem' ? 'Cadastrar como extra' : 'Cadastrar'}
                   </SettingsBtn>

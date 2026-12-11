@@ -91,4 +91,12 @@ describe('lista da equipe', () => {
     await montar({ pessoas: [] });
     expect(document.body.textContent).toContain('Ninguém neste filtro.');
   });
+  it('sem o Stronix 2.0, a linha do professor não tem vínculo, tempo na equipe nem anel da ficha', async () => {
+    await montar({ professorEnabled: false });
+    const linha = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Otávio Costa').closest('.grid');
+    expect(linha.textContent).not.toContain('Estagiário');
+    expect(linha.textContent).not.toContain('9 meses');
+    expect(linha.textContent).toContain('—');
+    expect(linha.textContent).not.toMatch(/\d+\/\d+/);
+  });
 });

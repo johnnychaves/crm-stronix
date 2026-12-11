@@ -195,6 +195,16 @@ describe('heroActionsOf: os botões em cada situação', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, pode: { desfazerTrancamento: true } }))
       .toEqual({ primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'cancelar'] });
   });
+  // Johnny (11/12/2026): o Stronilead (sem o Stronix 2.0) não tranca. O
+  // trancado de antes fica só com Reativar e Cancelar, para não ficar preso.
+  it('no Stronilead (trancamento: false), sem Trancar, Mudar a volta nem Desfazer', () => {
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, trancamento: false })).toEqual({ primary: 'renovar', actions: ['corrigir', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, hasNext: true, trancamento: false })).toEqual({ primary: null, actions: ['cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, trancamento: false, pode: { desfazerTrancamento: true, darDias: true } }))
+      .toEqual({ primary: 'reativar', actions: ['cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true, trancamento: false })).toEqual({ primary: null, actions: ['reativar', 'cancelar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.AGENDADO, trancamento: false })).toEqual(heroActionsOf({ status: CONTRACT_STATUS.AGENDADO }));
+  });
   it('com trancamento marcado, o Trancar some', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, marcado: true })).toEqual({ primary: 'renovar', actions: ['corrigir', 'cancelar'] });
   });

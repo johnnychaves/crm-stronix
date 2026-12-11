@@ -143,6 +143,7 @@ describe('cabeçalho da ficha: Próximo passo', () => {
 });
 
 describe('cabeçalho da ficha: Mais ações', () => {
+  // O Registro geral vem primeiro em toda academia (Johnny, 11/12/2026).
   // O LossReasonModal ainda não é um Dialog: devolver o foco ao "Mais ações"
   // deixava o foco atrás do fundo escuro. O menu não o devolve nesse caso, e a
   // janela abre com o foco na lista de motivos.
@@ -151,7 +152,7 @@ describe('cabeçalho da ficha: Mais ações', () => {
     const gatilho = porLabel('Mais ações');
     gatilho.focus();
     await tecla(gatilho, 'Enter');
-    expect(itens()).toEqual(['Marcar perda']);
+    expect(itens()).toEqual(['Registro geral', 'Marcar perda']);
     await clicar(item('Marcar perda'));
     await esperar();
     expect(document.body.textContent).toContain('Diga por que esse lead foi perdido.');
@@ -172,7 +173,7 @@ describe('cabeçalho da ficha: Mais ações', () => {
   it('o gestor também tem Excluir lead no menu', async () => {
     await montar();
     await tecla(porLabel('Mais ações'), 'Enter');
-    expect(itens()).toEqual(['Marcar perda', 'Excluir lead']);
+    expect(itens()).toEqual(['Registro geral', 'Marcar perda', 'Excluir lead']);
   });
 
   it('lead em Perda: o Reativar lead fica à vista, e o menu não oferece Marcar perda', async () => {
@@ -180,7 +181,7 @@ describe('cabeçalho da ficha: Mais ações', () => {
     await montar({ lead: perdido });
     expect([...document.body.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Reativar lead')).toBe(true);
     await tecla(porLabel('Mais ações'), 'Enter');
-    expect(itens()).toEqual(['Excluir lead']);
+    expect(itens()).toEqual(['Registro geral', 'Excluir lead']);
   });
 });
 
@@ -231,7 +232,7 @@ describe('cabeçalho da ficha: Indicações', () => {
     const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await montar({ lead: CLIENTE });
     await tecla(porLabel('Mais ações'), 'Enter');
-    expect(itens()).toEqual(['Excluir cliente']);
+    expect(itens()).toEqual(['Registro geral', 'Excluir cliente']);
     await clicar(item('Excluir cliente'));
     expect(confirmar).toHaveBeenCalledWith('Excluir este cliente permanentemente? Não dá pra desfazer.');
     confirmar.mockRestore();

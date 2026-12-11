@@ -141,6 +141,10 @@ export const fotoDe = (pessoa) => (pessoa?.professor ? pessoa.professor.photoUrl
 
 // O anel e a linha "Falta:". Cada item diz o bloco onde é preenchido, e o id
 // é o `name` do campo no formulário, para o atalho levar o cursor até ele.
+// Sem o Stronix 2.0, o professor não tem ficha de equipe (vínculo, admissão,
+// documentos, acesso): é só o cadastro com o nome e as modalidades.
+export const soCadastroDaPessoa = (pessoa, professorEnabled) => !professorEnabled && pessoa?.funcao === 'professor';
+
 export function faltasDaFicha(pessoa) {
   const f = pessoa?.ficha || {};
   const end = f.endereco || {};
@@ -168,6 +172,9 @@ const ENDERECO = Object.freeze(['cep', 'street', 'number', 'complement', 'neighb
 // quem ainda não tem ficha).
 export function formDoBloco(bloco, pessoa) {
   const f = pessoa?.ficha || {};
+  if (bloco === 'cadastro') {
+    return { nome: f.nome || pessoa?.nome || '', modalidadeIds: pessoa?.professor?.modalidadeIds ? [...pessoa.professor.modalidadeIds] : [] };
+  }
   if (bloco === 'identidade') {
     return { nome: f.nome || pessoa?.nome || '', cpf: f.cpf || '', rg: f.rg || '', nascimento: f.nascimento || '' };
   }
@@ -199,14 +206,31 @@ export function patchDoBloco(bloco, form, ctx = {}) {
   const { pessoa = null, autor = null, agora = new Date(), professores = [] } = ctx;
   const hoje = hojeIso(agora);
 
-  if (bloco === 'identidade') {
-    const nome = nomeLimpo(form.nome);
+  const problemaDoNome = (nome) => {
     if (!nome) return recusa('Escreva o nome completo.', 'nome');
     if (nome.length > 120) return recusa('O nome passa de 120 letras.', 'nome');
     if (pessoa?.professor) {
       const igual = (professores || []).find((p) => p?.id !== pessoa.professor.id && nomeLimpo(p?.nome).toLowerCase() === nome.toLowerCase());
       if (igual) return recusa(`Já existe um professor com o nome "${nome}".`, 'nome');
     }
+    return null;
+  };
+
+  // O professor sem o Stronix 2.0 é só o cadastro: nome e modalidades
+  // (Johnny, 10/12/2026). Grava o nome na ficha e as modalidades no professor.
+  if (bloco === 'cadastro') {
+    const nome = nomeLimpo(form.nome);
+    const problema = problemaDoNome(nome);
+    if (problema) return problema;
+    const modalidadeIds = Array.isArray(form.modalidadeIds) ? [...form.modalidadeIds] : [];
+    if (!modalidadeIds.length) return recusa('Escolha pelo menos uma modalidade.', 'modalidadeIds');
+    return { ficha: { nome }, professor: pessoa?.professor ? { modalidadeIds } : null };
+  }
+
+  if (bloco === 'identidade') {
+    const nome = nomeLimpo(form.nome);
+    const problema = problemaDoNome(nome);
+    if (problema) return problema;
     const cpf = digitos(form.cpf);
     if (cpf && !isValidCpf(cpf)) return recusa('CPF inválido.', 'cpf');
     const nascimento = so(form.nascimento);

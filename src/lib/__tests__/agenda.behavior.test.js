@@ -15,6 +15,9 @@ const grava = vi.hoisted(() => ({
   marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn(),
   entrarNaFila: vi.fn(), sairDaFila: vi.fn(), cancelarAulasDaAcademia: vi.fn(),
 }));
+// O passeio da Agenda (agendaTutorial.behavior.test.js) abriria sozinho 600 ms
+// depois de o quadro carregar, por cima do que estes testes clicam.
+vi.mock('../agendaTutorial.js', async (original) => ({ ...(await original()), agendaTutorialVisto: () => true }));
 vi.mock('../agenda/agendaWrites.js', () => grava);
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();

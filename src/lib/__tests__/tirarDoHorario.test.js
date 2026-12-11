@@ -4,7 +4,7 @@
 // gravação num lote só (tirarDoHorario).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const m = vi.hoisted(() => ({ byPath: {}, lead: null, commits: [] }));
+const m = vi.hoisted(() => ({ byPath: {}, lead: null, commits: [], semModulo: false }));
 vi.mock('../firebase.js', () => ({ appId: 'acad', AULAS_PATH: 'stronix_aulas', FREEPASS_PATH: 'stronix_freepass', LEADS_PATH: 'stronix_leads', INTERACTIONS_PATH: 'stronix_interactions' }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db, ...p) => ({ path: p.join('/') }),
@@ -12,7 +12,11 @@ vi.mock('firebase/firestore', () => ({
   query: (col) => ({ col }),
   where: () => ({}),
   getDoc: async () => ({ id: 'L1', exists: () => Boolean(m.lead), data: () => m.lead }),
-  getDocs: async (q) => ({ docs: (m.byPath[q.col.path] || []).map(([id, d]) => ({ id, data: () => d })) }),
+  getDocs: async (q) => {
+    // Como a regra de stronix_freepass: sem o módulo, ler os freepass é recusado.
+    if (m.semModulo && q.col.path.endsWith('stronix_freepass')) throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    return { docs: (m.byPath[q.col.path] || []).map(([id, d]) => ({ id, data: () => d })) };
+  },
   serverTimestamp: () => 'TS',
   increment: (n) => ({ inc: n }),
 }));
@@ -40,7 +44,7 @@ const fp = (over = {}) => ({
   status: 'correndo', startsAt: new Date(2026, 11, 1), endsAt: null, contractAtStart: null, ...over,
 });
 
-beforeEach(() => { m.byPath = {}; m.lead = null; m.commits = []; logInteractions.mockClear(); });
+beforeEach(() => { m.byPath = {}; m.lead = null; m.commits = []; m.semModulo = false; logInteractions.mockClear(); });
 
 describe('textoDoCancelamento', () => {
   it('diz o que foi cancelado, o dia e a hora', () => {
@@ -99,6 +103,16 @@ describe('tirarDoHorario', () => {
     expect(patch).toMatchObject({ appointmentScheduledFor: null });
     expect(m.commits[0]).toContainEqual(['update', `${AULAS}/r1`, { status: 'cancelled', outcomeAt: 'TS' }]);
     expect(m.commits[0]).toContainEqual(['update', `${FPS}/f1`, expect.objectContaining({ aulas: 0 })]);
+  });
+
+  // Bug do code review de 11/12/2026: sem o Stronix 2.0 o Cancelar da gaveta
+  // lia stronix_freepass, a regra recusava e nada era gravado.
+  it('sem o Stronix 2.0 não lê os freepass e cancela assim mesmo', async () => {
+    m.semModulo = true;
+    m.lead = lead();
+    m.byPath[AULAS] = [['r1', reg('r1', quinta(15))]];
+    await tirarDoHorario({ db: {}, appUser: { id: 'u1', authUid: 'a1' }, registro: { id: 'r1', leadId: 'L1' }, freepassOn: false, now });
+    expect(m.commits[0]).toContainEqual(['update', `${AULAS}/r1`, { status: 'cancelled', outcomeAt: 'TS' }]);
   });
 
   it('recusa quando o registro já mudou, sem gravar', async () => {

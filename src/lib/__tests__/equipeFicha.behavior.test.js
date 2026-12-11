@@ -265,3 +265,48 @@ describe('ficha da equipe', () => {
     expect(botao('Dar acesso')).toBeUndefined();
   });
 });
+
+describe('professor sem o Stronix 2.0 (só o cadastro)', () => {
+  const livia = montarEquipe({
+    fichas: [{ id: 'p-livia', professorId: 'p-livia', funcao: 'professor', vinculo: null, status: 'ativo', movimentacoes: [] }],
+    users: [], agora: new Date(2026, 10, 26),
+    professores: [{ id: 'p-livia', nome: 'Lívia Martins', modalidadeIds: ['m-func'] }],
+  })[0];
+  const sem2 = { professorEnabled: false, professores: [{ id: 'p-livia', nome: 'Lívia Martins' }] };
+
+  it('mostra só o nome, as modalidades e a foto: sem vínculo, admissão, anel, abas nem "Falta:"', async () => {
+    await montar('dados', sem2, livia);
+    const texto = document.body.textContent;
+    expect(document.querySelector('h1').textContent).toBe('Lívia Martins');
+    expect(texto).toContain('Funcional');
+    for (const fora of ['Falta:', 'Vínculo', 'Sem vínculo', 'Admissão', 'Sem data de admissão', 'CPF', 'CREF', 'Movimentações', 'Acesso ao app', 'Sem acesso', '/10']) {
+      expect(texto).not.toContain(fora);
+    }
+    expect([...document.querySelectorAll('[data-bloco]')].map((b) => b.dataset.bloco)).toEqual(['cadastro']);
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
+  });
+  it('editar grava o nome na ficha e as modalidades no professor', async () => {
+    await montar('dados', { ...sem2, modalities: [{ id: 'm-func', name: 'Funcional' }, { id: 'm-pil', name: 'Pilates' }] }, livia);
+    await editar('cadastro');
+    await clicar(botao('Pilates'));
+    await clicar(botao('Salvar cadastro'));
+    expect(gravacoes.blocos).toEqual([{ id: 'p-livia', campos: { nome: 'Lívia Martins' } }]);
+    expect(gravacoes.profs.at(-1)).toEqual({ id: 'p-livia', campos: { modalidadeIds: ['m-func', 'm-pil'] } });
+    expect(gravacoes.avisos).toContain('Cadastro salvo.');
+  });
+  it('sem modalidade não grava e diz o porquê', async () => {
+    gravacoes.profs = [];
+    await montar('dados', sem2, livia);
+    await editar('cadastro');
+    await clicar(botao('Funcional'));
+    await clicar(botao('Salvar cadastro'));
+    expect(gravacoes.blocos).toEqual([]);
+    expect(gravacoes.profs).toEqual([]);
+    expect(document.querySelector('[role="alert"]').textContent).toBe('Escolha pelo menos uma modalidade.');
+  });
+  it('com o Stronix 2.0 o mesmo professor continua com a ficha inteira', async () => {
+    await montar('dados', { professorEnabled: true }, livia);
+    expect(document.body.textContent).toContain('Falta:');
+    expect(document.querySelector('[role="tablist"]')).not.toBeNull();
+  });
+});

@@ -4,7 +4,7 @@
 // em horariosExp.js.
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, where } from 'firebase/firestore';
 import { appId, AULAS_PATH, EXP_VAGAS_PATH } from '../firebase.js';
-import { chaveDoDia, idDaVaga, vagaParaGravar, vagaParaGravarDoc } from './horariosExp.js';
+import { VAGAS_LIDAS, chaveDoDia, idDaVaga, vagaParaGravar, vagaParaGravarDoc } from './horariosExp.js';
 
 const base = (db, ...p) => ['artifacts', appId, 'public', 'data', ...p];
 
@@ -26,7 +26,7 @@ export async function conferirVaga({ db, horario, inicio, inicioDoRegistro = ini
   ));
   const registros = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   const dia = chaveDoDia(inicio);
-  const vagas = await Promise.all(Array.from({ length: horario.vagas }, async (_, i) => {
+  const vagas = await Promise.all(Array.from({ length: VAGAS_LIDAS }, async (_, i) => {
     const v = await getDoc(doc(db, ...base(db, EXP_VAGAS_PATH, idDaVaga(horario.id, dia, i + 1))));
     return v.exists() ? v.data() : null;
   }));

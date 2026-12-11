@@ -148,6 +148,17 @@ describe('vagaParaGravar', () => {
     const b = { ...base, horario: h14 };
     expect(vagaParaGravar({ ...b, registros: [reg('novo', as(16))], vagas: [null] })).toEqual({ n: 1 });
   });
+  // Bug do code review de 11/12/2026: a grade trocou de modalidade com gente
+  // marcada. O registro antigo não ocupa mais o horário, mas a vaga dele segue
+  // válida (a regra não deixa regravar), e o horário vazio dava "acabou de ser
+  // ocupado". Agora o número segue para a próxima vaga livre.
+  it('pula a vaga presa a um registro que não ocupa mais o horário', () => {
+    const b = { ...base, horario: h14 };
+    const outraModalidade = reg('antigo', inicio, { modality: 'Crossfit' });
+    expect(vagaParaGravar({ ...b, registros: [outraModalidade], vagas: [vaga('antigo'), null] })).toEqual({ n: 2 });
+    // A lotação continua a dos ocupantes: com o horário cheio, nada.
+    expect(vagaParaGravar({ ...b, registros: [outraModalidade, reg('x', inicio)], vagas: [vaga('antigo'), vaga('x'), null] })).toBeNull();
+  });
 });
 
 describe('o documento da vaga', () => {

@@ -101,8 +101,35 @@ describe('Remarcar da Meta com horários', () => {
     expect(onConfirm.mock.calls[0][8]).toBeNull();
   });
 
-  it('sem o Stronix 2.0, nada muda', async () => {
-    await render(h(RescheduleModal, { lead, categorySlug: 'visita_hoje', currentDate: new Date(2026, 9, 16, 16, 30), currentType: 'visita', onConfirm: vi.fn(), onClose: vi.fn() }));
+  // Os horários valem para todas as academias (Johnny, 10/12/2026).
+  it('sem o Stronix 2.0, a visita também escolhe da lista', async () => {
+    const onConfirm = vi.fn(async () => {});
+    await render(h(RescheduleModal, { lead, categorySlug: 'visita_hoje', currentDate: new Date(2026, 9, 16, 16, 30), currentType: 'visita', onConfirm, onClose: vi.fn(), db: {} }));
+    expect(document.querySelector('[data-slot="horarios"]')).not.toBeNull();
+    expect(document.querySelector('input[type="time"]')).toBeNull();
+    await act(async () => { botao('10:00, Livre').click(); });
+    await act(async () => { botao('Remarcar').click(); });
+    expect(onConfirm.mock.calls[0][8]).toMatchObject({ id: 'hv_aaaaaaaa', inicio: '10:00' });
+  });
+
+  // Code review de 11/12/2026: sem a quantidade, o Remarcar apagava o passe
+  // livre do lead (trialClassesPlanned) e com ele o Visitante. Ela fica, com a
+  // do lead já marcada.
+  it('sem o Stronix 2.0 e com horário, a aula mantém a quantidade de aulas do lead', async () => {
+    const onConfirm = vi.fn(async () => {});
+    const aula = { id: 'l1', name: 'Mateus Brandão', appointmentType: 'aula_experimental', appointmentModality: 'Pilates', appointmentSoloTraining: true, trialClassesPlanned: 1 };
+    await render(h(RescheduleModal, { lead: aula, categorySlug: 'aula_hoje', currentDate: new Date(2026, 9, 16, 16, 30), currentType: 'aula_experimental', onConfirm, onClose: vi.fn(), db: {} }));
+    expect(document.querySelector('[data-slot="horarios"]')).not.toBeNull();
+    expect(document.body.textContent).toMatch(/Pilates · .* · 1 aula/);
+    await act(async () => { botao('09:00, Livre').click(); });
+    await act(async () => { botao('Remarcar').click(); });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm.mock.calls[0][4]).toBe(1);
+    expect(onConfirm.mock.calls[0][8]).toMatchObject({ id: 'he_aaaaaaaa', inicio: '09:00' });
+  });
+
+  it('sem o Stronix 2.0 e sem horário para a unidade, fica o campo de dia e hora de sempre', async () => {
+    await render(h(RescheduleModal, { lead: { ...lead, appointmentUnit: 'Zona Sul' }, categorySlug: 'visita_hoje', currentDate: new Date(2026, 9, 16, 16, 30), currentType: 'visita', onConfirm: vi.fn(), onClose: vi.fn(), db: {} }));
     expect(document.querySelector('[data-slot="horarios"]')).toBeNull();
     expect(document.querySelector('input[type="time"]')).not.toBeNull();
   });

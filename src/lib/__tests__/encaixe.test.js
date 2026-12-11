@@ -130,7 +130,7 @@ describe('quadroDosHorarios', () => {
     expect(q.info.get('he_15')).toMatchObject({ estado: 'cheia', texto: 'Mariana C.' });
     expect(q.info.get('he_16')).toMatchObject({ estado: 'cheia' });
     expect(q.info.get('hv_10')).toMatchObject({ estado: 'livre', texto: 'Livre', titulo: 'Visita na unidade Centro' });
-    expect(quadroDosHorarios({ ...base, agora: as(12) }).info.get('hv_10')).toMatchObject({ estado: 'passou', texto: 'Passou' });
+    expect(quadroDosHorarios({ ...base, agora: as(12) }).info.get('hv_10')).toMatchObject({ estado: 'passou', texto: '', curto: '' });
     expect(q.info.get('r_b')).toMatchObject({ encaixe: true, texto: 'Mariana C.', estado: 'cheia' });
     expect(q.grades[2].horarios).toEqual([{ id: 'r_b', diaSemana: 4, inicio: '15:30', duracaoMin: 60, vagas: 1 }]);
     expect(q.totais).toEqual({ agendamentos: 2, ocupados: 3 });

@@ -614,18 +614,18 @@ async function handleDailySummary(req, res) {
 }
 
 // Os horários de aula experimental e de visita, com as vagas de cada um nos
-// próximos dias (api/_zapHorarios.js). Só com o módulo Stronix 2.0 e só com
-// horário cadastrado: sem isso, as listas vão vazias e nada é lido.
+// próximos dias (api/_zapHorarios.js). Valem para todas as academias (Johnny,
+// 10/12/2026), com ou sem o Stronix 2.0. Sem horário cadastrado, as listas vão
+// vazias e os registros não são lidos.
 // Os horários moram na Grade de horários (as grades de aula experimental e de
-// visita): sem o módulo, nem lê.
-async function lerListasDosHorarios(tenantId, tenant) {
-  if (!hasModule(tenant, MODULES.FALTOSOS)) return null;
+// visita).
+async function lerListasDosHorarios(tenantId) {
   return listasDasGrades(docsOf(await academyCollection(tenantId, GRADES_PATH).get()));
 }
 
-async function horariosDasOpcoes(tenantId, tenant, catalogs, agora) {
+async function horariosDasOpcoes(tenantId, catalogs, agora) {
   const vazio = { aula: [], visita: [] };
-  const listas = await lerListasDosHorarios(tenantId, tenant);
+  const listas = await lerListasDosHorarios(tenantId);
   if (!listas || !temHorarios(listas)) return vazio;
   const { de, ate } = janelaDosHorarios(agora);
   const registros = docsOf(await academyCollection(tenantId, AULAS_PATH)
@@ -657,7 +657,7 @@ async function handleScheduleOptions(req, res) {
     const barrado = scheduleRefusal(member, email, tenant);
     if (barrado) return responder(res, barrado);
 
-    const horarios = await horariosDasOpcoes(tenantId, tenant, catalogs, agora);
+    const horarios = await horariosDasOpcoes(tenantId, catalogs, agora);
     return res.status(200).json(
       buildScheduleOptions({ member, catalogs, owner: people.dono, wards: people.menores, team, horarios, now: agora })
     );
@@ -700,9 +700,9 @@ async function handleSchedule(req, res) {
     const schedule = scheduleWithStoredNames(read.value.schedule, catalogs);
     const problem = checkScheduleCatalog(schedule, catalogs) || checkFuture(at, agora);
     if (problem) return responder(res, problem);
-    // Com o módulo Stronix 2.0, a modalidade (ou a unidade) com horários só
-    // aceita um horário da lista, e a vaga vai na mesma transação.
-    const listas = await lerListasDosHorarios(tenantId, tenant);
+    // A modalidade (ou a unidade) com horários só aceita um horário da lista,
+    // e a vaga vai na mesma transação.
+    const listas = await lerListasDosHorarios(tenantId);
     const slot = listas
       ? horarioDoPedido({ listas, schedule, at, modalities: catalogs.modalities, units: catalogs.units })
       : { horario: null };

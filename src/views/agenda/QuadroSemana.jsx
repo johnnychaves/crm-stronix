@@ -42,8 +42,9 @@ const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 // soltar o lead arrastado numa coluna de dia, no minuto arredondado
 // (minutoDoPonto); `fantasma` ({ diaSemana, minuto, duracaoMin, texto, aviso })
 // desenha onde ele vai cair, e `info.realce` ('ok' ou 'aviso') contorna os
-// horários que ele cruza.
-export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true, soltar = null, fantasma = null }) {
+// horários que ele cruza. `tutorial` (texto, ou função que recebe o `info` do
+// bloco) vai no data-tutorial do bloco: o passeio da Agenda acende o primeiro.
+export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true, soltar = null, fantasma = null, tutorial = null }) {
   const editada = editId ? grades.find((g) => g.id === editId) : null;
   const ids = new Set(modalities.map((m) => m.id));
   // A grade de aula experimental tem a faixa dela ao lado da faixa das aulas da
@@ -163,6 +164,7 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                           <button
                             key={`${g.id}-${x.id}`}
                             type="button"
+                            data-tutorial={(typeof tutorial === 'function' ? tutorial(info) : tutorial) || undefined}
                             disabled={Boolean(editId) && g.id !== editId}
                             // Com a gaveta aberta, o caminho do teclado é a lista de horários dela.
                             tabIndex={editId ? -1 : undefined}

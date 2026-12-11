@@ -88,7 +88,6 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
       .catch((err) => { console.error('readMetaFreepassData', err); if (live) setFpData({ error: true }); });
     return () => { live = false; };
   }, [freepassOn, db, leadId]);
-  const showQty = !freepassOn;
   const typeText = isAula ? 'Aula experimental' : 'Visita';
   const professorText = professorSel === SOLO_TRAINING
     ? SOLO_TRAINING_LABEL
@@ -103,13 +102,16 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
   // a hora saem da lista, e o horário escolhido vale só para o tipo e a
   // modalidade em que foi escolhido.
   const horarioTipo = isAula ? TIPOS_DE_HORARIO.AULA : TIPOS_DE_HORARIO.VISITA;
-  const horarios = freepassOn
-    ? horariosPara({
-        horarios: isAula ? horariosExperimental : horariosVisita, tipo: horarioTipo,
-        modalidade: modalityName, unidade: lead?.appointmentUnit || null, modalities, units,
-      })
-    : [];
+  // Valem para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
+  const horarios = horariosPara({
+    horarios: isAula ? horariosExperimental : horariosVisita, tipo: horarioTipo,
+    modalidade: modalityName, unidade: lead?.appointmentUnit || null, modalities, units,
+  });
   const usaHorarios = horarios.length > 0;
+  // Sem o Stronix 2.0, a quantidade é o passe livre do lead (trialClassesPlanned),
+  // com ou sem horário: sem ela o lead perde o passe e o Visitante (code review
+  // de 11/12/2026).
+  const showQty = !freepassOn;
   const { registros, erro: erroDosRegistros } = useRegistrosDosHorarios({ db, enabled: usaHorarios });
   const ignorarIds = (registros || []).filter((r) => r.leadId === leadId && r.status === AULA_STATUS.AGENDADA).map((r) => r.id);
   const [slot, setSlot] = useState(null);

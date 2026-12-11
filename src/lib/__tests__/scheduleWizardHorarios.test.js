@@ -119,6 +119,22 @@ describe('aula com horários', () => {
     expect(document.body.textContent).toContain('Lendo os horários');
   });
 
+  // Code review de 11/12/2026: sem o módulo, a aula com horário ficava sem a
+  // quantidade, e o lead sem o passe livre (trialClassesPlanned) e o Visitante.
+  // Professores segue o último passo, para aceitar mais de um professor.
+  it('sem o módulo e com horário, a aula pede a quantidade antes do horário', async () => {
+    const onConfirm = await montar({ freepassOn: false });
+    await clicar(botao('Pilates'));
+    expect(passos()).toEqual(['TipoAula experimental', 'ModalidadePilates', 'Quantas aulas', 'Dia e horário', 'Professores']);
+    await clicar(botao('1 aula'));
+    await clicar(horario('15:00'));
+    await clicar(botao('Leonardo'));
+    await clicar(botao('Bia'));
+    expect(document.body.textContent).toContain('Fica com Leonardo e Bia.');
+    await clicar(botao('Confirmar agendamento'));
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ quantidade: 1, professorIds: ['p1', 'p2'], horario: { id: 'he_15' } });
+  });
+
   it('sem o módulo, nada muda', async () => {
     await montar({ horariosOn: false, freepassOn: false });
     await clicar(botao('Pilates'));

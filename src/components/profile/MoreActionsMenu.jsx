@@ -15,7 +15,7 @@ import {
 // prende o foco enquanto existe), e o menu não devolve o foco ao botão nesse
 // caso, senão ele ficaria atrás do fundo escuro da janela.
 //
-// O Registro geral (Stronix 2.0, quem tem "Ver o Registro geral") vem primeiro
+// O Registro geral (toda academia, quem tem "Ver o Registro geral") vem primeiro
 // e abre a gaveta do mesmo jeito, depois de o menu fechar. `triggerRef` deixa a
 // ficha devolver o foco ao botão quando a gaveta fecha.
 export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, canLoss, lossDisabled, onLoss, canDelete, onDelete, triggerRef }) {

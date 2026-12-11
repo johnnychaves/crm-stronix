@@ -29,6 +29,7 @@ vi.mock('../firebase.js', () => ({
   LEADS_PATH: 'stronix_leads',
   INTERACTIONS_PATH: 'stronix_interactions',
   CONTRACTS_PATH: 'stronix_contratos',
+  REGISTRO_PATH: 'stronix_registro',
   TITULOS_PATH: 'stronix_titulos',
   COMPROVANTES_PATH: 'stronix_comprovantes',
 }));

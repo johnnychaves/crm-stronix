@@ -12,7 +12,7 @@
 // Agendar aberto no encaixe: a gravação é a do Agendar (handleWizardConfirm).
 import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, MapPin, X } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, HelpCircle, MapPin, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { canAccess, hrefFor } from '../../lib/routes.js';
 import { diasDaSemana, segundaDe } from '../../lib/agenda/semana.js';
@@ -31,6 +31,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SettingsBtn } from '../settings/settingsBits.jsx';
 import { QuadroSemana } from './QuadroSemana.jsx';
 import { HorarioGaveta } from './HorarioGaveta.jsx';
+import { Passeio } from '../../components/tutorial/Passeio.jsx';
+import { blocoDoTutorial, passosDaAgenda } from '../../lib/agendaTutorial.js';
+import { useTutorialDaAgenda } from '../../hooks/useTutorialDaAgenda.js';
 
 const CARD = 'rounded-2xl border border-border bg-card';
 const PILL = 'h-8 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
@@ -52,7 +55,7 @@ function semanaPorExtenso(segunda) {
 // As duas vistas da Agenda. Trocar é navegar (screenParams `vista`).
 export function VistaDaAgenda({ vista, onTrocar }) {
   return (
-    <div role="group" aria-label="O que a agenda mostra" className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label="O que a agenda mostra" data-tutorial="agenda-vista" className="flex flex-wrap gap-1.5">
       {[{ id: null, nome: 'Aulas da grade' }, { id: 'exp', nome: 'Experimentais e visitas' }].map((v) => {
         const on = (vista || null) === v.id;
         return (
@@ -66,7 +69,16 @@ export function VistaDaAgenda({ vista, onTrocar }) {
   );
 }
 
-export function AgendaExperimentais({ appUser, db, modalities = [], units = [], agora, hoje, f, setF, listenersActive }) {
+// O "Como usar" do cabeçalho da Agenda, que mostra o passeio de novo.
+export function ComoUsar({ onClick }) {
+  return (
+    <button type="button" onClick={onClick} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:anel-foco">
+      <HelpCircle size={13} aria-hidden="true" />Como usar
+    </button>
+  );
+}
+
+export function AgendaExperimentais({ appUser, db, modalities = [], units = [], agora, hoje, f, setF, listenersActive, soExp = false }) {
   const { horariosExperimental, horariosVisita } = useGeneralConfig();
   const location = useLocation();
   const navigate = useNavigate();
@@ -77,6 +89,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const [soltou, setSoltou] = useState(null); // { dia, minuto } da confirmação
   const formId = useId();
   const origem = useRef(null);
+  const tituloRef = useRef(null);
   const [formDia, setFormDia] = useState('');
   const [formHora, setFormHora] = useState('');
 
@@ -95,6 +108,14 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const planoSobre = sobre ? planoEm(sobre.dia, sobre.minuto) : null;
   const planoSoltou = soltou ? planoEm(soltou.dia, soltou.minuto) : null;
   const textoSobre = planoSobre ? textoDoEncaixe(planoSobre, agora) : null;
+
+  // O passeio (agendaTutorial.js) não abre no meio de um encaixe nem com a
+  // gaveta de um horário aberta.
+  const comQuadro = Boolean(registros) && !erro && !quadro.semHorario;
+  const tutorial = useTutorialDaAgenda({ db, appUser, pronta: comQuadro && !encaixe && !f.bloco, tituloRef });
+  const passos = passosDaAgenda({
+    vista: 'exp', trocaVista: !soExp,
+  });
 
   const naSemanaDeHoje = segunda === segundaDe(hoje);
   const linhaAgora = naSemanaDeHoje ? { diaSemana: dias.indexOf(hoje) + 1, minutos: agora.getHours() * 60 + agora.getMinutes() } : null;
@@ -122,7 +143,10 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const titulo = (
     <header className={cn(CARD, 'flex flex-col gap-3 p-5')}>
       <div>
-        <h1 tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Agenda</h1>
+        <div className="flex items-center gap-2">
+          <h1 ref={tituloRef} tabIndex={-1} className="outline-none font-display text-[22px] font-bold tracking-tight text-foreground">Agenda</h1>
+          {comQuadro && !f.bloco && <ComoUsar onClick={tutorial.abrir} />}
+        </div>
         <p className="mt-0.5 text-[13.5px] text-muted-foreground">
           <b className="font-semibold text-foreground">{semanaPorExtenso(segunda)}</b>
           {registros && !quadro.semHorario && `. ${plural(quadro.totais.agendamentos, 'experimental ou visita', 'experimentais e visitas')} nesta semana, com ${plural(quadro.totais.ocupados, 'horário ocupado', 'horários ocupados')}.`}
@@ -141,7 +165,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         {!naSemanaDeHoje && (
           <button type="button" onClick={() => irPara(segundaDe(hoje))} className={cn(PILL, 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300')}>Hoje</button>
         )}
-        <VistaDaAgenda vista="exp" onTrocar={(v) => setF({ vista: v, bloco: null })} />
+        {!soExp && <VistaDaAgenda vista="exp" onTrocar={(v) => setF({ vista: v, bloco: null })} />}
       </div>
     </header>
   );
@@ -152,10 +176,10 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         {titulo}
         <div className={cn(CARD, 'flex flex-col items-start gap-3 p-6')}>
           <CalendarPlus className="size-6 text-muted-foreground" aria-hidden="true" />
-          <p className="text-[14px] text-foreground">Nenhum horário de aula experimental ou de visita. Cadastre em Configurações, Modalidades e unidades.</p>
-          {canAccess('settings', appUser) && (
-            <AppLink to={hrefFor(appUser?.tenantId, 'settings', { sub: 'modalidades' })} className="rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
-              Abrir Modalidades e unidades
+          <p className="text-[14px] text-foreground">Nenhum horário de aula experimental ou de visita. Cadastre na Grade de horários.</p>
+          {canAccess('gradeHorarios', appUser) && (
+            <AppLink to={hrefFor(appUser?.tenantId, 'gradeHorarios')} className="rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+              Abrir a Grade de horários
             </AppLink>
           )}
         </div>
@@ -253,7 +277,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         </section>
       )}
 
-      <section aria-label="Experimentais e visitas da semana" className={cn(CARD, 'p-4')}>
+      <section aria-label="Experimentais e visitas da semana" data-tutorial="agenda-quadro" className={cn(CARD, 'p-4')}>
         <QuadroSemana
           grades={quadro.grades}
           modalities={quadro.faixas}
@@ -263,9 +287,12 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
           chaveSel={f.bloco}
           onAula={(g, x) => {
             if (f.bloco !== x.id) origem.current = document.activeElement;
-            setF({ bloco: f.bloco === x.id ? null : x.id });
+            // Sem o módulo a vista vem sem `vista=exp` no endereço, e o `bloco`
+            // só vale com ela (screenParams): o clique grava as duas.
+            setF({ ...(soExp ? { vista: 'exp' } : {}), bloco: f.bloco === x.id ? null : x.id });
           }}
           legenda={false}
+          tutorial={blocoDoTutorial}
           soltar={encaixe ? {
             duracaoMin: DURACAO_DO_REGISTRO,
             onSobre: (dia, minuto) => { if (sobre?.dia !== dia || sobre?.minuto !== minuto) setSobre({ dia, minuto }); },
@@ -285,8 +312,12 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         </div>
       </section>
 
+      {tutorial.passo != null && passos[tutorial.passo] && (
+        <Passeio passos={passos} i={tutorial.passo} onIr={tutorial.setPasso} onFechar={tutorial.fechar} />
+      )}
+
       {aberto && (
-        <HorarioGaveta key={f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} onClose={fecharBloco} />
+        <HorarioGaveta key={f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} listenersActive={listenersActive} onClose={fecharBloco} />
       )}
 
       <Dialog open={Boolean(soltou && encaixe)} onOpenChange={(v) => { if (!v) setSoltou(null); }}>

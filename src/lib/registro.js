@@ -56,6 +56,14 @@ export const TIPOS_REGISTRO = Object.freeze({
   cartao_completado: { categoria: 'financeiro', titulo: 'Autorização e NSU do cartão' },
 });
 
+// O que é do trancamento. O Stronilead (sem o Stronix 2.0) não tranca
+// contrato: essas linhas não são gravadas nem mostradas ali (Johnny, 11/12/2026).
+export const TIPOS_DO_TRANCAMENTO = Object.freeze([
+  'contrato_trancado', 'contrato_reativado', 'trancamento_marcado', 'trancamento_desmarcado',
+  'trancamento_desfeito', 'volta_mudada', 'parcelas_adiadas',
+]);
+export const ehDoTrancamento = (tipo) => TIPOS_DO_TRANCAMENTO.includes(tipo);
+
 const corta = (v, max) => {
   if (v == null) return null;
   const s = String(v).trim();

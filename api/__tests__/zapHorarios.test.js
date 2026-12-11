@@ -65,7 +65,8 @@ describe('horarioDoPedido', () => {
     const r = horarioDoPedido({ listas, schedule: pedido(), at: SEXTA_NOITE, modalities, units });
     expect(r.horario.id).toBe('he_noite');
     expect(r.dia).toBe(diaDeBrasilia(SEXTA_NOITE));
-    expect(idsDasVagas(r)).toEqual(['he_noite_2026-10-02_1', 'he_noite_2026-10-02_2']);
+    // Lê as 20 vagas que a regra aceita, para pular uma vaga presa (vagaParaGravar).
+    expect(idsDasVagas(r)).toEqual(Array.from({ length: 20 }, (_, i) => `he_noite_2026-10-02_${i + 1}`));
     expect(janelaDoDia(r.dia)).toEqual({ de: new Date('2026-10-02T03:00:00.000Z'), ate: new Date('2026-10-03T03:00:00.000Z') });
   });
 

@@ -13,8 +13,8 @@ import { AULA_STATUS, isAulaRecord } from '../aulas.js';
 import { consumedFields } from '../outcomeCorrection.js';
 import { slotPatchFor } from '../slotPatch.js';
 import { logInteractions } from '../interactions.js';
-import { freepassAfterAulas } from '../freepassAgendaWrites.js';
-import { readMetaFreepassData } from '../freepassMetaWrites.js';
+import { freepassAfterAulas, readLeadAulas } from '../freepassAgendaWrites.js';
+import { readLeadFreepasses } from '../freepassMetaWrites.js';
 import { activeFreepassesOf, freepassSummaryPatch, leadPointsTo, leadSlotFor } from '../visitante.js';
 
 const ref = (db, path, id) => doc(db, 'artifacts', appId, 'public', 'data', path, id);
@@ -62,11 +62,16 @@ export function planoParaTirar({ lead, registroId, records, freepasses, freepass
 
 // Relê o lead, os registros e os freepass dele, e grava tudo num lote.
 // Devolve { slot } (o compromisso para onde o lead foi, ou null).
+// Os freepass só se leem com o Stronix 2.0: sem o módulo a regra de
+// stronix_freepass recusa a leitura, e o Cancelar da Agenda caía inteiro.
 export async function tirarDoHorario({ db, appUser, registro, freepassOn, now = new Date() }) {
   const snap = await getDoc(ref(db, LEADS_PATH, registro.leadId));
   if (!snap.exists()) { const e = new Error('lead sumiu'); e.code = REGISTRO_MUDOU; throw e; }
   const lead = { id: snap.id, ...snap.data() };
-  const { freepasses, records } = await readMetaFreepassData(db, lead.id);
+  const [records, freepasses] = await Promise.all([
+    readLeadAulas(db, lead.id),
+    freepassOn ? readLeadFreepasses(db, lead.id) : Promise.resolve([]),
+  ]);
   const plano = planoParaTirar({ lead, registroId: registro.id, records, freepasses, freepassOn, now });
   if (!plano) { const e = new Error('registro mudou'); e.code = REGISTRO_MUDOU; throw e; }
   await logInteractions(db, lead, appUser, [{ text: textoDoCancelamento(plano.registro), type: 'note' }], plano.leadPatch, (batch) => {

@@ -54,7 +54,9 @@ function frasePrazos(p) {
     + `Quem cancela até ${plural(n('cancelaAteMin'), 'minuto', 'minutos')} antes ganha a reposição.`;
 }
 
-export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, units, professores, fixos, erroFixos, onClose }) {
+export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, units, professores, fixos, erroFixos, onClose, soExp = false }) {
+  // Sem o Stronix 2.0 não há turmas: o "Para que é" oferece só a aula experimental e a visita.
+  const tipos = soExp ? TIPOS.filter(([t]) => t !== TIPOS_DE_GRADE.AULA) : TIPOS;
   const toast = useToast();
   const [problema, setProblema] = useState(null);
   const [aviso, setAviso] = useState('');
@@ -149,7 +151,8 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
     setSalvando(true);
     try {
       // A aula futura gravada segue as vagas da grade: não baixa abaixo dos já marcados.
-      if (dd.id) {
+      // Só a grade de aulas vira aula gravada (a de experimental e a de visita, nunca).
+      if (dd.id && dd.tipo === TIPOS_DE_GRADE.AULA) {
         const pa = problemaDeVagasComAulas({ grade: dd, aulas: await aulasGravadasDaGrade({ db, gradeId: dd.id }), fixos, agora: new Date() });
         if (pa) {
           ocupada.current = false;
@@ -239,7 +242,7 @@ export function GradeGaveta({ db, appUser, edicao, mudar, grades, modalities, un
                 </p>
               ) : (
                 <RadioGroup value={d.tipo} onValueChange={trocarTipo} aria-label="Para que é a grade" className="flex flex-col gap-1.5">
-                  {TIPOS.map(([id, texto]) => (
+                  {tipos.map(([id, texto]) => (
                     <RadioGroupOption key={id} value={id} className={cn('flex flex-col items-start rounded-xl border px-3.5 py-2.5 text-left', d.tipo === id ? OPCAO_ON : OPCAO_OFF)}>
                       <span className="text-[13.5px] font-semibold">{NOMES_DOS_TIPOS[id]}</span>
                       <span className="text-[12.5px] font-normal text-muted-foreground">{texto}</span>

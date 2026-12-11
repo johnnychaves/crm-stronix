@@ -107,6 +107,18 @@ describe('ContractHistoryTable', () => {
     expect(html).toContain('aria-expanded="true"');
   });
 
+  // Johnny (11/12/2026): no Stronilead a coluna Trancado e o detalhe somem,
+  // a não ser que algum contrato da lista tenha sido trancado antes.
+  it('no Stronilead (trancamento: false), sem a coluna Trancado nem o detalhe, menos com trancamento antigo', () => {
+    const cancelado = { ...emUso, status: 'cancelado', cancelledAt: D(2026, 9, 25), cancelReason: 'Financeiro' };
+    const semPausa = renderToString(createElement(ContractHistoryTable, { rows: [contractFactsOf(cancelado, [start24, cancelado], HOJE, 30)], firstName: 'Ana', hasContract: false, defaultOpenId: 'k1', trancamento: false }));
+    expect(semPausa).not.toContain('>Trancado<');
+    expect(semPausa).not.toContain('>Trancamentos<');
+    expect(semPausa).toContain('colSpan="7"'.toLowerCase().replace('colspan', 'colSpan'));
+    const comPausa = renderToString(createElement(ContractHistoryTable, { rows: [start24, trimestral].map((c) => contractFactsOf(c, todos, HOJE, 30)), firstName: 'Ana', hasContract: true, trancamento: false }));
+    expect(comPausa).toContain('>Trancado<');
+  });
+
   // Decisão do Johnny (30/09/2026): o trancado que a renovação alcançou volta a
   // correr junto com ela. A pausa fecha em 12/10 (22 dias) e o contrato vale
   // até 02/11/2026: em uso até lá, renovado depois, com a nota e os períodos.

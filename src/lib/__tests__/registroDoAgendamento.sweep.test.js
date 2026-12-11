@@ -17,10 +17,19 @@ function corpoDe(fonte, nome) {
   return fonte.slice(inicio, fonte.indexOf('\n  };\n', inicio));
 }
 
+// A gravação do Agendar mora em src/lib/agendamentoWrites.js (gravarAgendamento),
+// usada pela ficha e pela gaveta do horário da Agenda diária.
+function corpoDoAgendar(ler) {
+  const fonte = ler('../agendamentoWrites.js');
+  const inicio = fonte.indexOf('export async function gravarAgendamento');
+  expect(inicio).toBeGreaterThan(-1);
+  return fonte.slice(inicio, fonte.indexOf('\n}\n', inicio));
+}
+
 describe('o registro do agendamento passa pela regra única', () => {
   // Desde 02/12/2026 o registro vai no lote do lead (rescheduleRecordWrites), como no Remarcar.
-  it('o assistente da ficha grava pela regra única no lote do lead, e não chama os upserts direto', () => {
-    const corpo = corpoDe(ler('../../views/LeadProfileView.jsx'), 'handleWizardConfirm');
+  it('o Agendar (ficha e Agenda) grava pela regra única no lote do lead, e não chama os upserts direto', () => {
+    const corpo = corpoDoAgendar(ler);
     expect(corpo).toContain('rescheduleRecordWrites({');
     expect(corpo).toContain('plan: recordPlanFor(lead, { type: appointmentType, at: date })');
     expect(corpo).toContain('recordSide?.apply(batch);');

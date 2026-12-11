@@ -467,7 +467,10 @@ function ScheduleWizard({ onConfirm, onCancel, submitting = false, usersList = [
       if (!freepassChoice) return ['modalidade', ...fim];
       return launchAulas ? ['modalidade', 'freepass', 'aulas'] : ['modalidade', 'freepass', ...fim];
     }
-    if (type.id === 'aula' && usaHorarios) return ['modalidade', 'horario', 'professores'];
+    // Sem o Stronix 2.0, o "Quantas aulas" fica: é o passe livre do lead
+    // (trialClassesPlanned), de que o Visitante depende. Vem antes do horário,
+    // para Professores seguir o último passo e aceitar mais de um professor.
+    if (type.id === 'aula' && usaHorarios) return ['modalidade', 'quantidade', 'horario', 'professores'];
     return type.flow;
   }, [type, ownerOptions, freepassOn, freepassChoice, launchAulas, usaHorarios]);
   const color = type ? type.color : 'brand';

@@ -11,6 +11,7 @@ import { cn } from '../../lib/utils.js';
 import { NOMES_DOS_TIPOS, TIPOS_DE_GRADE, ehGradeDeAula, gradesPorModalidade, rascunhoDaGrade, resumoDaGrade, tipoDaGrade } from '../../lib/agenda/grades.js';
 import { professorNameById } from '../../lib/professores.js';
 import { hrefFor } from '../../lib/routes.js';
+import { MODULES, hasModule } from '../../lib/modules.js';
 import { useGrades } from '../../hooks/useGrades.js';
 import { useFixos } from '../../hooks/useFixos.js';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
@@ -25,6 +26,7 @@ const CARD = 'rounded-2xl border border-border bg-card';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const PILL = 'h-8 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
 const VISITAS = '__visitas__';
+const SEM_FIXOS = [];
 
 // A falha na leitura remonta a tela pela chave, e o hook assina de novo.
 export function GradeHorariosView(props) {
@@ -33,8 +35,13 @@ export function GradeHorariosView(props) {
 }
 
 function Tela({ db, appUser, modalities = [], units = [], professores = [], listenersActive, onTentar }) {
-  const { grades, erro } = useGrades({ db, active: listenersActive, soAulas: false });
-  const { fixos, erro: erroFixos } = useFixos({ db, active: listenersActive });
+  // Sem o Stronix 2.0 (o Stronilead, só o CRM) não há turmas: a tela mostra e
+  // cria só as grades de aula experimental e de visita, e não lê os fixos.
+  const soExp = !hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const { grades: lidas, erro } = useGrades({ db, active: listenersActive, soAulas: false });
+  const grades = soExp && lidas ? lidas.filter((g) => !ehGradeDeAula(g)) : lidas;
+  const { fixos: fixosLidos, erro: erroFixos } = useFixos({ db, active: listenersActive && !soExp });
+  const fixos = soExp ? SEM_FIXOS : fixosLidos;
   const [filtro, setFiltro] = useState('');
   const [hover, setHover] = useState(null);
   const [edicao, setEdicao] = useState(null);
@@ -46,6 +53,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
     origem.current = document.activeElement;
     const d = rascunhoDaGrade(grade);
     if (!grade && units.length === 1) d.unitId = units[0].id;
+    if (!grade && soExp) d.tipo = TIPOS_DE_GRADE.EXPERIMENTAL;
     setHover(null);
     setEdicao({ d, inicial: JSON.stringify(d), sel, add: { ...ADD_PADRAO } });
   };
@@ -78,7 +86,9 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
     );
   }
 
-  const semModalidade = modalities.length === 0;
+  // Sem o Stronix 2.0 só há grade de aula experimental (pede a modalidade) e de
+  // visita (pede a unidade): uma das duas basta.
+  const semModalidade = modalities.length === 0 && (!soExp || units.length === 0);
   // A conta de aulas e vagas do topo é só das turmas.
   const ativas = grades.filter((g) => g.ativo !== false && ehGradeDeAula(g));
   const total = ativas.reduce((s, g) => { const r = resumoDaGrade(g); return { aulas: s.aulas + r.horarios, vagas: s.vagas + r.vagas }; }, { aulas: 0, vagas: 0 });
@@ -93,7 +103,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
     : filtroValido === VISITAS ? grades.filter(ehVisita)
       : grades.filter((g) => !ehVisita(g) && g.modalidadeId === filtroValido);
   const grupos = gradesPorModalidade(visiveis, modalities).filter((x) => x.grades.length);
-  const semGrade = modalities.filter((m) => !grades.some((g) => ehGradeDeAula(g) && g.modalidadeId === m.id));
+  const semGrade = soExp ? [] : modalities.filter((m) => !grades.some((g) => ehGradeDeAula(g) && g.modalidadeId === m.id));
   const nomeMod = (id) => modalities.find((m) => m.id === id)?.name || 'Sem modalidade';
   const nomeUnidade = (id) => units.find((u) => u.id === id)?.name;
 
@@ -116,7 +126,7 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
             <p className="mt-0.5 text-[13.5px] text-muted-foreground">
               {total.aulas
                 ? `Hoje são ${plural(total.aulas, 'aula', 'aulas')} e ${plural(total.vagas, 'vaga', 'vagas')} por semana.`
-                : 'Os horários das aulas, da aula experimental e da visita, com as vagas.'}
+                : soExp ? 'Os horários de aula experimental e de visita, com as vagas.' : 'Os horários das aulas, da aula experimental e da visita, com as vagas.'}
             </p>
           </div>
           {!semModalidade && (
@@ -149,15 +159,15 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
 
       {semModalidade ? (
         <div className={cn(CARD, 'p-6 text-[14px] text-foreground')}>
-          <p>Cadastre uma modalidade antes de montar a grade.</p>
-          <AppLink to={hrefFor(appUser?.tenantId, 'settings', { sub: 'modalidades' })} className="mt-2 inline-block rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
-            Abrir Modalidades e unidades
+          <p>{soExp ? 'Cadastre uma modalidade ou uma unidade antes de montar a grade.' : 'Cadastre uma modalidade antes de montar a grade.'}</p>
+          <AppLink to={hrefFor(appUser?.tenantId, 'settings', { sub: soExp ? 'sched' : 'modalidades' })} className="mt-2 inline-block rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+            {soExp ? 'Abrir Agendamento' : 'Abrir Modalidades e unidades'}
           </AppLink>
         </div>
       ) : grades.length === 0 && !edicao ? (
         <div className={cn(CARD, 'flex flex-col items-start gap-3 p-6')}>
           <CalendarPlus className="size-6 text-muted-foreground" aria-hidden="true" />
-          <p className="text-[14px] text-foreground">Nenhuma grade ainda. Monte a primeira para definir os horários das aulas, da aula experimental ou da visita.</p>
+          <p className="text-[14px] text-foreground">{soExp ? 'Nenhuma grade ainda. Monte a primeira para definir os horários da aula experimental ou da visita.' : 'Nenhuma grade ainda. Monte a primeira para definir os horários das aulas, da aula experimental ou da visita.'}</p>
           <SettingsBtn kind="primary" size={36} icon={<Plus size={15} aria-hidden="true" />} onClick={() => abrir(null)} className="focus-visible:ring-offset-2 focus-visible:ring-offset-background">
             Nova grade
           </SettingsBtn>
@@ -231,12 +241,16 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], list
           appUser={appUser}
           edicao={edicao}
           mudar={(fn) => setEdicao((e) => (e ? fn(e) : e))}
-          grades={grades}
+          // Todas as grades lidas, também as de aulas que ficaram de quando a
+          // academia tinha o Stronix 2.0: o nome não repete e a ordem segue a
+          // maior (code review de 11/12/2026).
+          grades={lidas}
           modalities={modalities}
           units={units}
           professores={professores}
           fixos={fixos}
           erroFixos={erroFixos}
+          soExp={soExp}
           onClose={fechar}
         />
       )}
