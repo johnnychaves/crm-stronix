@@ -8,10 +8,11 @@ import {
 const TESTE = LOJA_ACADEMIAS_DE_TESTE[0];
 
 describe('lojaLiberada', () => {
-  it('só no Stronilead e, por enquanto, só na academia de teste', () => {
+  it('só no Stronilead, em todas as academias', () => {
     expect(lojaLiberada({ tenantId: TESTE, tenantModules: [] })).toBe(true);
     expect(lojaLiberada({ tenantId: TESTE, tenantModules: ['faltosos'] })).toBe(false);
-    expect(lojaLiberada({ tenantId: 'shape-one', tenantModules: [] })).toBe(false);
+    expect(lojaLiberada({ tenantId: 'shape-one', tenantModules: [] })).toBe(true);
+    expect(lojaLiberada({ tenantId: 'shape-one', tenantModules: ['faltosos'] })).toBe(false);
     expect(lojaLiberada({ tenantId: TESTE, superAdminOnly: true })).toBe(false);
     expect(lojaLiberada(null)).toBe(false);
   });

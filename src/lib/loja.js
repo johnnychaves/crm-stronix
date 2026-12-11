@@ -8,10 +8,10 @@
 
 import { ehGestao } from './produto.js';
 
-// Enquanto o caminho inteiro não foi testado de ponta a ponta (etapa 4 do
-// plano), a Loja só aparece na academia de teste. Para abrir a todas,
-// LOJA_PARA_TODOS vira true.
-export const LOJA_PARA_TODOS = false;
+// Aberta a todas as academias do Stronilead depois do teste ponta a ponta
+// (Johnny, 11/12/2026: "Liberar para todas agora"). Com false, a Loja volta a
+// aparecer só nas academias de teste.
+export const LOJA_PARA_TODOS = true;
 export const LOJA_ACADEMIAS_DE_TESTE = Object.freeze(['academia-stronix-teste']);
 
 // A Loja é só do Stronilead (Johnny, 11/12/2026): a STRONIX Gestão não tem.
