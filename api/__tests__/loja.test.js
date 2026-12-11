@@ -100,7 +100,7 @@ describe('quem entra na Loja', () => {
     ligarPonte();
     ctx.banco.semear(`tenants/${ACAD}`, { status: 'active', modules: ['faltosos'] });
     const pedidos = stronizap({});
-    for (const acao of ['loja-situacao', 'loja-testar', 'loja-abrir', 'loja-ligar', 'loja-desligar']) {
+    for (const acao of ['loja-situacao', 'loja-testar', 'loja-abrir', 'loja-ligar', 'loja-desligar', 'loja-cancelamento', 'loja-cancelar', 'loja-desfazer-cancelamento']) {
       const r = await chamar(acao);
       expect(r.status, acao).toBe(403);
       expect(r.corpo.error, acao).toBe('so_stronilead');
@@ -124,7 +124,7 @@ describe('loja-situacao', () => {
     const pedidos = stronizap({});
     const r = await chamar('loja-situacao');
     expect(r.status).toBe(200);
-    expect(r.corpo).toEqual({ podeAtivar: true, conectado: false, aberta: false });
+    expect(r.corpo).toEqual({ podeAtivar: true, podeCancelar: true, conectado: false, aberta: false });
     expect(pedidos).toHaveLength(0);
   });
 
@@ -136,10 +136,11 @@ describe('loja-situacao', () => {
     expect(r.status).toBe(200);
     expect(r.corpo).toEqual({
       podeAtivar: false,
+      podeCancelar: false,
       conectado: false,
       aberta: true,
       oferta: { plano: { nome: 'Essencial', precoMensalCentavos: 19700, usuarios: 3 }, diasDeTeste: 7 },
-      conta: { situacao: 'teste', testeAte: TESTE.testeAte, nomeDaConta: 'Academia Teste', ponteLigada: true },
+      conta: { situacao: 'teste', testeAte: TESTE.testeAte, bloqueio: null, acessoAte: null, nomeDaConta: 'Academia Teste', ponteLigada: true, assinante: false },
     });
     expect(pedidos.map((p) => p.acao).sort()).toEqual(['oferta', 'situacao']);
     expect(pedidos.every((p) => p.headers['x-ponte-segredo'] === 'segredo-de-teste-com-mais-de-32-caracteres')).toBe(true);
@@ -321,5 +322,61 @@ describe('loja-ligar e loja-desligar', () => {
     ctx.quem = CONSULTOR;
     expect((await chamar('loja-ligar')).status).toBe(403);
     expect((await chamar('loja-desligar')).status).toBe(403);
+  });
+});
+
+describe('cancelar pela Loja', () => {
+  const ATIVA = { situacao: 'ativa', testeAte: null, bloqueio: null, acessoAte: null, nomeDaConta: 'Academia Teste', ponteLigada: true, assinante: true };
+  const PREVIA = { assinante: true, previa: { tipo: 'fim_do_periodo', ultimoDia: '2027-01-15' } };
+
+  it('só o gestor: o consultor e o perfil com conexões são recusados sem chamar o Stronizap', async () => {
+    ligarPonte();
+    const pedidos = stronizap({ cancelamento: [200, PREVIA] });
+    for (const quem of [CONSULTOR, { pode: true, gestor: false, membro: { id: 'c2', role: 'consultor', name: 'Caio' } }]) {
+      ctx.quem = quem;
+      for (const acao of ['loja-cancelamento', 'loja-cancelar', 'loja-desfazer-cancelamento']) {
+        const r = await chamar(acao, { motivo: 'preco' });
+        expect(r.status, acao).toBe(403);
+        expect(r.corpo.message, acao).toBe(LOJA_MENSAGENS.soGestorCancela);
+      }
+    }
+    expect(pedidos).toHaveLength(0);
+  });
+
+  it('prévia: o que o cancelamento faz, só com os campos da tela', async () => {
+    ligarPonte();
+    stronizap({ cancelamento: [200, { ...PREVIA, extra: 'x' }] });
+    const r = await chamar('loja-cancelamento');
+    expect(r.status).toBe(200);
+    expect(r.corpo).toEqual(PREVIA);
+  });
+
+  it('cancelar: exige um motivo da lista e manda o e-mail de quem pediu', async () => {
+    ligarPonte();
+    const pedidos = stronizap({
+      cancelar: [200, { resultado: { tipo: 'fim_do_periodo', ultimoDia: '2027-01-15' }, ...ATIVA, acessoAte: '2027-01-15' }],
+    });
+    expect((await chamar('loja-cancelar', { motivo: 'qualquer' })).corpo.error).toBe('sem_motivo');
+    expect(pedidos).toHaveLength(0);
+
+    const r = await chamar('loja-cancelar', { motivo: 'preco', detalhes: '  caro  ' });
+    expect(r.status).toBe(200);
+    expect(r.corpo.conta.acessoAte).toBe('2027-01-15');
+    expect(r.corpo.resultado).toEqual({ tipo: 'fim_do_periodo', ultimoDia: '2027-01-15' });
+    expect(pedidos[0].corpo).toEqual({ tenantId: ACAD, motivo: 'preco', detalhes: 'caro', pessoa: { email: 'gestor@academia.com' } });
+  });
+
+  it('a recusa do Stronizap chega à tela, e desfazer devolve a conta nova', async () => {
+    ligarPonte();
+    stronizap({
+      cancelar: [409, { error: 'No teste não há assinatura para cancelar.', code: 'sem_assinatura' }],
+      'desfazer-cancelamento': [200, { proximaFatura: '2027-01-16', ...ATIVA }],
+    });
+    const recusa = await chamar('loja-cancelar', { motivo: 'outro' });
+    expect(recusa.status).toBe(409);
+    expect(recusa.corpo.error).toBe('sem_assinatura');
+    const r = await chamar('loja-desfazer-cancelamento');
+    expect(r.status).toBe(200);
+    expect(r.corpo.conta).toEqual(contaParaATela(ATIVA));
   });
 });

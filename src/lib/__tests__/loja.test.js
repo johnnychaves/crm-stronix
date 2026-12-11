@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, LOJA_ACADEMIAS_DE_TESTE, diasDeTesteDe, estadoDaLoja, fimDoTesteTexto, lojaLiberada,
-  notaDoEstado, precoTexto, seloDoEstado, usuariosTexto,
+  notaDoEstado, precoTexto, seloDoEstado, usuariosTexto, podeCancelarNaLoja, textoDaPrevia, diaTexto,
 } from '../loja.js';
 
 const TESTE = LOJA_ACADEMIAS_DE_TESTE[0];
@@ -92,5 +92,39 @@ describe('textos', () => {
     expect(notaDoEstado(ESTADO_DA_LOJA.PEDIR_AO_GESTOR, d)).toBe('Quem ativa o teste é o gestor da academia.');
     expect(notaDoEstado(ESTADO_DA_LOJA.TESTAR, d)).toBe('Sem cartão. 7 dias para testar com a equipe.');
     expect(notaDoEstado(ESTADO_DA_LOJA.ATIVA, d)).toBeNull();
+  });
+});
+
+describe('cancelamento na Loja', () => {
+  const conta = { situacao: 'ativa', ponteLigada: true, assinante: true, acessoAte: null };
+  it('o selo e a nota dizem até quando vai o acesso cancelado', () => {
+    const d = { conta: { ...conta, acessoAte: '2027-01-15' } };
+    expect(diaTexto('2027-01-15')).toBe('15/01');
+    expect(diaTexto('15/01/2027')).toBeNull();
+    expect(seloDoEstado(ESTADO_DA_LOJA.ATIVA, d)).toBe('Cancelado · acesso até 15/01');
+    expect(notaDoEstado(ESTADO_DA_LOJA.ATIVA, d)).toContain('funciona até 15/01');
+  });
+
+  it('a pausa diz o motivo certo', () => {
+    const nota = (bloqueio) => notaDoEstado(ESTADO_DA_LOJA.BLOQUEADA, { conta: { situacao: 'bloqueada', bloqueio } });
+    expect(nota('TRIAL_EXPIRED')).toContain('O teste acabou');
+    expect(nota('SUBSCRIPTION_ENDED')).toContain('cancelada e terminou');
+    expect(nota('PAYMENT_OVERDUE')).toContain('mensalidade em aberto');
+    expect(nota(null)).toContain('mensalidade em aberto');
+  });
+
+  it('só o gestor, com assinatura e sem cancelamento marcado, vê o Cancelar', () => {
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.ATIVA, { podeCancelar: true, conta })).toBe(true);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.ATIVA, { podeCancelar: false, conta })).toBe(false);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.ATIVA, { podeCancelar: true, conta: { ...conta, assinante: false } })).toBe(false);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.ATIVA, { podeCancelar: true, conta: { ...conta, acessoAte: '2027-01-15' } })).toBe(false);
+    expect(podeCancelarNaLoja(ESTADO_DA_LOJA.TESTE, { podeCancelar: true, conta })).toBe(false);
+  });
+
+  it('a prévia em palavras', () => {
+    expect(textoDaPrevia({ tipo: 'fim_do_periodo', ultimoDia: '2027-01-15' })).toContain('até 15/01');
+    expect(textoDaPrevia({ tipo: 'desfazer_ativacao', ultimoDia: null })).toContain('nada é cobrado');
+    expect(textoDaPrevia({ tipo: 'atrasada', ultimoDia: '2026-12-11' })).toContain('acaba na hora');
+    expect(textoDaPrevia(null)).toBeNull();
   });
 });

@@ -7,6 +7,9 @@
 // - loja-abrir: o link de entrada de uma vez só no Stronizap, para quem clicou.
 //   Gestor entra como administrador; consultor, como atendente.
 // - loja-ligar e loja-desligar: liga de novo e desliga a ponte. Só o gestor.
+// - loja-cancelamento, loja-cancelar e loja-desfazer-cancelamento: a prévia,
+//   o cancelamento da assinatura do Stronizap e o desfazer. Só o gestor
+//   (isGestor: é dinheiro), com as regras do Plano e pagamento de lá.
 //
 // A chave szk_ é gerada aqui e entregue ao Stronizap de servidor para servidor
 // (STRONIZAP_PONTE_URL e o segredo STRONIZAP_PONTE_SEGREDO no cabeçalho
@@ -27,6 +30,7 @@ import { emailDoLogin, lerAcademia } from './_coachDados.js';
 import { ACTIONS, isGestor, soDaAula } from '../src/lib/acesso.js';
 import { ehGestao } from '../src/lib/produto.js';
 import { STRONILEAD_URL } from '../src/lib/zapIntegration.js';
+import { DETALHES_MAX, MOTIVO_IDS } from '../src/lib/loja.js';
 
 const HORA = 60 * 60 * 1000;
 export const LOJA_LIMITE = Object.freeze({ limit: 240, windowMs: HORA });
@@ -46,6 +50,8 @@ export const LOJA_MENSAGENS = Object.freeze({
   semConta: 'A sua academia ainda não tem o Stronizap. Peça ao gestor para ativar o teste na Loja.',
   bloqueada: 'O Stronilead da academia está pausado. Regularize em Plano e faturas.',
   semVaga: 'Todos os acessos do plano do Stronizap já estão em uso. Peça ao gestor para liberar um.',
+  soGestorCancela: 'Só o gestor da academia cancela a assinatura.',
+  semMotivo: 'Escolha o motivo do cancelamento.',
 });
 
 const PAPEL_DE_ENTRADA = Object.freeze({ gestor: 'gestor', consultor: 'consultor' });
@@ -57,6 +63,9 @@ export async function handleLoja(req, res) {
   if (acao === 'loja-abrir') return handleAbrir(req, res);
   if (acao === 'loja-ligar') return handleLigar(req, res);
   if (acao === 'loja-desligar') return handleDesligar(req, res);
+  if (acao === 'loja-cancelamento') return handleCancelamento(req, res);
+  if (acao === 'loja-cancelar') return handleCancelar(req, res);
+  if (acao === 'loja-desfazer-cancelamento') return handleDesfazer(req, res);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 
@@ -120,13 +129,18 @@ function recusaDoStronizap(r) {
 
 // Só os campos que a tela usa, nos formatos esperados.
 const SITUACOES = new Set(['nenhuma', 'teste', 'ativa', 'bloqueada', 'suspensa']);
+const BLOQUEIOS = new Set(['AWAITING_PAYMENT', 'SUBSCRIPTION_ENDED', 'TRIAL_EXPIRED', 'PAYMENT_OVERDUE', 'ORG_INACTIVE']);
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
 export function contaParaATela(dados) {
   const situacao = SITUACOES.has(dados?.situacao) ? dados.situacao : 'nenhuma';
   return {
     situacao,
     testeAte: typeof dados?.testeAte === 'string' ? dados.testeAte : null,
+    bloqueio: BLOQUEIOS.has(dados?.bloqueio) ? dados.bloqueio : null,
+    acessoAte: typeof dados?.acessoAte === 'string' && DIA.test(dados.acessoAte) ? dados.acessoAte : null,
     nomeDaConta: typeof dados?.nomeDaConta === 'string' ? dados.nomeDaConta : null,
     ponteLigada: dados?.ponteLigada === true,
+    assinante: dados?.assinante === true,
   };
 }
 
@@ -156,7 +170,7 @@ async function handleSituacao(req, res) {
     const acesso = await abrirPelaEquipe(req);
     if (acesso.refusal) return responder(res, acesso.refusal);
     const { tenantId, tenant, quem } = acesso;
-    const base = { podeAtivar: quem.pode, conectado: chaveAtiva(tenant) };
+    const base = { podeAtivar: quem.pode, podeCancelar: isGestor(quem.membro), conectado: chaveAtiva(tenant) };
     if (!ponteConfigurada()) return res.status(200).json({ ...base, aberta: false });
     const [oferta, situacao] = await Promise.all([
       chamarStronizap('oferta', {}),
@@ -304,5 +318,69 @@ async function handleDesligar(req, res) {
     return res.status(200).json({ ok: true });
   } catch (e) {
     throw scrubbedError('loja-desligar', e);
+  }
+}
+
+// Cancelar e desfazer: só o gestor (é dinheiro), com a ponte aberta. Devolve o
+// que o Stronizap precisa para a auditoria (o e-mail de quem pediu).
+async function abrirParaCancelar(req) {
+  const acesso = await abrirPelaEquipe(req);
+  if (acesso.refusal) return acesso;
+  const { auth, tenantId, quem } = acesso;
+  if (!isGestor(quem.membro)) return { refusal: refusal(403, 'so_gestor', LOJA_MENSAGENS.soGestorCancela) };
+  if (!ponteConfigurada()) return { refusal: refusal(503, 'loja_fechada', LOJA_MENSAGENS.fechada) };
+  const email = await emailDoLogin(auth.uid);
+  if (!email) return { refusal: refusal(409, 'sem_email', LOJA_MENSAGENS.semEmail) };
+  return { tenantId, email };
+}
+
+function previaParaATela(previa) {
+  const tipos = new Set(['desfazer_ativacao', 'fim_do_periodo', 'atrasada']);
+  if (!previa || !tipos.has(previa.tipo)) return null;
+  const dia = typeof previa.ultimoDia === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(previa.ultimoDia) ? previa.ultimoDia : null;
+  return { tipo: previa.tipo, ultimoDia: dia };
+}
+
+async function handleCancelamento(req, res) {
+  try {
+    const pronto = await abrirParaCancelar(req);
+    if (pronto.refusal) return responder(res, pronto.refusal);
+    const r = await chamarStronizap('cancelamento', { tenantId: pronto.tenantId });
+    if (!r.ok) return responder(res, recusaDoStronizap(r));
+    return res.status(200).json({ assinante: r.dados.assinante === true, previa: previaParaATela(r.dados.previa) });
+  } catch (e) {
+    throw scrubbedError('loja-cancelamento', e);
+  }
+}
+
+async function handleCancelar(req, res) {
+  try {
+    const motivo = req.body?.motivo;
+    const detalhes = typeof req.body?.detalhes === 'string' ? req.body.detalhes.trim().slice(0, DETALHES_MAX) : '';
+    const pronto = await abrirParaCancelar(req);
+    if (pronto.refusal) return responder(res, pronto.refusal);
+    if (!MOTIVO_IDS.has(motivo)) return responder(res, refusal(400, 'sem_motivo', LOJA_MENSAGENS.semMotivo));
+    const r = await chamarStronizap('cancelar', {
+      tenantId: pronto.tenantId,
+      motivo,
+      ...(detalhes ? { detalhes } : {}),
+      pessoa: { email: pronto.email },
+    });
+    if (!r.ok) return responder(res, recusaDoStronizap(r));
+    return res.status(200).json({ resultado: previaParaATela(r.dados.resultado), conta: contaParaATela(r.dados) });
+  } catch (e) {
+    throw scrubbedError('loja-cancelar', e);
+  }
+}
+
+async function handleDesfazer(req, res) {
+  try {
+    const pronto = await abrirParaCancelar(req);
+    if (pronto.refusal) return responder(res, pronto.refusal);
+    const r = await chamarStronizap('desfazer-cancelamento', { tenantId: pronto.tenantId, pessoa: { email: pronto.email } });
+    if (!r.ok) return responder(res, recusaDoStronizap(r));
+    return res.status(200).json({ conta: contaParaATela(r.dados) });
+  } catch (e) {
+    throw scrubbedError('loja-desfazer-cancelamento', e);
   }
 }

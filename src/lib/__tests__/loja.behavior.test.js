@@ -22,7 +22,7 @@ beforeEach(() => {
   pedidos = [];
   vi.stubGlobal('fetch', async (url, opcoes) => {
     const corpo = JSON.parse(opcoes.body);
-    pedidos.push({ url, acao: corpo.action, auth: opcoes.headers.Authorization });
+    pedidos.push({ url, acao: corpo.action, auth: opcoes.headers.Authorization, corpo });
     const [status, dados] = respostas[corpo.action] || [500, {}];
     return { ok: status < 300, status, json: async () => dados };
   });
@@ -124,5 +124,55 @@ describe('a página do Stronizap', () => {
     await montar('stronizap');
     expect(botao('Testar')).toBeUndefined();
     expect(texto()).toContain('A Loja ainda não abriu.');
+  });
+});
+
+describe('cancelar pela Loja', () => {
+  const ATIVA = { situacao: 'ativa', ponteLigada: true, assinante: true, acessoAte: null };
+  const situacao = (extra = {}, conta = ATIVA) => [200, { aberta: true, podeAtivar: true, podeCancelar: true, conectado: true, oferta: OFERTA, conta, ...extra }];
+
+  it('o gestor vê a prévia, escolhe o motivo e cancela; a tela passa a dizer até quando vai o acesso', async () => {
+    respostas = {
+      'loja-situacao': situacao(),
+      'loja-cancelamento': [200, { assinante: true, previa: { tipo: 'fim_do_periodo', ultimoDia: '2027-01-15' } }],
+      'loja-cancelar': [200, { resultado: { tipo: 'fim_do_periodo', ultimoDia: '2027-01-15' }, conta: { ...ATIVA, acessoAte: '2027-01-15' } }],
+    };
+    await montar('stronizap');
+    await clicar(botao('Cancelar a assinatura'));
+    expect(texto()).toContain('continua funcionando até 15/01');
+    const confirmar = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.includes('Cancelar a assinatura'));
+    expect(confirmar.getAttribute('aria-disabled')).toBe('true');
+    await clicar(confirmar);
+    expect(pedidos.some((p) => p.acao === 'loja-cancelar')).toBe(false);
+
+    await clicar(document.querySelector('[role="dialog"] [role="radio"][value="preco"]'));
+    await clicar(confirmar);
+    expect(pedidos.find((p) => p.acao === 'loja-cancelar').corpo).toMatchObject({ motivo: 'preco', detalhes: '' });
+    expect(toast.success).toHaveBeenCalledWith('Assinatura cancelada. O Stronizap funciona até 15/01.');
+    expect(texto()).toContain('A assinatura foi cancelada e o Stronizap funciona até 15/01.');
+    expect(botao('Desfazer o cancelamento')).toBeTruthy();
+  });
+
+  it('o consultor e a academia no teste não veem o Cancelar', async () => {
+    respostas = { 'loja-situacao': situacao({ podeCancelar: false, podeAtivar: false }) };
+    await montar('stronizap');
+    expect(botao('Cancelar a assinatura')).toBeUndefined();
+    await act(async () => { root.unmount(); });
+    respostas = { 'loja-situacao': situacao({}, { situacao: 'teste', ponteLigada: true, assinante: false, testeAte: '2026-12-18T16:00:00.000Z' }) };
+    await montar('stronizap');
+    expect(botao('Cancelar a assinatura')).toBeUndefined();
+  });
+
+  it('desfazer o cancelamento volta ao Ativo', async () => {
+    respostas = {
+      'loja-situacao': situacao({}, { ...ATIVA, acessoAte: '2027-01-15' }),
+      'loja-desfazer-cancelamento': [200, { conta: ATIVA }],
+    };
+    await montar();
+    expect(texto()).toContain('Cancelado · acesso até 15/01');
+    await clicar(botao('Desfazer o cancelamento'));
+    expect(toast.success).toHaveBeenCalledWith('Pronto. A assinatura do Stronizap continua.');
+    expect(texto()).toContain('Ativo');
+    expect(texto()).not.toContain('Cancelado');
   });
 });

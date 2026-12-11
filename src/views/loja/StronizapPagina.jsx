@@ -6,7 +6,7 @@ import {
 import { StronizapMark } from '@/components/brand/StronizapMark.jsx';
 import { SurgeMark } from '@/components/brand/SurgeMark.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
-import { diasDeTesteDe, precoTexto, usuariosTexto } from '../../lib/loja.js';
+import { ONDE_CANCELAR, diasDeTesteDe, precoTexto, usuariosTexto } from '../../lib/loja.js';
 import { StronizapAcao } from './StronizapAcao.jsx';
 
 // A página de venda do Stronizap dentro da Loja (mockup aprovado pelo Johnny em
@@ -63,7 +63,7 @@ function PrecoDoPlano({ loja, claro = false }) {
   if (!preco) return null;
   return (
     <p className={claro ? 'text-[14px] text-white/80' : 'text-[14px] text-muted-foreground'}>
-      Depois do teste, <strong className={claro ? 'text-white' : 'text-foreground'}>{preco} por mês</strong> no plano {plano.nome}
+      {loja.dados?.conta?.assinante ? 'Seu plano: ' : 'Depois do teste, '}<strong className={claro ? 'text-white' : 'text-foreground'}>{preco} por mês</strong> no plano {plano.nome}
       {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}.
     </p>
   );
@@ -95,7 +95,7 @@ export function StronizapPagina({ loja, vitrineHref }) {
                 Chega de celular da recepção passando de mão em mão. Toda a equipe atende no mesmo número, cada conversa mostra quem é a pessoa no Stronilead e a aula experimental é marcada ali mesmo.
               </p>
               <div className="mt-7 flex flex-col gap-3">
-                <StronizapAcao loja={loja} grande notaClara />
+                <StronizapAcao loja={loja} grande notaClara gerenciar />
                 <PrecoDoPlano loja={loja} claro />
               </div>
             </div>
@@ -285,6 +285,7 @@ export function StronizapPagina({ loja, vitrineHref }) {
             ['Quantas pessoas podem atender?', 'Depende do plano. No teste valem os limites do plano mostrado aqui.'],
             ['Cada pessoa da equipe precisa de senha nova?', 'Não. Quem é da equipe no Stronilead entra pelo botão "Abrir o Stronizap", aqui na Loja.'],
             ['E as conversas antigas?', 'Entram as conversas a partir da conexão. O que já estava no celular continua lá.'],
+            ['Como cancelo?', `Sem assinar, não há o que cancelar: no fim do teste o Stronizap pausa e nada é cobrado. Depois de assinar, o gestor cancela ${ONDE_CANCELAR}. O acesso continua até o fim do mês pago, e dá para desfazer até lá.`],
             ['Se eu desligar, perco alguma coisa?', 'Não. O histórico fica guardado, e os agendamentos feitos pelo Stronizap continuam no Stronilead.'],
           ].map(([p, r], i) => (
             <details key={p} open={i === 0} className="group px-6 py-4">

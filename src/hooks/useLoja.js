@@ -4,12 +4,12 @@ import { auth } from '../lib/firebase.js';
 // A Loja fala com o servidor pelas ações loja-* do /api/zap (api/_loja.js),
 // sempre com o ID token de quem está logado. A chave do Stronizap nunca passa
 // por aqui.
-export async function chamarLoja(acao) {
+export async function chamarLoja(acao, extra = {}) {
   const token = await auth.currentUser?.getIdToken();
   const res = await fetch('/api/zap', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ action: acao }),
+    body: JSON.stringify({ ...extra, action: acao }),
   });
   const dados = await res.json().catch(() => ({}));
   if (!res.ok) {

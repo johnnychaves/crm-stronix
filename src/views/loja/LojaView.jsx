@@ -4,7 +4,7 @@ import { StronizapMark } from '@/components/brand/StronizapMark.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useLoja } from '../../hooks/useLoja.js';
 import { hrefFor } from '../../lib/routes.js';
-import { ESTADO_DA_LOJA, estadoDaLoja, precoTexto, seloDoEstado, usuariosTexto } from '../../lib/loja.js';
+import { ESTADO_DA_LOJA, canceladoAte, estadoDaLoja, precoTexto, seloDoEstado, usuariosTexto } from '../../lib/loja.js';
 import { StronizapPagina } from './StronizapPagina.jsx';
 import { StronizapAcao } from './StronizapAcao.jsx';
 
@@ -61,7 +61,7 @@ function Vitrine({ loja, stronizapHref }) {
               <p className="text-[13px] text-muted-foreground">Atendimento por WhatsApp e Instagram</p>
             </div>
             {estado !== ESTADO_DA_LOJA.CARREGANDO && estado !== ESTADO_DA_LOJA.FECHADA && estado !== ESTADO_DA_LOJA.ERRO && (
-              <span className={cn('ml-auto whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold', SELO_TOM[estado] || 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300')}>
+              <span className={cn('ml-auto whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold', (canceladoAte(estado, loja.dados) ? SELO_TOM[ESTADO_DA_LOJA.TESTE] : SELO_TOM[estado]) || 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300')}>
                 {seloDoEstado(estado, loja.dados)}
               </span>
             )}
@@ -82,7 +82,7 @@ function Vitrine({ loja, stronizapHref }) {
           )}
           <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
             {temConta ? (
-              <StronizapAcao loja={loja} tom="azul" />
+              <StronizapAcao loja={loja} tom="azul" gerenciar />
             ) : (
               <AppLink
                 to={stronizapHref}

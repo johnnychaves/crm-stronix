@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { cn } from '@/lib/utils';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { abrirStronizap, chamarLoja } from '../../hooks/useLoja.js';
+import { GerenciarAssinatura } from './CancelarStronizap.jsx';
 import {
   ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, diasDeTesteDe, estadoDaLoja, notaDoEstado, precoTexto, usuariosTexto,
 } from '../../lib/loja.js';
@@ -20,7 +21,7 @@ const TOM = {
 
 const BOTAO = 'inline-flex items-center gap-2 rounded-xl font-semibold transition focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-not-allowed aria-disabled:opacity-60';
 
-export function StronizapAcao({ loja, tom = 'verde', grande = false, nota = true, notaClara = false }) {
+export function StronizapAcao({ loja, tom = 'verde', grande = false, nota = true, notaClara = false, gerenciar = false }) {
   const toast = useToast();
   const estado = estadoDaLoja(loja.dados, { carregando: loja.carregando, erro: loja.erro });
   const [testarAberto, setTestarAberto] = useState(false);
@@ -104,6 +105,7 @@ export function StronizapAcao({ loja, tom = 'verde', grande = false, nota = true
       {texto && (
         <p className={cn('text-[13px]', notaClara ? 'text-white/65' : 'text-muted-foreground')} role="status">{texto}</p>
       )}
+      {gerenciar && <GerenciarAssinatura loja={loja} estado={estado} clara={notaClara} />}
       {testarAberto && (
         <TestarDialog
           loja={loja}

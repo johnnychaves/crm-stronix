@@ -87,8 +87,24 @@ export function fimDoTesteTexto(iso) {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
 }
 
+// "15/01" de "2027-01-15": o último dia de acesso da assinatura cancelada.
+export function diaTexto(dia) {
+  const m = typeof dia === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia) : null;
+  return m ? `${m[3]}/${m[2]}` : null;
+}
+
+// Assinatura cancelada que ainda dá acesso: o último dia, ou null.
+export function canceladoAte(estado, dados) {
+  return estado === ESTADO_DA_LOJA.ATIVA ? diaTexto(dados?.conta?.acessoAte) : null;
+}
+
+// Onde mais a academia cancela ou desfaz o cancelamento, além da Loja.
+export const ONDE_CANCELAR = 'aqui na Loja, na página do Stronizap, ou no próprio Stronizap, em Configurações → Plano e pagamento';
+
 // A frase curta de cada estado, para o selo do cartão e do topo da página.
 export function seloDoEstado(estado, dados) {
+  const ate = canceladoAte(estado, dados);
+  if (ate) return `Cancelado · acesso até ${ate}`;
   if (estado === ESTADO_DA_LOJA.TESTE) {
     const fim = fimDoTesteTexto(dados?.conta?.testeAte);
     return fim ? `Em teste até ${fim}` : 'Em teste';
@@ -100,6 +116,14 @@ export function seloDoEstado(estado, dados) {
   return `${diasDeTesteDe(dados)} dias grátis`;
 }
 
+// Por que o Stronizap pausou, pelo motivo que ele mandou.
+const NOTA_DO_BLOQUEIO = Object.freeze({
+  TRIAL_EXPIRED: 'O teste acabou. Entre no Stronizap e escolha um plano para continuar.',
+  SUBSCRIPTION_ENDED: 'A assinatura foi cancelada e terminou. Para voltar, entre no Stronizap e escolha um plano.',
+  AWAITING_PAYMENT: 'Falta pagar a primeira mensalidade. Entre no Stronizap para concluir.',
+  PAYMENT_OVERDUE: 'Há uma mensalidade em aberto. Entre no Stronizap para regularizar.',
+});
+
 // O texto que explica o estado, embaixo do botão.
 export function notaDoEstado(estado, dados) {
   switch (estado) {
@@ -108,9 +132,47 @@ export function notaDoEstado(estado, dados) {
     case ESTADO_DA_LOJA.PEDIR_AO_GESTOR: return 'Quem ativa o teste é o gestor da academia.';
     case ESTADO_DA_LOJA.TESTE: return 'Escolha um plano dentro do Stronizap quando quiser.';
     case ESTADO_DA_LOJA.DESLIGADA: return 'A conta existe, mas a ligação com o Stronilead está desligada.';
-    case ESTADO_DA_LOJA.BLOQUEADA: return 'Há uma mensalidade em aberto. Entre no Stronizap para regularizar.';
+    case ESTADO_DA_LOJA.ATIVA: {
+      const ate = canceladoAte(estado, dados);
+      return ate ? `A assinatura foi cancelada e o Stronizap funciona até ${ate}. Dá para desfazer até lá.` : null;
+    }
+    case ESTADO_DA_LOJA.BLOQUEADA: return NOTA_DO_BLOQUEIO[dados?.conta?.bloqueio] || NOTA_DO_BLOQUEIO.PAYMENT_OVERDUE;
     case ESTADO_DA_LOJA.SUSPENSA: return 'A conta do Stronizap está suspensa. Fale com o suporte.';
     case ESTADO_DA_LOJA.TESTAR: return `Sem cartão. ${diasDeTesteDe(dados)} dias para testar com a equipe.`;
     default: return null;
   }
+}
+
+// Cancelar pela Loja (Johnny, 11/12/2026: "Cancelar direto pela Loja"). Os
+// motivos são os mesmos do Plano e pagamento do Stronizap (billingCancel.ts
+// de lá): mexeu num, mexa no outro.
+export const MOTIVOS_DO_CANCELAMENTO = Object.freeze([
+  { id: 'preco', rotulo: 'Preço' },
+  { id: 'uso_baixo', rotulo: 'Usamos pouco' },
+  { id: 'faltou_funcao', rotulo: 'Faltou alguma função' },
+  { id: 'problema_tecnico', rotulo: 'Problema técnico' },
+  { id: 'fechar_ou_pausar', rotulo: 'A academia vai fechar ou pausar' },
+  { id: 'outro', rotulo: 'Outro' },
+]);
+export const MOTIVO_IDS = Object.freeze(new Set(MOTIVOS_DO_CANCELAMENTO.map((m) => m.id)));
+export const DETALHES_MAX = 1000;
+
+// Quem vê o Cancelar: o gestor, com assinatura, sem cancelamento marcado.
+export function podeCancelarNaLoja(estado, dados) {
+  return estado === ESTADO_DA_LOJA.ATIVA && dados?.podeCancelar === true
+    && dados?.conta?.assinante === true && !dados?.conta?.acessoAte;
+}
+
+// O que o cancelamento faz agora, pela prévia do Stronizap.
+export function textoDaPrevia(previa) {
+  if (previa?.tipo === 'desfazer_ativacao') {
+    return 'A primeira mensalidade ainda não foi paga. A assinatura é desfeita na hora, nada é cobrado, e o Stronizap volta ao que era antes.';
+  }
+  if (previa?.tipo === 'atrasada') {
+    return 'Há mensalidade atrasada. O acesso acaba na hora, e a mensalidade atrasada continua em aberto.';
+  }
+  const ate = diaTexto(previa?.ultimoDia);
+  return ate
+    ? `O Stronizap continua funcionando até ${ate}, o fim do período já pago. Depois disso nada mais é cobrado, e dá para desfazer até lá.`
+    : null;
 }
