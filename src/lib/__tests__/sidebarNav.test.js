@@ -18,7 +18,7 @@ const semLigacao = { id: 'u5', role: 'professor', tenantId: T, tenantModules: CO
 
 // A Agenda e a Grade de horários valem para todas as academias (Johnny,
 // 10/12/2026); sem o módulo, só com os horários de aula experimental e de visita.
-const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false, loja: false };
+const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false, loja: true };
 const DO_CONSULTOR = { ...DO_GESTOR, rotinas: false, gradeHorarios: false };
 const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, financeiro: false, dailyGoal: true, rotinas: false, leads: false, relatorios: false, suporte: false, professores: false, gradeHorarios: false, agenda: true, ocupacao: false, meuPerfil: true, loja: false };
 
@@ -55,8 +55,8 @@ describe('sidebarNav', () => {
   });
 
   it('Carreira é do gestor com o módulo, e a Minha carreira do professor e do consultor com o módulo', () => {
-    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, suporte: false });
-    expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true, agenda: true, ocupacao: true, suporte: false });
+    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, suporte: false, loja: false });
+    expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true, agenda: true, ocupacao: true, suporte: false, loja: false });
     expect(sidebarNav({ ...professor, tenantModules: [] }).meuPerfil).toBe(false);
   });
 
@@ -120,15 +120,15 @@ describe('professorAccessOff', () => {
 
 describe('Loja no menu', () => {
   const TESTE = 'academia-stronix-teste';
-  it('só do Stronilead, para toda a equipe, e por enquanto só na academia de teste', () => {
+  it('só do Stronilead, para toda a equipe, em todas as academias', () => {
     expect(sidebarNav({ ...gestor, tenantId: TESTE }).loja).toBe(true);
     expect(sidebarNav({ ...consultor, tenantId: TESTE }).loja).toBe(true);
     expect(sidebarNav({ ...semPapel, tenantId: TESTE }).loja).toBe(true);
     // A STRONIX Gestão não tem Loja (Johnny, 11/12/2026).
     expect(sidebarNav({ ...gestor, tenantId: TESTE, tenantModules: COM_MODULO }).loja).toBe(false);
     expect(sidebarNav({ ...professor, tenantId: TESTE }).loja).toBe(false);
-    // Outra academia do Stronilead, antes de a Loja abrir a todas.
-    expect(sidebarNav({ ...gestor, tenantId: 'shape-one' }).loja).toBe(false);
+    // Aberta a todas as academias do Stronilead (Johnny, 11/12/2026).
+    expect(sidebarNav({ ...gestor, tenantId: 'shape-one' }).loja).toBe(true);
   });
 
   it('a rota segue o menu: /loja e /loja/stronizap', () => {
@@ -137,6 +137,7 @@ describe('Loja no menu', () => {
     expect(parseAppPath(`/${TESTE}/loja/stronizap`)).toMatchObject({ screen: 'loja', sub: 'stronizap' });
     expect(hrefFor(TESTE, 'loja', { sub: 'stronizap' })).toBe(`/${TESTE}/loja/stronizap`);
     expect(routeDecision(parseAppPath(`/${TESTE}/loja/stronizap`), u).kind).toBe('ok');
-    expect(routeDecision(parseAppPath('/shape-one/loja'), { ...consultor, tenantId: 'shape-one' }).kind).not.toBe('ok');
+    expect(routeDecision(parseAppPath('/shape-one/loja'), { ...consultor, tenantId: 'shape-one' }).kind).toBe('ok');
+    expect(routeDecision(parseAppPath('/shape-one/loja'), { ...consultor, tenantId: 'shape-one', tenantModules: COM_MODULO }).kind).not.toBe('ok');
   });
 });
