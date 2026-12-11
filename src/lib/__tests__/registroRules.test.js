@@ -136,9 +136,11 @@ describe('a regra de stronix_registro', () => {
     expect(bloco).toContain(`tituloIds.size() <= ${LIMITES_DO_REGISTRO.tituloIds}`);
   });
 
-  it('cria só no nome de quem grava, com a hora do servidor e o módulo; ninguém edita nem apaga', () => {
+  it('cria só no nome de quem grava, com a hora do servidor, em toda academia; ninguém edita nem apaga', () => {
     const criar = regraDe('create');
-    for (const t of ['inTenant(appId)', "hasModule(appId, 'faltosos')", 'mexeNoFinanceiro(appId)', 'request.resource.data.porAuthUid == request.auth.uid', 'request.resource.data.em == request.time', 'request.resource.data.tenantId == appId']) {
+    // O Stronilead grava e lê o registro desde 11/12/2026: a regra não pede o módulo.
+    expect(bloco).not.toContain("hasModule(appId, 'faltosos')");
+    for (const t of ['inTenant(appId)', 'mexeNoFinanceiro(appId)', 'request.resource.data.porAuthUid == request.auth.uid', 'request.resource.data.em == request.time', 'request.resource.data.tenantId == appId']) {
       expect(criar, t).toContain(t);
     }
     expect(bloco).toMatch(/allow update, delete: if false;$/);
@@ -298,12 +300,25 @@ describe('a transferência e o Dar dias', () => {
   });
 });
 
-describe('sem o Stronix 2.0 ou sem login vinculado, nada vai para o registro', () => {
-  it('a mudança grava como antes', async () => {
+describe('sem o Stronix 2.0 (o Stronilead), o registro grava, menos o trancamento', () => {
+  it('a correção grava a linha e o trancamento fica de fora', async () => {
     const semModulo = { ...appUser, tenantModules: [] };
-    m.store.set(T('t4'), { ...entrada });
-    await trocarVencimento({ db: {}, lead, appUser: semModulo, titulo: { id: 't4', vencimento: '2026-12-05' }, para: '2026-12-15', motivo: 'x', agora: new Date(Date.UTC(2026, 11, 2, 15)) });
     await commitContractPatch({ db: {}, lead, appUser: semModulo, contractId: 'k1', contractPatch: { status: 'trancado' }, leadPatch: {}, interactionText: 'x', registro: { acao: 'trancar', contract: {} } });
+    await commitContractPatch({ db: {}, lead, appUser: semModulo, contractId: 'k1', contractPatch: { status: 'ativo' }, leadPatch: {}, interactionText: 'x', registro: { acao: 'reativar', contract: {} } });
+    expect(registros()).toHaveLength(0);
+    await commitContractPatch({
+      db: {}, lead, appUser: semModulo, contractId: 'k1', contractPatch: { endsAt: D(2027, 1, 29) }, leadPatch: {}, interactionText: 'Contrato corrigido',
+      registro: { acao: 'corrigir', contract: { planName: 'Anual', endsAt: D(2027, 1, 15) }, motivo: 'Reforma' },
+    });
+    const [r, ...resto] = registros();
+    expect(resto).toHaveLength(0);
+    dentroDaRegra(r);
+    expect(r.data).toMatchObject({ tipo: 'contrato_corrigido', dias: 14 });
+  });
+});
+
+describe('sem login vinculado, nada vai para o registro', () => {
+  it('a mudança grava como antes', async () => {
     const semLogin = { ...appUser, authUid: null };
     await commitContractPatch({ db: {}, lead, appUser: semLogin, contractId: 'k1', contractPatch: { status: 'trancado' }, leadPatch: {}, interactionText: 'x', registro: { acao: 'trancar', contract: {} } });
     expect(registros()).toHaveLength(0);

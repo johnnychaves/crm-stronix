@@ -32,7 +32,7 @@ function Detail({ label, children }) {
   );
 }
 
-function HistoryRow({ facts: f, open, onToggle }) {
+function HistoryRow({ facts: f, open, onToggle, trancamento = true }) {
   const tone = CONTRACT_TONE[f.status] || CONTRACT_TONE[CONTRACT_STATUS.VENCIDO];
   return (
     <>
@@ -71,21 +71,21 @@ function HistoryRow({ facts: f, open, onToggle }) {
           <div className="num">{fmtDia(f.actualEnd)}</div>
           {f.endReason.text && <div className={MUTED}>{f.endReason.text}</div>}
         </td>
-        <td className="px-3 py-3">
+        {trancamento && <td className="px-3 py-3">
           {f.pauseCount ? (
             <>
               <div className="num">{dias(f.pausedDays)}</div>
               <div className={MUTED}>{f.pauseCount === 1 ? '1 vez' : `${f.pauseCount} vezes`}</div>
             </>
           ) : <span className="text-slate-400 dark:text-slate-500">Nunca</span>}
-        </td>
+        </td>}
         <td className="num px-3 py-3 text-right font-semibold whitespace-nowrap">{f.value != null ? fmtBRL(f.value) : '—'}</td>
         <td className="num px-3 py-3 text-right whitespace-nowrap">{f.monthly != null ? fmtBRL(f.monthly) : '—'}</td>
         <td className="pl-3 pr-[22px] py-3 text-right"><StatusChip status={f.status} /></td>
       </tr>
       {open && (
         <tr className="bg-slate-50 dark:bg-white/[0.03]">
-          <td colSpan={8} className="px-[22px] pb-4 pt-1">
+          <td colSpan={trancamento ? 8 : 7} className="px-[22px] pb-4 pt-1">
             <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-3">
               <Detail label="Desconto">
                 {f.discount > 0.005 ? (
@@ -108,10 +108,10 @@ function HistoryRow({ facts: f, open, onToggle }) {
                   {f.cancelNote && <div className={MUTED}>{f.cancelNote}</div>}
                 </Detail>
               )}
-              <Detail label="Trancamentos">
+              {trancamento && <Detail label="Trancamentos">
                 {f.pauses.length ? f.pauses.map((p, i) => <div key={i} className="num">{pauseText(p)}</div>) : 'Nunca trancado'}
                 {f.lockedAtRenewalStart && <div className={MUTED}>Estava trancado quando a renovação começou e voltou a correr junto com ela.</div>}
-              </Detail>
+              </Detail>}
             </dl>
           </td>
         </tr>
@@ -120,8 +120,12 @@ function HistoryRow({ facts: f, open, onToggle }) {
   );
 }
 
-export function ContractHistoryTable({ rows, firstName, hasContract, defaultOpenId = null }) {
+// `trancamento: false` é o Stronilead (sem o Stronix 2.0): a coluna Trancado e
+// o detalhe Trancamentos somem, a não ser que algum contrato da lista tenha
+// sido trancado antes (aí a informação continua, para não esconder o que houve).
+export function ContractHistoryTable({ rows, firstName, hasContract, defaultOpenId = null, trancamento = true }) {
   const [openId, setOpenId] = useState(defaultOpenId);
+  const comTrancamento = trancamento || rows.some((f) => f.pauseCount > 0 || f.pauses?.length > 0);
   const count = rows.length;
   return (
     <section className="rounded-2xl border border-border bg-card shadow-card overflow-hidden">
@@ -149,7 +153,7 @@ export function ContractHistoryTable({ rows, firstName, hasContract, defaultOpen
                 <th className={TH}>Início</th>
                 <th className={TH}>Fim previsto</th>
                 <th className={TH}>Fim de fato</th>
-                <th className={TH}>Trancado</th>
+                {comTrancamento && <th className={TH}>Trancado</th>}
                 <th className={cn(TH, 'text-right')}>Valor</th>
                 <th className={cn(TH, 'text-right')}>Média por mês</th>
                 <th className="pl-3 pr-[22px] py-2.5 text-right text-[12.5px] font-medium whitespace-nowrap">Situação</th>
@@ -157,7 +161,7 @@ export function ContractHistoryTable({ rows, firstName, hasContract, defaultOpen
             </thead>
             <tbody className="text-[13px]">
               {rows.map((f) => (
-                <HistoryRow key={f.id} facts={f} open={openId === f.id} onToggle={() => setOpenId(openId === f.id ? null : f.id)} />
+                <HistoryRow key={f.id} facts={f} open={openId === f.id} onToggle={() => setOpenId(openId === f.id ? null : f.id)} trancamento={comTrancamento} />
               ))}
             </tbody>
           </table>

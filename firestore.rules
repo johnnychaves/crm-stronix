@@ -629,7 +629,7 @@ service cloud.firestore {
     // Só o gestor grava, sempre o documento inteiro (src/lib/metas/
     // metasWrites.js), com exatamente as chaves que o metasRules.test.js
     // compara. Ninguém apaga.
-    // Registro geral da ficha (Stronix 2.0): uma linha por mudança importante,
+    // Registro geral da ficha (toda academia desde 11/12/2026): uma linha por mudança importante,
     // com quem, quando e o antes e o depois (src/lib/registro.js). Só se cria,
     // no mesmo lote da mudança, no nome de quem grava e com a hora do
     // servidor. Ninguém edita nem apaga, nem o gestor; a linha fica mesmo com
@@ -638,11 +638,9 @@ service cloud.firestore {
     // registroRules.test.js amarra as chaves ao que o app grava.
     match /artifacts/{appId}/public/data/stronix_registro/{id} {
       allow read: if inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos')
         && !professorDeFabrica(appId)
         && podePadrao(appId, ['ficha.registro']);
       allow create: if inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos')
         && mexeNoFinanceiro(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])

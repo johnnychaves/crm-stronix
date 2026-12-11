@@ -43,6 +43,7 @@ import { getReferralFunnel, getReferralEntryStage, buildReferralShareLink, build
 import { getUpgradeFunnel, upgradeStageIdOf } from '../lib/upgradeFunnel.js';
 import { commitReferralLink, removeReferralLink } from '../lib/referralsWrites.js';
 import { deriveLeadState, getTone, phaseToneName } from '../lib/leadState.js';
+import { passeVisitanteOf } from '../lib/freePass.js';
 import { professorNameById } from '../lib/professores.js';
 import { markConvertingAula } from '../lib/aulasWrites.js';
 import { cn } from '../lib/utils.js';
@@ -319,7 +320,9 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const [registroAberto, setRegistroAberto] = useState(false);
   const maisAcoesRef = useRef(null);
   // O professor nunca lê o registro (a regra recusa), mesmo com a permissão marcada no perfil.
-  const podeRegistro = freepassOn && can(appUser, ACTIONS.FICHA_REGISTRO);
+  // O Registro geral vale em toda academia (Johnny, 11/12/2026); sem o
+  // Stronix 2.0 fica sem trancamento e sem Financeiro (`gestao`).
+  const podeRegistro = can(appUser, ACTIONS.FICHA_REGISTRO);
   // O cabeçalho que sai por cima da área que rola liga a barra fina.
   const headerRef = useRef(null);
   const headerGone = useHeaderGone(headerRef);
@@ -1071,7 +1074,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   });
   // Estado de ciclo de vida da pessoa (fonte única em lib/leadState.js): dita o
   // tom/rótulo/hint do cabeçalho, o anel do RingAvatar e o alerta contextual.
-  const profileState = deriveLeadState(lead, new Date(), contractThresholdDays);
+  // No Stronilead (sem o Stronix 2.0), o lead no passe livre da aula marcada é
+  // Visitante, com o anel azul claro (teal) do Gestão: lead > visitante >
+  // cliente (Johnny, 11/12/2026). Com o módulo, a etiqueta Visitante sai do
+  // freepass (freepassTag), e o estado fica como está.
+  const estadoDaPessoa = deriveLeadState(lead, new Date(), contractThresholdDays);
+  const passeVisitante = !freepassOn && estadoDaPessoa.key === 'lead' ? passeVisitanteOf(lead, new Date()) : null;
+  const profileState = passeVisitante
+    ? { ...estadoDaPessoa, key: 'visitante', label: `Visitante · ${passeVisitante.texto}`, tone: 'teal' }
+    : estadoDaPessoa;
   const profileTone = getTone(profileState.tone);
 
   // Indicações: funil de sistema (pro cinto do PhaseChanger e pro chip
@@ -1579,6 +1590,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   interactions={interactions}
                   podeExportar={can(appUser, ACTIONS.CLIENTES_EXPORTAR)}
                   onCloseFocus={() => maisAcoesRef.current?.focus()}
+                  gestao={freepassOn}
+                  appUser={appUser}
                 />
               )}
             </div>
