@@ -4,7 +4,7 @@ import { StronizapMark } from '@/components/brand/StronizapMark.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useLoja } from '../../hooks/useLoja.js';
 import { hrefFor } from '../../lib/routes.js';
-import { ESTADO_DA_LOJA, estadoDaLoja, precoTexto, seloDoEstado } from '../../lib/loja.js';
+import { ESTADO_DA_LOJA, estadoDaLoja, precoTexto, seloDoEstado, usuariosTexto } from '../../lib/loja.js';
 import { StronizapPagina } from './StronizapPagina.jsx';
 import { StronizapAcao } from './StronizapAcao.jsx';
 
@@ -76,7 +76,8 @@ function Vitrine({ loja, stronizapHref }) {
           </ul>
           {preco && !temConta && (
             <p className="text-[13.5px] text-muted-foreground">
-              Depois do teste, <strong className="text-foreground">{preco} por mês</strong> no plano {plano.nome}.
+              Depois do teste, <strong className="text-foreground">{preco} por mês</strong> no plano {plano.nome}
+              {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}.
             </p>
           )}
           <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">

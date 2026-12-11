@@ -6,7 +6,7 @@ import {
 import { StronizapMark } from '@/components/brand/StronizapMark.jsx';
 import { SurgeMark } from '@/components/brand/SurgeMark.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
-import { diasDeTesteDe, precoTexto } from '../../lib/loja.js';
+import { diasDeTesteDe, precoTexto, usuariosTexto } from '../../lib/loja.js';
 import { StronizapAcao } from './StronizapAcao.jsx';
 
 // A página de venda do Stronizap dentro da Loja (mockup aprovado pelo Johnny em
@@ -63,7 +63,8 @@ function PrecoDoPlano({ loja, claro = false }) {
   if (!preco) return null;
   return (
     <p className={claro ? 'text-[14px] text-white/80' : 'text-[14px] text-muted-foreground'}>
-      Depois do teste, <strong className={claro ? 'text-white' : 'text-foreground'}>{preco} por mês</strong> no plano {plano.nome}.
+      Depois do teste, <strong className={claro ? 'text-white' : 'text-foreground'}>{preco} por mês</strong> no plano {plano.nome}
+      {usuariosTexto(plano) ? `, ${usuariosTexto(plano)}` : ''}.
     </p>
   );
 }

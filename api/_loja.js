@@ -45,6 +45,7 @@ export const LOJA_MENSAGENS = Object.freeze({
   jaTem: 'A sua academia já tem o Stronizap.',
   semConta: 'A sua academia ainda não tem o Stronizap. Peça ao gestor para ativar o teste na Loja.',
   bloqueada: 'O Stronilead da academia está pausado. Regularize em Plano e faturas.',
+  semVaga: 'Todos os acessos do plano do Stronizap já estão em uso. Peça ao gestor para liberar um.',
 });
 
 const PAPEL_DE_ENTRADA = Object.freeze({ gestor: 'gestor', consultor: 'consultor' });
@@ -133,7 +134,12 @@ export function ofertaParaATela(dados) {
   const p = dados?.plano;
   if (!p || typeof p.nome !== 'string' || !Number.isInteger(p.precoMensalCentavos)) return null;
   return {
-    plano: { nome: p.nome, precoMensalCentavos: p.precoMensalCentavos },
+    plano: {
+      nome: p.nome,
+      precoMensalCentavos: p.precoMensalCentavos,
+      // Quantas pessoas o plano aceita, o gestor incluído (R$ 197 para até 3, Johnny, 11/12/2026).
+      usuarios: Number.isInteger(p.usuarios) && p.usuarios > 0 ? p.usuarios : null,
+    },
     diasDeTeste: Number.isInteger(dados.diasDeTeste) ? dados.diasDeTeste : null,
   };
 }
@@ -252,6 +258,7 @@ async function handleAbrir(req, res) {
     const r = await chamarStronizap('entrar', { tenantId, pessoa: { nome: nomeDe(quem.membro, email), email, papel } });
     if (!r.ok) {
       if (r.dados?.code === 'sem_conta') return responder(res, refusal(404, 'sem_conta', LOJA_MENSAGENS.semConta));
+      if (r.dados?.code === 'sem_vaga') return responder(res, refusal(403, 'sem_vaga', LOJA_MENSAGENS.semVaga));
       return responder(res, recusaDoStronizap(r));
     }
     const url = typeof r.dados.url === 'string' ? r.dados.url : '';

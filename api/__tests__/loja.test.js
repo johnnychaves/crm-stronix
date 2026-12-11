@@ -32,7 +32,7 @@ const CONSULTOR = { pode: false, gestor: false, membro: { id: 'c1', role: 'consu
 const FORA = { pode: false, gestor: false, membro: null };
 
 const PONTE = 'https://zap.exemplo/api/stronilead-loja';
-const OFERTA = { plano: { nome: 'Essencial', precoMensalCentavos: 19700, precoAnualCentavos: null }, diasDeTeste: 7 };
+const OFERTA = { plano: { nome: 'Essencial', precoMensalCentavos: 19700, precoAnualCentavos: null, usuarios: 3 }, diasDeTeste: 7 };
 const NENHUMA = { situacao: 'nenhuma', testeAte: null, bloqueio: null, nomeDaConta: null, ponteLigada: false };
 const TESTE = { situacao: 'teste', testeAte: '2026-12-18T16:00:00.000Z', bloqueio: null, nomeDaConta: 'Academia Teste', ponteLigada: true };
 
@@ -138,7 +138,7 @@ describe('loja-situacao', () => {
       podeAtivar: false,
       conectado: false,
       aberta: true,
-      oferta: { plano: { nome: 'Essencial', precoMensalCentavos: 19700 }, diasDeTeste: 7 },
+      oferta: { plano: { nome: 'Essencial', precoMensalCentavos: 19700, usuarios: 3 }, diasDeTeste: 7 },
       conta: { situacao: 'teste', testeAte: TESTE.testeAte, nomeDaConta: 'Academia Teste', ponteLigada: true },
     });
     expect(pedidos.map((p) => p.acao).sort()).toEqual(['oferta', 'situacao']);
@@ -267,6 +267,14 @@ describe('loja-abrir', () => {
     const r = await chamar('loja-abrir');
     expect(r.status).toBe(404);
     expect(r.corpo.message).toBe(LOJA_MENSAGENS.semConta);
+  });
+
+  it('sem vaga no plano: 403 com a frase para pedir ao gestor', async () => {
+    ligarPonte();
+    stronizap({ entrar: [403, { error: 'Todos os acessos do plano do Stronizap já estão em uso.', code: 'sem_vaga' }] });
+    const r = await chamar('loja-abrir');
+    expect(r.status).toBe(403);
+    expect(r.corpo.message).toBe(LOJA_MENSAGENS.semVaga);
   });
 
   it('link que não é https não sai daqui', async () => {

@@ -66,6 +66,13 @@ export function precoTexto(centavos) {
   return resto ? `R$ ${inteiro},${String(resto).padStart(2, '0')}` : `R$ ${inteiro}`;
 }
 
+// "para até 3 usuários": quantas pessoas o plano aceita, o gestor incluído.
+export function usuariosTexto(plano) {
+  const n = plano?.usuarios;
+  if (!Number.isInteger(n) || n < 1) return null;
+  return n === 1 ? 'para 1 usuário' : `para até ${n} usuários`;
+}
+
 // Os dias de teste da oferta, com o padrão de 7 (Johnny, 11/12/2026) quando
 // o Stronizap não respondeu.
 export const DIAS_DE_TESTE_PADRAO = 7;

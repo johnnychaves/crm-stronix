@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, LOJA_ACADEMIAS_DE_TESTE, diasDeTesteDe, estadoDaLoja, fimDoTesteTexto, lojaLiberada,
-  notaDoEstado, precoTexto, seloDoEstado,
+  notaDoEstado, precoTexto, seloDoEstado, usuariosTexto,
 } from '../loja.js';
 
 const TESTE = LOJA_ACADEMIAS_DE_TESTE[0];
@@ -61,6 +61,14 @@ describe('textos', () => {
     expect(precoTexto(129900)).toBe('R$ 1.299');
     expect(precoTexto(null)).toBeNull();
     expect(precoTexto(-1)).toBeNull();
+  });
+
+  it('usuários do plano: "para até 3 usuários", e nada sem o número', () => {
+    expect(usuariosTexto({ usuarios: 3 })).toBe('para até 3 usuários');
+    expect(usuariosTexto({ usuarios: 1 })).toBe('para 1 usuário');
+    expect(usuariosTexto({ usuarios: null })).toBeNull();
+    expect(usuariosTexto({ usuarios: -1 })).toBeNull();
+    expect(usuariosTexto(null)).toBeNull();
   });
 
   it('dias de teste: os da oferta, senão 7', () => {

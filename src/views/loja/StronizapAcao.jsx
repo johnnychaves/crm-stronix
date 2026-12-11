@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { abrirStronizap, chamarLoja } from '../../hooks/useLoja.js';
 import {
-  ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, diasDeTesteDe, estadoDaLoja, notaDoEstado, precoTexto,
+  ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, diasDeTesteDe, estadoDaLoja, notaDoEstado, precoTexto, usuariosTexto,
 } from '../../lib/loja.js';
 
 // O botão do Stronizap na Loja, nos lugares da página (topo, chamada final e
@@ -184,7 +184,7 @@ function TestarDialog({ loja, onOpenChange, onAbrir, abrindo }) {
               <Item>Você entra como administrador, com o mesmo e-mail do Stronilead, pelo botão "Abrir o Stronizap".</Item>
               <Item>
                 São {dias} dias grátis, sem cartão.
-                {preco && <> Depois, o plano {plano.nome} custa {preco} por mês, se quiser continuar.</>}
+                {preco && <> Depois, o plano {plano.nome} custa {preco} por mês{usuariosTexto(plano) ? ` ${usuariosTexto(plano)}` : ''}, se quiser continuar.</>}
               </Item>
               <Item>Se não escolher um plano até o fim do teste, o Stronizap pausa. Nada é cobrado.</Item>
             </ul>
