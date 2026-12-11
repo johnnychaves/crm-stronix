@@ -39,6 +39,10 @@ vi.mock('../_asaas.js', () => ({
   listCustomerPayments: vi.fn(async () => ({ data: listaDoAsaas })),
 }));
 vi.mock('../_sentry.js', () => ({ withSentry: (h) => h }));
+const avisos = vi.hoisted(() => []);
+vi.mock('../_loja.js', () => ({
+  avisarCobrancaAoStronizap: async (tenantId, tenant) => { avisos.push({ tenantId, paymentStatus: tenant.paymentStatus }); },
+}));
 
 process.env.ASAAS_WEBHOOK_TOKEN = 'tok';
 const { default: handler } = await import('../asaas.js');
@@ -52,6 +56,7 @@ async function evento(event, payment) {
 const academia = () => docs.get('tenants/academia');
 
 beforeEach(() => {
+  avisos.length = 0;
   docs.clear();
   docs.set('tenants/academia', { status: 'active', paymentStatus: 'paid' });
 });
@@ -100,5 +105,24 @@ describe('webhook do Asaas e a fatura a pagar', () => {
     await evento('PAYMENT_OVERDUE', pay('nov', 'OVERDUE', '2026-11-05'));
     expect(academia().paymentStatus).toBe('overdue');
     expect(academia().overdueInvoiceUrl).toBe('https://asaas/i/nov');
+  });
+
+  it('Stronizap no boleto: o atraso e o pagamento vão ao Stronizap só quando a situação muda', async () => {
+    const stronizap = { cobranca: 'boleto', valorCentavos: 19700, testeAte: '2026-12-18', canceladoAte: null };
+    docs.set('tenants/academia', { status: 'active', paymentStatus: 'paid', stronizap });
+    listaDoAsaas = [pay('jan', 'OVERDUE', '2027-01-05')];
+    await evento('PAYMENT_OVERDUE', listaDoAsaas[0]);
+    expect(avisos).toEqual([{ tenantId: 'academia', paymentStatus: 'overdue' }]);
+    await evento('PAYMENT_OVERDUE', listaDoAsaas[0]);
+    expect(avisos).toHaveLength(1);
+    listaDoAsaas = [pay('jan', 'RECEIVED', '2027-01-05')];
+    await evento('PAYMENT_RECEIVED', listaDoAsaas[0]);
+    expect(avisos.at(-1)).toEqual({ tenantId: 'academia', paymentStatus: 'paid' });
+  });
+
+  it('academia sem o Stronizap no boleto não avisa ninguém', async () => {
+    listaDoAsaas = [pay('nov', 'OVERDUE', '2026-11-05')];
+    await evento('PAYMENT_OVERDUE', listaDoAsaas[0]);
+    expect(avisos).toHaveLength(0);
   });
 });

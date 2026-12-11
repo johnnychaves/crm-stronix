@@ -42,6 +42,8 @@ export function sidebarNav(appUser) {
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
     suporte: suporteOn(appUser),
+    // A Loja é só do Stronilead, para toda a equipe (src/lib/loja.js).
+    loja: tela('loja'),
     // Carreira (lista e pesquisas) é do gestor com o módulo. O Minha carreira
     // é o perfil de quem está logado: o do professor, com o cadastro de
     // professor ligado (appUser.professorId), e o do consultor.

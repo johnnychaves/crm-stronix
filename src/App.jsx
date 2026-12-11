@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -130,6 +130,9 @@ import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
 import { RelatoriosView } from './views/relatorios/RelatoriosView.jsx';
+import { LojaView } from './views/loja/LojaView.jsx';
+import { LOJA_NOVO_ATE } from './lib/loja.js';
+import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
@@ -1865,7 +1868,7 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser)))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
@@ -1889,6 +1892,26 @@ useEffect(() => {
                 )}
                 {!appUser.superAdminOnly && podeConfigurar(appUser) && (
                   <SidebarItem icon={<Settings className="w-[18px] h-[18px]" />} label="Configurações" href={menuHref('settings')} onNavigate={closeDrawer} active={activeTab === 'settings'} />
+                )}
+                {/* A Loja do Stronilead (src/lib/loja.js): só do Stronilead,
+                    para toda a equipe, abaixo de Configurações (mockup
+                    aprovado pelo Johnny em 11/12/2026). */}
+                {nav.loja && (
+                  <SidebarItem
+                    icon={<Store className="w-[18px] h-[18px]" />}
+                    label="Loja"
+                    href={menuHref('loja')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'loja'}
+                    novo={isNewFeatureOn(LOJA_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={LOJA_NOVO_ATE}
+                        tone="alert"
+                        title="Loja do Stronilead"
+                        description="Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis."
+                      />
+                    ) : null}
+                  />
                 )}
                 {appUser?.superAdmin && (
                   <SidebarGroup
@@ -1951,6 +1974,7 @@ useEffect(() => {
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
               {activeTab === 'relatorios' && 'Relatórios'}
+              {activeTab === 'loja' && (sub === 'stronizap' ? 'Stronizap' : 'Loja')}
               {activeTab === 'settings' && 'Configurações'}
               {activeTab === 'profile' && 'Perfil da academia'}
               {activeTab === 'billing' && 'Plano & faturas'}
@@ -2159,6 +2183,7 @@ useEffect(() => {
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
+              {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} />}
               {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView

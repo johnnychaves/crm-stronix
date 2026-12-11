@@ -16,6 +16,7 @@
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia, enderecoDaAcademia } from './tenantSlug.js';
 import { ACTIONS, atendeLeads, can, canOpenScreen, isGestor, isMetaParticipant, podeConfigurar, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
+import { lojaLiberada } from './loja.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -152,6 +153,14 @@ export const FINANCEIRO_SUBS = Object.freeze({
   vendas: 'vendas',
 });
 
+// A Loja do Stronilead (src/lib/loja.js): a vitrine é o endereço curto
+// /<academia>/loja (a LojaView manda sub null para ela), e cada produto tem a
+// página dele.
+export const LOJA_SUBS = Object.freeze({
+  vitrine: 'vitrine',
+  stronizap: 'stronizap',
+});
+
 // id da tela (os mesmos valores de activeTab de sempre) para os segmentos
 // depois da academia, o título da aba, a trava de acesso e, onde existe, a
 // tabela de sub-telas com o padrão de quem abre sem sub-tela no endereço.
@@ -194,6 +203,8 @@ export const SCREENS = Object.freeze({
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
   relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
   settings: tela(['configuracoes'], 'Configurações', { cfg: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
+  // Só do Stronilead, para toda a equipe (lojaLiberada, lido no canAccess).
+  loja: tela(['loja'], 'Loja', { loja: true, subs: LOJA_SUBS, subPadrao: 'vitrine' }),
   profile: tela(['perfil-da-academia'], 'Perfil da academia', { gestor: true }),
   billing: tela(['plano-e-faturas'], 'Plano e faturas', { gestor: true }),
   superadmin: tela(['super-admin'], 'Super-admin', { superAdmin: true }),
@@ -518,6 +529,7 @@ export function canAccess(screen, appUser) {
   if (!own(SCREENS, screen)) return true;
   const def = SCREENS[screen];
   if (!canOpenScreen(appUser, screen, def)) return false;
+  if (def.loja && !lojaLiberada(appUser)) return false;
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
   if (def.moduloDoProfessor && soDaAula(appUser) && !hasModule(appUser?.tenantModules, def.moduloDoProfessor)) return false;
   if (screen === 'professorPerfil' && !soDaAula(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
