@@ -27,7 +27,9 @@ const caixaDe = (el) => {
   return { top: r.top - FOLGA_DA_LUZ, left: r.left - FOLGA_DA_LUZ, width: r.width + FOLGA_DA_LUZ * 2, height: r.height + FOLGA_DA_LUZ * 2 };
 };
 
-export function Passeio({ passos, i, onIr, onFechar, primeiro = 'Começar', ultimo: textoDoUltimo = 'Entendi' }) {
+// `acao` ({ texto, onClick }): um segundo botão no último passo, ao lado do
+// principal (a novidade do Registro geral abre a gaveta por ele).
+export function Passeio({ passos, i, onIr, onFechar, primeiro = 'Começar', ultimo: textoDoUltimo = 'Entendi', acao = null }) {
   const passo = passos[i];
   const total = passos.length;
   const [procurando, setProcurando] = useState(true);
@@ -102,10 +104,10 @@ export function Passeio({ passos, i, onIr, onFechar, primeiro = 'Começar', ulti
         aria-modal="true"
         aria-labelledby="passeio-titulo"
         aria-describedby="passeio-texto"
-        className={`absolute w-[min(360px,calc(100vw-28px))] rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-[0_12px_40px_rgba(0,0,0,0.35)] motion-safe:transition-[top,left,opacity] motion-safe:duration-300 ${procurando ? 'opacity-0' : 'opacity-100'}`}
+        className={`absolute w-[min(360px,calc(100vw-28px))] rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-[0_12px_40px_rgba(0,0,0,0.35)] motion-safe:transition-[top,left,opacity] motion-safe:duration-300 ${procurando ? 'opacity-0' : 'opacity-100'}`}
         style={{ top: pos.top, left: pos.left }}
       >
-        <p className="num text-[12.5px] text-muted-foreground" aria-live="polite">{`${i + 1} de ${total}`}</p>
+        {total > 1 && <p className="num text-[12.5px] text-muted-foreground" aria-live="polite">{`${i + 1} de ${total}`}</p>}
         <h2 id="passeio-titulo" className="mt-0.5 font-display text-[17px] font-bold leading-tight tracking-tight">{passo.titulo}</h2>
         <p id="passeio-texto" className="mt-1.5 text-[14px] leading-relaxed">{passo.texto}</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -114,6 +116,7 @@ export function Passeio({ passos, i, onIr, onFechar, primeiro = 'Começar', ulti
           )}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {i > 0 && <Button variant="outline" size="sm" onClick={() => onIr(i - 1)}>Voltar</Button>}
+            {ultimo && acao && <Button variant="outline" size="sm" onClick={acao.onClick}>{acao.texto}</Button>}
             {ultimo
               ? <Button ref={proximoRef} size="sm" onClick={onFechar}>{textoDoUltimo}</Button>
               : <Button ref={proximoRef} size="sm" onClick={() => onIr(i + 1)}>{i === 0 ? primeiro : 'Próximo'}</Button>}

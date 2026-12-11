@@ -8,6 +8,7 @@
 // cadastro, e a gaveta remonta a cada ficha: por isso a marca também fica na
 // memória da sessão.
 import { INTROS_DISMISSED_FIELD } from './rotinasIntro.js';
+import { isNewFeatureOn } from './newFeature.js';
 
 export const REGISTRO_TUTORIAL_ID = 'registro-geral';
 
@@ -62,4 +63,35 @@ export function passosDoRegistro({ gestao = false, temRegistro = true, temLinha 
       alvos: ['registro-exportar'],
     },
   ].filter(Boolean);
+}
+
+// A novidade (Johnny, 11/12/2026: "o tutorial não avisa que foi criado essa
+// função"): ao abrir uma ficha, quem pode ver o Registro geral recebe um balão
+// só, no botão "Mais ações", dizendo que ele existe. Aparece uma vez por pessoa
+// (marca `novidade-registro-geral` no introsDismissed) e até o dia
+// NOVIDADE_REGISTRO_ATE. Quem já abriu o Registro geral (viu o tutorial dele)
+// não recebe.
+export const NOVIDADE_REGISTRO_ID = 'novidade-registro-geral';
+export const NOVIDADE_REGISTRO_ATE = '2027-02-28';
+
+const novidadesNaSessao = new Set();
+
+export const marcarNovidadeVistaNaSessao = (user) => { novidadesNaSessao.add(user?.id || ''); };
+
+export function mostrarNovidadeDoRegistro(user, { pode = false, now = new Date() } = {}) {
+  if (!pode || !user) return false;
+  if (!isNewFeatureOn(NOVIDADE_REGISTRO_ATE, now)) return false;
+  if (user[INTROS_DISMISSED_FIELD]?.[NOVIDADE_REGISTRO_ID] === true) return false;
+  if (novidadesNaSessao.has(user.id || '')) return false;
+  return !registroTutorialVisto(user);
+}
+
+export function passosDaNovidade({ gestao = false } = {}) {
+  const oQue = gestao ? 'contrato, nas parcelas e no consultor' : 'contrato e no consultor';
+  return [{
+    id: 'novidade',
+    titulo: 'Novo: Registro geral',
+    texto: `Fica neste botão. Mostra tudo o que mudou no ${oQue}: quem fez, quando e como estava antes.`,
+    alvos: ['novidade-registro'],
+  }];
 }

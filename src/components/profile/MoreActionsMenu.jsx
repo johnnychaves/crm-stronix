@@ -25,6 +25,7 @@ export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, can
     <DropdownMenu>
       <DropdownMenuTrigger
         ref={triggerRef}
+        data-tutorial={canRegistro ? 'novidade-registro' : undefined}
         aria-label="Mais ações"
         title="Mais ações"
         className="grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:anel-foco data-[state=open]:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white dark:data-[state=open]:bg-white/[0.06]"
