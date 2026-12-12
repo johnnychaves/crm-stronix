@@ -86,13 +86,28 @@ describe('a ficha nova', () => {
 });
 
 describe('a função que o perfil dá', () => {
-  it('Gestor, quem dá aula e quem vende', async () => {
-    const { funcaoDoPerfil } = await import('../equipe/cadastro.js');
-    const perfis = [{ id: 'consultor', tipo: 'vende' }, { id: 'monitor', tipo: 'aula' }];
+  it('Gestor, quem atende leads e, no perfil que não atende, quem dá aula ou não', async () => {
+    const { funcaoDoPerfil, perguntaDaAula } = await import('../equipe/cadastro.js');
+    const perfis = [{ id: 'consultor', atende: true }, { id: 'professor', atende: false }, { id: 'coord', atende: false }];
     expect(funcaoDoPerfil('gestor', perfis)).toBe('gestor');
-    expect(funcaoDoPerfil('monitor', perfis)).toBe('professor');
     expect(funcaoDoPerfil('consultor', perfis)).toBe('consultor');
+    expect(funcaoDoPerfil('consultor', perfis, true)).toBe('consultor');
+    expect(funcaoDoPerfil('professor', perfis)).toBe('professor');
+    expect(funcaoDoPerfil('coord', perfis)).toBe('');
+    expect(funcaoDoPerfil('coord', perfis, true)).toBe('professor');
+    expect(funcaoDoPerfil('coord', perfis, false)).toBe('consultor');
     expect(funcaoDoPerfil('sumiu', perfis)).toBe('');
+    expect(perguntaDaAula('coord', perfis)).toBe(true);
+    expect(perguntaDaAula('professor', perfis)).toBe(false);
+    expect(perguntaDaAula('consultor', perfis)).toBe(false);
+  });
+
+  it('o passo da função espera a resposta do "dá aula"', async () => {
+    const { faltaNoPasso, formVazio } = await import('../equipe/cadastro.js');
+    const f = formVazio();
+    expect(faltaNoPasso('funcao', f, { professorEnabled: true })).toBe('Escolha o perfil.');
+    expect(faltaNoPasso('funcao', { ...f, perfilId: 'coord', funcao: '' }, { professorEnabled: true })).toBe('Diga se a pessoa dá aula.');
+    expect(faltaNoPasso('funcao', { ...f, perfilId: 'coord', funcao: 'consultor' }, { professorEnabled: true })).toBe(null);
   });
 });
 

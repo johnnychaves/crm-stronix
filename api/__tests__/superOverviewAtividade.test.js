@@ -44,7 +44,10 @@ vi.mock('../_firebaseAdmin.js', () => {
   const linhas = (caminho) => (caminho[4] === 'stronix_interactions' ? (banco.interacoes[caminho[1]] || []) : []);
   return { adminDb: consulta([]), verifyRequest: async () => ({ uid: 'super-1', superAdmin: true }) };
 });
-vi.mock('../_plans.js', () => ({ loadPlans: async () => new Map(), effectivePrice: () => 0 }));
+vi.mock('../_plans.js', () => ({
+  loadPlans: async () => new Map(), effectivePrice: () => 0,
+  consultoresSemVaga: (col) => col.where('role', '==', 'consultant').where('acesso.atende', '==', false),
+}));
 vi.mock('../_asaas.js', () => ({ isAsaasConfigured: () => false }));
 vi.mock('../_tenantPrivate.js', () => ({ readTenantPrivate: async () => ({ profile: null, responsiblePhone: '' }) }));
 

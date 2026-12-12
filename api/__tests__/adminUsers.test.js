@@ -41,6 +41,7 @@ vi.mock('../_firebaseAdmin.js', () => {
 vi.mock('../_plans.js', () => ({
   getSeatUsage: async () => ({}),
   canAddSeat: () => ({ ok: true }),
+  papelDaVaga: (role) => role,
 }));
 vi.mock('../_asaas.js', () => ({ syncSubscriptionValue: async () => {} }));
 

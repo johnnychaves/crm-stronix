@@ -1,15 +1,33 @@
 import { describe, it, expect } from 'vitest';
 import { ROLES, ACTIONS, PERFIS_FABRICA, CATALOGO_IDS, AREAS } from '../acesso.js';
 import {
-  PERFIL_GESTOR, roleDoTipo, perfilPadraoDoPapel, perfilIdDe, perfilDe,
+  PERFIL_GESTOR, perfilCombina, papelNoPerfil, entradaDoPerfil, perfilPadraoDoPapel, perfilIdDe, perfilDe,
   copiaDoPerfil, copiaIgual, perfilParaGravar, mudaParaAPessoa, nomesUsadosPor,
   listaDePerfis, pessoasPorPerfil, nivelDaArea, aplicarNivel, rascunhoDe, perfilDoRascunho, mudouORascunho,
 } from '../perfis.js';
 
 describe('perfis: quem está em qual perfil', () => {
-  it('o tipo dá o papel', () => {
-    expect(roleDoTipo('vende')).toBe(ROLES.CONSULTOR);
-    expect(roleDoTipo('aula')).toBe(ROLES.PROFESSOR);
+  it('o papel é da pessoa: quem atende é consultor; no perfil que não atende, professor é quem dá aula', () => {
+    const atende = { atende: true };
+    const naoAtende = { atende: false };
+    expect(papelNoPerfil(atende, { roleAtual: ROLES.PROFESSOR, daAula: true })).toBe(ROLES.CONSULTOR);
+    expect(papelNoPerfil(naoAtende, { daAula: true })).toBe(ROLES.PROFESSOR);
+    expect(papelNoPerfil(naoAtende, { roleAtual: ROLES.PROFESSOR, daAula: false })).toBe(ROLES.CONSULTOR);
+    // Sem a resposta, quem já era professor continua professor.
+    expect(papelNoPerfil(naoAtende, { roleAtual: ROLES.PROFESSOR })).toBe(ROLES.PROFESSOR);
+    expect(papelNoPerfil(naoAtende, { roleAtual: ROLES.CONSULTOR })).toBe(ROLES.CONSULTOR);
+    expect(perfilCombina(atende, ROLES.PROFESSOR)).toBe(false);
+    expect(perfilCombina(naoAtende, ROLES.PROFESSOR)).toBe(true);
+    expect(perfilCombina(naoAtende, ROLES.CONSULTOR)).toBe(true);
+    expect(perfilCombina(atende, ROLES.CONSULTOR)).toBe(true);
+  });
+
+  it('o pedido da aba antiga, com tipo, vira Atende leads; o Coach fica o que o perfil tinha', () => {
+    expect(entradaDoPerfil({ nome: 'X', tipo: 'vende' })).toMatchObject({ atende: true, coach: 'off' });
+    expect(entradaDoPerfil({ nome: 'X', tipo: 'aula' })).toMatchObject({ atende: false, coach: 'professor' });
+    expect(entradaDoPerfil({ nome: 'X', tipo: 'aula' }, { atende: false, coach: 'coordenacao' })).toMatchObject({ coach: 'coordenacao' });
+    const novo = { nome: 'X', atende: false, coach: 'off' };
+    expect(entradaDoPerfil(novo)).toBe(novo);
   });
 
   it('o perfil padrão de cada papel', () => {
@@ -30,18 +48,25 @@ describe('perfis: quem está em qual perfil', () => {
 describe('perfis: o perfil salvo', () => {
   it('sem documento, o de fábrica vale; outro id sem documento não existe', () => {
     const p = perfilDe('consultor', null);
-    expect(p).toMatchObject({ id: 'consultor', nome: 'Consultor', tipo: 'vende', fabrica: true, salvo: false, versao: 0 });
+    expect(p).toMatchObject({ id: 'consultor', nome: 'Consultor', atende: true, coach: 'off', fabrica: true, salvo: false, versao: 0 });
     expect(p.permissoes).toEqual(PERFIS_FABRICA.consultor.permissoes);
     expect(perfilDe('estagiario', null)).toBeNull();
   });
 
-  it('limpa o que veio salvo: permissão fora do catálogo, alcance desconhecido e tipo do de fábrica', () => {
-    const p = perfilDe('professor', { nome: 'Professor', tipo: 'vende', permissoes: ['tela.clientes', 'nada.disso'], alcance: { clientes: 'meu', x: 'meu', leads: 'tudo' }, versao: 3 });
-    expect(p.tipo).toBe('aula');
+  it('limpa o que veio salvo: permissão fora do catálogo, alcance desconhecido e Atende leads do de fábrica', () => {
+    const p = perfilDe('professor', { nome: 'Professor', atende: true, coach: 'chefe', permissoes: ['tela.clientes', 'nada.disso'], alcance: { clientes: 'meu', x: 'meu', leads: 'tudo' }, versao: 3 });
+    expect(p.atende).toBe(false);
+    expect(p.coach).toBe('professor');
     expect(p.permissoes).toEqual(['tela.clientes']);
     expect(p.alcance).toEqual({ clientes: 'meu' });
     expect(p.versao).toBe(3);
     expect(p.salvo).toBe(true);
+  });
+
+  it('o documento antigo só tem o tipo: vende atende leads; aula não atende e é professor no Coach', () => {
+    expect(perfilDe('e', { nome: 'E', tipo: 'vende' })).toMatchObject({ atende: true, coach: 'off' });
+    expect(perfilDe('m', { nome: 'M', tipo: 'aula' })).toMatchObject({ atende: false, coach: 'professor' });
+    expect(perfilDe('c', { nome: 'C', tipo: 'aula', atende: false, coach: 'coordenacao' })).toMatchObject({ atende: false, coach: 'coordenacao' });
   });
 
   it('as permissões saem na ordem do catálogo, sem repetir', () => {
@@ -54,13 +79,15 @@ describe('perfis: a cópia', () => {
   const estagiario = perfilDe('estagiario', { nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, versao: 2 });
 
   it('leva o id, as permissões, o alcance, o Atende leads e a versão', () => {
-    expect(copiaDoPerfil(estagiario)).toEqual({ perfilId: 'estagiario', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, atende: true, versao: 2 });
+    expect(copiaDoPerfil(estagiario)).toEqual({ perfilId: 'estagiario', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, atende: true, coach: 'off', versao: 2 });
     expect(copiaDoPerfil(perfilDe('prof2', { nome: 'Prof 2', tipo: 'aula', permissoes: [], alcance: {}, versao: 1 })).atende).toBe(false);
   });
 
   it('compara cópias sem depender da ordem das chaves', () => {
     const a = copiaDoPerfil(estagiario);
-    expect(copiaIgual(a, { versao: 2, atende: true, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(true);
+    expect(copiaIgual(a, { versao: 2, coach: 'off', atende: true, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(true);
+    // A cópia gravada antes do papel no Coach é regravada com ele.
+    expect(copiaIgual(a, { versao: 2, atende: true, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(false);
     // A cópia gravada antes do Atende leads é regravada com ele.
     expect(copiaIgual(a, { versao: 2, alcance: { leads: 'meu' }, permissoes: [ACTIONS.TELA_LEADS], perfilId: 'estagiario' })).toBe(false);
     expect(copiaIgual(a, { ...a, versao: 3 })).toBe(false);
@@ -80,12 +107,14 @@ describe('perfis: a cópia', () => {
 describe('perfis: o que se grava', () => {
   it('nome sem espaço nas pontas, versão seguinte e marca de fábrica', () => {
     const g = perfilParaGravar({ nome: '  Estagiário ', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS, 'x'], alcance: { leads: 'meu' } }, { id: 'p1', anterior: { versao: 4 } });
-    expect(g).toEqual({ nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, fabrica: false, versao: 5 });
+    expect(g).toEqual({ nome: 'Estagiário', atende: true, coach: 'off', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, fabrica: false, versao: 5 });
+    expect(perfilParaGravar({ nome: 'Coord', atende: false, coach: 'coordenacao', permissoes: [] }, { id: 'p2', anterior: null }))
+      .toMatchObject({ atende: false, coach: 'coordenacao', tipo: 'aula', versao: 1 });
   });
 
-  it('perfil de fábrica guarda o tipo de fábrica e começa na versão 1', () => {
-    const g = perfilParaGravar({ nome: 'Consultor', tipo: 'aula', permissoes: [] }, { id: 'consultor', anterior: null });
-    expect(g).toMatchObject({ tipo: 'vende', fabrica: true, versao: 1 });
+  it('perfil de fábrica guarda o Atende leads de fábrica e começa na versão 1', () => {
+    const g = perfilParaGravar({ nome: 'Consultor', atende: false, coach: 'off', permissoes: [] }, { id: 'consultor', anterior: null });
+    expect(g).toMatchObject({ atende: true, tipo: 'vende', fabrica: true, versao: 1 });
   });
 
   it('os nomes usados contam os outros perfis e o Gestor', () => {
@@ -144,7 +173,9 @@ describe('perfis: o rascunho', () => {
   it('nasce do perfil e volta a ele para salvar', () => {
     const p = perfilDe('estag', { nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' }, versao: 2 });
     const r = rascunhoDe(p);
-    expect(perfilDoRascunho(r)).toEqual({ id: 'estag', nome: 'Estagiário', tipo: 'vende', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' } });
+    expect(perfilDoRascunho(r)).toEqual({ id: 'estag', nome: 'Estagiário', atende: true, coach: 'off', permissoes: [ACTIONS.TELA_LEADS], alcance: { leads: 'meu' } });
+    expect(mudouORascunho({ ...r, coach: 'professor' }, p)).toBe(true);
+    expect(mudouORascunho({ ...r, atende: false }, p)).toBe(true);
     expect(mudouORascunho(r, p)).toBe(false);
     expect(mudouORascunho({ ...r, nome: 'Estagiária' }, p)).toBe(true);
   });

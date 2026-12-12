@@ -1,5 +1,5 @@
 import { adminAuth, adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
-import { getSeatUsage, canAddSeat } from './_plans.js';
+import { getSeatUsage, canAddSeat, papelDaVaga } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import {
   dataCollection,
@@ -22,7 +22,7 @@ import { professorChangePatch } from '../src/lib/professorHistory.js';
 import { MOV, admissaoDe, dataBR, isDia, isTipoDesligamento, novaMovimentacao } from '../src/lib/equipe/ficha.js';
 import { problemaDosSubstitutos, substitutoDe, modalidadesComAluno } from '../src/lib/equipe/desligamento.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
-import { ACTIONS, ROLES, roleOf, problemaDoPerfil, PERFIS_FABRICA } from '../src/lib/acesso.js';
+import { ACTIONS, ROLES, roleOf, problemaDoPerfil, PERFIS_FABRICA, atendeLeads } from '../src/lib/acesso.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import {
   SET_ROLE_ACTION,
@@ -45,7 +45,7 @@ import { TRANSFERENCIA_ACTIONS, handleTransferencia } from './_transferencia.js'
 import { copiaPadraoDoPapel, perfisCol, lerPerfil, perfisDaAcademia, equipeDaAcademia, recusaDosPerfis, encerrarSessoes, podeNoServidor, recusaDoAlvo, EQUIPE_MSG } from './_perfis.js';
 import {
   PERFIL_SALVAR_ACTION, PERFIL_APAGAR_ACTION, PERFIL_ATRIBUIR_ACTION, PERFIL_GESTOR, PERFIL_MESSAGES,
-  perfilDe, perfilIdDe, copiaDoPerfil, copiaIgual, perfilParaGravar, nomesUsadosPor, roleDoTipo, mudaParaAPessoa,
+  perfilDe, perfilIdDe, copiaDoPerfil, copiaIgual, perfilParaGravar, nomesUsadosPor, perfilCombina, papelNoPerfil, mudaParaAPessoa, entradaDoPerfil,
 } from '../src/lib/perfis.js';
 
 // Leads da academia, para a troca de papel conferir se a pessoa ainda tem
@@ -250,7 +250,7 @@ async function handleCreate(req, res) {
       if (!hasModule(seats.modules, MODULES.FALTOSOS)) return res.status(403).json({ error: PERFIL_MESSAGES.moduloDesligado });
       const escolhido = await lerPerfil(auth.tenantId, perfilId);
       if (!escolhido) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
-      if (roleDoTipo(escolhido.tipo) !== newRole) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
+      if (!perfilCombina(escolhido, newRole)) return res.status(400).json({ error: PERFIL_MESSAGES.naoCombina });
       acesso = copiaDoPerfil(escolhido);
     } else {
       acesso = await copiaPadraoDoPapel(auth.tenantId, newRole);
@@ -259,7 +259,8 @@ async function handleCreate(req, res) {
       const refused = await professorLinkRefusal({ tenantId: auth.tenantId, modules: seats.modules, professorId });
       if (refused) return res.status(refused.status).json({ error: refused.error });
     }
-    const decision = canAddSeat(seats, newRole, { allowExtra: allowExtra === true });
+    // Quem entra num perfil que não atende leads não ocupa vaga (PR 3).
+    const decision = canAddSeat(seats, papelDaVaga(newRole, acesso), { allowExtra: allowExtra === true });
     if (!decision.ok) {
       if (decision.code === 'extra_confirm' && !quem.gestor) return res.status(403).json({ error: EQUIPE_MSG.semVaga });
       if (decision.code === 'extra_confirm') {
@@ -491,6 +492,10 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
   }
 
   const seats = await getSeatUsage(auth.tenantId);
+  // A cópia do perfil vai junto com o papel: o can lê a cópia, e uma cópia de
+  // consultor num professor daria a ele as permissões de consultor. Vem antes
+  // da vaga, porque quem não atende leads não ocupa uma.
+  const acessoNovo = acesso !== undefined ? acesso : await copiaPadraoDoPapel(auth.tenantId, change.role);
   let decision = { ok: true };
   if (change.role === ROLES.PROFESSOR) {
     const refused = await professorLinkRefusal({
@@ -516,7 +521,7 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
       }
     }
   } else {
-    decision = canAddSeat(seats, ROLES.CONSULTOR, { allowExtra: allowExtra === true });
+    decision = canAddSeat(seats, papelDaVaga(ROLES.CONSULTOR, acessoNovo), { allowExtra: allowExtra === true });
     if (!decision.ok) {
       if (decision.code === 'extra_confirm') {
         return { status: 409, body: {
@@ -547,17 +552,15 @@ async function aplicarPapel({ auth, ref, snap, member, from, verdict, role, prof
     ? await leaveRoutineModels(auth.tenantId, snap.id, auth.uid)
     : 0;
 
-  // A cópia do perfil vai junto com o papel: o can lê a cópia, e uma cópia de
-  // consultor num professor daria a ele as permissões de consultor.
-  const acessoNovo = acesso !== undefined ? acesso : await copiaPadraoDoPapel(auth.tenantId, change.role);
   // O professor não prospecta: a meta de prospecção sai junto.
   await ref.update(change.role === ROLES.PROFESSOR
     ? { role: ROLES.PROFESSOR, professorId: change.professorId, dailyVolumeTarget: admin.firestore.FieldValue.delete(), acesso: acessoNovo }
     : { role: ROLES.CONSULTOR, professorId: admin.firestore.FieldValue.delete(), acesso: acessoNovo });
 
-  // Professor que vira consultor extra sobe o preço; consultor que vira
-  // professor, com extras em uso, libera uma vaga paga.
-  const freedExtra = from === ROLES.CONSULTOR && seats.extraConsultants > 0;
+  // Professor que vira consultor extra sobe o preço; quem ocupava vaga de
+  // consultor (atendia leads) e vira professor, com extras em uso, libera
+  // uma vaga paga.
+  const freedExtra = from === ROLES.CONSULTOR && atendeLeads(member) && seats.extraConsultants > 0;
   if (decision.isExtra || freedExtra) await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
 
   if (verdict === TARGET_OK && (from !== change.role || mudaParaAPessoa(member, acessoNovo))) {
@@ -775,10 +778,10 @@ async function excluirAcesso({ tenantId, actorUid, docRef, data }) {
   const leftRoutines = await leaveRoutineModels(tenantId, docRef.id, actorUid);
 
   // Excluir consultor com extras faturáveis em uso muda o preço → sync depois.
-  // Só consultor ocupa vaga paga: excluir gestor ou professor não muda o
-  // preço, então não há o que sincronizar.
+  // Só consultor que atende leads ocupa vaga paga: excluir gestor, professor
+  // ou quem não atende não muda o preço, então não há o que sincronizar.
   let hadExtras = false;
-  if (deletedRole === ROLES.CONSULTOR) {
+  if (deletedRole === ROLES.CONSULTOR && atendeLeads(data)) {
     try { hadExtras = (await getSeatUsage(tenantId)).extraConsultants > 0; }
     catch (e) { console.error('seat check (delete)', e?.message || e); }
   }
@@ -1063,9 +1066,9 @@ async function handlePerfilSalvar(req, res) {
   try {
     const auth = await verifyRequest(req);
     if (!auth || !auth.tenantId) return res.status(401).json({ error: 'Não autenticado.' });
-    const entrada = req.body?.perfil;
-    const id = entrada?.id ?? null;
-    if (!entrada || typeof entrada !== 'object' || (id !== null && (!isDocId(id) || id === PERFIL_GESTOR))) {
+    const bruta = req.body?.perfil;
+    const id = bruta?.id ?? null;
+    if (!bruta || typeof bruta !== 'object' || (id !== null && (!isDocId(id) || id === PERFIL_GESTOR))) {
       return res.status(400).json({ error: PERFIL_MESSAGES.invalido });
     }
     const recusa = await recusaDosPerfis(auth);
@@ -1074,12 +1077,15 @@ async function handlePerfilSalvar(req, res) {
     const perfis = await perfisDaAcademia(auth.tenantId);
     const anterior = id ? perfis.find((p) => p.id === id) ?? null : null;
     if (id && !anterior) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
-    if (anterior?.fabrica && entrada.tipo !== anterior.tipo) return res.status(400).json({ error: PERFIL_MESSAGES.tipoFabrica });
+    const entrada = entradaDoPerfil(bruta, anterior);
+    // O Atende leads dos de fábrica não muda, e o de um perfil com gente também
+    // não: mudaria o papel de cada pessoa sem a troca de papel inteira.
+    if (anterior?.fabrica && entrada.atende !== anterior.atende) return res.status(400).json({ error: PERFIL_MESSAGES.tipoFabrica });
     const problema = problemaDoPerfil(entrada, { nomesUsados: nomesUsadosPor(perfis, id), comModulo: true });
     if (problema) return res.status(400).json({ error: problema });
 
     const membros = id ? (await equipeDaAcademia(auth.tenantId)).filter((u) => perfilIdDe(u) === id) : [];
-    if (anterior && anterior.tipo !== entrada.tipo && membros.length > 0) {
+    if (anterior && anterior.atende !== entrada.atende && membros.length > 0) {
       return res.status(409).json({ error: PERFIL_MESSAGES.tipoComGente(membros.length) });
     }
 
@@ -1127,14 +1133,16 @@ async function handlePerfilApagar(req, res) {
   }
 }
 
-// Troca o perfil de uma pessoa. Quando o perfil muda o papel (vende para aula
-// ou o contrário), passa pela troca de papel inteira (aplicarPapel), com as
+// Troca o perfil de uma pessoa. Quando o papel muda (papelNoPerfil: o perfil
+// que atende leads é de consultor; no que não atende, `daAula` diz se a pessoa
+// é professor), passa pela troca de papel inteira (aplicarPapel), com as
 // recusas do set-role. Senão, só grava a cópia.
 async function handlePerfilAtribuir(req, res) {
   try {
     const auth = await verifyRequest(req);
     if (!auth || !auth.tenantId) return res.status(401).json({ error: 'Não autenticado.' });
-    const { userDocId, perfilId, professorId, allowExtra } = req.body || {};
+    const { userDocId, perfilId, professorId, allowExtra, daAula } = req.body || {};
+    if (daAula !== undefined && typeof daAula !== 'boolean') return res.status(400).json({ error: PERFIL_MESSAGES.invalido });
     if (!isDocId(userDocId) || !isDocId(perfilId)) return res.status(400).json({ error: 'Campos obrigatórios: userDocId, perfilId.' });
     if (perfilId === PERFIL_GESTOR) return res.status(400).json({ error: PERFIL_MESSAGES.gestorFixo });
     const recusa = await recusaDosPerfis(auth);
@@ -1156,8 +1164,34 @@ async function handlePerfilAtribuir(req, res) {
     const perfil = await lerPerfil(auth.tenantId, perfilId);
     if (!perfil) return res.status(404).json({ error: PERFIL_MESSAGES.naoExiste });
     const copia = copiaDoPerfil(perfil);
-    const role = roleDoTipo(perfil.tipo);
+    const role = papelNoPerfil(perfil, { roleAtual: from, daAula: daAula ?? (typeof professorId === 'string' ? true : null) });
     const trocaProfessor = role === ROLES.PROFESSOR && typeof professorId === 'string' && professorId !== (member.professorId || '');
+    // Quem deixa de atender leads sem virar professor passa pelas mesmas
+    // recusas e passos da troca para Professor: carteira vazia (Migrar leads
+    // move pelo consultantId) e as tarefas delegadas de volta ao dono de cada
+    // lead, antes de a cópia nova valer.
+    const deixaDeAtender = role === ROLES.CONSULTOR && role === from && copia.atende === false && atendeLeads(member);
+    // Quem passa a atender leads sem trocar de papel passa a ocupar vaga de
+    // consultor (PR 3), com a mesma confirmação do extra pago.
+    const passaAAtender = role === ROLES.CONSULTOR && role === from && copia.atende !== false && !atendeLeads(member);
+    let vaga = null;
+    if (deixaDeAtender || passaAAtender) vaga = await getSeatUsage(auth.tenantId);
+    let decisaoDaVaga = { ok: true };
+    if (passaAAtender) {
+      decisaoDaVaga = canAddSeat(vaga, ROLES.CONSULTOR, { allowExtra: allowExtra === true });
+      if (!decisaoDaVaga.ok) {
+        if (decisaoDaVaga.code === 'extra_confirm') {
+          return res.status(409).json({ error: decisaoDaVaga.error, requiresExtraConfirmation: true, extraUserPrice: decisaoDaVaga.extraUserPrice });
+        }
+        return res.status(403).json({ error: decisaoDaVaga.error });
+      }
+    }
+    if (deixaDeAtender) {
+      const owned = await dataCollection(auth.tenantId, LEADS_PATH).where('consultantId', '==', snap.id).limit(1).get();
+      if (!owned.empty) return res.status(409).json({ error: PROFESSOR_LINK_MESSAGES.ownsLeadsSemAtender(member.name) });
+      await returnDelegatedTasks(auth.tenantId, snap.id);
+      await leaveRoutineModels(auth.tenantId, snap.id, auth.uid);
+    }
     if (role !== from || trocaProfessor) {
       const r = await aplicarPapel({
         auth, ref, snap, member, from, verdict, role,
@@ -1169,11 +1203,16 @@ async function handlePerfilAtribuir(req, res) {
 
     if (copiaIgual(member.acesso, copia)) return res.status(200).json({ ok: true, changed: false });
     await ref.update({ acesso: copia });
+    // Entrou como extra pago, ou saiu de uma vaga com extras em uso: o preço
+    // da assinatura muda.
+    if (decisaoDaVaga.isExtra || (deixaDeAtender && vaga?.extraConsultants > 0)) {
+      await syncSubscriptionValue(auth.tenantId, { actorUid: auth.uid });
+    }
     const encerradas = verdict === TARGET_OK && member.authUid && mudaParaAPessoa(member, copia)
       ? await encerrarSessoes(auth.tenantId, [member.authUid])
       : 0;
     console.info('perfil-atribuir', { academia: auth.tenantId, cadastro: snap.id, perfil: perfilId, por: auth.uid, sessoesEncerradas: encerradas });
-    return res.status(200).json({ ok: true, changed: true, role });
+    return res.status(200).json({ ok: true, changed: true, role, isExtra: decisaoDaVaga.isExtra === true });
   } catch (error) {
     console.error('perfil-atribuir', error);
     return res.status(500).json({ error: 'Erro interno ao trocar o perfil.' });

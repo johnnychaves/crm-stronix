@@ -23,5 +23,10 @@ async function chamar(body) {
 
 export const salvarPerfil = (perfil) => chamar({ action: PERFIL_SALVAR_ACTION, perfil });
 export const apagarPerfil = (perfilId) => chamar({ action: PERFIL_APAGAR_ACTION, perfilId });
-export const atribuirPerfil = ({ userDocId, perfilId, professorId, allowExtra = false }) =>
-  chamar({ action: PERFIL_ATRIBUIR_ACTION, userDocId, perfilId, ...(professorId ? { professorId } : {}), allowExtra });
+// `daAula` (true ou false) diz se a pessoa dá aula no perfil que não atende
+// leads; sem ele, o servidor mantém o papel de hoje.
+export const atribuirPerfil = ({ userDocId, perfilId, professorId, daAula, allowExtra = false }) =>
+  chamar({
+    action: PERFIL_ATRIBUIR_ACTION, userDocId, perfilId,
+    ...(professorId ? { professorId } : {}), ...(typeof daAula === 'boolean' ? { daAula } : {}), allowExtra,
+  });

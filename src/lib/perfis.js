@@ -4,7 +4,7 @@
 // pessoa. Só importa acesso.js, porque a api/ lê este arquivo
 // (perfisImports.test.js).
 import {
-  ROLES, roleOf, AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, atendeLeads,
+  ROLES, roleOf, AREAS, CATALOGO_IDS, PERFIS_FABRICA, COACH_PAPEIS, permissoesDe, alcanceDe, atendeLeads,
 } from './acesso.js';
 
 export const PERFIS_PATH = 'stronix_perfis';
@@ -20,8 +20,8 @@ export const PERFIL_MESSAGES = Object.freeze({
   soGestor: 'Só o gestor mexe nos perfis de acesso.',
   naoExiste: 'Esse perfil não existe mais. Atualize a tela.',
   invalido: 'Perfil inválido.',
-  tipoFabrica: 'O que a pessoa faz não muda nos perfis Consultor e Professor.',
-  tipoComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de mudar o que ele faz.`,
+  tipoFabrica: 'O Atende leads não muda nos perfis Consultor e Professor.',
+  tipoComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de mudar o Atende leads.`,
   apagarFabrica: 'Os perfis Consultor e Professor não se apagam. Dá para voltar ao padrão.',
   apagarComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de apagar.`,
   gestorFixo: 'O perfil Gestor não se dá por aqui. O gestor entra por convite.',
@@ -31,7 +31,37 @@ export const PERFIL_MESSAGES = Object.freeze({
   conviteVencido: 'Este convite não vale mais. Peça um convite novo ao gestor.',
 });
 
-export const roleDoTipo = (tipo) => (tipo === 'aula' ? ROLES.PROFESSOR : ROLES.CONSULTOR);
+// Perfis livres, PR 2: o perfil não diz mais "Vende" ou "Dá aula". Ele tem o
+// Atende leads (`atende`) e o papel no STRONIX Coach (`coach`). O papel do
+// cadastro (role) passa a ser da pessoa: quem atende leads é consultor; no
+// perfil que não atende, professor é quem dá aula (ligado a um professor do
+// cadastro) e consultor quem não dá. O documento antigo só tem o `tipo`.
+const atendeDoDoc = (dados) => (typeof dados?.atende === 'boolean' ? dados.atende : dados?.tipo !== 'aula');
+const coachDoDoc = (dados, atende) => (COACH_PAPEIS.includes(dados?.coach) ? dados.coach : atende ? 'off' : 'professor');
+
+// O papel combina com o perfil? Professor só num perfil que não atende leads
+// (quem atende e dá aula chega no PR 3).
+export const perfilCombina = (perfil, role) => roleOf({ role }) !== ROLES.PROFESSOR || perfil?.atende === false;
+
+// O papel que a pessoa fica tendo no perfil. `daAula` true ou false é a
+// escolha da tela; sem ela, quem já era professor continua professor.
+export function papelNoPerfil(perfil, { roleAtual = null, daAula = null } = {}) {
+  if (perfil?.atende !== false) return ROLES.CONSULTOR;
+  if (daAula === true) return ROLES.PROFESSOR;
+  if (daAula === false) return ROLES.CONSULTOR;
+  return roleOf({ role: roleAtual }) === ROLES.PROFESSOR ? ROLES.PROFESSOR : ROLES.CONSULTOR;
+}
+
+// O pedido de perfil-salvar como as contas leem. A aba aberta antes da tela
+// nova manda o `tipo` no lugar do Atende leads e não manda o `coach`: vale o
+// tipo, e o papel no Coach fica o que o perfil já tinha.
+export function entradaDoPerfil(entrada, anterior = null) {
+  const legado = typeof entrada?.atende !== 'boolean' && (entrada?.tipo === 'vende' || entrada?.tipo === 'aula');
+  if (!legado) return entrada;
+  const atende = entrada.tipo !== 'aula';
+  const coach = entrada.coach ?? (anterior && anterior.atende === atende ? anterior.coach : atende ? 'off' : 'professor');
+  return { ...entrada, atende, coach };
+}
 
 // O perfil que vale para quem está no papel e não tem cópia. O gestor não tem.
 export function perfilPadraoDoPapel(role) {
@@ -56,16 +86,18 @@ const permissoesLimpas = (lista) => CATALOGO_IDS.filter((p) => Array.isArray(lis
 
 // O perfil como as contas usam. `dados` é o documento de stronix_perfis, ou
 // null. Sem documento, os de fábrica valem como estão no código; outro id sem
-// documento não existe (null). O tipo dos de fábrica nunca muda.
+// documento não existe (null). O Atende leads dos de fábrica nunca muda.
 export function perfilDe(id, dados) {
   const fab = PERFIS_FABRICA[id] || null;
   if (!dados) {
-    return fab ? { id, nome: fab.nome, tipo: fab.tipo, permissoes: [...fab.permissoes], alcance: {}, fabrica: true, versao: 0, salvo: false } : null;
+    return fab ? { id, nome: fab.nome, atende: fab.atende, coach: fab.coach, permissoes: [...fab.permissoes], alcance: {}, fabrica: true, versao: 0, salvo: false } : null;
   }
+  const atende = fab ? fab.atende : atendeDoDoc(dados);
   return {
     id,
     nome: String(dados.nome || fab?.nome || ''),
-    tipo: fab ? fab.tipo : (dados.tipo === 'aula' ? 'aula' : 'vende'),
+    atende,
+    coach: coachDoDoc(dados, atende),
     permissoes: permissoesLimpas(dados.permissoes),
     alcance: alcanceLimpo(dados.alcance),
     fabrica: !!fab,
@@ -75,27 +107,32 @@ export function perfilDe(id, dados) {
 }
 
 // O que vai para stronix_users.acesso.
-// `atende` é o Atende leads da pessoa (atendeLeads, em acesso.js). Até a tela
-// nova (perfis livres, PR 2) ele sai do tipo do perfil.
+// `atende` é o Atende leads da pessoa (atendeLeads, em acesso.js) e `coach`, o
+// papel dela no STRONIX Coach (papelNoCoach, em api/_coachEquipe.js).
 export const copiaDoPerfil = (perfil) => ({
   perfilId: perfil.id,
   permissoes: [...perfil.permissoes],
   alcance: { ...perfil.alcance },
-  atende: perfil.tipo !== 'aula',
+  atende: perfil.atende !== false,
+  coach: COACH_PAPEIS.includes(perfil.coach) ? perfil.coach : 'off',
   versao: perfil.versao,
 });
 
 const chaveDaCopia = (c) => (c
-  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), typeof c.atende === 'boolean' ? c.atende : null, c.versao ?? null])
+  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), typeof c.atende === 'boolean' ? c.atende : null, c.coach ?? null, c.versao ?? null])
   : null);
 export const copiaIgual = (a, b) => chaveDaCopia(a) === chaveDaCopia(b);
 
 // O documento de stronix_perfis, sem quem gravou nem quando (quem grava junta).
 export function perfilParaGravar(entrada, { id, anterior }) {
   const fab = PERFIS_FABRICA[id] || null;
+  const atende = fab ? fab.atende : entrada?.atende !== false;
   return {
     nome: String(entrada?.nome || '').trim(),
-    tipo: fab ? fab.tipo : (entrada?.tipo === 'aula' ? 'aula' : 'vende'),
+    atende,
+    coach: COACH_PAPEIS.includes(entrada?.coach) ? entrada.coach : atende ? 'off' : 'professor',
+    // O tipo antigo vai junto para a aba aberta antes da atualização ler certo.
+    tipo: atende ? 'vende' : 'aula',
     permissoes: permissoesLimpas(entrada?.permissoes),
     alcance: alcanceLimpo(entrada?.alcance),
     fabrica: !!fab,
@@ -167,17 +204,19 @@ export function aplicarNivel(permissoes, area, nivel) {
 export const rascunhoDe = (perfil) => ({
   id: perfil.salvo || perfil.fabrica ? perfil.id : null,
   nome: perfil.nome,
-  tipo: perfil.tipo,
+  atende: perfil.atende,
+  coach: perfil.coach,
   permissoes: [...perfil.permissoes],
   alcance: { ...perfil.alcance },
 });
 export const perfilDoRascunho = (r) => ({
-  id: r.id, nome: r.nome, tipo: r.tipo, permissoes: permissoesLimpas(r.permissoes), alcance: alcanceLimpo(r.alcance),
+  id: r.id, nome: r.nome, atende: r.atende, coach: r.coach, permissoes: permissoesLimpas(r.permissoes), alcance: alcanceLimpo(r.alcance),
 });
 export function mudouORascunho(r, perfil) {
   const a = perfilDoRascunho(r);
   const b = perfilDoRascunho(rascunhoDe(perfil));
-  return JSON.stringify([a.nome.trim(), a.tipo, a.permissoes, a.alcance]) !== JSON.stringify([b.nome.trim(), b.tipo, b.permissoes, b.alcance]);
+  const chave = (x) => JSON.stringify([x.nome.trim(), x.atende, x.coach, x.permissoes, x.alcance]);
+  return chave(a) !== chave(b);
 }
 
 // O nome de cada permissão do catálogo na tela. O teste confere que cobre o

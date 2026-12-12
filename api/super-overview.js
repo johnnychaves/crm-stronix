@@ -1,5 +1,5 @@
 import { adminDb, verifyRequest } from './_firebaseAdmin.js';
-import { effectivePrice, loadPlans } from './_plans.js';
+import { effectivePrice, loadPlans, consultoresSemVaga } from './_plans.js';
 import { isAsaasConfigured } from './_asaas.js';
 import { readTenantPrivate } from './_tenantPrivate.js';
 import { withSentry } from './_sentry.js';
@@ -44,10 +44,11 @@ async function lastInteractionMillis(tenantId) {
 async function tenantMetrics(doc, plansMap) {
   const id = doc.id;
   const data = doc.data() || {};
-  const [userCount, managerCount, professorCount, leadCount, interactionCount, lastInteractionMs, priv] = await Promise.all([
+  const [userCount, managerCount, professorCount, semVagaCount, leadCount, interactionCount, lastInteractionMs, priv] = await Promise.all([
     countOr(dataCol(id, 'stronix_users')),
     countOr(dataCol(id, 'stronix_users').where('role', '==', ROLES.GESTOR)),
     countOr(dataCol(id, 'stronix_users').where('role', '==', ROLES.PROFESSOR)),
+    countOr(consultoresSemVaga(dataCol(id, 'stronix_users'))),
     countOr(dataCol(id, 'stronix_leads')),
     // Total menos as linhas de sinal; se a contagem delas falhar, fica o total.
     // Só conta os sinais de quem tem integração com o Stronizap (o revoke mantém
@@ -60,9 +61,10 @@ async function tenantMetrics(doc, plansMap) {
     // Perfil e WhatsApp do responsável vivem no subdocumento privado.
     readTenantPrivate(id, data),
   ]);
-  // Professor não ocupa vaga de consultor nem entra no preço dos extras (a
-  // mesma conta do getSeatUsage, em api/_plans.js).
-  const consultantCount = Math.max(0, userCount - managerCount - professorCount);
+  // Professor e consultor que não atende leads não ocupam vaga de consultor
+  // nem entram no preço dos extras (a mesma conta do getSeatUsage, em
+  // api/_plans.js).
+  const consultantCount = Math.max(0, userCount - managerCount - professorCount - semVagaCount);
   const createdAt = toMillis(data.createdAt);
   const plan = data.plan || 'starter';
   const monthlyPrice = typeof data.monthlyPrice === 'number' ? data.monthlyPrice : null;

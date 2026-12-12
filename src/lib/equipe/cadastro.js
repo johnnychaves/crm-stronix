@@ -13,17 +13,30 @@ export const passosDe = (form, professorEnabled = true) => (soCadastro(form, pro
   : PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor'));
 
 export const formVazio = (agora = new Date()) => ({
-  funcao: '', perfilId: '', nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
+  funcao: '', perfilId: '', daAula: null, nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
 });
 
-// A função na equipe que o perfil de acesso dá: o Gestor é gestor, perfil que
-// dá aula é professor e o resto é consultor. `perfis` é a lista da academia.
-export function funcaoDoPerfil(perfilId, perfis) {
+// A função na equipe que o perfil de acesso dá (perfis livres, PR 2): o Gestor
+// é gestor e o perfil que atende leads é consultor. No perfil que não atende, a
+// pessoa é professor quando dá aula e consultor quando não dá; `daAula` null é
+// a pergunta sem resposta, e só o perfil Professor já nasce dando aula.
+// `perfis` é a lista da academia.
+export function funcaoDoPerfil(perfilId, perfis, daAula = null) {
   if (perfilId === 'gestor') return 'gestor';
   const p = (perfis || []).find((x) => x.id === perfilId);
   if (!p) return '';
-  return p.tipo === 'aula' ? 'professor' : 'consultor';
+  if (p.atende !== false) return 'consultor';
+  const aula = daAula ?? (p.id === 'professor' ? true : null);
+  if (aula === null) return '';
+  return aula ? 'professor' : 'consultor';
 }
+
+// O perfil que não atende leads pergunta se a pessoa dá aula, menos o
+// Professor, que dá.
+export const perguntaDaAula = (perfilId, perfis) => {
+  const p = (perfis || []).find((x) => x.id === perfilId);
+  return Boolean(p) && p.atende === false && p.id !== 'professor';
+};
 
 // Gestor entra só por convite, para a senha ser dele desde o começo. Consultor
 // trabalha no app, então precisa de acesso. Professor pode ficar sem acesso, e
@@ -43,7 +56,10 @@ export function faltaNoPasso(passo, form, { professorEnabled = false, agora = ne
   // Com o Stronix 2.0 (professorEnabled), o passo escolhe o perfil de acesso, e
   // a função vem dele (funcaoDoPerfil). Ninguém entra na equipe sem perfil.
   if (passo === 'funcao') {
-    if (professorEnabled) return form.perfilId && FUNCOES.includes(form.funcao) ? null : 'Escolha o perfil.';
+    if (professorEnabled) {
+      if (!form.perfilId) return 'Escolha o perfil.';
+      return FUNCOES.includes(form.funcao) ? null : 'Diga se a pessoa dá aula.';
+    }
     return FUNCOES.includes(form.funcao) ? null : 'Escolha a função.';
   }
   if (passo === 'quem') {

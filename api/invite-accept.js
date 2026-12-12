@@ -1,7 +1,7 @@
 import { adminAuth, adminDb, admin } from './_firebaseAdmin.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
 import { passwordPolicyError, passwordRejection } from './_auth.js';
-import { getSeatUsage, canAddSeat } from './_plans.js';
+import { getSeatUsage, canAddSeat, papelDaVaga } from './_plans.js';
 import { syncSubscriptionValue } from './_asaas.js';
 import { professorLinkRefusal } from './_professorLink.js';
 import { fichaDaAcademia, ligarFichaAoLogin, desfazerLogin, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO } from './_equipe.js';
@@ -10,7 +10,7 @@ import { normalizeModules } from '../src/lib/modules.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
 import { withSentry } from './_sentry.js';
 import { lerPerfil, copiaPadraoDoPapel } from './_perfis.js';
-import { PERFIL_MESSAGES, roleDoTipo, copiaDoPerfil } from '../src/lib/perfis.js';
+import { PERFIL_MESSAGES, perfilCombina, copiaDoPerfil } from '../src/lib/perfis.js';
 
 // Aceita um convite e cria a conta do usuário no tenant. PÚBLICO (o token UUID
 // é o segredo). Vercel serverless function.
@@ -123,7 +123,7 @@ export default withSentry(async function handler(req, res) {
     let acesso;
     if (typeof invite.perfilId === 'string' && invite.perfilId) {
       const escolhido = await lerPerfil(slug, invite.perfilId);
-      if (!escolhido || roleDoTipo(escolhido.tipo) !== role) return res.status(409).json({ error: PERFIL_MESSAGES.conviteVencido });
+      if (!escolhido || !perfilCombina(escolhido, role)) return res.status(409).json({ error: PERFIL_MESSAGES.conviteVencido });
       acesso = copiaDoPerfil(escolhido);
     } else {
       acesso = await copiaPadraoDoPapel(slug, role);
@@ -133,7 +133,7 @@ export default withSentry(async function handler(req, res) {
     // convite). Consultor extra só passa se o admin aprovou o custo ao criar
     // o convite (extraApproved); senão, orienta a pedir um convite novo.
     const seats = await getSeatUsage(slug);
-    const decision = canAddSeat(seats, role, { allowExtra: invite.extraApproved === true });
+    const decision = canAddSeat(seats, papelDaVaga(role, acesso), { allowExtra: invite.extraApproved === true });
     if (!decision.ok) {
       const msg = decision.code === 'extra_confirm'
         ? 'As vagas do plano mudaram desde o convite. Peça um novo convite ao administrador.'

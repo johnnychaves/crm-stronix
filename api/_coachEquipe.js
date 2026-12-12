@@ -14,13 +14,18 @@ export const EQUIPE_MENSAGENS = Object.freeze({
   bloqueada: 'O acesso desta academia está pausado. Fale com o gestor.',
 });
 
-// O papel no Coach pelo papel no STRONIX 2.0: Gestor é Dono, Professor é
-// Professor e Consultor fica sem acesso. A Coordenação entra quando os perfis
-// de acesso ganharem a área STRONIX Coach.
+// O papel no Coach. O Gestor é sempre o Dono. Os outros, o papel no STRONIX
+// Coach do perfil deles (perfis livres, PR 2: `acesso.coach`, Sem acesso,
+// Professor ou Coordenação). A cópia gravada antes do campo vale pelo papel:
+// Professor é Professor e Consultor fica sem acesso.
 export function papelNoCoach(membro) {
   if (!membro) return null;
   const papel = roleOf(membro);
   if (papel === ROLES.GESTOR) return PAPEIS_COACH.DONO;
+  const doPerfil = membro.acesso?.coach;
+  if (doPerfil === 'coordenacao') return PAPEIS_COACH.COORDENACAO;
+  if (doPerfil === 'professor') return PAPEIS_COACH.PROFESSOR;
+  if (doPerfil === 'off') return null;
   if (papel === ROLES.PROFESSOR) return PAPEIS_COACH.PROFESSOR;
   return null;
 }

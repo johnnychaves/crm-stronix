@@ -174,6 +174,22 @@ export async function ensurePlansSeeded() {
 const usersCol = (tenantId) =>
   adminDb.collection('artifacts').doc(tenantId).collection('public').doc('data').collection('stronix_users');
 
+// Quem ocupa vaga de consultor é quem atende leads (perfis livres, PR 3). O
+// consultor com a cópia de um perfil que não atende (`acesso.atende` false)
+// não ocupa vaga nem entra no preço dos extras. Sem a cópia ou sem o campo,
+// o consultor atende, a mesma conta do atendeLeads (src/lib/acesso.js).
+// A consulta só tem igualdades, então não pede índice composto.
+export const consultoresSemVaga = (col) =>
+  col.where('role', '==', ROLES.CONSULTOR).where('acesso.atende', '==', false);
+
+// O papel que conta na vaga de quem vai entrar ou mudar: o do cadastro, ou
+// NAO_OCUPA para o consultor cuja cópia não atende leads.
+export const NAO_OCUPA = 'nao-ocupa';
+export function papelDaVaga(role, acesso) {
+  if (role === ROLES.CONSULTOR && acesso?.atende === false) return NAO_OCUPA;
+  return role;
+}
+
 // Lê o plano do tenant (default 'starter') e conta os usuários POR PAPEL.
 // Gestor = role 'admin'. Professor = role 'professor', contado à parte e fora
 // de qualquer vaga: não é gestor nem consultor e não entra no preço dos
@@ -183,11 +199,12 @@ const usersCol = (tenantId) =>
 // professor não precisar ler a academia de novo. Mantém os campos legados
 // { maxUsers, currentUsers, atLimit }; currentUsers conta todo mundo.
 export async function getSeatUsage(tenantId) {
-  const [tenantSnap, totalSnap, managersSnap, professorsSnap, plans] = await Promise.all([
+  const [tenantSnap, totalSnap, managersSnap, professorsSnap, semVagaSnap, plans] = await Promise.all([
     adminDb.collection('tenants').doc(tenantId).get(),
     usersCol(tenantId).count().get(),
     usersCol(tenantId).where('role', '==', ROLES.GESTOR).count().get(),
     usersCol(tenantId).where('role', '==', ROLES.PROFESSOR).count().get(),
+    consultoresSemVaga(usersCol(tenantId)).count().get(),
     loadPlans(),
   ]);
   const tenantData = tenantSnap.exists ? (tenantSnap.data() || {}) : {};
@@ -198,7 +215,10 @@ export async function getSeatUsage(tenantId) {
   const currentUsers = totalSnap.data().count || 0;
   const managers = managersSnap.data().count || 0;
   const professors = professorsSnap.data().count || 0;
-  const consultants = Math.max(0, currentUsers - managers - professors);
+  // Consultor num perfil que não atende leads (Coordenação, Recepção) fica
+  // fora das vagas, como o professor (perfis livres, PR 3).
+  const semVaga = semVagaSnap.data().count || 0;
+  const consultants = Math.max(0, currentUsers - managers - professors - semVaga);
 
   const extraUserPrice = Number(planDoc?.extraUserPrice);
   const hasExtraSlots = Number.isFinite(extraUserPrice) && extraUserPrice > 0;
@@ -213,7 +233,7 @@ export async function getSeatUsage(tenantId) {
   // sem limite de vagas e sem consultor extra pago.
   if (semCobranca(modules)) {
     return {
-      plan, modules, managers, consultants, professors,
+      plan, modules, managers, consultants, professors, semVaga,
       maxManagers: Infinity, maxConsultants: Infinity,
       extraUserPrice: null, maxExtraUsers: null, extraConsultants: 0,
       maxUsers: Infinity, currentUsers, atLimit: false,
@@ -222,7 +242,7 @@ export async function getSeatUsage(tenantId) {
   return {
     plan,
     modules,
-    managers, consultants, professors,
+    managers, consultants, professors, semVaga,
     maxManagers: limits.maxManagers,
     maxConsultants: limits.maxConsultants,
     extraUserPrice: hasExtraSlots ? extraUserPrice : null,
@@ -239,9 +259,10 @@ export async function getSeatUsage(tenantId) {
 //   { ok:false, code:'managers_limit'|'consultants_limit', error }
 //   { ok:false, code:'extra_confirm', extraUserPrice, error }  → cabe como
 //     EXTRA pago, mas o chamador precisa confirmar (allowExtra=true).
-// Professor não ocupa vaga de gestor nem de consultor: sempre cabe.
+// Professor e quem não atende leads (NAO_OCUPA, pelo papelDaVaga) não ocupam
+// vaga de gestor nem de consultor: sempre cabem.
 export function canAddSeat(seats, role, { allowExtra = false } = {}) {
-  if (role === ROLES.PROFESSOR) return { ok: true };
+  if (role === ROLES.PROFESSOR || role === NAO_OCUPA) return { ok: true };
   if (role === ROLES.GESTOR) {
     if (seats.managers < seats.maxManagers) return { ok: true };
     const max = seats.maxManagers;

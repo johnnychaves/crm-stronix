@@ -23,7 +23,7 @@ vi.mock('../equipe/acessoApi.js', () => ({
 // Com o Stronix 2.0 a gaveta lê os perfis de acesso; aqui, só os de fábrica.
 vi.mock('../../hooks/usePerfis.js', async () => {
   const { listaDePerfis } = await import('../perfis.js');
-  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis([]) : null, erro: false }) };
+  return { usePerfis: ({ enabled }) => ({ perfis: enabled ? listaDePerfis(globalThis.__perfisSalvos || []) : null, erro: false }) };
 });
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {}, warning: () => {}, info: () => {} }) }));
 
@@ -89,6 +89,26 @@ async function consultorAteOAcesso(email = 'bruna@x.com') {
 }
 
 describe('Cadastrar pessoa', () => {
+  it('no perfil que não atende leads, a pergunta "dá aula?" decide a função', async () => {
+    globalThis.__perfisSalvos = [{ id: 'coord', data: { nome: 'Coordenação', atende: false, coach: 'coordenacao', permissoes: [], alcance: {}, versao: 1 } }];
+    try {
+      await montar();
+      const coord = [...document.querySelectorAll('[aria-label="Perfil de acesso"] [role="radio"]')].find((r) => r.textContent.startsWith('Coordenação'));
+      expect(coord.textContent).toContain('Não atende leads.');
+      await clicar(coord);
+      expect(document.body.textContent).toContain('Essa pessoa dá aula?');
+      expect(status()).toContain('Diga se a pessoa dá aula.');
+      await clicar(botao('Não'));
+      expect(document.body.textContent).toContain('Coordenação, não dá aula');
+      expect(document.body.textContent).not.toContain('Modalidades');
+      await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Coordenação, não dá aula')));
+      await clicar(botao('Sim, tem alunos'));
+      expect(document.body.textContent).toContain('Coordenação, dá aula');
+    } finally {
+      globalThis.__perfisSalvos = undefined;
+    }
+  });
+
   it('o rodapé diz o que falta, e o foco abre na função', async () => {
     await montar();
     expect(status()).toBe('Escolha o perfil.');
@@ -265,6 +285,25 @@ describe('Cadastrar pessoa', () => {
     expect(document.body.textContent).toContain('R$ 79');
     await clicar(botao('Cadastrar como extra'));
     expect(feito.acessos[0].allowExtra).toBe(true);
+  });
+
+  it('com as vagas cheias, o perfil que não atende leads não é extra (perfis livres, PR 3)', async () => {
+    globalThis.__perfisSalvos = [{ id: 'coord', data: { nome: 'Coordenação', atende: false, coach: 'coordenacao', permissoes: [], alcance: {}, versao: 1 } }];
+    try {
+      await montar({ seats: { maxConsultants: 2, extraUserPrice: 79 }, consultantCount: 2 });
+      await clicar([...document.querySelectorAll('[aria-label="Perfil de acesso"] [role="radio"]')].find((r) => r.textContent.startsWith('Coordenação')));
+      await clicar(botao('Não'));
+      await escrever('nome', 'Bruna Lopes');
+      await escrever('email', 'bruna@x.com');
+      await clicar(botao('Continuar'));
+      await clicar(botao('PJ'));
+      await clicar(botao('Continuar'));
+      await clicar(botao('Mandar convite'));
+      expect(document.body.textContent).not.toContain('R$ 79');
+      expect(botao('Cadastrar como extra')).toBeUndefined();
+    } finally {
+      globalThis.__perfisSalvos = undefined;
+    }
   });
 
   it('quem cuida da equipe sem ser gestor não vê o perfil Gestor (PR 4c)', async () => {

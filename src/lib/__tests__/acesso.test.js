@@ -301,7 +301,7 @@ describe('alcanceDe', () => {
 });
 
 describe('problemaDoPerfil', () => {
-  const ok = { nome: 'Estagiário', tipo: 'vende', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
+  const ok = { nome: 'Estagiário', atende: true, coach: 'off', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
   const ctx = { nomesUsados: ['Gestor', 'Consultor'], comModulo: true };
 
   it('perfil certo não tem problema', () => {
@@ -315,10 +315,14 @@ describe('problemaDoPerfil', () => {
     expect(problemaDoPerfil({ ...ok, nome: 'GESTÓR' }, ctx)).toBe('Já existe um perfil com esse nome.');
   });
 
-  it('tipo fora da lista, ou Dá aula sem o Stronix 2.0', () => {
-    expect(problemaDoPerfil({ ...ok, tipo: 'gestao' }, ctx)).toBe('Escolha o que a pessoa faz.');
-    expect(problemaDoPerfil({ ...ok, tipo: 'aula' }, { ...ctx, comModulo: false })).toBe('O perfil que dá aula só existe com o Stronix 2.0.');
-    expect(problemaDoPerfil({ ...ok, tipo: 'aula' }, ctx)).toBe('');
+  it('Atende leads sem resposta, perfil que não atende sem o Stronix 2.0 e papel no Coach fora da lista', () => {
+    expect(problemaDoPerfil({ ...ok, atende: undefined }, ctx)).toBe('Diga se quem está no perfil atende leads.');
+    expect(problemaDoPerfil({ ...ok, atende: 'sim' }, ctx)).toBe('Diga se quem está no perfil atende leads.');
+    expect(problemaDoPerfil({ ...ok, atende: false }, { ...ctx, comModulo: false })).toBe('O perfil que não atende leads só existe com o Stronix 2.0.');
+    expect(problemaDoPerfil({ ...ok, atende: false }, ctx)).toBe('');
+    expect(problemaDoPerfil({ ...ok, coach: 'chefe' }, ctx)).toBe('Escolha o papel no STRONIX Coach.');
+    expect(problemaDoPerfil({ ...ok, coach: undefined }, ctx)).toBe('Escolha o papel no STRONIX Coach.');
+    for (const coach of ['off', 'professor', 'coordenacao']) expect(problemaDoPerfil({ ...ok, coach }, ctx)).toBe('');
   });
 
   it('permissão fora do catálogo ou lista que não é lista', () => {

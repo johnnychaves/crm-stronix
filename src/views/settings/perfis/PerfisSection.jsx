@@ -1,5 +1,5 @@
-// Configurações → Equipe → Perfis de acesso (spec 2026-12-01-perfis-de-acesso,
-// desenho C do mockup). Só com o Stronix 2.0 e só para o gestor (a tela de
+// Configurações → Equipe → Perfis de acesso (spec 2026-12-01-perfis-de-acesso;
+// desde os perfis livres, PR 2, o editor do mockup polido). Só com o Stronix 2.0 e só para o gestor (a tela de
 // Configurações já é do gestor). A lista fica à esquerda e o editor à direita.
 // O perfil escolhido mora no endereço (?perfil=<id>); o rascunho de um perfil
 // novo, até ser salvo, fica no estado.
@@ -13,7 +13,7 @@ import { usePerfis } from '../../../hooks/usePerfis.js';
 import { PERFIL_GESTOR, pessoasPorPerfil } from '../../../lib/perfis.js';
 import { PerfilEditor } from './PerfilEditor.jsx';
 
-const VAZIO = { id: null, nome: '', tipo: 'vende', permissoes: [], alcance: {}, fabrica: false, versao: 0, salvo: false };
+const VAZIO = { id: null, nome: '', atende: false, coach: 'off', permissoes: [], alcance: {}, fabrica: false, versao: 0, salvo: false };
 const pessoasTexto = (n) => (n === 1 ? '1 pessoa' : `${n} pessoas`);
 const ITEM = (on) => cn(
   'flex w-full flex-col rounded-[14px] px-3 py-2.5 text-left outline-none transition hover:bg-muted focus-visible:anel-foco',
@@ -79,7 +79,7 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
         onSalvo={(id) => escolher(id)}
         onApagado={() => escolher(null)}
         onDuplicar={(r) => abrirNovo({
-          ...VAZIO, nome: `Cópia de ${r.nome}`.slice(0, 40), tipo: r.tipo, permissoes: [...r.permissoes], alcance: { ...r.alcance },
+          ...VAZIO, nome: `Cópia de ${r.nome}`.slice(0, 40), atende: r.atende, coach: r.coach, permissoes: [...r.permissoes], alcance: { ...r.alcance },
         })}
       />
     );
@@ -91,7 +91,7 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
         title="Perfis de acesso"
-        hint="Cada pessoa da equipe tem um perfil. O perfil decide quais telas ela abre, o que pode fazer e se vê a academia toda ou só o que é dela."
+        hint="Cada pessoa da equipe tem um perfil. O perfil decide quais telas ela abre, o que pode fazer, se atende leads e o papel dela no STRONIX Coach."
       >
         <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => abrirNovo(VAZIO)} disabled={!perfis}>
           Novo perfil
@@ -122,7 +122,9 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
                   <button type="button" aria-current={on ? 'true' : undefined} className={ITEM(on)} onClick={() => escolher(p.id)}>
                     <span className="flex items-center gap-2">
                       <span className="truncate text-[14px] font-semibold">{p.nome}</span>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{p.tipo === 'aula' ? 'Dá aula' : 'Vende'}</span>
+                      {p.atende !== false && (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-muted-foreground">Atende leads</span>
+                      )}
                     </span>
                     <span className="text-[12px] text-muted-foreground">{pessoasTexto((porPerfil[p.id] || []).length)}</span>
                   </button>

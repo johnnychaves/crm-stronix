@@ -12,7 +12,7 @@ import { useToast } from '../../../contexts/ToastContext.jsx';
 import { DialogField, FIELD_INPUT, FormDialog, SettingsBtn } from '../settingsBits.jsx';
 import { ProfessorPicker } from './ProfessorPicker.jsx';
 import { usePerfis } from '../../../hooks/usePerfis.js';
-import { perfilIdDe, roleDoTipo } from '../../../lib/perfis.js';
+import { papelNoPerfil, perfilIdDe } from '../../../lib/perfis.js';
 import { atribuirPerfil } from '../../../lib/perfisApi.js';
 
 const normalizeUid = (v) => String(v || '').trim();
@@ -39,6 +39,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
   if (!open && abertoPara !== null) setAbertoPara(null);
   if (!user) return null;
 
+  const perfilEscolhido = (perfis || []).find((p) => p.id === form.perfilId) || null;
   // Trocar papel ou perfil é só do gestor (perfis de acesso, PR 4c).
   const showRoleField = isGestor(appUser) && !isGestor(user) && (professorEnabled || isProfessor(user));
   const memberProfessorOptions = availableProfessors(professores, usersList || [], {
@@ -91,7 +92,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
   // cadastro pode seguir.
   const changePerfil = async (target, allowExtra = false) => {
     const r = await atribuirPerfil({
-      userDocId: target.id, perfilId: form.perfilId,
+      userDocId: target.id, perfilId: form.perfilId, daAula: form.role === ROLES.PROFESSOR,
       professorId: form.role === ROLES.PROFESSOR ? form.professorId : undefined, allowExtra,
     });
     if (r.extra != null) return confirmExtra(r.extra) ? changePerfil(target, true) : false;
@@ -229,7 +230,10 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
               <select className={FIELD_INPUT} value={form.perfilId} disabled={!perfis}
                 onChange={(e) => {
                   const escolhido = (perfis || []).find((p) => p.id === e.target.value);
-                  setForm({ ...form, perfilId: e.target.value, role: escolhido ? roleDoTipo(escolhido.tipo) : form.role });
+                  // O perfil que atende leads é de consultor; no que não atende,
+                  // fica a resposta do "Dá aula" (o Professor já nasce dando).
+                  const daAula = escolhido?.id === 'professor' ? true : null;
+                  setForm({ ...form, perfilId: e.target.value, role: escolhido ? papelNoPerfil(escolhido, { roleAtual: form.role, daAula }) : form.role });
                 }}>
                 {!perfis && <option value={form.perfilId}>Carregando…</option>}
                 {(perfis || []).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
@@ -242,6 +246,13 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
                 <option value={ROLES.PROFESSOR}>Professor</option>
               </select>
             </DialogField>
+          )}
+          {professorEnabled && perfilEscolhido?.atende === false && (
+            <label className="flex items-center gap-2 self-end pb-2 text-[13px] font-medium sm:col-span-2">
+              <input type="checkbox" className="size-4 accent-brand-600" checked={form.role === ROLES.PROFESSOR}
+                onChange={(e) => setForm({ ...form, role: e.target.checked ? ROLES.PROFESSOR : ROLES.CONSULTOR })} />
+              Dá aula (tem alunos e um professor do cadastro)
+            </label>
           )}
           {form.role === ROLES.PROFESSOR && (
             <ProfessorPicker
