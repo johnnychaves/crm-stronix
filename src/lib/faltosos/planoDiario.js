@@ -15,6 +15,7 @@ import { situacaoDoContrato, urgenteDe } from './urgente.js';
 import { normalizarConfigFaltosos } from './configFaltosos.js';
 import { diaEmBrasilia, diaValido, diasEntre, maiorDia, somarDias } from './dias.js';
 import { riscoDe } from './risco.js';
+import { ehTeste } from '../clienteTeste.js';
 
 const fecharTarefa = (tarefa, status) => (tarefa?.status === TAREFA.PENDENTE ? { ...tarefa, status } : (tarefa ?? null));
 const TIPO_RISCO = 'risco';
@@ -91,7 +92,8 @@ export function planejarDia({
 
   // Os clientes e os períodos abertos (falta ou risco) de quem não está mais
   // entre eles (que fecham como encerrado, como na importação).
-  const porId = new Map(clientes.map((l) => [l.id, l]));
+  // O cliente de teste (clienteTeste.js) não é medido: conta como quem saiu.
+  const porId = new Map(clientes.filter((l) => !ehTeste(l)).map((l) => [l.id, l]));
   const abertos = [STATUS.FALTANDO, STATUS.RISCO];
   const ids = new Set([...porId.keys(), ...Object.keys(estados).filter((k) => abertos.includes(estados[k]?.status))]);
 

@@ -10,6 +10,17 @@ import { sanitizeProfile } from './_profile.js';
 import { sanitizeBranding } from '../src/lib/gymBranding.js';
 import { readTenantPrivate, writeTenantPrivate } from './_tenantPrivate.js';
 import { withSentry } from './_sentry.js';
+import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
+import { comStronizap, linhaDoStronizap, stronizapNoBoleto } from '../src/lib/stronizapNoBoleto.js';
+import { avisarCobrancaAoStronizap } from './_loja.js';
+import { semCobranca } from '../src/lib/produto.js';
+
+// A Gestão não tem cobrança por enquanto (semCobranca, em src/lib/produto.js).
+const SEM_COBRANCA_MSG = 'A STRONIX Gestão não tem cobrança por enquanto.';
+
+// A linha do Stronizap da Loja que a assinatura passa a levar (só no mensal).
+const linhaGravada = (tenant) =>
+  stronizapNoBoleto(tenant) ? { 'stronizap.linhaCobrada': linhaDoStronizap(tenant, hojeEmBrasilia()) } : {};
 
 // Endpoint ÚNICO do Asaas (gestão de assinatura + webhook no mesmo arquivo, para
 // caber no limite de 12 Serverless Functions do Vercel Hobby).
@@ -137,6 +148,16 @@ async function handleWebhook(req, res) {
     }
     if (Object.keys(patch).length > 1) await tenantsCol().doc(tenantId).update(patch);
 
+    // O Stronizap da Loja vai no mesmo boleto: a mensalidade que atrasou ou foi
+    // paga vai ao Stronizap na hora, para ele pausar ou voltar junto. Falha aqui
+    // não derruba o webhook; a tarefa da manhã avisa de novo.
+    if (stronizapNoBoleto(cur)) {
+      try {
+        const depois = (await tenantsCol().doc(tenantId).get()).data() || {};
+        if (depois.paymentStatus !== cur.paymentStatus) await avisarCobrancaAoStronizap(tenantId, depois);
+      } catch (e) { console.error('asaas-webhook stronizap', e?.message || e); }
+    }
+
     // Registro de pagamento IDEMPOTENTE: id de doc determinístico (idemKey) p/
     // que uma reentrega SOBRESCREVA em vez de criar duplicata. Sem idemKey (caso
     // patológico sem nenhum id), cai no add() best-effort de antes.
@@ -227,6 +248,7 @@ async function handleSubscription(req, res, auth) {
     }
 
     if (req.method === 'POST') {
+      if (semCobranca(tenant)) return res.status(409).json({ error: SEM_COBRANCA_MSG });
       const { cpfCnpj, email, mobilePhone } = req.body || {};
       const cycle = req.body?.cycle === 'annual' ? 'annual' : 'monthly';
 
@@ -250,6 +272,8 @@ async function handleSubscription(req, res, auth) {
         if (!Number.isFinite(value) || value <= 0) {
           return res.status(400).json({ error: 'Valor mensal do plano é zero — defina um preço antes de cobrar.' });
         }
+        // O Stronizap da Loja entra no mesmo boleto depois do teste.
+        value = comStronizap(value, tenant, hojeEmBrasilia());
       }
 
       let subscriptionId = tenant.asaasSubscriptionId || null;
@@ -294,6 +318,7 @@ async function handleSubscription(req, res, auth) {
         asaasSubscriptionId: subscriptionId,
         billingProvider: 'asaas',
         billingCycle: cycle,
+        ...(cycle === 'monthly' ? linhaGravada(tenant) : {}),
         paymentStatus: tenant.paymentStatus === 'paid' ? 'paid' : 'pending',
         ...(lastInvoiceUrl ? { lastInvoiceUrl } : {}),
         ...(nextBillingMs ? { nextBillingAt: admin.firestore.Timestamp.fromMillis(nextBillingMs) } : {}),
@@ -362,7 +387,8 @@ async function handleTenantSelf(req, res, auth) {
       })
       .sort((a, b) => (a.priceMonthly || 0) - (b.priceMonthly || 0));
     const cur = plansMap.get(tenant.plan);
-    const curLimits = cur ? planSeatLimits(cur) : null;
+    // A Gestão não tem limite de vagas (getSeatUsage): sem limites na tela.
+    const curLimits = cur && !semCobranca(tenant) ? planSeatLimits(cur) : null;
     return res.status(200).json({
       plan: tenant.plan || null,
       planName: cur?.name || tenant.plan || '—',
@@ -382,6 +408,7 @@ async function handleTenantSelf(req, res, auth) {
       paymentStatus: tenant.paymentStatus || null,
       nextBillingAt: tenant.nextBillingAt?.toMillis?.() || null,
       hasSubscription: !!tenant.asaasSubscriptionId,
+      semCobranca: semCobranca(tenant),
       lastInvoiceUrl: tenant.lastInvoiceUrl || null,
       // Limites do plano ATUAL p/ a tela de Equipe mostrar "X de Y" por papel.
       seatLimits: curLimits ? {
@@ -437,6 +464,7 @@ async function handleTenantSelf(req, res, auth) {
   }
 
   if (req.method === 'POST' && req.body?.action === 'migrate') {
+    if (semCobranca(tenant)) return res.status(409).json({ error: SEM_COBRANCA_MSG });
     const newPlan = String(req.body.plan || '');
     const planDoc = plansMap.get(newPlan);
     if (!planDoc || planDoc.isActive === false) return res.status(400).json({ error: 'Plano inválido ou indisponível.' });
@@ -451,13 +479,15 @@ async function handleTenantSelf(req, res, auth) {
       const seats = await getSeatUsage(auth.tenantId);
       const extraMonthly = extraConsultantsCharge(planDoc, seats.consultants);
       const base = cycle === 'YEARLY' ? Number(planDoc.priceAnnual) : Number(planDoc.priceMonthly);
-      const value = base + (cycle === 'YEARLY' ? extraMonthly * 12 : extraMonthly);
+      const semStronizap = base + (cycle === 'YEARLY' ? extraMonthly * 12 : extraMonthly);
+      const value = cycle === 'YEARLY' ? semStronizap : comStronizap(semStronizap, tenant, hojeEmBrasilia());
       if (Number.isFinite(value) && value > 0) {
         try { await updateSubscription(tenant.asaasSubscriptionId, { value, cycle }); }
         catch (e) { console.error('self migrate', e?.message || e); return res.status(502).json({ error: `Asaas: ${e?.message || 'erro ao atualizar a assinatura.'}` }); }
       }
     }
-    await ref.update({ plan: newPlan, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    const levaStronizap = tenant.asaasSubscriptionId && isAsaasConfigured() && tenant.billingCycle !== 'annual';
+    await ref.update({ plan: newPlan, ...(levaStronizap ? linhaGravada(tenant) : {}), updatedAt: admin.firestore.FieldValue.serverTimestamp() });
     await audit('plan.migrate.self', auth.tenantId, auth.uid, { from: tenant.plan, to: newPlan });
     return res.status(200).json({ ok: true, plan: newPlan, priceMonthly: planDoc.priceMonthly ?? null });
   }
@@ -467,6 +497,7 @@ async function handleTenantSelf(req, res, auth) {
   // catálogo dinâmico (priceMonthly/priceAnnual) + consultores extras; preço
   // negociado (monthlyPrice) tem prioridade. Mesma base do caminho super-admin.
   if (req.method === 'POST' && req.body?.action === 'activate') {
+    if (semCobranca(tenant)) return res.status(409).json({ error: SEM_COBRANCA_MSG });
     if (!isAsaasConfigured()) return res.status(503).json({ error: 'Cobrança indisponível no momento. Fale com o suporte.' });
     const chosen = String(req.body.plan || tenant.plan || '');
     const planDoc = plansMap.get(chosen);
@@ -492,6 +523,8 @@ async function handleTenantSelf(req, res, auth) {
       value = effectivePrice({ plan: chosen, monthlyPrice: tenant.monthlyPrice, consultantCount: seats.consultants }, plansMap);
       cycleAsaas = 'MONTHLY';
       if (!Number.isFinite(value) || value <= 0) return res.status(400).json({ error: 'Este plano é sob consulta — fale com o suporte para ativar.' });
+      // O Stronizap da Loja entra no mesmo boleto depois do teste.
+      value = comStronizap(value, tenant, hojeEmBrasilia());
     }
 
     try {
@@ -504,6 +537,7 @@ async function handleTenantSelf(req, res, auth) {
       try { const pays = await listSubscriptionPayments(sub.id); const first = billingSnapshot(pays?.data).due; if (first) { invoiceUrl = first.invoiceUrl || null; if (first.dueDate) nextBillingMs = new Date(first.dueDate + 'T12:00:00').getTime(); } } catch (e) { console.error('activate listPayments', e?.message || e); }
       await ref.update({
         asaasCustomerId: customer.id, asaasSubscriptionId: sub.id, billingProvider: 'asaas', billingCycle: cycle,
+        ...(cycle === 'monthly' ? linhaGravada(tenant) : {}),
         paymentStatus: 'pending',
         ...(invoiceUrl ? { lastInvoiceUrl: invoiceUrl } : {}),
         ...(nextBillingMs ? { nextBillingAt: admin.firestore.Timestamp.fromMillis(nextBillingMs) } : {}),

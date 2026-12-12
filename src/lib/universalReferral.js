@@ -1,4 +1,5 @@
-import { STRONILEAD_URL } from './zapIntegration.js';
+import { enderecoDoProdutoDe } from './produto.js';
+import { enderecoDaAcademia } from './tenantSlug.js';
 
 // O que a página do link universal de indicação sabe fazer (docs/superpowers/
 // specs/2026-11-11-link-universal-de-indicacao-design.md): o endereço, as
@@ -6,7 +7,8 @@ import { STRONILEAD_URL } from './zapIntegration.js';
 // nem nascimento: quem chama decide quanto tempo eles ficam na memória.
 
 // O endereço oficial é o mesmo para todas as academias (ver zapIntegration.js).
-export const buildUniversalReferralLink = (tenantId) => `${STRONILEAD_URL}/i/${tenantId}`;
+// tenantModules diz o produto e, com ele, o domínio (produto.js).
+export const buildUniversalReferralLink = (tenantId, tenantModules) => `${enderecoDoProdutoDe(tenantModules)}/i/${enderecoDaAcademia(tenantId)}`;
 
 export const NOT_FOUND_MESSAGE = 'Não encontramos um cadastro de aluno ativo com esses dados. Confira o CPF e a data de nascimento ou fale com a recepção.';
 export const TOO_MANY_MESSAGE = 'Muitas tentativas. Espere alguns minutos e tente de novo.';

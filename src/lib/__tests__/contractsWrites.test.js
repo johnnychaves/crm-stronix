@@ -12,7 +12,8 @@ vi.mock('../firebase.js', () => ({
   appId: 'acad',
   LEADS_PATH: 'stronix_leads',
   INTERACTIONS_PATH: 'stronix_interactions',
-  CONTRACTS_PATH: 'stronix_contratos'
+  CONTRACTS_PATH: 'stronix_contratos',
+  REGISTRO_PATH: 'stronix_registro'
 }));
 vi.mock('../aulasWrites.js', () => ({ markConvertingAula: vi.fn(async () => {}) }));
 vi.mock('firebase/firestore', () => ({

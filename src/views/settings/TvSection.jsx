@@ -5,12 +5,16 @@ import { auth } from '../../lib/firebase.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
 import { PanelNote, SettingsBtn } from './settingsBits.jsx';
+import { enderecoDoProdutoDe } from '../../lib/produto.js';
 
 // A STRONIX TV pede aqui os acessos da catraca e os aniversariantes para as
 // telas de reconhecimento (ação tv-reconhecimento, em api/_tv.js). O gestor gera
 // a chave e passa os três dados abaixo para quem configura a TV. A chave em
 // claro só existe no navegador entre o "Gerar" e o gestor sair da tela.
-export const ENDERECO_DA_PONTE = 'https://stronilead.com.br/api/zap';
+// O endereço é o do produto da academia (a TV só existe na STRONIX Gestão):
+// gestaostronix.com.br. A TV configurada com o stronilead.com.br continua
+// funcionando, porque os dois domínios levam ao mesmo deploy.
+const enderecoDaPonte = (tenantModules) => `${enderecoDoProdutoDe(tenantModules)}/api/zap`;
 
 const quando = (v) => {
   const d = v?.toDate ? v.toDate() : v instanceof Date ? v : null;
@@ -32,6 +36,7 @@ function Dado({ rotulo, valor, onCopiar }) {
 function TvSection({ db, appUser, listenersActive = true }) {
   const toast = useToast();
   const tenantId = appUser?.tenantId;
+  const endereco = enderecoDaPonte(appUser?.tenantModules);
   const [tv, setTv] = useState(null);
   const [lido, setLido] = useState(false);
   // Leitura que falhou: o estado da chave é desconhecido, e a tela não oferece gerar outra.
@@ -119,7 +124,7 @@ function TvSection({ db, appUser, listenersActive = true }) {
         action={temChave ? <SettingsBtn kind="danger" size={36} onClick={revogar} disabled={ocupado}>Revogar</SettingsBtn> : null}
       >
         <div className="px-5 pb-5 flex flex-col gap-3">
-          <Dado rotulo="Endereço" valor={ENDERECO_DA_PONTE} onCopiar={() => copiar(ENDERECO_DA_PONTE)} />
+          <Dado rotulo="Endereço" valor={endereco} onCopiar={() => copiar(endereco)} />
           <Dado rotulo="Academia" valor={tenantId} onCopiar={() => copiar(tenantId)} />
           {novaChave ? (
             <div className="flex flex-col gap-2 p-3.5 rounded-[12px] bg-muted/60 border border-border">

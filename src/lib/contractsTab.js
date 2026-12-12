@@ -177,12 +177,19 @@ const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
 // tira o Trancar. No trancado entram o Mudar a volta e o Desfazer trancamento
 // (spec 2026-12-04-trancamento); o Desfazer pede a permissão própria, que só o
 // gestor tem de fábrica, e some quando ela não vem em `pode`.
-export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, pode = {} } = {}) {
+// `trancamento: false` é o Stronilead (sem o Stronix 2.0), que não tranca
+// contrato (Johnny, 11/12/2026): somem Trancar, Mudar a volta e Desfazer, e o
+// trancado de antes fica só com Reativar e Cancelar, para ninguém ficar preso.
+const SO_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer']);
+
+export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, pode = {}, trancamento = true } = {}) {
   const r = acoesDoCard({ status, hasNext });
   const deixa = (botao) => (SO_COM_PERMISSAO.has(botao) ? pode[PERMISSAO_DO_BOTAO[botao]] === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
+  const trancado = status === CONTRACT_STATUS.TRANCADO;
+  const semTrancamento = (a) => trancamento || (!SO_DO_TRANCAMENTO.has(a) && (!trancado || a === 'reativar' || a === 'cancelar'));
   return {
-    primary: r.primary && deixa(r.primary) ? r.primary : null,
-    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a)),
+    primary: r.primary && deixa(r.primary) && semTrancamento(r.primary) ? r.primary : null,
+    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a)),
   };
 }
 

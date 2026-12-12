@@ -368,6 +368,14 @@ function SchedulingSection({
         </SettingsPanel>
       </div>
 
+      {/* Com o Stronix 2.0, os horários de aula experimental e de visita moram na
+          Grade de horários (Johnny, 10/12/2026), numa grade de cada tipo. */}
+      {freepassOn && (
+        <p className="rounded-xl bg-muted px-4 py-3 text-[13px] text-muted-foreground">
+          Os horários da aula experimental e da visita ficam na Grade de horários: crie uma grade e escolha para que ela é.
+        </p>
+      )}
+
       {!freepassOn && <SettingsPanel
         icon={<BookOpen size={16} />}
         iconTone="brand"

@@ -75,11 +75,17 @@ describe('regra de stronix_grades contra o que a grade grava', () => {
     expect(m.sets[0].data.order).toBe(7);
   });
 
-  it('a regra exige a permissão e o módulo, e o professor também lê', () => {
+  // A grade de aula experimental e a de visita valem para todas as academias
+  // (Johnny, 10/12/2026); a de aulas continua do Stronix 2.0.
+  it('a regra exige a permissão; sem o módulo, só a grade de experimental ou de visita, e o professor também lê', () => {
     expect(regraDe('create, update')).toContain("pode(appId, ['agenda.grade'])");
     expect(regraDe('delete')).toContain("pode(appId, ['agenda.grade'])");
-    for (const a of ['read', 'create, update', 'delete']) expect(regraDe(a), a).toContain("hasModule(appId, 'faltosos')");
+    expect(regraDe('read')).not.toContain('hasModule');
     expect(regraDe('read')).not.toContain('isProfessor');
+    const junta = (t) => t.replace(/\s+/g, ' ');
+    expect(junta(regraDe('create, update'))).toContain("(hasModule(appId, 'faltosos') || (gradeSoExp(request.resource.data) && (resource == null || gradeSoExp(resource.data))))");
+    expect(regraDe('delete')).toContain("(hasModule(appId, 'faltosos') || gradeSoExp(resource.data))");
+    expect(RULES).toContain("return data.get('tipo', 'aula') in ['experimental', 'visita'];");
   });
 
   it('os limites da regra são os da conta pura', () => {
@@ -87,16 +93,30 @@ describe('regra de stronix_grades contra o que a grade grava', () => {
     expect(Number(bloco.match(/horarios\.size\(\) <= (\d+)/)?.[1])).toBe(HORARIOS_MAX);
   });
 
-  it('cada permissão exige a academia e o plano ativo, sem alternativa por ||', () => {
+  it('cada permissão exige a academia e o plano ativo, e o || só aparece na troca do módulo', () => {
     for (const a of ['read', 'create, update', 'delete']) {
       expect(regraDe(a), a).toContain('inTenant(appId) && tenantActive(appId)');
-      expect(regraDe(a), a).not.toContain('||');
+      const semOModulo = regraDe(a).replace(/\s+/g, ' ')
+        .replace("(hasModule(appId, 'faltosos') || (gradeSoExp(request.resource.data) && (resource == null || gradeSoExp(resource.data))))", 'MODULO')
+        .replace("(hasModule(appId, 'faltosos') || gradeSoExp(resource.data))", 'MODULO');
+      expect(semOModulo, a).not.toContain('||');
     }
     const gravar = regraDe('create, update');
     for (const t of [
       'request.resource.data.tenantId == appId', 'request.resource.data.atualizadoEm == request.time',
       'request.resource.data.ativo is bool', 'request.resource.data.prazos is map', 'request.resource.data.horarios is list',
+      "request.resource.data.tipo in ['aula', 'experimental', 'visita']",
     ]) expect(gravar).toContain(t);
+  });
+
+  it('o tipo da regra é o da conta pura, e a grade sem tipo grava como de aulas', async () => {
+    const { TIPOS_DE_GRADE } = await import('../agenda/grades.js');
+    const naRegra = bloco.match(/request\.resource\.data\.tipo in \[([^\]]*)\]/)[1].split(',').map((x) => x.trim().replace(/'/g, ''));
+    expect(naRegra.sort()).toEqual(Object.values(TIPOS_DE_GRADE).sort());
+    await salvarGrade({ db: {}, payload, appUser });
+    expect(m.sets[0].data.tipo).toBe('aula');
+    await salvarGrade({ db: {}, payload: { ...payload, tipo: 'visita' }, appUser });
+    expect(m.sets[1].data.tipo).toBe('visita');
   });
 
   it('salvarGrade com a lista ainda carregando (null) grava order 1', async () => {
@@ -115,7 +135,7 @@ describe('regra de stronix_grades contra o que a grade grava', () => {
     await salvarGrade({ db: {}, payload: gradeDoRascunho(r, { professores }), appUser });
     const { data } = m.sets[0];
     expect(Object.keys(data).sort()).toEqual(lista('hasOnly'));
-    expect(Object.keys(data)).toHaveLength(12);
+    expect(Object.keys(data)).toHaveLength(13);
     expect(Object.values(data).every((v) => v !== undefined)).toBe(true);
     for (const h of data.horarios) expect(Object.values(h).every((v) => v !== undefined)).toBe(true);
   });

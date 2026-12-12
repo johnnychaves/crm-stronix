@@ -41,6 +41,7 @@ import {
 } from '../src/lib/loginEmail.js';
 import { fichaDaAcademia, fichaRecusa, ligarFichaAoLogin, fichaRef, NAO_EXISTE, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO, desfazerLogin, erroLimpo } from './_equipe.js';
 import { withSentry, captureError } from './_sentry.js';
+import { TRANSFERENCIA_ACTIONS, handleTransferencia } from './_transferencia.js';
 import { copiaPadraoDoPapel, perfisCol, lerPerfil, perfisDaAcademia, equipeDaAcademia, recusaDosPerfis, encerrarSessoes, podeNoServidor, recusaDoAlvo, EQUIPE_MSG } from './_perfis.js';
 import {
   PERFIL_SALVAR_ACTION, PERFIL_APAGAR_ACTION, PERFIL_ATRIBUIR_ACTION, PERFIL_GESTOR, PERFIL_MESSAGES,
@@ -157,6 +158,8 @@ export default withSentry(async function handler(req, res) {
     return res.status(405).json({ error: 'Método não permitido' });
   }
   const { action } = req.body ?? {};
+  // Transferência de carteira em lote (proposta de 11/12/2026), no _transferencia.js.
+  if (TRANSFERENCIA_ACTIONS.includes(action)) return handleTransferencia(req, res);
   switch (action) {
     case 'create': return handleCreate(req, res);
     case 'set-password': return handleSetPassword(req, res);

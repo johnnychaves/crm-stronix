@@ -14,7 +14,7 @@ import { BOTAO_CONTORNO, BOTAO_CONVERSAR } from '../../views/financeiro/estilos.
 export function ComprovanteAcoes({ lead, appUser, comprovante }) {
   const toast = useToast();
   // A academia é a gravada no comprovante (o appId de quem gravou), e não a do appUser.
-  const link = linkDoComprovante(comprovante.tenantId, comprovante.id);
+  const link = linkDoComprovante(comprovante.tenantId, comprovante.id, appUser?.tenantModules);
   const contato = contactOf(lead);
   const mensagem = mensagemDoComprovante({ primeiroNome: firstName(contato.name), comprovante, link });
   const abrir = (href) => {

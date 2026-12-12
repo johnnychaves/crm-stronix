@@ -169,7 +169,10 @@ describe('varredura dos filtros no endereço', () => {
         const replaceDito = chamada.match(/replace:\s*([\w.$]+)/)?.[1] ?? null;
         const stateDito = chamada.match(/state:\s*([\w.$]+|\{)/)?.[1] ?? null;
         const temReplace = replaceDito !== null && replaceDito !== 'false';
-        const temStateProprio = stateDito !== null && !['location.state', 'state', 'null'].includes(stateDito);
+        // `semEncaixe(location.state)` é o state de agora sem o pedido de
+        // encaixe (src/lib/agenda/encaixe.js): o `from` da ficha continua.
+        const temStateProprio = stateDito !== null && !['location.state', 'state', 'null'].includes(stateDito)
+          && !`navigate(${chamada}`.includes('state: semEncaixe(location.state)');
         expect(temReplace && temStateProprio, `${nome}: navigate(${chamada.split('\n')[0]}`).toBe(false);
       }
     }

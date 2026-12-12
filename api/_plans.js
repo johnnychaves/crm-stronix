@@ -1,6 +1,7 @@
 import { adminDb, admin } from './_firebaseAdmin.js';
 import { ROLES } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
+import { semCobranca } from '../src/lib/produto.js';
 
 // Limites por plano (seats = nº de usuários da organização).
 // Enterprise = ilimitado. Leads NÃO são limitados (dado central da academia).
@@ -227,9 +228,20 @@ export async function getSeatUsage(tenantId) {
   const dynMax = planDocMaxUsers(planDoc);
   const maxUsers = dynMax == null ? planMaxUsers(plan) : dynMax;
 
+  const modules = normalizeModules(tenantData.modules);
+  // A Gestão não cobra por enquanto (semCobranca, em src/lib/produto.js):
+  // sem limite de vagas e sem consultor extra pago.
+  if (semCobranca(modules)) {
+    return {
+      plan, modules, managers, consultants, professors, semVaga,
+      maxManagers: Infinity, maxConsultants: Infinity,
+      extraUserPrice: null, maxExtraUsers: null, extraConsultants: 0,
+      maxUsers: Infinity, currentUsers, atLimit: false,
+    };
+  }
   return {
     plan,
-    modules: normalizeModules(tenantData.modules),
+    modules,
     managers, consultants, professors, semVaga,
     maxManagers: limits.maxManagers,
     maxConsultants: limits.maxConsultants,

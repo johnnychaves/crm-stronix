@@ -80,15 +80,15 @@ describe('contaNaSemana e creditoNascido', () => {
 
 describe('saldoDeReposicao (limite 2 por semana, 2 reposições por mês)', () => {
   it('cancelou no prazo a segunda e não marcou outra: 1 crédito', () => {
-    const s = saldo({ fixos: [fixo('seg'), fixo('qua')], docs: [doc('2026-12-07', [noPrazo('fixo')])] });
+    const s = saldo({ fixos: [fixo('qua')], docs: [doc('2026-12-07', [noPrazo()])] });
     expect(s).toMatchObject({ total: 1, usadasNoPeriodo: 0, quantidade: 2, proximo: 'aluno', motivo: null });
     expect(textoDoSaldo(s)).toBe('1 crédito · 0 de 2 reposições usadas em dezembro');
     expect(textoDoCredito(s.livres[0])).toBe('Cancelou a aula de 07/12 no prazo');
   });
 
   it('cancelou no prazo a segunda e marcou a quarta na mesma semana: 0 créditos e 1 perdido', () => {
-    const docs = [doc('2026-12-07', [noPrazo('fixo')]), doc('2026-12-09', [r('checkin', 'marcada')])];
-    const s = saldo({ fixos: [fixo('seg'), fixo('sex')], docs });
+    const docs = [doc('2026-12-07', [noPrazo()]), doc('2026-12-09', [r('checkin', 'marcada')])];
+    const s = saldo({ fixos: [fixo('sex')], docs });
     expect(s.total).toBe(0);
     expect(s.perdidos).toHaveLength(1);
     expect(s).toMatchObject({ proximo: null, motivo: 'sem-credito' });
@@ -96,8 +96,8 @@ describe('saldoDeReposicao (limite 2 por semana, 2 reposições por mês)', () =
 
   it('limite 3, só um fixo, cancelou no prazo e marcou outra: o crédito fica', () => {
     const contratos = [contrato({ agendaRegra: regra(3) })];
-    const docs = [doc('2026-12-07', [noPrazo('fixo')]), doc('2026-12-09', [r('checkin', 'marcada')])];
-    expect(saldo({ contratos, fixos: [fixo('seg')], docs }).total).toBe(1);
+    const docs = [doc('2026-12-07', [noPrazo()]), doc('2026-12-09', [r('checkin', 'marcada')])];
+    expect(saldo({ contratos, fixos: [fixo('sex')], docs }).total).toBe(1);
   });
 
   it('cancelou fora do prazo: nenhum crédito', () => {
@@ -179,11 +179,11 @@ describe('saldoDeReposicao (limite 2 por semana, 2 reposições por mês)', () =
   });
 
   it('o fixo nunca gravado conta na semana', () => {
-    // Fixo de segunda e quarta; a segunda cancelada no prazo e a quarta sem documento.
-    const s = saldo({ fixos: [fixo('seg'), fixo('qua')], docs: [doc('2026-12-07', [noPrazo('fixo')])] });
+    // Fixo de quarta, sem documento; a segunda avulsa cancelada no prazo.
+    const s = saldo({ fixos: [fixo('qua')], docs: [doc('2026-12-07', [noPrazo()])] });
     expect(s.total).toBe(1);
-    // Com três fixos (segunda, quarta e sexta) a quarta e a sexta já fazem 2 de 2.
-    const cheio = saldo({ fixos: [fixo('seg'), fixo('qua'), fixo('sex')], docs: [doc('2026-12-07', [noPrazo('fixo')])] });
+    // Com dois fixos (quarta e sexta) a semana já tem 2 de 2.
+    const cheio = saldo({ fixos: [fixo('qua'), fixo('sex')], docs: [doc('2026-12-07', [noPrazo()])] });
     expect(cheio).toMatchObject({ total: 0 });
     expect(cheio.perdidos).toHaveLength(1);
   });
@@ -259,5 +259,56 @@ describe('revisão final do PR 3: o crédito que ainda não nasceu', () => {
     const comGasto = [...docs, doc('2026-12-11', [r('reposicao', 'marcada', { creditoUsado: 'aluno' })])];
     expect(saldo({ docs: comGasto, dia: '2026-12-11' })).toMatchObject({ total: 0, proximo: null });
     expect(saldo({ docs: comGasto, dia: '2026-12-17' })).toMatchObject({ total: 1, proximo: 'aluno' });
+  });
+});
+
+// Johnny, 12/12/2026: a reposição respeita o limite do contrato, com uma exceção:
+// o horário fixo cancelado dá um crédito que pode ser usado a qualquer momento.
+describe('o crédito do horário fixo', () => {
+  it('nasce do fixo cancelado no prazo, com tipo próprio', () => {
+    expect(creditoNascido(noPrazo('fixo'))).toBe('fixo');
+    expect(creditoNascido(r('fixo', 'cancelada', { canceladaNoPrazo: false }))).toBeNull();
+    const s = saldo({ fixos: [fixo('seg'), fixo('qua')], docs: [doc('2026-12-07', [noPrazo('fixo')])] });
+    expect(s).toMatchObject({ total: 1, proximo: 'fixo' });
+    expect(textoDoCredito(s.livres[0])).toBe('Cancelou a aula do horário fixo de 07/12 no prazo');
+    expect(textoAntesDepois(s)).toBe('Créditos 1 → 0 · crédito do horário fixo, não conta nas reposições');
+  });
+
+  it('não some quando a semana enche (sem o fix, era perdido)', () => {
+    const docs = [doc('2026-12-07', [noPrazo('fixo')]), doc('2026-12-09', [r('checkin', 'marcada')])];
+    const s = saldo({ fixos: [fixo('seg'), fixo('sex')], docs });
+    expect(s).toMatchObject({ total: 1, proximo: 'fixo', perdidos: [] });
+  });
+
+  it('o fixo cancelado pela academia também não some com a semana cheia', () => {
+    const academia = doc('2026-12-07', [r('fixo', 'cancelada', { canceladaNoPrazo: null, creditoDaAcademia: true })], { status: 'cancelada' });
+    const s = saldo({ fixos: [fixo('seg'), fixo('qua'), fixo('sex')], docs: [academia] });
+    expect(s).toMatchObject({ total: 1, proximo: 'academia', perdidos: [] });
+  });
+
+  it('não ocupa o lugar do crédito avulso da mesma semana', () => {
+    // Limite 2: o fixo de segunda e a avulsa de quarta canceladas no prazo, sexta marcada.
+    const docs = [doc('2026-12-07', [noPrazo('fixo')]), doc('2026-12-09', [noPrazo()]), doc('2026-12-11', [r('checkin', 'marcada')])];
+    const s = saldo({ fixos: [fixo('seg')], docs });
+    expect(s.livres.map((c) => c.tipo)).toEqual(['fixo', 'aluno']);
+  });
+
+  it('usá-lo não conta nas reposições do período, e vale com as reposições do período já usadas', () => {
+    const contratos = [contrato({ agendaRegra: regra(2, 1, 'semana') })];
+    const docs = [
+      doc('2026-11-30', [noPrazo()]), doc('2026-12-02', [noPrazo('fixo')]),
+      doc('2026-12-07', [r('reposicao', 'marcada', { creditoUsado: 'aluno' })]),
+    ];
+    const s = saldo({ contratos, docs, dia: '2026-12-09' });
+    expect(s).toMatchObject({ usadasNoPeriodo: 1, quantidade: 1, proximo: 'fixo', total: 1 });
+    const usou = [...docs, doc('2026-12-09', [r('reposicao', 'marcada', { creditoUsado: 'fixo' })])];
+    expect(saldo({ contratos, docs: usou, dia: '2026-12-11' })).toMatchObject({ usadasNoPeriodo: 1, total: 0, proximo: null });
+  });
+
+  it('vale mesmo com o contrato sem reposição', () => {
+    const contratos = [contrato({ agendaRegra: regra(2, 0) })];
+    const s = saldo({ contratos, docs: [doc('2026-12-07', [noPrazo('fixo')]), doc('2026-12-09', [noPrazo()])] });
+    expect(s).toMatchObject({ total: 1, proximo: 'fixo' });
+    expect(textoDoSaldo(s)).toBe('1 crédito');
   });
 });

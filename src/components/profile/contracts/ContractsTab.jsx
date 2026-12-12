@@ -171,8 +171,8 @@ export function ContractsTab({
             || heroCountdownOf({ contract: hero, status: heroStatus, hasNext: likeNext, now })}
           facts={heroFacts}
           missed={missed}
-          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, marcado: Boolean(faixaDoMarcado(hero)), pode })}
-          aviso={heroStatus === CONTRACT_STATUS.TRANCADO ? avisoDoTrancado(trancamentoDisponivel(hero, now)) : null}
+          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, marcado: Boolean(faixaDoMarcado(hero)), pode, trancamento: freepassOn })}
+          aviso={freepassOn && heroStatus === CONTRACT_STATUS.TRANCADO ? avisoDoTrancado(trancamentoDisponivel(hero, now)) : null}
           marcado={heroStatus !== CONTRACT_STATUS.TRANCADO ? faixaDoMarcado(hero) : null}
           podeDesmarcar={pode.trancar !== false}
           isReadOnly={isReadOnly}
@@ -198,7 +198,7 @@ export function ContractsTab({
           onContractAction={onContractAction}
         />
       )}
-      <ContractHistoryTable rows={rows} firstName={firstName} hasContract={hasContract} />
+      <ContractHistoryTable rows={rows} firstName={firstName} hasContract={hasContract} trancamento={freepassOn} />
     </div>
   );
 }

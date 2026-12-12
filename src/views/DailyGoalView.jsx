@@ -29,7 +29,9 @@ import { OutcomePopover } from '../components/dailygoal/OutcomePopover.jsx';
 import { writeAppointmentOutcome, correctAppointmentOutcome } from '../lib/appointmentOutcome.js';
 import { planPromotion, correctableOutcome, consumedFields } from '../lib/outcomeCorrection.js';
 import { applyOutcomeToAula, rescheduleRecordWrites } from '../lib/aulasWrites.js';
-import { appointmentChangedSince, recordPlanFor } from '../lib/aulas.js';
+import { AULA_STATUS, appointmentChangedSince, recordPlanFor } from '../lib/aulas.js';
+import { conferirVaga, gravarVagaNoLote } from '../lib/agenda/horariosExpWrites.js';
+import { TIPOS_DE_HORARIO } from '../lib/agenda/horariosExp.js';
 import { daysToExpiryOf, activeRenewalCheckpoint } from '../lib/renewalGoal.js';
 import { formatHourLabel } from '../lib/format.js';
 import { getSafeDateOrNull } from '../lib/dates.js';
@@ -228,7 +230,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   // computeDailyGoalSlots cair no próprio default, e evita o número mágico
   // repetido em cada tela. O que NÃO pode é deixar de repassar — era isso que
   // fazia a Meta do gestor divergir da do consultor.
-  const { metaWeekdays = [1, 2, 3, 4, 5], slaOverdueDays = DEFAULT_SLA_OVERDUE_DAYS, renewalCheckpoints = [90, 60, 30], renewalGraceDays, freepassTypes, modalities } = useGeneralConfig();
+  const { metaWeekdays = [1, 2, 3, 4, 5], slaOverdueDays = DEFAULT_SLA_OVERDUE_DAYS, renewalCheckpoints = [90, 60, 30], renewalGraceDays, freepassTypes, modalities, units } = useGeneralConfig();
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a Meta é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
 
@@ -753,7 +755,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   //   - flow='after_no_show'      → writes plain 'note' (task already closed via no_show)
   // Always updates appointment fields and clears appointmentOutcome so the
   // new appointment is fresh.
-  const handleReschedule = async (newDate, note, newApptType, newModality, newQty, newProfessorId, newProfessorName, newSoloTraining) => {
+  const handleReschedule = async (newDate, note, newApptType, newModality, newQty, newProfessorId, newProfessorName, newSoloTraining, horario = null) => {
     if (!rescheduleTarget) return;
     const { lead: seen, categorySlug, flow = 'manual' } = rescheduleTarget;
     const formattedDate = newDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -815,12 +817,21 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       // agendamento" do "Feitos hoje"; cancelado na troca de tipo) e o
       // agendamento novo move o registro aberto ou abre um. Grava no mesmo lote
       // do lead (rescheduleRecordWrites): tudo ou nada.
+      const records = fp?.records || await readLeadAulas(db, lead.id);
+      // A aula do horário de experimental pode ter vários professores
+      // (professorIds). O Remarcar escolhe um: com o mesmo primeiro, a lista
+      // fica; com outro, ela passa a ser só ele.
+      const aulaAtual = isAula ? records.find((r) => r.id === lead.currentAulaId) : null;
+      const listaDeProfessores = Array.isArray(aulaAtual?.professorIds) && aulaAtual.professorIds[0] !== finalProfessorId
+        ? { professorIds: finalProfessorId ? [finalProfessorId] : [], professorNames: finalProfessorId ? [finalProfessorName] : [] }
+        : {};
       const recordSide = rescheduleRecordWrites({
         db, lead,
         plan: recordPlanFor(lead, { type: finalApptType, at: newDate, afterNoShow: isAfterNoShow }),
-        records: fp?.records || await readLeadAulas(db, lead.id),
+        records,
         aula: isAula
           ? {
+              ...listaDeProfessores,
               professorId: finalProfessorId,
               professorName: finalProfessorName,
               soloTraining: finalSoloTraining,
@@ -835,6 +846,25 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         visita: isAula ? null : (lead.appointmentUnit ? { unit: lead.appointmentUnit, scheduledFor: newDate } : { scheduledFor: newDate }),
       });
       const { currentAulaId } = recordSide;
+
+      // Horário de experimental ou de visita (o Remarcar escolheu da lista): a
+      // vaga é conferida com os dados de agora e vai no mesmo lote, como no
+      // Agendar da ficha. Se outra pessoa levou a vaga no meio, a regra recusa
+      // o lote e nada é gravado.
+      let vaga = null;
+      if (horario) {
+        const registroDoHorario = isAula
+          ? currentAulaId
+          : recordSide.visitaId || recordSide.records.find((r) => r.type === 'visita' && r.status === AULA_STATUS.AGENDADA)?.id || null;
+        const conferida = registroDoHorario
+          ? await conferirVaga({ db, horario, inicio: newDate, aulaId: registroDoHorario, tipo: isAula ? TIPOS_DE_HORARIO.AULA : TIPOS_DE_HORARIO.VISITA, modalities, units })
+          : null;
+        if (!conferida) {
+          toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
+          return;
+        }
+        if (conferida.n) vaga = { n: conferida.n, aulaId: registroDoHorario };
+      }
 
       const leadUpdate = {
         appointmentScheduledFor: newDate,
@@ -894,6 +924,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       await logInteractions(db, lead, appUser, [interactionPayload, ...(fpSide?.notes || [])], leadUpdate, (batch) => {
         recordSide.apply(batch);
         fpSide?.extra?.(batch);
+        if (vaga) gravarVagaNoLote(batch, { db, horario, inicio: newDate, n: vaga.n, aulaId: vaga.aulaId, appUser });
       });
 
       if (isAfterNoShow) {
@@ -906,7 +937,9 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       setRescheduleTarget(null);
     } catch (err) {
       console.error(err);
-      toast.error('Não foi possível salvar a remarcação. Tente novamente.');
+      // Com o horário, a recusa da regra quase sempre é a vaga que outra pessoa levou.
+      if (horario && err?.code === 'permission-denied') toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
+      else toast.error('Não foi possível salvar a remarcação. Tente novamente.');
     }
   };
 

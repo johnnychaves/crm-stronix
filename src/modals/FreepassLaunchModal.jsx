@@ -23,7 +23,9 @@ const hhmm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-
 // reusableFor(modalidade): a aula experimental pendente do lead que o lançamento
 // por aulas reaproveita como a aula 1 (mesma modalidade, fora de freepass e sem
 // desfecho), ou null. Ela nasce na linha 1, e a data pode ser trocada ali.
-export function FreepassLaunchModal({ open, onOpenChange, firstName, types, modalities, freepasses, gestor, loading, onConfirm, reusableFor = () => null, now = new Date() }) {
+// `plannerDe(modalidade)`: os horários de aula experimental da modalidade, para
+// o por aulas escolher da lista (aulasPlan.js).
+export function FreepassLaunchModal({ open, onOpenChange, firstName, types, modalities, freepasses, gestor, loading, onConfirm, reusableFor = () => null, now = new Date(), plannerDe = null }) {
   const { professores, metaWeekdays } = useGeneralConfig();
   const [typeId, setTypeId] = useState('');
   const [start, setStart] = useState(() => toDateInputValue(now));
@@ -51,7 +53,8 @@ export function FreepassLaunchModal({ open, onOpenChange, firstName, types, moda
   };
   const rows = porAulas ? (plan.typeId === type.id && plan.rows) || startRows() : null;
   const resolved = rows ? resolveAulaRows(rows) : null;
-  const aulasIssue = resolved ? aulasProblem(resolved, now) : null;
+  const hs = porAulas && plannerDe ? plannerDe(modalidadeName) : null;
+  const aulasIssue = resolved ? aulasProblem(resolved, now, { hs }) : null;
   const pendingAt = getSafeDateOrNull(reuse?.scheduledFor);
 
   let status;
@@ -70,8 +73,8 @@ export function FreepassLaunchModal({ open, onOpenChange, firstName, types, moda
     if (blocked || loading) return;
     if (porAulas) {
       // A tela pode ter ficado aberta até a aula passar: confere no relógio de agora.
-      if (aulasProblem(resolved, new Date())) { setRecheck((n) => n + 1); return; }
-      onConfirm({ type, modalidadeName, aulas: aulasForConfirm(resolved) });
+      if (aulasProblem(resolved, new Date(), { hs })) { setRecheck((n) => n + 1); return; }
+      onConfirm({ type, modalidadeName, aulas: aulasForConfirm(resolved, hs) });
       return;
     }
     onConfirm({ type, modalidadeName, startsAt: porDias ? startDate : startOfLocalDay(now) });
@@ -126,7 +129,7 @@ export function FreepassLaunchModal({ open, onOpenChange, firstName, types, moda
             <AulasPlanner
               rows={rows} onChange={(next) => setPlan({ typeId: type.id, rows: next })}
               days={dayOptions(5, metaWeekdays)} professors={professorsForModality(professores, modalities, modalidadeName)}
-              firstName={firstName} now={now}
+              firstName={firstName} now={now} hs={hs}
             />
             {pendingAt && (
               <p className="text-[12.5px] text-muted-foreground">

@@ -259,9 +259,11 @@ describe('appointmentTaskOwnerFor', () => {
 // (registroDoAgendamento.sweep.test.js), e reprova quem voltar a decidir o dono
 // da tarefa na mão.
 describe('o assistente da ficha usa a regra do dono da tarefa', () => {
-  const ficha = readFileSync(fileURLToPath(new URL('../../views/LeadProfileView.jsx', import.meta.url)), 'utf8');
-  const inicio = ficha.indexOf('const handleWizardConfirm = async');
-  const corpo = ficha.slice(inicio, ficha.indexOf('\n  };\n', inicio));
+  // A gravação mora no gravarAgendamento (agendamentoWrites.js), que a ficha
+  // e a gaveta do horário da Agenda diária chamam.
+  const fonte = readFileSync(fileURLToPath(new URL('../agendamentoWrites.js', import.meta.url)), 'utf8');
+  const inicio = fonte.indexOf('export async function gravarAgendamento');
+  const corpo = fonte.slice(inicio, fonte.indexOf('\n}\n', inicio));
 
   it('decide com quem está logado, só na visita e na aula', () => {
     expect(inicio).toBeGreaterThan(-1);

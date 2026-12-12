@@ -4,12 +4,17 @@
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
 //   campos fechada do _coachAlunos.js. Só lê.
+// - coach-aluno: um aluno só, pela mesma chave, depois do aviso de que ele mudou
+//   (functions/, gatilho do Firestore). Devolve o aluno, ou null quando ele não
+//   é mais cliente ou foi excluído. Só lê.
 // - coach-ligar e coach-desligar: do gestor (ou de quem tem cfg.conexoes), pela
 //   tela de Conexões. Ligar gera a chave e a entrega ao Coach de servidor para
 //   servidor. A chave nunca volta ao navegador.
 // - coach-equipe-entrar e coach-equipe: o login da equipe no Coach (pela chave).
 // - coach-aluno-professor: a troca do professor de um aluno feita no Coach
 //   (pela chave), gravada aqui com o histórico de professor.
+// - coach-alunos-professor: o mesmo, em lote, da transferência de carteira
+//   feita no Coach (até 500 alunos por pedido).
 // Spec: coach-app docs/superpowers/specs/2026-12-03-ponte-stronilead-design.md.
 // Este arquivo não toca o banco: a leitura e a gravação moram no _coachDados.js,
 // que é o que muda na migração para o Supabase.
@@ -20,12 +25,12 @@ import { TENANT_RE, abrirComoGestor, responder } from './_catracaBase.js';
 import { generateCoachKey, verifyCoachKey } from './_coachKey.js';
 import { COACH_PAGINA, alunoDe, cursorValido } from './_coachAlunos.js';
 import {
-  AGORA, contaDoToken, emailDoLogin, equipeComLogin, gravarIntegracao, lerAcademia, lerPaginaDeAlunos, membroDoLogin,
-  trocarProfessorDoAluno,
+  AGORA, contaDoToken, emailDoLogin, equipeComLogin, gravarIntegracao, lerAcademia, lerPaginaDeAlunos, lerUmAluno,
+  membroDoLogin, trocarProfessorDoAluno, trocarProfessoresDosAlunos,
 } from './_coachDados.js';
 import { EQUIPE_MENSAGENS, academiaAtiva, pessoaDoCoach, recusaDoToken } from './_coachEquipe.js';
 import { handleAgenda } from './_coachAgenda.js';
-import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor } from './_coachProfessor.js';
+import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor, lerTrocasDeProfessor } from './_coachProfessor.js';
 import { handleTurma } from './_coachTurma.js';
 
 const HORA = 60 * 60 * 1000;
@@ -34,10 +39,16 @@ export const COACH_TEMPO_MS = 15000;
 // O login pelo Coach tem limite próprio, maior que o da lista dos alunos: cada
 // pessoa da equipe que entra no Coach gasta um pedido.
 export const COACH_ENTRAR_LIMITE = Object.freeze({ limit: 300, windowMs: HORA });
+// O aviso de um aluno: um pedido por cliente que mudou. A importação de uma
+// carteira inteira cabe; acima disso o Coach recebe 429 e o aviso volta depois.
+export const COACH_ALUNO_LIMITE = Object.freeze({ limit: 3000, windowMs: HORA });
+// A transferência de carteira do Coach: cada pedido leva até 500 alunos.
+export const COACH_TROCAS_LIMITE = Object.freeze({ limit: 30, windowMs: HORA });
 
 export const COACH_MENSAGENS = Object.freeze({
   limite: 'Muitos pedidos. Tente de novo mais tarde.',
   cursor: 'Cursor inválido.',
+  aluno: 'Aluno inválido.',
   naoLigou: 'Não deu para ligar. Tente de novo.',
   semConfig: 'A ponte com o STRONIX Coach não está configurada.',
 });
@@ -47,11 +58,13 @@ const credencialInvalida = () => refusal(401, 'credencial_invalida', 'Credencial
 export async function handleCoach(req, res) {
   const acao = req.body?.action;
   if (acao === 'coach-alunos') return handleAlunos(req, res);
+  if (acao === 'coach-aluno') return handleAluno(req, res);
   if (acao === 'coach-ligar') return handleLigar(req, res);
   if (acao === 'coach-desligar') return handleDesligar(req, res);
   if (acao === 'coach-equipe-entrar') return handleEquipeEntrar(req, res);
   if (acao === 'coach-equipe') return handleEquipe(req, res);
   if (acao === 'coach-aluno-professor') return handleAlunoProfessor(req, res);
+  if (acao === 'coach-alunos-professor') return handleAlunosProfessor(req, res);
   if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
   if (acao === 'coach-aulas-do-dia') return handleTurma(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });
@@ -91,6 +104,28 @@ async function handleAlunos(req, res) {
     return res.status(200).json({ geradoEm: agora.toISOString(), alunos, proximo });
   } catch (e) {
     throw scrubbedError('coach-alunos', e);
+  }
+}
+
+// Um aluno só (coach-aluno), na hora em que ele mudou. Mesma montagem do
+// coach-alunos; o geradoEm diz ao Coach a hora do dado, para um aviso velho
+// não passar por cima de um novo.
+async function handleAluno(req, res) {
+  try {
+    const acesso = await abrirPeloCoach(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { tenantId } = acesso;
+    const limite = await checkRateLimit(`coach-aluno:${tenantId}`, COACH_ALUNO_LIMITE);
+    if (!limite.ok) return responder(res, refusal(429, 'limite', COACH_MENSAGENS.limite));
+    const leadId = req.body?.leadId;
+    if (leadId == null || !cursorValido(leadId)) return responder(res, invalidData('leadId', COACH_MENSAGENS.aluno));
+
+    const agora = new Date();
+    const { lead, ...dados } = await lerUmAluno(tenantId, leadId, agora);
+    const aluno = lead ? alunoDe(lead, { agora, ...dados }) : null;
+    return res.status(200).json({ geradoEm: agora.toISOString(), aluno });
+  } catch (e) {
+    throw scrubbedError('coach-aluno', e);
   }
 }
 
@@ -227,5 +262,25 @@ async function handleAlunoProfessor(req, res) {
     return res.status(200).json({ ok: true, mudou: r.mudou, professor: r.professor });
   } catch (e) {
     throw scrubbedError('coach-aluno-professor', e);
+  }
+}
+
+// A transferência de carteira feita no Coach (dono ou coordenação, conferido
+// lá): os alunos que vêm daqui trocam aqui primeiro, num pedido só. Devolve o
+// resultado de cada um e o retrato de cada professor para o Coach gravar.
+async function handleAlunosProfessor(req, res) {
+  try {
+    const acesso = await abrirPeloCoach(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const { tenantId, tenant } = acesso;
+    const limite = await checkRateLimit(`coach-alunos-professor:${tenantId}`, COACH_TROCAS_LIMITE);
+    if (!limite.ok) return responder(res, refusal(429, 'limite', COACH_MENSAGENS.limite));
+    if (!academiaAtiva(tenant)) return responder(res, refusal(403, 'academia_bloqueada', PROFESSOR_MENSAGENS.bloqueada));
+    const trocas = lerTrocasDeProfessor(req.body);
+    if (!trocas) return responder(res, invalidData('trocas', PROFESSOR_MENSAGENS.pedido));
+    const r = await trocarProfessoresDosAlunos(tenantId, trocas, new Date());
+    return res.status(200).json({ ok: true, ...r });
+  } catch (e) {
+    throw scrubbedError('coach-alunos-professor', e);
   }
 }

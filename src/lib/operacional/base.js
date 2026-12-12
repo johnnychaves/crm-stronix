@@ -7,6 +7,7 @@
 // depois num importado contam como os outros.
 
 import { calendarDaysBetween, getSafeDateOrNull } from '../dates.js';
+import { ehTeste } from '../clienteTeste.js';
 // neverTookEffect: o contrato que nunca valeu, cancelado no instante do início
 // ou antes dele, como a renovação de que o cliente desistiu. Não cobriu
 // ninguém, então nos painéis não é sucessor, não é o contrato mais recente da
@@ -111,7 +112,8 @@ function successorStartOf(c, from, index) {
 // do Firestore, e não é idempotente: passar de novo a lista já normalizada
 // andaria outra vez o fim do trancado e tomaria o fim ajustado por fim previsto.
 export function normalizeContracts(rawList) {
-  const list = (rawList || []).map(normalizeContract);
+  // O contrato do cliente de teste (clienteTeste.js) não entra em conta nenhuma.
+  const list = (rawList || []).filter((c) => !ehTeste(c)).map(normalizeContract);
   const index = indexContracts(list);
   return list.map((c) => closeSeam(closeOpenPause(c, index), index));
 }

@@ -5,7 +5,7 @@ import {
   isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, screenKey, routeTemplate, documentTitle,
 } from '../routes.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 // Caracteres montados pelo código para o arquivo não ter byte invisível.
 const NUL = String.fromCharCode(0);
 const DEL = String.fromCharCode(0x7f);
@@ -17,7 +17,7 @@ const IDS_DIFICEIS = ['Ab12', 'João Silva', 'ação', '100%', '%41', 'a%2Fb', '
 // Os mesmos valores de activeTab que o App.jsx usa hoje.
 const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
-  'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios',
+  'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios', 'loja',
   'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro', 'gradeHorarios', 'agenda', 'ocupacao',
 ];
 
@@ -51,7 +51,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'agenda', 'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
+      'agenda', 'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
@@ -88,7 +88,7 @@ describe('parseAppPath', () => {
 
   it('/<academia> é a tela inicial, com qualquer caixa e barra no fim', () => {
     expect(parseAppPath(`/${T}`)).toMatchObject({ tenantSlug: T, screen: 'dashboard', unknown: false });
-    expect(parseAppPath('/STRONIX-CRM-APP/')).toMatchObject({ tenantSlug: T, screen: 'dashboard' });
+    expect(parseAppPath('/ACADEMIA-ALPHA/')).toMatchObject({ tenantSlug: T, screen: 'dashboard' });
   });
 
   it('lê cada endereço da tabela', () => {
@@ -177,13 +177,13 @@ describe('parseAppPath', () => {
   });
 
   it('palavra reservada que não é tela e 1º segmento fora do formato: sem academia e desconhecido', () => {
-    for (const p of ['/api', '/assets/index.js', '/i/stronix-crm-app', '/console', '/Foo_Bar/pipeline', '/-abc']) {
+    for (const p of ['/api', '/assets/index.js', '/i/academia-alpha', '/console', '/Foo_Bar/pipeline', '/-abc']) {
       expect(parseAppPath(p), p).toMatchObject({ tenantSlug: null, screen: null, unknown: true });
     }
   });
 
   it('guarda o caminho original', () => {
-    expect(parseAppPath('/STRONIX-CRM-APP/Pipeline').pathname).toBe('/STRONIX-CRM-APP/Pipeline');
+    expect(parseAppPath('/ACADEMIA-ALPHA/Pipeline').pathname).toBe('/ACADEMIA-ALPHA/Pipeline');
   });
 });
 
@@ -266,7 +266,7 @@ describe('ida e volta hrefFor e parseAppPath', () => {
   });
 
   it('as cinco academias de produção voltam iguais', () => {
-    for (const t of ['academia-power-club', 'academia-shape-one', 'academia-teste', 'petros-barbell-club', 'stronix-crm-app']) {
+    for (const t of ['academia-power-club', 'academia-shape-one', 'academia-teste', 'petros-barbell-club', 'academia-alpha']) {
       expect(parseAppPath(hrefFor(t, 'kanban'))).toMatchObject({ tenantSlug: t, screen: 'kanban' });
     }
   });
@@ -495,7 +495,7 @@ describe('sub-tela no caminho', () => {
 
   it('nenhuma outra tela tem sub-tela nesta entrega', () => {
     const comSub = Object.keys(SCREENS).filter((id) => SCREENS[id].subs);
-    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'financeiro', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
+    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'financeiro', 'loja', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
   });
 });
 
@@ -577,31 +577,31 @@ describe('Rotinas no endereço', () => {
 
 describe('ficha da equipe nas Configurações', () => {
   it('lê o id e a aba', () => {
-    expect(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123')).toMatchObject({ screen: 'settings', sub: 'team', pessoaId: 'u-123', pessoaAba: 'dados', subUnknown: false });
-    expect(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/acesso')).toMatchObject({ pessoaId: 'u-123', pessoaAba: 'acesso' });
-    expect(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/movimentacoes').pessoaAba).toBe('movimentacoes');
+    expect(parseAppPath('/academia-alpha/configuracoes/equipe/u-123')).toMatchObject({ screen: 'settings', sub: 'team', pessoaId: 'u-123', pessoaAba: 'dados', subUnknown: false });
+    expect(parseAppPath('/academia-alpha/configuracoes/equipe/u-123/acesso')).toMatchObject({ pessoaId: 'u-123', pessoaAba: 'acesso' });
+    expect(parseAppPath('/academia-alpha/configuracoes/equipe/u-123/movimentacoes').pessoaAba).toBe('movimentacoes');
   });
   it('aba desconhecida ou segmento a mais abre a lista', () => {
-    const r = parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/xyz');
+    const r = parseAppPath('/academia-alpha/configuracoes/equipe/u-123/xyz');
     expect(r).toMatchObject({ screen: 'settings', subUnknown: true });
     expect(r.pessoaId).toBeUndefined();
   });
   it('a lista continua a seção de sempre', () => {
-    const r = parseAppPath('/stronix-crm-app/configuracoes/equipe');
+    const r = parseAppPath('/academia-alpha/configuracoes/equipe');
     expect(r).toMatchObject({ screen: 'settings', sub: 'team' });
     expect(r.pessoaId).toBeUndefined();
   });
   it('monta o endereço da ficha e da aba', () => {
-    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: 'u-123' })).toBe('/stronix-crm-app/configuracoes/equipe/u-123');
-    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: 'u-123', pessoaAba: 'acesso' })).toBe('/stronix-crm-app/configuracoes/equipe/u-123/acesso');
-    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: 'u-123', pessoaAba: 'dados' })).toBe('/stronix-crm-app/configuracoes/equipe/u-123');
-    expect(hrefFor('stronix-crm-app', 'settings', { sub: 'team', pessoaId: '' })).toBe('/stronix-crm-app/configuracoes/equipe');
+    expect(hrefFor('academia-alpha', 'settings', { sub: 'team', pessoaId: 'u-123' })).toBe('/academia-alpha/configuracoes/equipe/u-123');
+    expect(hrefFor('academia-alpha', 'settings', { sub: 'team', pessoaId: 'u-123', pessoaAba: 'acesso' })).toBe('/academia-alpha/configuracoes/equipe/u-123/acesso');
+    expect(hrefFor('academia-alpha', 'settings', { sub: 'team', pessoaId: 'u-123', pessoaAba: 'dados' })).toBe('/academia-alpha/configuracoes/equipe/u-123');
+    expect(hrefFor('academia-alpha', 'settings', { sub: 'team', pessoaId: '' })).toBe('/academia-alpha/configuracoes/equipe');
   });
   it('abrir a ficha não troca a chave da tela, para as Configurações não remontarem', () => {
-    expect(screenKey(parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123'))).toBe('settings');
+    expect(screenKey(parseAppPath('/academia-alpha/configuracoes/equipe/u-123'))).toBe('settings');
   });
   it('o nome da transação não leva o id', () => {
-    expect(routeTemplate('/stronix-crm-app/configuracoes/equipe/u-123')).toBe('/:tenant/configuracoes');
+    expect(routeTemplate('/academia-alpha/configuracoes/equipe/u-123')).toBe('/:tenant/configuracoes');
   });
 });
 

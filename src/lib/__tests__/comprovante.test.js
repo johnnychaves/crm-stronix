@@ -31,7 +31,11 @@ describe('código, link e id', () => {
   });
 
   it('o link é o endereço oficial, com a academia e o id', () => {
-    expect(linkDoComprovante('stronix-crm-app', ID)).toBe(`https://stronilead.com.br/c/stronix-crm-app/${ID}`);
+    expect(linkDoComprovante('academia-alpha', ID)).toBe(`https://stronilead.com.br/c/academia-alpha/${ID}`);
+  });
+
+  it('na STRONIX Gestão, o link sai do gestaostronix.com.br', () => {
+    expect(linkDoComprovante('academia-alpha', ID, ['faltosos'])).toBe(`https://gestaostronix.com.br/c/academia-alpha/${ID}`);
   });
 
   it('o id do Firestore tem 20 letras e números', () => {

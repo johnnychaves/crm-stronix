@@ -28,10 +28,35 @@ export const RESERVED_TENANT_SLUGS = Object.freeze([
   'visao-geral', 'pipeline', 'clientes', 'meta-diaria', 'rotinas', 'leads', 'relatorios', 'configuracoes', 'perfil-da-academia', 'plano-e-faturas', 'ficha', 'super-admin', 'professores', 'carreira', 'inicio', 'financeiro',
   // As três telas das Agendas: Grade de horários, Agenda da semana e Ocupação.
   'grade-de-horarios', 'agenda', 'ocupacao',
+  // A Loja do Stronilead.
+  'loja',
   'console', 'admin', 'superadmin', 'painel', 'app', 'www', 'suporte', 'ajuda', 'status', 'stronilead',
 ]);
 
 const RESERVED = new Set(RESERVED_TENANT_SLUGS);
+
+// Apelido do endereço (Johnny, 11/12/2026): a academia aparece no endereço com
+// outro nome, e por dentro o id continua o mesmo (dados, login, Storage e as
+// integrações seguem no id). O link antigo, com o id, continua abrindo e é
+// corrigido para o apelido. A troca de verdade do id fica para a ida da
+// STRONIX Gestão ao Supabase. Apelido novo: tem de passar no formato de criação,
+// não pode ser reservado nem id de outra academia.
+export const APELIDOS_DAS_ACADEMIAS = Object.freeze({
+  'stronix-crm-app': 'stronix-academia',
+});
+
+const ID_DO_APELIDO = new Map(Object.entries(APELIDOS_DAS_ACADEMIAS).map(([id, apelido]) => [apelido, id]));
+
+// O id da academia a partir do que veio no endereço (apelido ou id). Recebe o
+// segmento já em minúsculas; o que não é apelido volta como veio.
+export function idDaAcademia(slug) {
+  return ID_DO_APELIDO.get(slug) ?? slug;
+}
+
+// O nome da academia no endereço: o apelido, quando ela tem; senão o id.
+export function enderecoDaAcademia(tenantId) {
+  return Object.prototype.hasOwnProperty.call(APELIDOS_DAS_ACADEMIAS, tenantId) ? APELIDOS_DAS_ACADEMIAS[tenantId] : tenantId;
+}
 
 // Não diferencia maiúscula e ignora espaço nas pontas: 'API' também é reservada.
 export function isReservedTenantSlug(s) {
@@ -44,6 +69,6 @@ export function isReservedTenantSlug(s) {
 // 'formato', e 'console' dá 'reservado'.
 export function tenantSlugProblem(s) {
   if (typeof s !== 'string' || !TENANT_SLUG_CREATE_RE.test(s)) return 'formato';
-  if (RESERVED.has(s)) return 'reservado';
+  if (RESERVED.has(s) || ID_DO_APELIDO.has(s)) return 'reservado';
   return null;
 }

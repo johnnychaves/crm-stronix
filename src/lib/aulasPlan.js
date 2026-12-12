@@ -3,8 +3,15 @@
 // linha tem dia, horário e professor. A linha que a pessoa ainda não mexeu
 // (`auto`) segue a anterior: mesmo horário, mesmo professor e o mesmo dia da
 // semana seguinte. Mexeu, ela fica com o que tem.
+//
+// Com horários de aula experimental da modalidade (`hs`, de horariosDoPlanner),
+// o horário de cada aula sai da lista do dia, com o ocupado fechado, e a aula
+// leva o id do horário para a gravação conferir e gravar a vaga
+// (src/lib/agenda/horariosExp.js). `hs` é
+// { horarios, registros (null enquanto lê), erro, ignorarIds, modalities, units }.
 import { addDays, calendarDaysBetween, getSafeDateOrNull, startOfLocalDay } from './dates.js';
 import { SOLO_TRAINING } from './professores.js';
+import { TIPOS_DE_HORARIO, diaSemanaDe, horariosDoDia } from './agenda/horariosExp.js';
 
 // A primeira linha nasce às 18:00, como o cartão "Hoje" do passo de dia e hora.
 export const emptyAulaRows = (n) =>
@@ -30,12 +37,21 @@ const at = (date, time) => {
 // O que falta ou está errado, uma coisa por vez. null quando dá para agendar.
 // `first` é o número da primeira linha ("aula 2" no Remarcar de uma aula do
 // freepass), e `taken` os dias das outras aulas do freepass, que não se repetem.
-export function aulasProblem(resolved, now = new Date(), { first = 1, taken = [] } = {}) {
+export function aulasProblem(resolved, now = new Date(), { first = 1, taken = [], hs = null } = {}) {
   const n = (i) => first + i;
   for (const [i, r] of resolved.entries()) {
     if (!r.date) return `Escolha o dia da aula ${n(i)}.`;
     if (!r.time) return `Escolha o horário da aula ${n(i)}.`;
     if (!r.professor) return `Escolha o professor da aula ${n(i)}.`;
+  }
+  if (hs) {
+    if (hs.registros == null) return 'Lendo os horários ocupados…';
+    if (hs.erro) return 'Não deu para ler os horários ocupados. Feche e abra de novo.';
+    for (const [i, r] of resolved.entries()) {
+      const l = linhaDaAula(hs, r, now);
+      if (!l) return `Escolha um horário da lista para a aula ${n(i)}.`;
+      if (l.estado === 'cheio') return `O horário da aula ${n(i)} está ocupado. Escolha outro.`;
+    }
   }
   for (const [i, r] of resolved.entries()) {
     const j = resolved.findIndex((o, k) => k < i && calendarDaysBetween(o.date, r.date) === 0);
@@ -83,9 +99,30 @@ export const aulaRowOf = (rec) => {
   };
 };
 
-// As aulas do onConfirm, em ordem de data: a primeira é a aula da vez.
-export const aulasForConfirm = (resolved) => resolved
-  .map((r) => ({ date: at(r.date, r.time), professorId: r.professor === SOLO_TRAINING ? null : r.professor, soloTraining: r.professor === SOLO_TRAINING }))
+// O horário da lista que a linha escolheu (o do dia da semana com o mesmo
+// início), ou null.
+export const horarioDaAula = (hs, r) => (hs && r?.date && r.time
+  ? (hs.horarios || []).find((h) => h.diaSemana === diaSemanaDe(r.date) && h.inicio === r.time) || null
+  : null);
+
+// Os horários do dia da linha, com quem ocupa (horariosDoDia).
+export const linhasDoDia = (hs, date, now = new Date()) => horariosDoDia({
+  horarios: hs.horarios, dia: date, registros: hs.registros || [], agora: now,
+  tipo: TIPOS_DE_HORARIO.AULA, modalities: hs.modalities, units: hs.units, ignorarIds: hs.ignorarIds || [],
+});
+
+function linhaDaAula(hs, r, now) {
+  const h = horarioDaAula(hs, r);
+  return h ? linhasDoDia(hs, r.date, now).find((l) => l.horario.id === h.id) || null : null;
+}
+
+// As aulas do onConfirm, em ordem de data: a primeira é a aula da vez. Com os
+// horários, cada uma leva o id do horário escolhido.
+export const aulasForConfirm = (resolved, hs = null) => resolved
+  .map((r) => ({
+    date: at(r.date, r.time), professorId: r.professor === SOLO_TRAINING ? null : r.professor, soloTraining: r.professor === SOLO_TRAINING,
+    ...(hs && { horarioId: horarioDaAula(hs, r)?.id || null }),
+  }))
   .sort((a, b) => a.date - b.date);
 
 // "sex 27/11"

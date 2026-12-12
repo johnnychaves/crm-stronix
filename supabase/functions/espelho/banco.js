@@ -23,13 +23,15 @@ export function criarBanco(consulta) {
   return {
     async copiaAberta(tipo) {
       const r = await um(
-        `select id, inicio from espelho.copias where tipo = $1 and fim is null order by id desc limit 1`, [tipo]);
-      return r ? { id: Number(r.id), inicio: iso(r.inicio) } : null;
+        `select id, inicio, erro from espelho.copias where tipo = $1 and fim is null order by id desc limit 1`, [tipo]);
+      return r ? { id: Number(r.id), inicio: iso(r.inicio), erro: r.erro ?? null } : null;
     },
 
+    // Fecha a cópia com erro. O erro que ela já tinha fica no fim do texto.
     async fecharCopia(id, { erro }) {
       await consulta(
-        `update espelho.copias set fim = now(), erro = $2,
+        `update espelho.copias set fim = now(),
+           erro = case when erro is null then $2 else $2 || ': ' || erro end,
            cursor = coalesce(cursor, '{}'::jsonb) - 'ocupado_ate' where id = $1`, [id, erro]);
     },
 
@@ -143,6 +145,37 @@ export function criarBanco(consulta) {
            returning 1
          ) select count(*)::int as n from u`, [pai, colecao, antesIso]);
       return Number(r?.n || 0);
+    },
+
+    // As medidas que não bateram num dia: 'amostra' ou o caminho da coleção.
+    async diferencasDoDia(dia) {
+      const linhas = await consulta(
+        `select distinct case when medida = 'amostra' then 'amostra' else colecao end as chave
+           from espelho.conferencias where dia = $1::date and not bate`, [dia]);
+      return linhas.map((l) => l.chave);
+    },
+
+    async temConferencia(dia) {
+      const r = await um(`select exists(select 1 from espelho.conferencias where dia = $1::date) as tem`, [dia]);
+      return Boolean(r?.tem);
+    },
+
+    // Reserva o aviso do dia. Devolve o id quando é para mandar: aviso novo, ou
+    // um que ficou sem ser enviado. O aviso já enviado não volta no mesmo dia.
+    async reservarAlerta(dia, chave, assunto) {
+      const r = await um(
+        `insert into espelho.alertas (dia, chave, assunto) values ($1::date, $2, $3)
+         on conflict (dia, chave) do update
+           set tentativas = espelho.alertas.tentativas + 1, assunto = excluded.assunto, erro = null
+           where espelho.alertas.enviado_em is null
+         returning id`, [dia, chave, assunto]);
+      return r ? Number(r.id) : null;
+    },
+
+    async marcarAlerta(id, erro) {
+      await consulta(
+        `update espelho.alertas set enviado_em = case when $2::text is null then now() end, erro = $2
+          where id = $1`, [id, erro]);
     },
   };
 }

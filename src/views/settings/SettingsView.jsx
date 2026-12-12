@@ -9,7 +9,7 @@ import { normalizeLeadDoc } from '../../lib/leads.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { OverviewSection } from './OverviewSection.jsx';
 import { TeamAccessSection } from './TeamAccessSection.jsx';
-import { TransferSection } from './TransferLeadsTab.jsx';
+import { TransferirCarteiraSection } from './transferir/TransferirCarteiraSection.jsx';
 import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
 import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
@@ -22,6 +22,8 @@ import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
+import { ZapLojaSection } from './ZapLojaSection.jsx';
+import { lojaLiberada } from '../../lib/loja.js';
 import { CatracaSection } from './CatracaSection.jsx';
 import { CoachSection } from './CoachSection.jsx';
 import { TvSection } from './TvSection.jsx';
@@ -198,7 +200,7 @@ function SettingsView({
           <PerfisSection db={db} usersList={usersList} listenersActive={listenersActive} />
         )}
         {secao === 'transfer' && (
-          <TransferSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />
+          <TransferirCarteiraSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />
         )}
         {secao === 'referral-owners' && (
           <ReferralOwnersSection
@@ -230,7 +232,7 @@ function SettingsView({
         {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} />}
         {secao === 'modalidades' && (
           <SchedulingSection
-            title="Modalidades e unidades" hint="As modalidades que a academia oferece e onde ela funciona."
+            title="Modalidades e unidades" hint="As modalidades que a academia oferece, onde ela funciona e os horários de aula experimental e de visita."
             db={db} modalities={modalities} units={units}
             trialClassOptions={trialClassOptions} freepassOn leads={leads} onLeadsChanged={reloadLeads}
           />
@@ -257,9 +259,11 @@ function SettingsView({
             onLeadsChanged={reloadLeads}
           />
         )}
-        {secao === 'zap' && (
-          <ZapIntegrationSection db={db} appUser={appUser} />
-        )}
+        {/* Com a Loja aberta, o Stronilead liga o Stronizap sem chave na tela
+            (Johnny, 11/12/2026). A Gestão segue com a chave. */}
+        {secao === 'zap' && (lojaLiberada(appUser)
+          ? <ZapLojaSection appUser={appUser} />
+          : <ZapIntegrationSection db={db} appUser={appUser} />)}
         {secao === 'catraca' && (
           <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={listenersActive !== false} />
         )}

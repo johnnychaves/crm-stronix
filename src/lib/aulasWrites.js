@@ -41,6 +41,11 @@ function appointmentPatch(type, fields) {
         scheduledFor: fields.scheduledFor || null,
         // Sem a chave no pedido (Remarcar da Meta, ponte do Stronizap), o registro mantém o freepass.
         ...(fields.freepassId !== undefined && { freepassId: fields.freepassId || null }),
+        // A lista de professores vem só do Agendar da ficha; sem ela, o registro mantém a que tinha.
+        ...(Array.isArray(fields.professorIds) && {
+          professorIds: fields.professorIds.filter(Boolean),
+          professorNames: (Array.isArray(fields.professorNames) ? fields.professorNames : []).map((n) => n || null),
+        }),
       };
 }
 
@@ -98,9 +103,10 @@ export function rescheduleRecordWrites({ db, lead, plan, records, aula = null, v
   };
 
   let currentAulaId = lead.currentAulaId || null;
+  let visitaId = null;
   if (aula) currentAulaId = upsert(APPOINTMENT_RECORD_TYPES.AULA, aula);
-  if (visita && plan?.upsertVisita) upsert(APPOINTMENT_RECORD_TYPES.VISITA, visita);
-  return { currentAulaId, records: list, apply: (batch) => ops.forEach((op) => op(batch)) };
+  if (visita && plan?.upsertVisita) visitaId = upsert(APPOINTMENT_RECORD_TYPES.VISITA, visita);
+  return { currentAulaId, visitaId, records: list, apply: (batch) => ops.forEach((op) => op(batch)) };
 }
 
 // Compatibilidade: os chamadores de aula seguem com a assinatura antiga.

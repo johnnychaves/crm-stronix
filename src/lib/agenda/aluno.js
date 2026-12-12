@@ -22,6 +22,30 @@ const nomeDaModalidade = (modalities, id) => lista(modalities).find((m) => m?.id
 const reservasDe = (aula, leadId) => lista(aula?.reservas).filter((r) => r?.leadId === leadId);
 // A que vale primeiro: a fixa cancelada antes e a avulsa marcada depois são a avulsa.
 const reservaDe = (aula, leadId) => { const rs = reservasDe(aula, leadId); return rs.find((r) => r.status !== 'cancelada') ?? rs[0] ?? null; };
+const minutosDe = (hhmm) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm ?? ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const OCUPA_O_ALUNO = new Set(['marcada', 'presente']);
+
+// Outra aula do aluno no mesmo dia cujo horário cruza o desta (Johnny,
+// 12/12/2026: "não tem como ele estar em dois horários"), mesmo de outra
+// modalidade. Conta a reserva marcada ou presente que ocupa vaga; a cancelada,
+// a de quem não ocupa vaga (`fora`) e a aula cancelada pela academia não contam.
+// Sem duração, a aula dura 60 minutos.
+export function aulaNoMesmoHorario({ aula, aulas, leadId } = {}) {
+  const ini = minutosDe(aula?.inicio);
+  if (ini == null || !leadId) return null;
+  const fim = ini + (Number(aula.duracaoMin) > 0 ? Number(aula.duracaoMin) : 60);
+  return lista(aulas).find((a) => {
+    if (!a || a.chave === aula.chave || a.dia !== aula.dia || a.status === 'cancelada') return false;
+    const i = minutosDe(a.inicio);
+    if (i == null) return false;
+    const f = i + (Number(a.duracaoMin) > 0 ? Number(a.duracaoMin) : 60);
+    if (!(i < fim && ini < f)) return false;
+    return reservasDe(a, leadId).some((r) => !r.fora && OCUPA_O_ALUNO.has(r.status));
+  }) ?? null;
+}
 
 function regraDoContrato(c, planos, modalidadeId) {
   const plano = lista(planos).find((p) => p?.id === c?.planId);
@@ -156,6 +180,12 @@ export function situacaoParaMarcar({ aula, aluno, contratos, planos, aulas, moda
 
   const c = contratoOuMotivo({ contratos, planos, leadId, modalidadeId: aula?.modalidadeId, dia: aula?.dia, modalities });
   if (!c.contrato) return nao(c.motivo, c.texto);
+
+  const cruza = aulaNoMesmoHorario({ aula, aulas, leadId });
+  if (cruza) {
+    const nome = nomeDaModalidade(modalities, cruza.modalidadeId);
+    return nao('mesmo-horario', `Já está na aula${nome ? ` de ${nome}` : ''} das ${cruza.inicio}, no mesmo horário`);
+  }
 
   // Só a semana da aula, e sem a própria aula: remarcar quem cancelou fora do
   // prazo não soma aula, então não pode barrar pelo limite.

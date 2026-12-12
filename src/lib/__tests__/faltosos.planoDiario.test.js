@@ -78,6 +78,12 @@ describe('planejarDia', () => {
     expect(doc1(r).tarefa).toMatchObject({ marco: 7, status: 'pendente' });
   });
 
+  it('o cliente de teste não abre período nem risco', () => {
+    const r = rodar({ clientes: [cliente({ ...presenca('2026-11-25'), teste: true })] });
+    expect(r.estados).toEqual([]);
+    expect(r.riscos).toEqual([]);
+  });
+
   it('6. abaixo do menor marco e sem estado: nada', () => {
     const r = rodar({ clientes: [cliente(presenca('2026-11-27'))] });
     expect(r.estados).toEqual([]);

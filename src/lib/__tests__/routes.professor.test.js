@@ -9,7 +9,7 @@ import {
 } from '../routes.js';
 import { fichaOrigin, logoutDestination, screenState } from '../appShell.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const admin = { id: 'u1', role: 'admin', tenantId: T };
 const consultor = { id: 'u2', role: 'consultant', tenantId: T };
 const professor = { id: 'u6', authUid: 'uid-6', role: 'professor', professorId: 'p1', tenantId: T };
@@ -66,7 +66,7 @@ describe('routeDecision: professor', () => {
   it('a raiz e o endereço curto da academia levam à Meta diária sem aviso, porque o login e o Sair caem neles', () => {
     expect(decide('/', professor)).toEqual(meta());
     expect(decide(`/${T}`, professor)).toEqual(meta());
-    expect(decide('/Stronix-Crm-App', professor)).toEqual(meta());
+    expect(decide('/Academia-Alpha', professor)).toEqual(meta());
     expect(decide('/outra', professor)).toEqual(meta());
     expect(decide('/recuperar-senha', professor)).toEqual(meta());
   });
@@ -89,7 +89,7 @@ describe('routeDecision: professor', () => {
     expect(decide('/pipeline', professor)).toEqual(meta('nao-liberada'));
     expect(decide('/configuracoes', professor)).toEqual(meta('nao-liberada'));
     expect(decide('/outra/visao-geral/crm', professor)).toEqual(meta('nao-liberada'));
-    expect(decide('/STRONIX-CRM-APP/leads/aulas', professor)).toEqual(meta('nao-liberada'));
+    expect(decide('/ACADEMIA-ALPHA/leads/aulas', professor)).toEqual(meta('nao-liberada'));
   });
 
   it('o super-admin some em silêncio, como para quem não tem o claim', () => {
@@ -149,7 +149,7 @@ describe('routeDecision: professor', () => {
   it('o destino de todo redirect do professor é aceito de primeira, e é uma tela dele', () => {
     const caminhos = [
       '/', '/outra', `/${T}`, `/${T}/xyz`, `/${T}/pipeline`, `/${T}/configuracoes`, `/${T}/super-admin/planos`,
-      `/${T}/visao-geral/crm`, `/${T}/ficha/a%2Fb`, '/outra/ficha/Ab12', '/pipeline', '/STRONIX-CRM-APP/clientes',
+      `/${T}/visao-geral/crm`, `/${T}/ficha/a%2Fb`, '/outra/ficha/Ab12', '/pipeline', '/ACADEMIA-ALPHA/clientes',
       '/academia-teste/pipeline', '/api', '/%E0%A4%A', `//${T}//pipeline`, `/${T}/ficha/AbC/xyz`,
       `/${T}/rotinas`, `/${T}/rotinas/modelos/M1`, '/outra/rotinas/modelos/M1', '/rotinas/modelos/M1',
     ];

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isPassActive, getTrialPassNote } from '../freePass.js';
+import { isPassActive, getTrialPassNote, passeVisitanteOf } from '../freePass.js';
 
 // now fixo: 15/07/2026 12:00 (meio do dia — a conta trunca pra meia-noite via
 // startOfDay, então a hora aqui não deveria afetar o resultado).
@@ -104,5 +104,24 @@ describe('passe pelo freepass', () => {
     const outra = { ...FP, freepassKind: 'aulas', freepassTotal: 2, freepassAulas: 1, appointmentModality: 'Funcional' };
     expect(getTrialPassNote(outra, NOW)).toBeNull();
     expect(isPassActive(outra, NOW)).toBe(false);
+  });
+});
+
+// Visitante no Stronilead (Johnny, 11/12/2026): lead > visitante > cliente.
+describe('passeVisitanteOf', () => {
+  it('no passe: quantos dias faltam, e "termina hoje" no último dia', () => {
+    expect(passeVisitanteOf({ appointmentScheduledFor: new Date(2026, 6, 13), trialClassesPlanned: 7 }, NOW)).toEqual({ texto: 'faltam 4 dias', daysLeft: 4 });
+    expect(passeVisitanteOf({ appointmentScheduledFor: new Date(2026, 6, 14), trialClassesPlanned: 2 }, NOW)).toEqual({ texto: 'termina hoje', daysLeft: 0 });
+    expect(passeVisitanteOf({ appointmentScheduledFor: new Date(2026, 6, 14), trialClassesPlanned: 3 }, NOW).texto).toBe('falta 1 dia');
+  });
+
+  it('aula ainda por vir: o passe começa no dia dela', () => {
+    expect(passeVisitanteOf({ appointmentScheduledFor: new Date(2026, 6, 18, 9), trialClassesPlanned: 7 }, NOW).texto).toBe('começa em 18/07');
+  });
+
+  it('sem passe, passe vencido ou sem aula marcada: não é Visitante', () => {
+    expect(passeVisitanteOf({ appointmentScheduledFor: new Date(2026, 6, 1), trialClassesPlanned: 3 }, NOW)).toBeNull();
+    expect(passeVisitanteOf({ appointmentScheduledFor: new Date(2026, 6, 13) }, NOW)).toBeNull();
+    expect(passeVisitanteOf({ trialClassesPlanned: 7 }, NOW)).toBeNull();
   });
 });

@@ -40,6 +40,11 @@ describe('dados que o Stronizap pede', () => {
     expect(campos[1].value).toBe('corpo-e-movimento');
   });
 
+  it('na STRONIX Gestão, o endereço do CRM é o gestaostronix.com.br', () => {
+    expect(zapConnectionFields('stronix-crm-app', ['faltosos'])[0].value).toBe('https://gestaostronix.com.br');
+    expect(zapConnectionFields('corpo-e-movimento', [])[0].value).toBe('https://stronilead.com.br');
+  });
+
   it('sem academia identificada, o identificador fica vazio', () => {
     expect(zapConnectionFields(undefined)[1].value).toBe('');
   });

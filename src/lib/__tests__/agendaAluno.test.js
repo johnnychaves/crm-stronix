@@ -11,7 +11,7 @@ const fusoDaMaquina = vi.hoisted(() => {
 });
 
 import {
-  contratoDoDia, usoNaSemana, situacaoParaMarcar, avisoDePrazo, situacaoNoDia, foraDaAgenda,
+  contratoDoDia, usoNaSemana, situacaoParaMarcar, aulaNoMesmoHorario, avisoDePrazo, situacaoNoDia, foraDaAgenda,
   fixosDoAluno, vagasDeFixo, situacaoParaFixo, proximasAulasDoAluno, contratosDaAgenda, proximoDiaDoHorario,
 } from '../agenda/aluno.js';
 import { aulasDaSemana, instanteDaAula } from '../agenda/semana.js';
@@ -584,5 +584,42 @@ describe('revisão das Tarefas 1 a 5 do PR 3', () => {
     const segunda = aulas.find((a) => a.dia === '2026-12-07');
     const s = situacaoParaMarcar({ aula: segunda, aluno: { leadId: 'a1' }, contratos, planos, aulas, modalities: MODS });
     expect(s).toMatchObject({ pode: true, uso: 0, limite: 1 });
+  });
+});
+
+// Bug de regra achado na caça de cenários de 12/12/2026: o aluno com Pilates e
+// Funcional marcava as duas aulas no mesmo horário. Johnny: "não tem como ele
+// estar em dois horários".
+describe('aula no mesmo horário', () => {
+  const pilates = (extra = {}) => aula({
+    chave: 'g2_2026-12-10_1800', gradeId: 'g2', modalidadeId: 'pil', duracaoMin: 60,
+    reservas: [reserva('a1', 'checkin', 'marcada')], ...extra,
+  });
+  const base = (aulas, extra = {}) => ({ aula: aula({ duracaoMin: 60 }), aluno: { leadId: 'a1' }, contratos: [contrato(), flow()], planos, aulas, modalities: MODS, ...extra });
+
+  it('marcado no Pilates das 18:00, não marca o Funcional das 18:00', () => {
+    const s = situacaoParaMarcar(base([pilates()]));
+    expect(s).toMatchObject({ pode: false, motivo: 'mesmo-horario', texto: 'Já está na aula de Pilates das 18:00, no mesmo horário' });
+  });
+
+  it('a aula que cruza pela duração também barra; a que encosta não', () => {
+    expect(situacaoParaMarcar(base([pilates({ inicio: '17:30' })])).motivo).toBe('mesmo-horario');
+    expect(situacaoParaMarcar(base([pilates({ inicio: '18:45', duracaoMin: 30 })])).motivo).toBe('mesmo-horario');
+    expect(situacaoParaMarcar(base([pilates({ inicio: '17:00' })])).pode).toBe(true);
+    expect(situacaoParaMarcar(base([pilates({ inicio: '19:00' })])).pode).toBe(true);
+  });
+
+  it('outro dia, reserva cancelada, de quem não ocupa vaga, aula cancelada ou de outro aluno não barram', () => {
+    expect(situacaoParaMarcar(base([pilates({ dia: '2026-12-09' })])).pode).toBe(true);
+    expect(situacaoParaMarcar(base([pilates({ reservas: [reserva('a1', 'checkin', 'cancelada', { canceladaNoPrazo: true })] })])).pode).toBe(true);
+    expect(situacaoParaMarcar(base([pilates({ reservas: [reserva('a1', 'fixo', 'marcada', { fora: true })] })])).pode).toBe(true);
+    expect(situacaoParaMarcar(base([pilates({ status: 'cancelada' })])).pode).toBe(true);
+    expect(situacaoParaMarcar(base([pilates({ reservas: [reserva('b2', 'checkin', 'marcada')] })])).pode).toBe(true);
+  });
+
+  it('vale também na mesma modalidade, e sem duração a aula dura 60 minutos', () => {
+    const outra = aula({ chave: 'g3_2026-12-10_1830', gradeId: 'g3', inicio: '18:30', reservas: [reserva('a1', 'checkin', 'marcada')] });
+    expect(aulaNoMesmoHorario({ aula: aula(), aulas: [outra], leadId: 'a1' })?.chave).toBe('g3_2026-12-10_1830');
+    expect(aulaNoMesmoHorario({ aula: aula(), aulas: [{ ...outra, inicio: '19:00' }], leadId: 'a1' })).toBeNull();
   });
 });

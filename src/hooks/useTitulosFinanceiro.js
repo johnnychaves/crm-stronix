@@ -5,9 +5,11 @@
 // vencimento), que já existe; o dia usa o índice automático de campo único.
 // `active` é o portão de ociosidade do App: com ele fechado, nada é lido.
 import { useEffect, useState } from 'react';
-import { collection, count, getAggregateFromServer, onSnapshot, query, sum, where } from 'firebase/firestore';
+import { collection, count, getAggregateFromServer, getDocs, onSnapshot, query, sum, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
 import { instantesDaJanela } from '../lib/financeiro/vendas.js';
+import { useSemTitulosDeTeste } from './useSemTitulosDeTeste.js';
+import { descontarAbertosDeTeste } from '../lib/clienteTeste.js';
 
 const col = (db) => collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH);
 
@@ -27,7 +29,9 @@ function useAoVivo(db, wheres, active) {
       (e) => { console.error('financeiro: leitura dos títulos', e); setEstado({ chave, titulos: null, erro: true }); },
     );
   }, [db, chave, active]);
-  return estado.chave === chave ? { titulos: estado.titulos, erro: estado.erro } : { titulos: null, erro: false };
+  // As parcelas do cliente de teste ficam fora da tela (clienteTeste.js).
+  const titulos = useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
+  return estado.chave === chave ? { titulos, erro: estado.erro } : { titulos: null, erro: false };
 }
 
 // `dono`: o uid de quem tem "Só os dele" no Financeiro (donoFiltro, em
@@ -51,17 +55,30 @@ export const useTitulosPagosNoDia = ({ db, dia, dono = null, active = true }) =>
 // e a cada volta do portão. Devolve
 // null enquanto a primeira resposta não chega, { erro: true } na falha e
 // { centavos, qtd } no resto.
-export function useTotaisAReceber({ db, dono = null, active = true, versao = 0, assinatura = '' }) {
+// `leadsDeTeste` (ids, em texto separado por vírgula) são os clientes de teste
+// (clienteTeste.js): as parcelas deles são lidas à parte, pelo leadId (o mesmo
+// caminho da aba Financeiro da ficha), e o que está em aberto sai da soma.
+export function useTotaisAReceber({ db, dono = null, active = true, versao = 0, assinatura = '', leadsDeTeste = '' }) {
   const [estado, setEstado] = useState(null);
   useEffect(() => {
     if (!db || !active) return undefined;
     let vivo = true;
-    const filtros = [...(dono ? [where('donoAuthUid', '==', dono)] : []), where('status', '==', 'aberto')];
-    getAggregateFromServer(query(col(db), ...filtros), { centavos: sum('valorCentavos'), qtd: count() })
-      .then((snap) => { if (vivo) setEstado(snap.data()); })
+    const doDono = dono ? [where('donoAuthUid', '==', dono)] : [];
+    const ids = leadsDeTeste ? leadsDeTeste.split(',') : [];
+    const lotes = [];
+    for (let i = 0; i < ids.length; i += 30) lotes.push(ids.slice(i, i + 30));
+    Promise.all([
+      getAggregateFromServer(query(col(db), ...doDono, where('status', '==', 'aberto')), { centavos: sum('valorCentavos'), qtd: count() }),
+      ...lotes.map((lote) => getDocs(query(col(db), where('leadId', 'in', lote), ...doDono))),
+    ])
+      .then(([soma, ...snaps]) => {
+        if (!vivo) return;
+        const deTeste = snaps.flatMap((snap) => snap.docs.map((d) => d.data()));
+        setEstado(descontarAbertosDeTeste(soma.data(), deTeste));
+      })
       .catch((e) => { console.error('financeiro: soma do que está em aberto', e); if (vivo) setEstado({ erro: true }); });
     return () => { vivo = false; };
-  }, [db, dono, active, versao, assinatura]);
+  }, [db, dono, active, versao, assinatura, leadsDeTeste]);
   return estado;
 }
 
@@ -84,5 +101,6 @@ export function useTitulosCriadosEntre({ db, de, ate, dono = null, active = true
       (e) => { console.error('financeiro: parcelas criadas no período', e); setEstado({ chave, titulos: null, erro: true }); },
     );
   }, [db, chave, active]);
-  return estado.chave === chave ? { titulos: estado.titulos, erro: estado.erro } : { titulos: null, erro: false };
+  const titulos = useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
+  return estado.chave === chave ? { titulos, erro: estado.erro } : { titulos: null, erro: false };
 }

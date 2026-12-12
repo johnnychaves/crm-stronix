@@ -6,7 +6,7 @@ import { screenState } from '../appShell.js';
 import { scrubLeadPath } from '../sentryScrub.js';
 import { sidebarNav } from '../sidebarNav.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const MOD = ['faltosos'];
 const gestor = { id: 'u1', role: 'admin', tenantId: T, tenantModules: MOD };
 const ana = { id: 'ana', authUid: 'uid-ana', role: 'consultant', tenantId: T, tenantModules: MOD };

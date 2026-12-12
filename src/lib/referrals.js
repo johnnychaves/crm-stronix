@@ -7,6 +7,7 @@ import { isClientLead } from './leads.js';
 import { isImportedContract } from './contracts.js';
 import { normalize } from './globalSearch.js';
 import { getSafeDateOrNull } from './dates.js';
+import { enderecoDaAcademia } from './tenantSlug.js';
 
 // Discriminador do funil de sistema. NUNCA casar por nome: o usuário pode ter
 // um funil "Indicações" próprio — os dois convivem e só este flag diferencia.
@@ -232,7 +233,7 @@ export const referralConvertedText = (leadName) => `🎉 ${leadName} que você i
 // (id do doc em /tenants) e o ref é o id do doc do cliente. O segmento /i/ é
 // reservado no roteamento do App (1 letra nunca colide com slug real, 3+).
 export const buildReferralShareLink = (origin, slug, leadId) =>
-  `${String(origin || '').replace(/\/+$/, '')}/i/${slug}?ref=${encodeURIComponent(String(leadId || ''))}`;
+  `${String(origin || '').replace(/\/+$/, '')}/i/${enderecoDaAcademia(slug)}?ref=${encodeURIComponent(String(leadId || ''))}`;
 
 // Mensagem pronta pro consultor mandar o link PRO PRÓPRIO CLIENTE repassar.
 export const buildReferralWhatsAppText = ({ firstName, link }) =>

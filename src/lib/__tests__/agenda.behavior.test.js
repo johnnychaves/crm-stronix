@@ -15,6 +15,9 @@ const grava = vi.hoisted(() => ({
   marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn(),
   entrarNaFila: vi.fn(), sairDaFila: vi.fn(), cancelarAulasDaAcademia: vi.fn(),
 }));
+// O passeio da Agenda (agendaTutorial.behavior.test.js) abriria sozinho 600 ms
+// depois de o quadro carregar, por cima do que estes testes clicam.
+vi.mock('../agendaTutorial.js', async (original) => ({ ...(await original()), agendaTutorialVisto: () => true }));
 vi.mock('../agenda/agendaWrites.js', () => grava);
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
@@ -392,7 +395,8 @@ describe('Gaveta da aula', () => {
   async function abrirMarcar(opcoes = {}) {
     await montar({ contratos: CONTRATOS, ...opcoes });
     await clicar(bloco('18:00'));
-    await clicar(botao('Marcar aluno'));
+    // A busca já fica aberta na gaveta, sem botão embaixo (Johnny, 10/12/2026).
+    expect(botao('Marcar aluno')).toBeUndefined();
     await digitar(gaveta().querySelector('input#agenda-busca-aluno'), 'Ca');
     await esperar(300);
   }
@@ -421,6 +425,20 @@ describe('Gaveta da aula', () => {
     expect(arg.contractId).toBe('c-l9');
     expect(arg.aula.chave).toBe('g1_2026-12-08_1800');
     expect(status()).toBe('Aula marcada para Carla.');
+  });
+
+  it('a barra de pesquisa fica na gaveta: digitar troca os marcados pelos resultados, e apagar volta sem tirar o foco', async () => {
+    // Johnny (10/12/2026): "retire o botão debaixo e deixe uma barra de pesquisa para procurar".
+    await abrirMarcar();
+    const campo = gaveta().querySelector('input#agenda-busca-aluno');
+    expect(gaveta().querySelector('section[aria-label="Marcados"]')).toBeNull();
+    expect(resultado('Carla Bento')).toBeDefined();
+    campo.focus();
+    await digitar(campo, '');
+    expect(gaveta().querySelector('section[aria-label="Marcados"]')).not.toBeNull();
+    expect(gaveta().querySelector('ul[aria-label="Resultados"]')).toBeNull();
+    expect(gaveta().querySelector('input#agenda-busca-aluno')).toBe(campo);
+    expect(document.activeElement).toBe(campo);
   });
 
   it('o aluno com 3 de 3 pode ser escolhido para conferir os créditos, e o contrato sem a modalidade aparece sem botão', async () => {
@@ -554,7 +572,7 @@ describe('Gaveta da aula', () => {
     await clicar(bloco('18:00'));
     expect(gaveta().textContent).toContain('Esta aula foi fechada.');
     expect(gaveta().textContent).toContain('Bia Lima');
-    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
     expect(botao('Cancelar')).toBeUndefined();
   });
 
@@ -578,7 +596,7 @@ describe('Gaveta da aula', () => {
     const consultor = { id: 'u-c', tenantId: 'acad', role: 'consultant', tenantModules: ['faltosos'], acesso: { permissoes: ['tela.agenda'] } };
     await montar({ appUser: consultor, contratos: CONTRATOS });
     await clicar(bloco('18:00'));
-    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
     expect(botao('Cancelar')).toBeUndefined();
   });
 
@@ -589,7 +607,7 @@ describe('Gaveta da aula', () => {
     await clicar(bloco('06:00'));
     expect(gaveta().textContent).toContain('As aulas que passaram ganham a presença numa próxima versão.');
     expect(gaveta().textContent).toContain('Carla Bento');
-    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
     expect(botao('Cancelar')).toBeUndefined();
   });
 });
@@ -632,7 +650,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
   async function escolher(hora, acao, nome, opcoes = {}) {
     await montar(opcoes);
     await clicar(bloco(hora));
-    await clicar(botao(acao));
+    expect(gaveta().querySelector('label[for="agenda-busca-aluno"]').textContent).toBe(acao);
     await digitar(gaveta().querySelector('input#agenda-busca-aluno'), 'Ca');
     await esperar(300);
     await clicar(resultado(nome).querySelector('button'));
@@ -865,7 +883,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     expect(marcados).toContain('Cada um ganha 1 crédito da academia, que só fica se as outras aulas da semana não completarem as aulas do contrato.');
     expect(texto).toContain('Bia Lima');
     expect(status()).toBe('Esta aula não aceita marcação.');
-    expect(botao('Marcar aluno')).toBeUndefined();
+    expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
     expect(botao('Cancelar esta aula')).toBeUndefined();
   });
 });

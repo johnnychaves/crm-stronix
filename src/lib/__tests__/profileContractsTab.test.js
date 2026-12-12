@@ -22,6 +22,9 @@ const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
 
 const D = (y, m, d) => new Date(y, m - 1, d);
 const ADMIN = { id: 'u1', name: 'Bruno', role: 'admin', tenantId: 'acad', authUid: 'auth-1' };
+// O trancamento é só do Stronix 2.0 (Johnny, 11/12/2026): os botões de trancar
+// são conferidos com o módulo ligado, e o Stronilead à parte.
+const GESTAO = { ...ADMIN, tenantModules: ['faltosos'] };
 // Sem authUid não pode editar (canEditLead): a aba não mostra botão.
 const SEM_VINCULO = { id: 'u2', name: 'Visita', role: 'consultor', tenantId: 'acad' };
 const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', 'ficha', { leadId }), from: null };
@@ -60,7 +63,7 @@ const flowSemEmenda = { ...flow, seamless: false };
 // A ficha com o contrato `atual` no resumo do lead, aberta na aba Contratos.
 // Devolve o painel em três pedaços: a linha do tempo mais o card (`hero`), a
 // faixa do próximo (`strip`, vazia quando não há) e o Histórico.
-const aba = (atual, contratos, appUser = ADMIN) => {
+const aba = (atual, contratos, appUser = GESTAO) => {
   const lead = {
     id: 'l1', name: 'Ana Lima', whatsapp: '11999990000', status: 'Venda', lifecycleStage: 'cliente', isConverted: true,
     clienteSince: D(2025, 10, 11), createdAt: D(2025, 9, 1), consultantName: 'Ana',
@@ -114,6 +117,23 @@ describe('aba Contratos: os botões em cada situação', () => {
     expect(hero).not.toContain('Renovar contrato');
     expect(hero).toContain('Trancado há');
     expect(strip).toBe('');
+  });
+
+  // Johnny (11/12/2026): o Stronilead não tranca. O trancado de antes fica só
+  // com Reativar e Cancelar, e o Histórico perde a coluna Trancado.
+  it('no Stronilead (sem o módulo): sem Trancar, e o trancado de antes só com Reativar e Cancelar', () => {
+    const emUso = aba(start, [start], ADMIN);
+    expect(emUso.hero).toContain('>Renovar contrato<');
+    expect(emUso.hero).not.toContain('>Trancar<');
+    expect(emUso.hero).toContain('>Corrigir<');
+    expect(emUso.historico).not.toContain('>Trancado<');
+    const regra = { ...trancado, trancamentoRegra: { permite: true, maxDias: 5, maxVezes: 2 } };
+    const { hero } = aba(regra, [regra], ADMIN);
+    expect(hero).toContain('>Reativar contrato<');
+    expect(hero).toContain('>Cancelar<');
+    expect(hero).not.toContain('>Corrigir<');
+    expect(hero).not.toContain('Mudar a volta');
+    expect(hero).not.toContain('limite de trancamento');
   });
 
   // A regra copiada na venda (spec 2026-11-28-contratos-e-configuracoes, seção 5).
@@ -321,5 +341,44 @@ describe('aba Contratos: o adicional de modalidade', () => {
     const torto = { ...start, adicionais: [{ nome: 'Sem total' }, null] };
     const { hero } = aba(torto, [torto]);
     expect(hero).not.toContain('Adicional');
+  });
+});
+
+// Visitante no Stronilead (Johnny, 11/12/2026): o lead no passe livre da aula
+// marcada vira Visitante, com o selo e o anel azul claro (teal). Com o Stronix
+// 2.0 o estado não muda (lá a etiqueta sai do freepass).
+describe('cabeçalho: Visitante no passe livre', () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 8, 30, 10, 0)); });
+  afterAll(() => { vi.useRealTimers(); });
+
+  const cabecalho = (lead, appUser) => {
+    const html = renderToString(
+      createElement(MemoryRouter, { initialEntries: ['/acad/ficha/l2'] },
+        createElement(LeadProfileContext.Provider, { value: profile },
+          createElement(GeneralConfigContext.Provider, { value: { ...CONFIG, contratos: [] } },
+            createElement(LeadProfileView, {
+              lead, tab: 'timeline', onTab: () => {}, onBack: () => {}, appUser,
+              statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
+            })))));
+    return html.slice(0, html.indexOf('role="tabpanel"'));
+  };
+  const lead = {
+    id: 'l2', name: 'Bia Souza', whatsapp: '11988887777', status: 'Agendado', createdAt: D(2026, 9, 20), consultantName: 'Ana',
+    appointmentType: 'Aula experimental', appointmentScheduledFor: D(2026, 9, 29, 9), trialClassesPlanned: 7,
+  };
+
+  it('no passe: "Visitante · faltam N dias" em teal', () => {
+    const html = cabecalho(lead, ADMIN);
+    expect(html).toContain('Visitante · faltam 5 dias');
+    expect(html).toContain('text-teal-700');
+  });
+
+  it('passe vencido: volta a Lead', () => {
+    const html = cabecalho({ ...lead, appointmentScheduledFor: D(2026, 9, 1, 9), trialClassesPlanned: 3 }, ADMIN);
+    expect(html).not.toContain('Visitante');
+  });
+
+  it('com o Stronix 2.0 o passe antigo não troca o estado', () => {
+    expect(cabecalho(lead, GESTAO)).not.toContain('Visitante · faltam');
   });
 });

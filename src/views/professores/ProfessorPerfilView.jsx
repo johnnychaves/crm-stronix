@@ -28,6 +28,7 @@ import { NpsTab } from './NpsTab.jsx';
 import { PerfilCabecalho } from './PerfilCabecalho.jsx';
 import { PlacarDaCarreira } from './PlacarDaCarreira.jsx';
 import { TAB_CONTAGEM, TAB_TRIGGER } from './ProfessoresComum.jsx';
+import { origemDosLinks } from '../../lib/produto.js';
 
 // O perfil do professor (mockups B de 24/11/2026 e "Trilha e nível" de
 // 26/11/2026): cabeçalho, placar do período da trilha e as abas Carteira, Aulas
@@ -127,7 +128,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   };
 
   // O link do NPS: o professor copia e baixa o QR; só o gestor gera.
-  const link = npsLinkDe(window.location.origin, tenantId, prof?.npsCode);
+  const link = npsLinkDe(origemDosLinks(appUser?.tenantModules, window.location.origin), tenantId, prof?.npsCode);
   const copiarLink = async () => {
     try {
       await navigator.clipboard.writeText(link);

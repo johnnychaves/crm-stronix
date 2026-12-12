@@ -189,7 +189,7 @@ function recusaDaAcao(a, pedido) {
   if (pedido === 'marcar' && a?.tipo === 'fila') return refusal(409, 'lotada', a.texto);
   if (pedido === 'fila' && a?.tipo === 'marcar') return refusal(409, 'tem_vaga', FRASES_DO_ALUNO.TEM_VAGA);
   // Marcado na aula que começou e aula cancelada vêm com o motivo delas.
-  const daAula = a?.tipo === null && ['comecou', 'cancelada'].includes(a.motivo);
+  const daAula = a?.tipo === null && ['comecou', 'cancelada', 'trancado', 'sem-contrato', 'fila-fechada'].includes(a.motivo);
   if (pedido === 'cancelar' && !daAula) return refusal(409, 'nao_marcado', FRASES_DO_ALUNO.NAO_MARCADO);
   if (pedido === 'sair-da-fila' && !daAula) return refusal(409, 'nao_na_fila', FRASES_DO_ALUNO.NAO_NA_FILA);
   if (a?.tipo) return refusal(409, 'nao_pode', AGENDA_MENSAGENS.naoPode);

@@ -273,5 +273,5 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'cfg.equipe': 'Equipe e plano de carreira',
   'cfg.diaadia': 'Metas & ritmo',
   'cfg.conexoes': 'Stronizap e catraca',
-  'cfg.manutencao': 'Migrar leads e indicações sem dono',
+  'cfg.manutencao': 'Indicações sem dono e importação',
 });

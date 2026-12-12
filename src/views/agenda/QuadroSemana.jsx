@@ -4,10 +4,11 @@
 // bloco na hora dela, na cor da modalidade. Só desenha: quem decide o que
 // mostrar, o que fica aceso e o que o clique faz é a tela.
 import { cn } from '../../lib/utils.js';
-import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
+import { DIAS_DA_SEMANA, NOMES_DOS_TIPOS, TIPOS_DE_GRADE, tipoDaGrade } from '../../lib/agenda/grades.js';
 import { duracaoDoHorario, estiloDaModalidade, faixaDoQuadro, inicioEmMinutos } from '../../lib/agenda/quadro.js';
+import { ALTURA_DA_HORA, horaDoMinuto, minutoDoPonto } from '../../lib/agenda/encaixe.js';
 
-const H = 32; // altura de uma hora, em px
+const H = ALTURA_DA_HORA; // altura de uma hora, em px (32)
 const SEM_MODALIDADE = '';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 // As cores dos blocos da Agenda (com infoDaAula): o ocupacaoContraste.test.js
@@ -36,11 +37,27 @@ const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 // `legenda={false}` tira a legenda da Agenda (a Frequência da ficha usa o quadro
 // para o horário fixo e desenha a dela). `info.selecionada` marca a aula como
 // escolhida (contorno e aria-pressed), para a escolha de várias de uma vez.
-export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true }) {
+// O encaixe da Agenda (vista "Experimentais e visitas"): `soltar` ({ duracaoMin,
+// onSobre(diaSemana, minuto), onSoltar(diaSemana, minuto), onSair() }) deixa
+// soltar o lead arrastado numa coluna de dia, no minuto arredondado
+// (minutoDoPonto); `fantasma` ({ diaSemana, minuto, duracaoMin, texto, aviso })
+// desenha onde ele vai cair, e `info.realce` ('ok' ou 'aviso') contorna os
+// horários que ele cruza. `tutorial` (texto, ou função que recebe o `info` do
+// bloco) vai no data-tutorial do bloco: o passeio da Agenda acende o primeiro.
+export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true, soltar = null, fantasma = null, tutorial = null }) {
   const editada = editId ? grades.find((g) => g.id === editId) : null;
   const ids = new Set(modalities.map((m) => m.id));
-  const faixaDe = (g) => (ids.has(g.modalidadeId) ? g.modalidadeId : SEM_MODALIDADE);
-  const lanes = [...modalities.map((m) => m.id), SEM_MODALIDADE].filter((id) => grades.some((g) => faixaDe(g) === id));
+  // A grade de aula experimental tem a faixa dela ao lado da faixa das aulas da
+  // modalidade, e a de visita uma faixa só: os horários delas não se sobrepõem às turmas.
+  const modDaFaixa = (g) => (ids.has(g.modalidadeId) ? g.modalidadeId : SEM_MODALIDADE);
+  const faixaDe = (g) => {
+    const tipo = tipoDaGrade(g);
+    if (tipo === TIPOS_DE_GRADE.VISITA) return 'visita';
+    return tipo === TIPOS_DE_GRADE.EXPERIMENTAL ? `exp:${modDaFaixa(g)}` : modDaFaixa(g);
+  };
+  const corDaFaixa = (lane) => (lane === 'visita' ? SEM_MODALIDADE : lane.replace(/^exp:/, ''));
+  const lanes = [...modalities.flatMap((m) => [m.id, `exp:${m.id}`]), SEM_MODALIDADE, `exp:${SEM_MODALIDADE}`, 'visita']
+    .filter((id) => grades.some((g) => faixaDe(g) === id));
   const todos = [...grades.flatMap((g) => g.horarios || []), ...previa];
   const { de, ate } = faixaDoQuadro(todos);
   const temAula = (dia) => todos.some((x) => Number(x.diaSemana) === dia);
@@ -55,6 +72,9 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
   const linhaAgora = agora && agora.minutos >= de * 60 && agora.minutos <= ate * 60 ? ((agora.minutos - de * 60) / 60) * H : null;
   const ddmm = (dia) => (dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : '');
   const grade = { gridTemplateColumns: `52px ${colunas}` };
+  const minutoNaColuna = (e) => minutoDoPonto({
+    y: e.clientY - e.currentTarget.getBoundingClientRect().top, de, ate, duracaoMin: soltar?.duracaoMin,
+  });
   // O dia em que toda aula foi cancelada pela academia ganha a coluna listrada.
   const diaCancelado = (dia) => {
     if (!infoDaAula) return false;
@@ -100,7 +120,26 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
               ))}
             </div>
             {DIAS_DA_SEMANA.map((d) => (
-              <div key={d.id} className={cn('relative flex gap-[3px] border-l border-border px-[3px]', agora?.diaSemana === d.id && 'bg-brand-500/[0.04]', diaCancelado(d.id) && DIA_CANCELADO)}>
+              <div
+                key={d.id}
+                className={cn('relative flex gap-[3px] border-l border-border px-[3px]', agora?.diaSemana === d.id && 'bg-brand-500/[0.04]', diaCancelado(d.id) && DIA_CANCELADO)}
+                {...(soltar && {
+                  onDragOver: (e) => { e.preventDefault(); soltar.onSobre?.(d.id, minutoNaColuna(e)); },
+                  onDrop: (e) => { e.preventDefault(); soltar.onSoltar?.(d.id, minutoNaColuna(e)); },
+                  onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) soltar.onSair?.(); },
+                })}
+              >
+                {fantasma && fantasma.diaSemana === d.id && (
+                  <span
+                    aria-hidden="true"
+                    className={cn('pointer-events-none absolute inset-x-[-4px] z-20 flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-card px-1.5 font-display text-[11.5px] font-semibold shadow-lg ring-2',
+                      fantasma.aviso ? 'text-amber-800 ring-amber-500 dark:text-amber-200' : 'text-violet-700 ring-violet-500 dark:text-violet-300')}
+                    style={{ top: ((fantasma.minuto - de * 60) / 60) * H + 1, height: Math.max(14, ((fantasma.duracaoMin || 60) / 60) * H - 3) }}
+                  >
+                    <span className="num">{horaDoMinuto(fantasma.minuto)}</span>
+                    {fantasma.texto && <span className="truncate font-medium">{fantasma.texto}</span>}
+                  </span>
+                )}
                 {/* A linha fica atrás dos blocos (cada bloco tem um fundo opaco por baixo) e só a bolinha fica por cima. */}
                 {linhaAgora !== null && agora.diaSemana === d.id && (
                   <>
@@ -109,13 +148,14 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                   </>
                 )}
                 {lanes.map((lane) => (
-                  <div key={lane || 'sem'} className="relative min-w-0 flex-1" style={estiloDaModalidade(lane, modalities)}>
+                  <div key={lane || 'sem'} className="relative min-w-0 flex-1" style={estiloDaModalidade(corDaFaixa(lane), modalities)}>
                     {grades.filter((g) => faixaDe(g) === lane).flatMap((g) => (g.horarios || [])
                       .filter((x) => Number(x.diaSemana) === d.id)
                       .flatMap((x) => {
                         const inativa = g.ativo === false;
                         const apagada = (editId && g.id !== editId) || (!editId && hoverId && g.id !== hoverId);
                         const vagas = Number(x.vagas) || 0;
+                        const doAgendar = tipoDaGrade(g) !== TIPOS_DE_GRADE.AULA;
                         const info = infoDaAula ? infoDaAula(g, x, d.id) : null;
                         const curto = info?.curto ?? info?.texto;
                         return [
@@ -124,11 +164,12 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                           <button
                             key={`${g.id}-${x.id}`}
                             type="button"
+                            data-tutorial={(typeof tutorial === 'function' ? tutorial(info) : tutorial) || undefined}
                             disabled={Boolean(editId) && g.id !== editId}
                             // Com a gaveta aberta, o caminho do teclado é a lista de horários dela.
                             tabIndex={editId ? -1 : undefined}
                             aria-pressed={editId === g.id ? selId === x.id : info && 'selecionada' in info ? Boolean(info.selecionada) : undefined}
-                            aria-label={info?.rotulo ?? `${g.name || 'Grade nova'}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
+                            aria-label={info?.rotulo ?? `${g.name || 'Grade nova'}${doAgendar ? ` (${NOMES_DOS_TIPOS[tipoDaGrade(g)].toLowerCase()})` : ''}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
                             onClick={() => onAula?.(g, x)}
                             className={cn(
                               'absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] px-1.5 font-display text-[11.5px] font-semibold',
@@ -141,8 +182,12 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                                 : inativa
                                   ? 'bg-[repeating-linear-gradient(135deg,var(--mbg)_0_5px,transparent_5px_10px)] text-muted-foreground'
                                   : vagas >= 8 ? GRADE_MUITAS : GRADE_POUCAS,
+                              // Experimental e visita: tracejadas, para não se confundirem com as turmas.
+                              !info && doAgendar && 'border border-dashed border-[var(--mt)] dark:border-[var(--mtd)]',
                               apagada && 'opacity-20',
                               ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id) || info?.selecionada) && 'ring-2 ring-foreground',
+                              info?.realce === 'ok' && 'ring-2 ring-teal-500 ring-offset-1 ring-offset-card',
+                              info?.realce === 'aviso' && 'ring-2 ring-amber-500 ring-offset-1 ring-offset-card',
                               info?.selecionada && 'animate-in zoom-in-95 duration-150'
                             )}
                             style={pos(x)}

@@ -8,7 +8,7 @@ import { hrefFor, parseAppPath, routeDecision, routeTemplate, screenKey } from '
 import { screenState } from '../appShell.js';
 import { scrubLeadPath } from '../sentryScrub.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const gestor = { id: 'u1', role: 'admin', tenantId: T, tenantModules: ['faltosos'] };
 const decide = (path, user) => routeDecision(parseAppPath(path), user);
 
@@ -60,7 +60,7 @@ describe('endereço do plano de carreira', () => {
   });
 
   it('a correção de academia leva a trilha e a aba no alvo', () => {
-    expect(decide(`/STRONIX-CRM-APP/configuracoes/carreira/professor/regras`, gestor)).toMatchObject({
+    expect(decide(`/ACADEMIA-ALPHA/configuracoes/carreira/professor/regras`, gestor)).toMatchObject({
       kind: 'redirect',
       to: `/${T}/configuracoes/carreira/professor/regras`,
       target: { screen: 'settings', sub: 'carreira', trilhaId: 'professor', trilhaAba: 'regras' },

@@ -20,7 +20,7 @@ const dataDe = (v) => (v?.toDate ? v.toDate() : v);
 
 export function ProfessorMetaScreen({
   now, live, saudacao, nomeVisto, gestorVendo, professorLigado, ultimaImportacao, ultimaContaCatraca = null, marcos,
-  estados, leadsById, aulas, onRegistrar, onJaVoltou, zapOn = false, seletor = null,
+  estados, leadsById, aulas, onRegistrar, onJaVoltou, zapOn = false, seletor = null, idDoProfessor = null,
   carregando = false, erroLeitura = false, erroLeads = false,
 }) {
   const hojeDia = hojeEmBrasilia(now);
@@ -158,7 +158,7 @@ export function ProfessorMetaScreen({
             </TabsContent>
           </FocoBar>
           <aside aria-label="Painel do dia" className="flex flex-col gap-4">
-            <AgendaDoProfessor aulas={aulas} now={now} nomeVisto={nomeVisto} gestorVendo={gestorVendo} />
+            <AgendaDoProfessor aulas={aulas} now={now} nomeVisto={nomeVisto} gestorVendo={gestorVendo} idDoProfessor={idDoProfessor} />
             <SideCard>
               <SideSection
                 title="Faltosos na semana"

@@ -8,7 +8,7 @@ import { recusaDaPolitica } from './_recusaDaPolitica.js';
 // vira academia só se passar por aqui, então a recusa mora aqui, antes de
 // qualquer leitura.
 
-const banco = vi.hoisted(() => ({ tenants: {}, leituras: [] }));
+const banco = vi.hoisted(() => ({ tenants: {}, leituras: [], criados: {} }));
 const contas = vi.hoisted(() => ({ createUser: vi.fn() }));
 
 vi.mock('../_firebaseAdmin.js', () => {
@@ -20,15 +20,23 @@ vi.mock('../_firebaseAdmin.js', () => {
       const dados = caminho[0] === 'tenants' ? banco.tenants[caminho[1]] : undefined;
       return { id: caminho.at(-1), exists: dados != null, data: () => dados };
     },
+    create: async (dados) => { banco.criados[caminho.join('/')] = dados; },
+    set: async () => {},
   });
   return {
     adminDb: ref([]),
     adminAuth: contas,
-    admin: { firestore: { FieldValue: { serverTimestamp: () => 'agora' } } },
+    admin: { firestore: {
+      FieldValue: { serverTimestamp: () => 'agora' },
+      Timestamp: { fromMillis: (ms) => ({ ms }) },
+    } },
     // Só o super-admin chega ao POST.
     verifyRequest: async () => ({ uid: 'super-1', superAdmin: true }),
   };
 });
+
+vi.mock('../_audit.js', () => ({ logAudit: async () => {} }));
+vi.mock('../_tenantPrivate.js', () => ({ writeTenantPrivate: async () => [] }));
 
 vi.mock('../_plans.js', () => ({
   loadPlans: async () => { banco.leituras.push('plans'); return new Map(); },
@@ -121,5 +129,60 @@ describe('POST /api/provision-tenant: senha manual', () => {
     expect(contas.createUser).toHaveBeenCalledTimes(1);
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toBe(PASSWORD_REJECTED_ERROR);
+  });
+});
+
+// Divisão Stronilead e STRONIX Gestão: o Console pergunta o sistema. A Gestão
+// nasce com o módulo e, sem cobrança por enquanto (semCobranca), ativa direto.
+const pedidoDoSistema = (extra) => ({
+  method: 'POST',
+  headers: { authorization: 'Bearer x' },
+  body: {
+    tenantId: 'academia-nova', displayName: 'Academia Nova', adminEmail: 'dono@academia.com',
+    trialDays: 14, monthlyPrice: 150, ...extra,
+  },
+});
+
+describe('POST /api/provision-tenant: sistema da academia', () => {
+  beforeEach(() => {
+    banco.tenants = {};
+    banco.leituras = [];
+    banco.criados = {};
+  });
+
+  it('STRONIX Gestão: nasce com o módulo, ativa, sem teste e sem preço negociado', async () => {
+    const res = resposta();
+    await handler(pedidoDoSistema({ produto: 'gestao' }), res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ status: 'active', modules: ['faltosos'] });
+    const doc = banco.criados['tenants/academia-nova'];
+    expect(doc).toMatchObject({ status: 'active', trialEndsAt: null, modules: ['faltosos'] });
+    expect(doc).not.toHaveProperty('monthlyPrice');
+  });
+
+  it('Stronilead: como sempre, com o teste e o preço, sem módulo', async () => {
+    const res = resposta();
+    await handler(pedidoDoSistema({ produto: 'stronilead' }), res);
+    expect(res.statusCode).toBe(200);
+    const doc = banco.criados['tenants/academia-nova'];
+    expect(doc).toMatchObject({ status: 'trial', monthlyPrice: 150 });
+    expect(doc.trialEndsAt).toEqual({ ms: expect.any(Number) });
+    expect(doc).not.toHaveProperty('modules');
+  });
+
+  it('sem o campo, Stronilead (o Console antigo continua criando como antes)', async () => {
+    const res = resposta();
+    await handler(pedidoDoSistema({}), res);
+    expect(res.statusCode).toBe(200);
+    expect(banco.criados['tenants/academia-nova']).toMatchObject({ status: 'trial' });
+    expect(banco.criados['tenants/academia-nova']).not.toHaveProperty('modules');
+  });
+
+  it('sistema desconhecido é recusado sem criar nada', async () => {
+    const res = resposta();
+    await handler(pedidoDoSistema({ produto: 'stronix-2' }), res);
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('Sistema inválido: use stronilead ou gestao.');
+    expect(banco.criados).toEqual({});
   });
 });

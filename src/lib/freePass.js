@@ -58,3 +58,20 @@ export function getTrialPassNote(lead, now = new Date()) {
     cls: daysLeft <= 2 ? 'text-amber-700 dark:text-amber-400' : NEUTRO
   };
 }
+
+// Visitante no Stronilead (sem o Stronix 2.0; Johnny, 11/12/2026): quem está
+// no passe livre da aula marcada vira Visitante, o estado entre Lead e Cliente
+// ("lead > visitante > cliente"). Devolve o texto do selo ou null quando não há
+// passe que valha hoje ou mais adiante. Antes do dia da aula o passe ainda não
+// começou ("começa em 15/12"); depois do último dia, volta a ser Lead. Quem
+// decide se a pessoa é lead (e não cliente nem perda) é quem chama.
+export function passeVisitanteOf(lead, now = new Date()) {
+  const r = passDaysLeft(lead, now);
+  if (!r || r.daysLeft < 0) return null;
+  const inicio = startOfDay(getLeadAppointmentDate(lead));
+  if (inicio > startOfDay(now)) {
+    return { texto: `começa em ${inicio.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`, daysLeft: r.daysLeft };
+  }
+  const texto = r.daysLeft === 0 ? 'termina hoje' : r.daysLeft === 1 ? 'falta 1 dia' : `faltam ${r.daysLeft} dias`;
+  return { texto, daysLeft: r.daysLeft };
+}

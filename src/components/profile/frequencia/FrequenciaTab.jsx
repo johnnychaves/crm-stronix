@@ -755,7 +755,7 @@ function PlanoDaModalidade({
               {saldo.livres.map((c) => (
                 <li key={`${c.chave}-${c.tipo}`} className="text-[12.5px] text-muted-foreground">
                   {textoDoCredito(c)}
-                  {c.tipo === 'academia' && <small className="block text-[12px]">Não conta nas reposições do período.</small>}
+                  {c.tipo !== 'aluno' && <small className="block text-[12px]">Não conta nas reposições do período.</small>}
                 </li>
               ))}
             </ul>

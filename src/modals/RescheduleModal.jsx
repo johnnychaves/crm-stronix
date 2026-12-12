@@ -14,6 +14,11 @@ import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { metaFreepassChoice, readMetaFreepassData } from '../lib/freepassMetaWrites.js';
 import { freepassChoiceText } from '../lib/visitante.js';
+import { HorarioStep } from '../components/profile/HorarioStep.jsx';
+import { WZ_TONES } from '../components/profile/wizardTones.js';
+import { useRegistrosDosHorarios } from '../hooks/useRegistrosDosHorarios.js';
+import { AULA_STATUS } from '../lib/aulas.js';
+import { TIPOS_DE_HORARIO, horariosPara } from '../lib/agenda/horariosExp.js';
 
 // Remarcar visita ou aula experimental, e o "Agendar próxima tentativa" que a
 // Meta abre depois do Não compareceu (flow 'after_no_show'). Na família de
@@ -25,6 +30,10 @@ import { freepassChoiceText } from '../lib/visitante.js';
 // previstas": quem diz quantas são é o freepass, e o pop-up mostra o que a aula
 // faz com ele (metaFreepassChoice). Os freepass e os registros da pessoa são
 // lidos uma vez ao abrir; a gravação relê antes de gravar.
+// Com horários de aula experimental (da modalidade) ou de visita (da unidade do
+// agendamento), o dia e a hora saem da lista, como no Agendar da ficha
+// (HorarioStep), e a Meta grava a vaga no mesmo lote (handleReschedule).
+// Fora da lista, só pela Agenda diária (decisão do Johnny, 10/12/2026).
 
 const TYPES = [
   { id: 'visita', label: 'Visita' },
@@ -33,7 +42,7 @@ const TYPES = [
 
 export function RescheduleModal({ lead, categorySlug, currentDate, currentType, flow = 'manual', onConfirm, onClose, db = null, appUser = null, freepassOn = false }) {
   const isAfterNoShow = flow === 'after_no_show';
-  const { modalities, trialClassOptions, professores, freepassTypes } = useGeneralConfig();
+  const { modalities, trialClassOptions, professores, freepassTypes, units, horariosExperimental, horariosVisita } = useGeneralConfig();
   const toast = useToast();
   const typeLabelId = useId();
   const modalityId = useId();
@@ -79,7 +88,6 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
       .catch((err) => { console.error('readMetaFreepassData', err); if (live) setFpData({ error: true }); });
     return () => { live = false; };
   }, [freepassOn, db, leadId]);
-  const showQty = !freepassOn;
   const typeText = isAula ? 'Aula experimental' : 'Visita';
   const professorText = professorSel === SOLO_TRAINING
     ? SOLO_TRAINING_LABEL
@@ -88,13 +96,35 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
   const context = isAfterNoShow
     ? (apptAt ? `Não compareceu ${dayRefText(apptAt, now)}` : 'Não compareceu')
     : (apptAt ? `${typeText} marcada para ${dayRefText(apptAt, now)}` : 'Sem horário marcado');
-  const hint = whenIsFuture(when, nowMs) ? '' : 'Escolha um dia e horário futuros.';
   // O mesmo nome que a gravação usa (aparado), para a linha não dizer outra coisa.
   const modalityName = modality.trim();
+  // Os horários da modalidade (ou da unidade do agendamento). Com eles, o dia e
+  // a hora saem da lista, e o horário escolhido vale só para o tipo e a
+  // modalidade em que foi escolhido.
+  const horarioTipo = isAula ? TIPOS_DE_HORARIO.AULA : TIPOS_DE_HORARIO.VISITA;
+  // Valem para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
+  const horarios = horariosPara({
+    horarios: isAula ? horariosExperimental : horariosVisita, tipo: horarioTipo,
+    modalidade: modalityName, unidade: lead?.appointmentUnit || null, modalities, units,
+  });
+  const usaHorarios = horarios.length > 0;
+  // Sem o Stronix 2.0, a quantidade é o passe livre do lead (trialClassesPlanned),
+  // com ou sem horário: sem ela o lead perde o passe e o Visitante (code review
+  // de 11/12/2026).
+  const showQty = !freepassOn;
+  const { registros, erro: erroDosRegistros } = useRegistrosDosHorarios({ db, enabled: usaHorarios });
+  const ignorarIds = (registros || []).filter((r) => r.leadId === leadId && r.status === AULA_STATUS.AGENDADA).map((r) => r.id);
+  const [slot, setSlot] = useState(null);
+  const slotChave = `${horarioTipo}|${isAula ? modalityName : ''}`;
+  const slotValido = slot && slot.chave === slotChave && horarios.some((h) => h.id === slot.horarioId) ? slot : null;
+  const fpAt = usaHorarios ? (slotValido?.at || null) : whenInstant(when);
+  const hint = usaHorarios
+    ? (slotValido ? '' : 'Escolha um horário da lista.')
+    : (whenIsFuture(when, nowMs) ? '' : 'Escolha um dia e horário futuros.');
   const fpChoice = freepassOn && isAula && fpData && !fpData.error
     ? metaFreepassChoice({
         lead, freepasses: fpData.freepasses, records: fpData.records, types: freepassTypes, modalities,
-        modalidadeName: modalityName || null, appUser, at: whenInstant(when), afterNoShow: isAfterNoShow, now,
+        modalidadeName: modalityName || null, appUser, at: fpAt, afterNoShow: isAfterNoShow, now,
       }).choice
     : null;
   const fpLine = !freepassOn || !isAula ? null
@@ -104,7 +134,12 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
 
   const handleConfirm = async () => {
     if (hint || submitting) return;
-    const newDate = whenInstant(when);
+    const newDate = usaHorarios ? slotValido?.at : whenInstant(when);
+    const horario = usaHorarios ? horarios.find((h) => h.id === slotValido?.horarioId) || null : null;
+    if (usaHorarios && !horario) {
+      toast.warning('Escolha um horário da lista.');
+      return;
+    }
     if (!(newDate && newDate.getTime() > Date.now())) {
       toast.warning('Escolha uma data e hora futuras.');
       return;
@@ -115,7 +150,7 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
     const professorName = chosenProfessorId ? professorNameById(professores, chosenProfessorId) : null;
     setSubmitting(true);
     try {
-      await onConfirm(newDate, note, apptType, isAula ? modalityName : null, isAula && showQty ? finalQty : null, chosenProfessorId, professorName, isAula && isSolo);
+      await onConfirm(newDate, note, apptType, isAula ? modalityName : null, isAula && showQty ? finalQty : null, chosenProfessorId, professorName, isAula && isSolo, horario);
     } finally {
       setSubmitting(false);
     }
@@ -226,7 +261,21 @@ export function RescheduleModal({ lead, categorySlug, currentDate, currentType, 
         </p>
       )}
 
-      <WhenPicker value={when} onChange={setWhen} who={firstName(lead?.name) || 'O lead'} nowMs={nowMs} autoFocus />
+      {usaHorarios ? (
+        <div data-slot="horarios">
+          <HorarioStep
+            horarios={horarios} registros={registros} erro={erroDosRegistros} ignorarIds={ignorarIds}
+            tipo={horarioTipo} modalities={modalities} units={units} valor={slotValido}
+            onEscolher={(v) => setSlot({ ...v, chave: slotChave })}
+            tone={isAula ? WZ_TONES.teal : WZ_TONES.brand} agora={now}
+            rodape={isAula
+              ? `Só aparecem os horários de aula experimental de ${modalityName}. Fora da lista, encaixe pela Agenda diária.`
+              : `Só aparecem os horários de visita da unidade ${lead?.appointmentUnit}. Fora da lista, encaixe pela Agenda diária.`}
+          />
+        </div>
+      ) : (
+        <WhenPicker value={when} onChange={setWhen} who={firstName(lead?.name) || 'O lead'} nowMs={nowMs} autoFocus />
+      )}
       <NoteToggle
         placeholder={isAfterNoShow ? 'Ex: combinar pela manhã, ligar antes' : 'Ex: lead pediu para remarcar por motivo de trabalho'}
         value={note}

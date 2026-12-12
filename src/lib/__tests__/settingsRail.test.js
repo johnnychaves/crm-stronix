@@ -16,7 +16,7 @@ import {
 import { SETTINGS_GROUP_ICONS, SETTINGS_ITEM_ICONS, EXTERNAL_ICON } from '../../views/settings/settingsRailIcons.js';
 import { ACTIONS, PERMS_DE_CONFIG } from '../acesso.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const MOD = ['faltosos'];
 const idsDo = (canImport, modulos = MOD) => settingsRailGroups(canImport, modulos).flatMap((g) => g.items.map((i) => i.id));
@@ -82,8 +82,8 @@ describe('trilho das Configurações', () => {
     }
   });
 
-  it('o item de Migrar leads mantém o rótulo que a recusa de carteira do professor cita', () => {
-    expect(todosOsItens.find((i) => i.id === 'transfer').label).toBe('Migrar leads');
+  it('o item de Transferir carteira mantém o rótulo que a recusa de carteira do professor cita', () => {
+    expect(todosOsItens.find((i) => i.id === 'transfer').label).toBe('Transferir carteira');
   });
 
   // O ícone de cada destino é a TERCEIRA tabela ligada pelo mesmo id (a segunda

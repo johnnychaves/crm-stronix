@@ -225,6 +225,17 @@ describe('coach-agenda-marcar', () => {
     expect(d.ocupadas).toBe(2);
   });
 
+  // Bug do review de 12/12/2026: a reserva de quem está trancado no dia não
+  // ocupa vaga e pode ir para outro aluno, mas aparecia como "Sua aula".
+  it('a reserva de quem está trancado não aparece como aula dele', async () => {
+    ctx.banco.semear(A('stronix_contratos', 'c-dani'), contrato('dani', 'move', { status: 'trancado', pausedAt: br('2026-12-01') }));
+    semearAula(K_QUI, QUI, '18:00', [reserva('dani', 'Daniela Reis')]);
+    const visto = (await ver('dani')).corpo.aulas.find((a) => a.chave === K_QUI);
+    expect(visto.eu).toBeNull();
+    expect(visto.acao).toMatchObject({ tipo: null, motivo: 'trancado', texto: expect.stringContaining('trancado') });
+    expect((await cancelar('dani')).corpo).toMatchObject({ error: 'trancado' });
+  });
+
   it('no limite da semana e sem crédito, recusa: o aluno não tem exceção', async () => {
     semearAula(`g1_${QUI}_1800`, QUI, '18:00', []);
     ctx.banco.semear(A('stronix_grades', 'g1'), {
@@ -240,6 +251,27 @@ describe('coach-agenda-marcar', () => {
     const r = await marcar('ana');
     expect(r).toMatchObject({ status: 409, corpo: { error: 'sem-credito' } });
     expect(r.corpo.message).toContain('Já fez 2 de 2 nesta semana');
+  });
+
+  // Regra do Johnny de 12/12/2026 ("não tem como ele estar em dois horários"),
+  // depois da caça de cenários: o aluno marcava duas aulas que se cruzam.
+  it('marcado às 18:00, não marca outra aula que cruza o horário, nem entra na fila dela', async () => {
+    ctx.banco.semear(A('stronix_grades', 'g3'), {
+      name: 'Funcional 2', modalidadeId: 'func', ativo: true, professorId: 'p1', professorName: 'Heloísa',
+      horarios: [{ id: 'hx', diaSemana: 4, inicio: '18:30', duracaoMin: 60, vagas: 1 }],
+    });
+    const K_X = `g3_${QUI}_1830`;
+    expect((await marcar('ana')).status).toBe(200);
+    const visto = (await ver()).corpo.aulas.find((a) => a.chave === K_X);
+    expect(visto.acao).toMatchObject({ pode: false, motivo: 'mesmo-horario', texto: expect.stringContaining('das 18:00, no mesmo horário') });
+    expect((await marcar('ana', K_X))).toMatchObject({ status: 409, corpo: { error: 'mesmo-horario' } });
+    // Lotada, a fila também não é oferecida.
+    expect((await marcar('bia', K_X)).status).toBe(200);
+    expect((await ver()).corpo.aulas.find((a) => a.chave === K_X).acao).toMatchObject({ pode: false, motivo: 'mesmo-horario' });
+    expect((await fila('ana', true, K_X)).status).toBe(409);
+    // Cancelou a das 18:00: a das 18:30 volta a valer (aqui, a fila).
+    expect((await cancelar('ana')).status).toBe(200);
+    expect((await ver()).corpo.aulas.find((a) => a.chave === K_X).acao).toMatchObject({ tipo: 'fila', pode: true });
   });
 
   it('com o crédito do cancelamento no prazo, entra como reposição', async () => {
@@ -344,6 +376,57 @@ describe('fila', () => {
     expect((await fila('ana', false)).corpo).toMatchObject({ ok: true, naFila: false });
     expect(ctx.banco.ler(AULA(K_QUI)).fila).toEqual([]);
     expect((await fila('ana', false)).corpo).toMatchObject({ error: 'nao_na_fila' });
+  });
+
+  // Bug do review de 12/12/2026: com vaga aberta sem ninguém subir (vagas
+  // aumentadas na grade), quem estava na fila só via "Sair da fila" e quem
+  // nem estava nela marcava na frente.
+  it('na fila e com vaga aberta sem promoção, o aluno marca direto', async () => {
+    const fila0 = [{ leadId: 'ana', nome: 'ana souza', entrouEm: 'x', porUid: PELO_APP }];
+    semearAula(K_QUI, QUI, '18:00', [reserva('bia', 'Beatriz Lima'), reserva('caio', 'Caio')], { fila: fila0 });
+    const g = ctx.banco.ler(A('stronix_grades', 'g1'));
+    ctx.banco.semear(A('stronix_grades', 'g1'), { ...g, horarios: g.horarios.map((h) => (h.id === 'h1' ? { ...h, vagas: 3 } : h)) });
+    const visto = (await ver()).corpo.aulas.find((a) => a.chave === K_QUI);
+    expect(visto).toMatchObject({ livres: 1, eu: { situacao: 'fila', posicao: 1 }, acao: { tipo: 'marcar', pode: true } });
+    expect((await marcar('ana')).status).toBe(200);
+    const d = ctx.banco.ler(AULA(K_QUI));
+    expect(d.fila).toEqual([]);
+    expect(d.reservas.find((r) => r.leadId === 'ana')).toMatchObject({ status: 'marcada' });
+  });
+
+  // Bug do review de 12/12/2026: a fila da aula que fechou sem vaga (ou que
+  // começou) continuava "Na fila" com o botão Sair, em Minhas aulas e no Hoje.
+  it('a fila que fechou sem vaga some da tela do aluno', async () => {
+    const fila0 = [{ leadId: 'ana', nome: 'ana souza', entrouEm: 'x', porUid: PELO_APP }];
+    semearAula(K_QUI, QUI, '18:00', [reserva('bia', 'Beatriz Lima'), reserva('caio', 'Caio')], { fila: fila0 });
+    vi.setSystemTime(br(QUI, '17:40'));
+    const visto = (await ver()).corpo.aulas.find((a) => a.chave === K_QUI);
+    expect(visto.eu).toBeNull();
+    expect(visto.acao).toMatchObject({ tipo: null, motivo: 'fila-fechada' });
+    expect((await fila('ana', false)).corpo).toMatchObject({ error: 'fila-fechada' });
+    vi.setSystemTime(br(QUI, '18:10'));
+    const depois = (await ver()).corpo.aulas.find((a) => a.chave === K_QUI);
+    expect(depois.eu).toBeNull();
+    expect(depois.acao).toMatchObject({ motivo: 'comecou' });
+  });
+
+  // Bug da caça de 12/12/2026: quem entrou na fila e depois chegou ao limite
+  // da semana (subiu em outra fila ou marcou outra aula) continuava vendo
+  // "Você é o 1º da fila, entra sozinho", e a vaga que abria ia para outro.
+  it('na fila e já no limite da semana sem crédito, o aluno é avisado que não sobe', async () => {
+    const g = ctx.banco.ler(A('stronix_grades', 'g1'));
+    ctx.banco.semear(A('stronix_grades', 'g1'), { ...g, horarios: [...g.horarios, { id: 'h3', diaSemana: 2, inicio: '18:00', duracaoMin: 60, vagas: 2 }] });
+    semearAula('g1_2026-12-07_0700', SEG, '07:00', [reserva('ana', 'Ana Souza')]);
+    semearAula('g1_2026-12-08_1800', '2026-12-08', '18:00', [reserva('ana', 'Ana Souza')], { horarioId: 'h3' });
+    const fila0 = [{ leadId: 'ana', nome: 'ana souza', entrouEm: 'x', porUid: PELO_APP }];
+    semearAula(K_QUI, QUI, '18:00', [reserva('bia', 'Beatriz Lima'), reserva('caio', 'Caio')], { fila: fila0 });
+    const visto = (await ver()).corpo.aulas.find((a) => a.chave === K_QUI);
+    expect(visto.eu).toMatchObject({ situacao: 'fila', posicao: 1 });
+    expect(visto.acao).toMatchObject({ tipo: 'sair-da-fila', pode: true, naoSobe: true, motivo: 'sem-credito' });
+    expect(visto.acao.texto).toMatch(/não sobe/);
+    // e quem cabe continua com a fila de sempre
+    const r = await cancelar('bia');
+    expect(r.corpo.subiu).toBeNull();
   });
 
   it('entrar sem dizer se entra ou sai é 400', async () => {

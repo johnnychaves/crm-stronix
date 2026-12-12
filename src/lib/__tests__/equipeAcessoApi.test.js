@@ -37,6 +37,14 @@ describe('darAcesso', () => {
     expect(r).toEqual({ ok: true, link: 'https://app/?invite=t0&t=acad' });
     expect(pedidos[0].slice(0, 2)).toEqual(['/api/invite-create', { email: 'b@x.com', role: 'consultant', allowExtra: false, fichaId: 'f1' }]);
   });
+  it('convite da STRONIX Gestão aberto no stronilead.com.br: o link sai do gestaostronix.com.br', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://stronilead.com.br' } });
+    respostas = [{ status: 200, body: { token: 't0', tenantId: 'acad' } }];
+    const r = await darAcesso({ fichaId: 'f1', nome: 'Bruna', email: 'b@x.com', funcao: 'consultor', modo: 'convite', tenantModules: ['faltosos'] });
+    expect(r.link).toBe('https://gestaostronix.com.br/?invite=t0&t=acad');
+    // O tenantModules não vai ao servidor.
+    expect(pedidos[0][1]).toEqual({ email: 'b@x.com', role: 'consultant', allowExtra: false, fichaId: 'f1' });
+  });
   it('convite de gestor e de professor', async () => {
     respostas = [{ status: 200, body: { token: 't1', tenantId: 'acad' } }, { status: 200, body: { token: 't2', tenantId: 'acad' } }];
     await darAcesso({ fichaId: 'f1', nome: 'G', email: 'g@x.com', funcao: 'gestor', modo: 'convite' });

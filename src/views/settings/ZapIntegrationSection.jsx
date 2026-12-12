@@ -59,7 +59,7 @@ function ZapIntegrationSection({ db, appUser }) {
   }, [db, tenantId]);
 
   const state = zapIntegrationState(zap);
-  const campos = zapConnectionFields(tenantId);
+  const campos = zapConnectionFields(tenantId, appUser?.tenantModules);
 
   const authHeader = async () => ({
     'Content-Type': 'application/json',

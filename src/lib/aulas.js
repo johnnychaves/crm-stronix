@@ -21,6 +21,26 @@ export const isAulaRecord = (rec) =>
 // da conversão do perfil do professor.
 export const isSoloTrainingRecord = (r) => Boolean(r?.soloTraining || !r?.professorId);
 
+// Os professores do registro: a lista do horário de experimental
+// (professorIds, desde 10/12/2026) ou, sem ela, o professorId de sempre.
+export const professoresDoRegistro = (r) => {
+  const ids = Array.isArray(r?.professorIds) ? r.professorIds.filter(Boolean) : [];
+  return ids.length ? ids : (r?.professorId ? [r.professorId] : []);
+};
+
+// A aula é de quem está em qualquer lugar da lista, não só do primeiro (que
+// fica no professorId e leva a conversão). É a Agenda de hoje do professor.
+export const registroDoProfessor = (r, professorId) => Boolean(professorId) && professoresDoRegistro(r).includes(professorId);
+
+// Os outros professores da aula, pelo nome, para quem a vê na própria agenda.
+export function outrosProfessoresDoRegistro(r, professorId) {
+  const ids = professoresDoRegistro(r);
+  const nomes = Array.isArray(r?.professorNames) ? r.professorNames : [];
+  return ids
+    .map((id, i) => (id === professorId ? null : nomes[i] || (id === r?.professorId ? r?.professorName : null)))
+    .filter(Boolean);
+}
+
 // Desfecho do agendamento (appointmentOutcome) -> status da aula. 'rescheduled'
 // não resolve a aula (o reagendamento move a aula, não a fecha).
 export function outcomeToAulaStatus(outcome) {
@@ -192,6 +212,7 @@ export function aulaRecordFields({
   converted = false, convertedAt = null,
   consultantId = null, consultantAuthUid = null, consultantName = null,
   type = APPOINTMENT_RECORD_TYPES.AULA, unit = null, freepassId = null,
+  professorIds = null, professorNames = null,
 } = {}) {
   return {
     // Qualquer valor fora de 'visita' vira 'aula': registro nasce aula por
@@ -215,5 +236,13 @@ export function aulaRecordFields({
     consultantAuthUid: consultantAuthUid || null,
     consultantName: consultantName || null,
     freepassId: freepassId || null,
+    // A aula marcada num horário de experimental pode ter mais de um professor
+    // (src/lib/agenda/horariosExp.js). O primeiro continua em professorId, que
+    // é o que a conversão, a carreira e os relatórios leem. Só existe quando o
+    // Agendar mandou a lista.
+    ...(Array.isArray(professorIds) && {
+      professorIds: professorIds.filter(Boolean),
+      professorNames: (Array.isArray(professorNames) ? professorNames : []).map((n) => n || null),
+    }),
   };
 }

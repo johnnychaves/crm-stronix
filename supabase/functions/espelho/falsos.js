@@ -2,6 +2,9 @@
 
 const ts = (s) => ({ timestampValue: s });
 
+// Valor do documento falso: texto, ou ts('...') para data do Firestore.
+const campoFalso = (v) => (v && typeof v === 'object' && 'timestampValue' in v ? v : { stringValue: String(v) });
+
 // docs: { 'artifacts/t1/public/data/stronix_leads/a': { nome: 'x' }, ... }
 export function fsFalso(docs, { falhaEm = null } = {}) {
   const lista = () => Object.keys(docs).sort();
@@ -11,7 +14,7 @@ export function fsFalso(docs, { falhaEm = null } = {}) {
   });
   const doc = (c) => ({
     seg: c.split('/'),
-    fields: Object.fromEntries(Object.entries(docs[c]).map(([k, v]) => [k, { stringValue: String(v) }])),
+    fields: Object.fromEntries(Object.entries(docs[c]).map(([k, v]) => [k, campoFalso(v)])),
     createTime: '2026-01-01T00:00:00.000000Z',
     updateTime: '2026-01-02T00:00:00.000000Z',
   });
@@ -32,6 +35,20 @@ export function fsFalso(docs, { falhaEm = null } = {}) {
       if (falhaEm && colecao === falhaEm) throw new Error('Firestore respondeu 500');
       const todos = daColecao(pai, colecao);
       const ini = depoisDe ? todos.findIndex((c) => c.split('/').at(-1) > depoisDe) : 0;
+      return (ini < 0 ? [] : todos.slice(ini, ini + limite)).map(doc);
+    },
+    // Como o Firestore: só quem tem o campo como data >= desde, em ordem de campo e nome.
+    async paginaDesde(pai, colecao, campo, desde, depoisDe, limite) {
+      this.chamadas++;
+      this.desdes = [...(this.desdes || []), { colecao, campo, desde }];
+      if (falhaEm && colecao === falhaEm) throw new Error('Firestore respondeu 500');
+      const chave = (c) => [docs[c][campo].timestampValue, c.split('/').at(-1)];
+      const todos = daColecao(pai, colecao)
+        .filter((c) => docs[c][campo]?.timestampValue >= desde)
+        .sort((a, b) => (chave(a).join('|') < chave(b).join('|') ? -1 : 1));
+      const ini = depoisDe
+        ? todos.findIndex((c) => chave(c).join('|') > `${depoisDe.valor}|${depoisDe.docId}`)
+        : 0;
       return (ini < 0 ? [] : todos.slice(ini, ini + limite)).map(doc);
     },
     async contar(pai, colecao) {
@@ -57,7 +74,7 @@ export function bancoFalso() {
     },
     async fecharCopia(id, { erro }) {
       const c = copias[id - 1];
-      c.fim = agoraIso(); c.erro = erro; delete c.cursor.ocupado_ate;
+      c.fim = agoraIso(); c.erro = c.erro ? `${erro}: ${c.erro}` : erro; delete c.cursor.ocupado_ate;
     },
     async ultimaFeita(tipo, desde) {
       return copias.filter((c) => c.tipo === tipo && c.fim && !c.erro && c.inicio >= desde).at(-1) || null;
@@ -111,6 +128,28 @@ export function bancoFalso() {
     },
     async gravarConferencias(dia, ls) {
       for (const l of ls) this.conferencias.push({ dia, ...l });
+    },
+    async diferencasDoDia(dia) {
+      const out = new Set();
+      for (const l of this.conferencias) {
+        if (l.dia === dia && l.firestore !== l.espelho) out.add(l.medida === 'amostra' ? 'amostra' : l.colecao);
+      }
+      return [...out];
+    },
+    async temConferencia(dia) {
+      return this.conferencias.some((l) => l.dia === dia);
+    },
+    alertas: [],
+    async reservarAlerta(dia, chave, assunto) {
+      const a = this.alertas.find((x) => x.dia === dia && x.chave === chave);
+      if (a && a.enviado) return null;
+      if (a) { a.tentativas++; return a.id; }
+      this.alertas.push({ id: this.alertas.length + 1, dia, chave, assunto, enviado: false, erro: null, tentativas: 1 });
+      return this.alertas.length;
+    },
+    async marcarAlerta(id, erro) {
+      const a = this.alertas[id - 1];
+      a.enviado = erro == null; a.erro = erro;
     },
     async marcarApagados(pai, colecao, antes) {
       let n = 0;

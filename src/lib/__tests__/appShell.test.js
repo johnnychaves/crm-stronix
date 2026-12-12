@@ -9,7 +9,7 @@ import {
   loginBrand, logoutDestination, returnToFrom, savedFunnelKey, readSavedFunnel,
 } from '../appShell.js';
 
-const T = 'stronix-crm-app';
+const T = 'academia-alpha';
 const consultor = { id: 'u1', authUid: 'uid-1', role: 'consultor', tenantId: T };
 const gestor = { id: 'u2', authUid: 'uid-2', role: 'admin', tenantId: T };
 const superMembro = { id: 'u3', authUid: 'uid-3', role: 'admin', tenantId: T, superAdmin: true };
@@ -105,7 +105,7 @@ describe('sessionKeyFor', () => {
 
 describe('loginTenantSlug', () => {
   it('lê a academia do caminho, em minúsculas', () => {
-    expect(loginTenantSlug({ pathname: '/Stronix-CRM-App/ficha/AbC', hash: '' })).toBe(T);
+    expect(loginTenantSlug({ pathname: '/Academia-ALPHA/ficha/AbC', hash: '' })).toBe(T);
     expect(loginTenantSlug({ pathname: `/${T}` })).toBe(T);
   });
 
@@ -226,8 +226,8 @@ describe('Rotinas', () => {
 
 describe('screenState: ficha da equipe', () => {
   it('passa o id e a aba só nas Configurações', () => {
-    const shown = parseAppPath('/stronix-crm-app/configuracoes/equipe/u-123/acesso');
+    const shown = parseAppPath('/academia-alpha/configuracoes/equipe/u-123/acesso');
     expect(screenState(shown, null, { role: 'admin' })).toMatchObject({ sub: 'team', pessoaId: 'u-123', pessoaAba: 'acesso' });
-    expect(screenState(parseAppPath('/stronix-crm-app/pipeline'), null, { role: 'admin' })).toMatchObject({ pessoaId: null, pessoaAba: null });
+    expect(screenState(parseAppPath('/academia-alpha/pipeline'), null, { role: 'admin' })).toMatchObject({ pessoaId: null, pessoaAba: null });
   });
 });

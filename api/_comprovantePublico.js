@@ -13,7 +13,7 @@ import { dataCollection } from './_auth.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
 import { captureError } from './_sentry.js';
 import { diaDeBrasilia, isoDoDia } from './_horarioDeBrasilia.js';
-import { TENANT_SLUG_READ_RE, isReservedTenantSlug } from '../src/lib/tenantSlug.js';
+import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia } from '../src/lib/tenantSlug.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { ID_COMPROVANTE_RE } from '../src/lib/financeiro/comprovante.js';
 
@@ -66,7 +66,7 @@ async function falhou(err, req, res) {
 }
 
 export async function handleComprovante(req, res) {
-  const slug = String(req.body?.slug || '').trim().toLowerCase();
+  const slug = idDaAcademia(String(req.body?.slug || '').trim().toLowerCase());
   const id = String(req.body?.id || '').trim();
   if (!TENANT_SLUG_READ_RE.test(slug) || isReservedTenantSlug(slug) || !ID_COMPROVANTE_RE.test(id)) return res.status(200).json(NAO);
   // O limite vem depois do formato: o link quebrado não gasta a cota do IP,

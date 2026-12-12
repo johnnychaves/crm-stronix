@@ -522,18 +522,27 @@ service cloud.firestore {
       allow write: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId);
     }
 
-    // Grades de horários (spec 2026-12-03-agendas), só com o Stronix 2.0. Quem lê
-    // é da academia, o professor também, porque a Agenda é de todos. Só quem tem
-    // a grade grava, sempre o documento inteiro (src/lib/agenda/gradesWrites.js),
-    // com exatamente as chaves que o gradesRules.test.js compara.
+    // Grades de horários (spec 2026-12-03-agendas). Quem lê é da academia, o
+    // professor também, porque a Agenda é de todos. Só quem tem a grade grava,
+    // sempre o documento inteiro (src/lib/agenda/gradesWrites.js), com
+    // exatamente as chaves que o gradesRules.test.js compara. O `tipo` (Aulas,
+    // Aula experimental ou Visita, pedido do Johnny de 10/12/2026) vai em toda
+    // gravação; a grade gravada antes dele, sem o campo, é lida como de aulas.
+    // A grade de aulas é do Stronix 2.0. A de aula experimental e a de visita
+    // valem para todas as academias (Johnny, 10/12/2026): sem o módulo, só elas
+    // se criam, mudam e apagam, e nunca viram grade de aulas.
+    function gradeSoExp(data) {
+      return data.get('tipo', 'aula') in ['experimental', 'visita'];
+    }
     match /artifacts/{appId}/public/data/stronix_grades/{id} {
-      allow read: if inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos');
+      allow read: if inTenant(appId) && tenantActive(appId);
       allow create, update: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
+        && (hasModule(appId, 'faltosos')
+          || (gradeSoExp(request.resource.data) && (resource == null || gradeSoExp(resource.data))))
+        && request.resource.data.keys().hasOnly(['tenantId', 'tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'tipo', 'name', 'modalidadeId', 'unitId', 'professorId', 'professorName', 'ativo', 'order', 'prazos', 'horarios', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
+        && request.resource.data.tipo in ['aula', 'experimental', 'visita']
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
         && request.resource.data.ativo is bool
@@ -542,7 +551,7 @@ service cloud.firestore {
         && request.resource.data.horarios.size() <= 200
         && request.resource.data.atualizadoEm == request.time;
       allow delete: if pode(appId, ['agenda.grade']) && inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos');
+        && (hasModule(appId, 'faltosos') || gradeSoExp(resource.data));
     }
 
     // Alunos de horário fixo (spec 2026-12-03-agendas), um documento por horário
@@ -620,7 +629,7 @@ service cloud.firestore {
     // Só o gestor grava, sempre o documento inteiro (src/lib/metas/
     // metasWrites.js), com exatamente as chaves que o metasRules.test.js
     // compara. Ninguém apaga.
-    // Registro geral da ficha (Stronix 2.0): uma linha por mudança importante,
+    // Registro geral da ficha (toda academia desde 11/12/2026): uma linha por mudança importante,
     // com quem, quando e o antes e o depois (src/lib/registro.js). Só se cria,
     // no mesmo lote da mudança, no nome de quem grava e com a hora do
     // servidor. Ninguém edita nem apaga, nem o gestor; a linha fica mesmo com
@@ -629,11 +638,9 @@ service cloud.firestore {
     // registroRules.test.js amarra as chaves ao que o app grava.
     match /artifacts/{appId}/public/data/stronix_registro/{id} {
       allow read: if inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos')
         && !professorDeFabrica(appId)
         && podePadrao(appId, ['ficha.registro']);
       allow create: if inTenant(appId) && tenantActive(appId)
-        && hasModule(appId, 'faltosos')
         && mexeNoFinanceiro(appId)
         && request.resource.data.keys().hasOnly(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
         && request.resource.data.keys().hasAll(['tenantId', 'leadId', 'leadNome', 'categoria', 'tipo', 'titulo', 'alvo', 'mudancas', 'linhas', 'dias', 'motivo', 'contratoId', 'tituloIds', 'porId', 'porNome', 'porAuthUid', 'origem', 'em'])
@@ -1371,6 +1378,54 @@ service cloud.firestore {
       allow create: if inTenant(appId) && tenantActive(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && request.resource.data.consultantAuthUid == resource.data.consultantAuthUid;
+      allow delete: if false;
+    }
+
+    // A vaga de um horário de aula experimental ou de visita num dia (pedido do
+    // Johnny, 10/12/2026; src/lib/agenda/horariosExp.js), em todas as academias.
+    // O id é fixo (horário, dia e número da vaga): dois agendamentos no mesmo
+    // horário ao mesmo tempo escolhem a mesma vaga, e o segundo lote cai aqui.
+    // A vaga nasce no mesmo lote do registro da aula (getAfter) e aponta para
+    // ele. Ela vence sozinha quando o registro sai dali (cancelado, movido para
+    // outro instante ou apagado), e só então outro agendamento a regrava.
+    // Ninguém apaga. Limite conhecido: a regra não confere o número da vaga
+    // contra as vagas do horário (a tela confere).
+    function vagaExpAula(appId, aulaId) {
+      return /databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_aulas/$(aulaId);
+    }
+    function vagaExpOk(appId) {
+      return request.resource.data.keys().hasOnly(['tenantId', 'horarioId', 'dia', 'n', 'inicio', 'aulaId', 'porUid', 'em'])
+        && request.resource.data.keys().hasAll(['tenantId', 'horarioId', 'dia', 'n', 'inicio', 'aulaId', 'porUid', 'em'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.horarioId is string
+        && request.resource.data.dia is string
+        && request.resource.data.n is int
+        && request.resource.data.n >= 1
+        && request.resource.data.n <= 20
+        && request.resource.data.inicio is timestamp
+        && request.resource.data.aulaId is string
+        && request.resource.data.porUid == request.auth.uid
+        && request.resource.data.em == request.time
+        && existsAfter(vagaExpAula(appId, request.resource.data.aulaId))
+        && getAfter(vagaExpAula(appId, request.resource.data.aulaId)).data.scheduledFor == request.resource.data.inicio
+        && getAfter(vagaExpAula(appId, request.resource.data.aulaId)).data.status == 'agendada';
+    }
+    function vagaExpVencida(appId) {
+      return !existsAfter(vagaExpAula(appId, resource.data.aulaId))
+        || getAfter(vagaExpAula(appId, resource.data.aulaId)).data.status == 'cancelled'
+        || getAfter(vagaExpAula(appId, resource.data.aulaId)).data.scheduledFor != resource.data.inicio;
+    }
+    match /artifacts/{appId}/public/data/stronix_exp_vagas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId);
+      allow create: if inTenant(appId) && tenantActive(appId)
+        && id == request.resource.data.horarioId + '_' + request.resource.data.dia + '_' + string(request.resource.data.n)
+        && vagaExpOk(appId);
+      allow update: if inTenant(appId) && tenantActive(appId)
+        && request.resource.data.horarioId == resource.data.horarioId
+        && request.resource.data.dia == resource.data.dia
+        && request.resource.data.n == resource.data.n
+        && vagaExpOk(appId)
+        && vagaExpVencida(appId);
       allow delete: if false;
     }
 

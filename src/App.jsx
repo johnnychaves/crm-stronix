@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -89,6 +89,8 @@ import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
 import { normalizeFreepassTypes } from './lib/visitante.js';
 import { normalizeAdicionais } from './lib/adicionais.js';
+import { horariosDasGrades } from './lib/agenda/horariosExp.js';
+import { useGrades } from './hooks/useGrades.js';
 import { normalizeTrialClassOptions, normalizeMetaWeekdays, normalizeSlaOverdueDays, normalizeDailyVolumeTarget, normalizeRenewalCheckpoints } from './lib/leadStatus.js';
 import { normalizeRenewalGraceDays } from './lib/renewalGoal.js';
 import { IMPERSONATION_KEY, readImpersonation } from './lib/superadmin.js';
@@ -128,6 +130,9 @@ import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
 import { RelatoriosView } from './views/relatorios/RelatoriosView.jsx';
+import { LojaView } from './views/loja/LojaView.jsx';
+import { LOJA_NOVO_ATE } from './lib/loja.js';
+import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
@@ -221,7 +226,7 @@ function AppInner() {
   const [trialEndsAtMs, setTrialEndsAtMs] = useState(null);
   const [billingDue, setBillingDue] = useState(null); // { dueAtMs, overdue, invoiceUrl } | null
   // Resposta do /api/tenant-resolve para a MARCA da academia na tela de login:
-  // { slug, found, displayName? }. NÃO controla acesso (isso continua sendo o
+  // { slug, found, displayName?, produto? } (produto: src/lib/produto.js). NÃO controla acesso (isso continua sendo o
   // claim tenantId + as rules). A marca mostrada (urlTenant) é derivada abaixo.
   const [resolvedBrand, setResolvedBrand] = useState(null);
   // Volta do "Sair da visualização": { fromTenant, path, key }. routeDecision
@@ -348,7 +353,7 @@ function AppInner() {
     let alive = true;
     fetch(`/api/tenant-resolve?slug=${encodeURIComponent(loginSlug)}`)
       .then(r => r.json())
-      .then(d => { if (alive) setResolvedBrand(d?.found ? { slug: loginSlug, found: true, displayName: d.displayName } : { slug: loginSlug, found: false }); })
+      .then(d => { if (alive) setResolvedBrand(d?.found ? { slug: loginSlug, found: true, displayName: d.displayName, produto: d.produto } : { slug: loginSlug, found: false }); })
       .catch(() => { if (alive) setResolvedBrand({ slug: loginSlug, found: false }); });
     return () => { alive = false; };
   }, [loginSlug]);
@@ -429,11 +434,20 @@ function AppInner() {
       ? { ...configFinanceiro(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
       : { ...configFinanceiro(null), pronta: false, erro: false }
   ), [financeiroLido, faltososTenant]);
+  // Horários de aula experimental e de visita: moram na Grade de horários, nas
+  // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
+  // para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
+  const gradesOn = !!appUser?.tenantId && !appUser?.superAdminOnly && !tenantBlock && !professorAccessOff(appUser);
+  const { grades: gradesDosHorarios } = useGrades({ db, active: listenersActive && gradesOn, soAulas: false });
+  const { horariosExperimental, horariosVisita } = useMemo(
+    () => horariosDasGrades(gradesOn ? gradesDosHorarios : []),
+    [gradesOn, gradesDosHorarios]
+  );
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -1854,7 +1868,7 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser)))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
@@ -1878,6 +1892,26 @@ useEffect(() => {
                 )}
                 {!appUser.superAdminOnly && podeConfigurar(appUser) && (
                   <SidebarItem icon={<Settings className="w-[18px] h-[18px]" />} label="Configurações" href={menuHref('settings')} onNavigate={closeDrawer} active={activeTab === 'settings'} />
+                )}
+                {/* A Loja do Stronilead (src/lib/loja.js): só do Stronilead,
+                    para toda a equipe, abaixo de Configurações (mockup
+                    aprovado pelo Johnny em 11/12/2026). */}
+                {nav.loja && (
+                  <SidebarItem
+                    icon={<Store className="w-[18px] h-[18px]" />}
+                    label="Loja"
+                    href={menuHref('loja')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'loja'}
+                    novo={isNewFeatureOn(LOJA_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={LOJA_NOVO_ATE}
+                        tone="alert"
+                        title="Loja do Stronilead"
+                        description="Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis."
+                      />
+                    ) : null}
+                  />
                 )}
                 {appUser?.superAdmin && (
                   <SidebarGroup
@@ -1940,6 +1974,7 @@ useEffect(() => {
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
               {activeTab === 'relatorios' && 'Relatórios'}
+              {activeTab === 'loja' && (sub === 'stronizap' ? 'Stronizap' : 'Loja')}
               {activeTab === 'settings' && 'Configurações'}
               {activeTab === 'profile' && 'Perfil da academia'}
               {activeTab === 'billing' && 'Plano & faturas'}
@@ -2148,6 +2183,7 @@ useEffect(() => {
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
+              {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} />}
               {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView

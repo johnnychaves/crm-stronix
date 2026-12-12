@@ -7,6 +7,7 @@ import { adminDb, admin } from './_firebaseAdmin.js';
 import { colecaoDaAcademia } from './_catracaBase.js';
 import { somarDias } from '../src/lib/faltosos/dias.js';
 import { docDaAula, horarioParaLer, montarLido } from '../src/lib/agenda/reservas.js';
+import { ehGradeDeAula } from '../src/lib/agenda/grades.js';
 
 const COL = Object.freeze({
   LEADS: 'stronix_leads',
@@ -43,11 +44,14 @@ export async function lerContratosDe(tenantId, leadIds) {
   return snaps.flatMap(docs);
 }
 
+// Só as grades de aulas: as de aula experimental e de visita não viram aula.
+const gradesDeAula = (lidas) => lidas.filter(ehGradeDeAula);
+
 // O que a semana precisa: grades, fixos, planos, modalidades, as aulas gravadas
 // da semana, os contratos do aluno e as aulas dele.
 export async function lerSemana(tenantId, leadId, segunda) {
   const [grades, fixos, planos, modalidades, docsDaSemana, contratos, docsDoAluno] = await Promise.all([
-    col(tenantId, COL.GRADES).get().then(docs),
+    col(tenantId, COL.GRADES).get().then(docs).then(gradesDeAula),
     col(tenantId, COL.FIXOS).get().then(docs),
     col(tenantId, COL.PLANOS).get().then(docs),
     col(tenantId, COL.MODALIDADES).get().then(docs),
@@ -61,7 +65,7 @@ export async function lerSemana(tenantId, leadId, segunda) {
 // O dia do modo turma: grades, fixos, modalidades e as aulas gravadas do dia.
 export async function lerDiaDaTurma(tenantId, dia) {
   const [grades, fixos, modalidades, docsDoDia] = await Promise.all([
-    col(tenantId, COL.GRADES).get().then(docs),
+    col(tenantId, COL.GRADES).get().then(docs).then(gradesDeAula),
     col(tenantId, COL.FIXOS).get().then(docs),
     col(tenantId, COL.MODALIDADES).get().then(docs),
     col(tenantId, COL.AULAS).where('dia', '==', dia).get().then(docs),

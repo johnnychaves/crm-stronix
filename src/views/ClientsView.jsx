@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { GraduationCap, Layers, SlidersHorizontal, TrendingDown } from 'lucide-react';
 import { isClientLead } from '../lib/leads.js';
+import { ehTeste } from '../lib/clienteTeste.js';
 import { ACTIONS, can, isSeller } from '../lib/acesso.js';
 import { LIST_PAGE_SIZE } from '../lib/leadStatus.js';
 import { usePagedLeads } from '../hooks/usePagedLeads.js';
@@ -312,11 +313,14 @@ function ClientsView({ appUser, usersList, db }) {
     && (riscoFilters.length === 0 || riscoFilters.includes(c.risco?.nivel))
   )), [withStatus, consultantFilters, planSel, riscoFilters]);
 
+  // Os números não contam o cliente de teste (clienteTeste.js), que continua na
+  // lista para dar para testar.
+  const baseQueConta = useMemo(() => base.filter(({ c }) => !ehTeste(c)), [base]);
   const counts = useMemo(() => {
     const out = {};
-    base.forEach(({ st }) => { out[st] = (out[st] || 0) + 1; });
+    baseQueConta.forEach(({ st }) => { out[st] = (out[st] || 0) + 1; });
     return out;
-  }, [base]);
+  }, [baseQueConta]);
 
   const filtered = useMemo(() => {
     // Ordena por vencimento mais próximo primeiro; quem não tem vai ao fim.
@@ -360,9 +364,10 @@ function ClientsView({ appUser, usersList, db }) {
   );
 
   const loadingFirst = clientsLoading && clientes.length === 0;
+  const clientesQueContam = clientes.filter((c) => !ehTeste(c)).length;
   const subline = loadingFirst
     ? 'Carregando clientes…'
-    : `${hasActiveFilters ? `${filtered.length} de ${clientes.length}` : clientes.length} clientes, do vencimento mais próximo ao mais distante`;
+    : `${hasActiveFilters ? `${filtered.filter(({ c }) => !ehTeste(c)).length} de ${clientesQueContam}` : clientesQueContam} clientes, do vencimento mais próximo ao mais distante`;
 
   return (
     <div className="-m-4 md:-m-8 h-[calc(100%+2rem)] md:h-[calc(100%+4rem)] flex flex-col animate-fade-in">
@@ -404,7 +409,7 @@ function ClientsView({ appUser, usersList, db }) {
           {(base.length > 0 || statusFilters.length > 0) && (
             <CarteiraCard
               counts={counts}
-              total={base.length}
+              total={baseQueConta.length}
               selected={statusFilters}
               onToggle={toggleStatus}
               onClear={() => setParams({ status: [] })}

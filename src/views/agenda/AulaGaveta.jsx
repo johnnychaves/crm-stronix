@@ -2,14 +2,15 @@
 // docs/superpowers/specs/mockups/2026-12-03-agenda-da-semana.html), pela direita
 // (o Sheet, como a da Grade de horários), sem fundo escuro e sem prender o foco:
 // o quadro continua ao lado. Mostra os assentos, os marcados, a fila, quem não
-// ocupa vaga e os cancelados, e tem três telas: a da aula, a do "Marcar aluno" e
-// a do "Pôr na fila". O que ela grava volta pela leitura ao vivo da Agenda
+// ocupa vaga e os cancelados, com a barra de pesquisa já aberta (Johnny,
+// 10/12/2026: sem botão embaixo): digitar leva ao "Marcar aluno" ou, na aula
+// lotada, ao "Pôr na fila". O que ela grava volta pela leitura ao vivo da Agenda
 // (useAulasDaSemana e useFixos), sem cópia local.
 // Planos: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md, Tarefa 9, e
 // 2026-12-03-agendas-03-reposicao-e-fila.md, Tarefa 9 (mockup
 // 2026-12-03-agenda-reposicao-e-fila.html, proposta A, com o antes e depois da B).
 import { useRef, useState } from 'react';
-import { Ban, ChevronLeft, ListPlus, Lock, Plus, TriangleAlert, X } from 'lucide-react';
+import { Ban, Lock, TriangleAlert, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
 import { isClientLead } from '../../lib/leads.js';
@@ -109,7 +110,7 @@ function SeloFora({ fora, vencido }) {
 }
 
 const detalheDaReserva = (r) => [
-  r.origem === 'reposicao' ? (r.creditoUsado === 'academia' ? 'Com crédito da academia.' : 'Com crédito de reposição.') : null,
+  r.origem === 'reposicao' ? ({ academia: 'Com crédito da academia.', fixo: 'Com crédito do horário fixo.' }[r.creditoUsado] ?? 'Com crédito de reposição.') : null,
   r.excecao?.motivo ? `Exceção: ${comPonto(r.excecao.motivo)}` : null,
   r.daFila ? 'Entrou pela fila.' : null,
 ].filter(Boolean).join(' ');
@@ -163,6 +164,11 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const podeCancelarAula = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA) && aula.status === 'aberta' && aulaFutura(aula.dia, aula.inicio, agoraT);
   const filaAbre = filaAberta({ aula, agora: agoraT });
   const filaFecha = filaFechaEm({ aula });
+  // A busca fica aberta na gaveta (Johnny, 10/12/2026: sem botão embaixo, a
+  // barra de pesquisa para procurar e pôr): com vaga ela marca, lotada põe na fila.
+  const qualBusca = livres > 0 ? 'marcar' : 'fila';
+  const mostraBusca = buscando || (tela === 'aula' && !cancelada && podeMarcar && (livres > 0 || filaAbre));
+  const naFila = (buscando ? tela : qualBusca) === 'fila';
   const horario = horarioDaAula(grade, aula.dia, aula.chave);
   // A aula em andamento guarda as vagas gravadas, e a conferência de lotação usa
   // as da grade: o fixo começa no próximo dia do horário, pelo critério do aulaFutura.
@@ -230,7 +236,13 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     setMsg(texto ? { texto } : null);
     focarTitulo();
   };
-  const abrirBusca = (qual) => { setMsg(null); setConfirmando(null); setCancelandoAula(false); setTela(qual); };
+  const digitarBusca = (valor) => {
+    setBusca(valor);
+    limparEscolha();
+    setMsg(null);
+    if (valor.trim() && tela === 'aula') { setConfirmando(null); setCancelandoAula(false); setTela(qualBusca); }
+    else if (!valor.trim() && tela !== 'aula') setTela('aula');
+  };
 
   function lerCreditos(leadId) {
     setCreditos({ leadId, docs: null, erro: false });
@@ -414,13 +426,11 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
               {[modalidade, aula.professorName, aula.gradeName && aula.gradeName !== modalidade ? aula.gradeName : null].filter(Boolean).join(' · ')}
             </span>
             <SheetTitle ref={tituloRef} tabIndex={-1} className="mt-1 font-display text-[20px] font-bold leading-tight text-foreground outline-none">
-              {tela === 'marcar' ? 'Marcar aluno' : tela === 'fila' ? 'Pôr na fila' : quando}
+              {quando}
             </SheetTitle>
             <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
-              {tela === 'marcar' ? `${quando} · ${plural(livres, 'vaga livre', 'vagas livres')}`
-                : tela === 'fila' ? `${quando} · lotada, ${fila.length} na fila`
-                  : cancelada ? `Cancelada pela academia. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`
-                    : `${marcados.length} de ${plural(vagas, 'vaga', 'vagas')}. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`}
+              {cancelada ? `Cancelada pela academia. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`
+                : `${marcados.length} de ${plural(vagas, 'vaga', 'vagas')}. ${plural(Number(aula.duracaoMin) || 60, 'minuto', 'minutos')}.`}
             </SheetDescription>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} className="grid size-8 place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco">
@@ -429,6 +439,62 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
         </header>
 
         <div ref={corpoRef} className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
+          {mostraBusca && (
+            <div className={SECAO}>
+              <label htmlFor="agenda-busca-aluno" className="mb-1.5 block text-[12.5px] font-semibold text-foreground">{naFila ? 'Pôr na fila' : 'Marcar aluno'}</label>
+              <input
+                id="agenda-busca-aluno"
+                type="search"
+                autoComplete="off"
+                placeholder="Buscar aluno"
+                value={busca}
+                onChange={(e) => digitarBusca(e.target.value)}
+                aria-describedby="agenda-busca-dica"
+                className={cn(CAMPO, 'h-10')}
+              />
+              <p id="agenda-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">
+                {naFila
+                  ? 'Entrar na fila pede o mesmo que marcar, menos a vaga. Estar na fila não conta nas aulas da semana.'
+                  : 'Só aparecem clientes. Digite ao menos duas letras do nome.'}
+              </p>
+              {resultados.length > 0 ? (
+                <ul aria-label="Resultados" className="flex flex-col gap-1">
+                  {resultados.map(({ lead, sit }) => {
+                    const escolhivel = sit.pode || sit.motivo === 'limite';
+                    const conteudo = (
+                      <>
+                        <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
+                        <span className="min-w-0">
+                          <b className={cn('block font-semibold', escolhivel ? 'text-foreground' : 'text-muted-foreground')}>{lead.name || 'Sem nome'}</b>
+                          <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit, escolhido?.id === lead.id)}</small>
+                        </span>
+                      </>
+                    );
+                    const caixa = 'grid w-full grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left text-[13.5px]';
+                    return (
+                      <li key={lead.id}>
+                        {escolhivel ? (
+                          <button
+                            type="button"
+                            aria-pressed={escolhido?.id === lead.id}
+                            onClick={() => escolher(lead, sit)}
+                            className={cn(caixa, 'outline-none focus-visible:anel-foco', escolhido?.id === lead.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-transparent hover:bg-muted')}
+                          >
+                            {conteudo}
+                          </button>
+                        ) : (
+                          <div className={cn(caixa, 'border-transparent')}>{conteudo}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : busca.trim().length >= 2 && !loading ? (
+                <p className="text-[12.5px] text-muted-foreground">Nenhum cliente encontrado.</p>
+              ) : null}
+            </div>
+          )}
+
           {tela === 'aula' && cancelada && (
             <>
               <div className={SECAO}>
@@ -626,63 +692,6 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
 
           {buscando && (
             <>
-              <button type="button" onClick={() => voltarParaAula()} className={cn(LINK_ACAO, 'mt-3 text-brand-700 dark:text-brand-300')}>
-                <ChevronLeft size={16} aria-hidden="true" />Voltar para a aula
-              </button>
-              <div className={SECAO}>
-                <label htmlFor="agenda-busca-aluno" className="mb-1.5 block text-[12.5px] font-semibold text-foreground">Aluno</label>
-                <input
-                  id="agenda-busca-aluno"
-                  type="search"
-                  autoFocus
-                  autoComplete="off"
-                  value={busca}
-                  onChange={(e) => { setBusca(e.target.value); limparEscolha(); setMsg(null); }}
-                  aria-describedby="agenda-busca-dica"
-                  className={cn(CAMPO, 'h-10')}
-                />
-                <p id="agenda-busca-dica" className="mb-2 mt-1.5 text-[12px] text-muted-foreground">
-                  {tela === 'fila'
-                    ? 'Entrar na fila pede o mesmo que marcar, menos a vaga. Estar na fila não conta nas aulas da semana.'
-                    : 'Só aparecem clientes. Digite ao menos duas letras do nome.'}
-                </p>
-                {resultados.length > 0 ? (
-                  <ul aria-label="Resultados" className="flex flex-col gap-1">
-                    {resultados.map(({ lead, sit }) => {
-                      const escolhivel = sit.pode || sit.motivo === 'limite';
-                      const conteudo = (
-                        <>
-                          <span className="grid size-8 place-items-center rounded-full bg-muted font-display text-[12px] font-semibold text-muted-foreground" aria-hidden="true">{iniciais(lead.name)}</span>
-                          <span className="min-w-0">
-                            <b className={cn('block font-semibold', escolhivel ? 'text-foreground' : 'text-muted-foreground')}>{lead.name || 'Sem nome'}</b>
-                            <small className="block text-[12px] text-muted-foreground">{textoDaSituacao(sit, escolhido?.id === lead.id)}</small>
-                          </span>
-                        </>
-                      );
-                      const caixa = 'grid w-full grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left text-[13.5px]';
-                      return (
-                        <li key={lead.id}>
-                          {escolhivel ? (
-                            <button
-                              type="button"
-                              aria-pressed={escolhido?.id === lead.id}
-                              onClick={() => escolher(lead, sit)}
-                              className={cn(caixa, 'outline-none focus-visible:anel-foco', escolhido?.id === lead.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-transparent hover:bg-muted')}
-                            >
-                              {conteudo}
-                            </button>
-                          ) : (
-                            <div className={cn(caixa, 'border-transparent')}>{conteudo}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : busca.trim().length >= 2 && !loading ? (
-                  <p className="text-[12.5px] text-muted-foreground">Nenhum cliente encontrado.</p>
-                ) : null}
-              </div>
-
               {tela === 'marcar' && alunoPode && (
                 <div className={SECAO}>
                   <h4 className={H4}>{`Como ${nomeEsc} entra`}</h4>
@@ -787,16 +796,6 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
               <SettingsBtn kind="primary" aria-disabled={gravando || !alunoPode || undefined} onClick={porNaFila} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
                 {gravando ? 'Gravando…' : escolhido ? `Pôr ${nomeEsc} na fila` : 'Pôr na fila'}
               </SettingsBtn>
-            </>
-          ) : podeMarcar && livres > 0 ? (
-            <>
-              <SettingsBtn onClick={onClose}>Fechar</SettingsBtn>
-              <SettingsBtn kind="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={() => abrirBusca('marcar')}>Marcar aluno</SettingsBtn>
-            </>
-          ) : podeMarcar && filaAbre ? (
-            <>
-              <SettingsBtn onClick={onClose}>Fechar</SettingsBtn>
-              <SettingsBtn kind="primary" icon={<ListPlus size={16} aria-hidden="true" />} onClick={() => abrirBusca('fila')}>Pôr na fila</SettingsBtn>
             </>
           ) : (
             <SettingsBtn onClick={onClose}>Fechar</SettingsBtn>

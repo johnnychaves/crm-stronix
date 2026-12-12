@@ -110,3 +110,20 @@ describe('a função que o perfil dá', () => {
     expect(faltaNoPasso('funcao', { ...f, perfilId: 'coord', funcao: 'consultor' }, { professorEnabled: true })).toBe(null);
   });
 });
+
+describe('professor sem o Stronix 2.0 (só o cadastro)', () => {
+  const simples = { ...formVazio(AGORA), funcao: 'professor', nome: 'Rafael Souza', modalidadeIds: ['m-func'], acesso: 'sem' };
+  it('pede só a função, o nome e as modalidades', () => {
+    expect(passosDe(simples, false)).toEqual(['funcao', 'quem', 'modalidades']);
+    expect(passosDe({ funcao: 'consultor' }, false)).toEqual(['funcao', 'quem', 'vinculo', 'acesso']);
+    expect(passosDe(simples, true)).toEqual(['funcao', 'quem', 'modalidades', 'vinculo', 'acesso']);
+  });
+  it('o e-mail escondido não trava o nome', () => {
+    expect(faltaNoPasso('quem', { ...simples, email: 'ruim' }, { professorEnabled: false, agora: AGORA })).toBeNull();
+    expect(faltaNoPasso('quem', { ...simples, nome: '' }, { professorEnabled: false, agora: AGORA })).toBe('Escreva o nome completo.');
+  });
+  it('a ficha nasce sem vínculo e sem admissão', () => {
+    const f = fichaNova(simples, { agora: AGORA, professorId: 'p-novo' });
+    expect(f).toMatchObject({ nome: 'Rafael Souza', funcao: 'professor', vinculo: null, professorId: 'p-novo', movimentacoes: [] });
+  });
+});
