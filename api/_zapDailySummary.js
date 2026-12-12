@@ -6,6 +6,7 @@ import { medirMetas } from '../src/lib/metas/medir.js';
 import { niveisDaAcademia } from '../src/lib/metas/niveis.js';
 import { nomeDaMeta } from '../src/lib/metas/metas.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
+import { leadsDeTeste, semTitulosDeTeste } from '../src/lib/clienteTeste.js';
 import {
   contarConversas, vendasDoDia, experimentaisMarcadasNoDia, experimentaisDos7Dias,
   pessoasDoResumo, metasDoResumo, montarResumo,
@@ -49,13 +50,15 @@ export async function resumoDaAcademia({ tenantId, tenant, pedido, ler, lerDoc }
   const janela = { start: inicio, end: fim };
   const mes = pedido.dia.slice(0, 7);
 
-  const [users, fichas, leadsBrutos, contratosBrutos, aulasBrutas, planos, titulos, metasDoc, configMetas] = await Promise.all([
+  const [users, fichas, leadsBrutos, contratosBrutos, aulasBrutas, planos, titulosBrutos, metasDoc, configMetas] = await Promise.all([
     ler('stronix_users'), ler('stronix_equipe'), ler('stronix_leads'), ler('stronix_contratos'), ler('stronix_aulas'),
     ler('stronix_planos'), ler('stronix_titulos'), lerDoc('stronix_metas', mes), lerDoc('stronix_config', 'metas'),
   ]);
   const leads = leadsBrutos.map((l) => comDatas(l, DATAS_DO_LEAD));
   const aulas = aulasBrutas.map((a) => comDatas(a, DATAS_DA_AULA));
   const contratos = normalizeContracts(contratosBrutos);
+  // As parcelas do cliente de teste ficam fora da Receita (clienteTeste.js).
+  const titulos = semTitulosDeTeste(titulosBrutos, leadsDeTeste(contratosBrutos));
   const pessoas = pessoasDoResumo(users, fichas);
   const userIdPorEmail = new Map(pessoas.map((p) => [p.email, p.userId]));
   const leadPorId = new Map(leads.map((l) => [l.id, l]));

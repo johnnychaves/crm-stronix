@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { collection, count, getAggregateFromServer, onSnapshot, query, sum, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
 import { instantesDaJanela } from '../lib/financeiro/vendas.js';
+import { useSemTitulosDeTeste } from './useSemTitulosDeTeste.js';
 
 const col = (db) => collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH);
 
@@ -27,7 +28,9 @@ function useAoVivo(db, wheres, active) {
       (e) => { console.error('financeiro: leitura dos títulos', e); setEstado({ chave, titulos: null, erro: true }); },
     );
   }, [db, chave, active]);
-  return estado.chave === chave ? { titulos: estado.titulos, erro: estado.erro } : { titulos: null, erro: false };
+  // As parcelas do cliente de teste ficam fora da tela (clienteTeste.js).
+  const titulos = useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
+  return estado.chave === chave ? { titulos, erro: estado.erro } : { titulos: null, erro: false };
 }
 
 // `dono`: o uid de quem tem "Só os dele" no Financeiro (donoFiltro, em
@@ -84,5 +87,6 @@ export function useTitulosCriadosEntre({ db, de, ate, dono = null, active = true
       (e) => { console.error('financeiro: parcelas criadas no período', e); setEstado({ chave, titulos: null, erro: true }); },
     );
   }, [db, chave, active]);
-  return estado.chave === chave ? { titulos: estado.titulos, erro: estado.erro } : { titulos: null, erro: false };
+  const titulos = useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
+  return estado.chave === chave ? { titulos, erro: estado.erro } : { titulos: null, erro: false };
 }

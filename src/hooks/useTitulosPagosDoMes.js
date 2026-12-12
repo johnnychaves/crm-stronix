@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
+import { useSemTitulosDeTeste } from './useSemTitulosDeTeste.js';
 
 // `dono`: com "Só os dele" no Financeiro, só as parcelas da pessoa (perfis de
 // acesso, PR 5; índice composto donoAuthUid + recebimento.data).
@@ -30,5 +31,6 @@ export function useTitulosPagosDoMes({ db, mes, dono = null, active = true }) {
       (e) => { console.error('useTitulosPagosDoMes', e); setEstado({ chave, titulos: null }); }
     );
   }, [db, mes, dono, active, chave]);
-  return estado.chave === chave ? estado.titulos : null;
+  // As parcelas do cliente de teste não entram nas contas (clienteTeste.js).
+  return useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
 }

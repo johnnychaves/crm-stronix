@@ -5,6 +5,7 @@
 import { getDefaultFunnel, isItemInFunnel } from '../funnels.js';
 import { isConvertedStatusName } from '../leads.js';
 import { OTHERS_ID } from '../operacional/routine.js';
+import { ehTeste } from '../clienteTeste.js';
 
 export { OTHERS_ID };
 
@@ -61,6 +62,8 @@ export function makeScope({ users, funnels, userId = null, userIds = null, funne
   const defaultFunnelId = getDefaultFunnel(funnels)?.id || null;
   const ids = Array.isArray(userIds) && userIds.length ? new Set(userIds) : null;
   const ownerOk = (lead) => {
+    // O cliente de teste (clienteTeste.js) fica fora de todo recorte.
+    if (ehTeste(lead)) return false;
     if (ids) return Boolean(lead) && !lead.unknown && ids.has(lead.consultantId);
     if (!userId) return true;
     if (!lead || lead.unknown) return userId === OTHERS_ID;

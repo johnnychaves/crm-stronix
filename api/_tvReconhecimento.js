@@ -5,6 +5,7 @@
 // e-mail nem id. Spec: stronix-tv/docs/superpowers/specs/2026-12-03-reconhecimento-pelo-stronilead-design.md.
 import { CONTRACT_STATUS, deriveLeadContractStatus } from '../src/lib/contracts.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
+import { ehTeste } from '../src/lib/clienteTeste.js';
 
 export const MESES_ATRAS = 4;
 
@@ -56,7 +57,7 @@ const MES_DIA = /^(\d{2})-(\d{2})$/;
 // Quem tem aniversário no cadastro e contrato valendo hoje, com o dia em DD/MM, em ordem de dia.
 export function montarAniversariantes(leads, agora) {
   return leads
-    .filter((l) => typeof l.name === 'string' && l.name.trim() && MES_DIA.test(l.birthMonthDay ?? '')
+    .filter((l) => !ehTeste(l) && typeof l.name === 'string' && l.name.trim() && MES_DIA.test(l.birthMonthDay ?? '')
       && ATIVOS.has(deriveLeadContractStatus(l, agora)))
     .map((l) => ({ chave: l.birthMonthDay, nome: l.name.trim(), dia: l.birthMonthDay.replace(MES_DIA, '$2/$1') }))
     .sort((a, b) => a.chave.localeCompare(b.chave) || a.nome.localeCompare(b.nome, 'pt-BR'))

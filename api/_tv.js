@@ -20,7 +20,7 @@ const CONTRATOS = 'stronix_contratos';
 const LIMITE = Object.freeze({ limit: 30, windowMs: 60 * 60 * 1000 });
 const CAMPOS_DO_LEAD = [
   'name', 'birthMonthDay', 'currentPlanName', 'currentContractStatus', 'currentContractStartsAt', 'currentContractEndsAt',
-  'currentContractSeamless', 'inUseContractId', 'inUseContractStatus', 'inUseContractEndsAt',
+  'currentContractSeamless', 'inUseContractId', 'inUseContractStatus', 'inUseContractEndsAt', 'teste',
 ];
 const SERVER_TS = () => admin.firestore.FieldValue.serverTimestamp();
 const credencialInvalida = () => refusal(401, 'credencial_invalida', 'Credencial inválida.');

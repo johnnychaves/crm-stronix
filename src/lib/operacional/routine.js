@@ -4,6 +4,7 @@
 
 import { volumeTargetFor, interactionOwnerAuthUid, isMetaOverdue } from '../dailyGoal.js';
 import { dayKeyOf } from './month.js';
+import { ehTeste } from '../clienteTeste.js';
 
 // Chave de quem não está em ctx.users: ex-consultor ou lead sem consultor.
 // Somada às pessoas, bate com a equipe.
@@ -111,7 +112,7 @@ export function prospectionSummary({ users, interactions, leadsCreated, metaDays
   const afterCut = (d) => end != null && d >= end;
   const seenLead = new Set();
   (leadsCreated || []).forEach((l) => {
-    if (!l?.id || seenLead.has(l.id) || isImportCreatedLead(l) || l.createdAtMissing || !(l.createdAt instanceof Date) || afterCut(l.createdAt)) return;
+    if (!l?.id || seenLead.has(l.id) || isImportCreatedLead(l) || ehTeste(l) || l.createdAtMissing || !(l.createdAt instanceof Date) || afterCut(l.createdAt)) return;
     seenLead.add(l.id);
     const i = idxOf.get(dayKeyOf(l.createdAt));
     const row = byUser.get(l.consultantId);

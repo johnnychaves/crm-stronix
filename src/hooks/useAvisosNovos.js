@@ -28,6 +28,7 @@ import { aniversarios, catracaSemSinal, metasBatidas, parcelasVencidas, vendasTr
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
+import { leadsDeTeste, semTitulosDeTeste } from '../lib/clienteTeste.js';
 import { useNiveisDaAcademia } from './useNiveisDaAcademia.js';
 import { useNomesDosLeads } from './useNomesDosLeads.js';
 
@@ -121,7 +122,11 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   const mes = hoje.slice(0, 7);
 
   const donoFin = donoFiltro(appUser, 'financeiro');
-  const vencidos = useTitulosVencidos({ db, hoje, dono: donoFin, active: ativo });
+  // O App monta este hook fora do Provider: as parcelas do cliente de teste
+  // (clienteTeste.js) saem aqui, pelos contratos recebidos.
+  const testes = useMemo(() => leadsDeTeste(contratos), [contratos]);
+  const vencidosLidos = useTitulosVencidos({ db, hoje, dono: donoFin, active: ativo });
+  const vencidos = useMemo(() => semTitulosDeTeste(vencidosLidos, testes), [vencidosLidos, testes]);
   const { metas: todasAsMetas } = useMetasDoMes({ db, mes, active: ativo });
   // Com "Só os dele" no Financeiro, a pessoa só lê as parcelas dos próprios
   // leads, e a meta de Receita (da academia e pela venda) sairia errada: ela
@@ -129,7 +134,8 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   const metas = useMemo(() => (todasAsMetas && donoFin ? todasAsMetas.filter((m) => m.tipo !== 'receita') : todasAsMetas), [todasAsMetas, donoFin]);
   const { niveis } = useNiveisDaAcademia({ db, active: ativo });
   const precisaPagos = (metas || []).some((m) => m.tipo === 'receita');
-  const pagos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
+  const pagosLidos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
+  const pagos = useMemo(() => semTitulosDeTeste(pagosLidos, testes), [pagosLidos, testes]);
   const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
   const doDia = useAniversariantesDoDia({ db, hoje, active: modulo && listenersActive });
   const ehGestor = isGestor(appUser);

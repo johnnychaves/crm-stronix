@@ -1144,6 +1144,15 @@ Em Configurações → Perfil da academia, cartão "Identidade visual" (`src/vie
 - **Tela**: Salvar com `aria-disabled`, avisos em `role="status"` sempre montados, alvos de 44 px, prévia `aria-hidden`.
 - **Testes**: `gymBranding.test.js`, `gymLogo.test.js`, `asaasBranding.test.js` e `gymBrandingCard.behavior.test.js`.
 
+## Cliente de teste
+
+Um lead com `teste: true` serve para a equipe testar o sistema na academia de verdade sem mexer nos números (Johnny, 12/12/2026). Regra em `src/lib/clienteTeste.js`, pura e sem import (a `api/` lê).
+
+- **A marca** só se grava pelo servidor (script com o SDK de administrador); a tela não liga nem desliga. A venda e a renovação copiam a marca do lead para o contrato (`buildMatriculaWrites`).
+- **Fica de fora:** o contrato marcado em toda conta que passa pelo `normalizeContracts` (Gerencial, Operacional, metas, comissões, carreira, Início, avisos de meta batida e aniversário, resumo diário, NPS); o lead marcado no `makeScope` (CRM e Relatórios) e na prospecção (`prospectionSummary`); os faltosos e o risco da manhã (`planejarDia`); os aniversariantes da TV (`montarAniversariantes`, com `teste` no `CAMPOS_DO_LEAD`); e as parcelas dos leads com contrato marcado (`leadsDeTeste`, `semTitulosDeTeste`) nos `useTitulos*` das telas (pelo `useSemTitulosDeTeste`, que lê os contratos do `GeneralConfigContext`), no `useAvisosNovos` (pelos contratos que recebe) e no resumo diário.
+- **Continua aparecendo:** a ficha inteira (aba Financeiro incluída, pelo `useLeadTitulos`), Clientes, Todos os leads, o Pipeline, a busca, a Meta diária de quem é dono do lead e a Agenda (aula marcada ocupa vaga). O cliente vai ao STRONIX Coach pela ponte como qualquer cliente; o Coach não manda convite sozinho.
+- **Limites:** o título não leva a marca (a regra de `stronix_titulos` fecha as chaves), então a soma do "A receber" da tela Financeiro (`useTotaisAReceber`, agregado no servidor) conta as parcelas em aberto do cliente de teste; o contador da carteira em Clientes também o conta. Transferir o contrato de um cliente de teste para um cliente de verdade gera um "recebido por transferência" que conta.
+
 ## Proteção de erro fora do conteúdo
 
 O `AppErrorBoundary` envolve só o conteúdo da tela. O resto que o `App.jsx` monta tem proteção própria (`src/components/ErrorBoundary.jsx`), senão um erro de render deixa a página branca.
