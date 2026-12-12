@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   cpfDigitos, embaralhar, hashDoCpf, hashDoNome, casarClientes, lerClientes, lerRotulos, HMAC_RE,
 } from '../_catracaVinculo.js';
+import { MOTIVO_CONFLITO } from '../../src/lib/catracaIntegration.js';
 
 const CHAVE = `ctk_${'ab'.repeat(24)}`;
 const cliente = (idCliente, { cpf = null, nome = null, ativo = true } = {}) => ({
@@ -51,6 +52,31 @@ describe('casarClientes', () => {
     });
     expect(r.vinculos).toEqual([]);
     expect(r.conflitos.sort()).toEqual([10, 11]);
+    expect(r.motivos).toEqual({ 10: MOTIVO_CONFLITO.CPF_NA_NEXTFIT, 11: MOTIVO_CONFLITO.CPF_NA_NEXTFIT });
+  });
+
+  // Caso do Adilio (11/12/2026): dois cadastros na Next Fit com o mesmo CPF, só
+  // um com contrato. Era conflito, e as passagens dele eram descartadas.
+  it('CPF repetido na Next Fit liga o único cadastro com contrato valendo', () => {
+    const r = casarClientes({
+      clientes: [cliente(10, { cpf: '52998224725' }), cliente(11, { cpf: '52998224725', ativo: false })],
+      leads: [lead('l1', 'Ana', '52998224725')],
+      chave: CHAVE,
+    });
+    expect(r.vinculos).toEqual([{ idCliente: 10, leadId: 'l1', por: 'cpf' }]);
+    expect(r.conflitos).toEqual([11]);
+    expect(r.motivos).toEqual({ 11: MOTIVO_CONFLITO.CPF_NA_NEXTFIT });
+    expect(r.semVinculo).toEqual([]);
+  });
+
+  it('CPF repetido na Next Fit sem nenhum cadastro com contrato continua conflito', () => {
+    const r = casarClientes({
+      clientes: [cliente(10, { cpf: '52998224725', ativo: false }), cliente(11, { cpf: '52998224725', ativo: false })],
+      leads: [lead('l1', 'Ana', '52998224725')],
+      chave: CHAVE,
+    });
+    expect(r.vinculos).toEqual([]);
+    expect(r.conflitos.sort()).toEqual([10, 11]);
   });
 
   it('CPF repetido entre alunos do Stronilead é conflito', () => {
@@ -61,6 +87,17 @@ describe('casarClientes', () => {
     });
     expect(r.vinculos).toEqual([]);
     expect(r.conflitos).toEqual([10]);
+    expect(r.motivos).toEqual({ 10: MOTIVO_CONFLITO.CPF_NOS_ALUNOS });
+  });
+
+  it('CPF repetido dos dois lados não liga nem o cadastro com contrato', () => {
+    const r = casarClientes({
+      clientes: [cliente(10, { cpf: '52998224725' }), cliente(11, { cpf: '52998224725', ativo: false })],
+      leads: [lead('l1', 'Ana', '52998224725'), lead('l2', 'Ana B', '52998224725')],
+      chave: CHAVE,
+    });
+    expect(r.vinculos).toEqual([]);
+    expect(r.motivos).toEqual({ 10: MOTIVO_CONFLITO.CPF_NOS_ALUNOS, 11: MOTIVO_CONFLITO.CPF_NOS_ALUNOS });
   });
 
   it('liga pelo nome só quando o aluno não tem CPF', () => {
@@ -98,6 +135,7 @@ describe('casarClientes', () => {
       chave: CHAVE,
     });
     expect(doisAlunos.conflitos).toEqual([10]);
+    expect(doisAlunos.motivos).toEqual({ 10: MOTIVO_CONFLITO.NOME });
     const doisClientes = casarClientes({
       clientes: [cliente(10, { nome: 'Ana Souza' }), cliente(11, { nome: 'ANA SOUZA' })],
       leads: [lead('l1', 'Ana Souza')],

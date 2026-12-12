@@ -65,7 +65,7 @@ async function handleStatus(req, res) {
 
 const SERVER_TS = () => admin.firestore.FieldValue.serverTimestamp();
 const APAGAR = () => admin.firestore.FieldValue.delete();
-const CAMPOS_DO_VINCULO = ['leadId', 'por', 'ativo', 'semVinculo', 'conflito'];
+const CAMPOS_DO_VINCULO = ['leadId', 'por', 'ativo', 'semVinculo', 'conflito', 'motivo'];
 
 // Casa os clientes da Next Fit com os alunos do Stronilead, pelo CPF e pelo nome
 // embaralhados, e grava só o que mudou. O pedido leva todos os clientes de uma
@@ -85,7 +85,7 @@ async function handleVinculos(req, res) {
     ]);
     const leads = leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const atuais = new Map(atuaisSnap.docs.map((d) => [Number(d.id), d.data()]));
-    const { vinculos, conflitos, semVinculo } = casarClientes({ clientes, leads, chave });
+    const { vinculos, conflitos, motivos, semVinculo } = casarClientes({ clientes, leads, chave });
     const doVinculo = new Map(vinculos.map((v) => [v.idCliente, v]));
     const emConflito = new Set(conflitos);
     const sem = new Set(semVinculo);
@@ -103,13 +103,15 @@ async function handleVinculos(req, res) {
       const v = doVinculo.get(c.idCliente);
       let novo;
       if (v) {
-        novo = { leadId: v.leadId, por: v.por, ativo: c.ativo, semVinculo: false, conflito: false };
+        novo = { leadId: v.leadId, por: v.por, ativo: c.ativo, semVinculo: false, conflito: false, motivo: null };
         vinculados.push(c.idCliente);
       } else if (emConflito.has(c.idCliente) || sem.has(c.idCliente)) {
-        novo = { leadId: null, por: null, ativo: c.ativo, semVinculo: c.ativo, conflito: emConflito.has(c.idCliente) };
+        novo = {
+          leadId: null, por: null, ativo: c.ativo, semVinculo: c.ativo, conflito: emConflito.has(c.idCliente), motivo: motivos[c.idCliente] ?? null,
+        };
         if (c.ativo) listaSem.push(c.idCliente);
       } else if (antes) {
-        novo = { leadId: null, por: null, ativo: c.ativo, semVinculo: false, conflito: false };
+        novo = { leadId: null, por: null, ativo: c.ativo, semVinculo: false, conflito: false, motivo: null };
       } else {
         continue;
       }
@@ -192,7 +194,7 @@ function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
       vinculoSnaps.forEach((v, i) => {
         if (!v.exists || v.data().leadId !== leadId) return;
         tx.set(vinculoRefs[i], {
-          leadId: null, por: null, conflito: false, semVinculo: v.data().ativo === true, atualizadoEm: SERVER_TS(),
+          leadId: null, por: null, conflito: false, motivo: null, semVinculo: v.data().ativo === true, atualizadoEm: SERVER_TS(),
         }, { merge: true });
       });
       return { semAluno: true };
@@ -377,7 +379,7 @@ async function vincularAMao(req, res, tenantId) {
   if (leadId && !(await colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId).get()).exists) {
     return responder(res, refusal(404, 'aluno_inexistente', MSG.semAluno));
   }
-  const dados = { leadId, por: 'manual', semVinculo: false, conflito: false, atualizadoEm: SERVER_TS() };
+  const dados = { leadId, por: 'manual', semVinculo: false, conflito: false, motivo: null, atualizadoEm: SERVER_TS() };
   // Ligado ou desligado à mão, o cliente sai da lista dos sem vínculo, e o nome
   // em claro deixa de ser preciso.
   await vinculoRef.set({ ...dados, nome: APAGAR() }, { merge: true });

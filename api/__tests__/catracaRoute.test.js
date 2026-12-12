@@ -231,7 +231,18 @@ describe('catraca-vinculos e catraca-rotulos', () => {
     const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' }), cli(11, { cpf: '52998224725' })] });
     expect(r.corpo.vinculados).toEqual([]);
     expect(r.corpo.conflitos.sort()).toEqual([10, 11]);
-    expect(vinculo(10)).toMatchObject({ leadId: null, semVinculo: true, conflito: true });
+    expect(vinculo(10)).toMatchObject({ leadId: null, semVinculo: true, conflito: true, motivo: 'cpf-nextfit' });
+  });
+
+  it('CPF repetido na Next Fit liga o cadastro com contrato e deixa o outro em conflito', async () => {
+    lead('l1', 'Ana Souza', '52998224725');
+    ctx.banco.semear(A('stronix_catraca_vinculos', 10), { idCliente: 10, leadId: null, por: null, ativo: true, semVinculo: true, conflito: true, nome: 'Ana Souza' });
+    const r = await chamar('catraca-vinculos', { clientes: [cli(10, { cpf: '52998224725' }), cli(11, { cpf: '52998224725', ativo: false })] });
+    expect(r.corpo.vinculados).toEqual([10]);
+    expect(r.corpo.conflitos).toEqual([11]);
+    expect(vinculo(10)).toMatchObject({ leadId: 'l1', por: 'cpf', semVinculo: false, conflito: false, motivo: null });
+    expect(vinculo(10)).not.toHaveProperty('nome');
+    expect(vinculo(11)).toMatchObject({ leadId: null, semVinculo: false, conflito: true, motivo: 'cpf-nextfit' });
   });
 
   it('o vínculo manual nunca é sobrescrito, nem o desligamento manual', async () => {
