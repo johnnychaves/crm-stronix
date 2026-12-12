@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const { listeners, agg } = vi.hoisted(() => ({ listeners: [], agg: { fn: null } }));
+const { listeners, agg, docsQ } = vi.hoisted(() => ({ listeners: [], agg: { fn: null }, docsQ: { fn: null } }));
 vi.mock('../firebase.js', () => ({ appId: 'acad', TITULOS_PATH: 'stronix_titulos' }));
 vi.mock('firebase/firestore', () => ({
   collection: (db, ...path) => ({ path: path.join('/') }),
@@ -17,6 +17,7 @@ vi.mock('firebase/firestore', () => ({
   sum: (campo) => ({ sum: campo }),
   count: () => ({ count: true }),
   getAggregateFromServer: (...args) => agg.fn(...args),
+  getDocs: (...args) => docsQ.fn(...args),
 }));
 
 const { useTitulosVencidos, useTitulosAbertosEntre, useTitulosPagosNoDia, useTotaisAReceber, useTitulosCriadosEntre } = await import('../../hooks/useTitulosFinanceiro.js');
@@ -34,7 +35,7 @@ const renderizar = (hook, props) => act(async () => { root.render(h(Probe, { hoo
 const snap = (docs) => ({ docs: docs.map((d) => ({ id: d.id, data: () => ({ ...d, id: undefined }) })) });
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
-  root = null; result = null; listeners.length = 0; agg.fn = null;
+  root = null; result = null; listeners.length = 0; agg.fn = null; docsQ.fn = null;
   document.body.innerHTML = '';
 });
 
@@ -102,6 +103,29 @@ describe('soma do que está em aberto', () => {
     await renderizar(useTotaisAReceber, { db, active: true, versao: 0 });
     expect(result).toEqual({ erro: true });
     erro.mockRestore();
+  });
+
+  it('tira da soma as parcelas em aberto do cliente de teste, lidas pelo lead', async () => {
+    agg.fn = vi.fn(async () => ({ data: () => ({ centavos: 50000, qtd: 5 }) }));
+    docsQ.fn = vi.fn(async () => snap([
+      { id: 't1', leadId: 'j', status: 'aberto', valorCentavos: 10000 },
+      { id: 't2', leadId: 'j', status: 'pago', valorCentavos: 9000 },
+    ]));
+    await montar(useTotaisAReceber, { db, dono: 'u1', active: true, leadsDeTeste: 'j' });
+    expect(docsQ.fn).toHaveBeenCalledTimes(1);
+    expect(docsQ.fn.mock.calls[0][0].wheres).toEqual([
+      { field: 'leadId', op: 'in', value: ['j'] },
+      { field: 'donoAuthUid', op: '==', value: 'u1' },
+    ]);
+    expect(result).toEqual({ centavos: 40000, qtd: 4 });
+  });
+
+  it('sem cliente de teste não lê parcela nenhuma a mais', async () => {
+    agg.fn = vi.fn(async () => ({ data: () => ({ centavos: 100, qtd: 1 }) }));
+    docsQ.fn = vi.fn();
+    await montar(useTotaisAReceber, { db, active: true });
+    expect(docsQ.fn).not.toHaveBeenCalled();
+    expect(result).toEqual({ centavos: 100, qtd: 1 });
   });
 
   it('relê quando a assinatura das listas muda, e não a cada render', async () => {

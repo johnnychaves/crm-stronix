@@ -5,8 +5,9 @@
 //   comissões, carreira, Início, resumo diário);
 // - o lead marcado (makeScope do CRM e dos Relatórios, prospecção, faltosos e
 //   risco da manhã, aniversariantes da TV e do sino);
-// - as parcelas do lead que tem contrato marcado (os useTitulos* das telas e o
-//   resumo diário).
+// - as parcelas do lead que tem contrato marcado (os useTitulos* das telas, a
+//   soma do "A receber" pelo descontarAbertosDeTeste e o resumo diário);
+// - os números da carteira em Clientes.
 // A ficha, as listas e o Pipeline continuam mostrando o cliente, para dar para
 // testar. A marca só se grava pelo servidor (script), nunca pela tela.
 // Puro e sem import: a api/ também lê.
@@ -27,4 +28,20 @@ export function semTitulosDeTeste(titulos, ids) {
   if (!Array.isArray(titulos) || !ids?.size) return titulos;
   const fora = titulos.some((t) => ids.has(t?.leadId));
   return fora ? titulos.filter((t) => !ids.has(t?.leadId)) : titulos;
+}
+
+// A soma do "A receber" vem do servidor (getAggregateFromServer) e conta tudo o
+// que está em aberto. Aqui sai o que é do cliente de teste: `titulos` são as
+// parcelas dos leads de teste, lidas à parte, e só as em aberto descontam.
+// Totais que não são números (null carregando, { erro }) voltam como vieram.
+export function descontarAbertosDeTeste(totais, titulos) {
+  if (!totais || totais.erro || !Array.isArray(titulos) || !titulos.length) return totais;
+  const abertos = titulos.filter((t) => t?.status === 'aberto');
+  if (!abertos.length) return totais;
+  const centavos = abertos.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
+  return {
+    ...totais,
+    centavos: Math.max(0, (Number(totais.centavos) || 0) - centavos),
+    qtd: Math.max(0, (Number(totais.qtd) || 0) - abertos.length),
+  };
 }

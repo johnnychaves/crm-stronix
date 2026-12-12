@@ -2,7 +2,7 @@
 // contrato e as parcelas das contas da academia, e a venda a copia do lead
 // para o contrato.
 import { describe, it, expect } from 'vitest';
-import { ehTeste, leadsDeTeste, semTitulosDeTeste } from '../clienteTeste.js';
+import { descontarAbertosDeTeste, ehTeste, leadsDeTeste, semTitulosDeTeste } from '../clienteTeste.js';
 import { normalizeContracts } from '../operacional/base.js';
 import { makeScope } from '../crm/scope.js';
 import { buildMatriculaWrites } from '../contracts.js';
@@ -54,5 +54,19 @@ describe('clienteTeste', () => {
     const base = { plan: { id: 'p', name: 'Plano', price: 100, durationMonths: 1 }, value: 100, startsAt: new Date(2026, 11, 12), appUser: { id: 'u1', name: 'U' } };
     expect(buildMatriculaWrites({ ...base, lead: { id: 'j', name: 'J', teste: true } }).contract.teste).toBe(true);
     expect('teste' in buildMatriculaWrites({ ...base, lead: { id: 'a', name: 'A' } }).contract).toBe(false);
+  });
+
+  it('a soma do "A receber" desconta só as parcelas em aberto do cliente de teste', () => {
+    const totais = { centavos: 50000, qtd: 5 };
+    const deTeste = [
+      { leadId: 'j', status: 'aberto', valorCentavos: 10000 },
+      { leadId: 'j', status: 'aberto', valorCentavos: 5000 },
+      { leadId: 'j', status: 'pago', valorCentavos: 7000 },
+    ];
+    expect(descontarAbertosDeTeste(totais, deTeste)).toEqual({ centavos: 35000, qtd: 3 });
+    expect(descontarAbertosDeTeste(totais, [])).toBe(totais);
+    expect(descontarAbertosDeTeste(null, deTeste)).toBe(null);
+    expect(descontarAbertosDeTeste({ erro: true }, deTeste)).toEqual({ erro: true });
+    expect(descontarAbertosDeTeste({ centavos: 100, qtd: 1 }, deTeste)).toEqual({ centavos: 0, qtd: 0 });
   });
 });
