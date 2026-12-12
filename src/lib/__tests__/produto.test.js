@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   PRODUTOS, NOME_DO_PRODUTO, ENDERECO_DO_PRODUTO,
-  produtoDe, ehGestao, produtoDoHost, enderecoDoProduto, enderecoDoProdutoDe, origemDosLinks,
+  produtoDe, ehGestao, produtoDoHost, enderecoDoProduto, enderecoDoProdutoDe, origemDosLinks, semCobranca,
 } from '../produto.js';
 import { MODULES } from '../modules.js';
 
@@ -85,6 +85,17 @@ describe('endereço dos links', () => {
   it('origemDosLinks: sem origem válida, o endereço do produto', () => {
     expect(origemDosLinks([MODULES.FALTOSOS], undefined)).toBe('https://gestaostronix.com.br');
     expect(origemDosLinks([], 'não é endereço')).toBe('https://stronilead.com.br');
+  });
+});
+
+describe('semCobranca', () => {
+  // Johnny, 11/12/2026: "O gestão stronix não irei cobrar. Ainda."
+  it('a Gestão fica fora da cobrança; o Stronilead, não', () => {
+    expect(semCobranca([MODULES.FALTOSOS])).toBe(true);
+    expect(semCobranca({ modules: [MODULES.FALTOSOS] })).toBe(true);
+    expect(semCobranca([])).toBe(false);
+    expect(semCobranca(undefined)).toBe(false);
+    expect(semCobranca({ modules: 'faltosos' })).toBe(false);
   });
 });
 

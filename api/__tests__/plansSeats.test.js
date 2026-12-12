@@ -48,6 +48,9 @@ beforeEach(() => {
 });
 
 describe('getSeatUsage: vagas por papel', () => {
+  // Stronilead: a Gestão não tem limite de vagas (bloco abaixo).
+  beforeEach(() => { banco.tenants = { [T]: { plan: 'starter' } }; });
+
   it('conta o professor à parte: nem consultor nem gestor', async () => {
     banco.usuarios = [GESTOR, CONSULTOR, CONSULTOR, PROFESSOR, PROFESSOR];
     expect(await getSeatUsage(T)).toMatchObject({
@@ -64,6 +67,28 @@ describe('getSeatUsage: vagas por papel', () => {
     banco.planos = [{ slug: 'starter', maxManagers: 1, maxConsultants: 1, extraUserPrice: 30, maxExtraUsers: 5 }];
     banco.usuarios = [GESTOR, CONSULTOR, PROFESSOR, PROFESSOR];
     expect(await getSeatUsage(T)).toMatchObject({ consultants: 1, professors: 2, extraConsultants: 0 });
+  });
+});
+
+describe('getSeatUsage: a STRONIX Gestão não tem limite de vagas', () => {
+  it('com o módulo, sem limite de gestor nem de consultor, e sem extra pago', async () => {
+    banco.planos = [{ slug: 'starter', maxManagers: 1, maxConsultants: 1, extraUserPrice: 30, maxExtraUsers: 5 }];
+    banco.usuarios = [GESTOR, CONSULTOR, CONSULTOR, CONSULTOR];
+    const seats = await getSeatUsage(T);
+    expect(seats).toMatchObject({
+      consultants: 3, maxManagers: Infinity, maxConsultants: Infinity,
+      extraUserPrice: null, extraConsultants: 0, atLimit: false,
+    });
+    expect(canAddSeat(seats, 'consultant')).toEqual({ ok: true });
+    expect(canAddSeat(seats, 'admin')).toEqual({ ok: true });
+  });
+
+  it('a mesma academia sem o módulo segue o plano', async () => {
+    banco.tenants = { [T]: { plan: 'starter' } };
+    banco.planos = [{ slug: 'starter', maxManagers: 1, maxConsultants: 1, extraUserPrice: 30, maxExtraUsers: 5 }];
+    banco.usuarios = [GESTOR, CONSULTOR, CONSULTOR];
+    const seats = await getSeatUsage(T);
+    expect(seats).toMatchObject({ maxConsultants: 1, extraConsultants: 1, extraUserPrice: 30 });
   });
 });
 

@@ -60,7 +60,8 @@ describe('GET /api/super-overview: professores e módulos', () => {
   });
 
   it('professor fica fora dos consultores e do preço dos extras', async () => {
-    banco.tenants['stronix-crm-app'] = { displayName: 'STRONIX', status: 'active', plan: 'starter', modules: ['faltosos'] };
+    // Sem o módulo: a Gestão fica fora do MRR (bloco abaixo).
+    banco.tenants['stronix-crm-app'] = { displayName: 'STRONIX', status: 'active', plan: 'starter' };
     // Um gestor, dois consultores, um cadastro antigo sem papel (conta como
     // consultor) e dois professores.
     banco.equipe['stronix-crm-app'] = [
@@ -90,5 +91,25 @@ describe('GET /api/super-overview: professores e módulos', () => {
     expect(academia(res, 'stronix-crm-app').modules).toEqual(['faltosos']);
     expect(academia(res, 'shape-one').modules).toEqual([]);
     expect(academia(res, 'power-club').modules).toEqual([]);
+  });
+});
+
+// Divisão Stronilead e STRONIX Gestão: o console mostra o sistema de cada
+// academia, e a Gestão, sem cobrança por enquanto, fica fora do MRR.
+describe('GET /api/super-overview: sistema da academia', () => {
+  beforeEach(() => {
+    banco.tenants = {};
+    banco.equipe = {};
+    precos.effectivePrice.mockReset();
+    precos.effectivePrice.mockImplementation(() => 197);
+  });
+
+  it('cada academia leva o sistema, e a Gestão entra com preço zero no MRR', async () => {
+    banco.tenants['stronix-crm-app'] = { displayName: 'STRONIX', status: 'active', plan: 'pro', modules: ['faltosos'] };
+    banco.tenants['shape-one'] = { displayName: 'Shape One', status: 'active', plan: 'pro' };
+    const res = await consultar();
+    expect(academia(res, 'stronix-crm-app')).toMatchObject({ produto: 'gestao', price: 0 });
+    expect(academia(res, 'shape-one')).toMatchObject({ produto: 'stronilead', price: 197 });
+    expect(res.body.totals.mrr).toBe(197);
   });
 });

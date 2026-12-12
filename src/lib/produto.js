@@ -57,6 +57,14 @@ export function ehGestao(tenantOrModules) {
   return produtoDe(tenantOrModules) === PRODUTOS.GESTAO;
 }
 
+// A academia fica fora da cobrança? Por enquanto, toda a Gestão (Johnny,
+// 11/12/2026: "O gestão stronix não irei cobrar. Ainda."): sem teste grátis,
+// sem assinatura no Asaas, sem mensalidade atrasada e sem limite de vagas.
+// Quando ele decidir cobrar, a mudança começa aqui.
+export function semCobranca(tenantOrModules) {
+  return ehGestao(tenantOrModules);
+}
+
 // O produto de um endereço (o host, com ou sem porta, em qualquer caixa).
 // null quando o endereço não é de produto nenhum.
 export function produtoDoHost(host) {

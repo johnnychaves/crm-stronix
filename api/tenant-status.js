@@ -6,6 +6,7 @@ import { writeTenantPrivate } from './_tenantPrivate.js';
 import { withSentry } from './_sentry.js';
 import { KNOWN_MODULES, normalizeModules } from '../src/lib/modules.js';
 import { normalizeAccent } from '../src/lib/accentColor.js';
+import { semCobranca } from '../src/lib/produto.js';
 import { humanInteractionCount, zapSignalCount } from './_interactionStats.js';
 
 // Atualiza status / plano / cobrança / perfil de uma organização — SUPERADMIN only.
@@ -133,6 +134,14 @@ export default withSentry(async function handler(req, res) {
     const update = { updatedAt: admin.firestore.FieldValue.serverTimestamp() };
     let statusChanged = false;
 
+    // A STRONIX Gestão (com o módulo agora ou depois deste pedido) não ganha
+    // dias de teste: não tem cobrança por enquanto (semCobranca).
+    const antes = existing.data() || {};
+    const modulosDepois = Array.isArray(modules) ? normalizeModules(modules) : antes.modules;
+    if (semCobranca(modulosDepois) && trialDays !== undefined && Number(trialDays) > 0) {
+      return res.status(409).json({ error: 'A STRONIX Gestão não tem teste grátis nem cobrança por enquanto.' });
+    }
+
     if (status !== undefined) {
       if (!STATUSES.includes(status)) {
         return res.status(400).json({ error: "status deve ser 'active' ou 'suspended'." });
@@ -183,6 +192,17 @@ export default withSentry(async function handler(req, res) {
         return res.status(400).json({ error: `Módulo inválido. Os módulos que existem são: ${KNOWN_MODULES.join(', ')}.` });
       }
       update.modules = normalizeModules(modules);
+    }
+    // A STRONIX Gestão não tem cobrança por enquanto (semCobranca, em
+    // src/lib/produto.js): não ganha teste grátis e, quando a academia vira
+    // Gestão, o teste que ela tinha acaba (senão o fim do teste a bloquearia).
+    // A assinatura do Asaas, se houver, não é cancelada daqui: o console avisa.
+    if (update.modules && semCobranca(update.modules) && !semCobranca(antes.modules)) {
+      if (antes.trialEndsAt) update.trialEndsAt = null;
+      if (antes.status === 'trial' && update.status === undefined) {
+        update.status = 'active';
+        statusChanged = true;
+      }
     }
     // Notas internas (CRM do dono sobre o cliente) — só o super-admin lê/escreve.
     if (internalNotes !== undefined) {

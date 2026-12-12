@@ -5,6 +5,7 @@ import { readTenantPrivate } from './_tenantPrivate.js';
 import { withSentry } from './_sentry.js';
 import { ROLES } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
+import { produtoDe, semCobranca } from '../src/lib/produto.js';
 import { humanInteractionCount, lastHumanInteractionMillis, zapSignalCount } from './_interactionStats.js';
 
 // Visão agregada da plataforma para o painel super-admin — SUPER-ADMIN only.
@@ -94,7 +95,9 @@ async function tenantMetrics(doc, plansMap) {
     billingCycle: data.billingCycle || null,
     lastInvoiceUrl: data.lastInvoiceUrl || null,
     // Preço efetivo inclui consultores EXTRAS (além dos inclusos no plano).
-    price: effectivePrice({ plan, monthlyPrice, consultantCount }, plansMap),
+    // A Gestão não tem cobrança por enquanto (semCobranca): fica fora do MRR.
+    price: semCobranca(data) ? 0 : effectivePrice({ plan, monthlyPrice, consultantCount }, plansMap),
+    produto: produtoDe(data),
     userCount,
     managerCount,
     consultantCount,

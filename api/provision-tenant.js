@@ -7,6 +7,8 @@ import { writeTenantPrivate } from './_tenantPrivate.js';
 import { passwordPolicyError, passwordRejection } from './_auth.js';
 import { withSentry } from './_sentry.js';
 import { tenantSlugProblem } from '../src/lib/tenantSlug.js';
+import { MODULES } from '../src/lib/modules.js';
+import { PRODUTOS, semCobranca } from '../src/lib/produto.js';
 
 const USERS_PATH = 'stronix_users';
 const SOURCES_PATH = 'stronix_sources';
@@ -125,7 +127,7 @@ export default withSentry(async function handler(req, res) {
     try {
       const {
         tenantId, displayName, adminEmail, adminPassword, adminName, plan, trialDays,
-        city, state, responsiblePhone, internal, monthlyPrice, resendInvite, profile,
+        city, state, responsiblePhone, internal, monthlyPrice, resendInvite, profile, produto,
       } = req.body || {};
 
       const slug = String(tenantId || '').trim().toLowerCase();
@@ -211,11 +213,20 @@ export default withSentry(async function handler(req, res) {
         normalizedPlan = def?.slug || 'starter';
       }
 
+      // Produto da academia (divisão Stronilead e STRONIX Gestão, src/lib/produto.js).
+      // A Gestão nasce com o módulo e, sem cobrança por enquanto (semCobranca),
+      // ativa direto: sem teste grátis e sem preço negociado.
+      if (produto !== undefined && produto !== PRODUTOS.STRONILEAD && produto !== PRODUTOS.GESTAO) {
+        return res.status(400).json({ error: 'Sistema inválido: use stronilead ou gestao.' });
+      }
+      const modules = produto === PRODUTOS.GESTAO ? [MODULES.FALTOSOS] : [];
+      const foraDaCobranca = semCobranca(modules);
+
       const days = Number(trialDays);
-      if (trialDays !== undefined && trialDays !== '' && (!Number.isFinite(days) || days < 0 || days > 365)) {
+      if (!foraDaCobranca && trialDays !== undefined && trialDays !== '' && (!Number.isFinite(days) || days < 0 || days > 365)) {
         return res.status(400).json({ error: 'Dias de teste deve ser um número entre 0 e 365.' });
       }
-      const useTrial = Number.isFinite(days) && days > 0;
+      const useTrial = !foraDaCobranca && Number.isFinite(days) && days > 0;
       const status = useTrial ? 'trial' : 'active';
       const trialEndsAt = useTrial
         ? admin.firestore.Timestamp.fromMillis(Date.now() + days * 24 * 60 * 60 * 1000)
@@ -223,7 +234,7 @@ export default withSentry(async function handler(req, res) {
 
       // Preço negociado (opcional): vira o monthlyPrice do tenant (override do
       // catálogo no MRR/assinatura — mesmo campo já usado pelo super-admin).
-      const negotiated = monthlyPrice === undefined || monthlyPrice === null || monthlyPrice === ''
+      const negotiated = foraDaCobranca || monthlyPrice === undefined || monthlyPrice === null || monthlyPrice === ''
         ? null : Number(monthlyPrice);
       if (negotiated !== null && (!Number.isFinite(negotiated) || negotiated < 0)) {
         return res.status(400).json({ error: 'Preço negociado inválido.' });
@@ -269,6 +280,7 @@ export default withSentry(async function handler(req, res) {
           status,
           plan: normalizedPlan,
           trialEndsAt,
+          ...(modules.length ? { modules } : {}),
           settings: {
             logoUrl: '',
             city: String(city || '').trim(),
@@ -352,11 +364,11 @@ export default withSentry(async function handler(req, res) {
 
       await logAudit({
         action: 'tenant.provision', tenantId: slug, actorUid: auth.uid,
-        details: { displayName: String(displayName).trim(), plan: normalizedPlan, status, mode: inviteMode ? 'invite' : 'password', internal: internal === true },
+        details: { displayName: String(displayName).trim(), plan: normalizedPlan, status, mode: inviteMode ? 'invite' : 'password', internal: internal === true, produto: modules.length ? PRODUTOS.GESTAO : PRODUTOS.STRONILEAD, ...(modules.length ? { modules } : {}) },
       });
 
       return res.status(200).json({
-        ok: true, tenantId: slug, plan: normalizedPlan, status,
+        ok: true, tenantId: slug, plan: normalizedPlan, status, modules,
         mode: inviteMode ? 'invite' : 'password',
         ...(userRecord ? { adminUid: userRecord.uid } : {}),
         ...(inviteMode ? { inviteToken, inviteEmail: normalizedEmail, expiresInDays: INVITE_TTL_DAYS } : {}),

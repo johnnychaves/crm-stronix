@@ -155,6 +155,9 @@
 .console-root .b-pendente{ background:rgba(245,178,61,.16); color:var(--warn); }
 .console-root .b-paga{ background:rgba(31,203,139,.13); color:var(--success); }
 .console-root .b-atrasada{ background:rgba(251,85,112,.14); color:#FF8497; }
+/* sistema da academia (divisão Stronilead e STRONIX Gestão) */
+.console-root .b-lead{ background:rgba(255,106,43,.14); color:#FF9A6B; }
+.console-root .b-gestao{ background:rgba(45,212,191,.14); color:#5EEAD4; }
 .console-root .plan-chip{ font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:7px; }
 .console-root .pc-Essencial{ background:rgba(255,255,255,.07); color:var(--muted); }
 .console-root .pc-Pro{ background:rgba(43,89,255,.16); color:var(--brand-300); }
