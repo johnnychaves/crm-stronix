@@ -253,6 +253,27 @@ describe('coach-agenda-marcar', () => {
     expect(r.corpo.message).toContain('Já fez 2 de 2 nesta semana');
   });
 
+  // Regra do Johnny de 12/12/2026 ("não tem como ele estar em dois horários"),
+  // depois da caça de cenários: o aluno marcava duas aulas que se cruzam.
+  it('marcado às 18:00, não marca outra aula que cruza o horário, nem entra na fila dela', async () => {
+    ctx.banco.semear(A('stronix_grades', 'g3'), {
+      name: 'Funcional 2', modalidadeId: 'func', ativo: true, professorId: 'p1', professorName: 'Heloísa',
+      horarios: [{ id: 'hx', diaSemana: 4, inicio: '18:30', duracaoMin: 60, vagas: 1 }],
+    });
+    const K_X = `g3_${QUI}_1830`;
+    expect((await marcar('ana')).status).toBe(200);
+    const visto = (await ver()).corpo.aulas.find((a) => a.chave === K_X);
+    expect(visto.acao).toMatchObject({ pode: false, motivo: 'mesmo-horario', texto: expect.stringContaining('das 18:00, no mesmo horário') });
+    expect((await marcar('ana', K_X))).toMatchObject({ status: 409, corpo: { error: 'mesmo-horario' } });
+    // Lotada, a fila também não é oferecida.
+    expect((await marcar('bia', K_X)).status).toBe(200);
+    expect((await ver()).corpo.aulas.find((a) => a.chave === K_X).acao).toMatchObject({ pode: false, motivo: 'mesmo-horario' });
+    expect((await fila('ana', true, K_X)).status).toBe(409);
+    // Cancelou a das 18:00: a das 18:30 volta a valer (aqui, a fila).
+    expect((await cancelar('ana')).status).toBe(200);
+    expect((await ver()).corpo.aulas.find((a) => a.chave === K_X).acao).toMatchObject({ tipo: 'fila', pode: true });
+  });
+
   it('com o crédito do cancelamento no prazo, entra como reposição', async () => {
     // Cancelou no prazo a aula da semana passada: nasce 1 crédito (1 por mês no plano).
     ctx.banco.semear(AULA('g1_2026-12-03_1800'), {
