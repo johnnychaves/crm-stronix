@@ -13,7 +13,7 @@ const MODULE_ROWS = [
   {
     key: MODULES.FALTOSOS,
     title: 'Stronix 2.0',
-    hint: 'Libera o papel Professor em Equipe & acessos e as telas de Professores. Vale no próximo login ou F5 de cada pessoa.',
+    hint: 'Faz da academia uma STRONIX Gestão, sem cobrança por enquanto: o teste grátis, se houver, acaba ao ligar. Vale no próximo login ou F5 de cada pessoa.',
   },
   {
     key: MODULES.INDICACAO_UNIVERSAL,
@@ -40,6 +40,8 @@ function TenantModulesCard({ tenant, save, professores = 0 }) {
     if (salvando) return;
     const ligado = hasModule(ligados, key);
     if (ligado && key === MODULES.FALTOSOS && professores > 0 && !window.confirm(confirmText(professores))) return;
+    if (!ligado && key === MODULES.FALTOSOS && tenant?.asaasSubscriptionId
+      && !window.confirm('Esta academia tem assinatura no Asaas, que continua cobrando até ser cancelada em Gerenciar. Ligar a Gestão mesmo assim?')) return;
     const proxima = ligado ? ligados.filter((m) => m !== key) : [...ligados, key];
     setSalvando(key);
     setErro('');

@@ -118,6 +118,11 @@ vi.mock('../_firebaseAdmin.js', () => {
   };
 });
 
+// A Gestão não tem cobrança por enquanto (semCobranca, src/lib/produto.js) e,
+// por isso, não tem limite de vagas (plansSeats.test.js cobre isso). Estes
+// testes seguem cobrando as vagas e o extra pago com o módulo ligado, para o
+// dia em que a Gestão voltar a cobrar.
+vi.mock('../../src/lib/produto.js', async (original) => ({ ...(await original()), semCobranca: () => false }));
 vi.mock('../_rateLimit.js', () => ({
   checkRateLimit: async () => ({ ok: true }),
   clientIp: () => '203.0.113.9',

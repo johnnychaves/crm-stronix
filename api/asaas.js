@@ -13,6 +13,10 @@ import { withSentry } from './_sentry.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { comStronizap, linhaDoStronizap, stronizapNoBoleto } from '../src/lib/stronizapNoBoleto.js';
 import { avisarCobrancaAoStronizap } from './_loja.js';
+import { semCobranca } from '../src/lib/produto.js';
+
+// A Gestão não tem cobrança por enquanto (semCobranca, em src/lib/produto.js).
+const SEM_COBRANCA_MSG = 'A STRONIX Gestão não tem cobrança por enquanto.';
 
 // A linha do Stronizap da Loja que a assinatura passa a levar (só no mensal).
 const linhaGravada = (tenant) =>
@@ -244,6 +248,7 @@ async function handleSubscription(req, res, auth) {
     }
 
     if (req.method === 'POST') {
+      if (semCobranca(tenant)) return res.status(409).json({ error: SEM_COBRANCA_MSG });
       const { cpfCnpj, email, mobilePhone } = req.body || {};
       const cycle = req.body?.cycle === 'annual' ? 'annual' : 'monthly';
 
@@ -382,7 +387,8 @@ async function handleTenantSelf(req, res, auth) {
       })
       .sort((a, b) => (a.priceMonthly || 0) - (b.priceMonthly || 0));
     const cur = plansMap.get(tenant.plan);
-    const curLimits = cur ? planSeatLimits(cur) : null;
+    // A Gestão não tem limite de vagas (getSeatUsage): sem limites na tela.
+    const curLimits = cur && !semCobranca(tenant) ? planSeatLimits(cur) : null;
     return res.status(200).json({
       plan: tenant.plan || null,
       planName: cur?.name || tenant.plan || '—',
@@ -402,6 +408,7 @@ async function handleTenantSelf(req, res, auth) {
       paymentStatus: tenant.paymentStatus || null,
       nextBillingAt: tenant.nextBillingAt?.toMillis?.() || null,
       hasSubscription: !!tenant.asaasSubscriptionId,
+      semCobranca: semCobranca(tenant),
       lastInvoiceUrl: tenant.lastInvoiceUrl || null,
       // Limites do plano ATUAL p/ a tela de Equipe mostrar "X de Y" por papel.
       seatLimits: curLimits ? {
@@ -457,6 +464,7 @@ async function handleTenantSelf(req, res, auth) {
   }
 
   if (req.method === 'POST' && req.body?.action === 'migrate') {
+    if (semCobranca(tenant)) return res.status(409).json({ error: SEM_COBRANCA_MSG });
     const newPlan = String(req.body.plan || '');
     const planDoc = plansMap.get(newPlan);
     if (!planDoc || planDoc.isActive === false) return res.status(400).json({ error: 'Plano inválido ou indisponível.' });
@@ -489,6 +497,7 @@ async function handleTenantSelf(req, res, auth) {
   // catálogo dinâmico (priceMonthly/priceAnnual) + consultores extras; preço
   // negociado (monthlyPrice) tem prioridade. Mesma base do caminho super-admin.
   if (req.method === 'POST' && req.body?.action === 'activate') {
+    if (semCobranca(tenant)) return res.status(409).json({ error: SEM_COBRANCA_MSG });
     if (!isAsaasConfigured()) return res.status(503).json({ error: 'Cobrança indisponível no momento. Fale com o suporte.' });
     const chosen = String(req.body.plan || tenant.plan || '');
     const planDoc = plansMap.get(chosen);

@@ -177,3 +177,44 @@ describe('GET /api/tenant-status: professores e módulos', () => {
     expect(res.body.modules).toEqual([]);
   });
 });
+
+// Divisão Stronilead e STRONIX Gestão: a Gestão não tem cobrança por enquanto.
+// Ligar o módulo numa academia em teste acaba o teste (senão ela seria
+// bloqueada no fim dele), e a Gestão não ganha teste novo.
+describe('POST /api/tenant-status: a Gestão fica fora da cobrança', () => {
+  it('ligar a Gestão numa academia em teste acaba o teste e a deixa ativa', async () => {
+    banco.tenants['stronix-crm-app'] = { displayName: 'Teste', status: 'trial', trialEndsAt: { ms: 1 } };
+    const res = await enviar({ tenantId: 'stronix-crm-app', modules: ['faltosos'] });
+    expect(res.statusCode).toBe(200);
+    expect(gravado()).toMatchObject({ modules: ['faltosos'], status: 'active', trialEndsAt: null, statusChangedAt: 'agora' });
+  });
+
+  it('ligar a Gestão numa academia ativa não mexe no status', async () => {
+    const res = await enviar({ tenantId: 'stronix-crm-app', modules: ['faltosos'] });
+    expect(res.statusCode).toBe(200);
+    expect(gravado()).not.toHaveProperty('status');
+    expect(gravado()).not.toHaveProperty('trialEndsAt');
+  });
+
+  it('ligar outro módulo numa academia em teste não acaba o teste', async () => {
+    banco.tenants['stronix-crm-app'] = { displayName: 'Teste', status: 'trial', trialEndsAt: { ms: 1 } };
+    const res = await enviar({ tenantId: 'stronix-crm-app', modules: ['indicacao_universal'] });
+    expect(res.statusCode).toBe(200);
+    expect(gravado()).not.toHaveProperty('status');
+  });
+
+  it('a Gestão não ganha dias de teste', async () => {
+    banco.tenants['stronix-crm-app'].modules = ['faltosos'];
+    const res = await enviar({ tenantId: 'stronix-crm-app', trialDays: 14 });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('A STRONIX Gestão não tem teste grátis nem cobrança por enquanto.');
+    expect(banco.gravacoes).toEqual([]);
+  });
+
+  it('zerar o teste da Gestão continua valendo', async () => {
+    banco.tenants['stronix-crm-app'] = { displayName: 'STRONIX', status: 'trial', modules: ['faltosos'] };
+    const res = await enviar({ tenantId: 'stronix-crm-app', trialDays: 0 });
+    expect(res.statusCode).toBe(200);
+    expect(gravado()).toMatchObject({ status: 'active', trialEndsAt: null });
+  });
+});

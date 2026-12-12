@@ -56,6 +56,15 @@ describe('TenantModulesCard', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it('ligar a Gestão numa academia com assinatura no Asaas pede confirmação, e o não desiste', async () => {
+    const save = vi.fn(async () => {});
+    confirm.mockReturnValue(false);
+    await montar({ tenant: { id: 'shape-one', modules: [], asaasSubscriptionId: 'sub_1' }, save });
+    await clicar();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('assinatura no Asaas'));
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('desligar sem professor de login manda a lista sem ele, sem pedir confirmação', async () => {
     const save = vi.fn(async () => {});
     await montar({ tenant: { id: 'stronix-crm-app', modules: ['faltosos'] }, save, professores: 0 });

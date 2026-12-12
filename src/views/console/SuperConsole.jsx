@@ -5,6 +5,7 @@ import { collection, onSnapshot, doc, getDoc, setDoc, addDoc, deleteDoc, serverT
 import { signInWithCustomToken, setPersistence, browserSessionPersistence } from 'firebase/auth';
 import { planLabel, auditActionLabel, IMPERSONATION_KEY } from '../../lib/superadmin.js';
 import { tenantSlugProblem } from '../../lib/tenantSlug.js';
+import { NOME_DO_PRODUTO, PRODUTOS, origemDosLinks, produtoDe, semCobranca } from '../../lib/produto.js';
 import { lookupCep, lookupCnpj, isCepComplete, isCnpjComplete, isCpfComplete, isValidCpf } from '../../lib/brazilLookups.js';
 import { ticketMessages, isUnreadForSupport, nextMessageState } from '../../lib/ticketThread.js';
 import { Icon } from './consoleIcons.jsx';
@@ -59,6 +60,15 @@ function statusBadge(t) {
 const planChip = (slug) => <span className="plan-chip" style={{ background: 'rgba(43,89,255,.16)', color: '#9FBCFF' }}>{planLabel(slug)}</span>;
 const statusKey = (t) => (t.archived || t.status === 'suspended') ? 'cancelada' : t.paymentStatus === 'overdue' ? 'inadimplente' : t.status === 'trial' ? 'trial' : 'ativa';
 const payBadge = (s) => s === 'paid' ? <span className="badge b-paga">Pago</span> : s === 'overdue' ? <span className="badge b-atrasada">Atrasado</span> : s === 'pending' ? <span className="badge b-pendente">Pendente</span> : <span className="muted">—</span>;
+
+// Sistema da academia (divisão Stronilead e STRONIX Gestão, src/lib/produto.js).
+// A lista do super-overview já traz os módulos.
+const produtoDaAcademia = (t) => t.produto || produtoDe(t?.modules);
+const sistemaBadge = (t) => {
+  const gestao = produtoDaAcademia(t) === PRODUTOS.GESTAO;
+  return <span className={`badge ${gestao ? 'b-gestao' : 'b-lead'}`}>{gestao ? 'Gestão' : 'Stronilead'}</span>;
+};
+const SISTEMAS = [['todos', 'Todos os sistemas'], [PRODUTOS.STRONILEAD, 'Stronilead'], [PRODUTOS.GESTAO, 'Gestão']];
 
 const pct = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : null);
 
@@ -148,7 +158,8 @@ function Overview({ overview, tenants, loading, go }) {
             {d.recent.length ? d.recent.map((t) => (
               <tr key={t.id} onClick={() => go('tenants')}>
                 <td><GymCell t={t} sub={[t.settings?.city, t.settings?.state].filter(Boolean).join(' · ') || t.id} /></td>
-                <td>{planChip(t.plan)}</td>
+                <td>{sistemaBadge(t)}</td>
+                <td>{semCobranca(t.modules) ? <span className="muted">—</span> : planChip(t.plan)}</td>
                 <td>{statusBadge(t)}</td>
                 <td className="tnum muted" style={{ textAlign: 'right' }}>{t.lastActivityAt ? new Date(t.lastActivityAt).toLocaleDateString('pt-BR') : '—'}</td>
               </tr>
@@ -213,6 +224,7 @@ function Placeholder({ route }) {
 const CHIPS = [['todas', 'Todas'], ['ativa', 'Ativas'], ['trial', 'Trial'], ['inadimplente', 'Inadimplentes'], ['cancelada', 'Canceladas'], ['internas', 'Internas']];
 function Tenants({ tenants, plans, go, onReload }) {
   const [filter, setFilter] = useState('todas');
+  const [sistema, setSistema] = useState('todos');
   const [q, setQ] = useState('');
   const [showNew, setShowNew] = useState(false);
   // Mostra TODAS as academias, inclusive as internas (com selo) — internas só
@@ -220,7 +232,10 @@ function Tenants({ tenants, plans, go, onReload }) {
   const list = (tenants || []);
   const counts = { todas: list.length, ativa: 0, trial: 0, inadimplente: 0, cancelada: 0, internas: 0 };
   list.forEach((t) => { counts[statusKey(t)] += 1; if (t.internal) counts.internas += 1; });
+  const porSistema = { todos: list.length, [PRODUTOS.STRONILEAD]: 0, [PRODUTOS.GESTAO]: 0 };
+  list.forEach((t) => { porSistema[produtoDaAcademia(t)] += 1; });
   const shown = list
+    .filter((t) => sistema === 'todos' || produtoDaAcademia(t) === sistema)
     .filter((t) => filter === 'todas' ? true : filter === 'internas' ? t.internal : statusKey(t) === filter)
     .filter((t) => !q || (t.displayName || '').toLowerCase().includes(q.toLowerCase()));
   return (
@@ -236,21 +251,26 @@ function Tenants({ tenants, plans, go, onReload }) {
         ))}
         <div className="search-box"><Icon name="search" size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar academia…" /></div>
       </div>
+      <div className="toolbar" role="group" aria-label="Sistema">
+        {SISTEMAS.map(([k, label]) => (
+          <button key={k} className={`chip${sistema === k ? ' active' : ''}`} aria-pressed={sistema === k} onClick={() => setSistema(k)}>{label} <span className="cn">{porSistema[k]}</span></button>
+        ))}
+      </div>
       <div className="card">
         <table className="tbl">
-          <thead><tr><th>Academia</th><th>Plano</th><th>Status</th><th style={{ textAlign: 'right' }}>MRR</th><th>Pagamento</th><th>Cliente desde</th><th>Último acesso</th></tr></thead>
+          <thead><tr><th>Academia</th><th>Sistema</th><th>Plano</th><th>Status</th><th style={{ textAlign: 'right' }}>MRR</th><th>Pagamento</th><th>Cliente desde</th><th>Último acesso</th></tr></thead>
           <tbody>
             {shown.length ? shown.map((t) => (
               <tr key={t.id} onClick={() => go('tenant', t.id)}>
                 <td><GymCell t={t} sub={[t.settings?.city, t.settings?.state].filter(Boolean).join(' · ') || t.id} /></td>
                 <td>{planChip(t.plan)}</td>
                 <td>{statusBadge(t)}{t.internal ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', border: '1px solid var(--line)', borderRadius: 6, padding: '1px 6px' }}>interna</span> : null}</td>
-                <td className="tnum" style={{ textAlign: 'right' }}>{t.internal ? <span className="muted">—</span> : (t.price ? brl(t.price) : '—')}</td>
+                <td className="tnum" style={{ textAlign: 'right' }}>{semCobranca(t.modules) ? <span className="muted">Sem cobrança</span> : t.internal ? <span className="muted">—</span> : (t.price ? brl(t.price) : '—')}</td>
                 <td>{payBadge(t.paymentStatus)}</td>
                 <td className="muted tnum">{t.createdAt ? new Date(t.createdAt).toLocaleDateString('pt-BR') : '—'}</td>
                 <td className="muted">{t.lastActivityAt ? new Date(t.lastActivityAt).toLocaleDateString('pt-BR') : '—'}</td>
               </tr>
-            )) : <tr><td colSpan={7} className="empty">Nenhuma academia encontrada.</td></tr>}
+            )) : <tr><td colSpan={8} className="empty">Nenhuma academia encontrada.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -593,6 +613,7 @@ function NewTenantPanel({ plans, onClose, onDone }) {
   const activePlans = (plans || []).filter((p) => p.isActive !== false);
   const defaultPlan = activePlans.find((p) => p.isDefault)?.slug || activePlans[0]?.slug || 'starter';
   const [f, setF] = useState({
+    produto: PRODUTOS.STRONILEAD,
     displayName: '', tenantId: '', plan: defaultPlan, trialDays: '14',
     city: '', state: '', responsiblePhone: '', monthlyPrice: '', internal: false,
     mode: 'invite', adminName: '', adminEmail: '', adminPassword: '',
@@ -638,11 +659,15 @@ function NewTenantPanel({ plans, onClose, onDone }) {
     }
     if (cpfErr) { setErr('O CPF do responsável é inválido. Corrija antes de criar.'); return; }
     setSaving(true); setErr('');
+    // A Gestão não tem cobrança por enquanto: nasce ativa, sem teste e sem
+    // preço negociado (o servidor confere de novo).
+    const gestao = f.produto === PRODUTOS.GESTAO;
     const body = {
+      produto: f.produto,
       tenantId: f.tenantId, displayName: f.displayName.trim(),
       adminEmail: f.adminEmail.trim(),
       plan: f.plan,
-      trialDays: f.trialDays === '' ? 0 : Number(f.trialDays),
+      trialDays: gestao || f.trialDays === '' ? 0 : Number(f.trialDays),
       city: f.city.trim(), state: f.state.trim(),
       responsiblePhone: f.responsiblePhone.trim(),
       internal: f.internal,
@@ -654,7 +679,7 @@ function NewTenantPanel({ plans, onClose, onDone }) {
         responsibleName: f.responsibleName, email: f.email, phone: f.phone,
         responsibleCpf: f.responsibleCpf, responsibleBirth: f.responsibleBirth,
       },
-      ...(f.monthlyPrice !== '' ? { monthlyPrice: Number(f.monthlyPrice) } : {}),
+      ...(!gestao && f.monthlyPrice !== '' ? { monthlyPrice: Number(f.monthlyPrice) } : {}),
       ...(f.adminName.trim() ? { adminName: f.adminName.trim() } : {}),
       ...(f.mode === 'password' ? { adminPassword: f.adminPassword } : {}),
     };
@@ -669,7 +694,9 @@ function NewTenantPanel({ plans, onClose, onDone }) {
       if (!res.ok) { setErr(data.error || 'Erro ao criar a academia.'); setSaving(false); return; }
       setCreated({
         ...data,
-        link: data.inviteToken ? `${window.location.origin}/?invite=${encodeURIComponent(data.inviteToken)}&t=${encodeURIComponent(data.tenantId)}` : null,
+        // O convite sai do endereço do sistema da academia (gestaostronix.com.br
+        // na Gestão); no preview e no localhost, da origem aberta.
+        link: data.inviteToken ? `${origemDosLinks(data.modules, window.location.origin)}/?invite=${encodeURIComponent(data.inviteToken)}&t=${encodeURIComponent(data.tenantId)}` : null,
       });
     } catch (e) { console.error('provision', e); setErr('Erro ao criar a academia.'); setSaving(false); }
   };
@@ -694,7 +721,12 @@ function NewTenantPanel({ plans, onClose, onDone }) {
           <div className="card-pad" style={{ display: 'grid', gap: 14 }}>
             <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', display: 'grid', gap: 4, fontSize: 13 }}>
               <div><span className="muted">Academia:</span> <b>{f.displayName.trim()}</b> <span className="muted tnum">({created.tenantId})</span></div>
-              <div><span className="muted">Plano:</span> <b>{planLabelOf(created.plan)}</b> · {created.status === 'trial' ? `trial de ${f.trialDays || 0} dias` : 'ativa (sem trial)'}{f.internal ? ' · conta interna' : ''}</div>
+              <div><span className="muted">Sistema:</span> <b>{NOME_DO_PRODUTO[produtoDe(created.modules)]}</b></div>
+              {semCobranca(created.modules) ? (
+                <div><span className="muted">Cobrança:</span> <b>sem cobrança</b> · ativa{f.internal ? ' · conta interna' : ''}</div>
+              ) : (
+                <div><span className="muted">Plano:</span> <b>{planLabelOf(created.plan)}</b> · {created.status === 'trial' ? `trial de ${f.trialDays || 0} dias` : 'ativa (sem trial)'}{f.internal ? ' · conta interna' : ''}</div>
+              )}
               <div><span className="muted">Responsável:</span> {f.adminEmail.trim()}</div>
             </div>
             {created.mode === 'invite' ? (
@@ -720,6 +752,19 @@ function NewTenantPanel({ plans, onClose, onDone }) {
           </div>
         ) : (
           <div className="card-pad" style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="muted" style={{ fontSize: 12, fontWeight: 600 }} id="nova-academia-sistema">Sistema</div>
+              <div style={{ display: 'flex', gap: 10 }} role="radiogroup" aria-labelledby="nova-academia-sistema">
+                <button type="button" role="radio" aria-checked={f.produto === PRODUTOS.STRONILEAD} style={modeBtn(f.produto === PRODUTOS.STRONILEAD)} onClick={() => set('produto', PRODUTOS.STRONILEAD)}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>Stronilead</div>
+                  <div className="muted" style={{ fontSize: 11.5 }}>só o CRM, com teste grátis e mensalidade</div>
+                </button>
+                <button type="button" role="radio" aria-checked={f.produto === PRODUTOS.GESTAO} style={modeBtn(f.produto === PRODUTOS.GESTAO)} onClick={() => set('produto', PRODUTOS.GESTAO)}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>STRONIX Gestão</div>
+                  <div className="muted" style={{ fontSize: 11.5 }}>o sistema completo, ativa direto e sem cobrança por enquanto</div>
+                </button>
+              </div>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Nome da academia</span>
                 <input style={FLAG_INPUT} value={f.displayName} onChange={(e) => onName(e.target.value)} placeholder="Ex.: Studio Corpo & Movimento" autoFocus />
@@ -728,7 +773,7 @@ function NewTenantPanel({ plans, onClose, onDone }) {
                 <input style={FLAG_INPUT} value={f.tenantId} onChange={(e) => { setSlugTouched(true); set('tenantId', slugify(e.target.value)); }} placeholder="ex.: corpo-e-movimento" />
               </label>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            {f.produto === PRODUTOS.STRONILEAD && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Plano</span>
                 <select style={FLAG_INPUT} value={f.plan} onChange={(e) => set('plan', e.target.value)}>
                   {activePlans.length === 0 && <option value="starter">Starter</option>}
@@ -742,7 +787,7 @@ function NewTenantPanel({ plans, onClose, onDone }) {
               <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Dias de teste (0 = ativa direto)</span>
                 <input style={FLAG_INPUT} type="number" min="0" max="365" value={f.trialDays} onChange={(e) => set('trialDays', e.target.value)} placeholder="14" />
               </label>
-            </div>
+            </div>}
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Cidade</span>
                 <input style={FLAG_INPUT} value={f.city} onChange={(e) => set('city', e.target.value)} placeholder="Ex.: Porto Alegre" />
@@ -755,9 +800,11 @@ function NewTenantPanel({ plans, onClose, onDone }) {
               <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>WhatsApp do responsável</span>
                 <input style={FLAG_INPUT} value={f.responsiblePhone} onChange={(e) => set('responsiblePhone', e.target.value)} placeholder="55 51 99999-9999" />
               </label>
-              <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Preço negociado (R$/mês · opcional)</span>
-                <input style={FLAG_INPUT} type="number" min="0" value={f.monthlyPrice} onChange={(e) => set('monthlyPrice', e.target.value)} placeholder="vazio = preço do plano" />
-              </label>
+              {f.produto === PRODUTOS.STRONILEAD && (
+                <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Preço negociado (R$/mês · opcional)</span>
+                  <input style={FLAG_INPUT} type="number" min="0" value={f.monthlyPrice} onChange={(e) => set('monthlyPrice', e.target.value)} placeholder="vazio = preço do plano" />
+                </label>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div className={`sw${f.internal ? ' on' : ''}`} onClick={() => set('internal', !f.internal)} />
@@ -932,35 +979,42 @@ function ManagePanel({ tenant, plans, asaasConfigured, onClose, onDone }) {
     } catch (e) { console.error('manage save', e); setErr('Erro ao salvar.'); setSaving(false); }
   };
   const planList = (plans || []).filter((p) => p.isActive !== false || p.slug === tenant.plan);
+  // A STRONIX Gestão não tem cobrança por enquanto (semCobranca): só o status
+  // e, se sobrou, a assinatura antiga do Asaas para cancelar.
+  const gestao = semCobranca(tenant.modules);
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'grid', placeItems: 'center', padding: 16 }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(7,11,24,.6)', backdropFilter: 'blur(3px)' }} onClick={onClose} />
       <div className="card" style={{ position: 'relative', width: '100%', maxWidth: 460 }}>
         <div className="card-h"><h3>Gerenciar — {tenant.displayName}</h3><button className="icon-btn" onClick={onClose}><Icon name="close" size={15} /></button></div>
         <div className="card-pad" style={{ display: 'grid', gap: 14 }}>
+          {gestao ? (
+            <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>A <b style={{ color: 'var(--text)' }}>STRONIX Gestão</b> não tem cobrança por enquanto: sem plano, teste grátis nem mensalidade. Aqui só se suspende ou reativa o acesso.</div>
+          ) : (
           <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>O acesso é controlado <b style={{ color: 'var(--text)' }}>automaticamente</b> pela cobrança: <b style={{ color: 'var(--success)' }}>pago</b> libera · <b style={{ color: '#FF8497' }}>inadimplente + 3 dias</b> bloqueia o app. Os campos abaixo são p/ ajuste manual em casos especiais.</div>
-          <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Plano</span>
+          )}
+          {!gestao && <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Plano</span>
             <select style={FLAG_INPUT} value={f.plan} onChange={(e) => set('plan', e.target.value)}>
               {planList.length === 0 && <option value={tenant.plan}>{tenant.plan}</option>}
               {planList.map((p) => <option key={p.id || p.slug} value={p.slug}>{p.name}{p.priceMonthly ? ` · ${brl(p.priceMonthly)}/mês` : ''}</option>)}
             </select>
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          </label>}
+          <div style={{ display: 'grid', gridTemplateColumns: gestao ? '1fr' : '1fr 1fr', gap: 12 }}>
             <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Status</span>
               <select style={FLAG_INPUT} value={f.status} onChange={(e) => set('status', e.target.value)}>
                 <option value="active">Ativa</option><option value="suspended">Suspensa</option>
               </select>
             </label>
-            <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Pagamento</span>
+            {!gestao && <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Pagamento</span>
               <select style={FLAG_INPUT} value={f.paymentStatus} onChange={(e) => set('paymentStatus', e.target.value)}>
                 <option value="">—</option><option value="paid">Pago</option><option value="pending">Pendente</option><option value="overdue">Inadimplente</option>
               </select>
-            </label>
+            </label>}
           </div>
-          <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Trial (dias) — vazio = não mexe · 0 = encerra</span>
+          {!gestao && <label style={{ display: 'grid', gap: 6 }}><span className="muted" style={{ fontSize: 12 }}>Trial (dias) — vazio = não mexe · 0 = encerra</span>
             <input style={FLAG_INPUT} type="number" min="0" value={f.trialDays} onChange={(e) => set('trialDays', e.target.value)} placeholder="—" />
-          </label>
-          <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+          </label>}
+          {(!gestao || tenant.asaasSubscriptionId) && <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
             <div className="muted" style={{ fontSize: 12, marginBottom: 8, fontWeight: 600 }}>Cobrança automática (Asaas)</div>
             {!asaasConfigured ? (
               <div className="muted" style={{ fontSize: 12 }}>Asaas não configurado (defina as chaves no Vercel).</div>
@@ -980,7 +1034,8 @@ function ManagePanel({ tenant, plans, asaasConfigured, onClose, onDone }) {
                 <button className="btn btn-primary btn-sm" style={{ justifySelf: 'start' }} onClick={() => callAsaas('POST', { cpfCnpj: asaas.cpfCnpj, email: asaas.email, cycle: asaas.cycle })} disabled={asaasBusy}>{asaasBusy ? 'Criando…' : 'Criar assinatura no Asaas'}</button>
               </div>
             )}
-          </div>
+            {gestao && <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>A assinatura vem de antes de a academia virar Gestão e continua cobrando até ser cancelada.</div>}
+          </div>}
           {err && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button className="btn btn-ghost btn-sm" onClick={onClose}>Cancelar</button>
@@ -1115,7 +1170,7 @@ function Detail({ tenantId, tenants, overview, audit, plans, asaasConfigured, go
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setErr(data.error || 'Erro ao gerar o link.');
-      else setInviteLink(`${window.location.origin}/?invite=${encodeURIComponent(data.inviteToken)}&t=${encodeURIComponent(data.tenantId)}`);
+      else setInviteLink(`${origemDosLinks(tenant.modules, window.location.origin)}/?invite=${encodeURIComponent(data.inviteToken)}&t=${encodeURIComponent(data.tenantId)}`);
     } catch (e) { console.error('resend invite', e); setErr('Erro ao gerar o link.'); }
     finally { setInviteBusy(false); }
   };
@@ -1200,8 +1255,15 @@ function Detail({ tenantId, tenants, overview, audit, plans, asaasConfigured, go
             <h1>{t.displayName} {statusBadge(t)}</h1>
             <div className="dh-meta">
               <span><Icon name="building" size={14} /> {[t.settings?.city, t.settings?.state].filter(Boolean).join(' · ') || t.id}</span>
-              <span>Plano <b>{planLabel(t.plan)}</b></span>
-              <span>MRR <b>{t.price ? brl(t.price) : '—'}</b></span>
+              <span>Sistema <b>{NOME_DO_PRODUTO[produtoDaAcademia(t)]}</b></span>
+              {semCobranca(t.modules) ? (
+                <span>Cobrança <b>sem cobrança</b></span>
+              ) : (
+                <>
+                  <span>Plano <b>{planLabel(t.plan)}</b></span>
+                  <span>MRR <b>{t.price ? brl(t.price) : '—'}</b></span>
+                </>
+              )}
               <span>Desde <b>{t.createdAt ? new Date(t.createdAt).toLocaleDateString('pt-BR') : '—'}</b></span>
             </div>
           </div>
