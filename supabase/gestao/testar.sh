@@ -15,7 +15,7 @@ end \$\$;"
 for f in migrations/*.sql; do
   # pg_net e pg_cron não existem no Postgres local; os agendamentos ficam de fora.
   case "$(basename "$f")" in
-    *_espelho_agendamentos.sql|*_espelho_hora_agendamento.sql) continue ;;
+    *_espelho_agendamentos.sql|*_espelho_hora_agendamento.sql|*_gestao_agendamentos.sql) continue ;;
   esac
   grep -v '^create extension' "$f" | run -o /dev/null -f -
 done

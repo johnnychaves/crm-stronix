@@ -2,8 +2,9 @@
 // plano da divisão: https://claude.ai/artifact/1LgyLPWsJGMCXkFoqRwRih).
 //
 // Cada entrada diz de qual coleção do Firestore a tabela sai e como cada campo
-// vira coluna. O gerador (`gerar.js`) monta daqui a migration: as tabelas no
-// schema `gestao`, a função que as preenche pelo espelho e a conferência.
+// vira coluna. O gerador (`gerar.js`) põe esta lista na migration, em
+// espelho.gestao_tabelas e espelho.gestao_colunas; as tabelas do schema
+// `gestao`, o preenchimento pelo espelho e a conferência saem dela no banco.
 // Mudou este arquivo, rode `node scripts/gerar-tabelas-gestao.js` (o teste
 // reprova a migration desatualizada).
 //
@@ -17,6 +18,7 @@
 //   num   número (numeric)
 //   int   número inteiro (integer); fração não converte
 //   cent  centavos (bigint); fração não converte
+//   reais dinheiro gravado em reais no Firestore; vira centavos (bigint)
 //   bool  verdadeiro ou falso
 //   txt[] lista de textos (text[])
 //   json  objeto ou lista (jsonb)
