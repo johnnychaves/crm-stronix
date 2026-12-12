@@ -20,4 +20,5 @@ for f in migrations/*.sql; do
   grep -v '^create extension' "$f" | run -o /dev/null -f -
 done
 run -o /dev/null -f gestao/teste_tabelas.sql
-echo "Tabelas da Gestão: migrations e teste passaram."
+run -o /dev/null -f gestao/teste_regras.sql
+echo "Tabelas e regras da Gestão: migrations e testes passaram."

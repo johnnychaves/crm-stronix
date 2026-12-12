@@ -117,7 +117,9 @@ select pg_temp.ok((select count(*) from espelho.copias where tipo = 'tabelas' an
 
 -- Ninguém de fora lê.
 select pg_temp.ok(not has_schema_privilege('anon', 'gestao', 'usage'), 'anon sem acesso ao schema');
-select pg_temp.ok(not has_schema_privilege('authenticated', 'gestao', 'usage'), 'authenticated sem acesso ao schema');
+-- authenticated só lê, pelas regras (20261213000000_gestao_regras); gravar, nunca.
+select pg_temp.ok(not exists (select 1 from information_schema.role_table_grants
+  where table_schema = 'gestao' and grantee = 'authenticated' and privilege_type <> 'SELECT'), 'authenticated não grava');
 select pg_temp.ok((select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'gestao' and c.relkind = 'r'), 'RLS ligado em todas as tabelas');
 
