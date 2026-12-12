@@ -17,7 +17,7 @@
 import { horaDeBrasilia, instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import { ddmm, somarDias } from '../src/lib/faltosos/dias.js';
 import { contratoDoDia, prazoDe, situacaoNoDia, situacaoParaMarcar, usoNaSemana } from '../src/lib/agenda/aluno.js';
-import { filaAberta, filaFechaEm, situacaoParaFila } from '../src/lib/agenda/fila.js';
+import { cabeNaAula, filaAberta, filaFechaEm, situacaoParaFila } from '../src/lib/agenda/fila.js';
 import { instanteDaAula, ocupadasDe } from '../src/lib/agenda/semana.js';
 import { textoDoSaldo } from '../src/lib/agenda/reposicao.js';
 import { agendaDoContrato } from '../src/lib/agenda/regra.js';
@@ -117,7 +117,14 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
   // senão quem nem estava na fila passa na frente.
   if (livre.tipo === 'marcar') return { ...livre, posicao: posicao + 1 };
   if (filaAberta({ aula, agora })) {
-    return { tipo: 'sair-da-fila', pode: true, motivo: null, posicao: posicao + 1, texto: `Sua posição na fila: ${posicao + 1}.` };
+    const saida = { tipo: 'sair-da-fila', pode: true, posicao: posicao + 1 };
+    // Quem entrou na fila e depois chegou ao limite da semana sem crédito (ou
+    // perdeu o contrato do dia) é pulado quando a vaga abre (quemSobe): avisa.
+    const cabe = cabeNaAula({ aula, aluno: { leadId }, contratos, planos, aulas: aulasDaSemana, modalities, saldo: saldoDe(aula.modalidadeId, aula.dia) });
+    if (!cabe.pode) {
+      return { ...saida, motivo: cabe.motivo, naoSobe: true, texto: `${String(cabe.texto ?? '').replace(/\.$/, '')}. Se abrir vaga, você não sobe.` };
+    }
+    return { ...saida, motivo: null, texto: `Sua posição na fila: ${posicao + 1}.` };
   }
   return nao('fila-fechada', `A fila desta aula fechou às ${horaDeBrasilia(prazos.filaFecha)} sem abrir vaga.`);
 }

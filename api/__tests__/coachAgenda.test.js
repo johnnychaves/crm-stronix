@@ -389,6 +389,25 @@ describe('fila', () => {
     expect(depois.acao).toMatchObject({ motivo: 'comecou' });
   });
 
+  // Bug da caça de 12/12/2026: quem entrou na fila e depois chegou ao limite
+  // da semana (subiu em outra fila ou marcou outra aula) continuava vendo
+  // "Você é o 1º da fila, entra sozinho", e a vaga que abria ia para outro.
+  it('na fila e já no limite da semana sem crédito, o aluno é avisado que não sobe', async () => {
+    const g = ctx.banco.ler(A('stronix_grades', 'g1'));
+    ctx.banco.semear(A('stronix_grades', 'g1'), { ...g, horarios: [...g.horarios, { id: 'h3', diaSemana: 2, inicio: '18:00', duracaoMin: 60, vagas: 2 }] });
+    semearAula('g1_2026-12-07_0700', SEG, '07:00', [reserva('ana', 'Ana Souza')]);
+    semearAula('g1_2026-12-08_1800', '2026-12-08', '18:00', [reserva('ana', 'Ana Souza')], { horarioId: 'h3' });
+    const fila0 = [{ leadId: 'ana', nome: 'ana souza', entrouEm: 'x', porUid: PELO_APP }];
+    semearAula(K_QUI, QUI, '18:00', [reserva('bia', 'Beatriz Lima'), reserva('caio', 'Caio')], { fila: fila0 });
+    const visto = (await ver()).corpo.aulas.find((a) => a.chave === K_QUI);
+    expect(visto.eu).toMatchObject({ situacao: 'fila', posicao: 1 });
+    expect(visto.acao).toMatchObject({ tipo: 'sair-da-fila', pode: true, naoSobe: true, motivo: 'sem-credito' });
+    expect(visto.acao.texto).toMatch(/não sobe/);
+    // e quem cabe continua com a fila de sempre
+    const r = await cancelar('bia');
+    expect(r.corpo.subiu).toBeNull();
+  });
+
   it('entrar sem dizer se entra ou sai é 400', async () => {
     expect((await chamar('coach-agenda-fila', { leadId: 'ana', chave: K_QUI })).corpo).toMatchObject({ field: 'entrar' });
   });
