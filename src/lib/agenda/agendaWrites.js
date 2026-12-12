@@ -52,7 +52,7 @@ const comPonto = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
 const nomeDoDia = (dia) => (DIAS_DA_SEMANA.find((d) => d.id === (diasEntre(segundaDe(dia), dia) ?? -2) + 1)?.nome ?? '').toLowerCase();
 
-// `origem: 'reposicao'` com o `creditoUsado` ('academia' ou 'aluno') e `excecao`
+// `origem: 'reposicao'` com o `creditoUsado` ('academia', 'fixo' ou 'aluno') e `excecao`
 // ({ motivo }) vêm da tela (situacaoParaMarcar); a transação não refaz o limite
 // nem o saldo. A exceção vai para a lista `excecoes` (a regra só deixa mudar com
 // agenda.excecao) e para a linha do tempo da ficha.

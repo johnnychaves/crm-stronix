@@ -17,7 +17,7 @@
 import { horaDeBrasilia, instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import { ddmm, somarDias } from '../src/lib/faltosos/dias.js';
 import { contratoDoDia, prazoDe, situacaoNoDia, situacaoParaMarcar, usoNaSemana } from '../src/lib/agenda/aluno.js';
-import { filaFechaEm, situacaoParaFila } from '../src/lib/agenda/fila.js';
+import { filaAberta, filaFechaEm, situacaoParaFila } from '../src/lib/agenda/fila.js';
 import { instanteDaAula, ocupadasDe } from '../src/lib/agenda/semana.js';
 import { textoDoSaldo } from '../src/lib/agenda/reposicao.js';
 import { agendaDoContrato } from '../src/lib/agenda/regra.js';
@@ -36,7 +36,14 @@ export const TEXTOS = Object.freeze({
   passou: 'Esta aula já aconteceu.',
   cancelada: 'Aula cancelada pela academia.',
   lotadaFila: 'Aula lotada. Entre na fila: se abrir uma vaga, você entra sozinho e recebe um aviso.',
+  foraTrancado: 'Seu contrato está trancado neste dia. Esta aula não fica guardada para você.',
+  foraSemContrato: 'Seu contrato não vale neste dia. Esta aula não fica guardada para você.',
 });
+
+// A reserva que o aluno tem e que conta como dele: a de quem está trancado ou
+// sem contrato no dia (`fora`) não ocupa vaga e é liberada quando outro aluno
+// precisa (abrirVaga), então o app não a mostra como "Sua aula".
+const reservaDoAluno = (aula, leadId) => lista(aula?.reservas).find((r) => r?.leadId === leadId && r.status !== 'cancelada' && !r.fora) ?? null;
 
 // "Ana S." O nome do colega vai só com a inicial do sobrenome.
 export function nomeCurto(nome) {
@@ -87,9 +94,10 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
   if (!prazos) return nao('sem-horario', TEXTOS.comecou);
   const t = new Date(agora).getTime();
 
-  const minha = reservaValendo(aula, leadId);
-  if (minha) {
+  const reserva = reservaValendo(aula, leadId);
+  if (reserva) {
     if (prazos.comecou) return jaComecou(prazos);
+    if (reserva.fora) return nao(reserva.fora, reserva.fora === 'trancado' ? TEXTOS.foraTrancado : TEXTOS.foraSemContrato);
     const noPrazo = t <= prazos.cancelaAte.getTime();
     const ate = horaDeBrasilia(prazos.cancelaAte);
     return {
@@ -99,12 +107,23 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
         : `Passou do prazo de cancelamento (${ate}). Se cancelar, a aula conta como feita e não gera reposição.`,
     };
   }
+  if (prazos.comecou) return jaComecou(prazos);
+
+  const livre = marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, prazos, t });
   const posicao = naFila(aula, leadId);
-  if (posicao >= 0) {
+  if (posicao < 0) return livre;
+  // Na fila e com vaga sem ninguém ter subido (vagas aumentadas na grade, vaga
+  // de quem não ocupa, cancelamento depois que a fila fechou): marca direto,
+  // senão quem nem estava na fila passa na frente.
+  if (livre.tipo === 'marcar') return { ...livre, posicao: posicao + 1 };
+  if (filaAberta({ aula, agora })) {
     return { tipo: 'sair-da-fila', pode: true, motivo: null, posicao: posicao + 1, texto: `Sua posição na fila: ${posicao + 1}.` };
   }
+  return nao('fila-fechada', `A fila desta aula fechou às ${horaDeBrasilia(prazos.filaFecha)} sem abrir vaga.`);
+}
 
-  if (prazos.comecou) return jaComecou(prazos);
+// Marcar, entrar na fila ou o motivo, para quem não está na aula.
+function marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, prazos, t }) {
   const dia = aula.dia;
   const contrato = contratoDoDia({ contratos, planos, leadId, modalidadeId: aula.modalidadeId, dia });
   const aluno = { leadId };
@@ -137,8 +156,10 @@ const iso = (d) => (d instanceof Date ? d.toISOString() : null);
 // A aula como o app desenha. Só nomes curtos dos colegas; nunca id, telefone
 // nem nada da ficha deles.
 export function aulaParaOApp({ aula, acao, leadId, modalidadeNome, prazos }) {
-  const minha = lista(aula.reservas).find((r) => r?.leadId === leadId && r.status !== 'cancelada');
-  const posicao = naFila(aula, leadId);
+  const minha = reservaDoAluno(aula, leadId);
+  // Na fila só enquanto ela vale: a da aula que começou ou cuja fila fechou
+  // sem vaga não aparece mais em Minhas aulas nem no Hoje.
+  const posicao = ['sair-da-fila', 'marcar'].includes(acao?.tipo) ? naFila(aula, leadId) : -1;
   const creditada = aula.status === 'cancelada' && lista(aula.reservas).some((r) => r?.leadId === leadId && r.creditoDaAcademia === true);
   const colegas = lista(aula.reservas)
     .filter((r) => r?.leadId !== leadId && OCUPA.has(r?.status) && !r.fora)
