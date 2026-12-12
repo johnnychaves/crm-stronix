@@ -123,3 +123,45 @@ describe('coach-aluno-professor', () => {
     expect(ctx.banco.ler(LEAD('l1')).professorId).toBe('prof-a');
   });
 });
+
+// A troca em lote do Coach (Transferir carteira, PR 2): uma chamada com até
+// 500 alunos, cada um com o próprio resultado, num limite próprio.
+async function trocarVarios(trocas, opcoes) {
+  const req = { method: 'POST', headers: { 'x-coach-key': opcoes?.chave ?? CHAVE }, body: { action: 'coach-alunos-professor', tenant: ACAD, trocas } };
+  const saida = { status: null, corpo: null };
+  const res = { status(c) { saida.status = c; return this; }, json(b) { saida.corpo = b; return this; } };
+  await handleCoach(req, res);
+  return saida;
+}
+
+describe('coach-alunos-professor', () => {
+  it('troca vários de uma vez e diz o resultado de cada um', async () => {
+    ctx.banco.semear(LEAD('l2'), { name: 'Aluno 2', lifecycleBucket: 'cliente', professorId: 'prof-a', professorName: 'Ana Prof' });
+    const r = await trocarVarios([
+      { leadId: 'l1', professorId: 'prof-b' }, { leadId: 'l2', professorId: 'prof-b' },
+      { leadId: 'lead', professorId: 'prof-b' }, { leadId: 'nao-existe', professorId: 'prof-x' },
+    ]);
+    expect(r.status).toBe(200);
+    expect(r.corpo.resultados).toEqual([
+      { leadId: 'l1', mudou: true, professorId: 'prof-b' }, { leadId: 'l2', mudou: true, professorId: 'prof-b' },
+      { leadId: 'lead', erro: 'aluno' }, { leadId: 'nao-existe', erro: expect.any(String) },
+    ]);
+    expect(r.corpo.professores).toEqual({ 'prof-b': { id: 'prof-b', nome: 'Bruno Prof', email: 'bruno@academia.com' } });
+    expect(ctx.banco.ler(LEAD('l2')).professorHistory.map((h) => h.professorId)).toEqual(['prof-a', 'prof-b']);
+    expect(ctx.limite.chamadas).toEqual(['coach-alunos-professor:acad']);
+  });
+
+  it('lista vazia, repetida ou grande demais: 400 sem gravar', async () => {
+    expect((await trocarVarios([])).status).toBe(400);
+    expect((await trocarVarios([{ leadId: 'l1', professorId: 'prof-b' }, { leadId: 'l1', professorId: null }])).status).toBe(400);
+    expect((await trocarVarios(Array.from({ length: 501 }, (_, i) => ({ leadId: `x${i}`, professorId: null })))).status).toBe(400);
+    expect(ctx.banco.ler(LEAD('l1')).professorId).toBe('prof-a');
+  });
+
+  it('sem a chave certa ou academia suspensa: recusa', async () => {
+    expect((await trocarVarios([{ leadId: 'l1', professorId: 'prof-b' }], { chave: generateCoachKey().key })).status).toBe(401);
+    ctx.banco.semear('tenants/acad', tenant({ status: 'suspended' }));
+    expect((await trocarVarios([{ leadId: 'l1', professorId: 'prof-b' }])).status).toBe(403);
+    expect(ctx.banco.ler(LEAD('l1')).professorId).toBe('prof-a');
+  });
+});

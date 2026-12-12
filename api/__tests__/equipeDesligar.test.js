@@ -244,12 +244,12 @@ describe('desligar', () => {
     expect(logs).not.toContain('pedido_demissao');
   });
 
-  it('consultor com lead: 409, com o texto do Migrar leads, e nada muda', async () => {
+  it('consultor com lead: 409, com o texto do Transferir carteira, e nada muda', async () => {
     banco.docs.set(`${LEADS}/lead-x`, { consultantId: 'uid-ana' });
     const res = await desligar({ fichaId: 'f-ana' });
     expect(res.statusCode).toBe(409);
     expect(res.body.error).toBe(PROFESSOR_LINK_MESSAGES.ownsLeadsAoDesligar('Ana'));
-    expect(res.body.error).toContain('Migrar leads');
+    expect(res.body.error).toContain('Transferir carteira');
     expect(contas.deleteUser).not.toHaveBeenCalled();
     expect(ficha('f-ana').status).toBe('ativo');
   });

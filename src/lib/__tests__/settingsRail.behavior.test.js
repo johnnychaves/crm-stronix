@@ -116,7 +116,7 @@ describe('trilho das Configurações', () => {
     expect(numero('Funis & etapas').getAttribute('aria-label')).toBe('2 pedem ação');
     expect(numero('Indicações sem dono').getAttribute('aria-label')).toBe('10 pedem ação');
     // Sem pendência, sem número: nada de contagem de pessoas, funis ou catálogos.
-    for (const nome of ['Perfil da academia', 'Plano & faturas', 'Agendamento', 'Rotinas', 'Catálogos', 'Stronizap', 'Migrar leads', 'Visão geral']) {
+    for (const nome of ['Perfil da academia', 'Plano & faturas', 'Agendamento', 'Rotinas', 'Catálogos', 'Stronizap', 'Transferir carteira', 'Visão geral']) {
       expect(numero(nome), nome).toBeNull();
     }
     // O ponto âmbar de antes (7px, com título) não existe mais.
@@ -218,7 +218,7 @@ describe('trilho das Configurações', () => {
   it('sem a sessão assumida, Importar clientes não aparece e o grupo segue com os outros dois', async () => {
     await montar('team', vi.fn(), { groups: settingsRailGroups(false) });
     expect(item('Importar clientes')).toBeUndefined();
-    expect(item('Migrar leads')).toBeTruthy();
+    expect(item('Transferir carteira')).toBeTruthy();
     expect(item('Indicações sem dono')).toBeTruthy();
   });
 
