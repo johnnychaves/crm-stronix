@@ -26,6 +26,7 @@ import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
 import { useTitulosAbertosEntre, useTitulosCriadosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { normalizeContracts } from '../../lib/operacional/base.js';
+import { leadsDeTeste } from '../../lib/clienteTeste.js';
 import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
@@ -95,7 +96,9 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // outra aba ou pessoa grava), e não só quando esta aba grava. Espera as
   // listas chegarem, para a abertura não ler duas vezes.
   const assinatura = erroLeitura ? 'erro' : assinaturaDasListas(vencidasQ.titulos, periodoQ.titulos, hojeQ.titulos);
-  const totais = useTotaisAReceber({ db, dono, active: listenersActive && !filtrado && assinatura !== null, versao, assinatura: assinatura || '' });
+  // Os clientes de teste saem da soma (clienteTeste.js); por isso ela espera os contratos.
+  const idsDeTeste = useMemo(() => [...leadsDeTeste(contratos)].sort().join(','), [contratos]);
+  const totais = useTotaisAReceber({ db, dono, active: listenersActive && !filtrado && assinatura !== null && contratosProntos, versao, assinatura: assinatura || '', leadsDeTeste: idsDeTeste });
 
   const vencidas = useMemo(() => (pronto ? doRecorte(vencidasQ.titulos, resp, contratosById) : null), [pronto, vencidasQ.titulos, resp, contratosById]);
   const doPeriodo = useMemo(() => (pronto ? doRecorte(periodoQ.titulos, resp, contratosById) : null), [pronto, periodoQ.titulos, resp, contratosById]);

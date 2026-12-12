@@ -57,6 +57,15 @@ describe('Clientes: a carteira e a barra de filtros', () => {
     expect(html).toContain('venceu há 10 dias');
   });
 
+  it('o cliente de teste aparece na lista e fica fora dos números', () => {
+    h.items = [...TRES(), cliente('j', 'Johnny Teste', 200, { teste: true })];
+    const html = render();
+    expect(html).toContain('Johnny Teste');
+    expect(html).toContain('3 clientes, do vencimento mais próximo');
+    // Ativos na faixa: só a Ana, um terço dos três que contam.
+    expect(html).toMatch(/Ativo<\/span><span[^>]*>1<\/span><span[^>]*>33(<!-- -->)?%/);
+  });
+
   it('a situação do endereço recorta a lista e acende o botão da faixa', () => {
     h.items = TRES();
     const html = render('/acad/clientes?sit=a_vencer');
