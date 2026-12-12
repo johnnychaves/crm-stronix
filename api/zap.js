@@ -7,7 +7,9 @@
 // Desde a Parte B, recebe os sinais da conversa (conversation-signal): o lead
 // escreveu, a equipe enviou.
 // Desde o resumo diário, devolve os números do dia ao Stronizap (daily-summary,
-// só leitura): o Stronizap manda o texto pelo WhatsApp.
+// só leitura): o Stronizap manda o texto pelo WhatsApp. Desde o dashboard com
+// gráficos, devolve também a parte do Stronilead no dashboard do Stronizap
+// (dashboard-summary, só leitura).
 //
 // As ações catraca-* (api/_catraca.js) vivem no mesmo endpoint, para não gastar
 // uma função da Vercel: o programa da catraca manda as passagens, o vínculo e o
@@ -27,7 +29,7 @@
 // O POST tem dois donos. `generate` e `revoke` são do admin da academia, logado
 // no CRM, e autenticam por verifyRequest (ID token). `match`, `lead-options`,
 // `create-lead`, `schedule-options`, `schedule`, `appointment-status` e
-// `conversation-signal` e `daily-summary` são do próprio Stronizap e autenticam pela chave, igual
+// `conversation-signal`, `daily-summary` e `dashboard-summary` são do próprio Stronizap e autenticam pela chave, igual
 // ao GET. O desvio fica no começo de handlePost, e os dois caminhos nunca se
 // misturam.
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
@@ -64,6 +66,8 @@ import {
   horariosDaPonte, temHorarios, listasDasGrades, janelaDosHorarios, horarioDoPedido, horarioCheio, idsDasVagas, janelaDoDia, vagaDoPedido
 } from './_zapHorarios.js';
 import { lerPedido, resumoDaAcademia } from './_zapDailySummary.js';
+import { lerPedidoDoPainel, painelDaAcademia, PAINEL_LIMIT } from './_zapPainel.js';
+import { ZAP_VIA } from '../src/lib/leads.js';
 import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
@@ -258,7 +262,7 @@ export default withSentry(async function handler(req, res) {
 // abaixo.
 async function handlePost(req, res) {
   // match, lead-options, create-lead, schedule-options, schedule,
-  // appointment-status, conversation-signal e daily-summary são do próprio Stronizap e
+  // appointment-status, conversation-signal, daily-summary e dashboard-summary são do próprio Stronizap e
   // autenticam pela chave do Zap. generate e revoke são do admin logado e seguem exigindo ID token.
   // Ação desconhecida cai no caminho do login e é recusada lá.
   const action = req.body?.action;
@@ -282,6 +286,7 @@ async function handlePost(req, res) {
   if (action === 'appointment-status') return handleAppointmentStatus(req, res);
   if (action === 'conversation-signal') return handleConversationSignal(req, res);
   if (action === 'daily-summary') return handleDailySummary(req, res);
+  if (action === 'dashboard-summary') return handleDashboardSummary(req, res);
 
   try {
     const auth = await verifyRequest(req);
@@ -616,6 +621,32 @@ async function handleDailySummary(req, res) {
     return res.status(200).json(corpo);
   } catch (e) {
     throw scrubbedError('daily-summary', e);
+  }
+}
+
+// A parte do Stronilead no dashboard do Stronizap (api/_zapPainel.js). Só lê,
+// e só devolve contagens, as metas e, por e-mail da equipe, quanto cada pessoa
+// agendou e vendeu. Lê a base toda: o Stronizap guarda a resposta por um tempo.
+async function handleDashboardSummary(req, res) {
+  try {
+    const aberta = await openByKey(req);
+    if (aberta.refusal) return responder(res, aberta.refusal);
+    const pedido = lerPedidoDoPainel(req.body);
+    if (!pedido) return res.status(400).json({ error: 'Pedido do dashboard inválido.' });
+    const limit = await checkRateLimit(`zap-painel:${aberta.tenantId}`, PAINEL_LIMIT);
+    if (!limit.ok) return responder(res, refusal(429, 'limite', 'Muitos pedidos do dashboard. Tente de novo em alguns minutos.'));
+    const ler = async (nome) => docsOf(await academyCollection(aberta.tenantId, nome).get());
+    const lerDoc = async (nome, id) => {
+      const snap = await academyCollection(aberta.tenantId, nome).doc(id).get();
+      return snap.exists ? snap.data() : null;
+    };
+    // Índice automático de um campo; o período é filtrado na conta.
+    const lerInteracoesDoStronizap = async () =>
+      docsOf(await academyCollection(aberta.tenantId, INTERACTIONS_PATH).where('via', '==', ZAP_VIA).get());
+    const corpo = await painelDaAcademia({ tenantId: aberta.tenantId, tenant: aberta.tenant, pedido, ler, lerDoc, lerInteracoesDoStronizap });
+    return res.status(200).json(corpo);
+  } catch (e) {
+    throw scrubbedError('dashboard-summary', e);
   }
 }
 
