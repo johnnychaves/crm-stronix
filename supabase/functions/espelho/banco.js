@@ -155,6 +155,27 @@ export function criarBanco(consulta) {
       return linhas.map((l) => l.chave);
     },
 
+    // A conferência das tabelas da Gestão (schema gestao) contra o espelho. A
+    // função do banco preenche o que mudou antes de comparar. Só contagens e somas.
+    async conferirTabelas(dia) {
+      const linhas = await consulta(
+        `select academia_id, tabela, medida, no_espelho, na_tabela, bate
+           from espelho.conferir_tabelas($1::date)`, [dia]);
+      const n = (v) => (v == null ? null : Number(v));
+      return linhas.map((l) => ({
+        academia_id: l.academia_id ?? null, tabela: l.tabela, medida: l.medida,
+        no_espelho: n(l.no_espelho), na_tabela: n(l.na_tabela), bate: Boolean(l.bate),
+      }));
+    },
+
+    // As medidas das tabelas que não bateram num dia, como 'tabela:medida'.
+    async diferencasDasTabelas(dia) {
+      const linhas = await consulta(
+        `select distinct tabela || ':' || medida as chave
+           from espelho.conferencias_tabelas where dia = $1::date and not bate`, [dia]);
+      return linhas.map((l) => l.chave);
+    },
+
     async temConferencia(dia) {
       const r = await um(`select exists(select 1 from espelho.conferencias where dia = $1::date) as tem`, [dia]);
       return Boolean(r?.tem);
