@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, TITULOS_PATH } from '../lib/firebase.js';
+import { useSemTitulosDeTeste } from './useSemTitulosDeTeste.js';
 
 export function useTitulosEstornadosDoMes({ db, mes, dono = null, active = true }) {
   const chave = `${appId}:${mes}:${dono || ''}`;
@@ -26,5 +27,5 @@ export function useTitulosEstornadosDoMes({ db, mes, dono = null, active = true 
       (e) => { console.error('useTitulosEstornadosDoMes', e); setEstado({ chave, titulos: null }); }
     );
   }, [db, mes, dono, active, chave]);
-  return estado.chave === chave ? estado.titulos : null;
+  return useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
 }

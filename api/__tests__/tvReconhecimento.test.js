@@ -85,6 +85,10 @@ describe('montarAniversariantes', () => {
       { nome: 'Ana Souza', dia: '05/12' },
     ]);
   });
+
+  it('deixa o cliente de teste de fora', () => {
+    expect(montarAniversariantes([ativo({ name: 'Teste', birthMonthDay: '12-05', teste: true })], AGORA)).toEqual([]);
+  });
 });
 
 describe('sinalDaCatraca', () => {

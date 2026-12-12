@@ -488,6 +488,8 @@ export const buildMatriculaWrites = ({
     consultantId: responsavel ? responsavel.id ?? null : lead?.consultantId ?? appUser?.id ?? null,
     consultantName: responsavel ? responsavel.name ?? null : lead?.consultantName ?? appUser?.name ?? null,
     consultantAuthUid: responsavel ? responsavel.authUid ?? null : lead?.consultantAuthUid ?? appUser?.authUid ?? null,
+    // O cliente de teste passa a marca para o contrato (clienteTeste.js).
+    ...(lead?.teste === true ? { teste: true } : {}),
     ...(troca ? { responsavelTrocado: { deId: troca.deId ?? null, deNome: troca.deNome ?? null, motivo: String(troca.motivo).trim(), porId: troca.porId ?? null, porNome: troca.porNome ?? null } } : {})
   };
 
