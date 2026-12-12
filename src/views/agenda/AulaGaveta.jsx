@@ -110,7 +110,7 @@ function SeloFora({ fora, vencido }) {
 }
 
 const detalheDaReserva = (r) => [
-  r.origem === 'reposicao' ? (r.creditoUsado === 'academia' ? 'Com crédito da academia.' : 'Com crédito de reposição.') : null,
+  r.origem === 'reposicao' ? ({ academia: 'Com crédito da academia.', fixo: 'Com crédito do horário fixo.' }[r.creditoUsado] ?? 'Com crédito de reposição.') : null,
   r.excecao?.motivo ? `Exceção: ${comPonto(r.excecao.motivo)}` : null,
   r.daFila ? 'Entrou pela fila.' : null,
 ].filter(Boolean).join(' ');

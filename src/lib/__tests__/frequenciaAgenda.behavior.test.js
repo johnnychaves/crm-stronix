@@ -533,8 +533,10 @@ describe('contrato trancado, vencido e reposição', () => {
   it('a Reposição mostra o saldo, o crédito livre e o perdido com a explicação', async () => {
     const regra = { pilates: { aulasSemana: 2, reposicoes: { quantidade: 1, periodo: 'mes' } } };
     const aula = (d, inicio, horarioId, reservas) => ({ id: `g1_${d}_${inicio.replace(':', '')}`, gradeId: 'g1', horarioId, modalidadeId: 'pilates', dia: d, inicio, status: 'aberta', reservas });
-    const cancelouNoPrazo = { leadId: 'l1', origem: 'fixo', status: 'cancelada', canceladaNoPrazo: true };
+    const cancelouNoPrazo = { leadId: 'l1', origem: 'checkin', status: 'cancelada', canceladaNoPrazo: true };
     const veio = { leadId: 'l1', origem: 'avulsa', status: 'presente' };
+    // Sem horário fixo: o crédito do fixo cancelado nunca se perde (teste abaixo).
+    fs.fixos = [];
     fs.aulas = [
       // Semana de 09/11: o crédito de segunda não fica, porque quinta teve as duas aulas.
       aula('2026-11-09', '07:00', 'h1', [cancelouNoPrazo]),
@@ -549,6 +551,23 @@ describe('contrato trancado, vencido e reposição', () => {
     expect(repo).toContain('1 crédito · 0 de 1 reposição usada em dezembro');
     expect(repo).toContain('Cancelou a aula de 16/11 no prazo');
     expect(repo).toContain('O crédito de segunda, 09/11 não ficou: marcou a quinta, 12/11 na mesma semana, então só usou as aulas que tinha.');
+  });
+
+  // Johnny, 12/12/2026: o horário fixo cancelado dá um crédito que pode ser usado a qualquer momento.
+  it('o crédito do horário fixo cancelado fica mesmo com a semana cheia e não conta nas reposições', async () => {
+    const regra = { pilates: { aulasSemana: 2, reposicoes: { quantidade: 1, periodo: 'mes' } } };
+    const aula = (d, inicio, horarioId, reservas) => ({ id: `g1_${d}_${inicio.replace(':', '')}`, gradeId: 'g1', horarioId, modalidadeId: 'pilates', dia: d, inicio, status: 'aberta', reservas });
+    const veio = { leadId: 'l1', origem: 'avulsa', status: 'presente' };
+    fs.aulas = [
+      aula('2026-11-09', '07:00', 'h1', [{ leadId: 'l1', origem: 'fixo', status: 'cancelada', canceladaNoPrazo: true }]),
+      aula('2026-11-12', '18:00', 'h2', [veio]),
+      aula('2026-11-12', '19:00', 'h3', [veio]),
+    ];
+    await montar({ config: { ...CONFIG, contratos: [{ ...CONTRATO, agendaRegra: regra }] } });
+    const repo = document.querySelector('[data-reposicao="pilates"]').textContent;
+    expect(repo).toContain('1 crédito · 0 de 1 reposição usada em dezembro');
+    expect(repo).toContain('Cancelou a aula do horário fixo de 09/11 no prazoNão conta nas reposições do período.');
+    expect(repo).not.toContain('não ficou');
   });
 
   it('o crédito de uma aula futura cancelada não aparece como disponível hoje', async () => {
