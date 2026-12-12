@@ -414,7 +414,7 @@ create table gestao.planos (
   nome text,
   ativo boolean,
   meses numeric,
-  valor numeric,
+  valor_centavos bigint,
   ordem integer,
   tipo text,
   modalidade_id text,
@@ -435,7 +435,7 @@ comment on table gestao.planos is 'Os contratos à venda (catálogo). Firestore:
 comment on column gestao.planos.nome is 'Firestore: name';
 comment on column gestao.planos.ativo is 'Firestore: active';
 comment on column gestao.planos.meses is 'Firestore: durationMonths';
-comment on column gestao.planos.valor is 'Firestore: value';
+comment on column gestao.planos.valor_centavos is 'Firestore: value';
 comment on column gestao.planos.ordem is 'Firestore: order';
 comment on column gestao.planos.tipo is 'Firestore: tipo';
 comment on column gestao.planos.modalidade_id is 'Firestore: modalityId';
@@ -492,7 +492,7 @@ create table gestao.leads (
   contrato_atual_status text,
   contrato_atual_inicio timestamptz,
   contrato_atual_fim timestamptz,
-  contrato_atual_valor numeric,
+  contrato_atual_valor_centavos bigint,
   plano_atual_nome text,
   menor boolean,
   responsavel jsonb,
@@ -554,7 +554,7 @@ comment on column gestao.leads.contrato_atual_id is 'Firestore: currentContractI
 comment on column gestao.leads.contrato_atual_status is 'Firestore: currentContractStatus';
 comment on column gestao.leads.contrato_atual_inicio is 'Firestore: currentContractStartsAt';
 comment on column gestao.leads.contrato_atual_fim is 'Firestore: currentContractEndsAt';
-comment on column gestao.leads.contrato_atual_valor is 'Firestore: currentContractValue';
+comment on column gestao.leads.contrato_atual_valor_centavos is 'Firestore: currentContractValue';
 comment on column gestao.leads.plano_atual_nome is 'Firestore: currentPlanName';
 comment on column gestao.leads.menor is 'Firestore: isMinor';
 comment on column gestao.leads.responsavel is 'Firestore: guardian';
@@ -640,8 +640,8 @@ create table gestao.contratos (
   lead_nome text,
   plano_id text,
   plano_nome text,
-  valor numeric,
-  valor_tabela numeric,
+  valor_centavos bigint,
+  valor_tabela_centavos bigint,
   meses numeric,
   status text,
   vendido_em timestamptz,
@@ -660,7 +660,7 @@ create table gestao.contratos (
   emendado boolean,
   fechado_no_upgrade boolean,
   desconto_modo text,
-  desconto_valor numeric,
+  desconto_centavos bigint,
   desconto_motivo text,
   consultor_id text,
   consultor_nome text,
@@ -679,13 +679,13 @@ create table gestao.contratos (
   doc_atualizado_em timestamptz,
   primary key (academia_id, id)
 );
-comment on table gestao.contratos is 'Contratos vendidos. Valores em reais, do contrato inteiro. Firestore: stronix_contratos.';
+comment on table gestao.contratos is 'Contratos vendidos. Valores em centavos, do contrato inteiro (no Firestore, em reais). Firestore: stronix_contratos.';
 comment on column gestao.contratos.lead_id is 'Firestore: leadId';
 comment on column gestao.contratos.lead_nome is 'Firestore: leadName';
 comment on column gestao.contratos.plano_id is 'Firestore: planId';
 comment on column gestao.contratos.plano_nome is 'Firestore: planName';
-comment on column gestao.contratos.valor is 'Firestore: value';
-comment on column gestao.contratos.valor_tabela is 'Firestore: listValue';
+comment on column gestao.contratos.valor_centavos is 'Firestore: value';
+comment on column gestao.contratos.valor_tabela_centavos is 'Firestore: listValue';
 comment on column gestao.contratos.meses is 'Firestore: durationMonths';
 comment on column gestao.contratos.status is 'Firestore: status';
 comment on column gestao.contratos.vendido_em is 'Firestore: createdAt';
@@ -704,7 +704,7 @@ comment on column gestao.contratos.encurtado_por_id is 'Firestore: shortenedById
 comment on column gestao.contratos.emendado is 'Firestore: seamless';
 comment on column gestao.contratos.fechado_no_upgrade is 'Firestore: closedFromUpgrade';
 comment on column gestao.contratos.desconto_modo is 'Firestore: discountMode';
-comment on column gestao.contratos.desconto_valor is 'Firestore: discountValue';
+comment on column gestao.contratos.desconto_centavos is 'Firestore: discountValue';
 comment on column gestao.contratos.desconto_motivo is 'Firestore: discountReason';
 comment on column gestao.contratos.consultor_id is 'Firestore: consultantId';
 comment on column gestao.contratos.consultor_nome is 'Firestore: consultantName';
@@ -2012,13 +2012,13 @@ begin
   if v_g + v_a > 0 then v_por := v_por || jsonb_build_object('etiquetas', jsonb_build_array(v_g, v_a)); end if;
 
   -- planos
-  insert into gestao.planos as x (academia_id, id, nome, ativo, meses, valor, ordem, tipo, modalidade_id, modalidade_ids, parcelas_cartao, gera_comissao, percentual_meta, adicionais_aceitos, trancamento, agenda, criado_em, outros, doc_criado_em, doc_atualizado_em)
+  insert into gestao.planos as x (academia_id, id, nome, ativo, meses, valor_centavos, ordem, tipo, modalidade_id, modalidade_ids, parcelas_cartao, gera_comissao, percentual_meta, adicionais_aceitos, trancamento, agenda, criado_em, outros, doc_criado_em, doc_atualizado_em)
   select d.tenant_id,
          d.doc_id,
          d.dados->>'name',
          espelho.booleano(d.dados->'active'),
          espelho.numero(d.dados->>'durationMonths'),
-         espelho.numero(d.dados->>'value'),
+         round(espelho.numero(d.dados->>'value') * 100)::bigint,
          espelho.inteiro4(d.dados->>'order'),
          d.dados->>'tipo',
          d.dados->>'modalityId',
@@ -2039,7 +2039,7 @@ begin
       nome = excluded.nome,
       ativo = excluded.ativo,
       meses = excluded.meses,
-      valor = excluded.valor,
+      valor_centavos = excluded.valor_centavos,
       ordem = excluded.ordem,
       tipo = excluded.tipo,
       modalidade_id = excluded.modalidade_id,
@@ -2063,7 +2063,7 @@ begin
   if v_g + v_a > 0 then v_por := v_por || jsonb_build_object('planos', jsonb_build_array(v_g, v_a)); end if;
 
   -- leads
-  insert into gestao.leads as x (academia_id, id, nome, whatsapp, email, cpf, rg, sexo, nascimento, aniversario, funil_id, etapa, etapa_desde, origem, dor, modalidade, etiquetas, observacao, balde, ciclo, consultor_id, consultor_nome, consultor_auth_uid, professor_id, professor_nome, convertido, convertido_em, cliente_desde, perdido_em, motivo_perda, criado_em, ultima_interacao_em, interacoes, proximo_contato, proximo_contato_tipo, agendamento_tipo, agendamento_em, agendamento_desfecho, contrato_atual_id, contrato_atual_status, contrato_atual_inicio, contrato_atual_fim, contrato_atual_valor, plano_atual_nome, menor, responsavel, endereco, presenca, risco, indicado_por_id, indicado_por_nome, indicado_em, foto_url, zap_chave, cpf_digitos, whatsapp_digitos, teste, lote_importacao, outros, doc_criado_em, doc_atualizado_em)
+  insert into gestao.leads as x (academia_id, id, nome, whatsapp, email, cpf, rg, sexo, nascimento, aniversario, funil_id, etapa, etapa_desde, origem, dor, modalidade, etiquetas, observacao, balde, ciclo, consultor_id, consultor_nome, consultor_auth_uid, professor_id, professor_nome, convertido, convertido_em, cliente_desde, perdido_em, motivo_perda, criado_em, ultima_interacao_em, interacoes, proximo_contato, proximo_contato_tipo, agendamento_tipo, agendamento_em, agendamento_desfecho, contrato_atual_id, contrato_atual_status, contrato_atual_inicio, contrato_atual_fim, contrato_atual_valor_centavos, plano_atual_nome, menor, responsavel, endereco, presenca, risco, indicado_por_id, indicado_por_nome, indicado_em, foto_url, zap_chave, cpf_digitos, whatsapp_digitos, teste, lote_importacao, outros, doc_criado_em, doc_atualizado_em)
   select d.tenant_id,
          d.doc_id,
          d.dados->>'name',
@@ -2106,7 +2106,7 @@ begin
          d.dados->>'currentContractStatus',
          espelho.data(d.dados->>'currentContractStartsAt'),
          espelho.data(d.dados->>'currentContractEndsAt'),
-         espelho.numero(d.dados->>'currentContractValue'),
+         round(espelho.numero(d.dados->>'currentContractValue') * 100)::bigint,
          d.dados->>'currentPlanName',
          espelho.booleano(d.dados->'isMinor'),
          nullif(d.dados->'guardian', 'null'::jsonb),
@@ -2168,7 +2168,7 @@ begin
       contrato_atual_status = excluded.contrato_atual_status,
       contrato_atual_inicio = excluded.contrato_atual_inicio,
       contrato_atual_fim = excluded.contrato_atual_fim,
-      contrato_atual_valor = excluded.contrato_atual_valor,
+      contrato_atual_valor_centavos = excluded.contrato_atual_valor_centavos,
       plano_atual_nome = excluded.plano_atual_nome,
       menor = excluded.menor,
       responsavel = excluded.responsavel,
@@ -2259,15 +2259,15 @@ begin
   if v_g + v_a > 0 then v_por := v_por || jsonb_build_object('interacoes', jsonb_build_array(v_g, v_a)); end if;
 
   -- contratos
-  insert into gestao.contratos as x (academia_id, id, lead_id, lead_nome, plano_id, plano_nome, valor, valor_tabela, meses, status, vendido_em, inicio, fim, fim_original, cancelado_em, motivo_cancelamento, nota_cancelamento, trancado_em, motivo_trancamento, dias_trancado, reativado_em, renova_id, encurtado_por_id, emendado, fechado_no_upgrade, desconto_modo, desconto_valor, desconto_motivo, consultor_id, consultor_nome, consultor_auth_uid, comissao_regra, trancamento_regra, parcelas_regra, agenda_regra, adicionais, responsavel_trocado, teste, lote_importacao, atualizado_em, outros, doc_criado_em, doc_atualizado_em)
+  insert into gestao.contratos as x (academia_id, id, lead_id, lead_nome, plano_id, plano_nome, valor_centavos, valor_tabela_centavos, meses, status, vendido_em, inicio, fim, fim_original, cancelado_em, motivo_cancelamento, nota_cancelamento, trancado_em, motivo_trancamento, dias_trancado, reativado_em, renova_id, encurtado_por_id, emendado, fechado_no_upgrade, desconto_modo, desconto_centavos, desconto_motivo, consultor_id, consultor_nome, consultor_auth_uid, comissao_regra, trancamento_regra, parcelas_regra, agenda_regra, adicionais, responsavel_trocado, teste, lote_importacao, atualizado_em, outros, doc_criado_em, doc_atualizado_em)
   select d.tenant_id,
          d.doc_id,
          d.dados->>'leadId',
          d.dados->>'leadName',
          d.dados->>'planId',
          d.dados->>'planName',
-         espelho.numero(d.dados->>'value'),
-         espelho.numero(d.dados->>'listValue'),
+         round(espelho.numero(d.dados->>'value') * 100)::bigint,
+         round(espelho.numero(d.dados->>'listValue') * 100)::bigint,
          espelho.numero(d.dados->>'durationMonths'),
          d.dados->>'status',
          espelho.data(d.dados->>'createdAt'),
@@ -2286,7 +2286,7 @@ begin
          espelho.booleano(d.dados->'seamless'),
          espelho.booleano(d.dados->'closedFromUpgrade'),
          d.dados->>'discountMode',
-         espelho.numero(d.dados->>'discountValue'),
+         round(espelho.numero(d.dados->>'discountValue') * 100)::bigint,
          d.dados->>'discountReason',
          d.dados->>'consultantId',
          d.dados->>'consultantName',
@@ -2310,8 +2310,8 @@ begin
       lead_nome = excluded.lead_nome,
       plano_id = excluded.plano_id,
       plano_nome = excluded.plano_nome,
-      valor = excluded.valor,
-      valor_tabela = excluded.valor_tabela,
+      valor_centavos = excluded.valor_centavos,
+      valor_tabela_centavos = excluded.valor_tabela_centavos,
       meses = excluded.meses,
       status = excluded.status,
       vendido_em = excluded.vendido_em,
@@ -2330,7 +2330,7 @@ begin
       emendado = excluded.emendado,
       fechado_no_upgrade = excluded.fechado_no_upgrade,
       desconto_modo = excluded.desconto_modo,
-      desconto_valor = excluded.desconto_valor,
+      desconto_centavos = excluded.desconto_centavos,
       desconto_motivo = excluded.desconto_motivo,
       consultor_id = excluded.consultor_id,
       consultor_nome = excluded.consultor_nome,
@@ -3702,7 +3702,7 @@ begin
   insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
   select p_dia, a, 'planos', 'valores_que_nao_converteram',
          0,
-         (select coalesce(sum(coalesce(jsonb_typeof(d.dados->'name') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'active'), 'null') <> 'null' and d.dados->'active' <> '""'::jsonb) and espelho.booleano(d.dados->'active') is null)::int + ((coalesce(jsonb_typeof(d.dados->'durationMonths'), 'null') <> 'null' and d.dados->'durationMonths' <> '""'::jsonb) and espelho.numero(d.dados->>'durationMonths') is null)::int + ((coalesce(jsonb_typeof(d.dados->'value'), 'null') <> 'null' and d.dados->'value' <> '""'::jsonb) and espelho.numero(d.dados->>'value') is null)::int + ((coalesce(jsonb_typeof(d.dados->'order'), 'null') <> 'null' and d.dados->'order' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'order') is null)::int + coalesce(jsonb_typeof(d.dados->'tipo') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'modalityId') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'modalityIds'), 'null') <> 'null' and d.dados->'modalityIds' <> '""'::jsonb) and espelho.textos(d.dados->'modalityIds') is null)::int + ((coalesce(jsonb_typeof(d.dados->'parcelasCartao'), 'null') <> 'null' and d.dados->'parcelasCartao' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'parcelasCartao') is null)::int + ((coalesce(jsonb_typeof(d.dados->'geraComissao'), 'null') <> 'null' and d.dados->'geraComissao' <> '""'::jsonb) and espelho.booleano(d.dados->'geraComissao') is null)::int + ((coalesce(jsonb_typeof(d.dados->'percentualMeta'), 'null') <> 'null' and d.dados->'percentualMeta' <> '""'::jsonb) and espelho.numero(d.dados->>'percentualMeta') is null)::int + ((coalesce(jsonb_typeof(d.dados->'adicionaisAceitos'), 'null') <> 'null' and d.dados->'adicionaisAceitos' <> '""'::jsonb) and espelho.textos(d.dados->'adicionaisAceitos') is null)::int + ((coalesce(jsonb_typeof(d.dados->'createdAt'), 'null') <> 'null' and d.dados->'createdAt' <> '""'::jsonb) and espelho.data(d.dados->>'createdAt') is null)::int), 0) from espelho.documentos d where d.colecao = 'stronix_planos' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_planos/' || d.doc_id)
+         (select coalesce(sum(coalesce(jsonb_typeof(d.dados->'name') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'active'), 'null') <> 'null' and d.dados->'active' <> '""'::jsonb) and espelho.booleano(d.dados->'active') is null)::int + ((coalesce(jsonb_typeof(d.dados->'durationMonths'), 'null') <> 'null' and d.dados->'durationMonths' <> '""'::jsonb) and espelho.numero(d.dados->>'durationMonths') is null)::int + ((coalesce(jsonb_typeof(d.dados->'value'), 'null') <> 'null' and d.dados->'value' <> '""'::jsonb) and round(espelho.numero(d.dados->>'value') * 100)::bigint is null)::int + ((coalesce(jsonb_typeof(d.dados->'order'), 'null') <> 'null' and d.dados->'order' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'order') is null)::int + coalesce(jsonb_typeof(d.dados->'tipo') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'modalityId') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'modalityIds'), 'null') <> 'null' and d.dados->'modalityIds' <> '""'::jsonb) and espelho.textos(d.dados->'modalityIds') is null)::int + ((coalesce(jsonb_typeof(d.dados->'parcelasCartao'), 'null') <> 'null' and d.dados->'parcelasCartao' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'parcelasCartao') is null)::int + ((coalesce(jsonb_typeof(d.dados->'geraComissao'), 'null') <> 'null' and d.dados->'geraComissao' <> '""'::jsonb) and espelho.booleano(d.dados->'geraComissao') is null)::int + ((coalesce(jsonb_typeof(d.dados->'percentualMeta'), 'null') <> 'null' and d.dados->'percentualMeta' <> '""'::jsonb) and espelho.numero(d.dados->>'percentualMeta') is null)::int + ((coalesce(jsonb_typeof(d.dados->'adicionaisAceitos'), 'null') <> 'null' and d.dados->'adicionaisAceitos' <> '""'::jsonb) and espelho.textos(d.dados->'adicionaisAceitos') is null)::int + ((coalesce(jsonb_typeof(d.dados->'createdAt'), 'null') <> 'null' and d.dados->'createdAt' <> '""'::jsonb) and espelho.data(d.dados->>'createdAt') is null)::int), 0) from espelho.documentos d where d.colecao = 'stronix_planos' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_planos/' || d.doc_id)
     from unnest(v_academias) as u(a);
 
   -- leads
@@ -3719,7 +3719,7 @@ begin
   insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
   select p_dia, a, 'leads', 'valores_que_nao_converteram',
          0,
-         (select coalesce(sum(coalesce(jsonb_typeof(d.dados->'name') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'whatsapp') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'email') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'cpf') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'rg') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'sexo') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'birthDate'), 'null') <> 'null' and d.dados->'birthDate' <> '""'::jsonb) and espelho.dia(d.dados->>'birthDate') is null)::int + coalesce(jsonb_typeof(d.dados->'birthMonthDay') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'funnelId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'status') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'statusEnteredAt'), 'null') <> 'null' and d.dados->'statusEnteredAt' <> '""'::jsonb) and espelho.data(d.dados->>'statusEnteredAt') is null)::int + coalesce(jsonb_typeof(d.dados->'source') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'dor') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'modalidade') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'tags'), 'null') <> 'null' and d.dados->'tags' <> '""'::jsonb) and espelho.textos(d.dados->'tags') is null)::int + coalesce(jsonb_typeof(d.dados->'observation') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'lifecycleBucket') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'lifecycleStage') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantName') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantAuthUid') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'professorId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'professorName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'isConverted'), 'null') <> 'null' and d.dados->'isConverted' <> '""'::jsonb) and espelho.booleano(d.dados->'isConverted') is null)::int + ((coalesce(jsonb_typeof(d.dados->'convertedAt'), 'null') <> 'null' and d.dados->'convertedAt' <> '""'::jsonb) and espelho.data(d.dados->>'convertedAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'clienteSince'), 'null') <> 'null' and d.dados->'clienteSince' <> '""'::jsonb) and espelho.data(d.dados->>'clienteSince') is null)::int + ((coalesce(jsonb_typeof(d.dados->'lostAt'), 'null') <> 'null' and d.dados->'lostAt' <> '""'::jsonb) and espelho.data(d.dados->>'lostAt') is null)::int + coalesce(jsonb_typeof(d.dados->'lossReason') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'createdAt'), 'null') <> 'null' and d.dados->'createdAt' <> '""'::jsonb) and espelho.data(d.dados->>'createdAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'lastInteractionAt'), 'null') <> 'null' and d.dados->'lastInteractionAt' <> '""'::jsonb) and espelho.data(d.dados->>'lastInteractionAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'interactionsCount'), 'null') <> 'null' and d.dados->'interactionsCount' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'interactionsCount') is null)::int + ((coalesce(jsonb_typeof(d.dados->'nextFollowUp'), 'null') <> 'null' and d.dados->'nextFollowUp' <> '""'::jsonb) and espelho.data(d.dados->>'nextFollowUp') is null)::int + coalesce(jsonb_typeof(d.dados->'nextFollowUpType') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'appointmentType') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'appointmentScheduledFor'), 'null') <> 'null' and d.dados->'appointmentScheduledFor' <> '""'::jsonb) and espelho.data(d.dados->>'appointmentScheduledFor') is null)::int + coalesce(jsonb_typeof(d.dados->'appointmentOutcome') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'currentContractId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'currentContractStatus') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'currentContractStartsAt'), 'null') <> 'null' and d.dados->'currentContractStartsAt' <> '""'::jsonb) and espelho.data(d.dados->>'currentContractStartsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'currentContractEndsAt'), 'null') <> 'null' and d.dados->'currentContractEndsAt' <> '""'::jsonb) and espelho.data(d.dados->>'currentContractEndsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'currentContractValue'), 'null') <> 'null' and d.dados->'currentContractValue' <> '""'::jsonb) and espelho.numero(d.dados->>'currentContractValue') is null)::int + coalesce(jsonb_typeof(d.dados->'currentPlanName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'isMinor'), 'null') <> 'null' and d.dados->'isMinor' <> '""'::jsonb) and espelho.booleano(d.dados->'isMinor') is null)::int + coalesce(jsonb_typeof(d.dados->'referredById') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'referredByName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'referredAt'), 'null') <> 'null' and d.dados->'referredAt' <> '""'::jsonb) and espelho.data(d.dados->>'referredAt') is null)::int + coalesce(jsonb_typeof(d.dados->'photoUrl') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'zapMatchKey') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'cpfDigits') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'whatsappDigits') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'teste'), 'null') <> 'null' and d.dados->'teste' <> '""'::jsonb) and espelho.booleano(d.dados->'teste') is null)::int + coalesce(jsonb_typeof(d.dados->'importBatchId') in ('object', 'array'), false)::int), 0) from espelho.documentos d where d.colecao = 'stronix_leads' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_leads/' || d.doc_id)
+         (select coalesce(sum(coalesce(jsonb_typeof(d.dados->'name') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'whatsapp') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'email') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'cpf') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'rg') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'sexo') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'birthDate'), 'null') <> 'null' and d.dados->'birthDate' <> '""'::jsonb) and espelho.dia(d.dados->>'birthDate') is null)::int + coalesce(jsonb_typeof(d.dados->'birthMonthDay') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'funnelId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'status') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'statusEnteredAt'), 'null') <> 'null' and d.dados->'statusEnteredAt' <> '""'::jsonb) and espelho.data(d.dados->>'statusEnteredAt') is null)::int + coalesce(jsonb_typeof(d.dados->'source') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'dor') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'modalidade') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'tags'), 'null') <> 'null' and d.dados->'tags' <> '""'::jsonb) and espelho.textos(d.dados->'tags') is null)::int + coalesce(jsonb_typeof(d.dados->'observation') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'lifecycleBucket') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'lifecycleStage') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantName') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantAuthUid') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'professorId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'professorName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'isConverted'), 'null') <> 'null' and d.dados->'isConverted' <> '""'::jsonb) and espelho.booleano(d.dados->'isConverted') is null)::int + ((coalesce(jsonb_typeof(d.dados->'convertedAt'), 'null') <> 'null' and d.dados->'convertedAt' <> '""'::jsonb) and espelho.data(d.dados->>'convertedAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'clienteSince'), 'null') <> 'null' and d.dados->'clienteSince' <> '""'::jsonb) and espelho.data(d.dados->>'clienteSince') is null)::int + ((coalesce(jsonb_typeof(d.dados->'lostAt'), 'null') <> 'null' and d.dados->'lostAt' <> '""'::jsonb) and espelho.data(d.dados->>'lostAt') is null)::int + coalesce(jsonb_typeof(d.dados->'lossReason') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'createdAt'), 'null') <> 'null' and d.dados->'createdAt' <> '""'::jsonb) and espelho.data(d.dados->>'createdAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'lastInteractionAt'), 'null') <> 'null' and d.dados->'lastInteractionAt' <> '""'::jsonb) and espelho.data(d.dados->>'lastInteractionAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'interactionsCount'), 'null') <> 'null' and d.dados->'interactionsCount' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'interactionsCount') is null)::int + ((coalesce(jsonb_typeof(d.dados->'nextFollowUp'), 'null') <> 'null' and d.dados->'nextFollowUp' <> '""'::jsonb) and espelho.data(d.dados->>'nextFollowUp') is null)::int + coalesce(jsonb_typeof(d.dados->'nextFollowUpType') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'appointmentType') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'appointmentScheduledFor'), 'null') <> 'null' and d.dados->'appointmentScheduledFor' <> '""'::jsonb) and espelho.data(d.dados->>'appointmentScheduledFor') is null)::int + coalesce(jsonb_typeof(d.dados->'appointmentOutcome') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'currentContractId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'currentContractStatus') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'currentContractStartsAt'), 'null') <> 'null' and d.dados->'currentContractStartsAt' <> '""'::jsonb) and espelho.data(d.dados->>'currentContractStartsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'currentContractEndsAt'), 'null') <> 'null' and d.dados->'currentContractEndsAt' <> '""'::jsonb) and espelho.data(d.dados->>'currentContractEndsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'currentContractValue'), 'null') <> 'null' and d.dados->'currentContractValue' <> '""'::jsonb) and round(espelho.numero(d.dados->>'currentContractValue') * 100)::bigint is null)::int + coalesce(jsonb_typeof(d.dados->'currentPlanName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'isMinor'), 'null') <> 'null' and d.dados->'isMinor' <> '""'::jsonb) and espelho.booleano(d.dados->'isMinor') is null)::int + coalesce(jsonb_typeof(d.dados->'referredById') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'referredByName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'referredAt'), 'null') <> 'null' and d.dados->'referredAt' <> '""'::jsonb) and espelho.data(d.dados->>'referredAt') is null)::int + coalesce(jsonb_typeof(d.dados->'photoUrl') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'zapMatchKey') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'cpfDigits') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'whatsappDigits') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'teste'), 'null') <> 'null' and d.dados->'teste' <> '""'::jsonb) and espelho.booleano(d.dados->'teste') is null)::int + coalesce(jsonb_typeof(d.dados->'importBatchId') in ('object', 'array'), false)::int), 0) from espelho.documentos d where d.colecao = 'stronix_leads' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_leads/' || d.doc_id)
     from unnest(v_academias) as u(a);
 
   -- interacoes
@@ -3753,12 +3753,12 @@ begin
   insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
   select p_dia, a, 'contratos', 'valores_que_nao_converteram',
          0,
-         (select coalesce(sum(coalesce(jsonb_typeof(d.dados->'leadId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'leadName') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'planId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'planName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'value'), 'null') <> 'null' and d.dados->'value' <> '""'::jsonb) and espelho.numero(d.dados->>'value') is null)::int + ((coalesce(jsonb_typeof(d.dados->'listValue'), 'null') <> 'null' and d.dados->'listValue' <> '""'::jsonb) and espelho.numero(d.dados->>'listValue') is null)::int + ((coalesce(jsonb_typeof(d.dados->'durationMonths'), 'null') <> 'null' and d.dados->'durationMonths' <> '""'::jsonb) and espelho.numero(d.dados->>'durationMonths') is null)::int + coalesce(jsonb_typeof(d.dados->'status') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'createdAt'), 'null') <> 'null' and d.dados->'createdAt' <> '""'::jsonb) and espelho.data(d.dados->>'createdAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'startsAt'), 'null') <> 'null' and d.dados->'startsAt' <> '""'::jsonb) and espelho.data(d.dados->>'startsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'endsAt'), 'null') <> 'null' and d.dados->'endsAt' <> '""'::jsonb) and espelho.data(d.dados->>'endsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'originalEndsAt'), 'null') <> 'null' and d.dados->'originalEndsAt' <> '""'::jsonb) and espelho.data(d.dados->>'originalEndsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'cancelledAt'), 'null') <> 'null' and d.dados->'cancelledAt' <> '""'::jsonb) and espelho.data(d.dados->>'cancelledAt') is null)::int + coalesce(jsonb_typeof(d.dados->'cancelReason') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'cancelNote') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'pausedAt'), 'null') <> 'null' and d.dados->'pausedAt' <> '""'::jsonb) and espelho.data(d.dados->>'pausedAt') is null)::int + coalesce(jsonb_typeof(d.dados->'pauseReason') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'pausedDaysTotal'), 'null') <> 'null' and d.dados->'pausedDaysTotal' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'pausedDaysTotal') is null)::int + ((coalesce(jsonb_typeof(d.dados->'resumedAt'), 'null') <> 'null' and d.dados->'resumedAt' <> '""'::jsonb) and espelho.data(d.dados->>'resumedAt') is null)::int + coalesce(jsonb_typeof(d.dados->'renewedFromId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'shortenedById') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'seamless'), 'null') <> 'null' and d.dados->'seamless' <> '""'::jsonb) and espelho.booleano(d.dados->'seamless') is null)::int + ((coalesce(jsonb_typeof(d.dados->'closedFromUpgrade'), 'null') <> 'null' and d.dados->'closedFromUpgrade' <> '""'::jsonb) and espelho.booleano(d.dados->'closedFromUpgrade') is null)::int + coalesce(jsonb_typeof(d.dados->'discountMode') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'discountValue'), 'null') <> 'null' and d.dados->'discountValue' <> '""'::jsonb) and espelho.numero(d.dados->>'discountValue') is null)::int + coalesce(jsonb_typeof(d.dados->'discountReason') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantName') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantAuthUid') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'parcelasRegra'), 'null') <> 'null' and d.dados->'parcelasRegra' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'parcelasRegra') is null)::int + ((coalesce(jsonb_typeof(d.dados->'teste'), 'null') <> 'null' and d.dados->'teste' <> '""'::jsonb) and espelho.booleano(d.dados->'teste') is null)::int + coalesce(jsonb_typeof(d.dados->'importBatchId') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'updatedAt'), 'null') <> 'null' and d.dados->'updatedAt' <> '""'::jsonb) and espelho.data(d.dados->>'updatedAt') is null)::int), 0) from espelho.documentos d where d.colecao = 'stronix_contratos' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_contratos/' || d.doc_id)
+         (select coalesce(sum(coalesce(jsonb_typeof(d.dados->'leadId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'leadName') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'planId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'planName') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'value'), 'null') <> 'null' and d.dados->'value' <> '""'::jsonb) and round(espelho.numero(d.dados->>'value') * 100)::bigint is null)::int + ((coalesce(jsonb_typeof(d.dados->'listValue'), 'null') <> 'null' and d.dados->'listValue' <> '""'::jsonb) and round(espelho.numero(d.dados->>'listValue') * 100)::bigint is null)::int + ((coalesce(jsonb_typeof(d.dados->'durationMonths'), 'null') <> 'null' and d.dados->'durationMonths' <> '""'::jsonb) and espelho.numero(d.dados->>'durationMonths') is null)::int + coalesce(jsonb_typeof(d.dados->'status') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'createdAt'), 'null') <> 'null' and d.dados->'createdAt' <> '""'::jsonb) and espelho.data(d.dados->>'createdAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'startsAt'), 'null') <> 'null' and d.dados->'startsAt' <> '""'::jsonb) and espelho.data(d.dados->>'startsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'endsAt'), 'null') <> 'null' and d.dados->'endsAt' <> '""'::jsonb) and espelho.data(d.dados->>'endsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'originalEndsAt'), 'null') <> 'null' and d.dados->'originalEndsAt' <> '""'::jsonb) and espelho.data(d.dados->>'originalEndsAt') is null)::int + ((coalesce(jsonb_typeof(d.dados->'cancelledAt'), 'null') <> 'null' and d.dados->'cancelledAt' <> '""'::jsonb) and espelho.data(d.dados->>'cancelledAt') is null)::int + coalesce(jsonb_typeof(d.dados->'cancelReason') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'cancelNote') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'pausedAt'), 'null') <> 'null' and d.dados->'pausedAt' <> '""'::jsonb) and espelho.data(d.dados->>'pausedAt') is null)::int + coalesce(jsonb_typeof(d.dados->'pauseReason') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'pausedDaysTotal'), 'null') <> 'null' and d.dados->'pausedDaysTotal' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'pausedDaysTotal') is null)::int + ((coalesce(jsonb_typeof(d.dados->'resumedAt'), 'null') <> 'null' and d.dados->'resumedAt' <> '""'::jsonb) and espelho.data(d.dados->>'resumedAt') is null)::int + coalesce(jsonb_typeof(d.dados->'renewedFromId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'shortenedById') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'seamless'), 'null') <> 'null' and d.dados->'seamless' <> '""'::jsonb) and espelho.booleano(d.dados->'seamless') is null)::int + ((coalesce(jsonb_typeof(d.dados->'closedFromUpgrade'), 'null') <> 'null' and d.dados->'closedFromUpgrade' <> '""'::jsonb) and espelho.booleano(d.dados->'closedFromUpgrade') is null)::int + coalesce(jsonb_typeof(d.dados->'discountMode') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'discountValue'), 'null') <> 'null' and d.dados->'discountValue' <> '""'::jsonb) and round(espelho.numero(d.dados->>'discountValue') * 100)::bigint is null)::int + coalesce(jsonb_typeof(d.dados->'discountReason') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantId') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantName') in ('object', 'array'), false)::int + coalesce(jsonb_typeof(d.dados->'consultantAuthUid') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'parcelasRegra'), 'null') <> 'null' and d.dados->'parcelasRegra' <> '""'::jsonb) and espelho.inteiro4(d.dados->>'parcelasRegra') is null)::int + ((coalesce(jsonb_typeof(d.dados->'teste'), 'null') <> 'null' and d.dados->'teste' <> '""'::jsonb) and espelho.booleano(d.dados->'teste') is null)::int + coalesce(jsonb_typeof(d.dados->'importBatchId') in ('object', 'array'), false)::int + ((coalesce(jsonb_typeof(d.dados->'updatedAt'), 'null') <> 'null' and d.dados->'updatedAt' <> '""'::jsonb) and espelho.data(d.dados->>'updatedAt') is null)::int), 0) from espelho.documentos d where d.colecao = 'stronix_contratos' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_contratos/' || d.doc_id)
     from unnest(v_academias) as u(a);
   insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
-  select p_dia, a, 'contratos', 'soma_valor',
-         (select coalesce(sum(espelho.numero(d.dados->>'value')), 0) from espelho.documentos d where d.colecao = 'stronix_contratos' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_contratos/' || d.doc_id),
-         (select coalesce(sum(x.valor), 0) from gestao.contratos x where x.academia_id = a)
+  select p_dia, a, 'contratos', 'soma_valor_centavos',
+         (select coalesce(sum(round(espelho.numero(d.dados->>'value') * 100)::bigint), 0) from espelho.documentos d where d.colecao = 'stronix_contratos' and d.apagado_em is null and d.tenant_id = a and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_contratos/' || d.doc_id),
+         (select coalesce(sum(x.valor_centavos), 0) from gestao.contratos x where x.academia_id = a)
     from unnest(v_academias) as u(a);
 
   -- titulos

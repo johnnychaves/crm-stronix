@@ -53,9 +53,9 @@ select pg_temp.ok((select nascimento from gestao.leads where id = 'L1') = date '
 select pg_temp.ok((select criado_em from gestao.leads where id = 'L1') = timestamptz '2026-11-02 13:00Z', 'instante');
 select pg_temp.ok((select outros from gestao.leads where id = 'L1') = '{"campoNovo":"x"}'::jsonb, 'o que não virou coluna fica em outros');
 select pg_temp.ok((select interacoes from gestao.leads where id = 'L2') is null, 'fração não vira inteiro');
-select pg_temp.ok((select valor from gestao.contratos where id = 'C1') = 1200.5, 'valor do contrato em reais');
+select pg_temp.ok((select valor_centavos from gestao.contratos where id = 'C1') = 120050, 'valor do contrato em centavos');
 select pg_temp.ok((select comissao_regra->>'percentualMeta' from gestao.contratos where id = 'C1') = '100', 'json');
-select pg_temp.ok((select valor from gestao.contratos where id = 'C2') is null, 'valor ruim vira null');
+select pg_temp.ok((select valor_centavos from gestao.contratos where id = 'C2') is null, 'valor ruim vira null');
 select pg_temp.ok((select vencimento from gestao.titulos where id = 'T1') = date '2026-12-10', 'vencimento é dia');
 select pg_temp.ok((select valor_centavos from gestao.titulos where id = 'T1') = 10050, 'centavos');
 select pg_temp.ok((select count(*) from gestao.presencas_mes) = 2, 'os dois documentos de presença');
@@ -92,8 +92,8 @@ select pg_temp.ok((select bate from c where tabela = 'leads' and medida = 'linha
 select pg_temp.ok((select bate from c where tabela = 'presenca_dias' and medida = 'linhas'), 'dias de presença batem');
 select pg_temp.ok((select na_tabela from c where tabela = 'contratos' and medida = 'valores_que_nao_converteram') = 1,
   'o valor "lixo" do contrato aparece como não convertido');
-select pg_temp.ok((select no_espelho from c where tabela = 'contratos' and medida = 'soma_valor') = 1200.5, 'soma do espelho');
-select pg_temp.ok((select bate from c where tabela = 'contratos' and medida = 'soma_valor'), 'soma dos contratos bate');
+select pg_temp.ok((select no_espelho from c where tabela = 'contratos' and medida = 'soma_valor_centavos') = 120050, 'soma do espelho');
+select pg_temp.ok((select bate from c where tabela = 'contratos' and medida = 'soma_valor_centavos'), 'soma dos contratos bate');
 select pg_temp.ok((select no_espelho from c where tabela = '*' and medida = 'documentos_sem_tabela') = 1,
   'a coleção nova aparece como documento sem tabela');
 select pg_temp.ok((select bate from c where tabela = 'equipe' and medida = 'linhas'), 'tabela vazia bate com zero');

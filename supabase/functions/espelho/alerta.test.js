@@ -150,22 +150,22 @@ describe('rodar conferir, tabelas da Gestão', () => {
     const banco = await preparado(docs);
     const { enviados, enviar } = caixa();
 
-    banco.medidasDasTabelas = [{ tabela: 'contratos', medida: 'soma_valor', academia_id: 't1', no_espelho: 100, na_tabela: 90 }];
+    banco.medidasDasTabelas = [{ tabela: 'contratos', medida: 'soma_valor_centavos', academia_id: 't1', no_espelho: 100, na_tabela: 90 }];
     await rodar({ modo: 'conferir', fs: fsFalso(docs), banco, alerta: criarAlerta({ banco, enviar, agora: dia1 }), agora: dia1 });
     expect(enviados).toEqual([]);
 
     noite2(banco);
     banco.medidasDasTabelas = [
-      { tabela: 'contratos', medida: 'soma_valor', academia_id: 't1', no_espelho: 100, na_tabela: 90 },
+      { tabela: 'contratos', medida: 'soma_valor_centavos', academia_id: 't1', no_espelho: 100, na_tabela: 90 },
       { tabela: 'leads', medida: 'linhas', academia_id: 't1', no_espelho: 3, na_tabela: 2 },
     ];
     const r = await rodar({ modo: 'conferir', fs: fsFalso(docs), banco, alerta: criarAlerta({ banco, enviar, agora: dia2 }), agora: dia2 });
     expect(enviados).toHaveLength(1);
     expect(enviados[0].assunto).toBe('[Espelho STRONIX] As tabelas da Gestão não bateram com o espelho dois dias seguidos');
-    expect(enviados[0].texto).toContain('contratos, soma_valor (t1): espelho 100, tabela 90');
+    expect(enviados[0].texto).toContain('contratos, soma_valor_centavos (t1): espelho 100, tabela 90');
     // A de leads é nova hoje: ainda não avisa.
     expect(enviados[0].texto).not.toContain('leads, linhas');
-    expect(r.tabelas.diferencas).toEqual(['contratos:soma_valor', 'leads:linhas']);
+    expect(r.tabelas.diferencas).toEqual(['contratos:soma_valor_centavos', 'leads:linhas']);
   });
 
   it('a conferência das tabelas que falha avisa e não derruba a do espelho', async () => {

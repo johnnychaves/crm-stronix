@@ -20,6 +20,8 @@ export const TIPOS = {
   num: { sql: 'numeric', expr: (c) => `espelho.numero(${campoTexto(c)})` },
   int: { sql: 'integer', expr: (c) => `espelho.inteiro4(${campoTexto(c)})` },
   cent: { sql: 'bigint', expr: (c) => `espelho.inteiro(${campoTexto(c)})` },
+  // Dinheiro gravado em reais no Firestore (contratos e planos): vira centavos.
+  reais: { sql: 'bigint', expr: (c) => `round(espelho.numero(${campoTexto(c)}) * 100)::bigint` },
   bool: { sql: 'boolean', expr: (c) => `espelho.booleano(${campo(c)})` },
   'txt[]': { sql: 'text[]', expr: (c) => `espelho.textos(${campo(c)})` },
   json: { sql: 'jsonb', expr: (c) => `nullif(${campo(c)}, 'null'::jsonb)`, falha: () => null },
@@ -33,7 +35,7 @@ const falhaDe = (tipo, c) => {
 
 // As somas que a conferência compara além das linhas: [coluna, campo, tipo].
 const SOMAS = {
-  contratos: [['valor', 'value', 'num']],
+  contratos: [['valor_centavos', 'value', 'reais']],
   titulos: [['valor_centavos', 'valorCentavos', 'cent']],
   comprovantes: [['total_centavos', 'totalCentavos', 'cent']],
 };
