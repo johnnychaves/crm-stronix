@@ -1,0 +1,23 @@
+#!/bin/sh
+# Cria um banco local do zero, aplica as migrations do espelho e das tabelas da
+# Gestão e roda o teste com dados inventados. Precisa do Postgres local rodando
+# (pg_isready) e de um usuário que crie bancos. Uso: sh supabase/gestao/testar.sh
+set -eu
+cd "$(dirname "$0")/.."
+DB=${DB:-gestao_teste}
+dropdb --if-exists "$DB"
+createdb "$DB"
+run() { psql -X -q -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+run -c "do \$\$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+end \$\$;"
+for f in migrations/*.sql; do
+  # pg_net e pg_cron não existem no Postgres local; os agendamentos ficam de fora.
+  case "$(basename "$f")" in
+    *_espelho_agendamentos.sql|*_espelho_hora_agendamento.sql) continue ;;
+  esac
+  grep -v '^create extension' "$f" | run -o /dev/null -f -
+done
+run -o /dev/null -f gestao/teste_tabelas.sql
+echo "Tabelas da Gestão: migrations e teste passaram."

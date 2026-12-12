@@ -136,6 +136,20 @@ export function bancoFalso() {
       }
       return [...out];
     },
+    // As tabelas da Gestão: o teste diz o que a próxima conferência devolve
+    // (medidasDasTabelas) ou que ela falha (falhaDasTabelas).
+    medidasDasTabelas: [],
+    falhaDasTabelas: null,
+    conferenciasTabelas: [],
+    async conferirTabelas(dia) {
+      if (this.falhaDasTabelas) throw new Error(this.falhaDasTabelas);
+      const ms = this.medidasDasTabelas.map((m) => ({ academia_id: null, ...m, bate: m.no_espelho === m.na_tabela }));
+      this.conferenciasTabelas = this.conferenciasTabelas.filter((c) => c.dia !== dia).concat(ms.map((m) => ({ dia, ...m })));
+      return ms;
+    },
+    async diferencasDasTabelas(dia) {
+      return [...new Set(this.conferenciasTabelas.filter((c) => c.dia === dia && !c.bate).map((c) => `${c.tabela}:${c.medida}`))];
+    },
     async temConferencia(dia) {
       return this.conferencias.some((l) => l.dia === dia);
     },

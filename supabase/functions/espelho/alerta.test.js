@@ -125,6 +125,63 @@ describe('rodar conferir', () => {
   });
 });
 
+describe('rodar conferir, tabelas da Gestão', () => {
+  async function preparado(docs) {
+    const banco = bancoFalso();
+    await copiaDaNoite({ fs: fsFalso(docs), banco, agora: () => new Date('2026-12-04T06:00:00Z') });
+    return banco;
+  }
+  const dia1 = () => new Date('2026-12-04T07:30:00Z');
+  const dia2 = () => new Date('2026-12-05T07:30:00Z');
+  const noite2 = (banco) => banco.copias.push({ id: banco.copias.length + 1, tipo: 'noite', inicio: '2026-12-05T06:00:00.000Z', fim: '2026-12-05T06:01:00.000Z', erro: null, cursor: {} });
+
+  it('tudo batendo: nenhum aviso, e devolve o resumo', async () => {
+    const docs = base();
+    const banco = await preparado(docs);
+    banco.medidasDasTabelas = [{ tabela: 'leads', medida: 'linhas', no_espelho: 2, na_tabela: 2 }];
+    const { enviados, enviar } = caixa();
+    const r = await rodar({ modo: 'conferir', fs: fsFalso(docs), banco, alerta: criarAlerta({ banco, enviar, agora: dia1 }), agora: dia1 });
+    expect(enviados).toEqual([]);
+    expect(r.tabelas).toEqual({ medidas: 1, diferencas: [] });
+  });
+
+  it('avisa só quando a mesma medida não bate dois dias seguidos', async () => {
+    const docs = base();
+    const banco = await preparado(docs);
+    const { enviados, enviar } = caixa();
+
+    banco.medidasDasTabelas = [{ tabela: 'contratos', medida: 'soma_valor', academia_id: 't1', no_espelho: 100, na_tabela: 90 }];
+    await rodar({ modo: 'conferir', fs: fsFalso(docs), banco, alerta: criarAlerta({ banco, enviar, agora: dia1 }), agora: dia1 });
+    expect(enviados).toEqual([]);
+
+    noite2(banco);
+    banco.medidasDasTabelas = [
+      { tabela: 'contratos', medida: 'soma_valor', academia_id: 't1', no_espelho: 100, na_tabela: 90 },
+      { tabela: 'leads', medida: 'linhas', academia_id: 't1', no_espelho: 3, na_tabela: 2 },
+    ];
+    const r = await rodar({ modo: 'conferir', fs: fsFalso(docs), banco, alerta: criarAlerta({ banco, enviar, agora: dia2 }), agora: dia2 });
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0].assunto).toBe('[Espelho STRONIX] As tabelas da Gestão não bateram com o espelho dois dias seguidos');
+    expect(enviados[0].texto).toContain('contratos, soma_valor (t1): espelho 100, tabela 90');
+    // A de leads é nova hoje: ainda não avisa.
+    expect(enviados[0].texto).not.toContain('leads, linhas');
+    expect(r.tabelas.diferencas).toEqual(['contratos:soma_valor', 'leads:linhas']);
+  });
+
+  it('a conferência das tabelas que falha avisa e não derruba a do espelho', async () => {
+    const docs = base();
+    const banco = await preparado(docs);
+    banco.falhaDasTabelas = 'relation "gestao.leads" does not exist';
+    const { enviados, enviar } = caixa();
+    const r = await rodar({ modo: 'conferir', fs: fsFalso(docs), banco, alerta: criarAlerta({ banco, enviar, agora: dia1 }), agora: dia1 });
+    expect(r.tabelas).toEqual({ erro: true });
+    expect(await banco.temConferencia('2026-12-04')).toBe(true);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0].assunto).toBe('[Espelho STRONIX] A conferência das tabelas da Gestão falhou');
+    expect(enviados[0].texto).toContain('gestao.leads');
+  });
+});
+
 describe('rodar hora', () => {
   it('avisa a cópia de hora abandonada e a conferência que não rodou', async () => {
     const banco = bancoFalso();

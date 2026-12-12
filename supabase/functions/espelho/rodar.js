@@ -6,6 +6,9 @@
 //   costuma ser gravação no meio da cópia e some na noite seguinte.
 // - hora: uma cópia de hora em hora ficou 50 minutos sem terminar; ou, das 6h
 //   de Brasília em diante, a conferência do dia não rodou.
+// - conferir, tabelas da Gestão: a mesma medida (tabela e o que se mede) não
+//   bateu hoje e ontem; ou a conferência das tabelas falhou. Ela roda depois
+//   da do espelho e nunca a derruba.
 // - qualquer modo: a chamada falhou inteira (index.ts).
 
 import { copiaDaNoite, copiaDeHora } from './copia.js';
@@ -50,7 +53,34 @@ async function rodarConferencia({ fs, banco, alerta, agora }) {
       ]);
     }
   }
-  return r;
+  return { ...r, tabelas: await rodarConferenciaDasTabelas({ banco, alerta, dia: r.dia }) };
+}
+
+// As tabelas de verdade da Gestão (schema gestao) contra o espelho.
+async function rodarConferenciaDasTabelas({ banco, alerta, dia }) {
+  let medidas;
+  try {
+    medidas = await banco.conferirTabelas(dia);
+  } catch (e) {
+    await alerta.avisar('tabelas_falhou', 'A conferência das tabelas da Gestão falhou', [
+      `A função espelho.conferir_tabelas parou com: ${String(e?.message || e).slice(0, 300)}`,
+    ]);
+    return { erro: true };
+  }
+  const chave = (m) => `${m.tabela}:${m.medida}`;
+  const hoje = medidas.filter((m) => !m.bate);
+  if (hoje.length) {
+    const ontem = new Set(await banco.diferencasDasTabelas(diaAnterior(dia)));
+    const repetidas = hoje.filter((m) => ontem.has(chave(m)));
+    if (repetidas.length) {
+      await alerta.avisar('tabelas', 'As tabelas da Gestão não bateram com o espelho dois dias seguidos', [
+        `Conferência de ${dia}. Não bateram hoje e ontem:`,
+        ...repetidas.map((m) =>
+          `${m.tabela}, ${m.medida}${m.academia_id ? ` (${m.academia_id})` : ''}: espelho ${m.no_espelho}, tabela ${m.na_tabela}`),
+      ]);
+    }
+  }
+  return { medidas: medidas.length, diferencas: hoje.map(chave) };
 }
 
 async function rodarHora({ fs, banco, alerta, agora }) {
