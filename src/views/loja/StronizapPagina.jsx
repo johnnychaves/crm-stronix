@@ -7,6 +7,7 @@ import { StronizapMark } from '@/components/brand/StronizapMark.jsx';
 import { SurgeMark } from '@/components/brand/SurgeMark.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { diasDeTesteDe, precoTexto, usuariosTexto } from '../../lib/loja.js';
+import { ArrastarAntesDepois } from './ArrastarAntesDepois.jsx';
 import { StronizapAcao } from './StronizapAcao.jsx';
 
 // A página de venda do Stronizap dentro da Loja (mockup aprovado pelo Johnny em
@@ -130,6 +131,8 @@ export function StronizapPagina({ loja, vitrineHref }) {
           <h2 className="font-display text-[30px] font-bold leading-tight tracking-tight">Quanto lead a sua academia perde no WhatsApp?</h2>
           <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">O lead que pergunta o preço às 22h e só recebe resposta no dia seguinte já fechou em outro lugar. O Stronizap foi feito para isso não acontecer.</p>
         </div>
+        {/* O comparador só a partir do md: no celular a imagem fica pequena demais, e as duas listas abaixo dizem o mesmo. */}
+        <ArrastarAntesDepois className="hidden md:block" />
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border border-border bg-card p-6">
             <p className="text-[13px] font-semibold text-rose-600 dark:text-rose-400">Sem o Stronizap</p>
