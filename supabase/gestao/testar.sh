@@ -11,6 +11,7 @@ run() { psql -X -q -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
 run -c "do \$\$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
 end \$\$;"
 for f in migrations/*.sql; do
   # pg_net e pg_cron não existem no Postgres local; os agendamentos ficam de fora.
@@ -21,4 +22,5 @@ for f in migrations/*.sql; do
 done
 run -o /dev/null -f gestao/teste_tabelas.sql
 run -o /dev/null -f gestao/teste_regras.sql
-echo "Tabelas e regras da Gestão: migrations e testes passaram."
+run -o /dev/null -f gestao/teste_lote.sql
+echo "Tabelas, regras e gravação em lote da Gestão: migrations e testes passaram."
