@@ -76,6 +76,191 @@ ${c.join(',\n')};`;
 
 const CASE_SQL = Object.entries(TIPOS).map(([k, v]) => `when ${lit(k)} then ${lit(v.sql)}`).join(' ');
 
+// O preenchimento de hora em hora (espelho -> tabelas).
+const PREENCHER = `
+-- Preenche as tabelas pelo espelho. Grava só o documento que mudou (pela hora
+-- de atualização do Firestore); com p_tudo, regrava tudo. Apaga a linha cujo
+-- documento sumiu ou cuja academia saiu da Gestão. Uma execução por vez.
+create or replace function espelho.preencher_tabelas(p_tudo boolean default false) returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_academias text[];
+  t espelho.gestao_tabelas;
+  v_chaves text[];
+  v_cols text[];
+  v_exprs text[];
+  v_campos text[];
+  v_g integer;
+  v_a integer;
+  v_gravados integer := 0;
+  v_apagados integer := 0;
+  v_por jsonb := '{}'::jsonb;
+  v_copia bigint;
+begin
+  if not pg_try_advisory_xact_lock(hashtext('espelho.preencher_tabelas')) then
+    return jsonb_build_object('pulada', true);
+  end if;
+  v_academias := espelho.academias_da_gestao();
+  insert into espelho.copias (tipo, cursor) values ('tabelas', jsonb_build_object('tudo', p_tudo))
+  returning id into v_copia;
+
+  for t in select * from espelho.gestao_tabelas order by ordem loop
+    v_chaves := case when t.global then array['id']
+      else array['academia_id'] || coalesce(array[t.chave_pai], '{}') || array['id'] end;
+    select coalesce(array_agg(g.coluna order by g.ordem), '{}'),
+           coalesce(array_agg(espelho.gestao_expr(g.tipo, g.campo) order by g.ordem), '{}'),
+           coalesce(array_agg(g.campo order by g.ordem), '{}')
+      into v_cols, v_exprs, v_campos
+      from espelho.gestao_colunas g where g.tabela = t.tabela;
+    execute format('insert into ${SCHEMA}.%I as x (%s) select %s from espelho.documentos d where %s'
+      ' on conflict (%s) do update set %s'
+      ' where $1 or x.doc_atualizado_em is distinct from excluded.doc_atualizado_em',
+      t.tabela,
+      array_to_string(v_chaves || v_cols || array['outros', 'doc_criado_em', 'doc_atualizado_em'], ', '),
+      array_to_string(
+        case when t.global then '{}'::text[]
+          else array['d.tenant_id'] || case when t.chave_pai is null then '{}'::text[] else array['substring(d.pai from ''[^/]+$'')'] end end
+        || array['d.doc_id'] || v_exprs
+        || array[case when cardinality(v_campos) = 0 then 'd.dados' else format('d.dados - %L::text[]', v_campos) end,
+                 'd.criado_em', 'd.atualizado_em'], ', '),
+      espelho.gestao_filtro(t, '= any($2)'),
+      array_to_string(v_chaves, ', '),
+      (select string_agg(format('%I = excluded.%I', c, c), ', ')
+         from unnest(v_cols || array['outros', 'doc_criado_em', 'doc_atualizado_em']) c))
+      using p_tudo, v_academias;
+    get diagnostics v_g = row_count;
+    execute format('delete from ${SCHEMA}.%I x where not exists (select 1 from espelho.documentos d where %s and %s)',
+      t.tabela, espelho.gestao_liga(t), espelho.gestao_filtro(t, '= any($1)'))
+      using v_academias;
+    get diagnostics v_a = row_count;
+    v_gravados := v_gravados + v_g; v_apagados := v_apagados + v_a;
+    if v_g + v_a > 0 then v_por := v_por || jsonb_build_object(t.tabela, jsonb_build_array(v_g, v_a)); end if;
+  end loop;
+
+  -- presenca_dias (depois de presencas_mes)
+  insert into ${SCHEMA}.presenca_dias as x (academia_id, lead_id, dia, hora, origens, modalidades, mes_id)
+  select distinct on (p.academia_id, p.lead_id, espelho.dia(e.key))
+         p.academia_id, p.lead_id, espelho.dia(e.key), e.value->>'hora',
+         espelho.textos(e.value->'origens'), espelho.textos(e.value->'modalidades'), p.id
+    from ${SCHEMA}.presencas_mes p
+   cross join lateral jsonb_each(case when jsonb_typeof(p.dias) = 'object' then p.dias else '{}'::jsonb end) e
+   where p.mes is not null and p.lead_id is not null and espelho.dia(e.key) is not null
+     and jsonb_typeof(e.value) = 'object'
+   order by p.academia_id, p.lead_id, espelho.dia(e.key), p.id
+  on conflict (academia_id, lead_id, dia) do update set
+      hora = excluded.hora, origens = excluded.origens, modalidades = excluded.modalidades, mes_id = excluded.mes_id
+    where (x.hora, x.origens, x.modalidades, x.mes_id)
+          is distinct from (excluded.hora, excluded.origens, excluded.modalidades, excluded.mes_id);
+  get diagnostics v_g = row_count;
+  delete from ${SCHEMA}.presenca_dias x
+   where not exists (select 1 from ${SCHEMA}.presencas_mes p
+                      where p.academia_id = x.academia_id and p.id = x.mes_id and p.lead_id = x.lead_id
+                        and p.mes is not null and jsonb_typeof(p.dias) = 'object'
+                        and jsonb_typeof(p.dias->to_char(x.dia, 'YYYY-MM-DD')) = 'object');
+  get diagnostics v_a = row_count;
+  v_gravados := v_gravados + v_g; v_apagados := v_apagados + v_a;
+  if v_g + v_a > 0 then v_por := v_por || jsonb_build_object('presenca_dias', jsonb_build_array(v_g, v_a)); end if;
+
+  update espelho.copias
+     set fim = now(), gravados = v_gravados, apagados = v_apagados,
+         cursor = jsonb_build_object('tudo', p_tudo, 'academias', to_jsonb(v_academias), 'tabelas', v_por)
+   where id = v_copia;
+  return jsonb_build_object('gravados', v_gravados, 'apagados', v_apagados, 'tabelas', v_por);
+end;
+$$;
+
+revoke all on function espelho.preencher_tabelas(boolean) from public, anon, authenticated;`;
+
+
+// A conferência do dia.
+const CONFERIR = `
+-- A conferência do dia: preenche (o que mudou) e compara cada tabela com o
+-- espelho. Grava em espelho.conferencias_tabelas, substituindo as linhas do dia,
+-- e devolve as medidas. Não devolve dado de aluno: só contagens e somas.
+create or replace function espelho.conferir_tabelas(p_dia date)
+returns table (academia_id text, tabela text, medida text, no_espelho numeric, na_tabela numeric, bate boolean)
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_academias text[];
+  t espelho.gestao_tabelas;
+  v_docs text;
+  v_daqui text;
+  v_falhas text;
+  s jsonb;
+  v_ins constant text := 'insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)'
+    ' select $1, a, %L, %L, %s, %s from unnest($2) as u(a)';
+begin
+  -- Espera um preenchimento que esteja rodando; o de baixo pega a mesma trava.
+  perform pg_advisory_xact_lock(hashtext('espelho.preencher_tabelas'));
+  perform espelho.preencher_tabelas(false);
+  v_academias := espelho.academias_da_gestao();
+  delete from espelho.conferencias_tabelas c where c.dia = p_dia;
+
+  for t in select * from espelho.gestao_tabelas order by ordem loop
+    v_docs := 'from espelho.documentos d where ' || espelho.gestao_filtro(t, '= a');
+    v_daqui := format('from ${SCHEMA}.%I x where %s', t.tabela, case when t.global then 'x.id = a' else 'x.academia_id = a' end);
+    execute format(v_ins, t.tabela, 'linhas', format('(select count(*) %s)', v_docs), format('(select count(*) %s)', v_daqui))
+      using p_dia, v_academias;
+    execute format(v_ins, t.tabela, 'desatualizadas', '0',
+      format('(select count(*) %s and not exists (select 1 from ${SCHEMA}.%I x where %s and x.doc_atualizado_em is not distinct from d.atualizado_em))',
+        v_docs, t.tabela, espelho.gestao_liga(t)))
+      using p_dia, v_academias;
+    select string_agg(f || '::int', ' + ' order by g.ordem) into v_falhas
+      from espelho.gestao_colunas g, lateral espelho.gestao_falha(g.tipo, g.campo) f
+     where g.tabela = t.tabela and f is not null;
+    if v_falhas is not null then
+      execute format(v_ins, t.tabela, 'valores_que_nao_converteram', '0',
+        format('(select coalesce(sum(%s), 0) %s)', v_falhas, v_docs))
+        using p_dia, v_academias;
+    end if;
+    for s in select * from jsonb_array_elements(t.somas) loop
+      execute format(v_ins, t.tabela, 'soma_' || (s->>0),
+        format('(select coalesce(sum(%s), 0) %s)', espelho.gestao_expr(s->>2, s->>1), v_docs),
+        format('(select coalesce(sum(x.%I), 0) %s)', s->>0, v_daqui))
+        using p_dia, v_academias;
+    end loop;
+  end loop;
+
+  -- presenca_dias: os dias de cada mês no espelho contra as linhas
+  insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
+  select p_dia, a, 'presenca_dias', 'linhas',
+         (select count(*) from espelho.documentos d
+           cross join lateral jsonb_each(case when jsonb_typeof(d.dados->'dias') = 'object' then d.dados->'dias' else '{}'::jsonb end) e
+           where d.colecao = 'stronix_presencas' and d.apagado_em is null and d.tenant_id = a
+             and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_presencas/' || d.doc_id
+             and d.dados ? 'mes' and coalesce(d.dados->>'leadId', '') <> ''
+             and espelho.dia(e.key) is not null and jsonb_typeof(e.value) = 'object'),
+         (select count(*) from ${SCHEMA}.presenca_dias x where x.academia_id = a)
+    from unnest(v_academias) as u(a);
+
+  -- Documento de academia da Gestão que nenhuma tabela recebe (coleção nova).
+  insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
+  select p_dia, a, '*', 'documentos_sem_tabela',
+         (select count(*) from espelho.documentos d
+           where d.tenant_id = a and d.apagado_em is null and d.colecao <> 'tenants'
+             and not exists (select 1 from espelho.gestao_tabelas g
+                              where not g.global and d.colecao = g.colecao
+                                and case when g.pai is null
+                                      then d.caminho = 'artifacts/' || d.tenant_id || '/public/data/' || d.colecao || '/' || d.doc_id
+                                      else d.pai ~ ('^artifacts/[^/]+/public/data/' || g.pai || '/[^/]+$') end)),
+         0
+    from unnest(v_academias) as u(a);
+
+  return query
+    select c.academia_id, c.tabela, c.medida, c.no_espelho, c.na_tabela, c.bate
+      from espelho.conferencias_tabelas c
+     where c.dia = p_dia
+     order by c.bate, c.tabela, c.medida, c.academia_id;
+end;
+$$;
+
+revoke all on function espelho.conferir_tabelas(date) from public, anon, authenticated;`;
+
+
 export function gerarMigration(tabelas) {
   const cabecalho = `-- GERADO por scripts/gerar-tabelas-gestao.js a partir de supabase/gestao/tabelas.js.
 -- Não edite à mão: mude tabelas.js e gere de novo.
@@ -347,188 +532,7 @@ comment on table ${SCHEMA}.presenca_dias is 'Um dia com presença de um aluno. S
 alter table ${SCHEMA}.presenca_dias enable row level security;
 create index presenca_dias_dia on ${SCHEMA}.presenca_dias (academia_id, dia);`;
 
-  const preencher = `
--- Preenche as tabelas pelo espelho. Grava só o documento que mudou (pela hora
--- de atualização do Firestore); com p_tudo, regrava tudo. Apaga a linha cujo
--- documento sumiu ou cuja academia saiu da Gestão. Uma execução por vez.
-create or replace function espelho.preencher_tabelas(p_tudo boolean default false) returns jsonb
-language plpgsql
-set search_path = ''
-as $$
-declare
-  v_academias text[];
-  t espelho.gestao_tabelas;
-  v_chaves text[];
-  v_cols text[];
-  v_exprs text[];
-  v_campos text[];
-  v_g integer;
-  v_a integer;
-  v_gravados integer := 0;
-  v_apagados integer := 0;
-  v_por jsonb := '{}'::jsonb;
-  v_copia bigint;
-begin
-  if not pg_try_advisory_xact_lock(hashtext('espelho.preencher_tabelas')) then
-    return jsonb_build_object('pulada', true);
-  end if;
-  v_academias := espelho.academias_da_gestao();
-  insert into espelho.copias (tipo, cursor) values ('tabelas', jsonb_build_object('tudo', p_tudo))
-  returning id into v_copia;
-
-  for t in select * from espelho.gestao_tabelas order by ordem loop
-    v_chaves := case when t.global then array['id']
-      else array['academia_id'] || coalesce(array[t.chave_pai], '{}') || array['id'] end;
-    select coalesce(array_agg(g.coluna order by g.ordem), '{}'),
-           coalesce(array_agg(espelho.gestao_expr(g.tipo, g.campo) order by g.ordem), '{}'),
-           coalesce(array_agg(g.campo order by g.ordem), '{}')
-      into v_cols, v_exprs, v_campos
-      from espelho.gestao_colunas g where g.tabela = t.tabela;
-    execute format('insert into ${SCHEMA}.%I as x (%s) select %s from espelho.documentos d where %s'
-      ' on conflict (%s) do update set %s'
-      ' where $1 or x.doc_atualizado_em is distinct from excluded.doc_atualizado_em',
-      t.tabela,
-      array_to_string(v_chaves || v_cols || array['outros', 'doc_criado_em', 'doc_atualizado_em'], ', '),
-      array_to_string(
-        case when t.global then '{}'::text[]
-          else array['d.tenant_id'] || case when t.chave_pai is null then '{}'::text[] else array['substring(d.pai from ''[^/]+$'')'] end end
-        || array['d.doc_id'] || v_exprs
-        || array[case when cardinality(v_campos) = 0 then 'd.dados' else format('d.dados - %L::text[]', v_campos) end,
-                 'd.criado_em', 'd.atualizado_em'], ', '),
-      espelho.gestao_filtro(t, '= any($2)'),
-      array_to_string(v_chaves, ', '),
-      (select string_agg(format('%I = excluded.%I', c, c), ', ')
-         from unnest(v_cols || array['outros', 'doc_criado_em', 'doc_atualizado_em']) c))
-      using p_tudo, v_academias;
-    get diagnostics v_g = row_count;
-    execute format('delete from ${SCHEMA}.%I x where not exists (select 1 from espelho.documentos d where %s and %s)',
-      t.tabela, espelho.gestao_liga(t), espelho.gestao_filtro(t, '= any($1)'))
-      using v_academias;
-    get diagnostics v_a = row_count;
-    v_gravados := v_gravados + v_g; v_apagados := v_apagados + v_a;
-    if v_g + v_a > 0 then v_por := v_por || jsonb_build_object(t.tabela, jsonb_build_array(v_g, v_a)); end if;
-  end loop;
-
-  -- presenca_dias (depois de presencas_mes)
-  insert into ${SCHEMA}.presenca_dias as x (academia_id, lead_id, dia, hora, origens, modalidades, mes_id)
-  select distinct on (p.academia_id, p.lead_id, espelho.dia(e.key))
-         p.academia_id, p.lead_id, espelho.dia(e.key), e.value->>'hora',
-         espelho.textos(e.value->'origens'), espelho.textos(e.value->'modalidades'), p.id
-    from ${SCHEMA}.presencas_mes p
-   cross join lateral jsonb_each(case when jsonb_typeof(p.dias) = 'object' then p.dias else '{}'::jsonb end) e
-   where p.mes is not null and p.lead_id is not null and espelho.dia(e.key) is not null
-     and jsonb_typeof(e.value) = 'object'
-   order by p.academia_id, p.lead_id, espelho.dia(e.key), p.id
-  on conflict (academia_id, lead_id, dia) do update set
-      hora = excluded.hora, origens = excluded.origens, modalidades = excluded.modalidades, mes_id = excluded.mes_id
-    where (x.hora, x.origens, x.modalidades, x.mes_id)
-          is distinct from (excluded.hora, excluded.origens, excluded.modalidades, excluded.mes_id);
-  get diagnostics v_g = row_count;
-  delete from ${SCHEMA}.presenca_dias x
-   where not exists (select 1 from ${SCHEMA}.presencas_mes p
-                      where p.academia_id = x.academia_id and p.id = x.mes_id and p.lead_id = x.lead_id
-                        and p.mes is not null and jsonb_typeof(p.dias) = 'object'
-                        and jsonb_typeof(p.dias->to_char(x.dia, 'YYYY-MM-DD')) = 'object');
-  get diagnostics v_a = row_count;
-  v_gravados := v_gravados + v_g; v_apagados := v_apagados + v_a;
-  if v_g + v_a > 0 then v_por := v_por || jsonb_build_object('presenca_dias', jsonb_build_array(v_g, v_a)); end if;
-
-  update espelho.copias
-     set fim = now(), gravados = v_gravados, apagados = v_apagados,
-         cursor = jsonb_build_object('tudo', p_tudo, 'academias', to_jsonb(v_academias), 'tabelas', v_por)
-   where id = v_copia;
-  return jsonb_build_object('gravados', v_gravados, 'apagados', v_apagados, 'tabelas', v_por);
-end;
-$$;
-
-revoke all on function espelho.preencher_tabelas(boolean) from public, anon, authenticated;`;
-
-  const conferir = `
--- A conferência do dia: preenche (o que mudou) e compara cada tabela com o
--- espelho. Grava em espelho.conferencias_tabelas, substituindo as linhas do dia,
--- e devolve as medidas. Não devolve dado de aluno: só contagens e somas.
-create or replace function espelho.conferir_tabelas(p_dia date)
-returns table (academia_id text, tabela text, medida text, no_espelho numeric, na_tabela numeric, bate boolean)
-language plpgsql
-set search_path = ''
-as $$
-declare
-  v_academias text[];
-  t espelho.gestao_tabelas;
-  v_docs text;
-  v_daqui text;
-  v_falhas text;
-  s jsonb;
-  v_ins constant text := 'insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)'
-    ' select $1, a, %L, %L, %s, %s from unnest($2) as u(a)';
-begin
-  -- Espera um preenchimento que esteja rodando; o de baixo pega a mesma trava.
-  perform pg_advisory_xact_lock(hashtext('espelho.preencher_tabelas'));
-  perform espelho.preencher_tabelas(false);
-  v_academias := espelho.academias_da_gestao();
-  delete from espelho.conferencias_tabelas c where c.dia = p_dia;
-
-  for t in select * from espelho.gestao_tabelas order by ordem loop
-    v_docs := 'from espelho.documentos d where ' || espelho.gestao_filtro(t, '= a');
-    v_daqui := format('from ${SCHEMA}.%I x where %s', t.tabela, case when t.global then 'x.id = a' else 'x.academia_id = a' end);
-    execute format(v_ins, t.tabela, 'linhas', format('(select count(*) %s)', v_docs), format('(select count(*) %s)', v_daqui))
-      using p_dia, v_academias;
-    execute format(v_ins, t.tabela, 'desatualizadas', '0',
-      format('(select count(*) %s and not exists (select 1 from ${SCHEMA}.%I x where %s and x.doc_atualizado_em is not distinct from d.atualizado_em))',
-        v_docs, t.tabela, espelho.gestao_liga(t)))
-      using p_dia, v_academias;
-    select string_agg(f || '::int', ' + ' order by g.ordem) into v_falhas
-      from espelho.gestao_colunas g, lateral espelho.gestao_falha(g.tipo, g.campo) f
-     where g.tabela = t.tabela and f is not null;
-    if v_falhas is not null then
-      execute format(v_ins, t.tabela, 'valores_que_nao_converteram', '0',
-        format('(select coalesce(sum(%s), 0) %s)', v_falhas, v_docs))
-        using p_dia, v_academias;
-    end if;
-    for s in select * from jsonb_array_elements(t.somas) loop
-      execute format(v_ins, t.tabela, 'soma_' || (s->>0),
-        format('(select coalesce(sum(%s), 0) %s)', espelho.gestao_expr(s->>2, s->>1), v_docs),
-        format('(select coalesce(sum(x.%I), 0) %s)', s->>0, v_daqui))
-        using p_dia, v_academias;
-    end loop;
-  end loop;
-
-  -- presenca_dias: os dias de cada mês no espelho contra as linhas
-  insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
-  select p_dia, a, 'presenca_dias', 'linhas',
-         (select count(*) from espelho.documentos d
-           cross join lateral jsonb_each(case when jsonb_typeof(d.dados->'dias') = 'object' then d.dados->'dias' else '{}'::jsonb end) e
-           where d.colecao = 'stronix_presencas' and d.apagado_em is null and d.tenant_id = a
-             and d.caminho = 'artifacts/' || d.tenant_id || '/public/data/stronix_presencas/' || d.doc_id
-             and d.dados ? 'mes' and coalesce(d.dados->>'leadId', '') <> ''
-             and espelho.dia(e.key) is not null and jsonb_typeof(e.value) = 'object'),
-         (select count(*) from ${SCHEMA}.presenca_dias x where x.academia_id = a)
-    from unnest(v_academias) as u(a);
-
-  -- Documento de academia da Gestão que nenhuma tabela recebe (coleção nova).
-  insert into espelho.conferencias_tabelas (dia, academia_id, tabela, medida, no_espelho, na_tabela)
-  select p_dia, a, '*', 'documentos_sem_tabela',
-         (select count(*) from espelho.documentos d
-           where d.tenant_id = a and d.apagado_em is null and d.colecao <> 'tenants'
-             and not exists (select 1 from espelho.gestao_tabelas g
-                              where not g.global and d.colecao = g.colecao
-                                and case when g.pai is null
-                                      then d.caminho = 'artifacts/' || d.tenant_id || '/public/data/' || d.colecao || '/' || d.doc_id
-                                      else d.pai ~ ('^artifacts/[^/]+/public/data/' || g.pai || '/[^/]+$') end)),
-         0
-    from unnest(v_academias) as u(a);
-
-  return query
-    select c.academia_id, c.tabela, c.medida, c.no_espelho, c.na_tabela, c.bate
-      from espelho.conferencias_tabelas c
-     where c.dia = p_dia
-     order by c.bate, c.tabela, c.medida, c.academia_id;
-end;
-$$;
-
-revoke all on function espelho.conferir_tabelas(date) from public, anon, authenticated;`;
-
-  return [cabecalho, helpers, lista(tabelas), criar, preencher, conferir].join('\n') + '\n';
+  return [cabecalho, helpers, lista(tabelas), criar, PREENCHER, CONFERIR].join('\n') + '\n';
 }
 
 // Consulta só de leitura para medir, antes de aplicar, quantos valores de cada
@@ -548,4 +552,86 @@ export function sqlDasFalhas(tabelas) {
 select * from (
 ${partes.map((p) => p.replace('from espelho.documentos d', 'from espelho.documentos d, g')).join('\nunion all\n')}
 ) r where falhas > 0 order by tabela, coluna;`;
+}
+
+// ---------------------------------------------------------------------------
+// As tabelas só do servidor (TABELAS_SERVIDOR): uma migration à parte, porque a
+// das tabelas de cima já foi aplicada e não se edita. Entram na mesma lista do
+// banco (o acoes.lote e o acoes.ler as acham por ela) com espelho = false, e o
+// preenchimento e a conferência passam a pular essas linhas.
+
+const LACO = '  for t in select * from espelho.gestao_tabelas order by ordem loop';
+const LACO_DO_ESPELHO = '  for t in select * from espelho.gestao_tabelas where espelho order by ordem loop';
+
+const soDoEspelho = (sql) => {
+  if (sql.split(LACO).length !== 2) throw new Error('o laço das tabelas mudou no gerador');
+  return sql.replace(LACO, LACO_DO_ESPELHO);
+};
+
+// O caminho no Firestore, para o comentário da tabela.
+function caminhoDe(t) {
+  if (t.raiz) return `${t.colecao}/{id}`;
+  if (t.pai === 'tenants') return `tenants/{academia}/${t.colecao}/{id}`;
+  return `artifacts/{academia}/public/data/${t.colecao}/{id}`;
+}
+
+function ddlDaTabela(t) {
+  const chaves = t.raiz ? ['id'] : ['academia_id', 'id'];
+  const linhas = [
+    ...(t.raiz ? [] : ['  academia_id text not null']),
+    '  id text not null',
+    ...t.colunas.map(([nome, , tipo]) => `  ${nome} ${TIPOS[tipo].sql}`),
+    "  outros jsonb not null default '{}'::jsonb",
+    '  doc_criado_em timestamptz',
+    '  doc_atualizado_em timestamptz',
+    `  primary key (${chaves.join(', ')})`,
+  ];
+  const nome = `${SCHEMA}.${t.tabela}`;
+  return [
+    `create table ${nome} (\n${linhas.join(',\n')}\n);`,
+    `comment on table ${nome} is ${lit(`${t.comentario ? t.comentario + ' ' : ''}Só o servidor. Firestore: ${caminhoDe(t)}.`)};`,
+    ...t.colunas.map(([nome2, campo]) => `comment on column ${nome}.${nome2} is ${lit(`Firestore: ${campo}`)};`),
+    `alter table ${nome} enable row level security;`,
+    ...(t.indices || []).map((cols) => {
+      const todas = [...(t.raiz ? [] : ['academia_id']), ...cols];
+      return `create index ${t.tabela}_${cols.join('_')} on ${nome} (${todas.join(', ')});`;
+    }),
+  ].join('\n');
+}
+
+export function gerarMigrationServidor(tabelas, { primeiraOrdem = 101 } = {}) {
+  const cabecalho = `-- GERADO por scripts/gerar-tabelas-gestao.js a partir de TABELAS_SERVIDOR em
+-- supabase/gestao/tabelas.js. Não edite à mão: mude a lista e gere de novo.
+--
+-- Etapa 4 da divisão (https://claude.ai/artifact/1LgyLPWsJGMCXkFoqRwRih), passo 3,
+-- parte 4: as tabelas das coleções que só a api/ usa (perfil privado da academia,
+-- convites, NPS, transferências, limites de pedidos e o código do Esqueci a senha).
+--
+-- Entram em espelho.gestao_tabelas com espelho = false: o acoes.lote e o acoes.ler
+-- as acham pela lista, e o preenchimento de hora em hora e a conferência do dia
+-- pulam essas linhas (o espelho não copia essas coleções, e o preenchimento
+-- apagaria o que a api/ gravou). Ninguém de fora lê: RLS ligado sem política, e a
+-- regra de gravação (privado.pode_gravar) recusa o navegador.`;
+
+  const coluna = `
+alter table espelho.gestao_tabelas add column if not exists espelho boolean not null default true;
+comment on column espelho.gestao_tabelas.espelho is 'false: tabela só do servidor, que o espelho não preenche nem confere.';`;
+
+  const linhasT = tabelas.map((x, i) => `  (${[
+    primeiraOrdem + i, lit(x.tabela), lit(x.colecao), x.raiz ? 'true' : 'false',
+    x.pai ? lit(x.pai) : 'null', 'null', x.comentario ? lit(x.comentario) : 'null',
+    lit(JSON.stringify(x.indices || [])), lit('[]'), 'false',
+  ].join(', ')})`);
+  const linhasC = tabelas.flatMap((x) => x.colunas.map(([nome, cmp, tipo], i) =>
+    `  (${lit(x.tabela)}, ${i + 1}, ${lit(nome)}, ${lit(cmp)}, ${lit(tipo)})`));
+  const lista2 = `
+insert into espelho.gestao_tabelas (ordem, tabela, colecao, global, pai, chave_pai, comentario, indices, somas, espelho) values
+${linhasT.join(',\n')};
+
+insert into espelho.gestao_colunas (tabela, ordem, coluna, campo, tipo) values
+${linhasC.join(',\n')};`;
+
+  const ddl = '\n' + tabelas.map(ddlDaTabela).join('\n\n');
+
+  return [cabecalho, coluna, lista2, ddl, soDoEspelho(PREENCHER), soDoEspelho(CONFERIR)].join('\n') + '\n';
 }

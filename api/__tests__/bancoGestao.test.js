@@ -112,6 +112,23 @@ describe('banco da Gestão com a cara do Admin SDK', () => {
 });
 
 describe('transporte REST', () => {
+  it('coleções só do servidor: convite na academia e limite no topo, como o api/ grava', async () => {
+    const { falso, db } = montar();
+    const convites = db.collection('tenants').doc('h1').collection('invites');
+    await convites.doc('C1').set({ token: 'tok1', status: 'pending' });
+    const q = await convites.where('token', '==', 'tok1').limit(1).get();
+    expect(q.docs.map((d) => d.ref.path)).toEqual(['tenants/h1/invites/C1']);
+    const ref = db.collection('_ratelimit').doc('ip:1');
+    expect(ref.path).toBe('_ratelimit/ip:1');
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists) tx.update(ref, { count: snap.data().count + 1 });
+      else tx.set(ref, { count: 1, windowStartMs: 1, expiresAt: new Date(0) });
+    });
+    expect(falso.chamadas.at(-1).p.map((o) => [o.tipo, o.caminho])).toEqual([['set', '_ratelimit/ip:1']]);
+    expect((await ref.get()).data()).toMatchObject({ count: 1, windowStartMs: 1 });
+  });
+
   it('chama a função do schema acoes com a chave do servidor e devolve o erro do banco', async () => {
     const fetch = vi.fn(async () => ({ ok: false, status: 400, json: async () => ({ message: 'caminho-desconhecido' }) }));
     const db = bancoDaGestao(transporteRest({ url: 'https://x.supabase.co/', chave: 'srv', fetch }));

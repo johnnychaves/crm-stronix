@@ -12,6 +12,7 @@ run -c "do \$\$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
+  alter role service_role bypassrls;  -- como no Supabase
 end \$\$;"
 for f in migrations/*.sql; do
   # pg_net e pg_cron não existem no Postgres local; os agendamentos ficam de fora.
@@ -24,6 +25,7 @@ run -o /dev/null -f gestao/teste_tabelas.sql
 run -o /dev/null -f gestao/teste_regras.sql
 # Antes do teste do lote, que troca a regra de gravação por uma de teste no fim.
 run -o /dev/null -f gestao/teste_gravacao.sql
+run -o /dev/null -f gestao/teste_servidor.sql
 run -o /dev/null -f gestao/teste_lote.sql
 run -o /dev/null -f gestao/teste_leitura.sql
-echo "Tabelas, regras de leitura e de gravação, gravação em lote e leitura da Gestão: migrations e testes passaram."
+echo "Tabelas, regras de leitura e de gravação, gravação em lote, leitura e tabelas do servidor da Gestão: migrations e testes passaram."

@@ -132,16 +132,20 @@ do $$ begin
   reset role;
 end $$;
 
--- Toda tabela de gestao tem RLS e a política de leitura.
+-- Toda tabela de gestao tem RLS e, menos as só do servidor, a política de leitura.
 select pg_temp.ok((select count(*) from pg_tables where schemaname = 'gestao' and not rowsecurity) = 0, 'RLS em toda tabela');
 select pg_temp.ok((select count(*) from pg_tables t where schemaname = 'gestao'
+  and not exists (select 1 from espelho.gestao_tabelas g where g.tabela = t.tablename and not g.espelho)
   and not exists (select 1 from pg_policies p where p.schemaname = 'gestao' and p.tablename = t.tablename)) = 0,
   'toda tabela tem política');
+select pg_temp.ok((select count(*) from pg_policies p join espelho.gestao_tabelas g on g.tabela = p.tablename
+  where p.schemaname = 'gestao' and not g.espelho) = 0, 'tabela só do servidor não tem política');
 select pg_temp.ok(not has_function_privilege('anon', 'privado.academia_ativa()', 'execute'), 'anon não chama as funções');
 
 delete from gestao.presenca_dias where academia_id like 'r_';
 do $$ declare t text; begin
-  for t in select tablename from pg_tables where schemaname = 'gestao' and tablename <> 'academias' and tablename <> 'presenca_dias' loop
+  for t in select tablename from pg_tables where schemaname = 'gestao' and tablename <> 'presenca_dias'
+      and tablename not in (select tabela from espelho.gestao_tabelas where global) loop
     execute format('delete from gestao.%I where academia_id in (''r1'', ''r2'', ''r3'')', t);
   end loop;
 end $$;
