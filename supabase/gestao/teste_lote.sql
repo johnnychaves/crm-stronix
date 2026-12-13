@@ -190,3 +190,26 @@ select pg_temp.ok(not has_function_privilege('authenticated', 'privado.refazer_p
 select pg_temp.ok(not has_function_privilege('authenticated', 'privado.linha_do_doc(text, text, text, text, jsonb)', 'execute'),
   'navegador não chama o tradutor direto');
 select pg_temp.ok(has_function_privilege('authenticated', 'privado.academia_atual()', 'execute'), 'regras de leitura continuam abertas');
+
+-- As regras rodam com o lote inteiro aplicado: o antes é o de antes do lote, o
+-- depois é o final, e a regra que olha outra tabela vê o estado final (getAfter).
+-- Uma regra de teste no lugar da que nega tudo: grava lead só com a configuração
+-- "libera" no mesmo lote ou antes, e guarda o que recebeu.
+create table pg_temp.visto (tabela text, tipo text, antes jsonb, depois jsonb);
+grant all on pg_temp.visto to authenticated;
+create or replace function privado.pode_gravar(p_tabela text, p_tipo text, p_academia text, p_pai_id text, p_id text,
+  p_antes jsonb, p_depois jsonb) returns boolean language plpgsql as $f$
+begin
+  insert into pg_temp.visto values (p_tabela, p_tipo, p_antes, p_depois);
+  return p_tabela = 'configuracoes'
+      or exists (select 1 from gestao.configuracoes c where c.academia_id = p_academia and c.id = 'libera');
+end $f$;
+select pg_temp.ok(pg_temp.erro('[{"tipo":"set","caminho":"artifacts/q1/public/data/stronix_leads/R","dados":{"name":"Rui"}}]',
+  '{"sub":"g","role":"authenticated","tenantId":"q1"}') = 'sem-permissao', 'regra de teste recusa sem a configuração');
+select pg_temp.ok(pg_temp.erro('[{"tipo":"set","caminho":"artifacts/q1/public/data/stronix_leads/R","dados":{"name":"Rui"}},
+                                 {"tipo":"update","caminho":"artifacts/q1/public/data/stronix_leads/R","campos":[{"c":["name"],"v":"Rui 2"}]},
+                                 {"tipo":"set","caminho":"artifacts/q1/public/data/stronix_config/libera","dados":{"ok":true}}]',
+  '{"sub":"g","role":"authenticated","tenantId":"q1"}') is null, 'a configuração gravada depois no mesmo lote vale (getAfter)');
+select pg_temp.ok((select count(*) = 3 and bool_and(antes is null) from pg_temp.visto where tipo in ('set', 'update')), 'antes é o de antes do lote');
+select pg_temp.ok((select bool_and(depois->>'name' = 'Rui 2') from pg_temp.visto where tabela = 'leads'), 'depois é o final do lote');
+select pg_temp.ok(exists (select 1 from gestao.leads where academia_id = 'q1' and id = 'R'), 'lote liberado grava');

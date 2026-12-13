@@ -241,8 +241,12 @@ begin
 end $f$;
 
 -- As regras de gravação do navegador. Parte 2: uma regra por tabela, copiada do
--- firestore.rules. Até lá, ninguém do navegador grava.
-create function privado.pode_gravar(p_tabela text, p_tipo text, p_academia text, p_id text, p_antes jsonb, p_depois jsonb)
+-- firestore.rules. Até lá, ninguém do navegador grava. Roda depois de o lote
+-- inteiro estar aplicado: p_antes é o documento antes do lote (o resource das
+-- regras), p_depois o documento depois do lote (o request.resource), e a regra
+-- que olha outra tabela já vê o estado final (o getAfter das regras).
+create function privado.pode_gravar(p_tabela text, p_tipo text, p_academia text, p_pai_id text, p_id text,
+  p_antes jsonb, p_depois jsonb)
 returns boolean language sql stable set search_path = '' as $f$
   select false
 $f$;
@@ -295,6 +299,9 @@ declare
   v_agora timestamptz := now();
   v_servidor boolean := privado.servidor();
   v_saida jsonb := '[]'::jsonb;
+  v_antes_do_lote jsonb := '{}'::jsonb;  -- caminho -> documento antes do lote (null: não existia)
+  v_conferir jsonb := '[]'::jsonb;       -- as gravações que passam pelas regras no fim
+  c jsonb;
 begin
   if jsonb_typeof(p_ops) is distinct from 'array' or jsonb_array_length(p_ops) not between 1 and 500 then
     raise exception using errcode = 'P0001', message = 'lote-invalido';
@@ -335,6 +342,9 @@ begin
     end if;
 
     v_antes := case when v_existe then privado.doc_da_linha(a.tabela, v_linha) end;
+    if not v_antes_do_lote ? (op->>'caminho') then
+      v_antes_do_lote := v_antes_do_lote || jsonb_build_object(op->>'caminho', v_antes);
+    end if;
     if v_tipo = 'delete' then
       v_depois := null;
     elsif v_tipo = 'update' then
@@ -355,9 +365,9 @@ begin
       raise exception using errcode = 'P0001', message = 'lote-invalido', detail = 'dados';
     end if;
 
-    if not v_servidor and not privado.pode_gravar(a.tabela, v_tipo, a.academia, a.id, v_antes, v_depois) then
-      raise exception using errcode = 'P0001', message = 'sem-permissao', detail = op->>'caminho';
-    end if;
+    v_conferir := v_conferir || jsonb_build_array(jsonb_build_object('caminho', op->>'caminho', 'tipo', v_tipo,
+      'tabela', a.tabela, 'academia', a.academia, 'pai_id', a.pai_id, 'id', a.id, 'global', a.global,
+      'chave_pai', a.chave_pai));
 
     if v_tipo = 'delete' then
       if v_existe then execute format('delete from gestao.%I x where %s', a.tabela, v_onde) using a.academia, a.pai_id, a.id; end if;
@@ -380,6 +390,22 @@ begin
     v_saida := v_saida || jsonb_build_array(jsonb_build_object('caminho', op->>'caminho',
       'versao', case when v_tipo = 'delete' then null else privado.iso9(v_agora) end));
   end loop;
+
+  -- As regras, com o lote inteiro aplicado (como o getAfter do Firestore). Uma
+  -- recusa desfaz tudo, porque a função inteira é uma transação só.
+  if not v_servidor then
+    for c in select value from jsonb_array_elements(v_conferir) loop
+      v_onde := case when (c->>'global')::boolean then 'x.id = $3'
+        else 'x.academia_id = $1 and x.id = $3' || case when c->>'chave_pai' is not null
+          then format(' and x.%I = $2', c->>'chave_pai') else '' end end;
+      execute format('select to_jsonb(x) from gestao.%I x where %s', c->>'tabela', v_onde)
+        using c->>'academia', c->>'pai_id', c->>'id' into v_linha;
+      if not privado.pode_gravar(c->>'tabela', c->>'tipo', c->>'academia', c->>'pai_id', c->>'id',
+          nullif(v_antes_do_lote->(c->>'caminho'), 'null'::jsonb), privado.doc_da_linha(c->>'tabela', v_linha)) then
+        raise exception using errcode = 'P0001', message = 'sem-permissao', detail = c->>'caminho';
+      end if;
+    end loop;
+  end if;
   return jsonb_build_object('versao', privado.iso9(v_agora), 'docs', v_saida);
 end $f$;
 
@@ -391,7 +417,7 @@ revoke all on function privado.servidor(), privado.iso9(timestamptz),
   privado.doc_da_linha(text, jsonb), privado.linha_do_doc(text, text, text, text, jsonb),
   privado.especial(jsonb), privado.resolver(jsonb, jsonb, timestamptz),
   privado.mesclar(jsonb, jsonb, timestamptz), privado.por_no_caminho(jsonb, text[], jsonb, timestamptz),
-  privado.pode_gravar(text, text, text, text, jsonb, jsonb), privado.refazer_presenca_dias(text, text)
+  privado.pode_gravar(text, text, text, text, text, jsonb, jsonb), privado.refazer_presenca_dias(text, text)
   from public, anon, authenticated;
 revoke all on function acoes.lote(jsonb) from public, anon;
 grant execute on function acoes.lote(jsonb) to authenticated, service_role;
