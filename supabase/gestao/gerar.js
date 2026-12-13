@@ -635,3 +635,55 @@ ${linhasC.join(',\n')};`;
 
   return [cabecalho, coluna, lista2, ddl, soDoEspelho(PREENCHER), soDoEspelho(CONFERIR)].join('\n') + '\n';
 }
+
+// ---------------------------------------------------------------------------
+// Academias de ensaio: academias que só existem no Supabase, para ensaiar a
+// Gestão no banco novo antes da virada, com dados inventados. O preenchimento de
+// hora em hora apaga toda linha cujo documento não está no espelho; sem esta
+// troca, ele apagaria a academia de ensaio inteira. Uma academia da lista que
+// também esteja no espelho com a Gestão continua sendo preenchida e limpa como
+// sempre (a lista não protege academia de verdade).
+
+const APAGA = `execute format('delete from ${SCHEMA}.%I x where not exists (select 1 from espelho.documentos d where %s and %s)',
+      t.tabela, espelho.gestao_liga(t), espelho.gestao_filtro(t, '= any($1)'))
+      using v_academias;`;
+const APAGA_SEM_ENSAIO = `execute format('delete from ${SCHEMA}.%I x where %s and not exists (select 1 from espelho.documentos d where %s and %s)',
+      t.tabela, case when t.global then 'x.id <> all($2)' else 'x.academia_id <> all($2)' end,
+      espelho.gestao_liga(t), espelho.gestao_filtro(t, '= any($1)'))
+      using v_academias, v_ensaio;`;
+const DECLARA = '  v_academias text[];\n';
+const LE_ACADEMIAS = '  v_academias := espelho.academias_da_gestao();\n';
+
+const umaVez = (sql, de, para) => {
+  if (sql.split(de).length !== 2) throw new Error('o preenchimento mudou no gerador');
+  return sql.replace(de, para);
+};
+
+export const semApagarEnsaio = (sql) => [
+  [APAGA, APAGA_SEM_ENSAIO],
+  [DECLARA, `${DECLARA}  v_ensaio text[];\n`],
+  [LE_ACADEMIAS, `${LE_ACADEMIAS}  v_ensaio := array(select e.id from espelho.academias_de_ensaio e where e.id <> all(v_academias));\n`],
+].reduce((s, [de, para]) => umaVez(s, de, para), sql);
+
+export function gerarMigrationEnsaio() {
+  const cabecalho = `-- GERADO por scripts/gerar-tabelas-gestao.js (gerarMigrationEnsaio em
+-- supabase/gestao/gerar.js). Não edite à mão.
+--
+-- Ensaio da Gestão no Supabase antes da virada (etapa 4 da divisão,
+-- https://claude.ai/artifact/1LgyLPWsJGMCXkFoqRwRih): academias que só existem
+-- aqui, com dados inventados. O preenchimento de hora em hora apaga a linha cujo
+-- documento não está no espelho; com esta troca, ele deixa em paz as academias
+-- de espelho.academias_de_ensaio. Academia de verdade (no espelho, com a Gestão)
+-- não fica protegida mesmo que entre na lista.`;
+
+  const tabela = `
+create table if not exists espelho.academias_de_ensaio (
+  id text primary key,
+  criada_em timestamptz not null default now()
+);
+comment on table espelho.academias_de_ensaio is 'Academias só do Supabase, para ensaiar a Gestão; o preenchimento pelo espelho não apaga as linhas delas.';
+alter table espelho.academias_de_ensaio enable row level security;
+revoke all on espelho.academias_de_ensaio from public, anon, authenticated;`;
+
+  return [cabecalho, tabela, semApagarEnsaio(soDoEspelho(PREENCHER))].join('\n') + '\n';
+}

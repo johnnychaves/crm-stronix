@@ -3,10 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TABELAS, TABELAS_SERVIDOR } from './tabelas.js';
-import { TIPOS, gerarMigration, gerarMigrationServidor } from './gerar.js';
+import { TIPOS, gerarMigration, gerarMigrationEnsaio, gerarMigrationServidor } from './gerar.js';
 
 const MIGRATION = new URL('../migrations/20261212000000_gestao_tabelas.sql', import.meta.url);
 const MIGRATION_SERVIDOR = new URL('../migrations/20261213050000_gestao_tabelas_servidor.sql', import.meta.url);
+const MIGRATION_ENSAIO = new URL('../migrations/20261213080000_gestao_ensaio.sql', import.meta.url);
 const NOME = /^[a-z][a-z0-9_]*$/;
 const RESERVADAS = ['academia_id', 'id', 'outros', 'doc_criado_em', 'doc_atualizado_em'];
 
@@ -83,6 +84,19 @@ describe('tabelas da Gestão', () => {
       const sql = gerarMigrationServidor(TABELAS_SERVIDOR);
       expect(sql.match(/from espelho\.gestao_tabelas where espelho order by ordem loop/g)).toHaveLength(2);
       expect(sql).not.toMatch(/from espelho\.gestao_tabelas order by ordem loop/);
+    });
+  });
+
+  describe('academias de ensaio', () => {
+    it('a migration gravada é a que o gerador escreve', () => {
+      expect(readFileSync(MIGRATION_ENSAIO, 'utf8')).toBe(gerarMigrationEnsaio());
+    });
+
+    it('o preenchimento só pula a academia de ensaio na hora de apagar', () => {
+      const sql = gerarMigrationEnsaio();
+      expect(sql.match(/delete from gestao\.%I x where %s and not exists/g)).toHaveLength(1);
+      expect(sql).toMatch(/e\.id <> all\(v_academias\)/);
+      expect(sql).toMatch(/from espelho\.gestao_tabelas where espelho order by ordem loop/);
     });
   });
 });

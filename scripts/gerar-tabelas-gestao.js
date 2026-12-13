@@ -6,10 +6,11 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TABELAS, TABELAS_SERVIDOR } from '../supabase/gestao/tabelas.js';
-import { gerarMigration, gerarMigrationServidor, sqlDasFalhas } from '../supabase/gestao/gerar.js';
+import { gerarMigration, gerarMigrationEnsaio, gerarMigrationServidor, sqlDasFalhas } from '../supabase/gestao/gerar.js';
 
 export const MIGRATION = 'supabase/migrations/20261212000000_gestao_tabelas.sql';
 export const MIGRATION_SERVIDOR = 'supabase/migrations/20261213050000_gestao_tabelas_servidor.sql';
+export const MIGRATION_ENSAIO = 'supabase/migrations/20261213080000_gestao_ensaio.sql';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 if (process.argv.includes('--falhas')) {
@@ -17,5 +18,6 @@ if (process.argv.includes('--falhas')) {
 } else {
   writeFileSync(join(raiz, MIGRATION), gerarMigration(TABELAS));
   writeFileSync(join(raiz, MIGRATION_SERVIDOR), gerarMigrationServidor(TABELAS_SERVIDOR));
-  console.log(`Gravado: ${MIGRATION} e ${MIGRATION_SERVIDOR}`);
+  writeFileSync(join(raiz, MIGRATION_ENSAIO), gerarMigrationEnsaio());
+  console.log(`Gravado: ${MIGRATION}, ${MIGRATION_SERVIDOR} e ${MIGRATION_ENSAIO}`);
 }
