@@ -26,6 +26,7 @@ run -o /dev/null -f gestao/teste_regras.sql
 # Antes do teste do lote, que troca a regra de gravação por uma de teste no fim.
 run -o /dev/null -f gestao/teste_gravacao.sql
 run -o /dev/null -f gestao/teste_servidor.sql
+run -o /dev/null -f gestao/teste_login.sql
 run -o /dev/null -f gestao/teste_lote.sql
 run -o /dev/null -f gestao/teste_leitura.sql
-echo "Tabelas, regras de leitura e de gravação, gravação em lote, leitura e tabelas do servidor da Gestão: migrations e testes passaram."
+echo "Tabelas, regras de leitura e de gravação, gravação em lote, leitura, tabelas do servidor e login da Gestão: migrations e testes passaram."

@@ -3,7 +3,9 @@
 //
 // O token é o ID token do Firebase (passo 4 do plano: o Firebase como login de
 // terceiro do Supabase). O Supabase confere a assinatura e as regras leem sub e
-// tenantId dele.
+// tenantId dele. Sem o claim role 'authenticated' (src/lib/loginSupabase.js), o
+// Supabase trata o token como anônimo: o leitorDoToken renova o token uma vez
+// quando a marca falta, para pegar a que foi posta depois do login.
 //
 // Precisa, no projeto stronix-2-0: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no
 // build da Gestão, o schema acoes exposto na API e as tabelas do schema gestao na
@@ -11,6 +13,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { getAuth } from 'firebase/auth';
 import { definirTransporte } from './firestore.js';
+import { temAcessoAoSupabase } from '../../lib/loginSupabase.js';
 
 export function transporteSupabase({ url, chave, token }) {
   const cliente = createClient(url, chave, {
@@ -45,11 +48,27 @@ export function transporteSupabase({ url, chave, token }) {
   };
 }
 
+// O ID token de quem está logado, com a marca do Supabase. O supabase-js pede o
+// token a cada chamada; o Firebase devolve o guardado e renova sozinho perto de
+// vencer. A marca posta depois do login só chega num token novo: sem ela, renova
+// uma vez por conta (a segunda falta é de quem não é da Gestão, e fica anônimo).
+export function leitorDoToken(contaAtual) {
+  let renovouPara = null;
+  return async () => {
+    const conta = contaAtual();
+    if (!conta) return null;
+    const lido = await conta.getIdTokenResult();
+    if (temAcessoAoSupabase(lido.claims) || renovouPara === conta.uid) return lido.token;
+    renovouPara = conta.uid;
+    return (await conta.getIdTokenResult(true)).token;
+  };
+}
+
 // O build da Gestão registra o transporte com o login do Firebase.
 export function ligarBancoDaGestao(env = import.meta.env) {
   definirTransporte((app) => transporteSupabase({
     url: env.VITE_SUPABASE_URL,
     chave: env.VITE_SUPABASE_ANON_KEY,
-    token: async () => (await getAuth(app).currentUser?.getIdToken()) ?? null,
+    token: leitorDoToken(() => getAuth(app).currentUser),
   }));
 }
