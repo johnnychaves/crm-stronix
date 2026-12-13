@@ -53,7 +53,15 @@ export default defineConfig({
   resolve: {
     // Alias padrão shadcn (@/ → src/) — usado pelos componentes do registry
     // e pelo components.json. Imports relativos existentes seguem valendo.
-    alias: { '@': path.resolve(__dirname, './src') },
+    alias: [
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      // Build da STRONIX Gestão no Supabase (VITE_BANCO=supabase, etapa 4 do plano
+      // da divisão): o app fala a mesma língua do Firestore com o banco da Gestão
+      // (src/data/supabase/). Sem a variável, nada muda: o Stronilead usa o Firestore.
+      ...(process.env.VITE_BANCO === 'supabase'
+        ? [{ find: /^firebase\/firestore$/, replacement: path.resolve(__dirname, './src/data/supabase/index.js') }]
+        : []),
+    ],
   },
   build: {
     // Mapa de código só é gerado quando o plugin do Sentry vai rodar, ou seja,

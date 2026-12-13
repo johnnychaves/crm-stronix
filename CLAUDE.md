@@ -100,6 +100,14 @@ Spec `docs/superpowers/specs/2026-12-01-perfis-de-acesso-design.md`.
   - **Nova academia por sistema** (etapa 3 do plano; decisões 3 e 6 do Johnny em 12/12/2026: ninguém usa os dois, e um console só até a virada para o Supabase): o `api/provision-tenant.js` recebe `produto` (`stronilead`, padrão, ou `gestao`; outro valor é 400). A Gestão nasce com `modules: ['faltosos']`, ativa, sem teste e sem preço negociado. O console (`SuperConsole.jsx`) pergunta o Sistema primeiro, esconde plano, teste e preço na Gestão e monta o link de ativação pelo `origemDosLinks`. A lista tem a coluna e o filtro Sistema, e a ficha da academia esconde Plano, Pagamento e Trial na Gestão (a assinatura Asaas antiga só aparece se existir, com o aviso de que segue cobrando até cancelar).
   - **Ligar o `faltosos` pelo console** (`api/tenant-status.js`) faz a academia virar Gestão: o teste acaba (`trialEndsAt` null e `trial` vira `active`), e pedir dias de teste junto com o módulo é 409. O `TenantModulesCard` avisa isso e confirma antes quando a academia tem assinatura no Asaas.
 
+## Banco da Gestão no Supabase (etapa 4 da divisão, em construção)
+
+A Gestão vai sair do Firestore para o projeto Supabase `stronix-2-0`; o Stronilead fica no Firestore. Nada disso está ligado em produção.
+
+- **Tabelas** no schema `gestao` (fonte `supabase/gestao/tabelas.js`, gerador `scripts/gerar-tabelas-gestao.js`), preenchidas pelo espelho. **Leitura** pela RLS (`supabase/gestao/regras.js`); **gravação** só pelo `acoes.lote`, que confere as regras de gravação (`privado.pode_gravar`, espelho do `firestore.rules`) uma vez por documento no fim do lote; **consulta** pelo `acoes.ler` e `acoes.agregar`. Mudou o `firestore.rules`, mude a regra do banco e o `supabase/gestao/teste_gravacao.sql`.
+- **O app não muda:** com `VITE_BANCO=supabase` o `vite.config.js` troca `firebase/firestore` por `src/data/supabase/index.js`, que tem a mesma API (consultas, transação com versão e nova tentativa, lote, contagem e soma, `onSnapshot` pelo tempo real com leitura de novo). Diferenças: sem cache no aparelho nem gravação fora do ar, `startAfter` só com o último documento lido, coleções fora da Gestão (`tickets`, `flags`) dão `invalid-argument`. Testes em `src/data/supabase/__tests__/` com um banco falso.
+- Testes do banco: `supabase/gestao/testar.sh` num Postgres local. Migrations em produção só com o OK do Johnny.
+
 ## Endereço de cada tela
 
 Cada tela do menu e cada ficha têm endereço próprio com a academia na frente (`/<academia>/pipeline`, `/<academia>/ficha/<id>`). Spec `docs/superpowers/specs/2026-09-21-endereco-por-tela-design.md`.
