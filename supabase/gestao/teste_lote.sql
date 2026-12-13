@@ -173,11 +173,11 @@ select pg_temp.ok((select count(*) from gestao.presenca_dias where academia_id =
 select pg_temp.lote('[{"tipo":"delete","caminho":"artifacts/q1/public/data/stronix_presencas/A_2026-11"}]');
 select pg_temp.ok((select count(*) from gestao.presenca_dias where academia_id = 'q1' and mes_id = 'A_2026-11') = 0, 'apagar o mês apaga os dias');
 
--- O navegador: outra academia, sem permissão (as regras chegam na parte 2) e sem token.
+-- O navegador: outra academia, sem permissão e sem token.
 select pg_temp.ok(pg_temp.erro('[{"tipo":"set","caminho":"artifacts/q2/public/data/stronix_leads/Z","dados":{"name":"Zé"}}]',
   '{"sub":"g","role":"authenticated","tenantId":"q1"}') = 'outra-academia', 'navegador não grava em outra academia');
 select pg_temp.ok(pg_temp.erro('[{"tipo":"set","caminho":"artifacts/q1/public/data/stronix_leads/Z","dados":{"name":"Zé"}}]',
-  '{"sub":"g","role":"authenticated","tenantId":"q1"}') = 'sem-permissao', 'navegador ainda não grava');
+  '{"sub":"g","role":"authenticated","tenantId":"q1"}') = 'sem-permissao', 'navegador sem cadastro não grava');
 select pg_temp.ok(pg_temp.erro('[{"tipo":"set","caminho":"artifacts/q1/public/data/stronix_leads/Z","dados":{"name":"Zé"}}]',
   '{"role":"authenticated"}') = 'outra-academia', 'sem uid não grava');
 select pg_temp.ok(not exists (select 1 from gestao.leads where id = 'Z'), 'nada do navegador foi gravado');
@@ -195,12 +195,12 @@ select pg_temp.ok(has_function_privilege('authenticated', 'privado.academia_atua
 -- depois é o final, e a regra que olha outra tabela vê o estado final (getAfter).
 -- Uma regra de teste no lugar da que nega tudo: grava lead só com a configuração
 -- "libera" no mesmo lote ou antes, e guarda o que recebeu.
-create table pg_temp.visto (tabela text, tipo text, antes jsonb, depois jsonb);
+create table pg_temp.visto (tabela text, antes jsonb, depois jsonb);
 grant all on pg_temp.visto to authenticated;
-create or replace function privado.pode_gravar(p_tabela text, p_tipo text, p_academia text, p_pai_id text, p_id text,
+create or replace function privado.pode_gravar(p_tabela text, p_academia text, p_pai_id text, p_id text,
   p_antes jsonb, p_depois jsonb) returns boolean language plpgsql as $f$
 begin
-  insert into pg_temp.visto values (p_tabela, p_tipo, p_antes, p_depois);
+  insert into pg_temp.visto values (p_tabela, p_antes, p_depois);
   return p_tabela = 'configuracoes'
       or exists (select 1 from gestao.configuracoes c where c.academia_id = p_academia and c.id = 'libera');
 end $f$;
@@ -210,6 +210,6 @@ select pg_temp.ok(pg_temp.erro('[{"tipo":"set","caminho":"artifacts/q1/public/da
                                  {"tipo":"update","caminho":"artifacts/q1/public/data/stronix_leads/R","campos":[{"c":["name"],"v":"Rui 2"}]},
                                  {"tipo":"set","caminho":"artifacts/q1/public/data/stronix_config/libera","dados":{"ok":true}}]',
   '{"sub":"g","role":"authenticated","tenantId":"q1"}') is null, 'a configuração gravada depois no mesmo lote vale (getAfter)');
-select pg_temp.ok((select count(*) = 3 and bool_and(antes is null) from pg_temp.visto where tipo in ('set', 'update')), 'antes é o de antes do lote');
+select pg_temp.ok((select count(*) = 2 and bool_and(antes is null) from pg_temp.visto), 'cada documento é conferido uma vez, com o antes de antes do lote');
 select pg_temp.ok((select bool_and(depois->>'name' = 'Rui 2') from pg_temp.visto where tabela = 'leads'), 'depois é o final do lote');
 select pg_temp.ok(exists (select 1 from gestao.leads where academia_id = 'q1' and id = 'R'), 'lote liberado grava');
