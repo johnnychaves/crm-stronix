@@ -104,4 +104,41 @@ describe('núcleo do STRONIX Catraca', () => {
     await nucleo.buscarChegadas();
     expect(nucleo.retrato().passagens.map((p) => p.nome)).toEqual(['Mariana Souza']);
   });
+
+  it('guarda o treino impresso, sobe ao Gestão e não reenvia o que já foi', async () => {
+    const PROG = '3f2c8d4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+    let online = false;
+    const api = vi.fn(async (acao, corpo) => {
+      if (acao !== 'catraca-treinos-impressos') return { ok: true, corpo: ALUNOS };
+      if (!online) return { ok: false, tipo: 'rede', status: 0 };
+      return { ok: true, corpo: { ok: true, resultados: corpo.itens.map((i) => ({ id: i.id, resultado: 'gravado' })) } };
+    });
+    const { nucleo } = montar({ api, modo: 'impressao' });
+    nucleo.registrarImpressao({ leadId: 'L1', nome: 'Mariana Souza', programaId: PROG, semana: 3, dia: 2 });
+    await vi.waitFor(() => expect(api).toHaveBeenCalledWith('catraca-treinos-impressos', expect.anything()));
+    expect(nucleo.retrato().pendentes.impressoes).toBe(1);
+    const [, corpo] = api.mock.calls.at(-1);
+    expect(corpo.itens).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), leadId: 'L1', programaId: PROG, semana: 3, dia: 2, em: '2026-12-14T10:42:00.000Z' }]);
+    online = true;
+    await nucleo.enviarImpressoes();
+    // O mesmo id volta: o Coach usa como id da sessão e não conta duas vezes.
+    expect(api.mock.calls.at(-1)[1].itens[0].id).toBe(corpo.itens[0].id);
+    const r = nucleo.retrato();
+    expect(r.pendentes.impressoes).toBe(0);
+    expect(r.acontecimentos[0].texto).toBe('Treino de Mariana Souza marcado como feito no STRONIX Coach.');
+    const chamadas = api.mock.calls.length;
+    await nucleo.enviarImpressoes();
+    expect(api.mock.calls.length).toBe(chamadas);
+  });
+
+  it('o Coach fora do ar segura os treinos impressos sem dizer que caiu a internet', async () => {
+    const api = vi.fn(async () => ({ ok: false, tipo: 'servidor', status: 502, erro: 'coach_fora' }));
+    const { nucleo } = montar({ api, modo: 'impressao' });
+    nucleo.registrarImpressao({ leadId: 'L1', nome: 'Mariana Souza', programaId: '3f2c8d4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', semana: 1, dia: 1 });
+    await vi.waitFor(() => expect(api).toHaveBeenCalled());
+    await nucleo.enviarImpressoes();
+    const r = nucleo.retrato();
+    expect(r.pendentes.impressoes).toBe(1);
+    expect(r.conexao.online).toBeNull();
+  });
 });

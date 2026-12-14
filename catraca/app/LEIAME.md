@@ -7,6 +7,20 @@ O programa do computador da recepção e dos professores. Proposta aprovada pelo
 - **Recepção, com a catraca**: faz o que o programa antigo (`catraca/`) fazia, lendo o log do Controle de acesso da Next Fit e o `banco.db3` só para leitura, e mostra quem passou com a situação do contrato e os avisos (vencido, trancado, sem contrato, parcela em atraso, configurados em Configurações → Conexões → Catraca). Libera à mão (F2) com motivo, nome e PIN de quem libera, e tenta abrir pelo leitor facial Intelbras. Sem internet, guarda tudo e sobe quando a internet volta.
 - **Só impressão de treinos**: busca do aluno, quem acabou de passar (vindo do servidor) e a impressão da ficha do STRONIX Coach, em cupom de 80 mm ou A4.
 
+## A ficha impressa
+
+Nos dois modos. A janela abre no treino da vez, e quem imprime pode escolher qualquer outro treino da semana; na folha A4 dá também para imprimir o programa inteiro (Johnny, 14/12/2026).
+
+Um treino impresso conta como feito no STRONIX Coach (decisão 070 do Coach): o programa guarda cada impressão no computador (`impressoes.json`, com id próprio) e manda ao Gestão (`catraca-treinos-impressos`), que pede ao Coach para gravar. Sem internet, a impressão sai na hora e conta quando a internet volta; reenviar não conta duas vezes, e o mesmo treino impresso de novo no mesmo dia também não. O programa inteiro não conta. Os que ainda não subiram aparecem em Sincronização.
+
+### Impressora térmica Epson (cupom de 80 mm)
+
+O programa manda o cupom sem tamanho de papel, e o driver da Epson usa o papel dele. Pedir um tamanho sob medida fazia o driver imprimir a ficha no meio do papel, com metade em branco antes do treino (corrigido em 14/12/2026). No Windows, em Impressoras → a Epson → Preferências de impressão:
+
+1. Tamanho do papel: o rolo de 80 mm mais comprido que o driver oferecer (por exemplo "Roll Paper 80 x 3276 mm"), para a ficha longa não quebrar em duas folhas.
+2. Redução de papel (Paper Reduction): margem inferior, para o driver cortar o papel logo depois do treino.
+3. Corte do papel: no fim do documento.
+
 ## Instalar
 
 1. Baixe o instalador da última versão em https://github.com/johnnychaves/stronix-catraca-versoes/releases/latest (o arquivo `STRONIX-Catraca-<versão>.exe`). Também fica no GitHub Actions: "Instalador do STRONIX Catraca" → a última execução verde → `STRONIX-Catraca-instalador` (30 dias).

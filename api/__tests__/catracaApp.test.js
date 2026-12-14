@@ -236,3 +236,39 @@ describe('catraca-ficha', () => {
     expect((await chamar('catraca-ficha', { leadId: 'l1' }, { chave: imp.key })).status).toBe(502);
   });
 });
+
+describe('catraca-treinos-impressos', () => {
+  const ITEM = { id: '00000000-0000-4000-8000-000000000001', leadId: 'l1', programaId: '3f2c8d4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', semana: 3, dia: 2, em: '2026-12-14T15:30:00.000Z' };
+  function ligarCoach() {
+    const t = ctx.banco.ler('tenants/acad');
+    ctx.banco.semear('tenants/acad', { ...t, integrations: { ...t.integrations, coach: { keyHash: 'h', revokedAt: null, estado: 'ligado' } } });
+    vi.stubEnv('COACH_PONTE_URL', 'https://coach.exemplo/functions/v1/ponte-stronilead');
+    vi.stubEnv('COACH_PONTE_SEGREDO', 'segredo');
+  }
+
+  it('passa ao Coach só as chaves do treino impresso e devolve o resultado de cada um', async () => {
+    const imp = aparelho('impressao');
+    ligarCoach();
+    const pedidos = [];
+    vi.stubGlobal('fetch', async (url, opcoes) => {
+      pedidos.push({ corpo: JSON.parse(opcoes.body), segredo: opcoes.headers['x-ponte-segredo'] });
+      return { ok: true, json: async () => ({ ok: true, resultados: [{ id: ITEM.id, resultado: 'gravado' }, { nada: 1 }] }) };
+    });
+    const r = await chamar('catraca-treinos-impressos', { itens: [{ ...ITEM, nome: 'Bruna', cpf: '123' }] }, { chave: imp.key });
+    expect(r.corpo).toEqual({ ok: true, resultados: [{ id: ITEM.id, resultado: 'gravado' }] });
+    expect(pedidos).toEqual([{ corpo: { acao: 'treinos-impressos', tenant: ACAD, itens: [ITEM] }, segredo: 'segredo' }]);
+  });
+
+  it('recusa lote vazio ou grande demais, e sem o Coach ou com ele fora não grava nada', async () => {
+    const imp = aparelho('impressao');
+    expect((await chamar('catraca-treinos-impressos', { itens: [] }, { chave: imp.key })).corpo.field).toBe('itens');
+    expect((await chamar('catraca-treinos-impressos', { itens: Array.from({ length: 101 }, () => ITEM) }, { chave: imp.key })).corpo.field).toBe('itens');
+    expect((await chamar('catraca-treinos-impressos', { itens: ['x'] }, { chave: imp.key })).corpo.field).toBe('itens');
+    expect((await chamar('catraca-treinos-impressos', { itens: [ITEM] }, { chave: imp.key })).corpo.error).toBe('coach_desligado');
+    ligarCoach();
+    vi.stubGlobal('fetch', async () => ({ ok: false, json: async () => ({}) }));
+    const fora = await chamar('catraca-treinos-impressos', { itens: [ITEM] }, { chave: imp.key });
+    expect(fora.status).toBe(502);
+    expect(fora.corpo.error).toBe('coach_fora');
+  });
+});

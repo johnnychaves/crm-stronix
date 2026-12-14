@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshCw, Users, DoorOpen, Hand, Wifi, WifiOff, Clock } from 'lucide-react';
+import { RefreshCw, Users, DoorOpen, Hand, Printer, Wifi, WifiOff, Clock } from 'lucide-react';
 import { Aviso, Botao } from '../ui.jsx';
 import { cn, diaBr, horaDe } from '../util.js';
 import { Topo } from './Recepcao.jsx';
@@ -52,10 +52,11 @@ export function Sincronizacao({ inicio, retrato, acoes, setRetrato }) {
         </div>
         {erro && <Aviso>{erro}</Aviso>}
 
-        <div className={cn('grid gap-4', recepcao ? 'grid-cols-3' : 'grid-cols-2')}>
+        <div className={cn('grid gap-4', recepcao ? 'grid-cols-4' : 'grid-cols-2')}>
           <Bloco icone={Users} titulo="Alunos guardados" valor={alunos.total} sub={`Lista do Gestão de ${quando(alunos.geradoEm)}. ${alunos.comAviso} com aviso.`} />
           {recepcao && <Bloco icone={DoorOpen} titulo="Passagens para subir" valor={pendentes.passagens} tom={pendentes.passagens ? 'ambar' : 'verde'} sub={pendentes.passagens ? 'Sobem sozinhas quando a internet voltar.' : 'Tudo já está no Gestão.'} />}
-          <Bloco icone={Hand} titulo={recepcao ? 'Liberações para subir' : 'Para subir'} valor={pendentes.liberacoes} tom={pendentes.liberacoes ? 'ambar' : 'verde'} sub={pendentes.liberacoes ? 'Ficam guardadas aqui até subir.' : 'Tudo já está no Gestão.'} />
+          {recepcao && <Bloco icone={Hand} titulo="Liberações para subir" valor={pendentes.liberacoes} tom={pendentes.liberacoes ? 'ambar' : 'verde'} sub={pendentes.liberacoes ? 'Ficam guardadas aqui até subir.' : 'Tudo já está no Gestão.'} />}
+          <Bloco icone={Printer} titulo="Treinos impressos para subir" valor={pendentes.impressoes ?? 0} tom={pendentes.impressoes ? 'ambar' : 'verde'} sub={pendentes.impressoes ? 'Contam como feitos no Coach quando subirem.' : 'Todos já contam no Coach.'} />
         </div>
 
         <section className="rounded-2xl bg-card border border-border shadow-card flex flex-col min-h-0">

@@ -1,12 +1,14 @@
 // A ficha de treino impressa: o HTML que a janela escondida carrega e manda
 // para a impressora. Dois formatos: cupom de 80 mm (térmica Epson da recepção,
-// só o treino da vez) e folha A4 (o programa inteiro, ou só o treino da vez).
+// um treino) e folha A4 (um treino ou o programa inteiro). Abre no treino da
+// vez, e quem imprime pode escolher outro (Johnny, 14/12/2026).
 // A ficha vem do STRONIX Coach pela ação catraca-ficha e fica guardada no
 // computador, então sem internet imprime a última versão.
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const texto = (v, max = 200) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : typeof v === 'number' ? String(v) : '');
 const DIA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A ficha que chegou do Coach (ou do disco), conferida campo a campo. Sem
 // treino nenhum, null.
@@ -36,6 +38,9 @@ export function lerFicha(bruta) {
     obs: texto(bruta.obs, 400) || null,
     proximo,
     treinos,
+    // A semana e o programa voltam ao Coach quando um treino é impresso (decisão 070 do Coach).
+    semana: Number.isInteger(bruta.semana) && bruta.semana >= 1 && bruta.semana <= 520 ? bruta.semana : null,
+    programaId: typeof bruta.programaId === 'string' && UUID_RE.test(bruta.programaId) ? bruta.programaId.toLowerCase() : null,
   };
 }
 
@@ -45,11 +50,29 @@ const dataHoraBr = (d) => {
   return f.format(d).replace(',', ' às');
 };
 
-export const O_QUE = ['proximo', 'tudo'];
+// O programa inteiro: só na folha A4.
+export const TUDO = 'tudo';
+
+// O treino escolhido como ele vale no formato: um treino que a ficha não tem
+// volta ao da vez, e o programa inteiro no cupom também.
+export function treinoEscolhido(ficha, treino, formato) {
+  if (treino === TUDO && formato !== 'cupom') return TUDO;
+  return ficha.treinos.some((t) => t.id === treino) ? treino : ficha.proximo;
+}
 
 // Os treinos que vão para o papel.
-export function treinosParaImprimir(ficha, oQue) {
-  return oQue === 'tudo' ? ficha.treinos : ficha.treinos.filter((t) => t.id === ficha.proximo);
+export function treinosParaImprimir(ficha, treino, formato) {
+  const escolhido = treinoEscolhido(ficha, treino, formato);
+  return escolhido === TUDO ? ficha.treinos : ficha.treinos.filter((t) => t.id === escolhido);
+}
+
+// O treino impresso que conta como feito no Coach: só um treino, com a semana e
+// o programa que vieram na ficha. O programa inteiro não conta.
+export function treinoQueConta(ficha, treino, formato) {
+  const escolhido = treinoEscolhido(ficha, treino, formato);
+  const dia = /^t(\d{1,2})$/.exec(escolhido)?.[1];
+  if (escolhido === TUDO || !dia || !ficha.semana || !ficha.programaId) return null;
+  return { programaId: ficha.programaId, semana: ficha.semana, dia: Number(dia) };
 }
 
 function linhaDoCupom(e) {
@@ -60,7 +83,7 @@ function linhaDoCupom(e) {
 function cupom({ ficha, academia, impressoEm, treinos }) {
   const corpo = treinos.map((t) => `<p class="t">${esc(t.nome.toUpperCase())}</p><p class="r">--------------------------------</p>${t.exercicios.map(linhaDoCupom).join('')}`).join('<p class="r">&nbsp;</p>');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
-@page { size: 80mm auto; margin: 0; }
+@page { margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { width: 72mm; margin: 0 4mm; padding: 4mm 0 8mm; font: 11px/1.45 Consolas, "Courier New", monospace; color: #000; }
 .c { text-align: center; } .b { font-weight: 700; } .t { font-weight: 700; margin-top: 6px; }
@@ -81,7 +104,7 @@ ${ficha.obs ? `<p>Obs.: ${esc(ficha.obs)}</p>` : ''}
 }
 
 function a4({ ficha, academia, impressoEm, treinos }) {
-  const tabela = (t) => `<section><h2>${esc(t.nome)}${t.id === ficha.proximo ? ' <span class="hoje">PRÓXIMO</span>' : ''}</h2>
+  const tabela = (t) => `<section><h2>${esc(t.nome)}${t.id === ficha.proximo ? ' <span class="hoje">DA VEZ</span>' : ''}</h2>
 <table><thead><tr><th>Exercício</th><th>Séries</th><th>Repetições</th><th>Carga</th><th>Descanso</th><th class="ok">✓</th></tr></thead><tbody>
 ${t.exercicios.map((e) => `<tr><td class="n">${esc(e.nome)}${e.obs ? `<div class="o">${esc(e.obs)}</div>` : ''}</td><td>${esc(e.series)}</td><td>${esc(e.reps)}</td><td>${esc(e.carga || '—')}</td><td>${esc(e.descanso || '—')}</td><td class="ok"><span class="cx"></span></td></tr>`).join('')}
 </tbody></table></section>`;
@@ -111,7 +134,7 @@ ${ficha.obs || ficha.atualizadoEm ? `<footer>${ficha.obs ? `Observação do prof
 </body></html>`;
 }
 
-export function montarFichaHtml({ ficha, academia, formato, oQue, impressoEm = new Date() }) {
-  const treinos = treinosParaImprimir(ficha, formato === 'cupom' ? 'proximo' : oQue);
+export function montarFichaHtml({ ficha, academia, formato, treino, impressoEm = new Date() }) {
+  const treinos = treinosParaImprimir(ficha, treino, formato);
   return formato === 'cupom' ? cupom({ ficha, academia, impressoEm, treinos }) : a4({ ficha, academia, impressoEm, treinos });
 }

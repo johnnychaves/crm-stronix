@@ -13,6 +13,7 @@
 //   catraca-chegadas     quem passou na catraca hoje (recepção e impressão)
 //   catraca-liberacoes   as liberações à mão, guardadas no computador até subir (só recepção)
 //   catraca-ficha        o treino do aluno, vindo do STRONIX Coach (recepção e impressão)
+//   catraca-treinos-impressos  os treinos impressos, que o Coach marca como feitos (recepção e impressão)
 import { adminDb, admin } from './_firebaseAdmin.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { refusal, invalidData, scrubbedError } from './_zapLead.js';
@@ -249,8 +250,32 @@ async function handleLiberacoes(req, res) {
 const COACH_TEMPO_MS = 15_000;
 const LEAD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
-// O treino do aluno vem do STRONIX Coach, servidor a servidor, pela mesma ponte
-// do "aluno-mudou" (segredo COACH_PONTE_SEGREDO). Só passa o id do aluno.
+// O Coach responde servidor a servidor, pela mesma ponte do "aluno-mudou"
+// (segredo COACH_PONTE_SEGREDO). Sem o Coach ligado, 409; fora do ar, null.
+function coachDaAcademia(tenant) {
+  const coach = tenant?.integrations?.coach;
+  const url = process.env.COACH_PONTE_URL;
+  const segredo = process.env.COACH_PONTE_SEGREDO;
+  if (!url || !segredo || !coach?.keyHash || coach.revokedAt || coach.estado !== 'ligado') return null;
+  return { url, segredo };
+}
+
+async function pedirAoCoach({ url, segredo }, pedido) {
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ponte-segredo': segredo },
+      body: JSON.stringify(pedido),
+      signal: AbortSignal.timeout(COACH_TEMPO_MS),
+    });
+    const corpo = r.ok ? await r.json().catch(() => null) : null;
+    return corpo?.ok === true ? corpo : null;
+  } catch {
+    return null;
+  }
+}
+
+// O treino do aluno vem do STRONIX Coach. Só passa o id do aluno.
 async function handleFicha(req, res) {
   const acesso = await abrirPelaChave(req, { soRecepcao: false });
   if (acesso.refusal) return responder(res, acesso.refusal);
@@ -258,26 +283,38 @@ async function handleFicha(req, res) {
   if (!(await dentroDoLimite(res, 'ficha', tenantId))) return undefined;
   const leadId = req.body?.leadId;
   if (typeof leadId !== 'string' || !LEAD_ID_RE.test(leadId)) return responder(res, invalidData('leadId', MSG.ficha));
-  const coach = tenant?.integrations?.coach;
-  const url = process.env.COACH_PONTE_URL;
-  const segredo = process.env.COACH_PONTE_SEGREDO;
-  if (!url || !segredo || !coach?.keyHash || coach.revokedAt || coach.estado !== 'ligado') {
-    return responder(res, refusal(409, 'coach_desligado', MSG.fichaSemCoach));
-  }
-  let corpo = null;
-  try {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ponte-segredo': segredo },
-      body: JSON.stringify({ acao: 'ficha-do-aluno', tenant: tenantId, leadId }),
-      signal: AbortSignal.timeout(COACH_TEMPO_MS),
-    });
-    corpo = r.ok ? await r.json().catch(() => null) : null;
-  } catch {
-    corpo = null;
-  }
-  if (!corpo || corpo.ok !== true) return responder(res, refusal(502, 'coach_fora', MSG.fichaFalhou));
+  const coach = coachDaAcademia(tenant);
+  if (!coach) return responder(res, refusal(409, 'coach_desligado', MSG.fichaSemCoach));
+  const corpo = await pedirAoCoach(coach, { acao: 'ficha-do-aluno', tenant: tenantId, leadId });
+  if (!corpo) return responder(res, refusal(502, 'coach_fora', MSG.fichaFalhou));
   return res.status(200).json({ ok: true, ficha: corpo.ficha ?? null });
+}
+
+// Treino impresso conta como feito no Coach (decisão 070 do Coach, Johnny,
+// 14/12/2026). O computador guarda cada impressão com id próprio e manda em
+// lotes; aqui só passam as chaves conhecidas, e o Coach confere cada item e
+// responde um a um.
+export const IMPRESSOS_MAX = 100;
+const CHAVES_DO_IMPRESSO = ['id', 'leadId', 'programaId', 'semana', 'dia', 'em'];
+
+async function handleTreinosImpressos(req, res) {
+  const acesso = await abrirPelaChave(req, { soRecepcao: false });
+  if (acesso.refusal) return responder(res, acesso.refusal);
+  const { tenantId, tenant } = acesso;
+  if (!(await dentroDoLimite(res, 'impressos', tenantId))) return undefined;
+  const itens = req.body?.itens;
+  if (!Array.isArray(itens) || !itens.length || itens.length > IMPRESSOS_MAX || !itens.every((i) => i && typeof i === 'object' && !Array.isArray(i))) {
+    return responder(res, invalidData('itens', MSG.impressos));
+  }
+  const coach = coachDaAcademia(tenant);
+  if (!coach) return responder(res, refusal(409, 'coach_desligado', MSG.fichaSemCoach));
+  const limpos = itens.map((i) => Object.fromEntries(CHAVES_DO_IMPRESSO.map((k) => [k, i[k] ?? null])));
+  const corpo = await pedirAoCoach(coach, { acao: 'treinos-impressos', tenant: tenantId, itens: limpos });
+  if (!corpo || !Array.isArray(corpo.resultados)) return responder(res, refusal(502, 'coach_fora', MSG.impressosFalhou));
+  const resultados = corpo.resultados
+    .filter((r) => typeof r?.id === 'string' && typeof r?.resultado === 'string')
+    .map((r) => ({ id: r.id.slice(0, 40), resultado: r.resultado.slice(0, 40) }));
+  return res.status(200).json({ ok: true, resultados });
 }
 
 const ACOES = {
@@ -288,6 +325,7 @@ const ACOES = {
   'catraca-chegadas': handleChegadas,
   'catraca-liberacoes': handleLiberacoes,
   'catraca-ficha': handleFicha,
+  'catraca-treinos-impressos': handleTreinosImpressos,
 };
 
 export const ACOES_DO_APP = Object.freeze(Object.keys(ACOES));

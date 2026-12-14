@@ -18,7 +18,8 @@ import { criarOperadores } from './operadores.js';
 import { criarLeitor, FALHAS_DO_LEITOR } from './intelbras.js';
 import { conferirGestor, ligarComputador } from './login.js';
 import { criarNucleo, ALUNOS_MS, CHEGADAS_MS, LIBERACOES_MS } from './nucleo.js';
-import { montarFichaHtml, O_QUE } from './ficha.js';
+import { montarFichaHtml, TUDO, treinoQueConta } from './ficha.js';
+import { opcoesDeImpressao } from './impressao.js';
 import { criarAtualizacao, CONFERIR_MS, TIQUE_MS } from './atualizacao.js';
 
 const CATRACA_MS = 10_000;
@@ -108,6 +109,7 @@ function iniciar() {
     nucleo = criarNucleo({ pasta, config, api, agente, operadores, leitor: leitorDaConfig(), log, aoMudar: avisarTela });
     timers.push(repetir(() => nucleo.sincronizarAlunos(), ALUNOS_MS));
     timers.push(repetir(() => nucleo.enviarLiberacoes(), LIBERACOES_MS));
+    timers.push(repetir(() => nucleo.enviarImpressoes(), LIBERACOES_MS));
     if (agente) timers.push(repetir(() => nucleo.cicloDaCatraca(), CATRACA_MS));
     else timers.push(repetir(() => nucleo.buscarChegadas(), CHEGADAS_MS));
     log(`STRONIX Catraca ${app.getVersion()} começou (${config.modo})`);
@@ -203,15 +205,10 @@ function iniciar() {
     const folha = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: true } });
     try {
       await folha.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-      let pageSize = 'A4';
-      if (formato === 'cupom') {
-        const px = await folha.webContents.executeJavaScript('document.documentElement.scrollHeight');
-        pageSize = { width: 80_000, height: Math.max(100_000, Math.ceil((Number(px) || 600) * 25_400 / 96) + 10_000) };
-      }
       return await new Promise((ok) => {
-        folha.webContents.print({
-          silent: true, printBackground: true, deviceName: config.impressora.nome || undefined, pageSize, margins: { marginType: 'none' },
-        }, (deuCerto, motivo) => ok(deuCerto ? { ok: true } : { erro: motivo === 'cancelled' ? 'Impressão cancelada.' : 'A impressora não respondeu. Confira se está ligada e com papel.' }));
+        folha.webContents.print(opcoesDeImpressao({ formato, impressora: config.impressora.nome }), (deuCerto, motivo) => ok(deuCerto
+          ? { ok: true }
+          : { erro: motivo === 'cancelled' ? 'Impressão cancelada.' : 'A impressora não respondeu. Confira se está ligada e com papel.' }));
       });
     } finally {
       folha.destroy();
@@ -236,7 +233,7 @@ function iniciar() {
     atualizacao: atualizacao?.estado() ?? null,
     modos: MODOS,
     formatos: FORMATOS,
-    oQue: O_QUE,
+    tudo: TUDO,
     motivos: MOTIVOS_DE_LIBERACAO,
     motivoQuePedeObs: MOTIVO_QUE_PEDE_OBS,
     config: { ...config, leitor: { ...config.leitor } },
@@ -268,16 +265,20 @@ function iniciar() {
     return r;
   }));
   responder('ficha', precisaNucleo(async ({ leadId }) => nucleo.buscarFicha(leadId)));
-  responder('previa', precisaNucleo(async ({ ficha, formato, oQue }) => ({
-    html: montarFichaHtml({ ficha, academia: config.academia, formato: FORMATOS.includes(formato) ? formato : config.impressora.formato, oQue }),
+  responder('previa', precisaNucleo(async ({ ficha, formato, treino }) => ({
+    html: montarFichaHtml({ ficha, academia: config.academia, formato: FORMATOS.includes(formato) ? formato : config.impressora.formato, treino }),
   })));
-  responder('imprimir', precisaNucleo(async ({ leadId, oQue, formato }) => {
+  // Um treino impresso conta como feito no Coach (decisão 070 do Coach); o programa inteiro não.
+  responder('imprimir', precisaNucleo(async ({ leadId, treino, formato }) => {
     const r = await nucleo.buscarFicha(leadId);
     if (r.erro) return r;
     const f = FORMATOS.includes(formato) ? formato : config.impressora.formato;
-    const impresso = await imprimirHtml(montarFichaHtml({ ficha: r.ficha, academia: config.academia, formato: f, oQue }), f);
-    if (impresso.ok) nucleo.contar(`Ficha de ${r.ficha.aluno} impressa.`);
-    return impresso;
+    const impresso = await imprimirHtml(montarFichaHtml({ ficha: r.ficha, academia: config.academia, formato: f, treino }), f);
+    if (!impresso.ok) return impresso;
+    nucleo.contar(`Ficha de ${r.ficha.aluno} impressa.`);
+    const conta = treinoQueConta(r.ficha, treino, f);
+    if (conta) nucleo.registrarImpressao({ leadId, nome: r.ficha.aluno, ...conta });
+    return { ok: true, contou: Boolean(conta) };
   }));
   responder('impressoras', async () => {
     const lista = janela && !janela.isDestroyed() ? await janela.webContents.getPrintersAsync() : [];
@@ -286,6 +287,7 @@ function iniciar() {
   responder('sincronizar', precisaNucleo(async () => {
     await nucleo.sincronizarAlunos();
     await nucleo.enviarLiberacoes();
+    await nucleo.enviarImpressoes();
     if (config.modo === 'recepcao') await nucleo.cicloDaCatraca();
     else await nucleo.buscarChegadas();
     return nucleo.retrato();

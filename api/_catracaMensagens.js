@@ -25,6 +25,8 @@ export const CATRACA_MENSAGENS = Object.freeze({
   ficha: 'Informe o aluno.',
   fichaSemCoach: 'O STRONIX Coach não está ligado nesta academia.',
   fichaFalhou: 'Não deu para buscar o treino no STRONIX Coach agora.',
+  impressos: 'Mande de 1 a 100 treinos impressos.',
+  impressosFalhou: 'O STRONIX Coach não respondeu agora. Os treinos impressos ficam guardados até subir.',
   rateLimited: 'Muitas chamadas em pouco tempo. Tente de novo em alguns minutos.',
 });
 

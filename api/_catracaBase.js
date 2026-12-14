@@ -45,6 +45,7 @@ export const LIMITES = Object.freeze({
   chegadas: { limit: 2400, windowMs: HORA },
   liberacoes: { limit: 240, windowMs: HORA },
   ficha: { limit: 600, windowMs: HORA },
+  impressos: { limit: 240, windowMs: HORA },
 });
 
 export const colecaoDaAcademia = (tenantId, nome) => adminDb.collection('artifacts').doc(tenantId)
