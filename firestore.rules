@@ -661,6 +661,67 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Modelos de contrato para o aluno assinar (proposta aprovada pelo Johnny em
+    // 14/12/2026), só com o Stronix 2.0. O modelo guarda o rascunho e o número
+    // da última versão publicada (src/lib/contratoModelos/modelosWrites.js).
+    // Publicar grava a versão num documento à parte ({modeloId}_{versao}), na
+    // mesma transação que sobe o número, e a versão nunca muda nem se apaga:
+    // quem assinou fica com o texto que assinou. Quem grava tem cfg.contratos.
+    // Quem lê é da academia com o módulo (a venda, na etapa 2, lê o modelo do
+    // plano). Só se apaga o modelo que nunca foi publicado.
+    // contratoModelosRules.test.js compara as chaves com as gravações.
+    function modeloDeContratoOk(appId, d) {
+      return d.tenantId == appId
+        && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 120
+        && d.blocos is list && d.blocos.size() <= 1500
+        && d.versao is int && d.versao >= 0
+        && d.alterado is bool && d.arquivado is bool
+        && d.origem in ['branco', 'word', 'pdf', 'texto', 'copia']
+        && d.atualizadoEm == request.time;
+    }
+    match /artifacts/{appId}/public/data/stronix_contrato_modelos/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'blocos', 'versao', 'alterado', 'origem', 'arquivado', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm', 'publicadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'blocos', 'versao', 'alterado', 'origem', 'arquivado', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm', 'publicadoEm'])
+        && modeloDeContratoOk(appId, request.resource.data)
+        && request.resource.data.versao == 0
+        && request.resource.data.publicadoEm == null
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'blocos', 'versao', 'alterado', 'origem', 'arquivado', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm', 'publicadoEm'])
+        && modeloDeContratoOk(appId, request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId
+        && request.resource.data.origem == resource.data.origem
+        && ((request.resource.data.versao == resource.data.versao
+              && request.resource.data.publicadoEm == resource.data.publicadoEm)
+          || (request.resource.data.versao == resource.data.versao + 1
+              && request.resource.data.publicadoEm == request.time
+              && existsAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contrato_modelo_versoes/$(id + '_' + string(request.resource.data.versao)))));
+      allow delete: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && resource.data.versao == 0;
+    }
+    match /artifacts/{appId}/public/data/stronix_contrato_modelo_versoes/{vid} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'modeloId', 'versao', 'nome', 'blocos', 'publicadoPorId', 'publicadoPorNome', 'publicadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'modeloId', 'versao', 'nome', 'blocos', 'publicadoPorId', 'publicadoPorNome', 'publicadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.modeloId is string
+        && request.resource.data.versao is int && request.resource.data.versao > 0
+        && vid == request.resource.data.modeloId + '_' + string(request.resource.data.versao)
+        && request.resource.data.nome is string && request.resource.data.nome.size() > 0 && request.resource.data.nome.size() <= 120
+        && request.resource.data.blocos is list && request.resource.data.blocos.size() > 0 && request.resource.data.blocos.size() <= 1500
+        && request.resource.data.publicadoEm == request.time
+        && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contrato_modelos/$(request.resource.data.modeloId)).data.versao == request.resource.data.versao;
+      allow update, delete: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')

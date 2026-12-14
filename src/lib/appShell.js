@@ -51,6 +51,8 @@ export function screenState(shown, locationState, appUser) {
     // A trilha aberta do plano de carreira e a aba dela (Configurações).
     trilhaId: shown?.screen === 'settings' ? (shown.trilhaId ?? null) : null,
     trilhaAba: shown?.screen === 'settings' && shown.trilhaId ? (shown.trilhaAba ?? 'metas') : null,
+    // O modelo de contrato aberto (Configurações → Modelos de contrato).
+    modeloContratoId: shown?.screen === 'settings' ? (shown.modeloContratoId ?? null) : null,
   };
 }
 

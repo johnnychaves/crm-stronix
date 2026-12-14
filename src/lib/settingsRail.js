@@ -89,6 +89,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
     label: 'Administrativo',
     items: [
       { id: 'contratos', label: 'Contratos', novoAte: '2026-12-28', perm: P.CFG_CONTRATOS },
+      { id: 'modelosContrato', label: 'Modelos de contrato', novoAte: '2027-01-31', perm: P.CFG_CONTRATOS },
       { id: 'modalidades', label: 'Modalidades e unidades', perm: P.CFG_CONTRATOS },
       { id: 'metas', label: 'Metas da academia', perm: P.CFG_METAS },
       { id: 'comissoes', label: 'Comissões', perm: P.CFG_METAS },

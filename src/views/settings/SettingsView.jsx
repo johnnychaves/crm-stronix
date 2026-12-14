@@ -15,6 +15,7 @@ import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
 import { ContratosSection } from './contratos/ContratosSection.jsx';
+import { ModelosContratoSection } from './modelosContrato/ModelosContratoSection.jsx';
 import { MetasSection } from './metas/MetasSection.jsx';
 import { ComissoesSection } from './comissoes/ComissoesSection.jsx';
 import { FinanceiroSection } from './financeiro/FinanceiroSection.jsx';
@@ -59,7 +60,7 @@ import { leadFunnelsOf } from '../../lib/crm/scope.js';
 function SettingsView({
   section, onSection, db, statuses, sources, usersList, appUser, tags, lossReasons,
   dores, funnels, modalities, planos, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays,
-  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = ''
+  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = '', modeloContratoId = null
 }) {
   // Fonte de leads das Configurações (G1-flip): TODOS os buckets por query
   // própria em vez do prop global (que virou só 'ativo' no flip). As seções
@@ -222,6 +223,12 @@ function SettingsView({
         )}
         {secao === 'contratos' && (
           <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} onLeadsChanged={reloadLeads} />
+        )}
+        {secao === 'modelosContrato' && (
+          <ModelosContratoSection
+            db={db} appUser={appUser} tenantSlug={tenantSlug} modeloContratoId={modeloContratoId}
+            planos={planos} modalities={modalities} tenantName={tenantName} listenersActive={listenersActive}
+          />
         )}
         {secao === 'metas' && (
           <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />

@@ -84,9 +84,9 @@ describe('trilho aberto do Stronix 2.0', () => {
     expect(item('Contratos').getAttribute('aria-current')).toBe('page');
     expect(item('Contratos').textContent).toContain('Novo');
     expect(item('Origens').hasAttribute('aria-current')).toBe(false);
-    // Contratos e Perfis de acesso levam o selo agora.
+    // Contratos, Modelos de contrato e Perfis de acesso levam o selo agora.
     expect(links().filter((a) => a.textContent.includes('Novo')).map((a) => a.textContent)).toEqual([
-      expect.stringContaining('Perfis de acesso'), expect.stringContaining('Contratos'),
+      expect.stringContaining('Perfis de acesso'), expect.stringContaining('Contratos'), expect.stringContaining('Modelos de contrato'),
     ]);
   });
 

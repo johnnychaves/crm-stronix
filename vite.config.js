@@ -84,6 +84,9 @@ export default defineConfig({
           // (src/lib/importTemplateWrite.js). São 930 kB: no 'vendor' iria para
           // todo mundo.
           if (id.includes('/exceljs/')) return 'exceljs';
+          // O pdf.js só entra pelo import() do Importar PDF dos modelos de
+          // contrato (src/lib/contratoModelos/pdf.js): chunk próprio, sob demanda.
+          if (id.includes('/pdfjs-dist/')) return 'pdfjs';
           return 'vendor';
         },
       },

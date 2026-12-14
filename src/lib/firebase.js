@@ -182,6 +182,11 @@ export const REGISTRO_PATH = 'stronix_registro';
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
 // Stronix 2.0. Um documento por mês, com o id AAAA-MM.
 export const METAS_PATH = 'stronix_metas';
+// Modelos de contrato para o aluno assinar (proposta aprovada pelo Johnny em
+// 14/12/2026), só com o Stronix 2.0. O modelo guarda o rascunho; cada versão
+// publicada vira um documento que não muda mais ({modeloId}_{versao}).
+export const CONTRATO_MODELOS_PATH = 'stronix_contrato_modelos';
+export const CONTRATO_MODELO_VERSOES_PATH = 'stronix_contrato_modelo_versoes';
 // Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
 // Um documento por grade.
 export const GRADES_PATH = 'stronix_grades';

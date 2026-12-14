@@ -58,6 +58,9 @@ export const SETTINGS_SECTIONS = Object.freeze({
   // Só no trilho do Stronix 2.0 (settingsRail.js). Os ids dos catálogos são as
   // chaves de CATALOGS da CatalogsSection.
   contratos: 'contratos',
+  // Modelos de contrato para o aluno assinar (proposta aprovada em 14/12/2026).
+  // O modelo aberto é lido à parte no readScreen (/modelos-de-contrato/<id>).
+  modelosContrato: 'modelos-de-contrato',
   modalidades: 'modalidades',
   // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas).
   metas: 'metas',
@@ -379,6 +382,12 @@ function readScreen(segs, out) {
       out.trilhaAba = aba === undefined ? 'metas' : lower(aba);
       return;
     }
+    // O modelo de contrato aberto: /configuracoes/modelos-de-contrato/<id>.
+    if (lower(secao) === SETTINGS_SECTIONS.modelosContrato && isValidLeadId(id) && aba === undefined) {
+      out.sub = 'modelosContrato';
+      out.modeloContratoId = id;
+      return;
+    }
     readSub('settings', out.rest, out);
     return;
   }
@@ -404,6 +413,8 @@ function readScreen(segs, out) {
 //   { pathname, tenantSlug, screen, leadId, superTab, rest, unknown }
 //   (mais `modelId`, só quando existe: /rotinas/modelos/<id>, e `pessoaId` e
 //   `pessoaAba`, só na ficha da equipe: /configuracoes/equipe/<id>[/<aba>])
+// - modeloContratoId: o modelo de contrato aberto
+//   (/configuracoes/modelos-de-contrato/<id>), com sub 'modelosContrato'.
 // - trilhaId e trilhaAba: a trilha aberta do plano de carreira
 //   (/configuracoes/carreira/<id>, aba 'metas', ou /<id>/regras, aba
 //   'regras'), com sub 'carreira'. Como o modelId, só existem quando o id passa
@@ -462,7 +473,7 @@ const encode = (s) => {
 // montar (sem academia, ficha sem id válido): quem chama não navega. Tela
 // desconhecida vira a inicial.
 export function hrefFor(tenantId, screen, opts = {}) {
-  const { leadId, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba } = opts || {};
+  const { leadId, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId } = opts || {};
   if (typeof tenantId !== 'string' || tenantId === '') return null;
   const t = encode(enderecoDaAcademia(tenantId));
   if (t === null) return null;
@@ -493,6 +504,10 @@ export function hrefFor(tenantId, screen, opts = {}) {
     // Id que não serve cai na lista das trilhas, como o modelo de rotina.
     const tid = isValidLeadId(trilhaId) ? encode(trilhaId) : null;
     if (tid !== null) return `${base}/configuracoes/carreira/${tid}${TRILHA_ABAS.includes(trilhaAba) ? `/${trilhaAba}` : ''}`;
+  }
+  if (screen === 'settings' && sub === 'modelosContrato') {
+    const mid = isValidLeadId(modeloContratoId) ? encode(modeloContratoId) : null;
+    if (mid !== null) return `${base}/configuracoes/${SETTINGS_SECTIONS.modelosContrato}/${mid}`;
   }
   if (screen === 'rotinas') {
     // Como na ficha: id aceito pelo isValidLeadId que o encode recusa (metade de
@@ -577,7 +592,7 @@ function redirectTo(path, { search = '', notice = null } = {}) {
   const r = parseAppPath(path);
   // O `sub` vai no alvo junto com a tela: sem ele, a correção de academia
   // desenharia a seção padrão por um render antes de saltar para a certa.
-  return { kind: 'redirect', to: path + search, target: { screen: r.screen, leadId: r.leadId, superTab: r.superTab, sub: r.sub, ...(r.modelId ? { modelId: r.modelId } : {}), ...(r.profId ? { profId: r.profId } : {}), ...(r.pessoaId ? { pessoaId: r.pessoaId, pessoaAba: r.pessoaAba } : {}), ...(r.trilhaId ? { trilhaId: r.trilhaId, trilhaAba: r.trilhaAba } : {}) }, notice };
+  return { kind: 'redirect', to: path + search, target: { screen: r.screen, leadId: r.leadId, superTab: r.superTab, sub: r.sub, ...(r.modelId ? { modelId: r.modelId } : {}), ...(r.profId ? { profId: r.profId } : {}), ...(r.pessoaId ? { pessoaId: r.pessoaId, pessoaAba: r.pessoaAba } : {}), ...(r.trilhaId ? { trilhaId: r.trilhaId, trilhaAba: r.trilhaAba } : {}), ...(r.modeloContratoId ? { modeloContratoId: r.modeloContratoId } : {}) }, notice };
 }
 
 const joinPath = (base, raw) => (raw.length ? `${base}/${raw.join('/')}` : base);
@@ -695,6 +710,8 @@ function sessionPathFor(route, tenantId, base, home) {
   if (route.pessoaId) return joinPath(base, ['configuracoes', SETTINGS_SECTIONS.team]);
   // A trilha de carreira também é dado de lá: cai na lista das trilhas.
   if (route.trilhaId) return joinPath(base, [...SCREENS.settings.segs, SETTINGS_SECTIONS.carreira]);
+  // O modelo de contrato também: cai na lista dos modelos.
+  if (route.modeloContratoId) return joinPath(base, [...SCREENS.settings.segs, SETTINGS_SECTIONS.modelosContrato]);
   // O perfil é de alguém da outra academia: cai na lista da sessão.
   if (route.screen === 'professorPerfil' || route.screen === 'consultorPerfil') return joinPath(base, SCREENS.professores.segs);
   return joinPath(base, raw.slice(1));

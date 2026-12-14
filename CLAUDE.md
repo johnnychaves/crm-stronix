@@ -594,6 +594,19 @@ Specs em `docs/superpowers/specs/2026-09-28-aba-contratos-correcoes-design.md` e
   - O Corrigir recalcula `meses` e `total`, não tira sozinho o adicional que o plano deixou de aceitar e refaz as parcelas em aberto (ver Financeiro).
   - Na carteira do professor, a regra mora em `modalidadesParaProfessor`.
 
+## Modelos de contrato
+
+Configurações → Administrativo → Modelos de contrato (`/configuracoes/modelos-de-contrato`, seção `modelosContrato`, perm `cfg.contratos`), só com o Stronix 2.0. Proposta aprovada pelo Johnny em 14/12/2026: https://claude.ai/artifact/F3AFBcmvunhJ7TeZPhGnHf. Etapa 1 (esta): montar, importar e editar o texto, com versões. Ligar o modelo ao contrato vendido, mandar ao aluno e a assinatura vêm na etapa 2.
+
+- **O texto são blocos, não HTML** (`src/lib/contratoModelos/documento.js`, puro): `{ t: 'p'|'h1'|'h2'|'li'|'ol', a?, c: [{ x, b?, i?, u? } | { k: campo }] }`. `normalizarBlocos` limpa o que chega (campo desconhecido vira o texto `[id]`). Nada colado de fora chega ao banco.
+- **Campos** em `src/lib/contratoModelos/campos.js` (`GRUPOS_DE_CAMPOS`; o id gravado nunca muda). `valoresDosCampos({ lead, contrato, academia, hoje })`: `null` é dado que falta (sai em vermelho, `faltaTexto`), `''` é o que não se aplica (responsável do maior de idade).
+- **Versões:** o modelo (`stronix_contrato_modelos`) guarda o rascunho e o número da última versão publicada (`versao`, 0 é rascunho; `alterado`). Publicar (`publicarVersao`, transação) grava `stronix_contrato_modelo_versoes/{modeloId}_{n}`, que ninguém edita nem apaga, e sobe o número. Quem recebeu ou assinou fica com a versão que recebeu (decisão do Johnny). Só o modelo nunca publicado se apaga; o publicado se arquiva.
+- **Regras:** lê quem é da academia com o módulo; grava quem tem `cfg.contratos`, com as chaves exatas, e a versão nova só existe no mesmo lote que sobe o número (`contratoModelosRules.test.js`). Publicar no console antes do merge.
+- **Editor** (`src/views/settings/modelosContrato/`): contentEditable desenhado e lido pelo `src/lib/contratoModelos/html.js`; colar entra como texto simples; o rascunho grava sozinho 1,5 s depois da última mudança e ao sair. O editor é dono do texto depois de abrir: outra aba editando o mesmo modelo ao mesmo tempo sobrescreve.
+- **Importar:** Word pelo `docx.js` (lê o zip à mão, sem pacote), PDF pelo `pdfjs-dist` (`pdf.js`, `import()` sob demanda, chunk `pdfjs`), texto colado pelo `textoParaBlocos`. Os espaços em branco viram lacunas (`marcarLacunas`, sugestão pelo texto de antes; a data por extenso é uma lacuna só) e a pessoa escolhe o campo de cada uma (`aplicarLacunas`).
+- **Prévia:** o texto preenchido com uma pessoa escolhida e o plano começando hoje (`contratoDeExemplo`); a academia vem do `/api/asaas` (só no site publicado).
+- Testes: `contratoModelos`, `contratoModelosDocx`, `contratoModelosHtml`, `contratoModelosRules`, `routes.modelosContrato`.
+
 ## Comissões
 
 Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor. É produto configurável por academia: o jeito como a STRONIX paga hoje não é o modelo. Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`.
