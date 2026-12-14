@@ -2,7 +2,8 @@
 // a abertura com o Windows, os ciclos do núcleo e os pedidos da tela.
 // Abre com o Windows e se atualiza na abertura (Johnny, 14/12/2026: o PC da
 // recepção não fica ligado à noite).
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from 'electron';
+import electronUpdater from 'electron-updater';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { gravarJson, lerJson } from '../../src/estado.js';
@@ -18,6 +19,7 @@ import { criarLeitor, FALHAS_DO_LEITOR } from './intelbras.js';
 import { conferirGestor, ligarComputador } from './login.js';
 import { criarNucleo, ALUNOS_MS, CHEGADAS_MS, LIBERACOES_MS } from './nucleo.js';
 import { montarFichaHtml, O_QUE } from './ficha.js';
+import { criarAtualizacao, CONFERIR_MS, TIQUE_MS } from './atualizacao.js';
 
 const CATRACA_MS = 10_000;
 const CONFIG_ABERTA_MS = 15 * 60_000;
@@ -48,6 +50,7 @@ function iniciar() {
   let configAbertaAte = 0;
   let saindo = false;
   let avisoPendente = null;
+  let atualizacao = null;
 
   const configAberta = () => Date.now() < configAbertaAte;
 
@@ -159,16 +162,40 @@ function iniciar() {
     else janela.loadFile(join(app.getAppPath(), 'dist-tela', 'index.html'));
   }
 
+  function menuDoTray() {
+    const a = atualizacao?.estado();
+    return Menu.buildFromTemplate([
+      { label: 'Abrir o STRONIX Catraca', click: abrirJanela },
+      ...(a?.estado === 'pronta' ? [{ label: `Atualizar agora (versão ${a.versao})`, click: () => atualizacao.instalarAgora() }] : []),
+      { type: 'separator' },
+      { label: 'Fechar o programa', click: () => { saindo = true; app.quit(); } },
+    ]);
+  }
+
   function criarTray() {
     const icone = nativeImage.createFromPath(join(app.getAppPath(), 'dist-tela', 'icone.png')).resize({ width: 16, height: 16 });
     tray = new Tray(icone);
     tray.setToolTip('STRONIX Catraca');
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Abrir o STRONIX Catraca', click: abrirJanela },
-      { type: 'separator' },
-      { label: 'Fechar o programa', click: () => { saindo = true; app.quit(); } },
-    ]));
+    tray.setContextMenu(menuDoTray());
     tray.on('click', abrirJanela);
+  }
+
+  // Só no programa instalado: no `npm run dev` não há versão publicada.
+  function ligarAtualizacao() {
+    if (!app.isPackaged) return;
+    atualizacao = criarAtualizacao({
+      updater: electronUpdater.autoUpdater,
+      ocioso: () => powerMonitor.getSystemIdleTime(),
+      log,
+      aoMudar: (estado) => {
+        if (tray) tray.setContextMenu(menuDoTray());
+        if (janela && !janela.isDestroyed()) janela.webContents.send('atualizacao', estado);
+      },
+      antesDeInstalar: () => { saindo = true; pararNucleo(); },
+    });
+    setTimeout(() => atualizacao.conferir(), 30_000); // deixa a catraca começar antes
+    setInterval(() => atualizacao.conferir(), CONFERIR_MS);
+    setInterval(() => atualizacao.tique(), TIQUE_MS);
   }
 
   // ---- impressão ----
@@ -206,6 +233,7 @@ function iniciar() {
   responder('inicio', async () => ({
     ligado: Boolean(nucleo),
     versao: app.getVersion(),
+    atualizacao: atualizacao?.estado() ?? null,
     modos: MODOS,
     formatos: FORMATOS,
     oQue: O_QUE,
@@ -274,6 +302,7 @@ function iniciar() {
     configAbertaAte = Date.now() + CONFIG_ABERTA_MS;
     return { ok: true };
   });
+  responder('atualizar-agora', async () => (atualizacao?.instalarAgora() ? { ok: true } : { erro: 'Ainda não há versão nova pronta.' }));
   responder('sair-config', async () => {
     configAbertaAte = 0;
     return { ok: true };
@@ -321,5 +350,6 @@ function iniciar() {
     criarTray();
     ligarNucleo();
     abrirJanela();
+    ligarAtualizacao();
   });
 }

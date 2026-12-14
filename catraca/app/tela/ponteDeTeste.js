@@ -108,7 +108,7 @@ const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 
 window.catraca = {
   inicio: async () => ({
-    ligado: config.ligado, versao: '1.0.0', modos: ['recepcao', 'impressao'], formatos: ['cupom', 'a4'], oQue: ['proximo', 'tudo'],
+    ligado: config.ligado, versao: '1.0.0', atualizacao: q.get('versao') ? { estado: 'pronta', versao: q.get('versao'), pct: 100 } : null, modos: ['recepcao', 'impressao'], formatos: ['cupom', 'a4'], oQue: ['proximo', 'tudo'],
     motivos: MOTIVOS_DE_LIBERACAO, motivoQuePedeObs: MOTIVO_QUE_PEDE_OBS, config, configAberta,
   }),
   ligar: async () => { await espera(400); config.ligado = true; configAberta = true; return { ok: true }; },
@@ -133,6 +133,8 @@ window.catraca = {
   removerOperador: async ({ id }) => { const i = operadores.findIndex((o) => o.id === id); if (i >= 0) operadores.splice(i, 1); return { ok: true }; },
   testarLeitor: async ({ abrir }) => { await espera(300); return { ok: true, modelo: 'SS 3530 MF FACE', abriu: Boolean(abrir) }; },
   desligarComputador: async () => ({ ok: true }),
+  atualizarAgora: async () => ({ ok: true }),
+  aoAtualizar: () => () => {},
   aoMudar: () => () => {},
   aoAtalho: () => () => {},
 };

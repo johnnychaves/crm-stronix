@@ -9,7 +9,7 @@ O programa do computador da recepção e dos professores. Proposta aprovada pelo
 
 ## Instalar
 
-1. Baixe o instalador do GitHub: Actions → "Instalador do STRONIX Catraca" → a última execução verde → o arquivo `stronix-catraca-instalador` (fica 30 dias).
+1. Baixe o instalador da última versão em https://github.com/johnnychaves/stronix-catraca-versoes/releases/latest (o arquivo `STRONIX-Catraca-<versão>.exe`). Também fica no GitHub Actions: "Instalador do STRONIX Catraca" → a última execução verde → `STRONIX-Catraca-instalador` (30 dias).
 2. Rode o instalador no computador. Ele instala só para o usuário do Windows, sem pedir administrador, e o programa abre sozinho quando o Windows liga.
 3. O Windows pode avisar que o programa é desconhecido (SmartScreen), porque ainda não tem certificado de assinatura. Clique em "Mais informações" e "Executar assim mesmo". A compra do certificado fica para antes de instalar em todos os computadores.
 4. Na primeira tela, escolha o modo, dê um nome ao computador e entre com o login de um gestor. O computador ganha a própria chave, que nunca aparece. Para tirar um computador, use Desligar em Configurações → Conexões → Catraca, no Gestão.
@@ -23,6 +23,12 @@ Os dois não podem ler o mesmo log ao mesmo tempo.
 2. No Agendador de Tarefas do Windows, desative a tarefa "Stronilead Catraca".
 3. Confira em Configurações → Conexões → Catraca, no Gestão, que o computador aparece como "Ligado agora" e que as passagens continuam chegando.
 4. Para voltar atrás, feche o STRONIX Catraca pelo ícone perto do relógio e reative a tarefa antiga.
+
+## Atualização sozinha
+
+Instalado uma vez, o programa se atualiza sozinho (Johnny, 14/12/2026). Cada merge na `main` que mexe em `catraca/` gera uma versão nova (`1.0.<número do run>`), que o workflow publica nos releases do repositório público `johnnychaves/stronix-catraca-versoes` (só o instalador vai para lá; o código continua privado). O programa confere ao abrir e a cada 4 horas, baixa em silêncio e troca de versão quando ninguém mexe no computador há 5 minutos, quando o programa fecha ou pelo "Atualizar agora" (no rodapé do menu e no ícone perto do relógio). A troca leva uns segundos e o programa abre de novo sozinho; o que estava para subir fica guardado e sobe depois.
+
+Para publicar, o crm-stronix precisa do segredo `CATRACA_VERSOES_TOKEN`: um token do GitHub (fine-grained) com acesso só ao `stronix-catraca-versoes` e permissão Contents de leitura e escrita. Sem ele, o workflow monta o instalador e avisa que não publicou. O repositório precisa ter ao menos um commit (criado com README), senão o GitHub não cria o release. A regra está em `main/atualizacao.js`.
 
 ## Teste de bancada do leitor facial
 
@@ -46,6 +52,5 @@ A ponte de teste (`tela/ponteDeTeste.js`) só entra no `--mode teste` e nunca no
 
 ## Ainda não tem
 
-- Atualização automática (falta decidir onde o instalador novo fica guardado). Hoje, instala-se o novo por cima.
 - Certificado de assinatura (Johnny aprovou o custo).
 - O Gestão decidir a entrada (fase 2) e a lista de clientes bloqueados por contrato não assinado.
