@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { Camera, Copy, DoorOpen, KeyRound } from 'lucide-react';
+import { BellRing, Camera, Copy, DoorOpen, KeyRound, Monitor } from 'lucide-react';
 import { appId, auth, CATRACA_VINCULOS_PATH } from '../../lib/firebase.js';
 import { cn } from '../../lib/utils.js';
 import { normalize } from '../../lib/globalSearch.js';
@@ -10,6 +10,7 @@ import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/Settin
 import { Switch } from '../../components/ui/switch.jsx';
 import { PanelNote, SettingsBtn } from './settingsBits.jsx';
 import { ESTADO_CATRACA, ESTADO_CATRACA_TEXTO, catracaEstado, contagemDoDia, funcionamentoDe } from '../../lib/catracaIntegration.js';
+import { AVISO_DIAS_MAX, AVISO_NOME, TIPOS_DE_AVISO, avisosDe } from '../../lib/catracaAvisos.js';
 
 // A integração com a catraca da Next Fit (spec
 // docs/superpowers/specs/2026-11-30-catraca-presencas-e-fotos-design.md): o
@@ -83,6 +84,73 @@ function LinhaSemVinculo({ cliente, leads, ocupado, onLigar }) {
   );
 }
 
+// O que cada aviso faz, dito na tela. O dos dias só existe no vencido e na parcela.
+const AVISO_AJUDA = {
+  vencido: 'Avisa quando o contrato passou do fim.',
+  trancado: 'Avisa quando o contrato está trancado.',
+  semContrato: 'Avisa quem não tem contrato valendo: cancelado, que ainda não começou ou sem nenhum.',
+  parcela: 'Avisa quando tem parcela em aberto vencida.',
+};
+const AVISO_DIAS_TEXTO = { vencido: 'dias depois do fim', parcela: 'dias de atraso' };
+const MODO_TEXTO = { recepcao: 'Recepção, com a catraca', impressao: 'Só impressão de treinos' };
+
+function Aparelhos({ chamar, executar, ocupado, agora }) {
+  const [lista, setLista] = useState(null);
+  const [erro, setErro] = useState(false);
+  const [vez, setVez] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    chamar('catraca-aparelhos')
+      .then((d) => { if (vivo) { setLista(d.aparelhos || []); setErro(false); } })
+      .catch(() => { if (vivo) setErro(true); });
+    return () => { vivo = false; };
+    // chamar muda a cada render; a lista só precisa ser relida quando `vez` anda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vez]);
+
+  const desligar = (a) => {
+    if (!window.confirm(`Desligar "${a.nome}"?\n\nO programa desse computador para de receber os alunos e de enviar as liberações até ser ligado de novo com o login de um gestor.`)) return undefined;
+    return executar(async () => {
+      await chamar('catraca-aparelho-desligar', { aparelhoId: a.id });
+      setVez((v) => v + 1);
+    }, 'Computador desligado.', 'Não foi possível desligar o computador.');
+  };
+
+  if (erro) return <p role="alert" className="px-5 pb-5 text-[12.5px] text-rose-600 dark:text-rose-400">Não deu para ler os computadores. Recarregue a página.</p>;
+  if (!lista) return <p className="px-5 pb-5 text-[12.5px] text-muted-foreground">Carregando os computadores…</p>;
+  if (!lista.length) {
+    return (
+      <p className="px-5 pb-5 text-[12.5px] text-muted-foreground">
+        Nenhum ainda. Instale o STRONIX Catraca no computador e entre com o login de um gestor na primeira tela.
+      </p>
+    );
+  }
+  return (
+    <ul className="pb-2">
+      {lista.map((a) => {
+        const visto = a.vistoEm ? new Date(a.vistoEm) : null;
+        const recente = visto && agora - visto < 15 * 60000;
+        return (
+          <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border first:border-t-0">
+            <div className="min-w-0">
+              <p className={cn('text-[13px] font-semibold truncate', a.revogado && 'text-muted-foreground line-through')}>{a.nome}</p>
+              <p className="text-[11.5px] text-muted-foreground">
+                {MODO_TEXTO[a.modo] || a.modo}
+                {' · '}
+                {a.revogado ? 'Desligado' : visto ? `${recente ? 'Ligado agora' : 'Visto em'} ${recente ? '' : quando(visto)}`.trim() : 'Ainda não falou com o servidor'}
+                {a.versao ? ` · versão ${a.versao}` : ''}
+              </p>
+            </div>
+            {!a.revogado && (
+              <SettingsBtn kind="danger" size={34} disabled={ocupado} onClick={() => desligar(a)} aria-label={`Desligar ${a.nome}`}>Desligar</SettingsBtn>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
   const toast = useToast();
   const tenantId = appUser?.tenantId;
@@ -99,6 +167,7 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
   const [novaChave, setNovaChave] = useState('');
   const [agora, setAgora] = useState(() => new Date());
   const [rascunho, setRascunho] = useState(null);
+  const [rascunhoAvisos, setRascunhoAvisos] = useState(null);
 
   useEffect(() => {
     const id = setInterval(() => setAgora(new Date()), 60000);
@@ -130,6 +199,7 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
   const estado = catracaEstado(integracao, agora);
   const contagem = contagemDoDia(integracao, hojeEmBrasilia(agora));
   const funcionamento = rascunho ?? funcionamentoDe(integracao);
+  const avisos = rascunhoAvisos ?? avisosDe(integracao);
 
   const chamar = async (acao, corpo = {}) => {
     const res = await fetch('/api/zap', {
@@ -180,6 +250,13 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
     setRascunho(null);
   }, 'Horário salvo.', 'Não foi possível salvar o horário.');
 
+  const salvarAvisos = () => executar(async () => {
+    await chamar('catraca-config', { avisos });
+    setRascunhoAvisos(null);
+  }, 'Avisos salvos.', 'Não foi possível salvar os avisos.');
+
+  const mudarAviso = (tipo, campo, valor) => setRascunhoAvisos({ ...avisos, [tipo]: { ...avisos[tipo], [campo]: valor } });
+
   const ligar = (idCliente, leadId) => executar(
     () => chamar('catraca-vincular', { idCliente, leadId }),
     'Cliente ligado ao aluno.',
@@ -228,6 +305,8 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
   const temChave = Boolean(integracao?.keyHash) && !integracao?.revokedAt;
   const mudouHorario = rascunho !== null;
   const horarioValido = funcionamento.dias.length > 0;
+  const mudouAvisos = rascunhoAvisos !== null;
+  const avisosValidos = TIPOS_DE_AVISO.every((t) => !('dias' in avisos[t]) || (Number.isInteger(avisos[t].dias) && avisos[t].dias >= 0 && avisos[t].dias <= AVISO_DIAS_MAX));
 
   return (
     <div className="flex flex-col gap-5">
@@ -332,6 +411,57 @@ function CatracaSection({ db, appUser, leads = [], listenersActive = true }) {
           </div>
           <div>
             <SettingsBtn kind="primary" size={36} onClick={salvarHorario} disabled={ocupado || !mudouHorario || !horarioValido}>Salvar horário</SettingsBtn>
+          </div>
+        </div>
+      </SettingsPanel>
+
+      <SettingsPanel
+        icon={<Monitor size={16} />}
+        title="Computadores com o STRONIX Catraca"
+        hint="Cada computador entra uma vez com o login de um gestor e ganha a própria chave, que nunca aparece. O da recepção mostra quem passa e libera à mão; o dos professores só imprime treinos."
+      >
+        <Aparelhos chamar={chamar} executar={executar} ocupado={ocupado} agora={agora} />
+      </SettingsPanel>
+
+      <SettingsPanel
+        icon={<BellRing size={16} />}
+        title="Avisos na recepção"
+        hint="Quando um aluno com um destes casos passa, a tela da recepção mostra o aviso. Por enquanto quem barra ou libera a entrada continua sendo a Next Fit."
+      >
+        <div className="px-5 pb-5 flex flex-col gap-3">
+          {TIPOS_DE_AVISO.map((tipo) => {
+            const a = avisos[tipo];
+            const id = `catraca-aviso-${tipo}`;
+            return (
+              <div key={tipo} className="flex items-start gap-3 text-[12.5px]">
+                <Switch id={id} checked={a.ligado} onCheckedChange={(v) => mudarAviso(tipo, 'ligado', v)} disabled={ocupado} aria-describedby={`${id}-ajuda`} className="mt-0.5" />
+                <span className="flex flex-col gap-1 min-w-0">
+                  <label htmlFor={id} className="font-semibold">{AVISO_NOME[tipo]}</label>
+                  <span id={`${id}-ajuda`} className="text-muted-foreground">{AVISO_AJUDA[tipo]}</span>
+                  {'dias' in a && a.ligado && (
+                    <label className="flex items-center gap-2 mt-1">
+                      Só depois de
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={AVISO_DIAS_MAX}
+                        value={Number.isInteger(a.dias) ? a.dias : ''}
+                        onChange={(e) => mudarAviso(tipo, 'dias', e.target.value === '' ? null : Number(e.target.value))}
+                        className="h-8 w-16 rounded-[10px] border border-border bg-background px-2 num focus-visible:outline-none focus-visible:anel-foco"
+                      />
+                      {AVISO_DIAS_TEXTO[tipo]}
+                    </label>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+          {!avisosValidos && (
+            <p role="alert" className="text-[12px] text-rose-600 dark:text-rose-400">Os dias vão de 0 a {AVISO_DIAS_MAX}.</p>
+          )}
+          <div>
+            <SettingsBtn kind="primary" size={36} onClick={salvarAvisos} disabled={ocupado || !mudouAvisos || !avisosValidos}>Salvar avisos</SettingsBtn>
           </div>
         </div>
       </SettingsPanel>

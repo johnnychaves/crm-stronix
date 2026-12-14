@@ -11,6 +11,9 @@ import { fmtBRL } from './format.js';
 import { getSafeDateOrNull } from './dates.js';
 
 export const CATEGORIAS_REGISTRO = Object.freeze(['contrato', 'financeiro', 'responsaveis']);
+// O que só o servidor grava (a liberação à mão do STRONIX Catraca): fica fora da
+// lista da regra do Firestore, que é a do navegador.
+export const CATEGORIAS_DO_SERVIDOR = Object.freeze(['acesso']);
 
 // As chaves do documento, todas sempre presentes (null quando não há). A regra
 // do Firestore confere a mesma lista.
@@ -54,6 +57,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   parcelas_canceladas_contrato: { categoria: 'financeiro', titulo: 'Parcelas canceladas com o contrato' },
   parcelas_adiadas: { categoria: 'financeiro', titulo: 'Vencimentos mudados pelo trancamento' },
   cartao_completado: { categoria: 'financeiro', titulo: 'Autorização e NSU do cartão' },
+  catraca_liberada: { categoria: 'acesso', titulo: 'Catraca liberada à mão' },
 });
 
 // O que é do trancamento. O Stronilead (sem o Stronix 2.0) não tranca

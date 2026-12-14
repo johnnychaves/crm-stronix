@@ -3,7 +3,7 @@
 // antes e o depois, os dias que o fim do contrato andou e os textos prontos.
 import { describe, expect, it } from 'vitest';
 import {
-  CHAVES_DO_REGISTRO, TIPOS_REGISTRO, CATEGORIAS_REGISTRO, dataTexto, diasEntre, diasTexto, montarRegistro,
+  CHAVES_DO_REGISTRO, TIPOS_REGISTRO, CATEGORIAS_REGISTRO, CATEGORIAS_DO_SERVIDOR, dataTexto, diasEntre, diasTexto, montarRegistro,
   mudancasDoContrato, registroDoContrato, registroDaVenda, registroDoRecebimento, registroDoConsultor,
   registroDasParcelasDoContrato, registroDaParcela,
 } from '../registro.js';
@@ -44,7 +44,7 @@ describe('montarRegistro', () => {
   });
 
   it('todo tipo tem uma categoria conhecida', () => {
-    for (const t of Object.values(TIPOS_REGISTRO)) expect(CATEGORIAS_REGISTRO).toContain(t.categoria);
+    for (const t of Object.values(TIPOS_REGISTRO)) expect([...CATEGORIAS_REGISTRO, ...CATEGORIAS_DO_SERVIDOR]).toContain(t.categoria);
   });
 });
 

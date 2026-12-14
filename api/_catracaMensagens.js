@@ -15,7 +15,17 @@ export const CATRACA_MENSAGENS = Object.freeze({
   moduloDesligado: 'O Stronix 2.0 não está ligado nesta academia.',
   fotos: 'Envie de 1 a 10 fotos, cada uma com o código do cliente, o endereço e a origem (perfil ou facial).',
   fotosDesligadas: 'As fotos pela catraca ainda não estão ligadas no servidor.',
+  soImpressao: 'Este computador está como só impressão de treinos e não manda passagens da catraca.',
+  aparelhoNome: 'Dê um nome ao computador, com até 60 letras.',
+  aparelhoModo: 'Escolha o uso do computador: recepção ou só impressão.',
+  aparelhoId: 'Informe o computador.',
+  semAparelho: 'Esse computador não está ligado a esta academia.',
+  liberacoes: 'Envie de 1 a 100 liberações, cada uma com id, hora, motivo, quem liberou e o aluno (ou o nome de quem não tem cadastro).',
+  avisos: 'Os avisos da catraca têm um campo inválido.',
+  ficha: 'Informe o aluno.',
+  fichaSemCoach: 'O STRONIX Coach não está ligado nesta academia.',
+  fichaFalhou: 'Não deu para buscar o treino no STRONIX Coach agora.',
   rateLimited: 'Muitas chamadas em pouco tempo. Tente de novo em alguns minutos.',
 });
 
-export const MAXIMOS = Object.freeze({ passagens: 500, clientes: 5000, rotulos: 500, fotos: 10 });
+export const MAXIMOS = Object.freeze({ passagens: 500, clientes: 5000, rotulos: 500, fotos: 10, liberacoes: 100 });

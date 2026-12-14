@@ -12,6 +12,7 @@ export const CATEGORIAS_DA_GAVETA = Object.freeze([
   { id: 'contrato', nome: 'Contrato', dot: 'bg-brand-600' },
   { id: 'financeiro', nome: 'Financeiro', dot: 'bg-emerald-600' },
   { id: 'responsaveis', nome: 'Responsáveis', dot: 'bg-amber-500' },
+  { id: 'acesso', nome: 'Acesso', dot: 'bg-teal-600' },
 ]);
 export const CATEGORIA = Object.fromEntries(CATEGORIAS_DA_GAVETA.map((c) => [c.id, c]));
 
