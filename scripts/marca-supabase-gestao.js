@@ -13,7 +13,11 @@
 //   FIREBASE_ADMIN_PROJECT_ID=... \
 //   FIREBASE_ADMIN_CLIENT_EMAIL=... \
 //   FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n" \
-//   node scripts/marca-supabase-gestao.js <tenantId> [--apply]
+//   node scripts/marca-supabase-gestao.js <tenantId> [--so=<e-mail>] [--apply]
+//
+// Com --so, só o login desse e-mail (que precisa estar no cadastro da academia).
+// Serve para o ensaio antes da virada: o Johnny olha a STRONIX no endereço de
+// ensaio com o login dele, sem marcar o resto da equipe (14/12/2026).
 //
 // Sem --apply é simulação: mostra o que faria e não escreve nada. Só rodar com
 // --apply com o OK do Johnny.
@@ -26,9 +30,10 @@ import { ehGestao } from '../src/lib/produto.js';
 const args = process.argv.slice(2);
 const APPLY = args.includes('--apply');
 const TENANT_ID = args.find((a) => !a.startsWith('--')) || '';
+const SO_EMAIL = (args.find((a) => a.startsWith('--so=')) || '').slice('--so='.length).trim().toLowerCase();
 
 if (!TENANT_ID) {
-  console.error('Uso: node scripts/marca-supabase-gestao.js <tenantId> [--apply]');
+  console.error('Uso: node scripts/marca-supabase-gestao.js <tenantId> [--so=<e-mail>] [--apply]');
   process.exit(1);
 }
 
@@ -61,12 +66,24 @@ async function run() {
   const docs = (await db.collection('artifacts').doc(TENANT_ID)
     .collection('public').doc('data').collection('stronix_users').get()).docs;
 
+  let soUid = null;
+  if (SO_EMAIL) {
+    try {
+      soUid = (await auth.getUserByEmail(SO_EMAIL)).uid;
+    } catch (err) {
+      if (err?.code === 'auth/user-not-found') { console.error('Esse e-mail não tem login.'); process.exit(1); }
+      throw err;
+    }
+    console.log(`Só o login ${soUid}.\n`);
+  }
+
   const conta = { lidos: 0, postas: 0, tiradas: 0, pulados: 0 };
   const vistos = new Set();
   for (const docSnap of docs) {
     const data = docSnap.data() || {};
     const uid = data.authUid || docSnap.id;
     if (vistos.has(uid)) continue;
+    if (soUid && uid !== soUid) continue;
     vistos.add(uid);
     conta.lidos++;
     // Sem nome nem e-mail no log: só o uid.
@@ -91,6 +108,7 @@ async function run() {
     console.log(`  ${uid}: marca ${mudanca === 'por' ? 'posta' : 'tirada'}${APPLY ? '' : ' (simulação)'}`);
   }
 
+  if (soUid && !vistos.has(soUid)) console.log('Esse login não está no cadastro da academia: nada mudou.');
   console.log(`\nConcluído. Logins lidos: ${conta.lidos} | marcas postas: ${conta.postas} | tiradas: ${conta.tiradas} | pulados: ${conta.pulados}.`);
   if (!APPLY) console.log('Simulação: nada foi escrito. Repita com --apply para valer.');
   else console.log('Quem está logado recebe a marca quando o token renovar (até 1 hora); o app da Gestão renova na hora quando ela falta.');
