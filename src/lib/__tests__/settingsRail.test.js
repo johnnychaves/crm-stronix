@@ -125,7 +125,7 @@ describe('trilho das Configurações', () => {
   });
 
   it('as seções novas do Stronix 2.0 têm endereço próprio', () => {
-    const novas = { contratos: 'contratos', modalidades: 'modalidades', tags: 'etiquetas', sources: 'origens', loss: 'perdas', dores: 'dores' };
+    const novas = { contratos: 'contratos', modelosContrato: 'modelos-de-contrato', modalidades: 'modalidades', tags: 'etiquetas', sources: 'origens', loss: 'perdas', dores: 'dores' };
     for (const [id, seg] of Object.entries(novas)) {
       expect(SETTINGS_SECTIONS[id], id).toBe(seg);
       expect(hrefFor(T, 'settings', { sub: id })).toBe(`/${T}/configuracoes/${seg}`);
@@ -139,7 +139,7 @@ describe('trilho do Stronix 2.0', () => {
 
   it('com o módulo, os grupos do mockup A, sem a Visão geral nem o Plano & faturas', () => {
     expect(grupos2().map((g) => g.label)).toEqual(['Academia', 'Equipe', 'Administrativo', 'CRM', 'Dia a dia', 'Conexões', 'Manutenção da base']);
-    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'perfis', 'contratos', 'modalidades', 'metas', 'comissoes', 'financeiro', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'coach', 'tv', 'transfer', 'referral-owners']);
+    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'perfis', 'contratos', 'modelosContrato', 'modalidades', 'metas', 'comissoes', 'financeiro', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'coach', 'tv', 'transfer', 'referral-owners']);
     expect(ids2(true)).toContain('import');
     expect(settingsRailGroups(true, MOD)).toBe(SETTINGS_RAIL_GROUPS_2);
   });
@@ -185,7 +185,7 @@ describe('trilho do Stronix 2.0', () => {
     // Pedaço do nome: "orig" acha Origens (o "origem" do singular não é pedaço de "origens").
     expect(filtrarTrilho(g, 'orig').flatMap((x) => x.items.map((i) => i.id))).toEqual(['sources']);
     expect(filtrarTrilho(g, 'etiqueta').flatMap((x) => x.items.map((i) => i.id))).toEqual(['tags']);
-    expect(filtrarTrilho(g, 'ADMINISTRATIVO').flatMap((x) => x.items.map((i) => i.id))).toEqual(['contratos', 'modalidades', 'metas', 'comissoes', 'financeiro']);
+    expect(filtrarTrilho(g, 'ADMINISTRATIVO').flatMap((x) => x.items.map((i) => i.id))).toEqual(['contratos', 'modelosContrato', 'modalidades', 'metas', 'comissoes', 'financeiro']);
     expect(filtrarTrilho(g, 'conexoes').flatMap((x) => x.items.map((i) => i.id))).toEqual(['zap', 'catraca', 'coach', 'tv']);
     expect(filtrarTrilho(g, 'xyz')).toEqual([]);
   });

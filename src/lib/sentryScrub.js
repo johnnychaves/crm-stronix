@@ -136,6 +136,8 @@ const MODEL_PATH_RE = /(\/rotinas\/modelos\/)[^/?#\s"'<>]+/gi;
 const PROF_PATH_RE = /((?<!\/configuracoes)\/(?:carreira\/(?:professor|consultor)|professores\/perfil)\/)[^/?#\s"'<>]+/gi;
 // E o id da trilha do plano de carreira (/configuracoes/carreira/<id>).
 const TRILHA_PATH_RE = /(\/configuracoes\/carreira\/)[^/?#\s"'<>]+/gi;
+// E o id do modelo de contrato (/configuracoes/modelos-de-contrato/<id>).
+const MODELO_CONTRATO_PATH_RE = /(\/configuracoes\/modelos-de-contrato\/)[^/?#\s"'<>]+/gi;
 
 // Id da ficha da equipe (/configuracoes/equipe/<id>): é o id do login ou do
 // professor, e não vai para o Sentry.
@@ -143,6 +145,9 @@ const EQUIPE_PATH_RE = /(\/configuracoes\/equipe\/)[^/?#\s"'<>]+/gi;
 // Id do comprovante do recebimento (/c/<academia>/<id>, Financeiro C, PR 2):
 // é a chave do link público, que mostra o nome do aluno e o valor pago.
 const COMPROVANTE_PATH_RE = /(\/c\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// Id do contrato para assinar (/assinar/<academia>/<id>, modelos de contrato,
+// etapa 2): é a chave do link público.
+const ASSINAR_PATH_RE = /(\/assinar\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 
 export function scrubLeadPath(text) {
   if (typeof text !== 'string' || !text) return text;
@@ -151,8 +156,10 @@ export function scrubLeadPath(text) {
     .replace(MODEL_PATH_RE, '$1:modelId')
     .replace(PROF_PATH_RE, '$1:pessoaId')
     .replace(TRILHA_PATH_RE, '$1:trilhaId')
+    .replace(MODELO_CONTRATO_PATH_RE, '$1:modeloId')
     .replace(EQUIPE_PATH_RE, '$1:pessoaId')
-    .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId');
+    .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId')
+    .replace(ASSINAR_PATH_RE, '$1:assinaturaId');
 }
 
 // Rede final: troca o id da ficha e o do modelo de rotina em qualquer texto do

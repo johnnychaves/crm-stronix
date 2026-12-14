@@ -25,6 +25,11 @@ import { AdicionalBloco } from './AdicionalBloco.jsx';
 import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
 import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
 import { PassoParcelas } from '../components/lancar/PassoParcelas.jsx';
+import { PassoAssinatura } from '../components/lancar/PassoAssinatura.jsx';
+import { chamarAssinatura, usePreviaDaAssinatura } from '../hooks/useAssinatura.js';
+import {
+  canaisPadrao, faltaDoPassoAssinatura, pedidosDoPasso, regraDeAssinatura, resumoDoPassoAssinatura, textoDoEnvio,
+} from '../lib/contratoModelos/assinatura.js';
 import { PassoResponsavel } from '../components/lancar/PassoResponsavel.jsx';
 import { PassoPlano } from '../components/lancar/PassoPlano.jsx';
 import { PassoValor } from '../components/lancar/PassoValor.jsx';
@@ -39,8 +44,8 @@ import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose`, `db`, `usersList` e `onDone({ stale })`.
 // Plano e contratos vêm de useGeneralConfig.
-const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas' };
-const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.' };
+const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas', assinatura: 'Contrato para assinar' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.', assinatura: 'O aluno recebe o link e assina pelo celular.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
 const DATAS_VAZIAS = { chave: '', datas: {} };
 
@@ -58,6 +63,8 @@ const ESTADO_INICIAL = {
   responsavelId: null, motivoTroca: '',
   adicionaisTirados: [],
   parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: DATAS_VAZIAS },
+  // O contrato para assinar: `canais` null é o padrão do cadastro (canaisPadrao).
+  assinatura: { mandar: true, canais: null, dados: {} },
 };
 
 const BTN_PRIMARIO =
@@ -91,8 +98,6 @@ function LancarContratoGaveta({
   const g = useGravarLancamento({ onDone, toast });
   const isRenewal = mode === 'renovacao';
   const gestor = can(appUser, ACTIONS.CONTRATO_RESPONSAVEL); // quem escolhe o responsável pela venda
-  const passos = passosDe({ gestor }); // o `responsavel` só existe para o gestor
-
   const [est, setEst] = useState(ESTADO_INICIAL);
   const set = (patch) => setEst((e) => ({ ...e, ...patch }));
   const [aberto, setAberto] = useState('plano');
@@ -106,6 +111,14 @@ function LancarContratoGaveta({
   );
   const top = useMemo(() => maisVendidos(planos, contratos), [planos, contratos]);
   const plano = ativos.find((p) => p.id === est.planoId) || null;
+  // O contrato para assinar: o passo existe quando o plano tem modelo.
+  const temModelo = Boolean(regraDeAssinatura(plano).modeloId);
+  const passos = passosDe({ gestor, assinatura: temModelo }); // o `responsavel` só existe para o gestor
+  const ultimoPasso = passos[passos.length - 1];
+  const previa = usePreviaDaAssinatura({ leadId: lead?.id, planoId: plano?.id, ativo: temModelo });
+  const canaisAssin = est.assinatura.canais ?? canaisPadrao(previa);
+  const mandarAssin = temModelo && est.assinatura.mandar;
+  const mudarAssinatura = (patch) => setEst((e) => ({ ...e, assinatura: { ...e.assinatura, ...patch } }));
 
   // O dinheiro: plano com desconto mais os adicionais (src/lib/lancarContrato.js).
   const valores = valoresDoLancamento({ plano, catalogo, est });
@@ -134,6 +147,7 @@ function LancarContratoGaveta({
     const novo = ativos.find((p) => p.id === planoId) || null;
     setEst((e) => limpaDatas({
       ...e, planoId, descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null,
+      assinatura: { ...e.assinatura, canais: null },
       adicionais: adicionaisAoTrocarPlano({ plano: novo, catalogo, atuais: e.adicionais, contratoAnterior: inicio.currentDoc, tirados: e.adicionaisTirados, renovacao: isRenewal }),
     }));
   };
@@ -186,7 +200,10 @@ function LancarContratoGaveta({
     descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
   };
-  const faltaDe = (passo) => faltaParaContinuar({ passo, estado: estadoFalta });
+  const hojeIso = toDateInputValue(agora);
+  const faltaDe = (passo) => (passo === 'assinatura'
+    ? faltaDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados, hoje: hojeIso })
+    : faltaParaContinuar({ passo, estado: estadoFalta }));
   const falta = aberto ? faltaDe(aberto) : null;
   // O que impede de gravar, em qualquer passo (a pessoa pode ter voltado e deixado algo errado).
   const problemaParaGravar = passos.map(faltaDe).find(Boolean) || null;
@@ -202,6 +219,7 @@ function LancarContratoGaveta({
   const resumoDe = (id) => {
     if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
     if (id === 'inicio') return fmtDate(inicio.startsAt);
+    if (id === 'assinatura') return resumoDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados });
     if (id === 'responsavel') return venda.troca ? `${venda.responsavel.name}, no lugar de ${venda.troca.deNome}` : venda.responsavel.name;
     const desconto = valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
     return valores.linhas.length ? `${desconto}, com ${valores.linhas.map((l) => l.nome).join(', ')}` : desconto;
@@ -259,6 +277,25 @@ function LancarContratoGaveta({
     if (!g.iniciar()) return;
     // Congela o que veio de fora enquanto grava.
     setSent({ lead, currentContract, renewedFromId, planos, contratos });
+    // O contrato para assinar vai depois de a venda gravar, com o id do contrato.
+    // Falha no envio não desfaz a venda: vira aviso, e a ficha manda de novo.
+    // A gaveta não espera o envio (o e-mail e o Stronizap podem levar segundos):
+    // a venda conclui na hora e o aviso do envio chega depois.
+    const assin = mandarAssin && previa?.modelo ? {
+      canais: { email: Boolean(canaisAssin.email), zap: Boolean(canaisAssin.zap) },
+      dados: Object.fromEntries(pedidosDoPasso(previa).pedidos.map((k) => [k, est.assinatura.dados[k] || ''])),
+    } : null;
+    const mandarDepois = async (gravado) => {
+      if (!assin || !gravado?.contractId) return gravado;
+      try {
+        const r = await chamarAssinatura('assinatura-enviar', { contratoId: gravado.contractId, ...assin });
+        const aviso = textoDoEnvio(r);
+        if (aviso.tom === 'ok') toast.success(aviso.texto); else toast.warning(aviso.texto);
+      } catch (e) {
+        toast.warning(`${e.message || 'Não deu para mandar o contrato para assinar.'} A venda foi gravada: mande pela opção Assinatura do contrato, na ficha.`);
+      }
+      return gravado;
+    };
     g.concluir(commitMatricula({
       db,
       lead,
@@ -282,7 +319,7 @@ function LancarContratoGaveta({
       titulos,
       responsavel: venda.responsavel,
       troca: venda.troca,
-    }), {
+    }).then((gravado) => { void mandarDepois(gravado); return gravado; }), {
       receber,
       chaveForm: formKey,
       descongelar: () => setSent(null),
@@ -300,7 +337,7 @@ function LancarContratoGaveta({
   const headerSub = isRenewal && lead?.currentContractId
     ? `Contrato atual: ${lead?.currentPlanName || 'Contrato'}${inicio.refEnd ? `, ${inicio.refDaysLeft != null && inicio.refDaysLeft < 0 ? 'venceu' : 'vence'} em ${fmtDate(inicio.refEnd)}` : ''}`
     : null;
-  const textoRodape = g.enviando ? 'Gravando…' : bloqueio || (aberto === 'parcelas' ? 'Pronto para lançar.' : 'Continue para o próximo passo.');
+  const textoRodape = g.enviando ? 'Gravando…' : bloqueio || (aberto === ultimoPasso ? 'Pronto para lançar.' : 'Continue para o próximo passo.');
   // O que o leitor de tela ouve: a faixa do Início e, se for outra frase, o rodapé. Uma região só.
   // O aviso da ordem das datas tem a região viva dele, no passo: não repete aqui.
   const ordemJaDita = aberto === 'parcelas' && parc.problema === PROBLEMA_ORDEM;
@@ -362,7 +399,7 @@ function LancarContratoGaveta({
                   titulo={TITULOS[id]}
                   dica={id === 'inicio' && inicio.endsAt ? `${DICAS.inicio} Termina em ${fmtDate(inicio.endsAt)}.` : DICAS[id]}
                   estado={estado}
-                  travado={g.enviando && id !== 'parcelas'}
+                  travado={g.enviando && id !== ultimoPasso}
                   resumo={estado === 'feito' ? resumoDe(id) : ''}
                   onEditar={() => setAberto(id)}
                   ultimo={i === passos.length - 1}
@@ -442,7 +479,20 @@ function LancarContratoGaveta({
                     />
                     </div>
                   )}
-                  {id === 'parcelas' ? saidas : continuar}
+                  {id === 'assinatura' && (
+                    <div inert={g.enviando || undefined}>
+                      <PassoAssinatura
+                        previa={previa}
+                        mandar={est.assinatura.mandar}
+                        canais={canaisAssin}
+                        dados={est.assinatura.dados}
+                        onMandar={(mandar) => mudarAssinatura({ mandar })}
+                        onCanal={(canal, v) => mudarAssinatura({ canais: { ...canaisAssin, [canal]: v } })}
+                        onDado={(k, v) => setEst((e) => ({ ...e, assinatura: { ...e.assinatura, dados: { ...e.assinatura.dados, [k]: v } } }))}
+                      />
+                    </div>
+                  )}
+                  {id === ultimoPasso ? saidas : continuar}
                 </PassoLinha>
               );
             })}

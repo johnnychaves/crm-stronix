@@ -19,6 +19,7 @@ const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios', 'loja',
   'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro', 'gradeHorarios', 'agenda', 'ocupacao',
+  'clientesBloqueados',
 ];
 
 describe('SCREENS', () => {
@@ -51,7 +52,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'agenda', 'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
+      'agenda', 'carreira', 'clientes', 'clientes-bloqueados', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
@@ -637,5 +638,19 @@ describe('Financeiro no endereço', () => {
 
   it('o título da aba é Financeiro · academia · STRONILEAD', () => {
     expect(documentTitle({ screen: 'financeiro', tenantName: 'STRONIX' })).toBe('Financeiro · STRONIX · STRONILEAD');
+  });
+});
+
+describe('Clientes bloqueados (contrato não assinado)', () => {
+  const comModulo = (extra) => ({ id: 'u1', role: 'gestor', tenantModules: ['faltosos'], ...extra });
+  it('só com o Stronix 2.0', () => {
+    expect(canAccess('clientesBloqueados', comModulo())).toBe(true);
+    expect(canAccess('clientesBloqueados', { id: 'u1', role: 'gestor', tenantModules: [] })).toBe(false);
+  });
+  it('quem só dá aula não abre (a regra não deixa o professor ler)', () => {
+    expect(canAccess('clientesBloqueados', comModulo({ role: 'professor', professorId: 'p1' }))).toBe(false);
+  });
+  it('endereço próprio', () => {
+    expect(hrefFor(T, 'clientesBloqueados')).toBe(`/${T}/clientes-bloqueados`);
   });
 });

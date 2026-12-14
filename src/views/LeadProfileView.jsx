@@ -1963,6 +1963,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             canSchedule={canCardSchedule}
             onRemarcarAula={remarcarAula}
             onAgendarAula={agendarAula}
+            db={db}
+            appUser={appUser}
           />
         </TabsContent>
 

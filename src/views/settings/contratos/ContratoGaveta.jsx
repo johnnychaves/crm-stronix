@@ -28,6 +28,10 @@ import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group
 import { Switch } from '../../../components/ui/switch.jsx';
 import { Checkbox } from '../../../components/ui/checkbox.jsx';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
+import { useModelosDeContrato } from '../../../hooks/useModelosDeContrato.js';
+import {
+  PRAZO_MAX_DIAS, assinaturaDoRascunho, modelosParaEscolher, problemaDaAssinatura, rascunhoDaAssinatura,
+} from '../../../lib/contratoModelos/assinatura.js';
 
 const FREEPASS = 'freepass';
 const ADICIONAL = 'adicional';
@@ -167,7 +171,53 @@ function LinhaAgenda({ nome, e, mudar, problema }) {
   );
 }
 
-function CamposContrato({ d, set, modalities, adicionais, problema }) {
+// O contrato para assinar (etapa 2 dos modelos de contrato): o modelo que quem
+// compra este contrato assina e a trava da catraca. Fica fora do rascunho do
+// plano (contratosRegras.js) porque o modelo mora em contratoModelos/.
+function BlocoAssinatura({ a, mudar, modelos, problema }) {
+  const lista = modelosParaEscolher(modelos, a.modeloId);
+  const carregando = modelos == null;
+  return (
+    <Bloco titulo="Contrato para assinar">
+      <Campo id="ct-modelo" rotulo="Modelo">
+        <select
+          id="ct-modelo"
+          className={FIELD_INPUT}
+          value={a.modeloId}
+          disabled={carregando}
+          onChange={(e) => mudar({ modeloId: e.target.value, ...(e.target.value ? {} : { bloquear: false }) })}
+        >
+          <option value="">{carregando ? 'Carregando os modelos…' : 'Nenhum, não manda contrato para assinar'}</option>
+          {lista.map((m) => (
+            <option key={m.id} value={m.id}>{m.nome}{m.arquivado ? ' (arquivado)' : ` · versão ${m.versao}`}</option>
+          ))}
+        </select>
+      </Campo>
+      <p className={HINT}>
+        {!carregando && lista.length === 0
+          ? 'Nenhum modelo publicado ainda. Monte e publique um em Modelos de contrato, logo abaixo de Contratos.'
+          : 'Quem comprar este contrato recebe o texto do modelo, já preenchido, para assinar pelo celular. Vários contratos podem usar o mesmo modelo.'}
+      </p>
+      {a.modeloId && (
+        <div className="mt-3 flex flex-col gap-2">
+          <Chave checked={a.bloquear} onChange={(v) => mudar({ bloquear: v })} rotulo="Bloquear a catraca até assinar" />
+          {a.bloquear && (
+            <div className={INLINE}>
+              Prazo de <Numero rotulo="Dias para assinar" value={a.prazoDias} onChange={(v) => mudar({ prazoDias: v })} min={1} max={PRAZO_MAX_DIAS} invalido={problema?.field === 'prazoDias'} /> dias depois do envio
+            </div>
+          )}
+          <p className="text-[12.5px] leading-snug text-muted-foreground">
+            {a.bloquear
+              ? 'Passou o prazo sem assinar, o aluno entra em Clientes bloqueados. Enquanto a catraca for da Next Fit, a recepção bloqueia lá; quando a Gestão comandar a catraca, o bloqueio será sozinho.'
+              : 'Desligado, o aluno recebe o contrato e treina normalmente, assinando ou não.'}
+          </p>
+        </div>
+      )}
+    </Bloco>
+  );
+}
+
+function CamposContrato({ d, set, modalities, adicionais, problema, assinatura }) {
   const errado = (campo) => problema?.field === campo || undefined;
   const valor = parseValorBRL(d.value);
   const meses = Number(d.durationMonths);
@@ -301,6 +351,7 @@ function CamposContrato({ d, set, modalities, adicionais, problema }) {
           {exemploMeta(valor, d.percentualMeta)}
         </p>
       </Bloco>
+      {assinatura && <BlocoAssinatura {...assinatura} problema={problema} />}
       <Bloco>
         <Chave checked={d.active} onChange={(v) => set('active', v)} rotulo="Disponível para venda" />
         <p className={HINT}>Desligado, sai da lista de venda e continua no histórico de quem já tem.</p>
@@ -429,10 +480,13 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
   const [contrato, setContrato] = useState(() => rascunhoDoPlano(kind === 'contrato' ? item : null));
   const [fp, setFp] = useState(() => (kind === FREEPASS && item ? { ...item } : { ...FP_VAZIO, id: novoIdFreepass() }));
   const [ad, setAd] = useState(() => (kind === ADICIONAL && item ? { ...item, valorMensal: valorToInput(item.valorMensal) } : { ...AD_VAZIO }));
+  const [assin, setAssin] = useState(() => rascunhoDaAssinatura(kind === 'contrato' ? item : null));
   const [problema, setProblema] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const ehFreepass = tipo === FREEPASS;
   const ehAdicional = tipo === ADICIONAL;
+  const { modelos } = useModelosDeContrato({ db, active: !ehFreepass && !ehAdicional });
+  const mudarAssin = (parte) => { setProblema(null); setAssin((a) => ({ ...a, ...parte })); };
   const setC = (campo, v) => { setProblema(null); setContrato((d) => ({ ...d, [campo]: v })); };
   const setF = (campo, v) => { setProblema(null); setFp((d) => ({ ...d, [campo]: v })); };
   const setA = (campo, v) => { setProblema(null); setAd((d) => ({ ...d, [campo]: v })); };
@@ -451,7 +505,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
     let p;
     if (ehFreepass) p = freepassTypeProblem(fp, tipos);
     else if (ehAdicional) p = campoDoProblemaAdicional(adicionalProblem(adLido, adicionais));
-    else p = problemaDoContrato(contrato, planos);
+    else p = problemaDoContrato(contrato, planos) || problemaDaAssinatura(assin);
     if (p) { setProblema(p); return; }
     setSalvando(true);
     try {
@@ -460,7 +514,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
       } else if (ehAdicional) {
         await gravarAdicional(db, adicionais, adLido);
       } else {
-        const { leadsMudaram } = await gravarContrato(db, { plano: item, payload: planoDoRascunho(contrato, adicionais), planos });
+        const { leadsMudaram } = await gravarContrato(db, { plano: item, payload: { ...planoDoRascunho(contrato, adicionais), assinatura: assinaturaDoRascunho(assin) }, planos });
         if (leadsMudaram) onLeadsChanged?.();
       }
       toast.success(`${nomeDoTipo[0].toUpperCase()}${nomeDoTipo.slice(1)} salvo.`);
@@ -522,7 +576,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
           </Bloco>
           {ehFreepass && <CamposFreepass d={fp} set={setF} modalities={modalities} problema={problema} />}
           {ehAdicional && <CamposAdicional d={ad} set={setA} modalities={modalities} aceitoPor={aceitoPor} problema={problema} />}
-          {!ehFreepass && !ehAdicional && <CamposContrato d={contrato} set={setC} modalities={modalities} adicionais={adicionais} problema={problema} />}
+          {!ehFreepass && !ehAdicional && <CamposContrato d={contrato} set={setC} modalities={modalities} adicionais={adicionais} problema={problema} assinatura={{ a: assin, mudar: mudarAssin, modelos }} />}
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
           <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>

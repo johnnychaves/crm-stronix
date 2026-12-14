@@ -16,8 +16,11 @@ import { DISCOUNT_MODES, computeDiscount, plansWithSales, topSellingPlans } from
 const cents = (x) => Math.round(x * 100) / 100;
 
 // A renovação difere só no passo Início (as opções), não na lista de passos.
-export function passosDe({ gestor } = {}) {
-  return gestor ? ['plano', 'inicio', 'valor', 'responsavel', 'parcelas'] : ['plano', 'inicio', 'valor', 'parcelas'];
+// O "Contrato para assinar" (modelos de contrato, etapa 2) entra no fim, só
+// quando o plano escolhido tem modelo.
+export function passosDe({ gestor, assinatura = false } = {}) {
+  const base = gestor ? ['plano', 'inicio', 'valor', 'responsavel', 'parcelas'] : ['plano', 'inicio', 'valor', 'parcelas'];
+  return assinatura ? [...base, 'assinatura'] : base;
 }
 
 // Os mesmos três do modal de hoje: só planos ativos, contados nos contratos já gravados.

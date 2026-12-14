@@ -1,6 +1,6 @@
 import {
   ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, CreditCard, DoorOpen, Dumbbell,
-  FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, KeyRound, Library, ListChecks, Megaphone,
+  FileSignature, FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, KeyRound, Library, ListChecks, Megaphone,
   PlugZap, Tag, Target, TrendingUp, Trophy, Tv, Users, Wallet, Wrench, XCircle,
 } from 'lucide-react';
 
@@ -23,6 +23,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   catalogs: Library,
   // Itens só do trilho do Stronix 2.0.
   contratos: FileText,
+  modelosContrato: FileSignature,
   modalidades: Dumbbell,
   metas: Trophy,
   comissoes: HandCoins,
