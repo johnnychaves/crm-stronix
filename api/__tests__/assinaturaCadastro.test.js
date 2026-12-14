@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../_firebaseAdmin.js', () => ({ admin: {}, adminDb: {}, adminAuth: {}, verifyRequest: async () => null }));
 vi.mock('../_sentry.js', () => ({ withSentry: (h) => h, captureError: async () => {} }));
 
-const { patchDoCadastro } = await import('../_assinatura.js');
+const { patchDoCadastro, travaDoEnvio } = await import('../_assinatura.js');
 
 describe('patchDoCadastro', () => {
   it('formata o CPF, guarda os números e a data em Brasília', () => {
@@ -18,5 +18,22 @@ describe('patchDoCadastro', () => {
   it('o CPF do responsável vai para guardianCpf; o que não veio não entra', () => {
     expect(patchDoCadastro({ 'responsavel.cpf': '11144477735' })).toEqual({ guardianCpf: '111.444.777-35' });
     expect(patchDoCadastro({})).toEqual({});
+  });
+});
+
+// Revisão de 14/12/2026: o reenvio com a versão nova para quem já assinou
+// travava a catraca e punha o aluno em Clientes bloqueados, mas a versão
+// assinada vale até ele assinar a nova.
+describe('travaDoEnvio', () => {
+  it('trava quando o plano pede e ninguém assinou', () => {
+    expect(travaDoEnvio({ bloquear: true }, {})).toBe(true);
+    expect(travaDoEnvio({ bloquear: true }, { ultimoId: 'a', ultimoStatus: 'enviado' })).toBe(true);
+  });
+  it('não trava o reenvio para quem já assinou uma versão', () => {
+    expect(travaDoEnvio({ bloquear: true }, { assinadoId: 'v2', assinadaVersao: 2 })).toBe(false);
+  });
+  it('não trava quando o plano não pede', () => {
+    expect(travaDoEnvio({ bloquear: false }, {})).toBe(false);
+    expect(travaDoEnvio(null, null)).toBe(false);
   });
 });

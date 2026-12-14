@@ -107,6 +107,12 @@ export function montarValores({ lead, contrato, plano, modalidades, tenant, perf
   return valoresDosCampos({ lead: leadNoDia(lead), contrato: contratoCampos, academia, hoje });
 }
 
+// O envio trava a catraca só quando o plano pede e o aluno ainda não assinou
+// nenhuma versão deste contrato. No reenvio para quem já assinou, a versão
+// assinada vale até ele assinar a nova (decisão do Johnny, 14/12/2026), então
+// ele não entra em Clientes bloqueados.
+export const travaDoEnvio = (regra, resumo) => Boolean(regra?.bloquear) && !resumo?.assinadoId;
+
 // Por onde dá para mandar: e-mail com o e-mail do aluno; Stronizap com o
 // WhatsApp do contato (o responsável do menor) e a integração ligada.
 export function canaisPossiveis(lead, tenant, agora = new Date()) {
@@ -297,7 +303,7 @@ async function handleEnviar(req, res) {
   const ref = col.doc(id);
   const regra = lido.regra;
   const expira = admin.firestore.Timestamp.fromMillis(agora.getTime() + LINK_DIAS * DIA_MS);
-  const bloqueia = regra.bloquear ? admin.firestore.Timestamp.fromMillis(agora.getTime() + regra.prazoDias * DIA_MS) : null;
+  const prazoDaTrava = admin.firestore.Timestamp.fromMillis(agora.getTime() + regra.prazoDias * DIA_MS);
 
   await col.firestore.runTransaction(async (tx) => {
     const atual = dadosDo(await tx.get(contratoRef));
@@ -305,6 +311,8 @@ async function handleEnviar(req, res) {
       throw Object.assign(new Error('contrato mudou'), { code: 'contrato-mudou' });
     }
     const resumo = atual.assinatura && typeof atual.assinatura === 'object' ? atual.assinatura : {};
+    const trava = travaDoEnvio(regra, resumo);
+    const bloqueia = trava ? prazoDaTrava : null;
     // O envio que ainda esperava perde o link: vale só o mais novo.
     if (resumo.ultimoId && resumo.ultimoStatus === STATUS.ENVIADO) {
       const velho = await tx.get(col.doc(resumo.ultimoId));
@@ -329,8 +337,8 @@ async function handleEnviar(req, res) {
       blocos,
       hash,
       status: STATUS.ENVIADO,
-      bloquear: regra.bloquear,
-      prazoDias: regra.bloquear ? regra.prazoDias : null,
+      bloquear: trava,
+      prazoDias: trava ? regra.prazoDias : null,
       bloqueiaEm: bloqueia,
       expiraEm: expira,
       canais: {
@@ -350,7 +358,7 @@ async function handleEnviar(req, res) {
         ultimoStatus: STATUS.ENVIADO,
         ultimaVersao: lido.modelo.versao,
         enviadoEm: admin.firestore.FieldValue.serverTimestamp(),
-        bloquear: regra.bloquear,
+        bloquear: trava,
         bloqueiaEm: bloqueia,
         assinadoId: resumo.assinadoId || null,
         assinadoEm: resumo.assinadoEm || null,

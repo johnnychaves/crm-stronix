@@ -617,7 +617,7 @@ Etapa 2 dos Modelos de contrato, só com o Stronix 2.0. Decisões do Johnny (14/
 - **Regra:** `stronix_assinaturas` lê quem é da academia com o módulo, menos o professor sem cópia; ninguém grava pelo navegador (`assinaturasRules.test.js`). Publicar antes do merge.
 - **Na venda:** passo "Contrato para assinar" depois de Parcelas no `LancarContratoGaveta`, só quando o plano tem modelo (`passosDe({ assinatura })`); o envio roda depois do `commitMatricula` e nunca desfaz a venda.
 - **Na ficha:** selo "Assinado em dd/mm" ou "Não assinado" ao lado do #id e a janela Assinatura nas opções do contrato (`AssinaturaDialog`): registro, "Ver o contrato", PDF pela impressão, envios, Copiar o link, Reenviar e "Reenviar com a versão N" (`versaoParaReenviar`).
-- **Clientes bloqueados** (`/<academia>/clientes-bloqueados`, `ClientesBloqueadosView`): os envios com trava que passaram do prazo e os que passam em 3 dias (`listaDeBloqueados`), sem o contrato cancelado ou vencido. Enquanto a catraca passa pela Next Fit, a recepção bloqueia lá; quem assina sai da lista sozinho.
+- **Clientes bloqueados** (`/<academia>/clientes-bloqueados`, `ClientesBloqueadosView`): os envios com trava que passaram do prazo e os que passam em 3 dias (`listaDeBloqueados`), sem o contrato cancelado ou vencido. O reenvio para quem já assinou uma versão não trava (`travaDoEnvio`): a assinada vale até ele assinar a nova. Enquanto a catraca passa pela Next Fit, a recepção bloqueia lá; quem assina sai da lista sozinho.
 - Testes: `contratoModeloAssinatura`, `assinaturasRules`, `assinarRoute`, `api/__tests__/assinaturaPublica` e `assinaturaCadastro`.
 
 ## Comissões

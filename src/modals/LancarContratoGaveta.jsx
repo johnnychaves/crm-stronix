@@ -279,6 +279,8 @@ function LancarContratoGaveta({
     setSent({ lead, currentContract, renewedFromId, planos, contratos });
     // O contrato para assinar vai depois de a venda gravar, com o id do contrato.
     // Falha no envio não desfaz a venda: vira aviso, e a ficha manda de novo.
+    // A gaveta não espera o envio (o e-mail e o Stronizap podem levar segundos):
+    // a venda conclui na hora e o aviso do envio chega depois.
     const assin = mandarAssin && previa?.modelo ? {
       canais: { email: Boolean(canaisAssin.email), zap: Boolean(canaisAssin.zap) },
       dados: Object.fromEntries(pedidosDoPasso(previa).pedidos.map((k) => [k, est.assinatura.dados[k] || ''])),
@@ -317,7 +319,7 @@ function LancarContratoGaveta({
       titulos,
       responsavel: venda.responsavel,
       troca: venda.troca,
-    }).then(mandarDepois), {
+    }).then((gravado) => { void mandarDepois(gravado); return gravado; }), {
       receber,
       chaveForm: formKey,
       descongelar: () => setSent(null),

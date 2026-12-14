@@ -153,6 +153,9 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
   const [verAberto, setVerAberto] = useState(false);
   const [imprimindo, setImprimindo] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  // Dois cliques antes de a tela redesenhar mandariam dois links, e o
+  // primeiro morreria na hora: a trava é uma ref, que muda no mesmo clique.
+  const enviandoRef = useRef(false);
   const [falha, setFalha] = useState('');
   const [manual, setManual] = useState(null);
   const linhas = docs ? linhasDosEnvios(docs, Date.now()) : null;
@@ -169,8 +172,9 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
   const link = (l) => linkDaAssinatura(origemDosLinks(appUser?.tenantModules, window.location.origin), enderecoDaAcademia(appId), l.id);
 
   const mandar = async () => {
-    if (enviando) return;
+    if (enviandoRef.current) return;
     if (!canaisAgora.email && !canaisAgora.zap) { setFalha('Escolha por onde mandar.'); return; }
+    enviandoRef.current = true;
     setEnviando(true);
     setFalha('');
     setManual(null);
@@ -182,6 +186,7 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
     } catch (e) {
       setFalha(e.code === 'faltam_dados' ? `${e.message} Complete na aba Cadastro e mande de novo.` : e.message);
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   };
