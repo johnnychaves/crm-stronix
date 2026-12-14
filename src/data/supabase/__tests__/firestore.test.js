@@ -6,7 +6,7 @@ import {
   getAggregateFromServer, getCountFromServer, getDoc, getDocs, getDocsFromCache, increment, limit, onSnapshot,
   orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, sum, Timestamp, updateDoc, where, writeBatch,
 } from '../firestore.js';
-import { doBanco, paraOBanco, timestampDoTexto } from '../valores.js';
+import { doBanco, erroDoBanco, paraOBanco, timestampDoTexto } from '../valores.js';
 import { tabelaDaColecao } from '../caminhos.js';
 import { bancoFalso } from './bancoFalso.js';
 
@@ -19,6 +19,9 @@ const montar = () => {
 afterEach(() => vi.useRealTimers());
 
 describe('valores', () => {
+  it('a academia só para olhar (antes da virada) recusa como permission-denied', () => {
+    expect(erroDoBanco(new Error('so-leitura'))).toMatchObject({ code: 'permission-denied' });
+  });
   it('Timestamp vai como ISO de 9 casas e volta Timestamp', () => {
     const t = new Timestamp(1765627200, 123456000);
     expect(paraOBanco({ a: t })).toEqual({ a: '2025-12-13T12:00:00.123456000Z' });

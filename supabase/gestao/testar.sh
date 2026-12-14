@@ -30,4 +30,5 @@ run -o /dev/null -f gestao/teste_login.sql
 run -o /dev/null -f gestao/teste_lote.sql
 run -o /dev/null -f gestao/teste_leitura.sql
 run -o /dev/null -f gestao/teste_ensaio.sql
-echo "Tabelas, regras de leitura e de gravação, gravação em lote, leitura, tabelas do servidor, login e academias de ensaio da Gestão: migrations e testes passaram."
+run -o /dev/null -f gestao/teste_so_leitura.sql
+echo "Tabelas, regras de leitura e de gravação, gravação em lote, leitura, tabelas do servidor, login, academias de ensaio e trava de leitura até a virada da Gestão: migrations e testes passaram."

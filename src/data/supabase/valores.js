@@ -122,6 +122,8 @@ const CODIGOS = {
   'caminho-desconhecido': ['invalid-argument', 'Coleção que não existe no banco da Gestão.'],
   'consulta-invalida': ['invalid-argument', 'Consulta que o banco não entende.'],
   'outra-academia': ['permission-denied', 'Missing or insufficient permissions.'],
+  // Até a virada, a academia que o espelho copia do Firestore só se lê aqui.
+  'so-leitura': ['permission-denied', 'Esta academia ainda grava no Firebase. No banco novo ela é só para olhar.'],
 };
 export function erroDoBanco(e) {
   if (e instanceof ErroDoBanco) return e;

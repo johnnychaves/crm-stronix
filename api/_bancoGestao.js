@@ -22,6 +22,7 @@ export const CODIGO = Object.freeze({
 const POR_ERRO = {
   'sem-permissao': CODIGO.PERMISSION_DENIED,
   'outra-academia': CODIGO.PERMISSION_DENIED,
+  'so-leitura': CODIGO.PERMISSION_DENIED,
   'nao-existe': CODIGO.NOT_FOUND,
   'ja-existe': CODIGO.ALREADY_EXISTS,
   mudou: CODIGO.FAILED_PRECONDITION,

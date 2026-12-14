@@ -44,6 +44,12 @@ describe('banco da Gestão com a cara do Admin SDK', () => {
     expect((await leads(db).where('n', '>=', 1).count().get()).data().count).toBe(2);
   });
 
+  it('academia só para olhar (antes da virada) recusa a gravação com PERMISSION_DENIED', async () => {
+    const falso = bancoFalso();
+    const db = bancoDaGestao({ ...falso, rpc: async () => { throw new Error('so-leitura'); } });
+    await expect(leads(db).doc('L1').set({ a: 1 })).rejects.toMatchObject({ code: CODIGO.PERMISSION_DENIED });
+  });
+
   it('create recusa documento que existe com ALREADY_EXISTS', async () => {
     const { db } = montar();
     await leads(db).doc('L1').create({ a: 1 });
