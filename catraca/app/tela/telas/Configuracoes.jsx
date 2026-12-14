@@ -234,8 +234,8 @@ export function Configuracoes({ inicio, retrato, acoes, recarregar }) {
       <Dialogo aberto={desligar} onFechar={() => setDesligar(false)} titulo="Desligar este computador?" largura={480}
         rodape={<><span /><div className="flex gap-2"><Botao onClick={() => setDesligar(false)}>Cancelar</Botao><Botao tipo="perigo" icone={Power} onClick={confirmarDesligar}>Desligar</Botao></div></>}>
         <p className="text-[13.5px]">O programa para de mandar passagens e de imprimir treinos. Para ligar de novo, o gestor entra com o login dele.</p>
-        {retrato && (retrato.pendentes.passagens + retrato.pendentes.liberacoes) > 0 && (
-          <Aviso tom="ambar">Ainda há {retrato.pendentes.passagens + retrato.pendentes.liberacoes} registros que não subiram ao Gestão. Espere a internet voltar antes de desligar.</Aviso>
+        {retrato && (retrato.pendentes.passagens + retrato.pendentes.liberacoes + (retrato.pendentes.impressoes ?? 0)) > 0 && (
+          <Aviso tom="ambar">Ainda há {retrato.pendentes.passagens + retrato.pendentes.liberacoes + (retrato.pendentes.impressoes ?? 0)} registros que não subiram ao Gestão. Espere a internet voltar antes de desligar.</Aviso>
         )}
       </Dialogo>
     </>

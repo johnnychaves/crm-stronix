@@ -10,7 +10,9 @@
 //   der. Cada uma tem id próprio, então reenviar nunca grava duas vezes.
 // - Só impressão: pergunta ao Gestão quem chegou hoje (catraca-chegadas).
 // - Ficha de treino: pede ao Gestão (catraca-ficha, que busca no Coach) e guarda;
-//   sem internet, imprime a guardada.
+//   sem internet, imprime a guardada. Cada treino impresso fica guardado e sobe ao
+//   Gestão (catraca-treinos-impressos), que o marca como feito no Coach. Também
+//   com id próprio: reenviar não conta duas vezes.
 // Nunca grava CPF; os nomes ficam só na pasta de dados do programa.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -26,6 +28,9 @@ export const CHEGADAS_MS = 20_000;
 export const LIBERACOES_MS = 30_000;
 export const LOTE_LIBERACOES = 100;
 export const DIAS_DE_HISTORICO = 3;
+export const LOTE_IMPRESSOES = 100;
+// O Coach recusa impressão de mais de 60 dias; a que não subiu até lá sai da fila.
+export const DIAS_DAS_IMPRESSOES = 59;
 const MAX_ACONTECIMENTOS = 80;
 
 const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -36,6 +41,7 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
   const caminhos = {
     alunos: join(pasta, 'alunos.json'),
     liberacoes: join(pasta, 'liberacoes.json'),
+    impressoes: join(pasta, 'impressoes.json'),
     estadoAgente: join(pasta, 'agente', 'estado.json'),
     filaAgente: join(pasta, 'agente', 'fila.jsonl'),
     ficha: (leadId) => join(pasta, 'fichas', `${leadId.replace(/[^A-Za-z0-9_-]/g, '')}.json`),
@@ -47,6 +53,7 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
   const catraca = { leitura: null, erro: null };
   const acontecimentos = [];
   let enviandoLiberacoes = false;
+  let enviandoImpressoes = false;
 
   function contar(texto) {
     acontecimentos.unshift({ em: agora().toISOString(), texto });
@@ -201,6 +208,69 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
     }
   }
 
+  // ---- treinos impressos ----
+  function lerImpressoesGuardadas() {
+    const lista = lerJson(caminhos.impressoes, []);
+    return Array.isArray(lista) ? lista : [];
+  }
+  function gravarImpressoes(lista) {
+    const hoje = hojeEmBrasilia(agora());
+    const corteEnviadas = somarDias(hoje, -DIAS_DE_HISTORICO);
+    const cortePendentes = somarDias(hoje, -DIAS_DAS_IMPRESSOES);
+    gravarJson(caminhos.impressoes, lista.filter((i) => (i.enviada ? i.data >= corteEnviadas : i.data >= cortePendentes)));
+  }
+
+  // Guarda o treino impresso (o que o treinoQueConta da ficha devolveu) e tenta subir.
+  function registrarImpressao({ leadId, nome, programaId, semana, dia }) {
+    const em = agora();
+    gravarImpressoes([...lerImpressoesGuardadas(), {
+      id: randomUUID(), leadId, nome: String(nome ?? '').slice(0, 100), programaId, semana, dia,
+      em: em.toISOString(), data: hojeEmBrasilia(em), enviada: false,
+    }]);
+    aoMudar();
+    enviarImpressoes().catch(() => {});
+  }
+
+  const MARCADO = { gravado: true, ja_existia: true };
+
+  async function enviarImpressoes() {
+    if (enviandoImpressoes) return;
+    enviandoImpressoes = true;
+    try {
+      for (;;) {
+        const pendentes = lerImpressoesGuardadas().filter((i) => !i.enviada).slice(0, LOTE_IMPRESSOES);
+        if (!pendentes.length) return;
+        const r = await api('catraca-treinos-impressos', {
+          itens: pendentes.map(({ id, leadId, programaId, semana, dia, em }) => ({ id, leadId, programaId, semana, dia, em })),
+        });
+        if (!r.ok) {
+          if (r.tipo === 'pedido') {
+            const ids = new Set(pendentes.map((i) => i.id));
+            gravarImpressoes(lerImpressoesGuardadas().map((i) => (ids.has(i.id) ? { ...i, enviada: true, resultado: 'recusada' } : i)));
+            log(`treinos impressos recusados pelo servidor (${r.campo || r.erro})`);
+            continue;
+          }
+          // O Coach fora do ar não é falta de internet: só espera a próxima volta.
+          if (r.erro !== 'coach_fora') falhou(r);
+          return;
+        }
+        deuCerto();
+        const resultados = new Map((Array.isArray(r.corpo.resultados) ? r.corpo.resultados : []).map((x) => [x?.id, x?.resultado]));
+        const porId = new Map(pendentes.map((i) => [i.id, i]));
+        for (const [id, resultado] of resultados) {
+          if (resultado === 'gravado' && porId.has(id)) contar(`Treino de ${porId.get(id).nome || 'aluno'} marcado como feito no STRONIX Coach.`);
+        }
+        // O item que o Coach não respondeu (id fora do formato) também sai, para não travar a fila.
+        gravarImpressoes(lerImpressoesGuardadas().map((i) => (porId.has(i.id)
+          ? { ...i, enviada: true, resultado: resultados.get(i.id) ?? 'sem_resposta', contou: Boolean(MARCADO[resultados.get(i.id)]) }
+          : i)));
+        aoMudar();
+      }
+    } finally {
+      enviandoImpressoes = false;
+    }
+  }
+
   // ---- chegadas (só impressão) ----
   async function buscarChegadas() {
     const r = await api('catraca-chegadas', {});
@@ -285,10 +355,10 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
         aMao: passagens.filter((p) => p.meio === 'mao').length,
         semCadastro: passagens.filter((p) => p.semCadastro).length,
       },
-      pendentes: { passagens: filaPendente, liberacoes: liberacoesPendentes },
+      pendentes: { passagens: filaPendente, liberacoes: liberacoesPendentes, impressoes: lerImpressoesGuardadas().filter((i) => !i.enviada).length },
       acontecimentos: acontecimentos.slice(0, 40),
     };
   }
 
-  return { sincronizarAlunos, buscarAlunos, aluno, cicloDaCatraca, liberar, enviarLiberacoes, buscarChegadas, buscarFicha, retrato, contar };
+  return { sincronizarAlunos, buscarAlunos, aluno, cicloDaCatraca, liberar, enviarLiberacoes, registrarImpressao, enviarImpressoes, buscarChegadas, buscarFicha, retrato, contar };
 }

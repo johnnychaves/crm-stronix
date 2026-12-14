@@ -25,6 +25,12 @@ contextBridge.exposeInMainWorld('catraca', {
   removerOperador: pedir('remover-operador'),
   testarLeitor: pedir('testar-leitor'),
   desligarComputador: pedir('desligar-computador'),
+  atualizarAgora: pedir('atualizar-agora'),
+  aoAtualizar: (fn) => {
+    const ouvir = (_e, estado) => fn(estado);
+    ipcRenderer.on('atualizacao', ouvir);
+    return () => ipcRenderer.removeListener('atualizacao', ouvir);
+  },
   aoMudar: (fn) => {
     const ouvir = (_e, retrato) => fn(retrato);
     ipcRenderer.on('mudou', ouvir);

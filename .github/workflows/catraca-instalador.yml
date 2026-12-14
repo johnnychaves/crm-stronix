@@ -3,8 +3,21 @@ name: Instalador do STRONIX Catraca
 # Monta o instalador para Windows (STRONIX-Catraca-<versão>.exe) e guarda como
 # artefato do run por 30 dias. Ainda sem assinatura de código: o Windows avisa
 # "editor desconhecido" até o certificado chegar.
+#
+# No PR só monta. Na main (merge) a versão ganha o número do run (1.0.<run>) e
+# vai para os releases do repositório público johnnychaves/stronix-catraca-versoes,
+# de onde os programas instalados se atualizam sozinhos (Johnny, 14/12/2026).
+# Precisa do segredo CATRACA_VERSOES_TOKEN (token com Contents de leitura e
+# escrita só nesse repositório); sem ele, monta e avisa que não publicou.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'catraca/**'
+      - 'src/lib/catracaLiberacao.js'
+      - 'src/index.css'
+      - '.github/workflows/catraca-instalador.yml'
   pull_request:
     paths:
       - 'catraca/**'
@@ -14,6 +27,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: catraca-instalador-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   instalador:
@@ -41,9 +58,32 @@ jobs:
       - name: Testes do programa
         run: npx vitest run catraca/app/test
 
+      - name: Número da versão
+        if: github.event_name != 'pull_request'
+        working-directory: catraca/app
+        shell: bash
+        run: |
+          base=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")
+          npm version --no-git-tag-version --allow-same-version "$base.${{ github.run_number }}"
+
       - name: Montar o instalador
+        if: github.event_name == 'pull_request'
         working-directory: catraca/app
         run: npm run instalador
+
+      - name: Montar e publicar a versão
+        if: github.event_name != 'pull_request'
+        working-directory: catraca/app
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CATRACA_VERSOES_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            npm run publicar
+          else
+            echo "::warning::Sem o segredo CATRACA_VERSOES_TOKEN: o instalador foi montado, mas a versão não foi publicada para a atualização sozinha."
+            npm run instalador
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

@@ -79,22 +79,22 @@ const retrato = () => ({
 
 const FICHA = lerFicha({
   aluno: 'Marina Duarte', professor: 'Rafael Lima', programa: 'Hipertrofia, fase 2', objetivo: 'Ganho de massa',
-  inicio: '2026-11-17', atualizadoEm: '2026-12-10T14:00:00.000Z', obs: 'Aquecer 10 min na esteira antes.', proximo: 'B',
+  inicio: '2026-11-17', atualizadoEm: '2026-12-10T14:00:00.000Z', obs: 'Aquecer 10 min na esteira antes.', proximo: 't2', semana: 3, programaId: '3f2c8d4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
   treinos: [
-    { id: 'A', nome: 'A · Peito e tríceps', exercicios: [
+    { id: 't1', nome: 'Treino 1', exercicios: [
       { nome: 'Supino reto com barra', series: '4', reps: '8-10', carga: '40 kg', descanso: '90 s' },
       { nome: 'Supino inclinado com halteres', series: '3', reps: '10-12', carga: '14 kg', descanso: '75 s' },
       { nome: 'Crucifixo na máquina', series: '3', reps: '12', carga: '35 kg', descanso: '60 s' },
       { nome: 'Tríceps na polia', series: '4', reps: '12', carga: '25 kg', descanso: '60 s' },
     ] },
-    { id: 'B', nome: 'B · Costas e bíceps', exercicios: [
+    { id: 't2', nome: 'Treino 2', exercicios: [
       { nome: 'Puxada frontal', series: '4', reps: '10', carga: '45 kg', descanso: '90 s' },
       { nome: 'Remada baixa', series: '4', reps: '10', carga: '40 kg', descanso: '75 s' },
       { nome: 'Remada unilateral com halter', series: '3', reps: '12', carga: '16 kg', descanso: '60 s' },
       { nome: 'Rosca direta', series: '3', reps: '12', carga: '20 kg', descanso: '60 s', obs: 'Sem balanço' },
       { nome: 'Rosca martelo', series: '3', reps: '12', carga: '10 kg', descanso: '60 s' },
     ] },
-    { id: 'C', nome: 'C · Pernas', exercicios: [
+    { id: 't3', nome: 'Treino 3', exercicios: [
       { nome: 'Agachamento livre', series: '4', reps: '8', carga: '50 kg', descanso: '120 s' },
       { nome: 'Leg press', series: '4', reps: '12', carga: '140 kg', descanso: '90 s' },
       { nome: 'Cadeira extensora', series: '3', reps: '15', carga: '40 kg', descanso: '60 s' },
@@ -108,7 +108,7 @@ const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 
 window.catraca = {
   inicio: async () => ({
-    ligado: config.ligado, versao: '1.0.0', modos: ['recepcao', 'impressao'], formatos: ['cupom', 'a4'], oQue: ['proximo', 'tudo'],
+    ligado: config.ligado, versao: '1.0.0', atualizacao: q.get('versao') ? { estado: 'pronta', versao: q.get('versao'), pct: 100 } : null, modos: ['recepcao', 'impressao'], formatos: ['cupom', 'a4'], tudo: 'tudo',
     motivos: MOTIVOS_DE_LIBERACAO, motivoQuePedeObs: MOTIVO_QUE_PEDE_OBS, config, configAberta,
   }),
   ligar: async () => { await espera(400); config.ligado = true; configAberta = true; return { ok: true }; },
@@ -121,8 +121,8 @@ window.catraca = {
   operadores: async () => operadores,
   liberar: async ({ pin }) => { await espera(300); return pin === '0000' ? { erro: 'PIN errado.' } : { ok: true, abriu: true }; },
   ficha: async ({ leadId }) => { await espera(200); return { ficha: { ...FICHA, aluno: porLead.get(leadId)?.nome ?? FICHA.aluno }, guardadaEm: iso(9, 2), daInternet: !offline }; },
-  previa: async ({ ficha, formato, oQue }) => ({ html: montarFichaHtml({ ficha, academia: config.academia, formato, oQue }) }),
-  imprimir: async () => { await espera(400); return { ok: true }; },
+  previa: async ({ ficha, formato, treino }) => ({ html: montarFichaHtml({ ficha, academia: config.academia, formato, treino }) }),
+  imprimir: async ({ treino }) => { await espera(400); return { ok: true, contou: treino !== 'tudo' }; },
   impressoras: async () => [{ nome: 'EPSON TM-T20X', rotulo: 'EPSON TM-T20X', padrao: true }, { nome: 'HP LaserJet', rotulo: 'HP LaserJet (escritório)', padrao: false }],
   sincronizar: async () => { await espera(500); return retrato(); },
   abrirNoGestao: async () => ({ ok: true }),
@@ -133,6 +133,8 @@ window.catraca = {
   removerOperador: async ({ id }) => { const i = operadores.findIndex((o) => o.id === id); if (i >= 0) operadores.splice(i, 1); return { ok: true }; },
   testarLeitor: async ({ abrir }) => { await espera(300); return { ok: true, modelo: 'SS 3530 MF FACE', abriu: Boolean(abrir) }; },
   desligarComputador: async () => ({ ok: true }),
+  atualizarAgora: async () => ({ ok: true }),
+  aoAtualizar: () => () => {},
   aoMudar: () => () => {},
   aoAtalho: () => () => {},
 };
