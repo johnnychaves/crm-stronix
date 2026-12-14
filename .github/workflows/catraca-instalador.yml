@@ -79,6 +79,15 @@ jobs:
           GH_TOKEN: ${{ secrets.CATRACA_VERSOES_TOKEN }}
         run: |
           if [ -n "$GH_TOKEN" ]; then
+            # O GitHub recusa publicar uma versão com etiqueta (tag) que ainda não existe
+            # ("Published releases must have a valid tag"), e o electron-builder não cria a
+            # etiqueta. Então ela nasce antes, no último commit do repositório das versões.
+            repo=johnnychaves/stronix-catraca-versoes
+            versao=$(node -p "require('./package.json').version")
+            if ! gh api "repos/$repo/git/ref/tags/v$versao" > /dev/null 2>&1; then
+              commit=$(gh api "repos/$repo/commits/HEAD" --jq .sha)
+              gh api "repos/$repo/git/refs" -f ref="refs/tags/v$versao" -f sha="$commit" > /dev/null
+            fi
             npm run publicar
           else
             echo "::warning::Sem o segredo CATRACA_VERSOES_TOKEN: o instalador foi montado, mas a versão não foi publicada para a atualização sozinha."
