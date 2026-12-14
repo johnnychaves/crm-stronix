@@ -88,7 +88,21 @@ jobs:
               commit=$(gh api "repos/$repo/commits/HEAD" --jq .sha)
               gh api "repos/$repo/git/refs" -f ref="refs/tags/v$versao" -f sha="$commit" > /dev/null
             fi
+            # A versão (release) também nasce antes. Sem ela, o electron-builder cria a mesma
+            # versão duas vezes ao mesmo tempo e sai sem mandar o instalador e o latest.yml
+            # (aconteceu na 1.0.6). Com ela já criada, ele só envia os arquivos.
+            if ! gh api "repos/$repo/releases/tags/v$versao" > /dev/null 2>&1; then
+              gh api "repos/$repo/releases" -f tag_name="v$versao" -f name="$versao" > /dev/null
+            fi
             npm run publicar
+            # Confere que o programa nos computadores vai achar a versão: sem o latest.yml
+            # e o instalador na versão publicada, a atualização sozinha não acontece.
+            for arquivo in latest.yml "STRONIX-Catraca-$versao.exe" "STRONIX-Catraca-$versao.exe.blockmap"; do
+              if ! curl -sfIL -o /dev/null "https://github.com/$repo/releases/download/v$versao/$arquivo"; then
+                echo "::error::A versão $versao foi publicada sem o arquivo $arquivo."
+                exit 1
+              fi
+            done
           else
             echo "::warning::Sem o segredo CATRACA_VERSOES_TOKEN: o instalador foi montado, mas a versão não foi publicada para a atualização sozinha."
             npm run instalador
