@@ -1,0 +1,49 @@
+{
+  "name": "stronix-catraca",
+  "productName": "STRONIX Catraca",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Programa da recepção: catraca, liberação à mão e ficha de treino, ligado ao STRONIX Gestão.",
+  "author": "STRONIX",
+  "main": "dist-main/index.cjs",
+  "scripts": {
+    "tela": "vite --config vite.config.js",
+    "montar": "vite build --config vite.config.js && node scripts/montar-main.mjs",
+    "dev": "node scripts/montar-main.mjs && electron .",
+    "instalador": "npm run montar && electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@tailwindcss/vite": "^4.2.2",
+    "@vitejs/plugin-react": "^6.0.1",
+    "clsx": "^2.1.1",
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.7.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4.2.2",
+    "vite": "^8.0.1"
+  },
+  "build": {
+    "appId": "br.com.stronix.catraca",
+    "productName": "STRONIX Catraca",
+    "directories": { "output": "dist-instalador", "buildResources": "build" },
+    "files": ["dist-main/**", "dist-tela/**", "package.json"],
+    "asar": true,
+    "win": { "target": ["nsis"], "icon": "build/icone.png", "artifactName": "STRONIX-Catraca-${version}.${ext}" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "STRONIX Catraca",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

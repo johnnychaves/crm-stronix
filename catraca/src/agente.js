@@ -41,7 +41,7 @@ export const limparNome = (nome) => String(nome ?? '')
 const marcaDaChave = (chave) => createHash('sha256').update(chave).digest('hex').slice(0, 16);
 
 export function criarAgente({
-  config, pasta, api, lerClientes, lerFotos = null, agora = () => new Date(), log = () => {},
+  config, pasta, api, lerClientes, lerFotos = null, agora = () => new Date(), log = () => {}, versao = VERSAO,
 }) {
   const caminhos = { estado: join(pasta, 'estado.json'), fila: join(pasta, 'fila.jsonl') };
   const espera = { ate: 0, tentativas: 0 };
@@ -248,7 +248,7 @@ export function criarAgente({
     if (agoraMs - statusEm < STATUS_MS) return estado;
     statusEm = agoraMs;
     const r = await api('catraca-status', {
-      versao: VERSAO, ultimaPassagem: estado.ultimaPassagem, naoEntendidas: estado.naoEntendidas.n, formatoMudou: estado.formatoMudou,
+      versao, ultimaPassagem: estado.ultimaPassagem, naoEntendidas: estado.naoEntendidas.n, formatoMudou: estado.formatoMudou,
     });
     if (!r.ok) {
       log(`sinal de vida recusado (${r.tipo}, ${r.status})`);

@@ -1,5 +1,7 @@
 # Programa da catraca: instalação
 
+> O STRONIX Catraca (`catraca/app`, com instalador e tela) faz tudo o que este programa faz e mais. Veja `catraca/app/LEIAME.md`. Quem instalar o novo desativa a tarefa "Stronilead Catraca" deste.
+
 O programa lê o log do Controle de acesso da Next Fit e o `banco.db3`, só para leitura, e manda as passagens ao Stronilead. Ele não muda nada na Next Fit.
 
 Todos os comandos abaixo rodam no PowerShell. O PowerShell não executa um programa da pasta atual sem o `.\` na frente, então use `.\stronilead-catraca.exe` de dentro da pasta ou o caminho completo. Caminho com espaço vai entre aspas.

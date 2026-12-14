@@ -1,0 +1,294 @@
+// O STRONIX Catraca por dentro, sem Electron (o index.js liga isto às janelas).
+//
+// - Recepção: o mesmo agente do programa antigo lê o log do Controle de acesso
+//   da Next Fit e manda as passagens (agora a cada 10 s). A tela mostra quem
+//   passou hoje direto do que o agente leu, mesmo sem internet.
+// - A lista de alunos (catraca-alunos) vem do Gestão a cada 10 minutos e fica
+//   guardada, com a situação e os avisos de cada um. Sem internet, vale a última.
+// - A liberação à mão: confere o PIN de quem libera, tenta abrir pelo leitor
+//   facial, guarda no computador e sobe ao Gestão (catraca-liberacoes) quando
+//   der. Cada uma tem id próprio, então reenviar nunca grava duas vezes.
+// - Só impressão: pergunta ao Gestão quem chegou hoje (catraca-chegadas).
+// - Ficha de treino: pede ao Gestão (catraca-ficha, que busca no Coach) e guarda;
+//   sem internet, imprime a guardada.
+// Nunca grava CPF; os nomes ficam só na pasta de dados do programa.
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { gravarJson, lerJson, carregarEstado } from '../../src/estado.js';
+import { lerFila } from '../../src/fila.js';
+import { diaEHora, hojeEmBrasilia, somarDias } from '../../src/brasilia.js';
+import { problemaDaLiberacao } from '../../../src/lib/catracaLiberacao.js';
+import { lerFicha } from './ficha.js';
+
+export const ALUNOS_MS = 10 * 60_000;
+export const CHEGADAS_MS = 20_000;
+export const LIBERACOES_MS = 30_000;
+export const LOTE_LIBERACOES = 100;
+export const DIAS_DE_HISTORICO = 3;
+const MAX_ACONTECIMENTOS = 80;
+
+const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const horaDe = (data) => diaEHora(Math.floor(data.getTime() / 1000)).hora;
+
+export function criarNucleo({ pasta, config, api, agente = null, operadores, leitor = null, agora = () => new Date(), log = () => {}, aoMudar = () => {} }) {
+  mkdirSync(join(pasta, 'fichas'), { recursive: true });
+  const caminhos = {
+    alunos: join(pasta, 'alunos.json'),
+    liberacoes: join(pasta, 'liberacoes.json'),
+    estadoAgente: join(pasta, 'agente', 'estado.json'),
+    filaAgente: join(pasta, 'agente', 'fila.jsonl'),
+    ficha: (leadId) => join(pasta, 'fichas', `${leadId.replace(/[^A-Za-z0-9_-]/g, '')}.json`),
+  };
+  let alunos = lerJson(caminhos.alunos, null);
+  let indice = indexar(alunos);
+  let chegadas = { dia: null, lista: [] };
+  const conexao = { online: null, ultimaSinc: null, falhaDesde: null, motivo: null };
+  const catraca = { leitura: null, erro: null };
+  const acontecimentos = [];
+  let enviandoLiberacoes = false;
+
+  function contar(texto) {
+    acontecimentos.unshift({ em: agora().toISOString(), texto });
+    acontecimentos.length = Math.min(acontecimentos.length, MAX_ACONTECIMENTOS);
+  }
+
+  function indexar(a) {
+    const porLead = new Map();
+    const porCliente = new Map();
+    for (const al of a?.alunos || []) {
+      porLead.set(al.leadId, al);
+      for (const id of al.idsCliente || []) porCliente.set(id, al);
+    }
+    return { porLead, porCliente };
+  }
+
+  function deuCerto() {
+    if (conexao.online === false) contar('A internet voltou.');
+    conexao.online = true;
+    conexao.ultimaSinc = agora().toISOString();
+    conexao.falhaDesde = null;
+    conexao.motivo = null;
+  }
+  function falhou(r) {
+    if (r.tipo === 'rede' || r.tipo === 'servidor') {
+      if (conexao.online !== false) contar('Sem internet. A catraca segue pela Next Fit, e o que acontecer aqui fica guardado.');
+      conexao.online = false;
+      conexao.falhaDesde ??= agora().toISOString();
+      conexao.motivo = 'rede';
+    } else if (r.tipo === 'acesso') {
+      conexao.online = false;
+      conexao.falhaDesde ??= agora().toISOString();
+      conexao.motivo = r.erro === 'so_impressao' ? 'so_impressao' : 'acesso';
+    }
+  }
+
+  // ---- alunos ----
+  async function sincronizarAlunos() {
+    const r = await api('catraca-alunos', {});
+    if (!r.ok) {
+      falhou(r);
+      log(`lista de alunos recusada (${r.tipo}, ${r.status})`);
+      return false;
+    }
+    deuCerto();
+    const novo = { geradoEm: r.corpo.geradoEm, hoje: r.corpo.hoje, avisos: r.corpo.avisos, alunos: Array.isArray(r.corpo.alunos) ? r.corpo.alunos : [] };
+    const antes = alunos?.alunos?.length ?? null;
+    alunos = novo;
+    indice = indexar(alunos);
+    gravarJson(caminhos.alunos, alunos);
+    if (antes === null) contar(`Lista de alunos recebida: ${novo.alunos.length} alunos.`);
+    aoMudar();
+    return true;
+  }
+
+  function buscarAlunos(texto, limite = 20) {
+    const q = normalizar(texto);
+    const lista = alunos?.alunos || [];
+    if (!q) return [];
+    const palavras = q.split(' ');
+    return lista.filter((a) => {
+      const n = normalizar(a.nome);
+      return palavras.every((p) => n.includes(p));
+    }).slice(0, limite);
+  }
+
+  const aluno = (leadId) => indice.porLead.get(leadId) ?? null;
+
+  // ---- catraca (recepção) ----
+  async function cicloDaCatraca() {
+    if (!agente) return;
+    try {
+      const resumo = await agente.ciclo();
+      catraca.leitura = agora().toISOString();
+      catraca.erro = resumo && resumo.arquivos === 0 ? 'sem_logs' : null;
+    } catch (e) {
+      catraca.erro = 'falhou';
+      log(`ciclo da catraca falhou: ${e.code || e.message}`);
+    }
+    aoMudar();
+  }
+
+  // ---- liberações ----
+  function lerLiberacoesGuardadas() {
+    const lista = lerJson(caminhos.liberacoes, []);
+    return Array.isArray(lista) ? lista : [];
+  }
+  function gravarLiberacoes(lista) {
+    const corte = somarDias(hojeEmBrasilia(agora()), -DIAS_DE_HISTORICO);
+    gravarJson(caminhos.liberacoes, lista.filter((l) => !l.enviada || l.dia >= corte));
+  }
+
+  // { ok, abriu, avisoDoLeitor } ou { erro }.
+  async function liberar({ leadId = null, nome = '', motivo, obs = '', operadorId, pin }) {
+    const al = leadId ? aluno(leadId) : null;
+    if (leadId && !al) return { erro: 'Esse aluno não está na lista guardada. Atualize a lista e tente de novo.' };
+    const quem = operadores.conferir(operadorId, pin);
+    if (quem.erro) return { erro: quem.erro };
+    const problema = problemaDaLiberacao({ leadId, nome, motivo, obs, porNome: quem.nome });
+    if (problema) return { erro: problema };
+    let abriu = false;
+    let avisoDoLeitor = null;
+    if (leitor) {
+      const r = await leitor.abrir();
+      abriu = r.ok;
+      avisoDoLeitor = r.ok ? null : r.erro;
+    } else {
+      avisoDoLeitor = 'sem_leitor';
+    }
+    const em = agora();
+    const lib = {
+      id: randomUUID(), leadId, nome: al ? al.nome : String(nome).replace(/\s+/g, ' ').trim().slice(0, 80),
+      motivo, obs: String(obs).replace(/\s+/g, ' ').trim().slice(0, 200), porNome: quem.nome, abriu,
+      em: em.toISOString(), dia: hojeEmBrasilia(em), hora: horaDe(em), enviada: false,
+    };
+    gravarLiberacoes([...lerLiberacoesGuardadas(), lib]);
+    contar(`${quem.nome} liberou ${lib.nome} à mão${abriu ? '' : ' (a catraca não abriu por aqui)'}.`);
+    aoMudar();
+    enviarLiberacoes().catch(() => {});
+    return { ok: true, abriu, avisoDoLeitor };
+  }
+
+  async function enviarLiberacoes() {
+    if (enviandoLiberacoes) return;
+    enviandoLiberacoes = true;
+    try {
+      for (;;) {
+        const lista = lerLiberacoesGuardadas();
+        const pendentes = lista.filter((l) => !l.enviada).slice(0, LOTE_LIBERACOES);
+        if (!pendentes.length) return;
+        const r = await api('catraca-liberacoes', {
+          liberacoes: pendentes.map(({ id, leadId, nome, motivo, obs, porNome, abriu, em }) => ({ id, leadId, nome: leadId ? null : nome, motivo, obs, porNome, abriu, em })),
+        });
+        if (!r.ok) {
+          if (r.tipo === 'pedido') {
+            // fora do formato: nunca vai passar; marca para não travar a fila
+            const ids = new Set(pendentes.map((l) => l.id));
+            gravarLiberacoes(lerLiberacoesGuardadas().map((l) => (ids.has(l.id) ? { ...l, enviada: true, recusada: true } : l)));
+            log(`liberações recusadas pelo servidor (${r.campo || r.erro})`);
+            continue;
+          }
+          falhou(r);
+          return;
+        }
+        deuCerto();
+        const ids = new Set(pendentes.map((l) => l.id));
+        gravarLiberacoes(lerLiberacoesGuardadas().map((l) => (ids.has(l.id) ? { ...l, enviada: true } : l)));
+        aoMudar();
+      }
+    } finally {
+      enviandoLiberacoes = false;
+    }
+  }
+
+  // ---- chegadas (só impressão) ----
+  async function buscarChegadas() {
+    const r = await api('catraca-chegadas', {});
+    if (!r.ok) {
+      falhou(r);
+      return false;
+    }
+    deuCerto();
+    chegadas = { dia: r.corpo.hoje, lista: Array.isArray(r.corpo.chegadas) ? r.corpo.chegadas : [] };
+    aoMudar();
+    return true;
+  }
+
+  // ---- ficha ----
+  // { ficha, guardadaEm, daInternet } ou { erro }.
+  async function buscarFicha(leadId) {
+    const guardada = lerJson(caminhos.ficha(leadId), null);
+    const r = await api('catraca-ficha', { leadId });
+    if (r.ok) {
+      deuCerto();
+      const ficha = lerFicha(r.corpo.ficha);
+      if (!ficha) return { erro: 'Esse aluno ainda não tem treino ativo no STRONIX Coach.' };
+      const guardar = { ficha, guardadaEm: agora().toISOString() };
+      gravarJson(caminhos.ficha(leadId), guardar);
+      return { ...guardar, daInternet: true };
+    }
+    if (r.tipo !== 'pedido') falhou(r);
+    const ficha = lerFicha(guardada?.ficha);
+    if (ficha) return { ficha, guardadaEm: guardada.guardadaEm, daInternet: false };
+    if (r.erro === 'coach_desligado') return { erro: 'O STRONIX Coach não está ligado nesta academia.' };
+    if (r.status === 404) return { erro: 'Esse aluno ainda não tem treino ativo no STRONIX Coach.' };
+    return { erro: r.tipo === 'rede' ? 'Sem internet e sem ficha guardada deste aluno.' : 'O Coach não respondeu agora. Tente de novo.' };
+  }
+
+  // ---- a tela ----
+  function passagensDeHoje() {
+    const hoje = hojeEmBrasilia(agora());
+    const itens = [];
+    if (config.modo === 'recepcao') {
+      const estado = carregarEstado(caminhos.estadoAgente);
+      const guardadas = new Set(lerFila(caminhos.filaAgente).filter((p) => p.dia === hoje).map((p) => p.idCliente));
+      for (const [id, hora] of Object.entries(estado.vistos?.[hoje] || {})) {
+        const idCliente = Number(id);
+        const al = indice.porCliente.get(idCliente) ?? null;
+        itens.push({
+          chave: `c${id}`, hora, meio: 'rosto', leadId: al?.leadId ?? null, nome: al?.nome ?? null, foto: al?.foto ?? null,
+          avisos: al?.avisos ?? [], guardada: guardadas.has(idCliente), semCadastro: !al,
+        });
+      }
+    } else if (chegadas.dia === hoje) {
+      for (const c of chegadas.lista) {
+        const al = aluno(c.leadId);
+        itens.push({ chave: `l${c.leadId}`, hora: c.hora, meio: 'rosto', leadId: c.leadId, nome: c.nome, foto: c.foto, avisos: al?.avisos ?? [], guardada: false, semCadastro: false });
+      }
+    }
+    for (const l of lerLiberacoesGuardadas().filter((x) => x.dia === hoje)) {
+      const al = l.leadId ? aluno(l.leadId) : null;
+      itens.push({
+        chave: `m${l.id}`, hora: l.hora, meio: 'mao', leadId: l.leadId, nome: l.nome, foto: al?.foto ?? null, avisos: al?.avisos ?? [],
+        guardada: !l.enviada, semCadastro: !l.leadId, motivo: l.motivo, porNome: l.porNome, abriu: l.abriu,
+      });
+    }
+    return itens.sort((a, b) => (b.hora || '').localeCompare(a.hora || ''));
+  }
+
+  function retrato() {
+    const passagens = passagensDeHoje();
+    const liberacoesPendentes = lerLiberacoesGuardadas().filter((l) => !l.enviada).length;
+    const filaPendente = config.modo === 'recepcao' ? lerFila(caminhos.filaAgente).length : 0;
+    return {
+      config: {
+        modo: config.modo, nome: config.nome, academia: config.academia, endereco: config.endereco, tenant: config.tenant,
+        leitor: Boolean(config.leitor?.ip), impressora: config.impressora,
+      },
+      conexao: { ...conexao },
+      catraca: { ...catraca },
+      alunos: { total: alunos?.alunos?.length ?? 0, geradoEm: alunos?.geradoEm ?? null, comAviso: (alunos?.alunos || []).filter((a) => a.avisos?.length).length },
+      passagens,
+      contadores: {
+        entradas: passagens.filter((p) => p.meio === 'rosto').length,
+        comAviso: passagens.filter((p) => p.avisos.length).length,
+        aMao: passagens.filter((p) => p.meio === 'mao').length,
+        semCadastro: passagens.filter((p) => p.semCadastro).length,
+      },
+      pendentes: { passagens: filaPendente, liberacoes: liberacoesPendentes },
+      acontecimentos: acontecimentos.slice(0, 40),
+    };
+  }
+
+  return { sincronizarAlunos, buscarAlunos, aluno, cicloDaCatraca, liberar, enviarLiberacoes, buscarChegadas, buscarFicha, retrato, contar };
+}

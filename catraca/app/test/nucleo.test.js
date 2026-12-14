@@ -1,0 +1,107 @@
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { describe, expect, it, vi } from 'vitest';
+import { criarNucleo } from '../main/nucleo.js';
+import { criarOperadores } from '../main/operadores.js';
+import { gravarJson } from '../../src/estado.js';
+import { gravarFila } from '../../src/fila.js';
+
+const ALUNOS = {
+  ok: true, geradoEm: '2026-12-14T10:00:00.000Z', hoje: '2026-12-14', avisos: {},
+  alunos: [
+    { leadId: 'L1', nome: 'Mariana Souza', foto: null, idsCliente: [101], avisos: [] },
+    { leadId: 'L2', nome: 'Pedro Henrique Lima', foto: null, idsCliente: [202], avisos: [{ tipo: 'parcela', texto: 'Parcela vencida há 9 dias' }] },
+  ],
+};
+
+function montar({ api, modo = 'recepcao', leitor = null } = {}) {
+  const pasta = mkdtempSync(join(tmpdir(), 'nucleo-'));
+  mkdirSync(join(pasta, 'agente'));
+  const operadores = criarOperadores(join(pasta, 'operadores.json'));
+  const { id } = operadores.salvar({ nome: 'Ana Ribeiro', pin: '4821' });
+  const agora = () => new Date('2026-12-14T10:42:00Z'); // 07:42 em Brasília
+  const nucleo = criarNucleo({ pasta, config: { modo, nome: 'Recepção', leitor: {} }, api, operadores, leitor, agora });
+  return { pasta, nucleo, operadorId: id };
+}
+
+describe('núcleo do STRONIX Catraca', () => {
+  it('guarda a lista de alunos e busca sem acento', async () => {
+    const api = vi.fn().mockResolvedValue({ ok: true, corpo: ALUNOS });
+    const { nucleo } = montar({ api });
+    expect(await nucleo.sincronizarAlunos()).toBe(true);
+    expect(nucleo.buscarAlunos('pedro lima').map((a) => a.leadId)).toEqual(['L2']);
+    expect(nucleo.buscarAlunos('mariána').map((a) => a.leadId)).toEqual(['L1']);
+    expect(nucleo.retrato().conexao.online).toBe(true);
+  });
+
+  it('mostra quem passou hoje pelo que o agente leu, com as que ainda não subiram', async () => {
+    const api = vi.fn().mockResolvedValue({ ok: true, corpo: ALUNOS });
+    const { nucleo, pasta } = montar({ api });
+    await nucleo.sincronizarAlunos();
+    gravarJson(join(pasta, 'agente', 'estado.json'), { vistos: { '2026-12-14': { 101: '07:40', 202: '07:38', 999: '07:10' }, '2026-12-13': { 101: '18:00' } } });
+    gravarFila(join(pasta, 'agente', 'fila.jsonl'), [{ idCliente: 202, dia: '2026-12-14', hora: '07:38' }]);
+    const r = nucleo.retrato();
+    expect(r.passagens.map((p) => [p.hora, p.nome, p.guardada])).toEqual([['07:40', 'Mariana Souza', false], ['07:38', 'Pedro Henrique Lima', true], ['07:10', null, false]]);
+    expect(r.contadores).toEqual({ entradas: 3, comAviso: 1, aMao: 0, semCadastro: 1 });
+    expect(r.pendentes.passagens).toBe(1);
+  });
+
+  it('libera à mão com PIN, tenta abrir pelo leitor e guarda sem internet', async () => {
+    const api = vi.fn(async (acao) => (acao === 'catraca-alunos' ? { ok: true, corpo: ALUNOS } : { ok: false, tipo: 'rede', status: 0 }));
+    const leitor = { abrir: vi.fn().mockResolvedValue({ ok: true }) };
+    const { nucleo, operadorId } = montar({ api, leitor });
+    await nucleo.sincronizarAlunos();
+    expect((await nucleo.liberar({ leadId: 'L2', motivo: 'O leitor não reconheceu o rosto', operadorId, pin: '0000' })).erro).toBe('PIN errado.');
+    expect(leitor.abrir).not.toHaveBeenCalled();
+    const r = await nucleo.liberar({ leadId: 'L2', motivo: 'O leitor não reconheceu o rosto', operadorId, pin: '4821' });
+    expect(r).toEqual({ ok: true, abriu: true, avisoDoLeitor: null });
+    await vi.waitFor(() => expect(api).toHaveBeenCalledWith('catraca-liberacoes', expect.anything()));
+    const ret = nucleo.retrato();
+    expect(ret.pendentes.liberacoes).toBe(1);
+    expect(ret.conexao.online).toBe(false);
+    expect(ret.passagens[0]).toMatchObject({ meio: 'mao', nome: 'Pedro Henrique Lima', porNome: 'Ana Ribeiro', guardada: true, hora: '07:42' });
+  });
+
+  it('sobe as liberações guardadas quando a internet volta, sem repetir', async () => {
+    let online = false;
+    const api = vi.fn(async (acao) => {
+      if (acao === 'catraca-alunos') return { ok: true, corpo: ALUNOS };
+      return online ? { ok: true, corpo: { ok: true, gravadas: 1 } } : { ok: false, tipo: 'rede', status: 0 };
+    });
+    const { nucleo, operadorId } = montar({ api });
+    await nucleo.sincronizarAlunos();
+    const r = await nucleo.liberar({ nome: 'Entregador', motivo: 'Entrega ou prestador de serviço', operadorId, pin: '4821' });
+    expect(r).toMatchObject({ ok: true, abriu: false, avisoDoLeitor: 'sem_leitor' });
+    online = true;
+    await nucleo.enviarLiberacoes();
+    await nucleo.enviarLiberacoes();
+    const envios = api.mock.calls.filter(([a]) => a === 'catraca-liberacoes');
+    expect(envios).toHaveLength(2); // a que falhou sem internet e a que subiu; a segunda rodada não tinha nada
+    const enviadas = envios.at(-1)[1].liberacoes;
+    expect(enviadas[0]).toMatchObject({ leadId: null, nome: 'Entregador', porNome: 'Ana Ribeiro', abriu: false });
+    expect(nucleo.retrato().pendentes.liberacoes).toBe(0);
+  });
+
+  it('a ficha sem internet sai da guardada', async () => {
+    const ficha = { aluno: 'Mariana Souza', proximo: 'a', treinos: [{ id: 'a', nome: 'Treino A', exercicios: [{ nome: 'Supino', series: '3', reps: '10' }] }] };
+    let online = true;
+    const api = vi.fn(async () => (online ? { ok: true, corpo: { ok: true, ficha } } : { ok: false, tipo: 'rede', status: 0 }));
+    const { nucleo } = montar({ api, modo: 'impressao' });
+    expect((await nucleo.buscarFicha('L1')).daInternet).toBe(true);
+    online = false;
+    const r = await nucleo.buscarFicha('L1');
+    expect(r.daInternet).toBe(false);
+    expect(r.ficha.treinos[0].nome).toBe('Treino A');
+    expect((await nucleo.buscarFicha('L9')).erro).toMatch(/sem ficha guardada/);
+  });
+
+  it('no modo só impressão, mostra quem chegou pelo Gestão', async () => {
+    const api = vi.fn(async (acao) => (acao === 'catraca-chegadas'
+      ? { ok: true, corpo: { ok: true, hoje: '2026-12-14', chegadas: [{ leadId: 'L1', nome: 'Mariana Souza', foto: null, hora: '07:40' }] } }
+      : { ok: true, corpo: ALUNOS }));
+    const { nucleo } = montar({ api, modo: 'impressao' });
+    await nucleo.buscarChegadas();
+    expect(nucleo.retrato().passagens.map((p) => p.nome)).toEqual(['Mariana Souza']);
+  });
+});

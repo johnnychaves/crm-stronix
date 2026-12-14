@@ -7,6 +7,7 @@ import { podeNoServidor } from './_perfis.js';
 import { ACTIONS } from '../src/lib/acesso.js';
 import { refusal, tenantBlocked, ZAP_LEAD_MESSAGES } from './_zapLead.js';
 import { verifyCatracaKey } from './_catracaKey.js';
+import { aparelhoDaChave, verifyAparelhoKey } from './_catracaAparelhoKey.js';
 import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 
@@ -20,7 +21,16 @@ export const PATHS = Object.freeze({
   FALTOSOS: 'stronix_faltosos',
   INTERACOES: 'stronix_interactions',
   VINCULOS: 'stronix_catraca_vinculos',
+  APARELHOS: 'stronix_catraca_aparelhos',
+  LIBERACOES: 'stronix_catraca_liberacoes',
+  TITULOS: 'stronix_titulos',
+  REGISTRO: 'stronix_registro',
 });
+
+// O uso de cada computador com o STRONIX Catraca: o da recepção lê a catraca e
+// manda as passagens; o "só impressão" (o dos professores) só busca o aluno e
+// imprime o treino (Johnny, 14/12/2026).
+export const MODOS_DO_APARELHO = Object.freeze(['recepcao', 'impressao']);
 
 const HORA = 60 * 60 * 1000;
 // Por hora e por academia. A carga inicial do programa (histórico de logs e
@@ -31,6 +41,10 @@ export const LIMITES = Object.freeze({
   rotulos: { limit: 60, windowMs: HORA },
   presencas: { limit: 600, windowMs: HORA },
   fotos: { limit: 300, windowMs: HORA },
+  alunos: { limit: 240, windowMs: HORA },
+  chegadas: { limit: 2400, windowMs: HORA },
+  liberacoes: { limit: 240, windowMs: HORA },
+  ficha: { limit: 600, windowMs: HORA },
 });
 
 export const colecaoDaAcademia = (tenantId, nome) => adminDb.collection('artifacts').doc(tenantId)
@@ -42,22 +56,40 @@ const credencialInvalida = () => refusal(401, 'credencial_invalida', 'Credencial
 
 // Autentica o programa da catraca: identificador no formato da casa, chave da
 // academia, academia ativa e Stronix 2.0 ligado. Devolve { tenantId, tenant,
-// catraca, chave } ou { refusal }. Academia inexistente responde igual a chave
-// errada. A chave em claro volta porque é o segredo do embaralhamento do vínculo.
-export async function abrirPelaChave(req) {
+// catraca, chave, aparelho } ou { refusal }. Academia inexistente responde igual
+// a chave errada. A chave em claro volta porque é o segredo do embaralhamento do
+// vínculo.
+//
+// Duas chaves valem: a ctk_ da academia (o programa antigo, sem tela) e a cta_
+// de cada computador com o STRONIX Catraca (aparelho é null na ctk_). O
+// computador "só impressão" não manda passagem nem vínculo: as ações da catraca
+// pedem a recepção, e só as de busca e impressão passam { soRecepcao: false }.
+export async function abrirPelaChave(req, { soRecepcao = true } = {}) {
   const chave = req.headers?.['x-catraca-key'];
   const tenantId = req.body?.tenant;
   if (!chave || !tenantId) return { refusal: refusal(401, 'credencial_ausente', 'Credencial ausente.') };
   if (typeof tenantId !== 'string' || !TENANT_RE.test(tenantId)) return { refusal: credencialInvalida() };
-  const snap = await tenantRef(tenantId).get();
+  const idAparelho = aparelhoDaChave(chave);
+  const [snap, aparelhoSnap] = await Promise.all([
+    tenantRef(tenantId).get(),
+    idAparelho ? colecaoDaAcademia(tenantId, PATHS.APARELHOS).doc(idAparelho).get() : null,
+  ]);
   const tenant = snap.exists ? snap.data() : null;
-  const catraca = tenant?.integrations?.catraca;
-  if (!catraca?.keyHash || catraca.revokedAt || !verifyCatracaKey(chave, catraca.keyHash)) return { refusal: credencialInvalida() };
+  const catraca = tenant?.integrations?.catraca || {};
+  let aparelho = null;
+  if (idAparelho) {
+    const a = aparelhoSnap?.exists ? aparelhoSnap.data() : null;
+    if (!tenant || !a?.keyHash || a.revogadoEm || !verifyAparelhoKey(chave, a.keyHash)) return { refusal: credencialInvalida() };
+    aparelho = { id: idAparelho, ...a };
+  } else if (!catraca.keyHash || catraca.revokedAt || !verifyCatracaKey(chave, catraca.keyHash)) {
+    return { refusal: credencialInvalida() };
+  }
   // O firebase-admin passa por cima das regras do Firestore, então a conta do
   // tenantActive é refeita aqui.
   if (tenantBlocked(tenant, new Date())) return { refusal: refusal(403, 'academia_bloqueada', ZAP_LEAD_MESSAGES.blocked) };
   if (!hasModule(tenant, MODULES.FALTOSOS)) return { refusal: refusal(403, 'modulo_desligado', MSG.moduloDesligado) };
-  return { tenantId, tenant, catraca, chave };
+  if (soRecepcao && aparelho && aparelho.modo !== 'recepcao') return { refusal: refusal(403, 'so_impressao', MSG.soImpressao) };
+  return { tenantId, tenant, catraca, chave, aparelho };
 }
 
 // Autentica quem está logado no CRM (ID token) e cuida das conexões: o gestor

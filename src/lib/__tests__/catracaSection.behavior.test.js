@@ -6,7 +6,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ tenant: null, vinculos: [], assinaturas: 0, falhaLista: false }));
+const fs = vi.hoisted(() => ({ tenant: null, vinculos: [], assinaturas: 0, falhaLista: false, aparelhos: [] }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -63,8 +63,12 @@ beforeEach(() => {
   fs.assinaturas = 0;
   fs.falhaLista = false;
   chamadas = [];
+  fs.aparelhos = [];
   globalThis.fetch = vi.fn(async (url, opcoes) => {
-    chamadas.push({ url, corpo: JSON.parse(opcoes.body) });
+    const corpo = JSON.parse(opcoes.body);
+    // A lista de computadores é lida ao abrir a tela; os testes olham só o que a pessoa faz.
+    if (corpo.action === 'catraca-aparelhos') return { ok: true, json: async () => ({ ok: true, aparelhos: fs.aparelhos }) };
+    chamadas.push({ url, corpo });
     return { ok: true, json: async () => ({ ok: true, key: KEY, keyPrefix: KEY.slice(0, 12) }) };
   });
   vi.stubGlobal('confirm', () => true);
@@ -185,7 +189,7 @@ describe('portão de ociosidade e erro da lista', () => {
 });
 
 describe('fotos dos alunos', () => {
-  const interruptor = () => document.querySelector('[role="switch"]');
+  const interruptor = () => document.getElementById('catraca-foto-facial');
 
   it('mostra as contagens de hoje e a chave da foto facial ligada por padrão', async () => {
     fs.tenant = { integrations: { catraca: {
@@ -222,5 +226,47 @@ describe('fotos dos alunos', () => {
     await montar();
     await act(async () => { botao('Remover as fotos do cadastro facial').click(); });
     expect(chamadas).toEqual([]);
+  });
+});
+
+describe('avisos na recepção e computadores', () => {
+  it('liga e desliga os avisos, muda os dias e salva os quatro de uma vez', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h', avisos: { vencido: { ligado: true, dias: 3 } } } } };
+    await montar();
+    const salvar = botao('Salvar avisos');
+    expect(salvar.disabled).toBe(true);
+    await act(async () => { document.getElementById('catraca-aviso-trancado').click(); });
+    const [diasVencido] = [...document.querySelectorAll('input[type="number"]')];
+    expect(diasVencido.value).toBe('3');
+    await act(async () => { digitar(diasVencido, '7'); });
+    await act(async () => { botao('Salvar avisos').click(); });
+    expect(chamadas).toEqual([{ url: '/api/zap', corpo: { action: 'catraca-config', avisos: {
+      vencido: { ligado: true, dias: 7 }, trancado: { ligado: false }, semContrato: { ligado: true }, parcela: { ligado: true, dias: 5 },
+    } } }]);
+  });
+
+  it('dias fora do limite não salvam', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h' } } };
+    await montar();
+    const dias = document.querySelectorAll('input[type="number"]')[1];
+    await act(async () => { digitar(dias, '200'); });
+    expect(document.body.textContent).toContain('Os dias vão de 0 a 90.');
+    expect(botao('Salvar avisos').disabled).toBe(true);
+  });
+
+  it('lista os computadores e desliga um com confirmação', async () => {
+    fs.tenant = { integrations: { catraca: { keyHash: 'h' } } };
+    fs.aparelhos = [
+      { id: 'a1', nome: 'Recepção', modo: 'recepcao', vistoEm: minutosAtras(2).toISOString(), versao: '1.0.0', revogado: false },
+      { id: 'a2', nome: 'Sala dos professores', modo: 'impressao', vistoEm: null, versao: null, revogado: true },
+    ];
+    await montar();
+    await act(async () => {});
+    expect(document.body.textContent).toContain('Recepção, com a catraca · Ligado agora · versão 1.0.0');
+    expect(document.body.textContent).toContain('Só impressão de treinos · Desligado');
+    const desligar = document.querySelector('button[aria-label="Desligar Recepção"]');
+    expect(document.querySelector('button[aria-label="Desligar Sala dos professores"]')).toBeNull();
+    await act(async () => { desligar.click(); });
+    expect(chamadas).toEqual([{ url: '/api/zap', corpo: { action: 'catraca-aparelho-desligar', aparelhoId: 'a1' } }]);
   });
 });
