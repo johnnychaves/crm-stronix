@@ -206,3 +206,29 @@ describe('NextContractStrip', () => {
     expect(html).toMatch(new RegExp(`class="[^"]*\\[overflow-wrap:anywhere\\][^"]*">${LONGO.replace(/[+]/g, '\\+')}<`));
   });
 });
+
+// Bug de 14/12/2026: a renovação lançada com contrato para assinar não mostrava
+// o selo nem a ação Assinatura até começar (só o card do contrato em uso tinha).
+describe('NextContractStrip com contrato para assinar', () => {
+  const props = {
+    next: proximo, facts: contractFactsOf(proximo, [emUso, proximo], HOJE, 30),
+    joinText: 'sem intervalo', now: HOJE, canUndo: true, loading: false,
+    onActivate: () => {}, onEditContract: () => {}, onContractAction: () => {},
+    assinatura: { selo: { texto: 'Não assinado', tom: 'pendente' }, onAbrir: () => {} },
+  };
+  it('mostra o selo e a ação Assinatura', () => {
+    const html = renderToString(createElement(NextContractStrip, { ...props, isReadOnly: false }));
+    expect(html).toContain('aria-label="Assinatura do contrato: Não assinado"');
+    expect(html).toMatch(/>Assinatura<\/button>/);
+  });
+  it('só leitura: fica o selo e a Assinatura, sem Ativar, Corrigir nem Cancelar', () => {
+    const html = renderToString(createElement(NextContractStrip, { ...props, isReadOnly: true }));
+    expect(html).toMatch(/>Assinatura<\/button>/);
+    expect(html).not.toContain('Ativar agora');
+    expect(html).not.toContain('Corrigir');
+  });
+  it('sem contrato para assinar, nada de selo', () => {
+    const html = renderToString(createElement(NextContractStrip, { ...props, assinatura: null, isReadOnly: false }));
+    expect(html).not.toContain('Assinatura');
+  });
+});

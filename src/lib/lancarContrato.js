@@ -10,7 +10,7 @@ import { parcelasNoCartao } from './contratosRegras.js';
 import { MOTIVO_OBRIGATORIO } from './vendaResponsavel.js';
 import { adicionalLinha, adicionaisDoContrato, adicionaisJaIncluidos, adicionaisOferecidos, somaAdicionais } from './adicionais.js';
 import { confirmBlockOf } from './contractModalView.js';
-import { lerValorMensal, parseValorBRL } from './format.js';
+import { fmtBRL, lerValorMensal, parseValorBRL } from './format.js';
 import { DISCOUNT_MODES, computeDiscount, plansWithSales, topSellingPlans } from './renewal.js';
 
 const cents = (x) => Math.round(x * 100) / 100;
@@ -68,6 +68,22 @@ export function parcelasDoLancamento({ jeito, totalCentavos, vezes, entradaCenta
   const problema = problemaDasParcelas(parcelas, totalCentavos)
     || (parcelas.some((p, i) => i > 0 && p.vencimento < parcelas[i - 1].vencimento) ? ORDEM : null);
   return fim(parcelas, problema);
+}
+
+// O resumo do passo Parcelas, quando ele fica para trás (com o passo "Contrato
+// para assinar" depois dele, o resumo aparece). Antes caía no do Valor e dizia
+// "Sem desconto". `parcelas` é o retorno de parcelasDoLancamento.
+const diaCurto = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+const reaisDe = (c) => fmtBRL(c / 100);
+export function resumoDasParcelas({ jeito, parcelas = [] } = {}) {
+  if (!parcelas.length) return 'Sem parcelas';
+  if (parcelas.length === 1) return `À vista, ${reaisDe(parcelas[0].valorCentavos)}, vence ${diaCurto(parcelas[0].vencimento)}`;
+  if (jeito === 'entrada') {
+    const [entrada, ...resto] = parcelas;
+    return `Entrada de ${reaisDe(entrada.valorCentavos)} e ${resto.length}x de ${reaisDe(resto[resto.length - 1].valorCentavos)}`;
+  }
+  // A primeira leva o resto da divisão: o valor dito é o das outras.
+  return `${parcelas.length}x de ${reaisDe(parcelas[parcelas.length - 1].valorCentavos)}`;
 }
 
 // Formato de `estado` (o que cada passo precisa):
