@@ -176,6 +176,10 @@ export const SCREENS = Object.freeze({
   dashGerencial: tela(['visao-geral', 'gerencial'], 'Gerencial', { perm: ACTIONS.TELA_GERENCIAL }),
   kanban: tela(['pipeline'], 'Pipeline', { perm: ACTIONS.TELA_LEADS }),
   clientes: tela(['clientes'], 'Clientes', { perm: ACTIONS.TELA_CLIENTES }),
+  // Quem a catraca deve barrar porque não assinou o contrato (Modelos de
+  // contrato, etapa 2), só com o Stronix 2.0. Quem só dá aula não abre: a
+  // regra de stronix_assinaturas não deixa o professor ler.
+  clientesBloqueados: tela(['clientes-bloqueados'], 'Clientes bloqueados', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_CLIENTES }),
   // O Financeiro da academia, só com o Stronix 2.0. Gestor e consultor veem a
   // academia inteira; o professor não abre (não está em PROFESSOR_SCREENS).
   financeiro: tela(['financeiro'], 'Financeiro', { modulo: MODULES.FALTOSOS, perm: ACTIONS.TELA_FINANCEIRO, subs: FINANCEIRO_SUBS, subPadrao: 'cobrar' }),
@@ -548,6 +552,7 @@ export function canAccess(screen, appUser) {
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
   if (def.moduloDoProfessor && soDaAula(appUser) && !hasModule(appUser?.tenantModules, def.moduloDoProfessor)) return false;
   if (screen === 'professorPerfil' && !soDaAula(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
+  if (screen === 'clientesBloqueados' && soDaAula(appUser)) return false;
   // O consultor abre o próprio perfil (o accessRedirect leva ao dele); quem tem
   // a carreira da equipe abre qualquer um.
   if (screen === 'consultorPerfil') return can(appUser, ACTIONS.CARREIRA_EQUIPE) || isMetaParticipant(appUser);

@@ -722,6 +722,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // O contrato mandado para assinar (modelos de contrato, etapa 2): um
+    // documento por envio, com o texto congelado e, depois, a assinatura. Só o
+    // servidor grava (api/_assinatura.js manda, api/_assinaturaPublica.js
+    // assina, pelo SDK de administrador). Lê quem é da academia com o módulo,
+    // menos o professor, como as parcelas: a ficha mostra o registro e o
+    // Clientes bloqueados lista quem não assinou.
+    match /artifacts/{appId}/public/data/stronix_assinaturas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && !professorDeFabrica(appId);
+      allow write: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')

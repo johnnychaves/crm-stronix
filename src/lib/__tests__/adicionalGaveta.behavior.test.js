@@ -18,6 +18,8 @@ const grava = vi.hoisted(() => ({
   motivoParaNaoExcluir: vi.fn(async () => null),
 }));
 vi.mock('../contratosWrites.js', () => grava);
+// A gaveta lista os modelos de contrato (etapa 2); aqui não há banco.
+vi.mock('../../hooks/useModelosDeContrato.js', () => ({ useModelosDeContrato: () => ({ modelos: [], erro: false }) }));
 const { ContratosSection } = await import('../../views/settings/contratos/ContratosSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

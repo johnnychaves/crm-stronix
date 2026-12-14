@@ -142,6 +142,9 @@ const EQUIPE_PATH_RE = /(\/configuracoes\/equipe\/)[^/?#\s"'<>]+/gi;
 // Id do comprovante do recebimento (/c/<academia>/<id>, Financeiro C, PR 2):
 // é a chave do link público, que mostra o nome do aluno e o valor pago.
 const COMPROVANTE_PATH_RE = /(\/c\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// Id do contrato para assinar (/assinar/<academia>/<id>, modelos de contrato,
+// etapa 2): é a chave do link público.
+const ASSINAR_PATH_RE = /(\/assinar\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 
 export function scrubLeadPath(text) {
   if (typeof text !== 'string' || !text) return text;
@@ -152,7 +155,8 @@ export function scrubLeadPath(text) {
     .replace(TRILHA_PATH_RE, '$1:trilhaId')
     .replace(MODELO_CONTRATO_PATH_RE, '$1:modeloId')
     .replace(EQUIPE_PATH_RE, '$1:pessoaId')
-    .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId');
+    .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId')
+    .replace(ASSINAR_PATH_RE, '$1:assinaturaId');
 }
 
 // Rede final: troca o id da ficha e o do modelo de rotina em qualquer texto do

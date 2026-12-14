@@ -18,6 +18,10 @@ import { CONTRACT_TONE } from './tone.js';
 import { FreepassCard } from './FreepassCard.jsx';
 import { ContractTimeline } from './ContractTimeline.jsx';
 import { ContractHeroCard } from './ContractHeroCard.jsx';
+import { AssinaturaDialog } from './AssinaturaDialog.jsx';
+import { useState } from 'react';
+import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
+import { regraDeAssinatura, seloDaAssinatura } from '../../../lib/contratoModelos/assinatura.js';
 import { NextContractStrip } from './NextContractStrip.jsx';
 import { ContractHistoryTable } from './ContractHistoryTable.jsx';
 import { avisoDoTrancado, regraDoContrato, trancamentoDisponivel } from '../../../lib/contratosRegras.js';
@@ -105,9 +109,11 @@ export function ContractsTab({
   lead, leadContracts, firstName, isReadOnly, loading, contractThresholdDays, renewalCheckpoints,
   onEnroll, onRenew, onEditContract, onContractAction, onActivate, pode = {},
   isClient, freepasses = [], freepassesLoading = false, freepassOn = false, canFreepass = false, onLaunchFreepass, onEndFreepass,
-  leadAulas = [], canSchedule = false, onRemarcarAula, onAgendarAula
+  leadAulas = [], canSchedule = false, onRemarcarAula, onAgendarAula, db = null, appUser = null
 }) {
   const now = new Date();
+  const { planos } = useGeneralConfig();
+  const [assinaturaAberta, setAssinaturaAberta] = useState(false);
   // Sem o módulo Stronix 2.0 a aba ignora freepass por inteiro.
   const running = freepassOn ? activeFreepassesOf(lead, freepasses, now) : [];
   // A aba lê o CONTRATO, não as marcas de cliente: quando as marcas estavam
@@ -144,6 +150,15 @@ export function ContractsTab({
   const linked = next?.renewedFromId ? leadContracts.find((c) => c.id === next.renewedFromId) || null : null;
   // O aviso dos marcos some com próximo (o cliente já renovou), no agendado e
   // no trancado, como antes.
+  // O contrato para assinar (modelos de contrato, etapa 2), só na Gestão: o
+  // selo ao lado do #id e a janela "Assinatura" das opções.
+  const planoDoHero = hasContract ? (planos || []).find((p) => p.id === hero.planId) || null : null;
+  const modeloDoHero = regraDeAssinatura(planoDoHero).modeloId;
+  const comAssinatura = freepassOn && hasContract && !closed && Boolean(hero.assinatura || modeloDoHero);
+  const assinatura = comAssinatura ? {
+    selo: seloDaAssinatura(hero.assinatura, (v) => getSafeDateOrNull(v)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || ''),
+    onAbrir: () => setAssinaturaAberta(true),
+  } : null;
   const missed = !next && status !== CONTRACT_STATUS.AGENDADO && status !== CONTRACT_STATUS.TRANCADO
     ? missedCheckpointsLabel(vigencia?.missedCount)
     : null;
@@ -181,6 +196,18 @@ export function ContractsTab({
           onEditContract={onEditContract}
           onContractAction={onContractAction}
           onActivate={onActivate}
+          assinatura={assinatura}
+        />
+      )}
+      {assinaturaAberta && comAssinatura && (
+        <AssinaturaDialog
+          db={db}
+          appUser={appUser}
+          contrato={hero}
+          modeloId={modeloDoHero}
+          temModelo={Boolean(modeloDoHero)}
+          podeMandar={!isReadOnly && pode.vender !== false}
+          onClose={() => setAssinaturaAberta(false)}
         />
       )}
       {next && (

@@ -36,6 +36,7 @@ export const GRUPOS_DE_CAMPOS = Object.freeze([
     id: 'responsavel', nome: 'Responsável, se for menor',
     campos: [
       { id: 'responsavel.nome', nome: 'Nome do responsável' },
+      { id: 'responsavel.cpf', nome: 'CPF do responsável' },
       { id: 'responsavel.parentesco', nome: 'Parentesco' },
       { id: 'responsavel.telefone', nome: 'Telefone do responsável' },
     ],
@@ -164,6 +165,9 @@ export function valoresDosCampos({ lead = null, contrato = null, academia = null
     'aluno.whatsapp': texto(l.whatsapp) ? formatPhone(l.whatsapp) : null,
     'aluno.email': texto(l.email),
     'responsavel.nome': menor ? texto(g.name) : '',
+    // O CPF do responsável mora fora do mapa `guardian`, que o cadastro
+    // regrava inteiro (buildGuardianPatch): no campo `guardianCpf` do lead.
+    'responsavel.cpf': menor ? (texto(l.guardianCpf) ? formatCPF(l.guardianCpf) : null) : '',
     'responsavel.parentesco': menor ? texto(g.relationship) : '',
     'responsavel.telefone': menor ? (texto(g.phone) ? formatPhone(g.phone) : null) : '',
     'contrato.plano': texto(c.plano),

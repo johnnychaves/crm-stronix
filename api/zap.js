@@ -16,6 +16,8 @@
 // sinal de vida, com a chave ctk_ no cabeçalho x-catraca-key.
 // As ações tv-* (api/_tv.js) também vivem aqui: a STRONIX TV pede os acessos da
 // catraca e os aniversariantes, com a chave tvk_ no cabeçalho x-tv-key.
+// As ações assinatura-* (api/_assinatura.js) mandam o contrato para assinar
+// (Gestão): a prévia e o envio do link, pela equipe logada.
 // As ações loja-* (api/_loja.js) são da Loja do Stronilead: a equipe logada
 // testa, abre, liga e desliga o Stronizap, e a chave vai de servidor para servidor.
 //
@@ -42,6 +44,7 @@ import { handleCatraca } from './_catraca.js';
 import { handleCoach } from './_coach.js';
 import { handleTv } from './_tv.js';
 import { handleLoja } from './_loja.js';
+import { handleAssinatura } from './_assinatura.js';
 import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
@@ -278,6 +281,10 @@ async function handlePost(req, res) {
   // As ações loja-* são da Loja do Stronilead (equipe logada, pelo ID token):
   // criar a conta no Stronizap e entrar sem senha. Quem as atende é o api/_loja.js.
   if (typeof action === 'string' && action.startsWith('loja-')) return handleLoja(req, res);
+  // As ações assinatura-* são do contrato para assinar da Gestão (equipe logada,
+  // pelo ID token): a prévia do Lançar contrato e o envio do link. Quem as
+  // atende é o api/_assinatura.js.
+  if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);

@@ -596,7 +596,7 @@ Specs em `docs/superpowers/specs/2026-09-28-aba-contratos-correcoes-design.md` e
 
 ## Modelos de contrato
 
-Configurações → Administrativo → Modelos de contrato (`/configuracoes/modelos-de-contrato`, seção `modelosContrato`, perm `cfg.contratos`), só com o Stronix 2.0. Proposta aprovada pelo Johnny em 14/12/2026: https://claude.ai/artifact/F3AFBcmvunhJ7TeZPhGnHf. Etapa 1 (esta): montar, importar e editar o texto, com versões. Ligar o modelo ao contrato vendido, mandar ao aluno e a assinatura vêm na etapa 2.
+Configurações → Administrativo → Modelos de contrato (`/configuracoes/modelos-de-contrato`, seção `modelosContrato`, perm `cfg.contratos`), só com o Stronix 2.0. Proposta aprovada pelo Johnny em 14/12/2026: https://claude.ai/artifact/F3AFBcmvunhJ7TeZPhGnHf. Etapa 1: montar, importar e editar o texto, com versões. Etapa 2: ligar o modelo ao contrato vendido, mandar ao aluno, a página de assinar e a lista Clientes bloqueados (ver "Contrato para assinar"). O app do aluno é a etapa 3.
 
 - **O texto são blocos, não HTML** (`src/lib/contratoModelos/documento.js`, puro): `{ t: 'p'|'h1'|'h2'|'li'|'ol', a?, c: [{ x, b?, i?, u? } | { k: campo }] }`. `normalizarBlocos` limpa o que chega (campo desconhecido vira o texto `[id]`). Nada colado de fora chega ao banco.
 - **Campos** em `src/lib/contratoModelos/campos.js` (`GRUPOS_DE_CAMPOS`; o id gravado nunca muda). `valoresDosCampos({ lead, contrato, academia, hoje })`: `null` é dado que falta (sai em vermelho, `faltaTexto`), `''` é o que não se aplica (responsável do maior de idade).
@@ -606,6 +606,19 @@ Configurações → Administrativo → Modelos de contrato (`/configuracoes/mode
 - **Importar:** Word pelo `docx.js` (lê o zip à mão, sem pacote), PDF pelo `pdfjs-dist` (`pdf.js`, `import()` sob demanda, chunk `pdfjs`), texto colado pelo `textoParaBlocos`. Os espaços em branco viram lacunas (`marcarLacunas`, sugestão pelo texto de antes; a data por extenso é uma lacuna só) e a pessoa escolhe o campo de cada uma (`aplicarLacunas`).
 - **Prévia:** o texto preenchido com uma pessoa escolhida e o plano começando hoje (`contratoDeExemplo`); a academia vem do `/api/asaas` (só no site publicado).
 - Testes: `contratoModelos`, `contratoModelosDocx`, `contratoModelosHtml`, `contratoModelosRules`, `routes.modelosContrato`.
+
+## Contrato para assinar
+
+Etapa 2 dos Modelos de contrato, só com o Stronix 2.0. Decisões do Johnny (14/12/2026): assinatura eletrônica própria, desenhada com o dedo; a academia não assina; o menor assina pelo responsável (com o CPF dele, `guardianCpf`); dado que falta é pedido na venda; o link vale 7 dias; só vendas novas e renovações; quem assinou fica com a versão que assinou, e dá para reenviar a versão nova mesmo a quem já assinou; o contrato pode bloquear a catraca até assinar, com prazo.
+
+- **O plano** guarda `assinatura: { modeloId, bloquear, prazoDias }` (`regraDeAssinatura`, `src/lib/contratoModelos/assinatura.js`), no bloco Assinatura da gaveta do contrato.
+- **Envio** (`api/_assinatura.js`, ações `assinatura-previa` e `assinatura-enviar` do `api/zap.js`, quem tem `contrato.editar`): congela o texto preenchido (`blocosCongelados`, código `hashDoTexto` em `api/_assinaturaBase.js`) num documento de `stronix_assinaturas` cujo id (24 letras e números) é o segredo do link `/assinar/<academia>/<id>`, grava o resumo `assinatura` no contrato (`ultimoId`, `ultimoStatus`, `assinadoId`, `assinadoEm`, `assinadaVersao`...) e manda por e-mail (Resend) e pelo Stronizap (ponte `enviar-texto`; sem ela, a janela oferece o link para mandar pela conversa). O envio que esperava vira `substituido`. Os dados digitados na venda (`lerDadosDaVenda`) vão para o lead pelo servidor, só nos campos vazios (`patchDoCadastro`).
+- **Página pública** (`src/views/public/AssinarScreen.jsx`, decidida no `App()` pelo `assinarRouteOf`; `assinar` é reservado): ações `assinatura-info`, `assinatura-abrir` e `assinatura-assinar` do `api/tenant-resolve.js` (`api/_assinaturaPublica.js`). Abre com o CPF de quem assina e a data de nascimento do aluno (`confereIdentidade`); erro é uma frase só, com piso de 1,2 s e limites por IP e por documento. A assinatura guarda nome, final do CPF, papel, hora do servidor, IP, aparelho, desenho e o código do texto; a assinada antes passa a `substituido`. O id sai do Sentry (`ASSINAR_PATH_RE`).
+- **Regra:** `stronix_assinaturas` lê quem é da academia com o módulo, menos o professor sem cópia; ninguém grava pelo navegador (`assinaturasRules.test.js`). Publicar antes do merge.
+- **Na venda:** passo "Contrato para assinar" depois de Parcelas no `LancarContratoGaveta`, só quando o plano tem modelo (`passosDe({ assinatura })`); o envio roda depois do `commitMatricula` e nunca desfaz a venda.
+- **Na ficha:** selo "Assinado em dd/mm" ou "Não assinado" ao lado do #id e a janela Assinatura nas opções do contrato (`AssinaturaDialog`): registro, "Ver o contrato", PDF pela impressão, envios, Copiar o link, Reenviar e "Reenviar com a versão N" (`versaoParaReenviar`).
+- **Clientes bloqueados** (`/<academia>/clientes-bloqueados`, `ClientesBloqueadosView`): os envios com trava que passaram do prazo e os que passam em 3 dias (`listaDeBloqueados`), sem o contrato cancelado ou vencido. Enquanto a catraca passa pela Next Fit, a recepção bloqueia lá; quem assina sai da lista sozinho.
+- Testes: `contratoModeloAssinatura`, `assinaturasRules`, `assinarRoute`, `api/__tests__/assinaturaPublica` e `assinaturaCadastro`.
 
 ## Comissões
 

@@ -187,6 +187,9 @@ export const METAS_PATH = 'stronix_metas';
 // publicada vira um documento que não muda mais ({modeloId}_{versao}).
 export const CONTRATO_MODELOS_PATH = 'stronix_contrato_modelos';
 export const CONTRATO_MODELO_VERSOES_PATH = 'stronix_contrato_modelo_versoes';
+// O contrato mandado para assinar (etapa 2): um documento por envio, gravado
+// só pelo servidor (api/_assinatura.js); o navegador só lê.
+export const ASSINATURAS_PATH = 'stronix_assinaturas';
 // Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
 // Um documento por grade.
 export const GRADES_PATH = 'stronix_grades';
