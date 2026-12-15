@@ -69,6 +69,8 @@ function IdentityForm({ form, set, setMany, lead, db }) {
   // a chave de menor resolve. O Salvar fica barrado por sectionIssue; aqui é o aviso.
   const sameAsGuardian = form.isMinor && sameContactPhone(form.whatsapp, form.guardianPhone);
   const cpfInvalid = isCpfComplete(form.cpf) && !isValidCpf(form.cpf);
+  const guardianCpfMsgId = `${ids}-guardian-cpf`;
+  const guardianCpfInvalid = isCpfComplete(form.guardianCpf) && !isValidCpf(form.guardianCpf);
   // form.adultSince só diz que a chave estava ligada na abertura e a pessoa já
   // tinha 18 anos; a data mostrada sai do nascimento ATUAL do campo.
   const currentAdultSince = form.adultSince ? adultSince(fromDateInputValue(form.birthDate)) : null;
@@ -143,7 +145,9 @@ function IdentityForm({ form, set, setMany, lead, db }) {
             ) : (
               <Fld label="Nome do responsável" required className="@xs:col-span-2">
                 <GuardianNameField db={db} excludeId={lead.id} name={form.guardianName}
-                  onName={(v) => set('guardianName', v)} onPick={(fields) => setMany(fields)}
+                  onName={(v) => set('guardianName', v)}
+                  // Outro responsável, outro CPF: o do cadastro dele, quando é um CPF de verdade.
+                  onPick={(fields, escolhido) => setMany({ ...fields, guardianCpf: isValidCpf(escolhido?.cpf) ? formatCPF(escolhido.cpf) : '' })}
                   renderInput={(p) => (
                     <StyledInput {...p} name="guardianName" aria-required="true" icon={<Users size={15} />} />
                   )} />
@@ -165,6 +169,13 @@ function IdentityForm({ form, set, setMany, lead, db }) {
                 <option value="">Selecione…</option>
                 {GUARDIAN_RELATIONSHIPS.map((r) => <option key={r}>{r}</option>)}
               </StyledSelect>
+            </Fld>
+            <Fld label="CPF do responsável" error={guardianCpfInvalid ? 'CPF inválido' : undefined} msgId={guardianCpfMsgId}
+              hint="Abre o contrato para assinar">
+              <StyledInput autoComplete="off" name="guardianCpf" icon={<IdCard size={15} />} inputMode="numeric" value={form.guardianCpf || ''}
+                aria-invalid={guardianCpfInvalid ? 'true' : undefined}
+                aria-describedby={guardianCpfMsgId}
+                onChange={(e) => set('guardianCpf', formatCPF(e.target.value))} placeholder="000.000.000-00" />
             </Fld>
             {guardianNotice.length > 0 && (
               <div className="flex flex-col gap-0.5 text-[12px] text-muted-foreground @xs:col-span-2">

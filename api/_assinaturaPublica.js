@@ -24,7 +24,7 @@ import { TENANT_SLUG_READ_RE, idDaAcademia, isReservedTenantSlug } from '../src/
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { ASSINATURAS, hashDoTexto } from './_assinaturaBase.js';
 import {
-  DESENHO_MAX, DESENHO_RE, ID_ASSINATURA_RE, STATUS, confereIdentidade, cpfFinal, primeiroNome, situacaoDoEnvio,
+  DESENHO_MAX, DESENHO_RE, ID_ASSINATURA_RE, STATUS, confereIdentidade, cpfFinal, primeiroNome, situacaoDoEnvio, termosMudaram,
 } from '../src/lib/contratoModelos/assinatura.js';
 
 const ACOES = new Set(['assinatura-info', 'assinatura-abrir', 'assinatura-assinar']);
@@ -139,10 +139,30 @@ export async function handleAssinaturaPublica(req, res) {
   }
 }
 
+// O envio que espera não vale mais quando a academia cancelou o contrato ou
+// mudou plano, valor, início ou adicionais depois de mandar (code review de
+// 15/12/2026). O já assinado continua abrindo: é o registro do que foi assinado.
+export function recusaDoContrato(a, contrato) {
+  if (a?.status !== STATUS.ENVIADO || !contrato) return null;
+  if (contrato.status === 'cancelado') return 'cancelado';
+  if (termosMudaram(a.termos, contrato)) return 'mudou';
+  return null;
+}
+
+const recusar = (res, recusa) => {
+  const [status, message] = RECUSAS[recusa];
+  return res.status(status).json({ error: recusa, message });
+};
+
 async function abrir(req, res, { slug, id }) {
   const lido = await lerDocumento(slug, id);
   if (!lido) return res.status(200).json(NAO);
   if (!confereIdentidade(req.body || {}, lido.a.conferir)) return res.status(403).json(ERRADO);
+  if (lido.a.status === STATUS.ENVIADO && lido.a.contratoId) {
+    const contrato = await dataCollection(slug, 'stronix_contratos').doc(lido.a.contratoId).get();
+    const recusa = recusaDoContrato(lido.a, contrato.exists ? contrato.data() : null);
+    if (recusa) return recusar(res, recusa);
+  }
   // A primeira abertura fica guardada ("abriu hoje às 09:12"), e cada uma conta.
   await lido.ref.update({
     aberturas: admin.firestore.FieldValue.increment(1),
@@ -156,6 +176,7 @@ const RECUSAS = Object.freeze({
   vencido: [410, 'O link passou do prazo. Peça um novo à academia.'],
   substituido: [410, 'Este link foi trocado por um mais novo. Use o último que a academia mandou.'],
   cancelado: [410, 'Este contrato foi cancelado pela academia. Fale com a academia.'],
+  mudou: [409, 'A academia mudou este contrato depois de mandar. Peça o contrato novo à academia.'],
   texto: [409, 'O contrato mudou desde que você abriu. Abra o link de novo.'],
 });
 
@@ -182,7 +203,8 @@ async function assinar(req, res, { slug, id }, ip) {
     if (situacaoDoEnvio(a, agora) === 'vencido') { recusa = 'vencido'; return; }
     // O envio recusa contrato cancelado; o link mandado antes do cancelamento
     // também não assina (code review de 15/12/2026).
-    if (contrato.exists && contrato.data()?.status === 'cancelado') { recusa = 'cancelado'; return; }
+    const doContrato = recusaDoContrato(a, contrato.exists ? contrato.data() : null);
+    if (doContrato) { recusa = doContrato; return; }
     // O código confere o texto guardado com o que a página recebeu ao abrir.
     if (typeof corpo.hash === 'string' && corpo.hash !== a.hash) { recusa = 'texto'; return; }
     if (hashDoTexto(a.blocos) !== a.hash) { recusa = 'texto'; return; }
@@ -213,14 +235,12 @@ async function assinar(req, res, { slug, id }, ip) {
         'assinatura.assinadoId': snap.id,
         'assinatura.assinadoEm': em,
         'assinatura.assinadaVersao': a.versao ?? null,
+        'assinatura.assinadoTermos': a.termos ?? null,
         ...(resumo.ultimoId === snap.id ? { 'assinatura.ultimoStatus': STATUS.ASSINADO } : {}),
       });
     }
   });
-  if (recusa) {
-    const [status, message] = RECUSAS[recusa];
-    return res.status(status).json({ error: recusa, message });
-  }
+  if (recusa) return recusar(res, recusa);
   const depois = await lido.ref.get();
   return res.status(200).json({ ...capaPublica(lido.tenant, slug, depois.data()), documento: documentoPublico(depois.data()) });
 }

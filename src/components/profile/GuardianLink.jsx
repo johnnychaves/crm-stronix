@@ -24,7 +24,7 @@ export function GuardianNameField({ db, excludeId, name, onName, onPick, renderI
       onText={onName}
       hideEmpty
       renderInput={renderInput}
-      onSelect={(lead) => lead && onPick(guardianFieldsFrom(lead))}
+      onSelect={(lead) => lead && onPick(guardianFieldsFrom(lead), lead)}
       placeholder="Nome de quem responde pelo aluno"
     />
   );

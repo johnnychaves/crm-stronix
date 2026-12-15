@@ -10,6 +10,7 @@ import {
   readClientRegistration,
   registrationGuardianIssue,
 } from './clientRegistration.js';
+import { isValidCpf } from './brazilLookups.js';
 
 export const CADASTRO_SECTIONS = Object.freeze([
   { id: 'identidade', title: 'Identidade' },
@@ -22,7 +23,7 @@ export const CADASTRO_SECTIONS = Object.freeze([
 const FORM_KEYS = Object.freeze({
   identidade: [
     'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
-    'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId',
+    'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId', 'guardianCpf',
   ],
   endereco: ['cep', 'street', 'number', 'complement', 'neighborhood', 'city', 'state'],
   emergencia: ['emgName', 'emgPhone', 'emgRelation'],
@@ -37,7 +38,7 @@ const PATCH_KEYS = Object.freeze({
   identidade: [
     'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'birthMonthDay', 'sexo', 'email',
     'nameLower', 'nameTokens', 'whatsappDigits', 'whatsappDigitsRev', 'cpfDigits', 'zapMatchKey',
-    'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey',
+    'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey', 'guardianCpf',
   ],
   endereco: ['address'],
   emergencia: ['emergencyContact'],
@@ -71,6 +72,9 @@ export function buildSectionPatch(sectionId, sectionForm, lead, now = new Date()
 export function sectionIssue(sectionId, form, now = new Date()) {
   if (sectionId !== 'identidade') return null;
   if (!str(form.name)) return 'Informe o nome.';
+  // O CPF do responsável é o que abre o contrato para assinar: com número
+  // faltando ou errado, ele nunca abriria.
+  if (form.isMinor && str(form.guardianCpf) && !isValidCpf(form.guardianCpf)) return 'Confira o CPF do responsável.';
   return registrationGuardianIssue(form, now);
 }
 
@@ -146,7 +150,7 @@ export function viewRowsOf(sectionId, form, now = new Date()) {
       ];
       if (form.isMinor) {
         const quem = `${str(form.guardianName)}${str(form.guardianRelation) ? ` (${str(form.guardianRelation)})` : ''}`;
-        rows.push(row('guardianName', 'Responsável', join([quem, form.guardianPhone], ' · '), { leadId: str(form.guardianLeadId) || null }));
+        rows.push(row('guardianName', 'Responsável', join([quem, form.guardianPhone, str(form.guardianCpf) ? `CPF ${str(form.guardianCpf)}` : ''], ' · '), { leadId: str(form.guardianLeadId) || null }));
       } else if (age == null || age < 18) {
         // A chave só aparecia dentro do formulário aberto, e a leitura não dava
         // pista de que o responsável se cadastra aqui. Com 18 anos pela data a

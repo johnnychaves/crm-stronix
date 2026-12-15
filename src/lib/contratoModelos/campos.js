@@ -8,13 +8,14 @@
 // menor) e null quando o dado falta no cadastro (a prévia pinta de vermelho e,
 // na etapa 2, a venda pede o dado antes de mandar o link).
 //
-// Puro: só importa masks.js, format.js, dates.js, guardian.js e
-// contratosRegras.js, que não chegam a pacote, porque a página pública de
+// Puro: só importa masks.js, format.js, dates.js, guardian.js,
+// brazilLookups.js e contratosRegras.js, que não chegam a pacote, porque a página pública de
 // assinatura (etapa 2) monta o mesmo documento no servidor.
 import { formatCPF, formatPhone } from '../masks.js';
 import { fmtBRL } from '../format.js';
 import { addMonths, getSafeDateOrNull } from '../dates.js';
 import { isMinorNow } from '../guardian.js';
+import { isValidCpf } from '../brazilLookups.js';
 import { duracaoTexto, trancamentoTexto } from '../contratosRegras.js';
 
 // Os grupos e a ordem são os do painel de campos do editor. O id é o que vai
@@ -158,7 +159,9 @@ export function valoresDosCampos({ lead = null, contrato = null, academia = null
   const adicionais = Array.isArray(c.adicionais) ? c.adicionais : [];
   return {
     'aluno.nome': texto(l.name),
-    'aluno.cpf': texto(l.cpf) ? formatCPF(l.cpf) : null,
+    // CPF incompleto ou errado conta como falta: a página de assinar abre com
+    // ele, e com número faltando ninguém abriria (code review de 15/12/2026).
+    'aluno.cpf': isValidCpf(l.cpf) ? formatCPF(l.cpf) : null,
     'aluno.rg': texto(l.rg),
     'aluno.nascimento': dataCurta(l.birthDate),
     'aluno.endereco': enderecoTexto(l.address),
@@ -167,7 +170,7 @@ export function valoresDosCampos({ lead = null, contrato = null, academia = null
     'responsavel.nome': menor ? texto(g.name) : '',
     // O CPF do responsável mora fora do mapa `guardian`, que o cadastro
     // regrava inteiro (buildGuardianPatch): no campo `guardianCpf` do lead.
-    'responsavel.cpf': menor ? (texto(l.guardianCpf) ? formatCPF(l.guardianCpf) : null) : '',
+    'responsavel.cpf': menor ? (isValidCpf(l.guardianCpf) ? formatCPF(l.guardianCpf) : null) : '',
     'responsavel.parentesco': menor ? texto(g.relationship) : '',
     'responsavel.telefone': menor ? (texto(g.phone) ? formatPhone(g.phone) : null) : '',
     'contrato.plano': texto(c.plano),

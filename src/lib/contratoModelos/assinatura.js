@@ -8,10 +8,13 @@
 // abre com o CPF e a data de nascimento, desenha a assinatura e assina.
 //
 // Puro e sem pacote: o servidor (api/_assinatura*.js) e a tela leem as mesmas
-// regras. Só importa campos.js e documento.js, que também não chegam a pacote.
+// regras. Só importa campos.js, documento.js, brazilLookups.js, guardian.js e
+// api/_horarioDeBrasilia.js, que também não chegam a pacote.
 import { CAMPOS, nomeDoCampo } from './campos.js';
 import { camposQueFaltam, preencherBlocos } from './documento.js';
 import { isValidCpf } from '../brazilLookups.js';
+import { adultSince, isMinorNow } from '../guardian.js';
+import { diaDeBrasilia, isoDoDia } from '../../../api/_horarioDeBrasilia.js';
 
 export const PRAZO_PADRAO_DIAS = 7;
 export const PRAZO_MAX_DIAS = 60;
@@ -98,6 +101,63 @@ export function quemAssina({ menor, nomeDoAluno, cpfDoAluno, nomeDoResponsavel, 
     return { papel: 'responsavel', nome: String(nomeDoResponsavel || '').trim(), cpf: so(cpfDoResponsavel) };
   }
   return { papel: 'aluno', nome: String(nomeDoAluno || '').trim(), cpf: so(cpfDoAluno) };
+}
+
+// Menor pela data de nascimento, mas sem a marca "Menor de idade" com o
+// responsável na ficha. O contrato iria para o CPF do próprio aluno, e o
+// contrato assinado por menor pode ser anulado: o envio recusa até a ficha ter
+// o responsável (code review de 15/12/2026). Quem fez 18 anos não entra.
+export function menorSemResponsavel(lead, agora = new Date()) {
+  if (isMinorNow(lead, agora)) return false;
+  const maior = adultSince(lead?.birthDate);
+  return Boolean(maior) && agora.getTime() < maior.getTime();
+}
+
+export function textoDoMenorSemResponsavel(nome) {
+  const quem = primeiroNome(nome) || 'O aluno';
+  return `${quem} tem menos de 18 anos pela data de nascimento. Na ficha, em Cadastro, ligue "Menor de idade" e cadastre o responsável antes de mandar o contrato.`;
+}
+
+// --- Os termos do contrato ---------------------------------------------------------
+
+const dataDe = (v) => {
+  if (v == null) return null;
+  const d = typeof v.toDate === 'function' ? v.toDate() : (v instanceof Date ? v : new Date(v));
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+const centavos = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100));
+
+// O que o aluno assinou do contrato vendido: plano, valor, tabela, duração, o
+// dia do início e os adicionais. O fim fica de fora de propósito: trancar,
+// reativar, Dar dias e a renovação que encurta mudam o fim sem mudar o que foi
+// combinado. O envio guarda esta marca; o Corrigir que muda um destes campos
+// deixa o envio e a assinatura desatualizados (code review de 15/12/2026).
+export function termosDoContrato(contrato) {
+  if (!contrato) return null;
+  const inicio = dataDe(contrato.startsAt);
+  const adicionais = (Array.isArray(contrato.adicionais) ? contrato.adicionais : [])
+    .map((a) => [String(a?.id ?? ''), centavos(a?.valorMensal)])
+    .sort((x, y) => x[0].localeCompare(y[0]));
+  return JSON.stringify([
+    contrato.planId ?? null,
+    centavos(contrato.value),
+    centavos(contrato.listValue),
+    Number(contrato.durationMonths) || 0,
+    inicio ? isoDoDia(diaDeBrasilia(inicio)) : null,
+    adicionais,
+  ]);
+}
+
+// O contrato mudou desde a marca guardada. Sem marca (envio de antes desta
+// conta), não dá para saber: não mudou.
+export const termosMudaram = (marca, contrato) => Boolean(marca) && Boolean(contrato) && termosDoContrato(contrato) !== marca;
+
+// Na ficha: o contrato mudou depois do envio que espera ou, sem envio
+// esperando, depois da assinatura que vale.
+export function contratoMudouDesde(resumo, contrato) {
+  if (!resumo || typeof resumo !== 'object') return false;
+  if (resumo.ultimoStatus === STATUS.ENVIADO && resumo.ultimoId !== resumo.assinadoId) return termosMudaram(resumo.ultimosTermos, contrato);
+  return termosMudaram(resumo.assinadoTermos, contrato);
 }
 
 // "13/12/1990" ou "1990-12-13" no formato AAAA-MM-DD; o resto é null.
@@ -223,12 +283,15 @@ export function estaBloqueado(a, agora = Date.now()) {
 // O selo: "Assinado em 13/12" quando há assinatura valendo; "Não assinado"
 // quando foi mandado e ninguém assinou; null quando nunca foi mandado (os
 // contratos de antes da etapa 2 e os planos sem modelo).
-export function seloDaAssinatura(resumo, dataCurta) {
+// Com `contrato`, o selo diz quando o contrato mudou depois (`mudou`): fica
+// amarelo e a janela pede o reenvio.
+export function seloDaAssinatura(resumo, dataCurta, contrato = null) {
   if (!resumo || typeof resumo !== 'object') return null;
+  const mudou = contratoMudouDesde(resumo, contrato);
   if (resumo.assinadoEm) {
-    return { tom: 'ok', texto: `Assinado em ${dataCurta(resumo.assinadoEm)}`, pendenteNovo: resumo.ultimoStatus === STATUS.ENVIADO && resumo.ultimoId !== resumo.assinadoId };
+    return { tom: mudou ? 'falta' : 'ok', texto: `Assinado em ${dataCurta(resumo.assinadoEm)}`, pendenteNovo: resumo.ultimoStatus === STATUS.ENVIADO && resumo.ultimoId !== resumo.assinadoId, mudou };
   }
-  if (resumo.ultimoId) return { tom: 'falta', texto: 'Não assinado', pendenteNovo: false };
+  if (resumo.ultimoId) return { tom: 'falta', texto: 'Não assinado', pendenteNovo: false, mudou };
   return null;
 }
 

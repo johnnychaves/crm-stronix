@@ -160,7 +160,7 @@ export function ContractsTab({
     return {
       contrato,
       modeloId,
-      selo: seloDaAssinatura(contrato.assinatura, (v) => getSafeDateOrNull(v)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || ''),
+      selo: seloDaAssinatura(contrato.assinatura, (v) => getSafeDateOrNull(v)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || '', contrato),
       onAbrir: () => setAssinaturaDe(contrato.id),
     };
   };

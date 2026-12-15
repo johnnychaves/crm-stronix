@@ -11,7 +11,7 @@ import { enderecoDaAcademia } from '../../../lib/tenantSlug.js';
 import { stronizapHref } from '../../../lib/guardian.js';
 import { shortContractId } from '../../../lib/contractsTab.js';
 import {
-  linhasDosEnvios, linkDaAssinatura, quandoAssinou, textoDoEnvio, versaoParaReenviar,
+  contratoMudouDesde, linhasDosEnvios, linkDaAssinatura, quandoAssinou, textoDoEnvio, versaoParaReenviar,
 } from '../../../lib/contratoModelos/assinatura.js';
 import { DocumentoContrato } from '../../../views/settings/modelosContrato/DocumentoContrato.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
@@ -164,6 +164,9 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
   const ultima = linhas?.find((l) => l.id === resumo.ultimoId) || linhas?.[0] || null;
   const esperando = ultima && ultima.id !== assinada?.id && (ultima.situacao === 'aguardando' || ultima.situacao === 'vencido') ? ultima : null;
   const anteriores = (linhas || []).filter((l) => l.id !== assinada?.id && l.id !== esperando?.id);
+  // O Corrigir mudou plano, valor, início ou adicionais depois do envio: o
+  // link que espera não abre mais, e a assinatura que vale é do texto antigo.
+  const mudou = contratoMudouDesde(resumo, contrato);
   const novaVersao = versaoParaReenviar({ versaoDoModelo, assinadaVersao: resumo.assinadaVersao, ultimaVersao: resumo.ultimaVersao });
   const padrao = { email: true, zap: true };
   if (ultima?.canais?.length) { padrao.email = ultima.canais.some((c) => c.canal === 'email'); padrao.zap = ultima.canais.some((c) => c.canal === 'zap'); }
@@ -191,7 +194,7 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
     }
   };
 
-  const reenviarTexto = novaVersao ? `Reenviar com a versão ${novaVersao}` : (esperando || assinada) ? 'Reenviar' : 'Mandar para assinar';
+  const reenviarTexto = novaVersao ? `Reenviar com a versão ${novaVersao}` : (esperando || assinada) ? (mudou ? 'Reenviar o texto novo' : 'Reenviar') : 'Mandar para assinar';
   const podeReenviar = podeMandar && temModelo && contrato?.status !== 'cancelado';
 
   return (
@@ -213,6 +216,16 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
             <p className="text-[13.5px] text-muted-foreground">
               {temModelo ? 'Este contrato ainda não foi mandado para assinar.' : 'O contrato vendido não tem modelo para assinar. Escolha um em Configurações, Contratos.'}
             </p>
+          )}
+          {mudou && (
+            <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-snug text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              <AlertTriangle size={15} className="mt-px flex-none" aria-hidden="true" />
+              <span>
+                O contrato mudou depois do envio (plano, valor, início ou adicionais).{' '}
+                {esperando ? 'O link mandado tem o texto antigo e não abre mais.' : 'A assinatura que existe é do texto antigo.'}{' '}
+                Reenvie para assinar o texto novo.
+              </span>
+            </div>
           )}
           {novaVersao && (assinada || esperando) && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-snug text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
