@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   passosDe, maisVendidos, totalDoContrato, valorPorMes, parcelasDoLancamento,
-  chaveDoLancamento, datasPadrao, faltaParaContinuar, maskPercentual, valoresDoLancamento,
+  chaveDoLancamento, datasPadrao, faltaParaContinuar, maskPercentual, valoresDoLancamento, resumoDasParcelas,
 } from '../lancarContrato.js';
 
 const soma = (ps) => ps.reduce((s, p) => s + p.valorCentavos, 0);
@@ -228,5 +228,26 @@ describe('maskPercentual e valoresDoLancamento', () => {
     expect(v.acima).toBe(true);
     expect(v.hasDiscount).toBe(false);
     expect(v.total).toBe(1200);
+  });
+});
+
+// Bug de 14/12/2026: com o passo "Contrato para assinar" depois das Parcelas,
+// o resumo das Parcelas caía no do Valor e dizia "Sem desconto".
+describe('resumoDasParcelas', () => {
+  const nbsp = (t) => t.replace(/\u00a0/g, ' ');
+  it('à vista diz o valor e o vencimento', () => {
+    const { parcelas } = parcelasDoLancamento({ ...base, totalCentavos: 298800, jeito: 'avista' });
+    expect(nbsp(resumoDasParcelas({ jeito: 'avista', parcelas }))).toBe('À vista, R$ 2.988,00, vence 10/12/2026');
+  });
+  it('parcelado diz quantas e o valor das outras', () => {
+    const { parcelas } = parcelasDoLancamento({ ...base, totalCentavos: 298800, jeito: 'parcelado', vezes: 12 });
+    expect(nbsp(resumoDasParcelas({ jeito: 'parcelado', parcelas }))).toBe('12x de R$ 249,00');
+  });
+  it('com entrada diz a entrada e o restante', () => {
+    const { parcelas } = parcelasDoLancamento({ ...base, totalCentavos: 100000, jeito: 'entrada', vezes: 3, entradaCentavos: 40000 });
+    expect(nbsp(resumoDasParcelas({ jeito: 'entrada', parcelas }))).toBe('Entrada de R$ 400,00 e 3x de R$ 200,00');
+  });
+  it('nunca fala de desconto', () => {
+    expect(resumoDasParcelas({ jeito: 'avista', parcelas: [] })).not.toMatch(/desconto/i);
   });
 });

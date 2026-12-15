@@ -9,7 +9,7 @@
 // (valor, origem, fechado por), com rótulos em minúsculas.
 // Mockup: docs/superpowers/specs/mockups/2026-09-30-aba-contratos-em-uso.html
 import { Fragment } from 'react';
-import { FileSignature, PauseCircle, Play, PlayCircle, RefreshCw } from 'lucide-react';
+import { PauseCircle, Play, PlayCircle, RefreshCw } from 'lucide-react';
 import { CONTRACT_STATUS, CONTRACT_STATUS_LABEL } from '../../../lib/contracts.js';
 import { CONTRACT_ORIGIN, HISTORY_STATUS } from '../../../lib/contractHistory.js';
 import { gapText, shortContractId } from '../../../lib/contractsTab.js';
@@ -19,6 +19,7 @@ import { Avatar } from '../../ui/Avatar.jsx';
 import { Btn } from '../../ui/Btn.jsx';
 import { CONTRACT_TONE, DIVIDER, LINK_BTN, LINK_BTN_DANGER } from './tone.js';
 import { AdicionaisLinhas, FieldLabel } from './shared.jsx';
+import { SeloAssinatura } from './SeloAssinatura.jsx';
 
 const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 
@@ -145,23 +146,7 @@ export function ContractHeroCard({
               {`#${facts.shortId}${facts.months ? `, ${facts.months === 1 ? '1 mês' : `${facts.months} meses`}` : ''}`}
             </span>
             {/* O contrato para assinar (etapa 2): o selo abre a janela Assinatura. */}
-            {assinatura?.selo && (
-              <button
-                type="button"
-                onClick={assinatura.onAbrir}
-                aria-label={`Assinatura do contrato: ${assinatura.selo.texto}${assinatura.selo.pendenteNovo ? ', versão nova esperando' : ''}`}
-                className={cn(
-                  'inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap transition focus-visible:anel-foco',
-                  assinatura.selo.tom === 'ok'
-                    ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
-                    : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30',
-                )}
-              >
-                <FileSignature size={12} aria-hidden="true" />
-                {assinatura.selo.texto}
-                {assinatura.selo.pendenteNovo && <span className="font-normal">· versão nova esperando</span>}
-              </button>
-            )}
+            <SeloAssinatura assinatura={assinatura} />
           </div>
           <AdicionaisLinhas adicionais={facts.adicionais} className="mt-1.5" />
 

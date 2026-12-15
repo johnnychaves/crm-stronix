@@ -113,7 +113,8 @@ export function ContractsTab({
 }) {
   const now = new Date();
   const { planos } = useGeneralConfig();
-  const [assinaturaAberta, setAssinaturaAberta] = useState(false);
+  // O id do contrato com a janela Assinatura aberta (o em uso ou o próximo).
+  const [assinaturaDe, setAssinaturaDe] = useState(null);
   // Sem o módulo Stronix 2.0 a aba ignora freepass por inteiro.
   const running = freepassOn ? activeFreepassesOf(lead, freepasses, now) : [];
   // A aba lê o CONTRATO, não as marcas de cliente: quando as marcas estavam
@@ -152,13 +153,22 @@ export function ContractsTab({
   // no trancado, como antes.
   // O contrato para assinar (modelos de contrato, etapa 2), só na Gestão: o
   // selo ao lado do #id e a janela "Assinatura" das opções.
-  const planoDoHero = hasContract ? (planos || []).find((p) => p.id === hero.planId) || null : null;
-  const modeloDoHero = regraDeAssinatura(planoDoHero).modeloId;
-  const comAssinatura = freepassOn && hasContract && !closed && Boolean(hero.assinatura || modeloDoHero);
-  const assinatura = comAssinatura ? {
-    selo: seloDaAssinatura(hero.assinatura, (v) => getSafeDateOrNull(v)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || ''),
-    onAbrir: () => setAssinaturaAberta(true),
-  } : null;
+  const assinaturaDo = (contrato) => {
+    if (!freepassOn || !contrato) return null;
+    const modeloId = regraDeAssinatura((planos || []).find((p) => p.id === contrato.planId) || null).modeloId;
+    if (!contrato.assinatura && !modeloId) return null;
+    return {
+      contrato,
+      modeloId,
+      selo: seloDaAssinatura(contrato.assinatura, (v) => getSafeDateOrNull(v)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || ''),
+      onAbrir: () => setAssinaturaDe(contrato.id),
+    };
+  };
+  const assinatura = hasContract && !closed ? assinaturaDo(hero) : null;
+  // A renovação que ainda não começou também tem contrato para assinar: sem o
+  // selo na faixa, o envio só aparecia quando ela começasse.
+  const assinaturaDoProximo = next ? assinaturaDo(next) : null;
+  const assinaturaAberta = [assinatura, assinaturaDoProximo].find((a) => a && a.contrato.id === assinaturaDe) || null;
   const missed = !next && status !== CONTRACT_STATUS.AGENDADO && status !== CONTRACT_STATUS.TRANCADO
     ? missedCheckpointsLabel(vigencia?.missedCount)
     : null;
@@ -199,15 +209,16 @@ export function ContractsTab({
           assinatura={assinatura}
         />
       )}
-      {assinaturaAberta && comAssinatura && (
+      {assinaturaAberta && (
         <AssinaturaDialog
+          key={assinaturaAberta.contrato.id}
           db={db}
           appUser={appUser}
-          contrato={hero}
-          modeloId={modeloDoHero}
-          temModelo={Boolean(modeloDoHero)}
+          contrato={assinaturaAberta.contrato}
+          modeloId={assinaturaAberta.modeloId}
+          temModelo={Boolean(assinaturaAberta.modeloId)}
           podeMandar={!isReadOnly && pode.vender !== false}
-          onClose={() => setAssinaturaAberta(false)}
+          onClose={() => setAssinaturaDe(null)}
         />
       )}
       {next && (
@@ -223,6 +234,7 @@ export function ContractsTab({
           onActivate={onActivate}
           onEditContract={onEditContract}
           onContractAction={onContractAction}
+          assinatura={assinaturaDoProximo}
         />
       )}
       <ContractHistoryTable rows={rows} firstName={firstName} hasContract={hasContract} trancamento={freepassOn} />

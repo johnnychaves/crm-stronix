@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ACTIONS, can } from '../lib/acesso.js';
 import {
-  PROBLEMA_ORDEM, adicionaisAoTrocarPlano, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
+  PROBLEMA_ORDEM, adicionaisAoTrocarPlano, resumoDasParcelas, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
   passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
 } from '../lib/lancarContrato.js';
 import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
@@ -220,6 +220,7 @@ function LancarContratoGaveta({
     if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
     if (id === 'inicio') return fmtDate(inicio.startsAt);
     if (id === 'assinatura') return resumoDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados });
+    if (id === 'parcelas') return resumoDasParcelas({ jeito, parcelas: parc.parcelas });
     if (id === 'responsavel') return venda.troca ? `${venda.responsavel.name}, no lugar de ${venda.troca.deNome}` : venda.responsavel.name;
     const desconto = valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
     return valores.linhas.length ? `${desconto}, com ${valores.linhas.map((l) => l.nome).join(', ')}` : desconto;
