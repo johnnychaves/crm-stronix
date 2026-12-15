@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../_firebaseAdmin.js', () => ({ admin: {}, adminDb: {}, adminAuth: {}, verifyRequest: async () => null }));
 vi.mock('../_sentry.js', () => ({ withSentry: (h) => h, captureError: async () => {} }));
 
-const { patchDoCadastro, travaDoEnvio } = await import('../_assinatura.js');
+const { origemDoLink, patchDoCadastro, travaDoEnvio } = await import('../_assinatura.js');
 
 describe('patchDoCadastro', () => {
   it('formata o CPF, guarda os números e a data em Brasília', () => {
@@ -35,5 +35,19 @@ describe('travaDoEnvio', () => {
   it('não trava quando o plano não pede', () => {
     expect(travaDoEnvio({ bloquear: false }, {})).toBe(false);
     expect(travaDoEnvio(null, null)).toBe(false);
+  });
+});
+
+// Code review de 15/12/2026: o endereço do link vinha do cabeçalho Origin do
+// pedido. Quem chamasse a api com outra origem mandava ao aluno, pelo e-mail e
+// pelo WhatsApp da academia, um link para outro site pedindo CPF e nascimento.
+describe('origemDoLink', () => {
+  const gestao = { modules: ['faltosos'] };
+  it('em produção sai sempre do endereço do produto, nunca do Origin', () => {
+    expect(origemDoLink(gestao, 'https://golpe.example', 'production')).toBe('https://gestaostronix.com.br');
+    expect(origemDoLink(gestao, '', 'production')).toBe('https://gestaostronix.com.br');
+  });
+  it('fora de produção (preview, local) segue a origem aberta, como antes', () => {
+    expect(origemDoLink(gestao, 'https://crm-stronix-git-x.vercel.app', 'preview')).toBe('https://crm-stronix-git-x.vercel.app');
   });
 });

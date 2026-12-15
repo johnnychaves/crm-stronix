@@ -128,6 +128,15 @@ export function canaisPossiveis(lead, tenant, agora = new Date()) {
   };
 }
 
+// A origem do link mandado ao aluno. Em produção sai sempre do endereço do
+// produto: o cabeçalho Origin vem de quem chama a api, e um Origin de outro
+// site mandaria pelo e-mail e pelo WhatsApp da academia um link de fora pedindo
+// CPF e nascimento (code review de 15/12/2026). No preview e no local segue a
+// origem aberta, como os links que a pessoa copia na tela.
+export function origemDoLink(tenant, origem, ambiente = process.env.VERCEL_ENV) {
+  return origemDosLinks(tenant, ambiente === 'production' ? '' : (origem || ''));
+}
+
 // --- Leitura -------------------------------------------------------------------
 
 async function abrirPelaEquipe(req) {
@@ -368,7 +377,7 @@ async function handleEnviar(req, res) {
   });
 
   const academia = tenant.displayName || tenantId;
-  const link = `${origemDosLinks(tenant, req.headers?.origin || '')}/assinar/${enderecoDaAcademia(tenantId)}/${id}`;
+  const link = `${origemDoLink(tenant, req.headers?.origin)}/assinar/${enderecoDaAcademia(tenantId)}/${id}`;
   const texto = mensagemDoContrato({ academia, nome: quem.nome, link, papel: quem.papel, nomeDoAluno: lead.name });
   const resultado = {};
   if (canais.email) resultado.email = await mandarEmail({ para: possiveis.email.para, academia, texto, link, codigo, req });

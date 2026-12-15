@@ -155,6 +155,7 @@ const RECUSAS = Object.freeze({
   'ja-assinado': [409, 'Este contrato já foi assinado.'],
   vencido: [410, 'O link passou do prazo. Peça um novo à academia.'],
   substituido: [410, 'Este link foi trocado por um mais novo. Use o último que a academia mandou.'],
+  cancelado: [410, 'Este contrato foi cancelado pela academia. Fale com a academia.'],
   texto: [409, 'O contrato mudou desde que você abriu. Abra o link de novo.'],
 });
 
@@ -179,6 +180,9 @@ async function assinar(req, res, { slug, id }, ip) {
     if (a.status === STATUS.ASSINADO) { recusa = 'ja-assinado'; return; }
     if (a.status === STATUS.SUBSTITUIDO) { recusa = 'substituido'; return; }
     if (situacaoDoEnvio(a, agora) === 'vencido') { recusa = 'vencido'; return; }
+    // O envio recusa contrato cancelado; o link mandado antes do cancelamento
+    // também não assina (code review de 15/12/2026).
+    if (contrato.exists && contrato.data()?.status === 'cancelado') { recusa = 'cancelado'; return; }
     // O código confere o texto guardado com o que a página recebeu ao abrir.
     if (typeof corpo.hash === 'string' && corpo.hash !== a.hash) { recusa = 'texto'; return; }
     if (hashDoTexto(a.blocos) !== a.hash) { recusa = 'texto'; return; }

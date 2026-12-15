@@ -163,6 +163,17 @@ describe('assinatura-assinar', () => {
     expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura).toMatchObject({ assinadoId: ID, assinadaVersao: 2 });
   });
 
+  // Code review de 15/12/2026: o envio recusa contrato cancelado, mas o link
+  // mandado antes do cancelamento continuava assinável.
+  it('contrato cancelado depois do envio: recusa sem gravar', async () => {
+    banco.docs.set(`${BASE}/stronix_contratos/k1`, { status: 'cancelado', assinatura: { ultimoId: ID, ultimoStatus: 'enviado' } });
+    const r = await assinar();
+    expect(r.statusCode).toBe(410);
+    expect(r.body.error).toBe('cancelado');
+    expect(banco.docs.get(`${BASE}/stronix_assinaturas/${ID}`).status).toBe('enviado');
+    expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura.ultimoStatus).toBe('enviado');
+  });
+
   it('link vencido e texto mexido são recusados sem gravar', async () => {
     banco.docs.set(`${BASE}/stronix_assinaturas/${ID}`, { ...ENVIO, expiraEm: new Date(Date.now() - 1000) });
     expect((await assinar()).statusCode).toBe(410);
