@@ -36,6 +36,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   catraca: DoorOpen,
   coach: Dumbbell,
   tv: Tv,
+  pay: CreditCard,
   transfer: ArrowRightLeft,
   'referral-owners': Handshake,
   import: FileSpreadsheet,
