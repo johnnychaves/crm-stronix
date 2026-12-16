@@ -23,7 +23,7 @@ import { ConsultoresControl } from '../relatorios/RelatoriosToolbar.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
-import { useTitulosAbertosEntre, useTitulosCriadosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
+import { useTitulosAbertosEntre, useTitulosComLink, useTitulosCriadosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { leadsDeTeste } from '../../lib/clienteTeste.js';
@@ -39,10 +39,12 @@ import { CobrarAba } from './CobrarAba.jsx';
 import { AReceberAba } from './AReceberAba.jsx';
 import { CaixaAba } from './CaixaAba.jsx';
 import { VendasAba } from './VendasAba.jsx';
+import { LinksAba } from './LinksAba.jsx';
+import { desdeDaAbaLinks, payLigado } from '../../lib/pay/link.js';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { BOTAO_CHEIO } from './estilos.js';
 
-const ABAS = ['cobrar', 'a-receber', 'caixa', 'vendas'];
+const ABAS = ['cobrar', 'a-receber', 'caixa', 'vendas', 'links'];
 const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
 const PAINEL = 'outline-none';
 
@@ -90,6 +92,11 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     () => (naVendas && contratosProntos ? vendasDoPeriodo({ contratos: contratosNorm, titulos: erroCriados ? null : criados, janela: janelaV, resp, dono: donoDasVendas }) : null),
     [naVendas, contratosProntos, contratosNorm, criados, erroCriados, janelaV, resp, donoDasVendas],
   );
+  // A aba Links (STRONIX Pay): as parcelas com link dos últimos 30 dias, lidas
+  // só com a aba aberta e o Pay ligado.
+  const pay = payLigado(appUser);
+  const naLinks = pay && abaAtual === 'links';
+  const linksQ = useTitulosComLink({ db, desde: naLinks ? desdeDaAbaLinks(hoje) : null, dono, active: listenersActive && naLinks });
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
@@ -100,6 +107,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const idsDeTeste = useMemo(() => [...leadsDeTeste(contratos)].sort().join(','), [contratos]);
   const totais = useTotaisAReceber({ db, dono, active: listenersActive && !filtrado && assinatura !== null && contratosProntos, versao, assinatura: assinatura || '', leadsDeTeste: idsDeTeste });
 
+  // Sem memo: a lista é curta e só existe com a aba Links aberta.
+  const comLink = naLinks && pronto && linksQ.titulos ? doRecorte(linksQ.titulos, resp, contratosById) : null;
   const vencidas = useMemo(() => (pronto ? doRecorte(vencidasQ.titulos, resp, contratosById) : null), [pronto, vencidasQ.titulos, resp, contratosById]);
   const doPeriodo = useMemo(() => (pronto ? doRecorte(periodoQ.titulos, resp, contratosById) : null), [pronto, periodoQ.titulos, resp, contratosById]);
   const pagosHoje = useMemo(() => (pronto ? doRecorte(hojeQ.titulos, resp, contratosById) : null), [pronto, hojeQ.titulos, resp, contratosById]);
@@ -133,6 +142,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
       ...(aReceber ? aReceber.grupos.flatMap((g) => g.titulos) : []),
       ...(abaAtual === 'caixa' ? pagosDia || [] : []),
       ...(vendas ? vendas.dias.flatMap((d) => d.vendas) : []),
+      ...(comLink || []),
     ].map((t) => t.leadId),
   });
   const numeros = numerosDaFaixa({ totais, vencidas, periodo: doPeriodo, pagosHoje, filtrado, rotuloPeriodo: janela.rotulo });
@@ -210,6 +220,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             <TabsTrigger value="a-receber" className={TAB_TRIGGER}>A receber</TabsTrigger>
             <TabsTrigger value="caixa" className={TAB_TRIGGER}>Caixa do dia</TabsTrigger>
             <TabsTrigger value="vendas" className={TAB_TRIGGER}>Vendas</TabsTrigger>
+            {pay && <TabsTrigger value="links" className={TAB_TRIGGER}>Links</TabsTrigger>}
           </TabsList>
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
               quando o botão que abriu a janela sumiu (o item saiu da fila).
@@ -248,6 +259,11 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               leadsById={leadsById}
             />
           </TabsContent>
+          {pay && (
+            <TabsContent value="links" ref={abaAtual === 'links' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              <LinksAba titulos={comLink} erro={linksQ.erro} hoje={hoje} leadsById={leadsById} contratosById={contratosById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 

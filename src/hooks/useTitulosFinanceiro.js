@@ -49,6 +49,12 @@ export const useTitulosAbertosEntre = ({ db, de, ate, dono = null, active = true
 export const useTitulosPagosNoDia = ({ db, dia, dono = null, active = true }) =>
   useAoVivo(db, comDono(dono, dia ? [['recebimento.data', '==', dia]] : null), active);
 
+// As parcelas com link de pagamento criado desde `desde` (ISO, aba Links do
+// STRONIX Pay). Sem dono, índice automático de um campo; com dono, o índice
+// (donoAuthUid, pagamentoLink.criadoEm).
+export const useTitulosComLink = ({ db, desde, dono = null, active = true }) =>
+  useAoVivo(db, comDono(dono, desde ? [['pagamentoLink.criadoEm', '>=', desde]] : null), active);
+
 // A soma e a contagem de tudo o que está em aberto na academia. Relê a cada
 // `versao` (a tela soma 1 a cada gravação), a cada `assinatura` nova (o texto
 // que muda quando as listas ao vivo mudam, por gravação de outra aba ou pessoa)

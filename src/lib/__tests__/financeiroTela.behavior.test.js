@@ -18,6 +18,7 @@ vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTitulosPagosNoDia: vi.fn(({ dia }) => ({ titulos: s.pagos[dia] ?? [], erro: false })),
   useTotaisAReceber: vi.fn(() => s.totais),
   useTitulosCriadosEntre: vi.fn(() => ({ titulos: s.criados, erro: false })),
+  useTitulosComLink: vi.fn(() => ({ titulos: null, erro: false })),
 }));
 // Só o getDoc do lead que a tela ainda não leu (AcoesFinanceiro) é dublê.
 vi.mock('firebase/firestore', async (orig) => ({ ...(await orig()), doc: vi.fn(() => ({})), getDoc: vi.fn(() => s.getDoc()) }));

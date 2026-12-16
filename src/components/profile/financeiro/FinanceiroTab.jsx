@@ -7,7 +7,7 @@
 // Renegociar (só no contrato) e Cancelar parcela, cada um pela permissão do perfil. A conta mora
 // em src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
 import { Fragment, useRef, useState } from 'react';
-import { CalendarClock, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
+import { CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { acoesDoFinanceiro } from '../../../lib/financeiro/permissoes.js';
@@ -21,6 +21,10 @@ import { CancelarTituloModal } from '../../../modals/CancelarTituloModal.jsx';
 import { TrocarVencimentoModal } from '../../../modals/TrocarVencimentoModal.jsx';
 import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
+import { LinkPagamentoModal } from '../../../modals/LinkPagamentoModal.jsx';
+import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
+import { cancelarLinksDasParcelas } from '../../../lib/pay/chamarPay.js';
+import { payLigado, seloDoLink } from '../../../lib/pay/link.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -46,7 +50,7 @@ function notaDe(t, situacao, hoje) {
   if (situacao === 'pago') {
     const r = t.recebimento || {};
     const parte = r.valorCentavos != null && r.valorCentavos < t.valorCentavos ? `${brl(r.valorCentavos)} de ${brl(t.valorCentavos)}` : null;
-    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte].filter(Boolean).join(' · ');
+    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, r.porId === 'pagarme' ? 'pelo link' : null].filter(Boolean).join(' · ');
   }
   if (situacao === 'vencido') return `Venceu há ${plural(diasDeAtraso(t, hoje), 'dia', 'dias')}`;
   if (situacao === 'cancelado') {
@@ -73,10 +77,10 @@ function Total({ titulo, valor, linha, tom }) {
 
 // O menu da linha em aberto, de quem vende. A janela abre depois de o menu
 // fechar e devolver o foco ao botão (o MoreActionsMenu explica por quê).
-function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, onCancelar }) {
+function MenuDaParcela({ rotulo, pode, podeRenegociar, podeLink = false, onLink, onTrocar, onRenegociar, onCancelar }) {
   const depois = useRef(null);
   // Sem nenhuma ação liberada pelo perfil, o menu nem aparece.
-  if (!pode.vencimento && !(podeRenegociar && pode.renegociar) && !pode.cancelar) return null;
+  if (!podeLink && !pode.vencimento && !(podeRenegociar && pode.renegociar) && !pode.cancelar) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -95,6 +99,11 @@ function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, o
           if (run) setTimeout(run, 0);
         }}
       >
+        {podeLink && (
+          <DropdownMenuItem onSelect={() => { depois.current = onLink; }} className="cursor-pointer">
+            <Link2 className="size-4" aria-hidden="true" /> Link para pagar
+          </DropdownMenuItem>
+        )}
         {pode.vencimento && (
           <DropdownMenuItem onSelect={() => { depois.current = onTrocar; }} className="cursor-pointer">
             <CalendarClock className="size-4" aria-hidden="true" /> Trocar vencimento
@@ -118,7 +127,13 @@ function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, o
   );
 }
 
-function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registrar, abrir }) {
+const TOM_DO_SELO = {
+  azul: 'text-brand-700 dark:text-[#9FBCFF]',
+  cinza: 'text-muted-foreground',
+  vermelho: 'font-semibold text-rose-700 dark:text-rose-300',
+};
+
+function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna, registrar, abrir }) {
   return (
     <div className="mt-2.5 overflow-x-auto overscroll-x-contain">
       <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
@@ -137,6 +152,7 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
             const nota = notaDe(t, s, hoje);
             const devendo = s === 'aberto' || s === 'vencido';
             const nome = nomeDaLinha(t);
+            const selo = seloDoLink(t.pagamentoLink, hoje);
             return (
               <tr key={t.id} data-situacao={s} className={cn('border-b border-border last:border-b-0', s === 'vencido' && 'bg-rose-500/[0.04]')}>
                 <td className="px-2.5 py-[11px] font-medium">{nome}</td>
@@ -148,6 +164,11 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
                     {SITUACAO[s].texto}
                   </span>
                   {nota && <span className="ml-2 text-[12.5px] text-muted-foreground">{nota}</span>}
+                  {selo && (
+                    <span className={cn('mt-1 flex items-center gap-1 text-[12px]', TOM_DO_SELO[selo.tom])}>
+                      <Link2 size={12} aria-hidden="true" />{selo.texto}
+                    </span>
+                  )}
                 </td>
                 {comAcoes && (
                   <td className="px-2.5 py-[7px] text-right">
@@ -162,6 +183,8 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
                           rotulo={nome}
                           pode={pode}
                           podeRenegociar={Boolean(t.contratoId)}
+                          podeLink={podeLink}
+                          onLink={() => abrir('link', t.id)}
                           onTrocar={() => abrir('trocar', t.id)}
                           onRenegociar={() => abrir('renegociar', t.id)}
                           onCancelar={() => abrir('cancelar', t.id)}
@@ -193,6 +216,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const agora = agoraFixo || relogio;
   // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar' | 'trocar' | 'renegociar' | 'nova', id }.
   const [acao, setAcao] = useState(null);
+  const { financeiro: configFinanceiro } = useGeneralConfig();
   const celulas = useRef(new Map());
   const novaRef = useRef(null);
 
@@ -202,6 +226,8 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const hoje = hojeEmBrasilia(agora);
   const pode = acoesDoFinanceiro(appUser);
   const comAcoes = Boolean(db && lead);
+  // O link para pagar (STRONIX Pay) é de quem recebe, só com o Pay ligado.
+  const podeLink = comAcoes && pode.receber && payLigado(appUser);
   const contratoDe = (id) => (contratos || []).find((c) => c.id === id) || null;
   const abrir = (tipo, id = null) => setAcao({ tipo, id });
   const registrar = (id) => (el) => { if (el) celulas.current.set(id, el); else celulas.current.delete(id); };
@@ -214,6 +240,9 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   };
   const aberto = acao?.id ? titulos.find((t) => t.id === acao.id) || null : null;
   const base = { db, lead, appUser, onClose: fechar, onDone: fechar };
+  // Recebida, cancelada ou renegociada à mão, a parcela não precisa mais do
+  // link: o servidor cancela no Pagar.me só os das parcelas que mudaram.
+  const fecharECancelarLinks = () => { cancelarLinksDasParcelas(titulos.filter((t) => t.status === 'aberto')); fechar(); };
   const props = aberto ? { ...base, titulo: aberto, contrato: contratoDe(aberto.contratoId) } : null;
   const emAbertoDoMesmo = aberto ? titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId) : [];
 
@@ -229,12 +258,13 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   // "Lançar e receber" perdia o Receber.
   const janelas = (
     <Fragment key="janelas">
-      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
+      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} onDone={fecharECancelarLinks} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
       {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulo={comNomeNaTela(aberto)} titulos={titulos} />}
-      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} titulo={comNomeNaTela(aberto)} />}
+      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} onDone={fecharECancelarLinks} titulo={comNomeNaTela(aberto)} />}
+      {acao?.tipo === 'link' && aberto && <LinkPagamentoModal {...props} config={configFinanceiro} agora={agora} />}
       {acao?.tipo === 'trocar' && aberto && <TrocarVencimentoModal {...props} agora={agora} />}
       {acao?.tipo === 'renegociar' && aberto && (
-        <RenegociarModal {...base} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
+        <RenegociarModal {...base} onDone={fecharECancelarLinks} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
       )}
       {acao?.tipo === 'nova' && <NovaCobrancaModal {...base} contratos={contratos} agora={agora} />}
     </Fragment>
@@ -264,7 +294,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const grupos = [...porContrato.entries()]
     .map(([id, lista]) => ({ id, contrato: contratoDe(id), venda: vendaDe(id), lista: lista.slice().sort(emOrdem) }))
     .sort((a, b) => (b.venda?.getTime() || 0) - (a.venda?.getTime() || 0));
-  const tabela = { hoje, comAcoes, pode, registrar, abrir };
+  const tabela = { hoje, comAcoes, pode, podeLink, registrar, abrir };
 
   return (
     <div className="flex flex-col gap-3.5">

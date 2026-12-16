@@ -154,6 +154,7 @@ export const FINANCEIRO_SUBS = Object.freeze({
   'a-receber': 'a-receber',
   caixa: 'caixa',
   vendas: 'vendas',
+  links: 'links',
 });
 
 // A Loja do Stronilead (src/lib/loja.js): a vitrine é o endereço curto
