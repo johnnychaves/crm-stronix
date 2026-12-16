@@ -24,6 +24,7 @@ import { problemaDosSubstitutos, substitutoDe, modalidadesComAluno } from '../sr
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { ACTIONS, ROLES, roleOf, problemaDoPerfil, PERFIS_FABRICA, atendeLeads } from '../src/lib/acesso.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
+import { claimsDaAcademia } from '../src/lib/loginSupabase.js';
 import {
   SET_ROLE_ACTION,
   PROFESSOR_LINK_MESSAGES,
@@ -295,7 +296,8 @@ async function handleCreate(req, res) {
     }
 
     // Vincula o novo usuário ao MESMO tenant do admin que o criou.
-    await adminAuth.setCustomUserClaims(userRecord.uid, { tenantId: auth.tenantId });
+    // Na Gestão, com a marca do Supabase (src/lib/loginSupabase.js).
+    await adminAuth.setCustomUserClaims(userRecord.uid, claimsDaAcademia(auth.tenantId, seats));
 
     await usersCollection(auth.tenantId)
       .doc(userRecord.uid)

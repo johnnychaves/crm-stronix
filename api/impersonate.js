@@ -2,6 +2,8 @@ import { adminAuth, adminDb, verifyRequest } from './_firebaseAdmin.js';
 import { usersCollection } from './_auth.js';
 import { logAudit } from './_audit.js';
 import { withSentry } from './_sentry.js';
+import { ehGestao } from '../src/lib/produto.js';
+import { PAPEL_NO_SUPABASE } from '../src/lib/loginSupabase.js';
 
 // "Entrar como" — duas ações num só endpoint (o plano Hobby do Vercel limita o
 // nº de Serverless Functions, então start+return moram aqui):
@@ -62,6 +64,8 @@ async function handleStart(auth, tenantId, res) {
     tenantId, // garante o tenant certo mesmo se o admin legado não tiver o claim persistido
     impersonatedBy: auth.uid,
     impersonatedTenant: tenantId,
+    // Na Gestão, a marca do Supabase (src/lib/loginSupabase.js).
+    ...(ehGestao(tenant) ? { role: PAPEL_NO_SUPABASE } : {}),
   });
   await logAudit({
     action: 'impersonate.start', tenantId, actorUid: auth.uid,
