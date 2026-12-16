@@ -962,16 +962,24 @@ service cloud.firestore {
     // comum passa a pagar o get() do cadastro que o isAdmin no fim evitava: uma
     // leitura a mais por gravação de contrato, que é rara (matrícula,
     // renovação, desfecho).
+    //
+    // O resumo da assinatura (`assinatura`: enviado, assinado em, versão,
+    // trava da catraca) é só do servidor (api/_assinatura.js e
+    // api/_assinaturaPublica.js, pelo SDK de administrador): o navegador não
+    // cria contrato com ele nem o muda, senão daria para pôr "Assinado em" num
+    // contrato que ninguém assinou ou apagar o selo (code review de 15/12/2026).
     match /artifacts/{appId}/public/data/stronix_contratos/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar'])
+        && !('assinatura' in request.resource.data)
         && !professorDeFabrica(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar', 'contrato.corrigir', 'contrato.trancar', 'contrato.cancelar'])
         && (request.resource.data.get('consultantAuthUid', null)
               == resource.data.get('consultantAuthUid', null)
             || pode(appId, ['contrato.responsavel']))
+        && request.resource.data.get('assinatura', null) == resource.data.get('assinatura', null)
         && !professorDeFabrica(appId);
       allow delete: if false;
     }

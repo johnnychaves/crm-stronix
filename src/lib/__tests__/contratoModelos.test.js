@@ -37,6 +37,10 @@ describe('campos', () => {
     expect(v['aluno.nascimento']).toBe('14/03/1994');
     expect(v['aluno.endereco']).toBe('Rua Padre Chagas, 215, ap. 302, Moinhos de Vento, Porto Alegre/RS');
     expect(v['responsavel.nome']).toBe('');
+    // Code review de 15/12/2026: CPF incompleto conta como faltando, para a
+    // venda pedir de novo.
+    expect(valoresDosCampos({ lead: { ...mariana, cpf: '1234567890' }, contrato, academia, hoje })['aluno.cpf']).toBeNull();
+    expect(valoresDosCampos({ lead: { ...mariana, birthDate: new Date(2014, 2, 14), isMinor: true, guardian: { name: 'Ana', phone: '51999999999' }, guardianCpf: '111' }, contrato, academia, hoje })['responsavel.cpf']).toBeNull();
     expect(v['contrato.plano']).toBe('Musculação Anual');
     expect(v['contrato.modalidades']).toBe('Musculação');
     expect(v['contrato.inicio']).toBe('14/12/2026');

@@ -42,3 +42,21 @@ describe('regra de stronix_assinaturas', () => {
     expect(gravam).toEqual([]);
   });
 });
+
+// Code review de 15/12/2026: a regra de stronix_contratos deixava o navegador
+// gravar o resumo `assinatura` (marcar "assinado" sem ninguém assinar).
+const contratos = RULES.match(/match \/artifacts\/\{appId\}\/public\/data\/stronix_contratos\/\{id\} \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+describe('o resumo da assinatura em stronix_contratos', () => {
+  it('o navegador não cria contrato com o resumo nem o muda', () => {
+    const criar = contratos.match(/allow create: if ([\s\S]*?);/)?.[1] ?? '';
+    const mudar = contratos.match(/allow update: if ([\s\S]*?);/)?.[1] ?? '';
+    expect(criar).toContain("!('assinatura' in request.resource.data)");
+    expect(mudar).toContain("request.resource.data.get('assinatura', null) == resource.data.get('assinatura', null)");
+  });
+  it('nenhuma gravação do navegador em contrato leva a chave assinatura', () => {
+    const raiz = fileURLToPath(new URL('../', import.meta.url));
+    for (const n of ['contractsWrites.js', 'transferenciaWrites.js', 'transferencia.js', 'clientImportWrites.js']) {
+      expect(readFileSync(join(raiz, n), 'utf8')).not.toMatch(/\bassinatura\s*:/);
+    }
+  });
+});

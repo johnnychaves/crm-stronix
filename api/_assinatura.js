@@ -38,7 +38,8 @@ import { academiaDoPerfil, contratoDeExemplo, valoresDosCampos } from '../src/li
 import { normalizarBlocos } from '../src/lib/contratoModelos/documento.js';
 import {
   CAMPOS_DO_CADASTRO, DIA_MS, LETRAS_DO_CODIGO, LINK_DIAS, STATUS, blocosCongelados, codigoDoDocumento, contratoParaOsCampos,
-  lerDadosDaVenda, listaDeCampos, mensagemDoContrato, oQueFalta, quemAssina, regraDeAssinatura,
+  lerDadosDaVenda, listaDeCampos, menorSemResponsavel, mensagemDoContrato, oQueFalta, quemAssina, regraDeAssinatura,
+  termosDoContrato, textoDoMenorSemResponsavel,
 } from '../src/lib/contratoModelos/assinatura.js';
 
 export { ASSINATURAS, hashDoTexto };
@@ -126,6 +127,15 @@ export function canaisPossiveis(lead, tenant, agora = new Date()) {
       ? { pode: false, motivo: 'O Stronizap não está ligado.' }
       : (telefone.length >= 10 ? { pode: true, para: telefone } : { pode: false, motivo: 'O cadastro não tem WhatsApp.' }),
   };
+}
+
+// A origem do link mandado ao aluno. Em produção sai sempre do endereço do
+// produto: o cabeçalho Origin vem de quem chama a api, e um Origin de outro
+// site mandaria pelo e-mail e pelo WhatsApp da academia um link de fora pedindo
+// CPF e nascimento (code review de 15/12/2026). No preview e no local segue a
+// origem aberta, como os links que a pessoa copia na tela.
+export function origemDoLink(tenant, origem, ambiente = process.env.VERCEL_ENV) {
+  return origemDosLinks(tenant, ambiente === 'production' ? '' : (origem || ''));
 }
 
 // --- Leitura -------------------------------------------------------------------
@@ -221,6 +231,9 @@ async function handlePrevia(req, res) {
   const lido = await lerModeloDoPlano(tenantId, plano);
   if (lido.recusa) return res.status(200).json({ modelo: null, problema: lido.recusa.body.message });
   const agora = new Date();
+  // O menor sem o responsável na ficha não recebe contrato: a venda avisa e
+  // segue sem mandar.
+  if (menorSemResponsavel(lead, agora)) return res.status(200).json({ modelo: null, problema: textoDoMenorSemResponsavel(lead.name) });
   // O contrato ainda não existe: os campos dele saem do plano, começando hoje.
   // Eles nunca faltam; o que importa aqui é o cadastro e a academia.
   const valores = montarValores({ lead, contrato: null, plano, modalidades, tenant, perfil, agora });
@@ -265,9 +278,11 @@ async function handleEnviar(req, res) {
   if (lido.recusa) return responder(res, lido.recusa);
 
   const agora = new Date();
+  if (menorSemResponsavel(lead, agora)) return responder(res, refusal(422, 'menor_sem_responsavel', textoDoMenorSemResponsavel(lead.name)));
   const menor = isMinorNow(lead, agora);
   // Os dados que a venda pediu no passo: gravados no cadastro antes de montar
-  // o texto, só nos campos que estavam vazios (nunca troca o que já existe).
+  // o texto, só nos campos que faltavam (vazios, ou o CPF incompleto ou
+  // errado, que conta como falta).
   if (req.body?.dados && typeof req.body.dados === 'object') {
     const antes = oQueFalta(lido.modelo.blocos, montarValores({ lead, contrato, plano, modalidades, tenant, perfil, agora }), { menor });
     const lidos = lerDadosDaVenda(req.body.dados, antes.cadastro, isoDoDia(diaDeBrasilia(agora)));
@@ -304,10 +319,15 @@ async function handleEnviar(req, res) {
   const regra = lido.regra;
   const expira = admin.firestore.Timestamp.fromMillis(agora.getTime() + LINK_DIAS * DIA_MS);
   const prazoDaTrava = admin.firestore.Timestamp.fromMillis(agora.getTime() + regra.prazoDias * DIA_MS);
+  // Os termos do contrato que vão no texto: o Corrigir que mudar um deles
+  // deixa este envio sem valer (api/_assinaturaPublica.js) e a ficha pede o
+  // reenvio.
+  const termos = termosDoContrato(contrato);
 
   await col.firestore.runTransaction(async (tx) => {
     const atual = dadosDo(await tx.get(contratoRef));
-    if (!atual || atual.status === 'cancelado') {
+    // O texto saiu do contrato lido antes: corrigido no meio, não manda.
+    if (!atual || atual.status === 'cancelado' || termosDoContrato(atual) !== termos) {
       throw Object.assign(new Error('contrato mudou'), { code: 'contrato-mudou' });
     }
     const resumo = atual.assinatura && typeof atual.assinatura === 'object' ? atual.assinatura : {};
@@ -336,6 +356,7 @@ async function handleEnviar(req, res) {
       conferir: { cpf: quem.cpf, nascimento },
       blocos,
       hash,
+      termos,
       status: STATUS.ENVIADO,
       bloquear: trava,
       prazoDias: trava ? regra.prazoDias : null,
@@ -357,18 +378,20 @@ async function handleEnviar(req, res) {
         ultimoId: id,
         ultimoStatus: STATUS.ENVIADO,
         ultimaVersao: lido.modelo.versao,
+        ultimosTermos: termos,
         enviadoEm: admin.firestore.FieldValue.serverTimestamp(),
         bloquear: trava,
         bloqueiaEm: bloqueia,
         assinadoId: resumo.assinadoId || null,
         assinadoEm: resumo.assinadoEm || null,
         assinadaVersao: resumo.assinadaVersao ?? null,
+        assinadoTermos: resumo.assinadoTermos ?? null,
       },
     });
   });
 
   const academia = tenant.displayName || tenantId;
-  const link = `${origemDosLinks(tenant, req.headers?.origin || '')}/assinar/${enderecoDaAcademia(tenantId)}/${id}`;
+  const link = `${origemDoLink(tenant, req.headers?.origin)}/assinar/${enderecoDaAcademia(tenantId)}/${id}`;
   const texto = mensagemDoContrato({ academia, nome: quem.nome, link, papel: quem.papel, nomeDoAluno: lead.name });
   const resultado = {};
   if (canais.email) resultado.email = await mandarEmail({ para: possiveis.email.para, academia, texto, link, codigo, req });

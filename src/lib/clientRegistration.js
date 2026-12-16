@@ -47,6 +47,9 @@ export function readClientRegistration(lead = {}, now = new Date()) {
     guardianPhone: formatPhone(g.phone || ''),
     guardianRelation: g.relationship || '',
     guardianLeadId: g.leadId || '',
+    // O CPF do responsável fica fora do mapa `guardian` (o contrato para
+    // assinar confere por ele), no campo `guardianCpf` do lead.
+    guardianCpf: lead.guardianCpf ? formatCPF(lead.guardianCpf) : '',
     cep: a.cep || '', street: a.street || '', number: a.number || '',
     complement: a.complement || '', neighborhood: a.neighborhood || '',
     city: a.city || '', state: a.state || '',
@@ -105,6 +108,9 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
       relationship: form.guardianRelation,
       leadId: form.guardianLeadId,
     }));
+    // Só quem lê o formulário inteiro manda o campo: sem ele, o CPF gravado fica.
+    // Chave desligada apaga o CPF junto com o responsável.
+    if ('guardianCpf' in form) patch.guardianCpf = form.isMinor ? nullify(form.guardianCpf) : null;
   }
   // Reatribuição de consultor: qualquer membro da equipe pode passar a bola,
   // e os três campos vão JUNTOS (consultantAuthUid é a chave de permissão e a

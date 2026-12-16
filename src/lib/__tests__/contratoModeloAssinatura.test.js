@@ -8,6 +8,7 @@ import {
   oQueFalta, situacaoDoEnvio, estaBloqueado, seloDaAssinatura, mensagemDoContrato,
   mascaraDeData, quandoAssinou, rotulosDaConferencia, lerDadosDaVenda, pedidosDoPasso, faltaDoPassoAssinatura,
   textoDoEnvio, linhasDosEnvios, linkDaAssinatura, versaoParaReenviar, listaDeBloqueados,
+  menorSemResponsavel, textoDoMenorSemResponsavel, termosDoContrato, termosMudaram, contratoMudouDesde,
 } from '../contratoModelos/assinatura.js';
 
 const CPF = '52998224725';
@@ -79,7 +80,7 @@ describe('situação, trava e selo', () => {
   });
   it('selo: assinado, não assinado, versão nova esperando, nunca mandado', () => {
     const curta = () => '13/12';
-    expect(seloDaAssinatura({ assinadoEm: 'x', assinadoId: 'a', ultimoId: 'a', ultimoStatus: 'assinado' }, curta)).toEqual({ tom: 'ok', texto: 'Assinado em 13/12', pendenteNovo: false });
+    expect(seloDaAssinatura({ assinadoEm: 'x', assinadoId: 'a', ultimoId: 'a', ultimoStatus: 'assinado' }, curta)).toEqual({ tom: 'ok', texto: 'Assinado em 13/12', pendenteNovo: false, mudou: false });
     expect(seloDaAssinatura({ assinadoEm: 'x', assinadoId: 'a', ultimoId: 'b', ultimoStatus: 'enviado' }, curta).pendenteNovo).toBe(true);
     expect(seloDaAssinatura({ ultimoId: 'b' }, curta).texto).toBe('Não assinado');
     expect(seloDaAssinatura(null, curta)).toBeNull();
@@ -180,5 +181,53 @@ describe('Clientes bloqueados', () => {
   it('contrato cancelado ou vencido sai da lista', () => {
     const docs = [env('a', { bloqueiaEm: AGORA - DIA }), env('b', { bloqueiaEm: AGORA - DIA })];
     expect(listaDeBloqueados(docs, AGORA, 3, (id) => id !== 'c-b').bloqueados.map((l) => l.nome)).toEqual(['a']);
+  });
+});
+
+// Code review de 15/12/2026: os achados graves.
+describe('menor sem a marca de menor', () => {
+  const agora = new Date('2026-12-15T15:00:00Z');
+  it('menos de 18 anos pela data e sem a marca: barra o envio', () => {
+    expect(menorSemResponsavel({ birthDate: new Date('2012-05-10T12:00:00Z') }, agora)).toBe(true);
+    expect(textoDoMenorSemResponsavel('Bia Souza')).toContain('Bia tem menos de 18 anos');
+  });
+  it('maior de idade, sem nascimento ou já marcado como menor: não barra', () => {
+    expect(menorSemResponsavel({ birthDate: new Date('1990-12-13T12:00:00Z') }, agora)).toBe(false);
+    expect(menorSemResponsavel({}, agora)).toBe(false);
+    expect(menorSemResponsavel({ isMinor: true, birthDate: new Date('2012-05-10T12:00:00Z'), guardian: { name: 'Ana', phone: '51999999999' } }, agora)).toBe(false);
+  });
+});
+
+describe('termos do contrato', () => {
+  const k = { planId: 'p1', value: 1200, listValue: 1300, durationMonths: 12, startsAt: new Date('2026-12-15T02:00:00Z'), adicionais: [{ id: 'b', valorMensal: 9.9 }, { id: 'a', valorMensal: 20 }] };
+  const marca = termosDoContrato(k);
+  it('o fim e a ordem dos adicionais não mudam a marca', () => {
+    expect(termosDoContrato({ ...k, endsAt: new Date(), adicionais: [...k.adicionais].reverse() })).toBe(marca);
+    expect(termosMudaram(marca, { ...k, endsAt: new Date('2028-01-01') })).toBe(false);
+  });
+  it('valor, tabela, plano, duração, dia do início e adicional mudam a marca', () => {
+    expect(termosMudaram(marca, { ...k, value: 1100 })).toBe(true);
+    expect(termosMudaram(marca, { ...k, listValue: 1200 })).toBe(true);
+    expect(termosMudaram(marca, { ...k, planId: 'p2' })).toBe(true);
+    expect(termosMudaram(marca, { ...k, durationMonths: 6 })).toBe(true);
+    expect(termosMudaram(marca, { ...k, startsAt: new Date('2026-12-16T12:00:00Z') })).toBe(true);
+    expect(termosMudaram(marca, { ...k, adicionais: [] })).toBe(true);
+  });
+  it('o dia do início é o de Brasília', () => {
+    // 02:00 UTC do dia 15 é 23:00 do dia 14 em Brasília.
+    expect(termosMudaram(marca, { ...k, startsAt: new Date('2026-12-15T01:00:00Z') })).toBe(false);
+  });
+  it('envio de antes da marca: não dá para saber, não mudou', () => {
+    expect(termosMudaram(null, { ...k, value: 1 })).toBe(false);
+    expect(termosMudaram(undefined, { ...k, value: 1 })).toBe(false);
+  });
+  it('na ficha: compara com o envio que espera ou com a assinatura que vale', () => {
+    const mudado = { ...k, value: 1000 };
+    expect(contratoMudouDesde({ ultimoId: 'e', ultimoStatus: 'enviado', ultimosTermos: marca }, mudado)).toBe(true);
+    expect(contratoMudouDesde({ ultimoId: 'e', ultimoStatus: 'enviado', ultimosTermos: marca }, k)).toBe(false);
+    expect(contratoMudouDesde({ ultimoId: 'a', ultimoStatus: 'assinado', assinadoId: 'a', assinadoTermos: marca }, mudado)).toBe(true);
+    expect(contratoMudouDesde(null, mudado)).toBe(false);
+    const curta = () => '13/12';
+    expect(seloDaAssinatura({ assinadoEm: 'x', assinadoId: 'a', ultimoId: 'a', ultimoStatus: 'assinado', assinadoTermos: marca }, curta, mudado)).toMatchObject({ tom: 'falta', mudou: true });
   });
 });

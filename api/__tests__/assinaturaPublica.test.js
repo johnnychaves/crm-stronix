@@ -54,6 +54,7 @@ vi.mock('../_sentry.js', () => ({ withSentry: (h) => h, captureError: async () =
 
 const { default: handler } = await import('../tenant-resolve.js');
 const { hashDoTexto } = await import('../_assinaturaBase.js');
+const { termosDoContrato } = await import('../../src/lib/contratoModelos/assinatura.js');
 
 const T = 'academia-teste';
 const ID = 'Ab12Cd34Ef56Gh78Ij90Kl12';
@@ -150,7 +151,7 @@ describe('assinatura-assinar', () => {
     const doc = banco.docs.get(`${BASE}/stronix_assinaturas/${ID}`);
     expect(doc.status).toBe('assinado');
     expect(doc.assinatura).toEqual({ nome: 'Bia Souza', cpfFinal: '***.***.247-25', papel: 'aluno', em: 'TS', ip: '203.0.113.7', aparelho: 'Celular de teste', desenho: DESENHO, hash: HASH });
-    expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura).toEqual({ ultimoId: ID, ultimoStatus: 'assinado', assinadoId: ID, assinadoEm: 'TS', assinadaVersao: 2 });
+    expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura).toEqual({ ultimoId: ID, ultimoStatus: 'assinado', assinadoId: ID, assinadoEm: 'TS', assinadaVersao: 2, assinadoTermos: null });
     expect((await assinar()).statusCode).toBe(409);
   });
 
@@ -161,6 +162,36 @@ describe('assinatura-assinar', () => {
     await assinar();
     expect(banco.docs.get(`${BASE}/stronix_assinaturas/${VELHO}`)).toMatchObject({ status: 'substituido', substituidoPor: ID });
     expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura).toMatchObject({ assinadoId: ID, assinadaVersao: 2 });
+  });
+
+  // Code review de 15/12/2026: o envio recusa contrato cancelado, mas o link
+  // mandado antes do cancelamento continuava assinável.
+  it('contrato cancelado depois do envio: recusa sem gravar', async () => {
+    banco.docs.set(`${BASE}/stronix_contratos/k1`, { status: 'cancelado', assinatura: { ultimoId: ID, ultimoStatus: 'enviado' } });
+    const r = await assinar();
+    expect(r.statusCode).toBe(410);
+    expect(r.body.error).toBe('cancelado');
+    expect(banco.docs.get(`${BASE}/stronix_assinaturas/${ID}`).status).toBe('enviado');
+    expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura.ultimoStatus).toBe('enviado');
+  });
+
+  // Code review de 15/12/2026: o Corrigir mudava o valor depois do envio, e o
+  // link antigo assinava o texto com o valor velho.
+  it('contrato corrigido depois do envio: o link não abre nem assina', async () => {
+    const VENDIDO = { planId: 'p1', value: 1200, listValue: 1200, durationMonths: 12, startsAt: new Date('2026-12-15T12:00:00Z') };
+    banco.docs.set(`${BASE}/stronix_assinaturas/${ID}`, { ...ENVIO, termos: termosDoContrato(VENDIDO) });
+    banco.docs.set(`${BASE}/stronix_contratos/k1`, { ...VENDIDO, value: 1000, assinatura: { ultimoId: ID, ultimoStatus: 'enviado' } });
+    const aberto = await chamar(pedido('assinatura-abrir', certo));
+    expect(aberto.statusCode).toBe(409);
+    expect(aberto.body.error).toBe('mudou');
+    const r = await assinar();
+    expect(r.statusCode).toBe(409);
+    expect(r.body.error).toBe('mudou');
+    expect(banco.docs.get(`${BASE}/stronix_assinaturas/${ID}`).status).toBe('enviado');
+    // Trancar ou Dar dias mexem só no fim: o link continua valendo.
+    banco.docs.set(`${BASE}/stronix_contratos/k1`, { ...VENDIDO, endsAt: new Date('2028-01-01T12:00:00Z'), assinatura: { ultimoId: ID, ultimoStatus: 'enviado' } });
+    expect((await assinar()).statusCode).toBe(200);
+    expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura.assinadoTermos).toBe(termosDoContrato(VENDIDO));
   });
 
   it('link vencido e texto mexido são recusados sem gravar', async () => {
