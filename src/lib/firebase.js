@@ -175,6 +175,10 @@ export const TITULOS_PATH = 'stronix_titulos';
 // Os comprovantes do recebimento (Financeiro C, PR 2; spec
 // 2026-12-01-financeiro-c, Parte 2): a cópia que não muda de cada Receber.
 export const COMPROVANTES_PATH = 'stronix_comprovantes';
+// As notas fiscais de serviço (spec 2026-12-16-nota-fiscal-design): uma por
+// recebimento, ou uma por repasse do cartão de crédito, com o id
+// {comprovanteId}_{parte}. Só o servidor grava; o navegador só lê.
+export const NOTAS_PATH = 'stronix_notas';
 // Registro geral da ficha (Stronix 2.0): uma linha por mudança importante, com
 // quem, quando e o antes e o depois. Só se cria, no lote da mudança; ninguém
 // edita nem apaga (src/lib/registro.js).
