@@ -711,6 +711,17 @@ A venda gera os títulos do cliente (`stronix_titulos`), e a ficha ganha a aba F
 - **Taxa da maquininha** (campo `taxas` de `stronix_config/financeiro`, `TAXA_FORMAS`, crédito por vez de 1x a 12x na tela, até 24x na leitura): `taxaDoRecebimento` e `taxaDaLinha` (`src/lib/financeiro/taxa.js`). O `receberTitulos` grava `taxaCentavos` (opcional na regra, até o recebido). O Receber mostra a taxa sem mudar o valor cobrado. O Caixa do dia mostra bruto, taxa e líquido, e "Líquido (parcial)" quando há recebimento sem a chave. Receita, comissão e comprovante ficam no bruto.
 - **Testes:** `titulos`, `pagamentoVenda`, `titulosRules`, `titulosWrites`, `cobranca`, `correcao`, `acrescimo`, `taxa`, `comprovante`, `comprovantesWrites`, `comprovantesRules`, `financeiroConfig`, `financeiroTab`, `financeiroLinhaDoTempo`, `medir`, `comissoesCalcular`, `avisosNovos` e, em jsdom, `receberTitulos`, `financeiroAcoes`, `cobrancaJanelas`, `receberAcrescimo`, `receberTaxa`, `receberComprovante`, `financeiroSection` e `comprovanteScreen`.
 
+## Nota fiscal de serviço
+
+NFS-e automática pela Focus NFe, só com o Stronix 2.0. Spec `docs/superpowers/specs/2026-12-16-nota-fiscal-design.md`. Etapa 1 (regras, coleção e configuração; nada é emitido ainda).
+
+- **A nota acompanha o que entra** (Johnny, 16/12/2026): uma nota por recebimento no dia dele; no cartão de crédito, uma por vez do cartão no dia do repasse (`partesDoRecebimento`, `diaDoRepasse`; sábado e domingo vão para a segunda). Nunca a nota cheia na venda.
+- **As contas** moram em `src/lib/notaFiscal/` (`config.js` sem import; `notas.js` só importa `../guardian.js`, `../financeiro/recebimento.js` e `./config.js`), porque a `api/` as lê. Arquivo novo entra no `notaFiscalImports.test.js`.
+- **Só serviço:** item com `tipo: 'produto'` fica fora do valor e do texto (`ehServico`); só produto não gera nota. Teste, avulsa (com `avulsas` desligado) e emissão desligada também não (`SEM_NOTA`).
+- **Por forma de pagamento** (`formas`, decisão do Johnny em 16/12/2026; `modoDaForma`): `auto` sai sozinha, `manual` fica `aguardando` até alguém emitir, `nao` não gera nota (motivo `forma`). O recebimento continua no Caixa e nos relatórios; com forma em `nao`, o painel mostra o lembrete do contador (`avisoDasFormas`).
+- **Configuração** no mapa `notaFiscal` de `stronix_config/financeiro`, lida pelo `configNotaFiscal` e entregue pelo App em `financeiro.notaFiscal`; painel `NotaFiscalPainel` no topo de Configurações → Financeiro, um campo por vez (`gravarConfigNota`, em `src/lib/notaFiscalWrites.js`). O `ligada` não tem campo: liga o servidor na etapa 4.
+- **`stronix_notas/{comprovanteId}_{parte}`**: só o servidor grava; lê quem lê os comprovantes, com o "Só os dele" (`notasRules.test.js`). Publicar a regra antes do merge. O documento guarda só o final do CPF do tomador (`tomadorParaGravar`).
+
 ## Financeiro da academia (tela)
 
 Menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor e consultor. O professor não abre. Spec em `docs/superpowers/specs/2026-12-01-financeiro-contas-a-receber-design.md`.
