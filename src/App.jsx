@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -137,6 +137,8 @@ import { LojaView } from './views/loja/LojaView.jsx';
 import { LOJA_NOVO_ATE } from './lib/loja.js';
 import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
+import { MensagensView } from './views/mensagens/MensagensView.jsx';
+import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
@@ -1878,12 +1880,32 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
+                )}
+                {/* Mensagens automáticas aos alunos (proposta aprovada pelo
+                    Johnny em 16/12/2026), com o Stronix 2.0 e a permissão
+                    mensagens.montar. */}
+                {nav.mensagens && (
+                  <SidebarItem
+                    icon={<Send className="w-[18px] h-[18px]" />}
+                    label="Mensagens"
+                    href={menuHref('mensagens')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'mensagens'}
+                    novo={isNewFeatureOn(MENSAGENS_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={MENSAGENS_NOVO_ATE}
+                        tone="alert"
+                        title="Mensagens automáticas"
+                        description="Cobrança, vencimento do contrato, aniversário e outras, saindo sozinhas pelo app, WhatsApp e e-mail. Comece por modelos prontos."
+                      />
+                    ) : null}
+                  />
                 )}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
@@ -1978,6 +2000,7 @@ useEffect(() => {
               {activeTab === 'agenda' && 'Agenda'}
               {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
+              {activeTab === 'mensagens' && 'Mensagens'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
@@ -2167,6 +2190,8 @@ useEffect(() => {
                   da academia da sessão (contratosProntos). A key fica numa
                   linha própria por causa da varredura do filtrosNoEndereco. */}
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
+                key={sessionTenant} />}
+              {activeTab === 'mensagens' && <MensagensView db={db} appUser={appUser} tenantName={tenantDisplayName} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('mensagens', id)}
                 key={sessionTenant} />}
               {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}

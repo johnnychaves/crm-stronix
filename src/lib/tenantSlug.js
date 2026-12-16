@@ -30,6 +30,8 @@ export const RESERVED_TENANT_SLUGS = Object.freeze([
   'grade-de-horarios', 'agenda', 'ocupacao',
   // A Loja do Stronilead.
   'loja',
+  // As mensagens automáticas aos alunos.
+  'mensagens',
   'console', 'admin', 'superadmin', 'painel', 'app', 'www', 'suporte', 'ajuda', 'status', 'stronilead',
 ]);
 

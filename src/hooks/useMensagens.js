@@ -1,0 +1,68 @@
+// A leitura das mensagens automáticas: as automações e os ajustes, ao vivo, e
+// os dados da prévia "quem recebe hoje" (clientes, parcelas e contratos), só
+// com o editor aberto. `active` é o portão de ociosidade do App.
+import { useEffect, useMemo, useState } from 'react';
+import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { appId, LEADS_PATH, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH } from '../lib/firebase.js';
+import { normalizarAjustes } from '../lib/mensagens/ajustes.js';
+import { clientsAllQuerySpec } from '../lib/leadQueries.js';
+import { usePagedLeads } from './usePagedLeads.js';
+import { useTitulosAbertosEntre, useTitulosPagosNoDia } from './useTitulosFinanceiro.js';
+import { somarDias } from '../lib/faltosos/dias.js';
+
+const base = (db) => [db, 'artifacts', appId, 'public', 'data'];
+
+// { automacoes, ajustes, pronto, erro }. `ajustes.existe` diz se o documento
+// já foi gravado (a primeira tela aparece enquanto não foi).
+export function useMensagens({ db, active = true }) {
+  const [automacoes, setAutomacoes] = useState({ lista: null, erro: false });
+  const [ajustes, setAjustes] = useState({ doc: undefined, erro: false });
+
+  useEffect(() => {
+    if (!db || !active) return undefined;
+    return onSnapshot(
+      collection(...base(db), MENSAGENS_AUTOMACOES_PATH),
+      (snap) => setAutomacoes({ lista: snap.docs.map((d) => ({ ...d.data(), id: d.id })), erro: false }),
+      (e) => { console.error('mensagens: leitura das automações', e); setAutomacoes({ lista: null, erro: true }); },
+    );
+  }, [db, active]);
+
+  useEffect(() => {
+    if (!db || !active) return undefined;
+    return onSnapshot(
+      doc(...base(db), MENSAGENS_CONFIG_PATH, MENSAGENS_AJUSTES_ID),
+      (snap) => setAjustes({ doc: snap.exists() ? snap.data() : null, erro: false }),
+      (e) => { console.error('mensagens: leitura dos ajustes', e); setAjustes({ doc: undefined, erro: true }); },
+    );
+  }, [db, active]);
+
+  return useMemo(() => ({
+    automacoes: automacoes.lista || [],
+    ajustes: { ...normalizarAjustes(ajustes.doc), existe: Boolean(ajustes.doc) },
+    pronto: automacoes.lista !== null && ajustes.doc !== undefined,
+    erro: automacoes.erro || ajustes.erro,
+  }), [automacoes, ajustes]);
+}
+
+const CLIENTES_SPEC_KEY = 'mensagens-clientes';
+// A janela das parcelas lidas para a prévia: o vencimento pode estar até 30
+// dias antes ou depois de hoje (diasMax do gatilho).
+const JANELA_DIAS = 30;
+
+// Os dados da prévia, lidos só com `ativo` (o editor aberto). Devolve
+// { leads, titulos, pronto, erro }.
+export function useDadosDaPrevia({ db, hoje, ativo }) {
+  const spec = useMemo(() => clientsAllQuerySpec(), []);
+  const clientes = usePagedLeads({ db, path: LEADS_PATH, spec, specKey: CLIENTES_SPEC_KEY, enabled: ativo });
+  const abertos = useTitulosAbertosEntre({ db, de: somarDias(hoje, -JANELA_DIAS), ate: somarDias(hoje, JANELA_DIAS), active: ativo });
+  const pagos = useTitulosPagosNoDia({ db, dia: hoje, active: ativo });
+  return useMemo(() => {
+    const titulos = abertos.titulos && pagos.titulos ? [...abertos.titulos, ...pagos.titulos] : null;
+    return {
+      leads: clientes.items,
+      titulos: titulos || [],
+      pronto: ativo && clientes.ready && !clientes.error && titulos !== null,
+      erro: Boolean(clientes.error) || abertos.erro || pagos.erro,
+    };
+  }, [ativo, clientes.items, clientes.ready, clientes.error, abertos, pagos]);
+}

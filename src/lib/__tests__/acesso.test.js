@@ -148,6 +148,7 @@ describe('tabelas', () => {
       AGENDA_GRADE: 'agenda.grade',
       AGENDA_EXCECAO: 'agenda.excecao',
       AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
+      MENSAGENS_MONTAR: 'mensagens.montar',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',

@@ -634,6 +634,17 @@ Etapa 2 dos Modelos de contrato, só com o Stronix 2.0. Decisões do Johnny (14/
 - **Clientes bloqueados** (`/<academia>/clientes-bloqueados`, `ClientesBloqueadosView`): os envios com trava que passaram do prazo e os que passam em 3 dias (`listaDeBloqueados`), sem o contrato cancelado ou vencido. O reenvio para quem já assinou uma versão não trava (`travaDoEnvio`): a assinada vale até ele assinar a nova. Enquanto a catraca passa pela Next Fit, a recepção bloqueia lá; quem assina sai da lista sozinho.
 - Testes: `contratoModeloAssinatura`, `assinaturasRules`, `assinarRoute`, `api/__tests__/assinaturaPublica` e `assinaturaCadastro`.
 
+## Mensagens automáticas aos alunos
+
+Menu Mensagens (`/<academia>/mensagens`, abas `automacoes`, `enviadas` e `ajustes`), em Administração, só com o Stronix 2.0 e a permissão `mensagens.montar` (área Mensagens automáticas, em `SO_DO_GESTOR`). Proposta aprovada pelo Johnny em 16/12/2026: https://claude.ai/artifact/RFKBdNDjJnCxJF3UQqy5Xs. Parte 1: montar, editar e revisar; o envio (e-mail, WhatsApp, opt-out, Enviadas), o número da automação no Stronizap e o app do aluno vêm nas partes 2 a 4.
+
+- **Canais independentes** (Johnny, 16/12/2026: "se é pelo app, é só pelo app"): a automação sai por todos os canais marcados, e nenhum canal passa a mensagem para outro.
+- **A academia começa em branco ou por modelos prontos** (`src/lib/mensagens/modelos.js`; os `recomendado` vêm marcados na primeira abertura). Toda automação e todo modelo nascem DESLIGADOS. O id do modelo fica em `modeloId` e nunca muda.
+- **Regras puras** em `src/lib/mensagens/` (sem pacote; `mensagensRegras.test.js` cobra): `catalogo.js` (canais, grupos, variáveis e os 9 gatilhos, cujos ids a regra do Firestore lista), `texto.js` (`preencher`: variável opcional sem valor tira a linha inteira; a obrigatória segura a mensagem), `automacoes.js` (rascunho, validação, `camposParaGravar`, `quandoTexto`), `ajustes.js` (padrão 8h às 20h, segunda a sábado, 2 por aluno por dia), `publico.js` (`quemRecebe`, a prévia "hoje sairia para" e a conta que a tarefa da manhã vai usar).
+- **[link_pagamento]** vem do STRONIX Pay: a parcela guarda `pagamentoLink` (só o servidor grava), e vale só com `status: 'ativo'` e o dia do `expiraEm` a partir de hoje (`linkDaParcela`, espelho do `linkAtivo` de `src/lib/pay/link.js`). Sem link, a linha sai.
+- **Dados:** `stronix_mensagens_automacoes` (gravação em `mensagensWrites.js`) e `stronix_mensagens_config/ajustes` (fora do `stronix_config` de propósito). Regras: lê e grava quem tem `mensagens.montar` com o módulo, chaves exatas, textos no tamanho de `TEXTO_MAX`, `ligada == false` até a parte 2 e `atualizadoEm == request.time` (`mensagensRules.test.js`). Publicar no console antes do merge.
+- **Tela** em `src/views/mensagens/` (`MensagensView`, `AutomacaoEditor`, `partes.jsx`), leitura em `src/hooks/useMensagens.js` (a prévia lê clientes e parcelas só com o editor aberto).
+
 ## Comissões
 
 Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor. É produto configurável por academia: o jeito como a STRONIX paga hoje não é o modelo. Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`.
