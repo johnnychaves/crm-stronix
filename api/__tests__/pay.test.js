@@ -364,3 +364,13 @@ describe('ligação no api/zap.js', () => {
     expect(src).toContain("action.startsWith('pay-')) return handlePay(req, res)");
   });
 });
+
+describe('motivoDoPagarme', () => {
+  it('guarda a frase da recusa sem nada com cara de chave', () => {
+    expect(pay.motivoDoPagarme({ message: 'Authorization has been denied for this request.' }))
+      .toBe('Authorization has been denied for this request.');
+    expect(pay.motivoDoPagarme({ message: 'chave sk_abc123XYZ inválida' })).toBe('chave [chave] inválida');
+    expect(pay.motivoDoPagarme(null)).toBeNull();
+    expect(pay.motivoDoPagarme({ message: 42 })).toBeNull();
+  });
+});

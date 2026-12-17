@@ -256,6 +256,12 @@ const lerDoc = async (ref) => { const s = await ref.get(); return s.exists ? { i
 const lerConfigFinanceiro = async (tenantId) => (await lerDoc(col(tenantId, COLECOES.config).doc('financeiro'))) || null;
 const academiaDoPay = (tenantId, tenant) => PAY_ACADEMIAS.includes(tenantId) && hasModule(tenant, MODULES.FALTOSOS);
 
+// A frase que o Pagar.me devolveu numa recusa, curta e sem nada com cara de chave.
+export function motivoDoPagarme(dados) {
+  const msg = typeof dados?.message === 'string' ? dados.message : '';
+  return msg.replace(/\b[sp]k_[A-Za-z0-9_]+/g, '[chave]').slice(0, 200) || null;
+}
+
 // Quem chama, pelo ID token, com a permissão. { tenantId, tenant, quem, uid } ou { refusal }.
 async function abrirPelaEquipe(req, permissao) {
   const auth = await verifyRequest(req);
@@ -485,6 +491,8 @@ export async function handlePay(req, res, { opts } = {}) {
   if (action === 'pay-ligar') {
     if (!cfg) return responder(res, refusal(503, 'sem_chave', PAY_MSG.semChave));
     const teste = await testarChaveNoPagarme(opts);
+    // Só o status e a frase do Pagar.me, sem a chave, para entender a recusa.
+    if (!teste.ok) console.warn('pay-ligar recusado', teste.status, teste.erro, motivoDoPagarme(teste.dados));
     if (!teste.ok) return responder(res, teste.status === 401 ? refusal(502, 'chave_recusada', PAY_MSG.chaveRecusada) : refusal(502, 'pagarme_fora', PAY_MSG.pagarmeFora));
     await tenantRef(tenantId).set({ integrations: { pay: { ligado: true, ambiente: cfg.ambiente, ligadoEm: TS(), ligadoPorNome: quem.name || null, ligadoPorUid: uid } } }, { merge: true });
     return res.status(200).json({ ligado: true, ambiente: cfg.ambiente });
