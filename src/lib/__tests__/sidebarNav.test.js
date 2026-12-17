@@ -18,9 +18,9 @@ const semLigacao = { id: 'u5', role: 'professor', tenantId: T, tenantModules: CO
 
 // A Agenda e a Grade de horários valem para todas as academias (Johnny,
 // 10/12/2026); sem o módulo, só com os horários de aula experimental e de visita.
-const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: true, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false, loja: true };
+const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: true, mensagens: false, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false, loja: true };
 const DO_CONSULTOR = { ...DO_GESTOR, rotinas: false, gradeHorarios: false };
-const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: false, leads: false, relatorios: false, suporte: false, professores: false, gradeHorarios: false, agenda: true, ocupacao: false, meuPerfil: true, loja: false };
+const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: false, mensagens: false, leads: false, relatorios: false, suporte: false, professores: false, gradeHorarios: false, agenda: true, ocupacao: false, meuPerfil: true, loja: false };
 
 // As telas que cada item do menu abre (App.jsx, bloco Workspace).
 const TELAS = {
@@ -32,6 +32,7 @@ const TELAS = {
   financeiro: ['financeiro'],
   dailyGoal: ['dailyGoal'],
   rotinas: ['rotinas'],
+  mensagens: ['mensagens'],
   leads: ['leads', 'aulas', 'visitas'],
   relatorios: ['relatorios'],
   professores: ['professores'],
@@ -56,7 +57,7 @@ describe('sidebarNav', () => {
   });
 
   it('Carreira é do gestor com o módulo, e a Minha carreira do professor e do consultor com o módulo', () => {
-    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, clientesBloqueados: true, suporte: false, loja: false });
+    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, clientesBloqueados: true, mensagens: true, suporte: false, loja: false });
     expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true, clientesBloqueados: true, agenda: true, ocupacao: true, suporte: false, loja: false });
     expect(sidebarNav({ ...professor, tenantModules: [] }).meuPerfil).toBe(false);
   });

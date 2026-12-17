@@ -36,6 +36,8 @@ export function sidebarNav(appUser) {
     financeiro: tela('financeiro'),
     dailyGoal: tela('dailyGoal'),
     rotinas: tela('rotinas'),
+    // As mensagens automáticas, só com o Stronix 2.0 e a permissão do perfil.
+    mensagens: tela('mensagens'),
     // A grade de horários: gestor com o módulo, ou quem tem a permissão no perfil.
     gradeHorarios: tela('gradeHorarios'),
     // Agenda da semana e Ocupação: só com o Stronix 2.0, pela permissão do perfil.
