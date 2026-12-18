@@ -19,6 +19,8 @@ import { CancelarTituloModal } from '../../modals/CancelarTituloModal.jsx';
 import { TrocarVencimentoModal } from '../../modals/TrocarVencimentoModal.jsx';
 import { RenegociarModal } from '../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../modals/NovaCobrancaModal.jsx';
+import { LinkPagamentoModal } from '../../modals/LinkPagamentoModal.jsx';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 
 // O lead da ação: o da tela, ou lido uma vez aqui. { lead, erro }; lead é null
 // enquanto lê (e sem leadId).
@@ -43,6 +45,7 @@ export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, c
   const fechar = () => onFechar(false);
   const feito = () => onFechar(true);
   const toast = useToast();
+  const { financeiro: configFinanceiro } = useGeneralConfig();
   const nova = acao.tipo === 'nova';
   const titulo = titulosDoLead?.find((t) => t.id === acao.tituloId) || null;
   const sumiu = !nova && titulosDoLead != null && !titulo;
@@ -73,6 +76,7 @@ export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, c
   if (acao.tipo === 'receber') return <ReceberTitulosModal {...comum} titulo={titulo} titulos={doMesmo} contrato={contrato} marcados={acao.marcados} />;
   if (acao.tipo === 'trocar') return <TrocarVencimentoModal {...comum} titulo={titulo} contrato={contrato} />;
   if (acao.tipo === 'renegociar') return <RenegociarModal {...comum} contrato={contrato} titulos={doMesmo} marcados={acao.marcados} />;
+  if (acao.tipo === 'link') return <LinkPagamentoModal {...comum} titulo={titulo} contrato={contrato} config={configFinanceiro} />;
   if (acao.tipo === 'cancelar') return <CancelarTituloModal {...comum} titulo={titulo} contrato={contrato} />;
   return null;
 }

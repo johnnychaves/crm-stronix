@@ -11,6 +11,7 @@ import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { LIMITE_LISTA, acaoDoTitulo, brl, descricaoDoTitulo, donoDoTitulo, plural } from '../../lib/financeiro/telaFinanceiro.js';
 import { PeriodoAReceber } from './PeriodoAReceber.jsx';
 import { MenuDaParcela } from './MenuDaParcela.jsx';
+import { payLigado } from '../../lib/pay/link.js';
 import { BOTAO_CONTORNO, BOTAO_PEQUENO, CARTAO } from './estilos.js';
 
 export function AReceberAba({ titulos, grupos, ocultos = 0, onMais, erro = false, janela, onPeriodo, onIntervalo, leadsById, contratosById, appUser, onAcao }) {
@@ -69,7 +70,7 @@ export function AReceberAba({ titulos, grupos, ocultos = 0, onMais, erro = false
                                   Receber<span className="sr-only"> {t.contratoId ? `a parcela ${t.rotulo}` : t.descricao ? `a cobrança ${t.descricao}` : 'a cobrança avulsa'} de {nome}</span>
                                 </button>
                               )}
-                              <MenuDaParcela titulo={t} nome={nome} pode={pode} onAcao={(tipo) => onAcao(acaoDoTitulo(tipo, t))} />
+                              <MenuDaParcela titulo={t} nome={nome} pode={pode} podeLink={pode.receber && payLigado(appUser)} onAcao={(tipo) => onAcao(acaoDoTitulo(tipo, t))} />
                             </div>
                           </td>
                         </tr>

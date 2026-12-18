@@ -45,6 +45,7 @@ import { handleCoach } from './_coach.js';
 import { handleTv } from './_tv.js';
 import { handleLoja } from './_loja.js';
 import { handleAssinatura } from './_assinatura.js';
+import { handlePay, handlePayAviso } from './_pay.js';
 import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
@@ -210,6 +211,9 @@ async function cardFor(tenantId, matchKey, { strictWards = false } = {}) {
 }
 
 export default withSentry(async function handler(req, res) {
+  // O aviso do Pagar.me (STRONIX Pay) vem sem `action` no corpo: é decidido
+  // pela query, antes do caminho do login.
+  if (req.method === 'POST' && req.query?.acao === 'pay-aviso') return handlePayAviso(req, res);
   if (req.method === 'POST') return handlePost(req, res);
   // A tarefa agendada da Vercel (vercel.json, crons): a conta diária dos
   // faltosos pela catraca, com o CRON_SECRET, antes do caminho do cartão.
@@ -285,6 +289,8 @@ async function handlePost(req, res) {
   // pelo ID token): a prévia do Lançar contrato e o envio do link. Quem as
   // atende é o api/_assinatura.js.
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
+  // STRONIX Pay (link de pagamento da parcela pelo Pagar.me): ID token da equipe.
+  if (typeof action === 'string' && action.startsWith('pay-')) return handlePay(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);
