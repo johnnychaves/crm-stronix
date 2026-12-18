@@ -93,6 +93,7 @@ const regraDe = (bloco, acao) => bloco.match(new RegExp(`allow ${acao}: if ([\\s
 const POSTAGENS = blocoDe('stronix_feed_postagens');
 const COMENTARIOS = blocoDe('stronix_feed_comentarios');
 const CURTIDAS = blocoDe('stronix_feed_curtidas');
+const VISTAS = blocoDe('stronix_feed_vistas');
 const P = 'artifacts/acad/public/data/stronix_feed_postagens';
 const C = 'artifacts/acad/public/data/stronix_feed_comentarios';
 
@@ -222,7 +223,7 @@ describe('regras do Feed contra o que se grava', () => {
     expect(regraDe(COMENTARIOS, 'delete')).toContain("resource.data.autor.tipo == 'academia'");
   });
 
-  it('quem lê e grava tem feed.postar e o módulo; curtida só o servidor', () => {
+  it('quem lê e grava tem feed.postar e o módulo; curtida e vista só o servidor', () => {
     for (const bloco of [POSTAGENS, COMENTARIOS]) {
       for (const acao of ['read', 'create', 'update', 'delete']) {
         expect(regraDe(bloco, acao)).toContain("pode(appId, ['feed.postar'])");
@@ -231,5 +232,6 @@ describe('regras do Feed contra o que se grava', () => {
       }
     }
     expect(regraDe(CURTIDAS, 'read, write')).toBe('false');
+    expect(regraDe(VISTAS, 'read, write')).toBe('false');
   });
 });

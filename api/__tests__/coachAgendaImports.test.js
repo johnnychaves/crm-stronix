@@ -49,3 +49,16 @@ describe('imports da agenda do aluno', () => {
     });
   }
 });
+
+// O Feed da academia no app do aluno (api/_coachFeed*.js) lê as contas puras de
+// src/lib/feed/ e nunca a gravação do navegador nem as fotos (Storage do navegador).
+const PROIBIDOS_DO_FEED = [...PROIBIDOS, 'src/lib/feed/feedWrites.js', 'src/lib/feed/fotos.js', 'src/hooks/useFeed.js'];
+
+describe('imports do Feed do aluno', () => {
+  it('api/_coachFeed.js não chega a pacote nem ao SDK do navegador', () => {
+    const { arquivos, pacotes } = grafoDe('api/_coachFeed.js');
+    expect(pacotes).toEqual([]);
+    expect(arquivos.filter((a) => PROIBIDOS_DO_FEED.includes(a))).toEqual([]);
+    expect(arquivos).toContain('src/lib/feed/publico.js');
+  });
+});

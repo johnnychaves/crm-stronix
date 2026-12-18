@@ -891,6 +891,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Quem já viu cada postagem ({postagem}_{aluno}), pela ponte do app: só o servidor.
+    match /artifacts/{appId}/public/data/stronix_feed_vistas/{id} {
+      allow read, write: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')

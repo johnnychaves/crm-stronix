@@ -83,7 +83,7 @@ export function criarBanco() {
     };
   }
 
-  // extra: { ordenado, depoisDe } para o orderBy('__name__') e o startAfter(id)
+  // extra: { ordenado, depoisDe, porCampo, desc } para o orderBy('__name__') e o startAfter(id)
   // da paginação por id (ponte com o Coach).
   function consulta(partes, filtros = [], campos = null, limite = null, extra = {}) {
     return {
@@ -95,9 +95,11 @@ export function criarBanco() {
       },
       select: (...c) => consulta(partes, filtros, c, limite, extra),
       limit: (n) => consulta(partes, filtros, campos, n, extra),
-      orderBy: (campo) => {
-        if (campo !== '__name__') throw new Error(`orderBy ${campo} fora do banco falso`);
-        return consulta(partes, filtros, campos, limite, { ...extra, ordenado: true });
+      // orderBy('__name__') ou por um campo (com 'desc'), como no Feed.
+      orderBy: (campo, direcao = 'asc') => {
+        if (campo === '__name__') return consulta(partes, filtros, campos, limite, { ...extra, ordenado: true });
+        if (campo.includes('.')) throw new Error(`orderBy ${campo} fora do banco falso`);
+        return consulta(partes, filtros, campos, limite, { ...extra, porCampo: campo, desc: direcao === 'desc' });
       },
       startAfter: (id) => consulta(partes, filtros, campos, limite, { ...extra, depoisDe: id }),
       get: async () => {
@@ -121,6 +123,16 @@ export function criarBanco() {
             return op === '<' ? atual < v : op === '<=' ? atual <= v : op === '>' ? atual > v : atual >= v;
           }));
         if (extra.ordenado) linhas.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        if (extra.porCampo) {
+          // Como no Firestore: quem não tem o campo fica de fora.
+          linhas = linhas.filter((l) => l.dados[extra.porCampo] != null);
+          linhas.sort((a, b) => {
+            const x = a.dados[extra.porCampo];
+            const y = b.dados[extra.porCampo];
+            const d = x < y ? -1 : x > y ? 1 : 0;
+            return extra.desc ? -d : d;
+          });
+        }
         if (extra.depoisDe != null) linhas = linhas.filter((l) => l.id > extra.depoisDe);
         if (limite != null) linhas = linhas.slice(0, limite);
         const documentos = linhas.map(({ id, dados }) => ({
