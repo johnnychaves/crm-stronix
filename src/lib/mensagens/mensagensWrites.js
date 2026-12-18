@@ -1,12 +1,12 @@
 // A gravação das mensagens automáticas. Cada automação é um documento gravado
-// inteiro; nasce e fica desligada até o envio existir (a regra também trava).
+// inteiro; nasce desligada, e só o ligarAutomacao muda a chave ligada.
 // Os ajustes da academia são um documento só, stronix_mensagens_config/ajustes.
 //
 // As chaves são as que a regra aceita (mensagensRules.test.js): mudou aqui,
 // muda a regra e publica no console antes do merge.
 import { collection, deleteDoc, doc, runTransaction, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { appId, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH } from '../firebase.js';
-import { camposParaGravar, problemaDaAutomacao, rascunhoDoModelo } from './automacoes.js';
+import { camposParaGravar, problemaDaAutomacao, rascunhoDaAutomacao, rascunhoDoModelo } from './automacoes.js';
 import { normalizarAjustes, problemaDosAjustes } from './ajustes.js';
 import { modeloDe } from './modelos.js';
 
@@ -58,7 +58,28 @@ export async function salvarAutomacao({ db, appUser, id, rascunho, ajustes = nul
     tx.set(ref, {
       tenantId: appId,
       ...camposParaGravar(rascunho),
-      ligada: false,
+      ligada: atual.ligada === true,
+      criadoPorId: atual.criadoPorId ?? null,
+      criadoEm: atual.criadoEm,
+      ...quem(appUser),
+    });
+  });
+}
+
+// Liga ou desliga a automação, mantendo o resto como está gravado. Ligar
+// confere de novo o texto, para não ligar uma automação que a regra mudou.
+export async function ligarAutomacao({ db, appUser, id, ligada, ajustes = null }) {
+  const ref = refDaAutomacao(db, id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw erro('Essa automação foi apagada em outra aba.', 'sumiu');
+    const atual = snap.data();
+    const r = rascunhoDaAutomacao(atual);
+    if (ligada) conferir(r, ajustes);
+    tx.set(ref, {
+      tenantId: appId,
+      ...camposParaGravar(r),
+      ligada: ligada === true,
       criadoPorId: atual.criadoPorId ?? null,
       criadoEm: atual.criadoEm,
       ...quem(appUser),

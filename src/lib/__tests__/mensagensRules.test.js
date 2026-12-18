@@ -3,7 +3,7 @@
 // No molde do contratoModelosRules.test.js, o teste chama as gravações de
 // verdade com um Firestore falso e cobra:
 //   1. as chaves gravadas são as do hasOnly e do hasAll de cada regra;
-//   2. a automação nasce e fica desligada, e a regra também trava;
+//   2. a automação nasce desligada, e só o ligarAutomacao muda a chave;
 //   3. os valores gravados cabem nas listas e nos limites da regra;
 //   4. quem lê e grava tem mensagens.montar e o módulo.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,7 +52,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { criarAutomacao, salvarAutomacao, apagarAutomacao, comecar, salvarAjustes } = await import('../mensagens/mensagensWrites.js');
+const { criarAutomacao, salvarAutomacao, ligarAutomacao, apagarAutomacao, comecar, salvarAjustes } = await import('../mensagens/mensagensWrites.js');
 const { MODELOS, MODELOS_RECOMENDADOS, modeloDe } = await import('../mensagens/modelos.js');
 const { GATILHO_IDS } = await import('../mensagens/catalogo.js');
 const { rascunhoDoModelo, TEXTO_MAX } = await import('../mensagens/automacoes.js');
@@ -93,8 +93,9 @@ describe('regras das mensagens automáticas contra o que se grava', () => {
     expect(lista(AUTOMACOES, 'hasOnly')).toEqual(lista(AUTOMACOES, 'hasAll'));
     expect(Object.keys(w.data).sort()).toEqual(lista(AUTOMACOES, 'hasOnly'));
     expect(w.data).toMatchObject({ tenantId: 'acad', ligada: false, criadoPorId: 'g1', criadoEm: 'SERVIDOR', atualizadoEm: 'SERVIDOR', atualizadoPorNome: 'Johnny', modeloId: 'parcela_3_dias' });
-    expect(AUTOMACOES).toContain('&& d.ligada == false');
+    expect(AUTOMACOES).toContain('&& d.ligada is bool');
     expect(regraDe(AUTOMACOES, 'create')).toContain('request.resource.data.criadoEm == request.time');
+    expect(regraDe(AUTOMACOES, 'create')).toContain('request.resource.data.ligada == false');
   });
 
   it('salvar grava por cima, guarda quem criou e continua desligada', async () => {
@@ -104,6 +105,20 @@ describe('regras das mensagens automáticas contra o que se grava', () => {
     expect(Object.keys(d).sort()).toEqual(lista(AUTOMACOES, 'hasOnly'));
     expect(d).toMatchObject({ nome: 'Outro nome', ligada: false, criadoPorId: 'g1', atualizadoPorId: 'c2' });
     expect(regraDe(AUTOMACOES, 'update')).toContain('request.resource.data.criadoEm == resource.data.criadoEm');
+  });
+
+  it('ligar e desligar mantêm o resto e as chaves da regra; salvar mantém a ligada', async () => {
+    const id = await criarAutomacao({ db: {}, appUser, rascunho });
+    await ligarAutomacao({ db: {}, appUser: { id: 'c2', name: 'Ana' }, id, ligada: true });
+    let d = m.store.get(`${PATH}/${id}`);
+    expect(Object.keys(d).sort()).toEqual(lista(AUTOMACOES, 'hasOnly'));
+    expect(d).toMatchObject({ ligada: true, nome: rascunho.nome, criadoPorId: 'g1', atualizadoPorId: 'c2' });
+    await salvarAutomacao({ db: {}, appUser, id, rascunho: { ...rascunho, nome: 'Outro' } });
+    expect(m.store.get(`${PATH}/${id}`)).toMatchObject({ ligada: true, nome: 'Outro' });
+    await ligarAutomacao({ db: {}, appUser, id, ligada: false });
+    d = m.store.get(`${PATH}/${id}`);
+    expect(d.ligada).toBe(false);
+    await expect(ligarAutomacao({ db: {}, appUser, id: 'sumiu', ligada: true })).rejects.toMatchObject({ code: 'sumiu' });
   });
 
   it('salvar a automação apagada em outra aba recusa', async () => {
