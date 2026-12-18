@@ -108,7 +108,9 @@ import { avaliarRouteOf } from './lib/avaliarRoute.js';
 import { ComprovanteScreen } from './views/public/ComprovanteScreen.jsx';
 import { comprovanteRouteOf } from './lib/comprovanteRoute.js';
 import { assinarRouteOf } from './lib/assinarRoute.js';
+import { sairRouteOf } from './lib/sairRoute.js';
 const AssinarScreen = lazy(() => import('./views/public/AssinarScreen.jsx').then((m) => ({ default: m.AssinarScreen })));
+const SairScreen = lazy(() => import('./views/public/SairScreen.jsx').then((m) => ({ default: m.SairScreen })));
 import { LoginScreen } from './views/auth/LoginScreen.jsx';
 import { ForgotPasswordScreen } from './views/auth/ForgotPasswordScreen.jsx';
 import { isPasswordResetPath, clearResetMemory } from './lib/passwordReset.js';
@@ -202,6 +204,9 @@ export default function App() {
   // contrato, etapa 2). "assinar" também é palavra reservada. A página vem
   // num pedaço à parte, porque só o aluno a abre.
   const [assinarRoute] = useState(() => assinarRouteOf(window.location.pathname));
+  // /sair/<academia>/<token> é o "Não quero mais receber" do e-mail das
+  // mensagens automáticas. "sair" também é palavra reservada.
+  const [sairRoute] = useState(() => sairRouteOf(window.location.pathname));
   // As telas públicas são desenhadas antes de qualquer outra proteção de erro,
   // então cada uma leva a sua ScreenErrorBoundary.
   return (
@@ -210,6 +215,8 @@ export default function App() {
         ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
         : assinarRoute
         ? <ScreenErrorBoundary><Suspense fallback={null}><AssinarScreen slug={assinarRoute.slug} id={assinarRoute.id} /></Suspense></ScreenErrorBoundary>
+        : sairRoute
+        ? <ScreenErrorBoundary><Suspense fallback={null}><SairScreen slug={sairRoute.slug} token={sairRoute.token} /></Suspense></ScreenErrorBoundary>
         : comprovanteRoute
         ? <ScreenErrorBoundary><ComprovanteScreen slug={comprovanteRoute.slug} id={comprovanteRoute.id} /></ScreenErrorBoundary>
         : referralRoute

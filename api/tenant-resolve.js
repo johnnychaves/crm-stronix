@@ -18,6 +18,7 @@ import { isPasswordResetAction, handlePasswordReset, rateKeyIp, isJsonBody } fro
 import { isNpsAction, handleNps } from './_npsPublico.js';
 import { isComprovanteAction, handleComprovante } from './_comprovantePublico.js';
 import { isAssinaturaAction, handleAssinaturaPublica } from './_assinaturaPublica.js';
+import { isMensagensSairAction, handleMensagensSair } from './_mensagensSair.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { produtoDe } from '../src/lib/produto.js';
@@ -52,6 +53,8 @@ import { parseIdentifyInput, matchStudent, isEligibleStudent, cpfRateKey } from 
 // CONTRATO PARA ASSINAR (modelos de contrato, etapa 2): assinatura-info,
 // assinatura-abrir e assinatura-assinar, para a página /assinar/<academia>/<id>.
 // Tudo em _assinaturaPublica.js.
+// MENSAGENS AUTOMÁTICAS: mensagens-sair-info e mensagens-sair, para a página
+// /sair/<academia>/<token> do e-mail de relacionamento. Tudo em _mensagensSair.js.
 //
 // COMPROVANTE DO RECEBIMENTO (Financeiro C, PR 2): comprovante-info, para a
 // página /c/<academia>/<id>. Tudo em _comprovantePublico.js.
@@ -97,6 +100,8 @@ export default withSentry(async function handler(req, res) {
     if (isComprovanteAction(req.body?.action)) return handleComprovante(req, res);
     // A página pública de assinatura do contrato (/assinar), pelo mesmo motivo.
     if (isAssinaturaAction(req.body?.action)) return handleAssinaturaPublica(req, res);
+    // O "Não quero mais receber" do e-mail das mensagens automáticas (/sair).
+    if (isMensagensSairAction(req.body?.action)) return handleMensagensSair(req, res);
     return handleReferral(req, res);
   }
   if (req.method !== 'GET') {
