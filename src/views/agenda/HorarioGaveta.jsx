@@ -11,7 +11,7 @@
 // tirarDoHorario (o Cancelou da Meta).
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Check, Search, X } from 'lucide-react';
+import { CalendarClock, Check, Search, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { hrefFor } from '../../lib/routes.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
@@ -39,7 +39,7 @@ const INICIAIS = 'grid size-8 shrink-0 place-items-center rounded-full bg-[var(-
 const H4 = 'mb-2 font-display text-[14px] font-semibold text-foreground';
 const dataDe = (v) => (v?.toDate ? v.toDate() : v instanceof Date ? v : null);
 
-export function HorarioGaveta({ aberto, appUser, db, agora, listenersActive = true, onClose }) {
+export function HorarioGaveta({ aberto, appUser, db, agora, listenersActive = true, onClose, podeMover = null, onMover = null }) {
   const navigate = useNavigate();
   const tituloRef = useRef(null);
   const corpoRef = useRef(null);
@@ -274,7 +274,14 @@ export function HorarioGaveta({ aberto, appUser, db, agora, listenersActive = tr
                         )}
                       </span>
                       {pode && confirmando !== r.id ? (
-                        <SettingsBtn kind="soft" data-tirar={r.id} aria-label={`Cancelar ${r.leadName || 'Lead'}`} onClick={() => { setMsg(null); setConfirmando(r.id); }}>Cancelar</SettingsBtn>
+                        <span className="flex items-center gap-1.5">
+                          {onMover && podeMover?.(r) && (
+                            <SettingsBtn kind="soft" aria-label={`Mudar o horário de ${r.leadName || 'Lead'}`} onClick={() => onMover(r)} className="gap-1.5">
+                              <CalendarClock size={14} aria-hidden="true" />Mudar horário
+                            </SettingsBtn>
+                          )}
+                          <SettingsBtn kind="soft" data-tirar={r.id} aria-label={`Cancelar ${r.leadName || 'Lead'}`} onClick={() => { setMsg(null); setConfirmando(r.id); }}>Cancelar</SettingsBtn>
+                        </span>
                       ) : pode ? <span /> : (
                         <span className="text-[12px] font-semibold text-muted-foreground">{STATUS[r.status] || ''}</span>
                       )}
