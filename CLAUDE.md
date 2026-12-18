@@ -645,6 +645,20 @@ Menu Mensagens (`/<academia>/mensagens`, abas `automacoes`, `enviadas` e `ajuste
 - **Dados:** `stronix_mensagens_automacoes` (gravação em `mensagensWrites.js`) e `stronix_mensagens_config/ajustes` (fora do `stronix_config` de propósito). Regras: lê e grava quem tem `mensagens.montar` com o módulo, chaves exatas, textos no tamanho de `TEXTO_MAX`, `ligada == false` até a parte 2 e `atualizadoEm == request.time` (`mensagensRules.test.js`). Publicar no console antes do merge.
 - **Tela** em `src/views/mensagens/` (`MensagensView`, `AutomacaoEditor`, `partes.jsx`), leitura em `src/hooks/useMensagens.js` (a prévia lê clientes e parcelas só com o editor aberto).
 
+## Feed da academia no app do aluno
+
+Menu Feed (`/<academia>/feed`, abas `postagens` e `comentarios`), em Administração, só com o Stronix 2.0 e a permissão `feed.postar` (área Feed da academia, em `SO_DO_GESTOR`). Proposta aprovada pelo Johnny em 18/12/2026: https://claude.ai/artifact/1JJELamSB89rzJFYH3622T. A Gestão é a dona do Feed (caminho A): postagens, curtidas e comentários moram aqui, e o app do aluno do STRONIX Coach lê e grava pela ponte (PR seguinte, ações `coach-feed*` no `api/zap.js`). Parte 1: postar, editar e cuidar dos comentários.
+
+- **A postagem** (`stronix_feed_postagens`): texto (até 2.000), mídia `{ tipo: 'nenhuma'|'fotos'|'video', fotos, video }`, `modalidades` (vazio é todos os alunos), `comentarios`, `fixada` (uma por vez: fixar solta a outra no mesmo lote), `avisar` (aviso no celular, parte 4) e `publicarEm` (agora, ou agendada até 90 dias). Contadores (`curtidas`, `comentariosTotal`, `vistas`, `avisadaEm`) só o servidor grava.
+- **Vídeo só por link** (`src/lib/feed/video.js`, puro, a ponte também lê): YouTube e Vimeo tocam dentro do app; o Instagram aparece embutido com a moldura dele (oEmbed sem chave desde junho de 2026), conta pública, e às vezes manda abrir o Instagram. Grava o endereço limpo (`lerVideo`), que a regra confere.
+- **Fotos** até 10, diminuídas no navegador (`src/lib/feed/fotos.js`: JPEG, lado maior até 1.600 px, até 1,5 MB) em `tenants/<academia>/feed/<postagem>/`. A regra do Storage está em `docs/superpowers/specs/2026-12-18-feed-da-academia-storage.rules` e é publicada à mão antes do merge. Tirar a foto na edição e apagar a postagem apagam o arquivo.
+- **Comentários** (`stronix_feed_comentarios`, lista plana com `postId`): o do aluno só o servidor cria (`autor.tipo: 'aluno'`, com `leadId` e o nome curto "Ana S."), sai na hora, e a Gestão oculta ou mostra de novo (o aluno não é avisado), sem apagar. A academia responde (`respondeA`, e o do aluno ganha `respondido`) e apaga só o que é dela. Comentário de postagem que sumiu não aparece. "Novos" é o que chegou depois da última vez que a pessoa saiu da aba Comentários, neste navegador (`stronilead:feed-comentarios-visto:<academia>:<id>`).
+- **Curtidas** (`stronix_feed_curtidas/{postagem}_{aluno}`): só o servidor lê e grava.
+- **Quem vê** (`src/lib/feed/publico.js`): aluno com contrato ativo, a vencer ou trancado e, com modalidades escolhidas, só quem tem uma delas no plano ou num adicional. A gaveta conta quantos alunos veem (sem o cliente de teste).
+- **Regras puras** em `src/lib/feed/postagens.js` (rascunho, `problemaDaPostagem`, `camposParaGravar`, ordem, textos em Brasília); gravação em `feedWrites.js`; leitura em `src/hooks/useFeed.js` (200 postagens e 500 comentários mais novos, ao vivo). Tela em `src/views/feed/` (`FeedView`, `PostagemGaveta` com a prévia no celular, `partes.jsx`).
+- **Regras do Firestore:** lê e grava quem tem `feed.postar` com o módulo e a academia ativa; chaves exatas na criação, só as editáveis na edição, `publicarEm` só muda enquanto não saiu, vídeo só das três fontes (`feedRules.test.js`). Publicar no console antes do merge.
+- Fora por enquanto: treinador individual, responder ou curtir comentário entre alunos.
+
 ## Comissões
 
 Configurações → Administrativo → Comissões (`/configuracoes/comissoes`), só com o Stronix 2.0 e só o gestor. É produto configurável por academia: o jeito como a STRONIX paga hoje não é o modelo. Spec em `docs/superpowers/specs/2026-11-29-comissoes-design.md`.

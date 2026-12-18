@@ -802,6 +802,95 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
+    // 18/12/2026), só com o Stronix 2.0. Quem tem feed.postar grava as
+    // postagens pelo navegador (src/lib/feed/feedWrites.js), com exatamente as
+    // chaves que o feedRules.test.js compara. Os contadores (curtidas,
+    // comentariosTotal, vistas, avisadaEm) só o servidor grava, pela ponte do
+    // app: o navegador não toca neles. A data de publicar só muda enquanto a
+    // postagem não saiu, e agendar vai até 90 dias à frente.
+    match /artifacts/{appId}/public/data/stronix_feed_postagens/{id} {
+      function midiaOk(m) {
+        return m is map && m.keys().hasOnly(['tipo', 'fotos', 'video']) && m.keys().hasAll(['tipo', 'fotos', 'video'])
+          && m.tipo in ['nenhuma', 'fotos', 'video']
+          && m.fotos is list && m.fotos.size() <= 10
+          && (m.tipo != 'fotos' || m.fotos.size() > 0)
+          && (m.tipo == 'fotos' || m.fotos.size() == 0)
+          && (m.tipo != 'video' || (m.video is map
+            && m.video.keys().hasOnly(['fonte', 'id', 'url', 'vertical'])
+            && m.video.fonte in ['youtube', 'vimeo', 'instagram']
+            && m.video.url is string && m.video.url.size() <= 300
+            && m.video.url.matches('https://(www[.])?(youtube[.]com|vimeo[.]com|instagram[.]com)/.*')))
+          && (m.tipo == 'video' || m.video == null);
+      }
+      function postagemOk(d) {
+        return d.tenantId == appId
+          && d.texto is string && d.texto.size() <= 2000
+          && midiaOk(d.midia)
+          && (d.texto.size() > 0 || d.midia.tipo != 'nenhuma')
+          && d.modalidades is list && d.modalidades.size() <= 20
+          && d.comentarios is bool && d.fixada is bool && d.avisar is bool
+          && d.publicarEm is timestamp
+          && d.publicarEm < request.time + duration.value(91, 'd');
+      }
+      allow read: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && postagemOk(request.resource.data)
+        && request.resource.data.publicarEm >= request.time
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.atualizadoEm == request.time;
+      allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && postagemOk(request.resource.data)
+        && (!('atualizadoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.atualizadoEm == request.time)
+        && (!('publicarEm' in request.resource.data.diff(resource.data).affectedKeys())
+          || (resource.data.publicarEm > request.time && request.resource.data.publicarEm >= request.time));
+      allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
+    // Os comentários do Feed. O do aluno só o servidor cria (a ponte do app),
+    // e a Gestão oculta ou mostra de novo, sem apagar. A academia responde ou
+    // comenta pelo navegador e apaga só o que é dela. O comentário de postagem
+    // apagada pode sair também, na limpeza do apagar.
+    match /artifacts/{appId}/public/data/stronix_feed_comentarios/{id} {
+      allow read: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'postId', 'texto', 'autor', 'respondeA', 'oculto', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'postId', 'texto', 'autor', 'respondeA', 'oculto', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.postId is string
+        && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_feed_postagens/$(request.resource.data.postId))
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 500
+        && request.resource.data.autor is map && request.resource.data.autor.keys().hasOnly(['tipo', 'id', 'nome'])
+        && request.resource.data.autor.tipo == 'academia'
+        && (request.resource.data.respondeA == null || (request.resource.data.respondeA is map && request.resource.data.respondeA.keys().hasOnly(['id', 'nome'])))
+        && request.resource.data.oculto == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['oculto', 'ocultoPorId', 'ocultoPorNome', 'ocultoEm', 'respondido'])
+        && request.resource.data.oculto is bool
+        && (!('respondido' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.respondido == true)
+        && (!('ocultoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.ocultoEm == null || request.resource.data.ocultoEm == request.time);
+      allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && (resource.data.autor.tipo == 'academia'
+          || !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_feed_postagens/$(resource.data.postId)));
+    }
+
+    // As curtidas do Feed ({postagem}_{aluno}): só o servidor lê e grava.
+    match /artifacts/{appId}/public/data/stronix_feed_curtidas/{id} {
+      allow read, write: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')

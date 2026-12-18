@@ -38,6 +38,8 @@ export function sidebarNav(appUser) {
     rotinas: tela('rotinas'),
     // As mensagens automáticas, só com o Stronix 2.0 e a permissão do perfil.
     mensagens: tela('mensagens'),
+    // O Feed do app do aluno, só com o Stronix 2.0 e a permissão do perfil.
+    feed: tela('feed'),
     // A grade de horários: gestor com o módulo, ou quem tem a permissão no perfil.
     gradeHorarios: tela('gradeHorarios'),
     // Agenda da semana e Ocupação: só com o Stronix 2.0, pela permissão do perfil.
