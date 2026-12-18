@@ -1,4 +1,4 @@
-// A agenda do aluno pelo app do Coach (api/_coachAgenda*.js) lê as contas da
+// A agenda e o financeiro do aluno pelo app do Coach (api/_coachAgenda*.js, api/_coachFinanceiro*.js) leem as contas da
 // Agenda em src/lib/agenda/ com o SDK de servidor. Nada no caminho delas pode
 // chegar a pacote nem ao firebase.js (SDK do navegador) ou ao dailyGoal.js
 // (lucide-react). Segue os imports de verdade, arquivo por arquivo, como a
@@ -41,7 +41,7 @@ function grafoDe(entrada) {
 const PROIBIDOS = ['src/lib/firebase.js', 'src/lib/dailyGoal.js', 'src/lib/agenda/agendaWrites.js', 'src/lib/agenda/aulasGravadas.js'];
 
 describe('imports da agenda do aluno', () => {
-  for (const entrada of ['api/_coachAgenda.js', 'api/_coachTurma.js', 'src/lib/agenda/reservas.js']) {
+  for (const entrada of ['api/_coachAgenda.js', 'api/_coachTurma.js', 'api/_coachFinanceiro.js', 'src/lib/agenda/reservas.js']) {
     it(`${entrada} não chega a pacote nem ao SDK do navegador`, () => {
       const { arquivos, pacotes } = grafoDe(entrada);
       expect(pacotes).toEqual([]);
