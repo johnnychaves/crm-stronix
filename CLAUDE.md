@@ -385,6 +385,16 @@ Plano: https://claude.ai/artifact/QRspDTP7FjtWMmAw46uC6f. O STRONIX 2.0 é o don
 - Limites por hora: 150 por aluno, 40 gravações por aluno e 6.000 por academia. A semana pedida vai de uma atrás a 10 à frente.
 - Limites conhecidos: os mesmos da Agenda (limite e saldo conferidos antes da transação); o cancelamento da equipe que sobe alguém da fila não avisa o Coach; cada leitura da semana custa as grades, os fixos, as aulas da semana e as do aluno. `api/__tests__/coachAgenda.test.js` e `coachAgendaImports.test.js` cobram.
 
+### Financeiro do aluno pelo app
+
+Proposta aprovada pelo Johnny em 18/12/2026: https://claude.ai/artifact/DCyAJZpaKUnAsFhNh9MhpY. O app do aluno pergunta a cada abertura; o Coach não guarda valor, parcela nem contrato (a sincronização do `_coachAlunos.js` continua sem isso).
+
+- Ações `coach-financeiro` e `coach-financeiro-contrato`, pela chave `sck_` (`abrirPeloCoach`) com o `leadId`, que o Coach confere antes (login, `stronilead_id`, `acesso_liberado`). Só leem. Rotas em `api/_coachFinanceiro.js`, montagem pura em `api/_coachFinanceiroRegras.js`, banco só em `api/_coachFinanceiroDados.js`. Limites por hora: 120 por aluno e 6.000 por academia.
+- **`coach-financeiro`** (`financeiroDoAluno`): o contrato que vale (`contratoEmUsoDe`, o mesmo da sincronização) com plano, modalidades, estado, vigência, valor, adicionais, o trancamento que resta (`trancamentoDisponivel`; `null` quando o contrato não permite, os dois números `null` quando não tem limite), a volta do trancado e a assinatura (assinada com a data, ou esperando o aluno com o link enquanto vale os 7 dias); a renovação marcada; as parcelas em aberto de qualquer contrato e as avulsas, com a multa e os juros do dia na vencida (`acrescimoDe` com a configuração do Financeiro) e o link do STRONIX Pay quando ativo e no prazo (`linkDaParcela`); as pagas dos últimos 12 meses pelo dia do recebimento (`PAGAS_MESES`), com o total que entrou e o comprovante válido (link da página pública); e os totais (`vencidoHojeCentavos` é o que o aluno paga hoje pelas vencidas).
+- **Nunca sai:** quem recebeu, motivos, taxa da maquininha, autorização e NSU, titular do cartão, CPF ou telefone. O teste confere.
+- **`coach-financeiro-contrato`** (`contratoAssinadoParaOApp`): com `contratoId`, o texto congelado da assinatura que vale no contrato (`assinatura.assinadoId`), o nome e o papel de quem assinou e a hora, sem IP, aparelho nem desenho. Contrato de outro aluno, assinatura substituída e o que não existe respondem o mesmo 404.
+- Testes: `api/__tests__/coachFinanceiro.test.js` e o `coachAgendaImports.test.js` (nada no caminho chega a pacote).
+
 ## STRONIX TV (ponte do reconhecimento)
 
 A TV da academia (`06-sistemas/stronix-tv`) busca aqui os acessos da catraca e os aniversariantes para as telas de reconhecimento, no lugar dos relatórios da Next Fit. Só com o Stronix 2.0. Spec em `06-sistemas/stronix-tv/docs/superpowers/specs/2026-12-03-reconhecimento-pelo-stronilead-design.md`.
