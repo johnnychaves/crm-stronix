@@ -1,6 +1,7 @@
 // A ponte com o STRONIX Coach. As ações vêm todas pelo POST do api/zap.js (e as
 // coach-agenda*, da agenda do aluno pelo app, no _coachAgenda.js, e a
 // coach-aulas-do-dia, do modo turma no tablet, no _coachTurma.js, e as
+// coach-feed*, do Feed da academia no app do aluno, no _coachFeed.js, e as
 // coach-financeiro*, do financeiro do aluno pelo app, no _coachFinanceiro.js):
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
@@ -33,6 +34,7 @@ import { EQUIPE_MENSAGENS, academiaAtiva, pessoaDoCoach, recusaDoToken } from '.
 import { handleAgenda } from './_coachAgenda.js';
 import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor, lerTrocasDeProfessor } from './_coachProfessor.js';
 import { handleTurma } from './_coachTurma.js';
+import { handleFeed } from './_coachFeed.js';
 import { handleFinanceiro } from './_coachFinanceiro.js';
 
 const HORA = 60 * 60 * 1000;
@@ -69,6 +71,7 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-alunos-professor') return handleAlunosProfessor(req, res);
   if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
   if (acao === 'coach-aulas-do-dia') return handleTurma(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-feed')) return handleFeed(req, res, abrirPeloCoach);
   if (acao === 'coach-financeiro' || acao === 'coach-financeiro-contrato') return handleFinanceiro(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });
 }

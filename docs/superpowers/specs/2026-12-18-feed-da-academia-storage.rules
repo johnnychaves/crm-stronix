@@ -1,0 +1,21 @@
+// Fotos do Feed da academia (menu Feed da Gestão). Ficam em
+// tenants/<academia>/feed/<postagem>/<carimbo>-<n>.jpg, um arquivo novo a cada envio,
+// já diminuídas no navegador (src/lib/feed/fotos.js: JPEG, lado maior até 1600 px,
+// até 1,5 MB). Entra dentro do bloco `match /b/{bucket}/o` das regras do Storage, no
+// console do Firebase, e é publicada à mão ANTES do merge do PR.
+//
+// O app do aluno não passa por esta regra: ele recebe pela ponte o link de download,
+// que leva um token. A leitura abaixo é só para quem está logado na academia.
+//
+// A trava da permissão feed.postar não fica aqui: a regra do Storage que lê o perfil
+// no Firestore pede uma permissão do IAM que não foi dada (a mesma limitação do logo,
+// da foto da equipe e do professor). Quem decide o que o aluno vê é o documento da
+// postagem, que só quem tem feed.postar grava (firestore.rules). Um arquivo solto
+// nesta pasta não aparece para ninguém.
+match /tenants/{tenant}/feed/{postagem}/{fileName} {
+  allow read: if request.auth != null && request.auth.token.tenantId == tenant;
+  allow write: if request.auth != null && request.auth.token.tenantId == tenant
+               && request.resource.size < 1536 * 1024
+               && request.resource.contentType == 'image/jpeg';
+  allow delete: if request.auth != null && request.auth.token.tenantId == tenant;
+}

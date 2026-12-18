@@ -200,6 +200,13 @@ export const MENSAGENS_CONFIG_PATH = 'stronix_mensagens_config';
 export const MENSAGENS_AJUSTES_ID = 'ajustes';
 export const MENSAGENS_FILA_PATH = 'stronix_mensagens_fila';
 export const MENSAGENS_SAIDAS_PATH = 'stronix_mensagens_saidas';
+// O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
+// 18/12/2026), só com o Stronix 2.0. As postagens e as respostas da academia
+// o navegador de quem tem feed.postar grava; as curtidas, os comentários dos
+// alunos e os contadores só o servidor grava (a ponte do app).
+export const FEED_POSTAGENS_PATH = 'stronix_feed_postagens';
+export const FEED_COMENTARIOS_PATH = 'stronix_feed_comentarios';
+export const FEED_CURTIDAS_PATH = 'stronix_feed_curtidas';
 // Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
 // Um documento por grade.
 export const GRADES_PATH = 'stronix_grades';

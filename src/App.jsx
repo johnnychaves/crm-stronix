@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -141,6 +141,8 @@ import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { MensagensView } from './views/mensagens/MensagensView.jsx';
 import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
+import { FeedView } from './views/feed/FeedView.jsx';
+import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
@@ -1887,7 +1889,7 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
@@ -1910,6 +1912,25 @@ useEffect(() => {
                         tone="alert"
                         title="Mensagens automáticas"
                         description="Cobrança, vencimento do contrato, aniversário e outras, saindo sozinhas pelo app, WhatsApp e e-mail. Comece por modelos prontos."
+                      />
+                    ) : null}
+                  />
+                )}
+                {/* Feed da academia no app do aluno (Johnny, 18/12/2026), com o
+                    Stronix 2.0 e a permissão feed.postar. */}
+                {nav.feed && (
+                  <SidebarItem
+                    icon={<Newspaper className="w-[18px] h-[18px]" />}
+                    label="Feed"
+                    href={menuHref('feed')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'feed'}
+                    novo={isNewFeatureOn(FEED_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={FEED_NOVO_ATE}
+                        tone="alert"
+                        title="Feed do app do aluno"
+                        description="Poste avisos, fotos e vídeos para os alunos verem no app. Eles curtem e comentam, e você cuida dos comentários aqui."
                       />
                     ) : null}
                   />
@@ -2008,6 +2029,7 @@ useEffect(() => {
               {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'mensagens' && 'Mensagens'}
+              {activeTab === 'feed' && 'Feed'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
@@ -2199,6 +2221,8 @@ useEffect(() => {
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
                 key={sessionTenant} />}
               {activeTab === 'mensagens' && <MensagensView db={db} appUser={appUser} tenantName={tenantDisplayName} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('mensagens', id)}
+                key={sessionTenant} />}
+              {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}
               {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}

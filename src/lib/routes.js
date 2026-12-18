@@ -165,6 +165,13 @@ export const MENSAGENS_SUBS = Object.freeze({
   ajustes: 'ajustes',
 });
 
+// As abas do Feed da academia (proposta aprovada pelo Johnny em 18/12/2026):
+// as postagens (o endereço curto /<academia>/feed) e os comentários.
+export const FEED_SUBS = Object.freeze({
+  postagens: 'postagens',
+  comentarios: 'comentarios',
+});
+
 // A Loja do Stronilead (src/lib/loja.js): a vitrine é o endereço curto
 // /<academia>/loja (a LojaView manda sub null para ela), e cada produto tem a
 // página dele.
@@ -197,6 +204,9 @@ export const SCREENS = Object.freeze({
   // As mensagens automáticas aos alunos, só com o Stronix 2.0 e só de quem
   // tem mensagens.montar (o gestor, ou o perfil que ganhou a permissão).
   mensagens: tela(['mensagens'], 'Mensagens', { modulo: MODULES.FALTOSOS, perm: ACTIONS.MENSAGENS_MONTAR, subs: MENSAGENS_SUBS, subPadrao: 'automacoes' }),
+  // O Feed da academia no app do aluno, só com o Stronix 2.0 e só de quem tem
+  // feed.postar (o gestor, ou o perfil que ganhou a permissão).
+  feed: tela(['feed'], 'Feed', { modulo: MODULES.FALTOSOS, perm: ACTIONS.FEED_POSTAR, subs: FEED_SUBS, subPadrao: 'postagens' }),
   // A grade de horários e a Agenda da semana (spec 2026-12-03-agendas). Valem
   // para todas as academias (Johnny, 10/12/2026): sem o Stronix 2.0, as duas só
   // mostram os horários de aula experimental e de visita (soExp nas telas).
