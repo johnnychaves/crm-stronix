@@ -47,6 +47,7 @@ export const MOTIVOS = Object.freeze({
   sem_whatsapp: 'Esse número não tem WhatsApp.',
   nao_saiu: 'O WhatsApp não mandou a mensagem.',
   whatsapp_caiu: 'O WhatsApp da academia ficou desconectado.',
+  canal_sumiu: 'O WhatsApp escolhido para as automações não existe mais no Stronizap.',
   email_desligado: 'O e-mail da academia ainda não está ligado.',
   email_limite: 'O e-mail já mandou o máximo do dia.',
   email_recusado: 'O e-mail não saiu.',
@@ -171,7 +172,10 @@ export function situacaoDoStronizap(s) {
   if (!s || !s.status) return null;
   if (s.status === 'SAIU') return { status: 'enviada', motivo: null, enviadaEm: s.saiuEm || null };
   if (s.status === 'EXPIROU') return { status: 'falhou', motivo: s.erro === 'sem_canal' ? 'whatsapp_caiu' : 'fora_do_horario' };
-  if (s.status === 'FALHOU') return { status: 'falhou', motivo: s.erro === 'sem_whatsapp' ? 'sem_whatsapp' : 'nao_saiu' };
+  if (s.status === 'FALHOU') {
+    const motivo = s.erro === 'sem_whatsapp' || s.erro === 'canal_sumiu' ? s.erro : 'nao_saiu';
+    return { status: 'falhou', motivo };
+  }
   return null;
 }
 
