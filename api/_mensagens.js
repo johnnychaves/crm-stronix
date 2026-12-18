@@ -38,6 +38,7 @@ import {
   recusaDoStronizap, situacaoDoStronizap, venceuODia,
 } from '../src/lib/mensagens/fila.js';
 import { assinarSaida } from './_mensagensSair.js';
+import { canalDosAjustes } from '../src/lib/mensagens/ajustes.js';
 
 export const MENSAGENS_PATHS = Object.freeze({
   AUTOMACOES: 'stronix_mensagens_automacoes',
@@ -235,7 +236,8 @@ async function mandarEmails(db, { tenantId, tenant, itens, leads, academia, hoje
 }
 
 // Entrega os textos do WhatsApp à fila do Stronizap, em lotes.
-async function mandarWhatsApp(db, { tenantId, itens, leads, agora, fim }) {
+// Com o WhatsApp escolhido nos ajustes (`canalId`), o Stronizap manda só por ele.
+async function mandarWhatsApp(db, { tenantId, itens, leads, agora, fim, canalId = null }) {
   const pedidos = [];
   for (const item of itens) {
     const lead = leads.get(item.leadId);
@@ -245,7 +247,7 @@ async function mandarWhatsApp(db, { tenantId, itens, leads, agora, fim }) {
   }
   for (let i = 0; i < pedidos.length; i += LOTE_ZAP) {
     const lote = pedidos.slice(i, i + LOTE_ZAP);
-    const r = await db.ponte('agendar-textos', { tenantId, itens: lote.map((p) => p.corpo) });
+    const r = await db.ponte('agendar-textos', { tenantId, itens: lote.map((p) => p.corpo), ...(canalId ? { canalId } : {}) });
     if (!r.ok) {
       const patch = recusaDaPonte(r.status, r.dados?.code);
       for (const p of lote) await db.atualizarItem(tenantId, p.item.id, patch || { motivo: 'stronizap_fora' });
@@ -299,7 +301,10 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
     ...esperando.filter((x) => x.dia === hoje && !ids.has(x.id)),
   ];
   const leads = new Map(dados.leads.map((l) => [l.id, l]));
-  await mandarWhatsApp(db, { tenantId, itens: aMandar.filter((x) => x.canal === 'zap'), leads, agora, fim: fimDaJanela(ajustes, hoje) });
+  await mandarWhatsApp(db, {
+    tenantId, itens: aMandar.filter((x) => x.canal === 'zap'), leads, agora, fim: fimDaJanela(ajustes, hoje),
+    canalId: canalDosAjustes(ajustes).zapCanalId,
+  });
   await mandarEmails(db, { tenantId, tenant, itens: aMandar.filter((x) => x.canal === 'email'), leads, academia: dados.academia, hoje, ate });
   resumo.mandados = aMandar.length;
   return resumo;
@@ -337,6 +342,7 @@ function motivoDoTesteZap(r) {
   if (codigo === 'sem_conta') return 'A academia não tem o Stronizap.';
   if (codigo === 'conta_desligada') return 'O Stronizap da academia está desligado.';
   if (codigo === 'sem_canal') return 'O WhatsApp da academia está desconectado.';
+  if (codigo === 'canal_sumiu') return 'O WhatsApp escolhido para as automações não existe mais no Stronizap. Escolha outro nos Ajustes.';
   if (!r?.status) return 'O Stronizap ainda não está ligado à Gestão.';
   return 'O WhatsApp não mandou o teste.';
 }
@@ -384,7 +390,8 @@ export async function handleMensagensTeste(req, res, db = bancoReal) {
       if (telefone.length < 10 || !corpo) resultado.zap = { ok: false, motivo: 'Ponha o seu celular na sua ficha em Equipe & acessos.' };
       else {
         const texto = `[Teste] ${corpo}${a.tipo === 'relacionamento' ? `\n\n${RODAPE_ZAP}` : ''}`;
-        const r = await db.ponte('enviar-texto', { tenantId: auth.tenantId, telefone, texto });
+        const { zapCanalId } = canalDosAjustes(await db.ajustes(auth.tenantId));
+        const r = await db.ponte('enviar-texto', { tenantId: auth.tenantId, telefone, texto, ...(zapCanalId ? { canalId: zapCanalId } : {}) });
         resultado.zap = r.ok ? { ok: true, para: `final ${telefone.slice(-4)}` } : { ok: false, motivo: motivoDoTesteZap(r) };
       }
     }

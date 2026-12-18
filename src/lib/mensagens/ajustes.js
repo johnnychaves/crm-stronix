@@ -3,8 +3,15 @@
 // por dia. O padrão é o que o Johnny aprovou em 16/12/2026: das 8h às 20h, de
 // segunda a sábado, no máximo 2 por aluno por dia. `comecou` marca que a
 // academia já passou pela primeira escolha (modelos prontos ou em branco).
+// `zapCanalId` e `zapCanalNome` são o WhatsApp do Stronizap escolhido para as
+// automações (parte 3; Johnny, 16/12/2026: "Quem já tem o Stronizap escolhe um
+// dos números dele"). Sem número escolhido, o Stronizap manda pelo canal onde
+// o aluno já conversa, senão pelo conectado mais antigo.
 // Puro, sem pacote.
 const HORA_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+// O id de um canal do Stronizap (uuid).
+export const CANAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const CANAL_NOME_MAX = 60;
 
 export const DIAS_DA_SEMANA = Object.freeze([
   [1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [0, 'Dom'],
@@ -17,6 +24,8 @@ export const AJUSTES_PADRAO = Object.freeze({
   dias: Object.freeze([1, 2, 3, 4, 5, 6]),
   maxPorAluno: 2,
   comecou: false,
+  zapCanalId: null,
+  zapCanalNome: null,
 });
 
 const minutos = (h) => { const [hh, mm] = h.split(':').map(Number); return hh * 60 + mm; };
@@ -34,7 +43,15 @@ export function normalizarAjustes(d) {
     dias: dias && dias.length ? dias : [...AJUSTES_PADRAO.dias],
     maxPorAluno: Number.isInteger(x.maxPorAluno) && x.maxPorAluno >= 1 && x.maxPorAluno <= MAX_POR_ALUNO ? x.maxPorAluno : AJUSTES_PADRAO.maxPorAluno,
     comecou: x.comecou === true,
+    ...canalDosAjustes(x),
   };
+}
+
+// O número escolhido, só com o id no formato certo; o nome vai junto, cortado.
+export function canalDosAjustes(x) {
+  const id = typeof x?.zapCanalId === 'string' && CANAL_ID_RE.test(x.zapCanalId) ? x.zapCanalId : null;
+  const nome = id && typeof x.zapCanalNome === 'string' ? x.zapCanalNome.trim().slice(0, CANAL_NOME_MAX) : '';
+  return { zapCanalId: id, zapCanalNome: id ? nome || 'WhatsApp' : null };
 }
 
 export function problemaDosAjustes(a) {

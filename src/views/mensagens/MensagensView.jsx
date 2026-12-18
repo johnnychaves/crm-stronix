@@ -23,6 +23,7 @@ import { DIAS_DA_SEMANA, MAX_POR_ALUNO, janelaTexto, problemaDosAjustes } from '
 import { comecar, ligarAutomacao, salvarAjustes } from '../../lib/mensagens/mensagensWrites.js';
 import { AutomacaoEditor } from './AutomacaoEditor.jsx';
 import { Enviadas } from './Enviadas.jsx';
+import { NumeroDoZap } from './NumeroDoZap.jsx';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, CanalPill, Canais, SeloDoTipo } from './partes.jsx';
 
 const ABAS = ['automacoes', 'enviadas', 'ajustes'];
@@ -277,7 +278,8 @@ function Ajustes({ db, appUser, ajustes }) {
     if (problema || gravando || !mudou) return;
     setGravando(true);
     try {
-      await salvarAjustes({ db, appUser, ajustes: { ...a, comecou: ajustes.comecou } });
+      // O número das automações fica como está gravado (ele tem a janela própria).
+      await salvarAjustes({ db, appUser, ajustes: { ...a, comecou: ajustes.comecou, zapCanalId: ajustes.zapCanalId, zapCanalNome: ajustes.zapCanalNome } });
       toast.success('Ajustes salvos.');
     } catch (e) {
       console.error('mensagens: salvar ajustes', e);
@@ -332,8 +334,8 @@ function Ajustes({ db, appUser, ajustes }) {
         <LinhaDoAjuste rotulo={<CanalPill canal="app" />} dica="O app ainda não foi lançado para os alunos. Até lá, só os testadores recebem.">
           Notificação do STRONIX Coach, para quem tem o app com a notificação ligada.
         </LinhaDoAjuste>
-        <LinhaDoAjuste rotulo={<CanalPill canal="zap" />} dica="Use um número que não seja o de vendas: se o WhatsApp bloquear, o atendimento continua. Quem responde SAIR deixa de receber.">
-          Sai pelo Stronizap da academia, uma mensagem por vez, de 30 a 60 segundos entre uma e outra, até 250 por dia.
+        <LinhaDoAjuste rotulo={<CanalPill canal="zap" />} dica="Sai pelo Stronizap da academia, uma mensagem por vez, de 30 a 60 segundos entre uma e outra, até 250 por dia. Use um número que não seja o de vendas: se o WhatsApp bloquear, o atendimento continua. Quem responde SAIR deixa de receber.">
+          <NumeroDoZap db={db} appUser={appUser} ajustes={ajustes} />
         </LinhaDoAjuste>
         <LinhaDoAjuste rotulo={<CanalPill canal="email" />} dica="Plano grátis do e-mail: até 80 automáticas por dia, somando todas as academias. O e-mail de relacionamento leva o Não quero mais receber.">
           Sai do e-mail da academia, com as respostas indo para a recepção.
