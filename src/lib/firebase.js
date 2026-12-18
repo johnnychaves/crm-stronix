@@ -198,6 +198,8 @@ export const ASSINATURAS_PATH = 'stronix_assinaturas';
 export const MENSAGENS_AUTOMACOES_PATH = 'stronix_mensagens_automacoes';
 export const MENSAGENS_CONFIG_PATH = 'stronix_mensagens_config';
 export const MENSAGENS_AJUSTES_ID = 'ajustes';
+export const MENSAGENS_FILA_PATH = 'stronix_mensagens_fila';
+export const MENSAGENS_SAIDAS_PATH = 'stronix_mensagens_saidas';
 // O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
 // 18/12/2026), só com o Stronix 2.0. As postagens e as respostas da academia
 // o navegador de quem tem feed.postar grava; as curtidas, os comentários dos

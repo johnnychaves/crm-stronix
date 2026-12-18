@@ -1,9 +1,9 @@
 // A tela Mensagens (Administração → Mensagens, só com o Stronix 2.0 e a
 // permissão mensagens.montar): as automações que mandam mensagem sozinha aos
 // alunos, por app, WhatsApp e e-mail, com os canais independentes (decisão do
-// Johnny, 16/12/2026). Nesta parte a academia monta, edita e revisa; tudo fica
-// desligado até o envio existir. Abas no endereço: automacoes (padrão),
-// enviadas e ajustes.
+// Johnny, 16/12/2026). Tudo nasce desligado; ligar pede confirmação, e o envio
+// (e-mail e WhatsApp) roda de hora em hora no servidor (api/_mensagens.js).
+// Abas no endereço: automacoes (padrão), enviadas e ajustes.
 import { useMemo, useRef, useState } from 'react';
 import { Check, Info, Plus, Sparkles, X } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
@@ -20,8 +20,9 @@ import { GRUPOS, gatilhoDe } from '../../lib/mensagens/catalogo.js';
 import { MODELOS, MODELOS_RECOMENDADOS } from '../../lib/mensagens/modelos.js';
 import { automacoesPorGrupo, quandoTexto } from '../../lib/mensagens/automacoes.js';
 import { DIAS_DA_SEMANA, MAX_POR_ALUNO, janelaTexto, problemaDosAjustes } from '../../lib/mensagens/ajustes.js';
-import { comecar, salvarAjustes } from '../../lib/mensagens/mensagensWrites.js';
+import { comecar, ligarAutomacao, salvarAjustes } from '../../lib/mensagens/mensagensWrites.js';
 import { AutomacaoEditor } from './AutomacaoEditor.jsx';
+import { Enviadas } from './Enviadas.jsx';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, CanalPill, Canais, SeloDoTipo } from './partes.jsx';
 
 const ABAS = ['automacoes', 'enviadas', 'ajustes'];
@@ -172,10 +173,12 @@ function NovaDialogo({ open, onClose, onEscolher, emUso }) {
   );
 }
 
-function Linha({ a, onAbrir }) {
+function Linha({ a, onAbrir, onAlternar, gravando }) {
+  const ligada = a.ligada === true;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
-      <Switch checked={false} disabled aria-label={`${a.nome}: desligada até o envio ficar pronto`} />
+      <Switch checked={ligada} onCheckedChange={() => (gravando ? null : onAlternar(a))} aria-disabled={gravando || undefined}
+        aria-label={`${a.nome}: ${ligada ? 'ligada' : 'desligada'}`} />
       <button type="button" onClick={() => onAbrir(a)} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:anel-foco">
         <span className="flex flex-wrap items-center gap-2 text-[14.5px] font-semibold text-foreground hover:text-brand-700 dark:hover:text-brand-300">
           {a.nome}
@@ -184,12 +187,46 @@ function Linha({ a, onAbrir }) {
         <span className="mt-0.5 block text-[13px] text-muted-foreground">{quandoTexto(a)}</span>
       </button>
       <Canais canais={a.canais || []} />
-      <span className="w-[96px] shrink-0 text-right text-[12.5px] text-muted-foreground">Desligada</span>
+      <span className={cn('w-[96px] shrink-0 text-right text-[12.5px]', ligada ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
+        {ligada ? 'Ligada' : 'Desligada'}
+      </span>
     </li>
   );
 }
 
-function ListaDeAutomacoes({ automacoes, onAbrir }) {
+// A confirmação antes de ligar: a partir daí a automação manda mensagem de
+// verdade. Desligar não pergunta.
+function LigarDialogo({ automacao, gravando, onConfirmar, onClose }) {
+  const canais = (automacao?.canais || []).filter((c) => c !== 'app');
+  return (
+    <Dialog open={Boolean(automacao)} onOpenChange={(v) => { if (!v && !gravando) onClose(); }}>
+      <DialogContent showCloseButton={false} overlayClassName="z-[130] bg-ink-950/35" className="z-[130] w-full gap-0 border-border bg-white p-0 dark:bg-ink-900 sm:max-w-[480px]">
+        {automacao && (
+          <div className="flex flex-col gap-3 px-6 py-5">
+            <DialogTitle className="font-display text-[19px] font-bold tracking-tight">Ligar “{automacao.nome}”?</DialogTitle>
+            <DialogDescription className="text-[13.5px] text-muted-foreground">
+              A partir de agora ela manda mensagem de verdade aos alunos. {quandoTexto(automacao)}, sempre dentro do horário da aba Ajustes.
+            </DialogDescription>
+            <ul className="flex flex-col gap-1.5 text-[13px] text-muted-foreground">
+              {canais.includes('zap') && <li>No WhatsApp sai uma por vez, pelo Stronizap da academia.</li>}
+              {canais.includes('email') && <li>No e-mail sai do e-mail da academia.</li>}
+              {(automacao.canais || []).includes('app') && <li>O app ainda não manda: chega quando o app for lançado.</li>}
+              <li>Dá para ver cada mensagem na aba Enviadas e desligar quando quiser.</li>
+            </ul>
+            <div className="mt-2 flex justify-end gap-2.5">
+              <button type="button" onClick={onClose} aria-disabled={gravando || undefined} className={BOTAO_CONTORNO}>Agora não</button>
+              <button type="button" onClick={onConfirmar} aria-disabled={gravando || undefined} className={BOTAO_CHEIO}>
+                {gravando ? 'Ligando…' : 'Ligar'}
+              </button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ListaDeAutomacoes({ automacoes, onAbrir, onAlternar, gravando }) {
   const grupos = useMemo(() => automacoesPorGrupo(automacoes, GRUPOS), [automacoes]);
   if (!automacoes.length) {
     return (
@@ -208,21 +245,10 @@ function ListaDeAutomacoes({ automacoes, onAbrir }) {
             {g.dica && <p className="text-[12.5px] text-muted-foreground">{g.dica}</p>}
           </div>
           <ul className="divide-y divide-border">
-            {g.itens.map((a) => <Linha key={a.id} a={a} onAbrir={onAbrir} />)}
+            {g.itens.map((a) => <Linha key={a.id} a={a} onAbrir={onAbrir} onAlternar={onAlternar} gravando={gravando === a.id} />)}
           </ul>
         </section>
       ))}
-    </div>
-  );
-}
-
-function Enviadas() {
-  return (
-    <div className={cn(CARTAO, 'px-6 py-10 text-center')}>
-      <p className="font-display text-[16px] font-bold">Nada saiu ainda</p>
-      <p className="mx-auto mt-1 max-w-[60ch] text-[13.5px] text-muted-foreground">
-        Aqui vai aparecer cada mensagem que saiu, com a hora, o aluno, o canal e se chegou. O envio chega na próxima parte.
-      </p>
     </div>
   );
 }
@@ -307,9 +333,9 @@ function Ajustes({ db, appUser, ajustes }) {
           Notificação do STRONIX Coach, para quem tem o app com a notificação ligada.
         </LinhaDoAjuste>
         <LinhaDoAjuste rotulo={<CanalPill canal="zap" />} dica="Use um número que não seja o de vendas: se o WhatsApp bloquear, o atendimento continua. Quem responde SAIR deixa de receber.">
-          O número da automação é ligado na Loja do Stronizap. Chega na próxima parte.
+          Sai pelo Stronizap da academia, uma mensagem por vez, de 30 a 60 segundos entre uma e outra, até 250 por dia.
         </LinhaDoAjuste>
-        <LinhaDoAjuste rotulo={<CanalPill canal="email" />} dica="Plano grátis do e-mail: 100 por dia, somando senhas e contratos. Todo e-mail leva o Não quero mais receber.">
+        <LinhaDoAjuste rotulo={<CanalPill canal="email" />} dica="Plano grátis do e-mail: até 80 automáticas por dia, somando todas as academias. O e-mail de relacionamento leva o Não quero mais receber.">
           Sai do e-mail da academia, com as respostas indo para a recepção.
         </LinhaDoAjuste>
       </section>
@@ -327,6 +353,9 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
   // { n, automacao, modelo }: o editor aberto, remontado a cada abertura.
   const [editor, setEditor] = useState(null);
   const contador = useRef(0);
+  const toast = useToast();
+  const [ligar, setLigar] = useState(null);
+  const [gravando, setGravando] = useState(null);
   const emUso = useMemo(() => new Set(automacoes.map((a) => a.modeloId).filter(Boolean)), [automacoes]);
   const primeiraVez = pronto && !ajustes.comecou && automacoes.length === 0;
   // O formulário dos Ajustes remonta quando o gravado muda (outra aba salvou).
@@ -337,6 +366,22 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
     setEditor({ n: contador.current, automacao, modelo });
   };
   const trocarAba = (id) => onAba?.(id === 'automacoes' ? null : id);
+
+  const gravarLigada = async (a, ligada) => {
+    if (gravando) return;
+    setGravando(a.id);
+    try {
+      await ligarAutomacao({ db, appUser, id: a.id, ligada, ajustes });
+      toast.success(ligada ? `“${a.nome}” ligada.` : `“${a.nome}” desligada.`);
+      setLigar(null);
+    } catch (e) {
+      console.error('mensagens: ligar', e);
+      toast.error(e?.code === 'invalido' || e?.code === 'sumiu' ? e.message : 'Não deu para gravar. Tente de novo.');
+    } finally {
+      setGravando(null);
+    }
+  };
+  const alternar = (a) => (a.ligada === true ? gravarLigada(a, false) : setLigar(a));
 
   return (
     <div className="-m-4 font-sans md:-m-8">
@@ -353,7 +398,6 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
         {!erro && !pronto && <p className="py-10 text-center text-[14px] text-muted-foreground" role="status">Carregando as mensagens…</p>}
         {!erro && pronto && (
           <>
-            <Aviso>O envio ainda não está ligado. Monte e revise as automações: elas ficam desligadas até o envio pelo WhatsApp e pelo e-mail ficar pronto.</Aviso>
             {primeiraVez ? (
               <Comecar db={db} appUser={appUser} ajustes={ajustes} />
             ) : (
@@ -367,9 +411,11 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
                   <TabsTrigger value="ajustes" className={TAB_TRIGGER}>Ajustes</TabsTrigger>
                 </TabsList>
                 <TabsContent value="automacoes" tabIndex={-1} className={PAINEL}>
-                  <ListaDeAutomacoes automacoes={automacoes} onAbrir={(a) => abrir(a)} />
+                  <ListaDeAutomacoes automacoes={automacoes} onAbrir={(a) => abrir(a)} onAlternar={alternar} gravando={gravando} />
                 </TabsContent>
-                <TabsContent value="enviadas" tabIndex={-1} className={PAINEL}><Enviadas /></TabsContent>
+                <TabsContent value="enviadas" tabIndex={-1} className={PAINEL}>
+                  {abaAtual === 'enviadas' && <Enviadas db={db} hoje={hoje} ativo={listenersActive} />}
+                </TabsContent>
                 <TabsContent value="ajustes" tabIndex={-1} className={PAINEL}>
                   <Ajustes key={versaoDosAjustes} db={db} appUser={appUser} ajustes={ajustes} />
                 </TabsContent>
@@ -379,6 +425,7 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
         )}
       </div>
 
+      <LigarDialogo automacao={ligar} gravando={Boolean(gravando)} onClose={() => setLigar(null)} onConfirmar={() => gravarLigada(ligar, true)} />
       <NovaDialogo
         open={nova}
         onClose={() => setNova(false)}

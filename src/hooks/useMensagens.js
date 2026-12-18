@@ -2,8 +2,8 @@
 // os dados da prévia "quem recebe hoje" (clientes, parcelas e contratos), só
 // com o editor aberto. `active` é o portão de ociosidade do App.
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
-import { appId, LEADS_PATH, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH } from '../lib/firebase.js';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { appId, LEADS_PATH, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH, MENSAGENS_FILA_PATH, MENSAGENS_SAIDAS_PATH } from '../lib/firebase.js';
 import { normalizarAjustes } from '../lib/mensagens/ajustes.js';
 import { clientsAllQuerySpec } from '../lib/leadQueries.js';
 import { usePagedLeads } from './usePagedLeads.js';
@@ -65,4 +65,35 @@ export function useDadosDaPrevia({ db, hoje, ativo }) {
       erro: Boolean(clientes.error) || abertos.erro || pagos.erro,
     };
   }, [ativo, clientes.items, clientes.ready, clientes.error, abertos, pagos]);
+}
+
+// A fila de um dia (aba Enviadas), ao vivo, só com a aba aberta. Devolve
+// { itens, pronto, erro } com o dia junto, para não mostrar o dia anterior.
+export function useFilaDoDia({ db, dia, ativo }) {
+  const [estado, setEstado] = useState({ dia: null, itens: null, erro: false });
+  useEffect(() => {
+    if (!db || !ativo || !dia) return undefined;
+    return onSnapshot(
+      query(collection(...base(db), MENSAGENS_FILA_PATH), where('dia', '==', dia)),
+      (snap) => setEstado({ dia, itens: snap.docs.map((d) => ({ ...d.data(), id: d.id })), erro: false }),
+      (e) => { console.error('mensagens: leitura da fila', e); setEstado({ dia, itens: null, erro: true }); },
+    );
+  }, [db, dia, ativo]);
+  const doDia = estado.dia === dia;
+  return { itens: doDia ? estado.itens || [] : [], pronto: doDia && estado.itens !== null, erro: doDia && estado.erro };
+}
+
+// Quem pediu para não receber (SAIR no WhatsApp ou o link do e-mail), ao vivo,
+// só com a aba aberta. Devolve { saidas, pronto, erro }.
+export function useSaidas({ db, ativo }) {
+  const [estado, setEstado] = useState({ lista: null, erro: false });
+  useEffect(() => {
+    if (!db || !ativo) return undefined;
+    return onSnapshot(
+      collection(...base(db), MENSAGENS_SAIDAS_PATH),
+      (snap) => setEstado({ lista: snap.docs.map((d) => ({ ...d.data(), id: d.id })), erro: false }),
+      (e) => { console.error('mensagens: leitura das saídas', e); setEstado({ lista: null, erro: true }); },
+    );
+  }, [db, ativo]);
+  return { saidas: estado.lista || [], pronto: estado.lista !== null, erro: estado.erro };
 }

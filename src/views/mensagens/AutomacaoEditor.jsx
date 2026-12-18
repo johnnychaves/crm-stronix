@@ -1,9 +1,10 @@
 // O editor de uma automação, numa gaveta: o nome, o que dispara e quando, para
 // quem, por onde e o texto de cada canal, com a prévia "Como chega" ao lado,
 // preenchida com um aluno de verdade quando alguém receberia hoje. Grava pelo
-// mensagensWrites.js; a automação fica desligada até o envio existir.
+// mensagensWrites.js; salvar não liga nem desliga (isso é na lista). O "Mandar
+// um teste para mim" manda o texto com os valores de exemplo para quem edita.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCheck, Info, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CheckCheck, Info, Plus, Send, Trash2, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../components/ui/sheet.jsx';
 import { Checkbox } from '../../components/ui/checkbox.jsx';
 import { cn } from '../../lib/utils.js';
@@ -17,6 +18,7 @@ import {
 import { preencher, VALORES_DE_EXEMPLO } from '../../lib/mensagens/texto.js';
 import { contagemPorCanal, quemRecebe } from '../../lib/mensagens/publico.js';
 import { apagarAutomacao, criarAutomacao, salvarAutomacao } from '../../lib/mensagens/mensagensWrites.js';
+import { CANAIS_DO_TESTE, linhasDoTeste, mandarTeste } from '../../lib/mensagens/mandarTeste.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CanalPill, ICONE_DO_CANAL } from './partes.jsx';
 
 const ROTULO_DA_REFERENCIA = Object.freeze({ antes: 'Antes', no_dia: 'No dia', depois: 'Depois', fato: 'Na hora' });
@@ -152,13 +154,28 @@ export function AutomacaoEditor({ open, onClose, db, appUser, automacao = null, 
     try {
       if (automacao) await salvarAutomacao({ db, appUser, id: automacao.id, rascunho: r, ajustes });
       else await criarAutomacao({ db, appUser, rascunho: r, ajustes });
-      toast.success(automacao ? 'Automação salva. Ela continua desligada.' : 'Automação criada, desligada.');
+      toast.success(automacao ? `Automação salva. Ela continua ${automacao.ligada === true ? 'ligada' : 'desligada'}.` : 'Automação criada, desligada.');
       onClose();
     } catch (e) {
       console.error('mensagens: gravar automação', e);
       toast.error(e?.code === 'sumiu' || e?.code === 'invalido' ? e.message : 'Não deu para salvar. Tente de novo.');
     } finally {
       setGravando(false);
+    }
+  };
+
+  const [teste, setTeste] = useState(null);
+  const canaisDoTeste = CANAIS_DO_TESTE.filter((c) => r.canais.includes(c));
+  const testar = async () => {
+    if (teste?.estado === 'mandando' || !canaisDoTeste.length) return;
+    const semTexto = canaisDoTeste.find((c) => !String(r.textos[c] || '').trim());
+    if (semTexto) { setTeste({ estado: 'erro', texto: `Escreva o texto do ${NOME_DO_CANAL[semTexto]} antes do teste.` }); return; }
+    setTeste({ estado: 'mandando' });
+    try {
+      const { resultado } = await mandarTeste({ rascunho: r, tipo: gt?.tipo ?? null });
+      setTeste({ estado: 'feito', linhas: linhasDoTeste(resultado) });
+    } catch (e) {
+      setTeste({ estado: 'erro', texto: e?.message || 'Não deu para mandar o teste agora.' });
     }
   };
 
@@ -197,7 +214,7 @@ export function AutomacaoEditor({ open, onClose, db, appUser, automacao = null, 
             <div className="min-w-0">
               <SheetTitle className="font-display text-[24px] font-bold leading-tight tracking-tight">{automacao ? automacao.nome : 'Nova automação'}</SheetTitle>
               <SheetDescription className="mt-1 text-[13.5px] text-muted-foreground">
-                {gt ? `${GRUPOS.find((g) => g.id === gt.grupo)?.nome} · ${NOME_DO_TIPO[gt.tipo]} · ` : ''}Desligada até o envio ficar pronto
+                {gt ? `${GRUPOS.find((g) => g.id === gt.grupo)?.nome} · ${NOME_DO_TIPO[gt.tipo]} · ` : ''}{automacao?.ligada === true ? 'Ligada' : 'Desligada'}
               </SheetDescription>
             </div>
             <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 grid size-9 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco"><X size={18} /></button>
@@ -386,6 +403,20 @@ export function AutomacaoEditor({ open, onClose, db, appUser, automacao = null, 
                 )}
                 {texto.faltam.length > 0 && (
                   <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-200">Para esse aluno falta {texto.faltam.map((x) => `[${x}]`).join(', ')}: a mensagem dele não sairia.</p>
+                )}
+                {canaisDoTeste.length > 0 && (
+                  <div className="mt-4">
+                    <button type="button" onClick={testar} aria-disabled={teste?.estado === 'mandando' || undefined} className={cn(BOTAO_CONTORNO, 'w-full')}>
+                      <Send className="size-4" aria-hidden="true" />{teste?.estado === 'mandando' ? 'Mandando…' : 'Mandar um teste para mim'}
+                    </button>
+                    <div role="status" className="mt-2 flex flex-col gap-1 text-[12.5px]">
+                      {!teste && <p className="text-muted-foreground">Vai com os dados de exemplo para o seu e-mail de login e o celular da sua ficha.</p>}
+                      {teste?.estado === 'erro' && <p className="text-red-700 dark:text-red-400">{teste.texto}</p>}
+                      {teste?.estado === 'feito' && teste.linhas.map((l) => (
+                        <p key={l.canal} className={l.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-200'}>{l.texto}</p>
+                      ))}
+                    </div>
+                  </div>
                 )}
                 {r.canais.includes('zap') && (
                   <div className="mt-4 rounded-xl bg-amber-50 p-3 text-[12.5px] text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
