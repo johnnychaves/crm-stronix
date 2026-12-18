@@ -121,3 +121,33 @@ export function contarComentarios(comentarios, leadId) {
   }
   return porPost;
 }
+
+// ---- Aviso no celular (parte 4) ----
+// A postagem com "Avisar no celular" ligado avisa uma vez, quando sai. O Coach
+// pergunta de 5 em 5 minutos (coach-feed-avisos); a postagem que saiu há mais
+// de um dia não avisa mais (ligar o aviso numa postagem velha não manda nada).
+export const AVISO_JANELA_MS = 24 * 60 * 60 * 1000;
+
+export function postagemParaAvisar(p, agora = new Date()) {
+  if (!p || p.avisar !== true || p.avisadaEm) return false;
+  const t = instanteDe(p.publicarEm);
+  if (t == null) return false;
+  return t <= agora.getTime() && t > agora.getTime() - AVISO_JANELA_MS;
+}
+
+// O texto do aviso: o começo da postagem, ou o que ela tem quando não tem texto.
+export function textoDoAviso(p) {
+  const texto = String(p?.texto ?? '').replace(/\s+/g, ' ').trim();
+  if (texto) return texto.length > 120 ? `${texto.slice(0, 119).trimEnd()}…` : texto;
+  const m = p?.midia?.tipo;
+  if (m === 'fotos') return (p.midia.fotos?.length ?? 0) > 1 ? 'A academia postou fotos novas.' : 'A academia postou uma foto nova.';
+  if (m === 'video') return 'A academia postou um vídeo novo.';
+  return 'A academia fez uma postagem nova.';
+}
+
+// Os alunos que recebem o aviso: os que veem a postagem agora.
+export function quemRecebeOAviso(p, alunos) {
+  const ids = [];
+  for (const [leadId, modalidades] of alunos) if (alunoVe(p, modalidades)) ids.push(leadId);
+  return ids.sort();
+}

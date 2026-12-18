@@ -167,3 +167,33 @@ export async function gravarDenuncia(tenantId, { comentarioId, leadId }) {
     return true;
   });
 }
+
+// ---- Aviso no celular (parte 4) ----
+
+// As postagens que saíram desde `desde` até `ate` (a janela do aviso é curta).
+export async function lerPostagensEntre(tenantId, { desde, ate }) {
+  const q = col(tenantId, COL.POSTAGENS).where('publicarEm', '>', desde).where('publicarEm', '<=', ate);
+  return docs(await q.get());
+}
+
+// Os contratos e os planos da academia, para saber quem vê a postagem.
+export async function lerContratosEPlanos(tenantId) {
+  const [contratos, planos] = await Promise.all([
+    col(tenantId, COL.CONTRATOS).get().then(docs),
+    col(tenantId, COL.PLANOS).get().then(docs),
+  ]);
+  return { contratos, planos };
+}
+
+// Marca a postagem como avisada, uma vez só: devolve a postagem relida se foi
+// esta chamada que marcou, e null se outra marcou antes ou ela mudou.
+export async function marcarAvisada(tenantId, postId, podeAvisar) {
+  const ref = col(tenantId, COL.POSTAGENS).doc(postId);
+  return adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const p = doSnap(snap);
+    if (!p || !podeAvisar(p)) return null;
+    tx.update(ref, { avisadaEm: hora() });
+    return p;
+  });
+}

@@ -27,7 +27,7 @@ vi.mock('../_rateLimit.js', () => ({
 const { handleCoach } = await import('../_coach.js');
 const { generateCoachKey } = await import('../_coachKey.js');
 const { FEED_LOTE } = await import('../_coachFeed.js');
-const { nomeDoAluno, midiaParaOApp } = await import('../_coachFeedRegras.js');
+const { nomeDoAluno, midiaParaOApp, textoDoAviso, postagemParaAvisar } = await import('../_coachFeedRegras.js');
 
 const ACAD = 'acad';
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
@@ -267,5 +267,55 @@ describe('comentários pelo app', () => {
     expect(nomeDoAluno('ana maria souza')).toBe('Ana S.');
     expect(nomeDoAluno('Caio')).toBe('Caio');
     expect(nomeDoAluno('  ')).toBe('Aluno');
+  });
+});
+
+describe('coach-feed-avisos (aviso no celular)', () => {
+  const avisos = (opts) => chamar('coach-feed-avisos', {}, opts);
+
+  it('devolve a postagem que saiu, com quem vê, e só uma vez', async () => {
+    ctx.banco.semear(POST('todos'), postagem({ texto: 'Aula especial sábado!', avisar: true, publicarEm: antes(2) }));
+    ctx.banco.semear(POST('func'), postagem({ texto: 'Só funcional', avisar: true, modalidades: ['func'], publicarEm: antes(1) }));
+    const r = await avisos();
+    expect(r.status).toBe(200);
+    expect(r.corpo.academia).toBe('STRONIX Academia');
+    expect(r.corpo.avisos).toEqual([
+      { postId: 'todos', texto: 'Aula especial sábado!', leadIds: ['ana', 'bia', 'caio'] },
+      { postId: 'func', texto: 'Só funcional', leadIds: ['ana', 'caio'] },
+    ]);
+    expect(ctx.banco.ler(POST('todos')).avisadaEm).toBeTruthy();
+    expect((await avisos()).corpo.avisos).toEqual([]);
+  });
+
+  it('não avisa sem a chave, agendada, velha ou já avisada', async () => {
+    ctx.banco.semear(POST('sem'), postagem({ avisar: false, publicarEm: antes(1) }));
+    ctx.banco.semear(POST('agendada'), postagem({ avisar: true, publicarEm: depois(30) }));
+    ctx.banco.semear(POST('velha'), postagem({ avisar: true, publicarEm: antes(60 * 25) }));
+    ctx.banco.semear(POST('ja'), postagem({ avisar: true, publicarEm: antes(3), avisadaEm: antes(2) }));
+    expect((await avisos()).corpo.avisos).toEqual([]);
+    expect(ctx.banco.ler(POST('agendada')).avisadaEm).toBeUndefined();
+  });
+
+  it('a agendada avisa quando chega a hora', async () => {
+    ctx.banco.semear(POST('agendada'), postagem({ avisar: true, publicarEm: depois(10) }));
+    expect((await avisos()).corpo.avisos).toEqual([]);
+    vi.setSystemTime(depois(11));
+    expect((await avisos()).corpo.avisos.map((a) => a.postId)).toEqual(['agendada']);
+  });
+
+  it('o texto do aviso', () => {
+    expect(textoDoAviso({ texto: '  Oi  ' })).toBe('Oi');
+    expect(textoDoAviso({ texto: 'a'.repeat(200) })).toHaveLength(120);
+    expect(textoDoAviso({ texto: 'a'.repeat(200) }).endsWith('…')).toBe(true);
+    expect(textoDoAviso({ texto: '', midia: { tipo: 'fotos', fotos: [{}] } })).toBe('A academia postou uma foto nova.');
+    expect(textoDoAviso({ texto: '', midia: { tipo: 'fotos', fotos: [{}, {}] } })).toBe('A academia postou fotos novas.');
+    expect(textoDoAviso({ texto: '', midia: { tipo: 'video' } })).toBe('A academia postou um vídeo novo.');
+    expect(postagemParaAvisar(null)).toBe(false);
+  });
+
+  it('recusa credencial errada e respeita o limite', async () => {
+    expect((await avisos({ chave: 'sck_errada' })).status).toBe(401);
+    ctx.limite.ok = false;
+    expect((await avisos()).status).toBe(429);
   });
 });

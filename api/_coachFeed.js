@@ -9,6 +9,9 @@
 // - coach-feed-curtir: curte ou descurte.
 // - coach-feed-comentarios: os comentários de uma postagem.
 // - coach-feed-comentar, coach-feed-apagar-comentario e coach-feed-denunciar.
+// - coach-feed-avisos (parte 4, sem aluno): o Coach pergunta de 5 em 5 minutos
+//   quais postagens com "Avisar no celular" acabaram de sair e para quais
+//   alunos; cada postagem sai daqui uma vez só (avisadaEm).
 // O Coach confere quem é o aluno (login, stronilead_id e liberação) antes de
 // chamar; aqui chega o `leadId`. Quem vê: aluno com contrato valendo e, se a
 // postagem escolheu modalidades, com uma delas (src/lib/feed/publico.js). Nada
@@ -19,13 +22,13 @@ import { responder } from './_catracaBase.js';
 import { alunosComContrato } from '../src/lib/feed/publico.js';
 import { COMENTARIO_MAX, instanteDe } from '../src/lib/feed/postagens.js';
 import {
-  alunoVePostagem, comentarioParaOApp, comentarioVisivel, contarComentarios, nomeDoAluno, ordenarParaOApp,
-  postagemParaOApp, textoDoComentario,
+  AVISO_JANELA_MS, alunoVePostagem, comentarioParaOApp, comentarioVisivel, contarComentarios, nomeDoAluno, ordenarParaOApp,
+  postagemParaAvisar, postagemParaOApp, quemRecebeOAviso, textoDoAviso, textoDoComentario,
 } from './_coachFeedRegras.js';
 import {
   apagarComentario, criarComentarioDoAluno, gravarCurtida, gravarDenuncia, gravarVistas, lerAlunoComContratos,
   lerComentario, lerComentariosDaPostagem, lerComentariosDe, lerFixadas, lerMarcasDoAluno, lerPostagem,
-  lerPostagens, lerPostagensAntes,
+  lerContratosEPlanos, lerPostagens, lerPostagensAntes, lerPostagensEntre, marcarAvisada,
 } from './_coachFeedDados.js';
 
 const HORA = 60 * 60 * 1000;
@@ -36,7 +39,11 @@ export const FEED_LIMITES = Object.freeze({
   gravar: { limit: 120, windowMs: HORA },
   comentar: { limit: 20, windowMs: HORA },
   academia: { limit: 12000, windowMs: HORA },
+  // o Coach pergunta 12 vezes por hora; o resto é folga para tentar de novo
+  avisos: { limit: 30, windowMs: HORA },
 });
+// Quantas postagens um pedido de avisos devolve (as outras vão no seguinte).
+export const FEED_AVISOS_MAX = 5;
 export const FEED_PAGINA = 20;
 export const FEED_PAGINA_MAX = 30;
 // Quantas postagens se leem por vez atrás das que o aluno vê, e até quantas
@@ -50,7 +57,7 @@ const LEAD_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const ACOES = new Set([
   'coach-feed', 'coach-feed-vistas', 'coach-feed-curtir', 'coach-feed-comentarios', 'coach-feed-comentar',
-  'coach-feed-apagar-comentario', 'coach-feed-denunciar',
+  'coach-feed-apagar-comentario', 'coach-feed-denunciar', 'coach-feed-avisos',
 ]);
 const GRAVAM = new Set(['coach-feed-vistas', 'coach-feed-curtir', 'coach-feed-comentar', 'coach-feed-apagar-comentario', 'coach-feed-denunciar']);
 
@@ -78,6 +85,7 @@ export async function handleFeed(req, res, abrirPeloCoach) {
     const acesso = await abrirPeloCoach(req);
     if (acesso.refusal) return responder(res, acesso.refusal);
     const { tenantId, tenant } = acesso;
+    if (acao === 'coach-feed-avisos') return await avisos({ res, tenantId, academia: tenant?.displayName || null });
     const leadId = req.body?.leadId;
     if (typeof leadId !== 'string' || !LEAD_RE.test(leadId)) return responder(res, invalidData('leadId', FEED_MENSAGENS.leadId));
 
@@ -262,4 +270,28 @@ async function denunciar(c) {
   const ok = await gravarDenuncia(tenantId, { comentarioId: com.id, leadId });
   if (!ok) return responder(res, refusal(404, 'comentario_nao_encontrado', FEED_MENSAGENS.comentario));
   return res.status(200).json({ ok: true });
+}
+
+// As postagens que acabaram de sair com o aviso ligado, cada uma com os alunos
+// que a veem agora. Marca antes de devolver: se o Coach cair no meio, aquela
+// postagem não avisa de novo (melhor faltar um aviso que mandar dois).
+async function avisos({ res, tenantId, academia }) {
+  const vez = await checkRateLimit(`coach-feed-avisos:${tenantId}`, FEED_LIMITES.avisos);
+  if (!vez.ok) return responder(res, refusal(429, 'limite', FEED_MENSAGENS.limite));
+  const agora = new Date();
+  const candidatas = (await lerPostagensEntre(tenantId, { desde: new Date(agora.getTime() - AVISO_JANELA_MS), ate: agora }))
+    .filter((p) => postagemParaAvisar(p, agora))
+    .sort((a, b) => (instanteDe(a.publicarEm) ?? 0) - (instanteDe(b.publicarEm) ?? 0))
+    .slice(0, FEED_AVISOS_MAX);
+  if (!candidatas.length) return res.status(200).json({ academia, avisos: [] });
+
+  const { contratos, planos } = await lerContratosEPlanos(tenantId);
+  const alunos = alunosComContrato({ contratos, planos, agora, comTeste: true });
+  const lista = [];
+  for (const c of candidatas) {
+    const p = await marcarAvisada(tenantId, c.id, (x) => postagemParaAvisar(x, agora));
+    if (!p) continue;
+    lista.push({ postId: p.id, texto: textoDoAviso(p), leadIds: quemRecebeOAviso(p, alunos) });
+  }
+  return res.status(200).json({ academia, avisos: lista });
 }
