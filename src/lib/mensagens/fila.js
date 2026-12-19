@@ -8,7 +8,9 @@
 // Ajustes; cada aluno recebe no máximo N automações por dia (serviço antes
 // de relacionamento); quem pediu para sair não recebe mais relacionamento por
 // aquele canal; cada canal é independente e um canal que não alcança o aluno
-// não passa a mensagem para outro. O app fica para a parte 4.
+// não passa a mensagem para outro. O app (parte 4) entra na fila como os
+// outros, e o STRONIX Coach busca os itens dele e manda o aviso no celular
+// (api/_coachMensagens.js).
 //
 // Puro e sem pacote: a api/ lê este arquivo.
 import { gatilhoDe } from './catalogo.js';
@@ -17,16 +19,18 @@ import { quemRecebe } from './publico.js';
 import { normalizarAjustes } from './ajustes.js';
 import { somarDias } from '../faltosos/dias.js';
 
-// Os canais que a parte 2 manda. O app chega com o push do Coach (parte 4).
-export const CANAIS_DA_FILA = Object.freeze(['zap', 'email']);
+// Os canais da fila. O app sai pelo aviso no celular do STRONIX Coach (parte 4).
+export const CANAIS_DA_FILA = Object.freeze(['app', 'zap', 'email']);
 
 // agendada: na fila, ainda não saiu. no_whatsapp: entregue à fila do
-// Stronizap, que manda um por vez. enviada, falhou e pulada (não vai sair, com
-// o motivo) são o fim.
-export const STATUS_DA_FILA = Object.freeze(['agendada', 'no_whatsapp', 'enviada', 'falhou', 'pulada']);
+// Stronizap, que manda um por vez. no_app: entregue ao STRONIX Coach, que
+// manda o aviso e devolve o resultado. enviada, falhou e pulada (não vai
+// sair, com o motivo) são o fim.
+export const STATUS_DA_FILA = Object.freeze(['agendada', 'no_whatsapp', 'no_app', 'enviada', 'falhou', 'pulada']);
 export const NOME_DO_STATUS = Object.freeze({
   agendada: 'Na fila',
   no_whatsapp: 'Saindo no WhatsApp',
+  no_app: 'Saindo no app',
   enviada: 'Enviada',
   falhou: 'Não saiu',
   pulada: 'Não vai sair',
@@ -51,6 +55,10 @@ export const MOTIVOS = Object.freeze({
   email_desligado: 'O e-mail da academia ainda não está ligado.',
   email_limite: 'O e-mail já mandou o máximo do dia.',
   email_recusado: 'O e-mail não saiu.',
+  sem_app: 'Não tem o app com a notificação ligada, ou o app ainda não foi liberado para ele.',
+  app_limite: 'O celular já recebeu muitos avisos nesta hora.',
+  app_falhou: 'O aviso não chegou ao celular.',
+  app_sem_resposta: 'O app não confirmou se o aviso saiu.',
 });
 export const motivoTexto = (codigo) => MOTIVOS[codigo] || 'Não saiu.';
 
@@ -163,6 +171,27 @@ export function planejarHora({ automacoes, dados, agora, ajustes, saidas = {}, e
   }
   return novos;
 }
+
+// --- O app (parte 4) -----------------------------------------------------------
+
+// O que o Coach devolve de cada aviso, e o que vira no item da fila.
+export const RESULTADOS_DO_APP = Object.freeze(['enviada', 'sem_app', 'limite', 'falhou']);
+export function resultadoDoApp(resultado, agoraIso) {
+  if (resultado === 'enviada') return { status: 'enviada', motivo: null, enviadaEm: agoraIso };
+  if (resultado === 'sem_app') return { status: 'pulada', motivo: 'sem_app' };
+  if (resultado === 'limite') return { status: 'falhou', motivo: 'app_limite' };
+  if (resultado === 'falhou') return { status: 'falhou', motivo: 'app_falhou' };
+  return null;
+}
+
+// O item que o Coach pode levar agora: do app, na fila, de hoje e com texto.
+export const prontoParaOApp = (item, hoje) => item?.canal === 'app' && item.status === 'agendada' && item.dia === hoje && typeof item.texto === 'string' && item.texto.length > 0;
+
+// O que vai ao Coach de cada item: só o id, o aluno e o texto já preenchido.
+export const itemParaOApp = (item) => ({ id: item.id, leadId: item.leadId, texto: item.texto });
+
+// Entregue ao Coach num dia que já passou sem resposta: não fica "saindo" para sempre.
+export const appSemResposta = (item, hoje) => item?.status === 'no_app' && typeof item.dia === 'string' && item.dia < hoje;
 
 // Os itens que ainda esperam e cujo dia passou viram "pulada" (passou_o_dia).
 export const venceuODia = (item, hoje) => item?.status === 'agendada' && typeof item.dia === 'string' && item.dia < hoje;

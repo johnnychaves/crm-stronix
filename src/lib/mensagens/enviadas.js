@@ -27,12 +27,12 @@ export const horaDoItem = (item) => instante(item.enviadaEm) || instante(item.cr
 export const ordenarDoDia = (itens) => [...itens].sort((a, b) => (horaDoItem(b)?.getTime() ?? 0) - (horaDoItem(a)?.getTime() ?? 0));
 
 // Os números do dia: enviadas, esperando a vez (na fila ou saindo no
-// WhatsApp) e as que não saíram (falhou ou não vai sair).
+// WhatsApp ou no app) e as que não saíram (falhou ou não vai sair).
 export function resumoDoDia(itens) {
   const n = { enviada: 0, esperando: 0, naoSaiu: 0 };
   for (const i of itens) {
     if (i.status === 'enviada') n.enviada += 1;
-    else if (i.status === 'agendada' || i.status === 'no_whatsapp') n.esperando += 1;
+    else if (i.status === 'agendada' || i.status === 'no_whatsapp' || i.status === 'no_app') n.esperando += 1;
     else n.naoSaiu += 1;
   }
   return n;

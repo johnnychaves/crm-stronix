@@ -35,7 +35,7 @@ import { preencher, VALORES_DE_EXEMPLO } from '../src/lib/mensagens/texto.js';
 import { CANAIS } from '../src/lib/mensagens/catalogo.js';
 import {
   CONFIRMACAO_DO_SAIR, RODAPE_ZAP, agoraEmBrasilia, fimDaJanela, naJanela, planejarHora, recusaDaPonte,
-  recusaDoStronizap, situacaoDoStronizap, venceuODia,
+  recusaDoStronizap, situacaoDoStronizap, venceuODia, appSemResposta,
 } from '../src/lib/mensagens/fila.js';
 import { assinarSaida } from './_mensagensSair.js';
 import { canalDosAjustes } from '../src/lib/mensagens/ajustes.js';
@@ -102,6 +102,20 @@ export const bancoReal = {
     }
   },
   atualizarItem: async (t, id, patch) => { await col(t, MENSAGENS_PATHS.FILA).doc(id).update({ ...patch, atualizadoEm: new Date() }); },
+  // O app (parte 4): os itens de hoje que o Coach pode levar, e a troca de
+  // situação numa transação, só se o item ainda está como `de` diz.
+  filaDoApp: async (t, dia, max) => docs(await col(t, MENSAGENS_PATHS.FILA)
+    .where('status', '==', 'agendada').where('canal', '==', 'app').where('dia', '==', dia).limit(max).get()),
+  trocarSeAinda: async (t, id, de, patch) => {
+    const ref = col(t, MENSAGENS_PATHS.FILA).doc(id);
+    return adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const item = comId(snap);
+      if (!item || !de(item)) return null;
+      tx.update(ref, { ...patch, atualizadoEm: new Date() });
+      return item;
+    });
+  },
   saidas: async (t) => Object.fromEntries(docs(await col(t, MENSAGENS_PATHS.SAIDAS).get()).map((s) => [s.leadId || s.id, s])),
   gravarSaida: async (t, leadId, canal, em, origem, nome = '') => {
     await col(t, MENSAGENS_PATHS.SAIDAS).doc(leadId).set({ tenantId: t, leadId, nome: String(nome).slice(0, 120), [canal]: em, [`${canal}Origem`]: origem, atualizadoEm: new Date() }, { merge: true });
@@ -279,6 +293,10 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
   for (const item of esperando.filter((x) => venceuODia(x, hoje))) {
     await db.atualizarItem(tenantId, item.id, { status: 'pulada', motivo: 'passou_o_dia' });
   }
+  // O que foi entregue ao app num dia que passou e o Coach não confirmou.
+  for (const item of (await db.filaPorStatus(tenantId, 'no_app')).filter((x) => appSemResposta(x, hoje))) {
+    await db.atualizarItem(tenantId, item.id, { status: 'falhou', motivo: 'app_sem_resposta' });
+  }
 
   const ajustes = await db.ajustes(tenantId);
   if (!automacoes.length || !naJanela(ajustes, agora)) return resumo;
@@ -294,7 +312,8 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
   for (const item of novos) if (await db.criarItem(tenantId, item)) criados.push(item);
   resumo.criados = criados.length;
 
-  // Manda os novos e os que ficaram de uma rodada anterior de hoje.
+  // Manda os novos e os que ficaram de uma rodada anterior de hoje. Os do app
+  // ficam na fila: o STRONIX Coach vem buscar (api/_coachMensagens.js).
   const ids = new Set(criados.map((x) => x.id));
   const aMandar = [
     ...criados.filter((x) => x.status === 'agendada'),
@@ -306,7 +325,7 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
     canalId: canalDosAjustes(ajustes).zapCanalId,
   });
   await mandarEmails(db, { tenantId, tenant, itens: aMandar.filter((x) => x.canal === 'email'), leads, academia: dados.academia, hoje, ate });
-  resumo.mandados = aMandar.length;
+  resumo.mandados = aMandar.filter((x) => x.canal !== 'app').length;
   return resumo;
 }
 

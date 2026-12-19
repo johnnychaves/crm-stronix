@@ -18,6 +18,7 @@ const COR_DO_STATUS = Object.freeze({
   enviada: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300',
   agendada: 'bg-slate-100 text-slate-700 dark:bg-white/[0.06] dark:text-slate-300',
   no_whatsapp: 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200',
+  no_app: 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200',
   falhou: 'bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200',
   pulada: 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200',
 });
