@@ -51,16 +51,18 @@ describe('relógio e janela', () => {
 });
 
 describe('planejarHora', () => {
-  it('um item por aluno e canal, sem o app; quem não tem WhatsApp fica pulado com o motivo', () => {
+  it('um item por aluno e canal, o app junto; quem não tem WhatsApp fica pulado com o motivo', () => {
     const itens = planejarHora({ automacoes: [parcela], dados, agora, ajustes: AJUSTES });
     expect(itens.map((i) => [i.leadId, i.canal, i.status, i.motivo])).toEqual([
-      ['ana', 'zap', 'agendada', null], ['ana', 'email', 'agendada', null],
-      ['bia', 'zap', 'pulada', 'sem_contato'], ['bia', 'email', 'agendada', null],
+      ['ana', 'app', 'agendada', null], ['ana', 'zap', 'agendada', null], ['ana', 'email', 'agendada', null],
+      ['bia', 'app', 'agendada', null], ['bia', 'zap', 'pulada', 'sem_contato'], ['bia', 'email', 'agendada', null],
     ]);
-    const zap = itens[0];
+    // O app sai sem o rodapé do SAIR: quem não quer desliga a notificação no celular.
+    expect(itens[0]).toMatchObject({ id: 'a1:t1:antes:3:app', texto: 'x' });
+    const zap = itens[1];
     expect(zap).toMatchObject({ id: 'a1:t1:antes:3:zap', automacaoId: 'a1', dia: '2026-12-16', tipo: 'servico', nome: 'Ana Souza' });
     expect(zap.texto).toBe('Oi, Ana! Sua parcela de R$ 189,90 vence no sábado.');
-    expect(itens[1].assunto).toBe('Parcela da STRONIX');
+    expect(itens[2].assunto).toBe('Parcela da STRONIX');
   });
 
   it('fora da janela, desligada ou antes da hora: nada', () => {
@@ -103,15 +105,15 @@ describe('planejarHora', () => {
       { id: 'x3', leadId: 'ana', automacaoId: 'pulada', status: 'pulada', dia: '2026-12-16' },
     ];
     const itens = planejarHora({ automacoes: [parcela], dados, agora, ajustes: { ...AJUSTES, maxPorAluno: 1 }, existentes });
-    expect(itens.filter((i) => i.leadId === 'ana').map((i) => i.motivo)).toEqual(['limite_do_dia', 'limite_do_dia']);
+    expect(itens.filter((i) => i.leadId === 'ana').map((i) => i.motivo)).toEqual(['limite_do_dia', 'limite_do_dia', 'limite_do_dia']);
     const com2 = planejarHora({ automacoes: [parcela], dados, agora, ajustes: { ...AJUSTES, maxPorAluno: 2 }, existentes });
-    expect(com2.filter((i) => i.leadId === 'ana').map((i) => i.status)).toEqual(['agendada', 'agendada']);
+    expect(com2.filter((i) => i.leadId === 'ana').map((i) => i.status)).toEqual(['agendada', 'agendada', 'agendada']);
   });
 
   it('variável obrigatória sem valor: pula com o que faltou', () => {
     const semNome = { ...dados, leads: [{ ...ana, name: '' }] };
     const itens = planejarHora({ automacoes: [parcela], dados: semNome, agora, ajustes: AJUSTES });
-    expect(itens[0]).toMatchObject({ status: 'pulada', motivo: 'falta', detalhe: 'primeiro_nome' });
+    expect(itens.find((i) => i.canal === 'zap')).toMatchObject({ status: 'pulada', motivo: 'falta', detalhe: 'primeiro_nome' });
   });
 });
 

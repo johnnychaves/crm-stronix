@@ -211,7 +211,7 @@ function LigarDialogo({ automacao, gravando, onConfirmar, onClose }) {
             <ul className="flex flex-col gap-1.5 text-[13px] text-muted-foreground">
               {canais.includes('zap') && <li>No WhatsApp sai uma por vez, pelo Stronizap da academia.</li>}
               {canais.includes('email') && <li>No e-mail sai do e-mail da academia.</li>}
-              {(automacao.canais || []).includes('app') && <li>O app ainda não manda: chega quando o app for lançado.</li>}
+              {(automacao.canais || []).includes('app') && <li>No app chega como aviso no celular, só a quem tem o app com a notificação ligada. Enquanto o app não for liberado aos alunos, só os testadores recebem.</li>}
               <li>Dá para ver cada mensagem na aba Enviadas e desligar quando quiser.</li>
             </ul>
             <div className="mt-2 flex justify-end gap-2.5">

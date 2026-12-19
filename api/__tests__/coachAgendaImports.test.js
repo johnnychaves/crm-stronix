@@ -62,3 +62,15 @@ describe('imports do Feed do aluno', () => {
     expect(arquivos).toContain('src/lib/feed/publico.js');
   });
 });
+
+// As mensagens do canal app (api/_coachMensagens.js) usam o banco do envio
+// (api/_mensagens.js, com os módulos do servidor) e as contas puras da fila, e
+// nunca a gravação do navegador, as telas das Mensagens nem pacote de tela.
+describe('imports das mensagens do app', () => {
+  it('api/_coachMensagens.js não chega a pacote de tela nem ao SDK do navegador', () => {
+    const { arquivos, pacotes } = grafoDe('api/_coachMensagens.js');
+    expect(pacotes.filter((p) => !/^(node:|@sentry\/node |@vercel\/functions |firebase-admin)/.test(p))).toEqual([]);
+    expect(arquivos.filter((a) => [...PROIBIDOS, 'src/lib/mensagens/mensagensWrites.js', 'src/hooks/useMensagens.js'].includes(a))).toEqual([]);
+    expect(arquivos).toContain('src/lib/mensagens/fila.js');
+  });
+});

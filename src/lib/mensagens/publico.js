@@ -41,14 +41,16 @@ export function quandoRelativo(dia, deDia) {
   return `em ${ddmm(dia)}`;
 }
 
-// Por onde a pessoa pode ser alcançada. O app só chega com o envio do Coach
-// (PR 4), então aqui fica null: a tela diz "depende do app".
+// Por onde a pessoa pode ser alcançada. Quem tem o app com a notificação
+// ligada só o STRONIX Coach sabe: aqui todo aluno pode receber, e o Coach
+// devolve "sem_app" de quem não tem (a fila marca o motivo). A contagem da
+// prévia continua sem número para o app (contagemPorCanal).
 export function alcance(lead, agora) {
   const c = contactOf(lead, agora);
   return {
     zap: hasPhone(c.phone),
     email: EMAIL_RE.test(String(lead?.email ?? '').trim()),
-    app: null,
+    app: true,
     contato: c.name || lead?.name || '',
     viaResponsavel: c.viaGuardian === true,
   };
@@ -209,7 +211,7 @@ export function contagemPorCanal(linhas, canais) {
     pessoas,
     zap: canais.includes('zap') ? conta('zap') : null,
     email: canais.includes('email') ? conta('email') : null,
-    // O app só alcança com o envio do Coach (parte 4): até lá, sem número.
+    // Quem tem o app só o Coach sabe: a prévia não conta.
     app: null,
   };
 }
