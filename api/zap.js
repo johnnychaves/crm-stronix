@@ -75,6 +75,7 @@ import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
+import { handleMensagensZap } from './_mensagensZap.js';
 
 const LEADS_PATH = 'stronix_leads';
 // Config geral da academia (mesmo doc que PaceSection.jsx grava em
@@ -290,6 +291,9 @@ async function handlePost(req, res) {
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
   // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
   if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
+  // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os
+  // números do Stronizap, ligar um novo e o QR. Quem atende é o api/_mensagensZap.js.
+  if (typeof action === 'string' && action.startsWith('mensagens-zap-')) return handleMensagensZap(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);

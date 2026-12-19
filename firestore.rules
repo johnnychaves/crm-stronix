@@ -790,8 +790,14 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos');
       allow create, update: if id == 'ajustes' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        // O WhatsApp das automações (parte 3): opcional, os dois juntos, id do canal do Stronizap e nome curto.
+        && (request.resource.data.get('zapCanalId', null) == null
+          ? request.resource.data.get('zapCanalNome', null) == null
+          : request.resource.data.zapCanalId is string
+            && request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+            && request.resource.data.zapCanalNome is string && request.resource.data.zapCanalNome.size() <= 60)
         && request.resource.data.tenantId == appId
         && request.resource.data.horaInicio is string && request.resource.data.horaInicio.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
         && request.resource.data.horaFim is string && request.resource.data.horaFim.matches('([01][0-9]|2[0-3]):[0-5][0-9]')

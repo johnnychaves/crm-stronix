@@ -26,7 +26,7 @@ const aniver = {
 const AJUSTES = { horaInicio: '08:00', horaFim: '20:00', dias: [1, 2, 3, 4, 5, 6], maxPorAluno: 2 };
 const agora = new Date('2026-12-16T10:00:00-03:00');
 
-function bancoDeMemoria({ automacoes = [aniver], ponte } = {}) {
+function bancoDeMemoria({ automacoes = [aniver], ponte, ajustes = AJUSTES } = {}) {
   const fila = new Map();
   const saidas = {};
   const emails = [];
@@ -37,7 +37,7 @@ function bancoDeMemoria({ automacoes = [aniver], ponte } = {}) {
     agora: () => agora,
     academias: async () => [{ id: 'acad', modules: ['faltosos'], displayName: 'STRONIX' }, { id: 'lead', modules: [] }],
     automacoesLigadas: async () => automacoes.filter((a) => a.ligada),
-    ajustes: async () => AJUSTES,
+    ajustes: async () => ajustes,
     estado: async () => ({}),
     gravarEstado: async () => {},
     filaDosDias: async (_t, dias) => [...fila.values()].filter((i) => dias.includes(i.dia)),
@@ -76,6 +76,16 @@ describe('rodada de uma academia', () => {
     expect(db.emails).toHaveLength(2);
     expect(db.emails[0].msg.headers['List-Unsubscribe']).toMatch(/\/sair\/acad\//);
     expect(db.emails[0].msg.html).toContain('Não quero mais receber');
+  });
+
+  it('com o WhatsApp escolhido nos ajustes, a fila do Stronizap leva o canal; sem ele, não', async () => {
+    const zapCanalId = '0f8e2c1a-1b2c-4d5e-8f90-123456789abc';
+    const com = bancoDeMemoria({ ajustes: { ...AJUSTES, zapCanalId, zapCanalNome: 'Automações' } });
+    await rodarAcademia(com, { tenantId: 'acad', tenant: {}, agora });
+    expect(com.pedidos.find((p) => p.acao === 'agendar-textos').corpo.canalId).toBe(zapCanalId);
+    const sem = bancoDeMemoria();
+    await rodarAcademia(sem, { tenantId: 'acad', tenant: {}, agora });
+    expect('canalId' in sem.pedidos.find((p) => p.acao === 'agendar-textos').corpo).toBe(false);
   });
 
   it('rodar de novo na mesma hora não manda outra vez', async () => {

@@ -91,10 +91,20 @@ describe('automação', () => {
 
 describe('ajustes', () => {
   it('o padrão é segunda a sábado, das 8h às 20h, 2 por aluno, nascendo sem a primeira escolha', () => {
-    expect(normalizarAjustes(null)).toEqual({ horaInicio: '08:00', horaFim: '20:00', dias: [1, 2, 3, 4, 5, 6], maxPorAluno: 2, comecou: false });
+    expect(normalizarAjustes(null)).toEqual({
+      horaInicio: '08:00', horaFim: '20:00', dias: [1, 2, 3, 4, 5, 6], maxPorAluno: 2, comecou: false, zapCanalId: null, zapCanalNome: null,
+    });
     expect(janelaTexto(normalizarAjustes(null))).toBe('de segunda a sábado, das 08:00 às 20:00');
     expect(normalizarAjustes({ horaInicio: '20:00', horaFim: '08:00' }).horaInicio).toBe('08:00');
     expect(problemaDosAjustes({ ...AJUSTES_PADRAO, dias: [] })).toMatch('dia');
+  });
+
+  it('o WhatsApp das automações só vale com o id de canal no formato certo', () => {
+    const id = '0f8e2c1a-1b2c-4d5e-8f90-123456789abc';
+    expect(normalizarAjustes({ zapCanalId: id, zapCanalNome: '  Automações  ' })).toMatchObject({ zapCanalId: id, zapCanalNome: 'Automações' });
+    expect(normalizarAjustes({ zapCanalId: id })).toMatchObject({ zapCanalNome: 'WhatsApp' });
+    expect(normalizarAjustes({ zapCanalId: 'qualquer', zapCanalNome: 'X' })).toMatchObject({ zapCanalId: null, zapCanalNome: null });
+    expect(normalizarAjustes({ zapCanalId: id, zapCanalNome: 'x'.repeat(90) }).zapCanalNome).toHaveLength(60);
   });
 });
 

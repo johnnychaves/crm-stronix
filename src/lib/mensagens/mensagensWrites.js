@@ -7,7 +7,7 @@
 import { collection, deleteDoc, doc, runTransaction, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { appId, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH } from '../firebase.js';
 import { camposParaGravar, problemaDaAutomacao, rascunhoDaAutomacao, rascunhoDoModelo } from './automacoes.js';
-import { normalizarAjustes, problemaDosAjustes } from './ajustes.js';
+import { canalDosAjustes, normalizarAjustes, problemaDosAjustes } from './ajustes.js';
 import { modeloDe } from './modelos.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
@@ -115,6 +115,7 @@ function ajustesParaGravar(a, appUser) {
     dias: [...a.dias].sort((x, y) => x - y),
     maxPorAluno: a.maxPorAluno,
     comecou: a.comecou === true,
+    ...canalDosAjustes(a),
     atualizadoPorId: appUser?.id ?? null,
     atualizadoEm: serverTimestamp(),
   };
@@ -124,4 +125,13 @@ export async function salvarAjustes({ db, appUser, ajustes }) {
   const p = problemaDosAjustes(ajustes);
   if (p) throw erro(p, 'invalido');
   await setDoc(refDosAjustes(db), ajustesParaGravar(ajustes, appUser));
+}
+
+// O WhatsApp das automações: grava os ajustes salvos com o número novo (ou
+// sem número, com `canal` null). O resto dos ajustes fica como estava salvo.
+export async function escolherNumero({ db, appUser, ajustes, canal }) {
+  const base = normalizarAjustes(ajustes);
+  const escolha = canal ? canalDosAjustes({ zapCanalId: canal.id, zapCanalNome: canal.nome }) : { zapCanalId: null, zapCanalNome: null };
+  if (canal && !escolha.zapCanalId) throw erro('Esse WhatsApp não veio no formato certo.', 'invalido');
+  await setDoc(refDosAjustes(db), ajustesParaGravar({ ...base, ...escolha }, appUser));
 }

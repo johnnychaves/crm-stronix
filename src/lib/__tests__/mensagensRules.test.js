@@ -52,7 +52,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { criarAutomacao, salvarAutomacao, ligarAutomacao, apagarAutomacao, comecar, salvarAjustes } = await import('../mensagens/mensagensWrites.js');
+const { criarAutomacao, salvarAutomacao, ligarAutomacao, apagarAutomacao, comecar, salvarAjustes, escolherNumero } = await import('../mensagens/mensagensWrites.js');
 const { MODELOS, MODELOS_RECOMENDADOS, modeloDe } = await import('../mensagens/modelos.js');
 const { GATILHO_IDS } = await import('../mensagens/catalogo.js');
 const { rascunhoDoModelo, TEXTO_MAX } = await import('../mensagens/automacoes.js');
@@ -147,7 +147,8 @@ describe('regras das mensagens automáticas contra o que se grava', () => {
       expect(w.data.ligada).toBe(false);
     }
     const ajustes = m.store.get(AJUSTES);
-    expect(lista(CONFIG, 'hasOnly')).toEqual(lista(CONFIG, 'hasAll'));
+    // O número das automações é opcional na regra (aba aberta antes da parte 3 grava sem ele).
+    expect(lista(CONFIG, 'hasOnly').filter((k) => !k.startsWith('zapCanal'))).toEqual(lista(CONFIG, 'hasAll'));
     expect(Object.keys(ajustes).sort()).toEqual(lista(CONFIG, 'hasOnly'));
     expect(ajustes).toMatchObject({ comecou: true, horaInicio: '08:00', horaFim: '20:00', dias: [1, 2, 3, 4, 5, 6], maxPorAluno: 2 });
   });
@@ -165,6 +166,23 @@ describe('regras das mensagens automáticas contra o que se grava', () => {
     expect(d.dias).toEqual([1, 6]);
     expect(regraDe(CONFIG, 'delete')).toBe('false');
     expect(CONFIG).toContain("id == 'ajustes'");
+  });
+
+  it('escolher o WhatsApp das automações grava os ajustes salvos com o número, e tirar volta a null', async () => {
+    const canal = { id: '0f8e2c1a-1b2c-4d5e-8f90-123456789abc', nome: 'Automações' };
+    await escolherNumero({ db: {}, appUser, ajustes: { ...AJUSTES_PADRAO, maxPorAluno: 3, comecou: true }, canal });
+    let d = m.store.get(AJUSTES);
+    expect(Object.keys(d).sort()).toEqual(lista(CONFIG, 'hasOnly'));
+    expect(d).toMatchObject({ zapCanalId: canal.id, zapCanalNome: 'Automações', maxPorAluno: 3, comecou: true });
+    await escolherNumero({ db: {}, appUser, ajustes: d, canal: null });
+    d = m.store.get(AJUSTES);
+    expect(d).toMatchObject({ zapCanalId: null, zapCanalNome: null, maxPorAluno: 3 });
+    await expect(escolherNumero({ db: {}, appUser, ajustes: d, canal: { id: '../x', nome: 'X' } })).rejects.toMatchObject({ code: 'invalido' });
+    // A regra confere o mesmo formato e o nome até 60.
+    const update = regraDe(CONFIG, 'create, update');
+    expect(update).toContain("request.resource.data.zapCanalNome.size() <= 60");
+    expect(update).toContain("request.resource.data.get('zapCanalId', null) == null");
+    expect(lista(CONFIG, 'hasAll')).not.toContain('zapCanalId');
   });
 
   it('todo modelo cabe na regra: gatilho, tipo, quando, canais e tamanhos', () => {
