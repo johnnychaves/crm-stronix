@@ -1,0 +1,380 @@
+// A aba Leads da tela Mensagens: as réguas de follow-up para quem faltou à
+// aula experimental, quem veio e não fechou e quem cadastrou e não agendou
+// (proposta aprovada pelo Johnny em 21/12/2026:
+// https://claude.ai/artifact/R8vqeZHtkoBAF4qnLkPeXC). Parte 1: a academia
+// escolhe as réguas, escreve os preços e o limite de passes e revisa os
+// textos. Nada sai ainda: as réguas ficam desligadas até o envio existir.
+import { useMemo, useState } from 'react';
+import { Check, CircleCheck, Info, Plus, Settings2, Sparkles, Ticket, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
+import { Switch } from '../../components/ui/switch.jsx';
+import { useReguas } from '../../hooks/useMensagens.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { cn } from '../../lib/utils.js';
+import { janelaTexto } from '../../lib/mensagens/ajustes.js';
+import {
+  PASSES_SEMANA_MAX, REGUA_IDS, entraTexto, lerPreco, passeDaModalidade, precoParaCampo, quandoCurto,
+  rascunhoDaRegua, reguaDe, reguaDoModelo, resumoDaRegua, tamanhoDoPasse,
+} from '../../lib/mensagens/reguas.js';
+import { comecarReguas, salvarConfigDasReguas, trazerRegua } from '../../lib/mensagens/reguasWrites.js';
+import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, CanalPill } from './partes.jsx';
+import { IconeDaEtapa, IconeDaRegua } from './reguaPartes.jsx';
+import { ReguaEditor } from './ReguaEditor.jsx';
+
+const maiuscula = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const ordemDasModalidades = (ms) => [...(ms || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name), 'pt-BR'));
+
+// O rascunho dos preços e dos passes: os preços como o texto do campo.
+const rascunhoDaConfig = (config, modalidades) => ({
+  precos: Object.fromEntries(modalidades.map((m) => [m.id, precoParaCampo(config.precos[m.id])])),
+  passesSemana: String(config.passesSemana),
+  passeEsgotado: config.passeEsgotado,
+});
+
+// O rascunho pronto para gravar, ou o problema numa frase.
+function lerRascunhoDaConfig(rc, modalidades) {
+  const precos = {};
+  for (const m of modalidades) {
+    const x = lerPreco(rc.precos[m.id]);
+    if (Number.isNaN(x)) return { problema: `O preço de ${m.name} não fecha. Escreva só o valor, como 109 ou 109,90.` };
+    if (x !== null) precos[m.id] = x;
+  }
+  const passes = Number(rc.passesSemana);
+  if (!Number.isInteger(passes) || passes < 1 || passes > PASSES_SEMANA_MAX) return { problema: `Os passes por semana vão de 1 a ${PASSES_SEMANA_MAX}.` };
+  return { config: { precos, passesSemana: passes, passeEsgotado: rc.passeEsgotado } };
+}
+
+function Segmento({ rotulo, opcoes, valor, onMuda }) {
+  return (
+    <div role="radiogroup" aria-label={rotulo} className="inline-flex w-fit flex-wrap rounded-xl bg-muted p-1">
+      {opcoes.map(([id, nome]) => (
+        <button key={id} type="button" role="radio" aria-checked={valor === id} onClick={() => onMuda(id)}
+          className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco', valor === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+          {nome}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Os campos dos preços e dos passes, na primeira vez e na janela "Preços e
+// passes". O passe de cada modalidade é o freepass padrão dela.
+function CamposDaConfig({ rc, setRc, modalidades, freepassTypes, comEsgotado = false }) {
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <p className="text-[14px] font-semibold">Preço "a partir de" de cada modalidade</p>
+        <p className="mt-0.5 text-[12.5px] text-muted-foreground">Entra nas mensagens como [preco_a_partir]. Nas conversas do Pré-vendas, dizer um valor com o convite na mesma mensagem foi o que mais marcou aula.</p>
+        {modalidades.length ? (
+          <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
+            {modalidades.map((m) => {
+              const passe = passeDaModalidade(freepassTypes, m.id);
+              return (
+                <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3.5 py-2.5">
+                  <span className="min-w-[120px] flex-1 text-[14px] font-semibold">{m.name}</span>
+                  <label className="flex items-center gap-2 text-[13.5px]">
+                    <span className="text-muted-foreground">R$</span>
+                    <input inputMode="decimal" value={rc.precos[m.id] ?? ''} placeholder="Sem preço" aria-label={`Preço a partir de, ${m.name}`}
+                      onChange={(e) => setRc((x) => ({ ...x, precos: { ...x.precos, [m.id]: e.target.value } }))}
+                      className={cn(CAMPO, 'num h-9 w-28')} />
+                    <span className="text-muted-foreground">por mês</span>
+                  </label>
+                  <span className={cn('flex w-full items-center gap-1 text-[12px] sm:w-[150px]', passe ? 'text-muted-foreground' : 'text-amber-800 dark:text-amber-200')}>
+                    <Ticket className="size-3.5 shrink-0" aria-hidden="true" />
+                    {passe ? `Passe de ${tamanhoDoPasse(passe)}` : 'Sem freepass padrão'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mt-3 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-muted-foreground">Nenhuma modalidade cadastrada. Cadastre em Configurações → Modalidades e unidades.</p>
+        )}
+        <p className="mt-2 text-[12px] text-muted-foreground">Modalidade sem preço não recebe as mensagens que falam de valor. O passe é o freepass padrão da modalidade (Configurações → Contratos); sem ele, a oferta de passe pula o lead.</p>
+      </div>
+      <div>
+        <p className="text-[14px] font-semibold">Passes livres por semana</p>
+        <p className="mt-0.5 text-[12.5px] text-muted-foreground">Quantos passes as réguas oferecem por semana, somando todas. A mensagem diz esse número, então a escassez é verdadeira.</p>
+        <label className="mt-2 flex items-center gap-2 text-[14px]">
+          <input type="number" min={1} max={PASSES_SEMANA_MAX} value={rc.passesSemana} aria-label="Passes livres por semana"
+            onChange={(e) => setRc((x) => ({ ...x, passesSemana: e.target.value }))} className={cn(CAMPO, 'num w-20 text-center')} />
+          por semana
+        </label>
+      </div>
+      {comEsgotado && (
+        <div>
+          <p className="text-[14px] font-semibold">Quando os passes da semana acabam</p>
+          <div className="mt-2">
+            <Segmento rotulo="Quando os passes acabam" valor={rc.passeEsgotado} onMuda={(v) => setRc((x) => ({ ...x, passeEsgotado: v }))}
+              opcoes={[['pular', 'Pular a oferta'], ['esperar', 'Esperar a próxima semana']]} />
+          </div>
+          <p className="mt-1.5 text-[12px] text-muted-foreground">
+            {rc.passeEsgotado === 'pular' ? 'O lead segue para a próxima etapa da régua, sem a oferta.' : 'A régua do lead para na oferta e continua na segunda-feira, quando os passes voltam.'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A primeira vez: os preços, os passes e quais réguas usar. Todas entram
+// desligadas.
+function PrimeiraVez({ db, appUser, config, modalidades, freepassTypes }) {
+  const toast = useToast();
+  const [rc, setRc] = useState(() => rascunhoDaConfig(config, modalidades));
+  const [marcadas, setMarcadas] = useState(() => [...REGUA_IDS]);
+  const [gravando, setGravando] = useState(false);
+  const [tentou, setTentou] = useState(false);
+  const lido = lerRascunhoDaConfig(rc, modalidades);
+  const alternar = (id) => setMarcadas((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+
+  const criar = async () => {
+    setTentou(true);
+    if (gravando || lido.problema || !marcadas.length) return;
+    setGravando(true);
+    try {
+      const n = await comecarReguas({ db, appUser, reguaIds: marcadas, config: lido.config });
+      toast.success(n ? `${n} ${n === 1 ? 'régua criada' : 'réguas criadas'}, desligadas para você revisar.` : 'Pronto. As réguas já estavam na lista.');
+    } catch (e) {
+      console.error('mensagens: começar as réguas', e);
+      toast.error(e?.code === 'invalido' ? e.message : 'Não deu para criar as réguas. Tente de novo.');
+      setGravando(false);
+    }
+  };
+
+  return (
+    <section className={cn(CARTAO, 'p-6')} aria-labelledby="reguas-comecar">
+      <h2 id="reguas-comecar" className="font-display text-[22px] font-bold tracking-tight">Traga de volta o lead que esfriou</h2>
+      <p className="mt-1 max-w-[74ch] text-[14px] text-muted-foreground">
+        Réguas curtas de follow-up, com mensagens no WhatsApp, ligação na Meta diária do consultor e uma oferta de passe livre. Elas saem na conversa do lead no Stronizap e param sozinhas quando ele responde, marca aula ou matricula.
+      </p>
+      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" inert={gravando || undefined}>
+        <CamposDaConfig rc={rc} setRc={setRc} modalidades={modalidades} freepassTypes={freepassTypes} />
+        <div>
+          <p className="text-[14px] font-semibold">Quais réguas usar</p>
+          <p className="mt-0.5 text-[12.5px] text-muted-foreground">Todas entram desligadas, para você revisar os textos.</p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {REGUA_IDS.map((id) => {
+              const r = reguaDoModelo(id);
+              const on = marcadas.includes(id);
+              return (
+                <li key={id}>
+                  <button type="button" role="checkbox" aria-checked={on} onClick={() => alternar(id)}
+                    className={cn('flex w-full gap-3 rounded-xl border px-3 py-3 text-left outline-none focus-visible:anel-foco', on
+                      ? 'border-brand-300 bg-brand-50/40 dark:border-brand-500/40 dark:bg-brand-500/[0.06]'
+                      : 'border-border bg-card hover:border-brand-200 dark:hover:border-brand-500/40')}>
+                    <span className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded', on ? 'bg-brand-600 text-white' : 'border border-slate-300 dark:border-white/20')} aria-hidden="true">
+                      {on && <Check className="size-3" />}
+                    </span>
+                    <IconeDaRegua id={id} className="size-8" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-semibold text-foreground">{r.nome}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{entraTexto(r)}</span>
+                      <span className="mt-1 block text-[12px] text-muted-foreground">{resumoDaRegua(r)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-4">
+        <span className="mr-auto text-[13px] text-muted-foreground" role="status">
+          {tentou && lido.problema ? <span className="text-red-700 dark:text-red-400">{lido.problema}</span>
+            : tentou && !marcadas.length ? <span className="text-red-700 dark:text-red-400">Marque ao menos uma régua.</span>
+              : <><b className="font-semibold text-foreground">{marcadas.length} {marcadas.length === 1 ? 'régua' : 'réguas'}</b> {marcadas.length === 1 ? 'marcada' : 'marcadas'}</>}
+        </span>
+        <button type="button" onClick={criar} aria-disabled={gravando || undefined} className={BOTAO_CHEIO}>
+          {gravando ? 'Criando…' : marcadas.length === 1 ? 'Criar a régua' : 'Criar as réguas'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ConfigDialogo({ open, onClose, db, appUser, config, modalidades, freepassTypes }) {
+  const toast = useToast();
+  const [rc, setRc] = useState(() => rascunhoDaConfig(config, modalidades));
+  const [gravando, setGravando] = useState(false);
+  const [tentou, setTentou] = useState(false);
+  const lido = lerRascunhoDaConfig(rc, modalidades);
+
+  const salvar = async () => {
+    setTentou(true);
+    if (gravando || lido.problema) return;
+    setGravando(true);
+    try {
+      // Os preços de modalidades que não estão na lista (apagadas) ficam.
+      const precos = { ...config.precos };
+      for (const m of modalidades) delete precos[m.id];
+      await salvarConfigDasReguas({ db, appUser, config: { ...lido.config, precos: { ...precos, ...lido.config.precos }, comecou: true } });
+      toast.success('Preços e passes salvos.');
+      onClose();
+    } catch (e) {
+      console.error('mensagens: salvar preços e passes', e);
+      toast.error(e?.code === 'invalido' ? e.message : 'Não deu para salvar. Tente de novo.');
+      setGravando(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v && !gravando) onClose(); }}>
+      <DialogContent showCloseButton={false} overlayClassName="z-[130] bg-ink-950/35" className="z-[130] max-h-[88vh] w-full gap-0 overflow-y-auto border-border bg-white p-0 dark:bg-ink-900 sm:max-w-[640px]">
+        <div className="flex items-start justify-between gap-3 px-6 pt-5">
+          <div>
+            <DialogTitle className="font-display text-[20px] font-bold tracking-tight">Preços e passes</DialogTitle>
+            <DialogDescription className="mt-1 text-[13px]">Valem para as três réguas.</DialogDescription>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 grid size-9 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco"><X size={18} /></button>
+        </div>
+        <div className="px-6 py-5" inert={gravando || undefined}>
+          <CamposDaConfig rc={rc} setRc={setRc} modalidades={modalidades} freepassTypes={freepassTypes} comEsgotado />
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border px-6 py-4">
+          <p role="status" className="mr-auto text-[12.5px] text-red-700 dark:text-red-400">{tentou && lido.problema ? lido.problema : ''}</p>
+          <button type="button" onClick={onClose} className={BOTAO_CONTORNO}>Cancelar</button>
+          <button type="button" onClick={salvar} aria-disabled={gravando || undefined} className={BOTAO_CHEIO}>{gravando ? 'Salvando…' : 'Salvar'}</button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PontoDaEtapa({ e, ultimo }) {
+  return (
+    <li className="relative flex min-w-0 flex-1 flex-col items-start">
+      {!ultimo && <span className="absolute left-4 right-0 top-4 h-px bg-slate-200 dark:bg-white/[0.08]" aria-hidden="true" />}
+      <IconeDaEtapa tipo={e.tipo} />
+      <span className="num mt-1.5 text-[12px] font-semibold text-foreground">{quandoCurto(e)}</span>
+      <span className="mt-0.5 pr-3 text-[12px] leading-snug text-muted-foreground">{e.titulo}</span>
+    </li>
+  );
+}
+
+function CartaoDaRegua({ regua, onAbrir }) {
+  const r = rascunhoDaRegua(regua);
+  return (
+    <section className={CARTAO} aria-labelledby={`regua-${r.id}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-5 py-3.5">
+        <Switch checked={false} disabled aria-label={`${r.nome}: desligada. Liga quando o envio estiver pronto.`} />
+        <IconeDaRegua id={r.id} />
+        <button type="button" onClick={onAbrir} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:anel-foco">
+          <span id={`regua-${r.id}`} className="block text-[15px] font-semibold text-foreground hover:text-brand-700 dark:hover:text-brand-300">{r.nome}</span>
+          <span className="mt-0.5 block text-[13px] text-muted-foreground">{entraTexto(r)}</span>
+        </button>
+        <CanalPill canal="zap" />
+        <span className="w-[96px] shrink-0 text-right text-[12.5px] text-muted-foreground">Desligada</span>
+      </div>
+      <div className="px-5 py-4">
+        <p className="mb-3 text-[12.5px] text-muted-foreground">{resumoDaRegua(r)} Para sozinha quando o lead responde, marca aula ou matricula.</p>
+        <ol className="flex" aria-label="Etapas">
+          {r.etapas.map((e, i) => <PontoDaEtapa key={e.id} e={e} ultimo={i === r.etapas.length - 1} />)}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function Faixa({ ajustes, onConfig }) {
+  return (
+    <div className="flex flex-wrap items-start gap-4 rounded-2xl bg-brand-50/70 px-5 py-4 text-brand-950 dark:bg-brand-500/10 dark:text-brand-100">
+      <Sparkles className="mt-0.5 size-5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-[15px] font-bold">Réguas de follow-up</p>
+        <p className="mt-0.5 max-w-[78ch] text-[13px]">Poucas mensagens, cada uma com um motivo e dois horários livres da Grade. A mensagem sai na conversa do lead no Stronizap, e a resposta cai com o consultor dele. Quando o lead responde, a régua para.</p>
+        <button type="button" onClick={onConfig} className="mt-2 inline-flex items-center gap-1.5 rounded-md text-[13px] font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+          <Settings2 className="size-4" aria-hidden="true" />Preços e passes
+        </button>
+      </div>
+      <ul className="flex flex-col gap-1 text-[12.5px]">
+        <li className="flex items-center gap-1.5"><CircleCheck className="size-3.5 text-brand-600 dark:text-brand-300" aria-hidden="true" />Uma régua por lead de cada vez</li>
+        <li className="flex items-center gap-1.5"><CircleCheck className="size-3.5 text-brand-600 dark:text-brand-300" aria-hidden="true" />No máximo 1 mensagem automática por dia</li>
+        <li className="flex items-center gap-1.5"><CircleCheck className="size-3.5 text-brand-600 dark:text-brand-300" aria-hidden="true" />{maiuscula(janelaTexto(ajustes))}</li>
+      </ul>
+    </div>
+  );
+}
+
+export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '', hoje, ativo = true }) {
+  const { modalities, freepassTypes } = useGeneralConfig();
+  const modalidades = useMemo(() => ordemDasModalidades(modalities), [modalities]);
+  const { reguas, config, pronto, erro } = useReguas({ db, ativo });
+  const toast = useToast();
+  const [editor, setEditor] = useState(null);
+  const [configAberta, setConfigAberta] = useState(0);
+  const [trazendo, setTrazendo] = useState(null);
+  const porId = useMemo(() => new Map(reguas.map((r) => [r.id, r])), [reguas]);
+  const lista = REGUA_IDS.filter((id) => porId.has(id));
+  const faltam = REGUA_IDS.filter((id) => !porId.has(id));
+  const primeiraVez = pronto && !config.comecou && lista.length === 0;
+
+  const trazer = async (id) => {
+    if (trazendo) return;
+    setTrazendo(id);
+    try {
+      await trazerRegua({ db, appUser, id });
+      toast.success(`“${reguaDe(id).nome}” voltou para a lista, desligada.`);
+    } catch (e) {
+      console.error('mensagens: trazer régua', e);
+      toast.error(e?.code === 'existe' ? e.message : 'Não deu para trazer a régua. Tente de novo.');
+    } finally {
+      setTrazendo(null);
+    }
+  };
+
+  if (erro) {
+    return <p className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200" role="alert"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Não deu para ler as réguas. Recarregue a página.</p>;
+  }
+  if (!pronto) return <p className="py-10 text-center text-[14px] text-muted-foreground" role="status">Carregando as réguas…</p>;
+  if (primeiraVez) return <PrimeiraVez db={db} appUser={appUser} config={config} modalidades={modalidades} freepassTypes={freepassTypes} />;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Faixa ajustes={ajustes} onConfig={() => setConfigAberta((n) => n + 1)} />
+      <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>As réguas ainda não mandam nada. O envio entra na próxima etapa; até lá, dá para revisar e ajustar os textos.</span>
+      </p>
+      {lista.map((id) => <CartaoDaRegua key={id} regua={porId.get(id)} onAbrir={() => setEditor({ id, n: Date.now() })} />)}
+      {faltam.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {faltam.map((id) => (
+            <li key={id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-border px-5 py-3">
+              <IconeDaRegua id={id} className="size-8 opacity-70" />
+              <span className="min-w-0 flex-1 text-[13.5px]">
+                <b className="font-semibold">{reguaDe(id).nome}</b>
+                <span className="text-muted-foreground"> ficou de fora.</span>
+              </span>
+              <button type="button" onClick={() => trazer(id)} aria-disabled={Boolean(trazendo) || undefined} className={cn(BOTAO_CONTORNO, 'h-9')}>
+                <Plus className="size-4" aria-hidden="true" />{trazendo === id ? 'Trazendo…' : 'Trazer'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {configAberta > 0 && (
+        <ConfigDialogo key={configAberta} open onClose={() => setConfigAberta(0)} db={db} appUser={appUser} config={config} modalidades={modalidades} freepassTypes={freepassTypes} />
+      )}
+      {editor && porId.has(editor.id) && (
+        <ReguaEditor
+          key={editor.n}
+          open
+          onClose={() => setEditor(null)}
+          db={db}
+          appUser={appUser}
+          regua={porId.get(editor.id)}
+          ajustes={ajustes}
+          config={config}
+          funnels={funnels}
+          modalidades={modalidades}
+          freepassTypes={freepassTypes}
+          academia={academia}
+          hoje={hoje}
+        />
+      )}
+    </div>
+  );
+}

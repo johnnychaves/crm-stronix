@@ -156,11 +156,13 @@ export const FINANCEIRO_SUBS = Object.freeze({
   vendas: 'vendas',
 });
 
-// As abas das Mensagens automáticas (proposta de 16/12/2026): as automações, as
-// que saíram e os ajustes. A aba Automações é o endereço curto
-// /<academia>/mensagens: a MensagensView manda sub null para ela.
+// As abas das Mensagens automáticas (proposta de 16/12/2026): as automações
+// dos alunos, as réguas dos leads (21/12/2026), as que saíram e os ajustes. A
+// aba dos alunos (na tela, "Alunos") é o endereço curto /<academia>/mensagens:
+// a MensagensView manda sub null para ela.
 export const MENSAGENS_SUBS = Object.freeze({
   automacoes: 'automacoes',
+  leads: 'leads',
   enviadas: 'enviadas',
   ajustes: 'ajustes',
 });

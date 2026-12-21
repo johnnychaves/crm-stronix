@@ -810,6 +810,69 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // As réguas de follow-up dos leads (proposta aprovada pelo Johnny em
+    // 21/12/2026), só com o Stronix 2.0. Três réguas com id fixo, gravadas
+    // inteiras por quem tem mensagens.montar
+    // (src/lib/mensagens/reguasWrites.js), com exatamente as chaves que o
+    // mensagensReguasRules.test.js compara. As etapas são uma lista que a
+    // regra não lê item a item: tipo, quando, texto e validade são conferidos
+    // pelo problemaDaRegua antes de gravar. Até o envio existir, a régua só
+    // grava desligada. Ninguém apaga: a régua que não serve fica desligada.
+    match /artifacts/{appId}/public/data/stronix_mensagens_reguas/{id} {
+      function reguaOk(d) {
+        return d.tenantId == appId
+          && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
+          && d.ligada is bool
+          && d.entrada is map && d.entrada.keys().hasOnly(['aula', 'visita', 'funis'])
+          && d.entrada.aula is bool && d.entrada.visita is bool
+          && d.entrada.funis is list && d.entrada.funis.size() <= 30
+          && d.etapas is list && d.etapas.size() > 0 && d.etapas.size() <= 8
+          && d.paradas is map && d.paradas.keys().hasOnly(['pausaEquipe', 'fimSemResposta'])
+          && d.paradas.pausaEquipe is bool
+          && d.paradas.fimSemResposta in ['deixar', 'perda']
+          && d.atualizadoEm == request.time;
+      }
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if id in ['faltou', 'veio', 'cadastro']
+        && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && reguaOk(request.resource.data)
+        && request.resource.data.ligada == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && reguaOk(request.resource.data)
+        // Ligar chega com o envio (parte 2 das réguas).
+        && request.resource.data.ligada == false
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId;
+      allow delete: if false;
+    }
+
+    // A configuração das réguas (um documento só, "leads"): o preço "a
+    // partir de" por modalidade (id da modalidade → centavos), quantos passes
+    // livres as réguas dão por semana, o que fazer quando acabam e a marca de
+    // que a academia já passou pela primeira vez.
+    match /artifacts/{appId}/public/data/stronix_mensagens_reguas_config/{id} {
+      allow read: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'precos', 'passesSemana', 'passeEsgotado', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'precos', 'passesSemana', 'passeEsgotado', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.precos is map && request.resource.data.precos.size() <= 60
+        && request.resource.data.passesSemana is int && request.resource.data.passesSemana >= 1 && request.resource.data.passesSemana <= 100
+        && request.resource.data.passeEsgotado in ['pular', 'esperar']
+        && request.resource.data.comecou is bool
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
     // O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
     // 18/12/2026), só com o Stronix 2.0. Quem tem feed.postar grava as
     // postagens pelo navegador (src/lib/feed/feedWrites.js), com exatamente as

@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+// As réguas de leads na tela de verdade (parte 1, sem envio), em jsdom: a
+// primeira vez com os preços e as réguas escolhidas, o editor com a etapa
+// aberta, a prévia preenchida, a recusa de duas mensagens no mesmo dia e a
+// gravação.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+
+vi.mock('../mensagens/reguasWrites.js', () => ({
+  comecarReguas: vi.fn(async () => 2),
+  salvarRegua: vi.fn(async () => {}),
+  salvarConfigDasReguas: vi.fn(async () => {}),
+  trazerRegua: vi.fn(async () => {}),
+}));
+const estado = { reguas: [], config: { precos: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false, existe: false }, pronto: true, erro: false };
+vi.mock('../../hooks/useMensagens.js', () => ({ useReguas: () => estado }));
+const { comecarReguas, salvarRegua } = await import('../mensagens/reguasWrites.js');
+const { ReguasLeads } = await import('../../views/mensagens/ReguasLeads.jsx');
+const { ReguaEditor } = await import('../../views/mensagens/ReguaEditor.jsx');
+const { reguaDoModelo, camposParaGravar } = await import('../mensagens/reguas.js');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+const ajustes = { horaInicio: '08:00', horaFim: '20:00', dias: [1, 2, 3, 4, 5, 6], maxPorAluno: 2 };
+const modalities = [{ id: 'm-func', name: 'Funcional', order: 1 }, { id: 'm-pil', name: 'Pilates', order: 2 }];
+const freepassTypes = [{ id: 'fp7', name: 'Freepass 7 dias', modalidadeId: 'm-func', kind: 'dias', quantity: 7, padrao: true, ativo: true }];
+const config = { precos: { 'm-func': 10900 }, passesSemana: 10, passeEsgotado: 'pular', comecou: true, existe: true };
+
+let root = null;
+async function montar(el) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { modalities, freepassTypes } }, el)));
+  });
+}
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  document.body.innerHTML = '';
+  vi.clearAllMocks();
+});
+
+const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
+const clicar = async (el) => { await act(async () => { el.click(); }); };
+const digitar = async (el, valor) => {
+  const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set;
+  await act(async () => { set.call(el, valor); el.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+
+describe('primeira vez', () => {
+  it('lê o preço, deixa tirar uma régua e cria as marcadas', async () => {
+    await montar(h(ReguasLeads, { db: {}, appUser: { id: 'g' }, ajustes, hoje: '2026-12-21' }));
+    expect(document.body.textContent).toContain('Traga de volta o lead que esfriou');
+    expect(document.body.textContent).toContain('Passe de 7 dias');
+    expect(document.body.textContent).toContain('Sem freepass padrão');
+
+    await digitar(document.body.querySelector('input[aria-label="Preço a partir de, Funcional"]'), '109,90');
+    const cadastro = [...document.body.querySelectorAll('[role="checkbox"]')].find((b) => b.textContent.includes('Cadastrou e não agendou'));
+    await clicar(cadastro);
+    await clicar(botao('Criar as réguas'));
+
+    expect(comecarReguas).toHaveBeenCalledTimes(1);
+    const arg = comecarReguas.mock.calls[0][0];
+    expect(arg.reguaIds).toEqual(['faltou', 'veio']);
+    expect(arg.config).toEqual({ precos: { 'm-func': 10990 }, passesSemana: 10, passeEsgotado: 'pular' });
+  });
+
+  it('não cria com preço que não fecha', async () => {
+    await montar(h(ReguasLeads, { db: {}, appUser: { id: 'g' }, ajustes, hoje: '2026-12-21' }));
+    await digitar(document.body.querySelector('input[aria-label="Preço a partir de, Pilates"]'), 'cento e nove');
+    await clicar(botao('Criar as réguas'));
+    expect(comecarReguas).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('O preço de Pilates não fecha');
+  });
+});
+
+describe('o editor', () => {
+  const regua = () => ({ id: 'veio', ligada: false, ...camposParaGravar(reguaDoModelo('veio')) });
+  const abrirEditor = () => montar(h(ReguaEditor, {
+    open: true, onClose: vi.fn(), db: {}, appUser: { id: 'g' }, regua: regua(), ajustes, config,
+    funnels: [{ id: 'f1', name: 'Comercial' }, { id: 'f2', name: 'Renovações', systemKind: 'renewal' }],
+    modalidades: modalities, freepassTypes, academia: 'STRONIX', hoje: '2026-12-21',
+  }));
+
+  it('mostra a primeira etapa aberta, a prévia preenchida e só os funis de leads', async () => {
+    await abrirEditor();
+    expect(document.body.querySelector('input[aria-label="Nome da etapa"]').value).toBe('Como foi a aula?');
+    expect(document.body.textContent).toContain('Oi, Bruna! Que bom que você veio hoje. O que achou da aula de Funcional?');
+    expect(botao('Comercial')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('Renovações');
+
+    const preco = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Preço e convite'));
+    await clicar(preco);
+    expect(document.body.textContent).toContain('os planos de Funcional começam em R$ 109 por mês');
+  });
+
+  it('recusa duas mensagens no mesmo dia e aponta a etapa', async () => {
+    await abrirEditor();
+    await clicar([...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Despedida')));
+    await digitar(document.body.querySelector('input[aria-label="Dias"]'), '2');
+    await clicar(botao('Salvar'));
+    expect(salvarRegua).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Duas mensagens no dia 2');
+  });
+
+  it('grava a régua com a etapa mudada', async () => {
+    await abrirEditor();
+    await digitar(document.body.querySelector('input[aria-label="Nome da etapa"]'), 'Como foi?');
+    await clicar(botao('Salvar'));
+    expect(salvarRegua).toHaveBeenCalledTimes(1);
+    const { rascunho } = salvarRegua.mock.calls[0][0];
+    expect(rascunho.etapas[0].titulo).toBe('Como foi?');
+    expect(toast.success).toHaveBeenCalledWith('Régua salva. Ela continua desligada.');
+  });
+});

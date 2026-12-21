@@ -3,7 +3,8 @@
 // alunos, por app, WhatsApp e e-mail, com os canais independentes (decisão do
 // Johnny, 16/12/2026). Tudo nasce desligado; ligar pede confirmação, e o envio
 // (e-mail e WhatsApp) roda de hora em hora no servidor (api/_mensagens.js).
-// Abas no endereço: automacoes (padrão), enviadas e ajustes.
+// Abas no endereço: automacoes (padrão, "Alunos"), leads (as réguas de
+// follow-up dos leads, ReguasLeads.jsx), enviadas e ajustes.
 import { useMemo, useRef, useState } from 'react';
 import { Check, Info, Plus, Sparkles, X } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
@@ -24,9 +25,10 @@ import { comecar, ligarAutomacao, salvarAjustes } from '../../lib/mensagens/mens
 import { AutomacaoEditor } from './AutomacaoEditor.jsx';
 import { Enviadas } from './Enviadas.jsx';
 import { NumeroDoZap } from './NumeroDoZap.jsx';
+import { ReguasLeads } from './ReguasLeads.jsx';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, CanalPill, Canais, SeloDoTipo } from './partes.jsx';
 
-const ABAS = ['automacoes', 'enviadas', 'ajustes'];
+const ABAS = ['automacoes', 'leads', 'enviadas', 'ajustes'];
 const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
 const PAINEL = 'outline-none';
 
@@ -345,7 +347,7 @@ function Ajustes({ db, appUser, ajustes }) {
   );
 }
 
-export function MensagensView({ db, appUser, tenantName = '', listenersActive = true, aba = null, onAba }) {
+export function MensagensView({ db, appUser, tenantName = '', funnels = [], listenersActive = true, aba = null, onAba }) {
   const relogio = useMinuteClock();
   const hoje = hojeEmBrasilia(relogio);
   const abaAtual = ABAS.includes(aba) ? aba : 'automacoes';
@@ -387,8 +389,8 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
 
   return (
     <div className="-m-4 font-sans md:-m-8">
-      <FilterBar title="Mensagens" subline="Mensagens que saem sozinhas aos alunos, pelo app, WhatsApp e e-mail.">
-        {pronto && !primeiraVez && (
+      <FilterBar title="Mensagens" subline="Mensagens que saem sozinhas aos alunos e aos leads, pelo app, WhatsApp e e-mail.">
+        {pronto && !primeiraVez && abaAtual === 'automacoes' && (
           <button type="button" onClick={() => setNova(true)} className={BOTAO_CHEIO}>
             <Plus size={15} aria-hidden="true" /> Nova automação
           </button>
@@ -400,29 +402,36 @@ export function MensagensView({ db, appUser, tenantName = '', listenersActive = 
         {!erro && !pronto && <p className="py-10 text-center text-[14px] text-muted-foreground" role="status">Carregando as mensagens…</p>}
         {!erro && pronto && (
           <>
-            {primeiraVez ? (
-              <Comecar db={db} appUser={appUser} ajustes={ajustes} />
-            ) : (
-              <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-5">
-                <TabsList variant="line" className="w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
-                  <TabsTrigger value="automacoes" className={TAB_TRIGGER}>
-                    Automações
-                    <span className="num ml-1.5 rounded-md bg-slate-100 px-1.5 text-[11.5px] dark:bg-white/[0.08]">{automacoes.length}</span>
-                  </TabsTrigger>
-                  <TabsTrigger value="enviadas" className={TAB_TRIGGER}>Enviadas</TabsTrigger>
-                  <TabsTrigger value="ajustes" className={TAB_TRIGGER}>Ajustes</TabsTrigger>
-                </TabsList>
-                <TabsContent value="automacoes" tabIndex={-1} className={PAINEL}>
-                  <ListaDeAutomacoes automacoes={automacoes} onAbrir={(a) => abrir(a)} onAlternar={alternar} gravando={gravando} />
-                </TabsContent>
-                <TabsContent value="enviadas" tabIndex={-1} className={PAINEL}>
-                  {abaAtual === 'enviadas' && <Enviadas db={db} hoje={hoje} ativo={listenersActive} />}
-                </TabsContent>
-                <TabsContent value="ajustes" tabIndex={-1} className={PAINEL}>
-                  <Ajustes key={versaoDosAjustes} db={db} appUser={appUser} ajustes={ajustes} />
-                </TabsContent>
-              </Tabs>
-            )}
+            <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-5">
+              <TabsList variant="line" className="w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
+                <TabsTrigger value="automacoes" className={TAB_TRIGGER}>
+                  Alunos
+                  <span className="num ml-1.5 rounded-md bg-slate-100 px-1.5 text-[11.5px] dark:bg-white/[0.08]">{automacoes.length}</span>
+                </TabsTrigger>
+                <TabsTrigger value="leads" className={TAB_TRIGGER}>
+                  Leads
+                  <span className="ml-1.5 rounded-md bg-accent-50 px-1.5 text-[11px] font-semibold text-accent-600 dark:bg-accent-500/15 dark:text-accent-400">Novo</span>
+                </TabsTrigger>
+                <TabsTrigger value="enviadas" className={TAB_TRIGGER}>Enviadas</TabsTrigger>
+                <TabsTrigger value="ajustes" className={TAB_TRIGGER}>Ajustes</TabsTrigger>
+              </TabsList>
+              <TabsContent value="automacoes" tabIndex={-1} className={PAINEL}>
+                {primeiraVez
+                  ? <Comecar db={db} appUser={appUser} ajustes={ajustes} />
+                  : <ListaDeAutomacoes automacoes={automacoes} onAbrir={(a) => abrir(a)} onAlternar={alternar} gravando={gravando} />}
+              </TabsContent>
+              <TabsContent value="leads" tabIndex={-1} className={PAINEL}>
+                {abaAtual === 'leads' && (
+                  <ReguasLeads db={db} appUser={appUser} ajustes={ajustes} funnels={funnels} academia={tenantName} hoje={hoje} ativo={listenersActive} />
+                )}
+              </TabsContent>
+              <TabsContent value="enviadas" tabIndex={-1} className={PAINEL}>
+                {abaAtual === 'enviadas' && <Enviadas db={db} hoje={hoje} ativo={listenersActive} />}
+              </TabsContent>
+              <TabsContent value="ajustes" tabIndex={-1} className={PAINEL}>
+                <Ajustes key={versaoDosAjustes} db={db} appUser={appUser} ajustes={ajustes} />
+              </TabsContent>
+            </Tabs>
           </>
         )}
       </div>

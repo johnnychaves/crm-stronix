@@ -3,8 +3,9 @@
 // com o editor aberto. `active` é o portão de ociosidade do App.
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { appId, LEADS_PATH, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH, MENSAGENS_FILA_PATH, MENSAGENS_SAIDAS_PATH } from '../lib/firebase.js';
+import { appId, LEADS_PATH, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH, MENSAGENS_FILA_PATH, MENSAGENS_REGUAS_CONFIG_ID, MENSAGENS_REGUAS_CONFIG_PATH, MENSAGENS_REGUAS_PATH, MENSAGENS_SAIDAS_PATH } from '../lib/firebase.js';
 import { normalizarAjustes } from '../lib/mensagens/ajustes.js';
+import { normalizarConfig } from '../lib/mensagens/reguas.js';
 import { clientsAllQuerySpec } from '../lib/leadQueries.js';
 import { usePagedLeads } from './usePagedLeads.js';
 import { useTitulosAbertosEntre, useTitulosPagosNoDia } from './useTitulosFinanceiro.js';
@@ -96,4 +97,37 @@ export function useSaidas({ db, ativo }) {
     );
   }, [db, ativo]);
   return { saidas: estado.lista || [], pronto: estado.lista !== null, erro: estado.erro };
+}
+
+// As réguas de follow-up dos leads e a configuração delas (preços e passes),
+// ao vivo, só com a aba Leads aberta. Devolve { reguas, config, pronto, erro };
+// `config.existe` diz se a academia já passou pela primeira vez.
+export function useReguas({ db, ativo }) {
+  const [reguas, setReguas] = useState({ lista: null, erro: false });
+  const [config, setConfig] = useState({ doc: undefined, erro: false });
+
+  useEffect(() => {
+    if (!db || !ativo) return undefined;
+    return onSnapshot(
+      collection(...base(db), MENSAGENS_REGUAS_PATH),
+      (snap) => setReguas({ lista: snap.docs.map((d) => ({ ...d.data(), id: d.id })), erro: false }),
+      (e) => { console.error('mensagens: leitura das réguas', e); setReguas({ lista: null, erro: true }); },
+    );
+  }, [db, ativo]);
+
+  useEffect(() => {
+    if (!db || !ativo) return undefined;
+    return onSnapshot(
+      doc(...base(db), MENSAGENS_REGUAS_CONFIG_PATH, MENSAGENS_REGUAS_CONFIG_ID),
+      (snap) => setConfig({ doc: snap.exists() ? snap.data() : null, erro: false }),
+      (e) => { console.error('mensagens: leitura da configuração das réguas', e); setConfig({ doc: undefined, erro: true }); },
+    );
+  }, [db, ativo]);
+
+  return useMemo(() => ({
+    reguas: reguas.lista || [],
+    config: { ...normalizarConfig(config.doc), existe: Boolean(config.doc) },
+    pronto: reguas.lista !== null && config.doc !== undefined,
+    erro: reguas.erro || config.erro,
+  }), [reguas, config]);
 }
