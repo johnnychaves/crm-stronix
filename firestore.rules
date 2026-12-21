@@ -816,8 +816,11 @@ service cloud.firestore {
     // (src/lib/mensagens/reguasWrites.js), com exatamente as chaves que o
     // mensagensReguasRules.test.js compara. As etapas são uma lista que a
     // regra não lê item a item: tipo, quando, texto e validade são conferidos
-    // pelo problemaDaRegua antes de gravar. Até o envio existir, a régua só
-    // grava desligada. Ninguém apaga: a régua que não serve fica desligada.
+    // pelo problemaDaRegua antes de gravar. A régua nasce desligada; ligar e
+    // desligar é o ligarRegua, e a partir daí o cron manda mensagem (parte 2).
+    // Ninguém apaga: a régua que não serve fica desligada. Onde cada lead está
+    // na régua (stronix_mensagens_reguas_leads) só o servidor lê e grava, e
+    // por isso não tem regra aqui.
     match /artifacts/{appId}/public/data/stronix_mensagens_reguas/{id} {
       function reguaOk(d) {
         return d.tenantId == appId
@@ -846,8 +849,6 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos')
         && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
         && reguaOk(request.resource.data)
-        // Ligar chega com o envio (parte 2 das réguas).
-        && request.resource.data.ligada == false
         && request.resource.data.criadoEm == resource.data.criadoEm
         && request.resource.data.criadoPorId == resource.data.criadoPorId;
       allow delete: if false;

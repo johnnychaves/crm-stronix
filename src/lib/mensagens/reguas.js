@@ -6,13 +6,12 @@
 // de passe livre.
 //
 // Aqui moram os modelos, o rascunho do editor, a validação, o que se grava e
-// os textos da tela. Puro (só importa o texto, que é puro): a api/ vai ler
+// os textos da tela. Puro (sem import): a api/ vai ler
 // este arquivo para montar a fila quando o envio existir.
 //
 // As chaves gravadas são as da regra de stronix_mensagens_reguas
 // (mensagensReguasRules.test.js): mudou aqui, muda a regra e publica antes do
 // merge. Os ids gravados (régua, tipo de etapa, unidade) nunca mudam.
-import { variaveisDoTexto } from './texto.js';
 
 export const REGUA_IDS = Object.freeze(['faltou', 'veio', 'cadastro']);
 export const TIPOS_DE_ETAPA = Object.freeze(['zap', 'tarefa', 'passe']);
@@ -213,9 +212,17 @@ export function trocarUnidade(e, unidade) {
 
 // ------------------------------------------------------------------ validação
 
+// As variáveis citadas no texto da régua, sem repetir. As da régua têm número
+// ([horario_1]), que o variaveisDoTexto das automações dos alunos não lê.
+export function variaveisDaRegua(texto) {
+  const achadas = [];
+  for (const m of String(texto ?? '').matchAll(/\[([a-z_0-9]+)\]/g)) if (!achadas.includes(m[1])) achadas.push(m[1]);
+  return achadas;
+}
+
 const erradasDoTexto = (texto, tipo) => {
   const validas = new Set(VARIAVEIS_DA_ETAPA[tipo] || []);
-  return variaveisDoTexto(texto).filter((id) => !validas.has(id));
+  return variaveisDaRegua(texto).filter((id) => !validas.has(id));
 };
 
 // O que impede gravar, com o campo do editor, ou null. Problema de etapa vem
@@ -264,7 +271,7 @@ export function problemaDaRegua(r, ajustes = null) {
     if (e.tipo === 'tarefa') {
       if (!texto) return p('escreva o que o consultor vê na tarefa.');
       if (texto.length > TAREFA_MAX) return p(`a tarefa passa de ${TAREFA_MAX} letras.`);
-      if (variaveisDoTexto(texto).length) return p('a tarefa não usa variáveis entre colchetes.');
+      if (variaveisDaRegua(texto).length) return p('a tarefa não usa variáveis entre colchetes.');
     } else {
       if (!texto) return p('escreva o texto do WhatsApp.');
       if (texto.length > TEXTO_MAX) return p(`o texto passa de ${TEXTO_MAX} letras.`);

@@ -8,7 +8,7 @@ import {
   problemaDaRegua, quandoCurto, quandoDaEtapa, rascunhoDaRegua, reguaDoModelo, resumoDaRegua, tamanhoDoPasse,
   trocarTipo, trocarUnidade, validadeTexto, valoresDeExemplo,
 } from '../mensagens/reguas.js';
-import { variaveisDoTexto } from '../mensagens/texto.js';
+import { variaveisDaRegua } from '../mensagens/reguas.js';
 
 const AJUSTES = { horaInicio: '08:00', horaFim: '20:00' };
 const com = (r, i, patch) => ({ ...r, etapas: r.etapas.map((e, j) => (j === i ? { ...e, ...patch } : e)) });
@@ -19,7 +19,7 @@ describe('modelos prontos', () => {
       const r = reguaDoModelo(id);
       expect(problemaDaRegua(r, AJUSTES), id).toBeNull();
       expect(r.etapas.filter((e) => e.tipo === 'passe')).toHaveLength(1);
-      for (const e of r.etapas) for (const v of variaveisDoTexto(e.texto)) expect(VARIAVEIS_DA_REGUA[v], `${id} ${v}`).toBeTruthy();
+      for (const e of r.etapas) for (const v of variaveisDaRegua(e.texto)) expect(VARIAVEIS_DA_REGUA[v], `${id} ${v}`).toBeTruthy();
     }
   });
 
@@ -60,6 +60,8 @@ describe('validação', () => {
     expect(problemaDaRegua(com(r, 2, { texto: 'Ligar para [primeiro_nome]' }))).toMatchObject({ etapaId: 'f3' });
     expect(problemaDaRegua(com(r, 0, { texto: 'Oi [nome_errado]' })).texto).toContain('a régua não conhece');
     expect(problemaDaRegua(com(r, 0, { texto: 'Oi [passes_semana]' })).texto).toContain('só a oferta de passe conhece');
+    // Variável com número: o leitor das automações dos alunos não via [horario_3].
+    expect(problemaDaRegua(com(r, 0, { texto: 'Tenho [horario_3]' })).texto).toContain('[horario_3], que a régua não conhece');
   });
 
   it('horas só na régua que conta da aula, e nunca na ligação', () => {

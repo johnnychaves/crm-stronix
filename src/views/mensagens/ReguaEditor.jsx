@@ -1,7 +1,7 @@
 // O editor de uma régua de leads, numa gaveta: o nome, quem entra, as etapas
 // (uma aberta de cada vez) e quando para, com a prévia "Como chega" da etapa
-// aberta ao lado. Grava pelo reguasWrites.js; salvar não liga a régua (o envio
-// ainda não existe). As etapas são postas na ordem do tempo ao salvar e ao
+// aberta ao lado. Grava pelo reguasWrites.js; salvar não liga nem desliga a régua (quem
+// liga é o Switch da lista). As etapas são postas na ordem do tempo ao salvar e ao
 // trocar a etapa aberta, nunca enquanto a pessoa digita.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCheck, ChevronDown, CircleCheck, Info, Lock, Plus, Target, Ticket, Trash2, X } from 'lucide-react';
@@ -179,7 +179,7 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
         )}
       </div>
       <p className="mt-1.5 text-[12.5px] text-muted-foreground">
-        {q.unidade === 'horas' && 'Aula às 18:00 sai às 20:00. Passou do horário de envio, sai no dia seguinte, no começo do horário.'}
+        {q.unidade === 'horas' && 'Aula às 18:00 sai às 20:00. Se cair depois do horário de envio, essa mensagem não sai, porque ela fala do dia da aula.'}
         {q.unidade === 'dias' && e.tipo === 'tarefa' && 'A ligação entra na Meta diária do consultor do lead nesse dia, como "Contato hoje".'}
         {q.unidade === 'dias' && e.tipo !== 'tarefa' && (base === 'sem_resposta'
           ? 'Os dias contam da última mensagem da equipe que ficou sem resposta.'
@@ -325,7 +325,7 @@ export function ReguaEditor({ open, onClose, db, appUser, regua, ajustes, config
     setGravando(true);
     try {
       await salvarRegua({ db, appUser, rascunho: r, ajustes });
-      toast.success('Régua salva. Ela continua desligada.');
+      toast.success(regua.ligada === true ? 'Régua salva. Vale para os próximos envios.' : 'Régua salva. Ela continua desligada.');
       onClose();
     } catch (e) {
       console.error('mensagens: salvar régua', e);
@@ -353,7 +353,7 @@ export function ReguaEditor({ open, onClose, db, appUser, regua, ajustes, config
           <div className="flex items-start justify-between gap-3 px-7 pt-6">
             <div className="min-w-0">
               <SheetTitle className="font-display text-[24px] font-bold leading-tight tracking-tight">{regua.nome || def?.nome}</SheetTitle>
-              <SheetDescription className="mt-1 text-[13.5px] text-muted-foreground">Régua de leads · Desligada · {resumoDaRegua(r)}</SheetDescription>
+              <SheetDescription className="mt-1 text-[13.5px] text-muted-foreground">Régua de leads · {regua.ligada === true ? 'Ligada' : 'Desligada'} · {resumoDaRegua(r)}</SheetDescription>
             </div>
             <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 grid size-9 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco"><X size={18} /></button>
           </div>
@@ -468,7 +468,7 @@ export function ReguaEditor({ open, onClose, db, appUser, regua, ajustes, config
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-7 py-4">
             <p role="status" className={cn('min-w-0 text-[12.5px]', tentou && problema ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')}>
-              {tentou && problema ? problema.texto : 'Fica desligada. O envio das réguas entra na próxima etapa.'}
+              {tentou && problema ? problema.texto : (regua.ligada === true ? 'Está ligada: o que mudar vale a partir da próxima rodada.' : 'Fica desligada. Para mandar, ligue a régua na lista.')}
             </p>
             <div className="flex gap-2.5">
               <button type="button" onClick={onClose} className={BOTAO_CONTORNO}>Cancelar</button>

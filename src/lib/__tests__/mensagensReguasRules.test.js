@@ -3,7 +3,7 @@
 // publicado à mão. No molde do mensagensRules.test.js, o teste chama as
 // gravações de verdade com um Firestore falso e cobra:
 //   1. as chaves gravadas são as do hasOnly e do hasAll de cada regra;
-//   2. a régua nasce desligada, e a regra só aceita desligada até o envio;
+//   2. a régua nasce desligada, só o ligarRegua a liga, e salvar não mexe nisso;
 //   3. os valores gravados cabem nas listas e nos limites da regra;
 //   4. quem lê e grava tem mensagens.montar e o módulo, e ninguém apaga.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,7 +41,7 @@ vi.mock('firebase/firestore', () => {
   };
 });
 
-const { comecarReguas, trazerRegua, salvarRegua, salvarConfigDasReguas } = await import('../mensagens/reguasWrites.js');
+const { comecarReguas, trazerRegua, salvarRegua, salvarConfigDasReguas, ligarRegua } = await import('../mensagens/reguasWrites.js');
 const { CONFIG_PADRAO, ETAPAS_MAX, FUNIS_MAX, FIM_SEM_RESPOSTA, NOME_MAX, PASSES_SEMANA_MAX, PASSE_ESGOTADO, PRECOS_MAX, REGUA_IDS, reguaDoModelo } = await import('../mensagens/reguas.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
@@ -118,8 +118,28 @@ describe('regras das réguas de leads contra o que se grava', () => {
     expect(Object.keys(d).sort()).toEqual(lista(REGUAS, 'hasOnly'));
     expect(d).toMatchObject({ nome: 'Faltou', ligada: false, criadoPorId: 'g1', atualizadoPorId: 'c2' });
     const update = regraDe(REGUAS, 'update');
-    expect(update).toContain('request.resource.data.ligada == false');
+    expect(update).not.toContain('request.resource.data.ligada == false');
     expect(update).toContain('request.resource.data.criadoEm == resource.data.criadoEm');
+  });
+
+  it('ligar confere a régua, grava as mesmas chaves, e salvar depois continua ligada', async () => {
+    await trazerRegua({ db: {}, appUser, id: 'faltou' });
+    await ligarRegua({ db: {}, appUser, id: 'faltou', ligada: true });
+    const d = m.store.get(`${PATH}/faltou`);
+    expect(Object.keys(d).sort()).toEqual(lista(REGUAS, 'hasOnly'));
+    expect(d).toMatchObject({ ligada: true, criadoPorId: 'g1' });
+    await salvarRegua({ db: {}, appUser, rascunho: reguaDoModelo('faltou') });
+    expect(m.store.get(`${PATH}/faltou`).ligada).toBe(true);
+    await ligarRegua({ db: {}, appUser, id: 'faltou', ligada: false });
+    expect(m.store.get(`${PATH}/faltou`).ligada).toBe(false);
+    await expect(ligarRegua({ db: {}, appUser, id: 'veio', ligada: true })).rejects.toMatchObject({ code: 'sumiu' });
+  });
+
+  it('ligar uma régua que ficou inválida (hora fora da janela de agora) recusa', async () => {
+    await trazerRegua({ db: {}, appUser, id: 'veio' });
+    const ajustes = { horaInicio: '08:00', horaFim: '09:00', dias: [1, 2, 3, 4, 5, 6], maxPorAluno: 2, comecou: true };
+    await expect(ligarRegua({ db: {}, appUser, id: 'veio', ligada: true, ajustes })).rejects.toMatchObject({ code: 'invalido' });
+    expect(m.store.get(`${PATH}/veio`).ligada).toBe(false);
   });
 
   it('salvar a régua que sumiu ou inválida recusa sem gravar', async () => {

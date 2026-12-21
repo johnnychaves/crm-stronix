@@ -139,6 +139,8 @@ describe('rodada com o canal app', () => {
       fila, pedidos,
       agora: () => AGORA,
       automacoesLigadas: async () => [aniver],
+      reguasLigadas: async () => [],
+      estadosAtivos: async () => [],
       ajustes: async () => AJUSTES,
       estado: async () => ({}),
       gravarEstado: async () => {},

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-// As réguas de leads na tela de verdade (parte 1, sem envio), em jsdom: a
-// primeira vez com os preços e as réguas escolhidas, o editor com a etapa
+// As réguas de leads na tela de verdade, em jsdom: a primeira vez com os preços e as réguas escolhidas, o editor com a etapa
 // aberta, a prévia preenchida, a recusa de duas mensagens no mesmo dia e a
 // gravação.
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -14,10 +13,11 @@ vi.mock('../mensagens/reguasWrites.js', () => ({
   salvarRegua: vi.fn(async () => {}),
   salvarConfigDasReguas: vi.fn(async () => {}),
   trazerRegua: vi.fn(async () => {}),
+  ligarRegua: vi.fn(async () => {}),
 }));
 const estado = { reguas: [], config: { precos: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false, existe: false }, pronto: true, erro: false };
 vi.mock('../../hooks/useMensagens.js', () => ({ useReguas: () => estado }));
-const { comecarReguas, salvarRegua } = await import('../mensagens/reguasWrites.js');
+const { comecarReguas, salvarRegua, ligarRegua } = await import('../mensagens/reguasWrites.js');
 const { ReguasLeads } = await import('../../views/mensagens/ReguasLeads.jsx');
 const { ReguaEditor } = await import('../../views/mensagens/ReguaEditor.jsx');
 const { reguaDoModelo, camposParaGravar } = await import('../mensagens/reguas.js');
@@ -118,5 +118,31 @@ describe('o editor', () => {
     const { rascunho } = salvarRegua.mock.calls[0][0];
     expect(rascunho.etapas[0].titulo).toBe('Como foi?');
     expect(toast.success).toHaveBeenCalledWith('Régua salva. Ela continua desligada.');
+  });
+});
+
+describe('ligar e desligar (parte 2)', () => {
+  const lista = (ligada) => {
+    estado.reguas = [{ id: 'faltou', ligada, ...camposParaGravar(reguaDoModelo('faltou')) }];
+    estado.config = config;
+    return montar(h(ReguasLeads, { db: {}, appUser: { id: 'g' }, ajustes, funnels: [], academia: 'STRONIX', hoje: '2026-12-21' }));
+  };
+  afterEach(() => { estado.reguas = []; });
+
+  it('ligar pergunta antes, diz o que acontece e grava com os Ajustes', async () => {
+    await lista(false);
+    await clicar(document.body.querySelector('[role="switch"]'));
+    expect(ligarRegua).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Ligar “Faltou à aula experimental”?');
+    expect(document.body.textContent).toContain('A ligação e a oferta do passe ainda não saem');
+    await clicar(botao('Ligar'));
+    expect(ligarRegua).toHaveBeenCalledWith(expect.objectContaining({ id: 'faltou', ligada: true, ajustes }));
+  });
+
+  it('desligar não pergunta', async () => {
+    await lista(true);
+    expect(document.body.textContent).toContain('Ligada');
+    await clicar(document.body.querySelector('[role="switch"]'));
+    expect(ligarRegua).toHaveBeenCalledWith(expect.objectContaining({ id: 'faltou', ligada: false }));
   });
 });

@@ -39,6 +39,7 @@ import {
 } from '../src/lib/mensagens/fila.js';
 import { assinarSaida } from './_mensagensSair.js';
 import { canalDosAjustes } from '../src/lib/mensagens/ajustes.js';
+import { bancoDasReguas, rodarReguas } from './_mensagensReguas.js';
 
 export const MENSAGENS_PATHS = Object.freeze({
   AUTOMACOES: 'stronix_mensagens_automacoes',
@@ -160,6 +161,8 @@ export const bancoReal = {
   mandarEmail: (msg, from) => sendMail(msg, { from }),
   mailStatus: () => mailStatus(),
   ponte: (acao, corpo) => chamarStronizap(acao, corpo),
+  // As réguas de follow-up dos leads (api/_mensagensReguas.js).
+  ...bancoDasReguas,
 };
 
 // --- O e-mail -----------------------------------------------------------------
@@ -285,8 +288,9 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
   const resumo = { tenantId, criados: 0, mandados: 0 };
 
   // O que saiu no WhatsApp e quem pediu para sair, mesmo com tudo desligado agora.
+  const estado = await db.estado(tenantId);
   await conferirWhatsApp(db, tenantId);
-  await conferirSaidas(db, tenantId, agora, await db.estado(tenantId));
+  await conferirSaidas(db, tenantId, agora, estado);
 
   // O que ficou esperando de outro dia não sai mais.
   const esperando = await db.filaPorStatus(tenantId, 'agendada');
@@ -299,8 +303,16 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
   }
 
   const ajustes = await db.ajustes(tenantId);
-  if (!automacoes.length || !naJanela(ajustes, agora)) return resumo;
+  if (automacoes.length && naJanela(ajustes, agora)) {
+    await rodarAutomacoes(db, { tenantId, tenant, agora, ate, automacoes, ajustes, esperando, hoje, ontem, resumo });
+  }
+  // As réguas dos leads, depois das automações dos alunos.
+  resumo.reguas = await rodarReguas(db, { tenantId, tenant, agora, ajustes, estado, ate, mandar: mandarWhatsApp });
+  return resumo;
+}
 
+// As automações dos alunos desta hora: monta a fila e manda.
+async function rodarAutomacoes(db, { tenantId, tenant, agora, ate, automacoes, ajustes, esperando, hoje, ontem, resumo }) {
   const gatilhos = new Set(automacoes.map((a) => a.gatilho));
   const [dados, saidas, existentes] = await Promise.all([
     db.dados(tenantId, tenant, { gatilhos, hoje, ontem }),
@@ -317,7 +329,8 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
   const ids = new Set(criados.map((x) => x.id));
   const aMandar = [
     ...criados.filter((x) => x.status === 'agendada'),
-    ...esperando.filter((x) => x.dia === hoje && !ids.has(x.id)),
+    // As das réguas dos leads saem pelo caminho delas (rodarReguas).
+    ...esperando.filter((x) => x.dia === hoje && x.gatilho !== 'regua' && !ids.has(x.id)),
   ];
   const leads = new Map(dados.leads.map((l) => [l.id, l]));
   await mandarWhatsApp(db, {
@@ -326,7 +339,6 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
   });
   await mandarEmails(db, { tenantId, tenant, itens: aMandar.filter((x) => x.canal === 'email'), leads, academia: dados.academia, hoje, ate });
   resumo.mandados = aMandar.filter((x) => x.canal !== 'app').length;
-  return resumo;
 }
 
 const daGestao = (t) => hasModule(t, MODULES.FALTOSOS) && t.status !== 'archived' && t.status !== 'suspended';

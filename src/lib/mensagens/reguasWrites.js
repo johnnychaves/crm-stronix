@@ -1,13 +1,13 @@
 // A gravação das réguas de follow-up dos leads. Cada régua é um documento com
-// o id dela (faltou, veio, cadastro), gravado inteiro; nasce desligada e, até
-// o envio existir, a regra só aceita ligada false. A configuração (preços e
-// passes) é um documento só, stronix_mensagens_reguas_config/leads.
+// o id dela (faltou, veio, cadastro), gravado inteiro; nasce desligada, e só o
+// ligarRegua muda a chave ligada. A configuração (preços e passes) é um
+// documento só, stronix_mensagens_reguas_config/leads.
 //
 // As chaves são as que a regra aceita (mensagensReguasRules.test.js): mudou
 // aqui, muda a regra e publica no console antes do merge.
 import { collection, doc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { appId, MENSAGENS_REGUAS_CONFIG_ID, MENSAGENS_REGUAS_CONFIG_PATH, MENSAGENS_REGUAS_PATH } from '../firebase.js';
-import { camposParaGravar, normalizarConfig, problemaDaConfig, problemaDaRegua, REGUA_IDS, reguaDoModelo } from './reguas.js';
+import { camposParaGravar, normalizarConfig, problemaDaConfig, problemaDaRegua, rascunhoDaRegua, REGUA_IDS, reguaDoModelo } from './reguas.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 const refDaRegua = (db, id) => doc(colecao(db, MENSAGENS_REGUAS_PATH), id);
@@ -97,6 +97,27 @@ export async function salvarRegua({ db, appUser, rascunho, ajustes = null }) {
       tenantId: appId,
       ...camposParaGravar(rascunho),
       ligada: atual.ligada === true,
+      criadoPorId: atual.criadoPorId ?? null,
+      criadoEm: atual.criadoEm,
+      ...quem(appUser),
+    });
+  });
+}
+
+// Liga ou desliga. Ligar confere a régua de novo (com a janela dos Ajustes):
+// a partir daí a rodada de hora em hora manda mensagem de verdade.
+export async function ligarRegua({ db, appUser, id, ligada, ajustes = null }) {
+  const ref = refDaRegua(db, id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw erro('Essa régua não está mais na lista. Recarregue a página.', 'sumiu');
+    const atual = snap.data();
+    const r = rascunhoDaRegua({ ...atual, id });
+    if (ligada) conferir(r, ajustes);
+    tx.set(ref, {
+      tenantId: appId,
+      ...camposParaGravar(r),
+      ligada: ligada === true,
       criadoPorId: atual.criadoPorId ?? null,
       criadoEm: atual.criadoEm,
       ...quem(appUser),

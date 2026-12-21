@@ -17,7 +17,7 @@ import {
   PASSES_SEMANA_MAX, REGUA_IDS, entraTexto, lerPreco, passeDaModalidade, precoParaCampo, quandoCurto,
   rascunhoDaRegua, reguaDe, reguaDoModelo, resumoDaRegua, tamanhoDoPasse,
 } from '../../lib/mensagens/reguas.js';
-import { comecarReguas, salvarConfigDasReguas, trazerRegua } from '../../lib/mensagens/reguasWrites.js';
+import { comecarReguas, ligarRegua, salvarConfigDasReguas, trazerRegua } from '../../lib/mensagens/reguasWrites.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, CanalPill } from './partes.jsx';
 import { IconeDaEtapa, IconeDaRegua } from './reguaPartes.jsx';
 import { ReguaEditor } from './ReguaEditor.jsx';
@@ -253,19 +253,58 @@ function PontoDaEtapa({ e, ultimo }) {
   );
 }
 
-function CartaoDaRegua({ regua, onAbrir }) {
+// A confirmação antes de ligar: a partir daí a régua manda mensagem de
+// verdade aos leads. Desligar não pergunta.
+function LigarReguaDialogo({ regua, ajustes, gravando, onConfirmar, onClose }) {
+  const r = regua ? rascunhoDaRegua(regua) : null;
+  const temDepois = Boolean(r?.etapas.some((e) => e.tipo !== 'zap'));
+  return (
+    <Dialog open={Boolean(regua)} onOpenChange={(v) => { if (!v && !gravando) onClose(); }}>
+      <DialogContent showCloseButton={false} overlayClassName="z-[130] bg-ink-950/35" className="z-[130] w-full gap-0 border-border bg-white p-0 dark:bg-ink-900 sm:max-w-[480px]">
+        {r && (
+          <div className="flex flex-col gap-3 px-6 py-5">
+            <DialogTitle className="font-display text-[19px] font-bold tracking-tight">Ligar “{r.nome}”?</DialogTitle>
+            <DialogDescription className="text-[13.5px] text-muted-foreground">
+              A partir de agora ela manda mensagem de verdade aos leads que entrarem daqui para frente. Quem entrou antes de ligar fica de fora.
+            </DialogDescription>
+            <ul className="flex flex-col gap-1.5 text-[13px] text-muted-foreground">
+              <li>Sai pela conversa do lead no Stronizap, uma por vez, {janelaTexto(ajustes)}.</li>
+              <li>Para sozinha quando o lead responde, marca, matricula ou pede para sair.</li>
+              {temDepois && <li>A ligação e a oferta do passe ainda não saem: quando chega a vez delas, a régua passa para a etapa seguinte.</li>}
+              <li>Cada mensagem aparece na aba Enviadas, e dá para desligar quando quiser.</li>
+            </ul>
+            <div className="mt-2 flex justify-end gap-2.5">
+              <button type="button" onClick={onClose} aria-disabled={gravando || undefined} className={BOTAO_CONTORNO}>Agora não</button>
+              <button type="button" onClick={onConfirmar} aria-disabled={gravando || undefined} className={BOTAO_CHEIO}>
+                {gravando ? 'Ligando…' : 'Ligar'}
+              </button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CartaoDaRegua({ regua, onAbrir, onAlternar, gravando }) {
   const r = rascunhoDaRegua(regua);
+  const ligada = regua.ligada === true;
   return (
     <section className={CARTAO} aria-labelledby={`regua-${r.id}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-5 py-3.5">
-        <Switch checked={false} disabled aria-label={`${r.nome}: desligada. Liga quando o envio estiver pronto.`} />
+        <Switch
+          checked={ligada}
+          onCheckedChange={onAlternar}
+          aria-disabled={gravando || undefined}
+          aria-label={ligada ? `${r.nome}: ligada. Desligar.` : `${r.nome}: desligada. Ligar.`}
+        />
         <IconeDaRegua id={r.id} />
         <button type="button" onClick={onAbrir} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:anel-foco">
           <span id={`regua-${r.id}`} className="block text-[15px] font-semibold text-foreground hover:text-brand-700 dark:hover:text-brand-300">{r.nome}</span>
           <span className="mt-0.5 block text-[13px] text-muted-foreground">{entraTexto(r)}</span>
         </button>
         <CanalPill canal="zap" />
-        <span className="w-[96px] shrink-0 text-right text-[12.5px] text-muted-foreground">Desligada</span>
+        <span className={cn('w-[96px] shrink-0 text-right text-[12.5px]', ligada ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>{ligada ? 'Ligada' : 'Desligada'}</span>
       </div>
       <div className="px-5 py-4">
         <p className="mb-3 text-[12.5px] text-muted-foreground">{resumoDaRegua(r)} Para sozinha quando o lead responde, marca aula ou matricula.</p>
@@ -305,6 +344,8 @@ export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '',
   const [editor, setEditor] = useState(null);
   const [configAberta, setConfigAberta] = useState(0);
   const [trazendo, setTrazendo] = useState(null);
+  const [ligar, setLigar] = useState(null);
+  const [gravando, setGravando] = useState(null);
   const porId = useMemo(() => new Map(reguas.map((r) => [r.id, r])), [reguas]);
   const lista = REGUA_IDS.filter((id) => porId.has(id));
   const faltam = REGUA_IDS.filter((id) => !porId.has(id));
@@ -324,6 +365,23 @@ export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '',
     }
   };
 
+  const gravarLigada = async (regua, ligada) => {
+    if (gravando) return;
+    const nome = rascunhoDaRegua(regua).nome;
+    setGravando(regua.id);
+    try {
+      await ligarRegua({ db, appUser, id: regua.id, ligada, ajustes });
+      toast.success(ligada ? `“${nome}” ligada.` : `“${nome}” desligada.`);
+      setLigar(null);
+    } catch (e) {
+      console.error('mensagens: ligar régua', e);
+      toast.error(e?.code === 'invalido' || e?.code === 'sumiu' ? e.message : 'Não deu para gravar. Tente de novo.');
+    } finally {
+      setGravando(null);
+    }
+  };
+  const alternar = (regua) => (regua.ligada === true ? gravarLigada(regua, false) : setLigar(regua));
+
   if (erro) {
     return <p className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200" role="alert"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Não deu para ler as réguas. Recarregue a página.</p>;
   }
@@ -333,11 +391,20 @@ export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '',
   return (
     <div className="flex flex-col gap-4">
       <Faixa ajustes={ajustes} onConfig={() => setConfigAberta((n) => n + 1)} />
-      <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+      <p className="flex items-start gap-2 rounded-xl border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span>As réguas ainda não mandam nada. O envio entra na próxima etapa; até lá, dá para revisar e ajustar os textos.</span>
+        <span>Por enquanto saem só as mensagens de WhatsApp. A ligação e a oferta do passe entram nas próximas etapas: até lá, quando chega a vez delas, a régua passa para a seguinte.</span>
       </p>
-      {lista.map((id) => <CartaoDaRegua key={id} regua={porId.get(id)} onAbrir={() => setEditor({ id, n: Date.now() })} />)}
+      {lista.map((id) => (
+        <CartaoDaRegua
+          key={id}
+          regua={porId.get(id)}
+          gravando={gravando === id}
+          onAlternar={() => alternar(porId.get(id))}
+          onAbrir={() => setEditor({ id, n: Date.now() })}
+        />
+      ))}
+      <LigarReguaDialogo regua={ligar} ajustes={ajustes} gravando={gravando === ligar?.id} onClose={() => setLigar(null)} onConfirmar={() => gravarLigada(ligar, true)} />
       {faltam.length > 0 && (
         <ul className="flex flex-col gap-2">
           {faltam.map((id) => (

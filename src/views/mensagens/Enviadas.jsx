@@ -61,7 +61,7 @@ function LinhaDaFila({ item }) {
       </div>
       {motivo && (
         <p className="mt-1 pl-16 text-[12.5px] text-muted-foreground">
-          {motivo}{item.motivo === 'falta' && item.detalhe ? ` (${item.detalhe})` : ''}
+          {motivo}{(item.motivo === 'falta' || item.motivo === 'sem_dado') && item.detalhe ? ` (${item.detalhe})` : ''}
         </p>
       )}
       {aberta && (
