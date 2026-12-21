@@ -43,6 +43,7 @@ export const MOTIVOS = Object.freeze({
   limite_do_dia: 'Já recebeu o máximo de mensagens do dia.',
   falta: 'Faltou um dado do aluno no texto.',
   sem_dado: 'Faltou um dado no texto (horário da Grade, preço ou modalidade do lead).',
+  sem_passe: 'A oferta de passe livre não saiu para este lead.',
   passou_o_dia: 'O dia acabou antes de sair.',
   fora_do_horario: 'Passou do horário antes de sair.',
   sem_stronizap: 'A academia não tem o Stronizap.',
