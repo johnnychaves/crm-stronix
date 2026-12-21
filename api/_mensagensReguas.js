@@ -15,17 +15,26 @@
 //    automações, e por isso aparece na aba Enviadas) e vai para o Stronizap
 //    sem número escolhido: o Stronizap manda pela conversa que o lead já tem.
 //
+// A oferta de passe livre (parte 3): com a oferta na hora, a rodada lê o
+// freepass padrão da modalidade do lead e os freepass que ele já teve, e
+// confere o limite de passes da semana (`passesReguas` no estado da academia,
+// contado pelos QUERO). O QUERO dentro do prazo e a véspera do fim do passe do
+// Visitante viram tarefa na Meta do dono do lead (nextFollowUp, como o
+// Agendar da ficha); o consultor libera o passe pela ficha.
+//
 // O estado de cada lead fica em stronix_mensagens_reguas_leads/{leadId}, que
 // só o servidor grava.
 import { adminDb } from './_firebaseAdmin.js';
 import { dataCollection } from './_auth.js';
 import { horariosDaPonte, janelaDosHorarios, listasDasGrades, temHorarios } from './_zapHorarios.js';
 import { agoraEmBrasilia, fimDaJanela, idDaFila, naJanela } from '../src/lib/mensagens/fila.js';
-import { normalizarConfig } from '../src/lib/mensagens/reguas.js';
+import { normalizarConfig, passeDaModalidade, tamanhoDoPasse } from '../src/lib/mensagens/reguas.js';
+import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { somarDias } from '../src/lib/faltosos/dias.js';
 import {
-  chaveDaFila, entradaDoCadastro, entradaPorDesfecho, ms, nomeNaFila, passoDaRegua, terminouCom, textoDaEtapa,
-  valoresDoLead,
+  MOTIVOS_DO_PASSE, NOTA_DA_VESPERA, NOTA_DO_QUERO, chaveDaFila, entradaDoCadastro, entradaPorDesfecho, modalidadeDoLead,
+  motivoSemPasse, ms, nomeNaFila, ofertaAberta, passePendente, passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom,
+  textoDaEtapa, valoresDoLead,
 } from '../src/lib/mensagens/reguasEnvio.js';
 
 export const REGUAS_PATHS = Object.freeze({
@@ -39,6 +48,8 @@ export const REGUAS_PATHS = Object.freeze({
   MODALITIES: 'stronix_modalities',
   UNITS: 'stronix_units',
   AULAS: 'stronix_aulas',
+  CONFIG_GERAL: 'stronix_config',
+  FREEPASS: 'stronix_freepass',
 });
 
 const HORA = 60 * 60 * 1000;
@@ -82,6 +93,14 @@ export const bancoDasReguas = {
     .map((i) => ({ leadId: i.leadId, em: ms(i.createdAt) })),
   linhasPorIds: async (t, ids) => (await porIds(t, REGUAS_PATHS.INTERACTIONS, ids)).map((i) => ({ leadId: i.leadId, em: ms(i.createdAt) })),
   funis: async (t) => docs(await col(t, REGUAS_PATHS.FUNNELS).get()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+  // Os tipos de freepass (Configurações → Contratos) e os freepass do lead.
+  freepassTypes: async (t) => {
+    const s = await col(t, REGUAS_PATHS.CONFIG_GERAL).doc('general').get();
+    return normalizeFreepassTypes(s.exists ? s.data()?.freepassTypes : null);
+  },
+  freepassesDoLead: async (t, leadId) => docs(await col(t, REGUAS_PATHS.FREEPASS).where('leadId', '==', leadId).get()),
+  // A tarefa da régua na Meta: só os campos do próximo contato.
+  gravarLead: async (t, leadId, patch) => { await col(t, REGUAS_PATHS.LEADS).doc(leadId).update(patch); },
   // As modalidades (para o preço) e os próximos horários livres de aula
   // experimental da Grade, a mesma conta do balão do Stronizap.
   catalogoDasReguas: async (t, agora) => {
@@ -171,33 +190,77 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
   const academia = tenant?.displayName || tenantId;
   let config = null;
   let catalogo = null;
+  let tipos = null;
+  let contador = estado.passesReguas || null;
   const novos = [];
+  const itemDaFila = (e, lead, regua, etapaId, resto) => ({
+    id: idDaFila(chaveDaFila(e, lead.id, etapaId), 'zap'),
+    automacaoId: `regua:${regua.id}`, automacaoNome: nomeNaFila(regua), gatilho: 'regua', tipo: 'relacionamento',
+    canal: 'zap', leadId: lead.id, nome: String(lead.name || '').slice(0, 120), viaResponsavel: false, dia: hoje,
+    assunto: null, ...resto,
+  });
+  // A tarefa na Meta, quando o lead não tem outra para hoje. Falha aqui não
+  // para a rodada: a marca de espera do Stronizap continua na Meta.
+  const tarefa = async (lead, tipo, nota) => {
+    const patchDoLead = tarefaNoLead(lead, { tipo, nota, agora });
+    if (!patchDoLead) return;
+    try { await db.gravarLead(tenantId, lead.id, patchDoLead); } catch { /* fica a marca de espera */ }
+  };
 
   for (const e of correndo) {
     if (Date.now() > ate) break;
     const lead = leads.get(e.leadId) || null;
     const regua = reguas.get(e.reguaId) || null;
-    const p = passoDaRegua({ estado: e, regua, lead, agora, saidas, ajustes, linhasDaEquipe: linhasDaEquipe.get(e.leadId) || [] });
+    // A oferta de passe na hora: quem pode receber, e se a semana tem passe.
+    let passe = null;
+    const oferta = lead && regua ? passePendente(e, regua, agoraMs, ajustes) : null;
+    if (oferta) {
+      config ??= normalizarConfig(await db.configReguas(tenantId));
+      catalogo ??= await db.catalogoDasReguas(tenantId, agora);
+      tipos ??= await db.freepassTypes(tenantId);
+      const tipo = passeDaModalidade(tipos, modalidadeDoLead(lead, catalogo.modalidades)?.id);
+      const freepasses = tipo ? await db.freepassesDoLead(tenantId, lead.id) : [];
+      const motivo = motivoSemPasse({ lead, tipo, freepasses, agoraMs, aceitos: passesDaSemana(contador, hoje), limite: config.passesSemana });
+      passe = { motivo, esperar: config.passeEsgotado === 'esperar', tipo, validadeDias: oferta.validadeDias };
+    }
+    const p = passoDaRegua({ estado: e, regua, lead, agora, saidas, ajustes, linhasDaEquipe: linhasDaEquipe.get(e.leadId) || [], passe });
     const patch = { ...p.patch };
     const marcar = { ...p.marcar };
+    if (p.quis) {
+      // QUERO: conta o passe na semana e deixa a tarefa de liberar.
+      config ??= normalizarConfig(await db.configReguas(tenantId));
+      const aceitos = passesDaSemana(contador, hoje);
+      contador = { semana: semanaDe(hoje), aceitos: aceitos + 1 };
+      await db.gravarEstado(tenantId, { passesReguas: contador });
+      await tarefa(lead, 'Mensagem', NOTA_DO_QUERO(e.passe, aceitos < config.passesSemana));
+    }
+    if (p.tarefa === 'vespera') await tarefa(lead, 'Ligação', NOTA_DA_VESPERA);
+    if (oferta && marcar[oferta.id] === 'pulou') {
+      await db.criarItem(tenantId, itemDaFila(e, lead, regua, oferta.id, {
+        status: 'pulada', motivo: 'sem_passe', detalhe: MOTIVOS_DO_PASSE[patch.passeMotivo] || null, texto: null,
+      }));
+    }
     if (p.etapa) {
       config ??= normalizarConfig(await db.configReguas(tenantId));
       catalogo ??= await db.catalogoDasReguas(tenantId, agora);
-      const valores = valoresDoLead({ lead, config, modalidades: catalogo.modalidades, aula: catalogo.aula, academia, agora });
+      const ehOferta = p.etapa.tipo === 'passe';
+      const valores = valoresDoLead({
+        lead, config, modalidades: catalogo.modalidades, aula: catalogo.aula, academia, agora, passe: ehOferta ? passe : null,
+      });
       const { texto, faltam } = textoDaEtapa(p.etapa, valores);
-      const item = {
-        id: idDaFila(chaveDaFila(e, lead.id, p.etapa.id), 'zap'),
-        automacaoId: `regua:${regua.id}`, automacaoNome: nomeNaFila(regua), gatilho: 'regua', tipo: 'relacionamento',
-        canal: 'zap', leadId: lead.id, nome: String(lead.name || '').slice(0, 120), viaResponsavel: false, dia: hoje,
-        assunto: null,
-        ...(faltam.length
-          ? { status: 'pulada', motivo: 'sem_dado', detalhe: faltam.join(', '), texto: null }
-          : { status: 'agendada', motivo: null, detalhe: null, texto }),
-      };
+      const item = itemDaFila(e, lead, regua, p.etapa.id, faltam.length
+        ? { status: 'pulada', motivo: 'sem_dado', detalhe: faltam.join(', '), texto: null }
+        : { status: 'agendada', motivo: null, detalhe: null, texto });
       marcar[p.etapa.id] = faltam.length ? 'sem_dado' : 'enviada';
       if (!faltam.length) patch.ultimaMsgDia = hoje;
+      if (!faltam.length && ehOferta) {
+        patch.passe = {
+          oferecidoEm: agoraMs, ate: somarDias(hoje, passe.validadeDias || 1), tipoId: passe.tipo.id,
+          tipoNome: passe.tipo.name, modalidadeId: passe.tipo.modalidadeId, tamanho: tamanhoDoPasse(passe.tipo),
+        };
+      }
       if (await db.criarItem(tenantId, item) && item.status === 'agendada') novos.push(item);
-      if (terminouCom(e, regua, marcar)) Object.assign(patch, { status: 'terminou', motivo: null });
+      if (terminouCom(e, regua, marcar) && !patch.passe && !ofertaAberta(e, agoraMs)) Object.assign(patch, { status: 'terminou', motivo: null });
     }
     if (Object.keys(marcar).length) patch.feitas = marcar;
     if (Object.keys(patch).length) await db.gravarRegua(tenantId, e.leadId, patch);

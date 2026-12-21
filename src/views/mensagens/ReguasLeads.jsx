@@ -257,7 +257,8 @@ function PontoDaEtapa({ e, ultimo }) {
 // verdade aos leads. Desligar não pergunta.
 function LigarReguaDialogo({ regua, ajustes, gravando, onConfirmar, onClose }) {
   const r = regua ? rascunhoDaRegua(regua) : null;
-  const temDepois = Boolean(r?.etapas.some((e) => e.tipo !== 'zap'));
+  const temLigacao = Boolean(r?.etapas.some((e) => e.tipo === 'tarefa'));
+  const temPasse = Boolean(r?.etapas.some((e) => e.tipo === 'passe'));
   return (
     <Dialog open={Boolean(regua)} onOpenChange={(v) => { if (!v && !gravando) onClose(); }}>
       <DialogContent showCloseButton={false} overlayClassName="z-[130] bg-ink-950/35" className="z-[130] w-full gap-0 border-border bg-white p-0 dark:bg-ink-900 sm:max-w-[480px]">
@@ -270,7 +271,8 @@ function LigarReguaDialogo({ regua, ajustes, gravando, onConfirmar, onClose }) {
             <ul className="flex flex-col gap-1.5 text-[13px] text-muted-foreground">
               <li>Sai pela conversa do lead no Stronizap, uma por vez, {janelaTexto(ajustes)}.</li>
               <li>Para sozinha quando o lead responde, marca, matricula ou pede para sair.</li>
-              {temDepois && <li>A ligação e a oferta do passe ainda não saem: quando chega a vez delas, a régua passa para a etapa seguinte.</li>}
+              {temPasse && <li>Quem responde QUERO à oferta de passe ganha a tarefa de liberar o passe na Meta do consultor do lead.</li>}
+              {temLigacao && <li>A ligação ainda não entra na Meta: quando chega a vez dela, a régua passa para a etapa seguinte.</li>}
               <li>Cada mensagem aparece na aba Enviadas, e dá para desligar quando quiser.</li>
             </ul>
             <div className="mt-2 flex justify-end gap-2.5">
@@ -393,7 +395,7 @@ export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '',
       <Faixa ajustes={ajustes} onConfig={() => setConfigAberta((n) => n + 1)} />
       <p className="flex items-start gap-2 rounded-xl border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span>Por enquanto saem só as mensagens de WhatsApp. A ligação e a oferta do passe entram nas próximas etapas: até lá, quando chega a vez delas, a régua passa para a seguinte.</span>
+        <span>As mensagens e a oferta de passe já saem. A ligação entra na Meta na próxima etapa: até lá, quando chega a vez dela, a régua passa para a seguinte.</span>
       </p>
       {lista.map((id) => (
         <CartaoDaRegua

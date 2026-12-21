@@ -34,15 +34,21 @@ const bruna = () => ({
   appointmentOutcomeAt: em('2026-12-21T08:10:00'), lastInteractionAt: em('2026-12-21T08:10:00'),
 });
 
-function banco({ reguas = [{ ...reguaDoModelo('faltou'), ligada: true }], leads = [bruna()], linhas = [], ponte, precos = { m1: 10900 }, aula = aulaDaPonte } = {}) {
+const TIPOS = [{ id: 't1', name: 'Passe livre 7 dias', modalidadeId: 'm1', kind: 'dias', quantity: 7, padrao: true, ativo: true }];
+
+function banco({
+  reguas = [{ ...reguaDoModelo('faltou'), ligada: true }], leads = [bruna()], linhas = [], ponte, precos = { m1: 10900 }, aula = aulaDaPonte,
+  tipos = TIPOS, freepasses = [], passeEsgotado = 'pular', estadoInicial = {},
+} = {}) {
   const fila = new Map();
   const estados = new Map();
   const pedidos = [];
-  let estadoAcademia = {};
+  let estadoAcademia = { ...estadoInicial };
+  const leadsGravados = [];
   const leadsMap = new Map(leads.map((l) => [l.id, l]));
   const desde = (campo, d) => [...leadsMap.values()].filter((l) => l[campo] && new Date(l[campo]).getTime() >= d.getTime());
   return {
-    fila, estados, pedidos, leadsMap,
+    fila, estados, pedidos, leadsMap, leadsGravados,
     get estadoAcademia() { return estadoAcademia; },
     agora: () => new Date(),
     automacoesLigadas: async () => [],
@@ -57,7 +63,10 @@ function banco({ reguas = [{ ...reguaDoModelo('faltou'), ligada: true }], leads 
     gravarSaida: async () => {},
     leadsPorChave: async () => [],
     reguasLigadas: async () => reguas.filter((r) => r.ligada),
-    configReguas: async () => ({ precos, passesSemana: 10 }),
+    configReguas: async () => ({ precos, passesSemana: 10, passeEsgotado }),
+    freepassTypes: async () => tipos,
+    freepassesDoLead: async (_t, leadId) => freepasses.filter((f) => f.leadId === leadId),
+    gravarLead: async (_t, leadId, patch) => { leadsGravados.push({ leadId, patch }); Object.assign(leadsMap.get(leadId), patch); },
     estadosAtivos: async () => [...estados.values()].filter((e) => e.status === 'ativa'),
     estadosPorIds: async (_t, ids) => ids.map((id) => estados.get(id)).filter(Boolean),
     gravarRegua: async (_t, leadId, dados, { novo = false } = {}) => {
@@ -108,14 +117,87 @@ describe('réguas na rodada de hora em hora', () => {
     expect(db.fila.size).toBe(1);
   });
 
-  it('dois dias depois, às 10:00, sai a segunda; na segunda-feira seguinte, a ligação e o passe ficam para depois', async () => {
+  it('dois dias depois, às 10:00, sai a segunda; na segunda-feira seguinte, a ligação fica para depois e sai a oferta de passe', async () => {
     const db = banco();
     await rodar(db, em('2026-12-21T09:05:00'));
     await rodar(db, em('2026-12-23T10:05:00'));
     expect(db.estados.get('bruna').feitas).toEqual({ f1: 'enviada', f2: 'enviada' });
     await rodar(db, em('2026-12-28T10:05:00'));
-    expect(db.estados.get('bruna').feitas).toMatchObject({ f3: 'adiada', f4: 'adiada' });
-    expect(agendados(db)).toHaveLength(2);
+    expect(db.estados.get('bruna').feitas).toMatchObject({ f3: 'adiada', f4: 'enviada' });
+    expect(db.estados.get('bruna').passe).toMatchObject({ ate: '2026-12-31', tipoId: 't1', tamanho: '7 dias' });
+    const oferta = [...db.fila.values()].find((i) => i.id.includes('f4'));
+    expect(oferta.texto).toContain('liberou só 10 passes livres de 7 dias');
+    expect(oferta.texto).toContain('Vale até quinta');
+    expect(agendados(db)).toHaveLength(3);
+  });
+
+  describe('a oferta de passe livre', () => {
+    // A Bruna está no dia 7 da régua, com tudo antes da oferta feito.
+    const naOferta = async (opcoes = {}) => {
+      const db = banco(opcoes);
+      await rodar(db, em('2026-12-21T09:05:00'));
+      await rodar(db, em('2026-12-23T10:05:00'));
+      await rodar(db, em('2026-12-28T10:05:00'));
+      return db;
+    };
+
+    it('QUERO dentro do prazo: conta o passe na semana e deixa a tarefa de liberar na Meta do dono do lead', async () => {
+      const db = await naOferta();
+      Object.assign(db.leadsMap.get('bruna'), { awaitingReplySince: em('2026-12-28T11:00:00'), awaitingReplyPreview: 'QUERO!' });
+      await rodar(db, em('2026-12-28T11:05:00'));
+      expect(db.estados.get('bruna')).toMatchObject({ status: 'parou', motivo: 'quis_passe' });
+      expect(db.estadoAcademia.passesReguas).toEqual({ semana: '2026-12-28', aceitos: 1 });
+      expect(db.leadsGravados).toHaveLength(1);
+      expect(db.leadsGravados[0].patch).toMatchObject({ nextFollowUpType: 'Mensagem', nextFollowUpOwnerId: null });
+      expect(db.leadsGravados[0].patch.nextFollowUpNote).toContain('Liberar o passe livre (Passe livre 7 dias, 7 dias)');
+    });
+
+    it('o QUERO além do limite ainda vira tarefa, dizendo que os passes acabaram', async () => {
+      const db = await naOferta();
+      await db.gravarEstado('acad', { passesReguas: { semana: '2026-12-28', aceitos: 10 } });
+      Object.assign(db.leadsMap.get('bruna'), { awaitingReplySince: em('2026-12-28T11:00:00'), awaitingReplyPreview: 'quero' });
+      await rodar(db, em('2026-12-28T11:05:00'));
+      expect(db.estadoAcademia.passesReguas.aceitos).toBe(11);
+      expect(db.leadsGravados[0].patch.nextFollowUpNote).toContain('os passes da semana já acabaram');
+    });
+
+    it('semana sem passe: a oferta pula e aparece na aba Enviadas com o motivo', async () => {
+      const db = await naOferta({ estadoInicial: { passesReguas: { semana: '2026-12-28', aceitos: 10 } } });
+      expect(db.estados.get('bruna').feitas.f4).toBe('pulou');
+      const item = [...db.fila.values()].find((i) => i.id.includes('f4'));
+      expect(item).toMatchObject({ status: 'pulada', motivo: 'sem_passe', detalhe: 'Os passes da semana acabaram.', texto: null });
+      expect(agendados(db)).toHaveLength(2);
+    });
+
+    it('semana sem passe com "esperar": a régua para na oferta e manda na segunda seguinte', async () => {
+      const db = await naOferta({ passeEsgotado: 'esperar', estadoInicial: { passesReguas: { semana: '2026-12-28', aceitos: 10 } } });
+      expect(db.estados.get('bruna')).toMatchObject({ segurouPasse: true });
+      expect(db.estados.get('bruna').feitas.f4).toBeUndefined();
+      await rodar(db, em('2027-01-04T10:05:00'));
+      expect(db.estados.get('bruna').feitas).toMatchObject({ f4: 'enviada' });
+      expect(db.estados.get('bruna').feitas.f5).toBeUndefined();
+    });
+
+    it('quem já teve passe na modalidade não recebe a oferta', async () => {
+      const db = await naOferta({ freepasses: [{ id: 'fp0', leadId: 'bruna', modalidadeId: 'm1', status: 'encerrado' }] });
+      const item = [...db.fila.values()].find((i) => i.id.includes('f4'));
+      expect(item).toMatchObject({ status: 'pulada', detalhe: 'O lead já teve passe livre nessa modalidade.' });
+    });
+  });
+
+  it('o Visitante: a Veio espera o passe acabar, liga na véspera e depois manda a primeira mensagem', async () => {
+    const vini = {
+      ...bruna(), id: 'vini', appointmentOutcome: 'attended', freepassId: 'fp1', freepassStatus: 'correndo', freepassKind: 'dias',
+      freepassEndsAt: em('2026-12-25T00:00:00'), freepassContractAtStart: null,
+    };
+    const db = banco({ reguas: [{ ...reguaDoModelo('veio'), ligada: true }], leads: [vini] });
+    await rodar(db, em('2026-12-21T10:05:00'));
+    expect(db.estados.get('vini')).toMatchObject({ rodada: 'veio-p-fp1', status: 'ativa' });
+    expect(agendados(db)).toHaveLength(0);
+    await rodar(db, em('2026-12-24T09:05:00'));
+    expect(db.leadsGravados[0].patch).toMatchObject({ nextFollowUpType: 'Ligação', nextFollowUpNote: 'O passe livre termina amanhã. Ligar para fechar a matrícula.' });
+    await rodar(db, em('2026-12-26T08:05:00'));
+    expect([...db.fila.values()][0].texto).toContain('Seu passe livre na STRONIX terminou');
   });
 
   it('sem horário livre na Grade, a mensagem não sai pela metade: vira "Não vai sair" com o que faltou', async () => {

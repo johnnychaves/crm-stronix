@@ -202,7 +202,7 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
             <div>
               <p className="mb-1 text-[12.5px] font-semibold">Limite pelas réguas</p>
               <p className="text-[14px]"><b className="num font-semibold">{config.passesSemana}</b> passes por semana</p>
-              <p className="mt-1 text-[12px] text-muted-foreground">Somando as três réguas. Muda em "Preços e passes", na aba Leads.</p>
+              <p className="mt-1 text-[12px] text-muted-foreground">Somando as três réguas, contados pelos QUERO da semana. Muda em "Preços e passes", na aba Leads.</p>
             </div>
           </div>
           <p className="mb-1 mt-4 text-[12.5px] font-semibold">Passe oferecido</p>
@@ -223,7 +223,7 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
           <p className="mt-1 text-[12px] text-muted-foreground">É o freepass padrão da modalidade do lead, em Configurações → Contratos.</p>
           <p className="mt-3 flex items-start gap-1.5 text-[12.5px] text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>Quem responde QUERO ganha a tarefa "Liberar passe" na Meta do consultor, que lança o freepass e marca o primeiro treino. Só recebe quem nunca teve freepass na modalidade e não está com um correndo.</span>
+            <span>Quem responde QUERO até o dia em que a oferta vence ganha a tarefa de liberar o passe na Meta do consultor do lead, que lança o freepass pela ficha e marca o primeiro treino. Só recebe quem nunca teve freepass na modalidade e não está com um correndo.</span>
           </p>
         </div>
       )}

@@ -3,8 +3,9 @@
 // para, e o texto com os horários da Grade e o preço.
 import { describe, expect, it } from 'vitest';
 import {
-  PAUSA_DA_EQUIPE_MS, chaveDaFila, compromissoPendente, entradaDoCadastro, entradaPorDesfecho, escolherHorarios,
-  funilPermitido, momentoDaEtapa, passoDaRegua, terminouCom, textoDaEtapa, valoresDoLead,
+  NOTA_DA_VESPERA, PAUSA_DA_EQUIPE_MS, TEXTO_FIM_DO_PASSE, chaveDaFila, compromissoPendente, ehQuero, entradaDoCadastro,
+  entradaPorDesfecho, escolherHorarios, funilPermitido, momentoDaEtapa, motivoSemPasse, passeDoLead, passePendente,
+  passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom, textoDaEtapa, valoresDoLead,
 } from '../mensagens/reguasEnvio.js';
 import { reguaDoModelo } from '../mensagens/reguas.js';
 
@@ -143,14 +144,17 @@ describe('a etapa de cada rodada', () => {
     expect(p.marcar).toEqual({ f1: 'atrasou' });
   });
 
-  it('a ligação e o passe ficam para as próximas partes; no fim, a régua termina', () => {
+  it('a ligação fica para a parte 4; a oferta de passe sai quando o lead pode receber, senão pula; no fim, a régua termina', () => {
     const e = { ...entrada(em('2026-12-21T09:00:00')), feitas: { f1: 'enviada', f2: 'enviada' } };
-    const p = passo(e, em('2026-12-27T11:00:00'));
-    expect(p.marcar).toEqual({ f3: 'adiada', f4: 'adiada' });
-    expect(p.etapa).toBeNull();
-    const fim = passo({ ...e, feitas: { f1: 'enviada', f2: 'enviada', f3: 'adiada', f4: 'adiada' } }, em('2026-12-31T10:30:00'));
+    const p = passo(e, em('2026-12-27T11:00:00'), { passe: { motivo: null, esperar: false } });
+    expect(p.marcar).toEqual({ f3: 'adiada' });
+    expect(p.etapa.id).toBe('f4');
+    const semPasse = passo(e, em('2026-12-27T11:00:00'));
+    expect(semPasse.marcar).toEqual({ f3: 'adiada', f4: 'pulou' });
+    expect(semPasse).toMatchObject({ etapa: null, patch: { passeMotivo: 'sem_tipo' } });
+    const fim = passo({ ...e, feitas: { f1: 'enviada', f2: 'enviada', f3: 'adiada', f4: 'pulou' } }, em('2026-12-31T10:30:00'));
     expect(fim.etapa.id).toBe('f5');
-    expect(terminouCom(e, regua, { f3: 'adiada', f4: 'adiada', f5: 'enviada' })).toBe(true);
+    expect(terminouCom(e, regua, { f3: 'adiada', f4: 'pulou', f5: 'enviada' })).toBe(true);
   });
 
   it('para quando o lead responde, remarca, matricula, vai para Perda, pede SAIR ou a régua desliga', () => {
@@ -226,5 +230,154 @@ describe('o texto', () => {
 
   it('a chave da fila leva régua, lead, rodada e etapa', () => {
     expect(chaveDaFila({ reguaId: 'faltou', rodada: 'faltou-abc' }, 'bruna', 'f1')).toBe('regua:faltou:bruna:faltou-abc:f1');
+  });
+});
+
+describe('a oferta de passe livre', () => {
+  const regua = ligada('faltou');
+  const base = { ...entradaPorDesfecho(regua, bruna, ctx(em('2026-12-21T09:00:00'))), feitas: { f1: 'enviada', f2: 'enviada', f3: 'adiada' } };
+  const passo = (estado, agora, extra = {}) => passoDaRegua({ estado, regua, lead: bruna, agora, ajustes: AJUSTES, ...extra });
+  const TIPO = { id: 't1', name: 'Passe livre 7 dias', modalidadeId: 'm1', kind: 'dias', quantity: 7, padrao: true, ativo: true };
+
+  it('quem pode receber: modalidade com freepass padrão, sem passe correndo, sem passe na modalidade, semana com passe', () => {
+    const agoraMs = em('2026-12-27T10:00:00').getTime();
+    const ok = { lead: bruna, tipo: TIPO, freepasses: [], agoraMs, aceitos: 3, limite: 10 };
+    expect(motivoSemPasse(ok)).toBeNull();
+    expect(motivoSemPasse({ ...ok, tipo: null })).toBe('sem_tipo');
+    const visitante = { ...bruna, freepassId: 'fp1', freepassStatus: 'correndo', freepassKind: 'dias', freepassEndsAt: em('2026-12-30T00:00:00') };
+    expect(motivoSemPasse({ ...ok, lead: visitante })).toBe('correndo');
+    expect(motivoSemPasse({ ...ok, freepasses: [{ modalidadeId: 'm2' }] })).toBeNull();
+    expect(motivoSemPasse({ ...ok, freepasses: [{ modalidadeId: 'm1', status: 'encerrado' }] })).toBe('ja_teve');
+    expect(motivoSemPasse({ ...ok, aceitos: 10 })).toBe('esgotou');
+  });
+
+  it('a semana vai de segunda a domingo; o contador de outra semana vale zero', () => {
+    expect(semanaDe('2026-12-27')).toBe('2026-12-21');
+    expect(semanaDe('2026-12-28')).toBe('2026-12-28');
+    expect(semanaDe('2027-01-03')).toBe('2026-12-28');
+    expect(passesDaSemana({ semana: '2026-12-21', aceitos: 7 }, '2026-12-26')).toBe(7);
+    expect(passesDaSemana({ semana: '2026-12-21', aceitos: 7 }, '2026-12-28')).toBe(0);
+    expect(passesDaSemana(null, '2026-12-28')).toBe(0);
+  });
+
+  it('a rodada só lê o freepass com a oferta na hora e ainda não feita', () => {
+    expect(passePendente(base, regua, em('2026-12-26T10:00:00').getTime(), AJUSTES)).toBeNull();
+    expect(passePendente(base, regua, em('2026-12-27T10:00:00').getTime(), AJUSTES).id).toBe('f4');
+    expect(passePendente({ ...base, feitas: { ...base.feitas, f4: 'enviada' } }, regua, em('2026-12-27T10:00:00').getTime(), AJUSTES)).toBeNull();
+  });
+
+  it('semana sem passe: pula a oferta, ou espera a semana seguinte e aí a oferta sai antes da despedida', () => {
+    const pulou = passo(base, em('2026-12-27T10:30:00'), { passe: { motivo: 'esgotou', esperar: false } });
+    expect(pulou).toMatchObject({ etapa: null, marcar: { f4: 'pulou' }, patch: { passeMotivo: 'esgotou' } });
+    const segura = passo(base, em('2026-12-27T10:30:00'), { passe: { motivo: 'esgotou', esperar: true } });
+    expect(segura).toEqual({ patch: { segurouPasse: true }, etapa: null, marcar: {} });
+    // Na quinta da semana seguinte a despedida também chegou: sai a oferta, e a despedida fica.
+    const volta = passo({ ...base, segurouPasse: true }, em('2026-12-31T10:30:00'), { passe: { motivo: null, esperar: true } });
+    expect(volta.etapa.id).toBe('f4');
+    expect(volta.marcar).toEqual({});
+    expect(volta.patch.segurouPasse).toBe(false);
+  });
+
+  it('QUERO dentro do prazo para a régua com o sim; "não quero" e a resposta depois do prazo são resposta comum', () => {
+    const oferta = { ...base, feitas: { ...base.feitas, f4: 'enviada' }, passe: { oferecidoEm: em('2026-12-28T10:05:00').getTime(), ate: '2026-12-31' } };
+    const responde = (texto, quando) => passo(oferta, em('2026-12-29T09:00:00'), {
+      lead: { ...bruna, awaitingReplySince: em(quando), awaitingReplyPreview: texto },
+    });
+    expect(responde('Quero!!', '2026-12-28T12:00:00')).toMatchObject({ quis: true, patch: { status: 'parou', motivo: 'quis_passe' } });
+    expect(responde('não quero, obrigada', '2026-12-28T12:00:00')).toMatchObject({ patch: { motivo: 'respondeu' } });
+    expect(responde('quero', '2027-01-01T08:00:00').quis).toBeUndefined();
+    // Sem oferta enviada, QUERO é só resposta.
+    expect(passo(base, em('2026-12-29T09:00:00'), { lead: { ...bruna, awaitingReplySince: em('2026-12-28T12:00:00'), awaitingReplyPreview: 'quero' } }).quis).toBeUndefined();
+  });
+
+  it('a régua não termina com a oferta valendo', () => {
+    const todas = { ...base, feitas: { f1: 'enviada', f2: 'enviada', f3: 'adiada', f4: 'enviada', f5: 'enviada' }, passe: { oferecidoEm: 1, ate: '2027-01-02' } };
+    expect(passo(todas, em('2027-01-02T10:00:00')).patch.status).toBeUndefined();
+    expect(passo(todas, em('2027-01-04T10:00:00')).patch.status).toBe('terminou');
+  });
+
+  it('o sim do lead', () => {
+    for (const t of ['QUERO', 'quero!', 'Queroooo', 'Sim', 'aceito sim', 'bora', 'Quero sim, obrigada']) expect(ehQuero(t), t).toBe(true);
+    for (const t of ['', 'não quero', 'Nao', 'agora não', 'quanto custa?', 'ok', null]) expect(ehQuero(t), String(t)).toBe(false);
+  });
+
+  it('preenche os passes da semana, o tamanho do passe e o dia em que a oferta vence', () => {
+    const v = valoresDoLead({
+      lead: bruna, config: { precos: {}, passesSemana: 10 }, modalidades: [{ id: 'm1', name: 'Funcional' }], academia: 'STRONIX',
+      agora: em('2026-12-28T10:05:00'), passe: { tipo: TIPO, validadeDias: 3 },
+    });
+    expect(v).toMatchObject({ passes_semana: '10', tamanho_passe: '7 dias', validade_oferta: 'quinta' });
+    const { texto, faltam } = textoDaEtapa(regua.etapas.find((e) => e.id === 'f4'), v);
+    expect(faltam).toEqual([]);
+    expect(texto).toContain('liberou só 10 passes livres de 7 dias');
+    expect(texto).toContain('Vale até quinta');
+  });
+
+  it('a tarefa na Meta: só sem próximo contato, ou por cima de um contato futuro', () => {
+    const agora = em('2026-12-28T11:05:00');
+    const t = tarefaNoLead({}, { tipo: 'Mensagem', nota: 'Liberar', agora });
+    expect(t).toMatchObject({ nextFollowUp: agora, nextFollowUpType: 'Mensagem', nextFollowUpNote: 'Liberar', nextFollowUpOwnerId: null });
+    expect(tarefaNoLead({ nextFollowUp: em('2027-01-05T10:00:00'), nextFollowUpType: 'Ligação' }, { tipo: 'Mensagem', nota: 'x', agora })).not.toBeNull();
+    expect(tarefaNoLead({ nextFollowUp: em('2027-01-05T10:00:00'), nextFollowUpType: 'Aula experimental' }, { tipo: 'Mensagem', nota: 'x', agora })).toBeNull();
+    expect(tarefaNoLead({ nextFollowUp: em('2026-12-28T09:00:00'), nextFollowUpType: 'Mensagem' }, { tipo: 'Mensagem', nota: 'x', agora })).toBeNull();
+  });
+});
+
+describe('o Visitante (veio à aula com o passe livre correndo)', () => {
+  const regua = ligada('veio');
+  const fim = em('2026-12-27T00:00:00');
+  const vini = {
+    ...bruna, id: 'vini', appointmentOutcome: 'attended', freepassId: 'fp1', freepassStatus: 'correndo', freepassKind: 'dias',
+    freepassEndsAt: fim, freepassContractAtStart: null,
+  };
+  const passo = (estado, agora, lead = vini) => passoDaRegua({ estado, regua, lead, agora, ajustes: AJUSTES });
+  const entrada = entradaPorDesfecho(regua, vini, ctx(em('2026-12-21T09:00:00')));
+
+  it('o passe que corre, pelos dias de Brasília', () => {
+    expect(passeDoLead(vini, em('2026-12-27T23:00:00').getTime())).toEqual({ id: 'fp1', fimDia: '2026-12-27', kind: 'dias' });
+    expect(passeDoLead(vini, em('2026-12-28T00:30:00').getTime())).toBeNull();
+    expect(passeDoLead({ ...vini, status: 'Perda' }, em('2026-12-22T10:00:00').getTime())).toBeNull();
+    expect(passeDoLead({ ...vini, currentContractId: 'c9' }, em('2026-12-22T10:00:00').getTime())).toBeNull();
+    expect(passeDoLead({ ...vini, freepassStatus: 'encerrado' }, em('2026-12-22T10:00:00').getTime())).toBeNull();
+  });
+
+  it('entra uma vez por passe, com a base no dia seguinte ao fim', () => {
+    expect(entrada).toMatchObject({ rodada: 'veio-p-fp1', base: em('2026-12-28T00:00:00').getTime(), passeDoVisitante: { freepassId: 'fp1', fimDia: '2026-12-27' } });
+    const outraAula = { ...vini, appointmentScheduledFor: em('2026-12-23T07:00:00'), appointmentOutcomeAt: em('2026-12-23T08:00:00') };
+    expect(entradaPorDesfecho(regua, outraAula, ctx(em('2026-12-23T09:00:00')), entrada)).toBeNull();
+  });
+
+  it('enquanto o passe corre a régua espera: aula marcada e conversa não param nada; na véspera, a ligação uma vez', () => {
+    const marcado = { ...vini, appointmentScheduledFor: em('2026-12-24T07:00:00'), appointmentOutcome: null, awaitingReplySince: em('2026-12-22T09:00:00') };
+    expect(passo(entrada, em('2026-12-22T10:00:00'), marcado)).toEqual({ patch: {}, etapa: null, marcar: {} });
+    const vespera = passo(entrada, em('2026-12-26T09:00:00'));
+    expect(vespera).toMatchObject({ tarefa: 'vespera', patch: { vesperaFeita: true }, etapa: null });
+    expect(passo({ ...entrada, vesperaFeita: true }, em('2026-12-26T15:00:00')).tarefa).toBeUndefined();
+    expect(NOTA_DA_VESPERA).toContain('termina amanhã');
+  });
+
+  it('depois do passe sai a primeira mensagem, falando do passe; a oferta de passe pula', () => {
+    const p = passo({ ...entrada, vesperaFeita: true }, em('2026-12-28T08:05:00'));
+    expect(p.etapa.id).toBe('v1');
+    expect(p.etapa.texto).toBe(TEXTO_FIM_DO_PASSE);
+    const oferta = passo({ ...entrada, vesperaFeita: true, feitas: { v1: 'enviada', v2: 'enviada', v3: 'adiada' } }, em('2027-01-04T10:30:00'));
+    expect(oferta.marcar.v4).toBe('pulou');
+    expect(oferta.patch.passeMotivo).toBe('ja_teve');
+    // Depois do passe, marcar outra aula para a régua.
+    const marcou = { ...vini, appointmentScheduledFor: em('2026-12-30T07:00:00'), appointmentOutcome: null };
+    expect(passo({ ...entrada, vesperaFeita: true }, em('2026-12-28T10:00:00'), marcou).patch.motivo).toBe('marcou');
+  });
+
+  it('o passe encerrado antes do fim solta a régua a partir de hoje; o fim que mudou move a base', () => {
+    const encerrado = passo(entrada, em('2026-12-24T10:00:00'), { ...vini, freepassStatus: 'encerrado' });
+    expect(encerrado.patch.base).toBe(em('2026-12-24T00:00:00').getTime());
+    const maisLongo = passo(entrada, em('2026-12-24T10:00:00'), { ...vini, freepassEndsAt: em('2026-12-29T00:00:00') });
+    expect(maisLongo.patch).toMatchObject({ base: em('2026-12-30T00:00:00').getTime(), passeDoVisitante: { fimDia: '2026-12-29' } });
+  });
+
+  it('sem passe, a Veio é a de sempre; a Faltou vale dentro do passe', () => {
+    expect(entradaPorDesfecho(regua, { ...vini, freepassId: null }, ctx(em('2026-12-21T09:00:00'))).rodada).not.toContain('veio-p');
+    const faltou = entradaPorDesfecho(ligada('faltou'), { ...vini, appointmentOutcome: 'no_show' }, ctx(em('2026-12-21T09:00:00')));
+    expect(faltou).toMatchObject({ reguaId: 'faltou', base: aula.getTime(), passeDoVisitante: null });
   });
 });

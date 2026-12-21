@@ -134,7 +134,8 @@ describe('ligar e desligar (parte 2)', () => {
     await clicar(document.body.querySelector('[role="switch"]'));
     expect(ligarRegua).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Ligar “Faltou à aula experimental”?');
-    expect(document.body.textContent).toContain('A ligação e a oferta do passe ainda não saem');
+    expect(document.body.textContent).toContain('A ligação ainda não entra na Meta');
+    expect(document.body.textContent).toContain('Quem responde QUERO à oferta de passe');
     await clicar(botao('Ligar'));
     expect(ligarRegua).toHaveBeenCalledWith(expect.objectContaining({ id: 'faltou', ligada: true, ajustes }));
   });
