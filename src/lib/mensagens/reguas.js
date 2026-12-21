@@ -6,12 +6,14 @@
 // de passe livre.
 //
 // Aqui moram os modelos, o rascunho do editor, a validação, o que se grava e
-// os textos da tela. Puro (sem import): a api/ vai ler
-// este arquivo para montar a fila quando o envio existir.
+// os textos da tela. Puro (só importa o ajustes.js, também sem pacote): a
+// api/ lê este arquivo para montar a fila.
 //
 // As chaves gravadas são as da regra de stronix_mensagens_reguas
 // (mensagensReguasRules.test.js): mudou aqui, muda a regra e publica antes do
 // merge. Os ids gravados (régua, tipo de etapa, unidade) nunca mudam.
+
+import { canalDosAjustes } from './ajustes.js';
 
 export const REGUA_IDS = Object.freeze(['faltou', 'veio', 'cadastro']);
 export const TIPOS_DE_ETAPA = Object.freeze(['zap', 'tarefa', 'passe']);
@@ -442,7 +444,14 @@ export function valoresDeExemplo({ config, modalidades = [], freepassTypes = [],
 // A configuração das réguas da academia (stronix_mensagens_reguas_config/leads):
 // o preço "a partir de" por modalidade (id da modalidade → centavos), quantos
 // passes livres as réguas dão por semana e o que acontece quando acabam.
-export const CONFIG_PADRAO = Object.freeze({ precos: Object.freeze({}), passes: Object.freeze({}), passesSemana: 10, passeEsgotado: 'pular', comecou: false });
+// `zapCanalId` e `zapCanalNome` são o WhatsApp do Stronizap por onde as réguas
+// saem (Johnny, 21/12/2026: os leads conversam pelo Pré-vendas, e os clientes
+// pelo Pós-vendas). Sem número escolhido, sai pelo WhatsApp em que o lead já
+// conversa ou, sem conversa, pelo primeiro conectado.
+export const CONFIG_PADRAO = Object.freeze({
+  precos: Object.freeze({}), passes: Object.freeze({}), passesSemana: 10, passeEsgotado: 'pular', comecou: false,
+  zapCanalId: null, zapCanalNome: null,
+});
 const ID_DO_PASSE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function normalizarConfig(d) {
@@ -461,6 +470,7 @@ export function normalizarConfig(d) {
     passesSemana: passes,
     passeEsgotado: PASSE_ESGOTADO.includes(d?.passeEsgotado) ? d.passeEsgotado : CONFIG_PADRAO.passeEsgotado,
     comecou: d?.comecou === true,
+    ...canalDosAjustes(d),
   };
 }
 

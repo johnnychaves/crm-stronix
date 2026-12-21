@@ -292,7 +292,12 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
   const semLead = ficaram.map((x) => x.leadId).filter((id) => !leads.has(id));
   for (const l of semLead.length ? await db.leadsPorIds(tenantId, semLead) : []) leads.set(l.id, l);
   const itens = [...novos, ...ficaram];
-  if (itens.length) await mandar(db, { tenantId, itens, leads, agora, fim: fimDaJanela(ajustes, hoje) });
+  if (itens.length) {
+    // Com o WhatsApp escolhido em "Preços e passes", sai só por ele; sem, pelo
+    // número da conversa do lead.
+    config ??= normalizarConfig(await db.configReguas(tenantId));
+    await mandar(db, { tenantId, itens, leads, agora, fim: fimDaJanela(ajustes, hoje), canalId: config.zapCanalId });
+  }
   resumo.mandadas = itens.length;
   await marcarRodada();
   return resumo;

@@ -19,6 +19,11 @@ vi.mock('../mensagens/reguasWrites.js', () => ({
 const estado = { reguas: [], config: { precos: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false, existe: false }, pronto: true, erro: false };
 const tela = { dados: null, erro: null, carregando: false };
 vi.mock('../../hooks/useMensagens.js', () => ({ useReguas: () => estado, useTelaDasReguas: () => tela }));
+const CANAIS = [
+  { id: '0f8e2c1a-1b2c-4d5e-8f90-123456789abc', nome: 'Pré-vendas', telefone: '5551999990000', status: 'CONNECTED', conectado: true },
+  { id: '11111111-2222-4333-8444-555555555555', nome: 'Pós-vendas', telefone: '5551988880000', status: 'CONNECTED', conectado: true },
+];
+vi.mock('../mensagens/numeroZap.js', async (original) => ({ ...(await original()), pedirAoZap: vi.fn(async () => ({ canais: CANAIS })) }));
 const { comecarReguas, salvarRegua, ligarRegua, tirarDaRegua, salvarConfigDasReguas } = await import('../mensagens/reguasWrites.js');
 const { ReguasLeads } = await import('../../views/mensagens/ReguasLeads.jsx');
 const { ReguaEditor } = await import('../../views/mensagens/ReguaEditor.jsx');
@@ -71,7 +76,7 @@ describe('primeira vez', () => {
     expect(comecarReguas).toHaveBeenCalledTimes(1);
     const arg = comecarReguas.mock.calls[0][0];
     expect(arg.reguaIds).toEqual(['faltou', 'veio']);
-    expect(arg.config).toEqual({ precos: { 'm-func': 10990 }, passes: {}, passesSemana: 10, passeEsgotado: 'pular' });
+    expect(arg.config).toEqual({ precos: { 'm-func': 10990 }, passes: {}, passesSemana: 10, passeEsgotado: 'pular', zapCanalId: null, zapCanalNome: null });
   });
 
   it('não cria com preço que não fecha', async () => {
@@ -193,5 +198,28 @@ describe('acompanhamento (parte 4)', () => {
     expect(document.body.textContent).toContain('Padrão: Freepass 7 dias, 7 dias');
     await clicar(botao('Salvar'));
     expect(salvarConfigDasReguas).toHaveBeenCalledWith(expect.objectContaining({ config: expect.objectContaining({ passes: {} }) }));
+  });
+
+  it('sem número escolhido, as réguas saem pela conversa do lead', async () => {
+    await montarLista();
+    expect(document.body.textContent).toContain('A mensagem sai na conversa do lead no Stronizap');
+    await clicar(botao('Preços e passes'));
+    expect(document.body.textContent).toContain('WhatsApp das réguas');
+    expect(document.body.textContent).toContain('em que o lead já conversa');
+    await clicar(botao('Salvar'));
+    expect(salvarConfigDasReguas).toHaveBeenCalledWith(expect.objectContaining({ config: expect.objectContaining({ zapCanalId: null, zapCanalNome: null }) }));
+  });
+
+  it('com o Pré-vendas escolhido, a faixa diz o número e salvar mantém a escolha', async () => {
+    estado.reguas = [{ id: 'faltou', ligada: true, ...camposParaGravar(reguaDoModelo('faltou')) }];
+    estado.config = { ...config, zapCanalId: CANAIS[0].id, zapCanalNome: 'Pré-vendas' };
+    await montar(h(ReguasLeads, { db: {}, appUser: { id: 'g' }, ajustes, funnels: [], academia: 'STRONIX', hoje: '2026-12-21' }));
+    expect(document.body.textContent).toContain('A mensagem sai pelo número Pré-vendas do Stronizap');
+    await clicar(botao('Preços e passes'));
+    expect(document.body.textContent).toContain('Sai só pelo número Pré-vendas, (51) 99999-0000.');
+    await clicar(botao('Salvar'));
+    expect(salvarConfigDasReguas).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({ zapCanalId: CANAIS[0].id, zapCanalNome: 'Pré-vendas' }),
+    }));
   });
 });
