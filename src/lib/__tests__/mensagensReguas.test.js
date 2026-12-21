@@ -182,12 +182,23 @@ describe('preços e passes', () => {
   });
 
   it('normaliza e valida a configuração', () => {
-    expect(normalizarConfig(null)).toEqual({ precos: {}, passes: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false });
+    expect(normalizarConfig(null)).toEqual({ precos: {}, passes: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false, zapCanalId: null, zapCanalNome: null });
     expect(normalizarConfig({ precos: { a: 100, b: -1, c: 'x' }, passesSemana: 500, passeEsgotado: 'esperar', comecou: true }))
-      .toEqual({ precos: { a: 100 }, passes: {}, passesSemana: 10, passeEsgotado: 'esperar', comecou: true });
+      .toEqual({ precos: { a: 100 }, passes: {}, passesSemana: 10, passeEsgotado: 'esperar', comecou: true, zapCanalId: null, zapCanalNome: null });
     expect(problemaDaConfig({ ...CONFIG_PADRAO })).toBeNull();
     expect(problemaDaConfig({ ...CONFIG_PADRAO, passesSemana: 0 })).toContain('de 1 a 100');
     expect(problemaDaConfig({ ...CONFIG_PADRAO, precos: { a: 1.5 } })).toContain('preço');
+  });
+});
+
+describe('o WhatsApp das réguas (escolhido em "Preços e passes")', () => {
+  const ID = '0f8e2c1a-1b2c-4d5e-8f90-123456789abc';
+  it('guarda o número escolhido com o nome; sem número, os dois ficam null', () => {
+    expect(normalizarConfig({ zapCanalId: ID, zapCanalNome: '  Pré-vendas ' })).toMatchObject({ zapCanalId: ID, zapCanalNome: 'Pré-vendas' });
+    expect(normalizarConfig({ zapCanalId: ID })).toMatchObject({ zapCanalId: ID, zapCanalNome: 'WhatsApp' });
+  });
+  it('id fora do formato vale como sem número (a conversa do lead)', () => {
+    expect(normalizarConfig({ zapCanalId: 'abc', zapCanalNome: 'X' })).toMatchObject({ zapCanalId: null, zapCanalNome: null });
   });
 });
 

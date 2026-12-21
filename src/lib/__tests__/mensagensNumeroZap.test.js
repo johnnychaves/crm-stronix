@@ -29,6 +29,10 @@ describe('número das automações', () => {
     expect(resumoDoNumero({ zapCanalId: ID, zapCanalNome: 'Automações' }, []).aviso).toMatch(/não existe mais/);
   });
 
+  it('nas réguas dos leads, sem número fixo fala da conversa do lead', () => {
+    expect(resumoDoNumero(null, [ligado], { quem: 'lead' }).texto).toMatch(/em que o lead já conversa/);
+  });
+
   it('enquanto a lista não chegou, usa o nome gravado e não avisa nada', () => {
     const r = resumoDoNumero({ zapCanalId: ID, zapCanalNome: 'Automações' }, null);
     expect(r).toMatchObject({ aviso: null, texto: 'Sai só pelo número Automações.' });

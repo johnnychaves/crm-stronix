@@ -858,18 +858,24 @@ service cloud.firestore {
     // partir de" por modalidade (id da modalidade → centavos), quantos passes
     // livres as réguas dão por semana, o que fazer quando acabam, o freepass
     // que a régua oferece em cada modalidade (id da modalidade → id do
-    // freepass; sem a modalidade, vale o padrão dela) e a marca de que a
-    // academia já passou pela primeira vez.
+    // freepass; sem a modalidade, vale o padrão dela), o WhatsApp do Stronizap
+    // por onde as réguas saem (os dois null: o número da conversa do lead) e a
+    // marca de que a academia já passou pela primeira vez.
     match /artifacts/{appId}/public/data/stronix_mensagens_reguas_config/{id} {
       allow read: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
       allow create, update: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
         && request.resource.data.precos is map && request.resource.data.precos.size() <= 60
         && request.resource.data.passes is map && request.resource.data.passes.size() <= 60
+        && (request.resource.data.zapCanalId == null
+          ? request.resource.data.zapCanalNome == null
+          : request.resource.data.zapCanalId is string
+            && request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+            && request.resource.data.zapCanalNome is string && request.resource.data.zapCanalNome.size() <= 60)
         && request.resource.data.passesSemana is int && request.resource.data.passesSemana >= 1 && request.resource.data.passesSemana <= 100
         && request.resource.data.passeEsgotado in ['pular', 'esperar']
         && request.resource.data.comecou is bool

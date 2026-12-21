@@ -6,7 +6,7 @@
 // passes, revisa os textos e liga cada régua (partes 1 a 3). A parte 4 junta
 // os números de 30 dias de cada régua e a lista "Na régua agora", com o
 // "Tirar da régua" (ReguasAcompanhamento.jsx).
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select.jsx';
 import { Check, CircleCheck, Info, Plus, Settings2, Sparkles, Ticket, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
@@ -16,6 +16,7 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { cn } from '../../lib/utils.js';
 import { janelaTexto } from '../../lib/mensagens/ajustes.js';
+import { pedirAoZap, resumoDoNumero, situacaoDoCanal, telefoneTexto } from '../../lib/mensagens/numeroZap.js';
 import {
   PASSES_SEMANA_MAX, REGUA_IDS, entraTexto, lerPreco, passeDaModalidade, passesDaModalidade, precoParaCampo, quandoCurto,
   rascunhoDaRegua, reguaDe, reguaDoModelo, resumoDaRegua, tamanhoDoPasse,
@@ -37,6 +38,7 @@ const rascunhoDaConfig = (config, modalidades) => ({
   passes: Object.fromEntries(modalidades.map((m) => [m.id, config.passes?.[m.id] || ''])),
   passesSemana: String(config.passesSemana),
   passeEsgotado: config.passeEsgotado,
+  zapCanal: config.zapCanalId ? { id: config.zapCanalId, nome: config.zapCanalNome || 'WhatsApp' } : null,
 });
 
 // O rascunho pronto para gravar, ou o problema numa frase.
@@ -51,7 +53,62 @@ function lerRascunhoDaConfig(rc, modalidades) {
   for (const m of modalidades) if (rc.passes?.[m.id]) escolhas[m.id] = rc.passes[m.id];
   const passes = Number(rc.passesSemana);
   if (!Number.isInteger(passes) || passes < 1 || passes > PASSES_SEMANA_MAX) return { problema: `Os passes por semana vão de 1 a ${PASSES_SEMANA_MAX}.` };
-  return { config: { precos, passes: escolhas, passesSemana: passes, passeEsgotado: rc.passeEsgotado } };
+  return { config: {
+    precos, passes: escolhas, passesSemana: passes, passeEsgotado: rc.passeEsgotado,
+    zapCanalId: rc.zapCanal?.id ?? null, zapCanalNome: rc.zapCanal ? rc.zapCanal.nome : null,
+  } };
+}
+
+// Por onde as réguas saem, numa frase: o número escolhido ou a conversa do lead.
+// O nome do número não quebra no hífen ("Pré-vendas").
+const saiPor = (config) => (config?.zapCanalId
+  ? <>pelo número <span className="whitespace-nowrap">{config.zapCanalNome || 'WhatsApp'}</span> do Stronizap</>
+  : 'na conversa do lead no Stronizap');
+
+// O WhatsApp das réguas (Johnny, 21/12/2026: os leads conversam pelo
+// Pré-vendas, e quem virou cliente pelo Pós-vendas). Um dos números do
+// Stronizap ou, sem escolha, o número em que o lead já conversa.
+const CONVERSA = '__conversa';
+function NumeroDasReguas({ valor, onMuda }) {
+  const [lista, setLista] = useState({ canais: null, erro: null });
+  useEffect(() => {
+    let vivo = true;
+    pedirAoZap('mensagens-zap-canais')
+      .then((r) => { if (vivo) setLista({ canais: Array.isArray(r.canais) ? r.canais : [], erro: null }); })
+      .catch((e) => { if (vivo) setLista({ canais: null, erro: e.message }); });
+    return () => { vivo = false; };
+  }, []);
+  const canais = lista.canais || [];
+  const resumo = resumoDoNumero(valor ? { zapCanalId: valor.id, zapCanalNome: valor.nome } : null, lista.canais, { quem: 'lead' });
+  // O escolhido que não está na lista (removido, ou a lista ainda não chegou).
+  const foraDaLista = valor && !canais.some((c) => c.id === valor.id);
+  return (
+    <div>
+      <p className="text-[14px] font-semibold">WhatsApp das réguas</p>
+      <p className="mt-0.5 text-[12.5px] text-muted-foreground">Por qual número do Stronizap as mensagens das réguas saem. Os números são os conectados no Stronizap.</p>
+      <Select value={valor?.id || CONVERSA} onValueChange={(v) => {
+        if (v === CONVERSA) { onMuda(null); return; }
+        const c = canais.find((x) => x.id === v);
+        if (c) onMuda({ id: c.id, nome: String(c.nome || 'WhatsApp').slice(0, 60) });
+      }}>
+        <SelectTrigger aria-label="WhatsApp das réguas" className="mt-2 h-9 w-full min-w-0 justify-start rounded-xl text-[13px] sm:w-[420px] [&>svg:last-child]:ml-auto">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="z-[140]">
+          <SelectItem value={CONVERSA}>Número da conversa do lead</SelectItem>
+          {canais.map((c) => {
+            const tel = telefoneTexto(c.telefone);
+            const sit = situacaoDoCanal(c);
+            return <SelectItem key={c.id} value={c.id}>{c.nome || 'WhatsApp'}{tel ? `, ${tel}` : ''}{sit.tom === 'ok' ? '' : ` (${sit.texto.toLowerCase()})`}</SelectItem>;
+          })}
+          {foraDaLista && <SelectItem value={valor.id}>{valor.nome}{lista.canais ? ' (não existe mais)' : ''}</SelectItem>}
+        </SelectContent>
+      </Select>
+      <p className="mt-1.5 text-[12px] text-muted-foreground">{resumo.texto}</p>
+      {resumo.aviso && <p className="mt-1 text-[12px] text-amber-800 dark:text-amber-200">{resumo.aviso}</p>}
+      {lista.erro && <p className="mt-1 text-[12px] text-amber-800 dark:text-amber-200">Não deu para ler os números do Stronizap. {lista.erro}</p>}
+    </div>
+  );
 }
 
 function Segmento({ rotulo, opcoes, valor, onMuda }) {
@@ -262,12 +319,15 @@ function ConfigDialogo({ open, onClose, db, appUser, config, modalidades, freepa
         <div className="flex items-start justify-between gap-3 px-6 pt-5">
           <div>
             <DialogTitle className="font-display text-[20px] font-bold tracking-tight">Preços e passes</DialogTitle>
-            <DialogDescription className="mt-1 text-[13px]">Valem para as três réguas.</DialogDescription>
+            <DialogDescription className="mt-1 text-[13px]">Os preços, os passes e o WhatsApp valem para as três réguas.</DialogDescription>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 grid size-9 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco"><X size={18} /></button>
         </div>
         <div className="px-6 py-5" inert={gravando || undefined}>
-          <CamposDaConfig rc={rc} setRc={setRc} modalidades={modalidades} freepassTypes={freepassTypes} comEsgotado />
+          <div className="flex flex-col gap-5">
+            <CamposDaConfig rc={rc} setRc={setRc} modalidades={modalidades} freepassTypes={freepassTypes} comEsgotado />
+            <NumeroDasReguas valor={rc.zapCanal} onMuda={(v) => setRc((x) => ({ ...x, zapCanal: v }))} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border px-6 py-4">
           <p role="status" className="mr-auto text-[12.5px] text-red-700 dark:text-red-400">{tentou && lido.problema ? lido.problema : ''}</p>
@@ -292,7 +352,7 @@ function PontoDaEtapa({ e, ultimo }) {
 
 // A confirmação antes de ligar: a partir daí a régua manda mensagem de
 // verdade aos leads. Desligar não pergunta.
-function LigarReguaDialogo({ regua, ajustes, gravando, onConfirmar, onClose }) {
+function LigarReguaDialogo({ regua, ajustes, config, gravando, onConfirmar, onClose }) {
   const r = regua ? rascunhoDaRegua(regua) : null;
   const temLigacao = Boolean(r?.etapas.some((e) => e.tipo === 'tarefa'));
   const temPasse = Boolean(r?.etapas.some((e) => e.tipo === 'passe'));
@@ -306,7 +366,7 @@ function LigarReguaDialogo({ regua, ajustes, gravando, onConfirmar, onClose }) {
               A partir de agora ela manda mensagem de verdade aos leads que entrarem daqui para frente. Quem entrou antes de ligar fica de fora.
             </DialogDescription>
             <ul className="flex flex-col gap-1.5 text-[13px] text-muted-foreground">
-              <li>Sai pela conversa do lead no Stronizap, uma por vez, {janelaTexto(ajustes)}.</li>
+              <li>Sai {saiPor(config)}, uma por vez, {janelaTexto(ajustes)}.</li>
               <li>Para sozinha quando o lead responde, marca, matricula ou pede para sair.</li>
               {temPasse && <li>Quem responde QUERO à oferta de passe ganha a tarefa de liberar o passe na Meta do consultor do lead.</li>}
               {temLigacao && <li>A ligação vira uma tarefa na Meta diária do consultor do lead, no dia da etapa.</li>}
@@ -362,13 +422,13 @@ function CartaoDaRegua({ regua, onAbrir, onAlternar, gravando, tela }) {
   );
 }
 
-function Faixa({ ajustes, onConfig }) {
+function Faixa({ ajustes, config, onConfig }) {
   return (
     <div className="flex flex-wrap items-start gap-4 rounded-2xl bg-brand-50/70 px-5 py-4 text-brand-950 dark:bg-brand-500/10 dark:text-brand-100">
       <Sparkles className="mt-0.5 size-5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="font-display text-[15px] font-bold">Réguas de follow-up</p>
-        <p className="mt-0.5 max-w-[78ch] text-[13px]">Poucas mensagens, cada uma com um motivo e dois horários livres da Grade. A mensagem sai na conversa do lead no Stronizap, e a resposta cai com o consultor dele. Quando o lead responde, a régua para.</p>
+        <p className="mt-0.5 max-w-[78ch] text-[13px]">Poucas mensagens, cada uma com um motivo e dois horários livres da Grade. A mensagem sai {saiPor(config)}{config?.zapCanalId ? '' : ', e a resposta cai com o consultor dele'}. Quando o lead responde, a régua para.</p>
         <button type="button" onClick={onConfig} className="mt-2 inline-flex items-center gap-1.5 rounded-md text-[13px] font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
           <Settings2 className="size-4" aria-hidden="true" />Preços e passes
         </button>
@@ -457,7 +517,7 @@ export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '',
 
   return (
     <div className="flex flex-col gap-4">
-      <Faixa ajustes={ajustes} onConfig={() => setConfigAberta((n) => n + 1)} />
+      <Faixa ajustes={ajustes} config={config} onConfig={() => setConfigAberta((n) => n + 1)} />
       {lista.map((id) => (
         <CartaoDaRegua
           key={id}
@@ -468,7 +528,7 @@ export function ReguasLeads({ db, appUser, ajustes, funnels = [], academia = '',
           tela={tela}
         />
       ))}
-      <LigarReguaDialogo regua={ligar} ajustes={ajustes} gravando={gravando === ligar?.id} onClose={() => setLigar(null)} onConfirmar={() => gravarLigada(ligar, true)} />
+      <LigarReguaDialogo regua={ligar} ajustes={ajustes} config={config} gravando={gravando === ligar?.id} onClose={() => setLigar(null)} onConfirmar={() => gravarLigada(ligar, true)} />
       {faltam.length > 0 && (
         <ul className="flex flex-col gap-2">
           {faltam.map((id) => (

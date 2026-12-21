@@ -158,6 +158,17 @@ describe('regras das réguas de leads contra o que se grava', () => {
     await expect(salvarConfigDasReguas({ db: {}, appUser, config: { ...config, precos: { m1: -5 } } })).rejects.toMatchObject({ code: 'invalido' });
   });
 
+  it('salvar o WhatsApp das réguas: o número escolhido com o nome, ou os dois null', async () => {
+    const ID = '0f8e2c1a-1b2c-4d5e-8f90-123456789abc';
+    await salvarConfigDasReguas({ db: {}, appUser, config: { ...config, comecou: true, zapCanalId: ID, zapCanalNome: 'Pré-vendas' } });
+    expect(m.store.get(CONFIG_DOC)).toMatchObject({ zapCanalId: ID, zapCanalNome: 'Pré-vendas' });
+    await salvarConfigDasReguas({ db: {}, appUser, config: { ...config, comecou: true, zapCanalId: null, zapCanalNome: null } });
+    expect(m.store.get(CONFIG_DOC)).toMatchObject({ zapCanalId: null, zapCanalNome: null });
+    // A regra confere o mesmo formato do número dos Ajustes dos alunos.
+    expect(CONFIG).toContain("request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')");
+    expect(CONFIG).toContain('request.resource.data.zapCanalNome.size() <= 60');
+  });
+
   it('os limites do código são os da regra', () => {
     expect(REGUAS).toContain(`d.nome.size() <= ${NOME_MAX}`);
     expect(REGUAS).toContain(`d.etapas.size() <= ${ETAPAS_MAX}`);

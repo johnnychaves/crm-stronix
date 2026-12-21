@@ -50,6 +50,8 @@ function configParaGravar(c, appUser) {
     passesSemana: n.passesSemana,
     passeEsgotado: n.passeEsgotado,
     comecou: n.comecou,
+    zapCanalId: n.zapCanalId,
+    zapCanalNome: n.zapCanalNome,
     atualizadoPorId: appUser?.id ?? null,
     atualizadoEm: serverTimestamp(),
   };

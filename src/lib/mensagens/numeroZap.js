@@ -49,12 +49,13 @@ export function situacaoDoCanal(c) {
   return { texto: 'Desconectado', tom: 'alerta' };
 }
 
-// O que a linha do WhatsApp nos Ajustes diz, com o escolhido e a lista lida
-// (null enquanto lê ou quando não deu para ler).
-export function resumoDoNumero(ajustes, canais) {
+// O que a linha do WhatsApp diz, com o escolhido e a lista lida (null
+// enquanto lê ou quando não deu para ler). Serve aos Ajustes dos alunos e às
+// réguas dos leads (`quem: 'lead'`, com a escolha em "Preços e passes").
+export function resumoDoNumero(ajustes, canais, { quem = 'aluno' } = {}) {
   const id = ajustes?.zapCanalId || null;
   if (!id) {
-    return { escolhido: null, aviso: null, texto: 'Sem número fixo: sai pelo WhatsApp em que o aluno já conversa ou, sem conversa, pelo primeiro conectado.' };
+    return { escolhido: null, aviso: null, texto: `Sem número fixo: sai pelo WhatsApp em que o ${quem === 'lead' ? 'lead' : 'aluno'} já conversa ou, sem conversa, pelo primeiro conectado.` };
   }
   const canal = Array.isArray(canais) ? canais.find((c) => c.id === id) ?? null : undefined;
   const nome = canal?.nome || ajustes.zapCanalNome || 'WhatsApp';

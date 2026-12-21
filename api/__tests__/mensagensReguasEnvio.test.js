@@ -38,7 +38,7 @@ const TIPOS = [{ id: 't1', name: 'Passe livre 7 dias', modalidadeId: 'm1', kind:
 
 function banco({
   reguas = [{ ...reguaDoModelo('faltou'), ligada: true }], leads = [bruna()], linhas = [], ponte, precos = { m1: 10900 }, aula = aulaDaPonte,
-  tipos = TIPOS, freepasses = [], passeEsgotado = 'pular', estadoInicial = {}, passes = {},
+  tipos = TIPOS, freepasses = [], passeEsgotado = 'pular', estadoInicial = {}, passes = {}, zapCanal = null,
 } = {}) {
   const fila = new Map();
   const estados = new Map();
@@ -65,7 +65,7 @@ function banco({
     gravarSaida: async () => {},
     leadsPorChave: async () => [],
     reguasLigadas: async () => reguas.filter((r) => r.ligada),
-    configReguas: async () => ({ precos, passesSemana: 10, passeEsgotado, passes }),
+    configReguas: async () => ({ precos, passesSemana: 10, passeEsgotado, passes, ...(zapCanal || {}) }),
     freepassTypes: async () => tipos,
     freepassesDoLead: async (_t, leadId) => freepasses.filter((f) => f.leadId === leadId),
     gravarLead: async (_t, leadId, patch) => { leadsGravados.push({ leadId, patch }); Object.assign(leadsMap.get(leadId), patch); },
@@ -309,6 +309,21 @@ describe('réguas na rodada de hora em hora', () => {
     await rodar(db, em('2026-12-21T10:05:00'));
     expect([...db.fila.values()][0]).toMatchObject({ status: 'no_whatsapp' });
     expect(agendados(db).every((p) => !('canalId' in p.corpo))).toBe(true);
+  });
+
+  it('com o WhatsApp escolhido em "Preços e passes", a régua sai só por ele (o Pré-vendas)', async () => {
+    const ID = '0f8e2c1a-1b2c-4d5e-8f90-123456789abc';
+    const db = banco({ zapCanal: { zapCanalId: ID, zapCanalNome: 'Pré-vendas' } });
+    await rodar(db, em('2026-12-21T09:05:00'));
+    expect(agendados(db)).toHaveLength(1);
+    expect(agendados(db)[0].corpo.canalId).toBe(ID);
+  });
+
+  it('o número das automações dos alunos (Ajustes) não vale para as réguas', async () => {
+    const db = banco();
+    db.ajustes = async () => ({ ...AJUSTES, zapCanalId: '11111111-2222-4333-8444-555555555555', zapCanalNome: 'Pós-vendas' });
+    await rodar(db, em('2026-12-21T09:05:00'));
+    expect('canalId' in agendados(db)[0].corpo).toBe(false);
   });
 
   it('Cadastrou e não agendou: a mensagem da equipe sem resposta põe o lead na régua; um dia depois, às 10:00, sai a primeira', async () => {
