@@ -2220,7 +2220,7 @@ useEffect(() => {
                   linha própria por causa da varredura do filtrosNoEndereco. */}
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
                 key={sessionTenant} />}
-              {activeTab === 'mensagens' && <MensagensView db={db} appUser={appUser} tenantName={tenantDisplayName} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('mensagens', id)}
+              {activeTab === 'mensagens' && <MensagensView db={db} appUser={appUser} tenantName={tenantDisplayName} funnels={funnels} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('mensagens', id)}
                 key={sessionTenant} />}
               {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}

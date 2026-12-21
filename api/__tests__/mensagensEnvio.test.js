@@ -51,6 +51,9 @@ function bancoDeMemoria({ automacoes = [aniver], ponte, ajustes = AJUSTES } = {}
     reservarEmail: async () => { enviadosHoje += 1; return enviadosHoje <= 80; },
     mandarEmail: async (msg, from) => { emails.push({ msg, from }); },
     mailStatus: () => 'on',
+    // Sem régua ligada (as réguas têm o teste delas: mensagensReguasEnvio.test.js).
+    reguasLigadas: async () => [],
+    estadosAtivos: async () => [],
     ponte: async (acao, corpo) => {
       pedidos.push({ acao, corpo });
       if (ponte) return ponte(acao, corpo);
