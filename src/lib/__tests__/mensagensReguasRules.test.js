@@ -150,10 +150,11 @@ describe('regras das réguas de leads contra o que se grava', () => {
   });
 
   it('salvar os preços e os passes', async () => {
-    await salvarConfigDasReguas({ db: {}, appUser, config: { ...config, passesSemana: 15, passeEsgotado: 'esperar', comecou: true } });
+    await salvarConfigDasReguas({ db: {}, appUser, config: { ...config, passesSemana: 15, passeEsgotado: 'esperar', comecou: true, passes: { m1: 'fp_7dias' } } });
     const c = m.store.get(CONFIG_DOC);
     expect(Object.keys(c).sort()).toEqual(lista(CONFIG, 'hasOnly'));
-    expect(c).toMatchObject({ passesSemana: 15, passeEsgotado: 'esperar', comecou: true });
+    expect(c).toMatchObject({ passesSemana: 15, passeEsgotado: 'esperar', comecou: true, passes: { m1: 'fp_7dias' } });
+    await expect(salvarConfigDasReguas({ db: {}, appUser, config: { ...config, passes: { m1: 'não é id' } } })).rejects.toMatchObject({ code: 'invalido' });
     await expect(salvarConfigDasReguas({ db: {}, appUser, config: { ...config, precos: { m1: -5 } } })).rejects.toMatchObject({ code: 'invalido' });
   });
 
@@ -165,6 +166,7 @@ describe('regras das réguas de leads contra o que se grava', () => {
     expect(listaDe(CONFIG, 'request.resource.data.passeEsgotado')).toEqual([...PASSE_ESGOTADO].sort());
     expect(CONFIG).toContain(`request.resource.data.passesSemana <= ${PASSES_SEMANA_MAX}`);
     expect(CONFIG).toContain(`request.resource.data.precos.size() <= ${PRECOS_MAX}`);
+    expect(CONFIG).toContain(`request.resource.data.passes.size() <= ${PRECOS_MAX}`);
     expect(CONFIG).toContain("id == 'leads'");
   });
 

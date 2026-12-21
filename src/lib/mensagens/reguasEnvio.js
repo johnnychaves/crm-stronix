@@ -13,8 +13,8 @@
 // responde SAIR; a equipe falou com o lead, a régua espera 2 dias. Só sai a
 // etapa mais recente que chegou na hora: as anteriores que ficaram para trás
 // (a aula marcada como "Não compareceu" dias depois, a régua ligada no meio)
-// não saem atrasadas. A ligação chega na parte 4: por enquanto a régua passa
-// por ela sem fazer nada.
+// não saem atrasadas. A ligação (parte 4) vira tarefa "Ligação" na Meta do
+// dono do lead no dia dela, quando ele não tem outra tarefa para hoje.
 //
 // A oferta de passe livre (parte 3): sai como mensagem, só para quem pode
 // receber (a modalidade tem freepass padrão, o lead não está com passe nem já
@@ -27,7 +27,7 @@
 //
 // Puro (sem pacote): a api/ lê este arquivo.
 import { contactOf } from '../guardian.js';
-import { isClientLead } from '../leads.js';
+import { ZAP_SIGNAL_TYPE, ZAP_VIA, getInteractionSecurityFields, isClientLead } from '../leads.js';
 import { normalizeAppointmentType } from '../dates.js';
 import { ehTeste } from '../clienteTeste.js';
 import { somarDias } from '../faltosos/dias.js';
@@ -64,14 +64,18 @@ export const PARADAS = Object.freeze({
   desfecho_mudou: 'O desfecho da aula mudou.',
   outra_regua: 'Entrou em outra régua.',
   quis_passe: 'Respondeu QUERO à oferta de passe livre.',
+  tirado: 'Tirado da régua pela equipe.',
 });
 
 // O que aconteceu com cada etapa (o mapa `feitas` do estado).
 // enviada: entrou na fila do WhatsApp. atrasou: passou da hora (uma etapa
 // mais nova chegou, ou a mensagem das horas não coube na janela do dia).
-// sem_dado: faltou um dado no texto. adiada: a ligação, que chega na parte 4.
-// pulou: a oferta de passe que o lead não pode receber (MOTIVOS_DO_PASSE).
-export const FEITAS = Object.freeze(['enviada', 'atrasou', 'sem_dado', 'adiada', 'pulou']);
+// sem_dado: faltou um dado no texto. ligacao: a ligação entrou na Meta do
+// dono do lead. ja_tinha: a ligação não entrou porque o lead já tinha tarefa
+// para hoje (ou atrasada). adiada: a ligação de antes da parte 4, quando a
+// régua passava por ela sem fazer nada. pulou: a oferta de passe que o lead
+// não pode receber (MOTIVOS_DO_PASSE).
+export const FEITAS = Object.freeze(['enviada', 'atrasou', 'sem_dado', 'ligacao', 'ja_tinha', 'adiada', 'pulou']);
 
 // Por que a oferta de passe não saiu para o lead, em frase para a aba Enviadas.
 export const MOTIVOS_DO_PASSE = Object.freeze({
@@ -329,8 +333,10 @@ const esperar = (patch = {}) => ({ patch, etapa: null, marcar: {} });
 // quando a oferta pode sair; sem ele, a oferta pula).
 // Devolve { patch, etapa, marcar }: o que muda no estado, a etapa de mensagem
 // que sai agora (ou null) e o que marcar nas outras etapas ({ [id]: feita }).
-// Pode trazer `quis: true` (o lead respondeu QUERO à oferta) ou
-// `tarefa: 'vespera'` (o passe do Visitante termina amanhã).
+// Pode trazer `quis: true` (o lead respondeu QUERO à oferta),
+// `tarefa: 'vespera'` (o passe do Visitante termina amanhã) ou `ligacao`: a
+// etapa de ligação que chegou hoje, já marcada como 'ligacao' (quem grava a
+// tarefa troca para 'ja_tinha' quando o lead já tinha tarefa).
 export function passoDaRegua({ estado, regua, lead, agora, saidas = {}, ajustes = null, linhasDaEquipe = [], passe = null }) {
   if (!regua || regua.ligada !== true) return parar('desligada', agora);
   const motivo = paradaDoLead(lead, saidas);
@@ -413,7 +419,16 @@ export function passoDaRegua({ estado, regua, lead, agora, saidas = {}, ajustes 
     else if (porque === 'esgotou' && passe?.esperar) return esperar(estado.segurouPasse ? patch : { ...patch, segurouPasse: true });
     else { marcar[oferta.id] = 'pulou'; patch.passeMotivo = porque; }
   }
-  for (const e of chegaram) if (e.tipo === 'tarefa') marcar[e.id] = 'adiada';
+  // A ligação: vale a do dia mais recente que chegou, e só se nenhuma etapa
+  // de um dia depois dela também chegou (a régua ligada no meio não liga
+  // atrasado). Uma mensagem no mesmo dia não atrasa a ligação.
+  const diaDaVez = (e) => diaDe(momentoDaEtapa(e, estado.base, ajustes).de);
+  const ultimoDia = chegaram.reduce((d, e) => (diaDaVez(e) > d ? diaDaVez(e) : d), '');
+  let ligacao = null;
+  for (const e of chegaram) {
+    if (e.tipo !== 'tarefa') continue;
+    if (diaDaVez(e) === ultimoDia && !ligacao) { ligacao = e; marcar[e.id] = 'ligacao'; } else marcar[e.id] = 'atrasou';
+  }
   const mensagens = chegaram.filter((e) => e.tipo === 'zap' || (e === oferta && ofertaSai));
   // A oferta que esperou a semana sai antes das mensagens que vieram depois
   // dela, que continuam na fila; senão vale a mais recente.
@@ -431,8 +446,15 @@ export function passoDaRegua({ estado, regua, lead, agora, saidas = {}, ajustes 
   if (visita && etapa?.quando?.unidade === 'horas') etapa = { ...etapa, texto: TEXTO_FIM_DO_PASSE };
   const faltam = pendentes.filter((e) => !marcar[e.id] && e.id !== etapa?.id);
   if (!faltam.length && !etapa && !aberta) Object.assign(patch, { status: 'terminou', motivo: null });
-  return { patch, etapa, marcar };
+  return ligacao ? { patch, etapa, marcar, ligacao } : { patch, etapa, marcar };
 }
+
+// A nota da ligação na Meta: a régua e o texto da etapa.
+export const notaDaLigacao = (regua, etapa) => {
+  const nome = String(regua?.nome || reguaDe(regua?.id)?.nome || '').trim();
+  const texto = String(etapa?.texto || '').trim() || 'Ligar para o lead.';
+  return (nome ? `Régua ${nome}: ${texto}` : texto).slice(0, 300);
+};
 
 // O Visitante enquanto o passe corre: o último dia pode mudar (remarcou a
 // última aula, encerrou o passe), a véspera dá a ligação uma vez, e o passe
@@ -524,3 +546,48 @@ export const chaveDaFila = (estado, leadId, etapaId) => `regua:${estado.reguaId}
 
 // O nome da linha na aba Enviadas: "Régua: Faltou à aula experimental".
 export const nomeNaFila = (regua) => `Régua: ${String(regua?.nome || reguaDe(regua?.id)?.nome || '').trim()}`.slice(0, 80);
+
+// --------------------------------------------------------------- a ficha
+
+// A etapa na régua, para a fila e a ficha: { etapaN, etapaTotal } (1 de 5).
+export function numeroDaEtapa(regua, etapaId) {
+  const etapas = ordenarEtapas(regua?.etapas || []);
+  const i = etapas.findIndex((e) => e.id === etapaId);
+  return i < 0 ? { etapaN: null, etapaTotal: etapas.length || null } : { etapaN: i + 1, etapaTotal: etapas.length };
+}
+
+export const SINAL_DA_REGUA = 'regua_enviou';
+
+// A linha da mensagem da régua que saiu no WhatsApp, na Linha do tempo do lead:
+// uma linha de sinal do Stronizap (type zap_signal, signal regua_enviou), então
+// cai no cartão "Conversa no Stronizap" do dia e não conta como contato da
+// equipe em lugar nenhum. Uma por lead e dia (a régua manda no máximo uma
+// mensagem por dia), id zap-<lead>-<AAAA-MM-DD>-regua. null sem lead ou hora.
+export function linhaDaMensagem({ item, lead, em }) {
+  const quando = em instanceof Date ? em : new Date(em);
+  if (!item?.leadId || !lead || Number.isNaN(quando.getTime())) return null;
+  const nome = String(item.automacaoNome || '').replace(/^Régua:\s*/, '').trim() || null;
+  return {
+    id: `zap-${item.leadId}-${diaDe(quando.getTime())}-regua`,
+    doc: {
+      leadId: item.leadId,
+      leadName: lead.name || null,
+      consultantName: null,
+      ...getInteractionSecurityFields(lead, null),
+      actorId: null,
+      actorAuthUid: null,
+      type: ZAP_SIGNAL_TYPE,
+      signal: SINAL_DA_REGUA,
+      answering: false,
+      text: String(item.texto || '').slice(0, 1000),
+      via: ZAP_VIA,
+      reguaId: String(item.automacaoId || '').replace(/^regua:/, '') || null,
+      reguaNome: nome,
+      etapaN: Number.isInteger(item.etapaN) ? item.etapaN : null,
+      etapaTotal: Number.isInteger(item.etapaTotal) ? item.etapaTotal : null,
+      filaId: item.id || null,
+      createdAt: quando,
+    },
+  };
+}
+

@@ -406,8 +406,19 @@ export function tamanhoDoPasse(tipo) {
 
 // O freepass que a oferta usa: o padrão ativo da modalidade (Configurações →
 // Contratos). Sem padrão, a etapa pula o lead.
-export const passeDaModalidade = (freepassTypes, modalidadeId) =>
-  (freepassTypes || []).find((t) => t.modalidadeId === modalidadeId && t.padrao && t.ativo !== false) || null;
+// O freepass que a régua oferece a quem é da modalidade: o escolhido em
+// "Preços e passes" (`passes`: id da modalidade → id do freepass), quando
+// ainda existe, está ligado e é da modalidade; senão o padrão da modalidade.
+export function passeDaModalidade(freepassTypes, modalidadeId, passes = null) {
+  const tipos = freepassTypes || [];
+  const escolhido = passes?.[modalidadeId];
+  const ok = (t) => t.modalidadeId === modalidadeId && t.ativo !== false;
+  return (escolhido && tipos.find((t) => t.id === escolhido && ok(t))) || tipos.find((t) => ok(t) && t.padrao) || null;
+}
+
+// Os freepass que dá para escolher numa modalidade: os ligados dela.
+export const passesDaModalidade = (freepassTypes, modalidadeId) =>
+  (freepassTypes || []).filter((t) => t.modalidadeId === modalidadeId && t.ativo !== false);
 
 // Os valores da prévia: a primeira modalidade com preço (ou a primeira), com
 // o preço dela, o passe dela e o limite da semana.
@@ -421,7 +432,7 @@ export function valoresDeExemplo({ config, modalidades = [], freepassTypes = [],
     academia: String(academia || '').trim() || exemplo.academia,
     preco_a_partir: mod && Number.isInteger(precos[mod.id]) ? precoTexto(precos[mod.id]) : null,
     passes_semana: String(config?.passesSemana ?? CONFIG_PADRAO.passesSemana),
-    tamanho_passe: mod ? (tamanhoDoPasse(passeDaModalidade(freepassTypes, mod.id)) || null) : exemplo.tamanho_passe,
+    tamanho_passe: mod ? (tamanhoDoPasse(passeDaModalidade(freepassTypes, mod.id, config?.passes)) || null) : exemplo.tamanho_passe,
     validade_oferta: hoje ? validadeTexto(hoje, validadeDias) : exemplo.validade_oferta,
   };
 }
@@ -431,16 +442,22 @@ export function valoresDeExemplo({ config, modalidades = [], freepassTypes = [],
 // A configuração das réguas da academia (stronix_mensagens_reguas_config/leads):
 // o preço "a partir de" por modalidade (id da modalidade → centavos), quantos
 // passes livres as réguas dão por semana e o que acontece quando acabam.
-export const CONFIG_PADRAO = Object.freeze({ precos: Object.freeze({}), passesSemana: 10, passeEsgotado: 'pular', comecou: false });
+export const CONFIG_PADRAO = Object.freeze({ precos: Object.freeze({}), passes: Object.freeze({}), passesSemana: 10, passeEsgotado: 'pular', comecou: false });
+const ID_DO_PASSE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function normalizarConfig(d) {
   const precos = {};
   if (d?.precos && typeof d.precos === 'object') {
     for (const [k, x] of Object.entries(d.precos)) if (k && Number.isInteger(x) && x > 0 && x <= PRECO_MAX_CENTAVOS) precos[k] = x;
   }
+  const escolhas = {};
+  if (d?.passes && typeof d.passes === 'object' && !Array.isArray(d.passes)) {
+    for (const [k, x] of Object.entries(d.passes)) if (k && typeof x === 'string' && ID_DO_PASSE_RE.test(x)) escolhas[k] = x;
+  }
   const passes = Number.isInteger(d?.passesSemana) && d.passesSemana >= 1 && d.passesSemana <= PASSES_SEMANA_MAX ? d.passesSemana : CONFIG_PADRAO.passesSemana;
   return {
     precos,
+    passes: escolhas,
     passesSemana: passes,
     passeEsgotado: PASSE_ESGOTADO.includes(d?.passeEsgotado) ? d.passeEsgotado : CONFIG_PADRAO.passeEsgotado,
     comecou: d?.comecou === true,
@@ -455,6 +472,11 @@ export function problemaDaConfig(c) {
   if (lista.some(([k, x]) => !k || !Number.isInteger(x) || x <= 0 || x > PRECO_MAX_CENTAVOS)) return 'Tem preço que não fecha. Escreva só o valor, como 109 ou 109,90.';
   if (!Number.isInteger(c?.passesSemana) || c.passesSemana < 1 || c.passesSemana > PASSES_SEMANA_MAX) return `Os passes por semana vão de 1 a ${PASSES_SEMANA_MAX}.`;
   if (!PASSE_ESGOTADO.includes(c?.passeEsgotado)) return 'Escolha o que acontece quando os passes da semana acabam.';
+  const escolhas = c?.passes ?? {};
+  if (typeof escolhas !== 'object' || Array.isArray(escolhas)) return 'Os passes não vieram no formato certo.';
+  const lista2 = Object.entries(escolhas);
+  if (lista2.length > PRECOS_MAX) return `No máximo ${PRECOS_MAX} modalidades com passe escolhido.`;
+  if (lista2.some(([k, x]) => !k || typeof x !== 'string' || !ID_DO_PASSE_RE.test(x))) return 'Tem passe escolhido que não existe mais. Escolha de novo.';
   return null;
 }
 

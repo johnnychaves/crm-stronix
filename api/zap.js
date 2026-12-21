@@ -76,6 +76,7 @@ import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
 import { handleMensagensZap } from './_mensagensZap.js';
+import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
 const LEADS_PATH = 'stronix_leads';
 // Config geral da academia (mesmo doc que PaceSection.jsx grava em
@@ -294,6 +295,9 @@ async function handlePost(req, res) {
   // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os
   // números do Stronizap, ligar um novo e o QR. Quem atende é o api/_mensagensZap.js.
   if (typeof action === 'string' && action.startsWith('mensagens-zap-')) return handleMensagensZap(req, res);
+  // A aba Leads das réguas (equipe logada, pelo ID token): os números de 30
+  // dias, quem está na régua agora e o Tirar. Quem atende é o api/_mensagensReguasLeads.js.
+  if (typeof action === 'string' && action.startsWith('mensagens-reguas-')) return handleMensagensReguas(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);

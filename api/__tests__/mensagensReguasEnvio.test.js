@@ -38,17 +38,19 @@ const TIPOS = [{ id: 't1', name: 'Passe livre 7 dias', modalidadeId: 'm1', kind:
 
 function banco({
   reguas = [{ ...reguaDoModelo('faltou'), ligada: true }], leads = [bruna()], linhas = [], ponte, precos = { m1: 10900 }, aula = aulaDaPonte,
-  tipos = TIPOS, freepasses = [], passeEsgotado = 'pular', estadoInicial = {},
+  tipos = TIPOS, freepasses = [], passeEsgotado = 'pular', estadoInicial = {}, passes = {},
 } = {}) {
   const fila = new Map();
   const estados = new Map();
   const pedidos = [];
   let estadoAcademia = { ...estadoInicial };
   const leadsGravados = [];
+  const linhasCriadas = new Map();
   const leadsMap = new Map(leads.map((l) => [l.id, l]));
   const desde = (campo, d) => [...leadsMap.values()].filter((l) => l[campo] && new Date(l[campo]).getTime() >= d.getTime());
   return {
-    fila, estados, pedidos, leadsMap, leadsGravados,
+    fila, estados, pedidos, leadsMap, leadsGravados, linhasCriadas,
+    criarLinha: async (_t, id, doc) => { if (linhasCriadas.has(id)) return false; linhasCriadas.set(id, doc); return true; },
     get estadoAcademia() { return estadoAcademia; },
     agora: () => new Date(),
     automacoesLigadas: async () => [],
@@ -63,7 +65,7 @@ function banco({
     gravarSaida: async () => {},
     leadsPorChave: async () => [],
     reguasLigadas: async () => reguas.filter((r) => r.ligada),
-    configReguas: async () => ({ precos, passesSemana: 10, passeEsgotado }),
+    configReguas: async () => ({ precos, passesSemana: 10, passeEsgotado, passes }),
     freepassTypes: async () => tipos,
     freepassesDoLead: async (_t, leadId) => freepasses.filter((f) => f.leadId === leadId),
     gravarLead: async (_t, leadId, patch) => { leadsGravados.push({ leadId, patch }); Object.assign(leadsMap.get(leadId), patch); },
@@ -117,18 +119,74 @@ describe('réguas na rodada de hora em hora', () => {
     expect(db.fila.size).toBe(1);
   });
 
-  it('dois dias depois, às 10:00, sai a segunda; na segunda-feira seguinte, a ligação fica para depois e sai a oferta de passe', async () => {
+  it('dois dias depois, às 10:00, sai a segunda; na segunda-feira seguinte, a ligação que ficou para trás não entra e sai a oferta de passe', async () => {
     const db = banco();
     await rodar(db, em('2026-12-21T09:05:00'));
     await rodar(db, em('2026-12-23T10:05:00'));
     expect(db.estados.get('bruna').feitas).toEqual({ f1: 'enviada', f2: 'enviada' });
     await rodar(db, em('2026-12-28T10:05:00'));
-    expect(db.estados.get('bruna').feitas).toMatchObject({ f3: 'adiada', f4: 'enviada' });
+    expect(db.estados.get('bruna').feitas).toMatchObject({ f3: 'atrasou', f4: 'enviada' });
+    expect(db.leadsGravados).toHaveLength(0);
     expect(db.estados.get('bruna').passe).toMatchObject({ ate: '2026-12-31', tipoId: 't1', tamanho: '7 dias' });
     const oferta = [...db.fila.values()].find((i) => i.id.includes('f4'));
     expect(oferta.texto).toContain('liberou só 10 passes livres de 7 dias');
     expect(oferta.texto).toContain('Vale até quinta');
     expect(agendados(db)).toHaveLength(3);
+  });
+
+  describe('a ficha do lead', () => {
+    it('a mensagem que saiu no WhatsApp ganha a linha "Mensagem automática" na Linha do tempo, uma vez', async () => {
+      const db = banco({
+        ponte: (acao, corpo) => {
+          if (acao === 'situacao-textos') return { ok: true, status: 200, dados: { itens: corpo.refIds.map((refId) => ({ refId, status: 'SAIU', saiuEm: '2026-12-21T12:06:00.000Z' })) } };
+          if (acao === 'agendar-textos') return { ok: true, status: 200, dados: { itens: corpo.itens.map((i) => ({ refId: i.refId, aceito: true })) } };
+          return { ok: true, status: 200, dados: { itens: [], saidas: [] } };
+        },
+      });
+      await rodar(db, em('2026-12-21T09:05:00'));
+      const item = [...db.fila.values()][0];
+      expect(item).toMatchObject({ etapaN: 1, etapaTotal: 5 });
+      await rodar(db, em('2026-12-21T10:05:00'));
+      expect(db.fila.get(item.id).status).toBe('enviada');
+      expect([...db.linhasCriadas.keys()]).toEqual(['zap-bruna-2026-12-21-regua']);
+      const linha = db.linhasCriadas.get('zap-bruna-2026-12-21-regua');
+      expect(linha).toMatchObject({
+        leadId: 'bruna', type: 'zap_signal', signal: 'regua_enviou', via: 'stronizap', reguaId: 'faltou',
+        reguaNome: 'Faltou à aula experimental', etapaN: 1, etapaTotal: 5, actorId: null, consultantName: null,
+      });
+      expect(linha.createdAt.toISOString()).toBe('2026-12-21T12:06:00.000Z');
+      expect(linha.text).toContain('Tenho hoje às 18:00');
+      // Sem nada que conte como contato da equipe.
+      expect('lastInteractionAt' in linha || 'volumeKind' in linha).toBe(false);
+      await rodar(db, em('2026-12-21T11:05:00'));
+      expect(db.linhasCriadas.size).toBe(1);
+    });
+  });
+
+  describe('a ligação', () => {
+    it('no dia dela vira tarefa "Ligação" na Meta do dono do lead, com a régua na nota', async () => {
+      const db = banco();
+      await rodar(db, em('2026-12-21T09:05:00'));
+      await rodar(db, em('2026-12-23T10:05:00'));
+      await rodar(db, em('2026-12-25T08:05:00'));
+      expect(db.estados.get('bruna').feitas.f3).toBe('ligacao');
+      expect(db.leadsGravados).toHaveLength(1);
+      expect(db.leadsGravados[0].patch).toMatchObject({ nextFollowUpType: 'Ligação', nextFollowUpOwnerId: null });
+      expect(db.leadsGravados[0].patch.nextFollowUpNote).toBe('Régua Faltou à aula experimental: Faltou à aula. Ligar para remarcar.');
+      // Rodar de novo no mesmo dia não grava outra.
+      await rodar(db, em('2026-12-25T09:05:00'));
+      expect(db.leadsGravados).toHaveLength(1);
+    });
+
+    it('com outra tarefa para hoje, fica a que já estava e a etapa vira `ja_tinha`', async () => {
+      const db = banco();
+      await rodar(db, em('2026-12-21T09:05:00'));
+      await rodar(db, em('2026-12-23T10:05:00'));
+      Object.assign(db.leadsMap.get('bruna'), { nextFollowUp: em('2026-12-25T07:00:00'), nextFollowUpType: 'Mensagem' });
+      await rodar(db, em('2026-12-25T08:05:00'));
+      expect(db.estados.get('bruna').feitas.f3).toBe('ja_tinha');
+      expect(db.leadsGravados).toHaveLength(0);
+    });
   });
 
   describe('a oferta de passe livre', () => {
@@ -159,6 +217,14 @@ describe('réguas na rodada de hora em hora', () => {
       await rodar(db, em('2026-12-28T11:05:00'));
       expect(db.estadoAcademia.passesReguas.aceitos).toBe(11);
       expect(db.leadsGravados[0].patch.nextFollowUpNote).toContain('os passes da semana já acabaram');
+    });
+
+    it('oferece o freepass escolhido em "Preços e passes", no lugar do padrão', async () => {
+      const tipos = [...TIPOS, { id: 't15', name: 'Passe livre 15 dias', modalidadeId: 'm1', kind: 'dias', quantity: 15, padrao: false, ativo: true }];
+      const db = await naOferta({ tipos, passes: { m1: 't15' } });
+      expect(db.estados.get('bruna').passe).toMatchObject({ tipoId: 't15', tamanho: '15 dias' });
+      const oferta = [...db.fila.values()].find((i) => i.id.includes('f4'));
+      expect(oferta.texto).toContain('passes livres de 15 dias');
     });
 
     it('semana sem passe: a oferta pula e aparece na aba Enviadas com o motivo', async () => {

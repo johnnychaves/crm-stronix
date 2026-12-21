@@ -6,6 +6,7 @@ import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH, MENSAGENS_AJUSTES_ID, MENSAGENS_AUTOMACOES_PATH, MENSAGENS_CONFIG_PATH, MENSAGENS_FILA_PATH, MENSAGENS_REGUAS_CONFIG_ID, MENSAGENS_REGUAS_CONFIG_PATH, MENSAGENS_REGUAS_PATH, MENSAGENS_SAIDAS_PATH } from '../lib/firebase.js';
 import { normalizarAjustes } from '../lib/mensagens/ajustes.js';
 import { normalizarConfig } from '../lib/mensagens/reguas.js';
+import { pedirAoZap } from '../lib/mensagens/numeroZap.js';
 import { clientsAllQuerySpec } from '../lib/leadQueries.js';
 import { usePagedLeads } from './usePagedLeads.js';
 import { useTitulosAbertosEntre, useTitulosPagosNoDia } from './useTitulosFinanceiro.js';
@@ -130,4 +131,27 @@ export function useReguas({ db, ativo }) {
     pronto: reguas.lista !== null && config.doc !== undefined,
     erro: reguas.erro || config.erro,
   }), [reguas, config]);
+}
+
+// Os números de 30 dias de cada régua e a lista "Na régua agora". O estado de
+// cada lead nas réguas só o servidor lê, então vem da ação
+// mensagens-reguas-leads do api/zap.js, uma vez ao abrir e de novo quando
+// `versao` muda. Enquanto relê, os dados de antes ficam na tela.
+// { dados: { resultados, linhas, total, dias } | null, erro, carregando }.
+export function useTelaDasReguas({ ativo, versao = 0 }) {
+  const chave = ativo ? versao : null;
+  const [lido, setLido] = useState({ chave: undefined, dados: null, erro: null });
+  useEffect(() => {
+    if (chave === null) return undefined;
+    let vivo = true;
+    pedirAoZap('mensagens-reguas-leads').then(
+      (dados) => { if (vivo) setLido({ chave, dados, erro: null }); },
+      (e) => {
+        console.error('mensagens: leitura da tela das réguas', e?.code);
+        if (vivo) setLido((x) => ({ chave, dados: x.dados, erro: e?.message || 'Não deu para ler as réguas agora.' }));
+      },
+    );
+    return () => { vivo = false; };
+  }, [chave]);
+  return { dados: lido.dados, erro: lido.erro, carregando: chave !== null && lido.chave !== chave };
 }

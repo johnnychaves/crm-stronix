@@ -7,6 +7,7 @@
 // aqui, muda a regra e publica no console antes do merge.
 import { collection, doc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { appId, MENSAGENS_REGUAS_CONFIG_ID, MENSAGENS_REGUAS_CONFIG_PATH, MENSAGENS_REGUAS_PATH } from '../firebase.js';
+import { pedirAoZap } from './numeroZap.js';
 import { camposParaGravar, normalizarConfig, problemaDaConfig, problemaDaRegua, rascunhoDaRegua, REGUA_IDS, reguaDoModelo } from './reguas.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
@@ -45,6 +46,7 @@ function configParaGravar(c, appUser) {
   return {
     tenantId: appId,
     precos: { ...n.precos },
+    passes: { ...n.passes },
     passesSemana: n.passesSemana,
     passeEsgotado: n.passeEsgotado,
     comecou: n.comecou,
@@ -130,3 +132,9 @@ export async function salvarConfigDasReguas({ db, appUser, config }) {
   conferirConfig(config);
   await setDoc(refDaConfig(db), configParaGravar(config, appUser));
 }
+
+// Tira um lead da régua que corre para ele. O estado de cada lead nas réguas
+// só o servidor grava (stronix_mensagens_reguas_leads, sem regra), então o
+// pedido vai pela ação mensagens-reguas-tirar do api/zap.js. Recusa com o
+// code `ja_saiu` quando a régua dele já tinha parado.
+export const tirarDaRegua = (leadId) => pedirAoZap('mensagens-reguas-tirar', { leadId });
