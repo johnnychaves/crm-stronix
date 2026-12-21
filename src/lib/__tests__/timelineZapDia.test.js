@@ -169,3 +169,33 @@ describe('TimelineEvent: o cartão do dia', () => {
     expect(out).toContain('Resposta de Ana Souza.');
   });
 });
+
+describe('a mensagem automática da régua dos leads (parte 4)', () => {
+  const REGUA = zap(9, 'regua', 'regua_enviou', at(9, 10, 2), {
+    answering: false, consultantName: null, reguaNome: 'Faltou à aula experimental', etapaN: 2, etapaTotal: 5,
+    text: 'Oi, Bruna! Ainda dá para remarcar sua aula experimental de Funcional.',
+  });
+
+  it('cai no dia do id e no cartão do dia, com rótulo, régua, etapa e o que foi dito', () => {
+    expect(zapSignalDayOf(REGUA)).toBe('2026-11-09');
+    expect(zapSignalLabel(REGUA)).toBe('Mensagem automática');
+    expect(zapDayRows([REGUA])[0]).toEqual({
+      id: REGUA.id, time: '10:02', label: 'Mensagem automática', extra: 'Régua Faltou à aula experimental, etapa 2 de 5',
+      quote: '“Oi, Bruna! Ainda dá para remarcar sua aula experimental de Funcional.”',
+    });
+    const out = groupZapSignalDays(classificar([EQUIPE, LEAD, REGUA]));
+    expect(out).toHaveLength(1);
+    expect(out[0].rows.map((r) => r.id)).toEqual([EQUIPE.id, LEAD.id, REGUA.id]);
+  });
+
+  it('não conta como resposta da equipe nem vira o último registro', () => {
+    const lista = classificar([REGUA, LEAD]);
+    expect(zapDayRows(lista).find((r) => r.id === LEAD.id).extra).toBe('“Oi, queria saber o valor da musculação”');
+    expect(lastRecordOf(lista)).toBeNull();
+  });
+
+  it('texto longo é cortado', () => {
+    const longo = { ...REGUA, text: 'a'.repeat(300) };
+    expect(zapDayRows([longo])[0].quote).toBe(`“${'a'.repeat(160)}…”`);
+  });
+});

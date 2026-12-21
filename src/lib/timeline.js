@@ -72,9 +72,11 @@ export const timelineStamp = (date) => {
 // ---- Cartão do dia do Stronizap (Parte B, PR 3, desenho B) ----
 // A ponte grava no máximo uma linha por tipo (lead, equipe, IA), por lead e por
 // dia de Brasília, com o dia no fim do id: zap-<lead>-<AAAA-MM-DD>-<lead|equipe|ia>
-// (signalLineId, em api/_zapSignal.js). A tela junta as linhas do mesmo dia num
+// (signalLineId, em api/_zapSignal.js). A mensagem das réguas dos leads entra
+// do mesmo jeito, com -regua no fim (linhaDaMensagem, em
+// src/lib/mensagens/reguasEnvio.js). A tela junta as linhas do mesmo dia num
 // cartão só. O dado continua sendo uma linha por tipo.
-const ZAP_SIGNAL_DAY_RE = /-(\d{4}-\d{2}-\d{2})-(?:lead|equipe|ia)$/;
+const ZAP_SIGNAL_DAY_RE = /-(\d{4}-\d{2}-\d{2})-(?:lead|equipe|ia|regua)$/;
 
 // O dia do cartão: o do id, que é o de Brasília. A linha sem esse id (de teste
 // ou de outro formato) cai no dia local da hora gravada. Sem os dois, null.
@@ -105,10 +107,18 @@ const zapLeadQuote = (text) => {
 // O rótulo de uma linha, lido dos campos e não do texto gravado.
 export const zapSignalLabel = (i) => {
   if (i?.signal === 'lead_escreveu') return 'Lead escreveu';
+  if (i?.signal === 'regua_enviou') return 'Mensagem automática';
   const verbo = i?.answering === true ? 'Resposta' : 'Mensagem';
   if (i?.signal === 'ia_enviou') return `${verbo} da IA`;
   const quem = String(i?.consultantName || '').trim();
   return `${verbo} ${quem ? `de ${quem}` : 'da equipe'}`;
+};
+
+// "Régua Faltou à aula experimental, etapa 2 de 5" (a mensagem automática).
+export const reguaDaLinhaTexto = (r) => {
+  const nome = String(r?.reguaNome || '').trim();
+  const etapa = Number.isInteger(r?.etapaN) && Number.isInteger(r?.etapaTotal) ? `etapa ${r.etapaN} de ${r.etapaTotal}` : '';
+  return [nome ? `Régua ${nome}` : 'Régua de follow-up', etapa].filter(Boolean).join(', ');
 };
 
 // As linhas de dentro do cartão, da mais nova para a mais antiga: { id, time,
@@ -125,10 +135,14 @@ export const zapDayRows = (rows) => {
   return list.map((r) => {
     let extra = null;
     if (r.signal === 'lead_escreveu') extra = zapLeadQuote(r.text);
+    else if (r.signal === 'regua_enviou') extra = reguaDaLinhaTexto(r);
     else if (r.signal === 'pessoa_enviou' && r.answering === true && leadRow && leadRow.createdAt <= r.createdAt) {
       extra = zapReplyDelayText(r.createdAt.getTime() - leadRow.createdAt.getTime());
     }
-    return { id: r.id, time: `${pad2(r.createdAt.getHours())}:${pad2(r.createdAt.getMinutes())}`, label: zapSignalLabel(r), extra };
+    const row = { id: r.id, time: `${pad2(r.createdAt.getHours())}:${pad2(r.createdAt.getMinutes())}`, label: zapSignalLabel(r), extra };
+    // A mensagem automática mostra o que foi dito, cortado.
+    const dito = r.signal === 'regua_enviou' ? String(r.text || '').replace(/\s+/g, ' ').trim() : '';
+    return dito ? { ...row, quote: `“${dito.length > 160 ? `${dito.slice(0, 160).trimEnd()}…` : dito}”` } : row;
   });
 };
 

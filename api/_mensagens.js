@@ -39,7 +39,7 @@ import {
 } from '../src/lib/mensagens/fila.js';
 import { assinarSaida } from './_mensagensSair.js';
 import { canalDosAjustes } from '../src/lib/mensagens/ajustes.js';
-import { bancoDasReguas, rodarReguas } from './_mensagensReguas.js';
+import { bancoDasReguas, registrarNaFicha, rodarReguas } from './_mensagensReguas.js';
 
 export const MENSAGENS_PATHS = Object.freeze({
   AUTOMACOES: 'stronix_mensagens_automacoes',
@@ -191,15 +191,21 @@ export function linkDeSaida(tenantId, tenant, leadId) {
 // Confere no Stronizap o que saiu dos textos entregues à fila de lá.
 async function conferirWhatsApp(db, tenantId) {
   const entregues = await db.filaPorStatus(tenantId, 'no_whatsapp');
+  const porId = new Map(entregues.map((x) => [x.id, x]));
+  const sairam = [];
   for (let i = 0; i < entregues.length; i += 200) {
     const lote = entregues.slice(i, i + 200);
     const r = await db.ponte('situacao-textos', { tenantId, refIds: lote.map((x) => x.id) });
-    if (!r.ok || !Array.isArray(r.dados.itens)) return;
+    if (!r.ok || !Array.isArray(r.dados.itens)) break;
     for (const s of r.dados.itens) {
       const patch = situacaoDoStronizap(s);
-      if (patch) await db.atualizarItem(tenantId, s.refId, patch);
+      if (!patch) continue;
+      await db.atualizarItem(tenantId, s.refId, patch);
+      if (patch.status === 'enviada' && porId.has(s.refId)) sairam.push({ item: porId.get(s.refId), em: patch.enviadaEm });
     }
   }
+  // A mensagem das réguas dos leads aparece na Linha do tempo de cada um.
+  if (sairam.length && db.criarLinha) await registrarNaFicha(db, tenantId, sairam);
 }
 
 // Quem respondeu SAIR depois de uma mensagem de relacionamento: grava a saída

@@ -14,10 +14,12 @@ vi.mock('../mensagens/reguasWrites.js', () => ({
   salvarConfigDasReguas: vi.fn(async () => {}),
   trazerRegua: vi.fn(async () => {}),
   ligarRegua: vi.fn(async () => {}),
+  tirarDaRegua: vi.fn(async () => ({ ok: true })),
 }));
 const estado = { reguas: [], config: { precos: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false, existe: false }, pronto: true, erro: false };
-vi.mock('../../hooks/useMensagens.js', () => ({ useReguas: () => estado }));
-const { comecarReguas, salvarRegua, ligarRegua } = await import('../mensagens/reguasWrites.js');
+const tela = { dados: null, erro: null, carregando: false };
+vi.mock('../../hooks/useMensagens.js', () => ({ useReguas: () => estado, useTelaDasReguas: () => tela }));
+const { comecarReguas, salvarRegua, ligarRegua, tirarDaRegua, salvarConfigDasReguas } = await import('../mensagens/reguasWrites.js');
 const { ReguasLeads } = await import('../../views/mensagens/ReguasLeads.jsx');
 const { ReguaEditor } = await import('../../views/mensagens/ReguaEditor.jsx');
 const { reguaDoModelo, camposParaGravar } = await import('../mensagens/reguas.js');
@@ -58,8 +60,8 @@ describe('primeira vez', () => {
   it('lê o preço, deixa tirar uma régua e cria as marcadas', async () => {
     await montar(h(ReguasLeads, { db: {}, appUser: { id: 'g' }, ajustes, hoje: '2026-12-21' }));
     expect(document.body.textContent).toContain('Traga de volta o lead que esfriou');
-    expect(document.body.textContent).toContain('Passe de 7 dias');
-    expect(document.body.textContent).toContain('Sem freepass padrão');
+    expect(document.body.textContent).toContain('Padrão: Freepass 7 dias, 7 dias');
+    expect(document.body.textContent).toContain('Sem freepass nesta modalidade');
 
     await digitar(document.body.querySelector('input[aria-label="Preço a partir de, Funcional"]'), '109,90');
     const cadastro = [...document.body.querySelectorAll('[role="checkbox"]')].find((b) => b.textContent.includes('Cadastrou e não agendou'));
@@ -69,7 +71,7 @@ describe('primeira vez', () => {
     expect(comecarReguas).toHaveBeenCalledTimes(1);
     const arg = comecarReguas.mock.calls[0][0];
     expect(arg.reguaIds).toEqual(['faltou', 'veio']);
-    expect(arg.config).toEqual({ precos: { 'm-func': 10990 }, passesSemana: 10, passeEsgotado: 'pular' });
+    expect(arg.config).toEqual({ precos: { 'm-func': 10990 }, passes: {}, passesSemana: 10, passeEsgotado: 'pular' });
   });
 
   it('não cria com preço que não fecha', async () => {
@@ -134,7 +136,7 @@ describe('ligar e desligar (parte 2)', () => {
     await clicar(document.body.querySelector('[role="switch"]'));
     expect(ligarRegua).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Ligar “Faltou à aula experimental”?');
-    expect(document.body.textContent).toContain('A ligação ainda não entra na Meta');
+    expect(document.body.textContent).toContain('A ligação vira uma tarefa na Meta diária do consultor do lead');
     expect(document.body.textContent).toContain('Quem responde QUERO à oferta de passe');
     await clicar(botao('Ligar'));
     expect(ligarRegua).toHaveBeenCalledWith(expect.objectContaining({ id: 'faltou', ligada: true, ajustes }));
@@ -145,5 +147,51 @@ describe('ligar e desligar (parte 2)', () => {
     expect(document.body.textContent).toContain('Ligada');
     await clicar(document.body.querySelector('[role="switch"]'));
     expect(ligarRegua).toHaveBeenCalledWith(expect.objectContaining({ id: 'faltou', ligada: false }));
+  });
+});
+
+describe('acompanhamento (parte 4)', () => {
+  const linha = (leadId, nome) => ({
+    leadId, nome, reguaId: 'faltou', reguaNome: 'Faltou à aula experimental', etapaN: 2, etapaTotal: 5,
+    proxima: { em: 1, tipo: 'tarefa', nome: 'Ligação de Ana', quando: 'Hoje' }, situacao: null,
+  });
+  const montarLista = () => {
+    estado.reguas = [{ id: 'faltou', ligada: true, ...camposParaGravar(reguaDoModelo('faltou')) }];
+    estado.config = config;
+    return montar(h(ReguasLeads, { db: {}, appUser: { id: 'g' }, ajustes, funnels: [], academia: 'STRONIX', hoje: '2026-12-21' }));
+  };
+  afterEach(() => { estado.reguas = []; tela.dados = null; tela.erro = null; });
+
+  it('mostra os números de 30 dias com a porcentagem sobre quem entrou', async () => {
+    tela.dados = { dias: 30, total: 0, linhas: [], resultados: { faltou: { entraram: 20, responderam: 9, marcaram: 5, matricularam: 2, quero: 3 } } };
+    await montarLista();
+    const faixa = document.body.textContent;
+    expect(faixa).toContain('Últimos 30 dias');
+    expect(faixa).toContain('Responderam945%');
+    expect(faixa).toContain('Marcaram aula525%');
+    expect(faixa).toContain('Pediram o passe315%');
+    expect(faixa).toContain('Nenhum lead numa régua agora.');
+  });
+
+  it('lista quem está na régua e tira depois de confirmar', async () => {
+    tela.dados = { dias: 30, total: 2, linhas: [linha('a1', 'Ana Lima'), linha('b2', 'Bruno Reis')], resultados: {} };
+    await montarLista();
+    expect(document.body.textContent).toContain('Ligação de Ana');
+    await clicar(document.body.querySelector('button[aria-label="Tirar Ana Lima da régua"]'));
+    expect(tirarDaRegua).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Tirar Ana Lima da régua?');
+    await clicar([...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Tirar da régua'));
+    expect(tirarDaRegua).toHaveBeenCalledWith('a1');
+    expect(toast.success).toHaveBeenCalledWith('Ana Lima saiu da régua.');
+    expect(document.body.querySelector('button[aria-label="Tirar Ana Lima da régua"]')).toBeNull();
+    expect(document.body.querySelector('button[aria-label="Tirar Bruno Reis da régua"]')).not.toBeNull();
+  });
+
+  it('o freepass escolhido em "Preços e passes" vai junto ao salvar', async () => {
+    await montarLista();
+    await clicar(botao('Preços e passes'));
+    expect(document.body.textContent).toContain('Padrão: Freepass 7 dias, 7 dias');
+    await clicar(botao('Salvar'));
+    expect(salvarConfigDasReguas).toHaveBeenCalledWith(expect.objectContaining({ config: expect.objectContaining({ passes: {} }) }));
   });
 });

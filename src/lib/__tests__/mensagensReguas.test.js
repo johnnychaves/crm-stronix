@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONFIG_PADRAO, REGUA_IDS, VARIAVEIS_DA_REGUA, camposParaGravar, diaDaEtapa, entraTexto, etapaNova, lerPreco,
-  normalizarConfig, ordenarEtapas, passeDaModalidade, precoParaCampo, precoTexto, preencherRegua, problemaDaConfig,
+  normalizarConfig, ordenarEtapas, passeDaModalidade, passesDaModalidade, precoParaCampo, precoTexto, preencherRegua, problemaDaConfig,
   problemaDaRegua, quandoCurto, quandoDaEtapa, rascunhoDaRegua, reguaDoModelo, resumoDaRegua, tamanhoDoPasse,
   trocarTipo, trocarUnidade, validadeTexto, valoresDeExemplo,
 } from '../mensagens/reguas.js';
@@ -182,11 +182,33 @@ describe('preços e passes', () => {
   });
 
   it('normaliza e valida a configuração', () => {
-    expect(normalizarConfig(null)).toEqual({ precos: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false });
+    expect(normalizarConfig(null)).toEqual({ precos: {}, passes: {}, passesSemana: 10, passeEsgotado: 'pular', comecou: false });
     expect(normalizarConfig({ precos: { a: 100, b: -1, c: 'x' }, passesSemana: 500, passeEsgotado: 'esperar', comecou: true }))
-      .toEqual({ precos: { a: 100 }, passesSemana: 10, passeEsgotado: 'esperar', comecou: true });
+      .toEqual({ precos: { a: 100 }, passes: {}, passesSemana: 10, passeEsgotado: 'esperar', comecou: true });
     expect(problemaDaConfig({ ...CONFIG_PADRAO })).toBeNull();
     expect(problemaDaConfig({ ...CONFIG_PADRAO, passesSemana: 0 })).toContain('de 1 a 100');
     expect(problemaDaConfig({ ...CONFIG_PADRAO, precos: { a: 1.5 } })).toContain('preço');
+  });
+});
+
+describe('o freepass que a régua oferece (escolhido em "Preços e passes")', () => {
+  const tipos = [
+    { id: 'fp_p', name: 'Padrão', modalidadeId: 'm1', padrao: true, ativo: true, kind: 'dias', quantity: 7 },
+    { id: 'fp_15', name: '15 dias', modalidadeId: 'm1', padrao: false, ativo: true, kind: 'dias', quantity: 15 },
+    { id: 'fp_off', name: 'Desligado', modalidadeId: 'm1', padrao: false, ativo: false, kind: 'dias', quantity: 3 },
+    { id: 'fp_m2', name: 'Pilates', modalidadeId: 'm2', padrao: false, ativo: true, kind: 'aulas', quantity: 3 },
+  ];
+  it('vale o escolhido; sem escolha, desligado ou de outra modalidade, o padrão', () => {
+    expect(passeDaModalidade(tipos, 'm1')?.id).toBe('fp_p');
+    expect(passeDaModalidade(tipos, 'm1', { m1: 'fp_15' })?.id).toBe('fp_15');
+    expect(passeDaModalidade(tipos, 'm1', { m1: 'fp_off' })?.id).toBe('fp_p');
+    expect(passeDaModalidade(tipos, 'm1', { m1: 'fp_m2' })?.id).toBe('fp_p');
+    expect(passeDaModalidade(tipos, 'm2')).toBeNull();
+    expect(passeDaModalidade(tipos, 'm2', { m2: 'fp_m2' })?.id).toBe('fp_m2');
+    expect(passesDaModalidade(tipos, 'm1').map((t) => t.id)).toEqual(['fp_p', 'fp_15']);
+  });
+  it('a configuração guarda só ids de freepass', () => {
+    expect(normalizarConfig({ passes: { m1: 'fp_15', m2: 7, m3: 'não é id' } }).passes).toEqual({ m1: 'fp_15' });
+    expect(normalizarConfig(null).passes).toEqual({});
   });
 });

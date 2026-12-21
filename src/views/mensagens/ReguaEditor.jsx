@@ -180,7 +180,7 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
       </div>
       <p className="mt-1.5 text-[12.5px] text-muted-foreground">
         {q.unidade === 'horas' && 'Aula às 18:00 sai às 20:00. Se cair depois do horário de envio, essa mensagem não sai, porque ela fala do dia da aula.'}
-        {q.unidade === 'dias' && e.tipo === 'tarefa' && 'A ligação entra na Meta diária do consultor do lead nesse dia, como "Contato hoje".'}
+        {q.unidade === 'dias' && e.tipo === 'tarefa' && 'A ligação entra na Meta diária do consultor do lead nesse dia, como "Contato hoje". Se o lead já tem contato para hoje, atrasado ou visita e aula marcadas, fica o que já estava.'}
         {q.unidade === 'dias' && e.tipo !== 'tarefa' && (base === 'sem_resposta'
           ? 'Os dias contam da última mensagem da equipe que ficou sem resposta.'
           : 'Os dias contam do dia da aula.')}
@@ -209,18 +209,18 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
           {modalidades.length ? (
             <ul className="flex flex-col gap-1 text-[12.5px]">
               {modalidades.map((m) => {
-                const p = passeDaModalidade(freepassTypes, m.id);
+                const p = passeDaModalidade(freepassTypes, m.id, config.passes);
                 return (
                   <li key={m.id} className="flex flex-wrap gap-x-1.5">
                     <span className="font-semibold">{m.name}:</span>
                     {p ? <span className="text-muted-foreground">{p.name} ({tamanhoDoPasse(p)})</span>
-                      : <span className="text-amber-800 dark:text-amber-200">sem freepass padrão, a oferta pula o lead</span>}
+                      : <span className="text-amber-800 dark:text-amber-200">sem freepass, a oferta pula o lead</span>}
                   </li>
                 );
               })}
             </ul>
           ) : <p className="text-[12.5px] text-muted-foreground">Nenhuma modalidade cadastrada.</p>}
-          <p className="mt-1 text-[12px] text-muted-foreground">É o freepass padrão da modalidade do lead, em Configurações → Contratos.</p>
+          <p className="mt-1 text-[12px] text-muted-foreground">Escolha o freepass de cada modalidade em "Preços e passes", na aba Leads. Sem escolha, vale o freepass padrão da modalidade (Configurações → Contratos).</p>
           <p className="mt-3 flex items-start gap-1.5 text-[12.5px] text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>Quem responde QUERO até o dia em que a oferta vence ganha a tarefa de liberar o passe na Meta do consultor do lead, que lança o freepass pela ficha e marca o primeiro treino. Só recebe quem nunca teve freepass na modalidade e não está com um correndo.</span>
@@ -240,7 +240,7 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
           <Variaveis tipo={e.tipo} onPor={porVariavel} />
           <p className="mt-2.5 flex items-start gap-1.5 text-[12.5px] text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>[horario_1] e [horario_2] são os dois próximos horários livres de aula experimental da modalidade do lead, na Grade de horários, em dias diferentes. Sem dois horários livres, a mensagem vira ligação na Meta do consultor.</span>
+            <span>[horario_1] e [horario_2] são os dois próximos horários livres de aula experimental da modalidade do lead, na Grade de horários, em dias diferentes. Sem dois horários livres, a mensagem não sai e aparece como pulada na aba Enviadas.</span>
           </p>
         </>
       )}
@@ -455,7 +455,7 @@ export function ReguaEditor({ open, onClose, db, appUser, regua, ajustes, config
                 {faltaPasse && (
                   <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-amber-50 p-3 text-[12.5px] text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    <span>A modalidade do exemplo não tem freepass padrão. Escolha em Configurações → Contratos; sem ele, a oferta pula o lead.</span>
+                    <span>A modalidade do exemplo não tem freepass. Escolha um em "Preços e passes", na aba Leads, ou marque o padrão em Configurações → Contratos; sem ele, a oferta pula o lead.</span>
                   </p>
                 )}
                 <div className="mt-4 rounded-xl bg-amber-50 p-3 text-[12.5px] text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">

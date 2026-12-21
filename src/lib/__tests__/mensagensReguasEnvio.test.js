@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NOTA_DA_VESPERA, PAUSA_DA_EQUIPE_MS, TEXTO_FIM_DO_PASSE, chaveDaFila, compromissoPendente, ehQuero, entradaDoCadastro,
   entradaPorDesfecho, escolherHorarios, funilPermitido, momentoDaEtapa, motivoSemPasse, passeDoLead, passePendente,
-  passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom, textoDaEtapa, valoresDoLead,
+  notaDaLigacao, passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom, textoDaEtapa, valoresDoLead,
 } from '../mensagens/reguasEnvio.js';
 import { reguaDoModelo } from '../mensagens/reguas.js';
 
@@ -144,13 +144,41 @@ describe('a etapa de cada rodada', () => {
     expect(p.marcar).toEqual({ f1: 'atrasou' });
   });
 
-  it('a ligação fica para a parte 4; a oferta de passe sai quando o lead pode receber, senão pula; no fim, a régua termina', () => {
+  it('a ligação chega no dia dela: vira `ligacao`, sem mensagem junto', () => {
+    const e = { ...entrada(em('2026-12-21T09:00:00')), feitas: { f1: 'enviada', f2: 'enviada' } };
+    const p = passo(e, em('2026-12-25T08:30:00'));
+    expect(p.ligacao.id).toBe('f3');
+    expect(p.marcar).toEqual({ f3: 'ligacao' });
+    expect(p.etapa).toBeNull();
+    expect(p.patch.status).toBeUndefined();
+    expect(notaDaLigacao(regua, p.ligacao)).toBe('Régua Faltou à aula experimental: Faltou à aula. Ligar para remarcar.');
+    // Ainda antes do dia dela, nada.
+    expect(passo(e, em('2026-12-24T19:00:00')).ligacao).toBeUndefined();
+  });
+
+  it('a ligação que ficou para trás (uma etapa de outro dia já chegou) não liga atrasado', () => {
     const e = { ...entrada(em('2026-12-21T09:00:00')), feitas: { f1: 'enviada', f2: 'enviada' } };
     const p = passo(e, em('2026-12-27T11:00:00'), { passe: { motivo: null, esperar: false } });
-    expect(p.marcar).toEqual({ f3: 'adiada' });
+    expect(p.ligacao).toBeUndefined();
+    expect(p.marcar).toEqual({ f3: 'atrasou' });
+    expect(p.etapa.id).toBe('f4');
+  });
+
+  it('uma mensagem no mesmo dia não atrasa a ligação', () => {
+    const r = { ...regua, etapas: regua.etapas.map((x) => (x.id === 'f3' ? { ...x, quando: { unidade: 'dias', n: 2, hora: null } } : x)) };
+    const e = { ...entradaPorDesfecho(r, bruna, ctx(em('2026-12-21T09:00:00'))), feitas: { f1: 'enviada' } };
+    const p = passoDaRegua({ estado: e, regua: r, lead: bruna, agora: em('2026-12-23T10:30:00'), ajustes: AJUSTES });
+    expect(p.ligacao.id).toBe('f3');
+    expect(p.etapa.id).toBe('f2');
+  });
+
+  it('a oferta de passe sai quando o lead pode receber, senão pula; no fim, a régua termina', () => {
+    const e = { ...entrada(em('2026-12-21T09:00:00')), feitas: { f1: 'enviada', f2: 'enviada', f3: 'ligacao' } };
+    const p = passo(e, em('2026-12-27T11:00:00'), { passe: { motivo: null, esperar: false } });
+    expect(p.marcar).toEqual({});
     expect(p.etapa.id).toBe('f4');
     const semPasse = passo(e, em('2026-12-27T11:00:00'));
-    expect(semPasse.marcar).toEqual({ f3: 'adiada', f4: 'pulou' });
+    expect(semPasse.marcar).toEqual({ f4: 'pulou' });
     expect(semPasse).toMatchObject({ etapa: null, patch: { passeMotivo: 'sem_tipo' } });
     const fim = passo({ ...e, feitas: { f1: 'enviada', f2: 'enviada', f3: 'adiada', f4: 'pulou' } }, em('2026-12-31T10:30:00'));
     expect(fim.etapa.id).toBe('f5');

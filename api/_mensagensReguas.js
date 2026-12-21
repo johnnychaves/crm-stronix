@@ -31,9 +31,10 @@ import { agoraEmBrasilia, fimDaJanela, idDaFila, naJanela } from '../src/lib/men
 import { normalizarConfig, passeDaModalidade, tamanhoDoPasse } from '../src/lib/mensagens/reguas.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { somarDias } from '../src/lib/faltosos/dias.js';
+import { historicoCom } from '../src/lib/mensagens/reguasTela.js';
 import {
   MOTIVOS_DO_PASSE, NOTA_DA_VESPERA, NOTA_DO_QUERO, chaveDaFila, entradaDoCadastro, entradaPorDesfecho, modalidadeDoLead,
-  motivoSemPasse, ms, nomeNaFila, ofertaAberta, passePendente, passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom,
+  linhaDaMensagem, motivoSemPasse, ms, nomeNaFila, notaDaLigacao, numeroDaEtapa, ofertaAberta, passePendente, passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom,
   textoDaEtapa, valoresDoLead,
 } from '../src/lib/mensagens/reguasEnvio.js';
 
@@ -101,6 +102,13 @@ export const bancoDasReguas = {
   freepassesDoLead: async (t, leadId) => docs(await col(t, REGUAS_PATHS.FREEPASS).where('leadId', '==', leadId).get()),
   // A tarefa da régua na Meta: só os campos do próximo contato.
   gravarLead: async (t, leadId, patch) => { await col(t, REGUAS_PATHS.LEADS).doc(leadId).update(patch); },
+  // A linha da mensagem na Linha do tempo: criada uma vez (id fixo).
+  criarLinha: async (t, id, doc) => {
+    try { await col(t, REGUAS_PATHS.INTERACTIONS).doc(id).create(doc); return true; } catch (err) {
+      if (err?.code === 6 || /already exists/i.test(String(err?.message))) return false;
+      throw err;
+    }
+  },
   // As modalidades (para o preço) e os próximos horários livres de aula
   // experimental da Grade, a mesma conta do balão do Stronizap.
   catalogoDasReguas: async (t, agora) => {
@@ -128,7 +136,7 @@ const agrupar = (linhas) => {
 // `mandar` é o mandarWhatsApp das automações (a mesma entrega ao Stronizap,
 // aqui sem número escolhido). Devolve o que fez, sem nome de lead.
 export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado = {}, ate, mandar }) {
-  const resumo = { entraram: 0, mandadas: 0, pararam: 0 };
+  const resumo = { entraram: 0, mandadas: 0, pararam: 0, ligacoes: 0 };
   const agoraMs = agora.getTime();
   const reguas = new Map((await db.reguasLigadas(tenantId)).filter((r) => r.ligada === true).map((r) => [r.id, r]));
   const ativos = await db.estadosAtivos(tenantId);
@@ -155,8 +163,10 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
 
   for (const lead of porDesfecho) {
     for (const r of daAula) {
-      const novo = entradaPorDesfecho(r, lead, ctx, estados.get(lead.id) || null);
+      const antes = estados.get(lead.id) || null;
+      const novo = entradaPorDesfecho(r, lead, ctx, antes);
       if (!novo) continue;
+      novo.anteriores = historicoCom(antes, agoraMs);
       await db.gravarRegua(tenantId, lead.id, novo, { novo: true });
       estados.set(lead.id, { leadId: lead.id, ...novo });
       resumo.entraram += 1;
@@ -168,6 +178,7 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
       if (!lead) continue;
       const r = entradaDoCadastro(cadastro, lead, { ...ctx, linhas: linhas.get(id) || [] }, estados.get(id) || null);
       if (r?.novo) {
+        r.novo.anteriores = historicoCom(estados.get(id) || null, agoraMs);
         await db.gravarRegua(tenantId, id, r.novo, { novo: true });
         estados.set(id, { leadId: id, ...r.novo });
         resumo.entraram += 1;
@@ -197,14 +208,15 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
     id: idDaFila(chaveDaFila(e, lead.id, etapaId), 'zap'),
     automacaoId: `regua:${regua.id}`, automacaoNome: nomeNaFila(regua), gatilho: 'regua', tipo: 'relacionamento',
     canal: 'zap', leadId: lead.id, nome: String(lead.name || '').slice(0, 120), viaResponsavel: false, dia: hoje,
-    assunto: null, ...resto,
+    assunto: null, ...numeroDaEtapa(regua, etapaId), ...resto,
   });
   // A tarefa na Meta, quando o lead não tem outra para hoje. Falha aqui não
   // para a rodada: a marca de espera do Stronizap continua na Meta.
+  // Devolve se gravou.
   const tarefa = async (lead, tipo, nota) => {
     const patchDoLead = tarefaNoLead(lead, { tipo, nota, agora });
-    if (!patchDoLead) return;
-    try { await db.gravarLead(tenantId, lead.id, patchDoLead); } catch { /* fica a marca de espera */ }
+    if (!patchDoLead) return false;
+    try { await db.gravarLead(tenantId, lead.id, patchDoLead); return true; } catch { return false; }
   };
 
   for (const e of correndo) {
@@ -218,7 +230,7 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
       config ??= normalizarConfig(await db.configReguas(tenantId));
       catalogo ??= await db.catalogoDasReguas(tenantId, agora);
       tipos ??= await db.freepassTypes(tenantId);
-      const tipo = passeDaModalidade(tipos, modalidadeDoLead(lead, catalogo.modalidades)?.id);
+      const tipo = passeDaModalidade(tipos, modalidadeDoLead(lead, catalogo.modalidades)?.id, config.passes);
       const freepasses = tipo ? await db.freepassesDoLead(tenantId, lead.id) : [];
       const motivo = motivoSemPasse({ lead, tipo, freepasses, agoraMs, aceitos: passesDaSemana(contador, hoje), limite: config.passesSemana });
       passe = { motivo, esperar: config.passeEsgotado === 'esperar', tipo, validadeDias: oferta.validadeDias };
@@ -235,6 +247,13 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
       await tarefa(lead, 'Mensagem', NOTA_DO_QUERO(e.passe, aceitos < config.passesSemana));
     }
     if (p.tarefa === 'vespera') await tarefa(lead, 'Ligação', NOTA_DA_VESPERA);
+    if (p.ligacao) {
+      // A etapa de ligação: tarefa na Meta do dono do lead. Com outra tarefa
+      // para hoje (ou atrasada), fica a que já estava.
+      const feita = await tarefa(lead, 'Ligação', notaDaLigacao(regua, p.ligacao));
+      marcar[p.ligacao.id] = feita ? 'ligacao' : 'ja_tinha';
+      if (feita) resumo.ligacoes += 1;
+    }
     if (oferta && marcar[oferta.id] === 'pulou') {
       await db.criarItem(tenantId, itemDaFila(e, lead, regua, oferta.id, {
         status: 'pulada', motivo: 'sem_passe', detalhe: MOTIVOS_DO_PASSE[patch.passeMotivo] || null, texto: null,
@@ -278,3 +297,21 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
   await marcarRodada();
   return resumo;
 }
+
+// As mensagens da régua que saíram no WhatsApp (o conferirWhatsApp acabou de
+// marcar 'enviada') ganham a linha na Linha do tempo do lead. Falha aqui não
+// para a rodada: a mensagem saiu e continua na aba Enviadas.
+export async function registrarNaFicha(db, tenantId, saidas) {
+  const daRegua = saidas.filter((x) => x.item?.gatilho === 'regua' && x.item.leadId);
+  if (!daRegua.length) return 0;
+  let feitas = 0;
+  try {
+    const leads = new Map((await db.leadsPorIds(tenantId, daRegua.map((x) => x.item.leadId))).map((l) => [l.id, l]));
+    for (const { item, em } of daRegua) {
+      const linha = linhaDaMensagem({ item, lead: leads.get(item.leadId), em: em || new Date() });
+      if (linha && await db.criarLinha(tenantId, linha.id, linha.doc)) feitas += 1;
+    }
+  } catch { /* a mensagem já saiu */ }
+  return feitas;
+}
+
