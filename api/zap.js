@@ -75,6 +75,7 @@ import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
+import { handleAulaPresenca } from './_aulaPresenca.js';
 import { handleMensagensZap } from './_mensagensZap.js';
 import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
 import { handleMensagensReguas } from './_mensagensReguasLeads.js';
@@ -299,6 +300,9 @@ async function handlePost(req, res) {
   // As ações nota-* são da nota fiscal de serviço (equipe logada, pelo ID
   // token). Quem as atende é o api/_notaFiscal.js.
   if (typeof action === 'string' && action.startsWith('nota-')) return handleNotaFiscal(req, res);
+  // As ações aula-* são da confirmação de presença pela Agenda (equipe logada,
+  // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
+  if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);
   // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
   if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
   // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os

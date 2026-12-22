@@ -19,6 +19,8 @@ const grava = vi.hoisted(() => ({
 // depois de o quadro carregar, por cima do que estes testes clicam.
 vi.mock('../agendaTutorial.js', async (original) => ({ ...(await original()), agendaTutorialVisto: () => true }));
 vi.mock('../agenda/agendaWrites.js', () => grava);
+const presenca = vi.hoisted(() => ({ lerChegadas: vi.fn(), confirmarPresenca: vi.fn() }));
+vi.mock('../agenda/presencaApi.js', () => presenca);
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -96,6 +98,8 @@ beforeEach(() => {
   fs.leads = [];
   fs.falha = false;
   fs.falhaGetDocs = false;
+  presenca.lerChegadas.mockReset().mockResolvedValue({ chegadas: {}, catraca: { ligada: true, emDia: true } });
+  presenca.confirmarPresenca.mockReset().mockResolvedValue({ ok: true });
   Object.values(grava).forEach((f) => { f.mockReset(); f.mockResolvedValue(undefined); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -600,15 +604,74 @@ describe('Gaveta da aula', () => {
     expect(botao('Cancelar')).toBeUndefined();
   });
 
-  it('a aula que passou mostra só as listas', async () => {
-    fs.grades = [{ ...GRADE, horarios: [...GRADE.horarios, { id: 'h3', diaSemana: 1, inicio: '06:00', duracaoMin: 50, vagas: 4 }] }];
-    fs.aulas = [...AULAS, { id: 'g1_2026-12-07_0600', gradeId: 'g1', horarioId: 'h3', dia: '2026-12-07', inicio: '06:00', vagas: 4, status: 'aberta', reservas: [reserva('l9', 'Carla Bento')] }];
-    await montar({ contratos: CONTRATOS });
-    await clicar(bloco('06:00'));
-    expect(gaveta().textContent).toContain('As aulas que passaram ganham a presença numa próxima versão.');
-    expect(gaveta().textContent).toContain('Carla Bento');
-    expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
-    expect(botao('Cancelar')).toBeUndefined();
+  describe('presença', () => {
+    const passada = (extra = {}) => {
+      fs.grades = [{ ...GRADE, horarios: [...GRADE.horarios, { id: 'h3', diaSemana: 1, inicio: '06:00', duracaoMin: 50, vagas: 4 }] }];
+      fs.aulas = [...AULAS, {
+        id: 'g1_2026-12-28_0600', gradeId: 'g1', horarioId: 'h3', dia: '2026-12-28', inicio: '06:00', vagas: 4, status: 'aberta', professorId: 'p1',
+        reservas: [reserva('l9', 'Carla Bento'), reserva('l8', 'Davi Luz')], ...extra,
+      }];
+      fs.fixos = [];
+    };
+    const abrir = async (opcoes = {}) => {
+      vi.setSystemTime(new Date('2026-12-28T13:00:00Z'));
+      await montar({ contratos: CONTRATOS, ...opcoes });
+      await clicar(bloco('06:00'));
+    };
+    const marca = (nome) => gaveta().querySelector(`button[aria-label="${nome} fez a aula"]`);
+
+    it('a aula que passou abre com quem passou na catraca marcado, e confirmar manda os dois grupos', async () => {
+      passada();
+      presenca.lerChegadas.mockResolvedValue({ chegadas: { l9: '05:52' }, catraca: { ligada: true, emDia: true } });
+      await abrir();
+      expect(bloco('06:00').getAttribute('aria-label')).toContain('presença a conferir');
+      expect(gaveta().textContent).toContain('Passou na catraca às 05:52');
+      expect(marca('Carla Bento').getAttribute('aria-pressed')).toBe('true');
+      expect(marca('Davi Luz').getAttribute('aria-pressed')).toBe('false');
+      expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
+      await clicar(marca('Carla Bento'));
+      expect(gaveta().textContent).toContain('Passou na catraca às 05:52, mas não fez a aula');
+      await clicar(marca('Davi Luz'));
+      await clicar(botao('Confirmar a aula'));
+      expect(presenca.confirmarPresenca).toHaveBeenCalledWith({ chave: 'g1_2026-12-28_0600', presentes: ['l8'], faltas: ['l9'], extras: [] });
+    });
+
+    it('sem a catraca avisa, ninguém vem marcado, e a recusa do servidor aparece', async () => {
+      passada();
+      presenca.lerChegadas.mockRejectedValue(new Error('rede'));
+      presenca.confirmarPresenca.mockRejectedValue(new Error('A lista mudou.'));
+      await abrir();
+      expect(gaveta().textContent).toContain('Não temos as passagens da catraca');
+      await clicar(botao('Confirmar a aula'));
+      expect(gaveta().querySelector('[role="alert"]').textContent).toBe('A lista mudou.');
+      expect(botao('Confirmar a aula')).toBeTruthy();
+    });
+
+    it('a confirmada separa quem faltou de quem só veio à academia, e dá para corrigir', async () => {
+      passada({
+        concluidaEm: '2026-12-28T10:00:00.000Z', concluidaPor: { nome: 'Rafael' },
+        reservas: [{ ...reserva('l9', 'Carla Bento'), status: 'faltou', chegou: '05:52', veioNaAcademia: true }, { ...reserva('l8', 'Davi Luz'), status: 'faltou' }],
+      });
+      await abrir();
+      expect(bloco('06:00').getAttribute('aria-label')).toContain('presença confirmada');
+      expect(gaveta().textContent).toContain('Aula confirmada por Rafael em 28/12 às 07:00.');
+      expect(gaveta().textContent).toContain('Veio à academia, mas não fez a aula');
+      expect(gaveta().textContent).toContain('Faltou');
+      await clicar(botao('Corrigir a presença'));
+      expect(marca('Carla Bento').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('o professor confirma a aula dele e só vê a dos outros', async () => {
+      passada();
+      const prof = (professorId) => ({ id: 'u-p', role: 'professor', professorId, tenantModules: ['faltosos'] });
+      await abrir({ appUser: prof('p1') });
+      expect(botao('Confirmar a aula')).toBeTruthy();
+      await act(async () => { root.unmount(); });
+      document.body.innerHTML = '';
+      await abrir({ appUser: prof('p2') });
+      expect(botao('Confirmar a aula')).toBeUndefined();
+      expect(gaveta().textContent).toContain('Ninguém confirmou a presença desta aula.');
+    });
   });
 });
 

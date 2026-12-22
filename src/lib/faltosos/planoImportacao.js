@@ -252,6 +252,8 @@ function juntarPresencas(diasPorLead, presencasAtuais) {
       for (const [dia, info] of lista) {
         const antes = objeto(diasGuardados[dia]);
         juntos[dia] = {
+          // As passagens do dia são da catraca (api/_catracaPresenca.js): a importação só guarda.
+          ...(Array.isArray(antes?.horas) ? { horas: antes.horas } : {}),
           hora: menorHora(antes?.hora || null, info.hora),
           origens: ordenar(new Set([...(Array.isArray(antes?.origens) ? antes.origens : []), ...info.origens])),
           modalidades: ordenar(new Set([...(Array.isArray(antes?.modalidades) ? antes.modalidades : []), ...info.modalidades])),

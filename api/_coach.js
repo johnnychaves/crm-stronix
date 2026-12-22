@@ -34,7 +34,7 @@ import {
 import { EQUIPE_MENSAGENS, academiaAtiva, pessoaDoCoach, recusaDoToken } from './_coachEquipe.js';
 import { handleAgenda } from './_coachAgenda.js';
 import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor, lerTrocasDeProfessor } from './_coachProfessor.js';
-import { handleTurma } from './_coachTurma.js';
+import { handleConfirmarPeloTablet, handleTurma } from './_coachTurma.js';
 import { handleFeed } from './_coachFeed.js';
 import { handleFinanceiro } from './_coachFinanceiro.js';
 import { handleMensagensApp } from './_coachMensagens.js';
@@ -74,6 +74,7 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-alunos-professor') return handleAlunosProfessor(req, res);
   if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
   if (acao === 'coach-aulas-do-dia') return handleTurma(req, res, abrirPeloCoach);
+  if (acao === 'coach-aula-confirmar') return handleConfirmarPeloTablet(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-feed')) return handleFeed(req, res, abrirPeloCoach);
   if (acao === 'coach-financeiro' || acao === 'coach-financeiro-contrato') return handleFinanceiro(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-nps')) return handleNpsDoApp(req, res, abrirPeloCoach);

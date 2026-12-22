@@ -17,6 +17,7 @@ const COL = Object.freeze({
   CONTRATOS: 'stronix_contratos',
   PLANOS: 'stronix_planos',
   MODALIDADES: 'stronix_modalities',
+  PRESENCAS: 'stronix_presencas',
 });
 const IN_MAX = 30;
 
@@ -71,6 +72,18 @@ export async function lerDiaDaTurma(tenantId, dia) {
     col(tenantId, COL.AULAS).where('dia', '==', dia).get().then(docs),
   ]);
   return { grades, fixos, modalidades, docsDoDia };
+}
+
+// O dia de presença de cada aluno (dias[dia] do stronix_presencas), pelo id:
+// { leadId: { hora, horas, ... } }, só de quem passou.
+export async function lerPresencasDoDia(tenantId, leadIds, dia) {
+  const ids = [...new Set(leadIds.filter(Boolean))];
+  if (ids.length === 0) return {};
+  const snaps = await adminDb.getAll(...ids.map((id) => col(tenantId, COL.PRESENCAS).doc(`${id}_${dia.slice(0, 7)}`)));
+  return Object.fromEntries(snaps.flatMap((s, i) => {
+    const doDia = s.exists ? s.data()?.dias?.[dia] : null;
+    return doDia ? [[ids[i], doDia]] : [];
+  }));
 }
 
 // Relê a aula e os fixos do horário numa transação, monta o documento como o
