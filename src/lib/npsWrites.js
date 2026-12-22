@@ -6,7 +6,9 @@ import { addDoc, collection, deleteDoc, doc, runTransaction, serverTimestamp, up
 import { appId, NPS_PESQUISAS_PATH, PROFESSORS_PATH } from './firebase.js';
 import { gerarNpsCode } from './npsLink.js';
 import { dayKeyOf } from './operacional/month.js';
-import { abreAPartirDe, estadoDaPesquisa, fimPassou, paraGravar, podeAbrir, problemaDaPesquisa } from './professor/pesquisas.js';
+import {
+  abreAPartirDe, estadoDaPesquisa, fimPassou, paraGravar, perguntasDoRascunho, PERGUNTA_ACADEMIA, podeAbrir, problemaDaPesquisa,
+} from './professor/pesquisas.js';
 
 const colecao = (db) => collection(db, 'artifacts', appId, 'public', 'data', NPS_PESQUISAS_PATH);
 const refDe = (db, id) => doc(colecao(db), id);
@@ -26,12 +28,14 @@ export async function salvarRascunho(db, id, form, autorId = null) {
   return novo.id;
 }
 
-// Abre o rascunho com a turma de cada professor. A transação relê o rascunho e
+// Abre o rascunho com a turma de cada professor e quantos alunos não têm
+// nenhum (`semProfessor`, que responde só a nota da academia pelo app). O
+// rascunho de antes sai com as perguntas de agora e a da academia. A transação relê o rascunho e
 // as pesquisas que a tela conhece, e recusa se alguma está aberta pela conta.
 // shortcut: uma pesquisa aberta em outra aba que a tela ainda não recebeu fica
 // fora da conta, como nas rotinas; se um dia houver mais de um gestor abrindo
 // pesquisa, o servidor passa a abrir.
-export async function abrirPesquisa(db, id, { turmas, conhecidas = [], agora = new Date() }) {
+export async function abrirPesquisa(db, id, { turmas, semProfessor = 0, conhecidas = [], agora = new Date() }) {
   if (!Object.keys(turmas || {}).length) throw erroDaTela('Nenhum professor tem aluno ativo agora.');
   const hoje = dayKeyOf(agora);
   const outras = [...new Set(conhecidas.map((p) => p.id))].filter((i) => i && i !== id);
@@ -46,7 +50,14 @@ export async function abrirPesquisa(db, id, { turmas, conhecidas = [], agora = n
     if (snaps.some((s) => s.exists() && estadoDaPesquisa(s.data(), hoje) === 'aberta')) {
       throw erroDaTela('Já tem uma pesquisa aberta. Encerre ela antes de abrir outra.');
     }
-    tx.update(alvo.ref, { situacao: 'aberta', turmas, abertaEm: serverTimestamp() });
+    tx.update(alvo.ref, {
+      situacao: 'aberta',
+      turmas,
+      semProfessor,
+      perguntas: perguntasDoRascunho(alvo.data().perguntas),
+      perguntaAcademia: PERGUNTA_ACADEMIA,
+      abertaEm: serverTimestamp(),
+    });
     gravarLinksQueFaltam(tx, profs);
   });
 }

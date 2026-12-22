@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Info, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dayKeyOf } from '../../lib/operacional/month.js';
-import { abreAPartirDe, fimPassou, MAX_PERGUNTAS, podeAbrir, problemaDaPesquisa } from '../../lib/professor/pesquisas.js';
+import {
+  abreAPartirDe, fimPassou, MAX_PERGUNTAS, PERGUNTA_ACADEMIA, podeAbrir, problemaDaPesquisa, textoDaPergunta,
+} from '../../lib/professor/pesquisas.js';
 import { BOTAO, BOTAO_PRI, Confirmacao } from './Confirmacao.jsx';
 import { diaTexto, periodoTexto } from './pesquisasTexto.js';
 
@@ -24,7 +26,7 @@ function problemaDoPasso(form, passo) {
   return p;
 }
 
-export function PesquisaForm({ id, inicial, turmaHoje, hoje = dayKeyOf(new Date()), outraAberta, onSalvar, onAbrir, onExcluir, onVoltar }) {
+export function PesquisaForm({ id, inicial, turmaHoje, semProfessorHoje = 0, hoje = dayKeyOf(new Date()), outraAberta, onSalvar, onAbrir, onExcluir, onVoltar }) {
   const [form, setForm] = useState(inicial);
   const [passo, setPasso] = useState(0);
   const [confirmar, setConfirmar] = useState(null); // 'abrir' | 'excluir'
@@ -161,7 +163,12 @@ export function PesquisaForm({ id, inicial, turmaHoje, hoje = dayKeyOf(new Date(
             <button type="button" onClick={somarPergunta} disabled={form.perguntas.length >= MAX_PERGUNTAS} className={cn(BOTAO, 'self-start')}>
               <Plus size={15} aria-hidden="true" />Adicionar pergunta
             </button>
-            <p className="m-0 text-[12.5px] text-muted-foreground">De 1 a 5 perguntas, todas de 0 a 10. Só a principal conta no plano de carreira.</p>
+            <p className="m-0 text-[12.5px] text-muted-foreground">De 1 a 5 perguntas, todas de 0 a 10. Só a principal conta no plano de carreira. O [professor] vira o nome de quem dá a aula, como em “do professor Bruno” ou “da professora Ana”.</p>
+            <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-3">
+              <b className="block text-[12.5px] font-semibold text-foreground/80">Depois, a nota da academia</b>
+              <p className="m-0 mt-1 text-[14px] font-medium leading-snug">{PERGUNTA_ACADEMIA}</p>
+              <p className="m-0 mt-1.5 text-[12.5px] text-muted-foreground">Toda pesquisa termina com ela. A nota fica com a academia e não entra na avaliação de nenhum professor.</p>
+            </div>
           </div>
         )}
 
@@ -171,9 +178,10 @@ export function PesquisaForm({ id, inicial, turmaHoje, hoje = dayKeyOf(new Date(
               <dt className="text-muted-foreground">Nome</dt><dd className="m-0">{form.nome}</dd>
               <dt className="text-muted-foreground">Período</dt><dd className="num m-0">{periodoTexto(form.inicio, form.fim)}</dd>
               <dt className="text-muted-foreground">Turma ao abrir</dt>
-              <dd className="m-0">{turmaHoje == null ? 'Contando os alunos…' : `${turmaHoje} ${turmaHoje === 1 ? 'aluno' : 'alunos'} da carteira dos professores, hoje`}</dd>
-              <dt className="text-muted-foreground">Principal</dt><dd className="m-0">{principal?.texto}</dd>
+              <dd className="m-0">{turmaHoje == null ? 'Contando os alunos…' : `${turmaHoje} ${turmaHoje === 1 ? 'aluno' : 'alunos'} da carteira dos professores, hoje${semProfessorHoje > 0 ? `, e mais ${semProfessorHoje} sem professor, que avaliam só a academia pelo app` : ''}`}</dd>
+              <dt className="text-muted-foreground">Principal</dt><dd className="m-0">{textoDaPergunta(principal?.texto, null)}</dd>
               <dt className="text-muted-foreground">Outras</dt><dd className="m-0">{outras === 0 ? 'nenhuma' : outras === 1 ? '1 pergunta' : `${outras} perguntas`}</dd>
+              <dt className="text-muted-foreground">Academia</dt><dd className="m-0">{PERGUNTA_ACADEMIA}</dd>
             </dl>
             <p className="m-0 flex items-start gap-2.5 rounded-xl bg-brand-50 px-3.5 py-3 text-[13px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
               <Info size={16} aria-hidden="true" className="mt-0.5 flex-none" />

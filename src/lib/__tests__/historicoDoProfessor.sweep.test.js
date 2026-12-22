@@ -77,7 +77,7 @@ const REVISADOS = {
   'src/views/settings/equipe/DarAcessoDialog.jsx': 'acesso da equipe, pela ficha',
   'api/_equipe.js': 'ficha da equipe (conferência do papel)',
   'api/_professorLink.js': 'vínculo do login com o professor',
-  'api/_npsPublico.js': 'resposta e totais da pesquisa de NPS, não grava lead',
+  'api/_npsDados.js': 'resposta e totais da pesquisa de NPS, não grava lead',
   'api/admin-users.js': 'papel da equipe e desligamento (alunos pelo professorChangePatch)',
   'api/invite-accept.js': 'convite de professor',
   'api/invite-create.js': 'convite de professor',

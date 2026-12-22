@@ -6,14 +6,78 @@
 import { getSafeDateOrNull } from '../dates.js';
 import { dayKeyOf } from '../operacional/month.js';
 import { chaveDaPesquisa } from '../carreira/periodo.js';
-import { carteiraAt } from './carteira.js';
+import { carteiraAt, estadoEm } from './carteira.js';
 import { npsDe, npsDoAno, RESPOSTAS_MINIMAS } from './nps.js';
 import { pct } from '../crm/stats.js';
 
-// A página pública diz "Avaliando as aulas de <nome>" e não sabe o gênero de
-// quem dá a aula, então a pergunta padrão fala das aulas.
-export const PERGUNTA_PRINCIPAL_PADRAO = 'De 0 a 10, quanto você recomendaria essas aulas a um amigo?';
+// A pergunta principal fala do atendimento, com o nome de quem dá a aula
+// (Johnny, 22/12/2026). O [professor] vira o nome na hora de mostrar.
+export const PERGUNTA_PRINCIPAL_PADRAO = 'De 0 a 10, como você avalia o atendimento de [professor]?';
+const PERGUNTA_ANTIGA = 'De 0 a 10, quanto você recomendaria essas aulas a um amigo?';
 export const MAX_PERGUNTAS = 5;
+
+// A segunda avaliação é a da academia, com o texto fixo. A nota tem total
+// próprio, sem professorId: nunca entra na conta de nenhum professor.
+export const PERGUNTA_ACADEMIA = 'De 0 a 10, quanto você recomendaria a academia a um amigo?';
+export const ACADEMIA_ID = 'academia';
+export const COMENTARIO_MAX = 500;
+
+// Como a frase chama quem dá a aula, pelo `tratamento` do cadastro (as opções
+// da tela são o TRATAMENTOS de `equipe/ficha.js`). Sem escolha, só o nome.
+const ehTratamento = (t) => t === 'professor' || t === 'professora';
+
+// A palavra antes do [professor] acompanha quem dá a aula, porque o gestor pode
+// escrever "de", "do" ou "do professor [professor]" na pergunta dele.
+const DE = Object.freeze({ professor: 'do ', professora: 'da ', soNome: 'de ' });
+const LIGACAO = Object.freeze({
+  de: DE, do: DE, da: DE,
+  o: { professor: 'o ', professora: 'a ', soNome: '' },
+  ao: { professor: 'ao ', professora: 'à ', soNome: 'a ' },
+  com: { professor: 'com o ', professora: 'com a ', soNome: 'com ' },
+});
+// Sem lookbehind, que derruba o Safari antigo.
+const ANTES_DO_NOME = /(^|[^\p{L}])(de|do|da|o|ao|com) (?:professora? )?\[professor\]/gu;
+
+// O texto que o aluno lê: "o atendimento do professor Bruno", "da professora
+// Ana" ou, sem o tratamento no cadastro, "de Bruno". Sem professor (a lista da
+// gestão), "do professor".
+export function textoDaPergunta(texto, professor) {
+  const nome = String(professor?.nome || '').trim().split(/\s+/)[0];
+  const trato = ehTratamento(professor?.tratamento) ? professor.tratamento : null;
+  const quem = !nome ? 'professor' : trato ? `${trato} ${nome}` : nome;
+  const forma = nome && !trato ? 'soNome' : nome && trato === 'professora' ? 'professora' : 'professor';
+  return String(texto || '')
+    .replace(ANTES_DO_NOME, (_, borda, palavra) => `${borda}${LIGACAO[palavra][forma]}${quem}`)
+    .replaceAll('[professor]', () => quem);
+}
+
+// O rascunho feito com a pergunta padrão de antes passa a ter a de agora. Quem
+// escreveu a própria pergunta fica com ela, e a pesquisa aberta não muda.
+export const perguntasDoRascunho = (perguntas) =>
+  (perguntas || []).map((q) => (q?.texto === PERGUNTA_ANTIGA ? { ...q, texto: PERGUNTA_PRINCIPAL_PADRAO } : q));
+
+// As perguntas que um aluno responde, com o nome do professor no texto e a da
+// academia por último. Sem professor, só a da academia.
+export function perguntasDoAluno(pesquisa, professor) {
+  const doProfessor = professor
+    ? (pesquisa?.perguntas || []).map((q) => ({ id: q.id, texto: textoDaPergunta(q.texto, professor) }))
+    : [];
+  return pesquisa?.perguntaAcademia ? [...doProfessor, { id: ACADEMIA_ID, texto: pesquisa.perguntaAcademia }] : doProfessor;
+}
+
+// As notas que chegaram, separadas em { notas, notaAcademia }. Null quando não
+// cobrem exatamente as perguntas ou alguma não é inteira de 0 a 10.
+export function notasDaResposta(recebidas, perguntas) {
+  if (!recebidas || typeof recebidas !== 'object' || Array.isArray(recebidas)) return null;
+  const ids = (perguntas || []).map((q) => q.id);
+  const valem = ids.length > 0 && Object.keys(recebidas).length === ids.length
+    && ids.every((id) => Object.hasOwn(recebidas, id) && Number.isInteger(recebidas[id]) && recebidas[id] >= 0 && recebidas[id] <= 10);
+  if (!valem) return null;
+  const { [ACADEMIA_ID]: notaAcademia = null, ...notas } = recebidas;
+  return { notas, notaAcademia };
+}
+
+const ehDaAcademia = (total) => total?.academia === true;
 
 // Date local do dia 'AAAA-MM-DD', ou null quando o texto não é um dia que existe.
 function diaDe(texto) {
@@ -56,6 +120,7 @@ export function paraGravar(f) {
     // campo fica porque a regra da pesquisa encerrada compara o ciclo.
     ciclo: Number(f.inicio.slice(0, 4)),
     perguntas: f.perguntas.map((p, i) => ({ id: `p${i + 1}`, texto: p.texto.trim(), principal: Boolean(p.principal) })),
+    perguntaAcademia: PERGUNTA_ACADEMIA,
   };
 }
 
@@ -113,6 +178,27 @@ export function turmasDoDia({ clientes, contratos, planos, professores, agora })
   return turmas;
 }
 
+// Quantos alunos com contrato em vigor não estão em turma nenhuma: pelo app,
+// eles respondem só a nota da academia.
+export function semProfessorNoDia({ clientes, contratos, agora, turmas }) {
+  const vigentes = new Set((contratos || []).filter((c) => estadoEm([c], agora) === 'vigente').map((c) => c.leadId));
+  const total = (clientes || []).filter((l) => l?.id && vigentes.has(l.id)).length;
+  const comProfessor = Object.values(turmas || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+  return Math.max(0, total - comProfessor);
+}
+
+// O que um aluno avalia nesta pesquisa: { professor, academia }, ou null quando
+// ele não responde. Só responde quem tem contrato em vigor. O professor entra
+// quando está ativo, tem turma na pesquisa e o aluno está na carteira dele; os
+// outros avaliam só a academia. `contratos` são os do aluno, normalizados.
+export function oQueAvalia({ pesquisa, lead, professor, contratos, planos, agora }) {
+  if (estadoEm(contratos, agora) !== 'vigente') return null;
+  const naTurma = Boolean(professor) && professor.ativo !== false && Number(pesquisa?.turmas?.[professor.id]) > 0
+    && carteiraAt({ leads: [lead], contratos, planos, professor, data: agora }).some((a) => a.estado === 'vigente');
+  const academia = Boolean(pesquisa?.perguntaAcademia);
+  return naTurma || academia ? { professor: naTurma ? professor : null, academia } : null;
+}
+
 // Quanto falta para a nota da turma valer (10 respostas e metade da turma).
 // A turma de menos de 10 alunos nunca vale.
 export function progressoDaTurma(turma, respostas) {
@@ -147,12 +233,37 @@ export function npsDoCiclo({ pesquisas, totais, professorId, trilha, chave, meta
   return { itens, ...npsDoAno(itens.map((i) => i.resultado), { meta }), promotores: pct(promotores, respostas) };
 }
 
-// A pesquisa em curso com as respostas e a turma de todos os professores, para
-// o cartão da lista de professores. Null sem pesquisa aberta.
+// A nota da academia numa pesquisa: o NPS, a média e as três contagens. Null
+// quando a pesquisa não pergunta da academia. Sem resposta, `respostas` é 0.
+export function notaDaAcademia(pesquisa, totais) {
+  if (!pesquisa?.perguntaAcademia) return null;
+  const total = (totais || []).find((t) => ehDaAcademia(t) && t.pesquisaId === pesquisa.id);
+  const q = total?.porPergunta?.[ACADEMIA_ID];
+  const respostas = Number(total?.respostas) || 0;
+  return {
+    respostas,
+    nps: respostas > 0 ? npsDe({ respostas, porPergunta: total.porPergunta }).perguntas[ACADEMIA_ID].nps : null,
+    media: respostas > 0 ? (Number(q?.soma) || 0) / respostas : null,
+    promotores: Number(q?.promotores) || 0,
+    neutros: Number(q?.neutros) || 0,
+    detratores: Number(q?.detratores) || 0,
+  };
+}
+
+// Quantas pessoas responderam e quantas podiam. Com a nota da academia, toda
+// resposta passa pelo total dela, e quem não tem professor também conta. Sem
+// ela, vale a soma dos professores.
+export function respostasDaPesquisa(pesquisa, totais) {
+  const daPesquisa = (totais || []).filter((t) => t.pesquisaId === pesquisa?.id);
+  const soma = (lista) => lista.reduce((a, t) => a + (Number(t.respostas) || 0), 0);
+  const turma = Object.values(pesquisa?.turmas || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+  if (!pesquisa?.perguntaAcademia) return { respostas: soma(daPesquisa.filter((t) => !ehDaAcademia(t))), turma };
+  return { respostas: soma(daPesquisa.filter(ehDaAcademia)), turma: turma + (Number(pesquisa.semProfessor) || 0) };
+}
+
+// A pesquisa em curso com as respostas e quem podia responder, para o cartão da
+// lista de professores. Null sem pesquisa aberta.
 export function resumoDaPesquisa(pesquisas, totais, hoje) {
   const pesquisa = pesquisaEmCurso(pesquisas, hoje);
-  if (!pesquisa) return null;
-  const respostas = (totais || []).filter((t) => t.pesquisaId === pesquisa.id).reduce((a, t) => a + (Number(t.respostas) || 0), 0);
-  const turma = Object.values(pesquisa.turmas || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-  return { pesquisa, respostas, turma };
+  return pesquisa ? { pesquisa, ...respostasDaPesquisa(pesquisa, totais) } : null;
 }

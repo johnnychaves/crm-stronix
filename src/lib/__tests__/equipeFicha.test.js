@@ -61,19 +61,19 @@ describe('o anel', () => {
     emailPessoal: 'marina@gmail.com', endereco: { street: 'Rua A', number: '10', city: 'Porto Alegre' },
     vinculo: 'clt', cref: '021904-G/RS', foto: { url: 'u' }, movimentacoes: [{ tipo: 'admissao', data: '2024-03-12' }],
   };
-  it('professor formado conta dez itens, com o CREF', () => {
-    const r = faltasDaFicha({ funcao: 'professor', ficha: { ...completa, cref: '' }, professor: prof({ photoUrl: 'x' }) });
-    expect(r.total).toBe(10);
+  it('professor formado conta onze itens, com o CREF e o professor ou professora', () => {
+    const r = faltasDaFicha({ funcao: 'professor', ficha: { ...completa, cref: '' }, professor: prof({ photoUrl: 'x', tratamento: 'professora' }) });
+    expect(r.total).toBe(11);
     expect(r.faltam.map((f) => f.id)).toEqual(['cref']);
   });
   it('estagiário não tem CREF', () => {
-    const r = faltasDaFicha({ funcao: 'professor', ficha: { ...completa, vinculo: 'estagio', cref: '' }, professor: prof({ photoUrl: 'x' }) });
-    expect(r.total).toBe(9);
+    const r = faltasDaFicha({ funcao: 'professor', ficha: { ...completa, vinculo: 'estagio', cref: '' }, professor: prof({ photoUrl: 'x', tratamento: 'professor' }) });
+    expect(r.total).toBe(10);
     expect(r.faltam).toEqual([]);
   });
   it('a foto do professor é a do cadastro do professor', () => {
     const r = faltasDaFicha({ funcao: 'professor', ficha: completa, professor: prof() });
-    expect(r.faltam.map((f) => f.id)).toEqual(['foto']);
+    expect(r.faltam.map((f) => f.id)).toEqual(['foto', 'tratamento']);
   });
   it('pessoa sem ficha mostra tudo faltando, com o bloco de cada item', () => {
     const r = faltasDaFicha({ funcao: 'consultor', ficha: null, professor: null });
@@ -126,6 +126,13 @@ describe('patch de cada bloco', () => {
     expect(r.ficha.movimentacoes).toHaveLength(1);
     expect(r.ficha.movimentacoes[0]).toMatchObject({ tipo: 'admissao', data: '2024-03-12', vinculo: 'clt' });
     expect(r.professor).toEqual({ modalidadeIds: ['m-func'] });
+  });
+  it('trabalho: o professor ou professora vai para o cadastro do professor, e o que não existe fica de fora', () => {
+    const form = { vinculo: 'clt', admissao: '2024-03-12', cref: '', modalidadeIds: ['m-func'] };
+    expect(patchDoBloco('trabalho', { ...form, tratamento: 'professora' }, ctx).professor).toEqual({ modalidadeIds: ['m-func'], tratamento: 'professora' });
+    expect(patchDoBloco('trabalho', { ...form, tratamento: '' }, ctx).professor).toEqual({ modalidadeIds: ['m-func'] });
+    expect(patchDoBloco('trabalho', { ...form, tratamento: 'outro' }, ctx).professor).toEqual({ modalidadeIds: ['m-func'] });
+    expect(formDoBloco('trabalho', { funcao: 'professor', professor: prof({ tratamento: 'professora' }) }).tratamento).toBe('professora');
   });
   it('trabalho: estagiário não guarda CREF, e quem não é professor não mexe em professor', () => {
     const r = patchDoBloco('trabalho', { vinculo: 'estagio', admissao: '2026-02-02', cref: 'X' }, ctx);

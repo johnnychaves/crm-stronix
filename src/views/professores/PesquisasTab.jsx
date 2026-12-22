@@ -6,8 +6,13 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useLatestRef } from '../../hooks/useLatestRef.js';
 import { npsLinkDe } from '../../lib/npsLink.js';
 import { abrirPesquisa, encerrarPesquisa, excluirRascunho, gerarLinksQueFaltam, salvarRascunho } from '../../lib/npsWrites.js';
-import { abreAPartirDe, estadoDaPesquisa, fimPassou, novaPesquisa, pesquisaEmCurso, podeAbrir, progressoDaTurma } from '../../lib/professor/pesquisas.js';
+import {
+  abreAPartirDe, estadoDaPesquisa, fimPassou, notaDaAcademia, novaPesquisa, perguntasDoRascunho, PERGUNTA_ACADEMIA, pesquisaEmCurso,
+  podeAbrir, progressoDaTurma, respostasDaPesquisa, textoDaPergunta,
+} from '../../lib/professor/pesquisas.js';
 import { BOTAO, BOTAO_PRI, Confirmacao } from './Confirmacao.jsx';
+import { NotaDaAcademia, RespostasDialog } from './NotaDaAcademia.jsx';
+import { sinal } from './npsTexto.js';
 import { PesquisaForm } from './PesquisaForm.jsx';
 import { diaTexto, periodoTexto, prazoTexto } from './pesquisasTexto.js';
 import { origemDosLinks } from '../../lib/produto.js';
@@ -28,7 +33,7 @@ const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hove
 
 const listaDeNomes = (nomes) => (nomes.length < 2 ? nomes[0] : `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`);
 const somaDe = (obj) => Object.values(obj || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-const doForm = (p) => ({ nome: p.nome || '', inicio: p.inicio || '', fim: p.fim || '', perguntas: (p.perguntas || []).map((q) => ({ texto: q.texto || '', principal: Boolean(q.principal) })) });
+const doForm = (p) => ({ nome: p.nome || '', inicio: p.inicio || '', fim: p.fim || '', perguntas: perguntasDoRascunho(p.perguntas).map((q) => ({ texto: q.texto || '', principal: Boolean(q.principal) })) });
 
 function Selo({ estado, escuro = false }) {
   return (
@@ -97,7 +102,7 @@ function SemLink({ profs, onGerar, onGerou }) {
   );
 }
 
-function Destaque({ pesquisa, totaisPorId, profsPorId, hoje, onEncerrar, onGerarLinks, onCopiarLink }) {
+function Destaque({ pesquisa, totais, totaisPorId, profsPorId, hoje, onEncerrar, onGerarLinks, onCopiarLink, onVerRespostas }) {
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const botao = useRef(null);
@@ -114,8 +119,8 @@ function Destaque({ pesquisa, totaisPorId, profsPorId, hoje, onEncerrar, onGerar
     .map(([id, turma]) => ({ id, prof: profsPorId.get(id), turma: Number(turma) || 0, respostas: Number(totaisPorId.get(`${pesquisa.id}_${id}`)?.respostas) || 0 }))
     .sort((a, b) => String(a.prof?.nome || '').localeCompare(String(b.prof?.nome || ''), 'pt-BR'));
   const semLink = linhas.filter((l) => l.prof && !l.prof.npsCode).map((l) => l.prof);
-  const turmaTotal = somaDe(pesquisa.turmas);
-  const respondidas = linhas.reduce((a, l) => a + l.respostas, 0);
+  const { respostas: respondidas, turma: turmaTotal } = respostasDaPesquisa(pesquisa, totais);
+  const daAcademia = notaDaAcademia(pesquisa, totais);
   const fechar = () => { setConfirmar(false); requestAnimationFrame(() => botao.current?.focus()); };
   const encerrar = async () => {
     setOcupado(true);
@@ -130,7 +135,7 @@ function Destaque({ pesquisa, totaisPorId, profsPorId, hoje, onEncerrar, onGerar
       <div className="flex flex-wrap items-start justify-between gap-3.5">
         <div>
           <h2 ref={titulo} tabIndex={-1} id="pesq-destaque" className="m-0 flex flex-wrap items-center gap-2.5 font-display text-[20px] font-bold outline-none">{pesquisa.nome} <Selo estado="aberta" escuro /></h2>
-          <p className="mt-1 text-[13px] text-white/70">De {periodoTexto(pesquisa.inicio, pesquisa.fim)}, {prazoTexto(pesquisa, hoje)}. A nota vale com metade da turma e 10 respostas.</p>
+          <p className="mt-1 text-[13px] text-white/70">De {periodoTexto(pesquisa.inicio, pesquisa.fim)}, {prazoTexto(pesquisa, hoje)}. A nota {daAcademia ? 'do professor ' : ''}vale com metade da turma e 10 respostas.</p>
         </div>
         {!confirmar && <button ref={botao} type="button" onClick={() => setConfirmar(true)} className={BOTAO_ESCURO}>Encerrar agora</button>}
       </div>
@@ -151,7 +156,15 @@ function Destaque({ pesquisa, totaisPorId, profsPorId, hoje, onEncerrar, onGerar
         <b className="num font-display text-[56px] font-bold leading-none tracking-[-0.04em]">{respondidas}</b>
         <span className="text-white/75">de {turmaTotal} alunos já responderam</span>
       </div>
-      <div className="mt-3">
+      {daAcademia && (
+        <>
+          <NotaDaAcademia nota={daAcademia} escuro className="mt-5">
+            <button type="button" onClick={() => onVerRespostas(pesquisa)} className="mt-2.5 rounded text-[12.5px] font-semibold text-[#9FB6FF] outline-none hover:underline focus-visible:anel-foco">Ver respostas</button>
+          </NotaDaAcademia>
+          <h3 className="m-0 mt-6 text-[13px] font-semibold text-white/75">Os professores</h3>
+        </>
+      )}
+      <div className={daAcademia ? 'mt-2' : 'mt-3'}>
         {linhas.map((l) => <LinhaDoProfessor key={l.id} prof={l.prof} turma={l.turma} respostas={l.respostas} onCopiar={onCopiarLink} />)}
       </div>
     </section>
@@ -162,7 +175,7 @@ function Proxima({ pesquisa, emCurso, turmaHoje, hoje, onEditar, onAbrir }) {
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const botao = useRef(null);
-  const perguntas = pesquisa.perguntas || [];
+  const perguntas = perguntasDoRascunho(pesquisa.perguntas);
   const motivo = emCurso ? `Só abre depois que a ${emCurso.nome} encerrar.`
     : fimPassou(pesquisa, hoje) ? 'O fim desta pesquisa já passou. Edite as datas para abrir.'
     : !podeAbrir(pesquisa, hoje) ? `Abre a partir de ${diaTexto(abreAPartirDe(pesquisa.inicio)).slice(0, 5)}, uma semana antes do início, para a turma ser a da época da pesquisa.`
@@ -183,7 +196,8 @@ function Proxima({ pesquisa, emCurso, turmaHoje, hoje, onEditar, onAbrir }) {
       </h3>
       <p className="m-0 text-[13px] text-muted-foreground">De {periodoTexto(pesquisa.inicio, pesquisa.fim)}.{motivo ? ` ${motivo}` : ''}</p>
       <ol className="m-0 flex flex-col gap-1 pl-[18px] text-[13.5px] text-foreground/80">
-        {perguntas.map((q) => <li key={q.id}>{q.principal && <b>Principal: </b>}{q.texto}</li>)}
+        {perguntas.map((q) => <li key={q.id}>{q.principal && <b>Principal: </b>}{textoDaPergunta(q.texto, null)}</li>)}
+        <li><b>Academia: </b>{PERGUNTA_ACADEMIA}</li>
       </ol>
       {confirmar ? (
         <Confirmacao
@@ -204,11 +218,11 @@ function Proxima({ pesquisa, emCurso, turmaHoje, hoje, onEditar, onAbrir }) {
   );
 }
 
-function Historico({ pesquisas, totaisPorPesquisa, hoje, onEditar }) {
+function Historico({ pesquisas, totais, hoje, onEditar, onVerRespostas }) {
   return (
     <section aria-label="Todas as pesquisas" className="@container overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
-      <div aria-hidden="true" className="hidden h-[42px] grid-cols-[minmax(140px,1.2fr)_minmax(130px,1fr)_110px_110px] items-center gap-3.5 px-[22px] text-[12.5px] font-medium text-muted-foreground @[600px]:grid">
-        <span>Pesquisa</span><span>Período</span><span>Situação</span><span>Respostas</span>
+      <div aria-hidden="true" className="hidden h-[42px] grid-cols-[minmax(140px,1.2fr)_minmax(130px,1fr)_110px_90px_80px] items-center gap-3.5 px-[22px] text-[12.5px] font-medium text-muted-foreground @[600px]:grid">
+        <span>Pesquisa</span><span>Período</span><span>Situação</span><span>Respostas</span><span>Academia</span>
       </div>
       {pesquisas.length === 0 ? (
         <p className="m-0 border-t border-border px-[22px] py-4 text-[13px] text-muted-foreground">Nenhuma pesquisa criada ainda.</p>
@@ -216,16 +230,19 @@ function Historico({ pesquisas, totaisPorPesquisa, hoje, onEditar }) {
         <ul className="m-0 list-none p-0">
           {pesquisas.map((p) => {
             const estado = estadoDaPesquisa(p, hoje);
-            const resp = totaisPorPesquisa.get(p.id) ?? 0;
+            const { respostas, turma } = respostasDaPesquisa(p, totais);
+            const daAcademia = estado === 'rascunho' ? null : notaDaAcademia(p, totais);
             return (
-              <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-border px-4 py-3 @[600px]:min-h-14 @[600px]:grid-cols-[minmax(140px,1.2fr)_minmax(130px,1fr)_110px_110px] @[600px]:gap-3.5 @[600px]:px-[22px] @[600px]:py-0">
+              <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-border px-4 py-3 @[600px]:min-h-14 @[600px]:grid-cols-[minmax(140px,1.2fr)_minmax(130px,1fr)_110px_90px_80px] @[600px]:gap-3.5 @[600px]:px-[22px] @[600px]:py-0">
                 <span className="min-w-0">
                   <b className="font-semibold">{p.nome}</b>
                   {estado === 'rascunho' && <button type="button" onClick={() => onEditar(p)} className={cn(LINK, 'ml-2')}>Editar<span className="sr-only"> {p.nome}</span></button>}
+                  {estado !== 'rascunho' && respostas > 0 && <button type="button" onClick={() => onVerRespostas(p)} className={cn(LINK, 'ml-2')}>Ver respostas<span className="sr-only"> de {p.nome}</span></button>}
                 </span>
                 <span className="num text-[12.5px] text-muted-foreground @[600px]:col-start-2 @[600px]:row-start-1 @[600px]:text-[13px]">{periodoTexto(p.inicio, p.fim)}</span>
                 <span><Selo estado={estado} /></span>
-                <span className="num text-[13px] text-muted-foreground">{estado === 'rascunho' ? 'ainda não abriu' : `${resp} de ${somaDe(p.turmas)}`}</span>
+                <span className="num text-[13px] text-muted-foreground">{estado === 'rascunho' ? 'ainda não abriu' : `${respostas} de ${turma}`}</span>
+                <span className="num text-[13px] text-muted-foreground">{daAcademia?.nps == null ? <span className="hidden @[600px]:inline">–</span> : <>NPS <b className="font-semibold text-foreground">{sinal(daAcademia.nps)}</b></>}</span>
               </li>
             );
           })}
@@ -235,19 +252,15 @@ function Historico({ pesquisas, totaisPorPesquisa, hoje, onEditar }) {
   );
 }
 
-export function PesquisasTab({ db, appUser, tenantId, pesquisas, totais, professores, turmasHoje, turmasDoMomento, hoje, agora }) {
+export function PesquisasTab({ db, appUser, tenantId, pesquisas, totais, professores, turmasHoje, semProfessorHoje = 0, turmasDoMomento, hoje, agora, listenersActive = true }) {
   const toast = useToast();
   const [editando, setEditando] = useState(null); // { id, form }
+  const [verRespostas, setVerRespostas] = useState(null);
   const novaRef = useRef(null);
   const voltouRef = useRef(false);
 
   const profsPorId = useMemo(() => new Map((professores || []).map((p) => [p.id, p])), [professores]);
   const totaisPorId = useMemo(() => new Map((totais || []).map((t) => [`${t.pesquisaId}_${t.professorId}`, t])), [totais]);
-  const totaisPorPesquisa = useMemo(() => {
-    const m = new Map();
-    (totais || []).forEach((t) => m.set(t.pesquisaId, (m.get(t.pesquisaId) ?? 0) + (Number(t.respostas) || 0)));
-    return m;
-  }, [totais]);
   const ordenadas = useMemo(() => [...(pesquisas || [])].sort((a, b) => String(b.inicio).localeCompare(String(a.inicio))), [pesquisas]);
   const emCurso = pesquisaEmCurso(pesquisas, hoje);
   const rascunhos = [...ordenadas].reverse().filter((p) => estadoDaPesquisa(p, hoje) === 'rascunho');
@@ -294,7 +307,8 @@ export function PesquisasTab({ db, appUser, tenantId, pesquisas, totais, profess
   // A turma sai do instante do clique: a tela pode ter ficado aberta por dias.
   const abrir = async (id) => {
     const noClique = turmasDoMomento ? new Date() : agora;
-    await abrirPesquisa(db, id, { turmas: turmasDoMomento ? turmasDoMomento(noClique) : turmasHoje, conhecidas: pesquisas, agora: noClique });
+    const doClique = turmasDoMomento ? turmasDoMomento(noClique) : { turmas: turmasHoje, semProfessor: semProfessorHoje };
+    await abrirPesquisa(db, id, { ...doClique, conhecidas: pesquisas, agora: noClique });
     toast.success('Pesquisa aberta.');
   };
   const gerarLinks = async (ids) => {
@@ -327,6 +341,7 @@ export function PesquisasTab({ db, appUser, tenantId, pesquisas, totais, profess
         id={editando.id}
         inicial={editando.form}
         turmaHoje={turmaHoje}
+        semProfessorHoje={semProfessorHoje}
         hoje={hoje}
         outraAberta={emCurso && emCurso.id !== editando.id ? emCurso : null}
         onVoltar={voltar}
@@ -358,16 +373,17 @@ export function PesquisasTab({ db, appUser, tenantId, pesquisas, totais, profess
 
   return (
     <div>
-      <Destaque pesquisa={emCurso} totaisPorId={totaisPorId} profsPorId={profsPorId} hoje={hoje} onEncerrar={encerrar} onGerarLinks={gerarLinks} onCopiarLink={tenantId ? copiarLink : null} />
+      <Destaque pesquisa={emCurso} totais={totais} totaisPorId={totaisPorId} profsPorId={profsPorId} hoje={hoje} onEncerrar={encerrar} onGerarLinks={gerarLinks} onCopiarLink={tenantId ? copiarLink : null} onVerRespostas={setVerRespostas} />
       <div className={cn('grid grid-cols-1 items-start gap-4', proxima && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]')}>
         {proxima && <Proxima pesquisa={proxima} emCurso={emCurso} turmaHoje={turmaHoje} hoje={hoje} onEditar={(p) => setEditando({ id: p.id, form: doForm(p) })} onAbrir={abrirDaLista} />}
-        <Historico pesquisas={ordenadas} totaisPorPesquisa={totaisPorPesquisa} hoje={hoje} onEditar={(p) => setEditando({ id: p.id, form: doForm(p) })} />
+        <Historico pesquisas={ordenadas} totais={totais} hoje={hoje} onVerRespostas={setVerRespostas} onEditar={(p) => setEditando({ id: p.id, form: doForm(p) })} />
       </div>
       <p className="mt-4">
         <button ref={novaRef} type="button" onClick={() => setEditando({ id: null, form: novaPesquisa() })} className={BOTAO_PRI}>
           <Plus size={15} aria-hidden="true" />Nova pesquisa
         </button>
       </p>
+      <RespostasDialog db={db} pesquisa={verRespostas} totais={totais} profsPorId={profsPorId} listenersActive={listenersActive} onClose={() => setVerRespostas(null)} />
     </div>
   );
 }
