@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Configurações → Financeiro → Nota fiscal de serviço (spec
-// 2026-12-16-nota-fiscal-design, etapa 1): cada campo grava ao sair dele, o
+// A Loja da STRONIX Gestão: a vitrine e a página da nota fiscal de serviço (spec
+// 2026-12-16-nota-fiscal-design): cada campo grava ao sair dele, o
 // que não passa mostra o problema e não grava, e a emissão continua desligada
 // até o emissor estar conectado. A chave que liga é só do gestor e pede
 // confirmação. A gravação e o servidor são dublês.
@@ -12,26 +12,27 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { configNotaFiscal } from '../notaFiscal/config.js';
 
-vi.mock('../financeiro/configWrites.js', () => ({ gravarConfigFinanceiro: vi.fn(async () => {}) }));
+vi.mock('../firebase.js', () => ({ auth: { currentUser: null } }));
 vi.mock('../notaFiscalWrites.js', () => ({ gravarConfigNota: vi.fn(async () => {}) }));
 const servidor = vi.hoisted(() => ({ situacao: null, ligar: null }));
 vi.mock('../notaFiscalApi.js', () => ({ pedirNota: vi.fn(async (acao) => (acao === 'nota-situacao' ? servidor.situacao() : servidor.ligar())) }));
 const { pedirNota } = await import('../notaFiscalApi.js');
 const { gravarConfigNota } = await import('../notaFiscalWrites.js');
-const { FinanceiroSection } = await import('../../views/settings/financeiro/FinanceiroSection.jsx');
+const { LojaView } = await import('../../views/loja/LojaView.jsx');
 import { exemploDoRepasse, exemploDoTexto } from '../notaFiscalTela.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
-const appUser = { id: 'g1', name: 'Johnny', role: 'admin' };
+const ACAD = 'academia-stronix-teste';
+const appUser = { id: 'g1', name: 'Johnny', role: 'admin', tenantId: ACAD, tenantModules: ['faltosos'] };
 const CNPJ_OK = '11222333000181';
 
 let root = null;
-async function montar(notaFiscal, props = {}) {
-  const financeiro = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { credito: {} }, notaFiscal: configNotaFiscal({ notaFiscal }), pronta: true, erro: false };
+async function montar(notaFiscal, { sub = 'notaFiscal', lido = {}, ...props } = {}) {
+  const financeiro = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { credito: {} }, notaFiscal: configNotaFiscal({ notaFiscal }), pronta: true, erro: false, ...lido };
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => {
-    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(FinanceiroSection, { db: {}, appUser, ...props })))));
+    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(LojaView, { db: {}, appUser, tenantId: ACAD, sub, ...props })))));
   });
 }
 beforeEach(() => {
@@ -96,9 +97,9 @@ describe('a chave que liga a emissão', () => {
 
   it('ligada: diz desde quando, leva às notas e desliga com confirmação', async () => {
     servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
-    await montar({ ...PRONTA, ligada: true, desde: '2026-12-22' }, { notasHref: '/acad/financeiro/notas-fiscais' });
+    await montar({ ...PRONTA, ligada: true, desde: '2026-12-22' });
     expect(situacao()).toBe('Ligada desde 22/12/2026. A nota sai sozinha a cada recebimento.');
-    expect(botao('Ver as notas').getAttribute('href')).toBe('/acad/financeiro/notas-fiscais');
+    expect(botao('Ver as notas').getAttribute('href')).toBe(`/${ACAD}/financeiro/notas-fiscais`);
     await clicar(chaveDaEmissao());
     expect(janela().textContent).toContain('fica sem nota');
     await clicar(botao('Desligar', janela()));
@@ -106,12 +107,47 @@ describe('a chave que liga a emissão', () => {
   });
 
   it('quem não é gestor não tem a chave', async () => {
-    await montar(PRONTA, { appUser: { id: 'c1', name: 'Bia', role: 'consultant' } });
+    const bia = { ...appUser, id: 'c1', name: 'Bia', role: 'consultant', acesso: { atende: true, permissoes: ['cfg.contratos'] } };
+    await montar(PRONTA, { appUser: bia });
+    expect(chaveDaEmissao()).toBe(null);
+    expect(campo('CNPJ')).toBeTruthy();
+  });
+});
+
+describe('a vitrine da Loja da Gestão', () => {
+  it('mostra só a nota fiscal, com a chave no cartão, e não pergunta nada ao Stronizap', async () => {
+    const rede = vi.fn();
+    vi.stubGlobal('fetch', rede);
+    servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
+    await montar(PRONTA, { sub: null });
+    expect(document.body.textContent).toContain('Loja da STRONIX Gestão');
+    expect(document.body.textContent).not.toContain('Stronizap');
+    expect(botao('Configurar').getAttribute('href')).toBe(`/${ACAD}/loja/nota-fiscal`);
+    expect(botao('Ver as notas')).toBe(null);
+    await clicar(chaveDaEmissao());
+    await clicar(botao('Ligar', janela()));
+    expect(pedirNota).toHaveBeenCalledWith('nota-ligar', { ligar: true });
+    expect(rede).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('o endereço do Stronizap cai na vitrine', async () => {
+    await montar(PRONTA, { sub: 'stronizap' });
+    expect(botao('Configurar')).toBeTruthy();
+  });
+
+  it('sem a configuração lida, espera; com erro, avisa. Nunca mostra "Desligada" por engano', async () => {
+    await montar(PRONTA, { sub: null, lido: { pronta: false } });
+    expect(document.body.textContent).toBe('Carregando a Loja…');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar(PRONTA, { lido: { erro: true } });
+    expect(document.querySelector('[role="alert"]').textContent).toContain('Recarregue a página.');
     expect(chaveDaEmissao()).toBe(null);
   });
 });
 
-describe('Configurações → Financeiro → Nota fiscal', () => {
+describe('a configuração na página da nota fiscal', () => {
   it('grava o imposto no Simples com vírgula e recusa zero', async () => {
     await montar(undefined);
     await digitar(campo('Imposto no Simples'), '6,54');

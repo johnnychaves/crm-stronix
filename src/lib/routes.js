@@ -16,7 +16,7 @@
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia, enderecoDaAcademia } from './tenantSlug.js';
 import { ACTIONS, atendeLeads, can, canOpenScreen, isGestor, isMetaParticipant, podeConfigurar, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
-import { lojaLiberada } from './loja.js';
+import { lojaDaGestao, temLoja } from './loja.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -176,12 +176,14 @@ export const FEED_SUBS = Object.freeze({
   comentarios: 'comentarios',
 });
 
-// A Loja do Stronilead (src/lib/loja.js): a vitrine é o endereço curto
-// /<academia>/loja (a LojaView manda sub null para ela), e cada produto tem a
-// página dele.
+// A Loja (src/lib/loja.js): a vitrine é o endereço curto /<academia>/loja (a
+// LojaView manda sub null para ela), e cada produto tem a página dele: o
+// Stronizap no Stronilead e a nota fiscal na STRONIX Gestão. O produto do outro
+// sistema mostra a vitrine (paginaDaLoja).
 export const LOJA_SUBS = Object.freeze({
   vitrine: 'vitrine',
   stronizap: 'stronizap',
+  notaFiscal: 'nota-fiscal',
 });
 
 // id da tela (os mesmos valores de activeTab de sempre) para os segmentos
@@ -236,7 +238,8 @@ export const SCREENS = Object.freeze({
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
   relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
   settings: tela(['configuracoes'], 'Configurações', { cfg: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
-  // Só do Stronilead, para toda a equipe (lojaLiberada, lido no canAccess).
+  // No Stronilead, para toda a equipe; na Gestão, para quem configura a nota
+  // fiscal (temLoja, lido no canAccess).
   loja: tela(['loja'], 'Loja', { loja: true, subs: LOJA_SUBS, subPadrao: 'vitrine' }),
   profile: tela(['perfil-da-academia'], 'Perfil da academia', { gestor: true }),
   billing: tela(['plano-e-faturas'], 'Plano e faturas', { gestor: true }),
@@ -573,8 +576,11 @@ export function canGoBackInApp(historyState) {
 export function canAccess(screen, appUser) {
   if (!own(SCREENS, screen)) return true;
   const def = SCREENS[screen];
+  // A Loja da Gestão vai pela permissão, como as Configurações: quem não atende
+  // leads mas configura a nota fiscal também entra.
+  if (def.loja && lojaDaGestao(appUser)) return true;
   if (!canOpenScreen(appUser, screen, def)) return false;
-  if (def.loja && !lojaLiberada(appUser)) return false;
+  if (def.loja && !temLoja(appUser)) return false;
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
   if (def.moduloDoProfessor && soDaAula(appUser) && !hasModule(appUser?.tenantModules, def.moduloDoProfessor)) return false;
   if (screen === 'professorPerfil' && !soDaAula(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
@@ -641,6 +647,7 @@ function blockedNotice(screen, appUser) {
   // Com o perfil de acesso gravado, a tela é do perfil, não do gestor. Sem ele,
   // quem esbarra numa tela do catálogo esbarrou no que era só do gestor. Quem
   // não atende leads nunca teve essas telas: não estão liberadas.
+  if (def.loja) return 'nao-liberada';
   const doPerfil = Boolean(appUser?.acesso) || (Boolean(appUser) && !atendeLeads(appUser));
   if (def.perm && !can(appUser, def.perm)) return doPerfil ? 'nao-liberada' : 'so-gestor';
   if (def.cfg && !podeConfigurar(appUser)) return doPerfil ? 'nao-liberada' : 'so-gestor';

@@ -1,18 +1,18 @@
-// src/views/settings/financeiro/EmissaoDaNota.jsx
-// A chave que liga e desliga a emissão das notas e a linha de situação do
-// painel (Configurações → Financeiro → Nota fiscal de serviço). Quem grava é o
+// src/views/loja/EmissaoDaNota.jsx
+// A chave que liga e desliga a emissão das notas e a linha de situação, na
+// vitrine da Loja e na página da nota fiscal. Quem grava é o
 // servidor (nota-ligar), que confere a chave do emissor antes; o `ligada` novo
 // chega pela leitura ao vivo da configuração. Só o gestor tem a chave, e os
 // dois lados pedem confirmação: ligar passa a emitir nota de verdade, e o que
 // for recebido com a emissão desligada fica sem nota.
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog.jsx';
-import { Switch } from '../../../components/ui/switch.jsx';
-import { useToast } from '../../../contexts/ToastContext.jsx';
-import { pedirNota } from '../../../lib/notaFiscalApi.js';
-import { situacaoDaEmissao } from '../../../lib/notaFiscalTela.js';
-import { cn } from '../../../lib/utils.js';
-import { BOTAO_CHEIO, BOTAO_CONTORNO } from '../../financeiro/estilos.js';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
+import { Switch } from '../../components/ui/switch.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { pedirNota } from '../../lib/notaFiscalApi.js';
+import { situacaoDaEmissao } from '../../lib/notaFiscalTela.js';
+import { cn } from '../../lib/utils.js';
+import { BOTAO_CHEIO, BOTAO_CONTORNO } from '../financeiro/estilos.js';
 
 const TOM = {
   bom: 'text-emerald-700 dark:text-emerald-300',

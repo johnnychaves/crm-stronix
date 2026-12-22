@@ -1,11 +1,14 @@
-// A Loja do Stronilead: produtos que a academia testa e liga sem ninguém da
-// STRONIX mexer. Hoje só o Stronizap (Johnny, 11/12/2026). Plano:
-// https://claude.ai/artifact/UKVfY9JPZ2XU3UwSz37EY6. O servidor é o
-// api/_loja.js, pelas ações loja-* do /api/zap.
+// A Loja: ferramentas que a academia liga sem ninguém da STRONIX mexer. Cada
+// sistema tem a dele. No Stronilead é o Stronizap (Johnny, 11/12/2026; plano
+// https://claude.ai/artifact/UKVfY9JPZ2XU3UwSz37EY6), com o servidor no
+// api/_loja.js, pelas ações loja-* do /api/zap. Na STRONIX Gestão é a nota
+// fiscal (Johnny, 22/12/2026: "a nota fiscal você coloca dentro da loja para
+// ligar e desligar"), pelas ações nota-*.
 //
-// Puro, só com o produto.js: o menu (sidebarNav), a rota (routes.js) e a tela
-// leem daqui.
+// Puro, só com o produto.js e o acesso.js: o menu (sidebarNav), a rota
+// (routes.js) e a tela leem daqui, e a api/ também.
 
+import { ACTIONS, can } from './acesso.js';
 import { ehGestao } from './produto.js';
 
 // Aberta a todas as academias do Stronilead depois do teste ponta a ponta
@@ -14,16 +17,41 @@ import { ehGestao } from './produto.js';
 export const LOJA_PARA_TODOS = true;
 export const LOJA_ACADEMIAS_DE_TESTE = Object.freeze(['academia-stronix-teste']);
 
-// A Loja é só do Stronilead (Johnny, 11/12/2026): a STRONIX Gestão não tem.
-// Toda a equipe vê; quem ativa é o gestor (o servidor confere).
+// A Loja do Stronilead, a do Stronizap. Toda a equipe vê; quem ativa é o
+// gestor (o servidor confere).
 export function lojaLiberada(appUser) {
   if (!appUser?.tenantId || appUser.superAdminOnly) return false;
   if (ehGestao(appUser.tenantModules)) return false;
   return LOJA_PARA_TODOS || LOJA_ACADEMIAS_DE_TESTE.includes(appUser.tenantId);
 }
 
-// Até quando o item Loja do menu leva o balão "Novo".
+// A Loja da STRONIX Gestão. Como só tem a nota fiscal, aparece para quem pode
+// configurá-la (cfg.contratos, a mesma permissão das regras). A chave que liga
+// a emissão é só do gestor (o servidor confere).
+export function lojaDaGestao(appUser) {
+  if (!appUser?.tenantId || appUser.superAdminOnly) return false;
+  return ehGestao(appUser.tenantModules) && can(appUser, ACTIONS.CFG_CONTRATOS);
+}
+
+export function temLoja(appUser) {
+  return lojaLiberada(appUser) || lojaDaGestao(appUser);
+}
+
+// A página de produto que o endereço pede, ou null para a vitrine. O produto
+// do outro sistema cai na vitrine.
+export function paginaDaLoja(appUser, sub) {
+  const daqui = lojaDaGestao(appUser) ? 'notaFiscal' : 'stronizap';
+  return sub === daqui ? sub : null;
+}
+
+// Até quando o item Loja do menu leva o balão "Novo", e o que ele diz.
 export const LOJA_NOVO_ATE = '2027-01-31';
+
+export function novoDaLoja(appUser) {
+  return lojaDaGestao(appUser)
+    ? { title: 'Loja da STRONIX Gestão', description: 'As ferramentas da academia para ligar e configurar num lugar só. A primeira é a nota fiscal de serviço.' }
+    : { title: 'Loja do Stronilead', description: 'Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis.' };
+}
 
 // O que a tela mostra no lugar do botão, a partir da resposta do loja-situacao.
 export const ESTADO_DA_LOJA = Object.freeze({

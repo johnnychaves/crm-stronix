@@ -137,7 +137,7 @@ import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
 import { RelatoriosView } from './views/relatorios/RelatoriosView.jsx';
 import { LojaView } from './views/loja/LojaView.jsx';
-import { LOJA_NOVO_ATE } from './lib/loja.js';
+import { LOJA_NOVO_ATE, novoDaLoja } from './lib/loja.js';
 import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { MensagensView } from './views/mensagens/MensagensView.jsx';
@@ -1955,9 +1955,9 @@ useEffect(() => {
                 {!appUser.superAdminOnly && podeConfigurar(appUser) && (
                   <SidebarItem icon={<Settings className="w-[18px] h-[18px]" />} label="Configurações" href={menuHref('settings')} onNavigate={closeDrawer} active={activeTab === 'settings'} />
                 )}
-                {/* A Loja do Stronilead (src/lib/loja.js): só do Stronilead,
-                    para toda a equipe, abaixo de Configurações (mockup
-                    aprovado pelo Johnny em 11/12/2026). */}
+                {/* A Loja (src/lib/loja.js), abaixo de Configurações (mockup
+                    aprovado pelo Johnny em 11/12/2026): o Stronizap no
+                    Stronilead e a nota fiscal na STRONIX Gestão. */}
                 {nav.loja && (
                   <SidebarItem
                     icon={<Store className="w-[18px] h-[18px]" />}
@@ -1969,8 +1969,7 @@ useEffect(() => {
                       <NewFeatureBadge
                         until={LOJA_NOVO_ATE}
                         tone="alert"
-                        title="Loja do Stronilead"
-                        description="Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis."
+                        {...novoDaLoja(appUser)}
                       />
                     ) : null}
                   />
@@ -2039,7 +2038,7 @@ useEffect(() => {
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
               {activeTab === 'relatorios' && 'Relatórios'}
-              {activeTab === 'loja' && (sub === 'stronizap' ? 'Stronizap' : 'Loja')}
+              {activeTab === 'loja' && (sub === 'stronizap' ? 'Stronizap' : sub === 'notaFiscal' ? 'Nota fiscal' : 'Loja')}
               {activeTab === 'settings' && 'Configurações'}
               {activeTab === 'profile' && 'Perfil da academia'}
               {activeTab === 'billing' && 'Plano & faturas'}
@@ -2254,7 +2253,7 @@ useEffect(() => {
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
-              {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} />}
+              {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} db={db} appUser={appUser} />}
               {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView

@@ -1,5 +1,5 @@
-// Os textos de exemplo e o lembrete do painel da nota fiscal (Configurações →
-// Financeiro, NotaFiscalPainel). Fora do componente por causa do Fast Refresh,
+// Os textos de exemplo e o lembrete da página da nota fiscal (Loja,
+// NotaFiscalPagina). Fora do componente por causa do Fast Refresh,
 // e fora de src/lib/notaFiscal/ porque usa o format.js.
 import { fmtBRL } from './format.js';
 import { faltaParaEmitir, FORMAS_DA_NOTA, modoDaForma } from './notaFiscal/config.js';

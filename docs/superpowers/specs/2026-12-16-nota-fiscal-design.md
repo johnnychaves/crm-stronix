@@ -27,7 +27,7 @@ Data: 16/12/2026. Pedido e decisões do Johnny no thread "Construir nota fiscal 
 
 1. Regras puras (`src/lib/notaFiscal/`), coleção e regra de leitura, painel em Configurações → Financeiro, testes. Não emite nada. (feita)
 2. A emissão no servidor, pela `api/` e sem função nova: criação das notas a partir do comprovante, envio, conferência, cancelamento, aviso (webhook) e as ações da equipe. (feita, com a Focus simulada nos testes; ver a seção Emissão)
-3. Telas: a aba Notas fiscais no Financeiro, a nota na ficha, no Ver recebimento e no comprovante, e a chave de ligar no painel. (feita em 22/12/2026, pelo mockup aprovado https://claude.ai/artifact/Lt8zHJJZm623BX9R6aadR8; ver "As telas" no `CLAUDE.md`)
+3. Telas: a aba Notas fiscais no Financeiro, a nota na ficha, no Ver recebimento e no comprovante, e a chave de ligar no painel. (feita em 22/12/2026, pelo mockup aprovado https://claude.ai/artifact/Lt8zHJJZm623BX9R6aadR8; ver "As telas" no `CLAUDE.md`). No mesmo dia o Johnny pediu a chave e a configuração dentro da Loja: o painel saiu de Configurações → Financeiro e virou a página `/loja/nota-fiscal`
 4. Conta na Focus (30 dias grátis), ensaio com o cliente de teste e depois produção: certificado A1, token, `nota-ligar` com o OK do Johnny.
 
 ## Emissão (etapa 2)
