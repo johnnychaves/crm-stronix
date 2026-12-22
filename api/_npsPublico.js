@@ -9,18 +9,18 @@
 // Link inválido (academia fora do ar, sem o módulo, código desconhecido) tem
 // uma resposta só, para a página não revelar que o recurso existe. O CPF não
 // é gravado nem vai ao log ou ao Sentry.
-import { adminDb, admin } from './_firebaseAdmin.js';
-import { dataCollection } from './_auth.js';
+import { adminDb } from './_firebaseAdmin.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
 import { captureError } from './_sentry.js';
-import { diaDeBrasilia, isoDoDia } from './_horarioDeBrasilia.js';
+import {
+  gravarResposta, jaRespondeu, lerContratosDe, lerLeadsDoCpf, lerModalidades, lerPesquisasAbertas, lerProfessoresDoCodigo,
+} from './_npsDados.js';
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia } from '../src/lib/tenantSlug.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { isValidCpf } from '../src/lib/brazilLookups.js';
 import { normalizeContracts } from '../src/lib/operacional/base.js';
 import { carteiraAt, planosDoProfessor } from '../src/lib/professor/carteira.js';
-import { somarResposta } from '../src/lib/professor/nps.js';
-import { recebeRespostas } from '../src/lib/professor/pesquisas.js';
+import { COMENTARIO_MAX, notasDaResposta, perguntasDoAluno } from '../src/lib/professor/pesquisas.js';
 
 export const NPS_ACTIONS = Object.freeze(['nps-info', 'nps-check', 'nps-answer']);
 export const isNpsAction = (a) => NPS_ACTIONS.includes(a);
@@ -28,23 +28,12 @@ export const isNpsAction = (a) => NPS_ACTIONS.includes(a);
 // Conferência e resposta levam no mínimo isto, para o tempo não dizer se o CPF
 // existe. O 429 e o 400 de formato saem na hora: dependem só do pedido.
 export const NPS_MIN_MS = 1200;
-export const COMENTARIO_MAX = 500;
 const CODE_RE = /^[a-km-np-z2-9]{10}$/;
 const LINK = { ok: false, motivo: 'link' };
-
-const PROFESSORES = 'stronix_professores';
-const PESQUISAS = 'stronix_nps_pesquisas';
-const RESPOSTAS = 'stronix_nps_respostas';
-const TOTAIS = 'stronix_nps_totais';
-const LEADS = 'stronix_leads';
-const CONTRATOS = 'stronix_contratos';
-const PLANOS = 'stronix_planos';
-const MODALIDADES = 'stronix_modalities';
 
 const primeiroNome = (nome) => String(nome || '').trim().split(/\s+/)[0] || '';
 const soDigitos = (v) => String(v ?? '').replace(/\D/g, '').slice(0, 20);
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const hojeEmBrasilia = (agora) => isoDoDia(diaDeBrasilia(agora));
 
 // Academia ativa com o módulo e um único professor ativo com o código, ou null.
 export async function resolverLink(slugRaw, codeRaw) {
@@ -55,45 +44,22 @@ export async function resolverLink(slugRaw, codeRaw) {
   if (!tSnap.exists) return null;
   const tenant = tSnap.data() || {};
   if (tenant.archived === true || tenant.status === 'suspended' || !hasModule(tenant, MODULES.FALTOSOS)) return null;
-  const ps = await dataCollection(slug, PROFESSORES).where('npsCode', '==', code).limit(2).get();
-  const profs = ps.docs.map((d) => ({ id: d.id, ...d.data() })).filter((p) => p.ativo !== false);
+  const profs = (await lerProfessoresDoCodigo(slug, code)).filter((p) => p.ativo !== false);
   return profs.length === 1 ? { slug, tenant, professor: profs[0] } : null;
 }
 
-// A pesquisa que recebe resposta hoje (dia de Brasília) e tem turma do professor.
-async function pesquisaAberta(slug, profId, agora) {
-  const hoje = hojeEmBrasilia(agora);
-  const snap = await dataCollection(slug, PESQUISAS).where('situacao', '==', 'aberta').get();
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((p) => recebeRespostas(p, hoje) && Number(p.turmas?.[profId]) > 0)
-    .sort((a, b) => String(b.inicio).localeCompare(String(a.inicio)))[0] ?? null;
-}
+// A pesquisa que recebe resposta hoje e tem turma do professor.
+const pesquisaAberta = async (slug, profId, agora) =>
+  (await lerPesquisasAbertas(slug, agora)).find((p) => Number(p.turmas?.[profId]) > 0) ?? null;
 
 // O lead com o CPF que está na carteira em vigor do professor agora, ou null.
 async function alunoDaCarteira(slug, professor, cpf, agora) {
-  const ls = await dataCollection(slug, LEADS).where('cpfDigits', '==', cpf).limit(10).get();
-  const leads = ls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((l) => l.professorId === professor.id);
+  const leads = (await lerLeadsDoCpf(slug, cpf)).filter((l) => l.professorId === professor.id);
   if (!leads.length) return null;
-  const [contratosSnaps, planosSnap, modsSnap] = await Promise.all([
-    Promise.all(leads.map((l) => dataCollection(slug, CONTRATOS).where('leadId', '==', l.id).get())),
-    dataCollection(slug, PLANOS).get(),
-    dataCollection(slug, MODALIDADES).get(),
-  ]);
-  const contratos = normalizeContracts(contratosSnaps.flatMap((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-  const modalidades = modsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const planos = planosDoProfessor(planosSnap.docs.map((d) => ({ id: d.id, ...d.data() })), modalidades);
-  return carteiraAt({ leads, contratos, planos, professor, data: agora }).find((a) => a.estado === 'vigente')?.lead ?? null;
-}
-
-const respostaRef = (slug, pesquisaId, leadId) => dataCollection(slug, RESPOSTAS).doc(`${pesquisaId}_${leadId}`);
-
-// As notas cobrem exatamente as perguntas, inteiras de 0 a 10.
-export function notasValidas(notas, perguntas) {
-  if (!notas || typeof notas !== 'object' || Array.isArray(notas)) return false;
-  const ids = (perguntas || []).map((q) => q.id);
-  return Object.keys(notas).length === ids.length
-    && ids.every((id) => Number.isInteger(notas[id]) && notas[id] >= 0 && notas[id] <= 10);
+  const { contratos, planos, modalidades } = await lerContratosDe(slug, leads.map((l) => l.id));
+  return carteiraAt({
+    leads, contratos: normalizeContracts(contratos), planos: planosDoProfessor(planos, modalidades), professor, data: agora,
+  }).find((a) => a.estado === 'vigente')?.lead ?? null;
 }
 
 async function limitar(req, acao, slug, code) {
@@ -121,19 +87,19 @@ async function info(req, res) {
     const link = await resolverLink(req.body?.slug, req.body?.code);
     if (!link) return res.status(200).json({ found: false });
     const { slug, tenant, professor } = link;
-    const [pesquisa, modsSnap] = await Promise.all([
+    const [pesquisa, mods] = await Promise.all([
       pesquisaAberta(slug, professor.id, new Date()),
-      dataCollection(slug, MODALIDADES).get(),
+      lerModalidades(slug),
     ]);
     const minhas = new Set(professor.modalidadeIds || []);
-    const modalidades = modsSnap.docs.filter((d) => minhas.has(d.id)).map((d) => d.data()?.name).filter(Boolean);
+    const modalidades = mods.filter((m) => minhas.has(m.id)).map((m) => m.name).filter(Boolean);
     return res.status(200).json({
       found: true,
       academia: tenant.displayName || slug,
       // A página tem fundo escuro: o logo de sempre é o ícone da indicação, em fundo branco.
       logoUrl: tenant.settings?.logoFundoEscuroUrl || tenant.settings?.logoUrl || null,
       professor: { nome: primeiroNome(professor.nome), photoUrl: professor.photoUrl || null, modalidades },
-      pesquisa: pesquisa ? { perguntas: (pesquisa.perguntas || []).map((q) => ({ id: q.id, texto: q.texto })) } : null,
+      pesquisa: pesquisa ? { perguntas: perguntasDoAluno(pesquisa, professor) } : null,
     });
   } catch (err) {
     return falhou(err, req, res, 'info');
@@ -169,8 +135,7 @@ async function check(req, res) {
     try {
       const c = await conferir(req.body, new Date());
       if (c.recusa) return res.status(200).json(c.recusa);
-      const ja = await respostaRef(c.slug, c.pesquisa.id, c.aluno.id).get();
-      if (ja.exists) return res.status(200).json({ ok: false, motivo: 'ja' });
+      if (await jaRespondeu(c.slug, c.pesquisa.id, c.aluno.id)) return res.status(200).json({ ok: false, motivo: 'ja' });
       return res.status(200).json({ ok: true, nome: primeiroNome(c.aluno.name) });
     } catch (err) {
       return falhou(err, req, res, 'check');
@@ -190,32 +155,10 @@ async function answer(req, res) {
     try {
       const c = await conferir(req.body, new Date());
       if (c.recusa) return res.status(200).json(c.recusa);
-      const notas = req.body?.notas;
-      if (!notasValidas(notas, c.pesquisa.perguntas)) return res.status(400).json({ ok: false, motivo: 'notas' });
-      const resp = respostaRef(c.slug, c.pesquisa.id, c.aluno.id);
-      const tot = dataCollection(c.slug, TOTAIS).doc(`${c.pesquisa.id}_${c.professor.id}`);
-      const agoraTs = admin.firestore.FieldValue.serverTimestamp();
-      const gravou = await adminDb.runTransaction(async (tx) => {
-        const jaSnap = await tx.get(resp);
-        const totSnap = await tx.get(tot);
-        if (jaSnap.exists) return false;
-        tx.create(resp, {
-          pesquisaId: c.pesquisa.id,
-          professorId: c.professor.id,
-          leadId: c.aluno.id,
-          nome: String(c.aluno.name || '').trim(),
-          notas,
-          comentario,
-          criadaEm: agoraTs,
-        });
-        tx.set(tot, {
-          ...somarResposta(totSnap.exists ? totSnap.data() : {}, notas),
-          pesquisaId: c.pesquisa.id,
-          professorId: c.professor.id,
-          turma: Number(c.pesquisa.turmas[c.professor.id]) || 0,
-          atualizadoEm: agoraTs,
-        });
-        return true;
+      const lidas = notasDaResposta(req.body?.notas, perguntasDoAluno(c.pesquisa, c.professor));
+      if (!lidas) return res.status(400).json({ ok: false, motivo: 'notas' });
+      const gravou = await gravarResposta(c.slug, {
+        pesquisa: c.pesquisa, professor: c.professor, aluno: c.aluno, ...lidas, comentario, via: 'link',
       });
       return res.status(200).json(gravou ? { ok: true } : { ok: false, motivo: 'ja' });
     } catch (err) {
