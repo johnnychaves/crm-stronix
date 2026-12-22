@@ -17,7 +17,7 @@ import { PesquisaForm } from './PesquisaForm.jsx';
 import { diaTexto, periodoTexto, prazoTexto } from './pesquisasTexto.js';
 import { origemDosLinks } from '../../lib/produto.js';
 
-// A sub-tela Pesquisas do gestor (mockup B de 25/11/2026, pesquisa em
+// A aba Todas as pesquisas da tela Pesquisas (mockup B de 25/11/2026, pesquisa em
 // destaque): a pesquisa aberta num cartão escuro, com o andamento de cada
 // professor, o próximo rascunho e o histórico. "Nova pesquisa" e "Editar"
 // trocam a lista pelo formulário de três passos.

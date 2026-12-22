@@ -15,8 +15,9 @@ import { periodoTexto } from './pesquisasTexto.js';
 
 // A aba NPS do perfil (mockup B do perfil): a nota do ano, a escolha da
 // pesquisa, a pergunta principal com o histograma, as respostas contra a
-// turma e as outras perguntas. Só o gestor vê quem respondeu (notas e
-// comentário) e quem ainda não respondeu; o professor vê só os totais.
+// turma e as outras perguntas. Só quem cuida das pesquisas (`pode`, a permissão
+// pesquisas.montar) vê quem respondeu, com as notas e o comentário, e quem
+// ainda não respondeu; o professor vê só os totais.
 const CARD = 'rounded-[18px] border border-border bg-card px-5 py-[18px] shadow-card md:px-[22px]';
 const ROTULO = 'flex flex-wrap items-center gap-2 text-[13px] font-semibold text-muted-foreground';
 const FLAG = 'inline-flex h-[22px] items-center rounded-[7px] px-2 text-[12px] font-semibold';

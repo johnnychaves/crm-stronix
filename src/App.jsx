@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper, ClipboardList } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -143,6 +143,8 @@ import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { MensagensView } from './views/mensagens/MensagensView.jsx';
 import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
 import { FeedView } from './views/feed/FeedView.jsx';
+import { PesquisasView } from './views/pesquisas/PesquisasView.jsx';
+import { CONFIG_PESQUISAS_ID, PESQUISAS_NOVO_ATE, pesquisasLigadas } from './lib/pesquisasLoja.js';
 import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
@@ -456,6 +458,14 @@ function AppInner() {
       ? { ...configFinanceiro(financeiroLido.data), notaFiscal: configNotaFiscal(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
       : { ...configFinanceiro(null), notaFiscal: configNotaFiscal(null), pronta: false, erro: false }
   ), [financeiroLido, faltososTenant]);
+  // A chave das Pesquisas na Loja (src/lib/pesquisasLoja.js). Só com o módulo,
+  // e a academia vai junto pela mesma razão das de cima.
+  const [pesquisasLido, setPesquisasLido] = useState({ tenant: null, ligada: false, erro: false });
+  const pesquisas = useMemo(() => (
+    pesquisasLido.tenant !== null && pesquisasLido.tenant === faltososTenant
+      ? { ligada: pesquisasLido.ligada, pronta: true, erro: pesquisasLido.erro }
+      : { ligada: false, pronta: false, erro: false }
+  ), [pesquisasLido, faltososTenant]);
   // Horários de aula experimental e de visita: moram na Grade de horários, nas
   // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
   // para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
@@ -468,8 +478,8 @@ function AppInner() {
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -1023,6 +1033,18 @@ useEffect(() => {
     );
   }
 
+  let unsubPesquisas = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubPesquisas = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_PESQUISAS_ID),
+      (snap) => setPesquisasLido({ tenant: configTenant, ligada: pesquisasLigadas(snap.exists() ? snap.data() : null), erro: false }),
+      (err) => {
+        console.error('onSnapshot pesquisas falhou', err);
+        setPesquisasLido({ tenant: configTenant, ligada: false, erro: true });
+      }
+    );
+  }
+
   let unsubUsers = () => {};
   if (isGestor(appUser)) {
     unsubUsers = onSnapshot(usersRef, (snapshot) => {
@@ -1057,6 +1079,7 @@ useEffect(() => {
     unsubConfig();
     unsubFaltosos();
     unsubFinanceiro();
+    unsubPesquisas();
     unsubUsers();
   };
 }, [firebaseUser, appUser, tenantBlock, listenersActive]);
@@ -1539,6 +1562,8 @@ useEffect(() => {
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
   const nav = sidebarNav(appUser);
+  // As Pesquisas só entram no menu depois de ligadas na Loja.
+  const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
   // Funil em que o cadastro rápido nasce: o do endereço quando a tela de lista
   // traz um, e senão o último funil usado. O "Novo lead" do cabeçalho e o da
   // busca global aparecem em qualquer tela, e fora das telas de lista o
@@ -1891,12 +1916,32 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
+                )}
+                {/* As Pesquisas dos alunos (Johnny, 22/12/2026), logo abaixo da
+                    Carreira: com a permissão pesquisas.montar e só depois de
+                    ligadas na Loja. */}
+                {pesquisasNoMenu && (
+                  <SidebarItem
+                    icon={<ClipboardList className="w-[18px] h-[18px]" />}
+                    label="Pesquisas"
+                    href={menuHref('pesquisas')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'pesquisas'}
+                    novo={isNewFeatureOn(PESQUISAS_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={PESQUISAS_NOVO_ATE}
+                        tone="alert"
+                        title="Pesquisas dos alunos"
+                        description="A nota que os alunos deram para a academia e para cada professor, e o que eles escreveram."
+                      />
+                    ) : null}
+                  />
                 )}
                 {/* Mensagens automáticas aos alunos (proposta aprovada pelo
                     Johnny em 16/12/2026), com o Stronix 2.0 e a permissão
@@ -2031,6 +2076,7 @@ useEffect(() => {
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'mensagens' && 'Mensagens'}
               {activeTab === 'feed' && 'Feed'}
+              {activeTab === 'pesquisas' && 'Pesquisas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
@@ -2270,14 +2316,25 @@ useEffect(() => {
               {activeTab === 'professores' && (
                 <ProfessoresView
                   db={db}
-                  appUser={appUser}
                   tenantId={sessionTenant}
-                  tab={sub}
-                  onTab={(subId) => goToSub('professores', subId)}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}
                   interactions={interactions}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {/* As Pesquisas dos alunos: a aba vem do endereço, e trocar de
+                  aba leva a query, para a pesquisa escolhida continuar. A key
+                  pela academia remonta as leituras no "Acessar como". */}
+              {activeTab === 'pesquisas' && (
+                <PesquisasView
+                  key={sessionTenant}
+                  db={db}
+                  appUser={appUser}
+                  tenantId={sessionTenant}
+                  aba={sub}
+                  onAba={(subId) => goToSub('pesquisas', subId, undefined, location.search)}
                   listenersActive={listenersActive}
                 />
               )}

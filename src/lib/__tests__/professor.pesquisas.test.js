@@ -3,7 +3,7 @@ import { normalizeContracts } from '../operacional/base.js';
 import {
   estadoDaPesquisa, fimPassou, notaDaAcademia, notasDaResposta, novaPesquisa, oQueAvalia, podeAbrir, npsDoCiclo, paraGravar,
   PERGUNTA_ACADEMIA, PERGUNTA_PRINCIPAL_PADRAO, perguntasDoAluno, perguntasDoRascunho, pesquisaEmCurso, problemaDaPesquisa,
-  progressoDaTurma, recebeRespostas, resumoDaPesquisa, semProfessorNoDia, textoDaPergunta, turmasDoDia,
+  progressoDaTurma, recebeRespostas, respostasDaPesquisa, semProfessorNoDia, textoDaPergunta, turmasDoDia,
 } from '../professor/pesquisas.js';
 import { somarResposta } from '../professor/nps.js';
 
@@ -197,19 +197,18 @@ describe('npsDoCiclo', () => {
   });
 });
 
-describe('resumoDaPesquisa', () => {
-  it('soma as respostas e a turma da pesquisa em curso', () => {
+describe('respostasDaPesquisa', () => {
+  it('soma as respostas e a turma da pesquisa', () => {
     const p = { id: 'a', situacao: 'aberta', inicio: '2027-06-01', fim: '2027-06-20', turmas: { p1: 20, p2: 24 } };
     const totais = [{ pesquisaId: 'a', professorId: 'p1', respostas: 14 }, { pesquisaId: 'a', professorId: 'p2', respostas: 9 }, { pesquisaId: 'x', professorId: 'p1', respostas: 3 }];
-    expect(resumoDaPesquisa([p], totais, '2027-06-10')).toEqual({ pesquisa: p, respostas: 23, turma: 44 });
-    expect(resumoDaPesquisa([p], totais, '2027-06-21')).toBeNull();
+    expect(respostasDaPesquisa(p, totais)).toEqual({ respostas: 23, turma: 44 });
   });
 
   // Quem respondeu as duas está nos dois totais: somar tudo contaria a pessoa duas vezes.
   it('com a nota da academia, conta cada pessoa uma vez e inclui quem não tem professor', () => {
     const p = { id: 'a', situacao: 'aberta', inicio: '2027-06-01', fim: '2027-06-20', turmas: { p1: 20 }, semProfessor: 5, perguntaAcademia: 'E a academia?' };
     const totais = [{ pesquisaId: 'a', professorId: 'p1', respostas: 14 }, { pesquisaId: 'a', academia: true, respostas: 16 }];
-    expect(resumoDaPesquisa([p], totais, '2027-06-10')).toEqual({ pesquisa: p, respostas: 16, turma: 25 });
+    expect(respostasDaPesquisa(p, totais)).toEqual({ respostas: 16, turma: 25 });
   });
 });
 

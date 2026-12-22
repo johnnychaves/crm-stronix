@@ -883,3 +883,13 @@ describe('Financeiro', () => {
     expect(q({ diaCaixa: '2026-12-02' })).toBe('');
   });
 });
+
+describe('o filtro das Pesquisas', () => {
+  const ctx = { pesquisas: [{ id: 'set' }, { id: 'jun' }], professores: [{ id: 'a' }] };
+
+  it('lê a pesquisa, a nota e o professor, e ignora o que não existe', () => {
+    expect(readScreenParams('pesquisas', '?pesquisa=jun&nota=baixa&prof=a', ctx)).toEqual({ pesquisa: 'jun', nota: 'baixa', prof: 'a' });
+    expect(readScreenParams('pesquisas', '?pesquisa=x&nota=x&prof=x', ctx)).toEqual({ pesquisa: null, nota: null, prof: null });
+    expect(screenParamsQuery('pesquisas', { pesquisa: 'jun', nota: 'baixa', prof: null }, ctx)).toBe('?pesquisa=jun&nota=baixa');
+  });
+});
