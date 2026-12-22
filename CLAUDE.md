@@ -392,8 +392,8 @@ Proposta aprovada pelo Johnny em 22/12/2026: https://claude.ai/artifact/SQVYBBTN
 
 - Ações `coach-nps`, `coach-nps-responder` e `coach-nps-avisos`, pela chave `sck_` (`abrirPeloCoach`). Rotas em `api/_coachNps.js`, banco em `api/_npsDados.js` (o mesmo da página pública). As duas primeiras levam o `leadId`, que o Coach confere antes.
 - **`coach-nps`** devolve a pesquisa aberta que aquele aluno responde (`oQueAvalia`: o professor, quando ele está na carteira vigente e o professor na turma, e a academia) com as perguntas já com o nome, ou `pesquisa: null` (`respondida: true` para quem já respondeu). Aluno sem professor recebe só a pergunta da academia.
-- **`coach-nps-responder`** confere tudo de novo e grava a resposta e os totais na mesma transação da página: 409 `fechada` ou `ja_respondeu`. O cliente de teste vê a pesquisa, e a resposta dele não é gravada (`teste: true`).
-- **`coach-nps-avisos`**, sem `leadId`: o aviso da abertura e o lembrete de 3 dias antes do fim (`avisoDevido`), das 9h às 20h de Brasília, só para quem não respondeu. Cada um é marcado na pesquisa (`avisoAberturaEm`, `avisoLembreteEm`) numa transação antes de voltar, então sai uma vez só.
+- **`coach-nps-responder`** confere tudo de novo e grava a resposta e os totais na mesma transação da página: 409 `fechada` ou `ja_respondeu`. O app manda o `professorId` que a pessoa avaliou (`null` sem professor), porque os ids das perguntas são os mesmos para todos; se o professor mudou, 409 `mudou` e nada é gravado. O cliente de teste vê a pesquisa, e a resposta dele não é gravada (`teste: true`).
+- **`coach-nps-avisos`**, sem `leadId`: o aviso da abertura e o lembrete de 3 dias antes do fim (`avisoDevido`), das 9h às 20h de Brasília, só para quem não respondeu. Cada um é marcado na pesquisa (`avisoAberturaEm`, `avisoLembreteEm`) numa transação antes de voltar, então sai uma vez só. O Coach espera 20 s: se a leitura da base passar de `AVISO_PRAZO_MS`, nada é marcado e o aviso fica para a pergunta seguinte.
 - Testes: `api/__tests__/coachNps.test.js` e o `coachAgendaImports.test.js`.
 
 ### Financeiro do aluno pelo app

@@ -223,6 +223,21 @@ describe('a pergunta com o nome', () => {
     expect(textoDaPergunta('[professor] explica bem?', { nome: 'Ana', tratamento: 'professora' })).toBe('professora Ana explica bem?');
   });
 
+  // Bug do review de 22/12/2026: "do [professor]" virava "do professora Ana".
+  it('a palavra que o gestor escreve antes do [professor] acompanha quem dá a aula', () => {
+    const bruno = { nome: 'Bruno', tratamento: 'professor' };
+    const ana = { nome: 'Ana', tratamento: 'professora' };
+    const t = (texto, prof) => textoDaPergunta(texto, prof);
+    for (const antes of ['de', 'do', 'da', 'do professor', 'da professora']) {
+      expect([bruno, ana, { nome: 'Ana' }, null].map((p) => t(`O treino ${antes} [professor]?`, p)))
+        .toEqual(['O treino do professor Bruno?', 'O treino da professora Ana?', 'O treino de Ana?', 'O treino do professor?']);
+    }
+    expect([t('Recomendaria o [professor]?', ana), t('Recomendaria o [professor]?', { nome: 'Ana' })]).toEqual(['Recomendaria a professora Ana?', 'Recomendaria Ana?']);
+    expect([t('Nota ao [professor]', ana), t('Treina com [professor]?', bruno), t('Treina com [professor]?', { nome: 'Ana' })])
+      .toEqual(['Nota à professora Ana', 'Treina com o professor Bruno?', 'Treina com Ana?']);
+    expect(t('Na saída [professor] ajuda?', ana)).toBe('Na saída professora Ana ajuda?');
+  });
+
   it('só a pergunta padrão de antes é trocada no rascunho', () => {
     expect(perguntasDoRascunho([
       { texto: 'De 0 a 10, quanto você recomendaria essas aulas a um amigo?', principal: true }, { texto: 'Gostou?', principal: false },

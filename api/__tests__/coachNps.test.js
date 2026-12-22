@@ -21,7 +21,7 @@ vi.mock('../_rateLimit.js', () => ({
 
 const { handleCoach } = await import('../_coach.js');
 const { generateCoachKey } = await import('../_coachKey.js');
-const { avisoDevido } = await import('../_coachNps.js');
+const { avisoDevido, AVISO_PRAZO_MS } = await import('../_coachNps.js');
 
 const ACAD = 'acad';
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
@@ -42,7 +42,8 @@ async function chamar(action, corpo = {}, chave = CHAVE) {
   return saida;
 }
 const ver = (leadId = 'ana') => chamar('coach-nps', { leadId });
-const responder = (leadId, notas, extra = {}) => chamar('coach-nps-responder', { leadId, pesquisaId: 'jun', notas, ...extra });
+// Como o app: diz de quem é a nota (só a Bia não tem professor).
+const responder = (leadId, notas, extra = {}) => chamar('coach-nps-responder', { leadId, pesquisaId: 'jun', professorId: leadId === 'bia' ? null : 'p1', notas, ...extra });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -80,7 +81,7 @@ describe('coach-nps', () => {
             { id: 'p1', texto: 'De 0 a 10, como você avalia o atendimento da professora Camila?', tipo: 'professor' },
             { id: 'academia', texto: 'E a academia?', tipo: 'academia' },
           ],
-          professor: { nome: 'Camila Rocha', photoUrl: 'https://x/c.jpg' },
+          professor: { id: 'p1', nome: 'Camila Rocha', photoUrl: 'https://x/c.jpg' },
           academia: { nome: 'STRONIX Academia', logoUrl: 'https://x/logo.png' },
         },
       },
@@ -130,6 +131,21 @@ describe('coach-nps-responder', () => {
     expect(doc('stronix_nps_totais', 'jun_p1')).toBeUndefined();
   });
 
+  // Bug do review de 22/12/2026: as perguntas têm os mesmos ids para todos os
+  // professores, e a nota da Camila entrava no total do Bruno.
+  it('se o professor mudou com a tela aberta, a nota de um não vai para o outro', async () => {
+    por('stronix_professores', 'p2', { nome: 'Bruno Lima', tratamento: 'professor', modalidadeIds: ['func'] });
+    por('stronix_nps_pesquisas', 'jun', { ...doc('stronix_nps_pesquisas', 'jun'), turmas: { p1: 20, p2: 15 } });
+    por('stronix_leads', 'ana', { name: 'Ana Lima', professorId: 'p2', lifecycleBucket: 'cliente' });
+    expect(await responder('ana', { p1: 2, academia: 9 })).toMatchObject({ status: 409, corpo: { error: 'mudou' } });
+    expect((await responder('ana', { p1: 2, academia: 9 }, { professorId: undefined })).corpo.error).toBe('mudou');
+    expect(doc('stronix_nps_respostas', 'jun_ana')).toBeUndefined();
+    expect(doc('stronix_nps_totais', 'jun_p2')).toBeUndefined();
+    expect((await ver()).corpo.pesquisa.professor.id).toBe('p2');
+    expect((await responder('ana', { p1: 9, academia: 9 }, { professorId: 'p2' })).status).toBe(201);
+    expect(doc('stronix_nps_totais', 'jun_p2')).toMatchObject({ professorId: 'p2', respostas: 1 });
+  });
+
   it('pesquisa que fechou, nota fora da régua e comentário longo não gravam', async () => {
     expect((await responder('ana', { p1: 11, academia: 5 })).status).toBe(400);
     expect((await responder('ana', { p1: 9, academia: 5 }, { comentario: 'a'.repeat(501) })).status).toBe(400);
@@ -167,6 +183,19 @@ describe('coach-nps-avisos', () => {
     expect(corpo.avisos[0]).toMatchObject({ tipo: 'lembrete', leadIds: ['ana', 'bia'] });
     expect(corpo.avisos[0].texto).toContain('20/06');
     expect((await chamar('coach-nps-avisos')).corpo.avisos).toEqual([]);
+  });
+
+  // Bug do review de 22/12/2026: com a leitura lenta, o Coach desistia, o aviso
+  // ficava marcado como enviado e ninguém recebia.
+  it('leitura que passa do tempo do Coach não gasta o aviso', async () => {
+    const real = Date.now;
+    const lento = vi.spyOn(Date, 'now').mockImplementation(() => real.call(Date) + AVISO_PRAZO_MS + 1);
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await chamar('coach-nps-avisos')).corpo.avisos).toEqual([]);
+    expect(doc('stronix_nps_pesquisas', 'jun').avisoAberturaEm).toBeUndefined();
+    lento.mockRestore();
+    aviso.mockRestore();
+    expect((await chamar('coach-nps-avisos')).corpo.avisos).toHaveLength(1);
   });
 
   it('fora das 9h às 20h não sai, nem o lembrete colado na abertura', () => {

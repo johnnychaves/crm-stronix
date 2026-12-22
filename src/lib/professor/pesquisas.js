@@ -26,6 +26,18 @@ export const COMENTARIO_MAX = 500;
 // da tela são o TRATAMENTOS de `equipe/ficha.js`). Sem escolha, só o nome.
 const ehTratamento = (t) => t === 'professor' || t === 'professora';
 
+// A palavra antes do [professor] acompanha quem dá a aula, porque o gestor pode
+// escrever "de", "do" ou "do professor [professor]" na pergunta dele.
+const DE = Object.freeze({ professor: 'do ', professora: 'da ', soNome: 'de ' });
+const LIGACAO = Object.freeze({
+  de: DE, do: DE, da: DE,
+  o: { professor: 'o ', professora: 'a ', soNome: '' },
+  ao: { professor: 'ao ', professora: 'à ', soNome: 'a ' },
+  com: { professor: 'com o ', professora: 'com a ', soNome: 'com ' },
+});
+// Sem lookbehind, que derruba o Safari antigo.
+const ANTES_DO_NOME = /(^|[^\p{L}])(de|do|da|o|ao|com) (?:professora? )?\[professor\]/gu;
+
 // O texto que o aluno lê: "o atendimento do professor Bruno", "da professora
 // Ana" ou, sem o tratamento no cadastro, "de Bruno". Sem professor (a lista da
 // gestão), "do professor".
@@ -33,9 +45,9 @@ export function textoDaPergunta(texto, professor) {
   const nome = String(professor?.nome || '').trim().split(/\s+/)[0];
   const trato = ehTratamento(professor?.tratamento) ? professor.tratamento : null;
   const quem = !nome ? 'professor' : trato ? `${trato} ${nome}` : nome;
-  const de = nome && !trato ? 'de' : trato === 'professora' ? 'da' : 'do';
+  const forma = nome && !trato ? 'soNome' : nome && trato === 'professora' ? 'professora' : 'professor';
   return String(texto || '')
-    .replaceAll('de [professor]', () => `${de} ${quem}`)
+    .replace(ANTES_DO_NOME, (_, borda, palavra) => `${borda}${LIGACAO[palavra][forma]}${quem}`)
     .replaceAll('[professor]', () => quem);
 }
 

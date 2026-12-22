@@ -36,6 +36,9 @@ export const NPS_LIMITES = Object.freeze({
 export const AVISO_DAS = 9;
 export const AVISO_ATE = 20;
 export const LEMBRETE_DIAS = 3;
+// O Coach espera a resposta por 20 s. Depois deste tempo o aviso não é marcado,
+// senão ele contaria como enviado e ninguém receberia.
+export const AVISO_PRAZO_MS = 14_000;
 
 const LEAD_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const ACOES = new Set(['coach-nps', 'coach-nps-responder', 'coach-nps-avisos']);
@@ -46,6 +49,7 @@ export const NPS_MENSAGENS = Object.freeze({
   aluno: 'Aluno não encontrado.',
   pesquisaId: 'Pesquisa inválida.',
   fechada: 'Esta pesquisa já terminou.',
+  mudou: 'O seu professor mudou. Confira a pergunta e dê a nota de novo.',
   ja: 'Você já respondeu esta pesquisa.',
   notas: 'Dê uma nota de 0 a 10 em cada pergunta.',
   comentario: `Escreva até ${COMENTARIO_MAX} letras.`,
@@ -106,7 +110,7 @@ async function ver({ res, tenantId, tenant, leadId, agora }) {
       perguntas: perguntasDoAluno(pesquisa, professor)
         .map((q) => ({ ...q, tipo: q.id === ACADEMIA_ID ? 'academia' : 'professor' })),
       professor: professor
-        ? { nome: String(professor.nome || '').trim(), photoUrl: professor.photoUrl || null }
+        ? { id: professor.id, nome: String(professor.nome || '').trim(), photoUrl: professor.photoUrl || null }
         : null,
       academia: { nome: tenant?.displayName || tenantId, logoUrl: tenant?.settings?.logoFundoEscuroUrl || tenant?.settings?.logoUrl || null },
     },
@@ -121,8 +125,10 @@ async function receber({ req, res, tenantId, leadId, agora }) {
   const { pesquisa, lead, professor, semAluno } = await pesquisaDoAluno({ tenantId, leadId, agora });
   if (semAluno) return responder(res, refusal(404, 'aluno_nao_encontrado', NPS_MENSAGENS.aluno));
   if (pesquisa?.id !== pesquisaId) return responder(res, refusal(409, 'fechada', NPS_MENSAGENS.fechada));
-  // O professor pode ter mudado entre abrir e enviar: as notas deixam de cobrir
-  // as perguntas de agora, e o app busca a pesquisa outra vez.
+  // O professor pode ter mudado entre abrir e enviar. As perguntas têm os mesmos
+  // ids, então a nota dada a um iria para o total do outro: o app diz quem o
+  // aluno avaliou e, se não é mais ele, busca a pesquisa outra vez.
+  if ((req.body?.professorId ?? null) !== (professor?.id ?? null)) return responder(res, refusal(409, 'mudou', NPS_MENSAGENS.mudou));
   const lidas = notasDaResposta(req.body?.notas, perguntasDoAluno(pesquisa, professor));
   if (!lidas) return responder(res, invalidData('notas', NPS_MENSAGENS.notas));
   if (ehTeste(lead)) return res.status(201).json({ ok: true, teste: true });
@@ -161,21 +167,25 @@ async function avisos({ res, tenantId, tenant }) {
   const pesquisa = (await lerPesquisasAbertas(tenantId, agora)).find((p) => avisoDevido(p, agora));
   if (!pesquisa) return res.status(200).json({ academia, avisos: [] });
 
-  // A base é lida antes de marcar: se a leitura falhar, o aviso fica para a
-  // próxima pergunta do Coach.
+  // A lista fica pronta antes de marcar: se a leitura falhar ou demorar mais do
+  // que o Coach espera, o aviso fica para a próxima pergunta dele.
   const [base, responderam] = await Promise.all([lerBaseDaPesquisa(tenantId), lerQuemRespondeu(tenantId, pesquisa.id)]);
   const tipo = avisoDevido(pesquisa, agora);
-  const marcada = await marcarAvisoDaPesquisa(tenantId, pesquisa.id, CAMPO_DO_AVISO[tipo], (p) => p.situacao === 'aberta' && avisoDevido(p, agora) === tipo);
-  if (!marcada) return res.status(200).json({ academia, avisos: [] });
-
   const professores = new Map(base.professores.map((p) => [p.id, p]));
   const planos = planosDoProfessor(base.planos, base.modalidades);
   const porLead = new Map();
   doApp(base.contratos).forEach((c) => porLead.set(c.leadId, [...(porLead.get(c.leadId) || []), c]));
   const leadIds = base.leads
     .filter((lead) => !responderam.has(lead.id) && oQueAvalia({
-      pesquisa: marcada, lead, professor: professores.get(lead.professorId) ?? null, contratos: porLead.get(lead.id) || [], planos, agora,
+      pesquisa, lead, professor: professores.get(lead.professorId) ?? null, contratos: porLead.get(lead.id) || [], planos, agora,
     }))
     .map((lead) => lead.id);
+
+  if (Date.now() - agora.getTime() > AVISO_PRAZO_MS) {
+    console.warn('coach-nps-avisos: a leitura demorou, o aviso fica para a próxima vez');
+    return res.status(200).json({ academia, avisos: [] });
+  }
+  const marcada = await marcarAvisoDaPesquisa(tenantId, pesquisa.id, CAMPO_DO_AVISO[tipo], (p) => p.situacao === 'aberta' && avisoDevido(p, agora) === tipo);
+  if (!marcada) return res.status(200).json({ academia, avisos: [] });
   return res.status(200).json({ academia, avisos: [{ pesquisaId: marcada.id, tipo, texto: textoDoAvisoDaPesquisa(tipo, marcada), leadIds }] });
 }
