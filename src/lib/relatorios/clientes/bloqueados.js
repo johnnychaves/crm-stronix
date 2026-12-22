@@ -4,7 +4,10 @@
 //   da tela Clientes bloqueados);
 // - parcela em atraso além da folga dos avisos da recepção (5 dias no padrão);
 // - contrato vencido além da folga dos mesmos avisos, por até 90 dias;
-// - trancado fica de fora, e o aviso desligado em Conexões não bloqueia.
+// - trancado fica de fora, e o aviso desligado em Conexões não bloqueia;
+// - bloqueado na Next Fit: a marca de quem já estava bloqueado lá quando a lista
+//   veio para cá (bloqueioNextFit.js). Vale até alguém liberar, também para o
+//   trancado, e a dívida de lá entra no "Em atraso" sem virar parcela.
 // Enquanto a catraca obedece à Next Fit, isto diz quem a recepção bloqueia lá.
 // Puro.
 import { contractStateAt, indexContracts, personStatesAt } from '../../operacional/base.js';
@@ -12,6 +15,7 @@ import { vigentesMaisRecentesAt } from '../../metas/medir.js';
 import { CONTRACT_STATUS, deriveContractStatus, neverTookEffect } from '../../contracts.js';
 import { listaDeBloqueados } from '../../contratoModelos/assinatura.js';
 import { avisosDe } from '../../catracaAvisos.js';
+import { bloqueadosNaNextFit } from '../../bloqueioNextFit.js';
 import { diaEmBrasilia, diaValido, diasEntre, hojeEmBrasilia, somarDias } from '../../faltosos/dias.js';
 import { applyCut, cutCode, cutLabelOf, fmtDate } from '../leads/base.js';
 import {
@@ -25,6 +29,7 @@ export const MOTIVOS = Object.freeze({
   assinatura: 'Contrato não assinado',
   parcela: 'Parcela em atraso',
   vencido: 'Contrato vencido',
+  nextfit: 'Bloqueado na Next Fit',
 });
 const ORDEM = Object.keys(MOTIVOS);
 const situacao = (id) => cutCode('situacao', id);
@@ -49,9 +54,9 @@ export function parcelasAntesDe(catraca, hoje) {
  * filtros e sem precisar dos leads: é daqui que sai a lista de leads para ler.
  * Cada motivo tem o dia em que passa a bloquear (`desde`).
  *
- * @returns {Map<string, {leadId, contract, atraso: number, motivos: {tipo, desde, hora?}[]}>} Pela pessoa.
+ * @returns {Map<string, {leadId, contract, atraso: number, deveDesde: string|null, motivos: {tipo, desde, hora?}[]}>} Pela pessoa.
  */
-export function candidatosDoBloqueio({ contracts = [], assinaturas = [], titulos = null, catraca = null, now }) {
+export function candidatosDoBloqueio({ contracts = [], assinaturas = [], titulos = null, catraca = null, nextFit = [], dono = null, now }) {
   const hoje = hojeEmBrasilia(now);
   const avisos = avisosDe(catraca);
   const { byPerson } = indexContracts(contracts);
@@ -65,7 +70,7 @@ export function candidatosDoBloqueio({ contracts = [], assinaturas = [], titulos
     if (!gente.has(key)) {
       const lista = (byPerson.get(key) || []).filter((c) => !neverTookEffect(c));
       gente.set(key, {
-        leadId, motivos: [], atraso: 0,
+        leadId, motivos: [], atraso: 0, deveDesde: null,
         // O contrato que explica a linha: o que vale, o do motivo ou o último.
         contract: vigente.get(key) || contract || lista.at(-1) || { id: key, leadId, personKey: key },
       });
@@ -127,6 +132,18 @@ export function candidatosDoBloqueio({ contracts = [], assinaturas = [], titulos
   (titulos || []).forEach((t) => {
     if (gente.has(t?.leadId) && t.vencimento < hoje) gente.get(t.leadId).atraso += (Number(t.valorCentavos) || 0) / 100;
   });
+
+  bloqueadosNaNextFit(nextFit).forEach(({ lead, bloqueio }) => {
+    const p = pessoa(lead.id, lead.id);
+    // Só se sabe o dia da lista: a passagem daquele mesmo dia não conta como
+    // entrada de bloqueado (hora depois de qualquer passagem do dia).
+    p.motivos.push({ tipo: 'nextfit', desde: bloqueio.em, hora: '24:00' });
+    // Quem não vê parcela não vê a dívida; com "Só os dele", só a dos clientes da pessoa.
+    if (!titulos || (dono && lead.consultantAuthUid !== dono)) return;
+    p.deveDesde = bloqueio.devendoDesde;
+    // A mesma dívida pode estar nos dois sistemas: vale a maior, nunca a soma.
+    p.atraso = Math.max(p.atraso, bloqueio.valorCentavos / 100);
+  });
   return gente;
 }
 
@@ -143,6 +160,7 @@ export const BLOQUEADOS_COLUMNS = Object.freeze([
   Object.freeze({ key: 'desde', label: 'Bloqueado desde' }),
   Object.freeze({ key: 'dias', label: 'Dias de bloqueio' }),
   Object.freeze({ key: 'atraso', label: 'Em atraso' }),
+  Object.freeze({ key: 'deveDesde', label: 'Deve na Next Fit desde' }),
   Object.freeze({ key: 'ultimaEntrada', label: 'Última entrada' }),
   Object.freeze({ key: 'entrou', label: 'Entrou bloqueado' }),
   ...COLUNAS_DE_QUEM_CUIDA,
@@ -168,6 +186,7 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
       desde: dataDoDia(desde),
       dias: Math.abs(diasEntre(desde, hoje)),
       atraso: veParcelas ? p.atraso : null,
+      deveDesde: dataDoDia(p.deveDesde),
       ultima: dataDoDia(presenca?.ultimoDia),
       hoje: presenca?.ultimoDia === hoje,
       entrou: valendo.some((m) => passouDepois(presenca, m)),
@@ -187,6 +206,8 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
     // Sem acesso ao Financeiro, a parcela não é lida: a tela não diz zero.
     ...(veParcelas ? [doMotivo('parcela', avisos.parcela.ligado)] : []),
     doMotivo('vencido', avisos.vencido.ligado),
+    // Só na academia que trouxe a lista de lá, e some quando o último é liberado.
+    ...(ctx.nextFit?.length ? [doMotivo('nextfit')] : []),
     { key: ENTROU, name: 'Entraram mesmo assim', value: quantos(ENTROU), tone: 'rose', note: 'passaram na catraca', rule: true },
     { key: VAO, name: 'Bloqueiam em até 3 dias', value: vao.length, tone: 'amber' },
   ];
@@ -204,6 +225,7 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
     atraso: veParcelas ? bloqueados.reduce((s, r) => s + r.atraso, 0) : null,
     // De quem são as parcelas lidas: de todos, só as da pessoa ('Só os dele') ou nenhuma.
     parcelas: veParcelas ? (ctx.soOsDele ? 'minhas' : 'todas') : 'fora',
+    temNextFit: Boolean(ctx.nextFit?.length),
     cells,
     byOwner,
     byPlan,
@@ -221,6 +243,7 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
       desde: fmtDate(r.desde),
       dias: r.bloqueado ? r.dias : '',
       atraso: r.atraso ? reaisDaPlanilha(r.atraso) : '',
+      deveDesde: fmtDate(r.deveDesde),
       ultimaEntrada: fmtDate(r.ultima),
       entrou: r.entrou ? 'Sim' : 'Não',
     })),

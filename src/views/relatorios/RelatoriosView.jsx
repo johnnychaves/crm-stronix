@@ -51,6 +51,7 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useLeadsDosContratos } from '../../hooks/useLeadsDosContratos.js';
 import { useFaltandoAgora, useIntegracaoDaCatraca } from '../../hooks/useRetratoDosClientes.js';
 import { useBloqueadosPorAssinatura } from '../../hooks/useBloqueadosPorAssinatura.js';
+import { useBloqueadosNextFit } from '../../hooks/useBloqueadosNextFit.js';
 import { useTitulosAbertosEntre, useTitulosPagosEntre, useTitulosVencidos } from '../../hooks/useTitulosFinanceiro.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { baseReport } from '../../lib/relatorios/clientes/base.js';
@@ -196,6 +197,7 @@ export function RelatoriosView({
   const catraca = useIntegracaoDaCatraca({ db, active: listenersActive && retrato });
   const faltando = useFaltandoAgora({ db, active: listenersActive && semVir });
   const paraAssinar = useBloqueadosPorAssinatura({ db, active: listenersActive && bloqueados });
+  const naNextFit = useBloqueadosNextFit({ db, active: listenersActive && bloqueados });
   const parcelas = useTitulosVencidos({
     db,
     hoje: inadimplencia ? hojeTexto
@@ -210,9 +212,9 @@ export function RelatoriosView({
   // A multa e os juros da Inadimplência saem da configuração da academia.
   const financeiroFalhou = financeiro && (doFinanceiro.erro || (inadimplencia && Boolean(configFinanceiro?.erro)));
   const financeiroPronto = !financeiro || Boolean(doFinanceiro.titulos && (!inadimplencia || configFinanceiro?.pronta));
-  const retratoFalhou = retrato && (catraca.erro || (semVir ? faltando.erro : paraAssinar.erro || parcelas.erro));
+  const retratoFalhou = retrato && (catraca.erro || (semVir ? faltando.erro : paraAssinar.erro || naNextFit.erro || parcelas.erro));
   const retratoPronto = !retrato || Boolean(catraca.integracao
-    && (semVir ? faltando.faltas : paraAssinar.docs && (!veParcelas || parcelas.titulos)));
+    && (semVir ? faltando.faltas : paraAssinar.docs && naNextFit.leads && (!veParcelas || parcelas.titulos)));
   const doRetrato = useMemo(
     () => (retrato ? {
       contracts,
@@ -220,10 +222,12 @@ export function RelatoriosView({
       catraca: catraca.integracao,
       faltas: faltando.faltas,
       assinaturas: paraAssinar.docs || NADA,
+      nextFit: naNextFit.leads || NADA,
+      dono,
       titulos: veParcelas ? parcelas.titulos : null,
       soOsDele: veParcelas && Boolean(dono),
     } : null),
-    [retrato, contracts, now, catraca.integracao, faltando.faltas, paraAssinar.docs, veParcelas, parcelas.titulos, dono]
+    [retrato, contracts, now, catraca.integracao, faltando.faltas, paraAssinar.docs, naNextFit.leads, veParcelas, parcelas.titulos, dono]
   );
   const financeiroCtx = useMemo(
     () => (financeiro ? { titulos: doFinanceiro.titulos || NADA, financeiro: configFinanceiro, soOsDele: Boolean(dono) } : null),

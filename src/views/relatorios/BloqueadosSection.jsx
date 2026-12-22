@@ -14,7 +14,7 @@ const HEADING = Object.freeze({
   title: 'Clientes bloqueados',
   question: 'Quem não deveria passar na catraca hoje, o motivo e há quanto tempo.',
 });
-const TOM = Object.freeze({ assinatura: 'amber', parcela: 'rose', vencido: 'slate' });
+const TOM = Object.freeze({ assinatura: 'amber', parcela: 'rose', vencido: 'slate', nextfit: 'brand' });
 const NUM = 'num whitespace-nowrap';
 const VAZIO = <span className="text-muted-foreground">—</span>;
 
@@ -72,6 +72,7 @@ export function BloqueadosSection({ report, listId, year, onCut, exportAction })
         />
         <ReportNotice>
           A catraca ainda obedece à Next Fit. Este relatório diz quem a recepção precisa bloquear lá; quem resolve a pendência sai daqui sozinho. Quem tem dois motivos conta nos dois.
+          {report.temNextFit && ' Quem já veio bloqueado da Next Fit só sai pelo Liberar, na tela Clientes bloqueados, e o tempo dele conta do dia em que a lista veio para cá.'}
           {report.parcelas === 'fora' && ' O seu acesso não abre o Financeiro, então a parcela em atraso não aparece.'}
           {report.parcelas === 'minhas' && ' A parcela em atraso é só a dos seus clientes.'}
         </ReportNotice>

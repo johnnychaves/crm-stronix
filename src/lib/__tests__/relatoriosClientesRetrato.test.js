@@ -180,4 +180,28 @@ describe('Clientes bloqueados', () => {
     expect(r.cells.some((c) => c.key === 'situacao:parcela')).toBe(false);
     expect([r.atraso, r.parcelas, r.total]).toEqual([null, 'fora', 1]);
   });
+
+  it('bloqueado na Next Fit: entra até liberar, com a maior das duas dívidas', () => {
+    const marcado = (id, valorCentavos, over = {}) => ({
+      id, consultantAuthUid: 'uid-ana', bloqueioNextFit: { ativo: true, em: '2026-12-20', devendoDesde: valorCentavos ? '2026-07-18' : null, valorCentavos }, ...over,
+    });
+    const leads = [
+      marcado('so', 11980, presenca('2026-12-20')), marcado('dois', 5000, presenca('2026-12-21')),
+      marcado('trancado', 0), marcado('outra', 9900, { consultantAuthUid: 'uid-bia' }),
+    ];
+    const contratos = [contrato('so'), contrato('dois'), contrato('trancado', { status: 'trancado', pausedAt: B('2026-12-01') }), contrato('outra')];
+    const ctx = ctxDe(contratos, leads, { nextFit: leads, titulos: [titulo('dois', '2026-12-10', 80)] });
+    const r = bloqueadosReport(ctx, {});
+    const linha = (rel, id) => rel.rows.find((x) => x.leadId === id);
+    expect(quem(r).sort()).toEqual(['dois', 'outra', 'so', 'trancado']);
+    expect(celula(r, 'nextfit')).toBe(4);
+    expect(linha(r, 'so')).toMatchObject({ motivos: ['nextfit'], dias: 2, atraso: 119.8, entrou: false });
+    expect(linha(r, 'dois')).toMatchObject({ motivos: ['parcela', 'nextfit'], atraso: 80, entrou: true });
+    expect(leadIdsDosBloqueados(ctx).sort()).toEqual(['dois', 'outra', 'so', 'trancado']);
+    // "Só os dele" não mostra a dívida do cliente de outra pessoa, e sem o Financeiro não há dívida nenhuma.
+    expect(linha(bloqueadosReport({ ...ctx, dono: 'uid-ana' }, {}), 'outra')).toMatchObject({ atraso: 0, deveDesde: null });
+    expect(linha(bloqueadosReport({ ...ctx, titulos: null }, {}), 'so')).toMatchObject({ atraso: null, deveDesde: null });
+    // Sem ninguém marcado, a academia não vê o motivo.
+    expect(bloqueadosReport({ ...ctx, nextFit: [] }, {}).cells.some((c) => c.key === 'situacao:nextfit')).toBe(false);
+  });
 });
