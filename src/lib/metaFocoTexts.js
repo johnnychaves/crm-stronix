@@ -10,6 +10,7 @@ import { firstName } from './guardian.js';
 import { FOCO_ESPERA, FOCO_ORDER, URGENT_WINDOW_MIN, inFoco, isAppt, rankFoco } from './metaFoco.js';
 import { esperaSince } from './metaEspera.js';
 import { appointmentFreepassOf } from './visitante.js';
+import { desfechoAtrasadoOf, tipoDaTarefa } from './desfechoAtrasado.js';
 
 // Os textos da tela da Meta (Foco agora, mockup B): o motivo de cada
 // tarefa estar onde está na fila, os fatos do bloco Agora e o que a barra "Foco
@@ -49,7 +50,7 @@ export const CATEGORY_ONE = Object.freeze({
 export const focoRules = (sla = DEFAULT_SLA_OVERDUE_DAYS, { espera = false } = {}) => [
   'Visita ou aula que já passou do horário e ainda está sem desfecho',
   `O que vence em até ${URGENT_WINDOW_MIN} minutos: visita, aula, contato marcado ou fim da janela de 24h de um lead novo`,
-  `Atrasados críticos, a partir de ${plural(sla, 'dia', 'dias')}`,
+  `Visita ou aula de outro dia ainda sem desfecho e atrasados críticos, a partir de ${plural(sla, 'dia', 'dias')}`,
   'O restante do que tem horário, pela hora',
   'Atrasados',
   ...(espera ? ['Quem escreveu e espera resposta, do mais antigo'] : []),
@@ -97,6 +98,9 @@ export function whyOf({ slug, lead }, now, opts = {}) {
   }
   if (slug === C.ATRASADO) {
     const days = overdueDaysOf(lead, now);
+    // `tipo` é a categoria que a fila mostra no lugar de "Atrasado".
+    const tarde = desfechoAtrasadoOf(lead, now);
+    if (tarde) return { text: `Sem desfecho há ${plural(days, 'dia', 'dias')}`, tone: 'late', tipo: tarde.slug };
     // O lead novo que acabou de passar da janela de 24h ainda não tem dia de
     // atraso. Depois, o texto continua dizendo que ele nunca teve próximo passo.
     if (days === 0) return { text: 'Sem próximo passo', tone: 'warn' };
@@ -127,6 +131,8 @@ const fullDate = (d) => d.toLocaleDateString('pt-BR');
 export function factsOf({ slug, lead }, now, opts = {}) {
   const out = [];
   const apptAt = getLeadAppointmentDate(lead);
+  // O atraso que é um desfecho que falta mostra os fatos da visita ou da aula.
+  slug = tipoDaTarefa({ slug, lead }, now);
   if (slug === C.AULA_HOJE) {
     const qty = Number(lead?.trialClassesPlanned) || 1;
     const quem = lead?.appointmentProfessorName ? ` com ${lead.appointmentProfessorName}` : lead?.appointmentSoloTraining ? ', treina sozinho' : '';
@@ -179,6 +185,10 @@ export function factsOf({ slug, lead }, now, opts = {}) {
 // { b, u }, para a tela pôr em negrito o número que importa (u: vermelho).
 export function fraseOf({ slug, lead }, now, opts = {}) {
   const b = (t, u = false) => ({ b: t, u });
+  const tarde = slug === C.ATRASADO ? desfechoAtrasadoOf(lead, now) : null;
+  if (tarde) {
+    return [`A ${tarde.slug === C.AULA_HOJE ? 'aula experimental' : 'visita'} era `, b(dayRefText(tarde.at, now), true), ' e ainda está sem desfecho.'];
+  }
   if (isAppt(slug)) {
     const at = getLeadAppointmentDate(lead);
     const nome = slug === C.AULA_HOJE ? 'A aula experimental' : 'A visita';

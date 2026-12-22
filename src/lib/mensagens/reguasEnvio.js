@@ -242,6 +242,11 @@ export function tarefaNoLead(lead, { tipo, nota, agora }) {
 // horas falava "da aula de hoje".
 export const TEXTO_FIM_DO_PASSE = 'Oi, [primeiro_nome]! Seu passe livre na [academia] terminou. Como foi a experiência? Quero saber o que você achou.';
 
+// O desfecho pode ser marcado dias depois (desfechoAtrasado.js). Depois de uma
+// semana a régua não entra: a mensagem que sairia já seria a última, a de
+// despedida, sem nenhuma antes.
+export const DESFECHO_TARDE_MS = 7 * 24 * 60 * 60 * 1000;
+
 // Faltou e Veio: entra quando a aula experimental (ou a visita) ganha o
 // desfecho da régua. A base é o horário da aula. Devolve o estado novo, ou
 // null. Quem já está nesta régua pela mesma aula fica como está.
@@ -266,6 +271,7 @@ export function entradaPorDesfecho(regua, lead, ctx, estado = null) {
       agora: ctx.agora, passeDoVisitante: { freepassId: passe.id, fimDia: passe.fimDia },
     });
   }
+  if (desfechoEm - aulaEm > DESFECHO_TARDE_MS) return null;
   const rodada = rodadaDe(regua.id, aulaEm);
   if (estado?.rodada === rodada) return null;
   return estadoNovo({ reguaId: regua.id, rodada, base: aulaEm, desfechoEm, aulaEm, tipoAula: tipo, agora: ctx.agora });

@@ -4,6 +4,7 @@ import { dgDateKey } from '../../../lib/dailyGoal.js';
 import { getLeadAppointmentDate } from '../../../lib/leads.js';
 import { hojeEmBrasilia } from '../../../lib/faltosos/dias.js';
 import { CATEGORY_ONE, FOCO_LABEL, factsOf, focoTabs, fraseOf, morningText, urgentText, whyOf } from '../../../lib/metaFocoTexts.js';
+import { tipoDaTarefa } from '../../../lib/desfechoAtrasado.js';
 import { useAgoraShortcuts } from '../../../hooks/useAgoraShortcuts.js';
 import { DESFAZER_MS, useConcluirComDesfazer } from '../../../hooks/useConcluirComDesfazer.js';
 import { TabsContent } from '../../ui/tabs.jsx';
@@ -72,6 +73,9 @@ export function MetaFocoScreen({
   const agoraKey = agora ? agora.key : null;
   if (sel.key !== agoraKey || sel.foco !== foco) setSel({ key: agoraKey, pinned: false, foco });
   const pinned = sel.pinned && sel.key === agoraKey;
+  // A visita ou a aula de outro dia sem desfecho (em Atrasados) age como a de
+  // hoje: pede Compareceu ou Não compareceu, e não pergunta "Conversou com…?".
+  const tipo = agora ? tipoDaTarefa(agora, now) : null;
 
   // Escolher uma linha da fila leva o foco do teclado ao Agora, que rola para a
   // vista. O "Voltar à ordem sugerida", o "Ver todos", o "Ir agora" e a resposta
@@ -119,7 +123,7 @@ export function MetaFocoScreen({
   // Com a prova do Stronizap no Agora (zapProofToday, Parte B) a pergunta não
   // existe: ela não arma, e a que estava aberta sai. O AgoraCard leva o foco ao
   // Concluir da faixa.
-  const prova = agora && !isAppt(agora.slug) ? agora.lead.zapProofToday || null : null;
+  const prova = agora && !isAppt(tipo) ? agora.lead.zapProofToday || null : null;
   const [retorno, setRetorno] = useState(null);
   if (retorno && (retorno.key !== agoraKey || prova)) setRetorno(null);
   useEffect(() => {
@@ -146,7 +150,7 @@ export function MetaFocoScreen({
       window.removeEventListener('focus', voltar);
     };
   }, [retorno]);
-  const perguntar = Boolean(retorno?.pronto && agora && !isAppt(agora.slug) && agora.slug !== FOCO_ESPERA);
+  const perguntar = Boolean(retorno?.pronto && agora && !isAppt(tipo) && agora.slug !== FOCO_ESPERA);
 
   // Os efeitos da troca, iguais aos da Meta do professor (pedido do Johnny,
   // 27/11/2026): quando a pessoa troca a tarefa do Agora (linha da fila, Pular,
@@ -214,15 +218,15 @@ export function MetaFocoScreen({
   };
 
   const whatsapp = (lead) => {
-    if (onWhatsapp(lead) && agora && !isAppt(agora.slug) && !prova) setRetorno({ key: agora.key, via: 'whatsapp', pronto: false });
+    if (onWhatsapp(lead) && agora && !isAppt(tipo) && !prova) setRetorno({ key: agora.key, via: 'whatsapp', pronto: false });
   };
   // A saída pelo Stronizap (academia com a integração ligada) abre outra aba,
   // como o WhatsApp, e arma a mesma pergunta na volta.
   const stronizap = onStronizap ? (lead) => {
-    if (onStronizap(lead) && agora && !isAppt(agora.slug) && !prova) setRetorno({ key: agora.key, via: 'whatsapp', pronto: false });
+    if (onStronizap(lead) && agora && !isAppt(tipo) && !prova) setRetorno({ key: agora.key, via: 'whatsapp', pronto: false });
   } : null;
   const ligar = (lead) => {
-    if (onCall(lead) && agora && !isAppt(agora.slug) && !prova) setRetorno({ key: agora.key, via: 'ligacao', pronto: false });
+    if (onCall(lead) && agora && !isAppt(tipo) && !prova) setRetorno({ key: agora.key, via: 'ligacao', pronto: false });
   };
 
   // Concluir: as categorias com pop-up concluem nele; o Novo lead sai da tela
@@ -261,7 +265,7 @@ export function MetaFocoScreen({
     setRetorno(null);
   };
 
-  const appt = agora ? isAppt(agora.slug) : false;
+  const appt = agora ? isAppt(tipo) : false;
   const apptAt = appt ? getLeadAppointmentDate(agora.lead) : null;
   const passou = Boolean(apptAt && apptAt < now);
   // Na espera só o S vale: o Agora dela não tem WhatsApp, Ligar nem Concluir.
@@ -272,8 +276,8 @@ export function MetaFocoScreen({
     w: perguntar || espera || (appt && !passou) ? null : () => whatsapp(agora.lead),
     z: !stronizap || perguntar || espera || (appt && !passou) ? null : () => stronizap(agora.lead),
     l: perguntar || espera || appt ? null : () => ligar(agora.lead),
-    c: perguntar ? retornoSim : espera ? null : appt ? () => onOutcome(agora.lead, 'attended', agora.slug) : () => concluir(agora),
-    n: perguntar || !appt ? null : () => onOutcome(agora.lead, 'no_show', agora.slug),
+    c: perguntar ? retornoSim : espera ? null : appt ? () => onOutcome(agora.lead, 'attended', tipo) : () => concluir(agora),
+    n: perguntar || !appt ? null : () => onOutcome(agora.lead, 'no_show', tipo),
     s: skipAgora,
   } : null);
 
@@ -345,7 +349,7 @@ export function MetaFocoScreen({
           e seria relido a cada minuto. A espera tem classe mais baixa que o
           Agora, então "mais urgente" seria impreciso: a região diz quem escreveu
           e que espera resposta, também sem os minutos. */}
-      <p className="sr-only" aria-live="polite">{agora ? `Agora: ${agora.lead.name || 'lead sem nome'}, ${CATEGORY_ONE[agora.slug]}` : ''}</p>
+      <p className="sr-only" aria-live="polite">{agora ? `Agora: ${agora.lead.name || 'lead sem nome'}, ${CATEGORY_ONE[tipo]}` : ''}</p>
       <p className="sr-only" aria-live="polite">
         {!urgente ? '' : urgente.slug === FOCO_ESPERA ? `${urgente.lead.name || 'Lead sem nome'} escreveu e espera resposta` : `Mais urgente que o Agora: ${urgente.lead.name || 'lead sem nome'}, ${CATEGORY_ONE[urgente.slug]}`}
       </p>

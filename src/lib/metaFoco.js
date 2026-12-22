@@ -4,6 +4,7 @@ import { daysToExpiryOf } from './renewalGoal.js';
 import { expiredSortKey } from './expiredGoal.js';
 import { getSafeDateOrNull } from './dates.js';
 import { FOCO_COMPROMISSOS, FOCO_ESPERA, FOCO_ORDER, FOCO_GRUPOS } from './metaFocoCodes.js';
+import { desfechoAtrasadoOf } from './desfechoAtrasado.js';
 import { esperaSince, ESPERA_URGENTE_MIN } from './metaEspera.js';
 import { msDeExpediente } from './expediente.js';
 
@@ -20,7 +21,8 @@ import { msDeExpediente } from './expediente.js';
 //      ser urgente e vai para a classe seguinte do que tem horário, na frente
 //      (decisão de 02/12/2026: urgente o resto do dia, ele enchia o título da
 //      aba e a faixa com algo que só espera ser feito)
-//   3. atrasado crítico, a partir do SLA da academia
+//   3. atrasado crítico, a partir do SLA da academia, e a visita ou a aula de
+//      outro dia que ficou sem desfecho (desfechoAtrasado.js)
 //   4. o resto do que tem horário, pela hora
 //   5. atrasado, do mais antigo
 //   6. quem escreveu e espera resposta ("Respondeu, aguardando você"), do mais
@@ -97,7 +99,7 @@ const slaValido = (sla) => (Number.isFinite(sla) && sla > 0 ? sla : DEFAULT_SLA_
 // As classes, de 0 a 7, na ordem da lista do topo do arquivo:
 // 0 desfecho de visita ou aula que já passou do horário
 // 1 vence em até 90 minutos
-// 2 atrasado crítico (a partir do SLA da academia)
+// 2 atrasado crítico (a partir do SLA da academia) ou desfecho de outro dia
 // 3 o resto do que tem horário (inclusive o que tem horário e perdeu a data)
 // 4 atrasado
 // 5 espera ("Respondeu, aguardando você")
@@ -120,7 +122,10 @@ function classOf(slug, ms, days, sla) {
 function measure(entry, now, opts) {
   const ms = deadlineMs(entry, now);
   const days = entry.slug === C.ATRASADO ? overdueDaysOf(entry.lead, now) : 0;
-  return { ms, days, klass: classOf(entry.slug, ms, days, slaValido(opts?.sla)) };
+  // A visita ou a aula de outro dia sem desfecho vem com os críticos: marcar o
+  // que aconteceu é um clique, e é o que faz o acompanhamento andar.
+  const tarde = entry.slug === C.ATRASADO && desfechoAtrasadoOf(entry.lead, now);
+  return { ms, days, klass: tarde ? 2 : classOf(entry.slug, ms, days, slaValido(opts?.sla)) };
 }
 
 export const klassOf = (entry, now, opts) => measure(entry, now, opts).klass;
