@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-// Os relatórios de Clientes na tela de verdade (jsdom): Base de clientes,
-// Renovações e Saídas. Os contratos vêm do contexto do app e os leads deles por
+// Os relatórios de Clientes e do Financeiro na tela de verdade (jsdom). Os contratos vêm do contexto do app e os leads deles por
 // id; só o Date, o Firestore e a carga do painel CRM são trocados.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createElement as h, act } from 'react';
@@ -77,13 +76,13 @@ const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', '
 const Sonda = () => h('output', { 'data-sonda': '' }, useLocation().search);
 let root = null;
 let container = null;
-async function montar(section, query = '', props = {}) {
+async function montar(section, query = '', props = {}, config = {}) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [`/acad/relatorios/${section}${query}`] },
-      h(GeneralConfigContext.Provider, { value: CONFIG },
+      h(GeneralConfigContext.Provider, { value: { ...CONFIG, ...config } },
         h(LeadProfileContext.Provider, { value: profile }, h(RelatoriosView, {
           db: {}, appUser: GESTORA, usersList: EQUIPE, funnels: [], sources: [], liveLeads: [], interactions: [],
           contratosEstado: 'pronto', section, onSection: () => {}, ...props,
@@ -239,5 +238,72 @@ describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
     expect(fichas()).toEqual(['venceu']);
     expect(texto()).toContain('não abre o Financeiro');
     expect(botao('Parcela em atraso')).toBeUndefined();
+  });
+});
+
+describe('Financeiro: Recebimentos, Inadimplência e A receber, só na Gestão', () => {
+  const NA_GESTAO = { appUser: { ...GESTORA, tenantModules: ['faltosos'] } };
+  const COM_MULTA = { financeiro: { pronta: true, erro: false, multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 } };
+  const parcela = (id, leadId, over) => ({ id, leadId, contratoId: `c-${leadId}`, rotulo: 'Parcela 1 de 2', valorCentavos: 20000, status: 'aberto', ...over });
+  const VENCIDAS = [
+    parcela('t1', 'ativa', { vencimento: '2026-12-19' }),
+    parcela('t2', 'ativa', { vencimento: '2026-11-10', valorCentavos: 30000 }),
+    parcela('t3', 'nova', { vencimento: '2026-12-10', valorCentavos: 10000 }),
+  ];
+  const paga = (id, leadId, data, over = {}) => parcela(id, leadId, {
+    status: 'pago', recebimento: { valorCentavos: 20000, forma: 'Pix', data, porId: 'ana', porNome: 'Ana Ribeiro', ...over },
+  });
+
+  it('no Stronilead, e sem a tela Financeiro, o grupo não existe e nada é lido', async () => {
+    await montar('inadimplencia');
+    expect(submenu('Inadimplência')).toBeUndefined();
+    expect(m.lidos).toEqual([]);
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    const appUser = { ...EQUIPE[1], tenantModules: ['faltosos'], acesso: { atende: true, permissoes: ['tela.relatorios'] } };
+    await montar('recebimentos', '', { appUser });
+    expect(submenu('Recebimentos')).toBeUndefined();
+    expect(submenu('Sem vir')).toBeDefined();
+    expect(texto()).not.toContain('O que entrou no período');
+    expect(m.lidos).not.toContain('titulos');
+  });
+
+  it('Recebimentos: o total, a lista por pagamento e o filtro por forma', async () => {
+    m.docs = { titulos: [paga('p1', 'ativa', '2026-12-05'), paga('p2', 'nova', '2026-12-18', { valorCentavos: 15050, forma: 'Dinheiro' })] };
+    await montar('recebimentos', '', NA_GESTAO);
+    expect(texto()).toMatch(/R\$\s*351/);
+    expect(texto()).toContain('2 pagamentos');
+    expect(texto()).toMatch(/R\$\s*150,50/);
+    expect(fichas()).toEqual(['ativa', 'nova']);
+    await clicar(botao('Dinheiro'));
+    expect(fichas()).toEqual(['nova']);
+    expect(texto()).toMatch(/R\$\s*351/);
+  });
+
+  it('Inadimplência espera a multa e os juros, e o filtro corta a parcela', async () => {
+    m.docs = { titulos: VENCIDAS };
+    await montar('inadimplencia', '', NA_GESTAO, { financeiro: { pronta: false, erro: false } });
+    expect(texto()).toContain('Carregando as parcelas.');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar('inadimplencia', '', NA_GESTAO, COM_MULTA);
+    expect(texto()).toContain('2 clientes, 3 parcelas');
+    expect(texto()).toMatch(/R\$\s*600/);
+    expect(fichas()).toEqual(['ativa', 'nova']);
+    await clicar(botao('31 a 60 dias'));
+    expect(fichas()).toEqual(['ativa']);
+    expect(container.querySelector('tbody').textContent).toMatch(/R\$\s*300,00/);
+    expect(container.querySelector('tbody').textContent).not.toMatch(/R\$\s*500,00/);
+  });
+
+  it('A receber: as parcelas a vencer, sem período na barra, com o arquivo do dia', async () => {
+    m.docs = { titulos: [parcela('a1', 'ativa', { vencimento: '2026-12-28' }), parcela('a2', 'ativa', { vencimento: '2027-01-28' })] };
+    await montar('a-receber', '', NA_GESTAO);
+    expect(texto()).toMatch(/R\$\s*400/);
+    expect(texto()).toContain('2 parcelas');
+    expect(fichas()).toEqual(['ativa', 'ativa']);
+    expect(container.querySelector('[role="radiogroup"]')).toBeNull();
+    await clicar(botao('Exportar'));
+    expect(m.download.mock.calls[0][0]).toBe('financeiro-a-receber-2026-12-22.csv');
   });
 });

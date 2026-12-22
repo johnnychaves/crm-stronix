@@ -38,12 +38,17 @@ const BASE_NOUN = Object.freeze({
   saidas: ['saída do período', 'saídas do período'],
   'sem-vir': ['cliente sem vir', 'clientes sem vir'],
   bloqueados: ['cliente bloqueado', 'clientes bloqueados'],
+  recebimentos: ['pagamento do período', 'pagamentos do período'],
+  inadimplencia: ['cliente em atraso', 'clientes em atraso'],
+  'a-receber': ['parcela a vencer', 'parcelas a vencer'],
 });
 // A ordem do retrato de agora, quando a lista não tem filtro.
 const LIST_NOTE = Object.freeze({
   parados: 'Quem está há mais dias sem registro vem primeiro',
   'sem-vir': 'Quem está há mais dias sem vir vem primeiro',
   bloqueados: 'Quem foi bloqueado por último vem primeiro',
+  inadimplencia: 'Quem está em atraso há mais tempo vem primeiro',
+  'a-receber': 'A parcela que vence antes vem primeiro',
 });
 const DEFAULT_NOUN = ['lead do período', 'leads do período'];
 

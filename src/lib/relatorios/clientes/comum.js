@@ -41,6 +41,12 @@ export const tempoTexto = (desde, ate) => {
   return resto ? `${a} e ${resto === 1 ? '1 mês' : `${resto} meses`}` : a;
 };
 
+// O tempo de casa de uma linha: a faixa do recorte e o texto da lista.
+export const tempoDeCasa = (desde, ate) => ({
+  tempoId: desde ? faixaDoTempo(mesesCompletos(desde, ate)).id : 'sem-data',
+  tempo: tempoTexto(desde, ate) || 'Sem data',
+});
+
 /** Os nomes que os relatórios de Clientes usam: consultor, plano, professor e desde quando a pessoa é cliente. */
 export function nomesDosClientes(ctx) {
   const team = namesOf(ctx);
@@ -79,7 +85,6 @@ export function linhaDoCliente(c, { ctx, names, ate }) {
   const planId = names.planId(c);
   const profId = names.profId(lead);
   const desde = names.desde(c.personKey, lead);
-  const faixa = desde ? faixaDoTempo(mesesCompletos(desde, ate)) : null;
   return {
     id: c.id,
     leadId: c.leadId || null,
@@ -93,8 +98,7 @@ export function linhaDoCliente(c, { ctx, names, ate }) {
     profId,
     prof: names.profName(profId, lead),
     desde,
-    tempoId: faixa?.id || 'sem-data',
-    tempo: tempoTexto(desde, ate) || 'Sem data',
+    ...tempoDeCasa(desde, ate),
   };
 }
 
@@ -108,7 +112,7 @@ export const cortesDoCliente = (r) => [
   cutCode('plano', r.planId), cutCode('consultor', r.ownerId), cutCode('professor', r.profId), cutCode('tempo', r.tempoId),
 ];
 
-const nomeDe = (rows, id, valor) => {
+export const nomeDe = (rows, id, valor) => {
   const map = new Map(rows.map((r) => [r[id], r[valor]]));
   return (k) => map.get(k) || k;
 };
@@ -118,10 +122,10 @@ export const porProfessor = (rows) => countRows(rows, (r) => r.profId, nomeDe(ro
 export const porConsultor = (rows, names) => countRows(rows, (r) => r.ownerId, names.ownerName, 'consultor', (id) => ({ note: names.ownerNote(id) }));
 
 // O tempo de casa fica na ordem das faixas, e não do maior para o menor.
-export function porTempo(rows) {
+export function porTempo(rows, valorDe) {
   const ordem = [...FAIXAS_DE_TEMPO.map((f) => f.id), 'sem-data'];
   const nomes = new Map([...FAIXAS_DE_TEMPO.map((f) => [f.id, f.name]), ['sem-data', 'Sem data']]);
-  return countRows(rows, (r) => r.tempoId, (id) => nomes.get(id), 'tempo')
+  return countRows(rows, (r) => r.tempoId, (id) => nomes.get(id), 'tempo', undefined, valorDe)
     .sort((a, b) => ordem.indexOf(a.id) - ordem.indexOf(b.id));
 }
 
@@ -158,9 +162,9 @@ export const celulasDoCliente = (r, now) => ({
 // O dia AAAA-MM-DD (o da catraca e das parcelas) como data, ao meio-dia do aparelho.
 export const dataDoDia = (dia) => (dia ? new Date(`${dia}T12:00:00`) : null);
 
-export const nomeDoArquivo = (secao, period) => {
+export const nomeDoArquivo = (secao, period, grupo = 'clientes') => {
   const last = new Date(Math.max(period.start.getTime(), period.end.getTime() - 1));
-  return `clientes-${secao}-${dayKeyOf(period.start)}-a-${dayKeyOf(last)}.csv`;
+  return `${grupo}-${secao}-${dayKeyOf(period.start)}-a-${dayKeyOf(last)}.csv`;
 };
 
 /**

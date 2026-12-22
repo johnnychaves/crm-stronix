@@ -8,7 +8,8 @@
 //
 // `gestao: true` é o relatório que só existe na STRONIX Gestão (módulo
 // faltosos): depende da catraca e das parcelas. No Stronilead ele some da lista,
-// e o endereço dele abre o padrão.
+// e o endereço dele abre o padrão. `financeiro: true` é o grupo de quem abre a
+// tela Financeiro (ACTIONS.TELA_FINANCEIRO), também só na Gestão.
 
 import { SCREENS } from './routes.js';
 
@@ -35,6 +36,16 @@ export const RELATORIOS_RAIL_GROUPS = Object.freeze([
       Object.freeze({ id: 'bloqueados', label: 'Clientes bloqueados', gestao: true }),
     ]),
   }),
+  Object.freeze({
+    id: 'financeiro',
+    label: 'Financeiro',
+    financeiro: true,
+    items: Object.freeze([
+      Object.freeze({ id: 'recebimentos', label: 'Recebimentos' }),
+      Object.freeze({ id: 'inadimplencia', label: 'Inadimplência' }),
+      Object.freeze({ id: 'a-receber', label: 'A receber' }),
+    ]),
+  }),
 ]);
 
 export const RELATORIOS_RAIL_IDS = Object.freeze(
@@ -45,16 +56,15 @@ export const RELATORIOS_RAIL_IDS = Object.freeze(
 // para não existirem duas verdades.
 export const RELATORIOS_DEFAULT_SECTION = SCREENS.relatorios.subPadrao;
 
-const DO_STRONILEAD = Object.freeze(RELATORIOS_RAIL_GROUPS
-  .map((g) => Object.freeze({ ...g, items: Object.freeze(g.items.filter((i) => !i.gestao)) }))
-  .filter((g) => g.items.length > 0));
-
-// Os grupos da academia: todos na Gestão, sem os da catraca e das parcelas no Stronilead.
-export const relatoriosGroups = (gestao) => (gestao ? RELATORIOS_RAIL_GROUPS : DO_STRONILEAD);
+// Os grupos desta sessão: no Stronilead saem os da catraca e das parcelas, e na
+// Gestão o Financeiro só aparece para quem abre a tela Financeiro.
+export const relatoriosGroups = (gestao, financeiro = false) => RELATORIOS_RAIL_GROUPS
+  .filter((g) => !g.financeiro || (gestao && financeiro))
+  .map((g) => (gestao ? g : { ...g, items: g.items.filter((i) => !i.gestao) }));
 
 // Submenu que a tela desenha: o do endereço, ou o padrão.
-export const relatoriosSection = (sub, gestao = false) =>
-  (relatoriosGroups(gestao).some((g) => g.items.some((i) => i.id === sub)) ? sub : RELATORIOS_DEFAULT_SECTION);
+export const relatoriosSection = (sub, gestao = false, financeiro = false) =>
+  (relatoriosGroups(gestao, financeiro).some((g) => g.items.some((i) => i.id === sub)) ? sub : RELATORIOS_DEFAULT_SECTION);
 
 // O grupo de cada submenu: é ele que diz de onde vêm os dados e quais filtros a
 // barra mostra.

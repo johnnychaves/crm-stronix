@@ -11,8 +11,9 @@ describe('lista ao lado dos Relatórios', () => {
     expect([...RELATORIOS_RAIL_IDS].sort()).toEqual(Object.keys(RELATORIOS_SUBS).sort());
   });
 
-  it('o grupo Leads, com os cinco submenus na ordem da spec e os nomes do handoff, e depois Clientes', () => {
-    expect(RELATORIOS_RAIL_GROUPS.map((g) => g.label)).toEqual(['Leads', 'Clientes']);
+  it('o grupo Leads, com os cinco submenus na ordem da spec e os nomes do handoff, e depois Clientes e Financeiro', () => {
+    expect(RELATORIOS_RAIL_GROUPS.map((g) => g.label)).toEqual(['Leads', 'Clientes', 'Financeiro']);
+    expect(RELATORIOS_RAIL_GROUPS[2].items.map((i) => i.label)).toEqual(['Recebimentos', 'Inadimplência', 'A receber']);
     expect(RELATORIOS_RAIL_GROUPS[1].items.map((i) => i.label)).toEqual(['Base de clientes', 'Renovações', 'Saídas', 'Sem vir', 'Clientes bloqueados']);
     expect(RELATORIOS_RAIL_GROUPS[0].items.map((i) => i.label)).toEqual([
       'Entrada de leads', 'Conversão', 'Visitas e aulas', 'Perdas', 'Leads parados',
@@ -29,7 +30,16 @@ describe('lista ao lado dos Relatórios', () => {
     expect(relatoriosSection('bloqueados')).toBe('entrada');
     expect(relatoriosSection('sem-vir', true)).toBe('sem-vir');
     expect(relatoriosGroups(false)[1].items.map((i) => i.id)).toEqual(['base', 'renovacoes', 'saidas']);
-    expect(relatoriosGroups(true)).toBe(RELATORIOS_RAIL_GROUPS);
+  });
+
+  it('o Financeiro só existe na Gestão, para quem abre a tela Financeiro', () => {
+    expect(relatoriosGroups(true, true)).toEqual(RELATORIOS_RAIL_GROUPS);
+    [[true, false], [false, true], [false, false]].forEach(([gestao, financeiro]) => {
+      expect(relatoriosGroups(gestao, financeiro).map((g) => g.id)).toEqual(['leads', 'clientes']);
+      expect(relatoriosSection('recebimentos', gestao, financeiro)).toBe('entrada');
+    });
+    expect(relatoriosSection('a-receber', true, true)).toBe('a-receber');
+    expect(relatoriosGroup('inadimplencia')).toBe('financeiro');
   });
 
   it('cada relatório sabe o grupo dele', () => {
