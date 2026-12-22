@@ -14,7 +14,7 @@
 // As datas são texto AAAA-MM-DD do calendário de Brasília e os valores,
 // centavos inteiros. Puro: só importa ../guardian.js (que só importa
 // ../dates.js) e ../financeiro/recebimento.js (sem import), porque a api/ lê
-// este arquivo na etapa 2.
+// este arquivo.
 import { isMinorNow } from '../guardian.js';
 import { cpfValido } from '../financeiro/recebimento.js';
 import { CAMPOS_DA_DESCRICAO, DESCRICAO_PADRAO, modoDaForma, REPASSE_PADRAO } from './config.js';
@@ -44,12 +44,13 @@ export const STATUS_NOTA = Object.freeze({
 const S = STATUS_NOTA;
 
 // Para onde cada situação pode ir. O "Tentar de novo" é erro → pendente; o
-// cancelamento recusado pelo emissor volta de cancelando para autorizada.
+// cancelamento recusado pelo emissor volta de cancelando para autorizada; e a
+// nota que o emissor não chegou a receber volta de processando para pendente.
 const CAMINHOS = Object.freeze({
   [S.AGUARDANDO]: [S.PENDENTE, S.DISPENSADA],
   [S.AGENDADA]: [S.PENDENTE, S.DISPENSADA],
   [S.PENDENTE]: [S.PROCESSANDO, S.ERRO, S.DISPENSADA],
-  [S.PROCESSANDO]: [S.AUTORIZADA, S.ERRO],
+  [S.PROCESSANDO]: [S.AUTORIZADA, S.ERRO, S.PENDENTE],
   [S.ERRO]: [S.PENDENTE, S.DISPENSADA],
   [S.AUTORIZADA]: [S.CANCELANDO],
   [S.CANCELANDO]: [S.CANCELADA, S.AUTORIZADA],
@@ -59,10 +60,10 @@ const CAMINHOS = Object.freeze({
 export const podeMudar = (de, para) => Boolean(CAMINHOS[de]?.includes(para));
 
 // As chaves do documento de stronix_notas, na ordem da spec. Só o servidor
-// grava (a regra recusa o navegador); a etapa 2 confere a gravação contra esta
-// lista.
+// grava (a regra recusa o navegador), em api/_notaFiscal.js. `nome`, `plano` e
+// `parcela` são a cópia do comprovante para a lista da tela.
 export const CHAVES_DA_NOTA = Object.freeze([
-  'tenantId', 'leadId', 'contratoId', 'comprovanteId', 'tituloIds', 'parte', 'partes', 'valorCentavos', 'emitirEm',
+  'tenantId', 'leadId', 'nome', 'contratoId', 'plano', 'parcela', 'comprovanteId', 'tituloIds', 'parte', 'partes', 'valorCentavos', 'emitirEm',
   'forma', 'descricao', 'status', 'tomador', 'emissor', 'erro', 'cancelamento', 'tentativas', 'donoAuthUid',
   'criadoEm', 'atualizadoEm',
 ]);
@@ -70,7 +71,9 @@ export const CHAVES_DA_NOTA = Object.freeze([
 // Por que um recebimento não leva nota. A tela mostra o texto.
 export const SEM_NOTA = Object.freeze({
   desligada: 'A emissão de nota fiscal está desligada.',
+  antes: 'O recebimento é de antes de a emissão ser ligada.',
   teste: 'Cliente de teste não leva nota.',
+  ensaio: 'O emissor está em teste: só o cliente de teste gera nota.',
   avulsa: 'Cobrança avulsa sem contrato não leva nota de serviço.',
   cancelado: 'O recebimento foi desfeito.',
   zero: 'Recebimento sem valor.',
@@ -209,11 +212,15 @@ export function descricaoDaNota(modelo, valores) {
 }
 
 // As notas de um comprovante novo, sem as horas do servidor (quem grava põe).
-// Devolve { notas } ou { notas: [], motivo } com a chave de SEM_NOTA.
-export function notasDoComprovante({ comprovanteId, comprovante, lead = null, contrato = null, config, hoje }) {
+// Devolve { notas } ou { notas: [], motivo } com a chave de SEM_NOTA. No
+// `ensaio` (o emissor no ambiente de teste) a conta se inverte: só o cliente de
+// teste gera nota, para o ensaio nunca encostar no recebimento de um aluno.
+export function notasDoComprovante({ comprovanteId, comprovante, lead = null, contrato = null, config, hoje, ensaio = false }) {
   if (!config?.ligada) return { notas: [], motivo: 'desligada' };
   if (comprovante?.status !== 'valido') return { notas: [], motivo: 'cancelado' };
-  if (lead?.teste === true || contrato?.teste === true) return { notas: [], motivo: 'teste' };
+  if (!config.desde || !(String(comprovante.data) >= config.desde)) return { notas: [], motivo: 'antes' };
+  const deTeste = lead?.teste === true || contrato?.teste === true;
+  if (deTeste !== ensaio) return { notas: [], motivo: ensaio ? 'ensaio' : 'teste' };
   if (modoDaForma(config, comprovante.forma) === 'nao') return { notas: [], motivo: 'forma' };
   if (!comprovante.contratoId && !config.avulsas) return { notas: [], motivo: 'avulsa' };
   const itens = comprovante.itens || [];
@@ -233,7 +240,10 @@ export function notasDoComprovante({ comprovanteId, comprovante, lead = null, co
     doc: {
       tenantId: comprovante.tenantId,
       leadId: comprovante.leadId,
+      nome: comprovante.aluno || null,
       contratoId: comprovante.contratoId ?? null,
+      plano: comprovante.plano || null,
+      parcela: camposDaDescricao({ comprovante }).parcela,
       comprovanteId,
       tituloIds: comprovante.tituloIds || [],
       parte: p.parte,

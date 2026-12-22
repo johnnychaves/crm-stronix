@@ -7,8 +7,9 @@
 // leitura (configNotaFiscal), o que a tela aceita e o que se grava, um campo
 // por vez. Puro e sem import: a tela, a gravação e a api/ (etapa 2) leem daqui.
 //
-// O `ligada` não tem campo na tela nesta etapa: a emissão só liga quando o
-// emissor (Focus NFe) estiver conectado, e quem liga é o servidor.
+// O `ligada` e o `desde` não têm campo aqui: quem liga a emissão é o servidor
+// (nota-ligar, em api/_notaFiscal.js), que confere antes a conexão com o emissor
+// (Focus NFe) e o que falta preencher.
 
 // Porto Alegre/RS no IBGE. É o padrão da STRONIX; outra academia troca.
 export const MUNICIPIO_PADRAO = '4314902';
@@ -71,6 +72,11 @@ export function cnpjValido(v) {
   return dv(d.slice(0, 12)) === Number(d[12]) && dv(d.slice(0, 13)) === Number(d[13]);
 }
 
+// O enquadramento no Simples, com os códigos da NFS-e Nacional: opção 1 (não
+// optante), 2 (MEI) ou 3 (ME/EPP, a STRONIX); regime 1 (impostos federais e ISS
+// pelo Simples), 2 (ISS por fora) ou 3 (os dois por fora).
+export const SIMPLES_PADRAO = Object.freeze({ opcaoSimples: 3, regimeSimples: 1 });
+
 const lerCodigo = (campo, v) => {
   const d = digitos(v);
   return FORMATOS[campo].test(d) ? d : null;
@@ -84,11 +90,19 @@ export function configNotaFiscal(financeiro) {
   const cnpj = lerCodigo('cnpj', d.cnpj);
   return {
     ligada: d.ligada === true,
+    // O dia em que a emissão foi ligada: recebimento de antes não leva nota.
+    desde: /^\d{4}-\d{2}-\d{2}$/.test(String(d.desde ?? '')) ? d.desde : null,
     cnpj: cnpj && cnpjValido(cnpj) ? cnpj : null,
     inscricaoMunicipal: lerCodigo('inscricaoMunicipal', d.inscricaoMunicipal),
     codigoMunicipio: lerCodigo('codigoMunicipio', d.codigoMunicipio) ?? MUNICIPIO_PADRAO,
     codigoTributacao: lerCodigo('codigoTributacao', d.codigoTributacao),
     codigoNbs: lerCodigo('codigoNbs', d.codigoNbs),
+    opcaoSimples: inteiroEntre(d.opcaoSimples, [1, 3]) ? d.opcaoSimples : SIMPLES_PADRAO.opcaoSimples,
+    regimeSimples: inteiroEntre(d.regimeSimples, [1, 3]) ? d.regimeSimples : SIMPLES_PADRAO.regimeSimples,
+    // A alíquota total do Simples, que o contador diz. Sem ela, a nota sai sem
+    // os tributos aproximados.
+    percentualSimples: typeof d.percentualSimples === 'number' && d.percentualSimples > 0 && d.percentualSimples < 100
+      ? Math.round(d.percentualSimples * 100) / 100 : null,
     descricao: texto(d.descricao, DESCRICAO_MAX) ?? DESCRICAO_PADRAO,
     // Multa e juros entram na nota: a nota acompanha o que entrou (decisão do
     // Johnny em 16/12/2026). O contador confirma; desligar deixa só a parcela.

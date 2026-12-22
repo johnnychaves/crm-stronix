@@ -149,7 +149,7 @@ describe('texto da nota', () => {
 });
 
 describe('notasDoComprovante', () => {
-  const config = configNotaFiscal({ notaFiscal: { ligada: true, cnpj: '11222333000181', codigoTributacao: '060401' } });
+  const config = configNotaFiscal({ notaFiscal: { ligada: true, desde: '2026-12-01', cnpj: '11222333000181', codigoTributacao: '060401' } });
   const base = {
     tenantId: 'stronix-crm-app',
     leadId: 'lead1',
@@ -190,6 +190,21 @@ describe('notasDoComprovante', () => {
     expect(notasDoComprovante({ ...args, contrato: { teste: true } }).motivo).toBe('teste');
     expect(notasDoComprovante({ ...args, comprovante: { ...base, contratoId: null } }).motivo).toBe('avulsa');
     expect(notasDoComprovante({ ...args, comprovante: { ...base, itens: [] } }).motivo).toBe('zero');
+  });
+  it('recebimento de antes de ligar não leva nota', () => {
+    const args = { comprovanteId: 'x', comprovante: base, hoje: '2026-12-16' };
+    expect(notasDoComprovante({ ...args, config: { ...config, desde: '2026-12-17' } }).motivo).toBe('antes');
+    expect(notasDoComprovante({ ...args, config: { ...config, desde: null } }).motivo).toBe('antes');
+    expect(notasDoComprovante({ ...args, config: { ...config, desde: '2026-12-16' } }).notas).toHaveLength(10);
+  });
+  it('no ensaio, só o cliente de teste gera nota', () => {
+    const args = { comprovanteId: 'x', comprovante: base, config, hoje: '2026-12-16', ensaio: true };
+    expect(notasDoComprovante(args).motivo).toBe('ensaio');
+    expect(notasDoComprovante({ ...args, lead: { teste: true } }).notas).toHaveLength(10);
+  });
+  it('a nota leva a cópia do nome, do plano e da parcela para a lista', () => {
+    const { notas } = notasDoComprovante({ comprovanteId: 'x', comprovante: base, config, hoje: '2026-12-16' });
+    expect(notas[0].doc).toMatchObject({ nome: 'Ana Souza', plano: 'Plano Anual', parcela: 'parcela 1 de 1' });
   });
   it('forma "à mão": a nota espera alguém emitir, também no cartão', () => {
     const cfg = { ...config, formas: { ...config.formas, Dinheiro: 'manual', 'Cartão de crédito': 'manual' } };
@@ -236,6 +251,7 @@ describe('vida da nota', () => {
     expect(podeMudar(S.AGUARDANDO, S.PENDENTE)).toBe(true);
     expect(podeMudar(S.AGUARDANDO, S.AUTORIZADA)).toBe(false);
     expect(podeMudar(S.ERRO, S.PENDENTE)).toBe(true);
+    expect(podeMudar(S.PROCESSANDO, S.PENDENTE)).toBe(true);
     expect(podeMudar(S.CANCELANDO, S.AUTORIZADA)).toBe(true);
     expect(podeMudar(S.AUTORIZADA, S.DISPENSADA)).toBe(false);
     expect(podeMudar(S.CANCELADA, S.AUTORIZADA)).toBe(false);

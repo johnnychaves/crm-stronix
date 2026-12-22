@@ -29,9 +29,20 @@ describe('cnpjValido', () => {
 });
 
 describe('configNotaFiscal', () => {
+  it('o dia em que ligou e o Simples só valem no formato certo', () => {
+    const ler = (notaFiscal) => configNotaFiscal({ notaFiscal });
+    expect(ler({ desde: '2026-12-22', opcaoSimples: 2, regimeSimples: 3, percentualSimples: 8.456 }))
+      .toMatchObject({ desde: '2026-12-22', opcaoSimples: 2, regimeSimples: 3, percentualSimples: 8.46 });
+    expect(ler({ desde: '22/12/2026', opcaoSimples: 9, regimeSimples: '2', percentualSimples: 120 }))
+      .toMatchObject({ desde: null, opcaoSimples: 3, regimeSimples: 1, percentualSimples: null });
+  });
   it('sem nada gravado: desligada, Porto Alegre, texto e repasse padrão', () => {
     expect(configNotaFiscal(undefined)).toEqual({
       ligada: false,
+      desde: null,
+      opcaoSimples: 3,
+      regimeSimples: 1,
+      percentualSimples: null,
       cnpj: null,
       inscricaoMunicipal: null,
       codigoMunicipio: MUNICIPIO_PADRAO,

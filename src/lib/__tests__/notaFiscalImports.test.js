@@ -1,6 +1,6 @@
 // A api/ lê src/lib/notaFiscal/ (etapa 2: a emissão roda no servidor), então
 // nenhum arquivo da pasta chega a pacote, ao firebase.js ou ao dailyGoal.js.
-// config.js não importa nada; notas.js só importa ../guardian.js,
+// config.js e emissor.js não importam nada; notas.js só importa ../guardian.js,
 // ../financeiro/recebimento.js e ./config.js. Arquivo novo na pasta entra
 // aqui.
 import { describe, it, expect } from 'vitest';
@@ -17,6 +17,7 @@ const importsDe = (arquivo) => [...stripComments(readFileSync(PASTA + arquivo, '
 
 const PERMITIDOS = {
   'config.js': [],
+  'emissor.js': [],
   'notas.js': ['../guardian.js', '../financeiro/recebimento.js', './config.js'],
 };
 

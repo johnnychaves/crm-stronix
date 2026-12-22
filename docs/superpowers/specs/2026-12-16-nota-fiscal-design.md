@@ -11,12 +11,13 @@ Data: 16/12/2026. Pedido e decisões do Johnny no thread "Construir nota fiscal 
 - **Por forma de pagamento** (Johnny, 16/12/2026: "Estou exigindo que tu me dê a opção de escolher em quais formas de recebimento vou emitir nota fiscal."): cada forma é Automática (sai sozinha), À mão (fica `aguardando` até alguém clicar em Emitir) ou Não emitir (motivo `forma`). O recebimento sem nota continua no Caixa e nos relatórios, e a tela lembra que a nota de serviço é exigida em qualquer forma e que o contador confirma.
 - Multa e juros entram na nota por padrão (`comAcrescimo`); o contador confirma.
 - Cobrança avulsa sem contrato não leva nota por padrão (`avulsas`).
-- Cliente de teste (`teste: true` no lead ou no contrato) não leva nota.
+- Cliente de teste (`teste: true` no lead ou no contrato) não leva nota em produção. No ensaio é o contrário: só ele gera nota.
+- Construir tudo antes da conta na Focus (Johnny, 22/12/2026): as etapas 2 e 3 usam respostas simuladas pela documentação, e a conta fica por último.
 - O módulo "Nota fiscal" será cobrado das outras academias; preço não decidido.
 
 ## Dados
 
-- **Configuração:** mapa `notaFiscal` em `stronix_config/financeiro` (regra geral de `stronix_config`, sem regra nova): `ligada`, `cnpj`, `inscricaoMunicipal`, `codigoMunicipio` (padrão 4314902), `codigoTributacao` (6 dígitos), `codigoNbs` (9), `descricao` (modelo com `{plano}`, `{parcela}`, `{vencimento}`, `{aluno}`, `{repasse}`), `comAcrescimo`, `avulsas`, `formas` (`{ <forma>: 'auto' | 'manual' | 'nao' }`, padrão `auto`) e `repasse { primeiroDias, intervaloDias }`. Leitura em `configNotaFiscal`, validação em `problemaDaNota`, gravação um campo por vez com merge (`gravarConfigNota`). O `ligada` não tem campo na tela: quem liga é o servidor quando o emissor estiver conectado (etapa 4).
+- **Configuração:** mapa `notaFiscal` em `stronix_config/financeiro` (regra geral de `stronix_config`, sem regra nova): `ligada`, `cnpj`, `inscricaoMunicipal`, `codigoMunicipio` (padrão 4314902), `codigoTributacao` (6 dígitos), `codigoNbs` (9), `descricao` (modelo com `{plano}`, `{parcela}`, `{vencimento}`, `{aluno}`, `{repasse}`), `comAcrescimo`, `avulsas`, `formas` (`{ <forma>: 'auto' | 'manual' | 'nao' }`, padrão `auto`) e `repasse { primeiroDias, intervaloDias }`. Leitura em `configNotaFiscal`, validação em `problemaDaNota`, gravação um campo por vez com merge (`gravarConfigNota`). O `ligada` e o `desde` são gravados pela ação `nota-ligar`. `opcaoSimples`, `regimeSimples` e `percentualSimples` têm padrão da STRONIX e ainda não têm campo na tela.
 - **Notas:** `stronix_notas/{comprovanteId}_{parte}`, chaves de `CHAVES_DA_NOTA`. Só o servidor grava; lê quem lê os comprovantes, com o mesmo "Só os dele". O documento guarda do tomador só nome, papel e os 4 últimos do CPF; o CPF inteiro vai só ao emissor.
 - **Situações:** `aguardando`, `agendada`, `pendente`, `processando`, `autorizada`, `erro`, `cancelando`, `cancelada`, `dispensada` (caminhos em `podeMudar`).
 - **Tomador:** o aluno; o responsável quando o aluno é menor (`isMinorNow`), com o `guardianCpf`.
@@ -24,10 +25,21 @@ Data: 16/12/2026. Pedido e decisões do Johnny no thread "Construir nota fiscal 
 
 ## Etapas
 
-1. Regras puras (`src/lib/notaFiscal/`), coleção e regra de leitura, painel em Configurações → Financeiro, testes. Não emite nada. (este PR)
-2. Ligação com a Focus em homologação: criação das notas a partir do comprovante, envio, conferência e webhook, pela `api/` (sem função nova).
+1. Regras puras (`src/lib/notaFiscal/`), coleção e regra de leitura, painel em Configurações → Financeiro, testes. Não emite nada. (feita)
+2. A emissão no servidor, pela `api/` e sem função nova: criação das notas a partir do comprovante, envio, conferência, cancelamento, aviso (webhook) e as ações da equipe. (feita, com a Focus simulada nos testes; ver a seção Emissão)
 3. Telas: a nota na ficha e no Ver recebimento, e a lista Notas fiscais com reenviar e cancelar. Mockup antes.
-4. Ligar de verdade: token de produção, certificado A1 na Focus, `ligada: true` com o OK do Johnny.
+4. Conta na Focus (30 dias grátis), ensaio com o cliente de teste e depois produção: certificado A1, token, `nota-ligar` com o OK do Johnny.
+
+## Emissão (etapa 2)
+
+Documentação lida em 22/12/2026: doc.focusnfe.com.br (NFSe Nacional). Como funciona e os limites estão na seção "Nota fiscal de serviço" do `CLAUDE.md`.
+
+**Ordem para ligar (etapa 4):**
+
+1. Publicar o bloco `stronix_notas` do `firestore.rules` e o índice (status, emitirEm) do `firestore.indexes.json`.
+2. O Johnny cola na Vercel, só em Production: `FOCUS_NFE_TOKEN` (de homologação), `FOCUS_NFE_ACADEMIA` e `FOCUS_NFE_AVISO_SEGREDO`. Sem `FOCUS_NFE_AMBIENTE`, é o ensaio.
+3. Ligar, receber uma parcela do cliente de teste e conferir a nota, o cancelamento e o aviso. Conferir também a numeração da DPS e os campos do IBS e da CBS com o contador.
+4. **Desligar**, trocar o token pelo de produção com `FOCUS_NFE_AMBIENTE=producao`, fazer novo deploy e ligar de novo. Ligar regrava o `desde`, então nenhum recebimento do período do ensaio leva nota por engano.
 
 Na virada ao Supabase, `stronix_notas` vira tabela do schema `gestao`.
 
