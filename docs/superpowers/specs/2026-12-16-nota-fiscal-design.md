@@ -22,6 +22,7 @@ Data: 16/12/2026. Pedido e decisões do Johnny no thread "Construir nota fiscal 
 - **Situações:** `aguardando`, `agendada`, `pendente`, `processando`, `autorizada`, `erro`, `cancelando`, `cancelada`, `dispensada` (caminhos em `podeMudar`).
 - **Tomador:** o aluno; o responsável quando o aluno é menor (`isMinorNow`), com o `guardianCpf`.
 - **Recebimento desfeito:** dispensa o que não saiu, pede o cancelamento do que saiu, espera o que está no emissor (`oQueFazerAoDesfazer`).
+- **Contrato cancelado** (Johnny, 22/12/2026): a janela de cancelar pergunta se a academia vai devolver o que falta no cartão. Com o sim, as notas dos repasses seguintes param de uma vez (`nota-parar-contrato`); com o não, seguem saindo com o dinheiro. As já emitidas continuam valendo. Confirmar a regra com o contador.
 
 ## Etapas
 

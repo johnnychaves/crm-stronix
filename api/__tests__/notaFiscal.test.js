@@ -465,6 +465,60 @@ describe('a equipe', () => {
     expect((await chamar('nota-dispensar', { notaId: 'cmp2_1', motivo: 'x' })).status).toBe(409);
   });
 
+  describe('nota-parar-contrato', () => {
+    const contrato = (extra = {}) => ctx.banco.semear(`${BASE}/stronix_contratos/c1`, { leadId: 'lead1', status: 'cancelado', cancelledAt: new Date('2026-12-22T03:00:00Z'), ...extra });
+    const noCartao = (id, extra = {}) => comprovante(id, { forma: 'Cartão de crédito', vezesCartao: 4, data: '2026-11-25', itens: [{ tituloId: 't1', rotulo: '1/1', valorCentavos: 40000 }], ...extra });
+    const linhas = () => ctx.banco.listar(`${BASE}/stronix_registro`).map((k) => ctx.banco.ler(k));
+    beforeEach(() => configurar({ desde: '2026-11-01', repasse: { primeiroDias: 27, intervaloDias: 30 } }));
+
+    it('para só as notas dos repasses que ainda não chegaram, deste contrato, com uma linha no Registro geral', async () => {
+      contrato();
+      noCartao('cmp1');
+      noCartao('cmp2', { contratoId: 'c2' });
+      await hora();
+      focus.autorizar('cmp1p1');
+      await aviso({ ref: 'cmp1p1' });
+      expect(nota('cmp1_1')).toMatchObject({ status: 'autorizada', emitirEm: '2026-12-22' });
+      expect(await chamar('nota-parar-contrato', { contratoId: 'c1' })).toEqual({ status: 200, corpo: { paradas: 3 } });
+      expect([1, 2, 3, 4].map((n) => nota(`cmp1_${n}`).status)).toEqual(['autorizada', 'dispensada', 'dispensada', 'dispensada']);
+      expect(nota('cmp1_2').cancelamento).toMatchObject({ motivo: 'Contrato cancelado, com devolução do que falta no cartão', porId: 'g1' });
+      expect([2, 3, 4].map((n) => nota(`cmp2_${n}`).status)).toEqual(['agendada', 'agendada', 'agendada']);
+      expect(linhas()).toHaveLength(1);
+      expect(linhas()[0]).toMatchObject({ tipo: 'nota_dispensada', leadId: 'lead1', contratoId: 'c1', porAuthUid: 'uid-g1' });
+      // De novo não acha mais nada, e nada sai no dia do repasse.
+      expect((await chamar('nota-parar-contrato', { contratoId: 'c1' })).corpo).toEqual({ paradas: 0 });
+      expect(linhas()).toHaveLength(1);
+      const antes = focus.emissoes().filter((p) => p.corpo).length;
+      vi.setSystemTime(new Date('2027-01-21T15:00:00Z'));
+      await hora();
+      expect(nota('cmp1_2').status).toBe('dispensada');
+      expect(focus.emissoes().length).toBe(antes + 1); // só a do outro contrato
+    });
+
+    it('o contrato que acaba mais para a frente mantém as notas até o último dia dele', async () => {
+      contrato({ cancelledAt: new Date('2027-01-25T03:00:00Z') });
+      noCartao('cmp1');
+      await hora();
+      expect((await chamar('nota-parar-contrato', { contratoId: 'c1' })).corpo).toEqual({ paradas: 2 });
+      expect(nota('cmp1_2')).toMatchObject({ status: 'agendada', emitirEm: '2027-01-21' });
+    });
+
+    it('recusa o contrato que não está cancelado e quem não pode, e respeita o "Só os dele"', async () => {
+      contrato({ status: 'ativo' });
+      noCartao('cmp1');
+      await hora();
+      expect(await chamar('nota-parar-contrato', { contratoId: 'c1' })).toMatchObject({ status: 409, corpo: { message: NOTA_MSG.contratoValendo } });
+      contrato();
+      ctx.quem = CONSULTOR;
+      expect((await chamar('nota-parar-contrato', { contratoId: 'c1' })).status).toBe(403);
+      ctx.auth = { uid: 'uid-c9', tenantId: ACAD };
+      ctx.quem = { pode: true, gestor: false, membro: { id: 'c9', role: 'consultor', name: 'Caio', acesso: { permissoes: ['fin.desfazer', 'tela.financeiro'], alcance: { financeiro: 'meu' } } } };
+      expect((await chamar('nota-parar-contrato', { contratoId: 'c1' })).corpo).toEqual({ paradas: 0 });
+      expect((await chamar('nota-parar-contrato', { contratoId: 'a/b' })).status).toBe(400);
+      expect(nota('cmp1_2').status).toBe('agendada');
+    });
+  });
+
   it('nota-email: manda para o e-mail do cadastro', async () => {
     comprovante('cmp1');
     await hora();

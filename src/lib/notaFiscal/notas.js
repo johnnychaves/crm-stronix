@@ -291,6 +291,18 @@ export function oQueFazerAoDesfazer(nota) {
   }
 }
 
+// As notas que o cancelamento do contrato pode parar: as do cartão marcadas
+// para depois do último dia do contrato, quando a academia devolve o que falta.
+// Nunca a de um repasse que já chegou, nem com o cancelamento lançado com data
+// passada: esse dinheiro entrou.
+export function notasFuturasDoContrato(notas, { contratoId, hoje, ultimoDia = null }) {
+  if (!contratoId || !ISO_RE.test(String(hoje || ''))) return [];
+  const corte = ISO_RE.test(String(ultimoDia || '')) && ultimoDia > hoje ? ultimoDia : hoje;
+  return (notas || [])
+    .filter((n) => n?.contratoId === contratoId && [S.AGENDADA, S.AGUARDANDO].includes(n.status) && n.emitirEm > corte)
+    .sort((a, b) => (a.emitirEm < b.emitirEm ? -1 : 1));
+}
+
 // A frase da nota na tela (ficha, Ver recebimento, tela Notas fiscais).
 export function situacaoTexto(nota) {
   const n = nota || {};

@@ -9,7 +9,8 @@
 //   as que esperam.
 // - POST nota-*: a equipe logada. nota-recebimento (logo depois do Receber ou
 //   do Desfazer), nota-emitir, nota-email, nota-dispensar, nota-cancelar,
-//   nota-situacao e nota-ligar.
+//   nota-parar-contrato (o contrato cancelado com o dinheiro do cartão
+//   devolvido), nota-situacao e nota-ligar.
 // - POST acao=nota-aviso (na query): o aviso do emissor. Só diz que uma nota
 //   mudou; o que vale é a consulta feita daqui.
 //
@@ -40,7 +41,7 @@ import { centavosTexto, dataTexto, montarRegistro } from '../src/lib/registro.js
 import { configNotaFiscal, faltaParaEmitir } from '../src/lib/notaFiscal/config.js';
 import { erroDoEmissor, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
 import {
-  notasDoComprovante, notasQueChegaram, oQueFazerAoDesfazer, podeMudar, STATUS_NOTA as S, tomadorDaNota, tomadorParaGravar,
+  notasDoComprovante, notasFuturasDoContrato, notasQueChegaram, oQueFazerAoDesfazer, podeMudar, STATUS_NOTA as S, tomadorDaNota, tomadorParaGravar,
 } from '../src/lib/notaFiscal/notas.js';
 
 export const NOTA_PATHS = Object.freeze({
@@ -82,6 +83,7 @@ export const NOTA_MSG = Object.freeze({
   naoAchada: 'Não achamos essa nota.',
   desligada: 'A emissão de nota fiscal está desligada.',
   semEmissor: 'O emissor das notas ainda não está conectado.',
+  contratoValendo: 'O contrato não está cancelado.',
   mudou: 'Essa nota mudou enquanto você mexia. Veja como ela está agora.',
   semMotivo: 'Escreva o motivo.',
   semEmail: 'O cadastro não tem e-mail. Complete e tente de novo.',
@@ -576,6 +578,48 @@ async function tirar(aberto, body, { emitida }) {
   return { status: 200, body: { nota: paraATela(cancelada) } };
 }
 
+// { contratoId }: o contrato foi cancelado e a academia vai devolver o que falta
+// no cartão. As notas dos repasses seguintes não saem mais, todas juntas; as que
+// já saíram e as dos repasses que já chegaram ficam. O dia vem do contrato
+// gravado, nunca do pedido. Rodar de novo não acha mais nada para parar.
+async function pararDoContrato(aberto, body) {
+  const { ctx, membro, dono } = aberto;
+  const id = body?.contratoId;
+  if (typeof id !== 'string' || !ID_RE.test(id)) return refusal(400, 'dados_invalidos', NOTA_MSG.invalido);
+  const ids = lista(await col(ctx.tenantId, NOTA_PATHS.NOTAS).where('contratoId', '==', id).get()).map((n) => n.id);
+  return adminDb.runTransaction(async (tx) => {
+    const contrato = comId(await tx.get(col(ctx.tenantId, NOTA_PATHS.CONTRATOS).doc(id)));
+    const lidas = (await Promise.all(ids.map((n) => tx.get(notaRef(ctx, n))))).map(comId).filter((n) => n && (!dono || n.donoAuthUid === dono));
+    if (contrato?.status !== 'cancelado') return refusal(409, 'contrato_valendo', NOTA_MSG.contratoValendo);
+    const fim = msDe(contrato.cancelledAt);
+    const futuras = notasFuturasDoContrato(lidas, {
+      contratoId: id, hoje: ctx.hoje, ultimoDia: fim ? isoDoDia(diaDeBrasilia(new Date(fim))) : null,
+    });
+    if (!futuras.length) return { status: 200, body: { paradas: 0 } };
+    const motivo = 'Contrato cancelado, com devolução do que falta no cartão';
+    const quem = { motivo, porId: membro.id ?? null, porNome: membro.name ?? null };
+    for (const n of futuras) tx.update(notaRef(ctx, n.id), { status: S.DISPENSADA, cancelamento: cancelamentoDe(ctx, quem), atualizadoEm: carimbo() });
+    const total = futuras.reduce((s, n) => s + n.valorCentavos, 0);
+    const linha = montarRegistro({
+      tipo: 'nota_dispensada',
+      leadId: futuras[0].leadId,
+      leadNome: futuras[0].nome,
+      appUser: membro,
+      alvo: futuras[0].plano || null,
+      linhas: [
+        { rotulo: 'Notas', valor: String(futuras.length) },
+        { rotulo: 'Valor', valor: centavosTexto(total) },
+        { rotulo: 'Dias', valor: futuras.length > 1 ? `${dataTexto(futuras[0].emitirEm)} a ${dataTexto(futuras.at(-1).emitirEm)}` : dataTexto(futuras[0].emitirEm) },
+      ],
+      motivo,
+      contratoId: id,
+      tituloIds: [...new Set(futuras.flatMap((n) => n.tituloIds || []))],
+    });
+    if (linha) tx.set(col(ctx.tenantId, NOTA_PATHS.REGISTRO).doc(), { ...linha, tenantId: ctx.tenantId, em: carimbo() });
+    return { status: 200, body: { paradas: futuras.length } };
+  });
+}
+
 const situacao = ({ ctx }) => ({
   status: 200,
   body: { conectado: Boolean(ctx.focus), ambiente: ctx.focus?.ambiente ?? null, ligada: ctx.config.ligada, desde: ctx.config.desde, falta: faltaParaEmitir(ctx.config) },
@@ -617,6 +661,7 @@ const ACOES = Object.freeze({
   'nota-email': [ACTIONS.FIN_RECEBER, porEmail],
   'nota-dispensar': [ACTIONS.FIN_DESFAZER, (a, b) => tirar(a, b, { emitida: false })],
   'nota-cancelar': [ACTIONS.FIN_DESFAZER, (a, b) => tirar(a, b, { emitida: true })],
+  'nota-parar-contrato': [ACTIONS.FIN_DESFAZER, pararDoContrato],
   'nota-situacao': [ACTIONS.CFG_CONTRATOS, situacao],
   'nota-ligar': [ACTIONS.CFG_CONTRATOS, ligar],
 });
