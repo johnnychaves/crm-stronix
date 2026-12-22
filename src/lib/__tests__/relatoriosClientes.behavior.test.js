@@ -220,24 +220,33 @@ describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
     expect(fichas()).toEqual(['ativa', 'nova', 'vence']);
   });
 
-  it('Bloqueados: o motivo, o atraso e o filtro de quem entrou mesmo assim', async () => {
-    m.leads = LEADS.map((l) => (l.id === 'ativa' ? { ...l, ...comPresenca('2026-12-22') } : l));
-    m.docs = { titulos: [{ id: 't1', leadId: 'ativa', vencimento: '2026-12-10', valorCentavos: 19990, status: 'aberto' }] };
+  const MARCA = { bloqueioNextFit: { ativo: true, em: '2026-12-20', devendoDesde: '2026-11-10', valorCentavos: 19990 } };
+
+  it('Bloqueados: só quem está bloqueado na Next Fit, sem ler parcela nem a catraca', async () => {
+    m.leads = LEADS.map((l) => (l.id === 'ativa' ? { ...l, ...MARCA, ...comPresenca('2026-12-22') } : l));
+    m.docs = {
+      leads: m.leads.filter((l) => l.bloqueioNextFit),
+      titulos: [{ id: 't1', leadId: 'nova', vencimento: '2026-12-10', valorCentavos: 5000, status: 'aberto' }],
+    };
     await montar('bloqueados', '', NA_GESTAO);
-    expect(fichas()).toEqual(['ativa', 'venceu']);
+    // 'venceu' tem contrato vencido e 'nova' tem parcela em atraso: nenhum é bloqueado lá.
+    expect(fichas()).toEqual(['ativa']);
+    expect(texto()).toContain('Inadimplência');
     expect(texto()).toContain('R$ 199,90');
     expect(texto()).toContain('hoje, bloqueado');
+    expect(m.lidos).not.toContain('titulos');
+    expect(m.lidos.some((n) => n.startsWith('tenants/'))).toBe(false);
     await clicar(botao('Entraram mesmo assim'));
     expect(fichas()).toEqual(['ativa']);
   });
 
-  it('quem não abre o Financeiro não lê parcela, e a tela diz isso', async () => {
+  it('quem não abre o Financeiro vê quem está bloqueado sem o valor, e a tela diz isso', async () => {
     const appUser = { ...EQUIPE[1], tenantModules: ['faltosos'], acesso: { atende: true, permissoes: ['tela.relatorios'] } };
+    m.docs = { leads: [{ ...LEADS[0], ...MARCA }] };
     await montar('bloqueados', '', { appUser });
-    expect(m.lidos).not.toContain('titulos');
-    expect(fichas()).toEqual(['venceu']);
+    expect(fichas()).toEqual(['ativa']);
+    expect(texto()).not.toContain('R$ 199,90');
     expect(texto()).toContain('não abre o Financeiro');
-    expect(botao('Parcela em atraso')).toBeUndefined();
   });
 });
 
