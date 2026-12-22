@@ -135,7 +135,7 @@ describe('focoTabs', () => {
   });
 
   it('as regras dizem o prazo da academia', () => {
-    expect(focoRules(5)[2]).toBe('Atrasados críticos, a partir de 5 dias');
+    expect(focoRules(5)[2]).toBe('Visita ou aula de outro dia ainda sem desfecho e atrasados críticos, a partir de 5 dias');
     expect(FOCO_LABEL.all).toBe('Todos');
   });
 });

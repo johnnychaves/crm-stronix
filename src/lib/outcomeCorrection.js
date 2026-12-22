@@ -139,13 +139,15 @@ export function planAttendedUndo({ lead, fromOutcome, isClient = false }) {
 }
 
 // Desfecho que o balão de correção pode trocar: Compareceu ou Não compareceu
-// registrado hoje, com o agendamento do lead ainda hoje. Depois de remarcar ou
-// de cancelar não sobra o que corrigir.
+// registrado hoje, com o agendamento do lead de hoje ou de um dia que passou (o
+// desfecho marcado com atraso). Depois de remarcar ou de cancelar não sobra o
+// que corrigir.
 export function correctableOutcome(lead, now) {
   const outcome = lead?.appointmentOutcome;
   if (outcome !== 'attended' && outcome !== 'no_show') return null;
   if (!sameLocalDay(getSafeDateOrNull(lead.appointmentOutcomeAt), now)) return null;
-  if (!sameLocalDay(getLeadAppointmentDate(lead), now)) return null;
+  const at = getLeadAppointmentDate(lead);
+  if (!at || (at > now && !sameLocalDay(at, now))) return null;
   return outcome;
 }
 

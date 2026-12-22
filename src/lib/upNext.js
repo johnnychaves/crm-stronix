@@ -33,6 +33,7 @@ import { getSafeDateOrNull, normalizeAppointmentType } from './dates.js';
 import { getLeadAppointmentDate, getLeadAppointmentType, isClientLead } from './leads.js';
 import { isAppointmentEcho } from './outcomeCorrection.js';
 import { appointmentFreepassOf } from './visitante.js';
+import { desfechoAtrasadoOf } from './desfechoAtrasado.js';
 
 const join = (parts) => parts.filter(Boolean).join(' · ');
 const taskOf = (name, when, today) => (name && when >= today ? `Tarefa de ${name}` : '');
@@ -61,11 +62,12 @@ function appointmentItem(lead, type, when, now, today) {
     detail: join([...(isAula ? aula : visita), taskOf(lead.appointmentOwnerName, when, today), note]),
     when,
     overdue: when.getTime() < now.getTime(),
-    // O desfecho só se marca no compromisso de hoje, do começo ao fim do dia
-    // local: a Meta só cria Visitas e Aulas exp. de hoje, e a Agenda de hoje
-    // exige o mesmo dia (isSameLocalDay). O de dias atrás e o de dias à frente
-    // ficam só com o Remarcar.
-    canOutcome: when.getTime() >= today.getTime() && when.getTime() <= endOfDay(now).getTime()
+    // O desfecho se marca no compromisso de hoje e no de um dia que passou e
+    // ficou sem desfecho, que a Meta cobra em Atrasados (desfechoAtrasado.js).
+    // O de dias à frente fica só com o Remarcar.
+    canOutcome: (when.getTime() >= today.getTime() && when.getTime() <= endOfDay(now).getTime()) || Boolean(desfechoAtrasadoOf(lead, now)),
+    // A etiqueta diz o que falta: "Sem desfecho", e não só "Atrasado".
+    semDesfecho: Boolean(desfechoAtrasadoOf(lead, now))
   };
 }
 

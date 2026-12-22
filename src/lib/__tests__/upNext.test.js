@@ -181,11 +181,11 @@ describe('upNextOf', () => {
     expect(item).toMatchObject({ id: 'contact', overdue: true });
   });
 
-  // Paridade com a Agenda de hoje (isSameLocalDay): a Meta só cria Visitas e
-  // Aulas exp. de hoje, então o desfecho só é marcado no compromisso de hoje,
-  // do começo ao fim do dia local. O que passou (que só aparece enquanto é o
-  // eco do próximo contato) e o que ainda vai chegar ficam só com o Remarcar.
-  it('o desfecho só pode ser marcado para compromisso de hoje', () => {
+  // O desfecho se marca no compromisso de hoje, do começo ao fim do dia local,
+  // e no de outro dia que ficou sem desfecho, que a Meta cobra em Atrasados
+  // (decisão do Johnny, 22/12/2026). O que ainda vai chegar fica só com o
+  // Remarcar.
+  it('o desfecho pode ser marcado hoje e depois do dia, nunca antes', () => {
     const base = { appointmentType: 'visita', appointmentUnit: 'Centro' };
     const eco = (d) => ({ ...base, appointmentScheduledFor: d, nextFollowUp: d, nextFollowUpType: 'Visita' });
     const cedo = upNextOf({ ...base, appointmentScheduledFor: D(10, 16, 7) }, AGORA)[0];
@@ -195,8 +195,9 @@ describe('upNextOf', () => {
     const amanha = upNextOf({ ...base, appointmentScheduledFor: D(10, 17, 0, 0) }, AGORA)[0];
     expect(cedo.canOutcome).toBe(true);
     expect(hoje.canOutcome).toBe(true);
-    expect(ontem.canOutcome).toBe(false);
-    expect(anteontem).toMatchObject({ overdue: true, canOutcome: false });
+    expect(hoje.semDesfecho).toBe(false);
+    expect(ontem).toMatchObject({ canOutcome: true, semDesfecho: true });
+    expect(anteontem).toMatchObject({ overdue: true, canOutcome: true, semDesfecho: true });
     expect(amanha.canOutcome).toBe(false);
   });
 

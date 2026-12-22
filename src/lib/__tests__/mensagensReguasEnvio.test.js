@@ -41,6 +41,14 @@ describe('quem entra', () => {
     expect(entradaPorDesfecho({ ...ligada('veio'), entrada: { aula: true, visita: true, funis: [] } }, visita, ctx(agora))).not.toBeNull();
   });
 
+  // O desfecho pode ser marcado dias depois (Johnny, 22/12/2026).
+  it('o desfecho marcado até uma semana depois da aula entra; depois disso, não', () => {
+    const marcado = (iso) => ({ ...bruna, appointmentOutcomeAt: em(iso) });
+    expect(entradaPorDesfecho(ligada('faltou'), marcado('2026-12-28T07:00:00'), ctx(em('2026-12-28T09:00:00')))).toMatchObject({ base: aula.getTime() });
+    expect(entradaPorDesfecho(ligada('faltou'), marcado('2026-12-28T07:01:00'), ctx(em('2026-12-28T09:00:00')))).toBeNull();
+    expect(entradaPorDesfecho(ligada('veio'), { ...marcado('2026-12-30T09:00:00'), appointmentOutcome: 'attended' }, ctx(em('2026-12-30T09:30:00')))).toBeNull();
+  });
+
   it('cliente, Perda, SAIR, teste, sem WhatsApp e funil de clientes ficam de fora', () => {
     const agora = em('2026-12-21T09:00:00');
     const r = ligada('faltou');

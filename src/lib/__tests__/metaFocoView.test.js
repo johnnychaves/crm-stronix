@@ -259,6 +259,34 @@ describe('Meta nova: as ações do Agora', () => {
     expect(button('Conversar', agora())).toBeDefined();
   });
 
+  // A aula de ontem sem desfecho (Johnny, 22/12/2026): fica em Atrasados, mas
+  // pede o desfecho, e não um contato.
+  it('a aula de outro dia sem desfecho pede Compareceu ou Não compareceu, pelo clique e pelo teclado', () => {
+    const tarde = lead('t', 'Tati Tarde', 'atrasado', {
+      appointmentType: 'aula_experimental', appointmentScheduledFor: at(6, 0, -1), nextFollowUp: at(6, 0, -1), nextFollowUpType: 'Aula Experimental',
+    });
+    render({ leads: [CONTATO, tarde], now: NOW });
+    // Vem antes do contato das 18h.
+    expect(agoraName()).toBe('Tati Tarde');
+    expect(agora().textContent).toContain('Sem desfecho há 1 dia');
+    expect(button('Concluir', agora())).toBeUndefined();
+    click(button('Compareceu', agora()));
+    expect(handlers.onOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't' }), 'attended', 'aula_hoje');
+    tecla('n');
+    expect(handlers.onOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't' }), 'no_show', 'aula_hoje');
+    tecla('c');
+    expect(handlers.onOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't' }), 'attended', 'aula_hoje');
+    // Abre a conversa, sem ligar o "Conversou com…?" na volta.
+    tecla('w');
+    expect(handlers.onWhatsapp).toHaveBeenCalledTimes(1);
+    expect(handlers.onOutcomePopup).not.toHaveBeenCalled();
+    // Na fila, a linha diz que é a aula.
+    render({ leads: [CONTATO, tarde], now: NOW, startFoco: 'all' });
+    click(button('Carla Contato'));
+    expect(button('Tati Tarde').textContent).toContain('Aula experimental');
+    expect(button('Tati Tarde').textContent).toContain('Sem desfecho há 1 dia');
+  });
+
   it('o contato por ligação tem Ligar como ação principal e Concluir', () => {
     render({ leads: [CONTATO], now: NOW });
     const acoes = [...agora().querySelectorAll('button')].map(label);

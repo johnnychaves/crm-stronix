@@ -1,7 +1,7 @@
 // Gravação do desfecho e da correção, sem Firebase de verdade: o SDK, o
 // firebase.js, o logInteraction e o histórico de aulas são falsos e anotam o
 // que receberam.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const m = vi.hoisted(() => ({ updates: [], adds: [], logs: [], aula: [], falharLote: false }));
 
@@ -56,7 +56,35 @@ const PROMOVIDO = {
   appointmentPromotedFrom: { status: 'Novo', statusEnteredAt: entrou, funnelId: 'f1', toStatus: 'Negociação' },
 };
 
-beforeEach(() => { m.updates.length = 0; m.adds.length = 0; m.logs.length = 0; m.aula.length = 0; m.falharLote = false; });
+// O relógio fica no dia do agendamento (29/09/2026): a marca do desfecho de
+// outro dia é outra (marcaDeOutroDia).
+beforeEach(() => {
+  m.updates.length = 0; m.adds.length = 0; m.logs.length = 0; m.aula.length = 0; m.falharLote = false;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 8, 29, 20));
+});
+afterEach(() => { vi.useRealTimers(); });
+
+// Decisão do Johnny (22/12/2026): a visita e a aula que ficaram sem desfecho
+// podem ser marcadas nos dias seguintes, e a tarefa que fecha é o Atrasado.
+describe('o desfecho de outro dia', () => {
+  beforeEach(() => { vi.setSystemTime(new Date(2026, 9, 1, 9)); });
+
+  it('fecha o Atrasado do dono do lead, mesmo com a tarefa de outra pessoa, e diz a data', async () => {
+    await writeAppointmentOutcome({ db: {}, lead: { ...NOVO, appointmentOwnerId: 'c2' }, outcome: 'attended', categorySlug: VISITA, appUser: USER, statuses: STATUSES });
+    expect(m.adds[0].data).toMatchObject({
+      type: 'daily_goal_done', dailyGoalCategory: DAILY_GOAL_CATEGORIES.ATRASADO, goalOwnerId: 'c1',
+      outcomeCategory: VISITA, appointmentOutcome: 'attended',
+    });
+    expect(m.adds[0].data.text).toContain('(Visita de 29/09)');
+    expect(m.updates[0].data).toMatchObject({ status: 'Negociação', nextFollowUp: null });
+  });
+
+  it('a correção no mesmo dia também marca o Atrasado', async () => {
+    await correctAppointmentOutcome({ db: {}, lead: PROMOVIDO, from: 'attended', to: 'no_show', categorySlug: VISITA, appUser: USER, statuses: STATUSES });
+    expect(m.adds[0].data).toMatchObject({ outcomeCorrection: true, dailyGoalCategory: DAILY_GOAL_CATEGORIES.ATRASADO, goalOwnerId: 'c1', outcomeCategory: VISITA });
+  });
+});
 
 describe('writeAppointmentOutcome', () => {
   it('Compareceu promove e guarda de onde o lead saiu', async () => {
