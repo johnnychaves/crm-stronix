@@ -9,10 +9,12 @@ import './avaliar.css';
 // (docs/superpowers/specs/mockups/2026-11-24-nps-pagina-publica-b.html): o CPF,
 // uma pergunta por tela com a régua de 0 a 10 e o rosto que muda com a nota, o
 // comentário com o resumo das notas e o obrigado. Quem confere tudo é o
-// servidor (api/_npsPublico.js). O texto não diz "professor" nem "professora":
-// a página não sabe o gênero de quem dá a aula.
+// servidor (api/_npsPublico.js), que também manda as perguntas já com o nome do professor e,
+// por último, a da academia (Johnny, 22/12/2026).
 const COMENTARIO_MAX = 500;
 const FONTES = 'https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira:wdth,wght@75..100,600..800&display=swap';
+// O id da pergunta da academia, o mesmo do `ACADEMIA_ID` de lib/professor/pesquisas.js.
+const ACADEMIA_ID = 'academia';
 const so = (v) => String(v || '').replace(/\D/g, '').slice(0, 11);
 const mascara = (d) => d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
 const iniciais = (nome) => String(nome || '').trim().slice(0, 2).toUpperCase();
@@ -150,6 +152,7 @@ export function AvaliarScreen({ slug, code }) {
 
   const perguntas = info?.pesquisa?.perguntas || [];
   const N = perguntas.length;
+  const temAcademia = perguntas.some((q) => q.id === ACADEMIA_ID);
   const nota = passo < N ? notas[passo] : null;
   const media = notas.length && notas.every(Number.isInteger) ? Math.round(notas.reduce((a, b) => a + b, 0) / notas.length) : null;
   const tom = tela === 'perguntas' ? (passo < N ? nota : media) : null;
@@ -280,7 +283,7 @@ export function AvaliarScreen({ slug, code }) {
         <Topo info={info} />
         <div className="corpo">
           <Cabecalho prof={info.professor} />
-          <h1 id="avl-fechada">Avalie as aulas de <em>{info.professor.nome}</em></h1>
+          <h1 id="avl-fechada">Avalie o atendimento de <em>{info.professor.nome}</em></h1>
           <div className="caixa"><b>Nenhuma pesquisa aberta agora.</b><p>Este link volta a funcionar quando a próxima pesquisa abrir.</p></div>
         </div>
       </section>
@@ -298,6 +301,7 @@ export function AvaliarScreen({ slug, code }) {
     );
   } else if (tela === 'perguntas') {
     const ultimo = passo === N;
+    const daAcademia = perguntas[passo]?.id === ACADEMIA_ID;
     conteudo = (
       <section className="tela" aria-label="Pesquisa">
         <div className="barra">
@@ -311,8 +315,8 @@ export function AvaliarScreen({ slug, code }) {
         </div>
         <div className="corpo">
           <p className="sobre">
-            <Avatar prof={info.professor} mini />
-            <span>{passo === 0 && nome && <>Oi, <b>{nome}</b>! </>}Avaliando as aulas de <b>{info.professor.nome}</b></span>
+            {!daAcademia && <Avatar prof={info.professor} mini />}
+            <span>{passo === 0 && nome && <>Oi, <b>{nome}</b>! </>}{daAcademia ? <>Avaliando a academia <b>{info.academia}</b></> : <>Avaliando o atendimento de <b>{info.professor.nome}</b>{ultimo && temAcademia && ' e a academia'}</>}</span>
           </p>
           {!ultimo ? (
             <div>
@@ -339,7 +343,7 @@ export function AvaliarScreen({ slug, code }) {
                   onPointerUp={(e) => marcar(Number(e.currentTarget.value))}
                   onKeyDown={(e) => { if (e.key === 'Enter' && nota != null) avancar(); }}
                 />
-                <div className="pontas" aria-hidden="true"><span><b>0</b>pior nota</span><span><b>10</b>melhor nota</span></div>
+                <div className="pontas" aria-hidden="true"><span><b>0</b>{daAcademia ? 'não recomendaria' : 'pior nota'}</span><span><b>10</b>{daAcademia ? 'com certeza' : 'melhor nota'}</span></div>
               </div>
             </div>
           ) : (
@@ -388,7 +392,7 @@ export function AvaliarScreen({ slug, code }) {
         <Topo info={info} />
         <div className="corpo">
           <Cabecalho prof={info.professor} />
-          <h1 id="avl-cpf-t">Avalie as aulas de <em>{info.professor.nome}</em></h1>
+          <h1 id="avl-cpf-t">Avalie o atendimento de <em>{info.professor.nome}</em>{temAcademia && ' e a academia'}</h1>
           <div className="fatos">
             <span><ListChecks aria-hidden="true" />{N === 1 ? '1 pergunta' : `${N} perguntas`}</span>
             <span><Clock aria-hidden="true" />Menos de 1 minuto</span>

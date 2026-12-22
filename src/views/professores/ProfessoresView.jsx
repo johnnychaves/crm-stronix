@@ -16,7 +16,7 @@ import { foraDoPlano, trilhaDaPessoa } from '../../lib/carreira/trilhas.js';
 import { placarDe, tempoNoNivel } from '../../lib/carreira/placar.js';
 import { contasDoProfessor, janelaDeLeitura, periodoDaPessoa } from '../../lib/carreira/professor.js';
 import { dayKeyOf } from '../../lib/operacional/month.js';
-import { estadoDaPesquisa, resumoDaPesquisa, turmasDoDia } from '../../lib/professor/pesquisas.js';
+import { estadoDaPesquisa, resumoDaPesquisa, semProfessorNoDia, turmasDoDia } from '../../lib/professor/pesquisas.js';
 import { FilterBar, FilterChip } from '../dashboard/DashFilterBar.jsx';
 import { LegendaDosEstados, ProfessoresTabela } from './ProfessoresTabela.jsx';
 import { PesquisasTab } from './PesquisasTab.jsx';
@@ -149,7 +149,15 @@ export function ProfessoresView({ db, appUser, tenantId, tab, onTab, usersList, 
     [carregando, clientes, contratos, planos, professores, agora],
   );
 
-  const turmasDoMomento = (instante) => turmasDoDia({ clientes, contratos, planos, professores, agora: instante });
+  const semProfessorHoje = useMemo(
+    () => (turmasHoje ? semProfessorNoDia({ clientes, contratos, agora, turmas: turmasHoje }) : 0),
+    [turmasHoje, clientes, contratos, agora],
+  );
+
+  const turmasDoMomento = (instante) => {
+    const turmas = turmasDoDia({ clientes, contratos, planos, professores, agora: instante });
+    return { turmas, semProfessor: semProfessorNoDia({ clientes, contratos, agora: instante, turmas }) };
+  };
 
   const aba = tab === 'pesquisas' ? tab : 'lista';
   const configHref = hrefFor(tenantId, 'settings', { sub: 'carreira' });
@@ -231,7 +239,7 @@ export function ProfessoresView({ db, appUser, tenantId, tab, onTab, usersList, 
             {nps.erro && <p role="alert" className="mb-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para ler as pesquisas. Recarregue a página.</p>}
             {nps.carregando
               ? <p className="text-[13px] text-muted-foreground">Carregando as pesquisas…</p>
-              : <PesquisasTab db={db} appUser={appUser} tenantId={tenantId} pesquisas={nps.pesquisas} totais={nps.totais} professores={professores} turmasHoje={turmasHoje} turmasDoMomento={turmasDoMomento} hoje={hoje} agora={agora} />}
+              : <PesquisasTab db={db} appUser={appUser} tenantId={tenantId} pesquisas={nps.pesquisas} totais={nps.totais} professores={professores} turmasHoje={turmasHoje} semProfessorHoje={semProfessorHoje} listenersActive={listenersActive} turmasDoMomento={turmasDoMomento} hoje={hoje} agora={agora} />}
           </TabsContent>
 
         </Tabs>

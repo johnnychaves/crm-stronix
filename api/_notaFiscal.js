@@ -467,7 +467,7 @@ function recusaParaEmitir(ctx) {
   if (!ctx.focus) return refusal(409, 'sem_emissor', NOTA_MSG.semEmissor);
   if (!ctx.config.ligada) return refusal(409, 'desligada', NOTA_MSG.desligada);
   const falta = faltaParaEmitir(ctx.config);
-  return falta.length ? refusal(409, 'falta_configurar', `Falta preencher em Configurações, Financeiro: ${falta.join(' e ')}.`) : null;
+  return falta.length ? refusal(409, 'falta_configurar', `Falta preencher na Loja, em Nota fiscal: ${falta.join(' e ')}.`) : null;
 }
 
 const recusaDaRodada = (ctx) => (ctx.parou === 'credencial'
