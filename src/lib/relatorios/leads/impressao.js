@@ -33,6 +33,9 @@ const periodNote = (period) => (period.kind === 'mes' ? (period.running ? 'mês 
 const BASE_NOUN = Object.freeze({
   'visitas-e-aulas': ['agendamento do período', 'agendamentos do período'],
   parados: ['lead parado', 'leads parados'],
+  base: ['cliente ativo', 'clientes ativos'],
+  renovacoes: ['contrato do período', 'contratos do período'],
+  saidas: ['saída do período', 'saídas do período'],
 });
 const DEFAULT_NOUN = ['lead do período', 'leads do período'];
 
@@ -49,17 +52,20 @@ const DEFAULT_NOUN = ['lead do período', 'leads do período'];
  * @param {string} p.consultor "Equipe toda" ou os nomes escolhidos.
  * @param {string|null} p.origem A origem da barra, ou null.
  * @param {string|null} p.funil O nome do funil da barra, ou null.
+ * @param {{label: string, value: string}[]} [p.filtros] Os filtros da barra, quando não são Origem e Funil (os relatórios de Clientes).
  * @param {string} p.academy O nome da academia ('' quando não há).
  * @param {string} p.author Quem imprime ('' quando não há nome).
  * @param {Date} p.at A hora do clique.
  */
-export function printSheetOf({ secao, report, period, listWindow = period, baseTotal, consultor, origem, funil, academy, author, at }) {
+export function printSheetOf({ secao, report, period, listWindow = period, baseTotal, consultor, origem, funil, filtros = null, academy, author, at }) {
   const fields = period
     ? [
       { label: 'Período', value: longRangeText(listWindow.start, listWindow.end), note: periodNote(period) },
       { label: 'Consultor', value: consultor },
-      { label: 'Origem', value: origem || 'Todas' },
-      { label: 'Funil', value: funil || 'Todos' },
+      ...(filtros ?? [
+        { label: 'Origem', value: origem || 'Todas' },
+        { label: 'Funil', value: funil || 'Todos' },
+      ]),
     ]
     : [
       { label: 'Retrato de', value: atText(report.at) },
@@ -70,7 +76,8 @@ export function printSheetOf({ secao, report, period, listWindow = period, baseT
   const [one, many] = BASE_NOUN[secao] ?? DEFAULT_NOUN;
   const n = report.rows.length;
   const cutLine = report.cutLabel
-    ? { value: report.cutLabel, note: `${fmtNum(n)} ${baseTotal === 1 ? 'de' : 'dos'} ${fmtNum(baseTotal)} ${baseTotal === 1 ? one : many}` }
+    // Na Base de clientes, quem cancelou ou trancou não é um pedaço dos ativos.
+    ? report.grupo ? { value: report.cutLabel, note: plural(n, 'cliente', 'clientes') } : { value: report.cutLabel, note: `${fmtNum(n)} ${baseTotal === 1 ? 'de' : 'dos'} ${fmtNum(baseTotal)} ${baseTotal === 1 ? one : many}` }
     : null;
   const prefix = report.cut ? CUT_PREFIX[report.cut.slice(0, report.cut.indexOf(':'))] : null;
   const listNote = report.cutLabel

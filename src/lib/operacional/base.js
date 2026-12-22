@@ -246,60 +246,82 @@ function lockEventsInWindow(contracts, { start, end }) {
   return { trancaram: locked.size, destrancaram: unlocked.size };
 }
 
-// Ponte do mês: A = vigentes no início, B = vigentes no fim efetivo. Quem muda de
-// lado ganha um motivo, então início + passos = fim sempre. Quem entra por um
-// contrato importado vai para "importados": não é matrícula nem retorno. O
-// passo "trancamentos" é o saldo de quem saiu ou voltou da base por trancamento;
-// trancaram e destrancaram, fora dos passos, vêm de lockEventsInWindow.
-export function computeBaseMovement(contracts, { start, end }) {
+// Quem mudou de lado na ponte do mês, pessoa a pessoa: cada passo traz a pessoa
+// (key) e o contrato que explica o passo. É a regra única da base: o Operacional
+// conta daqui (computeBaseMovement), e o relatório Base de clientes lista daqui.
+// A = vigentes no início, B = vigentes no fim efetivo.
+export function baseMovementPeople(contracts, { start, end }) {
   const tEnd = new Date(end.getTime() - 1);
   const A = personStatesAt(contracts, start);
   const B = personStatesAt(contracts, tEnd);
   const vA = vigentSet(A);
   const vB = vigentSet(B);
   const people = indexContracts(contracts).byPerson;
-  const n = { entraram: 0, voltaram: 0, importados: 0, recebidos: 0, cancelaram: 0, transferiram: 0, venceram: 0, trancaram: 0, destrancaram: 0 };
+  const steps = {
+    entraram: [], voltaram: [], importados: [], recebidos: [], destrancaram: [],
+    cancelaram: [], transferiram: [], venceram: [], trancaram: []
+  };
+  const put = (step, key, contract) => steps[step].push({ key, contract });
 
   vB.forEach((key) => {
     if (vA.has(key)) return;
-    if (A.get(key) === 'trancado') { n.destrancaram += 1; return; }
     const list = people.get(key) || [];
     const vig = list.filter((c) => contractStateAt(c, tEnd) === 'vigente');
     // Com mais de um vigente, vale o feito no sistema.
     const current = vig.find((c) => !c.imported) || vig[0];
-    if (current?.imported) { n.importados += 1; return; }
-    if (current?.transferidoEntrada) { n.recebidos += 1; return; }
+    if (A.get(key) === 'trancado') { put('destrancaram', key, current); return; }
+    if (current?.imported) { put('importados', key, current); return; }
+    if (current?.transferidoEntrada) { put('recebidos', key, current); return; }
     const hadBefore = list.some((c) => c !== current && c.startsAt && current?.startsAt && c.startsAt < current.startsAt);
-    if (hadBefore) n.voltaram += 1; else n.entraram += 1;
+    put(hadBefore ? 'voltaram' : 'entraram', key, current);
   });
 
   vA.forEach((key) => {
     if (vB.has(key)) return;
-    if (B.get(key) === 'trancado') { n.trancaram += 1; return; }
     const list = people.get(key) || [];
-    // Desistir da renovação que nunca valeu não é cancelar: quem sai assim venceu.
+    if (B.get(key) === 'trancado') {
+      put('trancaram', key, list.find((c) => contractStateAt(c, tEnd) === 'trancado'));
+      return;
+    }
     const inWin = (c) => c.cancelledAt && c.cancelledAt >= start && c.cancelledAt < end;
-    if (list.some((c) => c.transferidoSaida && inWin(c))) { n.transferiram += 1; return; }
-    const cancelledHere = list.some((c) => !c.cancelFromImport && !c.cancelUndated && !neverTookEffect(c) && c.cancelledAt && c.cancelledAt >= start && c.cancelledAt < end);
-    if (cancelledHere) n.cancelaram += 1; else n.venceram += 1;
+    const gone = list.find((c) => c.transferidoSaida && inWin(c));
+    if (gone) { put('transferiram', key, gone); return; }
+    // Desistir da renovação que nunca valeu não é cancelar: quem sai assim venceu.
+    const cancelled = list.filter((c) => !c.cancelFromImport && !c.cancelUndated && !neverTookEffect(c) && inWin(c))
+      .sort((a, b) => b.cancelledAt - a.cancelledAt)[0];
+    if (cancelled) { put('cancelaram', key, cancelled); return; }
+    // O contrato que venceu: dos que valeram e já acabaram, o de fim mais tarde.
+    const over = list.filter((c) => !neverTookEffect(c) && c.startsAt && c.startsAt <= tEnd && c.endsAt)
+      .sort((a, b) => b.endsAt - a.endsAt)[0];
+    put('venceram', key, over || list[list.length - 1]);
   });
 
+  return { startStates: A, endStates: B, startCount: vA.size, endCount: vB.size, steps };
+}
+
+// Ponte do mês. Quem muda de lado ganha um motivo, então início + passos = fim
+// sempre. Quem entra por um contrato importado vai para "importados": não é
+// matrícula nem retorno. O passo "trancamentos" é o saldo de quem saiu ou voltou
+// da base por trancamento; trancaram e destrancaram, fora dos passos, vêm de
+// lockEventsInWindow.
+export function computeBaseMovement(contracts, { start, end }) {
+  const { startCount, endCount, endStates, steps } = baseMovementPeople(contracts, { start, end });
   return {
-    startCount: vA.size,
-    endCount: vB.size,
+    startCount,
+    endCount,
     steps: {
-      entraram: n.entraram,
-      voltaram: n.voltaram,
-      importados: n.importados,
-      recebidos: n.recebidos,
-      cancelaram: n.cancelaram,
-      transferiram: n.transferiram,
-      venceram: n.venceram,
-      trancamentos: n.destrancaram - n.trancaram
+      entraram: steps.entraram.length,
+      voltaram: steps.voltaram.length,
+      importados: steps.importados.length,
+      recebidos: steps.recebidos.length,
+      cancelaram: steps.cancelaram.length,
+      transferiram: steps.transferiram.length,
+      venceram: steps.venceram.length,
+      trancamentos: steps.destrancaram.length - steps.trancaram.length
     },
     ...lockEventsInWindow(contracts, { start, end }),
     // Trancados no fim: o mesmo retrato de B, sem outra passada pela lista.
-    locked: lockedIn(B)
+    locked: lockedIn(endStates)
   };
 }
 

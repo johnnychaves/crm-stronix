@@ -1,12 +1,15 @@
 // Tela dos Relatórios (spec docs/superpowers/specs/2026-10-09-relatorios-de-leads-design.md).
-// Hoje, o relatório de Leads, com cinco submenus: Entrada de leads, Conversão,
-// Visitas e aulas experimentais, Perdas e Leads parados. O submenu vem do
+// O relatório de Leads, com cinco submenus (Entrada de leads, Conversão,
+// Visitas e aulas experimentais, Perdas e Leads parados), e o de Clientes, com
+// três (Base de clientes, Renovações e Saídas). O submenu vem do
 // endereço (section, a sub-tela que o App lê) e o período e os filtros vêm da
 // query (useScreenParams). As contas são as do painel CRM, em
 // src/lib/relatorios/leads/, e a carga é a do painel (useCrmSources), com os
 // meses do início do comparado até o mês atual. Leads parados é retrato de
 // agora: não pede mês nenhum e lê os leads em aberto que o app já tem
-// (liveLeads) e as interações do mês que chegam ao vivo. Desenhada com a skill
+// (liveLeads) e as interações do mês que chegam ao vivo. Os de Clientes saem
+// dos contratos, que o app já tem (useGeneralConfig), com as contas do
+// Operacional (src/lib/relatorios/clientes/): a tela só busca os leads deles. Desenhada com a skill
 // frontend-design, no molde do handoff em
 // docs/superpowers/specs/handoff-relatorios/.
 //
@@ -27,7 +30,7 @@ import { screenParamsQuery } from '../../lib/screenParams.js';
 import { periodFromParams, previousPeriod } from '../../lib/period.js';
 import { addMonthsToKey, dayKeyOf, monthKeyOf, monthText } from '../../lib/operacional/month.js';
 import { leadFunnelsOf } from '../../lib/crm/scope.js';
-import { relatoriosSection } from '../../lib/relatoriosRail.js';
+import { relatoriosGroup, relatoriosSection } from '../../lib/relatoriosRail.js';
 import { hrefFor, parseAppPath } from '../../lib/routes.js';
 import { loadState, reportMonthKeys } from '../../lib/relatorios/leads/janela.js';
 import { exportFileName, snapshotFileName, compareTextOf, apptsPartialOf } from '../../lib/relatorios/leads/base.js';
@@ -37,6 +40,13 @@ import { visitasReport } from '../../lib/relatorios/leads/visitas.js';
 import { perdasReport } from '../../lib/relatorios/leads/perdas.js';
 import { paradosReport } from '../../lib/relatorios/leads/parados.js';
 import { ReportPrintContext, printSheetOf } from '../../lib/relatorios/leads/impressao.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { useLeadsDosContratos } from '../../hooks/useLeadsDosContratos.js';
+import { normalizeContracts } from '../../lib/operacional/base.js';
+import { baseReport } from '../../lib/relatorios/clientes/base.js';
+import { renovacoesReport } from '../../lib/relatorios/clientes/renovacoes.js';
+import { saidasReport } from '../../lib/relatorios/clientes/saidas.js';
+import { leadIdsDoPeriodo, nomeDoArquivo } from '../../lib/relatorios/clientes/comum.js';
 import { downloadCsv, toCsv } from '../../lib/csvExport.js';
 import { DashedNote } from '../dashboard/CrmParts.jsx';
 import { RelatoriosRail } from './RelatoriosRail.jsx';
@@ -47,6 +57,10 @@ import { ConversaoSection } from './ConversaoSection.jsx';
 import { VisitasSection } from './VisitasSection.jsx';
 import { PerdasSection } from './PerdasSection.jsx';
 import { ParadosSection } from './ParadosSection.jsx';
+import { BaseSection } from './BaseSection.jsx';
+import { RenovacoesSection } from './RenovacoesSection.jsx';
+import { SaidasSection } from './SaidasSection.jsx';
+import { FiltrosDeClientes } from './FiltrosDeClientes.jsx';
 
 // A conta e a tela de cada submenu, pelo id do endereço (RELATORIOS_SUBS).
 const REPORTS = Object.freeze({
@@ -55,6 +69,9 @@ const REPORTS = Object.freeze({
   'visitas-e-aulas': visitasReport,
   perdas: perdasReport,
   parados: paradosReport,
+  base: baseReport,
+  renovacoes: renovacoesReport,
+  saidas: saidasReport,
 });
 const SECTIONS = Object.freeze({
   entrada: EntradaSection,
@@ -62,12 +79,22 @@ const SECTIONS = Object.freeze({
   'visitas-e-aulas': VisitasSection,
   perdas: PerdasSection,
   parados: ParadosSection,
+  base: BaseSection,
+  renovacoes: RenovacoesSection,
+  saidas: SaidasSection,
 });
 // O retrato de agora: sem período na barra, sem mês para carregar e com o dia de hoje no nome do arquivo.
 const SNAPSHOT = 'parados';
+// Renovações olha para a frente: os contratos que ainda vão vencer.
+const mesesAFrente = (secao) => (secao === 'renovacoes' ? 6 : 0);
+const NADA = Object.freeze([]);
+// O plano e o professor que saíram de uso continuam no filtro: ainda têm cliente.
+const emOrdem = (lista) => (lista || []).filter((x) => x?.id && x.name)
+  .map((x) => ({ id: x.id, name: x.name }))
+  .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
 export function RelatoriosView({
-  db, appUser, usersList, funnels, sources, liveLeads, interactions, listenersActive = true, section, onSection, tenantName = '',
+  db, appUser, usersList, funnels, sources, liveLeads, interactions, listenersActive = true, contratosEstado = 'pronto', section, onSection, tenantName = '',
 }) {
   // Relógio da tela: vira o minuto (período em andamento e corte do comparado).
   const [now, setNow] = useState(() => new Date());
@@ -89,40 +116,70 @@ export function RelatoriosView({
       .sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [sources]
   );
+  const { contratos, planos, professores, renewalGraceDays } = useGeneralConfig();
+  const planosDaBarra = useMemo(() => emOrdem(planos), [planos]);
+  const profsDaBarra = useMemo(() => emOrdem(professores), [professores]);
+  const secao = relatoriosSection(section);
   const paramsCtx = useMemo(
-    () => ({ currentKey, todayKey, users, podeResp: true, respPadrao: [], funis: leadFunnels, origens }),
-    [currentKey, todayKey, users, leadFunnels, origens]
+    () => ({
+      currentKey, todayKey, users, podeResp: true, respPadrao: [], funis: leadFunnels, origens,
+      planos: planosDaBarra, profs: profsDaBarra, mesesAFrente: mesesAFrente(secao),
+    }),
+    [currentKey, todayKey, users, leadFunnels, origens, planosDaBarra, profsDaBarra, secao]
   );
   const [params, setParams] = useScreenParams('relatorios', paramsCtx);
-  const { monthKey, periodo, de, ate, dias, resp, origem, funnel, recorte } = params;
+  const { monthKey, periodo, de, ate, dias, resp, origem, funnel, planoIds, profIds, recorte } = params;
 
-  const secao = relatoriosSection(section);
+  const clientes = relatoriosGroup(secao) === 'clientes';
   const snapshot = secao === SNAPSHOT;
   const period = useMemo(() => periodFromParams({ periodo, de, ate, monthKey }, now), [periodo, de, ate, monthKey, now]);
   const cmp = useMemo(() => previousPeriod(period, now), [period, now]);
   // A lista vira texto antes do useMemo: o relógio refaz o período a cada
   // minuto, e a carga só pode mudar quando os meses mudam. Leads parados não
-  // pede mês: com a lista vazia, a carga fica pronta na hora.
-  const keysText = snapshot ? '' : reportMonthKeys(period, cmp, currentKey).join(',');
+  // pede mês, nem os de Clientes: com a lista vazia, a carga fica pronta na hora.
+  const keysText = snapshot || clientes ? '' : reportMonthKeys(period, cmp, currentKey).join(',');
   const monthKeys = useMemo(() => (keysText ? keysText.split(',') : []), [keysText]);
   const src = useCrmSources({ db, enabled: listenersActive, now, monthKeys, liveInteractions: interactions, liveLeads });
   const load = loadState(src.months, monthKeys);
-  const failed = load.failed || (src.failedKeys || []).length > 0;
-  const ready = !src.loading && load.ready && !failed;
 
-  const ctx = useMemo(
+  // Os de Clientes: os contratos do app e, por id, os leads de quem teve
+  // contrato valendo entre o começo do comparado e o fim do período.
+  const contracts = useMemo(() => (clientes ? normalizeContracts(contratos || []) : NADA), [clientes, contratos]);
+  const desdeMs = cmp.start.getTime();
+  const ateMs = period.fullEnd.getTime();
+  const leadIds = useMemo(
+    () => leadIdsDoPeriodo(contracts, { start: new Date(desdeMs), end: new Date(ateMs) }),
+    [contracts, desdeMs, ateMs]
+  );
+  const leadsDosContratos = useLeadsDosContratos({ db, ids: leadIds, liveLeads, enabled: listenersActive && clientes });
+
+  const failed = clientes
+    ? contratosEstado === 'erro' || leadsDosContratos.failed
+    : load.failed || (src.failedKeys || []).length > 0;
+  const ready = !failed && (clientes
+    ? contratosEstado === 'pronto' && leadsDosContratos.ready
+    : !src.loading && load.ready);
+
+  const leadsCtx = useMemo(
     () => ({
       now, users, funnels: funnels || [], sources: sources || [], months: src.months, leadsById: src.leadsById, liveLeads, interactions,
     }),
     [now, users, funnels, sources, src.months, src.leadsById, liveLeads, interactions]
   );
+  const clientesCtx = useMemo(
+    () => ({
+      now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId,
+    }),
+    [now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
+  );
+  const ctx = clientes ? clientesCtx : leadsCtx;
   const funnelId = funnel === 'all' ? null : funnel;
   // O relatório se refaz a cada clique num número, a cada minuto e a cada período
   // novo. A parte pesada, o índice das interações, não vai junto: o reportIndex
   // o guarda pelo objeto de meses e só o refaz quando os meses mudam.
   const report = useMemo(
-    () => (ready ? REPORTS[secao](ctx, { period, cmp, userIds: resp, funnelId, origem, recorte, dias }) : null),
-    [ready, secao, ctx, period, cmp, resp, funnelId, origem, recorte, dias]
+    () => (ready ? REPORTS[secao](ctx, { period, cmp, userIds: resp, funnelId, origem, planoIds, profIds, recorte, dias }) : null),
+    [ready, secao, ctx, period, cmp, resp, funnelId, origem, planoIds, profIds, recorte, dias]
   );
 
   // Enquanto o período novo carrega, o último resultado do mesmo submenu fica
@@ -136,10 +193,10 @@ export function RelatoriosView({
   // sem isso este ajuste não pararia de rodar.
   // O mesmo relatório de período sem o recorte da lista: dá as linhas do
   // gráfico por dia, que é o total distribuído e não muda quando um número ou
-  // uma linha de recorte filtra a lista.
+  // uma linha de recorte filtra a lista. Os de Clientes não têm gráfico.
   const uncutReport = useMemo(
-    () => (ready && !snapshot ? REPORTS[secao](ctx, { period, cmp, userIds: resp, funnelId, origem }) : null),
-    [ready, snapshot, secao, ctx, period, cmp, resp, funnelId, origem]
+    () => (ready && !snapshot && !clientes ? REPORTS[secao](ctx, { period, cmp, userIds: resp, funnelId, origem }) : null),
+    [ready, snapshot, clientes, secao, ctx, period, cmp, resp, funnelId, origem]
   );
   const current = report ? { secao, report, period, cmp, allRows: (uncutReport ?? report).rows } : null;
   const [lastGood, setLastGood] = useState(null);
@@ -164,13 +221,14 @@ export function RelatoriosView({
   // perderia o filtro sem ninguém ter pedido. O seletor do celular já só avisa
   // quando o valor muda. O link de cada item leva o mesmo endereço, para o
   // Ctrl+clique abrir o submenu em outra aba com o período e os filtros.
-  const sectionQuery = screenParamsQuery('relatorios', { ...params, recorte: null }, paramsCtx);
+  // O mês que ainda não chegou só existe em Renovações: os outros abrem no atual.
+  const queryOf = (id) => screenParamsQuery('relatorios', { ...params, recorte: null }, { ...paramsCtx, mesesAFrente: mesesAFrente(id) });
   const { pathname } = useLocation();
   const tenantSlug = parseAppPath(pathname).tenantSlug;
-  const hrefOf = (id) => `${hrefFor(tenantSlug, 'relatorios', { sub: id }) || pathname}${sectionQuery}`;
+  const hrefOf = (id) => `${hrefFor(tenantSlug, 'relatorios', { sub: id }) || pathname}${queryOf(id)}`;
   const goSection = (id) => {
     if (id === secao) return;
-    onSection(id, sectionQuery);
+    onSection(id, queryOf(id));
   };
 
   // O período da barra, no meio da frase da lista ("5 relatórios, outubro de
@@ -184,10 +242,11 @@ export function RelatoriosView({
   const onRange = (d, a) => setParams({ periodo: null, de: d, ate: a });
   const shownMonth = period.monthKey || currentKey;
   const oldestKey = addMonthsToKey(currentKey, -11);
+  const newestKey = addMonthsToKey(currentKey, mesesAFrente(secao));
   const monthOptions = useMemo(
-    () => Array.from({ length: 12 }, (_, i) => addMonthsToKey(currentKey, -i))
+    () => Array.from({ length: 12 + mesesAFrente(secao) }, (_, i) => addMonthsToKey(newestKey, -i))
       .map((k) => ({ key: k, label: `${monthText(k)}${k === currentKey ? ' · em andamento' : ''}` })),
-    [currentKey]
+    [currentKey, newestKey, secao]
   );
 
   const canExport = can(appUser, ACTIONS.RELATORIOS_EXPORTAR);
@@ -196,7 +255,8 @@ export function RelatoriosView({
   // Visitas e aulas, que vai até o fim do período; em Leads parados, o dia de hoje.
   const doExport = () => {
     if (!exportable) return;
-    const fileName = snapshot ? snapshotFileName(secao, now) : exportFileName(secao, shown.report.window || shown.period);
+    const datas = shown.report.window || shown.period;
+    const fileName = snapshot ? snapshotFileName(secao, now) : clientes ? nomeDoArquivo(secao, datas) : exportFileName(secao, datas);
     downloadCsv(fileName, toCsv(shown.report.exportRows, shown.report.exportColumns));
   };
 
@@ -213,16 +273,21 @@ export function RelatoriosView({
     window.print();
   };
   const funnelName = funnel === 'all' ? null : leadFunnels.find((f) => f.id === funnel)?.name || null;
+  const nomesDe = (lista, ids) => lista.filter((x) => ids.includes(x.id)).map((x) => x.name).join(', ');
   const printSheet = printAt && shown
     ? printSheetOf({
       secao,
       report: shown.report,
       period: snapshot ? null : shown.period,
       listWindow: shown.report.window,
-      baseTotal: snapshot ? shown.report.total : shown.allRows.length,
-      consultor: people.filter((p) => resp.includes(p.id)).map((p) => p.name).join(', ') || 'Equipe toda',
+      baseTotal: snapshot || clientes ? shown.report.total : shown.allRows.length,
+      consultor: nomesDe(people, resp) || 'Equipe toda',
       origem,
       funil: funnelName,
+      filtros: clientes ? [
+        { label: 'Plano', value: nomesDe(planosDaBarra, planoIds) || 'Todos' },
+        { label: 'Professor', value: nomesDe(profsDaBarra, profIds) || 'Todos' },
+      ] : null,
       academy: tenantName,
       author: appUser?.name || '',
       at: printAt,
@@ -256,7 +321,7 @@ export function RelatoriosView({
           monthOptions={monthOptions}
           onMonth={(k) => setParams({ monthKey: k })}
           canPrev={shownMonth > oldestKey}
-          canNext={shownMonth < currentKey}
+          canNext={shownMonth < newestKey}
           onPrev={() => setParams({ monthKey: addMonthsToKey(shownMonth, -1) })}
           onNext={() => setParams({ monthKey: addMonthsToKey(shownMonth, 1) })}
           resp={resp}
@@ -268,6 +333,20 @@ export function RelatoriosView({
           funnel={funnel}
           funnels={leadFunnels}
           onFunnel={(v) => setParams({ funnel: v })}
+          filters={clientes ? {
+            on: planoIds.length > 0 || profIds.length > 0,
+            controls: (compact) => (
+              <FiltrosDeClientes
+                planos={planosDaBarra}
+                planoIds={planoIds}
+                onPlanos={(ids) => setParams({ planoIds: ids })}
+                profs={profsDaBarra}
+                profIds={profIds}
+                onProfs={(ids) => setParams({ profIds: ids })}
+                compact={compact}
+              />
+            ),
+          } : null}
         />
         {/* Uma região de estado só, sempre no DOM: o leitor de tela só anuncia o texto
             que entra numa região que já existia, então "carregando" e "não deu para

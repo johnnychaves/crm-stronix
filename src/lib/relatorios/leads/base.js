@@ -92,6 +92,7 @@ export function applyCut(rows, recorte, available) {
 export const CUT_PREFIX = Object.freeze({
   origem: 'Origem', consultor: 'Consultor', funil: 'Funil', faixa: 'Primeiro contato',
   tipo: 'Tipo', unidade: 'Unidade', modalidade: 'Modalidade', motivo: 'Motivo', etapa: 'Etapa', professor: 'Professor',
+  plano: 'Plano', tempo: 'Tempo de casa',
 });
 
 // Texto do filtro aplicado, que a lista mostra: "Origem: Instagram". Os
