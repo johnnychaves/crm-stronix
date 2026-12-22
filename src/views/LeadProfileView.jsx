@@ -1972,7 +1972,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Financeiro (Stronix 2.0, quem vende) ----- */}
         {financeiroOn && (
           <TabsContent value="financeiro" className="pt-2">
-            <FinanceiroTab titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
+            <FinanceiroTab titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} ativo={listenersActive} />
           </TabsContent>
         )}
 

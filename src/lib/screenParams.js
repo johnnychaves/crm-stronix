@@ -20,6 +20,7 @@ import { CONTRACT_STATUS } from './contracts.js';
 import { FOCO_ORDER, FOCO_GRUPOS } from './metaFocoCodes.js';
 import { SOLO_TRAINING } from './professores.js';
 import { addMonthsToKey, compareOptions } from './operacional/month.js';
+import { FILTROS_DAS_NOTAS, MESES_A_FRENTE, MESES_ATRAS } from './notaFiscalMes.js';
 import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
 import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
@@ -496,6 +497,24 @@ const diaDoCaixa = param(
   (raw, ctx) => (diaValido(raw) && ctx.hoje && raw < ctx.hoje ? raw : (ctx.hoje || null)),
   (v, ctx) => (diaValido(v) && ctx.hoje && v < ctx.hoje ? v : null),
 );
+// A aba Notas fiscais (spec 2026-12-16-nota-fiscal-design): o mês das notas,
+// ausente é o de hoje, e o filtro da lista por dia.
+const mesDasNotas = param(
+  'mesNotas',
+  (raw, ctx) => (mesDeNotaValido(raw, ctx) ? raw : (ctx.hoje ? ctx.hoje.slice(0, 7) : null)),
+  (v, ctx) => (mesDeNotaValido(v, ctx) && v !== ctx.hoje.slice(0, 7) ? v : null),
+);
+function mesDeNotaValido(v, ctx) {
+  if (!ctx.hoje || !MES_RE.test(v || '')) return false;
+  const atual = ctx.hoje.slice(0, 7);
+  return v >= addMonthsToKey(atual, -MESES_ATRAS) && v <= addMonthsToKey(atual, MESES_A_FRENTE);
+}
+const FILTROS_NA_URL = FILTROS_DAS_NOTAS.map((f) => f.id).filter((id) => id !== 'todas');
+const filtroDasNotas = param(
+  'filtroNotas',
+  (raw) => (FILTROS_NA_URL.includes(raw) ? raw : 'todas'),
+  (v) => (FILTROS_NA_URL.includes(v) ? v : null),
+);
 function ajustaFinanceiro(valores) {
   return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
 }
@@ -602,6 +621,8 @@ const TABELA = {
     de: dataDoFinanceiro('de'),
     ate: dataDoFinanceiro('ate'),
     dia: diaDoCaixa,
+    mes: mesDasNotas,
+    notas: filtroDasNotas,
   },
 };
 // O endereço curto /<academia> é a mesma tela do Operacional.

@@ -27,7 +27,7 @@ Data: 16/12/2026. Pedido e decisões do Johnny no thread "Construir nota fiscal 
 
 1. Regras puras (`src/lib/notaFiscal/`), coleção e regra de leitura, painel em Configurações → Financeiro, testes. Não emite nada. (feita)
 2. A emissão no servidor, pela `api/` e sem função nova: criação das notas a partir do comprovante, envio, conferência, cancelamento, aviso (webhook) e as ações da equipe. (feita, com a Focus simulada nos testes; ver a seção Emissão)
-3. Telas: a nota na ficha e no Ver recebimento, e a lista Notas fiscais com reenviar e cancelar. Mockup antes.
+3. Telas: a aba Notas fiscais no Financeiro, a nota na ficha, no Ver recebimento e no comprovante, e a chave de ligar no painel. (feita em 22/12/2026, pelo mockup aprovado https://claude.ai/artifact/Lt8zHJJZm623BX9R6aadR8; ver "As telas" no `CLAUDE.md`)
 4. Conta na Focus (30 dias grátis), ensaio com o cliente de teste e depois produção: certificado A1, token, `nota-ligar` com o OK do Johnny.
 
 ## Emissão (etapa 2)
@@ -36,9 +36,9 @@ Documentação lida em 22/12/2026: doc.focusnfe.com.br (NFSe Nacional). Como fun
 
 **Ordem para ligar (etapa 4):**
 
-1. Publicar o bloco `stronix_notas` do `firestore.rules` e o índice (status, emitirEm) do `firestore.indexes.json`.
+1. Publicar o bloco `stronix_notas` do `firestore.rules` e os índices (status, emitirEm) e (donoAuthUid, emitirEm) do `firestore.indexes.json`.
 2. O Johnny cola na Vercel, só em Production: `FOCUS_NFE_TOKEN` (de homologação), `FOCUS_NFE_ACADEMIA` e `FOCUS_NFE_AVISO_SEGREDO`. Sem `FOCUS_NFE_AMBIENTE`, é o ensaio.
-3. Ligar, receber uma parcela do cliente de teste e conferir a nota, o cancelamento e o aviso. Conferir também a numeração da DPS e os campos do IBS e da CBS com o contador.
+3. Ligar, receber uma parcela do cliente de teste e conferir a nota, o cancelamento, o aviso e se o PDF e o XML abrem pelo link fora da conta da Focus. Conferir também a numeração da DPS e os campos do IBS e da CBS com o contador.
 4. **Desligar**, trocar o token pelo de produção com `FOCUS_NFE_AMBIENTE=producao`, fazer novo deploy e ligar de novo. Ligar regrava o `desde`, então nenhum recebimento do período do ensaio leva nota por engano.
 
 Na virada ao Supabase, `stronix_notas` vira tabela do schema `gestao`.

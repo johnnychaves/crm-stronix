@@ -112,6 +112,8 @@ describe('problemaDaNota', () => {
     expect(problemaDaNota('cnpj', CNPJ_OK)).toBe('');
     expect(problemaDaNota('codigoTributacao', '060401')).toBe('');
     expect(problemaDaNota('codigoNbs', null)).toBe('');
+    expect(problemaDaNota('percentualSimples', 6.5)).toBe('');
+    expect(problemaDaNota('percentualSimples', null)).toBe('');
     expect(problemaDaNota('descricao', 'Mensalidade {plano}')).toBe('');
     expect(problemaDaNota('comAcrescimo', false)).toBe('');
     expect(problemaDaNota('repasse.primeiroDias', 0)).toBe('');
@@ -127,6 +129,7 @@ describe('problemaDaNota', () => {
     expect(problemaDaNota('avulsas', 'sim')).toBe('Valor inválido.');
     expect(problemaDaNota('repasse.intervaloDias', 0)).toBe('Use um número inteiro de 1 a 60 dias.');
     expect(problemaDaNota('repasse.primeiroDias', 1.5)).toBe('Use um número inteiro de 0 a 60 dias.');
+    for (const v of [0, 100, Number.NaN, '6']) expect(problemaDaNota('percentualSimples', v), String(v)).toBe('Use um percentual maior que 0 e menor que 100.');
     expect(problemaDaNota('ligada', true)).toBe('Campo desconhecido.');
   });
 });

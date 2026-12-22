@@ -9,12 +9,13 @@ import { LeadLink, AppLink } from '../../components/nav/AppLink.jsx';
 import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/ui/dropdown-menu.jsx';
 import { SeloDaNota } from '../../components/financeiro/SeloDaNota.jsx';
-import { brl, ddmm, plural } from '../../lib/financeiro/telaFinanceiro.js';
+import { brl, ddmm, ddmmaaaa, plural } from '../../lib/financeiro/telaFinanceiro.js';
 import {
-  FILTROS_DAS_NOTAS, detalheDaNota, janelaDoMes, mesDoDia, mesTexto, nomeDoMes, notasPorDia, pedeCadastro, precisamDeVoce, resumoDoMes, somarMeses,
+  FILTROS_DAS_NOTAS, MESES_A_FRENTE, MESES_ATRAS, cancelamentoRecusado, detalheDaNota, janelaDoMes, mesDoDia, mesTexto, nomeDoMes, notasPorDia, pedeCadastro, precisamDeVoce, resumoDoMes, somarMeses,
 } from '../../lib/notaFiscalMes.js';
 import { BOTAO_CONTORNO, BOTAO_PEQUENO, CARTAO, SETA } from './estilos.js';
 
+const NENHUMA = new Set();
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).filter(Boolean).map((p) => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
 
 const LISTRAS = 'bg-[repeating-linear-gradient(135deg,var(--color-brand-300)_0_3px,transparent_3px_6px)] ring-1 ring-inset ring-brand-300 dark:bg-[repeating-linear-gradient(135deg,var(--color-brand-500)_0_3px,transparent_3px_6px)] dark:ring-brand-500';
@@ -26,7 +27,8 @@ const PARTES = [
 ];
 
 function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls }) {
-  const noFim = mes >= somarMeses(mesAtual, 11);
+  const noFim = mes >= somarMeses(mesAtual, MESES_A_FRENTE);
+  const noComeco = mes <= somarMeses(mesAtual, -MESES_ATRAS);
   const { ate } = janelaDoMes(mes);
   const partes = PARTES.filter((p) => resumo[p.id].centavos > 0);
   return (
@@ -35,11 +37,11 @@ function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls }) {
         <h3 id="notas-mes" className="font-display text-[15px] font-bold">O mês em nota</h3>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex h-[38px] items-center gap-0.5 rounded-xl border border-border bg-card p-[3px]">
-            <button type="button" aria-label="Mês anterior" onClick={() => onMes(somarMeses(mes, -1))} className={SETA}><ChevronLeft size={15} aria-hidden="true" /></button>
+            <button type="button" aria-label="Mês anterior" aria-disabled={noComeco} onClick={() => { if (!noComeco) onMes(somarMeses(mes, -1)); }} className={SETA}><ChevronLeft size={15} aria-hidden="true" /></button>
             <span className="min-w-[132px] px-2 text-center text-[13px] font-semibold">{mesTexto(mes)}</span>
             <button type="button" aria-label="Próximo mês" aria-disabled={noFim} onClick={() => { if (!noFim) onMes(somarMeses(mes, 1)); }} className={SETA}><ChevronRight size={15} aria-hidden="true" /></button>
           </div>
-          {resumo.emitidas.qtd > 0 && (
+          {resumo.emitidas.qtd + resumo.canceladas.qtd > 0 && (
             <button type="button" onClick={onXmls} className={BOTAO_CONTORNO}><Download size={14} aria-hidden="true" />Notas para o contador</button>
           )}
         </div>
@@ -76,16 +78,17 @@ function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls }) {
   );
 }
 
-function PrecisamDeVoce({ notas, nomeDe, onAcao }) {
+function PrecisamDeVoce({ notas, mes, nomeDe, podeEmitir, podeCancelar, ocupadas, onAcao }) {
   const { leadHref, from } = useLeadProfile();
   if (!notas.length) return null;
   const esperam = notas.filter((n) => n.status === 'aguardando');
+  const emLote = esperam.some((n) => ocupadas.has(n.id));
   return (
     <section aria-labelledby="notas-voce" className={cn(CARTAO, 'overflow-hidden')}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-4">
         <h3 id="notas-voce" className="font-display text-[15px] font-bold">Precisam de você</h3>
-        {esperam.length > 1 && (
-          <button type="button" onClick={() => onAcao('emitir-todas', esperam)} className={BOTAO_PEQUENO}>Emitir as {esperam.length} que esperam</button>
+        {podeEmitir && esperam.length > 1 && (
+          <button type="button" aria-disabled={emLote || undefined} onClick={() => { if (!emLote) onAcao('emitir-todas', esperam); }} className={BOTAO_PEQUENO}>{emLote ? 'Emitindo…' : `Emitir as ${esperam.length} que esperam`}</button>
         )}
       </div>
       <ul>
@@ -93,6 +96,9 @@ function PrecisamDeVoce({ notas, nomeDe, onAcao }) {
           const erro = n.status === 'erro';
           const nome = nomeDe(n);
           const ficha = leadHref?.(n.leadId);
+          const ocupada = ocupadas.has(n.id);
+          // A de outro mês diz o dia: ela não está na lista de baixo.
+          const deOutroMes = mesDoDia(n.emitirEm) !== mes;
           return (
             <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-border px-5 py-3">
               <span aria-hidden="true" className={cn('grid size-[34px] flex-none place-items-center rounded-[10px]', erro ? 'bg-rose-500/10 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300')}>
@@ -101,15 +107,16 @@ function PrecisamDeVoce({ notas, nomeDe, onAcao }) {
               <div className="min-w-[220px] flex-1">
                 <p className="text-[13.5px]"><LeadLink leadId={n.leadId} className="rounded-md font-semibold outline-none hover:underline focus-visible:anel-foco">{nome}</LeadLink> <span className="text-muted-foreground">{detalheDaNota(n)}</span></p>
                 <p className={cn('text-[12.5px]', erro ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>
-                  {erro ? `Não saiu. ${n.erro?.mensagem || 'Tente de novo.'}` : `Recebido em ${n.forma.toLowerCase()} no dia ${ddmm(n.emitirEm)}. Nessa forma, a nota só sai quando você emite.`}
+                  {erro ? `${deOutroMes ? `A de ${ddmmaaaa(n.emitirEm)} não saiu.` : 'Não saiu.'} ${n.erro?.mensagem || 'Tente de novo.'}` : `Recebido em ${n.forma.toLowerCase()} no dia ${deOutroMes ? ddmmaaaa(n.emitirEm) : ddmm(n.emitirEm)}. Nessa forma, a nota só sai quando você emite.`}
                 </p>
               </div>
               <span className="num text-[13.5px] font-semibold">{brl(n.valorCentavos)}</span>
-              <div className="flex w-[280px] justify-end gap-2 max-sm:w-full max-sm:justify-start">
+              <div className="flex w-[320px] items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
                 {erro && pedeCadastro(n) && ficha && <AppLink to={`${ficha}/cadastro`} state={{ from: from ?? null }} className={BOTAO_PEQUENO}>Completar cadastro</AppLink>}
-                <button type="button" onClick={() => onAcao(erro ? 'tentar' : 'emitir', n)} className={cn(BOTAO_PEQUENO, 'border-transparent bg-brand-600 text-white hover:border-transparent hover:bg-brand-700 focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:hover:border-transparent')}>
-                  {erro ? 'Tentar de novo' : 'Emitir'}<span className="sr-only"> a nota de {nome}</span>
-                </button>
+                {podeEmitir && <button type="button" aria-disabled={ocupada || undefined} onClick={() => { if (!ocupada) onAcao(erro ? 'tentar' : 'emitir', n); }} className={cn(BOTAO_PEQUENO, 'border-transparent bg-brand-600 text-white hover:border-transparent hover:bg-brand-700 focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:hover:border-transparent')}>
+                  {ocupada ? 'Emitindo…' : erro ? 'Tentar de novo' : 'Emitir'}<span className="sr-only"> a nota de {nome}</span>
+                </button>}
+                <MenuDaNota nota={n} nome={nome} podeCancelar={podeCancelar} podeEmitir={podeEmitir} onAcao={onAcao} />
               </div>
             </li>
           );
@@ -120,15 +127,16 @@ function PrecisamDeVoce({ notas, nomeDe, onAcao }) {
 }
 
 // O item roda depois de o menu fechar e devolver o foco (ver MenuDaParcela).
-function MenuDaNota({ nota, nome, podeCancelar, onAcao, aberto }) {
+function MenuDaNota({ nota, nome, podeCancelar, podeEmitir, onAcao }) {
   const depois = useRef(null);
   const { leadHref, from } = useLeadProfile();
   const ficha = leadHref?.(nota.leadId);
   const quando = (tipo) => () => { depois.current = () => onAcao(tipo, nota); };
   const emitida = nota.status === 'autorizada';
   const temArquivo = emitida || nota.status === 'cancelada';
+  const aindaNaoSaiu = ['agendada', 'aguardando', 'erro'].includes(nota.status);
   return (
-    <DropdownMenu defaultOpen={aberto}>
+    <DropdownMenu>
       <DropdownMenuTrigger aria-label={`Mais ações da nota de ${nome}`} className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:anel-foco data-[state=open]:bg-muted">
         <MoreHorizontal size={15} aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -138,10 +146,10 @@ function MenuDaNota({ nota, nome, podeCancelar, onAcao, aberto }) {
       >
         {temArquivo && <DropdownMenuItem onSelect={quando('pdf')} className="cursor-pointer">Abrir a nota (PDF)</DropdownMenuItem>}
         {temArquivo && <DropdownMenuItem onSelect={quando('xml')} className="cursor-pointer">Baixar o XML</DropdownMenuItem>}
-        {emitida && <DropdownMenuItem onSelect={quando('enviar')} className="cursor-pointer">Enviar ao aluno</DropdownMenuItem>}
+        {emitida && podeEmitir && <DropdownMenuItem onSelect={quando('enviar')} className="cursor-pointer">Enviar ao aluno</DropdownMenuItem>}
         <DropdownMenuItem onSelect={quando('recebimento')} className="cursor-pointer">Ver o recebimento</DropdownMenuItem>
         {ficha && <DropdownMenuItem asChild className="cursor-pointer"><AppLink to={`${ficha}/financeiro`} state={{ from: from ?? null }}>Abrir ficha</AppLink></DropdownMenuItem>}
-        {podeCancelar && (emitida || nota.status === 'agendada') && (
+        {podeCancelar && (emitida || aindaNaoSaiu) && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={quando('cancelar')} className="cursor-pointer text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">{emitida ? 'Cancelar nota' : 'Não emitir esta nota'}</DropdownMenuItem>
@@ -152,7 +160,7 @@ function MenuDaNota({ nota, nome, podeCancelar, onAcao, aberto }) {
   );
 }
 
-function Lista({ notas, filtro, onFiltro, resumo, hoje, nomeDe, podeCancelar, onAcao, menuAberto }) {
+function Lista({ notas, filtro, onFiltro, resumo, hoje, nomeDe, podeCancelar, podeEmitir, onAcao }) {
   const dias = notasPorDia(notas, { filtro, hoje });
   const contagem = { todas: resumo.emitidas.qtd + resumo.saindo.qtd + resumo.canceladas.qtd, emitidas: resumo.emitidas.qtd, agendadas: resumo.agendadas.qtd, canceladas: resumo.canceladas.qtd };
   return (
@@ -183,6 +191,7 @@ function Lista({ notas, filtro, onFiltro, resumo, hoje, nomeDe, podeCancelar, on
                 {d.notas.map((n) => {
                   const nome = nomeDe(n);
                   const fora = n.status === 'cancelada' || n.status === 'dispensada';
+                  const recusa = cancelamentoRecusado(n);
                   return (
                     <tr key={n.id} className={cn('border-t border-border', fora && 'text-muted-foreground')}>
                       <td className="px-3 py-2.5">
@@ -191,13 +200,14 @@ function Lista({ notas, filtro, onFiltro, resumo, hoje, nomeDe, podeCancelar, on
                           <div className="min-w-0">
                             <LeadLink leadId={n.leadId} className="rounded-md font-semibold outline-none hover:underline focus-visible:anel-foco">{nome}</LeadLink>
                             <small className="block truncate text-[12px] text-muted-foreground">{detalheDaNota(n)}</small>
+                            {recusa && <small className="block text-[12px] text-rose-700 dark:text-rose-300">A prefeitura não aceitou cancelar: {recusa}</small>}
                           </div>
                         </div>
                       </td>
                       <td className="truncate px-3 py-2.5 text-muted-foreground">{n.forma}</td>
-                      <td className="px-3 py-2.5"><SeloDaNota nota={n} onAbrir={() => onAcao('pdf', n)} /></td>
+                      <td className="px-3 py-2.5"><SeloDaNota nota={n} hoje={hoje} onAbrir={() => onAcao('pdf', n)} /></td>
                       <td className={cn('num px-3 py-2.5 text-right font-semibold', fora && 'line-through')}>{brl(n.valorCentavos)}</td>
-                      <td className="py-2.5 pr-2 text-right"><MenuDaNota nota={n} nome={nome} podeCancelar={podeCancelar} onAcao={onAcao} aberto={menuAberto === n.id} /></td>
+                      <td className="py-2.5 pr-2 text-right"><MenuDaNota nota={n} nome={nome} podeCancelar={podeCancelar} podeEmitir={podeEmitir} onAcao={onAcao} /></td>
                     </tr>
                   );
                 })}
@@ -210,16 +220,17 @@ function Lista({ notas, filtro, onFiltro, resumo, hoje, nomeDe, podeCancelar, on
   );
 }
 
-export function NotasAba({ notas, erro = false, semNota, mes, hoje, onMes, filtro, onFiltro, leadsById, podeCancelar, onAcao, menuAberto = null }) {
+// `pendentes` são as que precisam de alguém em qualquer mês; `notas`, as do mês.
+export function NotasAba({ notas, pendentes, erro = false, semNota, mes, hoje, onMes, filtro, onFiltro, leadsById, podeCancelar, podeEmitir, ocupadas = NENHUMA, onAcao }) {
   if (erro) return <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">Não deu para ler as notas. Recarregue a página.</p>;
   if (!notas) return <p className={cn(CARTAO, 'px-6 py-10 text-center text-[13.5px] text-muted-foreground')}>Carregando as notas…</p>;
-  const resumo = resumoDoMes(notas);
+  const resumo = resumoDoMes(notas, hoje);
   const nomeDe = (n) => leadsById?.get(n.leadId)?.name || n.nome || 'Cliente';
   return (
     <div className="flex flex-col gap-4">
       <OMes mes={mes} mesAtual={mesDoDia(hoje)} onMes={onMes} resumo={resumo} semNota={semNota} onXmls={() => onAcao('xmls', mes)} />
-      <PrecisamDeVoce notas={precisamDeVoce(notas)} nomeDe={nomeDe} onAcao={onAcao} />
-      <Lista notas={notas} filtro={filtro} onFiltro={onFiltro} resumo={resumo} hoje={hoje} nomeDe={nomeDe} podeCancelar={podeCancelar} onAcao={onAcao} menuAberto={menuAberto} />
+      <PrecisamDeVoce notas={precisamDeVoce(pendentes ?? notas, hoje)} mes={mes} nomeDe={nomeDe} podeEmitir={podeEmitir} podeCancelar={podeCancelar} ocupadas={ocupadas} onAcao={onAcao} />
+      <Lista notas={notas} filtro={filtro} onFiltro={onFiltro} resumo={resumo} hoje={hoje} nomeDe={nomeDe} podeCancelar={podeCancelar} podeEmitir={podeEmitir} onAcao={onAcao} />
     </div>
   );
 }

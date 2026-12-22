@@ -2,8 +2,14 @@
 // o que precisa de alguém, a lista por dia e os textos de cada linha. Pura: a
 // aba só desenha. O mês de uma nota é o do dia em que ela sai (emitirEm), o
 // mesmo dia em que o dinheiro entra.
-import { STATUS_NOTA as S } from './notaFiscal/notas.js';
-import { ddmm, ddmmaaaa } from './financeiro/telaFinanceiro.js';
+import { STATUS_NOTA as S, ehServico } from './notaFiscal/notas.js';
+import { modoDaForma } from './notaFiscal/config.js';
+import { ddmm, ddmmaaaa, doRecorte } from './financeiro/telaFinanceiro.js';
+import { totalRecebidoCentavos } from './financeiro/titulos.js';
+
+// A aba, a coluna da ficha e as leituras só existem na academia que já ligou a
+// emissão alguma vez: quem desligou continua vendo o que saiu.
+export const temNotaFiscal = (cfg) => Boolean(cfg && (cfg.ligada || cfg.desde));
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -33,16 +39,19 @@ export const GRUPO_DA_NOTA = Object.freeze({
   [S.CANCELADA]: 'canceladas',
   [S.DISPENSADA]: 'canceladas',
 });
-export const grupoDaNota = (n) => GRUPO_DA_NOTA[n?.status] || null;
+// A que espera o Emitir mas é de um repasse que ainda não chegou não pede nada
+// hoje: conta com as agendadas (o servidor também recusa emitir antes do dia).
+const esperaODia = (n, hoje) => n?.status === S.AGUARDANDO && Boolean(hoje) && n.emitirEm > hoje;
+export const grupoDaNota = (n, hoje) => (esperaODia(n, hoje) ? 'agendadas' : GRUPO_DA_NOTA[n?.status] || null);
 
 const soma = (lista) => lista.reduce((s, n) => s + (Number(n.valorCentavos) || 0), 0);
 
 // O mês em números. O total é o que deve sair em nota no mês: a cancelada e a
 // que não vai sair ficam de fora.
-export function resumoDoMes(notas) {
+export function resumoDoMes(notas, hoje) {
   const por = { emitidas: [], saindo: [], voce: [], agendadas: [], canceladas: [] };
   for (const n of notas || []) {
-    const g = grupoDaNota(n);
+    const g = grupoDaNota(n, hoje);
     if (g) por[g].push(n);
   }
   const r = Object.fromEntries(Object.entries(por).map(([k, l]) => [k, { qtd: l.length, centavos: soma(l) }]));
@@ -61,16 +70,111 @@ export function semNotaDoMes(recebidos) {
   return { partes, centavos: partes.reduce((s, p) => s + p.centavos, 0) };
 }
 
+// Os recebidos do mês que não levam nota pelo sistema, com o motivo, a partir
+// das parcelas pagas (cliente de teste já de fora). Só o que entrou desde o dia
+// em que a emissão foi ligada, e nunca a parcela que tem nota.
+export function recebidosSemNota(titulos, { config, notas }) {
+  if (!config?.ligada || !config.desde) return [];
+  const comNota = new Set((notas || []).flatMap((n) => n.tituloIds || []));
+  const fora = [];
+  for (const t of titulos || []) {
+    const r = t?.recebimento;
+    if (!r || !(String(r.data) >= config.desde) || comNota.has(t.id)) continue;
+    const motivo = modoDaForma(config, r.forma) === 'nao' ? 'forma'
+      : !ehServico(t) ? 'produto'
+        : !t.contratoId && !config.avulsas ? 'avulsa' : null;
+    if (motivo) fora.push({ motivo, forma: r.forma, valorCentavos: totalRecebidoCentavos(r) });
+  }
+  return fora;
+}
+
+// A pílula Consultor nas notas: o vendedor do contrato, como nas parcelas. A
+// nota da avulsa não guarda quem lançou, então vale o dono dela.
+export function notasDoRecorte(notas, resp, contratosById, users) {
+  if (notas == null || !resp?.length) return notas ?? null;
+  const idPorUid = new Map((users || []).filter((u) => u.authUid).map((u) => [u.authUid, u.id]));
+  const passam = new Set(doRecorte(notas.map((n) => ({ id: n.id, contratoId: n.contratoId, criadoPorId: idPorUid.get(n.donoAuthUid) ?? null })), resp, contratosById).map((n) => n.id));
+  return notas.filter((n) => passam.has(n.id));
+}
+
+// As notas de uma parcela. Recebida, desfeita e recebida de novo, ela tem as
+// notas de cada recebimento: vale a do comprovante mais novo.
+const instante = (v) => (typeof v?.toMillis === 'function' ? v.toMillis() : Number(new Date(v ?? 0)) || 0);
+export function notasDoTitulo(notas, tituloId) {
+  const dele = (notas || []).filter((n) => n.tituloIds?.includes(tituloId));
+  if (!dele.length) return [];
+  const nova = dele.reduce((a, b) => (instante(b.criadoEm) > instante(a.criadoEm) ? b : a));
+  return dele.filter((n) => n.comprovanteId === nova.comprovanteId).sort((a, b) => a.parte - b.parte);
+}
+
+// O que o Desfazer do recebimento faz com as notas dele.
+export function avisoAoDesfazer(notas) {
+  const saiu = (notas || []).filter((n) => [S.AUTORIZADA, S.PROCESSANDO].includes(n.status)).length;
+  const falta = (notas || []).filter((n) => [S.AGUARDANDO, S.AGENDADA, S.PENDENTE, S.ERRO].includes(n.status)).length;
+  const partes = [
+    saiu ? (saiu === 1 ? 'a nota fiscal emitida é cancelada junto' : `as ${saiu} notas fiscais emitidas são canceladas junto`) : '',
+    falta ? (falta === 1 ? 'a nota que ainda não saiu não sai mais' : `as ${falta} que ainda não saíram não saem mais`) : '',
+  ].filter(Boolean);
+  if (!partes.length) return '';
+  const frase = partes.join(', e ');
+  return `${frase.charAt(0).toUpperCase()}${frase.slice(1)}.`;
+}
+
+// O pedido de cancelamento que a prefeitura recusou: a nota segue valendo.
+export const cancelamentoRecusado = (n) => (n?.status === S.AUTORIZADA && n.cancelamento?.erro ? String(n.cancelamento.erro) : '');
+
+// O que abre a nota: o PDF e o XML do emissor.
+export const pdfDaNota = (n) => n?.emissor?.pdfUrl || n?.emissor?.url || null;
+export const xmlDaNota = (n) => n?.emissor?.xmlUrl || null;
+
+// A planilha "Notas para o contador": as emitidas e as canceladas do mês, com
+// os links do PDF e do XML. O CPF vai só com o final, como na nota gravada.
+export const COLUNAS_DO_CONTADOR = Object.freeze([
+  { key: 'numero', label: 'Número' },
+  { key: 'dia', label: 'Data' },
+  { key: 'tomador', label: 'Tomador' },
+  { key: 'cpfFinal', label: 'Final do CPF' },
+  { key: 'servico', label: 'Serviço' },
+  { key: 'forma', label: 'Forma de pagamento' },
+  { key: 'valor', label: 'Valor' },
+  { key: 'situacao', label: 'Situação' },
+  { key: 'codigo', label: 'Código de verificação' },
+  { key: 'pdf', label: 'PDF' },
+  { key: 'xml', label: 'XML' },
+]);
+export function linhasDoContador(notas) {
+  return (notas || []).filter((n) => [S.AUTORIZADA, S.CANCELANDO, S.CANCELADA].includes(n.status))
+    .sort((a, b) => (Number(a.emissor?.numero) || 0) - (Number(b.emissor?.numero) || 0) || String(a.emitirEm).localeCompare(String(b.emitirEm)))
+    .map((n) => ({
+      numero: n.emissor?.numero ?? '',
+      dia: ddmmaaaa(n.emitirEm),
+      tomador: n.tomador?.nome || n.nome || '',
+      cpfFinal: n.tomador?.cpfFinal || '',
+      servico: n.descricao || '',
+      forma: n.forma || '',
+      valor: (n.valorCentavos / 100).toFixed(2).replace('.', ','),
+      situacao: n.status === S.AUTORIZADA ? 'Emitida' : n.status === S.CANCELADA ? 'Cancelada' : 'Cancelando',
+      codigo: n.emissor?.codigoVerificacao || '',
+      pdf: pdfDaNota(n) || '',
+      xml: xmlDaNota(n) || '',
+    }));
+}
+
 // As que precisam de alguém: primeiro a que não saiu, depois a que espera o
 // Emitir, da mais antiga para a mais nova.
-export function precisamDeVoce(notas) {
+export function precisamDeVoce(notas, hoje) {
   const peso = (n) => (n.status === S.ERRO ? 0 : 1);
-  return (notas || []).filter((n) => grupoDaNota(n) === 'voce')
+  return (notas || []).filter((n) => grupoDaNota(n, hoje) === 'voce')
     .sort((a, b) => peso(a) - peso(b) || String(a.emitirEm).localeCompare(String(b.emitirEm)) || String(a.id).localeCompare(String(b.id)));
 }
 
 // O que resolve cada erro. `cadastro` leva à ficha; o resto tenta de novo.
 export const pedeCadastro = (nota) => nota?.erro?.tipo === 'cadastro';
+
+// Até onde a aba anda: 24 meses para trás e 11 para a frente (as agendadas do
+// cartão em 12x). O screenParams.js usa os mesmos limites.
+export const MESES_ATRAS = 24;
+export const MESES_A_FRENTE = 11;
 
 export const FILTROS_DAS_NOTAS = Object.freeze([
   { id: 'todas', label: 'Até hoje' },
@@ -90,7 +194,7 @@ function rotuloDoDia(dia, hoje) {
 // precisam de alguém ficam no bloco de cima, e não se repetem aqui.
 export function notasPorDia(notas, { filtro = 'todas', hoje }) {
   const lista = (notas || []).filter((n) => {
-    const g = grupoDaNota(n);
+    const g = grupoDaNota(n, hoje);
     if (!g || g === 'voce') return false;
     if (filtro === 'todas') return g !== 'agendadas';
     return g === filtro;
@@ -119,7 +223,8 @@ export function detalheDaNota(n) {
 const numeroTexto = (n) => (n.emissor?.numero ? `Nº ${Number(n.emissor.numero).toLocaleString('pt-BR')}` : 'Emitida');
 
 // O selo da situação: { texto, tom }.
-export function seloDaNota(n) {
+export function seloDaNota(n, hoje) {
+  if (esperaODia(n, hoje)) return { texto: `Emitir em ${ddmm(n.emitirEm)}`, tom: 'depois' };
   switch (n?.status) {
     case S.AUTORIZADA: return { texto: numeroTexto(n), tom: 'ok' };
     case S.PENDENTE:
@@ -135,13 +240,13 @@ export function seloDaNota(n) {
 
 // O recebimento no cartão, para o Ver recebimento: quantas saíram, a próxima e
 // quando termina.
-export function resumoDoCartao(notas) {
+export function resumoDoCartao(notas, hoje) {
   const lista = [...(notas || [])].sort((a, b) => a.parte - b.parte);
   const emitidas = lista.filter((n) => n.status === S.AUTORIZADA);
-  const agendadas = lista.filter((n) => n.status === S.AGENDADA);
+  const agendadas = lista.filter((n) => n.status === S.AGENDADA || esperaODia(n, hoje));
   const total = lista[0]?.partes || lista.length;
   const frases = [];
-  if (agendadas.length) frases.push(`A próxima sai em ${ddmmaaaa(agendadas[0].emitirEm)}.`);
+  if (agendadas.length) frases.push(`A próxima ${agendadas[0].status === S.AGENDADA ? 'sai' : 'espera você'} em ${ddmmaaaa(agendadas[0].emitirEm)}.`);
   if (agendadas.length > 1) frases.push(`A última, em ${ddmmaaaa(agendadas[agendadas.length - 1].emitirEm)}.`);
   return { lista, total, emitidas: emitidas.length, titulo: `${emitidas.length} de ${total} notas emitidas`, frase: frases.join(' ') };
 }

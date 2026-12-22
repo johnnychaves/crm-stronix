@@ -10,8 +10,8 @@ const TOM = {
   voce: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
 };
 
-export function SeloDaNota({ nota, onAbrir }) {
-  const { texto, tom } = seloDaNota(nota);
+export function SeloDaNota({ nota, hoje, onAbrir }) {
+  const { texto, tom } = seloDaNota(nota, hoje);
   if (tom === 'ok') {
     return (
       <button type="button" onClick={onAbrir} className="num inline-flex items-center gap-1.5 rounded-md text-[13px] font-semibold text-brand-600 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">

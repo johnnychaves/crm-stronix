@@ -24,7 +24,12 @@ import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
 import { useTitulosAbertosEntre, useTitulosCriadosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
+import { useNotasDoMes, useNotasPendentes } from '../../hooks/useNotas.js';
+import { useAcoesDaNota } from '../../hooks/useAcoesDaNota.js';
+import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { COLUNAS_DO_CONTADOR, linhasDoContador, mesDoDia, notasDoRecorte, precisamDeVoce, recebidosSemNota, semNotaDoMes, temNotaFiscal } from '../../lib/notaFiscalMes.js';
+import { downloadCsv, toCsv } from '../../lib/csvExport.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { leadsDeTeste } from '../../lib/clienteTeste.js';
 import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
@@ -39,7 +44,9 @@ import { CobrarAba } from './CobrarAba.jsx';
 import { AReceberAba } from './AReceberAba.jsx';
 import { CaixaAba } from './CaixaAba.jsx';
 import { VendasAba } from './VendasAba.jsx';
+import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
+import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
 import { BOTAO_CHEIO } from './estilos.js';
 
 const ABAS = ['cobrar', 'a-receber', 'caixa', 'vendas'];
@@ -51,14 +58,18 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const hoje = hojeEmBrasilia(relogio);
   // "Só os dele" no Financeiro: só as parcelas da pessoa (perfis de acesso, PR 5).
   const dono = donoFiltro(appUser, 'financeiro');
-  const abaAtual = ABAS.includes(aba) ? aba : 'cobrar';
-  const { contratos } = useGeneralConfig();
+  const { contratos, financeiro } = useGeneralConfig();
+  // A aba Notas fiscais (spec 2026-12-16-nota-fiscal-design) só existe com a
+  // emissão ligada alguma vez; sem ela, o endereço cai na Cobrar e nada é lido.
+  const cfgNota = financeiro?.notaFiscal ?? null;
+  const comNotas = temNotaFiscal(cfgNota);
+  const abaAtual = ABAS.includes(aba) || (aba === 'notas' && comNotas) ? aba : 'cobrar';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
   const users = useMemo(() => (usersList || []).filter((u) => u?.id && isSeller(u)), [usersList]);
   const people = useMemo(() => users.map((u) => ({ id: u.id, name: u.name || 'Sem nome' })), [users]);
   const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje }), [users, hoje]);
   const [params, setParams] = useScreenParams('financeiro', ctx);
-  const { resp, periodoAReceber, de, ate, diaCaixa } = params;
+  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas } = params;
   const filtrado = resp.length > 0;
   // O recorte por consultor lê o dono no contrato: sem os contratos, a lista
   // fica em carregando (null) em vez de perder os títulos.
@@ -90,6 +101,14 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     () => (naVendas && contratosProntos ? vendasDoPeriodo({ contratos: contratosNorm, titulos: erroCriados ? null : criados, janela: janelaV, resp, dono: donoDasVendas }) : null),
     [naVendas, contratosProntos, contratosNorm, criados, erroCriados, janelaV, resp, donoDasVendas],
   );
+  // As notas do mês (só com a aba aberta) e as que precisam de alguém em
+  // qualquer mês, que também dão o número da aba. O recebido sem nota sai das
+  // parcelas pagas do mês; mês que ainda não chegou não tem recebido.
+  const nasNotas = abaAtual === 'notas';
+  const notasQ = useNotasDoMes({ db, mes: mesNotas, dono, active: listenersActive && nasNotas });
+  const pendentesQ = useNotasPendentes({ db, dono, active: listenersActive && comNotas });
+  const pagosNoMes = useTitulosPagosDoMes({ db, mes: mesNotas, dono, active: listenersActive && nasNotas && mesNotas <= mesDoDia(hoje) });
+  const acoesDaNota = useAcoesDaNota();
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
@@ -107,6 +126,12 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     if (!outroDia) return pagosHoje;
     return pronto ? doRecorte(diaQ.titulos, resp, contratosById) : null;
   }, [outroDia, pronto, diaQ.titulos, resp, contratosById, pagosHoje]);
+  const notas = useMemo(() => (pronto ? notasDoRecorte(notasQ.notas, resp, contratosById, users) : null), [pronto, notasQ.notas, resp, contratosById, users]);
+  const pendentes = useMemo(() => (pronto ? precisamDeVoce(notasDoRecorte(pendentesQ.notas, resp, contratosById, users), hoje) : []), [pronto, pendentesQ.notas, resp, contratosById, users, hoje]);
+  const semNota = useMemo(
+    () => semNotaDoMes(notas && pronto ? recebidosSemNota(doRecorte(pagosNoMes, resp, contratosById), { config: cfgNota, notas }) : []),
+    [notas, pronto, pagosNoMes, resp, contratosById, cfgNota],
+  );
   const fila = useMemo(() => (vencidas ? itensDaFila(vencidas, { hoje, contratosById }) : null), [vencidas, hoje, contratosById]);
   const caixaHoje = useMemo(() => (pagosHoje ? caixaDoDia(pagosHoje) : null), [pagosHoje]);
   const caixaDia = useMemo(() => (pagosDia ? caixaDoDia(pagosDia) : null), [pagosDia]);
@@ -133,6 +158,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
       ...(aReceber ? aReceber.grupos.flatMap((g) => g.titulos) : []),
       ...(abaAtual === 'caixa' ? pagosDia || [] : []),
       ...(vendas ? vendas.dias.flatMap((d) => d.vendas) : []),
+      ...(nasNotas ? [...(notas || []), ...pendentes] : []),
     ].map((t) => t.leadId),
   });
   const numeros = numerosDaFaixa({ totais, vencidas, periodo: doPeriodo, pagosHoje, filtrado, rotuloPeriodo: janela.rotulo });
@@ -176,6 +202,17 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     }
   });
 
+  // O que é da nota vai ao servidor (useAcoesDaNota); aqui ficam o Ver
+  // recebimento e a planilha do contador.
+  const agirNaNota = (tipo, arg) => {
+    if (tipo === 'cancelar') voltarFoco.current = document.activeElement;
+    if (tipo === 'recebimento') abrirAcao({ tipo: 'ver', leadId: arg.leadId, contratoId: arg.contratoId ?? null, tituloId: arg.tituloIds?.[0] ?? null });
+    else if (tipo === 'xmls') downloadCsv(`notas-fiscais-${arg}.csv`, toCsv(linhasDoContador(notas), COLUNAS_DO_CONTADOR));
+    else acoesDaNota.agir(tipo, arg);
+  };
+  // Fecha a janela do cancelamento e devolve o foco, como nas outras ações.
+  const fecharCancelar = () => { acoesDaNota.fecharCancelar(); fecharAcao(false); };
+
   const trocarAba = (id) => onAba?.(id === 'cobrar' ? null : id, screenParamsQuery('financeiro', params, ctx));
   const filaQtd = fila?.length || 0;
 
@@ -210,6 +247,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             <TabsTrigger value="a-receber" className={TAB_TRIGGER}>A receber</TabsTrigger>
             <TabsTrigger value="caixa" className={TAB_TRIGGER}>Caixa do dia</TabsTrigger>
             <TabsTrigger value="vendas" className={TAB_TRIGGER}>Vendas</TabsTrigger>
+            {comNotas && (
+              <TabsTrigger value="notas" className={TAB_TRIGGER}>
+                Notas fiscais
+                {pendentes.length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 text-[11.5px] font-bold text-amber-800 dark:text-amber-300">
+                    {pendentes.length}<span className="sr-only"> {pendentes.length === 1 ? 'nota precisa de você' : 'notas precisam de você'}</span>
+                  </span>
+                )}
+              </TabsTrigger>
+            )}
           </TabsList>
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
               quando o botão que abriu a janela sumiu (o item saiu da fila).
@@ -248,9 +295,37 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               leadsById={leadsById}
             />
           </TabsContent>
+          {comNotas && (
+            <TabsContent value="notas" ref={nasNotas ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              <NotasAba
+                notas={notas}
+                pendentes={pendentes}
+                erro={notasQ.erro || pendentesQ.erro}
+                semNota={semNota}
+                mes={mesNotas}
+                hoje={hoje}
+                onMes={(m) => setParams({ mesNotas: m })}
+                filtro={filtroNotas}
+                onFiltro={(f) => setParams({ filtroNotas: f })}
+                leadsById={leadsById}
+                podeEmitir={acoesDoFinanceiro(appUser).receber}
+                podeCancelar={acoesDoFinanceiro(appUser).desfazer}
+                ocupadas={acoesDaNota.ocupadas}
+                onAcao={agirNaNota}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
+      {acoesDaNota.cancelando && (
+        <CancelarNotaModal
+          lead={leadsById.get(acoesDaNota.cancelando.leadId) || { id: acoesDaNota.cancelando.leadId, name: acoesDaNota.cancelando.nome }}
+          nota={acoesDaNota.cancelando}
+          onConfirmar={async (motivo) => { await acoesDaNota.confirmarCancelar(motivo); fecharAcao(false); }}
+          onClose={fecharCancelar}
+        />
+      )}
       {acao && (
         <AcoesFinanceiro
           key={acao.n}

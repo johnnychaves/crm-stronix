@@ -5,19 +5,24 @@
 // o texto da nota, se multa e juros entram, em que formas de pagamento a nota
 // sai sozinha, espera alguém emitir ou não sai pelo sistema, se a avulsa leva nota e o repasse do
 // cartão de crédito. Cada campo grava sozinho ao sair dele, com merge, como
-// o resto do Financeiro. Nesta etapa a emissão continua desligada: quem liga é
-// o servidor, quando o emissor (Focus NFe) estiver conectado.
+// o resto do Financeiro. A chave que liga a emissão é do gestor e passa pelo
+// servidor (EmissaoDaNota.jsx). O "Ver as notas" leva à aba do Financeiro.
 import { useId, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { SettingsPanel } from '../../../components/ui/SettingsCard.jsx';
 import { RadioGroup, RadioGroupItem } from '../../../components/ui/radio-group.jsx';
 import { Switch } from '../../../components/ui/switch.jsx';
+import { AppLink } from '../../../components/nav/AppLink.jsx';
+import { lerPercentual, percentualTexto } from '../../../lib/financeiro/config.js';
 import { hojeEmBrasilia } from '../../../lib/financeiro/titulos.js';
 import {
-  CAMPOS_DA_DESCRICAO, cnpjTexto, codigoTributacaoTexto, DESCRICAO_MAX, faltaParaEmitir, FORMAS_DA_NOTA, lerCodigoDigitado, modoDaForma, problemaDaNota,
+  CAMPOS_DA_DESCRICAO, cnpjTexto, codigoTributacaoTexto, DESCRICAO_MAX, FORMAS_DA_NOTA, lerCodigoDigitado, modoDaForma, problemaDaNota,
 } from '../../../lib/notaFiscal/config.js';
 import { avisoDasFormas, exemploDoRepasse, exemploDoTexto } from '../../../lib/notaFiscalTela.js';
 import { cn } from '../../../lib/utils.js';
+import { BOTAO_PEQUENO } from '../../financeiro/estilos.js';
+import { useEmissor } from '../../../hooks/useEmissor.js';
+import { ChaveDaEmissao, SituacaoDaNota } from './EmissaoDaNota.jsx';
 
 const comoEsta = (v) => v ?? '';
 const lerTexto = (t) => String(t ?? '').trim();
@@ -81,24 +86,8 @@ function CampoNota({ campo, rotulo, ajuda, vazio, valor, ler, texto, onSalvar, l
 
 const MODOS = [['auto', 'Automática'], ['manual', 'À mão'], ['nao', 'Não emitir']];
 
-function SituacaoDaNota({ cfg }) {
-  const falta = faltaParaEmitir(cfg);
-  let texto;
-  let tom;
-  if (cfg.ligada) {
-    texto = 'Ligada. A nota sai sozinha a cada recebimento.';
-    tom = 'text-emerald-700 dark:text-emerald-300';
-  } else if (falta.length) {
-    texto = `Desligada. Falta preencher: ${falta.join(' e ')}. A emissão liga quando o emissor de notas estiver conectado.`;
-    tom = 'text-amber-700 dark:text-amber-300';
-  } else {
-    texto = 'Desligada. Os dados estão prontos; a emissão liga quando o emissor de notas estiver conectado.';
-    tom = 'text-foreground';
-  }
-  return <p data-slot="situacao-nota" role="status" className={cn('rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-medium', tom)}>{texto}</p>;
-}
-
-export function NotaFiscalPainel({ cfg, onSalvar, agora }) {
+export function NotaFiscalPainel({ cfg, onSalvar, agora, gestor = false, notasHref = null }) {
+  const emissor = useEmissor();
   const hoje = hojeEmBrasilia(agora);
   const [erroEscolha, setErroEscolha] = useState('');
   const salvarEscolha = async (campo, valor) => {
@@ -118,9 +107,12 @@ export function NotaFiscalPainel({ cfg, onSalvar, agora }) {
       iconTone="brand"
       title="Nota fiscal de serviço"
       hint="A nota acompanha o dinheiro que entra: no Pix, no dinheiro e no débito sai no dia do recebimento; no cartão de crédito, uma nota por repasse da maquininha."
+      action={gestor ? <ChaveDaEmissao cfg={cfg} emissor={emissor} /> : null}
       padded
     >
-      <SituacaoDaNota cfg={cfg} />
+      <SituacaoDaNota cfg={cfg} emissor={emissor}>
+        {notasHref && cfg.desde && <AppLink to={notasHref} className={BOTAO_PEQUENO}>Ver as notas</AppLink>}
+      </SituacaoDaNota>
 
       <h4 className="mt-5 text-[13.5px] font-semibold text-foreground">Empresa que emite</h4>
       <div className="mt-3 flex flex-wrap gap-6">
@@ -133,6 +125,7 @@ export function NotaFiscalPainel({ cfg, onSalvar, agora }) {
       <div className="mt-3 flex flex-wrap gap-6">
         <CampoNota campo="codigoTributacao" rotulo="Código do serviço" vazio="06.04.01" ajuda="Código de tributação nacional. Academia costuma ser 06.04.01; o contador confirma." valor={cfg.codigoTributacao} ler={lerCodigoDigitado} texto={(v) => (v ? codigoTributacaoTexto(v) : '')} onSalvar={onSalvar} />
         <CampoNota campo="codigoNbs" rotulo="Código NBS" vazio="opcional" ajuda="Pedido pela reforma tributária. O contador passa o número." valor={cfg.codigoNbs} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} />
+        <CampoNota campo="percentualSimples" rotulo="Imposto no Simples" unidade="%" inputMode="decimal" vazio="opcional" ajuda="O percentual total que a academia paga no Simples, para a nota mostrar os tributos. O contador passa e atualiza." valor={cfg.percentualSimples} ler={lerPercentual} texto={percentualTexto} onSalvar={onSalvar} />
       </div>
 
       <h4 className="mt-6 text-[13.5px] font-semibold text-foreground">Texto da nota</h4>

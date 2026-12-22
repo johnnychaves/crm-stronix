@@ -127,7 +127,7 @@ export function faltaParaEmitir(cfg) {
 
 // Os campos que a tela grava. O nome é o caminho dentro de `notaFiscal`.
 export const CAMPOS_DA_NOTA = Object.freeze([
-  'cnpj', 'inscricaoMunicipal', 'codigoMunicipio', 'codigoTributacao', 'codigoNbs', 'descricao', 'comAcrescimo', 'avulsas',
+  'cnpj', 'inscricaoMunicipal', 'codigoMunicipio', 'codigoTributacao', 'codigoNbs', 'percentualSimples', 'descricao', 'comAcrescimo', 'avulsas',
   'repasse.primeiroDias', 'repasse.intervaloDias',
   ...FORMAS_DA_NOTA.map((f) => `formas.${f}`),
 ]);
@@ -158,6 +158,9 @@ export function problemaDaNota(campo, valor) {
     const k = campo.slice('repasse.'.length);
     const [min, max] = REPASSE_LIMITES[k];
     return inteiroEntre(valor, [min, max]) ? '' : `Use um número inteiro de ${min} a ${max} dias.`;
+  }
+  if (campo === 'percentualSimples') {
+    return valor === null || (typeof valor === 'number' && valor > 0 && valor < 100) ? '' : 'Use um percentual maior que 0 e menor que 100.';
   }
   if (valor === null) return campo === 'codigoMunicipio' ? MENSAGENS.codigoMunicipio : '';
   if (typeof valor !== 'string' || !FORMATOS[campo].test(valor)) return MENSAGENS[campo];

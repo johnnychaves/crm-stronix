@@ -2,16 +2,21 @@
 // Configurações → Financeiro → Nota fiscal de serviço (spec
 // 2026-12-16-nota-fiscal-design, etapa 1): cada campo grava ao sair dele, o
 // que não passa mostra o problema e não grava, e a emissão continua desligada
-// até o emissor estar conectado. A gravação é um dublê.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+// até o emissor estar conectado. A chave que liga é só do gestor e pede
+// confirmação. A gravação e o servidor são dublês.
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { configNotaFiscal } from '../notaFiscal/config.js';
 
 vi.mock('../financeiro/configWrites.js', () => ({ gravarConfigFinanceiro: vi.fn(async () => {}) }));
 vi.mock('../notaFiscalWrites.js', () => ({ gravarConfigNota: vi.fn(async () => {}) }));
+const servidor = vi.hoisted(() => ({ situacao: null, ligar: null }));
+vi.mock('../notaFiscalApi.js', () => ({ pedirNota: vi.fn(async (acao) => (acao === 'nota-situacao' ? servidor.situacao() : servidor.ligar())) }));
+const { pedirNota } = await import('../notaFiscalApi.js');
 const { gravarConfigNota } = await import('../notaFiscalWrites.js');
 const { FinanceiroSection } = await import('../../views/settings/financeiro/FinanceiroSection.jsx');
 import { exemploDoRepasse, exemploDoTexto } from '../notaFiscalTela.js';
@@ -22,13 +27,17 @@ const appUser = { id: 'g1', name: 'Johnny', role: 'admin' };
 const CNPJ_OK = '11222333000181';
 
 let root = null;
-async function montar(notaFiscal) {
+async function montar(notaFiscal, props = {}) {
   const financeiro = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { credito: {} }, notaFiscal: configNotaFiscal({ notaFiscal }), pronta: true, erro: false };
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => {
-    root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(FinanceiroSection, { db: {}, appUser }))));
+    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(FinanceiroSection, { db: {}, appUser, ...props })))));
   });
 }
+beforeEach(() => {
+  servidor.situacao = () => ({ conectado: false, ambiente: null });
+  servidor.ligar = () => ({ ligada: true });
+});
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
 
 const campo = (rotulo) => {
@@ -42,7 +51,77 @@ const digitar = async (input, texto) => {
 const sair = async (input) => { await act(async () => { input.focus(); input.blur(); }); };
 const situacao = () => document.querySelector('[data-slot="situacao-nota"]').textContent;
 
+const CHAVE = 'Emitir nota fiscal ao receber';
+const chaveDaEmissao = () => document.querySelector(`[role="switch"][aria-label="${CHAVE}"]`);
+const janela = () => document.querySelector('[role="dialog"]');
+const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button, a')].find((b) => b.textContent.trim() === texto) || null;
+const clicar = async (el) => { await act(async () => { el.click(); }); };
+const PRONTA = { cnpj: CNPJ_OK, codigoTributacao: '060401' };
+
+describe('a chave que liga a emissão', () => {
+  it('sem o emissor conectado, não liga', async () => {
+    await montar(PRONTA);
+    expect(chaveDaEmissao().disabled).toBe(true);
+  });
+
+  it('com os dados faltando, não liga nem com o emissor conectado', async () => {
+    servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
+    await montar({ cnpj: CNPJ_OK });
+    expect(chaveDaEmissao().disabled).toBe(true);
+    expect(situacao()).toContain('Falta preencher: código do serviço.');
+  });
+
+  it('pronta e conectada: pede confirmação e só depois liga', async () => {
+    servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
+    await montar(PRONTA);
+    expect(situacao()).toBe('Desligada. Os dados estão prontos: é só ligar.');
+    await clicar(chaveDaEmissao());
+    expect(janela().textContent).toContain('uma nota de verdade na prefeitura');
+    expect(pedirNota).not.toHaveBeenCalledWith('nota-ligar', expect.anything());
+    await clicar(botao('Ligar', janela()));
+    expect(pedirNota).toHaveBeenCalledWith('nota-ligar', { ligar: true });
+    expect(toast.success).toHaveBeenCalledWith('Emissão de notas ligada.');
+    expect(janela()).toBe(null);
+  });
+
+  it('a recusa do servidor aparece na janela, que fica aberta', async () => {
+    servidor.situacao = () => ({ conectado: true, ambiente: 'homologacao' });
+    servidor.ligar = () => { throw new Error('O emissor não aceitou a chave.'); };
+    await montar(PRONTA);
+    await clicar(chaveDaEmissao());
+    expect(janela().textContent).toContain('não vale para o fisco');
+    await clicar(botao('Ligar', janela()));
+    expect(janela().querySelector('[role="alert"]').textContent).toBe('O emissor não aceitou a chave.');
+  });
+
+  it('ligada: diz desde quando, leva às notas e desliga com confirmação', async () => {
+    servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
+    await montar({ ...PRONTA, ligada: true, desde: '2026-12-22' }, { notasHref: '/acad/financeiro/notas-fiscais' });
+    expect(situacao()).toBe('Ligada desde 22/12/2026. A nota sai sozinha a cada recebimento.');
+    expect(botao('Ver as notas').getAttribute('href')).toBe('/acad/financeiro/notas-fiscais');
+    await clicar(chaveDaEmissao());
+    expect(janela().textContent).toContain('fica sem nota');
+    await clicar(botao('Desligar', janela()));
+    expect(pedirNota).toHaveBeenCalledWith('nota-ligar', { ligar: false });
+  });
+
+  it('quem não é gestor não tem a chave', async () => {
+    await montar(PRONTA, { appUser: { id: 'c1', name: 'Bia', role: 'consultant' } });
+    expect(chaveDaEmissao()).toBe(null);
+  });
+});
+
 describe('Configurações → Financeiro → Nota fiscal', () => {
+  it('grava o imposto no Simples com vírgula e recusa zero', async () => {
+    await montar(undefined);
+    await digitar(campo('Imposto no Simples'), '6,54');
+    await sair(campo('Imposto no Simples'));
+    expect(gravarConfigNota).toHaveBeenCalledWith(expect.objectContaining({ campo: 'percentualSimples', valor: 6.54 }));
+    await digitar(campo('Imposto no Simples'), '0');
+    await sair(campo('Imposto no Simples'));
+    expect(gravarConfigNota).toHaveBeenCalledTimes(1);
+  });
+
   it('sem nada preenchido: desligada e diz o que falta', async () => {
     await montar(undefined);
     expect(situacao()).toBe('Desligada. Falta preencher: CNPJ da academia e código do serviço. A emissão liga quando o emissor de notas estiver conectado.');
@@ -93,7 +172,7 @@ describe('Configurações → Financeiro → Nota fiscal', () => {
 
   it('a chave das avulsas grava na hora', async () => {
     await montar(undefined);
-    const chave = document.querySelector('[role="switch"]');
+    const chave = [...document.querySelectorAll('[role="switch"]')].find((x) => x.getAttribute('aria-label') !== CHAVE);
     await act(async () => { chave.click(); });
     expect(gravarConfigNota).toHaveBeenCalledWith(expect.objectContaining({ campo: 'avulsas', valor: true }));
   });

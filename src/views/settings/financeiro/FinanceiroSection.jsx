@@ -11,6 +11,7 @@ import { SettingsPanel, SettingsSectionHeader } from '../../../components/ui/Set
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { acrescimoDe } from '../../../lib/financeiro/acrescimo.js';
+import { isGestor } from '../../../lib/acesso.js';
 import { cobraAcrescimo, configFinanceiro, CREDITO_VEZES_NA_TELA, lerDias, lerPercentual, percentualTexto, problemaDoCampo, TAXA_FORMAS } from '../../../lib/financeiro/config.js';
 import { gravarConfigFinanceiro } from '../../../lib/financeiro/configWrites.js';
 import { fmtBRL } from '../../../lib/format.js';
@@ -81,7 +82,7 @@ function exemploTexto(cfg) {
   return `Exemplo: uma parcela de R$ 100,00 paga 10 dias depois do vencimento fica ${brl(10000 + a.multaCentavos + a.jurosCentavos)} (multa de ${brl(a.multaCentavos)} e juros de ${brl(a.jurosCentavos)}).`;
 }
 
-export function FinanceiroSection({ db, appUser }) {
+export function FinanceiroSection({ db, appUser, notasHref = null }) {
   const toast = useToast();
   const lido = useGeneralConfig()?.financeiro;
   const cfg = configFinanceiro(lido);
@@ -103,7 +104,7 @@ export function FinanceiroSection({ db, appUser }) {
   } else {
     corpo = (
       <>
-        <NotaFiscalPainel cfg={nota} onSalvar={salvarNota} />
+        <NotaFiscalPainel cfg={nota} onSalvar={salvarNota} gestor={isGestor(appUser)} notasHref={notasHref} />
         <SettingsPanel title="Multa e juros" hint="Cobrados no Receber quando a parcela está vencida. Quem recebe pode dispensar, com o motivo." padded>
           <div className="flex flex-wrap gap-6">
             <CampoConfig campo="multaPercent" rotulo="Multa" unidade="%" vazio="não cobra" ajuda="Uma vez, sobre o valor da parcela. De 0 a 20%." valor={cfg.multaPercent} ler={lerPercentual} texto={percentualTexto} onSalvar={salvar} />
