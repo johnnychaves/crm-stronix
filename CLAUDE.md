@@ -1245,10 +1245,10 @@ O dinheiro vendido. Spec em `docs/superpowers/specs/2026-09-17-dashboard-gerenci
 
 ## Relatórios
 
-`/<academia>/relatorios`, com o relatório de Leads em cinco submenus: Entrada de leads, Conversão, Visitas e aulas experimentais, Perdas e Leads parados. Spec em `docs/superpowers/specs/2026-10-09-relatorios-de-leads-design.md`. Contas em `src/lib/relatorios/leads/`, telas em `src/views/relatorios/`.
+`/<academia>/relatorios`, com o relatório de Leads em cinco submenus (Entrada de leads, Conversão, Visitas e aulas experimentais, Perdas e Leads parados) e o de Clientes em três (Base de clientes, Renovações e Saídas, ver "Relatórios de Clientes"). Spec em `docs/superpowers/specs/2026-10-09-relatorios-de-leads-design.md`. Contas em `src/lib/relatorios/leads/`, telas em `src/views/relatorios/`.
 
-- **Menu e endereço**: item no Workspace, abaixo do grupo Leads (`sidebarNav`; o `professorShell.test.js` confere). `RELATORIOS_SUBS`: `entrada` (padrão), `conversao`, `visitas-e-aulas`, `perdas`, `parados`. Submenu novo entra em `routes.js` e em `relatoriosRail.js`. A apresentação do balão "Novo" (`RelatoriosNovo`, desenhos em `RelatoriosIntroIllustrations.jsx`) segue o molde das Rotinas e termina em "Abrir Relatórios" (ou "Entendi" já na tela).
-- **Lista ao lado** (`RelatoriosRail.jsx`, `src/lib/relatoriosRail.js`): Leads é um `RailGroup` aberto ao entrar, com resumo e ícones na cor de cada relatório (`RELATORIOS_TONES`, em `relatoriosIcons.js`); o grupo Clientes é "Em breve" (`soon: true`). Grupo fechado leva `inert`. Cada item é `AppLink`. Abaixo de `lg` vira seletor. Cada item mostra só ícone e nome; a tela calcula só o submenu aberto (`uncutReport` dá as linhas do gráfico).
+- **Menu e endereço**: item no Workspace, abaixo do grupo Leads (`sidebarNav`; o `professorShell.test.js` confere). `RELATORIOS_SUBS`: `entrada` (padrão), `conversao`, `visitas-e-aulas`, `perdas`, `parados`, `base`, `renovacoes`, `saidas`. Submenu novo entra em `routes.js` e em `relatoriosRail.js`. A apresentação do balão "Novo" (`RelatoriosNovo`, desenhos em `RelatoriosIntroIllustrations.jsx`) segue o molde das Rotinas e termina em "Abrir Relatórios" (ou "Entendi" já na tela).
+- **Lista ao lado** (`RelatoriosRail.jsx`, `src/lib/relatoriosRail.js`): os grupos Leads e Clientes são `RailGroup`, com resumo e ícones na cor de cada relatório (`RELATORIOS_TONES`, em `relatoriosIcons.js`); entra aberto o grupo do relatório da tela (`relatoriosGroup`). Grupo fechado leva `inert`. Cada item é `AppLink`. Abaixo de `lg` vira seletor. Cada item mostra só ícone e nome; a tela calcula só o submenu aberto (`uncutReport` dá as linhas do gráfico).
 - **Quem abre**: gestor e consultor, não o professor. Exportar pergunta a `ACTIONS.RELATORIOS_EXPORTAR`.
 - **Período**: `src/lib/period.js` e `src/components/period/PeriodControl.jsx`. O intervalo livre vai até 12 meses para trás e nunca passa de hoje (`intervalRefusal`); o formulário é `noValidate`.
 - **Endereço**: `mes`, `periodo`, `de`, `ate`, `dias`, `resp`, `origem`, `funil` e `recorte` (`tipo:valor`, só códigos, ids e nomes de catálogo, até 200 caracteres; nunca dado de lead). Precedência: `de`/`ate`, `periodo`, `mes`. Trocar de submenu leva a query sem o recorte (`goToSub` com a query); clicar no submenu aberto não faz nada (`goSection`).
@@ -1266,6 +1266,17 @@ O dinheiro vendido. Spec em `docs/superpowers/specs/2026-09-17-dashboard-gerenci
 - **Imprimir**: só a lista, em A4 (`printSheetOf`, em `impressao.js`, e `ReportPrint.jsx`, desenhada num portal pelo `ReportPrintContext`); o CSS de impressão do `index.css` só esconde o resto com a folha no body. O selo leva símbolo no papel (`data-mark`). Nada de telefone nem CPF. Teste: `relatoriosImpressao.behavior.test.js`.
 - **Visual**: a lista repete o número e o filtro; matrícula e conversão em `GREEN_TEXT`; `StatusPill`, `NameCell`, `CellText` e `ReportNotice`. Todo balão e lista do shadcn levam `border-border`. O anel dos controles feitos à mão é o `FOCUS_RING` (`src/components/focusRing.js`; `focusRing.test.js`).
 - **Testes de comportamento** em jsdom: `periodControl`, `relatoriosParts`, `relatoriosParts.redesenho`, `relatoriosBarra`, `relatoriosTela` e `relatoriosSubmenus` (`.behavior.test.js`). No jsdom o Select abre pelo teclado, com `ResizeObserver` e `scrollIntoView` falsos.
+
+### Relatórios de Clientes
+
+Proposta com as telas aprovada pelo Johnny em 22/12/2026: https://claude.ai/artifact/Synhs14JC5FX776qEDB1uk. Parte 1: Base de clientes, Renovações e Saídas, nos dois produtos. Faltam Sem vir e Bloqueados (parte 2) e o grupo Financeiro (parte 3), só na Gestão.
+
+- **Contas** puras em `src/lib/relatorios/clientes/`, sobre as do Operacional, para o número da tela ser o do painel (`relatoriosClientes.test.js` compara): `baseMovementPeople` (`operacional/base.js`, as pessoas por trás do `computeBaseMovement`) na Base e em Saídas, `renewalCohort` em Renovações. Cada número do painel filtra a lista dele.
+- **Saídas** conta quem não renovou no dia do vencimento, como a base do Operacional; o churn do Gerencial espera a tolerância, e a tela diz isso. Trancado não é saída. O "Pagavam por mês" soma o valor por mês dos contratos (`value ÷ durationMonths`) e não filtra a lista.
+- **Renovações** olha até 6 meses para a frente (`mesesAFrente`, no `ctx` do `screenParams`). O mês futuro só vale ali: o link dos outros relatórios sai sem ele.
+- **Filtros**: Consultor, Plano (`plano`) e Professor (`prof`) no lugar de Origem e Funil (`filters` do `RelatoriosToolbar`, `FiltrosDeClientes.jsx`).
+- **Carga**: os contratos do `useGeneralConfig` (`contratosEstado` do App) e, por id, os leads deles (`useLeadsDosContratos`, a mesma memória da sessão do Gerencial). A tela espera todos os leads: metade daria cliente no consultor errado. Lead excluído conta como lido, e a linha usa o nome do contrato. O cliente de teste sai no `normalizeContracts`.
+- O painel (`ReportBand`, `BandCell`) aceita valor em reais já escrito e célula sem clique. Testes: `relatoriosClientes.test.js` e `relatoriosClientes.behavior.test.js`.
 
 ## Dashboard Operacional (Visão geral → Operacional)
 

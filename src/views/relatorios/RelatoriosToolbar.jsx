@@ -353,7 +353,10 @@ export function RelatoriosToolbar(props) {
   // No celular só o período fica à vista: com consultor, origem ou funil
   // escolhido, o botão do balão acende e ganha um ponto, e o nome diz que há
   // filtro ativo (o CrmToolbar faz o mesmo).
-  const filtered = props.resp.length > 0 || Boolean(props.origem) || props.funnel !== 'all';
+  // Os relatórios de Clientes trocam Origem e Funil pelos filtros deles
+  // (filters, com on e controls).
+  const { filters = null } = props;
+  const filtered = props.resp.length > 0 || (filters ? filters.on : Boolean(props.origem) || props.funnel !== 'all');
   const controls = (compact) => (
     <>
       {showPeriod ? (
@@ -376,8 +379,12 @@ export function RelatoriosToolbar(props) {
       )}
       {!compact && <span aria-hidden="true" className="h-[22px] w-px shrink-0 bg-border" />}
       <ConsultoresControl resp={props.resp} people={props.people} onResp={props.onResp} compact={compact} />
-      <OrigemControl origem={props.origem} origens={props.origens} onOrigem={props.onOrigem} compact={compact} />
-      <FunilControl funnel={props.funnel} funnels={props.funnels} onFunnel={props.onFunnel} compact={compact} />
+      {filters ? filters.controls(compact) : (
+        <>
+          <OrigemControl origem={props.origem} origens={props.origens} onOrigem={props.onOrigem} compact={compact} />
+          <FunilControl funnel={props.funnel} funnels={props.funnels} onFunnel={props.onFunnel} compact={compact} />
+        </>
+      )}
     </>
   );
   // A área que rola no App tem recuo (p-4 md:p-8), e o top negativo do mesmo

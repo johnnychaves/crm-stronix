@@ -23,6 +23,9 @@ import { ReportPrint } from './ReportPrint.jsx';
 // único verde do texto pequeno: matrícula e conversão dos recortes, a situação
 // e o desfecho da lista usam este.
 export const GREEN_TEXT = 'text-emerald-700 dark:text-emerald-300';
+// O número do painel vem como contagem ou já escrito, que é o caso do dinheiro
+// ("R$ 4.230"): o texto sai com letra menor, para caber.
+const numText = (v) => (typeof v === 'string' ? v : fmtNum(v));
 const RULE = 'border-slate-100 dark:border-white/[0.06]';
 // A margem das células da lista: 12px entre as colunas, e a primeira e a última
 // alinhadas com o cabeçalho do cartão (px-[18px]). Com 16px de cada lado, a
@@ -253,18 +256,19 @@ const ddmm = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth
  *
  * @param {object} props
  * @param {string} props.label O rótulo ("Agendaram").
- * @param {number} props.value O número.
+ * @param {number|string} props.value O número, ou o valor em reais já escrito.
  * @param {'neutral'|'emerald'|'rose'|'amber'} [props.tone] Cor do número: emerald para veio e matriculou, rose para faltou e perdeu, amber para sem desfecho.
  * @param {object|null} [props.delta] A variação (o formato do crmDelta), na DeltaPill.
  * @param {boolean} [props.lowerBetter] Subir é ruim (perderam, faltaram): a variação pinta ao contrário.
  * @param {string} [props.note] Texto pequeno no lugar da variação, quando ela não existe ("ainda no funil").
  * @param {boolean} [props.active] A célula é o filtro aceso da lista.
- * @param {() => void} props.onClick
+ * @param {() => void} [props.onClick] Sem ele, a célula só mostra o número: não filtra a lista.
  * @param {boolean} [props.arrow] Seta antes da célula: ela é a etapa seguinte da anterior.
  * @param {boolean} [props.rule] Régua antes da célula: ela não é etapa (Perderam e Em aberto na Conversão).
  * @param {string} [props.title] Explicação no title do botão.
  */
 export function BandCell({ label, value, tone = 'neutral', delta = null, lowerBetter = false, note = '', active = false, onClick, arrow = false, rule = false, title }) {
+  const Tag = onClick ? 'button' : 'div';
   return (
     <div className="flex min-w-[104px] grow basis-0 items-stretch xl:min-w-0">
       {arrow && (
@@ -273,15 +277,12 @@ export function BandCell({ label, value, tone = 'neutral', delta = null, lowerBe
         </span>
       )}
       {rule && <span aria-hidden="true" className="mx-1.5 my-3.5 w-px flex-none bg-border" />}
-      <button
-        type="button"
-        aria-pressed={active}
-        onClick={onClick}
+      <Tag
+        {...(onClick ? { type: 'button', 'aria-pressed': active, onClick } : {})}
         title={title}
         className={cn(
           'relative flex min-w-0 flex-1 flex-col items-start px-3.5 pb-3.5 pt-[18px] text-left xl:px-2 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none',
-          'hover:inset-ring hover:inset-ring-brand-200 dark:hover:inset-ring-brand-500/50',
-          FOCUS_RING,
+          onClick && ['hover:inset-ring hover:inset-ring-brand-200 dark:hover:inset-ring-brand-500/50', FOCUS_RING],
           active && 'bg-brand-50 dark:bg-brand-500/15'
         )}
       >
@@ -295,12 +296,12 @@ export function BandCell({ label, value, tone = 'neutral', delta = null, lowerBe
         <span className={cn('line-clamp-2 max-w-full text-[11.5px] font-semibold transition-colors motion-reduce:transition-none', active ? 'text-brand-700 dark:text-brand-300' : 'text-muted-foreground')}>
           {label}
         </span>
-        <span className={cn('num mt-2.5 font-display text-[27px] font-bold leading-none tracking-[-0.025em]', TONE_700[tone])}>{fmtNum(value)}</span>
+        <span className={cn('num mt-2.5 font-display font-bold leading-none tracking-[-0.025em]', typeof value === 'string' ? 'whitespace-nowrap pt-[6px] text-[21px]' : 'text-[27px]', TONE_700[tone])}>{numText(value)}</span>
         <span className="mt-2.5 flex min-h-5 max-w-full items-center">
           {delta ? <DeltaPill delta={delta} lowerBetter={lowerBetter} />
             : note ? <span className="line-clamp-2 text-[11px] leading-[1.3] text-muted-foreground">{note}</span> : null}
         </span>
-      </button>
+      </Tag>
     </div>
   );
 }
@@ -477,10 +478,12 @@ function CountRows({ tab, activeRow, onRow }) {
 
 function ConvRows({ tab, activeRow, onRow }) {
   const [one, many] = tab.countNoun ?? ['lead', 'leads'];
+  const [doneOne, doneMany] = tab.doneNoun ?? ['matrícula', 'matrículas'];
+  const rateNoun = tab.rateNoun ?? 'de conversão';
   const label = (r) => {
     const n = `${fmtNum(r.leads)} ${r.leads === 1 ? one : many}`;
-    const enrolled = `${fmtNum(r.enrolled)} ${r.enrolled === 1 ? 'matrícula' : 'matrículas'}`;
-    const conv = r.conv == null ? 'sem conversão' : `${r.conv}% de conversão`;
+    const enrolled = `${fmtNum(r.enrolled)} ${r.enrolled === 1 ? doneOne : doneMany}`;
+    const conv = r.conv == null ? (tab.rateNoun ? `sem taxa ${rateNoun}` : 'sem conversão') : `${r.conv}% ${rateNoun}`;
     return `${r.name}${sideOf(r) ? ` (${sideOf(r)})` : ''}: ${n}, ${enrolled}, ${conv}`;
   };
   return (
@@ -488,8 +491,8 @@ function ConvRows({ tab, activeRow, onRow }) {
       <div aria-hidden="true" className={cn(CONV_ROW_GRID, 'overflow-hidden px-[18px] pb-1 pt-2.5 text-[11px] font-semibold text-muted-foreground')}>
         <span />
         <span className="text-right">{tab.countLabel ?? 'Leads'}</span>
-        <span className="text-right">Matr.</span>
-        <span>Conversão</span>
+        <span className="text-right">{tab.doneLabel ?? 'Matr.'}</span>
+        <span>{tab.rateLabel ?? 'Conversão'}</span>
         <span />
       </div>
       <ul className="m-0 flex list-none flex-col gap-0.5 px-2 pb-2">
@@ -537,7 +540,9 @@ function ConvRows({ tab, activeRow, onRow }) {
  * - `kind: 'conv'`: linhas `{ key, name, leads, enrolled, conv, channel?, note? }`,
  *   com a barra verde da conversão. `countLabel` é o cabeçalho da coluna de
  *   número ("Aulas" em Por professor; padrão "Leads") e `countNoun` o nome dela
- *   para o leitor de tela (`['aula', 'aulas']`; padrão lead, leads).
+ *   para o leitor de tela (`['aula', 'aulas']`; padrão lead, leads). `doneLabel`,
+ *   `doneNoun`, `rateLabel` e `rateNoun` trocam "Matr.", matrícula, "Conversão" e
+ *   "de conversão" (em Renovações, "Renov." e "Taxa de renovação").
  * - `hint`: o que a aba conta, antes de "clique numa linha para filtrar a lista".
  * - `emptyText`: o texto da aba sem linhas (padrão "Nada no período.").
  *

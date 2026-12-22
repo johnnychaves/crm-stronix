@@ -69,8 +69,10 @@ const FOCO_VALIDOS = new Set(Object.values(CAT_FOCO_POR_CODIGO));
 // e o que já foi lido nesta passada, porque comparar-com depende do mês.
 const param = (campo, ler, escrever) => Object.freeze({ campo, ler, escrever });
 
+// Dos últimos 12 meses ao atual. Só a tela que olha o que ainda vai vencer
+// (Relatórios > Renovações) passa ctx.mesesAFrente.
 const janelaDoMes = (v, ctx) =>
-  MES_RE.test(v || '') && v <= ctx.currentKey && v >= addMonthsToKey(ctx.currentKey, -11);
+  MES_RE.test(v || '') && v <= addMonthsToKey(ctx.currentKey, ctx.mesesAFrente || 0) && v >= addMonthsToKey(ctx.currentKey, -11);
 
 const mes = param(
   'monthKey',
@@ -362,6 +364,17 @@ const origem = param(
   (v, ctx) => ((ctx.origens || []).includes(v) ? v : null),
 );
 
+// Plano e professor dos relatórios de Clientes: os ids escolhidos, dos que a
+// tela oferece (ctx.planos e ctx.profs). O que saiu da lista é ignorado.
+const escolhidos = (campo, oferta) => param(
+  campo,
+  (raw, ctx) => (raw ? lista(raw).filter((id) => existe(ctx[oferta], id)) : []),
+  (v, ctx) => {
+    const ids = (Array.isArray(v) ? v : []).filter((id) => existe(ctx[oferta], id));
+    return ids.length ? ids.join(',') : null;
+  },
+);
+
 // Filtro da lista dos Relatórios, no formato "tipo:valor"
 // (situacao:matricularam, origem:Instagram, consultor:<id>). Aqui só se confere
 // o formato; se o valor existe no submenu aberto, quem confere é a conta do
@@ -626,6 +639,8 @@ const TABELA = {
     resp,
     origem,
     funil: funilRecorte,
+    plano: escolhidos('planoIds', 'planos'),
+    prof: escolhidos('profIds', 'profs'),
     recorte,
   },
   agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },

@@ -611,13 +611,27 @@ describe('Relatórios', () => {
   const rel = { currentKey: HOJE, todayKey: '2026-09-25', users, podeResp: true, respPadrao: [], funis, origens };
 
   it('os nomes, na ordem do endereço', () => {
-    expect(SCREEN_PARAM_NAMES.relatorios).toEqual(['mes', 'periodo', 'de', 'ate', 'dias', 'resp', 'origem', 'funil', 'recorte']);
+    expect(SCREEN_PARAM_NAMES.relatorios).toEqual(['mes', 'periodo', 'de', 'ate', 'dias', 'resp', 'origem', 'funil', 'plano', 'prof', 'recorte']);
   });
 
   it('endereço limpo é o mês atual, a equipe toda, todas as origens e todos os funis, e nada é escrito', () => {
     const v = ler('relatorios', '', rel);
-    expect(v).toEqual({ monthKey: HOJE, periodo: null, de: null, ate: null, dias: 7, resp: [], origem: null, funnel: 'all', recorte: null });
+    expect(v).toEqual({ monthKey: HOJE, periodo: null, de: null, ate: null, dias: 7, resp: [], origem: null, funnel: 'all', planoIds: [], profIds: [], recorte: null });
     expect(montar('relatorios', v, rel)).toBe('');
+  });
+
+  it('plano e professor, só os do cadastro (os relatórios de Clientes)', () => {
+    const comCadastro = { ...rel, planos: [{ id: 'p1' }, { id: 'p2' }], profs: [{ id: 'f1' }] };
+    expect(ler('relatorios', '?plano=p2,p9&prof=f1', comCadastro)).toMatchObject({ planoIds: ['p2'], profIds: ['f1'] });
+    expect(volta('relatorios', '?plano=p1,p2&prof=f1', comCadastro)).toBe('?plano=p1,p2&prof=f1');
+    expect(ler('relatorios', '?plano=p2&prof=f1', rel)).toMatchObject({ planoIds: [], profIds: [] });
+  });
+
+  it('mês que ainda não chegou só vale onde a tela olha para a frente (Renovações)', () => {
+    const frente = { ...rel, mesesAFrente: 6 };
+    expect(volta('relatorios', '?mes=2026-11', frente)).toBe('?mes=2026-11');
+    expect(ler('relatorios', '?mes=2027-04', frente).monthKey).toBe(HOJE);
+    expect(volta('relatorios', '?mes=2026-11', rel)).toBe('');
   });
 
   it('atalho vale e apaga o mês; de e até ganham do atalho', () => {
