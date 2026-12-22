@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
 import { renewalCohort, summarizeCohort } from '../operacional/renewal.js';
-import { renovacaoDoCiclo } from '../professor/renovacao.js';
+import { carteiraDoCiclo, renovacaoDoCiclo } from '../professor/renovacao.js';
 const limitesDoCiclo = (ciclo) => ({ inicio: new Date(ciclo - 1, 11, 1), fim: new Date(ciclo, 11, 1) });
 
 const ts = (iso) => ({ toDate: () => new Date(iso) });
@@ -103,5 +103,29 @@ describe('renovacaoDoCiclo', () => {
     }));
     expect(nosso).toMatchObject({ venceram: 2, renovados: 1, taxa: 50 });
     expect([operacional.decided, operacional.counts.renew, operacional.rate]).toEqual([nosso.venceram, nosso.renovados, nosso.taxa]);
+  });
+});
+
+// Code review de 22/12/2026: o período que já acabou listava os alunos de hoje
+// como "A vencer".
+describe('carteiraDoCiclo no período que já acabou', () => {
+  const raw = [
+    contrato('bia'),
+    contrato('caio'),
+    // O contrato novo do Caio não está ligado ao que venceu.
+    contrato('caio-2', { leadId: 'caio', startsAt: new Date('2027-06-01T12:00:00'), endsAt: new Date('2028-06-01T12:00:00') }),
+    contrato('eva', { startsAt: new Date('2027-10-01T12:00:00'), endsAt: new Date('2028-10-01T12:00:00') }),
+  ];
+  const carteira = (asOf) => carteiraDoCiclo({
+    leads: ['bia', 'caio', 'eva'].map((id) => lead(id)), contratos: normalizeContracts(raw), planos: PLANOS,
+    professor: PROF, periodo: limitesDoCiclo(2027), asOf,
+  }).map((l) => [l.lead.id, l.situacao, l.emDia]);
+
+  it('só entra quem tinha contrato vencendo nele', () => {
+    expect(carteira(ASOF)).toEqual([['bia', 'nao', false], ['caio', 'nao', true]]);
+  });
+
+  it('com o período aberto, quem está na carteira continua a vencer', () => {
+    expect(carteira(new Date('2027-11-10T12:00:00'))).toEqual([['eva', 'vencer', true], ['bia', 'nao', false], ['caio', 'nao', true]]);
   });
 });

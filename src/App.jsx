@@ -2031,7 +2031,7 @@ useEffect(() => {
               {activeTab === 'mensagens' && 'Mensagens'}
               {activeTab === 'feed' && 'Feed'}
               {activeTab === 'professores' && 'Carreira'}
-              {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
+              {activeTab === 'professorPerfil' && (soDaAula(appUser) && !can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
               {activeTab === 'leads' && 'Todos os Leads'}
               {activeTab === 'aulas' && 'Aulas Experimentais'}
@@ -2273,6 +2273,7 @@ useEffect(() => {
                   tenantId={sessionTenant}
                   tab={sub}
                   onTab={(subId) => goToSub('professores', subId)}
+                  contratosEstado={contratosEstado}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}
@@ -2291,6 +2292,7 @@ useEffect(() => {
                   profId={profId}
                   tab={sub}
                   onTab={(subId) => goToSub('professorPerfil', subId, { profId }, location.search)}
+                  contratosEstado={contratosEstado}
                   listenersActive={listenersActive}
                 />
               )}
@@ -2304,6 +2306,7 @@ useEffect(() => {
                   profId={profId}
                   tab={sub}
                   onTab={(subId) => goToSub('consultorPerfil', subId, { profId }, location.search)}
+                  contratosEstado={contratosEstado}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}

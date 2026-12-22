@@ -6,7 +6,7 @@ import {
   ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen, atendeLeads, daAula, soDaAula,
   AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, problemaDoPerfil,
 } from '../acesso.js';
-import { SCREENS } from '../routes.js';
+import { canAccess, SCREENS } from '../routes.js';
 
 const gestor = { id: 'u1', role: 'admin', authUid: 'uid-1' };
 const consultor = { id: 'u2', role: 'consultant', authUid: 'uid-2' };
@@ -418,7 +418,11 @@ describe('canOpenScreen de quem não atende leads', () => {
     expect(canOpenScreen(recepcao, 'clientes', SCREENS.clientes)).toBe(true);
     expect(canOpenScreen(recepcao, 'financeiro', SCREENS.financeiro)).toBe(true);
     expect(canOpenScreen(recepcao, 'settings', SCREENS.settings)).toBe(true);
-    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(false);
+    // O perfil do consultor tem a permissão Carreira da equipe: a porta abre
+    // aqui, e o canAccess recusa quem não a tem.
+    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(true);
+    expect(canAccess('consultorPerfil', { ...recepcao, tenantModules: ['faltosos'] })).toBe(false);
+    expect(canOpenScreen(recepcao, 'loja', SCREENS.loja)).toBe(false);
   });
 
   it('quem atende leads, com o papel professor, abre tudo', () => {

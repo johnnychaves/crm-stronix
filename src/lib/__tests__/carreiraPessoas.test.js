@@ -19,6 +19,7 @@ vi.mock('firebase/firestore', async (importOriginal) => ({
 
 const { trilhasDe, FORA_DO_PLANO, foraDoPlano } = await import('../carreira/trilhas.js');
 const { pessoasDaTrilha, pessoasPorNivel, SEM_NIVEL } = await import('../carreira/rascunho.js');
+const { consultoresDaCarreira } = await import('../carreiraConsultor.js');
 const { gravarTrilhaDaPessoa, tirarDoPlano } = await import('../carreiraWrites.js');
 const { parseAppPath, hrefFor } = await import('../routes.js');
 const { TrilhaPessoas } = await import('../../views/settings/carreira/TrilhaPessoas.jsx');
@@ -50,6 +51,19 @@ describe('quem está na trilha e quem pode entrar', () => {
     expect(naTrilha.map((p) => p.id)).toEqual(['u1']);
     expect(deFora.map((p) => p.id)).toEqual(['u3', 'u2']);
     expect(deFora[0]).toMatchObject({ tipo: 'consultor', nome: 'Fiama' });
+  });
+
+  // Code review de 22/12/2026: a coordenação e a recepção apareciam aqui e
+  // travavam o arquivar, mas não têm linha na lista Carreira nem perfil.
+  it('quem não atende leads não entra na trilha Consultor nem conta nos níveis', () => {
+    const recepcao = { id: 'r1', name: 'Rita', role: 'consultant', trilhaId: 'consultor', nivel: 'pleno', acesso: { atende: false } };
+    const { naTrilha, deFora } = pessoasDaTrilha(CONSULTOR, { usuarios: [...USUARIOS, recepcao] });
+    expect([...naTrilha, ...deFora].map((p) => p.id)).toEqual(consultoresDaCarreira([...USUARIOS, recepcao]).sort((a, b) => (a.id === 'u1' ? -1 : b.id === 'u1' ? 1 : 0)).map((p) => p.id));
+    expect(pessoasPorNivel(CONSULTOR, { usuarios: [recepcao] }).pleno).toBe(0);
+  });
+
+  it('a pessoa só conta na trilha da base dela', () => {
+    expect(pessoasPorNivel(PROFESSOR, { usuarios: [{ id: 'x', role: 'consultant', trilhaId: 'professor', nivel: 'junior' }] }).junior).toBe(0);
   });
 
   it('quem está fora do plano não conta nos níveis', () => {

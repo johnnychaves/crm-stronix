@@ -59,9 +59,11 @@ const ORDEM_SITUACAO = { vencer: 0, renovou: 1, nao: 2 };
 // Renovou ou não renovou: o aluno tem linha na renovação do ciclo, e vale a do
 // vencimento mais recente. A vencer: sem linha de renovação, mas na carteira
 // agora (carteiraAt em asOf), com o contrato em vigor de fim previsto mais
-// distante. Mora aqui, e não em carteira.js, porque usa a renovação, e este
+// distante. No período que já acabou não há "a vencer": entram só os alunos com
+// contrato que venceu nele. `emDia` diz que quem não renovou ligado está de
+// volta na carteira, com outro contrato. Mora aqui, e não em carteira.js, porque usa a renovação, e este
 // arquivo já importa carteira.js.
-// [{ lead, contrato, situacao: 'vencer' | 'renovou' | 'nao', vence, estado, semCpf }],
+// [{ lead, contrato, situacao: 'vencer' | 'renovou' | 'nao', vence, estado, emDia, semCpf }],
 // a vencer primeiro (do vencimento mais perto), depois os que venceram (do
 // mais recente).
 export function carteiraDoCiclo({ leads, contratos, planos, professor, periodo, asOf = new Date() }) {
@@ -69,16 +71,18 @@ export function carteiraDoCiclo({ leads, contratos, planos, professor, periodo, 
   renovacaoDoCiclo({ leads, contratos, planos, professor, periodo, asOf }).linhas.forEach((l) => {
     const atual = porLead.get(l.lead.id);
     if (!atual || l.contrato.plannedEndsAt > atual.vence) {
-      porLead.set(l.lead.id, { lead: l.lead, contrato: l.contrato, situacao: l.renovou ? 'renovou' : 'nao', vence: l.contrato.plannedEndsAt, estado: null });
+      porLead.set(l.lead.id, { lead: l.lead, contrato: l.contrato, situacao: l.renovou ? 'renovou' : 'nao', vence: l.contrato.plannedEndsAt, estado: null, emDia: false });
     }
   });
   const daModalidade = contratosDaModalidade(contratos, professor, planos);
   carteiraAt({ leads, contratos, planos, professor, data: asOf }).forEach(({ lead, estado }) => {
-    if (porLead.has(lead.id)) return;
+    const doPeriodo = porLead.get(lead.id);
+    if (doPeriodo) { doPeriodo.emDia = true; return; }
+    if (periodo.fim <= asOf) return;
     const contrato = (daModalidade.get(lead.id) || [])
       .filter((c) => estadoEm([c], asOf))
       .reduce((a, c) => (!a || c.plannedEndsAt > a.plannedEndsAt ? c : a), null);
-    porLead.set(lead.id, { lead, contrato, situacao: 'vencer', vence: contrato?.plannedEndsAt ?? null, estado });
+    porLead.set(lead.id, { lead, contrato, situacao: 'vencer', vence: contrato?.plannedEndsAt ?? null, estado, emDia: true });
   });
   return [...porLead.values()]
     .map((l) => ({ ...l, semCpf: !String(l.lead.cpfDigits || '').trim() }))

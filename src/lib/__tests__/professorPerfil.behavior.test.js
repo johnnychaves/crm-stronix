@@ -162,6 +162,18 @@ describe('o que cada papel vê', () => {
     expect(document.body.textContent).toContain('Onde você está no plano de carreira');
   });
 
+  // Quem dá aula e tem a carreira da equipe via "Só leitura" com os botões, e
+  // podia se promover. Agora edita o perfil dos outros, e o nível dele não.
+  it('a coordenação que também dá aula edita os outros, menos o próprio nível', async () => {
+    const acesso = { atende: false, permissoes: ['carreira.equipe'] };
+    await render('/acad/carreira/professor/p2', { ...PROFESSOR, acesso });
+    expect(document.body.textContent).not.toContain('Só leitura');
+    expect(button('Trilha e nível')).toBeUndefined();
+    await render('/acad/carreira/professor/p2', { ...PROFESSOR, professorId: 'p9', acesso });
+    expect(document.body.textContent).not.toContain('Só leitura');
+    expect(button('Trilha e nível')).toBeTruthy();
+  });
+
   it('o placar mostra a trilha, o nível e a linha do próximo nível', async () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');

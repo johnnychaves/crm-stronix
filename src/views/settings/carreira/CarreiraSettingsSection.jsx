@@ -102,7 +102,9 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
   const voltarALista = () => navigate(listaHref, { replace: true, state: location.state });
 
   if (!trilhas) return <p className="text-[13px] text-muted-foreground">Carregando as trilhas…</p>;
-  const aviso = carreira?.erro && (
+  // Sem a leitura, `trilhas` são as padrão: editar e salvar daqui gravaria por
+  // cima da trilha da academia.
+  if (carreira?.erro) return (
     <p role="alert" className="text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para ler as trilhas gravadas. Recarregue a página.</p>
   );
 
@@ -154,7 +156,6 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
     };
     return (
       <div className="flex flex-col gap-4">
-        {aviso}
         <TrilhaEditor
           key={aberta.id}
           inicial={aberta}
@@ -203,7 +204,6 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
       >
         <NovaTrilha onCriar={criar} />
       </SettingsSectionHeader>
-      {aviso}
       <ul className="grid gap-3">
         {ativas.map((t) => (
           <li key={t.id}>
