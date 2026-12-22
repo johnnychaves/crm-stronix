@@ -40,6 +40,9 @@ export function sidebarNav(appUser) {
     mensagens: tela('mensagens'),
     // O Feed do app do aluno, só com o Stronix 2.0 e a permissão do perfil.
     feed: tela('feed'),
+    // As Pesquisas dos alunos. O App ainda junta a chave da Loja, que mora na
+    // configuração da academia e não na sessão (src/lib/pesquisasLoja.js).
+    pesquisas: tela('pesquisas'),
     // A grade de horários: gestor com o módulo, ou quem tem a permissão no perfil.
     gradeHorarios: tela('gradeHorarios'),
     // Agenda da semana e Ocupação: só com o Stronix 2.0, pela permissão do perfil.
@@ -48,10 +51,10 @@ export function sidebarNav(appUser) {
     leads: tela('leads') && tela('aulas') && tela('visitas'),
     relatorios: tela('relatorios'),
     suporte: suporteOn(appUser),
-    // No Stronilead, para toda a equipe; na Gestão, para quem configura a nota
-    // fiscal (src/lib/loja.js).
+    // No Stronilead, para toda a equipe; na Gestão, para quem configura as
+    // ferramentas da academia (src/lib/loja.js).
     loja: tela('loja'),
-    // Carreira (lista e pesquisas) é do gestor com o módulo. O Minha carreira
+    // Carreira é do gestor com o módulo. O Minha carreira
     // é o perfil de quem está logado: o do professor, com o cadastro de
     // professor ligado (appUser.professorId), e o do consultor.
     professores: tela('professores'),

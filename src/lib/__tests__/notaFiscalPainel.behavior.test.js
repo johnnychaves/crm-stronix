@@ -136,9 +136,11 @@ describe('a vitrine da Loja da Gestão', () => {
     expect(botao('Configurar')).toBeTruthy();
   });
 
-  it('sem a configuração lida, espera; com erro, avisa. Nunca mostra "Desligada" por engano', async () => {
+  it('sem a configuração lida, só o cartão da nota espera; com erro, avisa. Nunca mostra "Desligada" por engano', async () => {
     await montar(PRONTA, { sub: null, lido: { pronta: false } });
-    expect(document.body.textContent).toBe('Carregando a Loja…');
+    expect(document.body.textContent).toContain('Carregando a nota fiscal…');
+    expect(chaveDaEmissao()).toBe(null);
+    expect(document.body.textContent).toContain('Pesquisas');
     await act(async () => { root.unmount(); });
     document.body.innerHTML = '';
     await montar(PRONTA, { lido: { erro: true } });

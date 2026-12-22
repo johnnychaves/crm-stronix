@@ -62,12 +62,25 @@ beforeEach(() => {
     perguntas: [{ id: 'p1', texto: 'De 0 a 10, como você avalia o atendimento de [professor]?', principal: true }],
     perguntaAcademia: 'E a academia?', turmas: { p1: 20 }, semProfessor: 3,
   });
+  por('stronix_config', 'pesquisas', { ligada: true });
   por('stronix_leads', 'ana', { name: 'Ana Lima', professorId: 'p1', lifecycleBucket: 'cliente' });
   por('stronix_contratos', 'c-ana', contrato('ana'));
   por('stronix_leads', 'bia', { name: 'Bia Reis', lifecycleBucket: 'cliente' });
   por('stronix_contratos', 'c-bia', contrato('bia'));
 });
 afterEach(() => vi.useRealTimers());
+
+describe('as Pesquisas desligadas na Loja', () => {
+  it('a pesquisa sai do app, não recebe nota nem gasta o aviso, e volta quando religa', async () => {
+    por('stronix_config', 'pesquisas', { ligada: false });
+    expect((await ver()).corpo.pesquisa).toBe(null);
+    expect((await responder('ana', { p1: 9, academia: 9 })).corpo.error).toBe('fechada');
+    expect((await chamar('coach-nps-avisos')).corpo.avisos).toEqual([]);
+    por('stronix_config', 'pesquisas', { ligada: true });
+    expect((await ver()).corpo.pesquisa.id).toBe('jun');
+    expect((await chamar('coach-nps-avisos')).corpo.avisos).toHaveLength(1);
+  });
+});
 
 describe('coach-nps', () => {
   it('entrega a pesquisa com o nome da professora na pergunta e a da academia por último', async () => {

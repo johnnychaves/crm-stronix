@@ -19,6 +19,7 @@
 import { CONTRACT_STATUS } from './contracts.js';
 import { FOCO_ORDER, FOCO_GRUPOS } from './metaFocoCodes.js';
 import { SOLO_TRAINING } from './professores.js';
+import { GRUPOS_DE_NOTA } from './pesquisasTela.js';
 import { addMonthsToKey, compareOptions } from './operacional/month.js';
 import { FILTROS_DAS_NOTAS, MESES_A_FRENTE, MESES_ATRAS } from './notaFiscalMes.js';
 import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
@@ -582,6 +583,15 @@ const blocoAberto = param(
   (v, ctx, ja) => (ja?.vista === 'exp' && BLOCO_RE.test(v || '') ? v : null),
 );
 
+// As Pesquisas dos alunos: a pesquisa que a tela mostra (ausente é a que está
+// aberta ou a última com resposta), e o filtro dos comentários, pela nota e
+// pelo professor.
+const pesquisaDaTela = param(
+  'pesquisa',
+  (raw, ctx) => (existe(ctx.pesquisas, raw) ? raw : null),
+  (v, ctx) => (existe(ctx.pesquisas, v) ? v : null),
+);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -621,6 +631,7 @@ const TABELA = {
   agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
   loja: { aba: abaDaNota },
+  pesquisas: { pesquisa: pesquisaDaTela, nota: umDe('nota', GRUPOS_DE_NOTA.map(([id]) => id)), prof: profDaAgenda },
   financeiro: {
     resp,
     periodo: periodoAReceber,

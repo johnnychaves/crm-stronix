@@ -6,6 +6,7 @@ import { adminDb, admin } from './_firebaseAdmin.js';
 import { colecaoDaAcademia } from './_catracaBase.js';
 import { diaDeBrasilia, isoDoDia } from './_horarioDeBrasilia.js';
 import { somarResposta } from '../src/lib/professor/nps.js';
+import { CONFIG_PESQUISAS_ID, pesquisasLigadas } from '../src/lib/pesquisasLoja.js';
 import { ACADEMIA_ID, recebeRespostas } from '../src/lib/professor/pesquisas.js';
 
 const COL = Object.freeze({
@@ -17,6 +18,7 @@ const COL = Object.freeze({
   CONTRATOS: 'stronix_contratos',
   PLANOS: 'stronix_planos',
   MODALIDADES: 'stronix_modalities',
+  CONFIG: 'stronix_config',
 });
 
 const col = (tenantId, nome) => colecaoDaAcademia(tenantId, nome);
@@ -26,8 +28,12 @@ const hora = () => admin.firestore.FieldValue.serverTimestamp();
 
 export const hojeEmBrasilia = (agora) => isoDoDia(diaDeBrasilia(agora));
 
-// As pesquisas que recebem resposta hoje (dia de Brasília), da mais nova.
+// As pesquisas que recebem resposta hoje (dia de Brasília), da mais nova. Com as
+// Pesquisas desligadas na Loja não há nenhuma: o link, o app e os avisos leem
+// daqui, então param e voltam juntos.
 export async function lerPesquisasAbertas(tenantId, agora) {
+  const chave = await col(tenantId, COL.CONFIG).doc(CONFIG_PESQUISAS_ID).get();
+  if (!pesquisasLigadas(doSnap(chave))) return [];
   const hoje = hojeEmBrasilia(agora);
   return docs(await col(tenantId, COL.PESQUISAS).where('situacao', '==', 'aberta').get())
     .filter((p) => recebeRespostas(p, hoje))

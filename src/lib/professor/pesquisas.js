@@ -153,7 +153,7 @@ export const podeAbrir = (p, hoje) => {
 
 // Encerrada antes do dia do início, a pesquisa nunca recebeu resposta e não
 // conta no ciclo.
-const nuncaRecebeu = (p) => {
+export const nuncaRecebeu = (p) => {
   const fechou = getSafeDateOrNull(p?.encerradaEm);
   return p?.situacao === 'encerrada' && fechou != null && dayKeyOf(fechou) < p.inicio;
 };
@@ -259,11 +259,4 @@ export function respostasDaPesquisa(pesquisa, totais) {
   const turma = Object.values(pesquisa?.turmas || {}).reduce((a, n) => a + (Number(n) || 0), 0);
   if (!pesquisa?.perguntaAcademia) return { respostas: soma(daPesquisa.filter((t) => !ehDaAcademia(t))), turma };
   return { respostas: soma(daPesquisa.filter(ehDaAcademia)), turma: turma + (Number(pesquisa.semProfessor) || 0) };
-}
-
-// A pesquisa em curso com as respostas e quem podia responder, para o cartão da
-// lista de professores. Null sem pesquisa aberta.
-export function resumoDaPesquisa(pesquisas, totais, hoje) {
-  const pesquisa = pesquisaEmCurso(pesquisas, hoje);
-  return pesquisa ? { pesquisa, ...respostasDaPesquisa(pesquisa, totais) } : null;
 }
