@@ -80,7 +80,7 @@ function BloqueadosNaNextFit({ linhas, tituloRef, onLiberar }) {
   return (
     <section aria-labelledby="sec-nextfit" className={CARD}>
       <h3 id="sec-nextfit" ref={tituloRef} tabIndex={-1} className="flex items-center gap-2 rounded-t-2xl border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground outline-none focus-visible:anel-foco">
-        <Lock className="size-4 text-red-600" aria-hidden="true" />Bloqueados na Next Fit
+        <Lock className="size-4 text-red-600" aria-hidden="true" />Bloqueados por inadimplência
         <span className="ml-1 rounded-full bg-muted px-2 text-[12px] font-semibold text-muted-foreground">{linhas.length}</span>
       </h3>
       <ul className="divide-y divide-border">
@@ -112,7 +112,7 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
   const dono = donoFiltro(appUser, 'financeiro');
   const daNextFit = useMemo(() => bloqueadosNaNextFit(nextFit.leads).map((x) => ({
     ...x,
-    texto: veDivida && (!dono || x.lead.consultantAuthUid === dono) ? dividaTexto(x.bloqueio) : 'Bloqueio que veio da Next Fit',
+    texto: veDivida && (!dono || x.lead.consultantAuthUid === dono) ? dividaTexto(x.bloqueio) : 'Bloqueado na Next Fit',
   })), [nextFit.leads, veDivida, dono]);
   // Quem recebe é quem libera; gravar no lead pede também quem atende (firestore.rules).
   const podeLiberar = can(appUser, ACTIONS.FIN_RECEBER) && isSeller(appUser);
@@ -142,8 +142,8 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
       <div ref={topo} tabIndex={-1} className={cn(CARD, 'flex gap-3 outline-none focus-visible:anel-foco border-amber-300 bg-amber-50 p-4 text-[14px] text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100')}>
         <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
-          Enquanto a catraca passa pela Next Fit, bloqueie esses alunos lá. Quando o aluno assina, ele sai desta lista sozinho:
-          aí é só desbloquear na Next Fit. Quem bloqueia e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
+          Quem está bloqueado na Next Fit aparece aqui como inadimplência. Quem não assinou o contrato no prazo, bloqueie lá: quando ele
+          assina, sai desta lista sozinho, e aí é só desbloquear na Next Fit. Quem bloqueia e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
         </p>
       </div>
 

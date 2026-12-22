@@ -55,7 +55,7 @@ afterEach(async () => { await act(async () => { root?.unmount(); }); document.bo
 describe('Clientes bloqueados: os que vieram da Next Fit', () => {
   it('mostra a dívida do dia da lista e o Liberar', async () => {
     await montar();
-    expect(container.textContent).toContain('Bloqueados na Next Fit2');
+    expect(container.textContent).toContain('Bloqueados por inadimplência2');
     expect(container.textContent.replace(/\u00a0/g, ' ')).toContain('Devia R$ 119,80 na Next Fit, desde 18/07/2026');
     expect(container.textContent).toContain('Sem dívida na Next Fit');
     expect(container.textContent).toContain('Bloqueados por falta de assinatura');
@@ -98,7 +98,7 @@ describe('Clientes bloqueados: os que vieram da Next Fit', () => {
   it('sem ninguém marcado, a tela é a de antes', async () => {
     m.leads = [];
     await montar();
-    expect(container.textContent).not.toContain('Bloqueados na Next Fit');
+    expect(container.textContent).not.toContain('Bloqueados por inadimplência');
     expect(container.textContent).toContain('Ninguém bloqueado.');
   });
 });

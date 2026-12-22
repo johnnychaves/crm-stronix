@@ -14,7 +14,7 @@ const HEADING = Object.freeze({
   title: 'Clientes bloqueados',
   question: 'Quem não deveria passar na catraca hoje, o motivo e há quanto tempo.',
 });
-const TOM = Object.freeze({ assinatura: 'amber', parcela: 'rose', vencido: 'slate', nextfit: 'brand' });
+const TOM = Object.freeze({ nextfit: 'rose', assinatura: 'amber' });
 const NUM = 'num whitespace-nowrap';
 const VAZIO = <span className="text-muted-foreground">—</span>;
 
@@ -71,10 +71,9 @@ export function BloqueadosSection({ report, listId, year, onCut, exportAction })
           cells={celulasDaLista(report, onCut)}
         />
         <ReportNotice>
-          A catraca ainda obedece à Next Fit. Este relatório diz quem a recepção precisa bloquear lá; quem resolve a pendência sai daqui sozinho. Quem tem dois motivos conta nos dois.
-          {report.temNextFit && ' Quem já veio bloqueado da Next Fit só sai pelo Liberar, na tela Clientes bloqueados, e o tempo dele conta do dia em que a lista veio para cá.'}
-          {report.parcelas === 'fora' && ' O seu acesso não abre o Financeiro, então a parcela em atraso não aparece.'}
-          {report.parcelas === 'minhas' && ' A parcela em atraso é só a dos seus clientes.'}
+          Quem está bloqueado na Next Fit aparece aqui como inadimplência, com a dívida de lá. O tempo de bloqueio conta do dia em que a lista veio para cá.
+          {report.divida === 'fora' && ' O seu acesso não abre o Financeiro, então o valor em atraso não aparece.'}
+          {report.divida === 'minhas' && ' O valor em atraso é só o dos seus clientes.'}
         </ReportNotice>
       </div>
       <CutTabs tabs={tabs} value={tab} onValueChange={onTab} activeRow={report.cut} onRow={onCut} />
@@ -88,7 +87,7 @@ export function BloqueadosSection({ report, listId, year, onCut, exportAction })
         rows={report.rows}
         heading={HEADING}
         emptyTitle={report.cut ? undefined : 'Ninguém bloqueado.'}
-        emptyText={report.cut ? undefined : 'Nenhum cliente com contrato por assinar, parcela em atraso ou contrato vencido além da folga.'}
+        emptyText={report.cut ? undefined : 'Nenhum cliente bloqueado na Next Fit nem com contrato por assinar depois do prazo.'}
       />
     </div>
   );
