@@ -87,6 +87,7 @@ let root;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: new Date(2027, 1, 10, 10, 0), toFake: ['Date'] });
+  s.pesquisasLigadas = true;
   s.dados = {
     carregando: false,
     erro: null,
@@ -122,7 +123,7 @@ afterEach(() => {
 
 const render = async (entry, appUser = GESTOR) => {
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [entry] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { professores: s.dados.professores, modalities: [] } }, h(Screen, { appUser })))));
+    root.render(h(MemoryRouter, { initialEntries: [entry] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { professores: s.dados.professores, modalities: [], pesquisas: { ligada: s.pesquisasLigadas !== false, pronta: true } } }, h(Screen, { appUser })))));
   });
 };
 const byLabel = (label) => document.body.querySelector(`[aria-label="${label}"]`);
@@ -387,6 +388,15 @@ describe('a pesquisa dos alunos no perfil', () => {
     expect(button('Gerar novo link')).toBeTruthy();
     await render('/acad/carreira/professor/p2', PROFESSOR);
     expect(button('Copiar link')).toBeTruthy();
+    expect(button('Gerar novo link')).toBeUndefined();
+  });
+
+  it('com as Pesquisas desligadas na Loja, o link não aparece: ele não receberia nota', async () => {
+    s.dados.professores[0].npsCode = 'k7q2mx9pla';
+    s.pesquisasLigadas = false;
+    await render('/acad/carreira/professor/p2');
+    expect(document.body.textContent).not.toContain('/avaliar/acad/');
+    expect(button('Copiar link')).toBeUndefined();
     expect(button('Gerar novo link')).toBeUndefined();
   });
 

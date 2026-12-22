@@ -74,3 +74,14 @@ describe('imports das mensagens do app', () => {
     expect(arquivos).toContain('src/lib/mensagens/fila.js');
   });
 });
+
+// A pesquisa de NPS no app (api/_coachNps.js) usa as contas de src/lib/professor/
+// e o banco do _npsDados.js, dividido com a página pública.
+describe('imports da pesquisa de NPS do app', () => {
+  it('api/_coachNps.js não chega a pacote nem ao SDK do navegador', () => {
+    const { arquivos, pacotes } = grafoDe('api/_coachNps.js');
+    expect(pacotes).toEqual([]);
+    expect(arquivos.filter((a) => [...PROIBIDOS, 'src/lib/npsWrites.js'].includes(a))).toEqual([]);
+    expect(arquivos).toContain('src/lib/professor/pesquisas.js');
+  });
+});

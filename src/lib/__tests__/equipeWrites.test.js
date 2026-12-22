@@ -114,6 +114,10 @@ describe('criarPessoa', () => {
     });
     expect(chamadas.batch[1].dados.movimentacoes).toHaveLength(1);
   });
+  it('professora: o tratamento escolhido vai no cadastro do professor', async () => {
+    await criarPessoa({}, { funcao: 'professor', nome: 'Paula', modalidadeIds: ['m'], tratamento: 'professora', vinculo: 'clt', admissao: '2026-11-26' }, { id: 'g1' }, AGORA, 0);
+    expect(chamadas.batch[0].dados.tratamento).toBe('professora');
+  });
   it('consultor: só a ficha', async () => {
     const form = { funcao: 'consultor', nome: 'Bruna', celular: '', email: 'b@x.com', modalidadeIds: [], vinculo: 'pj', admissao: '2026-11-24', acesso: 'convite' };
     expect(await criarPessoa({}, form, { id: 'g1' }, AGORA, 0)).toEqual({ fichaId: 'f-nova', professorId: null });

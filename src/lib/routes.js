@@ -16,7 +16,7 @@
 import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia, enderecoDaAcademia } from './tenantSlug.js';
 import { ACTIONS, atendeLeads, can, canOpenScreen, isGestor, isMetaParticipant, podeConfigurar, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
-import { lojaLiberada } from './loja.js';
+import { lojaDaGestao, temLoja } from './loja.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -106,14 +106,14 @@ export const ROTINAS_TABS = Object.freeze({
   modelos: 'modelos',
   hoje: 'hoje',
 });
-// Sub-telas de Professores (spec 2026-11-24-perfil-do-professor, PR 3): a
-// lista e as pesquisas. A lista é o endereço curto /<academia>/professores. As
+// Sub-telas de Professores (spec 2026-11-24-perfil-do-professor, PR 3): só a
+// lista, no endereço curto. As pesquisas ganharam tela própria (22/12/2026):
+// /carreira/pesquisas é lido à parte (pesquisasAntigas) e leva a ela. As
 // metas saíram para Configurações → Plano de carreira (plano
 // 2026-11-26-plano-de-carreira-02): /professores/metas é lido à parte
 // (metasAntigas) e leva à trilha Professor.
 export const PROFESSORES_SUBS = Object.freeze({
   lista: 'lista',
-  pesquisas: 'pesquisas',
 });
 // Abas do perfil do professor, em /carreira/professor/<id>/<aba>, lido à parte
 // em readScreen. O PR 4 acrescenta a NPS e o PR 6 a Aderência.
@@ -154,6 +154,8 @@ export const FINANCEIRO_SUBS = Object.freeze({
   'a-receber': 'a-receber',
   caixa: 'caixa',
   vendas: 'vendas',
+  // Só desenhada com a nota fiscal ligada alguma vez; sem ela cai na Cobrar.
+  notas: 'notas-fiscais',
 });
 
 // As abas das Mensagens automáticas (proposta de 16/12/2026): as automações
@@ -174,12 +176,23 @@ export const FEED_SUBS = Object.freeze({
   comentarios: 'comentarios',
 });
 
-// A Loja do Stronilead (src/lib/loja.js): a vitrine é o endereço curto
-// /<academia>/loja (a LojaView manda sub null para ela), e cada produto tem a
-// página dele.
+// As abas das Pesquisas (proposta aprovada pelo Johnny em 22/12/2026). O
+// Resultado é o endereço curto /<academia>/pesquisas.
+export const PESQUISAS_SUBS = Object.freeze({
+  resultado: 'resultado',
+  comentarios: 'comentarios',
+  professores: 'professores',
+  todas: 'todas',
+});
+
+// A Loja (src/lib/loja.js): a vitrine é o endereço curto /<academia>/loja (a
+// LojaView manda sub null para ela), e cada produto tem a página dele: o
+// Stronizap no Stronilead e a nota fiscal na STRONIX Gestão. O produto do outro
+// sistema mostra a vitrine (paginaDaLoja).
 export const LOJA_SUBS = Object.freeze({
   vitrine: 'vitrine',
   stronizap: 'stronizap',
+  notaFiscal: 'nota-fiscal',
 });
 
 // id da tela (os mesmos valores de activeTab de sempre) para os segmentos
@@ -209,6 +222,10 @@ export const SCREENS = Object.freeze({
   // O Feed da academia no app do aluno, só com o Stronix 2.0 e só de quem tem
   // feed.postar (o gestor, ou o perfil que ganhou a permissão).
   feed: tela(['feed'], 'Feed', { modulo: MODULES.FALTOSOS, perm: ACTIONS.FEED_POSTAR, subs: FEED_SUBS, subPadrao: 'postagens' }),
+  // As Pesquisas dos alunos, só com o Stronix 2.0 e só de quem tem
+  // pesquisas.montar. Com as Pesquisas desligadas na Loja o item sai do menu, e
+  // o endereço abre a tela, que explica e leva à Loja (PesquisasView).
+  pesquisas: tela(['pesquisas'], 'Pesquisas', { modulo: MODULES.FALTOSOS, perm: ACTIONS.PESQUISAS_MONTAR, subs: PESQUISAS_SUBS, subPadrao: 'resultado' }),
   // A grade de horários e a Agenda da semana (spec 2026-12-03-agendas). Valem
   // para todas as academias (Johnny, 10/12/2026): sem o Stronix 2.0, as duas só
   // mostram os horários de aula experimental e de visita (soExp nas telas).
@@ -235,7 +252,8 @@ export const SCREENS = Object.freeze({
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
   relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
   settings: tela(['configuracoes'], 'Configurações', { cfg: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
-  // Só do Stronilead, para toda a equipe (lojaLiberada, lido no canAccess).
+  // No Stronilead, para toda a equipe; na Gestão, para quem configura a nota
+  // fiscal (temLoja, lido no canAccess).
   loja: tela(['loja'], 'Loja', { loja: true, subs: LOJA_SUBS, subPadrao: 'vitrine' }),
   profile: tela(['perfil-da-academia'], 'Perfil da academia', { gestor: true }),
   billing: tela(['plano-e-faturas'], 'Plano e faturas', { gestor: true }),
@@ -349,8 +367,16 @@ function readScreen(segs, out) {
       readSub('consultorPerfil', out.rest, out);
       return;
     }
-    out.screen = 'professores';
     out.rest = segs.slice(1);
+    // As pesquisas moravam numa aba daqui até 22/12/2026. O endereço já é lido
+    // como o da tela nova, para valer a trava dela, e o accessRedirect o troca.
+    if (out.rest.length === 1 && lower(out.rest[0]) === 'pesquisas') {
+      out.screen = 'pesquisas';
+      out.sub = 'todas';
+      out.pesquisasAntigas = true;
+      return;
+    }
+    out.screen = 'professores';
     if (antigo && out.rest.length === 1 && lower(out.rest[0]) === 'metas') {
       out.metasAntigas = true;
       return;
@@ -572,8 +598,11 @@ export function canGoBackInApp(historyState) {
 export function canAccess(screen, appUser) {
   if (!own(SCREENS, screen)) return true;
   const def = SCREENS[screen];
+  // A Loja da Gestão vai pela permissão, como as Configurações: quem não atende
+  // leads mas configura a nota fiscal também entra.
+  if (def.loja && lojaDaGestao(appUser)) return true;
   if (!canOpenScreen(appUser, screen, def)) return false;
-  if (def.loja && !lojaLiberada(appUser)) return false;
+  if (def.loja && !temLoja(appUser)) return false;
   if (def.modulo && !hasModule(appUser?.tenantModules, def.modulo)) return false;
   if (def.moduloDoProfessor && soDaAula(appUser) && !hasModule(appUser?.tenantModules, def.moduloDoProfessor)) return false;
   if (screen === 'professorPerfil' && !soDaAula(appUser)) return can(appUser, ACTIONS.CARREIRA_EQUIPE);
@@ -640,6 +669,7 @@ function blockedNotice(screen, appUser) {
   // Com o perfil de acesso gravado, a tela é do perfil, não do gestor. Sem ele,
   // quem esbarra numa tela do catálogo esbarrou no que era só do gestor. Quem
   // não atende leads nunca teve essas telas: não estão liberadas.
+  if (def.loja) return 'nao-liberada';
   const doPerfil = Boolean(appUser?.acesso) || (Boolean(appUser) && !atendeLeads(appUser));
   if (def.perm && !can(appUser, def.perm)) return doPerfil ? 'nao-liberada' : 'so-gestor';
   if (def.cfg && !podeConfigurar(appUser)) return doPerfil ? 'nao-liberada' : 'so-gestor';
@@ -664,6 +694,11 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
   // gestor, o aviso é o da tela Professores.
   if (route.metasAntigas) {
     const destino = hrefFor(tenantId, 'settings', { sub: 'carreira', trilhaId: 'professor' });
+    if (destino) return redirectTo(destino);
+  }
+  // As pesquisas que moravam na Carreira, depois da trava da tela nova.
+  if (route.pesquisasAntigas) {
+    const destino = hrefFor(tenantId, 'pesquisas', { sub: 'todas' });
     if (destino) return redirectTo(destino);
   }
   // O professor abre só o próprio perfil: o de outro leva ao dele, na mesma

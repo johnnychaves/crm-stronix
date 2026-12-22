@@ -77,7 +77,7 @@ const REVISADOS = {
   'src/views/settings/equipe/DarAcessoDialog.jsx': 'acesso da equipe, pela ficha',
   'api/_equipe.js': 'ficha da equipe (conferência do papel)',
   'api/_professorLink.js': 'vínculo do login com o professor',
-  'api/_npsPublico.js': 'resposta e totais da pesquisa de NPS, não grava lead',
+  'api/_npsDados.js': 'resposta e totais da pesquisa de NPS, não grava lead',
   'api/admin-users.js': 'papel da equipe e desligamento (alunos pelo professorChangePatch)',
   'api/invite-accept.js': 'convite de professor',
   'api/invite-create.js': 'convite de professor',
@@ -94,6 +94,7 @@ const REVISADOS = {
   'src/hooks/useAulasDeHojeDoProfessor.js': 'leitura das aulas de hoje do professor, não grava',
   'src/hooks/useClientesDoProfessor.js': 'leitura da turma do professor no Início, não grava',
   'src/views/inicio/InicioView.jsx': 'passa o professorId às leituras do Início, não grava',
+  'src/lib/pesquisasTela.js': 'o professor avaliado em cada comentário da pesquisa, só para a tela',
 };
 
 const comChave = [...arquivosDeCodigo(join(RAIZ, 'src')), ...arquivosDeCodigo(join(RAIZ, 'api'))]

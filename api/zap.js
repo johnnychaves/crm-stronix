@@ -76,6 +76,7 @@ import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
 import { handleMensagensZap } from './_mensagensZap.js';
+import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
 import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
 const LEADS_PATH = 'stronix_leads';
@@ -213,12 +214,17 @@ async function cardFor(tenantId, matchKey, { strictWards = false } = {}) {
 }
 
 export default withSentry(async function handler(req, res) {
+  // O aviso do emissor das notas fiscais (segredo próprio, api/_notaFiscal.js). O
+  // corpo é o do emissor, sem `action`, por isso o desvio é pela query.
+  if (req.method === 'POST' && req.query?.acao === 'nota-aviso') return handleNotaAviso(req, res);
   if (req.method === 'POST') return handlePost(req, res);
   // A tarefa agendada da Vercel (vercel.json, crons): a conta diária dos
   // faltosos pela catraca, com o CRON_SECRET, antes do caminho do cartão.
   if (req.method === 'GET' && req.query?.acao === 'faltosos-diario') return handleFaltososDiario(req, res);
   // E as mensagens automáticas aos alunos, de hora em hora (api/_mensagens.js).
   if (req.method === 'GET' && req.query?.acao === 'mensagens-hora') return handleMensagensHora(req, res);
+  // E as notas fiscais de serviço, também de hora em hora (api/_notaFiscal.js).
+  if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });
@@ -290,6 +296,9 @@ async function handlePost(req, res) {
   // pelo ID token): a prévia do Lançar contrato e o envio do link. Quem as
   // atende é o api/_assinatura.js.
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
+  // As ações nota-* são da nota fiscal de serviço (equipe logada, pelo ID
+  // token). Quem as atende é o api/_notaFiscal.js.
+  if (typeof action === 'string' && action.startsWith('nota-')) return handleNotaFiscal(req, res);
   // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
   if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
   // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os

@@ -57,6 +57,14 @@ describe('useProfessoresDados', () => {
     expect(await ler(useProfessoresDados, { contratosEstado: 'erro' })).toMatchObject({ carregando: true, erro: true });
     expect((await ler(useProfessoresDados)).carregando).toBe(false);
   });
+
+  // As Pesquisas gravam a turma de cada professor na abertura: sem os
+  // contratos, todas sairiam vazias.
+  it('sem os contratos do App, as turmas das Pesquisas não estão prontas', async () => {
+    expect((await ler(useProfessoresDados, { contratosEstado: 'carregando' })).clientesProntos).toBe(false);
+    expect((await ler(useProfessoresDados, { contratosEstado: 'erro' })).clientesProntos).toBe(false);
+    expect((await ler(useProfessoresDados)).clientesProntos).toBe(true);
+  });
 });
 
 describe('useConsultoresDados', () => {

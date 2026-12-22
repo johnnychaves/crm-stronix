@@ -18,9 +18,9 @@ const semLigacao = { id: 'u5', role: 'professor', tenantId: T, tenantModules: CO
 
 // A Agenda e a Grade de horários valem para todas as academias (Johnny,
 // 10/12/2026); sem o módulo, só com os horários de aula experimental e de visita.
-const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: true, mensagens: false, feed: false, leads: true, relatorios: true, suporte: true, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false, loja: true };
+const DO_GESTOR = { inicio: false, overview: true, kanban: true, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: true, mensagens: false, feed: false, leads: true, relatorios: true, suporte: true, pesquisas: false, professores: false, gradeHorarios: true, agenda: true, ocupacao: false, meuPerfil: false, loja: true };
 const DO_CONSULTOR = { ...DO_GESTOR, rotinas: false, gradeHorarios: false };
-const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: false, mensagens: false, feed: false, leads: false, relatorios: false, suporte: false, professores: false, gradeHorarios: false, agenda: true, ocupacao: false, meuPerfil: true, loja: false };
+const DO_PROFESSOR = { inicio: true, overview: false, kanban: false, clientes: true, clientesBloqueados: false, financeiro: false, dailyGoal: true, rotinas: false, mensagens: false, feed: false, leads: false, relatorios: false, suporte: false, pesquisas: false, professores: false, gradeHorarios: false, agenda: true, ocupacao: false, meuPerfil: true, loja: false };
 
 // As telas que cada item do menu abre (App.jsx, bloco Workspace).
 const TELAS = {
@@ -37,6 +37,7 @@ const TELAS = {
   leads: ['leads', 'aulas', 'visitas'],
   relatorios: ['relatorios'],
   professores: ['professores'],
+  pesquisas: ['pesquisas'],
   gradeHorarios: ['gradeHorarios'],
   agenda: ['agenda'],
   ocupacao: ['ocupacao'],
@@ -58,7 +59,7 @@ describe('sidebarNav', () => {
   });
 
   it('Carreira é do gestor com o módulo, e a Minha carreira do professor e do consultor com o módulo', () => {
-    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, clientesBloqueados: true, mensagens: true, feed: true, suporte: false, loja: false });
+    expect(sidebarNav({ ...gestor, tenantModules: COM_MODULO })).toEqual({ ...DO_GESTOR, inicio: true, professores: true, pesquisas: true, gradeHorarios: true, agenda: true, ocupacao: true, financeiro: true, clientesBloqueados: true, mensagens: true, feed: true, suporte: false, loja: true });
     expect(sidebarNav({ ...consultor, tenantModules: COM_MODULO })).toEqual({ ...DO_CONSULTOR, inicio: true, meuPerfil: true, financeiro: true, clientesBloqueados: true, agenda: true, ocupacao: true, suporte: false, loja: false });
     expect(sidebarNav({ ...professor, tenantModules: [] }).meuPerfil).toBe(false);
   });
@@ -123,12 +124,17 @@ describe('professorAccessOff', () => {
 
 describe('Loja no menu', () => {
   const TESTE = 'academia-stronix-teste';
-  it('só do Stronilead, para toda a equipe, em todas as academias', () => {
+  it('no Stronilead, para toda a equipe; na Gestão, para quem configura a nota fiscal', () => {
     expect(sidebarNav({ ...gestor, tenantId: TESTE }).loja).toBe(true);
     expect(sidebarNav({ ...consultor, tenantId: TESTE }).loja).toBe(true);
     expect(sidebarNav({ ...semPapel, tenantId: TESTE }).loja).toBe(true);
-    // A STRONIX Gestão não tem Loja (Johnny, 11/12/2026).
-    expect(sidebarNav({ ...gestor, tenantId: TESTE, tenantModules: COM_MODULO }).loja).toBe(false);
+    // A Loja da STRONIX Gestão é a da nota fiscal (Johnny, 22/12/2026).
+    expect(sidebarNav({ ...gestor, tenantId: TESTE, tenantModules: COM_MODULO }).loja).toBe(true);
+    expect(sidebarNav({ ...consultor, tenantId: TESTE, tenantModules: COM_MODULO }).loja).toBe(false);
+    // A coordenação que não atende leads configurava pelas Configurações e
+    // continua podendo.
+    const coordenacao = { ...consultor, tenantId: TESTE, tenantModules: COM_MODULO, acesso: { atende: false, permissoes: ['cfg.contratos'] } };
+    expect(sidebarNav(coordenacao).loja).toBe(true);
     expect(sidebarNav({ ...professor, tenantId: TESTE }).loja).toBe(false);
     // Aberta a todas as academias do Stronilead (Johnny, 11/12/2026).
     expect(sidebarNav({ ...gestor, tenantId: 'shape-one' }).loja).toBe(true);
@@ -141,6 +147,8 @@ describe('Loja no menu', () => {
     expect(hrefFor(TESTE, 'loja', { sub: 'stronizap' })).toBe(`/${TESTE}/loja/stronizap`);
     expect(routeDecision(parseAppPath(`/${TESTE}/loja/stronizap`), u).kind).toBe('ok');
     expect(routeDecision(parseAppPath('/shape-one/loja'), { ...consultor, tenantId: 'shape-one' }).kind).toBe('ok');
-    expect(routeDecision(parseAppPath('/shape-one/loja'), { ...consultor, tenantId: 'shape-one', tenantModules: COM_MODULO }).kind).not.toBe('ok');
+    expect(routeDecision(parseAppPath('/shape-one/loja'), { ...consultor, tenantId: 'shape-one', tenantModules: COM_MODULO })).toMatchObject({ kind: 'redirect', notice: 'nao-liberada' });
+    expect(hrefFor(TESTE, 'loja', { sub: 'notaFiscal' })).toBe(`/${TESTE}/loja/nota-fiscal`);
+    expect(routeDecision(parseAppPath(`/${TESTE}/loja/nota-fiscal`), { ...gestor, tenantId: TESTE, tenantModules: COM_MODULO }).kind).toBe('ok');
   });
 });

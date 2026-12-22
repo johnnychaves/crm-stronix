@@ -20,6 +20,7 @@ import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DIS
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
 import { taxaDasLinhas, taxaDoRecebimento, textoDaTaxa } from '../lib/financeiro/taxa.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { acertarNotasDoRecebimento } from '../lib/notaFiscalApi.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { receberTitulos } from '../lib/financeiro/titulosWrites.js';
@@ -217,6 +218,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         config: cfg, cobrarAcrescimo: cobrar, motivoDispensa: dispensando ? motivoAcr.trim() : '', agora: agora || new Date(),
         plano: contrato?.planName ?? null,
       });
+      acertarNotasDoRecebimento(financeiro?.notaFiscal, marcados.map((t) => t.id));
       toast.success('Recebimento registrado.');
       setFim({
         linhas: dist.linhas.map((l) => ({ ...l, rotulo: marcados.find((t) => t.id === l.id)?.rotulo })),

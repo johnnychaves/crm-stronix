@@ -236,7 +236,7 @@ function SettingsView({
         {secao === 'comissoes' && (
           <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} />
         )}
-        {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} />}
+        {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} notaFiscalHref={hrefFor(tenantSlug, 'loja', { sub: 'notaFiscal' })} />}
         {secao === 'modalidades' && (
           <SchedulingSection
             title="Modalidades e unidades" hint="As modalidades que a academia oferece, onde ela funciona e os horários de aula experimental e de visita."

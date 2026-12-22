@@ -4,28 +4,24 @@ import { cn } from '@/lib/utils';
 import { getSafeDateOrNull } from '../../lib/dates.js';
 import { carteiraAt } from '../../lib/professor/carteira.js';
 import { RESPOSTAS_MINIMAS } from '../../lib/professor/nps.js';
-import { principalDe, progressoDaTurma } from '../../lib/professor/pesquisas.js';
+import { principalDe, progressoDaTurma, textoDaPergunta } from '../../lib/professor/pesquisas.js';
 import { useNpsRespostas } from '../../hooks/useNpsDados.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
+import { Nota as NotaNaTabela } from './NotaDaAcademia.jsx';
 import { Avatar } from '../../components/ui/Avatar.jsx';
 import { notaTexto } from './criterios.js';
+import { COR_TEXTO, sinal, tomDaNota } from './npsTexto.js';
 import { periodoTexto } from './pesquisasTexto.js';
 
 // A aba NPS do perfil (mockup B do perfil): a nota do ano, a escolha da
 // pesquisa, a pergunta principal com o histograma, as respostas contra a
-// turma e as outras perguntas. Só o gestor vê quem respondeu (notas e
-// comentário) e quem ainda não respondeu; o professor vê só os totais.
+// turma e as outras perguntas. Só quem cuida das pesquisas (`pode`, a permissão
+// pesquisas.montar) vê quem respondeu, com as notas e o comentário, e quem
+// ainda não respondeu; o professor vê só os totais.
 const CARD = 'rounded-[18px] border border-border bg-card px-5 py-[18px] shadow-card md:px-[22px]';
 const ROTULO = 'flex flex-wrap items-center gap-2 text-[13px] font-semibold text-muted-foreground';
 const FLAG = 'inline-flex h-[22px] items-center rounded-[7px] px-2 text-[12px] font-semibold';
-const tomDaNota = (n) => (n >= 9 ? 'p' : n >= 7 ? 'n' : 'x');
 const COR = { p: 'bg-emerald-500', n: 'bg-amber-400', x: 'bg-rose-500' };
-const COR_TEXTO = {
-  p: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200',
-  n: 'bg-amber-50 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200',
-  x: 'bg-rose-50 text-rose-800 dark:bg-rose-400/15 dark:text-rose-200',
-};
-const sinal = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0');
 const diaCurto = (ts) => getSafeDateOrNull(ts)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) ?? null;
 
 function SeloDaMeta({ nota, meta }) {
@@ -77,13 +73,14 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
   // Quem ainda não respondeu: a carteira ativa no dia em que a pesquisa abriu.
   const naoResponderam = useMemo(() => {
     if (!pode || !pesquisa) return [];
-    const ja = new Set(respostas.map((r) => r.leadId));
+    // Quem respondeu quando ainda não tinha professor também já respondeu.
+    const ja = new Set(todas.map((r) => r.leadId));
     const dia = getSafeDateOrNull(pesquisa.abertaEm) ?? new Date();
     return carteiraAt({ leads: clientes, contratos, planos, professor: prof, data: dia })
       .filter((a) => a.estado === 'vigente' && !ja.has(a.lead.id))
       .map((a) => a.lead)
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
-  }, [pode, pesquisa, respostas, clientes, contratos, planos, prof]);
+  }, [pode, pesquisa, todas, clientes, contratos, planos, prof]);
 
   if (!itens.length) {
     return (
@@ -148,7 +145,7 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section aria-label="Pergunta principal" className={CARD}>
           <div className={ROTULO}>Pergunta principal <span className={cn(FLAG, 'bg-muted text-muted-foreground')}>conta no plano de carreira</span></div>
-          <p className="mb-3 mt-1.5 text-[15px] font-semibold">{principal?.texto}</p>
+          <p className="mb-3 mt-1.5 text-[15px] font-semibold">{textoDaPergunta(principal?.texto, prof)}</p>
           {r.valida ? (
             <>
               <div className="flex flex-wrap items-center gap-4">
@@ -203,7 +200,7 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                 const res = r.perguntas[q.id];
                 return (
                   <li key={q.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 border-t border-border py-3 first:border-t-0">
-                    <span className="text-[13.5px]">{q.texto}</span>
+                    <span className="text-[13.5px]">{textoDaPergunta(q.texto, prof)}</span>
                     <span className="text-right"><b className="num block font-display text-[18px]">{res?.media == null ? '–' : notaTexto(res.media)}</b><small className="num text-[12px] text-muted-foreground">{res?.promotores ?? 0}% deram 9 ou 10</small></span>
                     <Barras p={item.totais?.porPergunta?.[q.id]} />
                   </li>
@@ -228,7 +225,8 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                       <thead>
                         <tr className="text-left text-[12.5px] text-muted-foreground">
                           <th className="py-2 pr-3 font-medium">Aluno</th>
-                          {(pesquisa.perguntas || []).map((q, i) => <th key={q.id} className="px-1.5 py-2 text-center font-medium" title={q.texto}>{q.principal ? 'Principal' : `P${i + 1}`}</th>)}
+                          {(pesquisa.perguntas || []).map((q, i) => <th key={q.id} className="px-1.5 py-2 text-center font-medium" title={textoDaPergunta(q.texto, prof)}>{q.principal ? 'Principal' : `P${i + 1}`}</th>)}
+                          {pesquisa.perguntaAcademia && <th className="px-1.5 py-2 text-center font-medium" title={pesquisa.perguntaAcademia}>Academia</th>}
                           <th className="py-2 pl-3 font-medium">Comentário</th>
                         </tr>
                       </thead>
@@ -238,8 +236,9 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                             <td className="py-2.5 pr-3"><LeadLink leadId={resposta.leadId} className="rounded font-semibold outline-none hover:text-brand-700 hover:underline focus-visible:anel-foco dark:hover:text-brand-300">{nomeCurto(resposta.nome)}</LeadLink></td>
                             {(pesquisa.perguntas || []).map((q) => {
                               const n = resposta.notas?.[q.id];
-                              return <td key={q.id} className="px-1.5 py-2.5 text-center">{Number.isInteger(n) ? <span className={cn('num inline-grid size-7 place-items-center rounded-lg font-bold', COR_TEXTO[tomDaNota(n)])}>{n}</span> : '–'}</td>;
+                              return <td key={q.id} className="px-1.5 py-2.5 text-center"><NotaNaTabela valor={n} /></td>;
                             })}
+                            {pesquisa.perguntaAcademia && <td className="px-1.5 py-2.5 text-center"><NotaNaTabela valor={resposta.notaAcademia} /></td>}
                             <td className="min-w-[180px] py-2.5 pl-3 text-foreground/80">{resposta.comentario || <span className="text-muted-foreground">Sem comentário</span>}</td>
                           </tr>
                         ))}

@@ -30,6 +30,33 @@ function Cancelado({ c }) {
 // O total do cancelado vai riscado: o pagamento foi desfeito.
 const Total = ({ c }) => (c.status === 'cancelado' ? <del>{brl(c.totalCentavos)}</del> : brl(c.totalCentavos));
 
+// A nota fiscal do recebimento. Com uma só, o número, o código e o botão de
+// baixar embaixo; com várias (o cartão de crédito, uma por repasse), a lista
+// dos números, cada um com o próprio link.
+function NotasDoRecibo({ notas }) {
+  if (!notas.length) return null;
+  if (notas.length === 1) {
+    return (
+      <>
+        <div><dt>Nota fiscal</dt><dd className="num">NFS-e nº {notas[0].numero}</dd></div>
+        {notas[0].verificacao && <div><dt>Código de verificação</dt><dd className="num cpv-codigo">{notas[0].verificacao}</dd></div>}
+      </>
+    );
+  }
+  return (
+    <div className="cpv-notas">
+      <dt>Notas fiscais (NFS-e)</dt>
+      <dd className="num">
+        {notas.map((n) => (
+          n.pdf
+            ? <a key={n.numero} href={n.pdf} target="_blank" rel="noopener noreferrer">nº {n.numero}</a>
+            : <span key={n.numero}>nº {n.numero}</span>
+        ))}
+      </dd>
+    </div>
+  );
+}
+
 function Recibo({ info }) {
   const c = info.comprovante;
   const cancelado = c.status === 'cancelado';
@@ -66,6 +93,7 @@ function Recibo({ info }) {
         {c.nsu && <div><dt>NSU</dt><dd className="num">{c.nsu}</dd></div>}
         {c.recebidoPorNome && <div><dt>Recebido por</dt><dd>{c.recebidoPorNome}</dd></div>}
         {info.local && <div><dt>Academia</dt><dd>{info.local}</dd></div>}
+        <NotasDoRecibo notas={c.notas || []} />
       </dl>
     </article>
   );
@@ -148,6 +176,8 @@ export function ComprovanteScreen({ slug, id }) {
     window.print();
   };
 
+  const notas = info.comprovante.notas || [];
+  const pdfDaNota = notas.length === 1 ? notas[0].pdf : null;
   return (
     <main className="cpv" data-formato={formato}>
       <style>{FOLHA[formato]}</style>
@@ -162,6 +192,7 @@ export function ComprovanteScreen({ slug, id }) {
           <>
             <button type="button" className="pri" onClick={() => window.print()}>Imprimir ou salvar PDF</button>
             <button type="button" onClick={imprimirCupom}>Cupom 80 mm</button>
+            {pdfDaNota && <a href={pdfDaNota} target="_blank" rel="noopener noreferrer">Baixar a nota fiscal</a>}
           </>
         )}
       </div>

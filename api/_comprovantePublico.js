@@ -7,7 +7,8 @@
 // formato, comprovante que não existe ou de outra academia: a mesma resposta,
 // { found: false }. A resposta leva só o que a página desenha: nada de id de
 // lead, de contrato, de título ou de quem recebeu, nem o motivo da dispensa ou
-// do cancelamento. O id e o nome do aluno nunca vão ao log nem ao Sentry.
+// do cancelamento. A nota fiscal do recebimento vai só com o número, o código
+// de verificação e o link do PDF. O id e o nome do aluno nunca vão ao log nem ao Sentry.
 import { adminDb } from './_firebaseAdmin.js';
 import { dataCollection } from './_auth.js';
 import { checkRateLimit, clientIp } from './_rateLimit.js';
@@ -20,13 +21,14 @@ import { ID_COMPROVANTE_RE } from '../src/lib/financeiro/comprovante.js';
 export const isComprovanteAction = (a) => a === 'comprovante-info';
 
 const COMPROVANTES = 'stronix_comprovantes';
+const NOTAS = 'stronix_notas';
 const NAO = Object.freeze({ found: false });
 
 const dataDe = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : v instanceof Date ? v : null);
 const diaDe = (v) => { const d = dataDe(v); return d ? isoDoDia(diaDeBrasilia(d)) : null; };
 
 // O que a página desenha, e nada mais.
-export function copiaPublica(c) {
+export function copiaPublica(c, notas = []) {
   return {
     codigo: c.codigo,
     status: c.status === 'cancelado' ? 'cancelado' : 'valido',
@@ -52,7 +54,28 @@ export function copiaPublica(c) {
     data: c.data || null,
     recebidoPorNome: c.recebidoPorNome || null,
     canceladoEm: c.status === 'cancelado' ? diaDe(c.cancelamento?.em) : null,
+    notas: c.status === 'cancelado' ? [] : notas,
   };
+}
+
+// As notas já emitidas deste recebimento, na ordem das partes (no cartão de
+// crédito sai uma por repasse). A que espera, falhou ou foi cancelada não sai
+// daqui. Falha nesta leitura não derruba o comprovante.
+async function notasEmitidas(slug, comprovanteId) {
+  try {
+    const snap = await dataCollection(slug, NOTAS).where('comprovanteId', '==', comprovanteId).get();
+    return snap.docs.map((d) => d.data())
+      .filter((n) => n.tenantId === slug && n.status === 'autorizada' && n.emissor?.numero)
+      .sort((a, b) => (Number(a.parte) || 0) - (Number(b.parte) || 0))
+      .map((n) => ({
+        numero: String(n.emissor.numero),
+        verificacao: n.emissor.codigoVerificacao || null,
+        pdf: [n.emissor.pdfUrl, n.emissor.url].find((u) => /^https:\/\//.test(String(u || ''))) || null,
+      }));
+  } catch (err) {
+    console.error(`comprovante notas falhou (${err?.code ?? 'sem código'})`);
+    return [];
+  }
 }
 
 // O erro inesperado sobe sem o id: a mensagem do Firestore pode trazer o
@@ -82,6 +105,7 @@ export async function handleComprovante(req, res) {
     if (!cSnap.exists) return res.status(200).json(NAO);
     const c = cSnap.data() || {};
     if (c.tenantId !== slug) return res.status(200).json(NAO);
+    const notas = await notasEmitidas(slug, id);
     const s = tenant.settings || {};
     return res.status(200).json({
       found: true,
@@ -91,7 +115,7 @@ export async function handleComprovante(req, res) {
       // Só a cidade e a UF, que já são públicas. Rua e número moram no
       // subdocumento privado da academia (decisão 6 do plano).
       local: [s.city, s.state].filter(Boolean).join(' - ') || null,
-      comprovante: copiaPublica(c),
+      comprovante: copiaPublica(c, notas),
     });
   } catch (err) {
     return falhou(err, req, res);

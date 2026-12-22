@@ -90,6 +90,9 @@ export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listene
   }, [aulas, contratosCrus, clientes]);
 
   return {
+    // Para a tela que só precisa das turmas (as Pesquisas), sem janela. A turma
+    // sai do contrato: sem eles, a abertura gravaria todas vazias.
+    clientesProntos: clientesProntos && contratosEstado === 'pronto',
     carregando: !temJanela || contratosEstado !== 'pronto' || !clientesProntos || aulasCarregando || !presencasDaJanela,
     erro: clientesErro || aulasErro || presencasDaJanela?.erro || contratosEstado === 'erro' || null,
     professores,
