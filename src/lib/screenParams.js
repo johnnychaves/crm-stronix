@@ -475,6 +475,11 @@ const perfilEscolhido = param(
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
 
+// A aba da configuração da nota fiscal, na Loja da Gestão (Johnny, 22/12/2026:
+// "os menuzinhos no topo, um ao lado do outro"): ausente é Empresa.
+export const ABAS_DA_NOTA = Object.freeze(['servico', 'texto', 'formas', 'cartao']);
+const abaDaNota = umDe('abaDaNota', ABAS_DA_NOTA);
+
 // Financeiro (spec 2026-12-01-financeiro-contas-a-receber). O `resp` é o de
 // sempre, com a equipe toda como padrão para todos os papéis (a tela manda
 // podeResp e respPadrao vazio). O período da aba A receber é um atalho
@@ -615,6 +620,7 @@ const TABELA = {
   },
   agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
+  loja: { aba: abaDaNota },
   financeiro: {
     resp,
     periodo: periodoAReceber,
