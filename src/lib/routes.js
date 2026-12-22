@@ -134,8 +134,8 @@ export const CONSULTOR_TABS = Object.freeze({
   conversao: 'conversao',
   meta: 'meta-diaria',
 });
-// Submenus dos Relatórios (spec 2026-10-09): os cinco de Leads e os três de
-// Clientes. O id é também o segmento, e a lista ao lado
+// Submenus dos Relatórios (spec 2026-10-09): os cinco de Leads e os cinco de
+// Clientes (Sem vir e Bloqueados só na Gestão). O id é também o segmento, e a lista ao lado
 // (src/lib/relatoriosRail.js) usa os mesmos ids.
 export const RELATORIOS_SUBS = Object.freeze({
   entrada: 'entrada',
@@ -146,6 +146,8 @@ export const RELATORIOS_SUBS = Object.freeze({
   base: 'base',
   renovacoes: 'renovacoes',
   saidas: 'saidas',
+  'sem-vir': 'sem-vir',
+  bloqueados: 'bloqueados',
 });
 
 // Abas da tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber): a

@@ -1,4 +1,4 @@
-import { CalendarCheck, CirclePause, GraduationCap, LogOut, RefreshCw, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react';
+import { CalendarCheck, CalendarX, CirclePause, GraduationCap, Lock, LogOut, RefreshCw, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react';
 
 // O ícone de cada grupo da lista. O de Clientes é o mesmo do item Clientes do menu.
 export const RELATORIOS_GROUP_ICONS = Object.freeze({ leads: Users, clientes: GraduationCap });
@@ -14,6 +14,8 @@ export const RELATORIOS_ICONS = Object.freeze({
   base: UserCheck,
   renovacoes: RefreshCw,
   saidas: LogOut,
+  'sem-vir': CalendarX,
+  bloqueados: Lock,
 });
 
 // A cor do que cada relatório mede, no fundo do ícone (desenho C do mockup
@@ -21,14 +23,17 @@ export const RELATORIOS_ICONS = Object.freeze({
 // escuro, como o GREEN_TEXT.
 const GREEN = 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300';
 const BLUE = 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300';
+const AMBER = 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300';
 const ROSE = 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300';
 export const RELATORIOS_TONES = Object.freeze({
   entrada: BLUE,
   conversao: GREEN,
   'visitas-e-aulas': GREEN,
   perdas: ROSE,
-  parados: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  parados: AMBER,
   base: BLUE,
   renovacoes: GREEN,
   saidas: ROSE,
+  'sem-vir': AMBER,
+  bloqueados: ROSE,
 });

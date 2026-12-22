@@ -177,7 +177,7 @@ export function exportFileName(section, period) {
 export const STAGE_SINCE_TEXT = fmtDate(STAGE_TRACKING_SINCE);
 
 // O do retrato de agora (Leads parados), que não tem período: o dia de hoje.
-export const snapshotFileName = (section, now) => `leads-${section}-${dayKeyOf(now)}.csv`;
+export const snapshotFileName = (section, now, grupo = 'leads') => `${grupo}-${section}-${dayKeyOf(now)}.csv`;
 
 // Os agendamentos só ficam completos a partir de setembro de 2026
 // (APPTS_COMPLETE_MONTH): as visitas só têm registro desde 18/08/2026. Com o

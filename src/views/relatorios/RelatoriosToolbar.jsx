@@ -349,7 +349,7 @@ export function DiasControl({ dias, onDias, compact = false }) {
 }
 
 export function RelatoriosToolbar(props) {
-  const { period, showPeriod = true } = props;
+  const { period, showPeriod = true, showDias = !showPeriod } = props;
   // No celular só o período fica à vista: com consultor, origem ou funil
   // escolhido, o botão do balão acende e ganha um ponto, e o nome diz que há
   // filtro ativo (o CrmToolbar faz o mesmo).
@@ -374,10 +374,10 @@ export function RelatoriosToolbar(props) {
           onNext={props.onNext}
           compact={compact}
         />
-      ) : (
+      ) : showDias ? (
         <DiasControl dias={props.dias} onDias={props.onDias} compact={compact} />
-      )}
-      {!compact && <span aria-hidden="true" className="h-[22px] w-px shrink-0 bg-border" />}
+      ) : null}
+      {!compact && (showPeriod || showDias) && <span aria-hidden="true" className="h-[22px] w-px shrink-0 bg-border" />}
       <ConsultoresControl resp={props.resp} people={props.people} onResp={props.onResp} compact={compact} />
       {filters ? filters.controls(compact) : (
         <>
@@ -422,7 +422,7 @@ export function RelatoriosToolbar(props) {
         <PopoverContent align="start" aria-label="Filtros" className={cn('flex w-[288px] max-h-(--radix-popover-content-available-height) flex-col gap-2.5 overflow-y-auto overscroll-y-contain [&>*]:shrink-0', SURFACE)}>{controls(true)}</PopoverContent>
       </Popover>
       <span className="num min-w-0 truncate text-[12.5px] font-semibold text-muted-foreground md:hidden">
-        {showPeriod ? period.label : `Sem registro há mais de ${diasText(props.dias)}`}
+        {showPeriod ? period.label : showDias ? `Sem registro há mais de ${diasText(props.dias)}` : 'Retrato de agora'}
       </span>
     </div>
   );

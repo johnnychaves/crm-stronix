@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NOVO_ATE, RelatoriosNovo } from '../../views/relatorios/RelatoriosNovo.jsx';
-import { RELATORIOS_RAIL_GROUPS } from '../relatoriosRail.js';
+import { relatoriosGroups } from '../relatoriosRail.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,7 +67,7 @@ describe('RelatoriosNovo', () => {
   it('abre no primeiro passo, que cita todos os submenus da lista ao lado com o mesmo nome', async () => {
     await abrir();
     expect(passo()).toEqual({ etapa: '1 de 4', titulo: 'Os relatórios dos seus leads' });
-    for (const { label } of RELATORIOS_RAIL_GROUPS.flatMap((g) => g.items)) {
+    for (const { label } of relatoriosGroups(false).flatMap((g) => g.items)) {
       expect(descricao(), label).toContain(label);
     }
     expect(classes(botao('Voltar'))).toContain('hidden');

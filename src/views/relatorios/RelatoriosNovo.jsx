@@ -12,7 +12,7 @@ import { cn } from '../../lib/utils.js';
 import { Button } from '../../components/ui/button.jsx';
 import { DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
 import { NewFeatureBadge } from '../../components/NewFeatureBadge.jsx';
-import { RELATORIOS_RAIL_GROUPS } from '../../lib/relatoriosRail.js';
+import { relatoriosGroups } from '../../lib/relatoriosRail.js';
 import { IntroFilters, IntroNumberToNames, IntroOutputs, IntroRail } from './RelatoriosIntroIllustrations.jsx';
 
 // Até quando o balão aparece: uns 30 dias depois do lançamento. Depois disso o
@@ -27,8 +27,8 @@ function B({ children }) {
 }
 
 // Os nomes dos submenus saem da lista ao lado, para o texto nunca citar um
-// relatório com outro nome: "A, B, C e D".
-const NOMES = RELATORIOS_RAIL_GROUPS.flatMap((g) => g.items.map((it) => it.label));
+// relatório com outro nome (só os que toda academia tem): "A, B, C e D".
+const NOMES = relatoriosGroups(false).flatMap((g) => g.items.map((it) => it.label));
 const NOMES_TEXTO = `${NOMES.slice(0, -1).join(', ')} e ${NOMES[NOMES.length - 1]}`;
 
 const PASSOS = [

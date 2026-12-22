@@ -1,16 +1,19 @@
 // Tela dos Relatórios (spec docs/superpowers/specs/2026-10-09-relatorios-de-leads-design.md).
 // O relatório de Leads, com cinco submenus (Entrada de leads, Conversão,
 // Visitas e aulas experimentais, Perdas e Leads parados), e o de Clientes, com
-// três (Base de clientes, Renovações e Saídas). O submenu vem do
-// endereço (section, a sub-tela que o App lê) e o período e os filtros vêm da
+// cinco (Base de clientes, Renovações, Saídas e, só na STRONIX Gestão, Sem vir
+// e Clientes bloqueados). O submenu vem do endereço (section, a sub-tela que o
+// App lê) e o período e os filtros vêm da
 // query (useScreenParams). As contas são as do painel CRM, em
 // src/lib/relatorios/leads/, e a carga é a do painel (useCrmSources), com os
 // meses do início do comparado até o mês atual. Leads parados é retrato de
 // agora: não pede mês nenhum e lê os leads em aberto que o app já tem
 // (liveLeads) e as interações do mês que chegam ao vivo. Os de Clientes saem
 // dos contratos, que o app já tem (useGeneralConfig), com as contas do
-// Operacional (src/lib/relatorios/clientes/): a tela só busca os leads deles. Desenhada com a skill
-// frontend-design, no molde do handoff em
+// Operacional (src/lib/relatorios/clientes/): a tela só busca os leads deles.
+// Sem vir e Bloqueados são retrato de agora e leem também a catraca, os
+// faltosos, os contratos para assinar e as parcelas vencidas, só com eles
+// abertos. Desenhada com a skill frontend-design, no molde do handoff em
 // docs/superpowers/specs/handoff-relatorios/.
 //
 // A lista ao lado mostra só o nome de cada relatório, sem número (decisão do
@@ -23,7 +26,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation } from 'react-router';
 import { cn } from '../../lib/utils.js';
-import { ACTIONS, can, isSeller } from '../../lib/acesso.js';
+import { ACTIONS, can, donoFiltro, isSeller } from '../../lib/acesso.js';
+import { MODULES, hasModule } from '../../lib/modules.js';
+import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useCrmSources } from '../../hooks/useCrmSources.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
@@ -42,10 +47,15 @@ import { paradosReport } from '../../lib/relatorios/leads/parados.js';
 import { ReportPrintContext, printSheetOf } from '../../lib/relatorios/leads/impressao.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useLeadsDosContratos } from '../../hooks/useLeadsDosContratos.js';
+import { useFaltandoAgora, useIntegracaoDaCatraca } from '../../hooks/useRetratoDosClientes.js';
+import { useBloqueadosPorAssinatura } from '../../hooks/useBloqueadosPorAssinatura.js';
+import { useTitulosVencidos } from '../../hooks/useTitulosFinanceiro.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { baseReport } from '../../lib/relatorios/clientes/base.js';
 import { renovacoesReport } from '../../lib/relatorios/clientes/renovacoes.js';
 import { saidasReport } from '../../lib/relatorios/clientes/saidas.js';
+import { leadIdsDosAtivos, semVirReport } from '../../lib/relatorios/clientes/semVir.js';
+import { bloqueadosReport, leadIdsDosBloqueados, parcelasAntesDe } from '../../lib/relatorios/clientes/bloqueados.js';
 import { leadIdsDoPeriodo, nomeDoArquivo } from '../../lib/relatorios/clientes/comum.js';
 import { downloadCsv, toCsv } from '../../lib/csvExport.js';
 import { DashedNote } from '../dashboard/CrmParts.jsx';
@@ -60,6 +70,8 @@ import { ParadosSection } from './ParadosSection.jsx';
 import { BaseSection } from './BaseSection.jsx';
 import { RenovacoesSection } from './RenovacoesSection.jsx';
 import { SaidasSection } from './SaidasSection.jsx';
+import { SemVirSection } from './SemVirSection.jsx';
+import { BloqueadosSection } from './BloqueadosSection.jsx';
 import { FiltrosDeClientes } from './FiltrosDeClientes.jsx';
 
 // A conta e a tela de cada submenu, pelo id do endereço (RELATORIOS_SUBS).
@@ -72,6 +84,8 @@ const REPORTS = Object.freeze({
   base: baseReport,
   renovacoes: renovacoesReport,
   saidas: saidasReport,
+  'sem-vir': semVirReport,
+  bloqueados: bloqueadosReport,
 });
 const SECTIONS = Object.freeze({
   entrada: EntradaSection,
@@ -82,9 +96,11 @@ const SECTIONS = Object.freeze({
   base: BaseSection,
   renovacoes: RenovacoesSection,
   saidas: SaidasSection,
+  'sem-vir': SemVirSection,
+  bloqueados: BloqueadosSection,
 });
 // O retrato de agora: sem período na barra, sem mês para carregar e com o dia de hoje no nome do arquivo.
-const SNAPSHOT = 'parados';
+const SNAPSHOT = Object.freeze(['parados', 'sem-vir', 'bloqueados']);
 // Renovações olha para a frente: os contratos que ainda vão vencer.
 const mesesAFrente = (secao) => (secao === 'renovacoes' ? 6 : 0);
 const NADA = Object.freeze([]);
@@ -119,7 +135,8 @@ export function RelatoriosView({
   const { contratos, planos, professores, renewalGraceDays } = useGeneralConfig();
   const planosDaBarra = useMemo(() => emOrdem(planos), [planos]);
   const profsDaBarra = useMemo(() => emOrdem(professores), [professores]);
-  const secao = relatoriosSection(section);
+  const gestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const secao = relatoriosSection(section, gestao);
   const paramsCtx = useMemo(
     () => ({
       currentKey, todayKey, users, podeResp: true, respPadrao: [], funis: leadFunnels, origens,
@@ -131,7 +148,10 @@ export function RelatoriosView({
   const { monthKey, periodo, de, ate, dias, resp, origem, funnel, planoIds, profIds, recorte } = params;
 
   const clientes = relatoriosGroup(secao) === 'clientes';
-  const snapshot = secao === SNAPSHOT;
+  const snapshot = SNAPSHOT.includes(secao);
+  const semVir = secao === 'sem-vir';
+  const bloqueados = secao === 'bloqueados';
+  const retrato = semVir || bloqueados;
   const period = useMemo(() => periodFromParams({ periodo, de, ate, monthKey }, now), [periodo, de, ate, monthKey, now]);
   const cmp = useMemo(() => previousPeriod(period, now), [period, now]);
   // A lista vira texto antes do useMemo: o relógio refaz o período a cada
@@ -145,19 +165,57 @@ export function RelatoriosView({
   // Os de Clientes: os contratos do app e, por id, os leads de quem teve
   // contrato valendo entre o começo do comparado e o fim do período.
   const contracts = useMemo(() => (clientes ? normalizeContracts(contratos || []) : NADA), [clientes, contratos]);
+  // O retrato de agora dos clientes: a catraca e, conforme o relatório, os
+  // faltosos ou os contratos para assinar e as parcelas. Quem não abre o
+  // Financeiro não lê parcela, e quem tem "Só os dele" lê só as dele.
+  const veParcelas = can(appUser, ACTIONS.TELA_FINANCEIRO);
+  const dono = donoFiltro(appUser, 'financeiro');
+  const catraca = useIntegracaoDaCatraca({ db, active: listenersActive && retrato });
+  const faltando = useFaltandoAgora({ db, active: listenersActive && semVir });
+  const paraAssinar = useBloqueadosPorAssinatura({ db, active: listenersActive && bloqueados });
+  const parcelas = useTitulosVencidos({
+    db,
+    hoje: bloqueados && veParcelas && catraca.integracao ? parcelasAntesDe(catraca.integracao, hojeEmBrasilia(now)) : null,
+    dono,
+    active: listenersActive && bloqueados,
+  });
+  const retratoFalhou = retrato && (catraca.erro || (semVir ? faltando.erro : paraAssinar.erro || parcelas.erro));
+  const retratoPronto = !retrato || Boolean(catraca.integracao
+    && (semVir ? faltando.faltas : paraAssinar.docs && (!veParcelas || parcelas.titulos)));
+  const doRetrato = useMemo(
+    () => (retrato ? {
+      contracts,
+      now,
+      catraca: catraca.integracao,
+      faltas: faltando.faltas,
+      assinaturas: paraAssinar.docs || NADA,
+      titulos: veParcelas ? parcelas.titulos : null,
+      soOsDele: veParcelas && Boolean(dono),
+    } : null),
+    [retrato, contracts, now, catraca.integracao, faltando.faltas, paraAssinar.docs, veParcelas, parcelas.titulos, dono]
+  );
   const desdeMs = cmp.start.getTime();
   const ateMs = period.fullEnd.getTime();
   const leadIds = useMemo(
-    () => leadIdsDoPeriodo(contracts, { start: new Date(desdeMs), end: new Date(ateMs) }),
-    [contracts, desdeMs, ateMs]
+    () => (doRetrato
+      ? (semVir ? leadIdsDosAtivos(contracts, doRetrato.now) : leadIdsDosBloqueados(doRetrato))
+      : leadIdsDoPeriodo(contracts, { start: new Date(desdeMs), end: new Date(ateMs) })),
+    [doRetrato, semVir, contracts, desdeMs, ateMs]
   );
-  const leadsDosContratos = useLeadsDosContratos({ db, ids: leadIds, liveLeads, enabled: listenersActive && clientes });
+  const leadsDosContratos = useLeadsDosContratos({
+    db,
+    ids: leadIds,
+    liveLeads,
+    enabled: listenersActive && clientes && retratoPronto,
+    // A presença e o último contato mudam o dia todo: o retrato relê de hora em hora.
+    geracao: retrato ? `${todayKey}-${now.getHours()}` : null,
+  });
 
   const failed = clientes
-    ? contratosEstado === 'erro' || leadsDosContratos.failed
+    ? contratosEstado === 'erro' || leadsDosContratos.failed || retratoFalhou
     : load.failed || (src.failedKeys || []).length > 0;
   const ready = !failed && (clientes
-    ? contratosEstado === 'pronto' && leadsDosContratos.ready
+    ? contratosEstado === 'pronto' && retratoPronto && leadsDosContratos.ready
     : !src.loading && load.ready);
 
   const leadsCtx = useMemo(
@@ -169,8 +227,9 @@ export function RelatoriosView({
   const clientesCtx = useMemo(
     () => ({
       now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId,
+      ...doRetrato,
     }),
-    [now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
+    [doRetrato, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
   );
   const ctx = clientes ? clientesCtx : leadsCtx;
   const funnelId = funnel === 'all' ? null : funnel;
@@ -252,11 +311,11 @@ export function RelatoriosView({
   const canExport = can(appUser, ACTIONS.RELATORIOS_EXPORTAR);
   const exportable = Boolean(shown) && !veiled && shown.report.exportRows.length > 0;
   // O arquivo leva as datas que a lista cobre: as do período, ou as da janela das
-  // Visitas e aulas, que vai até o fim do período; em Leads parados, o dia de hoje.
+  // Visitas e aulas, que vai até o fim do período; no retrato de agora, o dia de hoje.
   const doExport = () => {
     if (!exportable) return;
     const datas = shown.report.window || shown.period;
-    const fileName = snapshot ? snapshotFileName(secao, now) : clientes ? nomeDoArquivo(secao, datas) : exportFileName(secao, datas);
+    const fileName = snapshot ? snapshotFileName(secao, now, relatoriosGroup(secao)) : clientes ? nomeDoArquivo(secao, datas) : exportFileName(secao, datas);
     downloadCsv(fileName, toCsv(shown.report.exportRows, shown.report.exportColumns));
   };
 
@@ -306,11 +365,12 @@ export function RelatoriosView({
     <div className="animate-fade-in flex flex-col gap-6 font-sans lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-7">
       {/* A lista de relatórios sem título: o título da tela é o do cabeçalho do App. */}
       <aside className="lg:sticky lg:top-6">
-        <RelatoriosRail section={secao} onSection={goSection} hrefOf={hrefOf} periodLabel={railPeriodLabel} />
+        <RelatoriosRail section={secao} onSection={goSection} hrefOf={hrefOf} periodLabel={railPeriodLabel} gestao={gestao} />
       </aside>
       <div className="min-w-0 flex-1">
         <RelatoriosToolbar
           showPeriod={!snapshot}
+          showDias={secao === 'parados'}
           dias={dias}
           onDias={(v) => setParams({ dias: v })}
           period={period}
@@ -353,9 +413,9 @@ export function RelatoriosView({
             carregar" aparecem aqui dentro, e não no lugar dela. */}
         <div role="status">
           {failed ? (
-            <DashedNote title="Não deu para carregar o período." text="Confira a internet e abra a tela de novo." />
+            <DashedNote title={retrato ? 'Não deu para carregar o relatório.' : 'Não deu para carregar o período.'} text="Confira a internet e abra a tela de novo." />
           ) : !shown ? (
-            <p className="py-12 text-center text-[13px] text-muted-foreground">Carregando os números do período.</p>
+            <p className="py-12 text-center text-[13px] text-muted-foreground">{retrato ? 'Carregando os clientes.' : 'Carregando os números do período.'}</p>
           ) : null}
         </div>
         {!failed && shown && (

@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { RailGroup } from '../../components/nav/RailGroup.jsx';
 import { railItemClassName } from '../../components/nav/railItem.js';
-import { RELATORIOS_RAIL_GROUPS } from '../../lib/relatoriosRail.js';
+import { relatoriosGroups } from '../../lib/relatoriosRail.js';
 import { RELATORIOS_GROUP_ICONS, RELATORIOS_ICONS, RELATORIOS_TONES } from './relatoriosIcons.js';
 
 function RailItem({ item, active, href, onSection }) {
@@ -77,11 +77,12 @@ function RelatoriosGroup({ group, section, hrefOf, onSection, periodLabel = null
   );
 }
 
-export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null }) {
+export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null, gestao = false }) {
+  const groups = relatoriosGroups(gestao);
   return (
     <>
       <nav aria-label="Relatórios" className="hidden flex-col gap-1 lg:flex">
-        {RELATORIOS_RAIL_GROUPS.map((g) => (
+        {groups.map((g) => (
           <RelatoriosGroup key={g.id} group={g} section={section} hrefOf={hrefOf} onSection={onSection} periodLabel={periodLabel} />
         ))}
       </nav>
@@ -92,7 +93,7 @@ export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null 
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" className="border-border">
-            {RELATORIOS_RAIL_GROUPS.flatMap((g) => g.items.map((it) => (
+            {groups.flatMap((g) => g.items.map((it) => (
               <SelectItem key={it.id} value={it.id}>{`${g.label} · ${it.label}`}</SelectItem>
             )))}
           </SelectContent>
