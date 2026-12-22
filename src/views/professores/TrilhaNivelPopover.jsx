@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
-import { fromDateInputValue, toDateInputValue } from '../../lib/dates.js';
+import { fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../../lib/dates.js';
 
 // "Trilha e nível" do perfil, só do gestor (spec 2026-11-26, "Menu
 // Carreira"): a trilha (a sugerida marcada), o nível dela e a data em que
-// passa a valer (padrão hoje). Trocar a trilha pede o nível de novo. Quem
-// grava é a tela: onSalvar({ trilhaId, nivel, desde }) devolve true quando
-// gravou. A troca vale da data em diante e não reescreve o passado.
+// passou a valer. Quem segue no mesmo nível segue com a data gravada
+// (`nivelDesde`), senão abrir e salvar zeraria o tempo no nível; trilha ou
+// nível novo começa em hoje. A data nunca é depois de hoje, porque o nível vale
+// assim que grava. Trocar a trilha pede o nível de novo. Quem grava é a tela:
+// onSalvar({ trilhaId, nivel, desde }) devolve true quando gravou.
 const PILULA = 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold transition-colors';
 const ESCOLHIDA = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300';
 const LIVRE = 'border-border bg-card text-muted-foreground hover:text-foreground';
@@ -16,22 +18,23 @@ const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hove
 
 // `rotulo` troca o texto do botão (a aba Pessoas das Configurações usa "Mudar
 // nível" e "Pôr na trilha"); sem ele, vale o de sempre.
-export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, sugeridaId, onSalvar, rotulo = null }) {
+export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, nivelDesde = null, sugeridaId, onSalvar, rotulo = null }) {
   const [aberto, setAberto] = useState(false);
   const [trilha, setTrilha] = useState('');
   const [escolha, setEscolha] = useState('');
-  const [data, setData] = useState('');
+  // A data que a pessoa escolheu, ou null enquanto vale a do nível.
+  const [dataEscolhida, setDataEscolhida] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
   const atual = (trilhas || []).find((t) => t.id === trilhaId) ?? null;
   const temNivel = Boolean(atual?.niveis.some((n) => n.id === nivel));
 
-  // Cada abertura começa da trilha e do nível de agora e da data de hoje.
+  // Cada abertura começa da trilha, do nível e da data de agora.
   const abrir = (sim) => {
     if (sim) {
       setTrilha(atual ? atual.id : sugeridaId ?? '');
       setEscolha(temNivel ? nivel : '');
-      setData(toDateInputValue(new Date()));
+      setDataEscolhida(null);
     }
     if (!salvando) setAberto(sim);
   };
@@ -43,10 +46,15 @@ export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, sugeridaId, onSal
     setEscolha('');
   };
 
+  const hoje = toDateInputValue(new Date());
+  const mesmoNivel = temNivel && trilha === atual.id && escolha === nivel;
+  const gravada = mesmoNivel ? getSafeDateOrNull(nivelDesde) : null;
+  const data = dataEscolhida ?? (gravada ? toDateInputValue(gravada) : hoje);
   const desde = fromDateInputValue(data);
   const falta = !escolhida ? 'Escolha a trilha.'
     : !escolhida.niveis.some((n) => n.id === escolha) ? 'Escolha o nível.'
-      : !desde ? 'Escolha a data.' : null;
+      : !desde ? 'Escolha a data.'
+        : data > hoje ? 'A data não pode ser depois de hoje.' : null;
 
   const salvar = async (e) => {
     e.preventDefault();
@@ -93,7 +101,8 @@ export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, sugeridaId, onSal
             <input
               type="date"
               value={data}
-              onChange={(e) => setData(e.target.value)}
+              max={hoje}
+              onChange={(e) => setDataEscolhida(e.target.value)}
               className="h-9 rounded-lg border border-border bg-background px-2.5 text-[13px] font-normal outline-none focus-visible:anel-foco"
             />
           </label>

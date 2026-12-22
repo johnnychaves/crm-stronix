@@ -46,6 +46,7 @@ function Pessoa({ quem: pessoa, trilha, onGravar, onTirar }) {
         trilhas={[trilha]}
         trilhaId={trilha.id}
         nivel={pessoa.nivel}
+        nivelDesde={pessoa.nivelDesde}
         sugeridaId={trilha.id}
         rotulo={nivel ? 'Mudar nível' : 'Definir nível'}
         onSalvar={(dados) => onGravar(pessoa, dados)}

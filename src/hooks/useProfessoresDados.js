@@ -3,6 +3,7 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH, PRESENCAS_PATH } from '../lib/firebase.js';
 import { clientsAllQuerySpec } from '../lib/leadQueries.js';
 import { addMonthsToKey, dayKeyOf, monthKeyOf } from '../lib/operacional/month.js';
+import { ehTeste, leadsDeTeste } from '../lib/clienteTeste.js';
 import { normalizeContracts } from '../lib/operacional/base.js';
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { presencasPorSemana } from '../lib/professor/aderencia.js';
@@ -26,7 +27,10 @@ import { usePagedLeads } from './usePagedLeads.js';
 // useAulasInWindow apagariam a lista e a releriam inteira a cada volta da pausa.
 const CLIENTES_SPEC_KEY = 'professores-clientes';
 
-export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listenersActive }) {
+//
+// Os contratos vêm do App. Enquanto não chegam (`contratosEstado`, 'pronto',
+// 'carregando' ou 'erro') a tela segue carregando, senão mostraria zero.
+export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listenersActive, contratosEstado = 'pronto' }) {
   const { professores, planos: planosCrus, contratos: contratosCrus, modalities } = useGeneralConfig();
   const contratos = useMemo(() => normalizeContracts(contratosCrus), [contratosCrus]);
   // O Flow e o Move contam para o professor de pilates e o de funcional, não
@@ -77,16 +81,25 @@ export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listene
   }, [db, ler, temJanela, inicioMs, fimMs]);
   const presencasDaJanela = chave && presencas?.chave === chave ? presencas : null;
 
+  // O contrato do cliente de teste já saiu no normalizeContracts; a aula dele
+  // sai aqui, senão ele contaria como quem veio e não se matriculou.
+  const aulasReais = useMemo(() => {
+    const deTeste = leadsDeTeste(contratosCrus);
+    (clientes || []).forEach((l) => { if (ehTeste(l)) deTeste.add(l.id); });
+    return deTeste.size ? (aulas || []).filter((a) => !deTeste.has(a?.leadId)) : aulas;
+  }, [aulas, contratosCrus, clientes]);
+
   return {
-    // Para a tela que só precisa de quem é cliente (as Pesquisas), sem janela.
-    clientesProntos,
-    carregando: !temJanela || !clientesProntos || aulasCarregando || !presencasDaJanela,
-    erro: clientesErro || aulasErro || presencasDaJanela?.erro || null,
+    // Para a tela que só precisa das turmas (as Pesquisas), sem janela. A turma
+    // sai do contrato: sem eles, a abertura gravaria todas vazias.
+    clientesProntos: clientesProntos && contratosEstado === 'pronto',
+    carregando: !temJanela || contratosEstado !== 'pronto' || !clientesProntos || aulasCarregando || !presencasDaJanela,
+    erro: clientesErro || aulasErro || presencasDaJanela?.erro || contratosEstado === 'erro' || null,
     professores,
     planos,
     contratos,
     clientes,
-    aulas,
+    aulas: aulasReais,
     presencas: presencasDaJanela?.lista ?? [],
   };
 }

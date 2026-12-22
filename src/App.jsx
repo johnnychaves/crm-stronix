@@ -2078,7 +2078,7 @@ useEffect(() => {
               {activeTab === 'feed' && 'Feed'}
               {activeTab === 'pesquisas' && 'Pesquisas'}
               {activeTab === 'professores' && 'Carreira'}
-              {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
+              {activeTab === 'professorPerfil' && (soDaAula(appUser) && !can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
               {activeTab === 'leads' && 'Todos os Leads'}
               {activeTab === 'aulas' && 'Aulas Experimentais'}
@@ -2317,6 +2317,7 @@ useEffect(() => {
                 <ProfessoresView
                   db={db}
                   tenantId={sessionTenant}
+                  contratosEstado={contratosEstado}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}
@@ -2335,6 +2336,7 @@ useEffect(() => {
                   tenantId={sessionTenant}
                   aba={sub}
                   onAba={(subId) => goToSub('pesquisas', subId, undefined, location.search)}
+                  contratosEstado={contratosEstado}
                   listenersActive={listenersActive}
                 />
               )}
@@ -2349,6 +2351,7 @@ useEffect(() => {
                   profId={profId}
                   tab={sub}
                   onTab={(subId) => goToSub('professorPerfil', subId, { profId }, location.search)}
+                  contratosEstado={contratosEstado}
                   listenersActive={listenersActive}
                 />
               )}
@@ -2362,6 +2365,7 @@ useEffect(() => {
                   profId={profId}
                   tab={sub}
                   onTab={(subId) => goToSub('consultorPerfil', subId, { profId }, location.search)}
+                  contratosEstado={contratosEstado}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}

@@ -247,8 +247,9 @@ export const SCREENS = Object.freeze({
   professores: tela(['carreira'], 'Carreira', { perm: ACTIONS.CARREIRA_EQUIPE, modulo: MODULES.FALTOSOS, subs: PROFESSORES_SUBS, subPadrao: 'lista' }),
   professorPerfil: tela(['carreira', 'professor'], 'Carreira', { modulo: MODULES.FALTOSOS, subs: PERFIL_TABS, subPadrao: 'carteira' }),
   // O perfil do consultor (PR 4): o gestor abre qualquer um, e o consultor
-  // abre o dele (canAccess e accessRedirect).
-  consultorPerfil: tela(['carreira', 'consultor'], 'Carreira', { modulo: MODULES.FALTOSOS, subs: CONSULTOR_TABS, subPadrao: 'vendas' }),
+  // abre o dele (canAccess e accessRedirect). O perm deixa a tela aberta para
+  // quem não atende leads e tem a carreira da equipe (canOpenScreen).
+  consultorPerfil: tela(['carreira', 'consultor'], 'Carreira', { perm: ACTIONS.CARREIRA_EQUIPE, modulo: MODULES.FALTOSOS, subs: CONSULTOR_TABS, subPadrao: 'vendas' }),
   leads: tela(['leads'], 'Leads', { perm: ACTIONS.TELA_LEADS }),
   aulas: tela(['leads', 'aulas'], 'Aulas', { perm: ACTIONS.TELA_LEADS }),
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
@@ -705,8 +706,9 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
   }
   // O professor abre só o próprio perfil: o de outro leva ao dele, na mesma
   // aba, com o aviso de tela não liberada (spec 2026-11-24); sem cadastro de
-  // professor ligado, não há perfil para abrir.
-  if (route.screen === 'professorPerfil' && soDaAula(appUser)) {
+  // professor ligado, não há perfil para abrir. Quem tem a carreira da equipe
+  // (a coordenação que também dá aula) abre o de qualquer um.
+  if (route.screen === 'professorPerfil' && soDaAula(appUser) && !can(appUser, ACTIONS.CARREIRA_EQUIPE)) {
     const dele = hrefFor(tenantId, 'professorPerfil', { profId: appUser.professorId, sub: route.sub });
     if (!dele) return redirectTo(home, { notice: 'nao-liberada' });
     if (route.profId !== appUser.professorId) return redirectTo(dele, { search, notice: 'nao-liberada' });

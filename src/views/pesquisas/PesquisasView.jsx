@@ -33,12 +33,12 @@ import { Resultado } from './Resultado.jsx';
 // pesquisas.montar.
 const AVISO = 'm-0 rounded-[18px] border border-dashed border-border bg-card p-6 text-[13.5px] text-muted-foreground';
 
-export function PesquisasView({ db, appUser, tenantId, aba, onAba, listenersActive }) {
+export function PesquisasView({ db, appUser, tenantId, aba, onAba, listenersActive, contratosEstado = 'pronto' }) {
   const chave = useGeneralConfig()?.pesquisas;
   const ligada = Boolean(chave?.ligada);
   return (
     <div className="-m-4 animate-fade-in md:-m-8">
-      {ligada ? <Tela db={db} appUser={appUser} tenantId={tenantId} aba={aba} onAba={onAba} listenersActive={listenersActive} /> : (
+      {ligada ? <Tela db={db} appUser={appUser} tenantId={tenantId} aba={aba} onAba={onAba} listenersActive={listenersActive} contratosEstado={contratosEstado} /> : (
         <>
           <Cabecalho />
           <div className="px-4 pb-8 pt-2 md:px-8">
@@ -59,11 +59,11 @@ export function PesquisasView({ db, appUser, tenantId, aba, onAba, listenersActi
 
 const Cabecalho = ({ children }) => <FilterBar title="Pesquisas" subline="O que os alunos acham da academia e dos professores.">{children}</FilterBar>;
 
-function Tela({ db, appUser, tenantId, aba, onAba, listenersActive }) {
+function Tela({ db, appUser, tenantId, aba, onAba, listenersActive, contratosEstado }) {
   const toast = useToast();
   const agora = useMinuteClock();
   const hoje = dayKeyOf(agora);
-  const { professores, planos, contratos, clientes, clientesProntos, erro: erroClientes } = useProfessoresDados({ db, listenersActive });
+  const { professores, planos, contratos, clientes, clientesProntos, erro: erroClientes } = useProfessoresDados({ db, listenersActive, contratosEstado });
   const { pesquisas, totais, carregando, erro } = useNpsDados({ db, listenersActive });
 
   const lista = useMemo(() => pesquisasDaTela(pesquisas, hoje), [pesquisas, hoje]);

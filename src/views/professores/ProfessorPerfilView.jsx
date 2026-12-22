@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, PROFESSORS_PATH, storage } from '../../lib/firebase.js';
-import { ACTIONS, can, soDaAula } from '../../lib/acesso.js';
+import { ACTIONS, can, isGestor, soDaAula } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { professorModalityNames } from '../../lib/professores.js';
 import { deleteProfessorPhoto, uploadProfessorPhoto } from '../../lib/professorPhoto.js';
@@ -39,7 +39,7 @@ import { origemDosLinks } from '../../lib/produto.js';
 // troca com replace.
 const LINK = 'rounded outline-none focus-visible:anel-foco';
 
-export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab, listenersActive }) {
+export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab, listenersActive, contratosEstado = 'pronto' }) {
   const toast = useToast();
   // Um relógio só por montagem: as contas do período cortam no mesmo instante.
   const [agora] = useState(() => new Date());
@@ -61,10 +61,13 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
     inicioMs: professoresDoApp?.length ? periodo?.inicio.getTime() ?? null : null,
     fimMs: professoresDoApp?.length ? periodo?.fim.getTime() ?? null : null,
     listenersActive,
+    contratosEstado,
   });
 
   const pode = can(appUser, ACTIONS.CARREIRA_EQUIPE);
-  const professorLogado = soDaAula(appUser);
+  const professorLogado = soDaAula(appUser) && !pode;
+  // Ninguém troca a própria trilha nem o próprio nível, menos o gestor.
+  const podeTrocar = pode && (isGestor(appUser) || appUser?.professorId !== profId);
   // O professor só lê os próprios totais: a consulta dele vem filtrada, que é
   // o que a regra aceita.
   const nps = useNpsDados({ db, professorId: professorLogado ? appUser?.professorId ?? null : null, listenersActive });
@@ -207,7 +210,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
         trilha={trilha}
         sugeridaId={trilhaSugerida({ base: 'professor', modalidadeIds: prof.modalidadeIds }, trilhasDeProfessor)?.id ?? null}
         tempo={trilha ? tempoNoNivel(trilha, prof, agora) : null}
-        onSalvarTrilha={salvarTrilhaENivel}
+        onSalvarTrilha={podeTrocar ? salvarTrilhaENivel : null}
         link={link}
         // Com as Pesquisas desligadas na Loja, o link não recebe resposta.
         onCopiar={pesquisas?.ligada ? copiarLink : null}

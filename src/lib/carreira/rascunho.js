@@ -4,7 +4,7 @@
 // e devolve outra, sem mexer na que recebeu. Quem diz o que pode gravar é o
 // problemaDaTrilha (validacao.js), que a tela roda a cada mudança e o
 // salvarTrilha roda de novo. Puro e sem pacote (carreiraImports.test.js).
-import { roleOf, ROLES } from '../acesso.js';
+import { isMetaParticipant } from '../acesso.js';
 import { AJUSTES, NUMEROS, numerosDaBase } from './numeros.js';
 import { mesesDaAvaliacao } from './periodo.js';
 import { MAX_NIVEIS, nivelDaPessoa, trilhaDaPessoa } from './trilhas.js';
@@ -143,7 +143,7 @@ export function metasEmBranco(t) {
 }
 
 // Quem está em cada nível da trilha: os professores ativos (o sem trilha é da
-// Professor) e os usuários com o papel consultor. Quem está na trilha com um
+// Professor) e quem atende leads sem ser gestor. Quem está na trilha com um
 // nível que não existe nela conta em SEM_NIVEL. Chame com a trilha como está
 // gravada, para o nível apagado no rascunho continuar contando quem está nele.
 export function pessoasPorNivel(trilha, { professores = [], usuarios = [] } = {}) {
@@ -153,19 +153,23 @@ export function pessoasPorNivel(trilha, { professores = [], usuarios = [] } = {}
     const nivel = nivelDaPessoa(p, trilha);
     out[nivel ? nivel.id : SEM_NIVEL] += 1;
   };
-  (professores || []).filter((p) => p?.ativo !== false && trilhaDaPessoa(p, [trilha], { professor: true })).forEach(contar);
-  (usuarios || []).filter((u) => roleOf(u) === ROLES.CONSULTOR && trilhaDaPessoa(u, [trilha])).forEach(contar);
+  if (trilha.base === 'professor') {
+    (professores || []).filter((p) => p?.ativo !== false && trilhaDaPessoa(p, [trilha], { professor: true })).forEach(contar);
+  } else {
+    (usuarios || []).filter((u) => isMetaParticipant(u) && trilhaDaPessoa(u, [trilha])).forEach(contar);
+  }
   return out;
 }
 
 // As pessoas da base da trilha, para a aba Pessoas: quem está nela e quem pode
 // entrar (fora do plano, em outra trilha ou, no consultor, sem trilha). As
-// mesmas pessoas do pessoasPorNivel: professores ativos e o papel consultor.
+// mesmas pessoas do pessoasPorNivel e da lista Carreira (consultoresDaCarreira):
+// professores ativos e quem atende leads sem ser gestor.
 export function pessoasDaTrilha(trilha, { professores = [], usuarios = [] } = {}) {
   const professor = trilha.base === 'professor';
   const lista = professor
     ? (professores || []).filter((p) => p?.id && p.ativo !== false).map((p) => ({ id: p.id, nome: p.nome || '', tipo: 'professor', trilhaId: p.trilhaId ?? null, nivel: p.nivel ?? null, nivelDesde: p.nivelDesde ?? null }))
-    : (usuarios || []).filter((u) => u?.id && roleOf(u) === ROLES.CONSULTOR).map((u) => ({ id: u.id, nome: u.name || '', tipo: 'consultor', trilhaId: u.trilhaId ?? null, nivel: u.nivel ?? null, nivelDesde: u.nivelDesde ?? null }));
+    : (usuarios || []).filter((u) => u?.id && isMetaParticipant(u)).map((u) => ({ id: u.id, nome: u.name || '', tipo: 'consultor', trilhaId: u.trilhaId ?? null, nivel: u.nivel ?? null, nivelDesde: u.nivelDesde ?? null }));
   lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const naTrilha = lista.filter((p) => trilhaDaPessoa(p, [trilha], { professor }));
   return { naTrilha, deFora: lista.filter((p) => !naTrilha.includes(p)) };

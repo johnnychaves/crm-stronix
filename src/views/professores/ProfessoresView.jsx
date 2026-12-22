@@ -24,13 +24,14 @@ import { PeriodoControl } from './ProfessoresComum.jsx';
 const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, interactions, listenersActive }) {
+export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, interactions, listenersActive, contratosEstado = 'pronto' }) {
   // Um relógio só por montagem: as contas do período cortam no mesmo instante.
   const [agora] = useState(() => new Date());
   const { carreira, trilhas } = useCarreira({ db, listenersActive });
   // A pílula tem as trilhas das duas bases (professor e consultor, PR 4).
   const trilhasDaLista = useMemo(() => trilhas || [], [trilhas]);
   const trilhasDeProfessor = useMemo(() => trilhasDaLista.filter((t) => t.base === 'professor'), [trilhasDaLista]);
+  const trilhasDeConsultor = useMemo(() => trilhasDaLista.filter((t) => t.base === 'consultor'), [trilhasDaLista]);
   const ctx = useMemo(() => ({ trilhas: trilhasDaLista, agora }), [trilhasDaLista, agora]);
   const [{ trilha: trilhaId, ciclo }, setParams] = useScreenParams('professores', ctx);
   const escolhida = trilhasDaLista.find((t) => t.id === trilhaId) ?? null;
@@ -43,7 +44,7 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
     return janelaDeLeitura(alvo.map((t) => periodoDaPessoa(t, t === escolhida ? ciclo : null, agora)));
   }, [trilhas, escolhida, trilhasDaLista, ciclo, agora]);
 
-  const dados = useProfessoresDados({ db, inicioMs: janela?.inicio.getTime() ?? null, fimMs: janela?.fim.getTime() ?? null, listenersActive });
+  const dados = useProfessoresDados({ db, inicioMs: janela?.inicio.getTime() ?? null, fimMs: janela?.fim.getTime() ?? null, listenersActive, contratosEstado });
   const { carregando, erro, professores, planos, contratos, clientes, aulas, presencas } = dados;
   const nps = useNpsDados({ db, listenersActive });
   const [busca, setBusca] = useState('');
@@ -56,11 +57,11 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
   // fica sem janela e não lê nada.
   const consultores = useMemo(() => consultoresDaCarreira(usersList).filter((c) => !foraDoPlano(c)), [usersList]);
   const dadosC = useConsultoresDados({
-    db, agora, liveLeads, interactions, listenersActive,
+    db, agora, liveLeads, interactions, listenersActive, contratosEstado,
     inicioMs: consultores.length ? janela?.inicio.getTime() ?? null : null,
     fimMs: consultores.length ? janela?.fim.getTime() ?? null : null,
   });
-  const trilhaDoConsultor = useCallback((c) => trilhaDaPessoa(c, trilhasDaLista), [trilhasDaLista]);
+  const trilhaDoConsultor = useCallback((c) => trilhaDaPessoa(c, trilhasDeConsultor), [trilhasDeConsultor]);
 
   // A contagem da pílula: quantas pessoas ativas em cada trilha.
   const contagem = useMemo(() => {

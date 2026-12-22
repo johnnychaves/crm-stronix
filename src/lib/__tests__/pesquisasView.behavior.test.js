@@ -15,7 +15,7 @@ vi.mock('../pesquisasLojaWrites.js', () => ({ ligarPesquisas }));
 vi.mock('../npsWrites.js', () => ({ abrirPesquisa: vi.fn(), encerrarPesquisa: vi.fn(), excluirRascunho: vi.fn(), gerarLinksQueFaltam: vi.fn(), salvarRascunho: vi.fn() }));
 vi.mock('../notaFiscalWrites.js', () => ({ gravarConfigNota: vi.fn() }));
 vi.mock('../notaFiscalApi.js', () => ({ pedirNota: vi.fn(async () => ({ conectado: false, ambiente: null })) }));
-vi.mock('../../hooks/useProfessoresDados.js', () => ({ useProfessoresDados: () => s.dados }));
+vi.mock('../../hooks/useProfessoresDados.js', () => ({ useProfessoresDados: ({ contratosEstado }) => { s.contratosEstado = contratosEstado; return s.dados; } }));
 vi.mock('../../hooks/useNpsDados.js', () => ({
   useNpsDados: () => s.nps,
   useNpsRespostas: ({ pesquisaId }) => { s.pedido = pesquisaId; return { carregando: false, erro: null, ...s.respostas, respostas: (s.respostas.respostas || []).filter((r) => r.pesquisaId === pesquisaId) }; },
@@ -75,6 +75,16 @@ beforeEach(() => {
   };
 });
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.useRealTimers(); });
+
+describe('os contratos do App', () => {
+  it('sem eles, a lista espera, e ninguém abre pesquisa com a turma vazia', async () => {
+    s.dados = { ...s.dados, clientesProntos: false };
+    await tela({ aba: 'todas', contratosEstado: 'carregando' });
+    expect(s.contratosEstado).toBe('carregando');
+    expect(texto()).toContain('Carregando as pesquisas…');
+    expect(botao('Abrir')).toBe(undefined);
+  });
+});
 
 describe('a tela conforme a chave da Loja', () => {
   it('desligada: diz isso, leva o gestor à Loja e não mostra nota nenhuma', async () => {

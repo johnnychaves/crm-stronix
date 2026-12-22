@@ -134,8 +134,10 @@ export function renovacaoDoConsultor({ contratos, clientesPorId, graceDays, cons
 // Meta diária batida: dos dias de meta do período que já acabaram (os dias da
 // semana da Meta, até ontem), em quantos o consultor tem o dia batido gravado
 // (stronix_daily_goal_history). A mesma conta do metaDaysSummary do
-// Operacional, juntando os meses do período.
+// Operacional, juntando os meses do período. `history` null é o histórico que
+// não foi lido: a conta fica sem dados, em vez de dizer que ninguém bateu.
 export function metaDiariaDoConsultor({ history, metaWeekdays, consultantId, periodo, agora }) {
+  if (history === null) return { dias: [], bateram: 0, total: 0, taxa: null };
   const batidos = new Set((history || []).filter((h) => h?.consultantId === consultantId).map((h) => h.date));
   const dias = mesesDoPeriodo(periodo, agora)
     .flatMap((key) => metaDaysOfMonth(key, metaWeekdays, agora))

@@ -117,6 +117,15 @@ describe('perfil do consultor', () => {
     expect(document.body.textContent).toContain('Onde você está no plano de carreira');
   });
 
+  // A regra do Firestore recusa trocar o próprio nível, e o botão aparecia.
+  it('quem tem a carreira da equipe não troca a própria trilha', async () => {
+    const acesso = { atende: true, permissoes: ['carreira.equipe'] };
+    await render('/acad/carreira/consultor/ana', { ...ANA, acesso });
+    expect(button('Trilha e nível')).toBeUndefined();
+    await render('/acad/carreira/consultor/ana', { ...ANA, id: 'leo', acesso });
+    expect(button('Trilha e nível')).toBeTruthy();
+  });
+
   it('a aba mora no endereço e a Meta diária mostra os dias', async () => {
     await render('/acad/carreira/consultor/ana');
     await pressionar(aba('Meta diária'));

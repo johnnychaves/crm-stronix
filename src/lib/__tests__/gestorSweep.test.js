@@ -33,6 +33,8 @@ const PERMITIDOS = {
   'views/settings/equipe/FichaAcesso.jsx': 'o acesso do Gestor não se tira por aqui',
   'views/dashboard/DashboardGerencialView.jsx': 'rótulo "Gestor · também vende"',
   'views/inicio/InicioView.jsx': 'os números do Início do Gestor',
+  'views/professores/ConsultorPerfilView.jsx': 'só o Gestor troca a própria trilha e o próprio nível',
+  'views/professores/ProfessorPerfilView.jsx': 'só o Gestor troca a própria trilha e o próprio nível',
 };
 
 function arquivos(dir) {

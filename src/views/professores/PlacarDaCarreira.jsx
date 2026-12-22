@@ -100,7 +100,7 @@ function desenhoDe(item, nivel, proximo, det) {
     return {
       lo, hi: 100, pontas: [`${lo}%`, '100%'], marcas,
       linha: valor == null ? 'Sem dados ainda' : det.aderencia.emAndamento ? 'Período em andamento' : 'Período fechado',
-      rodape: `Semanas com ${det.barra} ou mais aulas, de segunda a sexta. Dezembro fica fora.`,
+      rodape: `Semanas com ${det.barra} ou mais presenças, de segunda a sexta. Dezembro fica fora.`,
     };
   }
   // Os números do consultor (plano de carreira, PR 4).
@@ -109,7 +109,7 @@ function desenhoDe(item, nivel, proximo, det) {
     return {
       lo: 0, hi, pontas: [rotulo(0), rotulo(hi)], marcas,
       linha: `${det.vendas.quantidade} ${det.vendas.quantidade === 1 ? 'venda' : 'vendas'} no período, ${reaisTexto(det.vendas.total)}`,
-      rodape: 'Valor dos contratos fechados, não o que entrou no caixa. Por mês, com o mês em andamento pelos dias corridos.',
+      rodape: `${det.vendasEm === 'quantidade' ? 'Contratos fechados' : 'Valor dos contratos fechados, não o que entrou no caixa'}. Por mês, com o mês em andamento pelos dias corridos.`,
     };
   }
   if (id === 'consultorConversao') {

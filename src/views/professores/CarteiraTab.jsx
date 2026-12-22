@@ -56,7 +56,7 @@ function Vencimento({ linha, agora }) {
   return (
     <>
       <b className="num block font-medium">Venceu em {data}</b>
-      <small className="block text-[12px] text-muted-foreground">{linha.situacao === 'renovou' ? 'Contrato novo em seguida' : 'Saiu da carteira'}</small>
+      <small className="block text-[12px] text-muted-foreground">{linha.situacao === 'renovou' ? 'Contrato novo em seguida' : linha.emDia ? 'Voltou com outro contrato' : 'Saiu da carteira'}</small>
     </>
   );
 }

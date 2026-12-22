@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, USERS_PATH } from '../../lib/firebase.js';
-import { ACTIONS, can } from '../../lib/acesso.js';
+import { ACTIONS, can, isGestor } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { foraDoPlano, trilhaDaPessoa, trilhaSugerida } from '../../lib/carreira/trilhas.js';
 import { placarDe, tempoNoNivel } from '../../lib/carreira/placar.js';
@@ -27,7 +27,7 @@ import { TAB_CONTAGEM, TAB_TRIGGER } from './ProfessoresComum.jsx';
 const LINK = 'rounded outline-none focus-visible:anel-foco';
 const ABAS = ['vendas', 'renovacao', 'conversao', 'meta'];
 
-export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab, usersList, funnels, liveLeads, interactions, listenersActive }) {
+export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab, usersList, funnels, liveLeads, interactions, listenersActive, contratosEstado = 'pronto' }) {
   const toast = useToast();
   // Um relógio só por montagem: as contas do período cortam no mesmo instante.
   const [agora] = useState(() => new Date());
@@ -41,7 +41,7 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const periodo = useMemo(() => (trilha ? periodoDaPessoa(trilha, ciclo, agora) : null), [trilha, ciclo, agora]);
 
   const dados = useConsultoresDados({
-    db, consultantId: profId, agora, liveLeads, interactions, listenersActive,
+    db, consultantId: profId, agora, liveLeads, interactions, listenersActive, contratosEstado,
     inicioMs: periodo?.inicio.getTime() ?? null,
     fimMs: periodo?.fim.getTime() ?? null,
   });
@@ -55,9 +55,12 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
 
   const pode = can(appUser, ACTIONS.CARREIRA_EQUIPE);
   const logado = appUser?.id === profId && !pode;
+  // Ninguém troca a própria trilha nem o próprio nível: a regra do Firestore
+  // recusa (carreiraKept), menos para o gestor.
+  const podeTrocar = pode && (isGestor(appUser) || appUser?.id !== profId);
 
   const salvarTrilhaENivel = async ({ trilhaId, nivel, desde }) => {
-    if (!pode) return false;
+    if (!podeTrocar) return false;
     try {
       await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', USERS_PATH, pessoa.id), { trilhaId, nivel, nivelDesde: Timestamp.fromDate(desde) });
       toast.success('Trilha e nível salvos.');
@@ -109,7 +112,7 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
 
       <PerfilCabecalho
         prof={pessoa}
-        pode={pode}
+        pode={podeTrocar}
         trilhas={trilhasDeConsultor}
         trilha={trilha}
         sugeridaId={trilhaSugerida({ base: 'consultor' }, trilhasDeConsultor)?.id ?? null}
