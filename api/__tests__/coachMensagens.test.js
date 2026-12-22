@@ -28,8 +28,11 @@ const item = (id, extra = {}) => ({
 
 function banco({ itens = [], agora = AGORA, ajustes = AJUSTES } = {}) {
   const fila = new Map(itens.map((i) => [i.id, { ...i }]));
+  const linhas = new Map();
   return {
-    fila,
+    fila, linhas,
+    leadsPorIds: async (_t, ids) => ids.map((id) => ({ id, name: 'Aluno' })),
+    gravarLinha: async (_t, id, doc) => { linhas.set(id, doc); },
     agora: () => agora,
     ajustes: async () => ajustes,
     filaDoApp: async (_t, dia, max) => [...fila.values()].filter((i) => i.status === 'agendada' && i.canal === 'app' && i.dia === dia).slice(0, max),
@@ -83,6 +86,10 @@ describe('coach-mensagens-app', () => {
     expect(db.fila.get('4')).toMatchObject({ status: 'falhou', motivo: 'app_falhou' });
     expect(db.fila.get('z').status).toBe('no_whatsapp');
     expect(db.fila.get('ok').status).toBe('enviada');
+    // Na Linha do tempo do aluno: o que saiu e o que falhou. Quem não tem o app, não.
+    expect([...db.linhas.values()].map((l) => [l.leadId, l.canal, l.entrega])).toEqual([
+      ['lead-1', 'app', 'enviada'], ['lead-3', 'app', 'falhou'], ['lead-4', 'app', 'falhou'],
+    ]);
   });
 
   it('fora da janela dos Ajustes nada é entregue, mas o resultado fecha', async () => {

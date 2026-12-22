@@ -247,6 +247,9 @@ export const ZAP_SIGNAL_TYPE = 'zap_signal';
 // A linha da conversa pelo Stronizap é um sinal, não um registro de quem
 // atende: não conta como atividade do dia, contato nem último registro.
 export const isZapSignalInteraction = (i) => i?.type === ZAP_SIGNAL_TYPE;
+// A mensagem que o sistema mandou sozinho (régua do lead ou automação do aluno,
+// src/lib/mensagens/ficha.js): também é linha de sinal, e nunca é da equipe.
+export const isMensagemAutomatica = (i) => isZapSignalInteraction(i) && (i.signal === 'regua_enviou' || i.signal === 'automacao_enviou');
 
 // Interação gravada pela IA do Stronizap em nome do consultor de plantão
 // (api/zap.js, create-lead e schedule com byAi). A ficha desenha a pílula "IA"

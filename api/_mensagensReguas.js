@@ -34,7 +34,7 @@ import { somarDias } from '../src/lib/faltosos/dias.js';
 import { historicoCom } from '../src/lib/mensagens/reguasTela.js';
 import {
   MOTIVOS_DO_PASSE, NOTA_DA_VESPERA, NOTA_DO_QUERO, chaveDaFila, entradaDoCadastro, entradaPorDesfecho, modalidadeDoLead,
-  linhaDaMensagem, motivoSemPasse, ms, nomeNaFila, notaDaLigacao, numeroDaEtapa, ofertaAberta, passePendente, passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom,
+  motivoSemPasse, ms, nomeNaFila, notaDaLigacao, numeroDaEtapa, ofertaAberta, passePendente, passesDaSemana, passoDaRegua, semanaDe, tarefaNoLead, terminouCom,
   textoDaEtapa, valoresDoLead,
 } from '../src/lib/mensagens/reguasEnvio.js';
 
@@ -105,13 +105,6 @@ export const bancoDasReguas = {
   freepassesDoLead: async (t, leadId) => docs(await col(t, REGUAS_PATHS.FREEPASS).where('leadId', '==', leadId).get()),
   // A tarefa da régua na Meta: só os campos do próximo contato.
   gravarLead: async (t, leadId, patch) => { await col(t, REGUAS_PATHS.LEADS).doc(leadId).update(patch); },
-  // A linha da mensagem na Linha do tempo: criada uma vez (id fixo).
-  criarLinha: async (t, id, doc) => {
-    try { await col(t, REGUAS_PATHS.INTERACTIONS).doc(id).create(doc); return true; } catch (err) {
-      if (err?.code === 6 || /already exists/i.test(String(err?.message))) return false;
-      throw err;
-    }
-  },
   // As modalidades (para o preço) e os próximos horários livres de aula
   // experimental da Grade, a mesma conta do balão do Stronizap.
   catalogoDasReguas: async (t, agora) => {
@@ -306,21 +299,3 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
   await marcarRodada();
   return resumo;
 }
-
-// As mensagens da régua que saíram no WhatsApp (o conferirWhatsApp acabou de
-// marcar 'enviada') ganham a linha na Linha do tempo do lead. Falha aqui não
-// para a rodada: a mensagem saiu e continua na aba Enviadas.
-export async function registrarNaFicha(db, tenantId, saidas) {
-  const daRegua = saidas.filter((x) => x.item?.gatilho === 'regua' && x.item.leadId);
-  if (!daRegua.length) return 0;
-  let feitas = 0;
-  try {
-    const leads = new Map((await db.leadsPorIds(tenantId, daRegua.map((x) => x.item.leadId))).map((l) => [l.id, l]));
-    for (const { item, em } of daRegua) {
-      const linha = linhaDaMensagem({ item, lead: leads.get(item.leadId), em: em || new Date() });
-      if (linha && await db.criarLinha(tenantId, linha.id, linha.doc)) feitas += 1;
-    }
-  } catch { /* a mensagem já saiu */ }
-  return feitas;
-}
-
