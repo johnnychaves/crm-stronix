@@ -31,6 +31,7 @@ import { AppLink } from '../../components/nav/AppLink.jsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select.jsx';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
 import { QuadroSemana } from './QuadroSemana.jsx';
+import { conferenciaDaAula } from '../../lib/agenda/presenca.js';
 import { AulaGaveta } from './AulaGaveta.jsx';
 import { AgendaExperimentais, ComoUsar, VistaDaAgenda } from './AgendaExperimentais.jsx';
 import { Passeio } from '../../components/tutorial/Passeio.jsx';
@@ -240,13 +241,16 @@ function Tela({ db, appUser, modalities = [], units = [], professores = [], cont
       };
     }
     const naFila = cheia && !passou ? a.fila.length : 0;
+    // A presença, só na aula que acabou (presenca.js).
+    const conferencia = passou ? conferenciaDaAula(a, agora) : null;
+    const presenca = { confirmada: 'Confirmada', conferir: 'A conferir' }[conferencia] ?? null;
     return {
       fila: naFila,
-      texto: cheia ? 'Lotada' : `${a.ocupadas}/${v}`,
+      texto: presenca ?? (cheia ? 'Lotada' : `${a.ocupadas}/${v}`),
       curto: `${a.ocupadas}/${v}`,
       estado: passou ? 'passou' : (cheia ? 'cheia' : 'livre'),
       fracao: v ? a.ocupadas / v : 0,
-      rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, ${a.ocupadas} de ${plural(v, 'vaga', 'vagas')}${cheia ? ', lotada' : ''}${naFila ? `, ${naFila} na fila` : ''}${passou ? ', já passou' : ''}`,
+      rotulo: `${nomeMod(a.modalidadeId)}, ${nomeDia} ${ddmm(a.dia)} às ${a.inicio}, ${a.ocupadas} de ${plural(v, 'vaga', 'vagas')}${cheia ? ', lotada' : ''}${naFila ? `, ${naFila} na fila` : ''}${passou ? ', já passou' : ''}${conferencia === 'conferir' ? ', presença a conferir' : conferencia ? ', presença confirmada' : ''}`,
     };
   };
 

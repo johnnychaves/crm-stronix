@@ -39,8 +39,8 @@ export const PROXIMAS_DIAS = 14;
 // Quem gravou, no lugar do uid de alguém da equipe.
 export const PELO_APP = 'app-aluno';
 
-const LEAD_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const CHAVE_RE = /^[A-Za-z0-9_-]{1,128}_\d{4}-\d{2}-\d{2}_\d{4}$/;
+export const LEAD_RE = /^[A-Za-z0-9_-]{1,128}$/;
+export const CHAVE_RE = /^[A-Za-z0-9_-]{1,128}_\d{4}-\d{2}-\d{2}_\d{4}$/;
 
 export const AGENDA_MENSAGENS = Object.freeze({
   limite: 'Muitos pedidos. Tente de novo mais tarde.',
@@ -99,7 +99,7 @@ export async function handleAgenda(req, res, abrirPeloCoach) {
 // mudam a conta: nas aulas futuras cheias ou com fila, quem não tem contrato
 // valendo (ou está trancado) não ocupa vaga, como na tela da equipe. Fora
 // delas, ninguém além do aluno fica de fora.
-async function montarSemana({ tenantId, leadId, segunda, agora }) {
+export async function montarSemana({ tenantId, leadId, segunda, agora }) {
   const base = await lerSemana(tenantId, leadId, segunda);
   const { grades, fixos, planos, docsDaSemana } = base;
   const doAluno = foraDaAgenda({ contratos: base.contratos, planos });

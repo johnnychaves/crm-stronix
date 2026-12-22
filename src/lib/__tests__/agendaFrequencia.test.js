@@ -51,6 +51,9 @@ describe('aulasDoMes', () => {
     const estado = (d) => porDia.get(d)[0].estado;
     expect(estado('2026-11-05')).toBe('faltou');
     expect(estado('2026-11-12')).toBe('cancelou');
+    const veio = aula('2026-11-05', '18:00', 'h2', [{ leadId: 'l1', origem: 'checkin', status: 'faltou', veioNaAcademia: true }]);
+    const mes = aulasDoMes({ leadId: 'l1', grades: [GRADE], fixos: FIXOS, docs: [veio], mes: '2026-11', agora: AGORA });
+    expect(mes.porDia.get('2026-11-05')[0].estado).toBe('veio');
     expect(porDia.get('2026-11-12')[0].noPrazo).toBe(true);
     expect(estado('2026-11-19')).toBe('liberada');
     expect(estado('2026-11-26')).toBe('academia');
@@ -70,6 +73,7 @@ describe('linhaDaAula e falaDasAulas', () => {
   it('escreve a linha do balão pelo estado', () => {
     expect(linhaDaAula({ ...base, estado: 'presente' }, nome)).toEqual({ tom: 'aula', titulo: 'Fez a aula de Pilates às 07:00', sub: 'Horário fixo, com Leo.' });
     expect(linhaDaAula({ ...base, estado: 'faltou' }, nome).titulo).toBe('Faltou à aula de Pilates às 07:00');
+    expect(linhaDaAula({ ...base, estado: 'veio' }, nome)).toEqual({ tom: 'veio', titulo: 'Veio à academia, mas não fez a aula de Pilates às 07:00', sub: 'Horário fixo, com Leo. Contou na semana.' });
     expect(linhaDaAula({ ...base, estado: 'cancelou', noPrazo: false }, nome).sub).toBe('Cancelada fora do prazo. Contou na semana.');
     expect(linhaDaAula({ ...base, estado: 'cancelou', noPrazo: null }, nome).sub).toBe('Cancelada.');
     expect(linhaDaAula({ ...base, estado: 'liberada', canceladaComo: 'sem-contrato' }, nome).sub).toBe('Sem contrato no dia.');
@@ -87,6 +91,7 @@ describe('linhaDaAula e falaDasAulas', () => {
 describe('faltasEm30', () => {
   const docs = [
     { dia: '2026-11-20', reservas: [{ leadId: 'l1', status: 'faltou' }, { leadId: 'x', status: 'faltou' }] },
+    { dia: '2026-11-22', reservas: [{ leadId: 'l1', status: 'faltou', veioNaAcademia: true }] },
     { dia: '2026-10-01', reservas: [{ leadId: 'l1', status: 'faltou' }] },
     { dia: '2026-11-25', reservas: [{ leadId: 'l1', status: 'cancelada', canceladaNoPrazo: false }] },
   ];
@@ -96,7 +101,7 @@ describe('faltasEm30', () => {
   });
 
   it('é null enquanto nenhuma aula do aluno tem desfecho gravado', () => {
-    expect(faltasEm30({ docs: [docs[2]], leadId: 'l1', hojeDia: '2026-12-02' })).toBeNull();
+    expect(faltasEm30({ docs: [docs[3]], leadId: 'l1', hojeDia: '2026-12-02' })).toBeNull();
     expect(faltasEm30({ docs, leadId: 'l1', hojeDia: 'ontem' })).toBeNull();
   });
 

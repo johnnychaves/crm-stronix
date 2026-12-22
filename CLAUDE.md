@@ -335,7 +335,7 @@ O programa da catraca lê o log diário do Controle de acesso da Next Fit e mand
 - **As ações** moram em `api/_catraca.js`; o `api/zap.js` delega as `catraca-*`. `_catracaBase.js` tem autenticação, coleções, limites e `somarContagens`. Regras puras em `_catracaVinculo.js`, `_catracaPresenca.js`, `_catracaKey.js` e `src/lib/catracaIntegration.js`. Banco falso dos testes em `api/__tests__/_catracaBanco.js`.
 - **A chave** é `ctk_` mais 48 hexadecimais, guardada como hash em `tenants/{id}.integrations.catraca`, no cabeçalho `x-catraca-key`. Gerar outra zera o sinal. O Sentry a mascara.
 - **O vínculo** usa CPF e nome embaralhados (HMAC-SHA256 com a chave como segredo): CPF quando único dos dois lados, nome só quando um lado não tem CPF. Vai para `stronix_catraca_vinculos/{idCliente}` (só o gestor lê, só a `api/` grava). Até 5.000 clientes por pedido. O manual nunca é desfeito pelo automático, menos no aluno apagado. O `nome` em claro só fica enquanto o cliente está sem vínculo e com contrato valendo.
-- **A presença** usa o formato da importação (`dias[dia] = { hora, origens, modalidades }`, hora menor, origens somadas). A volta reaproveita `fecharComoVolta` e `montarVolta`, com o mesmo id. Até 500 passagens por pedido, uma transação por aluno, em grupos de 20. Item fora do formato volta em `ignoradas`.
+- **A presença** usa o formato da importação (`dias[dia] = { hora, horas, origens, modalidades }`: `hora` é a menor, `horas` são todas as entradas do dia, as origens se somam). O dia de antes de 22/12/2026 só tem `hora`. A volta reaproveita `fecharComoVolta` e `montarVolta`, com o mesmo id. Até 500 passagens por pedido, uma transação por aluno, em grupos de 20. Item fora do formato volta em `ignoradas`.
 - **Contagens do dia** em `integrations.catraca.contagens.<AAAA-MM-DD>` (`pessoas`, `semVinculo`), com `FieldValue.increment`.
 - **A tela** é Configurações → Conexões → Catraca (`CatracaSection.jsx`): chave, situação, horário e quem ficou sem vínculo. O aviso de sem sinal é do navegador (`avisoDaCatraca`, `useAvisosNovos`).
 - **STRONIX Catraca, o programa com tela** (`catraca/app`, fase 1 aprovada pelo Johnny em 14/12/2026; proposta https://claude.ai/artifact/RXfuUTn7L4NxvV2xCPystd; instalação em `catraca/app/LEIAME.md`): Electron com instalador NSIS gerado pelo `.github/workflows/catraca-instalador.yml`. Dois modos, escolhidos na primeira tela: Recepção (o mesmo agente do `catraca/`, mais a tela de quem passou, os avisos e a liberação à mão) e Só impressão (busca, quem chegou e a ficha do Coach). A Next Fit continua decidindo a entrada (caminho A).
@@ -371,6 +371,7 @@ Proposta aprovada pelo Johnny em 07/12/2026: https://claude.ai/artifact/PZxHR5J2
 - Ação `coach-aulas-do-dia` em `api/_coachTurma.js`, pela chave `sck_` (`abrirPeloCoach`). Só lê. `dia` opcional (padrão hoje em Brasília), de ontem a amanhã (`TURMA_DIAS`); 600 pedidos por hora por academia.
 - Cada aula: chave, grade, modalidade, início, duração, vagas, status, professor (`{ id, nome }` do `stronix_professores`, que o Coach acha pelo `stronilead_professor_id` do membro), os alunos na aula (marcada, presente ou faltou; a cancelada sai) com `leadId`, nome, origem e status, e a fila com `leadId` e nome. Nada de telefone, contrato ou ficha (`aulaParaATurma`).
 - As aulas saem do `aulasDaSemana`, com os fixos conciliados, sem a conta de quem não ocupa vaga. Leitura em `lerDiaDaTurma` (`_coachAgendaDados.js`). Teste: `api/__tests__/coachTurma.test.js`.
+- **A presença pelo tablet** (22/12/2026, ver "Presença na aula"): cada aluno vem com `chegou` (a hora da catraca que vale para a aula), e a aula com `confirmada` (`{ em, por }` ou null), `podeConfirmar` e `catraca` (`{ ligada, emDia }`). A ação `coach-aula-confirmar` recebe `chave`, `presentes`, `faltas`, `extras` e `professor` (o nome, que o Coach tira do turno aberto com o código), só da aula de hoje, no mesmo limite por hora.
 
 ### Agenda do aluno pelo app (PR 1 da agenda do aluno)
 
@@ -858,7 +859,7 @@ Com o módulo, matrícula e renovação abrem uma gaveta em passos no lugar do `
 
 ## Agendas (grade de horários, horário fixo e Agenda da semana)
 
-Spec em `docs/superpowers/specs/2026-12-03-agendas-design.md`. Tudo atrás do Stronix 2.0, menos a Agenda diária e a Grade de horários com os horários de aula experimental e de visita, que valem para todas as academias (ver "Sem o Stronix 2.0" abaixo). A presença e o Concluir aula (PR 4) ainda não existem.
+Spec em `docs/superpowers/specs/2026-12-03-agendas-design.md`. Tudo atrás do Stronix 2.0, menos a Agenda diária e a Grade de horários com os horários de aula experimental e de visita, que valem para todas as academias (ver "Sem o Stronix 2.0" abaixo). A presença está em "Presença na aula", abaixo.
 
 - **Grade de horários** (`gradeHorarios`, `/<academia>/grade-de-horarios`, segundo item do grupo Agenda do menu), da permissão `agenda.grade` (`ACTIONS.AGENDA_GRADE`, em `SO_DO_GESTOR`). Tela em `src/views/agenda/`: `GradeHorariosView` (quadro da semana com todas as grades, uma cor por modalidade, e a lista ao lado), `QuadroSemana` e `GradeGaveta`. Contas do quadro em `src/lib/agenda/quadro.js`.
   - Cor da modalidade por nome normalizado (Pilates verde-água, Funcional rosa, Musculação violeta, reserva por ordem), com tom de texto próprio no escuro (`--mtd`).
@@ -887,6 +888,19 @@ Spec em `docs/superpowers/specs/2026-12-03-agendas-design.md`. Tudo atrás do St
 - **Cores:** `ocupacaoContraste.test.js` confere 4,5:1 nos níveis da Ocupação, nos estados da Agenda e nos blocos da Grade, claro e escuro.
 - **Limites:** duas marcações simultâneas passam o limite da semana; a consulta das aulas gravadas cresce com o tempo; a leitura das aulas do aluno na ficha não tem limite; as travas de vagas da Grade leem sem transação; a aula fixa que ninguém tocou não aparece no histórico. Nada foi visto logado com dado real.
 - **Testes:** `agendaSemana`, `agendaAluno`, `agendaOcupacao`, `agendaRules`, `agendaWrites`, `agendaLeituras`, `screenParams.agenda`, `ocupacaoContraste`, `gradesRules` e, em jsdom, `agenda`, `ocupacao`, `frequenciaAgenda`.
+
+### Presença na aula
+
+Johnny, 22/12/2026: confirmar sozinho depois do horário "não vai funcionar", e só a catraca também não, porque o aluno entra e vai para a musculação. Proposta: https://claude.ai/artifact/Esz82U9XY75PzqgUexn6Sp. A catraca deixa a lista pronta, e o professor (ou quem tem `agenda.marcar`) confirma quem estava na aula. **Nada vira presença nem falta sem alguém confirmar.**
+
+- **Regras puras** em `src/lib/agenda/presenca.js`: `chegadaNaAula` (a passagem de 1 hora antes do início até o fim; entre várias, a última até o início), `conferenciaDaAula` (`confirmada`, `conferir` ou null; só aulas de `CONFERIR_DESDE` em diante e de até 7 dias), `impedeConfirmar` e `confirmarNoLido`.
+- **Gravação só pelo servidor** (`api/_aulaPresenca.js`, sem função nova nem regra nova do Firestore): `aula-chegadas` e `aula-confirmar` do `api/zap.js`, pelo ID token, e a `coach-aula-confirmar` do tablet usam a mesma `confirmarAula`. O professor confirma a aula dele (`professorId`) e corrige no próprio dia; quem tem `agenda.marcar` confirma qualquer uma e corrige por 7 dias.
+- **O que grava:** `status` `presente` ou `faltou` em cada reserva, `chegou` com a hora da catraca, `veioNaAcademia: true` em quem passou na catraca e não fez a aula, e `concluidaEm` e `concluidaPor` na aula, que continua `aberta`. Veio e não fez conta como aula usada, mas não como falta na ficha. Todo aluno da aula precisa estar em `presentes` ou `faltas`; se a lista mudou no meio, recusa (`LISTA_MUDOU`).
+- **Quem apareceu sem marcar** entra na confirmação (até 5 por vez), pelas mesmas travas de marcar: contrato da modalidade, limite da semana ou reposição, outra aula na hora e vaga. Não aceita exceção; ela se faz pelo Marcar.
+- **Telas:** na `AulaGaveta`, o bloco Presença (`PresencaDaAula.jsx`) toma o lugar dos Marcados quando a aula acaba, ou antes pelo "Fazer a chamada"; o bloco da semana diz "A conferir" ou "Confirmada". Na Frequência da ficha, o estado `veio` ("veio à academia, mas não fez a aula"), em âmbar, fora das Faltas em aula marcada.
+- **Catraca sem sinal no horário:** a tela avisa e ninguém vem marcado.
+- **Limites:** a falta não abre vaga na aula, então a aula cheia não recebe quem apareceu sem marcar; confirmar não grava em `stronix_presencas`; o app do aluno e a Carreira ainda não usam a presença.
+- Testes: `agendaPresenca.test.js`, `api/__tests__/aulaPresenca.test.js`, `coachTurma.test.js`, `agenda.behavior.test.js` e `agendaFrequencia.test.js`.
 
 ### Reposição, fila, aula cancelada e exceção (PR 3)
 

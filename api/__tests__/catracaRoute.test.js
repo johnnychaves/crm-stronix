@@ -298,7 +298,7 @@ describe('catraca-presencas', () => {
     const r = await chamar('catraca-presencas', { passagens: [passagem()] });
     expect(r.status).toBe(200);
     expect(r.corpo).toEqual({ ok: true, gravadas: 1, jaExistiam: 0, voltaram: 0, semVinculo: 0, ignoradas: [] });
-    expect(mes()).toEqual({ leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', origens: ['catraca'], modalidades: [] } } });
+    expect(mes()).toEqual({ leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', horas: ['07:04'], origens: ['catraca'], modalidades: [] } } });
     expect(contagens('2026-11-29')).toEqual({ pessoas: 1 });
   });
 
@@ -314,7 +314,7 @@ describe('catraca-presencas', () => {
     semearAluno();
     ctx.banco.semear(A('stronix_presencas', 'l1_2026-11'), { leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '09:00', origens: ['agenda'], modalidades: ['Funcional'] } } });
     await chamar('catraca-presencas', { passagens: [passagem()] });
-    expect(mes().dias['2026-11-29']).toEqual({ hora: '07:04', origens: ['agenda', 'catraca'], modalidades: ['Funcional'] });
+    expect(mes().dias['2026-11-29']).toEqual({ hora: '07:04', horas: ['07:04', '09:00'], origens: ['agenda', 'catraca'], modalidades: ['Funcional'] });
   });
 
   it('passagem de quem não tem vínculo é descartada e contada', async () => {
