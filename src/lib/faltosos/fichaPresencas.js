@@ -8,7 +8,7 @@ import { medidoTexto, motivoNaTela } from './risco.js';
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { roleLabel } from '../acesso.js';
-import { isZapSignalInteraction } from '../leads.js';
+import { isMensagemAutomatica, isZapSignalInteraction } from '../leads.js';
 import { TIMELINE_SYSTEM_KIND, timelineTypeLabel, zapSignalDayOf, zapSignalLabel } from '../timeline.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -168,7 +168,7 @@ const cortar = (t) => (t.length > RESUMO_MAX ? `${t.slice(0, RESUMO_MAX).trimEnd
 export function equipePorDia(interacoes, usuarios = []) {
   const out = new Map();
   const linhas = (interacoes || [])
-    .filter((i) => i && i._kind !== TIMELINE_SYSTEM_KIND && !(isZapSignalInteraction(i) && i.signal === 'lead_escreveu'))
+    .filter((i) => i && i._kind !== TIMELINE_SYSTEM_KIND && !(isZapSignalInteraction(i) && (i.signal === 'lead_escreveu' || isMensagemAutomatica(i))))
     .map((i) => ({ i, d: getSafeDateOrNull(i.createdAt) }))
     .filter(({ d }) => d)
     .sort((a, b) => a.d - b.d);

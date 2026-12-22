@@ -13,7 +13,7 @@ export const AREA_COACH = 'coach';
 export const GRUPOS_DE_AREAS = Object.freeze([
   ['Vendas e dinheiro', ['visao', 'leads', 'contratos', 'financeiro', 'relatorios']],
   ['Alunos e aulas', ['clientes', 'agenda', AREA_COACH]],
-  ['Equipe e academia', ['meta', 'carreira', 'config']],
+  ['Equipe e academia', ['meta', 'carreira', 'mensagens', 'feed', 'config']],
 ]);
 
 // O que a área cobre, em uma frase, e o nome que ela tem no menu.
@@ -27,6 +27,8 @@ export const SOBRE_A_AREA = Object.freeze({
   relatorios: ['Os relatórios de leads.', 'Relatórios'],
   carreira: ['O plano de carreira, o perfil de cada pessoa da equipe e a importação dos faltosos.', 'Carreira'],
   agenda: ['Agenda diária, Grade de horários e Ocupação.', 'Agenda'],
+  mensagens: ['As mensagens automáticas aos alunos, por app, WhatsApp e e-mail.', 'Mensagens'],
+  feed: ['As postagens no Feed do app do aluno e os comentários dos alunos.', 'Feed'],
   config: ['As seções de Configurações, uma por uma.', 'Configurações'],
   [AREA_COACH]: ['O papel da pessoa no STRONIX Coach, o sistema de treino.', 'STRONIX Coach'],
 });
@@ -85,6 +87,8 @@ export function menuDoPerfil(r) {
   if (tem(ACTIONS.TELA_OCUPACAO)) itens.push(['Ocupação', false]);
   if (tem(ACTIONS.ROTINAS_MONTAR)) itens.push(['Rotinas', false]);
   if (tem(ACTIONS.CARREIRA_EQUIPE)) itens.push(['Carreira', false]);
+  if (tem(ACTIONS.MENSAGENS_MONTAR)) itens.push(['Mensagens', false]);
+  if (tem(ACTIONS.FEED_POSTAR)) itens.push(['Feed', false]);
   if (porId.config.acoes.some(tem) || tem(ACTIONS.CARREIRA_EQUIPE) || tem(ACTIONS.FALTOSOS_IMPORTAR)) itens.push(['Configurações', false]);
   return itens.map(([nome, soVe]) => ({ nome, soVe }));
 }

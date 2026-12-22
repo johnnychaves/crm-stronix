@@ -44,7 +44,7 @@ const GRADE_MUITAS = 'bg-[var(--mbg2)] text-foreground dark:text-[var(--mtd)]';
 // desenha onde ele vai cair, e `info.realce` ('ok' ou 'aviso') contorna os
 // horários que ele cruza. `tutorial` (texto, ou função que recebe o `info` do
 // bloco) vai no data-tutorial do bloco: o passeio da Agenda acende o primeiro.
-export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true, soltar = null, fantasma = null, tutorial = null }) {
+export function QuadroSemana({ grades, modalities, editId = null, selId = null, hoverId = null, previa = [], onAula, vazio = false, datas = null, infoDaAula = null, agora = null, chaveSel = null, acaoDoDia = null, legenda = true, soltar = null, fantasma = null, tutorial = null, arrastar = null }) {
   const editada = editId ? grades.find((g) => g.id === editId) : null;
   const ids = new Set(modalities.map((m) => m.id));
   // A grade de aula experimental tem a faixa dela ao lado da faixa das aulas da
@@ -132,8 +132,8 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                 {fantasma && fantasma.diaSemana === d.id && (
                   <span
                     aria-hidden="true"
-                    className={cn('pointer-events-none absolute inset-x-[-4px] z-20 flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-card px-1.5 font-display text-[11.5px] font-semibold shadow-lg ring-2',
-                      fantasma.aviso ? 'text-amber-800 ring-amber-500 dark:text-amber-200' : 'text-violet-700 ring-violet-500 dark:text-violet-300')}
+                    className={cn('pointer-events-none absolute inset-x-[-4px] z-20 flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[7px] bg-white px-1.5 dark:bg-ink-900 font-display text-[11.5px] font-semibold shadow-lg ring-2',
+                      fantasma.aviso ? 'text-amber-800 ring-amber-500 dark:text-amber-200' : fantasma.mover ? 'text-brand-700 ring-brand-500 dark:text-brand-300' : 'text-violet-700 ring-violet-500 dark:text-violet-300')}
                     style={{ top: ((fantasma.minuto - de * 60) / 60) * H + 1, height: Math.max(14, ((fantasma.duracaoMin || 60) / 60) * H - 3) }}
                   >
                     <span className="num">{horaDoMinuto(fantasma.minuto)}</span>
@@ -158,6 +158,9 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                         const doAgendar = tipoDaGrade(g) !== TIPOS_DE_GRADE.AULA;
                         const info = infoDaAula ? infoDaAula(g, x, d.id) : null;
                         const curto = info?.curto ?? info?.texto;
+                        // Mudar o horário arrastando: o bloco de uma pessoa só se pega e se solta noutro dia e hora.
+                        const pega = Boolean(arrastar && info && arrastar.pode?.(info));
+                        const saiu = Boolean(arrastar?.origemId && arrastar.origemId === x.id);
                         return [
                           // O fundo do cartão por baixo do bloco da Agenda, que é translúcido: a linha de agora não aparece através dele.
                           info && <span key={`f-${g.id}-${x.id}`} aria-hidden="true" className="pointer-events-none absolute inset-x-0 rounded-[7px] bg-page before:absolute before:inset-0 before:rounded-[inherit] before:bg-card" style={pos(x)} />,
@@ -171,6 +174,10 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                             aria-pressed={editId === g.id ? selId === x.id : info && 'selecionada' in info ? Boolean(info.selecionada) : undefined}
                             aria-label={info?.rotulo ?? `${g.name || 'Grade nova'}${doAgendar ? ` (${NOMES_DOS_TIPOS[tipoDaGrade(g)].toLowerCase()})` : ''}, ${d.nome.toLowerCase()} ${x.inicio}, ${plural(vagas, 'vaga', 'vagas')}`}
                             onClick={() => onAula?.(g, x)}
+                            draggable={pega || undefined}
+                            onDragStart={pega ? (e) => { e.dataTransfer.setData('text/plain', x.id); e.dataTransfer.effectAllowed = 'move'; arrastar.onInicio?.(info, x); } : undefined}
+                            onDragEnd={pega ? () => arrastar.onFim?.() : undefined}
+                            title={pega ? 'Arraste para mudar o horário' : undefined}
                             className={cn(
                               'absolute inset-x-0 flex items-center justify-between gap-1 overflow-hidden whitespace-nowrap rounded-[7px] px-1.5 font-display text-[11.5px] font-semibold',
                               info && '@container',
@@ -188,7 +195,9 @@ export function QuadroSemana({ grades, modalities, editId = null, selId = null, 
                               ((editId === g.id && selId === x.id) || (chaveSel && chaveSel === x.id) || info?.selecionada) && 'ring-2 ring-foreground',
                               info?.realce === 'ok' && 'ring-2 ring-teal-500 ring-offset-1 ring-offset-card',
                               info?.realce === 'aviso' && 'ring-2 ring-amber-500 ring-offset-1 ring-offset-card',
-                              info?.selecionada && 'animate-in zoom-in-95 duration-150'
+                              info?.selecionada && 'animate-in zoom-in-95 duration-150',
+                              pega && 'cursor-grab active:cursor-grabbing',
+                              saiu && 'opacity-35 outline-dashed outline-[1.5px] outline-offset-[-1.5px] outline-[var(--mt)]'
                             )}
                             style={pos(x)}
                           >

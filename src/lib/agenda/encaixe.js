@@ -316,3 +316,25 @@ export function pedidoDoHorario(info, agora = new Date()) {
     horarioId: info.horario.id,
   };
 }
+
+// Mudar o horário arrastando (proposta de 18/12/2026): os professores do
+// agendamento que já têm outra aula experimental no novo horário, pela duração
+// do registro. Só avisa, não barra. Devolve [{ nome, com, hora }].
+export function professoresOcupados({ registro, at, registros = [] }) {
+  if (!registro || registro.type === 'visita' || !(at instanceof Date)) return [];
+  const idsDe = (r) => (Array.isArray(r.professorIds) && r.professorIds.length ? r.professorIds : [r.professorId]).filter(Boolean);
+  const meus = idsDe(registro);
+  if (!meus.length) return [];
+  const comLista = Array.isArray(registro.professorIds) && registro.professorIds.length > 0;
+  const nomeDe = (id) => (comLista ? (registro.professorNames || [])[registro.professorIds.indexOf(id)] : registro.professorName) || '';
+  const ini = at.getTime();
+  const fim = ini + DURACAO_DO_REGISTRO * 60000;
+  const saida = [];
+  for (const r of lista(registros)) {
+    if (r.id === registro.id || r.type === 'visita' || r.status !== 'agendada') continue;
+    const t = tempo(r.scheduledFor);
+    if (!Number.isFinite(t) || t >= fim || t + DURACAO_DO_REGISTRO * 60000 <= ini) continue;
+    for (const id of idsDe(r)) if (meus.includes(id)) saida.push({ nome: nomeDe(id), com: nomeCurto(r.leadName), hora: horaDe(dataDe(r.scheduledFor)) });
+  }
+  return saida;
+}

@@ -10,17 +10,30 @@
 // formulário (teclado e toque). Soltar abre a confirmação, com o aviso quando
 // o encaixe cruza um horário cheio, e confirmar volta para a ficha com o
 // Agendar aberto no encaixe: a gravação é a do Agendar (handleWizardConfirm).
+//
+// Mudar o horário (Johnny, 18/12/2026; proposta
+// https://claude.ai/artifact/2orkZeXBbQzWRWJxvSj8fX): quem tem agenda.marcar
+// arrasta o bloco de uma pessoa só para outro dia e hora da semana, de 15 em
+// 15 minutos. No bloco com mais de uma pessoa, o "Mudar horário" da gaveta põe
+// a pessoa na faixa "Mudar o horário", que arrasta ou escolhe pelo formulário
+// (o único caminho no toque e no teclado). Soltar abre a confirmação, com o
+// aviso do horário cheio (a regra do encaixe) e do professor que já tem outra
+// aula na hora; a gravação é o moverNoHorario (moverHorarioWrites.js).
 import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { AlertTriangle, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, HelpCircle, MapPin, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, CalendarPlus, ChevronLeft, ChevronRight, GripVertical, HelpCircle, MapPin, UserRound, X } from 'lucide-react';
+import { ACTIONS, can } from '../../lib/acesso.js';
+import { MODULES, hasModule } from '../../lib/modules.js';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { MOVER_RECUSA, avisoDaMudanca, moverNoHorario } from '../../lib/agenda/moverHorarioWrites.js';
 import { cn } from '../../lib/utils.js';
 import { canAccess, hrefFor } from '../../lib/routes.js';
 import { diasDaSemana, segundaDe } from '../../lib/agenda/semana.js';
 import { estiloDaModalidade } from '../../lib/agenda/quadro.js';
-import { DURACAO_DO_REGISTRO, nomeCurto, TIPOS_DE_HORARIO } from '../../lib/agenda/horariosExp.js';
+import { DURACAO_DO_REGISTRO, horaDe, nomeCurto, TIPOS_DE_HORARIO } from '../../lib/agenda/horariosExp.js';
 import {
-  ENCAIXE_PASSO_MIN, FAIXA_ENCAIXE, encaixeDoState, instanteDoEncaixe, planoDoEncaixe,
-  quadroDosHorarios, semEncaixe, textoDoEncaixe,
+  ENCAIXE_PASSO_MIN, FAIXA_ENCAIXE, diaPorExtenso, encaixeDoState, instanteDoEncaixe, planoDoEncaixe,
+  professoresOcupados, quadroDosHorarios, semEncaixe, textoDoEncaixe,
 } from '../../lib/agenda/encaixe.js';
 import { somarDias } from '../../lib/faltosos/dias.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
@@ -85,8 +98,16 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const segunda = f.semana || segundaDe(hoje);
   const { registros, erro } = useRegistrosDosHorarios({ db, enabled: listenersActive, desde: segunda, dias: 7 });
   const encaixe = encaixeDoState(location.state);
-  const [sobre, setSobre] = useState(null); // { dia, minuto } enquanto arrasta
-  const [soltou, setSoltou] = useState(null); // { dia, minuto } da confirmação
+  const toast = useToast();
+  const [sobreSt, setSobre] = useState(null); // { dia, minuto } enquanto arrasta
+  const [soltouSt, setSoltou] = useState(null); // { dia, minuto } da confirmação
+  // Mudar o horário (proposta de 18/12/2026): o agendamento que está sendo
+  // mudado. `arrastando` é o arrasto direto do bloco (sem a bandeja).
+  const [movendoSt, setMovendo] = useState(null);
+  const soltouRef = useRef(null);
+  const faixaRef = useRef(null);
+  const [gravando, setGravando] = useState(false);
+  const gravandoRef = useRef(false);
   const formId = useId();
   const origem = useRef(null);
   const tituloRef = useRef(null);
@@ -94,16 +115,30 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const [formHora, setFormHora] = useState('');
 
   const dias = diasDaSemana(segunda).map((x) => x.dia);
+  const dataDoReg = (r) => (r?.scheduledFor?.toDate ? r.scheduledFor.toDate() : r?.scheduledFor instanceof Date ? r.scheduledFor : null);
+  const podeMover = Boolean(appUser?.authUid) && can(appUser, ACTIONS.AGENDA_MARCAR);
+  // Muda quem está marcado e ainda não começou.
+  const movivel = (r) => podeMover && r?.status === 'agendada' && (dataDoReg(r)?.getTime() ?? 0) > agora.getTime();
+  const movendoDe = (r, deId, arrastando = false) => ({
+    registro: r, deId, arrastando, nome: r.leadName || 'Lead',
+    tipo: r.type === 'visita' ? TIPOS_DE_HORARIO.VISITA : TIPOS_DE_HORARIO.AULA,
+    modalidade: r.type === 'visita' ? null : r.modality, unidade: r.type === 'visita' ? r.unit : null, de: dataDoReg(r),
+  });
+  const movendo = movendoSt;
+  const sobre = sobreSt;
+  const soltou = soltouSt;
+  // O que está sendo posto no quadro: o encaixe que veio da ficha ou o agendamento que muda.
+  const alvo = encaixe || (movendo ? { tipo: movendo.tipo, modalidade: movendo.modalidade, unidade: movendo.unidade, ignorarIds: [movendo.registro.id] } : null);
   const datas = dias.map(dataLocal);
   const quadro = quadroDosHorarios({
     horariosExperimental, horariosVisita, datas, registros: registros || [], modalities, units, agora,
   });
 
-  const planoEm = (dia, minuto) => (encaixe ? planoDoEncaixe({
-    horarios: encaixe.tipo === TIPOS_DE_HORARIO.VISITA ? horariosVisita : horariosExperimental,
-    tipo: encaixe.tipo, at: instanteDoEncaixe(datas[dia - 1], minuto),
-    modalidade: encaixe.modalidade, unidade: encaixe.unidade, registros: registros || [], agora,
-    modalities, units, ignorarIds: encaixe.ignorarIds,
+  const planoEm = (dia, minuto) => (alvo ? planoDoEncaixe({
+    horarios: alvo.tipo === TIPOS_DE_HORARIO.VISITA ? horariosVisita : horariosExperimental,
+    tipo: alvo.tipo, at: instanteDoEncaixe(datas[dia - 1], minuto),
+    modalidade: alvo.modalidade, unidade: alvo.unidade, registros: registros || [], agora,
+    modalities, units, ignorarIds: alvo.ignorarIds,
   }) : null);
   const planoSobre = sobre ? planoEm(sobre.dia, sobre.minuto) : null;
   const planoSoltou = soltou ? planoEm(soltou.dia, soltou.minuto) : null;
@@ -112,7 +147,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   // O passeio (agendaTutorial.js) não abre no meio de um encaixe nem com a
   // gaveta de um horário aberta.
   const comQuadro = Boolean(registros) && !erro && !quadro.semHorario;
-  const tutorial = useTutorialDaAgenda({ db, appUser, pronta: comQuadro && !encaixe && !f.bloco, tituloRef });
+  const tutorial = useTutorialDaAgenda({ db, appUser, pronta: comQuadro && !encaixe && !movendo && !f.bloco, tituloRef });
   const passos = passosDaAgenda({
     vista: 'exp', trocaVista: !soExp,
   });
@@ -138,6 +173,35 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         },
       },
     });
+  };
+
+  const pararDeMover = () => { setMovendo(null); setSobre(null); setSoltou(null); soltouRef.current = null; };
+  // Grava pelo moverNoHorario (moverHorarioWrites.js): relê o lead e o
+  // registro, confere as vagas do horário novo e grava num lote. O horário
+  // cheio que a pessoa viu na janela vai como aceito ("Mudar assim mesmo").
+  const confirmarMudanca = async () => {
+    if (!movendo || !planoSoltou || planoSoltou.passou || gravandoRef.current) return;
+    if (movendo.de && planoSoltou.at.getTime() === movendo.de.getTime()) return;
+    // O relógio da tela anda por minuto e para na pausa: confere no clique.
+    if (planoSoltou.at.getTime() <= Date.now()) { toast.warning('Esse horário já passou. Escolha outro.'); return; }
+    gravandoRef.current = true;
+    setGravando(true);
+    try {
+      await moverNoHorario({
+        db, appUser, registro: movendo.registro, at: planoSoltou.at,
+        aceitos: planoSoltou.cheios.map((c) => c.horario.id),
+        freepassOn: hasModule(appUser?.tenantModules, MODULES.FALTOSOS),
+        config: { horariosExperimental, horariosVisita, modalities, units },
+      });
+      toast.success(`Horário de ${nomeCurto(movendo.nome).split(' ')[0]} mudado para ${diaPorExtenso(planoSoltou.at, agora).toLowerCase()}, ${horaDe(planoSoltou.at)}.`);
+      pararDeMover();
+    } catch (e) {
+      if (!Object.values(MOVER_RECUSA).includes(e?.code) && e?.code !== 'permission-denied') console.error(e);
+      toast.error(avisoDaMudanca(e));
+    } finally {
+      gravandoRef.current = false;
+      setGravando(false);
+    }
   };
 
   const titulo = (
@@ -208,7 +272,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
   const infoDaAula = (g, x) => {
     const i = quadro.info.get(x.id);
     if (!i) return null;
-    return realce.has(x.id) ? { ...i, realce: realce.get(x.id) } : i;
+    return realce.has(x.id) && x.id !== movendo?.deId ? { ...i, realce: realce.get(x.id) } : i;
   };
   const aberto = f.bloco ? quadro.info.get(f.bloco) ?? null : null;
   const fecharBloco = () => {
@@ -217,7 +281,7 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
     setF({ bloco: null });
     setTimeout(() => { if (el?.isConnected) el.focus(); }, 0);
   };
-  const nomeDoLead = encaixe?.nome ? nomeCurto(encaixe.nome) : 'Lead';
+  const nomeDoLead = encaixe?.nome ? nomeCurto(encaixe.nome) : movendo ? nomeCurto(movendo.nome) : 'Lead';
   const oQue = encaixe?.tipo === TIPOS_DE_HORARIO.VISITA ? `Visita · ${encaixe.unidade}` : `Aula experimental · ${encaixe?.modalidade}`;
   const diasFuturos = dias.map((d, i) => ({ dia: d, i })).filter(({ dia }) => dia >= hoje);
   const verPeloForm = (e) => {
@@ -225,8 +289,13 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
     const i = dias.indexOf(formDia);
     const m = /^(\d{2}):(\d{2})$/.exec(formHora);
     if (i < 0 || !m) return;
-    setSoltou({ dia: i + 1, minuto: Number(m[1]) * 60 + Number(m[2]) });
+    const minuto = Number(m[1]) * 60 + Number(m[2]);
+    // Mudar o horário anda de 15 em 15 minutos, como o arrasto.
+    setSoltou({ dia: i + 1, minuto: movendo ? Math.round(minuto / ENCAIXE_PASSO_MIN) * ENCAIXE_PASSO_MIN : minuto });
   };
+  const oQueMove = movendo ? (movendo.tipo === TIPOS_DE_HORARIO.VISITA ? `Visita · ${movendo.unidade}` : `Aula experimental · ${movendo.modalidade}`) : '';
+  const toque = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const deTexto = movendo?.de ? `${diaPorExtenso(movendo.de, agora)}, ${horaDe(movendo.de)}` : '';
 
   return (
     <div className="flex flex-col gap-4">
@@ -277,6 +346,51 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
         </section>
       )}
 
+      {movendo && !movendo.arrastando && !encaixe && (
+        <section ref={faixaRef} tabIndex={-1} aria-label="Mudar o horário" className={cn(CARD, 'flex flex-col gap-3 outline-none focus-visible:anel-foco border-brand-300 bg-brand-50/60 p-3.5 dark:border-brand-500/40 dark:bg-brand-500/10')}>
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              draggable
+              onDragStart={(e) => { e.dataTransfer.setData('text/plain', movendo.registro.id); e.dataTransfer.effectAllowed = 'move'; }}
+              onDragEnd={() => setSobre(null)}
+              className="flex cursor-grab items-center gap-2.5 rounded-xl border border-brand-300 bg-card px-3 py-2 shadow-card active:cursor-grabbing dark:border-brand-500/40"
+            >
+              {!toque && <GripVertical size={14} className="text-muted-foreground" aria-hidden="true" />}
+              <span className="grid size-8 place-items-center rounded-lg bg-brand-600 text-white">
+                {movendo.tipo === TIPOS_DE_HORARIO.VISITA ? <MapPin size={15} aria-hidden="true" /> : <BookOpen size={15} aria-hidden="true" />}
+              </span>
+              <div>
+                <div className="text-[13.5px] font-semibold text-foreground">{movendo.nome}</div>
+                <div className="num text-[11.5px] text-muted-foreground">{`${oQueMove} · ${deTexto}`}</div>
+              </div>
+            </div>
+            <p className="min-w-[220px] flex-1 text-[13px] text-muted-foreground" aria-live="polite">
+              {textoSobre
+                ? <><b className="font-semibold text-foreground">{textoSobre.quando}</b> {textoSobre.aviso || textoSobre.ocupa}</>
+                : toque ? 'Escolha o novo dia e a hora. O horário anda de 15 em 15 minutos.' : 'Arraste para o novo dia e hora. O horário anda de 15 em 15 minutos.'}
+            </p>
+            <button type="button" onClick={pararDeMover} aria-label="Desistir de mudar o horário" className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco">
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+          <form onSubmit={verPeloForm} className="flex flex-wrap items-end gap-2 border-t border-brand-200 pt-3 dark:border-brand-500/30">
+            {!toque && <span className="text-[12.5px] text-muted-foreground">Ou escolha sem arrastar:</span>}
+            <label className="flex flex-col gap-1 text-[12px] font-semibold text-foreground" htmlFor={`${formId}-mdia`}>
+              Dia
+              <select id={`${formId}-mdia`} value={formDia} onChange={(e) => setFormDia(e.target.value)} className={CAMPO}>
+                <option value="">Escolha</option>
+                {diasFuturos.map(({ dia, i }) => <option key={dia} value={dia}>{`${NOMES_DIA[i]} ${ddmm(dia)}`}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] font-semibold text-foreground" htmlFor={`${formId}-mhora`}>
+              Hora
+              <input id={`${formId}-mhora`} type="time" step={ENCAIXE_PASSO_MIN * 60} value={formHora} onChange={(e) => setFormHora(e.target.value)} className={cn(CAMPO, 'num')} />
+            </label>
+            <SettingsBtn type="submit" aria-disabled={!formDia || !formHora || undefined}>Ver a mudança</SettingsBtn>
+          </form>
+        </section>
+      )}
+
       <section aria-label="Experimentais e visitas da semana" data-tutorial="agenda-quadro" className={cn(CARD, 'p-4')}>
         <QuadroSemana
           grades={quadro.grades}
@@ -293,13 +407,19 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
           }}
           legenda={false}
           tutorial={blocoDoTutorial}
-          soltar={encaixe ? {
+          arrastar={!encaixe ? {
+            pode: (info) => info.ocupantes.length === 1 && movivel(info.ocupantes[0]),
+            origemId: movendo?.deId ?? null,
+            onInicio: (info, x) => { setSoltou(null); soltouRef.current = null; setMovendo(movendoDe(info.ocupantes[0], x.id, true)); },
+            onFim: () => { setSobre(null); if (!soltouRef.current) setMovendo(null); },
+          } : null}
+          soltar={alvo ? {
             duracaoMin: DURACAO_DO_REGISTRO,
             onSobre: (dia, minuto) => { if (sobre?.dia !== dia || sobre?.minuto !== minuto) setSobre({ dia, minuto }); },
-            onSoltar: (dia, minuto) => { setSobre(null); setSoltou({ dia, minuto }); },
+            onSoltar: (dia, minuto) => { setSobre(null); soltouRef.current = { dia, minuto }; setSoltou({ dia, minuto }); },
             onSair: () => setSobre(null),
           } : null}
-          fantasma={sobre ? { diaSemana: sobre.dia, minuto: sobre.minuto, duracaoMin: DURACAO_DO_REGISTRO, texto: nomeDoLead.split(' ')[0], aviso: Boolean(planoSobre?.cheios.length) } : null}
+          fantasma={sobre ? { diaSemana: sobre.dia, minuto: sobre.minuto, duracaoMin: DURACAO_DO_REGISTRO, texto: nomeDoLead.split(' ')[0], aviso: Boolean(planoSobre?.cheios.length), mover: Boolean(movendo) } : null}
         />
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-[12.5px] text-muted-foreground">
           {quadro.faixas.map((m) => (
@@ -317,7 +437,17 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
       )}
 
       {aberto && (
-        <HorarioGaveta key={f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} listenersActive={listenersActive} onClose={fecharBloco} />
+        <HorarioGaveta
+          key={f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} listenersActive={listenersActive} onClose={fecharBloco}
+          podeMover={movivel}
+          onMover={(r) => {
+            setF({ bloco: null });
+            setFormDia(''); setFormHora('');
+            setMovendo(movendoDe(r, aberto.ocupantes.length === 1 ? f.bloco : null, false));
+            // A gaveta fecha: o foco vai para a faixa, que tem o formulário.
+            setTimeout(() => faixaRef.current?.focus(), 0);
+          }}
+        />
       )}
 
       <Dialog open={Boolean(soltou && encaixe)} onOpenChange={(v) => { if (!v) setSoltou(null); }}>
@@ -351,6 +481,68 @@ export function AgendaExperimentais({ appUser, db, modalities = [], units = [], 
                 <SettingsBtn kind="soft" size={36} type="button" onClick={() => setSoltou(null)}>Cancelar</SettingsBtn>
                 <SettingsBtn kind="primary" size={36} type="button" aria-disabled={planoSoltou.passou || undefined} onClick={confirmar}>
                   {cheio ? 'Encaixar assim mesmo' : 'Encaixar'}
+                </SettingsBtn>
+              </DialogFooter>
+            </DialogContent>
+          );
+        })()}
+      </Dialog>
+
+      <Dialog open={Boolean(soltou && movendo && !encaixe)} onOpenChange={(v) => { if (!v) { setSoltou(null); soltouRef.current = null; if (movendo?.arrastando) setMovendo(null); } }}>
+        {soltou && movendo && planoSoltou && (() => {
+          const t = textoDoEncaixe(planoSoltou, agora);
+          const cheio = planoSoltou.cheios.length > 0;
+          const profs = professoresOcupados({ registro: movendo.registro, at: planoSoltou.at, registros: registros || [] });
+          const igual = movendo.de && planoSoltou.at.getTime() === movendo.de.getTime();
+          const paraTexto = `${diaPorExtenso(planoSoltou.at, agora)}, ${horaDe(planoSoltou.at)}`;
+          return (
+            <DialogContent className="gap-5 rounded-2xl sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="text-[16px]">{`Mudar o horário de ${movendo.nome}`}</DialogTitle>
+                <DialogDescription className="text-[12.5px]">
+                  {movendo.tipo === TIPOS_DE_HORARIO.VISITA ? `Visita na unidade ${movendo.unidade}` : `Aula experimental de ${movendo.modalidade}`}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-3">
+                <div>
+                  <small className="block text-[11.5px] font-semibold text-muted-foreground">Era</small>
+                  <span className="num text-[14px] font-semibold text-muted-foreground line-through decoration-1">{deTexto}</span>
+                </div>
+                <ArrowRight size={16} className="text-muted-foreground" aria-hidden="true" />
+                <div>
+                  <small className="block text-[11.5px] font-semibold text-brand-700 dark:text-brand-300">Fica</small>
+                  <span className="num font-display text-[15px] font-bold text-foreground">{paraTexto}</span>
+                </div>
+              </div>
+              {planoSoltou.passou ? (
+                <p role="alert" className="text-[13px] text-rose-700 dark:text-rose-300">Esse horário já passou. Escolha outro.</p>
+              ) : igual ? (
+                <p className="text-[13px] text-foreground">É o mesmo horário de antes.</p>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {cheio ? (
+                    <div role="alert" className="flex gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+                      <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <span>{t.aviso}</span>
+                    </div>
+                  ) : (
+                    <p className="text-[13px] text-foreground">{t.ocupa}</p>
+                  )}
+                  {profs.length > 0 && (
+                    <div className="flex gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+                      <UserRound size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <span>{profs.map((x) => `${x.nome} já tem a aula experimental de ${x.com} às ${x.hora}.`).join(' ')} Dá para mudar assim mesmo.</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="text-[12.5px] text-muted-foreground">
+                {`${movendo.tipo === TIPOS_DE_HORARIO.VISITA ? 'A unidade continua a mesma' : 'Os professores continuam os mesmos'}, e a ficha de ${nomeCurto(movendo.nome).split(' ')[0]} ganha uma anotação com a mudança.`}
+              </p>
+              <DialogFooter className="items-center pt-1">
+                <SettingsBtn kind="soft" size={36} type="button" onClick={() => { setSoltou(null); soltouRef.current = null; if (movendo.arrastando) setMovendo(null); }}>Cancelar</SettingsBtn>
+                <SettingsBtn kind="primary" size={36} type="button" aria-disabled={planoSoltou.passou || igual || gravando || undefined} onClick={confirmarMudanca}>
+                  {gravando ? 'Mudando…' : cheio || profs.length ? 'Mudar assim mesmo' : 'Mudar o horário'}
                 </SettingsBtn>
               </DialogFooter>
             </DialogContent>
