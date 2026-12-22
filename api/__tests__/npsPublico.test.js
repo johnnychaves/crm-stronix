@@ -129,6 +129,19 @@ describe('nps-info', () => {
     });
   });
 
+  it('a pergunta chega com o nome do professor, e a da academia por último', async () => {
+    put('stronix_nps_pesquisas', 'jun', {
+      ...banco.docs.get(`${BASE}/stronix_nps_pesquisas/jun`),
+      perguntas: [{ id: 'p1', texto: 'Como você avalia o atendimento de [professor]?', principal: true }],
+      perguntaAcademia: 'E a academia?',
+    });
+    put('stronix_professores', 'p1', { ...banco.docs.get(`${BASE}/stronix_professores/p1`), tratamento: 'professor' });
+    expect((await info()).body.pesquisa.perguntas).toEqual([
+      { id: 'p1', texto: 'Como você avalia o atendimento do professor Bruno?' },
+      { id: 'academia', texto: 'E a academia?' },
+    ]);
+  });
+
   it('a página tem fundo escuro: usa o logo para fundo escuro quando a academia tem um', async () => {
     banco.docs.set(`tenants/${T}`, { displayName: 'Academia Teste', modules: ['faltosos'], settings: { logoUrl: 'https://x/logo.png', logoFundoEscuroUrl: 'https://x/logo-escuro.png' } });
     expect((await info()).body.logoUrl).toBe('https://x/logo-escuro.png');
@@ -215,12 +228,24 @@ describe('nps-answer', () => {
     const res = await answer();
     expect(res.body).toEqual({ ok: true });
     const resp = banco.docs.get(`${BASE}/stronix_nps_respostas/jun_ana`);
-    expect(resp).toEqual({ pesquisaId: 'jun', professorId: 'p1', leadId: 'ana', nome: 'Ana Lima Souza', notas: { p1: 10, p2: 8 }, comentario: 'Ótimas aulas.', criadaEm: 'TS' });
+    expect(resp).toEqual({ pesquisaId: 'jun', professorId: 'p1', leadId: 'ana', nome: 'Ana Lima Souza', notas: { p1: 10, p2: 8 }, notaAcademia: null, comentario: 'Ótimas aulas.', via: 'link', criadaEm: 'TS' });
     expect(JSON.stringify(resp)).not.toContain(CPF);
     const tot = banco.docs.get(`${BASE}/stronix_nps_totais/jun_p1`);
     expect(tot).toMatchObject({ pesquisaId: 'jun', professorId: 'p1', turma: 20, respostas: 1 });
     expect(tot.porPergunta.p1).toMatchObject({ soma: 10, promotores: 1 });
     expect(tot.porPergunta.p2).toMatchObject({ soma: 8, neutros: 1 });
+  });
+
+  // A nota da academia é da academia: se caísse no total do professor, ele a leria.
+  it('com a nota da academia, soma num total próprio, sem professorId, e o do professor não muda por ela', async () => {
+    put('stronix_nps_pesquisas', 'jun', { ...banco.docs.get(`${BASE}/stronix_nps_pesquisas/jun`), perguntaAcademia: 'E a academia?' });
+    expect((await answer()).body).toEqual({ ok: false, motivo: 'notas' });
+    expect((await answer({ notas: { p1: 10, p2: 8, academia: 3 } })).body).toEqual({ ok: true });
+    expect(banco.docs.get(`${BASE}/stronix_nps_respostas/jun_ana`)).toMatchObject({ notas: { p1: 10, p2: 8 }, notaAcademia: 3 });
+    expect(Object.keys(banco.docs.get(`${BASE}/stronix_nps_totais/jun_p1`).porPergunta)).toEqual(['p1', 'p2']);
+    const daAcademia = banco.docs.get(`${BASE}/stronix_nps_totais/jun_academia`);
+    expect(daAcademia).toMatchObject({ pesquisaId: 'jun', academia: true, respostas: 1, porPergunta: { academia: { soma: 3, detratores: 1 } } });
+    expect(daAcademia).not.toHaveProperty('professorId');
   });
 
   it('a segunda resposta é recusada e os totais não mudam', async () => {
