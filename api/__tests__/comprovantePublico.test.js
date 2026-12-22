@@ -89,12 +89,48 @@ describe('comprovante-info', () => {
         codigo: 'REC-20261201-AB12', status: 'valido', aluno: 'Mariana Teste', plano: 'Clube+ Start', comContrato: true,
         itens: [{ rotulo: '2 de 10', descricao: null, vencimento: '2026-11-20', valorCentavos: 13080, multaCentavos: 262, jurosCentavos: 48 }],
         dispensado: false, totalCentavos: 13390, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: null, autorizacao: null, nsu: null, data: '2026-12-01',
-        recebidoPorNome: 'Ana Souza', canceladoEm: null,
+        recebidoPorNome: 'Ana Souza', canceladoEm: null, notas: [],
       },
     });
     const json = JSON.stringify(r.body);
     for (const interno of ['lead-ana', 'contrato-k1', 'titulo-t2', 'consultora-c1', T]) expect(json, interno).not.toContain(interno);
     expect(limitador.chaves).toEqual(['comprovante-info:203.0.113.7']);
+  });
+
+  describe('a nota fiscal do recebimento', () => {
+    const nota = (parte, over = {}) => banco.docs.set(`artifacts/${T}/public/data/stronix_notas/${ID}_${parte}`, {
+      tenantId: T, comprovanteId: ID, leadId: 'lead-ana', tituloIds: ['titulo-t2'], parte, status: 'autorizada', donoAuthUid: 'uid-dono',
+      tomador: { nome: 'Mariana Teste', cpfFinal: '09' },
+      emissor: { ref: 'ref-interna', numero: `48${parte}`, codigoVerificacao: `COD${parte}`, pdfUrl: `https://focus/nota${parte}.pdf`, xmlUrl: 'https://focus/x.xml' }, ...over,
+    });
+
+    it('vai só com o número, o código e o PDF das emitidas, na ordem das partes', async () => {
+      nota(2);
+      nota(1);
+      nota(3, { status: 'agendada', emissor: null });
+      nota(4, { status: 'cancelada' });
+      nota(5, { comprovanteId: 'outro' });
+      const r = await info();
+      expect(r.body.comprovante.notas).toEqual([
+        { numero: '481', verificacao: 'COD1', pdf: 'https://focus/nota1.pdf' },
+        { numero: '482', verificacao: 'COD2', pdf: 'https://focus/nota2.pdf' },
+      ]);
+      for (const interno of ['ref-interna', 'uid-dono', 'cpfFinal', 'x.xml', 'lead-ana']) expect(JSON.stringify(r.body), interno).not.toContain(interno);
+    });
+
+    it('sem PDF, vale a página da nota; endereço que não é https não sai', async () => {
+      nota(1, { emissor: { numero: '481', url: 'https://nfse/481' } });
+      nota(2, { emissor: { numero: '482', pdfUrl: 'javascript:alert(1)' } });
+      expect((await info()).body.comprovante.notas).toEqual([
+        { numero: '481', verificacao: null, pdf: 'https://nfse/481' }, { numero: '482', verificacao: null, pdf: null },
+      ]);
+    });
+
+    it('o comprovante cancelado não mostra nota', async () => {
+      nota(1);
+      banco.docs.set(CAMINHO, { ...COMP, status: 'cancelado' });
+      expect((await info()).body.comprovante.notas).toEqual([]);
+    });
   });
 
   it('a dispensa vira só "dispensado", sem o motivo', async () => {

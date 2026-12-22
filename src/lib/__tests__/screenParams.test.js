@@ -33,7 +33,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
     expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
-    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia']);
+    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'notas']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
       for (const n of nomes) expect(proibidos, n).not.toContain(n);
@@ -848,7 +848,17 @@ describe('Financeiro', () => {
   const ler = (q) => readScreenParams('financeiro', q, ctx);
 
   it('sem nada no endereço: equipe toda, esta semana e o caixa de hoje', () => {
-    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01' });
+    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas' });
+  });
+
+  it('a aba Notas fiscais: o mês e o filtro no endereço, e o que não vale cai no padrão', () => {
+    expect(ler('?mes=2027-03&notas=agendadas')).toMatchObject({ mesNotas: '2027-03', filtroNotas: 'agendadas' });
+    expect(ler('?mes=2024-12').mesNotas).toBe('2024-12');
+    for (const q of ['?mes=2024-11', '?mes=2027-12', '?mes=2026-13', '?mes=ontem']) expect(ler(q).mesNotas, q).toBe('2026-12');
+    expect(ler('?notas=qualquer').filtroNotas).toBe('todas');
+    const q = (v) => screenParamsQuery('financeiro', { ...ler(''), ...v }, ctx);
+    expect(q({})).toBe('');
+    expect(q({ mesNotas: '2026-11', filtroNotas: 'canceladas' })).toBe('?mes=2026-11&notas=canceladas');
   });
 
   it('lê consultor, atalho e dia passado; ignora dia futuro e atalho desconhecido', () => {

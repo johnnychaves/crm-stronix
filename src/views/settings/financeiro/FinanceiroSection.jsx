@@ -2,7 +2,8 @@
 // Configurações → Administrativo → Financeiro, só com o Stronix 2.0 (spec
 // 2026-12-01-financeiro-c, "A configuração do Financeiro"). A multa, os juros ao
 // mês e a tolerância da parcela vencida, e a taxa da maquininha por forma e,
-// no crédito, por vez (PR 3). Cada campo grava sozinho ao sair dele
+// no crédito, por vez (PR 3). Em cima, a nota fiscal de serviço
+// (NotaFiscalPainel, spec 2026-12-16-nota-fiscal-design). Cada campo grava sozinho ao sair dele
 // (blur ou Enter), com merge; o que não passa mostra o problema e não grava. A
 // configuração chega pelo GeneralConfigContext (o App assina o documento).
 import { useId, useState } from 'react';
@@ -10,10 +11,14 @@ import { SettingsPanel, SettingsSectionHeader } from '../../../components/ui/Set
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { acrescimoDe } from '../../../lib/financeiro/acrescimo.js';
+import { isGestor } from '../../../lib/acesso.js';
 import { cobraAcrescimo, configFinanceiro, CREDITO_VEZES_NA_TELA, lerDias, lerPercentual, percentualTexto, problemaDoCampo, TAXA_FORMAS } from '../../../lib/financeiro/config.js';
 import { gravarConfigFinanceiro } from '../../../lib/financeiro/configWrites.js';
 import { fmtBRL } from '../../../lib/format.js';
+import { configNotaFiscal } from '../../../lib/notaFiscal/config.js';
+import { gravarConfigNota } from '../../../lib/notaFiscalWrites.js';
 import { cn } from '../../../lib/utils.js';
+import { NotaFiscalPainel } from './NotaFiscalPainel.jsx';
 
 const brl = (c) => fmtBRL(c / 100);
 const diasTexto = (n) => (n ? String(n) : '');
@@ -77,12 +82,18 @@ function exemploTexto(cfg) {
   return `Exemplo: uma parcela de R$ 100,00 paga 10 dias depois do vencimento fica ${brl(10000 + a.multaCentavos + a.jurosCentavos)} (multa de ${brl(a.multaCentavos)} e juros de ${brl(a.jurosCentavos)}).`;
 }
 
-export function FinanceiroSection({ db, appUser }) {
+export function FinanceiroSection({ db, appUser, notasHref = null }) {
   const toast = useToast();
   const lido = useGeneralConfig()?.financeiro;
   const cfg = configFinanceiro(lido);
   const salvar = async (campo, valor) => {
     await gravarConfigFinanceiro({ db, campo, valor, appUser });
+    toast.success('Salvo.');
+  };
+  // O App entrega a configuração da nota já lida (notaFiscal); fora dele, o padrão.
+  const nota = lido?.notaFiscal ?? configNotaFiscal(null);
+  const salvarNota = async (campo, valor) => {
+    await gravarConfigNota({ db, campo, valor, appUser });
     toast.success('Salvo.');
   };
   let corpo;
@@ -93,6 +104,7 @@ export function FinanceiroSection({ db, appUser }) {
   } else {
     corpo = (
       <>
+        <NotaFiscalPainel cfg={nota} onSalvar={salvarNota} gestor={isGestor(appUser)} notasHref={notasHref} />
         <SettingsPanel title="Multa e juros" hint="Cobrados no Receber quando a parcela está vencida. Quem recebe pode dispensar, com o motivo." padded>
           <div className="flex flex-wrap gap-6">
             <CampoConfig campo="multaPercent" rotulo="Multa" unidade="%" vazio="não cobra" ajuda="Uma vez, sobre o valor da parcela. De 0 a 20%." valor={cfg.multaPercent} ler={lerPercentual} texto={percentualTexto} onSalvar={salvar} />
@@ -120,7 +132,7 @@ export function FinanceiroSection({ db, appUser }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <SettingsSectionHeader title="Financeiro" hint="Multa e juros da parcela vencida e a taxa da maquininha. Valem para os próximos recebimentos." />
+      <SettingsSectionHeader title="Financeiro" hint="A nota fiscal de serviço, a multa e os juros da parcela vencida e a taxa da maquininha. Valem para os próximos recebimentos." />
       {corpo}
     </div>
   );

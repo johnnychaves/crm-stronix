@@ -154,6 +154,8 @@ export const FINANCEIRO_SUBS = Object.freeze({
   'a-receber': 'a-receber',
   caixa: 'caixa',
   vendas: 'vendas',
+  // Só desenhada com a nota fiscal ligada alguma vez; sem ela cai na Cobrar.
+  notas: 'notas-fiscais',
 });
 
 // As abas das Mensagens automáticas (proposta de 16/12/2026): as automações

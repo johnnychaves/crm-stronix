@@ -5,6 +5,8 @@
 // restante já pago, o desfazer espera o recebimento do restante ser desfeito.
 // O comprovante do recebimento (Financeiro C, PR 2) é achado pelo título, com
 // Enviar e Imprimir; o recebimento feito antes dele ganha "Gerar comprovante".
+// As notas fiscais do recebimento aparecem embaixo, com as ações delas (spec
+// 2026-12-16-nota-fiscal-design).
 import { useEffect, useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
@@ -12,10 +14,17 @@ import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { ACTIONS, can, donoFiltro } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
 import { CODIGO_CARTAO_MAX, codigoCartao, cpfFinal, ehCartao, limparCodigoCartao } from '../lib/financeiro/recebimento.js';
-import { restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
+import { hojeEmBrasilia, restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
 import { completarCartao, desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
 import { buscarComprovanteDoTitulo, gerarComprovante } from '../lib/financeiro/comprovantesWrites.js';
 import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
+import { NotasDoRecebimento } from '../components/financeiro/NotasDoRecebimento.jsx';
+import { CancelarNotaModal } from './CancelarNotaModal.jsx';
+import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { useNotasDoLead } from '../hooks/useNotas.js';
+import { useAcoesDaNota } from '../hooks/useAcoesDaNota.js';
+import { avisoAoDesfazer, notasDoTitulo, temNotaFiscal } from '../lib/notaFiscalMes.js';
+import { acertarNotasDoRecebimento } from '../lib/notaFiscalApi.js';
 import { BOTAO_CONTORNO } from '../views/financeiro/estilos.js';
 import { cn } from '../lib/utils.js';
 
@@ -86,6 +95,11 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     return () => { vivo = false; };
   }, [db, tituloId, donoDoFinanceiro]);
 
+  const cfgNota = useGeneralConfig()?.financeiro?.notaFiscal ?? null;
+  const { notas: notasDoLead } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoDoFinanceiro, active: temNotaFiscal(cfgNota) });
+  const notas = notasDoTitulo(notasDoLead, tituloId);
+  const daNota = useAcoesDaNota();
+
   const gerar = async () => {
     if (gerando) return;
     setGerando(true);
@@ -148,6 +162,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     setErro('');
     try {
       await desfazerRecebimento({ db, lead, appUser, titulo, motivo: motivo.trim() });
+      acertarNotasDoRecebimento(cfgNota, tituloId);
       toast.success('Recebimento desfeito.');
       onDone?.();
     } catch (e) {
@@ -157,6 +172,11 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
       setBusy(false);
     }
   };
+
+  // Uma janela por vez: a do cancelamento toma o lugar desta e volta para ela.
+  if (daNota.cancelando) {
+    return <CancelarNotaModal lead={lead} nota={daNota.cancelando} onConfirmar={daNota.confirmarCancelar} onClose={daNota.fecharCancelar} />;
+  }
 
   return (
     <PopupShell
@@ -299,8 +319,21 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
         </div>
       )}
 
+      {!desfazendo && !completando && (
+        <NotasDoRecebimento
+          notas={notas}
+          hoje={hojeEmBrasilia()}
+          podeEmitir={can(appUser, ACTIONS.FIN_RECEBER)}
+          podeCancelar={gestor}
+          ocupadas={daNota.ocupadas}
+          onAcao={daNota.agir}
+          onSair={onClose}
+        />
+      )}
+
       {desfazendo && (
         <>
+          {avisoAoDesfazer(notas) && <PopupNote>{avisoAoDesfazer(notas)}</PopupNote>}
           {restante?.status === 'aberto' && (
             <PopupNote>O restante de {brl(restante.valorCentavos)}, ainda em aberto, é cancelado junto.</PopupNote>
           )}

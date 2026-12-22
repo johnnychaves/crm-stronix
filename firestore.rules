@@ -734,6 +734,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // As notas fiscais de serviço (spec 2026-12-16-nota-fiscal-design): uma
+    // por recebimento, ou uma por repasse do cartão de crédito. Só o servidor
+    // grava (a emissão e a conferência com o emissor passam pela api/, com o
+    // SDK de administrador); lê quem lê os comprovantes, com o mesmo "Só os
+    // dele" do Financeiro.
+    match /artifacts/{appId}/public/data/stronix_notas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && mexeNoFinanceiro(appId)
+        && (alcanceTudo(appId, 'financeiro') || resource == null || resource.data.get('donoAuthUid', null) == request.auth.uid);
+      allow write: if false;
+    }
+
     // Mensagens automáticas aos alunos (proposta de 16/12/2026), só com o
     // Stronix 2.0. Uma automação por documento, gravada inteira por quem tem
     // mensagens.montar (src/lib/mensagens/mensagensWrites.js), com exatamente

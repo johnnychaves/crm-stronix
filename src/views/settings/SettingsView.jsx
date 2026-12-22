@@ -34,6 +34,7 @@ import { GymProfileTab } from './GymProfileTab.jsx';
 import { PlanInvoicesTab } from './PlanInvoicesTab.jsx';
 import { SettingsRail } from './SettingsRail.jsx';
 import { settingsRailGroups, settingsSection, temStronix2 } from '../../lib/settingsRail.js';
+import { ACTIONS, can } from '../../lib/acesso.js';
 import { hrefFor, parseAppPath } from '../../lib/routes.js';
 import { leadFunnelsOf } from '../../lib/crm/scope.js';
 
@@ -236,7 +237,7 @@ function SettingsView({
         {secao === 'comissoes' && (
           <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} />
         )}
-        {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} />}
+        {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} notasHref={can(appUser, ACTIONS.TELA_FINANCEIRO) ? hrefFor(tenantSlug, 'financeiro', { sub: 'notas' }) : null} />}
         {secao === 'modalidades' && (
           <SchedulingSection
             title="Modalidades e unidades" hint="As modalidades que a academia oferece, onde ela funciona e os horários de aula experimental e de visita."

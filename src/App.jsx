@@ -77,6 +77,7 @@ import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
 import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
 import { configFinanceiro } from './lib/financeiro/config.js';
+import { configNotaFiscal } from './lib/notaFiscal/config.js';
 import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle, canAccess } from './lib/routes.js';
 import { funnelFromSearch } from './lib/screenParams.js';
 import {
@@ -447,12 +448,13 @@ function AppInner() {
       : { ...CONFIG_FALTOSOS_PADRAO, pronta: false, erro: false }
   ), [faltososLido, faltososTenant]);
   // Configuração do Financeiro (Financeiro C): multa, juros e tolerância. Só com
-  // o módulo, como a dos faltosos, e pela mesma razão a academia vai junto.
+  // o módulo, como a dos faltosos, e pela mesma razão a academia vai junto. A
+  // nota fiscal mora no mesmo documento e vai junto, já lida (notaFiscal).
   const [financeiroLido, setFinanceiroLido] = useState({ tenant: null, data: null, erro: false });
   const financeiro = useMemo(() => (
     financeiroLido.tenant !== null && financeiroLido.tenant === faltososTenant
-      ? { ...configFinanceiro(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
-      : { ...configFinanceiro(null), pronta: false, erro: false }
+      ? { ...configFinanceiro(financeiroLido.data), notaFiscal: configNotaFiscal(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
+      : { ...configFinanceiro(null), notaFiscal: configNotaFiscal(null), pronta: false, erro: false }
   ), [financeiroLido, faltososTenant]);
   // Horários de aula experimental e de visita: moram na Grade de horários, nas
   // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
