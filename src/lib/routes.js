@@ -148,6 +148,9 @@ export const RELATORIOS_SUBS = Object.freeze({
   saidas: 'saidas',
   'sem-vir': 'sem-vir',
   bloqueados: 'bloqueados',
+  recebimentos: 'recebimentos',
+  inadimplencia: 'inadimplencia',
+  'a-receber': 'a-receber',
 });
 
 // Abas da tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber): a

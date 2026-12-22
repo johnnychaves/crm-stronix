@@ -1,8 +1,9 @@
 // Tela dos Relatórios (spec docs/superpowers/specs/2026-10-09-relatorios-de-leads-design.md).
 // O relatório de Leads, com cinco submenus (Entrada de leads, Conversão,
-// Visitas e aulas experimentais, Perdas e Leads parados), e o de Clientes, com
+// Visitas e aulas experimentais, Perdas e Leads parados), o de Clientes, com
 // cinco (Base de clientes, Renovações, Saídas e, só na STRONIX Gestão, Sem vir
-// e Clientes bloqueados). O submenu vem do endereço (section, a sub-tela que o
+// e Clientes bloqueados), e o Financeiro, com três (Recebimentos, Inadimplência
+// e A receber), só na Gestão e para quem abre a tela Financeiro. O submenu vem do endereço (section, a sub-tela que o
 // App lê) e o período e os filtros vêm da
 // query (useScreenParams). As contas são as do painel CRM, em
 // src/lib/relatorios/leads/, e a carga é a do painel (useCrmSources), com os
@@ -13,7 +14,8 @@
 // Operacional (src/lib/relatorios/clientes/): a tela só busca os leads deles.
 // Sem vir e Bloqueados são retrato de agora e leem também a catraca, os
 // faltosos, os contratos para assinar e as parcelas vencidas, só com eles
-// abertos. Desenhada com a skill frontend-design, no molde do handoff em
+// abertos. Os do Financeiro saem das parcelas (useTitulosFinanceiro), com as
+// contas da tela Financeiro (src/lib/relatorios/financeiro/). Desenhada com a skill frontend-design, no molde do handoff em
 // docs/superpowers/specs/handoff-relatorios/.
 //
 // A lista ao lado mostra só o nome de cada relatório, sem número (decisão do
@@ -49,13 +51,16 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useLeadsDosContratos } from '../../hooks/useLeadsDosContratos.js';
 import { useFaltandoAgora, useIntegracaoDaCatraca } from '../../hooks/useRetratoDosClientes.js';
 import { useBloqueadosPorAssinatura } from '../../hooks/useBloqueadosPorAssinatura.js';
-import { useTitulosVencidos } from '../../hooks/useTitulosFinanceiro.js';
+import { useTitulosAbertosEntre, useTitulosPagosEntre, useTitulosVencidos } from '../../hooks/useTitulosFinanceiro.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { baseReport } from '../../lib/relatorios/clientes/base.js';
 import { renovacoesReport } from '../../lib/relatorios/clientes/renovacoes.js';
 import { saidasReport } from '../../lib/relatorios/clientes/saidas.js';
 import { leadIdsDosAtivos, semVirReport } from '../../lib/relatorios/clientes/semVir.js';
 import { bloqueadosReport, leadIdsDosBloqueados, parcelasAntesDe } from '../../lib/relatorios/clientes/bloqueados.js';
+import { diasDosRecebimentos, leadIdsDosTitulos, recebimentosReport } from '../../lib/relatorios/financeiro/recebimentos.js';
+import { inadimplenciaReport } from '../../lib/relatorios/financeiro/inadimplencia.js';
+import { aReceberReport, SEM_FIM } from '../../lib/relatorios/financeiro/aReceber.js';
 import { leadIdsDoPeriodo, nomeDoArquivo } from '../../lib/relatorios/clientes/comum.js';
 import { downloadCsv, toCsv } from '../../lib/csvExport.js';
 import { DashedNote } from '../dashboard/CrmParts.jsx';
@@ -72,6 +77,9 @@ import { RenovacoesSection } from './RenovacoesSection.jsx';
 import { SaidasSection } from './SaidasSection.jsx';
 import { SemVirSection } from './SemVirSection.jsx';
 import { BloqueadosSection } from './BloqueadosSection.jsx';
+import { RecebimentosSection } from './RecebimentosSection.jsx';
+import { InadimplenciaSection } from './InadimplenciaSection.jsx';
+import { AReceberSection } from './AReceberSection.jsx';
 import { FiltrosDeClientes } from './FiltrosDeClientes.jsx';
 
 // A conta e a tela de cada submenu, pelo id do endereço (RELATORIOS_SUBS).
@@ -86,6 +94,9 @@ const REPORTS = Object.freeze({
   saidas: saidasReport,
   'sem-vir': semVirReport,
   bloqueados: bloqueadosReport,
+  recebimentos: recebimentosReport,
+  inadimplencia: inadimplenciaReport,
+  'a-receber': aReceberReport,
 });
 const SECTIONS = Object.freeze({
   entrada: EntradaSection,
@@ -98,9 +109,12 @@ const SECTIONS = Object.freeze({
   saidas: SaidasSection,
   'sem-vir': SemVirSection,
   bloqueados: BloqueadosSection,
+  recebimentos: RecebimentosSection,
+  inadimplencia: InadimplenciaSection,
+  'a-receber': AReceberSection,
 });
 // O retrato de agora: sem período na barra, sem mês para carregar e com o dia de hoje no nome do arquivo.
-const SNAPSHOT = Object.freeze(['parados', 'sem-vir', 'bloqueados']);
+const SNAPSHOT = Object.freeze(['parados', 'sem-vir', 'bloqueados', 'inadimplencia', 'a-receber']);
 // Renovações olha para a frente: os contratos que ainda vão vencer.
 const mesesAFrente = (secao) => (secao === 'renovacoes' ? 6 : 0);
 const NADA = Object.freeze([]);
@@ -132,11 +146,13 @@ export function RelatoriosView({
       .sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [sources]
   );
-  const { contratos, planos, professores, renewalGraceDays } = useGeneralConfig();
+  const { contratos, planos, professores, renewalGraceDays, financeiro: configFinanceiro } = useGeneralConfig();
   const planosDaBarra = useMemo(() => emOrdem(planos), [planos]);
   const profsDaBarra = useMemo(() => emOrdem(professores), [professores]);
   const gestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
-  const secao = relatoriosSection(section, gestao);
+  // O grupo Financeiro e a parcela em atraso são de quem abre a tela Financeiro.
+  const veParcelas = can(appUser, ACTIONS.TELA_FINANCEIRO);
+  const secao = relatoriosSection(section, gestao, veParcelas);
   const paramsCtx = useMemo(
     () => ({
       currentKey, todayKey, users, podeResp: true, respPadrao: [], funis: leadFunnels, origens,
@@ -147,38 +163,53 @@ export function RelatoriosView({
   const [params, setParams] = useScreenParams('relatorios', paramsCtx);
   const { monthKey, periodo, de, ate, dias, resp, origem, funnel, planoIds, profIds, recorte } = params;
 
-  const clientes = relatoriosGroup(secao) === 'clientes';
+  const grupo = relatoriosGroup(secao);
+  const clientes = grupo === 'clientes';
+  const financeiro = grupo === 'financeiro';
+  // Clientes e Financeiro saem dos contratos e dos leads deles; Leads, dos meses do CRM.
+  const dosContratos = grupo !== 'leads';
   const snapshot = SNAPSHOT.includes(secao);
   const semVir = secao === 'sem-vir';
   const bloqueados = secao === 'bloqueados';
+  const recebimentos = secao === 'recebimentos';
+  const inadimplencia = secao === 'inadimplencia';
+  const aReceber = secao === 'a-receber';
   const retrato = semVir || bloqueados;
   const period = useMemo(() => periodFromParams({ periodo, de, ate, monthKey }, now), [periodo, de, ate, monthKey, now]);
   const cmp = useMemo(() => previousPeriod(period, now), [period, now]);
   // A lista vira texto antes do useMemo: o relógio refaz o período a cada
   // minuto, e a carga só pode mudar quando os meses mudam. Leads parados não
-  // pede mês, nem os de Clientes: com a lista vazia, a carga fica pronta na hora.
-  const keysText = snapshot || clientes ? '' : reportMonthKeys(period, cmp, currentKey).join(',');
+  // pede mês, nem os de Clientes e do Financeiro: com a lista vazia, a carga fica pronta na hora.
+  const keysText = snapshot || dosContratos ? '' : reportMonthKeys(period, cmp, currentKey).join(',');
   const monthKeys = useMemo(() => (keysText ? keysText.split(',') : []), [keysText]);
   const src = useCrmSources({ db, enabled: listenersActive, now, monthKeys, liveInteractions: interactions, liveLeads });
   const load = loadState(src.months, monthKeys);
 
-  // Os de Clientes: os contratos do app e, por id, os leads de quem teve
+  // Os de Clientes e do Financeiro: os contratos do app e, por id, os leads de quem teve
   // contrato valendo entre o começo do comparado e o fim do período.
-  const contracts = useMemo(() => (clientes ? normalizeContracts(contratos || []) : NADA), [clientes, contratos]);
+  const contracts = useMemo(() => (dosContratos ? normalizeContracts(contratos || []) : NADA), [dosContratos, contratos]);
   // O retrato de agora dos clientes: a catraca e, conforme o relatório, os
   // faltosos ou os contratos para assinar e as parcelas. Quem não abre o
   // Financeiro não lê parcela, e quem tem "Só os dele" lê só as dele.
-  const veParcelas = can(appUser, ACTIONS.TELA_FINANCEIRO);
+  const hojeTexto = hojeEmBrasilia(now);
   const dono = donoFiltro(appUser, 'financeiro');
   const catraca = useIntegracaoDaCatraca({ db, active: listenersActive && retrato });
   const faltando = useFaltandoAgora({ db, active: listenersActive && semVir });
   const paraAssinar = useBloqueadosPorAssinatura({ db, active: listenersActive && bloqueados });
   const parcelas = useTitulosVencidos({
     db,
-    hoje: bloqueados && veParcelas && catraca.integracao ? parcelasAntesDe(catraca.integracao, hojeEmBrasilia(now)) : null,
+    hoje: inadimplencia ? hojeTexto
+      : bloqueados && veParcelas && catraca.integracao ? parcelasAntesDe(catraca.integracao, hojeTexto) : null,
     dono,
-    active: listenersActive && bloqueados,
+    active: listenersActive && (bloqueados || inadimplencia),
   });
+  const diasPagos = recebimentos ? diasDosRecebimentos(period, cmp) : null;
+  const pagas = useTitulosPagosEntre({ db, de: diasPagos?.de, ate: diasPagos?.ate, dono, active: listenersActive && recebimentos });
+  const aVencer = useTitulosAbertosEntre({ db, de: aReceber ? hojeTexto : null, ate: SEM_FIM, dono, active: listenersActive && aReceber });
+  const doFinanceiro = recebimentos ? pagas : inadimplencia ? parcelas : aVencer;
+  // A multa e os juros da Inadimplência saem da configuração da academia.
+  const financeiroFalhou = financeiro && (doFinanceiro.erro || (inadimplencia && Boolean(configFinanceiro?.erro)));
+  const financeiroPronto = !financeiro || Boolean(doFinanceiro.titulos && (!inadimplencia || configFinanceiro?.pronta));
   const retratoFalhou = retrato && (catraca.erro || (semVir ? faltando.erro : paraAssinar.erro || parcelas.erro));
   const retratoPronto = !retrato || Boolean(catraca.integracao
     && (semVir ? faltando.faltas : paraAssinar.docs && (!veParcelas || parcelas.titulos)));
@@ -194,28 +225,32 @@ export function RelatoriosView({
     } : null),
     [retrato, contracts, now, catraca.integracao, faltando.faltas, paraAssinar.docs, veParcelas, parcelas.titulos, dono]
   );
+  const financeiroCtx = useMemo(
+    () => (financeiro ? { titulos: doFinanceiro.titulos || NADA, financeiro: configFinanceiro, soOsDele: Boolean(dono) } : null),
+    [financeiro, doFinanceiro.titulos, configFinanceiro, dono]
+  );
   const desdeMs = cmp.start.getTime();
   const ateMs = period.fullEnd.getTime();
   const leadIds = useMemo(
-    () => (doRetrato
+    () => (financeiroCtx ? leadIdsDosTitulos(financeiroCtx.titulos) : doRetrato
       ? (semVir ? leadIdsDosAtivos(contracts, doRetrato.now) : leadIdsDosBloqueados(doRetrato))
       : leadIdsDoPeriodo(contracts, { start: new Date(desdeMs), end: new Date(ateMs) })),
-    [doRetrato, semVir, contracts, desdeMs, ateMs]
+    [financeiroCtx, doRetrato, semVir, contracts, desdeMs, ateMs]
   );
   const leadsDosContratos = useLeadsDosContratos({
     db,
     ids: leadIds,
     liveLeads,
-    enabled: listenersActive && clientes && retratoPronto,
+    enabled: listenersActive && dosContratos && retratoPronto && financeiroPronto,
     // A presença e o último contato mudam o dia todo: o retrato relê de hora em hora.
-    geracao: retrato ? `${todayKey}-${now.getHours()}` : null,
+    geracao: retrato || inadimplencia ? `${todayKey}-${now.getHours()}` : null,
   });
 
-  const failed = clientes
-    ? contratosEstado === 'erro' || leadsDosContratos.failed || retratoFalhou
+  const failed = dosContratos
+    ? contratosEstado === 'erro' || leadsDosContratos.failed || retratoFalhou || financeiroFalhou
     : load.failed || (src.failedKeys || []).length > 0;
-  const ready = !failed && (clientes
-    ? contratosEstado === 'pronto' && retratoPronto && leadsDosContratos.ready
+  const ready = !failed && (dosContratos
+    ? contratosEstado === 'pronto' && retratoPronto && financeiroPronto && leadsDosContratos.ready
     : !src.loading && load.ready);
 
   const leadsCtx = useMemo(
@@ -224,14 +259,15 @@ export function RelatoriosView({
     }),
     [now, users, funnels, sources, src.months, src.leadsById, liveLeads, interactions]
   );
-  const clientesCtx = useMemo(
+  const contratosCtx = useMemo(
     () => ({
       now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId,
       ...doRetrato,
+      ...financeiroCtx,
     }),
-    [doRetrato, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
+    [doRetrato, financeiroCtx, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
   );
-  const ctx = clientes ? clientesCtx : leadsCtx;
+  const ctx = dosContratos ? contratosCtx : leadsCtx;
   const funnelId = funnel === 'all' ? null : funnel;
   // O relatório se refaz a cada clique num número, a cada minuto e a cada período
   // novo. A parte pesada, o índice das interações, não vai junto: o reportIndex
@@ -252,10 +288,11 @@ export function RelatoriosView({
   // sem isso este ajuste não pararia de rodar.
   // O mesmo relatório de período sem o recorte da lista: dá as linhas do
   // gráfico por dia, que é o total distribuído e não muda quando um número ou
-  // uma linha de recorte filtra a lista. Os de Clientes não têm gráfico.
+  // uma linha de recorte filtra a lista. Os de Clientes não têm gráfico; dos do
+  // Financeiro, só Recebimentos.
   const uncutReport = useMemo(
-    () => (ready && !snapshot && !clientes ? REPORTS[secao](ctx, { period, cmp, userIds: resp, funnelId, origem }) : null),
-    [ready, snapshot, clientes, secao, ctx, period, cmp, resp, funnelId, origem]
+    () => (ready && !snapshot && !clientes ? REPORTS[secao](ctx, { period, cmp, userIds: resp, funnelId, origem, planoIds, profIds }) : null),
+    [ready, snapshot, clientes, secao, ctx, period, cmp, resp, funnelId, origem, planoIds, profIds]
   );
   const current = report ? { secao, report, period, cmp, allRows: (uncutReport ?? report).rows } : null;
   const [lastGood, setLastGood] = useState(null);
@@ -315,7 +352,7 @@ export function RelatoriosView({
   const doExport = () => {
     if (!exportable) return;
     const datas = shown.report.window || shown.period;
-    const fileName = snapshot ? snapshotFileName(secao, now, relatoriosGroup(secao)) : clientes ? nomeDoArquivo(secao, datas) : exportFileName(secao, datas);
+    const fileName = snapshot ? snapshotFileName(secao, now, grupo) : dosContratos ? nomeDoArquivo(secao, datas, grupo) : exportFileName(secao, datas);
     downloadCsv(fileName, toCsv(shown.report.exportRows, shown.report.exportColumns));
   };
 
@@ -343,7 +380,7 @@ export function RelatoriosView({
       consultor: nomesDe(people, resp) || 'Equipe toda',
       origem,
       funil: funnelName,
-      filtros: clientes ? [
+      filtros: dosContratos ? [
         { label: 'Plano', value: nomesDe(planosDaBarra, planoIds) || 'Todos' },
         { label: 'Professor', value: nomesDe(profsDaBarra, profIds) || 'Todos' },
       ] : null,
@@ -365,7 +402,7 @@ export function RelatoriosView({
     <div className="animate-fade-in flex flex-col gap-6 font-sans lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-7">
       {/* A lista de relatórios sem título: o título da tela é o do cabeçalho do App. */}
       <aside className="lg:sticky lg:top-6">
-        <RelatoriosRail section={secao} onSection={goSection} hrefOf={hrefOf} periodLabel={railPeriodLabel} gestao={gestao} />
+        <RelatoriosRail section={secao} onSection={goSection} hrefOf={hrefOf} periodLabel={railPeriodLabel} gestao={gestao} financeiro={veParcelas} />
       </aside>
       <div className="min-w-0 flex-1">
         <RelatoriosToolbar
@@ -393,7 +430,7 @@ export function RelatoriosView({
           funnel={funnel}
           funnels={leadFunnels}
           onFunnel={(v) => setParams({ funnel: v })}
-          filters={clientes ? {
+          filters={dosContratos ? {
             on: planoIds.length > 0 || profIds.length > 0,
             controls: (compact) => (
               <FiltrosDeClientes
@@ -413,9 +450,9 @@ export function RelatoriosView({
             carregar" aparecem aqui dentro, e não no lugar dela. */}
         <div role="status">
           {failed ? (
-            <DashedNote title={retrato ? 'Não deu para carregar o relatório.' : 'Não deu para carregar o período.'} text="Confira a internet e abra a tela de novo." />
+            <DashedNote title={retrato || financeiro ? 'Não deu para carregar o relatório.' : 'Não deu para carregar o período.'} text="Confira a internet e abra a tela de novo." />
           ) : !shown ? (
-            <p className="py-12 text-center text-[13px] text-muted-foreground">{retrato ? 'Carregando os clientes.' : 'Carregando os números do período.'}</p>
+            <p className="py-12 text-center text-[13px] text-muted-foreground">{retrato ? 'Carregando os clientes.' : financeiro ? 'Carregando as parcelas.' : 'Carregando os números do período.'}</p>
           ) : null}
         </div>
         {!failed && shown && (

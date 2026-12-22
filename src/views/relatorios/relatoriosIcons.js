@@ -1,7 +1,7 @@
-import { CalendarCheck, CalendarX, CirclePause, GraduationCap, Lock, LogOut, RefreshCw, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarX, CircleAlert, CirclePause, GraduationCap, HandCoins, Lock, LogOut, RefreshCw, TrendingDown, TrendingUp, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 
 // O ícone de cada grupo da lista. O de Clientes é o mesmo do item Clientes do menu.
-export const RELATORIOS_GROUP_ICONS = Object.freeze({ leads: Users, clientes: GraduationCap });
+export const RELATORIOS_GROUP_ICONS = Object.freeze({ leads: Users, clientes: GraduationCap, financeiro: Wallet });
 
 // O ícone de cada relatório, pelo id do submenu (src/lib/relatoriosRail.js).
 // A lista ao lado e a apresentação do balão "Novo" usam os mesmos.
@@ -16,6 +16,9 @@ export const RELATORIOS_ICONS = Object.freeze({
   saidas: LogOut,
   'sem-vir': CalendarX,
   bloqueados: Lock,
+  recebimentos: HandCoins,
+  inadimplencia: CircleAlert,
+  'a-receber': CalendarClock,
 });
 
 // A cor do que cada relatório mede, no fundo do ícone (desenho C do mockup
@@ -36,4 +39,7 @@ export const RELATORIOS_TONES = Object.freeze({
   saidas: ROSE,
   'sem-vir': AMBER,
   bloqueados: ROSE,
+  recebimentos: GREEN,
+  inadimplencia: ROSE,
+  'a-receber': BLUE,
 });

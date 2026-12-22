@@ -66,13 +66,14 @@ export function namesOf(ctx) {
 // Contagem por um recorte, do maior para o menor, e o empate pelo nome: a ordem
 // do rankCounts do painel. `keyOf` diz em que linha cada item entra, e `extra`
 // acrescenta o que a linha mostra além do nome (o canal da origem, a nota de
-// Outros).
-export function countRows(items, keyOf, nameOf, tipo, extra = () => ({})) {
+// Outros). `valorDe` soma um valor de cada item no lugar de contar: é o que os
+// relatórios do Financeiro usam, em centavos.
+export function countRows(items, keyOf, nameOf, tipo, extra = () => ({}), valorDe = () => 1) {
   const map = new Map();
   items.forEach((item) => {
     const id = keyOf(item);
     const row = map.get(id) || { key: cutCode(tipo, id), id, name: nameOf(id), count: 0, ...extra(id) };
-    row.count += 1;
+    row.count += valorDe(item);
     map.set(id, row);
   });
   return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
@@ -93,6 +94,7 @@ export const CUT_PREFIX = Object.freeze({
   origem: 'Origem', consultor: 'Consultor', funil: 'Funil', faixa: 'Primeiro contato',
   tipo: 'Tipo', unidade: 'Unidade', modalidade: 'Modalidade', motivo: 'Motivo', etapa: 'Etapa', professor: 'Professor',
   plano: 'Plano', tempo: 'Tempo de casa',
+  forma: 'Forma', quem: 'Recebido por', mes: 'Vence em',
 });
 
 // Texto do filtro aplicado, que a lista mostra: "Origem: Instagram". Os

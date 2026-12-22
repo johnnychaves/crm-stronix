@@ -77,8 +77,8 @@ function RelatoriosGroup({ group, section, hrefOf, onSection, periodLabel = null
   );
 }
 
-export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null, gestao = false }) {
-  const groups = relatoriosGroups(gestao);
+export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null, gestao = false, financeiro = false }) {
+  const groups = relatoriosGroups(gestao, financeiro);
   return (
     <>
       <nav aria-label="Relatórios" className="hidden flex-col gap-1 lg:flex">
