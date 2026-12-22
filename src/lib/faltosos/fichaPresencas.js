@@ -168,7 +168,7 @@ const cortar = (t) => (t.length > RESUMO_MAX ? `${t.slice(0, RESUMO_MAX).trimEnd
 export function equipePorDia(interacoes, usuarios = []) {
   const out = new Map();
   const linhas = (interacoes || [])
-    .filter((i) => i && i._kind !== TIMELINE_SYSTEM_KIND && !(isZapSignalInteraction(i) && i.signal === 'lead_escreveu'))
+    .filter((i) => i && i._kind !== TIMELINE_SYSTEM_KIND && !(isZapSignalInteraction(i) && (i.signal === 'lead_escreveu' || i.signal === 'regua_enviou')))
     .map((i) => ({ i, d: getSafeDateOrNull(i.createdAt) }))
     .filter(({ d }) => d)
     .sort((a, b) => a.d - b.d);

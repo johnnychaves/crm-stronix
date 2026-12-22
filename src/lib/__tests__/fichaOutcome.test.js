@@ -52,6 +52,14 @@ describe('outcomeOptionsFor', () => {
     expect(outcomeOptionsFor(visita, { lead, interactions: [marca({ goalOwnerId: 'bruno' })], now: AGORA }).writeGoalDone).toBe(false);
   });
 
+  it('a visita de outro dia confere a marca do Atrasado, que é a que ela grava', () => {
+    const lead = { ...LEAD, appointmentType: 'visita', appointmentScheduledFor: D(10, 15, 19) };
+    const atrasado = marca({ dailyGoalCategory: DAILY_GOAL_CATEGORIES.ATRASADO });
+    expect(outcomeOptionsFor(visita, { lead, now: AGORA })).toMatchObject({ categorySlug: DAILY_GOAL_CATEGORIES.VISITA_HOJE, writeGoalDone: true });
+    expect(outcomeOptionsFor(visita, { lead, interactions: [atrasado], now: AGORA }).writeGoalDone).toBe(false);
+    expect(outcomeOptionsFor(visita, { lead, interactions: [marca()], now: AGORA }).writeGoalDone).toBe(true);
+  });
+
   it('contato e item vazio não têm desfecho', () => {
     expect(outcomeOptionsFor(ligacao, { lead: LEAD, now: AGORA })).toBeNull();
     expect(outcomeOptionsFor(null, { lead: LEAD, now: AGORA })).toBeNull();

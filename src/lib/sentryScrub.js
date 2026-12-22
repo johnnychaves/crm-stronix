@@ -155,6 +155,9 @@ const COMPROVANTE_PATH_RE = /(\/c\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 // Id do contrato para assinar (/assinar/<academia>/<id>, modelos de contrato,
 // etapa 2): é a chave do link público.
 const ASSINAR_PATH_RE = /(\/assinar\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// O token do "Não quero mais receber" (/sair/<academia>/<token>, mensagens
+// automáticas): leva o id do aluno.
+const SAIR_PATH_RE = /(\/sair\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 
 export function scrubLeadPath(text) {
   if (typeof text !== 'string' || !text) return text;
@@ -166,7 +169,8 @@ export function scrubLeadPath(text) {
     .replace(MODELO_CONTRATO_PATH_RE, '$1:modeloId')
     .replace(EQUIPE_PATH_RE, '$1:pessoaId')
     .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId')
-    .replace(ASSINAR_PATH_RE, '$1:assinaturaId');
+    .replace(ASSINAR_PATH_RE, '$1:assinaturaId')
+    .replace(SAIR_PATH_RE, '$1:token');
 }
 
 // Rede final: troca o id da ficha e o do modelo de rotina em qualquer texto do

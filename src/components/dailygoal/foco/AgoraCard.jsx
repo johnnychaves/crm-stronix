@@ -2,6 +2,8 @@ import { forwardRef, Fragment, useEffect, useRef } from 'react';
 import { Calendar, Check, ChevronDown, Clock, ExternalLink, MessageCircle, Phone, SkipForward, X } from 'lucide-react';
 import { DAILY_GOAL_CATEGORIES as C, getLeadAppointmentDate, isClientLead } from '../../../lib/leads.js';
 import { hojeEmBrasilia } from '../../../lib/faltosos/dias.js';
+import { desfechoAtrasadoOf } from '../../../lib/desfechoAtrasado.js';
+import { dayRefText } from '../../../lib/whenPicker.js';
 import { visitorOf } from '../../../lib/visitante.js';
 import { PresencaFaixa } from '../PresencaFaixa.jsx';
 import { DG_CATEGORY_META } from '../../../lib/dailyGoal.js';
@@ -72,8 +74,12 @@ export const AgoraCard = forwardRef(function AgoraCard(
   useEffect(() => {
     if (retorno) simRef.current?.focus();
   }, [retorno]);
-  const Icon = DG_CATEGORY_META[slug].Icon;
-  const isAppt = slug === C.VISITA_HOJE || slug === C.AULA_HOJE;
+  // O atraso que é uma visita ou uma aula sem desfecho pede o desfecho, como a
+  // de hoje, e não um contato.
+  const tarde = slug === C.ATRASADO ? desfechoAtrasadoOf(lead, now) : null;
+  const tipo = tarde?.slug || slug;
+  const Icon = DG_CATEGORY_META[tipo].Icon;
+  const isAppt = tipo === C.VISITA_HOJE || tipo === C.AULA_HOJE;
   const espera = slug === FOCO_ESPERA;
   // A prova do contato de hoje pelo Stronizap (zapProofToday, de
   // computeDailyGoalSlots). Visita e aula não usam: o próximo passo é o desfecho.
@@ -135,7 +141,7 @@ export const AgoraCard = forwardRef(function AgoraCard(
         </span>
         <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
           <Icon size={14} aria-hidden="true" />
-          {CATEGORY_ONE[slug]}{hora ? ` às ${formatHourLabel(hora)}` : ''}
+          {CATEGORY_ONE[tipo]}{tarde ? ` ${dayRefText(tarde.at, now)}` : hora ? ` às ${formatHourLabel(hora)}` : ''}
         </span>
         {colega && <span className={TAG}>{colega}</span>}
         {lead.hasOtherActivityToday && <span className={TAG}>Já interagido. Feche pela Meta</span>}
@@ -228,10 +234,10 @@ export const AgoraCard = forwardRef(function AgoraCard(
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
         {isAppt ? (
           <>
-            <button type="button" aria-keyshortcuts="C" className={cn(ACT, ACT_MAIN)} onClick={() => onOutcome(lead, 'attended', slug)}>
+            <button type="button" aria-keyshortcuts="C" className={cn(ACT, ACT_MAIN)} onClick={() => onOutcome(lead, 'attended', tipo)}>
               <Check size={15} aria-hidden="true" /> Compareceu <Kbd>C</Kbd>
             </button>
-            <button type="button" aria-keyshortcuts="N" className={ACT} onClick={() => onOutcome(lead, 'no_show', slug)}>
+            <button type="button" aria-keyshortcuts="N" className={ACT} onClick={() => onOutcome(lead, 'no_show', tipo)}>
               <X size={15} aria-hidden="true" /> Não compareceu <Kbd>N</Kbd>
             </button>
             {passou && conversar()}
@@ -240,8 +246,8 @@ export const AgoraCard = forwardRef(function AgoraCard(
                 <button type="button" className={ACT}>Mais <ChevronDown size={14} aria-hidden="true" /></button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-[170px]">
-                <DropdownMenuItem onSelect={() => onReschedule(lead, slug)}><Calendar size={15} aria-hidden="true" /> Remarcar</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onOutcome(lead, 'cancelled', slug)}><X size={15} aria-hidden="true" /> Cancelou</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onReschedule(lead, tipo)}><Calendar size={15} aria-hidden="true" /> Remarcar</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onOutcome(lead, 'cancelled', tipo)}><X size={15} aria-hidden="true" /> Cancelou</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </>

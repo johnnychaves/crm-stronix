@@ -75,6 +75,9 @@ import { ZAP_VIA } from '../src/lib/leads.js';
 import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
+import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
+import { handleMensagensZap } from './_mensagensZap.js';
+import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
 const LEADS_PATH = 'stronix_leads';
 // Config geral da academia (mesmo doc que PaceSection.jsx grava em
@@ -218,6 +221,8 @@ export default withSentry(async function handler(req, res) {
   // A tarefa agendada da Vercel (vercel.json, crons): a conta diária dos
   // faltosos pela catraca, com o CRON_SECRET, antes do caminho do cartão.
   if (req.method === 'GET' && req.query?.acao === 'faltosos-diario') return handleFaltososDiario(req, res);
+  // E as mensagens automáticas aos alunos, de hora em hora (api/_mensagens.js).
+  if (req.method === 'GET' && req.query?.acao === 'mensagens-hora') return handleMensagensHora(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });
@@ -291,6 +296,14 @@ async function handlePost(req, res) {
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
   // STRONIX Pay (link de pagamento da parcela pelo Asaas): ID token da equipe.
   if (typeof action === 'string' && action.startsWith('pay-')) return handlePay(req, res);
+  // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
+  if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
+  // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os
+  // números do Stronizap, ligar um novo e o QR. Quem atende é o api/_mensagensZap.js.
+  if (typeof action === 'string' && action.startsWith('mensagens-zap-')) return handleMensagensZap(req, res);
+  // A aba Leads das réguas (equipe logada, pelo ID token): os números de 30
+  // dias, quem está na régua agora e o Tirar. Quem atende é o api/_mensagensReguasLeads.js.
+  if (typeof action === 'string' && action.startsWith('mensagens-reguas-')) return handleMensagensReguas(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);

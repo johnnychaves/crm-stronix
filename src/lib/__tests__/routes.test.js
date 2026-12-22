@@ -19,7 +19,7 @@ const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios', 'loja',
   'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro', 'gradeHorarios', 'agenda', 'ocupacao',
-  'clientesBloqueados',
+  'clientesBloqueados', 'mensagens', 'feed',
 ];
 
 describe('SCREENS', () => {
@@ -52,7 +52,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'agenda', 'carreira', 'clientes', 'clientes-bloqueados', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
+      'agenda', 'carreira', 'clientes', 'clientes-bloqueados', 'configuracoes', 'feed', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'mensagens', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
@@ -496,7 +496,7 @@ describe('sub-tela no caminho', () => {
 
   it('nenhuma outra tela tem sub-tela nesta entrega', () => {
     const comSub = Object.keys(SCREENS).filter((id) => SCREENS[id].subs);
-    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'financeiro', 'loja', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
+    expect(comSub.sort()).toEqual(['consultorPerfil', 'feed', 'ficha', 'financeiro', 'loja', 'mensagens', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
   });
 });
 

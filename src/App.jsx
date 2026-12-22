@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -109,7 +109,9 @@ import { avaliarRouteOf } from './lib/avaliarRoute.js';
 import { ComprovanteScreen } from './views/public/ComprovanteScreen.jsx';
 import { comprovanteRouteOf } from './lib/comprovanteRoute.js';
 import { assinarRouteOf } from './lib/assinarRoute.js';
+import { sairRouteOf } from './lib/sairRoute.js';
 const AssinarScreen = lazy(() => import('./views/public/AssinarScreen.jsx').then((m) => ({ default: m.AssinarScreen })));
+const SairScreen = lazy(() => import('./views/public/SairScreen.jsx').then((m) => ({ default: m.SairScreen })));
 import { LoginScreen } from './views/auth/LoginScreen.jsx';
 import { ForgotPasswordScreen } from './views/auth/ForgotPasswordScreen.jsx';
 import { isPasswordResetPath, clearResetMemory } from './lib/passwordReset.js';
@@ -138,6 +140,10 @@ import { LojaView } from './views/loja/LojaView.jsx';
 import { LOJA_NOVO_ATE } from './lib/loja.js';
 import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
+import { MensagensView } from './views/mensagens/MensagensView.jsx';
+import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
+import { FeedView } from './views/feed/FeedView.jsx';
+import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
@@ -201,6 +207,9 @@ export default function App() {
   // contrato, etapa 2). "assinar" também é palavra reservada. A página vem
   // num pedaço à parte, porque só o aluno a abre.
   const [assinarRoute] = useState(() => assinarRouteOf(window.location.pathname));
+  // /sair/<academia>/<token> é o "Não quero mais receber" do e-mail das
+  // mensagens automáticas. "sair" também é palavra reservada.
+  const [sairRoute] = useState(() => sairRouteOf(window.location.pathname));
   // As telas públicas são desenhadas antes de qualquer outra proteção de erro,
   // então cada uma leva a sua ScreenErrorBoundary.
   return (
@@ -209,6 +218,8 @@ export default function App() {
         ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
         : assinarRoute
         ? <ScreenErrorBoundary><Suspense fallback={null}><AssinarScreen slug={assinarRoute.slug} id={assinarRoute.id} /></Suspense></ScreenErrorBoundary>
+        : sairRoute
+        ? <ScreenErrorBoundary><Suspense fallback={null}><SairScreen slug={sairRoute.slug} token={sairRoute.token} /></Suspense></ScreenErrorBoundary>
         : comprovanteRoute
         ? <ScreenErrorBoundary><ComprovanteScreen slug={comprovanteRoute.slug} id={comprovanteRoute.id} /></ScreenErrorBoundary>
         : referralRoute
@@ -1884,12 +1895,51 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
+                )}
+                {/* Mensagens automáticas aos alunos (proposta aprovada pelo
+                    Johnny em 16/12/2026), com o Stronix 2.0 e a permissão
+                    mensagens.montar. */}
+                {nav.mensagens && (
+                  <SidebarItem
+                    icon={<Send className="w-[18px] h-[18px]" />}
+                    label="Mensagens"
+                    href={menuHref('mensagens')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'mensagens'}
+                    novo={isNewFeatureOn(MENSAGENS_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={MENSAGENS_NOVO_ATE}
+                        tone="alert"
+                        title="Mensagens automáticas"
+                        description="Cobrança, vencimento do contrato, aniversário e outras, saindo sozinhas pelo app, WhatsApp e e-mail. Comece por modelos prontos."
+                      />
+                    ) : null}
+                  />
+                )}
+                {/* Feed da academia no app do aluno (Johnny, 18/12/2026), com o
+                    Stronix 2.0 e a permissão feed.postar. */}
+                {nav.feed && (
+                  <SidebarItem
+                    icon={<Newspaper className="w-[18px] h-[18px]" />}
+                    label="Feed"
+                    href={menuHref('feed')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'feed'}
+                    novo={isNewFeatureOn(FEED_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={FEED_NOVO_ATE}
+                        tone="alert"
+                        title="Feed do app do aluno"
+                        description="Poste avisos, fotos e vídeos para os alunos verem no app. Eles curtem e comentam, e você cuida dos comentários aqui."
+                      />
+                    ) : null}
+                  />
                 )}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
@@ -1984,6 +2034,8 @@ useEffect(() => {
               {activeTab === 'agenda' && 'Agenda'}
               {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
+              {activeTab === 'mensagens' && 'Mensagens'}
+              {activeTab === 'feed' && 'Feed'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
@@ -2173,6 +2225,10 @@ useEffect(() => {
                   da academia da sessão (contratosProntos). A key fica numa
                   linha própria por causa da varredura do filtrosNoEndereco. */}
               {activeTab === 'financeiro' && <FinanceiroView db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} contratosProntos={contractsTenant === sessionTenant} aba={sub} onAba={(id, query) => goToSub('financeiro', id, undefined, query)}
+                key={sessionTenant} />}
+              {activeTab === 'mensagens' && <MensagensView db={db} appUser={appUser} tenantName={tenantDisplayName} funnels={funnels} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('mensagens', id)}
+                key={sessionTenant} />}
+              {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}
               {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}

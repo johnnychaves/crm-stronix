@@ -267,6 +267,8 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'agenda.grade': 'Montar a grade de horários',
   'agenda.excecao': 'Marcar aula acima do limite, com exceção',
   'agenda.cancelarAula': 'Cancelar aula ou dia inteiro',
+  'mensagens.montar': 'Montar as mensagens automáticas aos alunos',
+  'feed.postar': 'Postar no Feed do app do aluno e cuidar dos comentários',
   'cfg.contratos': 'Contratos, modalidades e unidades',
   'cfg.crm': 'Funis, etiquetas, origens, perdas e dores',
   'cfg.metas': 'Metas da academia e comissões',

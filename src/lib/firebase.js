@@ -190,6 +190,28 @@ export const CONTRATO_MODELO_VERSOES_PATH = 'stronix_contrato_modelo_versoes';
 // O contrato mandado para assinar (etapa 2): um documento por envio, gravado
 // só pelo servidor (api/_assinatura.js); o navegador só lê.
 export const ASSINATURAS_PATH = 'stronix_assinaturas';
+// Mensagens automáticas aos alunos (proposta de 16/12/2026), só com o Stronix
+// 2.0. Uma automação por documento, gravada inteira por quem tem
+// mensagens.montar, sempre desligada até o envio existir. Os ajustes da
+// academia (horário, dias, limite por aluno) moram em
+// stronix_mensagens_config/ajustes.
+export const MENSAGENS_AUTOMACOES_PATH = 'stronix_mensagens_automacoes';
+export const MENSAGENS_CONFIG_PATH = 'stronix_mensagens_config';
+export const MENSAGENS_AJUSTES_ID = 'ajustes';
+export const MENSAGENS_FILA_PATH = 'stronix_mensagens_fila';
+export const MENSAGENS_SAIDAS_PATH = 'stronix_mensagens_saidas';
+// As réguas de follow-up dos leads (id fixo: faltou, veio, cadastro) e a
+// configuração delas (um documento só, "leads": preços e passes).
+export const MENSAGENS_REGUAS_PATH = 'stronix_mensagens_reguas';
+export const MENSAGENS_REGUAS_CONFIG_PATH = 'stronix_mensagens_reguas_config';
+export const MENSAGENS_REGUAS_CONFIG_ID = 'leads';
+// O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
+// 18/12/2026), só com o Stronix 2.0. As postagens e as respostas da academia
+// o navegador de quem tem feed.postar grava; as curtidas, os comentários dos
+// alunos e os contadores só o servidor grava (a ponte do app).
+export const FEED_POSTAGENS_PATH = 'stronix_feed_postagens';
+export const FEED_COMENTARIOS_PATH = 'stronix_feed_comentarios';
+export const FEED_CURTIDAS_PATH = 'stronix_feed_curtidas';
 // Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
 // Um documento por grade.
 export const GRADES_PATH = 'stronix_grades';

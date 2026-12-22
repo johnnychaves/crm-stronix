@@ -734,6 +734,267 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Mensagens automáticas aos alunos (proposta de 16/12/2026), só com o
+    // Stronix 2.0. Uma automação por documento, gravada inteira por quem tem
+    // mensagens.montar (src/lib/mensagens/mensagensWrites.js), com exatamente
+    // as chaves que o mensagensRules.test.js compara. Nasce desligada (a tela
+    // grava ligada false) e quem tem mensagens.montar liga e desliga (parte 2,
+    // o envio de hora em hora do api/_mensagens.js). Os canais são
+    // independentes, sem um tentar depois do outro.
+    match /artifacts/{appId}/public/data/stronix_mensagens_automacoes/{id} {
+      function automacaoOk(d) {
+        return d.tenantId == appId
+          && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
+          && d.gatilho in ['parcela_vencimento', 'parcela_recebida', 'contrato_venda', 'contrato_fim', 'trancamento_volta', 'dias_sem_vir', 'experimental_depois', 'aniversario', 'tempo_de_casa']
+          && d.tipo in ['servico', 'relacionamento']
+          && d.quando is map && d.quando.keys().hasOnly(['referencia', 'dias', 'hora'])
+          && d.quando.referencia in ['antes', 'no_dia', 'depois', 'fato']
+          && d.quando.dias is list && d.quando.dias.size() <= 3
+          && (d.quando.hora == null || (d.quando.hora is string && d.quando.hora.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+          && d.publico is map && d.publico.keys().hasOnly(['soDeContrato', 'venda'])
+          && d.canais is list && d.canais.size() > 0 && d.canais.size() <= 3
+          && d.canais.hasOnly(['app', 'zap', 'email'])
+          && d.textos is map && d.textos.keys().hasOnly(['app', 'zap', 'email', 'assunto'])
+          && d.textos.app is string && d.textos.app.size() <= 240
+          && d.textos.zap is string && d.textos.zap.size() <= 1500
+          && d.textos.email is string && d.textos.email.size() <= 4000
+          && d.textos.assunto is string && d.textos.assunto.size() <= 120
+          && d.ligada is bool
+          && (d.modeloId == null || (d.modeloId is string && d.modeloId.size() <= 40))
+          && d.atualizadoEm == request.time;
+      }
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'gatilho', 'tipo', 'quando', 'publico', 'canais', 'textos', 'ligada', 'modeloId', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'gatilho', 'tipo', 'quando', 'publico', 'canais', 'textos', 'ligada', 'modeloId', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && automacaoOk(request.resource.data)
+        && request.resource.data.ligada == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'gatilho', 'tipo', 'quando', 'publico', 'canais', 'textos', 'ligada', 'modeloId', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && automacaoOk(request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId;
+      allow delete: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
+    // Os ajustes das mensagens automáticas (um documento só, "ajustes"): o
+    // horário e os dias em que pode sair mensagem, o limite por aluno no dia e
+    // a marca de que a academia já passou pela primeira tela.
+    match /artifacts/{appId}/public/data/stronix_mensagens_config/{id} {
+      allow read: if id == 'ajustes' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'ajustes' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        // O WhatsApp das automações (parte 3): opcional, os dois juntos, id do canal do Stronizap e nome curto.
+        && (request.resource.data.get('zapCanalId', null) == null
+          ? request.resource.data.get('zapCanalNome', null) == null
+          : request.resource.data.zapCanalId is string
+            && request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+            && request.resource.data.zapCanalNome is string && request.resource.data.zapCanalNome.size() <= 60)
+        && request.resource.data.tenantId == appId
+        && request.resource.data.horaInicio is string && request.resource.data.horaInicio.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+        && request.resource.data.horaFim is string && request.resource.data.horaFim.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+        && request.resource.data.horaInicio < request.resource.data.horaFim
+        && request.resource.data.dias is list && request.resource.data.dias.size() > 0 && request.resource.data.dias.size() <= 7
+        && request.resource.data.dias.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        && request.resource.data.maxPorAluno is int && request.resource.data.maxPorAluno >= 1 && request.resource.data.maxPorAluno <= 5
+        && request.resource.data.comecou is bool
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // As réguas de follow-up dos leads (proposta aprovada pelo Johnny em
+    // 21/12/2026), só com o Stronix 2.0. Três réguas com id fixo, gravadas
+    // inteiras por quem tem mensagens.montar
+    // (src/lib/mensagens/reguasWrites.js), com exatamente as chaves que o
+    // mensagensReguasRules.test.js compara. As etapas são uma lista que a
+    // regra não lê item a item: tipo, quando, texto e validade são conferidos
+    // pelo problemaDaRegua antes de gravar. A régua nasce desligada; ligar e
+    // desligar é o ligarRegua, e a partir daí o cron manda mensagem (parte 2).
+    // Ninguém apaga: a régua que não serve fica desligada. Onde cada lead está
+    // na régua (stronix_mensagens_reguas_leads) só o servidor lê e grava, e
+    // por isso não tem regra aqui.
+    match /artifacts/{appId}/public/data/stronix_mensagens_reguas/{id} {
+      function reguaOk(d) {
+        return d.tenantId == appId
+          && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
+          && d.ligada is bool
+          && d.entrada is map && d.entrada.keys().hasOnly(['aula', 'visita', 'funis'])
+          && d.entrada.aula is bool && d.entrada.visita is bool
+          && d.entrada.funis is list && d.entrada.funis.size() <= 30
+          && d.etapas is list && d.etapas.size() > 0 && d.etapas.size() <= 8
+          && d.paradas is map && d.paradas.keys().hasOnly(['pausaEquipe', 'fimSemResposta'])
+          && d.paradas.pausaEquipe is bool
+          && d.paradas.fimSemResposta in ['deixar', 'perda']
+          && d.atualizadoEm == request.time;
+      }
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if id in ['faltou', 'veio', 'cadastro']
+        && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && reguaOk(request.resource.data)
+        && request.resource.data.ligada == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && reguaOk(request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId;
+      allow delete: if false;
+    }
+
+    // A configuração das réguas (um documento só, "leads"): o preço "a
+    // partir de" por modalidade (id da modalidade → centavos), quantos passes
+    // livres as réguas dão por semana, o que fazer quando acabam, o freepass
+    // que a régua oferece em cada modalidade (id da modalidade → id do
+    // freepass; sem a modalidade, vale o padrão dela), o WhatsApp do Stronizap
+    // por onde as réguas saem (os dois null: o número da conversa do lead) e a
+    // marca de que a academia já passou pela primeira vez.
+    match /artifacts/{appId}/public/data/stronix_mensagens_reguas_config/{id} {
+      allow read: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.precos is map && request.resource.data.precos.size() <= 60
+        && request.resource.data.passes is map && request.resource.data.passes.size() <= 60
+        && (request.resource.data.zapCanalId == null
+          ? request.resource.data.zapCanalNome == null
+          : request.resource.data.zapCanalId is string
+            && request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+            && request.resource.data.zapCanalNome is string && request.resource.data.zapCanalNome.size() <= 60)
+        && request.resource.data.passesSemana is int && request.resource.data.passesSemana >= 1 && request.resource.data.passesSemana <= 100
+        && request.resource.data.passeEsgotado in ['pular', 'esperar']
+        && request.resource.data.comecou is bool
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
+    // 18/12/2026), só com o Stronix 2.0. Quem tem feed.postar grava as
+    // postagens pelo navegador (src/lib/feed/feedWrites.js), com exatamente as
+    // chaves que o feedRules.test.js compara. Os contadores (curtidas,
+    // comentariosTotal, vistas, avisadaEm) só o servidor grava, pela ponte do
+    // app: o navegador não toca neles. A data de publicar só muda enquanto a
+    // postagem não saiu, e agendar vai até 90 dias à frente.
+    match /artifacts/{appId}/public/data/stronix_feed_postagens/{id} {
+      function midiaOk(m) {
+        return m is map && m.keys().hasOnly(['tipo', 'fotos', 'video']) && m.keys().hasAll(['tipo', 'fotos', 'video'])
+          && m.tipo in ['nenhuma', 'fotos', 'video']
+          && m.fotos is list && m.fotos.size() <= 10
+          && (m.tipo != 'fotos' || m.fotos.size() > 0)
+          && (m.tipo == 'fotos' || m.fotos.size() == 0)
+          && (m.tipo != 'video' || (m.video is map
+            && m.video.keys().hasOnly(['fonte', 'id', 'url', 'vertical'])
+            && m.video.fonte in ['youtube', 'vimeo', 'instagram']
+            && m.video.url is string && m.video.url.size() <= 300
+            && m.video.url.matches('https://(www[.])?(youtube[.]com|vimeo[.]com|instagram[.]com)/.*')))
+          && (m.tipo == 'video' || m.video == null);
+      }
+      function postagemOk(d) {
+        return d.tenantId == appId
+          && d.texto is string && d.texto.size() <= 2000
+          && midiaOk(d.midia)
+          && (d.texto.size() > 0 || d.midia.tipo != 'nenhuma')
+          && d.modalidades is list && d.modalidades.size() <= 20
+          && d.comentarios is bool && d.fixada is bool && d.avisar is bool
+          && d.publicarEm is timestamp
+          && d.publicarEm < request.time + duration.value(91, 'd');
+      }
+      allow read: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && postagemOk(request.resource.data)
+        && request.resource.data.publicarEm >= request.time
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.atualizadoEm == request.time;
+      allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && postagemOk(request.resource.data)
+        && (!('atualizadoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.atualizadoEm == request.time)
+        && (!('publicarEm' in request.resource.data.diff(resource.data).affectedKeys())
+          || (resource.data.publicarEm > request.time && request.resource.data.publicarEm >= request.time));
+      allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
+    // Os comentários do Feed. O do aluno só o servidor cria (a ponte do app),
+    // e a Gestão oculta ou mostra de novo, sem apagar. A academia responde ou
+    // comenta pelo navegador e apaga só o que é dela. O comentário de postagem
+    // apagada pode sair também, na limpeza do apagar.
+    match /artifacts/{appId}/public/data/stronix_feed_comentarios/{id} {
+      allow read: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'postId', 'texto', 'autor', 'respondeA', 'oculto', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'postId', 'texto', 'autor', 'respondeA', 'oculto', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.postId is string
+        && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_feed_postagens/$(request.resource.data.postId))
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 500
+        && request.resource.data.autor is map && request.resource.data.autor.keys().hasOnly(['tipo', 'id', 'nome'])
+        && request.resource.data.autor.tipo == 'academia'
+        && (request.resource.data.respondeA == null || (request.resource.data.respondeA is map && request.resource.data.respondeA.keys().hasOnly(['id', 'nome'])))
+        && request.resource.data.oculto == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['oculto', 'ocultoPorId', 'ocultoPorNome', 'ocultoEm', 'respondido'])
+        && request.resource.data.oculto is bool
+        && (!('respondido' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.respondido == true)
+        && (!('ocultoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.ocultoEm == null || request.resource.data.ocultoEm == request.time);
+      allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && (resource.data.autor.tipo == 'academia'
+          || !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_feed_postagens/$(resource.data.postId)));
+    }
+
+    // As curtidas do Feed ({postagem}_{aluno}): só o servidor lê e grava.
+    match /artifacts/{appId}/public/data/stronix_feed_curtidas/{id} {
+      allow read, write: if false;
+    }
+
+    // Quem já viu cada postagem ({postagem}_{aluno}), pela ponte do app: só o servidor.
+    match /artifacts/{appId}/public/data/stronix_feed_vistas/{id} {
+      allow read, write: if false;
+    }
+
+    // A fila das mensagens automáticas (parte 2): um item por aluno,
+    // automação, fato e canal, com o que saiu e o motivo do que não saiu. Só
+    // o servidor grava (api/_mensagens.js, pelo SDK de administrador); quem
+    // monta as mensagens lê, na aba Enviadas.
+    match /artifacts/{appId}/public/data/stronix_mensagens_fila/{id} {
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow write: if false;
+    }
+
+    // Quem pediu para não receber mensagem de relacionamento, por canal (o
+    // SAIR do WhatsApp e o link do e-mail). Só o servidor grava.
+    match /artifacts/{appId}/public/data/stronix_mensagens_saidas/{leadId} {
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow write: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')

@@ -28,6 +28,7 @@ import { SuasMetasCard } from '../components/dailygoal/SuasMetasCard.jsx';
 import { OutcomePopover } from '../components/dailygoal/OutcomePopover.jsx';
 import { writeAppointmentOutcome, correctAppointmentOutcome } from '../lib/appointmentOutcome.js';
 import { planPromotion, correctableOutcome, consumedFields } from '../lib/outcomeCorrection.js';
+import { marcaDeOutroDia, nomeDoDesfecho } from '../lib/desfechoAtrasado.js';
 import { applyOutcomeToAula, rescheduleRecordWrites } from '../lib/aulasWrites.js';
 import { AULA_STATUS, appointmentChangedSince, recordPlanFor } from '../lib/aulas.js';
 import { conferirVaga, gravarVagaNoLote } from '../lib/agenda/horariosExpWrites.js';
@@ -87,9 +88,12 @@ const DG_WEEKDAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'S
 export function DoneCard({ lead, now = null, saving = false, onReschedule, onCorrect }) {
   const firstDoneSlug = (lead.categorySlugs || []).find(s => lead.categoryStatus?.[s]);
   const outcomeMeta = lead.appointmentOutcome ? getAppointmentOutcomeMeta(lead.appointmentOutcome) : null;
+  // O desfecho de outro dia fecha o Atrasado: a categoria do compromisso sai do
+  // tipo do agendamento, para a correção e o Remarcar valerem também ali.
+  const tarde = now && lead.categoryStatus?.[DAILY_GOAL_CATEGORIES.ATRASADO] && correctableOutcome(lead, now);
   const apptSlug = (lead.categorySlugs || []).find(
     s => s === DAILY_GOAL_CATEGORIES.VISITA_HOJE || s === DAILY_GOAL_CATEGORIES.AULA_HOJE
-  );
+  ) || (tarde ? (getLeadAppointmentType(lead) === 'visita' ? DAILY_GOAL_CATEGORIES.VISITA_HOJE : DAILY_GOAL_CATEGORIES.AULA_HOJE) : undefined);
   const correctable = apptSlug && onCorrect && now ? correctableOutcome(lead, now) : null;
   // relative: base da camada do link esticado. Sem o onClick do container o
   // clique simples empilha uma entrada só no histórico.
@@ -494,6 +498,7 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
   const handleOutcome = async (lead, outcome, categorySlug) => {
     if (!APPOINTMENT_OUTCOMES.includes(outcome)) return;
     const meta = getAppointmentOutcomeMeta(outcome);
+    const compromisso = nomeDoDesfecho(lead, categorySlug, now);
     // Auto-move "Compareceu" em visita/aula → Negociação no mesmo funil. A
     // regra e o registro de onde o lead saiu (para a correção poder voltar)
     // moram em planPromotion (src/lib/outcomeCorrection.js), a mesma da Agenda.
@@ -533,14 +538,16 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
       await logInteractions(db, lead, appUser,
         [
           {
-            text: `${meta.icon} ${meta.label} — Meta Diária (${DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug})`,
+            text: `${meta.icon} ${meta.label} — Meta Diária (${compromisso})`,
             type: 'daily_goal_done',
             dailyGoalCategory: categorySlug,
             ...goalOwnerFields(lead, categorySlug),
+            // O desfecho de outro dia fecha o Atrasado do dono do lead.
+            ...marcaDeOutroDia(lead, categorySlug, now),
             appointmentOutcome: outcome
           },
           ...(promoteTo ? [{
-            text: `Fase alterada para [${promoteTo}] após comparecimento em ${DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug}.`,
+            text: `Fase alterada para [${promoteTo}] após comparecimento em ${compromisso}.`,
             type: 'status_change',
             ...stageChangeFields(lead, promoteTo)
           }] : []),
@@ -917,7 +924,8 @@ function DailyGoalView({ leads, agendaLeads = [], interactions, appUser, statuse
         interactionPayload.dailyGoalCategory = categorySlug;
         interactionPayload.appointmentOutcome = 'rescheduled';
         // O Remarcar não troca o dono da tarefa: a marca fica com quem a tem.
-        Object.assign(interactionPayload, goalOwnerFields(lead, categorySlug));
+        // A visita ou a aula de outro dia fecha o Atrasado (marcaDeOutroDia).
+        Object.assign(interactionPayload, goalOwnerFields(lead, categorySlug), marcaDeOutroDia(lead, categorySlug, now));
       }
 
       // Um lote só: a interação, o lead e, pelo gancho, o registro da aula e o freepass (o que nasce e os recontados).
