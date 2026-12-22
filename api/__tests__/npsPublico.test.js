@@ -101,6 +101,7 @@ beforeEach(() => {
     perguntas: [{ id: 'p1', texto: 'Recomendaria?', principal: true }, { id: 'p2', texto: 'As aulas ajudam?', principal: false }],
     turmas: { p1: 20 },
   });
+  put('stronix_config', 'pesquisas', { ligada: true });
   put('stronix_leads', 'ana', { name: 'Ana Lima Souza', cpfDigits: CPF, professorId: 'p1' });
   put('stronix_contratos', 'c-ana', contrato('ana'));
 });
@@ -116,6 +117,22 @@ const chamar = async (body) => {
 const info = (over = {}) => chamar({ action: 'nps-info', slug: T, code: CODE, ...over });
 const check = (over = {}) => chamar({ action: 'nps-check', slug: T, code: CODE, cpf: '529.982.247-25', ...over });
 const answer = (over = {}) => chamar({ action: 'nps-answer', slug: T, code: CODE, cpf: CPF, notas: { p1: 10, p2: 8 }, comentario: ' Ótimas aulas. ', ...over });
+
+// A chave das Pesquisas na Loja: desligada, ou nunca ligada, o link não recebe
+// resposta, e a pesquisa volta sozinha quando religa.
+describe('as Pesquisas desligadas na Loja', () => {
+  it('o link diz que não há pesquisa e nada é gravado; ligar de novo devolve a pesquisa', async () => {
+    const chave = `${BASE}/stronix_config/pesquisas`;
+    for (const dados of [{ ligada: false }, undefined]) {
+      if (dados) banco.docs.set(chave, dados); else banco.docs.delete(chave);
+      expect((await info()).body.pesquisa).toBe(null);
+      expect((await answer()).body).toEqual({ ok: false, motivo: 'fechada' });
+      expect(banco.escritas).toEqual([]);
+    }
+    banco.docs.set(chave, { ligada: true });
+    expect((await info()).body.pesquisa).toBeTruthy();
+  });
+});
 
 describe('nps-info', () => {
   it('devolve a marca, o primeiro nome, a foto, as modalidades e as perguntas', async () => {

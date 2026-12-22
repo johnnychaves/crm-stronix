@@ -43,7 +43,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const toast = useToast();
   // Um relógio só por montagem: as contas do período cortam no mesmo instante.
   const [agora] = useState(() => new Date());
-  const { professores: professoresDoApp, modalities } = useGeneralConfig();
+  const { professores: professoresDoApp, modalities, pesquisas } = useGeneralConfig();
   const prof = useMemo(() => (professoresDoApp || []).find((p) => p.id === profId) ?? null, [professoresDoApp, profId]);
   const { carreira, trilhas } = useCarreira({ db, listenersActive });
   const trilhasDeProfessor = useMemo(() => (trilhas || []).filter((t) => t.base === 'professor'), [trilhas]);
@@ -209,7 +209,8 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
         tempo={trilha ? tempoNoNivel(trilha, prof, agora) : null}
         onSalvarTrilha={salvarTrilhaENivel}
         link={link}
-        onCopiar={copiarLink}
+        // Com as Pesquisas desligadas na Loja, o link não recebe resposta.
+        onCopiar={pesquisas?.ligada ? copiarLink : null}
         onBaixarQr={baixarQrCode}
         onGerarLink={gerarLink}
       />
@@ -265,7 +266,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
                 nps={contas.nps}
                 metaNps={contas.metaNps}
                 semestral={trilha.frequencia === 'semestral'}
-                pode={pode}
+                pode={can(appUser, ACTIONS.PESQUISAS_MONTAR)}
                 professorLogado={professorLogado}
                 primeiroNome={primeiroNome}
                 db={db}

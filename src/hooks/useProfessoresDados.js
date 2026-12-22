@@ -78,6 +78,8 @@ export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listene
   const presencasDaJanela = chave && presencas?.chave === chave ? presencas : null;
 
   return {
+    // Para a tela que só precisa de quem é cliente (as Pesquisas), sem janela.
+    clientesProntos,
     carregando: !temJanela || !clientesProntos || aulasCarregando || !presencasDaJanela,
     erro: clientesErro || aulasErro || presencasDaJanela?.erro || null,
     professores,

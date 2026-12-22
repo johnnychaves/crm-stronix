@@ -497,6 +497,11 @@ service cloud.firestore {
       allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId)
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['trilhaId', 'nivel', 'nivelDesde', 'photoUrl', 'photoPath', 'photoUpdatedAt', 'npsCode', 'npsCodeEm']);
+      // Abrir a pesquisa gera o link de quem ainda não tem: quem cuida das
+      // pesquisas grava só o link.
+      allow update: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['npsCode', 'npsCodeEm']);
     }
 
     // Ficha da equipe (spec 2026-11-26-cadastro-da-equipe): CPF, RG,
@@ -1903,7 +1908,8 @@ service cloud.firestore {
     // docs/superpowers/specs/2026-11-24-perfil-do-professor-design.md e plano
     // docs/superpowers/plans/2026-11-25-perfil-do-professor-04-pesquisas.md).
     // As três coleções só existem com o módulo da STRONIX (Stronix 2.0, chave
-    // faltosos). A pesquisa: lê quem é da academia, grava só o gestor. O
+    // faltosos). A pesquisa: lê quem é da academia, grava quem cuida das
+    // pesquisas (pesquisas.montar, do gestor e de quem ele liberar). O
     // rascunho só nasce rascunho. Depois de aberta, as perguntas e as turmas
     // não mudam, porque a resposta guarda o id das perguntas e a nota vale com
     // metade da turma, e a única troca de situação é para encerrada (não
@@ -1911,9 +1917,9 @@ service cloud.firestore {
     // src/lib/__tests__/npsRules.test.js lê estes blocos.
     match /artifacts/{appId}/public/data/stronix_nps_pesquisas/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
-      allow create: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow create: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && request.resource.data.situacao == 'rascunho';
-      allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow update: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (resource.data.situacao == 'rascunho'
           || (request.resource.data.situacao == 'encerrada'
             && request.resource.data.perguntas == resource.data.perguntas
@@ -1921,24 +1927,24 @@ service cloud.firestore {
             && request.resource.data.inicio == resource.data.inicio
             && request.resource.data.fim == resource.data.fim
             && request.resource.data.ciclo == resource.data.ciclo));
-      allow delete: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow delete: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && resource.data.situacao == 'rascunho';
     }
 
-    // A resposta de cada aluno, com o nome, as notas e o comentário. Só o
-    // gestor lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
+    // A resposta de cada aluno, com o nome, as notas e o comentário. Só
+    // quem cuida das pesquisas lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
     // Admin SDK, que passa por cima destas regras.
     match /artifacts/{appId}/public/data/stronix_nps_respostas/{id} {
-      allow read: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow read: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow write: if false;
     }
 
     // Os totais de cada professor numa pesquisa, somados pelo servidor na
-    // transação da resposta. O gestor lê todos; o professor lê só os dele, e
+    // transação da resposta. Quem cuida das pesquisas ou da carreira lê todos; o professor lê só os dele, e
     // por isso a tela dele consulta com where('professorId', '==', ...).
     match /artifacts/{appId}/public/data/stronix_nps_totais/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (pode(appId, ['carreira.equipe'])
+        && (pode(appId, ['carreira.equipe', 'pesquisas.montar'])
           || (daAula(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
       allow write: if false;
     }
