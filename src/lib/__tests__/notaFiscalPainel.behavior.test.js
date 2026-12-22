@@ -28,11 +28,11 @@ const appUser = { id: 'g1', name: 'Johnny', role: 'admin', tenantId: ACAD, tenan
 const CNPJ_OK = '11222333000181';
 
 let root = null;
-async function montar(notaFiscal, { sub = 'notaFiscal', lido = {}, ...props } = {}) {
+async function montar(notaFiscal, { sub = 'notaFiscal', lido = {}, busca = '', ...props } = {}) {
   const financeiro = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { credito: {} }, notaFiscal: configNotaFiscal({ notaFiscal }), pronta: true, erro: false, ...lido };
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => {
-    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(LojaView, { db: {}, appUser, tenantId: ACAD, sub, ...props })))));
+    root.render(h(MemoryRouter, { initialEntries: [`/${ACAD}/loja/nota-fiscal${busca}`] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(LojaView, { db: {}, appUser, tenantId: ACAD, sub, ...props })))));
   });
 }
 beforeEach(() => {
@@ -247,5 +247,44 @@ describe('os exemplos', () => {
   });
   it('o texto com outro modelo', () => {
     expect(exemploDoTexto('Aula de {plano} para {aluno}')).toBe('Aula de Plano Anual para Ana Souza');
+  });
+});
+
+describe('as abas da configuração', () => {
+  const aba = (nome) => [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith(nome));
+  const aberta = () => document.querySelector('[role="tab"][aria-selected="true"]').textContent;
+  const visivel = (el) => !el.closest('[hidden]');
+  const trocar = async (nome) => { await act(async () => { aba(nome).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }); };
+
+  it('abre em Empresa e mostra só os campos da aba', async () => {
+    await montar(undefined);
+    expect([...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Empresa', 'Serviço', 'Texto e valor', 'Formas de pagamento', 'Repasse do cartão']);
+    expect(aberta()).toBe('Empresa');
+    expect(visivel(campo('CNPJ'))).toBe(true);
+    expect(visivel(campo('Código do serviço'))).toBe(false);
+    await trocar('Serviço');
+    expect(visivel(campo('CNPJ'))).toBe(false);
+    expect(visivel(campo('Código do serviço'))).toBe(true);
+  });
+
+  it('o endereço escolhe a aba, e a desconhecida abre Empresa', async () => {
+    await montar(undefined, { busca: '?aba=cartao' });
+    expect(aberta()).toBe('Repasse do cartão');
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar(undefined, { busca: '?aba=outra' });
+    expect(aberta()).toBe('Empresa');
+  });
+
+  it('o campo que não salvou continua marcado na aba depois da troca', async () => {
+    await montar(undefined);
+    await digitar(campo('CNPJ'), '123');
+    await sair(campo('CNPJ'));
+    await trocar('Serviço');
+    expect(aba('Empresa').textContent).toBe('Empresa, com um campo não salvo');
+    expect(campo('CNPJ').value).toBe('123');
+    await digitar(campo('CNPJ'), CNPJ_OK);
+    await sair(campo('CNPJ'));
+    expect(aba('Empresa').textContent).toBe('Empresa');
   });
 });
