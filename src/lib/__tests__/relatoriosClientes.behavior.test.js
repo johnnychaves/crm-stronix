@@ -14,9 +14,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
-const m = vi.hoisted(() => ({ pedidos: [], leads: [], falha: false, meses: null, download: vi.fn() }));
+const m = vi.hoisted(() => ({ pedidos: [], leads: [], falha: false, meses: null, download: vi.fn(), docs: {}, lidos: [] }));
 vi.mock('../firebase.js', () => ({
-  appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', db: {}, auth: {}, storage: {},
+  appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', FALTOSOS_PATH: 'faltosos', ASSINATURAS_PATH: 'assinaturas', TITULOS_PATH: 'titulos', db: {}, auth: {}, storage: {},
 }));
 vi.mock('../../hooks/useCrmSources.js', () => {
   const vazio = { months: {}, leadsById: new Map(), loading: false, failedKeys: [] };
@@ -24,6 +24,16 @@ vi.mock('../../hooks/useCrmSources.js', () => {
 });
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original()), query: (...a) => a, where: (campo, op, ids) => ids, documentId: () => 'id',
+  collection: (...p) => p.at(-1),
+  doc: (_db, ...p) => p.join('/'),
+  // As leituras ao vivo do retrato: m.docs guarda o que cada coleção devolve.
+  onSnapshot: (q, ok) => {
+    const nome = Array.isArray(q) ? q[0] : q;
+    m.lidos.push(nome);
+    const v = m.docs[nome];
+    ok(nome.startsWith('tenants/') ? { data: () => v ?? {} } : { docs: (v || []).map((d) => ({ id: d.id, data: () => d })) });
+    return () => {};
+  },
 }));
 vi.mock('../../hooks/monthSources.js', async (original) => ({
   ...(await original()),
@@ -85,7 +95,7 @@ async function montar(section, query = '', props = {}) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(NOW);
-  Object.assign(m, { pedidos: [], leads: LEADS, falha: false, meses: null });
+  Object.assign(m, { pedidos: [], leads: LEADS, falha: false, meses: null, docs: {}, lidos: [] });
   m.download.mockClear();
   leadsPorIdDaSessao.clear();
 });
@@ -175,5 +185,59 @@ describe('Saídas', () => {
     await clicar(botao('Exportar'));
     expect(m.download).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(m.download.mock.calls[0])).toContain('saidas');
+  });
+});
+
+describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
+  const NA_GESTAO = { appUser: { ...GESTORA, tenantModules: ['faltosos'] } };
+  const comPresenca = (dia) => ({ presenca: { ultimoDia: dia, ultimaHora: '08:10', dias: [dia] } });
+
+  it('no Stronilead eles não existem: nem na lista ao lado, nem pelo endereço, nem na leitura', async () => {
+    await montar('bloqueados');
+    expect(submenu('Clientes bloqueados')).toBeUndefined();
+    expect(submenu('Sem vir')).toBeUndefined();
+    expect(texto()).not.toContain('Bloqueados hoje');
+    expect(m.lidos).toEqual([]);
+  });
+
+  it('Sem vir: sem período nem dias na barra, com a lista e o aviso de quem não tem registro', async () => {
+    m.leads = LEADS.map((l) => ({ ...l, ...(l.id === 'ativa' ? comPresenca('2026-12-01') : l.id === 'nova' ? comPresenca('2026-12-20') : {}) }));
+    await montar('sem-vir', '', NA_GESTAO);
+    expect(fichas()).toEqual(['ativa']);
+    expect(texto()).toContain('21 dias');
+    expect(texto()).toContain('Ninguém falou');
+    expect(texto()).toContain('1 cliente ativo não tem nenhuma passagem na catraca');
+    expect(container.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(texto()).not.toContain('dezembro de 2026');
+    expect(m.lidos).not.toContain('titulos');
+    await clicar(botao('Exportar'));
+    expect(m.download.mock.calls[0][0]).toBe('clientes-sem-vir-2026-12-22.csv');
+  });
+
+  it('Sem vir relê os leads que a memória da sessão já tinha', async () => {
+    leadsPorIdDaSessao.set('acad', new Map(LEADS.map((l) => [l.id, l])));
+    m.leads = LEADS.map((l) => ({ ...l, ...comPresenca('2026-12-01') }));
+    await montar('sem-vir', '', NA_GESTAO);
+    expect(fichas()).toEqual(['ativa', 'nova', 'vence']);
+  });
+
+  it('Bloqueados: o motivo, o atraso e o filtro de quem entrou mesmo assim', async () => {
+    m.leads = LEADS.map((l) => (l.id === 'ativa' ? { ...l, ...comPresenca('2026-12-22') } : l));
+    m.docs = { titulos: [{ id: 't1', leadId: 'ativa', vencimento: '2026-12-10', valorCentavos: 19990, status: 'aberto' }] };
+    await montar('bloqueados', '', NA_GESTAO);
+    expect(fichas()).toEqual(['ativa', 'venceu']);
+    expect(texto()).toContain('R$ 199,90');
+    expect(texto()).toContain('hoje, bloqueado');
+    await clicar(botao('Entraram mesmo assim'));
+    expect(fichas()).toEqual(['ativa']);
+  });
+
+  it('quem não abre o Financeiro não lê parcela, e a tela diz isso', async () => {
+    const appUser = { ...EQUIPE[1], tenantModules: ['faltosos'], acesso: { atende: true, permissoes: ['tela.relatorios'] } };
+    await montar('bloqueados', '', { appUser });
+    expect(m.lidos).not.toContain('titulos');
+    expect(fichas()).toEqual(['venceu']);
+    expect(texto()).toContain('não abre o Financeiro');
+    expect(botao('Parcela em atraso')).toBeUndefined();
   });
 });

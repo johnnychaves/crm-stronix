@@ -5,6 +5,10 @@
 // item é a chave dele em RELATORIOS_SUBS (src/lib/routes.js), e o
 // relatoriosRail.test.js cobra isso. Os de Clientes chegaram em dezembro de
 // 2026 (proposta https://claude.ai/artifact/Synhs14JC5FX776qEDB1uk).
+//
+// `gestao: true` é o relatório que só existe na STRONIX Gestão (módulo
+// faltosos): depende da catraca e das parcelas. No Stronilead ele some da lista,
+// e o endereço dele abre o padrão.
 
 import { SCREENS } from './routes.js';
 
@@ -27,6 +31,8 @@ export const RELATORIOS_RAIL_GROUPS = Object.freeze([
       Object.freeze({ id: 'base', label: 'Base de clientes' }),
       Object.freeze({ id: 'renovacoes', label: 'Renovações' }),
       Object.freeze({ id: 'saidas', label: 'Saídas' }),
+      Object.freeze({ id: 'sem-vir', label: 'Sem vir', gestao: true }),
+      Object.freeze({ id: 'bloqueados', label: 'Clientes bloqueados', gestao: true }),
     ]),
   }),
 ]);
@@ -39,8 +45,16 @@ export const RELATORIOS_RAIL_IDS = Object.freeze(
 // para não existirem duas verdades.
 export const RELATORIOS_DEFAULT_SECTION = SCREENS.relatorios.subPadrao;
 
+const DO_STRONILEAD = Object.freeze(RELATORIOS_RAIL_GROUPS
+  .map((g) => Object.freeze({ ...g, items: Object.freeze(g.items.filter((i) => !i.gestao)) }))
+  .filter((g) => g.items.length > 0));
+
+// Os grupos da academia: todos na Gestão, sem os da catraca e das parcelas no Stronilead.
+export const relatoriosGroups = (gestao) => (gestao ? RELATORIOS_RAIL_GROUPS : DO_STRONILEAD);
+
 // Submenu que a tela desenha: o do endereço, ou o padrão.
-export const relatoriosSection = (sub) => (RELATORIOS_RAIL_IDS.includes(sub) ? sub : RELATORIOS_DEFAULT_SECTION);
+export const relatoriosSection = (sub, gestao = false) =>
+  (relatoriosGroups(gestao).some((g) => g.items.some((i) => i.id === sub)) ? sub : RELATORIOS_DEFAULT_SECTION);
 
 // O grupo de cada submenu: é ele que diz de onde vêm os dados e quais filtros a
 // barra mostra.

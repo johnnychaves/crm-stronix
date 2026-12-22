@@ -155,6 +155,9 @@ export const celulasDoCliente = (r, now) => ({
   professor: r.prof,
 });
 
+// O dia AAAA-MM-DD (o da catraca e das parcelas) como data, ao meio-dia do aparelho.
+export const dataDoDia = (dia) => (dia ? new Date(`${dia}T12:00:00`) : null);
+
 export const nomeDoArquivo = (secao, period) => {
   const last = new Date(Math.max(period.start.getTime(), period.end.getTime() - 1));
   return `clientes-${secao}-${dayKeyOf(period.start)}-a-${dayKeyOf(last)}.csv`;
