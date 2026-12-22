@@ -216,6 +216,17 @@ export function can(user, action) {
   return permissoesDe(user).includes(action);
 }
 
+// Quem troca a trilha e o nível de uma pessoa no plano de carreira: quem tem a
+// carreira da equipe, menos os próprios. Só o gestor troca os dele. As regras
+// do Firestore recusam o mesmo (carreiraKept). `pessoa` é { tipo, id }, com o id
+// de stronix_professores no professor e o de stronix_users no consultor.
+export function podeTrocarNivel(user, pessoa) {
+  if (!can(user, ACTIONS.CARREIRA_EQUIPE) || !pessoa?.id) return false;
+  if (isGestor(user)) return true;
+  if (pessoa.tipo === 'professor') return user.professorId !== pessoa.id;
+  return user.id !== pessoa.id;
+}
+
 // "Toda a academia" ('tudo') ou "Só os dele" ('meu') numa área com alcance.
 // Sem a cópia gravada, toda a academia, como sempre foi.
 export function alcanceDe(user, areaId) {

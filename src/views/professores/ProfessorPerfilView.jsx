@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, PROFESSORS_PATH, storage } from '../../lib/firebase.js';
-import { ACTIONS, can, isGestor, soDaAula } from '../../lib/acesso.js';
+import { ACTIONS, can, podeTrocarNivel, soDaAula } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { professorModalityNames } from '../../lib/professores.js';
 import { deleteProfessorPhoto, uploadProfessorPhoto } from '../../lib/professorPhoto.js';
@@ -67,7 +67,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const pode = can(appUser, ACTIONS.CARREIRA_EQUIPE);
   const professorLogado = soDaAula(appUser) && !pode;
   // Ninguém troca a própria trilha nem o próprio nível, menos o gestor.
-  const podeTrocar = pode && (isGestor(appUser) || appUser?.professorId !== profId);
+  const podeTrocar = podeTrocarNivel(appUser, { tipo: 'professor', id: profId });
   // O professor só lê os próprios totais: a consulta dele vem filtrada, que é
   // o que a regra aceita.
   const nps = useNpsDados({ db, professorId: professorLogado ? appUser?.professorId ?? null : null, listenersActive });

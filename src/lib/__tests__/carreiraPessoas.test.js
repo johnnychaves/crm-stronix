@@ -20,6 +20,7 @@ vi.mock('firebase/firestore', async (importOriginal) => ({
 const { trilhasDe, FORA_DO_PLANO, foraDoPlano } = await import('../carreira/trilhas.js');
 const { pessoasDaTrilha, pessoasPorNivel, SEM_NIVEL } = await import('../carreira/rascunho.js');
 const { consultoresDaCarreira } = await import('../carreiraConsultor.js');
+const { podeTrocarNivel } = await import('../acesso.js');
 const { gravarTrilhaDaPessoa, tirarDoPlano } = await import('../carreiraWrites.js');
 const { parseAppPath, hrefFor } = await import('../routes.js');
 const { TrilhaPessoas } = await import('../../views/settings/carreira/TrilhaPessoas.jsx');
@@ -141,5 +142,46 @@ describe('a aba Pessoas', () => {
     const confirmar = [...document.body.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent.trim() === 'Tirar do plano');
     await clicar(confirmar);
     expect(onTirar).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', tipo: 'consultor' }));
+  });
+
+  // Bug de 22/12/2026: quem dá aula e cuida da carreira da equipe mudava o
+  // próprio nível por aqui.
+  it('na própria linha não há botão para quem não é gestor', async () => {
+    const equipe = {
+      naTrilha: [{ id: 'p1', nome: 'Ana', tipo: 'professor', nivel: null }, { id: 'p2', nome: 'Bruno', tipo: 'professor', nivel: null }],
+      deFora: [],
+    };
+    const eu = { id: 'u9', role: 'consultant', professorId: 'p1', acesso: { permissoes: ['carreira.equipe'] } };
+    const trilha = trilhasDe(null).find((t) => t.id === 'professor');
+    const linha = (nome) => [...document.body.querySelectorAll('li')].find((l) => l.textContent.includes(nome));
+    await act(async () => {
+      root.render(h(TrilhaPessoas, { trilha, trilhas: [trilha], equipe, podeMudar: (p) => podeTrocarNivel(eu, p), onGravar: vi.fn(), onTirar: vi.fn() }));
+    });
+    expect(linha('Ana').querySelectorAll('button')).toHaveLength(0);
+    expect(linha('Ana').textContent).toContain('É você. Só o gestor muda o seu nível.');
+    expect(linha('Bruno').querySelectorAll('button')).toHaveLength(2);
+
+    await act(async () => {
+      root.render(h(TrilhaPessoas, { trilha, trilhas: [trilha], equipe: { naTrilha: [], deFora: equipe.naTrilha }, podeMudar: (p) => podeTrocarNivel(eu, p), onGravar: vi.fn(), onTirar: vi.fn() }));
+    });
+    expect(linha('Ana').querySelectorAll('button')).toHaveLength(0);
+    expect(linha('Bruno').textContent).toContain('Pôr na trilha');
+  });
+});
+
+describe('quem troca o nível de quem', () => {
+  const comCarreira = { role: 'consultant', acesso: { permissoes: ['carreira.equipe'] } };
+  it('o gestor troca de todos, os outros nunca o próprio', () => {
+    const gestor = { id: 'g', role: 'admin', professorId: 'p1' };
+    expect(podeTrocarNivel(gestor, { tipo: 'professor', id: 'p1' })).toBe(true);
+    const eu = { ...comCarreira, id: 'u1', professorId: 'p1' };
+    expect(podeTrocarNivel(eu, { tipo: 'professor', id: 'p1' })).toBe(false);
+    expect(podeTrocarNivel(eu, { tipo: 'professor', id: 'p2' })).toBe(true);
+    expect(podeTrocarNivel(eu, { tipo: 'consultor', id: 'u1' })).toBe(false);
+    expect(podeTrocarNivel(eu, { tipo: 'consultor', id: 'u2' })).toBe(true);
+  });
+  it('sem a permissão, de ninguém', () => {
+    expect(podeTrocarNivel({ id: 'u1', role: 'consultant' }, { tipo: 'consultor', id: 'u2' })).toBe(false);
+    expect(podeTrocarNivel(null, { tipo: 'consultor', id: 'u2' })).toBe(false);
   });
 });

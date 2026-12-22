@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { alvoDe } from '../../lib/carreira/placar.js';
 import { NUMEROS } from '../../lib/carreira/numeros.js';
+import { posicaoNaRegua as posicao, rotulosDaRegua } from '../../lib/carreira/regua.js';
 import { PeriodoControl } from './ProfessoresComum.jsx';
 import { escalaDaRenovacao, estadoTexto, metaTexto, notaTexto, proximaTexto, reaisTexto, valorTexto } from './criterios.js';
 
@@ -9,32 +10,37 @@ import { escalaDaRenovacao, estadoTexto, metaTexto, notaTexto, proximaTexto, rea
 // do nível de agora e o tracejado da meta do próximo nível. Embaixo, "Para
 // Pleno: 55%". No último nível, só a meta de agora. O texto claro fica em 58%
 // de branco ou mais, que dá 6:1 ou mais sobre o ink-900.
-const posicao = (v, lo, hi) => (hi > lo ? Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100)) : 0);
 const COLUNAS = { 1: '@[1000px]:grid-cols-1', 2: '@[1000px]:grid-cols-2', 3: '@[1000px]:grid-cols-3', 4: '@[1000px]:grid-cols-4' };
+
+// A altura de um rótulo de duas linhas, quando ele desce para não cobrir outro.
+const LINHA_PX = 32;
 
 // marcas: { v, texto, rotulo, tipo: 'atual' | 'proxima' | 'ref' }.
 function Regua({ lo, hi, rotulo, marcas = [], ponto = null, verde = false, pontas = null }) {
   const vazia = ponto == null;
+  const desenho = rotulosDaRegua({ marcas, lo, hi, pontas });
   return (
-    <div role="img" aria-label={rotulo} className="relative mt-[22px] h-[50px]">
+    <div role="img" aria-label={rotulo} className="relative mt-[22px]" style={{ height: 58 + (desenho.linhas - 1) * LINHA_PX }}>
       <div className={cn('absolute inset-x-0 top-[15px] h-1 rounded-sm', vazia ? 'bg-[repeating-linear-gradient(90deg,rgba(255,255,255,.22)_0_6px,transparent_6px_11px)]' : 'bg-white/15')} />
       {marcas.map((m) => (
-        <div key={`${m.tipo}-${m.texto}`}>
-          <div
-            className={cn(
-              'absolute top-[9px] h-4',
-              m.tipo === 'atual' && 'ml-[-1.5px] w-[3px] rounded-[1px] bg-accent-500',
-              m.tipo === 'proxima' && 'ml-[-1px] w-0 border-l-2 border-dashed border-white/70',
-              m.tipo === 'ref' && 'ml-[-1px] w-0.5 rounded-[1px] bg-white/40',
-            )}
-            style={{ left: `${posicao(m.v, lo, hi)}%` }}
-          />
-          <div
-            className={cn('absolute top-[30px] -translate-x-1/2 whitespace-nowrap text-center text-[11.5px] leading-[1.25]', m.tipo === 'atual' ? 'font-bold text-[#FFB28F]' : 'text-white/60')}
-            style={{ left: `${posicao(m.v, lo, hi)}%` }}
-          >
-            {m.texto}<br />{m.rotulo}
-          </div>
+        <div
+          key={`${m.tipo}-${m.texto}`}
+          className={cn(
+            'absolute top-[9px] h-4',
+            m.tipo === 'atual' && 'ml-[-1.5px] w-[3px] rounded-[1px] bg-accent-500',
+            m.tipo === 'proxima' && 'ml-[-1px] w-0 border-l-2 border-dashed border-white/70',
+            m.tipo === 'ref' && 'ml-[-1px] w-0.5 rounded-[1px] bg-white/40',
+          )}
+          style={{ left: `${posicao(m.v, lo, hi)}%` }}
+        />
+      ))}
+      {desenho.rotulos.map((m) => (
+        <div
+          key={`rotulo-${m.tipo}-${m.texto}`}
+          className={cn('absolute -translate-x-1/2 whitespace-nowrap text-center text-[11.5px] leading-[1.25]', m.tipo === 'atual' ? 'font-bold text-[#FFB28F]' : 'text-white/60')}
+          style={{ left: `${m.pos}%`, top: 30 + m.linha * LINHA_PX }}
+        >
+          {m.texto}<br />{m.rotulo}
         </div>
       ))}
       {!vazia && (
@@ -43,12 +49,8 @@ function Regua({ lo, hi, rotulo, marcas = [], ponto = null, verde = false, ponta
           style={{ left: `${posicao(ponto, lo, hi)}%` }}
         />
       )}
-      {pontas && (
-        <>
-          <div className="absolute left-0 top-[30px] text-[11.5px] text-white/60">{pontas[0]}</div>
-          <div className="absolute right-0 top-[30px] text-[11.5px] text-white/60">{pontas[1]}</div>
-        </>
-      )}
+      {desenho.pontas?.[0] && <div className="absolute left-0 top-[30px] text-[11.5px] text-white/60">{desenho.pontas[0]}</div>}
+      {desenho.pontas?.[1] && <div className="absolute right-0 top-[30px] text-[11.5px] text-white/60">{desenho.pontas[1]}</div>}
     </div>
   );
 }

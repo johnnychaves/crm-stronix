@@ -33,7 +33,7 @@ function Fato({ icone: Icone, children }) {
 
 // `equipe` (o pessoasDaTrilha da gravada), `onGravarPessoa` e `onTirarPessoa`
 // são da aba Pessoas, que só existe com a trilha salva.
-export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, voltarHref, modalities, onSalvar, onArquivar, onDescartarNova, equipe = null, onGravarPessoa, onTirarPessoa }) {
+export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, voltarHref, modalities, onSalvar, onArquivar, onDescartarNova, equipe = null, podeMudarPessoa, onGravarPessoa, onTirarPessoa }) {
   const toast = useToast();
   const motivoId = useId();
   const [rascunho, setRascunho] = useState(inicial);
@@ -131,7 +131,7 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
       </TabsContent>
       {!nova && equipe && (
         <TabsContent value="pessoas" tabIndex={-1}>
-          <TrilhaPessoas trilha={gravada} trilhas={[gravada, ...(outras || [])]} equipe={equipe} onGravar={onGravarPessoa} onTirar={onTirarPessoa} />
+          <TrilhaPessoas trilha={gravada} trilhas={[gravada, ...(outras || [])]} equipe={equipe} podeMudar={podeMudarPessoa} onGravar={onGravarPessoa} onTirar={onTirarPessoa} />
         </TabsContent>
       )}
 

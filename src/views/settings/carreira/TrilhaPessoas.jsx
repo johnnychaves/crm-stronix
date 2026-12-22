@@ -13,6 +13,9 @@ import { TrilhaNivelPopover } from '../../professores/TrilhaNivelPopover.jsx';
 const CARTAO = 'overflow-hidden rounded-[18px] border border-border bg-card shadow-card';
 const LINHA = 'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-5 py-3 text-[13.5px] last:border-b-0';
 const TIRAR = 'rounded text-[13px] font-semibold text-muted-foreground outline-none hover:text-rose-700 hover:underline focus-visible:anel-foco dark:hover:text-rose-300';
+// Na própria linha de quem não é gestor, no lugar dos botões.
+const SO_O_GESTOR = 'text-[12.5px] text-muted-foreground';
+const TEXTO_SO_O_GESTOR = 'É você. Só o gestor muda o seu nível.';
 
 function ondeEsta(p, trilhas) {
   if (foraDoPlano(p)) return 'Fora do plano de carreira';
@@ -22,7 +25,7 @@ function ondeEsta(p, trilhas) {
 
 // A prop é `quem`, e não `pessoa`: `pessoa` é nome de filtro do endereço, e a
 // varredura filtrosNoEndereco reprova a palavra numa linha com key.
-function Pessoa({ quem: pessoa, trilha, onGravar, onTirar }) {
+function Pessoa({ quem: pessoa, trilha, podeMudar, onGravar, onTirar }) {
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const tirarRef = useRef(null);
@@ -42,16 +45,19 @@ function Pessoa({ quem: pessoa, trilha, onGravar, onTirar }) {
     <li className={LINHA}>
       <b className="min-w-[160px] flex-1 font-semibold">{pessoa.nome || 'Sem nome'}</b>
       <SeloDoNivel nome={nivel?.nome ?? null} desde={desde} />
-      <TrilhaNivelPopover
-        trilhas={[trilha]}
-        trilhaId={trilha.id}
-        nivel={pessoa.nivel}
-        nivelDesde={pessoa.nivelDesde}
-        sugeridaId={trilha.id}
-        rotulo={nivel ? 'Mudar nível' : 'Definir nível'}
-        onSalvar={(dados) => onGravar(pessoa, dados)}
-      />
-      {!confirmar && (
+      {!podeMudar && <span className={SO_O_GESTOR}>{TEXTO_SO_O_GESTOR}</span>}
+      {podeMudar && (
+        <TrilhaNivelPopover
+          trilhas={[trilha]}
+          trilhaId={trilha.id}
+          nivel={pessoa.nivel}
+          nivelDesde={pessoa.nivelDesde}
+          sugeridaId={trilha.id}
+          rotulo={nivel ? 'Mudar nível' : 'Definir nível'}
+          onSalvar={(dados) => onGravar(pessoa, dados)}
+        />
+      )}
+      {podeMudar && !confirmar && (
         <button ref={tirarRef} type="button" onClick={() => setConfirmar(true)} className={TIRAR}>Tirar do plano</button>
       )}
       {confirmar && (
@@ -70,7 +76,7 @@ function Pessoa({ quem: pessoa, trilha, onGravar, onTirar }) {
   );
 }
 
-export function TrilhaPessoas({ trilha, trilhas, equipe, onGravar, onTirar }) {
+export function TrilhaPessoas({ trilha, trilhas, equipe, podeMudar = () => true, onGravar, onTirar }) {
   const { naTrilha, deFora } = equipe;
   return (
     <div className="flex flex-col gap-5">
@@ -82,7 +88,7 @@ export function TrilhaPessoas({ trilha, trilhas, equipe, onGravar, onTirar }) {
           <p className="rounded-2xl border border-dashed border-border p-5 text-[13px] text-muted-foreground">Ninguém nesta trilha ainda. Ponha alguém pela lista de baixo.</p>
         ) : (
           <ul aria-label="Pessoas na trilha" className={`${CARTAO} m-0 list-none p-0`}>
-            {naTrilha.map((p) => <Pessoa key={p.id} quem={p} trilha={trilha} onGravar={onGravar} onTirar={onTirar} />)}
+            {naTrilha.map((p) => <Pessoa key={p.id} quem={p} trilha={trilha} podeMudar={podeMudar(p)} onGravar={onGravar} onTirar={onTirar} />)}
           </ul>
         )}
         <p className="mt-2 text-[12.5px] text-muted-foreground">Cada mudança grava na hora, no cadastro da pessoa.</p>
@@ -98,14 +104,16 @@ export function TrilhaPessoas({ trilha, trilhas, equipe, onGravar, onTirar }) {
               <li key={p.id} className={LINHA}>
                 <b className="min-w-[160px] flex-1 font-semibold">{p.nome || 'Sem nome'}</b>
                 <span className="text-[12.5px] text-muted-foreground">{ondeEsta(p, trilhas)}</span>
-                <TrilhaNivelPopover
-                  trilhas={[trilha]}
-                  trilhaId={null}
-                  nivel={null}
-                  sugeridaId={trilha.id}
-                  rotulo="Pôr na trilha"
-                  onSalvar={(dados) => onGravar(p, dados)}
-                />
+                {podeMudar(p) ? (
+                  <TrilhaNivelPopover
+                    trilhas={[trilha]}
+                    trilhaId={null}
+                    nivel={null}
+                    sugeridaId={trilha.id}
+                    rotulo="Pôr na trilha"
+                    onSalvar={(dados) => onGravar(p, dados)}
+                  />
+                ) : <span className={SO_O_GESTOR}>{TEXTO_SO_O_GESTOR}</span>}
               </li>
             ))}
           </ul>

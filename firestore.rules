@@ -400,6 +400,16 @@ service cloud.firestore {
         && request.resource.data.get('nivelDesde', null) == resource.data.get('nivelDesde', null);
     }
 
+    // A mesma trava no cadastro do professor (stronix_professores): quem dá
+    // aula e tem a carreira ou a equipe no perfil não troca a própria trilha
+    // nem o próprio nível, só o dos outros. O professor da pessoa é o
+    // professorId do cadastro dela, que só o servidor grava. Vem sempre depois
+    // de um pode(), que já conferiu que o cadastro existe.
+    function professorDeOutro(appId, professorId) {
+      return isAdmin(appId)
+        || userDoc(appId).data.get('professorId', null) != professorId;
+    }
+
     // stronix_users: NÃO usa tenantActive — o login precisa ler/vincular o doc do
     // próprio usuário mesmo para conseguir mostrar a tela de bloqueio. O self-update
     // já é travado (role/tenantId imutáveis) contra escalada de privilégio, e
@@ -491,10 +501,17 @@ service cloud.firestore {
 
     match /artifacts/{appId}/public/data/stronix_professores/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      allow create: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      // Ninguém troca a própria trilha nem o próprio nível, menos o gestor. O
+      // delete entra na conta porque apagar e criar de novo seria o atalho.
+      allow update: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId)
+        && (professorDeOutro(appId, id) || carreiraKept());
+      allow delete: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId)
+        && professorDeOutro(appId, id);
       // Quem tem a carreira da equipe (PR 4b) troca trilha, nível, foto e link
       // do NPS de um professor que já existe. Criar e apagar seguem do gestor.
       allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId)
+        && (professorDeOutro(appId, id) || carreiraKept())
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['trilhaId', 'nivel', 'nivelDesde', 'photoUrl', 'photoPath', 'photoUpdatedAt', 'npsCode', 'npsCodeEm']);
       // Abrir a pesquisa gera o link de quem ainda não tem: quem cuida das
