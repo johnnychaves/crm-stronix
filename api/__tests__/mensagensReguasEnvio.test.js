@@ -119,6 +119,38 @@ describe('réguas na rodada de hora em hora', () => {
     expect(db.fila.size).toBe(1);
   });
 
+  it('o desfecho marcado à noite, depois da última rodada, entra na das 6h', async () => {
+    // A aula das 20h teve o desfecho às 21:40: a rodada das 21:05 já tinha
+    // passado, e a das 6h olhava só 2 horas para trás e perdia o lead.
+    const noite = {
+      ...bruna(), appointmentScheduledFor: em('2026-12-21T20:00:00'),
+      appointmentOutcomeAt: em('2026-12-21T21:40:00'), lastInteractionAt: em('2026-12-21T21:40:00'),
+    };
+    const db = banco({ leads: [noite], estadoInicial: { reguasDesde: em('2026-12-21T21:05:00').toISOString() } });
+    const r = await rodar(db, em('2026-12-22T06:05:00'));
+    expect(r.reguas).toMatchObject({ entraram: 1, mandadas: 0 });
+    // A das horas ficou no dia da aula; a de 2 dias depois sai na hora dela.
+    await rodar(db, em('2026-12-23T10:05:00'));
+    expect(db.estados.get('bruna').feitas).toEqual({ f1: 'atrasou', f2: 'enviada' });
+  });
+
+  it('a mensagem da equipe sem resposta mandada à noite também entra na rodada das 6h', async () => {
+    const caio = { id: 'caio', name: 'Caio Reis', whatsapp: '51977776666', status: 'Novo Lead', lifecycleBucket: 'ativo', modalidade: 'Funcional' };
+    const db = banco({
+      reguas: [{ ...reguaDoModelo('cadastro'), ligada: true }], leads: [caio],
+      linhas: [{ leadId: 'caio', em: em('2026-12-21T22:00:00').getTime() }],
+      estadoInicial: { reguasDesde: em('2026-12-21T21:05:00').toISOString() },
+    });
+    expect((await rodar(db, em('2026-12-22T06:05:00'))).reguas.entraram).toBe(1);
+  });
+
+  it('a primeira rodada não puxa desfecho de mais de 2 horas atrás, e depois de parada longa olha no máximo 24 horas', async () => {
+    const primeira = banco();
+    expect((await rodar(primeira, em('2026-12-21T12:05:00'))).reguas.entraram).toBe(0);
+    const parada = banco({ estadoInicial: { reguasDesde: em('2026-12-19T09:05:00').toISOString() } });
+    expect((await rodar(parada, em('2026-12-22T09:05:00'))).reguas.entraram).toBe(0);
+  });
+
   it('dois dias depois, às 10:00, sai a segunda; na segunda-feira seguinte, a ligação que ficou para trás não entra e sai a oferta de passe', async () => {
     const db = banco();
     await rodar(db, em('2026-12-21T09:05:00'));

@@ -54,9 +54,12 @@ export const REGUAS_PATHS = Object.freeze({
 });
 
 const HORA = 60 * 60 * 1000;
-// Na primeira rodada, e depois de muito tempo sem rodar, olha no máximo as
-// últimas 2 horas: régua ligada hoje não puxa a aula da semana passada.
-const OLHAR_ATRAS_MS = 2 * HORA;
+// Na primeira rodada olha só as últimas 2 horas: régua ligada hoje não puxa a
+// aula da semana passada. Depois, olha desde a rodada anterior, até 24 horas
+// atrás: a rodada das 6h precisa ver o desfecho marcado depois da última da
+// noite (das 21h às 6h não há rodada).
+const PRIMEIRA_RODADA_MS = 2 * HORA;
+const OLHAR_ATRAS_MS = 24 * HORA;
 const SINAIS_DA_EQUIPE = new Set(['pessoa_enviou', 'ia_enviou']);
 
 const col = (t, nome) => dataCollection(t, nome);
@@ -143,7 +146,8 @@ export async function rodarReguas(db, { tenantId, tenant, agora, ajustes, estado
   const marcarRodada = () => db.gravarEstado(tenantId, { reguasDesde: agora.toISOString() });
   if (!reguas.size && !ativos.length) return marcarRodada().then(() => resumo);
 
-  const desde = new Date(Math.max(ms(estado.reguasDesde) ?? 0, agoraMs - OLHAR_ATRAS_MS));
+  const anterior = ms(estado.reguasDesde);
+  const desde = new Date(anterior === null ? agoraMs - PRIMEIRA_RODADA_MS : Math.max(anterior, agoraMs - OLHAR_ATRAS_MS));
   const saidas = await db.saidas(tenantId);
   const ctx = { agora, saidas, funis: reguas.size ? await db.funis(tenantId) : [] };
   const leads = new Map();
