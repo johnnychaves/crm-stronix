@@ -39,7 +39,8 @@ import {
 } from '../src/lib/mensagens/fila.js';
 import { assinarSaida } from './_mensagensSair.js';
 import { canalDosAjustes } from '../src/lib/mensagens/ajustes.js';
-import { bancoDasReguas, registrarNaFicha, rodarReguas } from './_mensagensReguas.js';
+import { linhaDaMensagem } from '../src/lib/mensagens/ficha.js';
+import { bancoDasReguas, rodarReguas } from './_mensagensReguas.js';
 
 export const MENSAGENS_PATHS = Object.freeze({
   AUTOMACOES: 'stronix_mensagens_automacoes',
@@ -50,6 +51,7 @@ export const MENSAGENS_PATHS = Object.freeze({
   TITULOS: 'stronix_titulos',
   CONTRATOS: 'stronix_contratos',
   EQUIPE: 'stronix_equipe',
+  INTERACTIONS: 'stronix_interactions',
 });
 
 // O Resend grátis manda 100 por dia, dividido com o "Esqueci a senha" e o
@@ -148,6 +150,9 @@ export const bancoReal = {
       academia: tenant?.displayName || t,
     };
   },
+  // A mensagem na Linha do tempo da ficha: id fixo, regravada inteira quando a
+  // situação muda.
+  gravarLinha: async (t, id, doc) => { await col(t, MENSAGENS_PATHS.INTERACTIONS).doc(id).set(doc); },
   reservarEmail: async (dia) => {
     const ref = adminDb.collection('mensagens_emails').doc(dia);
     return adminDb.runTransaction(async (tx) => {
@@ -188,11 +193,28 @@ export function linkDeSaida(tenantId, tenant, leadId) {
 
 // --- Uma academia numa hora ---------------------------------------------------
 
+// Põe as mensagens na Linha do tempo de cada um: [{ item, em, entrega, motivo }].
+// `leads` é o mapa que a rodada já leu; sem ele, lê os que faltam. Uma falha
+// aqui não para a rodada: a mensagem segue o caminho dela e fica na aba Enviadas.
+export async function registrarNaFicha(db, tenantId, saidas, leads = new Map()) {
+  if (!saidas.length) return;
+  try {
+    const faltam = [...new Set(saidas.map((x) => x.item.leadId).filter((id) => id && !leads.has(id)))];
+    const lidos = new Map([...leads, ...(faltam.length ? await db.leadsPorIds(tenantId, faltam) : []).map((l) => [l.id, l])]);
+    for (const x of saidas) {
+      const linha = linhaDaMensagem({ ...x, lead: lidos.get(x.item.leadId) });
+      if (linha) await db.gravarLinha(tenantId, linha.id, linha.doc);
+    }
+  } catch (err) {
+    console.error(`mensagens na linha do tempo falhou (${err?.code ?? 'sem código'})`);
+  }
+}
+
 // Confere no Stronizap o que saiu dos textos entregues à fila de lá.
-async function conferirWhatsApp(db, tenantId) {
+async function conferirWhatsApp(db, tenantId, agora) {
   const entregues = await db.filaPorStatus(tenantId, 'no_whatsapp');
   const porId = new Map(entregues.map((x) => [x.id, x]));
-  const sairam = [];
+  const mudaram = [];
   for (let i = 0; i < entregues.length; i += 200) {
     const lote = entregues.slice(i, i + 200);
     const r = await db.ponte('situacao-textos', { tenantId, refIds: lote.map((x) => x.id) });
@@ -201,11 +223,14 @@ async function conferirWhatsApp(db, tenantId) {
       const patch = situacaoDoStronizap(s);
       if (!patch) continue;
       await db.atualizarItem(tenantId, s.refId, patch);
-      if (patch.status === 'enviada' && porId.has(s.refId)) sairam.push({ item: porId.get(s.refId), em: patch.enviadaEm });
+      const item = porId.get(s.refId);
+      if (!item) continue;
+      // A que não saiu fica na hora em que foi para o WhatsApp.
+      const em = patch.enviadaEm || item.atualizadoEm?.toDate?.() || agora;
+      mudaram.push({ item, em, entrega: patch.status, motivo: patch.motivo });
     }
   }
-  // A mensagem das réguas dos leads aparece na Linha do tempo de cada um.
-  if (sairam.length && db.criarLinha) await registrarNaFicha(db, tenantId, sairam);
+  await registrarNaFicha(db, tenantId, mudaram);
 }
 
 // Quem respondeu SAIR depois de uma mensagem de relacionamento: grava a saída
@@ -250,10 +275,13 @@ async function mandarEmails(db, { tenantId, tenant, itens, leads, academia, hoje
         html: htmlDoEmail({ texto: item.texto, academia, linkSair }),
         ...(linkSair ? { headers: { 'List-Unsubscribe': `<${linkSair}>` } } : {}),
       }, remetenteDa(academia));
-      await db.atualizarItem(tenantId, item.id, { status: 'enviada', motivo: null, enviadaEm: new Date().toISOString() });
+      const em = new Date();
+      await db.atualizarItem(tenantId, item.id, { status: 'enviada', motivo: null, enviadaEm: em.toISOString() });
+      await registrarNaFicha(db, tenantId, [{ item, em, entrega: 'enviada' }], leads);
     } catch (err) {
       console.error(`mensagens e-mail falhou (${err?.status ?? 'sem status'})`);
       await db.atualizarItem(tenantId, item.id, { status: 'falhou', motivo: 'email_recusado' });
+      await registrarNaFicha(db, tenantId, [{ item, em: new Date(), entrega: 'falhou', motivo: 'email_recusado' }], leads);
     }
   }
 }
@@ -277,12 +305,17 @@ async function mandarWhatsApp(db, { tenantId, itens, leads, agora, fim, canalId 
       if (!patch) return;
       continue;
     }
+    const aceitos = [];
     const porRef = new Map((Array.isArray(r.dados.itens) ? r.dados.itens : []).map((x) => [x.refId, x]));
     for (const p of lote) {
       const x = porRef.get(p.item.id);
       if (!x) continue;
-      await db.atualizarItem(tenantId, p.item.id, x.aceito ? { status: 'no_whatsapp', motivo: null } : recusaDoStronizap(x.erro));
+      const patch = x.aceito ? { status: 'no_whatsapp', motivo: null } : recusaDoStronizap(x.erro);
+      await db.atualizarItem(tenantId, p.item.id, patch);
+      // Já aparece na ficha, como "aguardando": a confirmação só vem na rodada seguinte.
+      if (patch.status === 'no_whatsapp') aceitos.push({ item: p.item, em: agora, entrega: 'saindo' });
     }
+    await registrarNaFicha(db, tenantId, aceitos, leads);
   }
 }
 
@@ -295,7 +328,7 @@ export async function rodarAcademia(db, { tenantId, tenant, agora, ate = Date.no
 
   // O que saiu no WhatsApp e quem pediu para sair, mesmo com tudo desligado agora.
   const estado = await db.estado(tenantId);
-  await conferirWhatsApp(db, tenantId);
+  await conferirWhatsApp(db, tenantId, agora);
   await conferirSaidas(db, tenantId, agora, estado);
 
   // O que ficou esperando de outro dia não sai mais.

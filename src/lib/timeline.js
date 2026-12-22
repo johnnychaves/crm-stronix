@@ -4,7 +4,7 @@
 
 import { dayKeyOf, monthKeyOf, monthLabel } from './operacional/month.js';
 import { parseValorBRL } from './format.js';
-import { PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE, ZAP_SIGNAL_TYPE, ZAP_VIA, isAiInteraction, isZapSignalInteraction } from './leads.js';
+import { PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE, ZAP_SIGNAL_TYPE, ZAP_VIA, isAiInteraction, isMensagemAutomatica, isZapSignalInteraction } from './leads.js';
 
 // Troca de responsável feita pelo cadastro completo da ficha: status_change
 // com dois colchetes, "Responsável alterado de [Ana] para [Bruno]."
@@ -74,13 +74,15 @@ export const timelineStamp = (date) => {
 // dia de Brasília, com o dia no fim do id: zap-<lead>-<AAAA-MM-DD>-<lead|equipe|ia>
 // (signalLineId, em api/_zapSignal.js). A mensagem das réguas dos leads entra
 // do mesmo jeito, com -regua no fim (linhaDaMensagem, em
-// src/lib/mensagens/reguasEnvio.js). A tela junta as linhas do mesmo dia num
+// src/lib/mensagens/ficha.js), e a das automações dos alunos leva o `dia` no
+// próprio campo. A tela junta as linhas do mesmo dia num
 // cartão só. O dado continua sendo uma linha por tipo.
 const ZAP_SIGNAL_DAY_RE = /-(\d{4}-\d{2}-\d{2})-(?:lead|equipe|ia|regua)$/;
 
 // O dia do cartão: o do id, que é o de Brasília. A linha sem esse id (de teste
 // ou de outro formato) cai no dia local da hora gravada. Sem os dois, null.
 export const zapSignalDayOf = (i) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(i?.dia || ''))) return i.dia;
   const m = ZAP_SIGNAL_DAY_RE.exec(String(i?.id || ''));
   if (m) return m[1];
   const d = validDate(i?.createdAt);
@@ -107,7 +109,10 @@ const zapLeadQuote = (text) => {
 // O rótulo de uma linha, lido dos campos e não do texto gravado.
 export const zapSignalLabel = (i) => {
   if (i?.signal === 'lead_escreveu') return 'Lead escreveu';
-  if (i?.signal === 'regua_enviou') return 'Mensagem automática';
+  if (isMensagemAutomatica(i)) {
+    const nome = i.canal === 'email' ? 'E-mail automático' : i.canal === 'app' ? 'Aviso automático no app' : 'Mensagem automática';
+    return i.entrega === 'falhou' ? `${nome} não saiu` : nome;
+  }
   const verbo = i?.answering === true ? 'Resposta' : 'Mensagem';
   if (i?.signal === 'ia_enviou') return `${verbo} da IA`;
   const quem = String(i?.consultantName || '').trim();
@@ -120,6 +125,13 @@ export const reguaDaLinhaTexto = (r) => {
   const etapa = Number.isInteger(r?.etapaN) && Number.isInteger(r?.etapaTotal) ? `etapa ${r.etapaN} de ${r.etapaTotal}` : '';
   return [nome ? `Régua ${nome}` : 'Régua de follow-up', etapa].filter(Boolean).join(', ');
 };
+
+// De onde veio a mensagem automática e, enquanto não saiu, a situação dela.
+const automaticaTexto = (r) => [
+  r.signal === 'regua_enviou' ? reguaDaLinhaTexto(r) : String(r.automacaoNome || '').trim(),
+  r.entrega === 'saindo' ? 'aguardando o WhatsApp confirmar' : null,
+  r.entrega === 'falhou' ? r.motivo : null,
+].filter(Boolean).join(' · ') || null;
 
 // As linhas de dentro do cartão, da mais nova para a mais antiga: { id, time,
 // label, extra }. O extra é o trecho do lead ou, na resposta de uma pessoa a
@@ -135,13 +147,13 @@ export const zapDayRows = (rows) => {
   return list.map((r) => {
     let extra = null;
     if (r.signal === 'lead_escreveu') extra = zapLeadQuote(r.text);
-    else if (r.signal === 'regua_enviou') extra = reguaDaLinhaTexto(r);
+    else if (isMensagemAutomatica(r)) extra = automaticaTexto(r);
     else if (r.signal === 'pessoa_enviou' && r.answering === true && leadRow && leadRow.createdAt <= r.createdAt) {
       extra = zapReplyDelayText(r.createdAt.getTime() - leadRow.createdAt.getTime());
     }
     const row = { id: r.id, time: `${pad2(r.createdAt.getHours())}:${pad2(r.createdAt.getMinutes())}`, label: zapSignalLabel(r), extra };
-    // A mensagem automática mostra o que foi dito, cortado.
-    const dito = r.signal === 'regua_enviou' ? String(r.text || '').replace(/\s+/g, ' ').trim() : '';
+    // A mensagem automática mostra o que foi dito, cortado. O e-mail, o assunto.
+    const dito = isMensagemAutomatica(r) ? String(r.assunto || r.text || '').replace(/\s+/g, ' ').trim() : '';
     return dito ? { ...row, quote: `“${dito.length > 160 ? `${dito.slice(0, 160).trimEnd()}…` : dito}”` } : row;
   });
 };
@@ -152,8 +164,15 @@ export const zapDayRows = (rows) => {
 // e o resto não muda de lugar. Recebe e devolve a lista na ordem da tela (a
 // mais nova primeiro). Sem linha de sinal, devolve a MESMA lista, e a ficha
 // fica como era. O type fica no cartão para o lastRecordOf o descartar.
+//
+// O e-mail e o aviso do app que saíram sozinhos não são conversa do Stronizap:
+// têm cartão próprio no dia ({ id: 'autodia-<dia>', _semZap: true }).
 export const groupZapSignalDays = (list) => {
-  const dayOf = (i) => (isZapSignalInteraction(i) ? zapSignalDayOf(i) : null);
+  const semZap = (i) => isMensagemAutomatica(i) && (i.canal === 'email' || i.canal === 'app');
+  const dayOf = (i) => {
+    const day = isZapSignalInteraction(i) ? zapSignalDayOf(i) : null;
+    return day && `${semZap(i) ? 'autodia' : 'zapdia'}-${day}`;
+  };
   const byDay = new Map();
   (list || []).forEach((i) => {
     const day = dayOf(i);
@@ -171,7 +190,7 @@ export const groupZapSignalDays = (list) => {
     if (placed.has(day)) return;
     placed.add(day);
     const rows = byDay.get(day).slice().sort((a, b) => time(b) - time(a));
-    out.push({ id: `zapdia-${day}`, type: ZAP_SIGNAL_TYPE, _kind: 'conversation', _zapDay: true, createdAt: rows[0].createdAt, rows });
+    out.push({ id: day, type: ZAP_SIGNAL_TYPE, _kind: 'conversation', _zapDay: true, ...(semZap(i) ? { _semZap: true } : {}), createdAt: rows[0].createdAt, rows });
   });
   return out;
 };
@@ -416,7 +435,7 @@ export const timelineTypeLabel = (i) => {
   const t = String(i?.text || '');
   // A linha da conversa pelo Stronizap é sempre WhatsApp: o trecho do lead é
   // texto livre, e uma palavra como "ligação" não pode mudar o rótulo.
-  if (i?.type === ZAP_SIGNAL_TYPE) return 'WhatsApp';
+  if (i?.type === ZAP_SIGNAL_TYPE) return i.canal === 'email' ? 'E-mail' : i.canal === 'app' ? 'Aviso no app' : 'WhatsApp';
   if (i?.type === 'freepass') return 'Freepass';
   if (i?.type === AGENDA_FIXO_TYPE) return 'Agenda';
   if (i?.type === ABSENCE_CONTACT_TYPE) return 'Contato de falta';

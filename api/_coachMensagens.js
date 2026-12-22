@@ -17,7 +17,7 @@
 import { checkRateLimit } from './_rateLimit.js';
 import { invalidData, refusal, scrubbedError } from './_zapLead.js';
 import { responder } from './_catracaBase.js';
-import { bancoReal } from './_mensagens.js';
+import { bancoReal, registrarNaFicha } from './_mensagens.js';
 import {
   RESULTADOS_DO_APP, agoraEmBrasilia, itemParaOApp, naJanela, prontoParaOApp, resultadoDoApp,
 } from '../src/lib/mensagens/fila.js';
@@ -54,12 +54,17 @@ export async function handleMensagensApp(req, res, abrirPeloCoach, db = bancoRea
     const agora = db.agora();
     // O resultado da vez anterior: só fecha o item do app que ainda está saindo.
     let fechados = 0;
+    const naFicha = [];
     for (const r of resultados) {
       if (!r || typeof r.id !== 'string' || !ID_RE.test(r.id) || !RESULTADOS_DO_APP.includes(r.resultado)) continue;
       const patch = resultadoDoApp(r.resultado, agora.toISOString());
       const feito = await db.trocarSeAinda(tenantId, r.id, (x) => x.canal === 'app' && x.status === 'no_app', patch);
-      if (feito) fechados += 1;
+      if (!feito) continue;
+      fechados += 1;
+      // Quem não tem o app não recebeu nada: fica só na aba Enviadas.
+      if (patch.status !== 'pulada') naFicha.push({ item: feito, em: agora, entrega: patch.status, motivo: patch.motivo });
     }
+    await registrarNaFicha(db, tenantId, naFicha);
 
     const academia = tenant?.displayName || null;
     if (quer === 0 || !naJanela(await db.ajustes(tenantId), agora)) return res.status(200).json({ academia, itens: [], fechados });

@@ -223,7 +223,7 @@ function TimelineEventBase({ i, statuses, funnels = [], stageTransitions, outcom
   if (i._zapDay) {
     // Cartão do dia do Stronizap (groupZapSignalDays, em lib/timeline.js): as
     // linhas do dia num bloco só, sem o cabeçalho de tipo e autor.
-    body = <ZapDayCard rows={i.rows} />;
+    body = <ZapDayCard rows={i.rows} semZap={i._semZap === true} />;
   } else if (i._kind === 'status' && stageName) {
     // Mudança de fase: dois chips e a duração na etapa anterior. O nó leva a
     // cor da etapa de destino.

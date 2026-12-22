@@ -27,7 +27,7 @@
 //
 // Puro (sem pacote): a api/ lê este arquivo.
 import { contactOf } from '../guardian.js';
-import { ZAP_SIGNAL_TYPE, ZAP_VIA, getInteractionSecurityFields, isClientLead } from '../leads.js';
+import { isClientLead } from '../leads.js';
 import { normalizeAppointmentType } from '../dates.js';
 import { ehTeste } from '../clienteTeste.js';
 import { somarDias } from '../faltosos/dias.js';
@@ -561,39 +561,3 @@ export function numeroDaEtapa(regua, etapaId) {
   const i = etapas.findIndex((e) => e.id === etapaId);
   return i < 0 ? { etapaN: null, etapaTotal: etapas.length || null } : { etapaN: i + 1, etapaTotal: etapas.length };
 }
-
-export const SINAL_DA_REGUA = 'regua_enviou';
-
-// A linha da mensagem da régua que saiu no WhatsApp, na Linha do tempo do lead:
-// uma linha de sinal do Stronizap (type zap_signal, signal regua_enviou), então
-// cai no cartão "Conversa no Stronizap" do dia e não conta como contato da
-// equipe em lugar nenhum. Uma por lead e dia (a régua manda no máximo uma
-// mensagem por dia), id zap-<lead>-<AAAA-MM-DD>-regua. null sem lead ou hora.
-export function linhaDaMensagem({ item, lead, em }) {
-  const quando = em instanceof Date ? em : new Date(em);
-  if (!item?.leadId || !lead || Number.isNaN(quando.getTime())) return null;
-  const nome = String(item.automacaoNome || '').replace(/^Régua:\s*/, '').trim() || null;
-  return {
-    id: `zap-${item.leadId}-${diaDe(quando.getTime())}-regua`,
-    doc: {
-      leadId: item.leadId,
-      leadName: lead.name || null,
-      consultantName: null,
-      ...getInteractionSecurityFields(lead, null),
-      actorId: null,
-      actorAuthUid: null,
-      type: ZAP_SIGNAL_TYPE,
-      signal: SINAL_DA_REGUA,
-      answering: false,
-      text: String(item.texto || '').slice(0, 1000),
-      via: ZAP_VIA,
-      reguaId: String(item.automacaoId || '').replace(/^regua:/, '') || null,
-      reguaNome: nome,
-      etapaN: Number.isInteger(item.etapaN) ? item.etapaN : null,
-      etapaTotal: Number.isInteger(item.etapaTotal) ? item.etapaTotal : null,
-      filaId: item.id || null,
-      createdAt: quando,
-    },
-  };
-}
-

@@ -50,7 +50,7 @@ function banco({
   const desde = (campo, d) => [...leadsMap.values()].filter((l) => l[campo] && new Date(l[campo]).getTime() >= d.getTime());
   return {
     fila, estados, pedidos, leadsMap, leadsGravados, linhasCriadas,
-    criarLinha: async (_t, id, doc) => { if (linhasCriadas.has(id)) return false; linhasCriadas.set(id, doc); return true; },
+    gravarLinha: async (_t, id, doc) => { linhasCriadas.set(id, doc); },
     get estadoAcademia() { return estadoAcademia; },
     agora: () => new Date(),
     automacoesLigadas: async () => [],
@@ -167,7 +167,7 @@ describe('réguas na rodada de hora em hora', () => {
   });
 
   describe('a ficha do lead', () => {
-    it('a mensagem que saiu no WhatsApp ganha a linha "Mensagem automática" na Linha do tempo, uma vez', async () => {
+    it('a mensagem entra na Linha do tempo quando vai para o WhatsApp, e a rodada seguinte confirma a hora na mesma linha', async () => {
       const db = banco({
         ponte: (acao, corpo) => {
           if (acao === 'situacao-textos') return { ok: true, status: 200, dados: { itens: corpo.refIds.map((refId) => ({ refId, status: 'SAIU', saiuEm: '2026-12-21T12:06:00.000Z' })) } };
@@ -178,6 +178,8 @@ describe('réguas na rodada de hora em hora', () => {
       await rodar(db, em('2026-12-21T09:05:00'));
       const item = [...db.fila.values()][0];
       expect(item).toMatchObject({ etapaN: 1, etapaTotal: 5 });
+      // Regressão (22/12/2026): a linha só nascia na rodada seguinte, uma hora depois.
+      expect(db.linhasCriadas.get('zap-bruna-2026-12-21-regua')).toMatchObject({ entrega: 'saindo', canal: 'zap', dia: '2026-12-21' });
       await rodar(db, em('2026-12-21T10:05:00'));
       expect(db.fila.get(item.id).status).toBe('enviada');
       expect([...db.linhasCriadas.keys()]).toEqual(['zap-bruna-2026-12-21-regua']);
@@ -185,6 +187,7 @@ describe('réguas na rodada de hora em hora', () => {
       expect(linha).toMatchObject({
         leadId: 'bruna', type: 'zap_signal', signal: 'regua_enviou', via: 'stronizap', reguaId: 'faltou',
         reguaNome: 'Faltou à aula experimental', etapaN: 1, etapaTotal: 5, actorId: null, consultantName: null,
+        entrega: 'enviada', motivo: null,
       });
       expect(linha.createdAt.toISOString()).toBe('2026-12-21T12:06:00.000Z');
       expect(linha.text).toContain('Tenho hoje às 18:00');

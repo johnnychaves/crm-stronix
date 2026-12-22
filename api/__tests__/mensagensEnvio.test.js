@@ -13,6 +13,7 @@ vi.mock('../_mail.js', () => ({ sendMail: vi.fn(), mailStatus: () => 'on' }));
 process.env.FIREBASE_ADMIN_PRIVATE_KEY = 'segredo-de-teste';
 
 const { rodarAcademia, handleMensagensHora, htmlDoEmail, linkDeSaida } = await import('../_mensagens.js');
+const { motivoTexto } = await import('../../src/lib/mensagens/fila.js');
 const { assinarSaida, lerSaida, handleMensagensSair } = await import('../_mensagensSair.js');
 
 const fim = (dia) => new Date(`${dia}T00:00:00-03:00`);
@@ -28,12 +29,15 @@ const agora = new Date('2026-12-16T10:00:00-03:00');
 
 function bancoDeMemoria({ automacoes = [aniver], ponte, ajustes = AJUSTES } = {}) {
   const fila = new Map();
+  const linhas = new Map();
   const saidas = {};
   const emails = [];
   const pedidos = [];
   let enviadosHoje = 0;
   return {
-    fila, saidasGravadas: saidas, emails, pedidos,
+    fila, linhas, saidasGravadas: saidas, emails, pedidos,
+    gravarLinha: async (_t, id, doc) => { linhas.set(id, doc); },
+    leadsPorIds: async (_t, ids) => [ana, bia].filter((l) => ids.includes(l.id)),
     agora: () => agora,
     academias: async () => [{ id: 'acad', modules: ['faltosos'], displayName: 'STRONIX' }, { id: 'lead', modules: [] }],
     automacoesLigadas: async () => automacoes.filter((a) => a.ligada),
@@ -130,11 +134,50 @@ describe('rodada de uma academia', () => {
         ? { ok: true, status: 200, dados: { itens: [{ refId: 'z1', status: 'SAIU', saiuEm: '2026-12-16T12:00:00Z' }] } }
         : { ok: true, status: 200, dados: { saidas: [] } }),
     });
-    db.fila.set('z1', { id: 'z1', status: 'no_whatsapp', dia: '2026-12-16' });
+    db.fila.set('z1', { id: 'z1', leadId: 'ana', canal: 'zap', status: 'no_whatsapp', dia: '2026-12-16' });
     db.fila.set('v1', { id: 'v1', status: 'agendada', dia: '2026-12-15' });
     await rodarAcademia(db, { tenantId: 'acad', tenant: {}, agora });
     expect(db.fila.get('z1')).toMatchObject({ status: 'enviada', enviadaEm: '2026-12-16T12:00:00Z' });
     expect(db.fila.get('v1')).toMatchObject({ status: 'pulada', motivo: 'passou_o_dia' });
+  });
+
+  it('cada mensagem que sai aparece na Linha do tempo do aluno, com o canal; a pulada, não', async () => {
+    const db = bancoDeMemoria();
+    await rodarAcademia(db, { tenantId: 'acad', tenant: {}, agora });
+    const linhas = [...db.linhas.values()].map((l) => [l.leadId, l.canal, l.entrega]);
+    expect(linhas).toEqual([['ana', 'zap', 'saindo'], ['ana', 'email', 'enviada'], ['bia', 'email', 'enviada']]);
+    const zap = [...db.linhas.values()].find((l) => l.canal === 'zap');
+    expect(zap).toMatchObject({ type: 'zap_signal', signal: 'automacao_enviou', automacaoNome: aniver.nome, dia: '2026-12-16', actorId: null, consultantName: null });
+    expect('lastInteractionAt' in zap || 'volumeKind' in zap).toBe(false);
+    // O servidor recusa campo undefined.
+    expect(Object.values(zap)).not.toContain(undefined);
+  });
+
+  it('a que o WhatsApp não mandou fica na ficha com o motivo, na mesma linha', async () => {
+    let status = null;
+    const db = bancoDeMemoria({
+      ponte: async (acao, corpo) => {
+        if (acao === 'agendar-textos') return { ok: true, status: 200, dados: { itens: corpo.itens.map((i) => ({ refId: i.refId, erro: 'repetido' })) } };
+        if (acao === 'situacao-textos') return { ok: true, status: 200, dados: { itens: corpo.refIds.map((refId) => ({ refId, ...status })) } };
+        return { ok: true, status: 200, dados: { saidas: [] } };
+      },
+    });
+    await rodarAcademia(db, { tenantId: 'acad', tenant: {}, agora });
+    expect([...db.linhas.values()].filter((l) => l.canal === 'zap').map((l) => l.entrega)).toEqual(['saindo']);
+    status = { status: 'FALHOU', erro: 'sem_whatsapp' };
+    await rodarAcademia(db, { tenantId: 'acad', tenant: {}, agora });
+    const doZap = [...db.linhas.values()].filter((l) => l.canal === 'zap');
+    expect(doZap).toHaveLength(1);
+    expect(doZap[0]).toMatchObject({ entrega: 'falhou', motivo: motivoTexto('sem_whatsapp') });
+  });
+
+  it('falha ao gravar na ficha não para o envio', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = { ...bancoDeMemoria(), gravarLinha: async () => { throw new Error('fora'); } };
+    await rodarAcademia(db, { tenantId: 'acad', tenant: {}, agora });
+    expect(db.emails).toHaveLength(2);
+    expect([...db.fila.values()].find((i) => i.leadId === 'ana' && i.canal === 'zap').status).toBe('no_whatsapp');
+    erro.mockRestore();
   });
 
   it('o HTML do e-mail escapa o texto e põe o link clicável', () => {
