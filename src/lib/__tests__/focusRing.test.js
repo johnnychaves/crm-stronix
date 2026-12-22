@@ -100,8 +100,8 @@ describe('o anel chega aos controles do teclado', () => {
       section: 'entrada', onSection: noop, hrefOf: (id) => `/acad/relatorios/${id}`,
     })));
     const nav = /<nav\b[\s\S]*?<\/nav>/.exec(html)[0];
-    expect(tagsOf(nav, 'button')).toHaveLength(1);
-    expect(tagsOf(nav, 'a')).toHaveLength(5);
+    expect(tagsOf(nav, 'button')).toHaveLength(2);
+    expect(tagsOf(nav, 'a')).toHaveLength(8);
     expect(semAnel([...tagsOf(nav, 'button'), ...tagsOf(nav, 'a')])).toEqual([]);
   });
 

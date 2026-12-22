@@ -12,14 +12,13 @@
 //
 // Abrir e fechar o grupo é estado da lista, não filtro: não vai ao endereço.
 import { useState } from 'react';
-import { GraduationCap, Users } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { RailGroup } from '../../components/nav/RailGroup.jsx';
 import { railItemClassName } from '../../components/nav/railItem.js';
 import { RELATORIOS_RAIL_GROUPS } from '../../lib/relatoriosRail.js';
-import { RELATORIOS_ICONS, RELATORIOS_TONES } from './relatoriosIcons.js';
+import { RELATORIOS_GROUP_ICONS, RELATORIOS_ICONS, RELATORIOS_TONES } from './relatoriosIcons.js';
 
 function RailItem({ item, active, href, onSection }) {
   const Icon = RELATORIOS_ICONS[item.id];
@@ -41,19 +40,25 @@ function RailItem({ item, active, href, onSection }) {
   );
 }
 
-// O grupo recolhível, aberto ao entrar (o desenho mora em
-// src/components/nav/RailGroup.jsx, dividido com as Configurações). Aberto, o
-// resumo diz o período da barra (periodLabel, já em minúsculas); Leads parados
-// não tem período, e a tela passa null. Fechado, diz o relatório aberto.
+// O grupo recolhível (o desenho mora em src/components/nav/RailGroup.jsx,
+// dividido com as Configurações). Entra aberto o grupo do relatório da tela, e
+// abre sozinho quando a tela passa para um relatório dele. Aberto, o resumo diz
+// o período da barra (periodLabel, já em minúsculas); Leads parados não tem
+// período, e a tela passa null. Fechado, diz o relatório aberto.
 function RelatoriosGroup({ group, section, hrefOf, onSection, periodLabel = null }) {
-  const [open, setOpen] = useState(true);
   const current = group.items.find((it) => it.id === section);
+  const [open, setOpen] = useState(Boolean(current));
+  const [seen, setSeen] = useState(section);
+  if (seen !== section) {
+    setSeen(section);
+    if (current) setOpen(true);
+  }
   const count = `${group.items.length} relatórios`;
-  const summary = open || !current ? (periodLabel ? `${count}, ${periodLabel}` : count) : `Aberto: ${current.label}`;
+  const summary = !current ? count : !open ? `Aberto: ${current.label}` : periodLabel ? `${count}, ${periodLabel}` : count;
   return (
     <RailGroup
       label={group.label}
-      icon={Users}
+      icon={RELATORIOS_GROUP_ICONS[group.id]}
       iconClassName="bg-brand-600 text-white shadow-[0_6px_14px_-6px_rgba(43,89,255,.7)]"
       summary={summary}
       open={open}
@@ -72,28 +77,12 @@ function RelatoriosGroup({ group, section, hrefOf, onSection, periodLabel = null
   );
 }
 
-// Grupo que ainda não tem relatório (soon, em relatoriosRail.js): o nome e o
-// selo "Em breve", sem botão e sem link, para ninguém clicar e cair numa tela
-// vazia. O ícone de Clientes é o mesmo do item Clientes do menu.
-function SoonGroup({ group }) {
-  return (
-    <div className="flex items-center gap-[11px] rounded-[14px] px-[11px] py-2.5">
-      <span aria-hidden="true" className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-muted text-muted-foreground">
-        <GraduationCap size={17} strokeWidth={2} />
-      </span>
-      <span className="min-w-0 flex-1 truncate font-display text-sm font-bold leading-tight text-muted-foreground">{group.label}</span>
-      <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">Em breve</span>
-    </div>
-  );
-}
-
 export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null }) {
   return (
     <>
       <nav aria-label="Relatórios" className="hidden flex-col gap-1 lg:flex">
-        {RELATORIOS_RAIL_GROUPS.map((g) => (g.soon
-          ? <SoonGroup key={g.label} group={g} />
-          : <RelatoriosGroup key={g.label} group={g} section={section} hrefOf={hrefOf} onSection={onSection} periodLabel={periodLabel} />
+        {RELATORIOS_RAIL_GROUPS.map((g) => (
+          <RelatoriosGroup key={g.id} group={g} section={section} hrefOf={hrefOf} onSection={onSection} periodLabel={periodLabel} />
         ))}
       </nav>
       <div className="lg:hidden">
@@ -103,11 +92,9 @@ export function RelatoriosRail({ section, onSection, hrefOf, periodLabel = null 
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" className="border-border">
-            {RELATORIOS_RAIL_GROUPS.flatMap((g) => (g.soon
-              ? [<SelectItem key={g.label} value={`em-breve-${g.label}`} disabled>{`${g.label} · Em breve`}</SelectItem>]
-              : g.items.map((it) => (
-                <SelectItem key={it.id} value={it.id}>{`${g.label} · ${it.label}`}</SelectItem>
-              ))))}
+            {RELATORIOS_RAIL_GROUPS.flatMap((g) => g.items.map((it) => (
+              <SelectItem key={it.id} value={it.id}>{`${g.label} · ${it.label}`}</SelectItem>
+            )))}
           </SelectContent>
         </Select>
       </div>

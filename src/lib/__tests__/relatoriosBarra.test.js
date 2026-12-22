@@ -78,20 +78,28 @@ describe('lista ao lado', () => {
     expect(out).toContain('>Leads</span>');
     expect(out).toContain('5 relatórios, setembro de 2026');
     expect(out).toContain('aria-expanded="true"');
-    expect(out).not.toMatch(/\binert=""/);
+    // Só o grupo do relatório aberto entra aberto: Clientes fica recolhido.
+    expect(out.match(/\binert=""/g)).toHaveLength(1);
     // Leads parados não tem período: o resumo fica só na conta.
     expect(render('parados', null)).toContain('>5 relatórios</span>');
     const nav = /<nav\b[\s\S]*?<\/nav>/.exec(out)[0];
-    expect(nav.match(/<a\b/g)).toHaveLength(5);
+    expect(nav.match(/<a\b/g)).toHaveLength(8);
     expect(nav).toContain('href="/acad/relatorios/entrada?mes=2026-09"');
     expect(out.match(/aria-current="page"/g)).toHaveLength(1);
     expect(out.indexOf('aria-current="page"')).toBeGreaterThan(out.indexOf('Entrada de leads'));
     // Sem número nos itens (decisão do Johnny, 15/10/2026).
     expect(nav).not.toMatch(/class="num\s/);
-    // Clientes vem depois, em breve: com o selo, sem link e sem botão de abrir.
-    expect(nav).toMatch(/>Clientes<\/span><span[^>]*>Em breve<\/span>/);
-    expect(nav.match(/aria-expanded=/g)).toHaveLength(1);
+    expect(nav.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(nav.match(/aria-expanded="false"/g)).toHaveLength(1);
+    expect(nav).not.toContain('Em breve');
     expect(nav).not.toContain('sem base');
     expect(out).toContain('aria-label="Relatório"');
+  });
+
+  it('num relatório de Clientes, é o grupo Clientes que entra aberto', () => {
+    const nav = /<nav\b[\s\S]*?<\/nav>/.exec(render('renovacoes', 'janeiro de 2027'))[0];
+    expect(nav).toContain('3 relatórios, janeiro de 2027');
+    expect(nav.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(nav.indexOf('aria-expanded="true"')).toBeGreaterThan(nav.indexOf('aria-expanded="false"'));
   });
 });
