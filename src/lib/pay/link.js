@@ -1,6 +1,7 @@
 // src/lib/pay/link.js
-// O link de pagamento do STRONIX Pay (Pagar.me), etapa 1: o link de uma parcela
-// com Pix ou cartão à vista, e a baixa sozinha quando o aluno paga. Puro e sem
+// O link de pagamento do STRONIX Pay (Asaas), etapa 1: o link de uma parcela
+// com Pix ou cartão à vista, e a baixa sozinha quando o aluno paga. O link é a
+// fatura de uma cobrança do Asaas (Johnny, 22/12/2026: sai pelo Asaas). Puro e sem
 // pacote: a tela e o servidor (api/_pay.js) leem as mesmas contas.
 //
 // O link mora na própria parcela, no campo `pagamentoLink`, que só o servidor
@@ -17,7 +18,7 @@ export const LINK_STATUS = Object.freeze({
   ATIVO: 'ativo',
   PAGO: 'pago',
   CANCELADO: 'cancelado',
-  // Pago no Pagar.me, mas a parcela já não estava em aberto (recebida à mão,
+  // Pago no Asaas, mas a parcela já não estava em aberto (recebida à mão,
   // cancelada, renegociada) ou o valor não bate: alguém confere e devolve.
   CONFERIR: 'conferir',
 });
@@ -28,10 +29,9 @@ export const FORMAS_DO_LINK = Object.freeze({ PIX: 'pix', CARTAO: 'cartao' });
 export const FORMAS_PADRAO = Object.freeze([FORMAS_DO_LINK.PIX, FORMAS_DO_LINK.CARTAO]);
 export const NOME_DA_FORMA = Object.freeze({ pix: 'Pix', cartao: 'Cartão à vista' });
 
-// Quem paga primeiro o Pix ganha um QR Code que vale 1 dia; o link em si vale
-// até o vencimento da parcela e nunca menos de DIAS_MINIMOS a partir de hoje.
+// O link vale até o vencimento da parcela e nunca menos de DIAS_MINIMOS a
+// partir de hoje.
 export const DIAS_MINIMOS = 3;
-export const PIX_VALIDADE_SEGUNDOS = 24 * 60 * 60;
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const msDoDia = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -48,7 +48,7 @@ export function ultimoDiaDoLink({ vencimento, hoje }) {
 }
 
 // O fim do último dia em Brasília (UTC-3, sem horário de verão desde 2019), em
-// ISO, que é o `expires_at` do Pagar.me e o `expiraEm` gravado.
+// ISO, que é o `expiraEm` gravado (o vencimento da cobrança no Asaas é o dia).
 export const expiraEmDoDia = (dia) => `${dia}T23:59:59-03:00`;
 export const diaDoExpiraEm = (expiraEm) => (typeof expiraEm === 'string' ? expiraEm.slice(0, 10) : null);
 
@@ -82,53 +82,49 @@ export function nomeNoLink(titulo, plano = null) {
 
 const soDigitos = (t) => String(t ?? '').replace(/\D/g, '');
 
-// O cliente já preenchido na página do link, para o aluno não digitar tudo. Quem
-// paga é o contato (no menor, o responsável), e o `code` é o id do lead: é por
-// ele que o aviso de pago acha a parcela se o pedido não trouxer o id do link.
+// O cliente que paga, no formato do Asaas (POST /v3/customers). Quem paga é o
+// contato (no menor, o responsável). O Asaas exige o CPF: sem ele, null, e o
+// servidor recusa com "sem_cpf". As notificações do próprio Asaas ficam
+// desligadas: quem avisa o aluno é a academia (WhatsApp, Mensagens).
 export function clienteDoLink({ lead, contato }) {
-  const nome = String(contato?.name || lead?.name || '').trim().slice(0, 64);
-  if (!nome) return null;
+  const nome = String(contato?.name || lead?.name || '').trim().slice(0, 100);
   const cpf = soDigitos(contato?.cpf);
+  if (!nome || cpf.length !== 11) return null;
   const fone = soDigitos(contato?.phone);
   const nacional = fone.length >= 12 && fone.startsWith('55') ? fone.slice(2) : fone;
   const email = String(lead?.email || '').trim();
   return {
     name: nome,
-    type: 'individual',
-    code: String(lead?.id || '').slice(0, 52),
-    ...(cpf.length === 11 ? { document: cpf, document_type: 'CPF' } : {}),
-    ...(email && email.length <= 64 ? { email } : {}),
-    ...(nacional.length >= 10 ? { phones: { mobile_phone: { country_code: '55', area_code: nacional.slice(0, 2), number: nacional.slice(2) } } } : {}),
+    cpfCnpj: cpf,
+    notificationDisabled: true,
+    ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 100 ? { email } : {}),
+    ...(nacional.length >= 10 && nacional.length <= 11 ? { mobilePhone: nacional } : {}),
   };
 }
 
-// O pedido de criação ao Pagar.me (POST /core/v5/paymentlinks). Um pagamento só
-// por link (max_paid_sessions 1). O cartão vai à vista: uma opção de 1 vez com o
-// total, sem juros para o aluno.
-export function corpoDoLink({ nome, valorCentavos, formas, expiraEm, cliente = null, academia = {} }) {
-  const metodos = [];
-  if (formas.includes(FORMAS_DO_LINK.PIX)) metodos.push('pix');
-  if (formas.includes(FORMAS_DO_LINK.CARTAO)) metodos.push('credit_card');
-  const pagamento = { accepted_payment_methods: metodos };
-  const descritor = String(academia.descritor || '').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 13);
-  if (descritor) pagamento.statement_descriptor = descritor;
-  if (metodos.includes('pix')) pagamento.pix_settings = { expires_in: PIX_VALIDADE_SEGUNDOS };
-  if (metodos.includes('credit_card')) {
-    pagamento.credit_card_settings = { operation_type: 'auth_and_capture', installments: [{ number: 1, total: valorCentavos }] };
-  }
-  const layout = {};
-  if (academia.logoUrl) layout.image_url = academia.logoUrl;
-  if (/^#[0-9a-fA-F]{6}$/.test(academia.cor || '')) layout.primary_color = academia.cor;
+// O tipo de cobrança do Asaas pelas formas escolhidas: as duas juntas são a
+// fatura em que o aluno escolhe (UNDEFINED, com as formas ligadas na conta).
+export function tipoDaCobranca(formas) {
+  const pix = formas.includes(FORMAS_DO_LINK.PIX);
+  const cartao = formas.includes(FORMAS_DO_LINK.CARTAO);
+  if (pix && cartao) return 'UNDEFINED';
+  return pix ? 'PIX' : 'CREDIT_CARD';
+}
+
+// O pedido de criação ao Asaas (POST /v3/payments). O vencimento é o último dia
+// do link; multa e juros vão zerados porque o valor do dia já os traz (sem
+// isso, o Asaas somaria os da conta depois do vencimento). O externalReference
+// é o id da parcela, por onde o aviso confere a cobrança.
+export function corpoDoLink({ clienteId, nome, valorCentavos, formas, ultimoDia, tituloId }) {
   return {
-    is_building: false,
-    name: nome,
-    type: 'order',
-    expires_at: expiraEm,
-    max_paid_sessions: 1,
-    payment_settings: pagamento,
-    cart_settings: { items: [{ name: nome, amount: valorCentavos, default_quantity: 1 }] },
-    ...(cliente ? { customer_settings: { customer: cliente } } : {}),
-    ...(Object.keys(layout).length ? { layout_settings: layout } : {}),
+    customer: clienteId,
+    billingType: tipoDaCobranca(formas),
+    value: Math.round(Number(valorCentavos) || 0) / 100,
+    dueDate: ultimoDia,
+    description: String(nome || 'Cobrança').slice(0, 500),
+    externalReference: String(tituloId || '').slice(0, 100),
+    fine: { value: 0 },
+    interest: { value: 0 },
   };
 }
 
@@ -164,61 +160,40 @@ export function mensagemDoLink({ primeiroNome, nome, valorCentavos, url, ultimoD
   ].filter(Boolean).join('\n');
 }
 
-// --- A volta do Pagar.me (o aviso de pedido pago) ---------------------------
+// --- A volta do Asaas (o aviso de cobrança paga) ------------------------------
 
-const BANDEIRA = { visa: 'Visa', mastercard: 'Mastercard', elo: 'Elo', hipercard: 'Hipercard', amex: 'American Express' };
-
-// Os ids de link (pl_...) que aparecem em qualquer texto do pedido. A
-// documentação não diz em que campo o pedido aponta para o link que o gerou,
-// então a busca é larga; o servidor só aceita um id que ele mesmo gravou.
-export function idsDeLinkNoPedido(pedido) {
-  const achados = new Set();
-  const visitar = (v, fundo) => {
-    if (fundo > 8 || v == null) return;
-    if (typeof v === 'string') { for (const m of v.matchAll(/\bpl_[A-Za-z0-9]{8,64}\b/g)) achados.add(m[0]); return; }
-    if (Array.isArray(v)) { v.forEach((x) => visitar(x, fundo + 1)); return; }
-    if (typeof v === 'object') for (const x of Object.values(v)) visitar(x, fundo + 1);
-  };
-  visitar(pedido, 0);
-  return [...achados];
-}
-
-// A cobrança paga do pedido (a última, se houver mais de uma).
-const cobrancaPaga = (pedido) => {
-  const lista = Array.isArray(pedido?.charges) ? pedido.charges : [];
-  return lista.filter((c) => c?.status === 'paid').at(-1) || null;
+const BANDEIRA = {
+  VISA: 'Visa', MASTERCARD: 'Mastercard', ELO: 'Elo', HIPERCARD: 'Hipercard', AMEX: 'American Express',
 };
+const FORMA_DO_TIPO = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', BOLETO: 'Boleto' };
+// Paga pela fatura: confirmada (cartão aprovado) ou recebida. A "recebida em
+// dinheiro" é a baixa à mão no painel do Asaas, que a Gestão não segue.
+const PAGAS = new Set(['CONFIRMED', 'RECEIVED']);
+const centavos = (v) => Math.round((Number(v) || 0) * 100);
 
-// O dia de Brasília de um instante ISO (UTC-3).
-export function diaDeBrasiliaDoIso(iso) {
-  const ms = Date.parse(iso || '');
-  if (Number.isNaN(ms)) return null;
-  return isoDe(ms - 3 * 60 * 60 * 1000);
-}
-
-// O que o pedido pago vira no recebimento da Gestão: forma, vezes, bandeira,
-// autorização, NSU e a data. null quando o pedido não está pago.
-export function recebimentoDoPedido(pedido) {
-  if (pedido?.status !== 'paid') return null;
-  const c = cobrancaPaga(pedido);
-  if (!c) return null;
-  const t = c.last_transaction || {};
-  const cartao = c.payment_method === 'credit_card' || t.transaction_type === 'credit_card';
-  const pix = c.payment_method === 'pix' || t.transaction_type === 'pix';
-  if (!cartao && !pix) return null;
-  const limpa = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40) || null;
-  const pagoEm = c.paid_at || pedido.closed_at || pedido.updated_at || null;
+// O que a cobrança paga vira no recebimento da Gestão: forma, vezes, bandeira,
+// o valor, a taxa do Asaas e a data. null quando a cobrança não está paga.
+// `pedidoId` é o id da cobrança (pay_), o mesmo do link gravado.
+export function recebimentoDoPedido(cobranca) {
+  if (!PAGAS.has(String(cobranca?.status || ''))) return null;
+  const forma = FORMA_DO_TIPO[String(cobranca.billingType || '')];
+  if (!forma) return null;
+  const cartao = forma.startsWith('Cartão');
+  const valorCentavos = centavos(cobranca.value);
+  const liquido = cobranca.netValue != null ? centavos(cobranca.netValue) : null;
+  const taxa = liquido != null && liquido <= valorCentavos ? valorCentavos - liquido : null;
+  const data = [cobranca.clientPaymentDate, cobranca.paymentDate, cobranca.confirmedDate].find((d) => ISO_RE.test(String(d || '').slice(0, 10)));
   return {
-    forma: cartao ? 'Cartão de crédito' : 'Pix',
-    vezesCartao: cartao ? Math.max(1, Number(t.installments) || 1) : null,
-    bandeira: cartao ? BANDEIRA[String(t.card?.brand || '').toLowerCase()] || 'Outra' : null,
-    autorizacao: cartao ? limpa(t.acquirer_auth_code) : null,
-    nsu: cartao ? limpa(t.acquirer_nsu) : null,
-    valorCentavos: Number(c.paid_amount ?? c.amount ?? pedido.amount) || 0,
-    pagoEm,
-    data: diaDeBrasiliaDoIso(pagoEm),
-    pedidoId: String(pedido.id || ''),
-    cobrancaId: String(c.id || ''),
+    forma,
+    vezesCartao: cartao ? Math.max(1, Number(cobranca.installmentNumber) || 1) : null,
+    bandeira: cartao ? BANDEIRA[String(cobranca.creditCard?.creditCardBrand || '').toUpperCase()] || 'Outra' : null,
+    autorizacao: null,
+    nsu: null,
+    valorCentavos,
+    taxaCentavos: taxa,
+    data: data ? String(data).slice(0, 10) : null,
+    pedidoId: String(cobranca.id || ''),
+    referencia: String(cobranca.externalReference || ''),
   };
 }
 
@@ -228,6 +203,7 @@ export function conferenciaDoPagamento({ titulo, link, pago }) {
   if (!titulo) return 'A parcela do link não existe mais.';
   if (titulo.status === 'pago') return 'A parcela já estava paga quando o aluno pagou o link.';
   if (titulo.status !== 'aberto') return 'A parcela foi cancelada ou renegociada antes do pagamento.';
+  if (link?.id && pago.pedidoId && link.id !== pago.pedidoId) return 'O aluno pagou um link antigo desta parcela. Confira se o link novo também foi pago.';
   if (!link || link.status !== LINK_STATUS.ATIVO) return 'O link tinha sido cancelado antes do pagamento.';
   if (pago.valorCentavos !== link.valorCentavos) return `O valor pago (${brl(pago.valorCentavos)}) não bate com o do link (${brl(link.valorCentavos)}).`;
   if (link.principalCentavos != null && link.principalCentavos !== titulo.valorCentavos) return 'O valor da parcela mudou depois de o link ser criado.';

@@ -50,7 +50,7 @@ function notaDe(t, situacao, hoje) {
   if (situacao === 'pago') {
     const r = t.recebimento || {};
     const parte = r.valorCentavos != null && r.valorCentavos < t.valorCentavos ? `${brl(r.valorCentavos)} de ${brl(t.valorCentavos)}` : null;
-    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, r.porId === 'pagarme' ? 'pelo link' : null].filter(Boolean).join(' · ');
+    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, r.porId === 'asaas' ? 'pelo link' : null].filter(Boolean).join(' · ');
   }
   if (situacao === 'vencido') return `Venceu há ${plural(diasDeAtraso(t, hoje), 'dia', 'dias')}`;
   if (situacao === 'cancelado') {
@@ -241,7 +241,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const aberto = acao?.id ? titulos.find((t) => t.id === acao.id) || null : null;
   const base = { db, lead, appUser, onClose: fechar, onDone: fechar };
   // Recebida, cancelada ou renegociada à mão, a parcela não precisa mais do
-  // link: o servidor cancela no Pagar.me só os das parcelas que mudaram.
+  // link: o servidor cancela no Asaas só os das parcelas que mudaram.
   const fecharECancelarLinks = () => { cancelarLinksDasParcelas(titulos.filter((t) => t.status === 'aberto')); fechar(); };
   const props = aberto ? { ...base, titulo: aberto, contrato: contratoDe(aberto.contratoId) } : null;
   const emAbertoDoMesmo = aberto ? titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId) : [];

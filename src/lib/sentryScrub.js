@@ -33,10 +33,13 @@ const PATTERNS = [
   // padrão de documento: 11 dígitos seguidos dentro da chave não podem virar
   // [documento] e deixar o resto dela em claro.
   [/\bre_[A-Za-z0-9_]{16,}/g, '[chave]'],
-  // Chave secreta do Pagar.me (STRONIX Pay, api/_pagarme.js): sk_ ou sk_test_
-  // mais letras e números. Mora só na Vercel; este padrão é a segunda camada,
-  // como o do Resend, e também vem antes do padrão de documento.
+  // Chave secreta do Pagar.me (sk_ ou sk_test_, do primeiro gateway do STRONIX
+  // Pay). Fica como segunda camada, como a do Resend, antes do padrão de documento.
   [/\bsk_[A-Za-z0-9_]{16,}/g, '[chave]'],
+  // Chave do Asaas do STRONIX Pay (api/_asaasPay.js): $aact_ mais letras,
+  // números, dois-pontos e o $aach_ do meio. Mora só na Vercel
+  // (PAY_ASAAS_API_KEY); segunda camada, antes do padrão de documento.
+  [/\$aact_[A-Za-z0-9_+/=:$-]{16,}/g, '[chave]'],
   [/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[cpf]'],
   // A parte antes do @ vai até 64 caracteres, o máximo que o padrão de e-mail
   // aceita (RFC 5321). Sem o limite, num texto longo sem espaço cada começo de

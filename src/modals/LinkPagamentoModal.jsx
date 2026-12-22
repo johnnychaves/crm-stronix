@@ -1,10 +1,10 @@
 // O "Link para pagar" de uma parcela em aberto (STRONIX Pay, etapa 1): o valor
 // do link (a parcela mais a multa e os juros do dia), as formas (Pix e cartão à
 // vista) e até quando vale. "Gerar link" pede o link ao servidor (ação
-// pay-link-criar), que fala com o Pagar.me e grava o link na parcela. Com o
+// pay-link-criar), que fala com o Asaas e grava o link na parcela. Com o
 // link pronto, a janela mostra o endereço, o Copiar e o Enviar pelo WhatsApp ou
 // pelo Stronizap (mensagem pronta, nunca enviada sozinha), e o Cancelar link.
-// Quando o aluno paga, o aviso do Pagar.me dá a baixa sozinho (api/_pay.js).
+// Quando o aluno paga, o aviso do Asaas dá a baixa sozinho (api/_pay.js).
 import { useId, useRef, useState } from 'react';
 import { Check, Copy, CreditCard, QrCode } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -96,7 +96,7 @@ export function LinkPagamentoModal({ lead, appUser, titulo, contrato, config = n
     try {
       return await chamarPay(acao, extra);
     } catch (e) {
-      setErro(e?.message || 'Não deu para falar com o Pagar.me. Tente de novo.');
+      setErro(e?.message || 'Não deu para falar com o Asaas. Tente de novo.');
       return null;
     } finally {
       enviando.current = false;
@@ -224,7 +224,7 @@ export function LinkPagamentoModal({ lead, appUser, titulo, contrato, config = n
               {copiado ? 'Copiado' : 'Copiar link'}
             </button>
           </div>
-          <p className="text-[12.5px] leading-snug text-muted-foreground">Quando o aluno pagar, a parcela fica paga sozinha, com comprovante, no nome do Pagar.me.</p>
+          <p className="text-[12.5px] leading-snug text-muted-foreground">Quando o aluno pagar, a parcela fica paga sozinha, com comprovante, no nome do Asaas.</p>
         </>
       )}
       {erro && <p role="alert" className={POPUP_ALERT}>{erro}</p>}

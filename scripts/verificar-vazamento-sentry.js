@@ -70,10 +70,11 @@ const CHAVE_TV = `tvk_${'b8c7d6e5'.repeat(6)}`; // 52 chars, formato de generate
 // sentryScrub: a primeira, o corte na origem, está no envio (api/_mail.js) e
 // não neste handler.
 const CHAVE_RESEND = `re_a1b2c3d4_${'e5f6a7b8'.repeat(3)}`;
-// Chave do Pagar.me inventada (STRONIX Pay), no mesmo texto: a segunda camada
-// também a mascara (api/_pagarme.js nunca a põe em erro).
+// Chaves do Pagar.me e do Asaas inventadas (STRONIX Pay), no mesmo texto: a
+// segunda camada também as mascara (api/_asaasPay.js nunca põe a chave em erro).
 const CHAVE_PAGARME = `sk_test_${'f0e9d8c7'.repeat(4)}`;
-const RECUSA_RESEND = `O Resend recusou a chave ${CHAVE_RESEND} (e o Pagar.me a ${CHAVE_PAGARME})`;
+const CHAVE_ASAAS = `$aact_hmlg_000${'MzkwODA2'.repeat(4)}::$aach_${'a1b2c3d4'.repeat(2)}`;
+const RECUSA_RESEND = `O Resend recusou a chave ${CHAVE_RESEND} (e o Pagar.me a ${CHAVE_PAGARME}, e o Asaas a ${CHAVE_ASAAS})`;
 const TENANT = 'academia-verificacao';
 const TEL_BODY = '5511987654321'; // telefone do lote, no corpo do POST match
 const TEL_QUERY = '5521912345678'; // telefone do GET, na query
@@ -91,6 +92,7 @@ const MARCAS = {
   'chave da TV': CHAVE_TV,
   'chave do resend': CHAVE_RESEND,
   'chave do pagar.me': CHAVE_PAGARME,
+  'chave do asaas': CHAVE_ASAAS,
   'telefone do lote (corpo)': TEL_BODY,
   'telefone da query (GET)': TEL_QUERY,
   'CPF da avaliação (corpo)': CPF_AVALIACAO,

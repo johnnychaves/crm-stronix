@@ -211,7 +211,7 @@ async function cardFor(tenantId, matchKey, { strictWards = false } = {}) {
 }
 
 export default withSentry(async function handler(req, res) {
-  // O aviso do Pagar.me (STRONIX Pay) vem sem `action` no corpo: é decidido
+  // O aviso do Asaas (STRONIX Pay) vem sem `action` no corpo: é decidido
   // pela query, antes do caminho do login.
   if (req.method === 'POST' && req.query?.acao === 'pay-aviso') return handlePayAviso(req, res);
   if (req.method === 'POST') return handlePost(req, res);
@@ -289,7 +289,7 @@ async function handlePost(req, res) {
   // pelo ID token): a prévia do Lançar contrato e o envio do link. Quem as
   // atende é o api/_assinatura.js.
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
-  // STRONIX Pay (link de pagamento da parcela pelo Pagar.me): ID token da equipe.
+  // STRONIX Pay (link de pagamento da parcela pelo Asaas): ID token da equipe.
   if (typeof action === 'string' && action.startsWith('pay-')) return handlePay(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
