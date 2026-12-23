@@ -38,41 +38,44 @@ const rodar = (lead, over = {}) => riscoDe({ lead, estado: null, hojeDia: HOJE, 
 export function casosRisco(fuso) {
   describe(`riscoDe (${fuso})`, () => {
     describe('frequência caindo', () => {
-      it('alto: vinha 6 a cada 2 semanas e veio 2', () => {
+      // As 6 semanas por extenso, da mais antiga à que terminou ontem.
+      const semanas = (...ns) => ns.flatMap((n, i) => ha(...Array.from({ length: n }, (_, k) => (5 - i) * 7 + 1 + k)));
+
+      it('vinha 3 por semana e veio 2: risco alto', () => {
         const r = rodar(cliente(padrao(12, 2)));
         expect(r).toEqual({
-          nivel: 'alto', tipo: 'queda', motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.',
+          nivel: 'alto', tipo: 'queda', motivo: 'Vinha 3 vezes por semana, veio só 2 nas últimas 2 semanas.',
           antes: 6, agora: 2, queda: 66, semanas: [3, 3, 3, 3, 0, 2], desde: null,
         });
       });
 
-      it('alto no limite exato da queda (50%)', () => {
-        expect(rodar(cliente(padrao(8, 2)))).toMatchObject({ nivel: 'alto', queda: 50, antes: 4, agora: 2 });
+      it('caiu para 2 por semana, 2 semanas seguidas: entra, mesmo com queda pequena', () => {
+        expect(rodar(cliente(semanas(3, 3, 3, 3, 2, 2)))).toMatchObject({ nivel: 'alto', tipo: 'queda', antes: 6, agora: 4, queda: 33 });
+        expect(rodar(cliente(semanas(5, 5, 5, 5, 2, 1)))).toMatchObject({ nivel: 'alto', motivo: 'Vinha 5 vezes por semana, veio só 3 nas últimas 2 semanas.' });
       });
 
-      it('médio: queda de 30% até a do alto', () => {
-        expect(rodar(cliente(padrao(12, 4)))).toMatchObject({ nivel: 'medio', tipo: 'queda', queda: 33 });
-        expect(rodar(cliente(padrao(10, 3)))).toMatchObject({ nivel: 'medio', queda: 40 });
+      // Bug do code review de 23/12/2026: a semana fraca puxava a média, e o texto
+      // dizia "Vinha 2 vezes por semana, veio só 4 nas últimas 2 semanas".
+      it('a semana fraca do meio não entra no "vinha" do motivo, e a queda nunca é negativa', () => {
+        expect(rodar(cliente(semanas(3, 0, 3, 3, 2, 2)))).toMatchObject({ motivo: 'Vinha 3 vezes por semana, veio só 4 nas últimas 2 semanas.', antes: 4.5, agora: 4, queda: 11 });
+        expect(rodar(cliente(semanas(7, 0, 7, 7, 6, 6)), { config: { vinhaSemana: 7, caiuSemana: 6 } })).toMatchObject({ tipo: 'queda', queda: 0 });
       });
 
-      it('abaixo do médio, igual ou subindo: sem risco', () => {
-        expect(rodar(cliente(padrao(12, 5)))).toBeNull();
-        expect(rodar(cliente(padrao(12, 6)))).toBeNull();
-        expect(rodar(cliente(padrao(8, 8)))).toBeNull();
+      it('só uma das 2 semanas fraca: ainda não', () => {
+        expect(rodar(cliente(semanas(3, 3, 3, 3, 3, 2)))).toBeNull();
+        expect(rodar(cliente(semanas(5, 5, 5, 5, 1, 3)))).toBeNull();
       });
 
-      it('não veio nas últimas 2: queda de 100% e o motivo diz que não veio', () => {
-        expect(rodar(cliente(padrao(8, 0)))).toMatchObject({
-          nivel: 'alto', queda: 100, agora: 0, motivo: 'Vinha 4 vezes a cada 2 semanas, não veio nas últimas 2.',
+      it('quem sempre veio 2 fica de fora, e uma semana fraca antes não tira ninguém', () => {
+        expect(rodar(cliente(semanas(2, 2, 2, 2, 1, 1)))).toBeNull();
+        expect(rodar(cliente(semanas(3, 3, 2, 2, 1, 1)))).toBeNull();
+        expect(rodar(cliente(semanas(3, 1, 3, 3, 2, 2)))).toMatchObject({ nivel: 'alto' });
+      });
+
+      it('não veio nas últimas 2: o motivo diz que não veio', () => {
+        expect(rodar(cliente(padrao(16, 0)))).toMatchObject({
+          nivel: 'alto', queda: 100, agora: 0, motivo: 'Vinha 4 vezes por semana, não veio nas últimas 2 semanas.',
         });
-      });
-
-      it('média quebrada aparece com vírgula', () => {
-        expect(rodar(cliente(padrao(9, 1)))).toMatchObject({ antes: 4.5, queda: 77, motivo: 'Vinha 4,5 vezes a cada 2 semanas, veio 1 nas últimas 2.' });
-      });
-
-      it('abaixo da base mínima (4 a cada 2 semanas) não conta', () => {
-        expect(rodar(cliente(padrao(7, 0)))).toBeNull();
       });
 
       it('base 0, sem presença nenhuma: não entra', () => {
@@ -200,44 +203,42 @@ export function casosRisco(fuso) {
 
     describe('configuração', () => {
       it('os limites da academia valem', () => {
-        const dias = padrao(12, 4); // queda de 33%
-        expect(rodar(cliente(dias), { config: { quedaAlto: 30, quedaMedio: 20 } })).toMatchObject({ nivel: 'alto' });
-        expect(rodar(cliente(dias), { config: { quedaMedio: 40 } })).toBeNull();
-        expect(rodar(cliente(padrao(6, 0)), { config: { baseMinima: 3 } })).toMatchObject({ nivel: 'alto' });
+        expect(rodar(cliente(padrao(8, 2)), { config: { vinhaSemana: 2, caiuSemana: 1 } })).toBeNull(); // veio 2 na última
+        expect(rodar(cliente(padrao(8, 1)), { config: { vinhaSemana: 2, caiuSemana: 1 } })).toMatchObject({ nivel: 'alto' });
+        expect(rodar(cliente(padrao(12, 1)), { config: { vinhaSemana: 4 } })).toBeNull();
       });
 
       it('campo inválido volta ao padrão', () => {
-        const dias = padrao(12, 4);
-        expect(rodar(cliente(dias), { config: { quedaAlto: 500, quedaMedio: 'x' } })).toMatchObject({ nivel: 'medio' });
+        expect(rodar(cliente(padrao(12, 2)), { config: { vinhaSemana: 50, caiuSemana: 'x' } })).toMatchObject({ nivel: 'alto' });
       });
     });
   });
 
   describe(`normalizarRisco (${fuso})`, () => {
     it('sem nada, os padrões de fábrica', () => {
-      expect(RISCO_PADRAO).toEqual({ quedaAlto: 50, quedaMedio: 30, baseMinima: 4, diasNovo: 60, novoAlto: 0, novoMedio: 1, tarefaMedio: false });
+      expect(RISCO_PADRAO).toEqual({ vinhaSemana: 3, caiuSemana: 2, diasNovo: 60, novoAlto: 0, novoMedio: 1, tarefaMedio: false });
       for (const raw of [null, undefined, 'lixo', 7, []]) expect(normalizarRisco(raw)).toEqual(RISCO_PADRAO);
     });
 
     it('campo a campo, dentro dos limites', () => {
-      expect(normalizarRisco({ quedaAlto: 70, quedaMedio: 40, baseMinima: 6, diasNovo: 90, novoAlto: 1, novoMedio: 3, tarefaMedio: true }))
-        .toEqual({ quedaAlto: 70, quedaMedio: 40, baseMinima: 6, diasNovo: 90, novoAlto: 1, novoMedio: 3, tarefaMedio: true });
-      expect(normalizarRisco({ quedaAlto: 100, quedaMedio: 10, baseMinima: 20, diasNovo: 180, novoMedio: 10 }))
-        .toMatchObject({ quedaAlto: 100, quedaMedio: 10, baseMinima: 20, diasNovo: 180, novoMedio: 10 });
-      expect(normalizarRisco({ baseMinima: 1, diasNovo: 14 })).toMatchObject({ baseMinima: 1, diasNovo: 14 });
+      expect(normalizarRisco({ vinhaSemana: 5, caiuSemana: 3, diasNovo: 90, novoAlto: 1, novoMedio: 3, tarefaMedio: true }))
+        .toEqual({ vinhaSemana: 5, caiuSemana: 3, diasNovo: 90, novoAlto: 1, novoMedio: 3, tarefaMedio: true });
+      expect(normalizarRisco({ vinhaSemana: 7, caiuSemana: 0, diasNovo: 180, novoMedio: 10 }))
+        .toMatchObject({ vinhaSemana: 7, caiuSemana: 0, diasNovo: 180, novoMedio: 10 });
+      expect(normalizarRisco({ caiuSemana: 1, diasNovo: 14 })).toMatchObject({ caiuSemana: 1, diasNovo: 14 });
     });
 
     it('fora do limite, quebrado ou de outro tipo: o padrão daquele campo', () => {
-      const r = normalizarRisco({ quedaAlto: 101, quedaMedio: 9, baseMinima: 0, diasNovo: 181, novoAlto: -1, novoMedio: 11, tarefaMedio: 'sim' });
+      const r = normalizarRisco({ vinhaSemana: 8, caiuSemana: -1, diasNovo: 181, novoAlto: -1, novoMedio: 11, tarefaMedio: 'sim' });
       expect(r).toEqual(RISCO_PADRAO);
-      expect(normalizarRisco({ quedaAlto: 55.5, baseMinima: ' ', diasNovo: 13 })).toMatchObject({ quedaAlto: 50, baseMinima: 4, diasNovo: 60 });
+      expect(normalizarRisco({ vinhaSemana: 4.5, caiuSemana: ' ', diasNovo: 13 })).toMatchObject({ vinhaSemana: 3, caiuSemana: 2, diasNovo: 60 });
       // Número em texto vale, como a janela do urgente.
-      expect(normalizarRisco({ baseMinima: '6', diasNovo: '90' })).toMatchObject({ baseMinima: 6, diasNovo: 90 });
+      expect(normalizarRisco({ vinhaSemana: '6', diasNovo: '90' })).toMatchObject({ vinhaSemana: 6, diasNovo: 90 });
     });
 
     it('ordem quebrada: os dois do par voltam ao padrão', () => {
-      expect(normalizarRisco({ quedaAlto: 40, quedaMedio: 40 })).toMatchObject({ quedaAlto: 50, quedaMedio: 30 });
-      expect(normalizarRisco({ quedaAlto: 20 })).toMatchObject({ quedaAlto: 50, quedaMedio: 30 });
+      expect(normalizarRisco({ vinhaSemana: 4, caiuSemana: 4 })).toMatchObject({ vinhaSemana: 3, caiuSemana: 2 });
+      expect(normalizarRisco({ vinhaSemana: 2 })).toMatchObject({ vinhaSemana: 3, caiuSemana: 2 });
       expect(normalizarRisco({ novoAlto: 2, novoMedio: 2 })).toMatchObject({ novoAlto: 0, novoMedio: 1 });
       expect(normalizarRisco({ novoAlto: 1 })).toMatchObject({ novoAlto: 0, novoMedio: 1 });
     });

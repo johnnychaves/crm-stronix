@@ -3,7 +3,8 @@
 // coach-aulas-do-dia, do modo turma no tablet, no _coachTurma.js, e as
 // coach-feed*, do Feed da academia no app do aluno, no _coachFeed.js, e as
 // coach-financeiro*, do financeiro do aluno pelo app, no _coachFinanceiro.js, e a
-// coach-mensagens-app, das mensagens automáticas pelo app, no _coachMensagens.js):
+// coach-mensagens-app, das mensagens automáticas pelo app, no _coachMensagens.js, e as
+// coach-meta*, da Meta diária do professor no Coach, no _coachMeta.js):
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
 //   campos fechada do _coachAlunos.js. Só lê.
@@ -37,6 +38,7 @@ import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor, lerTrocasDeProfessor } from '
 import { handleConfirmarPeloTablet, handleTurma } from './_coachTurma.js';
 import { handleFeed } from './_coachFeed.js';
 import { handleFinanceiro } from './_coachFinanceiro.js';
+import { handleMeta } from './_coachMeta.js';
 import { handleMensagensApp } from './_coachMensagens.js';
 import { handleNpsDoApp } from './_coachNps.js';
 
@@ -79,6 +81,7 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-financeiro' || acao === 'coach-financeiro-contrato') return handleFinanceiro(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-nps')) return handleNpsDoApp(req, res, abrirPeloCoach);
   if (acao === 'coach-mensagens-app') return handleMensagensApp(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-meta')) return handleMeta(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 

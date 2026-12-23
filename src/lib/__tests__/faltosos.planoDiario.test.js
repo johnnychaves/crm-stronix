@@ -213,7 +213,7 @@ describe('planejarDia e o risco de abandono', () => {
     const r = rodar({ clientes: [comDias(padrao(12, 2))] });
     expect(riscos1(r).risco).toMatchObject({
       nivel: 'alto', tipo: 'queda', antes: 6, agora: 2, queda: 66, desde: HOJE, calculadoEm: HOJE,
-      motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.',
+      motivo: 'Vinha 3 vezes por semana, veio só 2 nas últimas 2 semanas.',
     });
     expect(doc1(r)).toMatchObject({ leadId: 'l1', status: 'risco', professorId: 'p1', fonte: 'catraca', atualizadoNaContaDe: HOJE });
     expect(doc1(r).tarefa).toEqual(TAREFA_DE_RISCO);
@@ -256,17 +256,20 @@ describe('planejarDia e o risco de abandono', () => {
     expect(r.estados).toEqual([]);
   });
 
+  // O médio é só do aluno novo: matriculou há 25 dias e veio 1 vez.
+  const novoMedio = (extra = {}) => comDias(ha(3), { clienteSince: fim(somarDias(HOJE, -25)), ...extra });
+
   it('R6. risco médio só vira tarefa com o tarefaMedio ligado', () => {
-    const sem = rodar({ clientes: [comDias(padrao(12, 4))] });
+    const sem = rodar({ clientes: [novoMedio()] });
     expect(riscos1(sem).risco).toMatchObject({ nivel: 'medio' });
     expect(sem.estados).toEqual([]);
-    const com = rodar({ clientes: [comDias(padrao(12, 4))], config: { risco: { tarefaMedio: true } } });
+    const com = rodar({ clientes: [novoMedio()], config: { risco: { tarefaMedio: true } } });
     expect(doc1(com)).toMatchObject({ status: 'risco', tarefa: { tipo: 'risco', status: 'pendente' } });
   });
 
   it('R7. caiu de alto para médio sem o tarefaMedio: a tarefa fecha', () => {
     const p = rodar({ clientes: [comDias(padrao(12, 2))] });
-    const r = rodar({ clientes: [comDias(padrao(12, 4), { risco: riscos1(p).risco })], estados: { l1: doc1(p) } });
+    const r = rodar({ clientes: [novoMedio({ risco: riscos1(p).risco })], estados: { l1: doc1(p) } });
     expect(riscos1(r).risco).toMatchObject({ nivel: 'medio', desde: HOJE });
     expect(doc1(r)).toMatchObject({ status: 'ok', tarefa: { status: 'voltou' } });
   });
@@ -421,9 +424,53 @@ describe('planejarDia e o risco de abandono', () => {
   });
 
   it('R15. a config do risco sai do stronix_config/faltosos.risco', () => {
-    const r = rodar({ clientes: [comDias(padrao(12, 4))], config: { risco: { quedaAlto: 30, quedaMedio: 20 } } });
+    const r = rodar({ clientes: [comDias(padrao(8, 1))], config: { risco: { vinhaSemana: 2, caiuSemana: 1 } } });
     expect(riscos1(r).risco).toMatchObject({ nivel: 'alto' });
     expect(doc1(r)).toMatchObject({ status: 'risco' });
+  });
+
+  // O contato registrado no STRONIX Coach combina o dia em que o aluno volta para a lista.
+  describe('a volta para a lista (voltaEm)', () => {
+    const feita = (voltaEm) => ({ ...TAREFA_DE_RISCO, criadaEm: '2026-11-20', status: 'feita', feitaEm: new Date('2026-11-29T12:00:00Z'), feitaPorNome: 'Ana', canal: 'whatsapp', resultado: 'nao_respondeu', voltaEm });
+
+    it('R18. em risco: no dia, a tarefa abre de novo e a feita fica em ultimaFeita; antes dele, nada muda', () => {
+      const p = rodar({ clientes: [comDias(padrao(12, 2))] });
+      const lead = comDias(padrao(12, 2), { risco: riscos1(p).risco });
+      const estado = (voltaEm) => ({ ...doc1(p), tarefa: feita(voltaEm) });
+      expect(rodar({ clientes: [lead], estados: { l1: estado(somarDias(HOJE, 1)) } }).estados).toEqual([]);
+      expect(rodar({ clientes: [lead], estados: { l1: estado(null) } }).estados).toEqual([]);
+      const r = rodar({ clientes: [lead], estados: { l1: estado(HOJE) } });
+      expect(doc1(r)).toMatchObject({ status: 'risco', tarefa: { tipo: 'risco', status: 'pendente', criadaEm: HOJE, resultado: null }, ultimaFeita: { resultado: 'nao_respondeu' } });
+      expect(doc1(r).tarefa.voltaEm).toBeUndefined();
+    });
+
+    it('R19. faltoso: continua sem vir, volta com o mesmo marco; quem veio treinar não volta', () => {
+      const parado = somarDias(HOJE, -10);
+      const p = rodar({ clientes: [comDias([parado])] });
+      const estado = { ...doc1(p), tarefa: { ...doc1(p).tarefa, criadaEm: somarDias(HOJE, -3), status: 'feita', feitaEm: new Date('2026-11-29T12:00:00Z'), canal: 'ligacao', resultado: 'respondeu', voltaEm: HOJE } };
+      const r = rodar({ clientes: [comDias([parado])], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1) });
+      expect(doc1(r)).toMatchObject({ status: 'faltando', tarefa: { status: 'pendente', marco: 7, inicioFalta: parado, criadaEm: HOJE }, ultimaFeita: { resultado: 'respondeu' } });
+      const veio = rodar({ clientes: [comDias([parado, somarDias(HOJE, -1)])], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1) });
+      expect(doc1(veio)).toMatchObject({ status: 'voltou', tarefa: { status: 'feita' } });
+    });
+
+    // Bug do code review de 23/12/2026: passar do marco 14 devolvia à lista quem
+    // tinha marcado a volta para daí a uns dias.
+    it('R20. marcou o dia da volta: passar de um marco não reabre antes; vencido o dia, abre no marco de agora', () => {
+      const parado = somarDias(HOJE, -14);
+      const doDia = (dia, extra = {}) => ({
+        leadId: 'l1', professorId: 'p1', status: 'faltando', inicioFalta: parado, ultimaPresenca: parado, urgente: false, contratoTerminaEm: '2027-06-01',
+        tarefa: { marco: 7, urgente: false, status: 'feita', inicioFalta: parado, criadaEm: somarDias(HOJE, -7), feitaEm: fim(somarDias(HOJE, -2)), canal: 'whatsapp', resultado: 'vai_voltar', dia, voltaEm: dia && somarDias(dia, 1), ...extra },
+      });
+      const conta = (estado, over = {}) => rodar({ clientes: [cliente(presenca(parado))], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1), ...over });
+      expect(doc1(conta(doDia(somarDias(HOJE, 3))))?.tarefa.status ?? 'feita').toBe('feita');
+      // Sem dia marcado, o marco novo abre a tarefa, como sempre.
+      expect(doc1(conta(doDia(null, { voltaEm: somarDias(HOJE, 3) }))).tarefa).toMatchObject({ marco: 14, status: 'pendente' });
+      // Venceu dias depois de passar do 14: volta no 14, e não no 7.
+      expect(doc1(conta(doDia(somarDias(HOJE, -1)), { contaAnterior: HOJE })).tarefa).toMatchObject({ marco: 14, status: 'pendente', criadaEm: HOJE });
+      // O contrato que passa a ficar urgente continua abrindo.
+      expect(doc1(conta(doDia(somarDias(HOJE, 3)), { clientes: [cliente({ ...presenca(parado), currentContractEndsAt: fim('2026-12-20') })] })).tarefa).toMatchObject({ urgente: true, status: 'pendente' });
+    });
   });
 });
 

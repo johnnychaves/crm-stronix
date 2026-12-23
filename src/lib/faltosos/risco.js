@@ -4,15 +4,16 @@
 // Spec: docs/superpowers/specs/2026-12-01-risco-de-abandono-design.md (seção 1).
 //
 // As 6 semanas terminam ontem: a conta roda de manhã, e o dia de hoje, ainda
-// vazio, não conta. Dois sinais, cada um em Alto ou Médio, sempre com o motivo
-// escrito:
-// - frequência caindo: as vezes nas últimas 2 semanas (ontem e os 13 dias
-//   antes) contra a média de 2 semanas nas 4 semanas anteriores, para quem
-//   vinha ao menos `baseMinima` vezes a cada 2 semanas. Não é medida quando
-//   alguma parte das 6 semanas cai num trancamento do contrato (as semanas
-//   trancadas contariam como zero vezes);
+// vazio, não conta. Dois sinais, sempre com o motivo escrito:
+// - frequência caindo (Johnny, 22/12/2026: "quando cai para 2x por semana por
+//   pelo menos 2 semanas"), sempre Alto: vinha `vinhaSemana` vezes ou mais em
+//   pelo menos 3 das 4 semanas anteriores e veio `caiuSemana` vezes ou menos
+//   em cada uma das 2 últimas. Quem sempre veio 2 fica de fora. Não é medida
+//   quando alguma parte das 6 semanas cai num trancamento do contrato (as
+//   semanas trancadas contariam como zero vezes);
 // - aluno novo sem ritmo: primeira matrícula (clienteSince) entre 14 e
-//   `diasNovo` dias atrás, com poucas vezes nas últimas 2 semanas.
+//   `diasNovo` dias atrás, com poucas vezes nas últimas 2 semanas, em Alto ou
+//   Médio.
 // Vale o nível mais alto; no empate, o aluno novo. Só entra quem tem contrato
 // ativo ou a vencer e não é faltoso: o risco é de quem ainda vem.
 import { situacaoDoContrato } from './urgente.js';
@@ -20,7 +21,7 @@ import { dataCurta, diaEmBrasilia, diaValido, diasEntre, somarDias } from './dia
 import { closedPausesOf } from '../contracts.js';
 
 export const RISCO_PADRAO = Object.freeze({
-  quedaAlto: 50, quedaMedio: 30, baseMinima: 4, diasNovo: 60, novoAlto: 0, novoMedio: 1, tarefaMedio: false,
+  vinhaSemana: 3, caiuSemana: 2, diasNovo: 60, novoAlto: 0, novoMedio: 1, tarefaMedio: false,
 });
 
 // O STATUS.FALTANDO do planoImportacao.js, sem importar o plano: o
@@ -30,6 +31,9 @@ const NIVEL = Object.freeze({ ALTO: 'alto', MEDIO: 'medio' });
 const PESO = { [NIVEL.ALTO]: 2, [NIVEL.MEDIO]: 1 };
 // Antes disso a matrícula não tem 2 semanas para medir.
 const NOVO_MINIMO = 14;
+// Das 4 semanas de antes, em quantas a pessoa precisa ter vindo o de sempre: uma
+// semana fraca não tira ninguém da conta.
+const SEMANAS_DE_COSTUME = 3;
 
 // Inteiro dentro do limite (número em texto vale, como a janela do urgente),
 // senão null.
@@ -39,21 +43,20 @@ function inteiro(raw, min, max) {
 }
 
 // stronix_config/faltosos.risco por cima dos padrões, campo a campo. Campo
-// fora do limite volta ao padrão; par com a ordem quebrada (médio igual ou
-// acima do alto) volta inteiro ao padrão.
+// fora do limite volta ao padrão; par com a ordem quebrada (o que caiu
+// igual ou acima do que vinha, o médio igual ou acima do alto) volta inteiro ao padrão.
 export function normalizarRisco(raw) {
   const d = raw && typeof raw === 'object' ? raw : {};
   const p = RISCO_PADRAO;
-  let quedaAlto = inteiro(d.quedaAlto, 10, 100) ?? p.quedaAlto;
-  let quedaMedio = inteiro(d.quedaMedio, 10, 100) ?? p.quedaMedio;
-  if (quedaMedio >= quedaAlto) ({ quedaAlto, quedaMedio } = p);
+  let vinhaSemana = inteiro(d.vinhaSemana, 1, 7) ?? p.vinhaSemana;
+  let caiuSemana = inteiro(d.caiuSemana, 0, 6) ?? p.caiuSemana;
+  if (caiuSemana >= vinhaSemana) ({ vinhaSemana, caiuSemana } = p);
   let novoAlto = inteiro(d.novoAlto, 0, 10) ?? p.novoAlto;
   let novoMedio = inteiro(d.novoMedio, 0, 10) ?? p.novoMedio;
   if (novoAlto >= novoMedio) ({ novoAlto, novoMedio } = p);
   return {
-    quedaAlto,
-    quedaMedio,
-    baseMinima: inteiro(d.baseMinima, 1, 20) ?? p.baseMinima,
+    vinhaSemana,
+    caiuSemana,
     diasNovo: inteiro(d.diasNovo, NOVO_MINIMO, 180) ?? p.diasNovo,
     novoAlto,
     novoMedio,
@@ -75,7 +78,7 @@ function trancouEntre(contratos, de, ate) {
   });
 }
 
-const vezes = (n) => `${String(n).replace('.', ',')} ${n === 1 ? 'vez' : 'vezes'}`;
+const vezes = (n) => `${n} ${n === 1 ? 'vez' : 'vezes'}`;
 
 // Entrada: o lead (com presenca, clienteSince e o resumo do contrato), o estado
 // dele em stronix_faltosos (ou null), hoje ('AAAA-MM-DD' de Brasília), o
@@ -117,21 +120,23 @@ export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHis
     }
   }
 
-  const antes = antesTotal / 2;
-  if (antes >= c.baseMinima && !trancouEntre(contratos, somarDias(ontem, -41), ontem)) {
-    // Conta inteira (antes é a metade do total), arredondada para baixo.
-    const queda = Math.floor(((antesTotal - 2 * vezesAgora) * 100) / antesTotal);
-    const nivel = nivelDe(queda >= c.quedaAlto, queda >= c.quedaMedio);
-    if (nivel) {
-      sinais.push({
-        nivel,
-        tipo: 'queda',
-        motivo: `Vinha ${vezes(antes)} a cada 2 semanas, ${vezesAgora === 0 ? 'não veio' : `veio ${vezesAgora}`} nas últimas 2.`,
-        antes,
-        agora: vezesAgora,
-        queda,
-      });
-    }
+  // As semanas em que veio o de sempre: a fraca não entra no "vinha" do motivo.
+  const boas = semanas.slice(0, 4).filter((n) => n >= c.vinhaSemana);
+  const deCostume = boas.length >= SEMANAS_DE_COSTUME;
+  const caiu = semanas[4] <= c.caiuSemana && semanas[5] <= c.caiuSemana;
+  if (deCostume && caiu && !trancouEntre(contratos, somarDias(ontem, -41), ontem)) {
+    sinais.push({
+      nivel: NIVEL.ALTO,
+      tipo: 'queda',
+      motivo: `Vinha ${vezes(Math.round(boas.reduce((t, n) => t + n, 0) / boas.length))} por semana, ${vezesAgora === 0 ? 'não veio' : `veio só ${vezesAgora}`} nas últimas 2 semanas.`,
+      // Vezes a cada 2 semanas, antes e agora.
+      antes: antesTotal / 2,
+      agora: vezesAgora,
+      // Conta inteira (antes é a metade do total), arredondada para baixo. Com
+      // uma semana fraca no meio, o total de antes pode empatar com o de agora:
+      // nunca fica negativa.
+      queda: Math.max(0, Math.floor(((antesTotal - 2 * vezesAgora) * 100) / antesTotal)),
+    });
   }
 
   // O sort é estável: no empate fica o primeiro, o aluno novo.

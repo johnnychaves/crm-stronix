@@ -41,6 +41,21 @@ const ultimoRiscoDe = (doc) => maiorDia(
   doc?.voltouEntre?.ate,
 );
 
+// O contato registrado no Coach combina um dia de volta (`voltaEm`): se o aluno
+// continua faltando ou em risco nesse dia, a tarefa abre de novo (a do faltoso,
+// no marco em que ele já está). Quem quer cancelar não tem dia: a conversa passa
+// para a coordenação.
+const venceuAVolta = (tarefa, hojeDia) => tarefa?.status === TAREFA.FEITA && diaValido(tarefa.voltaEm) && tarefa.voltaEm <= hojeDia;
+// O aluno marcou o dia em que vem (`dia`): até lá, passar de um marco não o põe
+// de volta na lista. O urgente continua valendo.
+const esperaODia = (tarefa, inicioFalta, hojeDia) => tarefa?.status === TAREFA.FEITA && tarefa.inicioFalta === inicioFalta
+  && diaValido(tarefa.dia) && diaValido(tarefa.voltaEm) && tarefa.voltaEm > hojeDia;
+const reabrir = (tarefa, hojeDia, importacaoId, marco = tarefa.marco ?? null) => ({
+  ...(tarefa.tipo ? { tipo: tarefa.tipo } : {}),
+  status: TAREFA.PENDENTE, marco, urgente: Boolean(tarefa.urgente), inicioFalta: tarefa.inicioFalta, criadaEm: hojeDia, importacaoId,
+  feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
+});
+
 const primeiroDepois = (dias, dia) => (Array.isArray(dias) ? dias : []).filter((d) => diaValido(d) && d > dia).sort()[0] || null;
 
 // A maior entre a do resumo da catraca e a guardada; sem nenhuma, o início do
@@ -161,16 +176,18 @@ export function planejarDia({
         resumo.abertos += 1;
       }
       if (inicio) {
+        const alcancado = marcoAlcancado({ ultimaPresenca: inicio, e: hojeDia, marcos });
         const r = tarefaDoPeriodo({
           tarefa: novo.tarefa,
           inicioFalta: inicio,
-          marcoNovo: marcoAtravessado({ ultimaPresenca: inicio, e0, e: hojeDia, marcos }),
+          marcoNovo: esperaODia(novo.tarefa, inicio, hojeDia) ? null : marcoAtravessado({ ultimaPresenca: inicio, e0, e: hojeDia, marcos }),
           urgente,
-          marcoDoUrgente: marcoAlcancado({ ultimaPresenca: inicio, e: hojeDia, marcos }),
+          marcoDoUrgente: alcancado,
           hojeDia,
           importacaoId: contaId,
         });
-        novo = { ...novo, tarefa: r.tarefa };
+        const deNovo = r.tarefa?.inicioFalta === inicio && venceuAVolta(r.tarefa, hojeDia);
+        novo = { ...novo, tarefa: deNovo ? reabrir(r.tarefa, hojeDia, contaId, alcancado ?? r.tarefa.marco ?? null) : r.tarefa };
         if (r.entrouNoMarco !== null) resumo.subiram += 1;
         if (r.urgenteNovo) resumo.urgentesNovos += 1;
       }
@@ -188,6 +205,7 @@ export function planejarDia({
           }
         } else if (viraTarefa) {
           novo = { ...novo, ...campos };
+          if (novo.tarefa?.tipo === TIPO_RISCO && venceuAVolta(novo.tarefa, hojeDia)) novo.tarefa = reabrir(novo.tarefa, hojeDia, contaId);
         } else if (novo?.status === STATUS.RISCO) {
           novo = { ...novo, ...campos, status: STATUS.OK, ultimoRiscoEm: hojeDia, tarefa: fecharTarefa(novo.tarefa, TAREFA.VOLTOU) };
           resumo.riscosFechados += 1;
