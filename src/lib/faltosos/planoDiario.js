@@ -41,6 +41,16 @@ const ultimoRiscoDe = (doc) => maiorDia(
   doc?.voltouEntre?.ate,
 );
 
+// O contato registrado no Coach combina um dia de volta (`voltaEm`): se o aluno
+// continua faltando ou em risco nesse dia, a tarefa abre de novo, com o mesmo
+// marco. Quem quer cancelar não tem dia: a conversa passa para a coordenação.
+const venceuAVolta = (tarefa, hojeDia) => tarefa?.status === TAREFA.FEITA && diaValido(tarefa.voltaEm) && tarefa.voltaEm <= hojeDia;
+const reabrir = (tarefa, hojeDia, importacaoId) => ({
+  ...(tarefa.tipo ? { tipo: tarefa.tipo } : {}),
+  status: TAREFA.PENDENTE, marco: tarefa.marco ?? null, urgente: Boolean(tarefa.urgente), inicioFalta: tarefa.inicioFalta, criadaEm: hojeDia, importacaoId,
+  feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
+});
+
 const primeiroDepois = (dias, dia) => (Array.isArray(dias) ? dias : []).filter((d) => diaValido(d) && d > dia).sort()[0] || null;
 
 // A maior entre a do resumo da catraca e a guardada; sem nenhuma, o início do
@@ -170,7 +180,8 @@ export function planejarDia({
           hojeDia,
           importacaoId: contaId,
         });
-        novo = { ...novo, tarefa: r.tarefa };
+        const deNovo = r.tarefa?.inicioFalta === inicio && venceuAVolta(r.tarefa, hojeDia);
+        novo = { ...novo, tarefa: deNovo ? reabrir(r.tarefa, hojeDia, contaId) : r.tarefa };
         if (r.entrouNoMarco !== null) resumo.subiram += 1;
         if (r.urgenteNovo) resumo.urgentesNovos += 1;
       }
@@ -188,6 +199,7 @@ export function planejarDia({
           }
         } else if (viraTarefa) {
           novo = { ...novo, ...campos };
+          if (novo.tarefa?.tipo === TIPO_RISCO && venceuAVolta(novo.tarefa, hojeDia)) novo.tarefa = reabrir(novo.tarefa, hojeDia, contaId);
         } else if (novo?.status === STATUS.RISCO) {
           novo = { ...novo, ...campos, status: STATUS.OK, ultimoRiscoEm: hojeDia, tarefa: fecharTarefa(novo.tarefa, TAREFA.VOLTOU) };
           resumo.riscosFechados += 1;

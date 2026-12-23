@@ -428,6 +428,32 @@ describe('planejarDia e o risco de abandono', () => {
     expect(riscos1(r).risco).toMatchObject({ nivel: 'alto' });
     expect(doc1(r)).toMatchObject({ status: 'risco' });
   });
+
+  // O contato registrado no STRONIX Coach combina o dia em que o aluno volta para a lista.
+  describe('a volta para a lista (voltaEm)', () => {
+    const feita = (voltaEm) => ({ ...TAREFA_DE_RISCO, criadaEm: '2026-11-20', status: 'feita', feitaEm: new Date('2026-11-29T12:00:00Z'), feitaPorNome: 'Ana', canal: 'whatsapp', resultado: 'nao_respondeu', voltaEm });
+
+    it('R18. em risco: no dia, a tarefa abre de novo e a feita fica em ultimaFeita; antes dele, nada muda', () => {
+      const p = rodar({ clientes: [comDias(padrao(12, 2))] });
+      const lead = comDias(padrao(12, 2), { risco: riscos1(p).risco });
+      const estado = (voltaEm) => ({ ...doc1(p), tarefa: feita(voltaEm) });
+      expect(rodar({ clientes: [lead], estados: { l1: estado(somarDias(HOJE, 1)) } }).estados).toEqual([]);
+      expect(rodar({ clientes: [lead], estados: { l1: estado(null) } }).estados).toEqual([]);
+      const r = rodar({ clientes: [lead], estados: { l1: estado(HOJE) } });
+      expect(doc1(r)).toMatchObject({ status: 'risco', tarefa: { tipo: 'risco', status: 'pendente', criadaEm: HOJE, resultado: null }, ultimaFeita: { resultado: 'nao_respondeu' } });
+      expect(doc1(r).tarefa.voltaEm).toBeUndefined();
+    });
+
+    it('R19. faltoso: continua sem vir, volta com o mesmo marco; quem veio treinar não volta', () => {
+      const parado = somarDias(HOJE, -10);
+      const p = rodar({ clientes: [comDias([parado])] });
+      const estado = { ...doc1(p), tarefa: { ...doc1(p).tarefa, criadaEm: somarDias(HOJE, -3), status: 'feita', feitaEm: new Date('2026-11-29T12:00:00Z'), canal: 'ligacao', resultado: 'respondeu', voltaEm: HOJE } };
+      const r = rodar({ clientes: [comDias([parado])], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1) });
+      expect(doc1(r)).toMatchObject({ status: 'faltando', tarefa: { status: 'pendente', marco: 7, inicioFalta: parado, criadaEm: HOJE }, ultimaFeita: { resultado: 'respondeu' } });
+      const veio = rodar({ clientes: [comDias([parado, somarDias(HOJE, -1)])], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1) });
+      expect(doc1(veio)).toMatchObject({ status: 'voltou', tarefa: { status: 'feita' } });
+    });
+  });
 });
 
 
