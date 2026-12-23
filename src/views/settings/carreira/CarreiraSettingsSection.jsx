@@ -11,6 +11,7 @@ import { useCarreira } from '../../../hooks/useCarreira.js';
 import { gravarTrilhaDaPessoa, salvarTrilha, tirarDoPlano } from '../../../lib/carreiraWrites.js';
 import { numerosDaBase } from '../../../lib/carreira/numeros.js';
 import { novaTrilha, pessoasDaTrilha, pessoasPorNivel, totalDePessoas } from '../../../lib/carreira/rascunho.js';
+import { podeTrocarNivel } from '../../../lib/acesso.js';
 import { hrefFor } from '../../../lib/routes.js';
 import {
   BASE_UI, BOTAO_PRIMARIO, maiuscula, numerosContamTexto, paraQuemTexto, pessoasTexto, quandoTexto,
@@ -119,7 +120,9 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
 
   // A aba Pessoas grava no cadastro da pessoa, na hora. Devolvem se gravou,
   // como o onSalvar do balão "Trilha e nível" espera.
+  const podeMudar = (pessoa) => podeTrocarNivel(appUser, pessoa);
   const gravarPessoa = async (pessoa, dados) => {
+    if (!podeMudar(pessoa)) return false;
     try {
       await gravarTrilhaDaPessoa(db, pessoa, dados);
       toast.success('Trilha e nível salvos.');
@@ -130,6 +133,7 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
     }
   };
   const tirarPessoa = async (pessoa) => {
+    if (!podeMudar(pessoa)) return false;
     try {
       await tirarDoPlano(db, pessoa);
       toast.success(`${pessoa.nome || 'A pessoa'} saiu do plano de carreira.`);
@@ -164,6 +168,7 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
           pessoas={pessoas}
           aba={trilhaAba === 'regras' || (trilhaAba === 'pessoas' && gravada) ? trilhaAba : 'metas'}
           equipe={gravada ? pessoasDaTrilha(gravada, { professores, usuarios: usersList }) : null}
+          podeMudarPessoa={podeMudar}
           onGravarPessoa={gravarPessoa}
           onTirarPessoa={tirarPessoa}
           onAba={(a) => onAba(aberta.id, a)}

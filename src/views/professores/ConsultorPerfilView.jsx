@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, USERS_PATH } from '../../lib/firebase.js';
-import { ACTIONS, can, isGestor } from '../../lib/acesso.js';
+import { ACTIONS, can, podeTrocarNivel } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { foraDoPlano, trilhaDaPessoa, trilhaSugerida } from '../../lib/carreira/trilhas.js';
 import { placarDe, tempoNoNivel } from '../../lib/carreira/placar.js';
@@ -57,7 +57,7 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const logado = appUser?.id === profId && !pode;
   // Ninguém troca a própria trilha nem o próprio nível: a regra do Firestore
   // recusa (carreiraKept), menos para o gestor.
-  const podeTrocar = pode && (isGestor(appUser) || appUser?.id !== profId);
+  const podeTrocar = podeTrocarNivel(appUser, { tipo: 'consultor', id: profId });
 
   const salvarTrilhaENivel = async ({ trilhaId, nivel, desde }) => {
     if (!podeTrocar) return false;
