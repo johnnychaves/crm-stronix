@@ -7,8 +7,8 @@
 //
 // Documentação lida em 22/12/2026: doc.focusnfe.com.br (NFSe Nacional) e
 // campos.focusnfe.com.br/nfse_nacional/EmissaoDPSXml.html. O número e a série
-// da DPS ficam com o emissor, e os campos do IBS e da CBS ainda não vão: os
-// dois se conferem no ensaio, antes de emitir de verdade.
+// da DPS ficam com o emissor. Eles e os campos do IBS e da CBS (lidos em
+// 23/12/2026) se conferem no ensaio, antes de emitir de verdade.
 
 // A referência da nota no emissor: letras e números, única por nota. Repetir o
 // envio com a mesma referência nunca cria duas notas.
@@ -23,13 +23,54 @@ export function horaDaEmissao(instante) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}-03:00`;
 }
 
+// Os campos do IBS e da CBS, obrigatórios também no Simples para a competência
+// de janeiro de 2027 em diante. Só dizem como o serviço é tributado: a conta é
+// do sistema nacional.
+export const REFORMA_DESDE = '2027-01-01';
+export const CAMPOS_DA_REFORMA = Object.freeze({
+  finalidade_emissao: 0, // nota normal
+  consumidor_final: 1, // o aluno usa o serviço, não revende
+  indicador_destinatario: 0, // quem paga é quem recebe a nota
+  codigo_indicador_operacao: '030101', // serviço prestado no endereço da academia
+  ibs_cbs_situacao_tributaria: '000', // tributação integral
+  ibs_cbs_classificacao_tributaria: '000001',
+});
+
+// O texto da nota. No nome do responsável, ela precisa dizer para quem é o
+// serviço (contador da STRONIX, 23/12/2026).
+function textoDoServico(nota, tomador) {
+  const menor = tomador.papel === 'responsavel' && tomador.aluno ? ` Serviço prestado a ${tomador.aluno}, menor de idade.` : '';
+  return `${nota.descricao.slice(0, 1000 - menor.length)}${menor}`;
+}
+
+// O endereço do tomador vai inteiro, com o código do IBGE do município (o
+// emissor não aceita o endereço sem ele).
+function enderecoNoPedido({ endereco: e, codigoMunicipio }) {
+  return {
+    codigo_municipio_tomador: Number(codigoMunicipio),
+    cep_tomador: e.cep,
+    logradouro_tomador: e.rua.slice(0, 255),
+    numero_tomador: e.numero.slice(0, 60),
+    ...(e.complemento ? { complemento_tomador: e.complemento.slice(0, 156) } : {}),
+    bairro_tomador: e.bairro.slice(0, 60),
+  };
+}
+
+// O código do IBGE na resposta de uma consulta de CEP: a do emissor
+// (codigo_ibge) ou a do ViaCEP (ibge).
+export function codigoIbgeDe(corpo) {
+  const d = String(corpo?.codigo_ibge ?? corpo?.ibge ?? '').replace(/\D/g, '');
+  return /^\d{7}$/.test(d) ? d : null;
+}
+
 // O pedido de emissão. A competência é o dia em que o dinheiro entrou, nunca
 // depois de hoje. A hora da emissão vai dois minutos atrás, porque a prefeitura
 // recusa a nota com hora à frente do relógio dela.
 export function pedidoDaNota({ nota, tomador, config, hoje, agora }) {
+  const competencia = nota.emitirEm < hoje ? nota.emitirEm : hoje;
   return {
     data_emissao: horaDaEmissao(new Date(agora.getTime() - 2 * 60000)),
-    data_competencia: nota.emitirEm < hoje ? nota.emitirEm : hoje,
+    data_competencia: competencia,
     codigo_municipio_emissora: Number(config.codigoMunicipio),
     cnpj_prestador: config.cnpj,
     ...(config.inscricaoMunicipal ? { inscricao_municipal_prestador: config.inscricaoMunicipal } : {}),
@@ -38,16 +79,19 @@ export function pedidoDaNota({ nota, tomador, config, hoje, agora }) {
     regime_especial_tributacao: 0,
     cpf_tomador: tomador.cpf,
     razao_social_tomador: tomador.nome.slice(0, 150),
+    ...enderecoNoPedido(tomador),
+    ...(tomador.telefone ? { telefone_tomador: tomador.telefone } : {}),
     codigo_municipio_prestacao: Number(config.codigoMunicipio),
     codigo_tributacao_nacional_iss: config.codigoTributacao,
     ...(config.codigoNbs ? { codigo_nbs: config.codigoNbs } : {}),
-    descricao_servico: nota.descricao.slice(0, 1000),
+    descricao_servico: textoDoServico(nota, tomador),
     valor_servico: nota.valorCentavos / 100,
     tributacao_iss: 1,
     tipo_retencao_iss: 1,
     ...(config.opcaoSimples === 3 && config.percentualSimples
       ? { percentual_total_tributos_simples_nacional: config.percentualSimples }
       : { indicador_total_tributacao: 0 }),
+    ...(competencia >= REFORMA_DESDE ? CAMPOS_DA_REFORMA : {}),
   };
 }
 

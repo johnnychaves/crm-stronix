@@ -49,7 +49,7 @@ describe('configNotaFiscal', () => {
       codigoTributacao: null,
       codigoNbs: null,
       descricao: DESCRICAO_PADRAO,
-      comAcrescimo: true,
+      comAcrescimo: false,
       avulsas: false,
       formas: { Pix: 'auto', Dinheiro: 'auto', 'Cartão de débito': 'auto', 'Cartão de crédito': 'auto', Boleto: 'auto', Transferência: 'auto' },
       repasse: { ...REPASSE_PADRAO },
@@ -101,9 +101,10 @@ describe('configNotaFiscal', () => {
 });
 
 describe('faltaParaEmitir', () => {
-  it('lista o CNPJ e o código do serviço que faltam', () => {
-    expect(faltaParaEmitir(configNotaFiscal({}))).toEqual(['CNPJ da academia', 'código do serviço']);
-    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, codigoTributacao: '060401' } }))).toEqual([]);
+  it('lista o CNPJ, o código do serviço e o NBS que faltam', () => {
+    expect(faltaParaEmitir(configNotaFiscal({}))).toEqual(['CNPJ da academia', 'código do serviço', 'código NBS']);
+    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, codigoTributacao: '060401' } }))).toEqual(['código NBS']);
+    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, codigoTributacao: '060401', codigoNbs: '126023000' } }))).toEqual([]);
   });
 });
 

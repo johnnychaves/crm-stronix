@@ -7,7 +7,8 @@ import { ChoiceChips, PopupButton, PopupLabel, PopupNote, PopupShell } from '../
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { cn } from '../lib/utils.js';
 import { brl, ddmmaaaa } from '../lib/financeiro/telaFinanceiro.js';
-import { MOTIVOS_DA_NOTA, detalheDaNota, motivoDaNota, seloDaNota } from '../lib/notaFiscalMes.js';
+import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
+import { avisoDoPrazo, MOTIVOS_DA_NOTA, detalheDaNota, motivoDaNota, seloDaNota } from '../lib/notaFiscalMes.js';
 
 export function CancelarNotaModal({ lead, nota, onConfirmar, onClose }) {
   const emitida = nota.status === 'autorizada';
@@ -60,7 +61,7 @@ export function CancelarNotaModal({ lead, nota, onConfirmar, onClose }) {
       )}
       <PopupNote>
         {emitida
-          ? 'O recebimento continua no Caixa. A prefeitura tem prazo para cancelar: se ela recusar, a nota segue valendo e você vê o motivo aqui.'
+          ? `O recebimento continua no Caixa. ${avisoDoPrazo(nota, hojeEmBrasilia())} Se a prefeitura recusar, a nota segue valendo e você vê o motivo aqui.`
           : 'O recebimento continua no Caixa, sem nota.'}
       </PopupNote>
     </PopupShell>

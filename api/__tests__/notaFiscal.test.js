@@ -42,10 +42,23 @@ const CONSULTOR = { pode: true, gestor: false, membro: { id: 'c1', role: 'consul
 // --- A Focus falsa: guarda as notas por referência. ---
 let focus;
 function criarFocus() {
-  const f = { notas: new Map(), pedidos: [], hooks: [], emails: [], aoEmitir: null, aoConsultar: null, aoCancelar: null };
+  const f = { notas: new Map(), pedidos: [], hooks: [], emails: [], aoEmitir: null, aoConsultar: null, aoCancelar: null, ceps: [], aoCep: null, xmls: [], aoXml: null };
   const resp = (status, corpo) => ({ status, json: async () => { if (corpo === undefined) throw new Error('sem json'); return corpo; } });
   vi.stubGlobal('fetch', async (url, o) => {
     const u = new URL(url);
+    // O CEP, no emissor e no ViaCEP, e o XML ficam em listas próprias.
+    if (u.pathname.startsWith('/v2/ceps/') || u.hostname === 'viacep.com.br') {
+      const onde = u.hostname === 'viacep.com.br' ? 'viacep' : 'focus';
+      f.ceps.push(`${onde}:${/\d{8}/.exec(u.pathname)[0]}`);
+      const r = f.aoCep?.(onde);
+      if (r instanceof Error) throw r;
+      return resp(...(r || [200, { codigo_ibge: '4314902' }]));
+    }
+    if (u.pathname.endsWith('.xml')) {
+      f.xmls.push({ url, auth: o.headers.authorization });
+      const r = { status: 200, xml: `<NFSe>${u.pathname}</NFSe>`, ...f.aoXml?.(u) };
+      return { status: r.status, headers: new Headers(r.location ? { location: r.location } : {}), text: async () => r.xml };
+    }
     const corpo = o.body ? JSON.parse(o.body) : null;
     f.pedidos.push({ metodo: o.method, servidor: u.origin, caminho: u.pathname.replace('/v2', ''), corpo, auth: o.headers.authorization });
     const caminho = u.pathname.replace('/v2', '');
@@ -123,9 +136,10 @@ const desfazer = (id) => {
   });
 };
 const configurar = (nf = {}) => ctx.banco.semear(`${BASE}/stronix_config/financeiro`, {
-  notaFiscal: { ligada: true, desde: '2026-12-01', cnpj: '11222333000181', codigoTributacao: '060401', ...nf },
+  notaFiscal: { ligada: true, desde: '2026-12-01', cnpj: '11222333000181', codigoTributacao: '060401', codigoNbs: '126023000', ...nf },
 });
-const lead = (extra = {}) => ctx.banco.semear(`${BASE}/stronix_leads/lead1`, { name: 'Ana Souza', cpf: CPF, email: 'ana@exemplo.com', ...extra });
+const ENDERECO = { cep: '90010-150', street: 'Rua dos Andradas', number: '100', complement: 'ap 12', neighborhood: 'Centro Histórico', city: 'Porto Alegre', state: 'RS' };
+const lead = (extra = {}) => ctx.banco.semear(`${BASE}/stronix_leads/lead1`, { name: 'Ana Souza', cpf: CPF, email: 'ana@exemplo.com', whatsapp: '(51) 99999-8888', address: ENDERECO, ...extra });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: AGORA });
@@ -207,6 +221,67 @@ describe('a tarefa de hora em hora', () => {
     lead();
     await hora();
     expect(nota('cmp1_1')).toMatchObject({ status: 'processando', erro: null });
+  });
+
+  it('o endereço e o telefone vão na nota, com o município pelo CEP procurado uma vez só', async () => {
+    comprovante('cmp1');
+    comprovante('cmp2');
+    await hora();
+    expect(focus.emissoes()).toHaveLength(2);
+    expect(focus.emissoes()[0].corpo).toMatchObject({
+      codigo_municipio_tomador: 4314902, cep_tomador: '90010150', logradouro_tomador: 'Rua dos Andradas', numero_tomador: '100',
+      complemento_tomador: 'ap 12', bairro_tomador: 'Centro Histórico', telefone_tomador: '51999998888',
+    });
+    comprovante('cmp3');
+    const antes = focus.ceps.length;
+    await hora();
+    expect(focus.emissoes()).toHaveLength(3);
+    expect(focus.ceps).toHaveLength(antes);
+    // Nada do endereço fica no documento da nota.
+    expect(JSON.stringify(nota('cmp1_1'))).not.toMatch(/Andradas|90010/);
+  });
+
+  it('sem o endereço completo a nota espera e diz o que falta', async () => {
+    lead({ address: { cep: '90010-150', street: 'Rua dos Andradas', number: '', neighborhood: '' } });
+    comprovante('cmp1');
+    await hora();
+    expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { tipo: 'cadastro', mensagem: 'Falta no endereço do aluno: número e bairro.' } });
+    expect(focus.ceps).toHaveLength(0);
+    lead();
+    await hora();
+    expect(nota('cmp1_1')).toMatchObject({ status: 'processando', erro: null });
+  });
+
+  it('CEP que o emissor não tem é procurado no ViaCEP; a recusa ali não para a rodada', async () => {
+    focus.aoCep = (onde) => (onde === 'focus' ? [403, { codigo: 'permissao_negada' }] : [200, { ibge: '4304606' }]);
+    comprovante('cmp1');
+    await hora();
+    expect(focus.ceps).toEqual(['focus:90010150', 'viacep:90010150']);
+    expect(focus.emissoes()[0].corpo.codigo_municipio_tomador).toBe(4304606);
+  });
+
+  it('CEP que não existe pede o cadastro, e só tenta de novo quando ele muda', async () => {
+    focus.aoCep = (onde) => (onde === 'focus' ? [404, { codigo: 'nao_encontrado' }] : [200, { erro: 'true' }]);
+    comprovante('cmp1');
+    await hora();
+    expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { tipo: 'cadastro', mensagem: 'O CEP 90010-150 do aluno não existe. Corrija no cadastro.' } });
+    const antes = focus.ceps.length;
+    await hora();
+    expect(focus.ceps).toHaveLength(antes);
+    focus.aoCep = null;
+    lead({ address: { ...ENDERECO, cep: '90010-160' } });
+    await hora();
+    expect(nota('cmp1_1')).toMatchObject({ status: 'processando', erro: null });
+  });
+
+  it('ninguém respondeu o CEP: a nota fica na fila e vai na hora seguinte', async () => {
+    focus.aoCep = () => new Error('caiu');
+    comprovante('cmp1');
+    await hora();
+    expect(nota('cmp1_1')).toMatchObject({ status: 'pendente', tentativas: 0 });
+    focus.aoCep = null;
+    await hora();
+    expect(nota('cmp1_1').status).toBe('processando');
   });
 
   it('envio sem resposta não vira segunda nota: confere antes e só reenvia se o emissor não tem', async () => {
@@ -565,5 +640,67 @@ describe('a equipe', () => {
     vi.stubEnv('FOCUS_NFE_TOKEN', '');
     expect((await chamar('nota-ligar', { ligar: true })).corpo.error).toBe('sem_emissor');
     expect(ctx.banco.ler(`${BASE}/stronix_config/financeiro`).notaFiscal.ligada).toBe(false);
+  });
+});
+
+describe('nota-xmls, para o ZIP do contador', () => {
+  const guardar = (id, over = {}) => ctx.banco.semear(`${BASE}/stronix_notas/${id}`, {
+    tenantId: ACAD, status: 'autorizada', emitirEm: '2026-12-20', donoAuthUid: 'uid-c1',
+    emissor: { ref: id, ambiente: 'producao', numero: id.replace(/\D/g, ''), xmlUrl: `${PRODUCAO}/arquivos/${id}.xml` }, ...over,
+  });
+  const pedir = (extra = {}) => chamar('nota-xmls', { mes: '2026-12', ...extra });
+
+  it('traz as emitidas e as canceladas do mês, e conta a que está sem arquivo', async () => {
+    guardar('n1');
+    guardar('n2', { status: 'cancelada' });
+    guardar('n3', { emissor: { ambiente: 'producao', numero: '3', xmlUrl: null } });
+    guardar('n4', { status: 'agendada', emissor: null });
+    guardar('n5', { emitirEm: '2026-11-30' });
+    const { status, corpo } = await pedir();
+    expect(status).toBe(200);
+    expect(corpo).toMatchObject({ faltaram: 1, total: 3, acabou: true, proximo: null, espera: false });
+    expect(corpo.arquivos).toEqual([{ nome: 'nfse-1.xml', xml: '<NFSe>/arquivos/n1.xml</NFSe>' }, { nome: 'nfse-2-cancelada.xml', xml: '<NFSe>/arquivos/n2.xml</NFSe>' }]);
+  });
+
+  it('o token não segue o desvio para o armazenamento, e outro endereço não é buscado', async () => {
+    guardar('n1');
+    focus.aoXml = (u) => (u.hostname === 'api.focusnfe.com.br' ? { status: 302, location: 'https://focus.s3.sa-east-1.amazonaws.com/n1.xml?assinado=1' } : null);
+    expect((await pedir()).corpo.arquivos).toHaveLength(1);
+    expect(focus.xmls.map((x) => Boolean(x.auth))).toEqual([true, false]);
+
+    focus.xmls = [];
+    focus.aoXml = () => ({ status: 302, location: 'https://outro.exemplo.com/n1.xml' });
+    guardar('n2', { emissor: { ambiente: 'producao', numero: '2', xmlUrl: 'https://focusnfe.com.br.exemplo.com/n2.xml' } });
+    expect((await pedir()).corpo).toMatchObject({ arquivos: [], faltaram: 2 });
+    expect(focus.xmls.map((x) => x.url)).toEqual([`${PRODUCAO}/arquivos/n1.xml`]);
+  });
+
+  it('vem em lotes de 40, e o limite do emissor diz de onde continuar', async () => {
+    for (let i = 10; i < 55; i += 1) guardar(`n${i}`);
+    const um = (await pedir()).corpo;
+    expect(um).toMatchObject({ total: 45, proximo: 'n49', acabou: false });
+    expect(um.arquivos).toHaveLength(40);
+    const dois = (await pedir({ depois: um.proximo })).corpo;
+    expect(dois).toMatchObject({ proximo: null, acabou: true });
+    expect(dois.arquivos).toHaveLength(5);
+
+    focus.aoXml = (u) => (u.pathname.includes('n13') ? { status: 429 } : null);
+    const parou = (await pedir()).corpo;
+    expect(parou).toMatchObject({ proximo: 'n12', acabou: false, espera: true });
+    expect(parou.arquivos).toHaveLength(3);
+  });
+
+  it('confere o mês, o emissor, a chave e "Só os dele"', async () => {
+    expect((await pedir({ mes: '2026-13' })).status).toBe(400);
+    expect((await pedir({ depois: '../x' })).status).toBe(400);
+    guardar('n1');
+    guardar('n2', { donoAuthUid: 'uid-outro' });
+    ctx.quem = { ...CONSULTOR, membro: { ...CONSULTOR.membro, acesso: { permissoes: ['tela.financeiro'], alcance: { financeiro: 'meu' } } } };
+    ctx.auth = { uid: 'uid-c1', tenantId: ACAD };
+    expect((await pedir()).corpo.total).toBe(1);
+    focus.aoXml = () => ({ status: 401 });
+    expect((await pedir()).status).toBeGreaterThanOrEqual(400);
+    vi.stubEnv('FOCUS_NFE_TOKEN', '');
+    expect((await pedir()).corpo.message ?? '').toBe(NOTA_MSG.semEmissor);
   });
 });

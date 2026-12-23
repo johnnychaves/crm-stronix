@@ -333,7 +333,7 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
 
       {desfazendo && (
         <>
-          {avisoAoDesfazer(notas) && <PopupNote>{avisoAoDesfazer(notas)}</PopupNote>}
+          {avisoAoDesfazer(notas) && <PopupNote>{avisoAoDesfazer(notas, hojeEmBrasilia())}</PopupNote>}
           {restante?.status === 'aberto' && (
             <PopupNote>O restante de {brl(restante.valorCentavos)}, ainda em aberto, é cancelado junto.</PopupNote>
           )}

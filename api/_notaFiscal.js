@@ -10,7 +10,8 @@
 // - POST nota-*: a equipe logada. nota-recebimento (logo depois do Receber ou
 //   do Desfazer), nota-emitir, nota-email, nota-dispensar, nota-cancelar,
 //   nota-parar-contrato (o contrato cancelado com o dinheiro do cartão
-//   devolvido), nota-situacao e nota-ligar.
+//   devolvido), nota-xmls (os XML do mês, para o ZIP do contador),
+//   nota-situacao e nota-ligar.
 // - POST acao=nota-aviso (na query): o aviso do emissor. Só diz que uma nota
 //   mudou; o que vale é a consulta feita daqui.
 //
@@ -32,21 +33,23 @@ import { refusal, tenantBlocked } from './_zapLead.js';
 import { captureError } from './_sentry.js';
 import { diaDeBrasilia, isoDoDia, instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import {
-  CABECALHO_DO_AVISO, cancelarNoEmissor, consultarNoEmissor, emitirNoEmissor, garantirAviso, ligacaoFocus, mandarPorEmail,
+  baixarXml, CABECALHO_DO_AVISO, cancelarNoEmissor, consultarCepNoEmissor, consultarCepNoViaCep, consultarNoEmissor, emitirNoEmissor, garantirAviso,
+  ligacaoFocus, mandarPorEmail,
 } from './_focusNfe.js';
 import { ACTIONS, can, donoFiltro } from '../src/lib/acesso.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { enderecoDoProdutoDe } from '../src/lib/produto.js';
 import { centavosTexto, dataTexto, montarRegistro } from '../src/lib/registro.js';
-import { configNotaFiscal, faltaParaEmitir } from '../src/lib/notaFiscal/config.js';
-import { erroDoEmissor, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
+import { configNotaFiscal, faltaParaEmitir, listaTexto } from '../src/lib/notaFiscal/config.js';
+import { codigoIbgeDe, erroDoEmissor, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
 import {
   notasDoComprovante, notasFuturasDoContrato, notasQueChegaram, oQueFazerAoDesfazer, podeMudar, STATUS_NOTA as S, tomadorDaNota, tomadorParaGravar,
 } from '../src/lib/notaFiscal/notas.js';
 
 export const NOTA_PATHS = Object.freeze({
   NOTAS: 'stronix_notas',
-  // Até onde a tarefa já leu. Só o servidor lê e grava (sem regra no
+  // Até onde a tarefa já leu (`estado`) e o código do IBGE de cada CEP já
+  // procurado (`ceps`). Só o servidor lê e grava (sem regra no
   // firestore.rules, o navegador é recusado).
   ESTADO: 'stronix_notas_estado',
   COMPROVANTES: 'stronix_comprovantes',
@@ -71,6 +74,9 @@ const FOLGA_MS = 5 * MINUTO;
 // O pedido que acabou de sair ainda pode não aparecer na consulta.
 const ESPERA_DA_CONSULTA_MS = 2 * MINUTO;
 const TENTATIVAS_MAX = 5;
+// Os XML de cada pedido do ZIP: a resposta da função tem limite de tamanho, e a
+// tela pede o resto em seguida.
+const XMLS_POR_PEDIDO = 40;
 
 export const NOTA_MSG = Object.freeze({
   login: 'Entre de novo na Gestão.',
@@ -203,6 +209,31 @@ const dispensarNota = (ctx, nota, quem, linha = null) => mudarNota(
 
 const erroDaNota = (ctx, tipo, mensagem, codigo = null) => ({ tipo, codigo, mensagem, em: ctx.agora.toISOString() });
 
+// O código do IBGE do município pelo CEP, que o endereço da nota pede. Cada CEP
+// se procura uma vez só. Devolve { codigo }, { naoExiste } ou {} quando ninguém
+// respondeu.
+async function municipioDoCep(ctx, cep) {
+  const doc = col(ctx.tenantId, NOTA_PATHS.ESTADO).doc('ceps');
+  ctx.ceps ??= doc.get().then((s) => (s.exists ? s.data().ceps : null) || {});
+  const guardado = (await ctx.ceps)[cep];
+  if (guardado) return { codigo: guardado };
+  // Fora do noEmissor: a recusa aqui não diz nada da chave de emitir, porque o
+  // plano ou o ambiente de teste pode não ter a consulta de CEP.
+  ctx.pedidos += 1;
+  let codigo = codigoIbgeDe((await consultarCepNoEmissor(ctx.focus, cep)).corpo);
+  if (!codigo) {
+    const { corpo } = await consultarCepNoViaCep(cep);
+    if (!corpo) return {};
+    codigo = codigoIbgeDe(corpo);
+    if (!codigo) return { naoExiste: true };
+  }
+  (await ctx.ceps)[cep] = codigo;
+  await doc.set({ tenantId: ctx.tenantId, ceps: { [cep]: codigo } }, { merge: true });
+  return { codigo };
+}
+
+const codigoDoCepErrado = (cep) => `cep-${cep}`;
+
 // Manda uma nota pendente. Devolve a nota como ficou, ou null quando não havia o
 // que mandar.
 async function enviarNota(ctx, id) {
@@ -224,6 +255,15 @@ async function enviarNota(ctx, id) {
   if (tomador.problema) {
     return mudarNota(ctx, id, S.PENDENTE, () => ({ status: S.ERRO, erro: erroDaNota(ctx, 'cadastro', tomador.problema) }));
   }
+  const { cep } = tomador.endereco;
+  const municipio = await municipioDoCep(ctx, cep);
+  if (municipio.naoExiste) {
+    const texto = `O CEP ${cep.slice(0, 5)}-${cep.slice(5)} do aluno não existe. Corrija no cadastro.`;
+    return mudarNota(ctx, id, S.PENDENTE, () => ({ status: S.ERRO, erro: erroDaNota(ctx, 'cadastro', texto, codigoDoCepErrado(cep)) }));
+  }
+  // Ninguém respondeu o CEP: a nota continua na fila para a próxima rodada.
+  if (!municipio.codigo) return null;
+  tomador.codigoMunicipio = municipio.codigo;
 
   const ref = refDaNota(nota.comprovanteId, nota.parte);
   const presa = await mudarNota(ctx, id, S.PENDENTE, (n) => ({
@@ -366,12 +406,14 @@ export async function rodarNotas(tenantId, focus, { agora = new Date(), req = nu
         .where('status', '==', S.AGENDADA).where('emitirEm', '<=', ctx.hoje).limit(NOTAS_POR_LEITURA).get());
       await emGrupos(notasQueChegaram(agendadas, ctx.hoje), () => Date.now() < ctx.fim, (n) => mudarNota(ctx, n.id, S.AGENDADA, () => ({ status: S.PENDENTE })));
     });
-    // A que parou por falta de CPF volta sozinha quando o cadastro é completado.
+    // A que parou por falta de CPF ou de endereço volta sozinha quando o cadastro
+    // é completado. A do CEP que não existe, só quando o CEP muda.
     await passo('cadastro', async () => {
       const paradas = (await porStatus(ctx, S.ERRO)).filter((n) => n.erro?.tipo === 'cadastro');
       await emGrupos(paradas, () => Date.now() < ctx.fim, async (n) => {
         const lead = comId(await col(tenantId, NOTA_PATHS.LEADS).doc(n.leadId).get());
-        if (lead && !tomadorDaNota(lead, agora).problema) await mudarNota(ctx, n.id, S.ERRO, () => ({ status: S.PENDENTE, erro: null }));
+        const tomador = lead ? tomadorDaNota(lead, agora) : null;
+        if (tomador && !tomador.problema && n.erro.codigo !== codigoDoCepErrado(tomador.endereco.cep)) await mudarNota(ctx, n.id, S.ERRO, () => ({ status: S.PENDENTE, erro: null }));
       });
     });
     await passo('enviar', async () => {
@@ -467,7 +509,7 @@ function recusaParaEmitir(ctx) {
   if (!ctx.focus) return refusal(409, 'sem_emissor', NOTA_MSG.semEmissor);
   if (!ctx.config.ligada) return refusal(409, 'desligada', NOTA_MSG.desligada);
   const falta = faltaParaEmitir(ctx.config);
-  return falta.length ? refusal(409, 'falta_configurar', `Falta preencher na Loja, em Nota fiscal: ${falta.join(' e ')}.`) : null;
+  return falta.length ? refusal(409, 'falta_configurar', `Falta preencher na Loja, em Nota fiscal: ${listaTexto(falta)}.`) : null;
 }
 
 const recusaDaRodada = (ctx) => (ctx.parou === 'credencial'
@@ -620,6 +662,43 @@ async function pararDoContrato(aberto, body) {
   });
 }
 
+// { mes, depois }: os XML das notas que saíram no mês, em lotes, para a tela
+// montar o ZIP do contador. São as notas da planilha: emitidas e canceladas, pelo
+// dia em que cada uma saiu. `proximo` é de onde continuar, e `espera` diz que o
+// emissor pediu um tempo.
+async function xmlsDoMes(aberto, body) {
+  const { ctx, dono } = aberto;
+  const { mes, depois = null } = body || {};
+  if (typeof mes !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || (depois !== null && (typeof depois !== 'string' || !ID_RE.test(depois)))) {
+    return refusal(400, 'dados_invalidos', NOTA_MSG.invalido);
+  }
+  if (!ctx.focus) return refusal(409, 'sem_emissor', NOTA_MSG.semEmissor);
+  const doMes = lista(await col(ctx.tenantId, NOTA_PATHS.NOTAS).where('emitirEm', '>=', `${mes}-01`).where('emitirEm', '<=', `${mes}-31`).get())
+    .filter((n) => [S.AUTORIZADA, S.CANCELANDO, S.CANCELADA].includes(n.status) && (!dono || n.donoAuthUid === dono))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const lote = doMes.filter((n) => !depois || n.id > depois).slice(0, XMLS_POR_PEDIDO);
+  const lidos = new Map();
+  await emGrupos(lote, ctx.podePedir, async (n) => {
+    const url = n.emissor?.ambiente === ctx.focus.ambiente ? n.emissor.xmlUrl : null;
+    lidos.set(n.id, url ? await noEmissor(ctx, (f) => baixarXml(f, url)) : { tipo: 'fora', xml: null });
+  });
+  if (ctx.parou === 'credencial') return recusaDaRodada(ctx);
+  const arquivos = [];
+  let faltaram = 0;
+  let ultimo = depois;
+  for (const n of lote) {
+    const r = lidos.get(n.id);
+    // Daqui em diante fica para o próximo pedido.
+    if (!r || r.tipo === 'espera') break;
+    ultimo = n.id;
+    if (r.tipo !== 'ok') { faltaram += 1; continue; }
+    const numero = String(n.emissor.numero ?? '').replace(/\D/g, '') || n.id;
+    arquivos.push({ nome: `nfse-${numero}${n.status === S.CANCELADA ? '-cancelada' : ''}.xml`, xml: r.xml });
+  }
+  const acabou = !doMes.length || ultimo === doMes.at(-1).id;
+  return { status: 200, body: { arquivos, faltaram, total: doMes.length, proximo: acabou ? null : ultimo, acabou, espera: ctx.parou === 'espera' } };
+}
+
 const situacao = ({ ctx }) => ({
   status: 200,
   body: { conectado: Boolean(ctx.focus), ambiente: ctx.focus?.ambiente ?? null, ligada: ctx.config.ligada, desde: ctx.config.desde, falta: faltaParaEmitir(ctx.config) },
@@ -662,6 +741,7 @@ const ACOES = Object.freeze({
   'nota-dispensar': [ACTIONS.FIN_DESFAZER, (a, b) => tirar(a, b, { emitida: false })],
   'nota-cancelar': [ACTIONS.FIN_DESFAZER, (a, b) => tirar(a, b, { emitida: true })],
   'nota-parar-contrato': [ACTIONS.FIN_DESFAZER, pararDoContrato],
+  'nota-xmls': [ACTIONS.TELA_FINANCEIRO, xmlsDoMes],
   'nota-situacao': [ACTIONS.CFG_CONTRATOS, situacao],
   'nota-ligar': [ACTIONS.CFG_CONTRATOS, ligar],
 });

@@ -108,7 +108,7 @@ export function notasDoTitulo(notas, tituloId) {
 }
 
 // O que o Desfazer do recebimento faz com as notas dele.
-export function avisoAoDesfazer(notas) {
+export function avisoAoDesfazer(notas, hoje) {
   const saiu = (notas || []).filter((n) => [S.AUTORIZADA, S.PROCESSANDO].includes(n.status)).length;
   const falta = (notas || []).filter((n) => [S.AGUARDANDO, S.AGENDADA, S.PENDENTE, S.ERRO].includes(n.status)).length;
   const partes = [
@@ -117,7 +117,22 @@ export function avisoAoDesfazer(notas) {
   ].filter(Boolean);
   if (!partes.length) return '';
   const frase = partes.join(', e ');
-  return `${frase.charAt(0).toUpperCase()}${frase.slice(1)}.`;
+  const deOutroMes = hoje && (notas || []).some((n) => n.status === S.AUTORIZADA && mesQueSaiu(n) < mesDoDia(hoje));
+  return `${frase.charAt(0).toUpperCase()}${frase.slice(1)}.${deOutroMes ? ' Tem nota de um mês que já fechou: fale com o contador antes.' : ''}`;
+}
+
+// O contador da STRONIX pede o cancelamento dentro do mês em que a nota saiu
+// (23/12/2026). É um aviso: a prefeitura aceita por mais tempo, e quem decide é
+// a academia.
+const mesQueSaiu = (n) => {
+  const ms = Date.parse(n?.emissor?.autorizadaEm ?? '');
+  return mesDoDia(Number.isFinite(ms) ? new Date(ms - 3 * 3600000).toISOString() : n?.emitirEm);
+};
+export function avisoDoPrazo(nota, hoje) {
+  const mes = mesQueSaiu(nota);
+  if (!mes || !hoje) return '';
+  if (mes < mesDoDia(hoje)) return `Esta nota saiu em ${nomeDoMes(mes)}, e esse mês já fechou no contador. Fale com ele antes de cancelar.`;
+  return `Cancele até ${ddmm(janelaDoMes(mes).ate)}, o último dia do mês em que a nota saiu.`;
 }
 
 // O pedido de cancelamento que a prefeitura recusou: a nota segue valendo.
