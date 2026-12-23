@@ -325,7 +325,7 @@ Aprovado pelo Johnny em 22/12/2026 (https://claude.ai/artifact/ASJukkFcUtudEDYvX
 - Ações `coach-meta` (a lista de um `professorId` ou, sem ele, da academia; só lê), `coach-meta-contato` e `coach-meta-voltou`, pela chave `sck_` (`abrirPeloCoach`). Rotas em `api/_coachMeta.js`, regras em `api/_coachMetaRegras.js` (puro), banco em `api/_coachMetaDados.js`. 600 leituras e 600 gravações por hora por academia.
 - **Quem registra** é o uid do login (`pessoa.uid`), com papel e professor relidos aqui: o professor só no aluno dele, dono e coordenação em qualquer um. O dono que entrou só com a conta do Coach vai com o nome e sem uid.
 - **A gravação** relê a tarefa e confere a `chave` (`chaveDaTarefa`); mudou, 409. Grava a mesma interação `absence_contact` (com `via: 'coach'`, `causa`, `motivo` e `dia`) e fecha a tarefa.
-- **Resultados** em `RESULTADOS_DO_COACH` (`metaProfessor.js`), diferentes para falta e risco; ids gravados não mudam. A tarefa feita guarda `voltaEm`: se nesse dia o aluno continua faltando ou em risco, a conta da manhã abre a tarefa de novo com o mesmo marco (`reabrir`, no `planoDiario.js`).
+- **Resultados** em `RESULTADOS_DO_COACH` (`metaProfessor.js`), diferentes para falta e risco; ids gravados não mudam. A tarefa feita guarda `voltaEm`: se nesse dia o aluno continua faltando ou em risco, a conta da manhã abre a tarefa de novo, no marco em que ele já está (`reabrir`, no `planoDiario.js`). Com o dia marcado pelo aluno (`dia`), passar de um marco antes dele não reabre (`esperaODia`); o urgente novo reabre.
 - A resposta não leva CPF nem valor. O cliente de teste e quem deixou de ser cliente ficam de fora.
 - Testes: `api/__tests__/coachMeta.test.js`, `coachAgendaImports.test.js` e os R18 e R19 do `faltosos.planoDiario.test.js`.
 

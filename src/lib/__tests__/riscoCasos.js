@@ -54,6 +54,13 @@ export function casosRisco(fuso) {
         expect(rodar(cliente(semanas(5, 5, 5, 5, 2, 1)))).toMatchObject({ nivel: 'alto', motivo: 'Vinha 5 vezes por semana, veio só 3 nas últimas 2 semanas.' });
       });
 
+      // Bug do code review de 23/12/2026: a semana fraca puxava a média, e o texto
+      // dizia "Vinha 2 vezes por semana, veio só 4 nas últimas 2 semanas".
+      it('a semana fraca do meio não entra no "vinha" do motivo, e a queda nunca é negativa', () => {
+        expect(rodar(cliente(semanas(3, 0, 3, 3, 2, 2)))).toMatchObject({ motivo: 'Vinha 3 vezes por semana, veio só 4 nas últimas 2 semanas.', antes: 4.5, agora: 4, queda: 11 });
+        expect(rodar(cliente(semanas(7, 0, 7, 7, 6, 6)), { config: { vinhaSemana: 7, caiuSemana: 6 } })).toMatchObject({ tipo: 'queda', queda: 0 });
+      });
+
       it('só uma das 2 semanas fraca: ainda não', () => {
         expect(rodar(cliente(semanas(3, 3, 3, 3, 3, 2)))).toBeNull();
         expect(rodar(cliente(semanas(5, 5, 5, 5, 1, 3)))).toBeNull();

@@ -42,12 +42,17 @@ const ultimoRiscoDe = (doc) => maiorDia(
 );
 
 // O contato registrado no Coach combina um dia de volta (`voltaEm`): se o aluno
-// continua faltando ou em risco nesse dia, a tarefa abre de novo, com o mesmo
-// marco. Quem quer cancelar não tem dia: a conversa passa para a coordenação.
+// continua faltando ou em risco nesse dia, a tarefa abre de novo (a do faltoso,
+// no marco em que ele já está). Quem quer cancelar não tem dia: a conversa passa
+// para a coordenação.
 const venceuAVolta = (tarefa, hojeDia) => tarefa?.status === TAREFA.FEITA && diaValido(tarefa.voltaEm) && tarefa.voltaEm <= hojeDia;
-const reabrir = (tarefa, hojeDia, importacaoId) => ({
+// O aluno marcou o dia em que vem (`dia`): até lá, passar de um marco não o põe
+// de volta na lista. O urgente continua valendo.
+const esperaODia = (tarefa, inicioFalta, hojeDia) => tarefa?.status === TAREFA.FEITA && tarefa.inicioFalta === inicioFalta
+  && diaValido(tarefa.dia) && diaValido(tarefa.voltaEm) && tarefa.voltaEm > hojeDia;
+const reabrir = (tarefa, hojeDia, importacaoId, marco = tarefa.marco ?? null) => ({
   ...(tarefa.tipo ? { tipo: tarefa.tipo } : {}),
-  status: TAREFA.PENDENTE, marco: tarefa.marco ?? null, urgente: Boolean(tarefa.urgente), inicioFalta: tarefa.inicioFalta, criadaEm: hojeDia, importacaoId,
+  status: TAREFA.PENDENTE, marco, urgente: Boolean(tarefa.urgente), inicioFalta: tarefa.inicioFalta, criadaEm: hojeDia, importacaoId,
   feitaEm: null, feitaPor: null, feitaPorNome: null, canal: null, resultado: null,
 });
 
@@ -171,17 +176,18 @@ export function planejarDia({
         resumo.abertos += 1;
       }
       if (inicio) {
+        const alcancado = marcoAlcancado({ ultimaPresenca: inicio, e: hojeDia, marcos });
         const r = tarefaDoPeriodo({
           tarefa: novo.tarefa,
           inicioFalta: inicio,
-          marcoNovo: marcoAtravessado({ ultimaPresenca: inicio, e0, e: hojeDia, marcos }),
+          marcoNovo: esperaODia(novo.tarefa, inicio, hojeDia) ? null : marcoAtravessado({ ultimaPresenca: inicio, e0, e: hojeDia, marcos }),
           urgente,
-          marcoDoUrgente: marcoAlcancado({ ultimaPresenca: inicio, e: hojeDia, marcos }),
+          marcoDoUrgente: alcancado,
           hojeDia,
           importacaoId: contaId,
         });
         const deNovo = r.tarefa?.inicioFalta === inicio && venceuAVolta(r.tarefa, hojeDia);
-        novo = { ...novo, tarefa: deNovo ? reabrir(r.tarefa, hojeDia, contaId) : r.tarefa };
+        novo = { ...novo, tarefa: deNovo ? reabrir(r.tarefa, hojeDia, contaId, alcancado ?? r.tarefa.marco ?? null) : r.tarefa };
         if (r.entrouNoMarco !== null) resumo.subiram += 1;
         if (r.urgenteNovo) resumo.urgentesNovos += 1;
       }

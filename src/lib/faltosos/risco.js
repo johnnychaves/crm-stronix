@@ -120,18 +120,22 @@ export function riscoDe({ lead, estado = null, hojeDia, agora, config, inicioHis
     }
   }
 
-  const deCostume = semanas.slice(0, 4).filter((n) => n >= c.vinhaSemana).length >= SEMANAS_DE_COSTUME;
+  // As semanas em que veio o de sempre: a fraca não entra no "vinha" do motivo.
+  const boas = semanas.slice(0, 4).filter((n) => n >= c.vinhaSemana);
+  const deCostume = boas.length >= SEMANAS_DE_COSTUME;
   const caiu = semanas[4] <= c.caiuSemana && semanas[5] <= c.caiuSemana;
   if (deCostume && caiu && !trancouEntre(contratos, somarDias(ontem, -41), ontem)) {
     sinais.push({
       nivel: NIVEL.ALTO,
       tipo: 'queda',
-      motivo: `Vinha ${vezes(Math.round(antesTotal / 4))} por semana, ${vezesAgora === 0 ? 'não veio' : `veio só ${vezesAgora}`} nas últimas 2 semanas.`,
+      motivo: `Vinha ${vezes(Math.round(boas.reduce((t, n) => t + n, 0) / boas.length))} por semana, ${vezesAgora === 0 ? 'não veio' : `veio só ${vezesAgora}`} nas últimas 2 semanas.`,
       // Vezes a cada 2 semanas, antes e agora.
       antes: antesTotal / 2,
       agora: vezesAgora,
-      // Conta inteira (antes é a metade do total), arredondada para baixo.
-      queda: Math.floor(((antesTotal - 2 * vezesAgora) * 100) / antesTotal),
+      // Conta inteira (antes é a metade do total), arredondada para baixo. Com
+      // uma semana fraca no meio, o total de antes pode empatar com o de agora:
+      // nunca fica negativa.
+      queda: Math.max(0, Math.floor(((antesTotal - 2 * vezesAgora) * 100) / antesTotal)),
     });
   }
 

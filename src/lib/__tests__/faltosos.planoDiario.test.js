@@ -453,6 +453,24 @@ describe('planejarDia e o risco de abandono', () => {
       const veio = rodar({ clientes: [comDias([parado, somarDias(HOJE, -1)])], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1) });
       expect(doc1(veio)).toMatchObject({ status: 'voltou', tarefa: { status: 'feita' } });
     });
+
+    // Bug do code review de 23/12/2026: passar do marco 14 devolvia à lista quem
+    // tinha marcado a volta para daí a uns dias.
+    it('R20. marcou o dia da volta: passar de um marco não reabre antes; vencido o dia, abre no marco de agora', () => {
+      const parado = somarDias(HOJE, -14);
+      const doDia = (dia, extra = {}) => ({
+        leadId: 'l1', professorId: 'p1', status: 'faltando', inicioFalta: parado, ultimaPresenca: parado, urgente: false, contratoTerminaEm: '2027-06-01',
+        tarefa: { marco: 7, urgente: false, status: 'feita', inicioFalta: parado, criadaEm: somarDias(HOJE, -7), feitaEm: fim(somarDias(HOJE, -2)), canal: 'whatsapp', resultado: 'vai_voltar', dia, voltaEm: dia && somarDias(dia, 1), ...extra },
+      });
+      const conta = (estado, over = {}) => rodar({ clientes: [cliente(presenca(parado))], estados: { l1: estado }, contaAnterior: somarDias(HOJE, -1), ...over });
+      expect(doc1(conta(doDia(somarDias(HOJE, 3))))?.tarefa.status ?? 'feita').toBe('feita');
+      // Sem dia marcado, o marco novo abre a tarefa, como sempre.
+      expect(doc1(conta(doDia(null, { voltaEm: somarDias(HOJE, 3) }))).tarefa).toMatchObject({ marco: 14, status: 'pendente' });
+      // Venceu dias depois de passar do 14: volta no 14, e não no 7.
+      expect(doc1(conta(doDia(somarDias(HOJE, -1)), { contaAnterior: HOJE })).tarefa).toMatchObject({ marco: 14, status: 'pendente', criadaEm: HOJE });
+      // O contrato que passa a ficar urgente continua abrindo.
+      expect(doc1(conta(doDia(somarDias(HOJE, 3)), { clientes: [cliente({ ...presenca(parado), currentContractEndsAt: fim('2026-12-20') })] })).tarefa).toMatchObject({ urgente: true, status: 'pendente' });
+    });
   });
 });
 
