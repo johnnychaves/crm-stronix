@@ -3,10 +3,12 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
 import { useNpsRespostas } from '../../hooks/useNpsDados.js';
 import { pct } from '../../lib/crm/stats.js';
 import { notaDaAcademia, principalDe } from '../../lib/professor/pesquisas.js';
 import { notaTexto } from './criterios.js';
+import { Paginas } from './Paginas.jsx';
 import { COR_TEXTO, sinal, tomDaNota } from './npsTexto.js';
 
 // A nota da academia numa pesquisa (Johnny, 22/12/2026) e a lista de quem
@@ -77,6 +79,7 @@ export function RespostasDialog({ db, pesquisa, totais, profsPorId, listenersAct
     const peso = (r) => (Number.isInteger(r.notaAcademia) ? r.notaAcademia : r.notas?.[principalId] ?? 11);
     return [...respostas].sort((a, b) => peso(a) - peso(b) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
   }, [respostas, principalId]);
+  const { visiveis, listaRef, pe } = usePaginas(linhas, pesquisa?.id);
   return (
     <Dialog open={Boolean(pesquisa)} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent showCloseButton={false} overlayClassName="z-[130] bg-ink-950/35" className="z-[130] max-h-[88vh] w-full gap-0 overflow-y-auto border-border bg-white p-0 dark:bg-ink-900 sm:max-w-[860px]">
@@ -92,7 +95,7 @@ export function RespostasDialog({ db, pesquisa, totais, profsPorId, listenersAct
           {carregando ? <p className="m-0 text-[13px] text-muted-foreground">Carregando as respostas…</p>
             : erro ? <p role="alert" className="m-0 text-[13px] text-rose-700 dark:text-rose-300">Não deu para carregar as respostas. Feche e abra de novo.</p>
               : linhas.length === 0 ? <p className="m-0 text-[13px] text-muted-foreground">Ninguém respondeu ainda.</p> : (
-                <div className="overflow-x-auto overscroll-x-contain">
+                <div ref={listaRef} className="scroll-mt-4 overflow-x-auto overscroll-x-contain">
                   <table className="w-full border-collapse text-[13px]">
                     <thead>
                       <tr className="text-left text-[12.5px] text-muted-foreground">
@@ -104,7 +107,7 @@ export function RespostasDialog({ db, pesquisa, totais, profsPorId, listenersAct
                       </tr>
                     </thead>
                     <tbody>
-                      {linhas.map((r) => (
+                      {visiveis.map((r) => (
                         <tr key={r.id} className="border-t border-border align-top">
                           <td className="py-2.5 pr-3"><LeadLink leadId={r.leadId} className="rounded font-semibold outline-none hover:text-brand-700 hover:underline focus-visible:anel-foco dark:hover:text-brand-300">{r.nome || 'Aluno'}</LeadLink></td>
                           <td className="px-3 py-2.5 text-foreground/80">{r.professorId ? profsPorId.get(r.professorId)?.nome || 'Professor removido' : <span className="text-muted-foreground">Sem professor</span>}</td>
@@ -117,6 +120,7 @@ export function RespostasDialog({ db, pesquisa, totais, profsPorId, listenersAct
                   </table>
                 </div>
               )}
+          {!carregando && !erro && <Paginas {...pe} className="px-0 pb-0 md:px-0" />}
         </div>
       </DialogContent>
     </Dialog>

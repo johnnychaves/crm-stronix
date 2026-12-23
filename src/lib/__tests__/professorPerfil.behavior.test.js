@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O Popper do Radix mede o conteúdo com ResizeObserver, que o jsdom não tem.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+// Trocar de página leva a tela ao começo da lista, e o jsdom não rola.
+Element.prototype.scrollIntoView ??= () => {};
 
 const s = vi.hoisted(() => ({ carreiraErro: null, argsDados: null, dados: null, carteira: [], nps: null, npsArgs: null, respostas: [], conversao: null }));
 vi.mock('../../hooks/useNpsDados.js', () => ({
@@ -224,6 +226,19 @@ describe('a carteira', () => {
     await click(pilula('Não renovou'));
     expect(alunos()).toEqual(['Bianca Teles']);
     expect(document.body.textContent).toContain('Clube+ Move');
+  });
+
+  // Mesmo bug da renovação do consultor (22/12/2026): a carteira abria inteira.
+  it('a carteira longa vem em páginas de 20, e trocar a pílula volta à primeira', async () => {
+    s.carteira = Array.from({ length: 125 }, (_, i) => linha(`l${i}`, `Aluno ${i}`, i < 30 ? 'renovou' : 'vencer'));
+    await render('/acad/carreira/professor/p2');
+    expect(alunos()).toHaveLength(20);
+    expect(pilula('Todos').textContent).toBe('Todos 125');
+    await click(byLabel('Página 7'));
+    expect(alunos()).toHaveLength(5);
+    await click(pilula('Renovou'));
+    expect(alunos()).toHaveLength(20);
+    expect(document.body.textContent).toContain('1 a 20 de 30');
   });
 
   it('quem está na tolerância tem a própria pílula', async () => {

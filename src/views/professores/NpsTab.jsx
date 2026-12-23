@@ -9,7 +9,9 @@ import { useNpsRespostas } from '../../hooks/useNpsDados.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Nota as NotaNaTabela } from './NotaDaAcademia.jsx';
 import { Avatar } from '../../components/ui/Avatar.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
 import { notaTexto } from './criterios.js';
+import { Paginas } from './Paginas.jsx';
 import { COR_TEXTO, sinal, tomDaNota } from './npsTexto.js';
 import { periodoTexto } from './pesquisasTexto.js';
 
@@ -81,6 +83,8 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
       .map((a) => a.lead)
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
   }, [pode, pesquisa, todas, clientes, contratos, planos, prof]);
+  const { visiveis: respostasNaTela, listaRef: respostasRef, pe: peRespostas } = usePaginas(respostas, pesquisa?.id);
+  const { visiveis: faltamNaTela, listaRef: faltamRef, pe: peFaltam } = usePaginas(naoResponderam, pesquisa?.id);
 
   if (!itens.length) {
     return (
@@ -215,7 +219,7 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
 
       {pode && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <section aria-labelledby="nps-quem" className={cn(CARD, 'min-w-0')}>
+          <section ref={respostasRef} aria-labelledby="nps-quem" className={cn(CARD, 'min-w-0 scroll-mt-4')}>
             <h3 id="nps-quem" className="m-0 font-display text-[16px] font-bold">Quem respondeu <span className="num font-medium text-muted-foreground">{respostas.length}</span></h3>
             {lendo ? <p className="mb-0 mt-2 text-[13px] text-muted-foreground">Carregando as respostas…</p>
               : respostas.length === 0 ? <p className="mb-0 mt-2 text-[13px] text-muted-foreground">Ninguém respondeu ainda.</p>
@@ -231,7 +235,7 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                         </tr>
                       </thead>
                       <tbody>
-                        {respostas.map((resposta) => (
+                        {respostasNaTela.map((resposta) => (
                           <tr key={resposta.id} className="border-t border-border align-top">
                             <td className="py-2.5 pr-3"><LeadLink leadId={resposta.leadId} className="rounded font-semibold outline-none hover:text-brand-700 hover:underline focus-visible:anel-foco dark:hover:text-brand-300">{nomeCurto(resposta.nome)}</LeadLink></td>
                             {(pesquisa.perguntas || []).map((q) => {
@@ -246,12 +250,13 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                     </table>
                   </div>
                 )}
+            {!lendo && <Paginas {...peRespostas} className="px-0 pb-0 md:px-0" />}
           </section>
-          <section aria-labelledby="nps-nao" className={cn(CARD, 'min-w-0')}>
+          <section ref={faltamRef} aria-labelledby="nps-nao" className={cn(CARD, 'min-w-0 scroll-mt-4')}>
             <h3 id="nps-nao" className="m-0 font-display text-[16px] font-bold">Não responderam <span className="num font-medium text-muted-foreground">{naoResponderam.length}</span></h3>
             {naoResponderam.length === 0 ? <p className="mb-0 mt-2 text-[13px] text-muted-foreground">Toda a turma respondeu.</p> : (
               <ul className="m-0 mt-1 list-none p-0">
-                {naoResponderam.map((lead) => (
+                {faltamNaTela.map((lead) => (
                   <li key={lead.id} className="flex items-center gap-2.5 border-b border-border py-2 last:border-b-0">
                     <span aria-hidden="true"><Avatar name={lead.name} photoUrl={lead.photoUrl || null} size={28} /></span>
                     <LeadLink leadId={lead.id} className="min-w-0 truncate rounded font-semibold outline-none hover:text-brand-700 hover:underline focus-visible:anel-foco dark:hover:text-brand-300">{nomeCurto(lead.name)}</LeadLink>
@@ -260,6 +265,7 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                 ))}
               </ul>
             )}
+            <Paginas {...peFaltam} className="px-0 pb-0 md:px-0" />
           </section>
         </div>
       )}

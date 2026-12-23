@@ -253,6 +253,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
             <TabsContent value="carteira" tabIndex={-1}>
               <CarteiraTab
                 linhas={contas.carteira}
+                chave={periodo.chave}
                 planosById={planosById}
                 agora={agora}
                 professorLogado={professorLogado}
@@ -262,7 +263,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
               />
             </TabsContent>
             <TabsContent value="aulas" tabIndex={-1}>
-              <AulasTab conversao={contas.conversao} pessoas={contas.pessoas} janelaDias={trilha.ajustes.janelaDias ?? 30} nome={professorLogado ? 'você' : primeiroNome} />
+              <AulasTab conversao={contas.conversao} pessoas={contas.pessoas} chave={periodo.chave} janelaDias={trilha.ajustes.janelaDias ?? 30} nome={professorLogado ? 'você' : primeiroNome} />
             </TabsContent>
             <TabsContent value="nps" tabIndex={-1}>
               <NpsTab
