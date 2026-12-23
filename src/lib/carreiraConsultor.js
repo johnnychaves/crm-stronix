@@ -141,13 +141,18 @@ export function vendasDoConsultor({ contratos, consultantId, periodo, agora, des
 // contrato venceu no período, quantos renovaram. É a coorte do Operacional
 // (renewalCohort e summarizeCohort) na janela do período, com o dono tirado dos
 // clientes da academia e, sem o lead, o consultor do contrato. A taxa conta só
-// o que já se decidiu: quem está na tolerância fica fora.
+// o que já se decidiu: quem está na tolerância ou ainda vai vencer fica fora.
+// `aVencer` marca o contrato que ainda não chegou ao fim. A lista segue a ordem
+// da Carteira do professor: primeiro o que vence antes, depois os que já
+// venceram, do mais recente ao mais antigo.
 export function renovacaoDoConsultor({ contratos, clientesPorId, graceDays, consultantId, periodo, agora }) {
   const rows = renewalCohort(contratos, { start: periodo.inicio, end: periodo.fim, asOf: agora, graceDays, leadsById: clientesPorId });
   const resumo = summarizeCohort(rows, { owner: consultantId });
   const linhas = rows
     .filter((r) => r.owner === consultantId)
-    .sort((a, b) => b.contract.plannedEndsAt - a.contract.plannedEndsAt);
+    .map((r) => ({ ...r, aVencer: r.contract.plannedEndsAt > agora }))
+    .sort((a, b) => b.aVencer - a.aVencer
+      || (a.aVencer ? a.contract.plannedEndsAt - b.contract.plannedEndsAt : b.contract.plannedEndsAt - a.contract.plannedEndsAt));
   return { linhas, taxa: resumo.rate, renovados: resumo.counts.renew, decididos: resumo.decided, resumo };
 }
 

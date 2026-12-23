@@ -194,6 +194,17 @@ describe('renovação do consultor', () => {
     expect(r.linhas.find((l) => l.contract.id === 'v2').outcome).toBe('pending');
     expect(r.decididos).toBe(1);
   });
+
+  it('o que ainda vai vencer vem marcado e antes, do mais próximo ao mais distante', () => {
+    const lista = normalizeContracts([
+      venceu('antigo', { endsAt: new Date(2026, 7, 3) }),
+      venceu('recente', { endsAt: new Date(2026, 7, 12) }),
+      venceu('longe', { endsAt: new Date(2026, 7, 28) }),
+      venceu('perto', { endsAt: new Date(2026, 7, 18) }),
+    ]);
+    const r = renovacaoDoConsultor({ contratos: lista, clientesPorId, graceDays: 15, consultantId: 'ana', periodo: agosto, agora: new Date(2026, 7, 15) });
+    expect(r.linhas.map((l) => [l.contract.id, l.aVencer])).toEqual([['perto', true], ['longe', true], ['recente', false], ['antigo', false]]);
+  });
 });
 
 describe('meta diária do consultor', () => {

@@ -70,16 +70,16 @@ const DESFECHO_RENOVACAO = { renew: 'Renovou', wont: 'Não vai renovar', lapsed:
 
 export function RenovacaoTab({ renovacao, chave }) {
   const { visiveis, listaRef, pe } = usePaginas(renovacao.linhas, chave);
-  if (!renovacao.linhas.length) return <Vazio>Nenhum contrato da carteira venceu no período.</Vazio>;
+  if (!renovacao.linhas.length) return <Vazio>Nenhum contrato da carteira vence no período.</Vazio>;
   return (
     <div ref={listaRef} className={CARTAO}>
-      <ul aria-label="Contratos que venceram no período" className="m-0 list-none p-0">
-        {visiveis.map(({ contract, outcome }) => (
+      <ul aria-label="Contratos que vencem no período" className="m-0 list-none p-0">
+        {visiveis.map(({ contract, outcome, aVencer }) => (
           <li key={contract.id} className={cn(LINHA, '@[760px]:grid-cols-[150px_minmax(0,1.4fr)_minmax(0,1fr)_140px]')}>
-            <span className={cn(EMBAIXO, 'num')}>Venceu em {dia(contract.plannedEndsAt)}</span>
+            <span className={cn(EMBAIXO, 'num')}>{aVencer ? 'Vence' : 'Venceu'} em {dia(contract.plannedEndsAt)}</span>
             <LeadLink leadId={contract.leadId} className={NOME}>{contract.leadName || 'Cliente sem nome'}</LeadLink>
             <span className={cn(EMBAIXO, 'truncate')}>{contract.planName || 'Sem plano'}</span>
-            <span className={PILULA_POS}><Pilula ok={outcome === 'renew'}>{DESFECHO_RENOVACAO[outcome]}</Pilula></span>
+            <span className={PILULA_POS}><Pilula ok={outcome === 'renew'}>{aVencer && outcome === 'pending' ? 'A vencer' : DESFECHO_RENOVACAO[outcome]}</Pilula></span>
           </li>
         ))}
       </ul>
