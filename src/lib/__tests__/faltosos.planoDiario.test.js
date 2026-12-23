@@ -213,7 +213,7 @@ describe('planejarDia e o risco de abandono', () => {
     const r = rodar({ clientes: [comDias(padrao(12, 2))] });
     expect(riscos1(r).risco).toMatchObject({
       nivel: 'alto', tipo: 'queda', antes: 6, agora: 2, queda: 66, desde: HOJE, calculadoEm: HOJE,
-      motivo: 'Vinha 6 vezes a cada 2 semanas, veio 2 nas últimas 2.',
+      motivo: 'Vinha 3 vezes por semana, veio só 2 nas últimas 2 semanas.',
     });
     expect(doc1(r)).toMatchObject({ leadId: 'l1', status: 'risco', professorId: 'p1', fonte: 'catraca', atualizadoNaContaDe: HOJE });
     expect(doc1(r).tarefa).toEqual(TAREFA_DE_RISCO);
@@ -256,17 +256,20 @@ describe('planejarDia e o risco de abandono', () => {
     expect(r.estados).toEqual([]);
   });
 
+  // O médio é só do aluno novo: matriculou há 25 dias e veio 1 vez.
+  const novoMedio = (extra = {}) => comDias(ha(3), { clienteSince: fim(somarDias(HOJE, -25)), ...extra });
+
   it('R6. risco médio só vira tarefa com o tarefaMedio ligado', () => {
-    const sem = rodar({ clientes: [comDias(padrao(12, 4))] });
+    const sem = rodar({ clientes: [novoMedio()] });
     expect(riscos1(sem).risco).toMatchObject({ nivel: 'medio' });
     expect(sem.estados).toEqual([]);
-    const com = rodar({ clientes: [comDias(padrao(12, 4))], config: { risco: { tarefaMedio: true } } });
+    const com = rodar({ clientes: [novoMedio()], config: { risco: { tarefaMedio: true } } });
     expect(doc1(com)).toMatchObject({ status: 'risco', tarefa: { tipo: 'risco', status: 'pendente' } });
   });
 
   it('R7. caiu de alto para médio sem o tarefaMedio: a tarefa fecha', () => {
     const p = rodar({ clientes: [comDias(padrao(12, 2))] });
-    const r = rodar({ clientes: [comDias(padrao(12, 4), { risco: riscos1(p).risco })], estados: { l1: doc1(p) } });
+    const r = rodar({ clientes: [novoMedio({ risco: riscos1(p).risco })], estados: { l1: doc1(p) } });
     expect(riscos1(r).risco).toMatchObject({ nivel: 'medio', desde: HOJE });
     expect(doc1(r)).toMatchObject({ status: 'ok', tarefa: { status: 'voltou' } });
   });
@@ -421,7 +424,7 @@ describe('planejarDia e o risco de abandono', () => {
   });
 
   it('R15. a config do risco sai do stronix_config/faltosos.risco', () => {
-    const r = rodar({ clientes: [comDias(padrao(12, 4))], config: { risco: { quedaAlto: 30, quedaMedio: 20 } } });
+    const r = rodar({ clientes: [comDias(padrao(8, 1))], config: { risco: { vinhaSemana: 2, caiuSemana: 1 } } });
     expect(riscos1(r).risco).toMatchObject({ nivel: 'alto' });
     expect(doc1(r)).toMatchObject({ status: 'risco' });
   });

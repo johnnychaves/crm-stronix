@@ -109,10 +109,9 @@ export function RiscoPanel({ db, appUser }) {
       title="Risco de abandono"
       hint={`O risco é recalculado todo dia de manhã, junto com os faltosos, a partir das presenças da catraca. Quem já é faltoso não entra no risco. ${PROXIMA}`}
     >
-      <Grupo titulo="Frequência caindo" hint="Compara as últimas 2 semanas com a média de 2 semanas nas 4 anteriores.">
-        {campo('quedaAlto', 'Risco alto a partir de uma queda de', '%')}
-        {campo('quedaMedio', 'Risco médio a partir de uma queda de', '%')}
-        {campo('baseMinima', 'Só conta quem vinha pelo menos', 'vezes', 'A cada 2 semanas, para não marcar quem sempre veio pouco.')}
+      <Grupo titulo="Frequência caindo" hint="Entra quem vinha sempre e diminuiu por 2 semanas seguidas. É sempre risco alto.">
+        {campo('vinhaSemana', 'Vinha pelo menos', 'vezes por semana', 'Em 3 das 4 semanas anteriores. Quem sempre veio menos fica de fora.')}
+        {campo('caiuSemana', 'E caiu para até', 'vezes por semana', 'Em cada uma das últimas 2 semanas.')}
       </Grupo>
       <Grupo titulo="Aluno novo sem ritmo">
         {campo('diasNovo', 'É aluno novo até', 'dias', 'Depois da primeira matrícula.')}

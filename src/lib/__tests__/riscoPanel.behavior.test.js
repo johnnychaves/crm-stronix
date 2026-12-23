@@ -61,18 +61,18 @@ async function digitarESair(el, valor) {
 
 describe('validarCampoDoRisco', () => {
   it('aceita o valor no limite e na ordem', () => {
-    expect(validarCampoDoRisco(RISCO_PADRAO, 'quedaAlto', '60')).toEqual({ valor: 60 });
+    expect(validarCampoDoRisco(RISCO_PADRAO, 'vinhaSemana', '4')).toEqual({ valor: 4 });
     expect(validarCampoDoRisco(RISCO_PADRAO, 'novoMedio', 3)).toEqual({ valor: 3 });
   });
   it('diz o limite do campo', () => {
-    expect(validarCampoDoRisco(RISCO_PADRAO, 'baseMinima', '0').erro).toBe('Use um número inteiro de 1 a 20.');
+    expect(validarCampoDoRisco(RISCO_PADRAO, 'vinhaSemana', '0').erro).toBe('Use um número inteiro de 1 a 7.');
     expect(validarCampoDoRisco(RISCO_PADRAO, 'diasNovo', '200').erro).toBe('Use um número inteiro de 14 a 180.');
-    expect(validarCampoDoRisco(RISCO_PADRAO, 'quedaAlto', '').erro).toBe('Use um número inteiro de 10 a 100.');
+    expect(validarCampoDoRisco(RISCO_PADRAO, 'caiuSemana', '').erro).toBe('Use um número inteiro de 0 a 6.');
     expect(validarCampoDoRisco(RISCO_PADRAO, 'novoAlto', '1,5').erro).toBe('Use um número inteiro de 0 a 10.');
   });
   it('diz a ordem que quebrou', () => {
-    expect(validarCampoDoRisco(RISCO_PADRAO, 'quedaMedio', '50').erro).toBe('A queda do risco médio precisa ser menor que a do alto (50%).');
-    expect(validarCampoDoRisco(RISCO_PADRAO, 'quedaAlto', '30').erro).toBe('A queda do risco alto precisa ser maior que a do médio (30%).');
+    expect(validarCampoDoRisco(RISCO_PADRAO, 'caiuSemana', '3').erro).toBe('Precisa ser menos que o que vinha (3 por semana).');
+    expect(validarCampoDoRisco(RISCO_PADRAO, 'vinhaSemana', '2').erro).toBe('Precisa ser mais que o que caiu (2 por semana).');
     expect(validarCampoDoRisco(RISCO_PADRAO, 'novoAlto', '1').erro).toBe('O risco alto do aluno novo precisa ter menos vezes que o médio (1).');
     expect(validarCampoDoRisco(RISCO_PADRAO, 'novoMedio', '0').erro).toBe('O risco médio do aluno novo precisa ter mais vezes que o alto (0).');
   });
@@ -95,12 +95,11 @@ describe('bloco Risco de abandono', () => {
   });
 
   it('mostra os campos com o que vale hoje e o aviso da próxima conta', async () => {
-    await montar({ faltosos: { ...CONFIG, risco: { ...RISCO_PADRAO, quedaAlto: 60 } } });
+    await montar({ faltosos: { ...CONFIG, risco: { ...RISCO_PADRAO, vinhaSemana: 4 } } });
     expect(document.querySelector('h3').textContent).toBe('Risco de abandono');
     expect(document.body.textContent).toContain('Vale a partir da próxima conta.');
-    expect(campo('Risco alto a partir de uma queda de').value).toBe('60');
-    expect(campo('Risco médio a partir de uma queda de').value).toBe('30');
-    expect(campo('Só conta quem vinha pelo menos').value).toBe('4');
+    expect(campo('Vinha pelo menos').value).toBe('4');
+    expect(campo('E caiu para até').value).toBe('2');
     expect(campo('É aluno novo até').value).toBe('60');
     expect(campo('Risco alto com até', NOVO).value).toBe('0');
     expect(campo('Risco médio com até', NOVO).value).toBe('1');
@@ -110,23 +109,23 @@ describe('bloco Risco de abandono', () => {
   it('sem risco gravado na configuração, mostra os padrões', async () => {
     const { risco, ...semRisco } = CONFIG; // eslint-disable-line no-unused-vars
     await montar({ faltosos: semRisco });
-    expect(campo('Risco alto a partir de uma queda de').value).toBe('50');
+    expect(campo('Vinha pelo menos').value).toBe('3');
   });
 
   it('grava um campo por vez, com merge', async () => {
     await montar();
-    await digitarESair(campo('Risco alto a partir de uma queda de'), '60');
-    expect(gravado()).toEqual([[CAMINHO, { risco: { quedaAlto: 60 }, updatedAt: 'agora' }, { merge: true }]]);
+    await digitarESair(campo('Vinha pelo menos'), '4');
+    expect(gravado()).toEqual([[CAMINHO, { risco: { vinhaSemana: 4 }, updatedAt: 'agora' }, { merge: true }]]);
     expect(toast.success).toHaveBeenCalledWith('Salvo. Vale a partir da próxima conta.');
   });
 
   it('o valor recusado não grava, avisa o que falta e volta para o salvo', async () => {
     await montar();
-    const el = campo('Risco médio a partir de uma queda de');
-    await digitarESair(el, '70');
+    const el = campo('E caiu para até');
+    await digitarESair(el, '3');
     expect(setDoc).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith('A queda do risco médio precisa ser menor que a do alto (50%).');
-    expect(el.value).toBe('30');
+    expect(toast.warning).toHaveBeenCalledWith('Precisa ser menos que o que vinha (3 por semana).');
+    expect(el.value).toBe('2');
   });
 
   it('o mesmo valor não grava', async () => {
