@@ -15,9 +15,9 @@
 // centavos inteiros. Puro: só importa ../guardian.js (que só importa
 // ../dates.js) e ../financeiro/recebimento.js (sem import), porque a api/ lê
 // este arquivo.
-import { isMinorNow } from '../guardian.js';
+import { contactOf, isMinorNow } from '../guardian.js';
 import { cpfValido } from '../financeiro/recebimento.js';
-import { CAMPOS_DA_DESCRICAO, DESCRICAO_PADRAO, modoDaForma, REPASSE_PADRAO } from './config.js';
+import { CAMPOS_DA_DESCRICAO, DESCRICAO_PADRAO, listaTexto, modoDaForma, REPASSE_PADRAO } from './config.js';
 
 // A vida de uma nota em stronix_notas:
 // - aguardando: a forma de pagamento está como "Eu emito à mão" e a nota
@@ -119,7 +119,7 @@ export const ehServico = (item) => item?.tipo !== 'produto';
 
 // O valor que a nota leva: o que entrou pelos serviços. Sem o acréscimo, só a
 // parcela.
-export function valorDoRecebimento(comprovante, comAcrescimo = true) {
+export function valorDoRecebimento(comprovante, comAcrescimo = false) {
   return (comprovante?.itens || []).filter(ehServico).reduce(
     (s, i) => s + num(i.valorCentavos) + (comAcrescimo ? num(i.multaCentavos) + num(i.jurosCentavos) : 0),
     0,
@@ -155,9 +155,12 @@ export function partesDoRecebimento({ valorCentavos, forma, vezesCartao, data, r
 export const idDaNota = (comprovanteId, parte) => `${comprovanteId}_${parte}`;
 
 // Quem recebe a nota: o aluno, ou o responsável quando o aluno é menor agora
-// (o mesmo isMinorNow do contato). Devolve { nome, cpf, papel } ou
-// { problema } com o texto da tela. O CPF completo vai só ao emissor; o
-// documento da nota guarda o final (tomadorParaGravar).
+// (o mesmo isMinorNow do contato). Devolve { nome, cpf, papel, aluno, endereco,
+// telefone } ou { problema } com o texto da tela. O contador pediu o endereço
+// completo na nota (23/12/2026): sem ele a nota espera, como na falta do CPF. O
+// telefone vai quando existe. O endereço é o do cadastro do aluno também quando
+// a nota é do responsável. Tudo isso vai só ao emissor; o documento da nota
+// guarda o nome e o final do CPF (tomadorParaGravar).
 export function tomadorDaNota(lead, agora = new Date()) {
   const menor = isMinorNow(lead, agora);
   const nome = String((menor ? lead?.guardian?.name : lead?.name) ?? '').trim();
@@ -167,7 +170,30 @@ export function tomadorDaNota(lead, agora = new Date()) {
   if (!nome) return { papel, problema: `Falta o nome ${quem}.` };
   if (!cpf) return { papel, problema: `Falta o CPF ${quem}.` };
   if (!cpfValido(cpf)) return { papel, problema: `O CPF ${quem} está errado.` };
-  return { nome, cpf, papel };
+  const { endereco, falta } = enderecoDoTomador(lead?.address);
+  if (falta.length) return { papel, problema: `Falta no endereço do aluno: ${listaTexto(falta)}.` };
+  return { nome, cpf, papel, aluno: String(lead?.name ?? '').trim(), endereco, telefone: telefoneDoTomador(lead, agora) };
+}
+
+function enderecoDoTomador(address) {
+  const a = address && typeof address === 'object' ? address : {};
+  const t = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const cep = t(a.cep).replace(/\D/g, '');
+  const endereco = { cep, rua: t(a.street), numero: t(a.number), complemento: t(a.complement), bairro: t(a.neighborhood) };
+  const falta = [
+    cep.length === 8 ? '' : 'CEP',
+    endereco.rua ? '' : 'rua',
+    endereco.numero ? '' : 'número',
+    endereco.bairro ? '' : 'bairro',
+  ].filter(Boolean);
+  return { endereco, falta };
+}
+
+// O telefone de quem se chama (o do responsável, no menor), só com o DDD e o
+// número. Fora do formato, a nota vai sem ele.
+function telefoneDoTomador(lead, agora) {
+  const d = String(contactOf(lead, agora).phone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  return /^\d{10,11}$/.test(d) ? d : null;
 }
 
 export const tomadorParaGravar = (t) => (t?.cpf ? { nome: t.nome, papel: t.papel, cpfFinal: t.cpf.slice(-4) } : null);

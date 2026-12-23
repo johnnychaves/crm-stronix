@@ -26,9 +26,11 @@ vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: () => new Map([[
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: null, erro: false }) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2026, 11, 22, 15, 0)), useFrozenWhileIdle: (n) => n }));
 vi.mock('../../modals/NovaCobrancaModal.jsx', () => ({ NovaCobrancaModal: () => null }));
+vi.mock('../csvExport.js', async (orig) => ({ ...(await orig()), baixarArquivo: vi.fn() }));
 vi.mock('../notaFiscalApi.js', async (orig) => ({ ...(await orig()), pedirNota: vi.fn(async (...a) => s.responder(...a)) }));
 
 const { pedirNota } = await import('../notaFiscalApi.js');
+const { baixarArquivo } = await import('../csvExport.js');
 const hooks = await import('../../hooks/useNotas.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
@@ -177,6 +179,29 @@ describe('aba Notas fiscais', () => {
     await montar({ url: '/acad/financeiro/notas-fiscais?resp=u1' });
     expect(aba('Notas fiscais').textContent).toContain('1 nota precisa de você');
     expect(precisam().textContent).not.toContain('Diego');
+  });
+
+  it('Notas para o contador junta os XML num ZIP, com um pedido por vez', async () => {
+    let soltar;
+    s.responder = () => new Promise((ok) => { soltar = () => ok({ arquivos: [{ nome: 'nfse-482.xml', xml: '<x/>' }], faltaram: 0, total: 1, acabou: true, proximo: null, espera: false }); });
+    await montar();
+    await clicar(botao('Notas para o contador'));
+    await clicar(botao('Juntando as notas'));
+    expect(pedirNota.mock.calls).toEqual([['nota-xmls', { mes: '2026-12', depois: null }]]);
+    await act(async () => { soltar(); });
+    await esperar();
+    expect(baixarArquivo.mock.calls.map((c) => [c[0], c[1].type])).toEqual([['notas-fiscais-2026-12.zip', 'application/zip']]);
+    expect(toast.success).toHaveBeenCalledWith('A planilha e 1 XML foram no arquivo.');
+    expect(botao('Notas para o contador')).not.toBe(null);
+  });
+
+  it('sem os XML, o contador leva a planilha e a tela diz por quê', async () => {
+    s.responder = async () => { throw new Error('O emissor de notas não está conectado.'); };
+    await montar();
+    await clicar(botao('Notas para o contador'));
+    await esperar();
+    expect(baixarArquivo).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith('Só a planilha foi no arquivo, sem os XML. O emissor de notas não está conectado.');
   });
 
   it('com "Só os dele", a leitura pede só as da pessoa; sem Desfazer, não há Cancelar', async () => {

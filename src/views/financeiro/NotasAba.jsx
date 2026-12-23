@@ -18,6 +18,8 @@ import { BOTAO_CONTORNO, BOTAO_PEQUENO, CARTAO, SETA } from './estilos.js';
 const NENHUMA = new Set();
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).filter(Boolean).map((p) => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
 
+const textoDoAndamento = ({ feitos, total }) => (total ? `Juntando ${feitos} de ${total}` : 'Juntando as notas');
+
 const LISTRAS = 'bg-[repeating-linear-gradient(135deg,var(--color-brand-300)_0_3px,transparent_3px_6px)] ring-1 ring-inset ring-brand-300 dark:bg-[repeating-linear-gradient(135deg,var(--color-brand-500)_0_3px,transparent_3px_6px)] dark:ring-brand-500';
 const PARTES = [
   { id: 'emitidas', rotulo: 'Já saíram', cor: 'bg-emerald-600 dark:bg-emerald-500' },
@@ -26,7 +28,7 @@ const PARTES = [
   { id: 'agendadas', rotulo: 'Vão sair', cor: LISTRAS },
 ];
 
-function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls }) {
+function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls, baixando }) {
   const noFim = mes >= somarMeses(mesAtual, MESES_A_FRENTE);
   const noComeco = mes <= somarMeses(mesAtual, -MESES_ATRAS);
   const { ate } = janelaDoMes(mes);
@@ -42,7 +44,9 @@ function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls }) {
             <button type="button" aria-label="Próximo mês" aria-disabled={noFim} onClick={() => { if (!noFim) onMes(somarMeses(mes, 1)); }} className={SETA}><ChevronRight size={15} aria-hidden="true" /></button>
           </div>
           {resumo.emitidas.qtd + resumo.canceladas.qtd > 0 && (
-            <button type="button" onClick={onXmls} className={BOTAO_CONTORNO}><Download size={14} aria-hidden="true" />Notas para o contador</button>
+            <button type="button" onClick={() => { if (!baixando) onXmls(); }} aria-disabled={Boolean(baixando)} className={cn(BOTAO_CONTORNO, 'aria-disabled:opacity-70')}>
+              <Download size={14} aria-hidden="true" />{baixando ? textoDoAndamento(baixando) : 'Notas para o contador'}
+            </button>
           )}
         </div>
       </div>
@@ -221,14 +225,14 @@ function Lista({ notas, filtro, onFiltro, resumo, hoje, nomeDe, podeCancelar, po
 }
 
 // `pendentes` são as que precisam de alguém em qualquer mês; `notas`, as do mês.
-export function NotasAba({ notas, pendentes, erro = false, semNota, mes, hoje, onMes, filtro, onFiltro, leadsById, podeCancelar, podeEmitir, ocupadas = NENHUMA, onAcao }) {
+export function NotasAba({ notas, pendentes, erro = false, semNota, mes, hoje, onMes, filtro, onFiltro, leadsById, podeCancelar, podeEmitir, ocupadas = NENHUMA, baixando = null, onAcao }) {
   if (erro) return <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">Não deu para ler as notas. Recarregue a página.</p>;
   if (!notas) return <p className={cn(CARTAO, 'px-6 py-10 text-center text-[13.5px] text-muted-foreground')}>Carregando as notas…</p>;
   const resumo = resumoDoMes(notas, hoje);
   const nomeDe = (n) => leadsById?.get(n.leadId)?.name || n.nome || 'Cliente';
   return (
     <div className="flex flex-col gap-4">
-      <OMes mes={mes} mesAtual={mesDoDia(hoje)} onMes={onMes} resumo={resumo} semNota={semNota} onXmls={() => onAcao('xmls', mes)} />
+      <OMes mes={mes} mesAtual={mesDoDia(hoje)} onMes={onMes} resumo={resumo} semNota={semNota} onXmls={() => onAcao('xmls', mes)} baixando={baixando} />
       <PrecisamDeVoce notas={precisamDeVoce(pendentes ?? notas, hoje)} mes={mes} nomeDe={nomeDe} podeEmitir={podeEmitir} podeCancelar={podeCancelar} ocupadas={ocupadas} onAcao={onAcao} />
       <Lista notas={notas} filtro={filtro} onFiltro={onFiltro} resumo={resumo} hoje={hoje} nomeDe={nomeDe} podeCancelar={podeCancelar} podeEmitir={podeEmitir} onAcao={onAcao} />
     </div>

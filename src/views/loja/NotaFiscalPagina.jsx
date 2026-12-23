@@ -166,8 +166,8 @@ export function NotaFiscalPagina({ cfg, emissor, onSalvar, agora, gestor = false
           <SettingsPanel title="Serviço" padded>
             <div className={TRES}>
               <CampoNota campo="codigoTributacao" rotulo="Código do serviço" vazio="06.04.01" ajuda="Código de tributação nacional. Academia costuma ser 06.04.01; o contador confirma." valor={cfg.codigoTributacao} ler={lerCodigoDigitado} texto={(v) => (v ? codigoTributacaoTexto(v) : '')} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="codigoNbs" rotulo="Código NBS" vazio="opcional" ajuda="Pedido pela reforma tributária. O contador passa o número." valor={cfg.codigoNbs} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="percentualSimples" rotulo="Imposto no Simples" unidade="%" inputMode="decimal" vazio="opcional" ajuda="O percentual total que a academia paga no Simples, para a nota mostrar os tributos. O contador passa e atualiza." valor={cfg.percentualSimples} ler={lerPercentual} texto={percentualTexto} onSalvar={onSalvar} onErro={marcarErro} />
+              <CampoNota campo="codigoNbs" rotulo="Código NBS" vazio="1.2602.30.00" ajuda="Pedido pela reforma tributária. Academia costuma ser 1.2602.30.00; o contador confirma." valor={cfg.codigoNbs} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
+              <CampoNota campo="percentualSimples" rotulo="Imposto no Simples" unidade="%" inputMode="decimal" vazio="opcional" ajuda="O percentual total do Simples, com todos os impostos, e não só o ISS. A nota mostra esse número. O contador passa e atualiza." valor={cfg.percentualSimples} ler={lerPercentual} texto={percentualTexto} onSalvar={onSalvar} onErro={marcarErro} />
             </div>
           </SettingsPanel>
         </TabsContent>
@@ -187,7 +187,7 @@ export function NotaFiscalPagina({ cfg, emissor, onSalvar, agora, gestor = false
                 <label className="flex items-start gap-2.5 text-[13.5px]"><RadioGroupItem value="com" className="mt-0.5" />Tudo o que entrou, com multa e juros.</label>
                 <label className="flex items-start gap-2.5 text-[13.5px]"><RadioGroupItem value="sem" className="mt-0.5" />Só a parcela. Multa e juros ficam fora da nota.</label>
               </RadioGroup>
-              <p className={NOTA_DE_PE}>O contador confirma qual dos dois.</p>
+              <p className={NOTA_DE_PE}>O padrão é só a parcela. O contador da academia confirma.</p>
               {erroDe('valor')}
             </SettingsPanel>
           </div>

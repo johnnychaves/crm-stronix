@@ -28,8 +28,8 @@ import { useNotasDoMes, useNotasPendentes } from '../../hooks/useNotas.js';
 import { useAcoesDaNota } from '../../hooks/useAcoesDaNota.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
-import { COLUNAS_DO_CONTADOR, linhasDoContador, mesDoDia, notasDoRecorte, precisamDeVoce, recebidosSemNota, semNotaDoMes, temNotaFiscal } from '../../lib/notaFiscalMes.js';
-import { downloadCsv, toCsv } from '../../lib/csvExport.js';
+import { mesDoDia, notasDoRecorte, precisamDeVoce, recebidosSemNota, semNotaDoMes, temNotaFiscal } from '../../lib/notaFiscalMes.js';
+import { useZipDoContador } from '../../hooks/useZipDoContador.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { leadsDeTeste } from '../../lib/clienteTeste.js';
 import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
@@ -109,6 +109,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const pendentesQ = useNotasPendentes({ db, dono, active: listenersActive && comNotas });
   const pagosNoMes = useTitulosPagosDoMes({ db, mes: mesNotas, dono, active: listenersActive && nasNotas && mesNotas <= mesDoDia(hoje) });
   const acoesDaNota = useAcoesDaNota();
+  const zipDoContador = useZipDoContador();
   const [versao, setVersao] = useState(0);
   const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
@@ -203,11 +204,11 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   });
 
   // O que é da nota vai ao servidor (useAcoesDaNota); aqui ficam o Ver
-  // recebimento e a planilha do contador.
+  // recebimento e o ZIP do contador, que é do mês inteiro, sem o filtro de consultor.
   const agirNaNota = (tipo, arg) => {
     if (tipo === 'cancelar') voltarFoco.current = document.activeElement;
     if (tipo === 'recebimento') abrirAcao({ tipo: 'ver', leadId: arg.leadId, contratoId: arg.contratoId ?? null, tituloId: arg.tituloIds?.[0] ?? null });
-    else if (tipo === 'xmls') downloadCsv(`notas-fiscais-${arg}.csv`, toCsv(linhasDoContador(notas), COLUNAS_DO_CONTADOR));
+    else if (tipo === 'xmls') zipDoContador.baixar(arg, notasQ.notas);
     else acoesDaNota.agir(tipo, arg);
   };
   // Fecha a janela do cancelamento e devolve o foco, como nas outras ações.
@@ -311,6 +312,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                 podeEmitir={acoesDoFinanceiro(appUser).receber}
                 podeCancelar={acoesDoFinanceiro(appUser).desfazer}
                 ocupadas={acoesDaNota.ocupadas}
+                baixando={zipDoContador.baixando}
                 onAcao={agirNaNota}
               />
             </TabsContent>

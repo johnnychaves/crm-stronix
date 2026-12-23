@@ -46,8 +46,8 @@ describe('valor e divisão', () => {
     ],
   };
   it('a nota leva o que entrou, com ou sem multa e juros', () => {
-    expect(valorDoRecebimento(comprovante)).toBe(30345);
-    expect(valorDoRecebimento(comprovante, false)).toBe(30000);
+    expect(valorDoRecebimento(comprovante, true)).toBe(30345);
+    expect(valorDoRecebimento(comprovante)).toBe(30000);
     expect(valorDoRecebimento(null)).toBe(0);
   });
   it('divide em partes iguais com o resto na primeira', () => {
@@ -91,8 +91,11 @@ describe('partesDoRecebimento', () => {
 
 describe('tomadorDaNota', () => {
   const agora = new Date('2026-12-16T12:00:00Z');
-  it('adulto: o próprio aluno', () => {
-    expect(tomadorDaNota({ name: 'Ana Souza', cpf: '529.982.247-25' }, agora)).toEqual({ nome: 'Ana Souza', cpf: CPF_OK, papel: 'aluno' });
+  const address = { cep: '90010-150', street: ' Rua dos  Andradas ', number: '100', complement: 'ap 12', neighborhood: 'Centro Histórico', city: 'Porto Alegre', state: 'RS' };
+  const endereco = { cep: '90010150', rua: 'Rua dos Andradas', numero: '100', complemento: 'ap 12', bairro: 'Centro Histórico' };
+  it('adulto: o próprio aluno, com o endereço e o telefone', () => {
+    expect(tomadorDaNota({ name: 'Ana Souza', cpf: '529.982.247-25', whatsapp: '+55 (51) 98888-7777', address }, agora))
+      .toEqual({ nome: 'Ana Souza', cpf: CPF_OK, papel: 'aluno', aluno: 'Ana Souza', endereco, telefone: '51988887777' });
   });
   it('menor: o responsável, com o CPF dele', () => {
     const lead = {
@@ -102,8 +105,9 @@ describe('tomadorDaNota', () => {
       birthDate: new Date('2015-05-10T03:00:00Z'),
       guardian: { name: 'Carla Lima', phone: '51999998888' },
       guardianCpf: CPF_OK,
+      address,
     };
-    expect(tomadorDaNota(lead, agora)).toEqual({ nome: 'Carla Lima', cpf: CPF_OK, papel: 'responsavel' });
+    expect(tomadorDaNota(lead, agora)).toEqual({ nome: 'Carla Lima', cpf: CPF_OK, papel: 'responsavel', aluno: 'Pedro', endereco, telefone: '51999998888' });
   });
   it('diz o que falta', () => {
     expect(tomadorDaNota({ name: 'Ana' }, agora)).toEqual({ papel: 'aluno', problema: 'Falta o CPF do aluno.' });
@@ -111,6 +115,12 @@ describe('tomadorDaNota', () => {
     const menorSemCpf = { name: 'Pedro', isMinor: true, guardian: { name: 'Carla', phone: '51999998888' } };
     expect(tomadorDaNota(menorSemCpf, agora)).toEqual({ papel: 'responsavel', problema: 'Falta o CPF do responsável.' });
     expect(tomadorDaNota({ cpf: CPF_OK }, agora).problema).toBe('Falta o nome do aluno.');
+  });
+  it('sem o endereço completo a nota espera; sem telefone, não', () => {
+    const ana = { name: 'Ana', cpf: CPF_OK, whatsapp: '51988887777', address };
+    expect(tomadorDaNota({ ...ana, address: null }, agora).problema).toBe('Falta no endereço do aluno: CEP, rua, número e bairro.');
+    expect(tomadorDaNota({ ...ana, address: { ...address, cep: '9001' } }, agora).problema).toBe('Falta no endereço do aluno: CEP.');
+    expect(tomadorDaNota({ ...ana, whatsapp: '' }, agora)).toMatchObject({ telefone: null, endereco });
   });
   it('o documento guarda só o final do CPF', () => {
     expect(tomadorParaGravar({ nome: 'Ana', cpf: CPF_OK, papel: 'aluno' })).toEqual({ nome: 'Ana', papel: 'aluno', cpfFinal: '4725' });

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { configNotaFiscal } from '../notaFiscal/config.js';
 import {
-  avisoAoDesfazer, cancelamentoRecusado, grupoDaNota, janelaDoMes, linhasDoContador, notasDoRecorte, notasDoTitulo, notasPorDia, pdfDaNota, precisamDeVoce,
+  avisoAoDesfazer, avisoDoPrazo, cancelamentoRecusado, grupoDaNota, janelaDoMes, linhasDoContador, notasDoRecorte, notasDoTitulo, notasPorDia, pdfDaNota, precisamDeVoce,
   recebidosSemNota, resumoDoCartao, resumoDoMes, seloDaNota, semNotaDoMes, somarMeses, temNotaFiscal,
 } from '../notaFiscalMes.js';
 
@@ -97,6 +97,15 @@ describe('as notas de uma parcela', () => {
     expect(avisoAoDesfazer([nota()])).toBe('A nota fiscal emitida é cancelada junto.');
     expect(avisoAoDesfazer([nota(), nota(), nota({ status: 'agendada' }), nota({ status: 'agendada' })])).toBe('As 2 notas fiscais emitidas são canceladas junto, e as 2 que ainda não saíram não saem mais.');
     expect(avisoAoDesfazer([nota({ status: 'cancelada' })])).toBe('');
+  });
+  it('cancelar tem o mês da nota como prazo, e o mês que já fechou avisa do contador', () => {
+    const saiu = (autorizadaEm) => nota({ emissor: { autorizadaEm } });
+    expect(avisoDoPrazo(saiu('2026-12-10T15:00:00Z'), '2026-12-22')).toBe('Cancele até 31/12, o último dia do mês em que a nota saiu.');
+    expect(avisoDoPrazo(saiu('2026-11-10T15:00:00Z'), '2026-12-22')).toBe('Esta nota saiu em novembro, e esse mês já fechou no contador. Fale com ele antes de cancelar.');
+    // 1h da manhã de 1º de janeiro em Londres ainda é dezembro em Brasília.
+    expect(avisoDoPrazo(saiu('2027-01-01T01:00:00Z'), '2027-01-02')).toContain('saiu em dezembro, e');
+    expect(avisoAoDesfazer([saiu('2026-11-10T15:00:00Z')], '2026-12-22')).toBe('A nota fiscal emitida é cancelada junto. Tem nota de um mês que já fechou: fale com o contador antes.');
+    expect(avisoAoDesfazer([saiu('2026-12-10T15:00:00Z')], '2026-12-22')).toBe('A nota fiscal emitida é cancelada junto.');
   });
   it('no cartão, diz quantas saíram, a próxima e a última', () => {
     const r = resumoDoCartao([nota({ partes: 3 }), nota({ parte: 3, partes: 3, status: 'agendada', emitirEm: '2027-02-22' }), nota({ parte: 2, partes: 3, status: 'agendada', emitirEm: '2027-01-21' })], HOJE);

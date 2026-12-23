@@ -2,7 +2,7 @@
 // NotaFiscalPagina). Fora do componente por causa do Fast Refresh,
 // e fora de src/lib/notaFiscal/ porque usa o format.js.
 import { fmtBRL } from './format.js';
-import { faltaParaEmitir, FORMAS_DA_NOTA, modoDaForma } from './notaFiscal/config.js';
+import { faltaParaEmitir, FORMAS_DA_NOTA, listaTexto, modoDaForma } from './notaFiscal/config.js';
 import { camposDaDescricao, descricaoDaNota, partesDoRecebimento } from './notaFiscal/notas.js';
 
 const brl = (c) => fmtBRL(c / 100);
@@ -48,7 +48,7 @@ export function situacaoDaEmissao(cfg, emissor) {
     if (emissor && !emissor.falhou && !emissor.conectado) return { tom: 'aviso', texto: `Ligada${desde}, mas o emissor de notas não está conectado. As notas esperam na fila.` };
     return { tom: 'bom', texto: `Ligada${desde}. A nota sai sozinha a cada recebimento.` };
   }
-  if (falta.length) return { tom: 'aviso', texto: `Desligada. Falta preencher: ${falta.join(' e ')}. A emissão liga quando o emissor de notas estiver conectado.` };
+  if (falta.length) return { tom: 'aviso', texto: `Desligada. Falta preencher: ${listaTexto(falta)}. A emissão liga quando o emissor de notas estiver conectado.` };
   if (emissor?.conectado) return { tom: 'neutro', texto: ensaio ? 'Desligada. Os dados estão prontos para o ensaio, só com o cliente de teste.' : 'Desligada. Os dados estão prontos: é só ligar.', podeLigar: true };
   if (emissor?.falhou) return { tom: 'neutro', texto: 'Desligada. Não deu para conferir o emissor de notas agora. Recarregue a página.' };
   return { tom: 'neutro', texto: 'Desligada. Os dados estão prontos; a emissão liga quando o emissor de notas estiver conectado.' };

@@ -104,9 +104,9 @@ export function configNotaFiscal(financeiro) {
     percentualSimples: typeof d.percentualSimples === 'number' && d.percentualSimples > 0 && d.percentualSimples < 100
       ? Math.round(d.percentualSimples * 100) / 100 : null,
     descricao: texto(d.descricao, DESCRICAO_MAX) ?? DESCRICAO_PADRAO,
-    // Multa e juros entram na nota: a nota acompanha o que entrou (decisão do
-    // Johnny em 16/12/2026). O contador confirma; desligar deixa só a parcela.
-    comAcrescimo: bool(d.comAcrescimo, true),
+    // Multa e juros ficam fora da nota (contador da STRONIX, 23/12/2026): vai só
+    // a parcela. A academia pode mudar na Loja.
+    comAcrescimo: bool(d.comAcrescimo, false),
     // Cobrança avulsa sem contrato (água, suplemento) não leva nota de serviço.
     avulsas: bool(d.avulsas, false),
     formas: Object.fromEntries(FORMAS_DA_NOTA.map((f) => [f, MODOS_DA_FORMA.includes(fm[f]) ? fm[f] : 'auto'])),
@@ -117,11 +117,16 @@ export function configNotaFiscal(financeiro) {
   };
 }
 
+// ["CEP", "rua", "bairro"] vira "CEP, rua e bairro".
+export const listaTexto = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l.at(-1)}` : l[0] || '');
+
 // O que ainda falta preencher antes de a nota poder sair, na ordem da tela.
 export function faltaParaEmitir(cfg) {
   const falta = [];
   if (!cfg?.cnpj) falta.push('CNPJ da academia');
   if (!cfg?.codigoTributacao) falta.push('código do serviço');
+  // Obrigatório com os campos do IBS e da CBS, a partir de janeiro de 2027.
+  if (!cfg?.codigoNbs) falta.push('código NBS');
   return falta;
 }
 

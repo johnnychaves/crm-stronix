@@ -57,7 +57,7 @@ const chaveDaEmissao = () => document.querySelector(`[role="switch"][aria-label=
 const janela = () => document.querySelector('[role="dialog"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button, a')].find((b) => b.textContent.trim() === texto) || null;
 const clicar = async (el) => { await act(async () => { el.click(); }); };
-const PRONTA = { cnpj: CNPJ_OK, codigoTributacao: '060401' };
+const PRONTA = { cnpj: CNPJ_OK, codigoTributacao: '060401', codigoNbs: '126023000' };
 
 describe('a chave que liga a emissão', () => {
   it('sem o emissor conectado, não liga', async () => {
@@ -69,7 +69,7 @@ describe('a chave que liga a emissão', () => {
     servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
     await montar({ cnpj: CNPJ_OK });
     expect(chaveDaEmissao().disabled).toBe(true);
-    expect(situacao()).toContain('Falta preencher: código do serviço.');
+    expect(situacao()).toContain('Falta preencher: código do serviço e código NBS.');
   });
 
   it('pronta e conectada: pede confirmação e só depois liga', async () => {
@@ -162,13 +162,13 @@ describe('a configuração na página da nota fiscal', () => {
 
   it('sem nada preenchido: desligada e diz o que falta', async () => {
     await montar(undefined);
-    expect(situacao()).toBe('Desligada. Falta preencher: CNPJ da academia e código do serviço. A emissão liga quando o emissor de notas estiver conectado.');
+    expect(situacao()).toBe('Desligada. Falta preencher: CNPJ da academia, código do serviço e código NBS. A emissão liga quando o emissor de notas estiver conectado.');
     expect(campo('Município (IBGE)').value).toBe('4314902');
     expect(campo('Primeiro repasse').value).toBe('30');
   });
 
   it('com os dados prontos, mostra o CNPJ e o código com a pontuação', async () => {
-    await montar({ cnpj: CNPJ_OK, codigoTributacao: '060401' });
+    await montar(PRONTA);
     expect(situacao()).toBe('Desligada. Os dados estão prontos; a emissão liga quando o emissor de notas estiver conectado.');
     expect(campo('CNPJ').value).toBe('11.222.333/0001-81');
     expect(campo('Código do serviço').value).toBe('06.04.01');
