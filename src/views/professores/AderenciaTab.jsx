@@ -4,7 +4,9 @@ import { cn } from '@/lib/utils';
 import { fromDateInputValue, toDateInputValue } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Avatar } from '../../components/ui/Avatar.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
 import { pedacoTexto } from './criterios.js';
+import { Paginas } from './Paginas.jsx';
 
 // A aba Aderência do perfil (mockup B do perfil): a nota do ano com cada
 // semestre e, embaixo, as semanas agrupadas por semestre, da mais nova para a
@@ -25,11 +27,12 @@ function SeloDaFaixa({ taxa, min, max }) {
 }
 
 function Pessoas({ titulo, ids, leadsById }) {
+  const { visiveis, listaRef, pe } = usePaginas(ids);
   return (
-    <div>
+    <div ref={listaRef} className="scroll-mt-4">
       <b className="text-[13px]">{titulo}</b>
       <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0">
-        {ids.length === 0 ? <li className="text-[13px] text-muted-foreground">Ninguém</li> : ids.map((id) => {
+        {ids.length === 0 ? <li className="text-[13px] text-muted-foreground">Ninguém</li> : visiveis.map((id) => {
           const lead = leadsById.get(id);
           const nome = String(lead?.name || 'Aluno').trim();
           return (
@@ -40,6 +43,7 @@ function Pessoas({ titulo, ids, leadsById }) {
           );
         })}
       </ul>
+      <Paginas {...pe} className="border-0 px-0 pb-0 md:px-0" />
     </div>
   );
 }

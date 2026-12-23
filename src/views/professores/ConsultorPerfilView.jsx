@@ -155,10 +155,10 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
               <TabsTrigger value="conversao" className={TAB_TRIGGER}>Conversão <span className={TAB_CONTAGEM}>{contas.conversao.linhas.length}</span></TabsTrigger>
               <TabsTrigger value="meta" className={TAB_TRIGGER}>Meta diária</TabsTrigger>
             </TabsList>
-            <TabsContent value="vendas" tabIndex={-1}><VendasTab vendas={contas.vendas} /></TabsContent>
-            <TabsContent value="renovacao" tabIndex={-1}><RenovacaoTab renovacao={contas.renovacao} /></TabsContent>
-            <TabsContent value="conversao" tabIndex={-1}><ConversaoTab conversao={contas.conversao} /></TabsContent>
-            <TabsContent value="meta" tabIndex={-1}><MetaDiariaTab metaDiaria={contas.metaDiaria} /></TabsContent>
+            <TabsContent value="vendas" tabIndex={-1}><VendasTab vendas={contas.vendas} chave={periodo.chave} /></TabsContent>
+            <TabsContent value="renovacao" tabIndex={-1}><RenovacaoTab renovacao={contas.renovacao} chave={periodo.chave} /></TabsContent>
+            <TabsContent value="conversao" tabIndex={-1}><ConversaoTab conversao={contas.conversao} chave={periodo.chave} /></TabsContent>
+            <TabsContent value="meta" tabIndex={-1}><MetaDiariaTab metaDiaria={contas.metaDiaria} chave={periodo.chave} /></TabsContent>
           </Tabs>
         </>
       )}

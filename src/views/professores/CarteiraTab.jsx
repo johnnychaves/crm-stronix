@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils';
 import { calendarDaysBetween, getSafeDateOrNull } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Avatar } from '../../components/ui/Avatar.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
+import { Paginas } from './Paginas.jsx';
 
 // A aba Carteira do perfil (mockup B): as linhas do carteiraDoCiclo, com as
 // pílulas de situação e o aviso de quem não tem CPF. As pílulas e o "Ver quem
@@ -64,7 +66,7 @@ function Vencimento({ linha, agora }) {
   );
 }
 
-export function CarteiraTab({ linhas, planosById, agora, descricao, professorLogado }) {
+export function CarteiraTab({ linhas, chave, planosById, agora, descricao, professorLogado }) {
   const [filtro, setFiltro] = useState('todos');
   const [soSemCpf, setSoSemCpf] = useState(false);
 
@@ -72,6 +74,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
   const base = soSemCpf ? linhas.filter((l) => l.semCpf) : linhas;
   const conta = (k) => (k === 'todos' ? base.length : base.filter((l) => l.situacao === k).length);
   const lista = filtro === 'todos' ? base : base.filter((l) => l.situacao === filtro);
+  const { visiveis, listaRef, pe } = usePaginas(lista, `${chave}|${filtro}|${soSemCpf}`);
 
   return (
     <div>
@@ -118,7 +121,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
         </div>
       )}
 
-      <div className="@container overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
+      <div ref={listaRef} className="@container scroll-mt-4 overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
         <div aria-hidden="true" className={cn('hidden h-11 items-center gap-4 border-b border-border px-[22px] text-[12.5px] font-medium text-muted-foreground @[760px]:grid', COLUNAS)}>
           <span>Aluno</span><span>Plano</span><span>Vencimento</span><span>Situação</span>
         </div>
@@ -126,7 +129,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
           <p className="px-[22px] py-7 text-center text-muted-foreground">Ninguém nesta situação.</p>
         ) : (
           <ul aria-label="Carteira do professor" className="m-0 list-none p-0">
-            {lista.map((l) => (
+            {visiveis.map((l) => (
               <li
                 key={l.lead.id}
                 className={cn('grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-3.5 last:border-b-0 @[760px]:min-h-[58px] @[760px]:gap-4 @[760px]:px-[22px] @[760px]:py-2', COLUNAS)}
@@ -153,6 +156,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
             ))}
           </ul>
         )}
+        <Paginas {...pe} />
       </div>
     </div>
   );

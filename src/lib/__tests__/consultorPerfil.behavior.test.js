@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O Popper do Radix mede o conteúdo com ResizeObserver, que o jsdom não tem.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+// Trocar de página leva a tela ao começo da lista, e o jsdom não rola.
+Element.prototype.scrollIntoView ??= () => {};
 
-const s = vi.hoisted(() => ({ dados: null }));
+const s = vi.hoisted(() => ({ dados: null, renovacoes: [] }));
 vi.mock('../../hooks/useConsultoresDados.js', () => ({ useConsultoresDados: () => s.dados }));
 vi.mock('../../hooks/useCarreira.js', async () => {
   const { trilhasDe } = await import('../carreira/trilhas.js');
@@ -33,7 +35,7 @@ vi.mock('../carreiraConsultor.js', async (importOriginal) => ({
       total: 1309, quantidade: 1, renovacoes: 1, matriculas: 0, meses: 1, porMes: { valor: 1309, quantidade: 1 }, valor: 1309,
     },
     conversao: { consultor: { leads: 4, matriculas: 1, taxa: 25 }, academia: { leads: 40, matriculas: 12, taxa: 30 }, linhas: [], incompleto: false },
-    renovacao: { linhas: [], taxa: null, renovados: 0, decididos: 0 },
+    renovacao: { linhas: s.renovacoes, taxa: null, renovados: 0, decididos: 0 },
     metaDiaria: { dias: [{ key: '2026-10-02', inicio: new Date(2026, 9, 2), bateu: true }], bateram: 1, total: 1, taxa: 100 },
     resultados: { consultorConversao: { valor: 25, academia: 30 }, vendas: { valor: 1309 }, consultorRenovacao: { valor: null }, metaDiaria: { valor: 100 } },
   }),
@@ -70,6 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: new Date(2026, 9, 20, 10, 0), toFake: ['Date'] });
   nav.abas = [];
+  s.renovacoes = [];
   s.dados = { carregando: false, erro: null, crm: {}, contratos: [], clientesPorId: new Map(), history: [], metaWeekdays: [1, 2, 3, 4, 5], graceDays: 15 };
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -132,6 +135,43 @@ describe('perfil do consultor', () => {
     expect(nav.abas).toEqual(['meta']);
     expect(document.body.textContent).toContain('Bateu');
     expect(document.body.textContent).toContain('02/10');
+  });
+
+  // A aba Renovação de uma carteira grande abria com todos os contratos do
+  // período de uma vez (bug de 22/12/2026, 291 linhas numa consultora).
+  const renovacoes = (n) => Array.from({ length: n }, (_, i) => ({ contract: { id: `c${i}`, leadId: `l${i}`, leadName: `Cliente ${i + 1}`, plannedEndsAt: new Date(2026, 9, 1) }, outcome: 'renew' }));
+  const nomes = () => [...document.body.querySelectorAll('[aria-label="Contratos que venceram no período"] > li a')].map((a) => a.textContent);
+  const rotulo = (nome) => document.body.querySelector(`[aria-label="${nome}"]`);
+
+  it('a renovação longa vem em páginas de 20 e volta à primeira no outro período', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0));
+    s.renovacoes = renovacoes(50);
+    await render('/acad/carreira/consultor/ana/renovacao');
+    expect(nomes()).toHaveLength(20);
+    expect(document.body.textContent).toContain('1 a 20 de 50');
+    expect(rotulo('Página anterior').getAttribute('aria-disabled')).toBe('true');
+
+    await pressionar(rotulo('Próxima página'));
+    expect(nomes()).toHaveLength(20);
+    expect(nomes()[0]).toBe('Cliente 21');
+
+    await pressionar(rotulo('Página 3'));
+    expect(nomes()).toHaveLength(10);
+    expect(nomes()[0]).toBe('Cliente 41');
+    expect(document.body.textContent).toContain('41 a 50 de 50');
+    // Na última página, a seta não leva a lugar nenhum.
+    await pressionar(rotulo('Próxima página'));
+    expect(nomes()[0]).toBe('Cliente 41');
+
+    await pressionar(rotulo('Período anterior'));
+    expect(nomes()[0]).toBe('Cliente 1');
+  });
+
+  it('a renovação que cabe numa página não tem o pé de páginas', async () => {
+    s.renovacoes = renovacoes(20);
+    await render('/acad/carreira/consultor/ana/renovacao');
+    expect(nomes()).toHaveLength(20);
+    expect(rotulo('Páginas da lista')).toBeNull();
   });
 
   it('o consultor que não existe mostra o aviso', async () => {
