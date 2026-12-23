@@ -140,7 +140,7 @@ describe('perfil do consultor', () => {
   // A aba Renovação de uma carteira grande abria com todos os contratos do
   // período de uma vez (bug de 22/12/2026, 291 linhas numa consultora).
   const renovacoes = (n) => Array.from({ length: n }, (_, i) => ({ contract: { id: `c${i}`, leadId: `l${i}`, leadName: `Cliente ${i + 1}`, plannedEndsAt: new Date(2026, 9, 1) }, outcome: 'renew' }));
-  const nomes = () => [...document.body.querySelectorAll('[aria-label="Contratos que venceram no período"] > li a')].map((a) => a.textContent);
+  const nomes = () => [...document.body.querySelectorAll('[aria-label="Contratos que vencem no período"] > li a')].map((a) => a.textContent);
   const rotulo = (nome) => document.body.querySelector(`[aria-label="${nome}"]`);
 
   it('a renovação longa vem em páginas de 20 e volta à primeira no outro período', async () => {
@@ -172,6 +172,18 @@ describe('perfil do consultor', () => {
     await render('/acad/carreira/consultor/ana/renovacao');
     expect(nomes()).toHaveLength(20);
     expect(rotulo('Páginas da lista')).toBeNull();
+  });
+
+  // O contrato de novembro de 2027 aparecia em dezembro de 2026 como "Venceu em
+  // 05/11/2027" e "Na tolerância" (visto em 23/12/2026).
+  it('o contrato que ainda não venceu diz Vence e A vencer', async () => {
+    const linha = (id, over) => ({ contract: { id, leadId: id, leadName: id, plannedEndsAt: new Date(2027, 10, 5) }, outcome: 'pending', aVencer: true, ...over });
+    s.renovacoes = [linha('futuro'), linha('adiantado', { outcome: 'renew' }), linha('passado', { aVencer: false })];
+    await render('/acad/carreira/consultor/ana/renovacao');
+    const textos = [...document.body.querySelectorAll('[aria-label="Contratos que vencem no período"] > li')].map((li) => li.textContent);
+    expect(textos[0]).toMatch(/^Vence em .*A vencer$/);
+    expect(textos[1]).toMatch(/^Vence em .*Renovou$/);
+    expect(textos[2]).toMatch(/^Venceu em .*Na tolerância$/);
   });
 
   it('o consultor que não existe mostra o aviso', async () => {
