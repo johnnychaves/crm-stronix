@@ -56,7 +56,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const [{ ciclo }, setParams] = useScreenParams('professorPerfil', ctx);
   const periodo = useMemo(() => (trilha ? periodoDaPessoa(trilha, ciclo, agora) : null), [trilha, ciclo, agora]);
 
-  const { carregando, erro, planos, contratos, clientes, aulas, presencas } = useProfessoresDados({
+  const { carregando, erro, planos, contratos, clientes, graceDays, aulas, presencas } = useProfessoresDados({
     db,
     inicioMs: professoresDoApp?.length ? periodo?.inicio.getTime() ?? null : null,
     fimMs: professoresDoApp?.length ? periodo?.fim.getTime() ?? null : null,
@@ -76,9 +76,9 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
 
   const contas = useMemo(() => {
     if (carregando || carreira === null || !prof || !trilha || !periodo || nps.carregando) return null;
-    const c = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, agora });
+    const c = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, graceDays, agora });
     return { ...c, placar: placarDe(trilha, prof.nivel, c.resultados) };
-  }, [carregando, carreira, prof, trilha, periodo, clientes, contratos, planos, aulas, presencas, nps.carregando, nps.pesquisas, nps.totais, agora]);
+  }, [carregando, carreira, prof, trilha, periodo, clientes, contratos, planos, aulas, presencas, nps.carregando, nps.pesquisas, nps.totais, graceDays, agora]);
 
   const [fotoAberta, setFotoAberta] = useState(false);
   const [fotoOcupada, setFotoOcupada] = useState(false);

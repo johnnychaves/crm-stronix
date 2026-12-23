@@ -44,12 +44,32 @@ export function mesesDoPeriodo(periodo, agora) {
   return out;
 }
 
+// O dia em que a academia começou a vender pelo sistema, quando ele cai dentro
+// do período; null quando o período inteiro já é do sistema. Antes dele não há
+// venda nem dia batido gravado, e dividir por esses meses fazia 2026 parecer
+// metade do que foi (conferência de 22/12/2026: a STRONIX começou em 22/06, e a
+// conta dividia pelos 12 meses). O importado não conta, porque traz a data da
+// venda antiga (soldContracts já o tira).
+export function usoDesde(contratos, periodo, agora) {
+  const primeira = soldContracts(contratos, { start: new Date(0), end: agora })
+    .reduce((min, c) => Math.min(min, saleMoment(c).getTime()), Infinity);
+  if (!periodo || !Number.isFinite(primeira)) return null;
+  const d = new Date(primeira);
+  const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return dia > periodo.inicio && dia < periodo.fim ? dia : null;
+}
+
 // Quantos meses do período já correram: o mês fechado vale 1, e o mês em
-// andamento vale o dia de hoje dividido pelos dias dele.
-export function mesesCorridos(periodo, agora) {
+// andamento vale o dia de hoje dividido pelos dias dele. Com `desde` (usoDesde),
+// os meses de antes não contam, e o mês dele vale os dias que restavam.
+export function mesesCorridos(periodo, agora, desde = null) {
   return mesesDoPeriodo(periodo, agora).reduce((soma, key) => {
     const { start, end } = monthRange(key);
-    return soma + (end <= agora ? 1 : agora.getDate() / daysInMonthOf(start));
+    if (desde && desde >= end) return soma;
+    const dias = daysInMonthOf(start);
+    const ultimo = end <= agora ? dias : agora.getDate();
+    const antes = desde && desde > start ? desde.getDate() - 1 : 0;
+    return soma + (ultimo - antes) / dias;
   }, 0);
 }
 
@@ -93,7 +113,7 @@ export function conversaoDoConsultor({ months, leadsById, users, funnels, consul
 // vendedor do contrato, como o Gerencial (soldContracts, sem o importado). O
 // valor é o do contrato, não o caixa. O placar lê por mês, em reais ou em
 // quantidade (ajustes.vendasEm), com o mês em andamento pelos dias corridos.
-export function vendasDoConsultor({ contratos, consultantId, periodo, agora, vendasEm = 'reais' }) {
+export function vendasDoConsultor({ contratos, consultantId, periodo, agora, desde = null, vendasEm = 'reais' }) {
   const end = periodo.fim < agora ? periodo.fim : agora;
   const { byPerson } = indexContracts(contratos || []);
   const linhas = soldContracts(contratos, { start: periodo.inicio, end })
@@ -103,7 +123,7 @@ export function vendasDoConsultor({ contratos, consultantId, periodo, agora, ven
   const total = linhas.reduce((s, l) => s + l.valor, 0);
   const quantidade = linhas.length;
   const renovacoes = linhas.filter((l) => l.tipo === 'renovacao').length;
-  const meses = mesesCorridos(periodo, agora);
+  const meses = mesesCorridos(periodo, agora, desde);
   const porMes = meses > 0 ? { valor: total / meses, quantidade: quantidade / meses } : { valor: null, quantidade: null };
   return {
     linhas,
@@ -135,13 +155,15 @@ export function renovacaoDoConsultor({ contratos, clientesPorId, graceDays, cons
 // semana da Meta, até ontem), em quantos o consultor tem o dia batido gravado
 // (stronix_daily_goal_history). A mesma conta do metaDaysSummary do
 // Operacional, juntando os meses do período. `history` null é o histórico que
-// não foi lido: a conta fica sem dados, em vez de dizer que ninguém bateu.
-export function metaDiariaDoConsultor({ history, metaWeekdays, consultantId, periodo, agora }) {
+// não foi lido: a conta fica sem dados, em vez de dizer que ninguém bateu. Com
+// `desde` (usoDesde), os dias de antes do sistema não contam.
+export function metaDiariaDoConsultor({ history, metaWeekdays, consultantId, periodo, agora, desde = null }) {
+  const inicio = desde ?? periodo.inicio;
   if (history === null) return { dias: [], bateram: 0, total: 0, taxa: null };
   const batidos = new Set((history || []).filter((h) => h?.consultantId === consultantId).map((h) => h.date));
   const dias = mesesDoPeriodo(periodo, agora)
     .flatMap((key) => metaDaysOfMonth(key, metaWeekdays, agora))
-    .filter((d) => d.state === 'closed' && d.start >= periodo.inicio && d.start < periodo.fim)
+    .filter((d) => d.state === 'closed' && d.start >= inicio && d.start < periodo.fim)
     .map((d) => ({ key: d.key, inicio: d.start, bateu: batidos.has(d.key) }))
     .reverse();
   const bateram = dias.filter((d) => d.bateu).length;
@@ -155,13 +177,15 @@ export function contasDoConsultor({ trilha, periodo, pessoa, crm, users, funnels
   const id = pessoa.id;
   const conversao = conversaoDoConsultor({ months: crm?.months, leadsById: crm?.leadsById, users, funnels, consultantId: id, periodo, agora });
   const vendasEm = trilha?.ajustes?.vendasEm === 'quantidade' ? 'quantidade' : 'reais';
-  const vendas = vendasDoConsultor({ contratos, consultantId: id, periodo, agora, vendasEm });
+  const desde = usoDesde(contratos, periodo, agora);
+  const vendas = vendasDoConsultor({ contratos, consultantId: id, periodo, agora, desde, vendasEm });
   const renovacao = renovacaoDoConsultor({ contratos, clientesPorId, graceDays, consultantId: id, periodo, agora });
-  const metaDiaria = metaDiariaDoConsultor({ history, metaWeekdays, consultantId: id, periodo, agora });
+  const metaDiaria = metaDiariaDoConsultor({ history, metaWeekdays, consultantId: id, periodo, agora, desde });
   const porMes = vendas.valor == null ? null
     : vendasEm === 'quantidade' ? Math.round(vendas.valor * 10) / 10 : Math.round(vendas.valor);
   return {
     conversao,
+    desde,
     vendas,
     vendasEm,
     renovacao,

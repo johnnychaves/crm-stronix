@@ -139,6 +139,7 @@ export function ConsultorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
             onChave={(c) => setParams({ ciclo: c })}
             placar={contas.placar}
             detalhes={{
+              desde: contas.desde,
               vendasEm: contas.vendasEm,
               vendas: contas.vendas,
               consultorConversao: contas.conversao,

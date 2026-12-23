@@ -22,10 +22,26 @@ describe('contratosDaModalidade', () => {
   it('fica com o plano que tem uma modalidade do professor, inclusive o legado de modalidade única', () => {
     const lista = normalizeContracts([
       contrato('c1', 'ana', 'move'), contrato('c2', 'bia', 'start'), contrato('c3', 'caio', 'legado'),
-      contrato('c4', 'dani', 'apagado'), contrato('c5', 'edu', null),
+      contrato('c4', 'dani', 'apagado'),
     ]);
     const mapa = contratosDaModalidade(lista, PROF, PLANOS);
     expect([...mapa.keys()].sort()).toEqual(['ana', 'caio']);
+  });
+
+  // Conferência dos números de 22/12/2026: 498 dos 867 contratos da STRONIX
+  // vieram da planilha sem plano, e os alunos deles não contavam para ninguém.
+  it('contrato sem plano conta para o professor do cadastro, e só para ele', () => {
+    const contratos = normalizeContracts([contrato('c5', 'edu', null), contrato('c6', 'fabi', '')]);
+    const leads = [{ id: 'edu', professorId: 'p1' }, { id: 'fabi', professorId: 'p2' }];
+    const da = (professor) => carteiraAt({ leads, contratos, planos: PLANOS, professor, data: new Date('2027-02-15T12:00:00') }).map((x) => x.lead.id);
+    expect(da(PROF)).toEqual(['edu']);
+    expect(da({ id: 'p2', modalidadeIds: ['musc'] })).toEqual(['fabi']);
+    expect(da({ id: 'p3', modalidadeIds: ['func'] })).toEqual([]);
+  });
+
+  it('com o catálogo ainda sem chegar, o contrato que tem plano não conta', () => {
+    const lista = normalizeContracts([contrato('c1', 'ana', 'move')]);
+    expect(contratosDaModalidade(lista, PROF, []).size).toBe(0);
   });
 });
 

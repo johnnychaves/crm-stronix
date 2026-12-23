@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   consultoresDaCarreira, contasDoConsultor, conversaoDoConsultor, mesesCorridos, mesesDoPeriodo,
-  metaDiariaDoConsultor, renovacaoDoConsultor, vendasDoConsultor,
+  metaDiariaDoConsultor, renovacaoDoConsultor, usoDesde, vendasDoConsultor,
 } from '../carreiraConsultor.js';
 import { metricsOf as crmMetricsOf } from '../crm/metrics.js';
 import { makeCtx, NOW } from './fixtures/crmCtx.js';
@@ -122,6 +122,42 @@ describe('vendas do consultor', () => {
     const agora = new Date(2026, 9, 5);
     expect(vendasDoConsultor({ contratos, consultantId: 'ana', periodo: agosto, agora, vendasEm: 'quantidade' }).valor).toBe(2);
     expect(vendasDoConsultor({ contratos, consultantId: 'ana', periodo: agosto, agora }).valor).toBe(1800);
+  });
+
+  // Conferência dos números de 22/12/2026: a STRONIX começou a vender pelo
+  // sistema em 22/06/2026, e o ano dividia pelos 12 meses.
+  describe('período que começou antes de a academia usar o sistema', () => {
+    const ano = P(2025, 11, 2026, 11);
+    const agora = new Date(2026, 11, 22);
+
+    it('conta desde o dia da primeira venda, sem olhar o importado', () => {
+      const comImportado = normalizeContracts([
+        contrato('velho', { importBatchId: 'lote', createdAt: new Date(2025, 2, 1), startsAt: new Date(2025, 2, 1) }), contrato('c1'),
+      ]);
+      expect(usoDesde(comImportado, ano, agora)).toEqual(new Date(2026, 7, 10));
+    });
+
+    it('sem venda, ou com o sistema em uso o período inteiro, nada muda', () => {
+      expect(usoDesde([], ano, agora)).toBeNull();
+      expect(usoDesde(contratos, P(2026, 11, 2027, 11), agora)).toBeNull();
+    });
+
+    it('os meses de antes saem da divisão, e o do começo vale os dias que restavam', () => {
+      const desde = new Date(2026, 7, 10); // 22 de 31 dias de agosto
+      expect(mesesCorridos(ano, agora, desde)).toBeCloseTo(22 / 31 + 3, 5);
+      expect(mesesCorridos(ano, new Date(2026, 7, 20), desde)).toBeCloseTo(11 / 31, 5);
+      const r = vendasDoConsultor({ contratos, consultantId: 'ana', periodo: ano, agora, desde });
+      expect(r.porMes.valor).toBeCloseTo(3000 / (22 / 31 + 3), 5);
+    });
+
+    it('a meta diária conta só os dias de meta a partir dele', () => {
+      const r = metaDiariaDoConsultor({
+        history: [{ consultantId: 'ana', date: '2026-08-10' }], metaWeekdays: [1, 2, 3, 4, 5],
+        consultantId: 'ana', periodo: P(2025, 11, 2026, 8), agora, desde: new Date(2026, 7, 10),
+      });
+      expect(r).toMatchObject({ bateram: 1, total: 16 });
+      expect(r.dias.at(-1).key).toBe('2026-08-10');
+    });
   });
 
   it('sem mês corrido, não há valor', () => {

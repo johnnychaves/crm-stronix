@@ -63,6 +63,16 @@ function Selo({ ok, children }) {
   );
 }
 
+// O período que começou antes de a academia usar o sistema (usoDesde, em
+// carreiraConsultor.js) diz de quando a conta parte.
+const desdeTexto = ({ desde }) => (desde ? ` Conta desde ${desde.toLocaleDateString('pt-BR')}, a primeira venda no sistema.` : '');
+// Quem venceu há pouco e ainda pode renovar não entra na taxa.
+const toleranciaTexto = (n) => (n > 0 ? ` ${n === 1 ? '1 ainda está na tolerância e não entra' : `${n} ainda estão na tolerância e não entram`} na conta.` : '');
+
+// Os contratos de alunos sem professor não contam para ninguém; sem dizer isso,
+// a taxa parece melhor do que a academia foi.
+const semProfessorTexto = (n) => (n > 0 ? ` Na academia, ${n === 1 ? '1 contrato que venceu é de aluno' : `${n} contratos que venceram são de alunos`} sem professor no cadastro e não ${n === 1 ? 'conta' : 'contam'} para ninguém.` : '');
+
 // A escala, as marcas e as linhas de cada número. `det` são os detalhes das
 // contas (renovacao, conversao, nps, aderencia e barra) para a linha de baixo.
 function desenhoDe(item, nivel, proximo, det) {
@@ -111,7 +121,7 @@ function desenhoDe(item, nivel, proximo, det) {
     return {
       lo: 0, hi, pontas: [rotulo(0), rotulo(hi)], marcas,
       linha: `${det.vendas.quantidade} ${det.vendas.quantidade === 1 ? 'venda' : 'vendas'} no período, ${reaisTexto(det.vendas.total)}`,
-      rodape: `${det.vendasEm === 'quantidade' ? 'Contratos fechados' : 'Valor dos contratos fechados, não o que entrou no caixa'}. Por mês, com o mês em andamento pelos dias corridos.`,
+      rodape: `${det.vendasEm === 'quantidade' ? 'Contratos fechados' : 'Valor dos contratos fechados, não o que entrou no caixa'}. Por mês, com o mês em andamento pelos dias corridos.${desdeTexto(det)}`,
     };
   }
   if (id === 'consultorConversao') {
@@ -133,14 +143,14 @@ function desenhoDe(item, nivel, proximo, det) {
       linha: id === 'metaDiaria'
         ? (m.total ? `${m.bateram} de ${m.total} dias de meta` : 'Nenhum dia de meta ainda')
         : (r.decididos ? `${r.renovados} de ${r.decididos} clientes renovaram` : 'Nenhum contrato venceu'),
-      rodape: id === 'metaDiaria' ? 'Dias de meta até ontem.' : 'Clientes da carteira de hoje cujo contrato venceu no período.',
+      rodape: id === 'metaDiaria' ? `Dias de meta até ontem.${desdeTexto(det)}` : 'Clientes da carteira de hoje cujo contrato venceu no período.',
     };
   }
   const [lo, hi] = escalaDaRenovacao([alvo, alvoProx, valor]);
   return {
     lo, hi, pontas: null, marcas,
-    linha: valor == null ? 'Nenhum contrato venceu' : `${det.renovacao.renovados} de ${det.renovacao.venceram} contratos renovaram`,
-    rodape: 'Contratos das modalidades do professor que venceram na janela da trilha.',
+    linha: valor == null ? (det.renovacao.pendentes ? 'Nenhum contrato decidido ainda' : 'Nenhum contrato venceu') : `${det.renovacao.renovados} de ${det.renovacao.venceram} contratos renovaram`,
+    rodape: `Contratos das modalidades do professor que venceram na janela da trilha.${toleranciaTexto(det.renovacao.pendentes)}${semProfessorTexto(det.renovacao.semProfessor)}`,
   };
 }
 
