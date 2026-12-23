@@ -18,6 +18,7 @@ import { preencher } from './texto.js';
 import { quemRecebe } from './publico.js';
 import { normalizarAjustes } from './ajustes.js';
 import { somarDias } from '../faltosos/dias.js';
+import { emConversaDeCancelar } from '../coordenacao.js';
 
 // Os canais da fila. O app sai pelo aviso no celular do STRONIX Coach (parte 4).
 export const CANAIS_DA_FILA = Object.freeze(['app', 'zap', 'email']);
@@ -40,6 +41,7 @@ export const NOME_DO_STATUS = Object.freeze({
 export const MOTIVOS = Object.freeze({
   sem_contato: 'O cadastro não tem esse contato.',
   saiu: 'Pediu para não receber por esse canal.',
+  cancelando: 'Disse que quer cancelar, e a coordenação está conversando.',
   limite_do_dia: 'Já recebeu o máximo de mensagens do dia.',
   falta: 'Faltou um dado do aluno no texto.',
   sem_dado: 'Faltou um dado no texto (horário da Grade, preço ou modalidade do lead).',
@@ -141,6 +143,9 @@ export function planejarHora({ automacoes, dados, agora, ajustes, saidas = {}, e
   };
   for (const e of existentes) if (e.status !== 'pulada' && e.dia === hoje) contar(e.leadId, e.automacaoId);
 
+  // Uma conversa por vez: quem disse que quer cancelar não recebe relacionamento.
+  const cancelando = new Set((dados.leads || []).filter((l) => l?.pedidoCancelar && emConversaDeCancelar(l, { agora, hojeDia: hoje })).map((l) => l.id));
+
   const novos = [];
   const lista = (automacoes || [])
     .filter((a) => a?.id && a.ligada === true && chegouAHora(a, hhmm))
@@ -161,6 +166,7 @@ export function planejarHora({ automacoes, dados, agora, ajustes, saidas = {}, e
         };
         const pular = (motivo, detalhe = null) => novos.push({ ...base, status: 'pulada', motivo, detalhe, texto: null, assunto: null });
         if (base.tipo === 'relacionamento' && saiuDe(saidas, linha.leadId, canal)) { pular('saiu'); continue; }
+        if (base.tipo === 'relacionamento' && cancelando.has(linha.leadId)) { pular('cancelando'); continue; }
         if (!linha[canal]) { pular('sem_contato'); continue; }
         const t = textoDoCanal(a, canal, linha.valores);
         if (t.faltam.length) { pular('falta', t.faltam.join(', ')); continue; }

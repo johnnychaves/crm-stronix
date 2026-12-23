@@ -39,6 +39,7 @@ import { handleConfirmarPeloTablet, handleTurma } from './_coachTurma.js';
 import { handleFeed } from './_coachFeed.js';
 import { handleFinanceiro } from './_coachFinanceiro.js';
 import { handleMeta } from './_coachMeta.js';
+import { handleCoordenacao } from './_coordenacao.js';
 import { handleMensagensApp } from './_coachMensagens.js';
 import { handleNpsDoApp } from './_coachNps.js';
 
@@ -82,6 +83,7 @@ export async function handleCoach(req, res) {
   if (typeof acao === 'string' && acao.startsWith('coach-nps')) return handleNpsDoApp(req, res, abrirPeloCoach);
   if (acao === 'coach-mensagens-app') return handleMensagensApp(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-meta')) return handleMeta(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-coordenacao')) return handleCoordenacao(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 

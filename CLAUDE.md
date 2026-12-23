@@ -329,6 +329,20 @@ Aprovado pelo Johnny em 22/12/2026 (https://claude.ai/artifact/ASJukkFcUtudEDYvX
 - A resposta não leva CPF nem valor. O cliente de teste e quem deixou de ser cliente ficam de fora.
 - Testes: `api/__tests__/coachMeta.test.js`, `coachAgendaImports.test.js` e os R18 e R19 do `faltosos.planoDiario.test.js`.
 
+### Meta da coordenação e do gestor no STRONIX Coach (`coach-coordenacao*`)
+
+Aprovado pelo Johnny em 23/12/2026 (mesma página da Meta do professor): renovações, vencidos e quem quer cancelar são da coordenação, no Coach, e o gestor vê a mesma tela com um resumo e o que precisa dele. O coordenador conversa e o consultor fecha. O Coach nunca mexe no contrato.
+
+- Rotas em `api/_coordenacao.js`, regras puras em `api/_coordenacaoRegras.js` e `src/lib/coordenacao.js`, banco em `api/_coordenacaoDados.js`. Pela chave `sck_`: `coach-coordenacao` (a lista da academia, a semana do time e, com `resumo`, os quatro números do gestor), `coach-coordenacao-time` (outra semana), `coach-coordenacao-aluno` (últimos contatos), `-contato`, `-marcar` e `-decidir`. Quem lê o Coach confere; na gravação o papel é relido aqui (só dono e coordenação, e o `-decidir` só o dono). 600 leituras e 600 gravações por hora por academia.
+- **O estado mora no lead**, em dois mapas que só o servidor grava: `pedidoCancelar` (a conversa de quem quer cancelar) e `contatoDaCoordenacao` (o último contato da renovação ou do vencido, preso ao `contratoId`). O que sai da lista sai na leitura: contrato renovado, trancado ou cancelado tira o aluno sozinho.
+- **Quem entra** (`vencimentoDe`): Renovação até 60 dias do fim, de 61 a 90 só para acompanhar, Vencido até a tolerância da academia (`renewalGraceDays`). Fora: `renewalDeclined`, trancado, cancelado e quem já tem contrato novo.
+- **Quer cancelar** (`situacaoDoPedido`): abre pela Meta do professor (Coach ou daqui, pelo `querCancelarEm` do faltoso), pela coordenação ou pela ficha (ação `cancelamento-marcar`, ID token, quem abre Clientes). Conversa até o fim do próximo dia útil (`prazoDaConversa`); 3 tentativas sem resposta ou um pedido (`pedirAoGestor`) passam para o gestor; "Vai ficar" confere em 15 dias; "Vai cancelar mesmo" espera o consultor cancelar o contrato. Enquanto a conversa corre, o aluno sai da Meta dos faltosos, das outras listas e das mensagens de relacionamento (`cancelando`). Conversa parada há 60 dias deixa de segurar.
+- **A gravação** relê o aluno numa transação e confere a `chave` (409): a linha `coordination_contact` (`COORDENACAO_TYPE`, balde Conversas, fora do "Já interagido hoje" e do primeiro contato), o mapa e, nos resultados do consultor, o recado na Meta dele (`tarefaNoLead`; não entra por cima de contato de hoje ou atrasado).
+- **O que o time fez** sai das interações com `timeSemana` (a segunda-feira), gravado pelo `doTime` nos contatos da coordenação e nos do professor feitos pelo Coach. Igualdade num campo só, sem índice. O contato de antes desta entrega e o registrado pela Meta do professor daqui não aparecem.
+- Na ficha: "Quer cancelar" em Mais ações (`QuerCancelarModal`; quem só dá aula marca pelo Registrar contato da Meta) e a pílula ao lado do estado. No sino, o "Querem cancelar" junta o lead e o faltoso (`juntarPedidos`).
+- As avaliações físicas da coordenação são só do Coach e não gravam na ficha daqui.
+- Testes: `api/__tests__/coordenacao.test.js`, `coordenacao.test.js` e `querCancelar.behavior.test.js`.
+
 ## Risco de abandono
 
 Cliente com contrato ativo que não é faltoso ganha risco (alto, médio ou nenhum), calculado de manhã com os faltosos pela catraca. Só no modo catraca. Spec `docs/superpowers/specs/2026-12-01-risco-de-abandono-design.md`.

@@ -8,6 +8,7 @@ import { resumoDaPresenca } from '../src/lib/presencaResumo.js';
 import { diaEmBrasilia, somarDias } from '../src/lib/faltosos/dias.js';
 import { normalizarConfigFaltosos } from '../src/lib/faltosos/configFaltosos.js';
 import { motivoNaTela } from '../src/lib/faltosos/risco.js';
+import { emConversaDeCancelar } from '../src/lib/coordenacao.js';
 import { chaveDaTarefa } from '../src/lib/faltosos/contatoDeFalta.js';
 import {
   CANAIS, diasSemVir, feitosDaSemana, inicioDosFeitos, pendentesDe, pendentesDeRisco, resultadoTexto, ultimoContatoDe,
@@ -33,7 +34,7 @@ const OBS_MAX = 500;
 const texto = (v) => (typeof v === 'string' ? v.trim() : '');
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 export const idValido = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200 && !v.includes('/');
-const iso = (v) => (typeof v?.toDate === 'function' ? v.toDate() : v instanceof Date ? v : null)?.toISOString() ?? null;
+export const iso = (v) => (typeof v?.toDate === 'function' ? v.toDate() : v instanceof Date ? v : null)?.toISOString() ?? null;
 
 // { professorId } da leitura: um professor, ou null para a academia inteira.
 export function lerPedidoDaMeta(corpo) {
@@ -72,14 +73,14 @@ export function lerContato(corpo) {
   };
 }
 
-function contatoDe(lead, agora) {
+export function contatoDe(lead, agora) {
   const c = contactOf(lead, agora);
   const telefone = digitos(c.phone);
   return { telefone: telefone.length >= 10 ? telefone : null, responsavel: c.viaGuardian ? contactLabel(c) : null };
 }
 
 // "11001..." dos 30 dias até hoje, o mais antigo primeiro.
-const presencaDe = (lead, hojeDia) => {
+export const presencaDe = (lead, hojeDia) => {
   const p = resumoDaPresenca(lead, hojeDia);
   return p ? { texto: p.longo, vezes30: p.vezes30, dias: p.marcas.map((m) => (m ? '1' : '0')).join(''), tom: p.tom } : null;
 };
@@ -93,6 +94,8 @@ function itemDaMeta(estado, lead, grupo, hojeDia, agora) {
     grupo,
     chave: chaveDaTarefa(estado),
     professorId: estado.professorId ?? null,
+    // Desde quando a tarefa espera, para a coordenação ver o que está parado.
+    desde: estado.tarefa.criadaEm ?? null,
     marco: grupo === 'falta' ? estado.tarefa.marco ?? null : null,
     urgente: grupo === 'falta' && Boolean(estado.urgente || estado.tarefa.urgente),
     contratoTerminaEm: estado.contratoTerminaEm ?? null,
@@ -114,7 +117,8 @@ function itemDaMeta(estado, lead, grupo, hojeDia, agora) {
 export function montarMeta({ estados, leads, config, tenant, hojeDia, agora }) {
   const cfg = normalizarConfigFaltosos(config);
   // O aluno que saiu da academia some da lista antes de a conta da manhã fechar.
-  const vivos = estados.filter((d) => leads.has(d.id));
+  // Quem disse que quer cancelar também sai: a conversa é da coordenação.
+  const vivos = estados.filter((d) => leads.has(d.id) && !emConversaDeCancelar(leads.get(d.id), { estado: d, agora, hojeDia }));
   const nomeDe = (id) => leads.get(id)?.name || '';
   const faltas = pendentesDe(vivos, hojeDia, nomeDe);
   const riscos = pendentesDeRisco(vivos, nomeDe);

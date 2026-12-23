@@ -37,6 +37,7 @@
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { withSentry } from './_sentry.js';
 import { podeNoServidor } from './_perfis.js';
+import { handleCancelamento } from './_coordenacao.js';
 import { ACTIONS } from '../src/lib/acesso.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
@@ -303,6 +304,8 @@ async function handlePost(req, res) {
   // As ações aula-* são da confirmação de presença pela Agenda (equipe logada,
   // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
   if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);
+  // O "Quer cancelar" da ficha (equipe logada, pelo ID token), no api/_coordenacao.js.
+  if (action === 'cancelamento-marcar') return handleCancelamento(req, res);
   // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
   if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
   // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os
