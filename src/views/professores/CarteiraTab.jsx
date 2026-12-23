@@ -12,16 +12,19 @@ import { Avatar } from '../../components/ui/Avatar.jsx';
 const SITUACOES = [
   ['todos', 'Todos'],
   ['vencer', 'A vencer'],
+  ['tolerancia', 'Na tolerância'],
   ['renovou', 'Renovou'],
   ['nao', 'Não renovou'],
 ];
-const SITUACAO_TEXTO = { vencer: 'A vencer', renovou: 'Renovou', nao: 'Não renovou', trancado: 'Trancado' };
+const SITUACAO_TEXTO = { vencer: 'A vencer', tolerancia: 'Na tolerância', renovou: 'Renovou', nao: 'Não renovou', trancado: 'Trancado' };
 const SITUACAO_COR = {
   vencer: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 before:bg-amber-500',
+  tolerancia: 'bg-sky-500/12 text-sky-700 dark:text-sky-300 before:bg-sky-500',
   renovou: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 before:bg-emerald-500',
   nao: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 before:bg-rose-500',
   trancado: 'bg-yellow-400/20 text-yellow-800 dark:text-yellow-300 before:bg-yellow-500',
 };
+const DEPOIS_DE_VENCER = { renovou: 'Contrato novo em seguida', tolerancia: 'Ainda dá para renovar' };
 // A pílula da linha: o trancado é "A vencer" no filtro, mas a pílula diz Trancado.
 const pilulaDe = (l) => (l.situacao === 'vencer' && l.estado === 'trancado' ? 'trancado' : l.situacao);
 const COLUNAS = '@[760px]:grid-cols-[minmax(220px,1.6fr)_minmax(140px,1fr)_minmax(170px,1fr)_128px]';
@@ -56,7 +59,7 @@ function Vencimento({ linha, agora }) {
   return (
     <>
       <b className="num block font-medium">Venceu em {data}</b>
-      <small className="block text-[12px] text-muted-foreground">{linha.situacao === 'renovou' ? 'Contrato novo em seguida' : linha.emDia ? 'Voltou com outro contrato' : 'Saiu da carteira'}</small>
+      <small className="block text-[12px] text-muted-foreground">{DEPOIS_DE_VENCER[linha.situacao] ?? (linha.emDia ? 'Voltou com outro contrato' : 'Saiu da carteira')}</small>
     </>
   );
 }
@@ -138,7 +141,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
                   </div>
                 </div>
                 <span className="order-3 text-[13px] @[760px]:order-none @[760px]:text-[14px]">
-                  {planosById.get(l.contrato?.planId)?.name || l.contrato?.planName || 'Plano fora do catálogo'}
+                  {planosById.get(l.contrato?.planId)?.name || l.contrato?.planName || (l.contrato?.planId ? 'Plano fora do catálogo' : 'Contrato sem plano')}
                 </span>
                 <span className="order-4 text-right text-[13px] @[760px]:order-none @[760px]:text-left @[760px]:text-[14px]"><Vencimento linha={l} agora={agora} /></span>
                 <span className="order-2 @[760px]:order-none">

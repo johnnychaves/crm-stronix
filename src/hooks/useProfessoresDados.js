@@ -31,7 +31,7 @@ const CLIENTES_SPEC_KEY = 'professores-clientes';
 // Os contratos vêm do App. Enquanto não chegam (`contratosEstado`, 'pronto',
 // 'carregando' ou 'erro') a tela segue carregando, senão mostraria zero.
 export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listenersActive, contratosEstado = 'pronto' }) {
-  const { professores, planos: planosCrus, contratos: contratosCrus, modalities } = useGeneralConfig();
+  const { professores, planos: planosCrus, contratos: contratosCrus, modalities, renewalGraceDays } = useGeneralConfig();
   const contratos = useMemo(() => normalizeContracts(contratosCrus), [contratosCrus]);
   // O Flow e o Move contam para o professor de pilates e o de funcional, não
   // para o de musculação (planosDoProfessor).
@@ -99,6 +99,7 @@ export function useProfessoresDados({ db, inicioMs = null, fimMs = null, listene
     planos,
     contratos,
     clientes,
+    graceDays: renewalGraceDays,
     aulas: aulasReais,
     presencas: presencasDaJanela?.lista ?? [],
   };

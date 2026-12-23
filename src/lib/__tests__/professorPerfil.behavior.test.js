@@ -226,6 +226,14 @@ describe('a carteira', () => {
     expect(document.body.textContent).toContain('Clube+ Move');
   });
 
+  it('quem está na tolerância tem a própria pílula', async () => {
+    s.carteira = [linha('l5', 'Bianca Teles', 'nao'), linha('l6', 'Rita Prado', 'tolerancia')];
+    await render('/acad/carreira/professor/p2');
+    await click(pilula('Na tolerância'));
+    expect(alunos()).toEqual(['Rita Prado']);
+    expect(document.body.querySelector('[aria-label="Carteira do professor"] li').textContent).toContain('Ainda dá para renovar');
+  });
+
   it('conversão igual à da academia não passa', async () => {
     s.conversao = { professor: { vieram: 7, matricularam: 2, taxa: 29 }, academia: { vieram: 21, matricularam: 6, taxa: 29 }, passa: false, incompleto: false };
     await render('/acad/carreira/professor/p2');

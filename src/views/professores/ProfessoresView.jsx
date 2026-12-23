@@ -45,7 +45,7 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
   }, [trilhas, escolhida, trilhasDaLista, ciclo, agora]);
 
   const dados = useProfessoresDados({ db, inicioMs: janela?.inicio.getTime() ?? null, fimMs: janela?.fim.getTime() ?? null, listenersActive, contratosEstado });
-  const { carregando, erro, professores, planos, contratos, clientes, aulas, presencas } = dados;
+  const { carregando, erro, professores, planos, contratos, clientes, graceDays, aulas, presencas } = dados;
   const nps = useNpsDados({ db, listenersActive });
   const [busca, setBusca] = useState('');
 
@@ -82,7 +82,7 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
         const semNome = 'Professor sem nome';
         if (!trilha) return { prof, trilha: null, placar: placarDe(null, null, {}), tempo: null, desde: null, href, semNome };
         const periodo = periodoDaPessoa(trilha, trilha === escolhida ? ciclo : null, agora);
-        const contas = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, agora });
+        const contas = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, graceDays, agora });
         return {
           prof,
           trilha,
@@ -93,7 +93,7 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
           desde: getSafeDateOrNull(prof.nivelDesde)?.toLocaleDateString('pt-BR') ?? null,
         };
       });
-  }, [carregando, carreira, nps.carregando, nps.pesquisas, nps.totais, ativos, escolhida, trilhaDe, ciclo, agora, clientes, contratos, planos, aulas, presencas, tenantId]);
+  }, [carregando, carreira, nps.carregando, nps.pesquisas, nps.totais, ativos, escolhida, trilhaDe, ciclo, agora, clientes, contratos, planos, graceDays, aulas, presencas, tenantId]);
 
   const deConsultores = useMemo(() => {
     if (!consultores.length) return [];

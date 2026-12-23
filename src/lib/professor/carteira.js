@@ -1,6 +1,6 @@
 // A carteira do professor: os clientes cujo professor na data (professorAt) é
 // ele, com contrato de plano de uma modalidade que ele dá (planModalityIds do
-// plano contra modalidadeIds do professor). Os contratos chegam normalizados
+// plano contra modalidadeIds do professor) ou sem plano. Os contratos chegam normalizados
 // pelo normalizeContracts (operacional/base.js), como no Operacional: é ele
 // que dá o fim previsto, as pausas e o estado num instante.
 import { contractStateAt } from '../operacional/base.js';
@@ -44,17 +44,24 @@ export function planosDoProfessor(planos, modalidades) {
 
 // Contratos de plano da modalidade do professor, por leadId. As modalidades são
 // as do contrato (plano mais adicionais) passadas pela mesma regra das duas
-// modalidades. Contrato sem plano no catálogo (plano apagado ou importado sem
-// plano) fica fora. O `musculacaoIds` explícito vence a marca do plano.
+// modalidades. Contrato sem plano (os importados da planilha) não diz a
+// modalidade, e aí vale o professor do cadastro, que quem chama confere pelo
+// professorAt: até 22/12/2026 ele ficava fora, e mais da metade dos alunos da
+// STRONIX não contava para ninguém. O plano que o contrato tem e o catálogo não
+// acha continua fora (é também o catálogo que ainda não chegou). O
+// `musculacaoIds` explícito vence a marca do plano.
 export function contratosDaModalidade(contratos, professor, planos, musculacaoIds) {
   const minhas = new Set(professor?.modalidadeIds || []);
   const planosById = new Map((planos || []).map((p) => [p.id, p]));
   const porLead = new Map();
   (contratos || []).forEach((c) => {
-    const plano = planosById.get(c?.planId);
-    if (!c?.leadId || !plano) return;
-    const ids = modalidadesParaProfessor(modalidadesDoContrato(c, plano), musculacaoIds ?? plano.musculacaoIds);
-    if (!ids.some((id) => minhas.has(id))) return;
+    if (!c?.leadId) return;
+    if (c.planId) {
+      const plano = planosById.get(c.planId);
+      if (!plano) return;
+      const ids = modalidadesParaProfessor(modalidadesDoContrato(c, plano), musculacaoIds ?? plano.musculacaoIds);
+      if (!ids.some((id) => minhas.has(id))) return;
+    }
     const lista = porLead.get(c.leadId);
     if (lista) lista.push(c);
     else porLead.set(c.leadId, [c]);

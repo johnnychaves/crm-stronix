@@ -127,6 +127,7 @@ describe('o placar do consultor', () => {
       item('metaDiaria', 'Meta diária batida', 81, 75),
     ] },
     detalhes: {
+      desde: new Date(2026, 5, 22),
       vendasEm: 'reais',
       vendas: { quantidade: 68, total: 170400 },
       consultorConversao: { consultor: { leads: 40, matriculas: 18, taxa: 45 }, academia: { taxa: 40 }, incompleto: false },
@@ -143,5 +144,33 @@ describe('o placar do consultor', () => {
     expect(html).toContain('172 de 213 dias de meta');
     expect(html).toContain('Meta R$ 12 mil por mês');
     expect(html).not.toContain('NaN');
+  });
+
+  it('diz de quando a conta parte no período de antes do sistema', () => {
+    expect(html.match(/Conta desde 22\/06\/2026, a primeira venda no sistema\./g)).toHaveLength(2);
+  });
+});
+
+describe('a renovação no placar do professor', () => {
+  const trilha = trilhasDe(null).find((t) => t.id === 'professor');
+  const agora = new Date(2027, 1, 10);
+  const html = (renovacao) => renderToStaticMarkup(h(PlacarDaCarreira, {
+    titulo: 'x', trilha, periodo: periodoDe(trilha, agora), agora, onChave: () => {},
+    placar: { nivel: null, proximo: null, itens: [{ id: 'renovacao', nome: 'Renovação da carteira', valor: renovacao.taxa, meta: null, metaProxima: null, academia: null, estado: 'semMeta' }] },
+    detalhes: { renovacao },
+  }));
+
+  it('diz quem está na tolerância e os contratos de alunos sem professor', () => {
+    const r = html({ taxa: 95, renovados: 19, venceram: 20, pendentes: 2, semProfessor: 75 });
+    expect(r).toContain('19 de 20 contratos renovaram');
+    expect(r).toContain('2 ainda estão na tolerância e não entram na conta.');
+    expect(r).toContain('75 contratos que venceram são de alunos sem professor no cadastro e não contam para ninguém.');
+  });
+
+  it('só com gente na tolerância, não diz que nenhum contrato venceu', () => {
+    const r = html({ taxa: null, renovados: 0, venceram: 0, pendentes: 1, semProfessor: 0 });
+    expect(r).toContain('Nenhum contrato decidido ainda');
+    expect(r).toContain('1 ainda está na tolerância e não entra na conta.');
+    expect(html({ taxa: null, renovados: 0, venceram: 0, pendentes: 0, semProfessor: 0 })).toContain('Nenhum contrato venceu');
   });
 });
