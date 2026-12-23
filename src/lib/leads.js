@@ -234,6 +234,10 @@ export const AGENDA_FIXO_TYPE = 'agenda_fixo';
 // O contato que o professor registra com o aluno faltoso (Meta diária do
 // professor). Não toca o lead e não fecha tarefa da Meta de ninguém.
 export const ABSENCE_CONTACT_TYPE = 'absence_contact';
+// O contato da coordenação (renovação, contrato vencido, quem quer cancelar) e
+// o "Quer cancelar" marcado pela equipe (api/_coordenacao.js). Aparece na
+// linha do tempo e, como o do professor, não fecha tarefa da Meta de ninguém.
+export const COORDENACAO_TYPE = 'coordination_contact';
 // O recebimento de um título do Financeiro do cliente e o recebimento desfeito
 // (src/lib/financeiro/titulosWrites.js). Entra na linha do tempo no balde
 // Contrato, mas não é contato com a pessoa e não mexe no lead.
@@ -301,7 +305,7 @@ export const hasActiveInteractionToday = (lead, interactions, todayStart) => {
     // aluno: sem esta exclusão, a importação acenderia o "Já interagido hoje"
     // do cliente na Meta da renovação e dos vencidos.
     if (i.type === PRESENCE_RETURN_TYPE) return false;
-    if (i.type === ABSENCE_CONTACT_TYPE) return false;
+    if (i.type === ABSENCE_CONTACT_TYPE || i.type === COORDENACAO_TYPE) return false;
     if (i.type === AGENDA_FIXO_TYPE) return false;
     if (i.type === FINANCEIRO_TYPE) return false;
     if (isRegistrationInteraction(i)) return false;

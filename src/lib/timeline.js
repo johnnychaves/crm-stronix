@@ -4,7 +4,7 @@
 
 import { dayKeyOf, monthKeyOf, monthLabel } from './operacional/month.js';
 import { parseValorBRL } from './format.js';
-import { PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE, ZAP_SIGNAL_TYPE, ZAP_VIA, isAiInteraction, isMensagemAutomatica, isZapSignalInteraction } from './leads.js';
+import { PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, COORDENACAO_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE, ZAP_SIGNAL_TYPE, ZAP_VIA, isAiInteraction, isMensagemAutomatica, isZapSignalInteraction } from './leads.js';
 
 // Troca de responsável feita pelo cadastro completo da ficha: status_change
 // com dois colchetes, "Responsável alterado de [Ana] para [Bruno]."
@@ -357,7 +357,7 @@ export const classifyInteraction = (i) => {
   // desligado.
   if (i.type === PRESENCE_RETURN_TYPE) return 'presence';
   // Contato do professor com o aluno faltoso: Conversas, com rótulo próprio.
-  if (i.type === ABSENCE_CONTACT_TYPE) return 'conversation';
+  if (i.type === ABSENCE_CONTACT_TYPE || i.type === COORDENACAO_TYPE) return 'conversation';
   // Linha da conversa pelo Stronizap (o lead escreveu, a equipe enviou):
   // bucket Conversas, decidido pelo type. Vem antes das regras de texto, porque
   // o trecho da mensagem do lead é texto livre.
@@ -439,6 +439,7 @@ export const timelineTypeLabel = (i) => {
   if (i?.type === 'freepass') return 'Freepass';
   if (i?.type === AGENDA_FIXO_TYPE) return 'Agenda';
   if (i?.type === ABSENCE_CONTACT_TYPE) return 'Contato de falta';
+  if (i?.type === COORDENACAO_TYPE) return 'Coordenação';
   if (i?.type === FINANCEIRO_TYPE) return 'Financeiro';
   switch (i?._kind) {
     case 'contract': return 'Contrato';

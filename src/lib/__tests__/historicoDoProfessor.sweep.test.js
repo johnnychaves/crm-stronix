@@ -49,6 +49,8 @@ const REVISADOS = {
   'api/_coachMeta.js': 'lê o professor pedido pela Meta do STRONIX Coach, não grava o lead',
   'api/_coachMetaDados.js': 'lê os faltosos do professor e grava só a tarefa e a interação, não o professor do lead',
   'api/_coachMetaRegras.js': 'monta a lista da Meta do STRONIX Coach, não grava o lead',
+  'api/_coordenacao.js': 'diz quem da equipe registrou o contato da coordenação, não grava o professor do lead',
+  'api/_coordenacaoRegras.js': 'monta a lista da coordenação no STRONIX Coach, não grava o lead',
   'api/_coachProfessor.js': 'pedido de troca de professor do STRONIX Coach, não grava o lead',
   'api/_coachDados.js': 'troca de professor pedida pelo STRONIX Coach (pelo professorChangePatch)',
   'src/views/MetaDiariaRoute.jsx': 'Meta do professor, só lê os faltosos dele (professorId na consulta, nunca grava no lead)',

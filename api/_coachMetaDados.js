@@ -7,10 +7,18 @@ import { STATUS } from '../src/lib/faltosos/planoImportacao.js';
 import { detalheDoCoach, chaveDaTarefa, montarContatoDoCoach, montarJaVoltou } from '../src/lib/faltosos/contatoDeFalta.js';
 import { ehPendente, ehPendenteDeRisco } from '../src/lib/faltosos/metaProfessor.js';
 import { papelNoCoach } from './_coachEquipe.js';
+import { pedidoNovo, semanaDoTime } from '../src/lib/coordenacao.js';
 import { podeRegistrar } from './_coachMetaRegras.js';
 
-const CAMPOS_DO_LEAD = [
+// O que o deriveLeadContractStatus lê.
+export const CAMPOS_DO_CONTRATO = [
+  'lifecycleStage', 'currentContractId', 'currentContractStatus', 'currentContractStartsAt', 'currentContractEndsAt', 'currentContractSeamless',
+  'inUseContractId', 'inUseContractStatus', 'inUseContractEndsAt',
+];
+export const CAMPOS_DO_LEAD = [
   'name', 'whatsapp', 'isMinor', 'guardian', 'birthDate', 'professorId', 'presenca', 'risco', 'clienteSince', 'teste', 'lifecycleBucket',
+  // A conversa de quem quer cancelar, com o que diz se o contrato ainda vale.
+  ...CAMPOS_DO_CONTRATO, 'pedidoCancelar',
 ];
 
 // Os clientes e os estados do recorte. Com professor, só os dele. O estado
@@ -45,6 +53,7 @@ export async function pessoaDaEquipe(tenantId, uid) {
   return papel ? { uid, id: membro.id, nome: membro.name || membro.email || 'Equipe', papel, professorId: membro.professorId || null } : null;
 }
 
+const agora = () => admin.firestore.FieldValue.serverTimestamp();
 const abrir = async (tx, tenantId, { leadId, chave }, pessoa) => {
   const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId);
   const estadoRef = colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId);
@@ -53,9 +62,14 @@ const abrir = async (tx, tenantId, { leadId, chave }, pessoa) => {
   const estado = { id: leadId, leadId, ...estadoSnap.data() };
   if (!podeRegistrar(pessoa, estado)) return { erro: 'deOutro' };
   if (chaveDaTarefa(estado) !== chave || !(ehPendente(estado) || ehPendenteDeRisco(estado))) return { erro: 'mudou' };
-  return { lead: { id: leadId, ...leadSnap.data() }, estado, estadoRef };
+  return { lead: { id: leadId, ...leadSnap.data() }, leadRef, estado, estadoRef };
 };
-const quemDe = (pessoa) => ({ id: pessoa.id ?? null, authUid: pessoa.uid ?? null, name: pessoa.nome });
+export const quemDe = (pessoa) => ({ id: pessoa.id ?? null, authUid: pessoa.uid ?? null, name: pessoa.nome });
+// O que a lista "O que o time fez" da coordenação lê: a semana, quem falou e o
+// que o aluno disse.
+export const doTime = (pessoa, hojeDia, observacao) => ({
+  timeSemana: semanaDoTime(hojeDia), timeDia: hojeDia, actorProfessorId: pessoa.professorId ?? null, observacao: observacao || null,
+});
 
 // O contato numa transação que relê a tarefa: a interação e a tarefa entram
 // juntas, ou nada. Devolve { ok: true } ou { erro }.
@@ -66,10 +80,18 @@ export function gravarContato(tenantId, contato, pessoa, hojeDia) {
     const { detalhe, problema } = detalheDoCoach({ estado: r.estado, hojeDia, ...contato });
     if (problema) return { erro: problema };
     const { interacao, estadoPatch } = montarContatoDoCoach({
-      ...contato, lead: r.lead, estado: r.estado, quem: quemDe(pessoa), detalhe, agora: admin.firestore.FieldValue.serverTimestamp(),
+      ...contato, lead: r.lead, estado: r.estado, quem: quemDe(pessoa), detalhe, agora: agora(),
     });
-    tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(), interacao);
+    tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(), { ...interacao, ...doTime(pessoa, hojeDia, contato.observacao) });
     tx.update(r.estadoRef, estadoPatch);
+    // "Quer cancelar" abre a conversa da coordenação.
+    if (contato.resultado === 'quer_cancelar') {
+      tx.update(r.leadRef, {
+        pedidoCancelar: pedidoNovo({
+          origem: pessoa.papel === 'professor' ? 'professor' : 'coordenacao', quem: quemDe(pessoa), motivo: detalhe.motivo, observacao: contato.observacao, agora: agora(), hojeDia,
+        }),
+      });
+    }
     return { ok: true, voltaEm: detalhe.voltaEm };
   });
 }
@@ -79,7 +101,7 @@ export function gravarJaVoltou(tenantId, pedido, pessoa) {
     const r = await abrir(tx, tenantId, pedido, pessoa);
     if (r.erro) return r;
     if (r.estado.status !== STATUS.FALTANDO) return { erro: 'pedido' };
-    tx.update(r.estadoRef, montarJaVoltou({ estado: r.estado, quem: quemDe(pessoa), agora: admin.firestore.FieldValue.serverTimestamp() }));
+    tx.update(r.estadoRef, montarJaVoltou({ estado: r.estado, quem: quemDe(pessoa), agora: agora() }));
     return { ok: true };
   });
 }
