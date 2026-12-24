@@ -1,10 +1,10 @@
 // A Loja: ferramentas que a academia liga sem ninguém da STRONIX mexer. Cada
 // sistema tem a dele. No Stronilead é o Stronizap (Johnny, 11/12/2026; plano
 // https://claude.ai/artifact/UKVfY9JPZ2XU3UwSz37EY6), com o servidor no
-// api/_loja.js, pelas ações loja-* do /api/zap. Na STRONIX Gestão são três
-// (Johnny, 22 e 23/12/2026): as Pesquisas dos alunos e o Clube de recompensas,
-// que se ligam gravando a configuração (src/lib/pesquisasLoja.js e
-// src/lib/clubeWrites.js), e a nota fiscal ("a nota fiscal você coloca dentro da
+// api/_loja.js, pelas ações loja-* do /api/zap. Na STRONIX Gestão são quatro
+// (Johnny, 22 a 24/12/2026): as Pesquisas dos alunos, o Clube de recompensas e a
+// Comunidade, que se ligam gravando a configuração (src/lib/pesquisasLoja.js,
+// src/lib/clubeWrites.js e src/lib/comunidadeWrites.js), e a nota fiscal ("a nota fiscal você coloca dentro da
 // loja para ligar e desligar"), pelas ações nota-*.
 //
 // Puro, só com o produto.js e o acesso.js: o menu (sidebarNav), a rota
@@ -42,8 +42,8 @@ export function temLoja(appUser) {
 // A página de produto que o endereço pede, ou null para a vitrine. O produto
 // do outro sistema cai na vitrine.
 export function paginaDaLoja(appUser, sub) {
-  const daqui = lojaDaGestao(appUser) ? 'notaFiscal' : 'stronizap';
-  return sub === daqui ? sub : null;
+  const daqui = lojaDaGestao(appUser) ? ['notaFiscal', 'comunidade'] : ['stronizap'];
+  return daqui.includes(sub) ? sub : null;
 }
 
 // Até quando o item Loja do menu leva o balão "Novo", e o que ele diz.
@@ -51,7 +51,7 @@ export const LOJA_NOVO_ATE = '2027-01-31';
 
 export function novoDaLoja(appUser) {
   return lojaDaGestao(appUser)
-    ? { title: 'Loja da STRONIX Gestão', description: 'As ferramentas da academia para ligar e configurar num lugar só: as Pesquisas dos alunos, o Clube de recompensas e a nota fiscal de serviço.' }
+    ? { title: 'Loja da STRONIX Gestão', description: 'As ferramentas da academia para ligar e configurar num lugar só: as Pesquisas dos alunos, o Clube de recompensas, a Comunidade e a nota fiscal de serviço.' }
     : { title: 'Loja do Stronilead', description: 'Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis.' };
 }
 

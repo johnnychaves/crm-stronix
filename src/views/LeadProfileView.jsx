@@ -46,6 +46,8 @@ import { deriveLeadState, getTone, phaseToneName } from '../lib/leadState.js';
 import { passeVisitanteOf } from '../lib/freePass.js';
 import { professorNameById } from '../lib/professores.js';
 import { markConvertingAula } from '../lib/aulasWrites.js';
+import { birthIsoOf } from '../lib/aniversario.js';
+import { ehMenor } from '../lib/comunidade/contas.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
@@ -73,6 +75,7 @@ import { ContractOutcomeModal } from '../modals/ContractOutcomeModal.jsx';
 import { ContractEditModal } from '../modals/ContractEditModal.jsx';
 import { ContractActivateModal } from '../modals/ContractActivateModal.jsx';
 import { QuickReferralModal } from '../modals/QuickReferralModal.jsx';
+import { ComunidadeNomeModal } from '../modals/ComunidadeNomeModal.jsx';
 import { QuerCancelarModal } from '../modals/QuerCancelarModal.jsx';
 import { emConversaDeCancelar, podeMarcarPedido } from '../lib/coordenacao.js';
 import { ContextCard } from '../components/profile/ContextCard.jsx';
@@ -1124,6 +1127,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const [querCancelarOpen, setQuerCancelarOpen] = useState(false);
   // Quem só dá aula marca pelo Registrar contato da Meta dele; a ficha do professor não tem Mais ações.
   const querCancelarOn = freepassOn && isClient && !soDaAula(appUser);
+  // O nome do aluno na Comunidade do app: a recepção tira o de quem pedir, e o do
+  // menor só entra com a autorização do responsável.
+  const [comunidadeOpen, setComunidadeOpen] = useState(false);
+  const comunidadeOn = freepassOn && isClient && canEditCadastro;
   const querCancelar = freepassOn && isClient && emConversaDeCancelar(lead, { estado: faltoso });
 
   // Classificação + filtro da timeline (helpers compartilhados em lib/timeline.js).
@@ -1590,6 +1597,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 triggerRef={maisAcoesRef}
                 canRegistro={podeRegistro}
                 onRegistro={() => setRegistroAberto(true)}
+                canComunidade={comunidadeOn}
+                onComunidade={() => setComunidadeOpen(true)}
                 canQuerCancelar={querCancelarOn && !podeMarcarPedido(lead, { estado: faltoso, agora: new Date(), hojeDia })}
                 onQuerCancelar={() => setQuerCancelarOpen(true)}
                 canLoss={!isClient && lead.status !== 'Perda' && canPerda}
@@ -2046,6 +2055,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           onCreated={reloadReferrals}
         />
       )}
+      {comunidadeOpen && <ComunidadeNomeModal lead={lead} menor={ehMenor({ ...lead, nascimento: birthIsoOf(lead.birthDate) }, hojeDia)} onClose={() => { setComunidadeOpen(false); maisAcoesRef.current?.focus(); }} />}
       {querCancelarOpen && <QuerCancelarModal lead={lead} onClose={() => { setQuerCancelarOpen(false); maisAcoesRef.current?.focus(); }} />}
       {exclusaoBarrada && (
         <Dialog open onOpenChange={(o) => { if (!o) setExclusaoBarrada(null); }}>

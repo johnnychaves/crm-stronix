@@ -12,6 +12,7 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { configNotaFiscal } from '../notaFiscal/config.js';
 
+vi.mock('../../hooks/useComunidade.js', () => ({ useConfigDaComunidade: () => ({ ligada: false, metas: {}, pronta: false, erro: false }), useResumoDaComunidade: () => ({ dados: null, erro: false, reler: () => {} }) }));
 vi.mock('../firebase.js', () => ({ auth: { currentUser: null } }));
 vi.mock('../notaFiscalWrites.js', () => ({ gravarConfigNota: vi.fn(async () => {}) }));
 const servidor = vi.hoisted(() => ({ situacao: null, ligar: null }));
