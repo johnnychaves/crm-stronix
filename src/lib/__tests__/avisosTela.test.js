@@ -59,6 +59,18 @@ describe('as pilhas de parcelas', () => {
   });
 });
 
+describe('o link da pilha para quem não é gestor', () => {
+  // O aviso conta só as parcelas do consultor, e o Financeiro abria com a academia toda.
+  it('leva o filtro da pessoa, menos com "Só os dele", que a tela já filtra', () => {
+    const dados = { aVencer: [parcela('a', HOJE)], parcelas: [parcela('b', '2026-12-20')] };
+    const [{ itens }] = grupos(dados, { ...consultor, tenantModules: ['faltosos'] });
+    expect(itens.map((p) => p.href)).toEqual(['/acad/financeiro/a-receber?de=2026-12-24&ate=2026-12-27&resp=c1', '/acad/financeiro?resp=c1']);
+    const soOsDele = { ...consultor, tenantModules: ['faltosos'], acesso: { permissoes: ['tela.financeiro'], alcance: { financeiro: 'meu' }, atende: true } };
+    const [{ itens: dele }] = grupos(dados, soOsDele);
+    expect(dele.map((p) => p.href)).toEqual(['/acad/financeiro/a-receber?de=2026-12-24&ate=2026-12-27', '/acad/financeiro']);
+  });
+});
+
 describe('a transferência de carteira', () => {
   const lote = { id: 'tr1', total: 12 };
   it('uma pessoa leva à ficha; o lote vira uma linha com os nomes', () => {
@@ -75,7 +87,7 @@ describe('o pop-up', () => {
 
   it('mostra o que chegou depois de abrir, do mais antigo para o mais novo', () => {
     const b = banners({ leads: [indicado('novo', 2, { modalidade: 'Pilates' }), indicado('velho', 120)], handoffLeads: [passado('p', 8)] });
-    expect(b.map((x) => x.key)).toEqual(['h-p', 'r-novo']);
+    expect(b.map((x) => x.key)).toEqual([`h-p-${ha(8).getTime()}`, 'r-novo']);
     expect(b[0].texto).toBe('Bruno passou Lead p para você.');
     expect(b[1]).toMatchObject({ titulo: 'Nova indicação', texto: 'Maria indicou Lead novo, para Pilates.', leadId: 'novo' });
   });
@@ -90,6 +102,27 @@ describe('o pop-up', () => {
     const b = banners({ leads: ['a', 'b', 'c'].map((id) => indicado(id, 2)) });
     expect(b).toHaveLength(1);
     expect(b[0]).toMatchObject({ titulo: '3 novas indicações', leadId: null, chaves: ['r-a', 'r-b', 'r-c'] });
+  });
+
+  it('o grupo que cresce é o mesmo aviso, e o que chega depois de ele sair é outro', () => {
+    const leads = ['a', 'b', 'c', 'd'].map((id, i) => indicado(id, 9 - i));
+    const [tres] = banners({ leads: leads.slice(0, 3) });
+    const [quatro] = banners({ leads });
+    expect(quatro.key).toBe(tres.key);
+    const novos = ['e', 'f'].map((id) => indicado(id, 1));
+    const [depois] = banners({ leads: [...leads, ...novos] }, { fechados: new Set(tres.chaves) });
+    expect(depois).toMatchObject({ titulo: '3 novas indicações' });
+    expect(depois.key).not.toBe(tres.key);
+  });
+
+  it('o mesmo lead que passa de novo é aviso novo; o lote não repete enquanto chega', () => {
+    const [antes] = banners({ handoffLeads: [passado('p', 8)] });
+    const fechados = new Set(antes.chaves);
+    expect(banners({ handoffLeads: [passado('p', 8)] }, { fechados })).toEqual([]);
+    expect(banners({ handoffLeads: [passado('p', 1)] }, { fechados })).toHaveLength(1);
+    const lote = { consultantChangedLote: { id: 't', total: 40 } };
+    const [doLote] = banners({ handoffLeads: [passado('a', 3, lote)] });
+    expect(banners({ handoffLeads: [passado('a', 3, lote), passado('b', 1, lote)] }, { fechados: new Set(doLote.chaves) })).toEqual([]);
   });
 
   it('a transferência em lote diz quantas pessoas são', () => {

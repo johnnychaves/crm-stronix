@@ -8,7 +8,7 @@
 import { cn } from '@/lib/utils';
 import { useContagem } from '../../hooks/useContagem.js';
 import { AppLink } from '../../components/nav/AppLink.jsx';
-import { AvisoLinha } from '../../components/notificacoes/AvisosPartes.jsx';
+import { AvisoLinha, AvisoPilha } from '../../components/notificacoes/AvisosPartes.jsx';
 import { Anel } from '../settings/metas/metasGraficos.jsx';
 import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual.js';
 import { emptyBellText } from '../../lib/notifications.js';
@@ -180,7 +180,10 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, agor
         <ul className="-mx-3">
           {mostrados.map((a, i) => (
             <li key={a.key} className="inicio-desliza" style={{ animationDelay: `${0.3 + i * 0.07}s` }}>
-              <AvisoLinha aviso={a} agora={agora} className="rounded-xl" />
+              {/* Sem um destino só, a linha abre a lista, como no sino. */}
+              {a.itens && !a.href
+                ? <AvisoPilha aviso={a} agora={agora} plana />
+                : <AvisoLinha aviso={a} agora={agora} className="rounded-xl" />}
             </li>
           ))}
         </ul>

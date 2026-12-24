@@ -68,13 +68,16 @@ const diaSeguinte = (iso) => {
   return new Date(y, m - 1, d + 1);
 };
 
+// Quem recebe todas as parcelas que a consulta trouxe, sem recortar pelo dono:
+// o Gestor, e quem tem "Só os dele" no Financeiro (a consulta já trouxe só as
+// dos leads da pessoa, a mesma regra da tela Financeiro).
+export const parcelasSemRecorte = (appUser) => isGestor(appUser) || Boolean(donoFiltro(appUser, 'financeiro'));
+
 // `nomesDosLeads` ({ leadId: nome }) dá o nome da avulsa, que não tem contrato;
 // o título não guarda o nome (a regra não aceita), e sem ele fica 'Cliente'.
 function parcelasDe({ titulos, contratos, appUser, nomesDosLeads = {} }, cabe, idDe) {
   if (!appUser?.id || soDaAula(appUser)) return [];
-  // Com "Só os dele" no Financeiro, a consulta já trouxe as parcelas dos leads
-  // da pessoa, a mesma regra da tela Financeiro: não filtra de novo pelo contrato.
-  const todas = isGestor(appUser) || Boolean(donoFiltro(appUser, 'financeiro'));
+  const todas = parcelasSemRecorte(appUser);
   const porId = new Map((contratos || []).map((c) => [c.id, c]));
   return (titulos || [])
     .filter((t) => t?.status === 'aberto' && t.vencimento && cabe(t.vencimento))

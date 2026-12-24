@@ -66,6 +66,54 @@ describe('o pop-up', () => {
     expect(banners()).toHaveLength(1);
   });
 
+  const evento = (alvo, tipo, opcoes) => act(async () => { alvo.dispatchEvent(new (tipo.startsWith('focus') ? FocusEvent : MouseEvent)(tipo, { bubbles: true, cancelable: true, ...opcoes })); });
+
+  it('tirar o mouse não solta o aviso que está com o foco', async () => {
+    await desenhar({ leads: [indicado('a')] });
+    const link = banners()[0].querySelector('a');
+    await act(async () => { link.focus(); });
+    await evento(banners()[0], 'mouseover');
+    await evento(banners()[0], 'mouseout', { relatedTarget: document.body });
+    await andar(20_000);
+    expect(banners()).toHaveLength(1);
+    await act(async () => { link.blur(); });
+    await andar(6200);
+    await andar(400);
+    expect(banners()).toHaveLength(0);
+  });
+
+  it('a indicação que entra no grupo conta os 6 segundos de novo', async () => {
+    const tres = ['a', 'b', 'c'].map((id) => indicado(id));
+    await desenhar({ leads: tres });
+    await andar(5000);
+    await desenhar({ leads: [indicado('d', 0), ...tres] });
+    expect(banners()[0].textContent).toContain('4 novas indicações');
+    await andar(5000);
+    expect(banners()).toHaveLength(1);
+  });
+
+  it('a que chega com o grupo saindo da tela não sai junto', async () => {
+    const tres = ['a', 'b', 'c'].map((id) => indicado(id));
+    await desenhar({ leads: tres });
+    await act(async () => { banners()[0].querySelector('button[aria-label^="Fechar"]').click(); });
+    await desenhar({ leads: [indicado('d', 0), ...tres] });
+    await andar(400);
+    expect(banners()).toHaveLength(1);
+    expect(banners()[0].textContent).toContain('Lead d');
+  });
+
+  it('clicar nele não tira o foco de onde a pessoa está', async () => {
+    await desenhar({ leads: [indicado('a')] });
+    const apertar = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(async () => { banners()[0].querySelector('button').dispatchEvent(apertar); });
+    expect(apertar.defaultPrevented).toBe(true);
+  });
+
+  it('diz há quanto tempo chegou', async () => {
+    await desenhar({ leads: [indicado('a', 4)] });
+    expect(banners()[0].textContent).toContain('há 4 min');
+  });
+
   it('a indicação antiga fica só no sino', async () => {
     await desenhar({ leads: [indicado('a', 60)] });
     expect(banners()).toHaveLength(0);

@@ -70,7 +70,10 @@ export function NotificationBell({ appUser, tenantId, leads, handoffLeads, cance
           sideOffset={8}
           collisionPadding={12}
           aria-labelledby="sino-titulo"
-          className="aviso-vidro aviso-painel w-[min(25rem,calc(100vw-1.5rem))] overflow-hidden rounded-[26px] border-0 p-0"
+          // Aberto pelo pop-up, fica por cima da gaveta que estiver na tela
+          // (z-[130]), e o clique nele não é um clique fora dela.
+          onPointerDown={(e) => e.stopPropagation()}
+          className="aviso-vidro aviso-painel z-[135] w-[min(25rem,calc(100vw-1.5rem))] overflow-hidden rounded-[26px] border-0 p-0"
         >
           <div className="flex items-center justify-between gap-3 px-5 pb-1 pt-4">
             <h2 id="sino-titulo" ref={tituloRef} tabIndex={-1} className="font-display text-[19px] font-bold tracking-tight text-foreground outline-none">Notificações</h2>

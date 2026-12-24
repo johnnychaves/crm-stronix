@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { AppLink, LeadLink } from '../nav/AppLink.jsx';
 import { AvisoIcone } from './AvisosPartes.jsx';
+import { tempoRelativo } from '../../lib/avisosTela.js';
 
 const NA_TELA = 3;
 const DURA_MS = 6000;
@@ -15,35 +16,41 @@ const SAIDA_MS = 320;
 const CARTAO = 'aviso-vidro flex w-full items-center gap-3 rounded-[22px] p-3.5 text-left outline-none focus-visible:anel-foco';
 
 function Banner({ banner, onFechar, onAbrirSino, sinoId }) {
-  const [saindo, setSaindo] = useState(false);
-  const [parado, setParado] = useState(false);
+  const chaves = banner.chaves.join('|');
+  // As chaves que estavam na tela quando a saída começou: o que entrar no grupo
+  // depois disso não sai junto.
+  const [saindo, setSaindo] = useState(null);
+  // Um de cada: tirar o mouse não solta o aviso que está com o foco.
+  const [mouse, setMouse] = useState(false);
+  const [foco, setFoco] = useState(false);
   const resta = useRef(DURA_MS);
 
+  // O grupo que cresce conta os 6 segundos de novo.
+  useEffect(() => { resta.current = DURA_MS; }, [chaves]);
   useEffect(() => {
-    if (saindo || parado) return undefined;
+    if (saindo || mouse || foco) return undefined;
     const id = setInterval(() => {
       if (document.hidden) return;
       resta.current -= PASSO_MS;
-      if (resta.current <= 0) setSaindo(true);
+      if (resta.current <= 0) setSaindo(chaves);
     }, PASSO_MS);
     return () => clearInterval(id);
-  }, [saindo, parado]);
+  }, [saindo, mouse, foco, chaves]);
 
-  const chaves = banner.chaves.join('|');
   useEffect(() => {
     if (!saindo) return undefined;
-    const id = setTimeout(() => onFechar(chaves.split('|')), SAIDA_MS);
+    const id = setTimeout(() => onFechar(saindo.split('|')), SAIDA_MS);
     return () => clearTimeout(id);
-  }, [saindo, chaves, onFechar]);
+  }, [saindo, onFechar]);
 
-  const sair = () => setSaindo(true);
+  const sair = () => setSaindo(chaves);
   const conteudo = (
     <>
       <AvisoIcone tipo={banner.tipo} size={42} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-3">
           <span className="min-w-0 flex-1 text-[14px] font-semibold text-foreground">{banner.titulo}</span>
-          <span className="text-[12px] text-muted-foreground">agora</span>
+          <span className="text-[12px] text-muted-foreground">{banner.at ? tempoRelativo(banner.at) : 'agora'}</span>
         </span>
         <span className="mt-0.5 line-clamp-3 text-[13.5px] leading-snug text-foreground/85">{banner.texto}</span>
       </span>
@@ -53,13 +60,15 @@ function Banner({ banner, onFechar, onAbrirSino, sinoId }) {
   return (
     <div
       className="aviso-banner group pointer-events-auto relative motion-reduce:transition-none"
-      data-sai={saindo || undefined}
-      onMouseEnter={() => setParado(true)}
-      onMouseLeave={() => setParado(false)}
-      onFocus={() => setParado(true)}
-      onBlur={() => setParado(false)}
-      // O toque no pop-up não é um clique fora da janela que estiver aberta.
+      data-sai={saindo ? true : undefined}
+      onMouseEnter={() => setMouse(true)}
+      onMouseLeave={() => setMouse(false)}
+      onFocus={() => setFoco(true)}
+      onBlur={() => setFoco(false)}
+      // O toque no pop-up não é um clique fora da janela que estiver aberta, nem
+      // tira o foco dela: o balão que perde o foco fecha com o que foi digitado.
       onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.preventDefault()}
     >
       {banner.leadId ? <LeadLink leadId={banner.leadId} onNavigate={sair} className={CARTAO}>{conteudo}</LeadLink>
         : banner.href ? <AppLink to={banner.href} onNavigate={sair} className={CARTAO}>{conteudo}</AppLink>

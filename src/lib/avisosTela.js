@@ -9,7 +9,7 @@
 import { ACTIONS, can } from './acesso.js';
 import { hrefFor } from './routes.js';
 import { fmtBRL } from './format.js';
-import { limiteAVencer, tituloDaMetaBatida } from './inicio/avisosNovos.js';
+import { limiteAVencer, parcelasSemRecorte, tituloDaMetaBatida } from './inicio/avisosNovos.js';
 import { somarDias } from './financeiro/telaFinanceiro.js';
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
@@ -56,6 +56,13 @@ function pilha({ tipo, parcelas, titulo, texto, href, acao, hoje }) {
 
 function pilhasDasParcelas({ aVencer, parcelas }, { appUser, tenantId, hoje }) {
   const abreFinanceiro = can(appUser, ACTIONS.TELA_FINANCEIRO);
+  // O aviso do consultor conta só as parcelas dele, e o Financeiro abre com a
+  // academia toda: o link já leva o filtro. Com "Só os dele", a tela filtra.
+  const resp = parcelasSemRecorte(appUser) ? null : `resp=${encodeURIComponent(appUser.id)}`;
+  const financeiro = (sub, busca) => {
+    const query = [busca, resp].filter(Boolean).join('&');
+    return abreFinanceiro ? `${hrefFor(tenantId, 'financeiro', sub)}${query && `?${query}`}` : null;
+  };
   const pilhas = [];
   if (aVencer.length) {
     const ate = limiteAVencer(hoje);
@@ -66,7 +73,7 @@ function pilhasDasParcelas({ aVencer, parcelas }, { appUser, tenantId, hoje }) {
       tipo: 'a-vencer', parcelas: aVencer, hoje,
       titulo: plural(aVencer.length, 'parcela a vencer', 'parcelas a vencer'),
       texto: `${quando} · ${reais(aVencer)}`.replace(/^./, (c) => c.toUpperCase()),
-      href: abreFinanceiro ? `${hrefFor(tenantId, 'financeiro', { sub: 'a-receber' })}?de=${hoje}&ate=${ate}` : null,
+      href: financeiro({ sub: 'a-receber' }, `de=${hoje}&ate=${ate}`),
       acao: 'Ver em A receber',
     }));
   }
@@ -75,7 +82,7 @@ function pilhasDasParcelas({ aVencer, parcelas }, { appUser, tenantId, hoje }) {
       tipo: 'vencida', parcelas, hoje,
       titulo: plural(parcelas.length, 'parcela vencida', 'parcelas vencidas'),
       texto: `${reais(parcelas)} para receber`,
-      href: abreFinanceiro ? hrefFor(tenantId, 'financeiro') : null,
+      href: financeiro(),
       acao: 'Cobrar no Financeiro',
     }));
   }
@@ -125,20 +132,28 @@ function transferencia(h) {
 // já saíram da tela. O que chega em quantidade vira um aviso só.
 const JUNTA_A_PARTIR_DE = 3;
 
+const chaveIndicacao = (r) => `r-${r.id}`;
+// O mesmo lead pode passar de novo para a pessoa no mesmo dia, e é aviso novo. O
+// lote já tem um id por transferência, e a hora dele muda enquanto os leads chegam.
+const chaveTransferencia = (h) => (h.leadId ? `h-${h.id}-${h.at.getTime()}` : `h-${h.id}`);
+
 export function bannersDosAvisos({ feed, desde, fechados = new Set() }) {
-  const chegou = (x, prefixo) => x.unread && x.at.getTime() >= desde && !fechados.has(`${prefixo}${x.id}`);
-  const indicacoes = feed.referrals.filter((r) => chegou(r, 'r-'));
-  const transferidos = feed.handoffs.filter((h) => chegou(h, 'h-'));
+  const chegou = (chaveDe) => (x) => x.unread && x.at.getTime() >= desde && !fechados.has(chaveDe(x));
+  const indicacoes = feed.referrals.filter(chegou(chaveIndicacao));
+  const transferidos = feed.handoffs.filter(chegou(chaveTransferencia));
+  // A chave do grupo é a do mais antigo: o que chega depois entra no mesmo
+  // aviso, e o que chega com ele saindo da tela vira um aviso novo.
+  const grupo = (lista, chaveDe) => ({ key: `grupo-${chaveDe(lista.at(-1))}`, chaves: lista.map(chaveDe), at: lista[0].at, leadId: null });
   const banners = [];
 
   if (indicacoes.length >= JUNTA_A_PARTIR_DE) {
     banners.push({
-      key: 'indicacoes', chaves: indicacoes.map((r) => `r-${r.id}`), tipo: 'indicacao', at: indicacoes[0].at,
-      titulo: `${indicacoes.length} novas indicações`, texto: 'Chegaram pelo link de indicação. Abra para ver.', leadId: null,
+      ...grupo(indicacoes, chaveIndicacao), tipo: 'indicacao',
+      titulo: `${indicacoes.length} novas indicações`, texto: 'Chegaram pelo link de indicação. Abra para ver.',
     });
   } else {
     banners.push(...indicacoes.map((r) => ({
-      key: `r-${r.id}`, chaves: [`r-${r.id}`], tipo: 'indicacao', at: r.at, titulo: 'Nova indicação', leadId: r.id,
+      key: chaveIndicacao(r), chaves: [chaveIndicacao(r)], tipo: 'indicacao', at: r.at, titulo: 'Nova indicação', leadId: r.id,
       texto: `${r.referredByName ? `${r.referredByName} indicou ${r.name}` : `${r.name} chegou pelo link de indicação`}${r.modalidade ? `, para ${r.modalidade}` : ''}.`,
     })));
   }
@@ -146,14 +161,14 @@ export function bannersDosAvisos({ feed, desde, fechados = new Set() }) {
   if (transferidos.length >= JUNTA_A_PARTIR_DE) {
     const total = transferidos.reduce((s, h) => s + h.total, 0);
     banners.push({
-      key: 'transferencias', chaves: transferidos.map((h) => `h-${h.id}`), tipo: 'transferencia', at: transferidos[0].at,
-      titulo: 'Transferência de carteira', texto: `${pessoas(total)} passaram para você.`, leadId: null,
+      ...grupo(transferidos, chaveTransferencia), tipo: 'transferencia',
+      titulo: 'Transferência de carteira', texto: `${pessoas(total)} passaram para você.`,
     });
   } else {
     banners.push(...transferidos.map((h) => {
       const quem = h.total > 1 ? pessoas(h.total) : h.name;
       return {
-        key: `h-${h.id}`, chaves: [`h-${h.id}`], tipo: 'transferencia', at: h.at, titulo: 'Transferência de carteira', leadId: h.leadId,
+        key: chaveTransferencia(h), chaves: [chaveTransferencia(h)], tipo: 'transferencia', at: h.at, titulo: 'Transferência de carteira', leadId: h.leadId,
         texto: h.byName ? `${h.byName} passou ${quem} para você.` : `${quem} ${h.total > 1 ? 'passaram' : 'passou'} para você.`,
       };
     }));

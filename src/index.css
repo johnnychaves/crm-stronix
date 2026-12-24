@@ -465,6 +465,9 @@
   backdrop-filter: blur(28px) saturate(180%);
   box-shadow: 0 0 0 .5px rgba(15, 23, 42, .1), 0 18px 44px -10px rgba(15, 23, 42, .28), 0 2px 6px rgba(15, 23, 42, .06);
 }
+/* A sombra do vidro está fora de camada e cobre o anel-foco, que também é
+   box-shadow: aqui o anel é um contorno. */
+.aviso-vidro:not(.aviso-painel):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .dark .aviso-vidro {
   background: rgba(40, 41, 47, .84);
   box-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 20px 50px -10px rgba(0, 0, 0, .75);
