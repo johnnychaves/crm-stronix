@@ -5,6 +5,9 @@
 //   liberado por alguns dias fica de fora;
 // - contrato não assinado depois do prazo do plano (listaDeBloqueados, a conta
 //   da tela Clientes bloqueados);
+// - cartão do plano recorrente recusado até a última tentativa (STRONIX Pay,
+//   Johnny, 24/12/2026). Sai quando a parcela é paga ou quando a equipe libera
+//   por alguns dias;
 // - Next Fit: quem veio de lá bloqueado (bloqueioNextFit.js), com a dívida de lá,
 //   que não vira parcela.
 // Contrato vencido não bloqueia ninguém: fica em Renovações. Puro.
@@ -12,6 +15,7 @@ import { indexContracts, personStatesAt } from '../../operacional/base.js';
 import { vigentesMaisRecentesAt } from '../../metas/medir.js';
 import { CONTRACT_STATUS, deriveContractStatus, neverTookEffect } from '../../contracts.js';
 import { listaDeBloqueados } from '../../contratoModelos/assinatura.js';
+import { bloqueadosNoCartao } from '../../pay/recorrencia.js';
 import { bloqueadosNaNextFit } from '../../bloqueioNextFit.js';
 import { diaEmBrasilia, diaValido, diasEntre, hojeEmBrasilia, somarDias } from '../../faltosos/dias.js';
 import { applyCut, cutCode, cutLabelOf, fmtDate } from '../leads/base.js';
@@ -23,6 +27,7 @@ import {
 export const DIAS_ANTES = 3;
 export const MOTIVOS = Object.freeze({
   inadimplencia: 'Inadimplência',
+  cartao: 'Cartão recusado',
   assinatura: 'Contrato não assinado',
   nextfit: 'Bloqueado na Next Fit',
 });
@@ -84,6 +89,15 @@ export function candidatosDoBloqueio({ contracts = [], assinaturas = [], inadimp
     motivo(c.personKey, c.leadId, c, {
       tipo: 'assinatura', desde: diaEmBrasilia(new Date(a.bloqueiaEm)), hora: horaEmBrasilia(a.bloqueiaEm), ainda,
     });
+  });
+
+  // O cartão acaba as tentativas de manhã, depois de quem treina cedo: a
+  // passagem do próprio dia não conta como entrada de bloqueado.
+  const liberados = new Set(inadimplentes.filter((l) => !l.bloqueio.bloqueado).map((l) => l.lead.id));
+  bloqueadosNoCartao(contracts).forEach((b) => {
+    const c = porContrato.get(b.id);
+    if (liberados.has(c.leadId)) return;
+    motivo(c.personKey, c.leadId, c, { tipo: 'cartao', desde: b.desde, hora: '24:00' });
   });
 
   bloqueadosNaNextFit(nextFit).forEach(({ lead, bloqueio }) => {
@@ -161,6 +175,8 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
   const doMotivo = (id, note) => ({ key: situacao(id), name: MOTIVOS[id], value: quantos(situacao(id)), ...(note ? { note } : {}) });
   const cells = [
     doMotivo('inadimplencia', 'parcela vencida'),
+    // Só na academia que já cobra algum plano no cartão todo mês.
+    ...(ctx.contracts.some((c) => c.recorrencia) ? [doMotivo('cartao', 'as tentativas acabaram')] : []),
     doMotivo('assinatura'),
     doMotivo('nextfit', 'vieram de lá'),
     { key: ENTROU, name: 'Entraram mesmo assim', value: quantos(ENTROU), tone: 'rose', note: 'passaram na catraca', rule: true },

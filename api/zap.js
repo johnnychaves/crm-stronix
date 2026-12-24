@@ -46,6 +46,8 @@ import { handleCoach } from './_coach.js';
 import { handleTv } from './_tv.js';
 import { handleLoja } from './_loja.js';
 import { handleAssinatura } from './_assinatura.js';
+import { handlePay, handlePayAviso } from './_pay.js';
+import { handlePayDiario } from './_payRecorrencia.js';
 import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
@@ -219,6 +221,9 @@ async function cardFor(tenantId, matchKey, { strictWards = false } = {}) {
 }
 
 export default withSentry(async function handler(req, res) {
+  // O aviso do Asaas (STRONIX Pay) vem sem `action` no corpo: é decidido
+  // pela query, antes do caminho do login.
+  if (req.method === 'POST' && req.query?.acao === 'pay-aviso') return handlePayAviso(req, res);
   // O aviso do emissor das notas fiscais (segredo próprio, api/_notaFiscal.js). O
   // corpo é o do emissor, sem `action`, por isso o desvio é pela query.
   if (req.method === 'POST' && req.query?.acao === 'nota-aviso') return handleNotaAviso(req, res);
@@ -231,6 +236,7 @@ export default withSentry(async function handler(req, res) {
   // E as notas fiscais de serviço, também de hora em hora (api/_notaFiscal.js).
   if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
   // E os pontos do Clube de recompensas, uma vez por dia (api/_clube.js).
+  if (req.method === 'GET' && req.query?.acao === 'pay-diario') return handlePayDiario(req, res);
   if (req.method === 'GET' && req.query?.acao === 'clube-diario') return handleClubeDiario(req, res);
 
   // A foto do cadastro na Comunidade do app do aluno (api/_comunidadeFoto.js).
@@ -306,6 +312,8 @@ async function handlePost(req, res) {
   // pelo ID token): a prévia do Lançar contrato e o envio do link. Quem as
   // atende é o api/_assinatura.js.
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
+  // STRONIX Pay (link de pagamento da parcela pelo Asaas): ID token da equipe.
+  if (typeof action === 'string' && action.startsWith('pay-')) return handlePay(req, res);
   // As ações nota-* são da nota fiscal de serviço (equipe logada, pelo ID
   // token). Quem as atende é o api/_notaFiscal.js.
   if (typeof action === 'string' && action.startsWith('nota-')) return handleNotaFiscal(req, res);

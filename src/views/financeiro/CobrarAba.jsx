@@ -18,6 +18,7 @@ import { fraseDoItem, mensagemDeCobranca } from '../../lib/financeiro/cobranca.j
 import { LIMITE_LISTA, agoraDe, brl, comPulados, descricaoDoItem, diaCurto, donoDoTitulo, plural, primeiroDoItem } from '../../lib/financeiro/telaFinanceiro.js';
 import { CaixaResumo } from './CaixaAba.jsx';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
+import { payLigado, seloDoLink } from '../../lib/pay/link.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_CONVERSAR, BOTAO_FANTASMA, CARTAO } from './estilos.js';
 
 const GRADE = 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start';
@@ -112,6 +113,10 @@ export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, co
     window.open(href, '_blank', 'noopener,noreferrer');
   };
   const pode = acoesDoFinanceiro(appUser);
+  // STRONIX Pay: o link é da parcela mais antiga do item (a que o Receber
+  // marca primeiro); o selo diz se ela já tem um link valendo.
+  const podeLink = pode.receber && payLigado(appUser);
+  const selo = podeLink ? seloDoLink(primeiro.pagamentoLink, hoje) : null;
   const acao = (tipo) => onAcao({ tipo, leadId: agora.leadId, contratoId: agora.contratoId ?? null, tituloId: primeiro.id, marcados: agora.titulos.map((t) => t.id) });
   const ficha = leadHref?.(agora.leadId);
   const depois = ordem.filter((i) => i.chave !== agora.chave);
@@ -138,6 +143,11 @@ export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, co
           <p className="mt-1 text-[13px] text-muted-foreground">
             {descricaoDoItem(agora, contratosById)} · venceu {diaCurto(primeiro.vencimento, hoje)}{dono.nome ? ` · vendida por ${dono.nome}` : ''}
           </p>
+          {selo && (
+            <p className={cn('mt-2 inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-semibold', selo.tom === 'azul' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : selo.tom === 'vermelho' ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200' : 'bg-muted text-muted-foreground')}>
+              {selo.texto}
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
             <ConversarMenu
               triggerClassName={BOTAO_CONVERSAR}
@@ -146,6 +156,7 @@ export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, co
               onStronizap={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone, mensagem)) : null}
             />
             {pode.receber && <button type="button" onClick={() => acao('receber')} className={BOTAO_CHEIO}>Receber</button>}
+            {podeLink && <button type="button" onClick={() => acao('link')} className={BOTAO_CONTORNO}>Link para pagar</button>}
             {pode.vencimento && <button type="button" onClick={() => acao('trocar')} className={BOTAO_CONTORNO}>Trocar vencimento</button>}
             {agora.contratoId && pode.renegociar && <button type="button" onClick={() => acao('renegociar')} className={BOTAO_CONTORNO}>Renegociar</button>}
             {ordem.length > 1 && <button type="button" onClick={pular} className={BOTAO_FANTASMA}>Pular</button>}

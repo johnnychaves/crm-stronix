@@ -52,6 +52,11 @@ export const useTitulosAbertosEntre = ({ db, de, ate, dono = null, active = true
 export const useTitulosPagosNoDia = ({ db, dia, dono = null, active = true }) =>
   useAoVivo(db, comDono(dono, dia ? [['recebimento.data', '==', dia]] : null), active);
 
+// As parcelas com link de pagamento criado desde `desde` (ISO, aba Links do
+// STRONIX Pay). Sem dono, índice automático de um campo; com dono, o índice
+// (donoAuthUid, pagamentoLink.criadoEm).
+export const useTitulosComLink = ({ db, desde, dono = null, active = true }) =>
+  useAoVivo(db, comDono(dono, desde ? [['pagamentoLink.criadoEm', '>=', desde]] : null), active);
 // As pagas entre dois dias (os Relatórios, no máximo um ano). Com dono, usa o
 // índice (donoAuthUid, recebimento.data).
 export const useTitulosPagosEntre = ({ db, de, ate, dono = null, active = true }) =>

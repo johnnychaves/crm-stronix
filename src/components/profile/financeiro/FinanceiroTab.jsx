@@ -9,7 +9,7 @@
 // Com a nota fiscal ligada alguma vez, a tabela ganha a coluna Nota fiscal e a
 // que não saiu vira um aviso em cima (spec 2026-12-16-nota-fiscal-design).
 import { Fragment, useRef, useState } from 'react';
-import { AlertTriangle, CalendarClock, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { acoesDoFinanceiro } from '../../../lib/financeiro/permissoes.js';
@@ -23,6 +23,9 @@ import { CancelarTituloModal } from '../../../modals/CancelarTituloModal.jsx';
 import { TrocarVencimentoModal } from '../../../modals/TrocarVencimentoModal.jsx';
 import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
+import { LinkPagamentoModal } from '../../../modals/LinkPagamentoModal.jsx';
+import { cancelarLinksDasParcelas } from '../../../lib/pay/chamarPay.js';
+import { VIA_CARTAO, payLigado, seloDoLink } from '../../../lib/pay/link.js';
 import { SeloDaNota } from '../../financeiro/SeloDaNota.jsx';
 import { AppLink } from '../../nav/AppLink.jsx';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
@@ -56,7 +59,9 @@ function notaDe(t, situacao, hoje) {
   if (situacao === 'pago') {
     const r = t.recebimento || {};
     const parte = r.valorCentavos != null && r.valorCentavos < t.valorCentavos ? `${brl(r.valorCentavos)} de ${brl(t.valorCentavos)}` : null;
-    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte].filter(Boolean).join(' · ');
+    // A cobrança do cartão cadastrado também chega pela Stripe, mas ninguém abriu link.
+    const jeito = r.porId !== 'stripe' ? null : t.pagamentoLink?.via === VIA_CARTAO ? 'cobrança automática' : 'pelo link';
+    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, jeito].filter(Boolean).join(' · ');
   }
   if (situacao === 'vencido') return `Venceu há ${plural(diasDeAtraso(t, hoje), 'dia', 'dias')}`;
   if (situacao === 'cancelado') {
@@ -83,10 +88,10 @@ function Total({ titulo, valor, linha, tom }) {
 
 // O menu da linha em aberto, de quem vende. A janela abre depois de o menu
 // fechar e devolver o foco ao botão (o MoreActionsMenu explica por quê).
-function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, onCancelar }) {
+function MenuDaParcela({ rotulo, pode, podeRenegociar, podeLink = false, onLink, onTrocar, onRenegociar, onCancelar }) {
   const depois = useRef(null);
   // Sem nenhuma ação liberada pelo perfil, o menu nem aparece.
-  if (!pode.vencimento && !(podeRenegociar && pode.renegociar) && !pode.cancelar) return null;
+  if (!podeLink && !pode.vencimento && !(podeRenegociar && pode.renegociar) && !pode.cancelar) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -105,6 +110,11 @@ function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, o
           if (run) setTimeout(run, 0);
         }}
       >
+        {podeLink && (
+          <DropdownMenuItem onSelect={() => { depois.current = onLink; }} className="cursor-pointer">
+            <Link2 className="size-4" aria-hidden="true" /> Link para pagar
+          </DropdownMenuItem>
+        )}
         {pode.vencimento && (
           <DropdownMenuItem onSelect={() => { depois.current = onTrocar; }} className="cursor-pointer">
             <CalendarClock className="size-4" aria-hidden="true" /> Trocar vencimento
@@ -127,6 +137,12 @@ function MenuDaParcela({ rotulo, pode, podeRenegociar, onTrocar, onRenegociar, o
     </DropdownMenu>
   );
 }
+
+const TOM_DO_SELO = {
+  azul: 'text-brand-700 dark:text-[#9FBCFF]',
+  cinza: 'text-muted-foreground',
+  vermelho: 'font-semibold text-rose-700 dark:text-rose-300',
+};
 
 // A nota da parcela paga: a situação dela ou, no cartão parcelado, quantas já
 // saíram, que abre o Ver recebimento. A parcela sem nota fica com o traço.
@@ -158,7 +174,7 @@ function NotaQueNaoSaiu({ nome, nota, ocupada, podeEmitir, onTentar }) {
   );
 }
 
-function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registrar, abrir, notas, onPdf }) {
+function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna, registrar, abrir, notas, onPdf }) {
   const comNotas = notas != null;
   return (
     <div className="mt-2.5 overflow-x-auto overscroll-x-contain">
@@ -179,6 +195,7 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
             const nota = notaDe(t, s, hoje);
             const devendo = s === 'aberto' || s === 'vencido';
             const nome = nomeDaLinha(t);
+            const selo = seloDoLink(t.pagamentoLink, hoje);
             return (
               <tr key={t.id} data-situacao={s} className={cn('border-b border-border last:border-b-0', s === 'vencido' && 'bg-rose-500/[0.04]')}>
                 <td className="px-2.5 py-[11px] font-medium">{nome}</td>
@@ -190,6 +207,11 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
                     {SITUACAO[s].texto}
                   </span>
                   {nota && <span className="ml-2 text-[12.5px] text-muted-foreground">{nota}</span>}
+                  {selo && (
+                    <span className={cn('mt-1 flex items-center gap-1 text-[12px]', TOM_DO_SELO[selo.tom])}>
+                      <Link2 size={12} aria-hidden="true" />{selo.texto}
+                    </span>
+                  )}
                 </td>
                 {comNotas && (
                   <td className="px-2.5 py-[11px]">
@@ -209,6 +231,8 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, primeiraColuna, registra
                           rotulo={nome}
                           pode={pode}
                           podeRenegociar={Boolean(t.contratoId)}
+                          podeLink={podeLink}
+                          onLink={() => abrir('link', t.id)}
                           onTrocar={() => abrir('trocar', t.id)}
                           onRenegociar={() => abrir('renegociar', t.id)}
                           onCancelar={() => abrir('cancelar', t.id)}
@@ -241,9 +265,10 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const agora = agoraFixo || relogio;
   // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar' | 'trocar' | 'renegociar' | 'nova', id }.
   const [acao, setAcao] = useState(null);
+  const configFinanceiro = useGeneralConfig()?.financeiro;
   const celulas = useRef(new Map());
   const novaRef = useRef(null);
-  const comNotas = temNotaFiscal(useGeneralConfig()?.financeiro?.notaFiscal);
+  const comNotas = temNotaFiscal(configFinanceiro?.notaFiscal);
   const { notas: notasLidas } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoFiltro(appUser, 'financeiro'), active: ativo && comNotas });
   const daNota = useAcoesDaNota();
 
@@ -253,6 +278,8 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const hoje = hojeEmBrasilia(agora);
   const pode = acoesDoFinanceiro(appUser);
   const comAcoes = Boolean(db && lead);
+  // O link para pagar (STRONIX Pay) é de quem recebe, só com o Pay ligado.
+  const podeLink = comAcoes && pode.receber && payLigado(appUser);
   const contratoDe = (id) => (contratos || []).find((c) => c.id === id) || null;
   const abrir = (tipo, id = null) => setAcao({ tipo, id });
   const registrar = (id) => (el) => { if (el) celulas.current.set(id, el); else celulas.current.delete(id); };
@@ -265,6 +292,9 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   };
   const aberto = acao?.id ? titulos.find((t) => t.id === acao.id) || null : null;
   const base = { db, lead, appUser, onClose: fechar, onDone: fechar };
+  // Recebida, cancelada ou renegociada à mão, a parcela não precisa mais do
+  // link: o servidor cancela na Stripe só os das parcelas que mudaram.
+  const fecharECancelarLinks = () => { cancelarLinksDasParcelas(titulos.filter((t) => t.status === 'aberto')); fechar(); };
   const props = aberto ? { ...base, titulo: aberto, contrato: contratoDe(aberto.contratoId) } : null;
   const emAbertoDoMesmo = aberto ? titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId) : [];
 
@@ -280,12 +310,13 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   // "Lançar e receber" perdia o Receber.
   const janelas = (
     <Fragment key="janelas">
-      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
+      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} onDone={fecharECancelarLinks} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
       {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulo={comNomeNaTela(aberto)} titulos={titulos} />}
-      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} titulo={comNomeNaTela(aberto)} />}
+      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} onDone={fecharECancelarLinks} titulo={comNomeNaTela(aberto)} />}
+      {acao?.tipo === 'link' && aberto && <LinkPagamentoModal {...props} config={configFinanceiro} agora={agora} />}
       {acao?.tipo === 'trocar' && aberto && <TrocarVencimentoModal {...props} agora={agora} />}
       {acao?.tipo === 'renegociar' && aberto && (
-        <RenegociarModal {...base} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
+        <RenegociarModal {...base} onDone={fecharECancelarLinks} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
       )}
       {acao?.tipo === 'nova' && <NovaCobrancaModal {...base} contratos={contratos} agora={agora} />}
     </Fragment>
@@ -315,7 +346,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const grupos = [...porContrato.entries()]
     .map(([id, lista]) => ({ id, contrato: contratoDe(id), venda: vendaDe(id), lista: lista.slice().sort(emOrdem) }))
     .sort((a, b) => (b.venda?.getTime() || 0) - (a.venda?.getTime() || 0));
-  const tabela = { hoje, comAcoes, pode, registrar, abrir, notas: comNotas ? notasLidas || [] : null, onPdf: (n) => daNota.agir('pdf', n) };
+  const tabela = { hoje, comAcoes, pode, podeLink, registrar, abrir, notas: comNotas ? notasLidas || [] : null, onPdf: (n) => daNota.agir('pdf', n) };
   // Uma nota pode cobrir várias parcelas do mesmo recebimento: um aviso só.
   const naoSairam = [];
   if (comNotas) {

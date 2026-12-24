@@ -5,14 +5,14 @@
 // próximo), que só oferece a matrícula nova. Os botões vêm do heroActionsOf
 // (lib/contractsTab.js) e os textos, do lib/contratoNaFicha.js.
 // Mockup: https://claude.ai/artifact/EzfAKu1K39Brn5NbpNb5Sa
-import { PauseCircle, Play, PlayCircle, RefreshCw, Ticket, UserPlus } from 'lucide-react';
+import { CalendarX2, PauseCircle, Play, PlayCircle, RefreshCw, Ticket, UserPlus } from 'lucide-react';
 import { CONTRACT_STATUS } from '../../../lib/contracts.js';
 import { CONTRACT_ORIGIN, HISTORY_STATUS } from '../../../lib/contractHistory.js';
 import { fmtDia, fraseDaVigencia, origemDoContrato } from '../../../lib/contratoNaFicha.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { cn } from '../../../lib/utils.js';
 import { BOTAO_CHEIO, BOTAO_GRANDE } from '../../../views/financeiro/estilos.js';
-import { CARTAO_CONTRATO, CONTRACT_TONE, LINK_BTN_DANGER } from './tone.js';
+import { CARTAO_CONTRATO, CONTRACT_TONE, LINK_BTN, LINK_BTN_DANGER } from './tone.js';
 import { AdicionaisLinhas, Dado, StatusChip } from './shared.jsx';
 import { ContratoMenu } from './ContratoMenu.jsx';
 
@@ -21,7 +21,7 @@ const LARANJA = 'bg-[#C2410C] hover:bg-[#9A3412]';
 const VISITA = 'bg-teal-700 hover:bg-teal-800';
 
 export function ContractHeroCard({
-  lead, hero, status, hasNext, closed = false, countdown, facts, vigencia, missed, actions, isReadOnly, loading, aviso = null, marcado = null, podeDesmarcar = true,
+  lead, hero, status, hasNext, closed = false, countdown, facts, vigencia, missed, actions, isReadOnly, loading, aviso = null, marcado = null, podeDesmarcar = true, encerra = null, podeDesfazerFim = true,
   modalidades = null, pagamento = null, trancamento = null, assinatura = null, freepassesLoading = false,
   onRenew, onEditContract, onContractAction, onActivate, onEnroll = null, onLaunchFreepass = null
 }) {
@@ -113,6 +113,16 @@ export function ContractHeroCard({
           <span className="num min-w-0 flex-1 text-[14px] text-yellow-900 dark:text-yellow-200">{marcado.texto}</span>
           {!isReadOnly && podeDesmarcar && (
             <button type="button" onClick={() => onContractAction('desmarcar', hero)} disabled={loading} className={LINK_BTN_DANGER}>Desmarcar</button>
+          )}
+        </div>
+      )}
+      {/* O encerramento programado do contrato recorrente (EncerrarRecorrenteModal). */}
+      {encerra && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-amber-500/10 px-5 py-3 sm:px-7">
+          <CalendarX2 size={16} className="flex-none text-amber-800 dark:text-amber-300" aria-hidden="true" />
+          <span className="num min-w-0 flex-1 text-[14px] text-amber-900 dark:text-amber-200">{encerra}</span>
+          {!isReadOnly && podeDesfazerFim && (
+            <button type="button" onClick={() => onContractAction('desfazerSaida', hero)} disabled={loading} className={LINK_BTN}>Desfazer</button>
           )}
         </div>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ACTIONS, can } from '../lib/acesso.js';
 import {
-  PROBLEMA_ORDEM, adicionaisAoTrocarPlano, resumoDasParcelas, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
+  PROBLEMA_ORDEM, adicionaisAoTrocarPlano, linhasDaCobranca, resumoDasParcelas, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
   passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
 } from '../lib/lancarContrato.js';
 import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
@@ -11,7 +11,8 @@ import { fmtBRL } from '../lib/format.js';
 import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
 import { DISCOUNT_MODES, plansWithSales } from '../lib/renewal.js';
 import { commitMatricula } from '../lib/contractsWrites.js';
-import { parcelasNoCartao, regraDeComissao, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { parcelasNoCartao, regraDeComissao, regraDeRecorrencia, regraDeTrancamento } from '../lib/contratosRegras.js';
+import { payLigado } from '../lib/pay/link.js';
 import { regraDeAgenda } from '../lib/agenda/regra.js';
 import { avisoDaTroca, avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { useGravarLancamento } from '../hooks/useGravarLancamento.js';
@@ -23,8 +24,10 @@ import { Announcer } from '../components/lancar/partesDoModal.jsx';
 import { PassoInicio } from '../components/lancar/PassoInicio.jsx';
 import { AdicionalBloco } from './AdicionalBloco.jsx';
 import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
+import { CartaoDoAlunoModal } from './CartaoDoAlunoModal.jsx';
 import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
 import { PassoParcelas } from '../components/lancar/PassoParcelas.jsx';
+import { PassoCobranca } from '../components/lancar/PassoCobranca.jsx';
 import { PassoAssinatura } from '../components/lancar/PassoAssinatura.jsx';
 import { chamarAssinatura, usePreviaDaAssinatura } from '../hooks/useAssinatura.js';
 import {
@@ -44,8 +47,8 @@ import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose`, `db`, `usersList` e `onDone({ stale })`.
 // Plano e contratos vêm de useGeneralConfig.
-const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas', assinatura: 'Contrato para assinar' };
-const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.', assinatura: 'O aluno recebe o link e assina pelo celular.' };
+const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas', cobranca: 'Cobrança no cartão', assinatura: 'Contrato para assinar' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.', cobranca: 'O aluno cadastra o cartão pelo celular dele. Ninguém digita o número aqui.', assinatura: 'O aluno recebe o link e assina pelo celular.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
 const DATAS_VAZIAS = { chave: '', datas: {} };
 
@@ -111,9 +114,12 @@ function LancarContratoGaveta({
   );
   const top = useMemo(() => maisVendidos(planos, contratos), [planos, contratos]);
   const plano = ativos.find((p) => p.id === est.planoId) || null;
+  // O plano com recorrência é cobrado todo mês no cartão do aluno (STRONIX Pay).
+  const regraRec = regraDeRecorrencia(plano);
+  const recorrente = Boolean(regraRec);
   // O contrato para assinar: o passo existe quando o plano tem modelo.
   const temModelo = Boolean(regraDeAssinatura(plano).modeloId);
-  const passos = passosDe({ gestor, assinatura: temModelo }); // o `responsavel` só existe para o gestor
+  const passos = passosDe({ gestor, assinatura: temModelo, recorrente }); // o `responsavel` só existe para o gestor
   const ultimoPasso = passos[passos.length - 1];
   const previa = usePreviaDaAssinatura({ leadId: lead?.id, planoId: plano?.id, ativo: temModelo });
   const canaisAssin = est.assinatura.canais ?? canaisPadrao(previa);
@@ -161,15 +167,16 @@ function LancarContratoGaveta({
   });
 
   // ---- as parcelas: o que gera os títulos e as datas editadas ----
-  const limite = limiteDeParcelas(plano);
-  const jeito = limite < 2 ? 'avista' : est.parcelas.jeito;
+  // Com recorrência não há escolha: uma parcela por mês do plano, no dia do início.
+  const limite = recorrente ? Math.max(valores.meses, 1) : limiteDeParcelas(plano);
+  const jeito = limite < 2 ? 'avista' : recorrente ? 'parcelado' : est.parcelas.jeito;
   const minVezes = jeito === 'entrada' ? 1 : 2;
-  const vezes = Math.min(Math.max(Number(est.parcelas.vezes) || minVezes, minVezes), Math.max(limite, minVezes));
+  const vezes = recorrente ? limite : Math.min(Math.max(Number(est.parcelas.vezes) || minVezes, minVezes), Math.max(limite, minVezes));
   const totalCentavos = Math.round(total * 100);
   const entradaCentavos = lerReais(est.parcelas.entradaTexto) || null;
   const inicioIso = inicio.startsAt ? toDateInputValue(inicio.startsAt) : '';
   const chaveDasParcelas = chaveDoLancamento({ jeito, totalCentavos, vezes, entradaCentavos, inicio: inicioIso });
-  const datasAtuais = est.parcelas.datasEditadas.chave === chaveDasParcelas ? est.parcelas.datasEditadas.datas : {};
+  const datasAtuais = !recorrente && est.parcelas.datasEditadas.chave === chaveDasParcelas ? est.parcelas.datasEditadas.datas : {};
   const gerarParcelas = (datasEditadas) => {
     if (!(totalCentavos > 0)) return { parcelas: [], problema: null };
     if (!inicioIso) return { parcelas: [], problema: 'Escolha a data de início.' };
@@ -199,6 +206,7 @@ function LancarContratoGaveta({
     inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
     descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
+    payDesligado: recorrente && !payLigado(appUser),
   };
   const hojeIso = toDateInputValue(agora);
   const faltaDe = (passo) => (passo === 'assinatura'
@@ -220,7 +228,7 @@ function LancarContratoGaveta({
     if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
     if (id === 'inicio') return fmtDate(inicio.startsAt);
     if (id === 'assinatura') return resumoDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados });
-    if (id === 'parcelas') return resumoDasParcelas({ jeito, parcelas: parc.parcelas });
+    if (id === 'parcelas' || id === 'cobranca') return resumoDasParcelas({ jeito, parcelas: parc.parcelas });
     if (id === 'responsavel') return venda.troca ? `${venda.responsavel.name}, no lugar de ${venda.troca.deNome}` : venda.responsavel.name;
     const desconto = valores.hasDiscount ? `− ${fmtBRL(valores.discountValue)}${est.motivo ? `, ${est.motivo.toLowerCase()}` : ''}` : 'Sem desconto';
     return valores.linhas.length ? `${desconto}, com ${valores.linhas.map((l) => l.nome).join(', ')}` : desconto;
@@ -315,6 +323,8 @@ function LancarContratoGaveta({
         parcelasRegra: parcelasNoCartao(plano),
         comissaoRegra: regraDeComissao(plano),
         agendaRegra: regraDeAgenda(plano),
+        // Sem nada a cobrar (100% de desconto), não há cartão.
+        ...(recorrente && titulos.length ? { recorrenciaRegra: regraRec } : {}),
       },
       adicionais: valores.linhas,
       titulos,
@@ -322,6 +332,7 @@ function LancarContratoGaveta({
       troca: venda.troca,
     }).then((gravado) => { void mandarDepois(gravado); return gravado; }), {
       receber,
+      pedirCartao: recorrente,
       chaveForm: formKey,
       descongelar: () => setSent(null),
       sucesso: isRenewal ? 'Renovação registrada!' : 'Matrícula realizada!',
@@ -333,6 +344,11 @@ function LancarContratoGaveta({
   // fecha quando ele fecha.
   if (g.recebimento) {
     return <ReceberTitulosModal db={db} lead={lead} appUser={appUser} titulo={g.recebimento.titulo} titulos={g.recebimento.titulos} contrato={g.recebimento.contrato} onClose={g.terminar} onDone={g.terminar} />;
+  }
+
+  // O plano com recorrência: a janela em que o aluno recebe o link do cartão.
+  if (g.cartao) {
+    return <CartaoDoAlunoModal lead={lead} appUser={appUser} contratoId={g.cartao.contratoId} titulos={g.cartao.titulos} plano={plano?.name} onClose={g.terminar} />;
   }
 
   const headerSub = isRenewal && lead?.currentContractId
@@ -382,7 +398,11 @@ function LancarContratoGaveta({
               const estado = estadoDe(id);
               // As duas saídas. Durante o envio ficam aria-disabled, e não disabled: o botão clicado
               // mantém o foco, e o clique é ignorado (a trava é do hook).
-              const saidas = (
+              const saidas = recorrente && totalCentavos > 0 ? (
+                <div className="mt-4 flex justify-end">
+                  <button type="button" disabled={Boolean(problemaParaGravar)} aria-disabled={g.enviando || undefined} onClick={() => gravar(false)} className={BTN_PRIMARIO}>Lançar e cadastrar o cartão</button>
+                </div>
+              ) : (
                 <div className="mt-4 flex flex-wrap justify-end gap-2.5">
                   <button type="button" disabled={Boolean(problemaParaGravar)} aria-disabled={g.enviando || undefined} onClick={() => gravar(false)} className={BTN_SECUNDARIO}>Lançar e receber depois</button>
                   {totalCentavos > 0 && <button type="button" disabled={Boolean(problemaParaGravar)} aria-disabled={g.enviando || undefined} onClick={() => gravar(true)} className={BTN_PRIMARIO}>Receber agora</button>}
@@ -390,7 +410,7 @@ function LancarContratoGaveta({
               );
               const continuar = (
                 <div className="mt-4 flex justify-end">
-                  <button type="button" disabled={Boolean(bloqueio)} onClick={avancar} className={BTN_PRIMARIO}>{id === 'valor' ? 'Configurar parcelas' : 'Continuar'}</button>
+                  <button type="button" disabled={Boolean(bloqueio)} onClick={avancar} className={BTN_PRIMARIO}>{id === 'valor' && !recorrente ? 'Configurar parcelas' : 'Continuar'}</button>
                 </div>
               );
               return (
@@ -480,6 +500,7 @@ function LancarContratoGaveta({
                     />
                     </div>
                   )}
+                  {id === 'cobranca' && <PassoCobranca linhas={linhasDaCobranca({ parcelas: parc.parcelas, hoje: hojeIso, meses: valores.meses, renova: regraRec?.renova })} />}
                   {id === 'assinatura' && (
                     <div inert={g.enviando || undefined}>
                       <PassoAssinatura

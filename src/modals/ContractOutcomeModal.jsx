@@ -34,6 +34,10 @@ import { notasFuturasDoContrato } from '../lib/notaFiscal/notas.js';
 import { pedirNota } from '../lib/notaFiscalApi.js';
 import { temNotaFiscal } from '../lib/notaFiscalMes.js';
 import { DarDiasModal, TransferirContratoModal } from './TransferenciaModal.jsx';
+import { ehContratoRecorrente } from '../lib/pay/recorrencia.js';
+import { payLigado } from '../lib/pay/link.js';
+import { EncerrarRecorrenteModal } from './EncerrarRecorrenteModal.jsx';
+import { FimDaRecorrenciaModal } from './FimDaRecorrenciaModal.jsx';
 
 // Desfechos do contrato VIGENTE, ou do contrato em uso quando há renovação
 // marcada: cancelar e reativar, com uma data, às vezes um motivo, e a
@@ -81,7 +85,21 @@ const TONE_CLASS = {
 // própria, com a data de volta e as parcelas (TrancamentoModal).
 const ACOES_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer', 'desmarcar']);
 
+// O contrato recorrente que já começou se encerra com aviso prévio, no dia
+// escolhido (Johnny, 24/12/2026: "no momento que for cancelar o contrato e
+// apenas em contratos recorrentes"). O cancelamento na hora continua nessa
+// janela, e segue para a de sempre. O que ainda não começou só tem a de sempre.
+const encerraComAviso = ({ action, contract, appUser }) => action === 'cancelar' && ehContratoRecorrente(contract)
+  && payLigado(appUser) && diaDo(contract.startsAt) <= hojeEmBrasilia();
+const diaDo = (valor) => {
+  const d = getSafeDateOrNull(valor);
+  return d ? hojeEmBrasilia(d) : '';
+};
+
 function ContractOutcomeModal(props) {
+  const [naHora, setNaHora] = useState(false);
+  if (props.action === 'desfazerSaida') return <FimDaRecorrenciaModal tipo="desfazer" lead={props.lead} contrato={props.contract} fimDia={diaDo(props.contract?.endsAt)} onClose={props.onClose} />;
+  if (!naHora && encerraComAviso(props)) return <EncerrarRecorrenteModal {...props} fimDia={diaDo(props.contract.endsAt)} onNaHora={() => setNaHora(true)} />;
   if (props.action === 'transferir') return <TransferirContratoModal {...props} />;
   if (props.action === 'darDias') return <DarDiasModal {...props} />;
   return ACOES_DO_TRANCAMENTO.has(props.action) ? <TrancamentoModal {...props} /> : <DesfechoModal {...props} />;

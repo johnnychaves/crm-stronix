@@ -55,6 +55,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   coach: 'stronix-coach',
   // Só no trilho do Stronix 2.0. Spec stronix-tv 2026-12-03-reconhecimento-pelo-stronilead.
   tv: 'stronix-tv',
+  // STRONIX Pay (link de pagamento pela Stripe), só no trilho do Stronix 2.0.
+  pay: 'stronix-pay',
   // Só no trilho do Stronix 2.0 (settingsRail.js). Os ids dos catálogos são as
   // chaves de CATALOGS da CatalogsSection.
   contratos: 'contratos',
@@ -162,6 +164,8 @@ export const FINANCEIRO_SUBS = Object.freeze({
   'a-receber': 'a-receber',
   caixa: 'caixa',
   vendas: 'vendas',
+  links: 'links',
+  recorrentes: 'recorrentes',
   // Só desenhada com a nota fiscal ligada alguma vez; sem ela cai na Cobrar.
   notas: 'notas-fiscais',
 });

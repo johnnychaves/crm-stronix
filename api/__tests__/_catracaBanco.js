@@ -37,6 +37,16 @@ function recusarUndefined(valor, onde = 'documento') {
   if (Array.isArray(valor)) valor.forEach((v, i) => recusarUndefined(v, `${onde}[${i}]`));
 }
 
+// O update troca cada campo inteiro: um mapa novo não se junta com o de antes.
+function trocar(anterior, novo) {
+  const saida = { ...anterior };
+  for (const [k, v] of Object.entries(novo)) {
+    if (v === DELETAR) delete saida[k];
+    else saida[k] = resolver(v, saida[k]);
+  }
+  return saida;
+}
+
 export function criarBanco() {
   const docs = new Map();
   let proximoId = 0;
@@ -55,7 +65,7 @@ export function criarBanco() {
   function gravar(partes, dados, modo) {
     recusarUndefined(dados);
     const atual = docs.get(chave(partes));
-    docs.set(chave(partes), modo === 'merge' ? mesclar(atual, dados) : resolver(dados, undefined));
+    docs.set(chave(partes), modo === 'merge' ? mesclar(atual, dados) : modo === 'update' ? trocar(atual, dados) : resolver(dados, undefined));
     gravacoes.push({ caminho: chave(partes), modo });
   }
 
@@ -77,7 +87,7 @@ export function criarBanco() {
       set: async (dados, opcoes) => gravar(partes, dados, opcoes?.merge ? 'merge' : 'set'),
       update: async (dados) => {
         if (!existe(partes)) throw Object.assign(new Error('5 NOT_FOUND'), { code: 5 });
-        gravar(partes, dados, 'merge');
+        gravar(partes, dados, 'update');
       },
       delete: async () => { docs.delete(chave(partes)); },
     };

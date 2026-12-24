@@ -14,6 +14,7 @@ import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
 import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
+import { payLigado } from '../../lib/pay/link.js';
 import { ContratosSection } from './contratos/ContratosSection.jsx';
 import { ModelosContratoSection } from './modelosContrato/ModelosContratoSection.jsx';
 import { MetasSection } from './metas/MetasSection.jsx';
@@ -28,6 +29,7 @@ import { lojaLiberada } from '../../lib/loja.js';
 import { CatracaSection } from './CatracaSection.jsx';
 import { CoachSection } from './CoachSection.jsx';
 import { TvSection } from './TvSection.jsx';
+import { PaySection } from './PaySection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { PerfisSection } from './perfis/PerfisSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
@@ -222,7 +224,7 @@ function SettingsView({
           />
         )}
         {secao === 'contratos' && (
-          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} onLeadsChanged={reloadLeads} />
+          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} payOn={payLigado(appUser)} onLeadsChanged={reloadLeads} />
         )}
         {secao === 'modelosContrato' && (
           <ModelosContratoSection
@@ -280,6 +282,7 @@ function SettingsView({
         {secao === 'tv' && (
           <TvSection db={db} appUser={appUser} listenersActive={listenersActive !== false} />
         )}
+        {secao === 'pay' && <PaySection />}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">
             <SettingsSectionHeader

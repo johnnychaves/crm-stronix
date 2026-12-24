@@ -110,6 +110,25 @@ describe('Clientes bloqueados', () => {
     expect([r.total, celula(r, 'nextfit'), celula(r, 'vao-bloquear')]).toEqual([1, 1, 0]);
   });
 
+  it('o cartão recusado até a última tentativa bloqueia, e o que ainda vai tentar não', () => {
+    const rec = (status, over = {}) => ({ recorrencia: { status, bloqueadaEm: status === 'bloqueada' ? '2026-12-20' : null, tentativa: { motivo: 'Sem limite no cartão' }, ...over } });
+    const r = bloqueadosReport(ctxDe([
+      contrato('fim', rec('bloqueada')), contrato('tenta', rec('recusada')), contrato('ok', rec('ativa')),
+      contrato('saiu', { ...rec('bloqueada'), status: 'cancelado', cancelledAt: B('2026-12-21') }),
+    ], [{ id: 'fim', ...presenca('2026-12-20', '06:30') }]), {});
+    expect(quem(r)).toEqual(['fim']);
+    // Passou cedo no próprio dia, antes de o cartão acabar as tentativas.
+    expect(r.rows[0]).toMatchObject({ motivos: ['cartao'], dias: 2, entrou: false });
+    expect(celula(r, 'cartao')).toBe(1);
+    expect(r.exportRows[0].motivo).toBe('Cartão recusado');
+  });
+
+  it('quem a equipe liberou por alguns dias sai também do cartão recusado', () => {
+    const lib = { lead: { id: 'a' }, centavos: 100, parcelas: 1, bloqueio: { bloqueado: false, desde: '2026-12-07', atraso: 10, vencimento: '2026-12-01', liberadoAte: '2026-12-24' } };
+    const c = contrato('a', { recorrencia: { status: 'bloqueada', bloqueadaEm: '2026-12-20', tentativa: { motivo: 'x' } } });
+    expect(quem(bloqueadosReport(ctxDe([c], [], { inadimplentes: [lib] }), {}))).toEqual([]);
+  });
+
   const devendo = (id, desde, centavos, over = {}) => ({
     lead: { id, consultantAuthUid: 'uid-ana', ...over }, centavos, parcelas: 1,
     bloqueio: { bloqueado: true, desde, atraso: 10, vencimento: '2026-12-01', liberadoAte: null },

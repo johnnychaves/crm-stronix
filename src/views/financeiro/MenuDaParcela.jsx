@@ -11,7 +11,7 @@ import {
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
 
-export function MenuDaParcela({ titulo, nome, pode, onAcao }) {
+export function MenuDaParcela({ titulo, nome, pode, podeLink = false, onAcao }) {
   const depois = useRef(null);
   const { leadHref, from } = useLeadProfile();
   const ficha = leadHref?.(titulo.leadId);
@@ -36,6 +36,7 @@ export function MenuDaParcela({ titulo, nome, pode, onAcao }) {
         }}
       >
         {pode.receber && <DropdownMenuItem onSelect={quando('receber')} className="cursor-pointer">Receber</DropdownMenuItem>}
+        {podeLink && <DropdownMenuItem onSelect={quando('link')} className="cursor-pointer">Link para pagar</DropdownMenuItem>}
         {pode.vencimento && <DropdownMenuItem onSelect={quando('trocar')} className="cursor-pointer">Trocar vencimento</DropdownMenuItem>}
         {titulo.contratoId && pode.renegociar && <DropdownMenuItem onSelect={quando('renegociar')} className="cursor-pointer">Renegociar</DropdownMenuItem>}
         {ficha && (

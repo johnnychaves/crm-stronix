@@ -184,6 +184,11 @@ describe('heroActionsOf: os botões em cada situação', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['cancelar'] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['reativar', 'mudarVolta', 'cancelar'] });
   });
+  it('com o encerramento programado, some o que mexe no fim do contrato', () => {
+    const pode = { transferir: true, darDias: true };
+    expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, encerra: true, pode })).toEqual({ primary: null, actions: ['corrigir', 'trancar'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, encerra: true }).actions).not.toContain('cancelar');
+  });
   it('em uso sem próximo: Renovar, e Corrigir, Trancar, Cancelar', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.A_VENCER })).toEqual({ primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] });

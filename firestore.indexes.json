@@ -337,6 +337,20 @@
           "arrayConfig": "CONTAINS"
         }
       ]
+    },
+    {
+      "collectionGroup": "stronix_titulos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "donoAuthUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pagamentoLink.criadoEm",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

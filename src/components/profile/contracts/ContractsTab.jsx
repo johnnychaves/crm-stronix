@@ -22,6 +22,7 @@ import { regraDeAssinatura, seloDaAssinatura } from '../../../lib/contratoModelo
 import { NextContractStrip } from './NextContractStrip.jsx';
 import { ContratosAnteriores } from './ContratosAnteriores.jsx';
 import { avisoDoTrancado, regraDoContrato, trancamentoDisponivel } from '../../../lib/contratosRegras.js';
+import { faixaDoEncerramento } from '../../../lib/pay/recorrencia.js';
 import { contagemDaVolta, faixaDoMarcado } from '../../../lib/trancamento.js';
 
 // Lead ou cliente sem contrato vigente. O lead lança o freepass aqui e se
@@ -141,10 +142,12 @@ export function ContractsTab({
             || heroCountdownOf({ contract: hero, status: heroStatus, hasNext: likeNext, now })}
           facts={heroFacts}
           missed={missed}
-          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, marcado: Boolean(faixaDoMarcado(hero)), pode, trancamento: freepassOn })}
+          actions={heroActionsOf({ status: heroStatus, hasNext: likeNext, podeTrancar: regraDoContrato(hero).permite, marcado: Boolean(faixaDoMarcado(hero)), encerra: Boolean(faixaDoEncerramento(hero)), pode, trancamento: freepassOn })}
           aviso={freepassOn && heroStatus === CONTRACT_STATUS.TRANCADO ? avisoDoTrancado(trancamentoDisponivel(hero, now)) : null}
           marcado={heroStatus !== CONTRACT_STATUS.TRANCADO ? faixaDoMarcado(hero) : null}
           podeDesmarcar={pode.trancar !== false}
+          encerra={faixaDoEncerramento(hero)}
+          podeDesfazerFim={pode.cancelar !== false}
           isReadOnly={isReadOnly}
           loading={loading}
           onRenew={onRenew}

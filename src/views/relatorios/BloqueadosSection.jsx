@@ -14,7 +14,7 @@ const HEADING = Object.freeze({
   title: 'Clientes bloqueados',
   question: 'Quem não deveria passar na catraca hoje, o motivo e há quanto tempo.',
 });
-const TOM = Object.freeze({ inadimplencia: 'rose', assinatura: 'amber', nextfit: 'slate' });
+const TOM = Object.freeze({ inadimplencia: 'rose', cartao: 'rose', assinatura: 'amber', nextfit: 'slate' });
 const NUM = 'num whitespace-nowrap';
 const VAZIO = <span className="text-muted-foreground">—</span>;
 
@@ -92,7 +92,7 @@ export function BloqueadosSection({ report, listId, year, onCut, exportAction })
         rows={report.rows}
         heading={HEADING}
         emptyTitle={report.cut ? undefined : 'Ninguém bloqueado.'}
-        emptyText={report.cut ? undefined : 'Nenhum cliente bloqueado por inadimplência nem com contrato por assinar depois do prazo.'}
+        emptyText={report.cut ? undefined : 'Nenhum cliente bloqueado por inadimplência, com o cartão recusado ou com contrato por assinar depois do prazo.'}
       />
     </div>
   );

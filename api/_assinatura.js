@@ -145,9 +145,12 @@ export function canaisPossiveis(lead, tenant, agora = new Date()) {
 // produto: o cabeçalho Origin vem de quem chama a api, e um Origin de outro
 // site mandaria pelo e-mail e pelo WhatsApp da academia um link de fora pedindo
 // CPF e nascimento (code review de 15/12/2026). No preview e no local segue a
-// origem aberta, como os links que a pessoa copia na tela.
-export function origemDoLink(tenant, origem, ambiente = process.env.VERCEL_ENV) {
-  return origemDosLinks(tenant, ambiente === 'production' ? '' : (origem || ''));
+// origem aberta, como os links que a pessoa copia na tela; o aviso que sai
+// sozinho não tem origem, e no preview vale o endereço do próprio preview, senão
+// o link do teste cai na produção, que ainda não tem a página (24/12/2026).
+export function origemDoLink(tenant, origem, ambiente = process.env.VERCEL_ENV, doPreview = process.env.VERCEL_BRANCH_URL) {
+  if (ambiente === 'production') return origemDosLinks(tenant, '');
+  return origemDosLinks(tenant, origem || (doPreview ? `https://${doPreview}` : ''));
 }
 
 // --- Leitura -------------------------------------------------------------------
@@ -448,7 +451,7 @@ async function mandarEmail({ para, academia, texto, link, codigo, req }) {
 
 // O WhatsApp escolhido em Mensagens → Ajustes para falar com os alunos. A
 // leitura que falha não segura o contrato: vai pelo número da conversa.
-async function canalDosAlunos(tenantId) {
+export async function canalDosAlunos(tenantId) {
   try {
     const snap = await dataCollection(tenantId, 'stronix_mensagens_config').doc('ajustes').get();
     return canalDosAjustes(dadosDo(snap)).zapCanalId;

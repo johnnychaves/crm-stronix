@@ -37,13 +37,13 @@ const freepassTypes = [{ id: 'f1', name: 'Pilates 2 aulas', modalidadeId: 'm2', 
 
 let root = null;
 let avisos = [];
-async function montar(url = '/acad/configuracoes/contratos') {
+async function montar(url = '/acad/configuracoes/contratos', props = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [url] }, h(ToastContext.Provider, { value: toast },
-      h(ContratosSection, { db: {}, planos, freepassTypes, modalities, onLeadsChanged: vi.fn() }))));
+      h(ContratosSection, { db: {}, planos, freepassTypes, modalities, onLeadsChanged: vi.fn(), ...props }))));
   });
 }
 beforeEach(() => {
@@ -131,6 +131,30 @@ describe('gaveta', () => {
     expect(campo('Número de parcelas').value).toBe('12');
     expect(gaveta().textContent).toContain('Dá R$ 109,00 por mês.');
     expect(botao('Excluir')).toBeTruthy();
+  });
+
+  it('com o STRONIX Pay ligado, o contrato com recorrência pede o valor do mês e a escolha do fim', async () => {
+    await montar(undefined, { payOn: true });
+    await clicar(botao('Novo contrato'));
+    await clicar(botao('Com recorrência'));
+    expect(campo('Duração (meses)').value).toBe('12');
+    expect(gaveta().textContent).not.toContain('Parcelamento no cartão');
+    await digitar(campo('Nome'), 'Clube 12 meses');
+    await digitar(campo('Valor por mês (R$)'), '273,90');
+    expect(gaveta().textContent).toContain('São 12 cobranças de R$ 273,90. Contrato de R$ 3.286,80.');
+    await clicar(botao('Renova sozinho'));
+    expect(campo('Dias de aviso antes de renovar').value).toBe('30');
+    await clicar(botao('Salvar'));
+    expect(grava.gravarContrato.mock.calls[0][1].payload).toMatchObject({
+      tipo: 'com_recorrencia', value: 3286.8, durationMonths: 12, parcelasCartao: 1, recorrencia: { renova: true, avisoDias: 30 },
+    });
+  });
+
+  it('sem o STRONIX Pay, o contrato com recorrência não se cria', async () => {
+    await montar();
+    await clicar(botao('Novo contrato'));
+    expect(botao('Com recorrência').disabled).toBe(true);
+    expect(botao('Com recorrência').textContent).toContain('Ligue o STRONIX Pay');
   });
 
   it('o contrato novo grava o tipo, o trancamento e o parcelamento', async () => {

@@ -102,6 +102,19 @@ describe('maskSensitive', () => {
     expect(maskSensitive(`re_${'a'.repeat(15)}`)).toBe(`re_${'a'.repeat(15)}`);
   });
 
+  it('mascara as chaves da Stripe do STRONIX Pay (secreta, restrita e segredo de webhook)', () => {
+    expect(maskSensitive(`a Stripe recusou sk_test_${'Ab1'.repeat(10)} agora`)).toBe('a Stripe recusou [chave] agora');
+    expect(maskSensitive(`sk_live_${'9z'.repeat(12)}`)).toBe('[chave]');
+    expect(maskSensitive(`rk_test_${'x'.repeat(20)}`)).toBe('[chave]');
+    expect(maskSensitive(`whsec_${'Q1w2'.repeat(6)}`)).toBe('[chave]');
+  });
+
+  it('mascara a chave do Asaas inteira, com o $aach_ do meio e 11 dígitos seguidos', () => {
+    const chave = `$aact_hmlg_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OjA1Mjk1Mzc6OiRhYWNoX12345678901::$aach_abc123`;
+    expect(maskSensitive(`o Asaas recusou ${chave} agora`)).toBe('o Asaas recusou [chave] agora');
+    expect(maskSensitive(`$aact_prod_${'a'.repeat(16)}`)).toBe('[chave]');
+  });
+
   it('deixa como está o texto que só lembra a chave do resend', () => {
     // O re_ no fim de uma palavra (feature_, where_, pre_) não começa chave.
     const textos = [

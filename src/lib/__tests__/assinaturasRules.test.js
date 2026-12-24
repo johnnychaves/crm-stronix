@@ -60,3 +60,17 @@ describe('o resumo da assinatura em stronix_contratos', () => {
     }
   });
 });
+
+// O plano com recorrência (STRONIX Pay): cartão, tentativas, bloqueio e aviso
+// prévio são do servidor. Sem a trava, uma aba da equipe tiraria o bloqueio.
+describe('a cobrança no cartão em stronix_contratos', () => {
+  const criar = contratos.match(/allow create: if ([\s\S]*?);/)?.[1] ?? '';
+  const mudar = contratos.match(/allow update: if ([\s\S]*?);/)?.[1] ?? '';
+  it('o navegador não cria contrato com `recorrencia` nem a muda', () => {
+    expect(criar).toContain("!('recorrencia' in request.resource.data)");
+    expect(mudar).toContain("request.resource.data.get('recorrencia', null) == resource.data.get('recorrencia', null)");
+  });
+  it('a regra copiada do plano na venda não muda depois', () => {
+    expect(mudar).toContain("request.resource.data.get('recorrenciaRegra', null) == resource.data.get('recorrenciaRegra', null)");
+  });
+});

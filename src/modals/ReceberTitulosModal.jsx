@@ -20,7 +20,7 @@ import { Switch } from '../components/ui/switch.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { fmtBRL } from '../lib/format.js';
 import { BANDEIRAS, CODIGO_CARTAO_MAX, cpfFinal, cpfValido, ehCartao, lerReais, limparCodigoCartao, maskCpf, maskReais, PASSA_DO_TOTAL } from '../lib/financeiro/recebimento.js';
-import { CREDITO, ddmmaaaa, destinoDaParcela, DETALHE, FORMAS_PRINCIPAIS, nomeDaForma, OUTRAS_FORMAS, OUTRO_MOTIVO, parcelasVisiveis, PARCELAS_MOSTRA } from '../lib/financeiro/receberTela.js';
+import { CREDITO, ddmmaaaa, destinoDaParcela, DETALHE, FORMAS_PRINCIPAIS, nomeDaForma, OUTRAS_FORMAS, OUTRO_MOTIVO, PAY, parcelasVisiveis, PARCELAS_MOSTRA } from '../lib/financeiro/receberTela.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
 import { taxaDasLinhas, taxaDoRecebimento, textoDaTaxa } from '../lib/financeiro/taxa.js';
@@ -29,6 +29,9 @@ import { acertarNotasDoRecebimento } from '../lib/notaFiscalApi.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { diasDeAtraso, hojeEmBrasilia, limiteDoCartao, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { receberTitulos } from '../lib/financeiro/titulosWrites.js';
+import { payLigado } from '../lib/pay/link.js';
+import { chamarPay } from '../lib/pay/chamarPay.js';
+import { cartaoParaCobrar, cartaoTexto, cartaoVencido, recebeNoPay } from '../lib/pay/recorrencia.js';
 import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
 import { cn } from '../lib/utils.js';
 
@@ -100,6 +103,11 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const base = useId();
   const id = (nome) => `${base}-${nome}`;
 
+  // STRONIX Pay: no plano com recorrência, quem recebe cobra agora no cartão que
+  // o aluno cadastrou, também a parcela que ainda não venceu.
+  const temPay = payLigado(appUser) && recebeNoPay(contrato);
+  const guardado = temPay ? cartaoParaCobrar(contrato) : null;
+  const noGuardado = forma === PAY;
   const cartao = ehCartao(forma);
   const motivoAcr = (motivo === OUTRO_MOTIVO ? motivoLivre : motivo).trim();
   const marcados = lista.filter((t) => sel.includes(t.id));
@@ -111,7 +119,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   // O acréscimo é pago primeiro e por inteiro (distribuirComAcrescimo). O atraso
   // conta até a data do recebimento, como na gravação, e não até hoje.
   const diaDoPagamento = ISO.test(data) && data <= hoje ? data : hoje;
-  const acr = acrescimosDosTitulos(marcados, { hoje: diaDoPagamento, config: cfg });
+  const acr = acrescimosDosTitulos(noGuardado ? [] : marcados, { hoje: diaDoPagamento, config: cfg });
   const acrCobrado = cobrar ? acr.totalCentavos : 0;
   const devidoCentavos = somaCentavos + acrCobrado;
   const valorTexto = valorDigitado ?? (devidoCentavos > 0 ? maskReais(String(devidoCentavos)) : '');
@@ -120,7 +128,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const dispensando = !cobrar && acr.totalCentavos > 0;
   // A taxa da maquininha (Financeiro C, PR 3): só mostra, não muda o valor
   // cobrado. É a soma das taxas de cada título, como a gravação guarda.
-  const pctTaxa = forma ? taxaDoRecebimento({ forma, vezesCartao: forma === CREDITO ? vezes : 1, config: cfg }) : 0;
+  const pctTaxa = forma && !noGuardado ? taxaDoRecebimento({ forma, vezesCartao: forma === CREDITO ? vezes : 1, config: cfg }) : 0;
   const taxaCentavos = dist.problema ? 0 : taxaDasLinhas(dist.linhas, pctTaxa);
   const parte = dist.linhas.find((l) => l.pagoCentavos > 0 && l.ficaCentavos > 0) || null;
   const venceParte = parte ? marcados.find((t) => t.id === parte.id)?.vencimento : null;
@@ -136,6 +144,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     : cfgFalta ? [cfgFalta]
       : !marcados.length ? ['Marque ao menos uma parcela.', 'parcelas']
         : !forma ? ['Escolha a forma de pagamento.', 'formas']
+          : noGuardado && !guardado ? ['Esse plano ainda não tem cartão cadastrado.']
           : cartao && !bandeira ? ['Escolha a bandeira do cartão.', 'bandeiras']
             : cartao && terceiro && !tNome.trim() ? ['Informe o nome do titular do cartão.', 'nome']
               : cartao && terceiro && !cpfValido(tCpf) ? ['Informe um CPF válido do titular do cartão.', 'cpf']
@@ -154,7 +163,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   // Qualquer mudança no formulário tira o erro da gravação anterior.
   const mudar = (fn) => (v) => { setErro(''); fn(v); };
 
-  const marcar = (novos) => { setErro(''); setSel(novos); };
+  // No cartão cadastrado cada parcela é uma cobrança, então vai uma por vez.
+  const marcar = (novos) => { setErro(''); setSel(noGuardado ? novos.slice(-1) : novos); };
   const todas = marcados.length === lista.length;
   const visiveis = parcelasVisiveis(lista, fixas, verTodas);
   const escondidas = lista.length - visiveis.length;
@@ -179,6 +189,11 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
       setNsu('');
     }
     if (nova !== CREDITO) setVezes(1);
+    if (nova === PAY) {
+      setValorDigitado(null);
+      setData(hoje);
+      setSel((antes) => lista.filter((t) => antes.includes(t.id)).slice(0, 1).map((t) => t.id));
+    }
   };
   // Tirar um campo do "+" apaga o que estava nele, e o foco volta ao link.
   const tirar = (nome, limpar) => {
@@ -243,6 +258,34 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     } catch (e) {
       if (!e?.code) console.error('Erro ao receber os títulos:', e);
       setErro(e?.code ? e.message : 'Não foi possível salvar. Tente de novo.');
+    }
+    enviando.current = false;
+    setBusy(false);
+  };
+
+  // A cobrança é do servidor, que também dá a baixa. A recusa fica na janela,
+  // para a pessoa escolher outra forma ali mesmo.
+  const cobrarNoGuardado = async () => {
+    if (enviando.current || busy || falta) return;
+    enviando.current = true;
+    setBusy(true);
+    setErro('');
+    const t = marcados[0];
+    try {
+      const r = await chamarPay('pay-rec-cobrar', { contratoId: contrato.id, tituloId: t.id });
+      if (r.resultado === 'recusado') setErro(`Cartão recusado. ${r.motivo || 'O banco não aprovou'}. Nada foi cobrado. Escolha outra forma ou troque o cartão em Mais ações.`);
+      else if (r.resultado === 'conferir') setErro('O cartão foi cobrado, mas a parcela mudou no meio. Veja em Financeiro, aba Links.');
+      else if (r.resultado !== 'pago') setErro('A Stripe ainda não respondeu. Tente de novo em instantes: a parcela não é cobrada duas vezes.');
+      else {
+        acertarNotasDoRecebimento(financeiro?.notaFiscal, [t.id]);
+        setFim({
+          linhas: [{ id: t.id, rotulo: t.rotulo, pagoCentavos: t.valorCentavos, ficaCentavos: 0 }],
+          restanteCentavos: 0, valorCentavos: t.valorCentavos, forma: cartaoTexto(guardado), data: hoje, acrescimoCentavos: 0,
+          comprovante: r.comprovante ?? null,
+        });
+      }
+    } catch (e) {
+      setErro(e.message);
     }
     enviando.current = false;
     setBusy(false);
@@ -321,23 +364,28 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                       {escondidas > 0
                         ? <button type="button" onClick={mostrarTodas} className={cn(LINK, 'flex items-center gap-1.5')}>Mostrar mais {escondidas}<ChevronDown className="size-4" aria-hidden="true" /></button>
                         : <span />}
-                      <button type="button" onClick={() => { setVerTodas(true); marcar(todas ? [] : lista.map((t) => t.id)); }} className={LINK}>{todas ? 'Desmarcar todas' : 'Marcar todas'}</button>
+                      {!noGuardado && <button type="button" onClick={() => { setVerTodas(true); marcar(todas ? [] : lista.map((t) => t.id)); }} className={LINK}>{todas ? 'Desmarcar todas' : 'Marcar todas'}</button>}
                     </div>
                   )}
                 </div>
 
                 <section aria-labelledby={id('como')}>
-                  <h3 id={id('como')} className="mb-2.5 text-[17px] font-semibold tracking-[-0.01em]">Como foi pago?</h3>
-                  <div id={id('formas')} className="grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-2.5">
+                  <h3 id={id('como')} className="mb-2.5 text-[17px] font-semibold tracking-[-0.01em]">{temPay ? 'Forma de pagamento' : 'Como foi pago?'}</h3>
+                  <div id={id('formas')} className={cn('grid grid-cols-3 gap-2 sm:gap-2.5', temPay ? 'sm:grid-cols-6' : 'sm:grid-cols-5')}>
                     <RadioGroup value={forma ?? ''} onValueChange={escolherForma} aria-label="Forma de pagamento" className="contents">
+                      {temPay && (
+                        <RadioGroupOption value={PAY} className={cn(FORMA, temPay && 'sm:h-[92px]', noGuardado ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                          <FormaIcone forma={PAY} />{PAY}
+                        </RadioGroupOption>
+                      )}
                       {FORMAS_PRINCIPAIS.map(({ valor, nome }) => (
-                        <RadioGroupOption key={valor} value={valor} className={cn(FORMA, forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                        <RadioGroupOption key={valor} value={valor} className={cn(FORMA, temPay && 'sm:h-[92px]', forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}>
                           <FormaIcone forma={valor} />{nome}
                         </RadioGroupOption>
                       ))}
                     </RadioGroup>
                     <DropdownMenu>
-                      <DropdownMenuTrigger aria-label={outra ? `${outra}, trocar a forma` : 'Outra forma'} className={cn(FORMA, outra ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                      <DropdownMenuTrigger aria-label={outra ? `${outra}, trocar a forma` : 'Outra forma'} className={cn(FORMA, temPay && 'sm:h-[92px]', outra ? ESCOLHA_ON : ESCOLHA_OFF)}>
                         {outra ? <FormaIcone forma={outra} /> : <span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-muted text-muted-foreground dark:bg-white/10"><Ellipsis className="size-5" /></span>}
                         {outra || 'Outra'}
                       </DropdownMenuTrigger>
@@ -350,6 +398,26 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
+
+                  {noGuardado && (
+                    <div data-slot="cartoes-cadastrados" className="recebe-entra mt-5">
+                      <h4 id={id('cartoes')} className="mb-2 text-[13px] font-medium text-muted-foreground">Cartões cadastrados</h4>
+                      {guardado ? (
+                        <RadioGroup value="cartao" aria-labelledby={id('cartoes')} className="block">
+                          <RadioGroupOption value="cartao" className={cn('flex min-h-[72px] w-full items-center gap-3.5 rounded-2xl border px-4 py-3 text-left outline-none transition focus-visible:anel-foco', ESCOLHA_ON)}>
+                            <BandeiraMarca bandeira={guardado.bandeira} />
+                            <span className="min-w-0 flex-1">
+                              <span className="num block text-[15px] font-semibold">{cartaoTexto(guardado)}</span>
+                              <span className="num block text-[13px] text-muted-foreground">{!guardado.venceEm ? 'Cobra agora' : `${cartaoVencido(guardado, hoje) ? 'Venceu em' : 'Vale até'} ${guardado.venceEm.split('-').reverse().join('/')}`}</span>
+                            </span>
+                            <Check className="size-5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+                          </RadioGroupOption>
+                        </RadioGroup>
+                      ) : (
+                        <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-[14px] text-muted-foreground">Nenhum cartão cadastrado. Mande o link para o aluno em Mais ações, Cartão.</p>
+                      )}
+                    </div>
+                  )}
 
                   {cartao && (
                     <div className="recebe-entra mt-4 flex flex-col gap-4">
@@ -426,7 +494,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                       {botaoTirar('obs', 'a observação', () => { setVerObs(false); setObs(''); })}
                     </div>
                   )}
-                  {forma && (
+                  {forma && !noGuardado && (
                     <div className="mt-3 flex flex-wrap gap-x-6">
                       {cartao && !terceiro && mais('terceiro', 'Cartão de outra pessoa', () => mudar(setTerceiro)(true))}
                       {DETALHE[forma] && !verDetalhe && mais('detalhe', DETALHE[forma], () => setVerDetalhe(true))}
@@ -437,6 +505,25 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
               </div>
 
               <section aria-label="Valor e data" className={cn(FUNDO_DO_VALOR, 'min-h-0 shrink-0 border-t px-5 pb-5 pt-5 [scrollbar-width:thin] sm:px-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:shrink lg:overflow-y-auto lg:border-t-0 lg:px-7 lg:pb-3 lg:pt-[68px]')}>
+                {noGuardado ? (
+                  <div className="recebe-entra">
+                    <p className="text-[14px] font-medium text-muted-foreground">Vai ser cobrado</p>
+                    <p className="num mt-2 font-display text-[44px] font-semibold leading-none tracking-[-0.035em]">{brl(somaCentavos)}</p>
+                    <dl className="mt-6 divide-y divide-border rounded-2xl border border-border bg-card text-[14px]">
+                      {[
+                        ['Cartão', guardado ? cartaoTexto(guardado) : 'Nenhum'],
+                        ...(marcados[0] ? [['Parcela', tituloLegivel(marcados[0].rotulo)], [temVencida ? 'Venceu em' : 'Vencimento', ddmmaaaa(marcados[0].vencimento)]] : []),
+                        ['Cobrança', 'Hoje, em 1x'],
+                      ].map(([nome, valor]) => (
+                        <div key={nome} className="flex min-h-12 items-center justify-between gap-3 px-4 py-2.5"><dt className="text-muted-foreground">{nome}</dt><dd className="num text-right font-semibold">{valor}</dd></div>
+                      ))}
+                    </dl>
+                    <p className="mt-3 px-1 text-[13px] text-muted-foreground">
+                      {temVencida && cobraAcrescimo(cfg) ? 'No cartão cadastrado a parcela vai sem multa nem juros.' : 'Uma parcela por vez. O valor cai na conta da Stripe.'}
+                    </p>
+                  </div>
+                ) : (
+                  <>
                 <label htmlFor={id('valor')} className="block text-[14px] font-medium text-muted-foreground">Valor recebido</label>
                 <div className="mt-1.5 flex h-[68px] items-center gap-2 rounded-2xl border border-border bg-card px-4 transition focus-within:border-brand-600 focus-within:ring-1 focus-within:ring-brand-600 dark:focus-within:border-brand-500 dark:focus-within:ring-brand-500">
                   <span aria-hidden="true" className="font-display text-[20px] font-medium text-muted-foreground">R$</span>
@@ -504,6 +591,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                   <p className="recebe-entra mt-3 px-1 text-[13px] text-muted-foreground">Há parcela vencida. Ela entra sem juros nem multa por atraso.</p>
                 )}
                 {taxaCentavos > 0 && <p data-slot="taxa" className="num mt-3 px-1 text-[13px] text-muted-foreground">{textoDaTaxa(taxaCentavos, pctTaxa)}</p>}
+                  </>
+                )}
               </section>
             </div>
 
@@ -519,11 +608,11 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
               <Button
                 type="button"
                 data-slot="receber"
-                onClick={() => (falta ? onde && focar(onde) : confirmar())}
+                onClick={() => (falta ? onde && focar(onde) : noGuardado ? cobrarNoGuardado() : confirmar())}
                 aria-disabled={busy || Boolean(falta) || undefined}
                 className="num h-[54px] w-full rounded-2xl text-[17px] font-semibold focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
               >
-                {busy ? 'Recebendo…' : recebidoCentavos > 0 && !mudouMarcado ? `Receber ${brl(recebidoCentavos)}` : 'Receber'}
+                {noGuardado ? (busy ? 'Cobrando no cartão…' : `Cobrar ${brl(somaCentavos)} no cartão`) : busy ? 'Recebendo…' : recebidoCentavos > 0 && !mudouMarcado ? `Receber ${brl(recebidoCentavos)}` : 'Receber'}
               </Button>
             </div>
           </>

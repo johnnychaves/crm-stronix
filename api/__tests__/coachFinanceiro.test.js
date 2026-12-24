@@ -97,6 +97,13 @@ afterEach(() => {
 });
 
 describe('coach-financeiro', () => {
+  // Johnny, 24/12/2026: o cartão do plano se cadastra e se troca só pela Gestão.
+  it('o app não consegue pedir o link do cartão', async () => {
+    const r = await chamar({ action: 'coach-cartao', contratoId: 'k1' });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r)).not.toMatch(/cartao\//);
+  });
+
   it('chave errada responde como as outras ações da ponte', async () => {
     const r = await chamar({}, { chave: generateCoachKey().key });
     expect(r.status).toBe(401);
@@ -235,6 +242,55 @@ describe('montagem do financeiro', () => {
     const enviado = { ...contrato, assinatura: { ultimoId: 'abc', ultimoStatus: 'enviado', enviadoEm: br('2026-12-15'), ultimosTermos: termosDoContrato(contrato) } };
     expect(assinaturaDoContrato(enviado, { tenantId: 'acad', tenant, agora: AGORA }).link).toContain('/assinar/acad/abc');
     expect(assinaturaDoContrato({ ...enviado, value: 90 }, { tenantId: 'acad', tenant, agora: AGORA })).toEqual({ assinada: false, link: null });
+  });
+});
+
+describe('a cobrança no cartão (plano recorrente)', () => {
+  const HOJE = br('2026-12-18', '10:00');
+  const lead = { id: 'ana', currentContractId: 'k1', currentContractStartsAt: br('2026-11-10'), currentContractEndsAt: br('2027-11-09', '23:59') };
+  const parcela = (id, extra) => ({ id, ...titulo(id, extra) });
+  const montar = (recorrencia, { contrato = {}, titulos } = {}) => financeiroDoAluno({
+    lead, planos: new Map(), modalidades: new Map(), comprovantes: [], config: { multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 }, agora: HOJE, tenantId: ACAD, tenant: {},
+    contratos: [{
+      id: 'k1', leadId: 'ana', planName: 'Flow Recorrente', status: 'ativo', value: 3286.8, durationMonths: 12, startsAt: br('2026-11-10'), endsAt: br('2027-11-09', '23:59'),
+      recorrenciaRegra: { renova: true, avisoDias: 30 }, recorrencia, ...contrato,
+    }],
+    titulos: titulos || [
+      parcela('t1', { contratoId: 'k1', status: 'pago', vencimento: '2026-11-10', recebimento: recebimento('2026-11-10') }),
+      parcela('t2', { contratoId: 'k1', rotulo: '2/12', ordem: 2, vencimento: '2026-12-10' }),
+      parcela('t3', { contratoId: 'k1', rotulo: '3/12', ordem: 3, vencimento: '2027-01-10' }),
+    ],
+  });
+  const ATIVA = { status: 'ativa', renova: true, avisoDias: 30, cartaoId: 'x', linkId: 'segredo', cartao: { bandeira: 'Visa', final: '4242', venceEm: '2030-12', titular: { nome: 'Pai da Ana' } } };
+
+  it('recusado: diz quando tenta de novo, sem multa na parcela do cartão', () => {
+    const r = montar({ ...ATIVA, status: 'recusada', tentativa: { tituloId: 't2', n: 1, em: '2026-12-16', proximaEm: '2026-12-19', motivo: 'Sem limite no cartão' } });
+    expect(r.cobranca).toMatchObject({
+      situacao: 'recusado', cartao: { bandeira: 'Visa', final: '4242' }, proxima: null,
+      recusada: { tituloId: 't2', em: '2026-12-16', proximaEm: '2026-12-19', acabou: false, valorCentavos: 27390 },
+      fim: { tipo: 'renova', dia: '2027-11-09' }, avisoDias: 30, dia: 10,
+    });
+    expect(r.abertas.map((p) => [p.id, p.multaCentavos, p.noCartao])).toEqual([['t2', 0, true], ['t3', 0, true]]);
+    expect(JSON.stringify(r.cobranca)).not.toMatch(/segredo|Pai da Ana|Sem limite/);
+  });
+  it('em dia: a próxima cobrança, e o cartão no último mês de validade', () => {
+    const titulos = [parcela('t3', { contratoId: 'k1', rotulo: '3/12', ordem: 3, vencimento: '2027-01-10' })];
+    const r = montar({ ...ATIVA, cartao: { ...ATIVA.cartao, venceEm: '2027-01' } }, { titulos });
+    expect(r.cobranca).toMatchObject({ situacao: 'em_dia', cartaoAcaba: '2027-01', proxima: { tituloId: 't3', dia: '2027-01-10', valorCentavos: 27390 }, recusada: null });
+  });
+  it('sem cartão, trancado, de saída, sem renovar e encerrado', () => {
+    const semCartao = montar({ status: 'aguardando', renova: true });
+    expect(semCartao.cobranca).toMatchObject({ situacao: 'falta_cartao', cartao: null, proxima: null });
+    expect(semCartao.abertas[0]).toMatchObject({ noCartao: false });
+    expect(semCartao.abertas[0].multaCentavos).toBeGreaterThan(0);
+    expect(montar(ATIVA, { contrato: { status: 'trancado' } }).cobranca).toMatchObject({ situacao: 'pausa', proxima: null });
+    const saindo = montar({ ...ATIVA, saida: { ate: '2027-01-05', motivo: 'Mudança', porNome: 'Marina' } });
+    expect(saindo.cobranca).toMatchObject({ fim: { tipo: 'sai', dia: '2027-01-05' }, avisoDias: null });
+    expect(saindo.abertas.map((p) => p.noCartao)).toEqual([true, false]);
+    expect(JSON.stringify(saindo.cobranca)).not.toMatch(/Mudança|Marina/);
+    expect(montar({ ...ATIVA, renova: false }).cobranca.fim).toEqual({ tipo: 'termina', dia: '2027-11-09' });
+    expect(montar({ ...ATIVA, status: 'encerrada' }).cobranca).toBeNull();
+    expect(montar(undefined, { contrato: { recorrenciaRegra: null } }).cobranca).toBeNull();
   });
 });
 

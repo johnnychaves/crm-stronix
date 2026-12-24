@@ -33,6 +33,16 @@ const PATTERNS = [
   // padrão de documento: 11 dígitos seguidos dentro da chave não podem virar
   // [documento] e deixar o resto dela em claro.
   [/\bre_[A-Za-z0-9_]{16,}/g, '[chave]'],
+  // Chaves da Stripe do STRONIX Pay (api/_stripePay.js): a secreta (sk_test_,
+  // sk_live_), a restrita (rk_) e o segredo de webhook (whsec_). Moram só na
+  // Vercel (PAY_STRIPE_SECRET_KEY); o sk_ cobre também a chave do Pagar.me, o
+  // primeiro gateway. Segunda camada, como a do Resend, antes do padrão de
+  // documento.
+  [/\b(?:sk|rk)_[A-Za-z0-9_]{16,}/g, '[chave]'],
+  [/\bwhsec_[A-Za-z0-9]{16,}/g, '[chave]'],
+  // Chave do Asaas ($aact_ mais letras, números, dois-pontos e o $aach_ do
+  // meio): a da cobrança do SaaS (ASAAS_API_KEY) e a do segundo gateway do Pay.
+  [/\$aact_[A-Za-z0-9_+/=:$-]{16,}/g, '[chave]'],
   [/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[cpf]'],
   // A parte antes do @ vai até 64 caracteres, o máximo que o padrão de e-mail
   // aceita (RFC 5321). Sem o limite, num texto longo sem espaço cada começo de
@@ -148,6 +158,8 @@ const COMPROVANTE_PATH_RE = /(\/c\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 // Id do contrato para assinar (/assinar/<academia>/<id>, modelos de contrato,
 // etapa 2): é a chave do link público.
 const ASSINAR_PATH_RE = /(\/assinar\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// O id do link do cartão (/cartao/<academia>/<id>) também é o segredo dele.
+const CARTAO_PATH_RE = /(\/cartao\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 // O token do "Não quero mais receber" (/sair/<academia>/<token>, mensagens
 // automáticas): leva o id do aluno.
 const SAIR_PATH_RE = /(\/sair\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
@@ -163,6 +175,7 @@ export function scrubLeadPath(text) {
     .replace(EQUIPE_PATH_RE, '$1:pessoaId')
     .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId')
     .replace(ASSINAR_PATH_RE, '$1:assinaturaId')
+    .replace(CARTAO_PATH_RE, '$1:cartaoId')
     .replace(SAIR_PATH_RE, '$1:token');
 }
 

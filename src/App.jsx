@@ -75,6 +75,7 @@ import { tenantCol, tenantDoc, writeSetupWrites, writeSetupPlan } from './lib/fu
 import { IDLE_RUN, runStatusFor, settleRun, EMPTY_SETUP_FLAGS, setupFlagsFromConfig, setupFlagFor } from './lib/setupRun.js';
 import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
 import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
+import { payDaAcademia } from './lib/pay/link.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
 import { configFinanceiro } from './lib/financeiro/config.js';
 import { configNotaFiscal } from './lib/notaFiscal/config.js';
@@ -109,7 +110,9 @@ import { avaliarRouteOf } from './lib/avaliarRoute.js';
 import { ComprovanteScreen } from './views/public/ComprovanteScreen.jsx';
 import { comprovanteRouteOf } from './lib/comprovanteRoute.js';
 import { assinarRouteOf } from './lib/assinarRoute.js';
+import { cartaoRouteOf } from './lib/cartaoRoute.js';
 import { sairRouteOf } from './lib/sairRoute.js';
+const CartaoScreen = lazy(() => import('./views/public/CartaoScreen.jsx').then((m) => ({ default: m.CartaoScreen })));
 const AssinarScreen = lazy(() => import('./views/public/AssinarScreen.jsx').then((m) => ({ default: m.AssinarScreen })));
 const SairScreen = lazy(() => import('./views/public/SairScreen.jsx').then((m) => ({ default: m.SairScreen })));
 import { LoginScreen } from './views/auth/LoginScreen.jsx';
@@ -209,6 +212,8 @@ export default function App() {
   // /assinar/<academia>/<id> abre o contrato para assinar (modelos de
   // contrato, etapa 2). "assinar" também é palavra reservada. A página vem
   // num pedaço à parte, porque só o aluno a abre.
+  // /cartao/<academia>/<id>: o aluno cadastra o cartão do plano recorrente.
+  const [cartaoRoute] = useState(() => cartaoRouteOf(window.location.pathname, window.location.search));
   const [assinarRoute] = useState(() => assinarRouteOf(window.location.pathname));
   // /sair/<academia>/<token> é o "Não quero mais receber" do e-mail das
   // mensagens automáticas. "sair" também é palavra reservada.
@@ -219,6 +224,8 @@ export default function App() {
     <ToastProvider>
       {avaliarRoute
         ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
+        : cartaoRoute
+        ? <ScreenErrorBoundary><Suspense fallback={null}><CartaoScreen slug={cartaoRoute.slug} id={cartaoRoute.id} voltou={cartaoRoute.voltou} /></Suspense></ScreenErrorBoundary>
         : assinarRoute
         ? <ScreenErrorBoundary><Suspense fallback={null}><AssinarScreen slug={assinarRoute.slug} id={assinarRoute.id} /></Suspense></ScreenErrorBoundary>
         : sairRoute
@@ -627,12 +634,16 @@ function AppInner() {
       // Stronizap ligado na academia: o botão Conversar da Meta e da ficha
       // ganha a saída pelo Stronizap. Mesma regra da falha: sem leitura, não.
       let tenantZap = false;
+      // STRONIX Pay (link de pagamento pela Stripe): ligado só pelo servidor,
+      // em integrations.pay. Mesma regra da falha: sem leitura, desligado.
+      let tenantPay = null;
       if (tenantId) {
         try {
           const tenantSnap = await getDoc(doc(db, 'tenants', tenantId));
           const tData = tenantSnap.exists() ? tenantSnap.data() : null;
           tenantModules = normalizeModules(tData?.modules);
           tenantZap = zapIntegrationState(tData?.integrations?.zap) === ZAP_STATE.CONECTADO;
+          tenantPay = payDaAcademia(tData?.integrations?.pay, tenantModules);
           let block = null;
           let trialMs = null;
           let billingWarn = null;
@@ -719,7 +730,7 @@ function AppInner() {
 
       if (!byUidSnap.empty) {
         const userDoc = byUidSnap.docs[0];
-        setAppUser({ id: userDoc.id, ...userDoc.data(), tenantId: appId, superAdmin, impersonating: !!impersonatedBy, impersonatedTenant, tenantModules, tenantZap });
+        setAppUser({ id: userDoc.id, ...userDoc.data(), tenantId: appId, superAdmin, impersonating: !!impersonatedBy, impersonatedTenant, tenantModules, tenantZap, tenantPay });
         setAuthSetupError('');
         setIsAuthChecking(false);
         return;
@@ -752,7 +763,8 @@ function AppInner() {
             impersonating: !!impersonatedBy,
             impersonatedTenant,
             tenantModules,
-            tenantZap
+            tenantZap,
+            tenantPay
           });
 
           setAuthSetupError('');

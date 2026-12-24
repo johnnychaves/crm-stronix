@@ -47,7 +47,7 @@ let root;
 let container;
 const FINANCEIRO = { ...configFinanceiro(null), pronta: true, erro: false };
 const LIGADO = { ...FINANCEIRO, bloqueio: { ...FINANCEIRO.bloqueio, ligado: true } };
-async function montar(appUser = GESTORA, financeiro = FINANCEIRO) {
+async function montar(appUser = GESTORA, financeiro = FINANCEIRO, contratos = []) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -55,7 +55,7 @@ async function montar(appUser = GESTORA, financeiro = FINANCEIRO) {
     root.render(h(MemoryRouter, null, h(ToastProvider, null, h(LeadProfileContext.Provider,
       { value: { openProfile: () => {}, leadHref: (id) => `/acad/ficha/${id}` } },
       h(GeneralConfigContext.Provider, { value: { financeiro } },
-        h(ClientesBloqueadosView, { db: {}, appUser, contratos: [], contratosProntos: true, configurarHref: '/acad/configuracoes/financeiro' }))))));
+        h(ClientesBloqueadosView, { db: {}, appUser, contratos, contratosProntos: true, configurarHref: '/acad/configuracoes/financeiro' }))))));
   });
 }
 const botao = (t) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === t);
@@ -106,6 +106,17 @@ describe('Clientes bloqueados: os que vieram da Next Fit', () => {
     expect(document.querySelector('[role="dialog"]').textContent).toContain('Não foi possível liberar');
     await clicar(confirmar());
     expect(liberar).toHaveBeenCalledTimes(2);
+  });
+
+  it('o cartão recusado até a última tentativa entra na lista, com o motivo do banco', async () => {
+    m.leads = [];
+    const c = (id, status) => ({ id, leadId: `l-${id}`, leadName: `Pessoa ${id}`, planName: 'Clube+ Flow', status: 'ativo', recorrencia: { status, bloqueadaEm: status === 'bloqueada' ? '2026-12-20' : null, tentativa: { motivo: 'Sem limite no cartão' } } });
+    await montar(GESTORA, FINANCEIRO, [c('fim', 'bloqueada'), c('tenta', 'recusada')]);
+    expect(container.textContent).toContain('Bloqueados por cartão recusado1');
+    expect(container.textContent).toContain('Pessoa fim');
+    expect(container.textContent).toContain('Sem limite no cartão');
+    expect(container.textContent).not.toContain('Pessoa tenta');
+    expect(container.textContent).not.toContain('Ninguém bloqueado.');
   });
 
   it('sem ninguém marcado, a tela é a de antes', async () => {

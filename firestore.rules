@@ -1299,11 +1299,15 @@ service cloud.firestore {
     // api/_assinaturaPublica.js, pelo SDK de administrador): o navegador não
     // cria contrato com ele nem o muda, senão daria para pôr "Assinado em" num
     // contrato que ninguém assinou ou apagar o selo (code review de 15/12/2026).
+    // A cobrança no cartão (`recorrencia`: cartão, tentativas, bloqueio, aviso
+    // prévio) também é só do servidor (api/_payRecorrencia.js), e a regra que a
+    // venda copia do plano (`recorrenciaRegra`) não muda depois.
     match /artifacts/{appId}/public/data/stronix_contratos/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar'])
         && !('assinatura' in request.resource.data)
+        && !('recorrencia' in request.resource.data)
         && !professorDeFabrica(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar', 'contrato.corrigir', 'contrato.trancar', 'contrato.cancelar'])
@@ -1311,6 +1315,8 @@ service cloud.firestore {
               == resource.data.get('consultantAuthUid', null)
             || pode(appId, ['contrato.responsavel']))
         && request.resource.data.get('assinatura', null) == resource.data.get('assinatura', null)
+        && request.resource.data.get('recorrencia', null) == resource.data.get('recorrencia', null)
+        && request.resource.data.get('recorrenciaRegra', null) == resource.data.get('recorrenciaRegra', null)
         && !professorDeFabrica(appId);
       allow delete: if false;
     }

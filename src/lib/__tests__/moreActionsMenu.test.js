@@ -52,6 +52,26 @@ describe('MoreActionsMenu', () => {
     expect(itens().map((el) => el.textContent.trim())).toEqual(['Excluir cliente']);
   });
 
+  it('agrupa em Pagamento, Cadastro e Saída, com a situação do cartão', async () => {
+    const onCartao = vi.fn();
+    await montar({ canRegistro: true, onRegistro: vi.fn(), cartoes: [{ id: 'k1', nome: 'No Limit', selo: { tom: 'verde', texto: 'Ativo' } }], onCartao });
+    await abrir();
+    expect([...document.body.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'))).toEqual(['Pagamento', 'Cadastro', 'Saída']);
+    expect(itens().map((el) => el.textContent.trim())).toEqual(['CartãoAtivo', 'Registro geral', 'Marcar perda', 'Excluir lead']);
+    await act(async () => { item('Cartão').click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(onCartao).toHaveBeenCalledWith('k1');
+  });
+
+  it('o cartão recusado aparece no nome do botão, e com dois contratos o item leva o plano', async () => {
+    const cartoes = [{ id: 'k1', nome: 'No Limit', selo: { tom: 'cinza', texto: 'Sem cartão' } }, { id: 'k2', nome: 'Pilates', selo: { tom: 'vermelho', texto: 'Recusado' } }];
+    await montar({ cartoes, onCartao: vi.fn() });
+    const g = document.body.querySelector('[aria-label="Mais ações, cartão: recusado"]');
+    expect(g).toBeTruthy();
+    await tecla(g, 'Enter');
+    expect(item('Cartão, Pilates')).toBeTruthy();
+  });
+
   it('quem só pode marcar perda não vê Excluir', async () => {
     await montar({ canDelete: false });
     await abrir();

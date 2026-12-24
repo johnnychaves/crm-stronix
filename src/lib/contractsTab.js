@@ -179,15 +179,19 @@ const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
 // contrato (Johnny, 11/12/2026): somem Trancar, Mudar a volta e Desfazer, e o
 // trancado de antes fica só com Reativar e Cancelar, para ninguém ficar preso.
 const SO_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer']);
+// `encerra` é o encerramento programado do contrato recorrente (faixa no card,
+// com o Desfazer): o que mexe no fim dele espera a faixa sair.
+const FORA_DO_ENCERRAMENTO = new Set(['renovar', 'transferir', 'darDias', 'cancelar']);
 
-export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, pode = {}, trancamento = true } = {}) {
+export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, encerra = false, pode = {}, trancamento = true } = {}) {
   const r = acoesDoCard({ status, hasNext });
+  const semFimMarcado = (a) => !encerra || !FORA_DO_ENCERRAMENTO.has(a);
   const deixa = (botao) => (SO_COM_PERMISSAO.has(botao) ? pode[PERMISSAO_DO_BOTAO[botao]] === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
   const trancado = status === CONTRACT_STATUS.TRANCADO;
   const semTrancamento = (a) => trancamento || (!SO_DO_TRANCAMENTO.has(a) && (!trancado || a === 'reativar' || a === 'cancelar'));
   return {
-    primary: r.primary && deixa(r.primary) && semTrancamento(r.primary) ? r.primary : null,
-    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a)),
+    primary: r.primary && deixa(r.primary) && semTrancamento(r.primary) && semFimMarcado(r.primary) ? r.primary : null,
+    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a) && semFimMarcado(a)),
   };
 }
 

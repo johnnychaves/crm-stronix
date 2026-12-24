@@ -58,6 +58,7 @@ describe('rascunho, validação e gravação', () => {
 
   it('o contrato novo nasce como o ausente', () => {
     expect(rascunhoDoPlano(null)).toEqual({
+      tipo: 'sem_recorrencia', valorMensal: '', renova: false, avisoDias: '30',
       id: null, name: '', value: '', durationMonths: '1', modalityIds: [], active: true,
       trancaPermite: true, trancaDias: '', trancaVezes: '', parcelaPermite: false, parcelas: '',
       geraComissao: true, percentualMeta: '100', adicionaisAceitos: [], agenda: {},
