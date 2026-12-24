@@ -16,7 +16,7 @@ import {
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { enderecoDoProdutoDe } from '../src/lib/produto.js';
 import { buildReferralShareLink } from '../src/lib/referrals.js';
-import { pixLigados } from '../src/lib/clube/config.js';
+import { contaDesde, pixLigados } from '../src/lib/clube/config.js';
 import { premiosDoApp } from '../src/lib/clube/premios.js';
 import {
   ABERTOS_MAX, BLOQUEIO, bloqueioDe, diasNoMes, EXTRATO_MAX, extratoDe, nomeDoMes, RESGATE, saldoDe, vencimentosDe, venceLogo,
@@ -101,6 +101,7 @@ async function ver({ res, tenantId, tenant, lead, config, agora, hojeDia }) {
   const [entradas, resgates] = await Promise.all([lerEntradas(tenantId, lead.id), venceu ? lerResgates(tenantId, lead.id) : lidos]);
   const vencimentos = vencimentosDe(entradas, hojeDia);
   const { primeiraAula, fechouPlano, frequencia, emDia } = config.ganhos;
+  const conta = contaDesde(config, frequencia);
   return res.status(200).json({
     ligado: true,
     hoje: hojeDia,
@@ -120,7 +121,7 @@ async function ver({ res, tenantId, tenant, lead, config, agora, hojeDia }) {
     pix: pixLigados(config, catalogo.modalidades).map(({ nome, centavos }) => ({ nome, centavos })),
     prazos: config.prazos,
     frequencia: frequencia.ligada
-      ? { mes: nomeDoMes(mes), veio: diasNoMes(presenca, config.desde), minimo: frequencia.minimo, pontos: frequencia.pontos, desde: config.desde > `${mes}-01` ? config.desde : null }
+      ? { mes: nomeDoMes(mes), veio: diasNoMes(presenca, conta), minimo: frequencia.minimo, pontos: frequencia.pontos, desde: conta > `${mes}-01` ? conta : null }
       : null,
     amigos,
     extrato: extratoDe(entradas, resgates, hojeDia).slice(0, EXTRATO_MAX),
@@ -133,7 +134,7 @@ async function trocar({ req, res, tenantId, lead, config, agora, hojeDia }) {
   if (typeof pedido !== 'string' || !PEDIDO_RE.test(pedido)) return responder(res, invalidData('pedido', CLUBE_MENSAGENS.pedidoInvalido));
   const [titulos, meus] = await Promise.all([lerTitulos(tenantId, lead.id), lerResgates(tenantId, lead.id)]);
   // O pedido repetido devolve o código mesmo que algo tenha mudado depois dele.
-  const bloqueio = meus.some((r) => r.id === pedido) ? null : bloqueioDe({ lead, titulos, agora, hojeDia });
+  const bloqueio = meus.some((r) => r.id === pedido && r.status === RESGATE.ABERTO) ? null : bloqueioDe({ lead, titulos, agora, hojeDia });
   if (bloqueio) return responder(res, refusal(409, bloqueio, CLUBE_MENSAGENS[bloqueio === BLOQUEIO.PARCELA ? 'parcela' : 'sem_contrato']));
   await vencerResgates(tenantId, meus, hojeDia);
   const r = await trocarPontos({ tenantId, lead, premioId, pedido, config, hojeDia });

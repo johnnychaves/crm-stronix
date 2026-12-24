@@ -39,7 +39,7 @@ export const linhaDoPix = (p, hojeDia) => {
   if (!pixLiberado(p, hojeDia)) return `Libera em ${dataCurta(p.liberaEm, hojeDia)}`;
   return p.liberaEm === hojeDia ? 'Pode pagar hoje' : `Pode pagar desde ${quandoTexto(p.liberaEm, hojeDia)}`;
 };
-export const motivoDoPix = (p) => `${p.amigoNome || 'O amigo'} fechou ${p.modalidadeNome ? `${p.modalidadeNome}, plano de 12 meses` : 'o plano de 12 meses'}`;
+export const motivoDoPix = (p) => `${p.amigoNome || 'O amigo'} fechou ${p.modalidadeNome ? `${p.modalidadeNome}, plano` : 'o plano'} de ${p.meses || 12} meses`;
 // O amigo entra pelo primeiro nome, e quem recebe já sabe de quem se trata.
 export const pedidoDaChave = (p, nome) => `Oi${nome ? `, ${nome}` : ''}! Você indicou ${String(p.amigoNome || 'um amigo').split(/\s+/)[0]}, e o plano foi fechado. O seu Pix de ${reais(p.valorCentavos)} já está liberado. Pode me mandar a sua chave Pix?`;
 

@@ -75,7 +75,7 @@ export function PremioGaveta({ db, appUser, premio, premios, onClose }) {
         <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
           <div>
             <SheetTitle className="font-display text-[20px] font-bold tracking-tight">{antes ? 'Editar prêmio' : 'Novo prêmio'}</SheetTitle>
-            <SheetDescription className="text-[13px]">{antes ? 'O código que já foi trocado não muda.' : 'Aparece no app assim que você salvar.'}</SheetDescription>
+            <SheetDescription className="text-[13px]">{antes ? 'O código que já foi trocado não muda.' : r.ativo ? 'Aparece no app assim que você salvar.' : 'Fica guardado aqui, e o aluno não vê.'}</SheetDescription>
           </div>
           <button type="button" onClick={() => { if (!gravando) onClose(); }} aria-label="Fechar" className={SETA}><X className="size-4" aria-hidden="true" /></button>
         </div>

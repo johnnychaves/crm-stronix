@@ -52,7 +52,7 @@ export function ClubeView({ db, appUser, aba, onAba, listenersActive }) {
     corpo = (
       <Tabs value={atual} onValueChange={onAba} className="gap-4">
         {monta && (
-          <TabsList variant="line" className="w-full justify-start gap-1 overflow-x-auto overscroll-x-contain rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
+          <TabsList variant="line" className="w-full justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
             <TabsTrigger value="resgates" className={TAB_TRIGGER}>Resgates{fila > 0 && <span className={TAB_CONTAGEM}>{fila}</span>}</TabsTrigger>
             <TabsTrigger value="premios" className={TAB_TRIGGER}>Prêmios</TabsTrigger>
             <TabsTrigger value="ganhos" className={TAB_TRIGGER}>Como ganha</TabsTrigger>

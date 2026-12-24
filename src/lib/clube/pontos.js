@@ -4,9 +4,10 @@
 // que ninguém usou devolver tudo com o prazo que já tinha.
 //
 // Puro: a api/ lê. Só importa contas de dia.
-import { ddmm, diasEntre, diaValido, somarDias } from '../faltosos/dias.js';
+import { ddmm, diaEmBrasilia, diasEntre, diaValido, somarDias } from '../faltosos/dias.js';
 import { somarMeses } from '../financeiro/titulos.js';
-import { deriveLeadContractStatus, CONTRACT_STATUS } from '../contracts.js';
+import { deriveLeadContractStatus, CONTRACT_STATUS, neverTookEffect } from '../contracts.js';
+import { contractEndOf } from '../contractHistory.js';
 import { parcelasVencidas } from '../trancamento.js';
 
 export const TIPO = Object.freeze({ AULA: 'aula', PLANO: 'plano', FREQUENCIA: 'frequencia', EM_DIA: 'em_dia' });
@@ -138,3 +139,12 @@ export function diasNoMes(presenca, desde) {
 }
 
 export const mesAnterior = (mes) => somarMeses(`${mes}-01`, -1).slice(0, 7);
+export const mesSeguinte = (mes) => somarMeses(`${mes}-01`, 1).slice(0, 7);
+
+// Algum destes contratos valeu entre os dois dias? Pelas datas de cada um, e não
+// pela situação de hoje. O trancado ainda não terminou, mesmo com o fim antigo.
+export const valeuEntre = (contratos, de, ate) => (contratos || []).some((c) => {
+  const inicio = diaEmBrasilia(c?.startsAt);
+  const fim = c?.status === CONTRACT_STATUS.TRANCADO ? null : diaEmBrasilia(contractEndOf(c));
+  return Boolean(inicio) && !neverTookEffect(c) && inicio <= ate && (!fim ? c.status === CONTRACT_STATUS.TRANCADO : fim >= de);
+});
