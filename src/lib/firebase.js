@@ -216,6 +216,10 @@ export const MENSAGENS_REGUAS_CONFIG_ID = 'leads';
 export const FEED_POSTAGENS_PATH = 'stronix_feed_postagens';
 export const FEED_COMENTARIOS_PATH = 'stronix_feed_comentarios';
 export const FEED_CURTIDAS_PATH = 'stronix_feed_curtidas';
+// A configuração do Feed (um documento só, "pedidos": o WhatsApp que recebe os
+// pedidos dos produtos).
+export const FEED_CONFIG_PATH = 'stronix_feed_config';
+export const FEED_PEDIDOS_ID = 'pedidos';
 // Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
 // Um documento por grade.
 export const GRADES_PATH = 'stronix_grades';

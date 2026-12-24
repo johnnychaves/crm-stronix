@@ -60,6 +60,7 @@ describe('imports do Feed do aluno', () => {
     expect(pacotes).toEqual([]);
     expect(arquivos.filter((a) => PROIBIDOS_DO_FEED.includes(a))).toEqual([]);
     expect(arquivos).toContain('src/lib/feed/publico.js');
+    expect(arquivos).toContain('src/lib/feed/produto.js');
   });
 });
 

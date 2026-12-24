@@ -71,6 +71,7 @@ describe('o rascunho da postagem', () => {
     expect(v).toEqual({
       texto: 'Aulão',
       midia: { tipo: 'video', fotos: [], video: { fonte: 'youtube', id: 'Xk3b9QmVb2E', url: 'https://www.youtube.com/watch?v=Xk3b9QmVb2E', vertical: false } },
+      produto: null,
       modalidades: ['m1', 'm2'],
       comentarios: true,
       fixada: false,

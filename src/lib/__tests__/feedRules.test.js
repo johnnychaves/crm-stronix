@@ -5,7 +5,8 @@
 //   1. as chaves gravadas são as do hasOnly e do hasAll de cada regra;
 //   2. a edição só mexe nas chaves que a regra deixa mudar;
 //   3. o que se grava cabe nos limites e nas listas da regra;
-//   4. quem lê e grava tem feed.postar e o módulo, e curtida é só do servidor.
+//   4. quem lê e grava tem feed.postar e o módulo, e curtida é só do servidor;
+//   5. o produto é opcional, e o número dos pedidos tem documento próprio.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,8 @@ vi.mock('../firebase.js', () => ({
   FEED_POSTAGENS_PATH: 'stronix_feed_postagens',
   FEED_COMENTARIOS_PATH: 'stronix_feed_comentarios',
   FEED_CURTIDAS_PATH: 'stronix_feed_curtidas',
+  FEED_CONFIG_PATH: 'stronix_feed_config',
+  FEED_PEDIDOS_ID: 'pedidos',
 }));
 vi.mock('../feed/fotos.js', () => ({
   subirFotos: async ({ fotos, postagemId }) => fotos.map((f, i) => (f.arquivo
@@ -70,6 +73,7 @@ vi.mock('firebase/firestore', () => {
 const w = await import('../feed/feedWrites.js');
 const { rascunhoVazio, TEXTO_MAX, COMENTARIO_MAX, FOTOS_MAX } = await import('../feed/postagens.js');
 const { FONTES_DE_VIDEO } = await import('../feed/video.js');
+const { BOTOES_DO_PRODUTO, PRODUTO_LINK_MAX, PRODUTO_NOME_MAX, PRODUTO_PRECO_MAX } = await import('../feed/produto.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const blocoDe = (colecao) => {
@@ -94,6 +98,7 @@ const POSTAGENS = blocoDe('stronix_feed_postagens');
 const COMENTARIOS = blocoDe('stronix_feed_comentarios');
 const CURTIDAS = blocoDe('stronix_feed_curtidas');
 const VISTAS = blocoDe('stronix_feed_vistas');
+const CONFIG = blocoDe('stronix_feed_config');
 const P = 'artifacts/acad/public/data/stronix_feed_postagens';
 const C = 'artifacts/acad/public/data/stronix_feed_comentarios';
 
@@ -107,7 +112,9 @@ describe('regras do Feed contra o que se grava', () => {
   it('criar: as chaves da regra, hora do servidor e a mídia no formato', async () => {
     const id = await w.criarPostagem({ db: {}, storage: {}, appUser, rascunho: texto, agora: AGORA });
     const d = m.store.get(`${P}/${id}`);
-    expect(lista(POSTAGENS, 'hasOnly')).toEqual(lista(POSTAGENS, 'hasAll'));
+    // O produto é opcional: a aba aberta com a versão antiga não o manda.
+    expect(lista(POSTAGENS, 'hasOnly')).toEqual([...lista(POSTAGENS, 'hasAll'), 'produto'].sort());
+    expect(d.produto).toBeNull();
     expect(Object.keys(d).sort()).toEqual(lista(POSTAGENS, 'hasOnly'));
     expect(d).toMatchObject({ tenantId: 'acad', publicarEm: 'SERVIDOR', criadoEm: 'SERVIDOR', atualizadoEm: 'SERVIDOR', criadoPorId: 'g1', midia: { tipo: 'nenhuma', fotos: [], video: null } });
     expect(Object.keys(d.midia).sort()).toEqual(['fotos', 'tipo', 'video']);
@@ -130,6 +137,62 @@ describe('regras do Feed contra o que se grava', () => {
     const id = await w.criarPostagem({ db: {}, storage: {}, appUser, rascunho: r, agora: AGORA });
     expect(m.store.get(`${P}/${id}`).midia.fotos).toHaveLength(2);
     expect(POSTAGENS).toContain(`m.fotos.size() <= ${FOTOS_MAX}`);
+  });
+
+  it('produto: as chaves exatas, os limites da regra e as fotos em midia', async () => {
+    const base = { ...texto, midia: 'produto', fotos: [{ arquivo: {} }] };
+    const regra = POSTAGENS.slice(POSTAGENS.indexOf('function produtoOk'), POSTAGENS.indexOf('function postagemOk'));
+    const chaves = (nome) => listaDe(regra.match(new RegExp(`p\\.keys\\(\\)\\.${nome}\\(\\[([^\\]]*)\\]\\)`))[1]);
+    for (const produto of [
+      { nome: 'Camiseta STRONIX', preco: '89,90', botao: 'whatsapp', link: '' },
+      { nome: 'Whey', preco: '', botao: 'link', link: 'https://loja.com.br/whey' },
+    ]) {
+      const id = await w.criarPostagem({ db: {}, storage: {}, appUser, rascunho: { ...base, produto }, agora: AGORA });
+      const d = m.store.get(`${P}/${id}`);
+      expect(d.midia).toMatchObject({ tipo: 'fotos', video: null });
+      expect(Object.keys(d.produto).sort()).toEqual(chaves('hasOnly'));
+      expect(chaves('hasAll')).toEqual(chaves('hasOnly'));
+      expect(d.produto.link === null || /^https:\/\/[^ ]+$/.test(d.produto.link)).toBe(true);
+      expect(d.produto.precoCentavos === null || Number.isInteger(d.produto.precoCentavos)).toBe(true);
+    }
+    expect(POSTAGENS).toContain("produtoOk(d.get('produto', null), d.midia)");
+    expect(regra).toContain(`p.nome.size() > 0 && p.nome.size() <= ${PRODUTO_NOME_MAX}`);
+    expect(regra).toContain(`p.precoCentavos is int && p.precoCentavos > 0 && p.precoCentavos <= ${PRODUTO_PRECO_MAX}`);
+    expect(regra).toContain(`p.link.size() <= ${PRODUTO_LINK_MAX}`);
+    expect(regra).toContain("p.link.matches('https://[^ ]+')");
+    expect(regra).toContain(`p.botao in [${BOTOES_DO_PRODUTO.map((b) => `'${b.id}'`).join(', ')}]`);
+    expect(regra).toContain("m.tipo == 'fotos'");
+  });
+
+  it('editar troca o produto, e virar outro tipo grava null', async () => {
+    const rascunho = { ...texto, midia: 'produto', fotos: [{ arquivo: {} }], produto: { nome: 'Camiseta', preco: '89,90', botao: 'whatsapp', link: '' } };
+    const id = await w.criarPostagem({ db: {}, storage: {}, appUser, rascunho, agora: AGORA });
+    const salva = { ...m.store.get(`${P}/${id}`), id, publicarEm: new Date(AGORA - 1000) };
+    m.writes.length = 0;
+    await w.salvarPostagem({ db: {}, storage: {}, appUser, postagem: salva, rascunho: { ...rascunho, fotos: salva.midia.fotos, produto: { ...rascunho.produto, preco: '79,90' } }, agora: AGORA });
+    for (const k of Object.keys(m.writes[0].data)) expect(mudaveis(POSTAGENS)).toContain(k);
+    expect(m.store.get(`${P}/${id}`).produto.precoCentavos).toBe(7990);
+    await w.salvarPostagem({ db: {}, storage: {}, appUser, postagem: salva, rascunho: { ...rascunho, midia: 'nenhuma' }, agora: AGORA });
+    expect(m.store.get(`${P}/${id}`)).toMatchObject({ produto: null, midia: { tipo: 'nenhuma' } });
+    expect(m.apagadas).toEqual([salva.midia.fotos[0].path]);
+  });
+
+  it('o WhatsApp dos pedidos: um documento, só o número, de quem posta', async () => {
+    await w.gravarWhatsappDosPedidos({ db: {}, appUser, whatsapp: '(51) 9 9999-0000' });
+    const [g] = m.writes;
+    expect(g.path).toBe('artifacts/acad/public/data/stronix_feed_config/pedidos');
+    expect(lista(CONFIG, 'hasOnly')).toEqual(lista(CONFIG, 'hasAll'));
+    expect(Object.keys(g.data).sort()).toEqual(lista(CONFIG, 'hasOnly'));
+    expect(g.data).toMatchObject({ tenantId: 'acad', whatsapp: '51999990000', atualizadoPorId: 'g1', atualizadoEm: 'SERVIDOR' });
+    expect(CONFIG).toContain("request.resource.data.whatsapp.matches('[1-9][1-9][0-9]{8,9}')");
+    expect(g.data.whatsapp).toMatch(/^[1-9][1-9][0-9]{8,9}$/);
+    for (const acao of ['read', 'create, update']) {
+      for (const trava of ["id == 'pedidos'", "pode(appId, ['feed.postar'])", "hasModule(appId, 'faltosos')", 'tenantActive(appId)', 'inTenant(appId)']) expect(regraDe(CONFIG, acao)).toContain(trava);
+    }
+    expect(regraDe(CONFIG, 'delete')).toBe('false');
+    m.writes.length = 0;
+    await expect(w.gravarWhatsappDosPedidos({ db: {}, appUser, whatsapp: '123' })).rejects.toMatchObject({ code: 'invalido' });
+    expect(m.writes).toEqual([]);
   });
 
   it('agendar grava o dia escolhido; a regra aceita até 91 dias', async () => {

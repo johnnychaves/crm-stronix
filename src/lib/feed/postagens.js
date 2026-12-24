@@ -1,7 +1,8 @@
 // As regras das postagens do Feed da academia (proposta aprovada pelo Johnny
 // em 18/12/2026): o rascunho da gaveta, o que falta para publicar, o que se
-// grava e os textos da lista. Puro: só importa ./video.js, que também é puro,
-// porque a api/ (ponte do app do aluno) lê as mesmas regras.
+// grava e os textos da lista. Puro: só importa ./video.js e ./produto.js, que
+// também são puros, porque a api/ (ponte do app do aluno) lê as mesmas regras.
+import { produtoDe, problemaDoProduto, produtoParaGravar, produtoVazio, rascunhoDoProduto } from './produto.js';
 import { lerVideo, NOME_DA_FONTE } from './video.js';
 
 export const TEXTO_MAX = 2000;
@@ -10,6 +11,10 @@ export const COMENTARIO_MAX = 500;
 // Até quanto tempo à frente dá para agendar.
 export const AGENDAR_MAX_DIAS = 90;
 export const TIPOS_DE_MIDIA = Object.freeze(['nenhuma', 'fotos', 'video']);
+// O que a gaveta oferece. O Produto não é outro tipo de mídia: ele se grava com
+// as fotos dele em `midia` e o resto no campo `produto`.
+export const TIPOS_DA_GAVETA = Object.freeze([...TIPOS_DE_MIDIA, 'produto']);
+export const usaFotos = (r) => r?.midia === 'fotos' || r?.midia === 'produto';
 // O selo "Novo" do item Feed no menu.
 export const FEED_NOVO_ATE = '2027-01-31';
 
@@ -32,6 +37,7 @@ export function rascunhoVazio() {
     midia: 'nenhuma',
     fotos: [],
     videoLink: '',
+    produto: produtoVazio(),
     modalidades: [],
     comentarios: true,
     fixada: false,
@@ -47,9 +53,10 @@ export function rascunhoDaPostagem(p, agora = Date.now()) {
   const quando = tempo(p?.publicarEm);
   return {
     texto: String(p?.texto ?? ''),
-    midia: tipo,
+    midia: produtoDe(p) ? 'produto' : tipo,
     fotos: tipo === 'fotos' && Array.isArray(p?.midia?.fotos) ? p.midia.fotos.map((f) => ({ ...f })) : [],
     videoLink: tipo === 'video' ? String(p?.midia?.video?.url ?? '') : '',
+    produto: rascunhoDoProduto(p),
     modalidades: Array.isArray(p?.modalidades) ? [...p.modalidades] : [],
     comentarios: p?.comentarios !== false,
     fixada: p?.fixada === true,
@@ -61,14 +68,21 @@ export function rascunhoDaPostagem(p, agora = Date.now()) {
 
 const temTexto = (r) => String(r?.texto ?? '').trim().length > 0;
 
-// O que falta para publicar, ou null. { campo, texto }.
-export function problemaDaPostagem(r, agora = Date.now(), { jaPublicada = false } = {}) {
+// O que falta para publicar, ou null. { campo, texto }. `whatsapp` é o número
+// que recebe os pedidos (null quando a academia ainda não escolheu); quem não
+// passa nada não confere o número.
+export function problemaDaPostagem(r, agora = Date.now(), { jaPublicada = false, whatsapp } = {}) {
   const texto = String(r?.texto ?? '');
   if (texto.length > TEXTO_MAX) return { campo: 'texto', texto: `O texto passa de ${TEXTO_MAX.toLocaleString('pt-BR')} letras.` };
-  if (!TIPOS_DE_MIDIA.includes(r?.midia)) return { campo: 'midia', texto: 'Escolha fotos, vídeo ou só texto.' };
-  if (r.midia === 'fotos') {
-    if (!r.fotos?.length) return { campo: 'fotos', texto: 'Ponha ao menos uma foto, ou escolha "Só texto".' };
+  if (!TIPOS_DA_GAVETA.includes(r?.midia)) return { campo: 'midia', texto: 'Escolha fotos, vídeo, só texto ou produto.' };
+  if (usaFotos(r)) {
+    if (!r.fotos?.length) return { campo: 'fotos', texto: r.midia === 'produto' ? 'Ponha ao menos uma foto do produto.' : 'Ponha ao menos uma foto, ou escolha "Só texto".' };
     if (r.fotos.length > FOTOS_MAX) return { campo: 'fotos', texto: `No máximo ${FOTOS_MAX} fotos.` };
+  }
+  if (r.midia === 'produto') {
+    const p = problemaDoProduto(r.produto);
+    if (p) return p;
+    if (r.produto.botao === 'whatsapp' && whatsapp === null) return { campo: 'whatsapp', texto: 'Diga qual WhatsApp recebe os pedidos.' };
   }
   if (r.midia === 'video') {
     if (!String(r.videoLink ?? '').trim()) return { campo: 'video', texto: 'Cole o link do vídeo.' };
@@ -86,7 +100,7 @@ export function problemaDaPostagem(r, agora = Date.now(), { jaPublicada = false 
 
 // A mídia como se grava. `fotos` são as já subidas ({ url, path, largura, altura }).
 export function midiaParaGravar(r, fotos = []) {
-  if (r.midia === 'fotos') {
+  if (usaFotos(r)) {
     return { tipo: 'fotos', fotos: fotos.map((f) => ({ url: f.url, path: f.path, largura: f.largura ?? null, altura: f.altura ?? null })), video: null };
   }
   if (r.midia === 'video') {
@@ -103,6 +117,7 @@ export function camposParaGravar(r, fotos = []) {
   return {
     texto: String(r.texto ?? '').trim(),
     midia: midiaParaGravar(r, fotos),
+    produto: r.midia === 'produto' ? produtoParaGravar(r.produto) : null,
     modalidades: [...new Set((r.modalidades || []).filter((m) => typeof m === 'string' && m))].slice(0, 20),
     comentarios: r.comentarios !== false,
     fixada: r.fixada === true,

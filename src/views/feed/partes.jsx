@@ -2,6 +2,7 @@
 // e a prévia no celular. As classes de botão e cartão vêm das Mensagens.
 import { Heart, MessageCircle, PlayCircle, Smartphone } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
+import { precoTexto, rotuloDoBotao } from '../../lib/feed/produto.js';
 import { capaDoVideo, lerVideo, NOME_DA_FONTE } from '../../lib/feed/video.js';
 
 export { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO } from '../mensagens/partes.jsx';
@@ -48,10 +49,11 @@ export function Miniatura({ postagem }) {
 }
 
 // Como a postagem aparece no app do aluno (o cartão do Feed do STRONIX Coach,
-// desenhado por cima, sem o app).
-export function PreviaNoCelular({ academia, texto, midia, fotos, video, comentarios }) {
+// desenhado por cima, sem o app). No produto, a foto vem no alto e embaixo o
+// nome, o preço, a descrição e o botão.
+export function PreviaNoCelular({ academia, texto, midia, fotos, video, comentarios, produto = null }) {
   const inicial = (academia || 'A').trim()[0]?.toUpperCase() || 'A';
-  const foto = midia === 'fotos' ? fotos[0] : null;
+  const foto = midia === 'fotos' || produto ? fotos[0] : null;
   const fotoUrl = foto ? foto.url || foto.previa : null;
   return (
     <div className="flex flex-col items-center">
@@ -62,9 +64,9 @@ export function PreviaNoCelular({ academia, texto, midia, fotos, video, comentar
             <span className="grid size-8 place-items-center rounded-full bg-[#111] text-[14px] font-extrabold text-[#b4f23c] ring-1 ring-white/15">{inicial}</span>
             <div><b className="block text-[12.5px] leading-tight">{academia || 'Sua academia'}</b><span className="text-[10.5px] text-[#6e6e73] dark:text-[#98989d]">agora</span></div>
           </div>
-          {texto.trim()
+          {!produto && (texto.trim()
             ? <p className="line-clamp-4 whitespace-pre-line px-3 pt-2 text-[12.5px] leading-snug">{texto}</p>
-            : midia === 'nenhuma' && <p className="px-3 pt-2 text-[12.5px] text-[#6e6e73]">O texto aparece aqui.</p>}
+            : midia === 'nenhuma' && <p className="px-3 pt-2 text-[12.5px] text-[#6e6e73]">O texto aparece aqui.</p>)}
           {fotoUrl && (
             <div className="relative mt-2 aspect-[4/5] overflow-hidden bg-slate-100">
               <img src={fotoUrl} alt="" className="size-full object-cover" />
@@ -75,7 +77,18 @@ export function PreviaNoCelular({ academia, texto, midia, fotos, video, comentar
               )}
             </div>
           )}
+          {produto && !fotoUrl && <div className="mt-2 grid aspect-[4/5] place-items-center bg-black/[0.05] text-[12px] text-[#6e6e73] dark:bg-white/[0.06] dark:text-[#98989d]">A foto aparece aqui.</div>}
           {midia === 'video' && video && <CapaDoVideo video={video} grande className={cn('mt-2', video.vertical ? 'aspect-[4/5]' : 'aspect-video')} />}
+          {produto && (
+            <div className="px-3 pt-2.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <b className={cn('min-w-0 break-words text-[14px] font-bold leading-tight', !produto.nome.trim() && 'text-[#6e6e73] dark:text-[#98989d]')}>{produto.nome.trim() || 'Nome do produto'}</b>
+                <span className={cn('num shrink-0', produto.precoCentavos ? 'text-[14px] font-bold' : 'text-[11.5px] text-[#6e6e73] dark:text-[#98989d]')}>{precoTexto(produto.precoCentavos)}</span>
+              </div>
+              {texto.trim() && <p className="line-clamp-3 whitespace-pre-line pt-1 text-[12px] leading-snug text-[#6e6e73] dark:text-[#98989d]">{texto}</p>}
+              <span className="mt-2.5 grid h-9 place-items-center rounded-full bg-[#b4f23c] text-[13px] font-semibold text-[#1d1d1f]">{rotuloDoBotao(produto.botao)}</span>
+            </div>
+          )}
           <div className="flex gap-3 px-3 pt-2 text-[12px] font-semibold">
             <span className="inline-flex items-center gap-1"><Heart className="size-4" />0</span>
             {comentarios && <span className="inline-flex items-center gap-1"><MessageCircle className="size-4" />0</span>}
