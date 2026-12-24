@@ -1,5 +1,5 @@
 // O STRONIX Pay fala com o servidor pelas ações pay-* do /api/zap
-// (api/_pay.js), com o ID token de quem está logado. A chave do Asaas nunca
+// (api/_pay.js), com o ID token de quem está logado. A chave da Stripe nunca
 // passa pelo navegador.
 import { auth } from '../firebase.js';
 
@@ -12,7 +12,7 @@ export async function chamarPay(acao, extra = {}) {
   });
   const dados = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const erro = new Error(dados?.message || 'Não deu para falar com o Asaas. Tente de novo em alguns minutos.');
+    const erro = new Error(dados?.message || 'Não deu para falar com a Stripe. Tente de novo em alguns minutos.');
     erro.code = dados?.error || 'erro';
     erro.dados = dados;
     throw erro;
@@ -20,7 +20,7 @@ export async function chamarPay(acao, extra = {}) {
   return dados;
 }
 
-// Cancela no Asaas os links ativos das parcelas que acabaram de ser
+// Desativa na Stripe os links ativos das parcelas que acabaram de ser
 // recebidas, canceladas ou renegociadas à mão. Nunca falha para quem chama:
 // se o link ficar ativo e o aluno pagar, o aviso marca o pagamento para
 // conferir.

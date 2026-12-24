@@ -2,7 +2,7 @@
 // de pagamento criado nos últimos 30 dias, em quatro grupos (linksDaTela, em
 // src/lib/pay/link.js). "A conferir" é o pagamento que não virou baixa sozinho
 // (a parcela já estava paga, foi cancelada ou o valor não bateu); quem confere
-// devolve pelo painel do Asaas ou dá a baixa à mão. Só desenha: a leitura é
+// devolve pelo painel da Stripe ou dá a baixa à mão. Só desenha: a leitura é
 // da casca (useTitulosComLink).
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { cn } from '../../lib/utils.js';
@@ -24,7 +24,7 @@ function detalhe(grupo, t) {
   if (grupo === 'ativos') return `Vale até ${ddmm(diaDoExpiraEm(l.expiraEm))} · ${formas}`;
   if (grupo === 'vencidos') return `Venceu em ${ddmm(diaDoExpiraEm(l.expiraEm))}`;
   if (grupo === 'pagos') return `Pago em ${ddmm(l.pedido?.data) || '—'}${l.pedido?.forma ? ` · ${l.pedido.forma}` : ''}`;
-  return l.conferir || 'Confira no painel do Asaas.';
+  return l.conferir || 'Confira no painel da Stripe.';
 }
 
 export function LinksAba({ titulos, erro = false, hoje, leadsById, contratosById, podeLink = false, onAcao }) {

@@ -34,7 +34,7 @@ function arquivosDeCodigo(dir) {
 // interação à mão (o evento da importação, os dois da indicação pública e a
 // nota da matrícula que o script de acerto com a Next Fit cria, e a linha do
 // "Sistema" que a volta automática do trancamento grava, e a do recebimento
-// pelo link de pagamento, no nome "Asaas").
+// pelo link de pagamento, no nome "Stripe").
 const CRIAM_A_INTERACAO = [
   'src/lib/leads.js',
   'api/_pay.js',

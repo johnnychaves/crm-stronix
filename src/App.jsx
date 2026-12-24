@@ -610,7 +610,7 @@ function AppInner() {
       // Stronizap ligado na academia: o botão Conversar da Meta e da ficha
       // ganha a saída pelo Stronizap. Mesma regra da falha: sem leitura, não.
       let tenantZap = false;
-      // STRONIX Pay (link de pagamento pelo Asaas): ligado só pelo servidor,
+      // STRONIX Pay (link de pagamento pela Stripe): ligado só pelo servidor,
       // em integrations.pay. Mesma regra da falha: sem leitura, desligado.
       let tenantPay = null;
       if (tenantId) {

@@ -1,8 +1,8 @@
 // src/lib/pay/link.js
-// O link de pagamento do STRONIX Pay (Asaas), etapa 1: o link de uma parcela
-// com Pix ou cartão à vista, e a baixa sozinha quando o aluno paga. O link é a
-// fatura de uma cobrança do Asaas (Johnny, 22/12/2026: sai pelo Asaas). Puro e sem
-// pacote: a tela e o servidor (api/_pay.js) leem as mesmas contas.
+// O link de pagamento do STRONIX Pay (Stripe), etapa 1: o link de uma parcela
+// com Pix ou cartão à vista, e a baixa sozinha quando o aluno paga. O link é um
+// Payment Link da Stripe de um uso só (Johnny, 24/12/2026: sai pela Stripe).
+// Puro e sem pacote: a tela e o servidor (api/_pay.js) leem as mesmas contas.
 //
 // O link mora na própria parcela, no campo `pagamentoLink`, que só o servidor
 // grava (a regra de stronix_titulos não deixa o navegador mexer nele):
@@ -18,7 +18,7 @@ export const LINK_STATUS = Object.freeze({
   ATIVO: 'ativo',
   PAGO: 'pago',
   CANCELADO: 'cancelado',
-  // Pago no Asaas, mas a parcela já não estava em aberto (recebida à mão,
+  // Pago na Stripe, mas a parcela já não estava em aberto (recebida à mão,
   // cancelada, renegociada) ou o valor não bate: alguém confere e devolve.
   CONFERIR: 'conferir',
 });
@@ -48,7 +48,8 @@ export function ultimoDiaDoLink({ vencimento, hoje }) {
 }
 
 // O fim do último dia em Brasília (UTC-3, sem horário de verão desde 2019), em
-// ISO, que é o `expiraEm` gravado (o vencimento da cobrança no Asaas é o dia).
+// ISO, que é o `expiraEm` gravado. O link da Stripe não vence sozinho: a Gestão
+// o desativa quando cria outro ou quando a parcela muda.
 export const expiraEmDoDia = (dia) => `${dia}T23:59:59-03:00`;
 export const diaDoExpiraEm = (expiraEm) => (typeof expiraEm === 'string' ? expiraEm.slice(0, 10) : null);
 
@@ -80,51 +81,27 @@ export function nomeNoLink(titulo, plano = null) {
   return [nome, plano].filter(Boolean).join(' · ').slice(0, 64);
 }
 
-const soDigitos = (t) => String(t ?? '').replace(/\D/g, '');
+// As formas da casa no nome da Stripe.
+const TIPO_NA_STRIPE = { pix: 'pix', cartao: 'card' };
 
-// O cliente que paga, no formato do Asaas (POST /v3/customers). Quem paga é o
-// contato (no menor, o responsável). O Asaas exige o CPF: sem ele, null, e o
-// servidor recusa com "sem_cpf". As notificações do próprio Asaas ficam
-// desligadas: quem avisa o aluno é a academia (WhatsApp, Mensagens).
-export function clienteDoLink({ lead, contato }) {
-  const nome = String(contato?.name || lead?.name || '').trim().slice(0, 100);
-  const cpf = soDigitos(contato?.cpf);
-  if (!nome || cpf.length !== 11) return null;
-  const fone = soDigitos(contato?.phone);
-  const nacional = fone.length >= 12 && fone.startsWith('55') ? fone.slice(2) : fone;
-  const email = String(lead?.email || '').trim();
+// A frase da página do link que já foi pago ou trocado por outro.
+export const LINK_INATIVO = 'Este link já foi pago ou foi trocado por outro. Fale com a academia.';
+
+// O pedido de criação à Stripe (POST /v1/payment_links): um item com o valor
+// do dia, só as formas escolhidas e um pagamento só (completed_sessions 1). O
+// id da parcela vai na metadata da sessão e do pagamento, por onde o aviso
+// confere. Quem paga preenche os dados na página da Stripe.
+export function corpoDoLink({ nome, valorCentavos, formas, tituloId }) {
+  const metadata = { tituloId: String(tituloId || '').slice(0, 100) };
+  const descricao = String(nome || 'Cobrança').slice(0, 250);
   return {
-    name: nome,
-    cpfCnpj: cpf,
-    notificationDisabled: true,
-    ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 100 ? { email } : {}),
-    ...(nacional.length >= 10 && nacional.length <= 11 ? { mobilePhone: nacional } : {}),
-  };
-}
-
-// O tipo de cobrança do Asaas pelas formas escolhidas: as duas juntas são a
-// fatura em que o aluno escolhe (UNDEFINED, com as formas ligadas na conta).
-export function tipoDaCobranca(formas) {
-  const pix = formas.includes(FORMAS_DO_LINK.PIX);
-  const cartao = formas.includes(FORMAS_DO_LINK.CARTAO);
-  if (pix && cartao) return 'UNDEFINED';
-  return pix ? 'PIX' : 'CREDIT_CARD';
-}
-
-// O pedido de criação ao Asaas (POST /v3/payments). O vencimento é o último dia
-// do link; multa e juros vão zerados porque o valor do dia já os traz (sem
-// isso, o Asaas somaria os da conta depois do vencimento). O externalReference
-// é o id da parcela, por onde o aviso confere a cobrança.
-export function corpoDoLink({ clienteId, nome, valorCentavos, formas, ultimoDia, tituloId }) {
-  return {
-    customer: clienteId,
-    billingType: tipoDaCobranca(formas),
-    value: Math.round(Number(valorCentavos) || 0) / 100,
-    dueDate: ultimoDia,
-    description: String(nome || 'Cobrança').slice(0, 500),
-    externalReference: String(tituloId || '').slice(0, 100),
-    fine: { value: 0 },
-    interest: { value: 0 },
+    line_items: [{ quantity: 1, price_data: { currency: 'brl', unit_amount: Math.round(Number(valorCentavos) || 0), product_data: { name: descricao } } }],
+    payment_method_types: formas.map((f) => TIPO_NA_STRIPE[f]).filter(Boolean),
+    restrictions: { completed_sessions: { limit: 1 } },
+    metadata,
+    payment_intent_data: { metadata, description: descricao },
+    inactive_message: LINK_INATIVO,
+    submit_type: 'pay',
   };
 }
 
@@ -160,40 +137,47 @@ export function mensagemDoLink({ primeiroNome, nome, valorCentavos, url, ultimoD
   ].filter(Boolean).join('\n');
 }
 
-// --- A volta do Asaas (o aviso de cobrança paga) ------------------------------
+// --- A volta da Stripe (o aviso de sessão paga) ------------------------------
 
 const BANDEIRA = {
-  VISA: 'Visa', MASTERCARD: 'Mastercard', ELO: 'Elo', HIPERCARD: 'Hipercard', AMEX: 'American Express',
+  visa: 'Visa', mastercard: 'Mastercard', elo: 'Elo', hipercard: 'Hipercard', amex: 'American Express',
 };
-const FORMA_DO_TIPO = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', BOLETO: 'Boleto' };
-// Paga pela fatura: confirmada (cartão aprovado) ou recebida. A "recebida em
-// dinheiro" é a baixa à mão no painel do Asaas, que a Gestão não segue.
-const PAGAS = new Set(['CONFIRMED', 'RECEIVED']);
-const centavos = (v) => Math.round((Number(v) || 0) * 100);
+const obj = (v) => (v && typeof v === 'object' ? v : null);
+// O dia de Brasília (UTC-3) de um instante da Stripe (segundos desde 1970).
+const diaDoInstante = (seg) => (Number.isFinite(seg) && seg > 0 ? new Date(seg * 1000 - 3 * 3600000).toISOString().slice(0, 10) : null);
 
-// O que a cobrança paga vira no recebimento da Gestão: forma, vezes, bandeira,
-// o valor, a taxa do Asaas e a data. null quando a cobrança não está paga.
-// `pedidoId` é o id da cobrança (pay_), o mesmo do link gravado.
-export function recebimentoDoPedido(cobranca) {
-  if (!PAGAS.has(String(cobranca?.status || ''))) return null;
-  const forma = FORMA_DO_TIPO[String(cobranca.billingType || '')];
+// O que a sessão paga vira no recebimento da Gestão: forma, vezes, bandeira,
+// autorização, o valor, a taxa da Stripe e a data. null quando a sessão não
+// está paga. `pedidoId` é o id da sessão (cs_) e `linkId` o do link (plink_).
+export function recebimentoDoPedido(sessao) {
+  if (sessao?.status !== 'complete' || sessao?.payment_status !== 'paid') return null;
+  const pi = obj(sessao.payment_intent);
+  const cobranca = obj(pi?.latest_charge);
+  const det = obj(cobranca?.payment_method_details);
+  const tipo = String(det?.type || '');
+  const card = obj(det?.card);
+  const forma = tipo === 'pix' ? 'Pix'
+    : tipo === 'boleto' ? 'Boleto'
+      : tipo === 'card' ? (card?.funding === 'debit' ? 'Cartão de débito' : 'Cartão de crédito')
+        : null;
   if (!forma) return null;
+  const credito = forma === 'Cartão de crédito';
   const cartao = forma.startsWith('Cartão');
-  const valorCentavos = centavos(cobranca.value);
-  const liquido = cobranca.netValue != null ? centavos(cobranca.netValue) : null;
-  const taxa = liquido != null && liquido <= valorCentavos ? valorCentavos - liquido : null;
-  const data = [cobranca.clientPaymentDate, cobranca.paymentDate, cobranca.confirmedDate].find((d) => ISO_RE.test(String(d || '').slice(0, 10)));
+  const bt = obj(cobranca?.balance_transaction);
+  const taxa = Number.isInteger(bt?.fee) && bt.fee >= 0 ? bt.fee : null;
+  const autorizacao = /^[A-Za-z0-9]{1,40}$/.test(String(card?.authorization_code || '')) ? String(card.authorization_code).toUpperCase() : null;
   return {
     forma,
-    vezesCartao: cartao ? Math.max(1, Number(cobranca.installmentNumber) || 1) : null,
-    bandeira: cartao ? BANDEIRA[String(cobranca.creditCard?.creditCardBrand || '').toUpperCase()] || 'Outra' : null,
-    autorizacao: null,
+    vezesCartao: credito ? Math.max(1, Number(card?.installments?.plan?.count) || 1) : null,
+    bandeira: cartao ? BANDEIRA[String(card?.brand || '').toLowerCase()] || 'Outra' : null,
+    autorizacao: cartao ? autorizacao : null,
     nsu: null,
-    valorCentavos,
+    valorCentavos: Number.isInteger(sessao.amount_total) ? sessao.amount_total : 0,
     taxaCentavos: taxa,
-    data: data ? String(data).slice(0, 10) : null,
-    pedidoId: String(cobranca.id || ''),
-    referencia: String(cobranca.externalReference || ''),
+    data: diaDoInstante(cobranca?.created) || diaDoInstante(sessao.created),
+    pedidoId: String(sessao.id || ''),
+    linkId: typeof sessao.payment_link === 'string' ? sessao.payment_link : String(obj(sessao.payment_link)?.id || ''),
+    referencia: String(sessao.metadata?.tituloId || pi?.metadata?.tituloId || ''),
   };
 }
 
@@ -203,7 +187,7 @@ export function conferenciaDoPagamento({ titulo, link, pago }) {
   if (!titulo) return 'A parcela do link não existe mais.';
   if (titulo.status === 'pago') return 'A parcela já estava paga quando o aluno pagou o link.';
   if (titulo.status !== 'aberto') return 'A parcela foi cancelada ou renegociada antes do pagamento.';
-  if (link?.id && pago.pedidoId && link.id !== pago.pedidoId) return 'O aluno pagou um link antigo desta parcela. Confira se o link novo também foi pago.';
+  if (link?.id && pago.linkId && link.id !== pago.linkId) return 'O aluno pagou um link antigo desta parcela. Confira se o link novo também foi pago.';
   if (!link || link.status !== LINK_STATUS.ATIVO) return 'O link tinha sido cancelado antes do pagamento.';
   if (pago.valorCentavos !== link.valorCentavos) return `O valor pago (${brl(pago.valorCentavos)}) não bate com o do link (${brl(link.valorCentavos)}).`;
   if (link.principalCentavos != null && link.principalCentavos !== titulo.valorCentavos) return 'O valor da parcela mudou depois de o link ser criado.';
