@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clubeLigado, configDoClube, contaDesde, desdeAoLigar, ganhoAoLigar, pixAoMudar, pixDaModalidade, pixLigados } from '../clube/config.js';
+import { clubeLigado, configDoClube, contaDesde, desdeAoLigar, ganhoAoLigar, pixAoMudar, pixDoPlano, pixLigados, planosDoPix } from '../clube/config.js';
 import { camposDoPremio, DESENHOS, PREMIOS_PRONTOS, premiosDe, premiosDoApp, problemaDoPremio, rascunhoDe, RASCUNHO_NOVO } from '../clube/premios.js';
 import {
   bloqueioDe, codigoLivre, devolver, diasNoMes, extratoDe, gastar, mesAnterior, novaEntrada, resgateVenceu, saldoDe, vencimentosDe,
@@ -9,6 +9,8 @@ import { acertoDoAmigo, acertoDoPix, amigoConta, cartaoDoAmigo, fatosDoAmigo } f
 const HOJE = '2026-12-24';
 const dia = (d) => new Date(`${d}T12:00:00-03:00`);
 const MODS = [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Funcional' }, { id: 'm3', name: 'Pilates' }, { id: 'm4', name: 'Boxe' }];
+
+const plano = (id, modalityIds, extra = {}) => ({ id, name: `Plano ${id}`, durationMonths: 12, modalityIds, ...extra });
 
 describe('clube: configuração', () => {
   it('sem documento é desligado e tem os valores aprovados', () => {
@@ -49,17 +51,44 @@ describe('clube: configuração', () => {
     expect(c.ganhos.frequencia).toMatchObject({ ligada: true, pontos: 20, minimo: 12 });
     expect(c.prazos.meses).toBe(12);
   });
-  it('o Pix nasce pelo nome da modalidade, e o gravado vence', () => {
-    const c = configDoClube({ pix: { m2: { ligado: true, centavos: 8000 }, m1: { ligado: false, centavos: 5000 } } });
-    expect(pixDaModalidade(configDoClube(null), MODS[0])).toEqual({ ligado: true, centavos: 5000 });
-    expect(pixLigados(configDoClube(null), MODS).map((p) => [p.nome, p.centavos])).toEqual([['Pilates', 15000], ['Funcional', 10000], ['Musculação', 5000]]);
-    expect(pixLigados(c, MODS).map((p) => [p.nome, p.centavos])).toEqual([['Pilates', 15000], ['Funcional', 8000]]);
+  // Johnny, 24/12/2026: escolher plano por plano quais dão o Pix.
+  it('o plano em que ninguém mexeu paga como antes, e o gravado vence', () => {
+    const planos = [plano('Start', ['m1']), plano('Move', ['m2']), plano('Tudo', ['m1', 'm3']), plano('Flex', ['m1'], { durationMonths: 1 }), plano('Boxe', ['m4'])];
+    const pagam = (dados) => pixLigados(configDoClube(dados), planos, MODS).map((p) => [p.nome, p.centavos]);
+    expect(pagam(null)).toEqual([['Tudo', 15000], ['Move', 10000], ['Start', 5000]]);
+    // O que já estava gravado por modalidade continua valendo até alguém mexer no plano.
+    expect(pagam({ pix: { m2: { ligado: true, centavos: 8000 }, m1: { ligado: false, centavos: 5000 } } })).toEqual([['Tudo', 15000], ['Move', 8000]]);
+    expect(pagam({ pixPlanos: { Tudo: { ligado: false, centavos: 15000 }, Flex: { ligado: true, centavos: 2000 }, Start: { ligado: true, centavos: 6000 } } }))
+      .toEqual([['Move', 10000], ['Start', 6000], ['Flex', 2000]]);
+  });
+  it('o plano curto nasce desligado, já com o valor de sugestão', () => {
+    expect(pixDoPlano(configDoClube(null), plano('Flex', ['m3'], { durationMonths: 1 }), MODS)).toEqual({ ligado: false, centavos: 15000 });
+    expect(pixDoPlano(configDoClube(null), plano('Boxe', ['m4']), MODS)).toEqual({ ligado: false, centavos: 0 });
+    expect(pixDoPlano(configDoClube(null), plano('Vazio', []), MODS)).toEqual({ ligado: false, centavos: 0 });
+  });
+  it('o plano fora de venda sai do app e da lista', () => {
+    const planos = [plano('Velho', ['m1'], { active: false }), plano('Novo', ['m1'])];
+    expect(pixLigados(configDoClube(null), planos, MODS).map((p) => p.nome)).toEqual(['Novo']);
+    expect(planosDoPix(planos, MODS).flatMap((g) => g.planos.map((p) => p.id))).toEqual(['Novo']);
+  });
+  it('a lista vem por modalidade, o mais longo antes, e a que tem várias no fim', () => {
+    const planos = [plano('Flex', ['m1'], { durationMonths: 1, order: 1 }), plano('B', ['m1'], { order: 3 }), plano('A', ['m1'], { order: 2 }), plano('Tudo', ['m1', 'm3']), plano('Solto', []), plano('Move', ['m2'])];
+    expect(planosDoPix(planos, MODS).map((g) => [g.nome, g.planos.map((p) => p.id)])).toEqual([
+      ['Musculação', ['A', 'B', 'Flex']], ['Funcional', ['Move']], ['Mais de uma modalidade', ['Tudo']], ['Sem modalidade', ['Solto']],
+    ]);
+    expect(planosDoPix(null, null)).toEqual([]);
+  });
+  it('mudar o valor de um plano leva junto o dia em que o Pix da modalidade começou', () => {
+    const antes = { ligado: true, centavos: 5000, desde: '2026-12-10' };
+    expect(pixAoMudar(antes, { ligado: true, centavos: 7000 }, HOJE)).toEqual({ ligado: true, centavos: 7000, desde: '2026-12-10' });
+    expect(pixAoMudar({ ...antes, ligado: false, desligadaEm: HOJE }, antes, HOJE)).toEqual({ ligado: true, centavos: 5000, desde: '2026-12-10' });
+    expect(pixAoMudar({ ...antes, ligado: false, desligadaEm: '2026-12-20' }, antes, HOJE)).toEqual({ ligado: true, centavos: 5000, desde: HOJE });
   });
 
   // Bug de 24/12/2026: na STRONIX a modalidade se chama "Treinamento funcional",
   // e o Pix dela nascia desligado e em R$ 0, porque o nome tinha de ser igual.
   it('acha o Pix padrão pela palavra no nome da modalidade', () => {
-    const pix = (name) => pixDaModalidade(configDoClube(null), { id: 'x', name });
+    const pix = (name) => pixDoPlano(configDoClube(null), plano('p', ['x']), [{ id: 'x', name }]);
     expect(pix('Treinamento funcional')).toEqual({ ligado: true, centavos: 10000 });
     expect(pix('Musculação livre')).toEqual({ ligado: true, centavos: 5000 });
     expect(pix('Pilates (aparelhos)')).toEqual({ ligado: true, centavos: 15000 });
@@ -175,7 +204,7 @@ describe('clube: pontos', () => {
 describe('clube: amigos', () => {
   const config = configDoClube({ ligada: true, desde: '2026-12-01' });
   const amigo = { id: 'f1', referredById: 'l1', createdAt: dia('2026-12-05') };
-  const planos = [{ id: 'p1', modalityIds: ['m2'] }, { id: 'p2', modalityIds: ['m1', 'm3'] }];
+  const planos = [plano('p1', ['m2'], { name: 'Plano Clube + Move' }), plano('p2', ['m1', 'm3']), plano('p3', ['m2'], { durationMonths: 1 })];
   const contrato = (extra = {}) => ({ id: 'k1', leadId: 'f1', planId: 'p1', status: 'ativo', durationMonths: 12, startsAt: dia('2026-12-10'), ...extra });
   const pago = (extra = {}) => ({ id: 't1', contratoId: 'k1', status: 'pago', recebimento: { data: '2026-12-10' }, ...extra });
   const fatos = (o = {}) => fatosDoAmigo({ aulas: [], contratos: [], titulos: [], planos, modalidades: MODS, config, ...o });
@@ -194,15 +223,23 @@ describe('clube: amigos', () => {
     expect(fatos({ aulas }).aulaEm).toBe('2026-12-09');
     expect(fatos({ aulas: aulas.slice(0, 2) }).aulaEm).toBeNull();
   });
-  it('o plano conta com a primeira parcela paga, e o Pix de 12 meses libera 7 dias depois', () => {
+  it('o plano conta com a primeira parcela paga, e o Pix libera 7 dias depois', () => {
     expect(fatos({ contratos: [contrato()] })).toMatchObject({ plano: null, pix: null });
     const f = fatos({ contratos: [contrato()], titulos: [pago({ id: 't2', recebimento: { data: '2027-01-10' } }), pago()] });
     expect(f.plano).toMatchObject({ contratoId: 'k1', pagoEm: '2026-12-10' });
-    expect(f.pix).toMatchObject({ centavos: 10000, nome: 'Funcional', liberaEm: '2026-12-17' });
+    expect(f.pix).toMatchObject({ centavos: 10000, nome: 'Plano Clube + Move', liberaEm: '2026-12-17' });
   });
-  it('plano menor dá os pontos e não dá o Pix; com duas modalidades vale o Pix maior', () => {
-    expect(fatos({ contratos: [contrato({ durationMonths: 6 })], titulos: [pago()] })).toMatchObject({ plano: { meses: 6 }, pix: null });
+  it('o plano sem Pix dá só os pontos; com duas modalidades vale o Pix maior', () => {
+    expect(fatos({ contratos: [contrato({ planId: 'p3', durationMonths: 1 })], titulos: [pago()] })).toMatchObject({ plano: { meses: 1 }, pix: null });
     expect(fatos({ contratos: [contrato({ planId: 'p2' })], titulos: [pago()] }).pix.centavos).toBe(15000);
+  });
+  it('quem decide é o plano que o amigo fechou, curto ou longo', () => {
+    const c = configDoClube({ ligada: true, desde: '2026-12-01', pixPlanos: { p1: { ligado: false, centavos: 10000 }, p3: { ligado: true, centavos: 3000, desde: '2026-12-10' } } });
+    const pix = (planId, cfg = c) => fatos({ contratos: [contrato({ planId })], titulos: [pago()], config: cfg }).pix;
+    expect(pix('p1')).toBeNull();
+    expect(pix('p3')).toMatchObject({ centavos: 3000 });
+    expect(pix('p3', configDoClube({ ligada: true, desde: '2026-12-01', pixPlanos: { p3: { ligado: true, centavos: 3000, desde: '2026-12-11' } } }))).toBeNull();
+    expect(pix('sumiu')).toBeNull();
   });
   it('não conta importado, renovação, transferência, avulsa nem o cancelado dentro do prazo', () => {
     const t = [pago()];
@@ -229,7 +266,7 @@ describe('clube: amigos', () => {
     const f = fatos({ contratos: [contrato()], titulos: [pago()] });
     expect(acertoDoPix({ ...base, fatos: f }).criar).toMatchObject({ valorCentavos: 10000, status: 'a_pagar', liberaEm: '2026-12-17' });
     expect(acertoDoPix({ ...base, fatos: f, gravado: { status: 'a_pagar', contratoId: f.pix.contratoId } })).toBeNull();
-    // Desligar o Pix da modalidade não tira o que já foi prometido.
+    // Desligar o Pix do plano não tira o que já foi prometido.
     expect(acertoDoPix({ ...base, fatos: { ...f, pix: null }, gravado: { status: 'a_pagar', contratoId: f.pix.contratoId } })).toBeNull();
     expect(acertoDoPix({ ...base, fatos: fatos(), gravado: { status: 'a_pagar' } })).toEqual({ cancelar: true });
     expect(acertoDoPix({ ...base, fatos: fatos(), gravado: { status: 'pago' } })).toBeNull();
@@ -240,6 +277,6 @@ describe('clube: amigos', () => {
     expect(c(fatos(), '2026-12-07')).toMatchObject({ passo: 0, linha: 'Cadastrou no dia 05/12. A academia vai chamar.' });
     expect(c(fatos()).linha).toBe('Cadastrou no dia 05/12.');
     expect(c({ aulaEm: '2026-12-09', plano: null, pix: null })).toMatchObject({ passo: 1, linha: 'Fez a primeira aula no dia 09/12.' });
-    expect(c(fatos({ contratos: [contrato()], titulos: [pago()] }))).toMatchObject({ passo: 2, linha: 'Fechou o plano de 12 meses de Funcional.', pix: null });
+    expect(c(fatos({ contratos: [contrato()], titulos: [pago()] }))).toMatchObject({ passo: 2, linha: 'Fechou o Plano Clube + Move.', pix: null });
   });
 });

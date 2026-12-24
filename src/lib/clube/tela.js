@@ -2,7 +2,7 @@
 // leitura dos campos de número. Puro, sem React.
 import { dataCurta, somarDias } from '../faltosos/dias.js';
 import { fmtBRL, fmtMoney } from '../format.js';
-import { CENTAVOS_POR_PONTO, PIX_MAX_CENTAVOS } from './config.js';
+import { CENTAVOS_POR_PONTO, comPlano, PIX_MAX_CENTAVOS } from './config.js';
 import { RESGATE, resgateVenceu } from './pontos.js';
 
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -39,7 +39,7 @@ export const linhaDoPix = (p, hojeDia) => {
   if (!pixLiberado(p, hojeDia)) return `Libera em ${dataCurta(p.liberaEm, hojeDia)}`;
   return p.liberaEm === hojeDia ? 'Pode pagar hoje' : `Pode pagar desde ${quandoTexto(p.liberaEm, hojeDia)}`;
 };
-export const motivoDoPix = (p) => `${p.amigoNome || 'O amigo'} fechou ${p.modalidadeNome ? `${p.modalidadeNome}, plano` : 'o plano'} de ${p.meses || 12} meses`;
+export const motivoDoPix = (p) => `${p.amigoNome || 'O amigo'} fechou ${p.planoNome ? `o ${comPlano(p.planoNome)}` : 'o plano'}`;
 // O amigo entra pelo primeiro nome, e quem recebe já sabe de quem se trata.
 export const pedidoDaChave = (p, nome) => `Oi${nome ? `, ${nome}` : ''}! Você indicou ${String(p.amigoNome || 'um amigo').split(/\s+/)[0]}, e o plano foi fechado. O seu Pix de ${reais(p.valorCentavos)} já está liberado. Pode me mandar a sua chave Pix?`;
 

@@ -1,5 +1,5 @@
 // O que cada amigo indicado rende no Clube de recompensas: a primeira aula, o
-// plano fechado e o Pix de quem fechou 12 meses. Cada amigo conta uma vez, e só
+// plano fechado e o Pix do plano que paga. Cada amigo conta uma vez, e só
 // o cadastro novo, feito depois que o clube ligou.
 //
 // Puro: a api/ lê.
@@ -7,9 +7,8 @@ import { diaEmBrasilia, ddmm, diasEntre, somarDias } from '../faltosos/dias.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { isImportedContract, neverTookEffect, recebidoPorTransferencia } from '../contracts.js';
 import { AULA_STATUS, isAulaRecord } from '../aulas.js';
-import { modalidadesDoContrato } from '../planos.js';
 import { origemDaParcela } from '../financeiro/cobranca.js';
-import { pixDaModalidade, PIX_MESES, regraValeNoDia } from './config.js';
+import { comPlano, nomeDoPlano, pixDoPlano, regraValeNoDia } from './config.js';
 import { idDaAula, idDoPlano, novaEntrada, PIX, TIPO } from './pontos.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -62,15 +61,12 @@ export function vendasDoAmigo({ contratos, titulos, diasPix, prometidas = [] }) 
     .sort((a, b) => (a.pagoEm < b.pagoEm ? -1 : a.pagoEm > b.pagoEm ? 1 : String(a.contrato.id).localeCompare(String(b.contrato.id))));
 }
 
-// A modalidade de maior Pix do contrato: { id, nome, centavos } ou null. O Pix
+// O Pix do plano que o amigo fechou: { id, nome, centavos } ou null. O Pix
 // ligado depois do pagamento não vale para ele.
-export function pixDoContrato({ contrato, plano, modalidades, config, pagoEm }) {
-  if (!(Number(contrato?.durationMonths) >= PIX_MESES)) return null;
-  const porId = new Map(lista(modalidades).map((m) => [m.id, m]));
-  return modalidadesDoContrato(contrato, plano).map((id) => porId.get(id)).filter(Boolean)
-    .map((m) => ({ id: m.id, nome: String(m.name ?? '').trim(), ...pixDaModalidade(config, m) }))
-    .filter((p) => p.ligado && p.centavos > 0 && regraValeNoDia(p, pagoEm))
-    .sort((a, b) => b.centavos - a.centavos)[0] ?? null;
+export function pixDoContrato({ plano, modalidades, config, pagoEm }) {
+  if (!plano) return null;
+  const p = pixDoPlano(config, plano, modalidades);
+  return p.ligado && p.centavos > 0 && regraValeNoDia(p, pagoEm) ? { id: plano.id, nome: nomeDoPlano(plano), centavos: p.centavos } : null;
 }
 
 // O que aconteceu com um amigo, já em dias.
@@ -79,7 +75,7 @@ export function fatosDoAmigo({ aulas, contratos, titulos, planos, modalidades, c
   const porPlano = new Map(lista(planos).map((p) => [p.id, p]));
   let pix = null;
   for (const v of vendas) {
-    const p = pixDoContrato({ contrato: v.contrato, plano: porPlano.get(v.contrato.planId), modalidades, config, pagoEm: v.pagoEm });
+    const p = pixDoContrato({ plano: porPlano.get(v.contrato.planId), modalidades, config, pagoEm: v.pagoEm });
     if (p) { pix = { ...p, meses: Number(v.contrato.durationMonths), contratoId: v.contrato.id, pagoEm: v.pagoEm, liberaEm: v.liberaEm }; break; }
   }
   const venda = vendas[0] ?? null;
@@ -130,7 +126,7 @@ export function acertoDoPix({ leadId, leadNome, amigo, nome, fatos, gravado = nu
   if (!p) return gravado?.status === PIX.A_PAGAR ? { cancelar: true } : null;
   return {
     criar: {
-      leadId, leadNome, amigoId: amigo.id, amigoNome: nome, valorCentavos: p.centavos, modalidadeId: p.id, modalidadeNome: p.nome,
+      leadId, leadNome, amigoId: amigo.id, amigoNome: nome, valorCentavos: p.centavos, planoId: p.id, planoNome: p.nome,
       contratoId: p.contratoId, meses: p.meses, pagoPeloAmigoEm: p.pagoEm, liberaEm: p.liberaEm, status: PIX.A_PAGAR, pagoEm: null, pagoPorId: null, pagoPorNome: null,
     },
   };
@@ -155,7 +151,7 @@ export function cartaoDoAmigo({ amigo, nome, fatos, pix = null, hojeDia, leadId 
   const passo = fatos.plano ? 2 : fatos.aulaEm ? 1 : 0;
   let linha;
   if (passo === 2) {
-    linha = fatos.pix ? `Fechou o plano de ${fatos.pix.meses} meses de ${fatos.pix.nome}.` : 'Fechou um plano.';
+    linha = fatos.pix?.nome ? `Fechou o ${comPlano(fatos.pix.nome)}.` : 'Fechou um plano.';
   } else if (passo === 1) {
     linha = `Fez a primeira aula no dia ${ddmm(fatos.aulaEm)}.`;
   } else {

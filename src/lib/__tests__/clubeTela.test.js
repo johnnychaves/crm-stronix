@@ -38,7 +38,7 @@ describe('a fila da recepção', () => {
 });
 
 describe('o Pix das indicações', () => {
-  const pix = { id: 'p', leadNome: 'Mariana Teixeira', amigoNome: 'Paula Reis', modalidadeNome: 'Pilates', valorCentavos: 15000, liberaEm: '2026-12-21' };
+  const pix = { id: 'p', leadNome: 'Mariana Teixeira', amigoNome: 'Paula Reis', planoNome: 'Plano Clube + Flow', valorCentavos: 15000, liberaEm: '2026-12-21' };
   it('o que libera antes vem antes, e só o liberado se paga', () => {
     expect(pixEmOrdem([{ ...pix, id: '2', liberaEm: '2026-12-27' }, pix]).map((p) => p.id)).toEqual(['p', '2']);
     expect(pixLiberado(pix, HOJE)).toBe(true);
@@ -49,9 +49,9 @@ describe('o Pix das indicações', () => {
     expect(linhaDoPix(pix, HOJE)).toBe('Pode pagar desde 21/12');
     expect(linhaDoPix({ ...pix, liberaEm: HOJE }, HOJE)).toBe('Pode pagar hoje');
     expect(linhaDoPix({ ...pix, liberaEm: '2026-12-27' }, HOJE)).toBe('Libera em 27/12');
-    expect(motivoDoPix(pix)).toBe('Paula Reis fechou Pilates, plano de 12 meses');
-    expect(motivoDoPix({})).toBe('O amigo fechou o plano de 12 meses');
-    expect(motivoDoPix({ ...pix, meses: 24 })).toBe('Paula Reis fechou Pilates, plano de 24 meses');
+    expect(motivoDoPix(pix)).toBe('Paula Reis fechou o Plano Clube + Flow');
+    expect(motivoDoPix({})).toBe('O amigo fechou o plano');
+    expect(motivoDoPix({ ...pix, planoNome: 'Anual' })).toBe('Paula Reis fechou o plano Anual');
     const msg = pedidoDaChave(pix, 'Mariana');
     expect(msg).toContain('Oi, Mariana!');
     expect(msg).toContain('indicou Paula,');

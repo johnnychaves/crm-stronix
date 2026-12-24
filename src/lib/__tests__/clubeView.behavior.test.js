@@ -29,21 +29,25 @@ const GESTOR = { id: 'g1', authUid: 'u1', role: 'admin', tenantId: 'acad', tenan
 const RECEPCAO = { ...GESTOR, id: 'c1', role: 'consultant' };
 const CUIDA = { ...RECEPCAO, acesso: { permissoes: ['clube.entregar', 'clube.montar'], atende: true } };
 const MODALIDADES = [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Natação' }];
+const PLANOS = [
+  { id: 'start', name: 'Plano Start', durationMonths: 12, value: 1308, modalityIds: ['m1'] }, { id: 'flex', name: 'Plano Flex', durationMonths: 1, value: 199, modalityIds: ['m1'] },
+  { id: 'nado', name: 'Plano Nado', durationMonths: 12, value: 1200, modalityIds: ['m2'] }, { id: 'velho', name: 'Plano Velho', durationMonths: 12, value: 900, modalityIds: ['m1'], active: false },
+];
 const LIGADO = { ligada: true, desde: '2026-12-01' };
 const abertos = [
   { id: 'r1', leadId: 'l1', nome: 'Mariana Teixeira', premioId: 'pronto-agua-sem-gas', premioNome: 'Água sem gás', desenho: 'agua', pontos: 50, codigo: '4821', status: 'aberto', dia: '2026-12-23', valeAte: '2027-01-22' },
   { id: 'r2', leadId: 'l2', nome: 'Rafael Nunes', premioId: 'pronto-camiseta', premioNome: 'Camiseta', desenho: 'camiseta', pontos: 400, codigo: '0937', status: 'aberto', dia: '2026-12-22', valeAte: '2027-01-21' },
 ];
 const pix = [
-  { id: 'a1', leadId: 'l1', leadNome: 'Mariana Teixeira', amigoNome: 'Paula Reis', modalidadeNome: 'Pilates', valorCentavos: 15000, liberaEm: '2026-12-21', status: 'a_pagar' },
-  { id: 'a2', leadId: 'l2', leadNome: 'Rafael Nunes', amigoNome: 'Bruno Sá', modalidadeNome: 'Musculação', valorCentavos: 5000, liberaEm: '2026-12-27', status: 'a_pagar' },
+  { id: 'a1', leadId: 'l1', leadNome: 'Mariana Teixeira', amigoNome: 'Paula Reis', planoNome: 'Plano Flow', valorCentavos: 15000, liberaEm: '2026-12-21', status: 'a_pagar' },
+  { id: 'a2', leadId: 'l2', leadNome: 'Rafael Nunes', amigoNome: 'Bruno Sá', planoNome: 'Plano Start', valorCentavos: 5000, liberaEm: '2026-12-27', status: 'a_pagar' },
 ];
 
 let root;
 async function tela({ appUser = GESTOR, aba = null, doc = LIGADO, pronta = true } = {}) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => {
-    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { clube: { ...configDoClube(doc), pronta, erro: false }, modalities: MODALIDADES } },
+    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { clube: { ...configDoClube(doc), pronta, erro: false }, modalities: MODALIDADES, planos: PLANOS } },
       h(ClubeView, { db: {}, appUser, aba, onAba: vi.fn(), listenersActive: true })))));
   });
 }
@@ -86,7 +90,7 @@ describe('a recepção', () => {
 
   it('vê o Pix e não o paga, nem abre os prêmios pelo endereço', async () => {
     await tela({ appUser: RECEPCAO, aba: 'premios' });
-    expect(texto()).toContain('Paula Reis fechou Pilates');
+    expect(texto()).toContain('Paula Reis fechou o Plano Flow');
     expect(botao('Marcar como pago')).toBeUndefined();
     expect(botao('Novo prêmio')).toBeUndefined();
   });
@@ -169,16 +173,28 @@ describe('como ganha', () => {
     expect(w.config).toHaveBeenCalledWith({ db: {}, patch: { ganhos: { frequencia: { minimo: 8 } } }, appUser: GESTOR });
   });
 
-  it('o Pix nasce com o valor de cada modalidade, e a que não tem valor não liga', async () => {
+  it('o Pix é escolhido plano por plano, e só o que paga mostra o valor', async () => {
     await tela({ aba: 'ganhos' });
-    expect(campo('Pix da modalidade Musculação').value).toBe('50');
-    await clicar(botao('Natação'));
-    expect(toast.warning).toHaveBeenCalledWith('Diga primeiro o valor do Pix.');
+    expect(texto()).toContain('1 de 3 planos paga.');
+    expect(texto()).toContain('12 meses, R$ 1.308');
+    expect(texto()).not.toContain('Plano Velho');
+    expect(campo('Pix do Plano Start').value).toBe('50');
+    expect(campo('Pix do Plano Flex')).toBeFalsy();
+    await clicar(botao('Plano Flex'));
+    expect(w.config).toHaveBeenLastCalledWith({ db: {}, patch: { pixPlanos: { flex: { ligado: true, centavos: 5000, desde: '2026-12-23' } } }, appUser: GESTOR });
+    await clicar(botao('Plano Start'));
+    expect(w.config).toHaveBeenLastCalledWith({ db: {}, patch: { pixPlanos: { start: { ligado: false, centavos: 5000, desligadaEm: '2026-12-23' } } }, appUser: GESTOR });
+  });
+
+  it('o plano sem valor abre o campo ao ligar e só paga quando o valor chega', async () => {
+    await tela({ aba: 'ganhos' });
+    await clicar(botao('Plano Nado'));
     expect(w.config).not.toHaveBeenCalled();
-    const natacao = campo('Pix da modalidade Natação');
-    await digitar(natacao, '80');
-    await sair(natacao);
-    expect(w.config).toHaveBeenCalledWith({ db: {}, patch: { pix: { m2: { ligado: true, centavos: 8000, desde: '2026-12-23' } } }, appUser: GESTOR });
+    const nado = campo('Pix do Plano Nado');
+    expect(nado.value).toBe('');
+    await digitar(nado, '80');
+    await sair(nado);
+    expect(w.config).toHaveBeenCalledWith({ db: {}, patch: { pixPlanos: { nado: { ligado: true, centavos: 8000, desde: '2026-12-23' } } }, appUser: GESTOR });
   });
 
   it('quem cuida sem ser gestor espera a primeira ligada', async () => {

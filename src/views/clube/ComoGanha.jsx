@@ -2,8 +2,8 @@ import { useId, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Switch } from '../../components/ui/switch.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { ganhoAoLigar, MINIMO_LIMITES, pixAoMudar, pixDaModalidade, PONTOS_MAX, PRAZOS_LIMITES } from '../../lib/clube/config.js';
-import { lerInteiro, lerPix, pixParaCampo, valorDosPontos } from '../../lib/clube/tela.js';
+import { ganhoAoLigar, MINIMO_LIMITES, nomeDoPlano, pixAoMudar, pixDoPlano, planosDoPix, PONTOS_MAX, PRAZOS_LIMITES } from '../../lib/clube/config.js';
+import { lerInteiro, lerPix, pixParaCampo, reais, valorDosPontos } from '../../lib/clube/tela.js';
 import { salvarConfigDoClube } from '../../lib/clubeWrites.js';
 import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { CARTAO, ERRO } from './estilos.js';
@@ -60,6 +60,70 @@ function Linha({ titulo, sub, ligada, onLigar, trava, children }) {
   );
 }
 
+const duracao = (n) => (n === 1 ? '1 mês' : `${n} meses`);
+
+// Um plano na lista do Pix. O valor só aparece no que paga. Ligar um plano que
+// ainda não tem valor abre o campo, e ele passa a pagar quando o valor chega.
+function PlanoDoPix({ plano, pix, trava, onMudar }) {
+  const [abrindo, setAbrindo] = useState(false);
+  const paga = pix.ligado && pix.centavos > 0;
+  const nome = nomeDoPlano(plano);
+  const aberto = paga || abrindo;
+  const meses = Number(plano.durationMonths) || 0;
+  return (
+    <li className="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/70 py-2.5 first:border-t-0">
+      <div className="min-w-[170px] flex-1">
+        <p className={cn('m-0 text-[14.5px] font-semibold', !aberto && 'text-muted-foreground')}>{nome}</p>
+        <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">{[meses > 0 && duracao(meses), Number(plano.value) > 0 && reais(Number(plano.value) * 100)].filter(Boolean).join(', ')}</p>
+      </div>
+      {aberto && (
+        <Numero
+          rotulo={`Pix do ${nome}`} antes="R$" valor={pix.centavos} paraTexto={(c) => (c ? pixParaCampo(c) : '')} trava={trava} largura="w-[76px]"
+          ler={lerPix} erro="Use de R$ 0,01 a R$ 1.000."
+          onSalvar={async (centavos) => {
+            const ok = await onMudar({ ligado: true, centavos });
+            if (ok) setAbrindo(false);
+            return ok;
+          }}
+        />
+      )}
+      <Switch
+        checked={aberto} disabled={trava} aria-label={nome}
+        onCheckedChange={(ligado) => {
+          if (ligado && !pix.centavos) setAbrindo(true);
+          else if (!ligado && !paga) setAbrindo(false);
+          else onMudar({ ligado, centavos: pix.centavos });
+        }}
+      />
+    </li>
+  );
+}
+
+// O prêmio em dinheiro, plano por plano (Johnny, 24/12/2026).
+function PixPorPlano({ config, planos, modalidades, trava, onSalvar }) {
+  const grupos = planosDoPix(planos, modalidades);
+  const de = (p) => pixDoPlano(config, p, modalidades);
+  const todos = grupos.flatMap((g) => g.planos);
+  const pagam = todos.filter((p) => de(p).ligado && de(p).centavos > 0).length;
+  const conta = pagam ? `${pagam} de ${todos.length} ${todos.length === 1 ? 'plano' : 'planos'} ${pagam === 1 ? 'paga' : 'pagam'}.` : 'Nenhum plano paga em dinheiro.';
+  return (
+    <section className={CARTAO}>
+      <TituloDoCartao sub={`Quando o amigo fecha um destes planos, além dos pontos. ${todos.length ? conta : ''}`}>Pix pela indicação</TituloDoCartao>
+      {!todos.length && <p className="m-0 border-t border-border px-6 py-6 text-[13.5px] text-muted-foreground">Cadastre os contratos em Configurações para escolher quais pagam.</p>}
+      {grupos.map((g) => (
+        <div key={g.id} className="border-t border-border px-6 pb-1 pt-4">
+          <h4 className="m-0 text-[13px] font-semibold text-muted-foreground">{g.nome}</h4>
+          <ul className="m-0 list-none p-0">
+            {g.planos.map((p) => (
+              <PlanoDoPix key={p.id} plano={p} pix={de(p)} trava={trava} onMudar={(novo) => onSalvar({ pixPlanos: { [p.id]: pixAoMudar(de(p), novo, hojeEmBrasilia(new Date())) } })} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 const PRAZOS = [
   { campo: 'meses', titulo: 'Os pontos vencem em', depois: 'meses' },
   { campo: 'diasCodigo', titulo: 'O código do prêmio vale por', depois: 'dias' },
@@ -68,7 +132,7 @@ const PRAZOS = [
 
 // Como o aluno ganha pontos, o Pix da indicação e os prazos. Cada mudança grava
 // na hora e vale dali para a frente: o que o aluno já ganhou não muda.
-export function ComoGanha({ db, appUser, config, modalidades, trava }) {
+export function ComoGanha({ db, appUser, config, planos, modalidades, trava }) {
   const toast = useToast();
   async function salvar(patch) {
     if (trava) return false;
@@ -114,32 +178,6 @@ export function ComoGanha({ db, appUser, config, modalidades, trava }) {
           </div>
           {ganho('emDia', 'Mensalidade em dia', 'Todo mês, para quem não tem parcela vencida')}
         </section>
-      </div>
-      <div className="flex flex-col gap-4">
-        <section className={CARTAO}>
-          <TituloDoCartao sub="Quando o amigo fecha um plano de 12 meses ou mais, além dos pontos.">Pix pela indicação</TituloDoCartao>
-          {!modalidades.length && <p className="m-0 border-t border-border px-6 py-6 text-[13.5px] text-muted-foreground">Cadastre as modalidades em Configurações para definir o Pix de cada uma.</p>}
-          {modalidades.map((m) => {
-            const p = pixDaModalidade(config, m);
-            const mudar = (novo) => salvar({ pix: { [m.id]: pixAoMudar(p, novo, hojeEmBrasilia(new Date())) } });
-            return (
-              <Linha
-                key={m.id} titulo={m.name} trava={trava}
-                ligada={p.ligado && p.centavos > 0}
-                onLigar={(ligado) => {
-                  if (ligado && !p.centavos) { toast.warning('Diga primeiro o valor do Pix.'); return; }
-                  mudar({ ligado, centavos: p.centavos });
-                }}
-              >
-                <Numero
-                  rotulo={`Pix da modalidade ${m.name}`} antes="R$" valor={p.centavos} paraTexto={pixParaCampo} trava={trava} largura="w-[76px]"
-                  ler={lerPix} erro="Use de R$ 0,01 a R$ 1.000."
-                  onSalvar={(centavos) => mudar({ ligado: p.ligado || !p.centavos, centavos })}
-                />
-              </Linha>
-            );
-          })}
-        </section>
         <section className={CARTAO}>
           <TituloDoCartao>Prazos</TituloDoCartao>
           {PRAZOS.map(({ campo, titulo, depois }) => (
@@ -152,6 +190,9 @@ export function ComoGanha({ db, appUser, config, modalidades, trava }) {
             </Linha>
           ))}
         </section>
+      </div>
+      <div className="flex flex-col gap-4">
+        <PixPorPlano config={config} planos={planos} modalidades={modalidades} trava={trava} onSalvar={salvar} />
       </div>
     </div>
   );

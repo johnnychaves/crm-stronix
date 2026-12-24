@@ -95,7 +95,9 @@ describe('o clube no app do aluno', () => {
     expect(r.corpo.link).toMatch(/\/i\/acad\?ref=ana$/);
     expect(r.corpo.extrato.map((e) => e.pontos)).toEqual([200, 50]);
     expect((await app('coach-clube')).corpo.pontos).toBe(250);
-    expect(doc(PIX, 'beto')).toMatchObject({ leadId: 'ana', leadNome: 'Ana Lima', valorCentavos: 10000, status: 'a_pagar', teste: false });
+    expect(doc(PIX, 'beto')).toMatchObject({ leadId: 'ana', leadNome: 'Ana Lima', valorCentavos: 10000, planoId: 'func12', planoNome: 'Move', status: 'a_pagar', teste: false });
+    // O app diz o plano que paga, e não a modalidade.
+    expect(r.corpo.pix).toEqual([{ nome: 'Move', centavos: 10000 }]);
     // Do amigo só sai o nome curto.
     expect(JSON.stringify(r.corpo)).not.toContain('Souza');
   });
@@ -103,7 +105,7 @@ describe('o clube no app do aluno', () => {
   it('só mostra o que está ligado na Gestão', async () => {
     por('stronix_config', 'clube', {
       ligada: true, desde: '2027-01-05', ganhos: { primeiraAula: { ligada: false, pontos: 50 }, frequencia: { ligada: false, pontos: 20, minimo: 12 } },
-      pix: { func: { ligado: false, centavos: 10000 } },
+      pixPlanos: { func12: { ligado: false, centavos: 10000 } },
     });
     por('stronix_clube_premios', 'pronto-camiseta', { ativo: false });
     por('stronix_clube_premios', 'pronto-garrafinha', { estoque: 0 });
@@ -417,7 +419,7 @@ describe('o que o code review achou', () => {
 
   it('ligar um ganho ou um Pix depois não paga o que já tinha acontecido', async () => {
     betoFechou();
-    ligado({ ganhos: { primeiraAula: { ligada: true, pontos: 50, desde: '2027-02-09' }, fechouPlano: { ligada: true, pontos: 200, desde: '2027-02-03' } }, pix: { func: { ligado: true, centavos: 10000, desde: '2027-02-09' } } });
+    ligado({ ganhos: { primeiraAula: { ligada: true, pontos: 50, desde: '2027-02-09' }, fechouPlano: { ligada: true, pontos: 200, desde: '2027-02-03' } }, pixPlanos: { func12: { ligado: true, centavos: 10000, desde: '2027-02-09' } } });
     expect((await app('coach-clube')).corpo.pontos).toBe(200);
     expect(doc(PONTOS, 'aula_beto')).toBeUndefined();
     expect(doc(PIX, 'beto')).toBeUndefined();
