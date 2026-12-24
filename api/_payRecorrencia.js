@@ -40,7 +40,7 @@ import { primeiroNome } from '../src/lib/contratoModelos/assinatura.js';
 import { STATUS_TITULO, hojeEmBrasilia } from '../src/lib/financeiro/titulos.js';
 import { linkDoCartao, recebimentoDoCartao, recebimentoDoPedido } from '../src/lib/pay/link.js';
 import {
-  ID_CARTAO_RE, LINK_CARTAO_DIAS, REC_STATUS, abertasDoContrato, avisoDoContrato, avisosDoAluno, cartaoDaStripe, cobraHoje, depoisDaRecusa, depoisDeResolver,
+  ID_CARTAO_RE, LINK_CARTAO_DIAS, REC_STATUS, abertasDoContrato, avisoDoContrato, avisosDoAluno, cartaoDaStripe, cobraHoje, depoisDaRecusa, depoisDeResolver, nomeNoAviso,
   ehContratoRecorrente, mensagemDoCartao, motivoDaRecusa, numeroDaTentativa, paginaDoCartao, parcelaDaVez, parcelaDoCadastro, renovaDoContrato,
   somarDias, textoDaRecusa, titularLimpo,
 } from '../src/lib/pay/recorrencia.js';
@@ -437,7 +437,7 @@ async function avisarRecusa({ tenantId, contrato, titulo, leadSnap, rec, agora, 
     const novo = await criarLinkDoCartao({ tenantId, tenant, contratoId: contrato.id, quem: { id: null, name: 'Sistema' }, agora, opts });
     if (!novo.link) return;
     const aviso = avisosDoAluno.recusa({
-      nome: primeiroNome(leadSnap.data().name), plano: contrato.planName ? `plano ${contrato.planName}` : 'plano', valorCentavos: titulo.valorCentavos,
+      nome: primeiroNome(leadSnap.data().name), plano: nomeNoAviso(contrato.planName), valorCentavos: titulo.valorCentavos,
       cartao: rec.cartao, proximaEm: rec.tentativa?.proximaEm || null, url: novo.link.url,
     });
     await avisarAluno({ tenantId, tenant, leadSnap, aviso, oQue: 'a cobrança recusada', agora, opts });

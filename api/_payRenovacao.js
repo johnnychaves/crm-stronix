@@ -33,7 +33,7 @@ import { mudanca, montarRegistro, registroDaVenda, registroDasParcelasDoContrato
 import { DISCOUNT_MODES } from '../src/lib/renewal.js';
 import {
   AVISO_PREVIO_DIAS, DIAS_DO_AVISO_DE_COBRANCA, REC_STATUS, abertasDoContrato, acabou, avisoDoContrato, avisosDoAluno, cartaoAVencer, diasAte, parcelasDepoisDaSaida,
-  passoDaRenovacao, precoDaRenovacao, renovaDoContrato, saidaNova, somarDias,
+  nomeNoAviso, passoDaRenovacao, precoDaRenovacao, renovaDoContrato, saidaNova, somarDias,
 } from '../src/lib/pay/recorrencia.js';
 
 export const PLANOS = 'stronix_planos';
@@ -46,7 +46,7 @@ const leadRefDe = (tenantId, c) => col(tenantId, COLECOES.leads).doc(c.leadId ||
 const diaDe = (v) => (v?.toDate ? hojeEmBrasilia(v.toDate()) : v instanceof Date ? hojeEmBrasilia(v) : null);
 export const fimDoContrato = (c) => diaDe(c?.endsAt);
 const comId = (s) => (s.exists ? { id: s.id, ...s.data() } : null);
-const nomeDoPlano = (c) => (c.planName ? `plano ${c.planName}` : 'plano');
+const nomeDoPlano = (c) => nomeNoAviso(c.planName);
 
 function linhaDoContrato(lead, text) {
   return {

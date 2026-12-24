@@ -222,6 +222,13 @@ export function acabou({ contrato, titulos, hoje, fimDia }) {
 
 // O que o aluno recebe por e-mail e WhatsApp. Só o primeiro nome e o final do cartão.
 const ola = (nome) => (nome ? `Olá, ${nome}!` : 'Olá!');
+// O plano no meio da frase ("o seu plano No Limit"). Quase todo nome já começa
+// com "Plano", e o aviso dizia "seu plano Plano No Limit" (24/12/2026).
+export function nomeNoAviso(planName) {
+  const nome = String(planName || '').trim().replace(/^plano(\s+|$)/i, '');
+  return nome ? `plano ${nome}` : 'plano';
+}
+
 export const avisosDoAluno = Object.freeze({
   renovacao: ({ nome, plano, fimDia, meses, valorCentavos, cartao }) => ({
     assunto: `Seu ${plano} renova em ${ddmm(fimDia)}`,

@@ -16,6 +16,7 @@ vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: true }),
 
 const { handlePay, PAY_ACADEMIAS, COLECOES } = await import('../_pay.js');
 const rec = await import('../_payRecorrencia.js');
+const { nomeNoAviso } = await import('../../src/lib/pay/recorrencia.js');
 const { handleCartaoPublico, handlePayDiario, cobrarContrato, corpoDaSessao, CARTOES } = rec;
 
 const ACAD = PAY_ACADEMIAS[0];
@@ -459,5 +460,13 @@ describe('o fim do plano', () => {
     expect(m.text).toMatch(/Vamos tentar de novo em 27\/12.*\nhttps:\/\/\S+\/cartao\/\S+\/[A-Za-z0-9]{24}$/s);
     expect(contrato().recorrencia.linkId).not.toBe(CARTAO);
     expect(contrato().recorrencia.cartaoId).toBe(CARTAO);
+  });
+  // Bug de 24/12/2026: o aviso dizia "do seu plano Plano No Limit".
+  it('o nome do plano não repete a palavra plano no aviso', () => {
+    expect(nomeNoAviso('Plano No Limit - Musculação')).toBe('plano No Limit - Musculação');
+    expect(nomeNoAviso('No Limit')).toBe('plano No Limit');
+    expect(nomeNoAviso('Planomax')).toBe('plano Planomax');
+    expect(nomeNoAviso('Plano')).toBe('plano');
+    expect(nomeNoAviso(null)).toBe('plano');
   });
 });
