@@ -1,8 +1,8 @@
-// Constantes que a aba Contratos divide entre o card, a faixa do próximo, a
-// tabela do Histórico e a linha do tempo. Só valores: os componentes ficam em
+// Constantes que a aba Contratos divide entre o card, a faixa do próximo e os
+// contratos anteriores. Só valores: os componentes ficam em
 // shared.jsx, para o lint de react-refresh não reclamar de arquivo misto.
 import { CONTRACT_STATUS } from '../../../lib/contracts.js';
-import { CONTRACT_ORIGIN, HISTORY_STATUS } from '../../../lib/contractHistory.js';
+import { HISTORY_STATUS } from '../../../lib/contractHistory.js';
 
 // Tom do bloco de contagem, do selo e do preenchimento: a situação do contrato
 // manda na cor da aba inteira.
@@ -19,17 +19,8 @@ export const CONTRACT_TONE = {
   [HISTORY_STATUS.TRANSFERIDO]: { block: 'bg-slate-500/10 dark:bg-slate-400/15', fg: 'text-slate-600 dark:text-slate-300', fill: 'bg-slate-400' }
 };
 
-// Nome da origem, para o title e o leitor de tela do ícone.
-export const ORIGIN_LABEL = {
-  [CONTRACT_ORIGIN.RENOVACAO]: 'Renovação',
-  [CONTRACT_ORIGIN.UPGRADE]: 'Upgrade',
-  [CONTRACT_ORIGIN.RETORNO]: 'Retorno',
-  [CONTRACT_ORIGIN.PRIMEIRA]: 'Primeira matrícula',
-  [CONTRACT_ORIGIN.TRANSFERENCIA]: 'Transferência'
-};
+// A caixa das três partes da aba.
+export const CARTAO_CONTRATO = 'rounded-[22px] border border-border bg-card shadow-card';
 
-// Botões pequenos do card e da faixa do próximo (o mockup chama de lnk e
-// lnk-danger), e o traço entre eles.
-export const LINK_BTN = 'h-8 px-2 rounded-[9px] text-[12px] font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.06] whitespace-nowrap transition disabled:opacity-50';
-export const LINK_BTN_DANGER = 'h-8 px-2 rounded-[9px] text-[12px] font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 whitespace-nowrap transition disabled:opacity-50';
-export const DIVIDER = 'w-px h-[18px] flex-none bg-slate-100 dark:bg-white/[0.06]';
+// O botão pequeno que desfaz algo na faixa do trancamento marcado.
+export const LINK_BTN_DANGER = 'h-9 px-2.5 rounded-[9px] text-[13.5px] font-medium text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 whitespace-nowrap transition outline-none focus-visible:anel-foco disabled:opacity-50';

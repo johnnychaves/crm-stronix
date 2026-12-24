@@ -1,12 +1,11 @@
 // As peças da aba Contratos renderizadas sozinhas, em node (renderToString),
-// com a geometria e os fatos vindos das funções puras de lib/contractsTab.js.
+// com os fatos vindos das funções puras de lib/contractsTab.js.
 // Nenhuma delas tem link nem lê contexto, então não precisam de Router.
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { ContractTimeline, HATCH_VIOLET } from '../../components/profile/contracts/ContractTimeline.jsx';
-import { contractFactsOf, contractTimelineOf } from '../contractsTab.js';
-import { ContractHistoryTable } from '../../components/profile/contracts/ContractHistoryTable.jsx';
+import { contractFactsOf } from '../contractsTab.js';
+import { ContratosAnteriores } from '../../components/profile/contracts/ContratosAnteriores.jsx';
 import { ContractHeroCard } from '../../components/profile/contracts/ContractHeroCard.jsx';
 import { NextContractStrip } from '../../components/profile/contracts/NextContractStrip.jsx';
 
@@ -32,125 +31,87 @@ const proximo = K('k2', {
   startsAt: D(2026, 10, 12), endsAt: D(2027, 10, 12), createdAt: D(2026, 9, 28)
 });
 
-describe('ContractTimeline', () => {
-  it('desenha os segmentos com title, a hachura do próximo, a pausa, os marcos e o hoje', () => {
-    const timeline = contractTimelineOf({ contracts: [trimestral, start24, emUso, proximo], heroId: 'k1', nextId: 'k2', now: HOJE, checkpoints: [90, 60, 30] });
-    const html = renderToString(createElement(ContractTimeline, { timeline }));
-    expect(html).toContain('>Vigência<');
-    expect(html).toContain('title="Trimestral · cancelado em 22/06/2024"');
-    expect(html).toContain('title="Start · 20/09/2024 a 10/10/2025"');
-    expect(html).toContain('title="Start · em uso até 11/10/2026"');
-    expect(html).toContain('title="Flow · começa em 12/10/2026"');
-    expect(html).toContain('title="Trancado de 05/01/2025 a 25/01/2025"');
-    expect(html).toContain('title="Marco de 30 dias · 11/09/2026 · passou sem contato"');
-    expect(html).toContain('>hoje<');
-    expect(html).toContain('>2026<');
-    expect(html).toContain(`background-image:${HATCH_VIOLET}`);
-    // O em uso encosta nos dois vizinhos: sem canto arredondado nas pontas.
-    expect(html).toMatch(/class="absolute top-0 h-2\.5 bg-emerald-500" style="left:[\d.]+%;width:[\d.]+%"/);
-    // O cancelado, solto, tem os dois cantos.
-    expect(html).toMatch(/class="absolute top-0 h-2\.5 bg-rose-400 rounded-l-full rounded-r-full"/);
-  });
-
-  it('sem linha do tempo, não desenha nada', () => {
-    expect(renderToString(createElement(ContractTimeline, { timeline: null }))).toBe('');
-  });
-});
-
-describe('ContractHistoryTable', () => {
+describe('ContratosAnteriores', () => {
   const todos = [trimestral, start24, emUso, proximo];
+  const render = (props) => renderToString(createElement(ContratosAnteriores, { firstName: 'Ana', hasContract: true, ...props }));
 
-  it('uma linha por contrato, com origem, datas, motivo, trancamento, valores e situação', () => {
-    const rows = [start24, trimestral].map((c) => contractFactsOf(c, todos, HOJE, 30));
-    const html = renderToString(createElement(ContractHistoryTable, { rows, firstName: 'Ana', hasContract: true }));
-    expect(html).toContain('>Histórico<');
-    expect(html).toContain('>2 anteriores<');
-    ['>Contrato<', '>Início<', '>Fim previsto<', '>Fim de fato<', '>Trancado<', '>Valor<', '>Média por mês<', '>Situação<'].forEach((th) => expect(html).toContain(th));
-    expect(html).toContain('retorno, 89 dias depois');
+  // Johnny (24/12/2026): "mostrando no máximo o nome do contrato e a data que
+  // acabou", e a setinha abre o resto.
+  it('fechada, a linha diz só o nome e quando acabou', () => {
+    const html = render({ rows: [start24, trimestral].map((c) => contractFactsOf(c, todos, HOJE, 30)) });
+    expect(html).toContain('>Contratos anteriores<');
+    expect(html).toContain('>Start<');
+    expect(html).toContain('>Terminou em 10/10/2025<');
+    expect(html).toContain('>Trimestral<');
+    expect(html).toContain('>Cancelado em 22/06/2024<');
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
+    ['R$', '>Fechado por<', '>Valor<', 'Financeiro'].forEach((t) => expect(html).not.toContain(t));
+  });
+
+  it('aberta, mostra valor, desconto, datas, como terminou, trancamento, origem, quem fechou e o código', () => {
+    const html = render({ rows: [contractFactsOf(start24, todos, HOJE, 30)], defaultOpenId: 's1' });
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('R$ 1.188,00');
+    expect(html).toContain('R$\u00a099,00 por mês');
+    expect(html).toContain('>Sem desconto<');
     expect(html).toContain('>20/09/2024<');
     expect(html).toContain('>20/09/2025<');
-    expect(html).toContain('>10/10/2025<');
+    expect(html).toContain('>12 meses<');
+    expect(html).toContain('>Renovou<');
     expect(html).toContain('20 dias depois, pelo trancamento');
-    expect(html).toContain('>20 dias<');
-    expect(html).toContain('>1 vez<');
-    expect(html).toContain('R$ 1.188,00');
-    expect(html).toContain('R$ 99,00');
-    expect(html).toContain('>Renovado<');
-    expect(html).toContain('primeira matrícula');
-    expect(html).toContain('cancelado · Financeiro');
-    expect(html).toContain('>Nunca<');
-    expect(html).toContain('>Cancelado<');
-    expect(html).toContain('overflow-x-auto overscroll-x-contain');
-    // Fechada, a linha não mostra os detalhes.
-    expect(html).not.toContain('>Fechado por<');
-  });
-
-  it('a linha aberta mostra desconto, quem fechou, código, cancelamento e trancamentos', () => {
-    const cancelado = { ...emUso, status: 'cancelado', cancelledAt: D(2026, 9, 25), cancelReason: 'Financeiro', cancelNote: 'Vai voltar em janeiro' };
-    const rows = [contractFactsOf(cancelado, [start24, cancelado], HOJE, 30)];
-    const html = renderToString(createElement(ContractHistoryTable, { rows, firstName: 'Ana', hasContract: false, defaultOpenId: 'k1' }));
-    expect(html).toContain('>Desconto<');
-    expect(html).toContain('−R$ 120,00');
-    expect(html).toContain('fidelidade');
-    expect(html).toContain('tabela R$ 1.428,00');
-    expect(html).toContain('>Fechado por<');
+    expect(html).toContain('>20 dias, 1 vez<');
+    expect(html).toContain('05/01/2025 a 25/01/2025');
+    expect(html).toContain('>Retorno, 89 dias depois<');
+    expect(html).toContain('veio de Trimestral, até 22/06/2024');
     expect(html).toContain('>Ana<');
-    expect(html).toContain('em 09/10/2025');
-    expect(html).toContain('>Código<');
-    expect(html).toContain('#K1');
-    expect(html).toContain('12 meses');
-    expect(html).toContain('>Cancelamento<');
-    expect(html).toContain('25/09/2026');
-    expect(html).toContain('Vai voltar em janeiro');
-    expect(html).toContain('>Trancamentos<');
-    expect(html).toContain('Nunca trancado');
-    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('Contrato S1.');
   });
 
-  // Johnny (11/12/2026): no Stronilead a coluna Trancado e o detalhe somem,
-  // a não ser que algum contrato da lista tenha sido trancado antes.
-  it('no Stronilead (trancamento: false), sem a coluna Trancado nem o detalhe, menos com trancamento antigo', () => {
-    const cancelado = { ...emUso, status: 'cancelado', cancelledAt: D(2026, 9, 25), cancelReason: 'Financeiro' };
-    const semPausa = renderToString(createElement(ContractHistoryTable, { rows: [contractFactsOf(cancelado, [start24, cancelado], HOJE, 30)], firstName: 'Ana', hasContract: false, defaultOpenId: 'k1', trancamento: false }));
-    expect(semPausa).not.toContain('>Trancado<');
-    expect(semPausa).not.toContain('>Trancamentos<');
-    expect(semPausa).toContain('colSpan="7"'.toLowerCase().replace('colspan', 'colSpan'));
-    const comPausa = renderToString(createElement(ContractHistoryTable, { rows: [start24, trimestral].map((c) => contractFactsOf(c, todos, HOJE, 30)), firstName: 'Ana', hasContract: true, trancamento: false }));
-    expect(comPausa).toContain('>Trancado<');
+  it('o cancelado aberto diz o motivo, a observação e o desconto com a tabela', () => {
+    const cancelado = { ...emUso, status: 'cancelado', cancelledAt: D(2026, 9, 25), cancelReason: 'Financeiro', cancelNote: 'Vai voltar em janeiro' };
+    const html = render({ rows: [contractFactsOf(cancelado, [start24, cancelado], HOJE, 30)], hasContract: false, defaultOpenId: 'k1' });
+    expect(html).toContain('>Cancelado em 25/09/2026<');
+    expect(html).toContain('Financeiro. Vai voltar em janeiro');
+    expect(html).toContain('R$ 120,00');
+    expect(html).toContain('Fidelidade, tabela R$\u00a01.428,00');
+    expect(html).toContain('>Nunca trancou<');
+  });
+
+  // Johnny (11/12/2026): no Stronilead o trancamento some, a não ser que algum
+  // contrato da lista tenha sido trancado antes.
+  it('no Stronilead (trancamento: false), sem o Trancamento, menos com trancamento antigo', () => {
+    const semPausa = render({ rows: [contractFactsOf(trimestral, todos, HOJE, 30)], defaultOpenId: 't1', trancamento: false });
+    expect(semPausa).not.toContain('>Trancamento<');
+    const comPausa = render({ rows: [contractFactsOf(start24, todos, HOJE, 30)], defaultOpenId: 's1', trancamento: false });
+    expect(comPausa).toContain('>Trancamento<');
   });
 
   // Decisão do Johnny (30/09/2026): o trancado que a renovação alcançou volta a
   // correr junto com ela. A pausa fecha em 12/10 (22 dias) e o contrato vale
-  // até 02/11/2026: em uso até lá, renovado depois, com a nota e os períodos.
-  it('trancado quando a renovação começou: em uso até o fim andado e renovado depois, com a nota e os períodos', () => {
+  // até 02/11/2026: em uso até lá, terminado depois, com a nota e os períodos.
+  it('trancado quando a renovação começou: em uso até o fim andado e terminado depois, com a nota e os períodos', () => {
     const trancado = { ...emUso, status: 'trancado', pausedAt: D(2026, 9, 20), pausedDaysTotal: 5, pauseHistory: [{ pausedAt: D(2026, 3, 1), resumedAt: D(2026, 3, 6) }] };
-    const aberta = renderToString(createElement(ContractHistoryTable, { rows: [contractFactsOf(trancado, [trancado, proximo], D(2026, 10, 15), 30)], firstName: 'Ana', hasContract: true, defaultOpenId: 'k1' }));
-    expect(aberta).toContain('>Em uso<');
+    const aberta = render({ rows: [contractFactsOf(trancado, [trancado, proximo], D(2026, 10, 15), 30)], defaultOpenId: 'k1' });
+    expect(aberta).toContain('>Em uso até 02/11/2026<');
     expect(aberta).toContain('Estava trancado quando a renovação começou e voltou a correr junto com ela.');
-    expect(aberta).toContain('01/03/2026 a 06/03/2026');
-    expect(aberta).toContain('20/09/2026 a 12/10/2026');
-    expect(aberta).toContain('>27 dias<');
-    expect(aberta).toContain('>2 vezes<');
-    expect(aberta).toContain('>02/11/2026<');
-    const depois = renderToString(createElement(ContractHistoryTable, { rows: [contractFactsOf(trancado, [trancado, proximo], D(2026, 12, 15), 30)], firstName: 'Ana', hasContract: true }));
-    expect(depois).toContain('>Renovado<');
+    expect(aberta).toContain('01/03/2026 a 06/03/2026; 20/09/2026 a 12/10/2026');
+    expect(aberta).toContain('>27 dias, 2 vezes<');
+    const depois = render({ rows: [contractFactsOf(trancado, [trancado, proximo], D(2026, 12, 15), 30)] });
+    expect(depois).toContain('>Terminou em 02/11/2026<');
   });
 
-  it('a renovação desfeita: Cancelado, "nunca começou" no fim de fato, sem média nem ordem de renovação', () => {
+  it('a renovação desfeita diz "Nunca começou", sem média nem ordem de renovação', () => {
     const desfeita = { ...proximo, status: 'cancelado', cancelledAt: D(2026, 9, 30), cancelReason: 'Outro' };
-    const html = renderToString(createElement(ContractHistoryTable, { rows: [contractFactsOf(desfeita, [emUso, desfeita], HOJE, 30)], firstName: 'Ana', hasContract: true }));
-    expect(html).toContain('>Cancelado<');
-    expect(html).toContain('nunca começou');
-    expect(html).toContain('>renovação<');
+    const html = render({ rows: [contractFactsOf(desfeita, [emUso, desfeita], HOJE, 30)], defaultOpenId: 'k2' });
+    expect(html.match(/>Nunca começou</g)).toHaveLength(2);
+    expect(html).toContain('>Renovação<');
     expect(html).not.toContain('1ª renovação');
+    expect(html).not.toContain('por mês');
   });
 
   it('sem contrato anterior', () => {
-    const comContrato = renderToString(createElement(ContractHistoryTable, { rows: [], firstName: 'Ana', hasContract: true }));
-    expect(comContrato).toContain('Nenhum contrato anterior');
-    expect(comContrato).toContain('Este é o primeiro contrato de Ana.');
-    const semContrato = renderToString(createElement(ContractHistoryTable, { rows: [], firstName: 'Ana', hasContract: false }));
-    expect(semContrato).toContain('O histórico de planos aparecerá aqui.');
+    expect(render({ rows: [] })).toContain('Este é o primeiro contrato de Ana.');
+    expect(render({ rows: [], hasContract: false })).toContain('Os contratos que acabarem aparecem aqui.');
   });
 });
 
@@ -165,7 +126,7 @@ describe('ContractHeroCard', () => {
   const todos = [anterior, atual];
   const html = renderToString(createElement(ContractHeroCard, {
     lead: { consultantName: 'Ana' }, hero: atual, status: 'ativo', hasNext: false,
-    countdown: { label: 'Restam', days: 11, note: 'vence 11/10/2026' },
+    countdown: { label: 'Restam', days: 11, note: 'vence 11/10/2026' }, vigencia: { elapsedPct: 97 },
     facts: contractFactsOf(atual, todos, HOJE, 30), missed: null,
     actions: { primary: 'renovar', actions: ['corrigir', 'trancar', 'cancelar'] },
     isReadOnly: false, loading: false, onRenew: () => {}, onEditContract: () => {}, onContractAction: () => {}, onActivate: () => {}
@@ -180,7 +141,7 @@ describe('ContractHeroCard', () => {
   });
 
   it('o nome do plano de origem quebra em qualquer ponto', () => {
-    expect(classeDe(ORIGEM)).toContain('[overflow-wrap:anywhere]');
+    expect(classeDe(`veio de ${ORIGEM}`)).toContain('[overflow-wrap:anywhere]');
   });
 });
 
@@ -196,7 +157,7 @@ describe('NextContractStrip', () => {
   }));
 
   it('a faixa é o contêiner, e frase e ações ficam em coluna até a faixa ter 672 px', () => {
-    expect(html).toMatch(/<section class="[^"]*@container[^"]*border-l-violet-500/);
+    expect(html).toMatch(/<section data-slot="proximo-contrato" class="[^"]*@container/);
     const corpo = html.match(/<section[^>]*><div class="([^"]*)"/);
     expect(corpo).not.toBeNull();
     expect(corpo[1].split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-col', '@2xl:flex-row', '@2xl:items-center']));
@@ -216,16 +177,15 @@ describe('NextContractStrip com contrato para assinar', () => {
     onActivate: () => {}, onEditContract: () => {}, onContractAction: () => {},
     assinatura: { selo: { texto: 'Não assinado', tom: 'pendente' }, onAbrir: () => {} },
   };
-  it('mostra o selo e a ação Assinatura', () => {
+  it('mostra o selo, que abre a janela', () => {
     const html = renderToString(createElement(NextContractStrip, { ...props, isReadOnly: false }));
     expect(html).toContain('aria-label="Assinatura do contrato: Não assinado"');
-    expect(html).toMatch(/>Assinatura<\/button>/);
   });
-  it('só leitura: fica o selo e a Assinatura, sem Ativar, Corrigir nem Cancelar', () => {
+  it('só leitura: fica o selo, sem Ativar nem os três pontinhos', () => {
     const html = renderToString(createElement(NextContractStrip, { ...props, isReadOnly: true }));
-    expect(html).toMatch(/>Assinatura<\/button>/);
+    expect(html).toContain('aria-label="Assinatura do contrato: Não assinado"');
     expect(html).not.toContain('Ativar agora');
-    expect(html).not.toContain('Corrigir');
+    expect(html).not.toContain('Mais ações');
   });
   it('sem contrato para assinar, nada de selo', () => {
     const html = renderToString(createElement(NextContractStrip, { ...props, assinatura: null, isReadOnly: false }));

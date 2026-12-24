@@ -3,7 +3,7 @@
 // Hoje é 30/09/2026, às 10h, como no mockup aprovado.
 import { describe, it, expect } from 'vitest';
 import {
-  contractFactsOf, contractHeroOf, contractTimelineOf, contractsTabModel, gapText, heroActionsOf, heroCountdownOf, inUseReplacementOf, joinTextOf,
+  contractFactsOf, contractHeroOf, contractsTabModel, gapText, heroActionsOf, heroCountdownOf, inUseReplacementOf, joinTextOf,
   originTextOf, shortContractId, summaryContractOf
 } from '../contractsTab.js';
 import { CONTRACT_STATUS } from '../contracts.js';
@@ -328,71 +328,6 @@ describe('textos curtos', () => {
   });
 });
 
-describe('contractTimelineOf: a linha do tempo, em porcentagem', () => {
-  it('um segmento por contrato que valeu, com o tipo, a trilha, os cantos e o title', () => {
-    const t = contractTimelineOf({ contracts: [trimestral, start24, emUso, proximo], heroId: 'k1', nextId: 'k2', now: HOJE, checkpoints: [90, 60, 30] });
-    expect(t.start).toEqual(D(2024, 5, 6));
-    expect(t.end).toEqual(D(2027, 10, 12));
-    expect(t.lanes).toHaveLength(1);
-    expect(t.lanes[0].map((s) => [s.id, s.kind])).toEqual([['t1', 'cancelado'], ['s1', 'encerrado'], ['k1', 'em_uso'], ['k2', 'proximo']]);
-    const [t1, s1, k1, k2] = t.lanes[0];
-    expect(t1.title).toBe('Trimestral · cancelado em 22/06/2024');
-    expect(s1.title).toBe('Start · 20/09/2024 a 10/10/2025');
-    expect(k1.title).toBe('Start · em uso até 11/10/2026');
-    expect(k2.title).toBe('Flow · começa em 12/10/2026');
-    expect(t1.leftPct).toBe(0);
-    expect(k2.leftPct + k2.widthPct).toBeCloseTo(100, 0);
-    // Segmentos em ordem, sem se cruzar, e os cantos só onde um não encosta no outro.
-    expect(s1.leftPct).toBeGreaterThan(t1.leftPct + t1.widthPct);
-    expect(k1.leftPct).toBeGreaterThanOrEqual(s1.leftPct + s1.widthPct);
-    expect([t1.joinsPrev, t1.joinsNext, s1.joinsPrev, s1.joinsNext, k1.joinsPrev, k1.joinsNext, k2.joinsPrev, k2.joinsNext])
-      .toEqual([false, false, false, true, true, true, true, false]);
-    expect(t.todayPct).toBeGreaterThan(k1.leftPct);
-    expect(t.todayPct).toBeLessThan(k2.leftPct);
-    expect(t.years.map((y) => y.year)).toEqual([2025, 2026, 2027]);
-    expect(s1.pauses).toHaveLength(1);
-    expect(s1.pauses[0].title).toBe('Trancado de 05/01/2025 a 25/01/2025');
-    expect(s1.pauses[0].leftPct).toBeGreaterThan(s1.leftPct);
-    expect(t.heroLane).toBe(0);
-    expect(t.marks.map((m) => m.days)).toEqual([90, 60, 30]);
-    expect(t.marks[2].title).toBe('Marco de 30 dias · 11/09/2026 · passou sem contato');
-    expect(t.marks[2].pct).toBeGreaterThan(k1.leftPct);
-    expect(t.marks[2].pct).toBeLessThan(t.todayPct);
-  });
-
-  it('contratos que se cruzam vão para a segunda trilha', () => {
-    const paralelo = K('p1', { planName: 'Pilates', startsAt: D(2026, 3, 1), endsAt: D(2026, 12, 1) });
-    const t = contractTimelineOf({ contracts: [emUso, paralelo], heroId: 'k1', now: HOJE });
-    expect(t.lanes).toHaveLength(2);
-    expect(t.lanes[0].map((s) => s.id)).toEqual(['k1']);
-    expect(t.lanes[1].map((s) => s.id)).toEqual(['p1']);
-    expect(t.heroLane).toBe(0);
-  });
-
-  it('renovação desfeita fica de fora, e sem contrato que valeu não há linha', () => {
-    const desfeita = { ...proximo, status: 'cancelado', cancelledAt: D(2026, 9, 29) };
-    const t = contractTimelineOf({ contracts: [emUso, desfeita], heroId: 'k1', now: HOJE });
-    expect(t.lanes.flat().map((s) => s.id)).toEqual(['k1']);
-    expect(contractTimelineOf({ contracts: [desfeita], now: HOJE })).toBeNull();
-    expect(contractTimelineOf({ contracts: [], now: HOJE })).toBeNull();
-  });
-
-  it('o eixo vai até hoje quando hoje passa do fim mais distante, e o trancado em uso projeta o fim pelos dias parados', () => {
-    const vencido = { ...emUso, endsAt: D(2026, 9, 10) };
-    const t = contractTimelineOf({ contracts: [vencido], now: HOJE });
-    expect(t.end).toEqual(HOJE);
-    expect(t.todayPct).toBe(100);
-    expect(t.heroLane).toBeNull();
-    expect(t.marks).toEqual([]);
-    const trancado = { ...emUso, status: 'trancado', pausedAt: D(2026, 9, 20) };
-    const tt = contractTimelineOf({ contracts: [trancado], heroId: 'k1', now: HOJE });
-    const seg = tt.lanes[0][0];
-    expect(seg.kind).toBe('em_uso');
-    expect(seg.pauses[0].title).toBe('Trancado desde 20/09/2026');
-    expect(tt.end).toEqual(D(2026, 10, 21));
-  });
-});
-
 // Revisão de 30/09/2026: o destaque nunca é um contrato velho nem alheio.
 describe('contractsTabModel: destaque velho ou alheio', () => {
   // K1 trancado em 30/09/2026 com K2, a renovação emendada, marcada para 12/10.
@@ -470,17 +405,6 @@ describe('o trancado que a renovação alcançou volta a correr junto com ela', 
     expect(antes.pauses[0].to).toBeNull();
     expect(antes.status).toBe(CONTRACT_STATUS.TRANCADO);
     expect(antes.lockedAtRenewalStart).toBe(false);
-  });
-
-  it('a linha do tempo fecha a pausa em 12/10 e termina o segmento em 23/10, numa segunda trilha', () => {
-    const t = contractTimelineOf({ contracts: [k1, k2], heroId: 'k2', nextId: null, now: D(2027, 1, 15) });
-    const seg = t.lanes.flat().find((s) => s.id === 'k1');
-    expect(seg.title).toBe('Start · 11/10/2025 a 23/10/2026');
-    expect(seg.pauses).toHaveLength(1);
-    expect(seg.pauses[0].title).toBe('Trancado de 30/09/2026 a 12/10/2026');
-    // K2 começa antes de K1 terminar: trilhas separadas.
-    expect(t.lanes).toHaveLength(2);
-    expect(t.end).toEqual(D(2027, 10, 12));
   });
 
   it('paridade com o Operacional: o mesmo fim andado e os mesmos dias parados que normalizeContracts', () => {
