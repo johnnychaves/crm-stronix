@@ -213,7 +213,7 @@ export default function App() {
   // contrato, etapa 2). "assinar" também é palavra reservada. A página vem
   // num pedaço à parte, porque só o aluno a abre.
   // /cartao/<academia>/<id>: o aluno cadastra o cartão do plano recorrente.
-  const [cartaoRoute] = useState(() => cartaoRouteOf(window.location.pathname));
+  const [cartaoRoute] = useState(() => cartaoRouteOf(window.location.pathname, window.location.search));
   const [assinarRoute] = useState(() => assinarRouteOf(window.location.pathname));
   // /sair/<academia>/<token> é o "Não quero mais receber" do e-mail das
   // mensagens automáticas. "sair" também é palavra reservada.
@@ -225,7 +225,7 @@ export default function App() {
       {avaliarRoute
         ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
         : cartaoRoute
-        ? <ScreenErrorBoundary><Suspense fallback={null}><CartaoScreen slug={cartaoRoute.slug} id={cartaoRoute.id} /></Suspense></ScreenErrorBoundary>
+        ? <ScreenErrorBoundary><Suspense fallback={null}><CartaoScreen slug={cartaoRoute.slug} id={cartaoRoute.id} voltou={cartaoRoute.voltou} /></Suspense></ScreenErrorBoundary>
         : assinarRoute
         ? <ScreenErrorBoundary><Suspense fallback={null}><AssinarScreen slug={assinarRoute.slug} id={assinarRoute.id} /></Suspense></ScreenErrorBoundary>
         : sairRoute

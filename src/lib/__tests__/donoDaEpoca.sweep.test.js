@@ -34,10 +34,13 @@ function arquivosDeCodigo(dir) {
 // interação à mão (o evento da importação, os dois da indicação pública e a
 // nota da matrícula que o script de acerto com a Next Fit cria, e a linha do
 // "Sistema" que a volta automática do trancamento grava, e a do recebimento
-// pelo link de pagamento, no nome "Stripe").
+// pelo link de pagamento, no nome "Stripe", e as do "Sistema" na cobrança do
+// plano com recorrência e na renovação dele).
 const CRIAM_A_INTERACAO = [
   'src/lib/leads.js',
   'api/_pay.js',
+  'api/_payRecorrencia.js',
+  'api/_payRenovacao.js',
   'api/_trancamentoDiario.js',
   'src/lib/clientImportWrites.js',
   'api/tenant-resolve.js',

@@ -113,13 +113,12 @@ const FIM = {
   processando: ['Estamos conferindo a cobrança.', 'Abra este link de novo em alguns minutos.'],
 };
 
-export function CartaoScreen({ slug, id }) {
+export function CartaoScreen({ slug, id, voltou = false }) {
   const [p, setP] = useState(null);
   const [trocando, setTrocando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
   const titulo = useRef(null);
-  const [voltou] = useState(() => new URLSearchParams(window.location.search).has('volta'));
 
   useEffect(() => {
     let vivo = true;
