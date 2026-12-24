@@ -283,6 +283,8 @@ export function montarTransferencia({
     valorCentavos: t.valorCentavos,
     vencimento: t.vencimento,
     descricao: `Transferida de ${primeiroNome(origemNome)}`.slice(0, 80),
+    // A importada continua sendo da Next Fit: a nota fiscal do plano já saiu lá.
+    ...(t.origem === 'nextfit' ? { origem: t.origem } : {}),
   }));
   const taxaSai = taxa?.ligada && Number(taxa.centavos) > 0
     ? { lado: taxa.quem === 'destino' ? 'destino' : 'origem', valorCentavos: Number(taxa.centavos), vencimento: toDateInputValue(agora) }

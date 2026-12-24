@@ -125,6 +125,14 @@ describe('montarTransferencia', () => {
     expect(m.motivoDasParcelas).toBe('Transferida para Pedro Alves');
   });
 
+  // Sem a origem, a parcela importada ganharia nota fiscal ao ser recebida.
+  it('a parcela da Next Fit que passa continua sendo da Next Fit', () => {
+    const daNextFit = titulos.map((t) => ({ ...t, origem: 'nextfit' }));
+    const plano = planoDaTransferencia(base({ titulos: daNextFit, parcelas: 'passam' }));
+    const m = montarTransferencia({ plano, contrato: contrato(), lead, destinoLead: pedro, modo: 'todos', parcelas: 'passam', motivo: 'x', appUser, agora: AGORA, novoContratoId: 'kn' });
+    expect(m.parcelasNovas.map((p) => p.origem)).toEqual(['nextfit', 'nextfit']);
+  });
+
   it('só uma parte: a origem encurta e continua, com as parcelas', () => {
     const plano = planoDaTransferencia(base({ titulos, modo: 'parte', diasParte: 60 }));
     const m = montarTransferencia({ plano, contrato: contrato(), lead, destinoLead: pedro, modo: 'parte', parcelas: 'passam', motivo: 'x', appUser, agora: AGORA, novoContratoId: 'kn' });

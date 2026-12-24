@@ -119,7 +119,7 @@ export function diaDoRepasse(dataVenda, k, repasse = REPASSE_PADRAO) {
 export const ehServico = (item) => item?.tipo !== 'produto';
 
 // A parcela importada da Next Fit já teve a nota do plano inteiro emitida lá, na
-// venda. O restante e a renegociação dela guardam a mesma origem.
+// venda. O restante, a renegociação e a transferência guardam a mesma origem.
 export const veioDaNextFit = (titulo) => titulo?.origem === 'nextfit';
 
 // O recebimento sem as parcelas que vieram da Next Fit. Os itens do comprovante
