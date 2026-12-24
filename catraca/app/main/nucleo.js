@@ -3,12 +3,15 @@
 // - Recepção: o mesmo agente do programa antigo lê o log do Controle de acesso
 //   da Next Fit e manda as passagens (agora a cada 10 s). A tela mostra quem
 //   passou hoje direto do que o agente leu, mesmo sem internet.
-// - A lista de alunos (catraca-alunos) vem do Gestão a cada 10 minutos e fica
-//   guardada, com a situação e os avisos de cada um. Sem internet, vale a última.
+// - A lista de alunos (catraca-alunos) fica guardada, com a situação e os avisos
+//   de cada um. A cada 10 minutos o programa pergunta ao Gestão só o que mudou
+//   desde a última vez (mudancas.js); a lista inteira vem uma vez por dia ou pelo
+//   botão Sincronizar. Sem internet, vale a última.
 // - A liberação à mão: confere o PIN de quem libera, tenta abrir pelo leitor
 //   facial, guarda no computador e sobe ao Gestão (catraca-liberacoes) quando
 //   der. Cada uma tem id próprio, então reenviar nunca grava duas vezes.
-// - Só impressão: pergunta ao Gestão quem chegou hoje (catraca-chegadas).
+// - Só impressão: pergunta ao Gestão quem chegou desde a última pergunta
+//   (catraca-chegadas).
 // - Ficha de treino: pede ao Gestão (catraca-ficha, que busca no Coach) e guarda;
 //   sem internet, imprime a guardada. Cada treino impresso fica guardado e sobe ao
 //   Gestão (catraca-treinos-impressos), que o marca como feito no Coach. Também
@@ -22,6 +25,7 @@ import { lerFila } from '../../src/fila.js';
 import { diaEHora, hojeEmBrasilia, somarDias } from '../../src/brasilia.js';
 import { problemaDaLiberacao } from '../../../src/lib/catracaLiberacao.js';
 import { lerFicha } from './ficha.js';
+import { juntarAlunos, juntarChegadas, pedidoDosAlunos } from './mudancas.js';
 
 export const ALUNOS_MS = 10 * 60_000;
 export const CHEGADAS_MS = 20_000;
@@ -48,7 +52,8 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
   };
   let alunos = lerJson(caminhos.alunos, null);
   let indice = indexar(alunos);
-  let chegadas = { dia: null, lista: [] };
+  let chegadas = { dia: null, geradoEm: null, lista: [] };
+  let sincronizando = Promise.resolve();
   const conexao = { online: null, ultimaSinc: null, falhaDesde: null, motivo: null };
   const catraca = { leitura: null, erro: null };
   const acontecimentos = [];
@@ -91,15 +96,24 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
   }
 
   // ---- alunos ----
-  async function sincronizarAlunos() {
-    const r = await api('catraca-alunos', {});
+  // Uma de cada vez: a resposta do botão e a do relógio não se atropelam.
+  function sincronizarAlunos({ completa = false } = {}) {
+    const vez = sincronizando.then(() => baixarAlunos(completa));
+    sincronizando = vez.catch(() => {});
+    return vez;
+  }
+
+  async function baixarAlunos(completa) {
+    const r = await api('catraca-alunos', completa ? {} : pedidoDosAlunos(alunos, agora()));
     if (!r.ok) {
       falhou(r);
       log(`lista de alunos recusada (${r.tipo}, ${r.status})`);
       return false;
     }
     deuCerto();
-    const novo = { geradoEm: r.corpo.geradoEm, hoje: r.corpo.hoje, avisos: r.corpo.avisos, alunos: Array.isArray(r.corpo.alunos) ? r.corpo.alunos : [] };
+    const { geradoEm, hoje, versao = null, avisos } = r.corpo;
+    const recebidos = Array.isArray(r.corpo.alunos) ? r.corpo.alunos : [];
+    const novo = { geradoEm, hoje, versao, avisos, alunos: r.corpo.parcial ? juntarAlunos(alunos?.alunos || [], r.corpo) : recebidos };
     const antes = alunos?.alunos?.length ?? null;
     alunos = novo;
     indice = indexar(alunos);
@@ -273,13 +287,15 @@ export function criarNucleo({ pasta, config, api, agente = null, operadores, lei
 
   // ---- chegadas (só impressão) ----
   async function buscarChegadas() {
-    const r = await api('catraca-chegadas', {});
+    const r = await api('catraca-chegadas', chegadas.geradoEm ? { desde: chegadas.geradoEm } : {});
     if (!r.ok) {
       falhou(r);
       return false;
     }
     deuCerto();
-    chegadas = { dia: r.corpo.hoje, lista: Array.isArray(r.corpo.chegadas) ? r.corpo.chegadas : [] };
+    const recebidas = Array.isArray(r.corpo.chegadas) ? r.corpo.chegadas : [];
+    const junta = r.corpo.parcial === true && chegadas.dia === r.corpo.hoje;
+    chegadas = { dia: r.corpo.hoje, geradoEm: r.corpo.geradoEm ?? null, lista: junta ? juntarChegadas(chegadas.lista, recebidas) : recebidas };
     aoMudar();
     return true;
   }

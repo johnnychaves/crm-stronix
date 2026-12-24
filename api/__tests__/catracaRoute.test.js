@@ -280,7 +280,7 @@ describe('catraca-presencas', () => {
   it('grava o resumo da presença no lead junto com o dia', async () => {
     semearAluno();
     await chamar('catraca-presencas', { passagens: [passagem({ dia: '2026-11-28', hora: '18:40' }), passagem()] });
-    expect(lead().presenca).toEqual({ ultimoDia: '2026-11-29', ultimaHora: '07:04', dias: ['2026-11-28', '2026-11-29'] });
+    expect(lead().presenca).toEqual({ ultimoDia: '2026-11-29', ultimaHora: '07:04', dias: ['2026-11-28', '2026-11-29'], em: expect.any(String) });
     expect(lead().name).toBe('Ana Teste');
   });
 

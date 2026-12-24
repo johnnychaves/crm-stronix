@@ -62,6 +62,8 @@ export const TIPOS_REGISTRO = Object.freeze({
   cartao_completado: { categoria: 'financeiro', titulo: 'Autorização e NSU do cartão' },
   nota_cancelada: { categoria: 'financeiro', titulo: 'Cancelamento da nota fiscal' },
   nota_dispensada: { categoria: 'financeiro', titulo: 'Nota fiscal que não vai sair' },
+  bloqueio_liberado: { categoria: 'financeiro', titulo: 'Bloqueio por inadimplência liberado' },
+  bloqueio_voltou: { categoria: 'financeiro', titulo: 'Bloqueio por inadimplência de volta' },
   catraca_liberada: { categoria: 'acesso', titulo: 'Catraca liberada à mão' },
   comunidade_nome: { categoria: 'acesso', titulo: 'Nome e foto na Comunidade do app' },
 });

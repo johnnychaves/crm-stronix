@@ -60,9 +60,11 @@ export function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
     meses.forEach((m, i) => { if (mudados.has(m)) tx.set(presencaRefs[i], docs.get(m), { merge: true }); });
 
     // O resumo que a Meta diária lê no lead (última presença e os dias das
-    // últimas semanas). Só grava quando muda: dia novo ou hora mais cedo.
+    // últimas semanas). Só grava quando muda: dia novo ou hora mais cedo. O `em` é
+    // a hora desta gravação, por onde o STRONIX Catraca pergunta só quem entrou
+    // depois da última vez (_catracaMudancas.js); mais ninguém o lê.
     const resumo = mesclarResumo(leadSnap.data().presenca, passagens);
-    if (resumo.mudou) tx.update(leadRef, { presenca: resumo.resumo });
+    if (resumo.mudou) tx.update(leadRef, { presenca: { ...resumo.resumo, em: new Date().toISOString() } });
 
     const volta = estadoSnap.exists ? planejarVolta({ estado: estadoSnap.data(), dias: passagens.map((p) => p.dia), hoje }) : null;
     if (volta) {

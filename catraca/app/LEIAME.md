@@ -44,6 +44,10 @@ Instalado uma vez, o programa se atualiza sozinho (Johnny, 14/12/2026). Cada mer
 
 Para publicar, o crm-stronix precisa do segredo `CATRACA_VERSOES_TOKEN`: um token do GitHub (fine-grained) com acesso só ao `stronix-catraca-versoes` e permissão Contents de leitura e escrita. Sem ele, o workflow monta o instalador e avisa que não publicou. O repositório precisa ter ao menos um commit (criado com README), senão o GitHub não cria o release. A regra está em `main/atualizacao.js`.
 
+## O que o programa baixa do Gestão
+
+A lista de alunos fica guardada no computador. A cada 10 minutos o programa pergunta só o que mudou desde a última vez (contrato, parcela, bloqueio, código da catraca e última presença), e no modo Só impressão pergunta a cada 20 segundos quem chegou depois da última pergunta. A lista inteira vem uma vez por dia e pelo botão "Sincronizar agora". Troca de nome, foto ou professor e cadastro excluído só aparecem com ela. A regra está em `main/mudancas.js`.
+
 ## Teste de bancada do leitor facial
 
 A abertura pela liberação à mão usa a API HTTP do Intelbras (`accessControl.cgi?action=openDoor`), que não foi testada no aparelho da academia. Antes de contar com ela:
