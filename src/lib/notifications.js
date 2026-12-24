@@ -1,38 +1,42 @@
 // Regra pura do SINO do header: monta o feed de avisos e diz quantos estão por
-// ler. Três fontes, duas semânticas de leitura:
-//   • novidades  — anúncios de feature (lib/announcements.js), "visto" por id
-//     no localStorage do usuário (padrão que já existia no pop-up).
-//   • indicações — leads que entraram pelo LINK público (campo referralVia),
-//     "visto" por carimbo de tempo (lastSeenReferralsAt).
-//   • passados pra você — leads/clientes que outra pessoa reatribuiu pra sua
-//     carteira (campo consultantChangedAt), no MESMO carimbo das indicações:
-//     o "marcar tudo como lido" é um clique só, então um carimbo basta.
-// Indicações e passados pra você são avisos de carteira, e só chegam a quem
-// vende (isSeller, lib/acesso.js). O professor fica só com as
-// novidades.
-// Sem React, sem Firestore: os leads já vêm da assinatura que o app mantém em
-// memória, então o sino não custa nenhuma leitura nova.
+// ler. Em 24/12/2026 as novidades do sistema saíram de vez (pedido do Johnny),
+// e o sino ficou só com avisos da academia. Duas semânticas de leitura:
+//   • por id, no localStorage: parcelas a vencer e vencidas, metas,
+//     aniversários, vendas trocadas e catraca.
+//   • por carimbo de tempo (lastSeenReferralsAt): indicações pelo LINK público
+//     (campo referralVia), transferências de carteira (consultantChangedAt) e
+//     quem quer cancelar. O "marcar como lidas" é um clique só, então um
+//     carimbo basta.
+// Indicações e transferências são avisos de carteira, e só chegam a quem vende
+// (isSeller, lib/acesso.js). A ordem, os textos e o pop-up moram em
+// lib/avisosTela.js.
+// Sem React, sem Firestore.
 //
 // Aqui também mora a LEITURA do "já li" (readSeenState), porque ela precisa ser
 // pura: o hook a chama a cada render em vez de congelar o valor no mount.
 
 import { getSafeDateOrNull } from './dates.js';
-import { seenAnnouncementIds } from './announcements.js';
 import { isGestor, isSeller } from './acesso.js';
+import { hasModule, MODULES } from './modules.js';
 
 // Janela do feed de indicações. Passou disso, o lead virou trabalho de
 // pipeline, não aviso.
 const REFERRAL_WINDOW_DAYS = 30;
 
+const FEED_VAZIO = Object.freeze({
+  aVencer: [], parcelas: [], referrals: [], handoffs: [], cancelamentos: [], metas: [],
+  aniversarios: [], vendasTrocadas: [], catraca: [], idsNovos: [], unreadCount: 0,
+});
+
 export function buildNotificationFeed({
-  announcements = [],
   appUser,
   seenIds = [],
   leads = [],
   handoffLeads = [],
   cancelamentos: cancelamentosIn = [],
   // Os tipos novos do Início (src/lib/inicio/avisosNovos.js), já recortados
-  // por quem recebe. O "já li" deles é pelo id, como o das novidades.
+  // por quem recebe. O "já li" deles é pelo id.
+  aVencer: aVencerIn = [],
   parcelas: parcelasIn = [],
   metasBatidas: metasIn = [],
   aniversarios: aniversariosIn = [],
@@ -43,25 +47,12 @@ export function buildNotificationFeed({
   maxReferrals = 15,
   windowDays = REFERRAL_WINDOW_DAYS
 } = {}) {
-  if (!appUser?.id) return { news: [], referrals: [], handoffs: [], cancelamentos: [], parcelas: [], metas: [], aniversarios: [], vendasTrocadas: [], catraca: [], idsNovos: [], unreadCount: 0 };
+  if (!appUser?.id) return FEED_VAZIO;
 
   const isAdmin = isGestor(appUser);
-  // Os dois grupos de carteira (indicações e passados pra você). Quem não
-  // vende, o professor, fica só com as novidades.
+  // Os dois grupos de carteira (indicações e transferências) são de quem vende.
   const teamFeed = isSeller(appUser);
   const seen = new Set(seenIds || []);
-
-  const news = (announcements || [])
-    .filter((a) => a?.audience === 'todos' || (a?.audience === 'gestor' && isAdmin))
-    .map((a) => ({
-      id: a.id,
-      eyebrow: a.eyebrow || 'Novidade',
-      title: a.title,
-      summary: a.summary,
-      articleId: a.articleId || null,
-      at: a.date ? new Date(a.date) : null,
-      unread: !seen.has(a.id)
-    }));
 
   // Admin vê as indicações da academia inteira; consultor vê a própria carteira
   // (o indicado herda o consultor do cliente que compartilhou o link).
@@ -86,7 +77,7 @@ export function buildNotificationFeed({
       unread: at.getTime() > (lastSeenReferralsAt || 0)
     }));
 
-  // Passados pra você. Duas fontes somadas e deduplicadas por id: a consulta
+  // Transferência de carteira. Duas fontes somadas e deduplicadas por id: a consulta
   // do sino (useHandoffs, alcança cliente e perda) e os leads ATIVOS que já
   // estão em memória (pega a troca que acontece com o app aberto).
   // A dona aqui é sempre a pessoa, nunca o atalho de admin: senão o gestor
@@ -95,25 +86,34 @@ export function buildNotificationFeed({
     (Boolean(appUser.authUid) && l?.consultantAuthUid === appUser.authUid) ||
     (Boolean(appUser.id) && l?.consultantId === appUser.id);
 
-  const handoffById = new Map();
+  // A transferência em lote (Configurações → Transferir carteira) carimba em
+  // cada lead o `consultantChangedLote` ({ id, total }): vira um aviso só, com
+  // as pessoas dentro, em vez de um por lead. O total vem do carimbo porque a
+  // consulta do sino traz só os mais novos.
+  const vistos = new Set();
+  const porChave = new Map();
   const handoffSources = teamFeed ? [...(handoffLeads || []), ...(leads || [])] : [];
   handoffSources.forEach((l) => {
-    if (!l?.id || handoffById.has(l.id)) return;
+    if (!l?.id || vistos.has(l.id)) return;
     if (!isStrictlyMine(l)) return;
     // Troca feita por você mesmo não é aviso.
     if (appUser.authUid && l.consultantChangedByAuthUid === appUser.authUid) return;
     const at = getSafeDateOrNull(l.consultantChangedAt);
     if (!at || at.getTime() < cutoff) return;
-    handoffById.set(l.id, {
-      id: l.id,
-      name: l.name || 'Sem nome',
-      byName: l.consultantChangedByName || null,
-      isClient: l.lifecycleBucket === 'cliente',
-      at,
-      unread: at.getTime() > (lastSeenReferralsAt || 0)
-    });
+    vistos.add(l.id);
+    const lote = l.consultantChangedLote?.id && l.consultantChangedLote.total > 1 ? l.consultantChangedLote : null;
+    const chave = lote ? `lote:${lote.id}` : l.id;
+    const pessoa = { id: l.id, name: l.name || 'Sem nome', isClient: l.lifecycleBucket === 'cliente' };
+    const ja = porChave.get(chave);
+    if (ja) {
+      ja.pessoas.push(pessoa);
+      if (at > ja.at) ja.at = at;
+      return;
+    }
+    porChave.set(chave, { ...pessoa, id: chave, leadId: lote ? null : l.id, byName: l.consultantChangedByName || null, at, total: lote ? lote.total : 1, pessoas: [pessoa] });
   });
-  const handoffs = Array.from(handoffById.values())
+  const handoffs = Array.from(porChave.values())
+    .map((h) => ({ ...h, total: Math.max(h.total, h.pessoas.length), unread: h.at.getTime() > (lastSeenReferralsAt || 0) }))
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, maxReferrals);
 
@@ -126,33 +126,33 @@ export function buildNotificationFeed({
     .map((c) => ({ ...c, unread: c.at.getTime() > (lastSeenReferralsAt || 0) })) : [];
 
   const lidos = (lista) => (lista || []).map((x) => ({ ...x, unread: !seen.has(x.id) }));
+  const aVencer = lidos(aVencerIn);
   const parcelas = lidos(parcelasIn);
   const metas = lidos(metasIn);
   const aniversarios = lidos(aniversariosIn);
   const vendasTrocadas = lidos(vendasTrocadasIn);
   const catraca = lidos(catracaIn);
-  // Os ids que o "Marcar tudo como lido" guarda junto com as novidades.
-  const idsNovos = [...parcelas, ...metas, ...aniversarios, ...vendasTrocadas, ...catraca].map((x) => x.id);
+  const avulsos = [...metas, ...aniversarios, ...vendasTrocadas, ...catraca];
+  // Os ids que o "Marcar como lidas" guarda.
+  const idsNovos = [...aVencer, ...parcelas, ...avulsos].map((x) => x.id);
 
+  // Cada pilha de parcelas conta uma vez: com 40 vencidas, o número do sino
+  // seria sempre "9+" e esconderia a indicação que acabou de chegar.
+  const porLer = (lista) => lista.filter((x) => x.unread).length;
   const unreadCount =
-    [...parcelas, ...metas, ...aniversarios, ...vendasTrocadas, ...catraca].filter((x) => x.unread).length
-    + cancelamentos.filter((c) => c.unread).length
-    + news.filter((n) => n.unread).length
-    + referrals.filter((r) => r.unread).length
-    + handoffs.filter((h) => h.unread).length;
+    [aVencer, parcelas].filter((pilha) => porLer(pilha) > 0).length
+    + porLer(referrals) + porLer(handoffs) + porLer(cancelamentos) + porLer(avulsos);
 
-  return { news, referrals, handoffs, cancelamentos, parcelas, metas, aniversarios, vendasTrocadas, catraca, idsNovos, unreadCount };
+  return { aVencer, parcelas, referrals, handoffs, cancelamentos, metas, aniversarios, vendasTrocadas, catraca, idsNovos, unreadCount };
 }
 
-// Texto do sino sem nenhum aviso. Diz só o que a pessoa pode receber: quem
-// não tem os grupos de carteira não ouve falar de indicação nem de lead
-// passado.
+// Texto do sino sem nenhum aviso. Diz só o que a pessoa pode receber.
 export function emptyBellText(appUser) {
-  return isSeller(appUser)
-    ? 'Nada por aqui ainda. Novidades do sistema, indicações pelo link e leads que passarem pra você aparecem neste espaço.'
-    : 'Nada por aqui ainda. As novidades do Stronilead aparecem neste espaço.';
+  if (!isSeller(appUser)) return 'Nada por aqui ainda. Os avisos da academia aparecem neste espaço.';
+  return hasModule(appUser?.tenantModules, MODULES.FALTOSOS)
+    ? 'Nada por aqui ainda. Parcelas, indicações e transferências de carteira aparecem neste espaço.'
+    : 'Nada por aqui ainda. Indicações pelo link e transferências de carteira aparecem neste espaço.';
 }
-
 
 // ---------------------------------------------------------------------------
 // "JÁ LI" — leitura
@@ -173,6 +173,23 @@ export function writeReferralStamp(uid, ms) {
   catch { /* sem localStorage: fica só o doc do usuário */ }
 }
 
+// Os avisos com "já li" por id. O nome da chave é o das antigas novidades: trocar
+// faria todo mundo ver de novo, como não lido, o que já tinha marcado.
+const SEEN_KEY = (uid) => `stronix_seen_announcements_${uid || 'anon'}`;
+
+function readSeenIds(uid) {
+  try {
+    const ids = JSON.parse(localStorage.getItem(SEEN_KEY(uid)) || '[]');
+    return Array.isArray(ids) ? ids : [];
+  } catch { return []; }
+}
+
+export function writeSeenIds(uid, ids) {
+  if (!uid || !ids?.length) return;
+  try { localStorage.setItem(SEEN_KEY(uid), JSON.stringify(mergeSeenIds(readSeenIds(uid), ids))); }
+  catch { /* sem localStorage: volta como não lido na próxima abertura */ }
+}
+
 // O que este usuário já leu. SEM usuário devolve vazio, e é justamente por isso
 // que ela tem de ser chamada de novo quando a sessão chega: no primeiro render
 // do app o appUser ainda é null (a sessão é resolvida depois, no
@@ -181,7 +198,7 @@ export function writeReferralStamp(uid, ms) {
 export function readSeenState(appUser) {
   if (!appUser?.id) return { seenIds: [], lastSeenReferralsAt: 0 };
   return {
-    seenIds: seenAnnouncementIds(appUser),
+    seenIds: readSeenIds(appUser.id),
     lastSeenReferralsAt: Math.max(
       Number(appUser.lastSeenReferralsAtMs) || 0,
       readReferralStamp(appUser.id)

@@ -128,7 +128,7 @@ function StepIllustration({ stepKey }) {
 }
 
 // Pop-up de TUTORIAL — carrossel da jornada lead → cliente. Auto-exibido UMA vez
-// por usuário (rastreado no localStorage), igual ao "Novidades" (WhatsNewModal).
+// por usuário (rastreado no localStorage).
 // Não é reabrível: o ícone do topo abre a central de Tutoriais (TutorialsHubModal).
 function WalkthroughModal({ appUser }) {
   const [step, setStep] = useState(0);

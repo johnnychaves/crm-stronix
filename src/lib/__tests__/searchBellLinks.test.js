@@ -27,7 +27,7 @@ vi.mock('../firebase.js', () => ({
 }));
 
 const { SearchResultRow } = await import('../../components/layout/GlobalSearch.jsx');
-const { NotificationRow } = await import('../../components/layout/NotificationBell.jsx');
+const { AvisoLinha } = await import('../../components/notificacoes/AvisosPartes.jsx');
 
 const TENANT = 'acad';
 const profile = {
@@ -127,26 +127,20 @@ describe('busca global', () => {
 });
 
 describe('sino', () => {
-  const linha = (props) => render(createElement(NotificationRow, {
-    icon: null, tone: 'bg-brand-50', title: 'Ana Lima é sua responsabilidade agora',
-    subtitle: 'Passado por Bruno', time: 'há 2 h', unread: true, ...props,
+  const linha = (props) => render(createElement(AvisoLinha, {
+    aviso: { key: 'h-abc123', tipo: 'transferencia', titulo: 'Ana Lima passou para você', texto: 'Passado por Bruno', at: null, nova: true, leadId: 'abc123' },
+    ...props,
   }));
 
-  it('"Passaram para você" é link para a ficha', () => {
-    const html = linha({ leadId: 'abc123', action: 'Abrir ficha', onNavigate: () => {} });
+  it('a transferência de carteira é link para a ficha', () => {
+    const html = linha({ onNavigate: () => {} });
     expect(html).toContain('href="/acad/ficha/abc123"');
-    expect(html).toContain('Ana Lima é sua responsabilidade agora');
-  });
-
-  it('a novidade, sem lead, continua botão', () => {
-    const html = linha({ title: 'Novidade do sistema', onClick: () => {} });
-    expect(html).toContain('<button');
-    expect(html).not.toContain('<a ');
+    expect(html).toContain('Ana Lima passou para você');
   });
 
   it('o clique simples fecha o sino e o Ctrl+clique não', () => {
     const onNavigate = vi.fn();
-    linha({ leadId: 'abc123', onNavigate });
+    linha({ onNavigate });
     ultimoLink().onClick(click());
     expect(onNavigate).toHaveBeenCalledTimes(1);
     ultimoLink().onClick(click({ metaKey: true }));

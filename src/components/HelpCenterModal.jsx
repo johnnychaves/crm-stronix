@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, GraduationCap, Lightbulb, Search, TriangleAlert } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { WIKI_ARTICLES, WIKI_CATEGORIES, searchWiki, getWikiArticle } from '../lib/wiki.js';
@@ -6,9 +6,8 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dial
 import { WikiDemo } from './help/WikiDemo.jsx';
 
 // CENTRAL DE AJUDA — a wiki do Stronilead. Master-detail: índice por categoria
-// à esquerda, artigo à direita, busca no topo. Abre pelo 🎓 do header e também
-// por um artigo específico (o sino manda o leitor direto para o assunto da
-// novidade). Conteúdo em lib/wiki.js.
+// à esquerda, artigo à direita, busca no topo. Abre pelo 🎓 do header.
+// Conteúdo em lib/wiki.js.
 
 function Block({ block }) {
   switch (block.t) {
@@ -73,18 +72,9 @@ function Block({ block }) {
   }
 }
 
-export function HelpCenterModal({ open, onClose, initialArticleId = null }) {
+export function HelpCenterModal({ open, onClose }) {
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState(initialArticleId || WIKI_ARTICLES[0]?.id || null);
-
-  // Abrir num artigo específico (o sino manda o id da novidade).
-  useEffect(() => {
-    if (open && initialArticleId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- o artigo alvo chega por prop no momento da abertura; só reage a isso.
-      setSelectedId(initialArticleId);
-      setQuery('');
-    }
-  }, [open, initialArticleId]);
+  const [selectedId, setSelectedId] = useState(WIKI_ARTICLES[0]?.id || null);
 
   const results = useMemo(() => searchWiki(query), [query]);
   const article = getWikiArticle(selectedId) || results[0] || null;

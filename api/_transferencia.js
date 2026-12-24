@@ -188,6 +188,15 @@ export async function handleTransferir(req, res) {
     const ops = [];
     const feitos = [];
     const pulados = [];
+    // O id nasce antes: cada lead passado leva o carimbo do sino de quem recebe
+    // (consultantChanged*), com o lote, para a transferência virar um aviso só.
+    // O total de cada pessoa cresce no laço, e a gravação vem depois dele.
+    const transferenciaRef = dataCollection(tenantId, TRANSFERENCIAS_PATH).doc();
+    const lotes = new Map();
+    const loteDe = (paraId) => {
+      if (!lotes.has(paraId)) lotes.set(paraId, { id: transferenciaRef.id, total: 0 });
+      return lotes.get(paraId);
+    };
     for (const it of itens) {
       const lead = leads.get(it.leadId);
       const para = recebem.get(it.para);
@@ -199,7 +208,15 @@ export async function handleTransferir(req, res) {
         const patch = professorChangePatch(lead, para.id, para.nome, agora);
         if (patch) ops.push({ ref: lead.ref, data: patch });
       } else {
-        ops.push({ ref: lead.ref, data: { consultantId: para.id, consultantName: para.nome || 'Consultor', consultantAuthUid: para.authUid } });
+        const lote = loteDe(para.id);
+        lote.total += 1;
+        ops.push({
+          ref: lead.ref,
+          data: {
+            consultantId: para.id, consultantName: para.nome || 'Consultor', consultantAuthUid: para.authUid,
+            consultantChangedAt: agoraDoServidor(), consultantChangedByName: autor.name, consultantChangedByAuthUid: auth.uid, consultantChangedLote: lote,
+          },
+        });
         const reg = opRegistro(tenantId, autor, lead, deNome, para.nome || 'Consultor');
         if (reg) ops.push(reg);
       }
@@ -217,12 +234,11 @@ export async function handleTransferir(req, res) {
     let transferenciaId = null;
     if (feitos.length) {
       const nomes = Object.fromEntries([...recebem.values()].map((p) => [p.id, p.nome ?? null]));
-      const ref = dataCollection(tenantId, TRANSFERENCIAS_PATH).doc();
-      await ref.set({
+      await transferenciaRef.set({
         tenantId, tipo, de, deNome, deAuthUid, itens: feitos, nomes, total: feitos.length,
         em: agoraDoServidor(), porId: autor.id, porNome: autor.name, porAuthUid: auth.uid, desfeitaEm: null,
       });
-      transferenciaId = ref.id;
+      transferenciaId = transferenciaRef.id;
       if (tipo === TIPO.CONSULTOR) {
         // A nota de sempre do Migrar leads, sem lead: o rastro geral da troca.
         const quem = Object.values(nomes).filter(Boolean).join(', ');
@@ -283,7 +299,14 @@ export async function handleDesfazer(req, res) {
         const patch = professorChangePatch(lead, t.de, deNome, agora);
         if (patch) ops.push({ ref: lead.ref, data: patch });
       } else {
-        ops.push({ ref: lead.ref, data: { consultantId: t.de, consultantName: deNome || 'Consultor', consultantAuthUid: deAuthUid } });
+        // Voltar para quem já era o responsável não é aviso: o carimbo sai.
+        ops.push({
+          ref: lead.ref,
+          data: {
+            consultantId: t.de, consultantName: deNome || 'Consultor', consultantAuthUid: deAuthUid,
+            consultantChangedAt: null, consultantChangedByName: null, consultantChangedByAuthUid: null, consultantChangedLote: null,
+          },
+        });
         const reg = opRegistro(tenantId, autor, lead, t.nomes?.[it.para] ?? null, deNome || 'Consultor');
         if (reg) ops.push(reg);
       }

@@ -8,7 +8,7 @@
 import { cn } from '@/lib/utils';
 import { useContagem } from '../../hooks/useContagem.js';
 import { AppLink } from '../../components/nav/AppLink.jsx';
-import { NotificationRow } from '../../components/layout/NotificationBell.jsx';
+import { AvisoLinha } from '../../components/notificacoes/AvisosPartes.jsx';
 import { Anel } from '../settings/metas/metasGraficos.jsx';
 import { COR_BATIDA, COR_DA_META, pctTexto } from '../settings/metas/metasVisual.js';
 import { emptyBellText } from '../../lib/notifications.js';
@@ -147,11 +147,11 @@ export function InicioTurma({ texto, link }) {
   );
 }
 
-// As notificações do sino numa lista só, as mais novas primeiro. `avisos` é a
-// lista que a InicioView monta do buildNotificationFeed. Mostra as 6 mais novas,
-// com o texto em até duas linhas; o resto fica no sino.
+// As notificações do sino numa lista só, na mesma ordem dele (lib/avisosTela.js):
+// parcelas, indicações, transferências e o resto. Mostra as 6 primeiras; o resto
+// fica no sino. A pilha das parcelas é uma linha que leva ao Financeiro.
 const AVISOS_NA_TELA = 6;
-export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOpenArticle }) {
+export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, agora }) {
   const mostrados = avisos.slice(0, AVISOS_NA_TELA);
   // O botão some com o clique: o foco vai para o título, e não para o body.
   const marcarTodas = () => {
@@ -165,32 +165,22 @@ export function InicioAvisos({ appUser, avisos, unreadCount, onMarkAllSeen, onOp
         <h2 id="inicio-avisos" tabIndex={-1} className="flex items-center gap-2 rounded font-display text-[16px] font-bold outline-none">
           Notificações
           {unreadCount > 0 && (
-            <span className="num rounded-full bg-brand-600 px-2 py-0.5 font-sans text-[12px] font-bold text-white">
+            <span className="num rounded-full bg-[#d92b22] px-2 py-0.5 font-sans text-[12px] font-bold text-white">
               {unreadCount}<span className="sr-only"> sem ler</span>
             </span>
           )}
         </h2>
         {unreadCount > 0 && (
-          <button type="button" onClick={marcarTodas} className={LINK}>Marcar todas como lidas</button>
+          <button type="button" onClick={marcarTodas} className={LINK}>Marcar como lidas</button>
         )}
       </div>
       {avisos.length === 0 ? (
         <p className="py-6 text-center text-[13px] text-muted-foreground">{emptyBellText(appUser)}</p>
       ) : (
-        <ul className="-mx-2 [&_span.block]:line-clamp-2">
+        <ul className="-mx-3">
           {mostrados.map((a, i) => (
-            <li key={a.key} className="inicio-desliza border-t border-border first:border-t-0" style={{ animationDelay: `${0.3 + i * 0.07}s` }}>
-              <NotificationRow
-                icon={a.icon}
-                tone={a.tone}
-                title={a.title}
-                subtitle={a.subtitle}
-                time={a.tempo}
-                unread={a.unread}
-                leadId={a.leadId || null}
-                href={a.href || null}
-                onClick={a.articleId ? () => onOpenArticle?.(a.articleId) : undefined}
-              />
+            <li key={a.key} className="inicio-desliza" style={{ animationDelay: `${0.3 + i * 0.07}s` }}>
+              <AvisoLinha aviso={a} agora={agora} className="rounded-xl" />
             </li>
           ))}
         </ul>

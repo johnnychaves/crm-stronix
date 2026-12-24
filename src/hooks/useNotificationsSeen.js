@@ -1,8 +1,8 @@
 // "Já li" do sino. Duas semânticas, porque as duas fontes são diferentes:
-//   • novidades  — lista de ids vistos (localStorage, padrão que o pop-up já usava)
-//   • indicações — carimbo de tempo em ms (padrão dos tickets: *LeuEmMs)
+//   • parcelas, metas, aniversários... — lista de ids vistos (localStorage)
+//   • indicações, transferências e quem quer cancelar — carimbo de tempo em ms
 //
-// O carimbo das indicações vai no doc do PRÓPRIO usuário, então some do celular
+// O carimbo vai no doc do PRÓPRIO usuário, então some do celular
 // depois de ler no computador. A regra do Firestore já permite cada um escrever
 // no próprio doc, sem publicar nada novo. Contas antigas em que o id do doc não
 // é o auth uid têm a escrita negada — por isso o localStorage fica como reserva
@@ -16,8 +16,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { appId, USERS_PATH } from '../lib/firebase.js';
-import { ANNOUNCEMENTS, markAnnouncementSeen } from '../lib/announcements.js';
-import { readSeenState, mergeSeenIds, writeReferralStamp } from '../lib/notifications.js';
+import { readSeenState, mergeSeenIds, writeReferralStamp, writeSeenIds } from '../lib/notifications.js';
 
 const NADA_MARCADO = { uid: null, ids: [], atMs: 0 };
 
@@ -33,12 +32,11 @@ export function useNotificationsSeen({ db, appUser }) {
   const seenIds = useMemo(() => mergeSeenIds(gravado.seenIds, meu.ids), [gravado.seenIds, meu.ids]);
   const lastSeenReferralsAt = Math.max(gravado.lastSeenReferralsAt, meu.atMs);
 
-  // `extraIds` são os ids das notificações novas do Início (parcela vencida,
-  // meta batida e aniversário), guardados na mesma lista das novidades.
-  const markAllSeen = useCallback((extraIds = []) => {
+  // `novos` são os ids dos avisos lidos por id (o `idsNovos` do feed).
+  const markAllSeen = useCallback((novos = []) => {
     if (!appUser?.id) return;
-    const ids = [...ANNOUNCEMENTS.map((a) => a.id), ...(Array.isArray(extraIds) ? extraIds : [])];
-    ids.forEach((id) => markAnnouncementSeen(appUser, id));
+    const ids = Array.isArray(novos) ? novos : [];
+    writeSeenIds(appUser.id, ids);
 
     const now = Date.now();
     writeReferralStamp(appUser.id, now);
