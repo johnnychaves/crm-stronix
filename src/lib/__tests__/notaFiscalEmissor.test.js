@@ -57,6 +57,13 @@ describe('o pedido da nota', () => {
   it('sem telefone a nota vai do mesmo jeito', () => {
     expect(pedidoDaNota({ nota, tomador: { ...tomador, telefone: null }, config, hoje: '2026-12-22', agora })).not.toHaveProperty('telefone_tomador');
   });
+  // A primeira nota do ensaio (24/12/2026) foi recusada: "Element 'serv': This
+  // element is not expected. Expected is ( indDest )".
+  it('diz em toda nota que quem paga é quem recebe, antes e depois de janeiro de 2027', () => {
+    const em = (dia) => pedidoDaNota({ nota: { ...nota, emitirEm: dia }, tomador, config, hoje: dia, agora });
+    expect(em('2026-12-24').indicador_destinatario).toBe(0);
+    expect(em('2027-01-04').indicador_destinatario).toBe(0);
+  });
   it('os campos do IBS e da CBS entram pela competência, a partir de janeiro de 2027', () => {
     const em = (emitirEm, hoje) => pedidoDaNota({ nota: { ...nota, emitirEm }, tomador, config, hoje, agora });
     expect(em('2027-01-04', '2027-01-04')).toMatchObject(CAMPOS_DA_REFORMA);

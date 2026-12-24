@@ -79,6 +79,8 @@ Segunda rodada, em 24/12/2026:
 
 **IBS e CBS.** O contador entende que ficou para março de 2027. Pelo que se leu do Ato Conjunto RFB/CGIBS 7/2026 (em artigos, não no ato), março vale para a nota de produto do Simples, e a de serviço segue em janeiro. O sistema manda os campos pela competência de janeiro em diante, o que serve às duas leituras. Eles dizem só como o serviço é tributado (`CAMPOS_DA_REFORMA`); a conta é do sistema nacional, e a alíquota não vai no pedido. Conferir no ensaio os códigos (`030101`, `000`, `000001`).
 
+**Destinatário.** A primeira nota do ensaio, em 24/12/2026, foi recusada por falta do `indDest`. O leiaute de 24/11/2026 tirou esse campo do grupo do IBS e da CBS e o exige em toda nota, de qualquer competência. O `indicador_destinatario` vai sempre com 0: quem paga é quem recebe a nota.
+
 **Campos novos do Simples.** A NT 009 pede `regApIBSCBSSN` e `cAtvSN`, e a nota sem eles passa a ser recusada quando a regra entrar em produção. A documentação da Focus não os trazia em 24/12/2026: entram quando ela publicar os nomes, antes de ligar a emissão. O Johnny decidiu pelo código 07, como o contador disse. A LC 123 (art. 18, § 5º-D, III, e § 5º-M, II) põe academia no Fator R, que seria o 09, e ele foi avisado.
 
 **No ensaio, conferir também:** se a consulta de CEP da Focus vem no plano (sem ela vale o ViaCEP) e se a prefeitura recusa a nota quando o município do cadastro é diferente do que a Receita tem para o CPF.
