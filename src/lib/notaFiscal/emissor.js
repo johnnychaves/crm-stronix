@@ -25,12 +25,12 @@ export function horaDaEmissao(instante) {
 
 // Os campos do IBS e da CBS, obrigatórios também no Simples para a competência
 // de janeiro de 2027 em diante. Só dizem como o serviço é tributado: a conta é
-// do sistema nacional.
+// do sistema nacional. O indicador_destinatario não está aqui: desde o leiaute
+// de 24/11/2026 ele vai em toda nota, fora do grupo do IBS e da CBS.
 export const REFORMA_DESDE = '2027-01-01';
 export const CAMPOS_DA_REFORMA = Object.freeze({
   finalidade_emissao: 0, // nota normal
   consumidor_final: 1, // o aluno usa o serviço, não revende
-  indicador_destinatario: 0, // quem paga é quem recebe a nota
   codigo_indicador_operacao: '030101', // serviço prestado no endereço da academia
   ibs_cbs_situacao_tributaria: '000', // tributação integral
   ibs_cbs_classificacao_tributaria: '000001',
@@ -81,6 +81,7 @@ export function pedidoDaNota({ nota, tomador, config, hoje, agora }) {
     razao_social_tomador: tomador.nome.slice(0, 150),
     ...enderecoNoPedido(tomador),
     ...(tomador.telefone ? { telefone_tomador: tomador.telefone } : {}),
+    indicador_destinatario: 0, // quem paga é quem recebe a nota
     codigo_municipio_prestacao: Number(config.codigoMunicipio),
     codigo_tributacao_nacional_iss: config.codigoTributacao,
     ...(config.codigoNbs ? { codigo_nbs: config.codigoNbs } : {}),
