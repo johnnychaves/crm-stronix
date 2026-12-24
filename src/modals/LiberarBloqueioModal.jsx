@@ -70,7 +70,7 @@ export function LiberarBloqueioModal({ db, lead, appUser, bloqueio, hoje, onClos
           value={motivo}
           onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
           placeholder="Ex.: vai pagar na sexta"
-          className={cn(POPUP_FIELD, 'resize-none')}
+          className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
         />
       </div>
       <p className="text-[13px] leading-snug text-muted-foreground">

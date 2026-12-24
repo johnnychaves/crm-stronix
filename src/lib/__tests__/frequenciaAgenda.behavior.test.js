@@ -637,7 +637,7 @@ describe('a ficha de quem está bloqueado por inadimplência', () => {
     await montar({ config });
     expect(faixa().textContent).toContain('Bloqueado por inadimplência.');
     expect(faixa().textContent).toContain('Parcela vencida em 20/11');
-    expect(faixa().textContent).toContain('aparece bloqueado na recepção, não marca aula pelo app e a equipe não marca aula para ele');
+    expect(faixa().textContent).toContain('aparece bloqueado na recepção, não marca aula pelo app e a equipe também não marca');
     expect(botao('Bloqueado')).toBeDefined();
     expect(botao('+ Pôr horário fixo')).toBeUndefined();
     await clicar(botao('Liberar por alguns dias'));

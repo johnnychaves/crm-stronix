@@ -87,11 +87,14 @@ const dividaTexto = ({ valorCentavos, devendoDesde }) => (valorCentavos
 
 // As listas com botão em cada linha: a da inadimplência e a que veio da Next Fit.
 function ListaComBotao({ id, titulo, icone, linhas, tituloRef, vazio = null, nota = null }) {
+  // Quem está liberado por alguns dias fica na lista, mas não conta como bloqueado.
+  const soltos = linhas.filter((l) => l.solto).length;
   return (
     <section aria-labelledby={id} className={CARD}>
       <h3 id={id} ref={tituloRef} tabIndex={-1} className="flex items-center gap-2 rounded-t-2xl border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground outline-none focus-visible:anel-foco">
         {icone}{titulo}
-        <span className="ml-1 rounded-full bg-muted px-2 text-[12px] font-semibold text-muted-foreground">{linhas.length}</span>
+        <span className="ml-1 rounded-full bg-muted px-2 text-[12px] font-semibold text-muted-foreground">{linhas.length - soltos}</span>
+        {soltos > 0 && <span className="font-sans text-[13px] font-medium text-muted-foreground">e {soltos === 1 ? '1 liberado' : `${soltos} liberados`}</span>}
       </h3>
       {nota && <p className="border-b border-border px-4 py-2.5 text-[13px] text-muted-foreground">{nota}</p>}
       {linhas.length ? (

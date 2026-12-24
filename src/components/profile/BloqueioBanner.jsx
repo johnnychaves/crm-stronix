@@ -10,7 +10,7 @@ import { bloquearDeNovo } from '../../lib/bloqueioInadimplenciaWrites.js';
 import { LiberarBloqueioModal } from '../../modals/LiberarBloqueioModal.jsx';
 import { cn } from '../../lib/utils.js';
 
-const ONDE = { recepcao: 'aparece bloqueado na recepção', app: 'não marca aula pelo app', equipe: 'a equipe não marca aula para ele' };
+const ONDE = { recepcao: 'aparece bloqueado na recepção', app: 'não marca aula pelo app', equipe: 'a equipe também não marca' };
 const emLista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}`);
 const ACAO = 'h-8 rounded-lg px-2.5 text-[13px] font-semibold text-brand-700 outline-none hover:bg-white/70 hover:underline focus-visible:anel-foco aria-disabled:opacity-50 dark:text-brand-300 dark:hover:bg-white/[0.06]';
 
