@@ -8,6 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { escolherNoMenu } from './fixtures/menuDoRecebimento.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ desfazerRecebimento: vi.fn(async () => {}) }));
 vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(), gerarComprovante: vi.fn() }));
@@ -109,7 +110,7 @@ describe('Ver recebimento: o comprovante', () => {
   it('no modo de desfazer, o bloco do comprovante sai', async () => {
     buscarComprovanteDoTitulo.mockResolvedValue(COMPROVANTE);
     await montar();
-    await clicar(botao('Desfazer recebimento'));
+    await escolherNoMenu('Desfazer recebimento');
     expect(bloco()).toBeNull();
   });
 });

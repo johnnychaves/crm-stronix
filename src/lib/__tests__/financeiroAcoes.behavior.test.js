@@ -9,6 +9,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { desligado } from './fixtures/desligado.js';
+import { abrirMenu as abrirMenuDoRecebimento, escolherNoMenu, gatilhoDoMenu } from './fixtures/menuDoRecebimento.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({
   receberTitulos: vi.fn(async () => {}),
@@ -95,9 +96,8 @@ describe('ações da aba Financeiro', () => {
     await montar(consultor, [cartao, restante, aberta]);
     await clicar(botao('Ver recebimento da parcela Entrada'));
     const t = dialogo().textContent;
-    expect(t).toContain('BandeiraVisa');
-    expect(t).toContain('Autorização123456');
-    expect(t).toContain('NSU987654');
+    expect(t).toContain('bandeira Visa');
+    expect(t).toContain('Autorização e NSU123456 e 987654');
     expect(t).toContain('Pago no balcão');
     expect(t).toContain('Carlos Souza, CPF ***.***.***-25');
     expect(document.body.innerHTML).not.toContain('52998224725');
@@ -119,9 +119,8 @@ describe('ações da aba Financeiro', () => {
     await clicar(botao('Ver recebimento da parcela Entrada'));
     await esperar();
     const t = dialogo().textContent;
-    expect(t).toContain('AutorizaçãoNão informada');
-    expect(t).toContain('NSUNão informado');
-    await clicar(botao('Completar autorização e NSU', dialogo()));
+    expect(t).toContain('Autorização e NSUPreencher');
+    await clicar(botao('Preencher autorização e NSU', dialogo()));
     expect(dialogo().textContent).toContain('Vale para todas as parcelas deste recebimento e para o comprovante.');
     const campo = (rotulo) => {
       const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim() === rotulo);
@@ -146,7 +145,7 @@ describe('ações da aba Financeiro', () => {
     await montar({ ...consultor, authUid: 'u1' }, [cartao, restante, aberta]);
     await clicar(botao('Ver recebimento da parcela Entrada'));
     await esperar();
-    await clicar(botao('Completar autorização e NSU', dialogo()));
+    await clicar(botao('Preencher autorização e NSU', dialogo()));
     const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim() === 'NSU');
     const el = document.getElementById(l.htmlFor);
     const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -160,18 +159,26 @@ describe('ações da aba Financeiro', () => {
     const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', bandeira: 'Visa', autorizacao: '123456', nsu: '987654' } };
     await montar(consultor, [cartao, restante, aberta]);
     await clicar(botao('Ver recebimento da parcela Entrada'));
-    expect(botao('Corrigir autorização e NSU', dialogo())).toBeNull();
+    expect(gatilhoDoMenu()).toBeNull();
     await act(async () => { root.unmount(); });
     document.body.innerHTML = '';
     await montar(gestor, [cartao, restante, aberta]);
     await clicar(botao('Ver recebimento da parcela Entrada'));
-    expect(botao('Corrigir autorização e NSU', dialogo())).not.toBeNull();
+    expect(await abrirMenuDoRecebimento()).toEqual(['Corrigir autorização e NSU', 'Desfazer recebimento']);
+  });
+
+  it('com só um dos dois preenchido, a janela mostra o que tem e oferece preencher o que falta', async () => {
+    const cartao = { ...pago, recebimento: { ...pago.recebimento, forma: 'Cartão de crédito', vezesCartao: 1, bandeira: 'Visa', autorizacao: '123456', nsu: null } };
+    await montar({ ...consultor, authUid: 'u1' }, [cartao, restante, aberta]);
+    await clicar(botao('Ver recebimento da parcela Entrada'));
+    expect(dialogo().textContent).toContain('Autorização123456');
+    expect(dialogo().textContent).toContain('NSUPreencher');
   });
 
   it('o gestor desfaz o recebimento com o motivo, e o restante em aberto é cancelado junto', async () => {
     await montar(gestor);
     await clicar(botao('Ver recebimento da parcela Entrada'));
-    await clicar(botao('Desfazer recebimento', dialogo()));
+    await escolherNoMenu('Desfazer recebimento');
     expect(dialogo().textContent).toContain('O restante de R$ 99,00, ainda em aberto, é cancelado junto.');
     const confirmar = botao('Desfazer recebimento', dialogo());
     expect(desligado(confirmar)).toBe(true);
@@ -187,6 +194,7 @@ describe('ações da aba Financeiro', () => {
   it('com o restante já pago, o Desfazer fica desligado e diz o que fazer antes', async () => {
     await montar(gestor, [pago, { ...restante, status: 'pago', recebimento: { valorCentavos: 9900, forma: 'Pix', data: '2026-11-20' } }, aberta]);
     await clicar(botao('Ver recebimento da parcela Entrada'));
+    await escolherNoMenu('Desfazer recebimento');
     expect(desligado(botao('Desfazer recebimento', dialogo()))).toBe(true);
     expect(dialogo().querySelector('[role="status"]').textContent).toBe('Desfaça antes o recebimento do restante.');
   });
@@ -300,7 +308,7 @@ describe('ações da aba Financeiro', () => {
   it('o duplo clique no Desfazer grava uma vez só', async () => {
     await montar(gestor);
     await clicar(botao('Ver recebimento da parcela Entrada'));
-    await clicar(botao('Desfazer recebimento', dialogo()));
+    await escolherNoMenu('Desfazer recebimento');
     await escrever('Pix devolvido');
     const b = botao('Desfazer recebimento', dialogo());
     await act(async () => { b.click(); b.click(); });
@@ -310,13 +318,13 @@ describe('ações da aba Financeiro', () => {
   it('o Voltar do Desfazer leva o foco ao botão que abriu o motivo, e não ao body', async () => {
     await montar(gestor);
     await clicar(botao('Ver recebimento da parcela Entrada'));
-    await clicar(botao('Desfazer recebimento', dialogo()));
+    await escolherNoMenu('Desfazer recebimento');
     const area = dialogo().querySelector('textarea');
     expect(document.activeElement).toBe(area);
     await clicar(botao('Voltar', dialogo()));
     expect(area.isConnected).toBe(false);
-    expect(document.activeElement).toBe(botao('Desfazer recebimento', dialogo()));
-    await clicar(botao('Desfazer recebimento', dialogo()));
+    expect(document.activeElement).toBe(gatilhoDoMenu());
+    await escolherNoMenu('Desfazer recebimento');
     expect(document.activeElement).toBe(dialogo().querySelector('textarea'));
   });
 
