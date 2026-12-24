@@ -87,6 +87,30 @@ export const lerSessaoNaStripe = (id, opts) => (ID_SESSAO_RE.test(id || '')
   ? chamarStripe('GET', `/checkout/sessions/${id}?expand[]=payment_intent.latest_charge.balance_transaction`, null, opts)
   : Promise.resolve({ ok: false, status: 400, erro: 'id', dados: null }));
 
+// --- O cartão guardado (plano com recorrência) -------------------------------
+
+export const ID_CLIENTE_RE = /^cus_[A-Za-z0-9]{1,200}$/;
+export const ID_METODO_RE = /^(pm|card)_[A-Za-z0-9]{1,200}$/;
+// A página da Stripe que cobra a parcela e guarda o cartão, ou só o guarda.
+export const criarSessaoNaStripe = (corpo, opts) => chamarStripe('POST', '/checkout/sessions', corpo, opts);
+// Fecha a página aberta antes, para o aluno não pagar duas.
+export const expirarSessaoNaStripe = (id, opts) => (ID_SESSAO_RE.test(id || '')
+  ? chamarStripe('POST', `/checkout/sessions/${id}/expire`, null, opts)
+  : Promise.resolve({ ok: false, status: 400, erro: 'id', dados: null }));
+export const lerSessaoDoCartao = (id, opts) => (ID_SESSAO_RE.test(id || '')
+  ? chamarStripe('GET', `/checkout/sessions/${id}?expand[]=payment_intent.latest_charge.balance_transaction&expand[]=setup_intent.payment_method`, null, opts)
+  : Promise.resolve({ ok: false, status: 400, erro: 'id', dados: null }));
+// A cobrança do mês, sem o aluno na tela. A recusa do banco volta com 402.
+export const cobrarNaStripe = (corpo, opts) => chamarStripe('POST', '/payment_intents', corpo, opts);
+// Os pagamentos mais novos do cliente, para achar a cobrança que ficou sem resposta.
+export const pagamentosDoCliente = (clienteId, opts) => (ID_CLIENTE_RE.test(clienteId || '')
+  ? chamarStripe('GET', `/payment_intents?customer=${clienteId}&limit=30&expand[]=data.latest_charge.balance_transaction`, null, opts)
+  : Promise.resolve({ ok: false, status: 400, erro: 'id', dados: null }));
+// Tira o cartão da Stripe (trocado ou plano encerrado).
+export const soltarCartaoNaStripe = (id, opts) => (ID_METODO_RE.test(id || '')
+  ? chamarStripe('POST', `/payment_methods/${id}/detach`, null, opts)
+  : Promise.resolve({ ok: false, status: 400, erro: 'id', dados: null }));
+
 export const criarWebhookNaStripe = (corpo, opts) => chamarStripe('POST', '/webhook_endpoints', corpo, opts);
 export const removerWebhookNaStripe = (id, opts) => (ID_WEBHOOK_RE.test(id || '')
   ? chamarStripe('DELETE', `/webhook_endpoints/${id}`, null, opts)

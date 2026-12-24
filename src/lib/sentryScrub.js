@@ -157,6 +157,8 @@ const EQUIPE_PATH_RE = /(\/configuracoes\/equipe\/)[^/?#\s"'<>]+/gi;
 const COMPROVANTE_PATH_RE = /(\/c\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 // Id do contrato para assinar (/assinar/<academia>/<id>, modelos de contrato,
 // etapa 2): é a chave do link público.
+// O id do link do cartão (/cartao/<academia>/<id>) também é o segredo dele.
+const CARTAO_PATH_RE = /(\/cartao\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 const ASSINAR_PATH_RE = /(\/assinar\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 // O token do "Não quero mais receber" (/sair/<academia>/<token>, mensagens
 // automáticas): leva o id do aluno.
@@ -173,6 +175,7 @@ export function scrubLeadPath(text) {
     .replace(EQUIPE_PATH_RE, '$1:pessoaId')
     .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId')
     .replace(ASSINAR_PATH_RE, '$1:assinaturaId')
+    .replace(CARTAO_PATH_RE, '$1:cartaoId')
     .replace(SAIR_PATH_RE, '$1:token');
 }
 

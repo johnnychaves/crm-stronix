@@ -34,7 +34,10 @@
     { "path": "/api/zap?acao=notas-hora", "schedule": "30 22 * * *" },
     { "path": "/api/zap?acao=notas-hora", "schedule": "30 23 * * *" },
     { "path": "/api/zap?acao=notas-hora", "schedule": "30 0 * * *" },
-    { "path": "/api/zap?acao=clube-diario", "schedule": "15 9 * * *" }
+    { "path": "/api/zap?acao=clube-diario", "schedule": "15 9 * * *" },
+    { "path": "/api/zap?acao=pay-diario", "schedule": "10 12 * * *" },
+    { "path": "/api/zap?acao=pay-diario", "schedule": "10 13 * * *" },
+    { "path": "/api/zap?acao=pay-diario", "schedule": "10 14 * * *" }
   ],
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }

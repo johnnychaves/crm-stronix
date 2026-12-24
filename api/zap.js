@@ -47,6 +47,7 @@ import { handleTv } from './_tv.js';
 import { handleLoja } from './_loja.js';
 import { handleAssinatura } from './_assinatura.js';
 import { handlePay, handlePayAviso } from './_pay.js';
+import { handlePayDiario } from './_payRecorrencia.js';
 import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
@@ -235,6 +236,7 @@ export default withSentry(async function handler(req, res) {
   // E as notas fiscais de serviço, também de hora em hora (api/_notaFiscal.js).
   if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
   // E os pontos do Clube de recompensas, uma vez por dia (api/_clube.js).
+  if (req.method === 'GET' && req.query?.acao === 'pay-diario') return handlePayDiario(req, res);
   if (req.method === 'GET' && req.query?.acao === 'clube-diario') return handleClubeDiario(req, res);
 
   // A foto do cadastro na Comunidade do app do aluno (api/_comunidadeFoto.js).

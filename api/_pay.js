@@ -37,9 +37,11 @@ import { BANDEIRAS } from '../src/lib/financeiro/recebimento.js';
 import { itemDoComprovante, montarComprovante } from '../src/lib/financeiro/comprovante.js';
 import { registroDoRecebimento } from '../src/lib/registro.js';
 import {
-  FORMAS_PADRAO, LINK_STATUS, conferenciaDoPagamento, corpoDoLink, expiraEmDoDia, linkAtivo,
+  FORMAS_PADRAO, LINK_STATUS, VIA_CARTAO, conferenciaDoPagamento, corpoDoLink, expiraEmDoDia, linkAtivo,
   nomeNoLink, problemaDoLink, recebimentoDoPedido, ultimoDiaDoLink, valorDoLink,
 } from '../src/lib/pay/link.js';
+import { depoisDeResolver } from '../src/lib/pay/recorrencia.js';
+import { ACOES_DA_RECORRENCIA, handleRecorrencia, processarSessaoDoCartao } from './_payRecorrencia.js';
 
 const HORA = 60 * 60 * 1000;
 // O tipo da linha do tempo do Financeiro (FINANCEIRO_TYPE de src/lib/leads.js).
@@ -149,6 +151,7 @@ export function conferirPatch({ link, pago, motivo }) {
 export function baixaDoLink({ titulo, link, pago, lead, plano = null, config = null, comprovanteId, tenantId, hoje, carimbo }) {
   const data = ISO_RE.test(pago.data || '') && pago.data <= hoje ? pago.data : hoje;
   const linha = { pagoCentavos: link.principalCentavos, multaCentavos: link.multaCentavos || 0, jurosCentavos: link.jurosCentavos || 0 };
+  const noCartao = link.via === VIA_CARTAO;
   const comum = {
     forma: pago.forma,
     vezesCartao: pago.forma === 'Cartão de crédito' ? pago.vezesCartao ?? 1 : null,
@@ -158,7 +161,7 @@ export function baixaDoLink({ titulo, link, pago, lead, plano = null, config = n
     bandeira: BANDEIRAS.includes(pago.bandeira) ? pago.bandeira : null,
     autorizacao: pago.autorizacao || null,
     nsu: pago.nsu || null,
-    detalhe: 'Link de pagamento',
+    detalhe: noCartao ? 'Cartão cadastrado' : 'Link de pagamento',
     obs: null,
     titularNome: null,
     titularCpf: null,
@@ -197,7 +200,7 @@ export function baixaDoLink({ titulo, link, pago, lead, plano = null, config = n
       vezesCartao: comum.vezesCartao,
       bandeira: comum.bandeira,
       acrescimoCentavos: acrescimo,
-    })} Pago pelo link de pagamento.`,
+    })} ${noCartao ? 'Cobrado no cartão cadastrado.' : 'Pago pelo link de pagamento.'}`,
     type: FINANCEIRO_TYPE,
     tituloId: titulo.id,
     via: GATEWAY.id,
@@ -243,13 +246,13 @@ export function baixaDoLink({ titulo, link, pago, lead, plano = null, config = n
 
 // --- Leituras ------------------------------------------------------------------
 
-const col = (tenantId, nome) => colecaoDaAcademia(tenantId, nome);
-const lerDoc = async (ref) => { const s = await ref.get(); return s.exists ? { id: s.id, ...s.data() } : null; };
+export const col = (tenantId, nome) => colecaoDaAcademia(tenantId, nome);
+export const lerDoc = async (ref) => { const s = await ref.get(); return s.exists ? { id: s.id, ...s.data() } : null; };
 const lerConfigFinanceiro = async (tenantId) => (await lerDoc(col(tenantId, COLECOES.config).doc('financeiro'))) || null;
-const academiaDoPay = (tenantId, tenant) => PAY_ACADEMIAS.includes(tenantId) && hasModule(tenant, MODULES.FALTOSOS);
+export const academiaDoPay = (tenantId, tenant) => PAY_ACADEMIAS.includes(tenantId) && hasModule(tenant, MODULES.FALTOSOS);
 
 // Quem chama, pelo ID token, com a permissão. { tenantId, tenant, quem, uid } ou { refusal }.
-async function abrirPelaEquipe(req, permissao) {
+export async function abrirPelaEquipe(req, permissao) {
   const auth = await verifyRequest(req);
   if (!auth?.tenantId) return { refusal: refusal(401, 'nao_autenticado', PAY_MSG.login) };
   const quem = await podeNoServidor(auth.tenantId, auth.uid, permissao);
@@ -395,14 +398,17 @@ async function acharParcela(tenantId, pago) {
 
 // A baixa (ou o "A conferir") numa transação que relê a parcela, o lead, o
 // contrato e a configuração. Repetir o mesmo pedido não grava nada.
-export function darBaixaPeloLink({ tenantId, tituloId, pago, agora = new Date() }) {
+// `linkProprio` (titulo => link) é o da cobrança no cartão guardado, que não
+// passa por link: vale enquanto a parcela está em aberto.
+export function darBaixaPeloLink({ tenantId, tituloId, pago, linkProprio = null, agora = new Date() }) {
   return adminDb.runTransaction(async (tx) => {
     const ref = col(tenantId, COLECOES.titulos).doc(tituloId);
     const snap = await tx.get(ref);
     if (!snap.exists) return 'sumiu';
     const titulo = { id: snap.id, ...snap.data() };
-    const link = titulo.pagamentoLink || null;
-    if (link?.pedido?.id === pago.pedidoId) return 'ja';
+    if (titulo.pagamentoLink?.pedido?.id === pago.pedidoId) return 'ja';
+    const proprio = linkProprio ? linkProprio(titulo) : null;
+    const link = (titulo.status === STATUS_TITULO.ABERTO && proprio) || titulo.pagamentoLink || proprio;
     const motivo = conferenciaDoPagamento({ titulo, link, pago });
     if (motivo) {
       tx.update(ref, conferirPatch({ link, pago, motivo }));
@@ -428,6 +434,9 @@ export function darBaixaPeloLink({ tenantId, tituloId, pago, agora = new Date() 
       carimbo: TS(),
     });
     tx.update(ref, b.tituloPatch);
+    // Paga por Pix ou no cartão, a parcela que segurava a cobrança todo mês solta o contrato.
+    const rec = contratoSnap.exists ? contratoSnap.data().recorrencia : null;
+    if (rec?.tentativa?.tituloId === titulo.id) tx.update(col(tenantId, COLECOES.contratos).doc(titulo.contratoId), { recorrencia: depoisDeResolver(rec, hojeEmBrasilia(agora)) });
     tx.set(col(tenantId, COLECOES.interacoes).doc(), b.interacao);
     tx.set(comprovanteRef, b.comprovante);
     if (b.registro) tx.set(col(tenantId, COLECOES.registro).doc(), b.registro);
@@ -453,6 +462,11 @@ export async function handlePayAviso(req, res, { agora = new Date(), opts } = {}
   if (!sessaoId) return res.status(200).json({ ok: true, ignorado: 'evento' });
   const lido = await lerSessaoNaStripe(sessaoId, opts);
   if (!lido.ok) return res.status(lido.status === 404 ? 200 : 502).json({ ok: lido.status === 404, ignorado: 'sessao' });
+  // A página do cartão do plano recorrente: guarda o cartão e dá a baixa do mês.
+  if (lido.dados?.metadata?.cartaoId) {
+    const resultado = await processarSessaoDoCartao({ tenantId, sessaoId, agora, opts });
+    return res.status(resultado === 'stripe_fora' ? 502 : 200).json({ ok: resultado !== 'stripe_fora', resultado });
+  }
   const pago = recebimentoDoPedido(lido.dados);
   if (!pago || !pago.pedidoId) return res.status(200).json({ ok: true, ignorado: 'nao_pago' });
   const achada = await acharParcela(tenantId, pago);
@@ -470,6 +484,7 @@ export async function handlePayAviso(req, res, { agora = new Date(), opts } = {}
 
 export async function handlePay(req, res, { opts } = {}) {
   const action = req.body?.action;
+  if (ACOES_DA_RECORRENCIA.includes(action)) return handleRecorrencia(req, res, { opts });
   const deConexao = ['pay-situacao', 'pay-ligar', 'pay-desligar'].includes(action);
   if (!deConexao && !['pay-link-criar', 'pay-link-cancelar'].includes(action)) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
   const aberto = await abrirPelaEquipe(req, deConexao ? ACTIONS.CFG_CONEXOES : ACTIONS.FIN_RECEBER);

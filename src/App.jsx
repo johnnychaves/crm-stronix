@@ -110,7 +110,9 @@ import { avaliarRouteOf } from './lib/avaliarRoute.js';
 import { ComprovanteScreen } from './views/public/ComprovanteScreen.jsx';
 import { comprovanteRouteOf } from './lib/comprovanteRoute.js';
 import { assinarRouteOf } from './lib/assinarRoute.js';
+import { cartaoRouteOf } from './lib/cartaoRoute.js';
 import { sairRouteOf } from './lib/sairRoute.js';
+const CartaoScreen = lazy(() => import('./views/public/CartaoScreen.jsx').then((m) => ({ default: m.CartaoScreen })));
 const AssinarScreen = lazy(() => import('./views/public/AssinarScreen.jsx').then((m) => ({ default: m.AssinarScreen })));
 const SairScreen = lazy(() => import('./views/public/SairScreen.jsx').then((m) => ({ default: m.SairScreen })));
 import { LoginScreen } from './views/auth/LoginScreen.jsx';
@@ -210,6 +212,8 @@ export default function App() {
   // /assinar/<academia>/<id> abre o contrato para assinar (modelos de
   // contrato, etapa 2). "assinar" também é palavra reservada. A página vem
   // num pedaço à parte, porque só o aluno a abre.
+  // /cartao/<academia>/<id>: o aluno cadastra o cartão do plano recorrente.
+  const [cartaoRoute] = useState(() => cartaoRouteOf(window.location.pathname));
   const [assinarRoute] = useState(() => assinarRouteOf(window.location.pathname));
   // /sair/<academia>/<token> é o "Não quero mais receber" do e-mail das
   // mensagens automáticas. "sair" também é palavra reservada.
@@ -220,6 +224,8 @@ export default function App() {
     <ToastProvider>
       {avaliarRoute
         ? <ScreenErrorBoundary><AvaliarScreen slug={avaliarRoute.slug} code={avaliarRoute.code} /></ScreenErrorBoundary>
+        : cartaoRoute
+        ? <ScreenErrorBoundary><Suspense fallback={null}><CartaoScreen slug={cartaoRoute.slug} id={cartaoRoute.id} /></Suspense></ScreenErrorBoundary>
         : assinarRoute
         ? <ScreenErrorBoundary><Suspense fallback={null}><AssinarScreen slug={assinarRoute.slug} id={assinarRoute.id} /></Suspense></ScreenErrorBoundary>
         : sairRoute

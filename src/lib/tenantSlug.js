@@ -24,7 +24,7 @@ export const TENANT_SLUG_CREATE_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 // senão o link dela passa a abrir outra coisa.
 export const RESERVED_TENANT_SLUGS = Object.freeze([
   'api', 'assets', 'static', 'public', 'index', 'favicon', 'robots', 'sitemap', 'manifest', 'service-worker',
-  'i', 'avaliar', 'c', 'assinar', 'convite', 'invite', 'indicacao', 'login', 'entrar', 'sair', 'logout', 'cadastro', 'ativar', 'recuperar-senha',
+  'i', 'avaliar', 'c', 'assinar', 'cartao', 'convite', 'invite', 'indicacao', 'login', 'entrar', 'sair', 'logout', 'cadastro', 'ativar', 'recuperar-senha',
   'visao-geral', 'pipeline', 'clientes', 'clientes-bloqueados', 'meta-diaria', 'rotinas', 'leads', 'relatorios', 'configuracoes', 'perfil-da-academia', 'plano-e-faturas', 'ficha', 'super-admin', 'professores', 'carreira', 'inicio', 'financeiro',
   // As três telas das Agendas: Grade de horários, Agenda da semana e Ocupação.
   'grade-de-horarios', 'agenda', 'ocupacao',

@@ -181,6 +181,24 @@ export function recebimentoDoPedido(sessao) {
   };
 }
 
+// A cobrança feita no cartão guardado (plano com recorrência) lida do mesmo
+// jeito: o pagamento da Stripe (pi_) vira uma sessão paga, e a baixa é uma só.
+export function recebimentoDoCartao(pi) {
+  if (pi?.status !== 'succeeded') return null;
+  return recebimentoDoPedido({
+    id: pi.id, status: 'complete', payment_status: 'paid', payment_intent: pi, created: pi.created,
+    amount_total: Number.isInteger(pi.amount_received) ? pi.amount_received : pi.amount, metadata: pi.metadata,
+  });
+}
+
+// O que a parcela guarda no lugar do link quando quem pagou foi o cartão
+// cadastrado. `via` a tira da aba Links, que é dos links mandados.
+export const VIA_CARTAO = 'cartao';
+export const linkDoCartao = ({ id, valorCentavos, ambiente, agoraIso }) => ({
+  id, url: null, expiraEm: null, valorCentavos, principalCentavos: valorCentavos, multaCentavos: 0, jurosCentavos: 0,
+  formas: ['cartao'], status: LINK_STATUS.ATIVO, criadoEm: agoraIso, porId: null, porNome: null, ambiente, via: VIA_CARTAO,
+});
+
 // Por que o pagamento não vira recebimento sozinho, ou '' quando vira. Quem
 // chama já leu a parcela e o link gravado nela.
 export function conferenciaDoPagamento({ titulo, link, pago }) {
@@ -228,6 +246,7 @@ export function linksDaTela(titulos, hoje) {
   for (const t of titulos || []) {
     const s = situacaoDoLink(t?.pagamentoLink, hoje);
     if (s === LINK_STATUS.CONFERIR) grupos.conferir.push(t);
+    else if (t?.pagamentoLink?.via === VIA_CARTAO) continue;
     else if (s === LINK_STATUS.ATIVO) grupos.ativos.push(t);
     else if (s === LINK_STATUS.PAGO) grupos.pagos.push(t);
     else if (s === 'vencido' && t.status === 'aberto') grupos.vencidos.push(t);
