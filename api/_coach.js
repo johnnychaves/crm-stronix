@@ -43,6 +43,7 @@ import { handleCoordenacao } from './_coordenacao.js';
 import { handleMensagensApp } from './_coachMensagens.js';
 import { handleNpsDoApp } from './_coachNps.js';
 import { handleClubeDoApp } from './_coachClube.js';
+import { handleComunidadeDoApp } from './_coachComunidade.js';
 
 const HORA = 60 * 60 * 1000;
 export const COACH_LIMITE = Object.freeze({ limit: 120, windowMs: HORA });
@@ -83,6 +84,7 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-financeiro' || acao === 'coach-financeiro-contrato') return handleFinanceiro(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-nps')) return handleNpsDoApp(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-clube')) return handleClubeDoApp(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-comunidade')) return handleComunidadeDoApp(req, res, abrirPeloCoach);
   if (acao === 'coach-mensagens-app') return handleMensagensApp(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-meta')) return handleMeta(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-coordenacao')) return handleCoordenacao(req, res, abrirPeloCoach);

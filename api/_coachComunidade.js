@@ -1,0 +1,116 @@
+// A Comunidade no app do aluno, pela ponte com o STRONIX Coach (chave sck_):
+// - coach-comunidade { leadId, colegas }: a meta do mês, o ranking, o mural, o que
+//   é da própria pessoa e o nome dos `colegas` que podem aparecer. As conquistas
+//   (os selos) e os aplausos são do Coach; daqui sai só quem pode ser citado.
+// - coach-comunidade-metas { metas }: os dias por semana de cada aluno, uma vez
+//   por dia, para o mural de quem está em dia com a própria meta.
+//
+// Do colega sai o nome curto, os dias e as semanas seguidas. Nunca o id, a foto da
+// catraca, o telefone nem o motivo de um nome não aparecer.
+import { checkRateLimit } from './_rateLimit.js';
+import { invalidData, refusal, scrubbedError } from './_zapLead.js';
+import { responder } from './_catracaBase.js';
+import {
+  guardarMetas, lerBase, lerConfigDaComunidade, lerDiasDoMes, lerLead, lerRetrato, metasSaoDeHoje, motivoDoLead,
+} from './_comunidadeDados.js';
+import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
+import { metaDoMes, nomeDoMes, somarMes, ultimoDiaDoMes } from '../src/lib/comunidade/config.js';
+import { diaDaMeta, meuLugar, MURAL_MAX, primeirosLugares } from '../src/lib/comunidade/contas.js';
+
+const HORA = 60 * 60 * 1000;
+export const COMUNIDADE_LIMITES = Object.freeze({
+  aluno: { limit: 120, windowMs: HORA },
+  academia: { limit: 6000, windowMs: HORA },
+  metas: { limit: 20, windowMs: HORA },
+});
+const LEAD_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const ACOES = new Set(['coach-comunidade', 'coach-comunidade-metas']);
+export const COLEGAS_MAX = 60;
+const METAS_MAX = 5000;
+
+export const COMUNIDADE_MENSAGENS = Object.freeze({
+  limite: 'Muitos pedidos. Tente de novo mais tarde.',
+  leadId: 'Aluno inválido.',
+  aluno: 'Aluno não encontrado.',
+  pedido: 'Pedido inválido.',
+});
+
+export async function handleComunidadeDoApp(req, res, abrirPeloCoach) {
+  const acao = req.body?.action;
+  if (!ACOES.has(acao)) return res.status(400).json({ error: 'Ação inválida' });
+  try {
+    const acesso = await abrirPeloCoach(req);
+    if (acesso.refusal) return responder(res, acesso.refusal);
+    const agora = new Date();
+    const c = { req, res, tenantId: acesso.tenantId, agora, hoje: hojeEmBrasilia(agora) };
+    return acao === 'coach-comunidade' ? await ver(c) : await receberMetas(c);
+  } catch (e) {
+    throw scrubbedError(acao, e);
+  }
+}
+
+async function ver({ req, res, tenantId, agora, hoje }) {
+  const { leadId, colegas = [] } = req.body;
+  if (typeof leadId !== 'string' || !LEAD_RE.test(leadId)) return responder(res, invalidData('leadId', COMUNIDADE_MENSAGENS.leadId));
+  if (!Array.isArray(colegas) || colegas.length > COLEGAS_MAX || colegas.some((id) => typeof id !== 'string' || !LEAD_RE.test(id))) {
+    return responder(res, invalidData('colegas', COMUNIDADE_MENSAGENS.pedido));
+  }
+  const limites = await Promise.all([
+    checkRateLimit(`coach-comunidade:${tenantId}`, COMUNIDADE_LIMITES.academia),
+    checkRateLimit(`coach-comunidade:${tenantId}:${leadId}`, COMUNIDADE_LIMITES.aluno),
+  ]);
+  if (limites.some((l) => !l.ok)) return responder(res, refusal(429, 'limite', COMUNIDADE_MENSAGENS.limite));
+  const config = await lerConfigDaComunidade(tenantId);
+  // Desligada é o comum: nada mais é lido.
+  if (!config.ligada) return res.status(200).json({ ligada: false });
+
+  const mes = hoje.slice(0, 7);
+  const [lead, base, dias, temMetas] = await Promise.all([
+    lerLead(tenantId, leadId), lerBase(tenantId, mes, { agora, hoje }), lerDiasDoMes(tenantId, leadId, mes), metasSaoDeHoje(tenantId, hoje),
+  ]);
+  if (!lead) return responder(res, refusal(404, 'aluno_nao_encontrado', COMUNIDADE_MENSAGENS.aluno));
+  const retrato = await lerRetrato(tenantId, mes, { agora, hoje, base });
+
+  const meta = metaDoMes(config, mes, base.totais);
+  const antes = somarMes(mes, -1);
+  const doAntes = base.totais.find((t) => t.mes === antes);
+  const metaDeAntes = doAntes ? metaDoMes(config, antes, base.totais.filter((t) => t.mes < antes)) : null;
+  const { lista, empatados } = primeirosLugares(retrato.noRanking);
+  const mural = retrato.mural;
+  return res.status(200).json({
+    ligada: true,
+    hoje,
+    mes: { id: mes, nome: nomeDoMes(mes), dias: Number(ultimoDiaDoMes(mes).slice(8)) },
+    meta: {
+      alvo: meta.alvo,
+      premio: meta.premio,
+      total: retrato.total,
+      porDia: retrato.porDia,
+      bateuEm: diaDaMeta(retrato.porDia, meta.alvo, mes),
+    },
+    anterior: doAntes ? { nome: nomeDoMes(antes), total: doAntes.total, bateu: metaDeAntes.alvo != null && doAntes.total >= metaDeAntes.alvo } : null,
+    ranking: { lista: lista.map(({ id, ...p }) => ({ ...p, eu: id === leadId })), empatados, pessoas: retrato.noRanking.length },
+    mural: { total: mural.length, nomes: mural.slice(0, MURAL_MAX) },
+    eu: {
+      ...meuLugar({ leadId, noRanking: retrato.noRanking, dias, base: base.alunos[leadId], mes, hoje }),
+      diasDoMes: dias.map((d) => Number(d.slice(8))),
+      semNome: motivoDoLead(lead, hoje),
+    },
+    nomes: Object.fromEntries(colegas.filter((id) => retrato.nomes[id]).map((id) => [id, retrato.nomes[id]])),
+    // O Coach manda os dias por semana dos alunos quando os daqui não são de hoje.
+    pedirMetas: !temMetas,
+  });
+}
+
+async function receberMetas({ req, res, tenantId, agora, hoje }) {
+  const metas = req.body?.metas;
+  const pares = metas && typeof metas === 'object' && !Array.isArray(metas) ? Object.entries(metas) : null;
+  if (!pares || pares.length > METAS_MAX || pares.some(([id, n]) => !LEAD_RE.test(id) || !Number.isInteger(n) || n < 1 || n > 7)) {
+    return responder(res, invalidData('metas', COMUNIDADE_MENSAGENS.pedido));
+  }
+  const limite = await checkRateLimit(`coach-comunidade-metas:${tenantId}`, COMUNIDADE_LIMITES.metas);
+  if (!limite.ok) return responder(res, refusal(429, 'limite', COMUNIDADE_MENSAGENS.limite));
+  const config = await lerConfigDaComunidade(tenantId);
+  if (config.ligada) await guardarMetas(tenantId, Object.fromEntries(pares), { agora, hoje });
+  return res.status(200).json({ ok: true });
+}

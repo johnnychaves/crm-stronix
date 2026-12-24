@@ -1,0 +1,123 @@
+// Tudo o que a Comunidade lê e grava no Firestore, pelo servidor. É o arquivo que
+// troca na migração para o Supabase. As contas moram em src/lib/comunidade/.
+//
+// O app abre a Comunidade muitas vezes por dia, e a conta passa por centenas de
+// alunos. Por isso o resultado fica guardado em stronix_comunidade_estado, que não
+// tem regra no firestore.rules (só o servidor lê e grava), em quatro documentos:
+// - clientes: quem é cliente com contrato valendo e o nome que aparece (6 horas);
+// - base-AAAA-MM: as semanas seguidas até o mês começar e o total dos meses (1 vez);
+// - retrato-AAAA-MM: a soma do mês, o ranking e o mural (15 minutos);
+// - metas: os dias por semana de cada aluno, que vêm do Coach (1 vez por dia).
+// O conteúdo vai como texto (JSON) num campo só, para o Firestore não criar um
+// índice para cada aluno.
+import { adminDb, admin } from './_firebaseAdmin.js';
+import { colecaoDaAcademia } from './_catracaBase.js';
+import { nomeCurto } from './_coachAgendaRegras.js';
+import { CAMPOS_DO_CONTRATO } from './_coachMetaDados.js';
+import { birthIsoOf } from '../src/lib/aniversario.js';
+import { ehTeste } from '../src/lib/clienteTeste.js';
+import { temContrato } from '../src/lib/clube/pontos.js';
+import { CONFIG_COMUNIDADE_ID, configDaComunidade } from '../src/lib/comunidade/config.js';
+import { baseDoAluno, mesesDaBase, montarRetrato, motivoSemNome } from '../src/lib/comunidade/contas.js';
+
+const COL = Object.freeze({
+  CONFIG: 'stronix_config',
+  ESTADO: 'stronix_comunidade_estado',
+  LEADS: 'stronix_leads',
+  PRESENCAS: 'stronix_presencas',
+  REGISTRO: 'stronix_registro',
+});
+const MIN = 60 * 1000;
+export const VALIDADE = Object.freeze({ clientes: 6 * 60 * MIN, retrato: 15 * MIN });
+
+const col = (t, nome) => colecaoDaAcademia(t, nome);
+const doSnap = (snap) => (snap?.exists ? { id: snap.id, ...snap.data() } : null);
+
+export const lerConfigDaComunidade = async (t) => configDaComunidade(doSnap(await col(t, COL.CONFIG).doc(CONFIG_COMUNIDADE_ID).get()));
+export const lerLead = async (t, leadId) => doSnap(await col(t, COL.LEADS).doc(leadId).get());
+
+async function lerGuardado(t, id) {
+  const d = doSnap(await col(t, COL.ESTADO).doc(id).get());
+  return d ? { em: d.em, dia: d.dia, dados: JSON.parse(d.dados) } : null;
+}
+async function guardar(t, id, { agora, dia, dados }) {
+  await col(t, COL.ESTADO).doc(id).set({ em: agora.getTime(), dia, dados: JSON.stringify(dados) });
+  return dados;
+}
+const novo = (g, { agora, dia, validade }) => g?.dia === dia && agora.getTime() - g.em < validade;
+
+// Os dias com presença do aluno num mês, em 'AAAA-MM-DD'.
+export async function lerDiasDoMes(t, leadId, mes) {
+  const p = doSnap(await col(t, COL.PRESENCAS).doc(`${leadId}_${mes}`).get());
+  return Object.keys(p?.dias ?? {}).filter((d) => d.slice(0, 7) === mes).sort();
+}
+
+const lerIdsDeTeste = async (t) => new Set((await col(t, COL.LEADS).where('teste', '==', true).get()).docs.map((d) => d.id));
+
+async function lerPresencas(t, mes, deTeste) {
+  const snap = await col(t, COL.PRESENCAS).where('mes', '==', mes).get();
+  return snap.docs.map((d) => d.data())
+    .filter((p) => p.leadId && !deTeste.has(p.leadId))
+    .map((p) => ({ leadId: p.leadId, dias: Object.keys(p.dias ?? {}) }));
+}
+
+// Só o que a conta usa. Nada de telefone, CPF nem foto.
+const CAMPOS_DO_LEAD = ['name', 'teste', 'isMinor', 'birthDate', 'comunidadeSemNome', 'comunidadeResponsavelOk', ...CAMPOS_DO_CONTRATO];
+export const motivoDoLead = (lead, hoje) => motivoSemNome({ ...lead, nascimento: birthIsoOf(lead?.birthDate) }, hoje);
+
+async function lerClientes(t, { agora, hoje }) {
+  const g = await lerGuardado(t, 'clientes');
+  if (novo(g, { agora, dia: hoje, validade: VALIDADE.clientes })) return g.dados;
+  const snap = await col(t, COL.LEADS).where('lifecycleBucket', '==', 'cliente').select(...CAMPOS_DO_LEAD).get();
+  const alunos = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((l) => !ehTeste(l) && temContrato(l, agora))
+    .map((l) => {
+      const motivo = motivoDoLead(l, hoje);
+      return { id: l.id, nome: motivo ? null : nomeCurto(l.name) || null, ...(motivo ? { motivo, inteiro: l.name ?? '' } : {}) };
+    });
+  return guardar(t, 'clientes', { agora, dia: hoje, dados: alunos });
+}
+
+export async function lerBase(t, mes, { agora, hoje }) {
+  const g = await lerGuardado(t, `base-${mes}`);
+  if (g) return g.dados;
+  const deTeste = await lerIdsDeTeste(t);
+  const meses = mesesDaBase(mes);
+  const listas = await Promise.all(meses.map((m) => lerPresencas(t, m, deTeste)));
+  const diasDe = new Map();
+  for (const { leadId, dias } of listas.flat()) diasDe.set(leadId, [...(diasDe.get(leadId) ?? []), ...dias]);
+  const alunos = {};
+  for (const [id, dias] of diasDe) {
+    const b = baseDoAluno(dias, mes);
+    if (b.seguidas || b.cauda.length) alunos[id] = b;
+  }
+  const totais = meses.map((m, i) => ({ mes: m, total: listas[i].reduce((s, p) => s + p.dias.length, 0) })).filter((x) => x.total);
+  return guardar(t, `base-${mes}`, { agora, dia: hoje, dados: { alunos, totais } });
+}
+
+export async function lerRetrato(t, mes, { agora, hoje, base }) {
+  const g = await lerGuardado(t, `retrato-${mes}`);
+  if (novo(g, { agora, dia: hoje, validade: VALIDADE.retrato })) return g.dados;
+  const [alunos, deTeste, metas] = await Promise.all([lerClientes(t, { agora, hoje }), lerIdsDeTeste(t), lerGuardado(t, 'metas')]);
+  const presencas = await lerPresencas(t, mes, deTeste);
+  return guardar(t, `retrato-${mes}`, {
+    agora, dia: hoje, dados: montarRetrato({ mes, hoje, alunos, presencas, bases: base.alunos, metas: metas?.dados ?? {} }),
+  });
+}
+
+// Quem está sem o nome, para a página da Loja.
+export const lerSemNome = async (t, momento) => (await lerClientes(t, momento)).filter((a) => a.motivo).map(({ id, inteiro, motivo }) => ({ id, nome: inteiro, motivo }));
+
+export const metasSaoDeHoje = async (t, hoje) => (await lerGuardado(t, 'metas'))?.dia === hoje;
+export const guardarMetas = (t, metas, { agora, hoje }) => guardar(t, 'metas', { agora, dia: hoje, dados: metas });
+
+// Tira ou devolve o nome, com a linha do Registro geral no mesmo lote. O que
+// estava guardado sai junto, para valer na próxima abertura do app.
+export async function mudarNome(t, leadId, { patch, linha, mes }) {
+  const lote = adminDb.batch();
+  lote.update(col(t, COL.LEADS).doc(leadId), patch);
+  if (linha) lote.set(col(t, COL.REGISTRO).doc(), { ...linha, tenantId: t, em: admin.firestore.FieldValue.serverTimestamp() });
+  lote.delete(col(t, COL.ESTADO).doc('clientes'));
+  lote.delete(col(t, COL.ESTADO).doc(`retrato-${mes}`));
+  await lote.commit();
+}

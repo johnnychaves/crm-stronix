@@ -79,6 +79,7 @@ import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
 import { handleAulaPresenca } from './_aulaPresenca.js';
 import { handleMensagensZap } from './_mensagensZap.js';
 import { handleClube, handleClubeDiario } from './_clube.js';
+import { handleComunidade } from './_comunidade.js';
 import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
 import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
@@ -307,6 +308,8 @@ async function handlePost(req, res) {
   // As ações clube-* são do Clube de recompensas (equipe logada, pelo ID token).
   // Quem as atende é o api/_clube.js.
   if (typeof action === 'string' && action.startsWith('clube-')) return handleClube(req, res);
+  // As comunidade-* são da Comunidade do app do aluno (equipe logada, pelo ID token).
+  if (typeof action === 'string' && action.startsWith('comunidade-')) return handleComunidade(req, res);
   // As ações aula-* são da confirmação de presença pela Agenda (equipe logada,
   // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
   if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);
