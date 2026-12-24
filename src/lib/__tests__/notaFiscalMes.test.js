@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { configNotaFiscal } from '../notaFiscal/config.js';
 import {
   avisoAoDesfazer, avisoDoPrazo, cancelamentoRecusado, grupoDaNota, janelaDoMes, linhasDoContador, notasDoRecorte, notasDoTitulo, notasPorDia, pdfDaNota, precisamDeVoce,
-  recebidosSemNota, resumoDoCartao, resumoDoMes, seloDaNota, semNotaDoMes, somarMeses, temNotaFiscal,
+  recebidosSemNota, resumoDoCartao, resumoDoMes, estadoDaNota, textoDaNota, notaEmDestaque, seloDaNota, semNotaDoMes, somarMeses, temNotaFiscal,
 } from '../notaFiscalMes.js';
 
 const HOJE = '2026-12-22';
@@ -110,7 +110,8 @@ describe('as notas de uma parcela', () => {
   it('no cartão, diz quantas saíram, a próxima e a última', () => {
     const r = resumoDoCartao([nota({ partes: 3 }), nota({ parte: 3, partes: 3, status: 'agendada', emitirEm: '2027-02-22' }), nota({ parte: 2, partes: 3, status: 'agendada', emitirEm: '2027-01-21' })], HOJE);
     expect(r.titulo).toBe('1 de 3 notas emitidas');
-    expect(r.frase).toBe('A próxima sai em 21/01/2027. A última, em 22/02/2027.');
+    expect(r.frase).toBe('A próxima sai em 21/01/2027.');
+    expect(r.lista.map((n) => n.parte)).toEqual([1, 2, 3]);
   });
 });
 
@@ -130,4 +131,40 @@ it('a planilha do contador leva as emitidas e as canceladas, pelo número, sem o
   const linhas = linhasDoContador([nota({ emissor: { numero: '10' } }), nota({ emissor: { numero: '9' }, status: 'cancelada' }), nota({ status: 'agendada' })]);
   expect(linhas.map((l) => [l.numero, l.situacao, l.valor, l.dia, l.cpfFinal])).toEqual([['9', 'Cancelada', '100,00', '22/12/2026', '09'], ['10', 'Emitida', '100,00', '22/12/2026', '09']]);
   expect(pdfDaNota({ emissor: { url: 'https://nfse/1' } })).toBe('https://nfse/1');
+});
+
+describe('a janela Recebimento', () => {
+  const doze = (st) => Array.from({ length: 12 }, (_, i) => nota({ id: `n${i + 1}`, parte: i + 1, partes: 12, status: st(i), emitirEm: `2027-${String(i + 1).padStart(2, '0')}-20` }));
+  const resumo = (st) => { const { titulo, frase } = resumoDoCartao(doze(st), HOJE); return [titulo, frase]; };
+
+  it('o título diz em que pé estão as 12 notas', () => {
+    expect(resumo(() => 'agendada')).toEqual(['12 notas agendadas', 'Uma por mês, no dia em que a maquininha repassa o dinheiro.']);
+    expect(resumo(() => 'aguardando')[0]).toBe('12 notas para você emitir');
+    expect(resumo((i) => (i < 5 ? 'autorizada' : i === 5 ? 'erro' : 'agendada'))).toEqual(['5 de 12 notas emitidas', '1 nota precisa de você. A próxima sai em 20/07/2027.']);
+    expect(resumo((i) => (i < 5 ? 'autorizada' : i === 5 ? 'cancelada' : 'dispensada'))).toEqual(['As notas pararam', '5 notas emitidas. As outras foram canceladas ou não vão sair.']);
+    expect(resumo(() => 'dispensada')[0]).toBe('Sem nota fiscal');
+    expect(resumo(() => 'autorizada')[0]).toBe('As 12 notas saíram');
+  });
+
+  it('abre na nota que precisa de alguém, senão na próxima, senão na última', () => {
+    const abre = (st) => notaEmDestaque(doze(st), HOJE).parte;
+    expect(abre((i) => (i < 5 ? 'autorizada' : i === 7 ? 'erro' : 'agendada'))).toBe(8);
+    expect(abre((i) => (i < 5 ? 'autorizada' : 'agendada'))).toBe(6);
+    expect(abre(() => 'autorizada')).toBe(12);
+    expect(notaEmDestaque([], HOJE)).toBe(null);
+  });
+
+  it('cada situação tem a palavra do quadrinho e a frase', () => {
+    expect(estadoDaNota(nota({ status: 'dispensada' }), HOJE)).toEqual({ id: 'fora', nome: 'Não vai sair' });
+    expect(estadoDaNota(nota({ status: 'aguardando', emitirEm: '2027-01-21' }), HOJE)).toEqual({ id: 'agendada', nome: 'Você emite' });
+    expect(textoDaNota(nota({ status: 'agendada', emitirEm: '2027-01-21' }), HOJE).linha).toBe('Sai sozinha em 21/01/2027.');
+    expect(textoDaNota(nota({ status: 'cancelada', cancelamento: { motivo: 'Aluno desistiu.' } }), HOJE).linha).toBe('Nº 482. Motivo: Aluno desistiu.');
+    expect(textoDaNota(nota({ status: 'cancelando' }), HOJE).titulo).toBe('Cancelando a nota fiscal');
+    expect(textoDaNota(nota({ cancelamento: { erro: 'Fora do prazo.' } }), HOJE).linha).toContain('segue valendo: Fora do prazo.');
+  });
+
+  it('a nota que saiu depois do dia marcado mostra o dia em que saiu, em Brasília', () => {
+    const n = nota({ emitirEm: '2026-12-20', emissor: { numero: '482', autorizadaEm: '2026-12-23T01:30:00Z' } });
+    expect(textoDaNota(n, HOJE).linha).toBe('Nº 482, emitida em 22/12/2026.');
+  });
 });

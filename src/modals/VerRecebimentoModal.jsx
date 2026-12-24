@@ -5,12 +5,19 @@
 // restante já pago, o desfazer espera o recebimento do restante ser desfeito.
 // O comprovante do recebimento (Financeiro C, PR 2) é achado pelo título, com
 // Enviar e Imprimir; o recebimento feito antes dele ganha "Gerar comprovante".
-// As notas fiscais do recebimento aparecem embaixo, com as ações delas (spec
-// 2026-12-16-nota-fiscal-design).
+//
+// A janela (desenho A, escolhido pelo Johnny em 24/12/2026) é o recibo de um
+// lado e as notas fiscais do outro, um quadrinho por nota. Sem nota, só o
+// recibo, numa coluna. O raro mora no ⋯: desfazer e corrigir os códigos do
+// cartão. Desfazer e completar tomam o lugar do recibo, e as notas esperam.
 import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronRight, Ellipsis } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
+import { PopupButton, PopupLabel, PopupNote } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog.jsx';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu.jsx';
+import { BandeiraMarca, FormaIcone } from '../components/financeiro/MarcasDePagamento.jsx';
 import { ACTIONS, can, donoFiltro } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
 import { CODIGO_CARTAO_MAX, codigoCartao, cpfFinal, ehCartao, limparCodigoCartao } from '../lib/financeiro/recebimento.js';
@@ -25,18 +32,21 @@ import { useNotasDoLead } from '../hooks/useNotas.js';
 import { useAcoesDaNota } from '../hooks/useAcoesDaNota.js';
 import { avisoAoDesfazer, notasDoTitulo, temNotaFiscal } from '../lib/notaFiscalMes.js';
 import { acertarNotasDoRecebimento } from '../lib/notaFiscalApi.js';
-import { BOTAO_CONTORNO } from '../views/financeiro/estilos.js';
+import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_GRANDE } from '../views/financeiro/estilos.js';
 import { cn } from '../lib/utils.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
 const ddmmaaaa = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const SITUACAO = { aberto: 'em aberto', pago: 'paga', cancelado: 'cancelada' };
 
-function Linha({ rotulo, children }) {
+const LINK = 'inline-flex items-center gap-0.5 rounded font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco aria-disabled:opacity-50 dark:text-[#9FBCFF]';
+const FALTA = 'font-normal text-amber-700 dark:text-amber-300';
+
+function Linha({ rotulo, children, ...props }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-border py-2 last:border-b-0">
-      <dt className="text-[13px] text-muted-foreground">{rotulo}</dt>
-      <dd className="num text-right text-[13.5px] font-medium">{children}</dd>
+    <div {...props} className="flex min-h-[46px] items-center justify-between gap-4 px-4 py-2 text-[15px]">
+      <dt className="shrink-0 text-muted-foreground">{rotulo}</dt>
+      <dd className="num min-w-0 text-right font-medium [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -53,13 +63,16 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   const [completando, setCompletando] = useState(false);
   const [aut, setAut] = useState(r.autorizacao || '');
   const [nsu, setNsu] = useState(r.nsu || '');
+  // O quadrinho escolhido mora aqui para sobreviver à janela do cancelamento.
+  const [notaEscolhida, setNotaEscolhida] = useState(null);
   const autId = useId();
   const nsuId = useId();
+  // O Voltar some junto com o passo: o foco vai ao botão que o abriu (o
+  // "Preencher" ou o ⋯), e não cai no body.
   const cartaoRef = useRef(null);
-  const voltouDoCartao = useRef(false);
-  useEffect(() => {
-    if (!completando && voltouDoCartao.current) { voltouDoCartao.current = false; cartaoRef.current?.focus(); }
-  }, [completando]);
+  const menuRef = useRef(null);
+  const depoisDoMenu = useRef(null);
+  const focoDaVolta = useRef(null);
   const semMudanca = codigoCartao(aut) === (r.autorizacao || null) && codigoCartao(nsu) === (r.nsu || null);
   const acrescimo = (Number(r.multaCentavos) || 0) + (Number(r.jurosCentavos) || 0);
   const dispensa = r.acrescimoDispensado || null;
@@ -96,8 +109,10 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
   }, [db, tituloId, donoDoFinanceiro]);
 
   const cfgNota = useGeneralConfig()?.financeiro?.notaFiscal ?? null;
-  const { notas: notasDoLead } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoDoFinanceiro, active: temNotaFiscal(cfgNota) });
+  const { notas: notasDoLead, erro: erroDasNotas } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoDoFinanceiro, active: temNotaFiscal(cfgNota) });
   const notas = notasDoTitulo(notasDoLead, tituloId);
+  const comNotas = notas.length > 0;
+  const hoje = hojeEmBrasilia();
   const daNota = useAcoesDaNota();
 
   const gerar = async () => {
@@ -116,17 +131,17 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     setGerando(false);
   };
   const enviando = useRef(false);
-  // O Voltar some junto com o campo do motivo: o foco vai ao "Desfazer
-  // recebimento" que abriu o motivo, e não cai no body.
-  const abrirRef = useRef(null);
-  const voltou = useRef(false);
   useEffect(() => {
-    if (!desfazendo && voltou.current) { voltou.current = false; abrirRef.current?.focus(); }
-  }, [desfazendo]);
+    if (desfazendo || completando || !focoDaVolta.current) return;
+    (focoDaVolta.current === 'cartao' && cartaoRef.current ? cartaoRef : menuRef).current?.focus();
+    focoDaVolta.current = null;
+  }, [desfazendo, completando]);
+  const voltar = () => { setDesfazendo(false); setCompletando(false); setErro(''); };
+  const abrirCartao = (de) => { if (comp.carregando) return; focoDaVolta.current = de; setErro(''); setCompletando(true); };
+  const abrirDesfazer = () => { focoDaVolta.current = 'menu'; setErro(''); setDesfazendo(true); };
 
-  const contexto = [contrato?.planName, `${tituloLegivel(titulo?.rotulo)}, vence ${ddmmaaaa(titulo?.vencimento)}`].filter(Boolean).join(' · ');
   const hint = erro
-    || (gestor && restantePago ? 'Desfaça antes o recebimento do restante.' : '')
+    || (desfazendo && restantePago ? 'Desfaça antes o recebimento do restante.' : '')
     || (desfazendo && !motivo.trim() ? 'Escreva o motivo.' : '')
     || (completando && comp.erro ? 'Não deu para ler o comprovante. Feche e abra de novo para salvar.' : '')
     || (completando && semMudanca ? 'Preencha a autorização ou o NSU.' : '');
@@ -178,179 +193,238 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     return <CancelarNotaModal lead={lead} nota={daNota.cancelando} onConfirmar={daNota.confirmarCancelar} onClose={daNota.fecharCancelar} />;
   }
 
-  return (
-    <PopupShell
-      title={desfazendo ? 'Desfazer recebimento' : completando ? 'Autorização e NSU' : 'Recebimento'}
-      lead={lead}
-      context={contexto}
-      busy={busy}
-      onClose={onClose}
-      hint={hint}
-      actions={completando ? (
-        <>
-          <PopupButton kind="ghost" onClick={() => { voltouDoCartao.current = true; setCompletando(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={salvarCartao} disabled={busy || semMudanca || comp.erro}>{busy ? 'Salvando...' : 'Salvar'}</PopupButton>
-        </>
-      ) : desfazendo ? (
-        <>
-          <PopupButton kind="ghost" onClick={() => { voltou.current = true; setDesfazendo(false); setErro(''); }} disabled={busy}>Voltar</PopupButton>
-          <PopupButton kind="danger" onClick={confirmar} disabled={busy || restantePago || !motivo.trim()}>
-            {busy ? 'Desfazendo...' : 'Desfazer recebimento'}
-          </PopupButton>
-        </>
-      ) : (
-        <>
-          <PopupButton kind="ghost" onClick={onClose}>Fechar</PopupButton>
-          {gestor && (
-            <PopupButton ref={abrirRef} kind="danger" onClick={() => setDesfazendo(true)} disabled={restantePago}>Desfazer recebimento</PopupButton>
-          )}
-        </>
-      )}
-    >
-      <dl>
-        <Linha rotulo="Valor recebido">
-          {brl(r.valorCentavos)}
-          {r.valorCentavos < titulo?.valorCentavos ? <span className="font-normal text-muted-foreground"> de {brl(titulo.valorCentavos)}</span> : null}
-        </Linha>
+  const passo = desfazendo || completando;
+  const total = totalRecebidoCentavos(r);
+  const parcial = r.valorCentavos < titulo?.valorCentavos;
+  const vezes = Number(r.vezesCartao) || 1;
+  const credito = r.forma === 'Cartão de crédito';
+  const forma = !r.forma ? 'Forma não informada'
+    : credito ? `Crédito ${vezes > 1 ? `em ${vezes}x${total % vezes === 0 ? ` de ${brl(total / vezes)}` : ''}` : 'à vista'}`
+      : r.forma === 'Cartão de débito' ? 'Débito' : r.forma;
+  const dia = r.data ? `${r.data === hoje ? 'Hoje, ' : ''}${ddmmaaaa(r.data)}` : 'Data não informada';
+  const semCodigos = noCartao && !r.autorizacao && !r.nsu;
+  const preencher = (oque) => (
+    <button ref={cartaoRef} type="button" onClick={() => abrirCartao('cartao')} aria-disabled={comp.carregando || undefined} className={LINK}>
+      Preencher<span className="sr-only"> {oque}</span><ChevronRight size={16} aria-hidden="true" />
+    </button>
+  );
+  const falta = (oque, texto) => (mexeNoCartao ? preencher(oque) : <span className={FALTA}>{texto}</span>);
+  const corrige = noCartao && gestor && !faltaCodigo;
+
+  const recibo = (
+    <>
+      <p className="num mt-5 font-display text-[40px] font-semibold leading-none tracking-[-0.04em] sm:text-[46px]">
+        <span className="sr-only">{acrescimo > 0 ? 'Total recebido: ' : 'Valor recebido: '}</span>{brl(total)}
+        {parcial && !acrescimo ? <span className="text-[17px] font-medium tracking-normal text-muted-foreground"> de {brl(titulo.valorCentavos)}</span> : null}
+      </p>
+      <div className="mt-5 flex items-center gap-3">
+        {noCartao && r.bandeira ? <BandeiraMarca bandeira={r.bandeira} className="h-[34px] w-[52px] shrink-0" /> : <FormaIcone forma={r.forma} className="size-10 shrink-0" />}
+        <div className="min-w-0">
+          <p className="num text-[16px] font-semibold leading-tight">{forma}{r.bandeira ? <span className="sr-only">, bandeira {r.bandeira}</span> : null}</p>
+          <p className="num mt-0.5 text-[14px] text-muted-foreground">{dia}</p>
+        </div>
+      </div>
+      <dl className="mt-6 divide-y divide-border rounded-2xl border border-border bg-card">
+        <Linha rotulo="Parcela">{tituloLegivel(titulo?.rotulo).replace(/^Parcela (?=\d)/, '').replace(/^Parcela única$/, 'Única')}<span className="font-normal text-muted-foreground">, vence {ddmmaaaa(titulo?.vencimento)}</span></Linha>
+        {acrescimo > 0 && <Linha rotulo="Valor da parcela">{brl(r.valorCentavos)}{parcial ? <span className="font-normal text-muted-foreground"> de {brl(titulo.valorCentavos)}</span> : null}</Linha>}
         {r.multaCentavos > 0 && <Linha rotulo="Multa">{brl(r.multaCentavos)}</Linha>}
         {r.jurosCentavos > 0 && <Linha rotulo="Juros">{brl(r.jurosCentavos)}</Linha>}
-        {acrescimo > 0 && <Linha rotulo="Total recebido">{brl(totalRecebidoCentavos(r))}</Linha>}
         {dispensa && (
           <Linha rotulo="Multa e juros">Dispensados: {dispensa.motivo} ({brl((Number(dispensa.multaCentavos) || 0) + (Number(dispensa.jurosCentavos) || 0))})</Linha>
         )}
-        <Linha rotulo="Forma">{[r.forma, r.vezesCartao > 1 ? `em ${r.vezesCartao}x` : null].filter(Boolean).join(' ') || 'Não informada'}</Linha>
-        <Linha rotulo="Data do recebimento">{ddmmaaaa(r.data) || 'Não informada'}</Linha>
-        {r.bandeira && <Linha rotulo="Bandeira">{r.bandeira}</Linha>}
-        {noCartao ? (
-          <>
-            <Linha rotulo="Autorização">{r.autorizacao || <span className="font-normal text-amber-700 dark:text-amber-300">Não informada</span>}</Linha>
-            <Linha rotulo="NSU">{r.nsu || <span className="font-normal text-amber-700 dark:text-amber-300">Não informado</span>}</Linha>
-          </>
+        {restante && (
+          <Linha rotulo="Restante">{brl(restante.valorCentavos)}<span className="font-normal text-muted-foreground">, vence {ddmmaaaa(restante.vencimento)}, {SITUACAO[restante.status] || restante.status}</span></Linha>
+        )}
+        {semCodigos ? <Linha rotulo="Autorização e NSU">{falta('autorização e NSU', 'Não informados')}</Linha> : r.autorizacao && r.nsu ? (
+          <Linha rotulo="Autorização e NSU">{r.autorizacao} e {r.nsu}</Linha>
         ) : (
           <>
-            {r.autorizacao && <Linha rotulo="Autorização">{r.autorizacao}</Linha>}
-            {r.nsu && <Linha rotulo="NSU">{r.nsu}</Linha>}
+            {(noCartao || r.autorizacao) && <Linha rotulo="Autorização">{r.autorizacao || falta('a autorização', 'Não informada')}</Linha>}
+            {(noCartao || r.nsu) && <Linha rotulo="NSU">{r.nsu || falta('o NSU', 'Não informado')}</Linha>}
           </>
         )}
-        {r.detalhe && <Linha rotulo="Detalhe">{r.detalhe}</Linha>}
         {r.titularNome && (
           <Linha rotulo="Cartão de">{[r.titularNome, cpfFinal(r.titularCpf) && `CPF ${cpfFinal(r.titularCpf)}`].filter(Boolean).join(', ')}</Linha>
         )}
+        {r.detalhe && <Linha rotulo="Detalhe">{r.detalhe}</Linha>}
         {r.obs && <Linha rotulo="Observação">{r.obs}</Linha>}
         <Linha rotulo="Recebido por">{r.porNome || 'Não informado'}</Linha>
-        {restante && (
-          <Linha rotulo="Restante">{brl(restante.valorCentavos)}, vence {ddmmaaaa(restante.vencimento)}, {SITUACAO[restante.status] || restante.status}</Linha>
-        )}
+        {/* A região viva existe desde a montagem, para o leitor de tela ler o código que o Gerar trouxe.
+            É aria-live e não role="status": o primeiro role="status" da janela é o aviso do rodapé. */}
+        <Linha rotulo="Comprovante" data-slot="ver-comprovante">
+          <span aria-live="polite" aria-atomic="true">
+            {comp.carregando ? <span className="font-normal text-muted-foreground">Procurando…</span>
+              : comp.doc ? <span ref={codigoRef} tabIndex={-1} className="rounded outline-none focus-visible:anel-foco">{comp.doc.codigo}</span>
+                : <span className="font-normal text-muted-foreground">{comp.erro ? 'Não deu para achar o comprovante agora.' : 'Ainda não gerado'}</span>}
+          </span>
+        </Linha>
       </dl>
+      {erroDasNotas && <p className="mt-3 text-[14px] text-muted-foreground">Não deu para ler as notas fiscais agora.</p>}
+    </>
+  );
 
-      {mexeNoCartao && !desfazendo && !completando && (
-        <div className="mt-2 flex justify-end">
-          <button
-            ref={cartaoRef}
-            type="button"
-            onClick={() => { if (!comp.carregando) { setErro(''); setCompletando(true); } }}
-            aria-disabled={comp.carregando || undefined}
-            className={cn(BOTAO_CONTORNO, 'h-11')}
-          >
-            {faltaCodigo ? 'Completar autorização e NSU' : 'Corrigir autorização e NSU'}
-          </button>
-        </div>
-      )}
-
-      {completando && (
-        <div data-slot="completar-cartao" className="mt-3 grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
-          <div>
-            <PopupLabel htmlFor={autId}>Código de autorização</PopupLabel>
-            <input
-              id={autId}
-              autoFocus={!r.autorizacao || gestor}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              maxLength={CODIGO_CARTAO_MAX}
-              readOnly={!gestor && Boolean(r.autorizacao)}
-              value={aut}
-              onChange={(e) => { setErro(''); setAut(limparCodigoCartao(e.target.value)); }}
-              className={cn(POPUP_FIELD, 'num w-full uppercase read-only:text-muted-foreground')}
-            />
-          </div>
-          <div>
-            <PopupLabel htmlFor={nsuId}>NSU</PopupLabel>
-            <input
-              id={nsuId}
-              autoFocus={!gestor && Boolean(r.autorizacao)}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              maxLength={CODIGO_CARTAO_MAX}
-              readOnly={!gestor && Boolean(r.nsu)}
-              value={nsu}
-              onChange={(e) => { setErro(''); setNsu(limparCodigoCartao(e.target.value)); }}
-              className={cn(POPUP_FIELD, 'num w-full uppercase read-only:text-muted-foreground')}
-            />
-          </div>
-          {(comp.doc || !gestor) && (
-            <div className="sm:col-span-2">
-              <PopupNote>
-                {[
-                  comp.doc ? ((comp.doc.tituloIds?.length ?? 1) > 1 ? 'Vale para todas as parcelas deste recebimento e para o comprovante.' : 'Vale também para o comprovante.') : null,
-                  !gestor ? 'O que já foi preenchido só o gestor corrige.' : null,
-                ].filter(Boolean).join(' ')}
-              </PopupNote>
-            </div>
-          )}
-        </div>
-      )}
-
-      {!desfazendo && !completando && (
-        <div data-slot="ver-comprovante" className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {/* A região viva existe desde a montagem, para o leitor de tela ler o código que o Gerar trouxe.
-              É aria-live e não role="status": no PopupShell, o primeiro role="status" é o aviso do rodapé. */}
-          <p aria-live="polite" aria-atomic="true" className="mr-auto text-[13px] text-muted-foreground empty:hidden">
-            {comp.carregando ? 'Procurando o comprovante…'
-              : comp.doc ? <>Comprovante <b ref={codigoRef} tabIndex={-1} className="num font-semibold text-foreground">{comp.doc.codigo}</b></>
-                : comp.erro ? 'Não deu para achar o comprovante agora.' : null}
-          </p>
-          {comp.doc ? (
-            <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={comp.doc} />
-          ) : !comp.carregando && !comp.erro ? (
-            <button type="button" onClick={gerar} aria-disabled={gerando || undefined} className={cn(BOTAO_CONTORNO, 'h-11')}>{gerando ? 'Gerando…' : 'Gerar comprovante'}</button>
-          ) : null}
-        </div>
-      )}
-
-      {!desfazendo && !completando && (
-        <NotasDoRecebimento
-          notas={notas}
-          hoje={hojeEmBrasilia()}
-          podeEmitir={can(appUser, ACTIONS.FIN_RECEBER)}
-          podeCancelar={gestor}
-          ocupadas={daNota.ocupadas}
-          onAcao={daNota.agir}
-          onSair={onClose}
+  const passoDoCartao = (
+    <div data-slot="completar-cartao" className="mt-6 grid gap-4">
+      <div>
+        <PopupLabel htmlFor={autId}>Código de autorização</PopupLabel>
+        <input
+          id={autId}
+          autoFocus={!r.autorizacao || gestor}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={CODIGO_CARTAO_MAX}
+          readOnly={!gestor && Boolean(r.autorizacao)}
+          value={aut}
+          onChange={(e) => { setErro(''); setAut(limparCodigoCartao(e.target.value)); }}
+          className={cn(POPUP_FIELD, 'num h-12 w-full uppercase read-only:text-muted-foreground')}
         />
+      </div>
+      <div>
+        <PopupLabel htmlFor={nsuId}>NSU</PopupLabel>
+        <input
+          id={nsuId}
+          autoFocus={!gestor && Boolean(r.autorizacao)}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={CODIGO_CARTAO_MAX}
+          readOnly={!gestor && Boolean(r.nsu)}
+          value={nsu}
+          onChange={(e) => { setErro(''); setNsu(limparCodigoCartao(e.target.value)); }}
+          className={cn(POPUP_FIELD, 'num h-12 w-full uppercase read-only:text-muted-foreground')}
+        />
+      </div>
+      {(comp.doc || !gestor) && (
+        <PopupNote>
+          {[
+            comp.doc ? ((comp.doc.tituloIds?.length ?? 1) > 1 ? 'Vale para todas as parcelas deste recebimento e para o comprovante.' : 'Vale também para o comprovante.') : null,
+            !gestor ? 'O que já foi preenchido só o gestor corrige.' : null,
+          ].filter(Boolean).join(' ')}
+        </PopupNote>
       )}
+    </div>
+  );
 
-      {desfazendo && (
-        <>
-          {avisoAoDesfazer(notas) && <PopupNote>{avisoAoDesfazer(notas, hojeEmBrasilia())}</PopupNote>}
-          {restante?.status === 'aberto' && (
-            <PopupNote>O restante de {brl(restante.valorCentavos)}, ainda em aberto, é cancelado junto.</PopupNote>
-          )}
-          <div>
-            <PopupLabel htmlFor={motivoId}>Motivo</PopupLabel>
-            <textarea
-              id={motivoId}
-              autoFocus
-              rows={2}
-              value={motivo}
-              onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
-              placeholder="Por que o recebimento está sendo desfeito"
-              className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
-            />
-          </div>
-        </>
+  const avisoDasNotas = avisoAoDesfazer(notas, hoje);
+  const passoDeDesfazer = (
+    <div className="mt-6 grid gap-4">
+      <p className="num text-[15px] leading-snug">{brl(total)}, {tituloLegivel(titulo?.rotulo)}. A parcela volta a ficar em aberto.</p>
+      {!restantePago && avisoDasNotas && <PopupNote>{avisoDasNotas}</PopupNote>}
+      {restante?.status === 'aberto' && (
+        <PopupNote>O restante de {brl(restante.valorCentavos)}, ainda em aberto, é cancelado junto.</PopupNote>
       )}
-    </PopupShell>
+      {/* Com o restante pago não há o que escrever: o rodapé diz o que fazer antes. */}
+      {!restantePago && (
+        <div>
+          <PopupLabel htmlFor={motivoId}>Motivo</PopupLabel>
+          <textarea
+            id={motivoId}
+            autoFocus
+            rows={3}
+            value={motivo}
+            onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
+            placeholder="Por que o recebimento está sendo desfeito"
+            className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  const acoesDoRecibo = (
+    <>
+      {comp.doc ? (
+        <ComprovanteAcoes grande lead={lead} appUser={appUser} comprovante={comp.doc} />
+      ) : !comp.carregando && !comp.erro ? (
+        <button type="button" onClick={gerar} aria-disabled={gerando || undefined} className={cn(BOTAO_CHEIO, BOTAO_GRANDE, 'flex-1')}>{gerando ? 'Gerando…' : 'Gerar comprovante'}</button>
+      ) : <span className="flex-1" />}
+      {gestor && (
+        <DropdownMenu>
+          <DropdownMenuTrigger ref={menuRef} aria-label="Mais ações do recebimento" className={cn(BOTAO_CONTORNO, BOTAO_GRANDE, 'w-11 shrink-0 px-0 data-[state=open]:bg-muted')}>
+            <Ellipsis size={20} aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            side="top"
+            sideOffset={8}
+            className="z-[220] w-64 rounded-xl p-1.5"
+            // O passo só abre depois de o menu fechar, senão o menu tiraria o foco do campo.
+            onCloseAutoFocus={() => {
+              const run = depoisDoMenu.current;
+              depoisDoMenu.current = null;
+              if (run) setTimeout(run, 0);
+            }}
+          >
+            {corrige && (
+              <DropdownMenuItem disabled={comp.carregando} onSelect={() => { depoisDoMenu.current = () => abrirCartao('menu'); }} className="h-11 cursor-pointer rounded-lg px-3 text-[14.5px]">Corrigir autorização e NSU</DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => { depoisDoMenu.current = abrirDesfazer; }} className="h-11 cursor-pointer rounded-lg px-3 text-[14.5px] text-rose-700 focus:text-rose-700 dark:text-rose-300 dark:focus:text-rose-300">Desfazer recebimento</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
+  );
+
+  const acoesDoPasso = (
+    <>
+      <PopupButton kind="ghost" className="h-11" onClick={voltar} disabled={busy}>Voltar</PopupButton>
+      {completando
+        ? <PopupButton className="h-11 flex-1" onClick={salvarCartao} disabled={busy || semMudanca || comp.erro}>{busy ? 'Salvando...' : 'Salvar'}</PopupButton>
+        : <PopupButton kind="danger" className="h-11 flex-1" onClick={confirmar} disabled={busy || restantePago || !motivo.trim()}>{busy ? 'Desfazendo...' : 'Desfazer recebimento'}</PopupButton>}
+    </>
+  );
+
+  return (
+    <Dialog open onOpenChange={(next) => { if (!next && !busy) onClose?.(); }}>
+      <DialogContent
+        overlayClassName="z-[210] bg-slate-900/40 backdrop-blur-[5px] dark:bg-black/60"
+        className={cn(
+          'z-[210] flex max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-[24px] border-border bg-popover p-0 text-popover-foreground shadow-2xl sm:max-h-[calc(100dvh-2rem)] [&>[data-slot=dialog-close]]:right-5 [&>[data-slot=dialog-close]]:top-5 max-lg:[&>[data-slot=dialog-close]]:bg-popover max-lg:[&>[data-slot=dialog-close]]:shadow-sm',
+          comNotas
+            ? cn('sm:max-w-[600px] lg:grid lg:grid-cols-[400px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto]', notas.length > 1 ? 'lg:max-w-[1120px]' : 'lg:max-w-[920px]')
+            : 'sm:max-w-[464px]',
+        )}
+        // O foco abre na janela: num botão, pareceria uma ação já escolhida.
+        onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus({ preventScroll: true }); }}
+      >
+        {/* No celular e no tablet é uma coluna só, com um rolador e os botões
+            presos no pé; a partir do lg cada lado rola sozinho. */}
+        <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto motion-safe:scroll-smooth [scrollbar-width:thin] dark:[color-scheme:dark]', comNotas && 'lg:contents')}>
+          <div className="min-h-0 shrink-0 px-5 pb-5 pt-6 [scrollbar-width:thin] sm:px-8 sm:pt-8 lg:shrink lg:overflow-y-auto">
+            <DialogTitle className="pr-8 font-display text-[28px] font-semibold leading-tight tracking-[-0.025em]">{desfazendo ? 'Desfazer recebimento' : completando ? 'Autorização e NSU' : 'Recebimento'}</DialogTitle>
+            <DialogDescription className="mt-0.5 pr-8 text-[15px] [overflow-wrap:anywhere]">
+              <b className="font-semibold text-foreground">{lead?.name || 'Lead sem nome'}</b>{contrato?.planName ? ` · ${contrato.planName}` : ''}
+            </DialogDescription>
+            {completando ? passoDoCartao : desfazendo ? passoDeDesfazer : recibo}
+          </div>
+          {comNotas && (
+            <section
+              aria-label={notas.length > 1 ? 'Notas fiscais' : 'Nota fiscal'}
+              data-slot="ver-nota"
+              inert={passo || undefined}
+              className={cn('flex min-h-0 shrink-0 flex-col border-t border-border bg-background px-5 pb-5 pt-6 transition-opacity dark:bg-black/20 sm:px-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:shrink lg:border-l lg:border-t-0 lg:pb-8 lg:pt-9', passo && 'opacity-40 max-lg:hidden')}
+            >
+              <NotasDoRecebimento
+                notas={notas}
+                hoje={hoje}
+                podeEmitir={can(appUser, ACTIONS.FIN_RECEBER)}
+                podeCancelar={gestor}
+                ocupadas={daNota.ocupadas}
+                escolhida={notaEscolhida}
+                onEscolher={setNotaEscolhida}
+                onAcao={daNota.agir}
+                onSair={onClose}
+              />
+            </section>
+          )}
+        </div>
+        <div className="relative shrink-0 bg-popover px-5 pb-5 pt-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-gradient-to-t before:from-popover before:to-transparent sm:px-8 sm:pb-7 lg:col-start-1 lg:row-start-2">
+          {/* Existe desde o começo, para o leitor de tela ler o que falta quando muda. */}
+          <p role="status" className="mb-2.5 text-[13.5px] leading-snug text-rose-700 empty:hidden dark:text-rose-300">{hint}</p>
+          <div className="flex items-center gap-2">{passo ? acoesDoPasso : acoesDoRecibo}</div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

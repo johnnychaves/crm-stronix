@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
+import { escolherNoMenu } from './fixtures/menuDoRecebimento.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -82,6 +83,44 @@ describe('Ver recebimento: a nota fiscal', () => {
   });
 });
 
+describe('Ver recebimento: as notas do cartão em 12x', () => {
+  const parte = (i, over = {}) => nota({ id: `n${i}`, parte: i, partes: 12, valorCentavos: 37350, forma: 'Cartão de crédito', emitirEm: i === 1 ? '2026-12-10' : `2027-${String(i - 1).padStart(2, '0')}-20`, status: 'agendada', emissor: null, ...over });
+  const quadrinhos = () => [...document.querySelectorAll('[aria-label="Notas deste recebimento"] button')];
+  const detalhe = () => document.querySelector('[data-slot="nota-escolhida"]').textContent;
+  beforeEach(() => {
+    // Fora de ordem de propósito: a leitura não promete a ordem.
+    s.notas = [parte(3), parte(1, { status: 'autorizada', emissor: { numero: '482', pdfUrl: 'https://f/482.pdf' } }), parte(2, { status: 'dispensada', cancelamento: { motivo: 'Contrato cancelado' } }), ...[4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => parte(i))];
+  });
+
+  it('cada nota é um quadrinho, na ordem dos meses, com a situação escrita', async () => {
+    await janela();
+    expect(quadrinhos().map((q) => q.textContent).slice(0, 4)).toEqual(['dez 202610Emitida', 'jan 202720Não vai sair', 'fev20Agendada', 'mar20Agendada']);
+    expect(quadrinhos()).toHaveLength(12);
+    expect(quadrinhos()[2].getAttribute('aria-label')).toBe('Nota 3 de 12, 20/02/2027, Agendada');
+  });
+
+  it('o toque no quadrinho mostra a nota e as ações dela', async () => {
+    await janela();
+    expect(detalhe()).toContain('Nota 3 de 12');
+    expect(detalhe()).toContain('Sai sozinha em 20/02/2027.');
+    await clicar(quadrinhos()[1]);
+    expect(quadrinhos()[1].getAttribute('aria-pressed')).toBe('true');
+    expect(detalhe()).toContain('Contrato cancelado');
+    await clicar(quadrinhos()[0]);
+    expect(detalhe()).toContain('482');
+    expect(detalhe()).toContain('Abrir a nota');
+  });
+
+  it('a nota escolhida continua escolhida na volta do Cancelar nota', async () => {
+    await janela();
+    await clicar(quadrinhos()[0]);
+    await clicar(botao('Cancelar nota'));
+    expect(corpo()).toContain('Cancelar a nota nº 482');
+    await clicar(botao('Voltar'));
+    expect(quadrinhos()[0].getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
 describe('aba Financeiro da ficha: a nota fiscal', () => {
   const colunas = () => [...document.querySelectorAll('th')].map((t) => t.textContent.trim());
   it('sem a emissão ligada, a tabela fica como era', async () => {
@@ -110,7 +149,7 @@ describe('aba Financeiro da ficha: a nota fiscal', () => {
 
 it('Desfazer avisa da nota e pede ao servidor para acertar', async () => {
   await janela();
-  await clicar(botao('Desfazer'));
+  await escolherNoMenu('Desfazer recebimento');
   expect(corpo()).toContain('A nota fiscal emitida é cancelada junto.');
   const motivo = document.querySelector('textarea, input[type="text"]');
   await act(async () => {
