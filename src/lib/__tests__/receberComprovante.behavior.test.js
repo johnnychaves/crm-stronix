@@ -49,7 +49,7 @@ const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) 
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const receber = async () => {
   await clicar([...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === 'Pix ou depósito'));
-  await clicar(botao('Receber agora'));
+  await clicar(document.body.querySelector('[data-slot="receber"]'));
 };
 const fechar = () => document.body.querySelector('[data-slot="recibo-fechar"]');
 const itemDoMenu = (texto) => [...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.includes(texto));
