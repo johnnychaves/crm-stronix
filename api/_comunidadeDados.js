@@ -108,7 +108,10 @@ export async function lerRetrato(t, mes, { agora, hoje, base }) {
 // Quem está sem o nome, para a página da Loja.
 export const lerSemNome = async (t, momento) => (await lerClientes(t, momento)).filter((a) => a.motivo).map(({ id, inteiro, motivo }) => ({ id, nome: inteiro, motivo }));
 
-export const metasSaoDeHoje = async (t, hoje) => (await lerGuardado(t, 'metas'))?.dia === hoje;
+export async function lerMetas(t, hoje) {
+  const m = await lerGuardado(t, 'metas');
+  return { deHoje: m?.dia === hoje, dados: m?.dados ?? {} };
+}
 export const guardarMetas = (t, metas, { agora, hoje }) => guardar(t, 'metas', { agora, dia: hoje, dados: metas });
 
 // Tira ou devolve o nome, com a linha do Registro geral no mesmo lote. O que

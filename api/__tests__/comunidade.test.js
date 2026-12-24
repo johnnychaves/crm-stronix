@@ -89,7 +89,8 @@ describe('o app do aluno', () => {
       { lugar: 1, nome: 'Bruno T.', dias: 8, semanas: 3, eu: false },
       { lugar: 2, nome: 'Ana S.', dias: 5, semanas: 7, eu: true },
     ]);
-    expect(corpo.mural).toEqual({ total: 2, nomes: ['Ana S.', 'Bruno T.'] });
+    expect(corpo.mural).toEqual({ total: 2, nomes: ['Bruno T.'] });
+    expect(corpo.eu).toMatchObject({ nome: 'Ana S.', alvo: 2, naMeta: true });
     expect(corpo.eu).toMatchObject({ dias: 5, treinos: 5, semanas: 7, treinouHoje: false, passa: 0, diasDoMes: [4, 6, 8, 11, 13], semNome: null });
     expect(corpo.nomes).toEqual({ bruno: 'Bruno T.' });
     expect(corpo.pedirMetas).toBe(true);
@@ -120,7 +121,8 @@ describe('o app do aluno', () => {
     expect((await app({ metas: { ana: 4, bruno: 5 } }, 'coach-comunidade-metas')).corpo).toEqual({ ok: true });
     const { corpo } = await app();
     expect(corpo.pedirMetas).toBe(false);
-    expect(corpo.mural.nomes).toEqual(['Bruno T.']);
+    expect(corpo.mural).toEqual({ total: 1, nomes: ['Bruno T.'] });
+    expect(corpo.eu).toMatchObject({ alvo: 4, naMeta: false });
     expect((await app({ metas: { ana: 9 } }, 'coach-comunidade-metas')).status).toBe(400);
     expect((await app({ metas: [] }, 'coach-comunidade-metas')).status).toBe(400);
   });

@@ -11,11 +11,11 @@ import { checkRateLimit } from './_rateLimit.js';
 import { invalidData, refusal, scrubbedError } from './_zapLead.js';
 import { responder } from './_catracaBase.js';
 import {
-  guardarMetas, lerBase, lerConfigDaComunidade, lerDiasDoMes, lerLead, lerRetrato, metasSaoDeHoje, motivoDoLead,
+  guardarMetas, lerBase, lerConfigDaComunidade, lerDiasDoMes, lerLead, lerMetas, lerRetrato, motivoDoLead,
 } from './_comunidadeDados.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { metaDoMes, nomeDoMes, somarMes, ultimoDiaDoMes } from '../src/lib/comunidade/config.js';
-import { diaDaMeta, meuLugar, MURAL_MAX, primeirosLugares } from '../src/lib/comunidade/contas.js';
+import { bateuAPropriaMeta, diaDaMeta, META_PADRAO, meuLugar, MURAL_MAX, primeirosLugares } from '../src/lib/comunidade/contas.js';
 
 const HORA = 60 * 60 * 1000;
 export const COMUNIDADE_LIMITES = Object.freeze({
@@ -65,8 +65,8 @@ async function ver({ req, res, tenantId, agora, hoje }) {
   if (!config.ligada) return res.status(200).json({ ligada: false });
 
   const mes = hoje.slice(0, 7);
-  const [lead, base, dias, temMetas] = await Promise.all([
-    lerLead(tenantId, leadId), lerBase(tenantId, mes, { agora, hoje }), lerDiasDoMes(tenantId, leadId, mes), metasSaoDeHoje(tenantId, hoje),
+  const [lead, base, dias, metas] = await Promise.all([
+    lerLead(tenantId, leadId), lerBase(tenantId, mes, { agora, hoje }), lerDiasDoMes(tenantId, leadId, mes), lerMetas(tenantId, hoje),
   ]);
   if (!lead) return responder(res, refusal(404, 'aluno_nao_encontrado', COMUNIDADE_MENSAGENS.aluno));
   const retrato = await lerRetrato(tenantId, mes, { agora, hoje, base });
@@ -76,7 +76,12 @@ async function ver({ req, res, tenantId, agora, hoje }) {
   const doAntes = base.totais.find((t) => t.mes === antes);
   const metaDeAntes = doAntes ? metaDoMes(config, antes, base.totais.filter((t) => t.mes < antes)) : null;
   const { lista, empatados } = primeirosLugares(retrato.noRanking);
-  const mural = retrato.mural;
+  const nome = retrato.nomes[leadId] ?? null;
+  const alvo = metas.dados[leadId] ?? META_PADRAO;
+  const naMeta = bateuAPropriaMeta({ base: base.alunos[leadId], dias, hoje, alvo });
+  // O próprio aluno sai da lista de nomes: o app o mostra à parte, na frente.
+  const mural = [...retrato.mural];
+  if (nome && mural.includes(nome)) mural.splice(mural.indexOf(nome), 1);
   return res.status(200).json({
     ligada: true,
     hoje,
@@ -90,15 +95,18 @@ async function ver({ req, res, tenantId, agora, hoje }) {
     },
     anterior: doAntes ? { nome: nomeDoMes(antes), total: doAntes.total, bateu: metaDeAntes.alvo != null && doAntes.total >= metaDeAntes.alvo } : null,
     ranking: { lista: lista.map(({ id, ...p }) => ({ ...p, eu: id === leadId })), empatados, pessoas: retrato.noRanking.length },
-    mural: { total: mural.length, nomes: mural.slice(0, MURAL_MAX) },
+    mural: { total: mural.length + (naMeta ? 1 : 0), nomes: mural.slice(0, MURAL_MAX) },
     eu: {
       ...meuLugar({ leadId, noRanking: retrato.noRanking, dias, base: base.alunos[leadId], mes, hoje }),
       diasDoMes: dias.map((d) => Number(d.slice(8))),
+      nome,
+      alvo,
+      naMeta,
       semNome: motivoDoLead(lead, hoje),
     },
     nomes: Object.fromEntries(colegas.filter((id) => retrato.nomes[id]).map((id) => [id, retrato.nomes[id]])),
     // O Coach manda os dias por semana dos alunos quando os daqui não são de hoje.
-    pedirMetas: !temMetas,
+    pedirMetas: !metas.deHoje,
   });
 }
 
