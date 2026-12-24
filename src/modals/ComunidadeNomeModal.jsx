@@ -1,6 +1,6 @@
-// "Nome na Comunidade", em Mais ações da ficha (Johnny, 24/12/2026). No app, os
-// colegas veem o nome curto de todos. Aqui a recepção tira o nome de quem pedir e
-// guarda que o responsável do menor de 18 autorizou. O treino soma na meta da
+// "Nome e foto na Comunidade", em Mais ações da ficha (Johnny, 24/12/2026). No app, os
+// colegas veem o nome curto e a foto do cadastro de todos. Aqui a recepção tira os
+// dois de quem pedir e guarda que o responsável do menor de 18 autorizou. O treino soma na meta da
 // academia de qualquer jeito.
 import { useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -8,10 +8,10 @@ import { PopupButton, PopupShell } from '../components/dailygoal/popup/PopupShel
 import { chamarComunidade } from '../hooks/useComunidade.js';
 
 const AVISO = Object.freeze({
-  tirar: 'O nome saiu da Comunidade.',
-  devolver: 'O nome voltou para a Comunidade.',
-  autorizar: 'Autorização guardada. O nome já pode aparecer.',
-  desautorizar: 'O nome saiu da Comunidade.',
+  tirar: 'O nome e a foto saíram da Comunidade.',
+  devolver: 'O nome e a foto voltaram para a Comunidade.',
+  autorizar: 'Autorização guardada. O nome e a foto já podem aparecer.',
+  desautorizar: 'O nome e a foto saíram da Comunidade.',
 });
 
 export function ComunidadeNomeModal({ lead, menor, onClose }) {
@@ -21,13 +21,13 @@ export function ComunidadeNomeModal({ lead, menor, onClose }) {
   const enviando = useRef(false);
   const pediu = lead.comunidadeSemNome === true;
   const autorizado = lead.comunidadeResponsavelOk === true;
-  // Quem pediu para sair vem antes: a autorização do responsável não devolve o nome.
+  // Quem pediu para sair vem antes: a autorização do responsável não devolve o nome nem a foto.
   const fazer = pediu ? 'devolver' : !menor ? 'tirar' : autorizado ? 'desautorizar' : 'autorizar';
   const texto = {
-    devolver: ['Hoje o nome não aparece.', 'Os colegas voltam a ver o nome curto, os dias de treino e as conquistas.', 'Devolver o nome'],
-    tirar: ['Hoje o nome aparece para os colegas.', 'Sem o nome, a pessoa sai do ranking e das conquistas que os colegas veem. Os treinos dela continuam somando na meta da academia.', 'Tirar o nome'],
-    autorizar: ['Menor de 18 anos: o nome não aparece.', 'Os treinos já somam na meta da academia. O nome curto só aparece para os colegas com a autorização do responsável.', 'O responsável autorizou'],
-    desautorizar: ['O responsável autorizou, e o nome aparece.', 'Sem a autorização, o nome sai do ranking e das conquistas. Os treinos continuam somando na meta.', 'Tirar a autorização'],
+    devolver: ['Hoje o nome e a foto não aparecem.', 'Os colegas voltam a ver o nome curto, a foto do cadastro, os dias de treino e as conquistas.', 'Devolver nome e foto'],
+    tirar: ['Os colegas veem o nome curto e a foto do cadastro.', 'Sem eles, a pessoa sai do ranking e das conquistas que os colegas veem. Os treinos dela continuam somando na meta da academia.', 'Tirar nome e foto'],
+    autorizar: ['Menor de 18 anos: o nome e a foto não aparecem.', 'Os treinos já somam na meta da academia. O nome curto e a foto do cadastro só aparecem para os colegas com a autorização do responsável.', 'O responsável autorizou'],
+    desautorizar: ['O responsável autorizou o nome e a foto.', 'Sem a autorização, a pessoa sai do ranking e das conquistas. Os treinos continuam somando na meta.', 'Tirar a autorização'],
   }[fazer];
 
   const confirmar = async () => {
@@ -48,7 +48,7 @@ export function ComunidadeNomeModal({ lead, menor, onClose }) {
 
   return (
     <PopupShell
-      title="Nome na Comunidade"
+      title="Nome e foto na Comunidade"
       lead={lead}
       busy={busy}
       onClose={onClose}

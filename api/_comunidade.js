@@ -2,7 +2,7 @@
 // Vercel: o api/zap.js delega para cá.
 // - comunidade-resumo: a página da Loja (a soma do mês, a meta sugerida e quem está
 //   sem o nome). Responde também desligada, para a meta ser montada antes.
-// - comunidade-nome { leadId, fazer }: a recepção tira ou devolve o nome de um
+// - comunidade-nome { leadId, fazer }: a recepção tira ou devolve o nome e a foto de um
 //   aluno pela ficha, e guarda que o responsável do menor autorizou.
 import { verifyRequest } from './_firebaseAdmin.js';
 import { podeNoServidor } from './_perfis.js';
@@ -96,7 +96,7 @@ async function nome({ req, res, tenantId, membro, hoje }) {
   // Pedido repetido não grava outra linha no Registro geral.
   if ((lead[campo] === true) !== valor) {
     const linha = montarRegistro({
-      tipo: 'comunidade_nome', leadId, leadNome: lead.name, appUser: membro, mudancas: [mudanca('Nome para os colegas', oQue.era, oQue.ficou)],
+      tipo: 'comunidade_nome', leadId, leadNome: lead.name, appUser: membro, mudancas: [mudanca('Nome e foto para os colegas', oQue.era, oQue.ficou)],
     });
     await mudarNome(tenantId, leadId, { patch: oQue.patch, linha, mes: hoje.slice(0, 7) });
   }

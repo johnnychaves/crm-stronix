@@ -4,15 +4,18 @@
 // O app abre a Comunidade muitas vezes por dia, e a conta passa por centenas de
 // alunos. Por isso o resultado fica guardado em stronix_comunidade_estado, que não
 // tem regra no firestore.rules (só o servidor lê e grava), em quatro documentos:
-// - clientes: quem é cliente com contrato valendo e o nome que aparece (6 horas);
+// - clientes: quem é cliente com contrato valendo, o nome que aparece e a versão
+//   da foto (6 horas);
 // - base-AAAA-MM: as semanas seguidas até o mês começar e o total dos meses (1 vez);
 // - retrato-AAAA-MM: a soma do mês, o ranking e o mural (15 minutos);
 // - metas: os dias por semana de cada aluno, que vêm do Coach (1 vez por dia).
 // O conteúdo vai como texto (JSON) num campo só, para o Firestore não criar um
 // índice para cada aluno.
+import crypto from 'node:crypto';
 import { adminDb, admin } from './_firebaseAdmin.js';
 import { colecaoDaAcademia } from './_catracaBase.js';
 import { nomeCurto } from './_coachAgendaRegras.js';
+import { fotoDe } from './_coachAlunos.js';
 import { CAMPOS_DO_CONTRATO } from './_coachMetaDados.js';
 import { birthIsoOf } from '../src/lib/aniversario.js';
 import { ehTeste } from '../src/lib/clienteTeste.js';
@@ -28,6 +31,9 @@ const COL = Object.freeze({
   REGISTRO: 'stronix_registro',
 });
 const MIN = 60 * 1000;
+// A forma do que fica guardado. Mudou a forma, sobe o número: o que uma versão
+// antiga guardou deixa de valer na hora.
+const FORMA = 2;
 export const VALIDADE = Object.freeze({ clientes: 6 * 60 * MIN, retrato: 15 * MIN });
 
 const col = (t, nome) => colecaoDaAcademia(t, nome);
@@ -38,13 +44,13 @@ export const lerLead = async (t, leadId) => doSnap(await col(t, COL.LEADS).doc(l
 
 async function lerGuardado(t, id) {
   const d = doSnap(await col(t, COL.ESTADO).doc(id).get());
-  return d ? { em: d.em, dia: d.dia, dados: JSON.parse(d.dados) } : null;
+  return d ? { em: d.em, dia: d.dia, forma: d.forma, dados: JSON.parse(d.dados) } : null;
 }
 async function guardar(t, id, { agora, dia, dados }) {
-  await col(t, COL.ESTADO).doc(id).set({ em: agora.getTime(), dia, dados: JSON.stringify(dados) });
+  await col(t, COL.ESTADO).doc(id).set({ em: agora.getTime(), dia, forma: FORMA, dados: JSON.stringify(dados) });
   return dados;
 }
-const novo = (g, { agora, dia, validade }) => g?.dia === dia && agora.getTime() - g.em < validade;
+const novo = (g, { agora, dia, validade }) => g?.forma === FORMA && g.dia === dia && agora.getTime() - g.em < validade;
 
 // Os dias com presença do aluno num mês, em 'AAAA-MM-DD'.
 export async function lerDiasDoMes(t, leadId, mes) {
@@ -61,9 +67,12 @@ async function lerPresencas(t, mes, deTeste) {
     .map((p) => ({ leadId: p.leadId, dias: Object.keys(p.dias ?? {}) }));
 }
 
-// Só o que a conta usa. Nada de telefone, CPF nem foto.
-const CAMPOS_DO_LEAD = ['name', 'teste', 'isMinor', 'birthDate', 'comunidadeSemNome', 'comunidadeResponsavelOk', ...CAMPOS_DO_CONTRATO];
+// Só o que a conta usa. Nada de telefone nem CPF.
+const CAMPOS_DO_LEAD = ['name', 'photoUrl', 'teste', 'isMinor', 'birthDate', 'comunidadeSemNome', 'comunidadeResponsavelOk', ...CAMPOS_DO_CONTRATO];
 export const motivoDoLead = (lead, hoje) => motivoSemNome({ ...lead, nascimento: birthIsoOf(lead?.birthDate) }, hoje);
+
+// Muda quando a foto muda. É só isso que fica guardado: o endereço, não.
+export const versaoDaFoto = (url) => crypto.createHash('sha256').update(url).digest('hex').slice(0, 8);
 
 async function lerClientes(t, { agora, hoje }) {
   const g = await lerGuardado(t, 'clientes');
@@ -73,7 +82,10 @@ async function lerClientes(t, { agora, hoje }) {
     .filter((l) => !ehTeste(l) && temContrato(l, agora))
     .map((l) => {
       const motivo = motivoDoLead(l, hoje);
-      return { id: l.id, nome: motivo ? null : nomeCurto(l.name) || null, ...(motivo ? { motivo, inteiro: l.name ?? '' } : {}) };
+      if (motivo) return { id: l.id, nome: null, motivo, inteiro: l.name ?? '' };
+      const nome = nomeCurto(l.name) || null;
+      const foto = nome && fotoDe(l);
+      return { id: l.id, nome, ...(foto ? { foto: versaoDaFoto(foto) } : {}) };
     });
   return guardar(t, 'clientes', { agora, dia: hoje, dados: alunos });
 }
@@ -114,7 +126,7 @@ export async function lerMetas(t, hoje) {
 }
 export const guardarMetas = (t, metas, { agora, hoje }) => guardar(t, 'metas', { agora, dia: hoje, dados: metas });
 
-// Tira ou devolve o nome, com a linha do Registro geral no mesmo lote. O que
+// Tira ou devolve o nome e a foto, com a linha do Registro geral no mesmo lote. O que
 // estava guardado sai junto, para valer na próxima abertura do app.
 export async function mudarNome(t, leadId, { patch, linha, mes }) {
   const lote = adminDb.batch();

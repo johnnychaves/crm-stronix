@@ -49,7 +49,7 @@ export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, can
         )}
         {canComunidade && (
           <DropdownMenuItem onSelect={() => { afterClose.current = onComunidade; }} className="cursor-pointer">
-            <Users className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Nome na Comunidade
+            <Users className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Nome e foto na Comunidade
           </DropdownMenuItem>
         )}
         {(canRegistro || canComunidade) && (canQuerCancelar || canLoss || canDelete) && <DropdownMenuSeparator />}

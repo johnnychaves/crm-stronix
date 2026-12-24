@@ -92,14 +92,14 @@ describe('a página da Comunidade na Loja', () => {
   });
 });
 
-describe('o nome na Comunidade, pela ficha', () => {
+describe('o nome e a foto na Comunidade, pela ficha', () => {
   const lead = { id: 'l1', name: 'Ana Souza' };
   it.each([
-    ['adulto', lead, false, 'Tirar o nome', 'tirar'],
-    ['quem pediu', { ...lead, comunidadeSemNome: true }, false, 'Devolver o nome', 'devolver'],
+    ['adulto', lead, false, 'Tirar nome e foto', 'tirar'],
+    ['quem pediu', { ...lead, comunidadeSemNome: true }, false, 'Devolver nome e foto', 'devolver'],
     ['menor', lead, true, 'O responsável autorizou', 'autorizar'],
     ['menor autorizado', { ...lead, comunidadeResponsavelOk: true }, true, 'Tirar a autorização', 'desautorizar'],
-    ['menor que pediu para sair', { ...lead, comunidadeSemNome: true, comunidadeResponsavelOk: true }, true, 'Devolver o nome', 'devolver'],
+    ['menor que pediu para sair', { ...lead, comunidadeSemNome: true, comunidadeResponsavelOk: true }, true, 'Devolver nome e foto', 'devolver'],
   ])('%s', async (_, l, menor, rotulo, fazer) => {
     const onClose = vi.fn();
     await abrir(h(ComunidadeNomeModal, { lead: l, menor, onClose }));
