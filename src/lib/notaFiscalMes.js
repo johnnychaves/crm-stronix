@@ -2,7 +2,7 @@
 // o que precisa de alguém, a lista por dia e os textos de cada linha. Pura: a
 // aba só desenha. O mês de uma nota é o do dia em que ela sai (emitirEm), o
 // mesmo dia em que o dinheiro entra.
-import { STATUS_NOTA as S, ehServico } from './notaFiscal/notas.js';
+import { STATUS_NOTA as S, ehServico, veioDaNextFit } from './notaFiscal/notas.js';
 import { modoDaForma } from './notaFiscal/config.js';
 import { ddmm, ddmmaaaa, doRecorte } from './financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from './financeiro/titulos.js';
@@ -58,12 +58,14 @@ export function resumoDoMes(notas, hoje) {
   return { ...r, totalCentavos: r.emitidas.centavos + r.saindo.centavos + r.voce.centavos + r.agendadas.centavos };
 }
 
+const ROTULO_SEM_NOTA = { produto: 'Produtos', avulsa: 'Avulsas', nextfit: 'Parcelas da Next Fit' };
+
 // O recebido no mês que não leva nota pelo sistema, por motivo, do maior para
-// o menor. `recebidos` é [{ motivo: 'forma' | 'produto' | 'avulsa', forma, valorCentavos }].
+// o menor. `recebidos` é [{ motivo: 'forma' | 'produto' | 'avulsa' | 'nextfit', forma, valorCentavos }].
 export function semNotaDoMes(recebidos) {
   const mapa = new Map();
   for (const r of recebidos || []) {
-    const rotulo = r.motivo === 'forma' ? r.forma : r.motivo === 'produto' ? 'Produtos' : 'Avulsas';
+    const rotulo = r.motivo === 'forma' ? r.forma : ROTULO_SEM_NOTA[r.motivo];
     mapa.set(rotulo, (mapa.get(rotulo) || 0) + (Number(r.valorCentavos) || 0));
   }
   const partes = [...mapa].map(([rotulo, centavos]) => ({ rotulo, centavos })).filter((p) => p.centavos > 0).sort((a, b) => b.centavos - a.centavos);
@@ -82,7 +84,8 @@ export function recebidosSemNota(titulos, { config, notas }) {
     if (!r || !(String(r.data) >= config.desde) || comNota.has(t.id)) continue;
     const motivo = modoDaForma(config, r.forma) === 'nao' ? 'forma'
       : !ehServico(t) ? 'produto'
-        : !t.contratoId && !config.avulsas ? 'avulsa' : null;
+        : !t.contratoId && !config.avulsas ? 'avulsa'
+          : veioDaNextFit(t) ? 'nextfit' : null;
     if (motivo) fora.push({ motivo, forma: r.forma, valorCentavos: totalRecebidoCentavos(r) });
   }
   return fora;
@@ -124,10 +127,11 @@ export function avisoAoDesfazer(notas, hoje) {
 // O contador da STRONIX pede o cancelamento dentro do mês em que a nota saiu
 // (23/12/2026). É um aviso: a prefeitura aceita por mais tempo, e quem decide é
 // a academia.
-const mesQueSaiu = (n) => {
+export const diaQueSaiu = (n) => {
   const ms = Date.parse(n?.emissor?.autorizadaEm ?? '');
-  return mesDoDia(Number.isFinite(ms) ? new Date(ms - 3 * 3600000).toISOString() : n?.emitirEm);
+  return Number.isFinite(ms) ? new Date(ms - 3 * 3600000).toISOString().slice(0, 10) : n?.emitirEm;
 };
+const mesQueSaiu = (n) => mesDoDia(diaQueSaiu(n));
 export function avisoDoPrazo(nota, hoje) {
   const mes = mesQueSaiu(nota);
   if (!mes || !hoje) return '';
@@ -253,18 +257,84 @@ export function seloDaNota(n, hoje) {
   }
 }
 
-// O recebimento no cartão, para o Ver recebimento: quantas saíram, a próxima e
-// quando termina.
+// A situação de cada quadrinho da janela Recebimento: uma palavra curta, que
+// cabe no quadrinho, e o estado que dá a cor e o ícone.
+export function estadoDaNota(n, hoje) {
+  if (esperaODia(n, hoje)) return { id: 'agendada', nome: 'Você emite' };
+  switch (n?.status) {
+    case S.AUTORIZADA: return { id: 'emitida', nome: 'Emitida' };
+    case S.PENDENTE:
+    case S.PROCESSANDO: return { id: 'saindo', nome: 'Saindo' };
+    case S.CANCELANDO: return { id: 'saindo', nome: 'Cancelando' };
+    case S.AGENDADA: return { id: 'agendada', nome: 'Agendada' };
+    case S.AGUARDANDO: return { id: 'voce', nome: 'Emitir' };
+    case S.ERRO: return { id: 'voce', nome: 'Não saiu' };
+    case S.CANCELADA: return { id: 'cancelada', nome: 'Cancelada' };
+    default: return { id: 'fora', nome: 'Não vai sair' };
+  }
+}
+
+// O título e a frase de uma nota. O título é o da nota sozinha; no cartão
+// parcelado a janela diz "Nota 3 de 12" e usa só a frase.
+export function textoDaNota(n, hoje) {
+  const recusa = cancelamentoRecusado(n);
+  const motivo = n?.cancelamento?.motivo ? `Motivo: ${String(n.cancelamento.motivo).trim().replace(/\.+$/, '')}.` : '';
+  switch (n?.status) {
+    case S.AUTORIZADA: return {
+      titulo: 'Nota fiscal emitida',
+      linha: recusa
+        ? `A prefeitura não aceitou cancelar, e a nota segue valendo: ${recusa}`
+        : `${n.emissor?.numero ? `${numeroTexto(n)}, emitida` : 'Emitida'} em ${ddmmaaaa(diaQueSaiu(n))}.`,
+    };
+    case S.AGUARDANDO: return esperaODia(n, hoje)
+      ? { titulo: 'Nota fiscal marcada', linha: `Você emite em ${ddmmaaaa(n.emitirEm)}, o dia em que a maquininha repassa o dinheiro.` }
+      : { titulo: 'Nota fiscal esperando você', linha: `Em ${String(n.forma || '').toLowerCase()}, a nota só sai quando você emite.` };
+    case S.ERRO: return { titulo: 'A nota fiscal não saiu', linha: n.erro?.mensagem || 'Tente de novo.' };
+    case S.AGENDADA: return { titulo: 'Nota fiscal agendada', linha: `Sai sozinha em ${ddmmaaaa(n.emitirEm)}.` };
+    case S.CANCELANDO: return { titulo: 'Cancelando a nota fiscal', linha: 'O pedido já foi. A resposta da prefeitura aparece aqui.' };
+    case S.CANCELADA: return { titulo: 'Nota fiscal cancelada', linha: [n.emissor?.numero ? `${numeroTexto(n)}.` : '', motivo].filter(Boolean).join(' ') };
+    case S.DISPENSADA: return { titulo: 'Este recebimento ficou sem nota', linha: motivo || 'Esta nota não vai sair.' };
+    default: return { titulo: 'A nota fiscal está saindo', linha: 'A prefeitura costuma responder em menos de um minuto.' };
+  }
+}
+
+// O recebimento no cartão, para a janela Recebimento: as notas em ordem, o
+// título e a frase de cima dos quadrinhos.
 export function resumoDoCartao(notas, hoje) {
   const lista = [...(notas || [])].sort((a, b) => a.parte - b.parte);
-  const emitidas = lista.filter((n) => n.status === S.AUTORIZADA);
-  const agendadas = lista.filter((n) => n.status === S.AGENDADA || esperaODia(n, hoje));
   const total = lista[0]?.partes || lista.length;
-  const frases = [];
-  if (agendadas.length) frases.push(`A próxima ${agendadas[0].status === S.AGENDADA ? 'sai' : 'espera você'} em ${ddmmaaaa(agendadas[0].emitirEm)}.`);
-  if (agendadas.length > 1) frases.push(`A última, em ${ddmmaaaa(agendadas[agendadas.length - 1].emitirEm)}.`);
-  return { lista, total, emitidas: emitidas.length, titulo: `${emitidas.length} de ${total} notas emitidas`, frase: frases.join(' ') };
+  const de = (...ids) => lista.filter((n) => ids.includes(estadoDaNota(n, hoje).id));
+  const emitidas = de('emitida').length;
+  const agendadas = de('agendada');
+  const voce = de('voce').length;
+  const fora = de('cancelada', 'fora').length;
+  const aMao = agendadas.length > 0 && agendadas[0].status === S.AGUARDANDO;
+  const proxima = agendadas.length ? `A próxima ${aMao ? 'espera você' : 'sai'} em ${ddmmaaaa(agendadas[0].emitirEm)}.` : '';
+  const precisa = voce ? (voce === 1 ? '1 nota precisa de você.' : `${voce} notas precisam de você.`) : '';
+
+  if (lista.length && agendadas.length === lista.length) {
+    return { lista, total, titulo: `${total} notas ${aMao ? 'para você emitir' : 'agendadas'}`, frase: 'Uma por mês, no dia em que a maquininha repassa o dinheiro.' };
+  }
+  if (lista.length && fora === lista.length) return { lista, total, titulo: 'Sem nota fiscal', frase: `As ${total} notas foram canceladas ou não vão sair.` };
+  if (fora && !agendadas.length && !voce && !de('saindo').length) {
+    return { lista, total, titulo: 'As notas pararam', frase: `${emitidas === 1 ? '1 nota emitida' : `${emitidas} notas emitidas`}. As outras foram canceladas ou não vão sair.` };
+  }
+  if (emitidas === total) return { lista, total, titulo: `As ${total} notas saíram`, frase: `A última, em ${ddmmaaaa(diaQueSaiu(lista[lista.length - 1]))}.` };
+  return { lista, total, titulo: `${emitidas} de ${total} notas emitidas`, frase: [precisa, proxima].filter(Boolean).join(' ') };
 }
+
+// O quadrinho que abre escolhido: a que precisa de alguém, a que está saindo,
+// a próxima agendada e, sem nenhuma, a última.
+export function notaEmDestaque(lista, hoje) {
+  for (const id of ['voce', 'saindo', 'agendada']) {
+    const n = (lista || []).find((x) => estadoDaNota(x, hoje).id === id);
+    if (n) return n;
+  }
+  return lista?.[lista.length - 1] ?? null;
+}
+
+const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+export const mesCurto = (dia) => MES_CURTO[Number(String(dia).slice(5, 7)) - 1] || '';
 
 // Os motivos do cancelamento. O texto vai ao emissor e ao Registro geral.
 export const MOTIVOS_DA_NOTA = Object.freeze([

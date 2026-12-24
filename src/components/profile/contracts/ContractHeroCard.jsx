@@ -1,247 +1,125 @@
-// O card do contrato em destaque na aba Contratos: a contagem, o plano, o
-// valor, a origem, quem fechou e os botões da situação (heroActionsOf, em
-// lib/contractsTab.js). Com próximo contrato marcado, o selo diz "Em uso" e o
-// card só tranca (ou reativa) e cancela; agendado sem contrato em uso, ele
-// ativa agora. O aviso dos marcos que passaram sem contato fica no rodapé e
-// some com próximo, porque o cliente já renovou. A régua de vigência que
-// ficava no rodapé virou a linha do tempo, acima do card.
-// O desenho A2 (16/10/2026) põe o plano como título e três dados embaixo
-// (valor, origem, fechado por), com rótulos em minúsculas.
-// Mockup: docs/superpowers/specs/mockups/2026-09-30-aba-contratos-em-uso.html
-import { Fragment } from 'react';
-import { PauseCircle, Play, PlayCircle, RefreshCw } from 'lucide-react';
-import { CONTRACT_STATUS, CONTRACT_STATUS_LABEL } from '../../../lib/contracts.js';
+// O card do contrato em destaque na aba Contratos, no desenho B que o Johnny
+// escolheu em 24/12/2026: o plano, o botão principal e os três pontinhos, a
+// vigência com a barra e tudo do contrato embaixo, sem clicar. Serve o contrato
+// em uso, o agendado, o trancado e o fechado (vencido ou cancelado sem
+// próximo), que só oferece a matrícula nova. Os botões vêm do heroActionsOf
+// (lib/contractsTab.js) e os textos, do lib/contratoNaFicha.js.
+// Mockup: https://claude.ai/artifact/EzfAKu1K39Brn5NbpNb5Sa
+import { PauseCircle, Play, PlayCircle, RefreshCw, Ticket, UserPlus } from 'lucide-react';
+import { CONTRACT_STATUS } from '../../../lib/contracts.js';
 import { CONTRACT_ORIGIN, HISTORY_STATUS } from '../../../lib/contractHistory.js';
-import { gapText, shortContractId } from '../../../lib/contractsTab.js';
+import { fmtDia, fraseDaVigencia, origemDoContrato } from '../../../lib/contratoNaFicha.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { cn } from '../../../lib/utils.js';
-import { Avatar } from '../../ui/Avatar.jsx';
-import { Btn } from '../../ui/Btn.jsx';
-import { CONTRACT_TONE, DIVIDER, LINK_BTN, LINK_BTN_DANGER } from './tone.js';
-import { AdicionaisLinhas, FieldLabel } from './shared.jsx';
-import { SeloAssinatura } from './SeloAssinatura.jsx';
+import { BOTAO_CHEIO, BOTAO_GRANDE } from '../../../views/financeiro/estilos.js';
+import { CARTAO_CONTRATO, CONTRACT_TONE, LINK_BTN_DANGER } from './tone.js';
+import { AdicionaisLinhas, Dado, StatusChip } from './shared.jsx';
+import { ContratoMenu } from './ContratoMenu.jsx';
 
-const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
-
-// De onde veio o contrato. Renovação só quando está ligada ao contrato
-// anterior (renewedFromId). Contrato sem ligação é retorno, como no Gerencial.
-function OriginCell({ origin }) {
-  const kind = origin?.kind || CONTRACT_ORIGIN.PRIMEIRA;
-  const prev = origin?.previous || null;
-  if (kind === CONTRACT_ORIGIN.TRANSFERENCIA) {
-    const detalhe = [origin.deContratoId ? `#${shortContractId(origin.deContratoId)}` : null, origin.dias ? `${origin.dias} ${origin.dias === 1 ? 'dia' : 'dias'}` : null].filter(Boolean).join(' · ');
-    return (
-      <>
-        <FieldLabel>Transferido de</FieldLabel>
-        <div className="mt-1 text-[15.5px] font-semibold leading-tight [overflow-wrap:anywhere]">{origin.de || '—'}</div>
-        {detalhe && <div className="num mt-[3px] text-[12.5px] text-muted-foreground">{detalhe}</div>}
-      </>
-    );
-  }
-  if (kind === CONTRACT_ORIGIN.RENOVACAO) {
-    return (
-      <>
-        <FieldLabel>Renovado de</FieldLabel>
-        <div className="mt-1 text-[15.5px] font-semibold leading-tight [overflow-wrap:anywhere]" title={prev?.planName || undefined}>{prev?.planName || '—'}</div>
-        <div className="num mt-[3px] text-[12.5px] text-muted-foreground">
-          {prev ? `#${shortContractId(prev.id)} · ` : ''}<span className="whitespace-nowrap">{`${origin.ordinal}ª renovação`}</span>
-        </div>
-      </>
-    );
-  }
-  if (kind === CONTRACT_ORIGIN.RETORNO || kind === CONTRACT_ORIGIN.UPGRADE) {
-    // Três linhas curtas: a célula é estreita, e numa linha só o intervalo sem
-    // contrato ficava cortado. A data é o fim da cobertura anterior, a mesma de
-    // onde o intervalo é medido.
-    const coverageEnd = origin?.coverageEnd || null;
-    const main = prev?.planName || (kind === CONTRACT_ORIGIN.UPGRADE ? 'pelo funil Upgrade' : '—');
-    const endText = coverageEnd ? `até ${fmtDia(coverageEnd)}` : null;
-    const gap = origin?.gapDays ? `${gapText(origin.gapDays)} sem contrato` : null;
-    const detail = [endText, gap].filter(Boolean).join(' · ');
-    return (
-      <>
-        <FieldLabel>{kind === CONTRACT_ORIGIN.UPGRADE ? 'Upgrade' : 'Retorno'}</FieldLabel>
-        <div className="mt-1 text-[15.5px] font-semibold leading-tight [overflow-wrap:anywhere]" title={detail ? `${main} · ${detail}` : main}>{main}</div>
-        {endText && <div className="num mt-[3px] text-[12.5px] text-muted-foreground">{endText}</div>}
-        {gap && <div className="text-[12.5px] text-muted-foreground">{gap}</div>}
-      </>
-    );
-  }
-  return (
-    <>
-      <FieldLabel>Renovado de</FieldLabel>
-      <div className="mt-1 text-[15.5px] font-semibold leading-tight">Matrícula inicial</div>
-      <div className="mt-[3px] text-[12.5px] text-muted-foreground">primeiro contrato</div>
-    </>
-  );
-}
-
-// Os botões pequenos, pelo nome que heroActionsOf devolve.
-const ACTION = {
-  corrigir: { label: 'Corrigir', danger: false },
-  trancar: { label: 'Trancar', danger: false },
-  reativar: { label: 'Reativar', danger: false },
-  cancelar: { label: 'Cancelar', danger: true },
-  mudarVolta: { label: 'Mudar a volta', danger: false },
-  desfazer: { label: 'Desfazer trancamento', danger: false },
-  transferir: { label: 'Transferir', danger: false },
-  darDias: { label: 'Dar dias', danger: false }
-};
-
-function ActionButton({ action, hero, loading, onEditContract, onContractAction, className }) {
-  const cfg = ACTION[action];
-  const onClick = action === 'corrigir' ? () => onEditContract(hero) : () => onContractAction(action, hero);
-  return (
-    <button type="button" onClick={onClick} disabled={loading} className={cn(cfg.danger ? LINK_BTN_DANGER : LINK_BTN, className)}>
-      {cfg.label}
-    </button>
-  );
-}
+const PRINCIPAL = cn(BOTAO_CHEIO, BOTAO_GRANDE, 'flex-1 px-5 text-[15px] shadow-sm disabled:opacity-50 sm:flex-none');
+const LARANJA = 'bg-[#C2410C] hover:bg-[#9A3412]';
+const VISITA = 'bg-teal-700 hover:bg-teal-800';
 
 export function ContractHeroCard({
-  lead, hero, status, hasNext, countdown, facts, missed, actions, isReadOnly, loading, aviso = null, marcado = null, podeDesmarcar = true,
-  onRenew, onEditContract, onContractAction, onActivate, assinatura = null
+  lead, hero, status, hasNext, closed = false, countdown, facts, vigencia, missed, actions, isReadOnly, loading, aviso = null, marcado = null, podeDesmarcar = true,
+  modalidades = null, pagamento = null, trancamento = null, assinatura = null, freepassesLoading = false,
+  onRenew, onEditContract, onContractAction, onActivate, onEnroll = null, onLaunchFreepass = null
 }) {
-  const tone = CONTRACT_TONE[status] || CONTRACT_TONE[CONTRACT_STATUS.ATIVO];
-  const paused = status === CONTRACT_STATUS.TRANCADO;
-  // Com próximo, o selo do plano diz "Em uso", em verde, seja qual for a
-  // situação de hoje. Sem próximo, o selo é a situação (Ativo, A vencer...).
-  const chipTone = hasNext ? CONTRACT_TONE[HISTORY_STATUS.EM_USO] : tone;
+  const transferido = status === CONTRACT_STATUS.CANCELADO && Boolean(hero?.transferidoPara);
+  const tone = CONTRACT_TONE[transferido ? HISTORY_STATUS.TRANSFERIDO : status] || CONTRACT_TONE[CONTRACT_STATUS.ATIVO];
+  const pct = vigencia?.elapsedPct ?? 0;
+  const { frase, apoio } = fraseDaVigencia({ contrato: hero, status, facts, countdown, pct });
   const closedBy = facts.closedBy || lead.consultantName;
+  const origem = origemDoContrato(facts.origin);
+  const recebido = facts.origin?.kind === CONTRACT_ORIGIN.TRANSFERENCIA;
+  const fimRotulo = status === CONTRACT_STATUS.VENCIDO ? 'Venceu' : status === CONTRACT_STATUS.CANCELADO ? 'Iria até' : 'Vence';
+  // Sem botão principal, os pontinhos ficam ao lado do nome também no celular.
+  const temBotao = closed || Boolean(actions.primary);
+  const menu = [
+    ...actions.actions.map((a) => ({ id: a, onSelect: a === 'corrigir' ? () => onEditContract(hero) : () => onContractAction(a, hero) })),
+    ...(assinatura ? [{ id: 'assinatura', onSelect: assinatura.onAbrir }] : []),
+  ];
 
   // As colunas quebram pela largura do card (@container), não da tela: na
-  // ficha, o menu e o recuo comem 136 px, e a 881 px de tela o card tem 745.
-  // Três faixas: a partir de 1024 px de card, três colunas (contagem, plano e
-  // ações); de 672 a 1023, a contagem e o plano lado a lado e as ações numa
-  // faixa embaixo; abaixo de 672 (uma tela de 800 px dá 664), tudo empilha. Os
-  // três dados ficam em três colunas a partir de 448 px de card.
+  // ficha, o menu e o recuo comem 136 px.
   return (
-    <section className="@container rounded-2xl border border-border bg-card shadow-card overflow-hidden">
-      <div className="grid grid-cols-1 @2xl:grid-cols-[208px_minmax(0,1fr)] @5xl:grid-cols-[208px_minmax(0,1fr)_auto]">
-        {/* A contagem é o que importa */}
-        <div className={cn('flex flex-col justify-center px-6 py-6', tone.block)}>
-          <div className={cn('flex items-center gap-1.5 text-[13px] font-semibold', tone.fg)}>
-            {paused && <PauseCircle size={13} aria-hidden="true" />}
-            {countdown.label}
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className={cn('num font-display text-[48px] font-bold leading-none tracking-[-.035em]', tone.fg)}>{countdown.days}</span>
-            <span className={cn('text-[15px] font-semibold', tone.fg)}>{countdown.days === 1 ? 'dia' : 'dias'}</span>
-          </div>
-          <div className="num mt-2 text-[13px] text-slate-600 dark:text-slate-300">{countdown.note}</div>
-          {/* A regra de trancamento do contrato vendido: o que resta e, depois do limite, há quanto passou. */}
-          {aviso && (
-            <div className={cn('num mt-1.5 text-[12.5px] font-semibold', aviso.alerta ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-300')}>{aviso.texto}</div>
-          )}
-        </div>
-
-        {/* O plano como título e, embaixo, três dados */}
-        <div className="min-w-0 px-7 py-[22px]">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="min-w-0 font-display text-[20px] font-bold tracking-tight [overflow-wrap:anywhere]">{facts.planName || 'Plano'}</span>
-            <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', chipTone.block, chipTone.fg)}>
-              {hasNext ? 'Em uso' : hero?.transferidoPara && status === CONTRACT_STATUS.CANCELADO ? 'Transferido' : CONTRACT_STATUS_LABEL[status]}
-            </span>
-            <span className="num text-[13px] text-muted-foreground">
-              {`#${facts.shortId}${facts.months ? `, ${facts.months === 1 ? '1 mês' : `${facts.months} meses`}` : ''}`}
-            </span>
-            {/* O contrato para assinar (etapa 2): o selo abre a janela Assinatura. */}
-            <SeloAssinatura assinatura={assinatura} />
-          </div>
-          <AdicionaisLinhas adicionais={facts.adicionais} className="mt-1.5" />
-
-          <div className="mt-5 grid grid-cols-1 gap-[22px] @md:grid-cols-3">
-            <div className="min-w-0">
-              <FieldLabel>Valor</FieldLabel>
-              <div className="num mt-1 font-display text-[18px] font-bold leading-tight tracking-tight">{facts.origin?.kind === CONTRACT_ORIGIN.TRANSFERENCIA ? 'Sem valor' : facts.value != null ? fmtBRL(facts.value) : '—'}</div>
-              <div className="num mt-[3px] text-[12.5px] text-muted-foreground">
-                {facts.monthly != null ? `${fmtBRL(facts.monthly)} por mês` : '—'}
-              </div>
-              {/* Só o desconto e o motivo, que quebram linha como no mockup.
-                  O valor de tabela fica no title. */}
-              {facts.discount > 0.005 && facts.listValue > 0 && (
-                <div
-                  className="mt-[3px] text-[12.5px] text-emerald-700 dark:text-emerald-400"
-                  title={`Tabela ${fmtBRL(facts.listValue)} · desconto de ${fmtBRL(facts.discount)}`}
-                >
-                  <span className="num">{`−${fmtBRL(facts.discount)}`}</span>
-                  {facts.discountReason ? ` · ${facts.discountReason.toLowerCase()}` : ' de desconto'}
-                </div>
-              )}
+    <section className={cn(CARTAO_CONTRATO, '@container overflow-hidden')}>
+      <div className="p-5 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className={cn('min-w-0', !temBotao && 'flex-1 basis-0')}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h3 className="min-w-0 font-display text-[26px] font-semibold leading-tight tracking-[-0.025em] [overflow-wrap:anywhere]">{facts.planName || 'Plano'}</h3>
+              {/* Com próximo, o selo diz "Em uso", em verde, seja qual for a situação de hoje. */}
+              <StatusChip status={hasNext ? HISTORY_STATUS.EM_USO : transferido ? HISTORY_STATUS.TRANSFERIDO : status} />
             </div>
-
-            <div className="min-w-0">
-              <OriginCell origin={facts.origin} />
-            </div>
-
-            <div className="min-w-0">
-              <FieldLabel>Fechado por</FieldLabel>
-              <div className="mt-1.5 flex min-w-0 items-center gap-2">
-                {closedBy ? (
-                  <>
-                    <Avatar name={closedBy} size={21} />
-                    <span className="truncate text-[15.5px] font-semibold">{closedBy}</span>
-                  </>
-                ) : <span className="text-[15.5px] text-slate-400 dark:text-slate-500">—</span>}
-              </div>
-              {facts.closedAt && <div className="num mt-[3px] text-[12.5px] text-muted-foreground">{`em ${fmtDia(facts.closedAt)}`}</div>}
-            </div>
+            <p className="num mt-1 text-[14.5px] text-muted-foreground">{`${facts.months ? `${facts.months === 1 ? '1 mês' : `${facts.months} meses`}, ` : ''}contrato ${facts.shortId}`}</p>
+            <AdicionaisLinhas adicionais={facts.adicionais} className="mt-1" />
           </div>
-        </div>
-
-        {/* As ações da situação. Na coluna da direita, com próximo, só os
-            botões pequenos, em coluna; no card mais estreito, numa faixa. */}
-        {!isReadOnly && (
-          <div className="flex flex-col justify-center gap-2 border-t border-border px-6 py-[22px] @2xl:col-span-2 @2xl:flex-row @2xl:items-center @2xl:justify-end @2xl:py-3 @5xl:col-span-1 @5xl:flex-col @5xl:items-stretch @5xl:justify-center @5xl:border-l @5xl:border-t-0 @5xl:py-[22px]">
-            {actions.primary === 'renovar' && (
-              <Btn kind="brand" icon={<RefreshCw size={14} />} onClick={onRenew} disabled={loading}>Renovar contrato</Btn>
-            )}
-            {actions.primary === 'reativar' && (
-              <Btn kind="success" icon={<PlayCircle size={14} />} onClick={() => onContractAction('reativar', hero)} disabled={loading}>{hero?.voltaDia ? 'Reativar agora' : 'Reativar contrato'}</Btn>
-            )}
-            {actions.primary === 'ativar' && (
-              <Btn kind="brand" icon={<Play size={13} />} onClick={() => onActivate(hero)} disabled={loading}>Ativar agora</Btn>
-            )}
-            <div className={cn('flex gap-0.5', hasNext ? 'items-center @5xl:flex-col @5xl:items-stretch' : 'items-center justify-center')}>
-              {actions.actions.map((action, i) => (
-                <Fragment key={action}>
-                  {i > 0 && !hasNext && <span className={DIVIDER}></span>}
-                  <ActionButton
-                    action={action}
-                    hero={hero}
-                    loading={loading}
-                    onEditContract={onEditContract}
-                    onContractAction={onContractAction}
-                    className={hasNext ? 'text-left' : 'flex-1'}
-                  />
-                </Fragment>
-              ))}
-              {assinatura && (
+          {!isReadOnly && (
+            <div className={cn('flex flex-wrap items-center gap-2', temBotao && 'w-full sm:w-auto')}>
+              {closed ? (
                 <>
-                  {actions.actions.length > 0 && !hasNext && <span className={DIVIDER}></span>}
-                  <button type="button" onClick={assinatura.onAbrir} className={cn(LINK_BTN, hasNext ? 'text-left' : 'flex-1')}>Assinatura</button>
+                  {onLaunchFreepass && <button type="button" onClick={onLaunchFreepass} disabled={loading || freepassesLoading} className={cn(PRINCIPAL, VISITA)}><Ticket size={17} aria-hidden="true" />Lançar freepass</button>}
+                  {onEnroll && <button type="button" onClick={onEnroll} disabled={loading} className={cn(PRINCIPAL, LARANJA)}><UserPlus size={17} aria-hidden="true" />Nova matrícula</button>}
+                </>
+              ) : (
+                <>
+                  {actions.primary === 'renovar' && <button type="button" onClick={onRenew} disabled={loading} className={PRINCIPAL}><RefreshCw size={17} aria-hidden="true" />Renovar contrato</button>}
+                  {actions.primary === 'reativar' && <button type="button" onClick={() => onContractAction('reativar', hero)} disabled={loading} className={PRINCIPAL}><PlayCircle size={17} aria-hidden="true" />{hero?.voltaDia ? 'Reativar agora' : 'Reativar contrato'}</button>}
+                  {actions.primary === 'ativar' && <button type="button" onClick={() => onActivate(hero)} disabled={loading} className={PRINCIPAL}><Play size={16} aria-hidden="true" />Ativar agora</button>}
+                  <ContratoMenu itens={menu} disabled={loading} />
                 </>
               )}
             </div>
+          )}
+        </div>
+
+        <div className="mt-6">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <p className="num font-display text-[34px] font-semibold leading-tight tracking-[-0.035em]">{frase}</p>
+            {apoio && <p className="num text-[14.5px] text-muted-foreground">{apoio}</p>}
           </div>
-        )}
+          {/* O que resta de trancamento está nos dados; aqui, só quando passou do limite. */}
+          {aviso?.alerta && <p className="num mt-1 text-[14px] font-medium text-amber-700 dark:text-amber-300">{aviso.texto}</p>}
+          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.08]" aria-hidden="true">
+            <div className={cn('h-full rounded-full', tone.fill)} style={{ width: `${pct}%` }} />
+          </div>
+          <div className="num mt-2 flex flex-wrap justify-between gap-x-4 text-[13.5px] text-muted-foreground">
+            <span>Início <b className="font-semibold text-foreground">{fmtDia(facts.start)}</b></span>
+            <span>{fimRotulo} <b className="font-semibold text-foreground">{fmtDia(hero.endsAt)}</b></span>
+          </div>
+        </div>
+
+        <dl className="mt-7 grid grid-cols-1 gap-x-6 gap-y-6 border-t border-border pt-6 @xs:grid-cols-2 @3xl:grid-cols-4">
+          <Dado rotulo="Valor do contrato" apoio={facts.monthly != null ? `${fmtBRL(facts.monthly)} por mês` : null}>{recebido ? 'Sem valor' : facts.value != null ? fmtBRL(facts.value) : '—'}</Dado>
+          <Dado rotulo="Desconto" apoio={facts.discount > 0.005 ? [facts.discountReason, facts.listValue > 0 && `tabela ${fmtBRL(facts.listValue)}`].filter(Boolean).join(', ') : null}>{facts.discount > 0.005 ? fmtBRL(facts.discount) : 'Sem desconto'}</Dado>
+          {pagamento && <Dado rotulo="Pagamento" apoio={pagamento.apoio} alerta={pagamento.alerta}>{pagamento.texto}</Dado>}
+          {assinatura && (
+            <Dado rotulo="Assinatura" alerta={assinatura.selo?.tom !== 'ok'} apoio={assinatura.selo?.mudou ? 'o contrato mudou depois' : assinatura.selo?.pendenteNovo ? 'versão nova esperando' : null}>
+              <button type="button" onClick={assinatura.onAbrir} className="rounded text-left text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-[#9FBCFF]">{assinatura.selo?.texto || 'Não enviado'}</button>
+            </Dado>
+          )}
+          {modalidades && <Dado rotulo="Modalidades" apoio={modalidades.semana}>{modalidades.nomes}</Dado>}
+          {trancamento && <Dado rotulo="Trancamento" apoio={trancamento.apoio}>{trancamento.texto}</Dado>}
+          <Dado rotulo="Origem" apoio={origem.apoio}>{origem.texto}</Dado>
+          <Dado rotulo="Fechado por" apoio={facts.closedAt ? `em ${fmtDia(facts.closedAt)}` : null}>{closedBy || 'Não informado'}</Dado>
+        </dl>
       </div>
 
       {/* O trancamento marcado para uma data futura (spec 2026-12-04-trancamento). */}
       {marcado && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-yellow-500/10 px-7 py-[11px]">
-          <PauseCircle size={14} className="flex-none text-yellow-800 dark:text-yellow-300" aria-hidden="true" />
-          <span className="num min-w-0 flex-1 text-[13px] text-yellow-900 dark:text-yellow-200">{marcado.texto}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-yellow-500/10 px-5 py-3 sm:px-7">
+          <PauseCircle size={16} className="flex-none text-yellow-800 dark:text-yellow-300" aria-hidden="true" />
+          <span className="num min-w-0 flex-1 text-[14px] text-yellow-900 dark:text-yellow-200">{marcado.texto}</span>
           {!isReadOnly && podeDesmarcar && (
             <button type="button" onClick={() => onContractAction('desmarcar', hero)} disabled={loading} className={LINK_BTN_DANGER}>Desmarcar</button>
           )}
         </div>
       )}
-
-      {missed && (
-        <div className="flex items-center gap-2.5 border-t border-border bg-slate-50 px-7 py-[11px] dark:bg-white/[0.03]">
-          <span className="text-[13px] text-amber-700 dark:text-amber-300">{missed}</span>
-        </div>
+      {(missed || closed) && (
+        <p className={cn('border-t border-border bg-slate-50 px-5 py-3 text-[14px] dark:bg-white/[0.03] sm:px-7', missed ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>
+          {missed || (transferido ? 'Os dias que restavam foram para outra pessoa.' : status === CONTRACT_STATUS.CANCELADO ? `Interrompido a ${pct}% da vigência.` : 'O cliente conta como inativo até renovar.')}
+        </p>
       )}
     </section>
   );

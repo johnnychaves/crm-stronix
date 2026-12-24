@@ -56,6 +56,7 @@ export const NOTA_PATHS = Object.freeze({
   COMPROVANTES: 'stronix_comprovantes',
   LEADS: 'stronix_leads',
   CONTRATOS: 'stronix_contratos',
+  TITULOS: 'stronix_titulos',
   CONFIG: 'stronix_config',
   REGISTRO: 'stronix_registro',
 });
@@ -176,8 +177,9 @@ function criarNotas(ctx, comprovanteId) {
     const lead = comId(await tx.get(col(ctx.tenantId, NOTA_PATHS.LEADS).doc(comprovante.leadId)));
     const contrato = comprovante.contratoId
       ? comId(await tx.get(col(ctx.tenantId, NOTA_PATHS.CONTRATOS).doc(comprovante.contratoId))) : null;
+    const titulos = (await Promise.all((comprovante.tituloIds || []).map((id) => tx.get(col(ctx.tenantId, NOTA_PATHS.TITULOS).doc(id))))).map(comId);
     const { notas, motivo } = notasDoComprovante({
-      comprovanteId, comprovante, lead, contrato, config: ctx.config, hoje: ctx.hoje, ensaio: ctx.ensaio,
+      comprovanteId, comprovante, titulos, lead, contrato, config: ctx.config, hoje: ctx.hoje, ensaio: ctx.ensaio,
     });
     for (const n of notas) tx.create(notaRef(ctx, n.id), { ...n.doc, tenantId: ctx.tenantId, criadoEm: carimbo(), atualizadoEm: carimbo() });
     return { criadas: notas.length, ...(motivo ? { motivo } : {}) };
