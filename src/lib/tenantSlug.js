@@ -35,6 +35,7 @@ export const RESERVED_TENANT_SLUGS = Object.freeze([
   // O Feed da academia no app do aluno.
   'feed',
   'pesquisas',
+  'clube',
   'console', 'admin', 'superadmin', 'painel', 'app', 'www', 'suporte', 'ajuda', 'status', 'stronilead',
 ]);
 

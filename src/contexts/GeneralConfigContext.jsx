@@ -13,9 +13,9 @@ import { createContext, useContext } from 'react';
 // (src/lib/financeiro/config.js) cai na configuração vazia.
 // `pesquisas` é a chave das Pesquisas na Loja (src/lib/pesquisasLoja.js):
 // { ligada, pronta, erro }, também só com o módulo.
-const GeneralConfigContext = createContext({ modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null, pesquisas: null });
+const GeneralConfigContext = createContext({ modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null, pesquisas: null, clube: null });
 function useGeneralConfig() {
-  return useContext(GeneralConfigContext) || { modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null, pesquisas: null };
+  return useContext(GeneralConfigContext) || { modalities: [], trialClassOptions: [1, 2, 3], freepassTypes: [], adicionais: [], units: [], metaWeekdays: [1, 2, 3, 4, 5], slaOverdueDays: 3, dailyVolumeTarget: 0, planos: [], contratos: [], contractThresholdDays: 30, renewalCheckpoints: [90, 60, 30], renewalGraceDays: 15, professores: [], dores: [], faltosos: null, financeiro: null, pesquisas: null, clube: null };
 }
 
 export { GeneralConfigContext, useGeneralConfig };

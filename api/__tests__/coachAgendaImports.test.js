@@ -85,3 +85,14 @@ describe('imports da pesquisa de NPS do app', () => {
     expect(arquivos).toContain('src/lib/professor/pesquisas.js');
   });
 });
+
+// O Clube de recompensas (api/_coachClube.js no app, api/_clube.js na equipe e
+// na tarefa da manhã) usa as contas de src/lib/clube/.
+describe('imports do Clube de recompensas', () => {
+  it.each(['api/_coachClube.js', 'api/_clube.js'])('%s não chega a pacote de tela nem ao SDK do navegador', (arquivo) => {
+    const { arquivos, pacotes } = grafoDe(arquivo);
+    expect(pacotes.filter((p) => !/^(node:|@sentry\/node |@vercel\/functions |firebase-admin)/.test(p))).toEqual([]);
+    expect(arquivos.filter((a) => [...PROIBIDOS, 'src/lib/clubeWrites.js'].includes(a))).toEqual([]);
+    expect(arquivos).toContain('src/lib/clube/pontos.js');
+  });
+});

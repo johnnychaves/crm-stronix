@@ -151,6 +151,8 @@ describe('tabelas', () => {
       AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
       MENSAGENS_MONTAR: 'mensagens.montar',
       FEED_POSTAR: 'feed.postar',
+      CLUBE_ENTREGAR: 'clube.entregar',
+      CLUBE_MONTAR: 'clube.montar',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',
@@ -184,7 +186,7 @@ const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.e
 // O que era isGestor e virou permissão: o consultor de fábrica não tem.
 const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'contrato.transferir', 'contrato.darDias', 'freepass.repetir',
   'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'pesquisas.montar', 'faltosos.importar', 'agenda.grade',
-  'agenda.excecao', 'agenda.cancelarAula',
+  'agenda.excecao', 'agenda.cancelarAula', 'clube.montar',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
 describe('can, sem perfil gravado: igual ao código de antes', () => {

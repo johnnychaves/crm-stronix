@@ -1,10 +1,11 @@
 // A Loja: ferramentas que a academia liga sem ninguém da STRONIX mexer. Cada
 // sistema tem a dele. No Stronilead é o Stronizap (Johnny, 11/12/2026; plano
 // https://claude.ai/artifact/UKVfY9JPZ2XU3UwSz37EY6), com o servidor no
-// api/_loja.js, pelas ações loja-* do /api/zap. Na STRONIX Gestão são duas
-// (Johnny, 22/12/2026): as Pesquisas dos alunos, que se ligam gravando a
-// configuração (src/lib/pesquisasLoja.js), e a nota fiscal ("a nota fiscal você
-// coloca dentro da loja para ligar e desligar"), pelas ações nota-*.
+// api/_loja.js, pelas ações loja-* do /api/zap. Na STRONIX Gestão são três
+// (Johnny, 22 e 23/12/2026): as Pesquisas dos alunos e o Clube de recompensas,
+// que se ligam gravando a configuração (src/lib/pesquisasLoja.js e
+// src/lib/clubeWrites.js), e a nota fiscal ("a nota fiscal você coloca dentro da
+// loja para ligar e desligar"), pelas ações nota-*.
 //
 // Puro, só com o produto.js e o acesso.js: o menu (sidebarNav), a rota
 // (routes.js) e a tela leem daqui, e a api/ também.
@@ -50,7 +51,7 @@ export const LOJA_NOVO_ATE = '2027-01-31';
 
 export function novoDaLoja(appUser) {
   return lojaDaGestao(appUser)
-    ? { title: 'Loja da STRONIX Gestão', description: 'As ferramentas da academia para ligar e configurar num lugar só: as Pesquisas dos alunos e a nota fiscal de serviço.' }
+    ? { title: 'Loja da STRONIX Gestão', description: 'As ferramentas da academia para ligar e configurar num lugar só: as Pesquisas dos alunos, o Clube de recompensas e a nota fiscal de serviço.' }
     : { title: 'Loja do Stronilead', description: 'Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis.' };
 }
 

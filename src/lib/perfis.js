@@ -270,6 +270,8 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'mensagens.montar': 'Montar as mensagens automáticas aos alunos',
   'feed.postar': 'Postar no Feed do app do aluno e cuidar dos comentários',
   'pesquisas.montar': 'Criar pesquisas e ver as notas e os comentários dos alunos',
+  'clube.entregar': 'Abrir o Clube e entregar os prêmios',
+  'clube.montar': 'Montar os prêmios e as regras do clube e marcar o Pix pago',
   'cfg.contratos': 'Contratos, modalidades e unidades',
   'cfg.crm': 'Funis, etiquetas, origens, perdas e dores',
   'cfg.metas': 'Metas da academia e comissões',

@@ -193,6 +193,14 @@ export const PESQUISAS_SUBS = Object.freeze({
   todas: 'todas',
 });
 
+// As abas do Clube de recompensas (proposta aprovada pelo Johnny em
+// 23/12/2026). Os Resgates são o endereço curto /<academia>/clube.
+export const CLUBE_SUBS = Object.freeze({
+  resgates: 'resgates',
+  premios: 'premios',
+  ganhos: 'como-ganha',
+});
+
 // A Loja (src/lib/loja.js): a vitrine é o endereço curto /<academia>/loja (a
 // LojaView manda sub null para ela), e cada produto tem a página dele: o
 // Stronizap no Stronilead e a nota fiscal na STRONIX Gestão. O produto do outro
@@ -234,6 +242,11 @@ export const SCREENS = Object.freeze({
   // pesquisas.montar. Com as Pesquisas desligadas na Loja o item sai do menu, e
   // o endereço abre a tela, que explica e leva à Loja (PesquisasView).
   pesquisas: tela(['pesquisas'], 'Pesquisas', { modulo: MODULES.FALTOSOS, perm: ACTIONS.PESQUISAS_MONTAR, subs: PESQUISAS_SUBS, subPadrao: 'resultado' }),
+  // O Clube de recompensas do app do aluno, só com o Stronix 2.0. Quem entrega
+  // os prêmios abre a tela; as abas Prêmios e Como ganha são de quem tem
+  // clube.montar (ClubeView). Desligado na Loja, o item sai do menu e a tela
+  // avisa que nenhum aluno vê o Clube.
+  clube: tela(['clube'], 'Clube de recompensas', { modulo: MODULES.FALTOSOS, perm: ACTIONS.CLUBE_ENTREGAR, subs: CLUBE_SUBS, subPadrao: 'resgates' }),
   // A grade de horários e a Agenda da semana (spec 2026-12-03-agendas). Valem
   // para todas as academias (Johnny, 10/12/2026): sem o Stronix 2.0, as duas só
   // mostram os horários de aula experimental e de visita (soExp nas telas).

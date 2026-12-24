@@ -134,6 +134,8 @@ export const ACTIONS = Object.freeze({
   MENSAGENS_MONTAR: 'mensagens.montar',
   FEED_POSTAR: 'feed.postar',
   PESQUISAS_MONTAR: 'pesquisas.montar',
+  CLUBE_ENTREGAR: 'clube.entregar',
+  CLUBE_MONTAR: 'clube.montar',
   CFG_CONTRATOS: 'cfg.contratos',
   CFG_CRM: 'cfg.crm',
   CFG_METAS: 'cfg.metas',
@@ -164,6 +166,7 @@ export const AREAS = Object.freeze([
   area('mensagens', 'Mensagens automáticas', [], [A.MENSAGENS_MONTAR]),
   area('feed', 'Feed da academia', [], [A.FEED_POSTAR]),
   area('pesquisas', 'Pesquisas dos alunos', [], [A.PESQUISAS_MONTAR]),
+  area('clube', 'Clube de recompensas', [], [A.CLUBE_ENTREGAR, A.CLUBE_MONTAR]),
   area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
 ]);
 
@@ -177,7 +180,7 @@ const SO_DO_GESTOR = Object.freeze([
   A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
-  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA, A.MENSAGENS_MONTAR, A.FEED_POSTAR, A.PESQUISAS_MONTAR,
+  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA, A.MENSAGENS_MONTAR, A.FEED_POSTAR, A.PESQUISAS_MONTAR, A.CLUBE_MONTAR,
   A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
 ]);
 

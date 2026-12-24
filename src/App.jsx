@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper, ClipboardList } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper, ClipboardList, Gift } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -145,6 +145,8 @@ import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
 import { FeedView } from './views/feed/FeedView.jsx';
 import { PesquisasView } from './views/pesquisas/PesquisasView.jsx';
 import { CONFIG_PESQUISAS_ID, PESQUISAS_NOVO_ATE, pesquisasLigadas } from './lib/pesquisasLoja.js';
+import { ClubeView } from './views/clube/ClubeView.jsx';
+import { CLUBE_NOVO_ATE, CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
 import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
@@ -462,6 +464,14 @@ function AppInner() {
       ? { ligada: pesquisasLido.ligada, pronta: true, erro: pesquisasLido.erro }
       : { ligada: false, pronta: false, erro: false }
   ), [pesquisasLido, faltososTenant]);
+  // O Clube de recompensas (src/lib/clube/config.js): a chave da Loja e as
+  // regras dos pontos, no mesmo documento. Só com o módulo.
+  const [clubeLido, setClubeLido] = useState({ tenant: null, data: null, erro: false });
+  const clube = useMemo(() => (
+    clubeLido.tenant !== null && clubeLido.tenant === faltososTenant
+      ? { ...configDoClube(clubeLido.data), pronta: true, erro: clubeLido.erro }
+      : { ...configDoClube(null), pronta: false, erro: false }
+  ), [clubeLido, faltososTenant]);
   // Horários de aula experimental e de visita: moram na Grade de horários, nas
   // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
   // para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
@@ -474,8 +484,8 @@ function AppInner() {
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -1041,6 +1051,18 @@ useEffect(() => {
     );
   }
 
+  let unsubClube = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubClube = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_CLUBE_ID),
+      (snap) => setClubeLido({ tenant: configTenant, data: snap.exists() ? snap.data() : null, erro: false }),
+      (err) => {
+        console.error('onSnapshot clube falhou', err);
+        setClubeLido({ tenant: configTenant, data: null, erro: true });
+      }
+    );
+  }
+
   let unsubUsers = () => {};
   if (isGestor(appUser)) {
     unsubUsers = onSnapshot(usersRef, (snapshot) => {
@@ -1076,6 +1098,7 @@ useEffect(() => {
     unsubFaltosos();
     unsubFinanceiro();
     unsubPesquisas();
+    unsubClube();
     unsubUsers();
   };
 }, [firebaseUser, appUser, tenantBlock, listenersActive]);
@@ -1560,6 +1583,8 @@ useEffect(() => {
   const nav = sidebarNav(appUser);
   // As Pesquisas só entram no menu depois de ligadas na Loja.
   const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
+  // O Clube também: desligado, só se chega nele pela Loja.
+  const clubeNoMenu = nav.clube && clube.ligada;
   // Funil em que o cadastro rápido nasce: o do endereço quando a tela de lista
   // traz um, e senão o último funil usado. O "Novo lead" do cabeçalho e o da
   // busca global aparecem em qualquer tela, e fora das telas de lista o
@@ -1905,7 +1930,7 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu || clubeNoMenu))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
@@ -1928,6 +1953,25 @@ useEffect(() => {
                         tone="alert"
                         title="Pesquisas dos alunos"
                         description="A nota que os alunos deram para a academia e para cada professor, e o que eles escreveram."
+                      />
+                    ) : null}
+                  />
+                )}
+                {/* O Clube de recompensas (Johnny, 23/12/2026): quem entrega
+                    os prêmios ou cuida deles, e só depois de ligado na Loja. */}
+                {clubeNoMenu && (
+                  <SidebarItem
+                    icon={<Gift className="w-[18px] h-[18px]" />}
+                    label="Clube"
+                    href={menuHref('clube')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'clube'}
+                    novo={isNewFeatureOn(CLUBE_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={CLUBE_NOVO_ATE}
+                        tone="alert"
+                        title="Clube de recompensas"
+                        description="Os alunos juntam pontos por indicar e treinar e trocam por prêmios no app. Aqui você entrega os prêmios e vê os Pix das indicações."
                       />
                     ) : null}
                   />
@@ -2066,6 +2110,7 @@ useEffect(() => {
               {activeTab === 'mensagens' && 'Mensagens'}
               {activeTab === 'feed' && 'Feed'}
               {activeTab === 'pesquisas' && 'Pesquisas'}
+              {activeTab === 'clube' && 'Clube de recompensas'}
               {activeTab === 'professores' && 'Carreira'}
               {activeTab === 'professorPerfil' && (soDaAula(appUser) && !can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
@@ -2328,6 +2373,16 @@ useEffect(() => {
                   aba={sub}
                   onAba={(subId) => goToSub('pesquisas', subId, undefined, location.search)}
                   contratosEstado={contratosEstado}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {activeTab === 'clube' && (
+                <ClubeView
+                  key={sessionTenant}
+                  db={db}
+                  appUser={appUser}
+                  aba={sub}
+                  onAba={(subId) => goToSub('clube', subId)}
                   listenersActive={listenersActive}
                 />
               )}
