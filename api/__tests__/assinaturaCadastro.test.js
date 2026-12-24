@@ -50,6 +50,13 @@ describe('origemDoLink', () => {
   it('fora de produção (preview, local) segue a origem aberta, como antes', () => {
     expect(origemDoLink(gestao, 'https://crm-stronix-git-x.vercel.app', 'preview')).toBe('https://crm-stronix-git-x.vercel.app');
   });
+
+  // Bug de 24/12/2026: o aviso da cobrança recusada, mandado sozinho no preview,
+  // levava o link da produção, sem a página do cartão, e caía no login do app.
+  it('sem origem, o aviso do preview aponta para o próprio preview', () => {
+    expect(origemDoLink(gestao, undefined, 'preview', 'crm-stronix-git-x.vercel.app')).toBe('https://crm-stronix-git-x.vercel.app');
+    expect(origemDoLink(gestao, undefined, 'production', 'crm-stronix-git-x.vercel.app')).toBe('https://gestaostronix.com.br');
+  });
 });
 
 // Code review de 24/12/2026: cada reenvio recomeçava o prazo, e o aluno que
