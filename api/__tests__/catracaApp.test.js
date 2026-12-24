@@ -17,6 +17,8 @@ vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => (ctx.limite.ok 
 const { handleCatraca } = await import('../_catraca.js');
 const { generateCatracaKey } = await import('../_catracaKey.js');
 const { generateAparelhoKey, aparelhoDaChave } = await import('../_catracaAparelhoKey.js');
+const { gravarPassagensDoAluno } = await import('../_catracaPassagens.js');
+const { juntarAlunos, juntarChegadas, pedidoDosAlunos } = await import('../../catraca/app/main/mudancas.js');
 const { MOTIVOS_DE_LIBERACAO } = await import('../../src/lib/catracaLiberacao.js');
 
 const ACAD = 'acad';
@@ -169,6 +171,138 @@ describe('catraca-chegadas', () => {
     ctx.banco.semear(A('stronix_leads', 'l3'), { name: 'Caio', presenca: { ultimoDia: '2026-12-13', ultimaHora: '10:00' } });
     const r = await chamar('catraca-chegadas', {}, { chave: imp.key });
     expect(r.corpo.chegadas.map((c) => [c.nome, c.hora])).toEqual([['Ana', '09:05'], ['Bruna', '07:40']]);
+  });
+});
+
+// Johnny, 24/12/2026: o programa baixava tudo a cada 10 minutos (e as chegadas do
+// dia a cada 20 segundos), e as leituras do Firebase dispararam.
+describe('só o que mudou desde a última vez', () => {
+  const valendo = { lifecycleBucket: 'cliente', currentContractStatus: 'ativo', currentContractStartsAt: dia('2026-06-01'), currentContractEndsAt: dia('2027-06-01') };
+  const hora = (iso) => vi.setSystemTime(new Date(`2026-12-14T${iso}:00Z`));
+  const registro = (id, leadId) => ctx.banco.semear(A('stronix_registro', id), { leadId, em: new Date() });
+  let imp;
+  const pedir = async (corpo) => (await chamar('catraca-alunos', corpo, { chave: imp.key })).corpo;
+
+  // O que o computador guarda depois de juntar a resposta, contra a lista inteira.
+  async function conferir(guardada) {
+    const r = await pedir(pedidoDosAlunos(guardada, new Date()));
+    const lista = r.parcial ? juntarAlunos(guardada.alunos, r) : r.alunos;
+    const inteira = await pedir({});
+    expect(lista).toEqual(inteira.alunos);
+    return { r, guardada: { ...r, alunos: lista } };
+  }
+
+  beforeEach(() => {
+    imp = aparelho('impressao');
+    ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana', ...valendo });
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia', ...valendo });
+    ctx.banco.semear(A('stronix_leads', 'l3'), { name: 'Caio', ...valendo });
+    ctx.banco.semear(A('stronix_catraca_vinculos', '101'), { leadId: 'l1', atualizadoEm: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  it('nada mudou: não vai aluno nenhum', async () => {
+    const antes = await pedir({});
+    expect(antes.parcial).toBeUndefined();
+    hora('13:10');
+    const { r } = await conferir(antes);
+    expect(r).toMatchObject({ parcial: true, alunos: [], removidos: [], vinculosMudados: [], presencas: [] });
+  });
+
+  it('contrato, parcela, cliente novo, vínculo trocado, ex-cliente e presença: a lista guardada fica igual à inteira', async () => {
+    const antes = await pedir({});
+    hora('13:08');
+    ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana', ...valendo, currentContractStatus: 'trancado' });
+    registro('r1', 'l1');
+    ctx.banco.semear(A('stronix_titulos', 't1'), { leadId: 'l1', status: 'aberto', vencimento: '2026-12-01' });
+    ctx.banco.semear(A('stronix_titulos', 't2'), { leadId: 'l1', status: 'aberto', vencimento: '2027-01-01' });
+    ctx.banco.semear(A('stronix_titulos', 't3'), { leadId: 'l1', status: 'pago', vencimento: '2026-10-01' });
+    ctx.banco.semear(A('stronix_leads', 'l4'), { name: 'Abel', ...valendo });
+    registro('r2', 'l4');
+    ctx.banco.semear(A('stronix_catraca_vinculos', '101'), { leadId: 'l2', atualizadoEm: new Date() });
+    ctx.banco.semear(A('stronix_leads', 'l3'), { name: 'Caio', lifecycleBucket: 'lead' });
+    registro('r3', 'l3');
+    hora('13:10');
+    const { r, guardada } = await conferir(antes);
+    expect(r.parcial).toBe(true);
+    expect(r.alunos.map((a) => a.nome).sort()).toEqual(['Abel', 'Ana', 'Bia']);
+    expect(r.removidos).toEqual(['l3']);
+    expect(guardada.alunos.map((a) => [a.nome, a.idsCliente])).toEqual([['Abel', []], ['Ana', []], ['Bia', [101]]]);
+
+    hora('13:18');
+    await gravarPassagensDoAluno({ tenantId: ACAD, leadId: 'l1', passagens: [{ dia: '2026-12-14', hora: '10:18', idCliente: 101 }], hoje: '2026-12-14' });
+    hora('13:20');
+    const depois = await conferir(guardada);
+    expect(depois.r.alunos).toEqual([]);
+    expect(depois.r.presencas).toEqual([{ leadId: 'l1', dia: '2026-12-14', hora: '10:18' }]);
+  });
+
+  it('o vínculo solto sai de quem o tinha', async () => {
+    const antes = await pedir({});
+    hora('13:08');
+    ctx.banco.semear(A('stronix_catraca_vinculos', '101'), { leadId: null, atualizadoEm: new Date() });
+    hora('13:10');
+    const { guardada } = await conferir(antes);
+    expect(guardada.alunos[0].idsCliente).toEqual([]);
+  });
+
+  it('a gravação que terminou logo depois da última resposta não se perde', async () => {
+    const antes = await pedir({});
+    ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana', ...valendo, currentContractStatus: 'trancado' });
+    ctx.banco.semear(A('stronix_registro', 'r1'), { leadId: 'l1', em: new Date('2026-12-14T12:59:30Z') });
+    hora('13:10');
+    await conferir(antes);
+  });
+
+  it('o contrato que começa no meio do dia: o programa pede para rever quando a hora passa', async () => {
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia', ...valendo, currentContractStartsAt: new Date('2026-12-14T15:00:00Z') });
+    const antes = await pedir({});
+    const bia = antes.alunos.find((a) => a.leadId === 'l2');
+    expect(bia.mudaEm).toBe('2026-12-14T15:00:00.000Z');
+    expect(bia.avisos.map((a) => a.tipo)).toEqual(['semContrato']);
+    expect(pedidoDosAlunos(antes, new Date()).rever).toEqual([]);
+    hora('15:05');
+    const { guardada } = await conferir(antes);
+    const agora = guardada.alunos.find((a) => a.leadId === 'l2');
+    expect(agora.avisos).toEqual([]);
+    expect(agora.mudaEm).toBeUndefined();
+  });
+
+  it('vai a lista inteira na virada do dia, quando os avisos mudam e quando mudou gente demais', async () => {
+    const antes = await pedir({});
+    hora('13:10');
+    ctx.banco.semear(A('stronix_config', 'financeiro'), { bloqueio: { ligado: true, dias: 2 } });
+    const mudou = await pedir(pedidoDosAlunos(antes, new Date()));
+    expect(mudou.parcial).toBeUndefined();
+    expect(mudou.alunos).toHaveLength(3);
+    for (let i = 0; i < 151; i += 1) registro(`x${i}`, `y${i}`);
+    expect((await pedir(pedidoDosAlunos(mudou, new Date()))).parcial).toBeUndefined();
+    vi.setSystemTime(new Date('2026-12-15T03:01:00Z'));
+    expect((await pedir(pedidoDosAlunos(mudou, new Date()))).parcial).toBeUndefined();
+  });
+
+  it('um `desde` torto ou do futuro recebe a lista inteira', async () => {
+    const { versao } = await pedir({});
+    for (const desde of ['ontem', 5, null, '2026-12-14T13:05:00Z']) expect((await pedir({ desde, versao })).parcial).toBeUndefined();
+  });
+
+  it('chegadas: só quem entrou depois da última pergunta, e a passagem atrasada de outro dia fica de fora', async () => {
+    const entrar = (leadId, d, h) => gravarPassagensDoAluno({ tenantId: ACAD, leadId, passagens: [{ dia: d, hora: h }], hoje: '2026-12-14' });
+    const chegadas = async (corpo) => (await chamar('catraca-chegadas', corpo, { chave: imp.key })).corpo;
+    await entrar('l1', '2026-12-14', '10:00');
+    hora('13:01');
+    const antes = await chegadas({});
+    expect(antes.chegadas.map((c) => c.nome)).toEqual(['Ana']);
+    hora('13:02');
+    const vazio = await chegadas({ desde: antes.geradoEm });
+    expect(vazio).toMatchObject({ parcial: true, chegadas: [] });
+    await entrar('l2', '2026-12-14', '10:01');
+    await entrar('l3', '2026-12-13', '18:00');
+    hora('13:03');
+    const depois = await chegadas({ desde: vazio.geradoEm });
+    expect(depois.chegadas.map((c) => c.nome)).toEqual(['Bia']);
+    expect(juntarChegadas(antes.chegadas, depois.chegadas)).toEqual((await chegadas({})).chegadas);
+    vi.setSystemTime(new Date('2026-12-15T03:01:00Z'));
+    expect(await chegadas({ desde: depois.geradoEm })).toMatchObject({ hoje: '2026-12-15', chegadas: [] });
   });
 });
 

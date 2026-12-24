@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,51 @@ describe('núcleo do STRONIX Catraca', () => {
     expect(nucleo.buscarAlunos('pedro lima').map((a) => a.leadId)).toEqual(['L2']);
     expect(nucleo.buscarAlunos('mariána').map((a) => a.leadId)).toEqual(['L1']);
     expect(nucleo.retrato().conexao.online).toBe(true);
+  });
+
+  it('pergunta só o que mudou, junta na lista guardada e pede tudo no botão', async () => {
+    const respostas = [
+      { ...ALUNOS, versao: 'v1' },
+      {
+        ok: true, parcial: true, geradoEm: '2026-12-14T10:10:00.000Z', hoje: '2026-12-14', versao: 'v1', avisos: {},
+        alunos: [{ leadId: 'L3', nome: 'Ana Dias', foto: null, idsCliente: [101], avisos: [] }], removidos: ['L2'],
+        vinculosMudados: [101], presencas: [{ leadId: 'L1', dia: '2026-12-14', hora: '07:10' }],
+      },
+      { ...ALUNOS, versao: 'v1' },
+    ];
+    const api = vi.fn(async () => ({ ok: true, corpo: respostas.shift() }));
+    const { nucleo, pasta } = montar({ api });
+    await Promise.all([nucleo.sincronizarAlunos(), nucleo.sincronizarAlunos()]);
+    expect(api.mock.calls.map((c) => c[1])).toEqual([{}, { desde: ALUNOS.geradoEm, versao: 'v1', rever: [] }]);
+    const guardada = JSON.parse(readFileSync(join(pasta, 'alunos.json'), 'utf8'));
+    expect(guardada.geradoEm).toBe('2026-12-14T10:10:00.000Z');
+    expect(guardada.alunos.map((a) => [a.nome, a.idsCliente])).toEqual([['Ana Dias', [101]], ['Mariana Souza', []]]);
+    expect(nucleo.aluno('L1').ultimaPresenca).toEqual({ dia: '2026-12-14', hora: '07:10' });
+    await nucleo.sincronizarAlunos({ completa: true });
+    expect(api.mock.calls.at(-1)[1]).toEqual({});
+    expect(nucleo.aluno('L2')).not.toBeNull();
+  });
+
+  it('a lista guardada pelo programa antigo, sem a versão, é baixada inteira', async () => {
+    const api = vi.fn().mockResolvedValue({ ok: true, corpo: ALUNOS });
+    const { nucleo } = montar({ api });
+    await nucleo.sincronizarAlunos();
+    await nucleo.sincronizarAlunos();
+    expect(api.mock.calls.map((c) => c[1])).toEqual([{}, {}]);
+  });
+
+  it('as chegadas novas se juntam às de antes, sem repetir ninguém', async () => {
+    const c = (leadId, nome, hora) => ({ leadId, nome, foto: null, hora });
+    const respostas = [
+      { hoje: '2026-12-14', geradoEm: 'g1', chegadas: [c('L1', 'Mariana Souza', '07:20')] },
+      { hoje: '2026-12-14', geradoEm: 'g2', parcial: true, chegadas: [c('L1', 'Mariana Souza', '07:20'), c('L2', 'Pedro Henrique Lima', '07:41')] },
+    ];
+    const api = vi.fn(async () => ({ ok: true, corpo: respostas.shift() }));
+    const { nucleo } = montar({ api, modo: 'impressao' });
+    await nucleo.buscarChegadas();
+    await nucleo.buscarChegadas();
+    expect(api.mock.calls.map((x) => x[1])).toEqual([{}, { desde: 'g1' }]);
+    expect(nucleo.retrato().passagens.map((p) => p.nome)).toEqual(['Pedro Henrique Lima', 'Mariana Souza']);
   });
 
   it('mostra quem passou hoje pelo que o agente leu, com as que ainda não subiram', async () => {

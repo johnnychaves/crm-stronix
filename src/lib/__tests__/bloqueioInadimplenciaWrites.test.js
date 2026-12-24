@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({ lead: null, updates: [], sets: [] }));
-vi.mock('../firebase.js', () => ({ appId: 'acad', INTERACTIONS_PATH: 'inter', LEADS_PATH: 'leads' }));
+vi.mock('../firebase.js', () => ({ appId: 'acad', INTERACTIONS_PATH: 'inter', LEADS_PATH: 'leads', REGISTRO_PATH: 'registro' }));
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original()),
   collection: (_db, ...p) => p.join('/'),
@@ -33,6 +33,14 @@ describe('liberarBloqueio', () => {
     });
   });
 
+  it('vai ao Registro geral, por onde o STRONIX Catraca descobre que o aviso mudou', async () => {
+    await liberarBloqueio({ db: {}, lead, appUser, ate: '2026-12-27', motivo: 'Paga na sexta', hoje: '2026-12-24' });
+    expect(m.sets[1]).toEqual(['artifacts/acad/public/data/registro/novo', expect.objectContaining({
+      tenantId: 'acad', leadId: 'l1', leadNome: 'Aluno', categoria: 'financeiro', tipo: 'bloqueio_liberado',
+      linhas: [{ rotulo: 'Liberado até', valor: '27/12/2026' }], motivo: 'Paga na sexta', porAuthUid: 'u1', em: 'AGORA',
+    })]);
+  });
+
   it('recusa sem motivo e cliente apagado, sem gravar', async () => {
     const pedido = { db: {}, lead, appUser, ate: '2026-12-27', motivo: '', hoje: '2026-12-24' };
     await expect(liberarBloqueio(pedido)).rejects.toMatchObject({ code: 'invalido' });
@@ -49,6 +57,7 @@ describe('bloquearDeNovo', () => {
     await bloquearDeNovo({ db: {}, lead, appUser });
     expect(m.updates[0][1]).toEqual({ bloqueioLiberado: 'APAGA' });
     expect(m.sets[0][1].text).toContain('voltou a valer');
+    expect(m.sets[1][1]).toMatchObject({ tipo: 'bloqueio_voltou', categoria: 'financeiro', leadId: 'l1' });
   });
 
   it('avisa quando a liberação já tinha saído em outra aba', async () => {

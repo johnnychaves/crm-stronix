@@ -11,6 +11,7 @@
 // Pela chave do computador (x-catraca-key):
 //   catraca-alunos       os clientes, com a situação e os avisos (recepção e impressão)
 //   catraca-chegadas     quem passou na catraca hoje (recepção e impressão)
+//                        as duas mandam só o que mudou a quem diz desde quando
 //   catraca-liberacoes   as liberações à mão, guardadas no computador até subir (só recepção)
 //   catraca-ficha        o treino do aluno, vindo do STRONIX Coach (recepção e impressão)
 //   catraca-treinos-impressos  os treinos impressos, que o Coach marca como feitos (recepção e impressão)
@@ -21,6 +22,9 @@ import { CATRACA_MENSAGENS as MSG, MAXIMOS } from './_catracaMensagens.js';
 import { generateAparelhoKey } from './_catracaAparelhoKey.js';
 import { PATHS, LIMITES, MODOS_DO_APARELHO, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder } from './_catracaBase.js';
 import { gravarPassagensDoAluno } from './_catracaPassagens.js';
+import {
+  FOLGA_DAS_CHEGADAS_MS, FOLGA_DOS_ALUNOS_MS, MUDANCAS_MAX, emLotes, lerDesde, lerRever, mudaHojeEm, versaoDaLista,
+} from './_catracaMudancas.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { horaDeBrasilia } from './_horarioDeBrasilia.js';
 import { avisosDe, avisosDoAluno, situacaoDoAluno } from '../src/lib/catracaAvisos.js';
@@ -104,9 +108,87 @@ const diaDe = (v) => {
   return d ? hojeEmBrasilia(d) : null;
 };
 
-// Todos os clientes, com o que a tela precisa e os avisos pela configuração da
-// academia. O app guarda a lista no computador, para a recepção continuar
-// vendo nome e aviso sem internet.
+const idsPorAluno = (vinculos) => {
+  const mapa = new Map();
+  for (const d of vinculos) {
+    const leadId = d.data().leadId;
+    if (!leadId) continue;
+    if (!mapa.has(leadId)) mapa.set(leadId, []);
+    mapa.get(leadId).push(Number(d.id));
+  }
+  return mapa;
+};
+
+// A parcela vencida mais antiga de cada aluno.
+const parcelaPorAluno = (titulos, hoje) => {
+  const mapa = new Map();
+  for (const d of titulos) {
+    const { leadId, vencimento } = d.data();
+    if (leadId && vencimento < hoje && (!mapa.has(leadId) || vencimento < mapa.get(leadId))) mapa.set(leadId, vencimento);
+  }
+  return mapa;
+};
+
+const presencaDe = (lead) => (lead.presenca?.ultimoDia ? { dia: lead.presenca.ultimoDia, hora: lead.presenca.ultimaHora ?? null } : null);
+
+// O aluno como o programa guarda. `mudaEm` só vai em quem muda de situação ainda hoje.
+function alunoParaATela(lead, { ids, parcelas, avisos, financeiro, hoje, agora }) {
+  const mudaEm = mudaHojeEm(lead, agora);
+  return {
+    leadId: lead.id,
+    nome: texto(lead.name, 100) || 'Sem nome',
+    foto: fotoDe(lead),
+    plano: texto(lead.currentPlanName, 80) || null,
+    situacao: situacaoDoAluno(lead, agora),
+    venceEm: diaDe(lead.inUseContractId ? lead.inUseContractEndsAt : lead.currentContractEndsAt),
+    professor: texto(lead.professorName, 80) || null,
+    ultimaPresenca: presencaDe(lead),
+    idsCliente: ids.get(lead.id) || [],
+    avisos: avisosDoAluno({ lead, parcelaMaisAntiga: parcelas.get(lead.id) ?? null, avisos, financeiro, hoje, agora }),
+    ...(mudaEm ? { mudaEm } : {}),
+  };
+}
+
+// Só o que mudou desde a última resposta: quem teve contrato, parcela ou
+// bloqueio mexido (o Registro geral grava cada mudança), quem teve o vínculo com
+// a catraca trocado, quem o programa pediu para rever e a presença de quem
+// entrou. Devolve null quando mudou gente demais e a lista toda sai mais barata.
+// Nome, foto, professor e cadastro excluído não deixam registro: esses chegam na
+// lista completa, uma vez por dia ou pelo botão Sincronizar.
+async function mudancasDosAlunos({ tenantId, desde, rever, contexto }) {
+  const aPartirDe = new Date(desde.getTime() - FOLGA_DOS_ALUNOS_MS);
+  const leads = colecaoDaAcademia(tenantId, PATHS.LEADS);
+  const [registroSnap, vinculosSnap, presencasSnap] = await Promise.all([
+    colecaoDaAcademia(tenantId, PATHS.REGISTRO).where('em', '>', aPartirDe).select('leadId').limit(MUDANCAS_MAX * 2 + 1).get(),
+    colecaoDaAcademia(tenantId, PATHS.VINCULOS).where('atualizadoEm', '>', aPartirDe).select('leadId').limit(MUDANCAS_MAX + 1).get(),
+    leads.where('presenca.em', '>', aPartirDe.toISOString()).select('presenca').get(),
+  ]);
+  if (registroSnap.docs.length > MUDANCAS_MAX * 2 || vinculosSnap.docs.length > MUDANCAS_MAX) return null;
+  const mudados = [...new Set([...rever, ...registroSnap.docs.map((d) => d.data().leadId), ...vinculosSnap.docs.map((d) => d.data().leadId)].filter(Boolean))];
+  if (mudados.length > MUDANCAS_MAX) return null;
+
+  const [snaps, vinculos, titulos] = await Promise.all([
+    mudados.length ? adminDb.getAll(...mudados.map((id) => leads.doc(id))) : [],
+    Promise.all(emLotes(mudados, 30).map((lote) => colecaoDaAcademia(tenantId, PATHS.VINCULOS).where('leadId', 'in', lote).select('leadId').get())),
+    Promise.all(emLotes(mudados, 30).map((lote) => colecaoDaAcademia(tenantId, PATHS.TITULOS)
+      .where('leadId', 'in', lote).where('status', '==', 'aberto').select('leadId', 'vencimento').get())),
+  ]);
+  const ids = idsPorAluno(vinculos.flatMap((s) => s.docs));
+  const parcelas = parcelaPorAluno(titulos.flatMap((s) => s.docs), contexto.hoje);
+  const clientes = snaps.filter((s) => s.exists && s.data().lifecycleBucket === 'cliente');
+  const ficam = new Set(clientes.map((s) => s.id));
+  return {
+    alunos: clientes.map((s) => alunoParaATela({ id: s.id, ...s.data() }, { ...contexto, ids, parcelas })),
+    removidos: mudados.filter((id) => !ficam.has(id)),
+    vinculosMudados: vinculosSnap.docs.map((d) => Number(d.id)),
+    presencas: presencasSnap.docs.filter((d) => !ficam.has(d.id) && presencaDe(d.data())).map((d) => ({ leadId: d.id, ...presencaDe(d.data()) })),
+  };
+}
+
+// Os clientes, com o que a tela precisa e os avisos pela configuração da
+// academia. O app guarda a lista no computador, para a recepção continuar vendo
+// nome e aviso sem internet. Com `desde` e a mesma `versao`, vai só o que mudou
+// (`parcial: true`, _catracaMudancas.js); sem eles, todos.
 async function handleAlunos(req, res) {
   const acesso = await abrirPelaChave(req, { soRecepcao: false });
   if (acesso.refusal) return responder(res, acesso.refusal);
@@ -114,60 +196,55 @@ async function handleAlunos(req, res) {
   if (!(await dentroDoLimite(res, 'alunos', tenantId))) return undefined;
   const agora = new Date();
   const hoje = hojeEmBrasilia(agora);
-  const [leadsSnap, vinculosSnap, titulosSnap, configSnap] = await Promise.all([
+  const avisos = avisosDe(catraca);
+  const configSnap = await colecaoDaAcademia(tenantId, PATHS.CONFIG).doc('financeiro').get();
+  const financeiro = configSnap.exists ? configSnap.data() : null;
+  const versao = versaoDaLista({ avisos, financeiro });
+  const contexto = { avisos, financeiro, hoje, agora };
+  const cabecalho = { ok: true, geradoEm: agora.toISOString(), hoje, versao, avisos };
+
+  const desde = lerDesde(req.body, agora);
+  if (desde && req.body?.versao === versao) {
+    const mudancas = await mudancasDosAlunos({ tenantId, desde, rever: lerRever(req.body), contexto });
+    if (mudancas) return res.status(200).json({ ...cabecalho, parcial: true, ...mudancas });
+  }
+
+  const [leadsSnap, vinculosSnap, titulosSnap] = await Promise.all([
     colecaoDaAcademia(tenantId, PATHS.LEADS).where('lifecycleBucket', '==', 'cliente').select(...CAMPOS_DO_ALUNO).get(),
     colecaoDaAcademia(tenantId, PATHS.VINCULOS).select('leadId').get(),
     colecaoDaAcademia(tenantId, PATHS.TITULOS).where('status', '==', 'aberto').where('vencimento', '<', hoje).select('leadId', 'vencimento').get(),
-    colecaoDaAcademia(tenantId, PATHS.CONFIG).doc('financeiro').get(),
   ]);
-  const idsDoAluno = new Map();
-  for (const d of vinculosSnap.docs) {
-    const leadId = d.data().leadId;
-    if (!leadId) continue;
-    if (!idsDoAluno.has(leadId)) idsDoAluno.set(leadId, []);
-    idsDoAluno.get(leadId).push(Number(d.id));
-  }
-  const parcela = new Map();
-  for (const d of titulosSnap.docs) {
-    const { leadId, vencimento } = d.data();
-    if (leadId && (!parcela.has(leadId) || vencimento < parcela.get(leadId))) parcela.set(leadId, vencimento);
-  }
-  const avisos = avisosDe(catraca);
-  const financeiro = configSnap.exists ? configSnap.data() : null;
-  const alunos = leadsSnap.docs.map((d) => {
-    const lead = { id: d.id, ...d.data() };
-    const p = lead.presenca;
-    return {
-      leadId: d.id,
-      nome: texto(lead.name, 100) || 'Sem nome',
-      foto: fotoDe(lead),
-      plano: texto(lead.currentPlanName, 80) || null,
-      situacao: situacaoDoAluno(lead, agora),
-      venceEm: diaDe(lead.inUseContractId ? lead.inUseContractEndsAt : lead.currentContractEndsAt),
-      professor: texto(lead.professorName, 80) || null,
-      ultimaPresenca: p?.ultimoDia ? { dia: p.ultimoDia, hora: p.ultimaHora ?? null } : null,
-      idsCliente: idsDoAluno.get(d.id) || [],
-      avisos: avisosDoAluno({ lead, parcelaMaisAntiga: parcela.get(d.id) ?? null, avisos, financeiro, hoje, agora }),
-    };
-  }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return res.status(200).json({ ok: true, geradoEm: agora.toISOString(), hoje, avisos, alunos });
+  const ids = idsPorAluno(vinculosSnap.docs);
+  const parcelas = parcelaPorAluno(titulosSnap.docs, hoje);
+  const alunos = leadsSnap.docs
+    .map((d) => alunoParaATela({ id: d.id, ...d.data() }, { ...contexto, ids, parcelas }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return res.status(200).json({ ...cabecalho, alunos });
 }
 
-// Quem passou na catraca hoje, do mais recente ao mais antigo. Leve, para o
-// computador dos professores perguntar a cada minuto. A hora é a primeira
-// entrada do dia (o resumo da presença guarda a menor).
+// Quem passou na catraca hoje, do mais recente ao mais antigo. A hora é a
+// primeira entrada do dia (o resumo da presença guarda a menor). O computador dos
+// professores pergunta a cada 20 segundos, com o `desde` da última resposta: aí
+// vai só quem entrou depois dela (`parcial: true`).
 async function handleChegadas(req, res) {
   const acesso = await abrirPelaChave(req, { soRecepcao: false });
   if (acesso.refusal) return responder(res, acesso.refusal);
   const { tenantId } = acesso;
   if (!(await dentroDoLimite(res, 'chegadas', tenantId))) return undefined;
-  const hoje = hojeEmBrasilia();
-  const snap = await colecaoDaAcademia(tenantId, PATHS.LEADS).where('presenca.ultimoDia', '==', hoje).select('name', 'photoUrl', 'presenca').get();
-  const chegadas = snap.docs.map((d) => {
+  const agora = new Date();
+  const hoje = hojeEmBrasilia(agora);
+  const desde = lerDesde(req.body, agora);
+  const leads = colecaoDaAcademia(tenantId, PATHS.LEADS);
+  const consulta = desde
+    ? leads.where('presenca.em', '>', new Date(desde.getTime() - FOLGA_DAS_CHEGADAS_MS).toISOString())
+    : leads.where('presenca.ultimoDia', '==', hoje);
+  const snap = await consulta.select('name', 'photoUrl', 'presenca').get();
+  // A passagem de outro dia que subiu agora (o computador ficou sem internet) não é chegada de hoje.
+  const chegadas = snap.docs.filter((d) => d.data().presenca?.ultimoDia === hoje).map((d) => {
     const lead = d.data();
-    return { leadId: d.id, nome: texto(lead.name, 100) || 'Sem nome', foto: fotoDe(lead), hora: lead.presenca?.ultimaHora ?? null };
+    return { leadId: d.id, nome: texto(lead.name, 100) || 'Sem nome', foto: fotoDe(lead), hora: lead.presenca.ultimaHora ?? null };
   }).sort((a, b) => (b.hora || '').localeCompare(a.hora || '') || a.nome.localeCompare(b.nome, 'pt-BR'));
-  return res.status(200).json({ ok: true, hoje, chegadas });
+  return res.status(200).json({ ok: true, hoje, geradoEm: agora.toISOString(), ...(desde ? { parcial: true } : {}), chegadas });
 }
 
 // ---- Liberação à mão -------------------------------------------------------

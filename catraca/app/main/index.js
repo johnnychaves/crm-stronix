@@ -285,7 +285,7 @@ function iniciar() {
     return lista.map((p) => ({ nome: p.name, rotulo: p.displayName || p.name, padrao: Boolean(p.isDefault) }));
   });
   responder('sincronizar', precisaNucleo(async () => {
-    await nucleo.sincronizarAlunos();
+    await nucleo.sincronizarAlunos({ completa: true });
     await nucleo.enviarLiberacoes();
     await nucleo.enviarImpressoes();
     if (config.modo === 'recepcao') await nucleo.cicloDaCatraca();
