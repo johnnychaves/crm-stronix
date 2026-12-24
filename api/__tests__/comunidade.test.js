@@ -194,6 +194,20 @@ describe('o app do aluno', () => {
     expect((await app({ dupla: 'a/b' })).status).toBe(400);
   });
 
+  // Bug de 24/12/2026: o cliente de teste vinha sem nome, e a dupla recusava a busca e o convite dele.
+  it('o cliente de teste tem o próprio nome e só aparece na dupla e nos convites', async () => {
+    ligar();
+    const { corpo } = await app({ leadId: 'teste', colegas: ['bruno'] });
+    expect(corpo.eu.nome).toBe('Cliente T.');
+    expect(corpo.nomes).toEqual({ bruno: 'Bruno T.' });
+    expect((await app({ colegas: ['teste'] })).corpo.nomes).toEqual({});
+    expect((await app({ convites: ['teste', 'caio'] })).corpo.nomes).toEqual({ teste: 'Cliente T.' });
+    expect((await app({ dupla: 'teste' })).corpo.nomes).toEqual({ teste: 'Cliente T.' });
+    expect((await app({ convites: ['a/b'] })).status).toBe(400);
+    cliente('teste', 'Cliente Teste', { teste: true, comunidadeSemNome: true });
+    expect((await app({ leadId: 'teste' })).corpo.eu.nome).toBeNull();
+  });
+
   it('recusa pedido torto, aluno que não existe e excesso de pedidos', async () => {
     ligar();
     expect((await app({ leadId: '../x' })).status).toBe(400);
