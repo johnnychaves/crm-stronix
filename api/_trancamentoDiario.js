@@ -13,6 +13,7 @@
 import { admin, adminDb } from './_firebaseAdmin.js';
 import { PATHS, colecaoDaAcademia } from './_catracaBase.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
+import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import { CONTRACT_STATUS } from '../src/lib/contracts.js';
@@ -90,8 +91,17 @@ function gravarRegistro(tx, tenantId, linhas, carimbo) {
   }
 }
 
-// Começa o trancamento marcado. Contrato que deixou de estar ativo (cancelado
-// no meio) só perde a marca.
+// Contrato sem lead ligado também volta: só o contrato muda.
+async function lerLead(tx, tenantId, leadId) {
+  if (!leadId) return { leadRef: null, lead: null };
+  const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId);
+  const snap = await tx.get(leadRef);
+  return { leadRef, lead: snap.exists ? { id: snap.id, ...snap.data() } : null };
+}
+
+// Começa o trancamento marcado. O contrato que deixou de estar ativo (cancelado
+// no meio) ou que já terminou antes do dia marcado (fim corrigido) só perde a
+// marca.
 export function iniciarUm(tenantId, contratoId, { hojeDia }) {
   return adminDb.runTransaction(async (tx) => {
     const ref = colecaoDaAcademia(tenantId, COLECOES.contratos).doc(contratoId);
@@ -101,13 +111,12 @@ export function iniciarUm(tenantId, contratoId, { hojeDia }) {
     const dia = contrato.trancaMarcadaDia;
     if (typeof dia !== 'string' || dia > hojeDia) return 'mudou';
     const carimbo = admin.firestore.FieldValue.serverTimestamp();
-    if (contrato.status !== CONTRACT_STATUS.ATIVO) {
+    const fim = getSafeDateOrNull(contrato.endsAt);
+    if (contrato.status !== CONTRACT_STATUS.ATIVO || (fim && hojeEmBrasilia(fim) < dia)) {
       tx.update(ref, { ...LIMPA_MARCADO, updatedAt: carimbo });
       return 'desmarcado';
     }
-    const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(contrato.leadId);
-    const leadSnap = await tx.get(leadRef);
-    const lead = leadSnap.exists ? { id: leadSnap.id, ...leadSnap.data() } : null;
+    const { leadRef, lead } = await lerLead(tx, tenantId, contrato.leadId);
     const role = papelNoLead(lead, contratoId);
     const built = iniciarMarcado({ contrato, lead, quando: instanteDeBrasilia(dia, '00:00'), role: role || 'current' });
     tx.update(ref, { ...built.contractPatch, updatedAt: carimbo });
@@ -132,10 +141,8 @@ export function voltarUm(tenantId, contratoId, { hojeDia, agora }) {
     const contrato = { id: snap.id, ...snap.data() };
     const dia = contrato.voltaDia;
     if (contrato.status !== CONTRACT_STATUS.TRANCADO || typeof dia !== 'string' || dia > hojeDia) return 'mudou';
-    const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(contrato.leadId);
-    const leadSnap = await tx.get(leadRef);
+    const { leadRef, lead } = await lerLead(tx, tenantId, contrato.leadId);
     const titulos = await lerParcelas(tx, tenantId, contrato.adiamento?.ids);
-    const lead = leadSnap.exists ? { id: leadSnap.id, ...leadSnap.data() } : null;
     const role = papelNoLead(lead, contratoId);
     const built = montarReativacao({
       contrato, lead, quando: instanteDeBrasilia(dia, '00:00'), role: role || 'current', titulos, automatico: true, agora,
@@ -163,20 +170,31 @@ export function voltarUm(tenantId, contratoId, { hojeDia, agora }) {
 
 // Uma academia: primeiro os marcados que começam, depois as voltas (o
 // marcado que a tarefa perdeu e cuja volta também passou volta na mesma rodada).
-export async function trancamentosDaAcademia(tenantId, agora) {
+// O contrato que dá erro é avisado (`aoFalhar`) e contado, e os outros seguem:
+// antes, um só parava a volta de todos os que vinham depois, todo dia.
+export async function trancamentosDaAcademia(tenantId, agora, aoFalhar = async () => {}) {
   const hojeDia = hojeEmBrasilia(agora);
   const contratos = colecaoDaAcademia(tenantId, COLECOES.contratos);
   const conta = { trancados: 0, reativados: 0, desmarcados: 0 };
+  const tentar = async (fazer) => {
+    try {
+      return await fazer();
+    } catch (err) {
+      conta.falharam = (conta.falharam || 0) + 1;
+      await aoFalhar(err);
+      return 'falhou';
+    }
+  };
   const marcados = await contratos.where('trancaMarcadaDia', '<=', hojeDia).get();
   for (const d of marcados.docs) {
-    const r = await iniciarUm(tenantId, d.id, { hojeDia });
+    const r = await tentar(() => iniciarUm(tenantId, d.id, { hojeDia }));
     if (r === 'trancado') conta.trancados += 1;
     if (r === 'desmarcado') conta.desmarcados += 1;
   }
   const voltas = await contratos.where('voltaDia', '<=', hojeDia).get();
   for (const d of voltas.docs) {
     if (d.data().status !== CONTRACT_STATUS.TRANCADO) continue;
-    if ((await voltarUm(tenantId, d.id, { hojeDia, agora })) === 'reativado') conta.reativados += 1;
+    if ((await tentar(() => voltarUm(tenantId, d.id, { hojeDia, agora }))) === 'reativado') conta.reativados += 1;
   }
   return conta;
 }

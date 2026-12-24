@@ -177,11 +177,25 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
     ? Math.max(0, daysBetween(pausedAt, when) || 0)
     : 0;
 
+  // A data da reativação vai do trancamento até hoje: cada dia vira vigência,
+  // e um ano errado no campo daria um ano de contrato (code review de
+  // 24/12/2026). A volta futura é o Mudar a volta.
+  const hojeStr = toDateInputValue(new Date());
+  const trancadoStr = toDateInputValue(pausedAt);
+  const dataRecusada = action !== 'reativar' || !when ? null
+    : dateStr > hojeStr ? 'A reativação é até hoje. Para marcar uma volta futura, use Mudar a volta.'
+      : trancadoStr && dateStr < trancadoStr ? `O contrato está trancado desde ${fmtDate(pausedAt)}. Escolha uma data a partir desse dia.`
+        : null;
+
   // O Reativar nunca bloqueia: quando a pausa passou do limite do contrato,
   // o texto diz quanto.
   const parcelasIlegiveis = action === 'cancelar' && titulosErro && !parcelasEnviadas;
   const barrado = parcelasIlegiveis || lendoNotas;
   const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
+
+  // Cancelar para um dia que ainda não chegou muda a situação hoje: a tela diz.
+  const adiantado = action === 'cancelar' && !undo && when && dateStr > hojeStr
+    ? ' A data ainda não chegou, mas o contrato já fica como cancelado a partir de hoje.' : '';
 
   const preview = (() => {
     if (undo) {
@@ -196,6 +210,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
       const detalhe = [plano, fim ? `até ${fmtDate(fim)}` : ''].filter(Boolean).join(', ');
       return `A renovação é desfeita e ${primeiro} volta ao contrato em uso${detalhe ? ` (${detalhe})` : ''}.`;
     }
+    if (dataRecusada) return dataRecusada;
     if (action === 'reativar') {
       const novo = buildContractResume({ contract, resumedAt: when || new Date(), role });
       const base = pausedDays > 0
@@ -222,10 +237,14 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
     return `O contrato é encerrado${when ? ` em ${fmtDate(when)}` : ''} e ${primeiro} passa a contar como inativo. O histórico fica registrado.`;
   })();
 
+  // O texto da prévia, com o aviso da data adiantada no fim.
+  const previaTexto = `${preview}${adiantado}`;
+
   const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
 
   const handleConfirm = async () => {
     if (!when) { toast.warning('Informe a data.'); return; }
+    if (dataRecusada) { toast.warning(dataRecusada); return; }
     if (cfg.reasons && !reason) { toast.warning('Escolha o motivo.'); return; }
     if (barrado) return;
     if (notasFuturas.length && podeParar && devolve === null) { toast.warning('Responda se vai devolver o que falta no cartão.'); return; }
@@ -378,6 +397,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
                 id="contract-outcome-date"
                 type="date"
                 value={dateStr}
+                {...(action === 'reativar' ? { min: trancadoStr || undefined, max: hojeStr } : {})}
                 onChange={e => setDateStr(e.target.value)}
                 className="num h-10 w-[190px] rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition"
               />
@@ -439,7 +459,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           )}
 
           <p className="text-[12px] leading-[1.5] text-slate-600 dark:text-slate-300 text-pretty rounded-[10px] bg-slate-50 dark:bg-white/[0.03] px-3 py-2.5">
-            {preview}
+            {previaTexto}
           </p>
         </div>
 
