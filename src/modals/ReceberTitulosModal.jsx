@@ -1,21 +1,26 @@
-// A tela de recebimento por assunto (spec 2026-11-30-adicional-de-modalidade,
-// "Tela de recebimento"; mockup 2026-11-30-adicional-receber.html). Recebe um ou
-// vários títulos em aberto do mesmo contrato numa gravação só: lista, forma,
-// bandeira, dados do pagamento e, no cartão, de quem é o cartão. As contas são
-// do recebimento.js (distribuição, CPF e máscara de reais); a gravação, uma
-// transação (receberTitulos).
+// A tela Receber numa página só (desenho enxuto aprovado em 24/12/2026): à
+// esquerda, as parcelas e como foi pago; à direita, num bloco só, o valor, o dia,
+// a multa e o que falta. O raro (cartão de outra pessoa, ID da transação,
+// observação) abre pelos links de "+". Recebe um ou vários títulos em aberto do
+// mesmo contrato numa gravação só. As contas são do recebimento.js (distribuição,
+// CPF e máscara de reais) e do acrescimo.js; a gravação, uma transação
+// (receberTitulos).
 import { useId, useMemo, useRef, useState } from 'react';
-import { Check, Coins } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { AlertCircle, Check, ChevronDown, Ellipsis, Plus, X } from 'lucide-react';
 import { BandeiraMarca, FormaIcone } from '../components/financeiro/MarcasDePagamento.jsx';
+import { Campo, DiaCampo, LinhaDoResumo, LinhaDoValor } from '../components/financeiro/receberPartes.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { Button } from '../components/ui/button.jsx';
 import { Checkbox } from '../components/ui/checkbox.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog.jsx';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu.jsx';
 import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { fmtBRL } from '../lib/format.js';
-import { BANDEIRAS, CODIGO_CARTAO_MAX, cpfFinal, cpfValido, lerReais, limparCodigoCartao, maskCpf, maskReais } from '../lib/financeiro/recebimento.js';
+import { BANDEIRAS, CODIGO_CARTAO_MAX, cpfFinal, cpfValido, ehCartao, lerReais, limparCodigoCartao, maskCpf, maskReais, PASSA_DO_TOTAL } from '../lib/financeiro/recebimento.js';
+import { CREDITO, ddmmaaaa, destinoDaParcela, DETALHE, FORMAS_PRINCIPAIS, nomeDaForma, OUTRAS_FORMAS, OUTRO_MOTIVO, parcelasVisiveis, PARCELAS_MOSTRA } from '../lib/financeiro/receberTela.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVOS_DISPENSA, MOTIVO_DISPENSA_MAX, rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
 import { cobraAcrescimo, configFinanceiro } from '../lib/financeiro/config.js';
 import { taxaDasLinhas, taxaDoRecebimento, textoDaTaxa } from '../lib/financeiro/taxa.js';
@@ -28,47 +33,16 @@ import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx'
 import { cn } from '../lib/utils.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
-const ddmmaaaa = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
-const ddmm = (iso) => (iso ? iso.split('-').reverse().slice(0, 2).join('/') : '');
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const CREDITO = 'Cartão de crédito';
 const MUDOU_MARCADO = 'Uma parcela marcada mudou. Feche e abra de novo.';
-const DEBITO = 'Cartão de débito';
-const ontemDe = (hoje) => {
-  const [y, m, d] = hoje.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-};
 
-// valor: o que se grava. rotulo: o que o botão diz (o Pix também cobre depósito).
-const FORMAS_TELA = [
-  { valor: CREDITO, rotulo: CREDITO },
-  { valor: DEBITO, rotulo: DEBITO },
-  { valor: 'Dinheiro', rotulo: 'Dinheiro' },
-  { valor: 'Pix', rotulo: 'Pix ou depósito' },
-  { valor: 'Boleto', rotulo: 'Boleto' },
-  { valor: 'Transferência', rotulo: 'Transferência' },
-];
-// O campo opcional de cada forma sem cartão, que vai em `detalhe`.
-const DETALHE = { Pix: 'ID da transação (opcional)', Boleto: 'Nº do documento (opcional)', Transferência: 'Banco de origem (opcional)' };
-
-const LABEL = 'mb-1.5 block text-[13px] font-semibold text-foreground';
-const HINT = 'mt-1.5 block text-[12.5px] text-muted-foreground';
-const CARTAO = 'rounded-2xl border border-border bg-card p-4';
-const TITULO_CARTAO = 'mb-3 flex flex-wrap items-baseline gap-x-2 text-[14px] font-semibold text-foreground';
-const SUBTITULO = 'text-[12.5px] font-normal text-muted-foreground';
-const AVISO = 'rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] leading-snug text-amber-800 dark:bg-amber-500/10 dark:text-amber-200';
-const ESCOLHA_ON = 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:border-brand-500 dark:bg-brand-600/20 dark:text-[#9FBCFF]';
-const ESCOLHA_OFF = 'border-border bg-card font-medium text-foreground hover:border-brand-200 dark:hover:border-brand-500/45';
-
-function Campo({ id, rotulo, children, hint, className }) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className={LABEL}>{rotulo}</label>
-      {children}
-      {hint}
-    </div>
-  );
-}
+const CAMPO = cn(POPUP_FIELD, 'h-11 w-full text-[16px] sm:text-[15px]');
+const DICA = 'mt-1.5 block text-[12.5px] text-muted-foreground';
+const LINK = 'rounded font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-[#9FBCFF]';
+const FORMA = 'flex h-[92px] sm:h-[84px] flex-col items-center justify-center gap-2 rounded-2xl border px-1 text-[14px] font-medium leading-tight outline-none transition focus-visible:anel-foco';
+const ESCOLHA_ON = 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600 dark:border-brand-500 dark:bg-brand-600/20 dark:text-[#9FBCFF] dark:ring-brand-500';
+const ESCOLHA_OFF = 'border-border bg-card text-foreground hover:border-brand-300 dark:hover:border-brand-500/45';
+const FUNDO_DO_VALOR = 'border-border bg-background lg:border-l dark:bg-black/20';
 
 // `titulo` é o título clicado e começa marcado; `titulos` são os em aberto do
 // mesmo contrato, na ordem de pagamento (sem eles, vale só o clicado).
@@ -97,6 +71,10 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     const ids = (marcadosIniciais || []).filter((id) => lista.some((t) => t.id === id));
     return ids.length ? ids : [titulo.id];
   });
+  // As que abriram marcadas ficam na lista mesmo depois de desmarcadas.
+  const [fixas] = useState(sel);
+  const [verTodas, setVerTodas] = useState(false);
+  // null acompanha o total; o que a pessoa digita vale até ela voltar para o total.
   const [valorDigitado, setValorDigitado] = useState(null);
   const [forma, setForma] = useState(null);
   const [bandeira, setBandeira] = useState(null);
@@ -107,6 +85,8 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const [terceiro, setTerceiro] = useState(false);
   const [tNome, setTNome] = useState('');
   const [tCpf, setTCpf] = useState('');
+  const [verDetalhe, setVerDetalhe] = useState(false);
+  const [verObs, setVerObs] = useState(false);
   const [data, setData] = useState(hoje);
   const [restoDigitado, setRestoDigitado] = useState(null);
   const [obs, setObs] = useState('');
@@ -114,12 +94,14 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const [erro, setErro] = useState('');
   const [fim, setFim] = useState(null);
   const [cobrar, setCobrar] = useState(true);
-  const [motivoAcr, setMotivoAcr] = useState('');
-  const valorRef = useRef(null);
+  const [motivo, setMotivo] = useState('');
+  const [motivoLivre, setMotivoLivre] = useState('');
   const enviando = useRef(false);
-  const ids = { valor: useId(), data: useId(), vezes: useId(), aut: useId(), nsu: useId(), codigosAviso: useId(), detalhe: useId(), nome: useId(), cpf: useId(), cpfAviso: useId(), obs: useId(), resto: useId(), terceiro: useId(), valorAviso: useId(), cobrar: useId(), motivoAcr: useId() };
+  const base = useId();
+  const id = (nome) => `${base}-${nome}`;
 
-  const cartao = forma === CREDITO || forma === DEBITO;
+  const cartao = ehCartao(forma);
+  const motivoAcr = (motivo === OUTRO_MOTIVO ? motivoLivre : motivo).trim();
   const marcados = lista.filter((t) => sel.includes(t.id));
   // Um título marcado que saiu da lista (pago ou cancelado em outra aba) não
   // some da seleção em silêncio: o total dá lugar ao aviso e o Receber trava.
@@ -143,40 +125,52 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
   const parte = dist.linhas.find((l) => l.pagoCentavos > 0 && l.ficaCentavos > 0) || null;
   const venceParte = parte ? marcados.find((t) => t.id === parte.id)?.vencimento : null;
   const vencResto = restoDigitado ?? (venceParte && venceParte > hoje ? venceParte : hoje);
-  const vencidos = marcados.filter((t) => diasDeAtraso(t, hoje) > 0);
-  const cpfCheio = tCpf.replace(/\D/g, '').length === 11;
-  const cpfRuim = cpfCheio && !cpfValido(tCpf);
+  const temVencida = marcados.some((t) => diasDeAtraso(t, hoje) > 0);
+  const cpfRuim = tCpf.replace(/\D/g, '').length === 11 && !cpfValido(tCpf);
   const baseParcela = recebidoCentavos > 0 ? recebidoCentavos : somaCentavos;
+  // O problema do valor aparece no próprio campo, mesmo com outra coisa faltando antes.
+  const problemaDoValor = !marcados.length ? '' : dist.problema === PASSA_DO_TOTAL ? 'O valor passa do total das parcelas marcadas.' : dist.problema || '';
 
-  let falta = '';
-  if (mudouMarcado) falta = MUDOU_MARCADO;
-  else if (cfgFalta) falta = cfgFalta;
-  else if (!marcados.length) falta = 'Marque ao menos um título.';
-  else if (!forma) falta = 'Escolha a forma de pagamento.';
-  else if (cartao && !bandeira) falta = 'Escolha a bandeira do cartão.';
-  else if (cartao && terceiro && !tNome.trim()) falta = 'Informe o nome do titular do cartão.';
-  else if (cartao && terceiro && !cpfValido(tCpf)) falta = 'Informe um CPF válido do titular do cartão.';
-  else if (dispensando && !motivoAcr.trim()) falta = FALTA_MOTIVO;
-  else if (dist.problema) falta = dist.problema;
-  else if (!ISO.test(data)) falta = 'Informe a data do recebimento.';
-  else if (data > hoje) falta = 'A data do recebimento não pode ser futura.';
-  else if (parte && !ISO.test(vencResto)) falta = 'Informe o vencimento do restante.';
-  else if (parte && vencResto < hoje) falta = 'O vencimento do restante não pode ser antes de hoje.';
+  // O que falta e o campo que resolve: o aviso do rodapé leva até ele.
+  const [falta, onde] = mudouMarcado ? [MUDOU_MARCADO]
+    : cfgFalta ? [cfgFalta]
+      : !marcados.length ? ['Marque ao menos uma parcela.', 'parcelas']
+        : !forma ? ['Escolha a forma de pagamento.', 'formas']
+          : cartao && !bandeira ? ['Escolha a bandeira do cartão.', 'bandeiras']
+            : cartao && terceiro && !tNome.trim() ? ['Informe o nome do titular do cartão.', 'nome']
+              : cartao && terceiro && !cpfValido(tCpf) ? ['Informe um CPF válido do titular do cartão.', 'cpf']
+                : dispensando && !motivoAcr ? [FALTA_MOTIVO, motivo === OUTRO_MOTIVO ? 'motivo-livre' : 'motivo']
+                  : problemaDoValor ? [problemaDoValor, 'valor']
+                    : !ISO.test(data) ? ['Informe a data do recebimento.', 'data']
+                      : data > hoje ? ['A data do recebimento não pode ser futura.', 'data']
+                        : parte && !ISO.test(vencResto) ? ['Informe o vencimento do restante.', 'resto']
+                          : parte && vencResto < hoje ? ['O vencimento do restante não pode ser antes de hoje.', 'resto']
+                            : [''];
+  const focar = (nome) => {
+    const el = document.getElementById(id(nome));
+    (el?.matches('input, select, button') ? el : el?.querySelector('[role="radio"], [role="checkbox"]'))?.focus();
+  };
 
   // Qualquer mudança no formulário tira o erro da gravação anterior.
   const mudar = (fn) => (v) => { setErro(''); fn(v); };
 
-  const alternar = (id) => {
-    setErro('');
-    setSel((atual) => (atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id]));
+  const marcar = (novos) => { setErro(''); setSel(novos); };
+  const todas = marcados.length === lista.length;
+  const visiveis = parcelasVisiveis(lista, fixas, verTodas);
+  const escondidas = lista.length - visiveis.length;
+  // O botão some ao mostrar o resto: o foco vai para a primeira que apareceu.
+  const mostrarTodas = () => {
+    const primeira = lista.find((t) => !visiveis.includes(t));
+    flushSync(() => setVerTodas(true));
+    document.getElementById(`tit-${primeira.id}`)?.focus();
   };
-  const todos = marcados.length === lista.length;
 
   const escolherForma = (nova) => {
     setErro('');
     setForma(nova);
     setDetalhe('');
-    if (nova !== CREDITO && nova !== DEBITO) {
+    setVerDetalhe(false);
+    if (!ehCartao(nova)) {
       setBandeira(null);
       setTerceiro(false);
       setTNome('');
@@ -184,12 +178,21 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
       setAut('');
       setNsu('');
     }
-    if (nova === DEBITO) setVezes(1);
+    if (nova !== CREDITO) setVezes(1);
   };
-  const ligarTerceiro = (ligado) => {
+  // Tirar um campo do "+" apaga o que estava nele, e o foco volta ao link.
+  const tirar = (nome, limpar) => {
+    flushSync(() => { setErro(''); limpar(); });
+    focar(`mais-${nome}`);
+  };
+  const voltarAoTotal = () => {
+    flushSync(() => { setErro(''); setValorDigitado(null); });
+    focar('valor');
+  };
+  const digitarValor = (texto) => {
+    const novo = maskReais(texto);
     setErro('');
-    setTerceiro(ligado);
-    if (!ligado) { setTNome(''); setTCpf(''); }
+    setValorDigitado(devidoCentavos > 0 && lerReais(novo) === devidoCentavos ? null : novo);
   };
 
   const confirmar = async () => {
@@ -215,7 +218,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     try {
       const feito = await receberTitulos({
         db, lead, appUser, titulos: marcados, recebimento,
-        config: cfg, cobrarAcrescimo: cobrar, motivoDispensa: dispensando ? motivoAcr.trim() : '', agora: agora || new Date(),
+        config: cfg, cobrarAcrescimo: cobrar, motivoDispensa: dispensando ? motivoAcr : '', agora: agora || new Date(),
         plano: contrato?.planName ?? null,
       });
       acertarNotasDoRecebimento(financeiro?.notaFiscal, marcados.map((t) => t.id));
@@ -225,7 +228,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         restanteCentavos: dist.restanteCentavos,
         vencResto: parte ? vencResto : null,
         valorCentavos: recebidoCentavos,
-        forma: FORMAS_TELA.find((f) => f.valor === forma)?.rotulo || forma,
+        forma: nomeDaForma(forma),
         bandeira: cartao ? bandeira : null,
         vezes: credito ? vezes : null,
         titular: cartao && terceiro ? { nome: tNome.trim(), cpf: cpfFinal(tCpf) } : null,
@@ -233,7 +236,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
         nsu: cartao ? nsu.trim() : '',
         data,
         acrescimoCentavos: acrCobrado,
-        dispensa: dispensando ? motivoAcr.trim() : null,
+        dispensa: dispensando ? motivoAcr : null,
         // O comprovante criado na mesma transação (Financeiro C, PR 2).
         comprovante: feito?.comprovante ?? null,
       });
@@ -247,342 +250,282 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
 
   const fechar = () => (fim ? onDone?.() : onClose?.());
 
+  const outra = OUTRAS_FORMAS.includes(forma) ? forma : null;
+
+  const mais = (nome, texto, abrir) => (
+    <button key={nome} id={id(`mais-${nome}`)} type="button" onClick={abrir} className={cn(LINK, 'flex h-9 items-center gap-1 text-[14px]')}>
+      <Plus className="size-4" aria-hidden="true" />{texto}
+    </button>
+  );
+  const botaoTirar = (nome, texto, limpar) => (
+    <button type="button" aria-label={`Tirar ${texto}`} onClick={() => tirar(nome, limpar)} className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco">
+      <X className="size-4" aria-hidden="true" />
+    </button>
+  );
+
   return (
     <Dialog open onOpenChange={(next) => { if (!next && !busy) fechar(); }}>
       <DialogContent
         overlayClassName="z-[210] bg-slate-900/40 backdrop-blur-[5px] dark:bg-black/60"
-        className="z-[210] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 rounded-[20px] border-border bg-popover p-0 text-popover-foreground shadow-2xl sm:max-w-[920px]"
-        onOpenAutoFocus={(e) => {
-          if (valorRef.current) { e.preventDefault(); valorRef.current.focus(); }
-        }}
+        className={cn(
+          'z-[210] flex flex-col gap-0 overflow-hidden rounded-[24px] border-border bg-popover p-0 text-popover-foreground shadow-2xl [&>[data-slot=dialog-close]]:right-5 [&>[data-slot=dialog-close]]:top-5',
+          fim ? 'max-h-[calc(100dvh-2rem)] sm:max-w-[480px]'
+            : 'h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] sm:max-w-[calc(100%-2rem)] lg:grid lg:h-[min(700px,calc(100dvh-2rem))] lg:max-w-[1160px] lg:grid-cols-[minmax(0,1fr)_392px] lg:grid-rows-[auto_minmax(0,1fr)_auto]',
+        )}
+        // O foco fica na janela: numa opção, o anel pareceria uma escolha já feita.
+        onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus({ preventScroll: true }); }}
       >
-        <div className="flex items-center gap-3 border-b border-border px-6 py-4 pr-14">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-[#9FBCFF]"><Coins className="size-5" aria-hidden="true" /></span>
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="font-display text-[19px] font-semibold leading-tight tracking-[-0.015em]">Receber</DialogTitle>
-            <DialogDescription className="mt-0.5 truncate text-[13px]">
-              <b className="font-semibold text-foreground">{lead?.name}</b>{contrato?.planName ? ` · ${contrato.planName}` : ''}
-            </DialogDescription>
-          </div>
-          {!fim && mudouMarcado && (
-            <p className="max-w-[220px] text-right text-[13px] font-medium text-amber-700 dark:text-amber-300">{MUDOU_MARCADO}</p>
-          )}
-          {!fim && !mudouMarcado && (
-            <div className="text-right">
-              <small className="block text-[12px] text-muted-foreground">{marcados.length === 1 ? '1 título marcado' : `${marcados.length} títulos marcados`}</small>
-              <b className="num text-[18px] font-semibold">{brl(somaCentavos)}</b>
-            </div>
-          )}
-        </div>
-
-        {fim ? (
-          <Resumo fim={fim} lead={lead} appUser={appUser} onConcluir={fechar} />
-        ) : (
+        {fim ? <Resumo fim={fim} lead={lead} appUser={appUser} onConcluir={fechar} /> : (
           <>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
-              <section className={CARTAO}>
-                <h3 className={TITULO_CARTAO}>
-                  Títulos a receber
-                  <span className={SUBTITULO}>Marque o que o cliente está pagando agora.</span>
-                  <button
-                    type="button"
-                    onClick={() => { setErro(''); setSel(todos ? [] : lista.map((t) => t.id)); }}
-                    className="ml-auto rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-[#9FBCFF]"
-                  >
-                    {todos ? 'Limpar' : 'Selecionar todos'}
-                  </button>
-                </h3>
-                <div role="group" aria-label="Títulos em aberto" className="flex flex-col gap-1.5">
-                  {lista.map((t) => {
+            <div className="px-5 pb-4 pt-5 sm:px-8 sm:pt-7">
+              <DialogTitle className="font-display text-[28px] font-semibold leading-tight tracking-[-0.025em]">Receber</DialogTitle>
+              <DialogDescription className="mt-0.5 truncate pr-10 text-[15px]">
+                <b className="font-semibold text-foreground">{lead?.name}</b>{contrato?.planName ? ` · ${contrato.planName}` : ''}
+              </DialogDescription>
+            </div>
+
+            {/* No celular e no tablet é uma coluna só, com um rolador; a partir do
+                lg o contêiner some e cada lado rola sozinho. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:thin] lg:contents dark:[color-scheme:dark]">
+              <div className="flex min-h-0 shrink-0 flex-col gap-5 px-5 pb-7 pt-1 [scrollbar-width:thin] sm:px-8 lg:row-span-2 lg:shrink lg:overflow-y-auto">
+                <div id={id('parcelas')} role="group" aria-label="Parcelas a receber" className="shrink-0 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+                  {visiveis.map((t) => {
                     const on = sel.includes(t.id);
                     const atraso = diasDeAtraso(t, hoje);
-                    const nome = tituloLegivel(t.rotulo);
+                    // Uma parcela só, já marcada, não tem o que escolher.
+                    const sozinha = lista.length === 1 && on;
+                    const Linha = sozinha ? 'div' : 'label';
+                    const destino = on && marcados.length > 1 ? destinoDaParcela(dist.linhas.find((l) => l.id === t.id), brl) : '';
                     return (
-                      <div key={t.id} className={cn('flex items-center gap-3 rounded-xl border px-3 py-2', on ? 'border-brand-600/40 bg-brand-50/60 dark:bg-brand-600/10' : 'border-border')}>
-                        <Checkbox id={`tit-${t.id}`} checked={on} onCheckedChange={() => alternar(t.id)} />
-                        <label htmlFor={`tit-${t.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-[14px]">
-                          <span className="font-medium">{nome}</span>
-                          <span className="ml-auto flex flex-wrap items-center gap-x-3 text-[13px] text-muted-foreground">
-                            {atraso > 0 && <span className="font-semibold text-rose-700 dark:text-rose-300">vencido há {atraso} {atraso === 1 ? 'dia' : 'dias'}</span>}
-                            <span>vence {ddmmaaaa(t.vencimento)}</span>
-                            <b className="num font-semibold text-foreground">{brl(t.valorCentavos)}</b>
+                      <Linha
+                        key={t.id}
+                        {...(sozinha ? {} : { htmlFor: `tit-${t.id}` })}
+                        className={cn('flex min-h-[54px] items-center gap-3 px-4 py-2 transition', !sozinha && 'cursor-pointer', !sozinha && (on ? 'bg-brand-50/70 dark:bg-brand-600/12' : 'hover:bg-muted/60 dark:hover:bg-white/[0.03]'))}
+                      >
+                        {!sozinha && <Checkbox id={`tit-${t.id}`} checked={on} onCheckedChange={() => marcar(on ? sel.filter((x) => x !== t.id) : [...sel, t.id])} className="size-5 rounded-md border-slate-400 dark:border-white/40" />}
+                        <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+                          <span className="block text-[15px] font-medium">{tituloLegivel(t.rotulo)}</span>
+                          <span className={cn('block text-[13px]', atraso > 0 ? 'font-medium text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>
+                            {atraso > 0 ? `venceu há ${atraso} ${atraso === 1 ? 'dia' : 'dias'}` : `vence em ${ddmmaaaa(t.vencimento)}`}
                           </span>
-                        </label>
-                      </div>
+                        </span>
+                        <span className="text-right">
+                          <b className="num block text-[15px] font-semibold">{brl(t.valorCentavos)}</b>
+                          {destino && <span data-slot="destino" className="num block text-[13px] font-medium text-amber-800 dark:text-amber-200">{destino}</span>}
+                        </span>
+                      </Linha>
                     );
                   })}
+                  {lista.length > PARCELAS_MOSTRA && (
+                    <div className="flex h-11 items-center justify-between gap-4 px-4 text-[14px]">
+                      {escondidas > 0
+                        ? <button type="button" onClick={mostrarTodas} className={cn(LINK, 'flex items-center gap-1.5')}>Mostrar mais {escondidas}<ChevronDown className="size-4" aria-hidden="true" /></button>
+                        : <span />}
+                      <button type="button" onClick={() => { setVerTodas(true); marcar(todas ? [] : lista.map((t) => t.id)); }} className={LINK}>{todas ? 'Desmarcar todas' : 'Marcar todas'}</button>
+                    </div>
+                  )}
                 </div>
-                {vencidos.length > 0 && !cobraAcrescimo(cfg) && (
-                  <div className={cn(AVISO, 'recebe-entra mt-3')}>Há título vencido na seleção. O sistema recebe o valor do título, sem juros nem multa por atraso.</div>
-                )}
-                {acr.totalCentavos > 0 && (
-                  <div data-slot="acrescimo" className="recebe-entra mt-3 rounded-xl border border-border p-3">
-                    {cobrar && (
-                      <div className="flex flex-col gap-1 text-[13.5px]">
-                        {acr.multaCentavos > 0 && (
-                          <div className="flex justify-between gap-3"><span className="text-orange-800 dark:text-orange-300">{rotuloDaMulta(cfg)}</span><b className="num font-semibold">{brl(acr.multaCentavos)}</b></div>
-                        )}
-                        {acr.jurosCentavos > 0 && (
-                          <div className="flex justify-between gap-3"><span className="text-orange-800 dark:text-orange-300">{rotuloDosJuros(cfg, acr)}</span><b className="num font-semibold">{brl(acr.jurosCentavos)}</b></div>
-                        )}
-                      </div>
-                    )}
-                    <div className={cn('flex items-center justify-between gap-3', cobrar && 'mt-2.5 border-t border-border pt-2.5')}>
-                      <label htmlFor={ids.cobrar} className="text-[14px] font-semibold">Cobrar multa e juros</label>
-                      <Switch id={ids.cobrar} checked={cobrar} onCheckedChange={(ligado) => { setErro(''); setCobrar(ligado); if (ligado) setMotivoAcr(''); }} />
-                    </div>
-                    {!cobrar && (
-                      <div className="recebe-entra mt-2.5">
-                        <label htmlFor={ids.motivoAcr} className={LABEL}>Por que não cobrar?</label>
-                        <input id={ids.motivoAcr} autoComplete="off" maxLength={MOTIVO_DISPENSA_MAX} value={motivoAcr} onChange={(e) => mudar(setMotivoAcr)(e.target.value)} className={cn(POPUP_FIELD, 'w-full')} />
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {MOTIVOS_DISPENSA.map((m) => (
-                            <button
-                              key={m}
-                              type="button"
-                              aria-pressed={motivoAcr === m}
-                              onClick={() => mudar(setMotivoAcr)(m)}
-                              className={cn('h-7 rounded-full border px-3 text-[12.5px] outline-none transition focus-visible:anel-foco', motivoAcr === m ? ESCOLHA_ON : ESCOLHA_OFF)}
-                            >
-                              {m}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
 
-              <section className={CARTAO}>
-                <h3 className={TITULO_CARTAO}>
-                  Como o cliente pagou?
-                  <span className={SUBTITULO}>Escolha uma forma. O que aparece embaixo muda com ela.</span>
-                </h3>
-                <RadioGroup value={forma ?? ''} onValueChange={escolherForma} aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {FORMAS_TELA.map(({ valor, rotulo }) => (
-                    <RadioGroupOption
-                      key={valor}
-                      value={valor}
-                      className={cn('flex h-14 items-center gap-3 rounded-xl border px-3 text-left text-[14px] transition', forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}
-                    >
-                      <FormaIcone forma={valor} />
-                      {rotulo}
-                    </RadioGroupOption>
-                  ))}
-                </RadioGroup>
-              </section>
-
-              {cartao && (
-                <section className={cn(CARTAO, 'recebe-entra')}>
-                  <h3 className={TITULO_CARTAO}>Bandeira do cartão<span className={SUBTITULO}>Obrigatória.</span></h3>
-                  <RadioGroup value={bandeira ?? ''} onValueChange={mudar(setBandeira)} aria-label="Bandeira do cartão" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {BANDEIRAS.map((b) => (
-                      <RadioGroupOption key={b} value={b} className={cn('flex h-14 items-center gap-3 rounded-xl border px-3 text-left text-[14px] transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
-                        <BandeiraMarca bandeira={b} />
-                        {b}
-                      </RadioGroupOption>
-                    ))}
-                  </RadioGroup>
-                  {/* Autorização e NSU (conciliação com a maquininha): só letras e
-                      números, em maiúscula. Opcionais, com o aviso quando vazios. */}
-                  <div data-slot="codigos-cartao" className="mt-4 border-t border-border pt-4">
-                    <h4 className={TITULO_CARTAO}>Comprovante da maquininha<span className={SUBTITULO}>Para conferir com o extrato.</span></h4>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Campo id={ids.aut} rotulo="Código de autorização">
-                        <input id={ids.aut} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} aria-describedby={ids.codigosAviso} value={aut} onChange={(e) => mudar(setAut)(limparCodigoCartao(e.target.value))} className={cn(POPUP_FIELD, 'num w-full uppercase')} />
-                      </Campo>
-                      <Campo id={ids.nsu} rotulo="NSU">
-                        <input id={ids.nsu} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} aria-describedby={ids.codigosAviso} value={nsu} onChange={(e) => mudar(setNsu)(limparCodigoCartao(e.target.value))} className={cn(POPUP_FIELD, 'num w-full uppercase')} />
-                      </Campo>
-                    </div>
-                    <p id={ids.codigosAviso} className={HINT}>
-                      {!aut || !nsu
-                        ? 'Estão no papel da maquininha. Se não tiver agora, dá para completar depois na ficha.'
-                        : 'Só letras e números.'}
-                    </p>
-                  </div>
-                </section>
-              )}
-
-              <section className={CARTAO}>
-                <h3 className={TITULO_CARTAO}>Dados do pagamento</h3>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {cartao && (
-                    <>
-                      <Campo
-                        id={ids.vezes}
-                        rotulo="Nº de cobranças"
-                        className="recebe-entra"
-                        hint={<span className={HINT}>{forma === CREDITO ? (limite === 1 ? 'Este contrato é só à vista no cartão.' : `Até ${limite}x, o limite do contrato.`) : 'O débito é sempre à vista.'}</span>}
-                      >
-                        {forma === CREDITO ? (
-                          <select id={ids.vezes} value={vezes} onChange={(e) => mudar(setVezes)(Number(e.target.value))} className={cn(POPUP_FIELD, 'num w-full')}>
-                            {Array.from({ length: limite }, (_, i) => i + 1).map((n) => (
-                              <option key={n} value={n}>{n}x de {brl(Math.round(baseParcela / n))}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input id={ids.vezes} disabled value="À vista" readOnly className={cn(POPUP_FIELD, 'w-full text-muted-foreground')} />
-                        )}
-                      </Campo>
-                    </>
-                  )}
-                  {!cartao && DETALHE[forma] && (
-                    <Campo id={ids.detalhe} rotulo={DETALHE[forma]} className="recebe-entra">
-                      <input id={ids.detalhe} autoComplete="off" maxLength={40} value={detalhe} onChange={(e) => mudar(setDetalhe)(e.target.value)} className={cn(POPUP_FIELD, 'w-full')} />
-                    </Campo>
-                  )}
-                  <Campo
-                    id={ids.data}
-                    rotulo="Data do recebimento"
-                    hint={(
-                      <div className="mt-2 flex gap-1.5">
-                        {[['Hoje', hoje], ['Ontem', ontemDe(hoje)]].map(([nome, dia]) => (
-                          <button
-                            key={nome}
-                            type="button"
-                            aria-pressed={data === dia}
-                            onClick={() => mudar(setData)(dia)}
-                            className={cn('h-7 rounded-full border px-3 text-[12.5px] outline-none transition focus-visible:anel-foco', data === dia ? ESCOLHA_ON : ESCOLHA_OFF)}
-                          >
-                            {nome}
-                          </button>
+                <section aria-labelledby={id('como')}>
+                  <h3 id={id('como')} className="mb-2.5 text-[17px] font-semibold tracking-[-0.01em]">Como foi pago?</h3>
+                  <div id={id('formas')} className="grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-2.5">
+                    <RadioGroup value={forma ?? ''} onValueChange={escolherForma} aria-label="Forma de pagamento" className="contents">
+                      {FORMAS_PRINCIPAIS.map(({ valor, nome }) => (
+                        <RadioGroupOption key={valor} value={valor} className={cn(FORMA, forma === valor ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                          <FormaIcone forma={valor} />{nome}
+                        </RadioGroupOption>
+                      ))}
+                    </RadioGroup>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger aria-label={outra ? `${outra}, trocar a forma` : 'Outra forma'} className={cn(FORMA, outra ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                        {outra ? <FormaIcone forma={outra} /> : <span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-muted text-muted-foreground dark:bg-white/10"><Ellipsis className="size-5" /></span>}
+                        {outra || 'Outra'}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="z-[230] min-w-[220px] rounded-xl border-border p-1.5">
+                        {OUTRAS_FORMAS.map((valor) => (
+                          <DropdownMenuItem key={valor} onSelect={() => escolherForma(valor)} className="h-12 gap-3 rounded-lg px-2 text-[15px]">
+                            <FormaIcone forma={valor} />{valor}
+                          </DropdownMenuItem>
                         ))}
-                      </div>
-                    )}
-                  >
-                    <input id={ids.data} type="date" max={hoje} value={data} onChange={(e) => mudar(setData)(e.target.value)} className={cn(POPUP_FIELD, 'num w-full')} />
-                  </Campo>
-                  <Campo
-                    id={ids.valor}
-                    rotulo="Valor a receber"
-                    hint={(
-                      <span id={ids.valorAviso} className={cn(HINT, dist.problema && recebidoCentavos > 0 && 'font-medium text-rose-700 dark:text-rose-300')}>
-                        {!(recebidoCentavos > 0) ? 'Digite o valor.'
-                          : dist.problema ? dist.problema
-                            : recebidoCentavos < devidoCentavos ? `Faltam ${brl(devidoCentavos - recebidoCentavos)} dos marcados.`
-                              : 'Paga tudo que está marcado.'}
-                      </span>
-                    )}
-                  >
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-muted-foreground">R$</span>
-                      <input
-                        ref={valorRef}
-                        id={ids.valor}
-                        inputMode="numeric"
-                        autoComplete="off"
-                        aria-describedby={ids.valorAviso}
-                        aria-invalid={dist.problema ? true : undefined}
-                        value={valorTexto}
-                        onChange={(e) => mudar(setValorDigitado)(maskReais(e.target.value))}
-                        className={cn(POPUP_FIELD, 'num w-full pl-10')}
-                      />
-                    </div>
-                  </Campo>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
 
                   {cartao && (
-                    <div className="recebe-entra rounded-xl border border-border p-3 sm:col-span-3">
-                      <div className="flex items-start gap-3">
-                        <Switch id={ids.terceiro} checked={terceiro} onCheckedChange={ligarTerceiro} className="mt-0.5" />
-                        <label htmlFor={ids.terceiro} className="text-[14px] font-semibold">
-                          O cartão é de outra pessoa
-                          <small className="mt-0.5 block text-[12.5px] font-normal text-muted-foreground">O contrato trata de cartão de terceiro. Confira a cláusula antes de aceitar.</small>
-                        </label>
+                    <div className="recebe-entra mt-4 flex flex-col gap-4">
+                      <RadioGroup id={id('bandeiras')} value={bandeira ?? ''} onValueChange={mudar(setBandeira)} aria-label="Bandeira do cartão" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                        {BANDEIRAS.map((b) => (
+                          <RadioGroupOption key={b} value={b} className={cn('flex h-[62px] flex-col items-center justify-center gap-1 rounded-xl border px-1 text-[12.5px] font-medium transition', bandeira === b ? ESCOLHA_ON : ESCOLHA_OFF)}>
+                            <BandeiraMarca bandeira={b} />{b === 'American Express' ? 'Amex' : b}
+                          </RadioGroupOption>
+                        ))}
+                      </RadioGroup>
+                      {/* Autorização e NSU são opcionais: só letras e números, em
+                          maiúscula, e dá para completar depois na ficha. */}
+                      <div data-slot="codigos-cartao" className={cn('grid grid-cols-2 gap-3', forma === CREDITO && 'sm:grid-cols-3')}>
+                        {forma === CREDITO && (
+                          <Campo id={id('vezes')} rotulo="Vezes" className="col-span-2 sm:col-span-1">
+                            <select id={id('vezes')} value={vezes} onChange={(e) => mudar(setVezes)(Number(e.target.value))} className={cn(CAMPO, 'num')}>
+                              {Array.from({ length: limite }, (_, i) => i + 1).map((n) => (
+                                <option key={n} value={n}>{n}x de {brl(Math.round(baseParcela / n))}</option>
+                              ))}
+                            </select>
+                          </Campo>
+                        )}
+                        <Campo id={id('aut')} rotulo="Autorização" opcional>
+                          <input id={id('aut')} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} value={aut} onChange={(e) => mudar(setAut)(limparCodigoCartao(e.target.value))} className={cn(CAMPO, 'num uppercase')} />
+                        </Campo>
+                        <Campo id={id('nsu')} rotulo="NSU" opcional>
+                          <input id={id('nsu')} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={CODIGO_CARTAO_MAX} value={nsu} onChange={(e) => mudar(setNsu)(limparCodigoCartao(e.target.value))} className={cn(CAMPO, 'num uppercase')} />
+                        </Campo>
                       </div>
                       {terceiro && (
-                        <div className="recebe-entra mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <Campo id={ids.nome} rotulo="Nome do titular do cartão">
-                            <input id={ids.nome} autoComplete="off" maxLength={80} value={tNome} onChange={(e) => mudar(setTNome)(e.target.value)} className={cn(POPUP_FIELD, 'w-full')} />
-                          </Campo>
-                          <Campo
-                            id={ids.cpf}
-                            rotulo="CPF do titular"
-                            hint={<span id={ids.cpfAviso} className={cn(HINT, cpfRuim && 'font-medium text-rose-700 dark:text-rose-300')}>{cpfRuim ? 'CPF inválido.' : 'Fica só neste recebimento.'}</span>}
-                          >
-                            <input
-                              id={ids.cpf}
-                              inputMode="numeric"
-                              autoComplete="off"
-                              placeholder="000.000.000-00"
-                              aria-describedby={ids.cpfAviso}
-                              aria-invalid={cpfRuim || undefined}
-                              value={tCpf}
-                              onChange={(e) => mudar(setTCpf)(maskCpf(e.target.value))}
-                              className={cn(POPUP_FIELD, 'num w-full')}
-                            />
-                          </Campo>
+                        <div className="recebe-entra">
+                          <div className="flex items-start gap-1">
+                            <div className="grid flex-1 gap-3 sm:grid-cols-2">
+                              <Campo id={id('nome')} rotulo="Nome do titular do cartão">
+                                <input id={id('nome')} autoFocus autoComplete="off" maxLength={80} value={tNome} onChange={(e) => mudar(setTNome)(e.target.value)} className={CAMPO} />
+                              </Campo>
+                              <Campo id={id('cpf')} rotulo="CPF do titular">
+                                <input
+                                  id={id('cpf')}
+                                  inputMode="numeric"
+                                  autoComplete="off"
+                                  placeholder="000.000.000-00"
+                                  aria-describedby={id('cpf-aviso')}
+                                  aria-invalid={cpfRuim || undefined}
+                                  value={tCpf}
+                                  onChange={(e) => mudar(setTCpf)(maskCpf(e.target.value))}
+                                  className={cn(CAMPO, 'num', cpfRuim && 'border-rose-500')}
+                                />
+                              </Campo>
+                            </div>
+                            <span className="pt-6">{botaoTirar('terceiro', 'o cartão de outra pessoa', () => { setTerceiro(false); setTNome(''); setTCpf(''); })}</span>
+                          </div>
+                          <p id={id('cpf-aviso')} className={cn(DICA, cpfRuim && 'font-medium text-rose-700 dark:text-rose-300')}>
+                            {cpfRuim ? 'CPF inválido.' : 'O contrato trata de cartão de terceiro. Confira a cláusula antes de aceitar.'}
+                          </p>
                         </div>
                       )}
                     </div>
                   )}
 
-                  <Campo id={ids.obs} rotulo="Observação (opcional)" className="sm:col-span-3">
-                    <textarea
-                      id={ids.obs}
-                      maxLength={300}
-                      rows={2}
-                      value={obs}
-                      onChange={(e) => mudar(setObs)(e.target.value)}
-                      className="w-full resize-none rounded-xl border border-border bg-card px-3 py-2 text-[14px] text-foreground outline-none transition focus-visible:anel-foco"
-                    />
-                  </Campo>
-                </div>
-
-                {(marcados.length > 1 || parte) && dist.linhas.length > 0 && (
-                  <div aria-label="Como o valor será usado" className="recebe-entra mt-3 flex flex-col gap-1 rounded-xl bg-muted px-3 py-2.5 text-[13px]">
-                    {dist.linhas.map((l) => {
-                      const t = marcados.find((m) => m.id === l.id);
-                      return (
-                        <div key={l.id} className="flex justify-between gap-3">
-                          <span>{tituloLegivel(t?.rotulo)}</span>
-                          <span className="num font-medium">
-                            {l.pagoCentavos <= 0 ? 'Fica em aberto' : l.ficaCentavos > 0 ? `Paga ${brl(l.pagoCentavos)}, fica ${brl(l.ficaCentavos)}` : `Paga ${brl(l.pagoCentavos)}`}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                {parte && (
-                  <div className={cn(AVISO, 'recebe-entra mt-3 grid gap-2.5 sm:grid-cols-[1fr_auto] sm:items-end')}>
-                    <p>Um título fica pago em parte. O restante de <b className="num">{brl(parte.ficaCentavos)}</b> segue em aberto. Escolha quando ele vence.</p>
-                    <div>
-                      <label htmlFor={ids.resto} className={LABEL}>Vencimento do restante</label>
-                      <input id={ids.resto} type="date" min={hoje} value={vencResto} onChange={(e) => mudar(setRestoDigitado)(e.target.value)} className={cn(POPUP_FIELD, 'num w-[170px] text-foreground')} />
+                  {verDetalhe && DETALHE[forma] && (
+                    <div className="recebe-entra mt-4 flex items-end gap-1">
+                      <Campo id={id('detalhe')} rotulo={DETALHE[forma]} className="flex-1">
+                        <input id={id('detalhe')} autoFocus autoComplete="off" maxLength={40} value={detalhe} onChange={(e) => mudar(setDetalhe)(e.target.value)} className={CAMPO} />
+                      </Campo>
+                      {botaoTirar('detalhe', DETALHE[forma], () => { setVerDetalhe(false); setDetalhe(''); })}
                     </div>
-                  </div>
+                  )}
+                  {verObs && (
+                    <div className="recebe-entra mt-4 flex items-end gap-1">
+                      <Campo id={id('obs')} rotulo="Observação" className="flex-1">
+                        <input id={id('obs')} autoFocus autoComplete="off" maxLength={300} value={obs} onChange={(e) => mudar(setObs)(e.target.value)} className={CAMPO} />
+                      </Campo>
+                      {botaoTirar('obs', 'a observação', () => { setVerObs(false); setObs(''); })}
+                    </div>
+                  )}
+                  {forma && (
+                    <div className="mt-3 flex flex-wrap gap-x-6">
+                      {cartao && !terceiro && mais('terceiro', 'Cartão de outra pessoa', () => mudar(setTerceiro)(true))}
+                      {DETALHE[forma] && !verDetalhe && mais('detalhe', DETALHE[forma], () => setVerDetalhe(true))}
+                      {!verObs && mais('obs', 'Observação', () => setVerObs(true))}
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              <section aria-label="Valor e data" className={cn(FUNDO_DO_VALOR, 'min-h-0 shrink-0 border-t px-5 pb-5 pt-5 [scrollbar-width:thin] sm:px-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:shrink lg:overflow-y-auto lg:border-t-0 lg:px-7 lg:pb-3 lg:pt-[68px]')}>
+                <label htmlFor={id('valor')} className="block text-[14px] font-medium text-muted-foreground">Valor recebido</label>
+                <div className="mt-1.5 flex h-[68px] items-center gap-2 rounded-2xl border border-border bg-card px-4 transition focus-within:border-brand-600 focus-within:ring-1 focus-within:ring-brand-600 dark:focus-within:border-brand-500 dark:focus-within:ring-brand-500">
+                  <span aria-hidden="true" className="font-display text-[20px] font-medium text-muted-foreground">R$</span>
+                  <input
+                    id={id('valor')}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    aria-describedby={id('valor-dica')}
+                    aria-invalid={Boolean(problemaDoValor) || undefined}
+                    value={valorTexto}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => digitarValor(e.target.value)}
+                    className="num w-full min-w-0 bg-transparent font-display text-[34px] font-semibold leading-none tracking-[-0.035em] text-foreground outline-none"
+                  />
+                </div>
+                <p id={id('valor-dica')} className={cn('mt-2 text-[13px]', problemaDoValor ? 'font-medium text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>
+                  {problemaDoValor || (marcados.length > 0 && valorDigitado === null ? 'É o total. Entrou menos? Troque aqui.' : '')}
+                </p>
+                {marcados.length > 0 && valorDigitado !== null && (
+                  <button type="button" onClick={voltarAoTotal} className={cn(LINK, 'num text-[13px]')}>Voltar para o total, {brl(devidoCentavos)}</button>
                 )}
+
+                <div className="mt-3 divide-y divide-border rounded-2xl border border-border bg-card">
+                  <LinhaDoValor id={id('data')} rotulo="Dia do pagamento">
+                    <DiaCampo id={id('data')} valor={data} onChange={mudar(setData)} hoje={hoje} max={hoje} />
+                  </LinhaDoValor>
+                  {acr.totalCentavos > 0 && (
+                    <div data-slot="acrescimo">
+                      <LinhaDoValor id={id('cobrar')} rotulo="Cobrar multa e juros">
+                        <b className={cn('num text-[15px] font-semibold', !cobrar && 'text-muted-foreground line-through')}>{brl(acr.totalCentavos)}</b>
+                        <Switch id={id('cobrar')} checked={cobrar} onCheckedChange={(ligado) => { setErro(''); setCobrar(ligado); setMotivo(''); setMotivoLivre(''); }} />
+                      </LinhaDoValor>
+                      {cobrar && (
+                        <p className="num -mt-1.5 px-4 pb-3 text-[13px] text-muted-foreground">
+                          {acr.multaCentavos > 0 && <span className="block">{rotuloDaMulta(cfg)}: {brl(acr.multaCentavos)}</span>}
+                          {acr.jurosCentavos > 0 && <span className="block">{rotuloDosJuros(cfg, acr)}: {brl(acr.jurosCentavos)}</span>}
+                        </p>
+                      )}
+                      {!cobrar && (
+                        <div className="recebe-entra px-4 pb-3">
+                          <select id={id('motivo')} aria-label="Por que não cobrar?" value={motivo} onChange={(e) => mudar(setMotivo)(e.target.value)} className={cn(CAMPO, 'dark:bg-ink-900')}>
+                            <option value="">Por que não cobrar?</option>
+                            {[...MOTIVOS_DISPENSA, OUTRO_MOTIVO].map((m) => <option key={m} value={m}>{m}</option>)}
+                          </select>
+                          {motivo === OUTRO_MOTIVO && (
+                            <input id={id('motivo-livre')} autoFocus aria-label="Escreva o motivo" placeholder="Escreva o motivo" autoComplete="off" maxLength={MOTIVO_DISPENSA_MAX} value={motivoLivre} onChange={(e) => mudar(setMotivoLivre)(e.target.value)} className={cn(CAMPO, 'mt-2')} />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {parte && (
+                    <div className="recebe-entra">
+                      <LinhaDoValor
+                        id={id('resto')}
+                        rotulo={`Faltam ${brl(parte.ficaCentavos)}`}
+                        apoio={marcados.length > 1 ? `da ${tituloLegivel(marcados.find((t) => t.id === parte.id)?.rotulo)}, vencem em` : 'Vencem em'}
+                      >
+                        <DiaCampo id={id('resto')} valor={vencResto} onChange={mudar(setRestoDigitado)} hoje={hoje} min={hoje} />
+                      </LinhaDoValor>
+                    </div>
+                  )}
+                </div>
+                {temVencida && !cobraAcrescimo(cfg) && (
+                  <p className="recebe-entra mt-3 px-1 text-[13px] text-muted-foreground">Há parcela vencida. Ela entra sem juros nem multa por atraso.</p>
+                )}
+                {taxaCentavos > 0 && <p data-slot="taxa" className="num mt-3 px-1 text-[13px] text-muted-foreground">{textoDaTaxa(taxaCentavos, pctTaxa)}</p>}
               </section>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-6 py-3.5">
-              <div className="min-w-0 flex-1 text-[13px]">
-                {falta ? (
-                  <><small className="block text-muted-foreground">O que entra no Financeiro</small><b className="num text-[16px] font-semibold">—</b></>
-                ) : (
-                  <>
-                    <small className="block text-muted-foreground">{FORMAS_TELA.find((f) => f.valor === forma)?.rotulo}{bandeira ? ` ${bandeira}` : ''} · {ddmmaaaa(data)}</small>
-                    <b className="num text-[16px] font-semibold">{brl(recebidoCentavos)}</b>
-                  </>
-                )}
-                {taxaCentavos > 0 && (
-                  <small data-slot="taxa" className="num mt-0.5 block text-[12px] text-muted-foreground">{textoDaTaxa(taxaCentavos, pctTaxa)}</small>
-                )}
+            <div className={cn(FUNDO_DO_VALOR, 'flex flex-col gap-3 border-t px-5 pb-5 pt-3 sm:px-8 lg:col-start-2 lg:row-start-3 lg:border-t-0 lg:px-7 lg:pb-7')}>
+              {erro && <p role="alert" className="text-[14px] font-medium text-rose-700 dark:text-rose-300">{erro}</p>}
+              <div role="status" className="text-[14px] font-medium text-amber-800 empty:hidden dark:text-amber-200">
+                {falta && (onde
+                  ? <button type="button" onClick={() => focar(onde)} className="flex items-start gap-2 rounded text-left outline-none hover:underline focus-visible:anel-foco"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{falta}</button>
+                  : <span className="flex items-start gap-2"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{falta}</span>)}
               </div>
-              <div role="status" className={cn('text-[13px]', falta ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>
-                {falta || 'Pronto para receber.'}
-              </div>
-              <div className="flex items-center gap-2">
-                {/* aria-disabled, e não disabled: o foco não cai no body ao gravar nem quando falta algo. */}
-                <Button type="button" variant="ghost" onClick={() => { if (!busy) onClose?.(); }} aria-disabled={busy || undefined} className="focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50">Receber depois</Button>
-                <Button type="button" onClick={confirmar} aria-disabled={busy || Boolean(falta) || undefined} className="focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
-                  {busy ? 'Recebendo...' : 'Receber agora'}
-                </Button>
-              </div>
+              {/* aria-disabled, e não disabled: o foco não cai no body ao gravar nem
+                  quando falta algo, e o clique leva ao campo que falta. */}
+              <Button
+                type="button"
+                data-slot="receber"
+                onClick={() => (falta ? onde && focar(onde) : confirmar())}
+                aria-disabled={busy || Boolean(falta) || undefined}
+                className="num h-[54px] w-full rounded-2xl text-[17px] font-semibold focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+              >
+                {busy ? 'Recebendo…' : recebidoCentavos > 0 && !mudouMarcado ? `Receber ${brl(recebidoCentavos)}` : 'Receber'}
+              </Button>
             </div>
-            {erro && <p role="alert" className="border-t border-border px-6 pb-3 pt-2 text-[13px] font-medium text-rose-700 dark:text-rose-300">{erro}</p>}
           </>
         )}
       </DialogContent>
@@ -594,38 +537,34 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
 // O modal não fecha sozinho: o Fechar, o Esc e o X (pelo `fechar`) chamam o onDone.
 function Resumo({ fim, lead, appUser, onConcluir }) {
   const parte = fim.restanteCentavos > 0;
-  const varios = fim.linhas.filter((l) => l.pagoCentavos > 0).length > 1;
-  const titulo = parte ? `Pago em parte, restante de ${brl(fim.restanteCentavos)} em ${ddmm(fim.vencResto)}` : varios ? 'Títulos pagos' : 'Título pago';
-  const detalhes = [
-    ...fim.linhas.map((l) => [tituloLegivel(l.rotulo), l.pagoCentavos <= 0 ? 'Segue em aberto' : l.ficaCentavos > 0 ? `Paga em parte, ${brl(l.pagoCentavos)}` : `Paga, ${brl(l.pagoCentavos)}`]),
-    ['Valor recebido', brl(fim.valorCentavos)],
-    ...(fim.acrescimoCentavos > 0 ? [['Multa e juros', `${brl(fim.acrescimoCentavos)}, já no valor recebido`]] : []),
+  const pagas = fim.linhas.filter((l) => l.pagoCentavos > 0).length;
+  const linhas = [
+    ...fim.linhas.map((l) => [tituloLegivel(l.rotulo), l.pagoCentavos <= 0 ? 'Segue em aberto' : l.ficaCentavos > 0 ? `${brl(l.pagoCentavos)}, em parte` : brl(l.pagoCentavos)]),
+    ...(fim.acrescimoCentavos > 0 ? [['Multa e juros', brl(fim.acrescimoCentavos)]] : []),
     ...(fim.dispensa ? [['Multa e juros', `Dispensados: ${fim.dispensa}`]] : []),
-    ['Forma', `${fim.forma}${fim.bandeira ? `, ${fim.bandeira}` : ''}${fim.vezes ? `, ${fim.vezes}x` : ''}`],
+    ...(parte ? [[`Restante, vence em ${ddmmaaaa(fim.vencResto)}`, brl(fim.restanteCentavos)]] : []),
     ...(fim.titular ? [['Titular do cartão', `${fim.titular.nome}, CPF ${fim.titular.cpf}`]] : []),
     ...(fim.aut ? [['Autorização', fim.aut]] : []),
     ...(fim.nsu ? [['NSU', fim.nsu]] : []),
-    ['Data', ddmmaaaa(fim.data)],
+    ...(fim.comprovante ? [['Comprovante', fim.comprovante.codigo]] : []),
   ];
   return (
-    <div className="recebe-resumo flex flex-col items-center gap-3 overflow-y-auto px-6 py-8">
-      <span className="grid size-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"><Check className="size-7" aria-hidden="true" /></span>
-      <h3 className="font-display text-[20px] font-semibold">{titulo}</h3>
-      <dl className="w-full max-w-[460px] divide-y divide-border rounded-xl border border-border text-[13.5px]">
-        {detalhes.map(([a, b]) => (
-          <div key={a} className="flex justify-between gap-4 px-3 py-2">
-            <dt className="text-muted-foreground">{a}</dt>
-            <dd className="num font-medium">{b}</dd>
-          </div>
-        ))}
+    <div className="recebe-resumo flex flex-col overflow-y-auto p-7">
+      <span className="mx-auto grid size-16 shrink-0 place-items-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500 dark:text-ink-950"><Check className="size-9" strokeWidth={2.6} aria-hidden="true" /></span>
+      <DialogTitle className="mt-4 text-center font-display text-[17px] font-semibold">{parte ? 'Recebido em parte' : pagas > 1 ? 'Parcelas recebidas' : 'Recebido'}</DialogTitle>
+      <p className="num mt-1 text-center font-display text-[38px] font-semibold leading-none tracking-[-0.03em]">{brl(fim.valorCentavos)}</p>
+      <DialogDescription className="mt-2 text-center text-[14px]">
+        {[lead?.name, `${fim.forma}${fim.bandeira ? ` ${fim.bandeira}` : ''}${fim.vezes ? `, ${fim.vezes}x` : ''}`, ddmmaaaa(fim.data)].filter(Boolean).join(' · ')}
+      </DialogDescription>
+      <dl className="mt-6 flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-4 text-[14px]">
+        {linhas.map(([nome, valor], i) => <LinhaDoResumo key={`${i}-${nome}`} nome={nome} valor={valor} />)}
       </dl>
       {fim.comprovante && (
-        <div data-slot="recibo-comprovante" className="flex w-full max-w-[460px] flex-col items-center gap-2.5 rounded-xl border border-border px-3 py-3">
-          <p className="text-[13px] text-muted-foreground">Comprovante <b className="num font-semibold text-foreground">{fim.comprovante.codigo}</b></p>
+        <div data-slot="recibo-comprovante" className="mt-4 flex justify-center">
           <ComprovanteAcoes lead={lead} appUser={appUser} comprovante={fim.comprovante} />
         </div>
       )}
-      <Button type="button" data-slot="recibo-fechar" onClick={onConcluir} autoFocus className="h-11 w-full max-w-[460px] focus-visible:anel-foco">Fechar</Button>
+      <Button type="button" data-slot="recibo-fechar" onClick={onConcluir} autoFocus className="mt-4 h-12 shrink-0 rounded-xl text-[16px] focus-visible:anel-foco">Fechar</Button>
     </div>
   );
 }

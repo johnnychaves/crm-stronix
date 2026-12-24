@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-// A tela de recebimento por assunto (spec 2026-11-30-adicional-de-modalidade,
-// "Tela de recebimento"; mockup 2026-11-30-adicional-receber.html), em jsdom:
-// vários títulos marcados de uma vez, a forma e a bandeira, os campos de cada
-// forma, o cartão de outra pessoa, o valor que acompanha a seleção, o que cada
-// título recebe e o restante. O receberTitulos é um dublê.
+// A tela Receber numa página só (desenho enxuto de 24/12/2026), em jsdom: várias
+// parcelas marcadas de uma vez, a forma e a bandeira, os campos que abrem pelo
+// "+", o cartão de outra pessoa, o valor que acompanha a seleção, o que cada
+// parcela recebe e o que falta. O receberTitulos é um dublê.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -15,6 +14,7 @@ const { receberTitulos } = await import('../financeiro/titulosWrites.js');
 const { ReceberTitulosModal } = await import('../../modals/ReceberTitulosModal.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 // 30/11/2026 às 15h de Brasília.
 const AGORA = new Date(Date.UTC(2026, 10, 30, 18, 0));
@@ -63,31 +63,44 @@ const digitar = async (input, texto) => {
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const radio = (nome) => [...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === nome);
 const forma = async (nome) => clicar(radio(nome));
+// Boleto e Transferência ficam no menu do botão "Outra".
+const outra = async (nome) => {
+  const gatilho = document.body.querySelector('[data-slot="dropdown-menu-trigger"]');
+  await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  await clicar([...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.trim() === nome));
+};
+const escolher = async (select, valor) => {
+  await act(async () => { select.value = valor; select.dispatchEvent(new Event('change', { bubbles: true })); });
+};
 // A caixa é nomeada pelo <label>, com o atraso, o vencimento e o valor junto.
 const caixa = (rotulo) => {
   const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim().startsWith(rotulo));
   return label ? document.getElementById(label.htmlFor) : null;
 };
 const status = () => document.body.querySelector('[role="status"]').textContent;
-const receber = () => botao('Receber agora');
+const receber = () => document.body.querySelector('[data-slot="receber"]');
+const destino = (rotulo) => caixa(rotulo).labels[0].querySelector('[data-slot="destino"]')?.textContent ?? '';
+const faltam = () => [...document.body.querySelectorAll('label')].find((l) => l.textContent.startsWith('Faltam')) || null;
+const vencimentoDoResto = () => (faltam() ? document.getElementById(faltam().htmlFor) : null);
 const recebimento = () => receberTitulos.mock.calls[0][0].recebimento;
 
 describe('Receber títulos: a lista', () => {
-  it('abre com o título clicado marcado, o cabeçalho e o foco no valor', async () => {
+  it('abre com a parcela clicada marcada, o total no valor e no botão, e o foco na janela', async () => {
     await montar();
     expect(corpo()).toContain('Mariana Souza');
     expect(corpo()).toContain('Clube+ Flow');
     expect(caixa('Parcela 3 de 10').getAttribute('aria-checked')).toBe('false');
     expect(caixa('Parcela 4 de 10').getAttribute('aria-checked')).toBe('true');
-    expect(corpo()).toContain('1 título marcado');
-    expect(campo('Valor a receber').value).toBe('273,90');
-    expect(document.activeElement).toBe(campo('Valor a receber'));
+    expect(receber().textContent).toBe('Receber R$ 273,90');
+    expect(campo('Valor recebido').value).toBe('273,90');
+    // Numa opção, o anel de foco pareceria uma escolha já feita.
+    expect(document.activeElement).toBe(document.body.querySelector('[role="dialog"]'));
   });
 
   it('a caixa tem o nome do título e também o vencimento e o valor', async () => {
     await montar();
     const nome = caixa('Parcela 3 de 10').labels[0].textContent;
-    expect(nome).toContain('vencido há 25 dias');
+    expect(nome).toContain('venceu há 25 dias');
     expect(nome).toContain('R$ 273,90');
     expect(caixa('Parcela 3 de 10').hasAttribute('aria-label')).toBe(false);
   });
@@ -97,47 +110,48 @@ describe('Receber títulos: a lista', () => {
     expect(caixa('Parcela 3 de 10').getAttribute('aria-checked')).toBe('true');
     expect(caixa('Parcela 4 de 10').getAttribute('aria-checked')).toBe('true');
     expect(caixa('Parcela 5 de 10').getAttribute('aria-checked')).toBe('false');
-    expect(campo('Valor a receber').value).toBe('547,80');
+    expect(campo('Valor recebido').value).toBe('547,80');
   });
 
   it('id de `marcados` fora da lista é ignorado', async () => {
     await montar({ titulo: T3, marcados: ['t3', 'sumiu'] });
     expect(caixa('Parcela 3 de 10').getAttribute('aria-checked')).toBe('true');
-    expect(campo('Valor a receber').value).toBe('273,90');
+    expect(campo('Valor recebido').value).toBe('273,90');
   });
 
-  it('sem a lista, vale só o título clicado', async () => {
+  it('uma parcela só aparece sem caixa de marcar', async () => {
     await montar({ titulos: null });
-    expect(document.body.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
+    expect(document.body.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    expect(corpo()).toContain('Parcela 4 de 10');
+    await forma('Dinheiro');
+    await clicar(receber());
+    expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['t4']);
   });
 
   it('marcar títulos soma o valor, enquanto ninguém digitou nele', async () => {
     await montar();
     await clicar(caixa('Parcela 5 de 10'));
-    expect(corpo()).toContain('2 títulos marcados');
-    expect(campo('Valor a receber').value).toBe('547,80');
-    await clicar(botao('Selecionar todos'));
-    expect(campo('Valor a receber').value).toBe('1.095,60');
-    expect(botao('Limpar')).not.toBeNull();
+    expect(campo('Valor recebido').value).toBe('547,80');
+    expect(receber().textContent).toBe('Receber R$ 547,80');
   });
 
   it('o valor digitado vale, mesmo mudando a seleção', async () => {
     await montar();
-    await digitar(campo('Valor a receber'), '100,00');
+    await digitar(campo('Valor recebido'), '100,00');
     await clicar(caixa('Parcela 5 de 10'));
-    expect(campo('Valor a receber').value).toBe('100,00');
+    expect(campo('Valor recebido').value).toBe('100,00');
   });
 
   it('sem nenhum título marcado, o rodapé pede um', async () => {
     await montar();
     await clicar(caixa('Parcela 4 de 10'));
-    expect(status()).toBe('Marque ao menos um título.');
+    expect(status()).toBe('Marque ao menos uma parcela.');
     expect(desligado(receber())).toBe(true);
   });
 
   it('título vencido mostra os dias de atraso e o aviso de que não há juros', async () => {
     await montar();
-    expect(corpo()).toContain('vencido há 25 dias');
+    expect(corpo()).toContain('venceu há 25 dias');
     expect(corpo()).not.toContain('sem juros');
     await clicar(caixa('Parcela 3 de 10'));
     expect(corpo()).toContain('sem juros nem multa por atraso');
@@ -147,18 +161,18 @@ describe('Receber títulos: a lista', () => {
 describe('Receber títulos: as formas de pagamento', () => {
   it('cada forma e cada bandeira tem o desenho escondido, e o nome é só o texto', async () => {
     await montar();
-    for (const nome of ['Cartão de crédito', 'Cartão de débito', 'Dinheiro', 'Pix ou depósito', 'Boleto', 'Transferência']) {
+    for (const nome of ['Crédito', 'Débito', 'Pix ou depósito', 'Dinheiro']) {
       const opcao = radio(nome);
       expect(opcao, nome).toBeTruthy();
       expect(opcao.querySelector('[data-slot="forma-icone"]').getAttribute('aria-hidden')).toBe('true');
     }
-    await forma('Cartão de crédito');
-    for (const nome of ['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express', 'Outra']) {
+    await forma('Crédito');
+    for (const nome of ['Visa', 'Mastercard', 'Elo', 'Hipercard', 'Amex', 'Outra']) {
       const opcao = radio(nome);
       expect(opcao, nome).toBeTruthy();
       const marca = opcao.querySelector('[data-slot="bandeira-marca"]');
       expect(marca.getAttribute('aria-hidden')).toBe('true');
-      expect(marca.dataset.bandeira).toBe(nome);
+      expect(marca.dataset.bandeira).toBe(nome === 'Amex' ? 'American Express' : nome);
       expect(marca.textContent).toBe('');
     }
   });
@@ -167,96 +181,125 @@ describe('Receber títulos: as formas de pagamento', () => {
     await montar();
     expect(status()).toBe('Escolha a forma de pagamento.');
     expect(desligado(receber())).toBe(true);
-    expect(document.body.querySelectorAll('[role="radio"]').length).toBe(6);
+    expect(document.body.querySelectorAll('[role="radio"]').length).toBe(4);
   });
 
   it('crédito pede a bandeira e mostra os campos do cartão e as cobranças com o valor da parcela', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     expect(status()).toBe('Escolha a bandeira do cartão.');
     expect(radio('Mastercard')).toBeTruthy();
-    expect(campo('Código de autorização')).not.toBeNull();
-    expect(campo('NSU')).not.toBeNull();
-    const vezes = campo('Nº de cobranças');
+    expect(campo('Autorização (opcional)')).not.toBeNull();
+    expect(campo('NSU (opcional)')).not.toBeNull();
+    const vezes = campo('Vezes');
     expect([...vezes.options].map((o) => o.textContent)).toHaveLength(10);
     expect(vezes.options[0].textContent).toBe('1x de R$ 273,90');
     expect(vezes.options[2].textContent).toBe('3x de R$ 91,30');
     await clicar(radio('Mastercard'));
-    // Autorização e NSU são opcionais, com o aviso; o código aceita letras.
-    expect(status()).toBe('Pronto para receber.');
-    expect(document.body.textContent).toContain('dá para completar depois na ficha');
-    await digitar(campo('Código de autorização'), 'ab-12 c');
-    expect(campo('Código de autorização').value).toBe('AB12C');
+    // Autorização e NSU são opcionais; o código aceita letras.
+    expect(status()).toBe('');
+    expect(desligado(receber())).toBe(false);
+    await digitar(campo('Autorização (opcional)'), 'ab-12 c');
+    expect(campo('Autorização (opcional)').value).toBe('AB12C');
   });
 
   it('sem regra no contrato, o crédito vai a 12x', async () => {
     await montar({ contrato: { planName: 'Clube+ Flow' } });
-    await forma('Cartão de crédito');
-    expect(campo('Nº de cobranças').options).toHaveLength(12);
+    await forma('Crédito');
+    expect(campo('Vezes').options).toHaveLength(12);
   });
 
   it('débito é só à vista', async () => {
     await montar();
-    await forma('Cartão de débito');
-    const vezes = campo('Nº de cobranças');
-    expect(vezes.disabled).toBe(true);
-    expect(vezes.value).toContain('À vista');
+    await forma('Débito');
+    expect(campo('Vezes')).toBeNull();
     await clicar(radio('Visa'));
     await clicar(receber());
     expect(recebimento().forma).toBe('Cartão de débito');
     expect(recebimento().vezesCartao).toBeNull();
   });
 
-  it('Pix, boleto e transferência têm um campo opcional que vai em detalhe', async () => {
+  it('o Pix abre o ID da transação pelo "+", e ele vai em detalhe', async () => {
     await montar();
     await forma('Pix ou depósito');
-    expect(status()).toBe('Pronto para receber.');
-    await digitar(campo('ID da transação (opcional)'), 'E123');
-    expect(campo('Código de autorização')).toBeNull();
+    expect(status()).toBe('');
+    expect(campo('ID da transação')).toBeNull();
+    await clicar(botao('ID da transação'));
+    await digitar(campo('ID da transação'), 'E123');
+    expect(campo('Autorização (opcional)')).toBeNull();
     await clicar(receber());
     expect(recebimento().forma).toBe('Pix');
     expect(recebimento().detalhe).toBe('E123');
   });
 
-  it('cada forma tem o rótulo do seu campo, e o dinheiro não tem campo', async () => {
-    await montar();
-    await forma('Boleto');
-    expect(campo('Nº do documento (opcional)')).not.toBeNull();
-    await forma('Transferência');
-    expect(campo('Banco de origem (opcional)')).not.toBeNull();
-    await forma('Dinheiro');
-    expect(campo('Nº do documento (opcional)')).toBeNull();
-    expect(campo('Banco de origem (opcional)')).toBeNull();
-    expect(campo('ID da transação (opcional)')).toBeNull();
-    expect(campo('Código de autorização')).toBeNull();
-  });
-
-  it('trocar o detalhe de forma apaga o que estava digitado', async () => {
+  it('tirar o campo aberto pelo "+" apaga o que estava nele e devolve o foco ao link', async () => {
     await montar();
     await forma('Pix ou depósito');
-    await digitar(campo('ID da transação (opcional)'), 'E123');
-    await forma('Boleto');
-    expect(campo('Nº do documento (opcional)').value).toBe('');
+    await clicar(botao('ID da transação'));
+    await digitar(campo('ID da transação'), 'E123');
+    await clicar(document.body.querySelector('[aria-label="Tirar ID da transação"]'));
+    expect(campo('ID da transação')).toBeNull();
+    expect(document.activeElement).toBe(botao('ID da transação'));
+    await clicar(receber());
+    expect(recebimento().detalhe).toBe('');
+  });
+
+  it('Boleto e Transferência ficam em "Outra", cada um com o seu campo', async () => {
+    await montar();
+    await outra('Boleto');
+    const gatilho = document.body.querySelector('[data-slot="dropdown-menu-trigger"]');
+    expect(gatilho.textContent).toBe('Boleto');
+    expect(gatilho.getAttribute('aria-label')).toBe('Boleto, trocar a forma');
+    await clicar(botao('Nº do documento'));
+    await digitar(campo('Nº do documento'), '99');
+    await outra('Transferência');
+    // Trocar de forma apaga o detalhe da anterior.
+    expect(campo('Nº do documento')).toBeNull();
+    await clicar(botao('Banco de origem'));
+    expect(campo('Banco de origem').value).toBe('');
+    await clicar(receber());
+    expect(recebimento().forma).toBe('Transferência');
+    expect(recebimento().detalhe).toBe('');
+  });
+
+  it('voltar de "Outra" para uma forma principal limpa o botão, e o dinheiro não tem detalhe', async () => {
+    await montar();
+    await outra('Boleto');
+    await forma('Dinheiro');
+    expect(document.body.querySelector('[data-slot="dropdown-menu-trigger"]').textContent).toBe('Outra');
+    for (const nome of ['ID da transação', 'Nº do documento', 'Banco de origem', 'Cartão de outra pessoa']) expect(botao(nome), nome).toBeNull();
+  });
+
+  it('do crédito para o débito, a bandeira fica e as vezes voltam a 1', async () => {
+    await montar();
+    await forma('Crédito');
+    await clicar(radio('Visa'));
+    await escolher(campo('Vezes'), '3');
+    await forma('Débito');
+    expect(radio('Visa').getAttribute('aria-checked')).toBe('true');
+    await forma('Crédito');
+    expect(campo('Vezes').value).toBe('1');
   });
 });
 
 describe('Receber títulos: o cartão de outra pessoa', () => {
-  const chave = () => document.body.querySelector('[role="switch"]');
+  const abrir = () => botao('Cartão de outra pessoa');
+  const tirar = () => document.body.querySelector('[aria-label="Tirar o cartão de outra pessoa"]');
 
   it('só aparece no cartão e traz a nota do contrato', async () => {
     await montar();
     await forma('Pix ou depósito');
-    expect(chave()).toBeNull();
-    await forma('Cartão de crédito');
-    expect(chave()).not.toBeNull();
+    expect(abrir()).toBeNull();
+    await forma('Crédito');
+    await clicar(abrir());
     expect(corpo()).toContain('O contrato trata de cartão de terceiro. Confira a cláusula antes de aceitar');
   });
 
-  it('ligada, pede nome e CPF do titular, e o CPF inválido avisa ligado ao campo', async () => {
+  it('aberto, pede nome e CPF do titular, e o CPF inválido avisa ligado ao campo', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     await clicar(radio('Visa'));
-    await clicar(chave());
+    await clicar(abrir());
     expect(status()).toBe('Informe o nome do titular do cartão.');
     await digitar(campo('Nome do titular do cartão'), 'João Souza');
     expect(status()).toBe('Informe um CPF válido do titular do cartão.');
@@ -266,18 +309,18 @@ describe('Receber títulos: o cartão de outra pessoa', () => {
     expect(aviso.textContent).toContain('CPF inválido');
     expect(desligado(receber())).toBe(true);
     await digitar(campo('CPF do titular'), CPF_OK);
-    expect(status()).toBe('Pronto para receber.');
+    expect(status()).toBe('');
   });
 
-  it('grava o titular, e desligar a chave apaga nome e CPF', async () => {
+  it('grava o titular, e tirar o cartão de outra pessoa apaga nome e CPF', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     await clicar(radio('Visa'));
-    await clicar(chave());
+    await clicar(abrir());
     await digitar(campo('Nome do titular do cartão'), 'João Souza');
     await digitar(campo('CPF do titular'), CPF_OK);
-    await clicar(chave());
-    await clicar(chave());
+    await clicar(tirar());
+    await clicar(abrir());
     expect(campo('Nome do titular do cartão').value).toBe('');
     expect(campo('CPF do titular').value).toBe('');
     await digitar(campo('Nome do titular do cartão'), 'João Souza');
@@ -289,9 +332,9 @@ describe('Receber títulos: o cartão de outra pessoa', () => {
 
   it('trocar para uma forma sem cartão apaga o titular', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     await clicar(radio('Visa'));
-    await clicar(chave());
+    await clicar(abrir());
     await digitar(campo('Nome do titular do cartão'), 'João Souza');
     await forma('Dinheiro');
     await clicar(receber());
@@ -302,9 +345,9 @@ describe('Receber títulos: o cartão de outra pessoa', () => {
 
   it('o CPF só aparece no valor do próprio campo, nunca em atributo', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     await clicar(radio('Visa'));
-    await clicar(chave());
+    await clicar(abrir());
     await digitar(campo('Nome do titular do cartão'), 'João Souza');
     await digitar(campo('CPF do titular'), CPF_OK);
     const cpf = campo('CPF do titular');
@@ -320,17 +363,21 @@ describe('Receber títulos: o cartão de outra pessoa', () => {
 });
 
 describe('Receber títulos: data, valor e restante', () => {
-  it('a data começa em hoje, não passa de hoje e tem os atalhos Hoje e Ontem', async () => {
+  it('o dia começa em hoje, não passa de hoje e se lê como texto', async () => {
     await montar();
     await forma('Pix ou depósito');
-    const data = campo('Data do recebimento');
-    expect(data.value).toBe('2026-11-30');
-    expect(data.max).toBe('2026-11-30');
-    await clicar(botao('Ontem'));
-    expect(campo('Data do recebimento').value).toBe('2026-11-29');
-    await clicar(botao('Hoje'));
-    expect(campo('Data do recebimento').value).toBe('2026-11-30');
-    await digitar(campo('Data do recebimento'), '2026-12-01');
+    const texto = () => campo('Dia do pagamento').parentElement.textContent;
+    expect(campo('Dia do pagamento').value).toBe('2026-11-30');
+    expect(campo('Dia do pagamento').max).toBe('2026-11-30');
+    expect(texto()).toBe('Hoje');
+    await digitar(campo('Dia do pagamento'), '2026-11-29');
+    expect(texto()).toBe('Ontem');
+    await digitar(campo('Dia do pagamento'), '2026-11-20');
+    expect(texto()).toBe('20/11/2026');
+    await digitar(campo('Dia do pagamento'), '');
+    expect(texto()).toBe('Escolher');
+    expect(status()).toBe('Informe a data do recebimento.');
+    await digitar(campo('Dia do pagamento'), '2026-12-01');
     expect(status()).toBe('A data do recebimento não pode ser futura.');
     expect(desligado(receber())).toBe(true);
   });
@@ -339,13 +386,14 @@ describe('Receber títulos: data, valor e restante', () => {
     await montar();
     await clicar(caixa('Parcela 5 de 10'));
     await forma('Pix ou depósito');
-    await digitar(campo('Valor a receber'), '400,00');
-    expect(campo('Valor a receber').value).toBe('400,00');
-    const dist = document.body.querySelector('[aria-label="Como o valor será usado"]');
-    expect(dist.textContent).toContain('Paga R$ 273,90');
-    expect(dist.textContent).toContain('Paga R$ 126,10, fica R$ 147,80');
-    expect(campo('Vencimento do restante').value).toBe('2027-01-05');
-    await digitar(campo('Vencimento do restante'), '2026-12-20');
+    await digitar(campo('Valor recebido'), '400,00');
+    expect(campo('Valor recebido').value).toBe('400,00');
+    expect(destino('Parcela 4 de 10')).toBe('');
+    expect(destino('Parcela 5 de 10')).toBe('paga R$ 126,10');
+    expect(faltam().textContent).toBe('Faltam R$ 147,80');
+    expect(corpo()).toContain('da Parcela 5 de 10, vencem em');
+    expect(vencimentoDoResto().value).toBe('2027-01-05');
+    await digitar(vencimentoDoResto(), '2026-12-20');
     await clicar(receber());
     expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['t4', 't5']);
     expect(recebimento().valorCentavos).toBe(40000);
@@ -355,8 +403,8 @@ describe('Receber títulos: data, valor e restante', () => {
   it('o vencimento padrão do restante nunca é antes de hoje', async () => {
     await montar({ titulo: T3 });
     await forma('Pix ou depósito');
-    await digitar(campo('Valor a receber'), '100,00');
-    expect(campo('Vencimento do restante').value).toBe('2026-11-30');
+    await digitar(campo('Valor recebido'), '100,00');
+    expect(vencimentoDoResto().value).toBe('2026-11-30');
   });
 
   it('um título em ordem fica "em aberto" quando o valor não alcança', async () => {
@@ -364,41 +412,65 @@ describe('Receber títulos: data, valor e restante', () => {
     await clicar(caixa('Parcela 5 de 10'));
     await clicar(caixa('Parcela 6 de 10'));
     await forma('Dinheiro');
-    await digitar(campo('Valor a receber'), '200,00');
-    const dist = document.body.querySelector('[aria-label="Como o valor será usado"]');
-    expect(dist.textContent).toContain('Paga R$ 200,00, fica R$ 73,90');
-    expect(dist.textContent).toContain('Fica em aberto');
+    await digitar(campo('Valor recebido'), '200,00');
+    expect(destino('Parcela 4 de 10')).toBe('paga R$ 200,00');
+    expect(destino('Parcela 5 de 10')).toBe('fica em aberto');
+    expect(destino('Parcela 6 de 10')).toBe('fica em aberto');
   });
 
   it('valor acima do total marcado é recusado', async () => {
     await montar();
     await forma('Pix ou depósito');
-    await digitar(campo('Valor a receber'), '300,00');
-    const valor = campo('Valor a receber');
+    await digitar(campo('Valor recebido'), '300,00');
+    const valor = campo('Valor recebido');
     expect(valor.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(valor.getAttribute('aria-describedby')).textContent).toBe('O valor recebido passa do total dos títulos marcados.');
-    expect(status()).toBe('O valor recebido passa do total dos títulos marcados.');
+    expect(document.getElementById(valor.getAttribute('aria-describedby')).textContent).toBe('O valor passa do total das parcelas marcadas.');
+    expect(status()).toBe('O valor passa do total das parcelas marcadas.');
     expect(desligado(receber())).toBe(true);
   });
 
   it('valor igual ao total não pede vencimento nem gera restante', async () => {
     await montar();
     await forma('Pix ou depósito');
-    expect(campo('Vencimento do restante')).toBeNull();
+    expect(vencimentoDoResto()).toBeNull();
     await clicar(receber());
     expect(recebimento().vencimentoRestante).toBeNull();
+  });
+
+  it('o valor apagado não vira o total sozinho, e o link volta para ele', async () => {
+    await montar();
+    await forma('Dinheiro');
+    await digitar(campo('Valor recebido'), '');
+    expect(status()).toBe('Informe o valor recebido.');
+    expect(receber().textContent).toBe('Receber');
+    expect(desligado(receber())).toBe(true);
+    await clicar(receber());
+    expect(receberTitulos).not.toHaveBeenCalled();
+    await clicar(botao('Voltar para o total, R$ 273,90'));
+    expect(campo('Valor recebido').value).toBe('273,90');
+    expect(document.activeElement).toBe(campo('Valor recebido'));
+    expect(status()).toBe('');
+  });
+
+  it('digitar o próprio total volta a acompanhar a seleção', async () => {
+    await montar();
+    await digitar(campo('Valor recebido'), '100,00');
+    await digitar(campo('Valor recebido'), '273,90');
+    await clicar(caixa('Parcela 5 de 10'));
+    expect(campo('Valor recebido').value).toBe('547,80');
   });
 });
 
 describe('Receber títulos: gravar', () => {
   it('manda os dados certos e mostra o resumo, e só o Fechar chama onDone', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     await clicar(radio('Mastercard'));
-    await digitar(campo('Código de autorização'), '048213');
-    await digitar(campo('NSU'), '7721045');
-    await digitar(campo('Observação (opcional)'), 'Cliente pagou na recepção');
-    await act(async () => { campo('Nº de cobranças').value = '3'; campo('Nº de cobranças').dispatchEvent(new Event('change', { bubbles: true })); });
+    await digitar(campo('Autorização (opcional)'), '048213');
+    await digitar(campo('NSU (opcional)'), '7721045');
+    await clicar(botao('Observação'));
+    await digitar(campo('Observação'), 'Cliente pagou na recepção');
+    await escolher(campo('Vezes'), '3');
     await clicar(receber());
     expect(receberTitulos).toHaveBeenCalledTimes(1);
     const arg = receberTitulos.mock.calls[0][0];
@@ -418,7 +490,7 @@ describe('Receber títulos: gravar', () => {
       vencimentoRestante: null,
     });
     expect(toast.success).toHaveBeenCalled();
-    expect(corpo()).toContain('Título pago');
+    expect(corpo()).toContain('Recebido');
     expect(onDone).not.toHaveBeenCalled();
     await clicar(document.body.querySelector('[data-slot="recibo-fechar"]'));
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -427,15 +499,16 @@ describe('Receber títulos: gravar', () => {
   it('o resumo do pagamento em parte diz o restante e o vencimento', async () => {
     await montar();
     await forma('Pix ou depósito');
-    await digitar(campo('Valor a receber'), '200,00');
-    await digitar(campo('Vencimento do restante'), '2026-12-20');
+    await digitar(campo('Valor recebido'), '200,00');
+    await digitar(vencimentoDoResto(), '2026-12-20');
     await clicar(receber());
-    expect(corpo()).toContain('Pago em parte, restante de R$ 73,90 em 20/12');
+    expect(corpo()).toContain('Recebido em parte');
+    expect(corpo()).toContain('Restante, vence em 20/12/2026R$ 73,90');
   });
 
-  it('"Receber depois" fecha sem gravar', async () => {
+  it('o X fecha sem gravar', async () => {
     await montar();
-    await clicar(botao('Receber depois'));
+    await clicar(document.body.querySelector('[data-slot="dialog-close"]'));
     expect(receberTitulos).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -466,20 +539,18 @@ describe('Receber títulos: ordem, clique duplo e resumo', () => {
     await montar();
     await clicar(caixa('Parcela 3 de 10'));
     await forma('Pix ou depósito');
-    await digitar(campo('Valor a receber'), '400,00');
-    const dist = document.body.querySelector('[aria-label="Como o valor será usado"]');
-    expect(dist.textContent).toContain('Paga R$ 273,90');
-    expect(dist.textContent).toContain('Paga R$ 126,10, fica R$ 147,80');
+    await digitar(campo('Valor recebido'), '400,00');
+    expect(destino('Parcela 3 de 10')).toBe('');
+    expect(destino('Parcela 4 de 10')).toBe('paga R$ 126,10');
     await clicar(receber());
     expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['t3', 't4']);
-    expect(dist.textContent.indexOf('Parcela 3')).toBeLessThan(dist.textContent.indexOf('Parcela 4'));
   });
 
   it('a lista fora de ordem é ordenada por ordem e vencimento', async () => {
     await montar({ titulo: T5, titulos: [T6, T5, T3, T4] });
     const nomes = [...document.body.querySelectorAll('label[for^="tit-"]')].map((l) => l.textContent.slice(0, 15));
     expect(nomes).toEqual(['Parcela 3 de 10', 'Parcela 4 de 10', 'Parcela 5 de 10', 'Parcela 6 de 10']);
-    await clicar(botao('Selecionar todos'));
+    for (const n of [6, 4, 3]) await clicar(caixa(`Parcela ${n} de 10`));
     await forma('Dinheiro');
     await clicar(receber());
     expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['t3', 't4', 't5', 't6']);
@@ -489,13 +560,13 @@ describe('Receber títulos: ordem, clique duplo e resumo', () => {
     const a = { ...T4, id: 'a', ordem: 1, vencimento: '2026-12-20' };
     const b = { ...T4, id: 'b', ordem: 1, vencimento: '2026-12-05' };
     await montar({ titulo: a, titulos: [a, b] });
-    await clicar(botao('Selecionar todos'));
+    await clicar(document.getElementById('tit-b'));
     await forma('Dinheiro');
     await clicar(receber());
     expect(receberTitulos.mock.calls[0][0].titulos.map((t) => t.id)).toEqual(['b', 'a']);
   });
 
-  it('dois cliques rápidos em "Receber agora" gravam uma vez só', async () => {
+  it('dois cliques rápidos em "Receber" gravam uma vez só', async () => {
     let solta;
     receberTitulos.mockImplementationOnce(() => new Promise((r) => { solta = r; }));
     await montar();
@@ -504,14 +575,14 @@ describe('Receber títulos: ordem, clique duplo e resumo', () => {
     await act(async () => { b.click(); b.click(); });
     expect(receberTitulos).toHaveBeenCalledTimes(1);
     await act(async () => { solta(); });
-    expect(corpo()).toContain('Título pago');
+    expect(corpo()).toContain('Recebido');
   });
 
   it('o resumo mostra só o final do CPF do titular', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     await clicar(radio('Visa'));
-    await clicar(document.body.querySelector('[role="switch"]'));
+    await clicar(botao('Cartão de outra pessoa'));
     await digitar(campo('Nome do titular do cartão'), 'João Souza');
     await digitar(campo('CPF do titular'), CPF_OK);
     await clicar(receber());
@@ -520,23 +591,61 @@ describe('Receber títulos: ordem, clique duplo e resumo', () => {
     expect(corpo()).not.toContain(CPF_OK.replace(/\D/g, ''));
   });
 
-  it('os blocos que surgem entram com movimento: aviso de vencido, distribuição e restante', async () => {
+  it('os blocos que surgem entram com movimento: aviso de vencida e o que falta', async () => {
     await montar();
     await clicar(caixa('Parcela 3 de 10'));
     await forma('Pix ou depósito');
-    await digitar(campo('Valor a receber'), '400,00');
-    const aviso = [...document.body.querySelectorAll('div')].find((d) => d.textContent.startsWith('Há título vencido'));
+    await digitar(campo('Valor recebido'), '400,00');
+    const aviso = [...document.body.querySelectorAll('p')].find((d) => d.textContent.startsWith('Há parcela vencida'));
     expect(aviso.className).toContain('recebe-entra');
-    expect(document.body.querySelector('[aria-label="Como o valor será usado"]').className).toContain('recebe-entra');
-    expect(campo('Vencimento do restante').closest('.recebe-entra')).not.toBeNull();
+    expect(faltam().closest('.recebe-entra')).not.toBeNull();
   });
 
-  it('os títulos das seções são títulos de verdade', async () => {
+  it('o Receber com algo faltando leva ao campo que falta', async () => {
     await montar();
-    const hs = [...document.body.querySelectorAll('h3')].map((h3) => h3.textContent);
-    expect(hs.some((t) => t.startsWith('Títulos a receber'))).toBe(true);
-    expect(hs.some((t) => t.startsWith('Como o cliente pagou?'))).toBe(true);
-    expect(hs.some((t) => t.startsWith('Dados do pagamento'))).toBe(true);
+    await clicar(receber());
+    expect(document.activeElement).toBe(radio('Crédito'));
+    await forma('Crédito');
+    await clicar(receber());
+    expect(document.activeElement).toBe(radio('Visa'));
+    await clicar(radio('Visa'));
+    await clicar(botao('Cartão de outra pessoa'));
+    await digitar(campo('Nome do titular do cartão'), 'João Souza');
+    await clicar(document.body.querySelector('[role="status"] button'));
+    expect(document.activeElement).toBe(campo('CPF do titular'));
+    expect(receberTitulos).not.toHaveBeenCalled();
+  });
+});
+
+describe('Receber títulos: muitas parcelas', () => {
+  const DEZ = Array.from({ length: 10 }, (_, i) => ({ ...base, id: `p${i + 1}`, rotulo: `${i + 1} de 10`, ordem: i + 1, vencimento: `2027-${String(i + 1).padStart(2, '0')}-05` }));
+  const caixas = () => document.body.querySelectorAll('[role="checkbox"]').length;
+
+  it('mostra cinco e a que abriu marcada, que não some ao ser desmarcada', async () => {
+    await montar({ titulo: DEZ[7], titulos: DEZ });
+    expect(caixas()).toBe(6);
+    expect(caixa('Parcela 8 de 10').getAttribute('aria-checked')).toBe('true');
+    await clicar(caixa('Parcela 8 de 10'));
+    expect(caixa('Parcela 8 de 10').getAttribute('aria-checked')).toBe('false');
+    await clicar(botao('Mostrar mais 4'));
+    expect(caixas()).toBe(10);
+    expect(botao('Mostrar mais')).toBeNull();
+    expect(document.activeElement).toBe(caixa('Parcela 6 de 10'));
+  });
+
+  it('"Marcar todas" mostra a lista inteira e "Desmarcar todas" limpa', async () => {
+    await montar({ titulo: DEZ[0], titulos: DEZ });
+    await clicar(botao('Marcar todas'));
+    expect(caixas()).toBe(10);
+    expect(campo('Valor recebido').value).toBe('2.739,00');
+    await clicar(botao('Desmarcar todas'));
+    expect(status()).toBe('Marque ao menos uma parcela.');
+  });
+
+  it('até cinco parcelas, não há rodapé na lista', async () => {
+    await montar();
+    expect(botao('Mostrar mais')).toBeNull();
+    expect(botao('Marcar todas')).toBeNull();
   });
 });
 
@@ -551,7 +660,8 @@ describe('Receber títulos: a parcela marcada que muda com o pop-up aberto', () 
         h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo: T4, titulos: [T4, T5, T6], contrato: { planName: 'Clube+ Flow', parcelasRegra: 10 }, marcados: ['t3', 't4'], agora: AGORA, onClose, onDone })));
     });
     expect(corpo()).toContain('Uma parcela marcada mudou. Feche e abra de novo.');
-    expect(corpo()).not.toContain('2 títulos marcados');
+    // Nenhum valor no botão: a soma já não é a que a pessoa conferiu.
+    expect(receber().textContent).toBe('Receber');
     expect(status()).toBe('Uma parcela marcada mudou. Feche e abra de novo.');
     expect(desligado(receber())).toBe(true);
     await clicar(receber());

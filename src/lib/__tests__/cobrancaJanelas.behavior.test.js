@@ -256,7 +256,7 @@ describe('Nova cobrança', () => {
     expect(dialogo().textContent).toContain('Camiseta');
     expect(dialogo().textContent).toContain('R$ 80,00');
     expect(onDone).not.toHaveBeenCalled();
-    await clicar(botao('Receber depois'));
+    await clicar(document.body.querySelector('[data-slot="dialog-close"]'));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 

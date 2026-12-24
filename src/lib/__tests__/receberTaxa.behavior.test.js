@@ -35,7 +35,6 @@ const campo = (rotulo) => {
   const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim() === rotulo);
   return label ? document.getElementById(label.htmlFor) : null;
 };
-const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)) || null;
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const forma = async (nome) => clicar([...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === nome));
 const escolher = async (select, valor) => {
@@ -54,16 +53,16 @@ describe('Receber: taxa da maquininha', () => {
     await montar();
     await forma('Pix ou depósito');
     expect(taxa().textContent).toBe('Taxa da maquininha: R$ 2,74 (1%)');
-    expect(campo('Valor a receber').value).toBe('273,90');
-    await clicar(botao('Receber agora'));
+    expect(campo('Valor recebido').value).toBe('273,90');
+    await clicar(document.body.querySelector('[data-slot="receber"]'));
     expect(receberTitulos.mock.calls[0][0].recebimento.valorCentavos).toBe(27390);
   });
 
   it('no crédito, segue as vezes, com a vez anterior de reserva', async () => {
     await montar();
-    await forma('Cartão de crédito');
+    await forma('Crédito');
     expect(taxa().textContent).toBe('Taxa da maquininha: R$ 8,76 (3,2%)');
-    await escolher(campo('Nº de cobranças'), '3');
+    await escolher(campo('Vezes'), '3');
     expect(taxa().textContent).toBe('Taxa da maquininha: R$ 11,23 (4,1%)');
   });
 
