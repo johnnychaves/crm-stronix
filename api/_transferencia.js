@@ -44,6 +44,12 @@ const COMPROVANTES_PATH = 'stronix_comprovantes';
 const BATCH_LIMIT = 500;
 const GET_ALL_LIMIT = 300;
 const IN_LIMIT = 30;
+// Quantos leads de cada lote levam o carimbo do sino. O aviso é um só e mostra
+// quatro nomes, com o total no carimbo. Carimbar todos encheria a consulta do
+// sino (30 mais novos) e esconderia as transferências de antes.
+const CARIMBOS_POR_LOTE = 5;
+const CARIMBO = ['consultantChangedAt', 'consultantChangedByName', 'consultantChangedByAuthUid', 'consultantChangedLote'];
+const SEM_CARIMBO = Object.freeze(Object.fromEntries(CARIMBO.map((c) => [c, null])));
 
 export const TRANSFERENCIA_MSG = Object.freeze({
   soGestor: 'Só o gestor transfere carteira.',
@@ -89,7 +95,9 @@ async function abrirComoGestor(req, res) {
   return { auth, membro: quem.membro };
 }
 
-async function gravarEmLotes(ops) {
+// `aoGravar` recebe cada pedaço depois de gravado: a transferência que falha no
+// meio sabe o que passou.
+async function gravarEmLotes(ops, aoGravar) {
   for (const pedaco of lotes(ops, BATCH_LIMIT)) {
     const batch = adminDb.batch();
     for (const op of pedaco) {
@@ -97,7 +105,28 @@ async function gravarEmLotes(ops) {
       else batch.update(op.ref, op.data);
     }
     await batch.commit();
+    aoGravar?.(pedaco);
   }
+}
+
+// O carimbo que o lead tinha antes de passar, para o Desfazer devolver.
+function carimboDe(lead) {
+  return lead.consultantChangedAt ? Object.fromEntries(CARIMBO.map((c) => [c, lead[c] ?? null])) : null;
+}
+
+// O aviso de quem recebeu, depois de os leads passarem: assim o total é o do que
+// foi gravado, também quando a gravação falha no meio.
+async function avisarQuemRecebeu({ passados, loteId, autor }) {
+  const porPessoa = new Map();
+  for (const p of passados) porPessoa.set(p.para, [...(porPessoa.get(p.para) || []), p.ref]);
+  const ops = [...porPessoa.values()].flatMap((refs) => refs.slice(0, CARIMBOS_POR_LOTE).map((ref) => ({
+    ref,
+    data: {
+      consultantChangedAt: agoraDoServidor(), consultantChangedByName: autor.name, consultantChangedByAuthUid: autor.authUid,
+      consultantChangedLote: { id: loteId, total: refs.length },
+    },
+  })));
+  await gravarEmLotes(ops);
 }
 
 // As parcelas e os comprovantes dos leads acompanham o dono novo (Financeiro,
@@ -188,6 +217,8 @@ export async function handleTransferir(req, res) {
     const ops = [];
     const feitos = [];
     const pulados = [];
+    // O id nasce antes: é o do lote no carimbo do sino de quem recebe.
+    const transferenciaRef = dataCollection(tenantId, TRANSFERENCIAS_PATH).doc();
     for (const it of itens) {
       const lead = leads.get(it.leadId);
       const para = recebem.get(it.para);
@@ -199,14 +230,25 @@ export async function handleTransferir(req, res) {
         const patch = professorChangePatch(lead, para.id, para.nome, agora);
         if (patch) ops.push({ ref: lead.ref, data: patch });
       } else {
-        ops.push({ ref: lead.ref, data: { consultantId: para.id, consultantName: para.nome || 'Consultor', consultantAuthUid: para.authUid } });
+        ops.push({
+          ref: lead.ref, para: para.id,
+          data: { consultantId: para.id, consultantName: para.nome || 'Consultor', consultantAuthUid: para.authUid, ...SEM_CARIMBO },
+        });
         const reg = opRegistro(tenantId, autor, lead, deNome, para.nome || 'Consultor');
         if (reg) ops.push(reg);
       }
-      feitos.push({ leadId: lead.id, para: para.id });
+      const antes = tipo === TIPO.CONSULTOR ? carimboDe(lead) : null;
+      feitos.push({ leadId: lead.id, para: para.id, ...(antes && { antes }) });
     }
 
-    if (ops.length) await gravarEmLotes(ops);
+    const passados = [];
+    try {
+      await gravarEmLotes(ops, (pedaco) => passados.push(...pedaco.filter((op) => op.para)));
+    } finally {
+      // Sem o aviso, a transferência vale igual: a falha dele não a derruba.
+      await avisarQuemRecebeu({ passados, loteId: transferenciaRef.id, autor })
+        .catch((error) => captureError(erroLimpo('carteira-transferir aviso', error), req));
+    }
     if (tipo === TIPO.CONSULTOR && feitos.length) {
       if (hasModule(await lerModulos(tenantId), MODULES.FALTOSOS)) {
         const uidPorLead = new Map(feitos.map((f) => [f.leadId, recebem.get(f.para).authUid ?? null]));
@@ -217,12 +259,11 @@ export async function handleTransferir(req, res) {
     let transferenciaId = null;
     if (feitos.length) {
       const nomes = Object.fromEntries([...recebem.values()].map((p) => [p.id, p.nome ?? null]));
-      const ref = dataCollection(tenantId, TRANSFERENCIAS_PATH).doc();
-      await ref.set({
+      await transferenciaRef.set({
         tenantId, tipo, de, deNome, deAuthUid, itens: feitos, nomes, total: feitos.length,
         em: agoraDoServidor(), porId: autor.id, porNome: autor.name, porAuthUid: auth.uid, desfeitaEm: null,
       });
-      transferenciaId = ref.id;
+      transferenciaId = transferenciaRef.id;
       if (tipo === TIPO.CONSULTOR) {
         // A nota de sempre do Migrar leads, sem lead: o rastro geral da troca.
         const quem = Object.values(nomes).filter(Boolean).join(', ');
@@ -283,7 +324,15 @@ export async function handleDesfazer(req, res) {
         const patch = professorChangePatch(lead, t.de, deNome, agora);
         if (patch) ops.push({ ref: lead.ref, data: patch });
       } else {
-        ops.push({ ref: lead.ref, data: { consultantId: t.de, consultantName: deNome || 'Consultor', consultantAuthUid: deAuthUid } });
+        // Voltar para quem já era o responsável não é aviso: o carimbo é o de
+        // antes da transferência, que a pessoa pode ainda não ter lido.
+        ops.push({
+          ref: lead.ref,
+          data: {
+            consultantId: t.de, consultantName: deNome || 'Consultor', consultantAuthUid: deAuthUid,
+            ...(it.antes ?? SEM_CARIMBO),
+          },
+        });
         const reg = opRegistro(tenantId, autor, lead, t.nomes?.[it.para] ?? null, deNome || 'Consultor');
         if (reg) ops.push(reg);
       }

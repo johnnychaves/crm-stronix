@@ -44,6 +44,15 @@ export function lerPassagens(body, hoje = hojeEmBrasilia()) {
 const menorHora = (a, b) => (a && b ? (a < b ? a : b) : a || b || null);
 const ordenar = (lista) => [...lista].sort((x, y) => String(x).localeCompare(String(y), 'pt-BR'));
 
+// Todas as passagens do dia, em ordem e sem repetir. A `hora` continua sendo só
+// a primeira, e sem as outras quem treina de manhã e volta à noite para a aula
+// não aparecia como tendo chegado (Johnny, 22/12/2026). O dia de antes entra com
+// a hora que tem. O teto segura o documento se o log vier estranho.
+const HORAS_POR_DIA = 30;
+const juntarHoras = (antes, hora) => [...new Set([
+  ...(Array.isArray(antes?.horas) ? antes.horas : [antes?.hora]), hora,
+].filter(Boolean))].sort().slice(-HORAS_POR_DIA);
+
 // Soma a passagem ao documento do mês. `atual` é o documento lido (ou null).
 // `mudou` diz se o dia gravado é diferente do que já existia.
 export function mesclarDia(atual, { leadId, dia, hora }) {
@@ -51,10 +60,14 @@ export function mesclarDia(atual, { leadId, dia, hora }) {
   const antes = dias[dia] || null;
   const novo = {
     hora: menorHora(antes?.hora ?? null, hora),
+    horas: juntarHoras(antes, hora),
     origens: ordenar(new Set([...(Array.isArray(antes?.origens) ? antes.origens : []), 'catraca'])),
     modalidades: Array.isArray(antes?.modalidades) ? antes.modalidades : [],
   };
-  const igual = Boolean(antes) && antes.hora === novo.hora && JSON.stringify(antes.origens) === JSON.stringify(novo.origens);
+  // O dia de antes das `horas` não é regravado só por a mesma passagem chegar de novo.
+  const horasAntes = Array.isArray(antes?.horas) ? antes.horas : [antes?.hora].filter(Boolean);
+  const igual = Boolean(antes) && antes.hora === novo.hora && JSON.stringify(horasAntes) === JSON.stringify(novo.horas)
+    && JSON.stringify(antes.origens) === JSON.stringify(novo.origens);
   dias[dia] = novo;
   return { doc: { leadId, mes: dia.slice(0, 7), dias }, mudou: !igual };
 }

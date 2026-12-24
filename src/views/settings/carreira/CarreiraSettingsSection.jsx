@@ -11,6 +11,7 @@ import { useCarreira } from '../../../hooks/useCarreira.js';
 import { gravarTrilhaDaPessoa, salvarTrilha, tirarDoPlano } from '../../../lib/carreiraWrites.js';
 import { numerosDaBase } from '../../../lib/carreira/numeros.js';
 import { novaTrilha, pessoasDaTrilha, pessoasPorNivel, totalDePessoas } from '../../../lib/carreira/rascunho.js';
+import { podeTrocarNivel } from '../../../lib/acesso.js';
 import { hrefFor } from '../../../lib/routes.js';
 import {
   BASE_UI, BOTAO_PRIMARIO, maiuscula, numerosContamTexto, paraQuemTexto, pessoasTexto, quandoTexto,
@@ -102,7 +103,9 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
   const voltarALista = () => navigate(listaHref, { replace: true, state: location.state });
 
   if (!trilhas) return <p className="text-[13px] text-muted-foreground">Carregando as trilhas…</p>;
-  const aviso = carreira?.erro && (
+  // Sem a leitura, `trilhas` são as padrão: editar e salvar daqui gravaria por
+  // cima da trilha da academia.
+  if (carreira?.erro) return (
     <p role="alert" className="text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para ler as trilhas gravadas. Recarregue a página.</p>
   );
 
@@ -117,7 +120,9 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
 
   // A aba Pessoas grava no cadastro da pessoa, na hora. Devolvem se gravou,
   // como o onSalvar do balão "Trilha e nível" espera.
+  const podeMudar = (pessoa) => podeTrocarNivel(appUser, pessoa);
   const gravarPessoa = async (pessoa, dados) => {
+    if (!podeMudar(pessoa)) return false;
     try {
       await gravarTrilhaDaPessoa(db, pessoa, dados);
       toast.success('Trilha e nível salvos.');
@@ -128,6 +133,7 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
     }
   };
   const tirarPessoa = async (pessoa) => {
+    if (!podeMudar(pessoa)) return false;
     try {
       await tirarDoPlano(db, pessoa);
       toast.success(`${pessoa.nome || 'A pessoa'} saiu do plano de carreira.`);
@@ -154,7 +160,6 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
     };
     return (
       <div className="flex flex-col gap-4">
-        {aviso}
         <TrilhaEditor
           key={aberta.id}
           inicial={aberta}
@@ -163,6 +168,7 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
           pessoas={pessoas}
           aba={trilhaAba === 'regras' || (trilhaAba === 'pessoas' && gravada) ? trilhaAba : 'metas'}
           equipe={gravada ? pessoasDaTrilha(gravada, { professores, usuarios: usersList }) : null}
+          podeMudarPessoa={podeMudar}
           onGravarPessoa={gravarPessoa}
           onTirarPessoa={tirarPessoa}
           onAba={(a) => onAba(aberta.id, a)}
@@ -203,7 +209,6 @@ export function CarreiraSettingsSection({ db, appUser, usersList, listenersActiv
       >
         <NovaTrilha onCriar={criar} />
       </SettingsSectionHeader>
-      {aviso}
       <ul className="grid gap-3">
         {ativas.map((t) => (
           <li key={t.id}>

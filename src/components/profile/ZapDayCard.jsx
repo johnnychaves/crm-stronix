@@ -1,18 +1,19 @@
 // O cartão do dia do Stronizap na linha do tempo da ficha (Parte B, PR 3,
 // desenho B): as linhas de sinal de um dia ("Lead escreveu", "Resposta de Ana
-// Souza", "Resposta da IA", "Mensagem automática" da régua) num bloco só, da mais nova para a mais antiga. Os
-// textos saem de zapDayRows, em lib/timeline.js. Quem junta as linhas é o
+// Souza", "Resposta da IA", "Mensagem automática") num bloco só, da mais nova
+// para a mais antiga. Com `semZap`, é o cartão dos e-mails e avisos do app que
+// saíram sozinhos no dia, sem a marca do Stronizap. Os textos saem de zapDayRows, em lib/timeline.js. Quem junta as linhas é o
 // groupZapSignalDays, e o TimelineEvent põe o cartão na régua.
 import { StronizapBadge } from '../brand/StronizapMark.jsx';
 import { zapDayRows } from '../../lib/timeline.js';
 
-export function ZapDayCard({ rows }) {
+export function ZapDayCard({ rows, semZap = false }) {
   const linhas = zapDayRows(rows);
   return (
     <div className="mt-1 max-w-[560px] rounded-xl border border-border bg-muted/40 px-3 py-2">
       <p className="flex flex-wrap items-center gap-2 pb-1 text-[13.5px] font-semibold">
-        <StronizapBadge />
-        Conversa no Stronizap
+        {!semZap && <StronizapBadge />}
+        {semZap ? 'Mensagens automáticas' : 'Conversa no Stronizap'}
       </p>
       <ul>
         {linhas.map((l) => (

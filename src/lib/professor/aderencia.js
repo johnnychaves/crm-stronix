@@ -13,8 +13,9 @@
 //   - nenhum dia de segunda a sexta, ao meio-dia, o encontra trancado.
 // Só entram as semanas que já têm registro importado e que acabaram (sábado
 // às 00:00 até o corte). Aluno sem registro na semana teve nenhuma presença.
-// Sem nenhuma presença de aluno da turma em semana nenhuma, a lista volta
-// vazia: o relatório importado não cobre a modalidade do professor.
+// A lista começa na primeira semana com presença de alguém da turma, porque
+// antes dela o registro não cobria a modalidade do professor. Sem nenhuma, volta
+// vazia.
 import { pct } from '../crm/stats.js';
 import { fromDateInputValue, toDateInputValue } from '../dates.js';
 import { professorAt } from '../professorHistory.js';
@@ -57,7 +58,8 @@ function contaNaSemana(contratos, segunda) {
 
 // [{ semana, contam, aderentes, umaPresenca, nenhuma, taxa, umaIds, nenhumaIds }],
 // da semana mais nova para a mais antiga. umaIds e nenhumaIds são os leads que
-// vieram uma vez e os que não vieram: o "Ver quem chamar" da aba.
+// vieram uma vez (com a barra acima de 2, os que vieram menos que ela) e os que
+// não vieram: o "Ver quem chamar" da aba.
 export function aderenciaPorSemana({ presencas, leads, contratos, planos, professor, asOf = new Date(), barra = BARRA_PADRAO }) {
   const porChave = new Map();
   const semanas = new Set();
@@ -69,10 +71,13 @@ export function aderenciaPorSemana({ presencas, leads, contratos, planos, profes
   const leadsById = new Map((leads || []).map((l) => [l.id, l]));
   const daModalidade = contratosDaModalidade(contratos, professor, planos);
   const linhas = [];
-  let algumRegistro = false;
+  // Quantas linhas valem: até a semana mais antiga com presença de alguém da
+  // turma. Antes dela o registro ainda não cobria a modalidade.
+  let ateOnde = 0;
   [...semanas].sort().reverse().forEach((semana) => {
     const segunda = fromDateInputValue(semana);
     if (!segunda || dia(segunda, 5) > asOf) return;
+    let algumRegistro = false;
     const linha = { semana, contam: 0, aderentes: 0, umaPresenca: 0, nenhuma: 0, umaIds: [], nenhumaIds: [] };
     daModalidade.forEach((lista, leadId) => {
       const lead = leadsById.get(leadId);
@@ -81,14 +86,15 @@ export function aderenciaPorSemana({ presencas, leads, contratos, planos, profes
       if (n > 0) algumRegistro = true;
       linha.contam += 1;
       if (n >= barra) linha.aderentes += 1;
-      else if (n === 1) { linha.umaPresenca += 1; linha.umaIds.push(leadId); } else if (n === 0) { linha.nenhuma += 1; linha.nenhumaIds.push(leadId); }
+      else if (n > 0) { linha.umaPresenca += 1; linha.umaIds.push(leadId); } else { linha.nenhuma += 1; linha.nenhumaIds.push(leadId); }
     });
     linhas.push({ ...linha, taxa: pct(linha.aderentes, linha.contam) });
+    if (algumRegistro) ateOnde = linhas.length;
   });
-  // Nenhum aluno da turma tem presença importada: a modalidade dele não entra
-  // no relatório importado (hoje só o funcional), e a aderência é "sem dados",
-  // não 0%.
-  return algumRegistro ? linhas : [];
+  // O relatório da Next Fit cobria só o funcional, e a catraca começou depois:
+  // as semanas de antes não têm registro da turma de musculação, e isso é "sem
+  // dados", não 0%. Sem presença em semana nenhuma, a lista é vazia.
+  return linhas.slice(0, ateOnde);
 }
 
 // Aluno-semanas aderentes ÷ que contam, nas semanas com a segunda-feira em

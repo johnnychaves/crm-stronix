@@ -32,9 +32,9 @@ export const readableOn = (hex) => (contrastRatio(hex, '#FFFFFF') >= 3 ? '#FFFFF
 // A cor usada como traço ou texto sobre o fundo escuro (barra de progresso, anel de foco,
 // ícones): clareia até chegar a 4,5:1. Uma cor escura demais para o fundo da página
 // sumiria nesses usos, e o botão, que usa a cor pura, não depende disso.
-export function accentOnDark(hex, bg = PAGE_BG) {
+export function accentOnDark(hex, bg = PAGE_BG, min = 4.5) {
   let c = hex;
-  for (let i = 0; i < 12 && contrastRatio(c, bg) < 4.5; i += 1) {
+  for (let i = 0; i < 12 && contrastRatio(c, bg) < min; i += 1) {
     c = `#${[0, 1, 2].map((k) => Math.round(channel(c, k) + (255 - channel(c, k)) * 0.15).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
   }
   return c;
@@ -44,4 +44,13 @@ export function accentOnDark(hex, bg = PAGE_BG) {
 export function accentVars(value) {
   const accent = normalizeAccent(value) || DEFAULT_ACCENT;
   return { '--ur-acc': accent, '--ur-acc-ink': readableOn(accent), '--ur-acc-t': accentOnDark(accent) };
+}
+
+// As cores do link universal de indicação, em que a cor da academia desenha as peças
+// sobre o preto e depois toma a tela. `cor` só clareia se sumiria no preto (3:1, WCAG
+// 1.4.11), `sobre` é o desenho e o título em cima dela, e `texto` é o texto pequeno.
+export function coresDaCena(value) {
+  const cor = accentOnDark(normalizeAccent(value) || DEFAULT_ACCENT, '#000000', 3);
+  const texto = contrastRatio(cor, '#FFFFFF') >= contrastRatio(cor, PAGE_BG) ? '#FFFFFF' : PAGE_BG;
+  return { cor, sobre: readableOn(cor), texto };
 }

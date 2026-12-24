@@ -14,7 +14,8 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 // hoje: { key: 'AAAA-MM-DD', date (meia-noite local), count, today }. `rows`
 // são as linhas do relatório, já recortadas pelo período; `dateOf(row)` diz o
 // dia de cada uma (Date). Linha sem data, ou com data fora dos dias, não conta.
-export function porDia(rows, period, dateOf, now) {
+// `valorDe(row)` soma um valor no lugar de contar (o dinheiro de Recebimentos).
+export function porDia(rows, period, dateOf, now, valorDe = () => 1) {
   const first = startOfDay(period.start);
   const lastOfPeriod = startOfDay(new Date(Math.max(period.start.getTime(), period.fullEnd.getTime() - 1)));
   const today = startOfDay(now);
@@ -32,7 +33,7 @@ export function porDia(rows, period, dateOf, now) {
     const when = dateOf(row);
     if (!isDate(when)) continue;
     const day = byKey.get(dayKeyOf(when));
-    if (day) day.count += 1;
+    if (day) day.count += valorDe(row);
   }
   return days;
 }

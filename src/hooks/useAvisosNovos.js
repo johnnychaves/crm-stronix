@@ -1,13 +1,13 @@
 // As notificações novas do Início e do sino (spec 2026-11-29-inicio, seções 4
 // e 5), montadas uma vez no App e passadas aos dois. Só com o Stronix 2.0. O
 // professor recebe só o aniversário: ele não lê títulos nem metas.
-//   - A leitura nova: os títulos em aberto com o vencimento antes de hoje, uma
-//     consulta ao vivo presa ao portão de ociosidade (status == 'aberto' e
-//     vencimento < hoje, com o índice composto do firestore.indexes.json). A
+//   - A leitura nova: os títulos em aberto que já venceram ou vencem até daqui a
+//     3 dias, uma consulta ao vivo presa ao portão de ociosidade (status ==
+//     'aberto' e vencimento <= hoje + 3, com o índice composto do firestore.indexes.json). A
 //     parcela paga ou cancelada sai da consulta e some do aviso.
 //   - As metas do mês e os títulos pagos (só com meta de receita) são as
 //     leituras das Metas da academia.
-//   - O nome do cliente da cobrança avulsa vencida: os leads por id, em lotes
+//   - O nome do cliente da cobrança avulsa: os leads por id, em lotes
 //     de 30, só das avulsas que a pessoa vê (useNomesDosLeads).
 //   - O aniversário: os leads com o birthMonthDay de hoje, uma leitura por dia
 //     na abertura (getDocs), presa ao portão, um where de um campo. Cliente
@@ -24,7 +24,7 @@ import { hrefFor } from '../lib/routes.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { normalizeContracts } from '../lib/operacional/base.js';
 import { medirMetas } from '../lib/metas/medir.js';
-import { aniversarios, catracaSemSinal, metasBatidas, parcelasVencidas, vendasTrocadas } from '../lib/inicio/avisosNovos.js';
+import { aniversarios, catracaSemSinal, limiteAVencer, metasBatidas, parcelasAVencer, parcelasVencidas, vendasTrocadas } from '../lib/inicio/avisosNovos.js';
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
@@ -34,7 +34,7 @@ import { useNomesDosLeads } from './useNomesDosLeads.js';
 
 const NADA = Object.freeze([]);
 
-function useTitulosVencidos({ db, hoje, dono, active }) {
+function useTitulosPertoDeVencer({ db, hoje, dono, active }) {
   // Com o portão fechado, fica o último lido da mesma academia, dia e dono:
   // senão as parcelas sumiam do sino e do Início durante a ociosidade.
   const base = `${appId}:${hoje}:${dono || ''}`;
@@ -43,9 +43,9 @@ function useTitulosVencidos({ db, hoje, dono, active }) {
   useEffect(() => {
     if (!db || !chave) return undefined;
     return onSnapshot(
-      query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), ...(dono ? [where('donoAuthUid', '==', dono)] : []), where('status', '==', 'aberto'), where('vencimento', '<', hoje)),
+      query(collection(db, 'artifacts', appId, 'public', 'data', TITULOS_PATH), ...(dono ? [where('donoAuthUid', '==', dono)] : []), where('status', '==', 'aberto'), where('vencimento', '<=', limiteAVencer(hoje))),
       (snap) => setLido({ chave, titulos: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }),
-      (e) => { console.error('useTitulosVencidos', e); setLido({ chave, titulos: NADA }); },
+      (e) => { console.error('useTitulosPertoDeVencer', e); setLido({ chave, titulos: NADA }); },
     );
   }, [db, chave, hoje, dono]);
   return lido.chave === base ? lido.titulos : NADA;
@@ -125,8 +125,8 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   // O App monta este hook fora do Provider: as parcelas do cliente de teste
   // (clienteTeste.js) saem aqui, pelos contratos recebidos.
   const testes = useMemo(() => leadsDeTeste(contratos), [contratos]);
-  const vencidosLidos = useTitulosVencidos({ db, hoje, dono: donoFin, active: ativo });
-  const vencidos = useMemo(() => semTitulosDeTeste(vencidosLidos, testes), [vencidosLidos, testes]);
+  const titulosLidos = useTitulosPertoDeVencer({ db, hoje, dono: donoFin, active: ativo });
+  const titulos = useMemo(() => semTitulosDeTeste(titulosLidos, testes), [titulosLidos, testes]);
   const { metas: todasAsMetas } = useMetasDoMes({ db, mes, active: ativo });
   // Com "Só os dele" no Financeiro, a pessoa só lê as parcelas dos próprios
   // leads, e a meta de Receita (da academia e pela venda) sairia errada: ela
@@ -146,19 +146,22 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
       .map((a) => ({ ...a, href: hrefFor(tenantId, 'settings', { sub: 'catraca' }) }))
     : NADA), [ligado, ehGestor, integracaoCatraca, appUser, agoraCatraca, tenantId]);
 
-  // As avulsas vencidas que esta pessoa vê: o nome vem do lead, lido por id.
+  // As avulsas que esta pessoa vê: o nome vem do lead, lido por id.
   const idsDasAvulsas = useMemo(() => {
     if (!ligado) return NADA;
-    const avulsas = new Set(vencidos.filter((t) => !t.contratoId).map((t) => t.id));
-    return parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje })
+    const avulsas = new Set(titulos.filter((t) => !t.contratoId).map((t) => t.id));
+    const dados = { titulos, contratos, appUser, hoje };
+    return [...parcelasVencidas(dados), ...parcelasAVencer(dados)]
       .filter((p) => avulsas.has(p.tituloId)).map((p) => p.leadId);
-  }, [ligado, vencidos, contratos, appUser, hoje]);
+  }, [ligado, titulos, contratos, appUser, hoje]);
   const nomesDosLeads = useNomesDosLeads({ db, ids: idsDasAvulsas, active: ativo });
 
-  const parcelas = useMemo(() => (ligado
-    ? parcelasVencidas({ titulos: vencidos, contratos, appUser, hoje, nomesDosLeads })
-      .map((p) => ({ ...p, href: hrefFor(tenantId, 'ficha', { leadId: p.leadId, sub: 'financeiro' }) }))
-    : NADA), [ligado, vencidos, contratos, appUser, hoje, tenantId, nomesDosLeads]);
+  const { parcelas, aVencer } = useMemo(() => {
+    if (!ligado) return { parcelas: NADA, aVencer: NADA };
+    const dados = { titulos, contratos, appUser, hoje, nomesDosLeads };
+    const comLink = (p) => ({ ...p, href: hrefFor(tenantId, 'ficha', { leadId: p.leadId, sub: 'financeiro' }) });
+    return { parcelas: parcelasVencidas(dados).map(comLink), aVencer: parcelasAVencer(dados).map(comLink) };
+  }, [ligado, titulos, contratos, appUser, hoje, tenantId, nomesDosLeads]);
 
   const metasOk = useMemo(() => {
     if (!ligado || !metas?.length || (precisaPagos && pagos == null)) return NADA;
@@ -185,7 +188,7 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
       .map((v) => ({ ...v, href: hrefFor(tenantId, 'ficha', { leadId: v.leadId, sub: 'contratos' }) }))
     : NADA), [ligado, contratos, appUser, hoje, tenantId]);
 
-  return { parcelas, metasBatidas: metasOk, aniversarios: aniversariantes, vendasTrocadas: trocadas, catraca };
+  return { hoje, aVencer, parcelas, metasBatidas: metasOk, aniversarios: aniversariantes, vendasTrocadas: trocadas, catraca };
 }
 
 // O fim do dia de hoje: a medida das metas conta o mês até agora, e a meta

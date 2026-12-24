@@ -28,6 +28,7 @@ vi.mock('../_rateLimit.js', () => ({
 const { handleCoach } = await import('../_coach.js');
 const { generateCoachKey } = await import('../_coachKey.js');
 const { financeiroDoAluno, nomeDaParcela, assinaturaDoContrato } = await import('../_coachFinanceiroRegras.js');
+const { termosDoContrato } = await import('../../src/lib/contratoModelos/assinatura.js');
 
 const ACAD = 'acad';
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
@@ -225,6 +226,15 @@ describe('montagem do financeiro', () => {
     const velho = { assinatura: { ...enviado.assinatura, enviadoEm: br('2026-12-01') } };
     expect(assinaturaDoContrato(velho, { tenantId: 'acad', tenant, agora: AGORA })).toEqual({ assinada: false, link: null });
     expect(assinaturaDoContrato({}, { tenantId: 'acad', tenant, agora: AGORA })).toBeNull();
+  });
+
+  // Code review de 24/12/2026: o app oferecia um link que a página recusa.
+  it('contrato corrigido depois do envio não leva o link antigo', () => {
+    const tenant = { modules: ['faltosos'] };
+    const contrato = { planId: 'p1', value: 100, listValue: 100, durationMonths: 12, startsAt: br('2026-12-15') };
+    const enviado = { ...contrato, assinatura: { ultimoId: 'abc', ultimoStatus: 'enviado', enviadoEm: br('2026-12-15'), ultimosTermos: termosDoContrato(contrato) } };
+    expect(assinaturaDoContrato(enviado, { tenantId: 'acad', tenant, agora: AGORA }).link).toContain('/assinar/acad/abc');
+    expect(assinaturaDoContrato({ ...enviado, value: 90 }, { tenantId: 'acad', tenant, agora: AGORA })).toEqual({ assinada: false, link: null });
   });
 });
 

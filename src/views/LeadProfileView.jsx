@@ -30,7 +30,7 @@ import { useReferrals } from '../hooks/useReferrals.js';
 import { withBucket } from '../lib/leadDerived.js';
 import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMoveBlockMessage, withStageEntered, reactivationFunnels, REACTIVATED_NOTE } from '../lib/stageMove.js';
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
-import { ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
+import { soDaAula, ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
@@ -46,6 +46,8 @@ import { deriveLeadState, getTone, phaseToneName } from '../lib/leadState.js';
 import { passeVisitanteOf } from '../lib/freePass.js';
 import { professorNameById } from '../lib/professores.js';
 import { markConvertingAula } from '../lib/aulasWrites.js';
+import { birthIsoOf } from '../lib/aniversario.js';
+import { ehMenor } from '../lib/comunidade/contas.js';
 import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
@@ -73,6 +75,9 @@ import { ContractOutcomeModal } from '../modals/ContractOutcomeModal.jsx';
 import { ContractEditModal } from '../modals/ContractEditModal.jsx';
 import { ContractActivateModal } from '../modals/ContractActivateModal.jsx';
 import { QuickReferralModal } from '../modals/QuickReferralModal.jsx';
+import { ComunidadeNomeModal } from '../modals/ComunidadeNomeModal.jsx';
+import { QuerCancelarModal } from '../modals/QuerCancelarModal.jsx';
+import { emConversaDeCancelar, podeMarcarPedido } from '../lib/coordenacao.js';
 import { ContextCard } from '../components/profile/ContextCard.jsx';
 import { CadastroTab } from '../components/profile/cadastro/CadastroTab.jsx';
 import { saveCadastroSection } from '../lib/cadastroWrites.js';
@@ -105,7 +110,7 @@ import {
   parseAppointment,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, UserX, Wallet } from 'lucide-react';
 import { origemDosLinks } from '../lib/produto.js';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
@@ -1118,6 +1123,15 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   const referralEntry = referralFunnel ? getReferralEntryStage(statuses, referralFunnel.id) : null;
   const canQuickReferral = isClient && !isReadOnly && canIndicar && Boolean(referralFunnel && referralEntry);
   const [quickReferralOpen, setQuickReferralOpen] = useState(false);
+  // "Quer cancelar": a conversa é da coordenação, na Meta do STRONIX Coach.
+  const [querCancelarOpen, setQuerCancelarOpen] = useState(false);
+  // Quem só dá aula marca pelo Registrar contato da Meta dele; a ficha do professor não tem Mais ações.
+  const querCancelarOn = freepassOn && isClient && !soDaAula(appUser);
+  // O nome do aluno na Comunidade do app: a recepção tira o de quem pedir, e o do
+  // menor só entra com a autorização do responsável.
+  const [comunidadeOpen, setComunidadeOpen] = useState(false);
+  const comunidadeOn = freepassOn && isClient && canEditCadastro;
+  const querCancelar = freepassOn && isClient && emConversaDeCancelar(lead, { estado: faltoso });
 
   // Classificação + filtro da timeline (helpers compartilhados em lib/timeline.js).
   // O marco de início fica embaixo da observação do cadastro, que nasce no
@@ -1436,6 +1450,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 {/* O cliente não tem a dica ao lado do estado, que só repetia a
                     etiqueta (decisão do Johnny, 01/12/2026, para toda academia).
                     Com o Stronix 2.0, ganha a pílula do risco de abandono. */}
+                {querCancelar && (
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2.5 text-[12.5px] font-semibold text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+                    <UserX size={11} aria-hidden="true" /> Quer cancelar
+                  </span>
+                )}
                 {presencasOn ? (
                   <RiscoPilula risco={lead.risco} clienteSince={lead.clienteSince} hojeDia={hojeDia} onClick={goToPresencas} />
                 ) : !isClient && (
@@ -1578,6 +1597,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 triggerRef={maisAcoesRef}
                 canRegistro={podeRegistro}
                 onRegistro={() => setRegistroAberto(true)}
+                canComunidade={comunidadeOn}
+                onComunidade={() => setComunidadeOpen(true)}
+                canQuerCancelar={querCancelarOn && !podeMarcarPedido(lead, { estado: faltoso, agora: new Date(), hojeDia })}
+                onQuerCancelar={() => setQuerCancelarOpen(true)}
                 canLoss={!isClient && lead.status !== 'Perda' && canPerda}
                 lossDisabled={loading}
                 onLoss={() => setLossModalOpen(true)}
@@ -1972,7 +1995,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         {/* ----- Aba: Financeiro (Stronix 2.0, quem vende) ----- */}
         {financeiroOn && (
           <TabsContent value="financeiro" className="pt-2">
-            <FinanceiroTab titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} />
+            <FinanceiroTab titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} ativo={listenersActive} />
           </TabsContent>
         )}
 
@@ -2032,6 +2055,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           onCreated={reloadReferrals}
         />
       )}
+      {comunidadeOpen && <ComunidadeNomeModal lead={lead} menor={ehMenor({ ...lead, nascimento: birthIsoOf(lead.birthDate) }, hojeDia)} onClose={() => { setComunidadeOpen(false); maisAcoesRef.current?.focus(); }} />}
+      {querCancelarOpen && <QuerCancelarModal lead={lead} onClose={() => { setQuerCancelarOpen(false); maisAcoesRef.current?.focus(); }} />}
       {exclusaoBarrada && (
         <Dialog open onOpenChange={(o) => { if (!o) setExclusaoBarrada(null); }}>
           <DialogContent className="max-w-[440px] rounded-2xl p-5 gap-0">

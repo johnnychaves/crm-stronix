@@ -22,6 +22,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const { abrirPesquisa, gerarLinksQueFaltam, gerarNovoLink } = await import('../npsWrites.js');
+const { PERGUNTA_ACADEMIA, PERGUNTA_PRINCIPAL_PADRAO } = await import('../professor/pesquisas.js');
 
 const PERGUNTAS = [{ id: 'p1', texto: 'Recomendaria?', principal: true }];
 const rascunho = { nome: 'Junho', inicio: '2027-06-01', fim: '2027-06-20', ciclo: 2027, situacao: 'rascunho', perguntas: PERGUNTAS };
@@ -34,8 +35,17 @@ beforeEach(() => {
 
 describe('abrirPesquisa', () => {
   it('grava a turma, a situação e a hora', async () => {
-    await abrirPesquisa({}, 'r1', { turmas: { p1: 20 }, conhecidas: [{ id: 'r1' }], agora });
-    expect(s.updates).toEqual([{ id: 'r1', dados: { situacao: 'aberta', turmas: { p1: 20 }, abertaEm: 'AGORA' } }]);
+    await abrirPesquisa({}, 'r1', { turmas: { p1: 20 }, semProfessor: 7, conhecidas: [{ id: 'r1' }], agora });
+    expect(s.updates).toEqual([{
+      id: 'r1',
+      dados: { situacao: 'aberta', turmas: { p1: 20 }, semProfessor: 7, perguntas: PERGUNTAS, perguntaAcademia: PERGUNTA_ACADEMIA, abertaEm: 'AGORA' },
+    }]);
+  });
+
+  it('o rascunho feito com a pergunta padrão de antes abre com a do atendimento', async () => {
+    s.docs.r1 = { ...rascunho, perguntas: [{ id: 'p1', texto: 'De 0 a 10, quanto você recomendaria essas aulas a um amigo?', principal: true }] };
+    await abrirPesquisa({}, 'r1', { turmas: { p1: 20 }, agora });
+    expect(s.updates[0].dados.perguntas).toEqual([{ id: 'p1', texto: PERGUNTA_PRINCIPAL_PADRAO, principal: true }]);
   });
 
   it('gera o link de quem está na turma e ainda não tem, e não troca o que existe', async () => {

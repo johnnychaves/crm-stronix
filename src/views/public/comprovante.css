@@ -27,13 +27,18 @@
 .cpv-total span { font-weight: 600; }
 .cpv-total b { font-size: 26px; font-weight: 700; line-height: 1; }
 .cpv-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 14px; font-size: 13px; }
+/* O código de verificação é uma palavra longa sem espaço. */
+.cpv-meta .cpv-codigo { overflow-wrap: anywhere; }
+.cpv-meta .cpv-notas { grid-column: 1 / -1; }
+.cpv-notas dd { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.cpv-notas a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .cpv-meta dt { color: var(--muted); font-size: 12px; }
 .cpv-cancelado { margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fff1f2; color: #9f1239; font-weight: 600; }
 
 .cpv-acoes { display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; margin: 18px auto 0; }
-.cpv-acoes button { flex: 1; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink); font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
+.cpv-acoes :is(button, a) { display: flex; align-items: center; justify-content: center; flex: 1 1 auto; text-decoration: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink); font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
 .cpv-acoes button.pri { background: var(--ink); border-color: var(--ink); color: #fff; }
-.cpv-acoes button:focus-visible { outline: 2px solid #2B59FF; outline-offset: 2px; }
+.cpv :is(button, a):focus-visible { outline: 2px solid #2B59FF; outline-offset: 2px; }
 .cpv-pe { margin-top: 14px; font-size: 11.5px; color: var(--muted); text-align: center; }
 
 /* C: o cupom da impressora térmica, 80 mm. */

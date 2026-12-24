@@ -1,0 +1,193 @@
+// Clientes bloqueados: quem não deveria passar na catraca hoje, por quê e desde
+// quando. Retrato de agora, só na Gestão. A Gestão copia o bloqueio da Next Fit
+// e não calcula outro por conta própria (Johnny, 22/12/2026):
+// - inadimplência: quem está bloqueado na Next Fit (bloqueioNextFit.js), também
+//   o trancado. A dívida é a de lá, sem virar parcela;
+// - contrato não assinado depois do prazo do plano (listaDeBloqueados, a conta
+//   da tela Clientes bloqueados), que a Next Fit não tem.
+// Parcela em atraso e contrato vencido da Gestão não bloqueiam ninguém: ficam na
+// Inadimplência e em Renovações. Puro.
+import { indexContracts, personStatesAt } from '../../operacional/base.js';
+import { vigentesMaisRecentesAt } from '../../metas/medir.js';
+import { CONTRACT_STATUS, deriveContractStatus, neverTookEffect } from '../../contracts.js';
+import { listaDeBloqueados } from '../../contratoModelos/assinatura.js';
+import { bloqueadosNaNextFit } from '../../bloqueioNextFit.js';
+import { diaEmBrasilia, diaValido, diasEntre, hojeEmBrasilia, somarDias } from '../../faltosos/dias.js';
+import { applyCut, cutCode, cutLabelOf, fmtDate } from '../leads/base.js';
+import {
+  nomesDosClientes, linhaDoCliente, passaNosFiltros, cortesDoCliente, porPlano, porConsultor, porProfessor, porNome,
+  dataDoDia, celulasDoCliente, reaisDaPlanilha, COLUNAS_DO_CLIENTE, COLUNAS_DE_QUEM_CUIDA,
+} from './comum.js';
+
+export const DIAS_ANTES = 3;
+export const MOTIVOS = Object.freeze({
+  nextfit: 'Inadimplência',
+  assinatura: 'Contrato não assinado',
+});
+const ORDEM = Object.keys(MOTIVOS);
+const situacao = (id) => cutCode('situacao', id);
+const ENTROU = situacao('entrou');
+const VAO = situacao('vao-bloquear');
+const horaEmBrasilia = (ms) => new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+}).format(new Date(ms));
+
+/**
+ * Quem tem motivo para ser bloqueado hoje ou nos próximos 3 dias, antes dos
+ * filtros e sem precisar dos leads: é daqui que sai a lista de leads para ler.
+ * Cada motivo tem o dia em que passa a bloquear (`desde`).
+ *
+ * @returns {Map<string, {leadId, contract, atraso: number, deveDesde: string|null, motivos: {tipo, desde, hora?}[]}>} Pela pessoa.
+ */
+export function candidatosDoBloqueio({ contracts = [], assinaturas = [], nextFit = [], veDivida = false, dono = null, now }) {
+  const hoje = hojeEmBrasilia(now);
+  const { byPerson } = indexContracts(contracts);
+  const estados = personStatesAt(contracts, now);
+  const porContrato = new Map(contracts.map((c) => [c.id, c]));
+  const vigente = new Map(vigentesMaisRecentesAt(contracts, now).map((c) => [c.personKey, c]));
+  const limite = somarDias(hoje, DIAS_ANTES);
+  const gente = new Map();
+
+  const pessoa = (key, leadId, contract = null) => {
+    if (!gente.has(key)) {
+      const lista = (byPerson.get(key) || []).filter((c) => !neverTookEffect(c));
+      gente.set(key, {
+        leadId, motivos: [], atraso: 0, deveDesde: null,
+        // O contrato que explica a linha: o que vale, o do motivo ou o último.
+        contract: vigente.get(key) || contract || lista.at(-1) || { id: key, leadId, personKey: key },
+      });
+    }
+    return gente.get(key);
+  };
+  const motivo = (key, leadId, contract, novo) => {
+    // Trancado não treina e não é bloqueio: aparece na Base de clientes.
+    if (novo.desde > limite || estados.get(key) === 'trancado') return;
+    const p = pessoa(key, leadId, contract);
+    const antes = p.motivos.find((m) => m.tipo === novo.tipo);
+    if (!antes) p.motivos.push(novo);
+    else if (novo.desde < antes.desde) Object.assign(antes, novo);
+  };
+
+  // Contrato cancelado ou vencido não prende mais ninguém pela assinatura. O que
+  // não está na lista é o do cliente de teste ou o apagado.
+  const vale = (id) => {
+    const c = porContrato.get(id);
+    return Boolean(c) && ![CONTRACT_STATUS.CANCELADO, CONTRACT_STATUS.VENCIDO].includes(deriveContractStatus(c, now));
+  };
+  const envios = listaDeBloqueados(assinaturas, now.getTime(), DIAS_ANTES + 1, vale);
+  [...envios.bloqueados, ...envios.vaoBloquear].forEach((a) => {
+    const c = porContrato.get(a.contratoId);
+    // O prazo termina na hora do envio: hoje mais tarde ainda não bloqueia.
+    const ainda = a.bloqueiaEm > now.getTime();
+    motivo(c.personKey, c.leadId, c, {
+      tipo: 'assinatura', desde: diaEmBrasilia(new Date(a.bloqueiaEm)), hora: horaEmBrasilia(a.bloqueiaEm), ainda,
+    });
+  });
+
+  bloqueadosNaNextFit(nextFit).forEach(({ lead, bloqueio }) => {
+    const p = pessoa(lead.id, lead.id);
+    // Só se sabe o dia da lista: a passagem daquele mesmo dia não conta como
+    // entrada de bloqueado (hora depois de qualquer passagem do dia).
+    p.motivos.push({ tipo: 'nextfit', desde: bloqueio.em, hora: '24:00' });
+    // Quem não vê parcela não vê a dívida; com "Só os dele", só a dos clientes da pessoa.
+    if (!veDivida || (dono && lead.consultantAuthUid !== dono)) return;
+    p.deveDesde = bloqueio.devendoDesde;
+    p.atraso = bloqueio.valorCentavos / 100;
+  });
+  return gente;
+}
+
+export const leadIdsDosBloqueados = (ctx) => [...candidatosDoBloqueio(ctx).values()].map((p) => p.leadId).filter(Boolean);
+
+// Passou na catraca depois de bloqueado. A catraca guarda a hora da primeira
+// passagem do dia: no dia do próprio bloqueio, só conta o que veio depois.
+const passouDepois = (presenca, m) => diaValido(presenca?.ultimoDia)
+  && (presenca.ultimoDia > m.desde || (presenca.ultimoDia === m.desde && (!m.hora || (presenca.ultimaHora || '') >= m.hora)));
+
+export const BLOQUEADOS_COLUMNS = Object.freeze([
+  ...COLUNAS_DO_CLIENTE,
+  Object.freeze({ key: 'motivo', label: 'Motivo' }),
+  Object.freeze({ key: 'desde', label: 'Bloqueado desde' }),
+  Object.freeze({ key: 'dias', label: 'Dias de bloqueio' }),
+  Object.freeze({ key: 'atraso', label: 'Em atraso' }),
+  Object.freeze({ key: 'deveDesde', label: 'Deve desde' }),
+  Object.freeze({ key: 'ultimaEntrada', label: 'Última entrada' }),
+  Object.freeze({ key: 'entrou', label: 'Entrou bloqueado' }),
+  ...COLUNAS_DE_QUEM_CUIDA,
+]);
+
+export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [], recorte = null }) {
+  const names = nomesDosClientes(ctx);
+  const hoje = hojeEmBrasilia(ctx.now);
+  const veDivida = ctx.veDivida === true;
+  const todos = [...candidatosDoBloqueio(ctx).values()].map((p) => {
+    const base = linhaDoCliente(p.contract, { ctx, names, ate: ctx.now });
+    const valendo = p.motivos.filter((m) => m.desde <= hoje && !m.ainda);
+    const motivos = (valendo.length ? valendo : p.motivos)
+      .sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo));
+    const desde = motivos.map((m) => m.desde).sort()[0];
+    const presenca = base.lead?.presenca;
+    return {
+      ...base,
+      leadId: p.leadId,
+      motivos: motivos.map((m) => m.tipo),
+      bloqueado: valendo.length > 0,
+      desde: dataDoDia(desde),
+      dias: Math.abs(diasEntre(desde, hoje)),
+      atraso: veDivida ? p.atraso : null,
+      deveDesde: dataDoDia(p.deveDesde),
+      ultima: dataDoDia(presenca?.ultimoDia),
+      hoje: presenca?.ultimoDia === hoje,
+      entrou: valendo.some((m) => passouDepois(presenca, m)),
+    };
+  }).filter(passaNosFiltros({ userIds, planoIds, profIds }));
+
+  const bloqueados = todos.filter((r) => r.bloqueado)
+    .map((r) => ({ ...r, cuts: [...cortesDoCliente(r), ...r.motivos.map(situacao), ...(r.entrou ? [ENTROU] : [])] }))
+    .sort((a, b) => a.dias - b.dias || porNome(a, b));
+  const vao = todos.filter((r) => !r.bloqueado).sort((a, b) => a.dias - b.dias || porNome(a, b));
+  const quantos = (cut) => bloqueados.filter((r) => r.cuts.includes(cut)).length;
+  const doMotivo = (id, note) => ({ key: situacao(id), name: MOTIVOS[id], value: quantos(situacao(id)), ...(note ? { note } : {}) });
+  const cells = [
+    doMotivo('nextfit', 'bloqueados na Next Fit'),
+    doMotivo('assinatura'),
+    { key: ENTROU, name: 'Entraram mesmo assim', value: quantos(ENTROU), tone: 'rose', note: 'passaram na catraca', rule: true },
+    { key: VAO, name: 'Bloqueiam em até 3 dias', value: vao.length, tone: 'amber' },
+  ];
+  const byOwner = porConsultor(bloqueados, names);
+  const byPlan = porPlano(bloqueados);
+  const byProf = porProfessor(bloqueados);
+  const items = [...cells, ...byOwner, ...byPlan, ...byProf];
+  const grupo = recorte === VAO && vao.length > 0;
+  const { cut, rows } = grupo
+    ? { cut: VAO, rows: vao }
+    : applyCut(bloqueados, recorte, new Set(items.map((i) => i.key).filter((k) => k !== VAO)));
+  return {
+    at: ctx.now,
+    total: bloqueados.length,
+    atraso: veDivida ? bloqueados.reduce((s, r) => s + r.atraso, 0) : null,
+    // De quem é a dívida que aparece: de todos, só dos clientes da pessoa ('Só os dele') ou de ninguém.
+    divida: veDivida ? (ctx.dono ? 'minhas' : 'todas') : 'fora',
+    cells,
+    byOwner,
+    byPlan,
+    byProf,
+    cut,
+    cutLabel: cut ? cutLabelOf(cut, items) : null,
+    baseTotal: bloqueados.length,
+    // Quem ainda vai bloquear não é um pedaço dos bloqueados.
+    grupo,
+    rows,
+    exportColumns: BLOQUEADOS_COLUMNS,
+    exportRows: rows.map((r) => ({
+      ...celulasDoCliente(r, ctx.now),
+      motivo: r.motivos.map((m) => MOTIVOS[m]).join(' e '),
+      desde: fmtDate(r.desde),
+      dias: r.bloqueado ? r.dias : '',
+      atraso: r.atraso ? reaisDaPlanilha(r.atraso) : '',
+      deveDesde: fmtDate(r.deveDesde),
+      ultimaEntrada: fmtDate(r.ultima),
+      entrou: r.entrou ? 'Sim' : 'Não',
+    })),
+  };
+}

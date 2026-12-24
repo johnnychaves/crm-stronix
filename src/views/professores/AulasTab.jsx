@@ -1,6 +1,8 @@
 import { Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
+import { Paginas } from './Paginas.jsx';
 
 // A aba Aulas experimentais do perfil (mockup B): o resumo da conversão do
 // ciclo e as pessoas do pessoasDasAulas. O registro da aula não guarda se foi
@@ -17,11 +19,12 @@ function Numero({ rotulo, children }) {
   );
 }
 
-export function AulasTab({ conversao, pessoas, janelaDias, nome }) {
+export function AulasTab({ conversao, pessoas, chave, janelaDias, nome }) {
   const p = conversao.professor;
   const a = conversao.academia;
+  const { visiveis, listaRef, pe } = usePaginas(pessoas, chave);
   return (
-    <div className="@container overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
+    <div ref={listaRef} className="@container scroll-mt-4 overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
       {conversao.incompleto && (
         <div className="mx-4 mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13.5px] text-amber-900 md:mx-[22px] dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
           <Info size={17} aria-hidden="true" className="mt-px flex-none text-amber-700 dark:text-amber-300" />
@@ -63,7 +66,7 @@ export function AulasTab({ conversao, pessoas, janelaDias, nome }) {
             <span>Pessoa</span><span>Última aula</span><span>Modalidade</span><span>Matrícula</span>
           </div>
           <ul aria-label="Aulas experimentais do ciclo" className="m-0 list-none p-0">
-            {pessoas.map((quem) => (
+            {visiveis.map((quem) => (
               <li
                 key={quem.leadId}
                 className={cn('grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 @[720px]:min-h-[54px] @[720px]:gap-4 @[720px]:px-[22px] @[720px]:py-2', COLUNAS)}
@@ -92,6 +95,7 @@ export function AulasTab({ conversao, pessoas, janelaDias, nome }) {
               </li>
             ))}
           </ul>
+          <Paginas {...pe} />
         </>
       )}
       {pessoas.some((x) => x.naJanela) && (

@@ -13,7 +13,7 @@ export const passosDe = (form, professorEnabled = true) => (soCadastro(form, pro
   : PASSOS.filter((p) => p !== 'modalidades' || form?.funcao === 'professor'));
 
 export const formVazio = (agora = new Date()) => ({
-  funcao: '', perfilId: '', daAula: null, nome: '', celular: '', email: '', modalidadeIds: [], vinculo: '', admissao: hojeIso(agora), acesso: '',
+  funcao: '', perfilId: '', daAula: null, nome: '', celular: '', email: '', modalidadeIds: [], tratamento: '', vinculo: '', admissao: hojeIso(agora), acesso: '',
 });
 
 // A função na equipe que o perfil de acesso dá (perfis livres, PR 2): o Gestor

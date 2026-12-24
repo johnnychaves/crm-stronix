@@ -37,6 +37,7 @@
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { withSentry } from './_sentry.js';
 import { podeNoServidor } from './_perfis.js';
+import { handleCancelamento } from './_coordenacao.js';
 import { ACTIONS } from '../src/lib/acesso.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
@@ -76,7 +77,12 @@ import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
+import { handleAulaPresenca } from './_aulaPresenca.js';
 import { handleMensagensZap } from './_mensagensZap.js';
+import { handleClube, handleClubeDiario } from './_clube.js';
+import { handleComunidade } from './_comunidade.js';
+import { handleComunidadeFoto } from './_comunidadeFoto.js';
+import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
 import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
 const LEADS_PATH = 'stronix_leads';
@@ -217,12 +223,22 @@ export default withSentry(async function handler(req, res) {
   // O aviso do Asaas (STRONIX Pay) vem sem `action` no corpo: é decidido
   // pela query, antes do caminho do login.
   if (req.method === 'POST' && req.query?.acao === 'pay-aviso') return handlePayAviso(req, res);
+  // O aviso do emissor das notas fiscais (segredo próprio, api/_notaFiscal.js). O
+  // corpo é o do emissor, sem `action`, por isso o desvio é pela query.
+  if (req.method === 'POST' && req.query?.acao === 'nota-aviso') return handleNotaAviso(req, res);
   if (req.method === 'POST') return handlePost(req, res);
   // A tarefa agendada da Vercel (vercel.json, crons): a conta diária dos
   // faltosos pela catraca, com o CRON_SECRET, antes do caminho do cartão.
   if (req.method === 'GET' && req.query?.acao === 'faltosos-diario') return handleFaltososDiario(req, res);
   // E as mensagens automáticas aos alunos, de hora em hora (api/_mensagens.js).
   if (req.method === 'GET' && req.query?.acao === 'mensagens-hora') return handleMensagensHora(req, res);
+  // E as notas fiscais de serviço, também de hora em hora (api/_notaFiscal.js).
+  if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
+  // E os pontos do Clube de recompensas, uma vez por dia (api/_clube.js).
+  if (req.method === 'GET' && req.query?.acao === 'clube-diario') return handleClubeDiario(req, res);
+
+  // A foto do cadastro na Comunidade do app do aluno (api/_comunidadeFoto.js).
+  if (req.method === 'GET' && req.query?.acao === 'comunidade-foto') return handleComunidadeFoto(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });
@@ -296,6 +312,19 @@ async function handlePost(req, res) {
   if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
   // STRONIX Pay (link de pagamento da parcela pelo Asaas): ID token da equipe.
   if (typeof action === 'string' && action.startsWith('pay-')) return handlePay(req, res);
+  // As ações nota-* são da nota fiscal de serviço (equipe logada, pelo ID
+  // token). Quem as atende é o api/_notaFiscal.js.
+  if (typeof action === 'string' && action.startsWith('nota-')) return handleNotaFiscal(req, res);
+  // As ações clube-* são do Clube de recompensas (equipe logada, pelo ID token).
+  // Quem as atende é o api/_clube.js.
+  if (typeof action === 'string' && action.startsWith('clube-')) return handleClube(req, res);
+  // As comunidade-* são da Comunidade do app do aluno (equipe logada, pelo ID token).
+  if (typeof action === 'string' && action.startsWith('comunidade-')) return handleComunidade(req, res);
+  // As ações aula-* são da confirmação de presença pela Agenda (equipe logada,
+  // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
+  if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);
+  // O "Quer cancelar" da ficha (equipe logada, pelo ID token), no api/_coordenacao.js.
+  if (action === 'cancelamento-marcar') return handleCancelamento(req, res);
   // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
   if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
   // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os

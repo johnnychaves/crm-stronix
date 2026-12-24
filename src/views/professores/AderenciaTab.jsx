@@ -4,7 +4,9 @@ import { cn } from '@/lib/utils';
 import { fromDateInputValue, toDateInputValue } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Avatar } from '../../components/ui/Avatar.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
 import { pedacoTexto } from './criterios.js';
+import { Paginas } from './Paginas.jsx';
 
 // A aba Aderência do perfil (mockup B do perfil): a nota do ano com cada
 // semestre e, embaixo, as semanas agrupadas por semestre, da mais nova para a
@@ -25,11 +27,12 @@ function SeloDaFaixa({ taxa, min, max }) {
 }
 
 function Pessoas({ titulo, ids, leadsById }) {
+  const { visiveis, listaRef, pe } = usePaginas(ids);
   return (
-    <div>
+    <div ref={listaRef} className="scroll-mt-4">
       <b className="text-[13px]">{titulo}</b>
       <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0">
-        {ids.length === 0 ? <li className="text-[13px] text-muted-foreground">Ninguém</li> : ids.map((id) => {
+        {ids.length === 0 ? <li className="text-[13px] text-muted-foreground">Ninguém</li> : visiveis.map((id) => {
           const lead = leadsById.get(id);
           const nome = String(lead?.name || 'Aluno').trim();
           return (
@@ -40,6 +43,7 @@ function Pessoas({ titulo, ids, leadsById }) {
           );
         })}
       </ul>
+      <Paginas {...pe} className="border-0 px-0 pb-0 md:px-0" />
     </div>
   );
 }
@@ -54,7 +58,7 @@ export function AderenciaTab({ linhas, resumo, barra, meta, faixaMax, semestral 
     return (
       <div className="rounded-2xl border border-dashed border-border p-6 text-[13.5px] text-muted-foreground">
         <b className="block text-foreground">Sem dados ainda.</b>
-        {professorLogado ? 'A sua turma' : `A turma de ${primeiroNome}`} ainda não tem presença importada. Hoje o relatório importado da Next Fit é o das aulas de funcional, então a aderência só aparece para quem dá essas aulas.
+        {professorLogado ? 'A sua turma' : `A turma de ${primeiroNome}`} ainda não tem presença registrada neste período. As presenças chegam pela catraca ou pelo relatório importado da Next Fit.
       </div>
     );
   }
@@ -100,9 +104,9 @@ export function AderenciaTab({ linhas, resumo, barra, meta, faixaMax, semestral 
       <section aria-labelledby="ader-semanas" className={cn(CARD, 'overflow-hidden')}>
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 md:px-[22px]">
           <div>
-            <h3 id="ader-semanas" className="m-0 font-display text-[16px] font-bold">Semanas com {barra} ou mais aulas</h3>
+            <h3 id="ader-semanas" className="m-0 font-display text-[16px] font-bold">Semanas com {barra} ou mais {barra === 1 ? 'presença' : 'presenças'}</h3>
             <p className="mb-0 mt-1 max-w-[70ch] text-[13px] text-muted-foreground">
-              A semana do aluno vai de segunda a sexta e conta como aderente com {barra} ou mais aulas de funcional. Ficam fora a semana de trancamento e a primeira semana do contrato.
+              A semana do aluno vai de segunda a sexta e conta como aderente com {barra} ou mais dias de presença. Ficam fora a semana de trancamento e a primeira semana do contrato.
             </p>
           </div>
           {faixaMin != null && <p className="m-0 inline-flex items-center gap-2 text-[13px] text-muted-foreground"><span aria-hidden="true" className="inline-block h-2.5 w-4 rounded-[3px] bg-emerald-400/40" />Meta: {faixaMin}% a {faixaMax}%</p>}
@@ -114,7 +118,7 @@ export function AderenciaTab({ linhas, resumo, barra, meta, faixaMax, semestral 
             <div key={g}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-border bg-muted/40 px-5 py-3 text-[13px] md:px-[22px]">
                 <b className="text-[14.5px]">{g}</b>
-                <span className="num text-muted-foreground">{taxa == null ? '' : `${taxa}% aderentes, ${t.aderentes} de ${t.contam} aluno-semanas. `}{t.uma} com 1 presença e {t.zero} sem nenhuma.</span>
+                <span className="num text-muted-foreground">{taxa == null ? '' : `${taxa}% aderentes, ${t.aderentes} de ${t.contam} aluno-semanas. `}{t.uma} {barra > 2 ? `com menos de ${barra}` : 'com 1 presença'} e {t.zero} sem nenhuma.</span>
               </div>
               <ul className="m-0 list-none p-0">
                 {ls.map((l) => {
@@ -128,7 +132,7 @@ export function AderenciaTab({ linhas, resumo, barra, meta, faixaMax, semestral 
                           {faixaMin != null && <span className="absolute inset-y-0 rounded-sm bg-emerald-400/35" style={{ left: `${faixaMin}%`, right: `${100 - faixaMax}%` }} />}
                           <i className="relative block h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, l.taxa ?? 0)}%` }} />
                         </span>
-                        <span className="num text-[13px]"><b>{l.umaPresenca}</b> com 1 presença</span>
+                        <span className="num text-[13px]"><b>{l.umaPresenca}</b> {barra > 2 ? `com menos de ${barra}` : 'com 1 presença'}</span>
                         <span className="num text-[13px]"><b>{l.nenhuma}</b> sem nenhuma</span>
                         <button type="button" aria-expanded={aberto} onClick={() => setAberta(aberto ? null : l.semana)} className={cn(LINK, 'justify-self-end')}>
                           {aberto ? 'Esconder nomes' : 'Ver quem chamar'}
@@ -136,7 +140,7 @@ export function AderenciaTab({ linhas, resumo, barra, meta, faixaMax, semestral 
                       </div>
                       {aberto && (
                         <div className="grid gap-4 bg-brand-50/40 px-5 pb-4 pt-3 md:grid-cols-2 md:px-[22px] dark:bg-brand-500/5">
-                          <Pessoas titulo="Vieram 1 vez" ids={l.umaIds} leadsById={leadsById} />
+                          <Pessoas titulo={barra > 2 ? `Vieram menos de ${barra} vezes` : 'Vieram 1 vez'} ids={l.umaIds} leadsById={leadsById} />
                           <Pessoas titulo="Não vieram" ids={l.nenhumaIds} leadsById={leadsById} />
                         </div>
                       )}
@@ -152,8 +156,8 @@ export function AderenciaTab({ linhas, resumo, barra, meta, faixaMax, semestral 
       <p className="m-0 flex items-start gap-2 text-[12.5px] text-muted-foreground">
         <Info size={15} aria-hidden="true" className="mt-px flex-none" />
         {professorLogado
-          ? 'As presenças vêm do relatório de Presenças da Next Fit, importado toda semana. Quem não tem CPF no cadastro não entra na conta.'
-          : `As presenças vêm do relatório de Presenças da Next Fit, importado toda semana. A carteira é a de ${primeiroNome} no Stronilead, e quem não tem CPF no cadastro não entra na conta.`}
+          ? 'As presenças vêm da catraca ou do relatório importado da Next Fit. O aluno sem ligação com a catraca aparece como se não tivesse vindo.'
+          : `As presenças vêm da catraca ou do relatório importado da Next Fit, com a carteira de ${primeiroNome} no cadastro. O aluno sem ligação com a catraca aparece como se não tivesse vindo.`}
       </p>
     </div>
   );

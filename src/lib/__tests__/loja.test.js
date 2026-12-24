@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, LOJA_ACADEMIAS_DE_TESTE, diasDeTesteDe, estadoDaLoja, fimDoTesteTexto, lojaLiberada,
+  ENTRA_NO_STRONIZAP, ESTADO_DA_LOJA, LOJA_ACADEMIAS_DE_TESTE, diasDeTesteDe, estadoDaLoja, fimDoTesteTexto, lojaDaGestao, lojaLiberada, novoDaLoja, paginaDaLoja,
   notaDoEstado, precoTexto, seloDoEstado, usuariosTexto, podeCancelarNaLoja, textoDaPrevia, diaTexto,
   podeDesfazerNaLoja, canceladoAte,
 } from '../loja.js';
@@ -15,6 +15,27 @@ describe('lojaLiberada', () => {
     expect(lojaLiberada({ tenantId: 'shape-one', tenantModules: ['faltosos'] })).toBe(false);
     expect(lojaLiberada({ tenantId: TESTE, superAdminOnly: true })).toBe(false);
     expect(lojaLiberada(null)).toBe(false);
+  });
+});
+
+describe('a Loja da STRONIX Gestão', () => {
+  const gestor = { tenantId: 'stronix-crm-app', tenantModules: ['faltosos'], role: 'admin' };
+  const doStronilead = { ...gestor, tenantModules: [] };
+  it('é de quem configura a nota fiscal, e nunca do Stronilead', () => {
+    expect(lojaDaGestao(gestor)).toBe(true);
+    expect(lojaDaGestao({ ...gestor, role: 'consultant' })).toBe(false);
+    expect(lojaDaGestao({ ...gestor, role: 'consultant', acesso: { permissoes: ['cfg.contratos'] } })).toBe(true);
+    expect(lojaDaGestao(doStronilead)).toBe(false);
+    expect(lojaDaGestao({ ...gestor, superAdminOnly: true })).toBe(false);
+    expect(lojaDaGestao(null)).toBe(false);
+  });
+  it('cada sistema abre só a página do produto dele', () => {
+    expect(paginaDaLoja(gestor, 'notaFiscal')).toBe('notaFiscal');
+    expect(paginaDaLoja(gestor, 'stronizap')).toBe(null);
+    expect(paginaDaLoja(doStronilead, 'stronizap')).toBe('stronizap');
+    expect(paginaDaLoja(doStronilead, 'notaFiscal')).toBe(null);
+    expect(novoDaLoja(gestor).description).toContain('nota fiscal');
+    expect(novoDaLoja(doStronilead).description).toContain('Stronizap');
   });
 });
 

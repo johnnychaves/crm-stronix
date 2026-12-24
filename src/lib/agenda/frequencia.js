@@ -10,16 +10,17 @@ const lista = (v) => (Array.isArray(v) ? v : []);
 const tempo = (agora) => (agora instanceof Date ? agora.getTime() : Number.isFinite(agora) ? agora : Date.now());
 
 // Como cada reserva entra no calendário:
-// presente e faltou (quando a presença da aula existir), cancelou (o aluno),
+// presente e faltou (o professor confirmou a aula), veio (passou na catraca, mas
+// o professor disse que não fez a aula), cancelou (o aluno),
 // academia (a aula ou a reserva cancelada pela academia), liberada (a vaga que o
 // sistema soltou: trancado, sem contrato ou contrato cancelado), passou (a aula
 // gravada que já aconteceu sem desfecho) e marcada (a que ainda vem).
-export const ESTADOS_DA_AULA = Object.freeze(['presente', 'faltou', 'cancelou', 'academia', 'liberada', 'passou', 'marcada']);
+export const ESTADOS_DA_AULA = Object.freeze(['presente', 'faltou', 'veio', 'cancelou', 'academia', 'liberada', 'passou', 'marcada']);
 
 function estadoDe(aula, r, passou) {
   if (aula.status === 'cancelada' || r.canceladaComo === 'academia') return 'academia';
   if (r.status === 'presente') return 'presente';
-  if (r.status === 'faltou') return 'faltou';
+  if (r.status === 'faltou') return r.veioNaAcademia ? 'veio' : 'faltou';
   if (r.status === 'cancelada') return r.canceladaComo ? 'liberada' : 'cancelou';
   return passou ? 'passou' : 'marcada';
 }
@@ -76,6 +77,7 @@ export function linhaDaAula(a, nomeMod = () => '') {
   switch (a.estado) {
     case 'presente': return { tom: 'aula', titulo: `Fez a aula de ${t}`, sub: `${origem}${com}.` };
     case 'faltou': return { tom: 'faltou', titulo: `Faltou à aula de ${t}`, sub: `${origem}${com}.` };
+    case 'veio': return { tom: 'veio', titulo: `Veio à academia, mas não fez a aula de ${t}`, sub: `${origem}${com}. Contou na semana.` };
     case 'cancelou': return {
       tom: 'cancelada', titulo: `Cancelou a aula de ${t}`,
       sub: a.noPrazo === true ? 'Cancelada no prazo.' : a.noPrazo === false ? 'Cancelada fora do prazo. Contou na semana.' : 'Cancelada.',
@@ -89,7 +91,7 @@ export function linhaDaAula(a, nomeMod = () => '') {
 
 // "aula de Pilates às 07:00 marcada", para o nome do dia no leitor de tela.
 const FALA = {
-  presente: 'feita', faltou: 'com falta', cancelou: 'cancelada', academia: 'cancelada pela academia',
+  presente: 'feita', faltou: 'com falta', veio: 'não feita, mas veio à academia', cancelou: 'cancelada', academia: 'cancelada pela academia',
   liberada: 'liberada', passou: '', marcada: 'marcada',
 };
 export function falaDasAulas(aulas, nomeMod = () => '') {
@@ -97,9 +99,9 @@ export function falaDasAulas(aulas, nomeMod = () => '') {
 }
 
 // Faltas em aula marcada nos últimos 30 dias (hoje e os 29 antes). Conta só a
-// falta; o cancelamento fora do prazo não entra. `null` enquanto nenhuma aula do
-// aluno tem desfecho gravado (a presença da aula ainda não existe), para a tela
-// não mostrar um zero que não foi medido.
+// falta; o cancelamento fora do prazo e quem veio à academia sem fazer a aula não
+// entram. `null` enquanto nenhuma aula do aluno foi confirmada, para a tela não
+// mostrar um zero que não foi medido.
 export function faltasEm30({ docs, leadId, hojeDia } = {}) {
   if (!diaValido(hojeDia)) return null;
   let comDesfecho = false;
@@ -109,7 +111,7 @@ export function faltasEm30({ docs, leadId, hojeDia } = {}) {
       if (r?.leadId !== leadId) continue;
       if (r.status === 'presente' || r.status === 'faltou') comDesfecho = true;
       const n = diasEntre(d.dia, hojeDia);
-      if (r.status === 'faltou' && n != null && n >= 0 && n < 30) faltas += 1;
+      if (r.status === 'faltou' && !r.veioNaAcademia && n != null && n >= 0 && n < 30) faltas += 1;
     }
   }
   return comDesfecho ? faltas : null;

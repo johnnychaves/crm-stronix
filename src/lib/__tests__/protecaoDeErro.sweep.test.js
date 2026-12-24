@@ -32,7 +32,7 @@ describe('proteção de erro fora do conteúdo da tela', () => {
       .filter((m) => !PROTECOES.includes(m[1]));
     // A afirmação positiva vem antes: sem ela, um trecho vazio passaria.
     expect(montados.map((m) => m[1])).toEqual(expect.arrayContaining([
-      'AddLeadModal', 'SuperConsole', 'SupportCenterModal', 'WhatsNewModal', 'WalkthroughModal', 'HelpCenterModal',
+      'AddLeadModal', 'SuperConsole', 'SupportCenterModal', 'WalkthroughModal', 'HelpCenterModal',
     ]));
     const soltos = montados.filter((m) => protecoesAbertas(inicio + m.index) === 0).map((m) => m[1]);
     expect(soltos).toEqual([]);

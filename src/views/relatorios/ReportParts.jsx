@@ -23,6 +23,9 @@ import { ReportPrint } from './ReportPrint.jsx';
 // único verde do texto pequeno: matrícula e conversão dos recortes, a situação
 // e o desfecho da lista usam este.
 export const GREEN_TEXT = 'text-emerald-700 dark:text-emerald-300';
+// O número do painel vem como contagem ou já escrito, que é o caso do dinheiro
+// ("R$ 4.230"): o texto sai com letra menor, para caber.
+const numText = (v) => (typeof v === 'string' ? v : fmtNum(v));
 const RULE = 'border-slate-100 dark:border-white/[0.06]';
 // A margem das células da lista: 12px entre as colunas, e a primeira e a última
 // alinhadas com o cabeçalho do cartão (px-[18px]). Com 16px de cada lado, a
@@ -253,18 +256,19 @@ const ddmm = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth
  *
  * @param {object} props
  * @param {string} props.label O rótulo ("Agendaram").
- * @param {number} props.value O número.
+ * @param {number|string} props.value O número, ou o valor em reais já escrito.
  * @param {'neutral'|'emerald'|'rose'|'amber'} [props.tone] Cor do número: emerald para veio e matriculou, rose para faltou e perdeu, amber para sem desfecho.
  * @param {object|null} [props.delta] A variação (o formato do crmDelta), na DeltaPill.
  * @param {boolean} [props.lowerBetter] Subir é ruim (perderam, faltaram): a variação pinta ao contrário.
  * @param {string} [props.note] Texto pequeno no lugar da variação, quando ela não existe ("ainda no funil").
  * @param {boolean} [props.active] A célula é o filtro aceso da lista.
- * @param {() => void} props.onClick
+ * @param {() => void} [props.onClick] Sem ele, a célula só mostra o número: não filtra a lista.
  * @param {boolean} [props.arrow] Seta antes da célula: ela é a etapa seguinte da anterior.
  * @param {boolean} [props.rule] Régua antes da célula: ela não é etapa (Perderam e Em aberto na Conversão).
  * @param {string} [props.title] Explicação no title do botão.
  */
 export function BandCell({ label, value, tone = 'neutral', delta = null, lowerBetter = false, note = '', active = false, onClick, arrow = false, rule = false, title }) {
+  const Tag = onClick ? 'button' : 'div';
   return (
     <div className="flex min-w-[104px] grow basis-0 items-stretch xl:min-w-0">
       {arrow && (
@@ -273,15 +277,12 @@ export function BandCell({ label, value, tone = 'neutral', delta = null, lowerBe
         </span>
       )}
       {rule && <span aria-hidden="true" className="mx-1.5 my-3.5 w-px flex-none bg-border" />}
-      <button
-        type="button"
-        aria-pressed={active}
-        onClick={onClick}
+      <Tag
+        {...(onClick ? { type: 'button', 'aria-pressed': active, onClick } : {})}
         title={title}
         className={cn(
           'relative flex min-w-0 flex-1 flex-col items-start px-3.5 pb-3.5 pt-[18px] text-left xl:px-2 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none',
-          'hover:inset-ring hover:inset-ring-brand-200 dark:hover:inset-ring-brand-500/50',
-          FOCUS_RING,
+          onClick && ['hover:inset-ring hover:inset-ring-brand-200 dark:hover:inset-ring-brand-500/50', FOCUS_RING],
           active && 'bg-brand-50 dark:bg-brand-500/15'
         )}
       >
@@ -295,12 +296,12 @@ export function BandCell({ label, value, tone = 'neutral', delta = null, lowerBe
         <span className={cn('line-clamp-2 max-w-full text-[11.5px] font-semibold transition-colors motion-reduce:transition-none', active ? 'text-brand-700 dark:text-brand-300' : 'text-muted-foreground')}>
           {label}
         </span>
-        <span className={cn('num mt-2.5 font-display text-[27px] font-bold leading-none tracking-[-0.025em]', TONE_700[tone])}>{fmtNum(value)}</span>
+        <span className={cn('num mt-2.5 font-display font-bold leading-none tracking-[-0.025em]', typeof value === 'string' ? 'whitespace-nowrap pt-[6px] text-[21px]' : 'text-[27px]', TONE_700[tone])}>{numText(value)}</span>
         <span className="mt-2.5 flex min-h-5 max-w-full items-center">
           {delta ? <DeltaPill delta={delta} lowerBetter={lowerBetter} />
             : note ? <span className="line-clamp-2 text-[11px] leading-[1.3] text-muted-foreground">{note}</span> : null}
         </span>
-      </button>
+      </Tag>
     </div>
   );
 }
@@ -310,8 +311,9 @@ const TODAY_STRIPES = 'bg-brand-100 bg-[repeating-linear-gradient(135deg,var(--c
 
 // Uma barra do gráfico por dia. É focável e mostra a dica do shadcn no hover e
 // no foco do teclado: o title nativo não aparece no foco (README do handoff, §2).
-function DayBar({ day, max, unit }) {
-  const tip = `${ddmm(day.date)}${day.today ? ', em andamento' : ''}: ${fmtNum(day.count)} ${day.count === 1 ? unit[0] : unit[1]}${day.today ? ' até agora' : ''}`;
+function DayBar({ day, max, unit, format }) {
+  const valor = format ? format(day.count) : `${fmtNum(day.count)} ${day.count === 1 ? unit[0] : unit[1]}`;
+  const tip = `${ddmm(day.date)}${day.today ? ', em andamento' : ''}: ${valor}${day.today ? ' até agora' : ''}`;
   // Todo dia no azul da marca; o zerado fica no tom mais claro e hoje, listrado.
   const fill = day.count === 0 ? 'bg-muted' : day.today ? TODAY_STRIPES : 'bg-brand-600';
   return (
@@ -343,13 +345,14 @@ function DayBar({ day, max, unit }) {
  * @param {Array<{key: string, date: Date, count: number, today: boolean}>} props.days O resultado de porDia(...).
  * @param {string} props.label O título do gráfico ("Por dia de cadastro").
  * @param {[string, string]} [props.unit] O nome no singular e no plural, para a dica ("lead", "leads").
+ * @param {(n: number) => string} [props.format] Escreve o valor do dia quando ele não é contagem (dinheiro).
  * @param {string} [props.className]
  */
 // Até dois meses de colunas cabem no painel; acima disso o gráfico sai.
 export const DAY_BARS_MAX = 62;
 const chartFits = (days) => (days?.length ?? 0) >= 2 && days.length <= DAY_BARS_MAX;
 
-export function DayBars({ days, label, unit = ['lead', 'leads'], className }) {
+export function DayBars({ days, label, unit = ['lead', 'leads'], format, className }) {
   if (!chartFits(days)) return null;
   const max = Math.max(1, ...days.map((d) => d.count));
   const peak = days.reduce((top, d) => (d.count > top.count ? d : top), days[0]);
@@ -368,11 +371,11 @@ export function DayBars({ days, label, unit = ['lead', 'leads'], className }) {
                 hoje, em andamento
               </span>
             )}
-            {peak.count > 0 && <span className="whitespace-nowrap">{`pico de ${fmtNum(peak.count)} em ${ddmm(peak.date)}`}</span>}
+            {peak.count > 0 && <span className="whitespace-nowrap">{`pico de ${(format ?? fmtNum)(peak.count)} em ${ddmm(peak.date)}`}</span>}
           </span>
         </div>
         <div role="group" aria-label={label} className="mt-2.5 flex min-h-[78px] flex-1 items-end gap-[3px]">
-          {days.map((d) => <DayBar key={d.key} day={d} max={max} unit={unit} />)}
+          {days.map((d) => <DayBar key={d.key} day={d} max={max} unit={unit} format={format} />)}
         </div>
         <div className={cn('mt-[7px] flex justify-between gap-2 border-t pt-1.5', RULE)}>
           <span className="num text-[10.5px] text-muted-foreground">{ddmm(days[0].date)}</span>
@@ -390,19 +393,19 @@ export function DayBars({ days, label, unit = ['lead', 'leads'], className }) {
  *
  * @param {object} props
  * @param {string} props.label O rótulo do herói ("Leads novos", "Conversão da safra").
- * @param {number|null} props.value O número do herói; null mostra "sem base", apagado e sem a pílula.
+ * @param {number|string|null} props.value O número do herói, ou o dinheiro já escrito, com letra menor para caber; null mostra "sem base", apagado e sem a pílula.
  * @param {boolean} [props.percent] Escreve o número com %.
  * @param {'neutral'|'emerald'|'rose'|'amber'} [props.tone] Cor do número.
  * @param {object|null} [props.delta] A variação (crmDelta), na DeltaPill.
  * @param {boolean} [props.lowerBetter] Subir é ruim (perdas).
  * @param {import('react').ReactNode} [props.sub] O texto do comparado ou uma nota, ao lado da pílula.
  * @param {Array<object & {key: string}>} [props.cells] As células: as props de BandCell, cada uma com `key`.
- * @param {{days: object[], label: string, unit?: [string, string]}} [props.chart] O gráfico por dia: as props de DayBars.
+ * @param {{days: object[], label: string, unit?: [string, string], format?: (n: number) => string}} [props.chart] O gráfico por dia: as props de DayBars.
  * @param {string} [props.className]
  */
 export function ReportBand({ label, value, percent = false, tone = 'neutral', delta = null, lowerBetter = false, sub = null, cells = null, chart = null, className }) {
   const empty = value == null;
-  const text = empty ? 'sem base' : percent ? `${value}%` : fmtNum(value);
+  const text = empty ? 'sem base' : percent ? `${value}%` : numText(value);
   const hasCells = Boolean(cells?.length);
   const hasChart = !hasCells && chartFits(chart?.days);
   const side = cn('flex min-w-0 flex-1 border-t md:border-l md:border-t-0', RULE);
@@ -410,7 +413,7 @@ export function ReportBand({ label, value, percent = false, tone = 'neutral', de
     <section className={cn('flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card md:flex-row', className)}>
       <div className={cn('flex-none px-[22px] py-[18px]', (hasCells || hasChart) && 'md:w-[236px]')}>
         <div className="text-[12px] font-semibold text-muted-foreground">{label}</div>
-        <div className={cn('num mt-2.5 font-display text-[42px] font-bold leading-none tracking-[-0.035em]', empty ? 'text-muted-foreground' : TONE_700[tone])}>{text}</div>
+        <div className={cn('num mt-2.5 font-display font-bold leading-none tracking-[-0.035em]', typeof value === 'string' ? 'text-[34px]' : 'text-[42px]', empty ? 'text-muted-foreground' : TONE_700[tone])}>{text}</div>
         <div className="mt-2.5 flex min-h-5 flex-wrap items-center gap-1.5">
           {delta && !empty && <DeltaPill delta={delta} lowerBetter={lowerBetter} />}
           {sub && <span className="num text-pretty text-[11.5px] leading-[1.35] text-muted-foreground">{sub}</span>}
@@ -431,6 +434,8 @@ export function ReportBand({ label, value, percent = false, tone = 'neutral', de
 }
 
 const COUNT_GRID = 'grid grid-cols-[minmax(0,1.15fr)_minmax(0,2fr)_48px_44px] items-center gap-x-3.5';
+// Com dinheiro no lugar da contagem, a coluna do número é mais larga; no celular a barra cede lugar ao nome.
+const MONEY_GRID = 'grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_76px_36px] items-center gap-x-2.5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,2fr)_96px_44px] sm:gap-x-3.5';
 const CONV_ROW_GRID = 'grid grid-cols-[minmax(0,1.15fr)_60px_60px_minmax(0,1.6fr)_44px] items-center gap-x-3.5';
 const CUT_ROW = 'w-full min-w-0 overflow-hidden rounded-[10px] px-2.5 py-[9px] text-left transition-colors hover:bg-muted/70 motion-reduce:transition-none';
 const BAR_TRACK = 'flex h-2.5 overflow-hidden rounded-[4px] bg-muted';
@@ -439,6 +444,7 @@ const sideOf = sideTextOf;
 const shareOf = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
 
 function CountRows({ tab, activeRow, onRow }) {
+  const escreve = tab.format ?? fmtNum;
   const total = tab.total ?? tab.rows.reduce((s, r) => s + r.count, 0);
   const max = Math.max(1, ...tab.rows.map((r) => r.count));
   return (
@@ -451,9 +457,9 @@ function CountRows({ tab, activeRow, onRow }) {
             <button
               type="button"
               aria-pressed={active}
-              aria-label={`${r.name}${sideOf(r) ? ` (${sideOf(r)})` : ''}: ${fmtNum(r.count)} de ${fmtNum(total)}, ${share}%`}
+              aria-label={`${r.name}${sideOf(r) ? ` (${sideOf(r)})` : ''}: ${escreve(r.count)} de ${escreve(total)}, ${share}%`}
               onClick={() => onRow(active ? null : r.key)}
-              className={cn(COUNT_GRID, CUT_ROW, FOCUS_RING, active && ROW_ON)}
+              className={cn(tab.format ? MONEY_GRID : COUNT_GRID, CUT_ROW, FOCUS_RING, active && ROW_ON)}
             >
               <span className={cn('truncate text-[13px]', active ? 'font-bold' : 'font-medium')} title={rowTitleOf(r)}>
                 {r.name}
@@ -465,7 +471,7 @@ function CountRows({ tab, activeRow, onRow }) {
                   style={{ width: `${(r.count / max) * 100}%` }}
                 />
               </span>
-              <span className="num text-right font-display text-[14px] font-bold">{fmtNum(r.count)}</span>
+              <span className="num text-right font-display text-[14px] font-bold">{escreve(r.count)}</span>
               <span className="num text-right text-[11.5px] text-muted-foreground">{`${share}%`}</span>
             </button>
           </li>
@@ -477,10 +483,12 @@ function CountRows({ tab, activeRow, onRow }) {
 
 function ConvRows({ tab, activeRow, onRow }) {
   const [one, many] = tab.countNoun ?? ['lead', 'leads'];
+  const [doneOne, doneMany] = tab.doneNoun ?? ['matrícula', 'matrículas'];
+  const rateNoun = tab.rateNoun ?? 'de conversão';
   const label = (r) => {
     const n = `${fmtNum(r.leads)} ${r.leads === 1 ? one : many}`;
-    const enrolled = `${fmtNum(r.enrolled)} ${r.enrolled === 1 ? 'matrícula' : 'matrículas'}`;
-    const conv = r.conv == null ? 'sem conversão' : `${r.conv}% de conversão`;
+    const enrolled = `${fmtNum(r.enrolled)} ${r.enrolled === 1 ? doneOne : doneMany}`;
+    const conv = r.conv == null ? (tab.rateNoun ? `sem taxa ${rateNoun}` : 'sem conversão') : `${r.conv}% ${rateNoun}`;
     return `${r.name}${sideOf(r) ? ` (${sideOf(r)})` : ''}: ${n}, ${enrolled}, ${conv}`;
   };
   return (
@@ -488,8 +496,8 @@ function ConvRows({ tab, activeRow, onRow }) {
       <div aria-hidden="true" className={cn(CONV_ROW_GRID, 'overflow-hidden px-[18px] pb-1 pt-2.5 text-[11px] font-semibold text-muted-foreground')}>
         <span />
         <span className="text-right">{tab.countLabel ?? 'Leads'}</span>
-        <span className="text-right">Matr.</span>
-        <span>Conversão</span>
+        <span className="text-right">{tab.doneLabel ?? 'Matr.'}</span>
+        <span>{tab.rateLabel ?? 'Conversão'}</span>
         <span />
       </div>
       <ul className="m-0 flex list-none flex-col gap-0.5 px-2 pb-2">
@@ -537,7 +545,9 @@ function ConvRows({ tab, activeRow, onRow }) {
  * - `kind: 'conv'`: linhas `{ key, name, leads, enrolled, conv, channel?, note? }`,
  *   com a barra verde da conversão. `countLabel` é o cabeçalho da coluna de
  *   número ("Aulas" em Por professor; padrão "Leads") e `countNoun` o nome dela
- *   para o leitor de tela (`['aula', 'aulas']`; padrão lead, leads).
+ *   para o leitor de tela (`['aula', 'aulas']`; padrão lead, leads). `doneLabel`,
+ *   `doneNoun`, `rateLabel` e `rateNoun` trocam "Matr.", matrícula, "Conversão" e
+ *   "de conversão" (em Renovações, "Renov." e "Taxa de renovação").
  * - `hint`: o que a aba conta, antes de "clique numa linha para filtrar a lista".
  * - `emptyText`: o texto da aba sem linhas (padrão "Nada no período.").
  *

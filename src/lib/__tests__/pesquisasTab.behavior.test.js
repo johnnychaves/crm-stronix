@@ -18,6 +18,9 @@ const w = vi.hoisted(() => ({
 vi.mock('../npsWrites.js', () => w);
 vi.mock('../firebase.js', () => ({ appId: 'acad', db: {}, auth: {} }));
 
+const leitura = vi.hoisted(() => ({ respostas: [] }));
+vi.mock('../../hooks/useNpsDados.js', () => ({ useNpsRespostas: () => ({ respostas: leitura.respostas, carregando: false, erro: false }) }));
+
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { PesquisasTab } = await import('../../views/professores/PesquisasTab.jsx');
 const { PERGUNTA_PRINCIPAL_PADRAO } = await import('../professor/pesquisas.js');
@@ -54,6 +57,46 @@ const digitar = (el, valor) => act(() => {
   const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set;
   set.call(el, valor);
   el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+describe('a nota da academia', () => {
+  const COM = { ...ABERTA, perguntaAcademia: 'De 0 a 10, quanto você recomendaria a academia a um amigo?', semProfessor: 6 };
+  const DA_ACADEMIA = { pesquisaId: 'jun', academia: true, respostas: 25, porPergunta: { academia: { soma: 200, promotores: 15, neutros: 5, detratores: 5 } } };
+  const RESPOSTAS = [
+    { id: 'r1', leadId: 'l1', nome: 'Ana Souza', professorId: 'b', notas: { p1: 10, p2: 8 }, notaAcademia: 9, comentario: 'Gosto muito.' },
+    { id: 'r2', leadId: 'l2', nome: 'Davi Lima', professorId: null, notas: {}, notaAcademia: 4, comentario: '' },
+  ];
+
+  it('mostra o NPS, a média e os três grupos, sem somar as respostas duas vezes', () => {
+    render({ pesquisas: [COM], totais: [...TOTAIS, DA_ACADEMIA] });
+    const destaque = container.querySelector('[aria-labelledby="pesq-destaque"]').textContent;
+    // 25 respostas no total da academia, contra 44 com professor e 6 sem.
+    expect(destaque).toContain('25de 50 alunos já responderam');
+    const academia = container.querySelector('[aria-label="A academia"]').textContent;
+    expect(academia).toContain('+40');
+    expect(academia).toContain('Média 8,00 em 25 respostas');
+    expect(academia).toContain('Recomendariam (9 e 10)15 60%');
+    expect(academia).toContain('Não recomendariam (0 a 6)5 20%');
+  });
+
+  it('a pesquisa de antes, sem a pergunta da academia, segue sem o bloco', () => {
+    render();
+    expect(container.querySelector('[aria-label="A academia"]')).toBeNull();
+    expect(botao('Ver respostas')).toBeUndefined();
+  });
+
+  it('o histórico traz o NPS da academia e abre as respostas, com quem não tem professor', async () => {
+    leitura.respostas = RESPOSTAS;
+    render({ pesquisas: [{ ...COM, situacao: 'encerrada' }], totais: [...TOTAIS, DA_ACADEMIA] });
+    expect(container.textContent).toContain('NPS +40');
+    expect(container.textContent).toContain('25 de 50');
+    await clicar([...container.querySelectorAll('button')].find((b) => b.textContent.startsWith('Ver respostas')));
+    const linhas = [...document.querySelectorAll('[role="dialog"] tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent));
+    expect(linhas).toEqual([
+      ['Davi Lima', 'Sem professor', '–', '4', 'Sem comentário'],
+      ['Ana Souza', 'Bruno Carvalho', '10', '9', 'Gosto muito.'],
+    ]);
+  });
 });
 
 describe('o link de cada professor', () => {
@@ -118,6 +161,14 @@ describe('a lista das pesquisas', () => {
     await clicar([...confirma.querySelectorAll('button')].find((b) => b.textContent === 'Abrir pesquisa'));
     expect(w.abrirPesquisa).toHaveBeenCalledWith({}, 'dez', expect.objectContaining({ turmas: { b: 21, c: 25 } }));
     expect(toast.success).toHaveBeenCalledWith('Pesquisa aberta.');
+  });
+
+  it('abrir leva as turmas e quem está sem professor, contados na hora do clique', async () => {
+    const turmasDoMomento = vi.fn(() => ({ turmas: { b: 22 }, semProfessor: 9 }));
+    render({ pesquisas: [RASCUNHO], totais: [], hoje: '2027-11-28', turmasDoMomento });
+    await clicar(botao('Abrir pesquisa'));
+    await clicar([...container.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === 'Abrir pesquisa'));
+    expect(w.abrirPesquisa).toHaveBeenCalledWith({}, 'dez', expect.objectContaining({ turmas: { b: 22 }, semProfessor: 9 }));
   });
 
   it('o rascunho não abre mais de uma semana antes do início, e diz quando abre', () => {

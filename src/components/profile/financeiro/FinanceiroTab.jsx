@@ -6,8 +6,10 @@
 // vencida, Ver recebimento na paga e o menu ⋯ na aberta, com Trocar vencimento,
 // Renegociar (só no contrato) e Cancelar parcela, cada um pela permissão do perfil. A conta mora
 // em src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
+// Com a nota fiscal ligada alguma vez, a tabela ganha a coluna Nota fiscal e a
+// que não saiu vira um aviso em cima (spec 2026-12-16-nota-fiscal-design).
 import { Fragment, useRef, useState } from 'react';
-import { CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { acoesDoFinanceiro } from '../../../lib/financeiro/permissoes.js';
@@ -22,9 +24,16 @@ import { TrocarVencimentoModal } from '../../../modals/TrocarVencimentoModal.jsx
 import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
 import { LinkPagamentoModal } from '../../../modals/LinkPagamentoModal.jsx';
-import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { cancelarLinksDasParcelas } from '../../../lib/pay/chamarPay.js';
 import { payLigado, seloDoLink } from '../../../lib/pay/link.js';
+import { SeloDaNota } from '../../financeiro/SeloDaNota.jsx';
+import { AppLink } from '../../nav/AppLink.jsx';
+import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
+import { useLeadProfile } from '../../../contexts/LeadProfileContext.jsx';
+import { donoFiltro } from '../../../lib/acesso.js';
+import { useNotasDoLead } from '../../../hooks/useNotas.js';
+import { useAcoesDaNota } from '../../../hooks/useAcoesDaNota.js';
+import { notasDoTitulo, pedeCadastro, temNotaFiscal } from '../../../lib/notaFiscalMes.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
@@ -133,16 +142,48 @@ const TOM_DO_SELO = {
   vermelho: 'font-semibold text-rose-700 dark:text-rose-300',
 };
 
-function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna, registrar, abrir }) {
+// A nota da parcela paga: a situação dela ou, no cartão parcelado, quantas já
+// saíram, que abre o Ver recebimento. A parcela sem nota fica com o traço.
+function CelulaDaNota({ notas, hoje, nome, onPdf, onVer }) {
+  if (!notas.length) return <span className="text-muted-foreground">—</span>;
+  if (notas.length === 1) return <SeloDaNota nota={notas[0]} hoje={hoje} onAbrir={() => onPdf(notas[0])} />;
+  const emitidas = notas.filter((n) => n.status === 'autorizada').length;
+  return (
+    <button type="button" onClick={onVer} className="num rounded-md text-[13px] font-semibold whitespace-nowrap text-brand-600 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+      {emitidas} de {notas[0].partes} notas<span className="sr-only"> emitidas da parcela {nome}, ver o recebimento</span>
+    </button>
+  );
+}
+
+// Um aviso por parcela paga cuja nota não saiu.
+function NotaQueNaoSaiu({ nome, nota, ocupada, podeEmitir, onTentar }) {
+  const { leadHref, from } = useLeadProfile();
+  const ficha = leadHref?.(nota.leadId);
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-300/70 bg-amber-50 px-5 py-3.5 dark:border-amber-500/30 dark:bg-amber-500/10">
+      <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300"><AlertTriangle size={17} aria-hidden="true" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-semibold text-amber-900 dark:text-amber-200">A nota da parcela {nome}{nota.partes > 1 ? `, repasse ${nota.parte} de ${nota.partes},` : ''} não saiu</p>
+        <p className="text-[12.5px] text-amber-900/80 dark:text-amber-200/80">{nota.erro?.mensagem || 'Tente de novo.'}</p>
+      </div>
+      {pedeCadastro(nota) && ficha && <AppLink to={`${ficha}/cadastro`} replace state={{ from: from ?? null }} className={BOTAO_CONTORNO}>Completar cadastro</AppLink>}
+      {podeEmitir && <button type="button" aria-disabled={ocupada || undefined} onClick={() => { if (!ocupada) onTentar(); }} className={BOTAO_FANTASMA}>{ocupada ? 'Emitindo…' : 'Tentar de novo'}</button>}
+    </div>
+  );
+}
+
+function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna, registrar, abrir, notas, onPdf }) {
+  const comNotas = notas != null;
   return (
     <div className="mt-2.5 overflow-x-auto overscroll-x-contain">
-      <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+      <table className={cn('w-full border-collapse text-[13.5px]', comNotas ? 'min-w-[760px]' : 'min-w-[640px]')}>
         <thead>
           <tr className="text-left text-[12px] text-muted-foreground">
             <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">{primeiraColuna}</th>
             <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Vencimento</th>
             <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Valor</th>
             <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Situação</th>
+            {comNotas && <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Nota fiscal</th>}
             {comAcoes && <th scope="col" className="border-b border-border px-2.5 py-2"><span className="sr-only">Ação</span></th>}
           </tr>
         </thead>
@@ -170,6 +211,11 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna
                     </span>
                   )}
                 </td>
+                {comNotas && (
+                  <td className="px-2.5 py-[11px]">
+                    <CelulaDaNota notas={s === 'pago' ? notasDoTitulo(notas, t.id) : []} hoje={hoje} nome={nome} onPdf={onPdf} onVer={() => abrir('ver', t.id)} />
+                  </td>
+                )}
                 {comAcoes && (
                   <td className="px-2.5 py-[7px] text-right">
                     <div ref={registrar(t.id)} tabIndex={-1} data-acao-titulo={t.id} className="inline-flex items-center justify-end gap-1 rounded-lg outline-none">
@@ -211,14 +257,18 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna
 // contratos do lead (leadContracts), de onde saem o plano, o valor, a data da
 // venda e o limite do cartão. Sem `db`, a aba fica só de leitura. O relógio
 // anda por minuto, para a parcela virar vencida com o dia; `agora` só para teste.
-export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lead = null, appUser = null, agora: agoraFixo = null }) {
+// `ativo` é o portão de ociosidade, para a leitura das notas.
+export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lead = null, appUser = null, ativo = true, agora: agoraFixo = null }) {
   const relogio = useMinuteClock();
   const agora = agoraFixo || relogio;
   // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar' | 'trocar' | 'renegociar' | 'nova', id }.
   const [acao, setAcao] = useState(null);
-  const { financeiro: configFinanceiro } = useGeneralConfig();
+  const configFinanceiro = useGeneralConfig()?.financeiro;
   const celulas = useRef(new Map());
   const novaRef = useRef(null);
+  const comNotas = temNotaFiscal(configFinanceiro?.notaFiscal);
+  const { notas: notasLidas } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoFiltro(appUser, 'financeiro'), active: ativo && comNotas });
+  const daNota = useAcoesDaNota();
 
   if (erro) return <p role="alert" className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler as parcelas. Recarregue a página.</p>;
   if (titulos == null) return <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as parcelas…</p>;
@@ -294,7 +344,15 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const grupos = [...porContrato.entries()]
     .map(([id, lista]) => ({ id, contrato: contratoDe(id), venda: vendaDe(id), lista: lista.slice().sort(emOrdem) }))
     .sort((a, b) => (b.venda?.getTime() || 0) - (a.venda?.getTime() || 0));
-  const tabela = { hoje, comAcoes, pode, podeLink, registrar, abrir };
+  const tabela = { hoje, comAcoes, pode, podeLink, registrar, abrir, notas: comNotas ? notasLidas || [] : null, onPdf: (n) => daNota.agir('pdf', n) };
+  // Uma nota pode cobrir várias parcelas do mesmo recebimento: um aviso só.
+  const naoSairam = [];
+  if (comNotas) {
+    for (const t of titulos.filter((x) => x.status === 'pago')) {
+      const nota = notasDoTitulo(notasLidas, t.id).find((n) => n.status === 'erro');
+      if (nota && !naoSairam.some((x) => x.nota.id === nota.id)) naoSairam.push({ nome: nomeDaLinha(t), nota });
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -309,6 +367,10 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
         />
         <Total titulo="Pago" valor={brl(tot.pago.centavos)} linha={plural(tot.pago.qtd, 'parcela', 'parcelas')} tom="text-emerald-700 dark:text-emerald-300" />
       </div>
+
+      {naoSairam.map(({ nome, nota }) => (
+        <NotaQueNaoSaiu key={nota.id} nome={nome} nota={nota} ocupada={daNota.ocupadas.has(nota.id)} podeEmitir={pode.receber} onTentar={() => daNota.agir('tentar', nota)} />
+      ))}
 
       {grupos.map((g) => {
         const parcelas = g.lista.filter((t) => !t.restanteDe).length;

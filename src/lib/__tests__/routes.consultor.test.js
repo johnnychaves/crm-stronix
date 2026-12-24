@@ -47,6 +47,22 @@ describe('quem abre', () => {
     expect(decide(`/${T}/carreira/consultor/bruno`, gestor)).toEqual({ kind: 'ok' });
   });
 
+  // Code review de 22/12/2026: a coordenação com a Carreira da equipe via a lista
+  // e não abria perfil nenhum.
+  it('quem tem a carreira da equipe e não atende leads abre a lista e os perfis', () => {
+    const acesso = { atende: false, permissoes: ['carreira.equipe'] };
+    const coordenacao = { id: 'co', authUid: 'uid-co', role: 'consultant', tenantId: T, tenantModules: MOD, acesso };
+    const queDaAula = { ...coordenacao, role: 'professor', professorId: 'P9' };
+    [coordenacao, queDaAula].forEach((user) => {
+      expect(decide(`/${T}/carreira`, user)).toEqual({ kind: 'ok' });
+      expect(decide(`/${T}/carreira/consultor/ana`, user)).toEqual({ kind: 'ok' });
+      expect(decide(`/${T}/carreira/professor/P1`, user)).toEqual({ kind: 'ok' });
+    });
+    const semPermissao = { ...queDaAula, acesso: { atende: false, permissoes: [] } };
+    expect(decide(`/${T}/carreira/professor/P1`, semPermissao)).toMatchObject({ kind: 'redirect', to: `/${T}/carreira/professor/P9` });
+    expect(canAccess('consultorPerfil', semPermissao)).toBe(false);
+  });
+
   it('o perfil de outra academia cai na lista da sessão', () => {
     expect(decide('/outra-academia/carreira/consultor/ana', gestor)).toMatchObject({ kind: 'redirect', to: `/${T}/carreira` });
   });

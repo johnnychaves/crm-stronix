@@ -133,6 +133,9 @@ export const ACTIONS = Object.freeze({
   AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
   MENSAGENS_MONTAR: 'mensagens.montar',
   FEED_POSTAR: 'feed.postar',
+  PESQUISAS_MONTAR: 'pesquisas.montar',
+  CLUBE_ENTREGAR: 'clube.entregar',
+  CLUBE_MONTAR: 'clube.montar',
   CFG_CONTRATOS: 'cfg.contratos',
   CFG_CRM: 'cfg.crm',
   CFG_METAS: 'cfg.metas',
@@ -162,6 +165,8 @@ export const AREAS = Object.freeze([
   area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA]),
   area('mensagens', 'Mensagens automáticas', [], [A.MENSAGENS_MONTAR]),
   area('feed', 'Feed da academia', [], [A.FEED_POSTAR]),
+  area('pesquisas', 'Pesquisas dos alunos', [], [A.PESQUISAS_MONTAR]),
+  area('clube', 'Clube de recompensas', [], [A.CLUBE_ENTREGAR, A.CLUBE_MONTAR]),
   area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
 ]);
 
@@ -175,7 +180,7 @@ const SO_DO_GESTOR = Object.freeze([
   A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS,
   A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
-  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA, A.MENSAGENS_MONTAR, A.FEED_POSTAR,
+  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA, A.MENSAGENS_MONTAR, A.FEED_POSTAR, A.PESQUISAS_MONTAR, A.CLUBE_MONTAR,
   A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
 ]);
 
@@ -212,6 +217,17 @@ export function can(user, action) {
   if (!user || !CATALOGO_IDS.includes(action)) return false;
   if (isGestor(user)) return true;
   return permissoesDe(user).includes(action);
+}
+
+// Quem troca a trilha e o nível de uma pessoa no plano de carreira: quem tem a
+// carreira da equipe, menos os próprios. Só o gestor troca os dele. As regras
+// do Firestore recusam o mesmo (carreiraKept). `pessoa` é { tipo, id }, com o id
+// de stronix_professores no professor e o de stronix_users no consultor.
+export function podeTrocarNivel(user, pessoa) {
+  if (!can(user, ACTIONS.CARREIRA_EQUIPE) || !pessoa?.id) return false;
+  if (isGestor(user)) return true;
+  if (pessoa.tipo === 'professor') return user.professorId !== pessoa.id;
+  return user.id !== pessoa.id;
 }
 
 // "Toda a academia" ('tudo') ou "Só os dele" ('meu') numa área com alcance.

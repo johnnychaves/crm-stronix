@@ -33,7 +33,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
     expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
-    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia']);
+    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'notas']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
       for (const n of nomes) expect(proibidos, n).not.toContain(n);
@@ -611,13 +611,27 @@ describe('Relatórios', () => {
   const rel = { currentKey: HOJE, todayKey: '2026-09-25', users, podeResp: true, respPadrao: [], funis, origens };
 
   it('os nomes, na ordem do endereço', () => {
-    expect(SCREEN_PARAM_NAMES.relatorios).toEqual(['mes', 'periodo', 'de', 'ate', 'dias', 'resp', 'origem', 'funil', 'recorte']);
+    expect(SCREEN_PARAM_NAMES.relatorios).toEqual(['mes', 'periodo', 'de', 'ate', 'dias', 'resp', 'origem', 'funil', 'plano', 'prof', 'recorte']);
   });
 
   it('endereço limpo é o mês atual, a equipe toda, todas as origens e todos os funis, e nada é escrito', () => {
     const v = ler('relatorios', '', rel);
-    expect(v).toEqual({ monthKey: HOJE, periodo: null, de: null, ate: null, dias: 7, resp: [], origem: null, funnel: 'all', recorte: null });
+    expect(v).toEqual({ monthKey: HOJE, periodo: null, de: null, ate: null, dias: 7, resp: [], origem: null, funnel: 'all', planoIds: [], profIds: [], recorte: null });
     expect(montar('relatorios', v, rel)).toBe('');
+  });
+
+  it('plano e professor, só os do cadastro (os relatórios de Clientes)', () => {
+    const comCadastro = { ...rel, planos: [{ id: 'p1' }, { id: 'p2' }], profs: [{ id: 'f1' }] };
+    expect(ler('relatorios', '?plano=p2,p9&prof=f1', comCadastro)).toMatchObject({ planoIds: ['p2'], profIds: ['f1'] });
+    expect(volta('relatorios', '?plano=p1,p2&prof=f1', comCadastro)).toBe('?plano=p1,p2&prof=f1');
+    expect(ler('relatorios', '?plano=p2&prof=f1', rel)).toMatchObject({ planoIds: [], profIds: [] });
+  });
+
+  it('mês que ainda não chegou só vale onde a tela olha para a frente (Renovações)', () => {
+    const frente = { ...rel, mesesAFrente: 6 };
+    expect(volta('relatorios', '?mes=2026-11', frente)).toBe('?mes=2026-11');
+    expect(ler('relatorios', '?mes=2027-04', frente).monthKey).toBe(HOJE);
+    expect(volta('relatorios', '?mes=2026-11', rel)).toBe('');
   });
 
   it('atalho vale e apaga o mês; de e até ganham do atalho', () => {
@@ -848,7 +862,17 @@ describe('Financeiro', () => {
   const ler = (q) => readScreenParams('financeiro', q, ctx);
 
   it('sem nada no endereço: equipe toda, esta semana e o caixa de hoje', () => {
-    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01' });
+    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas' });
+  });
+
+  it('a aba Notas fiscais: o mês e o filtro no endereço, e o que não vale cai no padrão', () => {
+    expect(ler('?mes=2027-03&notas=agendadas')).toMatchObject({ mesNotas: '2027-03', filtroNotas: 'agendadas' });
+    expect(ler('?mes=2024-12').mesNotas).toBe('2024-12');
+    for (const q of ['?mes=2024-11', '?mes=2027-12', '?mes=2026-13', '?mes=ontem']) expect(ler(q).mesNotas, q).toBe('2026-12');
+    expect(ler('?notas=qualquer').filtroNotas).toBe('todas');
+    const q = (v) => screenParamsQuery('financeiro', { ...ler(''), ...v }, ctx);
+    expect(q({})).toBe('');
+    expect(q({ mesNotas: '2026-11', filtroNotas: 'canceladas' })).toBe('?mes=2026-11&notas=canceladas');
   });
 
   it('lê consultor, atalho e dia passado; ignora dia futuro e atalho desconhecido', () => {
@@ -871,5 +895,15 @@ describe('Financeiro', () => {
     expect(q({ periodoAReceber: 'hoje', de: '2026-12-01', ate: '2026-12-31' })).toBe('?de=2026-12-01&ate=2026-12-31');
     expect(q({ diaCaixa: '2026-11-30' })).toBe('?dia=2026-11-30');
     expect(q({ diaCaixa: '2026-12-02' })).toBe('');
+  });
+});
+
+describe('o filtro das Pesquisas', () => {
+  const ctx = { pesquisas: [{ id: 'set' }, { id: 'jun' }], professores: [{ id: 'a' }] };
+
+  it('lê a pesquisa, a nota e o professor, e ignora o que não existe', () => {
+    expect(readScreenParams('pesquisas', '?pesquisa=jun&nota=baixa&prof=a', ctx)).toEqual({ pesquisa: 'jun', nota: 'baixa', prof: 'a' });
+    expect(readScreenParams('pesquisas', '?pesquisa=x&nota=x&prof=x', ctx)).toEqual({ pesquisa: null, nota: null, prof: null });
+    expect(screenParamsQuery('pesquisas', { pesquisa: 'jun', nota: 'baixa', prof: null }, ctx)).toBe('?pesquisa=jun&nota=baixa');
   });
 });

@@ -41,7 +41,7 @@ export function PerfilCabecalho({ prof, modalidades = [], pode, fotoOcupada, onF
             {modalidades.map((m) => (
               <span key={m} className="inline-flex h-6 items-center rounded-[7px] bg-muted px-[9px] text-[12px] font-semibold text-foreground/80">{m}</span>
             ))}
-            {pode && <TrilhaNivelPopover trilhas={trilhas} trilhaId={trilha?.id ?? null} nivel={prof.nivel} sugeridaId={sugeridaId} onSalvar={onSalvarTrilha} />}
+            {pode && onSalvarTrilha && <TrilhaNivelPopover trilhas={trilhas} trilhaId={trilha?.id ?? null} nivel={prof.nivel} nivelDesde={prof.nivelDesde ?? null} sugeridaId={sugeridaId} onSalvar={onSalvarTrilha} />}
           </div>
           {tempo && (
             <p className="mt-1.5 text-[12.5px] text-muted-foreground">

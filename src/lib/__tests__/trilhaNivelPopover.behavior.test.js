@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { TrilhaNivelPopover } = await import('../../views/professores/TrilhaNivelPopover.jsx');
 const { trilhasDe } = await import('../carreira/trilhas.js');
+const { toDateInputValue } = await import('../dates.js');
 
 const trilhas = trilhasDe(null).filter((t) => t.base === 'professor');
 let root;
@@ -52,6 +53,38 @@ describe('Trilha e nível', () => {
     await act(async () => { document.querySelector('form').requestSubmit(); });
     expect(onSalvar).toHaveBeenCalledWith(expect.objectContaining({ trilhaId: 'estagiario', nivel: 'estagiario2' }));
     expect(onSalvar.mock.calls[0][0].desde).toBeInstanceOf(Date);
+  });
+
+  // Code review de 22/12/2026: abrir e salvar sem mudar nada trocava a data para
+  // hoje e zerava o tempo no nível.
+  const data = () => document.querySelector('input[type="date"]');
+  const hoje = () => toDateInputValue(new Date());
+  const noPleno = (onSalvar = vi.fn().mockResolvedValue(true)) => ({ trilhas, trilhaId: 'professor', nivel: 'pleno', nivelDesde: new Date(2026, 2, 1), sugeridaId: 'professor', onSalvar });
+
+  it('no mesmo nível, a data é a gravada, e salvar não a muda', async () => {
+    const onSalvar = vi.fn().mockResolvedValue(true);
+    await abrir(noPleno(onSalvar));
+    expect(data().value).toBe('2026-03-01');
+    await act(async () => { document.querySelector('form').requestSubmit(); });
+    expect(toDateInputValue(onSalvar.mock.calls[0][0].desde)).toBe('2026-03-01');
+  });
+
+  it('nível novo começa hoje, e voltar ao de antes devolve a data dele', async () => {
+    await abrir(noPleno());
+    await pressionar(radio('Sênior'));
+    expect(data().value).toBe(hoje());
+    await pressionar(radio('Pleno'));
+    expect(data().value).toBe('2026-03-01');
+  });
+
+  it('data depois de hoje não salva', async () => {
+    await abrir(noPleno());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(data(), '2099-01-01');
+      data().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(document.querySelector('[role="status"]').textContent).toBe('A data não pode ser depois de hoje.');
+    expect(document.querySelector('button[type="submit"]').disabled).toBe(true);
   });
 
   it('sem trilha nem nível, o botão diz Definir', async () => {

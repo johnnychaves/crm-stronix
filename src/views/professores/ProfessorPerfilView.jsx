@@ -3,7 +3,7 @@ import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, PROFESSORS_PATH, storage } from '../../lib/firebase.js';
-import { ACTIONS, can, soDaAula } from '../../lib/acesso.js';
+import { ACTIONS, can, podeTrocarNivel, soDaAula } from '../../lib/acesso.js';
 import { hrefFor } from '../../lib/routes.js';
 import { professorModalityNames } from '../../lib/professores.js';
 import { deleteProfessorPhoto, uploadProfessorPhoto } from '../../lib/professorPhoto.js';
@@ -39,11 +39,11 @@ import { origemDosLinks } from '../../lib/produto.js';
 // troca com replace.
 const LINK = 'rounded outline-none focus-visible:anel-foco';
 
-export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab, listenersActive }) {
+export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab, listenersActive, contratosEstado = 'pronto' }) {
   const toast = useToast();
   // Um relógio só por montagem: as contas do período cortam no mesmo instante.
   const [agora] = useState(() => new Date());
-  const { professores: professoresDoApp, modalities } = useGeneralConfig();
+  const { professores: professoresDoApp, modalities, pesquisas } = useGeneralConfig();
   const prof = useMemo(() => (professoresDoApp || []).find((p) => p.id === profId) ?? null, [professoresDoApp, profId]);
   const { carreira, trilhas } = useCarreira({ db, listenersActive });
   const trilhasDeProfessor = useMemo(() => (trilhas || []).filter((t) => t.base === 'professor'), [trilhas]);
@@ -56,15 +56,18 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const [{ ciclo }, setParams] = useScreenParams('professorPerfil', ctx);
   const periodo = useMemo(() => (trilha ? periodoDaPessoa(trilha, ciclo, agora) : null), [trilha, ciclo, agora]);
 
-  const { carregando, erro, planos, contratos, clientes, aulas, presencas } = useProfessoresDados({
+  const { carregando, erro, planos, contratos, clientes, graceDays, aulas, presencas } = useProfessoresDados({
     db,
     inicioMs: professoresDoApp?.length ? periodo?.inicio.getTime() ?? null : null,
     fimMs: professoresDoApp?.length ? periodo?.fim.getTime() ?? null : null,
     listenersActive,
+    contratosEstado,
   });
 
   const pode = can(appUser, ACTIONS.CARREIRA_EQUIPE);
-  const professorLogado = soDaAula(appUser);
+  const professorLogado = soDaAula(appUser) && !pode;
+  // Ninguém troca a própria trilha nem o próprio nível, menos o gestor.
+  const podeTrocar = podeTrocarNivel(appUser, { tipo: 'professor', id: profId });
   // O professor só lê os próprios totais: a consulta dele vem filtrada, que é
   // o que a regra aceita.
   const nps = useNpsDados({ db, professorId: professorLogado ? appUser?.professorId ?? null : null, listenersActive });
@@ -73,9 +76,9 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
 
   const contas = useMemo(() => {
     if (carregando || carreira === null || !prof || !trilha || !periodo || nps.carregando) return null;
-    const c = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, agora });
+    const c = contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps: { pesquisas: nps.pesquisas, totais: nps.totais }, graceDays, agora });
     return { ...c, placar: placarDe(trilha, prof.nivel, c.resultados) };
-  }, [carregando, carreira, prof, trilha, periodo, clientes, contratos, planos, aulas, presencas, nps.carregando, nps.pesquisas, nps.totais, agora]);
+  }, [carregando, carreira, prof, trilha, periodo, clientes, contratos, planos, aulas, presencas, nps.carregando, nps.pesquisas, nps.totais, graceDays, agora]);
 
   const [fotoAberta, setFotoAberta] = useState(false);
   const [fotoOcupada, setFotoOcupada] = useState(false);
@@ -207,9 +210,10 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
         trilha={trilha}
         sugeridaId={trilhaSugerida({ base: 'professor', modalidadeIds: prof.modalidadeIds }, trilhasDeProfessor)?.id ?? null}
         tempo={trilha ? tempoNoNivel(trilha, prof, agora) : null}
-        onSalvarTrilha={salvarTrilhaENivel}
+        onSalvarTrilha={podeTrocar ? salvarTrilhaENivel : null}
         link={link}
-        onCopiar={copiarLink}
+        // Com as Pesquisas desligadas na Loja, o link não recebe resposta.
+        onCopiar={pesquisas?.ligada ? copiarLink : null}
         onBaixarQr={baixarQrCode}
         onGerarLink={gerarLink}
       />
@@ -249,6 +253,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
             <TabsContent value="carteira" tabIndex={-1}>
               <CarteiraTab
                 linhas={contas.carteira}
+                chave={periodo.chave}
                 planosById={planosById}
                 agora={agora}
                 professorLogado={professorLogado}
@@ -258,14 +263,14 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
               />
             </TabsContent>
             <TabsContent value="aulas" tabIndex={-1}>
-              <AulasTab conversao={contas.conversao} pessoas={contas.pessoas} janelaDias={trilha.ajustes.janelaDias ?? 30} nome={professorLogado ? 'você' : primeiroNome} />
+              <AulasTab conversao={contas.conversao} pessoas={contas.pessoas} chave={periodo.chave} janelaDias={trilha.ajustes.janelaDias ?? 30} nome={professorLogado ? 'você' : primeiroNome} />
             </TabsContent>
             <TabsContent value="nps" tabIndex={-1}>
               <NpsTab
                 nps={contas.nps}
                 metaNps={contas.metaNps}
                 semestral={trilha.frequencia === 'semestral'}
-                pode={pode}
+                pode={can(appUser, ACTIONS.PESQUISAS_MONTAR)}
                 professorLogado={professorLogado}
                 primeiroNome={primeiroNome}
                 db={db}

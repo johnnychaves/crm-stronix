@@ -46,6 +46,11 @@ const REVISADOS = {
   'src/lib/agendamentoWrites.js': 'registro da aula do Agendar (ficha e gaveta do horário da Agenda)',
   'src/views/agenda/AgendarNoHorario.jsx': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
   'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
+  'api/_coachMeta.js': 'lê o professor pedido pela Meta do STRONIX Coach, não grava o lead',
+  'api/_coachMetaDados.js': 'lê os faltosos do professor e grava só a tarefa e a interação, não o professor do lead',
+  'api/_coachMetaRegras.js': 'monta a lista da Meta do STRONIX Coach, não grava o lead',
+  'api/_coordenacao.js': 'diz quem da equipe registrou o contato da coordenação, não grava o professor do lead',
+  'api/_coordenacaoRegras.js': 'monta a lista da coordenação no STRONIX Coach, não grava o lead',
   'api/_coachProfessor.js': 'pedido de troca de professor do STRONIX Coach, não grava o lead',
   'api/_coachDados.js': 'troca de professor pedida pelo STRONIX Coach (pelo professorChangePatch)',
   'src/views/MetaDiariaRoute.jsx': 'Meta do professor, só lê os faltosos dele (professorId na consulta, nunca grava no lead)',
@@ -77,7 +82,7 @@ const REVISADOS = {
   'src/views/settings/equipe/DarAcessoDialog.jsx': 'acesso da equipe, pela ficha',
   'api/_equipe.js': 'ficha da equipe (conferência do papel)',
   'api/_professorLink.js': 'vínculo do login com o professor',
-  'api/_npsPublico.js': 'resposta e totais da pesquisa de NPS, não grava lead',
+  'api/_npsDados.js': 'resposta e totais da pesquisa de NPS, não grava lead',
   'api/admin-users.js': 'papel da equipe e desligamento (alunos pelo professorChangePatch)',
   'api/invite-accept.js': 'convite de professor',
   'api/invite-create.js': 'convite de professor',
@@ -94,6 +99,7 @@ const REVISADOS = {
   'src/hooks/useAulasDeHojeDoProfessor.js': 'leitura das aulas de hoje do professor, não grava',
   'src/hooks/useClientesDoProfessor.js': 'leitura da turma do professor no Início, não grava',
   'src/views/inicio/InicioView.jsx': 'passa o professorId às leituras do Início, não grava',
+  'src/lib/pesquisasTela.js': 'o professor avaliado em cada comentário da pesquisa, só para a tela',
 };
 
 const comChave = [...arquivosDeCodigo(join(RAIZ, 'src')), ...arquivosDeCodigo(join(RAIZ, 'api'))]

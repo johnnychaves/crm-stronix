@@ -145,6 +145,14 @@ export const fotoDe = (pessoa) => (pessoa?.professor ? pessoa.professor.photoUrl
 // documentos, acesso): é só o cadastro com o nome e as modalidades.
 export const soCadastroDaPessoa = (pessoa, professorEnabled) => !professorEnabled && pessoa?.funcao === 'professor';
 
+// Como as perguntas da pesquisa dos alunos chamam quem dá a aula: "o atendimento
+// da professora Ana" (Johnny, 22/12/2026). Mora no cadastro do professor.
+export const TRATAMENTOS = Object.freeze([
+  { id: 'professor', label: 'Professor' },
+  { id: 'professora', label: 'Professora' },
+]);
+export const ehTratamento = (t) => TRATAMENTOS.some((x) => x.id === t);
+
 export function faltasDaFicha(pessoa) {
   const f = pessoa?.ficha || {};
   const end = f.endereco || {};
@@ -160,6 +168,7 @@ export function faltasDaFicha(pessoa) {
     ['admissao', 'Admissão', 'trabalho', !!admissaoDe(f)],
   ];
   if (formadoProfessor(pessoa)) itens.push(['cref', 'CREF', 'trabalho', tem(f.cref)]);
+  if (pessoa?.funcao === 'professor' && pessoa.professor) itens.push(['tratamento', 'Professor ou professora', 'trabalho', ehTratamento(pessoa.professor.tratamento)]);
   return {
     total: itens.length,
     faltam: itens.filter((i) => !i[3]).map(([id, label, bloco]) => ({ id, label, bloco })),
@@ -188,6 +197,7 @@ export function formDoBloco(bloco, pessoa) {
   return {
     vinculo: f.vinculo || '', admissao: admissaoDe(f) || '', cref: f.cref || '',
     modalidadeIds: pessoa?.professor?.modalidadeIds ? [...pessoa.professor.modalidadeIds] : [],
+    tratamento: ehTratamento(pessoa?.professor?.tratamento) ? pessoa.professor.tratamento : '',
   };
 }
 
@@ -262,10 +272,11 @@ export function patchDoBloco(bloco, form, ctx = {}) {
     const cref = professor && vinculo !== 'estagio' ? so(form.cref).slice(0, 20) || null : null;
     const ficha = { vinculo: vinculo || null, cref };
     if (mexeAdmissao) ficha.movimentacoes = comAdmissao(pessoa?.ficha?.movimentacoes, admissao, { vinculo: vinculo || null, autor, agora });
-    return {
-      ficha,
-      professor: pessoa?.professor && Array.isArray(form.modalidadeIds) ? { modalidadeIds: [...form.modalidadeIds] } : null,
+    const doProfessor = {
+      ...(Array.isArray(form.modalidadeIds) ? { modalidadeIds: [...form.modalidadeIds] } : {}),
+      ...(ehTratamento(form.tratamento) ? { tratamento: form.tratamento } : {}),
     };
+    return { ficha, professor: pessoa?.professor && Object.keys(doProfessor).length ? doProfessor : null };
   }
 
   return recusa('Bloco desconhecido.', null);

@@ -17,7 +17,24 @@
     { "path": "/api/zap?acao=mensagens-hora", "schedule": "0 21 * * *" },
     { "path": "/api/zap?acao=mensagens-hora", "schedule": "0 22 * * *" },
     { "path": "/api/zap?acao=mensagens-hora", "schedule": "0 23 * * *" },
-    { "path": "/api/zap?acao=mensagens-hora", "schedule": "0 0 * * *" }
+    { "path": "/api/zap?acao=mensagens-hora", "schedule": "0 0 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 9 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 10 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 11 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 12 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 13 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 14 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 15 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 16 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 17 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 18 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 19 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 20 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 21 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 22 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 23 * * *" },
+    { "path": "/api/zap?acao=notas-hora", "schedule": "30 0 * * *" },
+    { "path": "/api/zap?acao=clube-diario", "schedule": "15 9 * * *" }
   ],
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }

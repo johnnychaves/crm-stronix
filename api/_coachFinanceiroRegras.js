@@ -15,7 +15,7 @@ import {
 import { acrescimoDe } from '../src/lib/financeiro/acrescimo.js';
 import { configFinanceiro } from '../src/lib/financeiro/config.js';
 import { STATUS_COMPROVANTE, linkDoComprovante } from '../src/lib/financeiro/comprovante.js';
-import { STATUS as STATUS_ASSINATURA } from '../src/lib/contratoModelos/assinatura.js';
+import { STATUS as STATUS_ASSINATURA, termosMudaram } from '../src/lib/contratoModelos/assinatura.js';
 import { normalizarBlocos } from '../src/lib/contratoModelos/documento.js';
 import { linkDaParcela } from '../src/lib/mensagens/publico.js';
 import { enderecoDaAcademia } from '../src/lib/tenantSlug.js';
@@ -52,7 +52,8 @@ export function assinaturaDoContrato(contrato, { tenantId, tenant, agora }) {
   if (r.assinadoId) return { assinada: true, em: instanteIso(r.assinadoEm) };
   if (r.ultimoId && r.ultimoStatus === STATUS_ASSINATURA.ENVIADO) {
     const enviado = getSafeDateOrNull(r.enviadoEm);
-    const valendo = enviado && agora.getTime() - enviado.getTime() <= LINK_MS;
+    // O contrato corrigido depois do envio: o link não abre mais (409 `mudou`).
+    const valendo = enviado && agora.getTime() - enviado.getTime() <= LINK_MS && !termosMudaram(r.ultimosTermos, contrato);
     const link = valendo ? `${enderecoDoProdutoDe(tenant)}/assinar/${enderecoDaAcademia(tenantId)}/${r.ultimoId}` : null;
     return { assinada: false, link };
   }

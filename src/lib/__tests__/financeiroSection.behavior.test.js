@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
@@ -18,10 +19,10 @@ const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), 
 const appUser = { id: 'g1', name: 'Johnny', role: 'admin' };
 
 let root = null;
-async function montar(financeiro) {
+async function montar(financeiro, props = {}) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => {
-    root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(FinanceiroSection, { db: {}, appUser }))));
+    root.render(h(MemoryRouter, null, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { financeiro } }, h(FinanceiroSection, { db: {}, appUser, ...props })))));
   });
 }
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
@@ -43,6 +44,12 @@ describe('Configurações → Financeiro', () => {
     expect(campo('Juros ao mês').value).toBe('1');
     expect(document.querySelector('[data-slot="exemplo"]').textContent)
       .toBe('Exemplo: uma parcela de R$ 100,00 paga 10 dias depois do vencimento fica R$ 102,33 (multa de R$ 2,00 e juros de R$ 0,33).');
+  });
+
+  it('a nota fiscal mora na Loja: aqui fica só o caminho até ela', async () => {
+    await montar({ multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0, pronta: true, erro: false }, { notaFiscalHref: '/acad/loja/nota-fiscal' });
+    expect(document.querySelector('[data-slot="nota-na-loja"] a').getAttribute('href')).toBe('/acad/loja/nota-fiscal');
+    expect(campo('CNPJ')).toBeUndefined();
   });
 
   it('grava o campo ao sair dele, com o número lido', async () => {

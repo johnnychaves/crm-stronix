@@ -33,10 +33,11 @@ export function aderenciaDaTrilha(trilha, semanas, periodo, agora = new Date()) 
 
 // Tudo o que a lista e o perfil mostram de um professor no período, mais os
 // `resultados` que o placarDe recebe. A meta do NPS é a do nível de agora;
-// sem ela, vale 9, só para o npsDoCiclo calcular (o estado sai do placar).
-export function contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps, agora = new Date() }) {
+// sem ela, vale 9, só para o npsDoCiclo calcular (o estado sai do placar). O
+// `graceDays` é a tolerância da renovação da academia (renewalGraceDays).
+export function contasDoProfessor({ trilha, periodo, prof, clientes, contratos, planos, aulas, presencas, nps, graceDays, agora = new Date() }) {
   const ajustes = trilha?.ajustes || {};
-  const base = { leads: clientes, contratos, planos, professor: prof, periodo: janelaDaRenovacao(trilha, periodo), asOf: agora };
+  const base = { leads: clientes, contratos, planos, professor: prof, periodo: janelaDaRenovacao(trilha, periodo), graceDays, asOf: agora };
   const daAula = { aulas, contratos, professorId: prof.id, periodo, asOf: agora, janelaDias: ajustes.janelaDias ?? 30 };
   const semanas = aderenciaPorSemana({ presencas, leads: clientes, contratos, planos, professor: prof, asOf: agora, barra: ajustes.barra ?? 2 });
   const nivel = nivelDaPessoa(prof, trilha);

@@ -32,7 +32,9 @@ import { useLeadSearch } from '../../hooks/useLeadSearch.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { RadioGroup, RadioGroupOption } from '../../components/ui/radio-group.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../components/ui/sheet.jsx';
+import { impedeConfirmar } from '../../lib/agenda/presenca.js';
 import { SettingsBtn } from '../settings/settingsBits.jsx';
+import { PresencaDaAula } from './PresencaDaAula.jsx';
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const OCUPA = new Set(['marcada', 'presente', 'faltou']);
@@ -135,6 +137,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const [motivoExc, setMotivoExc] = useState('');
   const [cancelandoAula, setCancelandoAula] = useState(false);
   const [motivoAula, setMotivoAula] = useState('');
+  const [presencaAberta, setPresencaAberta] = useState(false);
   const buscando = tela === 'marcar' || tela === 'fila';
   const { candidates, loading } = useLeadSearch({ db, query: buscando ? busca : '', candidatePageSize: 60 });
   // 60 porque a busca recorta só clientes depois da leitura: com 20, um cliente
@@ -162,6 +165,14 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   const podeMarcar = can(appUser, ACTIONS.AGENDA_MARCAR) && !passou && !fechada;
   const podeExcecao = can(appUser, ACTIONS.AGENDA_EXCECAO);
   const podeCancelarAula = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA) && aula.status === 'aberta' && aulaFutura(aula.dia, aula.inicio, agoraT);
+  // A presença: o gestor e a recepção em qualquer aula, o professor na dele
+  // (as mesmas travas do servidor, em api/_aulaPresenca.js).
+  const marcaAlunos = can(appUser, ACTIONS.AGENDA_MARCAR);
+  const daAula = Boolean(appUser?.professorId) && appUser.professorId === aula.professorId && can(appUser, ACTIONS.TELA_AGENDA);
+  const podeConfirmar = (marcaAlunos || daAula) && impedeConfirmar(aula, { agora: new Date(agoraT), corrigeDepois: marcaAlunos }) === null;
+  const confirmada = Boolean(aula.concluidaEm) && !fechada;
+  // Acabou e ninguém confirmou: a lista já abre. Na aula em andamento, só no botão.
+  const listaDePresenca = podeConfirmar && (presencaAberta || (passou && !confirmada));
   const filaAbre = filaAberta({ aula, agora: agoraT });
   const filaFecha = filaFechaEm({ aula });
   // A busca fica aberta na gaveta (Johnny, 10/12/2026: sem botão embaixo, a
@@ -543,12 +554,29 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 </div>
                 {fechada ? (
                   <p className="mt-3 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">Esta aula foi fechada.</p>
-                ) : passou && (
-                  <p className="mt-3 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">As aulas que passaram ganham a presença numa próxima versão.</p>
+                ) : passou && !confirmada && !podeConfirmar && (
+                  <p className="mt-3 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">Ninguém confirmou a presença desta aula.</p>
+                )}
+                {podeConfirmar && !confirmada && !listaDePresenca && marcados.length > 0 && (
+                  <SettingsBtn kind="primary" className="mt-3" onClick={() => { setMsg(null); setConfirmando(null); setPresencaAberta(true); }}>Fazer a chamada</SettingsBtn>
                 )}
               </div>
 
-              <section className={SECAO} aria-label="Marcados">
+              {(listaDePresenca || confirmada) && (
+                <section className={SECAO} aria-label="Presença na aula">
+                  <PresencaDaAula
+                    aula={aula}
+                    db={db}
+                    titulo={<h4 className={H4}>Presença</h4>}
+                    podeConfirmar={podeConfirmar}
+                    editando={listaDePresenca}
+                    onEditar={() => setPresencaAberta(true)}
+                    onFechar={passou && !confirmada ? null : () => setPresencaAberta(false)}
+                  />
+                </section>
+              )}
+
+              {!listaDePresenca && !confirmada && <section className={SECAO} aria-label="Marcados">
                 <h4 className={H4}>Marcados <small className="font-sans text-[12.5px] font-medium text-muted-foreground">{marcados.length}</small></h4>
                 {marcados.length ? (
                   <ul className="flex flex-col">
@@ -588,7 +616,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
                 ) : (
                   <p className="rounded-xl border-[1.5px] border-dashed border-border px-3 py-2.5 text-[12.5px] text-muted-foreground">Ninguém marcado nesta aula.</p>
                 )}
-              </section>
+              </section>}
 
               {(fila.length > 0 || (livres === 0 && !passou && !fechada)) && (
                 <section className={SECAO} aria-label="Fila de espera">

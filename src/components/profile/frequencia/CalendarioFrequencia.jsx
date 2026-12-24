@@ -33,6 +33,7 @@ const ICONE = {
   aula: { Icon: CalendarCheck, cls: 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300' },
   marcada: { Icon: CalendarClock, cls: 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300' },
   faltou: { Icon: X, cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' },
+  veio: { Icon: X, cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' },
   cancelada: { Icon: Ban, cls: 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300' },
   semvir: { Icon: TimerOff, cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' },
   equipe: { Icon: MessageSquare, cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' },
@@ -47,6 +48,7 @@ function SeloAula({ a }) {
   const reposicao = a.origem === 'reposicao';
   if (a.estado === 'presente') return <span className={cn(SELO, 'bg-white/70 text-teal-800 dark:bg-black/20 dark:text-teal-200')}><Check className="size-3 shrink-0" />{a.inicio}</span>;
   if (a.estado === 'faltou') return <span className={cn(SELO, 'bg-rose-600 text-white')}><X className="size-3 shrink-0" />{a.inicio}</span>;
+  if (a.estado === 'veio') return <span className={cn(SELO, 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200')}><X className="size-3 shrink-0" />{a.inicio}</span>;
   if (a.estado === 'cancelou' || a.estado === 'academia' || a.estado === 'liberada') {
     return <span className={cn(SELO, 'bg-slate-200 text-slate-700 line-through decoration-1 dark:bg-white/10 dark:text-slate-300')}>{a.inicio}</span>;
   }

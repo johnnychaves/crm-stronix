@@ -29,6 +29,7 @@ import { ASSINATURAS, hashDoTexto } from './_assinaturaBase.js';
 import { diaDeBrasilia, instanteDeBrasilia, isoDoDia } from './_horarioDeBrasilia.js';
 import { ACTIONS, can } from '../src/lib/acesso.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
+import { canalDosAjustes } from '../src/lib/mensagens/ajustes.js';
 import { origemDosLinks } from '../src/lib/produto.js';
 import { enderecoDaAcademia } from '../src/lib/tenantSlug.js';
 import { contactOf, isMinorNow } from '../src/lib/guardian.js';
@@ -113,6 +114,17 @@ export function montarValores({ lead, contrato, plano, modalidades, tenant, perf
 // assinada vale até ele assinar a nova (decisão do Johnny, 14/12/2026), então
 // ele não entra em Clientes bloqueados.
 export const travaDoEnvio = (regra, resumo) => Boolean(regra?.bloquear) && !resumo?.assinadoId;
+
+// O instante em que a trava começa. Reenviar o mesmo contrato não recomeça o
+// prazo: vale o do envio que ainda esperava, senão cada reenvio adiaria o
+// bloqueio e ninguém seria bloqueado (code review de 24/12/2026). O contrato
+// corrigido (outros termos) é um texto novo, e o prazo é o dele.
+export function prazoDaTravaEm(resumo, { regra, termos, agora }) {
+  const novo = agora.getTime() + regra.prazoDias * DIA_MS;
+  if (resumo?.ultimoStatus !== STATUS.ENVIADO || !resumo.bloquear || resumo.ultimosTermos !== termos) return novo;
+  const antes = resumo.bloqueiaEm?.toMillis?.() ?? null;
+  return antes == null ? novo : Math.min(antes, novo);
+}
 
 // Por onde dá para mandar: e-mail com o e-mail do aluno; Stronizap com o
 // WhatsApp do contato (o responsável do menor) e a integração ligada.
@@ -318,7 +330,6 @@ async function handleEnviar(req, res) {
   const ref = col.doc(id);
   const regra = lido.regra;
   const expira = admin.firestore.Timestamp.fromMillis(agora.getTime() + LINK_DIAS * DIA_MS);
-  const prazoDaTrava = admin.firestore.Timestamp.fromMillis(agora.getTime() + regra.prazoDias * DIA_MS);
   // Os termos do contrato que vão no texto: o Corrigir que mudar um deles
   // deixa este envio sem valer (api/_assinaturaPublica.js) e a ficha pede o
   // reenvio.
@@ -332,7 +343,7 @@ async function handleEnviar(req, res) {
     }
     const resumo = atual.assinatura && typeof atual.assinatura === 'object' ? atual.assinatura : {};
     const trava = travaDoEnvio(regra, resumo);
-    const bloqueia = trava ? prazoDaTrava : null;
+    const bloqueia = trava ? admin.firestore.Timestamp.fromMillis(prazoDaTravaEm(resumo, { regra, termos, agora })) : null;
     // O envio que ainda esperava perde o link: vale só o mais novo.
     if (resumo.ultimoId && resumo.ultimoStatus === STATUS.ENVIADO) {
       const velho = await tx.get(col.doc(resumo.ultimoId));
@@ -393,9 +404,14 @@ async function handleEnviar(req, res) {
   const academia = tenant.displayName || tenantId;
   const link = `${origemDoLink(tenant, req.headers?.origin)}/assinar/${enderecoDaAcademia(tenantId)}/${id}`;
   const texto = mensagemDoContrato({ academia, nome: quem.nome, link, papel: quem.papel, nomeDoAluno: lead.name });
+  // O canal pedido que o cadastro não permite não some calado: a tela diz que
+  // não foi por ele.
   const resultado = {};
+  for (const k of ['email', 'zap']) {
+    if (quer[k] && !canais[k]) resultado[k] = { situacao: 'falhou', motivo: possiveis[k].motivo };
+  }
   if (canais.email) resultado.email = await mandarEmail({ para: possiveis.email.para, academia, texto, link, codigo, req });
-  if (canais.zap) resultado.zap = await mandarZap({ tenantId, telefone: possiveis.zap.para, texto });
+  if (canais.zap) resultado.zap = await mandarZap({ tenantId, telefone: possiveis.zap.para, texto, canalId: await canalDosAlunos(tenantId) });
   await ref.update({
     // A mensagem fica para a janela da ficha oferecer de novo (o link já está no documento).
     mensagem: texto,
@@ -430,11 +446,28 @@ async function mandarEmail({ para, academia, texto, link, codigo, req }) {
   }
 }
 
+// O WhatsApp escolhido em Mensagens → Ajustes para falar com os alunos. A
+// leitura que falha não segura o contrato: vai pelo número da conversa.
+async function canalDosAlunos(tenantId) {
+  try {
+    const snap = await dataCollection(tenantId, 'stronix_mensagens_config').doc('ajustes').get();
+    return canalDosAjustes(dadosDo(snap)).zapCanalId;
+  } catch {
+    return null;
+  }
+}
+
 // Pela ponte do Stronizap (ação enviar-texto, do lado de lá em
-// backend/src/routes/stronilead-loja.routes.ts). Sem a ponte, ou sem resposta,
-// fica para a equipe mandar pela conversa (zapManual).
-async function mandarZap({ tenantId, telefone, texto }) {
-  const r = await chamarStronizap('enviar-texto', { tenantId, telefone, texto });
+// backend/src/routes/stronilead-loja.routes.ts). Com o WhatsApp dos alunos
+// escolhido, sai por ele; caído ou removido, o contrato vai pelo número da
+// conversa, porque aqui importa mais chegar (diferente das automações, que
+// esperam). Sem a ponte, ou sem resposta, fica para a equipe mandar pela
+// conversa (zapManual).
+export async function mandarZap({ tenantId, telefone, texto, canalId = null }, ponte = chamarStronizap) {
+  let r = await ponte('enviar-texto', { tenantId, telefone, texto, ...(canalId ? { canalId } : {}) });
+  if (!r.ok && canalId && ['sem_canal', 'canal_sumiu'].includes(r.dados?.code)) {
+    r = await ponte('enviar-texto', { tenantId, telefone, texto });
+  }
   if (r.ok) return { situacao: 'mandado' };
   return { situacao: 'manual', motivo: r.dados?.error || 'O Stronizap não mandou sozinho.' };
 }

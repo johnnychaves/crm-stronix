@@ -13,7 +13,7 @@ export const AREA_COACH = 'coach';
 export const GRUPOS_DE_AREAS = Object.freeze([
   ['Vendas e dinheiro', ['visao', 'leads', 'contratos', 'financeiro', 'relatorios']],
   ['Alunos e aulas', ['clientes', 'agenda', AREA_COACH]],
-  ['Equipe e academia', ['meta', 'carreira', 'mensagens', 'feed', 'config']],
+  ['Equipe e academia', ['meta', 'carreira', 'mensagens', 'feed', 'pesquisas', 'clube', 'config']],
 ]);
 
 // O que a área cobre, em uma frase, e o nome que ela tem no menu.
@@ -29,6 +29,8 @@ export const SOBRE_A_AREA = Object.freeze({
   agenda: ['Agenda diária, Grade de horários e Ocupação.', 'Agenda'],
   mensagens: ['As mensagens automáticas aos alunos, por app, WhatsApp e e-mail.', 'Mensagens'],
   feed: ['As postagens no Feed do app do aluno e os comentários dos alunos.', 'Feed'],
+  pesquisas: ['As pesquisas com os alunos: a nota da academia, a de cada professor e os comentários, com o nome de quem escreveu. O menu só aparece com as Pesquisas ligadas na Loja.', 'Pesquisas'],
+  clube: ['O Clube de recompensas do app do aluno: entregar os prêmios na recepção e montar os prêmios e as regras. O menu só aparece com o Clube ligado na Loja.', 'Clube'],
   config: ['As seções de Configurações, uma por uma.', 'Configurações'],
   [AREA_COACH]: ['O papel da pessoa no STRONIX Coach, o sistema de treino.', 'STRONIX Coach'],
 });

@@ -2,10 +2,12 @@
 // Configurações → Administrativo → Financeiro, só com o Stronix 2.0 (spec
 // 2026-12-01-financeiro-c, "A configuração do Financeiro"). A multa, os juros ao
 // mês e a tolerância da parcela vencida, e a taxa da maquininha por forma e,
-// no crédito, por vez (PR 3). Cada campo grava sozinho ao sair dele
-// (blur ou Enter), com merge; o que não passa mostra o problema e não grava. A
+// no crédito, por vez (PR 3). A nota fiscal de serviço se liga e se configura
+// na Loja (views/loja/NotaFiscalPagina.jsx); aqui fica só o caminho até ela.
+// Cada campo grava sozinho ao sair dele (blur ou Enter), com merge; o que não passa mostra o problema e não grava. A
 // configuração chega pelo GeneralConfigContext (o App assina o documento).
 import { useId, useState } from 'react';
+import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
@@ -14,6 +16,7 @@ import { cobraAcrescimo, configFinanceiro, CREDITO_VEZES_NA_TELA, lerDias, lerPe
 import { gravarConfigFinanceiro } from '../../../lib/financeiro/configWrites.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { cn } from '../../../lib/utils.js';
+import { BOTAO_PEQUENO } from '../../financeiro/estilos.js';
 
 const brl = (c) => fmtBRL(c / 100);
 const diasTexto = (n) => (n ? String(n) : '');
@@ -77,7 +80,7 @@ function exemploTexto(cfg) {
   return `Exemplo: uma parcela de R$ 100,00 paga 10 dias depois do vencimento fica ${brl(10000 + a.multaCentavos + a.jurosCentavos)} (multa de ${brl(a.multaCentavos)} e juros de ${brl(a.jurosCentavos)}).`;
 }
 
-export function FinanceiroSection({ db, appUser }) {
+export function FinanceiroSection({ db, appUser, notaFiscalHref = null }) {
   const toast = useToast();
   const lido = useGeneralConfig()?.financeiro;
   const cfg = configFinanceiro(lido);
@@ -120,8 +123,14 @@ export function FinanceiroSection({ db, appUser }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <SettingsSectionHeader title="Financeiro" hint="Multa e juros da parcela vencida e a taxa da maquininha. Valem para os próximos recebimentos." />
+      <SettingsSectionHeader title="Financeiro" hint="A multa e os juros da parcela vencida e a taxa da maquininha. Valem para os próximos recebimentos." />
       {corpo}
+      {notaFiscalHref && (
+        <div data-slot="nota-na-loja" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3.5 shadow-card">
+          <p className="text-[13.5px] text-muted-foreground">A nota fiscal de serviço se liga e se configura na Loja.</p>
+          <AppLink to={notaFiscalHref} className={BOTAO_PEQUENO}>Abrir a nota fiscal</AppLink>
+        </div>
+      )}
     </div>
   );
 }

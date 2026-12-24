@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils';
 import { calendarDaysBetween, getSafeDateOrNull } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Avatar } from '../../components/ui/Avatar.jsx';
+import { usePaginas } from '../../hooks/usePaginas.js';
+import { Paginas } from './Paginas.jsx';
 
 // A aba Carteira do perfil (mockup B): as linhas do carteiraDoCiclo, com as
 // pílulas de situação e o aviso de quem não tem CPF. As pílulas e o "Ver quem
@@ -12,16 +14,19 @@ import { Avatar } from '../../components/ui/Avatar.jsx';
 const SITUACOES = [
   ['todos', 'Todos'],
   ['vencer', 'A vencer'],
+  ['tolerancia', 'Na tolerância'],
   ['renovou', 'Renovou'],
   ['nao', 'Não renovou'],
 ];
-const SITUACAO_TEXTO = { vencer: 'A vencer', renovou: 'Renovou', nao: 'Não renovou', trancado: 'Trancado' };
+const SITUACAO_TEXTO = { vencer: 'A vencer', tolerancia: 'Na tolerância', renovou: 'Renovou', nao: 'Não renovou', trancado: 'Trancado' };
 const SITUACAO_COR = {
   vencer: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 before:bg-amber-500',
+  tolerancia: 'bg-sky-500/12 text-sky-700 dark:text-sky-300 before:bg-sky-500',
   renovou: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 before:bg-emerald-500',
   nao: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 before:bg-rose-500',
   trancado: 'bg-yellow-400/20 text-yellow-800 dark:text-yellow-300 before:bg-yellow-500',
 };
+const DEPOIS_DE_VENCER = { renovou: 'Contrato novo em seguida', tolerancia: 'Ainda dá para renovar' };
 // A pílula da linha: o trancado é "A vencer" no filtro, mas a pílula diz Trancado.
 const pilulaDe = (l) => (l.situacao === 'vencer' && l.estado === 'trancado' ? 'trancado' : l.situacao);
 const COLUNAS = '@[760px]:grid-cols-[minmax(220px,1.6fr)_minmax(140px,1fr)_minmax(170px,1fr)_128px]';
@@ -56,12 +61,12 @@ function Vencimento({ linha, agora }) {
   return (
     <>
       <b className="num block font-medium">Venceu em {data}</b>
-      <small className="block text-[12px] text-muted-foreground">{linha.situacao === 'renovou' ? 'Contrato novo em seguida' : 'Saiu da carteira'}</small>
+      <small className="block text-[12px] text-muted-foreground">{DEPOIS_DE_VENCER[linha.situacao] ?? (linha.emDia ? 'Voltou com outro contrato' : 'Saiu da carteira')}</small>
     </>
   );
 }
 
-export function CarteiraTab({ linhas, planosById, agora, descricao, professorLogado }) {
+export function CarteiraTab({ linhas, chave, planosById, agora, descricao, professorLogado }) {
   const [filtro, setFiltro] = useState('todos');
   const [soSemCpf, setSoSemCpf] = useState(false);
 
@@ -69,6 +74,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
   const base = soSemCpf ? linhas.filter((l) => l.semCpf) : linhas;
   const conta = (k) => (k === 'todos' ? base.length : base.filter((l) => l.situacao === k).length);
   const lista = filtro === 'todos' ? base : base.filter((l) => l.situacao === filtro);
+  const { visiveis, listaRef, pe } = usePaginas(lista, `${chave}|${filtro}|${soSemCpf}`);
 
   return (
     <div>
@@ -115,7 +121,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
         </div>
       )}
 
-      <div className="@container overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
+      <div ref={listaRef} className="@container scroll-mt-4 overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
         <div aria-hidden="true" className={cn('hidden h-11 items-center gap-4 border-b border-border px-[22px] text-[12.5px] font-medium text-muted-foreground @[760px]:grid', COLUNAS)}>
           <span>Aluno</span><span>Plano</span><span>Vencimento</span><span>Situação</span>
         </div>
@@ -123,7 +129,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
           <p className="px-[22px] py-7 text-center text-muted-foreground">Ninguém nesta situação.</p>
         ) : (
           <ul aria-label="Carteira do professor" className="m-0 list-none p-0">
-            {lista.map((l) => (
+            {visiveis.map((l) => (
               <li
                 key={l.lead.id}
                 className={cn('grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-3.5 last:border-b-0 @[760px]:min-h-[58px] @[760px]:gap-4 @[760px]:px-[22px] @[760px]:py-2', COLUNAS)}
@@ -138,7 +144,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
                   </div>
                 </div>
                 <span className="order-3 text-[13px] @[760px]:order-none @[760px]:text-[14px]">
-                  {planosById.get(l.contrato?.planId)?.name || l.contrato?.planName || 'Plano fora do catálogo'}
+                  {planosById.get(l.contrato?.planId)?.name || l.contrato?.planName || (l.contrato?.planId ? 'Plano fora do catálogo' : 'Contrato sem plano')}
                 </span>
                 <span className="order-4 text-right text-[13px] @[760px]:order-none @[760px]:text-left @[760px]:text-[14px]"><Vencimento linha={l} agora={agora} /></span>
                 <span className="order-2 @[760px]:order-none">
@@ -150,6 +156,7 @@ export function CarteiraTab({ linhas, planosById, agora, descricao, professorLog
             ))}
           </ul>
         )}
+        <Paginas {...pe} />
       </div>
     </div>
   );

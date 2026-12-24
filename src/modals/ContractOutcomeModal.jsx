@@ -27,6 +27,12 @@ import { Checkbox } from '../components/ui/checkbox.jsx';
 import { fmtBRL } from '../lib/format.js';
 import { montarReativacao } from '../lib/trancamento.js';
 import { TrancamentoModal } from './TrancamentoModal.jsx';
+import { DevolucaoNoCartao } from '../components/financeiro/DevolucaoNoCartao.jsx';
+import { useNotasDoLead } from '../hooks/useNotas.js';
+import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
+import { notasFuturasDoContrato } from '../lib/notaFiscal/notas.js';
+import { pedirNota } from '../lib/notaFiscalApi.js';
+import { temNotaFiscal } from '../lib/notaFiscalMes.js';
 import { DarDiasModal, TransferirContratoModal } from './TransferenciaModal.jsx';
 
 // Desfechos do contrato VIGENTE, ou do contrato em uso quando há renovação
@@ -112,7 +118,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
   // Cancelar uma renovação que ainda não começou desfaz a renovação: o cliente
   // volta ao contrato que ela renovava (buildRenewalCancel). A data decide: até
   // o dia do início, desfaz; depois dele, é o cancelamento comum.
-  const { contratos, planos } = useGeneralConfig();
+  const { contratos, planos, financeiro } = useGeneralConfig();
   const previous = contract?.renewedFromId
     ? (contratos || []).find(c => c.id === contract.renewedFromId) || null
     : null;
@@ -135,6 +141,22 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
   const undo = sentUndo || (isCurrent && action === 'cancelar' && when && isRenewalNotStarted(contract, previous, when)
     ? buildRenewalCancel({ contract, previous, cancelledAt: when, reason, note: note.trim() || null })
     : null);
+  // O plano pago no cartão tem uma nota fiscal marcada para cada repasse, e
+  // cancelar o contrato não mexe nelas: o dinheiro continua chegando. Só quem
+  // cancela sabe se vai devolver o que falta, e por isso a janela pergunta
+  // (Johnny, 22/12/2026). As notas são congeladas ao confirmar, como as parcelas.
+  const comNotas = action === 'cancelar' && acesso.isSeller(appUser)
+    && hasModule(appUser?.tenantModules, MODULES.FALTOSOS) && temNotaFiscal(financeiro?.notaFiscal);
+  const { notas, erro: notasErro } = useNotasDoLead({
+    db, leadId: lead?.id ?? null, dono: acesso.donoFiltro(appUser, 'financeiro'), active: comNotas,
+  });
+  const [devolve, setDevolve] = useState(null);
+  const [notasEnviadas, setNotasEnviadas] = useState(null);
+  const notasFuturas = notasEnviadas || (comNotas
+    ? notasFuturasDoContrato(notas, { contratoId: contratoAlvoId, hoje: hojeEmBrasilia(), ultimoDia: dateStr })
+    : []);
+  const podeParar = acesso.can(appUser, acesso.ACTIONS.FIN_DESFAZER);
+  const lendoNotas = comNotas && notas === null && !notasErro && !notasEnviadas;
   const primeiro = (lead?.name || '').trim().split(/\s+/)[0] || 'o cliente';
   // Decisão do Johnny (01/10/2026): com dois contratos ativos, cancelar um
   // deixa o cliente ativo pelo outro. Cancelando o último contrato (fora o
@@ -155,11 +177,25 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
     ? Math.max(0, daysBetween(pausedAt, when) || 0)
     : 0;
 
+  // A data da reativação vai do trancamento até hoje: cada dia vira vigência,
+  // e um ano errado no campo daria um ano de contrato (code review de
+  // 24/12/2026). A volta futura é o Mudar a volta.
+  const hojeStr = toDateInputValue(new Date());
+  const trancadoStr = toDateInputValue(pausedAt);
+  const dataRecusada = action !== 'reativar' || !when ? null
+    : dateStr > hojeStr ? 'A reativação é até hoje. Para marcar uma volta futura, use Mudar a volta.'
+      : trancadoStr && dateStr < trancadoStr ? `O contrato está trancado desde ${fmtDate(pausedAt)}. Escolha uma data a partir desse dia.`
+        : null;
+
   // O Reativar nunca bloqueia: quando a pausa passou do limite do contrato,
   // o texto diz quanto.
   const parcelasIlegiveis = action === 'cancelar' && titulosErro && !parcelasEnviadas;
-  const barrado = parcelasIlegiveis;
+  const barrado = parcelasIlegiveis || lendoNotas;
   const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
+
+  // Cancelar para um dia que ainda não chegou muda a situação hoje: a tela diz.
+  const adiantado = action === 'cancelar' && !undo && when && dateStr > hojeStr
+    ? ' A data ainda não chegou, mas o contrato já fica como cancelado a partir de hoje.' : '';
 
   const preview = (() => {
     if (undo) {
@@ -174,6 +210,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
       const detalhe = [plano, fim ? `até ${fmtDate(fim)}` : ''].filter(Boolean).join(', ');
       return `A renovação é desfeita e ${primeiro} volta ao contrato em uso${detalhe ? ` (${detalhe})` : ''}.`;
     }
+    if (dataRecusada) return dataRecusada;
     if (action === 'reativar') {
       const novo = buildContractResume({ contract, resumedAt: when || new Date(), role });
       const base = pausedDays > 0
@@ -200,16 +237,22 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
     return `O contrato é encerrado${when ? ` em ${fmtDate(when)}` : ''} e ${primeiro} passa a contar como inativo. O histórico fica registrado.`;
   })();
 
+  // O texto da prévia, com o aviso da data adiantada no fim.
+  const previaTexto = `${preview}${adiantado}`;
+
   const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
 
   const handleConfirm = async () => {
     if (!when) { toast.warning('Informe a data.'); return; }
+    if (dataRecusada) { toast.warning(dataRecusada); return; }
     if (cfg.reasons && !reason) { toast.warning('Escolha o motivo.'); return; }
     if (barrado) return;
+    if (notasFuturas.length && podeParar && devolve === null) { toast.warning('Responda se vai devolver o que falta no cartão.'); return; }
 
     setSubmitting(true);
     if (undo) setSentUndo(undo);
     setParcelasEnviadas(parcelasAbertas);
+    setNotasEnviadas(notasFuturas);
     try {
       const planName = contract?.planName || lead?.currentPlanName;
       const built = undo || (action === 'cancelar'
@@ -253,6 +296,16 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           : action === 'cancelar' ? 'Contrato cancelado.'
               : 'Contrato reativado.'
       );
+      // O contrato já está cancelado: a falha das notas só avisa.
+      if (notasFuturas.length && podeParar && devolve) {
+        try {
+          const { paradas } = await pedirNota('nota-parar-contrato', { contratoId: contratoAlvoId });
+          if (paradas) toast.success(paradas === 1 ? '1 nota fiscal futura não vai mais sair.' : `${paradas} notas fiscais futuras não vão mais sair.`);
+        } catch (e) {
+          console.error('Notas depois do cancelamento do contrato:', e?.codigo || 'erro');
+          toast.warning('O contrato foi cancelado, mas as notas fiscais futuras continuam marcadas. Pare cada uma em Financeiro, na aba Notas fiscais.');
+        }
+      }
       // A cascata da Agenda (PR 3 das Agendas, decisão 24): as aulas marcadas
       // depois do fim liberam a vaga, sem crédito. Desfazer a renovação não
       // entra, porque o contrato anterior volta e a leitura acerta sozinha.
@@ -286,6 +339,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
       toast.error('Não foi possível salvar. Tente novamente.');
       setSentUndo(null);
       setParcelasEnviadas(null);
+      setNotasEnviadas(null);
     } finally {
       setSubmitting(false);
     }
@@ -295,9 +349,9 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
     <Dialog open onOpenChange={handleClose}>
       <DialogContent
         overlayClassName="z-[210]"
-        className="z-[210] max-w-[520px] gap-0 p-0 block overflow-hidden rounded-2xl border-border"
+        className="z-[210] flex max-h-[calc(100dvh-2rem)] max-w-[520px] flex-col gap-0 overflow-hidden rounded-2xl border-border p-0"
       >
-        <div className="flex items-start gap-3.5 px-6 pt-5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+        <div className="flex flex-none items-start gap-3.5 px-6 pt-5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
           <span className={cn('size-10 flex-none rounded-xl grid place-items-center', tone.chip)}>
             <Icon size={19} />
           </span>
@@ -310,7 +364,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           </div>
         </div>
 
-        <div className="px-6 py-5 flex flex-col gap-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4">
           {cfg.reasons && (
             <div>
               <div className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 mb-2">
@@ -343,6 +397,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
                 id="contract-outcome-date"
                 type="date"
                 value={dateStr}
+                {...(action === 'reativar' ? { min: trancadoStr || undefined, max: hojeStr } : {})}
                 onChange={e => setDateStr(e.target.value)}
                 className="num h-10 w-[190px] rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition"
               />
@@ -393,12 +448,22 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
             </label>
           )}
 
+          {lendoNotas && <p role="status" className="text-[12.5px] text-muted-foreground">Conferindo as notas fiscais deste contrato…</p>}
+          {comNotas && notasErro && (
+            <p role="status" className="rounded-[10px] bg-amber-50 px-3 py-2.5 text-[12.5px] leading-[1.5] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              Não deu para ler as notas fiscais. Se você devolver dinheiro no cartão, pare as notas futuras em Financeiro, na aba Notas fiscais.
+            </p>
+          )}
+          {notasFuturas.length > 0 && (
+            <DevolucaoNoCartao notas={notasFuturas} valor={devolve} onChange={setDevolve} podeParar={podeParar} disabled={submitting} />
+          )}
+
           <p className="text-[12px] leading-[1.5] text-slate-600 dark:text-slate-300 text-pretty rounded-[10px] bg-slate-50 dark:bg-white/[0.03] px-3 py-2.5">
-            {preview}
+            {previaTexto}
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
+        <div className="flex flex-none items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
           <button
             type="button"
             onClick={() => onClose && onClose()}

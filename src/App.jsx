@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper, ClipboardList, Gift } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -78,6 +78,7 @@ import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
 import { payDaAcademia } from './lib/pay/link.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
 import { configFinanceiro } from './lib/financeiro/config.js';
+import { configNotaFiscal } from './lib/notaFiscal/config.js';
 import { parseAppPath, routeDecision, hrefFor, screenKey, documentTitle, canAccess } from './lib/routes.js';
 import { funnelFromSearch } from './lib/screenParams.js';
 import {
@@ -137,17 +138,20 @@ import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
 import { RelatoriosView } from './views/relatorios/RelatoriosView.jsx';
 import { LojaView } from './views/loja/LojaView.jsx';
-import { LOJA_NOVO_ATE } from './lib/loja.js';
+import { LOJA_NOVO_ATE, novoDaLoja } from './lib/loja.js';
 import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { MensagensView } from './views/mensagens/MensagensView.jsx';
 import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
 import { FeedView } from './views/feed/FeedView.jsx';
+import { PesquisasView } from './views/pesquisas/PesquisasView.jsx';
+import { CONFIG_PESQUISAS_ID, PESQUISAS_NOVO_ATE, pesquisasLigadas } from './lib/pesquisasLoja.js';
+import { ClubeView } from './views/clube/ClubeView.jsx';
+import { CLUBE_NOVO_ATE, CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
 import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
-import { WhatsNewModal } from './components/WhatsNewModal.jsx';
 import { WalkthroughModal } from './components/WalkthroughModal.jsx';
 import { MetaUrgentCount } from './components/dailygoal/MetaUrgentCount.jsx';
 import { HelpCenterModal } from './components/HelpCenterModal.jsx';
@@ -320,16 +324,13 @@ function AppInner() {
   const tickets = useMemo(() => (ticketsOn ? rawTickets : []), [ticketsOn, rawTickets]);
   const ticketsUnread = useMemo(() => countUnreadForClient(tickets), [tickets]);
   const [tutorialsOpen, setTutorialsOpen] = useState(false); // Central de ajuda (ícone 🎓 do topo)
-  // Artigo em que a Central de ajuda abre. O sino manda o leitor direto para o
-  // assunto da novidade em que ele clicou.
-  const [helpArticleId, setHelpArticleId] = useState(null);
-  const closeHelpCenter = () => { setTutorialsOpen(false); setHelpArticleId(null); };
-  // "Já li" do sino: ids das novidades vistas + carimbo das indicações.
+  const closeHelpCenter = () => setTutorialsOpen(false);
+  // "Já li" do sino: ids dos avisos vistos + carimbo das indicações.
   const { seenIds, lastSeenReferralsAt, markAllSeen } = useNotificationsSeen({ db, appUser });
   // Leads/clientes que passaram pra carteira desta pessoa (grupo do sino). O
   // professor não tem carteira nem esse grupo (isSeller), então a
   // leitura nem sai.
-  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && isSeller(appUser) });
+  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && isSeller(appUser), listenersActive });
   const cancelamentos = useQuerCancelar({ db, enabled: !!appUser && !appUser.superAdminOnly && isGestor(appUser) && hasModule(appUser.tenantModules, MODULES.FALTOSOS) });
   // Menu do celular: aberto enquanto o endereço for o mesmo em que ele abriu
   // (location.key). Qualquer troca de endereço fecha o menu sozinha, inclusive
@@ -448,13 +449,30 @@ function AppInner() {
       : { ...CONFIG_FALTOSOS_PADRAO, pronta: false, erro: false }
   ), [faltososLido, faltososTenant]);
   // Configuração do Financeiro (Financeiro C): multa, juros e tolerância. Só com
-  // o módulo, como a dos faltosos, e pela mesma razão a academia vai junto.
+  // o módulo, como a dos faltosos, e pela mesma razão a academia vai junto. A
+  // nota fiscal mora no mesmo documento e vai junto, já lida (notaFiscal).
   const [financeiroLido, setFinanceiroLido] = useState({ tenant: null, data: null, erro: false });
   const financeiro = useMemo(() => (
     financeiroLido.tenant !== null && financeiroLido.tenant === faltososTenant
-      ? { ...configFinanceiro(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
-      : { ...configFinanceiro(null), pronta: false, erro: false }
+      ? { ...configFinanceiro(financeiroLido.data), notaFiscal: configNotaFiscal(financeiroLido.data), pronta: true, erro: financeiroLido.erro }
+      : { ...configFinanceiro(null), notaFiscal: configNotaFiscal(null), pronta: false, erro: false }
   ), [financeiroLido, faltososTenant]);
+  // A chave das Pesquisas na Loja (src/lib/pesquisasLoja.js). Só com o módulo,
+  // e a academia vai junto pela mesma razão das de cima.
+  const [pesquisasLido, setPesquisasLido] = useState({ tenant: null, ligada: false, erro: false });
+  const pesquisas = useMemo(() => (
+    pesquisasLido.tenant !== null && pesquisasLido.tenant === faltososTenant
+      ? { ligada: pesquisasLido.ligada, pronta: true, erro: pesquisasLido.erro }
+      : { ligada: false, pronta: false, erro: false }
+  ), [pesquisasLido, faltososTenant]);
+  // O Clube de recompensas (src/lib/clube/config.js): a chave da Loja e as
+  // regras dos pontos, no mesmo documento. Só com o módulo.
+  const [clubeLido, setClubeLido] = useState({ tenant: null, data: null, erro: false });
+  const clube = useMemo(() => (
+    clubeLido.tenant !== null && clubeLido.tenant === faltososTenant
+      ? { ...configDoClube(clubeLido.data), pronta: true, erro: clubeLido.erro }
+      : { ...configDoClube(null), pronta: false, erro: false }
+  ), [clubeLido, faltososTenant]);
   // Horários de aula experimental e de visita: moram na Grade de horários, nas
   // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
   // para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
@@ -467,8 +485,8 @@ function AppInner() {
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -1027,6 +1045,30 @@ useEffect(() => {
     );
   }
 
+  let unsubPesquisas = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubPesquisas = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_PESQUISAS_ID),
+      (snap) => setPesquisasLido({ tenant: configTenant, ligada: pesquisasLigadas(snap.exists() ? snap.data() : null), erro: false }),
+      (err) => {
+        console.error('onSnapshot pesquisas falhou', err);
+        setPesquisasLido({ tenant: configTenant, ligada: false, erro: true });
+      }
+    );
+  }
+
+  let unsubClube = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubClube = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_CLUBE_ID),
+      (snap) => setClubeLido({ tenant: configTenant, data: snap.exists() ? snap.data() : null, erro: false }),
+      (err) => {
+        console.error('onSnapshot clube falhou', err);
+        setClubeLido({ tenant: configTenant, data: null, erro: true });
+      }
+    );
+  }
+
   let unsubUsers = () => {};
   if (isGestor(appUser)) {
     unsubUsers = onSnapshot(usersRef, (snapshot) => {
@@ -1061,6 +1103,8 @@ useEffect(() => {
     unsubConfig();
     unsubFaltosos();
     unsubFinanceiro();
+    unsubPesquisas();
+    unsubClube();
     unsubUsers();
   };
 }, [firebaseUser, appUser, tenantBlock, listenersActive]);
@@ -1543,6 +1587,10 @@ useEffect(() => {
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
   const nav = sidebarNav(appUser);
+  // As Pesquisas só entram no menu depois de ligadas na Loja.
+  const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
+  // O Clube também: desligado, só se chega nele pela Loja.
+  const clubeNoMenu = nav.clube && clube.ligada;
   // Funil em que o cadastro rápido nasce: o do endereço quando a tela de lista
   // traz um, e senão o último funil usado. O "Novo lead" do cabeçalho e o da
   // busca global aparecem em qualquer tela, e fora das telas de lista o
@@ -1551,21 +1599,14 @@ useEffect(() => {
   // Trocar de seção das Configurações ou de aba da ficha é trocar o endereço.
   // Quem já está na tela troca a entrada atual, porque sub-tela não é tela: o
   // voltar continua levando à tela anterior, e na ficha ele continua levando à
-  // lista. Quem vem de outra tela empilha, senão o "Configurar agora" de uma
-  // novidade apagaria do histórico a tela em que a pessoa estava. O state vai
-  // explícito porque o navigate não o repassa sozinho, e é nele que vive a
-  // origem da ficha.
+  // lista. Quem vem de outra tela empilha, senão o link apagaria do histórico
+  // a tela em que a pessoa estava. O state vai explícito porque o navigate não
+  // o repassa sozinho, e é nele que vive a origem da ficha.
   // `query` é a dos Relatórios: trocar de submenu leva o período e os filtros
   // junto (screenParamsQuery da tela, sem o recorte da lista).
   const goToSub = (screen, subId, extra, query = '') => {
     const href = hrefFor(sessionTenant, screen, { sub: subId, ...extra });
     if (href) navigate(href + query, { replace: shown.screen === screen, state: location.state });
-  };
-  // "Configurar agora" da novidade abre Configurações já em Metas e ritmo, e
-  // agora troca a seção com a tela já aberta, porque a seção está no endereço.
-  const openGoalSettings = () => {
-    goToSub('settings', 'pace');
-    closeDrawer();
   };
 
   // ── Badge de pendências da Meta Diária no menu lateral ──────────────────
@@ -1895,12 +1936,51 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu || clubeNoMenu))) && (
             <>
               <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
               <div className="space-y-1">
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
+                )}
+                {/* As Pesquisas dos alunos (Johnny, 22/12/2026), logo abaixo da
+                    Carreira: com a permissão pesquisas.montar e só depois de
+                    ligadas na Loja. */}
+                {pesquisasNoMenu && (
+                  <SidebarItem
+                    icon={<ClipboardList className="w-[18px] h-[18px]" />}
+                    label="Pesquisas"
+                    href={menuHref('pesquisas')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'pesquisas'}
+                    novo={isNewFeatureOn(PESQUISAS_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={PESQUISAS_NOVO_ATE}
+                        tone="alert"
+                        title="Pesquisas dos alunos"
+                        description="A nota que os alunos deram para a academia e para cada professor, e o que eles escreveram."
+                      />
+                    ) : null}
+                  />
+                )}
+                {/* O Clube de recompensas (Johnny, 23/12/2026): quem entrega
+                    os prêmios ou cuida deles, e só depois de ligado na Loja. */}
+                {clubeNoMenu && (
+                  <SidebarItem
+                    icon={<Gift className="w-[18px] h-[18px]" />}
+                    label="Clube"
+                    href={menuHref('clube')}
+                    onNavigate={closeDrawer}
+                    active={activeTab === 'clube'}
+                    novo={isNewFeatureOn(CLUBE_NOVO_ATE) ? (
+                      <NewFeatureBadge
+                        until={CLUBE_NOVO_ATE}
+                        tone="alert"
+                        title="Clube de recompensas"
+                        description="Os alunos juntam pontos por indicar e treinar e trocam por prêmios no app. Aqui você entrega os prêmios e vê os Pix das indicações."
+                      />
+                    ) : null}
+                  />
                 )}
                 {/* Mensagens automáticas aos alunos (proposta aprovada pelo
                     Johnny em 16/12/2026), com o Stronix 2.0 e a permissão
@@ -1959,9 +2039,9 @@ useEffect(() => {
                 {!appUser.superAdminOnly && podeConfigurar(appUser) && (
                   <SidebarItem icon={<Settings className="w-[18px] h-[18px]" />} label="Configurações" href={menuHref('settings')} onNavigate={closeDrawer} active={activeTab === 'settings'} />
                 )}
-                {/* A Loja do Stronilead (src/lib/loja.js): só do Stronilead,
-                    para toda a equipe, abaixo de Configurações (mockup
-                    aprovado pelo Johnny em 11/12/2026). */}
+                {/* A Loja (src/lib/loja.js), abaixo de Configurações (mockup
+                    aprovado pelo Johnny em 11/12/2026): o Stronizap no
+                    Stronilead e a nota fiscal na STRONIX Gestão. */}
                 {nav.loja && (
                   <SidebarItem
                     icon={<Store className="w-[18px] h-[18px]" />}
@@ -1973,8 +2053,7 @@ useEffect(() => {
                       <NewFeatureBadge
                         until={LOJA_NOVO_ATE}
                         tone="alert"
-                        title="Loja do Stronilead"
-                        description="Ferramentas que já nascem ligadas ao seu CRM. A primeira é o Stronizap, o WhatsApp da academia, com teste grátis."
+                        {...novoDaLoja(appUser)}
                       />
                     ) : null}
                   />
@@ -2036,14 +2115,16 @@ useEffect(() => {
               {activeTab === 'rotinas' && 'Rotinas'}
               {activeTab === 'mensagens' && 'Mensagens'}
               {activeTab === 'feed' && 'Feed'}
+              {activeTab === 'pesquisas' && 'Pesquisas'}
+              {activeTab === 'clube' && 'Clube de recompensas'}
               {activeTab === 'professores' && 'Carreira'}
-              {activeTab === 'professorPerfil' && (soDaAula(appUser) ? 'Minha carreira' : 'Carreira')}
+              {activeTab === 'professorPerfil' && (soDaAula(appUser) && !can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Minha carreira' : 'Carreira')}
               {activeTab === 'consultorPerfil' && (can(appUser, ACTIONS.CARREIRA_EQUIPE) ? 'Carreira' : 'Minha carreira')}
               {activeTab === 'leads' && 'Todos os Leads'}
               {activeTab === 'aulas' && 'Aulas Experimentais'}
               {activeTab === 'visitas' && 'Visitas'}
               {activeTab === 'relatorios' && 'Relatórios'}
-              {activeTab === 'loja' && (sub === 'stronizap' ? 'Stronizap' : 'Loja')}
+              {activeTab === 'loja' && (sub === 'stronizap' ? 'Stronizap' : sub === 'notaFiscal' ? 'Nota fiscal' : 'Loja')}
               {activeTab === 'settings' && 'Configurações'}
               {activeTab === 'profile' && 'Perfil da academia'}
               {activeTab === 'billing' && 'Plano & faturas'}
@@ -2100,15 +2181,17 @@ useEffect(() => {
             {!appUser.superAdminOnly && (
               <SilentErrorBoundary>
                 <NotificationBell
+                  key={`${sessionTenant}:${appUser.id}`}
                   appUser={appUser}
+                  tenantId={sessionTenant}
                   leads={leads}
                   handoffLeads={handoffLeads}
                   cancelamentos={cancelamentos}
                   avisosNovos={avisosNovos}
+                  parcelasProntas={contratosEstado === 'pronto'}
                   seenIds={seenIds}
                   lastSeenReferralsAt={lastSeenReferralsAt}
                   onMarkAllSeen={markAllSeen}
-                  onOpenArticle={(id) => { setHelpArticleId(id); setTutorialsOpen(true); }}
                 />
               </SilentErrorBoundary>
             )}
@@ -2197,7 +2280,7 @@ useEffect(() => {
                   tenantId={sessionTenant}
                   listenersActive={listenersActive}
                   tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}
-                  avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
+                  avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen }}
                   contratosEstado={contratosEstado}
                   key={sessionTenant}
                 />
@@ -2215,7 +2298,7 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {activeTab === 'kanban' && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
-              {activeTab === 'clientesBloqueados' && <ClientesBloqueadosView db={db} contratos={contratos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'clientesBloqueados' && <ClientesBloqueadosView db={db} appUser={appUser} contratos={contratos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e
@@ -2257,8 +2340,8 @@ useEffect(() => {
               {activeTab === 'visitas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
-              {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
-              {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} />}
+              {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
+              {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} db={db} appUser={appUser} />}
               {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView
@@ -2275,14 +2358,37 @@ useEffect(() => {
               {activeTab === 'professores' && (
                 <ProfessoresView
                   db={db}
-                  appUser={appUser}
                   tenantId={sessionTenant}
-                  tab={sub}
-                  onTab={(subId) => goToSub('professores', subId)}
+                  contratosEstado={contratosEstado}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}
                   interactions={interactions}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {/* As Pesquisas dos alunos: a aba vem do endereço, e trocar de
+                  aba leva a query, para a pesquisa escolhida continuar. A key
+                  pela academia remonta as leituras no "Acessar como". */}
+              {activeTab === 'pesquisas' && (
+                <PesquisasView
+                  key={sessionTenant}
+                  db={db}
+                  appUser={appUser}
+                  tenantId={sessionTenant}
+                  aba={sub}
+                  onAba={(subId) => goToSub('pesquisas', subId, undefined, location.search)}
+                  contratosEstado={contratosEstado}
+                  listenersActive={listenersActive}
+                />
+              )}
+              {activeTab === 'clube' && (
+                <ClubeView
+                  key={sessionTenant}
+                  db={db}
+                  appUser={appUser}
+                  aba={sub}
+                  onAba={(subId) => goToSub('clube', subId)}
                   listenersActive={listenersActive}
                 />
               )}
@@ -2297,6 +2403,7 @@ useEffect(() => {
                   profId={profId}
                   tab={sub}
                   onTab={(subId) => goToSub('professorPerfil', subId, { profId }, location.search)}
+                  contratosEstado={contratosEstado}
                   listenersActive={listenersActive}
                 />
               )}
@@ -2310,6 +2417,7 @@ useEffect(() => {
                   profId={profId}
                   tab={sub}
                   onTab={(subId) => goToSub('consultorPerfil', subId, { profId }, location.search)}
+                  contratosEstado={contratosEstado}
                   usersList={usersList}
                   funnels={funnels}
                   liveLeads={metaLeads}
@@ -2329,7 +2437,7 @@ useEffect(() => {
       {/* Os modais daqui para baixo ficam fora do AppErrorBoundary. Cada um
           tem proteção própria: um erro nele troca o modal pelo aviso "Essa
           janela travou" e o resto do app fica de pé, em vez da tela branca.
-          Novidades e tour abrem sozinhos, então quebram em silêncio. */}
+          O tour abre sozinho, então quebra em silêncio. */}
       {/* Quick-add lead, alcançável de qualquer aba pelo botão do menu lateral
           ou pelo botão da LeadsView. O "Ver ficha" abre na hora a ficha do lead
           recém-criado, porque ela lê o documento pelo id. */}
@@ -2360,9 +2468,6 @@ useEffect(() => {
         </ModalErrorBoundary>
       )}
       <SilentErrorBoundary>
-        <WhatsNewModal appUser={appUser} onConfigure={openGoalSettings} />
-      </SilentErrorBoundary>
-      <SilentErrorBoundary>
         <WalkthroughModal appUser={appUser} />
       </SilentErrorBoundary>
       {/* O número de urgentes da Meta no título da aba. Não desenha nada. */}
@@ -2382,7 +2487,6 @@ useEffect(() => {
       <ModalErrorBoundary open={tutorialsOpen} onClose={closeHelpCenter}>
         <HelpCenterModal
           open={tutorialsOpen}
-          initialArticleId={helpArticleId}
           onClose={closeHelpCenter}
         />
       </ModalErrorBoundary>

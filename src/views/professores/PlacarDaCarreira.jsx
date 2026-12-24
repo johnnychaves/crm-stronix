@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { alvoDe } from '../../lib/carreira/placar.js';
 import { NUMEROS } from '../../lib/carreira/numeros.js';
+import { posicaoNaRegua as posicao, rotulosDaRegua } from '../../lib/carreira/regua.js';
 import { PeriodoControl } from './ProfessoresComum.jsx';
 import { escalaDaRenovacao, estadoTexto, metaTexto, notaTexto, proximaTexto, reaisTexto, valorTexto } from './criterios.js';
 
@@ -9,32 +10,37 @@ import { escalaDaRenovacao, estadoTexto, metaTexto, notaTexto, proximaTexto, rea
 // do nível de agora e o tracejado da meta do próximo nível. Embaixo, "Para
 // Pleno: 55%". No último nível, só a meta de agora. O texto claro fica em 58%
 // de branco ou mais, que dá 6:1 ou mais sobre o ink-900.
-const posicao = (v, lo, hi) => (hi > lo ? Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100)) : 0);
 const COLUNAS = { 1: '@[1000px]:grid-cols-1', 2: '@[1000px]:grid-cols-2', 3: '@[1000px]:grid-cols-3', 4: '@[1000px]:grid-cols-4' };
+
+// A altura de um rótulo de duas linhas, quando ele desce para não cobrir outro.
+const LINHA_PX = 32;
 
 // marcas: { v, texto, rotulo, tipo: 'atual' | 'proxima' | 'ref' }.
 function Regua({ lo, hi, rotulo, marcas = [], ponto = null, verde = false, pontas = null }) {
   const vazia = ponto == null;
+  const desenho = rotulosDaRegua({ marcas, lo, hi, pontas });
   return (
-    <div role="img" aria-label={rotulo} className="relative mt-[22px] h-[50px]">
+    <div role="img" aria-label={rotulo} className="relative mt-[22px]" style={{ height: 58 + (desenho.linhas - 1) * LINHA_PX }}>
       <div className={cn('absolute inset-x-0 top-[15px] h-1 rounded-sm', vazia ? 'bg-[repeating-linear-gradient(90deg,rgba(255,255,255,.22)_0_6px,transparent_6px_11px)]' : 'bg-white/15')} />
       {marcas.map((m) => (
-        <div key={`${m.tipo}-${m.texto}`}>
-          <div
-            className={cn(
-              'absolute top-[9px] h-4',
-              m.tipo === 'atual' && 'ml-[-1.5px] w-[3px] rounded-[1px] bg-accent-500',
-              m.tipo === 'proxima' && 'ml-[-1px] w-0 border-l-2 border-dashed border-white/70',
-              m.tipo === 'ref' && 'ml-[-1px] w-0.5 rounded-[1px] bg-white/40',
-            )}
-            style={{ left: `${posicao(m.v, lo, hi)}%` }}
-          />
-          <div
-            className={cn('absolute top-[30px] -translate-x-1/2 whitespace-nowrap text-center text-[11.5px] leading-[1.25]', m.tipo === 'atual' ? 'font-bold text-[#FFB28F]' : 'text-white/60')}
-            style={{ left: `${posicao(m.v, lo, hi)}%` }}
-          >
-            {m.texto}<br />{m.rotulo}
-          </div>
+        <div
+          key={`${m.tipo}-${m.texto}`}
+          className={cn(
+            'absolute top-[9px] h-4',
+            m.tipo === 'atual' && 'ml-[-1.5px] w-[3px] rounded-[1px] bg-accent-500',
+            m.tipo === 'proxima' && 'ml-[-1px] w-0 border-l-2 border-dashed border-white/70',
+            m.tipo === 'ref' && 'ml-[-1px] w-0.5 rounded-[1px] bg-white/40',
+          )}
+          style={{ left: `${posicao(m.v, lo, hi)}%` }}
+        />
+      ))}
+      {desenho.rotulos.map((m) => (
+        <div
+          key={`rotulo-${m.tipo}-${m.texto}`}
+          className={cn('absolute -translate-x-1/2 whitespace-nowrap text-center text-[11.5px] leading-[1.25]', m.tipo === 'atual' ? 'font-bold text-[#FFB28F]' : 'text-white/60')}
+          style={{ left: `${m.pos}%`, top: 30 + m.linha * LINHA_PX }}
+        >
+          {m.texto}<br />{m.rotulo}
         </div>
       ))}
       {!vazia && (
@@ -43,12 +49,8 @@ function Regua({ lo, hi, rotulo, marcas = [], ponto = null, verde = false, ponta
           style={{ left: `${posicao(ponto, lo, hi)}%` }}
         />
       )}
-      {pontas && (
-        <>
-          <div className="absolute left-0 top-[30px] text-[11.5px] text-white/60">{pontas[0]}</div>
-          <div className="absolute right-0 top-[30px] text-[11.5px] text-white/60">{pontas[1]}</div>
-        </>
-      )}
+      {desenho.pontas?.[0] && <div className="absolute left-0 top-[30px] text-[11.5px] text-white/60">{desenho.pontas[0]}</div>}
+      {desenho.pontas?.[1] && <div className="absolute right-0 top-[30px] text-[11.5px] text-white/60">{desenho.pontas[1]}</div>}
     </div>
   );
 }
@@ -60,6 +62,16 @@ function Selo({ ok, children }) {
     </span>
   );
 }
+
+// O período que começou antes de a academia usar o sistema (usoDesde, em
+// carreiraConsultor.js) diz de quando a conta parte.
+const desdeTexto = ({ desde }) => (desde ? ` Conta desde ${desde.toLocaleDateString('pt-BR')}, a primeira venda no sistema.` : '');
+// Quem venceu há pouco e ainda pode renovar não entra na taxa.
+const toleranciaTexto = (n) => (n > 0 ? ` ${n === 1 ? '1 ainda está na tolerância e não entra' : `${n} ainda estão na tolerância e não entram`} na conta.` : '');
+
+// Os contratos de alunos sem professor não contam para ninguém; sem dizer isso,
+// a taxa parece melhor do que a academia foi.
+const semProfessorTexto = (n) => (n > 0 ? ` Na academia, ${n === 1 ? '1 contrato que venceu é de aluno' : `${n} contratos que venceram são de alunos`} sem professor no cadastro e não ${n === 1 ? 'conta' : 'contam'} para ninguém.` : '');
 
 // A escala, as marcas e as linhas de cada número. `det` são os detalhes das
 // contas (renovacao, conversao, nps, aderencia e barra) para a linha de baixo.
@@ -100,7 +112,7 @@ function desenhoDe(item, nivel, proximo, det) {
     return {
       lo, hi: 100, pontas: [`${lo}%`, '100%'], marcas,
       linha: valor == null ? 'Sem dados ainda' : det.aderencia.emAndamento ? 'Período em andamento' : 'Período fechado',
-      rodape: `Semanas com ${det.barra} ou mais aulas, de segunda a sexta. Dezembro fica fora.`,
+      rodape: `Semanas com ${det.barra} ou mais presenças, de segunda a sexta. Dezembro fica fora.`,
     };
   }
   // Os números do consultor (plano de carreira, PR 4).
@@ -109,7 +121,7 @@ function desenhoDe(item, nivel, proximo, det) {
     return {
       lo: 0, hi, pontas: [rotulo(0), rotulo(hi)], marcas,
       linha: `${det.vendas.quantidade} ${det.vendas.quantidade === 1 ? 'venda' : 'vendas'} no período, ${reaisTexto(det.vendas.total)}`,
-      rodape: 'Valor dos contratos fechados, não o que entrou no caixa. Por mês, com o mês em andamento pelos dias corridos.',
+      rodape: `${det.vendasEm === 'quantidade' ? 'Contratos fechados' : 'Valor dos contratos fechados, não o que entrou no caixa'}. Por mês, com o mês em andamento pelos dias corridos.${desdeTexto(det)}`,
     };
   }
   if (id === 'consultorConversao') {
@@ -131,14 +143,14 @@ function desenhoDe(item, nivel, proximo, det) {
       linha: id === 'metaDiaria'
         ? (m.total ? `${m.bateram} de ${m.total} dias de meta` : 'Nenhum dia de meta ainda')
         : (r.decididos ? `${r.renovados} de ${r.decididos} clientes renovaram` : 'Nenhum contrato venceu'),
-      rodape: id === 'metaDiaria' ? 'Dias de meta até ontem.' : 'Clientes da carteira de hoje cujo contrato venceu no período.',
+      rodape: id === 'metaDiaria' ? `Dias de meta até ontem.${desdeTexto(det)}` : 'Clientes da carteira de hoje cujo contrato venceu no período.',
     };
   }
   const [lo, hi] = escalaDaRenovacao([alvo, alvoProx, valor]);
   return {
     lo, hi, pontas: null, marcas,
-    linha: valor == null ? 'Nenhum contrato venceu' : `${det.renovacao.renovados} de ${det.renovacao.venceram} contratos renovaram`,
-    rodape: 'Contratos das modalidades do professor que venceram na janela da trilha.',
+    linha: valor == null ? (det.renovacao.pendentes ? 'Nenhum contrato decidido ainda' : 'Nenhum contrato venceu') : `${det.renovacao.renovados} de ${det.renovacao.venceram} contratos renovaram`,
+    rodape: `Contratos das modalidades do professor que venceram na janela da trilha.${toleranciaTexto(det.renovacao.pendentes)}${semProfessorTexto(det.renovacao.semProfessor)}`,
   };
 }
 

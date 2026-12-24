@@ -6,7 +6,7 @@ import {
   ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen, atendeLeads, daAula, soDaAula,
   AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, problemaDoPerfil,
 } from '../acesso.js';
-import { SCREENS } from '../routes.js';
+import { canAccess, SCREENS } from '../routes.js';
 
 const gestor = { id: 'u1', role: 'admin', authUid: 'uid-1' };
 const consultor = { id: 'u2', role: 'consultant', authUid: 'uid-2' };
@@ -140,6 +140,7 @@ describe('tabelas', () => {
       ROTINAS_MONTAR: 'rotinas.montar',
       RELATORIOS_EXPORTAR: 'relatorios.exportar',
       CARREIRA_EQUIPE: 'carreira.equipe',
+      PESQUISAS_MONTAR: 'pesquisas.montar',
       FALTOSOS_IMPORTAR: 'faltosos.importar',
       TELA_AGENDA: 'tela.agenda',
       TELA_OCUPACAO: 'tela.ocupacao',
@@ -150,6 +151,8 @@ describe('tabelas', () => {
       AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
       MENSAGENS_MONTAR: 'mensagens.montar',
       FEED_POSTAR: 'feed.postar',
+      CLUBE_ENTREGAR: 'clube.entregar',
+      CLUBE_MONTAR: 'clube.montar',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',
@@ -182,8 +185,8 @@ const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.e
   'freepass.lancar', 'indicacao.cadastrar', 'clientes.exportar', 'relatorios.exportar'];
 // O que era isGestor e virou permissão: o consultor de fábrica não tem.
 const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'contrato.transferir', 'contrato.darDias', 'freepass.repetir',
-  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar', 'agenda.grade',
-  'agenda.excecao', 'agenda.cancelarAula',
+  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'pesquisas.montar', 'faltosos.importar', 'agenda.grade',
+  'agenda.excecao', 'agenda.cancelarAula', 'clube.montar',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
 describe('can, sem perfil gravado: igual ao código de antes', () => {
@@ -418,7 +421,11 @@ describe('canOpenScreen de quem não atende leads', () => {
     expect(canOpenScreen(recepcao, 'clientes', SCREENS.clientes)).toBe(true);
     expect(canOpenScreen(recepcao, 'financeiro', SCREENS.financeiro)).toBe(true);
     expect(canOpenScreen(recepcao, 'settings', SCREENS.settings)).toBe(true);
-    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(false);
+    // O perfil do consultor tem a permissão Carreira da equipe: a porta abre
+    // aqui, e o canAccess recusa quem não a tem.
+    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(true);
+    expect(canAccess('consultorPerfil', { ...recepcao, tenantModules: ['faltosos'] })).toBe(false);
+    expect(canOpenScreen(recepcao, 'loja', SCREENS.loja)).toBe(false);
   });
 
   it('quem atende leads, com o papel professor, abre tudo', () => {

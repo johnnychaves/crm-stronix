@@ -49,22 +49,24 @@ describe('mesclarDia', () => {
   it('cria o mês com a catraca e a hora', () => {
     const { doc, mudou } = mesclarDia(null, { leadId: 'l1', dia: '2026-11-29', hora: '07:04' });
     expect(mudou).toBe(true);
-    expect(doc).toEqual({ leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', origens: ['catraca'], modalidades: [] } } });
+    expect(doc).toEqual({ leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', horas: ['07:04'], origens: ['catraca'], modalidades: [] } } });
   });
 
   it('fica com a hora menor e soma a origem sem perder a agenda nem as modalidades', () => {
     const atual = { leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '09:00', origens: ['agenda'], modalidades: ['Funcional'] } } };
     const { doc, mudou } = mesclarDia(atual, { leadId: 'l1', dia: '2026-11-29', hora: '07:04' });
     expect(mudou).toBe(true);
-    expect(doc.dias['2026-11-29']).toEqual({ hora: '07:04', origens: ['agenda', 'catraca'], modalidades: ['Funcional'] });
+    expect(doc.dias['2026-11-29']).toEqual({ hora: '07:04', horas: ['07:04', '09:00'], origens: ['agenda', 'catraca'], modalidades: ['Funcional'] });
   });
 
-  it('a mesma passagem de novo não muda nada, e hora maior não troca a menor', () => {
+  it('a mesma passagem de novo não muda nada, e hora maior não troca a menor mas fica guardada', () => {
     const atual = { leadId: 'l1', mes: '2026-11', dias: { '2026-11-29': { hora: '07:04', origens: ['catraca'], modalidades: [] } } };
     expect(mesclarDia(atual, { leadId: 'l1', dia: '2026-11-29', hora: '07:04' }).mudou).toBe(false);
     const depois = mesclarDia(atual, { leadId: 'l1', dia: '2026-11-29', hora: '18:30' });
-    expect(depois.mudou).toBe(false);
-    expect(depois.doc.dias['2026-11-29'].hora).toBe('07:04');
+    // Bug: a segunda passagem do dia se perdia, e quem voltava para a aula da noite não aparecia.
+    expect(depois.mudou).toBe(true);
+    expect(depois.doc.dias['2026-11-29']).toMatchObject({ hora: '07:04', horas: ['07:04', '18:30'] });
+    expect(mesclarDia(depois.doc, { leadId: 'l1', dia: '2026-11-29', hora: '18:30' }).mudou).toBe(false);
   });
 
   it('guarda os outros dias do mês', () => {

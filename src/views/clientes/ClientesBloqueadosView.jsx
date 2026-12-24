@@ -3,11 +3,19 @@
 // nos próximos dias. Enquanto a catraca passa pela Next Fit, a recepção
 // bloqueia lá; quando o aluno assina, ele sai daqui sozinho. Quando a Gestão
 // comandar a catraca, o bloqueio e o desbloqueio ficam automáticos.
-import { useMemo } from 'react';
+// No alto, quem já estava bloqueado na Next Fit quando a lista veio para cá
+// (bloqueioNextFit.js): esses saem pelo Liberar.
+import { useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Lock, Clock } from 'lucide-react';
 import { CONTRACT_STATUS, deriveContractStatus } from '../../lib/contracts.js';
 import { listaDeBloqueados, DIAS_DO_AVISO } from '../../lib/contratoModelos/assinatura.js';
 import { useBloqueadosPorAssinatura } from '../../hooks/useBloqueadosPorAssinatura.js';
+import { useBloqueadosNextFit } from '../../hooks/useBloqueadosNextFit.js';
+import { bloqueadosNaNextFit } from '../../lib/bloqueioNextFit.js';
+import { ACTIONS, can, donoFiltro, isSeller } from '../../lib/acesso.js';
+import { reais } from '../../lib/relatorios/clientes/comum.js';
+import { LiberarNextFitModal } from '../../modals/LiberarNextFitModal.jsx';
+import { Button } from '../../components/ui/button.jsx';
 import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
@@ -62,10 +70,60 @@ function Secao({ titulo, icone, linhas, agora, bloqueado, vazio }) {
   );
 }
 
-export function ClientesBloqueadosView({ db, contratos = SEM_CONTRATOS, contratosProntos = false, listenersActive = true }) {
+// A dívida é a do dia em que a lista veio, e só aparece para quem abre o Financeiro.
+const ddmmaaaa = (dia) => dia.split('-').reverse().join('/');
+const dividaTexto = ({ valorCentavos, devendoDesde }) => (valorCentavos
+  ? `Devia ${reais(valorCentavos / 100)} na Next Fit${devendoDesde ? `, desde ${ddmmaaaa(devendoDesde)}` : ''}`
+  : 'Sem dívida na Next Fit');
+
+function BloqueadosNaNextFit({ linhas, tituloRef, onLiberar }) {
+  return (
+    <section aria-labelledby="sec-nextfit" className={CARD}>
+      <h3 id="sec-nextfit" ref={tituloRef} tabIndex={-1} className="flex items-center gap-2 rounded-t-2xl border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground outline-none focus-visible:anel-foco">
+        <Lock className="size-4 text-red-600" aria-hidden="true" />Bloqueados por inadimplência
+        <span className="ml-1 rounded-full bg-muted px-2 text-[12px] font-semibold text-muted-foreground">{linhas.length}</span>
+      </h3>
+      <ul className="divide-y divide-border">
+        {linhas.map((l) => (
+          <li key={l.lead.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <LeadLink leadId={l.lead.id} className="block truncate font-semibold text-foreground hover:underline focus-visible:anel-foco rounded">
+                {l.lead.name || 'Sem nome'}
+              </LeadLink>
+              <p className="text-[13px] text-muted-foreground">{l.texto}</p>
+            </div>
+            {onLiberar && (
+              <Button variant="outline" size="sm" aria-label={`Liberar ${l.lead.name || 'cliente'}`} onClick={() => onLiberar(l)}>Liberar</Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS, contratosProntos = false, listenersActive = true }) {
   const relogio = useMinuteClock();
   const agora = useFrozenWhileIdle(relogio, listenersActive).getTime();
   const { docs, erro } = useBloqueadosPorAssinatura({ db, active: listenersActive });
+
+  const nextFit = useBloqueadosNextFit({ db, active: listenersActive });
+  const veDivida = can(appUser, ACTIONS.TELA_FINANCEIRO);
+  const dono = donoFiltro(appUser, 'financeiro');
+  const daNextFit = useMemo(() => bloqueadosNaNextFit(nextFit.leads).map((x) => ({
+    ...x,
+    texto: veDivida && (!dono || x.lead.consultantAuthUid === dono) ? dividaTexto(x.bloqueio) : 'Bloqueado na Next Fit',
+  })), [nextFit.leads, veDivida, dono]);
+  // Quem recebe é quem libera; gravar no lead pede também quem atende (firestore.rules).
+  const podeLiberar = can(appUser, ACTIONS.FIN_RECEBER) && isSeller(appUser);
+  const [liberando, setLiberando] = useState(null);
+  const topo = useRef(null);
+  const tituloNextFit = useRef(null);
+  // A linha de quem foi liberado some com o botão: o foco vai ao título da lista ou, sem ela, ao aviso do alto.
+  const fechar = (liberado) => {
+    setLiberando(null);
+    if (liberado) setTimeout(() => (tituloNextFit.current || topo.current)?.focus(), 0);
+  };
 
   const lista = useMemo(() => {
     if (!docs) return null;
@@ -81,15 +139,15 @@ export function ClientesBloqueadosView({ db, contratos = SEM_CONTRATOS, contrato
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
-      <div className={cn(CARD, 'flex gap-3 border-amber-300 bg-amber-50 p-4 text-[14px] text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100')}>
+      <div ref={topo} tabIndex={-1} className={cn(CARD, 'flex gap-3 outline-none focus-visible:anel-foco border-amber-300 bg-amber-50 p-4 text-[14px] text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100')}>
         <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
-          Enquanto a catraca passa pela Next Fit, bloqueie esses alunos lá. Quando o aluno assina, ele sai desta lista sozinho:
-          aí é só desbloquear na Next Fit. Quem bloqueia e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
+          Quem está bloqueado na Next Fit aparece aqui como inadimplência. Quem não assinou o contrato no prazo, bloqueie lá: quando ele
+          assina, sai desta lista sozinho, e aí é só desbloquear na Next Fit. Quem bloqueia e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
         </p>
       </div>
 
-      {erro && <p role="alert" className={cn(CARD, 'p-4 text-sm text-red-700 dark:text-red-400')}>Não deu para ler a lista. Recarregue a página.</p>}
+      {(erro || nextFit.erro) && <p role="alert" className={cn(CARD, 'p-4 text-sm text-red-700 dark:text-red-400')}>Não deu para ler a lista. Recarregue a página.</p>}
 
       {!erro && !lista && (
         <div className="flex flex-col gap-3" aria-busy="true">
@@ -98,16 +156,19 @@ export function ClientesBloqueadosView({ db, contratos = SEM_CONTRATOS, contrato
         </div>
       )}
 
+      {daNextFit.length > 0 && <BloqueadosNaNextFit linhas={daNextFit} tituloRef={tituloNextFit} onLiberar={podeLiberar ? setLiberando : null} />}
+      {liberando && <LiberarNextFitModal db={db} lead={liberando.lead} appUser={appUser} context={liberando.texto} onClose={fechar} />}
+
       {lista && (
         <>
-          {!lista.bloqueados.length && !lista.vaoBloquear.length && (
+          {nextFit.leads && !daNextFit.length && !lista.bloqueados.length && !lista.vaoBloquear.length && (
             <p className={cn(CARD, 'flex items-center gap-2 p-4 text-sm text-foreground')}>
               <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
               Ninguém bloqueado. Todo contrato com a trava foi assinado ou ainda está no prazo.
             </p>
           )}
           <Secao
-            titulo="Bloqueados"
+            titulo={daNextFit.length ? 'Bloqueados por falta de assinatura' : 'Bloqueados'}
             icone={<Lock className="size-4 text-red-600" aria-hidden="true" />}
             linhas={lista.bloqueados}
             agora={agora}

@@ -54,6 +54,10 @@ export const useTitulosPagosNoDia = ({ db, dia, dono = null, active = true }) =>
 // (donoAuthUid, pagamentoLink.criadoEm).
 export const useTitulosComLink = ({ db, desde, dono = null, active = true }) =>
   useAoVivo(db, comDono(dono, desde ? [['pagamentoLink.criadoEm', '>=', desde]] : null), active);
+// As pagas entre dois dias (os Relatórios, no máximo um ano). Com dono, usa o
+// índice (donoAuthUid, recebimento.data).
+export const useTitulosPagosEntre = ({ db, de, ate, dono = null, active = true }) =>
+  useAoVivo(db, comDono(dono, de && ate ? [['recebimento.data', '>=', de], ['recebimento.data', '<=', ate]] : null), active);
 
 // A soma e a contagem de tudo o que está em aberto na academia. Relê a cada
 // `versao` (a tela soma 1 a cada gravação), a cada `assinatura` nova (o texto

@@ -14,10 +14,12 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useLeadTitulos } from '../../hooks/useLeadTitulos.js';
 import { appId, LEADS_PATH } from '../../lib/firebase.js';
 import { normalizeLeadDoc } from '../../lib/leads.js';
+import { comNomeNaTela } from '../../lib/financeiro/cobranca.js';
 import { ReceberTitulosModal } from '../../modals/ReceberTitulosModal.jsx';
 import { CancelarTituloModal } from '../../modals/CancelarTituloModal.jsx';
 import { TrocarVencimentoModal } from '../../modals/TrocarVencimentoModal.jsx';
 import { RenegociarModal } from '../../modals/RenegociarModal.jsx';
+import { VerRecebimentoModal } from '../../modals/VerRecebimentoModal.jsx';
 import { NovaCobrancaModal } from '../../modals/NovaCobrancaModal.jsx';
 import { LinkPagamentoModal } from '../../modals/LinkPagamentoModal.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
@@ -48,7 +50,10 @@ export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, c
   const { financeiro: configFinanceiro } = useGeneralConfig();
   const nova = acao.tipo === 'nova';
   const titulo = titulosDoLead?.find((t) => t.id === acao.tituloId) || null;
-  const sumiu = !nova && titulosDoLead != null && !titulo;
+  // Ver o recebimento de uma nota cujo recebimento foi desfeito: a parcela
+  // existe, mas não há mais o que ver.
+  const desfeito = acao.tipo === 'ver' && titulo != null && titulo.status !== 'pago';
+  const sumiu = desfeito || (!nova && titulosDoLead != null && !titulo);
   // Na falha, a frase é outra: a parcela pode estar lá, só não deu para ler.
   const falhou = (!nova && erroTitulos) || (Boolean(acao.leadId) && erroLead);
   // O ref segura o aviso único, também no efeito em dobro do StrictMode.
@@ -57,9 +62,10 @@ export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, c
     if ((!sumiu && !falhou) || avisou.current) return;
     avisou.current = true;
     if (falhou) toast.error(erroLead ? 'Não deu para ler o cliente. Tente de novo.' : 'Não deu para ler as parcelas. Tente de novo.');
+    else if (desfeito) toast.info('Esse recebimento foi desfeito.');
     else toast.info('Essa parcela mudou. A lista já foi atualizada.');
     onFechar(false);
-  }, [sumiu, falhou, erroLead, toast, onFechar]);
+  }, [sumiu, falhou, desfeito, erroLead, toast, onFechar]);
   if (falhou || sumiu) return null;
   const carregando = (acao.leadId && !lead) || (!nova && !titulo);
   if (carregando) {
@@ -74,6 +80,7 @@ export function AcoesFinanceiro({ acao, db, appUser, leadsById, contratosById, c
   const contrato = acao.contratoId ? contratosById.get(acao.contratoId) || null : null;
   const comum = { db, lead, appUser, onClose: fechar, onDone: feito };
   if (acao.tipo === 'receber') return <ReceberTitulosModal {...comum} titulo={titulo} titulos={doMesmo} contrato={contrato} marcados={acao.marcados} />;
+  if (acao.tipo === 'ver') return <VerRecebimentoModal {...comum} titulo={comNomeNaTela(titulo)} titulos={titulosDoLead} contrato={contrato} />;
   if (acao.tipo === 'trocar') return <TrocarVencimentoModal {...comum} titulo={titulo} contrato={contrato} />;
   if (acao.tipo === 'renegociar') return <RenegociarModal {...comum} contrato={contrato} titulos={doMesmo} marcados={acao.marcados} />;
   if (acao.tipo === 'link') return <LinkPagamentoModal {...comum} titulo={titulo} contrato={contrato} config={configFinanceiro} />;

@@ -19,6 +19,11 @@ export const FRASES_DA_AGENDA = Object.freeze({
   TEM_VAGA: 'Abriu uma vaga nesta aula. Marque o aluno direto.',
   FILA_CHEIA: 'A fila desta aula está cheia.',
   FILA_FECHADA: 'A fila desta aula já fechou.',
+  AULA_NAO_COMECOU: 'A presença se confirma depois que a aula começa.',
+  AULA_ANTIGA: 'Esta aula já passou do prazo para confirmar a presença, que é de 7 dias.',
+  JA_CONFIRMADA: 'Esta aula já foi confirmada. Para corrigir depois do dia, fale com a recepção ou com o gestor.',
+  AULA_VAZIA: 'Não tem aluno nesta aula para confirmar.',
+  LISTA_MUDOU: 'A lista de alunos mudou enquanto a tela estava aberta. Confira de novo.',
   MOTIVO_VAZIO: 'Escreva o motivo.',
 });
 

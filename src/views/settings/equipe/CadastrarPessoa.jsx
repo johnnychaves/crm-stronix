@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { FUNCAO_TEXTO, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
+import { FUNCAO_TEXTO, TRATAMENTOS, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe, perguntaDaAula, soCadastro } from '../../../lib/equipe/cadastro.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { isGestor } from '../../../lib/acesso.js';
@@ -264,15 +264,25 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
     if (p === 'modalidades') {
       if (!(modalities || []).length) return <p className="text-[13px] text-muted-foreground">Nenhuma modalidade cadastrada. Adicione em {professorEnabled ? 'Modalidades e unidades' : 'Agendamento'}.</p>;
       return (
-        <div className="flex flex-wrap gap-2">
-          {modalities.map((m) => {
-            const on = form.modalidadeIds.includes(m.id);
-            return (
-              <button key={m.id} type="button" aria-pressed={on} className={PILULA(on)}
-                onClick={() => set('modalidadeIds', on ? form.modalidadeIds.filter((x) => x !== m.id) : [...form.modalidadeIds, m.id])}>{m.name}</button>
-            );
-          })}
-        </div>
+        <>
+          <div className="flex flex-wrap gap-2">
+            {modalities.map((m) => {
+              const on = form.modalidadeIds.includes(m.id);
+              return (
+                <button key={m.id} type="button" aria-pressed={on} className={PILULA(on)}
+                  onClick={() => set('modalidadeIds', on ? form.modalidadeIds.filter((x) => x !== m.id) : [...form.modalidadeIds, m.id])}>{m.name}</button>
+              );
+            })}
+          </div>
+          {!simples && (
+            <div className="flex flex-col gap-1.5">
+              <span id="trato-rotulo" className="text-[13px] font-medium">Professor ou professora? <span className="font-normal text-muted-foreground">Aparece na pesquisa dos alunos.</span></span>
+              <RadioGroup aria-labelledby="trato-rotulo" value={form.tratamento} onValueChange={(v) => set('tratamento', v)} className="flex flex-wrap gap-2">
+                {TRATAMENTOS.map((t) => <RadioGroupOption key={t.id} value={t.id} className={PILULA(form.tratamento === t.id)}>{t.label}</RadioGroupOption>)}
+              </RadioGroup>
+            </div>
+          )}
+        </>
       );
     }
     if (p === 'vinculo') {

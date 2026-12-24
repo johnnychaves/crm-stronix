@@ -400,6 +400,16 @@ service cloud.firestore {
         && request.resource.data.get('nivelDesde', null) == resource.data.get('nivelDesde', null);
     }
 
+    // A mesma trava no cadastro do professor (stronix_professores): quem dá
+    // aula e tem a carreira ou a equipe no perfil não troca a própria trilha
+    // nem o próprio nível, só o dos outros. O professor da pessoa é o
+    // professorId do cadastro dela, que só o servidor grava. Vem sempre depois
+    // de um pode(), que já conferiu que o cadastro existe.
+    function professorDeOutro(appId, professorId) {
+      return isAdmin(appId)
+        || userDoc(appId).data.get('professorId', null) != professorId;
+    }
+
     // stronix_users: NÃO usa tenantActive — o login precisa ler/vincular o doc do
     // próprio usuário mesmo para conseguir mostrar a tela de bloqueio. O self-update
     // já é travado (role/tenantId imutáveis) contra escalada de privilégio, e
@@ -491,12 +501,24 @@ service cloud.firestore {
 
     match /artifacts/{appId}/public/data/stronix_professores/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      allow create: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      // Ninguém troca a própria trilha nem o próprio nível, menos o gestor. O
+      // delete entra na conta porque apagar e criar de novo seria o atalho.
+      allow update: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId)
+        && (professorDeOutro(appId, id) || carreiraKept());
+      allow delete: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId)
+        && professorDeOutro(appId, id);
       // Quem tem a carreira da equipe (PR 4b) troca trilha, nível, foto e link
       // do NPS de um professor que já existe. Criar e apagar seguem do gestor.
       allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId)
+        && (professorDeOutro(appId, id) || carreiraKept())
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['trilhaId', 'nivel', 'nivelDesde', 'photoUrl', 'photoPath', 'photoUpdatedAt', 'npsCode', 'npsCodeEm']);
+      // Abrir a pesquisa gera o link de quem ainda não tem: quem cuida das
+      // pesquisas grava só o link.
+      allow update: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['npsCode', 'npsCodeEm']);
     }
 
     // Ficha da equipe (spec 2026-11-26-cadastro-da-equipe): CPF, RG,
@@ -731,6 +753,19 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/stronix_assinaturas/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && !professorDeFabrica(appId);
+      allow write: if false;
+    }
+
+    // As notas fiscais de serviço (spec 2026-12-16-nota-fiscal-design): uma
+    // por recebimento, ou uma por repasse do cartão de crédito. Só o servidor
+    // grava (a emissão e a conferência com o emissor passam pela api/, com o
+    // SDK de administrador); lê quem lê os comprovantes, com o mesmo "Só os
+    // dele" do Financeiro.
+    match /artifacts/{appId}/public/data/stronix_notas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && mexeNoFinanceiro(appId)
+        && (alcanceTudo(appId, 'financeiro') || resource == null || resource.data.get('donoAuthUid', null) == request.auth.uid);
       allow write: if false;
     }
 
@@ -1133,7 +1168,11 @@ service cloud.firestore {
         || (id == 'metas' && pode(appId, ['cfg.metas']))
         || (id == 'financeiro' && pode(appId, ['cfg.contratos']))
         || (id == 'carreira' && pode(appId, ['carreira.equipe']))
-        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']));
+        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']))
+        // O Clube de recompensas: quem cuida dele muda os pontos, o Pix e os
+        // prazos, mas ligar e desligar é só do gestor (o isAdmin, acima).
+        || (id == 'clube' && resource != null && request.resource != null && pode(appId, ['clube.montar'])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ligada', 'desde', 'desligadaEm']));
     }
 
     // Config geral da academia (doc único "general"). O id "comissoes" tem
@@ -1890,7 +1929,8 @@ service cloud.firestore {
     // docs/superpowers/specs/2026-11-24-perfil-do-professor-design.md e plano
     // docs/superpowers/plans/2026-11-25-perfil-do-professor-04-pesquisas.md).
     // As três coleções só existem com o módulo da STRONIX (Stronix 2.0, chave
-    // faltosos). A pesquisa: lê quem é da academia, grava só o gestor. O
+    // faltosos). A pesquisa: lê quem é da academia, grava quem cuida das
+    // pesquisas (pesquisas.montar, do gestor e de quem ele liberar). O
     // rascunho só nasce rascunho. Depois de aberta, as perguntas e as turmas
     // não mudam, porque a resposta guarda o id das perguntas e a nota vale com
     // metade da turma, e a única troca de situação é para encerrada (não
@@ -1898,9 +1938,9 @@ service cloud.firestore {
     // src/lib/__tests__/npsRules.test.js lê estes blocos.
     match /artifacts/{appId}/public/data/stronix_nps_pesquisas/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
-      allow create: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow create: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && request.resource.data.situacao == 'rascunho';
-      allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow update: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (resource.data.situacao == 'rascunho'
           || (request.resource.data.situacao == 'encerrada'
             && request.resource.data.perguntas == resource.data.perguntas
@@ -1908,25 +1948,71 @@ service cloud.firestore {
             && request.resource.data.inicio == resource.data.inicio
             && request.resource.data.fim == resource.data.fim
             && request.resource.data.ciclo == resource.data.ciclo));
-      allow delete: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow delete: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && resource.data.situacao == 'rascunho';
     }
 
-    // A resposta de cada aluno, com o nome, as notas e o comentário. Só o
-    // gestor lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
+    // A resposta de cada aluno, com o nome, as notas e o comentário. Só
+    // quem cuida das pesquisas lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
     // Admin SDK, que passa por cima destas regras.
     match /artifacts/{appId}/public/data/stronix_nps_respostas/{id} {
-      allow read: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow read: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow write: if false;
     }
 
     // Os totais de cada professor numa pesquisa, somados pelo servidor na
-    // transação da resposta. O gestor lê todos; o professor lê só os dele, e
+    // transação da resposta. Quem cuida das pesquisas ou da carreira lê todos; o professor lê só os dele, e
     // por isso a tela dele consulta com where('professorId', '==', ...).
     match /artifacts/{appId}/public/data/stronix_nps_totais/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (pode(appId, ['carreira.equipe'])
+        && (pode(appId, ['carreira.equipe', 'pesquisas.montar'])
           || (daAula(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
+      allow write: if false;
+    }
+
+    // Clube de recompensas (Johnny, 23/12/2026; proposta
+    // https://claude.ai/artifact/NtGJa3x7g4CacoyNtZnaWA). Só com o módulo da
+    // STRONIX. Os prêmios: lê quem entrega ou cuida do clube, grava quem cuida
+    // (clube.montar). O documento guarda só o que mudou no prêmio pronto, então
+    // cada campo é conferido quando existe. Ninguém apaga: tirar do clube é a
+    // marca `excluido`, e o código já trocado continua valendo. O
+    // src/lib/__tests__/clubeRules.test.js lê estes blocos.
+    function veClube(appId) {
+      return podePadrao(appId, ['clube.entregar', 'clube.montar']) && !professorDeFabrica(appId)
+        && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+    }
+
+    function premioDoClubeOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nome', 'sub', 'pontos', 'estoque', 'desenho', 'retirar', 'ativo', 'excluido', 'atualizadoPorId', 'atualizadoEm'])
+        && d.get('nome', 'x') is string && d.get('nome', 'x').size() >= 1 && d.get('nome', 'x').size() <= 40
+        && d.get('sub', '') is string && d.get('sub', '').size() <= 60
+        && d.get('retirar', '') is string && d.get('retirar', '').size() <= 120
+        && d.get('desenho', '') is string && d.get('desenho', '').size() <= 20
+        && d.get('pontos', 1) is int && d.get('pontos', 1) >= 1 && d.get('pontos', 1) <= 100000
+        && (d.get('estoque', null) == null || (d.estoque is int && d.estoque >= 0 && d.estoque <= 9999))
+        && d.get('ativo', true) is bool
+        && d.get('excluido', false) is bool
+        && d.atualizadoEm == request.time;
+    }
+
+    match /artifacts/{appId}/public/data/stronix_clube_premios/{id} {
+      allow read: if veClube(appId);
+      allow create, update: if pode(appId, ['clube.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && premioDoClubeOk();
+      allow delete: if false;
+    }
+
+    // Os códigos trocados e o Pix das indicações: a tela lê, e só o servidor
+    // grava (api/_clubeDados.js), pelo Admin SDK. Os pontos de cada aluno
+    // (stronix_clube_pontos) e a soma deles (stronix_clube_estado) não têm
+    // regra de propósito: o navegador não lê nem grava.
+    match /artifacts/{appId}/public/data/stronix_clube_resgates/{id} {
+      allow read: if veClube(appId);
+      allow write: if false;
+    }
+    match /artifacts/{appId}/public/data/stronix_clube_pix/{id} {
+      allow read: if veClube(appId);
       allow write: if false;
     }
 

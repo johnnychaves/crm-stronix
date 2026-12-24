@@ -19,7 +19,9 @@
 import { CONTRACT_STATUS } from './contracts.js';
 import { FOCO_ORDER, FOCO_GRUPOS } from './metaFocoCodes.js';
 import { SOLO_TRAINING } from './professores.js';
+import { GRUPOS_DE_NOTA } from './pesquisasTela.js';
 import { addMonthsToKey, compareOptions } from './operacional/month.js';
+import { FILTROS_DAS_NOTAS, MESES_A_FRENTE, MESES_ATRAS } from './notaFiscalMes.js';
 import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
 import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
@@ -67,8 +69,10 @@ const FOCO_VALIDOS = new Set(Object.values(CAT_FOCO_POR_CODIGO));
 // e o que já foi lido nesta passada, porque comparar-com depende do mês.
 const param = (campo, ler, escrever) => Object.freeze({ campo, ler, escrever });
 
+// Dos últimos 12 meses ao atual. Só a tela que olha o que ainda vai vencer
+// (Relatórios > Renovações) passa ctx.mesesAFrente.
 const janelaDoMes = (v, ctx) =>
-  MES_RE.test(v || '') && v <= ctx.currentKey && v >= addMonthsToKey(ctx.currentKey, -11);
+  MES_RE.test(v || '') && v <= addMonthsToKey(ctx.currentKey, ctx.mesesAFrente || 0) && v >= addMonthsToKey(ctx.currentKey, -11);
 
 const mes = param(
   'monthKey',
@@ -360,6 +364,17 @@ const origem = param(
   (v, ctx) => ((ctx.origens || []).includes(v) ? v : null),
 );
 
+// Plano e professor dos relatórios de Clientes: os ids escolhidos, dos que a
+// tela oferece (ctx.planos e ctx.profs). O que saiu da lista é ignorado.
+const escolhidos = (campo, oferta) => param(
+  campo,
+  (raw, ctx) => (raw ? lista(raw).filter((id) => existe(ctx[oferta], id)) : []),
+  (v, ctx) => {
+    const ids = (Array.isArray(v) ? v : []).filter((id) => existe(ctx[oferta], id));
+    return ids.length ? ids.join(',') : null;
+  },
+);
+
 // Filtro da lista dos Relatórios, no formato "tipo:valor"
 // (situacao:matricularam, origem:Instagram, consultor:<id>). Aqui só se confere
 // o formato; se o valor existe no submenu aberto, quem confere é a conta do
@@ -474,6 +489,11 @@ const perfilEscolhido = param(
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
 
+// A aba da configuração da nota fiscal, na Loja da Gestão (Johnny, 22/12/2026:
+// "os menuzinhos no topo, um ao lado do outro"): ausente é Empresa.
+export const ABAS_DA_NOTA = Object.freeze(['servico', 'texto', 'formas', 'cartao']);
+const abaDaNota = umDe('abaDaNota', ABAS_DA_NOTA);
+
 // Financeiro (spec 2026-12-01-financeiro-contas-a-receber). O `resp` é o de
 // sempre, com a equipe toda como padrão para todos os papéis (a tela manda
 // podeResp e respPadrao vazio). O período da aba A receber é um atalho
@@ -495,6 +515,24 @@ const diaDoCaixa = param(
   'diaCaixa',
   (raw, ctx) => (diaValido(raw) && ctx.hoje && raw < ctx.hoje ? raw : (ctx.hoje || null)),
   (v, ctx) => (diaValido(v) && ctx.hoje && v < ctx.hoje ? v : null),
+);
+// A aba Notas fiscais (spec 2026-12-16-nota-fiscal-design): o mês das notas,
+// ausente é o de hoje, e o filtro da lista por dia.
+const mesDasNotas = param(
+  'mesNotas',
+  (raw, ctx) => (mesDeNotaValido(raw, ctx) ? raw : (ctx.hoje ? ctx.hoje.slice(0, 7) : null)),
+  (v, ctx) => (mesDeNotaValido(v, ctx) && v !== ctx.hoje.slice(0, 7) ? v : null),
+);
+function mesDeNotaValido(v, ctx) {
+  if (!ctx.hoje || !MES_RE.test(v || '')) return false;
+  const atual = ctx.hoje.slice(0, 7);
+  return v >= addMonthsToKey(atual, -MESES_ATRAS) && v <= addMonthsToKey(atual, MESES_A_FRENTE);
+}
+const FILTROS_NA_URL = FILTROS_DAS_NOTAS.map((f) => f.id).filter((id) => id !== 'todas');
+const filtroDasNotas = param(
+  'filtroNotas',
+  (raw) => (FILTROS_NA_URL.includes(raw) ? raw : 'todas'),
+  (v) => (FILTROS_NA_URL.includes(v) ? v : null),
 );
 function ajustaFinanceiro(valores) {
   return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
@@ -558,6 +596,15 @@ const blocoAberto = param(
   (v, ctx, ja) => (ja?.vista === 'exp' && BLOCO_RE.test(v || '') ? v : null),
 );
 
+// As Pesquisas dos alunos: a pesquisa que a tela mostra (ausente é a que está
+// aberta ou a última com resposta), e o filtro dos comentários, pela nota e
+// pelo professor.
+const pesquisaDaTela = param(
+  'pesquisa',
+  (raw, ctx) => (existe(ctx.pesquisas, raw) ? raw : null),
+  (v, ctx) => (existe(ctx.pesquisas, v) ? v : null),
+);
+
 const TABELA = {
   dashOperacional: { mes, comparar, 'comparar-com': compararCom, pessoa },
   dashCrm: { mes, comparar, 'comparar-com': compararCom, pessoa, funil: funilRecorte },
@@ -592,16 +639,22 @@ const TABELA = {
     resp,
     origem,
     funil: funilRecorte,
+    plano: escolhidos('planoIds', 'planos'),
+    prof: escolhidos('profIds', 'profs'),
     recorte,
   },
   agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
+  loja: { aba: abaDaNota },
+  pesquisas: { pesquisa: pesquisaDaTela, nota: umDe('nota', GRUPOS_DE_NOTA.map(([id]) => id)), prof: profDaAgenda },
   financeiro: {
     resp,
     periodo: periodoAReceber,
     de: dataDoFinanceiro('de'),
     ate: dataDoFinanceiro('ate'),
     dia: diaDoCaixa,
+    mes: mesDasNotas,
+    notas: filtroDasNotas,
   },
 };
 // O endereço curto /<academia> é a mesma tela do Operacional.

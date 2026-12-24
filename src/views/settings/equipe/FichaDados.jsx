@@ -10,7 +10,7 @@ import { formatCPF, formatPhone } from '../../../lib/masks.js';
 import { hrefFor } from '../../../lib/routes.js';
 import { professorModalityNames } from '../../../lib/professores.js';
 import { nivelTexto } from '../../../lib/professor/metas.js';
-import { FUNCAO_TEXTO, VINCULOS, admissaoDe, dataBR, faltasDaFicha, fotoDe, formDoBloco, patchDoBloco, tempoDeCasa, vinculoTexto } from '../../../lib/equipe/ficha.js';
+import { FUNCAO_TEXTO, TRATAMENTOS, VINCULOS, admissaoDe, dataBR, faltasDaFicha, fotoDe, formDoBloco, patchDoBloco, tempoDeCasa, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { gravarBloco, gravarProfessor, renomearPessoa } from '../../../lib/equipe/equipeWrites.js';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 
@@ -19,7 +19,7 @@ const baixa = (t) => (/^[A-Z]{2,}$/.test(t) ? t : t.toLowerCase());
 const SUCESSO = { identidade: 'Identidade salva.', contato: 'Contato salvo.', trabalho: 'Trabalho salvo.', cadastro: 'Cadastro salvo.' };
 const PRIMEIRO = 'input:not([aria-hidden]), select, textarea, [role="radio"]';
 const TITULOS = { identidade: 'Identidade', contato: 'Contato', trabalho: 'Trabalho', cadastro: 'Cadastro' };
-const ITENS = { identidade: ['foto', 'cpf', 'rg', 'nascimento'], contato: ['celular', 'emailPessoal', 'endereco'], trabalho: ['vinculo', 'admissao', 'cref'], cadastro: [] };
+const ITENS = { identidade: ['foto', 'cpf', 'rg', 'nascimento'], contato: ['celular', 'emailPessoal', 'endereco'], trabalho: ['vinculo', 'admissao', 'cref', 'tratamento'], cadastro: [] };
 const LINK = 'rounded font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco disabled:opacity-50 dark:text-brand-300';
 const PILULA = 'h-9 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
 const pilula = (on) => cn(PILULA, on ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'border-border bg-card text-muted-foreground');
@@ -48,6 +48,7 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
   const autor = { id: appUser?.id ?? null, nome: appUser?.name ?? null };
   const f = pessoa.ficha || {};
   const prof = pessoa.funcao === 'professor';
+  const comTratamento = professorEnabled && Boolean(pessoa.professor);
   const erroId = `${uid}-erro`;
 
   // Para onde o foco vai depois do render: o campo pedido (ou o primeiro do
@@ -57,7 +58,7 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
     const bloco = foco && raiz.current?.querySelector(`[data-bloco="${foco.bloco}"]`);
     if (!bloco) return;
     const alvo = foco.editar ? bloco.querySelector('[data-editar]')
-      : (foco.campo === 'vinculo' ? bloco.querySelector('[role="radio"]') : foco.campo && bloco.querySelector(`[name="${foco.campo}"]`)) || bloco.querySelector(PRIMEIRO);
+      : (['vinculo', 'tratamento'].includes(foco.campo) ? bloco.querySelector(`[data-campo="${foco.campo}"] [role="radio"]`) : foco.campo && bloco.querySelector(`[name="${foco.campo}"]`)) || bloco.querySelector(PRIMEIRO);
     alvo?.focus();
   }, [foco]);
 
@@ -239,13 +240,14 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
               <Linha rotulo="Admissão">{admissao && `${dataBR(admissao)} (${tempoDeCasa(admissao, agora)})`}</Linha>
               {prof && <Linha rotulo="Modalidades">{professorModalityNames(pessoa.professor, modalities).join(' e ')}</Linha>}
               {prof && f.vinculo !== 'estagio' && <Linha rotulo="CREF">{f.cref}</Linha>}
+              {comTratamento && <Linha rotulo="Na pesquisa dos alunos">{TRATAMENTOS.find((t) => t.id === pessoa.professor.tratamento)?.label}</Linha>}
               {prof && professorEnabled && <Linha rotulo="Nível no Stronix 2.0">{pessoa.professor && (<>{nivelTexto(pessoa.professor.nivel)} <AppLink to={hrefFor(tenantId, 'professorPerfil', { profId: pessoa.professor.id })} className={cn(LINK, 'ml-1')}>Ver perfil</AppLink></>)}</Linha>}
               {prof && <Linha rotulo="Alunos na carteira">{String(alunos)}</Linha>}
               {carteira !== null && <Linha rotulo="Leads na carteira">{String(carteira)}</Linha>}
             </>
           ), aberto?.bloco === 'trabalho' && (
             <>
-              <div className="flex flex-col gap-1.5">
+              <div data-campo="vinculo" className="flex flex-col gap-1.5">
                 <span id={`${uid}-vinculo`} className="text-[12.5px] font-medium text-muted-foreground">Vínculo</span>
                 <RadioGroup aria-labelledby={`${uid}-vinculo`} value={aberto.form.vinculo} onValueChange={(v) => set('vinculo', v)} className="flex flex-wrap gap-2">
                   {VINCULOS.map((v) => <RadioGroupOption key={v.id} value={v.id} className={pilula(aberto.form.vinculo === v.id)}>{v.label}</RadioGroupOption>)}
@@ -256,6 +258,14 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
                 {prof && aberto.form.vinculo !== 'estagio' && campo('CREF', 'cref', { placeholder: '000000-G/RS' })}
               </div>
               {prof && escolherModalidades()}
+              {comTratamento && (
+                <div data-campo="tratamento" className="flex flex-col gap-1.5">
+                  <span id={`${uid}-trato`} className="text-[12.5px] font-medium text-muted-foreground">Professor ou professora, na pesquisa dos alunos</span>
+                  <RadioGroup aria-labelledby={`${uid}-trato`} value={aberto.form.tratamento} onValueChange={(v) => set('tratamento', v)} className="flex flex-wrap gap-2">
+                    {TRATAMENTOS.map((t) => <RadioGroupOption key={t.id} value={t.id} className={pilula(aberto.form.tratamento === t.id)}>{t.label}</RadioGroupOption>)}
+                  </RadioGroup>
+                </div>
+              )}
             </>
           ))}
         </div>

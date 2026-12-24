@@ -65,7 +65,7 @@ describe('a página pública da pesquisa', () => {
   it('abre com o professor e confere o CPF antes de enviar', async () => {
     await abrir();
     expect(pedidos[0]).toEqual({ action: 'nps-info', slug: 'academia-teste', code: 'k7q2mx9pza' });
-    expect(container.textContent).toContain('Avalie as aulas de Bruno');
+    expect(container.textContent).toContain('Avalie o atendimento de Bruno');
     expect(container.textContent).toContain('2 perguntas');
     await enviarCpf('');
     expect(container.querySelector('#avl-cpf-erro').textContent).toBe('Digite o seu CPF.');
@@ -73,6 +73,25 @@ describe('a página pública da pesquisa', () => {
     expect(container.querySelector('#avl-cpf-erro').textContent).toBe('Esse CPF não é válido. Confira os números.');
     expect(container.querySelector('#avl-cpf').getAttribute('aria-invalid')).toBe('true');
     expect(pedidos).toHaveLength(1);
+  });
+
+  it('a nota da academia vem por último, com a régua dela, e vai junto', async () => {
+    respostas['nps-info'] = [200, { ...INFO, pesquisa: { perguntas: [
+      { id: 'p1', texto: 'De 0 a 10, como você avalia o atendimento do professor Bruno?' },
+      { id: 'academia', texto: 'De 0 a 10, quanto você recomendaria a academia a um amigo?' },
+    ] } }];
+    await abrir();
+    expect(container.textContent).toContain('Avalie o atendimento de Bruno e a academia');
+    await enviarCpf('529.982.247-25');
+    expect(container.textContent).toContain('Avaliando o atendimento de Bruno');
+    await darNota(9);
+    await clicar(botao('Próxima'));
+    expect(container.textContent).toContain('Avaliando a academia Academia Teste');
+    expect(container.querySelector('.pontas').textContent).toContain('com certeza');
+    await darNota(6);
+    await clicar(botao('Continuar'));
+    await clicar(botao('Enviar resposta'));
+    expect(pedidos.at(-1)).toMatchObject({ action: 'nps-answer', notas: { p1: 9, academia: 6 } });
   });
 
   it('a máscara do CPF e as recusas do servidor', async () => {

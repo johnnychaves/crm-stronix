@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O Popper do Radix mede o conteúdo com ResizeObserver, que o jsdom não tem.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+// Trocar de página leva a tela ao começo da lista, e o jsdom não rola.
+Element.prototype.scrollIntoView ??= () => {};
 
 const s = vi.hoisted(() => ({ carreiraErro: null, argsDados: null, dados: null, carteira: [], nps: null, npsArgs: null, respostas: [], conversao: null }));
 vi.mock('../../hooks/useNpsDados.js', () => ({
@@ -87,6 +89,7 @@ let root;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: new Date(2027, 1, 10, 10, 0), toFake: ['Date'] });
+  s.pesquisasLigadas = true;
   s.dados = {
     carregando: false,
     erro: null,
@@ -122,7 +125,7 @@ afterEach(() => {
 
 const render = async (entry, appUser = GESTOR) => {
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [entry] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { professores: s.dados.professores, modalities: [] } }, h(Screen, { appUser })))));
+    root.render(h(MemoryRouter, { initialEntries: [entry] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { professores: s.dados.professores, modalities: [], pesquisas: { ligada: s.pesquisasLigadas !== false, pronta: true } } }, h(Screen, { appUser })))));
   });
 };
 const byLabel = (label) => document.body.querySelector(`[aria-label="${label}"]`);
@@ -160,6 +163,18 @@ describe('o que cada papel vê', () => {
     expect(byLabel('Trocar a foto do professor')).toBeNull();
     expect(button('Trilha e nível')).toBeUndefined();
     expect(document.body.textContent).toContain('Onde você está no plano de carreira');
+  });
+
+  // Quem dá aula e tem a carreira da equipe via "Só leitura" com os botões, e
+  // podia se promover. Agora edita o perfil dos outros, e o nível dele não.
+  it('a coordenação que também dá aula edita os outros, menos o próprio nível', async () => {
+    const acesso = { atende: false, permissoes: ['carreira.equipe'] };
+    await render('/acad/carreira/professor/p2', { ...PROFESSOR, acesso });
+    expect(document.body.textContent).not.toContain('Só leitura');
+    expect(button('Trilha e nível')).toBeUndefined();
+    await render('/acad/carreira/professor/p2', { ...PROFESSOR, professorId: 'p9', acesso });
+    expect(document.body.textContent).not.toContain('Só leitura');
+    expect(button('Trilha e nível')).toBeTruthy();
   });
 
   it('o placar mostra a trilha, o nível e a linha do próximo nível', async () => {
@@ -211,6 +226,27 @@ describe('a carteira', () => {
     await click(pilula('Não renovou'));
     expect(alunos()).toEqual(['Bianca Teles']);
     expect(document.body.textContent).toContain('Clube+ Move');
+  });
+
+  // Mesmo bug da renovação do consultor (22/12/2026): a carteira abria inteira.
+  it('a carteira longa vem em páginas de 20, e trocar a pílula volta à primeira', async () => {
+    s.carteira = Array.from({ length: 125 }, (_, i) => linha(`l${i}`, `Aluno ${i}`, i < 30 ? 'renovou' : 'vencer'));
+    await render('/acad/carreira/professor/p2');
+    expect(alunos()).toHaveLength(20);
+    expect(pilula('Todos').textContent).toBe('Todos 125');
+    await click(byLabel('Página 7'));
+    expect(alunos()).toHaveLength(5);
+    await click(pilula('Renovou'));
+    expect(alunos()).toHaveLength(20);
+    expect(document.body.textContent).toContain('1 a 20 de 30');
+  });
+
+  it('quem está na tolerância tem a própria pílula', async () => {
+    s.carteira = [linha('l5', 'Bianca Teles', 'nao'), linha('l6', 'Rita Prado', 'tolerancia')];
+    await render('/acad/carreira/professor/p2');
+    await click(pilula('Na tolerância'));
+    expect(alunos()).toEqual(['Rita Prado']);
+    expect(document.body.querySelector('[aria-label="Carteira do professor"] li').textContent).toContain('Ainda dá para renovar');
   });
 
   it('conversão igual à da academia não passa', async () => {
@@ -375,6 +411,15 @@ describe('a pesquisa dos alunos no perfil', () => {
     expect(button('Gerar novo link')).toBeTruthy();
     await render('/acad/carreira/professor/p2', PROFESSOR);
     expect(button('Copiar link')).toBeTruthy();
+    expect(button('Gerar novo link')).toBeUndefined();
+  });
+
+  it('com as Pesquisas desligadas na Loja, o link não aparece: ele não receberia nota', async () => {
+    s.dados.professores[0].npsCode = 'k7q2mx9pla';
+    s.pesquisasLigadas = false;
+    await render('/acad/carreira/professor/p2');
+    expect(document.body.textContent).not.toContain('/avaliar/acad/');
+    expect(button('Copiar link')).toBeUndefined();
     expect(button('Gerar novo link')).toBeUndefined();
   });
 

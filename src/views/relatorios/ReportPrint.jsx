@@ -32,11 +32,13 @@ const pageCss = (generated) => `@page { size: A4; margin: 12mm 14mm 15mm;
   @bottom-right { content: "Folha " counter(page) " de " counter(pages); text-align: right; ${BOX} } }`;
 
 // O peso de cada coluna na largura da folha (a tabela é de largura fixa, para o
-// texto cortar com reticências). Coluna sem peso vale 1.
+// texto cortar com reticências). Coluna sem peso vale 1,
+// e a coluna que precisa de outro peso num relatório só leva `printWeight`.
 const WEIGHT = Object.freeze({
   nome: 1.6, origem: 0.95, consultor: 1.2, etapa: 1.1, cadastro: 0.7, contato: 1.3, agendou: 0.6, veio: 0.5,
   desfecho: 1.75, situacao: 1.1, tipo: 0.7, diaHora: 1.1, unidade: 1.15, professor: 1.15, motivo: 1.5, perda: 0.75,
   ha: 0.6, naEtapa: 0.95, registro: 1.5, proximo: 1.3,
+  plano: 1.2, contratoAte: 1, clienteHa: 1.25, vence: 0.85, porMes: 0.9, ultimo: 0.95, saiu: 0.75, eraHa: 1.25, como: 1.05,
 });
 
 /**
@@ -53,7 +55,8 @@ const WEIGHT = Object.freeze({
 export function ReportPrint({ heading, total, noun, columns, rows }) {
   const sheet = useContext(ReportPrintContext);
   if (!sheet || !heading) return null;
-  const sum = columns.reduce((s, c) => s + (WEIGHT[c.key] ?? 1), 0);
+  const weightOf = (c) => c.printWeight ?? WEIGHT[c.key] ?? 1;
+  const sum = columns.reduce((s, c) => s + weightOf(c), 0);
   return createPortal(
     <div data-relatorio-impresso="">
       <style>{pageCss(sheet.generated)}</style>
@@ -83,7 +86,7 @@ export function ReportPrint({ heading, total, noun, columns, rows }) {
       </div>
       <table className="ri-nomes">
         <colgroup>
-          {columns.map((c) => <col key={c.key} style={{ width: `${((WEIGHT[c.key] ?? 1) * 100) / sum}%` }} />)}
+          {columns.map((c) => <col key={c.key} style={{ width: `${(weightOf(c) * 100) / sum}%` }} />)}
         </colgroup>
         <thead>
           <tr>{columns.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr>

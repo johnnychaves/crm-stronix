@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../_firebaseAdmin.js', () => ({ admin: {}, adminDb: {}, adminAuth: {}, verifyRequest: async () => null }));
 vi.mock('../_sentry.js', () => ({ withSentry: (h) => h, captureError: async () => {} }));
 
-const { origemDoLink, patchDoCadastro, travaDoEnvio } = await import('../_assinatura.js');
+const { mandarZap, origemDoLink, patchDoCadastro, prazoDaTravaEm, travaDoEnvio } = await import('../_assinatura.js');
 
 describe('patchDoCadastro', () => {
   it('formata o CPF, guarda os números e a data em Brasília', () => {
@@ -49,5 +49,58 @@ describe('origemDoLink', () => {
   });
   it('fora de produção (preview, local) segue a origem aberta, como antes', () => {
     expect(origemDoLink(gestao, 'https://crm-stronix-git-x.vercel.app', 'preview')).toBe('https://crm-stronix-git-x.vercel.app');
+  });
+});
+
+// Code review de 24/12/2026: cada reenvio recomeçava o prazo, e o aluno que
+// nunca assina nunca era bloqueado.
+describe('prazoDaTravaEm', () => {
+  const DIA = 86400000;
+  const agora = new Date('2026-12-24T12:00:00Z');
+  const regra = { bloquear: true, prazoDias: 7 };
+  const em = (ms) => ({ toMillis: () => ms });
+  const esperando = (extra) => ({ ultimoStatus: 'enviado', bloquear: true, ultimosTermos: 'A', bloqueiaEm: em(agora.getTime() + 2 * DIA), ...extra });
+
+  it('o primeiro envio conta do envio', () => {
+    expect(prazoDaTravaEm({}, { regra, termos: 'A', agora })).toBe(agora.getTime() + 7 * DIA);
+  });
+  it('o reenvio do mesmo contrato mantém o prazo, também o que já passou', () => {
+    expect(prazoDaTravaEm(esperando(), { regra, termos: 'A', agora })).toBe(agora.getTime() + 2 * DIA);
+    expect(prazoDaTravaEm(esperando({ bloqueiaEm: em(agora.getTime() - DIA) }), { regra, termos: 'A', agora })).toBe(agora.getTime() - DIA);
+  });
+  it('o contrato corrigido tem prazo novo', () => {
+    expect(prazoDaTravaEm(esperando(), { regra, termos: 'B', agora })).toBe(agora.getTime() + 7 * DIA);
+  });
+  it('o envio de antes sem trava não conta', () => {
+    expect(prazoDaTravaEm(esperando({ bloquear: false, bloqueiaEm: null }), { regra, termos: 'A', agora })).toBe(agora.getTime() + 7 * DIA);
+  });
+});
+
+// O contrato ia pelo WhatsApp conectado mais antigo, sem olhar o escolhido em
+// Mensagens → Ajustes.
+describe('mandarZap', () => {
+  const pedido = { tenantId: 'a', telefone: '51999990000', texto: 'oi' };
+  const canalId = 'c-pos-vendas';
+  const caiu = (code) => ({ ok: false, status: 409, dados: { code, error: 'x' } });
+
+  it('sai pelo WhatsApp escolhido para os alunos', async () => {
+    const ponte = vi.fn(async () => ({ ok: true, dados: {} }));
+    expect(await mandarZap({ ...pedido, canalId }, ponte)).toEqual({ situacao: 'mandado' });
+    expect(ponte.mock.calls).toEqual([['enviar-texto', { ...pedido, canalId }]]);
+  });
+  it('sem escolha, vai como antes', async () => {
+    const ponte = vi.fn(async () => ({ ok: true, dados: {} }));
+    await mandarZap(pedido, ponte);
+    expect(ponte.mock.calls).toEqual([['enviar-texto', pedido]]);
+  });
+  it.each(['sem_canal', 'canal_sumiu'])('escolhido fora (%s): vai pelo número da conversa', async (code) => {
+    const ponte = vi.fn().mockResolvedValueOnce(caiu(code)).mockResolvedValueOnce({ ok: true, dados: {} });
+    expect(await mandarZap({ ...pedido, canalId }, ponte)).toEqual({ situacao: 'mandado' });
+    expect(ponte.mock.calls[1]).toEqual(['enviar-texto', pedido]);
+  });
+  it('sem resposta não tenta de novo, para não mandar duas vezes', async () => {
+    const ponte = vi.fn(async () => ({ ok: false, status: 0, dados: {} }));
+    expect((await mandarZap({ ...pedido, canalId }, ponte)).situacao).toBe('manual');
+    expect(ponte).toHaveBeenCalledTimes(1);
   });
 });
