@@ -36,7 +36,7 @@ import { soDaAula, ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
-import { contactLabel, contactOf, firstName as contactFirstName, hasPhone, isMinorNow, stronizapHref, telHref, whatsappHref } from '../lib/guardian.js';
+import { contactLabel, contactOf, firstName as contactFirstName, hasPhone, isMinorNow, stronizapHref, whatsappHref } from '../lib/guardian.js';
 import { ConversarMenu } from '../components/profile/ConversarMenu.jsx';
 import { hasLiveContract } from '../lib/contracts.js';
 import { isSystemFunnel } from '../lib/funnels.js';
@@ -78,6 +78,9 @@ import { ContractEditModal } from '../modals/ContractEditModal.jsx';
 import { ContractActivateModal } from '../modals/ContractActivateModal.jsx';
 import { QuickReferralModal } from '../modals/QuickReferralModal.jsx';
 import { ComunidadeNomeModal } from '../modals/ComunidadeNomeModal.jsx';
+import { CartaoDoContratoModal } from '../modals/CartaoDoContratoModal.jsx';
+import { contratosNoCartao } from '../lib/pay/recorrentesTela.js';
+import { seloDoCartao } from '../lib/pay/recorrencia.js';
 import { QuerCancelarModal } from '../modals/QuerCancelarModal.jsx';
 import { emConversaDeCancelar, podeMarcarPedido } from '../lib/coordenacao.js';
 import { ContextCard } from '../components/profile/ContextCard.jsx';
@@ -112,7 +115,7 @@ import {
   parseAppointment,
   groupZapSignalDays
 } from '../lib/timeline.js';
-import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, Phone, RotateCcw, Search, TrendingUp, UserX, Wallet } from 'lucide-react';
+import { ArrowLeft, Award, CalendarCheck, Cake, Clock, FileText, Handshake, IdCard, MessageCircle, Pencil, RotateCcw, Search, TrendingUp, UserX, Wallet } from 'lucide-react';
 import { origemDosLinks } from '../lib/produto.js';
 
 // Chip de contagem ao lado do label da aba (Linha do tempo / Contratos).
@@ -328,6 +331,8 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Registro geral (Stronix 2.0): a gaveta do Mais ações e o botão que a abriu.
   const [registroAberto, setRegistroAberto] = useState(false);
   const maisAcoesRef = useRef(null);
+  // O contrato do cartão aberto pelo Mais ações (STRONIX Pay).
+  const [cartaoId, setCartaoId] = useState(null);
   // O professor nunca lê o registro (a regra recusa), mesmo com a permissão marcada no perfil.
   // O Registro geral vale em toda academia (Johnny, 11/12/2026); sem o
   // Stronix 2.0 fica sem trancamento e sem Financeiro (`gestao`).
@@ -423,11 +428,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     const href = stronizapHref(contact.phone);
     if (!href) { toast.warning('Lead sem WhatsApp cadastrado.'); return; }
     window.open(href, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleCall = () => {
-    const href = telHref(contact.phone);
-    if (href) window.location.href = href;
   };
 
   const handleDelete = async () => {
@@ -619,7 +619,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // permissão própria; as outras do trancamento seguem a do Trancar.
   const openContractAction = (action, contract) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
-    const permitido = action === 'cancelar' ? podeContrato.cancelar
+    const permitido = action === 'cancelar' || action === 'desfazerSaida' ? podeContrato.cancelar
       : action === 'desfazer' ? podeContrato.desfazerTrancamento
         : action === 'transferir' ? podeContrato.transferir
           : action === 'darDias' ? podeContrato.darDias : podeContrato.trancar;
@@ -1316,6 +1316,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
 
   // O contrato VIGENTE tem card próprio; a corrente do histórico lista só os
   // anteriores (repeti-lo duplicava plano, valor e vigência 42px abaixo).
+  // Os contratos com recorrência, para o Cartão do Mais ações.
+  const noCartao = financeiroOn ? contratosNoCartao(leadContracts, appUser) : [];
+  const cartoes = noCartao.map((c) => ({ id: c.id, nome: c.planName || 'contrato', selo: seloDoCartao(c, hojeDia) }));
+  const contratoDoCartao = noCartao.find((c) => c.id === cartaoId) || null;
   const currentContract = leadContracts.find(c => c.id === lead.currentContractId) || null;
 
   // O que a faixa de baixo do cabeçalho mostra (src/lib/profileBand.js).
@@ -1398,7 +1402,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         stateText={stateChipText(profileState.label)}
         onWhatsApp={handleWhatsApp}
         onStronizap={appUser?.tenantZap ? handleStronizap : null}
-        onCall={handleCall}
       />
       {/* ===== Voltar (a topbar é o shell do app; mantemos o Voltar acima do card) ===== */}
       <button
@@ -1558,7 +1561,23 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                 onWhatsapp={handleWhatsApp}
                 onStronizap={appUser?.tenantZap ? handleStronizap : null}
               />
-              <Btn kind="secondary" size="md" icon={<Phone size={14} />} onClick={handleCall}>Ligar</Btn>
+              <MoreActionsMenu
+                isClient={isClient}
+                triggerRef={maisAcoesRef}
+                cartoes={cartoes}
+                onCartao={setCartaoId}
+                canRegistro={podeRegistro}
+                onRegistro={() => setRegistroAberto(true)}
+                canComunidade={comunidadeOn}
+                onComunidade={() => setComunidadeOpen(true)}
+                canQuerCancelar={querCancelarOn && !podeMarcarPedido(lead, { estado: faltoso, agora: new Date(), hojeDia })}
+                onQuerCancelar={() => setQuerCancelarOpen(true)}
+                canLoss={!isClient && lead.status !== 'Perda' && canPerda}
+                lossDisabled={loading}
+                onLoss={() => setLossModalOpen(true)}
+                canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
+                onDelete={handleDelete}
+              />
               {/* O botão Indicações (cadastrar, copiar o link e mandar pelo
                   WhatsApp) é de quem cadastra indicação, e só do cliente. O
                   professor fica sem ele. */}
@@ -1598,21 +1617,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                   Reativar lead
                 </Btn>
               )}
-              <MoreActionsMenu
-                isClient={isClient}
-                triggerRef={maisAcoesRef}
-                canRegistro={podeRegistro}
-                onRegistro={() => setRegistroAberto(true)}
-                canComunidade={comunidadeOn}
-                onComunidade={() => setComunidadeOpen(true)}
-                canQuerCancelar={querCancelarOn && !podeMarcarPedido(lead, { estado: faltoso, agora: new Date(), hojeDia })}
-                onQuerCancelar={() => setQuerCancelarOpen(true)}
-                canLoss={!isClient && lead.status !== 'Perda' && canPerda}
-                lossDisabled={loading}
-                onLoss={() => setLossModalOpen(true)}
-                canDelete={can(appUser, ACTIONS.LEAD_EXCLUIR)}
-                onDelete={handleDelete}
-              />
               {podeRegistro && (
                 <RegistroGaveta
                   open={registroAberto}
@@ -2069,6 +2073,12 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
         />
       )}
       {comunidadeOpen && <ComunidadeNomeModal lead={lead} menor={ehMenor({ ...lead, nascimento: birthIsoOf(lead.birthDate) }, hojeDia)} onClose={() => { setComunidadeOpen(false); maisAcoesRef.current?.focus(); }} />}
+      {contratoDoCartao && (
+        <CartaoDoContratoModal
+          contrato={contratoDoCartao} titulos={titulos} titulosErro={titulosErro} lead={lead} appUser={appUser} comAcoes={Boolean(db)}
+          onClose={() => { setCartaoId(null); maisAcoesRef.current?.focus(); }}
+        />
+      )}
       {querCancelarOpen && <QuerCancelarModal lead={lead} onClose={() => { setQuerCancelarOpen(false); maisAcoesRef.current?.focus(); }} />}
       {exclusaoBarrada && (
         <Dialog open onOpenChange={(o) => { if (!o) setExclusaoBarrada(null); }}>

@@ -122,12 +122,12 @@ describe('ficha do professor: cabeçalho', () => {
     expect(ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] })).not.toContain('Idade não informada');
   });
 
-  it('no cliente, o professor só chama: Conversar e Ligar', () => {
+  it('no cliente, o professor só chama, pelo Conversar', () => {
     const html = ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] });
     BOTOES.forEach((b) => expect(html).not.toContain(b));
     expect(html).not.toContain('aria-label="Indicações');
     expect(html).toContain('Conversar');
-    expect(html).toContain('>Ligar<');
+    expect(html).not.toContain('>Ligar<');
   });
 
   // O lead em Perda tem o "Reativar lead" à vista, no lugar da Venda, e o menu
@@ -160,7 +160,7 @@ describe('ficha do professor: cabeçalho', () => {
     const prof = ficha({ lead: LEAD, tab: 'timeline', appUser: PROFESSOR });
     expect(prof).not.toContain('Marcar venda');
     expect(prof).not.toContain('aria-label="Mais ações"');
-    expect(prof).toContain('>Ligar<');
+    expect(prof).not.toContain('>Ligar<');
   });
 
   it('num lead do funil Indicações, o professor não vincula o indicador', () => {

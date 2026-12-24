@@ -1,6 +1,6 @@
 // As contas da ficha e da aba Recorrentes (STRONIX Pay, plano com recorrência).
 import { describe, it, expect } from 'vitest';
-import { andamento, fimDoPlanoTexto, passosDaRecusa } from '../pay/recorrencia.js';
+import { andamento, faixaDoEncerramento, fimDoPlanoTexto, passosDaRecusa, seloDoCartao, ultimasCobrancas } from '../pay/recorrencia.js';
 import { contratosDaAba, fimDoMesQueVem, painelDosRecorrentes, resumoDaAtencao } from '../pay/recorrentesTela.js';
 
 const HOJE = '2027-03-24';
@@ -15,11 +15,11 @@ describe('a ficha', () => {
     expect(andamento('a', titulos)).toEqual({ pagas: 2, total: 3 });
   });
 
-  it('diz o que acontece no fim: renova, termina ou sai no aviso prévio', () => {
+  it('diz o que acontece no fim: renova, termina ou encerra no dia programado', () => {
     expect(fimDoPlanoTexto(contrato('a'), '2027-12-24')).toBe('Renova em 24/12/2027');
     expect(fimDoPlanoTexto(contrato('a', { recorrencia: rec({ renova: false }) }), '2027-12-24')).toBe('Termina em 24/12/2027');
     expect(fimDoPlanoTexto(contrato('a', { recorrencia: rec({ semRenovacao: 'plano' }) }), '2027-12-24')).toBe('Termina em 24/12/2027');
-    expect(fimDoPlanoTexto(contrato('a', { recorrencia: rec({ saida: { ate: '2027-04-23' } }) }), '2027-12-24')).toBe('Sai em 23/04/2027');
+    expect(fimDoPlanoTexto(contrato('a', { recorrencia: rec({ saida: { ate: '2027-04-23' } }) }), '2027-12-24')).toBe('Encerra em 23/04/2027');
   });
 
   it('mostra as tentativas que faltam até Clientes bloqueados', () => {
@@ -27,6 +27,31 @@ describe('a ficha', () => {
     expect(passos(1)).toEqual(['24/03: Recusada (1 de 3)', '27/03: Tenta de novo', '30/03: Última tentativa', 'Se não passar: Entra em Clientes bloqueados']);
     expect(passos(2)).toEqual(['24/03: Recusada (2 de 3)', '27/03: Última tentativa', 'Se não passar: Entra em Clientes bloqueados']);
     expect(passosDaRecusa({ status: 'bloqueada', tentativa: { n: 3, em: '2027-03-30', proximaEm: null } })).toEqual([]);
+  });
+});
+
+describe('o cartão no Mais ações', () => {
+  const com = (recorrencia) => ({ id: 'k1', status: 'ativo', recorrenciaRegra: { renova: true }, recorrencia });
+  const cartao = { bandeira: 'Visa', final: '4242', venceEm: '2029-08' };
+  it('a situação em uma palavra', () => {
+    const selo = (r) => seloDoCartao(com(r), '2027-03-24').texto;
+    expect(selo(null)).toBe('Sem cartão');
+    expect(selo({ status: 'ativa', cartaoId: 'c', cartao })).toBe('Ativo');
+    expect(selo({ status: 'recusada', cartaoId: 'c', cartao })).toBe('Recusado');
+    expect(selo({ status: 'bloqueada', cartaoId: 'c', cartao })).toBe('Recusado');
+    expect(selo({ status: 'ativa', cartaoId: 'c', cartao: { ...cartao, venceEm: '2027-02' } })).toBe('Vencido');
+    expect(selo({ status: 'ativa', cartaoId: 'c', cartao: { ...cartao, venceEm: '2027-04' } })).toBe('A vencer');
+  });
+  it('só o que é cobrado no cartão entra nas últimas cobranças', () => {
+    const pago = (id, porId, via) => ({ id, contratoId: 'k1', status: 'pago', vencimento: '2027-01-24', valorCentavos: 100, recebimento: { data: '2027-01-24', valorCentavos: 100, porId }, pagamentoLink: via ? { via } : null });
+    const lista = ultimasCobrancas({ contrato: com({ status: 'ativa' }), titulos: [pago('a', 'stripe', 'cartao'), pago('b', 'stripe', null), pago('c', 'u1', null)] });
+    expect(lista.map((c) => c.id)).toEqual(['a']);
+  });
+  it('a faixa do encerramento sai no contrato cancelado', () => {
+    const c = com({ status: 'ativa', saida: { ate: '2027-04-23' } });
+    expect(faixaDoEncerramento(c)).toContain('Encerra em 23/04/2027');
+    expect(faixaDoEncerramento({ ...c, status: 'cancelado' })).toBeNull();
+    expect(faixaDoEncerramento(com({ status: 'ativa' }))).toBeNull();
   });
 });
 

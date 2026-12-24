@@ -21,6 +21,7 @@ import { isValidCpf } from '../brazilLookups.js';
 import { somarMeses } from '../financeiro/titulos.js';
 import { adicionaisDoContrato, adicionaisOferecidos, adicionalLinha, somaAdicionais } from '../adicionais.js';
 import { ehRecorrente } from '../contratosRegras.js';
+import { diaValido } from '../faltosos/dias.js';
 
 export const REC_STATUS = Object.freeze({
   AGUARDANDO: 'aguardando', // falta o aluno cadastrar o cartão
@@ -193,17 +194,23 @@ export function precoDaRenovacao({ plano, contrato, catalogo }) {
   return { meses, planoCentavos, totalCentavos, valorCentavos: Math.floor(totalCentavos / meses), adicionais };
 }
 
-// O pedido de saída. O problema é a frase para quem pediu, ou ''.
-export function saidaNova({ contrato, fimDia, hoje, motivo, porNome }) {
-  const ate = somarDias(hoje, AVISO_PREVIO_DIAS);
+// O encerramento programado, pela janela de cancelar o contrato: `ate` é o
+// último dia. Sem data, vale o do aviso prévio, que é também o mais cedo que
+// se pode escolher. O problema é a frase para quem pediu, ou ''.
+export function saidaNova({ contrato, fimDia, hoje, ate: escolhido, motivo, porNome }) {
+  const minimo = somarDias(hoje, AVISO_PREVIO_DIAS);
+  const ate = escolhido ?? minimo;
   const rec = contrato?.recorrencia;
   if (contrato?.status === 'cancelado' || rec?.status === REC_STATUS.ENCERRADA) return { problema: 'Esse contrato já acabou.' };
-  if (rec?.saida) return { problema: `O aviso prévio já corre até ${data(rec.saida.ate)}.` };
-  if (fimDia && fimDia <= ate) return { problema: `O contrato já termina em ${data(fimDia)}, antes dos ${AVISO_PREVIO_DIAS} dias. É só desligar a renovação automática.` };
+  if (rec?.saida) return { problema: `O encerramento já está programado para ${data(rec.saida.ate)}.` };
+  if (fimDia && fimDia <= minimo) return { problema: `O contrato já termina em ${data(fimDia)}, antes dos ${AVISO_PREVIO_DIAS} dias. É só desligar a renovação automática.` };
+  if (!diaValido(ate)) return { problema: 'Escolha o último dia do contrato.' };
+  if (ate < minimo) return { problema: `Com o aviso prévio de ${AVISO_PREVIO_DIAS} dias, o último dia é a partir de ${data(minimo)}.` };
+  if (fimDia && ate >= fimDia) return { problema: `O contrato já termina em ${data(fimDia)}. Escolha um dia antes ou só desligue a renovação automática.` };
   return { problema: '', saida: { pedidaEm: hoje, ate, motivo, porNome: porNome || null } };
 }
 
-// As parcelas que deixam de ser cobradas quando o aviso prévio acaba.
+// As parcelas que deixam de ser cobradas quando o contrato encerra.
 export const parcelasDepoisDaSaida = (contratoId, titulos, ate) => doContrato(contratoId, titulos).filter((t) => t.status === 'aberto' && t.vencimento > ate);
 
 // O contrato de recorrência que não tem mais nada a cobrar nem a renovar.
@@ -241,8 +248,8 @@ export const avisosDoAluno = Object.freeze({
     texto: [`${ola(nome)} O ${cartaoTexto(cartao)}, usado no seu ${plano}, vence em ${cartao.venceEm.slice(5)}/${cartao.venceEm.slice(0, 4)}. Cadastre o novo por aqui:`, url].join('\n'),
   }),
   saida: ({ nome, plano, ate }) => ({
-    assunto: `Aviso prévio do seu ${plano}`,
-    texto: `${ola(nome)} Recebemos o seu pedido para sair do ${plano}. Você treina normalmente até ${data(ate)}, as cobranças até esse dia continuam, e depois disso nada mais é cobrado.`,
+    assunto: `Encerramento do seu ${plano}`,
+    texto: `${ola(nome)} Recebemos o seu pedido para encerrar o ${plano}. Você treina normalmente até ${data(ate)}, as cobranças até esse dia continuam, e depois disso nada mais é cobrado.`,
   }),
 });
 
@@ -322,11 +329,42 @@ export function situacaoDaRecorrencia({ contrato, titulos, hoje }) {
   if (rec.status === REC_STATUS.BLOQUEADA) return { tom: 'vermelho', titulo: 'Cartão recusado', texto: `${rec.tentativa?.motivo || 'O banco não aprovou'}. As ${TENTATIVAS_MAX} tentativas acabaram, e o aluno está em Clientes bloqueados.` };
   if (rec.status === REC_STATUS.RECUSADA) return { tom: 'ambar', titulo: 'Cartão recusado', texto: `${rec.tentativa?.motivo || 'O banco não aprovou'}. Tenta de novo em ${ddmm(rec.tentativa.proximaEm)}.` };
   if (contrato.status === 'trancado') return { tom: 'cinza', titulo: 'Em pausa', texto: 'Contrato trancado: o cartão espera a volta.' };
-  if (rec.saida?.ate) return { tom: 'ambar', titulo: 'De saída', texto: `Aviso prévio até ${data(rec.saida.ate)}. Depois disso, o contrato acaba e nada mais é cobrado.` };
+  if (rec.saida?.ate) return { tom: 'ambar', titulo: 'De saída', texto: `Encerra em ${data(rec.saida.ate)}. Depois disso, nada mais é cobrado.` };
   if (cartaoVencido(rec.cartao, hoje)) return { tom: 'vermelho', titulo: 'Cartão vencido', texto: 'Peça para o aluno trocar o cartão.' };
   const prox = proximaCobranca({ contrato, titulos, hoje });
   return { tom: 'verde', titulo: 'Em dia', texto: prox ? `Próxima cobrança em ${ddmm(prox.dia)}, ${reais(prox.valorCentavos)}.` : 'Todas as parcelas estão pagas.' };
 }
+
+// A situação do cartão em uma palavra, para o "Mais ações" da ficha e a janela
+// do cartão.
+export function seloDoCartao(contrato, hoje) {
+  const rec = contrato?.recorrencia;
+  if (rec?.status === REC_STATUS.RECUSADA || rec?.status === REC_STATUS.BLOQUEADA) return { tom: 'vermelho', texto: 'Recusado' };
+  if (!rec?.cartaoId) return { tom: 'cinza', texto: 'Sem cartão' };
+  if (cartaoVencido(rec.cartao, hoje)) return { tom: 'vermelho', texto: 'Vencido' };
+  if (cartaoAVencer(rec.cartao, hoje)) return { tom: 'ambar', texto: 'A vencer' };
+  return { tom: 'verde', texto: 'Ativo' };
+}
+
+// As três últimas cobranças no cartão deste contrato, da mais nova: as que
+// passaram e a recusa que ainda não foi resolvida. O que entrou por fora
+// (dinheiro, Pix, link) não aparece.
+export function ultimasCobrancas({ contrato, titulos, quantas = 3 }) {
+  const t = contrato?.recorrencia?.tentativa;
+  const recusada = t?.motivo ? doContrato(contrato.id, titulos).find((x) => x.id === t.tituloId && x.status === 'aberto') : null;
+  const pagas = doContrato(contrato?.id, titulos)
+    .filter((x) => x.status === 'pago' && x.recebimento?.porId === 'stripe' && x.pagamentoLink?.via === 'cartao')
+    .map((x) => ({ id: x.id, dia: x.recebimento.data, ok: true, texto: 'Aprovada', valorCentavos: x.recebimento.valorCentavos }))
+    .sort((a, b) => (a.dia < b.dia ? 1 : -1));
+  return [
+    ...(recusada ? [{ id: `${recusada.id}-recusa`, dia: t.em, ok: false, texto: t.motivo, valorCentavos: recusada.valorCentavos }] : []),
+    ...pagas,
+  ].slice(0, quantas);
+}
+
+// A faixa do encerramento programado no card do contrato, ou null.
+export const faixaDoEncerramento = (contrato) => (contrato?.recorrencia?.saida?.ate && contrato.status !== 'cancelado'
+  ? `Encerra em ${data(contrato.recorrencia.saida.ate)}. Até lá, tudo segue como está, com as cobranças no cartão.` : null);
 
 // Quantas parcelas do contrato já foram pagas. O restante de um recebimento em
 // parte não é outra parcela.
@@ -338,7 +376,7 @@ export function andamento(contratoId, titulos) {
 // O que acontece no fim do plano, para a ficha.
 export function fimDoPlanoTexto(contrato, fimDia) {
   const rec = contrato?.recorrencia;
-  if (rec?.saida?.ate) return `Sai em ${data(rec.saida.ate)}`;
+  if (rec?.saida?.ate) return `Encerra em ${data(rec.saida.ate)}`;
   const quando = fimDia ? ` em ${data(fimDia)}` : '';
   if (renovaDoContrato(contrato) && !rec?.semRenovacao) return `Renova${quando}`;
   return fimDia ? `Termina${quando}` : 'Não renova';

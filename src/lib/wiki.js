@@ -150,7 +150,7 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: 'O cabeçalho' },
       { t: 'p', text: 'Ao lado do nome aparecem a idade e, para aluno, há quanto tempo ele está na academia, contando da primeira matrícula. Passe o mouse para ver a data. Se a data de nascimento não estiver no cadastro, clique em "Idade não informada" para preencher.' },
       { t: 'p', text: 'Embaixo do nome, uma faixa responde quatro perguntas de uma vez: qual o próximo passo, em que etapa o lead está (ou, para aluno, quanto falta do contrato), qual o contato e quem é a equipe, o consultor e o professor. Clicar no próximo passo leva até ele na Linha do tempo.' },
-      { t: 'p', text: 'Ao lado do nome ficam o WhatsApp, o Ligar, o Marcar venda (no lead) e, para aluno, o botão Indicações, com quantas pessoas ele já indicou. Marcar perda e excluir ficam no botão de três pontinhos, Mais ações. Ao rolar a ficha, uma barra fina com o nome, o WhatsApp e o Ligar fica presa no alto.' },
+      { t: 'p', text: 'Ao lado do nome ficam o Conversar, o Mais ações, o Marcar venda (no lead) e, para aluno, o botão Indicações, com quantas pessoas ele já indicou. Em Mais ações ficam o cartão do plano com recorrência, o Registro geral, marcar perda e excluir. Ao rolar a ficha, uma barra fina com o nome e o Conversar fica presa no alto.' },
 
       { t: 'h', text: 'As abas' },
       { t: 'demo', name: 'ficha', caption: 'A aba Indicações aparece só para alunos.' },
@@ -416,7 +416,7 @@ export const WIKI_ARTICLES = [
       { t: 'demo', name: 'indicacao-link', caption: 'Copiar ou mandar direto no WhatsApp do aluno.' },
       { t: 'steps', items: [
         'Abra a ficha do aluno.',
-        'Clique em Indicações, no cabeçalho, ao lado do Ligar.',
+        'Clique em Indicações, no cabeçalho, ao lado do Mais ações.',
         'Escolha Copiar link de indicação, para mandar do seu jeito, ou Enviar link pelo WhatsApp, que abre o WhatsApp dele já com a mensagem pronta.',
       ] },
 

@@ -5,6 +5,7 @@ import { somarMeses } from '../financeiro/titulos.js';
 import {
   REC_STATUS, abertasDoContrato, cartaoAVencer, cartaoTexto, ehContratoRecorrente, proximaCobranca, situacaoDaRecorrencia, somarDias,
 } from './recorrencia.js';
+import { payLigado } from './link.js';
 
 export const DIAS_DA_LISTA = 7;
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -19,6 +20,11 @@ export const fimDoMesQueVem = (hoje) => somarDias(somarMeses(`${hoje.slice(0, 7)
 export const contratosDaAba = (contratos, { resp = [], dono = null } = {}) => (contratos || []).filter((c) => ehContratoRecorrente(c)
   && c.status !== 'cancelado' && c.recorrencia?.status !== REC_STATUS.ENCERRADA && c.teste !== true
   && (!dono || c.consultantAuthUid === dono) && (!resp.length || resp.includes(c.consultantId)));
+
+// Os contratos com cartão na ficha: os de recorrência que valem, com o Pay
+// ligado ou com a cobrança já em andamento.
+export const contratosNoCartao = (contratos, appUser) => (contratos || []).filter((c) => ehContratoRecorrente(c)
+  && c.status !== 'cancelado' && c.recorrencia?.status !== REC_STATUS.ENCERRADA && (c.recorrencia || payLigado(appUser)));
 
 const ORDEM = { bloqueada: 0, recusada: 1, vencido: 2, semCartao: 3, vencendo: 4 };
 

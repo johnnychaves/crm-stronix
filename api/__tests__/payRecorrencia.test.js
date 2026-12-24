@@ -423,6 +423,35 @@ describe('o fim do plano', () => {
     expect(r.status).toBe(409);
     expect(r.corpo.message).toContain('desligar a renovação');
   });
+  it('o encerramento se programa para outro dia, sempre com 30 dias e antes do fim', async () => {
+    noFim({}, { t2: { status: 'pago' } });
+    const pedir = (ate) => equipe('pay-rec-sair', { sair: true, motivo: 'Outro', ate }, stripeFalsa().opts, dia('2027-01-05'));
+    for (const [ate, frase] of [['2027-02-03', 'a partir de 04/02/2027'], ['2027-12-23', 'já termina em 23/12/2027'], ['2027-02-31', 'Escolha o último dia'], ['amanhã', 'Escolha o último dia']]) {
+      const r = await pedir(ate);
+      expect(r.status).toBe(409);
+      expect(r.corpo.message).toContain(frase);
+    }
+    expect((await pedir('2027-06-30')).corpo.recorrencia.saida.ate).toBe('2027-06-30');
+    expect(lista(COLECOES.registro).at(-1)).toMatchObject({ tipo: 'aviso_previo', motivo: 'Outro' });
+    expect((await rodar('2027-06-30')).conta.cancelados).toBe(0);
+    expect(contrato().status).toBe('ativo');
+    expect((await rodar('2027-07-01', stripeFalsa({ 'POST /payment_methods/pm_Abc12345/detach': [200, {}] }))).conta.cancelados).toBe(1);
+    expect(contrato()).toMatchObject({ status: 'cancelado', cancelReason: 'Outro' });
+  });
+  // Achado em 24/12/2026: a rodada da manhã só lia o contrato com cartão, e o
+  // encerramento de quem nunca cadastrou um ficava programado para sempre.
+  it('o encerramento programado vale também para quem ainda não cadastrou o cartão', async () => {
+    noFim({ status: 'aguardando', cartaoId: null, cartao: null });
+    await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-01-05'));
+    expect((await rodar('2027-02-04')).conta.cancelados).toBe(0);
+    expect((await rodar('2027-02-05')).conta.cancelados).toBe(1);
+    expect(contrato()).toMatchObject({ status: 'cancelado', recorrencia: { status: 'encerrada' } });
+  });
+  it('sem cartão e sem encerramento, a rodada da manhã não mexe no contrato', async () => {
+    noFim({ status: 'aguardando', cartaoId: null, cartao: null });
+    await rodar('2028-03-01');
+    expect(contrato()).toMatchObject({ status: 'ativo', recorrencia: { status: 'aguardando' } });
+  });
   it('a recusa avisa o aluno com um link novo do cartão', async () => {
     noFim({}, { t1: { status: 'aberto' } });
     const r = await rodar('2026-12-24', stripeFalsa({ 'POST /payment_intents': recusa() }));

@@ -23,4 +23,5 @@ export const CONTRACT_TONE = {
 export const CARTAO_CONTRATO = 'rounded-[22px] border border-border bg-card shadow-card';
 
 // O botão pequeno que desfaz algo na faixa do trancamento marcado.
+export const LINK_BTN = 'h-9 px-2.5 rounded-[9px] text-[13.5px] font-medium text-amber-900 hover:bg-amber-500/15 dark:text-amber-200 whitespace-nowrap transition outline-none focus-visible:anel-foco disabled:opacity-50';
 export const LINK_BTN_DANGER = 'h-9 px-2.5 rounded-[9px] text-[13.5px] font-medium text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 whitespace-nowrap transition outline-none focus-visible:anel-foco disabled:opacity-50';

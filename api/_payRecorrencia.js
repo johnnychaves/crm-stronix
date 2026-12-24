@@ -585,7 +585,8 @@ export async function handleRecorrencia(req, res, { opts, agora = new Date() } =
       r = await mudarRenovacao({ tenantId, contratoId, renova: req.body.renova, quem: autor, agora });
     } else if (action === 'pay-rec-sair' && typeof req.body.sair === 'boolean') {
       const motivo = String(req.body.motivo || '');
-      if (!req.body.sair || CONTRACT_CANCEL_REASONS.includes(motivo)) r = await mudarSaida({ tenantId, tenant, contratoId, sair: req.body.sair, motivo, quem: autor, agora, opts });
+      const ate = req.body.ate == null ? undefined : String(req.body.ate);
+      if (!req.body.sair || CONTRACT_CANCEL_REASONS.includes(motivo)) r = await mudarSaida({ tenantId, tenant, contratoId, sair: req.body.sair, ate, motivo, quem: autor, agora, opts });
     }
     if (!r) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
     return r.problema ? responder(res, refusal(409, 'recusado', r.problema)) : res.status(200).json({ recorrencia: r.rec });

@@ -1,26 +1,25 @@
-import { Phone } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { ConversarMenu } from './ConversarMenu.jsx';
 import { RingAvatar } from './RingAvatar.jsx';
 
 // A barra fina da ficha: quando o cabeçalho sai por cima da área que rola
-// (useHeaderGone), ela desce e fica presa no alto, com o nome, o estado e os
-// dois botões de contato. Ela é `sticky` com o top negativo do recuo da área
+// (useHeaderGone), ela desce e fica presa no alto, com o nome, o estado e o
+// botão de contato. Ela é `sticky` com o top negativo do recuo da área
 // que rola (p-4 md:p-8), como as barras dos painéis, para encostar no
 // cabeçalho do App, e o `-mb-14` devolve a altura dela: não ocupa lugar no
 // fluxo. Escondida, sobe 110% e fica transparente, porque nasce no topo da
 // ficha e só o translate deixaria parte dela à vista. No escuro pinta o fundo
 // da página (fundoDaPagina.test.js).
 //
-// Ela repete o Conversar e o Ligar do cabeçalho, que continuam sendo os do
-// teclado e do leitor de tela: a barra fica fora da leitura (aria-hidden), os
-// botões fora do Tab (tabIndex -1) e o clique não leva o foco para ela
+// Ela repete o Conversar do cabeçalho, que continua sendo o do teclado e do
+// leitor de tela: a barra fica fora da leitura (aria-hidden), o botão fora do
+// Tab (tabIndex -1) e o clique não leva o foco para ela
 // (preventDefault no mousedown). Assim ela nunca guarda o foco, e quando some
 // (inert) o foco não cai no body.
 const keepFocus = (e) => e.preventDefault();
 const BTN = 'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[12px] font-semibold transition active:scale-[.98]';
 
-export function StickyMini({ visible, name, photoUrl, tone, stateText, onWhatsApp, onStronizap = null, onCall }) {
+export function StickyMini({ visible, name, photoUrl, tone, stateText, onWhatsApp, onStronizap = null }) {
   return (
     <div
       data-slot="ficha-mini"
@@ -50,15 +49,6 @@ export function StickyMini({ visible, name, photoUrl, tone, stateText, onWhatsAp
         onWhatsapp={onWhatsApp}
         onStronizap={onStronizap}
       />
-      <button
-        type="button"
-        tabIndex={-1}
-        onMouseDown={keepFocus}
-        onClick={onCall}
-        className={cn(BTN, 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.08]')}
-      >
-        <Phone size={14} aria-hidden="true" />Ligar
-      </button>
-</div>
+    </div>
   );
 }

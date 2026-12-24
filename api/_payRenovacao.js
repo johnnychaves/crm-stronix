@@ -32,7 +32,7 @@ import { withBucket } from '../src/lib/leadDerived.js';
 import { mudanca, montarRegistro, registroDaVenda, registroDasParcelasDoContrato, registroDoContrato } from '../src/lib/registro.js';
 import { DISCOUNT_MODES } from '../src/lib/renewal.js';
 import {
-  DIAS_DO_AVISO_DE_COBRANCA, REC_STATUS, abertasDoContrato, acabou, avisoDoContrato, avisosDoAluno, cartaoAVencer, diasAte, parcelasDepoisDaSaida,
+  AVISO_PREVIO_DIAS, DIAS_DO_AVISO_DE_COBRANCA, REC_STATUS, abertasDoContrato, acabou, avisoDoContrato, avisosDoAluno, cartaoAVencer, diasAte, parcelasDepoisDaSaida,
   passoDaRenovacao, precoDaRenovacao, renovaDoContrato, saidaNova, somarDias,
 } from '../src/lib/pay/recorrencia.js';
 
@@ -176,7 +176,9 @@ export async function renovarContrato({ tenantId, tenant, contratoId, agora = ne
   return 'renovado';
 }
 
-// --- O fim do aviso prévio ----------------------------------------------------------
+// --- O encerramento programado ------------------------------------------------------
+
+const NOTA_DA_SAIDA = `Encerramento programado, com aviso prévio de ${AVISO_PREVIO_DIAS} dias`;
 
 export async function cancelarPelaSaida({ tenantId, contratoId, agora = new Date(), opts }) {
   const hoje = hojeEmBrasilia(agora);
@@ -194,7 +196,7 @@ export async function cancelarPelaSaida({ tenantId, contratoId, agora = new Date
     const proximo = role === 'inUse' && lead.currentContractId ? comId(await tx.get(contratoRef(tenantId, lead.currentContractId))) : null;
     const parcelas = parcelasDepoisDaSaida(contratoId, (await tx.get(col(tenantId, COLECOES.titulos).where('contratoId', '==', contratoId))).docs.map(comId), saida.ate);
     const built = buildContractCancel({
-      planName: contrato.planName, cancelledAt: meiaNoite(saida.ate), reason: saida.motivo || 'Outro', note: 'Fim do aviso prévio de 30 dias.',
+      planName: contrato.planName, cancelledAt: meiaNoite(saida.ate), reason: saida.motivo || 'Outro', note: `${NOTA_DA_SAIDA}.`,
       role: role || 'current', contract: contrato, next: proximo,
     });
     tx.update(ref, { ...built.contractPatch, recorrencia: { ...contrato.recorrencia, status: REC_STATUS.ENCERRADA }, updatedAt: TS() });
@@ -209,7 +211,7 @@ export async function cancelarPelaSaida({ tenantId, contratoId, agora = new Date
       if (role) tx.set(leadRefDe(tenantId, contrato), built.leadPatch, { merge: true });
       tx.set(col(tenantId, COLECOES.interacoes).doc(), linhaDoContrato(lead, built.interactionText));
       gravarRegistro(tx, tenantId, [
-        registroDoContrato({ acao: 'cancelar', lead, appUser: NOME_DO_SISTEMA, contract: contrato, contractPatch: built.contractPatch, motivo: `${saida.motivo || 'Outro'} · Fim do aviso prévio de 30 dias` }),
+        registroDoContrato({ acao: 'cancelar', lead, appUser: NOME_DO_SISTEMA, contract: contrato, contractPatch: built.contractPatch, motivo: `${saida.motivo || 'Outro'} · ${NOTA_DA_SAIDA}` }),
         ids.length ? registroDasParcelasDoContrato({
           tipo: 'parcelas_canceladas_contrato', lead, appUser: NOME_DO_SISTEMA, contratoId, alvo: contrato.planName || null, canceladas: ids, parcelas,
         }) : null,
@@ -292,9 +294,11 @@ const CONTAS = Object.freeze({ renovado: 'renovados', avisado: 'avisados', cance
 
 export async function fimDosPlanosDaAcademia({ tenantId, tenant, agora = new Date(), ate = Infinity, aoFalhar = async () => {}, opts }) {
   const conta = { renovados: 0, avisados: 0, cancelados: 0, encerrados: 0 };
-  const lidos = await col(tenantId, COLECOES.contratos).where('recorrencia.status', 'in', [REC_STATUS.ATIVA, REC_STATUS.RECUSADA, REC_STATUS.BLOQUEADA]).get();
+  const lidos = await col(tenantId, COLECOES.contratos).where('recorrencia.status', 'in', [REC_STATUS.ATIVA, REC_STATUS.RECUSADA, REC_STATUS.BLOQUEADA, REC_STATUS.AGUARDANDO]).get();
   for (const d of lidos.docs) {
     if (Date.now() > ate) return { ...conta, faltou: true };
+    // Sem cartão não há o que cobrar nem renovar, mas o encerramento programado vale.
+    if (d.data().recorrencia.status === REC_STATUS.AGUARDANDO && !d.data().recorrencia.saida) continue;
     try {
       const r = await cuidarDoContrato({ tenantId, tenant, contrato: comId(d), agora, opts });
       if (CONTAS[r]) conta[CONTAS[r]] += 1;
@@ -337,15 +341,15 @@ export async function mudarRenovacao({ tenantId, contratoId, renova, quem, agora
   return r;
 }
 
-// Pede ou desfaz o aviso prévio.
-export async function mudarSaida({ tenantId, tenant, contratoId, sair, motivo = '', quem, agora = new Date(), opts }) {
+// Programa ou desfaz o encerramento. `ate` é o último dia; sem ele, o do aviso prévio.
+export async function mudarSaida({ tenantId, tenant, contratoId, sair, ate, motivo = '', quem, agora = new Date(), opts }) {
   const hoje = hojeEmBrasilia(agora);
   const r = await adminDb.runTransaction(async (tx) => {
     const lido = comId(await tx.get(contratoRef(tenantId, contratoId)));
     const leadSnap = lido ? await tx.get(leadRefDe(tenantId, lido)) : null;
     if (!lido) return { problema: 'Não achamos esse contrato.' };
     const base = lido.recorrencia || { status: REC_STATUS.AGUARDANDO, renova: renovaDoContrato(lido), avisoDias: avisoDoContrato(lido) };
-    const novo = sair ? saidaNova({ contrato: lido, fimDia: fimDoContrato(lido), hoje, motivo, porNome: quem.name }) : { problema: base.saida && base.saida.ate >= hoje && lido.status !== 'cancelado' ? '' : 'Esse contrato não tem aviso prévio correndo.', saida: null };
+    const novo = sair ? saidaNova({ contrato: lido, fimDia: fimDoContrato(lido), hoje, ate, motivo, porNome: quem.name }) : { problema: base.saida && base.saida.ate >= hoje && lido.status !== 'cancelado' ? '' : 'Esse contrato não tem encerramento programado.', saida: null };
     if (novo.problema) return { problema: novo.problema };
     const rec = { ...base, saida: novo.saida, ...(sair ? { avisoRenovacao: null } : {}) };
     tx.update(contratoRef(tenantId, contratoId), { recorrencia: rec });
@@ -361,7 +365,7 @@ export async function mudarSaida({ tenantId, tenant, contratoId, sair, motivo = 
   });
   if (r.rec && sair && r.leadSnap?.exists) {
     const aviso = avisosDoAluno.saida({ nome: primeiroNome(r.leadSnap.data().name), plano: nomeDoPlano(r.contrato), ate: r.rec.saida.ate });
-    await avisarAluno({ tenantId, tenant, leadSnap: r.leadSnap, aviso, oQue: `o aviso prévio até ${dataBr(r.rec.saida.ate)}`, agora, opts });
+    await avisarAluno({ tenantId, tenant, leadSnap: r.leadSnap, aviso, oQue: `o encerramento do contrato em ${dataBr(r.rec.saida.ate)}`, agora, opts });
   }
   return r;
 }
