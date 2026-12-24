@@ -3,8 +3,9 @@
 // stronix_config/clube: a chave da Loja, como o aluno ganha pontos, o Pix da
 // indicação e os prazos. O app do aluno só mostra o que está ligado aqui.
 //
-// Puro: a api/ lê. Só importa as contas de dia.
+// Puro: a api/ lê. Só importa as contas de dia e as modalidades do plano.
 import { diasEntre, diaValido } from '../faltosos/dias.js';
+import { planModalityIds } from '../planos.js';
 
 export const CONFIG_CLUBE_ID = 'clube';
 
@@ -16,7 +17,7 @@ export const CENTAVOS_POR_PONTO = 10;
 
 export const PONTOS_MAX = 100_000;
 export const PIX_MAX_CENTAVOS = 100_000;
-// Só o plano deste tamanho, ou maior, dá o Pix.
+// O plano em que ninguém mexeu dá o Pix a partir deste tamanho.
 export const PIX_MESES = 12;
 // Religar dentro deste prazo continua a contagem de antes; depois dele, o
 // clube recomeça a contar do dia em que ligou.
@@ -63,16 +64,14 @@ const ganho = (dados, padrao) => ({
 // `desde` faz parte da chave: sem ele não dá para dizer o que conta.
 export const clubeLigado = (dados) => dados?.ligada === true && diaValido(dados?.desde);
 
+const mapaDePix = (dados) => Object.fromEntries(Object.entries(dados || {}).map(([id, v]) => [id, {
+  ligado: v?.ligado === true, centavos: inteiro(v?.centavos, 0, PIX_MAX_CENTAVOS, 0),
+  desde: diaValido(v?.desde) ? v.desde : null, desligadaEm: diaValido(v?.desligadaEm) ? v.desligadaEm : null,
+}]));
+
 export function configDoClube(dados) {
   const g = dados?.ganhos || {};
   const p = dados?.prazos || {};
-  const pix = {};
-  for (const [id, v] of Object.entries(dados?.pix || {})) {
-    pix[id] = {
-      ligado: v?.ligado === true, centavos: inteiro(v?.centavos, 0, PIX_MAX_CENTAVOS, 0),
-      desde: diaValido(v?.desde) ? v.desde : null, desligadaEm: diaValido(v?.desligadaEm) ? v.desligadaEm : null,
-    };
-  }
   return {
     ligada: clubeLigado(dados),
     desde: diaValido(dados?.desde) ? dados.desde : null,
@@ -86,7 +85,8 @@ export function configDoClube(dados) {
       },
       emDia: ganho(g.emDia, GANHOS_PADRAO.emDia),
     },
-    pix,
+    pix: mapaDePix(dados?.pix),
+    pixPlanos: mapaDePix(dados?.pixPlanos),
     prazos: {
       meses: inteiro(p.meses, ...PRAZOS_LIMITES.meses, PRAZOS_PADRAO.meses),
       diasCodigo: inteiro(p.diasCodigo, ...PRAZOS_LIMITES.diasCodigo, PRAZOS_PADRAO.diasCodigo),
@@ -95,8 +95,38 @@ export function configDoClube(dados) {
   };
 }
 
-// O Pix de uma modalidade: o gravado ou, sem ele, o padrão pelo nome.
-export const pixDaModalidade = (config, modalidade) => config?.pix?.[modalidade?.id] ?? pixPadrao(modalidade);
+// O Pix de uma modalidade: o gravado ou, sem ele, o padrão pelo nome. Desde
+// 24/12/2026 ela só diz com que Pix nasce o plano em que ninguém mexeu.
+const pixDaModalidade = (config, modalidade) => config?.pix?.[modalidade?.id] ?? pixPadrao(modalidade);
+const vale = (p) => p.ligado && p.centavos > 0;
+
+// O Pix de um plano (Johnny, 24/12/2026: escolher plano por plano). Vale o
+// gravado. Sem ele, o plano de 12 meses ou mais paga o maior Pix das modalidades
+// dele, e o menor nasce desligado, com esse valor de sugestão.
+export function pixDoPlano(config, plano, modalidades) {
+  const gravado = config?.pixPlanos?.[plano?.id];
+  if (gravado) return gravado;
+  const ids = planModalityIds(plano);
+  const maior = (modalidades || []).filter((m) => ids.includes(m.id)).map((m) => pixDaModalidade(config, m))
+    .sort((a, b) => Number(vale(b)) - Number(vale(a)) || b.centavos - a.centavos)[0] ?? { ligado: false, centavos: 0 };
+  return Number(plano?.durationMonths) >= PIX_MESES ? maior : { ligado: false, centavos: maior.centavos };
+}
+
+export const nomeDoPlano = (plano) => String(plano?.name ?? '').trim();
+// "Plano Clube + Flow" ou, no nome sem a palavra, "plano Anual".
+export const comPlano = (nome) => (/^plano\b/i.test(nome) ? nome : `plano ${nome}`);
+
+// Os planos da lista do Pix, por modalidade, com os de mais de uma no fim.
+// Entram os que estão à venda. O mais longo vem antes, porque é o que costuma pagar.
+export function planosDoPix(planos, modalidades) {
+  const venda = (planos || []).filter((p) => p.active !== false && nomeDoPlano(p));
+  const ids = (p) => planModalityIds(p).filter((id) => (modalidades || []).some((m) => m.id === id));
+  const ordem = (a, b) => (Number(b.durationMonths) || 0) - (Number(a.durationMonths) || 0) || (Number(a.order) || 0) - (Number(b.order) || 0);
+  const grupos = (modalidades || []).map((m) => ({ id: m.id, nome: String(m.name ?? '').trim(), planos: venda.filter((p) => ids(p).length === 1 && ids(p)[0] === m.id) }));
+  const varias = { id: 'varias', nome: 'Mais de uma modalidade', planos: venda.filter((p) => ids(p).length > 1) };
+  const nenhuma = { id: 'sem', nome: 'Sem modalidade', planos: venda.filter((p) => !ids(p).length) };
+  return [...grupos, varias, nenhuma].filter((g) => g.planos.length).map((g) => ({ ...g, planos: g.planos.sort(ordem) }));
+}
 
 // Cada regra guarda o dia em que ligou, e só vale o que aconteceu dele em
 // diante: ligar um ganho hoje não paga o que é de antes. Sem o dia, ela está
@@ -109,18 +139,24 @@ export const contaDesde = (config, regra) => [config?.desde, regra?.desde].filte
 const recomeca = (regra, hojeDia) => (regra?.desligadaEm === hojeDia ? {} : { desde: hojeDia });
 // O que gravar ao ligar ou desligar um ganho.
 export const ganhoAoLigar = (regra, ligada, hojeDia) => (ligada ? { ligada: true, ...recomeca(regra, hojeDia) } : { ligada: false, desligadaEm: hojeDia });
-// O que gravar ao mexer no Pix de uma modalidade. O dia só muda quando ele
+// O que gravar ao mexer no Pix de um plano. O dia só muda quando ele
 // passa de desligado para ligado: trocar o valor não recomeça a contagem.
 export function pixAoMudar(antes, { ligado, centavos }, hojeDia) {
-  const valia = antes.ligado && antes.centavos > 0;
-  const vale = ligado && centavos > 0;
-  return { ligado, centavos, ...(vale && !valia ? recomeca(antes, hojeDia) : {}), ...(valia && !vale ? { desligadaEm: hojeDia } : {}) };
+  const valia = vale(antes);
+  const passaAValer = vale({ ligado, centavos });
+  // O primeiro toque num plano grava o mapa dele: o dia em que o Pix começou a
+  // valer, herdado da modalidade, vai junto.
+  const desde = antes.desde ? { desde: antes.desde } : {};
+  const comecaHoje = passaAValer && !valia && antes.desligadaEm !== hojeDia;
+  return { ligado, centavos, ...(comecaHoje ? { desde: hojeDia } : desde), ...(valia && !passaAValer ? { desligadaEm: hojeDia } : {}) };
 }
 
-// Os valores de Pix que o app mostra, do maior para o menor.
-export const pixLigados = (config, modalidades) => (modalidades || [])
-  .map((m) => ({ id: m.id, nome: String(m.name ?? m.nome ?? '').trim(), ...pixDaModalidade(config, m) }))
-  .filter((m) => m.ligado && m.centavos > 0 && m.nome)
+// Os planos à venda que dão o Pix, para o app, do maior valor para o menor. O
+// nome vai sem o "Plano" da frente.
+export const pixLigados = (config, planos, modalidades) => (planos || [])
+  .filter((p) => p.active !== false && nomeDoPlano(p))
+  .map((p) => ({ id: p.id, nome: nomeDoPlano(p).replace(/^plano\s+/i, ''), ...pixDoPlano(config, p, modalidades) }))
+  .filter(vale)
   .sort((a, b) => b.centavos - a.centavos || a.nome.localeCompare(b.nome, 'pt-BR'))
   .map(({ id, nome, centavos }) => ({ id, nome, centavos }));
 

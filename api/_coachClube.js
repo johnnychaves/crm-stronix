@@ -118,7 +118,7 @@ async function ver({ res, tenantId, tenant, lead, config, agora, hojeDia }) {
       frequencia: frequencia.ligada ? { pontos: frequencia.pontos, minimo: frequencia.minimo } : null,
       emDia: pontosSeLigado(emDia),
     },
-    pix: pixLigados(config, catalogo.modalidades).map(({ nome, centavos }) => ({ nome, centavos })),
+    pix: pixLigados(config, catalogo.planos, catalogo.modalidades).map(({ nome, centavos }) => ({ nome, centavos })),
     prazos: config.prazos,
     frequencia: frequencia.ligada
       ? { mes: nomeDoMes(mes), veio: diasNoMes(presenca, conta), minimo: frequencia.minimo, pontos: frequencia.pontos, desde: conta > `${mes}-01` ? conta : null }

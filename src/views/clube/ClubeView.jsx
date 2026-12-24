@@ -28,7 +28,7 @@ import { Resgates } from './Resgates.jsx';
 const LENDO = 'm-0 text-[13.5px] text-muted-foreground';
 
 export function ClubeView({ db, appUser, aba, onAba, listenersActive }) {
-  const { clube, modalities } = useGeneralConfig() ?? {};
+  const { clube, modalities, planos } = useGeneralConfig() ?? {};
   const config = clube ?? configDoClube(null);
   const hojeDia = hojeEmBrasilia(useMinuteClock());
   const monta = can(appUser, ACTIONS.CLUBE_MONTAR);
@@ -66,7 +66,7 @@ export function ClubeView({ db, appUser, aba, onAba, listenersActive }) {
         {monta && (
           <TabsContent value="ganhos" tabIndex={-1} className="flex flex-col gap-4">
             {trava && <p className={LENDO}>O gestor precisa ligar o Clube na Loja antes da primeira mudança aqui.</p>}
-            <ComoGanha db={db} appUser={appUser} config={config} modalidades={modalities ?? []} trava={trava} />
+            <ComoGanha db={db} appUser={appUser} config={config} planos={planos ?? []} modalidades={modalities ?? []} trava={trava} />
           </TabsContent>
         )}
       </Tabs>
