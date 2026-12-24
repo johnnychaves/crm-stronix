@@ -84,7 +84,7 @@ export function motivoSemNome(lead, hoje) {
 const melhorQue = (a, b) => a.dias > b.dias || (a.dias === b.dias && a.semanas > b.semanas);
 
 // O retrato do mês: o que todos veem. `alunos` são os clientes de agora
-// ({ id, nome } com nome null para quem não aparece) e `presencas`, os dias do mês
+// ({ id, nome, foto } com nome null para quem não aparece e `foto` só com a versão) e `presencas`, os dias do mês
 // de todo mundo que passou na catraca, menos o cliente de teste.
 export function montarRetrato({ mes, hoje, alunos, presencas, bases = {}, metas = {} }) {
   const ultimo = Number((hoje.slice(0, 7) === mes ? hoje : ultimoDiaDoMes(mes)).slice(8));
@@ -100,15 +100,15 @@ export function montarRetrato({ mes, hoje, alunos, presencas, bases = {}, metas 
   for (const { id, nome } of alunos) {
     const dias = diasDe.get(id) ?? [];
     const conta = { base: bases[id], dias, hoje };
-    if (nome && bateuAPropriaMeta({ ...conta, alvo: metas[id] })) mural.push(nome);
+    if (nome && bateuAPropriaMeta({ ...conta, alvo: metas[id] })) mural.push({ id, nome });
     if (dias.length) pessoas.push({ id, nome, dias: diasQueContam(dias), semanas: semanasSeguidas({ ...conta, mes }) });
   }
   const noRanking = pessoas.filter((p) => p.nome)
     .sort((a, b) => b.dias - a.dias || b.semanas - a.semanas || a.nome.localeCompare(b.nome, 'pt-BR'))
     .map(({ id, nome, dias, semanas }) => ({ id, nome, dias, semanas }));
-  return { mes, hoje, porDia, total: porDia.reduce((s, n) => s + n, 0), noRanking, mural: mural.sort((a, b) => a.localeCompare(b, 'pt-BR')), nomes: nomesDe(alunos) };
+  return { mes, hoje, porDia, total: porDia.reduce((s, n) => s + n, 0), noRanking, mural: mural.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => p.id), nomes: porId(alunos, 'nome'), fotos: porId(alunos, 'foto') };
 }
-const nomesDe = (alunos) => Object.fromEntries(alunos.filter((a) => a.nome).map((a) => [a.id, a.nome]));
+const porId = (alunos, campo) => Object.fromEntries(alunos.filter((a) => a.nome && a[campo]).map((a) => [a.id, a[campo]]));
 
 const lugarDe = (lista, p) => 1 + lista.filter((o) => melhorQue(o, p)).length;
 

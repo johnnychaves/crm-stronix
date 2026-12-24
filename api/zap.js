@@ -80,6 +80,7 @@ import { handleAulaPresenca } from './_aulaPresenca.js';
 import { handleMensagensZap } from './_mensagensZap.js';
 import { handleClube, handleClubeDiario } from './_clube.js';
 import { handleComunidade } from './_comunidade.js';
+import { handleComunidadeFoto } from './_comunidadeFoto.js';
 import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
 import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
@@ -231,6 +232,9 @@ export default withSentry(async function handler(req, res) {
   if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
   // E os pontos do Clube de recompensas, uma vez por dia (api/_clube.js).
   if (req.method === 'GET' && req.query?.acao === 'clube-diario') return handleClubeDiario(req, res);
+
+  // A foto do cadastro na Comunidade do app do aluno (api/_comunidadeFoto.js).
+  if (req.method === 'GET' && req.query?.acao === 'comunidade-foto') return handleComunidadeFoto(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });

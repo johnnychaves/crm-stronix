@@ -90,7 +90,7 @@ describe('quem aparece com o nome', () => {
 });
 
 describe('o retrato do mês', () => {
-  const alunos = [{ id: 'ana', nome: 'Ana S.' }, { id: 'bia', nome: 'Bia C.' }, { id: 'caio', nome: null }, { id: 'davi', nome: 'Davi R.' }];
+  const alunos = [{ id: 'ana', nome: 'Ana S.', foto: 'v1' }, { id: 'bia', nome: 'Bia C.' }, { id: 'caio', nome: null, foto: 'v9' }, { id: 'davi', nome: 'Davi R.' }];
   const presencas = [
     { leadId: 'ana', dias: d(4, 5, 6) }, { leadId: 'bia', dias: d(4, 5, 6) }, { leadId: 'caio', dias: d(4, 5, 6, 7) },
     { leadId: 'saiu', dias: d(4) }, { leadId: 'ana', dias: ['2026-12-31'] },
@@ -100,11 +100,12 @@ describe('o retrato do mês', () => {
     expect(r.porDia).toEqual([0, 0, 0, 4, 3, 3, 1]);
     expect(r.total).toBe(11);
   });
-  it('sem nome não aparece no ranking, no mural nem nos nomes', () => {
+  it('sem nome não aparece no ranking, no mural, nos nomes nem nas fotos', () => {
     expect(r.noRanking.map((p) => p.nome)).toEqual(['Bia C.', 'Ana S.']);
     expect(r.noRanking[0]).toEqual({ id: 'bia', nome: 'Bia C.', dias: 3, semanas: 11 });
-    expect(r.mural).toEqual(['Ana S.', 'Bia C.']);
+    expect(r.mural).toEqual(['ana', 'bia']);
     expect(r.nomes).toEqual({ ana: 'Ana S.', bia: 'Bia C.', davi: 'Davi R.' });
+    expect(r.fotos).toEqual({ ana: 'v1' });
   });
   it('ignora dia de outro mês e dia que ainda não chegou', () => {
     const outro = montarRetrato({ mes: MES, hoje: '2027-01-07', alunos, presencas: [{ leadId: 'ana', dias: ['2026-12-31', ...d(7, 20)] }] });

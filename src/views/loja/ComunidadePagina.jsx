@@ -164,9 +164,9 @@ function SemNome({ lista }) {
   const [tudo, setTudo] = useState(false);
   const vistos = tudo ? lista : lista.slice(0, MOSTRA);
   return (
-    <SettingsPanel title="Sem o nome no app" hint="Os treinos deles somam na meta. Para mudar, abra a ficha e use Mais ações." padded>
+    <SettingsPanel title="Sem nome e foto no app" hint="Os treinos deles somam na meta. Para mudar, abra a ficha e use Mais ações." padded>
       {lista.length === 0
-        ? <p className="text-[13.5px] text-muted-foreground">Todos os alunos aparecem com o nome.</p>
+        ? <p className="text-[13.5px] text-muted-foreground">Todos os alunos aparecem com o nome e a foto do cadastro.</p>
         : (
           <ul className="m-0 flex list-none flex-col p-0">
             {vistos.map((a) => (

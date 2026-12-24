@@ -12,6 +12,7 @@ vi.mock('../_firebaseAdmin.js', async () => {
 vi.mock('../_sentry.js', () => ({ captureError: async () => {} }));
 vi.mock('../_auth.js', () => ({ isTenantAdmin: async () => false }));
 vi.mock('../_perfis.js', () => ({ podeNoServidor: async () => ({ pode: true, gestor: false, membro: ctx.membro }) }));
+process.env.FIREBASE_ADMIN_PRIVATE_KEY = 'segredo-de-teste';
 vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: ctx.limite }) }));
 
 const { handleCoach } = await import('../_coach.js');
@@ -47,6 +48,7 @@ const cliente = (id, name, over = {}) => por('stronix_leads', id, {
 const treinou = (leadId, mes, ...dias) => por('stronix_presencas', `${leadId}_${mes}`, {
   leadId, mes, dias: Object.fromEntries(dias.map((n) => [`${mes}-${String(n).padStart(2, '0')}`, { hora: '07:00' }])),
 });
+const fotoNoStorage = (id) => `https://firebasestorage.googleapis.com/v0/b/x/o/leads%2F${id}%2Favatar.jpg?alt=media&token=t-${id}`;
 const ligar = (extra = {}) => por('stronix_config', 'comunidade', { ligada: true, ...extra });
 
 beforeEach(() => {
@@ -86,14 +88,49 @@ describe('o app do aluno', () => {
     expect(corpo.anterior).toEqual({ nome: 'dezembro', total: 6, bateu: false });
     // Bruno veio 9 dias: contam 5 da primeira semana e 3 desta.
     expect(corpo.ranking.lista).toEqual([
-      { lugar: 1, nome: 'Bruno T.', dias: 8, semanas: 3, eu: false },
-      { lugar: 2, nome: 'Ana S.', dias: 5, semanas: 7, eu: true },
+      { lugar: 1, nome: 'Bruno T.', dias: 8, semanas: 3, foto: null, eu: false },
+      { lugar: 2, nome: 'Ana S.', dias: 5, semanas: 7, foto: null, eu: true },
     ]);
-    expect(corpo.mural).toEqual({ total: 2, nomes: ['Bruno T.'] });
+    expect(corpo.mural).toEqual({ total: 2, nomes: ['Bruno T.'], fotos: [null] });
     expect(corpo.eu).toMatchObject({ nome: 'Ana S.', alvo: 2, naMeta: true });
     expect(corpo.eu).toMatchObject({ dias: 5, treinos: 5, semanas: 7, treinouHoje: false, passa: 0, diasDoMes: [4, 6, 8, 11, 13], semNome: null });
     expect(corpo.nomes).toEqual({ bruno: 'Bruno T.' });
+    expect(corpo.fotos).toEqual({});
     expect(corpo.pedirMetas).toBe(true);
+  });
+
+  it('leva a foto do cadastro só de quem aparece, por link cifrado', async () => {
+    ligar();
+    for (const [id, nome, extra] of [['bruno', 'Bruno Teixeira'], ['caio', 'Caio Lima', { isMinor: true }]]) cliente(id, nome, { photoUrl: fotoNoStorage(id), ...extra });
+    cliente('dora', 'Dora Reis', { photoUrl: 'https://outro.site/dora.jpg' });
+    const { corpo } = await app({ colegas: ['bruno', 'caio', 'dora'] });
+    const link = corpo.ranking.lista[0].foto;
+    expect(link).toMatch(/^https:\/\/gestaostronix\.com\.br\/api\/zap\?acao=comunidade-foto&f=[A-Za-z0-9_-]+$/);
+    expect(corpo.mural.fotos).toEqual([link]);
+    expect(corpo.fotos).toEqual({ bruno: link });
+    const { fotos: _f, nomes: _n, ...doApp } = corpo; // os dois mapas ficam na função do Coach
+    for (const fora of ['bruno', 'caio', 'firebasestorage', 'token=']) expect(JSON.stringify(doApp)).not.toContain(fora);
+    // Nem o que fica guardado leva o endereço.
+    expect(JSON.stringify(doc('stronix_comunidade_estado', 'clientes'))).not.toContain('firebasestorage');
+  });
+
+  it('dois alunos com o mesmo nome curto: cada um sai só do próprio mural', async () => {
+    ligar();
+    cliente('ana2', 'Ana Silva', { photoUrl: fotoNoStorage('ana2') });
+    treinou('ana2', '2027-01', 4, 5, 6, 11, 12, 13);
+    const { mural } = (await app({ leadId: 'ana' })).corpo;
+    expect(mural.nomes).toEqual(['Ana S.', 'Bruno T.']);
+    expect(mural.fotos[0]).toContain('comunidade-foto');
+  });
+
+  it('o que a versão anterior guardou, sem as fotos, não vale mais', async () => {
+    ligar();
+    await app();
+    for (const id of ['clientes', 'retrato-2027-01']) {
+      const { forma: _forma, ...antigo } = doc('stronix_comunidade_estado', id);
+      por('stronix_comunidade_estado', id, { ...antigo, dados: '[]' });
+    }
+    expect((await app()).corpo.meta.total).toBe(16);
   });
 
   it('nunca leva telefone, id de colega nem o nome inteiro', async () => {
@@ -121,7 +158,7 @@ describe('o app do aluno', () => {
     expect((await app({ metas: { ana: 4, bruno: 5 } }, 'coach-comunidade-metas')).corpo).toEqual({ ok: true });
     const { corpo } = await app();
     expect(corpo.pedirMetas).toBe(false);
-    expect(corpo.mural).toEqual({ total: 1, nomes: ['Bruno T.'] });
+    expect(corpo.mural).toEqual({ total: 1, nomes: ['Bruno T.'], fotos: [null] });
     expect(corpo.eu).toMatchObject({ alvo: 4, naMeta: false });
     expect((await app({ metas: { ana: 9 } }, 'coach-comunidade-metas')).status).toBe(400);
     expect((await app({ metas: [] }, 'coach-comunidade-metas')).status).toBe(400);
