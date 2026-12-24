@@ -344,6 +344,34 @@ export function fimDoPlanoTexto(contrato, fimDia) {
   return fimDia ? `Termina${quando}` : 'Não renova';
 }
 
+// O que o app do aluno mostra da cobrança no cartão (ação coach-financeiro).
+// Lista fechada: sem o motivo da recusa, quem pediu a saída nem código da
+// Stripe. null quando o contrato não é cobrado no cartão ou já acabou.
+export function cobrancaParaOApp({ contrato, titulos, hoje, fimDia }) {
+  const rec = contrato?.recorrencia;
+  if (!ehContratoRecorrente(contrato) || contrato.status === 'cancelado' || rec?.status === REC_STATUS.ENCERRADA) return null;
+  const abertas = abertasDoContrato(contrato.id, titulos);
+  const temCartao = !!rec?.cartaoId;
+  const parada = temCartao && (rec.status === REC_STATUS.RECUSADA || rec.status === REC_STATUS.BLOQUEADA);
+  const daRecusa = parada ? abertas.find((t) => t.id === rec.tentativa?.tituloId) : null;
+  const pausa = contrato.status === 'trancado';
+  const prox = temCartao && !pausa && !daRecusa ? proximaCobranca({ contrato, titulos, hoje }) : null;
+  const renova = renovaDoContrato(contrato) && !rec?.saida && !rec?.semRenovacao;
+  return {
+    situacao: !temCartao ? 'falta_cartao' : daRecusa ? 'recusado' : pausa ? 'pausa' : 'em_dia',
+    cartao: temCartao ? { bandeira: rec.cartao?.bandeira || 'Cartão', final: rec.cartao?.final || null } : null,
+    // vencido ou no último mês de validade: o app pede o cartão novo.
+    cartaoAcaba: temCartao && (cartaoVencido(rec.cartao, hoje) || cartaoAVencer(rec.cartao, hoje)) ? rec.cartao.venceEm : null,
+    dia: abertas.length ? Number(abertas[abertas.length - 1].vencimento.slice(8, 10)) : null,
+    proxima: prox ? { tituloId: prox.tituloId, dia: prox.dia, valorCentavos: prox.valorCentavos } : null,
+    recusada: daRecusa ? { tituloId: daRecusa.id, em: rec.tentativa.em, proximaEm: rec.tentativa.proximaEm || null, acabou: rec.status === REC_STATUS.BLOQUEADA, valorCentavos: daRecusa.valorCentavos } : null,
+    fim: rec?.saida?.ate ? { tipo: 'sai', dia: rec.saida.ate } : { tipo: renova ? 'renova' : 'termina', dia: fimDia || null },
+    avisoDias: renova ? avisoDoContrato(contrato) : null,
+    // As parcelas que o cartão ainda vai pagar sozinho.
+    noCartao: temCartao ? abertas.filter((t) => !rec.saida?.ate || t.vencimento <= rec.saida.ate).map((t) => t.id) : [],
+  };
+}
+
 // O caminho da recusa, da última tentativa até Clientes bloqueados.
 export function passosDaRecusa(rec) {
   const t = rec?.tentativa;

@@ -2,6 +2,7 @@
 // parcelas em aberto e as pagas. Puro: recebe o que o _coachFinanceiroDados.js
 // leu e devolve a resposta da ação coach-financeiro (rotas no _coachFinanceiro.js).
 // Proposta aprovada pelo Johnny em 18/12/2026: https://claude.ai/artifact/DCyAJZpaKUnAsFhNh9MhpY
+// Com o plano recorrente (STRONIX Pay), vai junto a cobrança no cartão.
 // O que nunca sai: CPF, telefone, quem recebeu, motivos, taxa da maquininha,
 // autorização e NSU do cartão. O Coach não guarda nada disso: pede a cada abertura.
 import { CONTRACT_STATUS, deriveContractStatus } from '../src/lib/contracts.js';
@@ -18,6 +19,7 @@ import { STATUS_COMPROVANTE, linkDoComprovante } from '../src/lib/financeiro/com
 import { STATUS as STATUS_ASSINATURA, termosMudaram } from '../src/lib/contratoModelos/assinatura.js';
 import { normalizarBlocos } from '../src/lib/contratoModelos/documento.js';
 import { linkDaParcela } from '../src/lib/mensagens/publico.js';
+import { cobrancaParaOApp } from '../src/lib/pay/recorrencia.js';
 import { enderecoDaAcademia } from '../src/lib/tenantSlug.js';
 import { enderecoDoProdutoDe } from '../src/lib/produto.js';
 import { contratoEmUsoDe } from './_coachAlunos.js';
@@ -111,13 +113,17 @@ export function financeiroDoAluno({ lead, contratos, planos, modalidades, titulo
 
   const cfg = configFinanceiro(config);
   const doAluno = (titulos || []).filter((t) => t?.id && t.leadId === lead.id);
+  // A cobrança automática no cartão (STRONIX Pay, plano com recorrência).
+  const { noCartao = [], ...cobranca } = (atual && cobrancaParaOApp({ contrato: atual, titulos: doAluno, hoje, fimDia: diaIso(atual.endsAt) })) || {};
+  const sozinhas = new Set(noCartao);
 
   const abertas = doAluno
     .filter((t) => t.status === STATUS_TITULO.ABERTO)
     .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || inteiro(a.ordem) - inteiro(b.ordem))
     .map((t) => {
       const vencida = situacaoDoTitulo(t, hoje) === 'vencido';
-      const a = vencida ? acrescimoDe({ valorCentavos: t.valorCentavos, vencimento: t.vencimento, hoje, config: cfg }) : null;
+      // A que vai no cartão é cobrada pelo valor dela, sem multa nem juros.
+      const a = vencida && !sozinhas.has(t.id) ? acrescimoDe({ valorCentavos: t.valorCentavos, vencimento: t.vencimento, hoje, config: cfg }) : null;
       return {
         id: t.id,
         nome: nomeDaParcela(t),
@@ -128,6 +134,7 @@ export function financeiroDoAluno({ lead, contratos, planos, modalidades, titulo
         vencida,
         diasDeAtraso: diasDeAtraso(t, hoje),
         pagar: linkDaParcela(t.pagamentoLink, hoje),
+        noCartao: sozinhas.has(t.id),
       };
     });
 
@@ -157,6 +164,7 @@ export function financeiroDoAluno({ lead, contratos, planos, modalidades, titulo
     hoje,
     contrato: atual ? contratoParaOApp(atual, ctx) : null,
     renovacao,
+    cobranca: cobranca.situacao ? cobranca : null,
     abertas,
     pagas,
     totais: {
