@@ -11,6 +11,8 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 vi.mock('../financeiro/configWrites.js', () => ({ gravarConfigFinanceiro: vi.fn(async () => {}) }));
+const lidos = vi.hoisted(() => ({ titulos: [] }));
+vi.mock('../../hooks/useTitulosFinanceiro.js', async (original) => ({ ...(await original()), useTitulosVencidos: () => ({ titulos: lidos.titulos, erro: false }) }));
 const { gravarConfigFinanceiro } = await import('../financeiro/configWrites.js');
 const { FinanceiroSection } = await import('../../views/settings/financeiro/FinanceiroSection.jsx');
 
@@ -117,5 +119,43 @@ describe('Configurações → Financeiro: taxa da maquininha (PR 3)', () => {
     await sair(campo('Pix'));
     expect(gravarConfigFinanceiro).not.toHaveBeenCalled();
     expect(document.body.querySelector('[role="alert"]').textContent).toBe('Use um número de 0 a 30.');
+  });
+});
+
+describe('Bloqueio por inadimplência', () => {
+  const base = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, pronta: true, erro: false };
+  const bloqueio = { ligado: false, dias: 5, recepcao: true, app: true, equipe: true };
+  const chave = (titulo) => [...document.querySelectorAll('[role="switch"]')].find((s) => document.getElementById(s.getAttribute('aria-labelledby'))?.textContent === titulo);
+  const clicar = (el) => act(async () => { el.click(); });
+  const naJanela = (t) => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === t);
+
+  it('nasce desligado, e ligar confirma dizendo quantos ficam bloqueados', async () => {
+    lidos.titulos = [{ leadId: 'a', status: 'aberto', vencimento: '2020-01-10', valorCentavos: 1 }, { leadId: 'a', status: 'aberto', vencimento: '2020-02-10', valorCentavos: 1 }];
+    await montar({ ...base, bloqueio });
+    expect(chave('Desligado').getAttribute('aria-checked')).toBe('false');
+    await clicar(chave('Desligado'));
+    expect(gravarConfigFinanceiro).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Agora mesmo 1 cliente fica bloqueado.');
+    await clicar(naJanela('Ligar bloqueio'));
+    expect(gravarConfigFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ campo: 'bloqueio.ligado', valor: true }));
+  });
+
+  it('desligar também confirma, e cada lugar tem a própria chave', async () => {
+    await montar({ ...base, bloqueio: { ...bloqueio, ligado: true } });
+    await clicar(chave('Travar aulas no app do aluno'));
+    expect(gravarConfigFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ campo: 'bloqueio.app', valor: false }));
+    await clicar(chave('Ligado'));
+    await clicar(naJanela('Voltar'));
+    expect(gravarConfigFinanceiro).toHaveBeenCalledTimes(1);
+  });
+
+  it('os dias de folga vão de 0 a 90', async () => {
+    await montar({ ...base, bloqueio });
+    await digitar(campo('Dias de folga'), '91');
+    await sair(campo('Dias de folga'));
+    expect(gravarConfigFinanceiro).not.toHaveBeenCalled();
+    await digitar(campo('Dias de folga'), '0');
+    await sair(campo('Dias de folga'));
+    expect(gravarConfigFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ campo: 'bloqueio.dias', valor: 0 }));
   });
 });

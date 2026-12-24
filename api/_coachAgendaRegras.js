@@ -13,7 +13,9 @@
 // - cancelar fora do prazo pode, com aviso: a aula conta como feita e não gera
 //   reposição;
 // - a grade só aparece para quem tem contrato da modalidade, a não ser que a
-//   grade diga `apareceNoApp: 'todos'` (quem vê sem contrato não marca).
+//   grade diga `apareceNoApp: 'todos'` (quem vê sem contrato não marca);
+// - com o bloqueio por inadimplência valendo para o app (`bloqueado`), ele não
+//   marca nem entra na fila. O que já está marcado continua dele, e cancelar pode.
 import { horaDeBrasilia, instanteDeBrasilia } from './_horarioDeBrasilia.js';
 import { ddmm, somarDias } from '../src/lib/faltosos/dias.js';
 import { contratoDoDia, prazoDe, situacaoNoDia, situacaoParaMarcar, usoNaSemana } from '../src/lib/agenda/aluno.js';
@@ -32,6 +34,7 @@ export const apareceDaGrade = (grade) => (grade?.apareceNoApp === APARECE.TODOS 
 
 export const TEXTOS = Object.freeze({
   soRecepcao: 'Esta aula é marcada pela recepção.',
+  bloqueado: 'Você tem parcela vencida. Para marcar aulas, regularize com a recepção.',
   comecou: 'Esta aula já começou.',
   passou: 'Esta aula já aconteceu.',
   cancelada: 'Aula cancelada pela academia.',
@@ -88,7 +91,7 @@ const jaComecou = (prazos) => nao('comecou', prazos.terminou ? TEXTOS.passou : T
 // 'marcar', vêm `origem` ('checkin' ou 'reposicao'), `creditoUsado` e o
 // `contractId`; no 'cancelar', `noPrazo`. `saldoDe(modalidadeId, dia)` devolve o
 // saldo de reposição do aluno (saldoDeReposicao) ou null.
-export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora }) {
+export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, bloqueado = false }) {
   if (aula?.status === 'cancelada') return nao('cancelada', TEXTOS.cancelada);
   const prazos = prazosDoAluno(aula, agora);
   if (!prazos) return nao('sem-horario', TEXTOS.comecou);
@@ -109,7 +112,7 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
   }
   if (prazos.comecou) return jaComecou(prazos);
 
-  const livre = marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, prazos, t });
+  const livre = marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, prazos, t, bloqueado });
   const posicao = naFila(aula, leadId);
   if (posicao < 0) return livre;
   // Na fila e com vaga sem ninguém ter subido (vagas aumentadas na grade, vaga
@@ -130,7 +133,7 @@ export function acaoDoAluno({ aula, leadId, contratos, planos, aulasDaSemana, mo
 }
 
 // Marcar, entrar na fila ou o motivo, para quem não está na aula.
-function marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, prazos, t }) {
+function marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modalities, saldoDe, agora, prazos, t, bloqueado }) {
   const dia = aula.dia;
   const contrato = contratoDoDia({ contratos, planos, leadId, modalidadeId: aula.modalidadeId, dia });
   const aluno = { leadId };
@@ -140,6 +143,7 @@ function marcarOuFila({ aula, leadId, contratos, planos, aulasDaSemana, modaliti
     return nao(s.motivo, s.texto);
   }
   if (contrato.regra.noApp === false) return nao('so-recepcao', TEXTOS.soRecepcao);
+  if (bloqueado) return nao('bloqueado', TEXTOS.bloqueado);
   if (t < prazos.abre.getTime()) return nao('ainda-nao-abriu', `As marcações desta aula abrem em ${ddmm(somarDias(dia, -prazoDe(aula.prazos, 'checkinAbreDias')))}.`);
   if (t > prazos.fecha.getTime()) return nao('fechou', `As marcações desta aula fecharam às ${horaDeBrasilia(prazos.fecha)}.`);
 

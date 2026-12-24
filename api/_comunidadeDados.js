@@ -83,6 +83,12 @@ async function lerPresencas(t, mes, deTeste) {
 const CAMPOS_DO_LEAD = ['name', 'photoUrl', 'teste', 'isMinor', 'birthDate', 'comunidadeSemNome', 'comunidadeResponsavelOk', ...CAMPOS_DO_CONTRATO];
 export const motivoDoLead = (lead, hoje) => motivoSemNome({ ...lead, nascimento: birthIsoOf(lead?.birthDate) }, hoje);
 
+// O cliente de teste fica fora das contas e das listas, mas a equipe precisa testar a dupla
+// com ele: ele tem o próprio nome e aparece só para quem é a dupla dele ou recebeu o convite.
+export const nomeDoTeste = (lead, { agora, hoje }) => (
+  ehTeste(lead) && lead.lifecycleBucket === 'cliente' && temContrato(lead, agora) && !motivoDoLead(lead, hoje) ? nomeCurto(lead.name) || null : null
+);
+
 // Muda quando a foto muda. É só isso que fica guardado: o endereço, não.
 export const versaoDaFoto = (url) => crypto.createHash('sha256').update(url).digest('hex').slice(0, 8);
 

@@ -71,13 +71,17 @@ Segunda rodada, em 24/12/2026:
 | Percentual total do Simples | 8,6% | campo do painel |
 | Plano de R$ 1.200 em 10x | 10 notas de R$ 120 | como já era |
 | Notas futuras com o cartão devolvido | pode parar | "Você vai devolver o que falta no cartão?" no cancelamento |
-| Inscrição municipal | precisa constar na nota | obrigatória para ligar |
+| Inscrição municipal | precisa constar na nota | obrigatória para ligar; vai na nota quando o sistema nacional aceita (ver abaixo) |
 | IBS e CBS | dentro do DAS | `regApIBSCBSSN` 1, quando a Focus tiver o campo |
 | Fator R | não entra | `cAtvSN` 07, quando a Focus tiver o campo |
 | Aluno menor (Johnny) | no nome do responsável | como já era |
 | Texto do serviço (Johnny) | "Serviços de condicionamento físico na academia. {plano}, {parcela}{repasse}." | texto padrão |
 
+**Inscrição municipal.** O sistema nacional só aceita a inscrição quando a prefeitura registrou a academia no cadastro nacional de contribuintes (CNC). Sem o registro, a nota com ela é recusada (E0120, o que aconteceu no ensaio de 24/12/2026); com o registro, a nota sem ela é que é (E0116). A resposta decide: a nota recusada por isso sai de novo na hora do jeito pedido, e a escolha fica em `stronix_notas_estado/inscricao`, uma por ambiente. O emissor às vezes ainda está fechando a tentativa recusada e responde "Nota fiscal em processamento": a nota volta para a fila e vai na hora seguinte. Conferir com a primeira nota de verdade se a produção aceita.
+
 **IBS e CBS.** O contador entende que ficou para março de 2027. Pelo que se leu do Ato Conjunto RFB/CGIBS 7/2026 (em artigos, não no ato), março vale para a nota de produto do Simples, e a de serviço segue em janeiro. O sistema manda os campos pela competência de janeiro em diante, o que serve às duas leituras. Eles dizem só como o serviço é tributado (`CAMPOS_DA_REFORMA`); a conta é do sistema nacional, e a alíquota não vai no pedido. Conferir no ensaio os códigos (`030101`, `000`, `000001`).
+
+**Destinatário.** A primeira nota do ensaio, em 24/12/2026, foi recusada por falta do `indDest`. O leiaute de 24/11/2026 tirou esse campo do grupo do IBS e da CBS e o exige em toda nota, de qualquer competência. O `indicador_destinatario` vai sempre com 0: quem paga é quem recebe a nota.
 
 **Campos novos do Simples.** A NT 009 pede `regApIBSCBSSN` e `cAtvSN`, e a nota sem eles passa a ser recusada quando a regra entrar em produção. A documentação da Focus não os trazia em 24/12/2026: entram quando ela publicar os nomes, antes de ligar a emissão. O Johnny decidiu pelo código 07, como o contador disse. A LC 123 (art. 18, § 5º-D, III, e § 5º-M, II) põe academia no Fator R, que seria o 09, e ele foi avisado.
 

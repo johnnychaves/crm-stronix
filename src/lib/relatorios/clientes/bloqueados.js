@@ -1,14 +1,16 @@
 // Clientes bloqueados: quem não deveria passar na catraca hoje, por quê e desde
-// quando. Retrato de agora, só na Gestão. A Gestão copia o bloqueio da Next Fit
-// e não calcula outro por conta própria (Johnny, 22/12/2026):
-// - inadimplência: quem está bloqueado na Next Fit (bloqueioNextFit.js), também
-//   o trancado. A dívida é a de lá, sem virar parcela;
+// quando. Retrato de agora, só na Gestão. Os motivos:
+// - inadimplência: quem a Gestão bloqueia por parcela vencida além da folga
+//   (bloqueioInadimplencia.js, Johnny, 24/12/2026), também o trancado. Quem está
+//   liberado por alguns dias fica de fora;
 // - contrato não assinado depois do prazo do plano (listaDeBloqueados, a conta
-//   da tela Clientes bloqueados), que a Next Fit não tem;
+//   da tela Clientes bloqueados);
 // - cartão do plano recorrente recusado até a última tentativa (STRONIX Pay,
-//   decisão do Johnny de 24/12/2026). Sai quando a parcela é paga.
-// Parcela em atraso e contrato vencido da Gestão não bloqueiam ninguém: ficam na
-// Inadimplência e em Renovações. Puro.
+//   Johnny, 24/12/2026). Sai quando a parcela é paga ou quando a equipe libera
+//   por alguns dias;
+// - Next Fit: quem veio de lá bloqueado (bloqueioNextFit.js), com a dívida de lá,
+//   que não vira parcela.
+// Contrato vencido não bloqueia ninguém: fica em Renovações. Puro.
 import { indexContracts, personStatesAt } from '../../operacional/base.js';
 import { vigentesMaisRecentesAt } from '../../metas/medir.js';
 import { CONTRACT_STATUS, deriveContractStatus, neverTookEffect } from '../../contracts.js';
@@ -24,9 +26,10 @@ import {
 
 export const DIAS_ANTES = 3;
 export const MOTIVOS = Object.freeze({
-  nextfit: 'Inadimplência',
+  inadimplencia: 'Inadimplência',
   cartao: 'Cartão recusado',
   assinatura: 'Contrato não assinado',
+  nextfit: 'Bloqueado na Next Fit',
 });
 const ORDEM = Object.keys(MOTIVOS);
 const situacao = (id) => cutCode('situacao', id);
@@ -43,7 +46,7 @@ const horaEmBrasilia = (ms) => new Intl.DateTimeFormat('pt-BR', {
  *
  * @returns {Map<string, {leadId, contract, atraso: number, deveDesde: string|null, motivos: {tipo, desde, hora?}[]}>} Pela pessoa.
  */
-export function candidatosDoBloqueio({ contracts = [], assinaturas = [], nextFit = [], veDivida = false, dono = null, now }) {
+export function candidatosDoBloqueio({ contracts = [], assinaturas = [], inadimplentes = [], nextFit = [], veDivida = false, dono = null, now }) {
   const hoje = hojeEmBrasilia(now);
   const { byPerson } = indexContracts(contracts);
   const estados = personStatesAt(contracts, now);
@@ -90,8 +93,10 @@ export function candidatosDoBloqueio({ contracts = [], assinaturas = [], nextFit
 
   // O cartão acaba as tentativas de manhã, depois de quem treina cedo: a
   // passagem do próprio dia não conta como entrada de bloqueado.
+  const liberados = new Set(inadimplentes.filter((l) => !l.bloqueio.bloqueado).map((l) => l.lead.id));
   bloqueadosNoCartao(contracts).forEach((b) => {
     const c = porContrato.get(b.id);
+    if (liberados.has(c.leadId)) return;
     motivo(c.personKey, c.leadId, c, { tipo: 'cartao', desde: b.desde, hora: '24:00' });
   });
 
@@ -104,6 +109,15 @@ export function candidatosDoBloqueio({ contracts = [], assinaturas = [], nextFit
     if (!veDivida || (dono && lead.consultantAuthUid !== dono)) return;
     p.deveDesde = bloqueio.devendoDesde;
     p.atraso = bloqueio.valorCentavos / 100;
+  });
+  // As linhas do useBloqueadosPorInadimplencia. A dívida da Gestão vence a cópia
+  // da Next Fit: seria o mesmo dinheiro somado duas vezes.
+  inadimplentes.filter((l) => l.bloqueio.bloqueado).forEach(({ lead, bloqueio, centavos }) => {
+    const p = pessoa(lead.id, lead.id);
+    p.motivos.push({ tipo: 'inadimplencia', desde: bloqueio.desde });
+    if (!veDivida) return;
+    p.deveDesde = bloqueio.vencimento;
+    p.atraso = centavos / 100;
   });
   return gente;
 }
@@ -160,10 +174,11 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
   const quantos = (cut) => bloqueados.filter((r) => r.cuts.includes(cut)).length;
   const doMotivo = (id, note) => ({ key: situacao(id), name: MOTIVOS[id], value: quantos(situacao(id)), ...(note ? { note } : {}) });
   const cells = [
-    doMotivo('nextfit', 'bloqueados na Next Fit'),
+    doMotivo('inadimplencia', 'parcela vencida'),
     // Só na academia que já cobra algum plano no cartão todo mês.
     ...(ctx.contracts.some((c) => c.recorrencia) ? [doMotivo('cartao', 'as tentativas acabaram')] : []),
     doMotivo('assinatura'),
+    doMotivo('nextfit', 'vieram de lá'),
     { key: ENTROU, name: 'Entraram mesmo assim', value: quantos(ENTROU), tone: 'rose', note: 'passaram na catraca', rule: true },
     { key: VAO, name: 'Bloqueiam em até 3 dias', value: vao.length, tone: 'amber' },
   ];
@@ -180,6 +195,7 @@ export function bloqueadosReport(ctx, { userIds = [], planoIds = [], profIds = [
     total: bloqueados.length,
     atraso: veDivida ? bloqueados.reduce((s, r) => s + r.atraso, 0) : null,
     // De quem é a dívida que aparece: de todos, só dos clientes da pessoa ('Só os dele') ou de ninguém.
+    regra: ctx.regraDoBloqueio || null,
     divida: veDivida ? (ctx.dono ? 'minhas' : 'todas') : 'fora',
     cells,
     byOwner,

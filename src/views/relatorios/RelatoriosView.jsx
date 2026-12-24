@@ -51,6 +51,8 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useLeadsDosContratos } from '../../hooks/useLeadsDosContratos.js';
 import { useFaltandoAgora, useIntegracaoDaCatraca } from '../../hooks/useRetratoDosClientes.js';
 import { useBloqueadosPorAssinatura } from '../../hooks/useBloqueadosPorAssinatura.js';
+import { useBloqueadosPorInadimplencia } from '../../hooks/useBloqueadosPorInadimplencia.js';
+import { leParcelas } from '../../lib/financeiro/permissoes.js';
 import { useBloqueadosNextFit } from '../../hooks/useBloqueadosNextFit.js';
 import { useTitulosAbertosEntre, useTitulosPagosEntre, useTitulosVencidos } from '../../hooks/useTitulosFinanceiro.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
@@ -190,7 +192,7 @@ export function RelatoriosView({
   // contrato valendo entre o começo do comparado e o fim do período.
   const contracts = useMemo(() => (dosContratos ? normalizeContracts(contratos || []) : NADA), [dosContratos, contratos]);
   // O retrato de agora dos clientes: a catraca e os faltosos em Sem vir, os
-  // contratos para assinar e os bloqueados na Next Fit em Bloqueados. Quem não
+  // contratos para assinar, os inadimplentes e os que vieram da Next Fit em Bloqueados. Quem não
   // abre o Financeiro não vê a dívida, e quem tem "Só os dele" vê só a dos dele.
   const hojeTexto = hojeEmBrasilia(now);
   const dono = donoFiltro(appUser, 'financeiro');
@@ -198,6 +200,7 @@ export function RelatoriosView({
   const faltando = useFaltandoAgora({ db, active: listenersActive && semVir });
   const paraAssinar = useBloqueadosPorAssinatura({ db, active: listenersActive && bloqueados });
   const naNextFit = useBloqueadosNextFit({ db, active: listenersActive && bloqueados });
+  const devendo = useBloqueadosPorInadimplencia({ db, config: configFinanceiro, hoje: hojeTexto, dono, active: listenersActive && bloqueados && leParcelas(appUser) });
   const parcelas = useTitulosVencidos({
     db,
     hoje: inadimplencia ? hojeTexto : null,
@@ -211,8 +214,8 @@ export function RelatoriosView({
   // A multa e os juros da Inadimplência saem da configuração da academia.
   const financeiroFalhou = financeiro && (doFinanceiro.erro || (inadimplencia && Boolean(configFinanceiro?.erro)));
   const financeiroPronto = !financeiro || Boolean(doFinanceiro.titulos && (!inadimplencia || configFinanceiro?.pronta));
-  const retratoFalhou = semVir ? catraca.erro || faltando.erro : bloqueados && (paraAssinar.erro || naNextFit.erro);
-  const retratoPronto = !retrato || Boolean(semVir ? catraca.integracao && faltando.faltas : paraAssinar.docs && naNextFit.leads);
+  const retratoFalhou = semVir ? catraca.erro || faltando.erro : bloqueados && (paraAssinar.erro || naNextFit.erro || devendo.erro || Boolean(configFinanceiro?.erro));
+  const retratoPronto = !retrato || Boolean(semVir ? catraca.integracao && faltando.faltas : paraAssinar.docs && naNextFit.leads && configFinanceiro?.pronta && (devendo.linhas || !leParcelas(appUser)));
   const doRetrato = useMemo(
     () => (retrato ? {
       contracts,
@@ -221,10 +224,12 @@ export function RelatoriosView({
       faltas: faltando.faltas,
       assinaturas: paraAssinar.docs || NADA,
       nextFit: naNextFit.leads || NADA,
+      inadimplentes: devendo.linhas || NADA,
+      regraDoBloqueio: configFinanceiro?.bloqueio ? { ...configFinanceiro.bloqueio, semParcelas: !leParcelas(appUser) } : null,
       dono,
       veDivida: veParcelas,
     } : null),
-    [retrato, contracts, now, catraca.integracao, faltando.faltas, paraAssinar.docs, naNextFit.leads, veParcelas, dono]
+    [retrato, contracts, now, catraca.integracao, faltando.faltas, paraAssinar.docs, naNextFit.leads, devendo.linhas, configFinanceiro, appUser, veParcelas, dono]
   );
   const financeiroCtx = useMemo(
     () => (financeiro ? { titulos: doFinanceiro.titulos || NADA, financeiro: configFinanceiro, soOsDele: Boolean(dono) } : null),

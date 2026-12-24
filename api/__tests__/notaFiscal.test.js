@@ -328,6 +328,90 @@ describe('a tarefa de hora em hora', () => {
     expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { tipo: 'prefeitura', codigo: 'E1', mensagem: 'Tomador inválido.' } });
   });
 
+  // O ensaio de 24/12/2026: a prefeitura não registrou a academia no cadastro
+  // nacional, e a nota com a inscrição municipal era recusada (E0120).
+  describe('a inscrição municipal que a prefeitura não registrou', () => {
+    const E0120 = { codigo: 'E0120', mensagem: 'IM do prestador não deve ser informado, pois não existem informações complementares registradas no CNC NFS-e do município emissor informado na DPS.' };
+    const E0116 = { codigo: 'E0116', mensagem: 'A IM deve ser informada para o emitente prestador do serviço na DPS, conforme informações complementares registradas no CNC NFS-e do município emissor informado na DPS.' };
+    const recusar = (...erros) => focus.notas.set('cmp1p1', { status: 'erro_autorizacao', erros });
+    const inscricoes = () => focus.emissoes().map((p) => p.corpo.inscricao_municipal_prestador ?? null);
+
+    it('a nota sai de novo na hora, sem ela, e as próximas já vão sem', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar(E0120);
+      expect((await aviso({ ref: 'cmp1p1' })).status).toBe(200);
+      expect(inscricoes()).toEqual(['27614921', null]);
+      expect(nota('cmp1_1')).toMatchObject({ status: 'processando', erro: null });
+      focus.autorizar('cmp1p1');
+      await aviso({ ref: 'cmp1p1' });
+      expect(nota('cmp1_1').status).toBe('autorizada');
+      comprovante('cmp2');
+      await hora();
+      expect(inscricoes()).toEqual(['27614921', null, null]);
+    });
+
+    // O ensaio de 24/12/2026: o reenvio chegou antes de o emissor fechar a
+    // tentativa recusada, e a nota virava erro até alguém clicar de novo.
+    it('o emissor ainda está fechando a tentativa anterior: a nota espera e vai sozinha', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar(E0120);
+      focus.aoEmitir = () => [422, { codigo: 'em_processamento', mensagem: 'Nota fiscal em processamento' }];
+      await aviso({ ref: 'cmp1p1' });
+      expect(nota('cmp1_1')).toMatchObject({ status: 'pendente', erro: null, tentativas: 2 });
+      focus.aoEmitir = null;
+      passar(60 * MIN);
+      await hora();
+      expect(nota('cmp1_1')).toMatchObject({ status: 'processando', erro: null });
+      expect(inscricoes()).toEqual(['27614921', null, null]);
+    });
+
+    it('o emissor que nunca termina: a nota para com o motivo, sem tentar para sempre', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar(E0120);
+      focus.aoEmitir = () => [422, { codigo: 'em_processamento', mensagem: 'Nota fiscal em processamento' }];
+      await aviso({ ref: 'cmp1p1' });
+      for (let i = 0; i < 6; i += 1) { passar(60 * MIN); await hora(); }
+      expect(focus.emissoes()).toHaveLength(5);
+      expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { tipo: 'dados', mensagem: 'Nota fiscal em processamento' } });
+    });
+
+    it('as que saíram juntas com a inscrição se acertam todas', async () => {
+      comprovante('cmp1');
+      comprovante('cmp2');
+      await hora();
+      for (const ref of ['cmp1p1', 'cmp2p1']) focus.notas.set(ref, { status: 'erro_autorizacao', erros: [E0120] });
+      await aviso({ ref: 'cmp1p1' });
+      await aviso({ ref: 'cmp2p1' });
+      expect(notas().map((n) => n.status)).toEqual(['processando', 'processando']);
+      expect(inscricoes()).toEqual(['27614921', '27614921', null, null]);
+    });
+
+    it('a prefeitura passou a registrar: ela volta; pedindo os dois, a nota para com o erro', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar(E0120);
+      await aviso({ ref: 'cmp1p1' });
+      recusar(E0116);
+      await aviso({ ref: 'cmp1p1' });
+      expect(inscricoes()).toEqual(['27614921', null, '27614921']);
+      for (const e of [E0120, E0116, E0120, E0116]) { recusar(e); await aviso({ ref: 'cmp1p1' }); }
+      expect(focus.emissoes()).toHaveLength(5);
+      expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { tipo: 'prefeitura' } });
+    });
+
+    it('outra recusa sobre a inscrição continua virando erro', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar({ codigo: 'E1', mensagem: 'IM do tomador inválida.' });
+      await aviso({ ref: 'cmp1p1' });
+      expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { codigo: 'E1' } });
+      expect(focus.emissoes()).toHaveLength(1);
+    });
+  });
+
   it('chave recusada: a nota volta para a fila, a rodada para e avisa uma vez, sem o token', async () => {
     for (let i = 1; i <= 8; i += 1) comprovante(`cmp${i}`);
     focus.aoEmitir = () => [401, undefined];

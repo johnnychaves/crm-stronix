@@ -25,12 +25,12 @@ export function horaDaEmissao(instante) {
 
 // Os campos do IBS e da CBS, obrigatórios também no Simples para a competência
 // de janeiro de 2027 em diante. Só dizem como o serviço é tributado: a conta é
-// do sistema nacional.
+// do sistema nacional. O indicador_destinatario não está aqui: desde o leiaute
+// de 24/11/2026 ele vai em toda nota, fora do grupo do IBS e da CBS.
 export const REFORMA_DESDE = '2027-01-01';
 export const CAMPOS_DA_REFORMA = Object.freeze({
   finalidade_emissao: 0, // nota normal
   consumidor_final: 1, // o aluno usa o serviço, não revende
-  indicador_destinatario: 0, // quem paga é quem recebe a nota
   codigo_indicador_operacao: '030101', // serviço prestado no endereço da academia
   ibs_cbs_situacao_tributaria: '000', // tributação integral
   ibs_cbs_classificacao_tributaria: '000001',
@@ -65,15 +65,16 @@ export function codigoIbgeDe(corpo) {
 
 // O pedido de emissão. A competência é o dia em que o dinheiro entrou, nunca
 // depois de hoje. A hora da emissão vai dois minutos atrás, porque a prefeitura
-// recusa a nota com hora à frente do relógio dela.
-export function pedidoDaNota({ nota, tomador, config, hoje, agora }) {
+// recusa a nota com hora à frente do relógio dela. `comInscricao` false deixa a
+// inscrição municipal de fora (ver inscricaoPedida).
+export function pedidoDaNota({ nota, tomador, config, hoje, agora, comInscricao = true }) {
   const competencia = nota.emitirEm < hoje ? nota.emitirEm : hoje;
   return {
     data_emissao: horaDaEmissao(new Date(agora.getTime() - 2 * 60000)),
     data_competencia: competencia,
     codigo_municipio_emissora: Number(config.codigoMunicipio),
     cnpj_prestador: config.cnpj,
-    ...(config.inscricaoMunicipal ? { inscricao_municipal_prestador: config.inscricaoMunicipal } : {}),
+    ...(comInscricao && config.inscricaoMunicipal ? { inscricao_municipal_prestador: config.inscricaoMunicipal } : {}),
     codigo_opcao_simples_nacional: config.opcaoSimples,
     ...(config.opcaoSimples === 3 ? { regime_tributario_simples_nacional: config.regimeSimples } : {}),
     regime_especial_tributacao: 0,
@@ -81,6 +82,7 @@ export function pedidoDaNota({ nota, tomador, config, hoje, agora }) {
     razao_social_tomador: tomador.nome.slice(0, 150),
     ...enderecoNoPedido(tomador),
     ...(tomador.telefone ? { telefone_tomador: tomador.telefone } : {}),
+    indicador_destinatario: 0, // quem paga é quem recebe a nota
     codigo_municipio_prestacao: Number(config.codigoMunicipio),
     codigo_tributacao_nacional_iss: config.codigoTributacao,
     ...(config.codigoNbs ? { codigo_nbs: config.codigoNbs } : {}),
@@ -114,6 +116,21 @@ export function erroDoEmissor(corpo, padrao = 'O emissor recusou a nota sem dize
     mensagem: textos.join(' ').slice(0, 300) || limpa(c.mensagem) || padrao,
   };
 }
+
+// A inscrição municipal só pode ir quando a prefeitura registrou a academia no
+// cadastro nacional de contribuintes (CNC): sem o registro a nota com ela é
+// recusada (E0120), e com o registro a nota sem ela é que é (E0116). Só a
+// resposta diz em qual caso a academia está. Devolve true quando a recusa pede a
+// inscrição, false quando pede para tirar e null quando é outro assunto.
+export function inscricaoPedida({ codigo, mensagem } = {}) {
+  if (codigo === 'E0120' || /IM do prestador não deve ser informad/i.test(mensagem || '')) return false;
+  if (codigo === 'E0116' || /A IM deve ser informada para o emitente prestador/i.test(mensagem || '')) return true;
+  return null;
+}
+
+// O emissor ainda não terminou a tentativa anterior com a mesma referência. É
+// passageiro: a nota espera e vai de novo depois.
+export const aindaProcessando = ({ codigo, mensagem } = {}) => /em[ _]processamento/i.test(`${codigo || ''} ${mensagem || ''}`);
 
 const texto = (v, max = 500) => (v == null || v === '' ? null : String(v).slice(0, max));
 const https = (v) => (typeof v === 'string' && v.startsWith('https://') ? v.slice(0, 500) : null);

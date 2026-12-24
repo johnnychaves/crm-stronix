@@ -41,15 +41,16 @@ import { hasModule, MODULES } from '../src/lib/modules.js';
 import { enderecoDoProdutoDe } from '../src/lib/produto.js';
 import { centavosTexto, dataTexto, montarRegistro } from '../src/lib/registro.js';
 import { configNotaFiscal, faltaParaEmitir, listaTexto } from '../src/lib/notaFiscal/config.js';
-import { codigoIbgeDe, erroDoEmissor, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
+import { aindaProcessando, codigoIbgeDe, erroDoEmissor, inscricaoPedida, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
 import {
   notasDoComprovante, notasFuturasDoContrato, notasQueChegaram, oQueFazerAoDesfazer, podeMudar, STATUS_NOTA as S, tomadorDaNota, tomadorParaGravar,
 } from '../src/lib/notaFiscal/notas.js';
 
 export const NOTA_PATHS = Object.freeze({
   NOTAS: 'stronix_notas',
-  // Até onde a tarefa já leu (`estado`) e o código do IBGE de cada CEP já
-  // procurado (`ceps`). Só o servidor lê e grava (sem regra no
+  // Até onde a tarefa já leu (`estado`), o código do IBGE de cada CEP já
+  // procurado (`ceps`) e se a inscrição municipal vai na nota, por ambiente
+  // (`inscricao`). Só o servidor lê e grava (sem regra no
   // firestore.rules, o navegador é recusado).
   ESTADO: 'stronix_notas_estado',
   COMPROVANTES: 'stronix_comprovantes',
@@ -234,6 +235,28 @@ async function municipioDoCep(ctx, cep) {
 
 const codigoDoCepErrado = (cep) => `cep-${cep}`;
 
+// Se a inscrição municipal vai na nota: vai, até o emissor dizer que não.
+const docDaInscricao = (ctx) => col(ctx.tenantId, NOTA_PATHS.ESTADO).doc('inscricao');
+async function inscricaoVai(ctx) {
+  const s = await docDaInscricao(ctx).get();
+  return !(s.exists && s.data()[ctx.focus.ambiente] === false);
+}
+
+// A nota recusada vira erro. Menos quando a recusa é só da inscrição municipal:
+// aí a escolha fica guardada para as próximas, e a nota sai de novo, do jeito
+// que foi pedido.
+async function notaRecusada(ctx, nota, tipo, erro) {
+  const pedida = inscricaoPedida(erro);
+  const mandou = nota.emissor?.comInscricao !== false;
+  if (pedida !== null && pedida !== mandou && nota.tentativas < TENTATIVAS_MAX) {
+    await docDaInscricao(ctx).set({ tenantId: ctx.tenantId, [ctx.focus.ambiente]: pedida }, { merge: true });
+    const pendente = await mudarNota(ctx, nota.id, S.PROCESSANDO, () => ({ status: S.PENDENTE }));
+    // Sem poder pedir agora, a próxima rodada manda.
+    return (pendente && ctx.podePedir() && await enviarNota(ctx, nota.id)) || pendente;
+  }
+  return mudarNota(ctx, nota.id, S.PROCESSANDO, () => ({ status: S.ERRO, erro: erroDaNota(ctx, tipo, erro.mensagem, erro.codigo) }));
+}
+
 // Manda uma nota pendente. Devolve a nota como ficou, ou null quando não havia o
 // que mandar.
 async function enviarNota(ctx, id) {
@@ -266,17 +289,18 @@ async function enviarNota(ctx, id) {
   tomador.codigoMunicipio = municipio.codigo;
 
   const ref = refDaNota(nota.comprovanteId, nota.parte);
+  const comInscricao = await inscricaoVai(ctx);
   const presa = await mudarNota(ctx, id, S.PENDENTE, (n) => ({
     status: S.PROCESSANDO,
     tomador: tomadorParaGravar(tomador),
-    emissor: { ref, ambiente: ctx.focus.ambiente, numero: null, codigoVerificacao: null, url: null, pdfUrl: null, xmlUrl: null, autorizadaEm: null },
+    emissor: { ref, ambiente: ctx.focus.ambiente, comInscricao, numero: null, codigoVerificacao: null, url: null, pdfUrl: null, xmlUrl: null, autorizadaEm: null },
     erro: null,
     tentativas: (Number(n.tentativas) || 0) + 1,
     donoAuthUid: comprovante.donoAuthUid ?? null,
   }));
   if (!presa) return null;
 
-  const r = await noEmissor(ctx, (f) => emitirNoEmissor(f, ref, pedidoDaNota({ nota, tomador, config, hoje: ctx.hoje, agora: ctx.agora })));
+  const r = await noEmissor(ctx, (f) => emitirNoEmissor(f, ref, pedidoDaNota({ nota, tomador, config, hoje: ctx.hoje, agora: ctx.agora, comInscricao })));
   // O emissor não leu o pedido: volta para a fila, sem contar a tentativa.
   if (r.tipo === 'credencial' || r.tipo === 'espera') {
     return mudarNota(ctx, id, S.PROCESSANDO, (n) => ({ status: S.PENDENTE, tentativas: Math.max(0, n.tentativas - 1) }));
@@ -288,9 +312,13 @@ async function enviarNota(ctx, id) {
     const c = await noEmissor(ctx, (f) => consultarNoEmissor(f, ref));
     const { situacao } = situacaoNoEmissor(c.corpo);
     if (c.tipo === 'ok' && situacao !== 'erro' && situacao !== 'desconhecida') return aplicarSituacao(ctx, presa, c.corpo);
+    const erro = erroDoEmissor(r.corpo);
+    // Volta para a fila e tenta na próxima rodada, até o limite de tentativas.
+    if (aindaProcessando(erro) && presa.tentativas < TENTATIVAS_MAX) {
+      return mudarNota(ctx, id, S.PROCESSANDO, () => ({ status: S.PENDENTE }));
+    }
     if (c.tipo !== 'ok' && c.tipo !== 'nao_achada') return presa;
-    const e = erroDoEmissor(r.corpo);
-    return mudarNota(ctx, id, S.PROCESSANDO, () => ({ status: S.ERRO, erro: erroDaNota(ctx, 'dados', e.mensagem, e.codigo) }));
+    return notaRecusada(ctx, presa, 'dados', erro);
   }
   // Sem resposta: o emissor pode ter recebido. A conferência descobre.
   return presa;
@@ -310,7 +338,7 @@ async function aplicarSituacao(ctx, nota, corpo) {
     return autorizada;
   }
   if (nota.status === S.PROCESSANDO && lida.situacao === 'erro') {
-    return mudarNota(ctx, nota.id, S.PROCESSANDO, () => ({ status: S.ERRO, erro: erroDaNota(ctx, 'prefeitura', lida.erro.mensagem, lida.erro.codigo) }));
+    return notaRecusada(ctx, nota, 'prefeitura', lida.erro);
   }
   if (nota.status === S.CANCELANDO && lida.situacao === 'cancelada') {
     return mudarNota(ctx, nota.id, S.CANCELANDO, () => ({ status: S.CANCELADA }));

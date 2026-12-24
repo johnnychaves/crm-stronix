@@ -97,7 +97,7 @@ describe('Clientes bloqueados', () => {
   const linha = (rel, id) => rel.rows.find((x) => x.leadId === id);
   const envio = (id, bloqueiaEm, over = {}) => ({ id: `a-${id}`, leadId: id, contratoId: `c-${id}`, status: 'enviado', bloquear: true, bloqueiaEm, ...over });
 
-  it('só bloqueia quem está bloqueado na Next Fit: parcela vencida e contrato vencido daqui não contam', () => {
+  it('com o bloqueio da Gestão desligado, parcela vencida e contrato vencido não bloqueiam', () => {
     const leads = [marcado('nf', 11980)];
     const r = bloqueadosReport(ctxDe([contrato('nf'), contrato('deve'), contrato('venceu', { endsAt: B('2026-12-10') })], leads, {
       nextFit: leads, veDivida: true,
@@ -105,8 +105,8 @@ describe('Clientes bloqueados', () => {
     }), {});
     expect(quem(r)).toEqual(['nf']);
     expect(r.rows[0]).toMatchObject({ motivos: ['nextfit'], dias: 2, atraso: 119.8 });
-    expect(r.exportRows[0].motivo).toBe('Inadimplência');
-    expect(r.cells.map((c) => c.name)).toEqual(['Inadimplência', 'Contrato não assinado', 'Entraram mesmo assim', 'Bloqueiam em até 3 dias']);
+    expect(r.exportRows[0].motivo).toBe('Bloqueado na Next Fit');
+    expect(r.cells.map((c) => c.name)).toEqual(['Inadimplência', 'Contrato não assinado', 'Bloqueado na Next Fit', 'Entraram mesmo assim', 'Bloqueiam em até 3 dias']);
     expect([r.total, celula(r, 'nextfit'), celula(r, 'vao-bloquear')]).toEqual([1, 1, 0]);
   });
 
@@ -121,6 +121,37 @@ describe('Clientes bloqueados', () => {
     expect(r.rows[0]).toMatchObject({ motivos: ['cartao'], dias: 2, entrou: false });
     expect(celula(r, 'cartao')).toBe(1);
     expect(r.exportRows[0].motivo).toBe('Cartão recusado');
+  });
+
+  it('quem a equipe liberou por alguns dias sai também do cartão recusado', () => {
+    const lib = { lead: { id: 'a' }, centavos: 100, parcelas: 1, bloqueio: { bloqueado: false, desde: '2026-12-07', atraso: 10, vencimento: '2026-12-01', liberadoAte: '2026-12-24' } };
+    const c = contrato('a', { recorrencia: { status: 'bloqueada', bloqueadaEm: '2026-12-20', tentativa: { motivo: 'x' } } });
+    expect(quem(bloqueadosReport(ctxDe([c], [], { inadimplentes: [lib] }), {}))).toEqual([]);
+  });
+
+  const devendo = (id, desde, centavos, over = {}) => ({
+    lead: { id, consultantAuthUid: 'uid-ana', ...over }, centavos, parcelas: 1,
+    bloqueio: { bloqueado: true, desde, atraso: 10, vencimento: '2026-12-01', liberadoAte: null },
+  });
+
+  it('a Gestão bloqueia por parcela vencida; o liberado por alguns dias fica de fora', () => {
+    const solto = devendo('solto', '2026-12-07', 5000);
+    solto.bloqueio.bloqueado = false;
+    const r = bloqueadosReport(ctxDe([contrato('a'), contrato('solto')], [], {
+      inadimplentes: [devendo('a', '2026-12-07', 11980), solto], veDivida: true, regraDoBloqueio: { ligado: true, dias: 5 },
+    }), {});
+    expect(quem(r)).toEqual(['a']);
+    expect(r.rows[0]).toMatchObject({ motivos: ['inadimplencia'], dias: 15, atraso: 119.8 });
+    expect([celula(r, 'inadimplencia'), celula(r, 'nextfit'), r.regra.dias]).toEqual([1, 0, 5]);
+    expect(r.exportRows[0].motivo).toBe('Inadimplência');
+  });
+
+  it('quem deve aqui e veio da Next Fit conta uma vez, com a dívida daqui', () => {
+    const r = bloqueadosReport(ctxDe([contrato('a')], [], {
+      nextFit: [marcado('a', 50000)], inadimplentes: [devendo('a', '2026-12-07', 11980)], veDivida: true,
+    }), {});
+    expect(r).toMatchObject({ total: 1, atraso: 119.8 });
+    expect(r.rows[0].motivos).toEqual(['inadimplencia', 'nextfit']);
   });
 
   it('o contrato não assinado conta depois do prazo, e só enquanto o contrato vale', () => {
@@ -146,7 +177,7 @@ describe('Clientes bloqueados', () => {
     const ctx = ctxDe([contrato('d')], [], { nextFit: [marcado('d', 8000)], assinaturas: [envio('d', B('2026-12-10', '10:00'))] });
     const r = bloqueadosReport(ctx, {});
     expect(r.total).toBe(1);
-    expect(r.rows[0]).toMatchObject({ motivos: ['nextfit', 'assinatura'], dias: 12 });
+    expect(r.rows[0]).toMatchObject({ motivos: ['assinatura', 'nextfit'], dias: 12 });
     expect([celula(r, 'nextfit'), celula(r, 'assinatura')]).toEqual([1, 1]);
     expect(leadIdsDosBloqueados(ctx)).toEqual(['d']);
   });
