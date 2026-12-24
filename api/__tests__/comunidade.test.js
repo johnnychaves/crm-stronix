@@ -164,6 +164,36 @@ describe('o app do aluno', () => {
     expect((await app({ metas: [] }, 'coach-comunidade-metas')).status).toBe(400);
   });
 
+  it('a disputa dos times sai do turno de cada um, e o treino da pessoa entra na hora', async () => {
+    ligar();
+    // Duas turmas de 6, com 3 treinos por semana desde novembro.
+    const semanas = [['2026-11', 23, 24, 25, 30], ['2026-12', 1, 2, 7, 8, 9, 14, 15, 16, 21, 22, 23, 28, 29, 30]];
+    for (const [turno, hora] of [['m', '07:00'], ['n', '19:00']]) {
+      for (let i = 0; i < 6; i += 1) {
+        cliente(`${turno}${i}`, `Aluno ${turno}${i}`);
+        for (const [mes, ...dias] of semanas) por('stronix_presencas', `${turno}${i}_${mes}`, { leadId: `${turno}${i}`, mes, dias: Object.fromEntries(dias.map((d) => [`${mes}-${String(d).padStart(2, '0')}`, { hora }])) });
+      }
+    }
+    const { corpo } = await app({ leadId: 'n0' });
+    expect(corpo.times).toMatchObject({ ate: '2027-01-17', meu: 'noite' });
+    expect(corpo.times.placar.map((t) => t.id)).toEqual(['manha', 'noite']);
+    const antes = corpo.times.placar[1].feitos;
+    por('stronix_presencas', 'n0_2027-01', { leadId: 'n0', mes: '2027-01', dias: { '2027-01-14': { hora: '19:05' } } });
+    expect((await app({ leadId: 'n0' })).corpo.times.placar[1].feitos).toBe(antes + 1);
+    expect(JSON.stringify(corpo)).not.toContain('timeDe');
+  });
+
+  it('com a dupla, leva os treinos por semana dos dois e o nome do par', async () => {
+    ligar();
+    const { corpo } = await app({ dupla: 'bruno' });
+    expect(corpo.dupla.eu).toMatchObject({ '2027-01-11': 2, '2027-01-04': 3, '2026-12-28': 1 });
+    expect(corpo.dupla.par).toMatchObject({ '2027-01-11': 3, '2027-01-04': 6 });
+    expect(corpo.nomes.bruno).toBe('Bruno T.');
+    expect((await app()).corpo.dupla).toBeNull();
+    expect((await app({ dupla: 'ana' })).status).toBe(400);
+    expect((await app({ dupla: 'a/b' })).status).toBe(400);
+  });
+
   it('recusa pedido torto, aluno que não existe e excesso de pedidos', async () => {
     ligar();
     expect((await app({ leadId: '../x' })).status).toBe(400);

@@ -3,11 +3,13 @@
 //
 // O app abre a Comunidade muitas vezes por dia, e a conta passa por centenas de
 // alunos. Por isso o resultado fica guardado em stronix_comunidade_estado, que não
-// tem regra no firestore.rules (só o servidor lê e grava), em quatro documentos:
+// tem regra no firestore.rules (só o servidor lê e grava), em cinco documentos:
 // - clientes: quem é cliente com contrato valendo, o nome que aparece e a versão
 //   da foto (6 horas);
 // - base-AAAA-MM: as semanas seguidas até o mês começar e o total dos meses (1 vez);
-// - retrato-AAAA-MM: a soma do mês, o ranking e o mural (15 minutos);
+// - retrato-AAAA-MM: a soma do mês, o ranking, o mural e a semana dos times (15 minutos);
+// - times-AAAA-MM-DD: o time de cada aluno e a semana normal de cada time (1 vez,
+//   na segunda-feira que dá o nome ao documento);
 // - metas: os dias por semana de cada aluno, que vêm do Coach (1 vez por dia).
 // O conteúdo vai como texto (JSON) num campo só, para o Firestore não criar um
 // índice para cada aluno.
@@ -20,8 +22,10 @@ import { CAMPOS_DO_CONTRATO } from './_coachMetaDados.js';
 import { birthIsoOf } from '../src/lib/aniversario.js';
 import { ehTeste } from '../src/lib/clienteTeste.js';
 import { temContrato } from '../src/lib/clube/pontos.js';
-import { CONFIG_COMUNIDADE_ID, configDaComunidade } from '../src/lib/comunidade/config.js';
-import { baseDoAluno, mesesDaBase, montarRetrato, motivoSemNome } from '../src/lib/comunidade/contas.js';
+import { CONFIG_COMUNIDADE_ID, configDaComunidade, somarMes } from '../src/lib/comunidade/config.js';
+import { baseDoAluno, mesesDaBase, montarRetrato, motivoSemNome, segundaDe } from '../src/lib/comunidade/contas.js';
+import { abrirSemana, contarSemana, SEMANAS_DO_TURNO } from '../src/lib/comunidade/times.js';
+import { somarDias } from '../src/lib/faltosos/dias.js';
 
 const COL = Object.freeze({
   CONFIG: 'stronix_config',
@@ -33,7 +37,7 @@ const COL = Object.freeze({
 const MIN = 60 * 1000;
 // A forma do que fica guardado. Mudou a forma, sobe o número: o que uma versão
 // antiga guardou deixa de valer na hora.
-const FORMA = 2;
+const FORMA = 3;
 export const VALIDADE = Object.freeze({ clientes: 6 * 60 * MIN, retrato: 15 * MIN });
 
 const col = (t, nome) => colecaoDaAcademia(t, nome);
@@ -52,10 +56,18 @@ async function guardar(t, id, { agora, dia, dados }) {
 }
 const novo = (g, { agora, dia, validade }) => g?.forma === FORMA && g.dia === dia && agora.getTime() - g.em < validade;
 
-// Os dias com presença do aluno num mês, em 'AAAA-MM-DD'.
-export async function lerDiasDoMes(t, leadId, mes) {
-  const p = doSnap(await col(t, COL.PRESENCAS).doc(`${leadId}_${mes}`).get());
-  return Object.keys(p?.dias ?? {}).filter((d) => d.slice(0, 7) === mes).sort();
+// Do dia para a hora de chegada: { '2027-01-14': '07:10' }.
+const horasDe = (dias, mes) => Object.fromEntries(Object.entries(dias ?? {}).filter(([d]) => !mes || d.slice(0, 7) === mes).map(([d, i]) => [d, i?.hora ?? null]));
+
+const mesesEntre = (de, ate) => {
+  const lista = [];
+  for (let m = de.slice(0, 7); m <= ate.slice(0, 7); m = somarMes(m, 1)) lista.push(m);
+  return lista;
+};
+// As presenças de uma pessoa de um dia até hoje, sempre lidas na hora.
+export async function lerHorasDoAluno(t, leadId, { de, hoje }) {
+  const docs = await Promise.all(mesesEntre(de, hoje).map(async (mes) => horasDe(doSnap(await col(t, COL.PRESENCAS).doc(`${leadId}_${mes}`).get())?.dias, mes)));
+  return Object.fromEntries(docs.flatMap(Object.entries).filter(([d]) => d >= de && d <= hoje));
 }
 
 const lerIdsDeTeste = async (t) => new Set((await col(t, COL.LEADS).where('teste', '==', true).get()).docs.map((d) => d.id));
@@ -64,7 +76,7 @@ async function lerPresencas(t, mes, deTeste) {
   const snap = await col(t, COL.PRESENCAS).where('mes', '==', mes).get();
   return snap.docs.map((d) => d.data())
     .filter((p) => p.leadId && !deTeste.has(p.leadId))
-    .map((p) => ({ leadId: p.leadId, dias: Object.keys(p.dias ?? {}) }));
+    .map((p) => ({ leadId: p.leadId, dias: Object.keys(p.dias ?? {}), horas: horasDe(p.dias, mes) }));
 }
 
 // Só o que a conta usa. Nada de telefone nem CPF.
@@ -107,13 +119,35 @@ export async function lerBase(t, mes, { agora, hoje }) {
   return guardar(t, `base-${mes}`, { agora, dia: hoje, dados: { alunos, totais } });
 }
 
-export async function lerRetrato(t, mes, { agora, hoje, base }) {
+// As presenças de cada aluno de agora, juntas de um mês para o outro.
+function juntarHoras(alunos, listas) {
+  const de = new Map(alunos.map((a) => [a.id, {}]));
+  for (const { leadId, horas } of listas.flat()) if (de.has(leadId)) Object.assign(de.get(leadId), horas);
+  return [...de].map(([id, horas]) => ({ id, horas }));
+}
+
+export async function lerAberturaDaSemana(t, { agora, hoje }) {
+  const seg = segundaDe(hoje);
+  const g = await lerGuardado(t, `times-${seg}`);
+  if (g?.forma === FORMA) return g.dados;
+  const [alunos, deTeste] = await Promise.all([lerClientes(t, { agora, hoje }), lerIdsDeTeste(t)]);
+  const meses = mesesEntre(somarDias(seg, -7 * SEMANAS_DO_TURNO), somarDias(seg, -1));
+  const listas = await Promise.all(meses.map((m) => lerPresencas(t, m, deTeste)));
+  const dados = abrirSemana({ pessoas: juntarHoras(alunos, listas), seg });
+  return guardar(t, `times-${seg}`, { agora, dia: hoje, dados });
+}
+
+export async function lerRetrato(t, mes, { agora, hoje, base, abertura }) {
   const g = await lerGuardado(t, `retrato-${mes}`);
   if (novo(g, { agora, dia: hoje, validade: VALIDADE.retrato })) return g.dados;
   const [alunos, deTeste, metas] = await Promise.all([lerClientes(t, { agora, hoje }), lerIdsDeTeste(t), lerGuardado(t, 'metas')]);
   const presencas = await lerPresencas(t, mes, deTeste);
+  // A semana pode ter começado no mês passado.
+  const antes = segundaDe(hoje) < `${mes}-01` ? await lerPresencas(t, somarMes(mes, -1), deTeste) : [];
+  const { timeDe } = abertura ?? await lerAberturaDaSemana(t, { agora, hoje });
+  const semana = contarSemana({ pessoas: juntarHoras(alunos, [presencas, antes]), timeDe, hoje });
   return guardar(t, `retrato-${mes}`, {
-    agora, dia: hoje, dados: montarRetrato({ mes, hoje, alunos, presencas, bases: base.alunos, metas: metas?.dados ?? {} }),
+    agora, dia: hoje, dados: { ...montarRetrato({ mes, hoje, alunos, presencas, bases: base.alunos, metas: metas?.dados ?? {} }), semana },
   });
 }
 
