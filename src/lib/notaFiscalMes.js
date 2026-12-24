@@ -2,7 +2,7 @@
 // o que precisa de alguém, a lista por dia e os textos de cada linha. Pura: a
 // aba só desenha. O mês de uma nota é o do dia em que ela sai (emitirEm), o
 // mesmo dia em que o dinheiro entra.
-import { STATUS_NOTA as S, ehServico } from './notaFiscal/notas.js';
+import { STATUS_NOTA as S, ehServico, veioDaNextFit } from './notaFiscal/notas.js';
 import { modoDaForma } from './notaFiscal/config.js';
 import { ddmm, ddmmaaaa, doRecorte } from './financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from './financeiro/titulos.js';
@@ -58,12 +58,14 @@ export function resumoDoMes(notas, hoje) {
   return { ...r, totalCentavos: r.emitidas.centavos + r.saindo.centavos + r.voce.centavos + r.agendadas.centavos };
 }
 
+const ROTULO_SEM_NOTA = { produto: 'Produtos', avulsa: 'Avulsas', nextfit: 'Parcelas da Next Fit' };
+
 // O recebido no mês que não leva nota pelo sistema, por motivo, do maior para
-// o menor. `recebidos` é [{ motivo: 'forma' | 'produto' | 'avulsa', forma, valorCentavos }].
+// o menor. `recebidos` é [{ motivo: 'forma' | 'produto' | 'avulsa' | 'nextfit', forma, valorCentavos }].
 export function semNotaDoMes(recebidos) {
   const mapa = new Map();
   for (const r of recebidos || []) {
-    const rotulo = r.motivo === 'forma' ? r.forma : r.motivo === 'produto' ? 'Produtos' : 'Avulsas';
+    const rotulo = r.motivo === 'forma' ? r.forma : ROTULO_SEM_NOTA[r.motivo];
     mapa.set(rotulo, (mapa.get(rotulo) || 0) + (Number(r.valorCentavos) || 0));
   }
   const partes = [...mapa].map(([rotulo, centavos]) => ({ rotulo, centavos })).filter((p) => p.centavos > 0).sort((a, b) => b.centavos - a.centavos);
@@ -82,7 +84,8 @@ export function recebidosSemNota(titulos, { config, notas }) {
     if (!r || !(String(r.data) >= config.desde) || comNota.has(t.id)) continue;
     const motivo = modoDaForma(config, r.forma) === 'nao' ? 'forma'
       : !ehServico(t) ? 'produto'
-        : !t.contratoId && !config.avulsas ? 'avulsa' : null;
+        : !t.contratoId && !config.avulsas ? 'avulsa'
+          : veioDaNextFit(t) ? 'nextfit' : null;
     if (motivo) fora.push({ motivo, forma: r.forma, valorCentavos: totalRecebidoCentavos(r) });
   }
   return fora;

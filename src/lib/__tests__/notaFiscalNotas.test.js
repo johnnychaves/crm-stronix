@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  SEM_NOTA,
   STATUS_NOTA,
   podeMudar,
   diaUtil,
@@ -246,6 +247,22 @@ describe('notasDoComprovante', () => {
     expect(notas[0].doc.descricao).toBe('Serviços de condicionamento físico na academia. Plano Anual, parcela 1 de 1.');
     const soAgua = { ...misto, itens: [misto.itens[1]] };
     expect(notasDoComprovante({ comprovanteId: 'a', comprovante: soAgua, config, hoje: '2026-12-16' }).motivo).toBe('produto');
+  });
+  // A Next Fit emitiu a nota do plano inteiro na venda: receber a parcela aqui
+  // não pode gerar a segunda.
+  it('parcela que veio da Next Fit não leva nota, e a da Gestão no mesmo recebimento leva', () => {
+    const junto = {
+      ...base,
+      forma: 'Pix',
+      itens: [{ tituloId: 'nf-1', rotulo: '3/12', valorCentavos: 9000 }, { tituloId: 't2', rotulo: '1/12', valorCentavos: 15000 }],
+      tituloIds: ['nf-1', 't2'],
+    };
+    const args = { comprovanteId: 'n', config, hoje: '2026-12-16', titulos: [{ id: 'nf-1', origem: 'nextfit' }, { id: 't2' }, null] };
+    const { notas } = notasDoComprovante({ ...args, comprovante: junto });
+    expect(notas.map((n) => n.doc)).toEqual([expect.objectContaining({ valorCentavos: 15000, tituloIds: ['t2'], parcela: 'parcela 1 de 12' })]);
+    const soNextFit = { ...junto, itens: [junto.itens[0]], tituloIds: ['nf-1'] };
+    expect(notasDoComprovante({ ...args, comprovante: soNextFit })).toEqual({ notas: [], motivo: 'nextfit' });
+    expect(SEM_NOTA.nextfit).toBeTruthy();
   });
   it('avulsa sai quando a academia liga', () => {
     const cfg = { ...config, avulsas: true };

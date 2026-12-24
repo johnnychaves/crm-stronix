@@ -63,6 +63,10 @@ describe('o recebido sem nota pelo sistema', () => {
     ], { config, notas: [] });
     expect(semNotaDoMes(r)).toEqual({ centavos: 11700, partes: [{ rotulo: 'Dinheiro', centavos: 10100 }, { rotulo: 'Produtos', centavos: 900 }, { rotulo: 'Avulsas', centavos: 700 }] });
   });
+  it('a parcela da Next Fit aparece com o nome dela', () => {
+    const r = recebidosSemNota([pago({ origem: 'nextfit' }, { forma: 'Pix' }), pago({ id: 'g' }, { forma: 'Pix' })], { config, notas: [] });
+    expect(semNotaDoMes(r)).toEqual({ centavos: 5000, partes: [{ rotulo: 'Parcelas da Next Fit', centavos: 5000 }] });
+  });
   it('não conta o que entrou antes de ligar nem a parcela que tem nota', () => {
     expect(recebidosSemNota([pago({}, { data: '2026-12-04' })], { config, notas: [] })).toEqual([]);
     expect(recebidosSemNota([pago()], { config, notas: [nota({ tituloIds: ['t9'] })] })).toEqual([]);

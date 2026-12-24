@@ -78,6 +78,7 @@ export const SEM_NOTA = Object.freeze({
   cancelado: 'O recebimento foi desfeito.',
   zero: 'Recebimento sem valor.',
   produto: 'Produto não leva nota de serviço.',
+  nextfit: 'A parcela veio da Next Fit, que já emitiu a nota do plano inteiro.',
   forma: 'A academia escolheu não emitir nota pelo sistema nesta forma de pagamento.',
 });
 
@@ -116,6 +117,22 @@ export function diaDoRepasse(dataVenda, k, repasse = REPASSE_PADRAO) {
 // nota de mercadoria, que é outro documento. Item sem tipo é serviço (toda
 // parcela de contrato e a avulsa de hoje).
 export const ehServico = (item) => item?.tipo !== 'produto';
+
+// A parcela importada da Next Fit já teve a nota do plano inteiro emitida lá, na
+// venda. O restante e a renegociação dela guardam a mesma origem.
+export const veioDaNextFit = (titulo) => titulo?.origem === 'nextfit';
+
+// O recebimento sem as parcelas que vieram da Next Fit. Os itens do comprovante
+// não dizem a origem: quem diz são os títulos.
+function semNextFit(comprovante, titulos) {
+  const fora = new Set((titulos || []).filter(veioDaNextFit).map((t) => t.id));
+  if (!fora.size) return comprovante;
+  return {
+    ...comprovante,
+    itens: (comprovante.itens || []).filter((i) => !fora.has(i.tituloId)),
+    tituloIds: (comprovante.tituloIds || []).filter((id) => !fora.has(id)),
+  };
+}
 
 // O valor que a nota leva: o que entrou pelos serviços. Sem o acréscimo, só a
 // parcela.
@@ -241,15 +258,18 @@ export function descricaoDaNota(modelo, valores) {
 // Devolve { notas } ou { notas: [], motivo } com a chave de SEM_NOTA. No
 // `ensaio` (o emissor no ambiente de teste) a conta se inverte: só o cliente de
 // teste gera nota, para o ensaio nunca encostar no recebimento de um aluno.
-export function notasDoComprovante({ comprovanteId, comprovante, lead = null, contrato = null, config, hoje, ensaio = false }) {
+// `titulos` são as parcelas do recebimento, que dizem o que veio da Next Fit.
+export function notasDoComprovante({ comprovanteId, comprovante: recebido, titulos = [], lead = null, contrato = null, config, hoje, ensaio = false }) {
   if (!config?.ligada) return { notas: [], motivo: 'desligada' };
-  if (comprovante?.status !== 'valido') return { notas: [], motivo: 'cancelado' };
+  if (recebido?.status !== 'valido') return { notas: [], motivo: 'cancelado' };
+  const comprovante = semNextFit(recebido, titulos);
   if (!config.desde || !(String(comprovante.data) >= config.desde)) return { notas: [], motivo: 'antes' };
   const deTeste = lead?.teste === true || contrato?.teste === true;
   if (deTeste !== ensaio) return { notas: [], motivo: ensaio ? 'ensaio' : 'teste' };
   if (modoDaForma(config, comprovante.forma) === 'nao') return { notas: [], motivo: 'forma' };
   if (!comprovante.contratoId && !config.avulsas) return { notas: [], motivo: 'avulsa' };
   const itens = comprovante.itens || [];
+  if (!itens.length && recebido.itens?.length) return { notas: [], motivo: 'nextfit' };
   if (itens.length && !itens.some(ehServico)) return { notas: [], motivo: 'produto' };
   const manual = modoDaForma(config, comprovante.forma) === 'manual';
   const valorCentavos = valorDoRecebimento(comprovante, config.comAcrescimo);

@@ -9,6 +9,7 @@ Data: 16/12/2026. Pedido e decisões do Johnny no thread "Construir nota fiscal 
 - **A nota acompanha o que entra.** Pix, dinheiro, débito, boleto e transferência: uma nota no dia do recebimento. Cartão de crédito: uma nota por vez do cartão, no dia do repasse da maquininha (padrão: 30 dias depois e de 30 em 30, sábado e domingo para a segunda; feriado não conta). Nunca a nota cheia do plano na venda.
 - **Só serviço leva nota de serviço.** O item do recebimento com `tipo: 'produto'` (estoque, no futuro) fica fora do valor; recebimento só de produto não gera nota (motivo `produto`). Produto leva NFC-e, outro documento, fora deste escopo.
 - **Por forma de pagamento** (Johnny, 16/12/2026: "Estou exigindo que tu me dê a opção de escolher em quais formas de recebimento vou emitir nota fiscal."): cada forma é Automática (sai sozinha), À mão (fica `aguardando` até alguém clicar em Emitir) ou Não emitir (motivo `forma`). O recebimento sem nota continua no Caixa e nos relatórios, e a tela lembra que a nota de serviço é exigida em qualquer forma e que o contador confirma.
+- **Parcela importada da Next Fit não leva nota** (motivo `nextfit`): lá a nota do plano inteiro sai na venda, e a segunda seria imposto em dobro. Quem diz é a `origem` do título. No recebimento misto, a nota leva só o que é da Gestão.
 - Multa e juros ficam fora da nota por padrão (`comAcrescimo` false), como o contador pediu em 23/12/2026. Até então entravam.
 - Cobrança avulsa sem contrato não leva nota por padrão (`avulsas`).
 - Cliente de teste (`teste: true` no lead ou no contrato) não leva nota em produção. No ensaio é o contrário: só ele gera nota.
@@ -40,7 +41,7 @@ Documentação lida em 22/12/2026: doc.focusnfe.com.br (NFSe Nacional). Como fun
 1. Publicar o bloco `stronix_notas` do `firestore.rules` e os índices (status, emitirEm) e (donoAuthUid, emitirEm) do `firestore.indexes.json`.
 2. O Johnny cola na Vercel, só em Production: `FOCUS_NFE_TOKEN` (de homologação), `FOCUS_NFE_ACADEMIA` e `FOCUS_NFE_AVISO_SEGREDO`. Sem `FOCUS_NFE_AMBIENTE`, é o ensaio.
 3. Ligar, receber uma parcela do cliente de teste e conferir a nota, o cancelamento, o aviso e se o PDF e o XML abrem pelo link fora da conta da Focus. Conferir também a numeração da DPS e os campos do IBS e da CBS com o contador.
-4. **Desligar**, trocar o token pelo de produção com `FOCUS_NFE_AMBIENTE=producao`, fazer novo deploy e ligar de novo. Ligar regrava o `desde`, então nenhum recebimento do período do ensaio leva nota por engano.
+4. **Desligar**, trocar o token pelo de produção com `FOCUS_NFE_AMBIENTE=producao`, fazer novo deploy e ligar de novo. Ligar regrava o `desde`, então nenhum recebimento do período do ensaio leva nota por engano. No mesmo dia, a emissão da Next Fit para.
 
 Na virada ao Supabase, `stronix_notas` vira tabela do schema `gestao`.
 
