@@ -43,6 +43,15 @@ describe('aba Financeiro', () => {
     expect(flow).toBeGreaterThan(flex);
   });
 
+  // Bug de 24/12/2026: a parcela cobrada sozinha no cartão cadastrado dizia "pelo link".
+  it('a paga pela Stripe diz se foi o link ou a cobrança automática', () => {
+    const paga = (id, ordem, pagamentoLink) => ({ id, contratoId: 'k1', ordem, rotulo: id, valorCentavos: 14900, vencimento: '2026-11-10', status: 'pago', recebimento: { valorCentavos: 14900, forma: 'Cartão de crédito', data: '2026-11-10', porId: 'stripe' }, pagamentoLink });
+    const t = texto(render({ titulos: [paga('auto', 0, { via: 'cartao', status: 'ativo' }), paga('mandado', 1, { url: 'https://x', status: 'ativo' })] }));
+    expect(t).toMatch(/auto (?:(?!mandado).)*Cartão de crédito · cobrança automática/);
+    expect(t).toMatch(/mandado .*Cartão de crédito · pelo link/);
+    expect(t.match(/pelo link/g)).toHaveLength(1);
+  });
+
   it('cada situação tem a cor e a nota dela', () => {
     const html = render({ titulos });
     const linha = (id) => html.match(new RegExp(`<tr data-situacao="([a-z]+)"[^>]*>(?:(?!</tr>).)*${id}`))?.[1];

@@ -17,7 +17,6 @@ vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: true }),
 const { handlePay, PAY_ACADEMIAS, COLECOES } = await import('../_pay.js');
 const rec = await import('../_payRecorrencia.js');
 const { handleCartaoPublico, handlePayDiario, cobrarContrato, corpoDaSessao, CARTOES } = rec;
-const { handleCartaoPeloApp } = await import('../_coachCartao.js');
 
 const ACAD = PAY_ACADEMIAS[0];
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
@@ -122,31 +121,6 @@ describe('o link do cartão', () => {
     expect((await equipe('pay-cartao-link', {}, stripeFalsa().opts)).status).toBe(409);
     semear({ contrato: { status: 'cancelado' } });
     expect((await equipe('pay-cartao-link', {}, stripeFalsa().opts)).status).toBe(409);
-  });
-});
-
-describe('o link pedido pelo app do aluno (coach-cartao)', () => {
-  const pedir = async (corpo = {}, acesso = { tenantId: ACAD, tenant: { integrations: { pay: { ligado: true } } } }) => {
-    const [saida, res] = resposta();
-    await handleCartaoPeloApp({ body: { action: 'coach-cartao', leadId: 'l1', contratoId: 'k1', ...corpo } }, res, async () => acesso, { opts: stripeFalsa().opts, agora: AGORA });
-    return saida;
-  };
-  it('devolve só o endereço da página do cartão', async () => {
-    semear();
-    const r = await pedir();
-    expect(r.status).toBe(200);
-    expect(Object.keys(r.corpo)).toEqual(['url']);
-    expect(r.corpo.url).toMatch(/\/cartao\/[a-z-]+\/[A-Za-z0-9]{24}$/);
-  });
-  it('contrato de outro aluno, inexistente, sem recorrência e Pay desligado respondem o mesmo', async () => {
-    semear();
-    const outro = await pedir({ leadId: 'l2' });
-    expect(outro).toMatchObject({ status: 409, corpo: { error: 'cartao_fora' } });
-    expect(await pedir({ contratoId: 'nao-existe' })).toEqual(outro);
-    expect(await pedir({}, { tenantId: ACAD, tenant: {} })).toEqual(outro);
-    semear({ contrato: { recorrenciaRegra: null } });
-    expect(await pedir()).toEqual(outro);
-    expect((await pedir({ contratoId: 'a/b' })).status).toBe(400);
   });
 });
 

@@ -97,6 +97,13 @@ afterEach(() => {
 });
 
 describe('coach-financeiro', () => {
+  // Johnny, 24/12/2026: o cartão do plano se cadastra e se troca só pela Gestão.
+  it('o app não consegue pedir o link do cartão', async () => {
+    const r = await chamar({ action: 'coach-cartao', contratoId: 'k1' });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r)).not.toMatch(/cartao\//);
+  });
+
   it('chave errada responde como as outras ações da ponte', async () => {
     const r = await chamar({}, { chave: generateCoachKey().key });
     expect(r.status).toBe(401);

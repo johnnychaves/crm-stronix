@@ -25,7 +25,7 @@ import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
 import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
 import { LinkPagamentoModal } from '../../../modals/LinkPagamentoModal.jsx';
 import { cancelarLinksDasParcelas } from '../../../lib/pay/chamarPay.js';
-import { payLigado, seloDoLink } from '../../../lib/pay/link.js';
+import { VIA_CARTAO, payLigado, seloDoLink } from '../../../lib/pay/link.js';
 import { CobrancaAutomatica, contratosNoCartao } from './CobrancaAutomatica.jsx';
 import { SeloDaNota } from '../../financeiro/SeloDaNota.jsx';
 import { AppLink } from '../../nav/AppLink.jsx';
@@ -60,7 +60,9 @@ function notaDe(t, situacao, hoje) {
   if (situacao === 'pago') {
     const r = t.recebimento || {};
     const parte = r.valorCentavos != null && r.valorCentavos < t.valorCentavos ? `${brl(r.valorCentavos)} de ${brl(t.valorCentavos)}` : null;
-    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, r.porId === 'stripe' ? 'pelo link' : null].filter(Boolean).join(' · ');
+    // A cobrança do cartão cadastrado também chega pela Stripe, mas ninguém abriu link.
+    const jeito = r.porId !== 'stripe' ? null : t.pagamentoLink?.via === VIA_CARTAO ? 'cobrança automática' : 'pelo link';
+    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, jeito].filter(Boolean).join(' · ');
   }
   if (situacao === 'vencido') return `Venceu há ${plural(diasDeAtraso(t, hoje), 'dia', 'dias')}`;
   if (situacao === 'cancelado') {
