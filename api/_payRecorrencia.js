@@ -42,7 +42,7 @@ import { linkDoCartao, recebimentoDoCartao, recebimentoDoPedido } from '../src/l
 import {
   ID_CARTAO_RE, LINK_CARTAO_DIAS, REC_STATUS, abertasDoContrato, avisoDoContrato, avisosDoAluno, cartaoDaStripe, cobraHoje, depoisDaRecusa, depoisDeResolver, nomeNoAviso,
   ehContratoRecorrente, mensagemDoCartao, motivoDaRecusa, numeroDaTentativa, paginaDoCartao, parcelaDaVez, parcelaDoCadastro, renovaDoContrato,
-  somarDias, textoDaRecusa, titularLimpo,
+  somarDias, textoDaRecusa, textoDaRecusaNaMao, titularLimpo,
 } from '../src/lib/pay/recorrencia.js';
 
 export const CARTOES = 'stronix_pay_cartoes';
@@ -326,6 +326,50 @@ export async function soltarCartao(tenantId, id, menosEste, opts, doContrato = n
 
 const RESERVA_NAO = Object.freeze({ nada: true });
 
+// Antes de cobrar, fecha a página do cartão e o link que ainda podem receber
+// esta parcela. Devolve null com o caminho livre ou por que não dá agora.
+async function fecharOutrosCaminhos({ tenantId, contrato, cartaoId, titulo, agora, opts }) {
+  // O aluno pode estar agora na página de troca do cartão, pagando esta parcela.
+  const linkId = contrato.recorrencia.linkId;
+  if (linkId && linkId !== cartaoId && ID_CARTAO_RE.test(linkId)) {
+    const aberto = await lerDoc(cartaoRef(tenantId, linkId));
+    if (aberto?.status === CARTAO_STATUS.ABERTO && aberto.sessaoId) {
+      const r = await expirarSessaoNaStripe(aberto.sessaoId, opts);
+      if (!r.ok) {
+        const lida = await lerSessaoDoCartao(aberto.sessaoId, opts);
+        if (!lida.ok && lida.status !== 404) return 'esperando';
+        if (lida.ok && lida.dados?.status !== 'expired') return processarSessaoDoCartao({ tenantId, sessaoId: aberto.sessaoId, agora, opts });
+      }
+    }
+  }
+  if (titulo.pagamentoLink?.status === 'ativo') {
+    const feitos = await cancelarLinksDasParcelas({ tenantId, tituloIds: [titulo.id], motivo: 'equipe', quem: { name: 'Sistema' }, agora, opts });
+    if (!feitos.includes(titulo.id)) return 'link_preso';
+  }
+  return null;
+}
+
+// O pedido à Stripe, sem o aluno na tela. Devolve { pi }, { recusa } (o código
+// do banco) ou { esperando } quando não dá para saber.
+async function pedirNoCartao({ contrato, titulo, cartao, metadata, idempotencia, opts }) {
+  const r = await cobrarNaStripe({
+    amount: titulo.valorCentavos, currency: 'brl', customer: cartao.clienteId, payment_method: cartao.metodoId, allowed_payment_method_types: ['card'],
+    off_session: true, confirm: true, description: `${contrato.planName || 'Plano'}, parcela ${titulo.rotulo}`.slice(0, 200),
+    metadata: { tituloId: titulo.id, cartaoId: cartao.id, ...metadata }, expand: ['latest_charge.balance_transaction'],
+  }, { ...opts, idempotencia });
+  if (r.ok) return { pi: r.dados };
+  if (pedidoErrado(r)) {
+    // O erro é do nosso pedido, não do cartão: o aluno não pode levar a culpa.
+    console.error('pay-rec pedido recusado', r.status, motivoDaStripe(r.dados));
+    return { esperando: true };
+  }
+  if (r.status !== 402 && r.status !== 400 && r.status !== 404) return { esperando: true };
+  const e = r.dados?.error || {};
+  // Só o código: a frase da Stripe não vai ao log com dado do aluno.
+  console.warn('pay-rec recusada', r.status, e.code || '-', e.decline_code || '-');
+  return { recusa: r.status === 402 ? e.decline_code || e.code || 'recusado' : 'cartao_fora' };
+}
+
 // Cobra a parcela vencida do contrato no cartão guardado. Devolve 'pago',
 // 'conferir', 'recusado', 'esperando' (a Stripe não respondeu; a próxima rodada
 // confere) ou por que nada foi cobrado.
@@ -341,30 +385,16 @@ export async function cobrarContrato({ tenantId, contratoId, forcar = false, ago
   const cartao = ID_CARTAO_RE.test(contrato.recorrencia.cartaoId) ? await lerDoc(cartaoRef(tenantId, contrato.recorrencia.cartaoId)) : null;
   if (!cartao?.metodoId || !cartao.clienteId) return 'sem_cartao';
   if (cartao.ambiente !== cfg.ambiente) return 'outro_ambiente';
-  // O aluno pode estar agora na página de troca do cartão, pagando esta parcela.
-  const linkId = contrato.recorrencia.linkId;
-  if (linkId && linkId !== cartao.id && ID_CARTAO_RE.test(linkId)) {
-    const aberto = await lerDoc(cartaoRef(tenantId, linkId));
-    if (aberto?.status === CARTAO_STATUS.ABERTO && aberto.sessaoId) {
-      const r = await expirarSessaoNaStripe(aberto.sessaoId, opts);
-      if (!r.ok) {
-        const lida = await lerSessaoDoCartao(aberto.sessaoId, opts);
-        if (!lida.ok && lida.status !== 404) return 'esperando';
-        if (lida.ok && lida.dados?.status !== 'expired') return processarSessaoDoCartao({ tenantId, sessaoId: aberto.sessaoId, agora, opts });
-      }
-    }
-  }
-  if (titulo.pagamentoLink?.status === 'ativo') {
-    const feitos = await cancelarLinksDasParcelas({ tenantId, tituloIds: [titulo.id], motivo: 'equipe', quem: { name: 'Sistema' }, agora, opts });
-    if (!feitos.includes(titulo.id)) return 'link_preso';
-  }
+  if (titulo.cartaoManual?.processando) return (await cobrarParcela({ tenantId, contratoId, tituloId: titulo.id, agora, opts })).resultado;
+  const preso = await fecharOutrosCaminhos({ tenantId, contrato, cartaoId: cartao.id, titulo, agora, opts });
+  if (preso) return preso;
 
   // Reserva: a tentativa fica marcada antes do pedido.
   const reserva = await adminDb.runTransaction(async (tx) => {
     const [cSnap, tSnap] = await tx.getAll(col(tenantId, COLECOES.contratos).doc(contratoId), col(tenantId, COLECOES.titulos).doc(titulo.id));
     const c = cSnap.data();
     const t = tSnap.data();
-    if (!c || t?.status !== STATUS_TITULO.ABERTO || t.valorCentavos !== titulo.valorCentavos || t.vencimento > hoje) return RESERVA_NAO;
+    if (!c || t?.status !== STATUS_TITULO.ABERTO || t.valorCentavos !== titulo.valorCentavos || t.vencimento > hoje || t.cartaoManual?.processando) return RESERVA_NAO;
     if (c.recorrencia?.cartaoId !== contrato.recorrencia.cartaoId || !cobraHoje({ contrato: c, titulo, hoje, forcar })) return RESERVA_NAO;
     const n = numeroDaTentativa(c.recorrencia, titulo.id);
     const repetida = c.recorrencia.tentativa?.processando === true && c.recorrencia.tentativa.tituloId === titulo.id;
@@ -385,22 +415,9 @@ export async function cobrarContrato({ tenantId, contratoId, forcar = false, ago
   }
   let recusa = null;
   if (!pi) {
-    const r = await cobrarNaStripe({
-      amount: titulo.valorCentavos, currency: 'brl', customer: cartao.clienteId, payment_method: cartao.metodoId, allowed_payment_method_types: ['card'],
-      off_session: true, confirm: true, description: `${contrato.planName || 'Plano'}, parcela ${titulo.rotulo}`.slice(0, 200),
-      metadata: { tituloId: titulo.id, cartaoId: cartao.id, tentativa: n }, expand: ['latest_charge.balance_transaction'],
-    }, { ...opts, idempotencia: `rec-${titulo.id}-${cartao.id}-${n}` });
-    if (r.ok) pi = r.dados;
-    else if (pedidoErrado(r)) {
-      // O erro é do nosso pedido, não do cartão: o aluno não pode levar a culpa.
-      console.error('pay-rec pedido recusado', r.status, motivoDaStripe(r.dados));
-      return 'esperando';
-    } else if (r.status === 402 || r.status === 400 || r.status === 404) {
-      const e = r.dados?.error || {};
-      // Só o código: a frase da Stripe não vai ao log com dado do aluno.
-      console.warn('pay-rec recusada', r.status, e.code || '-', e.decline_code || '-');
-      recusa = r.status === 402 ? e.decline_code || e.code || null : 'cartao_fora';
-    } else return 'esperando';
+    const r = await pedirNoCartao({ contrato, titulo, cartao, metadata: { tentativa: n }, idempotencia: `rec-${titulo.id}-${cartao.id}-${n}`, opts });
+    if (r.esperando) return 'esperando';
+    ({ pi = null, recusa = null } = r);
   }
   if (pi && pi.status === 'processing') return 'esperando';
   const pago = pi ? recebimentoDoCartao(pi) : null;
@@ -427,6 +444,88 @@ export async function cobrarContrato({ tenantId, contratoId, forcar = false, ago
   });
   if (marcada) await avisarRecusa({ tenantId, contrato, titulo, ...marcada, agora, opts });
   return 'recusado';
+}
+
+// Cobra na hora a parcela que a equipe escolheu no Receber, vencida ou não. É
+// à parte da cobrança do mês: a reserva fica na parcela, e a recusa não conta
+// nas 3 tentativas, não bloqueia nem avisa o aluno, que está no balcão.
+// Devolve { resultado, motivo, comprovante }, com os resultados do cobrarContrato.
+export async function cobrarParcela({ tenantId, contratoId, tituloId, quem = null, agora = new Date(), opts }) {
+  const cfg = configDaStripe(opts?.env);
+  if (!cfg) return { resultado: 'sem_chave' };
+  const hoje = hojeEmBrasilia(agora);
+  const contrato = await lerContrato(tenantId, contratoId);
+  if (!contrato) return { resultado: 'sumiu' };
+  const tRef = col(tenantId, COLECOES.titulos).doc(tituloId);
+  const titulo = await lerDoc(tRef);
+  if (titulo?.contratoId !== contratoId || titulo.status !== STATUS_TITULO.ABERTO || !(titulo.valorCentavos > 0)) return { resultado: 'mudou' };
+
+  // Um pedido de antes ficou sem resposta: a Stripe diz se já cobrou.
+  let pi = null;
+  let manual = titulo.cartaoManual?.processando ? titulo.cartaoManual : null;
+  if (manual) {
+    const usado = ID_CARTAO_RE.test(manual.cartaoId || '') ? await lerDoc(cartaoRef(tenantId, manual.cartaoId)) : null;
+    const lista = await pagamentosDoCliente(usado?.clienteId, opts);
+    if (!lista.ok) return { resultado: 'esperando' };
+    pi = (lista.dados?.data || []).find((p) => p.metadata?.tituloId === tituloId && p.metadata?.manual === manual.id) || null;
+  }
+  let recusa = null;
+  if (!pi) {
+    if (!cobraHoje({ contrato, titulo, hoje, forcar: true })) return { resultado: contrato.recorrencia?.cartaoId ? 'nada' : 'sem_cartao' };
+    const cartao = ID_CARTAO_RE.test(contrato.recorrencia.cartaoId) ? await lerDoc(cartaoRef(tenantId, contrato.recorrencia.cartaoId)) : null;
+    if (!cartao?.metodoId || !cartao.clienteId) return { resultado: 'sem_cartao' };
+    if (cartao.ambiente !== cfg.ambiente) return { resultado: 'outro_ambiente' };
+    const preso = await fecharOutrosCaminhos({ tenantId, contrato, cartaoId: cartao.id, titulo, agora, opts });
+    if (preso) return { resultado: preso === 'link_preso' ? preso : ['esperando', 'aberta', 'stripe_fora'].includes(preso) ? 'esperando' : 'mudou' };
+
+    manual = await adminDb.runTransaction(async (tx) => {
+      const [cSnap, tSnap] = await tx.getAll(col(tenantId, COLECOES.contratos).doc(contratoId), tRef);
+      const c = cSnap.data();
+      const t = tSnap.data();
+      if (t?.status !== STATUS_TITULO.ABERTO || t.valorCentavos !== titulo.valorCentavos) return null;
+      if (c?.recorrencia?.cartaoId !== cartao.id || !cobraHoje({ contrato: c, titulo: t, hoje, forcar: true })) return null;
+      // A cobrança do mês está no meio desta mesma parcela.
+      if (c.recorrencia.tentativa?.processando && c.recorrencia.tentativa.tituloId === tituloId) return { esperando: true };
+      const repete = t.cartaoManual?.processando && t.cartaoManual.cartaoId === cartao.id;
+      const novo = repete ? t.cartaoManual : { id: crypto.randomBytes(8).toString('hex'), cartaoId: cartao.id, em: agora.toISOString(), processando: true, porNome: quem?.name || null };
+      tx.update(tRef, { cartaoManual: novo });
+      return novo;
+    });
+    if (!manual) return { resultado: 'mudou' };
+    if (manual.esperando) return { resultado: 'esperando' };
+    const r = await pedirNoCartao({ contrato, titulo, cartao, metadata: { manual: manual.id }, idempotencia: `mao-${tituloId}-${manual.id}`, opts });
+    if (r.esperando) return { resultado: 'esperando' };
+    ({ pi = null, recusa = null } = r);
+  }
+  if (pi?.status === 'processing') return { resultado: 'esperando' };
+  const pago = pi ? recebimentoDoCartao(pi) : null;
+  if (pago) {
+    const r = await darBaixaPeloLink({
+      tenantId, tituloId, pago, agora,
+      linkProprio: (t) => linkDoCartao({ id: pi.id, valorCentavos: t.valorCentavos, ambiente: cfg.ambiente, agoraIso: agora.toISOString() }),
+    });
+    if (r !== 'pago' && r !== 'ja') return { resultado: r };
+    return { resultado: 'pago', comprovante: await comprovanteDaParcela(tenantId, tituloId) };
+  }
+  const motivo = motivoDaRecusa(recusa || pi?.last_payment_error?.decline_code || pi?.last_payment_error?.code);
+  await adminDb.runTransaction(async (tx) => {
+    const [tSnap, lSnap] = await tx.getAll(tRef, col(tenantId, COLECOES.leads).doc(contrato.leadId || '_'));
+    const m = tSnap.data()?.cartaoManual;
+    if (m?.id !== manual.id || !m.processando) return;
+    tx.update(tRef, { cartaoManual: { ...m, processando: false, motivo } });
+    if (lSnap.exists) tx.set(col(tenantId, COLECOES.interacoes).doc(), linhaDoSistema(lSnap, textoDaRecusaNaMao({ titulo, motivo, porNome: m.porNome })));
+  });
+  return { resultado: 'recusado', motivo };
+}
+
+// O comprovante que a baixa acabou de criar, para a janela oferecer Enviar e Imprimir.
+async function comprovanteDaParcela(tenantId, tituloId) {
+  const snap = await col(tenantId, COLECOES.comprovantes).where('tituloIds', 'array-contains', tituloId).get();
+  const d = snap.docs.find((x) => x.data().status === 'valido');
+  if (!d) return null;
+  const dados = { id: d.id, ...d.data() };
+  delete dados.criadoEm;
+  return dados;
 }
 
 // O aluno fica sabendo na hora, com o link para trocar o cartão ou pagar por Pix.
@@ -575,9 +674,14 @@ export async function handleRecorrencia(req, res, { opts, agora = new Date() } =
       if (lead?.consultantAuthUid !== donoAuthUid) return responder(res, refusal(403, 'outro_dono', PAY_MSG.outroDono));
     }
     if (action === 'pay-rec-cobrar') {
-      const resultado = await cobrarContrato({ tenantId, contratoId, forcar: true, agora, opts });
-      const recusa = recusaDoCobrar(resultado);
-      return recusa ? responder(res, recusa) : res.status(200).json({ resultado });
+      // Com a parcela, é o Receber: cobra a escolhida. Sem ela, a vencida mais antiga.
+      const { tituloId } = req.body;
+      if (tituloId != null && !ID_RE.test(String(tituloId))) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
+      const r = tituloId != null
+        ? await cobrarParcela({ tenantId, contratoId, tituloId: String(tituloId), quem: { name: quem.name }, agora, opts })
+        : { resultado: await cobrarContrato({ tenantId, contratoId, forcar: true, agora, opts }) };
+      const recusa = recusaDoCobrar(r.resultado);
+      return recusa ? responder(res, recusa) : res.status(200).json(r);
     }
     const autor = { id: quem.id, name: quem.name, authUid: uid };
     let r = null;

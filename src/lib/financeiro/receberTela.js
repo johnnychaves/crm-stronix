@@ -3,6 +3,9 @@
 // acrescimo.js.
 export const CREDITO = 'Cartão de crédito';
 export const DEBITO = 'Cartão de débito';
+// A cobrança no cartão cadastrado (plano com recorrência). Só existe na tela: quem
+// grava é o servidor, como Cartão de crédito.
+export const PAY = 'STRONIX Pay';
 
 // valor: o que se grava. nome: o que o botão diz (o Pix também cobre depósito).
 export const FORMAS_PRINCIPAIS = [

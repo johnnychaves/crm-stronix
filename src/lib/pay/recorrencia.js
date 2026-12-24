@@ -135,6 +135,14 @@ export const motivoDaRecusa = (codigo) => MOTIVOS[codigo] || 'O banco não aprov
 
 export const cartaoTexto = (cartao) => (cartao?.final ? `${cartao.bandeira || 'Cartão'} final ${cartao.final}` : 'Cartão');
 
+// O STRONIX Pay como forma de pagamento no Receber: só no plano com recorrência
+// que ainda cobra, porque a autorização do aluno vale para aquele plano.
+export const recebeNoPay = (contrato) => ehContratoRecorrente(contrato) && contrato.status !== 'cancelado'
+  && contrato.status !== 'trancado' && contrato.recorrencia?.status !== REC_STATUS.ENCERRADA;
+// O cartão cadastrado do plano, que a equipe pode cobrar agora. null sem cartão.
+export const cartaoParaCobrar = (contrato) => (recebeNoPay(contrato) && contrato.recorrencia?.cartaoId && contrato.recorrencia.cartao?.final
+  ? contrato.recorrencia.cartao : null);
+
 // `venceEm` é 'AAAA-MM'. O cartão vale até o fim do mês impresso nele.
 export const cartaoVencido = (cartao, hoje) => /^\d{4}-\d{2}$/.test(cartao?.venceEm || '') && cartao.venceEm < hoje.slice(0, 7);
 export function cartaoAVencer(cartao, hoje) {
@@ -434,6 +442,9 @@ export function textoDaRecusa({ titulo, rec }) {
   const fim = t.proximaEm ? `Tenta de novo em ${ddmm(t.proximaEm)}.` : 'As tentativas acabaram, e o aluno entrou em Clientes bloqueados.';
   return `Cartão recusado na parcela ${titulo.rotulo}, de ${reais(titulo.valorCentavos)}. ${t.motivo || 'O banco não aprovou'}. ${fim}`;
 }
+
+// A cobrança que a equipe pediu no Receber e o banco recusou.
+export const textoDaRecusaNaMao = ({ titulo, motivo, porNome }) => `Cartão recusado na parcela ${titulo.rotulo}, de ${reais(titulo.valorCentavos)}${porNome ? `, cobrada por ${porNome}` : ''}. ${motivo}. Nada foi cobrado.`;
 
 // O dono do cartão, quando não é o aluno. null se o nome ou o CPF não servem.
 // O CPF fica só no documento do aceite, que ninguém lê pelo navegador.

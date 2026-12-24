@@ -271,6 +271,92 @@ describe('a cobrança do mês', () => {
   });
 });
 
+// Johnny, 24/12/2026: "eu de forma manual, forçar o processamento", com a
+// parcela em aberto, pela janela Receber.
+describe('a parcela cobrada na mão, pelo Receber', () => {
+  const cobrar = (s, tituloId = 't2') => equipe('pay-rec-cobrar', { tituloId }, s.opts);
+  const daT2 = (extra = {}) => cobranca({ metadata: { tituloId: 't2' }, ...extra });
+
+  it('cobra a que ainda não venceu, dá baixa e devolve o comprovante', async () => {
+    comCartao();
+    const s = stripeFalsa({ 'POST /payment_intents': [200, daT2()] });
+    const r = await cobrar(s);
+    expect(r).toMatchObject({ status: 200, corpo: { resultado: 'pago', comprovante: { tituloIds: ['t2'], status: 'valido' } } });
+    const [p] = s.feitos('POST /payment_intents');
+    expect(p.corpo).toMatchObject({ amount: '27390', off_session: 'true', 'metadata[tituloId]': 't2', 'metadata[cartaoId]': CARTAO });
+    expect(p.idem).toBe(`mao-t2-${p.corpo['metadata[manual]']}`);
+    expect(ler(COLECOES.titulos, 't2')).toMatchObject({ status: 'pago', cartaoManual: { processando: false, porNome: 'Ana Gestora' } });
+    expect(ler(COLECOES.titulos, 't1').status).toBe('aberto');
+    expect((await cobrar(s)).status).toBe(409);
+    expect(s.feitos('POST /payment_intents')).toHaveLength(1);
+  });
+  it('a recusa não conta nas tentativas, não bloqueia nem avisa o aluno, e dá para tentar de novo', async () => {
+    comCartao();
+    const antes = ler(COLECOES.contratos, 'k1').recorrencia;
+    const s = stripeFalsa({ 'POST /payment_intents': recusa() });
+    for (let i = 0; i < 4; i += 1) expect((await cobrar(s)).corpo).toEqual({ resultado: 'recusado', motivo: 'Sem limite no cartão' });
+    expect(ler(COLECOES.contratos, 'k1').recorrencia).toEqual(antes);
+    expect(ler(COLECOES.titulos, 't2')).toMatchObject({ status: 'aberto', cartaoManual: { processando: false } });
+    expect(ler(COLECOES.titulos, 't2').cartaoRecusado).toBeUndefined();
+    expect(new Set(s.pedidos.map((p) => p.idem)).size).toBe(4);
+    expect(lista(CARTOES)).toHaveLength(1); // o aviso ao aluno criaria um link novo
+    expect(lista(COLECOES.interacoes)[0].text).toBe('Cartão recusado na parcela 2 de 12, de R$ 273,90, cobrada por Ana Gestora. Sem limite no cartão. Nada foi cobrado.');
+  });
+  it('sem resposta, procura na Stripe antes de cobrar de novo', async () => {
+    comCartao();
+    let fora = true;
+    const s = stripeFalsa({
+      'POST /payment_intents': () => (fora ? [0] : [200, daT2()]),
+      'GET /payment_intents': () => [200, { data: fora ? [] : [daT2({ metadata: { tituloId: 't2', cartaoId: CARTAO, manual: ler(COLECOES.titulos, 't2').cartaoManual.id } })] }],
+    });
+    expect((await cobrar(s)).corpo).toEqual({ resultado: 'esperando' });
+    // A Stripe ainda não tem o pedido: repete com a mesma chave.
+    await cobrar(s);
+    const envios = s.feitos('POST /payment_intents');
+    expect(envios).toHaveLength(2);
+    expect(envios[1].idem).toBe(envios[0].idem);
+    fora = false;
+    expect((await cobrar(s)).corpo).toMatchObject({ resultado: 'pago' });
+    expect(s.feitos('POST /payment_intents')).toHaveLength(2);
+  });
+  it('a cobrança do mês e a da mão não cobram a mesma parcela juntas', async () => {
+    comCartao({ tentativa: { tituloId: 't1', n: 1, em: '2026-12-24', processando: true, proximaEm: null } });
+    let s = stripeFalsa({ 'POST /payment_intents': [200, cobranca()] });
+    expect((await cobrar(s, 't1')).corpo).toEqual({ resultado: 'esperando' });
+    expect(s.pedidos).toHaveLength(0);
+    // Ao contrário: a da mão ficou sem resposta, e a tarefa termina a mesma.
+    comCartao({}, { t1: { cartaoManual: { id: 'abc', cartaoId: CARTAO, processando: true } } });
+    s = stripeFalsa({ 'GET /payment_intents': [200, { data: [cobranca({ metadata: { tituloId: 't1', cartaoId: CARTAO, manual: 'abc' } })] }] });
+    expect(await cobrarContrato({ tenantId: ACAD, contratoId: 'k1', agora: AGORA, opts: s.opts })).toBe('pago');
+    expect(s.feitos('POST /payment_intents')).toHaveLength(0);
+    expect(ler(COLECOES.titulos, 't1')).toMatchObject({ status: 'pago', cartaoManual: { processando: false } });
+  });
+  it('a devolvida pode ser cobrada de novo, e a bloqueada paga solta o contrato', async () => {
+    comCartao({ status: 'bloqueada', bloqueadaEm: '2026-12-20', tentativa: { tituloId: 't1', n: 3, proximaEm: null } }, { t1: { pagamentoLink: { id: 'x', status: 'pago', pedido: { id: 'pi_Antigo123' } } } });
+    const s = stripeFalsa({ 'POST /payment_intents': [200, cobranca()] });
+    expect((await cobrar(s, 't1')).corpo.resultado).toBe('pago');
+    expect(ler(COLECOES.contratos, 'k1').recorrencia).toMatchObject({ status: 'ativa', bloqueadaEm: null, tentativa: null });
+  });
+  it.each([
+    ['de outro contrato', {}, { t2: { contratoId: 'k9' } }],
+    ['já paga', {}, { t2: { status: 'pago' } }],
+    ['do contrato trancado', {}, { contrato: { status: 'trancado' } }],
+    ['depois do último dia do aviso prévio', { saida: { ate: '2027-01-23' } }, {}],
+  ])('não cobra a parcela %s', async (_, extra, resto) => {
+    comCartao(extra, resto);
+    const s = stripeFalsa({ 'POST /payment_intents': [200, daT2()] });
+    expect((await cobrar(s)).status).toBe(409);
+    expect(s.pedidos).toHaveLength(0);
+  });
+  it('sem cartão ou com o id torto, recusa sem falar com a Stripe', async () => {
+    semear({ recorrencia: { status: 'aguardando', cartaoId: null } });
+    const s = stripeFalsa();
+    expect((await cobrar(s)).corpo.error).toBe('sem_cartao');
+    expect((await cobrar(s, '../x')).status).toBe(400);
+    expect(s.pedidos).toHaveLength(0);
+  });
+});
+
 describe('a tarefa da manhã', () => {
   const rodar = async (s, agora = AGORA, segredo = 'x') => {
     const [saida, res] = resposta();

@@ -10,6 +10,8 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { desligado } from './fixtures/desligado.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => {}) }));
+vi.mock('../pay/chamarPay.js', () => ({ chamarPay: vi.fn(), cancelarLinksDasParcelas: vi.fn() }));
+const { chamarPay } = await import('../pay/chamarPay.js');
 const { receberTitulos } = await import('../financeiro/titulosWrites.js');
 const { ReceberTitulosModal } = await import('../../modals/ReceberTitulosModal.jsx');
 
@@ -31,13 +33,13 @@ const CPF_OK = '529.982.247-25';
 let root = null;
 const onDone = vi.fn();
 const onClose = vi.fn();
-async function montar({ titulo = T4, titulos = TODOS, contrato = { planName: 'Clube+ Flow', parcelasRegra: 10 }, marcados } = {}) {
+async function montar({ titulo = T4, titulos = TODOS, contrato = { planName: 'Clube+ Flow', parcelasRegra: 10 }, marcados, pay } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
-      h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia' }, titulo, titulos, contrato, marcados, agora: AGORA, onClose, onDone })));
+      h(ReceberTitulosModal, { db: {}, lead, appUser: { id: 'c1', name: 'Bia', ...(pay ? { tenantPay: { ligado: true }, tenantModules: ['faltosos'] } : {}) }, titulo, titulos, contrato, marcados, agora: AGORA, onClose, onDone })));
   });
 }
 afterEach(async () => {
@@ -666,5 +668,57 @@ describe('Receber títulos: a parcela marcada que muda com o pop-up aberto', () 
     expect(desligado(receber())).toBe(true);
     await clicar(receber());
     expect(receberTitulos).not.toHaveBeenCalled();
+  });
+});
+
+// Johnny, 24/12/2026: na forma de pagamento escolhe o STRONIX Pay, e aí
+// aparecem os cartões cadastrados.
+describe('STRONIX Pay no Receber', () => {
+  const cartao = { bandeira: 'Visa', final: '4242', venceEm: '2030-12' };
+  const RECORRENTE = { id: 'k1', planName: 'No Limit', status: 'ativo', recorrenciaRegra: { renova: false }, recorrencia: { status: 'ativa', cartaoId: 'c', cartao } };
+  const cobrar = () => clicar(document.body.querySelector('[data-slot="receber"]'));
+
+  it('só aparece com o Pay ligado e no plano com recorrência', async () => {
+    await montar({ contrato: RECORRENTE });
+    expect(radio('STRONIX Pay')).toBeUndefined();
+    await act(async () => { root.unmount(); });
+    await montar({ pay: true });
+    expect(radio('STRONIX Pay')).toBeUndefined();
+    await act(async () => { root.unmount(); });
+    await montar({ pay: true, contrato: { ...RECORRENTE, status: 'trancado' } });
+    expect(radio('STRONIX Pay')).toBeUndefined();
+  });
+  it('abre os cartões e cobra a parcela escolhida, uma por vez', async () => {
+    chamarPay.mockResolvedValue({ resultado: 'pago', comprovante: null });
+    await montar({ pay: true, contrato: RECORRENTE, titulo: T5, marcados: ['t5', 't6'] });
+    expect(corpo()).not.toContain('Cartões cadastrados');
+    await forma('STRONIX Pay');
+    expect(corpo()).toContain('Cartões cadastrados');
+    expect(corpo()).toContain('Visa final 4242');
+    expect(corpo()).toContain('Vale até 12/2030');
+    expect(document.body.querySelector('[data-slot="receber"]').textContent).toBe('Cobrar R$ 273,90 no cartão');
+    await cobrar();
+    expect(chamarPay).toHaveBeenCalledExactlyOnceWith('pay-rec-cobrar', { contratoId: 'k1', tituloId: 't5' });
+    expect(receberTitulos).not.toHaveBeenCalled();
+    expect(corpo()).toContain('Visa final 4242');
+    expect(document.body.querySelector('[data-slot="receber"]')).toBeNull();
+  });
+  it('a recusa fica na janela, e dá para receber de outra forma', async () => {
+    chamarPay.mockResolvedValue({ resultado: 'recusado', motivo: 'Sem limite no cartão' });
+    await montar({ pay: true, contrato: RECORRENTE });
+    await forma('STRONIX Pay');
+    await cobrar();
+    expect(corpo()).toContain('Cartão recusado. Sem limite no cartão. Nada foi cobrado.');
+    await forma('Dinheiro');
+    expect(corpo()).not.toContain('Cartão recusado');
+    await cobrar();
+    expect(receberTitulos.mock.calls[0][0].recebimento.forma).toBe('Dinheiro');
+  });
+  it('sem cartão cadastrado, diz onde mandar o link e não cobra', async () => {
+    await montar({ pay: true, contrato: { ...RECORRENTE, recorrencia: { status: 'aguardando' } } });
+    await forma('STRONIX Pay');
+    expect(corpo()).toContain('Nenhum cartão cadastrado.');
+    await cobrar();
+    expect(chamarPay).not.toHaveBeenCalled();
   });
 });

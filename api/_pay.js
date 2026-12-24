@@ -410,8 +410,10 @@ export function darBaixaPeloLink({ tenantId, tituloId, pago, linkProprio = null,
     const proprio = linkProprio ? linkProprio(titulo) : null;
     const link = (titulo.status === STATUS_TITULO.ABERTO && proprio) || titulo.pagamentoLink || proprio;
     const motivo = conferenciaDoPagamento({ titulo, link, pago });
+    // A cobrança pedida no Receber (cobrarParcela) termina junto com a baixa.
+    const semManual = titulo.cartaoManual?.processando ? { cartaoManual: { ...titulo.cartaoManual, processando: false } } : {};
     if (motivo) {
-      tx.update(ref, conferirPatch({ link, pago, motivo }));
+      tx.update(ref, { ...conferirPatch({ link, pago, motivo }), ...semManual });
       return 'conferir';
     }
     const [leadSnap, contratoSnap, configSnap] = await tx.getAll(
@@ -433,7 +435,7 @@ export function darBaixaPeloLink({ tenantId, tituloId, pago, linkProprio = null,
       hoje: hojeEmBrasilia(agora),
       carimbo: TS(),
     });
-    tx.update(ref, b.tituloPatch);
+    tx.update(ref, { ...b.tituloPatch, ...semManual });
     // Paga por Pix ou no cartão, a parcela que segurava a cobrança todo mês solta o contrato.
     const rec = contratoSnap.exists ? contratoSnap.data().recorrencia : null;
     if (rec?.tentativa?.tituloId === titulo.id) tx.update(col(tenantId, COLECOES.contratos).doc(titulo.contratoId), { recorrencia: depoisDeResolver(rec, hojeEmBrasilia(agora)) });
