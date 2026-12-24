@@ -136,7 +136,7 @@ const desfazer = (id) => {
   });
 };
 const configurar = (nf = {}) => ctx.banco.semear(`${BASE}/stronix_config/financeiro`, {
-  notaFiscal: { ligada: true, desde: '2026-12-01', cnpj: '11222333000181', codigoTributacao: '060401', codigoNbs: '126023000', ...nf },
+  notaFiscal: { ligada: true, desde: '2026-12-01', cnpj: '11222333000181', inscricaoMunicipal: '27614921', codigoTributacao: '060401', codigoNbs: '126023000', ...nf },
 });
 const ENDERECO = { cep: '90010-150', street: 'Rua dos Andradas', number: '100', complement: 'ap 12', neighborhood: 'Centro Histórico', city: 'Porto Alegre', state: 'RS' };
 const lead = (extra = {}) => ctx.banco.semear(`${BASE}/stronix_leads/lead1`, { name: 'Ana Souza', cpf: CPF, email: 'ana@exemplo.com', whatsapp: '(51) 99999-8888', address: ENDERECO, ...extra });

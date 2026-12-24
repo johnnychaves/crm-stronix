@@ -58,7 +58,7 @@ const chaveDaEmissao = () => document.querySelector(`[role="switch"][aria-label=
 const janela = () => document.querySelector('[role="dialog"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button, a')].find((b) => b.textContent.trim() === texto) || null;
 const clicar = async (el) => { await act(async () => { el.click(); }); };
-const PRONTA = { cnpj: CNPJ_OK, codigoTributacao: '060401', codigoNbs: '126023000' };
+const PRONTA = { cnpj: CNPJ_OK, inscricaoMunicipal: '27614921', codigoTributacao: '060401', codigoNbs: '126023000' };
 
 describe('a chave que liga a emissão', () => {
   it('sem o emissor conectado, não liga', async () => {
@@ -70,7 +70,7 @@ describe('a chave que liga a emissão', () => {
     servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
     await montar({ cnpj: CNPJ_OK });
     expect(chaveDaEmissao().disabled).toBe(true);
-    expect(situacao()).toContain('Falta preencher: código do serviço e código NBS.');
+    expect(situacao()).toContain('Falta preencher: inscrição municipal, código do serviço e código NBS.');
   });
 
   it('pronta e conectada: pede confirmação e só depois liga', async () => {
@@ -163,7 +163,7 @@ describe('a configuração na página da nota fiscal', () => {
 
   it('sem nada preenchido: desligada e diz o que falta', async () => {
     await montar(undefined);
-    expect(situacao()).toBe('Desligada. Falta preencher: CNPJ da academia, código do serviço e código NBS. A emissão liga quando o emissor de notas estiver conectado.');
+    expect(situacao()).toBe('Desligada. Falta preencher: CNPJ da academia, inscrição municipal, código do serviço e código NBS. A emissão liga quando o emissor de notas estiver conectado.');
     expect(campo('Município (IBGE)').value).toBe('4314902');
     expect(campo('Primeiro repasse').value).toBe('30');
   });
@@ -237,7 +237,7 @@ describe('a configuração na página da nota fiscal', () => {
   it('mostra os exemplos do texto e do repasse', async () => {
     await montar(undefined);
     expect(document.querySelector('[data-slot="exemplo-texto"]').textContent)
-      .toBe('Exemplo: Mensalidade Plano Anual, parcela 4 de 10, repasse 2 de 10 do cartão.');
+      .toBe('Exemplo: Serviços de condicionamento físico na academia. Plano Anual, parcela 4 de 10, repasse 2 de 10 do cartão.');
     expect(document.querySelector('[data-slot="exemplo-repasse"]').textContent).toMatch(/^Exemplo: um plano de R\$ 1\.200,00 em 10x no cartão, recebido hoje, vira 10 notas de R\$ 120,00\./);
   });
 });

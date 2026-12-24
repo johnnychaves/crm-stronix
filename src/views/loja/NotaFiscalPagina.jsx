@@ -19,7 +19,7 @@ import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { lerPercentual, percentualTexto } from '../../lib/financeiro/config.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import {
-  CAMPOS_DA_DESCRICAO, cnpjTexto, codigoTributacaoTexto, DESCRICAO_MAX, FORMAS_DA_NOTA, lerCodigoDigitado, modoDaForma, problemaDaNota,
+  CAMPOS_DA_DESCRICAO, cnpjTexto, codigoTributacaoTexto, DESCRICAO_MAX, DESCRICAO_PADRAO, FORMAS_DA_NOTA, lerCodigoDigitado, modoDaForma, problemaDaNota,
 } from '../../lib/notaFiscal/config.js';
 import { avisoDasFormas, exemploDoRepasse, exemploDoTexto } from '../../lib/notaFiscalTela.js';
 import { cn } from '../../lib/utils.js';
@@ -157,7 +157,7 @@ export function NotaFiscalPagina({ cfg, emissor, onSalvar, agora, gestor = false
           <SettingsPanel title="Empresa que emite" padded>
             <div className={TRES}>
               <CampoNota campo="cnpj" rotulo="CNPJ" vazio="00.000.000/0000-00" ajuda="O CNPJ da academia que presta o serviço." valor={cfg.cnpj} ler={lerCodigoDigitado} texto={(v) => (v ? cnpjTexto(v) : '')} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="inscricaoMunicipal" rotulo="Inscrição municipal" vazio="só números" ajuda="Opcional no Emissor Nacional. O contador confirma." valor={cfg.inscricaoMunicipal} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
+              <CampoNota campo="inscricaoMunicipal" rotulo="Inscrição municipal" vazio="000.000.0.0" ajuda="Vai na nota. O contador passa o número." valor={cfg.inscricaoMunicipal} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
               <CampoNota campo="codigoMunicipio" rotulo="Município (IBGE)" vazio="4314902" ajuda="Porto Alegre é 4314902." valor={cfg.codigoMunicipio} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
             </div>
           </SettingsPanel>
@@ -174,7 +174,7 @@ export function NotaFiscalPagina({ cfg, emissor, onSalvar, agora, gestor = false
         <TabsContent value="texto" forceMount hidden={aba !== 'texto'} tabIndex={-1}>
           <div className={LADO_A_LADO}>
             <SettingsPanel title="Texto da nota" padded>
-              <CampoNota largo inputMode="text" campo="descricao" rotulo="Descrição do serviço" vazio="Mensalidade {plano}, {parcela}{repasse}." ajuda={`Cada campo entre chaves é trocado pelo valor do recebimento: ${campos}.`} valor={cfg.descricao} ler={lerTexto} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
+              <CampoNota largo inputMode="text" campo="descricao" rotulo="Descrição do serviço" vazio={DESCRICAO_PADRAO} ajuda={`Cada campo entre chaves é trocado pelo valor do recebimento: ${campos}.`} valor={cfg.descricao} ler={lerTexto} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
               <p data-slot="exemplo-texto" className={cn('mt-3', EXEMPLO)}>Exemplo: {exemploDoTexto(cfg.descricao)}</p>
             </SettingsPanel>
             <SettingsPanel title="Valor da nota" padded>

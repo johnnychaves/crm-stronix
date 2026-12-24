@@ -17,7 +17,8 @@ export const MUNICIPIO_PADRAO = '4314902';
 // O modelo do texto da nota. Cada {campo} é trocado pelo valor do recebimento
 // (camposDaDescricao em notas.js); campo desconhecido fica como está.
 export const CAMPOS_DA_DESCRICAO = Object.freeze(['plano', 'parcela', 'vencimento', 'aluno', 'repasse']);
-export const DESCRICAO_PADRAO = 'Mensalidade {plano}, {parcela}{repasse}.';
+// Texto aprovado pelo Johnny em 24/12/2026.
+export const DESCRICAO_PADRAO = 'Serviços de condicionamento físico na academia. {plano}, {parcela}{repasse}.';
 export const DESCRICAO_MAX = 300;
 
 // Como a nota sai em cada forma de pagamento (Johnny, 16/12/2026: "quero
@@ -124,6 +125,8 @@ export const listaTexto = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e
 export function faltaParaEmitir(cfg) {
   const falta = [];
   if (!cfg?.cnpj) falta.push('CNPJ da academia');
+  // O contador pediu a inscrição na nota (24/12/2026).
+  if (!cfg?.inscricaoMunicipal) falta.push('inscrição municipal');
   if (!cfg?.codigoTributacao) falta.push('código do serviço');
   // Obrigatório com os campos do IBS e da CBS, a partir de janeiro de 2027.
   if (!cfg?.codigoNbs) falta.push('código NBS');

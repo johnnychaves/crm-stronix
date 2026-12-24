@@ -149,7 +149,7 @@ describe('texto da nota', () => {
   });
   it('sem repasse, sem a vírgula sobrando; campo desconhecido fica como está', () => {
     const v = camposDaDescricao({ comprovante });
-    expect(descricaoDaNota(undefined, v)).toBe('Mensalidade Plano Anual, parcela 3 de 10.');
+    expect(descricaoDaNota(undefined, v)).toBe('Serviços de condicionamento físico na academia. Plano Anual, parcela 3 de 10.');
     expect(descricaoDaNota('Aula de {modalidade} para {aluno}', v)).toBe('Aula de {modalidade} para Ana Souza');
   });
   it('várias parcelas no mesmo recebimento e o Restante', () => {
@@ -243,7 +243,7 @@ describe('notasDoComprovante', () => {
     };
     const { notas } = notasDoComprovante({ comprovanteId: 'm', comprovante: misto, config, hoje: '2026-12-16' });
     expect(notas[0].doc.valorCentavos).toBe(15000);
-    expect(notas[0].doc.descricao).toBe('Mensalidade Plano Anual, parcela 1 de 1.');
+    expect(notas[0].doc.descricao).toBe('Serviços de condicionamento físico na academia. Plano Anual, parcela 1 de 1.');
     const soAgua = { ...misto, itens: [misto.itens[1]] };
     expect(notasDoComprovante({ comprovanteId: 'a', comprovante: soAgua, config, hoje: '2026-12-16' }).motivo).toBe('produto');
   });
