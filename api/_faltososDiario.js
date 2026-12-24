@@ -176,13 +176,16 @@ export async function handleFaltososDiario(req, res) {
   // conta como ativo na conta dos faltosos, e quem tranca hoje sai dela.
   let trancamentoFalhou = 0;
   for (const t of todas.filter((x) => comTrancamento(x.dados))) {
-    try {
-      const r = await trancamentosDaAcademia(t.id, agora);
-      if (r.trancados || r.reativados || r.desmarcados) console.info('trancamento-diario', t.id, r);
-    } catch (err) {
+    const avisar = async (err) => {
       trancamentoFalhou += 1;
       await captureError(scrubbedError('trancamento-diario', err), req);
       console.error('trancamento-diario falhou', t.id, err?.code ?? err?.name);
+    };
+    try {
+      const r = await trancamentosDaAcademia(t.id, agora, avisar);
+      if (r.trancados || r.reativados || r.desmarcados) console.info('trancamento-diario', t.id, r);
+    } catch (err) {
+      await avisar(err);
     }
   }
 

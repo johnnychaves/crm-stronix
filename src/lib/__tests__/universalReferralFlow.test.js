@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // O passo a passo do link universal de indicação (src/views/public/
-// UniversalReferralFlow.jsx), no visual do NPS, com o fetch trocado por respostas prontas.
+// UniversalReferralFlow.jsx), com o fetch trocado por respostas prontas.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -768,21 +768,33 @@ describe('o logo e a cor são da academia', () => {
     expect(document.querySelector('.ur-gname').textContent).toBe('Academia Teste');
   });
 
-  it('o selo da última tela leva o logo da academia, ou o sinal de certo quando não há logo', async () => {
+  it('na tela de enviado o logo sai do topo: a cor que toma a tela pode ser a mesma dele', async () => {
     await montar({ ...INFO, logoDarkUrl: 'https://x/escuro.png' });
     await ateOEnvio();
+    expect(document.querySelector('.ur-topo img')).toBeTruthy();
     respostas.push(ENVIADO);
     await clicar(botao('Enviar convite'));
-    expect(document.querySelector('.ur-selo img').getAttribute('src')).toBe('https://x/escuro.png');
-    await act(async () => { root.unmount(); });
-    document.body.innerHTML = '';
-    fetchFalso();
+    expect(document.querySelector('.ur-topo img')).toBeNull();
+    expect(texto()).toContain('A equipe da Academia Teste');
+  });
+
+  it('as cores das peças e da tela de enviado saem da cor da academia', async () => {
+    await montar({ ...INFO, accentColor: '#FF542C' });
+    expect(raiz().style.getPropertyValue('--ur-cena')).toBe('#FF542C');
+    expect(raiz().style.getPropertyValue('--ur-cena-sobre')).toBe('#FFFFFF');
+    expect(raiz().style.getPropertyValue('--ur-cena-texto')).toBe('#0E0E0D');
+  });
+
+  it('o desenho é enfeite: fica fora da leitura de tela, e sem canvas a tela de enviado tem fundo próprio', async () => {
     await montar();
+    const cena = document.querySelector('canvas.ur-cena');
+    expect(cena.getAttribute('aria-hidden')).toBe('true');
+    // O jsdom não desenha: é o mesmo caso do navegador sem canvas.
+    expect(cena.hasAttribute('data-sem-desenho')).toBe(true);
     await ateOEnvio();
     respostas.push(ENVIADO);
     await clicar(botao('Enviar convite'));
-    expect(document.querySelector('.ur-selo img')).toBeNull();
-    expect(document.querySelector('.ur-selo svg')).toBeTruthy();
+    expect(document.querySelector('.ur-page').classList.contains('ur-cheia')).toBe(true);
   });
 
   it('a cor da academia vai para a página, com o texto legível sobre ela; sem cor vale o azul do Stronilead', async () => {
@@ -849,7 +861,7 @@ describe('o CSS da página pública', () => {
   it('o placeholder tem 4,5:1 sobre o campo e a borda do campo tem 3:1 sobre o fundo', () => {
     expect(razao(cor('--ph'), cor('--grafite'))).toBeGreaterThanOrEqual(4.5);
     expect(razao(cor('--campo-linha'), cor('--carvao'))).toBeGreaterThanOrEqual(3);
-    expect(css).toMatch(/\.ur-input\s*\{[^}]*border:\s*1\.5px solid var\(--campo-linha\)/);
+    expect(css).toMatch(/\.ur-grupo\s*\{[^}]*border:\s*1px solid var\(--campo-linha\)/);
     expect(css).toMatch(/\.ur-input::placeholder\s*\{[^}]*color:\s*var\(--ph\)/);
   });
 
@@ -865,11 +877,19 @@ describe('o CSS da página pública', () => {
   it('o botão de ação fica fixo embaixo da tela', () => {
     expect(css).toMatch(/\.ur-acao\s*\{[^}]*position:\s*sticky/);
     expect(css).toMatch(/\.ur-acao\s*\{[^}]*bottom:\s*0/);
+    // overflow hidden no .ur-root viraria a área de rolagem, e o botão soltaria do rodapé.
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).toMatch(/\.ur-root\s*\{[^}]*overflow-x:\s*clip/);
   });
 
-  it('a cor de destaque vem das variáveis da academia, com o azul do Stronilead de reserva', () => {
-    expect(css).toMatch(/--acc:\s*var\(--ur-acc,\s*#2B59FF\)/);
-    expect(css).toMatch(/\.ur-btn\s*\{[^}]*background:\s*var\(--acc\)/);
-    expect(css).toMatch(/\.ur-btn\s*\{[^}]*color:\s*var\(--acc-ink\)/);
+  it('a cor da tela de enviado vem das variáveis da academia, com o azul do Stronilead de reserva', () => {
+    expect(css).toMatch(/--cena:\s*var\(--ur-cena,\s*#2B59FF\)/);
+    expect(css).toMatch(/\.ur-cheia:has\(\.ur-cena\[data-sem-desenho\]\)\s*\{[^}]*background:\s*var\(--cena\)/);
+    expect(css).toMatch(/\.ur-enviado \.ur-sub[^{]*\{[^}]*color:\s*var\(--cena-texto\)/);
+  });
+
+  it('o botão desligado e o texto do erro continuam legíveis', () => {
+    expect(razao('#A1A1A8', '#2C2C2E')).toBeGreaterThanOrEqual(4.5);
+    expect(css).toMatch(/\.ur-btn\[aria-disabled='true'\]\s*\{[^}]*background:\s*#2C2C2E;\s*color:\s*#A1A1A8/);
+    expect(razao('#FFB3A3', cor('--carvao'))).toBeGreaterThanOrEqual(4.5);
   });
 });

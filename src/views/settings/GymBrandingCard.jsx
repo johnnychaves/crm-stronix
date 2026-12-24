@@ -5,7 +5,8 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button } from '../../components/ui/button.jsx';
 import { cn } from '@/lib/utils';
 import { LOGO_FIELDS, LOGO_SLOTS, LOGO_TYPES } from '../../lib/gymBranding.js';
-import { accentVars, normalizeAccent, readableOn } from '../../lib/accentColor.js';
+import { coresDaCena, normalizeAccent, readableOn } from '../../lib/accentColor.js';
+import { FORMAS, QUADRO, formaDaAcademia } from '../../lib/indicacaoPecas.js';
 import { deleteGymLogo, logoFileProblem, processLogoBlob, uploadGymLogo } from '../../lib/gymLogo.js';
 
 // "Identidade visual" do Perfil da academia (desenho A, escolhido pelo Johnny em
@@ -35,37 +36,31 @@ const SWATCHES = [
   ['#7C3AED', 'Roxo'], ['#E11D48', 'Vermelho'], ['#F5B301', 'Amarelo'],
 ];
 
-// O topo do link de indicação como o aluno vê: o logo sobre o fundo preto, a barra de
-// progresso e o botão na cor da academia. Sem logo, o nome. É só um desenho do topo,
-// então fica fora da leitura de tela (a legenda e os campos já dizem o que muda).
-function LinkPreview({ logo, name, accent }) {
+// A primeira tela do link de indicação como o aluno vê: o logo sobre o fundo preto e as
+// duas peças na cor da academia. Sem logo, o nome. É só um desenho, então fica fora da
+// leitura de tela (a legenda e os campos já dizem o que muda).
+function LinkPreview({ logo, name, accent, tenantId }) {
+  const { cor } = coresDaCena(accent);
+  const { d } = FORMAS[formaDaAcademia(tenantId)];
   return (
     <div
-      aria-hidden="true" style={accentVars(accent)}
-      className="relative isolate w-full max-w-[360px] overflow-hidden rounded-[26px] border border-[#34352F] bg-[#0E0E0D] px-5 pb-5 pt-5 text-white"
+      aria-hidden="true"
+      className="w-full max-w-[360px] overflow-hidden rounded-[26px] border border-neutral-700 bg-black px-6 pb-6 pt-5 font-[-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif] text-white"
     >
-      <div className="absolute -top-[190px] left-1/2 -z-10 -ml-[240px] size-[480px] rounded-full bg-[var(--ur-acc)] opacity-30 blur-[86px]" />
-      <div className="flex min-h-[30px] items-center">
+      <div className="grid min-h-11 grid-cols-[52px_minmax(0,1fr)_52px] items-center">
+        <span />
         {logo
-          ? <img src={logo} alt="" className="block h-7 w-auto max-w-[180px] object-contain" />
-          : <b className="truncate font-display text-[16px] font-bold">{name}</b>}
+          ? <img src={logo} alt="" className="block h-[26px] w-auto max-w-full justify-self-center object-contain" />
+          : <b className="truncate text-center text-[16px] font-semibold">{name}</b>}
+        <span className="justify-self-end text-[14px] text-[#A1A1A8]">1 de 4</span>
       </div>
-      <div className="mt-3 grid min-h-11 grid-cols-[44px_1fr_auto] items-center gap-3">
-        <span className="grid size-11 place-items-center rounded-xl border border-[#34352F] bg-white/[0.03]">
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-        </span>
-        <div className="grid grid-cols-3 gap-[5px]">
-          <i className="h-[5px] rounded-[3px] bg-[var(--ur-acc-t)]" />
-          <i className="h-[5px] rounded-[3px] bg-white/[0.14]" />
-          <i className="h-[5px] rounded-[3px] bg-white/[0.14]" />
-        </div>
-        <span className="font-display text-[14px] font-bold text-[#A9A9A4]">1/3</span>
-      </div>
-      <p className="mt-6 font-display text-[40px] font-extrabold uppercase leading-[.92]">Traga um amigo.</p>
-      <p className="mt-3 max-w-[32ch] text-[15px] text-[#A9A9A4]">Confirme que você é aluno e mande o convite. A equipe chama o seu amigo.</p>
-      <div className="mt-6 flex h-[60px] items-center justify-center rounded-2xl bg-[var(--ur-acc)] font-display text-[20px] font-extrabold uppercase tracking-[.06em] text-[var(--ur-acc-ink)] shadow-[0_12px_30px_-14px_var(--ur-acc)]">
-        Continuar
-      </div>
+      <svg viewBox={`-20 -20 ${QUADRO.w + 130} ${QUADRO.h + 130}`} className="mx-auto my-7 block h-40 w-auto">
+        <path d={d} fill={cor} />
+        <path d={d} fill="none" stroke="#fff" strokeOpacity=".62" strokeWidth="12" transform={`translate(${QUADRO.w + 83} ${QUADRO.h + 83}) rotate(180)`} />
+      </svg>
+      <p className="text-[36px] font-bold leading-[1.04] tracking-[-.035em]">Traga um amigo.</p>
+      <p className="mt-2.5 max-w-[34ch] text-[15px] text-[#A1A1A8]">Confirme que você é aluno e mande o convite. A equipe chama o seu amigo.</p>
+      <div className="mt-5 flex h-[54px] items-center justify-center rounded-full bg-white text-[17px] font-semibold text-[#1D1D1F]">Continuar</div>
     </div>
   );
 }
@@ -276,7 +271,7 @@ function GymBrandingCard({ initial = {}, name = 'Sua academia' }) {
 
         <div className="min-w-0 @3xl:pt-1">
           <p className="mb-2 text-[12.5px] text-muted-foreground">Assim fica o topo do link de indicação.</p>
-          <LinkPreview logo={logo} name={name} accent={accent || ''} />
+          <LinkPreview logo={logo} name={name} accent={accent || ''} tenantId={appId} />
         </div>
       </div>
 

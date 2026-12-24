@@ -233,6 +233,26 @@ describe('ContractOutcomeModal: em que contrato age', () => {
       expect(texto()).not.toContain(' — ');
     });
 
+    // Code review de 24/12/2026: a data era livre, e cada dia vira vigência.
+    it.each([
+      ['2027-09-30', 'A reativação é até hoje.'],
+      ['2026-09-19', 'O contrato está trancado desde 20/09/2026.'],
+    ])('reativar em %s é recusado sem gravar', async (dia, frase) => {
+      const trancado = { ...start, status: 'trancado', pausedAt: D(2026, 9, 20), pauseReason: 'Viagem' };
+      await montar({ lead, contract: trancado, contratos: [trancado, flow], action: 'reativar' });
+      await digitarData(dia);
+      expect(texto()).toContain(frase);
+      await clicar('Confirmar reativação');
+      expect(commitContractPatch).not.toHaveBeenCalled();
+    });
+
+    it('cancelar para um dia futuro avisa que o contrato já fica cancelado hoje', async () => {
+      await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'cancelar' });
+      expect(texto()).not.toContain('A data ainda não chegou');
+      await digitarData('2026-10-05');
+      expect(texto()).toContain('A data ainda não chegou, mas o contrato já fica como cancelado a partir de hoje.');
+    });
+
     it('sem nome do plano, a renovação aparece sem parênteses', async () => {
       const semNome = { ...flow, planName: null };
       await montar({ lead: leadCom(semNome), contract: start, contratos: [start, semNome], action: 'trancar' });

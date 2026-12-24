@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULT_ACCENT, normalizeAccent, contrastRatio, readableOn, accentOnDark, accentVars,
+  DEFAULT_ACCENT, normalizeAccent, contrastRatio, readableOn, accentOnDark, accentVars, coresDaCena,
 } from '../accentColor.js';
 
 describe('normalizeAccent', () => {
@@ -54,6 +54,22 @@ describe('accentVars', () => {
 
   it('com cor, devolve a cor, o texto sobre ela e a versão para fundo escuro', () => {
     expect(accentVars('ea5636')).toEqual({ '--ur-acc': '#EA5636', '--ur-acc-ink': '#FFFFFF', '--ur-acc-t': '#EA5636' });
+  });
+});
+
+describe('coresDaCena', () => {
+  it('a cor aparece no preto, e o desenho e o texto em cima dela são legíveis', () => {
+    for (const valor of ['#FF542C', '#EA5636', '#2B59FF', '#F0BC4A', '#1B2A6B', '#000000', '#FFFFFF', '#808080', null]) {
+      const { cor, sobre, texto } = coresDaCena(valor);
+      expect(contrastRatio(cor, '#000000'), cor).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(cor, sobre), cor).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(cor, texto), cor).toBeGreaterThanOrEqual(4.3);
+    }
+  });
+
+  it('a cor que já aparece no preto não muda', () => {
+    expect(coresDaCena('#FF542C')).toEqual({ cor: '#FF542C', sobre: '#FFFFFF', texto: '#0E0E0D' });
+    expect(coresDaCena(null).cor).toBe(DEFAULT_ACCENT);
   });
 });
 
