@@ -18,8 +18,10 @@ const cents = (x) => Math.round(x * 100) / 100;
 // A renovação difere só no passo Início (as opções), não na lista de passos.
 // O "Contrato para assinar" (modelos de contrato, etapa 2) entra no fim, só
 // quando o plano escolhido tem modelo.
-export function passosDe({ gestor, assinatura = false } = {}) {
-  const base = gestor ? ['plano', 'inicio', 'valor', 'responsavel', 'parcelas'] : ['plano', 'inicio', 'valor', 'parcelas'];
+// No plano com recorrência, a "Cobrança no cartão" toma o lugar das Parcelas.
+export function passosDe({ gestor, assinatura = false, recorrente = false } = {}) {
+  const dinheiro = recorrente ? 'cobranca' : 'parcelas';
+  const base = gestor ? ['plano', 'inicio', 'valor', 'responsavel', dinheiro] : ['plano', 'inicio', 'valor', dinheiro];
   return assinatura ? [...base, 'assinatura'] : base;
 }
 
@@ -70,6 +72,25 @@ export function parcelasDoLancamento({ jeito, totalCentavos, vezes, entradaCenta
   return fim(parcelas, problema);
 }
 
+export const PAY_DESLIGADO = 'Ligue o STRONIX Pay em Configurações para vender este plano.';
+
+// As linhas do passo "Cobrança no cartão": o que o aluno vai autorizar. A
+// primeira cobrança é no cadastro do cartão (decisão 1A do plano recorrente),
+// mesmo que o contrato comece depois. `parcelas` é o retorno de parcelasDoLancamento.
+export function linhasDaCobranca({ parcelas = [], hoje, meses, renova }) {
+  if (!parcelas.length) return [];
+  const [primeira, segunda] = parcelas;
+  const ultima = parcelas[parcelas.length - 1];
+  const igual = primeira.valorCentavos === ultima.valorCentavos;
+  return [
+    { rotulo: 'Cobranças', valor: `${parcelas.length} de ${reaisDe(ultima.valorCentavos)}` },
+    { rotulo: 'Primeira', valor: `${primeira.vencimento === hoje ? 'Hoje, ao' : 'Ao'} cadastrar o cartão${igual ? '' : `, ${reaisDe(primeira.valorCentavos)}`}` },
+    ...(segunda ? [{ rotulo: 'Depois', valor: `Todo dia ${Number(segunda.vencimento.slice(8, 10))}` }] : []),
+    { rotulo: 'Última', valor: diaCurto(ultima.vencimento) },
+    { rotulo: 'No fim do plano', valor: renova ? `Renova por mais ${meses} meses` : 'Não renova' },
+  ];
+}
+
 // O resumo do passo Parcelas, quando ele fica para trás (com o passo "Contrato
 // para assinar" depois dele, o resumo aparece). Antes caía no do Valor e dizia
 // "Sem desconto". `parcelas` é o retorno de parcelasDoLancamento.
@@ -117,7 +138,8 @@ export function faltaParaContinuar({ passo, estado = {} } = {}) {
     const r = estado.responsavel;
     return r?.troca && !String(r.motivo || '').trim() ? MOTIVO_OBRIGATORIO : null;
   }
-  if (passo === 'parcelas') return estado.parcelas?.problema || null;
+  if (passo === 'cobranca' && estado.payDesligado) return PAY_DESLIGADO;
+  if (passo === 'parcelas' || passo === 'cobranca') return estado.parcelas?.problema || null;
   return null;
 }
 
