@@ -14,6 +14,7 @@ import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
 import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
+import { payLigado } from '../../lib/pay/link.js';
 import { ContratosSection } from './contratos/ContratosSection.jsx';
 import { ModelosContratoSection } from './modelosContrato/ModelosContratoSection.jsx';
 import { MetasSection } from './metas/MetasSection.jsx';
@@ -223,7 +224,7 @@ function SettingsView({
           />
         )}
         {secao === 'contratos' && (
-          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} onLeadsChanged={reloadLeads} />
+          <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} payOn={payLigado(appUser)} onLeadsChanged={reloadLeads} />
         )}
         {secao === 'modelosContrato' && (
           <ModelosContratoSection

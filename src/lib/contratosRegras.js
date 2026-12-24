@@ -20,6 +20,13 @@ export const TRANCA_MAX_VEZES = 12;
 export const PARCELAS_MIN = 2;
 export const PARCELAS_MAX = 24;
 export const DURACAO_MAX = 120;
+// Plano com recorrência: uma cobrança por mês no cartão do aluno.
+export const RECORRENCIA_MIN = 2;
+export const RECORRENCIA_MAX = 24;
+export const RECORRENCIA_VALOR_MIN = 5;
+export const AVISO_RENOVACAO_PADRAO = 30;
+export const AVISO_RENOVACAO_MIN = 7;
+export const AVISO_RENOVACAO_MAX = 60;
 
 const vazio = (v) => v === null || v === undefined || String(v).trim() === '';
 const inteiroEntre = (v, min, max) => {
@@ -32,6 +39,29 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 export const tipoDoPlano = (plano) => (plano?.tipo === TIPOS_CONTRATO.COM_RECORRENCIA
   ? TIPOS_CONTRATO.COM_RECORRENCIA : TIPOS_CONTRATO.SEM_RECORRENCIA);
+export const ehRecorrente = (plano) => tipoDoPlano(plano) === TIPOS_CONTRATO.COM_RECORRENCIA;
+
+// O que o plano manda fazer quando os meses acabam. null no plano que não é
+// recorrente. A venda copia isto para o contrato (recorrenciaRegra).
+export function regraDeRecorrencia(plano) {
+  if (!ehRecorrente(plano)) return null;
+  return {
+    renova: plano.recorrencia?.renova === true,
+    avisoDias: inteiroEntre(plano.recorrencia?.avisoDias, AVISO_RENOVACAO_MIN, AVISO_RENOVACAO_MAX) ?? AVISO_RENOVACAO_PADRAO,
+  };
+}
+
+// O valor de cada mês, em centavos. O plano guarda o total em reais.
+export function mensalidadeCentavos(plano) {
+  const meses = inteiroEntre(plano?.durationMonths, 1, DURACAO_MAX) ?? 1;
+  return Math.round((Math.round((Number(plano?.value) || 0) * 100)) / meses);
+}
+
+export function recorrenciaTexto(plano) {
+  const regra = regraDeRecorrencia(plano);
+  if (!regra) return null;
+  return `${Number(plano.durationMonths) || 1}x no cartão, ${regra.renova ? 'renova sozinho' : 'não renova'}`;
+}
 
 // A regra de trancamento do plano. Ausente é permite sem limite; número fora da
 // faixa é sem limite naquele número.
@@ -87,8 +117,13 @@ export function rascunhoDoPlano(plano) {
   const regra = regraDeTrancamento(plano);
   const parcelas = parcelasNoCartao(plano);
   const comissao = regraDeComissao(plano);
+  const recorrencia = regraDeRecorrencia(plano);
   return {
     id: plano?.id || null,
+    tipo: tipoDoPlano(plano),
+    valorMensal: recorrencia ? valorToInput(mensalidadeCentavos(plano) / 100) : '',
+    renova: recorrencia?.renova === true,
+    avisoDias: String(recorrencia?.avisoDias ?? AVISO_RENOVACAO_PADRAO),
     name: plano?.name || '',
     value: plano ? valorToInput(plano.value) : '',
     durationMonths: String(plano?.durationMonths ?? 1),
@@ -129,8 +164,21 @@ export function problemaDoContrato(d, planos) {
   if (!inteiroEntre(d.durationMonths, 1, DURACAO_MAX)) {
     return { field: 'durationMonths', message: `A duração vai de 1 a ${DURACAO_MAX} meses.` };
   }
-  const valor = parseValorBRL(d.value);
-  if (valor == null || valor < 0) return { field: 'value', message: 'Informe o valor total do contrato.' };
+  const recorrente = ehRecorrente(d);
+  if (recorrente) {
+    if (!inteiroEntre(d.durationMonths, RECORRENCIA_MIN, RECORRENCIA_MAX)) {
+      return { field: 'durationMonths', message: `Com recorrência, a duração vai de ${RECORRENCIA_MIN} a ${RECORRENCIA_MAX} meses.` };
+    }
+    if (!(parseValorBRL(d.valorMensal) >= RECORRENCIA_VALOR_MIN)) {
+      return { field: 'valorMensal', message: 'Informe o valor cobrado por mês, de R$ 5,00 para cima.' };
+    }
+    if (d.renova && !inteiroEntre(d.avisoDias, AVISO_RENOVACAO_MIN, AVISO_RENOVACAO_MAX)) {
+      return { field: 'avisoDias', message: `O aviso vai de ${AVISO_RENOVACAO_MIN} a ${AVISO_RENOVACAO_MAX} dias antes da renovação.` };
+    }
+  } else {
+    const valor = parseValorBRL(d.value);
+    if (valor == null || valor < 0) return { field: 'value', message: 'Informe o valor total do contrato.' };
+  }
   if (d.trancaPermite) {
     if (!vazio(d.trancaDias) && !inteiroEntre(d.trancaDias, 1, TRANCA_MAX_DIAS)) {
       return { field: 'trancaDias', message: `Os dias de trancamento vão de 1 a ${TRANCA_MAX_DIAS}. Vazio é sem limite.` };
@@ -139,7 +187,7 @@ export function problemaDoContrato(d, planos) {
       return { field: 'trancaVezes', message: `As vezes de trancamento vão de 1 a ${TRANCA_MAX_VEZES}. Vazio é sem limite.` };
     }
   }
-  if (d.parcelaPermite && !inteiroEntre(d.parcelas, PARCELAS_MIN, PARCELAS_MAX)) {
+  if (!recorrente && d.parcelaPermite && !inteiroEntre(d.parcelas, PARCELAS_MIN, PARCELAS_MAX)) {
     return { field: 'parcelas', message: `O parcelamento vai de ${PARCELAS_MIN}x a ${PARCELAS_MAX}x.` };
   }
   if (inteiroEntre(d.percentualMeta, 0, 100) == null) return { field: 'percentualMeta', message: 'O percentual da meta vai de 0 a 100.' };
@@ -154,17 +202,23 @@ export function problemaDoContrato(d, planos) {
 export function planoDoRascunho(d, catalogo = []) {
   const conhecidos = new Map((Array.isArray(catalogo) ? catalogo : []).map((a) => [a.id, a]));
   const tem = new Set(d.modalityIds || []);
+  const recorrente = ehRecorrente(d);
   return {
     name: d.name.trim(),
-    value: parseValorBRL(d.value),
+    value: recorrente
+      ? Math.round(parseValorBRL(d.valorMensal) * 100) * Number(d.durationMonths) / 100
+      : parseValorBRL(d.value),
     durationMonths: Number(d.durationMonths),
     modalityIds: d.modalityIds,
     active: d.active,
-    tipo: TIPOS_CONTRATO.SEM_RECORRENCIA,
+    tipo: tipoDoPlano(d),
+    ...(recorrente ? {
+      recorrencia: { renova: d.renova === true, avisoDias: inteiroEntre(d.avisoDias, AVISO_RENOVACAO_MIN, AVISO_RENOVACAO_MAX) ?? AVISO_RENOVACAO_PADRAO },
+    } : {}),
     trancamento: d.trancaPermite
       ? { permite: true, maxDias: inteiroEntre(d.trancaDias, 1, TRANCA_MAX_DIAS), maxVezes: inteiroEntre(d.trancaVezes, 1, TRANCA_MAX_VEZES) }
       : { permite: false, maxDias: null, maxVezes: null },
-    parcelasCartao: d.parcelaPermite ? Number(d.parcelas) : 1,
+    parcelasCartao: !recorrente && d.parcelaPermite ? Number(d.parcelas) : 1,
     // Sem comissaoPorVendaCentavos: a gravação é com merge, e o valor antigo
     // fica no plano até a migração das Comissões levá-lo para uma regra.
     geraComissao: d.geraComissao !== false,

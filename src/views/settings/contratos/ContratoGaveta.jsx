@@ -1,6 +1,7 @@
 // O editor de um contrato ou de um freepass, numa gaveta pela direita (o Sheet
-// do shadcn, como o Novo lead). O tipo só se escolhe na criação, e "Com
-// recorrência" fica desligado, com "Em breve". O contrato grava em
+// do shadcn, como o Novo lead). O tipo só se escolhe na criação. "Com
+// recorrência" cobra no cartão todo mês pelo STRONIX Pay e só se cria com ele
+// ligado (payOn). O contrato grava em
 // stronix_planos, com os campos de src/lib/contratosRegras.js. O freepass grava
 // a lista em stronix_config/general.freepassTypes, com a validação e a troca do
 // padrão de src/lib/visitante.js, e o adicional grava a lista em
@@ -14,8 +15,8 @@ import { fmtBRL, lerValorMensal, parseValorBRL, valorToInput } from '../../../li
 import { FREEPASS_KINDS, FREEPASS_MAX, freepassTypeProblem } from '../../../lib/visitante.js';
 import { adicionalProblem, adicionalTexto } from '../../../lib/adicionais.js';
 import {
-  DURACAO_MAX, PARCELAS_MAX, PARCELAS_MIN, TIPOS_CONTRATO, TRANCA_MAX_DIAS, TRANCA_MAX_VEZES,
-  adicionaisParaPlano, planoDoRascunho, planosQueAceitam, problemaDoContrato, rascunhoDoPlano,
+  AVISO_RENOVACAO_MAX, AVISO_RENOVACAO_MIN, DURACAO_MAX, PARCELAS_MAX, PARCELAS_MIN, RECORRENCIA_MAX, RECORRENCIA_MIN, TIPOS_CONTRATO, TRANCA_MAX_DIAS, TRANCA_MAX_VEZES,
+  adicionaisParaPlano, ehRecorrente, planoDoRascunho, planosQueAceitam, problemaDoContrato, rascunhoDoPlano, tipoDoPlano,
 } from '../../../lib/contratosRegras.js';
 import { AULAS_SEMANA_MAX, PERIODOS_REPOSICAO, REPOSICOES_MAX, rascunhoDaAgenda } from '../../../lib/agenda/regra.js';
 import {
@@ -93,7 +94,7 @@ function Numero({ rotulo, value, onChange, min, max, invalido }) {
   );
 }
 
-function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = false, adicional = false, disabled }) {
+function TipoCartao({ value, titulo, sub, on = false, freepass = false, adicional = false, disabled }) {
   return (
     <RadioGroupOption
       value={value}
@@ -108,7 +109,6 @@ function TipoCartao({ value, titulo, sub, on = false, breve = false, freepass = 
     >
       <span className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
         {titulo}
-        {breve && <span className="rounded-full bg-muted px-1.5 py-px text-[10.5px] font-bold text-muted-foreground">Em breve</span>}
       </span>
       <span className="text-[12px] leading-snug text-muted-foreground">{sub}</span>
     </RadioGroupOption>
@@ -217,10 +217,59 @@ function BlocoAssinatura({ a, mudar, modelos, problema }) {
   );
 }
 
+const FIM = 'flex min-h-11 w-full flex-col items-start gap-0.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left';
+
+// A cobrança do plano com recorrência: o valor de cada mês, quantos meses e o
+// que acontece quando eles acabam.
+function CamposRecorrencia({ d, set, errado, total }) {
+  const meses = Number(d.durationMonths);
+  return (
+    <>
+      <Bloco titulo="Cobrança no cartão">
+        <div className="grid grid-cols-2 gap-3">
+          <Campo id="ct-mensal" rotulo="Valor por mês (R$)">
+            <input id="ct-mensal" inputMode="decimal" className={cn(FIELD_INPUT, 'num')} value={d.valorMensal} onChange={(e) => set('valorMensal', e.target.value)} placeholder="273,90" autoComplete="off" aria-invalid={errado('valorMensal')} />
+          </Campo>
+          <Campo id="ct-meses" rotulo="Duração (meses)">
+            <input id="ct-meses" type="number" inputMode="numeric" min={RECORRENCIA_MIN} max={RECORRENCIA_MAX} step={1} className={cn(FIELD_INPUT, 'num')} value={d.durationMonths} onChange={(e) => set('durationMonths', e.target.value)} aria-invalid={errado('durationMonths')} />
+          </Campo>
+        </div>
+        <p className="mt-2 text-[13px] text-slate-700 dark:text-slate-300">
+          {total == null
+            ? 'O cartão do aluno é cobrado uma vez por mês, sozinho.'
+            : <>São <b className="num font-semibold">{meses}</b> cobranças de <b className="num font-semibold">{fmtBRL(total / meses)}</b>. Contrato de <b className="num font-semibold">{fmtBRL(total)}</b>.</>}
+        </p>
+      </Bloco>
+      <Bloco titulo={Number.isInteger(meses) && meses > 1 ? `Quando os ${meses} meses acabarem` : 'Quando os meses acabarem'}>
+        <RadioGroup value={d.renova ? 'renova' : 'nao'} onValueChange={(v) => set('renova', v === 'renova')} aria-label="Quando os meses acabarem" className="grid gap-2">
+          <RadioGroupOption value="nao" className={cn(FIM, d.renova ? 'border-border bg-card' : 'border-brand-600 bg-brand-50 dark:bg-brand-500/15')}>
+            <span className="text-[13.5px] font-semibold text-foreground">Não renova</span>
+            <span className="text-[12px] leading-snug text-muted-foreground">As cobranças param na última. A renovação entra na Meta do consultor.</span>
+          </RadioGroupOption>
+          <RadioGroupOption value="renova" className={cn(FIM, d.renova ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/15' : 'border-border bg-card')}>
+            <span className="text-[13.5px] font-semibold text-foreground">Renova sozinho</span>
+            <span className="text-[12px] leading-snug text-muted-foreground">Começa outro contrato igual, pelo preço do plano no dia do aviso, no mesmo cartão.</span>
+          </RadioGroupOption>
+        </RadioGroup>
+        {d.renova && (
+          <div className={cn(INLINE, 'mt-3')}>
+            Avisar o aluno <Numero rotulo="Dias de aviso antes de renovar" value={d.avisoDias} onChange={(v) => set('avisoDias', v)} min={AVISO_RENOVACAO_MIN} max={AVISO_RENOVACAO_MAX} invalido={errado('avisoDias')} /> dias antes de renovar
+          </div>
+        )}
+        <p className={HINT}>Vale para as próximas vendas deste plano. Na ficha, dá para mudar só para um aluno.</p>
+      </Bloco>
+    </>
+  );
+}
+
 function CamposContrato({ d, set, modalities, adicionais, problema, assinatura }) {
   const errado = (campo) => problema?.field === campo || undefined;
-  const valor = parseValorBRL(d.value);
+  const recorrente = ehRecorrente(d);
   const meses = Number(d.durationMonths);
+  const mensal = parseValorBRL(d.valorMensal);
+  const mesesValidos = Number.isInteger(meses) && meses >= RECORRENCIA_MIN && meses <= RECORRENCIA_MAX;
+  const totalRecorrente = mensal > 0 && mesesValidos ? (Math.round(mensal * 100) * meses) / 100 : null;
+  const valor = recorrente ? totalRecorrente : parseValorBRL(d.value);
   const porMes = valor != null && valor >= 0 && Number.isInteger(meses) && meses >= 1 && meses <= DURACAO_MAX ? valor / meses : null;
   const alternar = (id) => {
     const marcar = !d.modalityIds.includes(id);
@@ -302,7 +351,8 @@ function CamposContrato({ d, set, modalities, adicionais, problema, assinatura }
         )}
         <p className={HINT}>O cliente pode incluir estes adicionais na venda, com preço próprio.</p>
       </Bloco>
-      <Bloco>
+      {recorrente && <CamposRecorrencia d={d} set={set} errado={errado} total={totalRecorrente} />}
+      {!recorrente && <Bloco>
         <div className="grid grid-cols-2 gap-3">
           <Campo id="ct-meses" rotulo="Duração (meses)">
             <input id="ct-meses" type="number" inputMode="numeric" min={1} max={DURACAO_MAX} step={1} className={cn(FIELD_INPUT, 'num')} value={d.durationMonths} onChange={(e) => set('durationMonths', e.target.value)} aria-invalid={errado('durationMonths')} />
@@ -314,7 +364,7 @@ function CamposContrato({ d, set, modalities, adicionais, problema, assinatura }
         <p className="mt-2 text-[13px] text-slate-700 dark:text-slate-300">
           {porMes == null ? 'Com a duração e o valor, aparece quanto dá por mês.' : <>Dá <b className="num font-semibold">{fmtBRL(porMes)}</b> por mês.</>}
         </p>
-      </Bloco>
+      </Bloco>}
       <Bloco titulo="Trancamento" chave={<Chave checked={d.trancaPermite} onChange={(v) => set('trancaPermite', v)} rotulo="Permite" nome="Permite trancamento" />}>
         {d.trancaPermite ? (
           <>
@@ -328,14 +378,14 @@ function CamposContrato({ d, set, modalities, adicionais, problema, assinatura }
           <p className={HINT}>Este contrato não tranca.</p>
         )}
       </Bloco>
-      <Bloco titulo="Parcelamento no cartão" chave={<Chave checked={d.parcelaPermite} onChange={(v) => set('parcelaPermite', v)} rotulo="Permite" nome="Permite parcelamento no cartão" />}>
+      {!recorrente && <Bloco titulo="Parcelamento no cartão" chave={<Chave checked={d.parcelaPermite} onChange={(v) => set('parcelaPermite', v)} rotulo="Permite" nome="Permite parcelamento no cartão" />}>
         {d.parcelaPermite && (
           <div className={INLINE}>
             Em até <Numero rotulo="Número de parcelas" value={d.parcelas} onChange={(v) => set('parcelas', v)} min={PARCELAS_MIN} max={PARCELAS_MAX} invalido={errado('parcelas')} />x
           </div>
         )}
         <p className={HINT}>Fica no contrato para o consultor saber o que pode oferecer. As parcelas vêm com o Financeiro.</p>
-      </Bloco>
+      </Bloco>}
       {/* Se a venda gera comissão e quanto dela entra para a meta de
           faturamento (spec 2026-11-29-comissao-no-contrato-e-metas, Parte 1).
           O percentual vale mesmo sem comissão: ele é da meta. Quanto cada venda
@@ -472,11 +522,11 @@ function campoDoProblemaAdicional(message) {
   return { field, message };
 }
 
-export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [], modalities, onClose, onLeadsChanged }) {
+export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [], modalities, payOn = false, onClose, onLeadsChanged }) {
   const toast = useToast();
   const { contratos } = useGeneralConfig();
   const novo = !item;
-  const [tipo, setTipo] = useState(kind === FREEPASS || kind === ADICIONAL ? kind : TIPOS_CONTRATO.SEM_RECORRENCIA);
+  const [tipo, setTipo] = useState(kind === FREEPASS || kind === ADICIONAL ? kind : tipoDoPlano(item));
   const [contrato, setContrato] = useState(() => rascunhoDoPlano(kind === 'contrato' ? item : null));
   const [fp, setFp] = useState(() => (kind === FREEPASS && item ? { ...item } : { ...FP_VAZIO, id: novoIdFreepass() }));
   const [ad, setAd] = useState(() => (kind === ADICIONAL && item ? { ...item, valorMensal: valorToInput(item.valorMensal) } : { ...AD_VAZIO }));
@@ -488,6 +538,10 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
   const { modelos } = useModelosDeContrato({ db, active: !ehFreepass && !ehAdicional });
   const mudarAssin = (parte) => { setProblema(null); setAssin((a) => ({ ...a, ...parte })); };
   const setC = (campo, v) => { setProblema(null); setContrato((d) => ({ ...d, [campo]: v })); };
+  // O recorrente nasce com 12 meses, o caso de sempre. Quem já mexeu na duração fica com a dela.
+  const mudarTipoDoContrato = (v) => setContrato((d) => ({
+    ...d, tipo: v, durationMonths: v === TIPOS_CONTRATO.COM_RECORRENCIA && d.durationMonths === '1' ? '12' : d.durationMonths,
+  }));
   const setF = (campo, v) => { setProblema(null); setFp((d) => ({ ...d, [campo]: v })); };
   const setA = (campo, v) => { setProblema(null); setAd((d) => ({ ...d, [campo]: v })); };
 
@@ -564,9 +618,9 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
         </header>
         <div className="flex-1 overflow-y-auto overscroll-y-contain px-6 pb-6">
           <Bloco titulo="Tipo">
-            <RadioGroup value={tipo} onValueChange={(v) => { setProblema(null); setTipo(v); }} disabled={!novo} aria-label="Tipo" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <RadioGroup value={tipo} onValueChange={(v) => { setProblema(null); setTipo(v); if (v !== FREEPASS && v !== ADICIONAL) mudarTipoDoContrato(v); }} disabled={!novo} aria-label="Tipo" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <TipoCartao value={TIPOS_CONTRATO.SEM_RECORRENCIA} titulo="Sem recorrência" sub="Pago à vista ou parcelado" on={tipo === TIPOS_CONTRATO.SEM_RECORRENCIA} disabled={!novo} />
-              <TipoCartao value={TIPOS_CONTRATO.COM_RECORRENCIA} titulo="Com recorrência" sub="Cobrança todo mês" breve disabled />
+              <TipoCartao value={TIPOS_CONTRATO.COM_RECORRENCIA} titulo="Com recorrência" sub={payOn || !novo ? 'Cobrança todo mês no cartão' : 'Ligue o STRONIX Pay em Conexões'} on={tipo === TIPOS_CONTRATO.COM_RECORRENCIA} disabled={!novo || !payOn} />
               <TipoCartao value={FREEPASS} titulo="Freepass" sub="Experiência por dias ou aulas" freepass on={ehFreepass} disabled={!novo} />
               <TipoCartao value={ADICIONAL} titulo="Adicional" sub="Uma modalidade a mais dentro de um contrato" adicional on={ehAdicional} disabled={!novo} />
             </RadioGroup>

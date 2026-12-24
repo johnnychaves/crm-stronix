@@ -12,7 +12,7 @@ import { fmtBRL } from '../../../lib/format.js';
 import { planModalityIds } from '../../../lib/planos.js';
 import { FREEPASS_KINDS, freepassQuantityText } from '../../../lib/visitante.js';
 import {
-  TIPO_TEXTO, comissaoTexto, duracaoTexto, linhasDeContratos, parcelamentoTexto, parcelasNoCartao, planosQueAceitam,
+  TIPO_TEXTO, comissaoTexto, duracaoTexto, linhasDeContratos, parcelamentoTexto, recorrenciaTexto, parcelasNoCartao, planosQueAceitam,
   regraDeComissao, regraDeTrancamento, tipoDoPlano, trancamentoTexto,
 } from '../../../lib/contratosRegras.js';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
@@ -70,7 +70,7 @@ function Linha({ nome, selo, chips, celulas, aceso, apagada, onAbrir }) {
   );
 }
 
-export function ContratosSection({ db, planos, freepassTypes, adicionais = [], modalities, onLeadsChanged }) {
+export function ContratosSection({ db, planos, freepassTypes, adicionais = [], modalities, payOn = false, onLeadsChanged }) {
   const ctx = useMemo(() => ({ modalidades: (modalities || []).map((m) => m.id) }), [modalities]);
   const [filtros, setFiltros] = useScreenParams('settings', ctx);
   // O que a gaveta edita: { kind: 'contrato' | 'freepass' | 'adicional', item } (item null é novo).
@@ -156,7 +156,7 @@ export function ContratosSection({ db, planos, freepassTypes, adicionais = [], m
                       duracaoTexto(Number(p.durationMonths) || 1),
                       <Valor key="v" plano={p} />,
                       trancamentoTexto(regraDeTrancamento(p)),
-                      parcelamentoTexto(parcelasNoCartao(p)),
+                      recorrenciaTexto(p) || parcelamentoTexto(parcelasNoCartao(p)),
                       comissaoTexto(regraDeComissao(p)),
                     ]}
                   />
@@ -232,6 +232,7 @@ export function ContratosSection({ db, planos, freepassTypes, adicionais = [], m
           tipos={freepassTypes || []}
           adicionais={adicionais || []}
           modalities={modalities || []}
+          payOn={payOn}
           onClose={() => setAberto(null)}
           onLeadsChanged={onLeadsChanged}
         />
