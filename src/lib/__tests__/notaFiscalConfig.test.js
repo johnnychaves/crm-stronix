@@ -102,9 +102,9 @@ describe('configNotaFiscal', () => {
 
 describe('faltaParaEmitir', () => {
   it('lista o CNPJ, o código do serviço e o NBS que faltam', () => {
-    expect(faltaParaEmitir(configNotaFiscal({}))).toEqual(['CNPJ da academia', 'código do serviço', 'código NBS']);
-    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, codigoTributacao: '060401' } }))).toEqual(['código NBS']);
-    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, codigoTributacao: '060401', codigoNbs: '126023000' } }))).toEqual([]);
+    expect(faltaParaEmitir(configNotaFiscal({}))).toEqual(['CNPJ da academia', 'inscrição municipal', 'código do serviço', 'código NBS']);
+    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, codigoTributacao: '060401' } }))).toEqual(['inscrição municipal', 'código NBS']);
+    expect(faltaParaEmitir(configNotaFiscal({ notaFiscal: { cnpj: CNPJ_OK, inscricaoMunicipal: '27614921', codigoTributacao: '060401', codigoNbs: '126023000' } }))).toEqual([]);
   });
 });
 
