@@ -56,7 +56,7 @@ function stripeFalsa(respostas) {
   const fetchImpl = async (url, o) => {
     const caminho = url.replace(/^https:\/\/api\.stripe\.com\/v1/, '');
     const corpo = o.body ? Object.fromEntries(new URLSearchParams(o.body)) : null;
-    pedidos.push({ url, metodo: o.method, caminho, corpo, auth: o.headers.Authorization, idem: o.headers['Idempotency-Key'] || null });
+    pedidos.push({ url, metodo: o.method, caminho, corpo, auth: o.headers.Authorization, idem: o.headers['Idempotency-Key'] || null, versao: o.headers['Stripe-Version'] });
     const r = respostas[`${o.method} ${caminho}`] ?? respostas[`${o.method} ${caminho.split('?')[0]}`];
     const [status, dados] = typeof r === 'function' ? r() : (r || [404, { error: { code: 'resource_missing' } }]);
     return { ok: status >= 200 && status < 300, status, json: async () => dados };
@@ -230,6 +230,7 @@ describe('pay-link-criar', () => {
     const p = stripeFalsa({ 'POST /payment_links': LINK_CRIADO });
     const r = await chamar('pay-link-criar', { tituloId: 't1', formas: ['pix'] }, p.opts);
     expect(r.status).toBe(200);
+    expect(p.pedidos[0].versao).toBe('2026-12-16.endive');
     expect(p.pedidos[0].corpo['payment_method_types[0]']).toBe('pix');
     expect(p.pedidos[0].corpo['payment_method_types[1]']).toBeUndefined();
   });

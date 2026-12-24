@@ -9,6 +9,10 @@
 // a de produção (sk_live_ ou rk_live_), com o de verdade. A API da Stripe
 // recebe o corpo em formulário (a=1&b[c]=2), não em JSON.
 const BASE = 'https://api.stripe.com/v1';
+// A versão fica fixa: sem ela, vale a padrão da conta, que muda sozinha. A
+// endive tirou o payment_method_types da sessão e do pagamento (24/12/2026);
+// no Payment Link ele continua.
+const VERSAO = '2026-12-16.endive';
 const PRAZO_MS = 15000;
 
 export const ID_LINK_RE = /^plink_[A-Za-z0-9]{6,64}$/;
@@ -51,6 +55,7 @@ export async function chamarStripe(metodo, caminho, corpo = null, { env = proces
       headers: {
         Authorization: `Bearer ${cfg.chave}`,
         Accept: 'application/json',
+        'Stripe-Version': VERSAO,
         ...(corpo ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
         ...(idempotencia ? { 'Idempotency-Key': idempotencia } : {}),
       },
@@ -73,6 +78,11 @@ export function motivoDaStripe(dados) {
   const msg = [e?.code, e?.message].filter(Boolean).join(': ');
   return msg.replace(CHAVE_NO_TEXTO_RE, '[chave]').slice(0, 200) || null;
 }
+
+// Verdadeiro quando a Stripe recusou a forma do pedido (campo que não existe
+// mais, que falta ou inválido), e não o cartão.
+export const pedidoErrado = (r) => r?.status === 400
+  && /^parameter_|_no_longer_supported$|^idempotency/.test(String(r.dados?.error?.code || r.dados?.error?.type || ''));
 
 // Confere a chave sem criar nada.
 export const testarChaveNaStripe = (opts) => chamarStripe('GET', '/payment_links?limit=1', null, opts);

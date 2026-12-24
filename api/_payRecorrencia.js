@@ -29,7 +29,7 @@ import {
 } from './_pay.js';
 import {
   ID_CLIENTE_RE, ID_METODO_RE, cobrarNaStripe, configDaStripe, criarSessaoNaStripe, expirarSessaoNaStripe, lerSessaoDoCartao,
-  motivoDaStripe, pagamentosDoCliente, soltarCartaoNaStripe,
+  motivoDaStripe, pagamentosDoCliente, pedidoErrado, soltarCartaoNaStripe,
 } from './_stripePay.js';
 import { avisarAluno } from './_payAvisos.js';
 import { fimDosPlanosDaAcademia, mudarRenovacao, mudarSaida } from './_payRenovacao.js';
@@ -194,7 +194,7 @@ export function corpoDaSessao({ parcela, plano, cartaoId, clienteId = null, url 
   const metadata = { cartaoId, ...(parcela ? { tituloId: parcela.id } : {}) };
   const comum = {
     locale: 'pt-BR',
-    payment_method_types: ['card'],
+    allowed_payment_method_types: ['card'],
     ...(clienteId ? { customer: clienteId } : { customer_creation: 'always' }),
     // A cobrança do mês é sem o aluno: o banco confirma agora, com 3-D Secure.
     payment_method_options: { card: { request_three_d_secure: 'any' } },
@@ -202,7 +202,7 @@ export function corpoDaSessao({ parcela, plano, cartaoId, clienteId = null, url 
     success_url: `${url}?volta=1`,
     cancel_url: url,
   };
-  if (!parcela) return { ...comum, mode: 'setup', setup_intent_data: { metadata } };
+  if (!parcela) return { ...comum, mode: 'setup', currency: 'brl', setup_intent_data: { metadata } };
   return {
     ...comum,
     mode: 'payment',
@@ -240,7 +240,7 @@ async function comecar(req, res, { slug, id, l, pagina, hoje, agora, opts }) {
   const parcela = parcelaDoCadastro({ contratoId: l.contrato.id, titulos: l.titulos, hoje, temCartao: !!rec.cartaoId });
   const url = `${origemDoLink(l.tenant, req.headers?.origin)}/cartao/${enderecoDaAcademia(slug)}/${id}`;
   const r = await criarSessaoNaStripe(corpoDaSessao({ parcela, plano: l.contrato.planName, cartaoId: id, clienteId, url }), {
-    ...opts, idempotencia: `cartao-${id}-${l.cartao.sessaoId || 'nova'}-${parcela?.id || 'guardar'}`,
+    ...opts, idempotencia: `cartao2-${id}-${l.cartao.sessaoId || 'nova'}-${parcela?.id || 'guardar'}`,
   });
   const destino = String(r.dados?.url || '');
   if (!r.ok || !/^https:\/\//.test(destino)) {
@@ -386,12 +386,16 @@ export async function cobrarContrato({ tenantId, contratoId, forcar = false, ago
   let recusa = null;
   if (!pi) {
     const r = await cobrarNaStripe({
-      amount: titulo.valorCentavos, currency: 'brl', customer: cartao.clienteId, payment_method: cartao.metodoId, payment_method_types: ['card'],
+      amount: titulo.valorCentavos, currency: 'brl', customer: cartao.clienteId, payment_method: cartao.metodoId, allowed_payment_method_types: ['card'],
       off_session: true, confirm: true, description: `${contrato.planName || 'Plano'}, parcela ${titulo.rotulo}`.slice(0, 200),
       metadata: { tituloId: titulo.id, cartaoId: cartao.id, tentativa: n }, expand: ['latest_charge.balance_transaction'],
     }, { ...opts, idempotencia: `rec-${titulo.id}-${cartao.id}-${n}` });
     if (r.ok) pi = r.dados;
-    else if (r.status === 402 || r.status === 400 || r.status === 404) {
+    else if (pedidoErrado(r)) {
+      // O erro é do nosso pedido, não do cartão: o aluno não pode levar a culpa.
+      console.error('pay-rec pedido recusado', r.status, motivoDaStripe(r.dados));
+      return 'esperando';
+    } else if (r.status === 402 || r.status === 400 || r.status === 404) {
       const e = r.dados?.error || {};
       // Só o código: a frase da Stripe não vai ao log com dado do aluno.
       console.warn('pay-rec recusada', r.status, e.code || '-', e.decline_code || '-');

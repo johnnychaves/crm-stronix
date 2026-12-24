@@ -16,7 +16,7 @@ vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: true }),
 
 const { handlePay, PAY_ACADEMIAS, COLECOES } = await import('../_pay.js');
 const rec = await import('../_payRecorrencia.js');
-const { handleCartaoPublico, handlePayDiario, cobrarContrato, CARTOES } = rec;
+const { handleCartaoPublico, handlePayDiario, cobrarContrato, corpoDaSessao, CARTOES } = rec;
 const { handleCartaoPeloApp } = await import('../_coachCartao.js');
 
 const ACAD = PAY_ACADEMIAS[0];
@@ -55,7 +55,13 @@ function stripeFalsa(respostas = {}) {
   const pedidos = [];
   const fetchImpl = async (url, o) => {
     const caminho = url.replace(/^https:\/\/api\.stripe\.com\/v1/, '').split('?')[0];
-    pedidos.push({ rota: `${o.method} ${caminho}`, corpo: o.body ? Object.fromEntries(new URLSearchParams(o.body)) : null, idem: o.headers['Idempotency-Key'] || null });
+    const corpo = o.body ? Object.fromEntries(new URLSearchParams(o.body)) : null;
+    pedidos.push({ rota: `${o.method} ${caminho}`, corpo, idem: o.headers['Idempotency-Key'] || null });
+    // A Stripe de verdade recusa isto desde a versão endive (24/12/2026: a
+    // página do cartão não abria, e a cobrança do mês cairia igual).
+    if (/^\/(checkout\/sessions|payment_intents)$/.test(caminho) && corpo && 'payment_method_types[0]' in corpo) {
+      return { ok: false, status: 400, json: async () => ({ error: { type: 'invalid_request_error', code: 'payment_method_types_no_longer_supported' } }) };
+    }
     const r = respostas[`${o.method} ${caminho}`];
     const [status, dados] = typeof r === 'function' ? r() : (r || [404, { error: { code: 'resource_missing' } }]);
     if (status === 0) throw new Error('sem rede');
@@ -167,7 +173,7 @@ describe('a página do aluno', () => {
     const r = await pagina('cartao-comecar', { concordo: true, titular: { nome: 'Rui Menezes', cpf: '529.982.247-25' } }, s.opts);
     expect(r.corpo.ir).toBe('https://checkout.stripe.com/c/x');
     const corpo = s.feitos('POST /checkout/sessions')[0].corpo;
-    expect(corpo).toMatchObject({ mode: 'payment', 'line_items[0][price_data][unit_amount]': '27390', 'payment_intent_data[setup_future_usage]': 'off_session', 'metadata[cartaoId]': LINK });
+    expect(corpo).toMatchObject({ mode: 'payment', 'line_items[0][price_data][unit_amount]': '27390', 'payment_intent_data[setup_future_usage]': 'off_session', 'metadata[cartaoId]': LINK, 'allowed_payment_method_types[0]': 'card' });
     expect(JSON.stringify(corpo)).not.toMatch(/Rui|529/);
     expect(ler(CARTOES, LINK).aceite).toMatchObject({ ip: '1.2.3.4', aparelho: 'iPhone', titular: { nome: 'Rui Menezes', cpf: '52998224725' } });
     expect(ler(CARTOES, LINK).aceite.texto).toContain('R$');
@@ -197,6 +203,14 @@ describe('a página do aluno', () => {
   });
 });
 
+describe('a página da Stripe', () => {
+  it('só guardar o cartão leva a moeda, que a Stripe exige sem parcela para cobrar', () => {
+    const corpo = corpoDaSessao({ parcela: null, plano: 'Flow', cartaoId: LINK, url: 'https://x.test' });
+    expect(corpo).toMatchObject({ mode: 'setup', currency: 'brl', allowed_payment_method_types: ['card'] });
+    expect(corpo).not.toHaveProperty('payment_method_types');
+  });
+});
+
 describe('a cobrança do mês', () => {
   const cobrar = (s, agora = AGORA, forcar = false) => cobrarContrato({ tenantId: ACAD, contratoId: 'k1', agora, forcar, opts: s.opts });
 
@@ -207,7 +221,7 @@ describe('a cobrança do mês', () => {
     expect(await cobrar(s)).toBe('sem_vencida');
     const [p] = s.feitos('POST /payment_intents');
     expect(p.idem).toBe(`rec-t1-${CARTAO}-1`);
-    expect(p.corpo).toMatchObject({ amount: '27390', off_session: 'true', customer: 'cus_Abc12345', 'metadata[tituloId]': 't1' });
+    expect(p.corpo).toMatchObject({ amount: '27390', 'allowed_payment_method_types[0]': 'card', off_session: 'true', customer: 'cus_Abc12345', 'metadata[tituloId]': 't1' });
     expect(ler(COLECOES.titulos, 't1')).toMatchObject({ status: 'pago', recebimento: { valorCentavos: 27390, taxaCentavos: 1132 } });
     expect(ler(COLECOES.titulos, 't2').status).toBe('aberto');
     expect(ler(COLECOES.contratos, 'k1').recorrencia.tentativa).toBeNull();
@@ -224,6 +238,15 @@ describe('a cobrança do mês', () => {
     expect(await cobrar(s, dia('2027-01-24'))).toBe('nada');
     expect(new Set(s.pedidos.map((p) => p.idem)).size).toBe(3);
     expect(lista(COLECOES.interacoes).map((i) => i.text).join(' ')).toContain('Clientes bloqueados');
+  });
+  // Bug de 24/12/2026: o pedido que a Stripe não entende contava como cartão
+  // recusado, com aviso ao aluno.
+  it('o erro do nosso pedido não vira recusa do cartão', async () => {
+    comCartao();
+    const s = stripeFalsa({ 'POST /payment_intents': [400, { error: { type: 'invalid_request_error', code: 'parameter_unknown' } }] });
+    expect(await cobrar(s)).toBe('esperando');
+    expect(ler(COLECOES.contratos, 'k1').recorrencia.status).toBe('ativa');
+    expect(ler(COLECOES.titulos, 't1').cartaoRecusado).toBeUndefined();
   });
   it('sem resposta, procura na Stripe antes de cobrar de novo', async () => {
     comCartao();
