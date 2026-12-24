@@ -163,6 +163,27 @@ describe('consultor', () => {
   });
 });
 
+describe('o aviso de quem recebeu', () => {
+  it('cada lead leva o carimbo do sino, com o lote e o total da pessoa', async () => {
+    const res = await transferir({ tipo: 'consultor', de: 'uid-ana', itens: [{ leadId: 'a1', para: 'uid-bia' }, { leadId: 'a2', para: 'uid-bia' }] });
+    const passados = ['a1', 'a2'].map(lead).filter((l) => l.consultantId === 'uid-bia');
+    expect(passados.length).toBe(res.body.passados ?? passados.length);
+    passados.forEach((l) => {
+      expect(l.consultantChangedAt).toBeTruthy();
+      expect(l.consultantChangedByAuthUid).toBeTruthy();
+      expect(l.consultantChangedLote).toEqual({ id: res.body.transferenciaId, total: passados.length });
+    });
+  });
+
+  it('a transferência de professor não carimba, e o Desfazer do consultor limpa o carimbo', async () => {
+    await transferir({ tipo: 'professor', de: 'prof-rafa', itens: [{ leadId: 'a1', para: 'prof-lu' }] });
+    expect(lead('a1').consultantChangedAt).toBeUndefined();
+    const r = await transferir({ tipo: 'consultor', de: 'uid-ana', itens: [{ leadId: 'a1', para: 'uid-bia' }] });
+    await chamar({ action: 'carteira-desfazer', transferenciaId: r.body.transferenciaId });
+    expect(lead('a1')).toMatchObject({ consultantChangedAt: null, consultantChangedByName: null, consultantChangedByAuthUid: null, consultantChangedLote: null });
+  });
+});
+
 describe('desfazer', () => {
   it('devolve só quem continua com quem recebeu, uma vez só', async () => {
     const r = await transferir({ tipo: 'professor', de: 'prof-rafa', itens: [{ leadId: 'a1', para: 'prof-lu' }, { leadId: 'a2', para: 'prof-lu' }] });

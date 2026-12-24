@@ -455,6 +455,46 @@
 }
 
 /* =========================
+   NOTIFICAÇÕES (sino e pop-up)
+   ========================= */
+/* O vidro e os cartões no jeito da Apple. O pop-up entra pela direita no
+   computador e desce do alto no celular, e sai pelo mesmo lado (data-sai). */
+.aviso-vidro {
+  background: rgba(250, 251, 254, .86);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: 0 0 0 .5px rgba(15, 23, 42, .1), 0 18px 44px -10px rgba(15, 23, 42, .28), 0 2px 6px rgba(15, 23, 42, .06);
+}
+.dark .aviso-vidro {
+  background: rgba(40, 41, 47, .84);
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 20px 50px -10px rgba(0, 0, 0, .75);
+}
+/* O painel do sino leva texto pequeno: quase opaco, para o contraste não
+   depender do que está atrás. */
+.aviso-vidro.aviso-painel { background: rgba(245, 247, 251, .95); }
+.dark .aviso-vidro.aviso-painel { background: rgba(34, 35, 40, .95); }
+.aviso-cartao {
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 0 0 .5px rgba(15, 23, 42, .07), 0 1px 2px rgba(15, 23, 42, .05);
+}
+.dark .aviso-cartao { background: rgba(255, 255, 255, .075); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .07); }
+/* O cartão de cima da pilha não deixa ver os de baixo. */
+.aviso-cartao.aviso-solido { background: #fff; }
+.dark .aviso-cartao.aviso-solido { background: #3a3b42; }
+
+@keyframes aviso-entra { from { transform: translateX(calc(100% + 28px)); } }
+@keyframes aviso-desce { from { transform: translateY(calc(-100% - 28px)); } }
+.aviso-banner {
+  animation: aviso-entra .55s cubic-bezier(.22, 1, .3, 1) backwards;
+  transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .3s;
+}
+.aviso-banner[data-sai] { transform: translateX(calc(100% + 28px)); opacity: 0; }
+@media (max-width: 767px) {
+  .aviso-banner { animation-name: aviso-desce; }
+  .aviso-banner[data-sai] { transform: translateY(calc(-100% - 28px)); }
+}
+
+/* =========================
    MOVIMENTO REDUZIDO
    ========================= */
 /* Quem pede menos movimento no sistema (prefers-reduced-motion: reduce) vê
@@ -488,6 +528,7 @@
   .metas-brilho::after,
   .inicio-sobe,
   .inicio-desliza,
+  .aviso-banner,
   .fade-in,
   .animate-fade-in,
   .pop,
