@@ -88,7 +88,7 @@ export function EncerrarRecorrenteModal({ lead, contract, titulos = null, titulo
         <PopupLabel id={ids.quando}>Quando termina</PopupLabel>
         <RadioGroup value={quando} onValueChange={escolher} aria-labelledby={ids.quando} className="grid gap-0 divide-y divide-border overflow-hidden rounded-[14px] border border-border">
           {opcoes.map(({ id, nome, apoio }) => (
-            <RadioGroupOption key={id} value={id} data-autofocus={id === quando ? '' : undefined} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition hover:bg-muted/60 focus-visible:ring-inset">
+            <RadioGroupOption key={id} value={id} data-autofocus={id === quando ? '' : undefined} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition hover:bg-muted/60 focus-visible:ring-inset first:rounded-t-[13px] last:rounded-b-[13px]">
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-semibold leading-tight text-foreground">{nome}</span>
                 <span className="num mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">{apoio}</span>
