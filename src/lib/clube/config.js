@@ -39,11 +39,14 @@ export const MINIMO_LIMITES = Object.freeze([1, 31]);
 
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-// Os valores do Johnny (23/12/2026), pelo nome da modalidade. Modalidade fora
-// daqui nasce sem Pix, até alguém pôr o valor.
+// Os valores do Johnny (23/12/2026), por uma palavra do nome da modalidade
+// ("Treinamento funcional" também é funcional). Modalidade sem nenhuma delas, ou
+// com duas, nasce sem Pix, até alguém pôr o valor.
 const PIX_PELO_NOME = Object.freeze({ musculacao: 5_000, funcional: 10_000, pilates: 15_000 });
 export function pixPadrao(modalidade) {
-  const centavos = PIX_PELO_NOME[semAcento(modalidade?.name ?? modalidade?.nome)] ?? 0;
+  const palavras = semAcento(modalidade?.name ?? modalidade?.nome).split(/[^a-z]+/);
+  const achadas = Object.keys(PIX_PELO_NOME).filter((nome) => palavras.includes(nome));
+  const centavos = achadas.length === 1 ? PIX_PELO_NOME[achadas[0]] : 0;
   return { ligado: centavos > 0, centavos };
 }
 

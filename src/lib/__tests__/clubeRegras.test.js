@@ -37,6 +37,17 @@ describe('clube: configuração', () => {
     expect(pixLigados(configDoClube(null), MODS).map((p) => [p.nome, p.centavos])).toEqual([['Pilates', 15000], ['Funcional', 10000], ['Musculação', 5000]]);
     expect(pixLigados(c, MODS).map((p) => [p.nome, p.centavos])).toEqual([['Pilates', 15000], ['Funcional', 8000]]);
   });
+
+  // Bug de 24/12/2026: na STRONIX a modalidade se chama "Treinamento funcional",
+  // e o Pix dela nascia desligado e em R$ 0, porque o nome tinha de ser igual.
+  it('acha o Pix padrão pela palavra no nome da modalidade', () => {
+    const pix = (name) => pixDaModalidade(configDoClube(null), { id: 'x', name });
+    expect(pix('Treinamento funcional')).toEqual({ ligado: true, centavos: 10000 });
+    expect(pix('Musculação livre')).toEqual({ ligado: true, centavos: 5000 });
+    expect(pix('Pilates (aparelhos)')).toEqual({ ligado: true, centavos: 15000 });
+    expect(pix('Boxe')).toEqual({ ligado: false, centavos: 0 });
+    expect(pix('Musculação e funcional')).toEqual({ ligado: false, centavos: 0 });
+  });
   it('religar em até 30 dias continua a contagem; depois recomeça', () => {
     expect(desdeAoLigar(null, HOJE)).toBe(HOJE);
     expect(desdeAoLigar({ desde: '2026-10-01', desligadaEm: '2026-11-24' }, HOJE)).toBe('2026-10-01');
