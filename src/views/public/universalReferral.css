@@ -1,129 +1,110 @@
-/* O passo a passo do link universal de indicação, no visual da pesquisa de NPS dos
-   professores (avaliar.css), opção A do mockup
-   docs/superpowers/specs/mockups/2026-12-01-link-indicacao-visual-nps.html: uma
-   pergunta por tela, barra de progresso em segmentos e botão fixo embaixo.
+/* O passo a passo do link universal de indicação, no padrão Apple (Johnny, 23/12/2026),
+   opção A do mockup de 23/12/2026: duas peças que se encaixam, desenhadas num canvas
+   atrás da página (PecasDaIndicacao.jsx), uma pergunta por tela e botão fixo embaixo.
    Tudo sob .ur-root, com o prefixo ur-, para não vazar para o resto do app. Tema
    escuro fixo: a página pública não segue o dark mode do app.
-   A cor de destaque e o logo são da academia: a cor chega nas variáveis --ur-acc,
-   --ur-acc-ink e --ur-acc-t (src/lib/accentColor.js), e sem cor vale o azul do Stronilead. */
+   A cor é da academia: --ur-acc-t no foco (src/lib/accentColor.js) e --ur-cena,
+   --ur-cena-sobre e --ur-cena-texto nas peças e na tela de enviado (coresDaCena). */
 .ur-root {
-  --carvao: #0E0E0D; --grafite: #1C1D1B; --grafite2: #252624; --linha: #34352F; --nevoa: #A9A9A4; --papel: #fff;
-  /* Só no campo de digitar (WCAG 1.4.3 e 1.4.11), sobre o grafite #1C1D1B: o placeholder tem 5:1
-     e a borda, sobre o fundo #0E0E0D, 3,6:1. A linha dos cartões e dos chips é a --linha. */
-  --ph: #8C8D86; --campo-linha: #6A6B64;
-  --acc: var(--ur-acc, #2B59FF); --acc-ink: var(--ur-acc-ink, #FFFFFF); --acc-t: var(--ur-acc-t, #7C9BFF);
-  --display: 'Saira', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
-  --texto: 'Barlow', ui-sans-serif, system-ui, sans-serif;
-  position: relative; min-height: 100dvh; background: #0A0A09; color: var(--papel);
-  font: 16px/1.5 var(--texto); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  --carvao: #000000; --grafite: #1C1C1E; --fio: #48484A; --nevoa: #A1A1A8; --papel: #fff; --tinta: #1D1D1F;
+  /* Só no campo de digitar (WCAG 1.4.3 e 1.4.11): o placeholder tem 5,2:1 sobre o grafite
+     e a borda do grupo, 3,6:1 sobre o preto. */
+  --ph: #8E8E93; --campo-linha: #68686D;
+  --acc-t: var(--ur-acc-t, #7C9BFF);
+  --cena: var(--ur-cena, #2B59FF); --cena-sobre: var(--ur-cena-sobre, #FFFFFF); --cena-texto: var(--ur-cena-texto, #FFFFFF);
+  --letra: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, ui-sans-serif, system-ui, sans-serif;
+  position: relative; min-height: 100dvh; background: var(--carvao); color: var(--papel);
+  font: 400 17px/1.45 var(--letra); letter-spacing: -.011em; -webkit-font-smoothing: antialiased;
+  /* clip, e não hidden: hidden viraria a área de rolagem e soltaria o botão fixo do rodapé. */
+  overflow-x: clip;
 }
 .ur-root *, .ur-root *::before, .ur-root *::after { box-sizing: border-box; }
-.ur-root h1, .ur-root h2, .ur-root p { margin: 0; }
-.ur-root button, .ur-root input { font: inherit; color: inherit; }
-.ur-root .num { font-variant-numeric: tabular-nums; }
-.ur-root :focus-visible { outline: 2px solid var(--acc-t); outline-offset: 3px; }
+:where(.ur-root) :is(h1, p) { margin: 0; }
+.ur-root button, .ur-root input { font: inherit; letter-spacing: inherit; color: inherit; }
+.ur-root :focus-visible { outline: 2px solid var(--papel); outline-offset: 3px; }
 /* O título que recebe o foco por código (troca de tela) não mostra o contorno. */
 .ur-root [tabindex='-1']:focus-visible { outline: none; }
 
 .ur-page {
   position: relative; max-width: 460px; min-height: 100dvh; margin: 0 auto; background: var(--carvao);
-  overflow: clip; isolation: isolate; display: flex; flex-direction: column; padding: 22px 22px 0;
+  overflow: clip; isolation: isolate; display: flex; flex-direction: column; padding: 14px 24px 0;
 }
-.ur-brilho {
-  position: absolute; left: 50%; top: -180px; width: 560px; height: 560px; margin-left: -280px; border-radius: 50%;
-  background: var(--acc); opacity: .3; filter: blur(90px); z-index: -1; pointer-events: none;
-}
+.ur-cena { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 
-/* o logo da academia, ou o nome quando ela não tem logo */
-.ur-topo { display: flex; align-items: center; min-height: 30px; }
-.ur-topo img { height: 28px; width: auto; max-width: 180px; object-fit: contain; display: block; }
-.ur-topo b { font: 700 16px/1.2 var(--display); }
-
-/* a barra de progresso */
-.ur-barra { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; margin-top: 12px; min-height: 44px; }
-.ur-volta { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .03); display: grid; place-items: center; cursor: pointer; }
+/* voltar, o logo da academia (ou o nome, quando ela não tem logo) e o passo */
+.ur-topo { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; align-items: center; min-height: 44px; flex: none; }
+.ur-topo img { height: 26px; width: auto; max-width: 100%; object-fit: contain; display: block; justify-self: center; }
+.ur-gname { font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ur-volta { width: 44px; height: 44px; margin-left: -8px; border: 0; border-radius: 50%; background: rgba(120, 120, 128, .32); display: grid; place-items: center; cursor: pointer; }
 .ur-volta svg { width: 20px; height: 20px; }
-.ur-segs { display: grid; gap: 5px; }
-.ur-segs i { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .14); }
-.ur-segs i.on { background: var(--acc-t); }
-.ur-conta { font: 700 15px/1 var(--display); color: var(--nevoa); min-width: 30px; text-align: right; }
+.ur-conta { justify-self: end; font-size: 15px; color: var(--nevoa); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.ur-tela { flex: 1; display: flex; flex-direction: column; }
-.ur-corpo { flex: 1; padding-bottom: 20px; display: flex; flex-direction: column; }
-.ur-acao { position: sticky; bottom: 0; margin: 0 -22px; padding: 14px 22px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--carvao) 70%, rgba(14, 14, 13, 0)); z-index: 5; }
+/* o espaço das peças: ocupa o que sobra da tela */
+.ur-palco { flex: 1 1 0; min-height: 150px; pointer-events: none; }
 
-.ur-h1 { font: 800 clamp(40px, 12vw, 52px)/.9 var(--display); font-stretch: 75%; text-transform: uppercase; margin-top: 26px; }
-.ur-pt { font: 700 clamp(25px, 7.4vw, 30px)/1.06 var(--display); font-stretch: 85%; margin-top: 26px; }
-.ur-sub { margin-top: 10px; max-width: 34ch; color: var(--nevoa); font-size: 16px; }
-.ur-fatos { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-.ur-fatos span { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); font-size: 14.5px; font-weight: 600; }
-.ur-fatos svg { width: 16px; height: 16px; color: var(--acc-t); flex: none; }
+.ur-tela { flex: none; display: flex; flex-direction: column; }
+.ur-corpo { display: flex; flex-direction: column; }
+.ur-acao { position: sticky; bottom: 0; display: grid; gap: 2px; margin: 0 -24px; padding: 18px 24px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--carvao) 70%, rgba(0, 0, 0, 0)); z-index: 5; }
 
-/* os campos */
-.ur-campo { display: block; margin-top: 28px; }
-.ur-rot { display: block; font: 700 14px/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--nevoa); margin-bottom: 10px; }
-.ur-input { width: 100%; height: 66px; padding: 0 20px; border-radius: 16px; background: var(--grafite); border: 1.5px solid var(--campo-linha); font: 600 28px/1 var(--display); letter-spacing: .05em; font-variant-numeric: tabular-nums; color: var(--papel); }
-.ur-input.menor { height: 58px; font-size: 22px; letter-spacing: .02em; }
-.ur-input::placeholder { color: var(--ph); font-weight: 500; }
-.ur-input:focus { outline: none; border-color: var(--acc-t); box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc-t) 22%, transparent); }
-.ur-input[aria-invalid='true'] { border-color: #FF8A73; }
-.ur-hint { margin-top: 10px; color: var(--nevoa); font-size: 14px; line-height: 1.45; }
+.ur-h1 { font-weight: 700; font-size: clamp(36px, 11.2vw, 46px); line-height: 1.04; letter-spacing: -.035em; }
+.ur-pt { font-weight: 700; font-size: clamp(27px, 8.2vw, 33px); line-height: 1.1; letter-spacing: -.03em; }
+.ur-sub { margin-top: 10px; max-width: 36ch; color: var(--nevoa); }
+
+/* os campos, agrupados como nos Ajustes do iPhone */
+.ur-grupo { margin-top: 18px; border-radius: 16px; background: var(--grafite); border: 1px solid var(--campo-linha); transition: border-color .2s, box-shadow .2s; }
+.ur-grupo:focus-within { border-color: var(--acc-t); box-shadow: 0 0 0 1px var(--acc-t); }
+.ur-grupo:has([aria-invalid='true']) { border-color: #FF8A73; box-shadow: 0 0 0 1px #FF8A73; }
+.ur-campo { display: flex; align-items: center; height: 56px; padding-left: 17px; }
+.ur-campo + .ur-campo { border-top: 1px solid var(--fio); }
+.ur-rot { flex: none; width: clamp(92px, 27vw, 104px); font-weight: 500; }
+.ur-input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 0; border: 0; background: none; border-radius: 0; font-variant-numeric: tabular-nums; }
+.ur-root .ur-input:focus { outline: none; }
+.ur-input::placeholder { color: var(--ph); opacity: 1; }
+.ur-hint { margin-top: 10px; color: var(--nevoa); font-size: 14px; line-height: 1.4; }
 /* Dica de erro de um campo: um parágrafo role="status" sempre montado. Vazio ele não
    ocupa espaço; com o texto, fica igual à .ur-hint que ele substitui. */
-.ur-status { color: var(--nevoa); font-size: 14px; line-height: 1.45; }
+.ur-status { color: #FFB3A3; font-size: 14px; line-height: 1.4; }
 .ur-status:not(:empty) { margin-top: 10px; }
-.ur-priv { display: flex; gap: 10px; margin-top: 18px; padding: 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); font-size: 14px; line-height: 1.45; color: var(--nevoa); }
-.ur-priv svg { width: 18px; height: 18px; flex: none; color: var(--papel); opacity: .7; margin-top: 1px; }
-.ur-alert { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: rgba(234, 86, 54, .12); border: 1px solid rgba(234, 86, 54, .4); color: #FFE1D9; font-size: 15px; line-height: 1.45; display: flex; gap: 10px; }
+.ur-alert { margin-top: 14px; padding: 13px 15px; border-radius: 14px; background: #3A1A13; color: #FFE1D9; font-size: 15px; line-height: 1.4; display: flex; gap: 10px; }
 .ur-alert svg { flex: none; margin-top: 2px; }
 
+.ur-modalidades { margin-top: 14px; }
+.ur-modalidades .ur-hint { display: block; margin: 0 0 8px; }
 .ur-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.ur-chip { height: 44px; padding: 0 18px; border-radius: 999px; border: 1.5px solid var(--campo-linha); background: var(--grafite); color: var(--papel); font: 600 15.5px/1 var(--texto); cursor: pointer; }
-.ur-chip[aria-pressed='true'] { border-color: var(--acc-t); background: color-mix(in srgb, var(--acc) 22%, var(--grafite)); font-weight: 700; }
+.ur-chip { height: 44px; padding: 0 17px; border-radius: 22px; border: 0; background: #2C2C2E; font-size: 15px; font-weight: 500; cursor: pointer; }
+.ur-root .ur-chip[aria-pressed='true'] { background: var(--papel); color: var(--tinta); }
 
-/* os botões */
-.ur-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 60px; border: 0; border-radius: 16px; background: var(--acc); color: var(--acc-ink); font: 800 20px/1 var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; box-shadow: 0 12px 30px -14px var(--acc); }
-.ur-btn[aria-disabled='true'] { background: #2C2C2A; color: #9B9B95; box-shadow: none; cursor: not-allowed; }
-.ur-btn.ghost { background: transparent; color: var(--papel); border: 1.5px solid var(--campo-linha); box-shadow: none; margin-top: 10px; }
-.ur-botoes { display: flex; gap: 10px; }
-.ur-botoes .ur-btn { flex: 1; width: auto; font-size: 18px; padding: 0 12px; }
-.ur-botoes .ur-btn.ghost { flex: none; width: auto; padding: 0 18px; font-size: 16px; letter-spacing: .04em; white-space: nowrap; margin-top: 0; }
+/* os botões: um principal por tela, e o outro só em texto */
+.ur-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 54px; border: 0; border-radius: 27px; background: var(--papel); font-weight: 600; cursor: pointer; }
+.ur-root .ur-btn { color: var(--tinta); font-weight: 600; }
+.ur-root .ur-btn[aria-disabled='true'] { background: #2C2C2E; color: #A1A1A8; cursor: not-allowed; }
+.ur-root .ur-btn.texto { height: 46px; background: none; color: var(--papel); font-weight: 500; }
 /* Alvo de toque de 44 px sem mexer no desenho. */
-.ur-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 8px; background: none; border: 0; cursor: pointer; color: var(--papel); font: 600 14px/1.3 var(--texto); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.ur-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 8px; margin-right: -8px; background: none; border: 0; cursor: pointer; white-space: nowrap; }
+.ur-root .ur-link { font-weight: 500; }
+.ur-quem { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -12px; color: var(--nevoa); }
+.ur-quem span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ur-foot { padding-top: 14px; color: var(--nevoa); font-size: 14px; line-height: 1.4; }
 
-/* quem é a pessoa: o avatar com o anel de cor da academia */
-.ur-prof { display: flex; align-items: center; gap: 14px; margin-top: 34px; }
-.ur-av { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; padding: 3px; flex: none; background: conic-gradient(var(--acc-t), #F0BC4A, var(--acc-t)); }
-.ur-av span { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; background: var(--grafite2); font: 800 22px/1 var(--display); }
-.ur-av.mini { width: 40px; height: 40px; padding: 2px; }
-.ur-av.mini span { font-size: 13px; }
-.ur-prof b { display: block; font: 700 19px/1.1 var(--display); }
-.ur-prof small { display: block; color: var(--nevoa); font-size: 14.5px; }
-.ur-quem { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
-.ur-quem b { font: 700 17px/1.1 var(--display); }
-.ur-quem .ur-link { margin-left: auto; }
-
-/* a última tela: o selo com o logo da academia */
-.ur-selo { width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; margin: 40px auto 0; background: radial-gradient(circle, color-mix(in srgb, var(--acc) 30%, transparent), transparent 70%); color: var(--acc-t); }
-.ur-selo img { width: 100px; height: auto; max-height: 100px; object-fit: contain; }
-.ur-selo svg { width: 72px; height: 72px; }
-.ur-enviado { text-align: center; align-items: center; }
-.ur-enviado .ur-sub { max-width: 32ch; }
-.ur-caixa { width: 100%; margin-top: 26px; padding: 18px 20px; border-radius: 16px; background: var(--grafite); border: 1px solid var(--linha); text-align: left; }
-.ur-caixa b { display: block; font: 700 21px/1.15 var(--display); margin-bottom: 4px; }
-.ur-caixa p { color: var(--nevoa); }
-.ur-foot { margin-top: auto; padding-top: 24px; color: var(--nevoa); font-size: 14px; line-height: 1.45; }
+/* A tela de enviado: a cor da academia toma tudo. Quem pinta é o canvas; sem ele, o fundo. */
+.ur-page.ur-cheia:has(.ur-cena[data-sem-desenho]) { background: var(--cena); }
+.ur-enviado .ur-h1 { color: var(--cena-sobre); }
+.ur-enviado .ur-sub, .ur-enviado .ur-foot { color: var(--cena-texto); }
+.ur-enviado .ur-sub { font-weight: 500; }
+.ur-enviado .ur-acao { background: none; }
+.ur-root .ur-enviado .ur-btn.texto { color: var(--cena-texto); }
 
 .ur-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ur-hp { position: absolute; left: -9999px; top: 0; width: 0; height: 0; opacity: 0; }
 
-/* efeitos: só onde respondem a uma ação */
-@keyframes ur-pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
-.ur-selo { animation: ur-pop .5s cubic-bezier(.2, 1.3, .4, 1) both; }
+/* Os textos de cada tela sobem junto com as peças. Na de enviado eles esperam o encaixe. */
+@keyframes ur-sobe { from { opacity: 0; transform: translateY(30px); } }
+.ur-corpo { animation: ur-sobe .5s cubic-bezier(.2, .9, .25, 1) both; }
+.ur-enviado .ur-corpo, .ur-enviado .ur-acao { animation: ur-sobe .5s cubic-bezier(.2, .9, .25, 1) .9s both; }
 @keyframes ur-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-3px); } }
 .ur-alert { animation: ur-shake .42s ease-out; }
-.ur-btn, .ur-chip, .ur-volta { transition: transform .12s ease, background-color .15s ease, border-color .15s ease; }
-.ur-btn:active:not([aria-disabled='true']), .ur-chip:active { transform: scale(.97); }
+.ur-btn, .ur-chip, .ur-volta { transition: transform .15s ease, background-color .2s ease, color .2s ease; }
+.ur-btn:active:not([aria-disabled='true']), .ur-chip:active, .ur-volta:active { transform: scale(.97); }
 
 @media (prefers-reduced-motion: reduce) {
   .ur-root *, .ur-root *::before, .ur-root *::after { animation: none !important; transition: none !important; }
